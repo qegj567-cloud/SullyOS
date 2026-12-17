@@ -390,7 +390,7 @@ export function figureParts(data,state){
           :foot.translate(left?213.5:253.45,373.4).scale(.91,.84).translate(left?-209:-257.95,-434.6);
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
-      else if(p.headAttach)part.fit=headAttachFit(data,state,body);
+      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id);
       else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source.rings[0][0]:null);
       return part;
     });
@@ -441,13 +441,18 @@ function wardrobeFit(data,state,anchor,fixedRoot){
   }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
-function headAttachFit(data,state,body){
+// The animal ears sit on the lowered crown. Hats, headphones and body ears
+// retain their own mounts, including when several headpieces are stacked.
+const crownDrop=12;
+const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
+function headAttachFit(data,state,body,templateId){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
-  if(!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined))return undefined;
+  const drop=!data.previousHair && !data.legacyLook && animalEarItems.has(templateId)?crownDrop:0;
+  if(!drop && (!headEdit || !['x','y','width','height','angle','flipX'].some(k=>headEdit[k]!==undefined)))return undefined;
   const head=body.find(p=>p.key==='head');
   if(!head)return undefined;
-  const m=figurePose(head,headEdit);
+  const m=figurePose(head,headEdit).translate(0,drop);
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
 export function regionColor(part,region,edit={}){
@@ -967,7 +972,7 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
 // Native hair groups in the 01/02 head coordinate system. Keep the original
 // paths and pivots for saved contour pins, mirrors and cross-style edits.
 // Vertical offset on the 472 px studio canvas, converted to the shared 01/02 head grid.
-const rearHairDrop=12*241/159.9;
+const rearHairDrop=crownDrop*241/159.9;
 export function hairFit(category){
   switch(category){
     case 'fronthair':return new DOMMatrix([.913,0,0,.94,20.9,19.24]);

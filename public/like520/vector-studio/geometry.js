@@ -79,7 +79,7 @@ export const baseColor = shape => shape.key.endsWith('-white') ? '#ffffff' : mat
 // Keep saved mode names. Both directions only add light to the original dye.
 export const hairGradients={darkTop:'发梢提亮',flat:'无渐变',lightTop:'发顶提亮'};
 export const defaultHairGradient='darkTop';
-export const defaultGradientStrength=35;
+export const defaultGradientStrength=75;
 const strengthPercent=value=>Math.max(0,Math.min(100,Math.round(value)));
 
 function blendHair(color,target,amount){

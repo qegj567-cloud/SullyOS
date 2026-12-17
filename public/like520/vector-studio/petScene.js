@@ -143,13 +143,15 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
   // Align all reflected highlights in head space across the different fits.
   const lights=new Map();
   function drawHair(cat,id,key,shape){
+    // v18 did not store its default strength when the slider was untouched.
+    const gradientStrength=project.hairGradientStrength ?? (project.version===18?35:undefined);
     const color=hairPieceColor(project,id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
     if(customBody() && !figureData?.previousHair && project.hairHighlights && !lights.has(cat)){
       const fit=hairFit(cat);
       lights.set(cat,fit && {fit:fit.toString(),inverse:fit.inverse().toString()});
     }
-    const node=drawPiece(cat,shape,{lightFit:lights.get(cat),gradient:project.hairGradient,gradientStrength:project.hairGradientStrength,
+    const node=drawPiece(cat,shape,{lightFit:lights.get(cat),gradient:project.hairGradient,gradientStrength,
       legacyLook:figureData?.legacyLook,rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color});
     node.dataset.hairColor=color;return node;
   }

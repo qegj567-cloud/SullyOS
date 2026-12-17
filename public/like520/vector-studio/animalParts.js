@@ -31,10 +31,10 @@ function ear(right){
 // to the head axis and mirror one ear so paired point edits stay symmetric.
 const drooping='M420,0C443,0 462,21 462,43C462,60 450,63 440,94C409,186 412,248 397,359C383,466 348,595 285,696C245,760 199,799 134,799C75,799 0,767 0,709C0,657 59,599 106,528C149,463 179,393 209,299C243,193 286,97 339,46C369,18 400,0 420,0Z';
 const upright='M58,0C128,0 198,83 221,175C226,195 231,210 231,229C193,234 174,247 162,269C158.5,275.5 155.75,278.75 152.75,278.875C149.75,279 146.5,276 142,270C124,245 94,206 54,166C17,129 0,109 0,66C0,25 16,0 58,0Z';
-function rabbitEars(id,name,path,halfWidth,top,color){
+function rabbitEars(id,name,path,halfWidth,top,color,depth={plane:'front'}){
   const parts=[false,true].map(right=>{
     const place=([x,y])=>[233.475+(right?1:-1)*(halfWidth-x)/4,top+y/4];
-    return {key:right?'right':'left',name:(right?'右':'左')+name,anchor:'head',plane:'front',
+    return {key:right?'right':'left',name:(right?'右':'左')+name,anchor:'head',...depth,
       headAttach:true,hairLinked:true,color,...outline(path,place,right)};
   });
   return {id,name,slot:'headwear',parts};
@@ -50,7 +50,7 @@ function bendTail(amount){
   });
 }
 export const animalItems=[
-  rabbitEars('cloth-266','垂兔耳',drooping,591.5,36.75,'#949494'),
+  rabbitEars('cloth-266','垂兔耳',drooping,591.5,36.75,'#949494',{plane:'back',defaultLayer:0}),
   rabbitEars('cloth-267','短立兔耳',upright,296,-8.25,'#bcbcbc'),
   {id:'cloth-188',name:'绒绒鼠耳',slot:'headwear',parts:[ear(false),ear(true)]},
   {id:'cloth-189',name:'尖细弯尾',slot:'back',bendTail,parts:[{key:'whole',name:'尖细弯尾',

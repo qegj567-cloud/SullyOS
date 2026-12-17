@@ -36,11 +36,6 @@ export function hairPresetCard(catalog,head,project,parts,index){
   if(project.hairBase)face.append(hairBaseLayer('var(--hair-preview)'));
   thumb.append(face);
   layer(parts.earhair);
-  for(const cx of [183,293]){
-    thumb.append(svg('ellipse',{cx,cy:267,rx:10,ry:15,fill:'#593f50'}),
-      svg('circle',{cx:cx+(cx<238?3:-3),cy:261,r:3.6,fill:'white'}));
-  }
-  thumb.append(svg('path',{d:'M228 290q10 9 20 0',fill:'none',stroke:'#ad7276','stroke-width':4,'stroke-linecap':'round'}));
   layer(parts.fronthair);
   thumb.setAttribute('viewBox',[228-w,top-10,2*w+20,bottom-top+20].join(' '));
   return thumb;

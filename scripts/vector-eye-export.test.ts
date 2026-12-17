@@ -294,6 +294,23 @@ it('v18 碎齐、齐、斜刘海仅左右发窝下移八格，更早作品保持
   }
 });
 
+it('发型搭配卡保留头皮和发片，不画示意五官',async()=>{
+  mockStudio();
+  const {hairPresetCard}=await load('hairPresetCard');
+  const {hairPresets,hairPresetParts}=await load('hairPresets');
+  const {newStudioProject}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {name,...selected}=hairPresets.at(-1);
+  const {catalog,figures}=await loadPetAssets({selected});
+  const head=figures.bodies['01'].find((p:any)=>p.key==='head');
+  for(const scope of ['all','front','back']){
+    const card=hairPresetCard(catalog,head,newStudioProject(figures,'01'),hairPresetParts(selected,scope),0);
+    expect(card.querySelector('[data-hair-base]'),name).not.toBeNull();
+    expect(card.querySelector('ellipse,circle,path[stroke]')).toBeNull();
+    expect(card.querySelector('linearGradient')).not.toBeNull();
+  }
+});
+
 it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
   mockStudio();
   const {drawHairTone,svg}=await load('geometry');

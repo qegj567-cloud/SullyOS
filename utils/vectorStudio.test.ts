@@ -469,18 +469,18 @@ describe('造型室发片渐变', () => {
       expect([Number(gradient.getAttribute('y1')),Number(gradient.getAttribute('y2'))]).toEqual([bottom,top]);
       return gradient.children.map(child => child.getAttribute('stop-color'));
     };
-    expect(defaultGradientStrength).toBe(35);
+    expect(defaultGradientStrength).toBe(75);
     expect(project.hairGradient).toBe('darkTop');
     for (const {key} of catalog[id]) {
       const colors = stops(key);
       if (key.startsWith('root-')) expect(colors.at(-1)).toBe('#888888');
-      else expect(colors).toEqual(['#c7c7c7','#c2c2c2','#bebebe','#bbbbbb','#bababa']);
+      else expect(colors).toEqual(['#d5d5d5','#cbcbcb','#c2c2c2','#bdbdbd','#bababa']);
     }
     project.hairColor = '#ffffff';
     expect(stops('center')).toEqual(Array(5).fill('#ffffff'));
     project.hairColor = '#ceb8f0';
     const copy = {source: id,shapeKey:'left',contour:[[0,-20],[0,0],[0,0],[0,37]]};
-    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#d7c5f3','#d3c0f2','#d1bcf1','#cfb9f0','#ceb8f0']);
+    expect(stops('extra-1',{'extra-1':copy})).toEqual(['#e1d4f6','#dac9f4','#d4c1f2','#d0bbf1','#ceb8f0']);
     project.hairGradientStrength = 25;
     expect(stops('left')).toEqual(['#d4c1f2','#d2bef1','#d0bbf1','#cfb9f0','#ceb8f0']);
     project.hairGradientStrength = 100;
@@ -519,7 +519,7 @@ describe('造型室发片渐变', () => {
     }
   });
 
-  it.each(['01','02'])('%s 的长后发保留浅色底，发梢跟随 35% 默认强度和已保存的覆盖值', async body => {
+  it.each(['01','02'])('%s 的长后发保留浅色底，发梢跟随 75% 默认强度和已保存的覆盖值', async body => {
     const {newProject, readProject, hairShape} = await loadStudio('geometry');
     const {createPetScene} = await loadStudio('petScene');
     const hair = JSON.parse(readFileSync(path.join(STUDIO_DIR, 'wardrobeHair.json'), 'utf8'));
@@ -533,10 +533,11 @@ describe('造型室发片渐变', () => {
       const node: MiniSvgNode = drawHair('back2', id, key, hairShape(catalog, id, saved.edits[id] || {}, key));
       return node.children[0].children.map(stop => stop.getAttribute('stop-color'));
     };
-    for (const id of ['back2_04', 'back2_08', 'back2_ribbon', 'back2_retouch2', 'back2_retouch3', 'back2_retouch4']) {
+    for (const id of ['back2_04', 'back2_08', 'back2_ribbon', 'back2_wave', 'back2_retouch2', 'back2_retouch3', 'back2_retouch4']) {
       project.selected.back2 = id;
-      for (const {key} of catalog[id]) expect(stops(project,key)).toEqual(['#656565','#585858','#4e4e4e','#474747','#434343']);
+      for (const {key} of catalog[id]) expect(stops(project,key)).toEqual(['#8c8c8c','#707070','#5a5a5a','#4b4b4b','#434343']);
     }
+    expect(stops({...project,version:18},'whole')).toEqual(['#656565','#585858','#4e4e4e','#474747','#434343']);
     project.hairGradientStrength = 25;
     const restored = readProject(JSON.parse(JSON.stringify(project)), catalog);
     expect(stops(restored,'whole')[0]).toBe('#5b5b5b');
@@ -629,6 +630,39 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
       const reloaded = readFigure(waved);
       expect(figurePath(p0, reloaded.edits[p0.id])).toBe(figurePath(p0, waved.edits[p0.id]));
     }
+  });
+
+  it.each(['01','02'])('素体 %s 的兽耳和副本下移 12 像素，保留用户微调与其他头饰位置',async body=>{
+    const {animalItems}=await loadStudio('animalParts');
+    const {figureParts,figurePose,readFigure}=await loadStudio('figure');
+    const data={...figureShapes,clothes:[...figureShapes.clothes,...animalItems]};
+    const ears=['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267','cloth-266-copy-1'];
+    for(const id of [...ears,'cloth-29','cloth-38','cloth-84','cloth-101','cloth-122']){
+      const state=readFigure({body,clothes:{headwear:id}});
+      const find=(src:any)=>figureParts(src,state).filter((p:any)=>p.garment===id);
+      const original=find({...data,previousHair:true});
+      const current=find(data);
+      expect(current.length,id).toBeGreaterThan(0);
+      current.forEach((part:any,i:number)=>{
+        const edit={y:-3,angle:7};
+        const old=figurePose(original[i],edit);
+        const dy=ears.includes(id)?12:0;
+        expect(figurePose(part,edit)).toEqual(new DOMMatrix().translate(0,dy).multiply(old));
+      });
+    }
+  });
+
+  it.each(['01','02'])('素体 %s 垂兔耳默认在背饰和后发之后，短立兔耳仍在前景',async body=>{
+    const {animalItems}=await loadStudio('animalParts');
+    const {figureParts,figurePlane,figureLayer,readFigure}=await loadStudio('figure');
+    const data={...figureShapes,clothes:[...figureShapes.clothes,...animalItems]};
+    const state=readFigure({body,clothes:{headwear:['cloth-267','cloth-266'],back:'cloth-189'}});
+    const parts=figureParts(data,state);
+    const back=parts.filter((p:any)=>p.slot && figurePlane(p,state)==='back')
+      .sort((a:any,b:any)=>figureLayer(a,state,parts)-figureLayer(b,state,parts));
+    expect(back.map((p:any)=>p.garment)).toEqual(['cloth-266','cloth-266','cloth-189']);
+    const upright=parts.filter((p:any)=>p.garment==='cloth-267');
+    expect(upright.map((p:any)=>figurePlane(p,state))).toEqual(['front','front']);
   });
 
   it.each(['cloth-266', 'cloth-267'])('两款兔耳跟随主发色，单件分享后保留独立染色和微调 %s', async id => {
