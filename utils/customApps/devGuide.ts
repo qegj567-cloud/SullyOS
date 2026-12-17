@@ -48,6 +48,7 @@ import {
   WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
+import { API_VERSION_FEATURES } from './manifest';
 import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
 import { EVENTS, GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SVG_ATTRS, SVG_TAGS, TAG_ATTRS } from './renderer';
@@ -510,6 +511,14 @@ const writeTargetTable = (target: CustomAppWriteTarget) => {
 };
 const writeTables = CUSTOM_APP_WRITE_TARGETS.map(writeTargetTable).join('\n\n');
 
+/** 版本 2 起才有的权限、写入目标和 manifest 字段，取自 manifest.ts 的登记表。 */
+const sinceV2 = (registry: Record<string, number | undefined>) => Object.keys(registry).filter((key) => registry[key] === 2).join('、');
+const API_V2_MANIFEST_ITEMS = [
+  `permissions 里的 ${sinceV2(API_VERSION_FEATURES.permissions)}`,
+  `target 为 ${sinceV2(API_VERSION_FEATURES.writeTargets)} 的写入入口`,
+  API_VERSION_FEATURES.fields.filter((field) => field.since === 2).map((field) => field.name).join('、'),
+].join('；');
+
 /** 第 1–12 节：规则。制作器的提示词用这一段，示例由它自己的作品块给出，不重复带一遍。 */
 export const CUSTOM_APP_DEV_GUIDE_RULES = `# SullyOS 自定义 App 开发文档（接口版本 ${CUSTOM_APP_API_VERSION}）
 
@@ -592,7 +601,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - id：包的标识，${R.idMin}–${R.idMax} 位小写字母、数字、点和横线，以字母或数字开头，写成「作者.应用名」，例如 "yourname.mood-notes"，不要以 sample. 开头。同一个 id 再装一次算更新。
 - name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不能有换行和控制字符。author 是作者署名，安装页、浏览页和审核记录里都显示它，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用指代不明的词，例如「我」「你」「他」「me」「作者」「匿名」；也不能用会被误认为官方出品的名字，例如「Sully」「糯米机」「nmj」。
 - description：简介，最多 ${R.descriptionMax} 字。
-- api：填 ${CUSTOM_APP_API_VERSION}。
+- api：填 ${CUSTOM_APP_API_VERSION}，见 5.2。
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
 - requiredPermissions：可选，见第 7 节。
 - modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto", "kind": 可选 }。kind 写 "vision" 是识图、"speech" 是语音合成，不写是对话。每种用途都要申请对应的权限（对话 model、识图 vision、语音合成 speech），反过来也一样；都不用就写 []。
@@ -611,6 +620,12 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - slots：可选，文字位 { "名字": "默认文字" }，最多 ${WIDGET_SLOTS_MAX} 个，名字由小写字母开头的小写字母、数字和 _ 组成。模板里写 {{app.名字}}，只能写在文字里，不能放进标签、属性和注释；别的 {{…}} 都不能用。
 
 例如：${JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE)}
+
+### 5.2 接口版本
+
+版本 2 新增了下面这些，用到任何一样 api 都要写 2。manifest 里的用了却写 1，校验不通过；旧版本的应用遇到 api 为 2 的包会提示先更新应用。
+- manifest：${API_V2_MANIFEST_ITEMS}
+- 接口：sully.worldbook.list / mine、sully.memory.daily / monthly、sully.characters.impression、sully.calendar.anniversaries、角色的 timeZone、generate 的 onText、sully.launch、sully.navigate.chat、sully.images.pick、sully.vision.describe、sully.speech、sully.audio、sully.widget
 
 ## 6. sully 接口
 

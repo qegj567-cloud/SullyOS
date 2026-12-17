@@ -19,7 +19,7 @@ import {
   parseCustomAppWidgetKind,
 } from './widgets';
 
-const base = { id: 'com.example.mood', name: '小明的心情', version: '1.0.0', author: '小明', api: 1, permissions: [] };
+const base = { id: 'com.example.mood', name: '小明的心情', version: '1.0.0', author: '小明', api: 2, permissions: [] };
 const widget = {
   id: 'today', name: '今天的心情', sizes: ['2x2', '4x2'],
   html: '<div class="card"><b>{{app.mood}}</b><p>{{ app.note }}</p></div>',
@@ -109,11 +109,14 @@ describe('指纹', () => {
   });
 
   it('组件算进指纹：带上组件、改了模板或默认文字都换一个指纹', async () => {
-    const withWidget = await fingerprint({ ...oldManifest, widgets: [widget] });
+    // 带组件要写 api: 2
+    const newManifest = { ...oldManifest, api: 2 };
+    const withWidget = await fingerprint({ ...newManifest, widgets: [widget] });
     expect(withWidget).not.toBe(GOLDEN);
-    expect(await fingerprint({ ...oldManifest, widgets: [{ ...widget, css: '.card{height:99%}' }] })).not.toBe(withWidget);
-    expect(await fingerprint({ ...oldManifest, widgets: [{ ...widget, slots: { mood: '没记', note: '' } }] })).not.toBe(withWidget);
-    expect(await fingerprint({ ...oldManifest, widgets: [widget] })).toBe(withWidget);
+    expect(withWidget).not.toBe(await fingerprint(newManifest));
+    expect(await fingerprint({ ...newManifest, widgets: [{ ...widget, css: '.card{height:99%}' }] })).not.toBe(withWidget);
+    expect(await fingerprint({ ...newManifest, widgets: [{ ...widget, slots: { mood: '没记', note: '' } }] })).not.toBe(withWidget);
+    expect(await fingerprint({ ...newManifest, widgets: [widget] })).toBe(withWidget);
   });
 });
 

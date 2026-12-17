@@ -29,6 +29,42 @@ const CHAT_TARGETS: readonly string[] = ['chat.text', 'chat.html'];
 // 安装页和授权胶囊原样显示这些文字：换行、控制字符和改变文字方向的字符都能伪造版面。
 const LAYOUT_BREAKING_CHARS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
 
+/**
+ * 从某个接口版本起才有的权限、写入目标和 manifest 字段。包的 api 低于登记的版本却用到了，校验报错。
+ * 已经发出去的旧客户端和旧的审核后端不认识这些：新权限、新目标直接校验失败，新字段被当成表外字段悄悄丢掉，
+ * 算出的整包指纹和新客户端对不上，过审的包到了旧客户端那边按未审处理、功能也残缺。要求写高版本号，
+ * 旧客户端就按「需要更新版本的应用」明确拒装。以后再升版本，照着往下加。
+ * 只在运行时才看得出来的接口（如 sully.worldbook.list、流式的 onText）不在这里，开发文档要求用到时写高版本号。
+ */
+export const API_VERSION_FEATURES: {
+  permissions: Partial<Record<CustomAppPermission, number>>;
+  writeTargets: Partial<Record<CustomAppWritePurpose['target'], number>>;
+  fields: readonly { name: string; since: number; used: (manifest: CustomAppManifest) => boolean }[];
+} = {
+  permissions: { 'calendar.read': 2, vision: 2, speech: 2, 'images.pick': 2, audio: 2 },
+  writeTargets: { 'worldbook.character': 2, 'memory.palace': 2 },
+  fields: [
+    { name: 'modelPurposes 的 kind', since: 2, used: (manifest) => manifest.modelPurposes.some((purpose) => purpose.kind !== undefined) },
+    { name: 'writePurposes 的 openButton', since: 2, used: (manifest) => (manifest.writePurposes ?? []).some((purpose) => purpose.openButton) },
+    { name: 'widgets', since: 2, used: (manifest) => (manifest.widgets ?? []).length > 0 },
+  ],
+};
+
+/** 包用到了比它声明的 api 更新的东西时报错，列出用到的每一样和要写成的版本号。 */
+function checkApiVersionFeatures(manifest: CustomAppManifest): void {
+  const used: string[] = [];
+  let needed = manifest.api;
+  const note = (name: string, since: number | undefined) => {
+    if (since === undefined || since <= manifest.api) return;
+    used.push(name);
+    needed = Math.max(needed, since);
+  };
+  for (const permission of manifest.permissions) note(`权限 ${permission}`, API_VERSION_FEATURES.permissions[permission]);
+  for (const target of new Set((manifest.writePurposes ?? []).map((purpose) => purpose.target))) note(`写入目标 ${target}`, API_VERSION_FEATURES.writeTargets[target]);
+  for (const field of API_VERSION_FEATURES.fields) if (field.used(manifest)) note(field.name, field.since);
+  if (used.length) throw new ManifestError(`用到的这些功能要把接口版本（api）写成 ${needed}：${used.join('、')}`);
+}
+
 class ManifestError extends Error {}
 
 /** 按字符数（不是 UTF-16 码元）量长度，中文和表情各算一个字。 */
@@ -186,13 +222,15 @@ function buildManifest(raw: unknown): CustomAppManifest {
   }
   const widgets = checkCustomAppWidgets(source.widgets);
   if (!widgets.ok) throw new ManifestError(widgets.error);
-  return {
+  const manifest: CustomAppManifest = {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
     // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样
     ...(writePurposes.length ? { writePurposes } : {}),
     ...(imageUrls.length ? { imageUrls } : {}),
     ...(widgets.widgets.length ? { widgets: widgets.widgets } : {}),
   };
+  checkApiVersionFeatures(manifest);
+  return manifest;
 }
 
 /** 校验 manifest.json 解析出的值，返回只含契约字段的干净对象；未知字段丢掉。 */

@@ -151,7 +151,7 @@ describe('runMemoryTransaction', () => {
     });
 
     it('aborts when the body throws synchronously', async () => {
-        await expect(runMemoryTransaction(['memory_nodes'], (tx => {
+        await expect(runMemoryTransaction(['memory_nodes'], ((tx: IDBTransaction) => {
             tx.objectStore('memory_nodes').put(makeNode('sync-throw', 'split-char'));
             throw new Error('同步出错');
         }) as never)).rejects.toThrow('同步出错');

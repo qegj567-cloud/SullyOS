@@ -4,8 +4,11 @@ import type { CustomAppModelKind, CustomAppModelLimits } from './types';
 
 const MB = 1024 * 1024;
 
-/** 当前宿主支持的接口版本；包的 `api` 高于它就拒装。 */
-export const CUSTOM_APP_API_VERSION = 1;
+/**
+ * 当前宿主支持的接口版本；包的 `api` 高于它就拒装。
+ * 哪些权限、字段和写入目标从哪个版本起才有，登记在 manifest.ts 的 API_VERSION_FEATURES。
+ */
+export const CUSTOM_APP_API_VERSION = 2;
 
 // ---- 包 ----
 /** zip 文件上限，与美化包一致。 */

@@ -952,10 +952,10 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
-桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「它会用到」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、超过 20 MB），照提示找做包的人改。
+桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「它会用到」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、超过 20 MB），照提示找做包的人改。提示「这个 App 需要更新版本的应用才能安装」是包用到了这个版本还没有的功能，先更新 SullyOS（iOS 安装包等新版本）再装。
 iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏览 App」或安装链接装。
 已经装过同一个 App 时，安装页顶部提示「将替换已安装的…（旧版本 → 新版本），它的数据会保留」，按钮变成「更新」；更新后数据、停用状态、存储配额和调模型的次数上限都保留，之前给过的授权全部清空，用到时重新问。
-安装页只告知、不授权。「它会用到」列的是包里申请的权限（读取角色、你的名字和人设、最近聊天、记忆、调模型、识图、语音合成、选取图片、播放声音、把内容写进你的数据），调模型、识图、语音合成下面各自列着登记的用途和手动 / 自动，真正的授权在 App 第一次用到时由你点；什么都没申请的写「只使用它自己的存储」。会写数据的 App 在「把内容写进你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。带桌面组件的 App 下面多一块「桌面组件」，列出每个组件的名字、尺寸和预览；装上后组件不会自己出现在桌面上，要在整理模式的组件库里加（见「桌面」）。详情页也有这一块。
+安装页只告知、不授权。「它会用到」列的是包里申请的权限（读取你挑的角色、你的名字和人设、角色的最近聊天、记忆、纪念日，调模型、识图、语音合成，选取图片、播放声音，把内容写进你的数据），调模型、识图、语音合成下面各自列着登记的用途和手动 / 自动，真正的授权在 App 第一次用到时由你点；什么都没申请的写「只使用它自己的存储」。会写数据的 App 在「把内容写进你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。带桌面组件的 App 下面多一块「桌面组件」，列出每个组件的名字、尺寸和预览；装上后组件不会自己出现在桌面上，要在整理模式的组件库里加（见「桌面」）。详情页也有这一块。
 手游、电子宠物、陪伴、家常这几套桌面皮肤不显示自定义 App 的图标，从应用管理点进去再点「打开」。外观预设和美化分享不带自定义 App 的位置；套用别人的预设时，自己装的 App 尽量留在原来的格子，被占了就排到空位。
 
 ### 浏览 App
@@ -995,7 +995,7 @@ iOS 安装包只装、只运行过审的 App。从网页版备份恢复来的未
 - 「导出数据并停用」：把这个 App 自己存的数据导成一个 .json 文件，交给系统分享或下载，导出成功后停用这个 App。取消或导出失败时不停用，弹窗留着可以再选。
 - 按返回键就是这次不打开。
 iOS 安装包里没有「继续作为未审 App 使用」，审核被撤销的 App 只能导出数据并停用，或者返回。
-审核被撤销、或者名单里没有它了，这个 App 就变回「未经审核」，写入的「不再询问」全部作废，以后重新过审也不会回来，要再勾一次。
+审核被撤销、或者名单里没有它了，这个 App 就变回「未经审核」，写入的「不再询问」和识图、语音合成的「不再提醒」全部作废，以后重新过审也不会回来，要再点一次。
 
 ### 换图标
 应用管理点进某个 App → 点顶上的图标（右下角带一支小笔）→ 选一张图片，桌面、应用管理和运行页的图标一起换。想换回去点名字下面的「恢复原图标」，换过才有这一项。更新这个 App 不会冲掉自己换的图标。自定义 App 的图标只在这里换；「外观 → 应用图标」里只有内置 App。图片太大时提示「图片太大，换一张小一点的」。
