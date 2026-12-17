@@ -13,6 +13,7 @@ import PixelAssetGenerator from './PixelAssetGenerator';
 import { trackEvent } from '../../utils/analytics';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import OverflowRow from '../../components/os/OverflowRow';
 
 interface Props {
   assets: PixelAsset[];
@@ -260,7 +261,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
       </div>
 
       {/* 分类 Tab */}
-      <div className="shrink-0 px-3 py-1.5 flex gap-1 overflow-x-auto no-scrollbar">
+      <OverflowRow wrapperClassName="shrink-0" className="px-3 py-1.5 flex gap-1 overflow-x-auto no-scrollbar" arrowClassName="text-white/70">
         {CATEGORIES.map(cat => {
           const count = cat.id === 'all' ? assets.length : assets.filter(a => a.tags.includes(cat.id)).length;
           if (cat.id !== 'all' && count === 0) return null;
@@ -273,10 +274,10 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
             </button>
           );
         })}
-      </div>
+      </OverflowRow>
 
       {/* 房间 Tab（只是筛选，不代表别的房间就看不到） */}
-      <div className="shrink-0 px-3 py-1 flex gap-1 overflow-x-auto no-scrollbar">
+      <OverflowRow wrapperClassName="shrink-0" className="px-3 py-1 flex gap-1 overflow-x-auto no-scrollbar" arrowClassName="text-white/70">
         <span className="shrink-0 text-[9px] text-slate-500 self-center mr-1">按房间</span>
         {ROOM_OPTIONS.map(r => {
           const count = r.id === 'all_rooms' ? assets.length : assets.filter(a => a.tags.includes(r.tag)).length;
@@ -290,7 +291,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
             </button>
           );
         })}
-      </div>
+      </OverflowRow>
 
       {/* 操作栏 */}
       <div className="shrink-0 flex items-center justify-between px-3 py-1 border-b border-slate-700/50">
