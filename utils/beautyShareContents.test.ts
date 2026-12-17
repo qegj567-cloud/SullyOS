@@ -163,9 +163,13 @@ it('keeps unticked chat parts from the local theme, splitting marked CSS blocks'
  const embedded={...local(),chatSound:undefined,chatChromeCustomCss:'/* @sully-sound {"src":"local-embedded"} */ .header{}'};
  expect(mergeAppliedTheme(preset,embedded,{sound:false}).chatSound.src).toBe('local-embedded');
 });
-// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」）：分享出去不带，应用别人的预设不丢自己的
+// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」「桌面组件」）：分享出去不带，应用别人的预设不丢自己的图标。
+// App 自带的组件（widget:capp:…）连实例带坐标都不带出去，组件页里的也一样
+const appWidget='widget:capp:diary:today#k1';
 const withCustomApps=()=>({...desktopTheme(),
- launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0}]}},
+ launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0},{id:appWidget,page:0,col:0,row:1}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0},{id:appWidget,page:0,col:0,row:1}]}},
+ launcherWidgetInstances:{...desktopTheme().launcherWidgetInstances,[appWidget]:{}},
+ homeWidgetPage:{launcherWidgetInstances:{[appWidget]:{}},launcherLayouts:{portrait:{items:[{id:appWidget,page:0,col:0,row:0}]}}},
  launcherAppOrder:['chat','capp:diary'],launcherDockOrder:['chat','capp:diary']});
 it('never ships custom app entries, whatever is ticked',()=>{
  const value={type:'sully_appearance_preset',version:1,name:'桌面',theme:withCustomApps()};

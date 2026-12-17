@@ -24,6 +24,7 @@ import {
 import { HostApiError, type HostErrorCode } from './protocol';
 import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
 import { modelPurposeKind } from './types';
+import { cleanCustomAppWidgetValues, customAppWidgetText } from './widgets';
 import type {
   CustomAppCharacter,
   CustomAppChatMessage,
@@ -327,6 +328,13 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
 
   const requirePermission = (permission: CustomAppPermission) => {
     if (!manifest.permissions.includes(permission)) throw new HostApiError('permission_not_declared');
+  };
+
+  /** manifest 里登记过的桌面组件；没登记报 invalid_argument。 */
+  const registeredWidget = (id: unknown) => {
+    const widget = typeof id === 'string' ? manifest.widgets?.find((item) => item.id === id) : undefined;
+    if (!widget) throw invalid();
+    return widget;
   };
 
   // 改授权排队串行做：两项确认同时回来时，后一项要在前一项的结果上改。
@@ -855,6 +863,17 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         if (id !== undefined && (typeof id !== 'number' || !Number.isInteger(id))) throw invalid();
         audio?.stop(id);
         return undefined;
+      }
+      // 桌面组件的数据：只影响用户自己加上桌面的、这个 App 的组件，所以不要权限、不弹确认。
+      // 存在 App 自己的存储里，和 storage.set 共用配额和限频
+      case 'widget.set': {
+        const widget = registeredWidget(args[0]);
+        await storage.call('widget.set', [widget.id, cleanCustomAppWidgetValues(widget, args[1])]);
+        return undefined;
+      }
+      case 'widget.get': {
+        const widget = registeredWidget(args[0]);
+        return customAppWidgetText(widget, await storage.call('widget.get', [widget.id]));
       }
       default:
         throw new HostApiError('unknown_method');

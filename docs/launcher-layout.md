@@ -138,6 +138,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 - **应用别人的预设不丢自己的位置。** 预设里夹带的 `capp:` 条目不认（同样经过 `selectBeautyShareContents`）。换桌面布局时 `mergeAppliedTheme` 用 `carryCustomAppEntries` 把本机布局里的 `capp:` 条目接在预设布局后面：预设的条目先占位，自定义 App 原来的格子空着就回去，被占了补到第一个空位。预设在某个方向没存布局时，那个方向照旧从旧字段推，自定义 App 按顺序补在末尾，原来的坐标不留。
 - 图标用包里的图（只认 `data:image/` 开头的内嵌位图），没有就用名字首字，外形和内置 App 一样，由 `components/os/AppIcon.tsx` 的 `customAppIcon` 画。用户给内置 App 换图标的 `customIcons` 不管它们；自定义 App 的图标在应用管理里换，换完存在 App 自己那一行的 `icon` 里。
 - 手游、电子宠物、陪伴、家常这几套皮肤读的是内置 App 清单，没有自定义 App 的图标。美化分享的静态预览也不画本机装的 App。
+- **App 自带的组件**（`widget:capp:<包标识>:<组件 id>#<后缀>`，见 [`custom-apps.md`](./custom-apps.md)「桌面组件」）是普通的组件实例，规矩同上：种类表只收能打开的 App，看不见时坐标原样留着；导出、分享时连实例一起去掉。和 `capp:` 图标不同，应用别人的预设换桌面时它们不接回来，要用户从组件库再加。
 
 ## 不在这个模型里的东西
 

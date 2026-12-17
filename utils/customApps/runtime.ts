@@ -494,6 +494,10 @@ const sully = Object.freeze({
     play: (dataUrl: string, options?: unknown) => callHost('audio.play', [dataUrl, options]),
     stop: (id?: number) => callHost('audio.stop', id === undefined ? [] : [id]),
   }),
+  widget: Object.freeze({
+    set: (widgetId: string, values: unknown) => callHost('widget.set', [widgetId, values]),
+    get: (widgetId: string) => callHost('widget.get', [widgetId]),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

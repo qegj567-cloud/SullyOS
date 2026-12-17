@@ -80,6 +80,7 @@ export const HOST_METHODS = [
   'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
   'model.generate', 'write', 'launch', 'navigate.chat',
   'images.pick', 'vision.describe', 'speech.speak', 'speech.stop', 'audio.play', 'audio.stop',
+  'widget.set', 'widget.get',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 

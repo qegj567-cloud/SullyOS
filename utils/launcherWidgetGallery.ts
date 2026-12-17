@@ -35,7 +35,7 @@ export const GALLERY_CUSTOM_NAME = '自制';
 
 /**
  * 按 App 分好组的组件库清单。
- * appNames 的先后就是 App 的先后（调用方按 INSTALLED_APPS 再接隐藏 App 的顺序传）；系统分区排最前，自制模板排最后。
+ * appNames 的先后就是 App 的先后（调用方按 INSTALLED_APPS、隐藏 App、已装的自定义 App 的顺序传）；系统分区排最前，自制模板排最后。
  * 不进组件库的、这个方向一个尺寸都没有的种类不出现；名字查不到的 App 整个跳过；没有组件的 App 不出现。
  * 同一个 App 下的组件按种类表的先后排。
  */
@@ -95,7 +95,8 @@ export function recommendedGalleryPages(apps: readonly GalleryApp[], count = 4):
         if (entry && has2x2(entry)) picked.push(entry);
     }
     for (const entry of all) {
-        if (!picked.includes(entry) && has2x2(entry) && entry.def.app !== WIDGET_CUSTOM_APP) picked.push(entry);
+        // 只补内置组件：自制模板和自定义 App 的组件不进推荐
+        if (!picked.includes(entry) && has2x2(entry) && entry.def.app !== WIDGET_CUSTOM_APP && !entry.def.app.startsWith('capp:')) picked.push(entry);
     }
     return picked.slice(0, count).map(({ def }) => ({ def, size: { w: 2, h: 2 } }));
 }

@@ -131,6 +131,18 @@ export const AUDIO_DATA_MAX_LENGTH = 2 * MB;
 /** App 自带的声音同时最多播几路。 */
 export const AUDIO_MAX_CHANNELS = 4;
 
+// ---- 桌面组件 ----
+// 模板写在 manifest 里（这样才算进指纹），manifest 本身不超过 PACKAGE_MANIFEST_MAX_BYTES：
+// 4 个 12 KB 的模板转成 JSON 字符串后约 56 KB，再加上其余字段刚好放得下，所以 manifest 的上限不用跟着调。
+/** 一个包最多登记几个组件。 */
+export const WIDGETS_MAX = 4;
+/** 单个组件模板的 html 加 css 的 UTF-8 字节数上限。 */
+export const WIDGET_TEMPLATE_MAX_BYTES = 12 * 1024;
+/** 单个组件最多声明几个文字位。 */
+export const WIDGET_SLOTS_MAX = 16;
+/** 文字位的默认文字和 App 给的每个值的字数上限。 */
+export const WIDGET_TEXT_MAX_LENGTH = 200;
+
 // ---- 写入 ----
 /** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */
 export const WRITE_AUTO_PER_DAY_DEFAULT = 20;

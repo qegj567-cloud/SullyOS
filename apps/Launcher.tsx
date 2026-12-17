@@ -16,6 +16,7 @@ import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
+import { customAppWidgetKinds } from '../utils/customApps/widgets';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
@@ -258,11 +259,14 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
   // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && !board);
-  const customApps = useMemo(() => installedCustomApps
-      .filter(canOpenCustomApp)
+  // 组件页（board）上没有 App 图标，但能放 App 自带的组件，所以也读这份列表
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
+  const openableCustomApps = useMemo(() => installedCustomApps.filter(canOpenCustomApp), [installedCustomApps]);
+  const customApps = useMemo(() => openableCustomApps
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
-      [installedCustomApps]);
+      [openableCustomApps]);
+  // 自定义 App 自带的组件（docs/custom-apps.md「桌面组件」）。打不开的 App 的组件不进表，和它的图标一样当看不见的条目原样留着
+  const appWidgetKinds = useMemo(() => customAppWidgetKinds(openableCustomApps), [openableCustomApps]);
   // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，
   // 不在这里核对的话它们一个都不显示，用户也就没有入口去打开、触发核对
   const needsReviewCheck = !packageHas('unreviewedCustomApps') && installedCustomApps.some(app => !app.fingerprint);
@@ -281,19 +285,19 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   ], [board,devDebugVisible, customApps]);
   const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
-  const widgetKinds = useMemo(() => launcherWidgetKinds(theme), [theme.launcherCustomWidgets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
   const availableIds = useMemo(
-      () => [...availableLauncherWidgets(theme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
+      () => [...availableLauncherWidgets(theme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds],
+      [theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds, appWidgetKinds],
   );
   const availableSet = useMemo(() => new Set(availableIds), [availableIds]);
   // 没存过布局时每次渲染实时推，不写回
   const resolvedLayout = useMemo(
-      () => resolveLauncherLayout(theme, orientation, gridAppIds).layout,
+      () => resolveLauncherLayout(theme, orientation, gridAppIds, appWidgetKinds).layout,
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds],
+      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds, appWidgetKinds],
   );
   // 整理期间显示工作布局；被关掉的组件（音乐点了删除）当场从里面消失
   const editLayout = useMemo(() => {
@@ -484,7 +488,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const restoredPlacement = (base: LauncherLayout, id: string, size: WidgetSize, nextTheme: OSTheme): LauncherLayout | null => {
       const working = workingLayoutRef.current;
       const prior = (working?.orientation === orientation ? working.layout.items.find(item => item.id === id) : undefined)
-          ?? resolveLauncherLayout(nextTheme, orientation, gridAppIds).layout.items.find(item => item.id === id);
+          ?? resolveLauncherLayout(nextTheme, orientation, gridAppIds, appWidgetKinds).layout.items.find(item => item.id === id);
       if (!prior) return null;
       // 原页号不跳着开页
       const withPrior = { items: [...base.items, { ...prior, page: Math.min(prior.page, layoutPageCount(base)) }] };
@@ -495,11 +499,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
 
   /** 从组件库加一个组件：实例和布局一起保存，关掉组件库，翻到它落下的那一页。 */
   const addWidget = (kind: string, size: WidgetSize) => {
-      const added = addWidgetPatch(theme, kind);
+      const added = addWidgetPatch(theme, kind, undefined, appWidgetKinds);
       if (!added) return;
       const { id, patch } = added;
       const nextTheme = { ...theme, ...patch };
-      const nextAvailable = [...availableLauncherWidgets(nextTheme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
+      const nextAvailable = [...availableLauncherWidgets(nextTheme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
       const base = currentEditLayout();
       const layout = (isDefaultWidgetInstance(id) ? restoredPlacement(base, id, size, nextTheme) : null)
           ?? addLayoutItem(base, { id, ...size }, orientation, activePageIndexRef.current);
@@ -524,7 +528,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           if (!confirmed) return;
       }
       // 确认期间主题可能变过，按最新的主题算补丁
-      const patch = removeWidgetPatch(themeRef.current, id);
+      const patch = removeWidgetPatch(themeRef.current, id, appWidgetKinds);
       if (!patch) return;
       setSettingsId(current => current === id ? null : current);
       void updateThemeRef.current(patch);

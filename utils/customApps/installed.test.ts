@@ -179,7 +179,7 @@ describe('私聊里的「打开」按钮', () => {
       { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user', openButton: true },
       { id: 'say', label: '说一句', target: 'chat.text', as: 'user', trigger: 'user' },
     ],
-    imageUrls: [], codeBytes: 0, grants: {}, modelLimits: {},
+    imageUrls: [], widgets: [], codeBytes: 0, grants: {}, modelLimits: {},
     ...extra,
   });
   const origin = { appId: 'test.cards', purposeId: 'card', writeId: 'w1' };

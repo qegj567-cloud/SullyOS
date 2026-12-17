@@ -30,6 +30,7 @@ import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
+import CustomAppWidgetList from '../components/customApps/CustomAppWidgetList';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
@@ -133,6 +134,12 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
           <h2 className={sectionTitle}>它会用到</h2>
           <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} />
         </section>
+        {!!manifest.widgets?.length && (
+          <section className={card}>
+            <h2 className={sectionTitle}>桌面组件</h2>
+            <CustomAppWidgetList widgets={manifest.widgets} />
+          </section>
+        )}
         <button onClick={onViewSource} className={rowButton}>
           查看源码 <CaretRight size={16} className="text-slate-400" />
         </button>
@@ -319,6 +326,12 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         <h2 className={sectionTitle}>申请的权限</h2>
         <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} />
       </section>
+      {app.widgets.length > 0 && (
+        <section className={card}>
+          <h2 className={sectionTitle}>桌面组件</h2>
+          <CustomAppWidgetList widgets={app.widgets} />
+        </section>
+      )}
 
       <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
       {/* 申请了写入或者有写入记录才显示，由它自己判断 */}

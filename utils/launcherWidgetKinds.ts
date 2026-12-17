@@ -144,12 +144,17 @@ export const isDefaultWidgetInstance = (id: string): boolean => !id.includes('#'
 /** 模板 html 里用到这几类占位符时，实例要能指定角色。 */
 const CHARACTER_PLACEHOLDER = /\{\{\s*(char|chat|schedule|mood)\./;
 
+/** 自定义 App 自带的组件（kind = `capp:<App 标识>:<组件 id>`），由 utils/customApps/widgets.ts 的 customAppWidgetKinds 按已装的 App 算出来。 */
+export type AppWidgetKindTable = Readonly<Record<string, LauncherWidgetKind>>;
+const NO_APP_WIDGETS: AppWidgetKindTable = {};
+
 /**
- * 内置表 + 用户自带模板（kind = `custom:<模板 id>`）。
+ * 内置表 + 用户自带模板（kind = `custom:<模板 id>`）+ 自定义 App 的组件。
  * 模板来自主题，可能是预设或美化分享带进来的任意数据：形状不对的条目、没有一个合法尺寸的条目、重复 id 都跳过，不抛错。
+ * App 的组件不在主题里：已装列表是异步读出来的，没传进来时它们的实例按「种类不认识」处理，不画、保存布局时原样带回。
  */
-export function launcherWidgetKinds(theme: Pick<OSTheme, 'launcherCustomWidgets'>): Record<string, LauncherWidgetKind> {
-    const out: Record<string, LauncherWidgetKind> = { ...BUILTIN_WIDGET_KINDS };
+export function launcherWidgetKinds(theme: Pick<OSTheme, 'launcherCustomWidgets'>, appWidgets: AppWidgetKindTable = NO_APP_WIDGETS): Record<string, LauncherWidgetKind> {
+    const out: Record<string, LauncherWidgetKind> = { ...BUILTIN_WIDGET_KINDS, ...appWidgets };
     const list: unknown = theme.launcherCustomWidgets;
     if (!Array.isArray(list)) return out;
     for (const raw of list) {

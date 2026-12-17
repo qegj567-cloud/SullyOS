@@ -947,15 +947,15 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 聊天里的打开按钮 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒
-能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、私聊里 App 消息下的「打开」按钮、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠
-核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 聊天里的打开按钮 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件
+能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、私聊里 App 消息下的「打开」按钮、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠、安装页和详情页列出 App 带的桌面组件
+核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「它会用到」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、超过 20 MB），照提示找做包的人改。
 iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏览 App」或安装链接装。
 已经装过同一个 App 时，安装页顶部提示「将替换已安装的…（旧版本 → 新版本），它的数据会保留」，按钮变成「更新」；更新后数据、停用状态、存储配额和调模型的次数上限都保留，之前给过的授权全部清空，用到时重新问。
-安装页只告知、不授权。「它会用到」列的是包里申请的权限（读取角色、你的名字和人设、最近聊天、记忆、调模型、识图、语音合成、选取图片、播放声音、把内容写进你的数据），调模型、识图、语音合成下面各自列着登记的用途和手动 / 自动，真正的授权在 App 第一次用到时由你点；什么都没申请的写「只使用它自己的存储」。会写数据的 App 在「把内容写进你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。
+安装页只告知、不授权。「它会用到」列的是包里申请的权限（读取角色、你的名字和人设、最近聊天、记忆、调模型、识图、语音合成、选取图片、播放声音、把内容写进你的数据），调模型、识图、语音合成下面各自列着登记的用途和手动 / 自动，真正的授权在 App 第一次用到时由你点；什么都没申请的写「只使用它自己的存储」。会写数据的 App 在「把内容写进你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。带桌面组件的 App 下面多一块「桌面组件」，列出每个组件的名字、尺寸和预览；装上后组件不会自己出现在桌面上，要在整理模式的组件库里加（见「桌面」）。详情页也有这一块。
 手游、电子宠物、陪伴、家常这几套桌面皮肤不显示自定义 App 的图标，从应用管理点进去再点「打开」。外观预设和美化分享不带自定义 App 的位置；套用别人的预设时，自己装的 App 尽量留在原来的格子，被占了就排到空位。
 
 ### 浏览 App
@@ -1001,7 +1001,7 @@ iOS 安装包里没有「继续作为未审 App 使用」，审核被撤销的 A
 应用管理点进某个 App → 点顶上的图标（右下角带一支小笔）→ 选一张图片，桌面、应用管理和运行页的图标一起换。想换回去点名字下面的「恢复原图标」，换过才有这一项。更新这个 App 不会冲掉自己换的图标。自定义 App 的图标只在这里换；「外观 → 应用图标」里只有内置 App。图片太大时提示「图片太大，换一张小一点的」。
 
 ### 停用与卸载
-应用管理点进某个 App → 打开「停用」：桌面图标消失，也打不开，数据留着，关掉开关就恢复。「卸载」会连它的全部数据和写入记录一起删，找不回来，它已经写进私聊、世界书、记忆这些地方的内容留着；还有没撤销的写入时，卸载确认里会提醒还剩几笔，想撤的先去「写入记录」撤。桌面上的位置会记着，重新装同一个 App 回到原来的格子。App 运行时点右上角「⋯ → 应用管理」直接跳到它这一页。应用管理和设置一样，不能被角色上锁。
+应用管理点进某个 App → 打开「停用」：桌面图标和它的桌面组件都不显示，也打不开，数据留着，关掉开关就恢复。「卸载」会连它的全部数据和写入记录一起删，找不回来，它已经写进私聊、世界书、记忆这些地方的内容留着；还有没撤销的写入时，卸载确认里会提醒还剩几笔，想撤的先去「写入记录」撤。桌面上的位置会记着，重新装同一个 App 回到原来的格子。App 运行时点右上角「⋯ → 应用管理」直接跳到它这一页。应用管理和设置一样，不能被角色上锁。
 
 ### 全屏
 App 运行时点右上角「⋯ → 全屏」：顶上的标题栏收起，App 占满状态栏以下的整块屏幕，右上角留一颗半透明的「⋯」按钮。点它 →「退出全屏」恢复标题栏；同一个菜单里也能直接「关闭」。全屏是按 App 记住的，下次打开还是全屏，更新这个 App 不会变回去。那颗按钮是系统画的，App 挡不住也去不掉；App 里自己画的返回键只管它自己的页面。
@@ -1353,8 +1353,8 @@ iOS 安装包里没有网易云音源，这一节的搜歌、网易云账号、�
 ### 试听与应用
 选试听语种或填样例试听，满意后应用到所选角色 → 保存为该角色 MiniMax 声线。
 
-## 桌面 | 应用抽屉 | 悬浮球 | 快捷导航 | 整理桌面 | 移动图标 | 桌面排版 | 组件 | 小组件 | widget | 组件库 | 添加组件 | 删除组件 | 组件尺寸 | 照片组件 | 天气组件 | 电量组件 | 自制组件 | 组件模板 | 组件样式 | 底栏
-能力：特殊主题第二页、长按替换常用应用、应用抽屉、悬浮球改色、上传悬浮球图片、悬浮球槽位、隐藏入口、整理桌面（拖动图标和组件、换页、互换位置）、组件库（搜索、按 App 浏览和预览、添加、删除、换尺寸、给组件指定角色或群）、天气组件、Spark 热帖刷新方式、照片组件放图、导入自制组件模板、让角色做组件模板、组件样式 CSS、横竖屏各自的布局
+## 桌面 | 应用抽屉 | 悬浮球 | 快捷导航 | 整理桌面 | 移动图标 | 桌面排版 | 组件 | 小组件 | widget | 组件库 | 添加组件 | 删除组件 | 组件尺寸 | 照片组件 | 天气组件 | 电量组件 | 自制组件 | 组件模板 | App 的组件 | 组件样式 | 底栏
+能力：特殊主题第二页、长按替换常用应用、应用抽屉、悬浮球改色、上传悬浮球图片、悬浮球槽位、隐藏入口、整理桌面（拖动图标和组件、换页、互换位置）、组件库（搜索、按 App 浏览和预览、添加、删除、换尺寸、给组件指定角色或群）、天气组件、Spark 热帖刷新方式、照片组件放图、导入自制组件模板、让角色做组件模板、自定义 App 带的组件、组件样式 CSS、横竖屏各自的布局
 核对：[Launcher.tsx](../apps/Launcher.tsx)、[navigation.md](navigation.md)、[launcher-layout.md](launcher-layout.md)、[launcher-widgets.md](launcher-widgets.md)、[组件库](../components/launcher/WidgetGallery.tsx)、[组件设置](../components/launcher/WidgetInstanceSheet.tsx)、[自制模板](../components/launcher/CustomWidgetManager.tsx)、[组件样式](../components/launcher/WidgetCustomCss.tsx)
 
 ### 居家小屋、手游、电子宠物和触感陪伴的第二页与常用应用
@@ -1387,6 +1387,7 @@ iOS 安装包里没有网易云音源，这一节的搜歌、网易云账号、�
 - 彼方：TA 刚才在彼方（2×2、4×2，最近一次登入做了什么、下次什么时候来）、听歌房（2×2）、留言簿（2×2、4×2）。
 - 时光契约：月历（竖屏 4×6，横屏 4×4）、纪念日（2×2、2×1）、待办清单（2×2、4×2，未完成的个人待办按截止时间排，点开直达生活记录的待办分册，过期的标出来，没截止日期的排在后面）。热点：热点榜（2×2、4×2、4×4），显示上一次抓到的热点和更新时间，桌面上不会去重新抓。使用帮助：问 Sully（1×1、2×1），点一下直达咨询台。
 - 相册：照片（2×2、1×1、2×1、4×2、4×4），放一张自己选的图；TA 的相册（2×2、4×2、4×4），角色相册里的照片每到整点换下一张，不想要就别加。设置：API 用量（2×2，今天调用几次、失败几次，点开到调用记录）、存储空间（2×1、2×2）。音乐：正在播放（2×2，卡上能暂停、切歌）、TA 在听（2×1、2×2）。Spark：Spark 热帖（2×2、4×2），见下面「Spark 热帖」。小小窝：TA 的今日待办（2×2、4×2，你当天进过小屋 TA 才会列）、TA 的小纸条（2×1、2×2）。攻略本：攻略进度（2×2）。
+- 装了自定义 App 的，带组件的 App 各占一个分区，排在内置 App 后面，名字和图标是那个 App 的，说明里写着「自定义 App」（没过审的加「未经审核」）。组件上左下角有一枚小标记写着它来自哪个 App，是系统画的，App 自己盖不住；觉得它冒充系统或别的 App，就别加，或者在应用管理里举报。点它打开那个 App。组件上的字由 App 在运行时更新，App 关着时停在最后一次的样子。App 停用、卸载（或在 iOS 安装包里打不开）时组件跟着图标一起不显示，位置记着。外观预设和美化分享不带这类组件。
 - 「自制」：自己导入或让角色做的模板组件。
 桌面组件只显示手机里已有的数据，不会为了显示去联网；外链图片（网易云封面、哔哔的外链图）显示成色块。例外只有天气和 Spark 热帖。
 

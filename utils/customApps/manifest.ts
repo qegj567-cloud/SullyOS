@@ -11,6 +11,7 @@ import {
   type CustomAppPermission,
   type CustomAppWritePurpose,
 } from './types';
+import { checkCustomAppWidgets } from './widgets';
 
 export type ManifestValidation = { ok: true; manifest: CustomAppManifest } | { ok: false; error: string };
 
@@ -183,11 +184,14 @@ function buildManifest(raw: unknown): CustomAppManifest {
   if (imageUrls.length > 0 && !writePurposes.some((purpose) => purpose.target === 'chat.html')) {
     throw new ManifestError('只有登记了 chat.html 写入入口的包才能带图片地址（imageUrls）');
   }
+  const widgets = checkCustomAppWidgets(source.widgets);
+  if (!widgets.ok) throw new ManifestError(widgets.error);
   return {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
-    // 旧包没有这两项，没登记就不带这个字段，存下来的 manifest 和以前一样
+    // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样
     ...(writePurposes.length ? { writePurposes } : {}),
     ...(imageUrls.length ? { imageUrls } : {}),
+    ...(widgets.widgets.length ? { widgets: widgets.widgets } : {}),
   };
 }
 

@@ -42,14 +42,20 @@ import {
   VISION_PROMPT_MAX_LENGTH,
   VISION_USER_PER_DAY_DEFAULT,
   VISION_USER_PER_MINUTE_DEFAULT,
+  WIDGETS_MAX,
+  WIDGET_SLOTS_MAX,
+  WIDGET_TEMPLATE_MAX_BYTES,
+  WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
 import { EVENTS, GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SVG_ATTRS, SVG_TAGS, TAG_ATTRS } from './renderer';
-import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS, type CustomAppManifest, type CustomAppPermission, type CustomAppWriteTarget } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS, type CustomAppManifest, type CustomAppPermission, type CustomAppWidget, type CustomAppWriteTarget } from './types';
 import { WRITE_LIFE_CATEGORIES } from './writeTargets';
 import { FRIEND_POST_TEXT_LIMIT } from '../friendFeedLimits';
+import { WIDGET_TEMPLATE_BANNED_TAGS } from '../launcherWidgetTemplate';
+import { CUSTOM_APP_WIDGET_EXTRA_BANNED_TAGS } from './widgets';
 
 const MB = 1024 * 1024;
 const mb = (bytes: number) => `${bytes / MB} MB`;
@@ -82,9 +88,9 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   internal_error: '宿主这边出了意外，稍后可以重试',
   invalid_key: `存储的键不是 1–${STORAGE_KEY_MAX_LENGTH} 个字符的字符串`,
   not_serializable: '值存不成 JSON（undefined、函数、循环引用等）',
-  value_too_large: `单条值超过 ${mb(STORAGE_VALUE_MAX_BYTES)}`,
+  value_too_large: `单条值超过 ${mb(STORAGE_VALUE_MAX_BYTES)}；组件的文字超过 ${WIDGET_TEXT_MAX_LENGTH} 字`,
   quota_exceeded: '超出这个 App 的存储配额',
-  rate_limited: `存储写得太频繁（set、remove、clear 合计每 ${seconds(STORAGE_WRITE_WINDOW_MS)}最多 ${STORAGE_WRITES_PER_WINDOW} 次）`,
+  rate_limited: `存储写得太频繁（set、remove、clear、widget.set 合计每 ${seconds(STORAGE_WRITE_WINDOW_MS)}最多 ${STORAGE_WRITES_PER_WINDOW} 次）`,
   invalid_argument: '参数的类型或形状不对；写入时也指内容不合第 9 节字段表的规矩',
   permission_not_declared: 'manifest 的 permissions 里没申请这项权限',
   denied: '用户拒绝了；调模型时也可能是确认一直没人点',
@@ -458,6 +464,16 @@ $('card').addEventListener('click', async () => {
 `,
 };
 
+/** 开发文档里的组件示例。devGuide.test.ts 拿它过 manifest 的校验，制作器测试沿作品块走一遍。 */
+export const CUSTOM_APP_WIDGET_EXAMPLE: CustomAppWidget = {
+  id: 'today',
+  name: '今天的心情',
+  sizes: ['2x2'],
+  html: '<div class="card">{{app.mood}}</div>',
+  css: '.card{height:100%;padding:14px;border-radius:22px;background:#fff}',
+  slots: { mood: '还没记' },
+};
+
 const tagAttrs = Array.from(TAG_ATTRS, ([tag, attrs]) => `${tag}：${words(attrs)}`).join('；');
 const errorTable = HOST_ERROR_CODES.map((code) => `- ${code}：${HOST_ERROR_HELP[code]}`).join('\n');
 const permissionList = CUSTOM_APP_PERMISSIONS.map((permission) => `- ${permission}：${PERMISSION_HELP[permission]}`).join('\n');
@@ -493,7 +509,7 @@ app.js 源码里不要出现连续三个反引号。
 
 ## 2. 运行环境与不能用的东西
 
-app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一个 Worker 里放好一套 document 替身。你像写普通网页脚本一样操作 document，界面由宿主照着画到屏幕上。Worker 里没有真正的页面，所以要量尺寸、读排版结果的接口都没有；为了保护用户数据，App 也碰不到网络。
+app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一个 Worker 里放好一套 document 替身。你像写普通网页脚本一样操作 document，界面由宿主照着画到屏幕上。Worker 里没有真正的页面，所以要量尺寸、读排版结果的接口都没有。
 
 必须遵守：
 - 不能用 import / export、顶层 await。要异步就写一个 async 函数再调用它。
@@ -566,6 +582,19 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto", "kind": 可选 }。kind 写 "vision" 是识图、"speech" 是语音合成，不写是对话。每种用途都要申请对应的权限（对话 model、识图 vision、语音合成 speech），反过来也一样；都不用就写 []。
 - writePurposes：写入入口，申请了 write 才写，规矩见第 9 节。
 - imageUrls：HTML 卡片里用到的外部图片地址，见第 9 节。
+- widgets：可选，桌面组件，见 5.1。
+
+### 5.1 桌面组件
+
+App 可以带最多 ${WIDGETS_MAX} 个桌面组件，用户在组件库里自己添加。组件是一段静态模板，不运行脚本、不能联网；左下角宿主会叠一个 App 名字标记，那里别放要紧内容。点组件打开 App，launch() 给 { source: 'widget', widgetId }。
+
+widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
+- id：1–32 位小写字母、数字、- 和 _；name：组件库里的名字，最多 30 字。
+- sizes：1–6 个「宽x高」，宽 1–4、高 1–6 格，第一个是默认。
+- html、css：合计不超过 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB。html 里不能有 ${[...WIDGET_TEMPLATE_BANNED_TAGS, ...CUSTOM_APP_WIDGET_EXTRA_BANNED_TAGS].join('、')} 标签，不能有 on 开头的属性、srcdoc 和 javascript:；地址和 url() 只能是 data: 或 #id。样式只写在 css 里。body 带 data-size="2x2" 和 --widget-w、--widget-h，按尺寸写排版。
+- slots：可选，文字位 { "名字": "默认文字" }，最多 ${WIDGET_SLOTS_MAX} 个，名字由小写字母开头的小写字母、数字和 _ 组成。模板里写 {{app.名字}}，只能写在文字里，不能放进标签、属性和注释；别的 {{…}} 都不能用。
+
+例如：${JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE)}
 
 ## 6. sully 接口
 
@@ -642,8 +671,14 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - sully.worldbook.mine() → [{ writeId, book, title, keywords, content }]，本 App 写过、还在的世界书条目，内容以用户改过的为准。writeId 是写入时返回的 id。不弹窗。
 
 启动与跳转：
-- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文。
+- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }。
 - sully.navigate.chat(characterId) → 跳到这个角色的私聊，App 随之关闭。要申请 characters，角色必须挑过；只能在点按的处理函数里调（同第 8 节），否则抛 not_user_triggered。
+
+桌面组件（不用申请权限，不弹确认）：
+- sully.widget.set(widgetId, { 名字: 文字 }) → 无返回值。整份替换，没给的回到默认文字，没登记的丢掉；值是最多 ${WIDGET_TEXT_MAX_LENGTH} 字的字符串，只当纯文字显示。存在本 App 的存储里，占配额、一起限频，storage.clear() 也会清掉。
+- sully.widget.get(widgetId) → 组件现在显示的 { 名字: 文字 }。
+- 会抛：invalid_argument（组件 id 没登记、值不是字符串）、value_too_large、quota_exceeded、rate_limited
+- App 没有后台，组件只显示最后一次 set 的文字：打开时和数据变了就 set 一次，别放会过时的内容。
 
 ## 7. 权限与必需权限
 

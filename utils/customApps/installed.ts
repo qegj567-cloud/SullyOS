@@ -37,6 +37,8 @@ export interface CustomAppSummary {
   writePurposes: NonNullable<CustomAppManifest['writePurposes']>;
   /** HTML 卡片里允许的外部图片地址；没登记就是空数组。 */
   imageUrls: NonNullable<CustomAppManifest['imageUrls']>;
+  /** 包自带的桌面组件（连同模板）；没登记就是空数组。模板每个不超过十几 KB，留在摘要里给桌面和组件库用。 */
+  widgets: NonNullable<CustomAppManifest['widgets']>;
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
@@ -85,6 +87,7 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   modelPurposes: app.manifest.modelPurposes,
   writePurposes: app.manifest.writePurposes ?? [],
   imageUrls: app.manifest.imageUrls ?? [],
+  widgets: app.manifest.widgets ?? [],
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
   modelLimits: app.modelLimits ?? {},

@@ -17,6 +17,7 @@ import {
   CUSTOM_APP_DEV_GUIDE_RULES,
   CUSTOM_APP_SAMPLE,
   CUSTOM_APP_SAMPLE_CARD,
+  CUSTOM_APP_WIDGET_EXAMPLE,
   CUSTOM_APP_WRITE_EXAMPLE,
   HOST_ERROR_HELP,
   MANIFEST_RULES,
@@ -46,6 +47,10 @@ import {
   VISION_IMAGE_MAX_LENGTH,
   VISION_USER_PER_DAY_DEFAULT,
   VISION_USER_PER_MINUTE_DEFAULT,
+  WIDGETS_MAX,
+  WIDGET_SLOTS_MAX,
+  WIDGET_TEMPLATE_MAX_BYTES,
+  WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { validateManifest } from './manifest';
@@ -100,16 +105,29 @@ describe('开发文档覆盖全部接口和名单', () => {
       `不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符`,
       `不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符`,
       `最多同时 ${AUDIO_MAX_CHANNELS} 路`,
+      `最多 ${WIDGETS_MAX} 个桌面组件`,
+      `合计不超过 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB`,
+      `最多 ${WIDGET_SLOTS_MAX} 个`,
+      `最多 ${WIDGET_TEXT_MAX_LENGTH} 字的字符串`,
+      `{ source: 'widget', widgetId }`,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了八张字段表和卡片规矩，后来又加了流式、启动参数、跳转，以及选图、识图、语音合成和声音，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 8200 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8200);
+  // 写入一节带了八张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音，以及桌面组件，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 8600 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8600);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
+  });
+});
+
+describe('文档里的组件示例', () => {
+  it('接在完整示例的 manifest 上能通过校验，文档里原样写着它', () => {
+    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] });
+    expect(result.ok && result.manifest.widgets).toEqual([CUSTOM_APP_WIDGET_EXAMPLE]);
+    expect(doc).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
   });
 });
 

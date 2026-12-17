@@ -8,6 +8,7 @@ import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
+import { useInstalledCustomApps } from '../../utils/customApps/installed';
 import type { LauncherOrientation, LauncherWidgetKind, WidgetSize } from '../../utils/launcherWidgetKinds';
 import {
     DEFAULT_CELL_METRICS,
@@ -197,7 +198,10 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     onClose: () => void;
 }) {
     const { theme } = useOS();
-    const apps = useMemo(() => galleryApps(kinds, orientation, APP_NAMES), [kinds, orientation]);
+    // 自定义 App 的组件按 App 分区，分区名是 App 的名字，排在内置 App 后面（docs/custom-apps.md「桌面组件」）
+    const { apps: customApps } = useInstalledCustomApps();
+    const appNames = useMemo(() => new Map([...APP_NAMES, ...customApps.map(app => [`capp:${app.id}`, app.name] as [string, string])]), [customApps]);
+    const apps = useMemo(() => galleryApps(kinds, orientation, appNames), [kinds, orientation, appNames]);
     // 量一次桌面的格子；换方向时重量（只在打开期间、方向变了才读一次布局）
     const metrics = useMemo(() => measureCell?.() ?? DEFAULT_CELL_METRICS[orientation], [orientation]); // eslint-disable-line react-hooks/exhaustive-deps
     const [subPage, setSubPage] = useState<SubPage | null>(null);

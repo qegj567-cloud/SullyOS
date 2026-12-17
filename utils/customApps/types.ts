@@ -49,7 +49,23 @@ export type CustomAppLaunch =
   /** 从桌面图标或应用管理打开。 */
   | { source: 'launcher' }
   /** 从私聊里 App 写的消息下面的「打开」按钮打开。writeId 是写这条消息时 sully.write 返回的编号。 */
-  | { source: 'card'; writeId: string };
+  | { source: 'card'; writeId: string }
+  /** 点桌面上这个 App 的组件打开。widgetId 是 manifest 里登记的组件 id。 */
+  | { source: 'widget'; widgetId: string };
+
+/**
+ * 包里登记的一个桌面组件：一份模板组件（字段同 types.ts 的 LauncherCustomWidget，不带 open），
+ * 加上 App 能填的文字位。模板里用 `{{app.名字}}` 标出文字位，只能写在文字里；slots 是名字 → 默认文字。
+ * 没有文字位时不带 slots。
+ */
+export interface CustomAppWidget {
+  id: string;
+  name: string;
+  sizes: string[];
+  html: string;
+  css: string;
+  slots?: Record<string, string>;
+}
 
 export interface CustomAppManifest {
   id: string;
@@ -70,6 +86,8 @@ export interface CustomAppManifest {
   writePurposes?: CustomAppWritePurpose[];
   /** HTML 卡片里允许出现的外部图片地址，逐字登记。只有登记了 chat.html 入口的包才能带。 */
   imageUrls?: string[];
+  /** 包自带的桌面组件。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  widgets?: CustomAppWidget[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
