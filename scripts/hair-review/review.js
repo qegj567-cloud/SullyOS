@@ -11,6 +11,7 @@ const text = (tag,content) => {
   return node;
 };
 const partDiff = (origin,row) => slots.filter(slot => origin[slot] !== row.after[slot]);
+const extraLayers = edits => Object.keys(edits || {}).filter(key=>key.startsWith('extra-'));
 
 export async function mountHairReview(editor) {
   // The native bottom sheet reserves most of a narrow window for its
@@ -37,6 +38,60 @@ export async function mountHairReview(editor) {
   document.querySelector('.workspace').prepend($('review-current'));
   document.querySelector('.workspace').append($('review-summary'));
   $('categories').after($('review-tools'));
+  $('styleTitle').before($('review-style-head'));
+  $('review-style-head').prepend($('styleTitle'));
+  $('review-style-head').after($('review-stack-tip'));
+  $('hairSelection').prepend($('review-layers'));
+  $('hairLibrary').querySelector('h2').textContent='单片库 · 点「添加」连续叠加';
+  let stacking=false;
+  function stackMode(on) {
+    stacking=on;
+    $('review-replace').setAttribute('aria-pressed',String(!on));
+    $('review-stack').setAttribute('aria-pressed',String(on));
+    $('stylePanel').classList.toggle('review-stacking',on);
+    $('review-stack-tip').hidden=!on;
+  }
+  $('review-stack').onclick=()=>stackMode(true);
+  $('review-replace').onclick=()=>stackMode(false);
+  $('styles').addEventListener('click',event=>{
+    const card=event.target.closest('button[data-style]');
+    if (!stacking || !card) return;
+    event.stopPropagation();
+    editor.stackStyle(card.dataset.style);
+    capture();
+  },true);
+  const layersTab=$('review-tools').querySelector('[data-panel=layers]');
+  let previousLayers='';
+  function renderLayers(row) {
+    const id=row.after[editor.active()], edits=row.edits[id];
+    const keys=extraLayers(edits).reverse();
+    // Preserve focus and scroll position while editing a stacked piece.
+    const token=JSON.stringify([id,keys.map(key=>[key,edits[key].source,edits[key].shapeKey,
+      edits[key].visible,edits[key].mirrorFrame])]);
+    if (token===previousLayers) return;
+    previousLayers=token;
+    $('review-layers').hidden=!keys.length;
+    layersTab.textContent=keys.length?'发片 +'+keys.length:'发片';
+    $('review-layer-list').replaceChildren(...keys.map((key,i)=>{
+      const entry=document.createElement('div');
+      const edit=edits[key], name=partName(edit.source)+' · '+editor.layerName(key);
+      const action=(type,label)=>{
+        const button=text('button',label);
+        button.setAttribute('aria-label',label+' '+name);
+        button.dataset.action=type;
+        button.onclick=()=>{editor.editLayer(key,type);capture();};
+        return button;
+      };
+      const adjust=action('adjust',name);
+      adjust.title='微调 '+name;
+      adjust.setAttribute('aria-label',adjust.title);
+      const raise=action('raise','置顶');
+      raise.disabled=!i;
+      entry.classList.toggle('muted',edit.visible===false);
+      entry.append(adjust, action('toggle',edit.visible===false?'显示':'隐藏'),raise,action('remove','移除'));
+      return entry;
+    }));
+  }
   $('review-name').title = '点击修改组合名称';
   $('reset').textContent='还原造型';
   $('reset').setAttribute('aria-label','还原造型');
@@ -102,7 +157,10 @@ export async function mountHairReview(editor) {
     const warnings = [];
     if (!row.after.fronthair || !row.after.back1) warnings.push('缺少前发或头顶');
     for (const group of [slots.slice(0,2), slots.slice(2)]) {
-      const duplicate = rows.find(other => other !== row && group.every(key=>row.after[key]===other.after[key]));
+      const duplicate = rows.find(other => other !== row && group.every(key=>{
+        const id=row.after[key];
+        return id===other.after[key] && same(row.edits[id],other.edits[id]);
+      }));
       if (duplicate) warnings.push((group.length===2?'前':'后')+'发与 '+num(duplicate.index)+' 相同');
     }
     if (rows.some(other=>other!==row && other.after.name===row.after.name)) warnings.push('名称重复');
@@ -110,11 +168,13 @@ export async function mountHairReview(editor) {
     $('review-note').classList.toggle('warning',!!warnings.length);
     for (const b of $('review-parts').children) {
       const key=b.dataset.key, id=row.after[key];
-      b.querySelector('b').textContent=partName(id);
+      const extra=extraLayers(row.edits[id]).length;
+      b.querySelector('b').textContent=partName(id)+(extra?' +'+extra:'');
       b.title=partName(id);
       b.setAttribute('aria-pressed',String(editor.active()===key));
       b.classList.toggle('modified',defaults[selected][key]!==id || !!row.edits[id]);
     }
+    renderLayers(row);
     renderCard(row);
   }
   function capture() {
@@ -149,6 +209,7 @@ export async function mountHairReview(editor) {
     document.body.classList.remove('catalog-open');
     if (index===selected) return;
     capture();
+    stackMode(false);
     const prev=selected;
     selected=index;
     if (prev>=0) renderCard(rows[prev]);
@@ -226,7 +287,13 @@ export async function mountHairReview(editor) {
       const old=defaults[row.index];
       const details=partDiff(old,row).map(k=>labels[k]+' '+partName(old[k])+' → '+partName(row.after[k]));
       if (old.name!==row.after.name) details.unshift(old.name+' → '+row.after.name);
-      for(const id of Object.keys(row.edits))details.push(partName(id)+' · '+Object.keys(row.edits[id]).length+' 处分片调整');
+      for(const [id,edits] of Object.entries(row.edits)){
+        const extras=extraLayers(edits);
+        const total=Object.keys(edits).length-extras.length;
+        if(total)details.push(partName(id)+' · '+total+' 处分片调整');
+        if(extras.length)details.push(partName(id)+' 叠加 '+extras.length+' 片（'+extras.map(k=>
+          partName(edits[k].source)+(edits[k].visible===false?' 已隐藏':'')).join('、')+'）');
+      }
       if(Object.keys(row.preview).length)details.push('预览参数有改动');
       const item=text('button','');
       item.append(text('b',num(row.index)+'  '+row.after.name+(dirty(row)?' · 待保存':' · 已保存')),

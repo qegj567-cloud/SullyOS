@@ -56,6 +56,22 @@ body>main>.workspace{display:flex;flex-direction:column;position:relative;top:au
 #review-parts span{font-size:11px;color:var(--muted);margin-bottom:2px;font-weight:500}
 #review-parts b{font-size:13px;font-weight:600}
 #review-note{font-size:12px;text-align:center;color:var(--muted);margin:0}
+#review-style-head,#review-mode,#review-layer-list>div{display:flex;align-items:center;gap:4px}
+#review-style-head{justify-content:space-between;margin-bottom:10px}
+#review-style-head h2,#review-layers h3{margin:0;font-size:14px}
+#review-mode button,#review-layer-list button{font-size:12px;padding:5px 8px;min-height:30px;border-radius:10px}
+#review-mode button:not([aria-pressed=true]){color:var(--wine)}
+#review-stack-tip{font-size:12px;line-height:1.5;color:var(--wine);margin:0 0 8px}
+.review-stacking #styles button:not([data-style]){display:none}
+.review-stacking #styles button[data-style]::after{content:'+';color:var(--wine);background:#fffbfded;border:1px solid #f1c1d4;border-radius:50%;position:absolute;top:4px;right:4px;width:16px;height:16px;line-height:14px;font-size:14px}
+#review-layers{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+#review-layer-list>div{margin-top:5px}
+#review-layer-list button{padding-inline:6px;white-space:nowrap}
+#review-layer-list [data-action=adjust]{flex:1;min-width:0;text-align:left;color:var(--wine);background:#fff4f8;overflow:hidden;text-overflow:ellipsis}
+#review-layer-list .muted [data-action=adjust]{color:var(--muted);background:#f4f1f2;text-decoration:line-through}
+#hairList{max-height:none;overflow:visible;scrollbar-gutter:auto}
+#hairList .hair-option span{min-width:0}
+#hairList .hair-option button:not(.replace-hair){color:var(--wine);background:#ffedf4}
 #inspector #colorTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #inspector #colorTools button:not([data-hex]){white-space:nowrap;width:auto;flex:none}
 #inspector #paint{display:none}

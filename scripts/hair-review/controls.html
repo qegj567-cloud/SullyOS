@@ -26,6 +26,17 @@
   <button data-panel="layers">发片</button>
   <button data-panel="library">单片库</button>
 </div>
+<div id="review-style-head">
+  <div id="review-mode" role="group" aria-label="点击款式时">
+    <button id="review-replace" aria-pressed="true" title="连同叠加发片一起换下">替换</button>
+    <button id="review-stack" aria-pressed="false" title="保留当前造型，添加所选款式的发片">＋ 叠加</button>
+  </div>
+</div>
+<p id="review-stack-tip" hidden>点款式继续叠加，去「发片」单独调整。</p>
+<div id="review-layers" hidden>
+  <h3>叠加发片 · 点名称微调</h3>
+  <div id="review-layer-list"></div>
+</div>
 <dialog id="review-deltas">
   <div class="review-heading"><h2>调整记录</h2><button aria-label="关闭调整记录" id="review-cancel">×</button></div>
   <p>保存会记录所有改过的组合和发片细节，保存在这台电脑上。原始预设保持不变。</p>

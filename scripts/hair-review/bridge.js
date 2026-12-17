@@ -23,11 +23,55 @@ if (catalog) {
   };
   const oldRefresh = updateDrawer;
   updateDrawer = function() {
+    // Undo can also remove the last active piece from an empty slot.
+    if (!selection() && ['adjust','layers'].includes(drawer)) drawer='styles';
     oldRefresh();
     for (const b of document.querySelectorAll('#review-tools button')) {
       b.setAttribute('aria-pressed',String(b.dataset.panel === drawer));
+      b.disabled = (b.dataset.panel === 'adjust' && multipleHairTargets()) ||
+        (!selection() && ['adjust','layers'].includes(b.dataset.panel));
     }
   };
+  // Each visible piece uses the studio's own extra-N slot. Inserting an
+  // entire style in one gesture makes Undo remove all its pieces together.
+  function stackStyle(source) {
+    if (!selection()) { choose(source); return; }
+    stopMulti();
+    transaction(()=>{
+      for (const shape of catalog[source]) {
+        if (!shape.optional) piece = insertHair(source,shape.key);
+      }
+    });
+    handlesVisible=true;
+    refreshEditor();
+    worePart();
+  }
+  function editLayer(key, action) {
+    const id=selection(), slots=project.edits[id];
+    if (!isExtra(key) || !slots?.[key] || !['adjust','toggle','remove','raise'].includes(action)) return;
+    stopMulti();
+    if (action==='adjust') {
+      selectHair(key);
+      openDrawer('adjust');
+      return;
+    }
+    transaction(()=>{
+      const layer=slots[key];
+      if (action==='toggle') {
+        writeEdit(id,key,'visible',layer.visible===false);
+      } else {
+        remember();
+        if (action==='remove') {
+          detach(slots,key);
+          if (piece===key) piece=hairGroup;
+        }
+        // Extra layers paint in insertion order, after the base style.
+        delete slots[key];
+        if (action==='raise') slots[key]=layer;
+      }
+    });
+    refreshEditor();
+  }
   const perLookHistory = new Map();
   let currentIndex;
   function selectLook(index,row,original) {
@@ -56,7 +100,8 @@ if (catalog) {
   };
   try {
     await mountHairReview({
-      defaults:hairPresets, baseProject, selectLook, preview,
+      defaults:hairPresets, baseProject, selectLook, preview, stackStyle, editLayer,
+      layerName:key=>hairLabel(selection(),key,shapeFor(selection(),key).kind),
       model:()=>project, active:()=>category, choose:changeCategory,
       partName:id=>id ? hairName(items.find(i=>i.id===id) ?? {id, name:id,categoryKey:id.split('_')[0]}) : '无',
       zoom:value=>{closeUp=value; scope='all'; resetCamera(); renderStage();},
