@@ -6079,24 +6079,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setActiveApp(AppID.Date);
   };
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
+  // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
   const openCustomApp = (id: string) => {
-    if (!packageHas('customApps')) return;
     setActiveCustomAppId(id);
     openApp(AppID.CustomApp);
   };
   // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
   const openAppManager = (customAppId?: string) => {
-    if (!packageHas('customApps')) return;
     setAppManagerFocusId(customAppId ?? null);
     openApp(AppID.AppManager);
   };
+  // 只有协同工作的「App 制作」走这里，做出来的是没过审的包；iOS 包不带这个制作器（docs/ios-package.md）
   const openAppManagerToInstall = (pkg: CustomAppPackage) => {
-    if (!packageHas('customApps')) return;
+    if (!packageHas('customAppMaker')) return;
     setAppManagerInstallPackage(pkg);
     openApp(AppID.AppManager);
   };
   const openAppManagerToInstallLink = (fingerprint: string) => {
-    if (!packageHas('customApps')) return;
     setAppManagerInstallLink(fingerprint);
     openApp(AppID.AppManager);
   };

@@ -133,10 +133,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.SpecialMoments, name: '特别时光', icon: 'SpecialMoments', color: 'pink' },
   { id: AppID.Music, name: '音乐', icon: 'Music', color: 'rose' },
   // 新 App 接在末尾：没整理过、也没存过图标顺序的桌面按这份顺序排，插在中间会让后面的图标全挪一格
-  // iOS 包不带自定义 App，应用管理不进桌面（docs/ios-package.md）；openApp 里另有一道闸。
-  ...(packageHas('customApps') ? [
-    { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
-  ] : []),
+  { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
   { id: AppID.SpaceManager, name: '空间管家', icon: 'SpaceManager', color: 'violet' },
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
@@ -148,7 +145,6 @@ export const INSTALLED_APPS: AppConfig[] = [
  */
 export const isAppInPackage = (appId: AppID): boolean => {
   if (appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) return packageHas('xiaohongshu');
-  if (appId === AppID.AppManager || appId === AppID.CustomApp) return packageHas('customApps');
   return true;
 };
 

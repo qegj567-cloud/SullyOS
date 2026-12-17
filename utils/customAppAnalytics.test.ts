@@ -23,6 +23,7 @@ import {
     trackCustomAppIconChanged,
     trackCustomAppImport,
     trackCustomAppLinkInstall,
+    trackCustomAppCatalogOpened,
     trackCustomAppShare,
     trackCustomAppStopped,
     trackCustomAppUninstalled,
@@ -45,6 +46,7 @@ describe('自定义 App 统计', () => {
         for (const result of ['invalid', 'review', 'installed', 'updated', 'failed'] as const) trackCustomAppImport(result, 'file');
         trackCustomAppImport('installed', 'maker');
         trackCustomAppImport('review', 'link');
+        trackCustomAppImport('installed', 'catalog');
         expect(trackEvent.mock.calls).toEqual([
             ['应用管理导入 App', { 结果: '没通过校验', 来源: '文件' }],
             ['应用管理导入 App', { 结果: '进入安装页', 来源: '文件' }],
@@ -53,6 +55,7 @@ describe('自定义 App 统计', () => {
             ['应用管理导入 App', { 结果: '安装失败', 来源: '文件' }],
             ['应用管理导入 App', { 结果: '新装', 来源: '协同' }],
             ['应用管理导入 App', { 结果: '进入安装页', 来源: '链接' }],
+            ['应用管理导入 App', { 结果: '新装', 来源: '浏览' }],
         ]);
     });
 
@@ -93,6 +96,7 @@ describe('自定义 App 统计', () => {
         const results = ['review', 'invalid-input', 'list-unavailable', 'revoked', 'not-listed', 'download-failed', 'mismatch', 'invalid-package', 'cancelled'] as const;
         for (const result of results) trackCustomAppLinkInstall('paste', result);
         trackCustomAppLinkInstall('launch', 'review');
+        trackCustomAppLinkInstall('catalog', 'revoked');
         trackCustomAppLinkInstall(SECRET as any, 'review');
         trackCustomAppLinkInstall('paste', SECRET as any);
         trackCustomAppLinkInstall('paste', 'toString' as any);
@@ -100,6 +104,16 @@ describe('自定义 App 统计', () => {
             ...['进入安装页', '链接无效', '名单拉不到', '已撤销', '不在名单', '下载失败', '指纹不符', '包不合规', '取消']
                 .map((结果) => ['应用管理链接安装', { 入口: '粘贴', 结果 }]),
             ['应用管理链接安装', { 入口: '启动参数', 结果: '进入安装页' }],
+            ['应用管理链接安装', { 入口: '浏览', 结果: '已撤销' }],
+        ]);
+    });
+
+    it('打开浏览页只报取目录的三种结果', () => {
+        for (const load of ['fresh', 'stored', 'none', SECRET, 'toString']) trackCustomAppCatalogOpened(load as any);
+        expect(trackEvent.mock.calls).toEqual([
+            ['应用管理打开浏览', { 结果: '新拉到的' }],
+            ['应用管理打开浏览', { 结果: '本机存的' }],
+            ['应用管理打开浏览', { 结果: '没有' }],
         ]);
     });
 

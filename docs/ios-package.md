@@ -36,6 +36,18 @@ Live2D 的处理依据是 Live2D Proprietary Software License Agreement 第 5 �
 
 AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制模板组件都是不可执行的内容（卡片和模板组件的 iframe 不带 `allow-scripts`，作品与装扮只有样式和数据），不在此限。协同工作里唯一带代码的作品是「App 制作」：这个制作器在 iOS 包里不出现，备份恢复来的这类作品只能看静态预览、装不了。模板组件的沙盒为什么永远不开脚本权限，见 [`launcher-widgets.md`](./launcher-widgets.md) 的「安全模型」。
 
+### 自定义 App 只认过审的
+
+自定义 App（[`custom-apps.md`](./custom-apps.md)）是用 JavaScript 写的小应用，按 2.5.2 属于包外代码。审核指南 4.7 允许应用里运行 HTML5 / JavaScript 小应用，条件是宿主对它提供的每一个小应用负责，包括确保它们符合审核指南和适用的法律。近期审核对「运行用户导入或 AI 生成的代码」的应用收得很紧。
+
+所以 iOS 包只装、只运行通过人工审核的包（指纹在审核名单的「过审」里，见 [`custom-apps.md`](./custom-apps.md)「审核」）。审核名单就是宿主对这些小应用负责的记录：每个过审的包都有人看过源码，有问题可以撤销，撤销后 iOS 包里打不开。没过审的包没人看过，宿主没法为它负责，所以导入文件、协同工作的「App 制作」和应用管理里的「下载开发文档」都不出现。授权方面和网页版一样：过审 App 的写入「不再询问」、调模型的逐次询问开关照常可用。
+
+4.7.4 要求每个小应用都有能直接打开的通用链接。过审的包本来就有安装链接 `https://friedsully.com/?install-app=<指纹>`，主 App 声明了关联域名 `applinks:friedsully.com`（`ios/App/App/App.entitlements`），站点上的 `public/.well-known/apple-app-site-association` 只认带 `install-app` 参数的根路径和 `/canary/`，其他网址照常在浏览器里打开。在装了 iOS 包的手机上点安装链接会直接进 App 的链接安装，时机和网页带着参数打开一样，排在首次启动确认、锁屏和版本公告之后（`components/PhoneShell.tsx`）。
+
+- 关联文件没有扩展名，`public/_headers` 让它按 `application/json` 返回。苹果从自己的 CDN 取这个文件，不跟随跳转，站点上不能给这个路径加跳转。
+- 文件里的应用标识是「团队编号 + 包名」，团队编号和 `utils/deploymentSource.ts` 里登记的官方值一致。换团队或包名要一起改，`utils/customAppsPackageGate.test.ts` 会挂。
+- 在开发者后台的 App ID 上要开 Associated Domains 能力，自动签名会在构建时开好。
+
 ## iOS 包不带的功能
 
 | 功能 | 原因 |
@@ -48,7 +60,8 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 | 美化投稿 | 投稿有作者账号，但没有删除账号的途径（5.1.1(v)）；凭码领取与装扮库浏览保留，装扮库补举报入口 |
 | 打赏入口（赞赏码） | 给开发者的打赏须走应用内购买（3.1.1） |
 | 主屏图标编辑器 | 注入网页图标对原生应用无效 |
-| 应用管理与自定义 App | 用户导入的 App 包是包外代码，装上就会执行，不符合 2.5.2 |
+| 没过审的自定义 App（导入文件、安装、运行） | 没人看过的包外代码，宿主没法为它负责（2.5.2、4.7）；过审的照常装、照常用，见上文「自定义 App 只认过审的」 |
+| 协同工作「App 制作」、应用管理「下载开发文档」 | 做出来的都是没过审的包，装不上 |
 
 这些功能在网页版和安卓包里不受影响。
 
@@ -56,7 +69,13 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
-- 自定义 App（[`custom-apps.md`](./custom-apps.md)）的闸落在每个入口和安装处：应用管理不进内置 App 清单；`isAppInPackage`（`constants.tsx`）让 `openApp` 打不开应用管理和运行页，`openCustomApp`、`openAppManager` 一开头就返回；`installCustomApp` 直接拒装；桌面不画 `capp:` 图标；启动时不出「上次没有正常退出」的提示；冷启动快照不报安装数；不拉审核名单（`utils/customApps/reviewList.ts` 的 `fetchCustomAppReviewList` 一开头就返回）；带着安装链接（`?install-app=`）打开时参数照样从地址栏去掉，但不进链接安装、不发请求（`utils/customApps/installLink.ts` 的 `takeCustomAppInstallParam` 返回空，`openAppManagerToInstallLink` 一开头就返回）。从网页版备份恢复来的 App 和它们的数据照常留在库里、照常进出备份，桌面上的格子按「数据往返无损」原样写回。运行库和渲染器仍在包里，但没有入口能走到它们，判断放在「是否生效」处，构建时不另外剔除。`utils/customAppsPackageGate.test.ts` 钉住。
+- 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 iOS 包里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次没有正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
+  - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本只能安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
+  - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本只能运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
+  - 桌面只画过审的 App 的图标，没过审的格子按「数据往返无损」原样写回。
+  - 制作器：协同工作不列「App 制作」，备份恢复来的这类作品只能预览，安装按钮被校验报错挡住；`openAppManagerToInstall` 一开头就返回。
+
+  从网页版备份恢复来的没过审的 App 和它们的数据照常留在库里、照常进出备份，导回网页版照常可用。`utils/customAppsPackageGate.test.ts` 钉住。
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。
 
@@ -77,8 +96,8 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 | 数据 | 保存时怎么保留 | 实现 |
 |---|---|---|
-| 桌面图标顺序 | 小红书两个 App、应用管理和自定义 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
-| 桌面坐标布局 | 小红书两个 App、应用管理和自定义 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
+| 桌面图标顺序 | 小红书两个 App 和没过审的自定义 App 留在存储顺序里原来的格子上 | `launcherOrderForSave`（`utils/packageHiddenEntries.ts`） |
+| 桌面坐标布局 | 小红书两个 App 和没过审的自定义 App 带着原来的页号和格子写回存储，回到网页版优先占回原位 | `mergeLayoutForSave`（`utils/launcherLayout.ts`） |
 | 悬浮球快捷导航 | 只写改动的那一格，其余格子按存储原值写回 | `setNavigationBallSlot`（`utils/navigationBall.ts`） |
 | 音乐播放队列 | 网易云歌留在原位置，本地歌那几格换成现在的；没在放本地歌时仍指向原来那首 | `saveState`（`context/MusicContext.tsx`） |
 | 哔哔接话任务 | 挂在微博帖子上的任务不因「帖子看不到」被标记结束 | `prepareFriendFeedEmotionTask`（`utils/friendFeedEmotion.ts`） |

@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from './chatContextRange';
+import { fitChatImagesToBudget } from './chatImageBudget';
 import type {
   APIConfig,
   CharacterProfile,
@@ -367,13 +368,14 @@ export const requestAvatarTouchReply = async (options: {
       ],
     } };
 
-  const { apiMessages } = ChatPrompts.buildMessageHistory(
+  // 历史图片按私聊同一预算收口，图多的角色不收会把请求体撑到几十上百 MB（iOS 直接杀网页进程）。
+  const apiMessages = await fitChatImagesToBudget(ChatPrompts.buildMessageHistory(
     recentMessages,
     recentMessages.length,
     character,
     user,
     emojis,
-  );
+  ).apiMessages);
   const systemPrompt = buildAvatarTouchSystemPrompt(
     '',
     character.name,
@@ -763,13 +765,14 @@ export const requestAvatarTouchReactionPack = async (options: {
       ],
     } };
 
-  const { apiMessages } = ChatPrompts.buildMessageHistory(
+  // 历史图片按私聊同一预算收口，图多的角色不收会把请求体撑到几十上百 MB（iOS 直接杀网页进程）。
+  const apiMessages = await fitChatImagesToBudget(ChatPrompts.buildMessageHistory(
     recentMessages,
     recentMessages.length,
     character,
     user,
     emojis,
-  );
+  ).apiMessages);
   const boundedReactionCount = Math.max(3, Math.min(6, reactionsPerZone));
   const systemPrompt = buildAvatarTouchReactionPackPrompt(
     '',

@@ -12,6 +12,7 @@ import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useInstalledCustomApps } from '../utils/customApps/installed';
+import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
     CUSTOM_APP_ENTRY_PREFIX,
@@ -242,12 +243,18 @@ const GridLauncher: React.FC<{ staticPreview: boolean }> = ({ staticPreview }) =
   useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
-  // iOS 包不带这个功能（docs/ios-package.md），备份带来的 App 留在库里、格子原样留在布局里，只是不画。
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && packageHas('customApps'));
+  // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
   const customApps = useMemo(() => installedCustomApps
-      .filter(app => !app.disabled)
+      .filter(app => !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps')))
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [installedCustomApps]);
+  // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，
+  // 不在这里核对的话它们一个都不显示，用户也就没有入口去打开、触发核对
+  const needsReviewCheck = !packageHas('unreviewedCustomApps') && installedCustomApps.some(app => !app.fingerprint);
+  useEffect(() => {
+    if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
+  }, [needsReviewCheck]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
   const gridAppIds = useMemo(() => [
       ...INSTALLED_APPS

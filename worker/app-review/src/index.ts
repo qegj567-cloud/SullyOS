@@ -1,9 +1,10 @@
-// SullyOS 自定义 App 审核库：发布过审名单、托管过审的包，供审核机器人通过和撤销。
+// SullyOS 自定义 App 审核库：发布过审名单和浏览页目录、托管过审的包和图标，供审核机器人通过和撤销。
 // 设计见 docs/custom-apps.md「落地分期」的「第五期已定的做法」；指纹和名单格式在 utils/customApps/review.ts，客户端共用同一份。
 // 请求里的文字一律当不可信输入，包里的文字（名字、作者、简介）也是。不写日志。
 
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
 import { readCustomAppPackage } from '../../../utils/customApps/package';
+import type { CustomAppPackage } from '../../../utils/customApps/types';
 import { FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, type CustomAppReviewList } from '../../../utils/customApps/review';
 
 // ─── 绑定（只声明用到的部分，不依赖 @cloudflare/workers-types） ───
@@ -17,13 +18,16 @@ export interface Statement {
 
 export interface Database {
     prepare(query: string): Statement;
-    batch(statements: Statement[]): Promise<unknown[]>;
+    /** 每条语句一个结果，带 RETURNING 或 SELECT 的语句行在 results 里。 */
+    batch(statements: Statement[]): Promise<Array<{ results?: unknown[] }>>;
 }
 
 export interface PackageBucket {
     put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-    get(key: string): Promise<{ body: ReadableStream; size: number } | null>;
-    delete(key: string): Promise<void>;
+    get(key: string): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
+    head(key: string): Promise<unknown | null>;
+    /** R2 一次最多删 1000 个键。 */
+    delete(keys: string | string[]): Promise<void>;
 }
 
 export interface Env {
@@ -62,20 +66,58 @@ const rebuildList = (db: Database): Statement => db.prepare(`
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = review_list.version + 1
 `);
 
+/**
+ * 按同意记录重拼浏览页的公开目录，整份写进 catalog 那一行；和 rebuildList 一样，总跟改登记、改同意的语句放进同一个 batch。
+ * 每份同意（App 标识 + 作者）只列这个作者最新通过的那个版本，而且它得还在过审状态。最新版本被撤销，说明这个 App
+ * 或作者出了问题，不退回去展示更早的版本。没登记作者的版本没有人能同意，不进目录。
+ * 同一个 App 标识只列最早登记的那位作者：客户端按标识认「已安装 / 更新」，两位作者并列会让人把别人的包装到原 App 的数据上。
+ *
+ * shortcut: 目录也放在 D1 的一行里（单行上限 2 MB）。名字、版本、作者署名、简介在 manifest 校验里分别限 30、20、40、300 字，
+ * 一条常见几百字节，最坏（全是要转义的字符）约 2 KB，能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
+ */
+const rebuildCatalog = (db: Database): Statement => db.prepare(`
+    INSERT INTO catalog (id, body, version)
+    VALUES (1, json_object(
+        'v', 1,
+        'apps', json((SELECT json_group_array(json_object(
+            'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
+            'description', description, 'zipBytes', zip_bytes, 'approvedAt', approved_at))
+        FROM (
+            SELECT a.* FROM app_consents c
+            JOIN apps a ON a.fingerprint = (
+                SELECT fingerprint FROM apps latest
+                WHERE latest.app_id = c.app_id AND latest.author_discord_id = c.author_discord_id
+                ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)
+            WHERE a.status = 'reviewed'
+              AND c.author_discord_id = (
+                SELECT author_discord_id FROM apps first
+                WHERE first.app_id = c.app_id AND first.author_discord_id IS NOT NULL
+                ORDER BY first.approved_at ASC, first.fingerprint LIMIT 1)
+            ORDER BY a.approved_at DESC, a.fingerprint
+        )))
+    ), 1)
+    ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = catalog.version + 1
+`);
+
+const EMPTY_CATALOG = { v: 1, apps: [] };
+
 const PUBLIC_HEADERS = {
     'access-control-allow-origin': '*',
     'x-content-type-options': 'nosniff',
 };
 
-async function handleList(request: Request, env: Env): Promise<Response> {
-    // 名单每次打开自定义 App 都会拉：只读预先拼好的那一行，不扫登记表
-    const row = await env.DB.prepare('SELECT body, version FROM review_list WHERE id = 1').first<{ body: string; version: number }>();
+const plain = (status: number, body: string) =>
+    new Response(body, { status, headers: { ...PUBLIC_HEADERS, 'content-type': 'text/plain; charset=utf-8' } });
+
+/** /list 和 /catalog：只读预先拼好的那一行，不扫登记表。名单每次打开自定义 App 都会拉。 */
+async function handlePrebuilt(request: Request, env: Env, table: 'review_list' | 'catalog', empty: unknown): Promise<Response> {
+    const row = await env.DB.prepare(`SELECT body, version FROM ${table} WHERE id = 1`).first<{ body: string; version: number }>();
     const headers: Record<string, string> = {
         ...PUBLIC_HEADERS,
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'public, max-age=60',
     };
-    if (!row) return new Response(JSON.stringify(EMPTY_LIST), { headers });
+    if (!row) return new Response(JSON.stringify(empty), { headers });
     const etag = `"${row.version}"`;
     headers.etag = etag;
     if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
@@ -84,10 +126,10 @@ async function handleList(request: Request, env: Env): Promise<Response> {
 
 const PACKAGE_PATH = /^\/packages\/([0-9a-f]{64})\.zip$/;
 const packageKey = (fingerprint: string) => `packages/${fingerprint}.zip`;
+const ICON_PATH = /^\/icons\/([0-9a-f]{64})$/;
+const iconKey = (fingerprint: string) => `icons/${fingerprint}`;
 
 async function handlePackage(fingerprint: string, env: Env): Promise<Response> {
-    const plain = (status: number, body: string) =>
-        new Response(body, { status, headers: { ...PUBLIC_HEADERS, 'content-type': 'text/plain; charset=utf-8' } });
     // 先看登记：撤销时先改登记再删包，删包失败留下的对象也不会再被发出去
     const row = await env.DB.prepare('SELECT app_id, status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ app_id: string; status: string }>();
     if (!row) return plain(404, 'not found');
@@ -105,6 +147,33 @@ async function handlePackage(fingerprint: string, env: Env): Promise<Response> {
             'content-disposition': `attachment; filename="${row.app_id}.zip"`,
         },
     });
+}
+
+/** 包里的原始图标，浏览页用。只发过审状态的：撤销时先改登记再删图标，删失败留下的也不会再发出去。 */
+async function handleIcon(fingerprint: string, env: Env): Promise<Response> {
+    const row = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
+    if (row?.status !== 'reviewed') return plain(404, 'not found');
+    const object = await env.PACKAGES.get(iconKey(fingerprint));
+    if (!object) return plain(404, 'not found');
+    return new Response(object.body, {
+        headers: {
+            ...PUBLIC_HEADERS,
+            // 存的时候按包里核对过文件头的格式写的，只会是 png、jpeg、webp、gif 之一
+            'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+            'content-length': String(object.size),
+            // 指纹算进了图标，同一个地址的内容不会变；但审核能撤销（图标本身就可能是撤销的原因），不用 immutable 和按年的缓存
+            'cache-control': 'public, max-age=86400',
+        },
+    });
+}
+
+/** 存包里的图标（readCustomAppPackage 已按文件头核对过格式，读成了 data URL）。包里没有图标返回 false。 */
+async function storeIcon(env: Env, fingerprint: string, pkg: CustomAppPackage): Promise<boolean> {
+    const match = /^data:(image\/[a-z]+);base64,(.+)$/.exec(pkg.icon);
+    if (!match) return false;
+    const bytes = Uint8Array.from(atob(match[2]), char => char.charCodeAt(0));
+    await env.PACKAGES.put(iconKey(fingerprint), bytes, { httpMetadata: { contentType: match[1] } });
+    return true;
 }
 
 // ─── 管理接口 ───
@@ -262,12 +331,19 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const previous = await env.DB.prepare('SELECT status, author_discord_id, post_url FROM apps WHERE fingerprint = ?').bind(fingerprint)
         .first<{ status: string; author_discord_id: string | null; post_url: string | null }>();
     const already = previous?.status === 'reviewed';
+    // 同一个包登记的作者以先来的为准：别人拿到 zip 抢先或跟着送审，不能把作者换成自己，再替原作者同意展示
+    if (previous?.author_discord_id && authorId && authorId !== previous.author_discord_id) {
+        return json(409, { error: '这个包已登记在另一位作者名下' });
+    }
 
-    // R2 和 D1 没有跨服务的事务：先存包再登记。登记失败时删掉刚存的包，免得留下没登记的对象。
-    const key = packageKey(fingerprint);
+    // R2 和 D1 没有跨服务的事务：先存包和图标再登记。登记失败时删掉刚存的，免得留下没登记的对象。
+    // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删
+    const discard = () => already ? undefined : env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]).catch(() => undefined);
     try {
-        await env.PACKAGES.put(key, downloaded, { httpMetadata: { contentType: 'application/zip' } });
+        await env.PACKAGES.put(packageKey(fingerprint), downloaded, { httpMetadata: { contentType: 'application/zip' } });
+        await storeIcon(env, fingerprint, pkg);
     } catch {
+        await discard();
         return json(500, { error: '存包失败，请重试' });
     }
     const now = Date.now();
@@ -280,18 +356,22 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
-                    author_discord_id = COALESCE(excluded.author_discord_id, apps.author_discord_id),
+                    author_discord_id = COALESCE(apps.author_discord_id, excluded.author_discord_id),
                     reviewer_discord_id = excluded.reviewer_discord_id,
                     approved_at = excluded.approved_at
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
                 codeSha256, downloaded.byteLength, authorId, reviewerId, now),
             rebuildList(env.DB),
+            rebuildCatalog(env.DB),
         ]);
     } catch {
-        // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删
-        if (!already) await env.PACKAGES.delete(key).catch(() => undefined);
+        await discard();
         return json(500, { error: '登记失败，请重试' });
     }
+    // 和上面 upsert 的 COALESCE 同一口径
+    const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
+    const consent = effectiveAuthor && await env.DB.prepare('SELECT 1 AS yes FROM app_consents WHERE app_id = ? AND author_discord_id = ?')
+        .bind(manifest.id, effectiveAuthor).first();
 
     const siteUrl = (env.SITE_URL || 'https://friedsully.com').replace(/\/$/, '');
     return json(200, {
@@ -301,9 +381,10 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         version: manifest.version,
         author: manifest.author,
         description: manifest.description,
-        // 和上面 upsert 的 COALESCE 同一口径
-        authorId: authorId ?? previous?.author_discord_id ?? null,
+        authorId: effectiveAuthor,
         postUrl: previous?.post_url ?? null,
+        // 作者是否已同意这个 App 在浏览页展示（同一标识的旧版本同意过的，新版本跟着算）
+        public: Boolean(consent),
         installUrl: `${siteUrl}/?install-app=${fingerprint}`,
         already,
     });
@@ -329,9 +410,10 @@ async function handleRevoke(request: Request, env: Env): Promise<Response> {
         env.DB.prepare(`UPDATE apps SET status = 'revoked', revoke_reason = ?, revoker_discord_id = ?, revoked_at = ? WHERE fingerprint = ?`)
             .bind(reason, revokerId, Date.now(), fingerprint),
         rebuildList(env.DB),
+        rebuildCatalog(env.DB),
     ]);
     try {
-        await env.PACKAGES.delete(packageKey(fingerprint));
+        await env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]);
     } catch {
         return json(502, { error: '已撤销，但托管的包没删掉，请再撤销一次' });
     }
@@ -344,6 +426,97 @@ async function handleRevoke(request: Request, env: Env): Promise<Response> {
         authorId: row.author_discord_id,
         postUrl: row.post_url,
     });
+}
+
+/**
+ * 撤销一个作者名下所有还在过审状态的版本，封禁滥用的作者时用。
+ * 一条 UPDATE 按作者改完、RETURNING 带回改了哪些，不先查指纹再拼 IN (...)：D1 一条语句最多绑 100 个参数。
+ */
+async function handleRevokeAuthor(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const authorId = discordId(body.authorId);
+    const reason = revokeReason(body.reason);
+    const revokerId = discordId(body.reviewerId);
+
+    const [updated] = await env.DB.batch([
+        env.DB.prepare(`
+            UPDATE apps SET status = 'revoked', revoke_reason = ?, revoker_discord_id = ?, revoked_at = ?
+            WHERE author_discord_id = ? AND status = 'reviewed'
+            RETURNING fingerprint, app_id AS appId, name, version, post_url AS postUrl
+        `).bind(reason, revokerId, Date.now(), authorId),
+        rebuildList(env.DB),
+        rebuildCatalog(env.DB),
+    ]);
+    const revoked = (updated?.results ?? []) as Array<{ fingerprint: string; appId: string; name: string; version: string; postUrl: string | null }>;
+    revoked.sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version));
+
+    // 按「此人名下所有已撤销的版本」删托管文件，不只这次改到的：上次删失败留下的对象，再执行一次就能清掉
+    const { results: stale } = await env.DB.prepare(`SELECT fingerprint FROM apps WHERE author_discord_id = ? AND status = 'revoked'`)
+        .bind(authorId).all<{ fingerprint: string }>();
+    const keys = stale.flatMap(row => [packageKey(row.fingerprint), iconKey(row.fingerprint)]);
+    let cleanupFailed = false;
+    try {
+        for (let i = 0; i < keys.length; i += 1000) await env.PACKAGES.delete(keys.slice(i, i + 1000));
+    } catch {
+        cleanupFailed = true;
+    }
+    return json(200, { count: revoked.length, revoked, cleanupFailed });
+}
+
+/**
+ * 作者同意或撤回在浏览页展示，按 App 标识 + 作者记，之后的新版本跟着算。
+ * 机器人传来的 authorId 是点按钮或用命令的那个人；这个人没登记过这个标识就回 404，改不了别人的 App。
+ * 在论坛发帖不算同意，两者分开记。
+ */
+async function handleSetConsent(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    if (typeof body.appId !== 'string' || !APP_ID.test(body.appId)) throw new BadRequest('appId 不合规');
+    const appId = body.appId;
+    const authorId = discordId(body.authorId);
+    if (typeof body.public !== 'boolean') throw new BadRequest('public 应是 true 或 false');
+
+    const latest = await env.DB.prepare(`
+        SELECT name, status FROM apps WHERE app_id = ? AND author_discord_id = ?
+        ORDER BY approved_at DESC, fingerprint LIMIT 1
+    `).bind(appId, authorId).first<{ name: string; status: string }>();
+    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
+    await env.DB.batch([
+        body.public
+            ? env.DB.prepare('INSERT INTO app_consents (app_id, author_discord_id, consented_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+                .bind(appId, authorId, Date.now())
+            : env.DB.prepare('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId),
+        rebuildCatalog(env.DB),
+    ]);
+    // listed：现在目录里有没有它。同意了但最新版本已被撤销的，目录里没有
+    return json(200, { appId, name: latest.name, public: body.public, listed: body.public && latest.status === 'reviewed' });
+}
+
+const BACKFILL_PAGE = 10;
+
+/**
+ * 给图标功能上线前就过审的版本补存图标。一次看 10 个过审版本（每个最多三次 R2 读写，不碰 Worker 的子请求上限），
+ * 已有图标的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。重复跑没有副作用。
+ */
+async function handleBackfillIcons(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const after = body.after === undefined || body.after === null ? '' : fingerprintOf(body.after);
+    const { results } = await env.DB.prepare(`
+        SELECT fingerprint FROM apps WHERE status = 'reviewed' AND fingerprint > ? ORDER BY fingerprint LIMIT ${BACKFILL_PAGE}
+    `).bind(after).all<{ fingerprint: string }>();
+    let stored = 0;
+    const failed: string[] = [];
+    for (const { fingerprint } of results) {
+        if (await env.PACKAGES.head(iconKey(fingerprint))) continue;
+        const object = await env.PACKAGES.get(packageKey(fingerprint));
+        try {
+            if (!object) throw new Error('missing package');
+            if (await storeIcon(env, fingerprint, await readCustomAppPackage(await new Response(object.body).blob()))) stored++;
+        } catch {
+            failed.push(fingerprint);
+        }
+    }
+    const next = results.length === BACKFILL_PAGE ? results[results.length - 1].fingerprint : null;
+    return json(200, { checked: results.length, stored, failed, next });
 }
 
 /** Discord 帖子地址：服务器 ID / 频道（帖子）ID，可再带一段消息 ID。 */
@@ -371,7 +544,8 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
     const { results } = await env.DB.prepare(`
         SELECT fingerprint, app_id AS appId, name, version, author, description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
                status, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
-               reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId, public_listing AS publicListing,
+               reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
+               EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
                approved_at AS approvedAt, revoked_at AS revokedAt
         FROM apps WHERE fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1
         ORDER BY approved_at DESC LIMIT 20
@@ -388,6 +562,9 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/inspect': ['POST', () => handleInspect(request, env, deps)],
         '/admin/approve': ['POST', () => handleApprove(request, env, deps)],
         '/admin/revoke': ['POST', () => handleRevoke(request, env)],
+        '/admin/revoke-author': ['POST', () => handleRevokeAuthor(request, env)],
+        '/admin/set-consent': ['POST', () => handleSetConsent(request, env)],
+        '/admin/backfill-icons': ['POST', () => handleBackfillIcons(request, env)],
         '/admin/set-post': ['POST', () => handleSetPost(request, env)],
         '/admin/lookup': ['GET', () => handleLookup(url, env)],
     };
@@ -410,7 +587,10 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
     if (url.pathname.startsWith('/admin/')) return handleAdmin(request, url, env, deps);
 
     const packageMatch = PACKAGE_PATH.exec(url.pathname);
-    if (url.pathname !== '/list' && !packageMatch) return new Response('not found', { status: 404, headers: PUBLIC_HEADERS });
+    const iconMatch = ICON_PATH.exec(url.pathname);
+    if (url.pathname !== '/list' && url.pathname !== '/catalog' && !packageMatch && !iconMatch) {
+        return new Response('not found', { status: 404, headers: PUBLIC_HEADERS });
+    }
     if (request.method === 'OPTIONS') {
         return new Response(null, {
             status: 204,
@@ -418,7 +598,9 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
         });
     }
     if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { ...PUBLIC_HEADERS, allow: 'GET, OPTIONS' } });
-    return packageMatch ? handlePackage(packageMatch[1], env) : handleList(request, env);
+    if (packageMatch) return handlePackage(packageMatch[1], env);
+    if (iconMatch) return handleIcon(iconMatch[1], env);
+    return url.pathname === '/catalog' ? handlePrebuilt(request, env, 'catalog', EMPTY_CATALOG) : handlePrebuilt(request, env, 'review_list', EMPTY_LIST);
 }
 
 export default {

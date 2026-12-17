@@ -1,7 +1,6 @@
 // 用安装链接装过审的 App：认出链接里的指纹、按名单确认过审、下载托管的包、重算指纹核对。
 // 粘贴安装链接和带着 ?install-app= 打开网页走同一条路，下载到的包之后照导入文件一样进安装页。
 // 设计见 docs/custom-apps.md「安装的几条路」。
-import { packageHas } from '../iosPackage';
 import { PACKAGE_MAX_BYTES } from './limits';
 import { readCustomAppPackage } from './package';
 import { CUSTOM_APP_INSTALL_PARAM, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
@@ -22,7 +21,7 @@ export function parseCustomAppInstallInput(input: string): string | null {
 
 /**
  * 读启动参数 ?install-app=，读到就立刻从地址栏去掉（刷新不再触发，收藏、截图也带不走）。
- * 格式不对的照样去掉、返回 null。iOS 包不带自定义 App（docs/ios-package.md），一律返回 null。
+ * 格式不对的照样去掉、返回 null。
  */
 export function takeCustomAppInstallParam(): string | null {
   const url = new URL(window.location.href);
@@ -31,7 +30,6 @@ export function takeCustomAppInstallParam(): string | null {
   url.searchParams.delete(CUSTOM_APP_INSTALL_PARAM);
   // 带上原来的 history.state：浏览器返回守卫的标记记在里面
   window.history.replaceState(window.history.state, '', url.toString());
-  if (!packageHas('customApps')) return null;
   return FINGERPRINT_PATTERN.test(value) ? value : null;
 }
 

@@ -5,7 +5,7 @@
 1. 在 127.0.0.1 上收 Caddy 转来的 `/t/<令牌>/<worker 域名>/<接口>`，核对令牌、路径白名单、频率和每日流量，
    再固定连 Cloudflare 的 IP 转给用户自己的 Worker，顺手按账号按天记上下行字节数。
 2. 以 Sully Connect 机器人的身份连 Discord gateway，处理 /中转令牌 等几条全局命令，
-   以及自定义 App 审核的三条命令（转给审核 Worker 的管理接口）。
+   以及自定义 App 审核的几条命令（转给审核 Worker 的管理接口）。
    同一个机器人还有别的进程在处理群命令（/判断有误），这里只认自己的命令，别的一律不回。
 
 不记录请求内容、路径、目标 Worker、来源 IP 和时间点；设计与取舍见 docs/amsg2-relay.md。
@@ -114,6 +114,7 @@ COMMANDS = [
 COMMAND_NAMES = {c["name"] for c in COMMANDS}
 # 自定义 App 审核：作者用 /应用送审 交包，机器人转发到私密的审核频道，审核人点消息上的按钮通过或退回，
 # 结果私聊作者。撤销、查询只认「应用审核」身份组（APP_REVIEW_ROLE_ID），服务器管理员权限不算。
+# /应用展示 是作者自己用的，审核 Worker 按「调用的人登记过这个标识」核对，改不了别人的 App。
 REVIEW_COMMANDS = [
     {**_GUILD_ONLY, "name": "应用送审", "description": "把自定义 App 的 zip 包交给审核，结果会私聊通知你", "options": [
          {"type": 11, "name": "包", "description": "App 的 .zip 包", "required": True},
@@ -121,6 +122,14 @@ REVIEW_COMMANDS = [
     {**_ADMIN, "name": "应用撤销", "description": "（审核）撤销某个 App 版本的审核", "options": [
          {"type": 3, "name": "指纹", "description": "要撤销的版本的指纹", "required": True},
          {"type": 3, "name": "原因", "description": "撤销原因，会原样显示给已经装了这个 App 的用户", "required": True},
+     ]},
+    {**_ADMIN, "name": "应用撤销作者", "description": "（审核）撤销某人名下所有过审的 App 版本，封禁滥用的作者时用", "options": [
+         {"type": 6, "name": "作者", "description": "要撤销的作者", "required": True},
+         {"type": 3, "name": "原因", "description": "撤销原因，会原样显示给已经装了这些 App 的用户", "required": True},
+     ]},
+    {**_GUILD_ONLY, "name": "应用展示", "description": "设置自己过审的 App 是否在 SullyOS 应用管理的浏览页里展示", "options": [
+         {"type": 3, "name": "标识", "description": "App 的标识（manifest.json 里的 id）", "required": True},
+         {"type": 5, "name": "展示", "description": "打开为展示，关闭为不展示", "required": True},
      ]},
     {**_ADMIN, "name": "应用查询", "description": "（审核）查某个 App 的审核记录", "options": [
          {"type": 3, "name": "关键词", "description": "指纹、举报里的代码指纹或 App 标识", "required": True},
@@ -132,7 +141,7 @@ ALL_COMMANDS = COMMANDS + REVIEW_COMMANDS
 # 按钮和输入框的 custom_id 前缀：同一机器人的其他进程只回自己前缀的，这里也只认这个前缀。
 # 动作 → 它出现在哪种 interaction 里（3 按钮，5 输入框提交）
 REVIEW_PREFIX = "app_review:"
-REVIEW_COMPONENT_ACTIONS = {"approve": 3, "reject": 3, "reject_modal": 5, "publish": 3,
+REVIEW_COMPONENT_ACTIONS = {"approve": 3, "reject": 3, "reject_modal": 5, "publish": 3, "consent": 3,
                             "submit": 3, "submit_modal": 5}
 # 审核 Worker 要先下载附件再校验，比 Discord 的 3 秒长得多，所以先回延迟应答
 REVIEW_TIMEOUT = 60
@@ -142,6 +151,10 @@ REVIEW_SUBMITS_PER_DAY = 3
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
 REVIEW_ZIP_MAX = 25 * 1024 * 1024
 REVIEW_REJECT_REASON_MAX = 500
+# 按作者撤销后在后台连发论坛说明，两条之间隔这么久，免得撞 Discord 的频率限制
+REVIEW_FOLLOWUP_GAP = 1.0
+# 和审核 Worker、manifest 校验的 app id 格式相同
+APP_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{2,63}")
 # 送审频道里那条面板的正文。用 /应用面板 发出；改了这里要重新发一次面板才生效
 REVIEW_PANEL_TEXT = (
     "**自定义 App 送审**\n"
@@ -224,6 +237,27 @@ def review_button(label: str, style: int, custom_id: str) -> list:
     return [{"type": 1, "components": [{"type": 2, "style": style, "label": label, "custom_id": custom_id}]}]
 
 
+def consent_button(app_id: str, public: bool) -> dict:
+    """私聊里的展示开关：已同意的显示「取消」，没同意的显示「同意」。按 App 标识记，新版本继承。"""
+    mode, label = ("off", "取消在应用内展示") if public else ("on", "同意在应用内展示")
+    return {"type": 2, "style": 2, "label": label, "custom_id": f"{REVIEW_PREFIX}consent:{mode}:{app_id}"}
+
+
+def replace_button(components, prefix: str, button: dict | None) -> list:
+    """改私聊那条消息的按钮：custom_id 以 prefix 开头的换成 button（None 为去掉），别的按钮原样留着。"""
+    rows = []
+    for row in components or []:
+        buttons = []
+        for b in row.get("components", []):
+            if str(b.get("custom_id", "")).startswith(prefix):
+                b = button
+            if b:
+                buttons.append({k: b[k] for k in ("type", "style", "label", "custom_id", "url") if k in b})
+        if buttons:
+            rows.append({"type": 1, "components": buttons})
+    return rows
+
+
 class PinnedCloudflareResolver(AbstractResolver):
     """不管目标是哪个域名，都解析成 CF 公共 IP。打乱顺序后全部交给 aiohttp，连不上会自动试下一个。"""
 
@@ -261,6 +295,7 @@ class Relay:
         self.app_site_url = (app_site_url or DEFAULT_APP_SITE_URL).rstrip("/")
         self.submitting: set[str] = set()   # 正在送审的作者，一人同时只办一件
         self.publishing: set[str] = set()   # 正在发布到论坛的指纹，挡连点
+        self.followups: set[asyncio.Task] = set()  # 命令回复之后在后台发的通知，留引用免得被回收
         self.upstream_scheme = upstream_scheme
         self._upstream_resolver = upstream_resolver
         self.cf_api_base = cf_api_base.rstrip("/")
@@ -695,6 +730,9 @@ class Relay:
         if action == "publish":  # 在作者的私聊里点的，没有 guild 和 member
             await self.review_publish(it, arg)
             return True
+        if action == "consent":  # 同上，在作者的私聊里
+            await self.review_consent_button(it, arg)
+            return True
         member = it.get("member")
         if it.get("guild_id") != self.guild_id or not member:
             await self.reply(it, review_message("这个命令只能在 SullyOS 的群里用。"))
@@ -702,6 +740,17 @@ class Relay:
         if action == "应用送审":  # 斜杠命令：附件在参数里
             attachment_id = next((o["value"] for o in data.get("options", []) if o["name"] == "包"), "")
             await self.review_submit(it, member, data.get("resolved", {}).get("attachments", {}).get(str(attachment_id)))
+            return True
+        if action == "应用展示":  # 作者自己用，不要身份组
+            options = {o["name"]: o["value"] for o in data.get("options", [])}
+            app_id = str(options.get("标识", "")).strip().lower()
+            if not APP_ID_RE.fullmatch(app_id):
+                await self.reply(it, review_message("标识只能是 3–64 位小写字母、数字、点和横线，和 manifest.json 里的 id 一致。"))
+                return True
+
+            async def job():
+                return (await self.set_consent(member["user"]["id"], app_id, bool(options.get("展示"))))[0]
+            await self.run_deferred(it, job, "/admin/set-consent")
             return True
         if action == "submit":  # 面板上的按钮：额度已满就不弹窗
             await self.review_submit_open(it, member)
@@ -967,11 +1016,18 @@ class Relay:
                                json=review_message(
                                    f"{message.get('content', '')[:1500]}\n\n**已通过** · 审核人 {mention(reviewer_id)}\n"
                                    f"安装链接：{url}", public=True, components=[]))
-            dm_buttons = (review_button("发布到论坛", 1, f"{REVIEW_PREFIX}publish:{fingerprint}")
-                          if self.app_market_forum_id else [])
+            # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
+            public = bool(result.get("public"))
+            buttons = [consent_button(str(result.get("appId")), public)]
+            if self.app_market_forum_id:
+                buttons.insert(0, {"type": 2, "style": 1, "label": "发布到论坛",
+                                   "custom_id": f"{REVIEW_PREFIX}publish:{fingerprint}"})
+            consent_note = ("这个 App 你之前同意过在应用内展示，新版本会替换上去。" if public else
+                            "同意在应用内展示后，它会出现在 SullyOS 应用管理的浏览页里，之后过审的新版本也一样；"
+                            "随时可以用 /应用展示 关掉。发布到论坛不算同意展示。")
             sent = await self.send_dm(author_id, review_message(
-                f"你送审的 {title} 已通过审核。\n安装链接：{url}\n指纹：{md_code(fingerprint)}",
-                public=True, components=dm_buttons))
+                f"你送审的 {title} 已通过审核。\n安装链接：{url}\n指纹：{md_code(fingerprint)}\n{consent_note}",
+                public=True, components=[{"type": 1, "components": buttons}]))
             if sent:
                 return f"已通过 {title}。"
             await self.notify_dm_failed(message["id"], author_id, title)
@@ -1105,13 +1161,50 @@ class Relay:
         message = it.get("message", {})
         channel_id = it.get("channel_id") or it.get("channel", {}).get("id")
         if message.get("id") and channel_id:
+            # 只去掉「发布到论坛」，展示开关留着
             await self.bot_api("PATCH", f"/channels/{channel_id}/messages/{message['id']}", "dm edit",
                                json=review_message(f"{message.get('content', '')[:1800]}\n\n已发布到论坛：{post_url}",
-                                                   public=True, components=[]))
+                                                   public=True, components=replace_button(
+                                                       message.get("components"), f"{REVIEW_PREFIX}publish:", None)))
         if status != 200:
             # shortcut: 帖子已发但没登记上，再点会再开一帖；出现了再加「按标题找已有帖子」的补救
             return f"帖子已经发出：{post_url}\n但登记失败（{self.review_error(status, result)}），请把这条转告审核人。"
         return f"已发布到论坛：{post_url}"
+
+    # ----- 作者同意在应用内展示 -----
+
+    async def set_consent(self, user_id: str, app_id: str, public: bool) -> tuple[str, bool]:
+        """返回要回给作者的话和是否改成了。审核 Worker 只认登记里这个标识的作者，别人改会回 404。"""
+        status, result = await self.call_review("POST", "/admin/set-consent",
+                                                json={"appId": app_id, "authorId": user_id, "public": public})
+        if status == 404:
+            return "没找到你登记过的这个 App。只有作者本人能设置，标识要和 manifest.json 里的 id 一致。", False
+        if status != 200 or not isinstance(result, dict):
+            return self.review_error(status, result), False
+        name = f"**{md_text(result.get('name'))}**"
+        if not public:
+            return f"{name} 不再在应用内展示。", True
+        if result.get("listed"):
+            return f"{name} 会在 SullyOS 应用管理的浏览页里展示，之后过审的新版本也一样。不想展示了用 /应用展示 关掉。", True
+        return f"已记下同意。{name} 最新的版本审核已撤销，目前不会展示。", True
+
+    async def review_consent_button(self, it: dict, arg: str):
+        """私聊里的「同意 / 取消在应用内展示」：改成功后把按钮换成反过来的那个。"""
+        user_id = (it.get("user") or it.get("member", {}).get("user") or {}).get("id")
+        mode, _, app_id = arg.partition(":")
+        public = mode == "on"
+
+        async def job():
+            text, ok = await self.set_consent(str(user_id), app_id, public)
+            message = it.get("message", {})
+            channel_id = it.get("channel_id") or it.get("channel", {}).get("id")
+            if ok and message.get("id") and channel_id:
+                await self.bot_api("PATCH", f"/channels/{channel_id}/messages/{message['id']}", "dm edit", json={
+                    "components": replace_button(message.get("components"), f"{REVIEW_PREFIX}consent:",
+                                                 consent_button(app_id, public))})
+            return text
+
+        await self.run_deferred(it, job, "/admin/set-consent")
 
     # ----- 撤销 / 查询 -----
 
@@ -1119,6 +1212,8 @@ class Relay:
         options = {o["name"]: str(o["value"]).strip() for o in data.get("options", [])}
         if name == "应用撤销":
             job = lambda: self.revoke_job(reviewer_id, options["指纹"], options["原因"])
+        elif name == "应用撤销作者":
+            job = lambda: self.revoke_author_job(reviewer_id, options["作者"], options["原因"])
         else:
             job = lambda: self.lookup_job(options["关键词"])
         await self.run_deferred(it, job, name)
@@ -1143,6 +1238,70 @@ class Relay:
             lines.append("已私聊作者。" if sent else "私聊作者没发出去（对方可能关了私信）。")
         return "\n".join(lines)
 
+    async def revoke_author_job(self, reviewer_id: str, author_id: str, reason: str) -> str:
+        """封禁滥用的作者时撤销他名下所有过审版本。审核 Worker 一次改完；论坛说明和私聊放到回复之后在后台发，
+        版本多时逐条发会超过 Discord 交互和审核 Worker 那 60 秒。"""
+        status, result = await self.call_review("POST", "/admin/revoke-author", json={
+            "authorId": author_id, "reason": reason, "reviewerId": reviewer_id})
+        if status != 200 or not isinstance(result, dict):
+            return self.review_error(status, result)
+        rows = [r for r in result.get("revoked") or [] if isinstance(r, dict)]
+        cleanup = "托管的包没删完，再执行一次这个命令就能清掉。" if result.get("cleanupFailed") else ""
+        if not rows:
+            return f"{mention(author_id)} 名下没有还在过审状态的版本。{cleanup}"
+        lines = [f"已撤销 {mention(author_id)} 名下 {len(rows)} 个版本的审核，已经装了的用户下次打开时会看到撤销原因："]
+        lines += [f"- {self.version_title(r)}" for r in rows[:REVIEW_LOOKUP_MAX_ROWS]]
+        if len(rows) > REVIEW_LOOKUP_MAX_ROWS:
+            lines.append(f"- 还有 {len(rows) - REVIEW_LOOKUP_MAX_ROWS} 个")
+        if cleanup:
+            lines.append(cleanup)
+        lines.append("论坛帖子里的说明和给作者的私聊正在后台发送，发完会在审核频道报告。")
+        task = asyncio.create_task(self.revoke_author_followup(author_id, reason, rows))
+        self.followups.add(task)
+        task.add_done_callback(self.followups.discard)
+        return "\n".join(lines)
+
+    @staticmethod
+    def version_title(row: dict) -> str:
+        return f"**{md_text(row.get('name'))}** {md_text(row.get('version'), 40)}"
+
+    async def post_paced(self, path: str, what: str, payload: dict) -> bool:
+        """连发多条时用：每条之前隔 REVIEW_FOLLOWUP_GAP 秒，撞到 429 按 Discord 给的 retry_after 等过再发一次。"""
+        for _ in range(2):
+            await asyncio.sleep(REVIEW_FOLLOWUP_GAP)
+            status, result = await self.bot_api("POST", path, what, json=payload)
+            if status != 429:
+                return status < 300
+            await asyncio.sleep(float(result.get("retry_after", 1)) if isinstance(result, dict) else 1.0)
+        return False
+
+    async def revoke_author_followup(self, author_id: str, reason: str, rows: list):
+        """每个论坛帖子发一条说明（同一个 App 的几个版本续在同一个帖子里，只发一次），私聊作者一条汇总，
+        最后把结果报到审核频道：命令的回复那时已经发出，没别的地方告诉审核人。"""
+        try:
+            reason_text = md_text(reason, 500)
+            threads: dict[str, list] = {}
+            for row in rows:
+                thread_id = thread_id_of(row.get("postUrl"))
+                if thread_id:
+                    threads.setdefault(thread_id, []).append(row)
+            posted = 0
+            for thread_id, group in threads.items():
+                notice = f"{'、'.join(self.version_title(r) for r in group)} 的审核已被撤销。\n原因：{reason_text}"
+                if await self.post_paced(f"/channels/{thread_id}/messages", "market revoke",
+                                         review_message(notice, public=True)):
+                    posted += 1
+            listed = "\n".join(f"- {self.version_title(r)}" for r in rows[:20])
+            more = f"\n- 还有 {len(rows) - 20} 个" if len(rows) > 20 else ""
+            sent = await self.send_dm(author_id, review_message(
+                f"你名下 {len(rows)} 个 App 版本的审核已被撤销：\n{listed}{more}\n原因：{reason_text}", public=True))
+            report = (f"按作者撤销 {mention(author_id)} 的后续：论坛帖子说明发出 {posted}/{len(threads)} 个，"
+                      + ("已私聊作者。" if sent else "私聊作者没发出去（对方可能关了私信或已离开服务器）。"))
+            await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note",
+                               json=review_message(report, public=True))
+        except Exception as e:
+            log.error("revoke author followup failed: %s", type(e).__name__)
+
     async def lookup_job(self, q: str) -> str:
         status, result = await self.call_review("GET", "/admin/lookup", params={"q": q})
         if status != 200 or not isinstance(result, dict):
@@ -1156,6 +1315,8 @@ class Relay:
             line = (f"- **{md_text(row.get('name'))}** {md_text(row.get('version'), 40)} · {status_label} · "
                     f"作者 {mention(row.get('authorDiscordId'))} · 标识 {md_text(row.get('appId'))} · "
                     f"{md_code(row.get('fingerprint'))} · 通过于 {format_ms(row.get('approvedAt'))}")
+            if row.get("publicListing"):
+                line += " · 已同意在应用内展示"
             if row.get("status") == "revoked":
                 line += f" · 撤销于 {format_ms(row.get('revokedAt'))}，原因：{md_text(row.get('revokeReason'), 150)}"
             if thread_id_of(row.get("postUrl")):

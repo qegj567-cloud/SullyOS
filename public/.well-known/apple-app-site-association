@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["M64BGP2R68.com.friedsully.os"],
+        "components": [
+          { "/": "/", "?": { "install-app": "*" }, "comment": "自定义 App 的安装链接" },
+          { "/": "/canary/", "?": { "install-app": "*" }, "comment": "同上，canary 前端" }
+        ]
+      }
+    ]
+  }
+}
