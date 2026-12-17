@@ -7,11 +7,13 @@ import { countVoiceInput } from '../../utils/chatVoiceUsage';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './chatVoiceInput.css';
 
-// 保留白框原有的 button > svg > path 结构、画布和填色方式。
-export function VoiceInputIcon({ size }: { size: number }) {
-    return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
-        <path d="M128 16a48 48 0 0 0-48 48v48a48 48 0 0 0 96 0v-5h-28a8 8 0 0 1 0-16h28V75h-28a8 8 0 0 1 0-16h27.75A48 48 0 0 0 128 16Z
-            M44 108a10 10 0 0 1 20 0v4a64 64 0 0 0 128 0v-4a10 10 0 0 1 20 0v4a84 84 0 0 1-74 83.4V220h26a10 10 0 0 1 0 20H92a10 10 0 0 1 0-20h26v-24.6A84 84 0 0 1 44 112Z" />
+// 与笑脸共用 256 画布、208 高的轮廓和 16 的线宽，保持白框依赖的 svg > path。
+// 银晕按舞台缩放，已保存的旧版可直接沿用它的墨色。SVG 属性允许作者用 CSS 覆盖。
+export function VoiceInputIcon({ size, color }: { size: number | string; color?: string }) {
+    return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} color={color} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+        <path d="M128 24a48 48 0 0 0-48 48v40a48 48 0 0 0 96 0V72a48 48 0 0 0-48-48Z
+            M128 40a32 32 0 0 1 32 32v40a32 32 0 0 1-64 0V72a32 32 0 0 1 32-32Z
+            M44 108a8 8 0 0 1 16 0v4a68 68 0 0 0 136 0v-4a8 8 0 0 1 16 0v4a84 84 0 0 1-76 83.62V216h28a8 8 0 0 1 0 16H92a8 8 0 0 1 0-16h28v-20.38A84 84 0 0 1 44 112Z" />
     </svg>;
 }
 
