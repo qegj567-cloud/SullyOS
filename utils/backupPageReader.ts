@@ -35,12 +35,12 @@ export interface StorePage {
 }
 
 /** 读主键大于 after 的下一页。放不下的那一条留给下一页（游标不前进），所以页数超预算只会出现在单条独占时。 */
-export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKey): Promise<StorePage> {
+export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKey,
+    rowLimit = backupPageRowLimit(table, PAGE_ROW_LIMIT)): Promise<StorePage> {
     return new Promise((resolve, reject) => {
         const tx = db.transaction(table);
         const request = tx.objectStore(table).openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
         const page: StorePage = { rows: [], done: false, bytes: 0, maxRowBytes: 0 };
-        const rowLimit = backupPageRowLimit(table, PAGE_ROW_LIMIT);
         request.onsuccess = () => {
             const cursor = request.result;
             if (!cursor) { page.done = true; return; }
