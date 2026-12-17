@@ -90,7 +90,10 @@ export function expandLook(data,look){
     ...(look.tag && {tag:look.tag}),
     ...(look.source && {source:look.source}),
     ...(look.shelf && {shelf:look.shelf}),
-    figure:{clothes:structuredClone(look.clothes),edits:seatSailorKnot(data,look.clothes,edits),trims:structuredClone(look.trims || [])},
+    figure:{
+      clothes:structuredClone(look.clothes),edits:seatSailorKnot(data,look.clothes,edits),trims:structuredClone(look.trims || []),
+      ...(look.combinations && {combinations:structuredClone(look.combinations)}),
+    },
   };
 }
 

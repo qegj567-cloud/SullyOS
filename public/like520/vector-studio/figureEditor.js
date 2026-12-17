@@ -481,8 +481,8 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     clearAll.className='clear-all-clothes';clearAll.disabled=!wearsAnything();
     heading.append(title,randomLook,clearAll);
     const looks=data.outfits.filter(o=>!o.source && outfitFitsBody(data,(o.figure || o).clothes,body));
-    const tags=lookTags.filter(([key])=>looks.some(o=>lookTag(o)===key));
-    if(looks.some(o=>o.collection==='atelier'))tags.unshift(['atelier','新款']);
+    const matches=(look,key)=>look.collection===key || lookTag(look)===key;
+    const tags=[['atelier','新款'],['menswear','男装'],...lookTags].filter(([key])=>looks.some(o=>matches(o,key)));
     if(lookFilter!=='all' && !tags.some(([key])=>key===lookFilter))lookFilter='all';
     const filters=document.createElement('nav');filters.className='look-filters';filters.setAttribute('aria-label','穿搭风格');
     for(const [key,label] of [['all','全部'],...tags]){
@@ -493,7 +493,7 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
     const current=looks.find(o=>o.name===appliedLook && lookSignature(outfitClothes(clothes,(o.figure || o).clothes))===worn)
       || looks.find(o=>lookSignature((o.figure || o).clothes)===worn);
     const gallery=document.createElement('div');gallery.className='wardrobe-gallery outfit-gallery look-gallery';gallery.setAttribute('aria-label','整套穿搭款式');
-    for(const o of looks.filter(o=>lookFilter==='all' || lookTag(o)===lookFilter || lookFilter==='atelier' && o.collection==='atelier')){
+    for(const o of looks.filter(o=>lookFilter==='all' || matches(o,lookFilter))){
       gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=6));
     }
     const hint=document.createElement('p');hint.className='looks-hint';

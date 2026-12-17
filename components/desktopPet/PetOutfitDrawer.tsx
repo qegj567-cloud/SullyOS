@@ -6,6 +6,7 @@ import {loadPetRuntime, type QuickLookSummary} from '../../utils/desktopPet/runt
 import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
 
 const STYLE_ORDER = ['甜美', '学院', '日常', '帅气', '幻想', '节日'];
+const COLLECTIONS = new Map([['新款', 'atelier'], ['男装', 'menswear']]);
 const BODY_OPTIONS = [['01', '01 修长'], ['02', '02 小巧'], ['original', '原始素体']] as const;
 const EMPTY_LOOKS: QuickLookSummary[] = [];
 
@@ -64,13 +65,14 @@ export const PetOutfitDrawer: React.FC<{
 
     const filters = useMemo(() => {
         const styles = new Set(looks.map(item => item.style));
-        const latest = looks.some(item => item.collection === 'atelier') ? ['新款'] : [];
-        return ['全部', ...latest, ...Array.from(new Set([...STYLE_ORDER, ...styles])).filter(label => styles.has(label))];
+        const collections = [...COLLECTIONS].filter(([, key]) => looks.some(item => item.collection === key));
+        return ['全部', ...collections.map(([label]) => label), ...Array.from(new Set([...STYLE_ORDER, ...styles])).filter(label => styles.has(label))];
     }, [looks]);
-    const visibleLooks = useMemo(
-        () => (style === '全部' ? looks : looks.filter(item => style === '新款' ? item.collection === 'atelier' : item.style === style)),
-        [looks, style],
-    );
+    const visibleLooks = useMemo(() => {
+        if (style === '全部') return looks;
+        const collection = COLLECTIONS.get(style);
+        return looks.filter(item => collection ? item.collection === collection : item.style === style);
+    }, [looks, style]);
 
     // Reuse the loaded wardrobe while the drawer is open. Build one visible
     // thumbnail per frame and drop queued cards as soon as they scroll away.
