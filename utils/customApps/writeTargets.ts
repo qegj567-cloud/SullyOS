@@ -89,6 +89,18 @@ export interface CustomAppWriteTargetRule {
 // 确认框里的原文按「名称：值」逐项列出，就是写进去的每一项。能多行的正文放最后：单行字段不收换行，App 伪造不出多出来的一项。
 const lines = (...items: string[]) => items.join('\n');
 
+/** 世界书条目的两种目标共用：关键词给了就按关键词触发，没给就常驻，同世界书编辑页新建词条的默认。 */
+function readWorldbookEntry(data: Record<string, unknown>) {
+  const book = readLine(data.book);
+  const title = readLine(data.title);
+  const keywords = readKeywords(data.keywords);
+  const content = readText(data.content);
+  return {
+    text: lines(`书名：${book}`, `标题：${title}`, `关键词：${keywords.length ? keywords.join('，') : '无（常驻）'}`, `正文：\n${content}`),
+    fields: { book, title, keywords: keywords.join('\n'), content },
+  };
+}
+
 const describeChat = (what: string) => (purpose: CustomAppWritePurpose, name: string) =>
   `往与「${name}」的私聊里，以${purpose.as === 'character' ? `「${name}」` : '你'}的名义发${what}`;
 
@@ -114,18 +126,15 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
   },
   'worldbook.entry': {
     perCharacter: false,
-    // 关键词给了就按关键词触发，没给就常驻，同世界书编辑页新建词条的默认。新条目不挂给任何角色。
-    read(data) {
-      const book = readLine(data.book);
-      const title = readLine(data.title);
-      const keywords = readKeywords(data.keywords);
-      const content = readText(data.content);
-      return {
-        text: lines(`书名：${book}`, `标题：${title}`, `关键词：${keywords.length ? keywords.join('，') : '无（常驻）'}`, `正文：\n${content}`),
-        fields: { book, title, keywords: keywords.join('\n'), content },
-      };
-    },
+    // 新条目不挂给任何角色
+    read: readWorldbookEntry,
     describe: () => '往世界书里新增一条',
+  },
+  'worldbook.character': {
+    // 同 worldbook.entry，另在同一个事务里挂给这个角色
+    perCharacter: true,
+    read: readWorldbookEntry,
+    describe: (_purpose, name) => `往世界书里新增一条并挂给「${name}」，之后的对话和记忆整理都会带上`,
   },
   'memory.daily': {
     perCharacter: true,
@@ -135,6 +144,15 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       return { text: lines(`日期：${date}`, `正文：\n${content}`), fields: { date, content } };
     },
     describe: (_purpose, name) => `往「${name}」的日度记忆里追加一条`,
+  },
+  'memory.palace': {
+    perCharacter: true,
+    // 房间、标签、重要度、情绪由宿主填固定默认值（writes.ts），App 只给正文
+    read(data) {
+      const content = readText(data.content);
+      return { text: content, fields: { content } };
+    },
+    describe: (_purpose, name) => `往「${name}」的记忆宫殿里存一条记忆`,
   },
   'bank.transaction': {
     perCharacter: false,

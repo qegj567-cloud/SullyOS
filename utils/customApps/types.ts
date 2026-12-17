@@ -26,7 +26,7 @@ export const modelPurposeKind = (purpose: Pick<CustomAppModelPurpose, 'kind'>): 
 
 /** 写入入口能填的目标，和 docs/custom-apps.md「写入」的目标表一一对应。 */
 export const CUSTOM_APP_WRITE_TARGETS = [
-  'chat.text', 'chat.html', 'worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post',
+  'chat.text', 'chat.html', 'worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post',
 ] as const;
 export type CustomAppWriteTarget = (typeof CUSTOM_APP_WRITE_TARGETS)[number];
 

@@ -187,18 +187,18 @@ describe('写入入口和图片地址', () => {
     expect(errorOf(writeRaw({ requiredPermissions: ['write'] }))).toContain('不能标成必需');
   });
 
-  it('target 只能是八个固定值；私聊必须写 as，别的目标不能写', () => {
+  it('target 只能是十个固定值；私聊必须写 as，别的目标不能写', () => {
     const one = (purpose: Record<string, unknown>) => writeRaw({ writePurposes: [{ id: 'a', label: '入口', trigger: 'user', ...purpose }] });
     for (const target of ['chat.text', 'chat.html']) {
       expect(errorOf(one({ target }))).toContain('as');
       expect(errorOf(one({ target, as: 'assistant' }))).toContain('as');
       expect(validateManifest(one({ target, as: 'character' })).ok).toBe(true);
     }
-    for (const target of ['worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+    for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
       expect(validateManifest(one({ target })).ok).toBe(true);
       expect(errorOf(one({ target, as: 'user' }))).toContain('不能写 as');
     }
-    expect(errorOf(one({ target: 'memory.palace' }))).toContain('target');
+    expect(errorOf(one({ target: 'memory.node' }))).toContain('target');
     expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
   });
 
@@ -210,7 +210,7 @@ describe('写入入口和图片地址', () => {
       const off = validateManifest(one({ target, as: 'character', openButton: false }));
       expect(off.ok && 'openButton' in off.manifest.writePurposes![0]).toBe(false);
     }
-    for (const target of ['worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+    for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
       expect(errorOf(one({ target, openButton: true }))).toContain('不能写 openButton');
     }
     expect(errorOf(one({ target: 'chat.text', as: 'user', openButton: 'yes' }))).toContain('openButton');

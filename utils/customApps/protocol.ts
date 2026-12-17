@@ -129,6 +129,8 @@ export const HOST_ERROR_CODES = [
   'output_limit',
   /** 这项能力在用户这边没开（比如记忆宫殿没启用）。 */
   'unavailable',
+  /** 写进记忆宫殿的内容和已有记忆太像，被去重跳过，什么都没写。 */
+  'duplicate',
 ] as const;
 export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];
 

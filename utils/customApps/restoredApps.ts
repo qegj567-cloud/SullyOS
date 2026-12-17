@@ -106,6 +106,8 @@ export const MIGRATED_EFFECT_IDS: Record<string, (id: string, reference: Referen
   message: (id) => id,
   worldbook: (id, reference) => reference(id),
   memory: remapPair,
+  // 记忆宫殿节点迁入时换新编号
+  memory_node: (id, reference) => reference(id),
   bank_transaction: (id, reference) => reference(id),
   life_record: (id, reference) => reference(id),
   anniversary: (id, reference) => reference(id),

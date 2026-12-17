@@ -98,6 +98,7 @@ describe('迁入为独立用户时改写入记录里的编号', () => {
     const effects = [
       { kind: 'message', id: '12' },
       { kind: 'memory', id: JSON.stringify(['c1', 'node']) },
+      { kind: 'memory_node', id: 'node' },
       { kind: 'worldbook', id: 'node' },
       { kind: 'bank_transaction', id: 'tx-1' },
       { kind: 'life_record', id: 'life-1' },
@@ -109,6 +110,7 @@ describe('迁入为独立用户时改写入记录里的编号', () => {
     expect(migrated).toEqual(record([
       { kind: 'message', id: '12' },
       { kind: 'memory', id: JSON.stringify(['c1-new', 'node-new']) },
+      { kind: 'memory_node', id: 'node-new' },
       { kind: 'worldbook', id: 'node-new' },
       { kind: 'bank_transaction', id: 'tx-1' },
       { kind: 'life_record', id: 'life-1' },

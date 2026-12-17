@@ -38,6 +38,7 @@ import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
+import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot } from '../utils/customApps/installed';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
@@ -3972,11 +3973,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setWorldbooks(prev => updates === null
           ? prev.filter(book => !removed.has(book.id))
           : prev.map(book => replacements.get(book.id) || book));
-      const mounted = new Map(result.characters.map(char => [char.id, char.mountedWorldbooks]));
-      setCharacters(prev => prev.map(char => mounted.has(char.id)
-          ? { ...char, mountedWorldbooks: mounted.get(char.id) }
-          : char));
-      result.characters.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
+      applyMountedWorldbooks(result.characters);
+  };
+
+  /** 事务里改过挂载的角色：内存里只换 mountedWorldbooks（之后整份存回去也带着新挂载），云端快照打脏。 */
+  const applyMountedWorldbooks = (changed: CharacterProfile[]) => {
+      if (!changed.length) return;
+      setCharacters(prev => mergeMountedWorldbooks(prev, changed));
+      changed.forEach(char => markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current }));
   };
 
   const updateWorldbooks = (ids: string[], updates: Partial<Worldbook>) => mutateWorldbooks(ids, updates);
@@ -3991,8 +3995,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 和用户自己在各功能里做同一件事时走同一段逻辑。撤销发生在应用管理里，那时没有 App 在跑，所以不能靠某个页面。
   const onCustomAppDataChanged = (change: CustomAppDataChange) => {
       switch (change.kind) {
+          // worldbook.character 在同一个事务里挂给了角色，内存里的挂载跟上
           case 'worldbook.added':
               setWorldbooks(prev => prev.some(book => book.id === change.book.id) ? prev : [...prev, change.book]);
+              applyMountedWorldbooks(change.characters ?? []);
               return;
           case 'worldbook.removed':
               applyWorldbookMutation([change.id], null, { books: [], characters: change.characters });

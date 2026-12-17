@@ -283,12 +283,16 @@ describe('自定义 App 统计', () => {
         usage.track({ type: 'write', answer: 'no-ask', stored: 'limit', target: 'bank.transaction', trigger: 'auto', source: 'reviewed' });
         usage.track({ type: 'write', answer: 'deny', target: 'worldbook.entry', trigger: 'user', source: 'file' });
         usage.track({ type: 'write', answer: 'dismissed', target: 'calendar.anniversary', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write', answer: 'allow', stored: 'ok', target: 'worldbook.character', trigger: 'user', source: 'file' });
+        usage.track({ type: 'write', answer: 'allow', stored: 'duplicate', target: 'memory.palace', trigger: 'user', source: 'file' });
         expect(trackEvent.mock.calls).toEqual([
             ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '私聊消息', 触发: '手动', 来源: '文件' }],
             ['自定义 App 写入', { 结果: '允许并不再询问', 写库: '失败', 目标: '哔哔动态', 触发: '自动', 来源: '过审' }],
             ['自定义 App 写入', { 结果: '免确认', 写库: '到了每日上限', 目标: '银行收支', 触发: '自动', 来源: '过审' }],
             ['自定义 App 写入', { 结果: '拒绝', 目标: '世界书条目', 触发: '手动', 来源: '文件' }],
             ['自定义 App 写入', { 结果: '关闭时结算', 目标: '纪念日', 触发: '手动', 来源: '文件' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '成功', 目标: '挂给角色的世界书条目', 触发: '手动', 来源: '文件' }],
+            ['自定义 App 写入', { 结果: '允许', 写库: '重复跳过', 目标: '记忆宫殿', 触发: '手动', 来源: '文件' }],
         ]);
     });
 

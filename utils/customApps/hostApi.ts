@@ -227,7 +227,8 @@ export type CustomAppHostEvent =
   | {
       type: 'write';
       answer: 'allow' | 'always' | 'deny' | 'dismissed' | 'no-ask';
-      stored?: 'ok' | 'failed' | 'limit';
+      /** duplicate：写记忆宫殿时和已有记忆太像，被跳过、什么都没写。 */
+      stored?: 'ok' | 'failed' | 'limit' | 'duplicate';
       target: CustomAppWriteTarget;
       trigger: 'user' | 'auto';
       source: InstalledCustomApp['source'];
@@ -702,7 +703,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
     const { characterId, text, fields, card, canSkip, noAskKey, asked } = prepared;
     const chosen = prepared.purpose;
-    const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: 'ok' | 'failed' | 'limit') =>
+    const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: Extract<CustomAppHostEvent, { type: 'write' }>['stored']) =>
       track({ type: 'write', answer, ...(stored ? { stored } : {}), target: chosen.target, trigger: chosen.trigger, source: options.source });
     let answer: 'allow' | 'always' | 'no-ask' = 'no-ask';
     if (asked) {
@@ -728,7 +729,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       outcome(answer, 'ok');
       return { id };
     } catch (error) {
-      outcome(answer, 'failed');
+      outcome(answer, error instanceof HostApiError && error.code === 'duplicate' ? 'duplicate' : 'failed');
       throw error;
     }
   };

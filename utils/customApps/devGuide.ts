@@ -104,6 +104,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   model_failed: '模型、识图或语音合成请求失败、返回空，或者 App 关闭时请求被中止',
   output_limit: '模型把输出上限用完了还没写出回答（多半是思考用光了额度）。别传太小的 maxTokens，或提示用户调低、关闭思考',
   unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔；角色没配音色或没配语音服务），或者声音放不出来',
+  duplicate: '写进记忆宫殿的内容和已有记忆太像，没写',
 };
 
 /** 每项权限管哪个接口。新加权限不补这里就编译不过。 */
@@ -155,6 +156,13 @@ const PAST_DATE_FIELD: WriteFieldDoc = { name: 'date', type: '字符串', requir
 const lifeCategories = Object.entries(WRITE_LIFE_CATEGORIES).map(([key, { label }]) => `'${key}'（${label}）`).join('、');
 const CHAT_NOTE = '和普通聊天消息一样会随对话发给模型，下次记忆整理时也会被提取。写进去不会让角色回复；以角色名义写的也不算角色这一轮说的话，重新生成不会改写或删掉它。';
 
+const WORLDBOOK_FIELDS: WriteFieldDoc[] = [
+  { name: 'book', type: '字符串', required: true, rule: '书名；没有这本就新建一本', example: '心情诗集', singleLine: true },
+  { name: 'title', type: '字符串', required: true, rule: '条目标题', example: '清晨', singleLine: true },
+  { name: 'keywords', type: '字符串数组', required: false, rule: '触发关键词，每个都是单行、不能含逗号（, 或 ，）；不给或给 [] 时这一条常驻', example: ['清晨', '薄雾'] },
+  { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '清晨的雾气让人发困。' },
+];
+
 /** 每个写入目标的字段表。新加目标不补这里就编译不过；字段规则以 writeTargets.ts 为准，devGuide.test.ts 逐项核对。 */
 export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
   'chat.text': {
@@ -171,20 +179,28 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
   },
   'worldbook.entry': {
     what: '世界书里新增一条',
-    fields: [
-      { name: 'book', type: '字符串', required: true, rule: '书名；没有这本就新建一本', example: '心情诗集', singleLine: true },
-      { name: 'title', type: '字符串', required: true, rule: '条目标题', example: '清晨', singleLine: true },
-      { name: 'keywords', type: '字符串数组', required: false, rule: '触发关键词，每个都是单行、不能含逗号（, 或 ，）；不给或给 [] 时这一条常驻', example: ['清晨', '薄雾'] },
-      { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '清晨的雾气让人发困。' },
-    ],
+    fields: WORLDBOOK_FIELDS,
     host: '开关、插入位置、深度、顺序等，用世界书编辑页新建条目的默认值；加进已有的书时沿用那本书的分组和整本开关',
     notes: ['新条目不挂给任何角色，用户自己去挂了才会进提示词。常驻条目挂上后每轮都发给模型，能给关键词就给。'],
+  },
+  'worldbook.character': {
+    what: '世界书里新增一条，并挂给一个角色',
+    // 字段规则同 worldbook.entry，表里不重复写一遍
+    fields: [CHARACTER_FIELD, ...WORLDBOOK_FIELDS.map((field) => ({ ...field, rule: '同 worldbook.entry' }))],
+    host: '同 worldbook.entry',
+    notes: ['挂上后这个角色的对话、主动消息、记忆整理都会带上它。'],
   },
   'memory.daily': {
     what: '某个角色的日度记忆追加一条',
     fields: [CHARACTER_FIELD, PAST_DATE_FIELD, { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '和用户聊了清晨的雾。' }],
     host: '编号和分类标记',
     notes: ['日度记忆平时不一定进提示词，所在月份被激活或角色回查时才带上；之后可能被写进月度总结。'],
+  },
+  'memory.palace': {
+    what: '某个角色的记忆宫殿存一条记忆',
+    fields: [CHARACTER_FIELD, { name: 'content', type: '字符串', required: true, rule: '正文，可以多行', example: '用户说清晨的雾让人发困。' }],
+    host: '房间、标签、重要度、情绪、时间和编号',
+    notes: ['没开记忆宫殿或没配向量模型抛 unavailable；和已有记忆太像时不写，抛 duplicate。'],
   },
   'bank.transaction': {
     what: '银行记一笔收支',
@@ -710,7 +726,7 @@ ${permissionList}
 
 ## 9. 写入
 
-App 可以请宿主把内容写回主应用：往私聊发消息或卡片、加世界书条目、追加日度记忆、记账、加生活记录、加纪念日、发哔哔动态。App 只给内容；写到哪、以谁的名义由包里登记的入口决定，其余字段由宿主填。每一笔用户都看得到、能撤销。
+App 可以请宿主把内容写回主应用：往私聊发消息或卡片、加世界书条目、追加日度记忆、存记忆宫殿、记账、加生活记录、加纪念日、发哔哔动态。App 只给内容；写到哪、以谁的名义由包里登记的入口决定，其余字段由宿主填。每一笔用户都看得到、能撤销。
 
 ### 9.1 登记入口
 
@@ -731,7 +747,7 @@ sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供
 
 表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
 
-会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（发哔哔动态时用户还没打开过哔哔）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）。
+会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
 
 ${writeTables}
 
@@ -746,7 +762,7 @@ ${writeTables}
 
 ### 9.4 点按与次数
 
-- trigger 为 user 的入口：用户每真实点按一次（认定方式同第 8 节），App 得到一个写入名额。名额不累计（连点几下也只有一个）、不过期，写一次用掉；用户拒绝也算用掉。内容不合规（invalid_argument）、角色没挑过或已被删除（character_not_granted）、还没打开过哔哔（unavailable）时不消耗，也不弹确认框。没有名额时抛 not_user_triggered，不弹确认框。
+- trigger 为 user 的入口：用户每真实点按一次（认定方式同第 8 节），App 得到一个写入名额。名额不累计（连点几下也只有一个）、不过期，写一次用掉；用户拒绝也算用掉。内容不合规（invalid_argument）、角色没挑过或已被删除（character_not_granted）、目标不可用（unavailable）时不消耗，也不弹确认框。没有名额时抛 not_user_triggered，不弹确认框。
 - 一次点按同时给一次调模型的资格和一个写入名额，两者互不占用，所以「点按钮 → 调模型 → 把结果写回」可以，模型多慢都行。一次点按要写两笔的，第二笔会被拒：把它登记成 auto 入口，或者让用户再点一下。
 - 用户在宿主的挑角色、授权弹窗里点了同意，也算一次点按，和 App 里的点按共用同一个名额：「点按钮 → 挑角色 → 写入」合起来是一个名额，不会多出一个留到以后。写入确认框上的「允许」不给。
 - trigger 为 auto 的入口不用点按，本 App 所有自动写入合计每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次（用户可以在应用管理里调，也可以调成不允许），到了抛 limit_reached。用户允许了的才计数。

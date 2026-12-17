@@ -110,12 +110,14 @@ const lookup = (table: Record<string, string>, value: unknown, fallback: string)
 
 // ---- 写入（docs/custom-apps.md「写入」）----
 
-// 八个目标，文案和写入记录、举报面板上的说法一致。
+// 十个目标，文案和写入记录、举报面板上的说法一致。
 const WRITE_TARGET: Record<string, string> = {
     'chat.text': '私聊消息',
     'chat.html': '私聊卡片',
     'worldbook.entry': '世界书条目',
+    'worldbook.character': '挂给角色的世界书条目',
     'memory.daily': '日度记忆',
+    'memory.palace': '记忆宫殿',
     'bank.transaction': '银行收支',
     'life.record': '生活记录',
     'calendar.anniversary': '纪念日',
@@ -147,7 +149,7 @@ const WRITE_ANSWER: Record<string, string> = {
     'no-ask': '免确认',
 };
 
-const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限' };
+const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', limit: '到了每日上限', duplicate: '重复跳过' };
 
 const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
