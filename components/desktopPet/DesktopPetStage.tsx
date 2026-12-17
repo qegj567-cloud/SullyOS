@@ -72,7 +72,9 @@ function bottomBar(travel: HTMLElement,field=travel.getBoundingClientRect()) {
         if(el.closest('.pet-stage,[hidden],[inert],[aria-hidden="true"]'))continue;
         const box=el.getBoundingClientRect();
         const input=el.matches('.sully-chat-inputbar,[data-pet-ledge]');
-        if(box.width<field.width*.42 || box.height<25 || box.height>field.height*.32 ||
+        // A real four-icon Dock can be much narrower than a landscape viewport.
+        const marked=el===dock || el.hasAttribute('data-pet-ledge');
+        if(box.width<=0 || (!marked && box.width<field.width*.42) || box.height<25 || box.height>field.height*.32 ||
            box.top<field.top+field.height*(input ? .27 : .62) || box.top>=field.bottom ||
            (!input && field.bottom-box.bottom>80) || box.right<field.left || box.left>field.right)continue;
         const y=Math.min(field.bottom-1,box.top+box.height/2);
@@ -88,8 +90,12 @@ const DOCK_DRAG_SLOP = 5;
 const STANDING_Y = .92;
 const fromRight = (x:number) => x > .5;
 const belowActor = (y:number) => y < .26;
-type PetDrag = {id: string; x: number; y: number; edgeDock: boolean; released?: boolean};
+type PetDrag = {id: string; x: number; y: number; edgeDock: boolean};
 type DragPreview = {actor: HTMLElement; point: PetDrag};
+
+function revealActor(actor:HTMLElement,offset:string){
+    return actor.animate?.([{translate:offset},{translate:'0 0'}],{duration:135,easing:'ease-out'});
+}
 
 // Move only the lifted actor between React commits. The separate CSS
 // translate used when pulling a pet out of a dock still composes with this.
@@ -106,18 +112,49 @@ function moveLiftedPet({actor,point}:DragPreview, anchor:PetDrag, spanX:number, 
 export default function Stage({state: saved}: {state: PetState}) {
     const os = useOS();
     const locked = os.isLocked;
+    // Each pet can have an unacknowledged position. The last drop also
+    // controls the shared side-dock setting. Keep both through the IDB read.
+    const [drops,setDrops]=useState<PetDrag[]>([]);
+    useLayoutEffect(()=>{
+        setDrops(prev=>{
+            if(!prev.length)return prev;
+            const last=prev[prev.length-1],home=saved.pets[last.id];
+            if(locked || (home?.x===last.x && home.y===last.y && saved.peek===last.edgeDock))return [];
+            const next=prev.filter(({id,x,y,edgeDock},index)=>{
+                if(!saved.active.includes(id))return false;
+                const home=saved.pets[id];
+                return home?.x!==x || home.y!==y || (index===prev.length-1 && saved.peek!==edgeDock);
+            });
+            return next.length===prev.length ? prev : next;
+        });
+    },[saved,locked]);
+    useEffect(()=>{
+        if(!drops.length)return;
+        // Another tab can supersede a position before it is read back.
+        const timer=window.setTimeout(()=>setDrops([]),3000);
+        return ()=>window.clearTimeout(timer);
+    },[drops]);
     // Present the free-standing pose immediately, even with a slow save.
     // Only override the exact docked records until the store catches up.
     const [leaving,setLeaving]=useState<{app:AppID;ids:string[]}>();
     const state=React.useMemo(()=>{
-        if(!leaving || locked || os.activeApp!==leaving.app || saved.peek)return saved;
-        const ids=leaving.ids.filter(id=>saved.active.includes(id) && saved.pets[id]?.y===1);
-        if(!ids.length)return saved;
+        if(locked || (!drops.length && !leaving))return saved;
         const pets={...saved.pets};
-        for(const id of ids)pets[id]={...pets[id],y:STANDING_Y};
-        return {...saved,pets};
+        let peek=saved.peek;
+        for(const drop of drops){
+            if(!saved.active.includes(drop.id) || !pets[drop.id])continue;
+            pets[drop.id]={...pets[drop.id],x:drop.x,y:drop.y};
+            peek=drop.edgeDock;
+        }
+        if(leaving?.app===os.activeApp && !peek){
+            for(const id of leaving.ids)if(pets[id]?.y===1)pets[id]={...pets[id],y:STANDING_Y};
+        }
+        return {...saved,pets,peek};
+    },[drops,leaving,locked,os.activeApp,saved]);
+    useEffect(()=>{
+        if(leaving && (locked || leaving.app!==os.activeApp || saved.peek ||
+            !leaving.ids.some(id=>saved.active.includes(id) && saved.pets[id]?.y===1)))setLeaving(undefined);
     },[leaving,locked,os.activeApp,saved]);
-    useEffect(()=>{if(leaving && state===saved)setLeaving(undefined);},[leaving,state,saved]);
     const cast=React.useMemo(()=>state.active.map(id=>os.characters.find(c=>c.id===id))
         .filter((c):c is CharacterProfile=>!!c),[state.active,os.characters]);
     const {characters,loading:loadingLook}=usePetLooks(cast,{liveOnly:true,stillIds:state.stillIds});
@@ -164,6 +201,7 @@ export default function Stage({state: saved}: {state: PetState}) {
         scale: number;
         bottomLimit: number;
         revealOffset?: string;
+        lifted?: boolean;
         preview?: DragPreview;
         originX: number;
         originY: number;
@@ -178,30 +216,17 @@ export default function Stage({state: saved}: {state: PetState}) {
     // pull-out together, even when several moves arrived before this commit.
     useLayoutEffect(()=>{
         const t=touch.current;
-        if(!t?.preview || !drag || drag.released || t.id!==drag.id)return;
+        if(!t?.preview || !drag || t.id!==drag.id)return;
         const {actor}=t.preview;
+        t.lifted=true;
         moveLiftedPet(t.preview,drag,t.spanX,t.spanY);
         reveal.current?.cancel();
-        reveal.current=t.revealOffset ? actor.animate?.([{translate:t.revealOffset},{translate:'0 0'}],{duration:135,easing:'ease-out'}) : undefined;
+        reveal.current=t.revealOffset ? revealActor(actor,t.revealOffset) : undefined;
         const stage=actor.closest('.pet-stage');
         return ()=>{
             actor.style.removeProperty('transform');
             stage?.classList.remove('pet-edge-hint');
         };
-    },[drag]);
-    // The store commits and re-reads the saved position asynchronously. Keep
-    // the drop visible until then instead of flashing the old dock for a frame.
-    useLayoutEffect(() => {
-        if(!drag?.released)return;
-        const home=state.pets[drag.id];
-        if(!state.peek && home?.x===drag.x && home.y===drag.y)setDrag(null);
-    }, [drag, state.peek, state.pets]);
-    useEffect(()=>{
-        if(!drag?.released)return;
-        // Another tab can supersede the saved position before it is read
-        // back. Don't let a missed acknowledgement disable idle actions.
-        const timer=window.setTimeout(()=>setDrag(current=>current===drag?null:current),3000);
-        return ()=>window.clearTimeout(timer);
     },[drag]);
 
     const holdTimer = useRef<number | undefined>(undefined);
@@ -292,6 +317,9 @@ export default function Stage({state: saved}: {state: PetState}) {
                     const ids=state.active.filter(id=>state.pets[id]?.y===1 && id!==drag?.id);
                     if(!ids.length)return;
                     setLeaving({app:os.activeApp,ids});
+                    // A fast app switch can beat the original Dock write.
+                    // Retain its horizontal position through both transactions.
+                    setDrops(prev=>prev.length ? prev.map(drop=>ids.includes(drop.id)?{...drop,y:STANDING_Y}:drop) : prev);
                     setRoamPos(prev=>{
                         const next={...prev};
                         for(const id of ids)next[id]={x:state.pets[id].x,y:STANDING_Y};
@@ -844,7 +872,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                     // y=1 is reserved for an intentional bottom drop. It survives a
                     // reload and follows the frontmost toolbar, even without a keyboard.
                     const bottomDock = !state.peek && p.y===1 && drag?.id!==char.id;
-                    const docked = (state.peek && !drag?.released) || bottomDock;
+                    const docked = state.peek || bottomDock;
                     const dockShow=bottomDock && explicit && action.motion.startsWith('dock:');
                     const singing = singer===char.id;
                     const currentMotion = singing ? 'sing' : bottomDock ? (dockShow?action.motion:'hideChat') : state.peek && drag?.id!==char.id ? 'peek' : explicit ? action.motion : keyboard && inChat?'hideChat':(p.task?.kind==='study'||p.outing?.kind==='study')?'study':'idle';
@@ -913,7 +941,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                 (tucked ? ' peek' : '') +
                                 (speaks || singing ? ' speaking' : '') +
                                 (isWalking ? ' roaming' : '') +
-                                (drag?.id === char.id && !drag.released ? ' dragging' : '')
+                                (drag?.id === char.id ? ' dragging' : '')
                             }
                             style={
                                 {
@@ -936,7 +964,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                             )}
                             {speaks && !menu && (
                                 <button
-                                    key={drag?.id===char.id && !drag.released ? 'lift' : 'line'}
+                                    key={drag?.id===char.id ? 'lift' : 'line'}
                                     className={'pet-balloon ' + (fromRight(x) ? 'from-right' : '') + (belowActor(y) ? ' below' : '')}
                                     disabled={!reply}
                                     onClick={() => {
@@ -1042,7 +1070,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         const prev=t.preview?.point;
                                         const actor=e.currentTarget.parentElement!;
                                         t.preview={actor,point:next};
-                                        if(drag?.id===t.id && !drag.released)moveLiftedPet(t.preview,drag,t.spanX,t.spanY,prev);
+                                        if(drag?.id===t.id)moveLiftedPet(t.preview,drag,t.spanX,t.spanY,prev);
                                         if(!prev)setDrag(next);
                                     }
                                 }}
@@ -1072,7 +1100,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                     }
                                     if (t.mode === 'lift' && area.current) {
                                         const shaken = t.reversals >= 3;
-                                        const {x:finalX,y:dropY,edgeDock:shouldPeek} = dragPosition(t, e);
+                                        const {x:finalX,y:dropY,edgeDock:shouldPeek} = dragPosition(t,e,!t.lifted);
                                         const travel=area.current;
                                         const field=travel.getBoundingClientRect();
                                         const rail=!shouldPeek ? bottomBar(travel,field)?.box : undefined;
@@ -1084,15 +1112,20 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         // spot follows a different bar when switching apps or resizing.
                                         const finalY=snap ? 1 : Math.min(dropY,.999);
                                         setRoamPos(prev => ({...prev, [char.id]: {x: finalX, y: finalY, walking: false}}));
-                                        const released = !shouldPeek && !snap
-                                            ? {id:char.id, x:finalX, y:finalY, edgeDock:false, released:true} : null;
-                                        setDrag(released);
-                                        if (!released) reveal.current?.cancel();
+                                        const drop={id:char.id,x:finalX,y:finalY,edgeDock:shouldPeek};
+                                        setDrops(prev=>[...prev.filter(item=>item.id!==drop.id),drop]);
+                                        setDrag(null);
+                                        if(shouldPeek || snap)reveal.current?.cancel();
+                                        else if(!t.lifted && t.revealOffset){
+                                            // A short flick can arrive entirely within one React commit.
+                                            reveal.current?.cancel();
+                                            reveal.current=revealActor(e.currentTarget.parentElement!,t.revealOffset);
+                                        }
                                         void changePets(s => {
                                             Object.assign(s.pets[char.id], {x: finalX, y: finalY});
                                             s.peek = shouldPeek;
                                         }).catch(err => {
-                                            setDrag(current => current === released ? null : current);
+                                            setDrops(prev=>prev.filter(item=>item!==drop));
                                             os.addToast(err.message, 'error');
                                         });
                                         if (shouldPeek || snap) {

@@ -127,6 +127,30 @@ it('实际拖动只摆一次全身，保留浏览器摇摆和外层跟手位移'
     }finally{player.dispose();}
 });
 
+it('快速划出直达落地也会保留上一帧探头，正常松手沿用手中的摇摆角度',()=>{
+    const {player,actor,reveal}=setup();
+    try{
+        actor.dataset.ledge='bottom';
+        player.play('hideChat');
+        delete actor.dataset.ledge;
+        player.play('release');
+        expect(reveal).toHaveBeenCalledOnce();
+        expect(apply.mock.calls.at(-1)![0].root.y).toBeCloseTo(0);
+        actor.classList.add('dragging');
+        player.play('lift');
+        vi.advanceTimersByTime(260);
+        actor.classList.remove('dragging');
+        player.play('release');
+        const {root}=apply.mock.calls.at(-1)![0];
+        expect(root.y).toBeCloseTo(0);
+        expect(root.rot).toBeCloseTo(7,1);
+        expect(root.pivot).toBe('crown');
+        actor.className='pet-scroll';
+        player.play('release');
+        expect(apply.mock.calls.at(-1)![0].root.y).toBe(-58);
+    }finally{player.dispose();}
+});
+
 it.each(['bottom','left','right'])('%s 探头途中拎起沿用最后一帧的位移和倾角，取消时收回过渡',side=>{
     const {player,actor,reveal,clip}=setup();
     try{
@@ -252,6 +276,47 @@ it.each(['pet-tide-actor','pet-care-figure'])('App 的 %s 只在待机时合成�
         vi.advanceTimersByTime(250);
         expect(apply.mock.calls.some(([p])=>p.legL[1]!==0)).toBe(true);
         expect(animate).toHaveBeenCalledOnce();
+    }finally{player.dispose();}
+});
+
+it('阵容点播偷看只探一次，离屏暂停，结束后回到合成待机',()=>{
+    const {player,actor,host,animate,intersect}=setup();
+    const scroll=document.createElement('div');
+    scroll.className='pet-scroll';
+    scroll.append(actor);
+    actor.className='pet-tide-actor';
+    const motion=()=>host.firstElementChild?.getAttribute('data-motion');
+    try{
+        expect(player.play('observe')).toBe(true);
+        expect(motion()).toBe('peek');
+        vi.advanceTimersByTime(1200);
+        expect(apply.mock.calls.length).toBeGreaterThan(2);
+        intersect(false);
+        vi.advanceTimersByTime(3000);
+        expect(motion()).toBe('peek');
+        expect(vi.getTimerCount()).toBe(0);
+        intersect(true);
+        vi.advanceTimersByTime(1500);
+        expect(motion()).toBe('idle');
+        expect(animate).toHaveBeenCalledOnce();
+        apply.mockClear();
+        vi.advanceTimersByTime(6400);
+        expect(apply).not.toHaveBeenCalled();
+    }finally{player.dispose();}
+});
+
+it.each(['pet-at','pet-scroll','pet-tide-actor'])('%s 的桌面点播、预览与显式循环保留原有偷看节奏',kind=>{
+    const {player,actor,host,animate}=setup();
+    actor.className=kind;
+    if(kind==='pet-tide-actor')host.setAttribute('data-motion-loop','');
+    try{
+        expect(player.play('observe')).toBe(true);
+        vi.advanceTimersByTime(3000);
+        expect(host.firstElementChild?.getAttribute('data-motion')).toBe('peek');
+        expect(animate).not.toHaveBeenCalled();
+        apply.mockClear();
+        vi.advanceTimersByTime(200);
+        expect(apply).toHaveBeenCalled();
     }finally{player.dispose();}
 });
 

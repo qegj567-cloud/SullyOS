@@ -197,26 +197,42 @@ export async function mountVectorPet(container,raw){
   const context=await render(raw);
   const {root,body,project}=context;
   const model=motionModel(context);
-  container.replaceChildren(root);
-  const feedback=wearFeedback(body);feedback.mount(true,project.figure);
-  for(const layer of root.querySelectorAll('[id^="studio-"]'))layer.dataset.petHair=layer.id;
-  isolatePetIds(root);
+  // 01/02 paint a clone of the untouched template. Only attach and measure
+  // the original scene if a legacy effect or a failed player actually needs it.
+  let feedback;
+  function mountLegacy(){
+    if(feedback)return feedback;
+    // singlePlayer attaches the fallback before calling play. The original
+    // body and a failed module import arrive here without that step.
+    if(root.parentNode!==container)container.replaceChildren(root);
+    const next=wearFeedback(body);
+    try{
+      next.mount(true,project.figure);
+      for(const layer of root.querySelectorAll('[id^="studio-"]'))layer.dataset.petHair=layer.id;
+      isolatePetIds(root);
+    }catch(error){next.dispose();throw error;}
+    feedback=next;
+    return feedback;
+  }
   const legacy={
-    root,stop:feedback.stop,
+    root,stop(){feedback?.stop();},
     play(name,dir,onFinish){
-      if(name==='idle')feedback.rest();
+      const current=mountLegacy();
+      if(name==='idle')current.rest();
       // Without an animation there is no finish event to restore the live rig.
       else if(model && onFinish && (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches))onFinish();
-      else feedback.play(name==='touch'?'press':name,dir,onFinish);
+      else current.play(name==='touch'?'press':name,dir,onFinish);
     },
-    setExpression:feedback.setExpression,
+    setExpression(value){feedback?.setExpression(value);},
     setTalking(value){root.classList.toggle('pet-speaking',value);},
-    dispose(){feedback.dispose();root.remove();},
+    dispose(){feedback?.dispose();root.remove();},
   };
-  if(!model)return legacy;
-  try{return (await loadPlayer()).singlePlayer(container,model,legacy);}
-  catch{return legacy;}
-
+  if(model){
+    try{return (await loadPlayer()).singlePlayer(container,model,legacy);}
+    catch{/* Keep the original artwork interactive when the player cannot load. */}
+  }
+  mountLegacy();
+  return legacy;
 }
 
 export async function exportPetPortrait(project){

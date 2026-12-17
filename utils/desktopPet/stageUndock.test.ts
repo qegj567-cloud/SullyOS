@@ -14,7 +14,7 @@ vi.mock('../../context/OSContext',()=>({useOS:()=>os}));
 vi.mock('./store',()=>({changePets:vi.fn(),usePetSettlement:vi.fn()}));
 vi.mock('../../components/desktopPet/PetFigure',()=>({default:()=>null}));
 
-function mount(docked:boolean){
+function mount(docked:boolean,width=405,height=705){
     vi.useFakeTimers();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
@@ -51,8 +51,8 @@ function mount(docked:boolean){
     });
     act(render);
     const travel=host.querySelector<HTMLElement>('.pet-travel')!;
-    Object.defineProperties(travel,{clientWidth:{value:405},clientHeight:{value:705}});
-    travel.getBoundingClientRect=()=>new DOMRect(0,0,405,705);
+    Object.defineProperties(travel,{clientWidth:{value:width},clientHeight:{value:height}});
+    travel.getBoundingClientRect=()=>new DOMRect(0,0,width,height);
 
     return {
         get state(){return state;},travel,app,
@@ -167,6 +167,39 @@ it('聊天角色入场期间等输入栏挂载，再跟随输入栏停靠',async
         expect(stage.travel.hasAttribute('data-changing-app')).toBe(false);
         const actor=stage.travel.querySelector<HTMLElement>('[data-ledge="bottom"]')!;
         expect(parseFloat(actor.style.getPropertyValue('--ledge-top'))).toBeLessThan(composer.getBoundingClientRect().top);
+    }finally{stage.dispose();}
+});
+
+it.each(['默认 Dock','五键底栏','普通元素'])('横屏窄栏只在明确标记的底栏收纳：%s',async kind=>{
+    const stage=mount(false,844,390);
+    try{
+        const item=stage.app.querySelector<HTMLElement>('[data-launcher-kind]')!;
+        const bar=item.parentElement!;
+        const box=new DOMRect(257,300,330,70);
+        bar.getBoundingClientRect=()=>box;
+        if(kind!=='默认 Dock')delete item.dataset.launcherKind;
+        if(kind==='五键底栏')bar.dataset.petLedge='';
+        if(kind==='普通元素')bar.className='bottom-0';
+        await stage.settle();
+        const actor=stage.travel.querySelectorAll<HTMLElement>('.pet-at')[2];
+        const button=actor.querySelector<HTMLButtonElement>('button.pet-actor')!;
+        button.setPointerCapture=vi.fn();
+        const send=(kind:string,y:number)=>act(()=>{
+            button.dispatchEvent(new PointerEvent(kind,{pointerId:1,button:0,isPrimary:true,bubbles:true,clientX:380,clientY:y}));
+        });
+        send('pointerdown',210);
+        send('pointermove',315);
+        send('pointerup',355);
+        await stage.settle();
+        expect(changePets).toHaveBeenCalled();
+        if(kind==='普通元素'){
+            expect(stage.state.pets.c.y).toBeLessThan(1);
+            expect(actor.dataset.ledge).toBeUndefined();
+        }else{
+            expect(stage.state.pets.c.y).toBe(1);
+            expect(actor.dataset.ledge).toBe('bottom');
+            expect(parseFloat(actor.style.getPropertyValue('--ledge-top'))).toBeLessThan(box.top);
+        }
     }finally{stage.dispose();}
 });
 

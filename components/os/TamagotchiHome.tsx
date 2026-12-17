@@ -1225,7 +1225,7 @@ const TamagotchiHome: React.FC = () => {
                     )}
 
                     {/* ===== 五键 dock（高级细线双语版，参考稿）：约会 / 聊天 / 全部(星徽) / 记忆 / 设置 ===== */}
-                    <div className="absolute inset-x-4 z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
+                    <div data-pet-ledge="" className="absolute inset-x-4 z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
                         <div className="relative rounded-[1.7rem] px-4 pt-2.5 pb-2 flex items-end justify-between"
                             style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 8px 22px var(--tg-glow35)' }}>
                             <div className="absolute inset-[4px] rounded-[1.45rem] pointer-events-none" style={{ border: '1px solid var(--tg-frame-a22)' }} />

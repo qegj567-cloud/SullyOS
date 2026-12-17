@@ -143,7 +143,11 @@ function floatingLoop(host,L,lift,draw,actor,cancelExit){
     if(animation.currentTime)sample();
     else timer=setTimeout(sample,lift?80:delay+1408);
   });
-  return ()=>{unwatch();clearTimeout(timer);animation.cancel();host.style.removeProperty('transform-origin');};
+  return ()=>{
+    const tilt=dragging?7*Math.sin(2*Math.PI*(animation.currentTime||0)/1050):0;
+    unwatch();clearTimeout(timer);animation.cancel();host.style.removeProperty('transform-origin');
+    return tilt;
+  };
 }
 
 // A pet that started tucked has no articulated rig yet. Only build it
@@ -172,7 +176,8 @@ export function singlePlayer(host,model,legacy){
   let dockPose,endExit;
   function cancelExit(){endExit?.();endExit=undefined;}
   function play(name,dir=1,onStride,onEnd,song){
-    stop();stop=()=>{};previousLayers.forEach(layer=>layer.remove());previousLayers=[];
+    const swing=stop()||0;
+    stop=()=>{};previousLayers.forEach(layer=>layer.remove());previousLayers=[];
     // A quick release can land before the 135ms pull-out finishes.
     if(name!=='release')cancelExit();
     const fromDock=dockPose;dockPose=undefined;
@@ -214,6 +219,7 @@ export function singlePlayer(host,model,legacy){
     if(flat)for(const node of root.querySelectorAll('[data-hand-plane],[data-pillow]'))node.removeAttribute('opacity');
     const edge=L.chin[1]+(dockShow?34:38),x=L.hip[0];
     const bottom=p.id==='hideChat' && host.closest('.pet-at[data-ledge=bottom]');
+    const dropping=name==='release' && host.closest('.pet-at');
     let draw,sample;
     if(p.build){
       root.dataset.ledge=String(.68);
@@ -260,6 +266,16 @@ export function singlePlayer(host,model,legacy){
         }
         const frame=resolve(p===touch?touch.at(t,L,from):p.at(t,L,dir,edgeX),rig);
         if(floating && p.id==='lift')delete frame.root;
+        if(dropping){
+          // The standalone landing starts 58 drawing units in the air.
+          // The pointer has already placed this pet. Carry its last swing
+          // into a small rebound and keep the authored knee bend.
+          frame.root.y*=Math.min(1,t*1.5);
+          if(swing && t<.2){
+            frame.root.rot=swing*(1-t/.2)**2;
+            frame.root.pivot='crown';
+          }
+        }
         if(p===touch || p.id==='idle')lastPose=frame;
         if(bottom){
           const u=Math.min(1,t/2.55);
@@ -336,16 +352,21 @@ export function singlePlayer(host,model,legacy){
         else play('idle');
       });
     }else{
-      const held=host.hasAttribute('data-motion-loop')||['idle','lift','peek','hideChat','study','hang'].includes(p.id);
+      // The lineup's "observe" button borrows the side peek for one turn.
+      // Keep its offscreen pause, but don't keep redrawing after the reveal.
+      const lineupPeek=name==='observe' && !!host.closest('.pet-tide-actor');
+      const held=host.hasAttribute('data-motion-loop') ||
+        (!lineupPeek && ['idle','lift','peek','hideChat','study','hang'].includes(p.id));
       // Only the persistent app figures share floating idle playback. Keep
       // gallery previews and other app motions on their authored timeline.
       const actor=host.closest(p.id==='idle'?'.pet-at,.pet-tide-actor,.pet-care-figure':'.pet-at');
-      const preview=held && (host.closest('.pet-scroll') || (p.id==='idle' && actor)) ? host : null;
+      const preview=(held || lineupPeek) && (host.closest('.pet-scroll') || (p.id==='idle' && actor)) ? host : null;
       const docked=bottom || (p.id==='peek' && host.closest('.pet-at.peek'));
+      // A short flick may go straight from the tucked pose to landing.
+      if(fromDock && (p.id==='lift' || dropping) && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+        endExit=leaveDock(host,L,fromDock);
+      }
       if(actor && (p.id==='idle'||p.id==='lift') && typeof host.animate==='function'){
-        if(fromDock && p.id==='lift' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-          endExit=leaveDock(host,L,fromDock);
-        }
         stop=floatingLoop(host,L,p.id==='lift',draw,actor,cancelExit);
       }else if(docked){
         // Rest without a timer. A tap explicitly replays one peek, then

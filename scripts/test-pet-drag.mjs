@@ -16,10 +16,11 @@ const {outputFiles}=await build({
     "const runtime=await loadPetRuntime(), root=createRoot(document.getElementById('pets'));",
     "window.os={characters:[{id:'a',name:'Sully',chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}}],activeApp:'launcher',addToast:console.error};",
     "const state=emptyPets();togglePet(state,'a');state.scalePx=100;state.enabled=true;state.roamMode='stay';",
-    "const edge=location.search.slice(1);state.peek=edge!=='bottom';",
+    "const edge=location.search.slice(1);state.peek=edge==='left'||edge==='right';",
+    "if(edge==='trio')for(const id of ['b','c']){os.characters.push({id,name:id,chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}});togglePet(state,id);}",
     "Object.assign(state.pets.a,{x:edge==='right'?.88:.25,y:state.peek?.45:1});",
     "const render=()=>root.render(<Stage state={structuredClone(state)}/>);",
-    "window.save=async update=>{await new Promise(done=>setTimeout(done,90));update(state);render()};",
+    "window.save=async update=>{await new Promise(done=>setTimeout(done,edge==='trio'?280:90));update(state);render()};",
     "window.enterSettings=()=>{os.activeApp='settings';document.querySelector('nav').remove();document.querySelector('main').dataset.appEntered='settings';render()};",
     "render();",
   ].join('\n')},
@@ -79,6 +80,52 @@ try{
   });
   console.log('three idle actors, first second',{idleWrites});
   if(!process.env.PET_BASELINE)assert.equal(idleWrites,0);
+  await page.goto(origin+'/app?trio');
+  await page.waitForFunction(()=>document.querySelectorAll('.pet-at svg[data-puppet]').length===3);
+  const trio=await page.evaluate(async()=>{
+    const actor=document.querySelector('.pet-at'),button=actor.querySelector('.pet-actor');
+    const tick=()=>new Promise(done=>requestAnimationFrame(done));
+    button.setPointerCapture=()=>{};
+    function send(type,x,y){
+      button.dispatchEvent(new PointerEvent(type,{pointerId:5,bubbles:true,isPrimary:true,button:0,clientX:x,clientY:y}));
+    }
+    const grab=()=>{
+      const box=button.getBoundingClientRect();
+      send('pointerdown',box.left+box.width/2,box.top+box.height/2);
+    };
+    const pose=()=>[actor.dataset.ledge||'-',actor.querySelector('svg[data-puppet]')?.dataset.motion].join('/');
+    grab();send('pointermove',140,540);
+    await tick();await tick();
+    const gaps=[],stalls=[];
+    let last=await tick();
+    for(let i=0;i<320;i++){
+      const start=performance.now();
+      send('pointermove',200+105*Math.sin(i/31),340+135*Math.cos(i/31));
+      const eventMs=performance.now()-start;
+      const now=await tick();
+      if(now-last>20)stalls.push([i,Math.round(now-last),+eventMs.toFixed(2)]);
+      gaps.push(now-last);last=now;
+    }
+    send('pointermove',2,380);await tick();
+    send('pointerup',2,380);await tick();await tick();
+    const side=pose();
+    await new Promise(done=>setTimeout(done,340));
+    const sideSaved=pose();
+    grab();send('pointermove',175,720);await tick();await tick();
+    send('pointerup',175,720);await tick();await tick();
+    const bottom=pose();
+    await new Promise(done=>setTimeout(done,340));
+    const bottomSaved=pose();
+    gaps.sort((a,b)=>a-b);
+    return {side,sideSaved,bottom,bottomSaved,p95Ms:+gaps[Math.floor(gaps.length*.95)].toFixed(1),maxMs:+gaps.at(-1).toFixed(1),stalls:stalls.slice(0,5)};
+  });
+  console.log('drag one of three, delayed save',trio);
+  if(!process.env.PET_BASELINE){
+    assert.equal(trio.side,'-/peek');
+    assert.equal(trio.sideSaved,trio.side);
+    assert.equal(trio.bottom,'bottom/hideChat');
+    assert.equal(trio.bottomSaved,trio.bottom);
+  }
   for(const edge of ['bottom','left','right']){
     await page.goto(origin+'/app?'+edge);
     const button=page.locator('.pet-actor');
@@ -110,10 +157,12 @@ try{
       const start=await frame(),times=[];
       for(let k=0;k<60;k++){send('pointermove',18+3*Math.sin(k/6));times.push(await frame());}
       observer.disconnect();
-      const end=actor.getBoundingClientRect();
+      const end=actor.getBoundingClientRect(),lastHead=head();
       send('pointerup',18+3*Math.sin(59/6));await frame();
       const drop=actor.getBoundingClientRect();
-      return {jump:Math.round(jump),writes,ms:Math.round(times.at(-1)-start),dropJump:Math.round(Math.hypot(end.x-drop.x,end.y-drop.y))};
+      const landed=head();
+      return {jump:Math.round(jump),writes,ms:Math.round(times.at(-1)-start),dropJump:Math.round(Math.hypot(end.x-drop.x,end.y-drop.y)),
+        headDrop:Math.round(Math.hypot(landed.x-lastHead.x,landed.y-lastHead.y))};
     },edge);
     console.log(edge,result);
     await page.waitForTimeout(180);
@@ -121,10 +170,31 @@ try{
     if(!process.env.PET_BASELINE){
       assert.ok(result.jump<16,edge+' preserves the head position');
       assert.ok(result.dropJump<2,edge+' waits for the saved position');
+      assert.ok(result.headDrop<10,edge+' does not teleport upward when released');
       assert.equal(result.writes,0,'no SVG rewrites while moving');
     }
   }
   if(!process.env.PET_BASELINE){
+    // A WebView can deliver a whole swipe between paints, without a move
+    // event at all. Check that the first landing frame still follows the head.
+    await page.goto(origin+'/app?bottom');
+    await page.waitForSelector('[data-on-surface] svg[data-puppet]');
+    const flick=await page.evaluate(async()=>{
+      const button=document.querySelector('.pet-actor'),box=button.getBoundingClientRect();
+      button.setPointerCapture=()=>{};
+      const head=()=>new DOMPoint(236,155).matrixTransform(button.querySelector('[data-figure-part="01:head"]').getScreenCTM());
+      const before=head();
+      for(const type of ['pointerdown','pointerup']){
+        button.dispatchEvent(new PointerEvent(type,{pointerId:6,bubbles:true,isPrimary:true,button:0,
+          clientX:box.left+box.width/2,clientY:box.top+box.height/2-(type==='pointerup'?18:0)}));
+      }
+      await new Promise(done=>requestAnimationFrame(done));
+      const after=head();
+      return {jump:Math.round(Math.hypot(after.x-before.x,after.y-before.y+18)),motion:button.querySelector('[data-puppet]').dataset.motion};
+    });
+    console.log('single-frame flick',flick);
+    assert.equal(flick.motion,'land');
+    assert.ok(flick.jump<16);
     // A real pointer capture must also survive replacing the flat SVG.
     const session=await page.context().newCDPSession(page);
     const touch=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
