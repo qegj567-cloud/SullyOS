@@ -157,6 +157,20 @@ describe('写入入口和图片地址', () => {
     expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
   });
 
+  it('openButton：只有私聊的两种目标能写 true；写 false 或不写都不带这个字段', () => {
+    const one = (purpose: Record<string, unknown>) => writeRaw({ writePurposes: [{ id: 'a', label: '入口', trigger: 'user', ...purpose }] });
+    for (const target of ['chat.text', 'chat.html']) {
+      const result = validateManifest(one({ target, as: 'character', openButton: true }));
+      expect(result.ok && result.manifest.writePurposes![0]).toEqual({ id: 'a', label: '入口', target, as: 'character', trigger: 'user', openButton: true });
+      const off = validateManifest(one({ target, as: 'character', openButton: false }));
+      expect(off.ok && 'openButton' in off.manifest.writePurposes![0]).toBe(false);
+    }
+    for (const target of ['worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+      expect(errorOf(one({ target, openButton: true }))).toContain('不能写 openButton');
+    }
+    expect(errorOf(one({ target: 'chat.text', as: 'user', openButton: 'yes' }))).toContain('openButton');
+  });
+
   it('id、label 的规矩同调模型的用途，最多 10 个入口', () => {
     const purposes = Array.from({ length: 11 }, (_, i) => ({ id: `w${i}`, label: `入口${i}`, target: 'memory.daily', trigger: 'auto' }));
     expect(errorOf(writeRaw({ writePurposes: purposes }))).toContain('最多登记 10 个');

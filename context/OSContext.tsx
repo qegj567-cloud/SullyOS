@@ -36,7 +36,7 @@ import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
 import { resetLayoutsForLegacyOrder, withoutCustomAppEntries } from '../utils/launcherLayout';
-import type { CustomAppPackage } from '../utils/customApps/types';
+import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
@@ -579,7 +579,11 @@ interface OSContextType {
 
   // 自定义 App（docs/custom-apps.md）：运行页按这个标识取包；不是自定义 App 时为 null 或上一次打开的那个
   activeCustomAppId: string | null;
-  openCustomApp: (id: string) => void;
+  /** launch：这次是怎么打开的，sully.launch() 原样给 App；不传就是从桌面或应用管理打开。 */
+  openCustomApp: (id: string, launch?: CustomAppLaunch) => void;
+  // 打开时暂存的启动参数，运行页挂载时取走（同下面安装链接的暂存再取走）；每次打开都重新填
+  customAppLaunch: CustomAppLaunch;
+  consumeCustomAppLaunch: () => void;
   // 带参数打开应用管理：传自定义 App 的标识就直接停在它的详情页，应用管理挂载时取走
   appManagerFocusId: string | null;
   openAppManager: (customAppId?: string) => void;
@@ -591,6 +595,9 @@ interface OSContextType {
   openAppManagerToInstallLink: (fingerprint: string) => void;
   consumeAppManagerFocus: () => void;
 }
+
+/** 从桌面图标或应用管理打开自定义 App 时的启动参数。 */
+const LAUNCHER_LAUNCH: CustomAppLaunch = { source: 'launcher' };
 
 const PREVIOUS_DEFAULT_WALLPAPER = [
   'radial-gradient(120% 85% at 12% 0%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 58%)',
@@ -1123,6 +1130,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
+  const [customAppLaunch, setCustomAppLaunch] = useState<CustomAppLaunch>(LAUNCHER_LAUNCH);
   const [appManagerFocusId, setAppManagerFocusId] = useState<string | null>(null);
   const [appManagerInstallPackage, setAppManagerInstallPackage] = useState<CustomAppPackage | null>(null);
   const [appManagerInstallLink, setAppManagerInstallLink] = useState<string | null>(null);
@@ -6089,10 +6097,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   const consumeDateAutoStart = () => setDateAutoStartCharId(null);
   // iOS 包只运行过审的 App：闸在运行页启动之前（checkCustomAppBeforeLaunch），这里不拦
-  const openCustomApp = (id: string) => {
+  const openCustomApp = (id: string, launch: CustomAppLaunch = LAUNCHER_LAUNCH) => {
     setActiveCustomAppId(id);
+    setCustomAppLaunch(launch);
     openApp(AppID.CustomApp);
   };
+  const consumeCustomAppLaunch = () => setCustomAppLaunch(LAUNCHER_LAUNCH);
   // 从运行页菜单跳进应用管理：带上这个自定义 App，应用管理挂载时直接停在它的详情页
   const openAppManager = (customAppId?: string) => {
     setAppManagerFocusId(customAppId ?? null);
@@ -6260,6 +6270,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     consumeDateAutoStart,
     activeCustomAppId,
     openCustomApp,
+    customAppLaunch,
+    consumeCustomAppLaunch,
     appManagerFocusId,
     openAppManager,
     appManagerInstallPackage,

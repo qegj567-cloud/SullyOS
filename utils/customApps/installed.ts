@@ -131,6 +131,29 @@ export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnaps
   return useSyncExternalStore(enabled ? subscribeInstalledCustomApps : skipSubscription, getSnapshot, getSnapshot);
 }
 
+/**
+ * 这个 App 现在打不打得开：没停用，并且 iOS 包只运行过审的（docs/ios-package.md）。
+ * 桌面图标、应用管理的「打开」、私聊里的「打开」按钮共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
+ */
+export const canOpenCustomApp = (app: Pick<CustomAppSummary, 'disabled' | 'source'>): boolean =>
+  !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
+
+/**
+ * 私聊里 App 写的一条消息下面要不要画「打开」按钮，origin 是消息上的来源标记（metadata.initiatedBy）。
+ * 按它找已安装的 App 和入口：入口登记了 openButton、目标是私聊、App 现在打得开才画。卸载了、入口没了都不画。
+ * 来源标记可能来自别人的备份，按不可信的形状检查。返回按钮要用的 App 标识、名字和那笔写入的编号；不画时是 null。
+ */
+export function customAppOpenButton(origin: unknown, apps: readonly CustomAppSummary[]): { appId: string; name: string; writeId: string } | null {
+  if (typeof origin !== 'object' || origin === null) return null;
+  const { appId, purposeId, writeId } = origin as Record<string, unknown>;
+  if (typeof appId !== 'string' || typeof purposeId !== 'string' || typeof writeId !== 'string' || !writeId) return null;
+  const app = apps.find((item) => item.id === appId);
+  if (!app || !canOpenCustomApp(app)) return null;
+  const purpose = app.writePurposes.find((item) => item.id === purposeId);
+  if (purpose?.openButton !== true || (purpose.target !== 'chat.text' && purpose.target !== 'chat.html')) return null;
+  return { appId, name: app.name, writeId };
+}
+
 /** 写库成功后把这一行换进列表（没有就加上）。 */
 const replaceInList = (app: InstalledCustomApp) =>
   publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);

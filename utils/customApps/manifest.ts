@@ -96,7 +96,7 @@ function readWritePurposes(value: unknown): CustomAppWritePurpose[] {
   return value.map((item: unknown, index) => {
     const at = `第 ${index + 1} 个写入入口`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, target, trigger } 的形式`);
-    const { id, label, target, as, trigger } = item as Record<string, unknown>;
+    const { id, label, target, as, trigger, openButton } = item as Record<string, unknown>;
     if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
     if (seenIds.has(id)) throw new ManifestError(`写入入口 id「${id}」重复了`);
     seenIds.add(id);
@@ -108,12 +108,16 @@ function readWritePurposes(value: unknown): CustomAppWritePurpose[] {
       throw new ManifestError(`${at}的目标不是私聊，不能写 as`);
     }
     if (trigger !== 'user' && trigger !== 'auto') throw new ManifestError(`${at}的 trigger 只能填 user 或 auto`);
+    if (openButton !== undefined && typeof openButton !== 'boolean') throw new ManifestError(`${at}的 openButton 只能填 true 或 false`);
+    if (openButton === true && !CHAT_TARGETS.includes(writeTarget)) throw new ManifestError(`${at}的目标不是私聊，不能写 openButton`);
     return {
       id,
       label: readText(label, `${at}的说明（label）`, 1, 40, true),
       target: writeTarget,
       ...(as === 'user' || as === 'character' ? { as } : {}),
       trigger,
+      // 没写或写 false 都不带这个字段，存下来的 manifest 和指纹与以前一样
+      ...(openButton === true ? { openButton: true as const } : {}),
     };
   });
 }

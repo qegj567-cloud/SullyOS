@@ -15,7 +15,7 @@ import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
-import { useInstalledCustomApps } from '../utils/customApps/installed';
+import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
@@ -260,7 +260,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
   const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && !board);
   const customApps = useMemo(() => installedCustomApps
-      .filter(app => !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps')))
+      .filter(canOpenCustomApp)
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [installedCustomApps]);
   // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，

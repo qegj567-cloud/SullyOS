@@ -78,7 +78,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   denied: '用户拒绝了；调模型时也可能是确认一直没人点',
   character_not_granted: '这个角色不是用户挑给本 App 的，或者已经被删除',
   unknown_purpose: 'generate 的 purpose 不是 modelPurposes 里登记过的 id，或者 write 的入口 id 不在 writePurposes 里',
-  not_user_triggered: '用途或写入入口登记的 trigger 是 user，这次调用前却没有对应的点按（写入是没有剩下的名额）',
+  not_user_triggered: '用途或写入入口登记的 trigger 是 user，或者调的是 navigate.chat，这次调用前却没有对应的点按（写入是没有剩下的名额）',
   busy: '已经有一个模型请求在跑（等确认也算），或者角色选择器正开着',
   limit_reached: '碰到调模型、召回记忆或自动写入的次数上限',
   input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字`,
@@ -90,7 +90,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
 
 /** 每项权限管哪个接口。新加权限不补这里就编译不过。 */
 const PERMISSION_HELP: Record<CustomAppPermission, string> = {
-  characters: '让用户挑角色：sully.characters.pick / list；角色挂载的世界书：sully.worldbook.list',
+  characters: '让用户挑角色：sully.characters.pick / list；角色挂载的世界书：sully.worldbook.list；跳到角色私聊：sully.navigate.chat',
   'user.profile': '用户的名字和人设：sully.user.profile',
   'chat.read': '某个角色最近的私聊：sully.chat.recent',
   'memory.recall': '某个角色的记忆：sully.memory.recall / daily / monthly',
@@ -602,11 +602,16 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
   - maxTokens：可选，正整数，最多 ${MODEL_OUTPUT_MAX_TOKENS}。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
+- 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
 - 宿主不会替你把聊天记录、记忆放进请求：要用就先调 chat.recent、memory.recall，把结果写进 messages 或 system。请求不带工具，模型也不能联网搜索。
 
 写入（write）：
 - sully.write(入口 id, 内容) → { id }，见第 9 节。
 - sully.worldbook.mine() → [{ writeId, book, title, keywords, content }]，本 App 写过、还在的世界书条目，内容以用户改过的为准。writeId 是写入时返回的 id。不弹窗。
+
+启动与跳转：
+- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文。
+- sully.navigate.chat(characterId) → 跳到这个角色的私聊，App 随之关闭。要申请 characters，角色必须挑过；只能在点按的处理函数里调（同第 8 节），否则抛 not_user_triggered。
 
 ## 7. 权限与必需权限
 
@@ -624,7 +629,7 @@ ${permissionList}
 ## 8. 调模型的规矩
 
 - 每个用途都在 modelPurposes 登记。label 是用户确认时看到的固定说明；trigger 写 user（用户点了才调）或 auto（App 自己调，例如打开时生成一次）。
-- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate 算用户触发。一次点按只抵一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
+- 「用户触发」由宿主认定：用户真实点按（点击，或不在输入法组字中的回车）之后 ${seconds(USER_TAP_WINDOW_MS)}内的第一次 generate 或 navigate.chat 算用户触发。一次点按只抵其中一次，同一下点按里连调两次，第二次算自动触发。打字、滑动、指针移动都不算点按，代码里调用 el.click() 也不算。
   - 在 click 处理函数里尽快调用 generate；之前可以先 await 别的 sully 接口（它们不消耗点按），但别超过时限。
   - 用户在宿主的挑角色、授权弹窗里点了同意，从那一下起也算一次点按。
   - trigger 为 user 的用途没有点按就调用，抛 not_user_triggered。trigger 为 auto 的在点按之后调用，照用户触发算。
@@ -645,6 +650,7 @@ App 可以请宿主把内容写回主应用：往私聊发消息或卡片、加�
   - target 只能是：${writeTargetList}，各自收什么见 9.2。
   - as：chat.text、chat.html 必须写，别的目标不能写。"user" 表示这条消息算用户说的，"character" 表示算角色说的。
   - trigger："user" 每次写入要用户先点一下（见 9.4）；"auto" 不用点按，每天有次数上限。
+  - openButton：可选，只有 chat.text、chat.html 能写 true：写进私聊的消息下面多一个「打开」按钮，点了打开本 App，launch() 带上这条的 writeId。
 - imageUrls：可选，卡片里要显示的外部图片，最多 ${R.imageUrlsMax} 条，每条是 https:// 开头的完整地址，不超过 ${R.imageUrlMaxLength} 个字符，不含空白。只有登记了 chat.html 入口的包才能写。安装页会逐条列给用户看。卡片里的地址要和登记的逐字相同，运行时不能拼参数、不能改任何一个字符。
 
 在第 13 节示例的基础上加两个写入入口：

@@ -13,7 +13,7 @@ import {
   setRemoteId,
   updateRemoteElementEventListener,
 } from '@remote-dom/core/elements';
-import { ROOT_BODY_ID, ROOT_HEAD_ID, type HostCallResult, type RendererToWorker, type WorkerToRenderer } from './protocol';
+import { ROOT_BODY_ID, ROOT_HEAD_ID, type HostCallPart, type HostCallResult, type RendererToWorker, type WorkerToRenderer } from './protocol';
 
 const LOG_MAX_LENGTH = 2000;
 
@@ -403,12 +403,13 @@ listen('unhandledrejection', (event: PromiseRejectionEvent) => {
 
 // ---- 全局对象 sully：调宿主接口 ----
 let callCounter = 0;
-const pendingCalls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+const pendingCalls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; onPart?: (value: unknown) => void }>();
 
-const callHost = (method: string, args: unknown[]) =>
+/** onPart：这次调用还没返回时收到的中间结果交给它（流式调模型的正文片段）。 */
+const callHost = (method: string, args: unknown[], onPart?: (value: unknown) => void) =>
   new Promise<unknown>((resolve, reject) => {
     const n = ++callCounter;
-    pendingCalls.set(n, { resolve, reject });
+    pendingCalls.set(n, { resolve, reject, ...(onPart ? { onPart } : {}) });
     post({ t: 'call', n, method, args });
   });
 
@@ -418,6 +419,27 @@ const settleCall = (result: HostCallResult) => {
   pendingCalls.delete(result.n);
   if (result.ok) pending.resolve(result.value);
   else pending.reject(new Error(result.error));
+};
+
+/** 中间结果只交给还在等返回的那次调用；对不上编号的、调用已经结束的丢掉。 */
+const deliverPart = (part: HostCallPart) => {
+  const onPart = pendingCalls.get(part.n)?.onPart;
+  if (!onPart) return;
+  // App 的回调抛错只记日志，不影响这次调用的结果
+  try {
+    onPart(part.value);
+  } catch (error) {
+    log('error', [error]);
+  }
+};
+
+/** 流式调模型：带了 onText 才标成流式，正文片段按到达顺序交给它，最后照旧返回完整的 { text }。 */
+const generate = (request: unknown, options?: { onText?: unknown }) => {
+  const onText = options?.onText;
+  if (typeof onText !== 'function') return callHost('model.generate', [request]);
+  return callHost('model.generate', [request, { stream: true }], (value) => {
+    if (typeof value === 'string') onText(value);
+  });
 };
 
 const sully = Object.freeze({
@@ -452,10 +474,12 @@ const sully = Object.freeze({
   calendar: Object.freeze({
     anniversaries: (characterId: string) => callHost('calendar.anniversaries', [characterId]),
   }),
-  model: Object.freeze({
-    generate: (request: unknown) => callHost('model.generate', [request]),
-  }),
+  model: Object.freeze({ generate }),
   write: (purposeId: string, data: unknown) => callHost('write', [purposeId, data]),
+  launch: () => callHost('launch', []),
+  navigate: Object.freeze({
+    chat: (characterId: string) => callHost('navigate.chat', [characterId]),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 
@@ -503,5 +527,6 @@ listen('message', (event: MessageEvent) => {
   if (!message || typeof message !== 'object') return;
   if (message.t === 'ev') dispatchHostEvent(message);
   else if (message.t === 'ret') settleCall(message);
+  else if (message.t === 'part') deliverPart(message);
   else if (message.t === 'ping') post({ t: 'pong', n: message.n });
 });

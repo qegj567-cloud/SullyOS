@@ -28,7 +28,16 @@ export interface CustomAppWritePurpose {
   as?: 'user' | 'character';
   /** user：每次写入要消耗一次用户点按给的名额；auto：不要点按，另有每天的次数上限。 */
   trigger: 'user' | 'auto';
+  /** 只有私聊的两种目标能写：这个入口写进私聊的消息下面画一个「打开」按钮，点了带着这笔写入的编号打开 App。不写就没有。 */
+  openButton?: true;
 }
+
+/** `sully.launch()` 给 App 的启动参数：这次是怎么打开的。只由宿主填。 */
+export type CustomAppLaunch =
+  /** 从桌面图标或应用管理打开。 */
+  | { source: 'launcher' }
+  /** 从私聊里 App 写的消息下面的「打开」按钮打开。writeId 是写这条消息时 sully.write 返回的编号。 */
+  | { source: 'card'; writeId: string };
 
 export interface CustomAppManifest {
   id: string;

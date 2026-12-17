@@ -25,6 +25,7 @@ import type {
   CustomAppCharacter,
   CustomAppChatMessage,
   CustomAppGrants,
+  CustomAppLaunch,
   CustomAppManifest,
   CustomAppModelLimits,
   CustomAppModelPurpose,
@@ -56,6 +57,11 @@ export interface CustomAppModelRequest {
   includeMemory: boolean;
   /** App 被关掉时中止。 */
   signal: AbortSignal;
+  /**
+   * App 要流式结果时才有：正文每多出一段就调一次，参数是新增的那段。思考内容不给。
+   * 拼起来等于最后返回的完整正文；用户的接口没开流式时，结束前一次给完。
+   */
+  onText?: (delta: string) => void;
 }
 
 /** 读数据和发请求。找不到角色时返回 null；其余失败抛 HostApiError。 */
@@ -192,7 +198,14 @@ export interface CustomAppHostOptions {
   usage: CustomAppModelUsage;
   track?: (event: CustomAppHostEvent) => void;
   now?: () => number;
+  /** 这次是怎么打开的，sully.launch() 原样给 App。只由宿主填；不给就是从桌面或应用管理打开。 */
+  launch?: CustomAppLaunch;
+  /** 跳到某个角色的私聊。跳走就离开了运行页，App 按关闭的流程收尾。 */
+  openChat?: (characterId: string) => void;
 }
+
+/** 桥交过来的这次调用的情况，见 hostBridge.ts 的 CustomAppCallContext。part 只有经桥的调用才有。 */
+type CallContext = { tap: boolean; taps?: number; part?: (value: unknown) => void };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const invalid = () => new HostApiError('invalid_argument');
@@ -207,6 +220,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return new HostApiError(code);
   };
   let grants = options.grants;
+  const launch: CustomAppLaunch = options.launch ?? { source: 'launcher' };
 
   // 用户这次运行里拒绝过的授权不再重复问，下次打开再问；否则 App 可以一直弹确认弹到用户点同意。
   const deniedThisRun = new Set<string>();
@@ -410,7 +424,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
   };
 
-  const generate = async (raw: unknown, rendererTap: boolean) => {
+  const generate = async (raw: unknown, rendererTap: boolean, onText: ((delta: string) => void) | undefined) => {
     requirePermission('model');
     const request = readModelArgs(raw);
     const tap = rendererTap || takeHostTap();
@@ -448,6 +462,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
           includeUserProfile: !!grants.userProfile,
           includeMemory: !!characterId && !!grants.memoryRecall?.includes(characterId),
           signal: abortModel.signal,
+          ...(onText ? { onText } : {}),
         });
         track({ type: 'model-done', kind, ok: true });
         return { text };
@@ -535,7 +550,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
   };
 
-  const run = async (method: string, args: unknown[], tap: boolean, taps: number | undefined): Promise<unknown> => {
+  const run = async (method: string, args: unknown[], context: CallContext): Promise<unknown> => {
+    const { tap, taps, part } = context;
     switch (method) {
       case 'characters.pick': {
         requirePermission('characters');
@@ -617,20 +633,34 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         await requireGrant({ permission: 'calendar.read', characterId });
         return data.anniversaries(characterId);
       }
+      // 第二个参数是运行库加的流式标记（App 传了 onText）。中间结果只经 part 送回这一次调用
       case 'model.generate':
-        return generate(args[0], tap);
+        return generate(args[0], tap, isRecord(args[1]) && args[1].stream === true ? part : undefined);
       case 'write':
         return write(args[0], args[1], taps);
+      // 启动参数只由宿主填，不需要权限
+      case 'launch':
+        return { ...launch };
+      case 'navigate.chat': {
+        requirePermission('characters');
+        const characterId = requirePickedCharacter(args[0]);
+        if (!(await data.character(characterId))) throw new HostApiError('character_not_granted');
+        // 必须是用户点出来的：App 不能自己把用户带走。认定方式和调模型的用户触发一样，一次点按只抵一次
+        if (!(tap || takeHostTap())) throw new HostApiError('not_user_triggered');
+        if (!options.openChat) throw new HostApiError('unavailable');
+        options.openChat(characterId);
+        return undefined;
+      }
       default:
         throw new HostApiError('unknown_method');
     }
   };
 
   return {
-    call(method: string, args: unknown[], context: { tap: boolean; taps?: number }): Promise<unknown> {
+    call(method: string, args: unknown[], context: CallContext): Promise<unknown> {
       if (typeof method === 'string' && method.startsWith('storage.')) return storage.call(method, args);
       // 包一层，参数检查时同步抛的错也变成拒绝。
-      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context.tap, context.taps));
+      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context));
     },
     ensureRequired,
     /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了。 */

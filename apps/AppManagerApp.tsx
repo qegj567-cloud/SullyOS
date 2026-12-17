@@ -44,7 +44,7 @@ import { listCustomAppWrites } from '../utils/customApps/writes';
 import { customAppContentFlags, customAppFingerprint, customAppInstallLink, type CustomAppContentFlag } from '../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
-import { CustomAppInstallRefusedError, reviewSourceOf } from '../utils/customApps/installed';
+import { CustomAppInstallRefusedError, canOpenCustomApp, reviewSourceOf } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
 import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
@@ -206,7 +206,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
   const flags = installedFlags(app);
   // iOS 包只跑过审的 App（从网页版备份带来的未审 App 留着，能导出、能卸载）
-  const canOpen = !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
+  const canOpen = canOpenCustomApp(app);
   // 没过审的没有安装链接，只能传文件；指纹还没算过的（刚恢复备份）也按没过审处理
   const reviewedFingerprint = app.source === 'reviewed' ? app.fingerprint : undefined;
 

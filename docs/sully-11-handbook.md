@@ -947,9 +947,9 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容
-能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠
-核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框](../components/customApps/CustomAppPromptLayer.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | 聊天里的打开按钮 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容
+能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次都先问我、调模型每日上限、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框、私聊里 App 消息下的「打开」按钮、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠
+核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权与调模型设置](../components/customApps/CustomAppGrants.tsx)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框](../components/customApps/CustomAppPromptLayer.tsx)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「它会用到」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、超过 20 MB），照提示找做包的人改。
@@ -1041,6 +1041,12 @@ App 想往你和角色的私聊里发消息或卡片、加世界书条目、给�
 - 发卡片时，弹窗里多一块卡片预览，下面是卡片的源码和「角色读到的文字」。卡片里可能藏着界面上看不见的字，「角色读到的文字」就是聊天里的角色实际会看到的那一份，放行前看一眼。卡片要显示的外部图片在预览里不加载，列在「未加载的图片」下面；显示「已去掉 N 处不允许的内容」是系统把卡片里不安全的部分拿掉了。
 - 手动的写入（你在 App 里点按钮触发的）点一下最多写一笔，拒绝了下次点还会问。自动的那种拒绝一次，这次打开期间同一个入口不再问。关掉 App 时还没答的弹窗都算拒绝。
 - 写进私聊的消息和平常的聊天一样会发给模型、会被记忆整理提取；App 以角色名义写的消息不会被「重新生成」改掉，也不会自动配语音。
+
+### 私聊里 App 消息下的「打开」按钮
+有的 App 写进私聊的消息（文字或卡片）下面会多一个小按钮「打开某某」（某某是 App 的名字），点了直接打开这个 App，App 知道你是从哪条消息点进来的。这是 App 的作者在包里为这个写入入口选的，不是每条都有。
+- App 被卸载、停用，或者 iOS 安装包里它不是过审的 App，按钮就不显示；消息本身还在。
+- 按钮是系统画的，不算消息内容：复制、转发、导出、发给模型时都不带它。多选消息时它暂时隐藏。
+- App 里也可能有按钮把你带到某个角色的私聊：只有你点了才会跳，跳过去这个 App 就关了，只能去你挑给它的角色。
 
 ### 让 AI 帮忙看一眼要写的内容
 看不懂弹窗里的内容（比如一大段卡片源码），点弹窗里的「让 AI 判断」：弹窗收成屏幕顶部的小胶囊，你可以接着用 App；判断完弹窗自己回来，上面多一块「AI 的看法，仅供参考」，最后一行是「看起来正常」「有可疑之处」「建议拒绝」之一。放不放行还是你自己点。

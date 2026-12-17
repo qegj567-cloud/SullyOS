@@ -17,6 +17,7 @@ import { normalizeMessageContent } from '../messageFormat';
 import { formatUserImpression, normalizeUserImpression } from '../impression';
 import { isOutputLimitError } from '../outputLimit';
 import { extractContent, safeFetchJson } from '../safeApi';
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveCharTimeZone } from '../timezone';
 import type { WorldbookSceneId } from '../worldbookScenes';
 import type { CustomAppHostData, CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
@@ -44,6 +45,26 @@ const EMBEDDED_MEDIA = /(?:blobref:|blob:)\S+|data:[\w.+-]+\/[\w.+-]+[;,]\S*/gi;
 const RECALL_MAX_ITEMS = 20;
 /** 所有自定义 App 共用的世界书场景：以角色身份生成和 worldbook.list 用同一个。 */
 const WORLDBOOK_SCENE: WorldbookSceneId = 'apps.customApps';
+
+/** 思考标签的名字，和 utils/assistantThinking.ts 的 splitInlineThinking 认的同一组。 */
+const THINKING_TAG_NAMES = ['think', 'thinking', 'thought'];
+/** 末尾一截没写完的标签：`<`、`<thi`、`<think a="1"`。 */
+const UNFINISHED_TAG = /<([a-z]*)(\s[^<>]*)?$/i;
+
+/**
+ * 流式正文里现在可以交给 App 的部分。和最终正文（extractContent）同一套分流：去掉明确的思考标签块；
+ * 末尾可能是思考标签开头的那一截、首尾空白先扣着，等后文到了再定。这样已经给出去的总是最终正文的前缀。
+ */
+export function visibleStreamText(fullText: string): string {
+  let content = splitInlineThinking(fullText).content;
+  const tail = UNFINISHED_TAG.exec(content);
+  if (tail) {
+    const name = tail[1].toLowerCase();
+    const maybeThinking = tail[2] === undefined ? THINKING_TAG_NAMES.some((tag) => tag.startsWith(name)) : THINKING_TAG_NAMES.includes(name);
+    if (maybeThinking) content = content.slice(0, tail.index);
+  }
+  return content.trim();
+}
 
 /** 日度记忆的日期规整成 YYYY-MM-DD；旧数据里有「2025/1/3」「2025年1月3日」这类写法，认不出的原样给。 */
 const dailyMemoryDate = (raw: string): string => {
@@ -92,9 +113,13 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
   };
 
   /**
-   * 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文；
+   * 发一次请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文；
    * 只有「达到输出上限、没写出正文」单独报 output_limit（公共层认出来后抛的带标记错误，见 utils/outputLimit.ts）。
    * maxTokens 为 undefined 时请求体里没有 max_tokens，由接口用自己的默认值。
+   *
+   * 带 onText 时按流式要正文片段：用户这套接口开了流式才发 stream: true，和私聊、群聊跟着接口的流式开关走是同一个判断；
+   * 没开就照常整段要，结束时一次给完。流式中途出错和非流式一样报错，不换个方式自动重发：付费请求可能已经在上游跑了。
+   * 返回的完整正文两种方式都是 extractContent 取的同一份，片段拼起来等于它。
    */
   const complete = async (
     api: APIConfig,
@@ -102,25 +127,40 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
     maxTokens: number | undefined,
     signal: AbortSignal,
     meta: { charId?: string; charName?: string; purpose: string },
+    onText?: (delta: string) => void,
   ): Promise<string> => {
+    const stream = !!onText && api.stream === true;
+    let sent = '';
+    const forward = (visible: string) => {
+      if (!onText || visible.length <= sent.length || !visible.startsWith(sent)) return;
+      const delta = visible.slice(sent.length);
+      sent = visible;
+      onText(delta);
+    };
     let text = '';
     try {
       const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
-        body: JSON.stringify({ model: api.model, messages, temperature: api.temperature, max_tokens: maxTokens, stream: false }),
+        body: JSON.stringify({
+          model: api.model, messages, temperature: api.temperature, max_tokens: maxTokens, stream,
+          ...(stream ? { stream_options: { include_usage: true } } : {}),
+        }),
       }, 0, 0, {
         appId: 'custom-app',
         // 名字来自包，带上后缀：叫「记忆宫殿」「聊天」的包在调用记录里不会被当成内置 App
         appName: `${app.name}（自定义 App）`,
         ...meta,
-      });
+      // 只转正文：接口字段里的思考走 onReasoningDelta，这里不接；正文里的思考标签由 visibleStreamText 去掉
+      }, stream ? { onDelta: (_delta, fullText) => forward(visibleStreamText(fullText)) } : undefined);
       text = extractContent(data);
     } catch (error) {
       throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
     }
     if (!text) throw new HostApiError('model_failed');
+    // 扣着没给的尾巴（以及没开流式时的整段）在返回之前补上
+    forward(text);
     return text;
   };
 
@@ -266,7 +306,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         ...(char ? { charId: char.id, charName: char.name } : {}),
         // 用途由宿主加固定前缀：包里的 label 原样当 purpose，作者能让它被本机生成统计认成别的 App
         purpose: `自定义 App · ${request.purpose.label}`,
-      });
+      }, request.onText);
     },
 
     async judgeWrite(request, signal) {

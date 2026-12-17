@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
 import { MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS, MODEL_USER_PER_MINUTE_DEFAULT } from './limits';
-import type { CustomAppGrants, CustomAppManifest, CustomAppPermission, InstalledCustomApp } from './types';
+import type { CustomAppGrants, CustomAppLaunch, CustomAppManifest, CustomAppPermission, InstalledCustomApp } from './types';
 
 const ALL: CustomAppPermission[] = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'];
 
@@ -17,6 +17,7 @@ function setup(overrides: {
   usage?: { auto: number; user: number; recall?: number; autoWrite?: number };
   modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number; recallPerDay?: number; autoWritePerDay?: number };
   source?: InstalledCustomApp['source'];
+  launch?: CustomAppLaunch;
 } = {}) {
   const manifest: CustomAppManifest = {
     id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
@@ -64,6 +65,7 @@ function setup(overrides: {
   };
   const storage = { call: vi.fn(async () => 'stored') };
   const track = vi.fn();
+  const openChat = vi.fn((_characterId: string) => {});
   const host = createCustomAppHost({
     manifest,
     source: overrides.source ?? 'file',
@@ -76,9 +78,11 @@ function setup(overrides: {
     usage: { get: () => ({ ...counts }), add: (kind) => { counts[kind] = (counts[kind] ?? 0) + 1; } },
     track,
     now: () => time,
+    ...(overrides.launch ? { launch: overrides.launch } : {}),
+    openChat,
   });
   const call = (method: string, args: unknown[] = [], tap = false, taps?: number) => host.call(method, args, taps === undefined ? { tap } : { tap, taps });
-  return { call, ui, data, storage, counts, track, ensureRequired: host.ensureRequired, dispose: host.dispose, grants: () => saved, advance: (ms: number) => { time += ms; } };
+  return { host, call, ui, data, storage, counts, track, openChat, ensureRequired: host.ensureRequired, dispose: host.dispose, grants: () => saved, advance: (ms: number) => { time += ms; } };
 }
 
 const generate = (ctx: ReturnType<typeof setup>, request: Record<string, unknown>, tap = false) => ctx.call('model.generate', [request], tap);
@@ -874,5 +878,65 @@ describe('写入', () => {
         { type: 'write', answer: 'allow', stored: 'limit', target: 'chat.text', trigger: 'auto', source: 'reviewed' },
       ]);
     });
+  });
+});
+
+describe('流式调模型', () => {
+  it('运行库标了流式、桥给了 part 才把正文片段接到 part 上', async () => {
+    const ctx = setup();
+    ctx.data.generate.mockImplementation(async (request: CustomAppModelRequest) => {
+      request.onText?.('生成的');
+      request.onText?.('文字');
+      return '生成的文字';
+    });
+    const part = vi.fn();
+    await expect(ctx.host.call('model.generate', [{ purpose: 'ask', prompt: 'hi' }, { stream: true }], { tap: true, part })).resolves.toEqual({ text: '生成的文字' });
+    expect(part.mock.calls).toEqual([['生成的'], ['文字']]);
+
+    // 没标流式：不接 part，确认、计数照旧
+    const plain = vi.fn();
+    await ctx.host.call('model.generate', [{ purpose: 'ask', prompt: 'hi' }], { tap: true, part: plain });
+    expect(ctx.data.generate.mock.calls[1][0].onText).toBeUndefined();
+    expect(plain).not.toHaveBeenCalled();
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+    expect(ctx.counts.user).toBe(2);
+  });
+});
+
+describe('启动参数', () => {
+  it('不需要权限；没给就是从桌面打开；同一次运行里每次都一样', async () => {
+    const ctx = setup({ permissions: [] });
+    await expect(ctx.call('launch')).resolves.toEqual({ source: 'launcher' });
+    const card = setup({ permissions: [], launch: { source: 'card', writeId: 'w9' } });
+    await expect(card.call('launch')).resolves.toEqual({ source: 'card', writeId: 'w9' });
+    await expect(card.call('launch', ['伪造'])).resolves.toEqual({ source: 'card', writeId: 'w9' });
+  });
+});
+
+describe('跳到私聊', () => {
+  it('没申请挑角色、角色没挑过或已被删，直接拒，不跳', async () => {
+    await expect(setup({ permissions: ['model'] }).call('navigate.chat', ['c1'], true)).rejects.toThrow('permission_not_declared');
+    const ctx = setup({ grants: { characters: ['c1', 'gone'] } });
+    await expect(ctx.call('navigate.chat', ['c2'], true)).rejects.toThrow('character_not_granted');
+    await expect(ctx.call('navigate.chat', ['gone'], true)).rejects.toThrow('character_not_granted');
+    await expect(ctx.call('navigate.chat', [42], true)).rejects.toThrow('invalid_argument');
+    expect(ctx.openChat).not.toHaveBeenCalled();
+  });
+
+  it('必须有一次真实点按：没有就报 not_user_triggered', async () => {
+    const ctx = setup({ grants: { characters: ['c1'] } });
+    await expect(ctx.call('navigate.chat', ['c1'])).rejects.toThrow('not_user_triggered');
+    expect(ctx.openChat).not.toHaveBeenCalled();
+    await expect(ctx.call('navigate.chat', ['c1'], true)).resolves.toBeUndefined();
+    expect(ctx.openChat).toHaveBeenCalledWith('c1');
+  });
+
+  it('宿主弹窗里的点按也算，和调模型共用、一次只抵一次', async () => {
+    const ctx = setup();
+    await ctx.call('characters.pick');
+    await expect(ctx.call('navigate.chat', ['c1'])).resolves.toBeUndefined();
+    // 挑角色那一下已经用掉了，接着调模型不算用户触发
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+    expect(ctx.openChat).toHaveBeenCalledTimes(1);
   });
 });

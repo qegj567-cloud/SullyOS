@@ -48,7 +48,10 @@ const Notice: React.FC<{ title: string; detail?: string; extra?: React.ReactNode
 const noticeButton = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 
 const CustomAppRunner: React.FC = () => {
-  const { activeCustomAppId, closeApp, addToast, openAppManager } = useOS();
+  const { activeCustomAppId, closeApp, addToast, openAppManager, customAppLaunch, consumeCustomAppLaunch } = useOS();
+  // 这次是怎么打开的：挂载时取走，这次运行里不变，「重新启动」也沿用（运行页按 App 标识重新挂载，换了 App 就重新取）
+  const [launch] = useState(customAppLaunch);
+  useEffect(() => { consumeCustomAppLaunch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // undefined：还在读；null：没装这个 App
   const [app, setApp] = useState<InstalledCustomApp | null | undefined>(undefined);
   const [runKey, setRunKey] = useState(0);
@@ -223,6 +226,7 @@ const CustomAppRunner: React.FC = () => {
         <CustomAppSandbox
           key={runKey}
           app={app}
+          launch={launch}
           onStopped={handleStopped}
           onRequiredDenied={closeApp}
           onLog={handleLog}
