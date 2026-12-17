@@ -1,7 +1,8 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {APIConfig,CharacterProfile,UserProfile} from '../../types';
 import {withoutPetObservation} from '../activityBackup';
-import {depart,dismissArrival,cardKey} from './raising';
+import {buyGear,pack,depart,dismissArrival,cardKey} from './raising';
+import {SELF_PET_ID,selfPetCharacter} from './self';
 import {emptyPets,parsePets,settle,togglePet,type PetState} from './state';
 import {parseReturnNote,writeReturnNote} from './returnNote';
 import {rememberLetter} from './travelLetter';
@@ -58,6 +59,65 @@ describe('旅行归来',()=>{
         expect(state.cards).toHaveLength(1);
         expect(card.c).toEqual(['a','b']);
         expect(backup().cards![0].note).toBe('新寄语');
+    });
+    it.each(['指定旅伴','野餐布邀伴'])('%s 带上自己的桌宠，途中重开及归来换班仍按实际出行的两只桌宠写信',async mode=>{
+        const self=selfPetCharacter({name:'用户本名'} as UserProfile);
+        togglePet(state,'b',0);
+        togglePet(state,self.id,0);
+        if(mode==='野餐布邀伴'){
+            buyGear(state,5);
+            pack(state,'a',{food:7,gear:5});
+        }
+        depart(state,author,'travel',0,mode==='指定旅伴'?self:'picnic',0,()=>0,true);
+        state=parsePets(JSON.stringify(state));
+        settle(state,state.pets.a.outing!.ends);
+        const card=state.cards![0];
+        expect(card.c).toEqual([author.id,SELF_PET_ID]);
+        togglePet(state,self.id,card.t);
+        togglePet(state,'b',card.t);
+        state=parsePets(JSON.stringify(state));
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond(both));
+        expect(await request()).toBe('written');
+        expect(vi.mocked(petDialogueContext).mock.calls[0][0]).toBe(author);
+        const prompt=String(vi.mocked(safeFetchJson).mock.calls[0][1]?.body);
+        expect(prompt).toContain('收信人的桌宠小分身');
+        expect(prompt).toContain('两只桌宠');
+        expect(prompt).toContain('角色本人和收信人本人都没有出行');
+        expect(prompt).toContain('可爱的小事');
+        expect(prompt).toContain('对方自己的桌宠');
+        expect(prompt).not.toContain(SELF_PET_ID);
+        expect(prompt).not.toContain('用户本名');
+    });
+    it.each(['note','story'] as const)('旅行册单独补写 %s 沿用同游身份，保留另一项',async part=>{
+        togglePet(state,SELF_PET_ID,0);
+        depart(state,author,'travel',0,{id:SELF_PET_ID,name:'我'},0,()=>0,false);
+        settle(state,state.pets.a.outing!.ends);
+        const card=state.cards![0],other=part==='note'?'story':'note';
+        dismissArrival(state,cardKey(card));
+        card[other]='你家那只小家伙替我按住了风筝线。';
+        state=backup();
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond(both));
+        expect(await writeReturnNote({...state.cards![0]},os,new AbortController().signal,part)).toBe('written');
+        const [,,,,rules,scene,caption]=vi.mocked(petDialogueContext).mock.calls[0];
+        expect(rules).toContain('收信人的桌宠小分身');
+        expect(rules).toContain('可爱的小事');
+        expect(scene).toContain(part==='note'?'仅写寄语':'仅写见闻');
+        expect(JSON.parse(caption)).toMatchObject({旅伴:'对方自己的桌宠',[part==='note'?'保留的见闻':'保留的寄语']:card[other]});
+        expect(state.cards![0][other]).toBe(card[other]);
+    });
+    it.each(['独行','与用户同名的角色同行','自己的桌宠领队'])('%s 时不套用角色带用户桌宠出行的彩蛋',async mode=>{
+        const userProfile={name:'桃'} as UserProfile;
+        const self=selfPetCharacter(userProfile);
+        togglePet(state,self.id,0);
+        const lead=mode==='自己的桌宠领队'?self:author;
+        const mate=mode==='独行'?undefined:mode==='自己的桌宠领队'?author:os.characters[1];
+        depart(state,lead,'travel',0,mate,0,()=>0,true);
+        settle(state,state.pets[lead.id].outing!.ends);
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(respond(both));
+        expect(await writeReturnNote(state.cards![0],{...os,userProfile},new AbortController().signal,'arrival')).toBe('written');
+        const [,,,,rules,,caption]=vi.mocked(petDialogueContext).mock.calls[0];
+        expect(rules).not.toContain('收信人的桌宠小分身');
+        expect(JSON.parse(caption).旅伴).toBe(!mate?'独行':lead===self?'同行伙伴':'桃');
     });
     it('离线、原有行程与未勾选均不请求，关闭后没有待写标志',async()=>{
         const local=trip(false);
