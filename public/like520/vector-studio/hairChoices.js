@@ -11,7 +11,7 @@ export function hairName({id,categoryKey,name}){
 }
 const tails={
   short:['crop','01','02','03','09','retouch1','retouch7'],
-  long:['ribbon','04','08','retouch2','retouch3','retouch4'],
+  long:['ribbon','wave','04','08','retouch2','retouch3','retouch4'],
   tied:['05','06','07','010','011','012','013','014','retouch5','retouch6'],
 };
 export function tailType(id){

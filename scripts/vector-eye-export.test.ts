@@ -294,18 +294,23 @@ it('v18 碎齐、齐、斜刘海仅左右发窝下移八格，更早作品保持
   }
 });
 
-it('十三款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
+it('十四款发尾的浅色随轮廓变形，双束左右独立，手绘纹路和高光优先',async()=>{
   mockStudio();
   const {drawHairTone,svg}=await load('geometry');
   const {deformContour}=await load('contour');
   const read=(name:string)=>JSON.parse(readFileSync(resolve(studio,name+'.json'),'utf8'));
   const catalog=read('shapes');
   for(const [id,item] of Object.entries<any>(read('wardrobeHair')))catalog[id]=item.shapes;
-  const ids=Object.keys(catalog).filter(k=>catalog[k].some((s:any)=>s.hairTone));
-  expect(ids.sort()).toEqual(['01','02','03','04','08','09','crop','retouch1','retouch2','retouch3','retouch4','retouch6','ribbon'].map(s=>'back2_'+s));
+  const ids=Object.keys(catalog).filter(k=>k.startsWith('back2_') && catalog[k].some((s:any)=>s.hairTone));
+  expect(ids.sort()).toEqual(['01','02','03','04','08','09','crop','retouch1','retouch2','retouch3','retouch4','retouch6','ribbon','wave'].map(s=>'back2_'+s));
   const tones=(id:string)=>catalog[id].filter((s:any)=>s.hairTone);
   expect(tones('back2_retouch6').map((s:any)=>s.key).sort()).toEqual(['left','right']);
-  expect(ids.flatMap(tones)).toHaveLength(14);
+  expect(ids.flatMap(tones)).toHaveLength(15);
+  for(const shape of tones('fronthair_13')){
+    const group=svg('g');
+    drawHairTone(group,'front-'+shape.key,shape,{},false);
+    expect(group.querySelector('[data-hair-tone]').getAttribute('d')).toBe(shape.hairTone.path);
+  }
   for(const id of ids)for(const shape of tones(id)){
     const deformed=deformContour(shape,[[0,4],[0,0],[0,0],[0,0]]);
     expect(deformed.hairTone.path).not.toBe(shape.hairTone.path);
@@ -513,4 +518,24 @@ it('hides built-in and uploaded features without losing a mask or changing the o
   }
   const restored = await stickerLayers({...project, hideFace:'true'});
   expect(restored.sources.eyes).toEqual(before.sources.eyes);
+});
+
+it('新增嘴型按选款编号随作品恢复，舌色和白色虎牙分层导出',async()=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {mouthStyles}=await load('drawnFinishes');
+  const {mouthShapes}=await load('mouthShapes');
+  const {stickerLayers}=await load('petRuntime');
+  expect(Object.keys(mouthShapes)).toEqual(Object.keys(mouthStyles));
+  const project=newProject();
+  project.figure.body='01';
+  for(const id of ['mouth_11','mouth_12','mouth_13','mouth_14','mouth_15']){
+    project.mouthStyle=id;
+    const {sources}=await stickerLayers(JSON.parse(JSON.stringify(project)));
+    const doc=new DOMParser().parseFromString(sources.mouth,'image/svg+xml');
+    const mouth=doc.querySelector('[data-mouth-style="'+id+'"]');
+    expect(mouth,id).not.toBeNull();
+    const paths=Array.from(mouth!.querySelectorAll('path'),p=>p.getAttribute('fill'));
+    expect(paths).toEqual(id==='mouth_15'?['#c05b5b','#ffffff']:id==='mouth_14'?['#e8b0b0']:['#37282b']);
+  }
 });

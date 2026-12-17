@@ -35,4 +35,9 @@ export const mouthStyles={
   "mouth_08":{"name":"浅笑露齿","bounds":[222,304,254,309]},
   "mouth_09":{"name":"扁嘴","bounds":[227,303,249,311]},
   "mouth_10":{"name":"吐舌","bounds":[227,302,252,313]},
+  "mouth_11":{"name":"软猫嘴","bounds":[223,306,252,316]},
+  "mouth_12":{"name":"嘟嘴","bounds":[233,305,242,320]},
+  "mouth_13":{"name":"叉叉嘴","bounds":[232,309,243,316]},
+  "mouth_14":{"name":"伸舌","bounds":[230,303,245,326]},
+  "mouth_15":{"name":"小虎牙","bounds":[221,306,254,324]},
 };

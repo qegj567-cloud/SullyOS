@@ -149,7 +149,7 @@ export async function loadPetAssets(project){
     if(typeof worn!=='string')continue;
     const id=worn.split('-copy-')[0];
     if(garmentIds.has(id))clothes.add(id);
-    if(id==='cloth-188' || id==='cloth-189')animals.add(id);
+    if(['cloth-188','cloth-189','cloth-266','cloth-267'].includes(id))animals.add(id);
   }
   const ids=['bodies',...heads,...clothes];
   const rows=new Map();

@@ -176,7 +176,8 @@ export function styleHairLightImage(parent,image,id,{hairShineColor,hairShineOpa
 // A hand-painted texture or highlight supplies its own light.
 export function drawHairTone(parent,id,shape,edit,enabled){
   const tone=shape.hairTone;
-  if(!enabled || !tone || edit.texture || edit.highlight)return;
+  // Painted fringe accents stay visible when the user hides rear highlights.
+  if(!tone || (!enabled && !tone.always) || edit.texture || edit.highlight)return;
   const clip=svg('clipPath',{id});
   clip.append(svg('path',{d:shape.path,'clip-rule':'evenodd'}));
   parent.append(clip,svg('path',{d:tone.path,'clip-path':'url(#'+id+')',

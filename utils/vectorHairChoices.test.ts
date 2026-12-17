@@ -53,7 +53,7 @@ describe('造型室的分层发型',()=>{
     expect(color('back2_ribbon')).toBe('#333333');
     for(const body of ['01','02']){
       project.figure.body=body;
-      for(const id of ['back2_ribbon','back2_crop','back2_01','back2_04','back2_012','back2_013']){
+      for(const id of ['back2_ribbon','back2_wave','back2_crop','back2_01','back2_04','back2_012','back2_013']){
         expect(color(id)).toBe('#434343');
       }
       for(const id of ['back1_cap1','earhair_01','back2_05','back2_07','back2_011','back2_retouch6','tuft_01']){
@@ -79,7 +79,7 @@ describe('造型室的分层发型',()=>{
     const fresh=newProject();
     fresh.figure.body='01';
     fresh.hairBase=false;
-    for(const [category,start,end] of [['fronthair',8,12],['earhair',6,18]] as const){
+    for(const [category,start,end] of [['fronthair',8,15],['earhair',6,18]] as const){
       for(let i=start;i<=end;i++){
         const id=category+'_'+String(i).padStart(2,'0');
         const shapes=read('pieces/'+id).shapes;
@@ -100,6 +100,20 @@ describe('造型室的分层发型',()=>{
         expect(reopened.edits[id]).toEqual(fresh.edits[id]);
       }
     }
+  });
+
+  it('飘带长发以头部中线为轴收至 98%，旧作品保留原轮廓',async()=>{
+    const {previousParts}=await load('previousParts');
+    const previous=previousParts({catalog,figures:{clothes:[]}}).catalog.back2_ribbon[0];
+    const current=catalog.back2_ribbon[0];
+    expect(previous.hairTone).toBeUndefined();
+    expect(current.hairTone.path).toBeTruthy();
+    const narrow=(x:number)=>238+(x-238)*.98;
+    expect(current.bounds[0]).toBeCloseTo(narrow(previous.bounds[0]),5);
+    expect(current.bounds[2]).toBeCloseTo(narrow(previous.bounds[2]),5);
+    expect(current.bounds[1]).toBe(previous.bounds[1]);
+    expect(current.bounds[3]).toBe(previous.bounds[3]);
+    expect(current.path).toBe(previous.path.replace(/-?[\d.]+(?=,)/g,(v:string)=>String(+narrow(+v).toFixed(5))));
   });
 
   it('整套随机只搭配同类完整发型，局部随机只换选中的部位',async()=>{
@@ -157,7 +171,8 @@ describe('前后发搭配',()=>{
     expect(names.has('')).toBe(false);
     for(const set of [names,fronts,backs])expect(set.size).toBe(hairPresets.length);
     expect(lengths).toEqual(new Set(['short','long','tied']));
-    expect(used.has('back2_retouch4')).toBe(true);
+    for(const id of ['back2_retouch4','back2_wave','fronthair_13','fronthair_14','fronthair_15'])expect(used.has(id)).toBe(true);
+    expect(tailType('back2_wave')).toBe('long');
     for(const id of used){
       const piece=read('pieces/'+id);
       expect(piece.shapes || piece).toEqual(catalog[id]);

@@ -114,7 +114,7 @@ beforeAll(() => {
 const STUDIO_DIR = path.resolve('public/like520/vector-studio');
 // The studio runs as unbundled JS. Import the public modules alongside
 // their actual catalog files, after the test DOM has been installed.
-type StudioFile = 'alignment' | 'eyePresets' | 'drawnFinishes' | 'eyes' | 'eyeArt' | 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
+type StudioFile = 'animalParts' | 'alignment' | 'eyePresets' | 'drawnFinishes' | 'eyes' | 'eyeArt' | 'figure' | 'glassLeg' | 'curves' | 'geometry' | 'personalCloset' | 'trims' | 'trimOperations' | 'wardrobeLooks' | 'petScene' | 'motions/poses';
 function loadStudio(file: StudioFile) {
   return import(path.join(STUDIO_DIR, file + '.js').split(path.sep).join('/'));
 }
@@ -577,7 +577,10 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     expect(Object.keys(figureShapes.slots)).toEqual([
       'headwear', 'face', 'collar', 'bow', 'sleeve', 'coat', 'bottom', 'sock', 'shoe', 'bag', 'back',
     ]);
-    expect(figureShapes.clothes.length).toBe(206);
+    expect(figureShapes.clothes.length).toBe(205);
+    expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-32')).toBe(true);
+    expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-121')).toBe(false);
+    expect(figureShapes.retiredClothes.some((c: any) => c.id === 'cloth-121')).toBe(true);
     // Dynamic legwear and built-in garments share the same saved item IDs.
     const { legwearItems } = await loadStudio('glassLeg');
     const ids = [...figureShapes.clothes, ...figureShapes.retiredClothes, ...legwearItems].map(c => c.id);
@@ -626,6 +629,27 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
       const reloaded = readFigure(waved);
       expect(figurePath(p0, reloaded.edits[p0.id])).toBe(figurePath(p0, waved.edits[p0.id]));
     }
+  });
+
+  it.each(['cloth-266', 'cloth-267'])('两款兔耳跟随主发色，单件分享后保留独立染色和微调 %s', async id => {
+    const {animalItems} = await loadStudio('animalParts');
+    const {figureParts, figurePath, readFigure, changeFigure, exportGarmentStyle} = await loadStudio('figure');
+    const {garmentSnapshot, validateClosetRecord, wearGarments} = await loadStudio('personalCloset');
+    const data = {...figureShapes, clothes: [...figureShapes.clothes, ...animalItems], mainHairColor: () => '#755164'};
+    const base = readFigure({body:'01', clothes:{headwear:id}});
+    const ears = (state:any) => figureParts(data,state).filter((p:any) => p.garment === id);
+    const [left,right] = ears(base);
+    expect([left.color,right.color]).toEqual(['#755164','#755164']);
+    expect(figurePath(left)).toContain('C');
+    const edited = changeFigure(data,base,left.id,{x:5,angle:-8});
+    expect(edited.edits[right.id]).toMatchObject({x:-5,angle:8});
+    const tinted = changeFigure(data,{...edited,symmetry:false},left.id,{color:'#ddaabb'});
+    const item = exportGarmentStyle(data,tinted,'headwear',id,garmentSnapshot(tinted,tinted.clothes));
+    const record = validateClosetRecord(JSON.parse(JSON.stringify(item)),data);
+    const restored = wearGarments(readFigure({body:'02'}),record.figure,'item').figure;
+    expect(restored.edits[left.id]).toMatchObject({x:5,angle:-8,color:'#ddaabb'});
+    expect(restored.edits[right.id].color).toBeUndefined();
+    expect(ears(restored).map((p:any)=>figurePath(p))).toEqual([figurePath(left),figurePath(right)]);
   });
 
   it('cuts white basewear on the live 01/02 surfaces and preserves it in the closet', async () => {

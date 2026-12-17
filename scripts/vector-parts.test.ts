@@ -6,6 +6,11 @@ type EyeInk = {source: string; left: [number,number,number,number,string]; right
 type MouthInk = {source: string; paths: [string, string][]};
 
 describe('Desktop pet vector assets', () => {
+  it.each(['cloth-121','cloth-266','cloth-267'])('桌宠按需恢复新旧兔耳及副本 %s', async id => {
+    const {figures} = await petAssets({figure:{clothes:{headwear:id+'-copy-1'}}});
+    expect(figures.clothes).toMatchObject([{id,slot:'headwear',parts:[{key:'left'},{key:'right'}]}]);
+  });
+
   it('loads the eye template even for a look with both eyes removed', async () => {
     const {newProject} = await loadSource('public/like520/vector-studio/geometry.js');
     const project = newProject();
