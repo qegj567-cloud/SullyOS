@@ -31,6 +31,7 @@ import { processImage } from '../utils/file';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppWidgetList from '../components/customApps/CustomAppWidgetList';
+import { removeCustomAppWidgetsPatch } from '../utils/launcherLayout';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
@@ -156,7 +157,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
 
 /** 详情页：打开、存储、停用、权限、授权、写入记录、源码、清空数据、卸载。 */
 const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; onUninstalled: () => void }> = ({ app, onViewSource, onUninstalled }) => {
-  const { addToast, openCustomApp } = useOS();
+  const { addToast, openCustomApp, theme, updateTheme } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   // null：还在读
   const [usage, setUsage] = useState<number | null>(null);
@@ -256,6 +257,9 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     });
     if (!confirmed) return;
     if (await run(() => uninstallCustomApp(app.id), '卸载失败，请稍后再试')) {
+      // 它的桌面组件一起清掉：两个方向的布局和组件页里的实例、坐标都删，重装也不会自己回来（组件数据已随卸载删了）
+      const widgets = removeCustomAppWidgetsPatch(theme, app.id);
+      if (widgets) void updateTheme(widgets).catch((error) => console.warn('[customApps] 清理桌面组件失败', error));
       trackCustomAppUninstalled();
       addToast(`已卸载「${app.name}」`, 'success');
       onUninstalled();
@@ -313,7 +317,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <section className={`${card} flex items-center justify-between gap-3`}>
         <div>
           <p className="text-sm text-slate-700">停用</p>
-          <p className="mt-0.5 text-xs text-slate-400">停用后桌面上不显示，也打不开</p>
+          <p className="mt-0.5 text-xs text-slate-400">停用后打不开，桌面图标不显示</p>
         </div>
         <Switch
           aria-label="停用"
@@ -363,7 +367,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 };
 
 const AppManagerApp: React.FC = () => {
-  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, appManagerInstallLink, consumeAppManagerFocus } = useOS();
+  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, appManagerInstallLink, consumeAppManagerFocus, theme, updateTheme } = useOS();
   const { apps, loaded } = useInstalledCustomApps();
   // 从协同工作带着包过来时直接进安装页；从运行页菜单跳过来时直接停在那个 App 的详情页
   const [page, setPage] = useState<Page>(() => appManagerInstallPackage ? { kind: 'install', pkg: appManagerInstallPackage, origin: 'maker' }
@@ -442,6 +446,9 @@ const AppManagerApp: React.FC = () => {
     setInstalling(true);
     try {
       await installCustomApp(pkg);
+      // 新包不再登记的组件从桌面清掉；还登记着的留在原位，模板跟着新包换
+      const widgets = removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id));
+      if (widgets) void updateTheme(widgets).catch((error) => console.warn('[customApps] 清理桌面组件失败', error));
       trackCustomAppImport(updating ? 'updated' : 'installed', origin);
       addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
       toList();

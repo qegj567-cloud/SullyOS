@@ -235,11 +235,12 @@ export function parseCustomAppWidgetKind(kind: string): { appId: string; widgetI
 }
 
 /**
- * 已装、能打开的 App 登记的组件，并进桌面的种类表（launcherWidgetKinds 的第二个参数）。
+ * 已装的 App 登记的组件，并进桌面的种类表（launcherWidgetKinds 的第二个参数）。
  * 组件库按 App 分区，分区的键是 `capp:<App 标识>`，和桌面图标的条目 id 同一个写法。
- * 调用方先用 canOpenCustomApp 筛过：打不开的 App 的组件不进表，桌面上就当「看不见的条目」原样留着，和它的图标一样。
+ * openable 是调用方按 canOpenCustomApp 算的：打不开的（停用、这台设备上不能用）照样进表，已经在桌面上的实例认得出来、
+ * 原位画占位（components/launcher/widgets/CustomAppWidget.tsx），只是不进组件库，不能再加。
  */
-export function customAppWidgetKinds(apps: ReadonlyArray<Pick<InstalledCustomApp, 'id' | 'source'> & { widgets: readonly CustomAppWidget[] }>): Record<string, LauncherWidgetKind> {
+export function customAppWidgetKinds(apps: ReadonlyArray<Pick<InstalledCustomApp, 'id' | 'source'> & { widgets: readonly CustomAppWidget[]; openable?: boolean }>): Record<string, LauncherWidgetKind> {
   const kinds: Record<string, LauncherWidgetKind> = {};
   for (const app of apps) {
     for (const widget of app.widgets) {
@@ -249,8 +250,21 @@ export function customAppWidgetKinds(apps: ReadonlyArray<Pick<InstalledCustomApp
       kinds[kind] = {
         kind, name: widget.name, app: `${KIND_PREFIX}${app.id}`, sizes,
         description: app.source === 'reviewed' ? '自定义 App' : '自定义 App · 未经审核',
+        ...(app.openable === false ? { inGallery: false } : {}),
       };
     }
   }
   return kinds;
+}
+
+/**
+ * 组件条目 id（`widget:capp:<App 标识>:<组件 id>#<后缀>`）有没有主人：这个 App 装在本机，并且还登记着这个组件。
+ * 停用和这台设备上打不开的也算有主人（桌面上画占位）。套用预设、恢复备份后用它清掉没主人的。
+ */
+export function customAppWidgetKeeper(apps: ReadonlyArray<{ id: string; widgets?: readonly Pick<CustomAppWidget, 'id'>[] }>): (entryId: string) => boolean {
+  const registered = new Set(apps.flatMap((app) => (app.widgets ?? []).map((widget) => customAppWidgetKind(app.id, widget.id))));
+  return (entryId) => {
+    const hash = entryId.indexOf('#');
+    return entryId.startsWith('widget:') && registered.has(entryId.slice('widget:'.length, hash < 0 ? undefined : hash));
+  };
 }

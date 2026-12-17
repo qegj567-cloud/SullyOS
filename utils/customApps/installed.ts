@@ -142,6 +142,24 @@ export const canOpenCustomApp = (app: Pick<CustomAppSummary, 'disabled' | 'sourc
   !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
 
 /**
+ * 桌面上一个 App 组件怎么画：App 装着、还登记着这个组件、能打开就画内容；停用了、这台设备上打不开（iOS 包里没过审、
+ * 带敏感内容标签等）画占位，原位留着；App 不在了或不再登记这个组件就不画。网页版里审核被撤销的 App 照样打得开，组件照常画。
+ */
+export type CustomAppWidgetState = 'content' | 'disabled' | 'unavailable' | 'none';
+
+export function customAppWidgetState(app: Pick<CustomAppSummary, 'disabled' | 'source' | 'widgets'> | undefined, widgetId: string): CustomAppWidgetState {
+  if (!app || !app.widgets.some((widget) => widget.id === widgetId)) return 'none';
+  if (app.disabled) return 'disabled';
+  return canOpenCustomApp(app) ? 'content' : 'unavailable';
+}
+
+/** 占位上的那一行字。 */
+export const CUSTOM_APP_WIDGET_PLACEHOLDER_TEXT: Record<'disabled' | 'unavailable', string> = {
+  disabled: '应用已停用',
+  unavailable: '应用不可用',
+};
+
+/**
  * 私聊里 App 写的一条消息下面要不要画「打开」按钮，origin 是消息上的来源标记（metadata.initiatedBy）。
  * 按它找已安装的 App 和入口：入口登记了 openButton、目标是私聊、App 现在打得开才画。卸载了、入口没了都不画。
  * 来源标记可能来自别人的备份，按不可信的形状检查。返回按钮要用的 App 标识、名字和那笔写入的编号；不画时是 null。

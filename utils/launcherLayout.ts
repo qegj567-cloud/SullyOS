@@ -23,6 +23,7 @@ import {
     type WidgetField,
     type WidgetSize,
 } from './launcherWidgetKinds';
+import { parseCustomAppWidgetKind } from './customApps/widgets';
 
 export type { LauncherLayout, LauncherLayoutItem, LauncherOrientation };
 export { LAUNCHER_GRID };
@@ -566,12 +567,15 @@ const widgetConfigKeys: Record<WidgetField, readonly string[]> = {
     sparkRefresh: ['sparkRefresh', 'sparkInterval'],
 };
 
-/** 第二页只容纳组件。预设里逐层挑字段，不能把一份主题或自定义 App 清单夹在组件页里带出去。 */
+/**
+ * 第二页只容纳组件。预设里逐层挑字段，不能把一份主题或自定义 App 清单夹在组件页里带出去。
+ * 自定义 App 自带的组件也是组件，这里照样留着；往外带的时候由 withoutCustomAppWidgets 去掉。
+ */
 export function sanitizeHomeWidgetPage(value: unknown): OSTheme['homeWidgetPage'] {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
     const source = value as NonNullable<OSTheme['homeWidgetPage']>;
     const page: NonNullable<OSTheme['homeWidgetPage']> = {};
-    const validId = (id: string) => /^widget:(?:[a-zA-Z0-9_-]+|custom:[a-z0-9_-]+)(?:#[a-zA-Z0-9_-]+)?$/.test(id);
+    const validId = (id: string) => /^widget:(?:[a-zA-Z0-9_-]+|custom:[a-z0-9_-]+|capp:[a-z0-9][a-z0-9.-]*:[a-z0-9_-]+)(?:#[a-zA-Z0-9_-]+)?$/.test(id);
     if (typeof source.launcherMusicVisible === 'boolean') page.launcherMusicVisible = source.launcherMusicVisible;
     if (Array.isArray(source.launcherRemovedWidgets)) {
         page.launcherRemovedWidgets = stringList(source.launcherRemovedWidgets).filter(validId);
@@ -604,22 +608,71 @@ export function sanitizeHomeWidgetPage(value: unknown): OSTheme['homeWidgetPage'
 }
 
 /**
- * 外观预设往外导出、分享时去掉自定义 App 的条目：布局存在主题里，原样分享出去等于告诉别人自己装了哪些 App。
- * 两个方向的布局和两个旧的顺序字段都去；App 自带的组件连同实例一起去（组件页里的由 sanitizeHomeWidgetPage 只认内置和自制模板的写法去掉）。
- * 其余字段原样。返回新对象，不改传进来的主题。
+ * 删掉 drop 判中的组件：实例表和两个方向的存储布局里的坐标，特殊皮肤组件页（homeWidgetPage）同样。
+ * 别的条目原样留着、顺序不变。一个都没判中时返回 null，调用方不用写主题。
+ * 「保存时原样带回看不见的条目」只管当前看不见的条目；这里删的是确定不要了的（App 卸载、包更新后不再登记、预设和备份里没主人的），所以直接从存储里删掉。
  */
-export function withoutCustomAppEntries<T extends Partial<OSTheme>>(theme: T): T {
-    const ofCustomApp = (id: string) => isCustomAppEntryId(id) || isCustomAppWidgetEntryId(id);
-    const next: T = { ...theme, ...layoutsPatchWithout(theme.launcherLayouts, ofCustomApp) };
-    if (theme.launcherWidgetInstances && typeof theme.launcherWidgetInstances === 'object') {
-        next.launcherWidgetInstances = Object.fromEntries(Object.entries(instancesOf(theme.launcherWidgetInstances)).filter(([id]) => !isCustomAppWidgetEntryId(id))) as T['launcherWidgetInstances'];
-    }
+export function removeWidgetEntriesPatch(
+    theme: Pick<OSTheme, 'launcherWidgetInstances' | 'launcherLayouts' | 'homeWidgetPage'>,
+    drop: (id: string) => boolean,
+): Partial<OSTheme> | null {
+    const pagePatch = (page: Pick<OSTheme, 'launcherWidgetInstances' | 'launcherLayouts'>) => {
+        const instances: unknown = page.launcherWidgetInstances;
+        if (!Object.keys(instancesOf(instances)).some(drop) && !storedLayoutIds(page.launcherLayouts).some(drop)) return null;
+        return {
+            ...(instances && typeof instances === 'object' && !Array.isArray(instances)
+                ? { launcherWidgetInstances: Object.fromEntries(Object.entries(instancesOf(instances)).filter(([id]) => !drop(id))) }
+                : {}),
+            ...layoutsPatchWithout(page.launcherLayouts, drop),
+        };
+    };
+    const main = pagePatch(theme);
+    const board = theme.homeWidgetPage && typeof theme.homeWidgetPage === 'object' ? pagePatch(theme.homeWidgetPage) : null;
+    if (!main && !board) return null;
+    return { ...main, ...(board ? { homeWidgetPage: { ...theme.homeWidgetPage, ...board } } : {}) };
+}
+
+/** 删掉某个 App 自带的组件（卸载时全删；包更新后只删 keepWidgetIds 以外的、不再登记的那些）。没有要删的返回 null。 */
+export function removeCustomAppWidgetsPatch(
+    theme: Pick<OSTheme, 'launcherWidgetInstances' | 'launcherLayouts' | 'homeWidgetPage'>,
+    appId: string,
+    keepWidgetIds: readonly string[] = [],
+): Partial<OSTheme> | null {
+    return removeWidgetEntriesPatch(theme, id => {
+        const target = isCustomAppWidgetEntryId(id) ? parseCustomAppWidgetKind(widgetKindOf(id) ?? '') : null;
+        return !!target && target.appId === appId && !keepWidgetIds.includes(target.widgetId);
+    });
+}
+
+/**
+ * 去掉自定义 App 自带的组件，连实例带两个方向的坐标，组件页里的也一样；keep 判中的留下。
+ * 往外导出、分享时全去（withoutCustomAppEntries）；外来的预设进本机时全去；套用预设、恢复备份时只留本机装着、还登记着的。
+ */
+export function withoutCustomAppWidgets<T extends Partial<OSTheme>>(theme: T, keep: (id: string) => boolean = () => false): T {
+    const patch = removeWidgetEntriesPatch(theme, id => isCustomAppWidgetEntryId(id) && !keep(id));
+    return { ...theme, ...patch } as T;
+}
+
+/**
+ * 去掉自定义 App 的图标条目（`capp:`）：两个方向的布局和两个旧的顺序字段；组件页只留组件字段。App 自带的组件不动。
+ * 往外带时图标不带（等于告诉别人装了哪些 App）；套用别人的预设时对方夹带的也不认，本机的由 carryCustomAppEntries 接回。
+ */
+export function withoutCustomAppIcons<T extends Partial<OSTheme>>(theme: T): T {
+    const next: T = { ...theme, ...layoutsPatchWithout(theme.launcherLayouts, isCustomAppEntryId) };
     if ('homeWidgetPage' in theme) next.homeWidgetPage = sanitizeHomeWidgetPage(theme.homeWidgetPage);
     for (const field of ['launcherAppOrder', 'launcherDockOrder'] as const) {
         const list: unknown = theme[field];
         if (Array.isArray(list)) next[field] = list.filter(id => !isCustomAppEntryId(id)) as T[typeof field];
     }
     return next;
+}
+
+/**
+ * 外观预设往外导出、分享、投稿时去掉自定义 App 的全部条目：布局存在主题里，原样分享出去等于告诉别人自己装了哪些 App。
+ * 图标条目和 App 自带的组件（实例和坐标，组件页里的也算）都去；其余字段原样。返回新对象，不改传进来的主题。
+ */
+export function withoutCustomAppEntries<T extends Partial<OSTheme>>(theme: T): T {
+    return withoutCustomAppWidgets(withoutCustomAppIcons(theme));
 }
 
 /**

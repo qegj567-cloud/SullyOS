@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 // 自定义 App 自带的桌面组件：manifest 里的登记、指纹、文字位只当纯文字、widget.set / get 的规矩、数据跟着 App 走。
 // 用 jsdom 是为了拿浏览器的 HTML 解析器核对填好的模板里没有多出来的标签和属性。设计见 docs/custom-apps.md「桌面组件」。
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { galleryApps } from '../launcherWidgetGallery';
 import { DB } from '../db';
 import { renderWidgetTemplate } from '../launcherWidgetTemplate';
 import { createCustomAppHost, type CustomAppHostData, type CustomAppHostUi } from './hostApi';
@@ -12,6 +15,7 @@ import { createCustomAppStorage } from './storage';
 import type { CustomAppManifest, CustomAppWidget, InstalledCustomApp } from './types';
 import {
   customAppWidgetDataKey,
+  customAppWidgetKeeper,
   customAppWidgetKind,
   customAppWidgetKinds,
   customAppWidgetText,
@@ -243,5 +247,39 @@ describe('启动参数', () => {
       usage: { get: () => ({ auto: 0, user: 0 }), add: vi.fn() }, launch,
     });
     expect(await host.call('launch', [], { tap: false })).toEqual(launch);
+  });
+});
+
+describe('有没有主人', () => {
+  it('App 装着、还登记着这个组件才算有主人；停用的也算', () => {
+    const keep = customAppWidgetKeeper([{ id: 'com.example.mood', widgets: [widget] }, { id: 'com.example.empty' }]);
+    expect(keep('widget:capp:com.example.mood:today#k1')).toBe(true);
+    expect(keep('widget:capp:com.example.mood:gone#k1')).toBe(false);
+    expect(keep('widget:capp:com.example.removed:today#k1')).toBe(false);
+    expect(keep('widget:capp:com.example.empty:today#k1')).toBe(false);
+    expect(keep('capp:com.example.mood')).toBe(false);
+  });
+
+  it('打不开的 App 的组件照样进种类表，但不进组件库', () => {
+    const kinds = customAppWidgetKinds([{ id: 'com.example.mood', source: 'file', openable: false, widgets: [widget] }]);
+    expect(kinds[customAppWidgetKind('com.example.mood', 'today')].inGallery).toBe(false);
+    expect(galleryApps(kinds, 'portrait', new Map([['capp:com.example.mood', '心情']]))).toEqual([]);
+    expect(galleryApps(customAppWidgetKinds([{ id: 'com.example.mood', source: 'file', widgets: [widget] }]), 'portrait', new Map([['capp:com.example.mood', '心情']]))).toHaveLength(1);
+  });
+});
+
+describe('卸载、更新和恢复备份时清掉桌面上的组件', () => {
+  const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+  it('卸载清掉这个 App 的全部组件，更新只清不再登记的', () => {
+    const manager = read('apps/AppManagerApp.tsx');
+    expect(manager).toContain('removeCustomAppWidgetsPatch(theme, app.id)');
+    expect(manager).toContain("removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id))");
+  });
+
+  it('恢复备份时在自定义 App 写完之后按库里读出的列表清，不按内存里的已装列表', () => {
+    const os = read('context/OSContext.tsx');
+    const restore = os.indexOf('const installedRows = await DB.getCustomApps()');
+    expect(restore).toBeGreaterThan(os.indexOf('await DB.importFullData(data, {'));
+    expect(os.slice(restore, restore + 400)).toContain('withoutCustomAppWidgets(restoredTheme, customAppWidgetKeeper(');
   });
 });

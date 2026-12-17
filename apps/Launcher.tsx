@@ -265,8 +265,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const customApps = useMemo(() => openableCustomApps
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
       [openableCustomApps]);
-  // 自定义 App 自带的组件（docs/custom-apps.md「桌面组件」）。打不开的 App 的组件不进表，和它的图标一样当看不见的条目原样留着
-  const appWidgetKinds = useMemo(() => customAppWidgetKinds(openableCustomApps), [openableCustomApps]);
+  // 自定义 App 自带的组件（docs/custom-apps.md「桌面组件」）。已装的都进表：停用、这台设备上打不开的，
+  // 桌面上已有的实例原位画占位，只是不进组件库。卸载了的不在表里，它的组件在卸载时已经清掉
+  const appWidgetKinds = useMemo(
+      () => customAppWidgetKinds(installedCustomApps.map(app => ({ ...app, openable: canOpenCustomApp(app) }))),
+      [installedCustomApps]);
   // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，
   // 不在这里核对的话它们一个都不显示，用户也就没有入口去打开、触发核对
   const needsReviewCheck = !packageHas('unreviewedCustomApps') && installedCustomApps.some(app => !app.fingerprint);

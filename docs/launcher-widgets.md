@@ -344,11 +344,12 @@
 
 - **共用的**：模板格式（`id`、`name`、`sizes`、`html`、`css`）、`validateCustomWidget` 的全部校验、`TemplateWidgetFrame` 的隔离 iframe（沙盒不开脚本、CSP 禁联网、`inert`）、真实桌面上经 `blob:` 地址加载、每次拿到模板都再校验一遍、外框的 `.sully-widget-template` 类名。
 - **不同的**：
-  - 模板来自已装 App 的 manifest，不在主题里，不进「管理自制模板」。种类表由 `customAppWidgetKinds` 按已装、能打开的 App 现算，作为 `launcherWidgetKinds` 的第二个参数并进去；`availableLauncherWidgets`、`resolveLauncherLayout`、`addWidgetPatch`、`removeWidgetPatch` 都收这个参数。没传（安装列表还没读出来、App 打不开）时它们的实例按「种类不认识」处理，不画、保存时原样带回。
+  - 模板来自已装 App 的 manifest，不在主题里，不进「管理自制模板」。种类表由 `customAppWidgetKinds` 按已装的 App 现算，作为 `launcherWidgetKinds` 的第二个参数并进去；`availableLauncherWidgets`、`resolveLauncherLayout`、`addWidgetPatch`、`removeWidgetPatch` 都收这个参数。停用、在这台设备上打不开的 App 也进表，只是标成不进组件库：已在桌面上的原位画占位（「应用已停用」「应用不可用」），不挂模板、不读数据。没传（安装列表还没读出来）时实例按「种类不认识」处理，不画、保存时原样带回。
+  - 会被主动删掉：App 卸载时删它的全部组件，包更新后删不再登记的，套用预设、恢复备份时删没主人的（`removeWidgetEntriesPatch`，见 [`launcher-layout.md`](./launcher-layout.md) 的「自定义 App」）。
   - 不用词表占位符，只用 App 给的文字位 `{{app.名字}}`，文字位只能写在文字里；文字填进去时会和前后文拼出标签的字符写成字符引用。不收 `open`：点组件总是打开这个 App，带启动参数 `{ source: 'widget', widgetId }`。
   - 宿主在格子左下角叠一个来源标记（App 图标和名字），画在 iframe 外面，模板盖不住。
   - 组件库里按 App 分区（`capp:<App 标识>`），分区名和图标取自已装列表，排在内置 App 后面；不进推荐区。
-  - 不随外观预设、美化分享、投稿带出去（`withoutCustomAppEntries`、`sanitizeHomeWidgetPage`），应用别人的预设时对方夹带的也不认；见「导入导出与分享」。
+  - 不随外观预设、美化分享、投稿带出去（`withoutCustomAppEntries`）；外来的预设进本机时去掉（`incomingAppearanceTheme`）；自己存的预设套回来时照原样恢复有主人的；见「导入导出与分享」。
   - 「添加桌面组件」的种类报 `自定义 App`。
 
 ## 组件样式 CSS
@@ -385,7 +386,7 @@
 ## 导入导出与分享
 
 - 模板、实例和它们的设置、移除列表、组件样式都在主题里，跟着整机备份、外观预设和美化分享走。桌面外观按用户空间各自独立。
-- 自定义 App 的组件实例（`widget:capp:…`）例外：只跟着备份走，外观预设导出、美化分享和投稿时连坐标一起去掉，和 `capp:` 图标同一个出口（`withoutCustomAppEntries`）。装了哪些 App 是用户的隐私，对方也没装这个 App。
+- 自定义 App 的组件实例（`widget:capp:…`）例外：外观预设导出、美化分享和投稿时连坐标一起去掉，和 `capp:` 图标同一个出口（`withoutCustomAppEntries`），装了哪些 App 是用户的隐私；别人的预设在进本机（导入、领取、更新）时也去掉。本机保存的预设和备份照常带，套用时照预设恢复，只去掉没主人的（App 已卸载或不再登记这个组件）。详见 [`custom-apps.md`](./custom-apps.md)「桌面组件」的「外观预设」。
 - 外观预设在导出、分享、投稿和应用时都按内容勾选，见下面「按内容勾选」。
 - 协同工作有两种制作器：「桌面组件」的作品就是一个模板对象，字段同上；「桌面组件样式」的作品是 `{ "css": "…" }`。安装前在协同窗口的作品预览里校验和预览，模板经 `TemplateWidgetFrame` 按每个声明尺寸预览；会替换同 id 模板或已有组件样式时先确认。
 - 单个模板靠组件库里的「复制」拿到 JSON（剪贴板不可用时显示一个可全选的文本框），再到另一台设备「粘贴导入」或选 `.json` 文件导入。
