@@ -1,0 +1,25 @@
+body>header,#rollLook,#reset,#sections button:nth-child(2),#sections button:nth-child(3),[data-clothing-slot="looks"],[data-clothing-slot="legwear"],.wardrobe-views,.garment-files,.closet-tools,[data-garment-action="copy"],[data-garment-action="paste"]{display:none!important}
+#fit-bar,#fit-bar nav,#fit-details form,#fit-rows>div{display:flex;align-items:center;gap:8px}
+#fit-bar{min-height:56px;flex:none;background:white;border-bottom:1px solid var(--line);padding:7px 16px;position:relative;z-index:6}
+#fit-bar strong{font-size:18px;letter-spacing:.06em;margin-right:10px}
+#fit-bar button,#fit-details button{white-space:nowrap;min-height:34px;border:0;padding:5px 13px;border-radius:10px;font-size:13px;font-weight:600;background:#fff0f5;color:#9b2855}
+#fit-bar nav{gap:2px;padding:3px;background:#f6f2f4;border-radius:12px}
+#fit-bar nav button{background:none;color:#826572;min-height:30px}
+#fit-bar nav button[aria-pressed=true]{background:white;box-shadow:0 2px 5px #7a304322;color:#ac2057}
+#fit-bar #fit-save,#fit-zoom[aria-pressed=true]{background:#bf386c;color:white}
+#fit-state{margin-left:auto;color:#836373;font-size:13px}
+#fit-state.pending{color:#a14a20}
+#fit-details{padding:18px 20px;width:min(430px,92vw);max-height:82dvh;border:0;border-radius:20px;color:var(--ink)}
+#fit-details::backdrop{background:#49364455}
+#fit-details form,#fit-rows>div{justify-content:space-between}
+#fit-details h2{margin:0;font-size:18px}
+#fit-details p,#fit-rows small{color:var(--muted);font-size:13px}
+#fit-rows>div{padding:10px 0;border-top:1px solid var(--line)}
+#fit-rows small{display:block;margin-top:3px}
+@media(max-width:650px){
+  #fit-bar{padding:6px;gap:4px;min-height:46px}
+  #fit-bar strong{display:none}
+  #fit-bar button{font-size:12px;padding:4px 7px}
+  #fit-state{font-size:11px}
+}
+@media(max-width:370px){#fit-state{font-size:0}#fit-state.pending::after{content:'●';font-size:12px}}

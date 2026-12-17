@@ -392,8 +392,9 @@ export function createExtraMotion(layerPainter, tone, hideFace = false, hideEffe
         } else if (s === 16) pos(13, 0, -2);
       }
       head(() => {
-        paint(['skin', 'earhair']);
+        paint('skin');
         if (!hideFace) expression();
+        paint('earhair');
         const fringe = native ? 2 : [1, 4, 11, 19].includes(s) ? 19 : 13;
         pos(
           'fronthair',

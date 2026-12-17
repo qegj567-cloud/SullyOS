@@ -90,7 +90,10 @@ export function expandLook(data,look){
     ...(look.tag && {tag:look.tag}),
     ...(look.source && {source:look.source}),
     ...(look.shelf && {shelf:look.shelf}),
-    figure:{clothes:structuredClone(look.clothes),edits:seatSailorKnot(data,look.clothes,edits),trims:structuredClone(look.trims || [])},
+    figure:{
+      clothes:structuredClone(look.clothes),edits:seatSailorKnot(data,look.clothes,edits),trims:structuredClone(look.trims || []),
+      ...(look.combinations && {combinations:structuredClone(look.combinations)}),
+    },
   };
 }
 
@@ -136,7 +139,7 @@ const extras={
   collar:[['cloth-10','light'],['cloth-11','light'],['cloth-46','light'],['cloth-47','main'],['cloth-183','light'],['cloth-48','accent']],
   sock:[['cloth-19','light'],['cloth-19','dark'],['cloth-20','light'],['cloth-66','light'],['cloth-67','light'],['cloth-68','light']],
   shoe:[['cloth-21','dark'],['cloth-22','dark'],['cloth-69','accent'],['cloth-70','main'],['cloth-71','light'],['cloth-89','light'],['cloth-92',null]],
-  headwear:[['cloth-29','dark'],['cloth-34','accent'],['cloth-35',null],['cloth-82','light'],['cloth-114','accent'],['cloth-32','light'],['cloth-33',null],['cloth-36',null],['cloth-38','light'],['cloth-101',null],['cloth-119',null],['cloth-120','main'],['cloth-121',null],['cloth-122',null]],
+  headwear:[['cloth-29','dark'],['cloth-34','accent'],['cloth-35',null],['cloth-82','light'],['cloth-114','accent'],['cloth-32','light'],['cloth-33',null],['cloth-36',null],['cloth-38','light'],['cloth-101',null],['cloth-119',null],['cloth-120','main'],['cloth-266',null],['cloth-267',null],['cloth-122',null]],
   bow:[['cloth-12','accent'],['cloth-13','accent'],['cloth-14','accent'],['cloth-49','accent'],['cloth-52','accent'],['cloth-117','dark'],['cloth-184','accent']],
   face:[['cloth-115','dark'],['cloth-116','dark'],['cloth-133',null],['cloth-134',null],['cloth-135',null],['cloth-136',null]],
   bag:[['cloth-72',null],['cloth-73',null],['cloth-74',null],['cloth-100',null]],

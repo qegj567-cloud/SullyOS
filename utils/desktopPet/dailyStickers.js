@@ -296,8 +296,9 @@ export function drawDailySticker(id, t, tools) {
     }
   }
   function faceAndHair() {
-    paint(['skin', 'earhair']);
+    paint('skin');
     if (!hideFace) expression();
+    paint('earhair');
     pos('fronthair', follow * 0.8, face === undefined ? -2 : -18, follow * 0.62, 196, 160);
     paint('faceWear');
     pos('hat', follow * 0.33, 0.45 * cos(P * 2), -follow * 0.38, 196, 111);

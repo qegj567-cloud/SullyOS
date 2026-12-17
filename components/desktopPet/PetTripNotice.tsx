@@ -1,4 +1,5 @@
 import {usePetLooks} from '../../utils/desktopPet/usePetLooks';
+import {withSelfPet} from '../../utils/desktopPet/self';
 import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {BookOpenText,X} from '@phosphor-icons/react';
 import {useOS} from '../../context/OSContext';
@@ -46,7 +47,8 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
     const open=useFreeStage(os.activeApp===AppID.DesktopPet);
     const closing=useRef(false);
     const ids=letter?.c||[traveler,voyage?.mate];
-    const {characters:people}=usePetLooks(ids.map(id=>os.characters.find(c=>c.id===id)).filter((c):c is CharacterProfile=>!!c));
+    const characters=React.useMemo(()=>withSelfPet(os.characters,os.userProfile),[os.characters,os.userProfile]);
+    const {characters:people}=usePetLooks(ids.map(id=>characters.find(c=>c.id===id)).filter((c):c is CharacterProfile=>!!c));
     const owner=people.find(c=>c.id===primary)||people[0];
     const [writing,setWriting]=useState(letter?.pendingNote==='character');
     const [notice,setNotice]=useState('');
@@ -107,7 +109,7 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
         </svg>
         <h2>{title}</h2>
         {letter&&!writing?<Suspense fallback={<div className="sail-picture"/>}>
-            <Postcard preview characters={os.characters} card={letter} notify={s=>os.addToast(s,'info')}/>
+            <Postcard preview characters={characters} card={letter} notify={s=>os.addToast(s,'info')}/>
         </Suspense>:<Crossing passengers={people} lift/>}
         <div className="sail-notice-copy">
             <h3>{site.name}</h3>

@@ -3,6 +3,7 @@
 
 import { IS_IOS_PACKAGE } from './iosPackage';
 import type { BackupStoreScan } from './backupReadSnapshot';
+import { isLargeValueReadError, scanStoreByKey } from './indexedDbRead';
 
 /** 一页的字节预算。单条超过预算时独占一页。 */
 export const PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
@@ -35,28 +36,44 @@ export interface StorePage {
 }
 
 /** 读主键大于 after 的下一页。放不下的那一条留给下一页（游标不前进），所以页数超预算只会出现在单条独占时。 */
-export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKey): Promise<StorePage> {
+export function readStorePage(db: IDBDatabase, table: string, after?: IDBValidKey,
+    rowLimit = backupPageRowLimit(table, PAGE_ROW_LIMIT), acceptKey?: (key: IDBValidKey) => boolean): Promise<StorePage> {
     return new Promise((resolve, reject) => {
         const tx = db.transaction(table);
-        const request = tx.objectStore(table).openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
+        const source = tx.objectStore(table);
+        const request = source.openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
         const page: StorePage = { rows: [], done: false, bytes: 0, maxRowBytes: 0 };
-        const rowLimit = backupPageRowLimit(table, PAGE_ROW_LIMIT);
+        const finish = () => { page.done = true; };
+        const visit = (row: any, key: IDBValidKey, next: () => void) => {
+            const size = approxRecordBytes(row);
+            if (page.rows.length && page.bytes + size > PAGE_BYTE_BUDGET) return;
+            if (!page.rows.length) page.firstKey = key;
+            page.rows.push(row);
+            page.bytes += size;
+            if (size > page.maxRowBytes) { page.maxRowBytes = size; page.maxRowKey = key; }
+            page.lastKey = key;
+            if (page.rows.length < rowLimit && page.bytes < PAGE_BYTE_BUDGET) next();
+        };
         request.onsuccess = () => {
             const cursor = request.result;
-            if (!cursor) { page.done = true; return; }
-            if (page.rows.length >= rowLimit) return;
-            const size = approxRecordBytes(cursor.value);
-            if (page.rows.length && page.bytes + size > PAGE_BYTE_BUDGET) return;
-            if (!page.rows.length) page.firstKey = cursor.primaryKey;
-            page.rows.push(cursor.value);
-            page.bytes += size;
-            if (size > page.maxRowBytes) { page.maxRowBytes = size; page.maxRowKey = cursor.primaryKey; }
-            page.lastKey = cursor.primaryKey;
-            cursor.continue();
+            if (!cursor) { finish(); return; }
+            visit(cursor.value, cursor.primaryKey, () => cursor.continue());
         };
-        request.onerror = () => reject(request.error ?? tx.error ?? new Error(`读取 ${table} 失败`));
+        request.onerror = event => {
+            // Only a cancelable request error leaves this snapshot usable.
+            // Otherwise let the caller retry in a new transaction.
+            if (!event?.cancelable || !isLargeValueReadError(request.error)) {
+                reject(request.error ?? tx.error ?? new Error(`读取 ${table} 失败`));
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            try { scanStoreByKey(source, page.lastKey ?? after, visit, finish, reject, source.keyPath === 'id' ? acceptKey : undefined); }
+            catch (error) { reject(error); }
+        };
         tx.oncomplete = () => resolve(page);
-        tx.onerror = tx.onabort = () => reject(request.error ?? tx.error ?? new Error(`读取 ${table} 失败`));
+        tx.onerror = event => reject((event.target as IDBRequest).error ?? tx.error ?? new Error(`读取 ${table} 失败`));
+        tx.onabort = () => reject(tx.error ?? new Error(`读取 ${table} 失败`));
     });
 }
 
@@ -97,11 +114,11 @@ const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如果还�
  * 两道闸只拦「翻页走不到头」：下一页必须从上一页之后开始；给了 guard 时，读到的条数不能远超开读前的总数。
  * 导出期间表会被并发写入，条数略有出入是正常的，所以阈值放宽到两倍再加 1000。
  */
-export async function forEachStorePage(db: IDBDatabase, table: string, visit: (rows: any[], index: number, page: StorePage) => Promise<void> | void, guard?: StorePageGuard): Promise<void> {
+export async function forEachStorePage(db: IDBDatabase, table: string, visit: (rows: any[], index: number, page: StorePage) => Promise<void> | void, guard?: StorePageGuard, acceptKey?: (key: IDBValidKey) => boolean): Promise<void> {
     let after: IDBValidKey | undefined;
     let read = 0;
     for (let index = 0; ; index++) {
-        const page = await readStorePage(db, table, after);
+        const page = await readStorePage(db, table, after, undefined, acceptKey);
         read += page.rows.length;
         const label = guard?.label ?? table;
         if (after !== undefined && page.firstKey !== undefined && indexedDB.cmp(page.firstKey, after) <= 0) {

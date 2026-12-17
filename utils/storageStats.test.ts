@@ -89,22 +89,24 @@ describe('binaryKindOfMime', () => {
 });
 
 describe('measureStoreUsage', () => {
-    it('桌宠的背景、独立衣柜和角色内上传素材只计算一次，其他角色和素材照常分类', async () => {
-        const db = await openTestDb(['assets','characters']);
+    it('桌宠背景、独立衣柜、本人和角色的造型只计算一次，其他素材照常分类', async () => {
+        const db = await openTestDb(['assets','characters','user_profile']);
         const png = 'data:image/png;base64,'+'a'.repeat(2000);
         const vectorPet = {img: png, project: {artwork: {fronthair:{items:[{png}]}}}};
         const character = {id:'owner', chibiStudio:{room:{img:png},vectorPet}};
+        const user = {id:'me', chibiStudio:{home3D:{img:png},vectorPet}};
         const uploads = ['desktop_pet_v1','desktop_pet_api','desktop_pet_bg_1','vector_closet_v1_1','vector_closet_image_v1_1'].map(id=>({id,data:png}));
         const assets = [...uploads,...['abc','friend_feed_v1','wallpaper'].map(id=>({id,data:'别的素材'}))];
         await putAll(db,'assets',assets);
         await putAll(db,'characters',[character]);
+        await putAll(db,'user_profile',[user]);
         const usage = await collectDatabaseUsage(db);
         db.close();
         expect(usage.failed).toEqual([]);
         const result = summarizeUsage([{usage}]);
         const sum = (rows: unknown[])=>rows.reduce<number>((n,row)=>n+measureValue(row).bytes,0);
-        expect(result.totalBytes).toBe(sum([...assets,character]));
-        expect(result.categories.find(item=>item.key==='desktopPet')?.bytes).toBe(sum([...uploads,vectorPet]));
+        expect(result.totalBytes).toBe(sum([...assets,character,user]));
+        expect(result.categories.find(item=>item.key==='desktopPet')?.bytes).toBe(sum([...uploads,vectorPet,vectorPet]));
     });
 
     it('其他素材超过采样上限时不会错过一件手绘服装', async () => {

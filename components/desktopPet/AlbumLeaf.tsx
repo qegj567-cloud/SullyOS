@@ -26,7 +26,7 @@ export type AlbumControls={
     direction?:'left'|'right';
     turn:(page:number,direction:'left'|'right')=>void;
     onTell:()=>void;
-    onShare:()=>void;
+    onShare?:()=>void;
     onRemove:()=>void;
 };
 type LeafProps=AlbumControls & {
@@ -181,10 +181,10 @@ export default function AlbumLeaf({
             <button type="button" className="pet-tide-row" disabled={!ready||exporting} onClick={()=>{close();download()}}>
                 导出 PNG<DownloadSimple size={20}/>
             </button>
-            {!readOnly&&<><button type="button" className="pet-tide-row" onClick={()=>{close();onShare()}}>
+            {!readOnly&&onShare&&<button type="button" className="pet-tide-row" onClick={()=>{close();onShare()}}>
                 <b>分享给{owner.name}</b><PaperPlaneTilt size={20}/>
-            </button>
-            <button type="button" className="pet-tide-row" onClick={()=>{close();onRemove()}}>整理这张<Trash size={20}/></button></>}
+            </button>}
+            {!readOnly&&<button type="button" className="pet-tide-row" onClick={()=>{close();onRemove()}}>整理这张<Trash size={20}/></button>}
         </TideSheet>}
         {panel==='story'&&<TideSheet className="ta-story-sheet" label="旅行见闻" close={close}>
             <div className="ta-teller" aria-hidden="true"><PetFigure char={teller} motion="happy" showEffects={false}/></div>

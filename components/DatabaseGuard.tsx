@@ -6,7 +6,7 @@ import {
 } from '../utils/databaseHealth';
 import { trackEvent } from '../utils/analytics';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
-import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
+import DatabaseRescue from './DatabaseRescue';
 import DatabaseDiagnosticDetails from './DatabaseDiagnosticDetails';
 import { AUTO_BACKUP_LOCATION_TEXT } from './settings/AutoBackupOptions';
 import Amsg2RescueGuidePage from './Amsg2RescueGuidePage';
@@ -28,12 +28,6 @@ export default function DatabaseGuard({ children, readiness }: { children: React
   // 主库被清空重建过、还没向用户交代：先说清楚再进桌面，不能让空库看起来像新装。
   const [loss, setLoss] = useState<DatabaseLossSource | null>(pendingDatabaseLoss);
   const [readingRescueGuide, setReadingRescueGuide] = useState(false);
-  const [rescuing, setRescuing] = useState(false);
-  const [rescueProgress, setRescueProgress] = useState('');
-  const [rescueResult, setRescueResult] = useState<DatabaseRescueResult | null>(null);
-  const [rescueError, setRescueError] = useState('');
-  const [savingFile, setSavingFile] = useState(false);
-  const [saveStatus, setSaveStatus] = useState('');
 
   useEffect(() => {
     let active = true, failed = false, mounted = false;
@@ -92,60 +86,6 @@ export default function DatabaseGuard({ children, readiness }: { children: React
   const duplicateIndex = isDuplicateIndex(failure);
   const missingFile = isMissingFile(failure);
 
-  const handleStartRescue = async () => {
-    if (rescuing) return;
-    setRescuing(true);
-    setRescueError('');
-    setRescueResult(null);
-    setSaveStatus('');
-    setRescueProgress('正在扫描本地数据库…');
-    try {
-      const { exportDamagedDatabaseRescue } = await import('../utils/databaseRescueExport');
-      const result = await exportDamagedDatabaseRescue(text => setRescueProgress(text));
-      setRescueResult(result);
-      setRescueProgress('');
-      trackEvent('导出数据库抢救备份', { 结果: '成功' });
-    } catch (error) {
-      const msg = error instanceof Error && error.message ? error.message : String(error || '未知错误');
-      setRescueError(`抢救导出未能完成：${msg}`);
-      setRescueProgress('');
-      trackEvent('导出数据库抢救备份', { 结果: '失败' });
-    } finally {
-      setRescuing(false);
-    }
-  };
-
-  const handleSaveRescueFile = async () => {
-    if (!rescueResult || savingFile) return;
-    setSavingFile(true);
-    setSaveStatus('');
-    try {
-      const { shareOrDownloadBlob } = await import('../utils/shareExport');
-      const outcome = await shareOrDownloadBlob({
-        blob: rescueResult.blob,
-        fileName: rescueResult.fileName,
-        shareTitle: 'SullyOS 紧急抢救备份',
-        nativeChunked: true,
-      });
-      if (outcome === 'shared') {
-        setSaveStatus('已拉起系统分享，请确认备份文件已妥善保存到本地或网盘后再做清理操作。');
-        trackEvent('保存数据库抢救备份', { 结果: '已分享' });
-      } else if (outcome === 'downloaded') {
-        setSaveStatus('已开始下载抢救备份，请确认文件完整保存后再做清理操作。');
-        trackEvent('保存数据库抢救备份', { 结果: '已下载' });
-      } else {
-        setSaveStatus('已取消保存，可再次点击上方按钮保存抢救备份。');
-        trackEvent('保存数据库抢救备份', { 结果: '取消' });
-      }
-    } catch (error) {
-      const msg = error instanceof Error && error.message ? error.message : String(error || '保存失败');
-      setSaveStatus(`保存失败：${msg}`);
-      trackEvent('保存数据库抢救备份', { 结果: '失败' });
-    } finally {
-      setSavingFile(false);
-    }
-  };
-
   return <main className="database-guard">
     <section aria-labelledby="database-guard-title">
       <span className="database-guard-label">SULLYOS · 本地存档</span>
@@ -162,30 +102,7 @@ export default function DatabaseGuard({ children, readiness }: { children: React
         <button type="button" onClick={() => location.reload()}>重新读取</button>
         {!IS_IOS_PACKAGE && <a href={`${import.meta.env.BASE_URL}recover.html`}>检查网页更新</a>}
       </div>
-      <div className="database-guard-rescue" aria-labelledby="database-guard-rescue-title">
-        <h2 id="database-guard-rescue-title">紧急抢救导出备份</h2>
-        <p>逐条扫描本机仍可访问的聊天、角色、记忆与素材，自动跳过已损坏无法读取的记录并打包成标准备份（不会修改或删除当前本地数据）。</p>
-        <div className="database-guard-rescue-actions">
-          {!rescueResult ? (
-            <button type="button" onClick={handleStartRescue} disabled={rescuing}>
-              {rescuing ? '正在抢救打包…' : '生成抢救备份包'}
-            </button>
-          ) : (
-            <>
-              <button type="button" className="database-guard-primary" onClick={handleSaveRescueFile} disabled={savingFile || rescuing}>
-                {savingFile ? '正在调起保存…' : '保存抢救备份 (.zip)'}
-              </button>
-              <button type="button" onClick={handleStartRescue} disabled={rescuing || savingFile}>
-                {rescuing ? '正在重新打包…' : '重新生成'}
-              </button>
-            </>
-          )}
-        </div>
-        {rescueProgress && <span role="status">{rescueProgress}</span>}
-        {rescueError && <p role="alert" className="database-guard-rescue-error">{rescueError}</p>}
-        {rescueResult && <p role="status" className="database-guard-rescue-summary">{rescueResult.summaryText}</p>}
-        {saveStatus && <span role="status">{saveStatus}</span>}
-      </div>
+      <DatabaseRescue />
       <DatabaseDiagnosticDetails failure={failure} initiallyOpen />
     </section>
   </main>;

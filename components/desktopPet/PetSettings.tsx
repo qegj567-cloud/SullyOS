@@ -125,7 +125,7 @@ export function PetSettings({state, change}: {state: PetState; change: (update: 
                     </span>
                     <span>{!loaded ? '可选' : slot?.presetId ? '使用预设' : slot ? '自定义' : '默认'}</span>
                 </summary>
-                <p className="pet-hint">语料工坊、旅行来信和借眼看屏幕共用此配置。默认跟随角色或全局对话 API，也可单独选择预设。桌宠单独填写的密钥只保存在本机当前用户空间，换设备需重新填写。</p>
+                <p className="pet-hint">语料工坊、旅行来信和角色借眼共用此配置，也可单独选择预设。自己的桌宠默认跟随全局对话 API，角色桌宠优先跟随角色的对话 API。桌宠单独填写的密钥只保存在本机当前用户空间，换设备需重新填写。</p>
                 {loaded && (
                     <PetApiSlotEditor
                         value={slot}

@@ -40,7 +40,7 @@ it('Sully-11 读到桌面组件库的个数和被移除的内置组件名，模�
 
     const untouched = await readHelpDeskSettings({ ...base, theme: { skin: 'companion' } });
     expect(widgetsOf(untouched)).toEqual({
-        当前桌面皮肤有组件库: false, 从组件库加的组件数: 0,
+        当前桌面皮肤有组件库: true, 组件页:'第二页', 已替换常用应用数:0, 从组件库加的组件数: 0,
         指定了纪念日的组件数: 0, 置顶纪念日的分册数: 0, 经典半透明纪念日小卡数: 0, 已限制范围的月历数: 0, 自制模板数: 0, 写了组件样式: false, 移除了的默认组件: '无',
     });
 });

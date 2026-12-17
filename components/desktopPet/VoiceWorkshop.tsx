@@ -11,6 +11,7 @@ import {changePets} from '../../utils/desktopPet/store';
 import type {PetState} from '../../utils/desktopPet/state';
 import {activities,memories,corpusFields,cleanLines,lineLimit,memoryField,recentExperiences,type Corpus} from '../../utils/desktopPet/localReactions';
 import {petEvent} from '../../utils/desktopPet/actions';
+import {isSelfPet} from '../../utils/desktopPet/self';
 
 
 const keys=Object.keys(corpusFields);
@@ -32,6 +33,7 @@ function collect(draft:Record<string,string>){
 
 export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;state:PetState;close:()=>void}){
     const os=useOS();
+    const self=isSelfPet(char.id);
     const [base]=useState(()=>state.corpora?.[char.id]||{});
     const [draft,setDraft]=useState(()=>toDraft(base));
     const [key,select]=useState('hello'),[direction,instruct]=useState('');
@@ -54,7 +56,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
     }
     async function leave(){
         if(saving)return;
-        if((phase||dirty)&&!await requestConfirm({title:'离开语料工坊？',message:'未保存的修改会丢失，进行中的扫描会停止。也可以先收起工坊。',confirmText:'离开'}))return;
+        if((phase||dirty)&&!await requestConfirm({title:'离开语料工坊？',message:'未保存的修改会丢失，进行中的生成会停止。也可以先收起工坊。',confirmText:'离开'}))return;
         stop();close();
     }
     useLocalBackHandler(()=>{void leave();return true;},105,!mini);
@@ -63,7 +65,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         if(control.current||saving)return;
         let existing:Corpus;
         try{existing=collect(draft);}catch(e){fail((e as Error).message);return;}
-        if((field?existing[field]:count)&&!await requestConfirm({title:field?'改写这一项？':'重新扫描角色？',
+        if((field?existing[field]:count)&&!await requestConfirm({title:field?'改写这一项？':self?'重新生成整包？':'重新扫描角色？',
             message:'将生成新的预览稿。点「保存语料包」后才会替换已保存的内容。',confirmText:'生成预览',variant:'info'}))return;
         const request=new AbortController();control.current=request;
         fail('');status('');setPhase('reading');petEvent(field?'语料改写':'语料扫描');
@@ -79,7 +81,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
             if(!request.signal.aborted){
                 petEvent('语料生成失败');
                 const text=(e as Error).message||'';
-                fail(/^(请先|语料不完整|模型输出被截断)/.test(text)?text:'扫描没完成，原稿已保留。请检查模型配置与网络。');
+                fail(/^(请先|语料不完整|模型输出被截断)/.test(text)?text:'生成没完成，原稿已保留。请检查模型配置与网络。');
             }
         }finally{if(control.current===request){control.current=null;setPhase(null);}}
     }
@@ -91,7 +93,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         save(true);
         try{
             await changePets(s=>{
-                if(JSON.stringify(s.corpora?.[char.id]||{})!==JSON.stringify(base))throw Error('该角色的语料已在别处修改，请重新打开工坊。');
+                if(JSON.stringify(s.corpora?.[char.id]||{})!==JSON.stringify(base))throw Error('这只桌宠的语料已在别处修改，请重新打开工坊。');
                 s.corpora??={};
                 const letters=Object.fromEntries(Object.entries(base).filter(([k])=>k.startsWith('post_')));
                 s.corpora[char.id]={...letters,...next};
@@ -102,8 +104,9 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         finally{save(false);}
     }
     const theme=resolvePetTheme(state);
+    const progress=phase&&self&&phase==='reading'?'正在整理桌宠经历':phase&&stages[phase];
     if(mini)return <button type="button" data-pet-private data-pet-theme={theme} data-tide={state.tide || 'day'} className="pet-voice-badge" onClick={()=>minimize(false)}>
-        <VoiceCharm/>{phase?stages[phase]:error?'扫描待检查':dirty?'草稿未保存 · 退出前请保存':char.name+' · 查看语料稿'}</button>;
+        <VoiceCharm/>{progress||(error?'生成待检查':dirty?'草稿未保存 · 退出前请保存':char.name+' · 查看语料稿')}</button>;
     const index=keys.indexOf(key);
     const activeGroup=groups.findIndex(([,items])=>items.some(k=>k===key));
     const lines=(draft[key]||'').split('\n').map(s=>s.trim()).filter(Boolean);
@@ -115,7 +118,8 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         select(next);setTake(0);remember.current[groups.findIndex(([,items])=>items.some(k=>k===next))]=next;
         if(!phase)status('');
     }
-    const scanTip='生成会将角色设定、记忆、可见私聊、桌宠经历和原稿交给对话 API。保存后可离线使用。';
+    const scanTip=self?'生成时只将所选场景、定制要求、桌宠经历和原稿交给对话 API，不读取私聊。保存后可离线使用。':
+        '生成会将角色设定、记忆、可见私聊、桌宠经历和原稿交给对话 API。保存后可离线使用。';
     return <dialog ref={dialog} data-pet-private data-pet-theme={theme} data-tide={state.tide || 'day'} className="pet-voice" aria-label="桌宠语料工坊" onCancel={e=>{e.preventDefault();void leave();}}>
         <header className="pv-top">
             <button onClick={()=>minimize(true)} aria-label="收起"><Minus weight="bold"/></button>
@@ -132,7 +136,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
                 <button type="button" className="pv-talk" aria-disabled={!!phase||lines.length<2} tabIndex={!phase&&lines.length>1?0:-1}
                     onClick={()=>{if(!phase&&lines.length>1)setTake(t=>t+1);}}
                     aria-label={lines.length>1&&!phase?'试读下一句，当前第 '+(n+1)+' 句，'+sample:undefined}>
-                    <span key={key+n} aria-live="polite">{phase?stages[phase]+'…':sample||'在下面写一句，让我试试？'}</span>
+                    <span key={key+n} aria-live="polite">{progress?progress+'…':sample||'在下面写一句，让我试试？'}</span>
                     {!phase&&lines.length>1&&<small>{n+1} / {lines.length} <CaretRight weight="bold"/></small>}
                 </button>
             </div>
@@ -177,11 +181,11 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         <footer className="pv-foot">
             {error?<p role="alert">{error}</p>:<div className="pv-state" role="status">
                 <span><BookOpenText weight="duotone"/>{count} / {keys.length} 场景</span>
-                {phase?stages[phase]:message||(dirty?'草稿未保存':count?'已保存':'尚未定制')}
+                {progress||message||(dirty?'草稿未保存':count?'已保存':'尚未定制')}
             </div>}
             <div className="pv-actions">
-                {phase?<button className="pv-stop" onClick={stop}>停止扫描</button>:
-                    <button className={'pv-scan'+(!dirty&&!count?' primary':'')} onClick={()=>void scan()} disabled={busy}><Sparkle weight="fill"/>{count?'重扫整包':'扫描性格'}</button>}
+                {phase?<button className="pv-stop" onClick={stop}>{self?'停止生成':'停止扫描'}</button>:
+                    <button className={'pv-scan'+(!dirty&&!count?' primary':'')} onClick={()=>void scan()} disabled={busy}><Sparkle weight="fill"/>{self?(count?'重写整包':'生成整包'):(count?'重扫整包':'扫描性格')}</button>}
                 <button disabled={busy||!dirty||!count} className="primary" onClick={()=>void commit()}><Check weight="bold"/>{saving?'保存中…':'保存语料包'}</button>
             </div>
         </footer>{confirmDialog}

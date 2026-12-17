@@ -13,10 +13,10 @@ import { isBlobRef, migrateDataUrlToRef, resolveRefToDataUrl } from './blobRef';
 import { DB } from './db';
 
 /** 落库前：把 base64 的 src / shadowSrc 转成 blobref 令牌（已是令牌 / http 的原样保留）。 */
-export async function creatorPartToBlobRefs(part: CustomCreatorPart): Promise<CustomCreatorPart> {
+export async function creatorPartToBlobRefs(part: CustomCreatorPart, migrateImage = migrateDataUrlToRef): Promise<CustomCreatorPart> {
     const out: CustomCreatorPart = { ...part };
-    if (out.src && out.src.startsWith('data:')) out.src = await migrateDataUrlToRef(out.src);
-    if (out.shadowSrc && out.shadowSrc.startsWith('data:')) out.shadowSrc = await migrateDataUrlToRef(out.shadowSrc);
+    if (out.src && out.src.startsWith('data:')) out.src = await migrateImage(out.src);
+    if (out.shadowSrc && out.shadowSrc.startsWith('data:')) out.shadowSrc = await migrateImage(out.shadowSrc);
     return out;
 }
 

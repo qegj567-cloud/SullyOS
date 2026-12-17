@@ -104,7 +104,7 @@
 // 与孤儿 GC 共用 maintenanceLock 互斥：迁移是「引用搬家」，不能撞上进行中的 mark。
 
 import { DB, openDB, openSpaceDB } from './db';
-import { readStorePage } from './backupPageReader';
+import { isOptimizeReadError, optimizationPages } from './storageOptimizeReader';
 import {
     isBlobRef, dataUrlToBlob, putImageBlob, putImageBlobDeduped, getBlobForRef, migrateAppearancePresetBlobRefs,
     primeContentMemo, CHAT_THEME_IMAGE_KEYS,
@@ -130,28 +130,9 @@ const CARD_IMAGE_KEYS = ['charAvatar', 'photoDataUrl'] as const;
 /** 值形态是「裸图片字符串」的 assets 行。 */
 const PLAIN_ASSET_IDS = new Set(['wallpaper', 'lock_wallpaper', 'wallpaper_user_backup', 'spark_user_bg']);
 
-/** 每批读多少行。跟 utils/blobGc.ts 一个口径：批间事务各自独立，内存峰值只有一批。 */
-const PAGE_SIZE = 200;
-
-/**
- * 按主键升序把一张表逐行吐出来，内存里一次只留一批
- * （见 DB.getStoreRowsPage：IDB 事务撑不过 await 挂起，只能每批开一个新的 readonly 事务）。
- *
- * 边读边写为什么不重不漏：翻页靠主键推进，下一页从上一页最后那个键之后开始；而这几面的迁移
- * 只改行里的图片字段，主键一个都不动——改完的行还待在它原来的位置上，翻过去的不会再回来，
- * 没翻到的也不会挪到身后去。
- * 反过来说，谁要是在这个循环里换主键（删掉旧行、用新 id 重写一条）或者往表里插新行，这条保证
- * 就没了：落在游标前面的再也扫不到，落在后面的会被当成新行又处理一遍。真要删行 / 加行，
- * 请另起一趟遍历，别混进来。
- */
-async function* iterateStoreRows<T>(storeName: string): AsyncGenerator<T> {
-    let afterKey: IDBValidKey | null = null;
-    for (;;) {
-        const { rows, lastKey } = await DB.getStoreRowsPage(storeName, afterKey, PAGE_SIZE);
-        for (const row of rows) yield row as T;
-        if (lastKey === null || rows.length < PAGE_SIZE) break;
-        afterKey = lastKey;
-    }
+export function optimizeReadMessage(error: unknown): string {
+    if (isOptimizeReadError(error)) return '暂时读不到部分本地数据，请保留应用数据，重新打开后再试';
+    return error instanceof Error ? error.message : String(error);
 }
 
 export interface OptimizeProgress {
@@ -179,13 +160,15 @@ export interface OptimizeResult {
      * 既压得住条数，又够定位问题。没有失败时是个空对象。
      */
     failureReasons: Record<string, number>;
+    /** 按主键单独重试仍读不出的记录数。未知行内容，不计作转换失败的图片。 */
+    unreadableRows: number;
     /** 合并掉的重复 Blob 份数（同一张图多存的那几份） */
     mergedDuplicates: number;
     /** 合并后能被孤儿清理回收的字节数 */
     reclaimableBytes: number;
     /** 触到「换图即删」的字段、不敢合并而跳过的重复组数（见 blobDedupe 的清单） */
     skippedGroups: number;
-    /** 扫库没做成（keys 读不出 / 没有 crypto.subtle），这一轮没有去重 */
+    /** 扫库或独占引用检查不完整，不启动重复引用改写。 */
     scanUnavailable: boolean;
     /** 压成紧凑形态的记忆向量条数 */
     vectorsCompacted: number;
@@ -268,7 +251,7 @@ async function collectOrphanImages(onChecking: (count: number) => void): Promise
         outcome.orphanBytesFreed = Math.max(0, before.bytes - after.bytes);
         outcome.orphansUndecided = gc.keptBoundary;
     } catch (e) {
-        outcome.orphanGcSkipped = e instanceof Error ? e.message : String(e);
+        outcome.orphanGcSkipped = optimizeReadMessage(e);
     }
     return outcome;
 }
@@ -290,13 +273,23 @@ export async function optimizeResourceStorage(
         const result: OptimizeResult = {
             ...orphans,
             converted: 0, uniqueBlobs: 0, bytesBefore: 0, bytesAfter: 0, failed: 0,
-            failureReasons: {},
+            failureReasons: {}, unreadableRows: 0,
             mergedDuplicates: 0, reclaimableBytes: 0, skippedGroups: 0, scanUnavailable: false,
             vectorsCompacted: 0, vectorError: null,
             linksCompacted: 0, linkError: null,
         };
+        const unreadable = () => { result.unreadableRows++; };
+        async function* iterateStoreRows<T>(storeName: string): AsyncGenerator<T> {
+            for await (const rows of optimizationPages(storeName, unreadable)) yield* (rows as T[]);
+        }
         // 当前正在处理哪个面（tick 时更新）。失败原因带上它才知道是哪张表出的事。
         let currentFace = '开始前';
+        let unmergeable = new Set<string>();
+        const recordFailure = (error: unknown, count = 1) => {
+            result.failed += count;
+            const reason = currentFace + ': ' + (error instanceof Error ? error.name + ': ' + error.message : String(error));
+            result.failureReasons[reason] = (result.failureReasons[reason] ?? 0) + count;
+        };
         // 已计过字节数的令牌：canonical 迁移函数产出的令牌经这里补记大小，避免重复计。
         const countedTokens = new Set<string>();
         // 这一行开跑时的记账读数 + 这一行新计过的令牌（tick 时刷新）。
@@ -332,20 +325,30 @@ export async function optimizeResourceStorage(
                 }
                 return token;
             } catch (e) {
-                result.failed++; // 坏 data: 转不动：原值保留，图不丢
-                // 原因原本整个吞掉，只留一个数字，出问题时无从查起——按「面 + 原因」归并记一笔。
-                const reason = `${currentFace}: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
-                result.failureReasons[reason] = (result.failureReasons[reason] ?? 0) + 1;
+                recordFailure(e);
                 return null;
             }
         };
 
-        /** data:image → 令牌；非图片 data / 已是令牌 / http 一律返回 null（调用方不动原值）。
-         *
-         *  「同一份图别转两遍」这件事交给 putImageBlobDeduped——它按内容哈希认人，记的是
-         *  哈希（几十字节），不是 base64 原文。这里不要再套一层以 data URL 为键的缓存：
-         *  那层缓存等于把这一轮见过的每张图的原文都钉在内存里，表分页读了也白读。 */
-        const convert = (value: unknown) => convertWith(value, putImageBlobDeduped);
+        // 按内容哈希去重，不能把完整的 data URL 用作缓存键。
+        // 即使不预热，底层共享池仍可能返回历史 preferredId。独占引用没查全时
+        // 只创建独立令牌，文件字节仍可共用；查全后也不能复用已知的独占令牌。
+        const saveMigrated = async (blob: Blob) => {
+            if (!result.scanUnavailable) {
+                const saved = await putImageBlobDeduped(blob);
+                if (!unmergeable.has(saved.token)) return saved;
+            }
+            return { token: await putImageBlob(blob), reused: false };
+        };
+        const convert = (value: unknown) => convertWith(value, saveMigrated);
+        const migrateImage = async (data: string) => {
+            try {
+                return (await saveMigrated(dataUrlToBlob(data))).token;
+            } catch (error) {
+                recordFailure(error);
+                return data;
+            }
+        };
 
         /** 「换图即删」字段专用：不走内容去重，每次都产出只归这个字段的新令牌。
          *
@@ -408,10 +411,7 @@ export async function optimizeResourceStorage(
                 for (const token of rowTally.newTokens) countedTokens.delete(token);
                 // 一行里可能好几个字段一起没写进去，各记一笔。一个字段都没转、只改了别的
                 // 东西的行（比如只归一化了引用快照）也得留下一笔，别让失败静默过去。
-                const lost = Math.max(rolledBack, 1);
-                result.failed += lost;
-                const reason = `${currentFace}: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
-                result.failureReasons[reason] = (result.failureReasons[reason] ?? 0) + lost;
+                recordFailure(e, Math.max(rolledBack, 1));
             }
         };
 
@@ -429,7 +429,15 @@ export async function optimizeResourceStorage(
         result.scanUnavailable = scan.aborted || (scan.skipped > 0 && scan.scanned === 0);
 
         // 被「换图即删」的字段引用着的令牌不能拿来共享：对方一删，这边就破图。
-        const unmergeable = result.scanUnavailable ? new Set<string>() : await collectUnmergeableRefs();
+        if (!result.scanUnavailable && scan.byHash.size) {
+            try {
+                unmergeable = await collectUnmergeableRefs();
+            } catch (error) {
+                if (!isOptimizeReadError(error)) throw error;
+                // 大记录里可能有独占图片。整轮停用旧图预热和合并，迁移时逐行重试并计数。
+                result.scanUnavailable = true;
+            }
+        }
         if (!result.scanUnavailable) {
             const safeByHash = new Map<string, string[]>();
             for (const [hash, tokens] of scan.byHash) {
@@ -464,7 +472,7 @@ export async function optimizeResourceStorage(
                 try { preset = JSON.parse(a.data); } catch { continue; }
                 if (!preset || typeof preset !== 'object' || !preset.theme) continue;
                 const beforeFields = presetImageFields(preset);
-                const migrated = await migrateAppearancePresetBlobRefs(preset);
+                const migrated = await migrateAppearancePresetBlobRefs(preset, migrateImage);
                 const afterFields = presetImageFields(migrated);
                 let changed = false;
                 for (let i = 0; i < beforeFields.length; i++) {
@@ -628,29 +636,23 @@ export async function optimizeResourceStorage(
 
         // 旧日程可能连续多天内嵌同一张大图，按字节封页。只换仍匹配的封面，保留最新日程。
         const db = await openDB();
-        let after: IDBValidKey | undefined;
-        for (;;) {
-            const page = await readStorePage(db, 'daily_schedule', after);
-            for (const row of page.rows) {
-                tick('日程封面');
-                const token = await convert(row.coverImage);
-                if (!token) continue;
-                await writeRow(() => new Promise<void>((resolve, reject) => {
-                    const tx = db.transaction('daily_schedule', 'readwrite');
-                    const store = tx.objectStore('daily_schedule');
-                    const get = store.get(row.id);
-                    get.onsuccess = () => {
-                        const current = get.result;
-                        if (!current || current.charId !== row.charId || current.coverImage !== row.coverImage) return tx.abort();
-                        store.put({ ...current, coverImage: token });
-                    };
-                    tx.oncomplete = () => resolve();
-                    tx.onabort = () => reject(tx.error ?? new Error('日程封面已变化'));
-                }));
-                await yieldMain();
-            }
-            if (page.done) break;
-            after = page.lastKey;
+        for await (const row of iterateStoreRows<{ id: string; charId: string; coverImage?: string }>('daily_schedule')) {
+            tick('日程封面');
+            const token = await convert(row.coverImage);
+            if (!token) continue;
+            await writeRow(() => new Promise<void>((resolve, reject) => {
+                const tx = db.transaction('daily_schedule', 'readwrite');
+                const store = tx.objectStore('daily_schedule');
+                const get = store.get(row.id);
+                get.onsuccess = () => {
+                    const current = get.result;
+                    if (!current || current.charId !== row.charId || current.coverImage !== row.coverImage) return tx.abort();
+                    store.put({ ...current, coverImage: token });
+                };
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject(tx.error ?? new Error('日程封面已变化'));
+            }));
+            await yieldMain();
         }
 
         // ── 4) 捏人器自定义部件 ───────────────────────────────────
@@ -659,7 +661,7 @@ export async function optimizeResourceStorage(
             const srcIsData = typeof p.src === 'string' && p.src.startsWith('data:');
             const shadowIsData = typeof p.shadowSrc === 'string' && p.shadowSrc.startsWith('data:');
             if (!srcIsData && !shadowIsData) continue;
-            const migrated: CustomCreatorPart = await creatorPartToBlobRefs(p);
+            const migrated: CustomCreatorPart = await creatorPartToBlobRefs(p, migrateImage);
             if (migrated.src === p.src && migrated.shadowSrc === p.shadowSrc) continue;
             await tallyPair(p.src, migrated.src);
             await tallyPair(p.shadowSrc, migrated.shadowSrc);
@@ -796,27 +798,40 @@ export async function optimizeResourceStorage(
         // ── 9) 我方头像（user_profile 单例）───────────────────────
         // 两处都要转：整体头像 avatar，和「分角色聊天头像」perCharAvatars（charId → 头像的
         // 对象，逐个值转）。只转 avatar 是这一面最容易犯的错——分角色那几张会静默留在 base64。
-        // 写回用通用整行写回而不是 DB.saveUserProfile：后者会把主键强行按成 'me'，而这个
-        // 循环的不重不漏建立在「主键一个都不动」上（见 iterateStoreRows 的注释）。
+        // 图片转换可能跨过一次桌宠保存。按原主键重读最新档案，只回填仍匹配的原图。
         for await (const p of iterateStoreRows<any>('user_profile')) {
             tick('我的头像');
-            let changed = false;
             const avatarToken = await convert(p?.avatar);
-            if (avatarToken) { p.avatar = avatarToken; changed = true; }
             const perChar = p?.perCharAvatars;
+            const replacements: [string, string][] = [];
             if (perChar && typeof perChar === 'object') {
                 for (const charId of Object.keys(perChar)) {
                     const token = await convert(perChar[charId]);
-                    if (token) { perChar[charId] = token; changed = true; }
+                    if (token) replacements.push([charId, token]);
                 }
             }
             // 我方的彼方 Q 版形象，跟角色那侧同一套渲染。
             const myChibi = p?.vrState?.chibi;
-            if (myChibi) {
-                const token = await convert(myChibi.img);
-                if (token) { myChibi.img = token; changed = true; }
-            }
-            if (changed) { await writeRow(() => DB.putStoreRows('user_profile', [p])); await yieldMain(); }
+            const chibiToken = await convert(myChibi?.img);
+            if (!avatarToken && !chibiToken && !replacements.length) continue;
+            await writeRow(() => new Promise<void>((resolve, reject) => {
+                const tx = db.transaction('user_profile', 'readwrite');
+                const store = tx.objectStore('user_profile');
+                const get = store.get(p.id);
+                get.onsuccess = () => {
+                    const current = get.result;
+                    if (!current || (avatarToken && current.avatar !== p.avatar)
+                        || (chibiToken && current.vrState?.chibi?.img !== myChibi.img)
+                        || replacements.some(([id]) => current.perCharAvatars?.[id] !== perChar[id])) return tx.abort();
+                    if (avatarToken) current.avatar = avatarToken;
+                    if (chibiToken) current.vrState.chibi.img = chibiToken;
+                    for (const [id, token] of replacements) current.perCharAvatars[id] = token;
+                    store.put(current);
+                };
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject(tx.error ?? new Error('用户头像已变化'));
+            }));
+            await yieldMain();
         }
 
         // ── 10) 社交帖子：作者头像与评论头像 ─────────────────────
@@ -861,12 +876,14 @@ export async function optimizeResourceStorage(
 
         // ── 13) 合并存量重复：把重复令牌在全部引用面上改写成保留的那个 ──
         // 只改引用，不删 Blob。失去引用的那几份变成孤儿，由孤儿清理回收。
+        if (result.unreadableRows > 0) result.scanUnavailable = true;
         if (!result.scanUnavailable && scan.duplicateGroups.length > 0) {
             const plan = buildMergePlan(scan.duplicateGroups, unmergeable);
             result.skippedGroups = plan.skippedGroups;
             if (plan.mapping.size > 0) {
                 mergeRewriteStarted = true;
                 const rewrite = await rewriteBlobRefs(plan.mapping, {
+                    onUnreadable: unreadable,
                     onProgress: scanned => onProgress?.({ label: '合并重复图片', done: scanned, total: scanned }),
                 });
                 // 按「真改掉的那些」记账，不按计划数。上一轮合并留下的孤儿 Blob 还躺在库里，
@@ -887,7 +904,7 @@ export async function optimizeResourceStorage(
                 onProgress?.({ label: '压缩记忆向量', done: migrated, total: Math.max(scanned, migrated) });
             });
         } catch (e) {
-            result.vectorError = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+            result.vectorError = isOptimizeReadError(e) ? optimizeReadMessage(e) : e instanceof Error ? `${e.name}: ${e.message}` : String(e);
         }
 
         try {
@@ -896,7 +913,7 @@ export async function optimizeResourceStorage(
                 onProgress?.({ label: '整理记忆连接精度', done: scanned, total: scanned });
             });
         } catch (e) {
-            result.linkError = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+            result.linkError = isOptimizeReadError(e) ? optimizeReadMessage(e) : e instanceof Error ? `${e.name}: ${e.message}` : String(e);
         }
         return result;
     };
@@ -955,6 +972,8 @@ function presetImageFields(preset: AppearancePreset): Array<string | undefined> 
         // 照片组件各实例的图，同样按键排序
         ...Object.keys(preset.theme?.launcherWidgetInstances || {}).sort()
             .map(k => preset.theme.launcherWidgetInstances![k]?.config?.image),
+        ...Object.keys(preset.theme?.homeWidgetPage?.launcherWidgetInstances || {}).sort()
+            .map(k => preset.theme.homeWidgetPage!.launcherWidgetInstances![k]?.config?.image),
     ];
     // 预设里内嵌的气泡主题：数组顺序就是预设里的顺序（稳定），每套按 user/ai 两侧 × 三张图展开
     for (const ct of preset.chatThemes || []) {

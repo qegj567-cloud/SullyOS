@@ -58,6 +58,9 @@ try{
       await at('#artworkDialog').waitFor({state:'hidden'});
       assert.equal(await at('#artworkStatus').textContent(),'');
       await page.evaluate(()=>document.fonts.ready);
+      // A style preview keeps the handles hidden until the first tap.
+      const hit=at('#stage [data-artwork-hit]');
+      if(await hit.count())await (mobile?hit.tap():hit.click());
     }
     async function save(){
       const downloading=page.waitForEvent('download');await click('#save');

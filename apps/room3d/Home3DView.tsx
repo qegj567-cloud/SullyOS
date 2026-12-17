@@ -32,7 +32,7 @@ import {useHomeCompanion} from './useHomeCompanion';
 import {useHomeSocialLife} from './useHomeSocialLife';
 import {HomeSpeechBubble} from './HomeSpeechBubble';
 
-export default function Home3DView({value,onChange,onBack,character,user,api,conversationContext,onDefinition,onFigures,parts:previewParts,hair:inputHair,suspended=false,residents=[],onEditor,presentation='home'}:{presentation?:'home'|'homely';value?:Home3DState;onChange:(value:Home3DState)=>void;onBack:()=>void;character?:CharacterProfile;user?:UserProfile;api?:APIConfig;conversationContext?:HomeConversationContext;onDefinition?:()=>void;onFigures?:()=>void;parts?:Parts;hair?:HairSettings;suspended?:boolean;residents?:HomeResidentOption[];onEditor?:(editor:HomeEditor)=>void}){
+export default function Home3DView({value,onChange,onBack,character,user,api,conversationContext,onDefinition,onFigures,parts:previewParts,hair:inputHair,suspended=false,covered=false,residents=[],onEditor,presentation='home'}:{presentation?:'home'|'homely';value?:Home3DState;onChange:(value:Home3DState)=>void;onBack:()=>void;character?:CharacterProfile;user?:UserProfile;api?:APIConfig;conversationContext?:HomeConversationContext;onDefinition?:()=>void;onFigures?:()=>void;parts?:Parts;hair?:HairSettings;suspended?:boolean;covered?:boolean;residents?:HomeResidentOption[];onEditor?:(editor:HomeEditor)=>void}){
  const homely=presentation==='homely';
  const entryTracked=useRef(false);
  const hair=inputHair??character?.chibiStudio?.home3D?.hair;
@@ -66,7 +66,10 @@ export default function Home3DView({value,onChange,onBack,character,user,api,con
   createVisitor(currentParts,residentHair).then(visitor=>{if(cancelled)visitor.dispose();else {const previous=previousAppearance.current;editor.setVisitor?.(visitor,{preservePose:previous?.parts===currentParts&&previous.style===signature});previousAppearance.current={parts:currentParts,style:signature};setResidentError('');setMainReady(true);}}).catch(e=>{if(!cancelled)setResidentError(formatUnknownError(e,'3D 形象生成失败'));});
   return()=>{cancelled=true};
  },[editor,previewParts,parts,residentHair,suspended]);
- useEffect(()=>{editor?.setSuspended?.(suspended);if(suspended)editor?.setVisitor?.(null);},[editor,suspended]);
+ // Covering a live room only pauses drawing. Keep its visitor, camera and
+ // textures mounted so switching pages never rebuilds the avatar.
+ useEffect(()=>{editor?.setSuspended?.(suspended||covered);},[editor,suspended,covered]);
+ useEffect(()=>{if(suspended)editor?.setVisitor?.(null);},[editor,suspended]);
  useEffect(()=>()=>{editor?.setVisitor?.(null);},[editor]);
  useEffect(()=>{if(homely||!editor||!mainReady||suspended)return;const timer=setTimeout(()=>editor.greetOwner?.(),600);return()=>clearTimeout(timer);},[editor,mainReady,suspended]);
  const [error,setError]=useState('');save.current=onChange;back.current=onBack;
@@ -81,7 +84,7 @@ export default function Home3DView({value,onChange,onBack,character,user,api,con
  return <div className={`home-island ${homely?'homely-scene':''} relative h-full w-full`} data-chat-open={homely&&lifePanel==='chat'} data-photo-active={photoActive} style={{paddingBottom:'var(--safe-bottom, 0px)',background:'#fafafa'}}>
    <div ref={host} className="h-full w-full" />
    {editor&&!homely&&<HomeQualityTip editor={editor} active={!suspended&&!lifePanel&&!phoneOpen&&!photoActive}/>}
-   {editor&&!suspended&&<>{(!homely||lifePanel!=='chat')&&<HomeSpeechBubble editor={editor}/>}<HomePresenceBubbles editor={editor} character={character} enabled={mainReady&&!lifePanel&&!phoneOpen} canInvite={!!api&&!!user} onInitiative={setInitiative}/></>}
+   {editor&&!suspended&&<>{!covered&&(!homely||lifePanel!=='chat')&&<HomeSpeechBubble editor={editor}/>}<HomePresenceBubbles editor={editor} character={character} enabled={mainReady&&!lifePanel&&!phoneOpen&&!covered} canInvite={!!api&&!!user} onInitiative={setInitiative}/></>}
    {away&&!editor?.getHomeScene().present&&<p className="home-away-note" role="status">{character?.name}现在不在家哦……</p>}
    {editor&&!suspended&&!homely&&<><HomeSocialPanel targetId={interactionTarget} initialSettings={lifePanel==='visits'} externalOpen={lifePanel==='interact'||lifePanel==='visits'} onClose={()=>setLifePanel(null)} editor={editor} primary={{id:character?.id??'resident',label:character?.name??'小人'}} options={residents.filter(r=>r.id!==character?.id)} body={residentHair.bodyShape??'classic'} onBody={value=>{setMainReady(false);setBodyOverride(value);}} mainReady={mainReady} hair={residentHair}/></>}
    {editor&&<HomeLifePanel presentation={homely?'homely':'home'} onBusyChange={setHomeBusy} active={!suspended&&!photoActive} initiative={initiative} editor={editor} character={character} user={user} api={api} conversationContext={conversationContext} panel={suspended||homely&&phoneOpen?null:lifePanel} onPanel={openLifePanel} onDefinition={onDefinition} onFigures={openFigures}/>}

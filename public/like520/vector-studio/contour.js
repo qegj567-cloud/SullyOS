@@ -26,12 +26,8 @@ export function contourPoints(shape){
   });
   landmarks.set(base,result);return result;
 }
-function deformLandmarks(shape,offsets){
-  if(!offsets)return shape;
-  const cached=warped.get(offsets);
-  if(cached?.contourBase===shape)return cached;
-  const points=contourPoints(shape);
-  const path=warpPath(shape.path,([x,y])=>{
+function interpolatePins(points,offsets){
+  return ([x,y])=>{
     let dx=0,dy=0,total=0;
     for(let i=0;i<points.length;i++){
       const [a,b]=points[i],offset=offsets[i],d=(x-a)**2+(y-b)**2;
@@ -40,10 +36,18 @@ function deformLandmarks(shape,offsets){
       dx+=weight*offset[0];dy+=weight*offset[1];total+=weight;
     }
     return [x+dx/total,y+dy/total];
-  });
+  };
+}
+function deformLandmarks(shape,offsets){
+  if(!offsets)return shape;
+  const cached=warped.get(offsets);
+  if(cached?.contourBase===shape)return cached;
+  const warp=interpolatePins(contourPoints(shape),offsets);
+  const path=warpPath(shape.path,warp);
   const outline=sampleRings(path).flat(),xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1]);
   const visualBounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
   const result={...shape,path,contourBase:shape,visualBounds};
+  if(shape.hairTone)result.hairTone={...shape.hairTone,path:warpPath(shape.hairTone.path,warp)};
   warped.set(offsets,result);return result;
 }
 
@@ -167,5 +171,12 @@ export function deformContour(shape,offsets,nodes){
   const path=outlines.join('');
   const points=sampleRings(path).flat(),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const result={...base,path,nodeBase:base,visualBounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
+  if(base.hairTone){
+    // Interior shadow paths have no matching outline segments. Use the same
+    // pins in face coordinates, including fixed supports of detached locks.
+    const pins=guide(base).flatMap((_,ring)=>ringNodes(base,nodes,ring).map(p=>({...p,ring})));
+    const warp=interpolatePins(pins.map(p=>sample(base,p)),pins.map(p=>[p.dx,p.dy]));
+    result.hairTone={...base.hairTone,path:warpPath(base.hairTone.path,warp)};
+  }
   edited.set(nodes,result);return result;
 }

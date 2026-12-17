@@ -7,6 +7,7 @@ import {feed,errands,snacks,type PetState} from '../../utils/desktopPet/state';
 import {changePets} from '../../utils/desktopPet/store';
 import {availableRegions,bagOf,buyGear,chooseIncident,courses,depart,gearCosts,gearNames,halfway,jobs,outingName,pack,regionNames,regions,skillNames,skills,titles,type Bag} from '../../utils/desktopPet/raising';
 import {petEvent,type PetAction} from '../../utils/desktopPet/actions';
+import {isSelfPet,selfPetCharacter,withSelfPet} from '../../utils/desktopPet/self';
 import {LANDMARKS} from '../../utils/desktopPet/islands';
 import {Crossing} from './PetSailing';
 import {GearSvg} from './GearSvg';
@@ -93,7 +94,12 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     try{await changePets(fn);if(action)petEvent(action);done?.();}catch(e){os.addToast(e instanceof Error?e.message:'保存失败','error');}
  }
  const setBag=(part:Partial<Bag>)=>change(s=>pack(s,char.id,{...bagOf(s.pets[char.id]),...part}));
- const levels=skills(p),members=os.characters.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id]?.task);
+ const levels=skills(p);
+ const members=React.useMemo(()=>{
+    if(section!=='outing'||mode!=='travel'||o||p.task)return [];
+    const candidates=state.active.some(isSelfPet)?withSelfPet(os.characters,os.userProfile):os.characters;
+    return candidates.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id].task);
+ },[section,mode,o,p.task,os.characters,os.userProfile,char.id,state.active,state.pets]);
  if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
  <div className="pet-snack-list">{snacks.map((sn,i)=><button key={sn.id} aria-pressed={packMode&&bag.food===i} onClick={()=>packMode?void setBag({food:i}):void change(s=>feed(s,char.id,i,char.name),'投喂',()=>onEat?.(i))}><TideSnackSvg index={i} size={32}/><span>{sn.name}<small>{sn.cost?sn.cost+' 币':'免费'}</small></span></button>)}</div></div>;
  if(section==='growth')return <div className="pet-raise" data-sail-theme={state.tide||'day'}>{skillNames.map((n,i)=><label className="pet-skill" key={n}>{n}<progress max="12" value={p.xp?.[i]||0}/>Lv.{levels[i]}</label>)}
@@ -103,7 +109,8 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     pick={t=>void change(s=>{if(titles(s.pets[char.id]).includes(t))s.pets[char.id].title=t;})}/>
  <small>已盖章 {p.visited?.length||0}/{LANDMARKS.length} · 明信片 {state.cards?.filter(c=>c.c.includes(char.id)).length||0} 张</small></div>;
  if(o?.kind==='travel'){
-    const other=os.characters.find(c=>c.id===(o.lead||o.mate));
+    const otherId=o.lead||o.mate;
+    const other=isSelfPet(otherId)?selfPetCharacter(os.userProfile):os.characters.find(c=>c.id===otherId);
     const passengers=other?(o.lead?[other,char]:[char,other]):[char];
     return <div className="pet-raise sail-current" role="status">
         <Crossing passengers={passengers}/>
@@ -173,7 +180,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     {bag.charm&&!reachable.includes(bag.charm)&&<small role="alert">护符对应的地区暂未开放，请更换护符。</small>}
     <label className="sail-note">
         <input type="checkbox" checked={writeNote} aria-describedby={noteHint} onChange={e=>setWriteNote(e.currentTarget.checked)}/>
-        <span>归来时写寄语和见闻<small id={noteHint}>对话 API 会读取领队的角色设定、可见私聊、记忆和行程。取消勾选后只收风景明信片，可稍后补写。</small></span>
+        <span>归来时写寄语和见闻<small id={noteHint}>{isSelfPet(char.id)?'自己的桌宠带队时，对话 API 只读取行程，不读取私聊。':'对话 API 会读取领队的角色设定、可见私聊、记忆和行程。'}取消勾选后只收风景明信片，可稍后补写。</small></span>
     </label>
     <button type="button" className="sail-ticket" disabled={changed||!!bag.charm&&!reachable.includes(bag.charm)} onClick={sail}>
         <PaperPlaneTilt aria-hidden="true" weight="fill"/>带好行囊出发

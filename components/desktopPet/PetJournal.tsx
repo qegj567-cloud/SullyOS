@@ -1,7 +1,5 @@
-import {usePetLooks} from '../../utils/desktopPet/usePetLooks';
 import React from 'react';
 import {BookOpenText, CaretLeft, CaretRight, Sparkle, StarFour, Trash} from '@phosphor-icons/react';
-import {useOS} from '../../context/OSContext';
 import type {CharacterProfile} from '../../types';
 import {useBlobRefUrl} from '../../utils/blobRef';
 import {travelLetter} from '../../utils/desktopPet/travelLetter';
@@ -25,6 +23,7 @@ function Portrait({char,name}:{char?:CharacterProfile;name:string}) {
 }
 
 type Props = {
+    characters:CharacterProfile[];
     entries:Entry[];
     owner?:CharacterProfile;
     readOnly:boolean;
@@ -49,9 +48,7 @@ function dateLabel(date:Date, today:Date) {
     return (date.getFullYear()===today.getFullYear()?'':date.getFullYear()+'年')+(date.getMonth()+1)+'月'+date.getDate()+'日';
 }
 
-export function PetJournal({entries,owner,cards,readOnly,filter,onFilter,onRemove,busy,onTell,onCare}:Props) {
-    const os = useOS();
-    const {characters}=usePetLooks(os.characters);
+export function PetJournal({characters,entries,owner,cards,readOnly,filter,onFilter,onRemove,busy,onTell,onCare}:Props) {
     const book=React.useRef<HTMLDivElement>(null);
     const swipe=React.useRef<{x:number;y:number}|null>(null);
     const [index,setIndex]=React.useState(0);

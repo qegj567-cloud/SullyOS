@@ -283,6 +283,8 @@ const context = vi.hoisted(() => ({
     apiPresets: [], availableModels: [], sysOperation: { status: 'idle' }, addToast: vi.fn(), exportSystem: vi.fn(), importSystem: vi.fn(),
 }));
 const share = vi.hoisted(() => vi.fn());
+const rescue = vi.hoisted(() => vi.fn());
+vi.mock('./databaseRescueExport', () => ({ exportDamagedDatabaseRescue: rescue }));
 vi.mock('../context/OSContext', () => ({ useOS: () => context }));
 // 只渲染打开着的弹窗（标题、内容、底部按钮），好点到里面的链接和按钮。
 vi.mock('../components/os/Modal', async () => {
@@ -323,10 +325,13 @@ describe('local export', () => {
         expect(confirmBtn).toBeTruthy();
         await act(async () => confirmBtn.click());
     };
-    const exportFull = async () => {
+    const openBackup = async () => {
         await act(async () => root.render(createElement(Settings)));
         const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
         await act(async () => section.querySelector('button')!.click());
+    };
+    const exportFull = async () => {
+        await openBackup();
         await act(async () => exportButton().click());
         await confirmExport();
     };
@@ -352,6 +357,67 @@ describe('local export', () => {
         const completedAt = getBackupReminderState().lastBackupAt;
         expect(shouldShowBackupReminder(completedAt + 86400000 - 1)).toBe(false);
         expect(shouldShowBackupReminder(completedAt + 86400000)).toBe(true);
+    });
+
+    const readError = () => new Error('导出失败', { cause: new DOMException('Failed to read large IndexedDB value', 'UnknownError') });
+    const button = (name: string) => [...host.querySelectorAll('button')].find(node => node.textContent === name)!;
+
+    it.each([
+        ['整合导出 (文字+媒体)', 'full', 'current', true, true],
+        ['纯文字备份', 'text_only', 'all', false, false],
+        ['媒体与美化素材', 'media_only', 'current', true, false],
+    ] as const)('offers a separate, scoped rescue after %s fails, never marking a partial package as a completed backup', async (label, mode, scope, preference, includeApiKeys) => {
+        const analytics = await import('./analytics');
+        const track = vi.spyOn(analytics, 'trackEvent');
+        const { saveUserSpaces } = await import('./userSpaces');
+        const { updateBackupPreferences, readBackupPreferences } = await import('./backupPreferences');
+        saveUserSpaces([{ id: 'default', name: '默认用户' }, { id: 'u_2', name: 'private-name' }]);
+        const prefs = updateBackupPreferences({ includeApiKeys: preference, includeBackendConnection: true });
+        context.exportSystem.mockRejectedValueOnce(readError());
+        const blob = new Blob(['rescue']);
+        rescue.mockResolvedValueOnce({ blob, fileName: 'private-file.zip', summaryText: '跳过 1 条记录' });
+        await openBackup();
+        if (scope === 'all') await act(async () => button('所有用户').click());
+        await act(async () => (mode === 'full' ? exportButton() : button(label)).click());
+        await confirmExport();
+        expect(track.mock.calls.filter(call => call[0] === '导出备份失败')).toEqual([['导出备份失败', { mode }]]);
+        const dialog = button('生成抢救备份包').closest('[role=dialog]')!;
+        expect(dialog.textContent).toContain(scope === 'all' ? '所有用户' : '当前用户');
+        expect(dialog.textContent).toContain(includeApiKeys ? '含明文 API 密钥' : '不含 API 密钥');
+        expect(dialog.textContent).toContain('不含主动消息 2.0 的后端连接');
+        expect(dialog.textContent).toContain('迁入独立用户');
+        expect(rescue).not.toHaveBeenCalled();
+        await act(async () => button('生成抢救备份包').click());
+        expect(rescue).toHaveBeenCalledWith(expect.any(Function), { scope, includeApiKeys });
+        expect(dialog.textContent).toContain('跳过 1 条记录');
+        expect(share).not.toHaveBeenCalled();
+        share.mockResolvedValueOnce('cancelled').mockResolvedValueOnce('downloaded');
+        await act(async () => button('保存抢救备份 (.zip)').click());
+        expect(dialog.textContent).toContain('已取消保存');
+        await act(async () => button('保存抢救备份 (.zip)').click());
+        expect(share).toHaveBeenCalledWith({ blob, fileName: 'private-file.zip', nativeChunked: true, shareTitle: 'SullyOS 紧急抢救备份' });
+        expect(track.mock.calls.filter(call => call[0].endsWith('数据库抢救备份'))).toEqual([
+            ['导出数据库抢救备份', { 结果: '成功' }],
+            ['保存数据库抢救备份', { 结果: '取消' }],
+            ['保存数据库抢救备份', { 结果: '已下载' }],
+        ]);
+        expect(JSON.stringify(track.mock.calls)).not.toMatch(/private-|IndexedDB/);
+        expect(markBackupDone).not.toHaveBeenCalled();
+        expect(readBackupPreferences()).toEqual(prefs);
+        await act(async () => dialog.querySelector('button')!.click());
+        expect(host.contains(dialog)).toBe(false);
+    });
+
+    it('does not offer rescue for other failures or for a failed handover after a successful export', async () => {
+        context.exportSystem.mockRejectedValueOnce(new Error('临时文件写满'));
+        await exportFull();
+        expect(context.addToast).toHaveBeenCalledWith('临时文件写满', 'error');
+        expect(button('生成抢救备份包')).toBeUndefined();
+        share.mockRejectedValueOnce(readError());
+        await act(async () => exportButton().click());
+        await confirmExport();
+        expect(button('生成抢救备份包')).toBeUndefined();
+        expect(rescue).not.toHaveBeenCalled();
     });
 
     it('does not record a cancelled save or a failed save', async () => {

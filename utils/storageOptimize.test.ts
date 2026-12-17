@@ -69,6 +69,104 @@ async function blobBytes(token: string): Promise<Uint8Array> {
     return new Uint8Array(await blob!.arrayBuffer());
 }
 
+describe('一键优化读取大记录', () => {
+    const largeError = () => new DOMException('Failed to read large IndexedDB value', 'UnknownError');
+
+    // 模拟 Chromium 的大值读取故障。值游标失败，主键索引仍然正常；
+    // 逐键读可能全部成功，也可能有一条仍然失败。错误会中止当前事务。
+    async function withFault<T>(table: string, key: IDBValidKey | undefined, run: () => Promise<T>, error = largeError()) {
+        const fail = (tx: IDBTransaction) => {
+            const req = { error, onerror: null as (() => void) | null };
+            queueMicrotask(() => {
+                req.onerror?.();
+                tx.abort();
+            });
+            return req as unknown as IDBRequest<any>;
+        };
+        const cursor = IDBObjectStore.prototype.openCursor, get = IDBObjectStore.prototype.get;
+        const pageSpy = vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementation(function (this: IDBObjectStore, range, direction) {
+            if (this.name === table && this.transaction.mode === 'readonly') return fail(this.transaction);
+            return cursor.call(this, range, direction);
+        });
+        const rowSpy = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query) {
+            if (this.name === table && query === key) return fail(this.transaction);
+            return get.call(this, query);
+        });
+        try { return await run(); }
+        finally { pageSpy.mockRestore(); rowSpy.mockRestore(); }
+    }
+
+    it('整页失败后逐键读取，跨页不漏行，不把能读的记录报成损坏', async () => {
+        const rows = Array.from({ length: 205 }, (_, i) => ({
+            id: i + 1, charId: 'c', type: 'image', content: [0, 199, 200, 204].includes(i) ? TINY_PNG : 'https://example.org',
+        }));
+        await seedStore('messages', rows);
+        const result = await withFault('messages', undefined, optimizeResourceStorage);
+        expect(result).toMatchObject({ unreadableRows: 0, converted: 4, failed: 0, scanUnavailable: false });
+        const saved = (await DB.getStoreRowsPage('messages', null, 300)).rows as typeof rows;
+        expect(saved.filter(m => isBlobRef(m.content)).map(m => m.id)).toEqual([1, 200, 201, 205]);
+    });
+
+    it('独占引用读不全时禁止合并和预热，跳过的消息原样保留，其他行和其他表继续', async () => {
+        const a = await putImageBlob(dataUrlToBlob(TINY_PNG));
+        const b = await putImageBlob(dataUrlToBlob(TINY_PNG));
+        await DB.saveAsset('wallpaper', b);
+        await DB.saveAsset('lock_wallpaper', TINY_PNG);
+        await DB.saveAsset('appearance_preset_test', JSON.stringify({ theme: {wallpaper: TINY_PNG} }));
+        await seedStore('cc_custom_parts', [{ id: 'part', src: TINY_PNG }]);
+        const bad = { id: 2, type: 'image', content: TINY_JPEG, metadata: { cameraSnapshotRef: a, note: 'private-note' } };
+        await seedStore('messages', [{ id: 1, type: 'image', content: TINY_JPEG }, bad, { id: 3, type: 'image', content: TINY_GIF }]);
+        const result = await withFault('messages', 2, optimizeResourceStorage);
+        expect(result).toMatchObject({ unreadableRows: 1, converted: 5, failed: 0, mergedDuplicates: 0, scanUnavailable: true });
+        expect(await DB.getAsset('wallpaper')).toBe(b);
+        const preset = JSON.parse((await DB.getAsset('appearance_preset_test'))!);
+        for (const token of [await DB.getAsset('lock_wallpaper'), preset.theme.wallpaper, (await DB.getCustomCreatorParts())[0].src]) {
+            expect(isBlobRef(token)).toBe(true);
+            expect([a, b]).not.toContain(token);
+        }
+        const saved = (await DB.getStoreRowsPage('messages', null, 10)).rows as typeof bad[];
+        expect(saved[1]).toEqual(bad);
+        expect([saved[0],saved[2]].every(row => isBlobRef(row.content))).toBe(true);
+        const { describeOptimizeResult } = await import('../components/settings/StorageUsagePanel');
+        const text = describeOptimizeResult(result);
+        expect(text).toContain('1 条本地记录');
+        expect(text).toContain('跳过合并');
+        expect(text).not.toMatch(/private-note|IndexedDB|已是最省/);
+        const retry = await optimizeResourceStorage();
+        expect(retry).toMatchObject({ unreadableRows: 0, converted: 1 });
+    });
+
+    it('合并阶段单行读取失败时只改写可读行，仍如实报告已经提交的合并', async () => {
+        const a = await putImageBlob(dataUrlToBlob(TINY_PNG));
+        const b = await putImageBlob(dataUrlToBlob(TINY_PNG));
+        await DB.saveAsset('wallpaper', a);
+        await seedStore('story_theater_masks', [{ id: 'a', avatar: b }, { id: 'b', avatar: b }]);
+        const result = await withFault('story_theater_masks', 'b', optimizeResourceStorage);
+        expect(result).toMatchObject({ unreadableRows: 1, mergedDuplicates: 1 });
+        expect((await DB.getStoreRowsPage('story_theater_masks', null, 10)).rows)
+            .toEqual([{ id: 'a', avatar: a }, { id: 'b', avatar: b }]);
+        expect(await getBlobForRef(b)).not.toBeNull();
+    });
+
+    it('处理大记录后遇到格式错误，保留预设里仍然内嵌的图片并说明失败数', async () => {
+        const broken = 'data:image/png;base64,@@@';
+        await DB.saveAsset('appearance_preset_widget', JSON.stringify({
+            theme: { wallpaper: TINY_PNG, launcherWidgetInstances: { one: { config: { image: broken } } } },
+        }));
+        const result = await withFault('assets', undefined, optimizeResourceStorage);
+        expect(result).toMatchObject({unreadableRows: 0, converted: 1, failed: 1});
+        const theme = JSON.parse((await DB.getAsset('appearance_preset_widget'))!).theme;
+        expect(theme.launcherWidgetInstances.one.config.image).toBe(broken);
+        expect(isBlobRef(theme.wallpaper)).toBe(true);
+    });
+
+    it('其他 UnknownError 不降级也不被吞掉，正常释放维护锁', async () => {
+        const unexpected = new DOMException('transaction failure', 'UnknownError');
+        await expect(withFault('gallery', undefined, optimizeResourceStorage, unexpected)).rejects.toBe(unexpected);
+        expect(currentMaintenanceHolder()).toBeFalsy();
+    });
+});
+
 describe('一键优化的中断留痕', () => {
     const TRACE = STEP_TRACE_KINDS.find(kind => kind.key.includes('optimize'))!;
     const traceNow = () => JSON.parse(localStorage.getItem(TRACE.key) || 'null');
@@ -83,7 +181,8 @@ describe('一键优化的中断留痕', () => {
 
     it('报错结束也删掉留痕', async () => {
         const spy = vi.spyOn(DB, 'countStoreRows').mockRejectedValue(new Error('读不出行数'));
-        await expect(optimizeResourceStorage()).rejects.toThrow('读不出行数').finally(() => spy.mockRestore());
+        try { await expect(optimizeResourceStorage()).rejects.toThrow('读不出行数'); }
+        finally { spy.mockRestore(); }
         expect(localStorage.getItem(TRACE.key)).toBeNull();
     });
 
@@ -548,6 +647,19 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(r.converted).toBeGreaterThanOrEqual(1);
     });
 
+    it('特殊皮肤第二页是预设中唯一需要迁移的图时，也回写实例图片令牌', async () => {
+        const key = 'appearance_preset_second_page';
+        await DB.saveAsset(key, JSON.stringify({
+            id: 'second_page', name: '第二页', createdAt: 1,
+            theme: { homeWidgetPage: { launcherWidgetInstances: { 'widget:photo#a': { config: { image: TINY_PNG } } } } },
+        }));
+        await optimizeResourceStorage();
+        const saved = JSON.parse((await DB.getAsset(key))!);
+        const image = saved.theme.homeWidgetPage.launcherWidgetInstances['widget:photo#a'].config.image;
+        expect(isBlobRef(image)).toBe(true);
+        expect(await getBlobForRef(image)).not.toBeNull();
+    });
+
     it('外观预设内嵌的气泡主题：user / ai 两侧六张图都转，一侧都不漏', async () => {
         // 存预设时 chatThemes 是从 themes 表原样抄过来的。themes 表转了、预设里这份没转，
         // 下次应用预设就把 base64 又灌回 themes 表——两边必须一起转。
@@ -898,6 +1010,27 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(r.converted).toBe(3);
         expect(r.uniqueBlobs).toBe(3);
         expect(r.failed).toBe(0);
+    });
+
+    it.each([false, true])('转头像时保留刚保存的桌宠和资料，用户同时换头像时取消本行转换（换头像 %s）', async changed => {
+        const profile = {name:'我',bio:'',avatar:TINY_PNG,perCharAvatars:{c1:TINY_JPEG},vrState:{enabled:true,chibi:{img:TINY_GIF}}};
+        await DB.saveUserProfile(profile);
+        const vectorPet = {project:{hairColor:'#987654'},img:TINY_JPEG,updatedAt:10};
+        const refs = await import('./blobRef');
+        const put = refs.putImageBlobDeduped;
+        const spy = vi.spyOn(refs,'putImageBlobDeduped').mockImplementationOnce(async image=>{
+            await DB.saveUserProfile({...profile,name:'新名字',avatar:changed?'新头像':profile.avatar,chibiStudio:{vectorPet}});
+            return put(image);
+        });
+        try {
+            const result = await optimizeResourceStorage();
+            expect(result.converted).toBe(changed?0:3);
+            const saved = (await DB.getUserProfile())!;
+            expect(saved).toMatchObject({name:'新名字',chibiStudio:{vectorPet}});
+            const pictures = [saved.avatar,saved.perCharAvatars?.c1,saved.vrState?.chibi?.img];
+            if (changed) expect(pictures).toEqual(['新头像',TINY_JPEG,TINY_GIF]);
+            else expect(pictures.every(isBlobRef)).toBe(true);
+        } finally { spy.mockRestore(); }
     });
 
     it('我方头像独占引用的 Blob 不会被孤儿 GC 删掉（user_profile 必须在 GC 引用面清单里）', async () => {
@@ -1517,7 +1650,7 @@ describe('分页读表：跨页不漏行，进度条对得上', () => {
     // 这五面原本是整表 getAll 的，行都在一个数组里，怎么写都不会漏。改成按主键翻页之后，
     // 「只跑了第一批就退出」「翻页起点取错」这类毛病在小库上一条都不会红，而漏掉的行
     // 就是没被转换的存量图。这组用例把跨页和进度口径钉住。
-    const PAGE = 200; // 与 storageOptimize.ts 的 PAGE_SIZE 一致
+    const PAGE = 200; // 与 storageOptimizeReader.ts 的 PAGE_SIZE 一致
 
     it('相册行数超过一页：跨页每一行都转到，一条不漏', async () => {
         const count = PAGE + 50;

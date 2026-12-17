@@ -3,6 +3,7 @@ import './stickerWorkshop.css';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useOS } from '../../context/OSContext';
 import { petEvent, openPetChat } from '../../utils/desktopPet/actions';
+import { isSelfPet } from '../../utils/desktopPet/self';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { CharacterProfile } from '../../types';
 import { loadPetRuntime, segmentedProject } from '../../utils/desktopPet/runtime';
@@ -119,6 +120,8 @@ export default function StickerWorkshop({
   openStudio?: () => void;
 }) {
   const os = useOS();
+  const self = isSelfPet(char.id);
+  const saveLabel = self ? '加入我的表情' : '加入角色专属表情';
   const [confirming, setConfirming] = useState(false);
   const [posted, setPosted] = useState(false);
   const project = segmentedProject(char);
@@ -140,6 +143,7 @@ export default function StickerWorkshop({
   useEffect(() => {
     play('');
     setConfirming(false);
+    setPosted(false);
     resetPreview((v) => v + 1);
     setStatus('');
     setBusy(false);
@@ -207,7 +211,7 @@ export default function StickerWorkshop({
     play('');
     setBusy(true);
     setCanStop(true);
-    const group = {
+    const group = self ? { id: 'personal-sticker-export', name: '我的桌宠', personalOnly: true } : {
       id: 'chibi_stickers_' + char.id,
       name: char.name + '的动态表情',
       allowedCharacterIds: [char.id],
@@ -259,9 +263,17 @@ export default function StickerWorkshop({
       setCanStop(false);
       if (action === 'save') {
         setStatus('正在检查重复的表情…');
+        const snapshot = new Blob([JSON.stringify(project)], { type: 'application/vnd.sully.chibi+json' });
+        if (self) {
+          const { installPersonalStickers } = await import('../../utils/desktopPet/personalStickers');
+          const { added, duplicate, folder } = await installPersonalStickers(result, snapshot, controller.signal);
+          if (!controller.signal.aborted) setStatus(added
+            ? '已加入「' + folder + '」' + added + ' 张，仅自己可用。' + (duplicate ? '跳过 ' + duplicate + ' 张重复表情。' : '')
+            : '这些表情已在「' + folder + '」中。');
+          return;
+        }
         const { deliverStickerPack } = await import('../../utils/desktopPet/stickers');
         controller.signal.throwIfAborted();
-        const snapshot = new Blob([JSON.stringify(project)], { type: 'application/vnd.sully.chibi+json' });
         const { queued, duplicate } = await deliverStickerPack(char, result, { project: snapshot, sully: false, signal: controller.signal });
         if (queued) petEvent('寄出表情');
         if (controller.signal.aborted) return;
@@ -276,7 +288,7 @@ export default function StickerWorkshop({
         ]);
         controller.signal.throwIfAborted();
         const { blob, fileName } = await prepareEmojiExport(
-          result.map((s) => ({ name: char.name + '·' + s.label, url: s.url, categoryId: group.id })),
+          result.map((s) => ({ name: (self ? '我' : char.name) + '·' + s.label, url: s.url, categoryId: group.id })),
           group.name,
           [group],
           controller.signal,
@@ -432,17 +444,17 @@ export default function StickerWorkshop({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => { play(''); setConfirming(true); }}
-              aria-label="加入角色专属表情"
+              onClick={() => { play(''); if (self) void run('save'); else setConfirming(true); }}
+              aria-label={saveLabel}
             >
               <Gift weight="fill" />
-              加入角色专属表情
+              {saveLabel}
             </button>
           </div>
           {status && <p role="status">{status}
-            {posted && !busy && <button type="button" className="sw-read" onClick={()=>openPetChat(os,char.id)}>查看私聊</button>}
+            {!self && posted && !busy && <button type="button" className="sw-read" onClick={()=>openPetChat(os,char.id)}>查看私聊</button>}
           </p>}
-          {confirming && <PackPreview name={char.name} scenes={selectedScenes} draw={renderer}
+          {!self && confirming && <PackPreview name={char.name} scenes={selectedScenes} draw={renderer}
             cancel={()=>setConfirming(false)}
             confirm={()=>{setConfirming(false);void run('save');}}/>}
         </>

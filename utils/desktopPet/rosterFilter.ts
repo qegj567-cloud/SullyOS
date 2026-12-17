@@ -2,6 +2,7 @@ import type {CharacterGroup, CharacterProfile} from '../../types';
 import {filterCharactersByGroup, GROUP_FILTER_ALL} from '../../components/character/CharacterGroupFilter';
 import {characterRemark} from '../characterRemark';
 import type {PetState} from './state';
+import {isSelfPet} from './self';
 
 export type RosterFilterTab = 'all' | 'active' | 'vector' | 'recent';
 
@@ -43,7 +44,7 @@ export function filterPetRoster(
 
     if (tokens.length > 0) {
         pool = pool.filter(c => {
-            const hay = normalizeRosterQuery([c.name, characterRemark(c.description)].join(' '));
+            const hay = normalizeRosterQuery([c.name, isSelfPet(c.id)?'自己 我 本人':characterRemark(c.description)].join(' '));
             return tokens.every(tok => hay.includes(tok));
         });
     }
@@ -52,8 +53,8 @@ export function filterPetRoster(
     if (tab === 'all' && tokens.length === 0) {
         const activeRank = new Map(state.active.map((id, i) => [id, i]));
         return [...pool].sort((a, b) => {
-            const ra = activeRank.has(a.id) ? activeRank.get(a.id)! : 99;
-            const rb = activeRank.has(b.id) ? activeRank.get(b.id)! : 99;
+            const ra = isSelfPet(a.id) ? -1 : activeRank.get(a.id) ?? 99;
+            const rb = isSelfPet(b.id) ? -1 : activeRank.get(b.id) ?? 99;
             return ra - rb;
         });
     }

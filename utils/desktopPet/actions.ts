@@ -3,6 +3,7 @@ import {AppID,type CharacterProfile} from '../../types';
 import type {useOS} from '../../context/OSContext';
 import {appShortcutLaunch} from '../appShortcutLaunch';
 import {trackEvent} from '../analytics';
+import {isSelfPet} from './self';
 import type {Line} from './state';
 
 const petActions=['归来写信','旅行册补写','旅行册重写','来信写好','来信失败','跟唱开始','跟唱失败','指定主唱','这首休息','切回手办','切回动态造型','形象切换写入失败','导出透明立绘','立绘导出失败','打开旅行图鉴','查看图鉴藏品','语料工坊','语料扫描','语料改写','语料生成成功','语料生成失败','语料保存','语料保存失败','文字看页','截图看页','分享明信片','生成表情','导出表情','寄出表情','装入表情','表情失败','进修','旅行','抉择','收明信片','导出明信片','动作点播','同台演出','启用','出勤','投喂','出发','带话私聊','手动发起','自动发起','生成成功','请求失败','隐私拦截','页面已变'] as const;
@@ -14,6 +15,14 @@ export function petEvent(action:PetAction,format?:'gif'|'apng'){
     else trackEvent('随行桌宠互动',{动作:action});
 }
 export function recordStudioAction(action:unknown,format?:unknown){
+    if(action==='preset-hair')return trackEvent('随行桌宠互动',{动作:'套用整套发型'});
+    if(action==='preset-front')return trackEvent('随行桌宠互动',{动作:'套用前发组合'});
+    if(action==='preset-back')return trackEvent('随行桌宠互动',{动作:'套用后发组合'});
+    if(action==='preset-face')return trackEvent('随行桌宠互动',{动作:'套用整脸组合'});
+    if(action==='random'||action==='random-failed'){
+        trackEvent('随行桌宠互动',{动作:action==='random'?'随机造型':'随机造型失败'});
+        return;
+    }
     if(action==='delete-art'){
         trackEvent('删除桌宠自制素材');
         return;
@@ -38,10 +47,12 @@ export function recordPetPerformance(count:number){
 }
 type ChatNavigation=Pick<ReturnType<typeof useOS>,'setActiveCharacterId'|'openApp'>;
 export function openPetChat(os:ChatNavigation,charId:string){
+    if(isSelfPet(charId))return;
     os.setActiveCharacterId(charId);os.openApp(AppID.Chat);
     petEvent('带话私聊');
 }
 export function petChat(os:ChatNavigation,line:Line){
+    if(isSelfPet(line.charId))return;
     if(!line.sentToChat && line.text){
         const key='chat_draft_'+line.charId;
         localStorage.setItem(key,[localStorage.getItem(key),(line.borrowed?'你刚才借桌宠看屏幕时说「':'我的桌宠刚才说「')+line.text+'」，'].filter(Boolean).join('\n'));
@@ -55,6 +66,7 @@ export function visitCare(os:Pick<ReturnType<typeof useOS>,'openApp'>,char:Chara
 }
 
 export async function savePetCard(charId:string,role:'user'|'assistant',data:Record<string,unknown>){
+    if(isSelfPet(charId))throw Error('请选择一位角色发送到私聊');
     await DB.saveMessage({charId,role,type:'score_card',metadata:{scoreCard:data},content:String(data.text||data.title||'桌宠卡片'),timestamp:Date.now()});
     window.dispatchEvent(new CustomEvent('active-msg-progress',{detail:{charId}}));
 }

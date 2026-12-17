@@ -2,9 +2,6 @@
    never replaces the controls for the selected part. */
 :root{--surface:#ffffff;--muted:#846878;--focus:#eb5b8d;color-scheme:light}
 .brand-icon{width:28px;height:28px;padding:4px;border-radius:10px;background:var(--accent-soft);fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#fine{border:0;margin:4px 0;padding:0}
-#fine>summary,.figure-fine>summary{display:list-item;min-height:44px;line-height:24px;padding:10px 0;font-size:.875rem;cursor:pointer;user-select:none}
-.figure-fine{margin:0;padding:0;border:0}
 #figurePanel .leg-editor{display:grid;gap:8px;min-width:0;padding-bottom:8px}
 #figurePanel .leg-editor .figure-tools{display:flex;align-items:center;gap:6px;margin:0;flex-wrap:nowrap}
 #figurePanel .leg-editor .figure-tools h2{display:block;flex:1;white-space:nowrap;font-size:14px;margin:0;padding:0;border:0}
@@ -26,7 +23,6 @@ body.clothes-workspace:has(#figurePanel .leg-editor) #figureSymmetry{display:non
 @media(min-width:761px){
   #figureLibrary:has(+ #drawerContent .cut-length) .wardrobe-gallery{max-height:clamp(125px,20dvh,230px);grid-auto-rows:max-content;overflow-y:auto;scrollbar-width:thin}
 }
-#figurePanel .figure-fine .adjustment{display:grid;margin:0}
 body #figureNavigation .body-categories.wardrobe-categories{
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:stretch;
 }
@@ -49,8 +45,6 @@ body #figureNavigation .body-categories.wardrobe-categories{
   #figurePanel .body-part-tools h2{display:none}
   #figurePanel .body-part-tools [data-reset-part]{flex:none}
   body.body-workspace[data-workspace-mode=adjust] #figurePanel{gap:3px}
-  .body-workspace #figurePanel>.figure-fine{margin:0;padding-block:0}
-  .body-workspace #figurePanel>.figure-fine>summary{min-height:36px;padding-block:5px}
   .body-workspace #figurePanel .figure-parts button{font-size:12px;padding-inline:6px}
   .body-workspace #figurePanel>.figure-modes{margin:1px 0}
 }
@@ -132,12 +126,11 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   .eye-workspace #eyeEditor{height:88px}
   .eye-workspace #eyeSteps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:86px;gap:4px;overflow:visible}
   .eye-workspace #eyeSteps button{padding:3px;min-width:0;font-size:.8rem}
-  .eye-workspace #eyeSteps button:nth-child(n+7){grid-column:span 2}
   .canvas-tools,.hair-workspace .canvas-tools,.eye-workspace .canvas-tools{top:97px;left:8px;right:8px;gap:6px}
   .canvas-tools button{min-height:36px;padding:5px 9px;font-size:.8rem}
   .eye-workspace .canvas-tools{top:139px}
   #stage,.hair-workspace #stage,.eye-workspace #stage,.figure-workspace #stage,body.hair-workspace[data-drawer=library] #stage{top:var(--preview-top);left:0;width:calc(100% - var(--rail) - 10px);height:calc(100% - var(--preview-top) - var(--edit-height) - var(--dock) - 42px)}
-  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace[data-eye-step=place] #stage{width:100%}
+  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace:is([data-eye-step=place],[data-eye-step=white]) #stage{width:100%}
   .canvas-foot,.eye-workspace .canvas-foot,.figure-workspace .canvas-foot,body.hair-workspace[data-drawer=library] .canvas-foot{bottom:calc(var(--edit-height) + var(--dock) + 3px);left:8px;right:auto;padding:0;gap:5px;background:transparent}
   #scope button,#hairOutline{min-height:36px;padding:5px 8px;font-size:.8rem}
   #scope svg{width:16px;height:16px}
@@ -174,7 +167,6 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #inspector #inspectorTitle{order:-6;margin:0 0 4px;font-size:.875rem;line-height:28px}
   #inspector #eyeSides{order:-5;margin:0 0 6px;align-self:flex-start}
   #inspector #colorTools{order:-3;margin:0 0 6px}
-  #inspector #fine{order:-2;margin:0 0 8px;padding:0}
   #inspector #placement{order:1}
   .hair-workspace #inspector #wornBar{position:static;order:0;display:flex;align-items:center;gap:8px;inset:auto;width:100%;height:40px;margin:0 0 6px;padding:0;border:0;background:transparent}
   #wornBar>span{font-size:.8rem;white-space:nowrap}
@@ -182,10 +174,9 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #wornPieces button{min-height:36px;font-size:.8rem}
   #colorTools label{min-height:40px;font-size:.875rem}
   #colorTools button{width:32px;min-height:40px}
-  #sliders{gap:2px;margin:0}
   .adjustment,#figurePanel .adjustment{min-height:40px;grid-template-columns:4.5em minmax(44px,1fr) 64px;font-size:.875rem;gap:8px}
   .adjustment input[type=range]{height:40px}
-  .adjustment-value,#figurePanel input[type=number]{min-height:34px;font-size:14px}
+  #figurePanel input[type=number]{min-height:34px;font-size:14px}
   #figurePanel{gap:6px;margin:0;padding:0;border:0;display:grid}
   #figurePanel .figure-tools{gap:6px}
   #figurePanel .figure-tools h2{font-size:.875rem;flex:1 1 80px}
@@ -201,8 +192,6 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #figurePanel .overlay-row{flex-wrap:wrap}
   .eye-workspace #eyeSides{display:flex;flex-wrap:wrap;width:auto}
   .eye-workspace #eyeSides button{min-height:36px;padding:5px 10px;font-size:.8rem}
-  .adjustment.rotation-row{grid-template-columns:3.2em auto minmax(30px,1fr) 62px;gap:4px}
-  .rotation-buttons button{min-height:36px;width:30px}
   #drawerTabs{height:var(--dock);gap:4px}
   #drawerTabs button{min-height:40px;font-size:.8rem}
   .figure-workspace #drawerTabs,.eye-workspace #drawerTabs{display:none}
@@ -244,7 +233,7 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   .eye-workspace #eyeSteps button{flex:none;padding:5px 8px}
   .canvas-tools,.hair-workspace .canvas-tools,.eye-workspace .canvas-tools{top:49px;right:calc(var(--inspector-width) + var(--rail) + 8px)}
   #stage,.hair-workspace #stage,.eye-workspace #stage,.figure-workspace #stage,body.hair-workspace[data-drawer=library] #stage{top:92px;width:calc(100% - var(--inspector-width) - var(--rail) - 10px);height:calc(100% - 136px - var(--dock))}
-  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace[data-eye-step=place] #stage,body.hair-workspace[data-drawer=adjust] #stage,body.hair-workspace[data-drawer=closed] #stage{width:calc(100% - var(--inspector-width) - 8px)}
+  body.figure-workspace:not(.clothes-workspace) #stage,.eye-workspace:is([data-eye-step=place],[data-eye-step=white]) #stage,body.hair-workspace[data-drawer=adjust] #stage,body.hair-workspace[data-drawer=closed] #stage{width:calc(100% - var(--inspector-width) - 8px)}
   #figureLibrary,.eye-workspace #drawerContent #stylePanel,body.hair-workspace #drawerContent,body.hair-workspace[data-drawer=library] #drawerContent,body.hair-workspace[data-drawer=layers] #drawerContent{right:calc(var(--inspector-width) + 5px);top:49px;bottom:calc(var(--dock) + 5px)}
   #inspector,.eye-workspace #inspector,.figure-workspace #drawerContent{left:calc(100% - var(--inspector-width));right:0;top:49px;bottom:var(--dock);height:auto;border:0;border-left:1px solid var(--line);border-radius:16px 0 0 0;padding:8px}
   .canvas-foot,.eye-workspace .canvas-foot,.figure-workspace .canvas-foot,body.hair-workspace[data-drawer=library] .canvas-foot{bottom:calc(var(--dock) + 3px)}
@@ -257,7 +246,7 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 }
 
 /* Portrait uses one workspace: choose a style, then adjust the selected part. */
-#workspaceModes,#mobileColors,#browsePair,#hairShelves,.part-nudge{display:none}
+#workspaceModes,#mobileColors,#browsePair,#hairShelves{display:none}
 #figurePanel .attached-trims{order:-1;border-block:1px solid var(--line);padding:4px 0}
 #figurePanel .attached-trims summary{padding:10px 2px;min-height:44px;font-size:14px;font-weight:700;cursor:pointer}
 #figurePanel .attached-trims .trim-gallery{grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px;padding-bottom:8px}
@@ -421,12 +410,6 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   .paint-recent{border-top:1px solid var(--line);margin-top:6px;padding-top:4px;font-size:12px}
   .paint-recent[hidden]{display:none}
   .paint-recent .paint-swatches{flex:1;grid-template-columns:repeat(auto-fit,minmax(32px,44px))}
-  .part-nudge{display:grid;grid-template-columns:minmax(62px,1fr) 42px 42px 42px 44px;align-items:center;gap:4px;background:var(--surface-soft);border:1px solid var(--line);border-radius:14px;padding:4px}
-  .part-nudge button,.part-nudge select{min-height:42px;color:#4a3040;background:var(--surface)}
-  .part-nudge button{font-size:20px;padding:0;border-radius:10px}
-  .part-nudge .reset-axis{font-size:12px;font-weight:600;color:var(--accent-ink)}
-  .part-nudge select{min-width:0;width:100%;border:0;background:transparent;font-size:14px;font-weight:700}
-  .part-nudge output{text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
   #inspector .part-nudge{order:-4;margin-bottom:4px}
   #inspector #colorTools{display:none}
   #mobileColors.gradient-only>:not(#paintGradients){display:none!important}
@@ -445,7 +428,6 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #figurePanel>.figure-parts,#figurePanel .figure-tools{order:-4}
   #figurePanel .part-nudge{order:-3}
   #figurePanel .surface-gap{order:-3}
-  #figurePanel .figure-fine{order:-2}
   body.hair-workspace #hairList .hair-option.on-head{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
   #figureNavigation .wardrobe-categories button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-soft);border-color:var(--accent);font-weight:700}
 }
@@ -465,6 +447,10 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 @media(max-width:380px){
   #scope svg{display:none}
   #petJump{padding:5px 8px}
+}
+@media(max-width:740px) and (max-height:510px){
+  .canvas-tools .full-label{display:none}
+  .canvas-tools .history button,.canvas-tools #foldDrawer,.canvas-tools #rollLook{padding-inline:6px}
 }
 @media(max-width:360px) and (min-height:511px){
   .canvas-tools .full-label{display:none}
@@ -505,6 +491,58 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #contourNudges:not([hidden]){display:flex;align-items:center;gap:3px;margin-top:6px;flex-wrap:wrap}
 #contourNudges select{flex:1 1 75px;min-width:0}
 #contourNudges button{min-width:40px;padding-inline:6px}
+.part-nudge{min-width:0;margin-block:6px}
+.nudge-row{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px max(54px,4.5em) 44px 48px;
+  align-items:center;gap:4px;padding:4px;background:var(--surface-soft);border-radius:15px;
+}
+.nudge-row :is(button,select){height:44px;min-width:0;color:var(--ink);border:0;border-radius:11px}
+.nudge-row select{width:100%;padding-inline:10px;font-size:14px;font-weight:650;text-overflow:ellipsis}
+html body :is(#inspector,#figurePanel) .nudge-row button{
+  padding:0;background:var(--surface);font-size:20px;color:var(--accent-ink);border:1px solid var(--line);
+}
+html body :is(#inspector,#figurePanel) .nudge-row button.reset-axis{
+  background:transparent;border:0;font-size:13px;
+}
+html body :is(#inspector,#figurePanel) .nudge-row button:active:not(:disabled){background:var(--accent-soft)}
+.nudge-row output{text-align:center;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums;font-weight:700}
+.nudge-hint{font-size:12px;line-height:1.6;margin:6px 6px 0;color:var(--muted)}
+.nudge-turns{display:flex;gap:8px;margin-top:6px}
+.nudge-turns button{min-height:40px;flex:1}
+.quick-swatches span{flex:0 0 100%;font-size:12px;color:var(--muted)}
+html body #mobileColors .paint-target select{min-width:min(122px,100%);gap:10px}
+/* Preserve system pickers and their keyboard navigation on older webviews. */
+:is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select:focus-visible{
+  outline:2px solid var(--accent-ink);outline-offset:-2px;
+}
+@supports (appearance:base-select){
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select,
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select::picker(select){appearance:base-select}
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select{
+    display:flex;align-items:center;justify-content:space-between;gap:4px;white-space:nowrap;
+  }
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select::picker-icon{
+    content:'';width:7px;height:7px;border:solid var(--accent-ink);border-width:0 2px 2px 0;
+    transform:translateY(-2px) rotate(45deg);flex:none;margin-right:3px;
+  }
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select:open::picker-icon{transform:translateY(2px) rotate(225deg)}
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) select::picker(select){
+    min-width:158px;max-width:90vw;max-height:min(330px,48dvh);padding:5px;margin-block:4px;
+    color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    box-shadow:0 8px 28px #261a3826;overscroll-behavior:contain;
+  }
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) option{
+    display:flex;align-items:center;min-height:42px;padding:7px 12px;border-radius:9px;font-size:14px;
+  }
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) option:hover{background:var(--surface-soft)}
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) option:checked{background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+  :is(.nudge-row,#contourNudges,.paint-target,.garment-actions) option::checkmark{order:1;margin-left:auto}
+}
+@media(max-width:370px),(max-height:510px){
+  .nudge-row{grid-template-columns:minmax(0,1fr) 40px 52px 40px 40px;gap:2px}
+  .nudge-row select{padding-inline:5px;font-size:13px}
+  .nudge-row output{font-size:13px}
+}
 .garment-actions button{padding-inline:11px}
 @media(pointer:coarse){.garment-actions :is(select,button){min-height:44px}}
 
@@ -547,16 +585,150 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
 #canvasDelete{display:inline-flex}
 
 .hair-light-workspace #hairShelves,.hair-light-workspace #drawerTabs{display:none!important}
-#faceVisibility:not([hidden]){margin:0 0 8px;padding:3px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);color:var(--ink)}
-#faceVisibility>div,#faceVisibility label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
-#faceVisibility label{cursor:pointer;min-height:34px}
-#faceVisibility input{accent-color:var(--accent);width:16px;height:16px;margin:0}
-#faceVisibility #hideFaceHelp{min-width:28px;min-height:28px;width:28px;height:28px;border-radius:50%;padding:0;color:var(--accent-ink);background:var(--accent-soft);font-size:14px}
-#hideFaceNote{margin:0 0 6px;font-size:12px;line-height:1.6;color:var(--muted)}
-#faceVisibility #faceParts{flex-wrap:wrap;gap:0 14px;border-top:1px solid var(--line)}
-#faceParts label{gap:5px;white-space:nowrap}
-.eye-workspace #eyeSteps button:disabled{opacity:.55;cursor:default}
-.eye-workspace.face-hidden #styles,.eye-workspace.face-hidden #inspector{display:none!important}
+#rollLook{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;pointer-events:auto;min-height:36px;background:var(--accent-ink);color:#fff;border-color:transparent;font-weight:700}
+#rollLook svg{width:17px;height:17px;transform:rotate(-12deg)}
+@media(min-width:761px) and (min-height:511px) and (max-width:1100px){
+  main{padding-inline:14px;gap:14px;grid-template-columns:minmax(0,1fr) 374px}
+  .canvas-tools,.canvas-foot{flex-wrap:wrap;gap:5px}
+  .canvas-tools button,.canvas-foot #scope button{padding-inline:6px;white-space:nowrap}
+  .canvas-tools :is(#undo,#redo,#resetCamera) span,.canvas-tools .full-label{display:none}
+  .canvas-tools :is(#undo,#redo,#resetCamera){width:36px}
+  .canvas-tools :is(#undo,#redo,#resetCamera) svg{margin:0}
+  .canvas-foot #scope svg{display:none}
+  .canvas-foot #scope button{font-size:12px}
+}
+@media(min-width:761px) and (min-height:511px) and (max-width:820px){
+  .canvas-tools button,.canvas-foot #scope button{padding-inline:4px;font-size:12px}
+  .canvas-tools :is(#undo,#redo,#resetCamera){width:32px}
+}
+#faceTools:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin:0 0 7px;padding:0 8px;border-radius:12px;background:var(--wash,var(--surface-soft));color:var(--ink)}
+#faceTools label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer;font-size:13px;font-weight:600}
+#faceTools label span{color:var(--muted);font-size:12px}
+#faceTools input{appearance:none;margin:0;width:30px;height:18px;padding:3px;border:0;border-radius:12px;background:color-mix(in srgb,var(--muted) 35%,transparent);cursor:pointer}
+#faceTools input:checked{background:var(--strong,var(--accent))}
+#faceTools input:before{content:"";display:block;width:12px;height:12px;border-radius:50%;background:white;box-shadow:0 1px 2px #23101b22}
+#faceTools input:checked:before{transform:translateX(12px)}
+#restoreFeature{margin-bottom:6px;padding:5px 12px;color:var(--accent-ink);background:var(--accent-soft)}
+.no-feature:before{content:'';display:block;width:22px;height:22px;border-radius:50%;border:1px solid currentColor;background:linear-gradient(-45deg,transparent 48%,currentColor 49% 51%,transparent 52%);opacity:.6}
+html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawerContent #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
+html body.eye-workspace:is([data-eye-step=combo],[data-eye-step=preset]) #drawerContent #styles button{height:clamp(82px,21vw,104px)}
+/* Keep captions below the artwork, including when the embedded theme
+   changes the number of columns on a small screen. */
+.eye-workspace #drawerContent #styles{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.eye-workspace #drawerContent #styles>button{
+  display:grid;place-items:center;grid-template-rows:minmax(0,1fr) auto;
+  padding:4px 3px 5px;min-width:0;min-height:0;height:82px;
+  color:var(--ink);background:linear-gradient(#fff3ed,#ffe6da);border-radius:13px;
+}
+.eye-workspace #drawerContent #styles>button[aria-pressed=true]{
+  background:var(--accent-soft);border-color:var(--accent);
+}
+.eye-workspace #drawerContent #styles>button>svg{display:block;width:100%;height:100%;min-height:0;padding:0}
+.eye-workspace #drawerContent #styles small{
+  position:static;display:block;max-width:100%;margin-top:2px;padding:0;
+  line-height:14px;font-size:11px;font-weight:600;white-space:nowrap;background:none;
+  overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
+}
+.eye-workspace[data-eye-step=preset] #eyeSides{margin:0 0 8px}
+@media(min-width:761px){
+  #sections button{white-space:nowrap;padding-inline:4px;font-size:14px;gap:3px}
+  #eyeSteps button:is(:nth-child(-n+2),:nth-last-child(3)){grid-column:span 2}
+}
+@media(max-width:760px) and (min-height:511px){
+  .eye-workspace #drawerContent #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .eye-workspace #drawerContent #styles>button{height:clamp(78px,23vw,108px)}
+  .eye-workspace #styleTitle{display:none}
+  .eye-workspace #eyeUploads{order:-1}
+}
+
+.hair-scope-tools{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
+#hairScope:not([hidden]){
+  flex:1 1 198px;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;
+  padding:3px;margin:0 0 8px;border-radius:14px;background:var(--surface-soft);
+}
+#hairScope button{
+  min-width:0;min-height:36px;white-space:nowrap;padding:4px 1px;
+  border:0;border-radius:11px;font-size:13px;color:var(--muted);background:transparent;
+}
+#hairScope button[aria-pressed=true]{background:var(--surface);color:var(--accent-ink);font-weight:700;box-shadow:0 1px 5px #6135431c}
+body.hair-workspace #styles.hair-portraits button{position:relative;min-width:0;min-height:82px;height:clamp(90px,25vw,110px)}
+body.hair-workspace #styles.hair-portraits button svg{padding:3px 2px 19px}
+body.hair-workspace #styles.hair-portraits button small{
+  position:absolute;bottom:3px;right:0;width:100%;background:transparent;
+  font-size:11px;text-align:center;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+}
+#hairRoll:not([hidden]),#tailFilters:not([hidden]){
+  display:flex;gap:5px;align-items:center;margin:0 0 9px;flex-wrap:wrap;
+}
+#hairRoll select,#tailFilters button{
+  min-height:34px;border:1px solid var(--line);border-radius:12px;padding:5px 8px;font-size:13px;
+  background:#fff8fb;color:var(--accent-ink);flex:1;white-space:nowrap;
+}
+#hairRoll select{min-width:0;flex:none;width:83px;max-width:100%;color-scheme:light}
+#hairRoll select[hidden]{display:none}
+/* One consistent right-aligned switch for hairstyles, individual pieces and clothing. */
+body .wear-mode,body.hair-workspace #libraryMode.wear-mode{
+  display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end;gap:2px;
+  margin:0 0 0 auto;padding:3px;background:var(--surface-soft);border-radius:12px;width:max-content;
+}
+body .wear-mode>button,body.hair-workspace #libraryMode.wear-mode>button,
+#figureLibrary .wardrobe-heading .wear-mode>button{
+  min-height:32px;min-width:46px;border:0;padding:4px 9px;white-space:nowrap;border-radius:9px;
+  font-size:13px;line-height:1.3;font-weight:600;color:var(--muted);background:transparent;
+}
+body .wear-mode>button[aria-pressed=true],#figureLibrary .wardrobe-heading .wear-mode>button[aria-pressed=true],
+body.hair-workspace #libraryMode.wear-mode>button[aria-pressed=true]{
+  color:var(--contrast,#fff);background:var(--strong,var(--accent-ink));
+}
+@media(min-width:761px) and (min-height:511px){
+  #hairLibrary>h2{float:left;line-height:38px}
+  #hairLibrary #hairList{clear:both;margin-top:6px}
+  #hairList[data-mode=add] .replace-hair,#hairList[data-mode=replace] button:not(.replace-hair){display:none}
+}
+#hairBaseOption{margin-bottom:8px}
+#hairBaseOption,#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
+#hairBaseOption input,#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
+@media(max-height:510px){
+  #hairScope:not([hidden]){grid-template-columns:1fr}
+  #hairScope button{white-space:normal;padding-inline:0;font-size:12px}
+  #hairBaseOption{gap:2px;font-size:11px}
+}
+#tailFilters button[aria-pressed=true]{
+  border-color:var(--accent);background:var(--accent-soft);font-weight:700;
+}
+body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
+@media(max-width:365px){
+  body.hair-workspace #categories{gap:2px;padding-inline:4px}
+  body.hair-workspace #categories button{font-size:12px;padding-inline:1px}
+}
+@media(min-width:761px){
+  body.hair-workspace #categories{display:flex;gap:4px}
+  body.hair-workspace #categories button{flex:1}
+  body #sections button{padding-inline:4px;white-space:nowrap}
+}
+@media(max-width:760px) and (min-height:511px){
+  body.hair-workspace #stylePanel:has(#hairRoll:not([hidden])) #styleTitle{display:none}
+  body.hair-workspace #drawerContent:has(#hairRoll:not([hidden])) #hairShelves{margin-bottom:5px}
+  #hairShelves button{font-size:12px;padding-inline:6px}
+  #hairRoll:not([hidden]){position:absolute;right:10px;top:8px;margin:0;gap:4px}
+  #hairRoll select{width:76px;padding-inline:4px}
+  #tailFilters:not([hidden]){margin-bottom:6px}
+}
+@media(min-width:320px) and (max-width:365px) and (min-height:511px){
+  body.hair-workspace #drawerContent #hairShelves{gap:0}
+  #hairShelves button{padding-inline:4px}
+  #hairRoll select{width:68px;font-size:12px;padding-inline:2px}
+  #styleMode>button{min-width:40px;padding-inline:6px;font-size:12px}
+}
+@media(max-width:319px) and (min-height:511px){
+  #hairRoll:not([hidden]){position:static;margin-bottom:6px}
+}
+@media(min-width:1001px){
+  body.hair-workspace #styles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.hair-workspace #styles button{height:84px}
+  body.hair-workspace #styles svg{padding-bottom:18px}
+  body.hair-workspace #styles small{right:0;bottom:2px;width:100%;background:transparent;text-align:center;font-size:11px}
+}
 #hairLightTools:not([hidden]){
   display:grid;grid-template-columns:auto minmax(68px,1fr) auto;align-items:center;gap:3px 10px;
   min-width:0;margin:0 0 10px;padding:6px 10px;border:1px solid var(--trim,var(--line));border-radius:14px;
@@ -736,10 +908,11 @@ html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
 .body-workspace #figurePanel .body-presets{width:100%;min-width:0}
 .body-workspace #figurePanel .body-presets svg{filter:drop-shadow(0 1px 1px #90667238)}
 @media(min-width:761px){.body-workspace #sections button{padding-inline:5px;white-space:nowrap}}
-@media(max-width:360px){
+@media(max-width:410px){
   header:not(:has(#petBack:not([hidden]))) .brand{display:none}
-  header:not(:has(#petBack:not([hidden]))) .actions{width:100%;justify-content:space-between;gap:2px}
-  header:not(:has(#petBack:not([hidden]))) .actions :is(button,.file-button){min-width:0;overflow-wrap:anywhere;padding-inline:4px}
+  header:not(:has(#petBack:not([hidden]))) .actions{width:100%;display:grid;grid-template-columns:repeat(3,1fr) 1.38fr 1fr 1.38fr;gap:2px}
+  header:not(:has(#petBack:not([hidden]))) .actions :is(button,.file-button){min-width:0;min-height:44px;justify-content:center;text-align:center;text-wrap:balance;font-size:12px;line-height:1.25;padding-inline:2px}
+  header:not(:has(#petBack:not([hidden]))) .actions #exportPortrait{text-wrap:wrap}
 }
 .body-workspace #figurePanel .body-presets + p{font-size:.81rem;color:var(--muted);text-align:center;line-height:1.6;margin:4px 0}
 .body-workspace #figurePanel .body-presets button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -764,9 +937,9 @@ html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
   .body-workspace #figurePanel .body-presets svg{height:clamp(64px,calc(var(--edit-height) - 196px),128px)}
 }
 @media(max-width:760px) and (max-height:510px),(pointer:coarse) and (max-width:1000px) and (max-height:510px){
-  body.body-workspace #sections{display:grid;grid-template-columns:1fr 1fr 1.65fr 1fr;gap:2px;padding-inline:3px}
-  body.body-workspace #sections button{min-width:0;padding-inline:0;font-size:12px}
-  body.body-workspace #sections .section-icon{display:none}
+  body #sections{display:grid;grid-template-columns:1fr 1fr 1.65fr 1fr;gap:2px;padding-inline:3px}
+  body #sections button{min-width:0;padding-inline:0;font-size:12px}
+  body #sections .section-icon{display:none}
   body:is(.body-workspace,.clothes-workspace) #drawerContent,body.body-workspace #inspector{width:auto;max-width:var(--inspector-width)}
   body.body-workspace #workspaceModes{background:var(--surface);position:absolute;inset:0 4px auto 38%;margin:0;padding:3px;height:46px}
   body.body-workspace #figureNavigation{left:auto;top:48px;width:var(--inspector-width);right:0}
@@ -782,6 +955,16 @@ html[data-tide=night] #inkSettings i{box-shadow:0 0 0 1px #eff0ff66}
   body.body-workspace #figurePanel .body-presets button{padding:4px 0;font-size:12px}
   body.body-workspace #figurePanel .body-presets svg{max-width:100%}
 }
+
+/* The two wing silhouettes need wider cards than the three plain ears. */
+.body-workspace #figurePanel .ear-choices{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.body-workspace #figurePanel .ear-choices button{grid-column:span 2;gap:2px;padding:5px 3px;border-radius:12px}
+.body-workspace #figurePanel .ear-choices :is([data-ear-style=wing],[data-ear-style=longWing]){grid-column:span 3}
+.body-workspace #figurePanel .ear-choices button svg{
+  height:clamp(40px,calc((var(--edit-height,340px) - 212px)/2),68px);
+  filter:drop-shadow(0 1px 1.5px #6643645c)
+}
+.body-workspace #figurePanel .ear-choices + p{font-size:12px;margin:0}
 
 /* Keep shape editing within reach before any dimension controls. */
 #inspector #contourTools {order:-5;margin:0 0 6px}
@@ -816,8 +999,6 @@ html body #editRail button[aria-pressed=true]{background:var(--strong,var(--acce
   .clothes-workspace #figurePanel > .figure-tools:not(:has(button)){order:0}
   #figurePanel > :is(.figure-modes,.node-tools){margin:0}
   #figurePanel > .part-nudge{padding-block:1px}
-  #figurePanel > .figure-fine{padding-block:0;margin:0}
-  #figurePanel > .figure-fine > summary{min-height:36px;padding:6px 0}
 }
 @media(max-width:760px) and (min-height:511px){
   body[data-workspace-mode=color] #editRail{display:none}

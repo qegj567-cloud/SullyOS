@@ -48,6 +48,44 @@ const desktopTheme=()=>({wallpaper:'preset-wall',
  launcherWidgetInstances:{'widget:photo#a1':{config:{image:'blobref:secret'}},'widget:chatPreview#b2':{config:{charId:'c1'}},'widget:custom:t1#c3':{},'widget:broken':null},
  launcherCustomWidgets:[template('t1')],launcherWidgetCss:'.sully-widget{color:red}'});
 const desktopPack=()=>({type:'sully_appearance_preset',version:1,name:'桌面',theme:desktopTheme()});
+it('特殊皮肤组件页只分享组件字段，照片、模板和桌面范围与常规桌面共用选择',()=>{
+ const photo='widget:photo#a1', anniversary='widget:anniversary#b2', custom='widget:custom:t1#c3';
+ const item=(id:string)=>({id,page:0,col:0,row:0});
+ const card={anniversaryId:'a',style:'paper',showAvatars:'true'};
+ const page={
+  launcherLayouts:{
+   portrait:{items:[{...item(photo),secret:'secret'},item(custom),item('capp:secret'),item('chat')]},
+   landscape:{items:[item(custom),item(anniversary)]},
+  },
+  launcherRemovedWidgets:['widget:clock','capp:secret'], launcherMusicVisible:false,
+  launcherWidgetInstances:{
+   [photo]:{config:{image:'blobref:nested',extra:'secret'},private:'secret'},
+   [anniversary]:{config:{...card,image:'blobref:anniversary'}},
+   [custom]:{config:{charId:'c2',wallpaper:'secret'}},
+   'capp:secret':{config:{image:'blobref:secret'}},
+  },
+  homeWidgetPage:{wallpaper:'secret'},launcherCustomWidgets:[template('secret')],launcherAppOrder:['secret'],
+ };
+ const value={...desktopPack(),theme:{...desktopTheme(),homeWidgetPage:page}};
+ const selected=(selection:Record<string,boolean>)=>selectBeautyShareContents(value,selection).theme.homeWidgetPage;
+ expect(beautyShareContents(value).find(x=>x.key==='photos')!.label).toContain('3 张');
+ expect(selected({})).toEqual({
+  launcherLayouts:{portrait:{items:[item(photo),item(custom)]},landscape:{items:[item(custom),item(anniversary)]}},
+  launcherRemovedWidgets:['widget:clock'],launcherMusicVisible:false,
+  launcherWidgetInstances:{[photo]:{config:{}},[anniversary]:{config:card},[custom]:{config:{charId:'c2'}}},
+ });
+ const noTemplates=selected({templates:false,photos:true});
+ expect(noTemplates.launcherLayouts).toEqual({portrait:{items:[item(photo)]},landscape:{items:[item(anniversary)]}});
+ expect(noTemplates.launcherWidgetInstances).toEqual({
+  [photo]:{config:{image:'blobref:nested'}},[anniversary]:{config:{...card,image:'blobref:anniversary'}},
+ });
+ expect(selected({desktop:false,photos:true})).toBeUndefined();
+ const localPage={launcherMusicVisible:true};
+ expect(mergeAppliedTheme(value.theme,{homeWidgetPage:localPage},{desktop:false}).homeWidgetPage).toEqual(localPage);
+ expect(mergeAppliedTheme(desktopTheme(),{homeWidgetPage:localPage}).homeWidgetPage).toEqual(localPage);
+ expect(mergeAppliedTheme(value.theme,{},{photos:false}).homeWidgetPage).toEqual(selected({}));
+ expect(page.launcherWidgetInstances[photo].config.image).toBe('blobref:nested');
+});
 it('lists the desktop widget parts and marks photos as opt-in',()=>{
  const contents=beautyShareContents(desktopPack());
  expect(contents.map(x=>x.key)).toEqual(['theme','desktop','templates','widgetCss','photos']);

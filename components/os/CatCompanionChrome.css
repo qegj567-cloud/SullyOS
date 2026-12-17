@@ -60,14 +60,14 @@
 .cat-ear-tools { position:absolute; left:3.8%; top:19%; display:flex; flex-direction:column; gap:.75vh; animation:cat-tools-in 440ms 80ms ease-out both; }
 .cat-ear-tools button { position:relative; display:flex; width:clamp(62px,15vw,94px); align-items:center; gap:9%; padding:1.05vh 2.1vw 1.05vh 2.4vw; color:rgba(232,220,245,.82); background:rgba(12,9,17,.7); border:1px solid rgba(166,107,224,.34); border-left:3px solid var(--cat-purple); clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%); }
 .cat-ear-tools button:first-child::before { content:""; position:absolute; left:10%; top:-8px; width:13px; height:10px; background:#241334; clip-path:polygon(0 0,100% 58%,28% 100%); }
-.cat-ear-tools svg { width:clamp(15px,3.3vw,22px); height:clamp(15px,3.3vw,22px); color:var(--cat-eye); }
+.cat-ear-tools :is(svg,img.home-shortcut-icon) { width:clamp(15px,3.3vw,22px); height:clamp(15px,3.3vw,22px); color:var(--cat-eye); }
 .cat-ear-tools span { font-size:clamp(9px,1.6vw,12px); font-weight:700; letter-spacing:.1em; }
 
 .cat-paw-rail { position:absolute; right:3.5%; top:25%; display:flex; flex-direction:column; gap:1.3vh; animation:cat-paws-in 450ms 100ms cubic-bezier(.2,.8,.2,1) both; }
 .cat-paw-rail button { position:relative; display:grid; width:clamp(52px,12.8vw,80px); aspect-ratio:1; place-items:center; color:rgba(232,220,245,.9); background:rgba(11,8,15,.77); border:1px solid rgba(166,107,224,.48); border-radius:44% 44% 50% 50%; box-shadow:0 10px 24px rgba(0,0,0,.28),inset 0 0 20px rgba(113,55,166,.12); }
 .cat-paw-rail button::before,.cat-paw-rail button::after { content:""; position:absolute; top:-9%; width:31%; height:28%; border-radius:50%; background:#171020; border:1px solid rgba(166,107,224,.38); }
 .cat-paw-rail button::before { left:14%; }.cat-paw-rail button::after { right:14%; }
-.cat-paw-rail svg { width:31%; height:31%; color:var(--cat-eye); }
+.cat-paw-rail :is(svg,img.home-shortcut-icon) { width:31%; height:31%; color:var(--cat-eye); }
 .cat-paw-rail strong { margin-top:-12%; font-size:clamp(8px,1.45vw,11px); letter-spacing:.08em; }
 .cat-paw-number { position:absolute; left:-8%; top:8%; color:rgba(232,220,245,.34); font:italic 700 clamp(7px,1.2vw,9px)/1 Georgia,serif; }
 
@@ -88,7 +88,7 @@
 .cat-paw-dock::before { content:""; position:absolute; left:6%; right:6%; top:0; height:1px; background:linear-gradient(90deg,transparent,var(--cat-purple),var(--cat-eye),var(--cat-purple),transparent); }
 .cat-dock-side { display:grid; grid-template-columns:repeat(2,1fr); }
 .cat-dock-side button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.65vh; color:rgba(232,220,245,.72); }
-.cat-dock-side svg { width:clamp(18px,4vw,27px); height:clamp(18px,4vw,27px); }.cat-dock-side span { font-size:clamp(8px,1.45vw,11px); font-weight:700; letter-spacing:.1em; }
+.cat-dock-side :is(svg,img.home-shortcut-icon) { width:clamp(18px,4vw,27px); height:clamp(18px,4vw,27px); }.cat-dock-side span { font-size:clamp(8px,1.45vw,11px); font-weight:700; letter-spacing:.1em; }
 .cat-menu-paw { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; color:var(--cat-eye); }
 .cat-menu-paw > span { position:relative; display:grid; width:clamp(58px,14vw,88px); aspect-ratio:1; translate:0 -24%; place-items:center; color:#130e19; background:linear-gradient(145deg,#d5ff99,#94d83e); border:4px solid #08070d; border-radius:44% 44% 50% 50%; box-shadow:0 0 0 1px rgba(185,243,106,.48),0 12px 28px rgba(0,0,0,.42),0 0 24px rgba(185,243,106,.12); }
 .cat-menu-paw > span::before,.cat-menu-paw > span::after { content:""; position:absolute; top:-16%; width:31%; height:29%; border-radius:50%; background:#b9f36a; border:4px solid #08070d; }

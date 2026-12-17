@@ -47,6 +47,7 @@ it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终�
         expect(actor.querySelector('.pet-balloon.from-right.below')).toBeTruthy();
         send('pointermove',15,160);
         expect(host.querySelector('.pet-edge-hint')).toBeTruthy();
+        expect(commits).not.toHaveBeenCalled();
         send('pointerup',140,185);
         expect(actor.style.transform).toBe('');
         expect(host.querySelector('.pet-edge-hint')).toBeNull();

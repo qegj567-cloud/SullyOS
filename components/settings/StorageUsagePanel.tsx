@@ -17,7 +17,8 @@ import {
     type StorageBreakdown,
     type BreakdownProgress,
 } from '../../utils/storageStats';
-import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
+import { optimizeReadMessage, optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
+import { isLargeValueReadError } from '../../utils/indexedDbRead';
 import { trackEvent } from '../../utils/analytics';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBackup';
@@ -62,7 +63,7 @@ type PersistAttempt = 'none' | 'granted' | 'denied';
  * 把优化结果讲成人话。三笔账分开说：清掉没人用的图片和转格式是当场就省下的，合并重复
  * 多出来的那几份要等下一次点优化才清（合并只改引用、不删图，见 utils/storageOptimize.ts 文件头）。
  */
-function describeOptimizeResult(r: OptimizeResult): string {
+export function describeOptimizeResult(r: OptimizeResult): string {
     const parts: string[] = [];
     if (r.orphansDeleted > 0) {
         parts.push(`清理了 ${r.orphansDeleted} 张没有任何地方在用的图片${r.orphanBytesFreed > 0 ? `，释放约 ${formatBytes(r.orphanBytesFreed)}` : ''}`);
@@ -89,17 +90,13 @@ function describeOptimizeResult(r: OptimizeResult): string {
     const vectorNote = orphanNote
         + (r.vectorError ? `记忆数据压缩这一步没做完：${r.vectorError}。再点一次可以接着处理。` : '')
         + (r.linkError ? `记忆连接这一步没做完：${r.linkError}。再点一次可以继续。` : '');
-    if (parts.length === 0) {
-        if (r.failed > 0) return `有 ${r.failed} 张图片转换失败（已保留原样），其余没有需要优化的。${vectorNote}`;
-        if (vectorNote) return `没有需要优化的图片。${vectorNote}`;
-        return r.scanUnavailable
-            ? '没有需要优化的图片。这次没能检查重复图片，换个环境再试试。'
-            : '没有需要优化的，存储已是最省形态。';
-    }
-    let text = `${parts.join('；')}。`;
-    if (r.failed > 0) text += `另有 ${r.failed} 张转换失败，已保留原样。`;
-    if (r.scanUnavailable) text += '这次没能检查重复图片，换个环境再试试。';
-    return text + vectorNote + reloadNote;
+    const readNote = r.unreadableRows > 0
+        ? `有 ${r.unreadableRows} 条本地记录重试后仍读不到，已跳过相关处理。请保留应用数据，重新打开后再试。`
+        : '';
+    const scanNote = r.scanUnavailable ? '这次未能完成重复图片检查，已跳过合并。' : '';
+    const failureNote = r.failed > 0 ? `有 ${r.failed} 张图片转换失败，已保留原样。` : '';
+    const completed = parts.length ? `${parts.join('；')}。` : '';
+    return completed + failureNote + readNote + scanNote + vectorNote + reloadNote || '没有需要优化的，存储已是最省形态。';
 }
 
 /** 自动备份这一行：关着、还没成功过，或上次成功的时间。 */
@@ -196,7 +193,11 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             setBreakdown(null);
             await refreshOverview();
         } catch (error) {
-            if (aliveRef.current) setOptimizeError(error instanceof Error ? error.message : String(error));
+            if (!aliveRef.current) return;
+            const retry = IS_IOS_PACKAGE ? '请重新打开 App 后重试。' : '请关闭其他糯米机页面后重试。';
+            setOptimizeError(isLargeValueReadError(error)
+                ? `部分本机数据读不出来，优化已停止。${retry}如果仍然失败，请先到「备份与恢复」尝试导出，暂时不要清理本机数据。`
+                : optimizeReadMessage(error));
         } finally {
             if (aliveRef.current) { setOptimizing(false); setOptimizeProgress(null); }
         }
@@ -343,7 +344,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                         {optimizing ? '优化中…' : '一键优化'}
                     </button>
                 </div>
-                <p className={`mt-1.5 text-[10px] leading-relaxed ${optimizeError ? 'text-rose-500' : 'text-slate-400'}`}>
+                <p className={`mt-1.5 text-[10px] leading-relaxed ${optimizeError ? 'text-rose-500' : optimizeResult?.unreadableRows ? 'text-amber-700' : 'text-slate-400'}`}>
                     {optimizing
                         ? (optimizeProgress
                             ? `正在处理：${optimizeProgress.label}${optimizeProgress.total > 0 ? `（${optimizeProgress.done}/${optimizeProgress.total}）` : ''}…`

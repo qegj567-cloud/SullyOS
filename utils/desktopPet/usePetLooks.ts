@@ -9,13 +9,18 @@ function needsSullyLook(char:CharacterProfile){
 
 // Only the immutable built-in artwork is shared. Never store a character or
 // any user edits in the shared promise or write the default to a user space.
-let pending:Promise<VectorPetStudioSlot> | undefined;
-let builtin:VectorPetStudioSlot | undefined;
-async function prepare(){
+let liveLook:VectorPetStudioSlot | undefined;
+let preview:VectorPetStudioSlot | undefined;
+let pendingPreview:Promise<VectorPetStudioSlot> | undefined;
+async function prepare(liveOnly:boolean){
     const runtime=await loadPetRuntime();
-    const project=runtime.createSullyProject();
-    const img=await runtime.exportPetThumbnail(project);
-    return {project,img,updatedAt:0};
+    const look=liveLook??={project:runtime.createSullyProject(),updatedAt:0};
+    // The overlay draws the live rig directly. A later roster preview must
+    // not replace its slot and cause PetFigure to mount the rig again.
+    if(liveOnly)return look;
+    return pendingPreview??=runtime.exportPetThumbnail(look.project)
+        .then(img=>(preview={...look,img}))
+        .catch(error=>{pendingPreview=undefined;throw error;});
 }
 
 export function withPetLook(char:CharacterProfile,look:VectorPetStudioSlot){
@@ -23,19 +28,16 @@ export function withPetLook(char:CharacterProfile,look:VectorPetStudioSlot){
     return {...char,chibiStudio:{...char.chibiStudio,vectorPet:look}};
 }
 
-export function usePetLooks(people:CharacterProfile[]){
-    const needsDefault=people.some(needsSullyLook);
-    const [look,setLook]=useState<VectorPetStudioSlot|null|undefined>(builtin);
+export function usePetLooks(people:CharacterProfile[],{liveOnly=false,stillIds}:{liveOnly?:boolean;stillIds?:readonly string[]}={}){
+    const needsDefault=!stillIds?.includes(BUILTIN_SULLY_ID) && people.some(needsSullyLook);
+    const [look,setLook]=useState<VectorPetStudioSlot|null|undefined>(preview ?? (liveOnly?liveLook:undefined));
+    const ready=Boolean(look && (liveOnly || look.img));
     useEffect(()=>{
-        if(!needsDefault)return;
+        if(!needsDefault || ready)return;
         let live=true;
-        pending??=prepare().then(value=>(builtin=value)).catch(error=>{
-            pending=undefined;
-            throw error;
-        });
-        void pending.then(value=>{if(live)setLook(value);},()=>{if(live)setLook(null);});
+        void prepare(liveOnly).then(value=>{if(live)setLook(value);},()=>{if(live)setLook(null);});
         return ()=>{live=false;};
-    },[needsDefault]);
+    },[needsDefault,liveOnly,ready]);
     const characters=useMemo(()=>needsDefault && look?people.map(c=>withPetLook(c,look)):people,[people,look,needsDefault]);
     return {characters,loading:needsDefault && look===undefined};
 }

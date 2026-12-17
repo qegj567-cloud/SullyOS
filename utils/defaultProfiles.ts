@@ -9,6 +9,13 @@ export const DEFAULT_CHARACTER_NAME = '新角色';
 /** 新用户的默认名字。它会以「称呼：xxx」进提示词，所以用中文实际值而不是留空。 */
 export const DEFAULT_USER_NAME = '用户';
 
+// 未编辑过档案时，屏幕上的用户和第一次通过其他入口写入的资料共用默认值。简介会发给模型，初始留空。
+export const defaultUserProfile = {
+    name: DEFAULT_USER_NAME,
+    avatar: generateAvatar(DEFAULT_USER_NAME),
+    bio: ''
+};
+
 /** 旧版用户资料的默认名字。 */
 export const LEGACY_DEFAULT_USER_NAME = 'User';
 

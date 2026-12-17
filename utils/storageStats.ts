@@ -437,8 +437,8 @@ export async function measureStoreUsage(
             let part = parts.get(category);
             if (!part) { part = { bytes: 0, sampled: 0, binaryBytes: {} }; parts.set(category, part); }
             const row = cursor.value;
-            const pet = storeName === 'characters' && row.chibiStudio?.vectorPet;
-            // The project is embedded in the character. Split its bytes without
+            const pet = (storeName === 'characters' || storeName === 'user_profile') && row.chibiStudio?.vectorPet;
+            // The project is embedded in its owner. Split its bytes without
             // counting a second row or serializing the uploaded artwork twice.
             const m = measureValue(pet ? { ...row, chibiStudio: { ...row.chibiStudio, vectorPet: null } } : row);
             if (pet) {

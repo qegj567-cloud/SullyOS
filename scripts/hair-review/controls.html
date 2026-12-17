@@ -1,0 +1,44 @@
+<div id="review-top">
+  <div class="review-brand"><svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="7" r="3.6"/><circle cx="6" cy="21" r="3.6"/><path d="m9 9 15 13M9 19 24 6M20 2v5m-2.5-2.5h5"/></svg>发型工作台</div>
+  <button id="review-open" aria-label="选择发型">发型库</button>
+  <span id="review-status" role="status">载入默认发型…</span>
+  <button id="review-diff">查看改动</button>
+  <button id="review-save" class="primary" disabled><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v4q0 1 1 1h12q1 0 1-1v-4"/></svg>保存调整</button>
+</div>
+<section id="review-catalog" aria-label="默认发型">
+  <div class="review-heading"><h2>默认发型</h2><span id="review-count"></span><button id="review-close" aria-label="关闭发型库">×</button></div>
+  <input type="search" id="review-search" aria-label="搜索编号或发型名" placeholder="搜索编号或发型名" autocomplete="off">
+  <div class="review-filter"><button id="review-all" aria-pressed="true">全部</button><button id="review-edited" aria-pressed="false">已调整</button></div>
+  <div id="review-grid"></div>
+</section>
+<div id="review-current">
+  <button id="review-prev" aria-label="上一套">‹</button>
+  <span id="review-number"></span>
+  <input aria-label="当前发型名称" id="review-name" maxlength="36" spellcheck="false">
+  <button id="review-next" aria-label="下一套">›</button>
+  <div class="review-switch"><button id="review-face" aria-pressed="true">近看</button><button id="review-full" aria-pressed="false">全身</button></div>
+  <button id="review-compare" title="按住查看原本的组合">按住看原版</button>
+</div>
+<div id="review-summary"><div id="review-parts"></div><p id="review-note"></p></div>
+<div id="review-tools">
+  <button data-panel="styles" aria-pressed="true">款式</button>
+  <button data-panel="adjust">微调</button>
+  <button data-panel="layers">发片</button>
+  <button data-panel="library">单片库</button>
+</div>
+<div id="review-style-head">
+  <div id="review-mode" role="group" aria-label="点击款式时">
+    <button id="review-replace" aria-pressed="true" title="连同叠加发片一起换下">替换</button>
+    <button id="review-stack" aria-pressed="false" title="保留当前造型，添加所选款式的发片">＋ 叠加</button>
+  </div>
+</div>
+<p id="review-stack-tip" hidden>点款式继续叠加，去「发片」单独调整。</p>
+<div id="review-layers" hidden>
+  <h3>叠加发片 · 点名称微调</h3>
+  <div id="review-layer-list"></div>
+</div>
+<dialog id="review-deltas">
+  <div class="review-heading"><h2>调整记录</h2><button aria-label="关闭调整记录" id="review-cancel">×</button></div>
+  <p>保存会记录所有改过的组合和发片细节，保存在这台电脑上。原始预设保持不变。</p>
+  <div id="review-list"></div>
+</dialog>

@@ -11,6 +11,7 @@ import { generateSlotTheater } from '../../utils/theaterGenerator';
 import { roomLaunch } from '../../utils/roomLaunch';
 import TheaterPlayer from '../schedule/TheaterPlayer';
 import AppIcon from './AppIcon';
+import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
 import { useBlobRefUrl, putImageBlob } from '../../utils/blobRef';
 import { processImageToBlob } from '../../utils/file';
@@ -259,7 +260,7 @@ const BackDecor = React.memo(() => (
 
 // ─── 舞台家具（贴纸，逐件 memo；可点击 = 小屋同款就地交互）─────────
 const StageItem = React.memo<{ item: RoomItem; onTap: (item: RoomItem) => void }>(({ item, onTap }) => (
-    <div className="absolute select-none cursor-pointer active:opacity-90"
+    <div data-home-gesture="" className="absolute select-none cursor-pointer active:opacity-90"
         onClick={(e) => { e.stopPropagation(); onTap(item); }}
         style={{
             left: `${item.x}%`, top: `${item.y}%`,
@@ -461,7 +462,7 @@ const Actor = React.memo<{
         const bubbleIsChat = !pokeText && unread > 0;
 
         return (
-            <div onClick={poke}
+            <div data-home-gesture="" onClick={poke}
                 className="absolute cursor-pointer"
                 style={{
                     left: `${pos.x}%`, top: `${pos.y}%`, width: '104px',
@@ -645,10 +646,12 @@ const DayScroll = React.memo<{ slots: { time: string; text: string; passed: bool
 ));
 
 // ─── 右侧世界之门：家园 / 彼方 / 梦境——细线胶囊，跟随界面风格 + ◆连饰 ───
-const WorldPortals = React.memo<{ onHome: () => void; onKanata: () => void; onDream: () => void }>(({ onHome, onKanata, onDream }) => {
+const WorldPortals = React.memo<{ onHome: () => void; onDream: () => void }>(({ onHome, onDream }) => {
+    const shortcut = useHomeShortcuts();
+    const kanata = shortcut('tamagotchi-world-vr', AppID.VRWorld);
     const portals = [
         { key: 'home', label: '家园', en: 'HOME', icon: ICON.door, onClick: onHome },
-        { key: 'kanata', label: '彼方', en: 'KANATA', icon: <Icons.VRWorld className="w-full h-full" />, onClick: onKanata },
+        { key: 'kanata', label: kanata.app.name, en: kanata.replaced ? 'APP' : 'KANATA', icon: kanata.replaced ? kanata.icon : <Icons.VRWorld className="w-full h-full" /> },
         { key: 'dream', label: '梦境', en: 'DREAM', icon: ICON.moon, onClick: onDream },
     ];
     return (
@@ -662,12 +665,12 @@ const WorldPortals = React.memo<{ onHome: () => void; onKanata: () => void; onDr
                             <span style={{ width: 1, height: 7, background: PAL.frameSoft }} />
                         </div>
                     )}
-                    <button onClick={p.onClick}
+                    <button {...(p.key === 'kanata' ? kanata.props : {onClick:p.onClick})} title={p.label}
                         className="relative w-[3.1rem] py-2.5 rounded-full flex flex-col items-center gap-1 active:scale-95 transition-transform"
                         style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 4px 12px var(--tg-glow25)' }}>
                         <span className="absolute inset-[3px] rounded-full pointer-events-none" style={{ border: '1px solid var(--tg-frame-a22)' }} />
                         <span className="w-[17px] h-[17px]" style={{ color: PAL.frame }}>{p.icon}</span>
-                        <span className="text-[10px] leading-none" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{p.label}</span>
+                        <span className="max-w-full truncate text-[10px] leading-tight" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{p.label}</span>
                         <span className="text-[5.5px] font-bold leading-none" style={{ fontFamily: FONT_PX, color: PAL.fade, letterSpacing: '0.16em' }}>{p.en}</span>
                     </button>
                 </React.Fragment>
@@ -761,18 +764,18 @@ const ICON = {
 };
 
 // 高级细线 dock 键（参考稿）：线描图标 + 中文 + 英文小标，无底色块——贵在克制
-const DockBtn: React.FC<{ glyph: React.ReactNode; cn: string; en: string; badge?: number; onClick: () => void }> = ({ glyph, cn, en, badge = 0, onClick }) => (
-    <button onClick={onClick} className="relative flex flex-col items-center gap-1 w-[3.4rem] active:scale-90 transition-transform">
-        <div className="relative w-6 h-6" style={{ color: PAL.frame }}>
-            {glyph}
-            {badge > 0 && (
+const DockBtn: React.FC<{ item: HomeShortcut; glyph: React.ReactNode; cn: string; en: string; unread: number }> = ({ item, glyph, cn, en, unread }) => (
+    <button {...item.props} className="relative flex flex-col items-center gap-1 w-[3.4rem] active:scale-90 transition-transform">
+        <div className="relative w-6 h-6 text-[1.5rem]" style={{ color: PAL.frame }}>
+            {item.replaced ? item.icon : glyph}
+            {item.id===AppID.Chat && unread > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-0.5 rounded-full flex items-center justify-center text-[8px] font-bold text-white"
-                    style={{ background: PAL.hot, border: `1px solid ${PAL.cardHi}` }}>{badge > 99 ? '99' : badge}</span>
+                    style={{ background: PAL.hot, border: `1px solid ${PAL.cardHi}` }}>{unread > 99 ? '99' : unread}</span>
             )}
         </div>
-        <div className="flex flex-col items-center leading-none gap-[3px]">
-            <span className="text-[11px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{cn}</span>
-            <span className="text-[6px] font-bold" style={{ fontFamily: FONT_PX, color: PAL.fade, letterSpacing: '0.16em' }}>{en}</span>
+        <div className="flex max-w-full flex-col items-center leading-none gap-[3px]">
+            <span className="max-w-full truncate text-[11px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{item.replaced ? item.app.name : cn}</span>
+            <span className="max-w-full truncate text-[6px] font-bold" style={{ fontFamily: FONT_PX, color: PAL.fade, letterSpacing: '0.16em' }}>{item.replaced ? item.app.icon.toUpperCase() : en}</span>
         </div>
     </button>
 );
@@ -780,6 +783,8 @@ const DockBtn: React.FC<{ glyph: React.ReactNode; cn: string; en: string; badge?
 // ─── 主组件 ───────────────────────────────────────────────────
 const TamagotchiHome: React.FC = () => {
     const { openApp, characters, activeCharacterId, setActiveCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp, addToast, userProfile, apiConfig } = useOS();
+    const shortcut = useHomeShortcuts();
+    const call = shortcut('tamagotchi-call', AppID.Call);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const char: CharacterProfile | null = useMemo(
         () => characters.find(c => c.id === activeCharacterId) || characters[0] || null,
@@ -1025,7 +1030,6 @@ const TamagotchiHome: React.FC = () => {
     const openChat = useCallback(() => openApp(AppID.Chat), [openApp]);
     // 世界化入口：带意图打开小屋 App（RoomApp 挂载时消费，落到对应分区 / 开梦境）
     const openHomeland = useCallback(() => { roomLaunch.request({ tab: 'worldHome' }); openApp(AppID.Room); }, [openApp]);
-    const openKanata = useCallback(() => openApp(AppID.VRWorld), [openApp]);
     const openDream = useCallback(() => { if (char) { roomLaunch.request({ charId: char.id, openDream: true }); openApp(AppID.Room); } }, [char, openApp]);
     const switchChar = useCallback(() => {
         if (characters.length < 2 || !char) return;
@@ -1054,8 +1058,10 @@ const TamagotchiHome: React.FC = () => {
         [devDebugVisible]
     );
 
+    const overlayOpen = drawerOpen || paletteOpen || scrollOpen || phoneOpen || theater;
     return (
         <div className="h-full w-full relative z-10 overflow-hidden select-none"
+            data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}
             style={{ ...rootVars, color: PAL.ink, fontFamily: FONT_CN }}>
             {/* 本皮肤专用 keyframes（只碰 transform/opacity） */}
             <style>{`
@@ -1099,12 +1105,14 @@ const TamagotchiHome: React.FC = () => {
                             <span className="w-4 h-4">{ICON.palette}</span>
                         </button>
                         {/* 通话圆钮（聊天入口已经够多：dock/气泡卡/地板手机，这颗给打电话） */}
-                        <button onClick={() => openApp(AppID.Call)} aria-label="通话"
+                        <button {...call.props} aria-label={call.replaced ? call.app.name : '通话'}
                             className="relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                             style={{ background: PAL.cardHi, border: `1.5px solid ${PAL.frame}`, color: PAL.grape }}>
+                            {call.replaced ? <span className="text-[17px]">{call.icon}</span> :
                             <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2z" />
-                            </svg>
+                            </svg>}
+                            {call.id===AppID.Chat && charUnread>0 && <span className="absolute right-0 top-0 h-2 w-2 rounded-full" style={{background:PAL.hot}}/>}
                         </button>
                     </div>
                 ) : (
@@ -1205,7 +1213,7 @@ const TamagotchiHome: React.FC = () => {
                     {scrollOpen && <DayScroll slots={scrollSlots} onPeek={runTheater} onClose={() => setScrollOpen(false)} />}
 
                     {/* 右侧世界之门：家园 / 像素家园 / 梦境 */}
-                    <WorldPortals onHome={openHomeland} onKanata={openKanata} onDream={openDream} />
+                    <WorldPortals onHome={openHomeland} onDream={openDream} />
 
                     {/* 地板上的 ta 的手机（未读会亮；点开小弹窗，一键去回） */}
                     <FloorPhone unread={charUnread} open={phoneOpen} msgs={stat.recent}
@@ -1225,13 +1233,13 @@ const TamagotchiHome: React.FC = () => {
                     )}
 
                     {/* ===== 五键 dock（高级细线双语版，参考稿）：约会 / 聊天 / 全部(星徽) / 记忆 / 设置 ===== */}
-                    <div className="absolute inset-x-4 z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
+                    <div data-pet-ledge="" className="absolute inset-x-4 z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
                         <div className="relative rounded-[1.7rem] px-4 pt-2.5 pb-2 flex items-end justify-between"
                             style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 8px 22px var(--tg-glow35)' }}>
                             <div className="absolute inset-[4px] rounded-[1.45rem] pointer-events-none" style={{ border: '1px solid var(--tg-frame-a22)' }} />
                             <Sparkles items={[[7, 14, 7, PAL.frame, 0.6], [93, 18, 7, PAL.frame, 0.55], [50, -8, 8, PAL.frame, 0.8, true]]} />
-                            <DockBtn glyph={DOCK_GLYPHS.heart} cn="约会" en="DATE" onClick={() => openApp(AppID.Date)} />
-                            <DockBtn glyph={DOCK_GLYPHS.neural} cn="神经链接" en="LINK" onClick={() => openApp(AppID.Character)} />
+                            <DockBtn item={shortcut('tamagotchi-dock-date',AppID.Date)} glyph={DOCK_GLYPHS.heart} cn="约会" en="DATE" unread={charUnread} />
+                            <DockBtn item={shortcut('tamagotchi-dock-character',AppID.Character)} glyph={DOCK_GLYPHS.neural} cn="神经链接" en="LINK" unread={charUnread} />
                             {/* 中央星徽：点开全部应用抽屉 */}
                             <button onClick={() => setDrawerOpen(true)} className="relative flex flex-col items-center gap-1 -mt-8 active:scale-95 transition-transform">
                                 <div className="relative w-[3.7rem] h-[3.7rem] rounded-full flex items-center justify-center"
@@ -1245,8 +1253,8 @@ const TamagotchiHome: React.FC = () => {
                                     <span className="text-[6px] font-bold" style={{ fontFamily: FONT_PX, color: PAL.fade, letterSpacing: '0.16em' }}>ALL</span>
                                 </div>
                             </button>
-                            <DockBtn glyph={DOCK_GLYPHS.album} cn="记忆" en="MEMORY" onClick={() => openApp(AppID.MemoryPalace)} />
-                            <DockBtn glyph={DOCK_GLYPHS.gear} cn="设置" en="SETTING" onClick={() => openApp(AppID.Settings)} />
+                            <DockBtn item={shortcut('tamagotchi-dock-memory_palace',AppID.MemoryPalace)} glyph={DOCK_GLYPHS.album} cn="记忆" en="MEMORY" unread={charUnread} />
+                            <DockBtn item={shortcut('tamagotchi-dock-settings',AppID.Settings)} glyph={DOCK_GLYPHS.gear} cn="设置" en="SETTING" unread={charUnread} />
                         </div>
                     </div>
                 </>

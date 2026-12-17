@@ -1,5 +1,15 @@
 import {svg} from './geometry.js';
 
+// Use screen pixels so the touch threshold is independent of zoom.
+export function dragPoint(drag,event,stacked=false){
+  const {clientX:x,clientY:y}=event;
+  if(!drag.moved && (event.pointerType==='touch' || stacked)){
+    if(Math.hypot(x-drag.clientStart[0],y-drag.clientStart[1])<4)return null;
+    drag.moved=true;
+  }
+  return new DOMPoint(x,y);
+}
+
 // Work in screen pixels so the capture distance stays small at every zoom level.
 export function alignmentGuides(stage){
   const layer=svg('g',{'data-alignment-guides':'','aria-hidden':'true','pointer-events':'none'});

@@ -10,7 +10,7 @@ export function petInteraction(stage,feedback,enabled){
     if(!enabled())return;
     if(!event.isPrimary){cancel();feedback.rest();return;}
     if(event.button!==0 || !event.target.closest('[data-preview-character]'))return;
-    const head=Boolean(event.target.closest('[data-category="fronthair"],[data-category="earhair"],[data-category="back1"],[data-category="back2"],[data-piece="head"],[data-figure-part$=":head"],[data-eye],[data-category="mouth"]'));
+    const head=Boolean(event.target.closest('[data-category="fronthair"],[data-category="earhair"],[data-category="back1"],[data-category="back2"],[data-category="tuft"],[data-piece="head"],[data-figure-part$=":head"],[data-eye],[data-category="mouth"]'));
     touch={id:event.pointerId,x:event.clientX,y:event.clientY,head,mode:'press',dir:0,lastX:event.clientX,turnX:event.clientX};
     feedback.play('press');stage.setPointerCapture(event.pointerId);
   },true);
