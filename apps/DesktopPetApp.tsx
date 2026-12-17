@@ -1,4 +1,5 @@
 import {usePetLooks} from '../utils/desktopPet/usePetLooks';
+import {BUILTIN_SULLY_ID} from '../utils/sullyIdentity';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
 import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
@@ -66,6 +67,26 @@ const tabs = [
 
 type Page = (typeof tabs)[number][0];
 
+const NO_CHARACTERS: CharacterProfile[] = [];
+
+// The default project is ready before its PNG. Keep the live slot stable
+// when the static portraits arrive so PetFigure won't rebuild the rig.
+function useAppPetLooks(people: CharacterProfile[], state: PetState | null, showRoster: boolean) {
+    const preset = React.useMemo(() => people.filter(c => c.id === BUILTIN_SULLY_ID), [people]);
+    const ids = state?.active;
+    const active = ids?.includes(BUILTIN_SULLY_ID);
+    // With no valid attendance, the stage shows the first character.
+    const fallback = React.useMemo(() => !!ids && people[0]?.id === BUILTIN_SULLY_ID &&
+        !ids.some(id => people.some(c => c.id === id)), [people, ids]);
+    const live = usePetLooks(active || fallback || showRoster ? preset : NO_CHARACTERS, {liveOnly: true});
+    const previews = usePetLooks((active || showRoster) && !live.loading ? preset : NO_CHARACTERS);
+    const performer = live.characters[0], preview = previews.characters[0];
+    const member = preview?.chibiStudio?.vectorPet?.img ? preview : performer;
+    const characters = React.useMemo(() => member && member !== preset[0]
+        ? people.map(c => c === preset[0] ? member : c) : people, [member, people, preset]);
+    return {characters, performer, loadingLook: live.loading && (active || fallback)};
+}
+
 const STAGE_TRICKS: ReadonlyArray<{id: Motion; label: string}> = [
     {id: 'wave', label: '打招呼'},
     {id: 'cheer', label: '撒花'},
@@ -128,9 +149,11 @@ const THEMES: ReadonlyArray<{id: PetTheme; label: string}> = [
 
 export default function DesktopPetApp() {
     const os = useOS();
-    const {characters,loading:loadingLook}=usePetLooks(os.characters);
     const {state, error} = usePets();
     const [page, setPage] = useState<Page>('stage');
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const browsing=page==='travel'||page==='journal';
+    const {characters,performer,loadingLook} = useAppPetLooks(os.characters, state, pickerOpen || browsing);
     const [openPacking, setOpenPacking] = useState(false);
     const outing = useRef<HTMLElement>(null);
     React.useLayoutEffect(() => {
@@ -168,7 +191,6 @@ export default function DesktopPetApp() {
     </Suspense>;
     const [busy, setBusy] = useState(false);
     const [switchingLook,setSwitchingLook]=useState(false);
-    const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerSlot, setPickerSlot] = useState<number | null>(null);
     const [outfitOpen, setOutfitOpen] = useState(false);
     const [stageMenu, setStageMenu] = useState('');
@@ -266,11 +288,11 @@ export default function DesktopPetApp() {
     const primary=primaryPet(active.map(c=>c.id),state.primaryId);
     const cared=active.find(c=>c.id===primary);
     const pet=cared&&state.pets[cared.id];
-    const browsing=page==='travel'||page==='journal';
     const resting=browsing?characters.filter(c=>state.pets[c.id]&&!state.active.includes(c.id)):[];
     const reader=browsing && visiting && characters.find(c=>c.id===visiting&&state.pets[c.id]);
     const char=reader||cared||(browsing?resting[0]:characters[0]);
-    const showcaseList=(active.length?active:char?[char]:[]).map(c=>stagePet(c,state));
+    const onStage=(c:CharacterProfile)=>stagePet(performer?.chibiStudio?.vectorPet && performer.id===c.id ? performer : c,state);
+    const showcaseList=page==='stage'?(active.length?active:char?[char]:[]).map(onStage):[];
     const still=!!char && !!state.stillIds?.includes(char.id);
     async function switchLook(id:string,useStill:boolean){
         if(switchingLook || useStill===still)return;
@@ -365,7 +387,7 @@ export default function DesktopPetApp() {
                             <TideArt photo={photo} lights={state.glints!==false}/>
                             {showcaseList.length ? (
                                 <div className="pet-tide-actors" data-count={showcaseList.length} style={{'--stage-size':scalePx} as React.CSSProperties}>
-                                    {showcaseList.map(member => {
+                                    {showcaseList.map((member,index) => {
                                         const focused = member.id === char?.id;
                                         const sailing=state.pets[member.id]?.outing?.kind==='travel';
                                         const m = stageMotion.id === member.id ? stageMotion.motion : 'idle';
@@ -373,6 +395,7 @@ export default function DesktopPetApp() {
                                             <button
                                                 type="button"
                                                 key={member.id}
+                                                data-index={index}
                                                 className={'pet-tide-actor' + (focused ? ' is-focused' : '')}
                                                 aria-label={member.name+'的舞台动作'}
                                                 aria-expanded={focused && stageMenu===member.id}
@@ -443,7 +466,7 @@ export default function DesktopPetApp() {
                             <div className="pet-tide-lineup">
                                 <div className="pet-tide-slots">
                                     {[0,1,2].map(i=>{
-                                        const member=active[i] && showcaseList[i];
+                                        const member=active[i] && stagePet(active[i],state);
                                         return <TideSlot key={i} slot={i} member={member} focused={!!member && member.id===char?.id}
                                             onSelect={()=>{
                                                 if(!member){openPickerForSlot(i);return;}
@@ -481,7 +504,7 @@ export default function DesktopPetApp() {
                                     </svg>
                                     {pet.outing?.kind==='travel'&&<PaperSkiff part="sail"/>}
                                     <PetFigure
-                                        char={stagePet(cared,state)}
+                                        char={onStage(cared)}
                                         animate
                                         showEffects
                                         motion={stageMotion.id === cared.id ? stageMotion.motion : 'idle'}

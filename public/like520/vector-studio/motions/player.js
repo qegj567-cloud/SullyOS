@@ -71,9 +71,32 @@ function timeline(draw,period,once,done,preview,minFrameMs=32){
   return ()=>{unwatch();cancelAnimationFrame(timer);clearTimeout(stillTimer);};
 }
 
+// The rail and side poses are painted inside a clipped SVG. When changing
+// rigs, carry the last painted transform on the vector wrapper, separate
+// from both the actor's pointer offset and the lift's swinging host.
+function leaveDock(host,L,pose){
+  const vector=host.closest('.pet-vector');
+  if(!vector?.animate)return;
+  const edge=pose.screenEdge;
+  const origin=edge?[L.hip[0],edge.pivot]:L.neck;
+  const transformOrigin=origin.map(n=>n/472*100+'%').join(' ');
+  const transform=`translate(${(pose.x||0)/472*100}%, ${(pose.y||0)/472*100}%) rotate(${edge?.tilt||pose.head||0}deg)`;
+  // Match the travel area's pull-out, including on a scaled phone.
+  const timing={duration:135,easing:'ease-out'};
+  const slide=vector.animate([{transform,transformOrigin},{transform:'none',transformOrigin}],timing);
+  // The stage itself clips the sides. Hold the bottom cut on the stationary
+  // parent as the body rises, leaving room for hair and hats above the canvas.
+  const clip=!edge && vector.closest('.pet-figure')?.animate?.([
+    {clipPath:`inset(-100% -100% ${(1-pose.edge/472)*100}% -100%)`},
+    {clipPath:'inset(-100% -100% 0% -100%)'},
+  ],timing);
+  return ()=>{slide.cancel();if(clip)clip.cancel();};
+}
+
 // Move the HTML host on the compositor, independently of the outer pointer
 // transform. Only the occasional gesture needs a new articulated SVG pose.
-function floatingLoop(host,L,lift,draw,slot){
+function floatingLoop(host,L,lift,draw,actor,cancelExit){
+  const dragging=lift && actor.classList.contains('dragging');
   const pivot=lift?L.crown:[L.hip[0],L.ground];
   const origin=pivot.map(n=>n/472*100+'%').join(' ');
   const frames=Array.from({length:25},(_,i)=>{
@@ -88,7 +111,7 @@ function floatingLoop(host,L,lift,draw,slot){
   const animation=host.animate(frames,{duration:lift?1050:6400,iterations:Infinity});
   host.style.transformOrigin=origin;
   // Stagger the three companions' glances and blinks, never the pointer.
-  const delay=lift?0:slot*2100;
+  const delay=lift?0:(Number(actor.dataset.index)||0)*2100;
   let timer;
   function sample(){
     const ms=animation.currentTime || 0;
@@ -108,22 +131,51 @@ function floatingLoop(host,L,lift,draw,slot){
   const unwatch=watchPlayback(host,(visible,reduced)=>{
     clearTimeout(timer);
     if(!visible || reduced){
+      cancelExit();
       animation.pause();
-      if(reduced){animation.currentTime=0;draw(0,true);}
+      if(reduced){animation.currentTime=0;if(!dragging)draw(0,true);}
       return;
     }
     animation.play();
+    // During a live drag the compositor can swing one painted pose. Keep
+    // the articulated hand, foot and sweat updates for motion previews.
+    if(dragging)return;
     if(animation.currentTime)sample();
     else timer=setTimeout(sample,lift?80:delay+1408);
   });
   return ()=>{unwatch();clearTimeout(timer);animation.cancel();host.style.removeProperty('transform-origin');};
 }
 
+// A pet that started tucked has no articulated rig yet. Only build it
+// speculatively after a tap, off the live tree and in idle time.
+function prepareLift(model,rigs,stopPeek){
+  if(rigs.has(false) || typeof requestIdleCallback!=='function' || typeof cancelIdleCallback!=='function')return stopPeek;
+  let job,retried=false;
+  function prepare(deadline){
+    if(document.hidden)return;
+    // The tap often consumes most of its own frame. Try one more idle
+    // slot before leaving assembly to the first lift.
+    if(deadline.timeRemaining()<4){
+      if(!retried){retried=true;job=requestIdleCallback(prepare);}
+      return;
+    }
+    try{rigs.set(false,mountPuppet(document.createDocumentFragment(),model,false));}
+    catch{/* Some engines require a mounted SVG for path measurements. */}
+  }
+  job=requestIdleCallback(prepare);
+  return ()=>{cancelIdleCallback(job);stopPeek();};
+}
+
 export function singlePlayer(host,model,legacy){
   const rigs=new Map();
   let stop=()=>{},active=null,talking=false,previousLayers=[],lastPose=null;
+  let dockPose,endExit;
+  function cancelExit(){endExit?.();endExit=undefined;}
   function play(name,dir=1,onStride,onEnd,song){
     stop();stop=()=>{};previousLayers.forEach(layer=>layer.remove());previousLayers=[];
+    // A quick release can land before the 135ms pull-out finishes.
+    if(name!=='release')cancelExit();
+    const fromDock=dockPose;dockPose=undefined;
     const from=lastPose;lastPose=null;
     const dockShow=name.startsWith('dock:');
     if(dockShow)name=name.slice(5);
@@ -222,6 +274,7 @@ export function singlePlayer(host,model,legacy){
           if(root.dataset.ledge!==ledge)root.dataset.ledge=ledge;
         }else delete root.dataset.ledge;
         rig.apply(frame);
+        if(bottom || compact)dockPose=frame;
       };
     }
     if(dockShow && !sample)sample=t=>p.at(t,L);
@@ -253,6 +306,7 @@ export function singlePlayer(host,model,legacy){
         hands.setAttribute('opacity',String(reveal));
         for(const g of props)g.setAttribute('opacity',String(playing?reveal:0));
         rig.apply(frame);
+        dockPose=frame;
       }
       const finish=()=>{
         dockFrame(period);
@@ -283,16 +337,23 @@ export function singlePlayer(host,model,legacy){
       });
     }else{
       const held=host.hasAttribute('data-motion-loop')||['idle','lift','peek','hideChat','study','hang'].includes(p.id);
-      const actor=host.closest('.pet-at');
+      // Only the persistent app figures share floating idle playback. Keep
+      // gallery previews and other app motions on their authored timeline.
+      const actor=host.closest(p.id==='idle'?'.pet-at,.pet-tide-actor,.pet-care-figure':'.pet-at');
       const preview=held && (host.closest('.pet-scroll') || (p.id==='idle' && actor)) ? host : null;
       const docked=bottom || (p.id==='peek' && host.closest('.pet-at.peek'));
       if(actor && (p.id==='idle'||p.id==='lift') && typeof host.animate==='function'){
-        stop=floatingLoop(host,L,p.id==='lift',draw,Number(actor.dataset.index)||0);
+        if(fromDock && p.id==='lift' && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+          endExit=leaveDock(host,L,fromDock);
+        }
+        stop=floatingLoop(host,L,p.id==='lift',draw,actor,cancelExit);
       }else if(docked){
         // Rest without a timer. A tap explicitly replays one peek, then
         // returns to the same tucked pose even under reduced motion.
-        if(docked.hasAttribute('data-peeking'))stop=timeline(draw,bottom?2.55:p.duration,true,()=>draw(0));
-        else draw(0);
+        if(docked.hasAttribute('data-peeking')){
+          const stopPeek=timeline(draw,bottom?2.55:p.duration,true,()=>draw(0));
+          stop=prepareLift(model,rigs,stopPeek);
+        }else draw(0);
       }else{
         // Keep hand transitions fluid without raising the idle frame rate.
         const minFrameMs=p===touch?8:['wave','jump','stretch','land','snack','point','think'].includes(p.id)?16:32;
@@ -304,11 +365,11 @@ export function singlePlayer(host,model,legacy){
   return {play(name,dir,onStride,onEnd,song){
       try{return play(name,dir,onStride,onEnd,song);}
       catch{
-        stop();active=null;rigs.clear();host.replaceChildren(legacy.root);
+        stop();cancelExit();active=null;rigs.clear();host.replaceChildren(legacy.root);
         legacy.play(name,dir);return false;
       }
     },setTalking(value){talking=value;active?.classList.toggle('pet-speaking',value);legacy.setTalking(value);},
-    setExpression:legacy.setExpression,dispose(){stop();rigs.clear();legacy.dispose();host.replaceChildren();}};
+    setExpression:legacy.setExpression,dispose(){stop();cancelExit();rigs.clear();legacy.dispose();host.replaceChildren();}};
 }
 
 export function groupPlayer(host,models,id,onEnd){

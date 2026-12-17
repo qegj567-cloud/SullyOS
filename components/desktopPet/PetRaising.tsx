@@ -93,7 +93,11 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     try{await changePets(fn);if(action)petEvent(action);done?.();}catch(e){os.addToast(e instanceof Error?e.message:'保存失败','error');}
  }
  const setBag=(part:Partial<Bag>)=>change(s=>pack(s,char.id,{...bagOf(s.pets[char.id]),...part}));
- const levels=skills(p),members=os.characters.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id]?.task);
+ const levels=skills(p);
+ const members=React.useMemo(()=>{
+    if(section!=='outing'||mode!=='travel'||o||p.task)return [];
+    return os.characters.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id].task);
+ },[section,mode,o,p.task,os.characters,char.id,state.active,state.pets]);
  if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
  <div className="pet-snack-list">{snacks.map((sn,i)=><button key={sn.id} aria-pressed={packMode&&bag.food===i} onClick={()=>packMode?void setBag({food:i}):void change(s=>feed(s,char.id,i,char.name),'投喂',()=>onEat?.(i))}><TideSnackSvg index={i} size={32}/><span>{sn.name}<small>{sn.cost?sn.cost+' 币':'免费'}</small></span></button>)}</div></div>;
  if(section==='growth')return <div className="pet-raise" data-sail-theme={state.tide||'day'}>{skillNames.map((n,i)=><label className="pet-skill" key={n}>{n}<progress max="12" value={p.xp?.[i]||0}/>Lv.{levels[i]}</label>)}
