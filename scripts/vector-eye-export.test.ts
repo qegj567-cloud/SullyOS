@@ -95,11 +95,12 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
   const head='[data-figure-part$=":head"] > path:not([data-hair-base])';
   expect(path(after.skin,head)).not.toEqual(path(before.skin,head));
   expect(after.eyes).toEqual(before.eyes);
-  // The crown uses the same outline with a new pose and highlight transform.
   const crown='[data-category="back1"][data-piece="whole"] > path';
-  for(const source of [before.back1,after.back1]){
-    expect(path(source,crown)).toBe(catalog.back1_cap1[0].path);
-  }
+  const {previousParts}=await load('previousParts');
+  const previous=previousParts({catalog,figures:{clothes:[]}}).catalog;
+  expect(path(before.back1,crown)).toBe(previous.back1_cap1[0].path);
+  expect(path(after.back1,crown)).toBe(catalog.back1_cap1[0].path);
+  expect(path(before.back1,crown)).not.toBe(path(after.back1,crown));
   const saved=readSavedProject(JSON.parse(JSON.stringify({...updated,rearHairLight:false})),catalog);
   const off=(await stickerLayers(saved)).sources;
   expect(off.back2).not.toContain('data-hair-tone');
@@ -370,6 +371,36 @@ it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色
   const bare=frontHairCard(catalog,head,project,id);
   expect(bare.querySelector('[data-hair-base],path[fill="#824361"]')).toBeNull();
   expect(bare.getAttribute('viewBox')).toEqual(card.getAttribute('viewBox'));
+});
+
+it.each(['01','02'])('素体 %s 的两款新增刘海和蓬松翘顶按需恢复，叠加、染色与渐变随 SVG 一同导出',async body=>{
+  mockStudio();
+  const {newProject,readSavedProject}=await load('geometry');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {stickerLayers}=await load('petRuntime');
+  const raw=newProject();
+  raw.figure.body=body;
+  raw.hairColor='#324456';
+  raw.hairPieceColors=true;
+  Object.assign(raw.selected,{fronthair:'fronthair_16',back1:'back1_cap8'});
+  raw.edits.fronthair_16={'extra-1':{source:'fronthair_17',shapeKey:'center',x:6,color:'#6f2a39'}};
+  raw.edits.back1_cap8={whole:{width:102,gradientStrength:50}};
+  const {catalog}=await loadPetAssets(raw);
+  const saved=readSavedProject(JSON.parse(JSON.stringify(raw)),catalog);
+  expect(saved.selected).toEqual(raw.selected);
+  expect(saved.edits).toEqual(raw.edits);
+  const {sources}=await stickerLayers(saved);
+  const read=(slot:string)=>new DOMParser().parseFromString(sources[slot],'image/svg+xml');
+  const fringe=read('fronthair'),crown=read('back1');
+  for(const image of [fringe,crown])expect(image.querySelector('parsererror,image')).toBeNull();
+  expect(fringe.querySelector('[data-piece="extra-1"] > path')?.getAttribute('d'))
+    .toBe(catalog.fronthair_17.find((s:any)=>s.key==='center').path);
+  for(const [image,key,color] of [[fringe,'center',raw.hairColor],[fringe,'extra-1','#6f2a39'],[crown,'whole',raw.hairColor]] as const){
+    const stops=Array.from(image.querySelectorAll('[data-piece="'+key+'"] > linearGradient > stop'));
+    expect(stops).toHaveLength(5);
+    expect(stops[0].getAttribute('stop-color')).not.toBe(color);
+    expect(stops[4].getAttribute('stop-color')).toBe(color);
+  }
 });
 
 it('偏分长卷的右侧底片在所有前发下面，关头皮保留，单独隐藏后导出也隐藏',async()=>{

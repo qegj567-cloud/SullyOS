@@ -79,7 +79,7 @@ describe('造型室的分层发型',()=>{
     const fresh=newProject();
     fresh.figure.body='01';
     fresh.hairBase=false;
-    for(const [category,start,end] of [['fronthair',8,15],['earhair',6,18]] as const){
+    for(const [category,start,end] of [['fronthair',8,17],['earhair',6,18]] as const){
       for(let i=start;i<=end;i++){
         const id=category+'_'+String(i).padStart(2,'0');
         const shapes=read('pieces/'+id).shapes;
@@ -89,7 +89,9 @@ describe('造型室的分层发型',()=>{
         fresh.edits[id]={};
         for(const {key,path,bounds} of shapes){
           expect(labels[key]).toBeTruthy();
-          expect(sampleRings(path).flat(2).every(Number.isFinite)).toBe(true);
+          const rings=sampleRings(path);
+          expect(rings.length).toBeGreaterThan(0);
+          expect(rings.flat(2).every(Number.isFinite)).toBe(true);
           expect(bounds[2]).toBeGreaterThan(bounds[0]);
           expect(bounds[3]).toBeGreaterThan(bounds[1]);
           fresh.edits[id][key]={y:3};
@@ -99,6 +101,34 @@ describe('造型室的分层发型',()=>{
         expect(reopened.hairBase).toBe(false);
         expect(reopened.edits[id]).toEqual(fresh.edits[id]);
       }
+    }
+  });
+
+  it('新版头顶、发尾和单侧小辫保留旧发片键，旧版另取原轮廓并保留微调',async()=>{
+    const {previousParts}=await load('previousParts');
+    const {newProject,readSavedProject,readProject}=await load('geometry');
+    const ids=['back1_cap1','back2_02','back2_03','back2_012','back2_013','back2_retouch4','earhair_13'];
+    const current=Object.fromEntries(ids.map(id=>[id,catalog[id]]));
+    const previous=previousParts({catalog:current,figures:{clothes:[]}}).catalog;
+    expect(Object.keys(previous)).toEqual(ids);
+    const saved=newProject();
+    saved.figure.body='01';
+    saved.version=18;
+    Object.assign(saved.selected,{back1:'back1_cap1',back2:'back2_03',earhair:'earhair_13'});
+    for(const id of ids){
+      const keys=id==='earhair_13'?['right','braid-mark','braid-band']:['whole'];
+      for(const parts of [previous,current])expect(parts[id].map((s:any)=>s.key)).toEqual(keys);
+      keys.forEach((key,i)=>expect(current[id][i].path,id+' '+key).not.toEqual(previous[id][i].path));
+      saved.edits[id]=Object.fromEntries(keys.map(key=>[key,{y:2,width:103}]));
+    }
+    expect(previous.back1_cap1[0].bounds).toEqual([81.5907,47.5354,393.3293,325.3046]);
+    const old=readSavedProject(saved,{...catalog,...previous});
+    const draft=readProject(JSON.parse(JSON.stringify(old)),catalog);
+    expect(old.version).toBe(18);
+    expect(draft.version).toBe(newProject().version);
+    for(const result of [old,draft]){
+      expect(result.selected).toEqual(saved.selected);
+      expect(result.edits).toEqual(saved.edits);
     }
   });
 
@@ -120,8 +150,15 @@ describe('造型室的分层发型',()=>{
     const {rollHair,tailType,availableHair}=await load('hairChoices');
     const selected={back1:'back1_cap2',back2:'back2_crop',tuft:'tuft_01',fronthair:'fronthair_01',earhair:'earhair_02'};
     const cards=styles.filter(item=>availableHair(item,true,null));
-    expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(7);
+    expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(8);
     expect(cards.filter(i=>i.categoryKey==='tuft')).toHaveLength(7);
+    // Force the tuft draw to succeed. Only the crown with built-in flicks skips it.
+    const rollWith=(id:string)=>rollHair(selected,'all','fronthair',
+      cards.filter(i=>i.categoryKey!=='back1' || i.id===id),()=>0);
+    expect(rollWith('back1_cap1').tuft).toBeTruthy();
+    const raised=rollWith('back1_cap8');
+    expect(raised).toMatchObject({back1:'back1_cap8',tuft:null});
+    expect(rollHair(raised,'part','tuft',cards,()=>0).tuft).toBeTruthy();
     for(const mode of ['short','long','tied','all']){
       for(let n=0;n<50;n++){
         const result=rollHair(selected,mode,'fronthair',cards,()=>n/50);

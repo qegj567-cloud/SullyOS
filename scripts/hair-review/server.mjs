@@ -17,15 +17,19 @@ const folder = resolve(here, testing ? '../../.tmp/hair-review-test' : '../../.t
 const path = resolve(folder, 'changes.json');
 const signature = createHash('sha256').update(JSON.stringify(hairPresets)).digest('hex');
 const keys = ['fronthair','earhair','back1','back2','tuft'];
-const parts = new Set(['shapes','wardrobeHair'].flatMap(file =>
-  Object.keys(JSON.parse(readFileSync(resolve(studio, file + '.json'), 'utf8')))));
+// Use the same catalog revision as the editor even when an artist adds a
+// style while this local process is running.
+function catalogIds() {
+  return new Set(['shapes','wardrobeHair'].flatMap(file =>
+    Object.keys(JSON.parse(readFileSync(resolve(studio, file + '.json'), 'utf8')))));
+}
 const mime = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
   '.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml'};
 mkdirSync(folder, {recursive:true});
 function current() {
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {base:signature, revision:0, changes:[]};
 }
-function checkRow(row, used) {
+function checkRow(row, used, parts) {
   const i = row?.index;
   if (!Number.isInteger(i) || !hairPresets[i] || used.has(i)) throw Error('款式编号有误');
   used.add(i);
@@ -77,9 +81,10 @@ const server = createServer(async (req,res) => {
         return reply(409,{error:'组合或保存版本有更新。请保留本页，勿覆盖另一窗口的调整。'});
       if (!Array.isArray(draft.changes) || draft.changes.length > hairPresets.length) return reply(400,{error:'组合数量有误'});
       const used = new Set();
+      const parts = catalogIds();
       let changes;
       try {
-        changes = draft.changes.map(row => checkRow(row, used));
+        changes = draft.changes.map(row => checkRow(row, used, parts));
       } catch (error) {
         return reply(400,{error:error.message});
       }
