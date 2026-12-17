@@ -15,7 +15,9 @@ import { DB } from './db';
 import { installCustomApp } from './customApps/installed';
 import { CUSTOM_APP_REVIEW_LIST_KEY, CUSTOM_APP_REVOKE_ACK_KEY, fetchCustomAppReviewList } from './customApps/reviewList';
 import { checkCustomAppBeforeLaunch } from './customApps/reviewSync';
-import { parseCustomAppInstallInput, takeCustomAppInstallParam } from './customApps/installLink';
+import { CustomAppLinkError, fetchReviewedCustomAppPackage, parseCustomAppInstallInput, takeCustomAppInstallParam } from './customApps/installLink';
+import { CUSTOM_APP_CATALOG_KEY } from './customApps/catalog';
+import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import { customAppFingerprint, type CustomAppReviewList } from './customApps/review';
 import type { CustomAppPackage, InstalledCustomApp } from './customApps/types';
 import { COLLABORATION_MAKER_MAP, COLLABORATION_MAKERS, buildInstallablePreviewDocument, validateInstallableArtifact } from '../features/collaboration/makers';
@@ -27,7 +29,7 @@ const pkg = (id: string, version: string): CustomAppPackage => ({
     icon: 'data:image/png;base64,iVBORw0KGgo=',
 });
 
-const list = (reviewed: string[], revoked: Record<string, string> = {}): CustomAppReviewList => ({ v: 1, reviewed, revoked });
+const list = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked });
 /** 名单接口这次回什么：一份名单，或者 null 表示网络失败。 */
 const serveList = (served: CustomAppReviewList | null) =>
     vi.stubGlobal('fetch', vi.fn(async () => {
@@ -48,6 +50,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.removeItem(CUSTOM_APP_REVIEW_LIST_KEY);
     localStorage.removeItem(CUSTOM_APP_REVOKE_ACK_KEY);
+    localStorage.removeItem(CUSTOM_APP_CATALOG_KEY);
 });
 
 describe('iOS 包：入口照常，只认过审的 App', () => {
@@ -163,6 +166,59 @@ describe('iOS 包：打开之前核对，只放行过审的', () => {
         expect(html).not.toContain('继续作为未审 App 使用');
         expect(html).toContain('导出数据并停用');
         expect(html).toContain('返回');
+    });
+});
+
+describe('iOS 包：带敏感标签的过审包全链路不收', () => {
+    const RESTRICTED = '此应用包含敏感内容，仅支持网页版与安卓版';
+
+    it('链接安装和通用链接：不下载，提示只在网页版与安卓版可用', async () => {
+        const fingerprint = 'c'.repeat(64);
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify(list([], {}, { [fingerprint]: ['adult'] })), { status: 200 }));
+        vi.stubGlobal('fetch', fetchMock);
+        const error = await fetchReviewedCustomAppPackage(fingerprint).catch((caught) => caught);
+        expect(error).toBeInstanceOf(CustomAppLinkError);
+        expect(error.reason).toBe('platform-restricted');
+        expect(error.message).toBe(RESTRICTED);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('安装：拒装，库里不留', async () => {
+        const p = pkg('test.ios-gate-restricted', '1.0.0');
+        serveList(list([], {}, { [await customAppFingerprint(p)]: ['gore'] }));
+        await expect(installCustomApp(p)).rejects.toThrow(RESTRICTED);
+        expect(await DB.getCustomApp('test.ios-gate-restricted')).toBeUndefined();
+    });
+
+    it('打开：拦下并说明原因；从网页版带来的那一行记作未审，数据原样留着', async () => {
+        const app = await restoredApp('test.ios-launch-restricted');
+        await DB.saveCustomApp({ ...app, grants: { characters: ['c1'] } });
+        const fingerprint = await customAppFingerprint(app);
+        serveList(list([], {}, { [fingerprint]: ['adult'] }));
+        const checked = await checkCustomAppBeforeLaunch(app);
+        expect(checked.blocked).toBe(true);
+        expect(checked.blockedReason).toBe('restricted');
+        expect(await DB.getCustomApp(app.id)).toEqual({ ...app, grants: { characters: ['c1'] }, source: 'file', fingerprint });
+    });
+
+    it('没过审的打开时原因是 unreviewed', async () => {
+        const app = await restoredApp('test.ios-launch-unreviewed-reason');
+        serveList(list([]));
+        expect((await checkCustomAppBeforeLaunch(app)).blockedReason).toBe('unreviewed');
+    });
+
+    it('运行页按原因选提示', () => {
+        const runner = readFileSync(path.resolve(__dirname, '../apps/CustomAppRunner.tsx'), 'utf8');
+        expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'");
+    });
+
+    it('浏览页：带标的不列，也没有展开行', () => {
+        const entry = (fingerprint: string, appId: string, name: string, extra = {}) => ({ fingerprint, appId, name, version: '1.0.0', author: '小明', description: '', zipBytes: 1, approvedAt: 1, screenshots: [], ...extra });
+        localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify({ v: 1, apps: [entry('a'.repeat(64), 'com.example.diary', '日记')], restrictedApps: [entry('b'.repeat(64), 'com.example.night', '夜话', { contentFlags: ['adult'] })] }));
+        const html = renderToStaticMarkup(React.createElement(CustomAppCatalog, { installed: [], onSelect: () => {}, onPackage: () => {} }));
+        expect(html).toContain('日记');
+        expect(html).not.toContain('夜话');
+        expect(html).not.toContain('敏感内容');
     });
 });
 

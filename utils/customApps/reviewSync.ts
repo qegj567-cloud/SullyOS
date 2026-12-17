@@ -30,6 +30,8 @@ export interface CustomAppLaunchCheck {
   revoked?: { fingerprint: string; reason: string };
   /** iOS 包：这个 App 没过审或核对不了，不启动，运行页画一张宿主自己的提示。 */
   blocked?: true;
+  /** 拦下的原因，运行页按它选提示：带敏感标签的过审包是 restricted，其余是 unreviewed。 */
+  blockedReason?: 'unreviewed' | 'restricted';
 }
 
 /**
@@ -47,11 +49,14 @@ export async function checkCustomAppBeforeLaunch(app: InstalledCustomApp): Promi
   // iOS 包只运行过审的 App（docs/ios-package.md，审核指南 4.7）。宿主要对它跑的每个 App 负责，
   // 所以在这里拦：没有名单、核对失败、没过审都不启动。撤销的照样弹撤销提示，只是不给「继续使用」
   const reviewedOnly = !packageHas('unreviewedCustomApps');
-  if (!result) return reviewedOnly ? { app, blocked: true } : { app };
+  const unreviewed = { blocked: true as const, blockedReason: 'unreviewed' as const };
+  if (!result) return reviewedOnly ? { app, ...unreviewed } : { app };
   const reason = result.status === 'revoked' && list ? list.revoked[result.fingerprint] : undefined;
   if (reason !== undefined && !isCustomAppRevokeAcknowledged(result.fingerprint)) {
     // iOS 包同时带上 blocked：撤销提示里本来就没有「继续使用」，这里再拦一道，提示改动时也漏不出去
-    return { app: result.app, revoked: { fingerprint: result.fingerprint, reason }, ...(reviewedOnly ? { blocked: true as const } : {}) };
+    return { app: result.app, revoked: { fingerprint: result.fingerprint, reason }, ...(reviewedOnly ? unreviewed : {}) };
   }
-  return reviewedOnly && result.status !== 'reviewed' ? { app: result.app, blocked: true } : { app: result.app };
+  // 来源已按平台定过：带标的在 iOS 包里是未审。名单在打开这一刻才变成带标时，应用管理还没来得及置灰，这里兜住
+  if (!reviewedOnly || result.app.source === 'reviewed') return { app: result.app };
+  return { app: result.app, blocked: true, blockedReason: result.status === 'restricted' ? 'restricted' : 'unreviewed' };
 }

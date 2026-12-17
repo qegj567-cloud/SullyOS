@@ -540,7 +540,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 字段：
 - id：包的标识，${R.idMin}–${R.idMax} 位小写字母、数字、点和横线，以字母或数字开头，写成「作者.应用名」，例如 "yourname.mood-notes"，不要以 sample. 开头。同一个 id 再装一次算更新。
-- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不能有换行和控制字符。author 写用户告诉你的名字，没说就写「我」。
+- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不能有换行和控制字符。author 是作者署名，安装页、浏览页和审核记录里都显示它，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用指代不明的词，例如「我」「你」「他」「me」「作者」「匿名」；也不能用会被误认为官方出品的名字，例如「Sully」「糯米机」「nmj」。
 - description：简介，最多 ${R.descriptionMax} 字。
 - api：填 ${CUSTOM_APP_API_VERSION}。
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
@@ -716,7 +716,7 @@ ${errorTable}
 - 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
 - 每个 sully 调用都 await 并 try/catch，按 error.message 分支；denied、limit_reached、no_api、busy 有给用户看的提示。
 - 请求进行中按钮 disabled，界面有等待状态。
-- id 不以 sample. 开头。
+- id 不以 sample. 开头；author 是用户确认过的署名，不是代词、不像官方。
 - 改动后立即存，打开时从存储恢复；没有高频写入。
 - 360px 宽时不横向溢出，可点区域够大，右上角 48×48px 留空。
 - 用户输入和模型输出都用 textContent 显示。

@@ -28,6 +28,7 @@ export type IosOmittedFeature =
   | 'builtInStoryPreset' // 内置剧情预设
   | 'homeIconEditor' // 主屏图标编辑器
   | 'unreviewedCustomApps' // 自定义 App 里没过审的包：导入文件、安装、运行（过审的照常装、照常开）
+  | 'restrictedCustomApps' // 自定义 App 里带敏感标签的过审包：浏览、链接安装、安装、运行
   | 'customAppMaker'; // 协同工作的「App 制作」和应用管理里的「下载开发文档」
 
 /**

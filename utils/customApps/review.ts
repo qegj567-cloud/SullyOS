@@ -37,37 +37,77 @@ export async function customAppFingerprint(pkg: CustomAppPackage): Promise<strin
 /** `GET {CUSTOM_APP_REVIEW_URL}/list` 的内容。 */
 export interface CustomAppReviewList {
   v: 1;
-  /** 现在算过审的指纹。 */
+  /** 现在算过审的指纹，不含带敏感标签的。 */
   reviewed: string[];
+  /** 带敏感标签的过审指纹和它的标签。另放一个键，是因为不认识这个键的旧客户端就看不到这些包。 */
+  restricted: Record<string, CustomAppContentFlag[]>;
   /** 审核被撤销的指纹和撤销原因。原因是审核人写的文字，只当文本显示。 */
   revoked: Record<string, string>;
 }
 
 export const REVOKE_REASON_MAX_LENGTH = 500;
 
-/** 名单是网络上来的，当不可信输入读：格式不对返回 null，条目不合规的丢掉。 */
+/**
+ * 审核人能给过审版本打的敏感内容标签，按这个顺序存和显示。带任意一个就只在网页版与安卓包可用。
+ * 代号和中转机器人（infra/amsg-relay/relay.py）里的那份一致，改动两边一起改。
+ */
+export const CUSTOM_APP_CONTENT_FLAGS = ['adult', 'gore', 'sensitive'] as const;
+export type CustomAppContentFlag = typeof CUSTOM_APP_CONTENT_FLAGS[number];
+
+export const CUSTOM_APP_CONTENT_FLAG_LABELS: Record<CustomAppContentFlag, string> = {
+  adult: '成人 / 暴露',
+  gore: '血腥 / 猎奇',
+  sensitive: '其他敏感内容',
+};
+
+/** 不可信输入里的标签：认得的留下，去重并按固定顺序排好；不是数组返回 null。 */
+export function normalizeCustomAppContentFlags(raw: unknown): CustomAppContentFlag[] | null {
+  if (!Array.isArray(raw)) return null;
+  return CUSTOM_APP_CONTENT_FLAGS.filter(flag => raw.includes(flag));
+}
+
+/** 名单是网络上来的，当不可信输入读：格式不对返回 null，条目不合规的丢掉。没有 restricted 的旧名单当它是空的。 */
 export function parseCustomAppReviewList(raw: unknown): CustomAppReviewList | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { v, reviewed, revoked } = raw as Record<string, unknown>;
+  const { v, reviewed, restricted, revoked } = raw as Record<string, unknown>;
   if (v !== 1 || !Array.isArray(reviewed) || !revoked || typeof revoked !== 'object' || Array.isArray(revoked)) return null;
   const cleanRevoked: Record<string, string> = {};
   for (const [fingerprint, reason] of Object.entries(revoked)) {
     if (FINGERPRINT_PATTERN.test(fingerprint) && typeof reason === 'string') cleanRevoked[fingerprint] = reason.slice(0, REVOKE_REASON_MAX_LENGTH);
   }
+  const cleanRestricted: Record<string, CustomAppContentFlag[]> = {};
+  if (restricted && typeof restricted === 'object' && !Array.isArray(restricted)) {
+    for (const [fingerprint, flags] of Object.entries(restricted)) {
+      const clean = normalizeCustomAppContentFlags(flags);
+      // 一个认得的标签都没有就不算带标，也不当过审：说不清它该不该进 iOS 包
+      if (FINGERPRINT_PATTERN.test(fingerprint) && clean?.length && !(fingerprint in cleanRevoked)) cleanRestricted[fingerprint] = clean;
+    }
+  }
   return {
     v: 1,
-    // 同一个指纹两边都有时按撤销算
-    reviewed: reviewed.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item) && !(item in cleanRevoked)),
+    // 同一个指纹两边都有时按撤销算；又在带标里的按带标算，宁可少放行一个平台
+    reviewed: reviewed.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item) && !(item in cleanRevoked) && !(item in cleanRestricted)),
+    restricted: cleanRestricted,
     revoked: cleanRevoked,
   };
 }
 
-export type CustomAppReviewStatus = 'reviewed' | 'revoked' | 'none';
+export type CustomAppReviewStatus = 'reviewed' | 'restricted' | 'revoked' | 'none';
+
+const hasOwn = (record: object, key: string) => Object.prototype.hasOwnProperty.call(record, key);
 
 export function customAppReviewStatus(fingerprint: string, list: CustomAppReviewList): CustomAppReviewStatus {
-  if (Object.prototype.hasOwnProperty.call(list.revoked, fingerprint)) return 'revoked';
+  if (hasOwn(list.revoked, fingerprint)) return 'revoked';
+  if (hasOwn(list.restricted, fingerprint)) return 'restricted';
   return list.reviewed.includes(fingerprint) ? 'reviewed' : 'none';
 }
+
+/** 这个指纹带的敏感标签；没带、没过审、没有名单都是空数组。 */
+export const customAppContentFlags = (fingerprint: string, list: CustomAppReviewList | null): CustomAppContentFlag[] =>
+  list && customAppReviewStatus(fingerprint, list) === 'restricted' ? list.restricted[fingerprint] : [];
+
+/** 带敏感标签的包在不带它们的构建（iOS 安装包）里装不上、打不开时给用户看的话。 */
+export const CUSTOM_APP_RESTRICTED_MESSAGE = '此应用包含敏感内容，仅支持网页版与安卓版';
 
 /** 过审的包的下载地址（原样的 zip）。 */
 export const customAppPackageUrl = (fingerprint: string): string => `${CUSTOM_APP_REVIEW_URL}/packages/${fingerprint}.zip`;

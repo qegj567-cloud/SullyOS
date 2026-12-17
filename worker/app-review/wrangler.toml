@@ -1,5 +1,5 @@
-# SullyOS 自定义 App 审核库：发布过审名单（GET /list）和浏览页目录（GET /catalog），托管过审的包（GET /packages/<指纹>.zip）和图标（GET /icons/<指纹>），
-# 审核机器人用管理接口（/admin/*）验包、通过、撤销、记帖子地址、查询。设计见 docs/custom-apps.md「审核后端」。
+# SullyOS 自定义 App 审核库：发布过审名单（GET /list）和浏览页目录（GET /catalog），托管过审的包（GET /packages/<指纹>.zip）、图标（GET /icons/<指纹>）和截图（GET /screenshots/<哈希>），
+# 审核机器人用管理接口（/admin/*）验包、通过、撤销、改敏感标签、更新截图、记帖子地址、查询。设计见 docs/custom-apps.md「审核后端」。
 #
 # 和举报 Worker（worker/app-report）部署在同一个 Cloudflare 账号上，域名 app-review.yukine.cc 要已经托管在这个账号里。
 # 首次部署步骤（在 worker/app-review/ 目录下）：
@@ -9,7 +9,7 @@
 #   4. npx wrangler d1 migrations apply sullyos-app-review --remote  # 建表
 #   5. npx wrangler secret put ADMIN_TOKEN                           # 粘贴一串随机长密钥（如 openssl rand -hex 32），同一串配给中转服务器的审核命令
 #   6. npx wrangler deploy                                           # 首次部署时 Cloudflare 自动建 DNS 记录和证书
-#   7. curl -i https://app-review.yukine.cc/list                     # 应回 200 和 {"v":1,"reviewed":[],"revoked":{}}
+#   7. curl -i https://app-review.yukine.cc/list                     # 应回 200 和 {"v":1,"reviewed":[],"restricted":{},"revoked":{}}
 #      curl -i 'https://app-review.yukine.cc/admin/lookup?q=demo.app' # 不带密钥应回 401
 # 没设密钥时管理接口一律回 503；公开接口不受影响。
 name = "sullyos-app-review"
