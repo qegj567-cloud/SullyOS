@@ -177,6 +177,8 @@ export interface OptimizeResult {
     /** Rounded weights only; no edges are removed and no disk saving is inferred. */
     linksCompacted: number;
     linkError: string | null;
+    /** 写回了图片令牌的角色数。内存里的角色还捏着原图，大于 0 时界面要刷新一次，免得下次保存把原图写回去 */
+    charactersUpdated: number;
     /** 这一轮真的删掉的孤儿图片张数（按删前删后的库存对比数出来的，不是 SDK 报的尝试数） */
     orphansDeleted: number;
     /** 回收腾出的字节数。删掉的编号若和还在用的图共用同一份文件，这里是 0 */
@@ -256,6 +258,43 @@ async function collectOrphanImages(onChecking: (count: number) => void): Promise
     return outcome;
 }
 
+type LeafChange = { path: string[]; before: unknown; after: unknown; deleted: boolean };
+
+/** 逐层比出 after 相对 before 改了哪些叶子（新增、改值、删键）。只比自有可枚举键，数组按下标。 */
+export function collectLeafChanges(before: unknown, after: unknown, path: string[] = [], out: LeafChange[] = []): LeafChange[] {
+    if (Object.is(before, after)) return out;
+    const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+    if (isObj(before) && isObj(after) && Array.isArray(before) === Array.isArray(after)) {
+        for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+            if (!(key in after)) out.push({ path: [...path, key], before: before[key], after: undefined, deleted: true });
+            else collectLeafChanges(before[key], after[key], [...path, key], out);
+        }
+        return out;
+    }
+    out.push({ path, before, after, deleted: false });
+    return out;
+}
+
+/** 把改动落到 target 上，只落「target 那处还等于改之前」的；返回实际落了几处。 */
+export function applyLeafChanges(target: unknown, changes: LeafChange[]): number {
+    let applied = 0;
+    for (const change of changes) {
+        if (!change.path.length) continue;
+        let parent: any = target;
+        for (const key of change.path.slice(0, -1)) {
+            parent = parent?.[key];
+            if (typeof parent !== 'object' || parent === null) break;
+        }
+        if (typeof parent !== 'object' || parent === null) continue;
+        const key = change.path[change.path.length - 1];
+        if (!Object.is(parent[key], change.before)) continue;
+        if (change.deleted) delete parent[key];
+        else parent[key] = change.after;
+        applied++;
+    }
+    return applied;
+}
+
 export async function optimizeResourceStorage(
     reportProgress?: (p: OptimizeProgress) => void,
 ): Promise<OptimizeResult> {
@@ -277,6 +316,7 @@ export async function optimizeResourceStorage(
             mergedDuplicates: 0, reclaimableBytes: 0, skippedGroups: 0, scanUnavailable: false,
             vectorsCompacted: 0, vectorError: null,
             linksCompacted: 0, linkError: null,
+            charactersUpdated: 0,
         };
         const unreadable = () => { result.unreadableRows++; };
         async function* iterateStoreRows<T>(storeName: string): AsyncGenerator<T> {
@@ -507,6 +547,8 @@ export async function optimizeResourceStorage(
         for await (const c of iterateStoreRows<CharacterProfile>('characters')) {
             tick('角色头像与小屋');
             let changed = false;
+            // 下面直接在 c 上改；写回时拿它跟这份比出改了哪些字段，只把这些字段落到库里最新那份上
+            const original = structuredClone(c);
             // ⚠️ 这一段必须跑在下面转立绘之前：它靠「立绘的字面值」反查情绪键，
             // 立绘一旦换成令牌就再也对不上了。
             //
@@ -624,7 +666,17 @@ export async function optimizeResourceStorage(
                     if (await migrateSpriteMap(skin?.sprites)) changed = true;
                 }
             }
-            if (changed) { await writeRow(() => DB.saveCharacter(c)); await yieldMain(); }
+            if (changed) {
+                // c 是这一行开头读的，中间等了好几轮图片转换：期间落库的记忆、情绪、云端任务、用户改的设置
+                // 都只在库里最新那份上。所以不整份写回，只把「库里还是原图」的字段换成令牌；
+                // 期间被换掉的图不动（这次转出的令牌没人引用，留给孤儿清理）。
+                const changes = collectLeafChanges(original, c);
+                await writeRow(async () => {
+                    const saved = await DB.patchCharacter(c.id, fresh => applyLeafChanges(fresh, changes) > 0 ? fresh : null);
+                    if (saved) result.charactersUpdated++;
+                });
+                await yieldMain();
+            }
         }
 
         // ── 3) songs 封面 ─────────────────────────────────────────

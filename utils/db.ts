@@ -959,6 +959,29 @@ export const DB = {
     if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
   },
 
+  /**
+   * 后台长任务改角色的几个字段：在一个事务里重读库里最新那份交给 apply，只写它改出来的结果。
+   * 任务开始时读的那份整份写回会盖掉期间落库的记忆、情绪和设置。apply 回 null = 不用写。
+   */
+  patchCharacter: async (charId: string, apply: (fresh: CharacterProfile) => CharacterProfile | null): Promise<CharacterProfile | null> => {
+    const db = await openDB();
+    let updated: CharacterProfile | null = null;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      const store = tx.objectStore(STORE_CHARACTERS), get = store.get(charId);
+      get.onsuccess = () => {
+        if (!get.result) return;
+        updated = apply(get.result);
+        if (updated) store.put(updated);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('角色保存失败'));
+    });
+    if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
+    return updated;
+  },
+
   ensureStoryTheaterTimestamps: async () => ensureStoryTimelineRepair(await openDB()),
 
   ensureHomeContextMessages: async (charId: string): Promise<void> => {

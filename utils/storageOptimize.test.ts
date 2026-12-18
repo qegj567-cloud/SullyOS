@@ -974,6 +974,27 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(r.failed).toBe(0);
     });
 
+    it('转换角色图片期间别处写进角色的东西不被覆盖，期间被换掉的图不被改回令牌', async () => {
+        // 回归守卫：这一行开头读的角色在等图片转换时可能被别处写过（新记忆、改名、换头像）。
+        // 写回只能动「库里还是原图」的字段，不能拿开头那份整份存回去。
+        await DB.saveCharacter({ id: 'c1', name: '角色', avatar: TINY_PNG, videoCallBackground: TINY_JPEG, memories: [] } as any);
+        const realPut = blobStore.put.bind(blobStore);
+        vi.spyOn(blobStore, 'put').mockImplementationOnce(async (...args: Parameters<typeof blobStore.put>) => {
+            const fresh = (await DB.getAllCharacters()).find(x => x.id === 'c1')!;
+            await DB.saveCharacter({ ...fresh, name: '期间改的名字', avatar: '🐶', memories: [{ id: 'm-new', date: '2026-12-18', summary: '期间写入的记忆', mood: 'happy' }] } as any);
+            return realPut(...args);
+        });
+
+        const r = await optimizeResourceStorage();
+
+        const c = (await DB.getAllCharacters()).find(x => x.id === 'c1') as any;
+        expect(c.name).toBe('期间改的名字');
+        expect(c.memories.map((m: any) => m.id)).toEqual(['m-new']);
+        expect(c.avatar).toBe('🐶');
+        expect(isBlobRef(c.videoCallBackground)).toBe(true);
+        expect(r.charactersUpdated).toBe(1);
+    });
+
     it('角色头像与小屋图一趟遍历里一起转，互不影响', async () => {
         await DB.saveCharacter({
             id: 'c1', name: '角色', avatar: TINY_PNG,
