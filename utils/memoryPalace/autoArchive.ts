@@ -68,8 +68,7 @@ export function persistAutoArchiveResult(
     }
 
     return enqueuePersist(charId, async () => {
-        const allCharacters = await DB.getAllCharacters();
-        const character = allCharacters.find(item => item.id === charId);
+        const character = await DB.getCharacter(charId);
         if (!character?.memoryPalaceEnabled || !character.autoArchiveEnabled) {
             return { fragments: 0, changed: false };
         }

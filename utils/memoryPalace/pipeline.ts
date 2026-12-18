@@ -1724,8 +1724,7 @@ async function loadCharacterWaterline(
 ) {
     if (override) return resolveMemoryPalaceWaterline(override);
     try {
-        const characters = await DB.getAllCharacters();
-        const character = characters.find(item => item.id === charId);
+        const character = await DB.getCharacter(charId);
         return resolveMemoryPalaceWaterline(character?.memoryPalaceWaterline);
     } catch (error) {
         console.warn('🏰 [Pipeline] 读取角色水位档位失败，回退默认 200/100', error);
@@ -1865,8 +1864,7 @@ async function extractAndStoreMemories(
         let charContext = '';
         let relatedMemoryRefs: RelatedMemoryRef[] = [];
         try {
-            const chars = await DB.getAllCharacters();
-            const charProfile = chars.find(c => c.id === charId);
+            const charProfile = await DB.getCharacter(charId);
             const userProfile = await DB.getUserProfile();
 
             // 5a. 精简角色档案（姓名、设定、世界观）
