@@ -26,3 +26,12 @@ export function claimSaveFailureNotice(reason: unknown, now = Date.now()): strin
     lastShown = { message, at: now };
     return message;
 }
+
+/**
+ * 用户没有亲手发起的附带写入（后台记账、自动修设置、熔断落回、同步到内存再存一次）专用：
+ * 失败只记 warn，不弹提示也不进「查看报错」。内存里已是新值，下次保存这份资料会整份带上。
+ * 用户亲手保存的地方别用它，那种失败要让用户看到。
+ */
+export function warnOnSaveFailure(write: void | PromiseLike<void>, label: string): void {
+    void Promise.resolve(write).then(undefined, error => console.warn(label, error));
+}

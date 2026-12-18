@@ -508,6 +508,8 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 所以不要给这几个函数的返回值挂 `.catch(() => {})` 吞掉失败：那样用户什么也看不到。只关心成功时写 `.then(成功提示)` 即可。
 
+用户没有亲手发起的附带写入（离开后消息、见面离开提醒和角色工具的任务清单记账，提示音被拦后自动修设置，清掉过期的上下文起点，回复后推进 SAR 模块，彼方熔断后关掉自主登入，自定义 App 改完记忆后同步进内存，自习室结课日记）用 `warnOnSaveFailure(updateCharacter(...), '标签')` 包一层：失败只记 warn，不弹通用提示。内存里已是新值，下次保存这份资料会整份带上。在 `async` 流程里、外层已有 try 记 warn 的（通话结束后的记忆整理），直接 `await` 让外层接住。回归在 `utils/dateLeaveReminder.test.ts`。
+
 ### 用户侧自查清单
 
 `NETWORK_SELF_CHECK_STEPS` 同时被调试终端（`components/os/StatusBar.tsx`，网络类错误时折叠展示）复用。

@@ -20,6 +20,7 @@ import { trackEvent } from '../utils/analytics';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { gradeQuizQuestions } from '../utils/studyQuizGrading';
+import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 type KatexLike = {
     renderToString: (latex: string, options: any) => string;
@@ -914,7 +915,7 @@ Note: Use "我" (I) to refer to yourself.
             } as RequestInit).then(res => safeResponseJson(res)).then(data => {
                 const mem = data.choices[0].message.content;
                 const newMem = { id: `mem-${Date.now()}`, date: new Date().toLocaleDateString(), summary: `[教学] ${mem}`, mood: 'proud' };
-                updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] });
+                warnOnSaveFailure(updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] }), '[Study] 结课日记写入角色记忆失败');
             }).catch(() => {});
         }
 

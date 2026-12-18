@@ -204,7 +204,7 @@ import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSul
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
 import { resolveDisplayAccent } from '../utils/canaryTheme';
-import { claimSaveFailureNotice, markSaveFailure } from '../utils/saveFailureNotice';
+import { claimSaveFailureNotice, markSaveFailure, warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 
 type JSZipFileLike = {
@@ -2945,9 +2945,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 熔断了：调度已经被掐掉，这里把角色一并落回未接入，让界面和实际跑的东西对上，
           // 免得又变成「显示未接入、后台还在动」。用函数式更新拿最新的 vrState，
           // 别拿会话开头那份快照写回去，那会把这一轮刚记下的房间和时间抹掉。
-          void updateCharacter(charId, prev => ({
+          warnOnSaveFailure(updateCharacter(charId, prev => ({
               vrState: { ...(prev.vrState || { intervalMinutes: VR_DEFAULT_INTERVAL_MIN }), enabled: false } as any,
-          }));
+          })), '[VRWorld] 熔断后关闭自主登入保存失败');
           void logVRApiCall({
               ts: Date.now(), charId, charName: char.name, ok: false, ms: 0,
               kind: 'tripped',
@@ -4065,10 +4065,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 经 updateCharacter 并进内存再存一次：存库、云端快照打脏、家园记忆这些连带和神经链接里改记忆是同一条路。
           // 只按 id 增删这一条，内存里那份比库里新的其它改动不受影响。
           case 'memory.added':
-              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] }));
+              warnOnSaveFailure(updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] })), '[CustomApp] 记忆同步到内存后再存失败');
               return;
           case 'memory.removed':
-              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) }));
+              warnOnSaveFailure(updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) })), '[CustomApp] 记忆同步到内存后再存失败');
               return;
           // 银行流水和生活记录会进各角色的生活记录摘要，同生活记录页记一笔后的处理
           case 'bank':

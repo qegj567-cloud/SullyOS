@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { DB } from './db';
-import { claimSaveFailureNotice, markSaveFailure } from './saveFailureNotice';
+import { claimSaveFailureNotice, markSaveFailure, warnOnSaveFailure } from './saveFailureNotice';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
@@ -19,6 +19,18 @@ it('同一句提示 3 秒内只给一次，没登记过的拒绝交回原来的�
     expect(claimSaveFailureNotice(failure, 4_500)).toBe('分组改名保存失败');
     expect(claimSaveFailureNotice(new Error('别的错'))).toBeUndefined();
     expect(claimSaveFailureNotice('字符串')).toBeUndefined();
+});
+
+it('后台附带写入失败只记 warn，接住拒绝；调用方类型标成返回 void 也能用', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failure = markSaveFailure(new Error('磁盘已满'), '角色资料保存失败');
+    const rejected = Promise.reject(failure);
+    warnOnSaveFailure(rejected, '[测试] 记账失败');
+    warnOnSaveFailure(undefined, '[测试] 不会出现');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('[测试] 记账失败', failure);
+    warn.mockRestore();
 });
 
 it('调用方没接住的角色资料保存失败：只弹一条提示，不进报错日志', async () => {
