@@ -62,6 +62,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 |---|---|
 | 生成途中每落一条气泡，刷新界面只读界面画得出来的那一截（可见条数 + 16） | `readChatRefreshTail`。可见消息不够画满，或流式预览交接时读回来的那一截够不到本轮开头，就退回读 200 条。旧消息定位模式照旧读 200 条。要把读到的列表交给 `triggerAI` 的两处（`apps/Chat.tsx`）和记忆宫殿、主动消息运行时的读取没有改 |
 | 流式预览每 60ms 至多更新一次 | `createCoalescedRunner`。网络包到达时只记下最新全文；进入落库后处理前同步补算最后一次，尾巴不依赖定时器。用 `setTimeout` 而不是 `requestAnimationFrame`，页面在后台时后者不触发。用户点停止时保存的是已经上屏的内容。思考与正文的分流规则见 [`thinking-response.md`](./thinking-response.md)，合并只改节奏不改分流 |
+| 私聊消息列表不跟着流式预览重算 | 消息列表只依赖「有没有预览」和待交接的 id，不依赖预览气泡本身；预览每长一次，列表和按它算的日期分段不重算。交接时正式消息和待交接 id 同批更新，仍在同一帧换上。预览按角色各存一份，切到别的角色不显示后台那一轮的预览 |
 | 群聊流式预览同样每 60ms 至多更新一次 | 同上一行的 `createCoalescedRunner`。预览状态在群聊页上，已有消息的 `MessageItem` 靠 memo 不重画；导演模式每次对累计全文全量重扫 JSON（几十 KB 以内，线性），见 [`group-chat.md`](./group-chat.md#流式预览) |
 | 语音回填对每条消息在一次停留期间最多查一次库 | `pickVoiceHydrationTargets`。查过没有语音的消息记账，换角色清空。新语音和旧收藏迁移共用写接口 `saveMessageVoiceIfCurrent`，成功后均把那条消息从记账里拿掉；新语音同时直接更新界面；以后新增别的语音写入路径时要做同样的事，否则语音合成完了语音条不出现。群聊语音条（`hooks/useGroupVoice.ts`）用同一个筛选再只留带语音标签的消息，写入成功后同样从记账里拿掉，换群清空 |
 

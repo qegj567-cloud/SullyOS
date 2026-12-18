@@ -7,7 +7,9 @@ import { resolveDialogueApi } from '../utils/characterApi';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import BlobRefStyle from '../components/chat/BlobRefStyle';
-import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
+import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
+import { setSessionEntry, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -191,6 +193,11 @@ const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPre
     && a.bubbles.length === b.bubbles.length
     && a.bubbles.every((bubble, i) => bubble.charId === b.bubbles[i].charId && bubble.text === b.bubbles[i].text);
 
+// 一轮群聊回复的占位和停止句柄按群存在模块里，和私聊的 chatReplyLock 同一套：
+// 离开群聊页再回来，后台那一轮还在跑，不能再开一轮，停止键也要停得掉；切到别的群不受影响。
+const groupReplyKey = (groupId: string) => `group:${groupId}`;
+const groupRoundAborts = new Map<string, AbortController>();
+
 // --- Main Component ---
 
 const GroupChat: React.FC = () => {
@@ -221,8 +228,11 @@ const GroupChat: React.FC = () => {
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
     const [isInputFocused, setIsInputFocused] = useState(false);
-    const [isTyping, setIsTyping] = useState(false);
-    const [mcpStatus, setMcpStatus] = useState('');
+    // 「成员正在输入」、进度文字和流式预览都只属于发起那一轮的群，切到别的群不显示（见 groupReplyKey）。
+    const isTyping = useSyncExternalStore(subscribeChatReplies, () => !!activeGroup && isChatReplyActive(groupReplyKey(activeGroup.id)), () => false);
+    const [mcpStatuses, setMcpStatuses] = useState<SessionKeyedState<string>>({});
+    const mcpStatus = (activeGroup && mcpStatuses[activeGroup.id]) || '';
+    const setGroupMcpStatus = (groupId: string, text: string) => setMcpStatuses(all => setSessionEntry(all, groupId, text || null));
     /** 群公共话题盒整理状态——非空时显示顶部胶囊状态条 */
     const [groupPalaceStatus, setGroupPalaceStatus] = useState<string>('');
 
@@ -326,9 +336,11 @@ const GroupChat: React.FC = () => {
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const groupAvatarInputRef = useRef<HTMLInputElement>(null);
-    // 生成中的取消句柄：非空 = 正在生成，再点触发按钮 = 停止
-    const abortRef = useRef<AbortController | null>(null);
-    const [streamPreview, setStreamPreview] = useState<GroupStreamPreview | null>(null);
+    // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
+    const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
+    const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
+    const setGroupStreamPreview = (groupId: string, update: GroupStreamPreview | null | ((prev: GroupStreamPreview | null) => GroupStreamPreview | null)) =>
+        setStreamPreviews(all => setSessionEntry(all, groupId, typeof update === 'function' ? update(all[groupId] ?? null) : update));
     const topicArchiveLockRef = useRef(false);
     // 白框提示音回合计时（对齐私聊 Chat.tsx 的 soundSyncRef 方案）
     const SOUND_ROUND_GAP_MS = 3000;
@@ -894,6 +906,15 @@ const GroupChat: React.FC = () => {
         if (type === 'text' && !content.trim()) return;
         const finishSend = autoReply.beginSend(activeGroup.id);
         let sent = false;
+        // 和私聊一样进函数就清空输入框：写库要等一会儿，清晚了连点两下会存成两条。
+        // 表情、图片也走这里，它们不动输入框里还没发的字。
+        const draftKey = draftKeyOf(activeGroup.id);
+        const clearsInput = type === 'text';
+        if (clearsInput) {
+            setInput(current => current === content ? '' : current);
+            if (localStorage.getItem(draftKey) === content) localStorage.removeItem(draftKey);
+        }
+        const sentReplyTarget = replyTarget;
         try {
             // 借用户"发送"手势解锁音频上下文（移动端自动播放策略），稍后 AI 回复时提示音才响得了
             unlockWhiteboxAudio();
@@ -918,7 +939,18 @@ const GroupChat: React.FC = () => {
                 setReplyTarget(null);
             }
 
-            await DB.saveMessage(newMessage);
+            try {
+                await DB.saveMessage(newMessage);
+            } catch (error) {
+                // 没存进去：把字和引用还回去，不能让用户打的字凭空消失。
+                if (sentReplyTarget) setReplyTarget(current => current ?? sentReplyTarget);
+                if (!clearsInput) throw error;
+                console.error('[GroupChat] 发送写库失败', error);
+                setInput(current => current || content);
+                if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, content);
+                addToast('发送失败，请重试', 'error');
+                return;
+            }
             sent = true;
             await refreshMessages(activeGroup.id);
             markGroupMembersDirty(activeGroup.members);
@@ -927,14 +959,6 @@ const GroupChat: React.FC = () => {
             if (type !== 'text' && !inputPreferences.autoReply) {
                 setShowPanel('none');
             }
-            // 表情联想发送复用这里；表情发出后保留尚未发送的文字草稿。
-            if (type === 'text') {
-                setInput(current => current === content ? '' : current);
-                // 发送等待期间又改过的草稿留着
-                const draftKey = draftKeyOf(activeGroup.id);
-                if (localStorage.getItem(draftKey) === content) localStorage.removeItem(draftKey);
-            }
-
         } finally {
             finishSend(sent && ['text', 'image', 'emoji'].includes(type));
         }
@@ -1394,6 +1418,7 @@ const GroupChat: React.FC = () => {
      * （docs/performance.md）；点停止时立刻撤掉定时器并清屏。流中途失败或被取消，预览直接丢弃、不落库，和私聊一样。
      */
     const startStreamPreview = (
+        groupId: string,
         signal: AbortSignal,
         compute: (text: string, reasoning: string) => Pick<GroupStreamPreview, 'bubbles' | 'thinking'>,
         wantReasoning: boolean,
@@ -1405,9 +1430,9 @@ const GroupChat: React.FC = () => {
             if (signal.aborted) return;
             const next = compute(text, reasoning);
             if (next.bubbles.length || next.thinking) shown = true;
-            setStreamPreview(prev => samePreviewContent(prev, next) ? prev : next);
+            setGroupStreamPreview(groupId, prev => samePreviewContent(prev, next) ? prev : next);
         }, STREAM_PREVIEW_INTERVAL_MS);
-        const clear = () => { pump.stop(); setStreamPreview(null); };
+        const clear = () => { pump.stop(); setGroupStreamPreview(groupId, null); };
         signal.addEventListener('abort', clear, { once: true });
         const hooks: StreamHooks = {
             onDelta: (_delta, fullText) => { text = fullText; pump.schedule(); },
@@ -1422,9 +1447,10 @@ const GroupChat: React.FC = () => {
         };
     };
 
-    const triggerDirector = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
+    const triggerDirector = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
+        const setMcpStatus = (text: string) => setGroupMcpStatus(activeGroup.id, text);
         // 整场统筹不传角色（docs/character-api.md），但和私聊一样先解析全局主 API：绑定预设时取预设最新值
         const mainApi = resolveGlobalMainApi(apiConfig);
         // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
@@ -1432,9 +1458,6 @@ const GroupChat: React.FC = () => {
             addToast('请先在设置里填好 API', 'error');
             return;
         }
-        setIsTyping(true);
-        const abort = new AbortController();
-        abortRef.current = abort;
 
         try {
             // 1. Prepare Group Context
@@ -1501,7 +1524,7 @@ const GroupChat: React.FC = () => {
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
             const preview = directorStream
-                ? startStreamPreview(abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
+                ? startStreamPreview(activeGroup.id, abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
                 : null;
             let data: any;
             try {
@@ -1578,7 +1601,7 @@ const GroupChat: React.FC = () => {
 
             // 预览上过屏：交接期间先不画新落库的成员消息，一次落完再连同预览换掉。
             const baselineId = currentMsgs.length ? currentMsgs[currentMsgs.length - 1].id : 0;
-            if (previewShown) setStreamPreview(prev => prev ? { ...prev, handoverAfterId: baselineId } : prev);
+            if (previewShown) setGroupStreamPreview(activeGroup.id, prev => prev ? { ...prev, handoverAfterId: baselineId } : prev);
             // Execute Actions（PRIVATE 侧信道/表情/气泡分段/打字延迟在 utils/groupChat/dispatch.ts）
             await dispatchMemberActions(actions, {
                 groupId: activeGroup.id,
@@ -1607,10 +1630,8 @@ const GroupChat: React.FC = () => {
                 addToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
             }
         } finally {
-            setIsTyping(false);
-            setStreamPreview(null);
+            setGroupStreamPreview(activeGroup.id, null);
             setMcpStatus('');
-            abortRef.current = null;
             // 中途报错 / 用户点停也照打：已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(activeGroup.members);
             runGroupTopicArchive();
@@ -1619,18 +1640,16 @@ const GroupChat: React.FC = () => {
 
     // 轮询模式：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 整轮排好后按序播放。
     // 排好之前屏幕上只有「正在输入」，不预览。纯逻辑在 utils/groupChat/orchestrate.ts，设计见 docs/group-chat.md「轮询模式」。
-    const triggerRoundRobin = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
+    const triggerRoundRobin = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
         const group = activeGroup;
+        const setMcpStatus = (text: string) => setGroupMcpStatus(group.id, text);
         // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
         if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
             addToast('请先在设置里填好 API', 'error');
             return;
         }
-        setIsTyping(true);
-        const abort = new AbortController();
-        abortRef.current = abort;
 
         const softNames: string[] = [];
         let softOrchestration = false;
@@ -1936,10 +1955,8 @@ const GroupChat: React.FC = () => {
                 if (notices.length) addToast(notices.join('；'), explicit.length ? 'error' : 'info');
             }
             noteRoundRobinRound({ ...stats, stopped: abort.signal.aborted, lastError });
-            setIsTyping(false);
-            setStreamPreview(null);
+            setGroupStreamPreview(group.id, null);
             setMcpStatus('');
-            abortRef.current = null;
             // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(group.members);
             runGroupTopicArchive();
@@ -1950,19 +1967,32 @@ const GroupChat: React.FC = () => {
     const triggerGroupAI = async (_msgs?: Message[], opts?: { rerollOriginals?: Message[] }) => {
         autoReply.cancel();
         unlockWhiteboxAudio();
-        if (isTyping) {
-            abortRef.current?.abort();
+        if (!activeGroup) return;
+        const group = activeGroup;
+        const replyKey = groupReplyKey(group.id);
+        if (isChatReplyActive(replyKey)) {
+            groupRoundAborts.get(group.id)?.abort();
             return;
         }
-        if (!activeGroup) return;
-        // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
-        // 避免“用户没点加载历史 → AI 也只能看见 50 条”的耦合。
-        const promptCap = Math.max(contextLimit, activeGroup.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP, GROUP_TOPIC_HOT_ZONE);
-        const { messages: freshMsgs } = await DB.getRecentGroupMessagesWithCount(activeGroup.id, promptCap);
-        if (activeGroup?.replyMode === 'roundRobin') {
-            triggerRoundRobin(freshMsgs, opts?.rerollOriginals);
-        } else {
-            triggerDirector(freshMsgs, opts?.rerollOriginals);
+        // 进函数就同步占位：isTyping 要等下一次渲染才变，挡不住连点；离开群聊页再回来也读得到这个占位。
+        const release = acquireChatReply(replyKey);
+        if (!release) return;
+        const abort = new AbortController();
+        groupRoundAborts.set(group.id, abort);
+        try {
+            // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
+            // 避免“用户没点加载历史 → AI 也只能看见 50 条”的耦合。
+            const promptCap = Math.max(contextLimit, group.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP, GROUP_TOPIC_HOT_ZONE);
+            const { messages: freshMsgs } = await DB.getRecentGroupMessagesWithCount(group.id, promptCap);
+            if (abort.signal.aborted) return;
+            if (group.replyMode === 'roundRobin') {
+                await triggerRoundRobin(freshMsgs, abort, opts?.rerollOriginals);
+            } else {
+                await triggerDirector(freshMsgs, abort, opts?.rerollOriginals);
+            }
+        } finally {
+            if (groupRoundAborts.get(group.id) === abort) groupRoundAborts.delete(group.id);
+            release();
         }
     };
 
