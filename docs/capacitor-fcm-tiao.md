@@ -51,6 +51,10 @@ Worker。普通生产构建不会包含这个地址。
 - Worker 对普通 `https://...` PushSubscription 完整委托原 Web Push 发送器。
 - 只有 endpoint 以 `fcm:` 开头才读取 FCM Secrets 并请求 Google FCM。
 
+## 桌面图标
+
+外观里切换安卓桌面图标需要壳里的 LauncherIcon 插件和两个 activity-alias，接入步骤见 [`android-launcher-icon.md`](./android-launcher-icon.md)。
+
 ## 应用显示名称
 
 应用统一显示为 `SullyOS·糯米机`。根目录 `capacitor.config.json` 的 `appName` 是原生打包名称；同步脚本会调用 `scripts/sync-native-app-name.mjs`，将外部 CHICK2 包装工程的 Capacitor `appName`、Android `app_name` 与 `title_activity_main` 一起更新。包名、appId 和 URL scheme 保持不变。此操作随下次 APK 构建生效，不会靠网页更新改写已安装 APK 的系统标签。

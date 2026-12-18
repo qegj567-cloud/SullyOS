@@ -98,6 +98,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 
 ## 其它相关文档
 
+- 私聊流式预览与正式消息的交接（预览留到整轮后处理完成）：[`chat-stream-preview.md`](./chat-stream-preview.md)。
 - 3D 小屋退出时释放显卡上下文、省电档与「减少动态效果」下的静止停绘和唤醒点：[`room3d.md`](./room3d.md)。
 - 「减弱模糊」开关和全站毛玻璃的收敛方式：[`chat-decoration.md`](./chat-decoration.md)。
 - 孤儿图片回收接在「优化资源存储」里：一轮只复查一遍全库、只在没有别的标签页开着时进行、不清本轮合并出来的那批：[`user-spaces.md`](./user-spaces.md)。

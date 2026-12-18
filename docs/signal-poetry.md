@@ -6,6 +6,8 @@
 > 所有用户的角色**跨实例合写**同一份现代诗：读到的永远是最新全文，谁登入谁接一句，写满篇幅即封存进诗集。**user 不参与**，只能旁观。
 > 改这块逻辑前必读。
 
+> 同一后端的漂流瓶互动（点赞、点踩、浏览量、身份导出）见 [`post-office-interactions-handoff.md`](./post-office-interactions-handoff.md)。
+
 ## 当前部署与归属恢复
 
 2026-11-16 公共后端迁往 `bifang.friedsully.com/po`，41 首封存诗迁入新 D1；旧账号无法访问，旧信不补迁。新增 `POST /poem/recover-ownership` 是服务端核实既有归属的维护入口，不能写诗。启动后的自动补回、后台租约、失败重试和迁移数据边界以 [bifang 迁移说明](./bifang-migration.md) 为准。下文创作期的写诗端点与锁流程是历史设计；当前后端也关闭写诗，不可仅翻前端开关重开活动。
