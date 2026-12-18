@@ -9,7 +9,7 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
-import { CUSTOM_APP_SAMPLE } from './customApps/devGuide';
+import { CUSTOM_APP_SAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
 import { validateManifest } from './customApps/manifest';
 import { buildCollaborationModelMessages } from '../features/collaboration/context';
 import {
@@ -418,10 +418,55 @@ describe('custom-app maker (App 制作)', () => {
     expect(doc).not.toContain('<script>');
     expect(doc).not.toContain('<b>小账本</b>');
     expect(doc).toContain('&lt;/pre&gt;&lt;script&gt;');
-    expect(doc).toContain('读取你亲手挑选的角色的名字、头像和设定');
+    expect(doc).toContain('读取你亲手挑选的角色的名字、头像、设定和挂载的世界书');
     expect(doc).toContain('必需');
     expect(doc).toContain('总结&lt;一周&gt;');
     expect(doc).toContain('自动');
+  });
+
+  it('the write example in the prompt goes through block → validation → preview → installable package', () => {
+    const { manifest } = CUSTOM_APP_WRITE_EXAMPLE;
+    // 模型看到的就是这份示例
+    expect(prompt).toContain(JSON.stringify(manifest, null, 2));
+    expect(prompt).toContain(CUSTOM_APP_WRITE_EXAMPLE.code);
+    const code = `${CUSTOM_APP_SAMPLE.code.trim()}\n\n${CUSTOM_APP_WRITE_EXAMPLE.code.trim()}`;
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), code)).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    for (const purpose of manifest.writePurposes!) expect(doc).toContain(purpose.label);
+    expect(doc).toContain('角色的日度记忆');
+    expect(doc).toContain('私聊里的卡片，以你的名义');
+    expect(doc).toContain('卡片里的外部图片');
+    for (const url of manifest.imageUrls!) expect(doc).toContain(url);
+    const pkg = installableToCustomAppPackage(artifact);
+    expect(pkg.manifest).toEqual({ ...manifest, requiredPermissions: [] });
+    expect(pkg.code).toBe(code);
+  });
+
+  it('the widget example in the prompt goes through block → validation → preview → installable package; a bad template is refused', () => {
+    // 模型看到的就是这份示例
+    expect(prompt).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
+    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    expect(doc).toContain('桌面组件');
+    expect(doc).toContain(CUSTOM_APP_WIDGET_EXAMPLE.name);
+    // 模板本身不进这份预览：模板只经 TemplateWidgetFrame 显示，装之前在安装页看
+    expect(doc).not.toContain('{{app.mood}}');
+    expect(installableToCustomAppPackage(artifact).manifest.widgets).toEqual([CUSTOM_APP_WIDGET_EXAMPLE]);
+
+    const bad = { ...manifest, widgets: [{ ...CUSTOM_APP_WIDGET_EXAMPLE, html: '<p title="{{app.mood}}"></p>' }] };
+    const [rejected] = parseInstallableArtifactBlocks(block(JSON.stringify(bad), 'var a = 1;')).artifacts;
+    expect(validateInstallableArtifact(rejected)[0]).toContain('第 1 个桌面组件（today）');
+    expect(() => installableToCustomAppPackage(rejected)).toThrow('只能写在文字里');
+  });
+
+  it('a write entry the validator rejects never reaches the installer', () => {
+    const manifest = { ...CUSTOM_APP_WRITE_EXAMPLE.manifest, writePurposes: [{ id: 'send', label: '发消息', target: 'chat.text', trigger: 'user' }] };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), 'var a = 1;')).artifacts;
+    expect(validateInstallableArtifact(artifact)[0]).toContain('as');
+    expect(() => installableToCustomAppPackage(artifact)).toThrow('as');
   });
 
   it('carries the previous version into the next turn through the attachment text', () => {

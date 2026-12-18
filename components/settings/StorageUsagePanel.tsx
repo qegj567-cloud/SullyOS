@@ -17,9 +17,12 @@ import {
     type StorageBreakdown,
     type BreakdownProgress,
 } from '../../utils/storageStats';
-import { optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
+import { optimizeReadMessage, optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
+import { isLargeValueReadError } from '../../utils/indexedDbRead';
 import { trackEvent } from '../../utils/analytics';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBackup';
+import { formatAutoBackupTime, readAutoBackupState } from '../../utils/autoBackupState';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
 /**
@@ -60,7 +63,7 @@ type PersistAttempt = 'none' | 'granted' | 'denied';
  * 把优化结果讲成人话。三笔账分开说：清掉没人用的图片和转格式是当场就省下的，合并重复
  * 多出来的那几份要等下一次点优化才清（合并只改引用、不删图，见 utils/storageOptimize.ts 文件头）。
  */
-function describeOptimizeResult(r: OptimizeResult): string {
+export function describeOptimizeResult(r: OptimizeResult): string {
     const parts: string[] = [];
     if (r.orphansDeleted > 0) {
         parts.push(`清理了 ${r.orphansDeleted} 张没有任何地方在用的图片${r.orphanBytesFreed > 0 ? `，释放约 ${formatBytes(r.orphanBytesFreed)}` : ''}`);
@@ -87,18 +90,30 @@ function describeOptimizeResult(r: OptimizeResult): string {
     const vectorNote = orphanNote
         + (r.vectorError ? `记忆数据压缩这一步没做完：${r.vectorError}。再点一次可以接着处理。` : '')
         + (r.linkError ? `记忆连接这一步没做完：${r.linkError}。再点一次可以继续。` : '');
-    if (parts.length === 0) {
-        if (r.failed > 0) return `有 ${r.failed} 张图片转换失败（已保留原样），其余没有需要优化的。${vectorNote}`;
-        if (vectorNote) return `没有需要优化的图片。${vectorNote}`;
-        return r.scanUnavailable
-            ? '没有需要优化的图片。这次没能检查重复图片，换个环境再试试。'
-            : '没有需要优化的，存储已是最省形态。';
-    }
-    let text = `${parts.join('；')}。`;
-    if (r.failed > 0) text += `另有 ${r.failed} 张转换失败，已保留原样。`;
-    if (r.scanUnavailable) text += '这次没能检查重复图片，换个环境再试试。';
-    return text + vectorNote + reloadNote;
+    const readNote = r.unreadableRows > 0
+        ? `有 ${r.unreadableRows} 条本地记录重试后仍读不到，已跳过相关处理。请保留应用数据，重新打开后再试。`
+        : '';
+    const scanNote = r.scanUnavailable ? '这次未能完成重复图片检查，已跳过合并。' : '';
+    const failureNote = r.failed > 0 ? `有 ${r.failed} 张图片转换失败，已保留原样。` : '';
+    const completed = parts.length ? `${parts.join('；')}。` : '';
+    return completed + failureNote + readNote + scanNote + vectorNote + reloadNote || '没有需要优化的，存储已是最省形态。';
 }
+
+/** 自动备份这一行：关着、还没成功过，或上次成功的时间。 */
+const AutoBackupStatusRow: React.FC = () => {
+    const [state, setState] = useState(readAutoBackupState);
+    useEffect(() => subscribeAutoBackup(() => setState(readAutoBackupState())), []);
+    const ok = state.enabled && state.lastSuccessAt > 0;
+    return (
+        <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3 flex items-center gap-1.5 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+            <span className="text-[11px] font-bold text-slate-600 shrink-0">自动备份</span>
+            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-600' : 'text-amber-600'}`}>
+                {!state.enabled ? '已关' : ok ? formatAutoBackupTime(state.lastSuccessAt) : '未备份'}
+            </span>
+        </div>
+    );
+};
 
 /** onManageFonts：「导入的字体」那一行的「管理」入口，由设置页传入（打开外观并滚到全局字体）；不传就不显示。 */
 const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageFonts }) => {
@@ -178,7 +193,11 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             setBreakdown(null);
             await refreshOverview();
         } catch (error) {
-            if (aliveRef.current) setOptimizeError(error instanceof Error ? error.message : String(error));
+            if (!aliveRef.current) return;
+            const retry = IS_IOS_PACKAGE ? '请重新打开 App 后重试。' : '请关闭其他糯米机页面后重试。';
+            setOptimizeError(isLargeValueReadError(error)
+                ? `部分本机数据读不出来，优化已停止。${retry}如果仍然失败，请先到「备份与恢复」尝试导出，暂时不要清理本机数据。`
+                : optimizeReadMessage(error));
         } finally {
             if (aliveRef.current) { setOptimizing(false); setOptimizeProgress(null); }
         }
@@ -276,39 +295,41 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             : '浏览器没给出上限 · 数字由浏览器估算'}
             </p>
 
-            {/* ── 持久化许可 ── */}
-            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
-                        }`} />
-                        <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
-                        <span className={`text-[11px] font-bold ${
-                            persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
-                        }`}>
-                            {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
-                        </span>
+            {/* ── 持久化许可；iOS 包里网页内核永远拿不到这个许可，换成自动备份的状态（docs/auto-backup.md） ── */}
+            {isAutoBackupSupported() ? <AutoBackupStatusRow /> : (
+                <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
+                            }`} />
+                            <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
+                            <span className={`text-[11px] font-bold ${
+                                persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
+                            }`}>
+                                {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
+                            </span>
+                        </div>
+                        {persisted !== true && overview != null && (
+                            <button
+                                type="button"
+                                onClick={handlePersist}
+                                disabled={persisting}
+                                className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
+                            >
+                                {persisting ? '申请中…' : '再试一次'}
+                            </button>
+                        )}
                     </div>
-                    {persisted !== true && overview != null && (
-                        <button
-                            type="button"
-                            onClick={handlePersist}
-                            disabled={persisting}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
-                        >
-                            {persisting ? '申请中…' : '再试一次'}
-                        </button>
-                    )}
+                    <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
+                        {persisted === true
+                            ? '系统清理存储空间时不会动你的数据。'
+                            : attempt === 'denied'
+                                ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
+                                : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
+                    </p>
                 </div>
-                <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
-                    {persisted === true
-                        ? '系统清理存储空间时不会动你的数据。'
-                        : attempt === 'denied'
-                            ? (IS_IOS_PACKAGE ? '系统这次没批准，可以稍后再试。' : '浏览器这次没批准。把 SullyOS·糯米机 装到主屏、或者允许通知之后再点一次，通过的概率会明显变高。')
-                            : (IS_IOS_PACKAGE ? '存储吃紧时系统可能把你的数据一起清掉。' : '存储吃紧时系统可能把你的数据一起清掉。把 SullyOS·糯米机 装到主屏、或者允许通知，能提高申请成功率。')}
-                </p>
-            </div>
+            )}
 
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
             <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
@@ -323,7 +344,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                         {optimizing ? '优化中…' : '一键优化'}
                     </button>
                 </div>
-                <p className={`mt-1.5 text-[10px] leading-relaxed ${optimizeError ? 'text-rose-500' : 'text-slate-400'}`}>
+                <p className={`mt-1.5 text-[10px] leading-relaxed ${optimizeError ? 'text-rose-500' : optimizeResult?.unreadableRows ? 'text-amber-700' : 'text-slate-400'}`}>
                     {optimizing
                         ? (optimizeProgress
                             ? `正在处理：${optimizeProgress.label}${optimizeProgress.total > 0 ? `（${optimizeProgress.done}/${optimizeProgress.total}）` : ''}…`

@@ -23,6 +23,7 @@ import {
 import { FIRE_GRACE_MS, recurrencePeriodMs } from './amsg2ExpireGuard';
 import { type AmsgTzRef, formatFireTimeShort } from './amsgFirePack';
 import { classifyTaskRow } from './amsgTaskKinds';
+import { outputLimitShortMessage } from './outputLimit';
 
 /**
  * 这个角色是否开着主动消息 2.0。
@@ -454,7 +455,8 @@ export const describeRemoteLastError = (
  * 就是刚才，写出来只是噪音。retryCount 是远端行上的重试次数（旧 worker 不投影 → 不提）。
  */
 export const describeInstantChatFailure = (
-  lastError: RemoteTaskLastError | null | undefined,
+  /** outputLimit：worker 在 chat_fail / 失败推送上标的「这一轮是达到输出上限才没写出正文」。 */
+  lastError: (RemoteTaskLastError & { outputLimit?: boolean }) | null | undefined,
   retryCount?: number,
 ): string | null => {
   if (!lastError) return null;
@@ -463,7 +465,12 @@ export const describeInstantChatFailure = (
   if (lastError.reason === 'stale') return `云端排队太久没轮到这一轮${retried}`;
   // skip-push 的两种（worker 在 chat_fail 里留的机器码）：这一轮云端跑完了，但没有
   // 能推给用户的正文。照实说，别掉进下面「生成失败」的口径——生成没失败，是没产出。
-  if (lastError.reason === 'empty-generation') return '模型这轮没有生成内容（空输出或拒答）';
+  if (lastError.reason === 'empty-generation') {
+    // 达到输出上限：聊天里放公共层那句短提示（原因 + 去处，同推送横幅），去掉开头的「模型没写出回复：」
+    // （前面已经是「即时对话没能完成：」）和句末句号（调用方还要往后接「可以重新发一次」）。
+    if (lastError.outputLimit === true) return outputLimitShortMessage().replace(/^模型没写出回复：/, '').replace(/。$/, '');
+    return '模型这轮没有生成内容（空输出或拒答）';
+  }
   if (lastError.reason === 'side-effects-only') return '角色这轮只做了动作，没有文字回复';
   // 订阅失效 / 正文超限这类有确定处置方式的，直接说该干什么。这些重发多少次都是
   // 同一个结果，混在「生成失败」里只会让用户对着发送键反复试。

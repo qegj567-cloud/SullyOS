@@ -51,7 +51,7 @@ export const requestCompanionPerformanceCues = async ({
   translation = '',
   modelActions = [],
 }: CompanionPerformanceDirectorInput): Promise<AvatarPerformanceCue[]> => {
-  const emotionSlot = apiConfig.emotionApi ?? readStoredMainApi()?.emotionApi ?? character.emotionConfig?.api;
+  const emotionSlot = apiConfig.emotionApi ?? readStoredMainApi()?.emotionApi;
   const directorApi = resolveAuxiliaryApi(emotionSlot, apiConfig);
   const baseUrl = directorApi.baseUrl?.replace(/\/+$/, '');
   if (!baseUrl) throw new Error('请先配置聊天 API URL');
@@ -104,6 +104,7 @@ ${sentencePlan}`;
       max_tokens: AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
       stream: false,
     }),
+    __sullyFixedOutputLimit: true,
   }, 0, 30_000, {
     appName: '触感陪伴',
     charId: character.id,

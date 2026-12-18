@@ -38,6 +38,11 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- 自动备份写在 Documents/自动备份，打开这两项后「文件」App 的「我的 iPhone」里看得到，见 docs/auto-backup.md -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<!-- 通讯通知（通知上显示角色头像）要求声明，见 docs/ios-native-push.md「角色头像」 -->
 	<key>NSUserActivityTypes</key>
 	<array>

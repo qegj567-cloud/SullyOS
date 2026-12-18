@@ -23,6 +23,7 @@ import {
 } from '../../../utils/amsgPlateJob';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
 import { PLATE_LLM_TIMEOUT_MS, parsePlateLlmReply } from '../../../utils/memoryPalace/roomPlateCore';
+import { describeOutputLimit } from '../../../utils/outputLimit';
 import type { FireKindHandler, KindFireCtx, KindSessionCtx, KindWriteState } from './fireKinds';
 import { logSkipDiagnostic } from './skipDiagnostics';
 
@@ -120,7 +121,7 @@ export const plateConsolidateHandler: FireKindHandler = {
       // 一条都没解析出来（模型跑偏 / 输出被截断）。不送空结果——客户端收到空列表会
       // 按「LLM 决定清空」处理，把整块门牌抹掉。什么都不送，门牌保持不动，
       // 下一轮消化会重新提交一份新的 job 再整理。
-      console.warn('[amsg:plate] LLM 没返回有效条目，门牌保持不动', jobId);
+      console.warn(`[amsg:plate] LLM 没返回有效条目，门牌保持不动${describeOutputLimit(ctx.llmResponse)}`, jobId);
       logSkipDiagnostic({
         sessionId: ctx.sessionId,
         reason: 'plate-empty-generation',

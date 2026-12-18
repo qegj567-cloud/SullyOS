@@ -216,6 +216,11 @@ Trace 和输入指纹；同输入同配置时直接复用，否则重新构建�
   `amsgNoticeIds`（定时类模板里带过的回执 id，只挂末条 push，见上文「模板的可选字段」）、`amsgReasoning`（思考链，只挂第一条 push、
   即时对话或开启内心独白的定时轮）、`amsgToolTrace`（`[{name,count}]`，只数真跑过的调用、只挂末条 push、
   只在即时对话轮）、`amsgUsage`（`{promptTokens, completionTokens}`，只挂末条 push，即时对话和定时类都带）。
+- `amsgOutputLimitTruncated: true`：这一轮最后那次模型输出达到了输出上限（话说到一半被截断，或前几轮说完、
+  收尾那轮只来得及思考），只挂末条 push，即时对话和定时类都带，带 `tool_calls` 的最后一轮不挂。客户端只在
+  最后一条 push 上认它，经后处理的 `outputLimitTruncated` 标在这条 push 落库的最后一条正文气泡上
+  （`metadata.outputLimitTruncated`，与本地私聊同一个字段），这个键本身不随 push metadata 摊到每条气泡。
+  旧客户端不认，气泡照常显示、不标。
 - `amsgUsage` 是这一轮所有模型调用累加的用量。即时对话轮跑了多轮工具、且每一轮都报了用量时，
   另挂 `amsgUsageComplete`；定时类轮同时挂 `amsgProactiveKind`（`away` / `dateLeave` / `self` /
   `scheduled`，区分离开后消息、见面离开提醒、角色自排和其余定时消息），有某一轮没报用量时挂
@@ -332,7 +337,9 @@ fire 时的处理规则：
 - worker 留痕 `chat_fail`（char namespace 的 client_state，认 uuid）：fire 收尾
   失败、过期跳过（reason `stale`）、以及没有可交付正文或动作的 skip-push（如
   `empty-generation`）时写。只有动作的成功结果不写失败留痕。客户端 completed 与 gone 两个分支都点名读回翻成人话，别把
-  「没生成出来」说成「回复没能取回」。
+  「没生成出来」说成「回复没能取回」。`empty-generation` 是因为最后一轮达到输出上限时，`chat_fail` 和失败推送的
+  metadata 另带 `outputLimit: true`：聊天里那条说明换成 `outputLimitMessage`，推送横幅换成短句
+  `outputLimitPushMessage`（横幅文字由 Worker 写，旧客户端也看得到）。旧客户端不认这个字段，照旧说「没有生成内容」。
 - worker 侧若现有 hook（如 `onFireSettled`）拿得到失败结局且拿得到 push 发送
   能力 → 尽力补发一条 `messageKind: 'error'`（SW 已有该分轨）。拿不到就算了，
   别为此改上游。

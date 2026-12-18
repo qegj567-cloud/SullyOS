@@ -2,14 +2,19 @@
 // 标题栏、菜单和各种提示层都画在主应用这一层，App 够不着。App 的名字、图标、manifest 来自不可信的包，
 // 这里只当文本显示，图标只进 <img src>。
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { CircleNotch, Copy, DotsThree, ArrowLeft, X } from '@phosphor-icons/react';
+import { CircleNotch, Copy, DotsThree, X } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import BackButton from '../components/os/BackButton';
 import CustomAppSandbox from '../components/customApps/CustomAppSandbox';
 import CustomAppSource from '../components/customApps/CustomAppSource';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPromptLayer from '../components/customApps/CustomAppPromptLayer';
+import CustomAppRevokedNotice from '../components/customApps/CustomAppRevokedNotice';
+import { checkCustomAppBeforeLaunch, type CustomAppLaunchCheck } from '../utils/customApps/reviewSync';
+import { CUSTOM_APP_RESTRICTED_MESSAGE } from '../utils/customApps/review';
+import { trackCustomAppRevokeNoticeShown } from '../utils/customAppAnalytics';
 import { clearCustomAppRunning, markCustomAppRunning } from '../utils/customApps/running';
 import { setCustomAppFullscreen } from '../utils/customApps/installed';
 import type { CustomAppStopReason } from '../utils/customApps/protocol';
@@ -43,13 +48,21 @@ const Notice: React.FC<{ title: string; detail?: string; extra?: React.ReactNode
 const noticeButton = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 
 const CustomAppRunner: React.FC = () => {
-  const { activeCustomAppId, closeApp, addToast, openAppManager } = useOS();
+  const { activeCustomAppId, closeApp, addToast, openAppManager, customAppLaunch, consumeCustomAppLaunch } = useOS();
+  // 这次是怎么打开的：挂载时取走一次，这次运行里不变，「重新启动」也沿用。
+  // 运行页没有按 App 标识设 key，运行页开着时换了 activeCustomAppId 不会重新取；打开 App 的入口（桌面、应用管理、私聊、组件）都在运行页外面，每次打开都是新挂载
+  const [launch] = useState(customAppLaunch);
+  useEffect(() => { consumeCustomAppLaunch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // undefined：还在读；null：没装这个 App
   const [app, setApp] = useState<InstalledCustomApp | null | undefined>(undefined);
   const [runKey, setRunKey] = useState(0);
   const [stopReason, setStopReason] = useState<CustomAppStopReason | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
+  // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
+  const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
+  // iOS 包：没过审或核对不了、或者带敏感标签，不启动（docs/ios-package.md）；记着原因选提示
+  const [blocked, setBlocked] = useState<CustomAppLaunchCheck['blockedReason'] | null>(null);
 
   // 日志放在 ref 里：App 刷日志时不让整页跟着重渲染，只有日志页开着才按帧刷新。
   const logsRef = useRef<LogLine[]>([]);
@@ -61,14 +74,21 @@ const CustomAppRunner: React.FC = () => {
   useEffect(() => {
     let alive = true;
     if (!activeCustomAppId) { setApp(null); return; }
-    DB.getCustomApp(activeCustomAppId).then(
-      (found) => { if (alive) { setApp(found ?? null); setFullscreen(found?.fullscreen === true); } },
-      () => { if (alive) setApp(null); },
-    );
+    // 启动之前先拿指纹对一遍审核名单，来源按这次的结果定（docs/custom-apps.md「审核」）；停用的不启动，不用对
+    DB.getCustomApp(activeCustomAppId).then(async (found) => {
+      const checked: CustomAppLaunchCheck | null = found && !found.disabled ? await checkCustomAppBeforeLaunch(found) : null;
+      if (!alive) return;
+      const next = checked?.app ?? found ?? null;
+      setApp(next);
+      setFullscreen(next?.fullscreen === true);
+      setRevoked(checked?.revoked);
+      setBlocked(checked?.blocked ? checked.blockedReason ?? 'unreviewed' : null);
+      if (checked?.revoked) trackCustomAppRevokeNoticeShown();
+    }).catch(() => { if (alive) setApp(null); });
     return () => { alive = false; };
   }, [activeCustomAppId]);
 
-  const running = !!app && !app.disabled && !stopReason;
+  const running = !!app && !app.disabled && !stopReason && !revoked && !blocked;
 
   // 「运行中」标记：挂隔离框之前写，正常退出清掉。进后台时也清，手机系统在后台杀掉页面不算 App 的错，
   // 只有前台运行中崩掉才留得下这笔。用 layout effect 保证写在隔离框开始加载之前。
@@ -131,6 +151,25 @@ const CustomAppRunner: React.FC = () => {
     );
   }
 
+  if (revoked && app) {
+    return (
+      <div className="h-full w-full bg-white relative">
+        <CustomAppRevokedNotice app={app} fingerprint={revoked.fingerprint} reason={revoked.reason} onContinue={() => setRevoked(undefined)} onStopped={closeApp} onBack={closeApp} />
+      </div>
+    );
+  }
+
+  if (blocked && app && !app.disabled) {
+    return (
+      <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+          返回
+        </button>
+      </div>
+    );
+  }
+
   if (app === null || app.disabled) {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
@@ -188,6 +227,7 @@ const CustomAppRunner: React.FC = () => {
         <CustomAppSandbox
           key={runKey}
           app={app}
+          launch={launch}
           onStopped={handleStopped}
           onRequiredDenied={closeApp}
           onLog={handleLog}
@@ -254,9 +294,7 @@ const CustomAppRunner: React.FC = () => {
         <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
           <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="h-14 flex items-center gap-2 px-4">
-              <button onClick={() => setPanel(null)} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-                <ArrowLeft size={22} weight="bold" className="text-slate-600" />
-              </button>
+              <BackButton onClick={() => setPanel(null)} className="text-slate-600" />
               <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800">运行日志</h1>
               <button
                 onClick={copyLogs}

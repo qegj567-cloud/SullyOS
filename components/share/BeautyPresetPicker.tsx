@@ -6,6 +6,7 @@ import BeautyPresetPreview from './BeautyPresetPreview';
 import type { BeautySource } from './BeautySharePanel';
 import { BEAUTY_CATEGORIES, type BeautyCategory } from '../../utils/beautyCategories';
 import './BeautyPresetPicker.css';
+import OverflowRow from '../os/OverflowRow';
 
 interface Props { sources: BeautySource[]; source: string; file: File | null; kind: BeautyKind; onSource: (id: string) => void; onFile: (file: File | null) => void; allowFile?:boolean; onPreview?: (pack:unknown|null)=>void }
 export default function BeautyPresetPicker({ sources, source, file, kind, onSource, onFile,allowFile=true,onPreview }: Props) {
@@ -46,7 +47,7 @@ export default function BeautyPresetPicker({ sources, source, file, kind, onSour
     <dialog ref={dialog} className="beauty-preset-dialog" aria-labelledby="beauty-preset-dialog-title" onCancel={event => { event.preventDefault(); close(); }}>
       <header><div><h2 id="beauty-preset-dialog-title">选择预设</h2><p>从本机收藏中选一份作品</p></div><button className="beauty-preset-close" type="button" aria-label="关闭预设选择" onClick={close}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <input className="beauty-preset-search" autoFocus type="search" aria-label="搜索已保存的预设" placeholder="搜索预设名称" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}/>
-      <nav aria-label="预设分类">{categories.map(([id,label]) => <button type="button" key={id} aria-pressed={category === id} onClick={() => { setCategory(id); setPage(0); }}>{label}</button>)}</nav>
+      <OverflowRow role="navigation" className="beauty-preset-categories" wrapperClassName="shrink-0" aria-label="预设分类">{categories.map(([id,label]) => <button type="button" key={id} aria-pressed={category === id} onClick={() => { setCategory(id); setPage(0); }}>{label}</button>)}</OverflowRow>
       <div className="beauty-preset-results"><p className="beauty-preset-count">共 {matches.length} 份预设 · 选择后查看完整预览</p>
         {matches.slice(currentPage * 12, currentPage * 12 + 12).map(item => <button type="button" className="beauty-preset-row" key={item.id} onClick={() => choose(item.id)}><span className="beauty-preset-symbol" aria-hidden="true">{categoriesOf(item).includes('appearance') ? '◈' : '◇'}</span><span><strong>{item.name}</strong><small>{categoriesOf(item).filter(id => id !== 'chat' || categoriesOf(item).length === 1).map(id => BEAUTY_CATEGORIES.find(([key]) => key === id)?.[1]).filter(Boolean).join(' · ')}</small></span><span className="beauty-preset-select">{item.id === source ? '已选' : '选择'}</span></button>)}
         {!matches.length && <p className="beauty-preset-empty">{query ? '没有找到这个名字，试试其他关键词。' : '这里还没有保存的预设。'}</p>}

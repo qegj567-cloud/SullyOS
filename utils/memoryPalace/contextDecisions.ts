@@ -70,10 +70,10 @@ function splitCurrentUserBurst(messages: Message[]): { current: Message[]; conte
     return { current: messages.slice(start, end + 1), context: messages.slice(0, start) };
 }
 
-const transcript = (messages: Message[], charName?: string, userName?: string): string =>
+const transcript = (messages: Message[], charName?: string, userName?: string, speakerLabel?: (message: Message) => string): string =>
     sanitizeQuerySourceMessages(messages, charName, userName)
         .filter(message => message.role === 'user' || message.role === 'assistant')
-        .map(message => `${message.role === 'user' ? '用户' : '角色'}：${message.content.trim().slice(0, MAX_MESSAGE_CHARS)}`)
+        .map(message => `${speakerLabel?.(message) ?? (message.role === 'user' ? '用户' : '角色')}：${message.content.trim().slice(0, MAX_MESSAGE_CHARS)}`)
         .join('\n');
 
 /**
@@ -85,14 +85,16 @@ export function buildSmartContextDecisionRequest(opts: {
     messages: Message[];
     charName?: string;
     userName?: string;
+    /** 说话人标注；群聊用它区分角色本人和其他成员。不传时标「用户 / 角色」。 */
+    speakerLabel?: (message: Message) => string;
     engagement: boolean;
     localContext: boolean;
 }): SmartContextDecisionRequest | null {
     if (!opts.engagement && !opts.localContext) return null;
     const { current, context } = splitCurrentUserBurst(opts.messages);
-    const currentText = transcript(current, opts.charName, opts.userName);
+    const currentText = transcript(current, opts.charName, opts.userName, opts.speakerLabel);
     if (!currentText) return null;
-    const before = transcript(context.slice(-CONTEXT_MESSAGE_COUNT), opts.charName, opts.userName);
+    const before = transcript(context.slice(-CONTEXT_MESSAGE_COUNT), opts.charName, opts.userName, opts.speakerLabel);
     const input = [
         '【之前的对话】',
         before || '（没有）',
@@ -133,6 +135,7 @@ export function startSmartContextDecisions(opts: {
     messages: Message[];
     charName?: string;
     userName?: string;
+    speakerLabel?: (message: Message) => string;
     engagement: boolean;
     localContext: boolean;
 }): Promise<SmartContextDecisionResult | null> | undefined {

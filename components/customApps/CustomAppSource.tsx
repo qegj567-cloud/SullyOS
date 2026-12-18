@@ -1,8 +1,8 @@
 // 自定义 App 的源码页：只读显示 manifest 和 app.js 原文。运行页菜单和应用管理共用。
 // 代码可能有几 MB，放进原生只读 textarea，不逐行渲染成节点。
 import React from 'react';
-import { ArrowLeft } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import BackButton from '../os/BackButton';
 import type { InstalledCustomApp } from '../../utils/customApps/types';
 
 const CustomAppSource: React.FC<{ app: InstalledCustomApp; onClose: () => void }> = ({ app, onClose }) => {
@@ -12,9 +12,7 @@ const CustomAppSource: React.FC<{ app: InstalledCustomApp; onClose: () => void }
     <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
       <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <button onClick={onClose} aria-label="返回" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
-            <ArrowLeft size={22} weight="bold" className="text-slate-600" />
-          </button>
+          <BackButton onClick={onClose} className="text-slate-600" />
           <h1 className="min-w-0 truncate text-lg font-semibold text-slate-800">源码 · {app.manifest.name}</h1>
         </div>
       </div>

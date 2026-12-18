@@ -69,10 +69,13 @@ export const AUX_KINDS = {
         // utils/scheduleGenerator.ts 两种风格的 Task 标题
         match: has('## Task: 生成角色的今日日程 + 意识流独白', '## Task: 生成角色的今日思绪 + 意识流独白'),
         reply: (_t, _u, demo) => JSON.stringify({
-            slots: [{ startTime: '08:00', activity: say(demo, '假模型日程', '演示日程'), description: say(demo, '测试用的一格日程', '演示模式的示例日程'), emoji: '💭', homePosition: { kind: 'away' } }],
+            slots: [
+                { startTime: '00:00', activity: '整理思绪', emoji: '💭', homePosition: { kind: 'away' } },
+                { startTime: '08:00', activity: say(demo, '假模型日程', '演示日程'), description: say(demo, '测试用的一格日程', '演示模式的示例日程'), emoji: '💭', homePosition: { kind: 'away' } },
+            ],
             flowNarrative: demo
-                ? { morning: '这是演示模式的上午独白。', afternoon: '这是演示模式的下午独白。', evening: '这是演示模式的晚上独白。' }
-                : { morning: '假模型的上午独白。', afternoon: '假模型的下午独白。', evening: '假模型的晚上独白。' },
+                ? { preDawn: '这是演示模式的凌晨独白。', morning: '这是演示模式的上午独白。', afternoon: '这是演示模式的下午独白。', evening: '这是演示模式的晚上独白。' }
+                : { preDawn: '假模型的凌晨独白。', morning: '假模型的上午独白。', afternoon: '假模型的下午独白。', evening: '假模型的晚上独白。' },
         }),
     },
     'schedule-narrative': {

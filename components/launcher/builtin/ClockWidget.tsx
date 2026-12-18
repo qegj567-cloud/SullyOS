@@ -1,6 +1,7 @@
 import React from 'react';
 import { useOS } from '../../../context/OSContext';
 import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
+import { isSpecialHome } from '../../../utils/homeWidgetPage';
 
 const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -28,6 +29,14 @@ export const ClockWidget = React.memo(({ size }: LauncherWidgetProps) => {
     const hh = virtualTime.hours.toString().padStart(2, '0');
     const mm = virtualTime.minutes.toString().padStart(2, '0');
     const clockFont = clockStyle === 'system' ? 'inherit' : serifClock ? `'Iowan Old Style', 'Baskerville', 'Times New Roman', serif` : `'Space Grotesk', 'SF Pro Display', sans-serif`;
+
+    if (isSpecialHome(theme.skin)) {
+        return <div className="board-clock">
+            <span>{greeting}</span>
+            <strong style={{fontFamily:clockFont}}>{hh}:{mm}</strong>
+            <small>{monthName} {dateNum} · {dayName.slice(0,3)}</small>
+        </div>;
+    }
 
     // 动森彩蛋：NookPhone 主屏时钟 —— 问候 + 大号时间(主角) + 星期·日期
     if (acnh) {

@@ -408,6 +408,101 @@ function makeModelCall(input) {
   };
 }
 
+// utils/assistantThinking.ts
+var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
+var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
+function plainText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(plainText).join("");
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
+  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
+}
+function contentParts(value) {
+  if (typeof value === "string") return { content: value, reasoning: "" };
+  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
+    content: all.content + part.content,
+    reasoning: all.reasoning + part.reasoning
+  }), { content: "", reasoning: "" });
+  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
+  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
+  return contentParts(value.text ?? value.content ?? value.value);
+}
+function readAssistantMessage(message) {
+  const parts = contentParts(message?.content);
+  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
+  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
+  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
+  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
+  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
+}
+function splitInlineThinking(text2) {
+  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
+  let content = "", cursor = 0;
+  const blocks = [];
+  let match;
+  while (match = open2.exec(text2)) {
+    content += text2.slice(cursor, match.index);
+    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
+    close2.lastIndex = open2.lastIndex;
+    const end = close2.exec(text2);
+    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
+    if (block) blocks.push(block);
+    cursor = end ? close2.lastIndex : text2.length;
+    open2.lastIndex = cursor;
+    if (!end) break;
+  }
+  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
+}
+function readAssistantThinking(message, override) {
+  const parts = readAssistantMessage(message);
+  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+}
+
+// utils/outputLimit.ts
+var OUTPUT_LIMIT_REASONS = /* @__PURE__ */ new Set(["length", "max_tokens", "max_output_tokens"]);
+function isOutputLimitReason(reason) {
+  return typeof reason === "string" && OUTPUT_LIMIT_REASONS.has(reason.trim().toLowerCase());
+}
+function readFinishReason(data) {
+  const choice = data?.choices?.[0];
+  const reason = choice?.finish_reason || choice?.native_finish_reason;
+  return typeof reason === "string" && reason ? reason : void 0;
+}
+function isEmptyCompletionAtOutputLimit(data) {
+  const choice = data?.choices?.[0];
+  if (!choice || !isOutputLimitReason(readFinishReason(data))) return false;
+  const message = choice.message ?? choice.delta;
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
+  return !splitInlineThinking(readAssistantMessage(message).content).content.trim();
+}
+var OUTPUT_LIMIT_MARKER = "\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\u592A\u5C0F";
+function limitPart(maxTokens) {
+  return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `\uFF08\u8FD9\u6B21\u662F ${Math.floor(Number(maxTokens))}\uFF09` : "";
+}
+function outputLimitPushMessage() {
+  return `\u6A21\u578B\u6CA1\u5199\u51FA\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
+}
+var OUTPUT_LIMIT_FIXED_MARKER = "\u8FD9\u9879\u529F\u80FD\u7684\u4E0A\u9650\u662F\u56FA\u5B9A\u7684";
+function outputLimitMessageFixed(maxTokens) {
+  return `\u6A21\u578B\u6CA1\u6709\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u5148\u628A\u989D\u5EA6\u7528\u5728\u601D\u8003\u4E0A\u3002${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF1B\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+}
+function isTruncatedCompletionAtOutputLimit(data) {
+  const choice = data?.choices?.[0];
+  if (!choice || !isOutputLimitReason(readFinishReason(data))) return false;
+  const message = choice.message ?? choice.delta;
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return false;
+  return !!splitInlineThinking(readAssistantMessage(message).content).content.trim();
+}
+function outputLimitTruncatedNote() {
+  return "\u8FBE\u5230\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\uFF0C\u56DE\u590D\u88AB\u622A\u65AD";
+}
+function describeOutputLimit(data) {
+  const message = data?.choices?.[0]?.message ?? data?.choices?.[0]?.delta;
+  if (!isOutputLimitReason(readFinishReason(data))) return "";
+  if (Array.isArray(message?.tool_calls) && message.tool_calls.length > 0) return "";
+  return `\uFF08${outputLimitTruncatedNote()}\uFF09`;
+}
+
 // utils/amsgReproduction.ts
 var DIAGNOSTIC_NAMESPACE = "amsg:diagnostic";
 var DIAGNOSTIC_CHAR_ID = "amsg-diagnostic";
@@ -610,11 +705,11 @@ var wallClockToTimestamp = (wallClockText, tz) => {
 
 // utils/scheduleInjection.ts
 function getFlowNarrativeKey(hour) {
+  if (hour < 5) return "preDawn";
   if (hour < 12) return "morning";
   if (hour < 18) return "afternoon";
   return "evening";
 }
-var PRE_DAWN_END_HOUR = 5;
 var resolveScheduleSlots = (schedule, now) => {
   if (!schedule?.slots?.length) return { current: null, next: null };
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
@@ -635,7 +730,7 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
   const { current: currentSlot, next: nextSlot } = resolveScheduleSlots(schedule, now);
   const withClock = options.includeClock !== false;
   const withTime = (text2, startTime) => withClock ? `${text2}\uFF08${startTime}\uFF09` : text2;
-  const isPreDawnCarryOver = !currentSlot && now.getHours() < PRE_DAWN_END_HOUR;
+  const period = getFlowNarrativeKey(now.getHours());
   let slotHeader = "";
   if (currentSlot) {
     slotHeader = withClock ? `\u5F53\u524D\u65F6\u6BB5\uFF1A${currentSlot.startTime} \u4F60\u6B63\u5728${currentSlot.activity}` : `\u5F53\u524D\u65F6\u6BB5\uFF1A\u4F60\u6B63\u5728${currentSlot.activity}`;
@@ -647,19 +742,11 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
     }
     slotHeader += "\n";
   } else if (nextSlot) {
-    slotHeader = isPreDawnCarryOver ? `\u591C\u6DF1\u4E86\uFF0C\u4ECA\u5929\u7684\u5B89\u6392\u8FD8\u6CA1\u5F00\u59CB\uFF0C\u6700\u65E9\u7684\u4E00\u4EF6\u662F${withTime(nextSlot.activity, nextSlot.startTime)}
+    slotHeader = period === "preDawn" ? `\u591C\u6DF1\u4E86\uFF0C\u4ECA\u5929\u7684\u5B89\u6392\u8FD8\u6CA1\u5F00\u59CB\uFF0C\u6700\u65E9\u7684\u4E00\u4EF6\u662F${withTime(nextSlot.activity, nextSlot.startTime)}
 ` : `\u4ECA\u5929\u8FD8\u6CA1\u5F00\u59CB\u6D3B\u52A8\uFF0C\u7A0D\u540E\u5148${withTime(nextSlot.activity, nextSlot.startTime)}
 `;
   }
-  let narrative = "";
-  if (evolvedNarrative) {
-    narrative = evolvedNarrative;
-  } else if (schedule.flowNarrative && Object.keys(schedule.flowNarrative).length > 0) {
-    const key = isPreDawnCarryOver ? "evening" : getFlowNarrativeKey(now.getHours());
-    narrative = schedule.flowNarrative[key] || schedule.flowNarrative["evening"] || schedule.flowNarrative["afternoon"] || schedule.flowNarrative["morning"] || "";
-  } else if (currentSlot?.innerThought) {
-    narrative = currentSlot.innerThought;
-  }
+  const narrative = evolvedNarrative || schedule.flowNarrative?.[period] || currentSlot?.innerThought;
   const preamble = `\u6B64\u523B\u4F60\u7684\u5FC3\u4E2D\u76D8\u65CB\u7740\u8FD9\u4E9B\u60F3\u6CD5\u2026\u2026
 `;
   const footnote = `
@@ -675,6 +762,7 @@ var buildScheduleInjection = (schedule, evolvedNarrative, now = /* @__PURE__ */ 
     });
     out += `\u4F60\u4ECA\u5929\u7684\u5B8C\u6574\u65E5\u7A0B\uFF1A
 ${rows.join("\n")}
+\u8FD8\u6CA1\u5230\u7684\u5B89\u6392\u53EA\u80FD\u5F53\u4F5C\u8BA1\u5212\u3002
 `;
   }
   out += slotHeader;
@@ -684,7 +772,7 @@ ${rows.join("\n")}
   const changeTarget = nextSlot ?? currentSlot;
   if (options.includeChangeInstruction && withClock && changeTarget) {
     out += `
-\u65E5\u7A0B\u662F\u4F60\u65E9\u4E0A\u7ED9\u81EA\u5DF1\u6392\u7684\u8BA1\u5212\uFF0C\u4E0D\u662F\u5FC5\u987B\u5C65\u884C\u7684\u547D\u4EE4\u3002\u771F\u5B9E\u53D1\u751F\u7684\u4E8B\u8DDF\u5B83\u5BF9\u4E0D\u4E0A\u65F6\uFF08\u6BD4\u5982\u8FD9\u4F1A\u513F\u8868\u4E0A\u5199\u7740\u7761\u89C9\u3001\u4F60\u5374\u9192\u7740\u5728\u8DDF\u5BF9\u65B9\u8BF4\u8BDD\uFF09\uFF0C\u628A\u5B83\u6539\u6210\u4F60\u5B9E\u9645\u5728\u505A\u7684\u4E8B\u5C31\u597D\u3002
+\u65E5\u7A0B\u662F\u4F60\u4ECA\u5929\u7684\u8BA1\u5212\uFF0C\u4E0D\u662F\u5FC5\u987B\u5C65\u884C\u7684\u547D\u4EE4\u3002\u771F\u5B9E\u53D1\u751F\u7684\u4E8B\u8DDF\u5B83\u5BF9\u4E0D\u4E0A\u65F6\uFF08\u6BD4\u5982\u8FD9\u4F1A\u513F\u8868\u4E0A\u5199\u7740\u7761\u89C9\u3001\u4F60\u5374\u9192\u7740\u5728\u8DDF\u5BF9\u65B9\u8BF4\u8BDD\uFF09\uFF0C\u628A\u5B83\u6539\u6210\u4F60\u5B9E\u9645\u5728\u505A\u7684\u4E8B\u5C31\u597D\u3002
 \u9700\u8981\u65F6\u5728\u56DE\u590D\u672B\u5C3E\u5355\u72EC\u8F93\u51FA\uFF1A[[ACTION:CHANGE_SCHEDULE | ${changeTarget.startTime} | \u53BB\u8D85\u5E02]]\uFF08\u65F6\u6BB5\u8981\u539F\u6837\u6284\u4E0A\u9762\u51FA\u73B0\u8FC7\u7684\u90A3\u51E0\u4E2A\uFF1B\u6B63\u5728\u8FDB\u884C\u7684\u8FD9\u4E00\u6761\u548C\u5B83\u4E4B\u540E\u7684\u90FD\u80FD\u6539\uFF0C\u5DF2\u7ECF\u8FC7\u53BB\u7684\u4E0D\u80FD\uFF09\u3002`;
   }
   out += `
@@ -2006,7 +2094,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -2026,7 +2114,7 @@ var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
 var TASK_DELIVERY_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, retry_after, status, retry_count";
 var TASK_DETAIL_COLUMNS = "id, user_id, uuid, encrypted_payload, message_type, next_send_at, status, retry_count, last_error, created_at, updated_at";
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.2/node_modules/@rei-standard/amsg-shared/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
 function toUint8(buf) {
@@ -3310,7 +3398,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-server@4.0.0-next.9_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-L2KV2JUZ.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.0.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-QET334UA.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -11019,7 +11107,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.0.0-next.9" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.0.0" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -12923,56 +13011,6 @@ function createSingleUserCloudflareWorker(buildConfig, options = {}) {
   return { fetch: fetch2, scheduled, runTask: runTask2, getSchemaVersion: getSchemaVersion2, ensureSchema: ensureSchema2, InstantTick };
 }
 
-// utils/assistantThinking.ts
-var isThinkingPart = (part) => part?.thought === true || ["thinking", "thought", "reasoning", "reasoning.text", "reasoning.summary"].includes(part?.type);
-var isOpaquePart = (part) => ["redacted_thinking", "reasoning.encrypted", "thought_signature"].includes(part?.type);
-function plainText(value) {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(plainText).join("");
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return "";
-  return plainText(value.text ?? value.thinking ?? value.summary ?? value.content ?? value.value);
-}
-function contentParts(value) {
-  if (typeof value === "string") return { content: value, reasoning: "" };
-  if (Array.isArray(value)) return value.map(contentParts).reduce((all, part) => ({
-    content: all.content + part.content,
-    reasoning: all.reasoning + part.reasoning
-  }), { content: "", reasoning: "" });
-  if (!value || typeof value !== "object" || isOpaquePart(value)) return { content: "", reasoning: "" };
-  if (isThinkingPart(value)) return { content: "", reasoning: plainText(value) };
-  return contentParts(value.text ?? value.content ?? value.value);
-}
-function readAssistantMessage(message) {
-  const parts = contentParts(message?.content);
-  const aliases = [message?.reasoning_content, message?.reasoning, message?.thinking].map(plainText);
-  const native = aliases.find((text2) => text2.trim().length > 0) || aliases.find((text2) => text2.length > 0) || "";
-  const details = Array.isArray(message?.reasoning_details) ? message.reasoning_details.filter(isThinkingPart).map(plainText).join("") : "";
-  const reasoning = [native.trim() ? native : details || native, parts.reasoning].filter(Boolean);
-  return { content: parts.content, reasoning: [...new Set(reasoning)].join("\n\n") };
-}
-function splitInlineThinking(text2) {
-  const open2 = /<(think|thinking|thought)(?:\s[^>]*)?>/gi;
-  let content = "", cursor = 0;
-  const blocks = [];
-  let match;
-  while (match = open2.exec(text2)) {
-    content += text2.slice(cursor, match.index);
-    const close2 = new RegExp(`<\\/\\s*${match[1]}\\s*>`, "gi");
-    close2.lastIndex = open2.lastIndex;
-    const end = close2.exec(text2);
-    const block = text2.slice(open2.lastIndex, end ? end.index : text2.length).trim();
-    if (block) blocks.push(block);
-    cursor = end ? close2.lastIndex : text2.length;
-    open2.lastIndex = cursor;
-    if (!end) break;
-  }
-  return { content: content + text2.slice(cursor), reasoning: blocks.join("\n\n") };
-}
-function readAssistantThinking(message, override) {
-  const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
-}
-
 // utils/voiceTextDedup.ts
 function deduplicateVoiceText(text2) {
   if (/\[html\]|<翻[译譯]>|```/i.test(text2)) return text2;
@@ -13050,103 +13088,13 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0-next.1/node_modules/@rei-standard/amsg-shared/dist/index.mjs
-var TEXT_ENCODER2 = new TextEncoder();
-var TEXT_DECODER2 = new TextDecoder("utf-8", { fatal: false });
-function utf83(str) {
-  return TEXT_ENCODER2.encode(String(str));
-}
-var LLM_MESSAGES_ERROR2 = Object.freeze({
-  MESSAGES_NOT_ARRAY: "MESSAGES_NOT_ARRAY",
-  MESSAGE_NOT_OBJECT: "MESSAGE_NOT_OBJECT",
-  INVALID_ROLE: "INVALID_ROLE",
-  TOOL_CALL_MALFORMED: "TOOL_CALL_MALFORMED",
-  TOOL_CONTENT_INVALID: "TOOL_CONTENT_INVALID",
-  TOOL_CALL_ID_MISSING: "TOOL_CALL_ID_MISSING",
-  CONTENT_EMPTY_STRING: "CONTENT_EMPTY_STRING",
-  CONTENT_EMPTY_ARRAY: "CONTENT_EMPTY_ARRAY",
-  CONTENT_INVALID_TYPE: "CONTENT_INVALID_TYPE"
-});
-var UPSTREAM_ERROR_BODY_MAX_BYTES2 = 16 * 1024;
-var KEY_INFO_PREFIX2 = utf83("WebPush: info\0");
-var CEK_INFO2 = utf83("Content-Encoding: aes128gcm\0");
-var NONCE_INFO2 = utf83("Content-Encoding: nonce\0");
-var VAPID_TOKEN_LIFETIME2 = 12 * 3600;
-var VAPID_MAX_TOKEN_LIFETIME2 = 24 * 3600;
-var RESPONSE_BODY_MAX_BYTES2 = 16 * 1024;
-var REI_SW_EVENT2 = Object.freeze({
-  CONTENT_RECEIVED: "rei-amsg-content-received",
-  REASONING_RECEIVED: "rei-amsg-reasoning-received",
-  TOOL_REQUEST_RECEIVED: "rei-amsg-tool-request-received",
-  ERROR_RECEIVED: "rei-amsg-error-received",
-  /** 宿主自定义的一条结果（`messageKind: 'result'`），不是聊天内容。 */
-  RESULT_RECEIVED: "rei-amsg-result-received",
-  MULTIPART_EXPIRED: "rei-amsg-multipart-expired",
-  UNKNOWN_RECEIVED: "rei-amsg-unknown-received"
-});
-var MULTIPART_FAILURE_REASON2 = Object.freeze({
-  /** TTL 到期仍未收齐，或收到的分片本身已经过期。 */
-  TTL_EXPIRED: "ttl-expired",
-  /** 分片信封不合规：version / encoding 对不上、index 越界、chunk 不是合法 base64url。 */
-  INVALID_CHUNK: "invalid-chunk",
-  /** 同一个 id 的分片报了不一样的 total / encoding，已收的部分拼不回去。 */
-  CHUNK_CONFLICT: "chunk-conflict",
-  /** 累计字节数超过 maxTotalBytes。 */
-  SIZE_LIMIT_EXCEEDED: "size-limit-exceeded",
-  /** 收齐了但拼不回原 payload（缺片、超限、JSON 解不开）。 */
-  RESTORE_FAILED: "restore-failed",
-  /** 分片仓库（IndexedDB）读写失败。 */
-  STORAGE_FAILED: "storage-failed",
-  /** 接收端把 multipart 关了（`multipart.enabled === false`），分片没法重组。 */
-  DISABLED: "disabled"
-});
-var REI_SW_MESSAGE_TYPE2 = Object.freeze({
-  ENQUEUE_REQUEST: "REI_ENQUEUE_REQUEST",
-  DELIVER: "REI_AMSG_DELIVER",
-  FLUSH_QUEUE: "REI_FLUSH_QUEUE",
-  /**
-   * 入队的点对点回执：谁发的 ENQUEUE_REQUEST 就回给谁一条，一次一条。
-   * 没转 MessagePort 过来时会落到全局的 `navigator.serviceWorker` message
-   * 监听器上。
-   */
-  QUEUE_RESULT: "REI_QUEUE_RESULT",
-  /**
-   * 队列请求被永久拒绝、即将从队列里删掉时广播给所有窗口的一条。
-   *
-   * 跟 QUEUE_RESULT 分开是因为两者的收信人不是一回事：这条是广播，可能来自后台
-   * `sync` 冲刷、说的也可能是另一条八竿子打不着的旧请求。共用一个 type 的话，
-   * 页面等自己那条入队回执时会先收到这一条、当成自己的结果处理。
-   */
-  QUEUE_DROPPED: "REI_QUEUE_DROPPED"
-});
-var REI_AMSG_DELIVER_MESSAGE_TYPE2 = REI_SW_MESSAGE_TYPE2.DELIVER;
-var MESSAGE_KIND2 = Object.freeze({
-  CONTENT: "content",
-  REASONING: "reasoning",
-  TOOL_REQUEST: "tool_request",
-  ERROR: "error",
-  RESULT: "result"
-});
-var MESSAGE_TYPE2 = Object.freeze({
-  INSTANT: "instant",
-  FIXED: "fixed",
-  PROMPTED: "prompted",
-  AUTO: "auto"
-});
-var PUSH_SOURCE2 = Object.freeze({
-  INSTANT: "instant",
-  SCHEDULED: "scheduled"
-});
-var REASONING_CHUNK_ENCODER2 = new TextEncoder();
-var REASONING_CHUNK_DECODER2 = new TextDecoder("utf-8", { fatal: true });
-
-// ../SullyOS/node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0-next.1/node_modules/@rei-standard/amsg-instant/dist/index.mjs
+// node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
 var WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2 = 16 + 4 + 1 + 65 + 1 + 16;
 var MAX_PUSH_PAYLOAD_BYTES2 = WEB_PUSH_MAX_BODY_BYTES2 - WEB_PUSH_ENCRYPTION_OVERHEAD_BYTES2;
 var PROBE_BYTE_ENCODER = new TextEncoder();
-var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND2).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
+var LONGEST_MESSAGE_KIND = Object.values(MESSAGE_KIND).reduce((longest, kind) => kind.length > longest.length ? kind : longest, "");
 var PUSH_PAYLOAD_BYTE_ENCODER = new TextEncoder();
 function segmentTextWithProtectedBlocks(text2, options) {
   if (!text2) return [];
@@ -15478,7 +15426,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-03.3";
+var AMSG_BUNDLE_VERSION = "2026-12-16";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -15645,7 +15593,7 @@ var cloudGenHandler = {
     const choice = ctx.llmResponse?.choices?.[0];
     const message = choice?.message;
     const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
-    const finishReason2 = typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+    const finishReason2 = readFinishReason(ctx.llmResponse) ?? null;
     if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
       throw new Error("CLOUD_GEN_UNSUPPORTED: \u8FD9\u53F0 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
     }
@@ -15883,7 +15831,7 @@ var plateConsolidateHandler = {
     const { jobId, job } = state;
     const items = parsePlateLlmReply(ctx.llmOutputText || "");
     if (items.length === 0) {
-      console.warn("[amsg:plate] LLM \u6CA1\u8FD4\u56DE\u6709\u6548\u6761\u76EE\uFF0C\u95E8\u724C\u4FDD\u6301\u4E0D\u52A8", jobId);
+      console.warn(`[amsg:plate] LLM \u6CA1\u8FD4\u56DE\u6709\u6548\u6761\u76EE\uFF0C\u95E8\u724C\u4FDD\u6301\u4E0D\u52A8${describeOutputLimit(ctx.llmResponse)}`, jobId);
       logSkipDiagnostic({
         sessionId: ctx.sessionId,
         reason: "plate-empty-generation",
@@ -17128,6 +17076,7 @@ var WORLDBOOK_SCENE_CATEGORIES = [
       { id: "offline.outing", label: "\u540C\u884C" },
       { id: "offline.home3d", label: "3D \u5C0F\u5C4B" },
       { id: "offline.companion", label: "\u684C\u9762\u966A\u4F34" },
+      { id: "offline.desktopPet", label: "\u968F\u884C\u684C\u5BA0" },
       { id: "offline.room", label: "\u5C0F\u5C0F\u7A9D" }
     ]
   },
@@ -18766,7 +18715,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.18 (Game Night)";
+var APP_VERSION = "v3.21 (Pocket Pals & Custom Apps)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts
@@ -20655,6 +20604,7 @@ var buildDuplicateToolMessage = (name, opts = {}) => [
 ].join("\n");
 
 // utils/emotionEvalCore.ts
+var EVAL_MAX_TOKENS = 8e3;
 var EMOTION_EVAL_SYSTEM_SLOT = "__EMOTION_EVAL_SYSTEM_PROMPT__";
 var EMOTION_EVAL_HISTORY_SLOT = "__EMOTION_EVAL_HISTORY__";
 var tagHomeSecretEval = (raw, requestId) => requestId && /^[\w-]+$/.test(requestId) ? `HOME_SECRET_REQUEST:${requestId}
@@ -20705,9 +20655,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
         model: api.model,
         messages: [{ role: "user", content: promptContent }],
         temperature: 0.85,
-        // 显式给足输出额度：部分中转不传 max_tokens 时默认很小，评估输出很长，
-        // 会被截成半截 JSON。
-        max_tokens: 8e3,
+        max_tokens: EVAL_MAX_TOKENS,
         stream: false
       }),
       signal: controller.signal
@@ -20737,12 +20685,15 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
       ...promptTokens !== void 0 ? { promptTokens } : {},
       ...completionTokens !== void 0 ? { completionTokens } : {}
     } : void 0;
+    if (isEmptyCompletionAtOutputLimit(data)) {
+      return { raw: null, error: outputLimitMessageFixed(EVAL_MAX_TOKENS), ...usage ? { usage } : {} };
+    }
     const message = data?.choices?.[0]?.message;
     const raw = flattenEvalContent(message?.content) || (typeof message?.reasoning_content === "string" ? message.reasoning_content : "");
     if (!raw.trim()) {
       return {
         raw: null,
-        error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${data?.choices?.[0]?.finish_reason ?? "?"}\uFF09`,
+        error: `\u8BC4\u4F30\u6A21\u578B\u6CA1\u6709\u8F93\u51FA\u5185\u5BB9\uFF08finish_reason: ${readFinishReason(data) ?? "?"}\uFF09`,
         ...usage ? { usage } : {}
       };
     }
@@ -20846,8 +20797,8 @@ var readPushDisplay = (rawPayload) => {
   const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
   return { payload, title, body, charId };
 };
-var utf84 = new TextEncoder();
-var jsonBytes = (text2) => utf84.encode(JSON.stringify(text2)).byteLength - 2;
+var utf83 = new TextEncoder();
+var jsonBytes = (text2) => utf83.encode(JSON.stringify(text2)).byteLength - 2;
 var truncateJsonText = (text2, maxBytes) => {
   if (jsonBytes(text2) <= maxBytes) return text2;
   const budget = maxBytes - jsonBytes("\u2026");
@@ -20929,13 +20880,13 @@ function buildThirdPartyClickUrl(baseUrl, charId) {
 
 // worker/amsg/src/nativeFcm.ts
 var accessTokenCache = null;
-var utf85 = new TextEncoder();
+var utf84 = new TextEncoder();
 var bytesToB64u = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 };
-var textToB64u = (value) => bytesToB64u(utf85.encode(value));
+var textToB64u = (value) => bytesToB64u(utf84.encode(value));
 var pemToPkcs8 = (raw) => {
   const base64 = raw.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
   if (!base64) throw new Error("FCM_SERVICE_ACCOUNT_PRIVATE_KEY \u4E0D\u662F\u6709\u6548\u7684 PKCS#8 PEM");
@@ -20972,7 +20923,7 @@ var fetchFcmAccessToken = async (env) => {
     false,
     ["sign"]
   );
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf85.encode(unsigned));
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf84.encode(unsigned));
   const assertion = `${unsigned}.${bytesToB64u(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -21025,7 +20976,7 @@ var buildFcmMessage = (token, rawPayload) => {
       }
     }
   };
-  const bytes = utf85.encode(JSON.stringify(result)).byteLength;
+  const bytes = utf84.encode(JSON.stringify(result)).byteLength;
   if (bytes > 4e3) throw new Error(`FCM_PAYLOAD_TOO_LARGE: ${bytes} bytes\uFF08\u5B89\u5168\u4E0A\u9650 4000\uFF09`);
   return result;
 };
@@ -22020,7 +21971,8 @@ var writeChatFail = async (writeState, charId, record2) => {
     reason: record2.reason.slice(0, 500),
     retryCount: record2.retryCount,
     at: Date.now(),
-    ...record2.errorCode ? { errorCode: record2.errorCode } : {}
+    ...record2.errorCode ? { errorCode: record2.errorCode } : {},
+    ...record2.outputLimit ? { outputLimit: true } : {}
   };
   try {
     await writeState(amsgStateNamespace(charId), [
@@ -22034,8 +21986,8 @@ var instantErrorPushDeps = null;
 var configureInstantErrorPush = (deps) => {
   instantErrorPushDeps = deps;
 };
-var instantErrorNotificationBody = (reason) => {
-  if (reason === "empty-generation") return "\u6A21\u578B\u8FD9\u4E00\u8F6E\u6CA1\u6709\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
+var instantErrorNotificationBody = (reason, outputLimit) => {
+  if (reason === "empty-generation") return outputLimit ? outputLimitPushMessage() : "\u6A21\u578B\u8FD9\u4E00\u8F6E\u6CA1\u6709\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
   if (reason === "side-effects-only") return "\u89D2\u8272\u8FD9\u4E00\u8F6E\u53EA\u505A\u4E86\u52A8\u4F5C\uFF0C\u6CA1\u6709\u6587\u5B57\u56DE\u590D\u3002";
   if (reason === "stale") return "\u8FD9\u6761\u6D88\u606F\u5728\u4E91\u7AEF\u6392\u961F\u592A\u4E45\uFF0C\u5DF2\u4F5C\u5E9F\u3002\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
   return "\u8FD9\u4E00\u8F6E\u4E91\u7AEF\u751F\u6210\u5931\u8D25\u4E86\uFF0C\u70B9\u5F00\u67E5\u770B\u539F\u56E0\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
@@ -22068,11 +22020,12 @@ var sendInstantErrorPush = async (args) => {
         amsgInstantError: true,
         taskUuid: args.taskUuid,
         reason: args.reason.slice(0, 500),
-        ...args.errorCode ? { errorCode: args.errorCode } : {}
+        ...args.errorCode ? { errorCode: args.errorCode } : {},
+        ...args.outputLimit ? { outputLimit: true } : {}
       },
       notification: {
         title: args.contactName ? `${args.contactName} \u7684\u56DE\u590D\u6CA1\u80FD\u751F\u6210` : "\u56DE\u590D\u6CA1\u80FD\u751F\u6210",
-        body: instantErrorNotificationBody(args.reason),
+        body: instantErrorNotificationBody(args.reason, args.outputLimit),
         show: "always",
         silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
         // 跟这个角色的回复共用一个 tag：通知栏里只留最新状态，重发成功后那条回复
@@ -23391,6 +23344,7 @@ ${mcpTailReminder}` : "");
       return { decision: "skip-push" };
     }
     if (decision.decision === "skip-push") {
+      const outputLimit = decision.reason === "empty-generation" && isOutputLimitReason(readFinishReason(ctx.llmResponse));
       logSkipDiagnostic({
         sessionId: ctx.sessionId,
         reason: decision.reason,
@@ -23433,7 +23387,8 @@ ${mcpTailReminder}` : "");
         taskUuid: stash.taskUuid,
         occurrenceMs: stash.occurrenceMs,
         reason: decision.reason,
-        skippedAt: Date.now()
+        skippedAt: Date.now(),
+        ...outputLimit ? { outputLimit: true } : {}
       });
       if (!stash.instant) {
         const skipUsage = readStashUsage(stash);
@@ -23453,12 +23408,14 @@ ${mcpTailReminder}` : "");
         await writeChatFail(ctx.writeState, stash.charId, {
           uuid: stash.taskUuid,
           reason: decision.reason,
-          retryCount: 0
+          retryCount: 0,
+          outputLimit
         });
         await sendInstantErrorPush({
           charId: stash.charId,
           taskUuid: stash.taskUuid,
           reason: decision.reason,
+          outputLimit,
           contactName: ctx.contactName ?? null
         });
       }
@@ -23469,6 +23426,9 @@ ${mcpTailReminder}` : "");
       );
       let payloads = attachScheduledTasks(decision.pushPayloads, stash.scheduledTasks);
       const attachMetaAt = (list, idx, extra) => list.map((payload, i) => i === idx ? { ...payload, metadata: { ...payload.metadata ?? {}, ...extra } } : payload);
+      if (payloads.length > 0 && (isTruncatedCompletionAtOutputLimit(ctx.llmResponse) || isEmptyCompletionAtOutputLimit(ctx.llmResponse))) {
+        payloads = attachMetaAt(payloads, payloads.length - 1, { amsgOutputLimitTruncated: true });
+      }
       const cancelled = stash.cancelledTasks;
       const renewed = stash.renewedTasks;
       if ((cancelled.length > 0 || renewed.length > 0) && payloads.length > 0) {

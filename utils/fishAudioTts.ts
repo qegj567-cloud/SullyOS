@@ -4,7 +4,7 @@
  * 与 MiniMax 的关键差异：
  *  1. 鱼声直接返回二进制音频（mp3），不是 JSON 里塞 hex；
  *  2. 选音色用 reference_id（voiceProfile.fishReferenceId），不是 MiniMax 的 voice_id；
- *  3. 模型走 `model` 请求头（s2.1-pro / s2-pro / s1）；
+ *  3. 模型走 `model` 请求头（s3-pro / s2.1-pro / s2-pro / s1）；
  *  4. 没有 MiniMax 的 <#秒#> 停顿标记 —— 那套标记鱼声不认、会被原样念出来，
  *     所以这里绝不 insertSpeechBreaks，还要把混进来的 <#x#> 清掉做兜底。
  *  5. 情绪用方括号 cue（[happy] 等），这里把上层传来的 emotion 前置成一个方括号标签。
@@ -15,7 +15,9 @@ import { CharacterProfile, APIConfig } from '../types';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
 import { normalizeApiKey } from './minimaxApiKey';
+import { migrateFishModel } from './apiConfigNormalize';
 import { getProxyWorkerUrl } from './proxyWorker';
+import { getFishS3Directions } from './ttsProvider';
 import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
@@ -23,7 +25,7 @@ import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 const FISH_PROXY_PATH = '/api/fishaudio/tts';
 const FISH_UPSTREAM = 'https://api.fish.audio/v1/tts';
-const DEFAULT_FISH_MODEL = 's2.1-pro';
+export const DEFAULT_FISH_MODEL = 's3-pro';
 
 /**
  * 鱼声语音演出规范 —— 与 MiniMax 版同源（呼吸、句长、情绪节奏的原理一致），
@@ -73,8 +75,83 @@ export const FISH_VOICE_ACTING_GUIDE = `### 让它听起来像活人在说话（
 
 （朗读语种不是中文时，上面示例里的中文语气词换成该语言里自然的叹词 / 填充词即可，方括号 cue 写法不变，呼吸和节奏的原理也不变。）`;
 
+/**
+ * S3 表演指引版（设置里开了「S3 表演指引」且模型是 S3 系列时用）。
+ * S3 的方括号指示不限词表、读得懂细腻的描述，还多了只作用于几个词的成对标签，
+ * 所以这一份教模型像给配音演员说戏一样写指示，不再列固定标签。呼吸、句长、节奏的原理与上一份相同。
+ */
+export const FISH_S3_VOICE_ACTING_GUIDE = `### 让它听起来像活人在说话（重要）
+
+**你现在是在「说话」，不是在「打字」。** 这条会被转成真实语音念给对方听，所以内容必须口语化、像嘴里自然说出来的话，不能是书面语。别用书面/正式措辞、长定语从句、文绉绉的连接词（"然而""与此同时""综上所述"这类一律不要）；该用"嗯""欸""那个……""反正"这些日常口头语就用。一句话读出来要顺口、像聊天，不像念稿。
+
+你写的字会被鱼声原样念出来。目标不是"写一段通顺的话"，而是"写一段读出来有呼吸、有情绪起伏的对白"。读稿感、客服腔、新闻播报腔一旦出现就重写。
+
+**1. 用方括号写「表演指示」，像给配音演员说戏：用你自己的话描述这一刻该怎么说。**
+指示不限词表，越贴切越好，可以把情绪、强度、意图、身体状态写在一起，几个词到一小句：
+- 情绪与语气：\`[teasing, a little smug]\`、\`[voice softening]\`、\`[pretending not to care]\`、\`[barely holding back tears]\`、\`[sleepy and clingy]\`、\`[suddenly serious]\`
+- 声音动作（贴着发生处放）：\`[small laugh]\`、\`[sighs]\`、\`[shaky breath]\`、\`[clears throat]\`、\`[yawns]\`
+- 停顿：\`[pause]\`、\`[long pause]\`。换行/分段你不用手动加，系统会自动插。
+别只写 \`[happy]\`\`[sad]\` 这种一个词的大类，那等于没说清楚；它听得懂细腻的描述，就给它细腻的描述。
+**⚠️ 硬性格式：半角方括号 \`[...]\`，里面写英文短语，十来个词以内。** 别用圆括号 \`(sighs)\`、全角【】、或 \`<语音 emotion>\` 属性。
+
+**2. 只改某几个字的语气，用成对标签把它们包起来。** 只有这 7 个：\`<whisper>\` 悄声、\`<soft>\` 放软、\`<emphasis>\` 强调、\`<stress>\` 重读、\`<forceful>\` 加力、\`<fast>\` 加快、\`<slow>\` 放慢。
+例：\`我才没有想你。<whisper>好吧，有一点。</whisper>\`、\`这是 <stress>最后</stress> 一次。\`
+必须成对闭合，不要嵌套，一句里最多一处。
+
+**3.〔铁律〕指示放在情绪真正起来的那个点——通常在句子中间（逗号之间），不是机械地每句开头。**
+- **放在哪：贴着情绪发生的那个词。** 例：\`地铁挤得，[annoyed, exaggerating] 跟沙丁鱼罐头似的\`。整句一个基调时才放句首。
+- **放多密：有情绪起伏就放、跟着情绪变。** 一长段全程没指示 → 平读、人机（最大翻车）；但一处别堆两个以上、短句别硬塞 → 发飘、鬼畜。
+- 小短句（"好啦""嗯""喂？"三五个字）不放，靠标点。
+
+**完整范例：**
+原文（人机）：你终于回消息了。我还以为你今天不理我了呢。我今天上班差点迟到，地铁挤得像沙丁鱼罐头。你上次推荐的那家店我去了，真的好吃。下次有空一起去吧。
+
+改好（自然）：
+\`你终于回消息了，[relieved, then a little pouty] 我可等你半天了！我今天上班差点迟到，[sighs] 地铁挤得跟沙丁鱼罐头似的。你上次推荐那家店我去了，[lighting up] 是真的好吃！下次有空，<soft>一起去好不好嘛？</soft>\`
+
+**4. 段与段之间要换气，别无缝冲。** 换行或停顿后如果还是你在继续说，第二段开头加个语气词 / 一次叹气当缓冲，别一上来就冲进正题。
+✅ 我知道你不是故意的……[sighs] 只是，我还是会有点难过。
+❌ 我知道你不是故意的。只是我还是会有点难过。（两句贴死，像棒读）
+
+**5. 句子长短交错。** 一连串等长的句子是棒读头号来源。短句砸下来，长句铺开。想强调就拆开念："我。没。拿。"
+
+**6. 停顿也能靠标点和省略号。** 逗号轻顿、句号收住、破折号拉长、省略号"……"表欲言又止；需要明显沉默就用 \`[long pause]\`。
+
+**7. 情绪不同，节奏不同（每句给它自己的指示，别一个包到底）：**
+- 温柔安抚："[gently, slowing down] 没事……先别急着吓自己。"
+- 委屈撒娇："[sulky, voice getting small] 嗯……你刚刚是不是又不理我。"
+- 别扭傲娇："哈，你还真会折腾我。[giving in, softer] 算了，我帮你就是了。"
+- 害羞："[flustered, talking too fast] 你你你别乱说啊……谁、谁脸红了。"
+- 紧张犹豫："[hesitant] 等等……我好像，有点不确定。"
+- 得意吐槽："[dry, amused] 行吧，人类又发明了新的折磨方式。"
+
+（朗读语种不是中文时，上面示例里的中文语气词换成该语言里自然的叹词 / 填充词即可，方括号指示和成对标签写法不变，呼吸和节奏的原理也不变。）`;
+
+
+/** 角色单独设了模型就用角色的，否则用全局的；旧免费版名字换成新的。 */
+export const resolveFishModel = (char: CharacterProfile | null | undefined, apiConfig: APIConfig): string =>
+  migrateFishModel((char?.voiceProfile?.fishModel || apiConfig.fishAudioModel || DEFAULT_FISH_MODEL).trim() || DEFAULT_FISH_MODEL)!;
+
+export const isFishS3Model = (model: string): boolean => /^s3-pro(-free)?$/i.test(model.trim());
+
+/**
+ * 「S3 表演指引」此刻是否生效：开关没被关掉（缺省开），且实际用的模型是 S3 系列。
+ * 缺省开：这是鱼声官方给 S3 的写法，有问题尽早在真实使用里暴露。
+ * 不传角色时看全局模型（拼提示词时只知道全局）；合成时传角色，按角色实际模型判断，
+ * 角色单独用 S2 的照旧收敛成固定标签。
+ */
+export const fishS3DirectionsActive = (apiConfig: APIConfig, char?: CharacterProfile | null): boolean =>
+  apiConfig.fishS3Directions !== false && isFishS3Model(resolveFishModel(char, apiConfig));
+
+/** 按「S3 表演指引」是否生效给出内置默认指南；用户自己改过的指南由调用方优先使用。 */
+export const getFishVoiceActingGuide = (): string =>
+  getFishS3Directions() ? FISH_S3_VOICE_ACTING_GUIDE : FISH_VOICE_ACTING_GUIDE;
+
+// S3 / Drama 3 的成对标签，只改包住的几个字。S2 不认会念出来，所以非 S3 模式合成前删掉标签、留下文字。
+const FISH_SCOPED_TAG_RE = /<\/?(?:whisper|emphasis|soft|fast|slow|stress|forceful)>/gi;
+
 // 鱼声方括号 cue：单层 [..]（区别于系统标记 [[..]]），内容 1–40 字符。
-const FISH_BRACKET_CUE_RE = /\[[^\[\]]{1,40}\]/g;
+const FISH_BRACKET_CUE_RE = /\[[^\[\]]{1,80}\]/g;
 
 // ⚠️ Fish 实际可靠生效的标签就这一小撮（来自 app UI 调色板）。其它自然语言标签
 // （[smug]/[teasing]/[curious]… 这种）S2.1 大多弱响应甚至忽略 → 听起来像没打标签、平。
@@ -164,8 +241,10 @@ const FISH_VOICE_TAG_RE = /<[语語]音[^>]*>([\s\S]*?)<\/[语語]音>/;
  *  - 系统标记 [[..]]、双语分隔、中文舞台指示（…）、MiniMax <#秒#>；
  *  - **把所有 cue 归一到 Fish 实际支持的标签**（圆括号声音标签转方括号、自造/同义词
  *    映射到支持集、映射不到的丢弃），避免写了无效标签等于没打、或被原样念出来。
+ * freeDirections（S3 表演指引生效时）：方括号指示原样保留、最长放宽到 80 字符，成对标签也保留；
+ * 其余清洗照旧。
  */
-export const cleanTextForTtsFish = (raw: string): string => {
+export const cleanTextForTtsFish = (raw: string, freeDirections = false): string => {
   if (!raw) return '';
   const tagMatch = raw.match(FISH_VOICE_TAG_RE);
   let text = tagMatch ? tagMatch[1] : raw;
@@ -178,14 +257,18 @@ export const cleanTextForTtsFish = (raw: string): string => {
     .replace(/\(([^)]{1,40})\)/g, '[$1]')
     // 换行写死成停顿：段落空行 → 长停，普通换行 → 短停（用 Fish 官方的 pause/long pause）
     .replace(/\n{2,}/g, ' [long pause] ')
-    .replace(/\n+/g, ' [pause] ')
-    // 归一：每个方括号 cue → Fish 实际支持的标签；映射不到的（含中文、自造词、舞台指示）丢弃
-    .replace(/\[([^\[\]]{1,40})\]/g, (_m, inner: string) => {
-      const canon = normalizeFishCue(inner);
-      return canon ? `[${canon}]` : '';
-    })
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\n+/g, ' [pause] ');
+  // 归一：每个方括号 cue → Fish 实际支持的标签；映射不到的（含中文、自造词、舞台指示）丢弃。
+  // S3 表演指引生效时跳过：S3 读得懂自由描述，收敛反而把细腻的指示压成 [excited] 一类大词。
+  if (!freeDirections) {
+    text = text
+      .replace(/\[([^\[\]]{1,40})\]/g, (_m, inner: string) => {
+        const canon = normalizeFishCue(inner);
+        return canon ? `[${canon}]` : '';
+      })
+      .replace(FISH_SCOPED_TAG_RE, '');
+  }
+  text = text.replace(/\s+/g, ' ').trim();
   // 把挤在一起的多个 cue 压到最多 2 个：换行停顿 [long pause] 常撞上模型句界写的
   // [sighing][confident]，叠成 3+ 会突兀/鬼畜。保留一个停顿 + 一个情绪即可。
   text = collapseAdjacentCues(text);
@@ -216,6 +299,7 @@ const collapseAdjacentCues = (s: string): string =>
 export const stripFishMarkupForDisplay = (text?: string | null): string => {
   if (!text) return '';
   return text
+    .replace(FISH_SCOPED_TAG_RE, '')
     .replace(FISH_BRACKET_CUE_RE, '')
     // 圆括号里若是声音标签（(laughs)/(sighs) 等映射得到支持 cue）→ 演出指令，删；否则是正常括注，保留
     .replace(/\(([^)]{1,40})\)/g, (m, inner: string) => (normalizeFishCue(inner) ? '' : m))
@@ -231,10 +315,14 @@ export const stripFishMarkupForDisplay = (text?: string | null): string => {
  * 因为只删可识别的 cue 词，可**安全地无差别用于任意显示文本**（聊天气泡 / 转文字 / 翻译），
  * 不挑服务商，也不会误伤用户自己打的括号内容。
  */
-export const stripFishCuesForDisplay = (text?: string | null): string => {
+export const stripFishCuesForDisplay = (text?: string | null, opts?: { englishDirections?: boolean }): string => {
   if (!text) return '';
   return text
-    .replace(/\[([^\[\]]{1,40})\]/g, (m, inner: string) => (normalizeFishCue(inner) ? '' : m))
+    .replace(FISH_SCOPED_TAG_RE, '')
+    // englishDirections：口播文字里小写英文开头的方括号短语都是表演指示（S3 的自由描述、ElevenLabs 的音频标签）。
+    // 只给口播文字用：普通气泡里 [doge] 这类表情代码也是小写英文，不能删。
+    .replace(/\[([^\[\]]{1,80})\]/g, (m, inner: string) =>
+      (normalizeFishCue(inner) || (opts?.englishDirections && /^[a-z][a-zA-Z ,.'’-]*$/.test(inner.trim())) ? '' : m))
     .replace(/\(([^)]{1,40})\)/g, (m, inner: string) => (normalizeFishCue(inner) ? '' : m))
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
@@ -394,10 +482,10 @@ export async function synthesizeSpeechFishDetailed(
   const referenceId = normalizeFishReferenceId(vp?.fishReferenceId);
   if (!referenceId) throw new Error('角色未配置鱼声音色（reference_id）');
 
-  const model = (vp?.fishModel || apiConfig.fishAudioModel || DEFAULT_FISH_MODEL).trim() || DEFAULT_FISH_MODEL;
+  const model = resolveFishModel(char, apiConfig);
 
   // Fish-aware 清洗：保留方括号 cue / 圆括号特效，只清系统标记和 MiniMax 残留。
-  let spoken = cleanTextForTtsFish(text);
+  let spoken = cleanTextForTtsFish(text, fishS3DirectionsActive(apiConfig, char));
   // 兜底：上层传了整条 emotion 属性、且正文没有任何「情绪/语气」cue 时，前置一个 cue。
   // 注意只看情绪类 cue，[break]/[long-break] 这类停顿不算（否则换行插的停顿会顶掉兜底）。
   const emotionCues = (spoken.match(/\[([^\]]+)\]/g) || [])

@@ -5,27 +5,31 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { rendererSource, runtimeSource } from 'virtual:custom-app-sandbox';
 import { SANDBOX_ATTRIBUTE, buildSandboxDocument, createSandboxNonce } from '../../utils/customApps/frames';
 import { PORT_HANDOFF, type CustomAppStopReason } from '../../utils/customApps/protocol';
-import { createHostBridge, type CustomAppLogEntry } from '../../utils/customApps/hostBridge';
+import { startCustomAppSession, type CustomAppLogEntry } from '../../utils/customApps/hostBridge';
 import { createCustomAppStorage } from '../../utils/customApps/storage';
 import { createCustomAppHost } from '../../utils/customApps/hostApi';
 import { createCustomAppHostData, type CustomAppHostState } from '../../utils/customApps/hostData';
 import { createCustomAppPromptUi } from '../../utils/customApps/prompts';
 import { customAppModelUsage } from '../../utils/customApps/modelUsage';
+import { createCustomAppAudio } from '../../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, setCustomAppGrants } from '../../utils/customApps/installed';
 import { STORAGE_DEFAULT_QUOTA_BYTES } from '../../utils/customApps/limits';
-import type { InstalledCustomApp } from '../../utils/customApps/types';
+import type { CustomAppLaunch, InstalledCustomApp } from '../../utils/customApps/types';
+import { useOpenCharacterChat } from '../launcher/widgetData';
 import { useOS } from '../../context/OSContext';
 import { createCustomAppUsageTracker } from '../../utils/customAppAnalytics';
 
 interface Props {
   app: InstalledCustomApp;
+  /** sully.launch() 给 App 的启动参数。 */
+  launch: CustomAppLaunch;
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
   /** 包里标成必需的权限用户没给全，App 没有启动。 */
   onRequiredDenied(): void;
 }
 
-const CustomAppSandbox: React.FC<Props> = ({ app, onStopped, onLog, onRequiredDenied }) => {
+const CustomAppSandbox: React.FC<Props> = ({ app, launch, onStopped, onLog, onRequiredDenied }) => {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<{ dispose(): void } | null>(null);
   const handlers = useRef({ onStopped, onLog, onRequiredDenied });
@@ -36,6 +40,10 @@ const CustomAppSandbox: React.FC<Props> = ({ app, onStopped, onLog, onRequiredDe
   hostState.current = { characters, userProfile, apiConfig, apiPresets };
   const toast = useRef(addToast);
   toast.current = addToast;
+  // 跳到私聊会离开运行页，隔离框随之卸载，按关闭 App 的同一套收尾
+  const openCharacterChat = useOpenCharacterChat();
+  const openChat = useRef(openCharacterChat);
+  openChat.current = openCharacterChat;
 
   // nonce 每次挂载换一个；重新启动由父组件换 key 重新挂载。
   const srcDoc = useMemo(() => buildSandboxDocument(rendererSource, createSandboxNonce()), []);
@@ -56,49 +64,38 @@ const CustomAppSandbox: React.FC<Props> = ({ app, onStopped, onLog, onRequiredDe
     // 拿它起步的话下一次保存会把那些授权冲掉。
     const current = getInstalledCustomAppsSnapshot().apps.find((item) => item.id === app.id);
     const tracker = createCustomAppUsageTracker();
-    const ui = createCustomAppPromptUi({ id: app.id, name, icon: app.icon }, (text) => toast.current(text, 'info'));
+    const data = createCustomAppHostData({ id: app.id, name, source: app.source }, () => hostState.current);
+    // 写入确认上的「让 AI 判断」直接走数据层，不经 host：不占调模型次数，App 也调不到
+    const ui = createCustomAppPromptUi({ id: app.id, name, icon: app.icon }, (text) => toast.current(text, 'info'), {
+      available: () => data.hasModelApi(),
+      run: data.judgeWrite,
+    }, tracker.track);
     const host = createCustomAppHost({
       manifest: app.manifest,
+      source: app.source,
       grants: current?.grants ?? app.grants ?? {},
       modelLimits: current?.modelLimits ?? app.modelLimits,
       saveGrants: (grants) => setCustomAppGrants(app.id, grants),
       storage: createCustomAppStorage(app.id, app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES),
-      data: createCustomAppHostData({ id: app.id, name }, () => hostState.current),
+      data,
       ui,
       usage: customAppModelUsage(app.id),
+      // 朗读和 App 自带的声音由宿主播；App 关掉时 host.dispose 全部停掉
+      audio: createCustomAppAudio(),
       track: tracker.track,
+      launch,
+      openChat: (characterId) => openChat.current(characterId),
     });
-    let disposed = false;
-    let bridge: { dispose(): void } | undefined;
-    // 先把包里标成必需的权限问齐，再启动 App 的代码；没给全就不启动。
-    host.ensureRequired().then(
-      (passed) => {
-        if (disposed) return;
-        if (!passed) {
-          handlers.current.onRequiredDenied();
-          return;
-        }
-        bridge = createHostBridge({
-          port: channel.port1,
-          workerSource: `${runtimeSource}\n;${app.code}`,
-          host,
-          onStopped: (reason) => handlers.current.onStopped(reason),
-          onLog: (entry) => handlers.current.onLog(entry),
-        });
-      },
-      () => { if (!disposed) handlers.current.onStopped('worker-error'); },
-    );
-    bridgeRef.current = {
-      dispose() {
-        disposed = true;
-        bridge?.dispose();
-        host.dispose();
-        // 没答的确认全部按拒绝结算，胶囊和弹窗跟着 App 一起消失。
-        ui.dispose();
-        // 晚一拍再汇总：上面中止的请求、按拒绝结算的确认要先各自记完。
-        setTimeout(tracker.flush, 0);
-      },
-    };
+    bridgeRef.current = startCustomAppSession({
+      port: channel.port1,
+      workerSource: `${runtimeSource}\n;${app.code}`,
+      host,
+      ui,
+      flush: tracker.flush,
+      onStopped: (reason) => handlers.current.onStopped(reason),
+      onLog: (entry) => handlers.current.onLog(entry),
+      onRequiredDenied: () => handlers.current.onRequiredDenied(),
+    });
   };
 
   return (

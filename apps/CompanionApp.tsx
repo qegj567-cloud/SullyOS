@@ -12,6 +12,7 @@ import { ArrowsClockwise } from '@phosphor-icons/react';
 import type { APIConfig, CharacterGroup, CharacterProfile, RealtimeConfig, UserProfile } from '../types';
 import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleConversationSeconds } from '../utils/companion/session';
 import { createCompanionRequests } from '../utils/companion/requests';
+import { outputLimitTruncatedNote } from '../utils/outputLimit';
 import { CompanionVoice } from '../utils/companion/voice';
 import { canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
 import { CompanionMicLevels, LiveCompanionMicMeter } from '../components/companion/CompanionMicMeter';
@@ -234,6 +235,9 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
   const voiceOn = useRef(voiceEnabled); voiceOn.current = voiceEnabled;
   const mounted = useRef(true);
   const canVoice = !!playSample || canSynthesizeSpeech(char, api);
+  const primeVoice = () => {
+    if (voiceOn.current && canVoice && !playSample) voice.current.prime(api);
+  };
   const latest = lines.at(-1);
   const [subtitleClock] = useState(() => new CompanionSubtitleClock());
   const openHistory = () => { setHistoryOpen(true); trackEvent('打开通话记录'); };
@@ -313,7 +317,8 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     if (!session.current) {
       const requests = requestFactory({ char, user, api, archive, sessionId, quickSlot: () => quickSlot.current, style, realtimeConfig, debug, replyFormat: () => currentFormat.current, observation: () => observationRef.current, imageMode,
         observationAt: at => recentClips.current.find(clip => clip.from <= at && at < clip.to),
-        onArchived: (role, phase) => archivedRef.current?.(char.id, role, phase) });
+        onArchived: (role, phase) => archivedRef.current?.(char.id, role, phase),
+        onOutputTruncated: () => { if (mounted.current) setError(outputLimitTruncatedNote()); } });
       const save = requests.saveLine ?? (archive ? writer.line : undefined);
       session.current = new CompanionSession({ ...requests, saveLine: save && (async line => {
         const id = await save(line);
@@ -356,7 +361,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     stopMic(); interim.current = ''; draftText.current = ''; draftTones.current = [];
     setInput(''); setComposerOpen(false);
     setError('');
-    voice.current.prime();
+    primeVoice();
     try {
       const current = ensureSession();
       void current.send(text, quickEnabled, bargeInRef.current ? 'interrupt' : 'queue', tones, cameraAt);
@@ -373,7 +378,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     if (!canListen) return;
     if (fileSpeech && !isSttProviderConfigured(speechProvider, api)) { setError({ message: '请先配置所选听写平台的 Key。', setting: 'stt' }); return; }
     if (useDoubao && !api.companionStt?.apiKey.trim()) { setError({ message: '豆包听写需要语音 Key。', setting: 'stt' }); return; }
-    setError(''); micLevels.update(); voice.current.prime();
+    setError(''); micLevels.update(); primeVoice();
     try {
       interim.current = '';
       speechAt.current = undefined;
@@ -526,6 +531,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
   const canReroll = latest?.phase === 'full' && !!latest.heard.trim() && !busyTalking && publicStatus !== '正在想' && !pendingInput;
   const reroll = async () => {
     if (!canReroll || !latest || confirmingReroll) return;
+    primeVoice();
     const key = 'sullyos_notice_companion_regenerate_v1';
     try { rerollNoticeSeen.current ||= localStorage.getItem(key) === 'seen'; } catch { /* use session state */ }
     if (!rerollNoticeSeen.current) {
@@ -537,7 +543,6 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       rerollNoticeSeen.current = true;
       try { localStorage.setItem(key, 'seen'); } catch { /* use session state */ }
     }
-    voice.current.prime();
     const work = ensureSession().regenerate(latest.id);
     if (work) { trackEvent('重新生成同行回复'); setError(''); await work; }
   };
@@ -608,7 +613,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
           <button type="submit" aria-label="发送" disabled={!(input + partial).trim() || (fileSpeech && listening)}><ArrowUp size={19}/></button></form>}
         <div className="companion-actions">
           <button aria-label="麦克风" aria-expanded={composerOpen} aria-pressed={listening} onClick={toggleMic} disabled={fileSpeech && micStatus === '正在转写'}><Microphone size={21}/><span>{micStatus === '正在转写' ? '转写中' : listening ? '结束听写' : '麦克风'}</span></button>
-          <button aria-pressed={voiceEnabled && canVoice} onClick={() => { voiceOn.current = !voiceEnabled; setVoiceEnabled(!voiceEnabled); voice.current.prime(); void session.current?.skipReply(); }} disabled={!canVoice}>{voiceEnabled && canVoice ? <SpeakerHigh size={21}/> : <SpeakerSlash size={21}/>}<span>{canVoice ? voiceEnabled ? '角色语音' : '文字模式' : '未配音色'}</span></button>
+          <button aria-pressed={voiceEnabled && canVoice} onClick={() => { voiceOn.current = !voiceEnabled; setVoiceEnabled(!voiceEnabled); primeVoice(); void session.current?.skipReply(); }} disabled={!canVoice}>{voiceEnabled && canVoice ? <SpeakerHigh size={21}/> : <SpeakerSlash size={21}/>}<span>{canVoice ? voiceEnabled ? '角色语音' : '文字模式' : '未配音色'}</span></button>
           <button type="button" disabled={!canReroll} onClick={() => void reroll()}><ArrowsClockwise size={21}/><span>重新生成</span></button>
           <button onClick={() => void session.current?.skipReply()}><Stop size={21}/><span>打断</span></button>
           <button className="companion-hangup" onClick={() => void leaveOuting(returnToPartners)}><PhoneDisconnect size={21} weight="fill"/><span>结束同行</span></button>
@@ -632,7 +637,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             <CallChoice label="自动续聊" value={String(idleSeconds)} options={[{ value: '0', label: '关闭' }, { value: '30', label: '30 秒' }, { value: '60', label: '1 分钟' }]} onChange={value => {
               const next = Number(value);
               if (next !== 0 && next !== 30 && next !== 60) return;
-              if (!next) session.current?.stopIdleConversation(); else voice.current.prime();
+              if (!next) session.current?.stopIdleConversation(); else primeVoice();
               setIdleSeconds(next);
               if (!!next !== !!idleSeconds) trackEvent('开关同行主动开口', { 状态: next ? '开' : '关' });
               if (next) trackEvent('设置同行续聊间隔', { 间隔: next === 30 ? '30 秒' : '1 分钟' });

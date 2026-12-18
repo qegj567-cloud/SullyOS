@@ -1,4 +1,5 @@
 import ContractCardMessage from './ContractCardMessage';
+import { MessageReplyQuote } from './MessageReplyQuote';
 import { renderContent } from './renderChatText';
 import { ChatLocationPin } from './ChatLocationPin';
 import { SullyHelpCard } from './SullyHelpCard';
@@ -9,10 +10,17 @@ import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anni
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ChatSendProgress from './ChatSendProgress';
+import OutputLimitNote from './OutputLimitNote';
+import CustomAppChatOpenButton from '../customApps/CustomAppChatOpenButton';
+import { isCustomAppMessage } from '../../utils/customApps/chatMessage';
+import { outputLimitTruncatedHint } from '../../utils/outputLimit';
 import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from './ChatAvatarTimestamp';
 import GroupTopicDate from './GroupTopicDate';
 import type { ChatSendPhase } from '../../utils/chatSendProgress';
 import { createPortal } from 'react-dom';
+const PetChatCard=React.lazy(()=>import("../desktopPet/PetChatCard"));
+import StickerDeliveryCard from '../desktopPet/StickerDeliveryCard';
+import { stickerCard } from '../../utils/desktopPet/stickerCard';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
 import { Message, ChatTheme, type OSTheme } from '../../types';
 import { phoneFieldToText } from '../../utils/phoneEvidence';
@@ -34,6 +42,7 @@ import ChatImage from './ChatImage';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
+import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import LuckinCard from './LuckinCard';
 import LuckinCheckoutCard from './LuckinCheckoutCard';
 import QixiEventCardView from './QixiEventCard';
@@ -523,6 +532,10 @@ const ForwardCard: React.FC<{
     };
 
     const formatTime = formatChatTimestamp;
+    // 群聊转发：标题写群名，每条消息带自己的发言人（senderName）；旧私聊转发没有这两项，照原样显示。
+    const title = forwardData.fromGroupName
+        ? `群聊「${forwardData.fromGroupName}」的聊天记录`
+        : `${forwardData.fromUserName} 和 ${forwardData.fromCharName} 的聊天记录`;
 
     return (
         <>
@@ -531,7 +544,7 @@ const ForwardCard: React.FC<{
                     <div className="px-4 pt-3 pb-2 border-b border-slate-50">
                         <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-primary"><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" /></svg>
-                            {forwardData.fromUserName} 和 {forwardData.fromCharName} 的聊天记录
+                            {title}
                         </div>
                     </div>
                     <div className="px-4 py-2 space-y-1">
@@ -555,7 +568,7 @@ const ForwardCard: React.FC<{
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         </button>
                         <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-slate-700 truncate">{forwardData.fromUserName} 和 {forwardData.fromCharName} 的聊天记录</div>
+                            <div className="text-sm font-bold text-slate-700 truncate">{title}</div>
                             <div className="text-[10px] text-slate-400">共 {forwardData.count || 0} 条消息</div>
                         </div>
                     </div>
@@ -564,7 +577,7 @@ const ForwardCard: React.FC<{
                     <div className="flex-1 overflow-y-auto p-4 space-y-3">
                         {(forwardData.messages || []).map((msg: any, i: number) => {
                             const isUser = msg.role === 'user';
-                            const senderName = isUser ? forwardData.fromUserName : forwardData.fromCharName;
+                            const senderName = msg.senderName || (isUser ? forwardData.fromUserName : forwardData.fromCharName);
                             return (
                                 <div key={i} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                                     <div className={`max-w-[80%] ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
@@ -1240,6 +1253,17 @@ interface MessageItemProps {
         onOpenSettings?: () => void;
         onTranslate?: (message: Message) => Promise<ThinkingTranslation>;
     };
+    /** 群聊：挂在消息行上的气泡主题作用域类，让每位成员的气泡工坊 CSS 只作用于自己的消息。私聊不传。 */
+    themeScopeClass?: string;
+    /** 群聊：外挂字幕按这个作用域取样式（ChatSubtitleLayer 的 scopedSettings，群聊传发言成员 id）。私聊不传。 */
+    subtitleScope?: string;
+    /** 群聊：组首气泡上方显示的发言人名（.sully-chat-message-sender）。私聊不传就不画。 */
+    senderName?: string;
+    /**
+     * 调用方自己渲染的消息内容，套进同一个消息外壳（头像、时间、手势、多选）。
+     * 返回 undefined 时按 MessageItem 自己的类型分支渲染。群聊用它画群红包和小游戏复盘卡。
+     */
+    renderCustomBody?: (message: Message, ctx: { selectionMode: boolean }) => React.ReactNode | undefined;
 }
 
 const MessageItem = React.memo(({
@@ -1295,6 +1319,10 @@ const MessageItem = React.memo(({
     onResolveLifeRecord,
     onOpenCollaborationFile,
     thinkingChainOptions,
+    themeScopeClass,
+    subtitleScope,
+    senderName,
+    renderCustomBody,
 }: MessageItemProps) => {
     const isUser = m.role === 'user';
     const showSendProgress = isUser && !selectionMode && !!sendPhase && sendPhase !== 'accepted' && sendPhase !== 'cancelled';
@@ -1786,15 +1814,21 @@ const MessageItem = React.memo(({
             </div>
         </div>
     ) : null;
+    const senderNameAbovePsyche = !!(senderName && !isUser && isFirstInGroup && centerModules && thinkingChainNode);
     const commonLayout = (content: React.ReactNode) => (
         <>
             {timeDividerNode}
+            {/* 群聊：心象卡单独占一行时，发言人名跟到卡片上方，不然名字夹在卡片和气泡中间，看不出卡片是谁的 */}
+            {senderNameAbovePsyche && (
+                <div className="px-3"><span className="sully-chat-message-sender block text-[10px] text-slate-400 ml-[52px] mb-1">{senderName}</span></div>
+            )}
             {centerModules && thinkingChainNode && (
                 <div className="sully-chat-psyche-row px-3 flex justify-center">
                     <div className="w-[72%] max-w-[72%]">{thinkingChainNode}</div>
                 </div>
             )}
             <div data-selecting={selectionMode || undefined} className={[
+                themeScopeClass,
                 'sully-chat-message',
                 isUser
                     ? 'sully-chat-message-user justify-end'
@@ -1864,6 +1898,9 @@ const MessageItem = React.memo(({
                         } as React.CSSProperties}
                         {...interactionProps}
                     >
+                    {senderName && !isUser && isFirstInGroup && !senderNameAbovePsyche && (
+                        <span className="sully-chat-message-sender text-[10px] text-slate-400 ml-1 mb-1">{senderName}</span>
+                    )}
                     {!centerModules && thinkingChainNode}
                     <div className={selectionMode ? 'pointer-events-none' : ''}>
                         {<ChatCardSurface message={m}>{content}</ChatCardSurface>}
@@ -1877,6 +1914,10 @@ const MessageItem = React.memo(({
                             <span className="min-w-0 break-words">调用了工具：{toolTrace}</span>
                         </div>
                     )}
+                    {/* 这一轮最后那次输出被输出上限截断（见 utils/outputLimit.ts）。多选时同工具胶囊一样让位。 */}
+                    {m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />}
+                    {/* 自定义 App 写进私聊的消息，入口登记了 openButton 才画（docs/custom-apps.md「写入」）。界面按钮，不是正文；多选时让位。 */}
+                    {!selectionMode && isCustomAppMessage(m) && m.metadata?.initiatedBy && <CustomAppChatOpenButton origin={m.metadata.initiatedBy} />}
                     {(showSendProgress || showBelowTimestamp) && (
                         <div className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 flex items-center gap-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none`}>
                             {showSendProgress && <ChatSendProgress phase={sendPhase!} />}
@@ -1900,6 +1941,9 @@ const MessageItem = React.memo(({
             </div>
         </>
     );
+
+    const customBody = renderCustomBody?.(m, { selectionMode });
+    if (customBody !== undefined) return commonLayout(customBody);
 
     // [New] Social Card Rendering
     // --- Chat Forward Card ---
@@ -2943,7 +2987,7 @@ const MessageItem = React.memo(({
             );
         }
         // 渲染逻辑抽到共享组件 components/chat/HtmlCard.tsx（群聊共用），行为不变
-        return commonLayout(<HtmlCard html={html} />);
+        return commonLayout(<HtmlCard html={html} cspImageUrls={customAppCardImageUrls(meta)} />);
     }
 
     if (m.type === 'friend_feed_share_card' && m.metadata?.friendFeedShare) {
@@ -2985,9 +3029,12 @@ const MessageItem = React.memo(({
 
     // --- Score Card Rendering (Songwriting & Quiz) ---
     if (m.type === 'score_card') {
+        const pack = stickerCard(m);
+        if (pack) return commonLayout(<div {...interactionProps}><StickerDeliveryCard card={pack}/></div>);
         let scoreData: any = null;
         try { scoreData = m.metadata?.scoreCard || JSON.parse(m.content); } catch {}
 
+        if(scoreData?.type==='pet_postcard'||scoreData?.type==='pet_view_card')return commonLayout(<React.Suspense fallback="正在展开卡片…"><PetChatCard data={scoreData}/></React.Suspense>);
         if (scoreData?.type === 'lifesim_reset_card') {
             return commonLayout(<LifeSimResetCardView card={scoreData} />);
         }
@@ -3370,7 +3417,7 @@ const MessageItem = React.memo(({
     // 语音文字（转文字面板 / 语音条预览）显示前：先洗 MiniMax 标记，再洗鱼声情绪 cue，
     // 两家服务商的演出标记都不会漏给用户看。
     // 旧数据里口播文本可能混着整块字幕（字幕曾写进语音标签里），字幕另有一行显示，这里剥掉。
-    const cleanVoiceText = (t?: string | null) => stripFishCuesForDisplay(cleanVoiceMarkupForDisplay((t ?? '').replace(/<字幕>[\s\S]*?<\/字幕>/g, '')));
+    const cleanVoiceText = (t?: string | null) => stripFishCuesForDisplay(cleanVoiceMarkupForDisplay((t ?? '').replace(/<字幕>[\s\S]*?<\/字幕>/g, '')), { englishDirections: true });
 
     // 引用快照原样存着 %%BILINGUAL%% 等原始标记（双语消息），预览前先清洗。
     // 历史快照里还可能原样躺着图片令牌 / data: / 图床 URL（用户侧引用图片消息时曾直接落库），
@@ -3467,17 +3514,14 @@ const MessageItem = React.memo(({
 
             {/* Layer 3: Reply/Quote Block */}
             {m.replyTo && (
-                <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
-                    <span className="font-bold opacity-90 truncate">{m.replyTo.name}</span>
-                    <span className="truncate italic">"{replyPreview.length > 10 ? replyPreview.slice(0, 10) + '...' : replyPreview}"</span>
-                </div>
+                <MessageReplyQuote name={m.replyTo.name} text={replyPreview.length > 10 ? replyPreview.slice(0, 10) + '...' : replyPreview} />
             )}
 
             {/* Layer 4: Text Content — shown when there's visible text after stripping voice tags */}
             {/* 外语语音消息把双语文字交给下方语音条渲染，顶部不再重复正文 */}
             {displayContent && !isForeignVoiceMsg && (
             <ChatTranslationText className="relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
-                subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined}>
+                subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined} subtitleScope={subtitleScope}>
                 {renderContent(displayContent)}
                 {showExpandedTranslation && translationStyle !== 'subtitle' && (
                     <div className="mt-2.5 pt-2 border-t border-current/15">
@@ -3662,8 +3706,9 @@ const MessageItem = React.memo(({
                                 style={{ background: vbBg || 'linear-gradient(135deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0.06) 100%)', border: '1px solid rgba(0,0,0,0.05)' }}
                             >
                                 <button
-                                    aria-label={userVoice ? '查看语音条文字' : '播放语音条'}
-                                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); if (userVoice) setShowVoiceText(v => !v); else onPlayVoice?.(m.id); }}
+                                    aria-label={userVoice || !onPlayVoice ? '查看语音条文字' : '播放语音条'}
+                                    // 没接语音播放的地方（群聊）点了改成看文字，不留一个点了没反应的按钮
+                                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); if (userVoice || !onPlayVoice) setShowVoiceText(v => !v); else onPlayVoice(m.id); }}
                                     className="sully-voice-bar-button shrink-0 w-7 h-7 rounded-full flex items-center justify-center active:scale-[0.92] transition-transform"
                                     style={{ backgroundColor: vbBg ? 'rgba(255,255,255,0.25)' : 'rgba(148,163,184,0.2)' }}
                                 >
@@ -3710,6 +3755,8 @@ const MessageItem = React.memo(({
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
            prev.msg.content === next.msg.content &&
+           prev.msg.metadata?.scoreCard?.received === next.msg.metadata?.scoreCard?.received &&
+           prev.msg.metadata?.scoreCard?.items?.[0]?.url === next.msg.metadata?.scoreCard?.items?.[0]?.url &&
            // 可交互卡片的状态活在 metadata 里（生活记录卡确认/否决、转账卡收退款）。
            // 这里不深比整个 metadata（可能含大对象），只盯这几个会改变渲染的状态位——
            // 否则用户点了「确认」，DB 已更新、消息已重载，卡片却因 memo 判等而纹丝不动。
@@ -3722,6 +3769,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.thinkingChainTranslation?.segments === next.msg.metadata?.thinkingChainTranslation?.segments &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
+           prev.msg.metadata?.outputLimitTruncated === next.msg.metadata?.outputLimitTruncated &&
            prev.isFirstInGroup === next.isFirstInGroup &&
            prev.isLastInGroup === next.isLastInGroup &&
            prev.activeTheme === next.activeTheme &&
@@ -3761,7 +3809,13 @@ const MessageItem = React.memo(({
            prev.voiceData?.originalText === next.voiceData?.originalText &&
            prev.msg.metadata?.userVoice === next.msg.metadata?.userVoice &&
            prev.voiceLoading === next.voiceLoading &&
-           prev.isVoicePlaying === next.isVoicePlaying;
+           prev.isVoicePlaying === next.isVoicePlaying &&
+           prev.themeScopeClass === next.themeScopeClass &&
+           prev.subtitleScope === next.subtitleScope &&
+           prev.senderName === next.senderName &&
+           prev.renderCustomBody === next.renderCustomBody &&
+           // 插槽内容由调用方画，这里不知道它读了消息的哪些字段（群红包的领取记录、到期判定），有插槽时按消息对象整体判等
+           (!next.renderCustomBody || prev.msg === next.msg);
 });
 
 // System-authored diary/settlement/call cards bypass the normal bubble layout.

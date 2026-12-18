@@ -3,7 +3,7 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {describe, it, expect, vi} from 'vitest';
 import {DB} from './db';
-import {saveLibraryDecoration, writeDecorationOrigin} from './decorationLibrary';
+import {readLibraryDecorations, saveLibraryDecoration, writeDecorationOrigin} from './decorationLibrary';
 import {replaceWorkshopCss} from './decorationWorkshop';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
 
@@ -18,8 +18,12 @@ vi.mock('../components/chat/DecorationPresetThumb', () => ({
 }));
 
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
+import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import DecorationDraftEditor from '../components/chat/DecorationDraftEditor';
 import {OSPreviewProvider} from '../context/OSContext';
+import {mergeChatFineTune} from './chatFineTuneCss';
+import {PRESET_THEMES} from '../components/chat/ChatConstants';
+import type {CharacterProfile} from '../types';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,6 +39,49 @@ const makeFramePreset = (name: string, url: string) => ({
     version: 1 as const,
     name,
     parts: {css: replaceWorkshopCss('', 'avatar', `.sully-chat-avatar-wrap::after { content: ""; background: url("${url}"); }`)},
+});
+
+it('聊天装扮的「我」允许单独显示禁止二改白框下的角色头像', async () => {
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const css = '.sully-chat-avatar-wrap{display:none!important}.sully-chat-timestamp{color:green}';
+    const key = 'test-locked-avatar-choice';
+    const origin = {kind:'imported' as const,credit:'白框作者',allowRemix:false,allowRedistribute:false};
+    await writeDecorationOrigin(key,origin);
+    let char = {id:'locked-avatar',name:'阿月',chromeCustomCss:css,chatFineTune:{enabled:false,chatBubbleFontSize:16}} as CharacterProfile;
+    await DB.saveAsset('decoration_applied_'+char.id,key);
+    const updateCharacter = vi.fn((id:string, update:(previous:CharacterProfile)=>Partial<CharacterProfile>) => {
+        expect(id).toBe(char.id);
+        char={...char,...update(char)};
+    });
+    const os={characters:[char],theme:{chatBubbleFontSize:13},activeCharacterId:char.id,customThemes:[],customIcons:{},
+        appearancePresets:[],updateCharacter,registerBackHandler:()=>()=>{},closeApp:()=>{}} as any;
+    const host=document.createElement('div');
+    document.body.append(host);
+    const root=createRoot(host);
+    try {
+        await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(ChatAppearanceWardrobe,{
+            character:char,theme:os.theme,themes:[PRESET_THEMES.default],updateCharacter:vi.fn(),updateTheme:vi.fn(),
+            onSaveBubble:vi.fn(),onBgUpload:vi.fn(),onOpenWorkshop:vi.fn(),onClose:vi.fn(),
+        }))));
+        await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="我 · 当前搭配"]')!.click());
+        await waitForUi(()=>!!document.querySelector('[aria-label="调整个人头像"]'));
+        await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="调整个人头像"]')!.click());
+        const button=(label:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>('.decoration-draft button')).find(b=>b.textContent===label)!;
+        await act(async()=>button('全部显示').click());
+        expect(updateCharacter).toHaveBeenCalledOnce();
+        expect(mergeChatFineTune(os.theme,char.chatFineTune)).toMatchObject({chatAvatarLayoutManual:true,chatAvatarVisibility:'both',chatBubbleFontSize:13});
+        expect(char.chatFineTune?.enabled).toBe(false);
+        expect(char.chromeCustomCss).toBe(css);
+        expect(await DB.getAsset('decoration_applied_'+char.id)).toBe(key);
+        expect(button('保存当前搭配').disabled).toBe(true);
+        expect(button('应用搭配').disabled).toBe(true);
+        expect(document.body.querySelector('textarea')).toBeNull();
+    } finally {
+        await act(async()=>root.unmount());
+        host.remove();
+        vi.unstubAllGlobals();
+    }
 });
 
 describe('dual avatar frame wardrobe & outfit workflow', () => {
@@ -174,6 +221,23 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
             expect(Object.keys(savedSlots)).toEqual(expect.arrayContaining(['css:avatar:ai', 'css:avatar:user']));
             expect(savedSlots['css:avatar:ai']).not.toBe(savedSlots['css:avatar:user']);
 
+            // Deleting a claimed frame only removes the collection item after explicit confirmation.
+            const frameActions = () => host.querySelector('[aria-label="我的头像框的操作"]')!;
+            const clickAction = async (label: string) => {
+                const button = Array.from(frameActions().querySelectorAll('button')).find(b => b.textContent === label);
+                expect(button).toBeTruthy();
+                await act(async () => button!.click());
+            };
+            const clickDialog = async (label: string) => {
+                await waitForUi(() => !!document.body.querySelector('.beauty-confirm-dialog'));
+                const button = Array.from(document.body.querySelectorAll('.beauty-confirm-dialog button')).find(b => b.textContent === label);
+                expect(button).toBeTruthy();
+                await act(async () => (button as HTMLButtonElement).click());
+            };
+            await clickAction('删除');
+            await clickDialog('取消');
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(true);
+
             // Re-render with both frames active: both cards show "使用中", and opening "我的搭配" still locks remix because role frame forbids remix
             await act(async () => root.render(React.createElement(OSPreviewProvider, {value: makeOs()}, React.createElement(BeautyShareChannel, {
                 presets: [],
@@ -190,9 +254,9 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
 
             // Close draft, restore default for avatar category, and confirm "我的搭配" is no longer deadlocked by stale applied lock
             await act(async () => (Array.from(document.querySelectorAll('.decoration-draft header button')).find(b => b.textContent?.includes('返回')) as HTMLButtonElement).click());
-            await act(async () => (Array.from(document.querySelectorAll('.wardrobe-file-actions button')).find(b => b.textContent === '恢复默认') as HTMLButtonElement).click());
-            await waitForUi(() => !!document.body.querySelector('.beauty-confirm-dialog'));
-            await act(async () => (Array.from(document.body.querySelectorAll('.beauty-confirm-dialog button')).find(b => b.textContent === '确认恢复') as HTMLButtonElement).click());
+            await act(async () => (Array.from(document.querySelectorAll('.wardrobe-file-actions button')).find(b => b.textContent === '摘下头像框') as HTMLButtonElement).click());
+            await waitForUi(() => !!host.querySelector('[aria-label="确认摘下"]'));
+            await act(async () => (Array.from(host.querySelectorAll('[aria-label="确认摘下"] button')).find(b => b.textContent === '确认摘下') as HTMLButtonElement).click());
             await waitForUi(() => !currentChar.chromeCustomCss.includes('hurt.png'));
             await act(async () => root.render(React.createElement(OSPreviewProvider, {value: makeOs()}, React.createElement(BeautyShareChannel, {
                 presets: [],
@@ -205,6 +269,13 @@ describe('dual avatar frame wardrobe & outfit workflow', () => {
             await act(async () => (document.querySelector('[aria-label="我 · 当前搭配"]') as HTMLButtonElement).click());
             await waitForUi(() => !!document.querySelector('.decoration-draft'));
             expect(document.body.textContent).not.toContain('当前搭配包含禁止二改的作品');
+
+            await act(async () => (Array.from(document.querySelectorAll('.decoration-draft header button')).find(b => b.textContent?.includes('返回')) as HTMLButtonElement).click());
+            await clickAction('删除');
+            await clickDialog('删除');
+            await waitForUi(() => !host.querySelector('[aria-label="我的头像框的操作"]'));
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idUser)).toBe(false);
+            expect((await readLibraryDecorations()).some(p => p._libraryId === idRole)).toBe(true);
 
             // Mixed CSS frame on role + legacy bubble avatarDecoration on user renders dual-avatar preview
             const mixedThumb = renderChatDecorationSample({

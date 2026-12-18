@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MEETING_APPEARANCES, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
+import { MEETING_APPEARANCES, STORY_READING_CSS_EXAMPLE, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
 import { decorationPatches, portableDecoration, validateDecoration } from './chatDecoration';
 import { BEAUTY_CATEGORIES, belongsInBeautyLibrary, decorationCategories } from './beautyCategories';
 import { decorationPreviewScenes, decorationThumbnailPart } from './decorationPreviewScenes';
@@ -8,7 +8,7 @@ import { makeWorkshopPreset, projectWorkshopPreset } from './decorationWorkshop'
 
 describe('meeting appearance presets', () => {
     it.each(['date', 'story'] as const)('%s custom CSS survives sharing and application, while out-of-scope CSS is rejected', async part => {
-        const css = '.meeting-reading { --meeting-paper: #fff0ed; --meeting-font-size: 19px; }';
+        const css = part === 'story' ? STORY_READING_CSS_EXAMPLE : '.meeting-reading { --meeting-paper: #fff0ed; --meeting-font-size: 19px; }';
         const pack = validateDecoration({format:'sullyos-chat-decoration',version:1,name:'自制书页',parts:{[part]:{preset:'novel',customCss:css}}});
         expect((validateBeautyPackage(pack).data.parts as any)[part].customCss).toBe(css);
         expect((await portableDecoration(pack)).parts[part]?.customCss).toBe(css);

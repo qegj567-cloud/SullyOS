@@ -145,17 +145,25 @@ export function applyPartialDatePatchToNode(
     node: MemoryNode,
     patch: PartialDatePatch,
 ): MemoryNode {
+    const hasPatch = patch.year !== null || patch.month !== null || patch.day !== null;
+    if (!hasPatch) return node;
+
     const nextCreatedAt = applyPartialDatePatchToTimestamp(node.createdAt, patch);
-    if (nextCreatedAt === node.createdAt) return node;
+    const clearsDemotedRange = !node.isBoxSummary && node.summaryDateRange !== undefined;
+    if (nextCreatedAt === node.createdAt && !clearsDemotedRange) return node;
 
     // 尚未被检索命中过的记忆（例如刚从外部导入的记录）lastAccessedAt 等于初始 createdAt；
     // 改回真实历史日期时同步调整 lastAccessedAt，让时近性衰减与真实日期一致。
     const syncLastAccessed = (node.accessCount || 0) === 0 || node.lastAccessedAt === node.createdAt;
-    return {
+    const updated: MemoryNode = {
         ...node,
         createdAt: nextCreatedAt,
         lastAccessedAt: syncLastAccessed ? nextCreatedAt : node.lastAccessedAt,
     };
+    if (clearsDemotedRange) {
+        delete updated.summaryDateRange;
+    }
+    return updated;
 }
 
 /** 根据当前选中的节点集合推算年/月/日输入框的占位提示（全一致时展示共同值，否则展示字段名）。 */

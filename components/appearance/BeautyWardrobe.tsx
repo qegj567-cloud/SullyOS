@@ -61,13 +61,15 @@ function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}
  const hasUpdate=Boolean(published && revision && published!==revision);
  // Removal only needs the local identity, never a readable preview or author metadata.
  // Unknown permissions must not unlock editing or sharing.
- if(!origin)return onDelete?<div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}><button className="is-danger" onClick={()=>onDelete(entry)}>删除</button></div>:null;
+ // 二次确认由上层的 BeautyConfirmDialog 负责
+ const remove = onDelete && <button className="is-danger" onClick={()=>onDelete(entry)}>删除</button>;
+ if(!origin)return onDelete?<div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>{remove}</div>:null;
  if(origin.kind==='builtin')return null;
  return <div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>
   {origin.kind==='imported'&&origin.share&&onUpdate&&<button disabled={checking} aria-label={hasUpdate?'检查更新，有新版本':undefined} onClick={async()=>{setChecking(true);try{await onUpdate(entry);}finally{setChecking(false);}}}>{checking?'检查中…':'检查更新'}{hasUpdate&&<span className="wardrobe-update-dot" aria-hidden="true"/>}</button>}
   {onEdit&&<button disabled={!canEditDecoration(origin)} title={!canEditDecoration(origin)?'作者禁止二改':undefined} onClick={()=>onEdit(entry)}>编辑</button>}
   {origin.kind==='self'&&onShare&&<button onClick={()=>onShare(entry)}>分享</button>}
-  {onDelete&&<button className="is-danger" onClick={()=>onDelete(entry)}>删除</button>}
+  {remove}
  </div>;
 }
 

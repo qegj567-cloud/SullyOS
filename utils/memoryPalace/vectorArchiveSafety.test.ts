@@ -40,7 +40,9 @@ describe('vectorization and linked archive safety', () => {
     it('commits vectors and nodes together, and creates links only for stored nodes after dedup', async () => {
         embeddings([[1, 0], [1, 0], [0, 1]]);
         const nodes = [node('first', 'dedup-safe'), node('duplicate', 'dedup-safe'), node('second', 'dedup-safe')];
-        expect(await vectorizeAndStore(nodes, config)).toEqual({ stored: 2, skipped: 1 });
+        expect(await vectorizeAndStore(nodes, config)).toEqual({
+            stored: 2, skipped: 1, storedIds: ['first', 'second'], skippedIds: ['duplicate'],
+        });
         const stored = await MemoryNodeDB.getByCharId('dedup-safe');
         expect(stored.map(n => n.id).sort()).toEqual(['first', 'second']);
         expect(await MemoryVectorDB.getByMemoryId('duplicate')).toBeUndefined();
@@ -48,6 +50,14 @@ describe('vectorization and linked archive safety', () => {
         const fragments = buildAutoArchiveFragments(stored, 20, true)!.fragments;
         expect(fragments.map(f => f.palaceMemoryId).sort()).toEqual(['first', 'second']);
         expect(mergePalaceFragmentsIntoMemories(fragments, fragments)).toEqual(fragments);
+    });
+    it('reports a write skipped as a duplicate of an existing memory through the return value', async () => {
+        embeddings([[1, 0]]);
+        await vectorizeAndStore([node('existing', 'dedup-existing')], config);
+        embeddings([[0.99, 0.01]]);
+        const result = await vectorizeAndStore([node('near-copy', 'dedup-existing')], config);
+        expect(result).toEqual({ stored: 0, skipped: 1, storedIds: [], skippedIds: ['near-copy'] });
+        expect(await MemoryNodeDB.getById('near-copy')).toBeUndefined();
     });
     it('rejects incomplete vector responses without saving any extracted memory', async () => {
         embeddings([[1, 0]]);
@@ -65,7 +75,9 @@ describe('vectorization and linked archive safety', () => {
         expect(await MemoryVectorDB.getByMemoryId(first.id)).toBeUndefined();
         expect(first.embedded).toBe(false);
         delete (second as any).uncloneable;
-        expect(await vectorizeAndStore([first, second], config)).toEqual({ stored: 2, skipped: 0 });
+        expect(await vectorizeAndStore([first, second], config)).toEqual({
+            stored: 2, skipped: 0, storedIds: [first.id, second.id], skippedIds: [],
+        });
         expect((await MemoryNodeDB.getByCharId('atomic')).length).toBe(2);
     });
 });

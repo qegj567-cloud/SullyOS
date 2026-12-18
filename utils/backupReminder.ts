@@ -12,7 +12,9 @@
  *  - 纯函数都接受可注入的 now，方便 vitest 直测。
  */
 
-const KEY = 'sullyos_backup_reminder';
+export const BACKUP_REMINDER_KEY = 'sullyos_backup_reminder';
+export const ANDROID_BACKUP_SHARE_KEY = 'sullyos_notice_backup_share_v1';
+const BACKUP_DONE_EVENT = 'sully-backup-completed';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const BACKUP_REMINDER_MIN_DAYS = 1;
@@ -37,7 +39,7 @@ export const clampReminderDays = (n: number): number => {
 };
 
 const persist = (s: BackupReminderState): void => {
-    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 隐私模式等：存不了就算了 */ }
+    try { localStorage.setItem(BACKUP_REMINDER_KEY, JSON.stringify(s)); } catch { /* 隐私模式等：存不了就算了 */ }
 };
 
 /**
@@ -47,8 +49,8 @@ const persist = (s: BackupReminderState): void => {
 export function getBackupReminderState(now: number = Date.now()): BackupReminderState {
     let raw: Partial<BackupReminderState> = {};
     try {
-        const s = localStorage.getItem(KEY);
-        if (s) raw = JSON.parse(s) as Partial<BackupReminderState>;
+        const s = localStorage.getItem(BACKUP_REMINDER_KEY);
+        if (s) raw = JSON.parse(s) ?? {};
     } catch { /* 坏 JSON 当空处理 */ }
 
     const state: BackupReminderState = {
@@ -74,6 +76,33 @@ export function setBackupReminderIntervalDays(days: number, now: number = Date.n
 /** 一次成功备份后调用：推进 lastBackupAt，并清掉提醒冷却（下次到点重新算）。 */
 export function markBackupDone(now: number = Date.now()): void {
     persist({ ...getBackupReminderState(now), lastBackupAt: now, lastRemindedAt: 0 });
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(BACKUP_DONE_EVENT));
+}
+
+export function subscribeToBackupDone(listener: () => void): () => void {
+    const onStorage = (event: StorageEvent) => { if (event.key === BACKUP_REMINDER_KEY) listener(); };
+    window.addEventListener(BACKUP_DONE_EVENT, listener);
+    window.addEventListener('storage', onStorage);
+    return () => {
+        window.removeEventListener(BACKUP_DONE_EVENT, listener);
+        window.removeEventListener('storage', onStorage);
+    };
+}
+
+/** The ZIP was packed before its own successful save. Keep any newer completion on this device. */
+export function restoreBackupReminder(value: string): void {
+    let saved: Partial<BackupReminderState>;
+    try { saved = JSON.parse(value); } catch { return; }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    const local = getBackupReminderState();
+    const incomingAt = Number(saved.lastBackupAt) || 0;
+    const newer = local.lastBackupAt > incomingAt ? local : saved;
+    persist({
+        intervalDays: clampReminderDays(saved.intervalDays ?? local.intervalDays),
+        lastBackupAt: Number(newer.lastBackupAt) || 0,
+        lastRemindedAt: Number(newer.lastRemindedAt) || 0,
+        firstSeenAt: Number(saved.firstSeenAt) || local.firstSeenAt,
+    });
 }
 
 /** 弹过提醒后调用：记下时间，进入一个间隔的冷却，避免反复弹。 */

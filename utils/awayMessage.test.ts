@@ -251,6 +251,20 @@ it('每段照常跑后处理的二轮工具，思考链只挂第一段', async (
   expect(calls[0][1].fullMessages).toEqual(JSON.parse(String(vi.mocked(safeFetchJson).mock.calls[0][1]?.body)).messages);
 });
 
+it('回复被输出上限截断：只在整轮最后一段上要求标记', async () => {
+  vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ finish_reason: 'length', message: { content: '刚看到一朵花\n[[NEXT]]\n又想起件事\n[[NEXT]]\n晚点再说说那' } }] });
+  await generate();
+  const calls = vi.mocked(applyAssistantPostProcessing).mock.calls;
+  expect(calls.map(([, ctx]) => ctx.outputLimitTruncated === true)).toEqual([false, false, true]);
+  expect(calls.map(([, ctx]) => ctx.markOutputLimitTruncation === true)).toEqual([false, false, true]);
+});
+
+it('正常结束的回复不要求标记为截断', async () => {
+  await generate();
+  const calls = vi.mocked(applyAssistantPostProcessing).mock.calls;
+  expect(calls.some(([, ctx]) => ctx.outputLimitTruncated === true)).toBe(false);
+});
+
 it('用到要回连模型的标签时合成一次发，二轮请求按只发一次的指令', async () => {
   vi.mocked(safeFetchJson).mockResolvedValue({ choices: [{ message: { content: '刚看到一朵花\n[[NEXT]]\n[[RECALL: 2026-10]]\n[[NEXT]]\n晚点聊' } }] });
   await generate();

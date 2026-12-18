@@ -1,4 +1,5 @@
 import type { ZipFileWriter } from './backupFormat';
+import type { NativeBackupFileTarget } from './backupArchiveWriter';
 
 export interface BackupMissingAsset {
     id: string;
@@ -9,15 +10,19 @@ export interface BackupMissingAsset {
     reason?: 'damaged';
 }
 
-/** 文件导出沿用备份偏好；个人云端备份显式携带完整后台连接。 */
+/** 文件导出沿用备份偏好；个人云端备份显式携带完整后台连接和 API 密钥。 */
 export interface BackupExportOptions {
     signal?: AbortSignal;
     userScope?: 'current' | 'all';
     includeBackendConnection?: boolean;
+    includeApiKeys?: boolean;
     onMissingAssets?: (items: BackupMissingAsset[]) => void;
+    /** 写进 App 的 Documents（iOS 自动备份）。给了就不出声：不弹进度和提示、不申请常亮、不留中断留痕。 */
+    nativeFile?: NativeBackupFileTarget;
 }
 
 const names: Record<string, string> = {
+    songs: '写歌', albumPic: '专辑封面', sully_music_state_v1: '音乐队列', sully_music_local_album_v1: '一起写的歌',
     characters: '角色', user_profile: '个人档案', messages: '聊天记录', themes: '聊天装扮',
     emojis: '表情包', gallery: '相册', journal_stickers: '日记贴纸', cc_custom_parts: '捏人自绘部件',
     assets: '应用素材', collab_assets: '协同工作附件', collab_messages: '协同工作消息',
@@ -36,14 +41,15 @@ export const backupAssetField = (key: string): string => Object.prototype.hasOwn
 
 export function backupAssetSource(spaceName: string, store: string, row?: any, characterNames: ReadonlyMap<string, string> = new Map()): string {
     const parts = [`用户「${shortLabel(spaceName)}」`, backupAssetField(store)];
-    const character = row?.charId && characterNames.get(row.charId);
+    const owner = store === 'songs' ? row?.collaboratorId : row?.charId;
+    const character = owner && characterNames.get(owner);
     if (character) parts.push(`角色「${shortLabel(character)}」`);
     if (row) {
         if (store === 'messages' && typeof row.timestamp === 'number' && Number.isFinite(new Date(row.timestamp).getTime())) {
             // 这是用户设备中的真实记录时间，与角色设定的时区无关。
             parts.push(new Date(row.timestamp).toLocaleString());
         }
-        let name = row.name;
+        let name = store === 'songs' ? row.title : row.name;
         if (store === 'assets' && typeof row.id === 'string' && row.id.startsWith('appearance_preset_')) {
             parts.push('外观预设');
             try { name = JSON.parse(row.data)?.name; } catch { /* 保留记录编号 */ }

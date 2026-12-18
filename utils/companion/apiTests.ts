@@ -1,6 +1,7 @@
 import type { APIConfig, CharacterProfile, CompanionSttConfig, CompanionVideoApiConfig, VisionApiConfig } from '../../types';
 import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { safeFetchJson, extractContent } from '../safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { blobDataUrl } from './capture';
 import { isOfficialCompanionMiniMax, companionVideoEndpoint, videoRequestParameters } from './videoProviders';
 import { companionTestImage, companionTestVideo } from './testMedia';
@@ -15,12 +16,12 @@ export type CompanionTestProgress = (message: string, diagnostics?: ListeningDia
 export type CompanionTestRun = (signal: AbortSignal, progress: CompanionTestProgress) => Promise<CompanionTestResult>;
 type Endpoint = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>;
 
-async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: CharacterProfile, endpoint?: string) {
+async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: CharacterProfile, endpoint?: string, fixedOutputLimit = false) {
   const url = new URL(api.baseUrl.trim());
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('请填写有效的 HTTP(S) API 地址');
   if (!api.model.trim()) throw new Error('请填写模型 ID');
   const response = await safeFetchJson(endpoint ?? `${api.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST', signal, ...(endpoint ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+    method: 'POST', signal, __sullyFixedOutputLimit: fixedOutputLimit, ...(endpoint ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
     body: JSON.stringify({ model: api.model, ...body }),
   }, 0, 60_000, { appId: 'companion', appName: '同行', charId: char?.id, charName: char?.name, purpose: '测试连接' });
@@ -40,10 +41,10 @@ export async function testCompanionDialogue(api: APIConfig, char: CharacterProfi
 
 export async function testCompanionImage(api: APIConfig | VisionApiConfig, signal: AbortSignal, char?: CharacterProfile, dialogue = false) {
   const detail = await probe(api, { stream: dialogue ? (api as APIConfig).stream ?? true : false,
-    max_tokens: dialogue ? dialogueMaxTokens(api as APIConfig) : 1200, messages: [{ role: 'user', content: [
+    max_tokens: dialogue ? dialogueMaxTokens(api as APIConfig) : MIN_FIXED_OUTPUT_TOKENS, messages: [{ role: 'user', content: [
     { type: 'text', text: '请简短描述图片中的形状和颜色。' },
     { type: 'image_url', image_url: { url: companionTestImage() } },
-  ] }] }, signal, char);
+  ] }] }, signal, char, undefined, !dialogue);
   return { summary: '已收到图片描述，请核对是否为白底红色圆形', detail };
 }
 
@@ -82,7 +83,7 @@ async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, 
   try { detail = await probe(api, { stream: false, ...videoRequestParameters(api), messages: [{ role: 'user', content: [
     { type: 'video_url', video_url: { url, ...(['doubao', 'minimax'].includes(api.provider ?? '') ? { fps: 1 } : {}) } },
     { type: 'text', text: '请按先后顺序，简短描述这段视频中形状和颜色的变化。' },
-  ] }] }, signal, char, endpoint); }
+  ] }] }, signal, char, endpoint, true); }
   catch (error) {
     signal.throwIfAborted();
     if (!checkMiniMax) throw error;
@@ -93,7 +94,7 @@ async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, 
 
 export async function testCompanionVoice(api: APIConfig, char: CharacterProfile, signal: AbortSignal, progress: (text: string) => void) {
   signal.throwIfAborted();
-  const voice = new CompanionVoice(); voice.prime();
+  const voice = new CompanionVoice(); voice.prime(api);
   const close = () => voice.close(); signal.addEventListener('abort', close, { once: true });
   let audible = false;
   progress('正在合成测试短句，请留意声音');

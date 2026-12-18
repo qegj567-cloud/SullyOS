@@ -3,6 +3,7 @@ import {COLLABORATION_UI_THEMES,validateCollaborationAppearance,type Collaborati
 import {localizeCssImages} from '../../utils/cssImageAssets';
 import {AVATAR_FRAME_TARGETS,hasAvatarFrameCss,hasSplitAvatarFrames,readAvatarFrameSlots,readAvatarFrameTarget,withAvatarFrameTarget,type AvatarFrameTarget} from '../../utils/avatarFrameTarget';
 import {createWardrobeUsageReader} from '../../utils/wardrobeUsage';
+import {personalAvatarPatch} from '../../utils/chatFineTuneCss';
 import {BUILTIN_SOUNDS} from '../../utils/whiteboxSound';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import {MEETING_APPEARANCES} from '../../utils/meetingAppearance';
@@ -37,9 +38,10 @@ import { BEAUTY_CATEGORIES, decorationCategories, decorationContents, type Beaut
 import { hasBeautyReceiveRequest, clearBeautyReceiveRequest,readBeautyLibraryRequest,clearBeautyLibraryRequest } from '../../utils/beautyNavigation';
 import { rememberBeautySource, decorationSourceKey, startBeautyUsage, readBeautyUsage } from '../../utils/beautyUsage';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
+import WardrobeConfirmAction from './WardrobeConfirmAction';
 import Checkbox from '../os/Checkbox';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
-import {readLibraryDecorations,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
+import {readLibraryDecorations,recoverWhiteboxBackground,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
 import BeautySharePanel from '../share/BeautySharePanel';
 import BeautyPresetPicker from '../share/BeautyPresetPicker';
 import BeautyShareContents,{BeautyContentsDialog,BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
@@ -49,7 +51,7 @@ import {useBeautyUpdateHints} from '../../hooks/useBeautyUpdateHints';
 import BeautyWardrobe, { type WardrobeEntry } from './BeautyWardrobe';
 import DecorationDraftEditor from '../chat/DecorationDraftEditor';
 import {readDecorationFile,portableDecoration,readBubbleDecoration} from '../../utils/chatDecoration';
-import {readDecorationOrigin,writeDecorationOrigin,saveLibraryDecoration,saveLibraryDecorationBatch,canEditDecoration,importedOrigin,type DecorationOrigin} from '../../utils/decorationLibrary';
+import {readDecorationOrigin,writeDecorationOrigin,saveLibraryDecoration,saveLibraryDecorationWithList,saveLibraryDecorationBatch,canEditDecoration,canUpdateDecorationOriginal,importedOrigin,type DecorationOrigin} from '../../utils/decorationLibrary';
 import {shareOrDownloadBlob} from '../../utils/shareExport';
 import {safeShareFileName,isPng,pngHasShare,extractShareFromPng} from '../../utils/pngShare';
 import {snapshotDecoration} from '../../utils/chatDecoration';
@@ -58,6 +60,7 @@ import {DECORATION_WORKSHOPS,workshopCss,makeWorkshopPreset,projectWorkshopPrese
 import {combineDecorationOrigins,writeDecorationOrigin as writeOrigin} from '../../utils/decorationLibrary';
 import './BeautyCatalog.css';
 import {packageHas} from '../../utils/iosPackage';
+import OverflowRow from '../os/OverflowRow';
 const BeautyCatalog=lazy(()=>import('./BeautyCatalog'));
 const BubbleMaker=lazy(()=>import('../chat/BubbleMaker'));
 
@@ -67,7 +70,8 @@ const CAN_SUBMIT_BEAUTY=packageHas('beautySubmission');
 interface Props {
   presets: AppearancePreset[];
   onExport: (id: string) => Promise<Blob>;
-  onImport: (file: File) => Promise<string>;
+  /** 外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只在「用当前桌面另存」时传，那是本机自己的桌面。 */
+  onImport: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
   onBusyChange: (busy: boolean) => void;
   onBack?: () => void;
   targetCharacterId?: string;
@@ -140,18 +144,32 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         for (const id of Object.keys(customIcons)) await setCustomIcon(id, undefined);
       } else if (targetCharacter) {
         const activeBubble = [...customThemes, ...Object.values(PRESET_THEMES)].find(item => item.id === (targetCharacter.bubbleStyle || theme.chatDefaultBubbleStyle || 'default')) || PRESET_THEMES.default;
-        const reset = resetChatDecoration(category, targetCharacter, theme, activeBubble);
+        const rawSlots = await DB.getAsset('decoration_slots_' + targetCharacter.id);
+        const slots: Record<string, string> = rawSlots ? JSON.parse(rawSlots) : {};
+        const backgroundSource = slots['whitebox:background'] || slots.css;
+        const recovered = category==='background' && targetCharacter.chatWhiteboxBackground===undefined && backgroundSource
+          ? await recoverWhiteboxBackground(backgroundSource, [
+              ...[...await readLibraryDecorations(), ...legacyCss].map(preset=>()=>preset),
+              ...BUILTIN_WHITEBOX_PRESETS.map(item=>item.read),
+            ])
+          : undefined;
+        const reset = resetChatDecoration(category, targetCharacter, theme, activeBubble, recovered);
         if (reset.bubble) {
           await addCustomTheme(reset.bubble);
           await writeDecorationOrigin('bubble-' + reset.bubble.id, remixOrigin(await readDecorationOrigin('bubble-' + activeBubble.id)));
         }
         await updateCharacter(targetCharacter.id, reset.character);
-        const rawSlots = await DB.getAsset('decoration_slots_' + targetCharacter.id);
         if (rawSlots) {
-          const slots: Record<string, string> = JSON.parse(rawSlots);
           if (category === 'avatar') { delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; }
-          else if (category === 'background') { delete slots['background']; delete slots['css:background']; }
-          else if (category === 'whitebox') { delete slots['css']; delete slots['layout']; delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; delete slots['css:background']; }
+          else if (category === 'background') {
+            delete slots.background; delete slots['css:background'];
+            if (backgroundSource && (recovered || slots['whitebox:background']) && reset.character.chatWhiteboxBackground) {
+              slots['whitebox:background']=backgroundSource;
+              slots.background=backgroundSource;
+              if(reset.character.chatWhiteboxBackground.css)slots['css:background']=backgroundSource;
+            }
+          }
+          else if (category === 'whitebox') { delete slots['whitebox:background']; delete slots['css']; delete slots['layout']; delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; delete slots['css:background']; }
           else delete slots[category];
           await DB.saveAsset('decoration_slots_' + targetCharacter.id, JSON.stringify(slots));
           if (!Object.keys(slots).length) await DB.saveAsset('decoration_applied_' + targetCharacter.id, '');
@@ -159,8 +177,8 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
           await DB.saveAsset('decoration_applied_' + targetCharacter.id, '');
         }
       }
-      setNotice('已恢复本分类默认样式');
-    } catch (e) { setError(e instanceof Error ? e.message : '恢复失败，请重试'); }
+      setNotice(category === 'avatar' ? '已摘下当前角色的头像框' : '已恢复本分类默认样式');
+    } catch(error) { setError(error instanceof Error ? error.message : '恢复装扮失败'); }
     finally { setBusy(false); onBusyChange(false); }
   };
   const [restoreConfirm,setRestoreConfirm]=useState(false);
@@ -181,6 +199,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     const slots=await DB.getAsset('decoration_slots_'+target);
     const parsedSlots:Record<string,string>|null=slots?JSON.parse(slots):null;
     const slotOrigins:Record<string,DecorationOrigin>|undefined=parsedSlots?Object.fromEntries(await Promise.all(Object.entries(parsedSlots).flatMap(([slotKey,sourceKey])=>{
+      if(slotKey==='whitebox:background')return [];
       const mappedKeys=slotKey==='css:avatar'?['avatar:user','avatar:ai']:slotKey.startsWith('css:avatar:')?['avatar:'+slotKey.slice(11)]:slotKey==='css:background'?['background:css']:[slotKey];
       return mappedKeys.map(async mapped=>[mapped,await readDecorationOrigin(sourceKey)] as const);
     }))):undefined;
@@ -226,42 +245,75 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     readLibraryDecorations().then(list=>{if(alive)setSaved(list);}).catch(() => { if (alive) setError('美化预设读取失败，请重新打开此页。'); });
     return () => { alive = false; };
   }, []);
-  const receive = async (data: unknown, share: BeautyShare) => {
-    setApplyError('');
+  const saveReceivedShare = async (data: unknown, share: BeautyShare) => {
     if (share.kind === 'appearance') {
       const id = await onImport(new File([JSON.stringify(data)], 'beauty-preset.json', { type: 'application/json' }));
       await rememberBeautySource(id, share);
-      setCategory(targetCharacterId ? 'all' : 'appearance');
-      setReceived({ kind: 'appearance', id, name: (data as AppearancePreset).name }); return;
+      return { kind: 'appearance' as const, id, name: (data as AppearancePreset).name };
     }
     const preset = validateDecoration(data);
-    await saveLibraryDecoration(preset,{kind:'imported',share});await refreshSaved();
-    setCategory('all');
-    setApplyAll(false);
-    setReceived({ kind: 'chat-decoration', preset, name: preset.name });
+    const {list} = await saveLibraryDecorationWithList(preset, {kind:'imported', share});
+    setSaved(list);
+    return { kind: 'chat-decoration' as const, preset, name: preset.name };
   };
-  const prepareForCharacters = (appliedPreset: DecorationPreset, targets: CharacterProfile[], origin: DecorationOrigin, mode: 'trial'|'apply') => {
+  const receive = async (data: unknown, share: BeautyShare) => {
+    const item = await saveReceivedShare(data, share);
+    setApplyError('');
+    setCategory(item.kind === 'appearance' && !targetCharacterId ? 'appearance' : 'all');
+    if (item.kind === 'chat-decoration') setApplyAll(false);
+    setReceived(item);
+  };
+  const collectFromCatalog = async (data: unknown, share: BeautyShare) => {
+    await saveReceivedShare(data, share);
+    trackBeauty('import', 'catalog');
+  };
+  const prepareForCharacters = async (preset: DecorationPreset, targets: CharacterProfile[], origin: DecorationOrigin, mode: 'trial'|'apply') => {
+    // The wardrobe lists layout-only skins as whiteboxes. An omitted stylesheet there means an empty one.
+    const appliedPreset=preset.parts.layout&&preset.parts.css===undefined?{...preset,parts:{...preset.parts,css:''}}:preset;
     const parts = Object.keys(appliedPreset.parts) as DecorationPart[];
     const available = [...customThemes,...Object.values(PRESET_THEMES)];
-    return prepareDecorationApplication(appliedPreset,parts,targets,theme,available,origin,
+    const result=await prepareDecorationApplication(appliedPreset,parts,targets,theme,available,origin,
       id=>customThemes.some(b=>b.id===id)?readDecorationOrigin('bubble-'+id):Promise.resolve({kind:'builtin'}),mode);
+    return {...result,appliedPreset};
   };
   const applyToCharacters = async (preset: DecorationPreset, targets: CharacterProfile[], origin: DecorationOrigin, frameTarget: AvatarFrameTarget) => {
-    const appliedPreset=hasAvatarFrameCss(preset)&&!hasSplitAvatarFrames(preset)?withAvatarFrameTarget(preset,frameTarget):preset;
+    const visual=hasAvatarFrameCss(preset)&&!hasSplitAvatarFrames(preset)?withAvatarFrameTarget(preset,frameTarget):preset;
     const key=await decorationSourceKey(preset);
-    const parts=Object.keys(preset.parts) as DecorationPart[];
-    const {prepared,bubbles,bubbleOrigins}=await prepareForCharacters(appliedPreset,targets,origin,'apply');
+    const {appliedPreset,prepared,bubbles,bubbleOrigins}=await prepareForCharacters(visual,targets,origin,'apply');
+    const parts=Object.keys(appliedPreset.parts) as DecorationPart[];
     for(const bubble of bubbles){await addCustomTheme(bubble);await writeDecorationOrigin('bubble-'+bubble.id,bubbleOrigins.get(bubble.id)||origin);}
     for(const {character,changes} of prepared){
       await updateCharacter(character.id,changes.character);
       await DB.saveAsset('decoration_applied_'+character.id,key);
       const rawSlots=await DB.getAsset('decoration_slots_'+character.id);
       const slots:Record<string,string>=rawSlots?JSON.parse(rawSlots):{};
+      if(!slots['whitebox:background'] && slots.css && (slots.background===slots.css || slots['css:background']===slots.css)) {
+        slots['whitebox:background']=slots.css;
+      }
       const css=appliedPreset.parts.css;
       const componentBlocks=css?[...css.matchAll(/\/\* sully-composer:(avatar|background) \*\/[\s\S]*?\/\* end-sully-composer:\1 \*\//g)]:[];
       const extraCss=css?css.replace(/\/\* sully-composer:(avatar|background) \*\/[\s\S]*?\/\* end-sully-composer:\1 \*\//g,'').trim():'';
       const isFullOutfit=Boolean(appliedPreset.parts.layout||extraCss||Object.keys(appliedPreset.parts).filter(k=>k!=='css').length>1);
       const componentOnly=!isFullOutfit&&componentBlocks.length>0;
+      if(isFullOutfit && css!==undefined){
+        const remaining=embeddedWhiteboxParts(changes.character.chromeCustomCss||'');
+        delete slots.layout;
+        if(changes.character.chatWhiteboxBackground===null){
+          if(slots.background===slots['whitebox:background'])delete slots.background;
+          delete slots['whitebox:background'];
+        }
+        if(!remaining.has('background'))delete slots['css:background'];
+        for(const side of ['user','ai'] as const)if(!remaining.has(`avatar:${side}`))delete slots['css:avatar:'+side];
+        if(!remaining.has('avatar:user')&&!remaining.has('avatar:ai'))delete slots['css:avatar'];
+        if(slots.bubbles){
+          const previousBubble=customThemes.find(b=>b.id===(character.bubbleStyle||theme.chatDefaultBubbleStyle));
+          for(const side of ['user','ai'] as const){
+            if(previousBubble?.[side].avatarDecoration&&!remaining.has(`avatar:${side}`)&&!appliedPreset.parts.bubbles?.[side].avatarDecoration)slots['css:avatar:'+side]=slots.bubbles;
+          }
+          delete slots.bubbles;
+        }
+      }
+      if(isFullOutfit && (appliedPreset.parts.background || embeddedWhiteboxParts(css||'').has('background')))slots['whitebox:background']=key;
       for(const part of parts){
         if(part==='css'&&componentOnly){
           if(componentBlocks.some(block=>block[1]==='background'))slots['css:background']=key;
@@ -411,7 +463,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   }catch(e){setError(e instanceof Error?e.message:'检查更新失败');}finally{setBusy(false);onBusyChange(false);}};
   const removeEntry=async(entry:WardrobeEntry)=>{
     if(entry.kind==='appearance')await deleteAppearancePreset(entry.id);
-    else if(entry.id.startsWith('local-chat-')){await deleteLibraryDecoration(entry.id);await refreshSaved();}
+    else if(saved.some(item=>item._libraryId===entry.id)){await deleteLibraryDecoration(entry.id);await refreshSaved();}
     else if(entry.id.startsWith('bubble-'))await removeCustomTheme(entry.id.slice(7));
     else if(entry.id.startsWith('legacy-')){
       const index=Number(entry.id.slice(7));const raw=await DB.getAssetRaw('chrome_css_presets');
@@ -419,7 +471,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       const valid=list.filter((item:any)=>typeof item.code==='string');const old=valid[index];
       if(!old||old.code!==validateDecoration(await entry.read()).parts.css)throw Error('预设列表已变化，请重新打开后删除');
       const next=list.filter((item:any)=>item!==old);await DB.saveAssetRaw('chrome_css_presets',next);localStorage.setItem('sully_chrome_css_presets_v1',JSON.stringify(next));setLegacyCss(items=>items.filter((_,i)=>i!==index));
-    }
+    } else throw Error('找不到这份本机收藏，请重新打开装扮列表');
     setNotice('已从本机收藏删除。');
   };
   const goBack = () => {
@@ -436,7 +488,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     (onBack || closeApp)();
   };
   useLocalBackHandler(() => { goBack(); return true; }, 20);
-  if(page==='catalog')return <DecorationTrialContext.Provider value={trialContext}><Suspense fallback={<p role="status" className="text-slate-700 p-4">正在打开装扮库…</p>}><BeautyCatalog initialCategory={category} onBack={()=>setPage('library')} onReceive={async(data,share)=>{await receive(data,share);setPage('library');}}/></Suspense></DecorationTrialContext.Provider>;
+  if(page==='catalog')return <DecorationTrialContext.Provider value={trialContext}><Suspense fallback={<p role="status" className="text-slate-700 p-4">正在打开装扮库…</p>}><BeautyCatalog initialCategory={category} onBack={()=>setPage('library')} onReceive={collectFromCatalog}/></Suspense></DecorationTrialContext.Provider>;
   return <DecorationTrialContext.Provider value={trialContext}><div className="beauty-wardrobe">
     <div className="wardrobe-navigation">
       <header className="wardrobe-topline">
@@ -444,9 +496,9 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         <h2>{page === 'library' ? (initialCategory==='collaboration'?'协同工作装扮':libraryContext==='chat'?'聊天装扮':'外观装扮') : page==='receive'?'导入装扮':'分享装扮'}</h2>
         <div className="wardrobe-header-actions">{page==='library'&&<><button disabled={busy} aria-label="搜索本机装扮" onClick={() => { setPage('library'); setSearchOpen(v => !v); }}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button>{targetCharacterId&&<button disabled={busy||!targetCharacter} data-dress-guide="mine" aria-label="我 · 当前搭配" onClick={()=>void customize()}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M3 21v-2c0-4 4-6 9-6s9 2 9 6v2z"/></svg></button>}</>}</div>
       </header>
-      {page === 'library' && <div className="wardrobe-categories" aria-label="按用途浏览本机装扮">
+      {page === 'library' && <OverflowRow className="wardrobe-categories" aria-label="按用途浏览本机装扮">
         {BEAUTY_CATEGORIES.filter(([value]) => value==='all'||(value!=='chat'&&belongsInBeautyLibrary([value],libraryContext))).map(([value, label]) => <button key={value} disabled={busy} aria-pressed={category === value} onClick={e => { setCategory(value); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }}>{label}</button>)}
-      </div>}
+      </OverflowRow>}
     </div>
     <div className="wardrobe-content">
     {page==='library'&&targetCharacterId&&<div className="wardrobe-character-context"><label>当前角色：<select aria-label="当前角色" disabled={busy||applying} value={target} onChange={e=>{setTarget(e.target.value);setNotice('');}}>{!characters.length&&<option value="">暂无角色</option>}{characters.map(character=><option key={character.id} value={character.id}>{character.name}</option>)}</select></label></div>}
@@ -455,7 +507,9 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       <button data-dress-guide="import" disabled={busy} onClick={() => {setPage('receive');if(guideStep!==null)setGuideStep(5);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M8 8h8v8H8z"/></svg><span>导入装扮</span><small>›</small></button>
       <button data-dress-guide="share" disabled={busy} onClick={() => {setPage('mine');if(guideStep!==null)setGuideStep(7);}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 14v6h14v-6"/></svg><span>分享装扮</span><small>›</small></button>
     </div>}
-    {page==='library'&&<div className="wardrobe-file-actions">{category==='collaboration'&&<button disabled={busy} onClick={async()=>{setBusy(true);try{const preset=createDraft?await createDraft():{format:'sullyos-chat-decoration' as const,version:1 as const,name:'我的协同工作',parts:{collaboration:validateCollaborationAppearance(await CollaborationStore.loadSettings())}};setSaveCurrent({preset,key:'decoration_global_collaboration'});}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>保存当前样式</button>}{category!=='all'&&category!=='chat'&&<button disabled={busy||applying|| (!!targetCharacterId&&!targetCharacter)} onClick={()=>setRestoreConfirm(true)}>恢复默认</button>}{!targetCharacterId&&(category==='schedule'||category==='journal')&&<button disabled={busy} onClick={()=>setSaveCurrent({preset:makeAppPreset(category,'我的'+(category==='schedule'?'日程表':'交换日记'),category==='schedule'?theme.scheduleCardAppearance:theme.journalAppearance),key:'decoration_global_'+category})}>保存当前样式</button>}{DECORATION_WORKSHOPS.filter(([id])=>id===category&&belongsInBeautyLibrary([id],libraryContext)).map(([id,label])=><button key={id} disabled={busy} onClick={()=>openMaker(id)}>{label}制作器 ＋</button>)}</div>}
+    {page==='library'&&<div className="wardrobe-file-actions">{category==='collaboration'&&<button disabled={busy} onClick={async()=>{setBusy(true);try{const preset=createDraft?await createDraft():{format:'sullyos-chat-decoration' as const,version:1 as const,name:'我的协同工作',parts:{collaboration:validateCollaborationAppearance(await CollaborationStore.loadSettings())}};setSaveCurrent({preset,key:'decoration_global_collaboration'});}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>保存当前样式</button>}{category==='avatar' ? <WardrobeConfirmAction key={target} label="摘下头像框" confirm="确认摘下" disabled={busy||applying||!targetCharacter} onConfirm={restoreCategory}>
+      摘下与{targetCharacter?.name}聊天时双方的头像框？其他聊天装扮和收藏会保留。
+    </WardrobeConfirmAction> : category!=='all'&&category!=='chat'&&<button disabled={busy||applying|| (!!targetCharacterId&&!targetCharacter)} onClick={()=>setRestoreConfirm(true)}>恢复默认</button>}{!targetCharacterId&&(category==='schedule'||category==='journal')&&<button disabled={busy} onClick={()=>setSaveCurrent({preset:makeAppPreset(category,'我的'+(category==='schedule'?'日程表':'交换日记'),category==='schedule'?theme.scheduleCardAppearance:theme.journalAppearance),key:'decoration_global_'+category})}>保存当前样式</button>}{DECORATION_WORKSHOPS.filter(([id])=>id===category&&belongsInBeautyLibrary([id],libraryContext)).map(([id,label])=><button key={id} disabled={busy} onClick={()=>openMaker(id)}>{label}制作器 ＋</button>)}</div>}
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {page === 'library' && <fieldset data-dress-guide="collection" disabled={busy} className="border-0 p-0 m-0 min-w-0">{!(['bubbles','psyche','profile','schedule','journal','date','story'].includes(category) && visibleEntries.length===0) && <BeautyWardrobe getUsage={getUsage} key={category} searchOpen={searchOpen} title={category === 'all' ? '我的收藏' : BEAUTY_CATEGORIES.find(([value]) => value === category)?.[1]} entries={visibleEntries} updateHints={libraryContext==='chat'?updateHints:undefined} onEdit={editEntry} onDelete={setDeleteEntry} onUpdate={checkUpdate} onShare={entry=>{setShareSource(entry.id);setPage('mine');}} onExport={entry=>{if(entry.kind==='appearance')setExportPick(entry);else void exportEntry(entry);}} onApply={entry => { void applyLocal(entry); }}/>}</fieldset>}
@@ -482,7 +536,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     {page==='library' && libraryContext==='chat' && (category==='profile'||category==='all') && <BeautyWardrobe getUsage={getUsage} entries={builtinProfiles} title="内置角色名片" onApply={entry=>{void applyLocal(entry);}}/>}
     {page === 'library' && libraryContext==='chat' && category === 'psyche' && <BeautyWardrobe getUsage={getUsage} entries={builtinPsyche} title="内置心象" onApply={entry=>{void applyLocal(entry);}}/>}
     {page === 'library' && <><BeautyRepoLibrary/>{targetCharacterId&&<button className="dress-guide-replay" onClick={()=>setGuideStep(0)}>再看一次使用引导</button>}</>}
-    {draft?.maker==='bubbles'?createPortal(<div className="decoration-bubble-maker" role="dialog" aria-modal="true" aria-label="气泡制作器"><Suspense fallback={<p>正在打开气泡制作器…</p>}><BubbleMaker embedded initialTheme={draft.preset.parts.bubbles} onClose={()=>setDraft(null)} onSaveTheme={async bubbles=>{const preset=await portableDecoration({format:'sullyos-chat-decoration',version:1,name:bubbles.name,parts:{bubbles}});if(draft.originalEntryId?.startsWith('bubble-')&&['self','remix'].includes(draft.origin.kind)){await addCustomTheme({...bubbles,id:draft.originalEntryId.slice(7)});await writeDecorationOrigin(draft.originalEntryId,remixOrigin(draft.origin));}else await saveLibraryDecoration(preset,remixOrigin(draft.origin),draft.originalKey&&['self','remix'].includes(draft.origin.kind)?draft.originalKey:undefined);trackBeauty('save','bubbles');await refreshSaved();setDraft(null);setReceived({kind:'chat-decoration',preset,name:preset.name});setApplyAll(false);}}/></Suspense></div>,document.body):draft&&<DecorationDraftEditor getUsage={getUsage} {...draft} outfits={outfitEntries} onOutfitsChange={refreshSaved} characterName={targetCharacter?.name} theme={theme} sources={[...entries.filter(entry=>entry.kind==='chat-decoration'&&!outfitIds.has(entry.id)),...builtinWhitebox,...builtinBubbles,...builtinSounds,...builtinPsyche,...builtinProfiles,...builtinApps,...builtinMeetings]} onOpenWorkshop={()=>openMaker('bubbles')} onClose={()=>{setDraft(null);if(guideStep===2||guideStep===3)setGuideStep(4);}} onApply={async(preset,origin)=>{await writeOrigin(await decorationSourceKey(preset),origin);setDraft(null);if(guideStep===2||guideStep===3)setGuideStep(4);setApplyAll(false);setReceived({kind:'chat-decoration',preset,name:preset.name});}} onShareSaved={CAN_SUBMIT_BEAUTY?async id=>{await refreshSaved();setReceived(null);setShareSource(id);setShareMethod('code');setPage('mine');setDraft(null);}:undefined} onSaved={preset=>{setDraft(null);void refreshSaved().catch(()=>setError('预设已保存，列表刷新失败，请重新打开'));setReceived({kind:'chat-decoration',preset,name:preset.name});setApplyAll(false);}}/>}
+    {draft?.maker==='bubbles'?createPortal(<div className="decoration-bubble-maker" role="dialog" aria-modal="true" aria-label="气泡制作器"><Suspense fallback={<p>正在打开气泡制作器…</p>}><BubbleMaker embedded initialTheme={draft.preset.parts.bubbles} onClose={()=>setDraft(null)} onSaveTheme={async bubbles=>{const preset=await portableDecoration({format:'sullyos-chat-decoration',version:1,name:bubbles.name,parts:{bubbles}});if(draft.originalEntryId?.startsWith('bubble-')&&canUpdateDecorationOriginal(draft.origin)){await addCustomTheme({...bubbles,id:draft.originalEntryId.slice(7)});await writeDecorationOrigin(draft.originalEntryId,remixOrigin(draft.origin));}else await saveLibraryDecoration(preset,remixOrigin(draft.origin),draft.originalKey&&canUpdateDecorationOriginal(draft.origin)?draft.originalKey:undefined);trackBeauty('save','bubbles');await refreshSaved();setDraft(null);setReceived({kind:'chat-decoration',preset,name:preset.name});setApplyAll(false);}}/></Suspense></div>,document.body):draft&&<DecorationDraftEditor onPersonalAvatarChange={targetCharacter&&!draft.maker?choice=>updateCharacter(targetCharacter.id,current=>personalAvatarPatch(current,choice)):undefined} getUsage={getUsage} {...draft} outfits={outfitEntries} onOutfitsChange={refreshSaved} characterName={targetCharacter?.name} theme={theme} sources={[...entries.filter(entry=>entry.kind==='chat-decoration'&&!outfitIds.has(entry.id)),...builtinWhitebox,...builtinBubbles,...builtinSounds,...builtinPsyche,...builtinProfiles,...builtinApps,...builtinMeetings]} onOpenWorkshop={()=>openMaker('bubbles')} onClose={()=>{setDraft(null);if(guideStep===2||guideStep===3)setGuideStep(4);}} onApply={async(preset,origin)=>{await writeOrigin(await decorationSourceKey(preset),origin);setDraft(null);if(guideStep===2||guideStep===3)setGuideStep(4);setApplyAll(false);setReceived({kind:'chat-decoration',preset,name:preset.name});}} onShareSaved={CAN_SUBMIT_BEAUTY?async id=>{await refreshSaved();setReceived(null);setShareSource(id);setShareMethod('code');setPage('mine');setDraft(null);}:undefined} onSaved={(preset,list)=>{setDraft(null);setSaved(list);setReceived({kind:'chat-decoration',preset,name:preset.name});setApplyAll(false);}}/>}
     </div>
     {guideStep!==null&&!firstGuideActive&&!draft?.maker&&<DecorationGuide step={guideStep} onSkip={endGuide} onNext={()=>{if(guideStep===7)endGuide();else if(guideStep===5){setPage('library');setGuideStep(6);}else setGuideStep(guideStep+1);}}/>}
     {deleteEntry&&<BeautyConfirmDialog title="删除这份装扮？" confirm="删除" danger onClose={()=>setDeleteEntry(null)} onConfirm={()=>removeEntry(deleteEntry)}><p>「{deleteEntry.name}」将从本机收藏移除。</p><p>{deleteEntry.id.startsWith('bubble-')?'仍在使用这份气泡的角色将回到默认气泡。':'已应用的装扮会保留。'}不会撤下已发布的分享码。</p></BeautyConfirmDialog>}
@@ -500,11 +554,13 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
       const original=await desktopEdit.entry.read() as any;
       const currentTheme={...theme};if(currentTheme.wallpaper?.startsWith('blob:'))currentTheme.wallpaper=await DB.getAsset('wallpaper')||'';if(currentTheme.lockWallpaper?.startsWith('blob:'))currentTheme.lockWallpaper=await DB.getAsset('lock_wallpaper')||undefined;
       const pack={...original,name:desktopEdit.name.trim(),...(desktopEdit.useCurrent?{theme:currentTheme}:{})};
-      if(['self','remix'].includes(desktopEdit.origin.kind)){await replaceAppearancePreset(desktopEdit.entry.id,pack,remixOrigin(desktopEdit.origin));}
-      else{const id=await onImport(new File([JSON.stringify(pack)],'preset.json'));await writeDecorationOrigin(id,remixOrigin(desktopEdit.origin));}
+      // 用当前桌面替换时主题是本机自己的，App 自带组件留着；没替换时原预设是导出来的，本来就不带
+      const own={keepAppWidgets:desktopEdit.useCurrent};
+      if(canUpdateDecorationOriginal(desktopEdit.origin)){await replaceAppearancePreset(desktopEdit.entry.id,pack,remixOrigin(desktopEdit.origin),own);}
+      else{const id=await onImport(new File([JSON.stringify(pack)],'preset.json'),own);await writeDecorationOrigin(id,remixOrigin(desktopEdit.origin));}
       setNotice('桌面主题已保存。');
-    }}><label>预设名称<input value={desktopEdit.name} maxLength={60} onChange={e=>setDesktopEdit({...desktopEdit,name:e.target.value})}/></label><label><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={desktopEdit.useCurrent} onChange={next=>setDesktopEdit({...desktopEdit,useCurrent:next})}/>用当前桌面外观替换主题设置</label><p>{['self','remix'].includes(desktopEdit.origin.kind)?'保存会更新原预设，保留投稿关联。':'保存为二改副本，保留原作者的使用规范。'}</p></BeautyConfirmDialog>}
-    {restoreConfirm&&<BeautyConfirmDialog title={category==='appearance'?'恢复全部默认桌面外观？':`恢复「${BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'本分类'}」默认样式？`} confirm="确认恢复" danger onClose={()=>setRestoreConfirm(false)} onConfirm={restoreCategory}>{category==='appearance'?<><p>将把主题色、壁纸、字体与桌面风格还原为初始默认状态，清空全部桌面小组件与装饰贴纸，并删除所有自定义 App 图标。</p><p>已保存的外观预设与收藏不会被删除。</p></>:<p>将清除「{BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'当前分类'}」的自定义样式与覆盖设置{targetCharacter&&category!=='collaboration'&&category!=='story'&&category!=='schedule'&&category!=='journal'?`（仅对 ${targetCharacter.name} 生效）`:''}，不会删除已收藏的装扮预设。</p>}</BeautyConfirmDialog>}
+    }}><label>预设名称<input value={desktopEdit.name} maxLength={60} onChange={e=>setDesktopEdit({...desktopEdit,name:e.target.value})}/></label><label><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={desktopEdit.useCurrent} onChange={next=>setDesktopEdit({...desktopEdit,useCurrent:next})}/>用当前桌面外观替换主题设置</label><p>{canUpdateDecorationOriginal(desktopEdit.origin)?'保存会更新原预设，保留投稿关联。':'保存为二改副本，保留原作者的使用规范。'}</p></BeautyConfirmDialog>}
+    {restoreConfirm&&<BeautyConfirmDialog title={category==='appearance'?'恢复全部默认桌面外观？':`恢复「${BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'本分类'}」默认样式？`} confirm="确认恢复" danger onClose={()=>setRestoreConfirm(false)} onConfirm={restoreCategory}>{category==='appearance'?<><p>将把主题色、壁纸、字体与桌面风格还原为初始默认状态，清空全部桌面小组件与装饰贴纸，并删除所有自定义 App 图标。</p><p>已保存的外观预设与收藏不会被删除。</p></>:category==='background'?<p>移除单独设置的聊天背景，恢复当前白框自带的背景。</p>:<p>将清除「{BEAUTY_CATEGORIES.find(([value])=>value===category)?.[1]||'当前分类'}」的自定义样式与覆盖设置{targetCharacter&&category!=='collaboration'&&category!=='story'&&category!=='schedule'&&category!=='journal'?`（仅对 ${targetCharacter.name} 生效）`:''}，不会删除已收藏的装扮预设。</p>}</BeautyConfirmDialog>}
     {exportPick&&<BeautyContentsDialog mode="share" title={`导出「${exportPick.name}」`} confirm="导出" pack={presetPack(exportPick.id)} onClose={()=>setExportPick(null)} onConfirm={selection=>exportEntry(exportPick,false,false,selection)}/>}
     {received && <div role="dialog" aria-modal="true" aria-labelledby="beauty-apply-title" className="fixed inset-0 z-[100] bg-black/30 flex items-center justify-center p-5">
       <div className="bg-white rounded-2xl p-5 w-full max-w-sm max-h-[85dvh] overflow-y-auto shadow-xl text-slate-700">

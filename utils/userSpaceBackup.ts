@@ -1,15 +1,21 @@
-import { isPlainBackupMessage, restoreMessageMedia } from './backupMessageRows';
+import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
+import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from './homeWidgetMedia';
+import { throwIfAborted } from './abortSignal';
+import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
+import { isPlainBackupMessage, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
+import { isLargeValueReadError } from './indexedDbRead';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
-import { DB, openSpaceDB } from './db';
-import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter } from './backupArchiveWriter';
+import { DB, customAppDataRange, openSpaceDB } from './db';
+import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './customApps/restoredApps';
+import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
 import { forEachSnapshotPage, forEachStorePage, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
 import { createExportTrace, type ExportTraceWriter } from './backupExportTrace';
-import { isTaskTraceKey } from './taskTrace';
+import { DISCARD_TRACE_STORAGE, isTaskTraceKey } from './taskTrace';
 import { isCloudGenStorageKey } from './cloudGen/types';
 import { LOCAL_GEN_INFLIGHT_KEY } from './localGenInterruption';
 import { CUSTOM_APP_RUNNING_KEY } from './customApps/running';
@@ -17,22 +23,28 @@ import { CUSTOM_APP_MODEL_USAGE_KEY } from './customApps/modelUsage';
 import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { LEGAL_CONSENT_KEY } from './legalConsent';
+import { DATABASE_NOTICE_PREFIX } from './databaseHealth';
 import { APP_LOCKS_KEY } from './appLock';
+import { AUTO_BACKUP_KEY } from './autoBackupState';
+import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { isCanaryDeviceStorageKey, type ReleaseChannel } from './releaseChannel';
-import type { Emoji } from '../types';
+import type { Emoji, OSTheme } from '../types';
 import { collectBlobRefs } from './backupBlobs';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
 import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
 import { openCollaborationSpace, deleteCollaborationSpace } from '../features/collaboration/store';
 import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, retryAfterSuspend } from './userSpaceData';
-import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset } from './activityBackup';
+import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
+import { restorePetMedia } from './desktopPet/media';
+import { restoreUserProfileMedia, userProfileMedia } from './userProfileMedia';
+import { stickerCard, stickerCardMedia } from './desktopPet/stickerCard';
 import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow, patchEmojiOriginal } from './emojiBackup';
 import { parseFriendFeed } from './friendFeed';
 import { exportDecorationMedia, restoreDecorationMedia } from './decorationMediaBackup';
-import { shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
+import { mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
 import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from './companionPresets';
 import { withSharedAssetLock } from './sharedAssetLock';
@@ -41,26 +53,38 @@ import { newImportedSpaceId, newImportedBlobId } from './independentUserImport';
 import { createIndependentUserRemap } from './independentUserRemap';
 import { exportUserLocationSettings, validateSpaceLocationBackup, type SpaceLocationBackup } from './userLocationBackup';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
+import type { BackupPreferences } from './backupPreferences';
+import { captureLocalSecrets, restoreLocalSecrets, stripLocalEntries, stripLocalSetting, stripLocalValue, stripStoreRow, type SecretTarget } from './backupSecrets';
 
 type Mode = 'full' | 'text_only' | 'media_only';
+
+function parseStoredTheme(raw: string | null | undefined): Partial<OSTheme> | undefined {
+    if (!raw) return;
+    try {
+        const theme = JSON.parse(raw);
+        if (theme && typeof theme === 'object' && !Array.isArray(theme)) return theme;
+    } catch { /* 损坏的主题不参与媒体补图。 */ }
+}
 interface SpaceArchive {
     format: 'sully-user-spaces'; version: 1 | 2; mode: Mode;
     releaseChannel?: ReleaseChannel;
     canaryOnly?: boolean;
     spaces: Array<UserSpace & { local: Record<string, string>; stores: Record<string, string[]> }>;
     settings: Record<string, string>;
+    /** 导出时关了「导出文件包含 API 密钥」：登记过的密钥都是空的，恢复时保留本机已有的（utils/backupSecrets.ts）。 */
+    apiKeysStripped?: boolean;
     backend?: Awaited<ReturnType<typeof exportAmsg2GlobalConfig>>;
     userLocation?: SpaceLocationBackup;
     blobs: Array<{ id: string; path: string; type: string; size: number }>;
     missingAssets?: BackupMissingAsset[];
 }
 const mediaStores = new Set(['characters', 'user_profile', 'themes', 'emojis', 'emoji_categories', 'journal_stickers', 'gallery', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts', 'messages', 'assets', 'collab_assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'bank_data', 'custom_apps']);
-// 自定义 App 的包和数据是第三方写的任意文本（docs/custom-apps.md「数据」）。通用打包会把像 JSON 的字符串拆开重写、
+// 自定义 App 的包、数据和写入记录里的内容原文是第三方写的任意文本（docs/custom-apps.md「数据」）。通用打包会把像 JSON 的字符串拆开重写、
 // 在文字包里清空 data: / blobref: 开头的值，恢复时还会把 {"__spaceDate": …} 这类对象当成备份标记去还原或校验——
-// App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这两张表除图标外原样进出，
+// App 存一条这样的数据就能改坏自己的数据，甚至让整份备份恢复失败。所以这几张表除图标外原样进出，
 // 不经打包、检查、还原和迁入改编号，也不从中收集图片引用。
 // 图标有两个字段：显示用的 icon，和用户换过图标时包里原图标的留底 packageIcon。
-const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [] };
+const OPAQUE_STORE_ASSET_FIELDS: Record<string, string[]> = { custom_apps: ['icon', 'packageIcon'], custom_app_data: [], custom_app_writes: [] };
 export const isOpaqueStore = (store: string) => Object.hasOwn(OPAQUE_STORE_ASSET_FIELDS, store);
 /** 原样表的一行：只有图标字段交给 map，其余字段不动。 */
 export async function mapOpaqueRow(store: string, row: any, map: (value: any) => Promise<any>) {
@@ -85,23 +109,60 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 年度报告开场页「出过」的标记（utils/yearReview/opening.ts）记的是这台设备弹没弹过，和使用统计告知弹窗同理。
 // iOS 系统推送的设备令牌和登记记录（utils/iosNativePush.ts 的 amsg2_native_apns_ 前缀）只属于这台手机，带到别的设备会登记一个推不到的地址。
 // 按前缀判断而不引那个模块：它带着原生插件，备份模块不该为一个键名牵进来。
+// 安卓推送的设备令牌（utils/activeMsgClient.ts 的 amsg2_fcm_token_v1）同理，按 amsg2_fcm_ 前缀排除。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
 // 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
-export const privateLocalExcluded = (key: string) => isTaskTraceKey(key) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === 'year_review_intro_2026_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+// 自定义 App 的审核名单和确认过的撤销（utils/customApps/reviewList.ts）是这台设备拉到的和点过的：名单下次拉取就有，
+// 确认过的撤销恢复后再弹一次可以接受。写成字面量不引那个模块：它带着 iOS 包的判断，备份模块不该为两个键名牵进来；reviewList.test.ts 核对两边一致。
+// 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
+export const privateLocalExcluded = (key: string) => key === NAV_APPEARANCE_KEY
+    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === 'year_review_intro_2026_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+function modelMediaConfig(model: any) {
+    if (model?.format !== 'live2d') return model;
+    const { touchRegions, touchBindings, touchGroups, ...media } = model;
+    if (Array.isArray(media.actions)) {
+        if (media.actions.some((a: any) => a?.authoredMotion && a.id === media.activeWardrobeActionId)) delete media.activeWardrobeActionId;
+        media.actions = media.actions.filter((a: any) => !a?.authoredMotion);
+    }
+    return media;
+}
+
+/** The model Blob is already repaired by assetId. Apply the saved model's media
+ * settings only to its own slot. Locally authored motion curves travel with text backups. */
+function restoreMatchingModelMedia(model: any, saved: any) {
+    if (!model || !saved || model.assetId !== saved.assetId || model.format !== saved.format) return model;
+    if (model.format !== 'live2d') return saved;
+    const authored = Array.isArray(model.actions) ? model.actions.filter((a: any) => a?.authoredMotion) : [];
+    const authoredIds = new Set(authored.map((action: any) => action.id));
+    const savedActions = Array.isArray(saved.actions) ? saved.actions : [];
+    return { ...saved,
+        ...(authored.length ? { actions: [...savedActions.filter((a: any) => !authoredIds.has(a?.id)), ...authored] } : {}),
+        ...(authoredIds.has(model.activeWardrobeActionId) ? { activeWardrobeActionId: model.activeWardrobeActionId } : {}),
+        ...(model.touchRegions !== undefined ? { touchRegions: model.touchRegions } : {}),
+        ...(model.touchBindings !== undefined ? { touchBindings: model.touchBindings } : {}),
+        ...(model.touchGroups !== undefined ? { touchGroups: model.touchGroups } : {}),
+    };
+}
+
 export function spaceMediaRow(store: string, row: any) {
+    if (store === 'bank_data') return bankMediaRow(row);
     if (store === 'assets' && row.id === HELP_HISTORY_KEY) return { id: row.id, data: helpMediaHistory(row.data) };
     if (store === 'characters') {
-        const keys = ['id', 'avatar', 'sprites', 'dateSkinSets', 'activeSkinSetId', 'customDateSprites', 'spriteConfig', 'chibiStudio', 'videoAvatar', 'videoAvatarWardrobe', 'companionAvatar', 'companionTouchSettings', 'companionBackground', 'videoCallBackground', 'dateBackground', 'dateEntryBackground', 'roomConfig'];
+        const keys = ['id', 'avatar', 'sprites', 'dateSkinSets', 'activeSkinSetId', 'customDateSprites', 'spriteConfig', 'chibiStudio', 'companionAvatar', 'companionTouchSettings', 'companionBackground', 'videoCallBackground', 'dateBackground', 'dateEntryBackground', 'roomConfig'];
         const homeKeys = ['version', 'assetVersion', 'roomSizeVersion', 'homePalette', 'rooms'];
-        return { ...Object.fromEntries(keys.filter(k => row[k] !== undefined).map(k => [k, row[k]])), ...restoreDecorationMedia(exportDecorationMedia(row)), ...(row.vrState?.chibi ? { vrState: { chibi: row.vrState.chibi } } : {}), ...(row.home3D ? { home3D: Object.fromEntries(homeKeys.filter(k => row.home3D[k] !== undefined).map(k => [k, row.home3D[k]])) } : {}) };
+        return { ...Object.fromEntries(keys.filter(k => row[k] !== undefined).map(k => [k, row[k]])),
+            ...(row.videoAvatar ? { videoAvatar: modelMediaConfig(row.videoAvatar) } : {}),
+            ...(Array.isArray(row.videoAvatarWardrobe) ? { videoAvatarWardrobe: row.videoAvatarWardrobe.map(modelMediaConfig) } : {}),
+            ...restoreDecorationMedia(exportDecorationMedia(row)), ...(row.vrState?.chibi ? { vrState: { chibi: row.vrState.chibi } } : {}), ...(row.home3D ? { home3D: Object.fromEntries(homeKeys.filter(k => row.home3D[k] !== undefined).map(k => [k, row.home3D[k]])) } : {}) };
     }
     if (store === 'messages') return {
         id: row.id, charId: row.charId, groupId: row.groupId, role: row.role, timestamp: row.timestamp, type: row.type,
         content: row.type === 'image' || row.type === 'emoji' ? row.content : '',
-        metadata: row.type === 'emoji' && row.metadata?.stickerName ? { stickerName: row.metadata.stickerName }
+        metadata: stickerCard(row) ? stickerCardMedia(row.metadata.scoreCard)
+            : row.type === 'emoji' && row.metadata?.stickerName ? { stickerName: row.metadata.stickerName }
             : row.metadata?.cameraSnapshotRef || row.metadata?.cameraSnapshotExpired ? { cameraSnapshotRef: row.metadata.cameraSnapshotRef, cameraSnapshotExpired: row.metadata.cameraSnapshotExpired } : undefined,
     };
-    if (store === 'user_profile') return { id: row.id, avatar: row.avatar, perCharAvatars: row.perCharAvatars, chibiStudio: row.chibiStudio };
+    if (store === 'user_profile') return { id: row.id, ...userProfileMedia(row) };
     if (store === 'daily_schedule' || store === 'anniversaries') return { id: row.id, coverImage: row.coverImage };
     if (store === 'life_records') return { id: row.id, photoRef: row.photoRef };
     if (store === 'workout_routines') return { id: row.id, moves: Array.isArray(row.moves) ? row.moves.map((m: any) => ({ id: m.id, thumbRef: m.thumbRef, thumbRefs: m.thumbRefs })) : [] };
@@ -116,8 +177,12 @@ export function spaceMediaRow(store: string, row: any) {
  * 每页按字节封页读出、打包、写进归档后才读下一页，内存里只有一页记录。
  * 交回的 Blob 是临时文件的一个切片，留到下一次多空间导出开始时才删（`<a download>` 没有完成信号），页面关闭后由启动清理收掉。
  */
+export interface RescueExportOptions {
+    scope: 'current' | 'all';
+    includeApiKeys: boolean;
+}
 export interface RescueExportHooks {
-    discoverSpaces: () => Promise<UserSpace[]>;
+    discoverSpaces?: () => Promise<UserSpace[]>;
     readBlob: (id: string) => Promise<Blob | null>;
     openMainDB: (space: UserSpace) => Promise<IDBDatabase | null>;
     openCollabDB: (space: UserSpace) => Promise<IDBDatabase | null>;
@@ -132,7 +197,7 @@ export interface RescueExportHooks {
     onUnreadableRow: (space: UserSpace, store: string, row: any, error: unknown) => void;
     onUnreadableBlob: (id: string, location: string | undefined, error: unknown) => void;
     onAuxiliaryError: (section: string, error: unknown) => void;
-    extraFiles: () => Array<[name: string, text: string]>;
+    extraFiles: (writtenRows: number) => Array<[name: string, text: string]>;
 }
 
 const vectorFields = new Set(['memoryId', 'charId', 'dimensions', 'model', 'vector']);
@@ -152,13 +217,22 @@ export async function writeSpaceVectorPage(zip: Pick<BackupArchiveWriter, 'add'>
     await zip.add(path, JSON.stringify({ vectorPage: 1, rows: packed }));
 }
 
-export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string, percent: number) => void, includeBackendConnection = false, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
-    return withSharedAssetLock('shared', () => exportUserSpacesUnderLease(mode, scope, onProgress, includeBackendConnection, onMissingAssets, undefined, signal));
+/** 不传 include 时：不带后端连接，带 API 密钥（与备份偏好的默认值一致）。 */
+const DEFAULT_INCLUDE: BackupPreferences = { includeBackendConnection: false, includeApiKeys: true };
+
+export async function exportUserSpaces(mode: Mode, scope: 'current' | 'all', onProgress?: (text: string, percent: number) => void, include: BackupPreferences = DEFAULT_INCLUDE, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<Blob> {
+    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, onProgress, include, onMissingAssets, undefined, signal) as Blob);
 }
 
-/** 故障页紧急抢救导出：复用标准多空间归档格式与临时文件流，遇到单条损坏记录或缺失外部文件时逐条跳过。 */
-export async function exportUserSpacesForRescue(rescue: RescueExportHooks, onProgress?: (text: string) => void, onMissingAssets?: (items: BackupMissingAsset[]) => void): Promise<Blob> {
-    const run = () => exportUserSpacesUnderLease('full', 'all', onProgress, false, onMissingAssets, rescue);
+/** 不出声地写进 App 的 Documents（iOS 自动备份，docs/auto-backup.md）：不留中断留痕，也不动上一次手动导出留着待保存的那份。 */
+export async function exportUserSpacesToFile(mode: Mode, scope: 'current' | 'all', include: BackupPreferences, nativeFile: NativeBackupFileTarget, onMissingAssets?: (items: BackupMissingAsset[]) => void, signal?: AbortSignal): Promise<NativeBackupFile> {
+    return withSharedAssetLock('shared', async () => await exportUserSpacesUnderLease(mode, scope, undefined, include, onMissingAssets, undefined, signal, nativeFile) as NativeBackupFile);
+}
+
+/** 设置页沿用所选用户和密钥开关，启动故障页默认抢救所有空间并带密钥。两者都不带后端连接。 */
+export async function exportUserSpacesForRescue(rescue: RescueExportHooks, onProgress?: (text: string) => void, onMissingAssets?: (items: BackupMissingAsset[]) => void, options?: RescueExportOptions): Promise<Blob> {
+    const include = { includeBackendConnection: false, includeApiKeys: options?.includeApiKeys ?? true };
+    const run = async () => await exportUserSpacesUnderLease('full', options?.scope ?? 'all', onProgress, include, onMissingAssets, rescue) as Blob;
     // 保留素材共享锁；导出失败直接报告，不能绕过锁重复整个任务。
     return withSharedAssetLock('shared', run);
 }
@@ -197,19 +271,25 @@ const countRows = (db: IDBDatabase, table: string) => new Promise<number>((resol
     const request = db.transaction(table).objectStore(table).count();
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
 });
-async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal): Promise<Blob> {
-    signal?.throwIfAborted();
-    const stale = previousExport;
-    previousExport = undefined;
-    await stale?.dispose();
+async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, include: BackupPreferences, onMissingAssets?: (items: BackupMissingAsset[]) => void, rescue?: RescueExportHooks, signal?: AbortSignal, nativeFile?: NativeBackupFileTarget): Promise<Blob | NativeBackupFile> {
+    throwIfAborted(signal);
+    if (!nativeFile) {
+        const stale = previousExport;
+        previousExport = undefined;
+        await stale?.dispose();
+    }
     const started = Date.now();
     let entries = 0;
     let written = 0;
-    const zip = await openBackupArchiveWriter({ limitMemoryFallback: true, signal, onProgress: progress => { entries = progress.entries; written = progress.bytes; } });
-    // 只有闪退、被系统杀掉这类走不到 finally 的情况会把留痕留下来。
-    const trace = createExportTrace({ mode, scope, onDisk: zip.onDisk, startedAt: started });
+    const zip = await openBackupArchiveWriter({ limitMemoryFallback: true, signal, nativeFile, onProgress: progress => { entries = progress.entries; written = progress.bytes; } });
+    // 只有闪退、被系统杀掉这类走不到 finally 的情况会把留痕留下来。自动备份自己记「中断」，不留这份。
+    const trace = createExportTrace({ mode, scope, onDisk: zip.onDisk, startedAt: started }, nativeFile ? DISCARD_TRACE_STORAGE : undefined);
     try {
-        const file = await writeUserSpaces(zip, mode, scope, onProgress, includeBackendConnection, trace, () => written, rescue);
+        const file = await writeUserSpaces(zip, mode, scope, onProgress, include, trace, () => written, rescue);
+        if (!('blob' in file.archive)) {
+            onMissingAssets?.(file.missing);
+            return file.archive;
+        }
         previousExport = file.archive;
         lastExport = { onDisk: zip.onDisk, size: file.archive.size, ms: Date.now() - started, entries, finishedAt: new Date().toISOString(), tables: file.tables };
         onMissingAssets?.(file.missing);
@@ -222,29 +302,49 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
         trace.clear();
     }
 }
-async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, includeBackendConnection: boolean, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
+// 只给已确认来自源 Blob 的错误加标记。归档写入也可能报 NotReadableError，不能按缺失素材跳过。
+class RescueBlobReadError extends Error {}
+async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, { includeBackendConnection, includeApiKeys }: BackupPreferences, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
     const files = new Set<string>(), refs = new Set<string>();
     const tableStats: ExportTableStats[] = [];
-    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), spaces: [], settings: {}, blobs: [] };
+    const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, mode, ...buildBackupChannelMeta(), ...(includeApiKeys ? {} : { apiKeysStripped: true }), spaces: [], settings: {}, blobs: [] };
+    let rescueRows = 0;
     const addBytes = async (blob: Blob): Promise<string> => {
-        const hash = await hashBlob(blob), path = `shared/${hash.replace(/[^a-zA-Z0-9_-]/g, '')}.bin`;
+        let hash: string;
+        try { hash = await hashBlob(blob); }
+        catch (error) {
+            if (!rescue || !isUnreadableRecordError(error)) throw error;
+            throw new RescueBlobReadError('素材内容无法读取', { cause: error });
+        }
+        const path = `shared/${hash.replace(/[^a-zA-Z0-9_-]/g, '')}.bin`;
         if (!files.has(path)) { files.add(path); await zip.add(path, blob, { compression: 'STORE' }); }
         return path;
     };
     const seenIds = new Set<string>();
     const missingAssets = new Map<string, BackupMissingAsset>();
+    const readAsset = async (id: string, location?: string) => {
+        if (!rescue) return DB.getBlobAsset(id);
+        try { return await rescue.readBlob(id); }
+        catch (error) {
+            // 这里只处理独立读事务已确认的错误。ZIP 写盘、取消和配额异常必须向外抛。
+            if (!isUnreadableRecordError(error) && !isLargeValueReadError(error)) throw error;
+            rescue.onUnreadableBlob(id, location, error);
+            recordMissingBackupAsset(missingAssets, id, location);
+            return null;
+        }
+    };
     const addAsset = async (id: string, location?: string, blob?: Blob | null) => {
         if (missingAssets.has(id)) { recordMissingBackupAsset(missingAssets, id, location); return; }
         if (seenIds.has(id)) return;
         try {
-            const data = blob ?? await (rescue ? rescue.readBlob(id) : DB.getBlobAsset(id));
+            const data = blob ?? await readAsset(id, location);
             if (!data) { recordMissingBackupAsset(missingAssets, id, location); return; }
             const path = await addBytes(data);
             seenIds.add(id);
             manifest.blobs.push({ id, path, type: data.type, size: data.size });
         } catch (error) {
-            if (!rescue || !isUnreadableRecordError(error)) throw error;
-            rescue.onUnreadableBlob(id, location, error);
+            if (!rescue || !(error instanceof RescueBlobReadError)) throw error;
+            rescue.onUnreadableBlob(id, location, error.cause);
             recordMissingBackupAsset(missingAssets, id, location);
         }
     };
@@ -278,7 +378,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                 const tokens = new Set<string>(); collectBlobRefs(value, tokens);
                 for (const token of tokens) await addAsset(token.slice('blobref:'.length), location);
                 if (key === 'assetId') {
-                    const data = rescue ? await rescue.readBlob(value).catch(err => { rescue.onUnreadableBlob(value, location, err); return null; }) : await DB.getBlobAsset(value);
+                    const data = await readAsset(value, location);
                     if (data) await addAsset(value, location, data);
                 }
             }
@@ -293,32 +393,43 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
         }
         return value;
     };
-    const targetSpaces = rescue
+    const targetSpaces = rescue?.discoverSpaces
         ? await rescue.discoverSpaces()
         : listUserSpaces().filter(s => scope === 'all' || s.id === SESSION_SPACE_ID);
     for (const [spaceIndex, space] of targetSpaces.entries()) {
         const db = rescue ? await rescue.openMainDB(space) : await openSpaceDB(space.id);
         if (!db) continue;
+        const voiceIds = new Set<string>(), characterNames = new Map<string, string>();
+        const acceptAssetKey = (id: IDBValidKey) => typeof id !== 'string' || (
+            id !== 'ls_mirror_v1' && id !== 'user_spaces_catalog_v1'
+            && mayIncludeVoiceAsset(id, mode !== 'text_only') && (!isCompanionVoiceAssetId(id) || voiceIds.has(id))
+            && (mode !== 'media_only' || mediaAsset(id))
+            && (mode !== 'text_only' || (!isFontLibraryAsset(id) && !closetPictureOwner(id)))
+        );
         const runPages = (store: string, database: IDBDatabase, tableName: string, visit: (rows: any[], index: number, page: StorePage) => Promise<void> | void, options?: { preScan?: boolean; guard?: { total: number; label: string } }) =>
-            rescue ? rescue.forEachPage(space, store, database, tableName, visit, options) : forEachStorePage(database, tableName, visit, options?.guard);
+            rescue ? rescue.forEachPage(space, store, database, tableName, visit, options) : forEachStorePage(database, tableName, visit, options?.guard, store === 'assets' ? acceptAssetKey : undefined);
         // 表情和角色先各扫一遍，只留后面要用的几个字段，不整表留在内存里。
         const stickerRows: Array<Pick<Emoji, 'url' | 'backupSourceUrl'>> = [];
         if (db.objectStoreNames.contains('emojis')) await runPages('emojis', db, 'emojis', rows => {
             for (const row of rows) if (row?.url?.startsWith('blobref:')) stickerRows.push({ url: row.url, backupSourceUrl: row.backupSourceUrl });
         }, { preScan: true });
         const stickerLinks = legacyStickerLinks(stickerRows as Emoji[]);
-        const voiceIds = new Set<string>(), characterNames = new Map<string, string>();
         if (db.objectStoreNames.contains('characters')) await runPages('characters', db, 'characters', rows => {
             for (const id of collectCharacterCompanionVoiceAssetIds(rows)) voiceIds.add(id);
             for (const character of rows) if (character?.id) characterNames.set(character.id, character.name);
         }, { preScan: true });
-        const rawLocal = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
+        const spaceLocal = Object.fromEntries(Object.entries(readSpaceLocal(space.id)).filter(([k]) => !privateLocalExcluded(k) && (mode !== 'media_only' || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(k))));
+        if (mode === 'media_only' && spaceLocal.os_theme) {
+            const theme = parseStoredTheme(spaceLocal.os_theme);
+            if (theme) spaceLocal.os_theme = JSON.stringify(homeWidgetMediaOnly(theme));
+        }
+        const rawLocal = includeApiKeys ? spaceLocal : stripLocalEntries(spaceLocal);
         let packedLocal: Record<string, any> = rawLocal;
         try {
             packedLocal = await pack(rawLocal, '', backupAssetSource(space.name, 'local'));
         } catch (error) {
-            if (!rescue) throw error;
-            rescue.onAuxiliaryError(`用户「${space.name}」本地设置`, error);
+            if (!rescue || !(error instanceof RescueBlobReadError)) throw error;
+            rescue.onAuxiliaryError(`用户「${space.name}」本地设置`, error.cause);
         }
         const entry = { ...space, local: packedLocal, stores: {} as Record<string, string[]> };
         const collaboration = rescue ? await rescue.openCollabDB(space) : await openCollaborationSpace(space.id);
@@ -346,23 +457,20 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                 const percent = 85 * (spaceIndex + (position + fraction) / tableCount) / targetSpaces.length;
                 onProgress?.(`正在读取 ${space.name} · ${store}（${read.toLocaleString()}${total ? ` / ${total.toLocaleString()}` : ''} 条）`, percent);
                 const rows = page.filter(r => r && typeof r === 'object')
-                    .filter(r => !(store === 'assets' && (r.id === 'ls_mirror_v1' || r.id === 'user_spaces_catalog_v1')))
-                    .filter(r => store !== 'assets' || shouldIncludeVoiceRelatedAssetInBackup(r, mode !== 'text_only') && (!isCompanionVoiceAssetId(r.id) || voiceIds.has(r.id)))
-                    .filter(r => mode !== 'media_only' || store !== 'assets' || mediaAsset(r.id))
-                    // 字体库是媒体（见 docs/font-library.md），纯文字包不带。
-                    .filter(r => mode !== 'text_only' || store !== 'assets' || !isFontLibraryAsset(r.id))
-                    .filter(r => mode !== 'media_only' || store !== 'bank_data' || r.id === 'dollhouse_state')
+                    .filter(r => store !== 'assets' || acceptAssetKey(r.id) && shouldIncludeVoiceRelatedAssetInBackup(r, mode !== 'text_only'))
+                    .filter(r => mode !== 'media_only' || store !== 'bank_data' || r.id === 'main_state' || r.id === 'dollhouse_state')
                     .filter(r => mode !== 'media_only' || (store !== 'daily_schedule' && store !== 'anniversaries') || r.coverImage)
                     .filter(r => mode !== 'media_only' || store !== 'life_records' || r.photoRef)
                     .filter(r => mode !== 'media_only' || store !== 'workout_routines' || (Array.isArray(r.moves) && r.moves.some((m: any) => m?.thumbRef || m?.thumbRefs?.length)))
                     .filter(r => mode !== 'media_only' || store !== 'custom_apps' || r.icon)
-                    .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
+                    .filter(r => mode !== 'media_only' || store !== 'messages' || r.type === 'image' || r.type === 'emoji' || stickerCard(r) || r.metadata?.cameraSnapshotRef || r.metadata?.cameraSnapshotExpired);
                 const path = `spaces/${space.id}/${store}.${index}.json`;
                 // Extensions may contain Dates, nested media or binary fields; the regular
                 // packer preserves their tags and references.
                 if (store === 'memory_vectors' && rows.length && rows.every(row =>
                     (row.vector instanceof Uint8Array || row.vector instanceof Float32Array) && Object.keys(row).every(key => vectorFields.has(key)))) {
                     await writeSpaceVectorPage(zip, path, rows);
+                    if (rescue) rescueRows += rows.length;
                     manifest.version = 2;
                     paths.push(path);
                     trace.written(writtenBytes()); trace.pageWritten();
@@ -371,7 +479,8 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                 const processed = [];
                 for (const stored of rows) {
                     try {
-                        const row = stored;
+                        const filtered = includeApiKeys ? stored : stripStoreRow(store, stored);
+                        const row = store === 'assets' ? withoutPetObservation(filtered) : filtered;
                         const value = mode === 'media_only' ? spaceMediaRow(store, row)
                             : mode === 'text_only' && store === 'assets' && row.id === HELP_HISTORY_KEY ? { id: row.id, data: helpTextHistory(row.data) } : row;
                         if (isOpaqueStore(store)) {
@@ -383,13 +492,14 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
                         processed.push(store === 'messages' && isPlainBackupMessage(portable, mode === 'text_only', true)
                             ? portable : await pack(portable, '', backupAssetSource(space.name, store, row, characterNames)));
                     } catch (error) {
-                        if (!rescue || !isUnreadableRecordError(error)) throw error;
-                        rescue.onUnreadableRow(space, store, stored, error);
+                        if (!rescue || !(error instanceof RescueBlobReadError)) throw error;
+                        rescue.onUnreadableRow(space, store, stored, error.cause);
                     }
                 }
                 const text = JSON.stringify(processed);
                 if (!isOpaqueStore(store)) collectBlobRefs(text, refs);
                 await zip.add(path, text); paths.push(path);
+                if (rescue) rescueRows += processed.length;
                 trace.written(writtenBytes()); trace.pageWritten();
             };
             if (scan) await forEachSnapshotPage(scan, tableName, writePage);
@@ -419,7 +529,10 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
     if (mode !== 'media_only' && rawSpaceStorage) {
         for (let i = 0; i < rawSpaceStorage.length; i++) {
             const key = rawSpaceStorage.key(i)!;
-            if (isSharedSpaceKey(key) && !privateLocalExcluded(key)) manifest.settings[key] = sharedSettingForBackup(key, rawSpaceStorage.getItem(key)!);
+            if (!isSharedSpaceKey(key) || privateLocalExcluded(key)) continue;
+            const value = sharedSettingForBackup(key, rawSpaceStorage.getItem(key)!);
+            const kept = includeApiKeys ? value : stripLocalValue(key, value);
+            if (kept !== undefined) manifest.settings[key] = kept;
         }
     }
     onProgress?.('正在打包共享素材', 85);
@@ -448,7 +561,9 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
             try {
                 const config = exportUserLocationSettings(createSpaceStorage(rawSpaceStorage, space.id));
                 if (!config) continue;
-                const { characterIds, ...settings } = config;
+                const { characterIds, ...located } = config;
+                const settings = includeApiKeys ? located : stripLocalSetting(USER_LOCATION_STORAGE_KEY, located);
+                if (!settings) continue; // 去掉 Key 就用不了的定位设置整份不带，见 backupSecrets.ts
                 manifest.userLocation ??= { settings, audiences: {} };
                 manifest.userLocation.audiences[space.id] = characterIds ?? null;
             } catch (error) {
@@ -461,7 +576,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter, mode: Mode, scope: 'cur
     if (missing.length) manifest.missingAssets = missing;
     for (const [name, text] of missingBackupAssetFiles(missing)) await zip.add(name, text);
     if (rescue) {
-        for (const [name, text] of rescue.extraFiles()) await zip.add(name, text);
+        for (const [name, text] of rescue.extraFiles(rescueRows)) await zip.add(name, text);
     }
     onProgress?.('正在写出 ZIP', 99);
     await zip.add('user-spaces.json', JSON.stringify(manifest));
@@ -774,6 +889,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     }
     stats.pictureCheckMs = performance.now() - pictureCheckStarted;
 
+    // 不含 API 密钥的备份：写库前把这些用户在本机现有的密钥抄一份，写完填回仍为空的位置。迁入为新用户不填，
+    // 新空间里不该出现本机其他用户的密钥。
+    const secretTargets: SecretTarget[] = !asNewUsers && manifest.apiKeysStripped === true
+        ? prepared.map(({ space, db, collaboration }) => ({ storage: rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id), db, collab: collaboration }))
+        : [];
+    const keptSecrets = [];
+    for (const target of secretTargets) keptSecrets.push(await captureLocalSecrets(target));
+
     onBeforeWrite?.();
     const pictureWriteStarted = performance.now();
     for (const [index, picture] of pictures.entries()) {
@@ -792,6 +915,12 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const existing = await new Promise<any>((resolve, reject) => { const req = db.transaction(store).objectStore(store).get(store === 'emojis' ? row.name : row.id); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
         if (store === 'emojis') return patchEmojiOriginal(existing, row);
         if (store === 'assets') {
+            const parent = closetPictureOwner(row.id);
+            if (parent) return new Promise<any>((resolve, reject) => {
+                const req = db.transaction(store).objectStore(store).getKey(parent);
+                req.onsuccess = () => resolve(req.result ? row : null);
+                req.onerror = () => reject(req.error);
+            });
             if (row.id === HELP_HISTORY_KEY) return existing ? { id: row.id, data: restoreHelpMedia(existing.data, row.data) } : null;
             if (row.id === 'friend_feed_v1') return { id: row.id, data: JSON.stringify(applyFriendFeedMedia(parseFriendFeed(existing?.data ?? null), JSON.parse(row.data))) };
             return mediaAsset(row.id) ? row : null;
@@ -806,10 +935,32 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 return move;
             }) };
         }
-        return existing ? { ...existing, ...spaceMediaRow(store, row), ...(store === 'characters' && row.vrState ? { vrState: { ...existing.vrState, chibi: row.vrState.chibi } } : {}), ...(store === 'characters' && row.home3D ? { home3D: { ...existing.home3D, ...row.home3D } } : {}) } : null;
+        if (!existing) return null;
+        // 图标算在包的指纹里，图标变了要重新核对审核状态
+        if (store === 'custom_apps') return mergeRestoredCustomAppIcon(existing, spaceMediaRow(store, row));
+        const media = spaceMediaRow(store, row);
+        if (store === 'user_profile') return restoreUserProfileMedia(existing, media);
+        if (store === 'characters' && media.chibiStudio) {
+            const { vectorPet: incoming, ...other } = media.chibiStudio;
+            const vectorPet = restorePetMedia(existing.chibiStudio?.vectorPet, incoming);
+            media.chibiStudio = { ...existing.chibiStudio, ...other, ...(vectorPet && { vectorPet }) };
+        }
+        if (store === 'characters' && (media.videoAvatar || media.videoAvatarWardrobe)) {
+            const saved = [media.videoAvatar, ...(media.videoAvatarWardrobe || [])].filter(Boolean);
+            const local = [existing.videoAvatar, ...(existing.videoAvatarWardrobe || [])].filter(Boolean);
+            if ([...saved, ...local].some(model => model.format === 'live2d')) {
+                const byAsset = new Map(saved.map(model => [model.assetId, model]));
+                delete media.videoAvatar;
+                delete media.videoAvatarWardrobe;
+                if (existing.videoAvatar) media.videoAvatar = restoreMatchingModelMedia(existing.videoAvatar, byAsset.get(existing.videoAvatar.assetId));
+                if (existing.videoAvatarWardrobe) media.videoAvatarWardrobe = existing.videoAvatarWardrobe.map((model: any) => restoreMatchingModelMedia(model, byAsset.get(model.assetId)));
+            }
+        }
+        return { ...existing, ...media, ...(store === 'characters' && row.vrState ? { vrState: { ...existing.vrState, chibi: row.vrState.chibi } } : {}), ...(store === 'characters' && row.home3D ? { home3D: { ...existing.home3D, ...row.home3D } } : {}) };
     };
     for (const { space, db, collaboration, tables, remap } of prepared) {
         if (!mediaOnly) prepareUserSpaceRestore(space.id, true);
+        const droppedCustomAppIds = new Set<string>();
         for (const { store, table, collab, paths, plainOrderedGraph, orderedMessages } of tables) {
             if (mediaOnly && store === 'emoji_categories') { unit += paths.length; continue; } // 分类跟着本机已有的表情走
             const storage = collab ? collaboration : db, current = `${space.name} · ${store}`;
@@ -856,12 +1007,30 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 let rows: any[] = isOpaqueStore(store)
                     ? await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)))
                     : await unpack(parsed);
+                if (store === 'assets' && !mediaOnly) rows = rows.map(withoutPetObservation);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
+                // 写入记录不经通用改写，它记着的角色和数据编号单独跟着换，撤销时才找得到迁过来的数据。
+                if (remap && store === 'custom_app_writes') rows = remapMigratedCustomAppWrites(rows, remap.reference);
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
+                // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。
+                if (!mediaOnly && store === 'custom_apps') {
+                    const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+                    rows = apps;
+                    for (const id of droppedIds) droppedCustomAppIds.add(id);
+                }
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {
-                    if (mediaOnly && store === 'messages') {
+                    if (mediaOnly && store === 'bank_data') {
+                        await retry(() => new Promise<void>((resolve, reject) => {
+                            const tx = storage.transaction(table, 'readwrite');
+                            for (const row of rows) restoreBankMedia(tx.objectStore(table), row);
+                            tx.oncomplete = () => resolve();
+                            tx.onabort = () => reject(tx.error);
+                        }));
+                    } else if (mediaOnly && store === 'messages') {
                         await retry(() => restoreMessageMedia(storage, rows));
+                    } else if (mediaOnly && store === 'gallery') {
+                        await retry(() => restoreGalleryMedia(storage, rows));
                     } else if (replaceOnCommit && store === 'assets') {
                         await retry(() => clearSpaceTable(storage, table, LOCAL_ONLY_ASSETS, rows));
                     } else if ((memoryGraphStores as readonly string[]).includes(table)) {
@@ -876,11 +1045,36 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             }
             if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
         }
+        // 被丢掉的 App，它的数据和写入记录也删掉；这两张表在包里排在包之前，所以等整个空间写完再删。
+        if (droppedCustomAppIds.size) await retry(() => new Promise<void>((resolve, reject) => {
+            const hasWrites = db.objectStoreNames.contains('custom_app_writes');
+            const tx = db.transaction(hasWrites ? ['custom_app_data', 'custom_app_writes'] : 'custom_app_data', 'readwrite');
+            for (const id of droppedCustomAppIds) {
+                tx.objectStore('custom_app_data').delete(customAppDataRange(id));
+                if (!hasWrites) continue;
+                const cursorRequest = tx.objectStore('custom_app_writes').index('appId').openCursor(IDBKeyRange.only(id));
+                cursorRequest.onsuccess = () => {
+                    const cursor = cursorRequest.result;
+                    if (!cursor) return;
+                    cursor.delete();
+                    cursor.continue();
+                };
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = tx.onabort = () => reject(tx.error || new Error('删除自定义 App 数据失败'));
+        }));
         if (!mediaOnly && rawSpaceStorage) {
             const view = createSpaceStorage(rawSpaceStorage, space.id);
             for (const key of Object.keys(readSpaceLocal(space.id))) if (!privateLocalExcluded(key)) view.removeItem(key);
         }
-        writeSpaceLocal(space.id, Object.fromEntries(Object.entries(space.local as Record<string, string>).filter(([key]) => !privateLocalExcluded(key) && (!mediaOnly || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(key)))));
+        const local = Object.fromEntries(Object.entries(space.local as Record<string, string>).filter(([key]) => !privateLocalExcluded(key) && (!mediaOnly || /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(key))));
+        if (mediaOnly && 'os_theme' in local) {
+            const incoming = parseStoredTheme(local.os_theme);
+            const stored = rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id).getItem('os_theme');
+            if (incoming) local.os_theme = JSON.stringify(mergeHomeWidgetMedia(incoming, parseStoredTheme(stored) ?? {}));
+            else delete local.os_theme;
+        }
+        writeSpaceLocal(space.id, local);
     }
     report('正在收尾');
     const finishStarted = performance.now();
@@ -893,7 +1087,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     await persistSpaceCatalog();
     if (!asNewUsers && !mediaOnly) await importAmsg2GlobalConfig(manifest.backend, { allowBackendConnection });
     if (!asNewUsers && !mediaOnly) for (const [key, value] of Object.entries(manifest.settings || {})) {
-        if (isSharedSpaceKey(key) && !privateLocalExcluded(key) && typeof value === 'string') rawSpaceStorage?.setItem(key, value);
+        if (!isSharedSpaceKey(key) || privateLocalExcluded(key) || typeof value !== 'string') continue;
+        if (key === BACKUP_REMINDER_KEY) restoreBackupReminder(value);
+        else rawSpaceStorage?.setItem(key, value);
     }
     if (userLocation && rawSpaceStorage) {
         for (const { space } of prepared) {
@@ -905,6 +1101,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         // Invalidate any lookup/cache in the current page while keeping its own audience intact.
         (await import('./userLocation')).invalidateUserLocationContext();
     }
+    for (const [index, target] of secretTargets.entries()) await restoreLocalSecrets(target, keptSecrets[index]);
     stats.finishMs = performance.now() - finishStarted;
     return prepared.map(({ space }) => ({ id: space.id, name: space.name }));
 }

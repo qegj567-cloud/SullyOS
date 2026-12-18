@@ -14,6 +14,7 @@ import type { CollaborationApiProfile, CollaborationSettings } from '../features
 import {
   autoBindUniquePreset,
   computeSlotPresetFp,
+  EMOTION_API_MIGRATED_KEY,
   isBlankApiSlot,
   slotFromPreset,
 } from './apiSlots';
@@ -333,7 +334,7 @@ export async function refreshPresetSnapshotsEverywhere(preset: ApiPreset): Promi
 
 /**
  * 从存量角色列表中提取出现次数最多的情绪副 API，供升级后首次收敛至全局 apiConfig.emotionApi。
- * 不删除角色身上的旧字段，保证正式版仍可正常读取。
+ * 角色身上的旧字段 emotionConfig.api 只在这里和备份导入前的提醒里读，运行时一律只认全局设置。
  */
 export function pickMigratedGlobalEmotionApi(
   characters: readonly CharacterProfile[],
@@ -356,6 +357,23 @@ export function pickMigratedGlobalEmotionApi(
   if (counts.size === 0) return undefined;
   const best = [...counts.values()].sort((a, b) => b.count - a.count)[0].slot;
   return autoBindUniquePreset(best, presets, { credentialsOnly: true })?.slot ?? best;
+}
+
+/**
+ * 情绪 API 收敛进全局的一次性迁移：返回要写进全局的情绪 API，没有可迁的返回 undefined。
+ * 每台设备只认第一次调用：之后全局留空就是用户选了跟随主 API，
+ * 不能再从角色身上的旧字段（包括其他用户空间里没同步过的）捞回来。
+ */
+export function claimEmotionApiMigration(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  currentEmotionApi: DialogueApiConfig | undefined,
+  characters: readonly CharacterProfile[],
+  presets: readonly ApiPreset[],
+): DialogueApiConfig | undefined {
+  const alreadyDone = storage.getItem(EMOTION_API_MIGRATED_KEY) === '1';
+  storage.setItem(EMOTION_API_MIGRATED_KEY, '1');
+  if (alreadyDone || currentEmotionApi) return undefined;
+  return pickMigratedGlobalEmotionApi(characters, presets);
 }
 
 /**

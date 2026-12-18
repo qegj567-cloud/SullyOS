@@ -7,6 +7,7 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 import DateSettings from './DateSettings';
+import { dateSpritesForSkin } from '../../utils/dateSprites';
 import DateDialogueText, { type DateDialogueTextHandle } from './DateDialogueText';
 import ObserveHUD from './ObserveHUD';
 import { extractObservation, hasObservation } from '../../utils/datePrompts';
@@ -23,6 +24,7 @@ import {
 } from '../../utils/ttsRouter';
 
 import { getPendingReplyText } from '../../utils/pendingReply';
+import { MeetingStoppedError } from '../../utils/meetingGeneration';
 import { fetchBlobForShare } from '../../utils/shareExport';
 import VoiceFavoriteActionSheet from '../voice/VoiceFavoriteActionSheet';
 import { getVoiceFavorite, makeVoiceFavoriteId, removeVoiceFavorite, saveVoiceFavorite } from '../../utils/voiceFavorites';
@@ -133,6 +135,7 @@ interface DateSessionProps {
     encounterId?: string;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
     onReroll: () => Promise<string>;
+    onStopGeneration?: () => boolean;
     onExit: () => void;
     onEditMessage: (msg: Message) => void;
     onDeleteMessage: (msg: Message) => void;
@@ -205,6 +208,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     encounterId,
     onSendMessage, 
     onReroll, 
+    onStopGeneration,
     onExit,
     onEditMessage,
     onDeleteMessage,
@@ -267,7 +271,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     const choicesReady = choicesEnabled && !isTyping && !pendingRetryText && actionChoices.length > 0
         && (isNovelMode || (!isTextAnimating && dialogueQueue.length === 0));
     const offerChoices = choicesReady && (choicePanel && choicePanel.messageId === latestMessageId ? choicePanel.open : !isNovelMode);
-    const inputVisible = showInputBox;
+    const inputVisible = showInputBox && !isTyping;
     const inputFieldRef = useRef<HTMLTextAreaElement>(null);
     const chooseAction = (choice: DateActionChoice) => {
         if (isTyping) return;
@@ -651,17 +655,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     const dateEmotionKeys = [...REQUIRED_EMOTIONS_SET, ...(char.customDateSprites || [])];
 
-    const getSpritesForSkin = (skinId?: string): Record<string, string> => {
-        const explicitSkin = skinId && char.dateSkinSets?.find(s => s.id === skinId);
-        if (explicitSkin && Object.keys(explicitSkin.sprites || {}).length > 0) return explicitSkin.sprites;
-        if (char.activeSkinSetId && char.dateSkinSets) {
-            const activeSkin = char.dateSkinSets.find(s => s.id === char.activeSkinSetId);
-            if (activeSkin && Object.keys(activeSkin.sprites || {}).length > 0) return activeSkin.sprites;
-        }
-        return char.sprites || {};
-    };
-
-    const activeSprites = React.useMemo(() => getSpritesForSkin(), [char.activeSkinSetId, char.dateSkinSets, char.sprites]);
+    const activeSprites = React.useMemo(() => dateSpritesForSkin(char), [char.activeSkinSetId, char.dateSkinSets, char.sprites]);
 
     const pickFallbackSprite = (sprites: Record<string, string>) => {
         const key = ['normal', 'default', ...dateEmotionKeys].find(k => sprites[k]);
@@ -674,12 +668,12 @@ const DateSession: React.FC<DateSessionProps> = ({
     // 解析成 objectURL 只能发生在渲染那一刻（交给 TokenImg），否则这里永远查不到键。
     const inferSpriteKey = (src?: string, skinId?: string): string => {
         if (!src) return '';
-        const sprites = getSpritesForSkin(skinId);
+        const sprites = dateSpritesForSkin(char, skinId);
         return Object.entries(sprites).find(([, value]) => value === src)?.[0] || '';
     };
 
     const resolveSpriteByKey = (key?: string, skinId?: string) => {
-        const sprites = getSpritesForSkin(skinId);
+        const sprites = dateSpritesForSkin(char, skinId);
         if (key && sprites[key]) return { key, src: sprites[key] };
         return pickFallbackSprite(sprites);
     };
@@ -690,7 +684,8 @@ const DateSession: React.FC<DateSessionProps> = ({
         const legacyKey = inferSpriteKey(state.currentSprite, state.activeSkinSetId) || inferSpriteKey(state.currentSprite);
         if (legacyKey) return resolveSpriteByKey(legacyKey, state.activeSkinSetId);
         const fallback = resolveSpriteByKey(undefined, state.activeSkinSetId);
-        return { key: fallback.key, src: state.currentSprite || fallback.src };
+        if (!state.currentSprite || state.currentSprite === char.avatar) return fallback;
+        return { key: '', src: state.currentSprite };
     };
 
     const visibleSessionMessages = historyMessages;
@@ -700,7 +695,7 @@ const DateSession: React.FC<DateSessionProps> = ({
         if (initialState) {
             // Resume: 新快照只保存 sprite key，不再复制 base64；旧快照的 bg/currentSprite 仍兼容读取一次。
             const restoredSprite = resolveSpriteFromState(initialState);
-            setBgImage(char.dateBackground || initialState.bgImage || '');
+            setBgImage(char.dateBackground ?? initialState.bgImage ?? '');
             setCurrentSprite(restoredSprite.src);
             setCurrentSpriteKey(restoredSprite.key);
             setCurrentText(initialState.currentText || '');
@@ -733,15 +728,21 @@ const DateSession: React.FC<DateSessionProps> = ({
         }
     }, []); // Run once on mount
 
-    // Sprite & Config Sync (If user goes to settings and comes back, this helps)
+    // Preserve a resumed scene until the user actually edits its artwork.
+    const previousArtwork = useRef({ sprites: activeSprites, avatar: char.avatar });
+    useEffect(() => {
+        const previous = previousArtwork.current;
+        if (previous.sprites === activeSprites && previous.avatar === char.avatar) return;
+        previousArtwork.current = { sprites: activeSprites, avatar: char.avatar };
+        const next = resolveSpriteByKey(currentSpriteKey);
+        setCurrentSprite(next.src);
+        setCurrentSpriteKey(next.key);
+    }, [activeSprites, char.avatar, currentSpriteKey]);
+
     useEffect(() => {
         if (char.spriteConfig) setSpriteConfig(char.spriteConfig);
-        if (char.dateBackground || !initialState?.bgImage) setBgImage(char.dateBackground || '');
-        if (currentSpriteKey) {
-            const resolved = resolveSpriteByKey(currentSpriteKey);
-            if (resolved.src) setCurrentSprite(resolved.src);
-        }
-    }, [char, currentSpriteKey]);
+        setBgImage(char.dateBackground ?? initialState?.bgImage ?? '');
+    }, [char.spriteConfig, char.dateBackground, initialState?.bgImage]);
 
     // Deferred message layout changes the scroll height after mounting/switching modes.
     // Follow the end or a visible message, including after those later size changes.
@@ -871,8 +872,10 @@ const DateSession: React.FC<DateSessionProps> = ({
             setPendingRetryText('');
         } catch (e: any) {
             // onSendMessage 内部含 API 调用 + 回复后处理, 抛错不一定是网络。用中性文案, 不误导成"连接中断"。
-            setPendingRetryText(text);
-            setCurrentText(`(出错了: ${e?.message || '未知错误'})`);
+            // 主动停止时原话已经在记录里，编辑原话后「重试」应以最新内容为准。
+            const stopped = e instanceof MeetingStoppedError;
+            setPendingRetryText(stopped ? '' : text);
+            if (!stopped) setCurrentText(`(出错了: ${e?.message || '未知错误'})`);
             setShowInputBox(true);
         } finally {
             setIsTyping(false);
@@ -903,6 +906,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setDialogueQueue(items);
             if (items.length > 0) processNextDialogue(items[0], items.slice(1));
         } catch(e: any) {
+            if (e instanceof MeetingStoppedError) return;
             // 父级 handleReroll 只抛不提示；这里不给反馈的话，点了「重新生成」
             // 没动静用户会以为没点上（旧版更糟：消息已被删还毫无提示）
             addToast(`重新生成失败: ${e?.message || '未知错误'}`, 'error');
@@ -1004,6 +1008,8 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     // 立绘表一张都没有时，pickFallbackSprite 回落到头像且不带情绪键
     const spriteIsAvatarFallback = !!currentSprite && !currentSpriteKey && currentSprite === char.avatar;
+    const avatarOnly = char.dateAvatarOnly === true;
+    const showAvatar = avatarOnly || (spriteIsAvatarFallback && !bgImage);
 
     return (
         <div className={`h-full w-full relative bg-black overflow-hidden font-sans select-none ${decoratedReading ? 'meeting-reading' : ''}`} data-reading-preset={readingStyle.id} data-statusbar-tone={(isNovelMode && lightReading) || showSettings ? undefined : 'light'} onPointerDownCapture={() => { if (voiceEnabled && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime(); }} onClick={handleScreenClick}><style>{readingCss}</style>
@@ -1031,6 +1037,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         <div className="relative">
                         {showInputGuide && <span id={inputGuideId} role="status" className="date-input-hint">点这里展开输入框</span>}
                         <button
+                            disabled={isTyping}
                             onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
                             className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary border-primary text-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
                             aria-describedby={showInputGuide ? inputGuideId : undefined}
@@ -1319,9 +1326,11 @@ const DateSession: React.FC<DateSessionProps> = ({
                 <>
                     <div className="absolute inset-x-0 bottom-0 h-[90%] flex items-end justify-center pointer-events-none z-10 overflow-hidden">
                         {/* 没有立绘时回落到的是方形头像，按立绘铺满半屏会变成一张巨大的头像图；改成对话框上方的圆形头像 */}
-                        {spriteIsAvatarFallback ? (
-                            <TokenImg value={currentSprite} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]" />
-                        ) : currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
+                        {showAvatar && char.avatar && (
+                            <TokenImg value={char.avatar} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                                style={{ transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${spriteConfig.scale})` }} />
+                        )}
+                        {!avatarOnly && !spriteIsAvatarFallback && currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
                     </div>
                     {!isTyping && (
                         <div className="absolute inset-x-0 bottom-8 z-30 flex justify-center">
@@ -1379,13 +1388,17 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Input Layer */}
             <div className={`absolute flex justify-center ${expandedInput && inputVisible ? 'inset-0 z-[120] items-center bg-black/40 pointer-events-auto' : 'inset-x-0 bottom-0 z-40 pointer-events-none'} transition-opacity duration-150 ${isTyping || inputVisible ? 'opacity-100' : 'opacity-0'}`}
                 onClick={expandedInput ? (e) => { e.stopPropagation(); setExpandedInput(false); inputFieldRef.current?.focus({ preventScroll: true }); } : undefined}>
-                {isTyping && (
-                    <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-auto">
-                        <div className="bg-black/80 backdrop-blur-md px-6 py-3 rounded-full border border-white/20 shadow-2xl animate-pulse flex items-center gap-3">
-                             <div className="flex gap-1.5"><div className="w-2 h-2 bg-white rounded-full animate-bounce"></div><div className="w-2 h-2 bg-white rounded-full animate-bounce delay-75"></div><div className="w-2 h-2 bg-white rounded-full animate-bounce delay-150"></div></div>
-                             <span className="text-xs text-white font-bold tracking-widest uppercase">Typing...</span>
-                        </div>
-                    </div>
+                {isTyping && onStopGeneration && (
+                    <button type="button" aria-label="停止生成" onClick={event => {
+                        event.stopPropagation();
+                        if (onStopGeneration()) {
+                            setShowInputBox(true);
+                            addToast('已停止生成', 'info');
+                        }
+                    }} className="absolute bottom-4 mb-[env(safe-area-inset-bottom)] z-50 pointer-events-auto flex items-center gap-3 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl px-5 h-11 text-white text-xs font-bold whitespace-nowrap active:scale-95">
+                        <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>
+                        <span className="w-2.5 h-2.5 rounded-sm bg-current" aria-hidden="true" />停止生成
+                    </button>
                 )}
                 {inputVisible && (
                     <div className={`date-dialogue-surface date-composer${lightReading ? ' date-composer--light' : ''}${expandedInput ? ' date-composer--expanded' : ''}`}

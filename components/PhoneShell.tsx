@@ -14,8 +14,11 @@ import { IMPORT_IN_PROGRESS_KEY, useOS } from '../context/OSContext';
 import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImportPolicy';
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
+import { parseCustomAppInstallInput, takeCustomAppInstallParam } from '../utils/customApps/installLink';
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
+import FriendFeedNotification from './os/FriendFeedNotification';
+import OptionalOverlayBoundary from './os/OptionalOverlayBoundary';
 import { SARModuleMonitor } from './sar/SARModuleMonitor';
 import Launcher from '../apps/Launcher';
 import { CompanionSessionSlot } from './companion/CompanionSessionSlot';
@@ -42,6 +45,7 @@ const GroupChat = lazyApp(() => import('../apps/GroupChat'));
 const ThemeMaker = lazyApp(() => import('./chat/LegacyBubbleMakerEntry'));
 const Appearance = lazyApp(() => import('../apps/Appearance'));
 const Gallery = lazyApp(() => import('../apps/Gallery'));
+const SpaceManager = lazyApp(() => import('../apps/SpaceManager'));
 const DateApp = lazyApp(() => import('../apps/DateApp'));
 const UserApp = lazyApp(() => import('../apps/UserApp'));
 const LifeRecordApp = lazyApp(() => import('../apps/LifeRecordApp'));
@@ -49,8 +53,9 @@ const JournalApp = lazyApp(() => import('../apps/JournalApp'));
 const ScheduleApp = lazyApp(() => import('../apps/ScheduleApp'));
 const RoomApp = lazyApp(() => import('../apps/RoomApp'));
 const CheckPhone = lazyApp(() => import('../apps/CheckPhone'));
+const DesktopPetApp = lazyApp(() => import('../apps/DesktopPetApp'));
+const DesktopPetOverlay = React.lazy(() => import('./desktopPet/DesktopPetOverlay'));
 const FriendFeedApp = lazyApp(() => import('../apps/FriendFeedApp'));
-const FriendFeedNotification = React.lazy(() => import('./os/FriendFeedNotification'));
 const YearReviewIntro = React.lazy(() => import('./yearReview/YearReviewIntro'));
 const SocialApp = lazyApp(() => import('../apps/SocialApp'));
 const StudyApp = lazyApp(() => import('../apps/StudyApp'));
@@ -99,11 +104,13 @@ let idlePreloadCursor = 0;
 // AppID 由下方 import 引入，ES 模块提升后全模块可用。
 const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Companion]: CompanionApp,
+  [AppID.SpaceManager]: SpaceManager,
   [AppID.Settings]: Settings, [AppID.Character]: Character, [AppID.Chat]: Chat,
   [AppID.GroupChat]: GroupChat, [AppID.ThemeMaker]: ThemeMaker, [AppID.Appearance]: Appearance,
   [AppID.Gallery]: Gallery, [AppID.Date]: DateApp, [AppID.User]: UserApp, [AppID.LifeRecord]: LifeRecordApp,
   [AppID.Journal]: JournalApp, [AppID.Schedule]: ScheduleApp, [AppID.Room]: RoomApp,
   [AppID.CheckPhone]: CheckPhone, [AppID.Social]: SocialApp, [AppID.Study]: StudyApp,
+  [AppID.DesktopPet]: DesktopPetApp,
   [AppID.FriendFeed]: FriendFeedApp,
   [AppID.FAQ]: FAQApp, [AppID.Game]: GameApp, [AppID.Worldbook]: WorldbookApp,
   [AppID.Novel]: NovelApp, [AppID.Bank]: BankApp, [AppID.XhsStock]: XhsStockApp,
@@ -120,7 +127,12 @@ setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
 import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateNotificationsSeen } from './UpdateNotificationEvent';
 import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
 import { BackupReminderController } from './BackupReminderEvent';
-import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup } from '../utils/backupReminder';
+import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup, subscribeToBackupDone } from '../utils/backupReminder';
+import { handleRestoredBackupShare } from '../utils/shareExport';
+import AutoBackupSetupDialog from './AutoBackupSetupDialog';
+import { useAutoBackup } from '../hooks/useAutoBackup';
+import { isAutoBackupSupported, updateAutoBackupSettings } from '../utils/autoBackup';
+import { autoBackupIntervalEventLabel, autoBackupKeepEventLabel, readAutoBackupState, shouldShowAutoBackupSetup, type AutoBackupSettings } from '../utils/autoBackupState';
 import { markYearReviewIntroSeen, shouldShowYearReviewIntro } from '../utils/yearReview/opening';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { formatBytes } from '../utils/format';
@@ -468,21 +480,24 @@ const AppEnterStage: React.FC<{
   onSettled: (appId: AppID) => void;
   children: React.ReactNode;
 }> = ({ appId, onSettled, children }) => {
-  useEffect(() => {
-    if (appId === AppID.Launcher) {
-      onSettled(AppID.Launcher);
-      return;
-    }
-    const timer = window.setTimeout(() => onSettled(appId), 260);
-    return () => window.clearTimeout(timer);
+  const [entered, setEntered] = useState(false);
+  const settle = React.useCallback(() => {
+    setEntered(true);
+    onSettled(appId);
   }, [appId, onSettled]);
+  useEffect(() => {
+    if (entered) return;
+    const timer = window.setTimeout(settle, 260);
+    return () => window.clearTimeout(timer);
+  }, [entered, settle]);
 
   return (
     <div
+      data-app-entered={entered ? appId : undefined}
       className="w-full h-full"
       style={{ animation: 'appEnterFade 200ms ease-out both' }}
       onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) onSettled(appId);
+        if (e.target === e.currentTarget && e.animationName === 'appEnterFade') settle();
       }}
     >
       <style>{`@keyframes appEnterFade{from{opacity:0}to{opacity:1}}`}</style>
@@ -495,7 +510,7 @@ const AppEnterStage: React.FC<{
 const TOP_BANNER_REM = 1.75;
 
 const PhoneShell: React.FC = () => {
-  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId } = useOS();
+  const { theme, isLocked, unlock, activeApp, closeApp, openApp, virtualTime, isDataLoaded, toasts, unreadMessages, characters, groups, handleBack, suspendedCall, resumeCall, suspendedDate, resumeDate, activeCharacterId, errorDialog, dismissError, sysOperation, activeCustomAppId, openAppManagerToInstallLink } = useOS();
   const useIOSStandaloneLayout = isIOSStandaloneWebApp();
   const reducedBlur = useReducedBlur();
   const deploymentNotice = useDeploymentNotice();
@@ -532,6 +547,8 @@ const PhoneShell: React.FC = () => {
   // 冷启动「世界入场」是否已结束。结束前由 BootSequence 接管整屏（同时取代旧的黑屏 spinner）。
   const [spaceArrival] = useState(isUserSpaceArrival);
   const [bootDone, setBootDone] = useState(spaceArrival);
+  // 两套开机动画都以 onDone 为退场计时器的依赖，加载期间的状态更新不能重置计时。
+  const finishBoot = React.useCallback(() => setBootDone(true), []);
   useEffect(() => {
     if (!spaceArrival) return;
     if (deploymentNotice.blocked) {
@@ -547,83 +564,6 @@ const PhoneShell: React.FC = () => {
     // 本次启动一旦选择跳过，就记为已经完成；用户稍后重新打开开关时不在桌面中途补播。
     if (!bootAnimationEnabled) setBootDone(true);
   }, [bootAnimationEnabled]);
-
-  // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
-  // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
-  // 立刻取消所有尚未开始的任务；已经在飞的一个 import 无法中止，但最多只会与目标 App 并行一个。
-  useEffect(() => {
-    if (deploymentNotice.blocked || !bootDone || !isDataLoaded || activeApp !== AppID.Launcher) return;
-    if (!shouldUseIdleAppPreload() || idlePreloadCursor >= APP_IDLE_PRELOAD_ORDER.length) return;
-
-    let stoppedByInteraction = false;
-    let startTimer: number | null = null;
-    let gapTimer: number | null = null;
-    let idleHandle: number | null = null;
-    const requestIdle = (callback: () => void): number => {
-      if (typeof (window as any).requestIdleCallback === 'function') {
-        return (window as any).requestIdleCallback(callback, { timeout: 2_000 });
-      }
-      return window.setTimeout(callback, 250);
-    };
-    const cancelScheduled = () => {
-      if (startTimer !== null) window.clearTimeout(startTimer);
-      if (gapTimer !== null) window.clearTimeout(gapTimer);
-      if (idleHandle !== null) {
-        if (typeof (window as any).cancelIdleCallback === 'function') {
-          (window as any).cancelIdleCallback(idleHandle);
-        } else {
-          window.clearTimeout(idleHandle);
-        }
-      }
-      startTimer = null;
-      gapTimer = null;
-      idleHandle = null;
-    };
-    const scheduleStep = (delay: number) => {
-      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
-      gapTimer = window.setTimeout(() => {
-        gapTimer = null;
-        idleHandle = requestIdle(() => {
-          idleHandle = null;
-          void runStep();
-        });
-      }, delay);
-    };
-    const runStep = async () => {
-      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
-      const next = APP_IDLE_PRELOAD_ORDER[idlePreloadCursor++];
-      if (!next) return;
-      try {
-        await next.preload();
-      } catch {
-        // 空闲预热失败不打扰用户；真正点开时由 retryable preload 再试。
-      }
-      if (!stoppedByInteraction && idlePreloadCursor < APP_IDLE_PRELOAD_ORDER.length) {
-        scheduleStep(IDLE_PRELOAD_GAP_MS);
-      }
-    };
-    const stopForInteraction = () => {
-      stoppedByInteraction = true;
-      cancelScheduled();
-    };
-    const handleVisibilityChange = () => {
-      cancelScheduled();
-      if (document.visibilityState === 'visible' && !stoppedByInteraction) {
-        startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
-      }
-    };
-
-    window.addEventListener('pointerdown', stopForInteraction, { capture: true, once: true });
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
-
-    return () => {
-      stoppedByInteraction = true;
-      cancelScheduled();
-      window.removeEventListener('pointerdown', stopForInteraction, { capture: true });
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [activeApp, bootDone, isDataLoaded, deploymentNotice.blocked]);
 
   // Disclaimer popup for first-time users
   const [showDisclaimer, setShowDisclaimer] = useState(() => {
@@ -713,7 +653,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 年度报告开场页 → 该备份啦 → canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 版本公告 → 年度报告开场页 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
   const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || firstUseGuideActive;
@@ -731,7 +671,8 @@ const PhoneShell: React.FC = () => {
     }
   }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const beforeYearReviewBlocked = beforeUpdateBlocked || showUpdateNotification || shouldShowUpdateNotification();
+  const pendingUpdate = !beforeUpdateBlocked && !showUpdateNotification && shouldShowUpdateNotification();
+  const beforeYearReviewBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate;
 
   // 年度报告开场页：开放期内每个用户空间只出一次（docs/year-review.md「入口和开放时间」）
   const [showYearReviewIntro, setShowYearReviewIntro] = useState(false);
@@ -751,19 +692,159 @@ const PhoneShell: React.FC = () => {
   };
   // 同上：开场页还没出、但这一轮该出时，后面的提醒先让位
   const beforeBackupBlocked = beforeYearReviewBlocked || showYearReviewIntro || shouldShowYearReviewIntro();
+  // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
+  // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
+  const deferLauncher = !beforeUpdateBlocked && (showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate));
 
-  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次
+  // 折中预热策略：首屏/开机完全让路；桌面稳定约 600ms 后，能力足够的设备就逐个预热。
+  // 每次严格等待当前 chunk 下载 + 解析完成，再空一拍取下一个。用户一按屏幕或进入 App，
+  // 立刻取消所有尚未开始的任务；已经在飞的一个 import 无法中止，但最多只会与目标 App 并行一个。
+  useEffect(() => {
+    if (beforeUpdateBlocked || showUpdateNotification || isLocked || !bootDone || !isDataLoaded || activeApp !== AppID.Launcher) return;
+    if (!updateNoticeAsked.current && shouldShowUpdateNotification()) return;
+    if (!shouldUseIdleAppPreload() || idlePreloadCursor >= APP_IDLE_PRELOAD_ORDER.length) return;
+
+    let stoppedByInteraction = false;
+    let startTimer: number | null = null;
+    let gapTimer: number | null = null;
+    let idleHandle: number | null = null;
+    const requestIdle = (callback: () => void): number => {
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        return (window as any).requestIdleCallback(callback, { timeout: 2_000 });
+      }
+      return window.setTimeout(callback, 250);
+    };
+    const cancelScheduled = () => {
+      if (startTimer !== null) window.clearTimeout(startTimer);
+      if (gapTimer !== null) window.clearTimeout(gapTimer);
+      if (idleHandle !== null) {
+        if (typeof (window as any).cancelIdleCallback === 'function') {
+          (window as any).cancelIdleCallback(idleHandle);
+        } else {
+          window.clearTimeout(idleHandle);
+        }
+      }
+      startTimer = null;
+      gapTimer = null;
+      idleHandle = null;
+    };
+    const scheduleStep = (delay: number) => {
+      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
+      gapTimer = window.setTimeout(() => {
+        gapTimer = null;
+        idleHandle = requestIdle(() => {
+          idleHandle = null;
+          void runStep();
+        });
+      }, delay);
+    };
+    const runStep = async () => {
+      if (stoppedByInteraction || document.visibilityState !== 'visible') return;
+      const next = APP_IDLE_PRELOAD_ORDER[idlePreloadCursor++];
+      if (!next) return;
+      try {
+        await next.preload();
+      } catch {
+        // 空闲预热失败不打扰用户；真正点开时由 retryable preload 再试。
+      }
+      if (!stoppedByInteraction && idlePreloadCursor < APP_IDLE_PRELOAD_ORDER.length) {
+        scheduleStep(IDLE_PRELOAD_GAP_MS);
+      }
+    };
+    const stopForInteraction = () => {
+      stoppedByInteraction = true;
+      cancelScheduled();
+    };
+    const handleVisibilityChange = () => {
+      cancelScheduled();
+      if (document.visibilityState === 'visible' && !stoppedByInteraction) {
+        startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
+      }
+    };
+
+    window.addEventListener('pointerdown', stopForInteraction, { capture: true, once: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startTimer = window.setTimeout(() => scheduleStep(0), IDLE_PRELOAD_START_MS);
+
+    return () => {
+      stoppedByInteraction = true;
+      cancelScheduled();
+      window.removeEventListener('pointerdown', stopForInteraction, { capture: true });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeApp, bootDone, isDataLoaded, isLocked, beforeUpdateBlocked, showUpdateNotification]);
+
+  // 自动备份：回到前台时到点就不出声地备份一份（iOS 包，docs/auto-backup.md）
+  useAutoBackup();
+
+  // 「该备份啦」提醒 — local-first 数据只在本机，隔 N 天（默认 7，可在设置里改）没导出就弹一次。
+  // iOS 包在这个位置先弹一次自动备份设置；之后自动备份每成功一次都算备份过，提醒只在它关着或一直失败时出现。
   const [showBackupReminder, setShowBackupReminder] = useState(false);
+  const [showAutoBackupSetup, setShowAutoBackupSetup] = useState(false);
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    const restored = CapApp.addListener('appRestoredResult', handleRestoredBackupShare)
+      .catch(error => { console.warn('[backup] 无法接收系统分享回执', error); });
+    return () => { void restored.then(listener => { if (listener) void listener.remove(); }); };
+  }, []);
   useEffect(() => {
     if (beforeBackupBlocked) return;
     if (!isDataLoaded || isLocked) return;
+    if (isAutoBackupSupported() && shouldShowAutoBackupSetup(readAutoBackupState())) {
+      setShowAutoBackupSetup(true);
+      trackEvent('弹出自动备份设置');
+      return;
+    }
     if (shouldShowBackupReminder()) {
       setShowBackupReminder(true);
       // 只报「从未备份 / 已过期」这一个二选一，不报具体天数、也不报用户设的提醒间隔。
       trackEvent('弹出该备份啦提醒', { state: daysSinceLastBackup() == null ? '从未备份' : '已过期' });
-    }
+    } else setShowBackupReminder(false);
+    return subscribeToBackupDone(() => {
+      if (!shouldShowBackupReminder()) setShowBackupReminder(false);
+    });
   }, [beforeBackupBlocked, isDataLoaded, isLocked]);
-  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder;
+  const beforeChangelogBlocked = beforeBackupBlocked || showBackupReminder || showAutoBackupSetup;
+
+  // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
+  // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
+  const installLinkTaken = useRef(false);
+  const installLinkReady = !beforeBackupBlocked && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
+  useEffect(() => {
+    if (installLinkTaken.current || !installLinkReady) return;
+    installLinkTaken.current = true;
+    const fingerprint = takeCustomAppInstallParam();
+    if (fingerprint) openAppManagerToInstallLink(fingerprint);
+  }, [installLinkReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // iOS 包从安装链接（通用链接）打开：链接先记下，等到和上面同样的时机再进应用管理。
+  // 只听 appUrlOpen：插件会把冷启动那条留到有人监听时再发，用过就清掉。getLaunchUrl 记的是原生进程里最近一条链接，
+  // 页面重载（恢复备份、切换用户空间）后再读会把旧链接又弹一遍，所以不用它。
+  // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
+  const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
+  useEffect(() => {
+    if (!IS_IOS_PACKAGE) return;
+    const opened = CapApp.addListener('appUrlOpen', event => {
+      const fingerprint = parseCustomAppInstallInput(event.url);
+      if (fingerprint) setNativeInstallLink(fingerprint);
+    })
+      .catch(error => { console.warn('[customApps] 无法接收安装链接', error); });
+    return () => { void opened.then(listener => { if (listener) void listener.remove(); }); };
+  }, []);
+  useEffect(() => {
+    if (!nativeInstallLink || !installLinkReady) return;
+    setNativeInstallLink(null);
+    openAppManagerToInstallLink(nativeInstallLink);
+  }, [nativeInstallLink, installLinkReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  const confirmAutoBackupSetup = (settings: AutoBackupSettings) => {
+    updateAutoBackupSettings({ ...settings, setupDialogSeen: true });
+    setShowAutoBackupSetup(false);
+    trackEvent('确认自动备份设置', {
+      自动备份: settings.enabled ? '开' : '关',
+      频率: autoBackupIntervalEventLabel(settings),
+      保留份数: autoBackupKeepEventLabel(settings),
+    });
+  };
 
   // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
   const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
@@ -895,7 +976,7 @@ const PhoneShell: React.FC = () => {
   // 冷启动：先放「世界入场」cinematic（数据没就绪时它持续呼吸等待，绝不出现 spinner）。
   // BootSequence 在「数据就绪 + 停留够时长」后推进退场，再交还控制权给下方的锁屏/桌面。
   if (!bootDone && bootAnimationEnabled) {
-    return <BootSequence dataReady={isDataLoaded} wallpaper={theme.wallpaper} style={theme.bootAnimationStyle} onDone={() => setBootDone(true)} />;
+    return <BootSequence dataReady={isDataLoaded} wallpaper={theme.wallpaper} style={theme.bootAnimationStyle} onDone={finishBoot} />;
   }
 
   // 兜底：理论上 bootDone 时数据已就绪；万一未就绪（极端慢）退化为最简静态深色屏，不闪 spinner。
@@ -918,14 +999,16 @@ const PhoneShell: React.FC = () => {
       return isUrl ? `url(${wp})` : wp;
   };
 
-  const bgImageValue = getBgStyle(theme.wallpaper);
-  const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
-  const contentColor = theme.contentColor || '#ffffff';
-  const acnhSkin = theme.skin === 'animalcrossing'; // 动森彩蛋：锁屏换暖色草地点缀
-  const storedCompanionFrame = theme.skin === 'companion' ? loadCompanionFrameStyle() : null;
-  const companionLockFrame = storedCompanionFrame;
-
+  // Keep the same host, Suspense boundary and live player when the shell unlocks.
+  const petLayer = !startupNoticesBlocked && !errorDialog && sysOperation.status === 'idle' && (
+    <OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay /></OptionalOverlayBoundary>
+  );
   if (isLocked) {
+    const lockBgImageValue = getBgStyle(theme.lockWallpaper || theme.wallpaper);
+    const contentColor = theme.contentColor || '#ffffff';
+    const acnhSkin = theme.skin === 'animalcrossing';
+    const storedCompanionFrame = theme.skin === 'companion' ? loadCompanionFrameStyle() : null;
+    const companionLockFrame = storedCompanionFrame;
     const unreadCount = Object.values(unreadMessages).reduce((a,b) => a+b, 0);
     const unreadCharId = Object.keys(unreadMessages)[0];
     const unreadChar = unreadCharId ? characters.find(c => c.id === unreadCharId) : null;
@@ -987,6 +1070,12 @@ const PhoneShell: React.FC = () => {
            )}
         </div>}
 
+        <div key="shell-content" data-pet-lock-layer="" aria-hidden="true" {...{inert:''}}
+             className="absolute inset-x-0 top-0 pointer-events-none overflow-hidden"
+             style={{bottom:'var(--standalone-safe-area-bottom, 0px)'}}>
+          {petLayer}
+        </div>
+
         {!companionLockFrame && unreadCount > 0 && (
             <div className="absolute top-[40%] left-4 right-4 animate-slide-up">
                 <div className={`rounded-2xl p-4 shadow-lg border flex items-center gap-4 ${reducedBlur ? 'bg-slate-900/70 border-white/20' : 'bg-white/20 backdrop-blur-md border-white/10'}`}>
@@ -1014,6 +1103,8 @@ const PhoneShell: React.FC = () => {
     );
   }
 
+  const bgImageValue = getBgStyle(theme.wallpaper);
+
   // 拦在渲染处而不是 openApp：通知点击、推送打开、见面返回、恢复通话都不经过 openApp（docs/app-lock.md）。
   const renderApp = () => {
     const now = Date.now();
@@ -1034,6 +1125,7 @@ const PhoneShell: React.FC = () => {
       case AppID.ThemeMaker: return <ThemeMaker />;
       case AppID.Appearance: return <Appearance />;
       case AppID.Gallery: return <Gallery />;
+      case AppID.SpaceManager: return <SpaceManager />;
       case AppID.Date: return <DateApp />; 
       case AppID.User: return <UserApp />;
       case AppID.LifeRecord: return <LifeRecordApp />;
@@ -1041,6 +1133,7 @@ const PhoneShell: React.FC = () => {
       case AppID.Schedule: return <ScheduleApp />;
       case AppID.Room: return <RoomApp />; 
       case AppID.CheckPhone: return <CheckPhone />;
+      case AppID.DesktopPet: return <DesktopPetApp />;
       case AppID.FriendFeed: return <FriendFeedApp />;
       case AppID.Social: return <SocialApp />;
       case AppID.Study: return <StudyApp />; 
@@ -1070,6 +1163,7 @@ const PhoneShell: React.FC = () => {
       case AppID.CustomApp: return <CustomAppRunner />;
       case AppID.AppManager: return <AppManagerApp />;
       case AppID.Launcher:
+        return deferLauncher ? null : <Launcher />;
       default: return <Launcher />;
     }
   };
@@ -1130,6 +1224,7 @@ const PhoneShell: React.FC = () => {
           - 已迁移 App（彼方/聊天/群聊/桌面）：自理安全区。外壳直接把底边收回到可见 viewport
             （bottom = --standalone-safe-area-bottom），不让那多出来的 34px 把 App 底部控件压到 home 条上。 */}
       <div
+        key="shell-content"
         className="sully-shell-content absolute top-0 left-0 right-0 z-10 overflow-hidden bg-transparent overscroll-none flex flex-col"
         style={
           shellPadsSafeArea
@@ -1196,7 +1291,12 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />
           <NavigationBall />
-          {isDataLoaded&&!isLocked&&<Suspense fallback={null}><FriendFeedNotification/></Suspense>}
+          {petLayer}
+          {isDataLoaded && !isLocked && (
+            <OptionalOverlayBoundary>
+              <FriendFeedNotification />
+            </OptionalOverlayBoundary>
+          )}
           {!isLocked && <SARModuleMonitor />}
 
           {/* Overlays: 人格模拟生成全局指示条 */}
@@ -1215,7 +1315,7 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Toasts (Top) */}
           <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
               {toasts.map(toast => (
-                 <div key={toast.id} className="animate-fade-in bg-white/95 backdrop-blur-xl px-4 py-3 rounded-2xl shadow-xl border border-black/5 flex items-start gap-3 max-w-[85%] ring-1 ring-white/20">
+                 <div key={toast.id} className="animate-fade-in bg-white/95 px-4 py-3 rounded-2xl shadow-xl border border-black/5 flex items-start gap-3 max-w-[85%] ring-1 ring-white/20">
                      {toast.type === 'success' && <div className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0"></div>}
                      {toast.type === 'error' && <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></div>}
                      {toast.type === 'info' && <div className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></div>}
@@ -1283,6 +1383,9 @@ const PhoneShell: React.FC = () => {
          <Suspense fallback={null}>
            <YearReviewIntro onGo={() => closeYearReviewIntro(true)} onLater={() => closeYearReviewIntro(false)} />
          </Suspense>
+       )}
+       {!beforeBackupBlocked && showAutoBackupSetup && (
+         <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />
        )}
        {/* 「该备份啦」提醒（local-first 数据只在本机，隔 N 天没导出弹一次） */}
        {!beforeBackupBlocked && showBackupReminder && (

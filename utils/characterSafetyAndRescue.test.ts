@@ -15,6 +15,7 @@ import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceStore, resetAllUserSpaces } from './userSpaceData';
 import { openBackupZip } from './backupZipReader';
 import { putSharedImage } from './spaceAssets';
+import { saveUserSpaces } from './userSpaces';
 
 const makeChar = (id: string, name: string, systemPrompt = '温柔毒舌的青梅竹马'): CharacterProfile => ({
   id,
@@ -28,17 +29,23 @@ const makeChar = (id: string, name: string, systemPrompt = '温柔毒舌的青�
 const missingFileError = () =>
   new DOMException('Data lost due to missing file. Affected record should be considered irrecoverable', 'NotReadableError');
 
+const largeValueError = () => new DOMException('Failed to read large IndexedDB value', 'UnknownError');
+
 /**
- * 模拟 Chromium 底层外部大文件丢失：
+ * 模拟 Chromium 底层外部大文件读取失败：
  * LevelDB 主键索引（getAllKeys / openKeyCursor）仍完好可见，但读取目标主键的值（get / getAll / openCursor 走到该行）
- * 触发异步 error 事件并报 NotReadableError。
+ * 触发异步 error 事件。
  */
-function simulateMissingExternalFiles(targets: ReadonlyArray<{ storeName: string; brokenKey: IDBValidKey; dbName?: string }>) {
+function simulateMissingExternalFiles(
+  targets: ReadonlyArray<{ storeName: string; brokenKey: IDBValidKey; dbName?: string }>,
+  readError = missingFileError,
+  failGet = () => true,
+) {
   const matches = (store: IDBObjectStore, key?: IDBValidKey) =>
     targets.some(t => store.name === t.storeName && (!t.dbName || store.transaction.db.name === t.dbName) && (key === undefined || indexedDB.cmp(key, t.brokenKey) === 0));
 
   const fireAsyncNotReadable = (tx: IDBTransaction) => {
-    const err = missingFileError();
+    const err = readError();
     const fakeReq: any = {
       result: undefined,
       error: err,
@@ -66,7 +73,7 @@ function simulateMissingExternalFiles(targets: ReadonlyArray<{ storeName: string
   const origOpenCursor = IDBObjectStore.prototype.openCursor;
 
   const getSpy = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, query: any) {
-    if (query !== undefined && !(query instanceof IDBKeyRange) && matches(this, query)) {
+    if (query !== undefined && !(query instanceof IDBKeyRange) && matches(this, query) && failGet()) {
       return fireAsyncNotReadable(this.transaction);
     }
     return origGet.call(this, query);
@@ -287,6 +294,106 @@ describe('抢救移植的只读与错误边界', () => {
     expect(isUnreadableRecordError(missingFileError())).toBe(true);
   });
 
+  it('设置抢救只导出当前用户且遵循去密钥开关，逐键确认后的坏行和图片列入报告，完好数据可恢复', async () => {
+    saveUserSpaces([{ id: 'default', name: '当前用户' }, { id: 'u_other', name: '未选用户' }]);
+    localStorage.setItem('os_api_config', JSON.stringify({ apiKey: 'settings-secret', model: 'kept-model' }));
+    const db = await openSpaceDB('default');
+    const other = await openSpaceDB('u_other');
+    await DB.putBlobAsset('missing_shared_image', new Blob(['original-image']));
+    await commitSpaceRows(db, {
+      assets: [
+        { id: 'a', data: 'before' }, { id: 'broken', data: 'must-not-leak' }, { id: 'z', data: 'after' },
+        { id: 'desktop_pet_api', data: JSON.stringify({ apiKey: 'pet-secret', model: 'working' }) },
+      ],
+      characters: [{ ...makeChar('c', '可读角色'), avatar: 'blobref:missing_shared_image' }],
+    }, true);
+    await commitSpaceRows(other, { assets: [{ id: 'other-only', data: 'other-private-record' }] }, true);
+    const stop = simulateMissingExternalFiles([
+      { dbName: db.name, storeName: 'assets', brokenKey: 'broken' },
+      { dbName: db.name, storeName: 'blob_assets', brokenKey: 'missing_shared_image' },
+      { dbName: other.name, storeName: 'assets', brokenKey: 'other-only' },
+    ], largeValueError);
+    let result!: Awaited<ReturnType<typeof exportDamagedDatabaseRescue>>;
+    try {
+      await expect(exportUserSpaces('full', 'current')).rejects.toThrow();
+      result = await exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: false });
+    } finally { stop(); }
+    expect(result.skippedRecords).toEqual([expect.objectContaining({ spaceId: 'default', store: 'assets', key: 'broken' })]);
+    expect(result.unreadableBlobIds).toEqual(['missing_shared_image']);
+    expect(result.missingAssets.map(item => item.id)).toContain('missing_shared_image');
+    expect(result.summaryText).toContain('抢救包不完整');
+    expect(result.reportText).not.toMatch(/未选用户|other-only|must-not-leak/);
+    const zip = await openBackupZip(result.blob);
+    try {
+      const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+      expect(manifest.apiKeysStripped).toBe(true);
+      expect(manifest.spaces.map((s: any) => s.id)).toEqual(['default']);
+      expect(JSON.stringify(manifest)).not.toMatch(/settings-secret|未选用户/);
+      const assets = await zip.file(manifest.spaces[0].stores.assets[0])!.async('string');
+      expect(assets).not.toMatch(/pet-secret|other-private-record|must-not-leak/);
+      expect(assets).toContain('working');
+      expect(await zip.file('diagnostics/rescue-report.json')!.async('string')).toContain('broken');
+      expect(await DB.getAsset('broken')).toBe('must-not-leak');
+      await resetAllUserSpaces();
+      await importUserSpaces(zip, false);
+      expect(await DB.getAsset('a')).toBe('before');
+      expect(await DB.getAsset('z')).toBe('after');
+      expect(await DB.getAsset('desktop_pet_api')).not.toContain('pet-secret');
+    } finally { await zip.close(); }
+  });
+
+  it('设置选全部用户和保留密钥时包含这两份存档，故障页默认值保持一致', async () => {
+    saveUserSpaces([{ id: 'default', name: '甲' }, { id: 'u_second', name: '乙' }]);
+    try {
+      for (const id of ['default', 'u_second']) {
+        await commitSpaceRows(await openSpaceDB(id), { assets: [
+          { id: 'desktop_pet_api', data: JSON.stringify({ apiKey: 'secret-' + id }) },
+        ] }, true);
+      }
+      for (const options of [{ scope: 'all', includeApiKeys: true } as const, undefined]) {
+        const result = await exportDamagedDatabaseRescue(undefined, options);
+        const zip = await openBackupZip(result.blob);
+        try {
+          const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+          expect(manifest.apiKeysStripped).toBeUndefined();
+          expect(manifest.spaces.map((s: any) => s.id)).toEqual(expect.arrayContaining(['default', 'u_second']));
+          for (const id of ['default', 'u_second']) {
+            const path = manifest.spaces.find((s: any) => s.id === id).stores.assets[0];
+            expect(await zip.file(path)!.async('string')).toContain('secret-' + id);
+          }
+        } finally { await zip.close(); }
+      }
+    } finally { await resetAllUserSpaces(); }
+  });
+
+  it('大值首次单键读取失败后重试，成功的图片不进入缺失报告', async () => {
+    const db = await openSpaceDB('default');
+    await DB.putBlobAsset('transient_image', new Blob(['survived']));
+    await commitSpaceRows(db, { characters: [{ ...makeChar('c', '恢复'), avatar: 'blobref:transient_image' }] }, true);
+    let gets = 0;
+    const stop = simulateMissingExternalFiles([{ storeName: 'blob_assets', brokenKey: 'transient_image' }], largeValueError, () => ++gets === 1);
+    try {
+      const result = await exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true });
+      expect(gets).toBe(2);
+      const zip = await openBackupZip(result.blob);
+      try {
+        expect(await zip.file('抢救导出报告.txt')!.async('string')).toContain('因无法读取跳过的表记录：0 条');
+      } finally { await zip.close(); }
+      expect(result.unreadableBlobIds).toEqual([]);
+      expect(result.missingAssets).toEqual([]);
+    } finally { stop(); }
+  });
+
+  it('只剩占位档案和本机目录行时，不把空包当成功抢救', async () => {
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [makeChar('c', '丢失')], assets: [{ id: 'ls_mirror_v1', data: 'local' }] }, true);
+    await resetAllCharacterSafetySnapshots();
+    const stop = simulateMissingExternalFiles([{ storeName: 'characters', brokenKey: 'c' }], largeValueError);
+    try {
+      await expect(exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true })).rejects.toThrow('没有读到可抢救的原始记录');
+    } finally { stop(); }
+  });
+
   it('预扫描恢复的快照也计入正式报告，抢救不回写主库', async () => {
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { characters: [makeChar('c_report', '原始卡', '当前版本')] }, true);
@@ -328,7 +435,9 @@ describe('抢救移植的只读与错误边界', () => {
 });
 
 
-it('抢救写入归档失败只执行一次，不把磁盘写满伪装成缺失素材', async () => {
+it.each([
+  new DOMException('disk full', 'QuotaExceededError'), largeValueError(), missingFileError(),
+])('抢救写入归档失败只执行一次，不把写盘异常伪装成缺失素材 %s', async error => {
   await resetAllUserSpaces();
   const db = await openSpaceDB('default');
   await commitSpaceRows(db, {characters: [makeChar('quota-c', '写满测试')]}, true);
@@ -337,14 +446,14 @@ it('抢救写入归档失败只执行一次，不把磁盘写满伪装成缺失�
   const spy = vi.spyOn(module, 'openBackupArchiveWriter').mockImplementation(async options => {
     const writer = await original(options);
     return {...writer, add: async (name, data, options) => {
-      if (name.startsWith('shared/')) throw new DOMException('disk full', 'QuotaExceededError');
+      if (name.startsWith('shared/')) throw error;
       return writer.add(name, data, options);
     }};
   });
   try {
     await DB.putBlobAsset('quota_image', new Blob(['test-image'], {type:'image/png'}));
     await commitSpaceRows(db, {characters: [{...makeChar('quota-c','写满测试'),avatar:'blobref:quota_image'}]});
-    await expect(exportDamagedDatabaseRescue()).rejects.toMatchObject({name:'QuotaExceededError'});
+    await expect(exportDamagedDatabaseRescue()).rejects.toBe(error);
     expect(spy).toHaveBeenCalledOnce();
   } finally { spy.mockRestore(); await resetAllCharacterSafetySnapshots(); }
 });

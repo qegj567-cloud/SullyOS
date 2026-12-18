@@ -659,7 +659,7 @@ export const buildCredentialRowsToResync = async (
     const row = purpose === 'chat'
       ? buildCharChatCredRow(char, char.activeMsg2Config, resolvedMain)
       : purpose === 'emotion'
-      ? buildCharEmotionCredRow(charId, resolvedMain.emotionApi ?? char.emotionConfig?.api, resolvedMain)
+      ? buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain)
       : buildCharMemoryCredRow(charId, lightLLM, resolvedMain);
     if (row) rows.push(row);
   }

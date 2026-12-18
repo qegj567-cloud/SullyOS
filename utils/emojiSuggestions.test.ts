@@ -17,9 +17,10 @@ describe('emoji name suggestions', () => {
         const hug = { name: 'Big HUG', url: 'hug.png' };
         expect(findEmojiSuggestions([hug], ' ｈｕｇ ')).toEqual([hug]);
     });
-    it('recognizes names in short drafts without suggesting every single-character label', () => {
-        expect(findEmojiSuggestions(emojis, '想要抱抱！')).toEqual([emojis[1]]);
-        expect(findEmojiSuggestions(emojis, '一大段草稿'.repeat(10) + '抱抱')).toEqual([]);
+    it('stays silent once the draft holds anything besides the keyword', () => {
+        expect(findEmojiSuggestions(emojis, 'abcde抱')).toEqual([]);
+        expect(findEmojiSuggestions(emojis, 'abcde抱抱')).toEqual([]);
+        expect(findEmojiSuggestions(emojis, '想要抱抱！')).toEqual([]);
     });
     it('deduplicates shared images, limits the strip and leaves the library unchanged', () => {
         const library = Array.from({ length: 20 }, (_, i) => ({ name: `抱抱${i}`, url: `${i}.png` }));

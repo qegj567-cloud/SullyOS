@@ -19,6 +19,9 @@ it.each([
  for(const scene of CHAT_PREVIEW_SCENES){
   const root=document.createElement('div');
   root.innerHTML=renderChatDecorationSample(preset,scene.id).markup;
+  expect(root.querySelector('.sully-chat-voice-button')?.getAttribute('aria-label')).toBe('语音输入');
+  expect(root.querySelector('.sully-chat-input-wrap > .sully-chat-emoji-button:last-child')).not.toBeNull();
+  expect(root.querySelector('dialog')).toBeNull();
   const avatars=Array.from(root.querySelectorAll('img')).filter(img=>img.getAttribute('src')?.includes('sully/head.png'));
   expect(avatars.length,scene.id).toBeGreaterThan(0);
   for(const avatar of avatars)expect(new URL(avatar.getAttribute('src')!,page).href,scene.id).toBe(expected);

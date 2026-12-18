@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-import React from 'react';
-import { act } from 'react-dom/test-utils';
+import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ChatInputArea from '../components/chat/ChatInputArea';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import ChatHeader from '../components/chat/ChatHeaderShell';
-import { CHAT_INPUT_PREFERENCES_KEY, loadChatInputPreferences, saveChatInputPreferences } from './chatInputPreferences';
+import { CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES, loadChatInputPreferences, saveChatInputPreferences, saveGroupChatInputPreferences } from './chatInputPreferences';
 
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
@@ -52,6 +51,85 @@ afterEach(() => {
 });
 
 describe('private chat input controls', () => {
+    it('点开表情时，分组栏宽度在箭头出现后跨过溢出边界也不会无限更新', () => {
+        // 模拟窄屏下提示出现前后，分组内容宽度在阈值两边变化。
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+        vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            if (!this.closest('.sully-chat-emoji-categories')) return 0;
+            return this.nextElementSibling ? 301 : 302;
+        });
+        function Chat() {
+            const [showPanel, setShowPanel] = React.useState<typeof props.showPanel>('none');
+            return React.createElement(ChatInputArea, {
+                ...props, showPanel, setShowPanel, categories: [{ id: 'a', name: '常用' }], activeCategory: 'a',
+            });
+        }
+        act(() => root.render(React.createElement(Chat)));
+        const toggle = () => act(() => container.querySelector<HTMLButtonElement>('.sully-chat-emoji-button')!.click());
+        const panel = () => container.querySelector<HTMLElement>('[data-testid="emoji-panel"]')!;
+        toggle();
+        expect(panel().style.display).toBe('flex');
+        expect(panel().textContent).toContain('常用');
+        toggle();
+        expect(panel().style.display).toBe('none');
+        toggle();
+        expect(panel().style.display).toBe('flex');
+        expect(textarea().value).toBe('你好');
+    });
+
+    it('keeps voice and text together while preserving the old emoji last-child hook', () => {
+        const onToggleVoice = vi.fn();
+        renderInput({ onToggleVoice });
+        const wrap = container.querySelector('.sully-chat-input-wrap')!;
+        const voice = container.querySelector<HTMLButtonElement>('.sully-chat-voice-button')!;
+        const emoji = container.querySelector<HTMLButtonElement>('.sully-chat-emoji-button')!;
+        expect(voice.parentElement).toBe(textarea().parentElement);
+        expect(textarea().parentElement).toBe(wrap);
+        expect(wrap.querySelector(':scope > button:last-child')).toBe(emoji);
+        act(() => voice.click());
+        expect(onToggleVoice).toHaveBeenCalledOnce();
+        act(() => emoji.click());
+        expect(props.setShowPanel).toHaveBeenLastCalledWith('emojis');
+        renderInput({ compactHome: true });
+        expect(container.querySelector('.sully-chat-voice-button')).toBeNull();
+        expect(textarea().parentElement).toBe(wrap);
+    });
+
+    it('keeps voice last on the final private menu page and restores the old input row in menu-only mode', () => {
+        const onToggleVoice = vi.fn();
+        renderInput({ showPanel:'actions', onToggleVoice });
+        const originalInput = textarea();
+        const inline = container.querySelector<HTMLButtonElement>('.sully-chat-voice-button')!;
+        const pages = container.querySelectorAll<HTMLElement>('.sully-chat-action-page');
+        const lastPage = pages[pages.length - 1];
+        const tile = lastPage.lastElementChild as HTMLButtonElement;
+        expect(tile.textContent).toBe('发语音');
+        expect(tile.getAttribute('aria-haspopup')).toBe('dialog');
+        expect(container.querySelectorAll('.sully-chat-action-voice')).toHaveLength(1);
+        act(() => inline.click());
+        expect(onToggleVoice).toHaveBeenCalledTimes(1);
+
+        renderInput({ voiceInMenuOnly:true });
+        expect(container.querySelector('.sully-chat-voice-button')).toBeNull();
+        expect(textarea()).toBe(originalInput);
+        expect(textarea().value).toBe('你好');
+        const emoji = container.querySelector<HTMLButtonElement>('.sully-chat-input-wrap > textarea + button:last-child')!;
+        expect(emoji.getAttribute('aria-label')).toBe('表情包面板');
+        act(() => container.querySelector<HTMLButtonElement>(`[aria-label="第 ${pages.length} 页"]`)!.click());
+        expect(lastPage.classList.contains('hidden')).toBe(false);
+        act(() => tile.click());
+        expect(onToggleVoice).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(container.querySelector('.sully-chat-actions-button'));
+        expect(props.setInput).not.toHaveBeenCalled();
+
+        renderInput({ voiceInMenuOnly:false });
+        expect(container.querySelector('.sully-chat-voice-button')).not.toBeNull();
+        renderInput({ compactHome:true });
+        expect(container.querySelector('.sully-chat-action-voice')).toBeNull();
+        renderInput({ compactHome:false, onToggleVoice:undefined });
+        expect(container.querySelector('.sully-chat-action-voice')).toBeNull();
+    });
+
     it.each([false, true])('closes the toolbar on an outside touch regardless of auto reply (%s) and keyboard focus', autoReplyEnabled => {
         renderInput({ showPanel: 'actions', autoReplyEnabled });
         pointerdown(container);
@@ -197,22 +275,36 @@ describe('private chat input controls', () => {
         const onChange = vi.fn();
         act(() => root.render(React.createElement(ChatInputSettings, { value: loadChatInputPreferences(), onChange })));
         const boxes = container.querySelectorAll<HTMLButtonElement>('button[role="switch"]');
-        expect(Array.from(boxes, box => box.getAttribute('aria-checked') === 'true')).toEqual([false, true, false, false, true, true]);
+        expect(Array.from(boxes, box => box.getAttribute('aria-checked') === 'true')).toEqual([false, true, false, false, false, true, true]);
         const help = container.querySelector<HTMLButtonElement>('button[aria-label="发送按钮代替生成按钮说明"]')!;
         act(() => help.click());
         expect(help.getAttribute('aria-expanded')).toBe('true');
         expect(container.querySelector<HTMLParagraphElement>('#chat-input-help-sendButtonGenerates')!.hidden).toBe(false);
         expect(onChange).not.toHaveBeenCalled();
         act(() => boxes[0].click());
-        expect(onChange).toHaveBeenCalledWith({ sendButtonGenerates: true, enterToSend: true, autoReply: false, emojiSuggestions: false, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
+        expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_CHAT_INPUT_PREFERENCES, sendButtonGenerates: true });
+    });
+
+    it('offers the menu-only voice setting in private chat and keeps it across a group settings save', () => {
+        const olderGroupDraft = loadChatInputPreferences();
+        act(() => root.render(React.createElement(ChatInputSettings, { value: olderGroupDraft, onChange: saveChatInputPreferences })));
+        const selector = '[role="switch"][aria-label="语音键只放在＋里"]';
+        act(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+        expect(loadChatInputPreferences().voiceInMenuOnly).toBe(true);
+        act(() => root.render(React.createElement(ChatInputSettings, { value: olderGroupDraft, scope: 'group', onChange: vi.fn() })));
+        expect(container.querySelector(selector)).toBeNull();
+        saveGroupChatInputPreferences({ ...olderGroupDraft, autoReply: true });
+        expect(loadChatInputPreferences()).toMatchObject({ autoReply: true, voiceInMenuOnly: true });
     });
 
     it('persists global preferences and falls back safely for old or broken storage', () => {
-        saveChatInputPreferences({ sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
-        expect(loadChatInputPreferences()).toEqual({ sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
-        for (const raw of ['{broken', 'null', '{}', '{"sendButtonGenerates":"true","enterToSend":null,"emojiSuggestions":"true"}']) {
+        const prefs = { ...DEFAULT_CHAT_INPUT_PREFERENCES, sendButtonGenerates: true, enterToSend: false, autoReply: true, emojiSuggestions: true, voiceInMenuOnly: true };
+        saveChatInputPreferences(prefs);
+        expect(loadChatInputPreferences()).toEqual(prefs);
+        for (const raw of ['{broken', 'null', '{}', '{"sendButtonGenerates":"true","enterToSend":null,"emojiSuggestions":"true","voiceInMenuOnly":"true"}']) {
             localStorage.setItem(CHAT_INPUT_PREFERENCES_KEY, raw);
-            expect(loadChatInputPreferences()).toEqual({ sendButtonGenerates: false, enterToSend: true, autoReply: false, emojiSuggestions: false, linkCards: true, xhsCards: true, linkCardNoticeSeen: false, xhsCardNoticeSeen: false });
+            expect(loadChatInputPreferences()).toEqual(DEFAULT_CHAT_INPUT_PREFERENCES);
+            expect(loadChatInputPreferences().voiceInMenuOnly).toBe(false);
         }
     });
 
@@ -262,7 +354,7 @@ describe('private chat input controls', () => {
         expect(container.querySelector('[aria-label="发送表情：抱抱"]')).not.toBeNull();
     });
 
-    it('sends a chosen sticker once, keeps the draft and focus, and dismisses that query', () => {
+    it('sends a chosen sticker once, clears the keyword and keeps focus', () => {
         const hug = { name: '抱抱', url: 'hug.png' };
         renderInput({ input: '抱', emojiSuggestionsEnabled: true, emojis: [hug], sendButtonGenerates: true });
         act(() => textarea().focus());
@@ -274,12 +366,8 @@ describe('private chat input controls', () => {
         expect(props.onPanelAction).toHaveBeenCalledWith('send-emoji', hug);
         expect(props.onSend).not.toHaveBeenCalled();
         expect(props.onGenerate).not.toHaveBeenCalled();
-        expect(props.setInput).not.toHaveBeenCalled();
-        expect(textarea().value).toBe('抱');
+        expect(props.setInput).toHaveBeenCalledWith('');
         expect(document.activeElement).toBe(textarea());
-        expect(container.querySelector('[aria-label="表情包联想"]')).toBeNull();
-        renderInput({ input: '抱抱' });
-        expect(container.querySelector('[aria-label="发送表情：抱抱"]')).not.toBeNull();
     });
 
     it('starts settings sections collapsed and preserves an unsaved choice across toggles', () => {
@@ -328,11 +416,13 @@ describe('private chat input controls', () => {
         pointerdown(container);
         const fileInput = container.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]')!;
         expect(fileInput).not.toBeNull();
+        expect(fileInput.multiple).toBe(true);
+        Object.assign(URL, { createObjectURL: vi.fn((file: File) => `blob:${file.name}`), revokeObjectURL: vi.fn() });
         const photo = new File(['jpeg-bytes'], 'photo.jpg', { type: 'image/jpeg' });
         Object.defineProperty(fileInput, 'files', { configurable: true, value: [photo] });
         act(() => { fileInput.dispatchEvent(new Event('change', { bubbles: true })); });
         const preview = document.querySelector('[aria-label="发送相册图片"]')!;
-        expect(preview.textContent).toContain(photo.name);
+        expect(preview.querySelector('img')?.getAttribute('src')).toBe('blob:photo.jpg');
         act(() => Array.from(preview.querySelectorAll('button')).find(button => button.textContent === '发送')!.click());
         expect(props.onImageSelect).toHaveBeenCalledWith(photo, false);
     });

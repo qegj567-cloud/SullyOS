@@ -14,6 +14,8 @@
 | 装扮 / 美化浮动面板 | `<BeautyConfirmDialog />` | [`components/share/BeautyConfirmDialog.tsx`](../components/share/BeautyConfirmDialog.tsx) 使用原生 `<dialog>.showModal()` 进入浏览器顶层（Top Layer），可直接越过面板 `transform` 与最高 `z-index`（如手账外观编辑器）。外观与 `ConfirmDialog` 一致：两者共用 [`ConfirmDialog.tsx`](../components/os/ConfirmDialog.tsx) 导出的 `ConfirmDialogCard` 与按钮样式，`danger` 走红色警示档，其余走主题色档。 |
 | 紧凑工具条 / `.friend-feed` / 独立 JS 模块 | 行内两步确认或原生 `<dialog>.showModal()` | 在小浮层、底部动作条、受独立按钮样式重置影响的页面（`.friend-feed`）以及原生 DOM 面板（如 `apps/room3d/editor.js` 的 `confirmWithDialog`、`petSystem.js`）中使用，避免全屏遮罩冲突。 |
 
+聊天装扮收藏的删除用 `<BeautyConfirmDialog>` 确认；摘下头像框在分类按钮旁原地确认，说明影响的角色和部件。
+
 ## 二、必须加二次确认的范围
 
 1. **删除与清空**：单条/批量删除消息、帖子、动态、日记、计划、预设、世界书、记忆、主题美化、自制素材、本地/云端数据、联系人和分身账号等。

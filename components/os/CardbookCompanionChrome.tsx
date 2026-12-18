@@ -3,8 +3,10 @@ import { HandTap, Sparkle, TShirt } from '@phosphor-icons/react';
 import { Icons } from '../../constants';
 import { AppID, type CharacterProfile, type ScheduleSlot } from '../../types';
 import './CardbookCompanionChrome.css';
+import type { FrameShortcut } from './CompanionHome';
 
 type CardbookCompanionChromeProps = {
+  shortcut: FrameShortcut;
   character: CharacterProfile;
   currentScheduleSlot: ScheduleSlot | null;
   dayProgress: number;
@@ -16,6 +18,7 @@ type CardbookCompanionChromeProps = {
 };
 
 const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
+  shortcut,
   character,
   currentScheduleSlot,
   dayProgress,
@@ -29,16 +32,16 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
     .format(new Date())
     .replace('/', ' · ');
   const tools = [
-    { id: 'appearance', label: '外观', en: 'APPEARANCE', Icon: Icons.Appearance, action: () => openApp(AppID.Appearance) },
+    { id: 'appearance', label: '外观', en: 'APPEARANCE', Icon: Icons.Appearance, action: AppID.Appearance },
     { id: 'touch', label: '触摸', en: 'TOUCH', Icon: HandTap, action: openTouchSettings },
     { id: 'wardrobe', label: '衣橱', en: 'WARDROBE', Icon: TShirt, action: openWardrobe, testId: 'companion-cardbook-wardrobe-button' },
   ];
   const nav = [
-    { id: AppID.Chat, label: '对话', Icon: Icons.Chat, action: () => openApp(AppID.Chat) },
-    { id: AppID.Date, label: '见面', Icon: Icons.Date, action: () => openApp(AppID.Date) },
-    { id: 'all', label: '星章', Icon: Sparkle, action: openAllApps, primary: true },
-    { id: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments, action: () => openApp(AppID.SpecialMoments) },
-    { id: AppID.Settings, label: '设置', Icon: Icons.Settings, action: () => openApp(AppID.Settings) },
+    { id: AppID.Chat, label: '对话', Icon: Icons.Chat },
+    { id: AppID.Date, label: '见面', Icon: Icons.Date },
+    { id: 'all' as const, label: '星章', Icon: Sparkle, primary: true },
+    { id: AppID.SpecialMoments, label: '时光', Icon: Icons.SpecialMoments },
+    { id: AppID.Settings, label: '设置', Icon: Icons.Settings },
   ];
 
   return (
@@ -59,14 +62,15 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
       </div>
 
       <aside className="cardbook-tools pointer-events-auto" aria-label="收藏册工具">
-        {tools.map(({ id, label, en, Icon, action, testId }, index) => (
-          <button key={id} type="button" onClick={action} data-testid={testId} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
+        {tools.map(({ id, label, en, Icon, action, testId }, index) => {
+          const item = shortcut('rail', action, label, <Icon weight="bold" />, en);
+          return <button key={id} {...item.props} data-testid={testId} data-companion-wardrobe-trigger={id === 'wardrobe' ? 'true' : undefined}>
             <span>0{index + 1}</span>
-            <Icon weight="bold" />
-            <strong>{label}</strong>
-            <small>{en}</small>
-          </button>
-        ))}
+            {item.icon}
+            <strong>{item.label}</strong>
+            <small>{item.detail}</small>
+          </button>;
+        })}
       </aside>
 
       <div className="cardbook-chapter" aria-hidden>
@@ -80,13 +84,14 @@ const CardbookCompanionChrome: React.FC<CardbookCompanionChromeProps> = ({
         <Sparkle weight="fill" />
       </button>
 
-      <nav className="cardbook-dock pointer-events-auto" aria-label="星愿卡册导航">
-        {nav.map(({ id, label, Icon, action, primary }) => (
-          <button key={id} type="button" onClick={action} className={primary ? 'is-primary' : ''} aria-label={primary ? '打开全部功能' : label}>
-            <span><Icon weight={primary ? 'fill' : 'regular'} /></span>
-            <small>{label}</small>
-          </button>
-        ))}
+      <nav data-pet-ledge="" className="cardbook-dock pointer-events-auto" aria-label="星愿卡册导航">
+        {nav.map(({ id, label, Icon, primary }) => {
+          const item = shortcut('dock', id === 'all' ? openAllApps : id, label, <Icon weight={primary ? 'fill' : 'regular'} />);
+          return <button key={id} {...item.props} className={primary ? 'is-primary' : ''} aria-label={primary ? '打开全部功能' : item.label}>
+            <span>{item.icon}</span>
+            <small>{item.label}</small>
+          </button>;
+        })}
       </nav>
     </div>
   );

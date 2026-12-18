@@ -1,5 +1,6 @@
 import type { EmbeddingConfig, MemoryNode, RemoteVectorConfig } from './memoryPalace/types';
-import { MemoryLinkDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
+import { MemoryNodeDB } from './memoryPalace/db';
+import { deleteMemoryNode } from './memoryPalace/deleteMemoryNode';
 import { updateStoredMemoryNode } from './memoryPalace/vectorStore';
 import { deleteVector as deleteRemoteVector } from './memoryPalace/supabaseVector';
 import { storyTheaterThreadId } from './storyTheater';
@@ -43,12 +44,8 @@ export async function deleteStoryVectorMemory(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<{ remoteDeleted: boolean | null }> {
     assertStoryPartition(entryId, await MemoryNodeDB.getById(nodeId));
-    const links = await MemoryLinkDB.getByNodeId(nodeId);
-    await Promise.all([
-        ...links.map(link => MemoryLinkDB.delete(link.id)),
-        MemoryVectorDB.delete(nodeId),
-        MemoryNodeDB.delete(nodeId),
-    ]);
+    // 云端向量这里要等结果回报给界面，所以不交给 deleteMemoryNode 代发
+    await deleteMemoryNode(nodeId);
 
     if (!remoteVectorConfig?.enabled || !remoteVectorConfig.initialized) {
         return { remoteDeleted: null };

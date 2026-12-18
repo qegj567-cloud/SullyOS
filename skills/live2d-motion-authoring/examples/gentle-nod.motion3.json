@@ -1,0 +1,17 @@
+{
+  "Version": 3,
+  "Meta": {
+    "Duration": 1.2, "Fps": 30, "Loop": false, "AreBeziersRestricted": true,
+    "FadeInTime": 0.06, "FadeOutTime": 0.1,
+    "CurveCount": 3, "TotalSegmentCount": 28, "TotalPointCount": 31,
+    "UserDataCount": 0, "TotalUserDataSize": 0
+  },
+  "Curves": [
+    {"Target": "Parameter", "Id": "ParamAngleY",
+     "Segments": [0, 0,  0, 0.12, 0.4,  0, 0.2, 1.8,  0, 0.24, 1.8,  0, 0.32, -0.6,  0, 0.42, -6.6,  0, 0.48, -8.4,  0, 0.54, -8.4,  0, 0.63, -6.3,  0, 0.78, -1.2,  0, 0.88, 0.6,  0, 1.02, 0.15,  0, 1.2, 0]},
+    {"Target": "Parameter", "Id": "ParamBrowLY",
+     "Segments": [0, 0,  0, 0.06, 0.02,  0, 0.15, 0.18,  0, 0.22, 0.23,  0, 0.32, 0.23,  0, 0.46, 0.11,  0, 0.58, 0.02,  0, 0.7, 0,  0, 1.2, 0]},
+    {"Target": "Parameter", "Id": "ParamBrowRY",
+     "Segments": [0, 0,  0, 0.06, 0.02,  0, 0.15, 0.18,  0, 0.22, 0.23,  0, 0.32, 0.23,  0, 0.46, 0.11,  0, 0.58, 0.02,  0, 0.7, 0,  0, 1.2, 0]}
+  ]
+}

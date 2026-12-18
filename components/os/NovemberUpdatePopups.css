@@ -14,7 +14,7 @@
     text-align: left;
     animation: november-notice-enter 180ms ease-out;
 }
-.november-notice::backdrop { background: #232b3a80; backdrop-filter: blur(5px); }
+.november-notice::backdrop { background: #232b3a99; }
 .november-notice.november-notice--support { border-radius:12px; border-color:#4b4055; background:#19171f; color:#faf4fa; }
 .november-notice--support .november-notice-layout { max-height:calc(var(--dialog-height) - 2px); }
 .november-notice--support .november-notice-close { width:44px; height:44px; color:#e8d9e7; }

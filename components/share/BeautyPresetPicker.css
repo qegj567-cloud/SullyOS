@@ -10,9 +10,9 @@
 .beauty-preset-dialog button{font:inherit;cursor:pointer;border:0}
 .beauty-preset-dialog header button{width:40px;height:40px;border-radius:50%;background:#eee;font-size:24px;color:#444}
 .beauty-preset-dialog .beauty-preset-search{margin:0 20px 12px;width:calc(100% - 40px);box-sizing:border-box;padding:12px 14px;border:1px solid #e8e8e8;border-radius:10px;background:white;color:#222;font-size:14px;flex-shrink:0}
-.beauty-preset-dialog nav{display:flex;gap:20px;overflow-x:auto;padding:0 20px;flex-shrink:0;border-bottom:1px solid #e9e9e9}
-.beauty-preset-dialog nav button{flex-shrink:0;padding:12px 0;background:transparent;border-radius:0;color:#777;font-size:14px;border-bottom:3px solid transparent}
-.beauty-preset-dialog nav button[aria-pressed=true]{color:#171717;border-bottom-color:#171717;font-weight:600}
+.beauty-preset-dialog .beauty-preset-categories{display:flex;gap:20px;overflow-x:auto;padding:0 20px;border-bottom:1px solid #e9e9e9}
+.beauty-preset-dialog .beauty-preset-categories button{flex-shrink:0;padding:12px 0;background:transparent;border-radius:0;color:#777;font-size:14px;border-bottom:3px solid transparent}
+.beauty-preset-dialog .beauty-preset-categories button[aria-pressed=true]{color:#171717;border-bottom-color:#171717;font-weight:600}
 .beauty-preset-results{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px}
 .beauty-preset-count{font-size:11px;color:#888;margin:14px 0 6px}
 .beauty-preset-dialog .beauty-preset-row{display:flex;align-items:center;gap:12px;width:100%;padding:15px 0;text-align:left;background:transparent;color:#222;border-bottom:1px solid #ebebeb;border-radius:0}
@@ -28,9 +28,9 @@
 .beauty-preset-dialog button:focus-visible{outline:2px solid #777;outline-offset:2px}
 /* Keep the surrounding submission form's segmented-control styles out of this dialog. */
 .beauty-share-panel .beauty-preset-dialog,.beauty-preset-dialog *{box-sizing:border-box}
-.beauty-share-panel .beauty-preset-dialog nav{display:flex;flex-wrap:nowrap;gap:20px;margin:0;padding:0 20px;border-radius:0;background:transparent;box-shadow:none;min-width:0}
-.beauty-share-panel .beauty-preset-dialog nav button{margin:0;padding:12px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#777;box-shadow:none;min-width:max-content;font-size:14px;transform:none}
-.beauty-share-panel .beauty-preset-dialog nav button[aria-pressed=true]{background:transparent;color:#171717;box-shadow:none;border-bottom-color:#171717;font-weight:600}
+.beauty-share-panel .beauty-preset-dialog .beauty-preset-categories{display:flex;flex-wrap:nowrap;gap:20px;margin:0;padding:0 20px;border-radius:0;background:transparent;box-shadow:none;min-width:0}
+.beauty-share-panel .beauty-preset-dialog .beauty-preset-categories button{margin:0;padding:12px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#777;box-shadow:none;min-width:max-content;font-size:14px;transform:none}
+.beauty-share-panel .beauty-preset-dialog .beauty-preset-categories button[aria-pressed=true]{background:transparent;color:#171717;box-shadow:none;border-bottom-color:#171717;font-weight:600}
 .beauty-share-panel .beauty-preset-dialog input.beauty-preset-search{width:calc(100% - 40px);margin:0 20px 12px;min-width:0}
 .beauty-share-panel .beauty-preset-dialog .beauty-preset-row{margin:0;max-width:100%;box-shadow:none}
 .beauty-preset-dialog .beauty-preset-results{overflow-x:hidden}

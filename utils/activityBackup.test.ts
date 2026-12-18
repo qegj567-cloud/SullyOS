@@ -7,7 +7,7 @@ import { FRIEND_FEED_KEY, parseFriendFeed, type FriendFeedState } from './friend
 import { stripBackupImages } from './backupExport';
 import { streamBackupArrayStore } from './backupStoreStreaming';
 import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip, writeBlobsToZip } from './backupBlobs';
+import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip, writeBlobsToZip } from './backupBlobs';
 import { deleteBlobRef, getBlobForRef, putImageBlob, restoreBlobRef } from './blobRef';
 import { assignHalloweenCostume, finishHalloweenDialogue, giveHalloweenCandy } from './vrWorld/kanataHalloween';
 import { addCatchToState, createFishingMarketState, readFishingMarketState, rollFishingCatch, saveFishingMarketState } from './vrWorld/fishingMarket';
@@ -31,6 +31,27 @@ async function clearAssets() {
     });
 }
 beforeEach(async () => { await clearAssets(); localStorage.clear(); });
+
+it('restores closet designs from text and attaches media only to the matching saved design', async () => {
+    const uuid = '65630c8c-85b1-488a-b644-15c16133e141';
+    const item = {id: 'vector_closet_v1_' + uuid, data: JSON.stringify({name:'银灰短裙',figure:{clothes:{bottom:'cloth-28'}}})};
+    const image = {id:'vector_closet_image_v1_' + uuid + '_cloth-28:whole',data:'data:image/png;base64,eA=='};
+    const missing = {...image,id:image.id.replace('65630c8c','75630c8c')};
+    expect(exportActivityTextAsset(image)).toBeUndefined();
+    const text = await archive({collaborationBackupMode:'text_only',activityTextAssets:[exportActivityTextAsset(item)]});
+    await DB.importFullData(text as any);
+    expect(await DB.getAsset(item.id)).toBe(item.data);
+    const zip = new JSZip();
+    zip.file('assets/texture.png', new Uint8Array([120]));
+    const media = await archive({collaborationBackupMode:'media_only',assets:[{...image,data:'assets/texture.png'},missing]}, zip);
+    const loaded = await JSZip.loadAsync(await zip.generateAsync({type:'uint8array'}));
+    await DB.importFullData(media as any, {
+        beforeWrite: root => restoreAssetFilesInPlace(loaded, root, {skipDamaged: read => read()}),
+    });
+    expect(await DB.getAsset(item.id)).toBe(item.data);
+    expect(await DB.getAsset(image.id)).toBe(image.data);
+    expect(await DB.getAsset(missing.id)).toBeFalsy();
+});
 
 async function archive(data: Record<string, unknown>, zip = new JSZip(), prewrittenStores = {}) {
     const refs = new Set<string>();
@@ -87,7 +108,9 @@ describe('October release: Settings backup categories', () => {
     it('media ZIP restores Bibi image bytes without overwriting newer posts, comments, API or home records', async () => {
         const pixels = new Uint8Array([137,80,78,71]);
         const token = await putImageBlob(new Blob([pixels],{type:'image/png'}));
-        const restored = await archive({collaborationBackupMode:'media_only',assets:[{id:'media-test',data:'new-image'}],friendFeedMedia:collectFriendFeedMedia(feed(token))});
+        const original = feed(token);
+        original.posts[0].images![0].visionDescription = '一把红伞';
+        const restored = await archive({collaborationBackupMode:'media_only',assets:[{id:'media-test',data:'new-image'}],friendFeedMedia:collectFriendFeedMedia(original)});
         const current = stripBackupImages(feed()) as FriendFeedState;
         current.posts[0].text='导出之后改过的正文';
         current.posts[0].comments=[{id:'reply',authorId:'user',authorName:'我',text:'后来写的评论',createdAt:124}];
@@ -98,7 +121,7 @@ describe('October release: Settings backup categories', () => {
         await DB.saveAsset('friend_feed_api','keep-api');
         await DB.saveAsset('unrelated-setting','keep-setting');
         await DB.importFullData(restored as any);
-        expect(await currentFeed()).toEqual({...current,posts:[{...current.posts[0],images:[{url:token,thumbnail:token}]},current.posts[1]]});
+        expect(await currentFeed()).toEqual({...current,posts:[{...current.posts[0],images:[{url:token,thumbnail:token,visionDescription:'一把红伞'}]},current.posts[1]]});
         for(const [key,value] of [['home_visits_v1','keep-visits'],['home_secrets_v1_char','keep-secrets'],['friend_feed_api','keep-api'],['unrelated-setting','keep-setting']]) expect(await DB.getAsset(key)).toBe(value);
         expect(await DB.getAsset('media-test')).toBe('new-image');
         expect(new Uint8Array(await (await getBlobForRef(token))!.arrayBuffer())).toEqual(pixels);

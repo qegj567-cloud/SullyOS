@@ -31,8 +31,18 @@ describe('查手机对话保存与备份', () => {
         expect(live.records[0].detail).toBe(result.detail);
     });
 
+    it('角色可更新自己的备注名，生成期间改名或手工锁定时保留最新值', () => {
+        const before = applyRealConversationToPhoneState(undefined, { ...result, newIdentity: '邻居' }).phoneState;
+        const rename = { ...result, previousIdentity: '邻居', newIdentity: '队友' };
+        expect(applyRealConversationToPhoneState(before, rename).phoneState.contacts![0].identity).toBe('队友');
+        for (const patch of [{ identity: '学姐' }, { identityManual: true }]) {
+            const contact = { ...before.contacts![0], ...patch };
+            expect(applyRealConversationToPhoneState({ ...before, contacts: [contact] }, rename).phoneState.contacts![0].identity).toBe(contact.identity);
+        }
+    });
+
     it.each(['full', 'text_only'] as const)('%s：完整原文、真实/NPC 联系人和话题盒随分片 ZIP 恢复', async mode => {
-        const phoneState = applyRealConversationToPhoneState(undefined, result).phoneState;
+        const phoneState = applyRealConversationToPhoneState(undefined, { ...result, newIdentity: '队友' }).phoneState;
         phoneState.sendToChat = false; // 不依赖主聊天里的 phone_card 副本
         phoneState.contacts = upsertContact(phoneState.contacts!, { name: '丙', kind: 'npc' });
         phoneState.contacts[0].topicBox = [{ id: 'topic', text: '归档总结', createdAt: 1, span: 100 }];

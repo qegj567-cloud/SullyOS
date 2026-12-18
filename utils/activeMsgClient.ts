@@ -1121,11 +1121,12 @@ const formatHistoryLine =(role: string, content: any, char: CharacterProfile, us
 };
 
 /**
- * 召回正文里的「（今天）」「（距今约 3 天）」「（剩余 2 天）」按召回那一刻算，模板到点才渲染，
- * 隔夜触发就会把昨天的事说成今天。只去掉这层相对距离，绝对日期保留——
- * 到点由 worker 填当前时间，角色自己能算出隔了多久。格式见 formatMemoryDateWithDistance。
+ * 召回正文里的「（今天）」「（距今约 3 天）」「（距今约1～3天）」「（剩余 2 天）」按召回那一刻算，模板到点才渲染，
+ * 隔夜触发就会把昨天的事说成今天。只去掉这层相对距离，绝对日期及日期范围保留——
+ * 到点由 worker 填当前时间，角色自己能算出隔了多久。格式见 formatMemoryDateWithDistance / formatMemoryDateRange。
  */
 const stripRecallDayDistance = (text: string): string => text
+  .replace(/(\d{4}年\d{1,2}月\d{1,2}日至(?:\d{4}年)?(?:\d{1,2}月)?\d{1,2}日)（(?:距今约\d+～\d+天|约\d+～\d+天后|(?:今天|\d+天前)至(?:今天|\d+天后))）/g, '$1')
   .replace(/(\d{4}年\d{1,2}月\d{1,2}日)（(?:今天|距今约\d+天|约\d+天后)）/g, '$1')
   .replace(/（剩余 \d+ 天）/g, '');
 
@@ -3655,7 +3656,7 @@ export const ActiveMsgClient = {
         if (!credRow) throw new Error('主动消息 2.0 缺少可用的 API URL / Key / Model。');
         payload.credRefs = { chat: credRow.credId };
         // 到点与主生成并行的情绪评估（fire_pack.emotionEval）读这一行；判定与打包时同一个开关。
-        emotionRow = hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, char.emotionConfig?.api, apiConfig) : null;
+        emotionRow = hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, apiConfig.emotionApi, apiConfig) : null;
         if (emotionRow) payload.credRefs.emotion = emotionRow.credId;
       } else {
         payload.apiUrl = normalizeChatApiUrl(activeApi.baseUrl, activeApi.apiType);
@@ -4888,7 +4889,7 @@ export const ActiveMsgClient = {
     const credRow = buildCharChatCredRow(params.char, params.config, params.apiConfig)!;
     // 角色开着情绪评估时顺手补上 emotion 引用：任务排下之后才打开评估的，下次到点也能评估。
     const emotionRow = hasCloudEmotionEval(params.char)
-      ? buildCharEmotionCredRow(params.char.id, params.char.emotionConfig?.api, params.apiConfig)
+      ? buildCharEmotionCredRow(params.char.id, params.apiConfig.emotionApi, params.apiConfig)
       : null;
     // 引用任务不能写内联凭据；先确保主 API 行存在，再改 chat 引用。其它 purpose 原样保留。
     if (aiTaskUuids.some((uuid) => remoteByUuid.get(uuid)?.credRefs?.chat)) {

@@ -117,7 +117,7 @@
   box-shadow:0 6px 14px rgba(72,82,72,.08);
 }
 .otome-stage-toolbar button { position:relative; display:flex; align-items:center; gap:.8vw; padding:1.15vh 1.7vw; }
-.otome-stage-toolbar svg { width:clamp(12px,2.5vw,18px); height:clamp(12px,2.5vw,18px); }
+.otome-stage-toolbar :is(svg,img.home-shortcut-icon) { width:clamp(12px,2.5vw,18px); height:clamp(12px,2.5vw,18px); }
 .otome-stage-toolbar span { font:700 clamp(8px,1.42vw,11px)/1 sans-serif; letter-spacing:.07em; }
 .otome-stage-toolbar > i { width:1px; align-self:stretch; background:rgba(118,159,145,.3); }
 
@@ -136,7 +136,7 @@
 .otome-bookmark-rail button:nth-child(even) { width:100%; border-left-color:var(--otome-berry); }
 .otome-bookmark-rail button:active { transform:translateX(-5px); }
 .otome-bookmark-index { color:#b49a70; font:italic 500 clamp(8px,1.45vw,11px)/1 Georgia,serif; }
-.otome-bookmark-rail svg { width:58%; height:auto; justify-self:center; }
+.otome-bookmark-rail :is(svg,img.home-shortcut-icon) { width:58%; height:auto; justify-self:center; }
 .otome-bookmark-copy { min-width:0; display:flex; flex-direction:column; align-items:flex-start; text-align:left; }
 .otome-bookmark-copy small { color:#9a8870; font:700 clamp(6px,1.12vw,9px)/1 Arial,sans-serif; letter-spacing:.13em; }
 .otome-bookmark-copy strong { margin-top:7%; font-size:clamp(10px,1.72vw,13px); line-height:1; letter-spacing:.1em; }
@@ -164,7 +164,7 @@
 .otome-book-dock::before { content:""; position:absolute; left:4.5%; right:18%; top:0; height:3px; background:linear-gradient(90deg,var(--otome-sage),var(--otome-berry)); }
 .otome-book-dock-items { width:82%; display:grid; grid-template-columns:repeat(4,1fr); }
 .otome-book-dock-items button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.7vh; border-right:1px solid rgba(185,154,95,.19); }
-.otome-book-dock-items svg { width:clamp(17px,3.8vw,28px); height:clamp(17px,3.8vw,28px); }
+.otome-book-dock-items :is(svg,img.home-shortcut-icon) { width:clamp(17px,3.8vw,28px); height:clamp(17px,3.8vw,28px); }
 .otome-book-dock-items span,.otome-menu-pearl span { font:700 clamp(8px,1.5vw,12px)/1 sans-serif; letter-spacing:.08em; }
 .otome-book-dock-items button::after { content:""; position:absolute; left:34%; right:34%; bottom:15%; height:2px; scale:0 1; background:var(--otome-berry); transition:scale 180ms ease; }
 .otome-book-dock-items .is-active { color:var(--otome-berry); }

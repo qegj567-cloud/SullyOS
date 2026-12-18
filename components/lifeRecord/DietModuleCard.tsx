@@ -23,7 +23,7 @@ const compressMealPhoto = (file: File) => processImageToBlob(file, {
     maxWidth: 960, quality: 0.7, forceJpeg: true, flattenGif: true,
 });
 
-const MEAL_SLOTS = [
+export const MEAL_SLOTS = [
     { key: 'breakfast', label: '晨食 · 早' },
     { key: 'lunch', label: '午膳 · 午' },
     { key: 'dinner', label: '暮食 · 晚' },
@@ -39,6 +39,7 @@ export interface DietModuleCardProps {
     apiConfig: APIConfig;
     onSaveSettings: (patch: Partial<LifeRecordSettings>) => Promise<void>;
     onAddMeal: (payload: Record<string, any>, photoRef?: string) => Promise<void>;
+    onEditRecord: (rec: LifeRecord) => void;
     onDeleteRecord: (rec: LifeRecord) => Promise<void>;
     addToast: (msg: string, type: 'info' | 'success' | 'error') => void;
 }
@@ -50,6 +51,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
     apiConfig,
     onSaveSettings,
     onAddMeal,
+    onEditRecord,
     onDeleteRecord,
     addToast,
 }) => {
@@ -574,6 +576,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                                 >
                                                     +常吃
                                                 </button>
+                                                <button type="button" onClick={() => onEditRecord(rec)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                                 <button
                                                     type="button"
                                                     onClick={() => onDeleteRecord(rec)}

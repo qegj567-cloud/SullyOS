@@ -89,6 +89,15 @@ it.each(['11 号在吗？', 'I can find 11 things.', '说明里写了 find11 这
     } finally { save.mockRestore(); }
 });
 
+// 超出单次资料字数上限的功能区既不会先取，也补查不到；手册里写太长时要拆成几个三级标题。
+it('keeps every handbook area within the lookup budget so each one can be read', () => {
+    const { prepare } = buildHelpDeskKnowledge([], []);
+    const unreadable = helpDeskCatalog.flatMap(page => page.areas
+        .filter(area => prepare([]).lookup([area.id]).titles.length !== 1)
+        .map(area => page.title + ' · ' + area.label));
+    expect(unreadable).toEqual([]);
+});
+
 it('can retrieve operations for each registered app and keep a short follow-up on topic', () => {
     const lookup = buildHelpDeskKnowledge([], []);
     for (const app of INSTALLED_APPS) {
@@ -113,8 +122,9 @@ it('keeps the saved Message topic and omits unreleased apps from selectable and 
         expect(isAvailableHelpScope(scope)).toBe(false);
         const reading = lookup.prepare([{ role: 'user', content: topic + '在哪开？' }], scope);
         expect(reading.prompt).toContain('当前咨询：自动找入口');
-        expect(reading.prompt).not.toMatch(/手账|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
-        expect(reading.lookup(allIds.slice(-2)).prompt).not.toContain(topic);
+        // 存钱罐排版按钮「手账斜贴」是已上线的界面名，不算泄露未上线的手账 App
+        expect(reading.prompt).not.toMatch(/手账(?!斜贴)|QQ\s*桥|模拟浏览器|NapCat|Brave 真实搜索/i);
+        expect(reading.lookup(allIds.slice(-2)).prompt).not.toMatch(topic === '手账' ? /手账(?!斜贴)/ : new RegExp(topic));
     }
 });
 
@@ -123,7 +133,7 @@ it.each([
     ['明明聊过，那个月的小眼睛关掉还有月度总结吗', '记忆宫殿', '月度精炼常驻'],
     ['收藏一整段对话，原话删了还能翻吗', 'Message', '仍能读快照'],
     ['通话挂起和重新拨号有什么区别', '电话', '再拨号会新开一通'],
-    ['为什么群员按顺序发言，后面的人知道前面说了啥吗', '群聊', '后面的人能接上本轮前面的发言'],
+    ['为什么群员按顺序发言，后面的人知道前面说了啥吗', '群聊', '成员同时各写一份草稿'],
     ['怎么换房间中央小人的立绘', '小小窝', '透明立绘'],
     ['用 TA 的手机活一次，怎么继续上次的进度', '查手机', '生成即归档'],
     ['怎么把微博关注流刷到更早的帖子', '哔哔', '加载更多'],
@@ -139,6 +149,8 @@ it.each([
     ['歌词已经写完了，怎么变成音频放到音乐专辑', '写歌', '成功后自动加入音乐 App'],
     ['移除书籍分类会把书和批注一起删了吗', '彼方', '书移回未分类、批注保留'],
     ['已经完成的待办没看到监督人的评价', '时光契约', '点角色气泡才会请求见证'],
+    ['生活记录里怎么把早餐午餐拆成两餐', '生活记录', '保存两餐'],
+    ['锻炼如何把运动打卡计入周目标', '生活记录', '存为固定项目'],
     ['生理期开始日期记错了怎么更正', '生活记录', '更正生理期记录'],
     ['在生活记录选明天为什么不能打卡', '生活记录', '到当天才能填写'],
     ['调插入深度，为什么关键词还是没触发', '世界书', '不会增加关键词扫描范围'],
@@ -157,6 +169,7 @@ it.each([
     ['不想让他知道我家在哪，怎么把家隐藏起来', '实时感知', '把当前位置设为隐藏地点'],
     ['怎么让某一个角色换模型', '神经链接', '为角色使用独立 API'],
     ['自动回复的开关在哪', 'Message', '发完后自动生成回复'],
+    ['私聊怎么把语音键只放在＋里', 'Message', '＋ → 设置 → 输入与发送'],
     ['同一个 API 地址怎么复制预设换模型', '设置', '沿用已有预设'],
     ['表情包都裂了，在哪刷新清掉失效的？', 'Message', '点「一键清理」再次确认'],
     ['我想给一个角色分配专属表情包，在哪开', 'Message', '「角色分配」先选角色，再勾选允许 TA 使用的分组'],

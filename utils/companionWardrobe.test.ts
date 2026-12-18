@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile } from '../types';
+import { DB } from './db';
 import {
   addCompanionModelOutfit,
   addUploadedCompanionOutfit,
@@ -7,6 +8,7 @@ import {
   listUploadedCompanionOutfits,
   removeCompanionModelOutfit,
   removeUploadedCompanionOutfit,
+  saveCompanionCustomAction,
   selectCompanionModelOutfit,
   selectUploadedCompanionOutfit,
   storeCompanionModelOutfit,
@@ -57,9 +59,39 @@ describe('companion wardrobe', () => {
     });
   });
 
+  it('保存参数动作只更新指定衣橱模型的该动作，保留该模型已保存的权限及其他调整', () => {
+    const model = live2d('second') as Extract<VideoAvatarConfig, {format: 'live2d'}>;
+    const first = live2d('first');
+    const original = { id: 'look', kind: 'params' as const, file: '', source: 'custom' as const,
+      name: '转头', permission: 'ai' as const, tags: [], params: [{ id: 'ParamAngleX', value: 15 }] };
+    model.actions = [original];
+    model.framing = { scale: 2, offsetX: .15, offsetY: -.1 };
+    const role = character({ videoAvatar: first, videoAvatarWardrobe: [model] });
+    const edit = { ...original, permission: 'blocked' as const, name: '向左看', params: [{ id: 'ParamAngleX', value: -12 }] };
+    const patch = saveCompanionCustomAction(role, model.assetId, edit);
+    expect(patch).toEqual({videoAvatarWardrobe: [{ ...model, actions: [{ ...edit, permission: 'ai' }] }]});
+    expect(saveCompanionCustomAction(role, 'removed', edit)).toEqual({});
+    expect(saveCompanionCustomAction(role, first.assetId, edit)).toEqual({ videoAvatar: {
+      ...first, actions: [{ ...edit, permission: 'manual' }],
+    } });
+  });
+
   it('rejects a different model format in the current wardrobe', () => {
     expect(() => addCompanionModelOutfit(character({ videoAvatar: live2d('l2d') }), vrm('vrm')))
       .toThrow('只能加入同类型模型');
+  });
+
+  it('commits simultaneous actions to the saved wardrobe model and reports a removed destination', async () => {
+    const role = character({ id: 'motion-owner', videoAvatar: live2d('active'), videoAvatarWardrobe: [live2d('saved')] });
+    await DB.saveCharacter(role);
+    const makeAction = (id: string) => ({ id, kind: 'params' as const, file: '', source: 'custom' as const,
+      name: id, permission: 'manual' as const, tags: [], params: [{ id: 'ParamAngleX', value: 15 }] });
+    await Promise.all(['first', 'second'].map(id => DB.saveLive2DAction(role.id, 'saved', makeAction(id))));
+    const restored = await DB.getCharacter(role.id);
+    expect(restored?.videoAvatar).toEqual(role.videoAvatar);
+    expect(restored?.videoAvatarWardrobe?.[0]).toMatchObject({ assetId: 'saved', actions: [makeAction('first'), makeAction('second')] });
+    await expect(DB.saveLive2DAction(role.id, 'removed', makeAction('lost'))).rejects.toThrow('模型已移除');
+    await expect(DB.saveLive2DAction('missing-owner', 'saved', makeAction('lost'))).rejects.toThrow('角色');
   });
 
   it('stores a newly imported wardrobe model without activating it', () => {

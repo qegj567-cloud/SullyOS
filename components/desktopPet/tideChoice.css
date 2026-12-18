@@ -1,0 +1,58 @@
+:is(.pet-raise,.pet-settings) button.sail-slot {
+    position:relative;display:grid;grid-template-columns:30px minmax(0,1fr) 12px;align-items:center;
+    gap:8px;background:var(--tide-soft);border-radius:12px;padding:10px 12px;min-height:64px;
+    font-size:13px;line-height:1.5;color:var(--tide-ink);overflow:hidden;text-align:left;border:0;
+}
+:is(.pet-raise,.pet-settings) .sail-slot>svg:first-child {width:30px;height:30px}
+.sail-slot>svg:nth-of-type(2),:is(.pet-raise,.pet-settings) .sail-slot small {color:var(--tide-muted)}
+.sail-slot span>* {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+:is(.pet-raise,.pet-settings) .sail-slot b {font-weight:600}
+.sail-slot:focus-visible,.sail-picker button:focus-visible {outline:2px solid var(--tide-accent);outline-offset:-2px}
+
+/* The same chooser opens above settings, care and the narrow floating menu. */
+.pet-c2 .sail-picker {
+    --tide-paper:#fffaf2;--tide-line:#ead9c6;--tide-tint:#c59063;
+}
+.pet-c2 [data-sail-theme="night"] .sail-picker {
+    --tide-paper:#191b38;--tide-soft:#303359;--tide-line:#373b61;
+    --tide-ink:#fff6e6;--tide-muted:#c6cbe8;--tide-accent:#ffdb9c;--tide-tint:#dcb780;
+    color-scheme:dark;
+}
+:is(.pet-raise,.pet-settings) dialog.pet-tide-sheet.sail-picker {
+    position:fixed;inset:0;margin:auto;box-sizing:border-box;
+    width:min(360px,calc(100vw - 32px));max-width:100%;max-height:80dvh;
+    padding:0;border:0;border-radius:23px;overflow:hidden;
+    background:var(--tide-paper);color:var(--tide-ink);box-shadow:0 14px 42px #11163633;
+}
+.sail-picker::backdrop {background:#10173070}
+:is(.pet-raise,.pet-settings) .sail-picker>div {
+    display:flex;flex-direction:column;max-height:80dvh;padding:0 12px 12px;box-sizing:border-box;
+    background:linear-gradient(var(--tide-soft),transparent 92px);
+}
+.sail-picker header {position:relative;display:grid;place-items:center;min-height:56px}
+.sail-picker h2 {
+    display:flex;align-items:center;gap:12px;margin:0;
+    font:700 19px/1.4 var(--tide-serif);letter-spacing:.1em;
+}
+.sail-picker h2::before,.sail-picker h2::after {
+    content:"";width:10px;height:15px;background:var(--tide-tint);
+    clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
+}
+.sail-picker header button {position:absolute;right:-4px;width:44px;height:44px;color:var(--tide-muted);display:grid;place-items:center}
+.sail-picker p {font-size:13px;line-height:1.5;color:var(--tide-muted);margin:0 6px 8px;text-align:center}
+.sail-options {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
+.sail-options button {
+    display:grid;grid-template-columns:36px minmax(0,1fr) auto 18px;align-items:center;gap:8px;
+    width:100%;min-height:54px;padding:7px 10px;text-align:left;overflow-wrap:anywhere;
+    border-radius:13px;color:var(--tide-ink);font-size:15px;font-weight:600;line-height:1.5;
+}
+.sail-options .sail-icon {display:grid;place-items:center}
+.sail-icon svg {width:32px;height:32px}
+.sail-options button>svg {grid-column:4;color:var(--tide-accent);font-size:17px}
+:is(.pet-raise,.pet-settings) .sail-options small,.sail-options .sail-tag {color:var(--tide-muted);font-size:12px;font-weight:400;display:block}
+.sail-options button[aria-current="true"] {background:var(--tide-soft);color:var(--tide-accent)}
+:is(.pet-raise,.pet-settings) .sail-options button:disabled {opacity:1;color:var(--tide-muted)}
+.sail-options button:disabled .sail-icon {opacity:.55}
+@media (hover:hover) {
+    .sail-options button:enabled:hover {background:var(--tide-soft)}
+}

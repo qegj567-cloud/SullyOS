@@ -32,6 +32,7 @@ import { PLATE_ROOMS } from './types';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
+import { describeOutputLimit } from '../outputLimit';
 import { safeParseJsonArray } from './jsonUtils';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
@@ -123,7 +124,7 @@ export interface DigestResult {
 // ─── 轮数计数 & 自动触发 ─────────────────────────────
 
 /** 每聊 N 轮自动触发一次消化（1轮 = 用户发 + AI 回复） */
-const AUTO_DIGEST_ROUNDS = 50;
+export const AUTO_DIGEST_ROUNDS = 50;
 
 /** 消化并发锁：同一角色同时只跑一个消化（链路含多次 LLM 调用，重叠=双倍烧钱+写竞态） */
 const digestionLocks = new Set<string>();
@@ -136,7 +137,8 @@ const LAST_DIGEST_KEY = (charId: string) => `mp_lastDigest_${charId}`;
 /** 获取当前已累积的轮数 */
 export function getDigestRoundCount(charId: string): number {
     try {
-        return parseInt(localStorage.getItem(ROUND_KEY(charId)) || '0', 10);
+        const rounds = Number(localStorage.getItem(ROUND_KEY(charId)));
+        return Number.isSafeInteger(rounds) && rounds >= 0 ? rounds : 0;
     } catch { return 0; }
 }
 
@@ -147,7 +149,7 @@ export function incrementDigestRound(charId: string): boolean {
     return current >= AUTO_DIGEST_ROUNDS;
 }
 
-/** 重置轮数计数器（消化完成后调用） */
+/** 手动或自动消化开始时归零，期间的新轮次留给下次。 */
 function resetDigestRounds(charId: string): void {
     try { localStorage.setItem(ROUND_KEY(charId), '0'); } catch {}
 }
@@ -378,6 +380,7 @@ ${material.recentEpisodes.length > 0 ? `
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' }
         );
@@ -736,18 +739,6 @@ async function executeActions(
 // ─── 主入口 ──────────────────────────────────────────
 
 /**
- * 运行一次认知消化循环
- *
- * 触发时机：每次封盒后由 pipeline 调用（有冷却时间控制频率）
- * 也可以在记忆宫殿 App 里手动触发（用于测试）
- *
- * @param charId 角色 ID
- * @param charName 角色名
- * @param charPersona 角色核心人设（systemPrompt + worldview 片段）
- * @param llmConfig 轻量 LLM 配置
- * @param force 保留参数兼容，已无冷却限制
- */
-/**
  * 向量化角色所有 embedded:false 的孤儿节点。
  *
  * digest 新建的 4 类节点（internalize / synthesize_user / self_insight / self_confuse）
@@ -1052,6 +1043,7 @@ ${memoryContext}
                     max_tokens: 8000,
                     stream: false,
                 }),
+                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
         );
@@ -1117,7 +1109,7 @@ ${memoryContext}
             console.log(`🎭 [PersonalityDetect] ${charName} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标：${pickedCandidate}`);
         } else {
             console.warn(`🎭 [PersonalityDetect] ${charName} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块。候选：${JSON.stringify(jsonCandidates)}，解析错误：${JSON.stringify(parseErrors)}`);
-            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${finishReason === 'length' ? '（疑似输出被截断 finish_reason=length）' : ''}`);
+            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${describeOutputLimit(data)}`);
         }
 
         {

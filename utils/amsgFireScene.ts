@@ -50,7 +50,7 @@ export interface AmsgFireScene {
    */
   schedule: RenderableSchedule | null;
   /**
-   * 意识流独白。日程自带的 flowNarrative 按小时分三档、到点现取，
+   * 意识流独白。日程自带的 flowNarrative 按角色当地的凌晨、早、午、晚到点现取，
    * 这个字段是聊天时演化出来的那一份（进化独白），有的话优先。
    */
   evolvedNarrative?: string;

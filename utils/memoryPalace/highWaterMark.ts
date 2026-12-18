@@ -16,6 +16,12 @@ function normalizeMessageId(value: unknown): number {
     return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
 }
 
+/** 仅用于只读扫描。沿用旧版数字镜像与对象镜像，不校准、不补写本地值。 */
+export async function readMemoryPalaceMirror(charId: string): Promise<number> {
+    const mirror: Partial<HighWaterMarkMirror> | number | null = await DB.getAssetRaw(MIRROR_KEY(charId));
+    return normalizeMessageId(typeof mirror === 'number' ? mirror : mirror?.msgId);
+}
+
 /** 同步读取供聊天上下文过滤使用；后台管线会再用 IndexedDB 镜像校准。 */
 export function getLocalMemoryPalaceHighWaterMark(charId: string): number {
     try {

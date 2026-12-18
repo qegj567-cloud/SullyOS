@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
 import { useBlobRefUrl } from '../../../utils/blobRef';
-import { DB } from '../../../utils/db';
-import { isChatPreviewMessage, chatPreviewText } from '../../../utils/chatMessageVisibility';
+import { resolveWidgetCharacter } from '../../../utils/launcherWidgetData';
+import { useLastChatMessage } from '../widgetData';
 import { resolveReducedGlassCardStyle, useReducedBlur } from '../../../utils/blurPolicy';
-import { AppID, type CharacterProfile } from '../../../types';
+import { AppID } from '../../../types';
 import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
 
 /**
@@ -13,48 +13,22 @@ import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
  * config.charId 指向存在的角色时固定显示它，点击先切到这个角色再打开聊天；否则跟随当前角色。
  */
 export const CharacterCardWidget = ({ config, editing, staticPreview }: LauncherWidgetProps) => {
-    const { characters, activeCharacterId, lastMsgTimestamp, isDataLoaded, unreadMessages, openApp, setActiveCharacterId } = useOS();
-    const { contentColor, acnh, paper } = useLauncherLook();
+    const { characters, activeCharacterId, isDataLoaded, unreadMessages, openApp, setActiveCharacterId } = useOS();
+    const { contentColor, acnh, paper, board } = useLauncherLook();
     const reducedBlur = useReducedBlur();
-    const pinnedChar = config.charId ? characters.find(c => c.id === config.charId) : undefined;
-    // 静态预览不跑 effect，首帧就要有内容
-    const [char, setChar] = useState<CharacterProfile | null>(() => staticPreview ? pinnedChar || characters[0] || null : null);
-    const [lastMessage, setLastMessage] = useState<string>(staticPreview ? '今天也有想和你分享的小事。' : '');
-    // 卡片底的虚化头像画在 CSS background-image 上，吃不到 TokenImg 的解析，这里自己解析一次。
+    // 静态预览沿用固定角色或第一个示例角色。真实桌面跟随当前角色，只在目标 id 或消息信号变化时查库。
+    const char = staticPreview || isDataLoaded
+        ? resolveWidgetCharacter(characters, config.charId, staticPreview ? null : activeCharacterId)
+        : null;
+    const message = useLastChatMessage(char?.id, staticPreview);
+    const lastMessage = message === null ? char?.description : message?.text;
+    // 前景与虚化背景共用一个临时地址，避免同一张头像读取两次。
     const avatarUrl = useBlobRefUrl(char?.avatar);
-
-    useEffect(() => {
-        let cancelled = false;
-        const loadData = async () => {
-            // SAFEGUARD: If characters array is empty, reset widget char
-            if (!characters || characters.length === 0) {
-                setChar(null);
-                setLastMessage('');
-                return;
-            }
-
-            const targetChar = (config.charId && characters.find(c => c.id === config.charId))
-                || characters.find(c => c.id === activeCharacterId) || characters[0];
-            setChar(targetChar);
-
-            try {
-                const recent = await DB.getRecentMessagesWithCount(targetChar.id, 1, isChatPreviewMessage);
-                if (cancelled) return;
-                const last = recent.messages[0];
-                setLastMessage(last ? chatPreviewText(last) : targetChar.description || '');
-            } catch (e) {
-                console.error(e);
-            }
-        };
-
-        if (isDataLoaded) loadData();
-        return () => { cancelled = true; };
-    }, [activeCharacterId, lastMsgTimestamp, isDataLoaded, characters, config.charId]);
 
     const unreadCount = char && unreadMessages[char.id] ? unreadMessages[char.id] : 0;
     const onClick = () => {
         if (editing) return;
-        if (pinnedChar) setActiveCharacterId(pinnedChar.id);
+        if (char && char.id === config.charId) setActiveCharacterId(char.id);
         openApp(AppID.Chat);
     };
 
@@ -67,7 +41,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                     <div className="relative w-[60px] h-[60px] shrink-0 rounded-[26%] overflow-hidden bg-[#e8e2d6]"
                         style={{ border: '3px solid #ffffff', boxShadow: '0 4px 10px -2px rgba(61,52,40,0.28)' }}>
                         {char?.avatar
-                            ? <TokenImg value={char.avatar} className="w-full h-full object-cover" alt="char" loading="lazy" />
+                            ? <TokenImg value={avatarUrl} className="w-full h-full object-cover" alt="char" loading="lazy" />
                             : <div className="w-full h-full flex items-center justify-center text-2xl">🍃</div>}
                         {unreadCount > 0 && (
                             <div className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-[#fc736d] rounded-full flex items-center justify-center text-[10px] font-bold text-white"
@@ -95,11 +69,13 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
     }
 
     return (
-        <div className="h-full flex items-center group animate-fade-in">
+        <div className={`h-full flex items-center group animate-fade-in ${board ? 'board-character' : ''}`}>
             <div
                 className="relative h-full max-h-24 w-full overflow-hidden rounded-3xl cursor-pointer transition-transform duration-300 active:scale-[0.98]"
                 onClick={onClick}
-                style={paper ? {
+                style={board ? {
+                    background:'var(--board-control)', border:'1px solid var(--board-line)', boxShadow:'var(--board-shadow)',
+                } : paper ? {
                     background: 'rgba(224,221,215,0.40)',
                     border: '1px solid rgba(91,72,51,0.07)',
                     boxShadow: '0 5px 16px rgba(91,72,51,0.055)',
@@ -112,7 +88,7 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                 }}
             >
                 {/* 背景虚化角色头像（纸感壁纸与无实时模糊模式下省略） */}
-                {!paper && !reducedBlur && avatarUrl && (
+                {!board && !paper && !reducedBlur && avatarUrl && (
                     <div className="absolute inset-0 opacity-25 pointer-events-none"
                         style={{
                             backgroundImage: `url(${avatarUrl})`,
@@ -125,14 +101,14 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
 
                 <div className="relative flex items-center p-3 gap-3 h-full">
                     {/* 头像 */}
-                    <div className={`h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
-                        style={{
+                    <div className={`board-portrait h-full max-h-[68px] aspect-square shrink-0 rounded-2xl overflow-hidden relative ${paper ? 'bg-[#ded2c1]' : 'bg-slate-800'}`}
+                        style={board ? undefined : {
                             border: paper ? '1px solid rgba(91,72,51,0.14)' : '1.5px solid rgba(255,255,255,0.25)',
                             boxShadow: paper ? '0 5px 14px rgba(91,72,51,0.13)' : '0 4px 14px rgba(0,0,0,0.25)',
                         }}>
-                        {char ? (
-                            <TokenImg value={char.avatar} className="w-full h-full object-cover" alt="char" loading="lazy" />
-                        ) : <div className="w-full h-full bg-white/10 animate-pulse" />}
+                        {char?.avatar ? (
+                            <TokenImg value={avatarUrl} className="w-full h-full object-cover" alt="char" loading="lazy" />
+                        ) : <div className={`grid place-items-center w-full h-full text-xl ${paper ? 'text-stone-600' : 'text-white'}`} aria-hidden="true">{Array.from(char?.name || '')[0]}</div>}
                         {unreadCount > 0 ? (
                             <div className="absolute bottom-0.5 right-0.5 min-w-[16px] h-[16px] px-1 bg-red-500 rounded-full border border-white/30 shadow-sm flex items-center justify-center text-[9px] font-bold text-white">
                                 {unreadCount > 9 ? '9+' : unreadCount}
@@ -165,6 +141,9 @@ export const CharacterCardWidget = ({ config, editing, staticPreview }: Launcher
                             <span className="line-clamp-2">{lastMessage}</span>
                         </div>}
                     </div>
+                    {board && <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" className="board-next">
+                        <path d="M7 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>}
                 </div>
             </div>
         </div>

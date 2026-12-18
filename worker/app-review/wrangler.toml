@@ -1,0 +1,41 @@
+# SullyOS 自定义 App 审核库：发布过审名单（GET /list）和浏览页目录（GET /catalog），托管过审的包（GET /packages/<指纹>.zip）、图标（GET /icons/<指纹>）和截图（GET /screenshots/<哈希>），
+# 审核机器人用管理接口（/admin/*）验包、通过、撤销、改敏感标签、更新截图、记帖子地址、查询。设计见 docs/custom-apps.md「审核后端」。
+#
+# 和举报 Worker（worker/app-report）部署在同一个 Cloudflare 账号上，域名 app-review.yukine.cc 要已经托管在这个账号里。
+# 首次部署步骤（在 worker/app-review/ 目录下）：
+#   1. npx wrangler login                                            # 登录放 yukine.cc 的那个账号
+#   2. npx wrangler d1 create sullyos-app-review                     # 把输出的 database_id 填进下面 [[d1_databases]]
+#   3. npx wrangler r2 bucket create sullyos-app-review-packages     # 保持私有：不开 r2.dev 公开访问，不绑自定义域名，包只经 Worker 发出
+#   4. npx wrangler d1 migrations apply sullyos-app-review --remote  # 建表
+#   5. npx wrangler secret put ADMIN_TOKEN                           # 粘贴一串随机长密钥（如 openssl rand -hex 32），同一串配给中转服务器的审核命令
+#   6. npx wrangler deploy                                           # 首次部署时 Cloudflare 自动建 DNS 记录和证书
+#   7. curl -i https://app-review.yukine.cc/list                     # 应回 200 和 {"v":1,"reviewed":[],"restricted":{},"revoked":{}}
+#      curl -i 'https://app-review.yukine.cc/admin/lookup?q=demo.app' # 不带密钥应回 401
+# 没设密钥时管理接口一律回 503；公开接口不受影响。
+name = "sullyos-app-review"
+# wrangler 自带 esbuild，直接吃 TS 源码，不需要先打包。jszip 是动态 import，一起打进 Worker。
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# *.workers.dev 在大陆网络下连不上，只走自定义域名。
+workers_dev = false
+routes = [{ pattern = "app-review.yukine.cc", custom_domain = true }]
+
+# 不写日志：管理请求里有审核人的 Discord ID 和撤销原因。显式写成关，免得面板上开过的设置随部署保留。
+[observability]
+enabled = false
+
+[vars]
+SITE_URL = "https://friedsully.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sullyos-app-review"
+# 官方部署的库。自己另行部署时换成 `wrangler d1 create` 输出的 database_id。
+database_id = "d527be6a-6024-41d0-a969-a99f1b4985d0"
+migrations_dir = "migrations"
+
+# 私有桶，存审核通过时的原始 zip，键是 packages/<指纹>.zip。
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "sullyos-app-review-packages"

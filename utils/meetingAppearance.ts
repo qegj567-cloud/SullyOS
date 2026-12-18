@@ -5,6 +5,9 @@ export const MEETING_CSS_HINT = '.meeting-reading 及其子元素';
 export const MEETING_CSS_PROMPT = `为 SullyOS 见面／剧情阅读界面制作 CSS。每个选择器必须以 .meeting-reading 开头，只返回 CSS，不要 HTML 或脚本。
 可用：.meeting-reading（根）、.meeting-reading .meeting-reading-page（阅读页）、.meeting-reading .meeting-prose（正文）、.meeting-reading .meeting-prose p（段落）、.meeting-reading .meeting-user-turn（用户段落）。
 根节点变量：--meeting-paper 背景、--meeting-ink 文字、--meeting-font-size 字号、--meeting-line-height 行距、--meeting-letter-spacing 字距。用这些变量覆盖内置阅读样式；更细的正文覆盖可使用 !important。不要隐藏正文、操作按钮或破坏滚动。预览只使用示例内容。`;
+export const STORY_READING_CSS_EXAMPLE = '.meeting-reading { --meeting-paper: #fff6ed; --meeting-ink: #3e3029; --meeting-muted: #705e53; --meeting-story-bar: var(--meeting-paper); --meeting-story-card: transparent; --meeting-story-line: transparent; --meeting-story-label-size: 14px; --meeting-story-meta-size: 12px; --meeting-story-input-size: 16px; }';
+export const STORY_CSS_PROMPT = MEETING_CSS_PROMPT + `
+剧情放映厅可分别设置 .meeting-story-summary（角色与楼层摘要）、.meeting-story-footer（整个底栏）、.meeting-story-note（关系备注）、.meeting-story-composer（输入栏外框）和 .meeting-story-input（输入文字）。在 .meeting-reading 上设置 --meeting-story-bar（摘要与底栏底色）、--meeting-story-card（备注和输入框底色）、--meeting-story-line（分隔线和边框色）、--meeting-story-label-size、--meeting-story-meta-size、--meeting-story-input-size。只给对应容器加边框；需要分别调整时，在对应容器上重设变量。示例：${STORY_READING_CSS_EXAMPLE}`;
 export const MEETING_APPEARANCES = [
     { id: 'none', name: '无', description: '保留原有界面', background: '#faf8f5', ink: '#292524' },
     { id: 'novel', name: '纯小说', description: '素白正文 · 连续阅读', background: '#fcfcfa', ink: '#292929' },
@@ -45,5 +48,11 @@ export const MEETING_READING_CSS = `
 .meeting-reading .meeting-user-turn { border:0!important; padding-left:0!important; }
 .meeting-reading .meeting-reading-page .meeting-prose { white-space:pre-wrap; }
 .meeting-reading.story-theme { --story-bg:var(--meeting-paper); --story-surface:var(--meeting-paper); --story-ink:var(--meeting-ink); }
+.meeting-reading .meeting-story-summary, .meeting-reading .meeting-story-footer { background-color:var(--meeting-story-bar,var(--meeting-paper))!important; }
+.meeting-reading .meeting-story-header, .meeting-reading .meeting-story-footer, .meeting-reading .meeting-story-composer, .meeting-reading .meeting-story-note { border-color:var(--meeting-story-line,var(--story-line,#dce1e8))!important; }
+.meeting-reading .meeting-story-note, .meeting-reading .meeting-story-composer { background-color:var(--meeting-story-card,var(--meeting-paper))!important; }
+.meeting-reading .meeting-story-label { color:var(--meeting-ink)!important; font-size:var(--meeting-story-label-size,11px); }
+.meeting-reading .meeting-story-meta { color:var(--meeting-muted)!important; font-size:var(--meeting-story-meta-size,9px); }
+.meeting-reading .meeting-story-input { color:var(--meeting-ink); font-size:var(--meeting-story-input-size,.875rem); }
 .meeting-reading.story-theme::before { display:none; }
 `;

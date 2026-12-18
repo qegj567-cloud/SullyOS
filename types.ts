@@ -6,6 +6,7 @@ export enum AppID {
   Chat = 'chat',
   GroupChat = 'group_chat', 
   Gallery = 'gallery',
+  SpaceManager = 'space_manager',
   Music = 'music',
   Browser = 'browser',
   ThemeMaker = 'thememaker', // Legacy shortcut ID; opens the embedded bubble maker, not an installed App.
@@ -16,6 +17,7 @@ export enum AppID {
   Schedule = 'schedule',
   Room = 'room',
   CheckPhone = 'check_phone',
+  DesktopPet = 'desktop_pet',
   FriendFeed = 'friend_feed',
   Social = 'social',
   Study = 'study',
@@ -220,6 +222,8 @@ export interface OSTheme {
    *  'mobilegame' = 二次元手游首页风格（角色卡 + 等级经验条 + 货币栏 + 网格卡 + 罗盘 dock）；
    *  'tamagotchi' = 电子宠物养成机（桌面即角色的小屋舞台 + 四颗糖果实体键）。默认 'default'。 */
   skin?: 'default' | 'animalcrossing' | 'mobilegame' | 'tamagotchi' | 'companion' | 'homely';
+  /** 独立主题首页的常用应用。按固定入口名保存替换项，未设置的入口沿用该主题的原有动作。 */
+  homeShortcuts?: Partial<Record<'homely' | 'tamagotchi' | 'mobilegame' | 'companion', Record<string, AppID>>>;
   /** 居家桌面配色；旧存档默认奶油杏橙，随主题保存。 */
   homelyPalette?: 'apricot' | 'blue' | 'rose' | 'lilac' | 'oat';
   /** 锁定居家陪伴对象；不跟随其他 App 的当前聊天角色切换。 */
@@ -244,6 +248,8 @@ export interface OSTheme {
   launcherWidgetInstances?: Record<string, LauncherWidgetInstance>;
   /** 从桌面移除的默认组件 id（音乐和方图仍用上面两个开关）；布局里的坐标保留，加回时回到原位。 */
   launcherRemovedWidgets?: string[];
+  /** 四种特殊皮肤共用的组件页。布局与实例独立，模板、样式沿用本主题的组件库。 */
+  homeWidgetPage?: Pick<OSTheme, 'launcherLayouts' | 'launcherWidgetInstances' | 'launcherRemovedWidgets' | 'launcherMusicVisible'>;
   /** 用户自带的模板组件定义，种类 id 为 `custom:<模板 id>`。 */
   launcherCustomWidgets?: LauncherCustomWidget[];
   /** 默认桌面组件的自定义 CSS，选择器限定在 .sully-widget 作用域内，见 utils/launcherWidgetCss.ts。 */
@@ -270,8 +276,10 @@ export interface OSTheme {
   chatAvatarMode?: 'grouped' | 'every_message';
   /** 头像位置：气泡旁（默认）/ 每轮消息组上方（固定每轮一次） */
   chatAvatarPlacement?: 'beside' | 'above_group';
+  /** True after explicitly choosing avatar visibility or placement over the current whitebox. */
+  chatAvatarLayoutManual?: boolean;
   // ── 聊天细节微调（外观 → 聊天细节）。收编自社区白框美化 CSS，全部可选，缺省 = 现状。
-  //    经 utils/chatFineTuneCss.ts 生成 CSS 注入 .sully-chat-root；用户自定义白框 CSS 排在其后可覆盖。
+  //    经 utils/chatFineTuneCss.ts 生成 CSS 注入 .sully-chat-root；手动头像选择由独立优先级层生效。
   /** 头像显示：双侧 / 隐藏角色侧 / 隐藏用户侧 / 全部隐藏 */
   chatAvatarVisibility?: 'both' | 'hide_ai' | 'hide_user' | 'hide_both';
   /** 头像与气泡的对齐：底部（默认）/ 顶部 / 垂直居中 */
@@ -295,10 +303,14 @@ export interface OSTheme {
   chatShowTimestamp?: 'always' | 'hover' | 'never';
   /** 消息组末气泡下方（默认）、可见头像正下方，或按 5 分钟分段在上方居中。 */
   chatTimestampPosition?: 'below' | 'below_avatar' | 'top_center';
+  /** True after explicitly choosing timestamp visibility or position over the current whitebox. */
+  chatTimestampLayoutManual?: boolean;
   chatHeaderStyle?: 'default' | 'minimal' | 'gradient' | 'wechat' | 'telegram' | 'discord' | 'pixel';
   chatInputStyle?: 'default' | 'rounded' | 'flat' | 'wechat' | 'ios' | 'telegram' | 'discord' | 'pixel';
   chatChromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
   chatDefaultBubbleStyle?: string;
+  /** Wallpaper supplied by the active whitebox, underneath independent background selections. */
+  chatWhiteboxBackground?: { image: string; style: 'plain' | 'grid' | 'paper' | 'mesh'; css?: string } | null;
   chatBackground?: string;
   chatBackgroundStyle?: 'plain' | 'grid' | 'paper' | 'mesh';
   chatHeaderAlign?: 'left' | 'center';
@@ -322,14 +334,20 @@ export interface OSTheme {
 /** 聊天细节微调字段（外观 App「聊天细节微调」区块），可整组按角色覆盖。
  *  与 OSTheme 同名字段一一对应，经 utils/chatFineTuneCss.ts 生成 CSS。 */
 export type ChatFineTuneFields = Pick<OSTheme,
-  'chatAvatarVisibility' | 'chatAvatarPlacement' | 'chatAvatarAlign' | 'chatAvatarOffsetY' |
+  'chatAvatarVisibility' | 'chatAvatarPlacement' | 'chatAvatarLayoutManual' | 'chatAvatarAlign' | 'chatAvatarOffsetY' |
+  'chatTimestampLayoutManual' |
   'chatBubbleFontSize' | 'chatBubbleLineHeight' | 'chatBubbleIndent' | 'chatSnapToEdge' |
   'chatModuleAlign'>;
 
-/** 角色级「聊天装扮」覆盖：enabled=true 才生效；生效时已定义的字段逐个覆盖全局，
+export type ChatAvatarChoice = Pick<ChatFineTuneFields,
+  'chatAvatarLayoutManual' | 'chatAvatarVisibility' | 'chatAvatarPlacement' | 'chatSnapToEdge'>;
+
+/** 角色级「聊天装扮」覆盖：enabled=true 时已定义的布局字段逐个覆盖全局，
  *  未定义的字段跟随全局（合并规则见 utils/chatFineTuneCss.ts 的 mergeChatFineTune）。 */
 export interface ChatFineTuneOverride extends ChatFineTuneFields {
   enabled?: boolean;
+  /** Personal avatar settings may be used while the rest of a saved role layout follows global. */
+  avatarWhileFollowing?: ChatAvatarChoice;
 }
 
 export interface AppearancePreset {
@@ -475,9 +493,11 @@ export interface APIConfig {
   sttProvider?: SttProvider | 'browser';
   // 鱼声 Fish Audio API Key（https://fish.audio/）。仅 ttsProvider === 'fishaudio' 时使用。
   fishAudioApiKey?: string;
-  // 鱼声默认模型（s2.1-pro / s2-pro / s1）。缺省 → 's2.1-pro'。
+  // 鱼声默认模型（s3-pro / s2.1-pro / s2-pro / s1）。缺省 → 's3-pro'。
   // 角色 voiceProfile.fishModel 优先于这个全局默认。
   fishAudioModel?: string;
+  // 鱼声 S3 表演指引：开着且模型是 S3 系列时，换用教自由描述指示和成对标签的指南，合成前不再把指示收敛成固定标签。缺省开，只有显式 false 才算关。
+  fishS3Directions?: boolean;
   // ElevenLabs BYOK 配置。Voice ID 存在角色 voiceProfile.elevenLabsVoiceId，避免角色串音色。
   elevenLabsApiKey?: string;
   // 缺省使用 eleven_v4；也支持 v4 Turbo、Flash v2.5、v3 和 Multilingual v2。
@@ -870,6 +890,8 @@ export interface MemoryFragment {
   mood?: string;
   /** Only new automatic archives carry a palace link; summary remains an offline/legacy fallback. */
   palaceMemoryId?: string;
+  /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+  initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SpriteConfig {
@@ -993,6 +1015,8 @@ export interface SlotTheater {
 }
 
 export interface ScheduleSlot {
+    /** 模型漏填零点时，系统补出的自由安排；位置未知。 */
+    unplanned?: boolean;
     /** 时光契约读取时叠加的约定及其覆盖的原时段，写回日程前移除投影。 */
     contractSourceId?: string;
     contractReplacedSlots?: ScheduleSlot[];
@@ -1012,11 +1036,10 @@ export interface DailySchedule {
     date: string;         // YYYY-MM-DD
     slots: ScheduleSlot[];
     generatedAt: number;
-    coverImage?: string;  // 用户自定义角色看板图 (持久化)
+    coverImage?: string;  // 用户自定义角色看板图。生成时未指定则沿用，空串表示移除并停止沿用。
     /**
-     * 按时段生成的意识流独白。
-     * key = slot 的 startTime（如 "08:00"），value = 截止该时段的完整内心独白。
-     * 注入时根据当前时间找到最近的 key，直接使用整段文本，不做拼接。
+     * 角色当地凌晨、早、午、晚的独白，按 preDawn、morning、afternoon、evening 取用。
+     * 旧日程可能缺少对应时段。
      */
     flowNarrative?: Record<string, string>;
 }
@@ -1396,6 +1419,8 @@ export interface Worldbook extends WorldbookEntryConfig {
     category: string; 
     createdAt: number;
     updatedAt: number;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 // --- NOVEL / CO-WRITING TYPES ---
@@ -2470,6 +2495,8 @@ export interface SuspendedDate {
     suspendedAt: number;
     /** 切走时还没回来的那次回复；恢复后据此显示「正在输入」，落定后刷新记录。 */
     pendingTurn?: Promise<unknown>;
+    /** 与 pendingTurn 同寿命，接回后仍能停止原来的请求。 */
+    stopPendingTurn?: (reason: '停止' | '退出') => boolean;
     experience?: DateExperienceConfig;
     openingMode?: 'approach' | 'invite';
 }
@@ -2627,7 +2654,14 @@ export interface ChibiStudioSlot {
  * QQ捏人工坊：统一管理一只角色在三处的 Q 版形象，可各捏各的、也可一键同步。
  * 图片本体写进各 App 自己的消费字段，这里主要存「再编辑用的完整 state」。
  */
+export interface VectorPetStudioSlot {
+    project: Record<string, unknown>;
+    img?: string;
+    updatedAt: number;
+}
+
 export interface ChibiStudioData {
+    vectorPet?: VectorPetStudioSlot;
     room?: ChibiStudioSlot;
     vr?: ChibiStudioSlot;
     like520?: ChibiStudioSlot;
@@ -2648,9 +2682,13 @@ export interface BankTransaction {
     note: string;
     timestamp: number;
     dateStr: string; // YYYY-MM-DD
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SavingsGoal {
+    manualSaved?: number;
+    autoSaved?: number;
     id: string;
     name: string;
     targetAmount: number;
@@ -2660,6 +2698,11 @@ export interface SavingsGoal {
 }
 
 export interface ShopStaff {
+    recruitRarity?: 'SR' | 'SSR' | 'UR';
+    inHouseCat?: boolean;
+    belongsToPlayer?: boolean;
+    mochiConfig?: BankMochiPetConfig;
+    showMochi?: boolean;
     id: string;
     name: string;
     avatar: string; // Emoji or URL
@@ -2747,6 +2790,129 @@ export interface DollhouseState {
     selectedLayoutId?: string;
 }
 
+export interface BankMochiPetConfig {
+    bodyColor: string;
+    pattern: 'solid' | 'calico' | 'shiba' | 'penguin' | 'panda' | 'sheep_wool' | 'hedgehog_puff';
+    ears: 'cat' | 'bunny' | 'bear' | 'sheep_horns' | 'chick_tuft' | 'unicorn_horn' | 'dragon_antlers' | 'lop_ears';
+    face: 'bean' | 'whiskers' | 'beak' | 'panda_eyes' | 'pixel_shades' | 'violet_cat';
+    fantasyBack: 'none' | 'shiba_tail' | 'angel_wings' | 'devil_wings' | 'star_wand_tail';
+    staffProp: 'none' | 'chef_hat' | 'maid_headband' | 'bowtie' | 'halo' | 'head_berry';
+}
+
+export interface DrinkCraftConfig {
+    palette?: {
+        bottom: string;
+        middle: string;
+        top: string;
+    };
+    bottomRatio?: number;
+    topRatio?: number;
+    ice?: 'none' | 'less' | 'regular' | 'extra';
+    fizz?: number;
+    sweetness?: 'zero' | 'light' | 'regular' | 'extra';
+    technique?: 'layered' | 'swirled' | 'shaken';
+    strokes?: Array<[number, number, number, number]>;
+    latteArt?: 'none' | 'heart' | 'cat' | 'swan' | 'mochi';
+}
+
+export interface BankPatisserieCreation {
+    id: string;
+    category: 'cake' | 'drink' | 'coffee';
+    name: string;
+    layers: Record<string, string | null>;
+    cakeColors?: Partial<Record<string, string>>; // Part IDs for new recipes, channel names for older ones.
+    drinkCraft?: DrinkCraftConfig;
+    stirred?: boolean;
+    stirAmount?: number;
+    price: number;
+    createdAt: number;
+}
+
+export interface BankPatisserieOrder {
+    id: string;
+    seatLabel: string;
+    guestName: string;
+    isCharacter?: boolean;
+    category: 'cake' | 'drink' | 'coffee';
+    hintLabel: string;
+    requestLine: string;
+    rewardAp: number;
+    fulfilled: boolean;
+    servedName?: string;
+    charId?: string;
+    preference?: string;
+    critic?: boolean;
+    grade?: 'perfect' | 'good' | 'cozy';
+    quote?: string;
+}
+
+export type BankPosterThemeId = 'felt' | 'craft' | 'cloud' | 'zakka' | 'band';
+
+export interface CafeZine {
+    id: string;
+    dateStr: string;
+    weather: string;
+    headline: string;
+    body: string;
+    starred?: boolean;
+    shift?: CafeShiftStory;
+}
+
+export interface CafeShiftChoice {
+    label: string;
+    body: string;
+    outcomeTag: string;
+    relationDelta?: number;
+    actMove?: string;
+    actEnd?: string;
+    afterword?: string;
+}
+
+export interface CafeShiftStory {
+    mood: 'quiet' | 'scrappy' | 'steady' | 'festive';
+    genre?: string;
+    title: string;
+    prologue?: string;
+    setup?: string;
+    banter?: { speaker: string; line: string }[];
+    choices?: CafeShiftChoice[];
+    chosenIndex?: number;
+    bonusClaimed?: boolean;
+    actorIds?: string[];
+    body: string;
+    cast: { name: string; ownerCharId?: string }[];
+    deliveredCharIds?: string[];
+    closing: { income: number; expense: number; balance: number; recorded: boolean; reference: number; surplus: number };
+}
+
+export interface BankPatisserieStudioState {
+    posterTheme?: BankPosterThemeId;
+    unlockedThemes?: BankPosterThemeId[];
+    unlockedPartPacks?: string[];
+    discoveredStamps?: string[];
+    serviceCount?: number;
+    menuCount?: number;
+    orderDate?: string;
+    openingDate?: string;
+    openingBudget?: number;
+    rewardDate?: string;
+    recruitment?: { date: string; candidateId: string; signed: boolean };
+    receiptCount?: number;
+    dutyStaffId?: string;
+    companionStaffId?: string;
+    staffSlots?: number;
+    legacyOrders?: BankPatisserieOrder[];
+    charFavorites?: Record<string, { count: number; lastDishName: string; lastQuote: string; updatedAt: number; chefSpecial?: string }>;
+    petRelations?: Record<string, number>;
+    dailyZines?: CafeZine[];
+    completedGoalBadges?: Array<{ goalId: string; name: string; targetAmount: number; completedAt: number }>;
+    layoutMode?: 'editorial' | 'collage';
+    companionPet?: BankMochiPetConfig;
+    companionName?: string;
+    savedCreations: BankPatisserieCreation[];
+    orders?: BankPatisserieOrder[];
+}
+
 export interface BankShopState {
     actionPoints: number;
     shopName: string;
@@ -2767,6 +2933,7 @@ export interface BankShopState {
     };
     guestbook?: BankGuestbookItem[];
     dollhouse?: DollhouseState;
+    patisserieStudio?: BankPatisserieStudioState;
 }
 
 export interface BankFullState {
@@ -2867,10 +3034,54 @@ export interface CharMusicProfile {
 }
 
 export type CompanionTouchZone = 'head' | 'face' | 'hand' | 'body' | 'other';
+export type CompanionTouchPart = import('./utils/avatarTouchParts').AvatarTouchPart;
+
+/** Portable Cubism motion3 timeline owned by a custom action in this model's configuration. */
+export type AuthoredLive2DMotion = {
+  Version: 3;
+  Meta: {
+    Duration: number;
+    Fps: number;
+    Loop: boolean;
+    AreBeziersRestricted: boolean;
+    FadeInTime: number;
+    FadeOutTime: number;
+    CurveCount: number;
+    TotalSegmentCount: number;
+    TotalPointCount: number;
+    UserDataCount: number;
+    TotalUserDataSize: number;
+  };
+  Curves: Array<{ Target: 'Parameter'; Id: string; Segments: number[] }>;
+};
+
+/** 当前模型公开的可命中元素。id 由种类与 Cubism 原始 ID 组成。 */
+export interface Live2DTouchElement {
+  id: string;
+  kind: 'drawable' | 'part' | 'hitArea';
+  name: string;
+  parentName?: string;
+}
+
+export interface Live2DTouchBinding {
+  elementId: string;
+  zone: CompanionTouchZone;
+  part?: CompanionTouchPart;
+  /** 已有未标来源的记录按手工绑定处理。 */
+  source?: 'ai' | 'manual';
+}
+
+/** 当前模型的一组真实元素。尚未指定触摸部位的分组也会保存。 */
+export interface Live2DTouchGroup {
+  label: string;
+  elementIds: string[];
+  part?: CompanionTouchPart;
+}
 
 export interface AvatarTouchRegion {
   id: string;
   zone: CompanionTouchZone;
+  part?: CompanionTouchPart;
   /** Regions are normalized against this Live2D model's rendered bounds, not the screen. */
   shape: 'ellipse';
   /** Ellipse center and size, all in model-local 0..1 coordinates. */
@@ -3101,6 +3312,10 @@ export interface CharacterProfile {
       };
       /** 用户为这个 Live2D 模型单独圈选的触摸区域；未命中时仍回退模型自己的 HitArea。 */
       touchRegions?: AvatarTouchRegion[];
+      /** 当前模型的真实元素与触摸部位的对应关系。旧模型可以只保留圈选区域。 */
+      touchBindings?: Live2DTouchBinding[];
+      /** 随当前模型校准保存的部件分组。 */
+      touchGroups?: Live2DTouchGroup[];
       /** model3.json Groups 中声明的口型参数；没有声明时使用标准参数。 */
       lipSyncParameterIds: string[];
       /** 每个模型自己的动作/表情权限。AI 只能调用 permission=ai 的项目。 */
@@ -3112,6 +3327,7 @@ export interface CharacterProfile {
           file: string;
           group?: string;
           index?: number;
+          authoredMotion?: AuthoredLive2DMotion;
           expressionId?: string;
           /** kind=params 时要推到的参数目标值列表。 */
           params?: Array<{ id: string; value: number }>;
@@ -3208,6 +3424,7 @@ export interface CharacterProfile {
   chatIndependentParts?: import('./utils/whiteboxParts').WhiteboxPart[];
   /** Explicitly followed components inside an otherwise isolated outfit. */
   chatFollowWhiteboxParts?: import('./utils/whiteboxParts').WhiteboxPart[];
+  chatWhiteboxBackground?: OSTheme['chatWhiteboxBackground'];
   chatBackground?: string;
   contextLimit?: number;
   /**
@@ -3240,6 +3457,7 @@ export interface CharacterProfile {
   dateLightReading?: boolean;   // Light reading mode for novel/text view in date
   chatProfileAppearance?: import('./utils/chatProfileAppearance').ChatProfileAppearance;
   dateAppearance?: import('./utils/meetingAppearance').MeetingAppearance;
+  dateAvatarOnly?: boolean; // Show the character avatar in the visual date scene, even over a background
   dateReadingShowAvatars?: boolean; // Show both participants' avatars beside messages in date reading mode
   dateSkinSets?: SkinSet[];     // Multiple skin sets for portrait mode
   activeSkinSetId?: string;     // Currently active skin set ID
@@ -3382,6 +3600,8 @@ export interface CharacterProfile {
   buffInjection?: string;   // 注入到systemPrompt的叙事型情绪底色描述
   emotionConfig?: {
     enabled: boolean;
+    /** 旧版按角色存的情绪 API，不再读写；情绪 API 只认全局 apiConfig.emotionApi。
+     *  仅供启动时的一次性迁移和导入旧备份前的提醒识别。 */
     api?: {
       baseUrl: string;
       apiKey: string;
@@ -3566,6 +3786,28 @@ export interface GroupProfile {
     htmlModeEnabled?: boolean;
     /** HTML 模式自定义提示词（追加在内置提示词之后） */
     htmlModeCustomPrompt?: string;
+    /** 群聊心象：开启后，私聊里开着心象的成员在群里也生成心象。缺省 = 关。见 docs/group-chat.md「心象」。 */
+    psycheEnabled?: boolean;
+    /** 群聊译文：开启后，私聊里开着双语的成员在群里也双语输出（语种按成员自己的）。缺省 = 关。见 docs/group-chat.md「译文」。 */
+    translationEnabled?: boolean;
+    /** 群聊语音条：开启后，私聊里开着语音消息的成员在群里也可以发语音。缺省 = 关。见 docs/group-chat.md「语音条」。 */
+    voiceEnabled?: boolean;
+    /** 群友：只活在这个群里的氛围成员，不是角色。不进 members。见 docs/group-chat.md「群友 NPC」。 */
+    npcs?: GroupNpc[];
+}
+
+/**
+ * 群友。发言落库为 charId = id 的普通群消息。删除只打 removedAt，旧消息仍能认出名字。
+ * id 形如 `npc_<随机>`，不嵌入任何角色 id（迁入为独立用户时会改写字符串里出现的角色 id）。
+ */
+export interface GroupNpc {
+    id: string;
+    name: string;
+    persona: string;
+    /** 头像：和群头像同一种存法（blobref 令牌，转不动时是 data URL）。没有时用首字头像。 */
+    avatar?: string;
+    createdAt: number;
+    removedAt?: number;
 }
 
 export interface GroupTopicBox {
@@ -3595,7 +3837,7 @@ export interface UserProfile {
     /** 这个用户空间中，跟随共用设置的角色使用的心象提示词。 */
     thinkingChainPrompt?: { mode?: 'append' | 'replace'; customPrompt?: string };
     wardrobeOutfits?: import('./apps/room3d/chibi/outfitLibrary').SavedOutfit[];
-    chibiStudio?: { home3D?: HomeFigureSlot };
+    chibiStudio?: { home3D?: HomeFigureSlot; vectorPet?: VectorPetStudioSlot };
     name: string;
     avatar: string;
     bio: string;
@@ -4020,7 +4262,7 @@ export interface LifeRecord {
     /**
      * med:      { name, planId?, time? }
      * expense:  { amount, note }（真实流水在 bank_transactions，此处仅镜像展示用）
-     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal? }
+     * exercise: { activity, duration?, note?, routineId?, steps?, activeKcal?, countsAsWorkout? }
      * diet:     { text, mealSlot?, metrics?, source? }
      * water:    { amountMl, drinkType? }
      * sleep:    { sleepAt?, wakeAt?, durationMin?, quality?, targetBedtime?, note?, source? }
@@ -4043,6 +4285,8 @@ export interface LifeRecord {
     /** expense 专用：对应 bank_transactions 里的流水 id（否决时回滚删除） */
     bankTxId?: string;
     note?: string;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 /**
@@ -4064,6 +4308,7 @@ export interface MedPlan {
     createdAt: number;
     planKind?: 'longterm' | 'course';
     intervalDays?: number;     // 默认 1（每天）
+    carryForward?: boolean;    // 默认关。未打卡顺延，下一次间隔按实际记录日计算
     startDate?: string;        // YYYY-MM-DD（course 必填；也作为 interval 锚点）
     endDate?: string;          // YYYY-MM-DD（course 专用，含当天）
 }
@@ -4080,6 +4325,8 @@ export interface LifeRecordSettings {
     hiddenModules?: LifeRecordModule[];
     /** 锻炼周计划：每周目标次数（角色会据此监督执行） */
     exerciseWeeklyGoal?: number;
+    /** 固定项目仅用于快捷录入，历史打卡保留当时的项目和时长。 */
+    exercisePlans?: Array<{ id: string; activity: string; duration?: string }>;
     /** 锻炼周计划：文字规划（如"周一跑步 / 周四力量"），会注入给角色 */
     exercisePlanNote?: string;
     /** 饮食关注的营养指标白名单（未勾选指标前端隐藏、不塞入提示词；空数组 = 纯文字/图片零数字手账模式） */
@@ -4169,6 +4416,8 @@ export interface Anniversary {
     charId: string;
     aiThought?: string;
     lastThoughtGeneratedAt?: number;
+    /** 自定义 App 写进来的才有：哪个 App、哪个入口、哪一笔（utils/customApps/writes.ts）。 */
+    initiatedBy?: import('./utils/customApps/types').CustomAppWriteOrigin;
 }
 
 export interface SocialComment {
@@ -4362,6 +4611,8 @@ export interface EmojiCategory {
 }
 
 export interface Emoji {
+    /** Local-only editing source shared by the stickers made from this look. */
+    chibiSource?: { version: 1; projectRef: string; pose: string; sully: boolean };
     /** Original link retained when a personal backup replaces a cached URL with a local blob. */
     backupSourceUrl?: string;
     contentHash?: string;
@@ -4387,6 +4638,8 @@ export interface FullBackupData {
     releaseChannel?: 'stable' | 'canary';
     /** canary 包含正式版无法安全读取的破坏性数据改动时置为 true，正式版写库前直接拦截。 */
     canaryOnly?: boolean;
+    /** 导出时关了「导出文件包含 API 密钥」，登记过的密钥字段都是空的；恢复时保留本机已有的（utils/backupSecrets.ts）。 */
+    apiKeysStripped?: boolean;
     theme?: OSTheme;
     apiConfig?: APIConfig;
     /** 查手机 App 独立 API；null/缺省时跟随聊天默认。 */
@@ -4420,6 +4673,8 @@ export interface FullBackupData {
     assets?: { id: string, data: string }[];
     galleryImages?: GalleryImage[];
     userProfile?: UserProfile;
+    /** 单用户媒体补图。旧版把 userProfile 当完整档案覆盖，因此单独存放。 */
+    userProfileMedia?: import('./utils/userProfileMedia').UserProfileMedia;
     diaries?: DiaryEntry[];
     tasks?: Task[];
     anniversaries?: Anniversary[];
@@ -4486,6 +4741,7 @@ export interface FullBackupData {
     
     mediaAssets?: {
         charId: string;
+        vectorPet?: VectorPetStudioSlot;
         decoration?: import('./utils/decorationMediaBackup').DecorationMediaBackup;
         avatar?: string;
         companionAvatar?: CompanionAvatarConfig;
@@ -4566,6 +4822,8 @@ export interface FullBackupData {
     // 自定义 App：已安装的包和各 App 自己的数据（docs/custom-apps.md「数据」）
     customApps?: import('./utils/customApps/types').InstalledCustomApp[];
     customAppData?: import('./utils/customApps/types').CustomAppDataRecord[];
+    /** 各 App 写回主应用的记录（docs/custom-apps.md「写入记录与撤销」）。 */
+    customAppWrites?: import('./utils/customApps/types').CustomAppWriteRecord[];
     /** 媒体包：只带各 App 的图标（用户换过的再带上包里原图标的留底），恢复时补到本机已装、id 相同的 App 上。 */
     customAppIcons?: Array<{ id: string; icon: string; packageIcon?: string }>;
 

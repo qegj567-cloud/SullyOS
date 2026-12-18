@@ -17,6 +17,7 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { swallowLiftClick } from '../components/novel/useSegmentMenuGesture';
 import { displayGameLocation } from '../components/game/gameLocation';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 
 // --- Themes Configuration (Enhanced) ---
 const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
@@ -337,6 +338,8 @@ const GameApp: React.FC = () => {
             }
         }
 
+        if (isEmptyCompletionAtOutputLimit(json)) throw createOutputLimitError({ maxTokens, fixed: true });
+
         if (json.usage?.total_tokens) {
             const usage = {
                 prompt: json.usage.prompt_tokens || undefined,
@@ -457,6 +460,7 @@ ${worldIdea.trim() ? `**玩家的灵感/想法（请务必围绕它发挥）**: 
             if (parsed.title && !newTitle.trim()) setNewTitle(parsed.title);
             addToast('世界观已生成，可继续编辑', 'success');
         } catch (e: any) {
+            console.error(e);
             addToast(`生成失败: ${e.message}`, 'error');
         } finally {
             setIsGeneratingWorld(false);
@@ -601,6 +605,7 @@ ${playerContext}
             setSelectedPlayers(new Set());
 
         } catch (e: any) {
+            console.error(e);
             addToast(`创建失败: ${e.message}`, 'error');
         } finally {
             setIsCreating(false);
@@ -850,6 +855,7 @@ ${rollInstruction}
             await runAutoSummaryIfNeeded(finalGame);
 
         } catch (e: any) {
+            console.error(e);
             addToast(`GM 掉线了: ${e.message}`, 'error');
         } finally {
             setIsTyping(false);
@@ -890,7 +896,7 @@ ${logText}
 
 直接输出总结正文：`;
 
-            const data = await fetchGameAPI(prompt, 1500, players, '跑团前情总结');
+            const data = await fetchGameAPI(prompt, MIN_FIXED_OUTPUT_TOKENS, players, '跑团前情总结');
             let summaryText = (extractContent(data) || '').trim();
             if (!summaryText) summaryText = '（这段冒险继续推进了剧情）';
 

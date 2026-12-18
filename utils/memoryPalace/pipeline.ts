@@ -18,7 +18,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
  *
  * LLM 调用策略：
  * - 记忆提取 → 用 LightLLMConfig（来自 memoryPalaceConfig.lightLLM 全局副 API，
- *   与情绪 API emotionConfig.api 完全独立）
+ *   与情绪 API apiConfig.emotionApi 完全独立）
  * - retrieveMemories() 本身仍是纯检索；ChatApp 每轮只做纯本地 Context Analyzer，
  *   帮主模型理解当下话语的承接方式，不额外调用 LLM，也不改变旧召回排序
  */
@@ -38,7 +38,7 @@ import {
 } from './waterline';
 
 /** 从 localStorage 读取远程向量配置（避免在每个调用点都传参） */
-function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
+export function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
     try {
         const raw = localStorage.getItem('os_remote_vector_config');
         if (!raw) return undefined;
@@ -84,7 +84,7 @@ import { applyPriming, checkRumination } from './priming';
 import { expandAndFormat } from './formatter';
 import { runConsolidation } from './consolidation';
 import { rerankDocuments } from './rerank';
-// 认知消化由用户在记忆宫殿 App 手动触发，不在聊天管线中自动运行
+// 自动认知消化由对话入口按轮次触发，与这里按消息条数触发的记忆整理独立。
 import { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, AnticipationDB, EventBoxDB } from './db';
 import { DB } from '../db';
 import { isMessageSemanticallyRelevant, formatMessageForPrompt } from '../messageFormat';
@@ -140,7 +140,7 @@ import {
 
 /**
  * 轻量 LLM 配置，用于记忆提取等后台任务。
- * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（emotionConfig.api）独立。
+ * 来源是 memoryPalaceConfig.lightLLM（全局副 API），与情绪 API（apiConfig.emotionApi）独立。
  * 这样可以用便宜快速的小模型（如 DeepSeek-V2-Lite、GLM-4-Flash）
  * 而不是主聊天模型。
  */
@@ -1191,7 +1191,7 @@ export async function retrieveMemories(
  * 获取全局记忆宫殿 embedding 配置。
  * 优先使用全局配置（localStorage），如果没有则回退到角色级别配置。
  */
-function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig | null {
+export function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig | null {
     try {
         const raw = localStorage.getItem('os_memory_palace_config');
         if (raw) {
@@ -1213,7 +1213,16 @@ export async function injectMemoryPalace(
     recentMessages?: Message[],
     queryHint?: string,
     userName?: string,
-    traceContext?: { onRecallReceipt?: (ids: string[]) => void; entryPoint?: RecallEntryPoint; formatterMaxOutputItems?: number; omitDates?: boolean },
+    traceContext?: {
+        onRecallReceipt?: (ids: string[]) => void;
+        entryPoint?: RecallEntryPoint;
+        formatterMaxOutputItems?: number;
+        omitDates?: boolean;
+        /** 语境分析用的近史；不传时与检索共用 recentMessages。群聊用它让同一轮的成员都对着用户那一轮分析。 */
+        analysisMessages?: Message[];
+        /** 决策模型共享输入里每条消息的说话人标注；不传时标「用户 / 角色」。 */
+        speakerLabel?: (message: Message) => string;
+    },
 ): Promise<RecallTrace> {
     const hadPreviousMemory = Boolean(char.memoryPalaceInjection);
     const hadPreviousRoomPlates = Boolean(char.roomPlatesInjection);
@@ -1246,10 +1255,14 @@ export async function injectMemoryPalace(
 
     let explicitEntityAnalysis: ExplicitEntityAnalysis | undefined;
     const proactiveRecall = trace.entryPoint === 'proactive_chat';
-    const interactiveRecall = isChatConversationEntry(trace.entryPoint) || trace.entryPoint === 'collaboration' || proactiveRecall;
+    // 群聊和私聊共用同一个角色，谈话状态（os_conversation_engagement_v2:<charId>）是私聊那条线的；
+    // 群聊另用一个不落盘的键，既不读私聊的上一轮状态，也不把群里的判断写回私聊。
+    const groupRecall = trace.entryPoint === 'group_chat';
+    const engagementKey = groupRecall ? `${char.id}#group` : char.id;
+    const interactiveRecall = isChatConversationEntry(trace.entryPoint) || trace.entryPoint === 'collaboration' || proactiveRecall || groupRecall;
     // 主动消息通常在角色已经回复后打包。只为分析回看最后一轮真实用户发言；
     // 检索和最终历史仍使用完整可见范围，不丢掉角色回复，也不回读水位线外原文。
-    let analysisMessages = recentMessages || [];
+    let analysisMessages = traceContext?.analysisMessages ?? recentMessages ?? [];
     if (proactiveRecall) {
         let end = analysisMessages.length - 1;
         while (end >= 0 && (analysisMessages[end].role !== 'user'
@@ -1263,11 +1276,12 @@ export async function injectMemoryPalace(
             messages: analysisMessages,
             charName: char.name,
             userName,
+            speakerLabel: traceContext?.speakerLabel,
             localContext: trace.featureFlagsSnapshot.recallRouter,
             // 同一条消息重复构建时 v2 直接用上次的分析，问了也用不上。
             engagement: trace.featureFlagsSnapshot.deepEngagement
                 && !shouldUseLegacyDeepEngagement()
-                && !isConversationEngagementCached(char.id, analysisMessages, char.name, userName),
+                && !isConversationEngagementCached(engagementKey, analysisMessages, char.name, userName),
         })
         : undefined;
     if (!trace.featureFlagsSnapshot.recallRouter) {
@@ -1376,12 +1390,12 @@ export async function injectMemoryPalace(
             try {
                 depth = legacyRequested
                     ? analyzeDeepEngagement(analysisMessages, char.name, userName)
-                    : analyzeConversationEngagement(char.id, analysisMessages, char.name, userName, { persist: !proactiveRecall, overrides });
+                    : analyzeConversationEngagement(engagementKey, analysisMessages, char.name, userName, { persist: !proactiveRecall && !groupRecall, overrides });
             } catch (error) {
                 // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
                 // 决策模型失败不会走到这里：那只是没有覆盖表。
                 console.warn('[ConversationEngagement] v2 failed, falling back to legacy depth:', error);
-                if (!proactiveRecall) clearConversationEngagementState(char.id);
+                if (!proactiveRecall && !groupRecall) clearConversationEngagementState(char.id);
                 engine = 'legacy_depth';
                 depth = analyzeDeepEngagement(analysisMessages, char.name, userName);
             }

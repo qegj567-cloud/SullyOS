@@ -34,9 +34,6 @@ const StatusBar: React.FC = () => {
   const [copyState, setCopyState] = useState<'idle' | 'pending' | 'copied' | 'manual'>('idle');
   // silent 日志仅静默收入日志池供点开查看与复制，不主动闪顶部红条打扰当前操作
   const latestAlertableId = systemLogs.find(log => !log.silent)?.id;
-  const exportJsonText = (showLogModal || copyState !== 'idle') && systemLogs.length
-    ? serializeSystemLogsExport(systemLogs)
-    : '[]';
   const copyAttempt = useRef(0);
   useEffect(() => {
     if (showLogModal) setLastViewedId(latestAlertableId);
@@ -75,12 +72,22 @@ const StatusBar: React.FC = () => {
   const textColor = theme.contentColor || '#ffffff';
   const acnh = theme.skin === 'animalcrossing'; // 动森彩蛋：电量条用叶绿色
 
+  // 三档状态栏布局；旧版 hideStatusBar 存档仍可解析。错误指示器与本设置无关，始终独立渲染。
+  const statusBarMode = resolveStatusBarMode(theme.statusBarMode, theme.hideStatusBar);
+  const hideOsStatusBar = statusBarMode === 'hidden';
+  const compactStatusBar = statusBarMode === 'compact';
+
   useEffect(() => {
+    if (hideOsStatusBar) return;
+    let cancelled = false;
+    let detach: (() => void) | undefined;
     const initBattery = async () => {
       const nav = navigator as NavigatorWithBattery;
       if (nav.getBattery) {
         try {
           const battery = await nav.getBattery();
+          // 权限查询返回时，状态栏可能已经隐藏或卸载。
+          if (cancelled) return;
           
           const updateBattery = () => {
             setBatteryLevel(Math.round(battery.level * 100));
@@ -92,7 +99,7 @@ const StatusBar: React.FC = () => {
           battery.addEventListener('levelchange', updateBattery);
           battery.addEventListener('chargingchange', updateBattery);
 
-          return () => {
+          detach = () => {
             battery.removeEventListener('levelchange', updateBattery);
             battery.removeEventListener('chargingchange', updateBattery);
           };
@@ -102,22 +109,28 @@ const StatusBar: React.FC = () => {
       }
     };
 
-    initBattery();
-  }, []);
+    void initBattery();
+    return () => {
+      cancelled = true;
+      detach?.();
+    };
+  }, [hideOsStatusBar]);
 
   const hasError = !!latestAlertableId && latestAlertableId !== lastViewedId && !showLogModal;
-  const hasIndexedDbBackingStoreError = systemLogs.some(log => {
+  // 「查看报错」和自定义 App 的顶部胶囊（CustomAppModelPill）画在同一处，亮着时让那边往下让一格，不叠在一起
+  useEffect(() => {
+    if (!hasError) return;
+    const root = document.documentElement;
+    root.style.setProperty('--sully-error-pill-space', '3rem');
+    return () => { root.style.removeProperty('--sully-error-pill-space'); };
+  }, [hasError]);
+  const hasIndexedDbBackingStoreError = showLogModal && systemLogs.some(log => {
     const text = `${log.message} ${log.detail || ''}`.toLowerCase();
     return text.includes('backing store') || text.includes('indexeddb.open');
   });
   // 「连不上」这类错误光看日志没用，多半要用户自己在设备上试几刀才能定位，
   // 所以顺手把自查顺序摆在终端里，省得每次都要去群里问。
-  const hasNetworkFailure = shouldShowNetworkSelfCheck(systemLogs);
-
-  // 三档状态栏布局；旧版 hideStatusBar 存档仍可解析。错误指示器与本设置无关，始终独立渲染。
-  const statusBarMode = resolveStatusBarMode(theme.statusBarMode, theme.hideStatusBar);
-  const hideOsStatusBar = statusBarMode === 'hidden';
-  const compactStatusBar = statusBarMode === 'compact';
+  const hasNetworkFailure = showLogModal && shouldShowNetworkSelfCheck(systemLogs);
 
   return (
     <>
@@ -193,8 +206,9 @@ const StatusBar: React.FC = () => {
           </button>
       )}
 
-      <Modal 
-          isOpen={showLogModal} 
+      {/* 在外层短路，避免弹窗关闭时仍逐条自检并生成技术详情。 */}
+      {showLogModal && <Modal
+          isOpen
           title="报错自检"
           onClose={() => setShowLogModal(false)}
           footer={
@@ -203,7 +217,7 @@ const StatusBar: React.FC = () => {
                   {copyState === 'copied' && '已复制全部日志，可以粘贴了。'}
                   {copyState === 'manual' && '自动复制失败，请选中下方文本手动复制。'}
                 </div>
-                {copyState === 'manual' && <textarea aria-label="手动复制全部日志" readOnly value={exportJsonText} onFocus={event => event.target.select()} className="w-full rounded-lg border p-2 text-xs" />}
+                {copyState === 'manual' && <textarea aria-label="手动复制全部日志" readOnly value={serializeSystemLogsExport(systemLogs)} onFocus={event => event.target.select()} className="w-full rounded-lg border p-2 text-xs" />}
                 <div className="flex gap-2">
                   <button onClick={copyAll} disabled={!systemLogs.length || copyState === 'pending'} className="flex-1 py-3 bg-slate-100 font-bold rounded-xl text-slate-600">{copyState === 'pending' ? '复制中…' : copyState === 'copied' ? '✓ 已复制' : '复制全部'}</button>
                   <button onClick={clearLogs} disabled={!systemLogs.length} className="flex-1 py-3 bg-slate-100 font-bold rounded-xl text-slate-600">清空日志</button>
@@ -269,7 +283,7 @@ const StatusBar: React.FC = () => {
               )}
           </div>
           </details>
-      </Modal>
+      </Modal>}
     </>
   );
 };

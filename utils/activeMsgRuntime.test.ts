@@ -2031,6 +2031,34 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(messages.filter(row => row.role === 'assistant')).toHaveLength(1);
   }, 20000);
 
+  it('专属表情卡等到同轮私聊的最后一段落库才签收', async () => {
+    const { deliverStickerPack, prepareStickerDelivery, stageStickerDelivery } = await import('./desktopPet/stickerDelivery');
+    const { stickerCard } = await import('./desktopPet/stickerCard');
+    const charId = 'char-instant-gift', uuid = 'uuid-gift';
+    const owner = { id: charId, name: '即时角色' };
+    await DB.saveCharacter(owner as any);
+    const blob = new Blob([Uint8Array.from(Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8kRfFgA0wYRUdtBIAPOUBoN377ToAAAAASUVORK5CYII=', 'base64'))], { type: 'image/png' });
+    await deliverStickerPack(owner, [{ pose: 'reaction-heart', label: '画爱心', blob }], { project: new Blob(['{}']), sully: false });
+    const { packIds } = (await prepareStickerDelivery(charId))!;
+    setInstantChatPending(charId, uuid);
+    await stageStickerDelivery(charId, packIds, uuid);
+    const card = async () => stickerCard((await DB.getMessagesByCharId(charId, true))[0])!;
+    const receive = async (index: number) => {
+      await ActiveMsgStore.saveInboxMessage({
+        messageId: 'msg-instant-gift-' + index, charId, charName: owner.name, body: index === 1 ? '好可爱' : '我收下了',
+        messageType: 'instant', taskUuid: uuid, receivedAt: Date.now(), sentAt: Date.now(),
+        metadata: { charId, messageIndex: index, totalMessages: 2 },
+      } as any);
+      await flushInboxToChat('SW通知');
+    };
+    await receive(1);
+    expect((await card()).received).toBe(false);
+    await receive(2);
+    expect((await card()).received).toBe(true);
+    expect((await DB.getEmojis()).filter(e => e.categoryId === 'chibi_stickers_' + charId)).toHaveLength(1);
+  }, 20000);
+
   it('欠着的那一轮回复到了 → 待收记录销账（灯灭）', async () => {
     const charId = 'char-instant-clear';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
@@ -2720,6 +2748,21 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     expect(note, '要落一条失败说明').toBeTruthy();
     // 与 60s 点名路径同一份翻译（describeInstantChatFailure），两条路对用户说同样的话
     expect(String(note!.content)).toContain('模型这轮没有生成内容');
+  }, 20000);
+
+  it('带 outputLimit → 说明是输出上限太小（新 worker 才带）', async () => {
+    const charId = 'char-errpush-limit';
+    await DB.saveCharacter({ id: charId, name: '上限角色' } as any);
+    setInstantChatPending(charId, 'uuid-errpush-limit');
+
+    await handleInstantErrorPushMessage({
+      metadata: { charId, taskUuid: 'uuid-errpush-limit', reason: 'empty-generation', outputLimit: true },
+    });
+
+    const msgs = await DB.getRecentMessagesByCharId(charId, 10);
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    expect(String(note!.content)).toContain('输出上限（max_tokens）太小');
+    expect(String(note!.content)).not.toContain('。。');
   }, 20000);
 
   it('uuid 对不上（用户已经重发了新一轮）→ 不动账', async () => {

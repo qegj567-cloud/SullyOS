@@ -138,6 +138,7 @@ export const STORAGE_CATEGORY_LABELS = {
     appearance: '外观与系统素材',
     apiLog: 'API 调用记录',
     collaboration: '协同工作',
+    desktopPet: '随行桌宠',
     activeMsg: '主动消息',
     other: '其他数据',
 } as const;
@@ -229,6 +230,7 @@ const STORE_CATEGORY: Record<string, StorageCategoryKey> = {
     // 用户装的第三方 App 合计一行，逐个 App 的占用在应用管理里看
     custom_apps: 'customApps',
     custom_app_data: 'customApps',
+    custom_app_writes: 'customApps',
 };
 
 /** 图片和模型混住的那张表，二进制部分要按 MIME 二次分流。 */
@@ -244,6 +246,8 @@ export function categoryOfStore(storeName: string): StorageCategoryKey {
  * 只列占地方的和能说清归属的；没列的 key 算「外观与系统素材」，所以这张表不用列全。
  */
 const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
+    ['desktop_pet_', 'desktopPet'],
+    ['vector_closet_', 'desktopPet'],
     ['voice_msg_', 'chat'],
     ['usage_stats_', 'chat'],           // 使用统计的分段缓存，从聊天记录算出来，聊得多的人能到几百 KB
     ['year_review_', 'chat'],           // 年度报告历史，每份带一整份数字快照，和使用统计同出于聊天记录
@@ -420,7 +424,7 @@ export async function measureStoreUsage(
                     store: storeName,
                     ...(category ? { category } : {}),
                     bytes: scaled(part.bytes),
-                    count: categoryOfKey ? scaled(part.sampled) : count,
+                    count: categoryOfKey || category ? scaled(part.sampled) : count,
                     estimated: step !== 1,
                     binaryBytes: scaledBinary,
                 };
@@ -433,7 +437,22 @@ export async function measureStoreUsage(
             const category = categoryOfKey?.(cursor.key);
             let part = parts.get(category);
             if (!part) { part = { bytes: 0, sampled: 0, binaryBytes: {} }; parts.set(category, part); }
-            const m = measureValue(cursor.value);
+            const row = cursor.value;
+            const pet = (storeName === 'characters' || storeName === 'user_profile') && row.chibiStudio?.vectorPet;
+            // The project is embedded in its owner. Split its bytes without
+            // counting a second row or serializing the uploaded artwork twice.
+            const m = measureValue(pet ? { ...row, chibiStudio: { ...row.chibiStudio, vectorPet: null } } : row);
+            if (pet) {
+                const usage = measureValue(pet);
+                const group = parts.get('desktopPet') ?? { bytes: 0, sampled: 0, binaryBytes: {} };
+                group.bytes += usage.bytes;
+                for (const [kind, bytes] of Object.entries(usage.binaryBytes)) {
+                    const key = kind as BinaryKind;
+                    group.binaryBytes[key] = (group.binaryBytes[key] ?? 0) + (bytes ?? 0);
+                }
+                parts.set('desktopPet', group);
+                m.bytes -= 4; // Remove the JSON null placeholder.
+            }
             part.bytes += m.bytes;
             part.sampled++;
             for (const [kind, bytes] of Object.entries(m.binaryBytes)) {

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+<g transform="translate(35 29) scale(.88)"><defs>
+
+
+
+<path id="segment" d="M0-6Q-3-6-6-10L-15-29Q-17-33-12-35Q-4-38 5-36Q9-35 7-30L3-9Q2-6 0-6Z" fill="#ffdc70"/>
+</defs>
+<path d="M321 226Q328 181 373 172Q370 209 335 226Z" fill="#91ac60"/><path d="M329 222Q351 190 368 179" fill="none" stroke="#799148" stroke-width="1.6"/>
+<g transform="translate(290 201) rotate(-14) scale(.91 1)">
+<circle r="45" fill="#ffce62"/><circle r="39.5" fill="#fff9d8"/>
+<use href="#segment"/><use href="#segment" transform="rotate(45)"/><use href="#segment" transform="rotate(90)"/><use href="#segment" transform="rotate(135)"/><use href="#segment" transform="rotate(180)"/><use href="#segment" transform="rotate(225)"/><use href="#segment" transform="rotate(270)"/><use href="#segment" transform="rotate(315)"/>
+<path d="M-38-15Q-30-36-11-40" fill="none" stroke="#fff6b4" stroke-width="2.1" stroke-linecap="round"/></g>
+<circle cx="338" cy="220" r="14" fill="#a1b967"/><ellipse cx="334" cy="214" rx="4.4" ry="2.7" fill="#d8e698"/>
+<circle cx="351" cy="226" r="10" fill="#807296"/><ellipse cx="353" cy="222" rx="3" ry="2" fill="#57476f"/></g>
+</svg>

@@ -19,6 +19,8 @@
 
 import { getCharNameById } from './charNameRegistry';
 import { sanitizeUrlForLog } from './networkRequestSource';
+import { isEmptyCompletionAtOutputLimit, isTruncatedCompletionAtOutputLimit } from './outputLimit';
+import { readAssistantMessage } from './assistantThinking';
 
 /** 调用方可补充的语义信息（哪个 App / 角色 / 用途）。能填多少填多少。 */
 export interface ApiCallMeta {
@@ -32,6 +34,11 @@ export interface ApiCallMeta {
     charName?: string;
     /** 具体用途，如 '聊天回复' / '情绪评估' / '记忆提取'，可空 */
     purpose?: string;
+    /**
+     * 这次调用是哪个自定义 App 的哪个写入入口连带引出来的（docs/custom-apps.md「写入记录与撤销」），比如角色接 App 发的哔哔动态。
+     * 只是多标一行，appId / appName / purpose 照旧写实际发请求的 App。名字来自第三方包，只当文字显示。
+     */
+    initiatedBy?: { appName: string; purposeLabel: string };
 }
 
 /**
@@ -95,8 +102,12 @@ export interface ApiCallLogEntry extends ApiCallMeta {
     backendModel?: string;
     /** HTTP 状态码（成功 / 失败均记，失败时可能是最后一次的状态） */
     status?: number;
-    /** 请求是否成功拿到 JSON */
+    /** 请求是否成功拿到 JSON；达到输出上限、没写出正文的也算失败（见 outputLimit） */
     ok: boolean;
+    /** HTTP 200，但模型达到输出上限（max_tokens）、没有写出正文。界面上单独写一行原因。 */
+    outputLimit?: boolean;
+    /** 有正文，但话说到一半就达到输出上限（max_tokens）被截断。仍算成功，界面上单独写一行，方便反馈时对得上。 */
+    outputTruncated?: boolean;
     /** 输入 token（prompt_tokens），来自响应 usage，拿不到则空 */
     promptTokens?: number;
     cacheReadTokens?: number;
@@ -388,9 +399,13 @@ export function extractApiTokenUsage(response: unknown): { prompt?: number; comp
  * 拦截器 clone 出的流式响应 JSON.parse 必然失败，之前流式调用在记录里
  * 既没有 token 数也没有后端身份——这里补上。
  */
-export function scanSseForLog(text: string): { model?: string; usage?: unknown } {
+export function scanSseForLog(text: string): { model?: string; usage?: unknown; outputLimit?: boolean; outputTruncated?: boolean } {
     let model: string | undefined;
     let usage: unknown;
+    // 顺手拼出正文 / 工具调用 / 结束原因，只为认出「达到输出上限」（没有正文 / 回复被截断）
+    let content = '';
+    let hasToolCalls = false;
+    let finishReason: string | undefined;
     for (const line of text.split(/\r?\n/)) {
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
@@ -399,8 +414,19 @@ export function scanSseForLog(text: string): { model?: string; usage?: unknown }
         try { chunk = JSON.parse(payload); } catch { continue; }
         if (!model && typeof chunk?.model === 'string' && chunk.model) model = chunk.model;
         if (chunk?.usage && typeof chunk.usage === 'object') usage = chunk.usage;
+        const choice = chunk?.choices?.[0];
+        const delta = choice?.delta ?? choice?.message;
+        if (delta) content += readAssistantMessage(delta).content;
+        if (Array.isArray(delta?.tool_calls) && delta.tool_calls.length) hasToolCalls = true;
+        finishReason = choice?.finish_reason || choice?.native_finish_reason || finishReason;
     }
-    return { model, usage };
+    const assembled = { choices: [{
+        finish_reason: finishReason,
+        message: { content, ...(hasToolCalls ? { tool_calls: [{}] } : {}) },
+    }] };
+    const outputLimit = isEmptyCompletionAtOutputLimit(assembled);
+    const outputTruncated = isTruncatedCompletionAtOutputLimit(assembled);
+    return { model, usage, ...(outputLimit ? { outputLimit } : {}), ...(outputTruncated ? { outputTruncated } : {}) };
 }
 
 // ── 输入构成统计（promptBreakdown） ──────────────────────────────────────
@@ -1070,10 +1096,15 @@ export function recordApiCall(input: {
         let backendModel: string | undefined =
             typeof (input.response as any)?.model === 'string' && (input.response as any).model
                 ? (input.response as any).model : undefined;
+        // 两个记账入口（safeFetchJson 与全局 fetch 拦截器）各自从响应里认，结论一致，按 id 合并时不会互相改写成功。
+        let outputLimit = isEmptyCompletionAtOutputLimit(input.response);
+        let outputTruncated = isTruncatedCompletionAtOutputLimit(input.response);
         if (input.response === undefined && typeof input.responseText === 'string' && input.responseText.trimStart().startsWith('data:')) {
             const scanned = scanSseForLog(input.responseText);
             backendModel = scanned.model;
             if (scanned.usage) responseForExtract = { usage: scanned.usage };
+            outputLimit = scanned.outputLimit === true;
+            outputTruncated = scanned.outputTruncated === true;
         }
         const usage = extractApiTokenUsage(responseForExtract);
         const entry: ApiCallLogEntry = {
@@ -1084,7 +1115,9 @@ export function recordApiCall(input: {
             model,
             backendModel,
             status: input.status,
-            ok: input.ok,
+            ok: input.ok && !outputLimit,
+            ...(outputLimit ? { outputLimit: true } : {}),
+            ...(outputTruncated ? { outputTruncated: true } : {}),
             promptTokens: usage.prompt,
             completionTokens: usage.completion,
             totalTokens: usage.total,
@@ -1097,6 +1130,7 @@ export function recordApiCall(input: {
             charId: meta.charId,
             charName: meta.charName,
             purpose: meta.purpose,
+            ...(meta.initiatedBy ? { initiatedBy: meta.initiatedBy } : {}),
         };
         // 动态 import 避开 safeApi ↔ db 的潜在加载顺序问题；写库失败静默吞掉。
         import('./db')

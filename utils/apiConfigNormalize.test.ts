@@ -76,3 +76,10 @@ describe('API config normalization', () => {
     });
   });
 });
+
+describe('Fish Audio model migration', () => {
+  it('moves the retired s2.1-pro-free id to s3-pro-free and keeps paid ids', () => {
+    expect(normalizeApiConfig({ fishAudioModel: 's2.1-pro-free' } as any).fishAudioModel).toBe('s3-pro-free');
+    expect(normalizeApiConfig({ fishAudioModel: 's2.1-pro' } as any).fishAudioModel).toBe('s2.1-pro');
+  });
+});

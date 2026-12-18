@@ -18,6 +18,7 @@ import { fetchLlm } from './anthropicApi';
 import { isAnthropicEndpoint, readLlmResponseText, type LlmRequestInit, type LlmResponseInfo } from './llmEndpoint';
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
 
 const log = makeDebugLogger('api', 'SafeAPI');
 
@@ -25,10 +26,43 @@ export function isChatCompletionUrl(url: string): boolean {
     return url.includes('/chat/completions') || isAnthropicEndpoint(url);
 }
 
-/** Parse a fetch Response as JSON safely (text-first, then JSON.parse) */
-export async function safeResponseJson(response: Response, info?: LlmResponseInfo): Promise<any> {
+/**
+ * 调用方对输出上限的两种声明，默认都不声明：达到输出上限且没有正文时抛 OutputLimitError（通用文案），
+ * 见 utils/outputLimit.ts。
+ * - allowEmptyAtOutputLimit：这次请求的空正文是正常结果（比如模型可以选择不说话），照旧返回。
+ * - fixedOutputLimit：这次的上限写死在代码里、用户在设置里调不了，抛的错误换成短版文案
+ *   （outputLimitMessageFixed，不让用户去调「私聊最大生成 Token」），错误上带 fixedLimit。
+ */
+export interface OutputLimitOptions {
+    allowEmptyAtOutputLimit?: boolean;
+    fixedOutputLimit?: boolean;
+}
+
+/** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂上面两种声明。 */
+export type SafeFetchInit = LlmRequestInit & { __sullyAllowEmptyOutput?: boolean; __sullyFixedOutputLimit?: boolean };
+
+/**
+ * 达到输出上限、正文为空、也没有 tool_calls 时抛带标记的错误。
+ * 空正文但结束原因不是上限（stop 等）不在这里管，行为照旧交给调用方。
+ */
+function assertOutputNotCutOff(data: any, maxTokens: number | undefined, options?: OutputLimitOptions): void {
+    if (options?.allowEmptyAtOutputLimit || !isEmptyCompletionAtOutputLimit(data)) return;
+    throw createOutputLimitError({ finishReason: readFinishReason(data), maxTokens, fixed: options?.fixedOutputLimit });
+}
+
+async function readResponseBody(response: Response, info?: LlmResponseInfo): Promise<any> {
     const text = await readLlmResponseText(response, info);
     return parseRawBodyText(text, response.status, response.headers.get('content-type'));
+}
+
+/**
+ * Parse a fetch Response as JSON safely (text-first, then JSON.parse).
+ * 对话响应达到输出上限且没有正文时抛 OutputLimitError（options 可声明空正文可接受）。
+ */
+export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions): Promise<any> {
+    const data = await readResponseBody(response, info);
+    assertOutputNotCutOff(data, undefined, options);
+    return data;
 }
 
 /** 判断响应是否是 SSE；兼容 OpenRouter 在首个 data 事件前发送的 ": OPENROUTER PROCESSING" 注释。 */
@@ -178,7 +212,7 @@ class SseAssembler {
     // 思考通道: DeepSeek/Gemini 系走 delta.reasoning_content, OpenRouter 走 delta.reasoning,
     // 部分 Claude 官转(CC 渠道)走 delta.thinking 或分块 content(数组里 type:'thinking')。
     // 丢掉它 = 开思考链的角色"不出思维链"(后处理从 message.reasoning_content 抽取),
-    // 且 extractContent / extractAssistantText 的 reasoning 兜底全部失效(思考模型把全部
+    // 且 extractAssistantText 的 reasoning 兜底失效(思考模型把全部
     // 输出塞进 reasoning 时表现为空回复→重试→巨慢)。2026-07 全局流式上线后被放大成必现。
     private reasoning = '';
     private deltaKeys = new Set<string>();
@@ -363,7 +397,7 @@ async function readBodyWithStreaming(
     timing?: { firstDeltaMs?: number },
     startedAt?: number,
 ): Promise<any> {
-    if (!response.body?.getReader) return safeResponseJson(response);
+    if (!response.body?.getReader) return readResponseBody(response);
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const asm = new SseAssembler();
@@ -561,7 +595,7 @@ export function formatApiErrorPayload(data: any, status: number): string {
  */
 export async function safeFetchJson(
     url: string,
-    options: LlmRequestInit,
+    options: SafeFetchInit,
     maxRetries: number = 2,
     timeoutMs: number = 0,
     /** 可选：补充「哪个 App / 哪个角色 / 用途」到 API 调用记录（设置 → API 调用记录）。 */
@@ -634,7 +668,7 @@ export async function safeFetchJson(
                     continue;
                 }
                 // Non-retryable or last attempt: parse body for error details
-                const data = await safeResponseJson(response, options.__sullyResponseInfo);
+                const data = await readResponseBody(response, options.__sullyResponseInfo);
                 // If we somehow got valid JSON with error info, wrap it
                 const errMsg = formatApiErrorPayload(data, response.status);
                 throw new Error(`API Error ${response.status}: ${errMsg}`);
@@ -643,7 +677,7 @@ export async function safeFetchJson(
             const timing: { firstDeltaMs?: number } = {};
             const data = streamHooks
                 ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt)
-                : await safeResponseJson(response, options.__sullyResponseInfo);
+                : await readResponseBody(response, options.__sullyResponseInfo);
             if (isChatCompletionUrl(urlStr)) {
                 // TTFT 拆分埋点：headers = 首包响应头到达（≈排队+prefill 起点），
                 // firstDelta = 第一段正文增量（≈真正的 TTFT，仅流式路径有），
@@ -673,6 +707,10 @@ export async function safeFetchJson(
                     durationMs: totalMs,
                 });
             }
+            // 非流式、整包 SSE、真流式三条路都在这里收口，只判断一次。调用记录在上面已经记下
+            // （recordApiCall 自己会认出这类响应），catch 里不再重复记。
+            assertOutputNotCutOff(data, readRequestMaxTokens(options.body),
+                { allowEmptyAtOutputLimit: options.__sullyAllowEmptyOutput, fixedOutputLimit: options.__sullyFixedOutputLimit });
             return data;
         } catch (e: any) {
             if (timeoutHandle) clearTimeout(timeoutHandle);
@@ -698,7 +736,7 @@ export async function safeFetchJson(
                 continue;
             }
 
-            if (isChatCompletionUrl(urlStr)) {
+            if (isChatCompletionUrl(urlStr) && !isOutputLimitError(e)) {
                 const failDurationMs = Date.now() - attemptStartedAt;
                 const failStatus = Number(e?.httpStatus) || (e?.__sullyUpstreamStreamError ? 502 : lastStatus);
                 appendDevDebugApiLog({

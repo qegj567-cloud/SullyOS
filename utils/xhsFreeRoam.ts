@@ -93,7 +93,8 @@ const callLlm = async (
         __sullyMeta: { appId: 'xhs_free_roam', appName: '自由活动', charId: systemPrompt.char.id, charName: systemPrompt.char.name, purpose: '自由活动生成' },
     } as RequestInit);
 
-    const data = await safeResponseJson(resp);
+    // 空回复只是这一步不互动，整轮自由活动照常；报错会让整轮失败
+    const data = await safeResponseJson(resp, undefined, { allowEmptyAtOutputLimit: true });
     if (!resp.ok) {
         throw new Error(`LLM API ${resp.status}: ${formatApiErrorPayload(data, resp.status)}`);
     }

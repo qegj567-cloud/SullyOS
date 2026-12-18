@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { isDevDebugAvailable, subscribeDevDebugAvailability, unlockDevDebug } from '../../utils/devDebug';
-import { trackEvent } from '../../utils/analytics';
 
 /**
  * 设置「关于」里的调试工具入口，只在 iOS 安装包里出现。
@@ -14,7 +13,6 @@ const DevDebugAboutRow: React.FC = () => {
     const open = () => {
         if (available) return;
         unlockDevDebug();
-        trackEvent('从关于打开调试工具');
     };
 
     return (

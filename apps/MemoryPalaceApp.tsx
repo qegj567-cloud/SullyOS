@@ -9,7 +9,8 @@ import { MemoryTimeText } from '../components/MemoryTimeText';
 import { relativeTimeEdit } from '../utils/memoryPalace/relativeTime';
 import { MemoryContentEditor } from '../components/MemoryContentEditor';
 import { DB } from '../utils/db';
-import { askLinkedArchiveDeletion, deleteNodeAndLinkedArchive } from '../utils/memoryPalace/linkedArchiveDeletion';
+import { askLinkedArchiveDeletion } from '../utils/memoryPalace/linkedArchiveDeletion';
+import { deleteMemoryNode } from '../utils/memoryPalace/deleteMemoryNode';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { loadRangeMessagePage, formatRangeTimestamp } from '../utils/memoryPalace/rangeMessagePage';
 import { MainApiMemoryChoice, SkipVectorMemoryChoice } from '../components/MemoryGuideActions';
@@ -25,7 +26,8 @@ import Switch from '../components/os/Switch';
 import {
     MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, getRoomLabel,
     MemoryNodeDB, AnticipationDB, MemoryLinkDB, EventBoxDB,
-    migrateOldMemories, runCognitiveDigestion, getAvailableMonths, getAvailableChunks,
+    migrateOldMemories, runCognitiveDigestion, AUTO_DIGEST_ROUNDS, getDigestRoundCount,
+    getAvailableMonths, getAvailableChunks,
     detectPersonalityStyle,
     manuallyBindMemories, removeMemoryFromBox, unbindAllLiveMemories,
     reviveArchivedMemory,
@@ -2404,7 +2406,7 @@ export default function MemoryPalaceApp() {
         }
     };
 
-    /** 彻底删除一条记忆（node + vector + links + EventBox 成员引用 + 远程同步） */
+    /** 彻底删除一条记忆：问清日度档案备份怎么处理后交给 deleteMemoryNode */
     const deleteMemory = async (nodeId: string) => {
         const node = await MemoryNodeDB.getById(nodeId);
         if (!node) return true;
@@ -2412,24 +2414,7 @@ export default function MemoryPalaceApp() {
         const hasBackup = character?.memories?.some(memory => memory.palaceMemoryId === nodeId);
         const choice = hasBackup ? await askLinkedArchiveDeletion() : undefined;
         if (choice === null) return false;
-        // 先从 EventBox 中移除（若属于某盒）
-        try { await removeMemoryFromBox(nodeId); } catch { /* ignore */ }
-        // 删关联
-        const links = await MemoryLinkDB.getByNodeId(nodeId);
-        for (const link of links) {
-            await MemoryLinkDB.delete(link.id);
-        }
-        // 删向量（本地）
-        const { MemoryVectorDB } = await import('../utils/memoryPalace');
-        await MemoryVectorDB.delete(nodeId);
-        // 删向量（远程同步）
-        if (remoteVectorConfig?.enabled && remoteVectorConfig.initialized) {
-            import('../utils/memoryPalace/supabaseVector').then(({ deleteVector }) =>
-                deleteVector(remoteVectorConfig, nodeId).catch(() => {})
-            );
-        }
-        // 删节点
-        await deleteNodeAndLinkedArchive(node, choice);
+        await deleteMemoryNode(nodeId, { archiveChoice: choice, remoteVectorConfig });
         return true;
     };
 
@@ -2747,7 +2732,6 @@ export default function MemoryPalaceApp() {
 
     const handleClearMigrated = async () => {
         if (!char) return;
-        trackEvent('清除已迁移的旧记忆');
         setDeleting(true);
         try {
             const allNodes = await MemoryNodeDB.getByCharId(char.id);
@@ -4937,11 +4921,14 @@ export default function MemoryPalaceApp() {
                     <div style={{ fontSize: 12, fontWeight: 700, color: '#166534', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                         <RoomIcon room="attic" size={14} style={{ color: ROOM_COLORS.attic }} />
                         <span>认知消化</span>
+                        <span style={{ marginLeft: 'auto' }}>已累计 {getDigestRoundCount(char.id)} 轮</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        角色会安静地回想最近的事情：阁楼里的困惑有没有想开？窗台上的期盼实现了吗？
-                        反复学到的东西是否已经内化成性格的一部分？聊天每 50 轮自动触发一次，也可以随时手动触发。
-                        整合出的概括（用户认知 / 知识内化 / 自我领悟）会沉淀到房间门牌，不再新增记忆条目。
+                        TA 会回想最近的经历、困惑和期盼，把新的认识写进房间门牌。
+                        记忆整理按消息条数计算，认知消化每 {AUTO_DIGEST_ROUNDS} 轮对话自动触发。一次回复分成多个气泡也只算一轮。手动消化开始时，轮数归零。
+                        {memoryPalaceConfig.manualMaintenance
+                            ? <div style={{ color: '#92400e' }}>低频维护已开启，自动消化暂停。</div>
+                            : !hasEmbeddingConfig && <div style={{ color: '#92400e' }}>自动消化需要先配置 Embedding API。</div>}
                     </div>
 
                     {digestResult && (

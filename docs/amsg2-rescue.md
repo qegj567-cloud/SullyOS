@@ -24,6 +24,8 @@
 
 ## 用户怎么操作
 
+给用户看的版本是 [`amsg2-rescue-guide.md`](./amsg2-rescue-guide.md)，以 `?raw` 打包进应用，从「本机数据已被清空」提示页和「设置 → 备份与恢复」打开（`components/Amsg2RescueGuidePage.tsx`）。打包进应用而不是链到外站：用得上它的人刚丢了数据，外站不一定打得开，iOS 包也不加载包外内容。它和协议正文共用 `utils/legalMarkdown.ts`，只能用 `#`～`###` 标题、段落、`- ` 列表和 `**加粗**`，反引号和编号列表会原样显示，`amsg2RescueGuide.test.ts` 钉住。下面的步骤或注意事项有变化时，两份一起改。
+
 1. 打开 Cloudflare 面板 → 主动消息的 Worker → Settings → Variables and secrets → Add，类型选 **Secret**，名字填 `AMSG_RESCUE_TOKEN`，值填一串至少 16 个字符的随机口令（只有自己知道）。
 2. 浏览器打开 `https://你的Worker地址/rescue`，输入这串口令，点「开始导出」。页面会下载一份 JSON，并按角色列出可以直接复制的提示词快照、最近对话和日记。
 3. 导出完立刻回 Cloudflare 删掉 `AMSG_RESCUE_TOKEN`。
@@ -96,11 +98,11 @@
 | `tool_pack.memories` | `memories`（日记） | 原 id 已丢，换新 id |
 | 【最近对话上下文】或即时对话那一轮的 `chat.messages` | 聊天记录 | 取较新的一份；时间前缀按角色时区解读，没时间的按顺序补；图片只剩 `[图片]` |
 | `message_outbox` 里快照之后的推送 | 追加到聊天记录 | 只有角色那一方 |
-| `llm_credentials` 的 `chat` / `emotion` | 角色对话 API、情绪 API | 地址去掉 `/chat/completions` 还原成 baseUrl；`chat` 行的模型名是请求终值，开思考时带的 `-thinking` 后缀去掉 |
+| `llm_credentials` 的 `chat` | 角色对话 API | 地址去掉 `/chat/completions` 还原成 baseUrl；模型名是请求终值，开思考时带的 `-thinking` 后缀去掉 |
 | 任务或推送里的 http 头像 | 头像 | 本地上传的头像从没上过云，生成默认字母头像 |
 | 「互动对象」里的名字和人设 | 新用户的资料 | |
 
-工具凭据（Notion、飞书、MCP 等）不导：迁入为新用户不写全局设置，用户从 JSON 里手动复制。
+工具凭据（Notion、飞书、MCP 等）和 `emotion` 凭据不导：情绪 API 是全局设置，迁入为新用户不写全局设置，用户从 JSON 里手动复制。
 
 改拼提示词的小标题（`utils/context.ts` 的 `buildCoreContext`、`utils/activeMsgClient.ts` 的 `buildFirePack`）时，`utils/amsgRescueImport.test.ts` 用真实拼出来的提示词做样本，拆不回来就会挂。
 

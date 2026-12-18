@@ -11,6 +11,7 @@ import type { DigestResult } from './memoryPalace/digestion';
 import { PixelLayoutDB } from '../apps/pixelHome/pixelHomeDb';
 import { ROOM_META, ALL_ROOMS } from '../apps/pixelHome/roomTemplates';
 import { safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 
 interface LLMConfig {
   baseUrl: string;
@@ -107,8 +108,9 @@ ${JSON.stringify(layoutSummary, null, 2)}
             { role: 'user', content: '请根据你现在的心境，决定要不要整理一下房间。' },
           ],
           temperature: 0.7,
-          max_tokens: 800,
+          max_tokens: MIN_FIXED_OUTPUT_TOKENS,
         }),
+        __sullyFixedOutputLimit: true,
       },
       2, 0, { appName: '小小窝', charId, charName, purpose: '房间布置' },
     );

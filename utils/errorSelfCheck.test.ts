@@ -23,6 +23,22 @@ it('distinguishes truncated replies, malformed model text, HTML responses and ex
     expect(textErrorAdvice('API返回了HTML而非JSON')?.action).toContain('服务商');
     expect(textErrorAdvice('Failed to fetch weather:')?.action).toContain('12 小时');
 });
+it('区分服务商下载文件收到 403 与直接认证或一般网关错误，不在建议中显示外链',()=>{
+    const cfg=c('main','https://example.test/v1').config;
+    const routes={apiConfig:cfg,characters:[],apiPresets:[],memoryPalaceConfig:{embedding:cfg,rerank:cfg,lightLLM:{...cfg,baseUrl:''}}};
+    const check=(status:number,body:string,purpose='聊天回复')=>requestErrorAdvice(routes,cfg.baseUrl+'/chat/completions','',status,body,'m',{purpose});
+    const body=JSON.stringify({error:{message:"get file data from 'https://private.test/secret' failed: failed to download file, status code: 403 (request id: private-id)"}});
+    const result=check(500,body);
+    expect(result?.title).toContain('聊天回复：主 API');
+    expect(result?.title).toContain('下载外链文件被拒绝（403）');
+    expect(result?.action).toContain('角色分配');
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(check(502,body,'识图')?.action).not.toContain('表情');
+    expect(check(401,body)?.action).toContain('Key');
+    expect(check(500,'upstream status code: 403')?.title).toContain('请求失败');
+    expect(check(500,body.replace('403','404'))?.title).toContain('请求失败');
+});
+
 it('scopes SiliconFlow guidance to palace operations and recognizes known balance errors',()=>{
     const cfg=c('main','https://api.siliconflow.cn/v1').config;
     const routes={apiConfig:cfg,characters:[],apiPresets:[],memoryPalaceConfig:{embedding:cfg,rerank:cfg,lightLLM:{...cfg,baseUrl:''}}} as ErrorRoutes;
@@ -119,4 +135,20 @@ it('iOS 安装包里的本地数据报错不提浏览器', () => {
     const viaSelfCheck = selfCheck({ id: 'x', timestamp: 0, type: 'error', source: 'App', message: 'indexedDB.open failed', detail: '' } as any, true);
     expect(`${viaSelfCheck.title}${viaSelfCheck.action}`).not.toMatch(/浏览器/);
     expect(textErrorAdvice('Internal error opening backing store for indexedDB.open.')?.action).toBe('请先保留浏览器数据，重启设备后再打开糯米机。');
+});
+// 额度太小时原样重试没用，自检要指向输出上限设置；新规则排在通用「被截断」前面
+it('达到输出上限没写出正文时，建议调大最大生成 Token 或调低思考', async () => {
+    const { outputLimitMessage, outputLimitMessageFixed } = await import('./outputLimit');
+    const hit = textErrorAdvice(outputLimitMessage());
+    expect(hit?.title).toContain('输出上限（max_tokens）太小');
+    expect(hit?.action).toContain('私聊最大生成 Token');
+    expect(hit?.action).toContain('向我们反馈');
+    expect(textErrorAdvice('没有生成正文：模型在写出正文前已用完输出额度')?.title).toContain('输出上限');
+    const fixed = textErrorAdvice(outputLimitMessageFixed(4000));
+    expect(fixed?.action).toContain('向我们反馈');
+    expect(fixed?.action).not.toContain('私聊最大生成 Token');
+    const truncated = textErrorAdvice('finish_reason=length');
+    expect(truncated?.title).toContain('截断');
+    expect(truncated?.action).not.toBe('请重新生成一次。');
+    expect(truncated?.action).toContain('私聊最大生成 Token');
 });

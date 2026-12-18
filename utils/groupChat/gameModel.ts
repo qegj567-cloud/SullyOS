@@ -86,7 +86,7 @@ export function createGroupGameModel({ group, characters, user, apiConfig }: Gam
                     { type: 'text', text: '你在玩你画我猜。只根据这幅画，猜一个最可能的中文词语。只输出一个猜词，不加说明。' },
                     { type: 'image_url', image_url: { url: png } },
                 ],
-            }], Math.min(dialogueMaxTokens(api), 1000), signal);
+            }], dialogueMaxTokens(api), signal);
         },
     };
 }

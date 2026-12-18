@@ -1,0 +1,152 @@
+/* The launch, the sea crossing and the little skiff under the stage figure. */
+.pet-crossing {
+    --cross-high:#a4b9eb;--cross-low:#f0e5e4;--cross-mist:#fff6df;
+    --cross-water:#91cde4;--cross-wave:#d6eaf9;--cross-cloud:#fff9;
+    --cross-far:#b0bddf;--cross-near:#839dce;--cross-rock:#666fa3;
+    --cross-tree:#60869b;--cross-bird:#6279ae;
+    position:relative;aspect-ratio:360/184;overflow:hidden;isolation:isolate;
+    width:100%;border-radius:14px;pointer-events:none;
+}
+[data-tide="night"] .pet-crossing {
+    --cross-high:#212453;--cross-low:#756ca3;--cross-mist:#ffc5a0;
+    --cross-water:#4e679f;--cross-wave:#2d3867;--cross-cloud:#9386bb70;
+    --cross-far:#5c608a;--cross-near:#404978;--cross-rock:#36385e;
+    --cross-tree:#282b54;--cross-bird:#d4c9ed;
+}
+.crossing-moon,[data-tide="night"] .crossing-sun {display:none}
+[data-tide="night"] .crossing-moon {display:block}
+.crossing-sky,.crossing-ship>svg {position:absolute;inset:0;display:block;width:100%;height:100%}
+.crossing-ship {position:absolute;width:56%;aspect-ratio:10/7;left:21%;bottom:10%}
+.crossing-crew {position:absolute;inset:1% 12% 23% 25%;display:flex;align-items:end;justify-content:center}
+.crossing-crew>div {height:100%;flex:none;aspect-ratio:1}
+.crossing-crew[data-count="2"]>div {height:89%;margin-inline:-16%}
+.crossing-crew>div:is(.portrait,:has(.pet-initial)) {height:56%;border-radius:50%;overflow:hidden;align-self:center;background:#fff7dd}
+.crossing-crew[data-count="2"]>div:is(.portrait,:has(.pet-initial)) {height:43%;margin-inline:1%}
+.crossing-crew .portrait img {object-fit:cover}
+.crossing-crew .pet-initial {height:100%}
+.skiff-bow,.skiff-sail {display:block;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+    .crossing-ship {animation:sail-bob 3.8s ease-in-out infinite}
+    @keyframes sail-bob {0%,100%{transform:translateY(1.3%) rotate(.7deg)}50%{transform:translateY(-1.3%) rotate(-.7deg)}}
+}
+
+:is(.pet-care-figure,.pet-tide-actor,.pet-at)>:is(.skiff-bow,.skiff-sail) {
+    position:absolute;bottom:-3%;width:74%;left:13%;height:auto;
+}
+.pet-tide-actor:has(.skiff-sail) .pet-tide-figure {translate:4% -7%;scale:.92;transform-origin:bottom}
+.pet-tide-actor:has(.skiff-sail) .pet-tide-figure.is-portrait {translate:8% -8%;scale:.7}
+.pet-tide-actor:has(.skiff-sail) .pet-tide-figure:not(.is-portrait):has(.pet-initial) {translate:4% -6%;scale:.55}
+.pet-tide-actor:has(.skiff-sail)::before {display:none}
+.pet-tide-actor>svg.skiff-bow,.pet-tide-actor>svg.skiff-sail {width:118%;left:-9%}
+.pet-care-figure:has(.skiff-sail) .pet-figure {translate:4% -7%;scale:.89;transform-origin:bottom}
+.pet-care-figure:has(.skiff-sail) .tide-care-halo {visibility:hidden}
+.pet-care-figure>svg.skiff-bow,.pet-care-figure>svg.skiff-sail {width:99%;left:.5%;bottom:0}
+.pet-at[data-voyage]>svg.skiff-bow,.pet-at[data-voyage]>svg.skiff-sail {width:100%;left:0;bottom:7%}
+.pet-at[data-voyage] .pet-figure {translate:4% -16%;scale:.8;transform-origin:bottom}
+.pet-at[data-voyage] .pet-away-note {z-index:1;bottom:0;padding:1px 6px;color:#fff9ec;background:#434678ed;max-width:100%;font-size:10px}
+.pet-at[data-voyage] .skiff-bow {z-index:1}
+.pet-at[data-voyage] .pet-balloon {z-index:2}
+
+.ta-extras {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 9px}
+.ta-extras>button {
+    display:flex;align-items:center;gap:7px;justify-content:center;min-height:44px;
+    background:none;border:none;color:var(--j-ink);font:700 14px/1.4 var(--tide-serif);padding:6px 14px;
+}
+.ta-extras>button svg {font-size:18px;color:var(--j-accent)}
+.ta-extras:has(details[open]) details {width:100%}
+
+.pet-c2 .pet-raise {
+    --tide-ink:#493c36;--tide-muted:#7c6052;--tide-soft:#f6ede2;--tide-accent:#915844;
+    --tide-ticket-start:#c88972;--tide-ticket-end:#9a5e53;--tide-ticket-ink:white;--tide-serif:serif;
+}
+.sail-pack {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:13px;margin-top:6px}
+.sail-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pet-raise>.sail-slot span {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pet-raise>.sail-slot>svg:first-child {color:var(--tide-accent)}
+.pet-raise>.sail-slot span small {font-size:inherit}
+.pet-raise>.sail-slot {min-height:48px}
+.pet-raise label.sail-note {justify-content:center;cursor:pointer;color:var(--tide-ink);line-height:1.5;font-size:13px}
+.sail-note small {display:block;margin-top:2px;color:var(--tide-muted)}
+.sail-note input {width:18px;height:18px;flex:none;accent-color:var(--tide-accent);cursor:pointer}
+.growth-guide {font-size:13px;line-height:1.65;color:var(--tide-muted)}
+.growth-guide summary {
+    display:flex;align-items:center;gap:6px;min-height:44px;list-style:none;
+    color:var(--tide-accent);font-weight:600;cursor:pointer;
+}
+.growth-guide summary::-webkit-details-marker {display:none}
+.growth-guide summary svg {font-size:17px}
+.growth-guide summary svg:last-child {margin-left:auto;font-size:14px}
+.growth-guide[open] summary svg:last-child {rotate:180deg}
+.growth-guide p {margin:0 0 12px}
+.growth-guide dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;margin:0 0 12px}
+.growth-guide dt {color:var(--tide-ink);font-weight:600}
+.growth-guide dd {margin:0}
+.sail-price {display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:6px;color:var(--tide-muted)}
+.sail-price b {flex:none;color:var(--tide-accent)}
+.pet-c2 .pet-raise .sail-slot {
+    grid-template-columns:22px minmax(0,1fr) 10px;padding:6px;gap:4px;font-size:12px;min-height:52px;
+}
+.pet-c2 .pet-raise .sail-slot>svg:first-child {width:22px;height:22px}
+.pet-c2 .sail-pack {gap:9px}
+.pet-c2 .pet-raise:has(.sail-slots) {grid-template-columns:minmax(0,1fr)}
+.pet-raise .sail-store summary {list-style:none;text-align:center;min-height:44px;font-size:13px}
+.sail-store summary::-webkit-details-marker {display:none}
+.sail-store summary::after {content:"";display:inline-block;margin-left:.65em;width:10px;height:6px;background:currentColor;clip-path:polygon(0 0,24% 0,50% 53%,76% 0,100% 0,50% 100%)}
+.sail-store[open] summary::after {rotate:180deg}
+
+.pet-home[data-tide] .pet-raise.sail-current[role=status],.pet-c2 .pet-raise.sail-current {
+    display:grid;gap:0;grid-template-columns:minmax(0,1fr);background:var(--tide-soft);
+    overflow:hidden;padding:0;border-radius:16px;color:var(--tide-ink);
+}
+.sail-current .pet-crossing {border-radius:0}
+.sail-current .sail-course {margin:14px 18px 0;display:flex;gap:12px;align-items:center;font-size:13px;color:var(--tide-accent)}
+.sail-course b {font:700 17px/1.3 var(--tide-serif);color:var(--tide-ink);margin-left:auto}
+.pet-home[data-section="care"] .pet-raise.sail-current[role=status]>small,.pet-raise.sail-current[role=status]>small {display:block;margin:0;padding:0 18px 14px;color:var(--tide-muted)}
+.sail-track {display:block;position:relative;border-radius:4px;background:var(--tide-paper,#fffcf4);height:5px;margin:14px 0;color:var(--tide-accent)}
+.sail-track i {display:block;position:relative;height:100%;background:currentColor;border-radius:4px}
+.sail-track svg {position:absolute;right:-7px;top:50%;translate:0 -50%;font-size:15px;rotate:38deg}
+.sail-track+time {color:var(--tide-ink);font-weight:650}
+
+.pet-home[data-tide] .pet-tide-sheet.sail-notice {
+    --sail-brass:#cb904e;--sail-pearl:#fffe;
+    inset:calc(var(--tide-top) + 12px) 0 calc(var(--tide-bottom) + 12px);
+    margin:auto;max-height:calc(100% - var(--tide-top) - var(--tide-bottom) - 24px);
+    width:min(90%,368px);border-radius:30px 30px 24px 24px;box-shadow:0 15px 60px #11133555;
+    background:linear-gradient(#c7d5fc,#f5f6ff 30%,#fffdf7 85%,#ebeaff);overflow:auto;
+}
+.pet-home[data-tide="night"] .pet-tide-sheet.sail-notice {
+    --sail-brass:#ffda95;--sail-pearl:#aaadf335;
+    background:linear-gradient(#333870,#24274d 36%,#191b39 85%,#343462);
+}
+.sail-notice::backdrop {background:#1315387d;backdrop-filter:blur(5px)}
+.pet-tide-sheet.sail-notice>div {padding:0 13px 19px;isolation:isolate;text-align:center}
+.sail-crown {width:100%;position:absolute;top:0;left:0;z-index:-1}
+.pet-tide-sheet.sail-notice h2 {font:700 clamp(18px,5.7cqw,23px)/1.4 var(--tide-serif);letter-spacing:.14em;padding:24px 0 17px .14em;margin:0}
+.sail-notice .pet-crossing,.sail-picture {border-radius:15px;overflow:hidden;box-shadow:0 4px 16px #24265126}
+.sail-picture {width:100%;aspect-ratio:9/7;position:relative;background:var(--tide-soft)}
+.sail-picture>div,.sail-picture svg {width:100%;height:100%;display:block}
+.sail-picture>p {position:absolute;inset:40% 0 auto;font-size:14px}
+.sail-notice-copy {padding:16px 7px 0}
+.sail-notice-copy h3 {margin:0;font:700 20px/1.4 var(--tide-serif);letter-spacing:.04em}
+.sail-notice-copy h3::before,.sail-notice-copy h3::after {
+    content:"";display:inline-block;vertical-align:middle;width:11px;height:16px;margin:0 10px;
+    background:var(--sail-brass);clip-path:polygon(50% 0,61% 36%,100% 50%,61% 64%,50% 100%,39% 64%,0 50%,39% 36%);
+}
+.sail-notice-copy p {margin:6px auto 16px;font-size:13px;color:var(--tide-muted);line-height:1.65;overflow-wrap:anywhere}
+.pet-tide-sheet.sail-notice button.sail-x {
+    width:44px;height:44px;position:absolute;right:0;top:0;display:grid;place-items:center;background:none;
+    border:none;color:var(--tide-muted);font-size:18px;border-radius:50%;
+}
+.sail-pack button.sail-ticket,.sail-notice button.sail-ticket {
+    display:flex;align-items:center;justify-content:center;min-width:min(208px,100%);width:max-content;max-width:100%;
+    margin:0 auto;gap:8px;min-height:50px;padding:0 26px;border:none;
+    font:700 16px/1.4 var(--tide-serif);letter-spacing:.06em;color:var(--tide-ticket-ink);
+    border-radius:0;background:linear-gradient(162deg,var(--tide-ticket-start),var(--tide-ticket-end));
+    clip-path:polygon(0 50%,3.3% 40%,6% 7%,37% 7%,50% 1%,63% 7%,94% 7%,96.7% 40%,100% 50%,96.7% 60%,94% 93%,63% 93%,50% 99%,37% 93%,6% 93%,3.3% 60%);
+}
+.sail-ticket:focus-visible {text-decoration:underline;text-underline-offset:4px}
+.sail-ticket:active {scale:.97}
+@container (max-width:365px) {
+    .pet-raise .sail-slots button.sail-slot {gap:5px;grid-template-columns:24px minmax(0,1fr) 11px;padding:8px;font-size:12px}
+    .pet-raise .sail-slot>svg:first-child {width:24px;height:24px}
+}

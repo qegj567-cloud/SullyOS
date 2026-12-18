@@ -133,6 +133,10 @@ export function newPersonalGroup(name: string): EmojiCategory {
     return { id: 'stickers_' + createLocalId(), name: name.trim() || '本地表情', personalOnly: true };
 }
 
+export function isPrivateStickerGroup(group: EmojiCategory) {
+    return group.personalOnly === true && !group.isSystem && !group.allowedCharacterIds?.length;
+}
+
 export async function localStickerBlob(url: string): Promise<Blob | undefined> {
     if (isBlobRef(url)) return (await getBlobForRef(url)) || undefined;
     if (url.startsWith('data:image/')) return dataUrlToBlob(url);
@@ -166,8 +170,15 @@ export async function importSticker(
     item: ImportSticker,
     group: EmojiCategory,
     newGroup: boolean,
-    known: ReadonlyMap<string, { url: string; hash: string }>
+    known: ReadonlyMap<string, { url: string; hash: string }>,
+    exclusiveCharacterId?: string,
+    workshop?: { project: Blob; pose: string; sully: boolean }
 ) {
+    // Workshop saves without a recipient are for the user's own pet. Re-check
+    // the folder inside the write transaction in case another tab shared it.
+    const personalWorkshop = !!workshop && !exclusiveCharacterId;
+    const privateError = '表情分组已更改，请重新加入我的表情';
+    if (personalWorkshop && !isPrivateStickerGroup(group)) throw new Error(privateError);
     let image: Blob | undefined;
     if (item.url === undefined) {
         const blob = await item.read();
@@ -179,6 +190,9 @@ export async function importSticker(
     const hash = image ? await hashBlob(image) : item.url!;
     return withSharedAssetLock('shared', async () => {
         const token = image ? (await putImageBlobDeduped(image)).token : item.url!;
+        const source = workshop && image ? {
+            chibiSource: {version: 1 as const, projectRef: (await putImageBlobDeduped(workshop.project)).token, pose: workshop.pose, sully: workshop.sully}
+        } : {};
         const db = await openDB();
         return new Promise<{ name: string; duplicate: boolean }>((resolve, reject) => {
             const tx = db.transaction(['emojis', 'emoji_categories'], 'readwrite');
@@ -193,6 +207,10 @@ export async function importSticker(
                 request.onsuccess = () => {
                     const old = request.result as Emoji | undefined;
                     if (old) {
+                        if ((exclusiveCharacterId || personalWorkshop) && old.categoryId !== group.id) {
+                            findName(suffix + 1);
+                            return;
+                        }
                         const previous = known.get(name);
                         if (
                             old.url === token ||
@@ -200,10 +218,10 @@ export async function importSticker(
                             (previous?.url === old.url && previous.hash === hash)
                         ) {
                             if (
-                                !old.url ||
+                                (!old.chibiSource && source.chibiSource) || !old.url ||
                                 (isBlobRef(old.url) && old.url !== token && old.contentHash === hash)
                             ) {
-                                table.put({ ...old, url: token, contentHash: hash });
+                                table.put({ ...old, ...source, url: token, contentHash: hash });
                             }
                             result = { name, duplicate: true };
                         } else findName(suffix + 1);
@@ -217,12 +235,22 @@ export async function importSticker(
                             return;
                         }
                         if (!target.result) cats.add(group);
-                        table.add({ name, url: token, categoryId: group.id, ...(image && { contentHash: hash }) });
+                        table.add({ name, url: token, categoryId: group.id, ...source, ...(image && { contentHash: hash }) });
                         result = { name, duplicate: false };
                     };
                 };
             };
-            findName(1);
+            if (exclusiveCharacterId || personalWorkshop) {
+                const lookup = cats.get(group.id);
+                lookup.onsuccess = () => {
+                    const target: EmojiCategory = lookup.result || group;
+                    if (personalWorkshop ? !isPrivateStickerGroup(target) || (!lookup.result && !newGroup)
+                        : target.personalOnly || target.allowedCharacterIds?.length !== 1 || target.allowedCharacterIds[0] !== exclusiveCharacterId) {
+                        message = personalWorkshop ? privateError : '分组可用角色已变化，请检查专属表情分组';
+                        tx.abort();
+                    } else findName(1);
+                };
+            } else findName(1);
             tx.oncomplete = () => resolve(result);
             tx.onabort = () => reject(tx.error || new Error(message));
         });

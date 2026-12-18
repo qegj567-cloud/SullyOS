@@ -24,6 +24,13 @@ describe('parseDirectorActions', () => {
             {charId: 'c1', content: '第一行\n第二行'}, {charId: 'c2', content: '最后'},
         ]);
     });
+    it('按姓名恢复时群友和成员一起认，群友和成员重名时两个都不认', () => {
+        const withNpc = [...members, {id: 'npc_a', name: '阿杰'}];
+        expect(parseDirectorActions('聂廷：走了\n阿杰：+1', withNpc)).toEqual([
+            {charId: 'c1', content: '走了'}, {charId: 'npc_a', content: '+1'},
+        ]);
+        expect(parseDirectorActions('聂廷：走了', [...members, {id: 'npc_b', name: '聂廷'}])).toEqual([]);
+    });
     it('优先采用结构化输出，正文中的角色名不被拆散', () => {
         expect(parseDirectorActions('[{"charId":"c1","content":"阿.青(二)：这是引用"}]', members))
             .toEqual([{charId: 'c1', content: '阿.青(二)：这是引用'}]);
@@ -85,6 +92,13 @@ describe('stripSkipMarker（轮流发言模式的输出）', () => {
     it('只有思考块和 [[SKIP]]、或思考块没写完就断了，都算本轮不说话', () => {
         expect(stripSkipMarker('<thinking>还是算了</thinking>[[SKIP]]')).toEqual({ skipped: true, content: '' });
         expect(stripSkipMarker('<thinking>想到一半被截断')).toEqual({ skipped: true, content: '' });
+    });
+
+    it('开标签带属性、闭合标签带空格的思考块也能剥掉', () => {
+        expect(stripSkipMarker('<think foo="x">草稿</think>\n好')).toEqual({ skipped: false, content: '好' });
+        expect(stripSkipMarker('<thinking>草稿</ thinking >\n好')).toEqual({ skipped: false, content: '好' });
+        expect(parseDirectorActions('<think type="cot">[{"charId": "c2", "content": "草稿"}]</think >[{"charId": "c1", "content": "正式"}]'))
+            .toEqual([{ charId: 'c1', content: '正式' }]);
     });
 });
 

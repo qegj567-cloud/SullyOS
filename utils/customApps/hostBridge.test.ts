@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHostBridge, MAX_PENDING_CALLS } from './hostBridge';
+import { createHostBridge, MAX_PENDING_CALLS, startCustomAppSession } from './hostBridge';
+import { createCustomAppHost } from './hostApi';
+import { answerCustomAppPrompt, createCustomAppPromptUi, getCustomAppPromptsSnapshot } from './prompts';
+import type { CustomAppManifest } from './types';
 
 // 用 Node 自带的 MessageChannel：port1 交给桥，port2 扮演隔离框里的渲染器。
 let channel: MessageChannel;
@@ -46,14 +49,23 @@ describe('createHostBridge', () => {
     send({ t: 'call', n: 2, method: 'model.generate', args: [], tap: 'true' });
     send({ t: 'call', n: 3, method: 'model.generate', args: [], tap: 1 });
     await waitFor(4);
-    expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: true }, { tap: false }, { tap: false }]);
+    expect(storage.call.mock.calls.map((call: any[]) => call[2].tap)).toEqual([true, false, false]);
+  });
+
+  it('写入的点按总数只认渲染器填的整数', async () => {
+    const { storage } = setup(async () => 'ok');
+    send({ t: 'call', n: 1, method: 'write', args: [], taps: 3 });
+    send({ t: 'call', n: 2, method: 'write', args: [], taps: '3' });
+    send({ t: 'call', n: 3, method: 'write', args: [], taps: 1.5 });
+    await waitFor(4);
+    expect(storage.call.mock.calls.map((call: any[]) => call[2].taps)).toEqual([3, undefined, undefined]);
   });
 
   it('合法的 call 交给存储并回 ret', async () => {
     const { storage } = setup(async () => ({ hello: '小明' }));
     send({ t: 'call', n: 7, method: 'storage.get', args: ['k'], extra: 'ignored' });
     await waitFor(2);
-    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k'], { tap: false });
+    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k'], { tap: false, part: expect.any(Function) });
     expect(received[1]).toEqual({ t: 'ret', n: 7, ok: true, value: { hello: '小明' } });
   });
 
@@ -132,6 +144,34 @@ describe('createHostBridge', () => {
     expect(received).toEqual([{ t: 'boot', workerSource: 'SRC' }]);
   });
 
+  it('中间结果只给还在等返回的那次调用转发，返回之后迟到的丢掉', async () => {
+    let finish: (value: unknown) => void = () => {};
+    let latePart: (value: unknown) => void = () => {};
+    channel = new MessageChannel();
+    received = [];
+    channel.port2.onmessage = (event) => received.push(event.data);
+    const call = vi.fn((_method: string, _args: unknown[], context: { part(value: unknown): void }) => new Promise((resolve) => {
+      context.part('甲');
+      context.part('乙');
+      latePart = context.part;
+      finish = resolve;
+    }));
+    bridge = createHostBridge({ port: channel.port1, workerSource: 'SRC', host: { call }, ...callbacks() });
+    send({ t: 'call', n: 5, method: 'model.generate', args: [{}, { stream: true }] });
+    await waitFor(3);
+    expect(received.slice(1)).toEqual([{ t: 'part', n: 5, value: '甲' }, { t: 'part', n: 5, value: '乙' }]);
+
+    finish({ text: '甲乙' });
+    await waitFor(4);
+    latePart('迟到的');
+    await settle();
+    expect(received.slice(1)).toEqual([
+      { t: 'part', n: 5, value: '甲' },
+      { t: 'part', n: 5, value: '乙' },
+      { t: 'ret', n: 5, ok: true, value: { text: '甲乙' } },
+    ]);
+  });
+
   it('stopped / log 形状对了才转给回调', async () => {
     const { onStopped, onLog } = setup(async () => null);
     send({ t: 'responsive', ok: false });
@@ -144,5 +184,99 @@ describe('createHostBridge', () => {
     await settle();
     expect(onStopped.mock.calls).toEqual([['node-limit'], ['unresponsive']]);
     expect(onLog.mock.calls).toEqual([[{ level: 'warn', text: '小明的 App 报错了' }]]);
+  });
+});
+
+describe('startCustomAppSession', () => {
+  const manifest: CustomAppManifest = {
+    id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
+    permissions: ['user.profile', 'model'],
+    modelPurposes: [{ id: 'ask', label: '回答问题', trigger: 'user' }],
+  };
+  let session: { dispose(): void } | null = null;
+
+  afterEach(() => {
+    session?.dispose();
+    session = null;
+  });
+
+  /** 真的宿主接口和确认界面，模型请求、授权落库和计数是假的。 */
+  function start() {
+    channel = new MessageChannel();
+    received = [];
+    channel.port2.onmessage = (event) => received.push(event.data);
+    const ui = createCustomAppPromptUi({ id: manifest.id, name: manifest.name, icon: '' }, () => {});
+    const data = {
+      character: vi.fn(async () => null),
+      userProfile: vi.fn(async () => ({ name: '小明', persona: '' })),
+      recentChat: vi.fn(async () => []),
+      recallMemory: vi.fn(async () => []),
+      dailyMemories: vi.fn(async () => []),
+      monthlyMemories: vi.fn(async () => []),
+      impression: vi.fn(async () => null),
+      worldbookEntries: vi.fn(async () => []),
+      ownWorldbookEntries: vi.fn(async () => []),
+      anniversaries: vi.fn(async () => []),
+      hasModelApi: vi.fn(() => true), hasVisionApi: vi.fn(() => true), describeImage: vi.fn(), canSpeak: vi.fn(() => true), synthesizeSpeech: vi.fn(),
+      generate: vi.fn(async () => '生成的文字'),
+      checkWrite: vi.fn(async () => {}),
+      write: vi.fn(async () => 'w1'),
+    };
+    const saveGrants = vi.fn(async () => {});
+    const usage = { get: () => ({ auto: 0, user: 0 }), add: vi.fn() };
+    const host = createCustomAppHost({ manifest, source: 'file', grants: {}, saveGrants, storage: { call: vi.fn() }, data, ui, usage });
+    const flush = vi.fn();
+    const handlers = { onStopped: vi.fn(), onLog: vi.fn(), onRequiredDenied: vi.fn() };
+    session = startCustomAppSession({ port: channel.port1, workerSource: 'SRC', host, ui, flush, ...handlers });
+    return { data, saveGrants, usage, flush, ...handlers };
+  }
+
+  const myPrompts = () => getCustomAppPromptsSnapshot().prompts.filter((item) => item.app.id === manifest.id);
+
+  it('App 被宿主停掉后，留下的确认随之撤掉，点了也不生效，收尾只走一次', async () => {
+    const ctx = start();
+    await waitFor(1);
+    send({ t: 'call', n: 1, method: 'model.generate', args: [{ purpose: 'ask', prompt: 'hi' }], tap: true });
+    send({ t: 'call', n: 2, method: 'user.profile', args: [] });
+    await vi.waitFor(() => expect(myPrompts()).toHaveLength(2));
+    const [model, grant] = myPrompts();
+
+    send({ t: 'stopped', reason: 'unresponsive' });
+    await vi.waitFor(() => expect(ctx.onStopped).toHaveBeenCalledWith('unresponsive'));
+    expect(myPrompts()).toEqual([]);
+    answerCustomAppPrompt(model as typeof model & { prompt: { kind: 'model' } }, 'once');
+    answerCustomAppPrompt(grant as typeof grant & { prompt: { kind: 'grant' } }, true);
+    await settle();
+    expect(ctx.data.generate).not.toHaveBeenCalled();
+    expect(ctx.usage.add).not.toHaveBeenCalled();
+    expect(ctx.saveGrants).not.toHaveBeenCalled();
+    // 停掉之后不再给渲染器回任何结果
+    expect(received).toEqual([{ t: 'boot', workerSource: 'SRC' }]);
+
+    // 之后运行页卸载再收一次尾，不重复汇总
+    session!.dispose();
+    await settle();
+    expect(ctx.flush).toHaveBeenCalledTimes(1);
+    expect(ctx.onStopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('启动前问必需权限出错：按启动失败停下，同样收尾', async () => {
+    channel = new MessageChannel();
+    received = [];
+    channel.port2.onmessage = (event) => received.push(event.data);
+    const host = { call: vi.fn(), ensureRequired: vi.fn(async () => { throw new Error('save failed'); }), dispose: vi.fn() };
+    const ui = { dispose: vi.fn() };
+    const flush = vi.fn();
+    const onStopped = vi.fn();
+    session = startCustomAppSession({ port: channel.port1, workerSource: 'SRC', host, ui, flush, onStopped, onLog: vi.fn(), onRequiredDenied: vi.fn() });
+    await vi.waitFor(() => expect(onStopped).toHaveBeenCalledWith('worker-error'));
+    expect(host.dispose).toHaveBeenCalledTimes(1);
+    expect(ui.dispose).toHaveBeenCalledTimes(1);
+    session.dispose();
+    await settle();
+    expect(host.dispose).toHaveBeenCalledTimes(1);
+    expect(ui.dispose).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([]);
   });
 });

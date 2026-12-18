@@ -1,0 +1,281 @@
+/* One open settings page. Only the controls have a filled surface. */
+.pet-home[data-section="settings"] .pet-settings {
+    min-width: 0;
+    gap: 0;
+    padding-bottom: 10px;
+    color: var(--tide-ink);
+    accent-color: var(--tide-accent);
+    font-size: 14px;
+    line-height: 1.55;
+}
+.pet-home[data-section="settings"] .pet-settings > * {
+    min-width: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+}
+.pet-home[data-section="settings"] .pet-settings > * + * {
+    border-top: 1px solid var(--tide-line);
+}
+.pet-home[data-section="settings"] .pet-settings > .pet-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 20px 0 23px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.pet-home[data-section="settings"] .pet-settings > .pet-vision { padding-top: 4px; }
+.pet-home[data-section="settings"] .pet-settings .tide-setting-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    color: var(--tide-ink);
+    font: 700 17px/1.45 var(--tide-serif);
+    letter-spacing: .055em;
+}
+.pet-home[data-section="settings"] .tide-setting-title svg {
+    width: 25px;
+    height: 25px;
+    flex: none;
+    fill: var(--tide-accent);
+}
+.pet-home[data-section="settings"] .pet-settings :is(.pet-hint, .pet-setting small) {
+    color: var(--tide-muted);
+    margin: 0;
+    line-height: 1.65;
+    font-size: 13px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+.pet-home[data-section="settings"] .pet-settings .pet-vision > [role="status"] { margin-top: -6px; }
+.pet-home[data-section="settings"] .tide-vision-heading {
+    display: flex;
+    align-items: center;
+    margin-block: -8px;
+}
+.pet-home[data-section="settings"] .tide-vision-help {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+}
+.pet-home[data-section="settings"] .tide-vision-help span {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--tide-soft);
+    color: var(--tide-accent);
+    font: 700 14px/20px Arial, sans-serif;
+    text-align: center;
+}
+.pet-home[data-section="settings"] .tide-vision-help[aria-expanded="true"] span {
+    background: var(--tide-accent);
+    color: var(--tide-on-accent);
+}
+.pet-home[data-section="settings"] .tide-vision-notes[hidden] { display: none; }
+.pet-home[data-section="settings"] .tide-vision-notes p { margin: 0; }
+.pet-home[data-section="settings"] .tide-vision-notes p + p { margin-top: 9px; }
+.pet-home[data-section="settings"] .pet-settings .pet-setting {
+    cursor: pointer;
+    padding: 0;
+    gap: 8px;
+}
+.pet-home[data-section="settings"] .pet-setting .tide-setting-title { margin-bottom: 6px; }
+.pet-home[data-section="settings"] .pet-settings .pet-switch {
+    background: color-mix(in srgb, var(--tide-muted) 46%, var(--tide-soft));
+}
+.pet-home[data-section="settings"] .pet-settings .pet-switch:checked { background: var(--tide-accent); }
+.pet-home[data-section="settings"] .pet-settings .pet-switch:checked::after { background: var(--tide-on-accent); }
+.pet-home[data-section="settings"] .pet-settings legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.pet-home[data-section="settings"] .pet-settings .pet-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 4px;
+    border-radius: 18px;
+    background: var(--tide-soft);
+}
+.pet-home[data-section="settings"] .pet-settings .pet-pills button {
+    min-height: 44px;
+    border: 0;
+    border-radius: 14px;
+    padding: 4px;
+    background: transparent;
+    color: var(--tide-muted);
+    font-weight: 500;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.pet-home[data-section="settings"][data-tide] .pet-settings .pet-card.pet-vision .pet-pills button[aria-pressed="true"] {
+    background: var(--tide-surface) !important;
+    box-shadow: 0 2px 6px #1c244c12;
+    color: var(--tide-accent) !important;
+    font-weight: 700;
+}
+.pet-home[data-section="settings"] .pet-settings summary {
+    display: flex;
+    list-style: none;
+    cursor: pointer;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    color: var(--tide-ink);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.45;
+}
+.pet-home[data-section="settings"] .pet-settings summary::-webkit-details-marker { display: none; }
+.pet-home[data-section="settings"] .pet-settings summary > span:last-child {
+    margin-left: auto;
+    color: var(--tide-muted);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+.pet-home[data-section="settings"] .pet-settings summary::after {
+    content: "";
+    width: 11px;
+    height: 7px;
+    margin-right: 3px;
+    background: var(--tide-muted);
+    clip-path: polygon(0 20%, 12% 0, 50% 63%, 88% 0, 100% 20%, 50% 100%);
+}
+.pet-home[data-section="settings"] .pet-settings details[open] > summary::after { transform: rotate(180deg); }
+.pet-home[data-section="settings"] .pet-settings > details[open] { padding-bottom: 18px; }
+.pet-home[data-section="settings"] .pet-vision details > summary {
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 500;
+}
+.pet-settings .tide-observer-group>div:first-child {
+    display:flex;justify-content:space-between;align-items:center;gap:6px;
+    color:var(--tide-ink);font-weight:600;
+}
+.pet-settings .tide-observer-group small {color:var(--tide-muted);font-size:12px;font-weight:400}
+.tide-observers {display:flex;gap:8px;margin-top:9px}
+.tide-observer {
+    position:relative;display:grid;justify-items:center;align-content:center;gap:5px;
+    flex:1 1 0;min-width:0;min-height:84px;padding:9px 5px 7px;
+    background:var(--tide-surface);border-radius:17px;cursor:pointer;
+}
+.tide-observer:has(:checked) {background:var(--tide-soft);color:var(--tide-accent);font-weight:650}
+.tide-observer:has(:focus-visible) {outline:2px solid var(--tide-accent);outline-offset:1px}
+.tide-observer input {position:absolute;z-index:1;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tide-observer-name {min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.tide-observer-face {
+    width:43px;height:43px;position:relative;display:grid;place-items:center;border-radius:50%;
+    background:var(--tide-soft);color:var(--tide-accent);font:700 17px var(--tide-serif);
+}
+.tide-observer:has(:checked) .tide-observer-face {background:var(--tide-surface)}
+.tide-observer-face>span {width:43px;height:43px;display:block;overflow:hidden;border-radius:50%}
+.tide-observer-face img {width:43px;height:43px;object-fit:cover;display:block}
+.tide-observer-face .is-vector {object-position:50% 16%;transform-origin:50% 5%;transform:scale(1.62)}
+.tide-observer-face i {
+    position:absolute;right:-4px;bottom:-1px;border-radius:50%;
+    display:grid;place-items:center;background:var(--tide-surface);
+    color:var(--tide-on-accent);width:17px;height:17px;
+    box-shadow:0 0 0 1px var(--tide-tint);
+}
+.tide-observer:has(:checked) i {background:var(--tide-accent);box-shadow:0 0 0 2px var(--tide-soft)}
+.pet-home[data-section="settings"] .pet-settings button.sail-slot {
+    width:100%;min-height:52px;color:var(--tide-ink);background:var(--tide-soft);
+}
+.pet-settings .sail-slot>span {display:flex;gap:8px;justify-content:space-between;align-items:center}
+.pet-settings .sail-slot>span small {font-size:13px;flex-shrink:0}
+.pet-settings .sail-slot>svg:first-child,.pet-settings .sail-icon {color:var(--tide-accent)}
+.pet-home[data-section="settings"] .tide-pet-api fieldset button.sail-slot {margin-bottom:10px}
+.pet-home[data-section="settings"] .tide-pet-api fieldset .sail-picker button:not([aria-current="true"]) {color:var(--tide-ink)}
+.pet-home[data-section="settings"] .tide-pet-api fieldset .sail-options button {font-size:14px}
+.pet-home[data-section="settings"] .tide-pet-api fieldset {min-width:0}
+
+.pet-home[data-section="settings"] .pet-settings .tide-privacy {
+    border-radius: 13px;
+    padding: 12px 14px;
+    background: var(--tide-soft);
+}
+.pet-home[data-section="settings"] .pet-settings .tide-privacy strong { color: var(--tide-ink); }
+.pet-home[data-section="settings"] .pet-settings :is(.pet-primary,.pet-vision-stop),
+.pet-home[data-section="settings"] .tide-pet-api fieldset > div > button:last-child {
+    width: 100%;
+    min-height: 46px;
+    border: 0;
+    border-radius: 15px;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--tide-on-accent) !important;
+    background: var(--tide-accent) !important;
+}
+.pet-home[data-section="settings"] .pet-settings .pet-vision-stop {
+    background: var(--tide-soft) !important;
+    color: var(--tide-ink) !important;
+}
+.pet-home[data-section="settings"] .pet-settings .pet-inline-search { margin: 14px 0 8px; }
+.pet-home[data-section="settings"] .pet-settings .pet-mute-grid {
+    max-height: min(32vh, 254px);
+    overflow-y: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 2px;
+    gap: 6px;
+    scrollbar-width: thin;
+}
+.pet-home[data-section="settings"] .pet-settings .pet-mute-grid > p { grid-column: 1/-1; }
+.pet-home[data-section="settings"] .pet-settings .pet-mute-item {
+    min-width: 0;
+    min-height: 46px;
+    padding: 6px 9px;
+    background: var(--tide-surface);
+    gap: 5px;
+    border: 0;
+    border-radius: 10px;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    font-size: 13px;
+}
+.pet-home[data-section="settings"] .pet-settings .pet-mute-item:has(:checked) {
+    color: var(--tide-accent);
+    background: var(--tide-soft);
+    font-weight: 650;
+}
+.pet-home[data-section="settings"] .pet-vision .pet-mute-item input { flex: 0 0 17px; height: 17px; }
+.pet-home[data-section="settings"] .pet-settings select,
+.pet-home[data-section="settings"] .pet-settings input:not([type="checkbox"]):not([type="range"]) {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    color: var(--tide-ink);
+    background-color: var(--tide-soft);
+    border: 0;
+    font-size: 16px;
+}
+.pet-home[data-section="settings"] .pet-settings input::placeholder { color: var(--tide-muted); opacity: 1; }
+.pet-home[data-section="settings"] .pet-settings :focus-visible { outline: 2px solid var(--tide-accent); outline-offset: 1px; }
+.pet-home[data-section="settings"] .tide-pet-api fieldset { margin: 14px 0 0; }
+.pet-home[data-section="settings"] .tide-pet-api fieldset :is(label,p,small,[class*="text-slate-"]) {
+    font-size: 13px;
+    color: var(--tide-muted);
+    overflow-wrap: anywhere;
+}
+.pet-home[data-section="settings"] .tide-pet-api fieldset :is(button.w-full,button.bg-primary,code) {
+    background: var(--tide-soft);
+    color: var(--tide-ink);
+}
+.pet-home[data-section="settings"] .tide-pet-api fieldset > div button:not(.rounded-full):not(.absolute) {
+    min-height: 44px;
+    font-size: 13px;
+    color: var(--tide-accent);
+}
+.pet-home[data-section="settings"] .tide-pet-api fieldset button.bg-primary { flex-shrink: 0; }

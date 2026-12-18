@@ -1,14 +1,25 @@
-// 盖在运行页隔离框上的确认：挑角色、授权、碰到调模型的保险上限。调模型的确认是顶部胶囊，不在这里。
-// 设计见 docs/custom-apps.md「开放接口」「调模型」。画在主应用这一层，App 够不着。
+// 盖在运行页隔离框上的确认：挑角色、选图片、授权、写入、碰到调模型的保险上限。调模型的确认是顶部胶囊，不在这里。
+// 选图弹窗里点「选择图片」才拉起系统的文件选择器：拉起它的是宿主页面里的一次真实点按，各平台都放行；这一步也就是用户的逐次同意。
+// 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。画在主应用这一层，App 够不着。
 // App 的名字和图标来自不可信的包：名字单独放在头部一行、截断显示，不拼进问句里，免得超长名字伪装成界面文字。
-import React from 'react';
+// 写入确认在「让 AI 判断」期间收成顶部胶囊（画在 CustomAppModelPill），这里不画、不拦返回键，App 照常能用。
+// 点胶囊展开后确认框回来，判断照常跑：原来放结论的地方显示等待，返回键和「收起」都是收回胶囊，直接答复才中止判断。
+// 用户点了「已拒绝 · 举报」胶囊后，举报面板也画在这一层；App 关掉时随运行页一起收掉。
+import React, { useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
-import { answerCustomAppPrompt, useCustomAppPrompts, type CustomAppPrompt, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import { answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, setCustomAppWriteJudgeExpanded, startCustomAppWriteJudge, useCustomAppPrompts, type CustomAppPrompt, type PendingCustomAppPrompt } from '../../utils/customApps/prompts';
+import { writeJudgeDisplayText } from '../../utils/customApps/writeJudge';
+import { encodePickedImage } from '../../utils/customApps/imagePick';
+import type { CustomAppModelKind } from '../../utils/customApps/types';
 import type { CustomAppGrantRequest } from '../../utils/customApps/hostApi';
+import { WRITE_TARGET_RULES } from '../../utils/customApps/writeTargets';
+import Checkbox from '../os/Checkbox';
 import TokenImg from '../os/TokenImg';
+import CustomAppHtmlPreview from './CustomAppHtmlPreview';
 import CustomAppIcon, { customAppInitial } from './CustomAppIcon';
+import CustomAppReportPanel from './CustomAppReportPanel';
 
 /** 角色头像；没有头像时用名字首字。 */
 export const CharacterAvatar: React.FC<{ name: string; avatar?: string; className: string }> = ({ name, avatar, className }) => avatar
@@ -16,42 +27,59 @@ export const CharacterAvatar: React.FC<{ name: string; avatar?: string; classNam
   : <div className={`${className} bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0`}>{customAppInitial(name)}</div>;
 
 type PromptOf<K extends CustomAppPrompt['kind']> = PendingCustomAppPrompt & { prompt: { kind: K } };
-type LayerPrompt = PromptOf<'pick' | 'grant' | 'over-limit'>;
+type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'over-limit'>;
 
 const button = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 const secondary = `${button} bg-slate-100 text-slate-600`;
 const primary = `${button} bg-primary text-white`;
 
-const OVER_LIMIT_TEXT = {
-  rate: '一分钟内调了很多次模型，要继续吗？',
-  daily: '今天已经调了很多次模型，要继续吗？',
-} as const;
+/** 碰到保险上限时的问句里，各调用类型的说法。 */
+const OVER_LIMIT_ACTION: Record<CustomAppModelKind, string> = { chat: '调了很多次模型', vision: '识图了很多次', speech: '合成了很多次语音' };
+const OVER_LIMIT_WHEN = { rate: '一分钟内', daily: '今天已经' } as const;
 
 const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = ({ appId, unreviewed }) => {
   const { characters } = useOS();
-  const { prompts } = useCustomAppPrompts();
+  const { prompts, reportWrite } = useCustomAppPrompts();
   const current = prompts.find((item): item is LayerPrompt => item.app.id === appId && item.prompt.kind !== 'model');
+  // 写入确认里「这个入口以后不再询问」的勾选。换了一个确认就回到不勾。
+  const [noAsk, setNoAsk] = useState<{ id: number; checked: boolean }>({ id: 0, checked: false });
+  const noAskChecked = noAsk.id === current?.id && noAsk.checked;
+  // 选图：系统选择器由隐藏的文件框拉起；选好后在宿主这边重新编码，期间按钮不可点
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [imageState, setImageState] = useState<{ id: number; state: 'working' | 'failed' }>({ id: 0, state: 'failed' });
+  const imageWorking = imageState.id === current?.id && imageState.state === 'working';
+  const imageFailed = imageState.id === current?.id && imageState.state === 'failed';
+  const judge = current?.judge;
+  const judging = judge?.state === 'running';
+  // 判断中默认收成胶囊，展开了才画
+  const open = !!current && (judge?.state !== 'running' || !!judge.expanded);
 
-  // 返回键等于取消 / 拒绝。层级低于源码页、日志页和菜单（30），它们盖在这层上面。
+  // 返回键等于取消 / 拒绝；判断中展开着时是收起，判断照常跑。层级低于源码页、日志页和菜单（30），它们盖在这层上面。
   const dismiss = () => {
     if (!current) return false;
-    if (current.prompt.kind === 'pick') answerCustomAppPrompt(current as PromptOf<'pick'>, null);
-    else if (current.prompt.kind === 'grant') answerCustomAppPrompt(current as PromptOf<'grant'>, false);
-    else answerCustomAppPrompt(current as PromptOf<'over-limit'>, false);
+    backCustomAppPrompt(current);
     return true;
   };
-  useLocalBackHandler(dismiss, 25, !!current);
-  useModalOpenMarker(!!current);
+  useLocalBackHandler(dismiss, 25, open);
+  useModalOpenMarker(open);
 
-  if (!current) return null;
+  // 盖在确认框之上：举报期间又来了新的确认，关掉面板就能看到
+  const report = reportWrite?.app.id === appId
+    ? <CustomAppReportPanel key={`${reportWrite.run}:${reportWrite.purpose.id}`} appId={appId} write={reportWrite} onClose={closeCustomAppWriteReport} />
+    : null;
+  if (!current || !open) return report;
   const { app, prompt } = current;
   const characterName = (id: string) => characters.find((item) => item.id === id)?.name ?? '已删除的角色';
   const grantText = (request: CustomAppGrantRequest) => request.permission === 'user.profile'
     ? '想读取你的名字和人设'
     : request.permission === 'chat.read'
       ? `想读取你和「${characterName(request.characterId)}」最近的聊天`
-      : `想查询「${characterName(request.characterId)}」的记忆`;
-  const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆' } as const;
+      : request.permission === 'memory.recall'
+        ? `想读取「${characterName(request.characterId)}」的记忆`
+        : `想读取「${characterName(request.characterId)}」的纪念日`;
+  const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆', 'calendar.read': '纪念日' } as const;
+  /** 甲、乙和丙 */
+  const listText = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join('、')}和${items[items.length - 1]}` : items.join(''));
 
   let body: React.ReactNode;
   let actions: React.ReactNode;
@@ -61,7 +89,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       <>
         <p className="text-base font-bold text-slate-800">想要一个角色</p>
         <p className="mt-1 text-xs text-slate-500">
-          选中的角色的名字、头像和设定{prompt.bundle.length > 0 && `，连同${prompt.bundle.map((item) => BUNDLE_TEXT[item]).join('和')}，`}会交给它
+          选中的角色的名字、头像、设定和挂载的世界书{prompt.bundle.length > 0 && `，连同${listText(prompt.bundle.map((item) => BUNDLE_TEXT[item]))}，`}会交给它
         </p>
         <div className="mt-3 max-h-[45vh] overflow-y-auto -mx-1 space-y-1">
           {characters.length === 0
@@ -80,6 +108,34 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       </>
     );
     actions = <button onClick={() => answer(null)} className={secondary}>{prompt.required ? '拒绝' : '取消'}</button>;
+  } else if (prompt.kind === 'image') {
+    const pending = current as PromptOf<'image'>;
+    const onFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      // 同一个文件再选一次也要触发
+      event.target.value = '';
+      if (!file) return;
+      setImageState({ id: pending.id, state: 'working' });
+      void encodePickedImage(file).then((image) => {
+        if (image) answerCustomAppPrompt(pending, image);
+        else setImageState({ id: pending.id, state: 'failed' });
+      });
+    };
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800">想让你选一张图片</p>
+        {imageFailed && <p className="mt-1 text-xs text-amber-700">这张图片用不了，换一张试试</p>}
+        <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={onFile} />
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answerCustomAppPrompt(pending, null)} className={secondary}>取消</button>
+        <button onClick={() => fileInput.current?.click()} disabled={imageWorking} className={`${primary} disabled:opacity-50`}>
+          {imageWorking ? '处理中' : '选择图片'}
+        </button>
+      </>
+    );
   } else if (prompt.kind === 'grant') {
     const answer = (allow: boolean) => answerCustomAppPrompt(current as PromptOf<'grant'>, allow);
     body = <p className="text-base font-bold text-slate-800 break-words">{grantText(prompt.request)}</p>;
@@ -89,11 +145,78 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
         <button onClick={() => answer(true)} className={primary}>允许</button>
       </>
     );
+  } else if (prompt.kind === 'write') {
+    const answer = (result: 'allow' | 'always' | 'deny') => answerCustomAppPrompt(current as PromptOf<'write'>, result);
+    // 「写到哪、以谁的名义」由宿主按入口登记的目标拼，不用包里的文案；内容原样当文本显示，不渲染。
+    // HTML 卡片另有一块不联网的预览，下面照常是消毒后的源码原文，和写进去的是同一份。
+    const rule = WRITE_TARGET_RULES[prompt.purpose.target];
+    const { card } = prompt;
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800 break-words">{prompt.purpose.label}</p>
+        {rule && <p className="mt-1 text-xs text-slate-500 break-words">{rule.describe(prompt.purpose, prompt.characterId ? characterName(prompt.characterId) : '')}</p>}
+        {judging && (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
+            <span className="w-3 h-3 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
+            <span className="flex-1 text-xs text-slate-600">AI 判断中</span>
+            <button onClick={() => setCustomAppWriteJudgeExpanded(current, false)} className="shrink-0 text-xs font-bold text-primary active:opacity-60">收起</button>
+          </div>
+        )}
+        {/* 模型的回答原样当文字显示，不渲染 */}
+        {current.judge?.state === 'done' && (
+          <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
+            <p className="text-[11px] font-bold text-primary">AI 的看法，仅供参考</p>
+            <pre className="mt-1 max-h-[22vh] overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-slate-700 select-text">{writeJudgeDisplayText(current.judge.text)}</pre>
+          </div>
+        )}
+        {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : '判断失败'}</p>}
+        {card && <div className="mt-3"><CustomAppHtmlPreview html={prompt.text} /></div>}
+        <pre className={`mt-3 ${card ? 'max-h-[20vh] font-mono text-xs' : 'max-h-[40vh] font-sans text-sm'} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{prompt.text}</pre>
+        {card && card.textPreview && (
+          <div className="mt-2 text-xs text-slate-500">
+            <p>角色读到的文字</p>
+            <pre className="mt-1 max-h-[14vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">{card.textPreview}</pre>
+          </div>
+        )}
+        {card && card.imageUrls.length > 0 && (
+          <div className="mt-2 text-xs text-slate-500">
+            <p>未加载的图片</p>
+            <ul className="mt-0.5 max-h-20 overflow-y-auto space-y-0.5">
+              {card.imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-400">{url}</li>)}
+            </ul>
+          </div>
+        )}
+        {card && card.removed > 0 && <p className="mt-2 text-xs text-amber-700">已去掉 {card.removed} 处不允许的内容</p>}
+        {/* 只有过审的 App 才给这一项；没过审的每次都问 */}
+        {prompt.canSkip && (
+          <Checkbox
+            checked={noAskChecked}
+            onChange={(checked) => setNoAsk({ id: current.id, checked })}
+            label={<span className="text-xs text-slate-600">这个入口以后不再询问</span>}
+            className="mt-3"
+          />
+        )}
+        {/* 不是一个决定，和「拒绝 / 允许」分开放 */}
+        {canJudgeCustomAppWrite(current) && (
+          <div className="mt-3 flex justify-end">
+            <button onClick={() => startCustomAppWriteJudge(current)} className="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary active:scale-95 transition-transform">
+              让 AI 判断
+            </button>
+          </div>
+        )}
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
+        <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>允许</button>
+      </>
+    );
   } else {
     const answer = (go: boolean) => answerCustomAppPrompt(current as PromptOf<'over-limit'>, go);
     body = (
       <>
-        <p className="text-base font-bold text-slate-800">{OVER_LIMIT_TEXT[prompt.limit]}</p>
+        <p className="text-base font-bold text-slate-800">{OVER_LIMIT_WHEN[prompt.limit]}{OVER_LIMIT_ACTION[prompt.modelKind]}，要继续吗？</p>
         <p className="mt-1 text-xs text-slate-500">继续的话会接着消耗你的 API 额度</p>
       </>
     );
@@ -106,16 +229,17 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
   }
 
   return (
+    <>
     <div className="absolute inset-0 z-[25] flex items-center justify-center p-6 bg-black/40">
-      <div role="dialog" aria-modal="true" className="w-full max-w-xs rounded-2xl bg-white p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" className="w-full max-w-xs max-h-full overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-3 flex items-center gap-2">
           <CustomAppIcon name={app.name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
           <span className="min-w-0 truncate text-sm font-semibold text-slate-600">{app.name}</span>
-          {unreviewed && prompt.kind === 'grant' && (
+          {unreviewed && (prompt.kind === 'grant' || prompt.kind === 'write' || prompt.kind === 'image') && (
             <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
           )}
           {/* 包里标成必需的：启动前问，拒绝或取消就退出 App */}
-          {prompt.kind !== 'over-limit' && prompt.required && (
+          {(prompt.kind === 'pick' || prompt.kind === 'grant') && prompt.required && (
             <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">必需</span>
           )}
         </div>
@@ -123,6 +247,8 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
         <div className="mt-4 flex gap-3">{actions}</div>
       </div>
     </div>
+    {report}
+    </>
   );
 };
 

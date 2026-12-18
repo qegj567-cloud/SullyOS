@@ -13,13 +13,14 @@ import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
+import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE } from '../../utils/bubbleCss';
 import { parseStandardWorldbook, readWorldbookEntries, SULLY_WORLDBOOK_FORMAT, WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
 import { CUSTOM_APP_DEV_GUIDE_RULES, CUSTOM_APP_SAMPLE } from '../../utils/customApps/devGuide';
 import { validateManifest } from '../../utils/customApps/manifest';
 import { validateCustomAppCode } from '../../utils/customApps/package';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import { packageHas } from '../../utils/iosPackage';
-import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_TRIGGER_TEXT } from '../../components/customApps/CustomAppPermissions';
+import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_TRIGGER_TEXT, customAppPurposesOf, customAppWriteTargetText } from '../../components/customApps/CustomAppPermissions';
 import type {
   CollaborationAttachment,
   CollaborationInstallableArtifact,
@@ -56,7 +57,7 @@ const bubbleSchema = `{
   "name": "主题名",
   "user": { "textColor": "#ffffff", "backgroundColor": "#6366f1", "borderRadius": 20, "opacity": 1 },
   "ai": { "textColor": "#1e293b", "backgroundColor": "#ffffff", "borderRadius": 20, "opacity": 1 },
-  "customCss": ".sully-bubble-user{...}"
+  "customCss": ".sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai) { box-shadow: 0 3px 10px #2222; }"
 }`;
 
 const formatSelectorGroups = (groups: ReadonlyArray<{ label: string; selectors: readonly string[] }>): string => groups
@@ -84,7 +85,7 @@ ${extra}`;
 export { LAUNCHER_WIDGET_ALLOWED_APPS };
 
 // 校验规则逐条对应 utils/launcherWidgetTemplate.ts 的 validateCustomWidget；改那边的规则时同步这里。
-const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在默认桌面组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
+const LAUNCHER_WIDGET_BRIEF = `你要交付的是一个桌面「模板组件」：一段 HTML 加一段 CSS，用 {{占位符}} 取数据，安装后出现在普通桌面与特殊主题第二页的组件库的「自制」分组里。先在自然回复里简短说明布局、配色和每个尺寸怎么排；定稿时输出作品块，横线后的 JSON 就是模板对象本身。上面作品块里的 JSON 是一份能通过校验的示例（2x2 竖排、4x2 横排），照着它的结构写，id、name 和内容都换成你自己的。
 
 【字段】
 - id：模板的唯一标识，只能用小写字母、数字、- 和 _，1 到 32 个字符。用同一个 id 再次安装会替换旧模板。
@@ -130,7 +131,7 @@ const CUSTOM_APP_SOURCE_DIVIDER = '--- app.js ---';
 const CUSTOM_APP_SOURCE_LINE = /^--- app\.js ---[ \t\r]*$/m;
 
 const CUSTOM_APP_DELIVERY = `### 当前制作任务（最高优先级）
-用户选择了「custom-app」制作。先在自然回复里简短说明这个 App 做什么、申请了哪些权限以及为什么需要；定稿时必须再输出一个可安装作品块：
+用户选择了「custom-app」制作。先在自然回复里简短说明这个 App 做什么、申请了哪些权限以及为什么需要，登记了写入入口的再说明会写到哪里；定稿时必须再输出一个可安装作品块：
 
 \`\`\`sully-artifact
 kind: custom-app
@@ -150,7 +151,7 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   {
     kind: 'bubble-theme', label: '气泡制作', shortLabel: '气泡', target: 'character', accent: '#7c3aed',
     description: '角色与用户两侧气泡、语音条和装饰。',
-    prompt: protocol('bubble-theme', bubbleSchema, cssDesignBrief('聊天气泡与语音条', BUBBLE_SELECTOR_GROUPS, 'user/ai 基础字段必须与 customCss 同一套设计语言；气泡尾巴、同一轮消息的首尾衔接、长文本和语音波形都要有明确处理。')),
+    prompt: protocol('bubble-theme', bubbleSchema, cssDesignBrief('聊天气泡与语音条', BUBBLE_SELECTOR_GROUPS, BUBBLE_CSS_GUIDE + '\nuser/ai 基础字段必须与 customCss 同一套设计语言；气泡尾巴、同一轮消息的首尾衔接、长文本和语音波形都要有明确处理。')),
   },
   {
     kind: 'whitebox-css', label: '白框制作', shortLabel: '白框', target: 'character', accent: '#ec4899',
@@ -200,8 +201,8 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
   },
   {
     kind: 'launcher-widget-css', label: '桌面组件样式', shortLabel: '组件样式', target: 'global', accent: '#65a30d',
-    description: '默认桌面内置组件的格子、卡片和文字样式。',
-    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('默认桌面的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
+    description: '普通桌面和特殊主题第二页内置组件的格子、卡片和文字样式。',
+    prompt: protocol('launcher-widget-css', '{ "css": ".sully-widget-card{...}" }', cssDesignBrief('普通桌面和特殊主题第二页的内置组件', LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, '组件格子 .sully-widget 本身透明，卡片外观在 .sully-widget-card 上；聊天快捷入口、最近消息、角色此刻、本月收支和纪念日用的是卡片和部件类名，时钟、日程、音乐、月历、照片等其他组件只能通过 .sully-widget[data-widget-kind="…"] 加后代选择器定位，覆盖它们的内联样式要用 !important。卡片的 data-widget-look 跟随桌面外观（paper 纸感、acnh 动森、glass 毛玻璃、reduced 减弱模糊），要分别检查对比度。同一种组件有多个尺寸，用 data-widget-size 区分 1x1、2x1 这类小尺寸的排版。自制模板组件的内容在隔离框里，这份样式改不到。\n这份样式不能联网：不能用 @import、image-set()、expression()，不能出现 javascript:；url() 里只能放 data: 开头的内嵌图片或字体，或者 url(#id) 这样的片段引用，外链图片和字体都会被拒。不支持嵌套规则和 & 选择器：每条规则都单独写、从 .sully-widget 或 .sully-widget-* 起笔；@media、@supports、@container、@layer 里可以放普通规则。这些检查在解开注释和 CSS 转义之后做，拆开写也会被拒。')),
   },
   {
     kind: 'character-card', label: '角色卡制作', shortLabel: '角色卡', target: 'new-character', accent: '#4f46e5',
@@ -245,8 +246,8 @@ const ALL_COLLABORATION_MAKERS: CollaborationMakerDefinition[] = [
 // validate and install; do not expose it as a new-work maker.
 export const COLLABORATION_MAKERS = ALL_COLLABORATION_MAKERS.filter(
   definition => definition.kind !== 'appearance-preset'
-    // iOS 包不带自定义 App（docs/ios-package.md）：不让做新的，旧作品仍能预览
-    && (definition.kind !== 'custom-app' || packageHas('customApps')),
+    // iOS 包只装过审的 App，不带「App 制作」（docs/ios-package.md）：不让做新的，旧作品仍能预览
+    && (definition.kind !== 'custom-app' || packageHas('customAppMaker')),
 );
 
 export const COLLABORATION_MAKER_MAP = Object.fromEntries(
@@ -322,7 +323,6 @@ export const materializeInstallableArtifact = (artifact: CollaborationInstallabl
   };
 };
 
-const bubbleSelector = /^(?:\.sully-bubble(?:\b|-)|\.sully-voice-bar(?:\b|-))/;
 const psycheSelector = /^\.sully-psyche\b/;
 
 const cssOf = (artifact: CollaborationInstallableArtifact): string => (
@@ -348,7 +348,7 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
   if (artifact.kind === 'bubble-theme') {
     const css = typeof artifact.payload.customCss === 'string' ? artifact.payload.customCss : '';
     if (!artifact.payload.user || !artifact.payload.ai) errors.push('气泡主题缺少 user 或 ai 两侧样式。');
-    if (css) errors.push(...validateScopedCss(css, bubbleSelector, '.sully-bubble-user / .sully-bubble-ai / .sully-voice-bar').errors);
+    if (css) errors.push(...validateScopedCss(css, BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT).errors);
   } else if (artifact.kind === 'whitebox-css') requireCss(WHITEBOX_SCOPE_REGEX, WHITEBOX_SCOPE_HINT);
   else if (artifact.kind === 'journal-css') requireCss(JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CSS_SCOPE_HINT);
   else if (artifact.kind === 'schedule-css') requireCss(SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CSS_SCOPE_HINT);
@@ -361,8 +361,8 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
     const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
     if (!result.ok) errors.push(result.error);
   } else if (artifact.kind === 'custom-app') {
-    // iOS 包不带自定义 App：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
-    if (!packageHas('customApps')) errors.push('这个版本不支持安装 App');
+    // 制作器做出来的是没过审的包，iOS 包装不了：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
+    if (!packageHas('customAppMaker')) errors.push('此版本只能安装通过审核的应用');
     try { installableToCustomAppPackage(artifact); } catch (error) { errors.push((error as Error).message); }
   }
   else if (artifact.kind === 'appearance-preset' && (!artifact.payload.theme || typeof artifact.payload.theme !== 'object')) errors.push('外观预设缺少 theme 配置。');
@@ -531,14 +531,15 @@ export const buildInstallablePreviewDocument = (artifact: CollaborationInstallab
     return `${common}<main class="phone" style="padding:46px 22px"><div class="label">SULLYOS WORLDBOOK</div><h1 style="margin:9px 0 4px;font-size:25px">${category}</h1><p style="margin:0 0 24px;color:#8791a5;font-size:12px">${books.length} 个条目 · 将作为同一分类保存</p><section style="background:white;padding:0 18px;border-radius:22px">${rows || '<p style="padding:24px;color:#9aa3b3">没有可预览的有效条目</p>'}</section></main></body></html>`;
   }
   if (artifact.kind === 'custom-app') {
-    // 只静态展示，不运行 App；不合格时校验报错显示在预览下方，这里退回通用兜底
+    // 只静态展示，不运行 App；不合格时校验报错显示在预览下方，这里退回通用兜底。
+    // 自带的桌面组件只列名字和尺寸：模板只能经 TemplateWidgetFrame 显示，装上之前在安装页看得到预览
     let pkg: CustomAppPackage | null = null;
     try { pkg = installableToCustomAppPackage(artifact); } catch { /* 走下面的兜底 */ }
     if (pkg) {
       const { manifest } = pkg;
       const tag = (text: string) => ` <span style="font-size:10px;padding:2px 6px;border-radius:999px;background:#eef1f7;color:#5b6478">${text}</span>`;
-      const permissions = manifest.permissions.map(permission => `<li>${escapeHtml(CUSTOM_APP_PERMISSION_TEXT[permission])}${manifest.requiredPermissions?.includes(permission) ? tag('必需') : ''}${permission === 'model' ? `<ul>${manifest.modelPurposes.map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}</li>`).join('')}</ul>` : ''}</li>`).join('');
-      return `${common}<main class="phone" style="padding:46px 22px"><h1 style="margin:0;font-size:24px">${escapeHtml(manifest.name)}</h1><p style="margin:6px 0 0;font-size:12px;color:#8791a5">${escapeHtml(manifest.author)} · v${escapeHtml(manifest.version)}</p>${manifest.description ? `<p style="white-space:pre-wrap;font-size:13px;line-height:1.65">${escapeHtml(manifest.description)}</p>` : ''}<section style="margin-top:18px;background:white;padding:14px 18px;border-radius:18px;font-size:13px;line-height:1.7"><b style="font-size:12px;color:#758096">它会用到</b>${permissions ? `<ul style="margin:6px 0 0;padding-left:18px">${permissions}</ul>` : '<p style="margin:6px 0 0">只使用它自己的存储</p>'}</section><pre style="margin-top:18px;white-space:pre-wrap;word-break:break-all;font:12px/1.6 ui-monospace,Menlo,monospace;background:white;padding:16px;border-radius:18px">${escapeHtml(pkg.code)}</pre></main></body></html>`;
+      const permissions = manifest.permissions.map(permission => `<li>${escapeHtml(CUSTOM_APP_PERMISSION_TEXT[permission])}${manifest.requiredPermissions?.includes(permission) ? tag('必需') : ''}${customAppPurposesOf(permission, manifest.modelPurposes).length ? `<ul>${customAppPurposesOf(permission, manifest.modelPurposes).map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}</li>`).join('')}</ul>` : ''}${permission === 'write' ? `<ul>${(manifest.writePurposes ?? []).map(purpose => `<li>${escapeHtml(purpose.label)}${tag(CUSTOM_APP_TRIGGER_TEXT[purpose.trigger])}<br><span style="color:#8791a5">${escapeHtml(customAppWriteTargetText(purpose))}</span></li>`).join('')}</ul>` : ''}${permission === 'write' && manifest.imageUrls?.length ? `<p style="margin:4px 0 0;color:#8791a5">卡片里的外部图片</p><ul>${manifest.imageUrls.map(url => `<li style="word-break:break-all;font:11px/1.5 ui-monospace,Menlo,monospace;color:#8791a5">${escapeHtml(url)}</li>`).join('')}</ul>` : ''}</li>`).join('');
+      return `${common}<main class="phone" style="padding:46px 22px"><h1 style="margin:0;font-size:24px">${escapeHtml(manifest.name)}</h1><p style="margin:6px 0 0;font-size:12px;color:#8791a5">${escapeHtml(manifest.author)} · v${escapeHtml(manifest.version)}</p>${manifest.description ? `<p style="white-space:pre-wrap;font-size:13px;line-height:1.65">${escapeHtml(manifest.description)}</p>` : ''}<section style="margin-top:18px;background:white;padding:14px 18px;border-radius:18px;font-size:13px;line-height:1.7"><b style="font-size:12px;color:#758096">它会用到</b>${permissions ? `<ul style="margin:6px 0 0;padding-left:18px">${permissions}</ul>` : '<p style="margin:6px 0 0">只使用它自己的存储</p>'}</section>${manifest.widgets?.length ? `<section style="margin-top:12px;background:white;padding:14px 18px;border-radius:18px;font-size:13px;line-height:1.7"><b style="font-size:12px;color:#758096">桌面组件</b><ul style="margin:6px 0 0;padding-left:18px">${manifest.widgets.map(widget => `<li>${escapeHtml(widget.name)}${tag(escapeHtml(widget.sizes.join('、')))}</li>`).join('')}</ul></section>` : ''}<pre style="margin-top:18px;white-space:pre-wrap;word-break:break-all;font:12px/1.6 ui-monospace,Menlo,monospace;background:white;padding:16px;border-radius:18px">${escapeHtml(pkg.code)}</pre></main></body></html>`;
     }
   }
   return `${common}<main class="phone" style="padding:54px 24px"><div class="label">${escapeHtml(COLLABORATION_MAKER_MAP[artifact.kind].label)}</div><h1>${title}</h1><pre style="white-space:pre-wrap;font:14px/1.7 system-ui;background:white;padding:20px;border-radius:20px">${escapeHtml(JSON.stringify(artifact.payload, null, 2))}</pre></main></body></html>`;

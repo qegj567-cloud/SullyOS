@@ -8,7 +8,11 @@ const m=vi.hoisted(()=>({open:vi.fn(),theme:vi.fn(),resident:{id:'qa',name:'Sull
 vi.mock('../context/OSContext',()=>({useOS:()=>({characters:[m.resident],activeCharacterId:'qa',setActiveCharacterId:vi.fn(),updateCharacter:vi.fn(),openApp:m.open,isLocked:false,theme:m.style,updateTheme:m.theme})}));
 vi.mock('../apps/room3d/Home3DSetupEntry',()=>({default:()=>null}));
 vi.mock('../components/os/TokenImg',()=>({default:()=>null}));
-vi.mock('../constants',async()=>{const {AppID}=await import('../types');return {INSTALLED_APPS:[{id:AppID.Launcher,name:'桌面'},{id:AppID.Chat,name:'聊聊'},{id:AppID.Music,name:'音乐'}]};});
+vi.mock('../constants',async importOriginal=>{
+ const original=await importOriginal<typeof import('../constants')>();
+ const {AppID}=await import('../types');
+ return {...original,INSTALLED_APPS:original.INSTALLED_APPS.map(app=>app.id===AppID.Chat?{...app,name:'聊聊'}:app)};
+});
 vi.mock('../components/os/AppIcon',()=>({default:({app,onClick}:any)=>React.createElement('button',{onClick},app.name)}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 const click=(label:string)=>act(async()=>host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());

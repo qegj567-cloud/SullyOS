@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretDown, Check, CopySimple } from '@phosphor-icons/react';
+import { buildHtmlCardDocument } from '../../utils/htmlCardDocument';
 
 /**
  * HTML 卡片渲染（私聊 MessageItem 与群聊 GroupMessageItem 共用）。
@@ -9,12 +10,16 @@ import { CaretDown, Check, CopySimple } from '@phosphor-icons/react';
  * 但 iframe 只比卡片宽一点 + 外层 overflow-hidden, 阴影会被裁成一圈"若隐若现的
  * 假边框"贴在卡片周围 —— 聊天里卡片约定是直接贴在聊天背景上、无背景无边框,
  * 这里在渲染端兜底 (对已落库的旧卡片同样生效), 提示词端同步不再教模型加外层阴影。
+ * 整页文档的拼法在 utils/htmlCardDocument.ts。
+ *
+ * cspImageUrls：只有自定义 App 写进来的卡片传（见 customAppCardImageUrls），传了就加一条除这几个图片地址外什么都不加载的内容策略。
+ * 这个框不跑脚本但照样联网，App 的卡片要守「数据出不了设备」，模型生成的卡片一直允许外链图片，不传、行为不变。
  */
-const HtmlCard: React.FC<{ html: string }> = ({ html }) => {
+const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = ({ html, cspImageUrls }) => {
     const [sourceExpanded, setSourceExpanded] = useState(false);
     const [copyState, setCopyState] = useState<'idle' | 'ok' | 'error'>('idle');
     const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const srcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;background:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#334155;}body{display:flex;justify-content:center;padding:0;}*{box-sizing:border-box;}img{max-width:100%;}body>*{box-shadow:none!important;filter:none!important;}</style></head><body>${html}</body></html>`;
+    const srcDoc = buildHtmlCardDocument(html, cspImageUrls);
 
     useEffect(() => () => {
         if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
@@ -68,7 +73,7 @@ const HtmlCard: React.FC<{ html: string }> = ({ html }) => {
                 // AI 输出里的 <script> 不会执行, 表单 / 弹窗 / 顶层跳转 也都被拦。
                 sandbox="allow-same-origin"
                 referrerPolicy="no-referrer"
-                className="block w-full min-h-[120px] border-0 bg-transparent"
+                className="block w-full min-h-[60px] border-0 bg-transparent"
                 style={{ height: 200 }}
                 onLoad={(e) => {
                     try {
@@ -78,16 +83,29 @@ const HtmlCard: React.FC<{ html: string }> = ({ html }) => {
                         // 量内容真实高度并把 iframe 调成等高，避免内部滚动。
                         // 上限放宽到 2400，足够长卡片完整展开；真正超长的才会兜底滚动。
                         const fit = () => {
+                            // 量的时候 iframe 会瞬间变矮：先把外层撑在当前高度，聊天列表的总高度不变，滚动位置不受测量影响
+                            const wrap = f.parentElement;
+                            if (wrap) wrap.style.minHeight = wrap.offsetHeight + 'px';
                             try {
                                 const root = doc.documentElement;
                                 const body = doc.body;
+                                // 量之前先收起滚动条：初始高度放不下内容时会出滚动条，占掉的宽度让按宽度排的图片变矮，
+                                // 量出来的高度在全宽下又不够，滚动条就一直留着
+                                if (root) root.style.overflowY = 'hidden';
+                                // 先把 iframe 收到最矮再量：根元素的 scrollHeight 不会小于 iframe 当前的高度，
+                                // 不收的话比当前高度矮的卡片缩不回去；仍然用 scrollHeight，绝对定位撑出来的内容也算得进去
+                                f.style.height = '0px';
                                 const natural = Math.max(
                                     body.scrollHeight, body.offsetHeight,
                                     root ? root.scrollHeight : 0,
                                 );
                                 const h = Math.min(2400, Math.max(60, natural + 4));
                                 f.style.height = h + 'px';
-                            } catch { /* 同源读不到时静默 */ }
+                                // 超过上限的才恢复滚动
+                                if (root && natural + 4 > 2400) root.style.overflowY = '';
+                            } catch { /* 同源读不到时静默 */ } finally {
+                                if (wrap) wrap.style.minHeight = '';
+                            }
                         };
                         fit();
                         // 交互卡片（:checked 展开 / 折叠）、动画、字体晚到都会改变高度，

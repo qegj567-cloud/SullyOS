@@ -23,6 +23,18 @@ describe('preloadApp', () => {
     expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '2g' } })).toBe(false);
   });
 
+  it('loads APK apps on demand even when the WebView reports high-end hardware', () => {
+    expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8 }, 'android')).toBe(false);
+    expect(shouldUseIdleAppPreload({}, 'android')).toBe(false);
+  });
+
+  it.each(['Android', 'HarmonyOS', 'OpenHarmony'])('skips idle preloading on %s browsers', userAgent => {
+    vi.stubGlobal('navigator', { userAgent });
+    try {
+      expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8 }, 'web')).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('allows idle preloading on capable or unclassified devices', () => {
     expect(shouldUseIdleAppPreload({ hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '4g' } })).toBe(true);
     expect(shouldUseIdleAppPreload({})).toBe(true);

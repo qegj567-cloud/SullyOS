@@ -4,6 +4,7 @@
 import type { CharacterProfile, DreamScript } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { extractContent, safeResponseJson } from './safeApi';
+import { isOutputLimitReason, readFinishReason } from './outputLimit';
 
 export interface DreamApiConfig { apiKey: string; baseUrl: string; model: string; }
 
@@ -46,7 +47,7 @@ export function parseDream(raw: string): DreamScript | null {
  * 正文用 extractContent 取：数组形态的 content、开头的 <think> 块都不会把解析带歪。
  */
 export function validateDreamResponse(data: any): DreamScript {
-    if (data?.choices?.[0]?.finish_reason === 'length') throw new Error('梦境生成被截断');
+    if (isOutputLimitReason(readFinishReason(data))) throw new Error('梦境生成被截断');
     const parsed = parseDream(extractContent(data));
     if (!parsed || !parsed.archetype) throw new Error('梦境解析失败');
     // 深眠（隐藏）允许无碎片——沉默即演出；其它梦必须有碎片
@@ -68,5 +69,6 @@ export async function fetchDreamScript(
         __sullyMeta: dreamApiMeta(char),
     } as RequestInit);
     if (!res.ok) throw new Error('API');
-    return validateDreamResponse(await safeResponseJson(res));
+    // validateDreamResponse 自己认「达到输出上限」，本机和云端两边报的错一致
+    return validateDreamResponse(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }));
 }

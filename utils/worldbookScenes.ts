@@ -57,6 +57,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
             { id: 'offline.outing', label: '同行' },
             { id: 'offline.home3d', label: '3D 小屋' },
             { id: 'offline.companion', label: '桌面陪伴' },
+            { id: 'offline.desktopPet', label: '随行桌宠' },
             { id: 'offline.room', label: '小小窝' },
         ],
     },

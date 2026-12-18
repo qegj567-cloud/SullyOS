@@ -51,7 +51,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                 <div className="px-6 pt-5 pb-2 space-y-3">
                     <div className="bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-100 rounded-2xl p-4 space-y-2.5">
                         <p className="text-[13px] text-slate-700 leading-relaxed">
-                            <strong>您本周没有进行备份，请注意。</strong>
+                            <strong>到了您设定的备份时间。</strong>
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
                             糯米机的数据完全掌握在<strong className="text-rose-500">您自己手中</strong>——

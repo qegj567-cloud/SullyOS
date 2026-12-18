@@ -15,6 +15,39 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 触摸校准')", "trackEvent('保存 Live2D 触摸校准')",
+        ...['已识别', '无匹配', '失败'].map(result => "trackEvent('AI 识别 Live2D 触摸部位', { 结果: '" + result + "' })"),
+    ].sort());
+});
+
+it('制作 Live2D 动作只记录编辑器入口、保存以及固定的生成方式和结果', () => {
+    const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DMotionAuthor.tsx'), 'utf8');
+    expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D AI 动作编辑器')", "trackEvent('保存 Live2D AI 动作')",
+        "trackEvent('生成 Live2D AI 动作', { 方式: request.mode, 结果: '取消' })",
+        ...['成功', '待补充', '失败'].map(result => "trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '" + result + "' })"),
+    ].sort());
+    expect(panel).toContain("type Mode = '新建' | '修订'");
+});
+
+it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位或操作轨迹', () => {
+    const source = readFileSync(path.resolve(__dirname, '../components/call/useLive2DMotionTuning.ts'), 'utf8');
+    expect(source.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([
+        "trackEvent('打开 Live2D 动作微调')", "trackEvent('无法打开 Live2D 动作微调')", "trackEvent('应用 Live2D 动作微调')",
+    ].sort());
+});
+
+it('生成群友只报固定的方向有无和结果，不带群、方向原文或生成的名字', () => {
+    const editor = readFileSync(path.resolve(__dirname, '../components/chat/GroupNpcEditor.tsx'), 'utf8');
+    expect(editor.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual(
+        ['ok', 'failed', 'empty'].map(result => "trackEvent('生成群友', { mode, result: '" + result + "' })").sort(),
+    );
+    expect(editor).toContain("const mode = direction.trim() ? 'guided' : 'random';");
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
@@ -147,12 +180,34 @@ async function loadModule(configured: boolean, slot: Slot = 'data-scale') {
     }
 }
 
+it('更改悬浮球样式只统计固定动作、结果和失败原因', async () => {
+    installFakeDom({ withUmami: true });
+    await loadModule(true);
+    const { trackBallAppearance } = await import('./navigationSettingsAnalytics');
+    trackBallAppearance('#c0ffee' as never, '成功');
+    trackBallAppearance('传图', 'private-file.png' as never);
+    trackBallAppearance('改色', '成功');
+    trackBallAppearance('传图', '开始');
+    trackBallAppearance('传图', '处理失败');
+    trackBallAppearance('恢复默认', '保存失败');
+    expect(tracked).toEqual([
+        ['更改悬浮球样式', { 动作: '改色', 结果: '成功' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '开始' }],
+        ['更改悬浮球样式', { 动作: '传图', 结果: '失败', 原因: '图片处理' }],
+        ['更改悬浮球样式', { 动作: '恢复默认', 结果: '失败', 原因: '本机保存' }],
+    ]);
+});
+
 it('keeps diary and contract activity off the shared canary Umami site', async () => {
     vi.doMock('./releaseChannel', async importOriginal => ({ ...await importOriginal<typeof import('./releaseChannel')>(), RELEASE_CHANNEL:'canary' }));
     try {
         installFakeDom({withUmami:true});
         const analytics = await loadModule(true, 'contracts');
         analytics.trackDiaryEvent('记录生活条目', {module:'period'});
+        analytics.trackDiaryEvent('编辑生活条目', {action:'split',outcome:'success'});
+        analytics.trackDiaryEvent('保存药盒计划', {action:'update',outcome:'success'});
+        analytics.trackDiaryEvent('维护固定运动项目', {action:'delete',outcome:'success'});
+        analytics.trackDiaryEvent('运动打卡结果', {mode:'plan',outcome:'write_failed'});
         analytics.trackDiaryEvent('打开时光契约');
         expect(analytics.shouldReportSnapshot('contracts')).toBe(false);
         expect(tracked).toEqual([]);
@@ -504,7 +559,10 @@ describe('规模档位', () => {
     it('存储水位的档位边界', async () => {
         const a = await loadModule(true);
         const GB = 1024 * 1024 * 1024;
-        expect(a.bucketStorageWatermark(0, GB)).toBe('<25%');
+        expect(a.bucketStorageWatermark(0, GB)).toBe('<1%');
+        expect(a.bucketStorageWatermark(0.01 * GB, GB)).toBe('1-3%');
+        expect(a.bucketStorageWatermark(0.03 * GB, GB)).toBe('3-10%');
+        expect(a.bucketStorageWatermark(0.1 * GB, GB)).toBe('10-25%');
         expect(a.bucketStorageWatermark(0.25 * GB, GB)).toBe('25-50%');
         expect(a.bucketStorageWatermark(0.5 * GB, GB)).toBe('50-80%');
         expect(a.bucketStorageWatermark(0.8 * GB, GB)).toBe('80%+');
@@ -1356,4 +1414,24 @@ describe('首次告知弹窗', () => {
         expect(privateLocalExcluded(NOTICE_KEY)).toBe(true);
         expect(canMigrateLocalKey(NOTICE_KEY)).toBe(false);
     });
+});
+
+it('咖啡馆新增动作仅有固定事件名', () => {
+    const source = ['apps/BankApp.tsx','components/bank/BankGameMenu.tsx','components/bank/BankPatisserieStudio.tsx'].map(p=>readFileSync(path.resolve(__dirname,'..',p),'utf8')).join(' ');
+    for (const event of ['切换存钱罐海报皮肤','投喂团子店员','手动存入心愿进度','点亮甜品名品邮票','拍板团子值班手记','手动刷新店铺情报志']) {
+        expect(source).toMatch(new RegExp("(?:trackEvent|onEvent|onTrackEvent(?:\\?\\.)?)\\(\\s*['\"]"+event+"['\"]\\s*\\)"));
+    }
+});
+
+it('存钱罐的开店和小票结局只报告固定原因', () => {
+    const bank = readFileSync(path.resolve(__dirname, '../apps/BankApp.tsx'), 'utf8');
+    for (const [event,values] of [
+        ['存钱罐开店结果', ['就绪','读写失败']],
+        ['存钱罐小票结果', ['已出小票','流水保存失败','店务保存失败']],
+    ] as const) {
+        const calls = bank.split("trackEvent('" + event + "',").slice(1).map(t=>t.split(');')[0]);
+        expect(calls.length).toBe(2);
+        for (const call of calls) expect(call.replace(/'[^']*'/g,'').replace(/结果|recorded/g,'')).toMatch(/^[{}?:,\s]*$/);
+        expect(calls.flatMap(call=>[...call.matchAll(/'([^']*)'/g)].map(m=>m[1])).sort()).toEqual([...values].sort());
+    }
 });

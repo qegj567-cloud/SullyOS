@@ -14,6 +14,7 @@ import Checkbox from '../os/Checkbox';
 import {BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
+import OverflowRow from '../os/OverflowRow';
 import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
 
 // 举报入口只展示联系方式和作品标识，由用户自己发邮件；不发请求，也没有后端。
@@ -71,6 +72,12 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
   const [entries,setEntries]=useState<BeautyCatalogEntry[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
   const [category,setCategory]=useState<BeautyCategory>(initialCategory==='chat'?'all':initialCategory),[query,setQuery]=useState(''),[search,setSearch]=useState(false),[page,setPage]=useState(0);
   const [selected,setSelected]=useState<BeautyCatalogEntry>();
+  const [lastClaim,setLastClaim]=useState<{name:string}>();
+  useEffect(()=>{
+    if(!lastClaim)return;
+    const timer=window.setTimeout(()=>setLastClaim(undefined),3000);
+    return ()=>window.clearTimeout(timer);
+  },[lastClaim]);
   // Paging scrolls the whole page back to its top; aligning the list itself would tuck it under the sticky header.
   const pageTop=useRef<HTMLDivElement>(null);
   useEffect(()=>{pageTop.current?.querySelector('.wardrobe-categories [aria-pressed="true"]')?.scrollIntoView?.({block:'nearest',inline:'center'});},[category]);
@@ -81,7 +88,7 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
   const pages=Math.max(1,Math.ceil(filtered.length/12)),current=Math.min(page,pages-1);
   return <div className="beauty-wardrobe beauty-catalog" ref={pageTop}>
     <div className="wardrobe-navigation"><header className="wardrobe-topline"><button className="wardrobe-back" aria-label="返回聊天装扮" onClick={onBack}>‹</button><h2>装扮库 <small>测试版</small></h2><div className="wardrobe-header-actions"><button aria-label="搜索装扮库" onClick={()=>setSearch(v=>!v)}><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button></div></header>
-      <nav className="wardrobe-categories" aria-label="装扮库分类">{BEAUTY_CATEGORIES.filter(([id])=>id==='all'||(id!=='chat'&&belongsInBeautyLibrary([id],'chat'))).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</nav>
+      <OverflowRow role="navigation" className="wardrobe-categories" aria-label="装扮库分类">{BEAUTY_CATEGORIES.filter(([id])=>id==='all'||(id!=='chat'&&belongsInBeautyLibrary([id],'chat'))).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</OverflowRow>
     </div>
     <div className="wardrobe-content">
       {search&&<input autoFocus className="wardrobe-search" aria-label="搜索作品或作者" placeholder="搜索作品名或作者" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>}
@@ -92,6 +99,10 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
         {pages>1&&<nav className="wardrobe-pagination" aria-label="装扮库分页"><button disabled={current===0} onClick={()=>{setPage(current-1);pageTop.current?.scrollIntoView({block:'start'});}}>上一页</button><span>{current+1} / {pages}</span><button disabled={current+1===pages} onClick={()=>{setPage(current+1);pageTop.current?.scrollIntoView({block:'start'});}}>下一页</button></nav>}
       </>}
     </div>
-    {selected&&<CatalogDetail key={selected.revision} entry={selected} onClose={()=>setSelected(undefined)} onReceive={onReceive}/>}
+    <div className="catalog-claim-status" role="status">{lastClaim && `已收藏「${lastClaim.name}」`}</div>
+    {selected&&<CatalogDetail key={selected.revision} entry={selected} onClose={()=>setSelected(undefined)} onReceive={async(data,share)=>{
+      await onReceive(data,share);
+      setLastClaim({name:share.metadata.name});
+    }}/>}
   </div>;
 }

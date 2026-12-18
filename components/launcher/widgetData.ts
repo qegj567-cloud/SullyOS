@@ -5,8 +5,9 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../context/OSContext';
-import { AppID, type CharacterProfile } from '../../types';
-import { DB } from '../../utils/db';
+import { AppID, type CharacterProfile, type Message } from '../../types';
+import { DB, openDB } from '../../utils/db';
+import { readLocalCursor } from '../../utils/localRead';
 import { chatPreviewText, isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../../utils/contractAppointments';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
@@ -75,9 +76,11 @@ export function useLastChatMessage(charId: string | undefined, staticPreview: bo
     useEffect(() => {
         if (staticPreview || !charId || !isDataLoaded) return;
         let cancelled = false;
-        DB.getRecentMessagesWithCount(charId, 1, isChatPreviewMessage).then(({ messages }) => {
+        // 和私聊列表一样按写入顺序倒读，找到首条可预览消息即停。组件不需要总条数。
+        openDB().then(db => readLocalCursor<Message>(db, 'messages', {
+            index: 'charId', query: charId, direction: 'prev', limit: 1, accept: isChatPreviewMessage,
+        })).then(([last]) => {
             if (cancelled) return;
-            const last = messages[0];
             setLoaded({ charId, value: last ? { text: chatPreviewText(last), timestamp: last.timestamp } : null });
         }).catch(error => console.warn('Widget last message could not load', error));
         return () => { cancelled = true; };

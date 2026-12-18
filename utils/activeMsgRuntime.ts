@@ -456,8 +456,10 @@ export const handleInstantErrorPushMessage = async (data: unknown): Promise<void
   // worker 挂在 push 上的稳定 code（老 worker 没这个字段 → 走通用文案）。带上它，
   // 秒级到达的这条直发告知才和 60s 点名那条说同一句话。
   const errorCode = typeof meta?.errorCode === 'string' && meta.errorCode ? meta.errorCode : undefined;
+  // 没写出正文是因为达到输出上限（新 worker 才带；老 worker 没这个字段 → 照旧那句）
+  const outputLimit = meta?.outputLimit === true;
   const described = reason
-    ? describeInstantChatFailure({ reason, ...(errorCode ? { errorCode } : {}) })
+    ? describeInstantChatFailure({ reason, ...(errorCode ? { errorCode } : {}), ...(outputLimit ? { outputLimit } : {}) })
     : null;
   activeMsgTrace('instant-chat-error-push', {
     charId,
@@ -814,6 +816,9 @@ const processInboxMessageWithPostProcessing = async (
     // replayDirectives=false = 这是重试、且上次已经把副作用跑完了（见 prepareInboxRetry）。
     directives: replayDirectives && isLastChunk(message) ? extractDirectives(message) : [],
     reasoningContent,
+    // Worker 判定这一轮最后那次模型输出被输出上限截断时，在最后一条 push 上挂 amsgOutputLimitTruncated，
+    // 标在这条 push 落库的最后一条正文气泡上（与本地私聊同一个 metadata.outputLimitTruncated）。
+    outputLimitTruncated: isLastChunk(message) && (message.metadata as any)?.amsgOutputLimitTruncated === true,
     // 这条 push 拆出的每条气泡共用一个时间戳 (跟降级存原稿路径同口径), 见
     // resolveInboxPersistTimestampForMessage。
     messageTimestamp: persistTimestamp,
@@ -1025,6 +1030,8 @@ async function applyRemoteTaskMutations(message: ActiveMsg2InboxMessage): Promis
 // A sealed letter travels in the directive for execution. Do not persist that transport payload on visible chat bubbles.
 function chatDeliveryMetadata(metadata: ActiveMsg2InboxMessage['metadata']) {
   const next = stripAmsgSarTransportKeys(metadata);
+  // 截断标记只落最后一条正文气泡（见上面的 outputLimitTruncated），别随 push metadata 摊到每条上。
+  delete next.amsgOutputLimitTruncated;
   if (Array.isArray(next.directives)) next.directives = next.directives.filter((d: any) => d?.type !== 'contract');
   return next;
 }
@@ -1990,6 +1997,11 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
           // 否则角色永远不知道自己许过的那条排程已经没了。认 uuid，上一轮迟到的结论
           // 不许销新一轮的账。
           void settleInstantChatExpiredNotices(message.charId, pendingForChar.uuid);
+          // Only the matching final, persisted instant-chat reply can sign.
+          // A failed collection update must never replay a delivered bubble.
+          await import('./desktopPet/stickerDelivery')
+            .then(m => m.receiveCloudStickerPacks(message.charId, pendingForChar.uuid))
+            .catch(() => log.warn('专属表情仍待收，下次私聊回复时重试'));
           // 这条回复是从 outbox 补收回来的 = 真推送没送到 = 那条任务行多半正挂在
           // 2/4/6 分钟的重试队列里，跑起来就是同一轮的第二份回复。尽力取消；
           // 正常送达的路不带这个标记（行发完即删，也无从取消），一个多余请求都不发。
@@ -2848,6 +2860,7 @@ const readInstantChatFailReason = async (
         // worker 那份写的是 fire 抛错时错误对象上的 code，跟行上那份同源同义；
         // 它没写（老 worker / 这一档本来就没有 code）时沿用行上那份。
         ...(record.errorCode ? { errorCode: record.errorCode } : {}),
+        ...(record.outputLimit === true ? { outputLimit: true } : {}),
       },
       record.retryCount,
     ) ?? undefined;

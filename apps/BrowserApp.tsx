@@ -327,7 +327,7 @@ Generate realistic results linking to hypothetical URLs.`;
 
             if (!response.ok) throw new Error('网络请求失败');
             
-            const data = await safeResponseJson(response);
+            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             const raw = data.choices[0].message.content;
             
             // Parse Title and Content

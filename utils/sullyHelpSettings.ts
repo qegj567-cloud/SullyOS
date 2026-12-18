@@ -1,17 +1,24 @@
 import { DB } from './db';
+import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
 import { VOICE_LANGUAGE_OPTIONS } from './voiceLanguage';
 import { normalizePlacement } from './callRolePlacement';
+import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { resolveTtsProvider } from './ttsProvider';
+import { fishS3DirectionsActive, resolveFishModel } from './fishAudioTts';
 import { getSttProviderLabel, resolveSttProvider } from './speechToText';
 import { resolveTimeContractTheme } from './timeContract';
 import type { useOS } from '../context/OSContext';
 import type { CharacterProfile, OSTheme } from '../types';
 import { BUILTIN_WIDGET_KINDS, widgetKindDef } from './launcherWidgetKinds';
+import { homeWidgetTheme,isSpecialHome } from './homeWidgetPage';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
+import { resolveDecorationLayout } from './chatDecoration';
+import { mergeChatFineTune } from './chatFineTuneCss';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
+import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
@@ -25,29 +32,43 @@ import { CLOUD_GEN_PURPOSES, CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
+import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
+import { readBackupPreferences } from './backupPreferences';
+
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
+/** 设置摘要里的自动备份。 */
+function autoBackupHelpSummary() {
+    const state = readAutoBackupState();
+    return {
+        开关: state.enabled, 频率: AUTO_BACKUP_INTERVAL_LABELS[state.intervalDays], 保留份数: state.keep,
+        上次成功: state.lastSuccessAt ? formatAutoBackupTime(state.lastSuccessAt) : '无',
+        上次结果: state.lastResult ?? '无',
+    };
+}
+
 const dateOption = (value: string | undefined, allowed: readonly string[], fallback: string) =>
     value ? (allowed.includes(value) ? value : '未识别，按默认处理') : fallback;
 
-/** 这几套皮肤各自渲染主屏，没有组件库。 */
-const SKINS_WITHOUT_WIDGETS = ['mobilegame', 'tamagotchi', 'homely', 'companion'];
-
-/** 默认桌面组件库的概况。只给个数和内置组件的名字；模板的名字和内容、组件样式、指定的角色、照片都不进答疑。 */
-function launcherWidgetSummary(theme: OSTheme) {
+/** 只读当前桌面的组件数和内置组件名，不带图标位置、应用、模板内容和用户图片。 */
+function launcherWidgetSummary(source: OSTheme) {
+    const skin=source.skin;
+    const special=isSpecialHome(skin);
+    const theme=special?homeWidgetTheme(source):source;
     const instances = theme.launcherWidgetInstances && typeof theme.launcherWidgetInstances === 'object' ? Object.keys(theme.launcherWidgetInstances) : [];
-    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string') : [];
+    const removedIds = Array.isArray(theme.launcherRemovedWidgets) ? theme.launcherRemovedWidgets.filter((id): id is string => typeof id === 'string' && !(special && id==='widget:calendar')) : [];
     const removed = [...new Set([
         ...(theme.launcherMusicVisible === false ? [BUILTIN_WIDGET_KINDS.music.name] : []),
         // 只认内置种类表里的名字，存储里的其他字符串不原样带出去
         ...removedIds.map(id => widgetKindDef(BUILTIN_WIDGET_KINDS, id)?.name).filter((name): name is string => !!name),
     ])];
     return {
-        当前桌面皮肤有组件库: !SKINS_WITHOUT_WIDGETS.includes(theme.skin ?? 'default'),
+        当前桌面皮肤有组件库: true,
+        ...(special && skin ? {组件页:'第二页',已替换常用应用数:Object.keys(source.homeShortcuts?.[skin] || {}).length}:{}),
         从组件库加的组件数: instances.filter(id => id.includes('#')).length,
         指定了纪念日的组件数: instances.filter(id => id.split('#')[0] === 'widget:anniversary' && theme.launcherWidgetInstances?.[id]?.config?.anniversaryId).length,
         置顶纪念日的分册数: Object.keys(theme.timeContractPinnedCovers || {}).length,
@@ -91,6 +112,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         : Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? '安卓安装包' : '网页版（含添加到主屏幕）';
     if (!os.isDataLoaded) return { 当前平台: platform, 状态: '本机设置还在载入，本轮不可判断' };
     const { apiConfig, memoryPalaceConfig, realtimeConfig } = os;
+    const avatarLayout = char ? mergeChatFineTune(resolveDecorationLayout(os.theme, char), char.chatFineTune) : undefined;
+    const pet = char?.chibiStudio?.vectorPet?.project;
+    const legacyPet = typeof pet?.version === 'number' && pet.version < 18;
     const input = loadChatInputPreferences();
     const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
@@ -109,12 +133,15 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const effectiveMemoryLight = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, effectiveMain);
     const appLockSettings = readAppLockSettings();
     return {
+        随行桌宠: await import('./desktopPet/snapshot').then(m=>m.petHelpSnapshot()).catch(()=>'未能读取'),
         当前平台: platform,
         生活记录设置: lifeSettings === undefined ? '未能读取' : {
             主题: lifeSettings?.uiTheme || '默认', 收起的内置便签: lifeSettings?.hiddenModules || [],
             自定义便签数: lifeSettings?.customTrackers?.length || 0,
+            固定运动项目数: lifeSettings?.exercisePlans?.length || 0, 每周运动目标次数: lifeSettings?.exerciseWeeklyGoal || 0,
         },
         悬浮球设置入口: readFloatingSettingsUsage(),
+        悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
         // 设置 → API 配置 → 决策模型。只投影配没配和各用途开关，Key、地址和模型都不进答疑。
@@ -126,6 +153,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             }
             : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],
+        ...(resolveTtsProvider(apiConfig) === 'fishaudio' ? { 鱼声: { 模型: resolveFishModel(null, apiConfig), S3表演指引: fishS3DirectionsActive(apiConfig) } } : {}),
         电话听写: getSttProviderLabel(resolveSttProvider(apiConfig)),
         同行: {
             保持亮屏: apiConfig.companionKeepAwake !== false,
@@ -140,7 +168,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             视频配置: videoApi && videoNeedsOwnEndpoint(videoApi.baseUrl) ? '需自配跨域地址，仅本机预览' : videoApi ? endpointFields(videoApi) : '未配置',
             视频计费入口: isCompanionArkPlan(videoApi?.baseUrl || '') ? '已购 Agent Plan' : '普通或自定义 API',
         },
-        私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions },
+        私聊与群聊输入: { 自动回复: input.autoReply, 发送键代替生成: input.sendButtonGenerates, 回车发送: input.enterToSend, 表情联想: input.emojiSuggestions,
+            私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单最后一页' : '输入框和＋菜单最后一页' },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
             副API: { ...endpointFields(effectiveMemoryLight), 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
@@ -154,6 +183,10 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
+        // 设置 → 备份与恢复 → 自动备份。只有 iOS 安装包有；「怎么没自动备份」先看开没开、上次结果。
+        ...(IS_IOS_PACKAGE ? { 自动备份: autoBackupHelpSummary() } : {}),
+        // 设置 → 备份与恢复 → 本地文件的两个开关。「导入后 API 密钥是空的」先看导出那台设备当时开没开。
+        文件导出: (() => { const prefs = readBackupPreferences(); return { 包含API密钥: prefs.includeApiKeys, 包含主动消息后端连接: prefs.includeBackendConnection }; })(),
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
         应用锁: {
             可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,
@@ -161,8 +194,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
-        // 应用管理 → 自定义 App。iOS 安装包没有这个功能，不给这一项。
-        ...(packageHas('customApps') ? { 自定义App: customAppSummary() } : {}),
+        // 应用管理 → 自定义 App。
+        自定义App: customAppSummary(),
         主动消息全局: globalPush ? {
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
@@ -175,6 +208,13 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
         } : '未能读取',
         指定角色设置: char ? {
+            聊天头像: avatarLayout?.chatAvatarLayoutManual ? {
+                规则: '已手动选择',
+                位置: avatarLayout.chatAvatarPlacement === 'above_group' ? '每轮气泡上方' : '气泡旁',
+                显示: avatarLayout.chatAvatarVisibility === 'hide_both' ? '全部隐藏'
+                    : avatarLayout.chatAvatarVisibility === 'hide_ai' ? '隐藏角色侧'
+                    : avatarLayout.chatAvatarVisibility === 'hide_user' ? '隐藏我的' : '全部显示',
+            } : { 规则: '按当前装扮显示' },
             生活记录总开关: char.lifeRecordEnabled === true,
             待办分项开关: char.lifeRecordTodoEnabled !== false,
             生活记录分项开关: {
@@ -191,9 +231,25 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
             通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
             角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
+            ...(char.videoAvatar?.format === 'live2d' ? {
+                当前Live2D自制动作数: countAuthoredLive2DMotions(char.videoAvatar),
+                当前Live2D触摸校准: {
+                    已归纳分组数: char.videoAvatar.touchGroups?.length ?? 0,
+                    已分配部件数: char.videoAvatar.touchBindings?.length ?? 0,
+                    手画区域数: char.videoAvatar.touchRegions?.length ?? 0,
+                },
+            } : {}),
             停用的挂载世界书数: char.mountedWorldbooks?.filter(book => book.disable || book.bookDisabled).length ?? 0,
             // 条目只在设定的场景里生效；「某个 App 里世界书没起作用」先看这里。
             限定了启用场景的世界书数: char.mountedWorldbooks?.filter(book => book.scenes != null).length ?? 0,
+            私聊主动发语音: char.chatVoiceEnabled === true,
+            桌宠隐藏部位: hiddenFeatureNames(pet),
+            ...(pet && typeof pet === 'object' && !Array.isArray(pet) ? {
+                桌宠眼睛透过头发: !legacyPet && pet.eyesOverHair === true,
+                桌宠眉毛透过头发: typeof pet.version === 'number' && pet.version >= 19 && pet.eyesOverHair === true,
+                桌宠后发浅色: !legacyPet && pet.rearHairLight === true,
+                桌宠基础头皮: supportsHairBase(pet) && pet.hairBase !== false,
+            } : {}),
             私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',
@@ -223,6 +279,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 当前套装: char.dateSkinSets?.some(skin => skin.id === char.activeSkinSetId) ? '自定义套装' : '默认立绘',
                 自定义情绪数: char.customDateSprites?.length || 0,
                 阅读样式: dateOption(char.dateAppearance?.preset, ['none', 'novel', 'paper', 'night'], 'none'),
+                只显示头像: char.dateAvatarOnly === true,
                 浅色阅读: char.dateLightReading === true, 阅读头像: char.dateReadingShowAvatars === true,
                 语音播放: char.dateVoiceEnabled === true, 见面时间感知: char.dateTimeAwarenessEnabled !== false,
             },

@@ -55,7 +55,7 @@ export default function FriendFeedPostDetail({post,characters,user,onComment,onP
             <FriendFeedAvatar name={name} avatar={post.accountId&&post.accountId!=='main'?undefined:post.authorId==='user'?user.avatar:author?.avatar||(post.authorId.startsWith('weibo:')||post.authorKind==='external'?post.source?.authorAvatar:undefined)}/><strong>{name}</strong></button>
             <time>{new Date(post.createdAt).toLocaleString('zh-CN')}</time></header>
             {!!post.accountTags?.length&&<small className="ff-account-tags">{post.accountTags.map(t=>'#'+t).join(' · ')}</small>}
-            <p>{post.text}</p>
+            <p data-pet-public-excerpt={post.authorKind==='external' ? '' : undefined}>{post.text}</p>
             {post.source&&!post.synced&&post.source.text!==post.text&&<blockquote><strong>{post.source.author}</strong><p>{post.source.text}</p></blockquote>}
             {!!friendPostMediaCount(post)&&<FriendFeedImages images={friendPostImages(post)} imageCards={post.imageCards}/>}
             {post.source&&<a href={post.source.url} target="_blank" rel="noopener noreferrer">来自真实{sourceLabel(post.source)} · 查看原帖 ↗</a>}

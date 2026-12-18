@@ -18,10 +18,11 @@ import {
   writeCachedModelsForEndpoint,
 } from '../../utils/apiSlots';
 import { collectPresetUsageSummary, type PresetUsageSummary } from '../../utils/apiSlotSync';
-import { pickDialogueApi } from '../../utils/characterApi';
+import { dialogueMaxTokens, pickDialogueApi } from '../../utils/characterApi';
 import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
+import { isOutputLimitError, outputLimitTestMessage } from '../../utils/outputLimit';
 import Modal from '../os/Modal';
 import DialogueApiFields from './DialogueApiFields';
 import ApiSaveFeedback from './ApiSaveFeedback';
@@ -91,6 +92,8 @@ export default function ApiPresetEditorModal({
   const requestVersionRef = useRef(0);
   const lastCommittedJsonRef = useRef('');
   const dirtyRef = useRef(false);
+  // 自动保存每离开一个输入框就落盘一次；「修改同步」按一次编辑计一次，不按落盘次数计。
+  const editTrackedRef = useRef(false);
   const latestStateRef = useRef({ name, group, draft, mode, preset, copying });
   latestStateRef.current = { name, group, draft, mode, preset, copying };
 
@@ -107,6 +110,7 @@ export default function ApiPresetEditorModal({
     }
     requestVersionRef.current += 1;
     dirtyRef.current = false;
+    editTrackedRef.current = false;
     setSeedPresetId(null);
     setCopying(false);
     setStatus(''); setTestTone(null);
@@ -184,7 +188,10 @@ export default function ApiPresetEditorModal({
     setHint('');
     updateApiPreset(preset.id, nextName, check.normalized as APIConfig, nextGroup);
     setSaveRevision(value => value + 1);
-    trackApiPresetAction({ source, action: '修改同步' });
+    if (!editTrackedRef.current) {
+      editTrackedRef.current = true;
+      trackApiPresetAction({ source, action: '修改同步' });
+    }
     return 'saved';
   };
 
@@ -300,7 +307,8 @@ export default function ApiPresetEditorModal({
         body: JSON.stringify({
           model: api.model,
           messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 5,
+          // 用这套配置自己的上限：写死很小的值时，带思考的模型会把额度全花在思考上、必然空回
+          max_tokens: dialogueMaxTokens(api),
           stream: api.stream ?? false,
         }),
         __sullyMeta: { appId: 'settings', appName: '设置', ...testMeta, purpose: '测试预设连接', slotStream: api.stream },
@@ -318,11 +326,13 @@ export default function ApiPresetEditorModal({
       });
     } catch (err) {
       if (version !== requestVersionRef.current) return;
-      setStatus(`连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
+      const limitHit = isOutputLimitError(err);
+      // 自定义测试器（如识图）的上限不归这页的设置管，照它自己的报错显示
+      setStatus(limitHit && !customTestRunner ? outputLimitTestMessage() : `连接失败：${err instanceof Error ? err.message : '请检查配置'}`); setTestTone('error');
       trackApiConnectionTest({
         slot: testSlotName,
         ok: false,
-        failureCategory: classifyApiTestError(httpStatus),
+        failureCategory: limitHit ? '输出上限' : classifyApiTestError(httpStatus),
       });
     } finally {
       if (version === requestVersionRef.current) setTesting(false);
@@ -392,7 +402,11 @@ export default function ApiPresetEditorModal({
     onClose();
   };
 
-  const datalistId = `api-preset-groups-${preset?.id || 'new'}`;
+  const groupFieldId = React.useId();
+  const updateGroup = (next: string) => {
+    setGroup(next);
+    markEditDirty({ group: next });
+  };
 
   return (
     <>
@@ -502,30 +516,41 @@ export default function ApiPresetEditorModal({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               />
             </label>
-            <label className="api-field-row">
-              <span>分组</span>
-              <ApiInput
-                aria-label="预设分组"
-                type="text"
-                list={datalistId}
-                value={group}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setGroup(next);
-                  markEditDirty({ group: next });
-                }}
-                onBlur={() => flushEditCommit()}
-                placeholder="选填，例如：主力对话"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-              />
-              {existingGroups.length > 0 && (
-                <datalist id={datalistId}>
-                  {existingGroups.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-              )}
-            </label>
+            <div className="api-field-row">
+              <label htmlFor={groupFieldId}>分组</label>
+              <div className="api-group-field" onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node)) flushEditCommit();
+              }}>
+                <ApiInput
+                  id={groupFieldId}
+                  aria-label="预设分组"
+                  type="text"
+                  value={group}
+                  onChange={event => updateGroup(event.target.value)}
+                  placeholder="选填，例如：主力对话"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                />
+                {existingGroups.length > 0 && (
+                  <div className="api-group-picker">
+                    <select
+                      aria-label="选择已有分组"
+                      value={existingGroups.includes(group) ? group : ''}
+                      onChange={event => {
+                        const next = event.currentTarget.value;
+                        updateGroup(next);
+                        flushEditCommit({ group: next });
+                      }}
+                    >
+                      <option value="" disabled>选择已有分组</option>
+                      {existingGroups.map(name => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
+                      <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           </>}

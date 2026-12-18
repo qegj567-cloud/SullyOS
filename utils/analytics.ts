@@ -620,13 +620,17 @@ export function bucketStorageBytes(bytes: number): string {
 
 /**
  * 存储水位档位：本机数据占掉了浏览器给的配额的多少。
- * 光看字节数判断不了「会不会被系统清掉」——同样 800MB，桌面 Chrome 配额几十 GB
- * 无所谓，iOS Safari 只给 1GB 出头就是随时挨清。跟「持久化许可」放在同一条里，
+ * 光看字节数判断不了「会不会被系统清掉」，要跟配额比。跟「持久化许可」放在同一条里，
  * 才框得出「快满了、又没拿到许可」这批最该被催备份的人。
+ * 配额本身很大：WebKit 给浏览器里的网站最多磁盘的 60%，给 App 内嵌网页（比如 iOS 安装包）最多 15%。
+ * 几 GB 的数据通常只占百分之几，所以低段分得细，高段沿用原来的 50% / 80% 两道线。
  */
 export function bucketStorageWatermark(usageBytes: number, quotaBytes: number): string {
   const ratio = usageBytes / quotaBytes;
-  if (ratio < 0.25) return '<25%';
+  if (ratio < 0.01) return '<1%';
+  if (ratio < 0.03) return '1-3%';
+  if (ratio < 0.1) return '3-10%';
+  if (ratio < 0.25) return '10-25%';
   if (ratio < 0.5) return '25-50%';
   if (ratio < 0.8) return '50-80%';
   return '80%+';
@@ -683,11 +687,12 @@ export function trackDataScaleOnce(params: {
  *
  * 所有取值都必须是内置预设的 id。用户自己捏的一律传 'custom'，绝不能传他起的名字。
  */
-export function trackCurrentAppearanceOnce(params: Record<string, string>): void {
+export function trackCurrentAppearanceOnce(params: Record<string, string>, specialHome?: Record<string,string>): void {
   if (!shouldReportSnapshot('appearance')) return;
   if (reportedScales.has('appearance')) return;
   reportedScales.add('appearance');
   trackEvent('当前外观', params);
+  if(specialHome)trackEvent('当前特殊桌面',specialHome);
 }
 
 export function trackContractSettingsOnce(params: Record<string,string>): void {

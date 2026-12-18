@@ -1,6 +1,7 @@
 import type { ApiPreset, CharacterProfile, DialogueApiConfig, SystemLog } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { redactRelayTokensInText } from './networkRequestSource';
+import { OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from './outputLimit';
 
 export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
@@ -8,7 +9,7 @@ type Candidate = { name: string; config: Endpoint; preset?: boolean };
 export interface ErrorRoutes {
     apiConfig: Endpoint & { visionApi?: Endpoint & { enabled?: boolean }; emotionApi?: Endpoint; thinkingTranslationApi?: Endpoint };
     apiPresets: ApiPreset[];
-    characters: Pick<CharacterProfile, 'id' | 'name' | 'dialogueApi' | 'emotionConfig'>[];
+    characters: Pick<CharacterProfile, 'id' | 'name' | 'dialogueApi'>[];
     memoryPalaceConfig: { lightLLM: Endpoint; embedding: Endpoint; rerank: Endpoint };
 }
 function url(value?: string) {
@@ -292,7 +293,18 @@ export function textErrorAdvice(message: string, detail = '', isIosPackage = fal
     if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 没有返回可用的回复', '请重试一次，持续出现请联系这套 API 的服务商。');
     if (/\[记忆宫殿·硅基流动\]/.test(message)) return siliconAdvice(Number(text.match(/Embedding API error (\d+)/)?.[1]), text);
     const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '这次生成';
-    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '请重新生成一次。');
+    // 两条都对着输出上限：额度不够时原样重试大概率还是一样，要先调上限或思考量
+    // 剧情见面等功能有自己的「最大输出」，所以不只点名一处设置
+    const raiseLimit = '请调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后再试。';
+    if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
+        // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
+        const fixed = text.includes(OUTPUT_LIMIT_FIXED_MARKER);
+        return advice(feature + '没完成，输出上限（max_tokens）太小', '带思考的模型会先把额度用在思考上，正文一个字都没写出来。'
+            + (fixed
+                ? '这项功能的上限不能在设置里调，可以先调低或关闭思考；仍然出现，请向我们反馈。'
+                : '可以调低或关闭思考，或调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调过仍然出现，请向我们反馈。'));
+    }
+    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '多半是输出上限（max_tokens）不够，直接重试未必有用。' + raiseLimit);
     if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '没完成，模型回复的格式不对', '请重新生成一次，反复出现可以换个模型。');
 }
 
@@ -335,7 +347,6 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     for (const char of routes.characters) {
         if (meta?.charId && char.id !== meta.charId) continue;
         if (char.dialogueApi) candidates.push({name:char.name+'的对话 API',config:char.dialogueApi});
-        if (char.emotionConfig?.api) candidates.push({name:char.name+'的情绪副 API',config:char.emotionConfig.api});
     }
     for (const preset of routes.apiPresets) candidates.push({name:'API「'+preset.name+'」',config:preset.config,preset:true});
     const credential = readHeaderSafe(headers, 'x-api-key') || readHeaderSafe(headers, 'Authorization')?.replace(/^Bearer\s+/i, '');
@@ -343,6 +354,13 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     if (!route) return;
     const name = route.possible ? '可能是'+route.name : route.name;
     const label = name.includes('「') ? name : name+'（'+route.host+'）';
+    // A gateway can wrap a file host's 403 in its own 500. Never echo the URL or request body.
+    if (status >= 500 && status < 600 && /failed to download file,?\s*status code:\s*403\b/i.test(body)) {
+        const hint = meta?.purpose === '聊天回复'
+            ? '请检查本轮和历史消息里的外链图片。若开启了表情看图，可先到「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」再试。'
+            : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
+        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
+    }
     const action = status===401 ? '请检查这套 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查这套 API 的余额或额度。' : status===429 ? '请求太频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试，仍连不上请联系这套 API 的服务商。' : '请重试一次，持续出现请联系这套 API 的服务商。';
     return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
 }

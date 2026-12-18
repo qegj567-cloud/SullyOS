@@ -1,13 +1,15 @@
 import { hasLegacyPicture } from './backupBlobs';
-import type { Message } from '../types';
+import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
+import { patchStickerCard } from './desktopPet/stickerCard';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
 
 function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
     if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
         || current.id !== saved.id || current.charId !== saved.charId || current.groupId !== saved.groupId
         || current.type !== saved.type || current.role !== saved.role || current.timestamp !== saved.timestamp) return;
-    let patched = saved.type === 'emoji' ? patchSentSticker(current, saved) : undefined;
+    let patched = saved.type === 'emoji' ? patchSentSticker(current, saved)
+        : saved.type === 'score_card' ? patchStickerCard(current, saved) : undefined;
     if (saved.type === 'image' && !current.content && saved.content) patched = { ...current, content: saved.content };
     const ref = saved.metadata?.cameraSnapshotRef;
     if (typeof ref === 'string' && ref && !current.metadata?.cameraSnapshotRef) {
@@ -18,13 +20,33 @@ function patchMessageMedia(current: Message | undefined, saved: Message): Messag
     return patched;
 }
 
-/** Match and patch under the same lock, including successive entries with the same ID. */
+function patchGalleryMedia(current: GalleryImage | undefined, saved: GalleryImage): GalleryImage | undefined {
+    if (!current || current.url || !saved.url || typeof saved.url !== 'string'
+        || !saved.id || !saved.charId || !Number.isFinite(saved.timestamp)
+        || current.id !== saved.id || current.charId !== saved.charId
+        || current.timestamp !== saved.timestamp || current.sourceMessageId !== saved.sourceMessageId) return;
+    // A text backup retains the row with an empty URL. Preserve any reviews added since then.
+    return { ...current, url: saved.url };
+}
+
 export function restoreMessageMedia(db: IDBDatabase, rows: readonly Message[]): Promise<void> {
+    return restoreMatchedMedia(db, 'messages', rows, patchMessageMedia);
+}
+
+export function restoreGalleryMedia(db: IDBDatabase, rows: readonly GalleryImage[]): Promise<void> {
+    return restoreMatchedMedia(db, 'gallery', rows, patchGalleryMedia);
+}
+
+/** Match and patch under the same lock, including successive entries with the same ID. */
+function restoreMatchedMedia<T extends Message | GalleryImage>(
+    db: IDBDatabase, table: 'messages' | 'gallery', rows: readonly T[],
+    patchRow: (current: T | undefined, saved: T) => T | undefined,
+): Promise<void> {
     return new Promise((resolve, reject) => {
-        const tx = db.transaction('messages', 'readwrite'), store = tx.objectStore('messages');
+        const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
         let index = 0, failure: unknown;
         tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(failure ?? tx.error ?? new Error('消息补图中断'));
+        tx.onabort = () => reject(failure ?? tx.error ?? new Error(table === 'gallery' ? '相册补图中断' : '消息补图中断'));
         function next() {
             if (index === rows.length) return;
             const saved = rows[index++];
@@ -32,7 +54,7 @@ export function restoreMessageMedia(db: IDBDatabase, rows: readonly Message[]): 
                 const request = store.get(saved.id);
                 request.onsuccess = () => {
                     try {
-                        const patch = patchMessageMedia(request.result, saved);
+                        const patch = patchRow(request.result, saved);
                         if (patch) store.put(patch);
                         next();
                     } catch (error) { failure = error; tx.abort(); }

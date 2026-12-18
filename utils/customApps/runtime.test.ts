@@ -60,6 +60,30 @@ describe('节点变化', () => {
     });
   });
 
+  it('往已挂上的元素里写漏了结束标签的 innerHTML，发给渲染器的和先离线拼好再插入的一样', async () => {
+    const html = '<ul>' + '<li>x'.repeat(50) + '</ul>';
+    const offline = document.createElement('div');
+    offline.innerHTML = html;
+    document.body.appendChild(offline);
+    await settle();
+    const offlineRecords = mutationRecords();
+    sent.length = 0;
+
+    const live = document.createElement('div');
+    document.body.appendChild(live);
+    await settle();
+    sent.length = 0;
+    live.innerHTML = html;
+    await settle();
+    const records = mutationRecords();
+    // 离线那条插入的是外层 div，这里插入的是 ul 本身。
+    expect(offlineRecords).toHaveLength(1);
+    expect(records).toHaveLength(1);
+    expect(records[0][2]).toEqual(expect.objectContaining({ element: 'ul' }));
+    expect(records[0][2].children).toHaveLength(50);
+    expect(records[0][2].children.map((li: any) => li.children.length)).toEqual(offlineRecords[0][2].children[0].children.map((li: any) => li.children.length));
+  });
+
   it('el.style.color 落到 style 属性上', async () => {
     const div = document.createElement('div');
     document.body.appendChild(div);
@@ -132,6 +156,16 @@ describe('表单控件与事件', () => {
     expect(input.value).toBe('ABC');
   });
 
+  it('目标已被删掉的事件也记下序号，之后写回带的是它', async () => {
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    await settle();
+    sent.length = 0;
+    deliver({ t: 'ev', id: 'gone', type: 'input', detail: { value: 'x' }, seq: 42 });
+    input.value = '小明';
+    expect(ofType('p')).toEqual([expect.objectContaining({ value: '小明', seq: 42 })]);
+  });
+
   it('el.onclick 和 click()', () => {
     const button = document.createElement('button');
     let clicks = 0;
@@ -167,6 +201,45 @@ describe('sully.storage', () => {
   });
 });
 
+describe('sully.model.generate 的流式结果', () => {
+  it('不带 onText 时和以前一样只发一个参数', () => {
+    void sully.model.generate({ purpose: 'ask', prompt: 'hi' }).catch(() => {});
+    void sully.model.generate({ purpose: 'ask', prompt: 'hi' }, {}).catch(() => {});
+    expect(ofType('call').map((call) => call.args)).toEqual([[{ purpose: 'ask', prompt: 'hi' }], [{ purpose: 'ask', prompt: 'hi' }]]);
+  });
+
+  it('带 onText 时标成流式；对得上编号的片段交给回调，对不上的、返回之后的丢掉，回调抛错不影响结果', async () => {
+    const pieces: string[] = [];
+    const result = sully.model.generate({ purpose: 'ask', prompt: 'hi' }, {
+      onText(delta: string) {
+        pieces.push(delta);
+        if (delta === '炸') throw new Error('App 的回调出错了');
+      },
+    });
+    const call = ofType('call')[0];
+    expect(call.args).toEqual([{ purpose: 'ask', prompt: 'hi' }, { stream: true }]);
+
+    deliver({ t: 'part', n: call.n, value: '小明' });
+    deliver({ t: 'part', n: call.n + 1000, value: '别人的' });
+    deliver({ t: 'part', n: call.n, value: 42 });
+    deliver({ t: 'part', n: call.n, value: '炸' });
+    deliver({ t: 'part', n: call.n, value: '你好' });
+    deliver({ t: 'ret', n: call.n, ok: true, value: { text: '小明炸你好' } });
+    deliver({ t: 'part', n: call.n, value: '迟到的' });
+    await expect(result).resolves.toEqual({ text: '小明炸你好' });
+    expect(pieces).toEqual(['小明', '炸', '你好']);
+    expect(ofType('log').some((message) => message.level === 'error' && message.text.includes('App 的回调出错了'))).toBe(true);
+  });
+});
+
+describe('sully.launch 与 sully.navigate.chat', () => {
+  it('按名单里的 method 发出', () => {
+    void sully.launch();
+    void sully.navigate.chat('c1');
+    expect(ofType('call').map((call) => [call.method, call.args])).toEqual([['launch', []], ['navigate.chat', ['c1']]]);
+  });
+});
+
 describe('心跳与日志', () => {
   it('ping 立刻回 pong', () => {
     deliver({ t: 'ping', n: 42 });
@@ -193,4 +266,7 @@ declare const sully: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<unknown>;
   };
+  model: { generate(request: unknown, options?: { onText?: (delta: string) => void }): Promise<unknown> };
+  launch(): Promise<unknown>;
+  navigate: { chat(characterId: string): Promise<unknown> };
 };

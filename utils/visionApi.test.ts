@@ -107,3 +107,33 @@ describe('independent vision API', () => {
     expect(JSON.stringify(apiMessages)).toContain(image);
   });
 });
+
+// 识图上限写死、设置里调不了：达到上限没写出描述时报短版文案，不指向设置
+describe('vision output limit', () => {
+  it('达到输出上限没有描述时，报上限太小并请用户反馈', async () => {
+    const { describeImageWithVisionApi } = await import('./visionApi');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ choices: [{ message: { content: '', reasoning_content: '在看图' }, finish_reason: 'length' }] }),
+      { headers: { 'content-type': 'application/json' } },
+    )));
+    const error = await describeImageWithVisionApi('data:image/jpeg;base64,BBBB', config).catch(e => e);
+    expect(error.message).toContain('输出上限（max_tokens）太小（这次是 4000）');
+    expect(error.message).toContain('请向我们反馈');
+  });
+});
+
+// 自定义 App 的识图（带 options 的调用）：用户同意一次、计数一次，就只发一次付费请求，失败也不自动重发
+describe('vision request retries', () => {
+  const failing = (make: () => Response | Promise<Response>) => vi.fn(async () => make());
+
+  it.each([
+    ['503', () => new Response('busy', { status: 503 })],
+    ['网络错误', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('带 options 的调用遇到%s只发一次', async (_name, make) => {
+    const { describeImageWithVisionApi } = await import('./visionApi');
+    const fetch = failing(make);
+    vi.stubGlobal('fetch', fetch);
+    await expect(describeImageWithVisionApi('data:image/jpeg;base64,CCCC', config, undefined, { prompt: '这是什么' })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

@@ -118,8 +118,8 @@ describe('群聊（apps/GroupChat.tsx）的用户引用', () => {
         expect(source).not.toMatch(/replyTo\s*=\s*\{[\s\S]{0,200}content:\s*replyTarget\.content\b/);
     });
 
-    it('气泡里的引用预览显示前先换占位符', () => {
-        expect(source).toContain('buildReplySnapshotContent({ content: msg.replyTo.content })');
+    it('气泡里的引用预览交给共用的 MessageItem（下面那组断言守它换占位符）', () => {
+        expect(source).toContain('<MessageItem');
         expect(source).not.toMatch(/msg\.replyTo\.content\.slice\(0,\s*10\)/);
     });
 

@@ -1,0 +1,139 @@
+// Use the browser's real SVG geometry and Web Animations, with local assets only.
+import assert from 'node:assert/strict';
+import {resolve, sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true});
+const root=resolve('public'),origin='https://pet.example.invalid';
+async function fixture(blockPlayer=false){
+  const page=await browser.newPage();
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url()),path=resolve(root,'.'+decodeURIComponent(url.pathname));
+    if(url.origin!==origin || !path.startsWith(root+sep))return route.abort();
+    if(url.pathname==='/test')return route.fulfill({contentType:'text/html',body:
+      '<main class="pet-scroll"><div class="pet-tide-actor" style="width:200px;height:200px"></div></main>'});
+    if(blockPlayer && url.pathname.endsWith('/motions/player.js'))return route.abort();
+    return route.fulfill({path}).catch(()=>route.abort());
+  });
+  await page.goto(origin+'/test');
+  return page;
+}
+try{
+  const page=await fixture();
+  const results=await page.evaluate(async()=>{
+    const runtime=await import('/like520/vector-studio/petRuntime.js');
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const host=document.querySelector('.pet-tide-actor');
+    let reads;
+    for(const method of ['getBBox','getScreenCTM','getBoundingClientRect']){
+      const original=SVGGraphicsElement.prototype[method];
+      SVGGraphicsElement.prototype[method]=function(...args){
+        if(host.contains(this) && !this.closest('[data-puppet]'))reads[method]++;
+        return original.apply(this,args);
+      };
+    }
+    const results=[];
+    for(const body of ['01','02','original']){
+      const raw=body==='01'?runtime.createSullyProject():newProject();
+      if(body==='02'){
+        raw.version=17;
+        raw.figure.body='02';
+        raw.figure.edits['02:head']={color:'#be8870'};
+        const png='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 0h8v8z"/></svg>');
+        raw.artwork={fronthair:{selected:0,items:[{name:'saved',png,bounds:[0,0,8,8],mount:[1,0,0,1,0,0]}]}};
+      }
+      reads={getBBox:0,getScreenCTM:0,getBoundingClientRect:0};
+      const player=await runtime.mountVectorPet(host,raw);
+      player.setTalking(true);
+      player.setExpression(body==='original'?'normal':'happy');
+      const beforePlay={...reads};
+      player.play('idle');
+      const rig=host.firstElementChild;
+      const initial={body,reads:beforePlay,afterIdle:{...reads},puppet:rig.dataset.puppet,spoken:rig.classList.contains('pet-speaking')};
+      const tone=()=>host.querySelector('[data-figure-part="'+body+':head"] path')?.getAttribute('fill');
+      const art=()=>!!host.querySelector('[data-artwork="fronthair"]');
+      const savedArt=art();
+      const standing=tone();
+      player.play('cheer');
+      player.setExpression('happy');
+      const legacy=host.firstElementChild;
+      const fallback={ears:legacy.querySelectorAll('[data-pet-ear]').length,
+        speaking:legacy.classList.contains('pet-speaking'),blush:!!legacy.querySelector('[data-wear-blush]'),
+        isolated:[...legacy.querySelectorAll('[id]')].every(el=>el.id.startsWith('deskpet-'))};
+      const sameSkin=standing===tone(),sameArtwork=savedArt===art();
+      player.setTalking(false);
+      player.play('idle');
+      const restored=host.firstElementChild===rig && !rig.classList.contains('pet-speaking');
+      player.dispose();
+      results.push({...initial,fallback,standing,sameSkin,savedArt,sameArtwork,restored,empty:!host.childElementCount});
+    }
+    return results;
+  });
+  console.log('mount before first play',results);
+  for(const result of results){
+    const split=result.body!=='original';
+    if(split){
+      assert.deepEqual(result.reads,{getBBox:0,getScreenCTM:0,getBoundingClientRect:0});
+      assert.deepEqual(result.afterIdle,result.reads);
+    }else assert.ok(result.reads.getBBox>0);
+    assert.equal(result.puppet,split?result.body:undefined);
+    assert.ok(result.spoken && result.restored && result.empty && result.sameSkin);
+    if(result.body==='01')assert.equal(result.standing,'#ffe8dc');
+    if(result.body==='02'){
+      assert.equal(result.standing,'#be8870');
+      assert.ok(result.savedArt && result.sameArtwork);
+    }
+    assert.deepEqual(result.fallback,{ears:2,speaking:true,blush:true,isolated:true});
+  }
+  // Mouth swaps in both rigs must retain the same face-space offset and ink.
+  const mouths=await page.evaluate(async()=>{
+    const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const host=document.querySelector('.pet-tide-actor'),frames=[];
+    for(const body of ['01','02']){
+      const raw=newProject();
+      raw.figure.body=body;
+      raw.mouthStyle='mouth_15';
+      const mouth=()=>host.querySelector('[data-mouth-style]');
+      const fit=()=>mouth().parentNode.transform.baseVal.consolidate().matrix;
+      const base=await mountVectorPet(host,raw);
+      base.play('idle');
+      const expected=new DOMPoint(237-7,308+13).matrixTransform(fit());
+      base.dispose();
+      const player=await mountVectorPet(host,{...raw,mouth:{x:-7,y:13,color:'#964478'}});
+      for(const action of ['idle','think','hideChat','idle']){
+        player.play(action);
+        const at=new DOMPoint(237,308).matrixTransform(fit());
+        frames.push({body,action,error:Math.hypot(at.x-expected.x,at.y-expected.y),
+          motion:!!mouth().dataset.motionMouth,colors:[...mouth().querySelectorAll('path')].map(p=>p.getAttribute('fill'))});
+      }
+      player.dispose();
+    }
+    return frames;
+  });
+  for(const frame of mouths){
+    assert.ok(frame.error<.001,JSON.stringify(frame));
+    assert.equal(frame.motion,frame.action!=='idle');
+    assert.deepEqual(frame.colors,frame.motion?['#964478']:['#964478','#ffffff']);
+  }
+  // A missing player and a failed first rig must both leave an interactive fallback.
+  for(const blocked of [false,true]){
+    const testPage=blocked?await fixture(true):page;
+    const recovered=await testPage.evaluate(async blocked=>{
+      const runtime=await import('/like520/vector-studio/petRuntime.js');
+      const host=document.querySelector('.pet-tide-actor');
+      const player=await runtime.mountVectorPet(host,runtime.createSullyProject());
+      if(!blocked){
+        host.append=()=>{delete host.append;throw Error('rig could not mount');};
+      }
+      player.play('idle');
+      player.setTalking(true);
+      player.setExpression('happy');
+      const works=!!host.querySelector('.pet-speaking [data-pet-ear]') && !!host.querySelector('[data-wear-blush]');
+      player.dispose();
+      return works && !host.childElementCount;
+    },blocked);
+    assert.ok(recovered,blocked?'player import failed':'rig creation failed');
+  }
+}finally{await browser.close();}

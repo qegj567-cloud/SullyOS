@@ -53,7 +53,7 @@
 // | themes 表 | 聊天气泡主题：user / ai 两侧各自的 backgroundImage / decoration / avatarDecoration | 分页逐行 |
 // | user_profile 表 | avatar（我方头像）/ perCharAvatars（分角色头像） | 分页逐行 |
 // | social_posts 表 | authorAvatar（帖子作者）/ comments[].authorAvatar（评论作者） | 分页逐行 |
-// | groups 表 | avatar（群头像） | 分页逐行 |
+// | groups 表 | avatar（群头像）/ npcs[].avatar（群友头像，删除的群友留墓碑，头像照样算引用） | 分页逐行 |
 // | character_groups 表 | avatar（角色分组图标） | 分页逐行 |
 // | story_theater_masks 表 | avatar（剧场原创人物面具） | 分页逐行 |
 // | bank_data 表 | 店员 avatar / 留言板 avatar | 分页逐行 |
@@ -157,12 +157,12 @@ async function* iterateRefSources(): AsyncGenerator<string> {
  * 与「优化资源存储」共用 maintenanceLock：迁移是引用搬家（data: → 令牌），
  * mark 不是一致性快照，撞上会误删活图。锁被占时直接抛（拿不到锁 ≠ 没垃圾）。
  */
-export async function runBlobGc(opts?: { minAgeMs?: number }) {
+export async function runBlobGc(opts?: { minAgeMs?: number }, onlyIds?: ReadonlySet<string>) {
     if (!tryAcquireMaintenanceLock('孤儿图片清理')) {
         throw new Error(`另一项存储维护（${currentMaintenanceHolder()}）正在进行，请稍后再试。`);
     }
     try {
-        return await sweep(opts);
+        return await sweep(opts, undefined, onlyIds);
     } finally {
         releaseMaintenanceLock();
     }
@@ -194,7 +194,7 @@ async function otherPagesOpen(): Promise<string | null> {
  * 把候选记下来；筛完之后整批交给 DB.deleteUnreferencedBlobAssets 复查一遍再删。
  * 逐张走 DB.deleteBlobAsset 的话每张都要把所有用户空间扫一遍，几百张孤儿就是几百遍全库扫描。
  */
-async function sweep(opts?: { minAgeMs?: number }, onCandidates?: (count: number) => void) {
+async function sweep(opts?: { minAgeMs?: number }, onCandidates?: (count: number) => void, onlyIds?: ReadonlySet<string>) {
     const blocked = await otherPagesOpen();
     if (blocked) throw new Error(blocked);
     const candidates: string[] = [];
@@ -204,7 +204,10 @@ async function sweep(opts?: { minAgeMs?: number }, onCandidates?: (count: number
             get: id => DB.getBlobAsset(id),
             put: async () => { throw new Error('回收用的适配器不写入'); },
             delete: async id => { candidates.push(id); },
-            keys: () => DB.listBlobAssetIds(),
+            keys: async () => {
+                const ids = await DB.listBlobAssetIds();
+                return onlyIds ? ids.filter(id => onlyIds.has(id)) : ids;
+            },
         },
     });
     const result = await marker.gc({ refSources: (async function* () { yield* iterateRefSources(); yield* (await import('./spaceAssets')).allSpaceReferenceSources(); })(), ...opts });

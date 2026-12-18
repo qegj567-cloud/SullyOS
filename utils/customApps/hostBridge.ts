@@ -17,11 +17,20 @@ export interface CustomAppLogEntry {
   text: string;
 }
 
+export interface CustomAppCallContext {
+  tap: boolean;
+  taps?: number;
+  part(value: unknown): void;
+}
+
 export function createHostBridge(options: {
   port: MessagePort;
   workerSource: string;
-  /** tap：这次调用是不是紧跟着一次真实点按，由渲染器认定。 */
-  host: { call(method: string, args: unknown[], context: { tap: boolean }): Promise<unknown> };
+  /**
+   * tap：这次调用是不是紧跟着一次真实点按；taps：写入时渲染器看到的点按总数。都由渲染器认定。
+   * part：这次调用还没返回时往回送一段中间结果（流式调模型的正文片段）；调用结束后再调不会送出。
+   */
+  host: { call(method: string, args: unknown[], context: CustomAppCallContext): Promise<unknown> };
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
 }): { dispose(): void } {
@@ -48,15 +57,23 @@ export function createHostBridge(options: {
         }
         pending += 1;
         const tap = message.tap === true;
+        const taps = typeof message.taps === 'number' && Number.isSafeInteger(message.taps) ? message.taps : undefined;
+        // 中间结果只属于这一次调用：返回之后迟到的一律丢掉。按这次调用自己的标记判断，不按编号：编号是 App 给的，可以重复。
+        let settled = false;
+        const part = (value: unknown) => {
+          if (!settled) send({ t: 'part', n, value });
+        };
         // 先包一层，host.call 同步抛错也走同一条失败路径。
         Promise.resolve()
-          .then(() => host.call(method, args, { tap }))
+          .then(() => host.call(method, args, taps === undefined ? { tap, part } : { tap, taps, part }))
           .then(
             (value) => {
+              settled = true;
               pending -= 1;
               send({ t: 'ret', n, ok: true, value });
             },
             (error: unknown) => {
+              settled = true;
               pending -= 1;
               const code = error instanceof Error && ERROR_CODES.has(error.message) ? error.message : 'internal_error';
               send({ t: 'ret', n, ok: false, error: code });
@@ -89,4 +106,54 @@ export function createHostBridge(options: {
       port.close();
     },
   };
+}
+
+/**
+ * 一次运行：先把包里标成必需的权限问齐，给全了才起桥、启动 App 的代码。
+ * App 被宿主停掉和运行页卸载走同一套收尾，停掉之后留在屏幕上的确认点了也不再生效。
+ */
+export function startCustomAppSession(options: {
+  port: MessagePort;
+  workerSource: string;
+  host: Parameters<typeof createHostBridge>[0]['host'] & { ensureRequired(): Promise<boolean>; dispose(): void };
+  ui: { dispose(): void };
+  /** 汇总这次运行的统计。 */
+  flush(): void;
+  onStopped(reason: CustomAppStopReason): void;
+  onLog(entry: CustomAppLogEntry): void;
+  /** 必需的权限用户没给全，App 没有启动。 */
+  onRequiredDenied(): void;
+}): { dispose(): void } {
+  const { host, ui } = options;
+  let disposed = false;
+  let bridge: { dispose(): void } | undefined;
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    bridge?.dispose();
+    host.dispose();
+    // 没答的确认全部按拒绝结算，胶囊和弹窗跟着 App 一起消失。
+    ui.dispose();
+    // 晚一拍再汇总：上面中止的请求、按拒绝结算的确认要先各自记完。
+    setTimeout(options.flush, 0);
+  };
+  const stop = (reason: CustomAppStopReason) => {
+    dispose();
+    options.onStopped(reason);
+  };
+
+  host.ensureRequired().then(
+    (passed) => {
+      if (disposed) return;
+      if (!passed) {
+        options.onRequiredDenied();
+        return;
+      }
+      bridge = createHostBridge({ port: options.port, workerSource: options.workerSource, host, onStopped: stop, onLog: options.onLog });
+    },
+    () => { if (!disposed) stop('worker-error'); },
+  );
+
+  return { dispose };
 }

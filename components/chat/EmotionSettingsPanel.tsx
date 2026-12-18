@@ -8,7 +8,7 @@ interface EmotionSettingsPanelProps {
     char: CharacterProfile;
     apiPresets?: ApiPreset[];
     addApiPreset?: (name: string, config: APIConfig, group?: string) => void;
-    onSave?: (config: NonNullable<CharacterProfile['emotionConfig']>) => void;
+    onSave?: (config: { enabled: boolean }) => void;
     onClearBuffs: () => void;
 }
 
@@ -45,13 +45,10 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
 
             <ApiSlotEditor
                 slotName="情绪副API"
-                value={apiConfig.emotionApi ?? char.emotionConfig?.api}
+                value={apiConfig.emotionApi}
                 onCommit={(next) => {
                     updateApiConfig({ emotionApi: next });
-                    onSave?.({
-                        enabled: isScheduleFeatureOn(char),
-                        api: next ? { baseUrl: next.baseUrl, apiKey: next.apiKey, model: next.model } : undefined,
-                    });
+                    onSave?.({ enabled: isScheduleFeatureOn(char) });
                 }}
                 followButtonLabel="清空并回退主 API"
                 globalScopeNotice="全局共用 · 修改后对所有角色的情绪与意识流评估生效"

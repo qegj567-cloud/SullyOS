@@ -1,6 +1,7 @@
 import { AppID, type APIConfig, type CharacterProfile } from '../types';
 import { ContextBuilder } from './context';
 import { extractContent, safeFetchJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import { SULLY_HELP_DESK_AVATAR, SULLY_HELP_DESK_ID, SULLY_PERSONALITY, SULLY_SERIES } from './sullyIdentity';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 import { HELP_HISTORY_LIMIT, selectHelpDeskContext } from './sullyHelpHistory';
@@ -219,7 +220,9 @@ export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typ
             return await safeFetchJson(`${base}/chat/completions`, {
                 method: 'POST', signal,
                 headers: { 'Content-Type': 'application/json', ...(api.apiKey ? { Authorization: `Bearer ${api.apiKey}` } : {}) },
-                body: JSON.stringify({ model: api.model, messages, max_tokens: api.maxTokens ?? 1200, stream: api.stream ?? false }),
+                body: JSON.stringify({ model: api.model, messages, max_tokens: api.maxTokens ?? MIN_FIXED_OUTPUT_TOKENS, stream: api.stream ?? false }),
+                // 用户设了上限就跟随用户（报通用文案，指向那项设置）；没设时用的是写死的默认值
+                __sullyFixedOutputLimit: api.maxTokens == null,
             }, 0, 0, { appId: AppID.FAQ, appName: '使用帮助', charId: helpDeskCharacter.id, charName: helpDeskCharacter.name, purpose: '糯米机答疑' });
         } catch (error) {
             if (turns.directImages && (isVisionInputUnsupportedError(error) || /不支持.{0,8}(图片|图像|视觉)|无法(识别|读取)图片|invalid image|image.{0,16}(format|too large)/i.test(String(error)))) {

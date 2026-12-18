@@ -39,8 +39,9 @@ describe('date experience boundaries', () => {
     });
 
     it('private experience contents cannot leave through a character card', () => {
-        const result = stripSensitiveCardFields({ ...char, dateActionChoicesEnabled: true, dateExtraPresets: DATE_EXPERIENCE_PRESETS });
+        const result = stripSensitiveCardFields({ ...char, dateAvatarOnly: true, dateActionChoicesEnabled: true, dateExtraPresets: DATE_EXPERIENCE_PRESETS });
         expect(result).not.toHaveProperty('dateActionChoicesEnabled');
+        expect(result).not.toHaveProperty('dateAvatarOnly');
         expect(result).not.toHaveProperty('dateStyleConfig');
         expect(result).not.toHaveProperty('dateExtraPresets');
         expect(result.systemPrompt).toBe(char.systemPrompt);

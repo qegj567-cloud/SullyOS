@@ -4,6 +4,7 @@
  */
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
 import type { WidgetSize } from '../../utils/launcherWidgetKinds';
+import { isSpecialHome } from '../../utils/homeWidgetPage';
 
 export interface LauncherWidgetProps {
     /** 布局条目 id（`widget:<kind>` 或 `widget:<kind>#<后缀>`）。 */
@@ -21,6 +22,8 @@ export interface LauncherWidgetProps {
      * 这个回调给「平时在桌面上点一下也该进设置」的组件用，比如放了图的照片组件。没有可设置项的实例不传。
      */
     onSettings?: () => void;
+    /** 桌面决定实例所属的布局，并在异步选图结束时复核实例是否还在。 */
+    onConfigChange?: (config: Record<string, string>) => void;
 }
 
 export type LauncherWidgetComponent = React.ComponentType<LauncherWidgetProps>;
@@ -29,11 +32,13 @@ export type LauncherWidgetComponent = React.ComponentType<LauncherWidgetProps>;
 export const EMPTY_WIDGET_CONFIG: Readonly<Record<string, string>> = Object.freeze({});
 
 /** 桌面组件共用的外观判断：文字颜色、是不是动森皮肤、是不是纸感壁纸。 */
-export function useLauncherLook(): { contentColor: string; acnh: boolean; paper: boolean } {
+export function useLauncherLook() {
     const { theme } = useOS();
+    const board = isSpecialHome(theme.skin);
     return {
-        contentColor: theme.contentColor || '#ffffff',
+        board,
+        contentColor: board ? 'var(--board-ink)' : theme.contentColor || '#ffffff',
         acnh: theme.skin === 'animalcrossing',
-        paper: theme.skin !== 'animalcrossing' && theme.skin !== 'mobilegame' && theme.skin !== 'tamagotchi' && isPaperWallpaper(theme.wallpaper),
+        paper: !board && theme.skin !== 'animalcrossing' && isPaperWallpaper(theme.wallpaper),
     };
 }

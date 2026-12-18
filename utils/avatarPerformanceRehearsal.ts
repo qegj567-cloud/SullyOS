@@ -1,4 +1,5 @@
 import { extractJson } from './safeApi';
+import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
 import {
   AVATAR_CAMERAS,
   AVATAR_EMOTIONS,
@@ -18,7 +19,7 @@ import {
 export type AvatarPerformanceQuality = 'basic' | 'high';
 export const AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS = 4096;
 export const AVATAR_PERFORMANCE_PERSONA_MAX_CHARS = 200;
-export const AVATAR_PERFORMANCE_PERSONA_MAX_TOKENS = 1024;
+export const AVATAR_PERFORMANCE_PERSONA_MAX_TOKENS = MIN_FIXED_OUTPUT_TOKENS;
 
 export interface AvatarPerformancePersonaInput {
   characterName: string;

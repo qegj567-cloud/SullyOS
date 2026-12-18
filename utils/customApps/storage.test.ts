@@ -43,6 +43,24 @@ describe('sully.storage 读写', () => {
     expect(await a.storage.call('storage.usage', [])).toEqual({ used: 0, quota: STORAGE_DEFAULT_QUOTA_BYTES });
   });
 
+  it('用量已经超过配额（配额被调小）时，改小或不变的写入照常放行，变大的仍被拒', async () => {
+    const appId = freshId();
+    const forty = 'x'.repeat(40); // 每条 43 字节
+    const roomy = createCustomAppStorage(appId, 1000);
+    await roomy.call('storage.set', ['a', forty]);
+    await roomy.call('storage.set', ['b', forty]);
+    const { storage } = open(appId, 50);
+    expect(await storage.call('storage.usage', [])).toEqual({ used: 86, quota: 50 });
+
+    await storage.call('storage.set', ['a', 'x'.repeat(10)]);
+    await storage.call('storage.set', ['a', 'y'.repeat(10)]);
+    expect(await storage.call('storage.usage', [])).toEqual({ used: 56, quota: 50 });
+    expect(await errorOf(storage.call('storage.set', ['a', 'x'.repeat(11)]))).toBe('quota_exceeded');
+    expect(await errorOf(storage.call('storage.set', ['c', 1]))).toBe('quota_exceeded');
+    expect(await storage.call('storage.get', ['a'])).toBe('y'.repeat(10));
+    expect(await storage.call('storage.usage', [])).toEqual({ used: 56, quota: 50 });
+  });
+
   it('超配额被拒，旧值和用量都不变；覆盖写按差额记账', async () => {
     const { appId, storage } = open(freshId(), 100);
     const forty = 'x'.repeat(40); // JSON 带两个引号，值 42 字节，加键 1 字节

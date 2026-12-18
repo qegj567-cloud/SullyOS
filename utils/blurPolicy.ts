@@ -215,6 +215,7 @@ const OPAQUE_FULLSCREEN_APPS: ReadonlySet<AppID> = new Set<AppID>([
     AppID.Settings,
     AppID.Appearance,
     AppID.Gallery,
+    AppID.SpaceManager,
     AppID.User,
     AppID.LifeRecord,
     AppID.Schedule,
