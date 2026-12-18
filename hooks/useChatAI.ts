@@ -502,14 +502,18 @@ export const useChatAI = ({
     const streamingBubbles = currentStreaming.bubbles;
     const streamingThinking = currentStreaming.thinking;
     const streamingHandoverIds = currentStreaming.handoverIds;
-    const [recallStatus, setRecallStatus] = useState<string>('');
     const [inboxWait, setInboxWait] = useState<{ charId: string; token: object } | null>(null);
     const inboxStatus = inboxWait && inboxWait.charId === char?.id ? '正在接收刚到的消息…' : '';
-    // 工具调用的进度文字同样只显示在发起那一轮的角色里。
+    // 工具调用的进度文字（回忆、搜索、日记、小红书）同样只显示在发起那一轮的角色里；
+    // 同一页可以同时跑两个角色的回复，各写各的那份，一轮开始或结束也只清自己的。
+    const [recallStatusByChar, setRecallStatusByChar] = useState<SessionKeyedState<string>>({});
     const [searchStatusByChar, setSearchStatusByChar] = useState<SessionKeyedState<string>>({});
+    const [diaryStatusByChar, setDiaryStatusByChar] = useState<SessionKeyedState<string>>({});
+    const [xhsStatusByChar, setXhsStatusByChar] = useState<SessionKeyedState<string>>({});
+    const recallStatus = (char?.id && recallStatusByChar[char.id]) || '';
     const searchStatus = (char?.id && searchStatusByChar[char.id]) || '';
-    const [diaryStatus, setDiaryStatus] = useState<string>('');
-    const [xhsStatus, setXhsStatus] = useState<string>('');
+    const diaryStatus = (char?.id && diaryStatusByChar[char.id]) || '';
+    const xhsStatus = (char?.id && xhsStatusByChar[char.id]) || '';
     const [emotionStatus, setEmotionStatus] = useState<string>('');
     const [memoryPalaceStatus, setMemoryPalaceStatus] = useState<string>('');
     const [memoryPalaceResult, setMemoryPalaceResult] = useState<import('../utils/memoryPalace/pipeline').PipelineResult | null>(null);
@@ -667,8 +671,14 @@ export const useChatAI = ({
             setStreamingByChar(all => patchChatStreaming(all, replyCharId, 'thinking', update));
         const setStreamingHandoverIds = (ids: number[]) =>
             setStreamingByChar(all => patchChatStreaming(all, replyCharId, 'handoverIds', ids));
+        const setRecallStatus = (text: string) =>
+            setRecallStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
         const setSearchStatus = (text: string) =>
             setSearchStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
+        const setDiaryStatus = (text: string) =>
+            setDiaryStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
+        const setXhsStatus = (text: string) =>
+            setXhsStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
         setStreamingBubbles([]);
         setStreamingThinking('');
         setStreamingHandoverIds([]);

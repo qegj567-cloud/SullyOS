@@ -53,6 +53,15 @@ describe('私聊 / 群聊会话归属与连点', () => {
         expect(hook).not.toMatch(/\balert\(/);
     });
 
+    it('私聊工具进度文字（回忆 / 搜索 / 日记 / 小红书）按角色存，只清本轮角色那份', () => {
+        for (const name of ['recall', 'search', 'diary', 'xhs']) {
+            const Name = name[0].toUpperCase() + name.slice(1);
+            expect(hook).toContain(`const ${name}Status = (char?.id && ${name}StatusByChar[char.id]) || '';`);
+            expect(hook).toContain(`set${Name}StatusByChar(all => setSessionEntry(all, replyCharId, text || null))`);
+            expect(hook).not.toContain(`const [${name}Status, set${Name}Status] = useState`);
+        }
+    });
+
     it('私聊消息列表只依赖「有没有预览」，不随预览气泡每次更新重算', () => {
         const memo = between(chat, 'const renderedMessages = useMemo(', 'const segmentByDay');
         expect(memo).toContain('[displayMessages, streamPreviewActive, streamingHandoverIds, selectionMode]');
