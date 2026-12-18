@@ -39,6 +39,13 @@ describe('跑团', () => {
     expect(between(source, 'const handleReroll', 'const handleRollbackLog')).toContain('handleAction("", true, rolledBackGame)');
     expect(source).toContain("if (view === 'lobby') loadGames();");
   });
+
+  it('回合收尾和自动总结写完库都重读存档列表，在大厅点开的卡片不是旧进度', () => {
+    const turn = between(source, 'const runTurn = async', 'const runAutoSummaryIfNeeded');
+    expect(turn).toMatch(/await DB\.saveGame\(finalGame\);\s*\/\/[^\n]*\n\s*void loadGames\(\);/);
+    const summary = between(source, 'const runAutoSummaryIfNeeded', 'const handleReroll');
+    expect(summary).toMatch(/await DB\.saveGame\(updated\);\s*void loadGames\(\);/);
+  });
 });
 
 describe('交换日记', () => {

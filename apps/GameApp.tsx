@@ -272,6 +272,7 @@ const GameApp: React.FC = () => {
     }, [activeGame?.id]);
 
     // 每次回到大厅都重读存档列表：列表若停在打开 App 那一刻，再点进去会拿旧进度继续玩，下一轮整份写库就把中间的进度盖掉
+    // 人在大厅时后台回合或自动总结写完库，那两处也会重读
     useEffect(() => {
         if (view === 'lobby') loadGames();
     }, [view]);
@@ -873,7 +874,8 @@ ${rollInstruction}
             // 中途离开去了别的存档：只落库，不把界面切回这一局
             if (activeGameIdRef.current === game.id) setActiveGame(finalGame);
             await DB.saveGame(finalGame);
-            if (activeGameIdRef.current !== game.id) void loadGames();
+            // 返回键只切视图、activeGame 还留着，id 对得上也可能已在大厅：总是重读列表，免得点开旧卡片拿旧进度继续写库
+            void loadGames();
 
             // 回合结束后检查是否需要自动总结归档前文
             setIsTyping(false);
@@ -947,6 +949,7 @@ ${logText}
             };
             if (activeGameIdRef.current === game.id) setActiveGame(updated);
             await DB.saveGame(updated);
+            void loadGames();
 
             // 归档模式决定是否把总结推送到角色 chatapp。
             // 'auto' 推送；'manual'（含旧存档无此字段者）不推送，仅手动归档时才送。
