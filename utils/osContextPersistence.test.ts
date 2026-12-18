@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 import { DB } from './db';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -17,7 +18,7 @@ async function mountOS() {
     const ref: { os: OS; toasts: string[] } = { os: undefined as unknown as OS, toasts: [] };
     function Capture() {
         ref.os = useOS();
-        ref.toasts = ref.os.toasts.map(toast => toast.message);
+        ref.toasts = useOSStatus(s => s.toasts).map(toast => toast.message);
         return null;
     }
     const root = createRoot(document.createElement('div'));

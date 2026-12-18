@@ -4,7 +4,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import AutoBackupOptions, { AUTO_BACKUP_LOCATION_TEXT } from './AutoBackupOptions';
-import { useOS } from '../../context/OSContext';
+import { useOSStatus } from '../../context/osStatus';
 import { useAutoBackupExport } from '../../hooks/useAutoBackup';
 import {
     isAutoBackupRunning, listAutoBackupFiles, runAutoBackup, subscribeAutoBackup, updateAutoBackupSettings,
@@ -14,7 +14,7 @@ import { formatAutoBackupTime, readAutoBackupState } from '../../utils/autoBacku
 import { formatBytes } from '../../utils/storageStats';
 
 const AutoBackupSettings: React.FC = () => {
-    const { sysOperation } = useOS();
+    const sysBusy = useOSStatus(s => s.sysOperation.status === 'processing');
     const exportToFile = useAutoBackupExport();
     const [state, setState] = useState(readAutoBackupState);
     const [running, setRunning] = useState(isAutoBackupRunning);
@@ -63,7 +63,7 @@ const AutoBackupSettings: React.FC = () => {
             )}
             <p className="mt-2 text-[10px] text-slate-400 leading-relaxed">{AUTO_BACKUP_LOCATION_TEXT}</p>
 
-            <button type="button" disabled={running || sysOperation.status === 'processing'}
+            <button type="button" disabled={running || sysBusy}
                 onClick={() => { void runAutoBackup(exportToFile, '立即备份'); }}
                 className="mt-3 w-full py-2.5 bg-slate-100 text-slate-600 rounded-xl text-xs font-bold active:scale-95 transition-all disabled:opacity-50">
                 {running ? '备份中…' : '立即备份'}

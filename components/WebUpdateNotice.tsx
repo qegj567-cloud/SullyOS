@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 import { UPDATE_READY_MESSAGE, webUpdateSession } from '../utils/webUpdateSession';
 import { RELEASE_CHANNEL } from '../utils/releaseChannel';
 import { CanaryBird } from './CanaryBird';
@@ -8,12 +9,13 @@ import './WebUpdateNotice.css';
 
 export default function WebUpdateNotice() {
   const state = useSyncExternalStore(webUpdateSession.subscribe, webUpdateSession.getSnapshot, webUpdateSession.getSnapshot);
-  const { sysOperation, suspendedCall, suspendedDate, activeApp } = useOS();
+  const { suspendedCall, suspendedDate, activeApp } = useOS();
+  const sysBusy = useOSStatus(s => s.sysOperation.status === 'processing');
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
-    webUpdateSession.setBlocked(sysOperation.status === 'processing' || Boolean(suspendedCall) || Boolean(suspendedDate) || activeApp === 'call');
+    webUpdateSession.setBlocked(sysBusy || Boolean(suspendedCall) || Boolean(suspendedDate) || activeApp === 'call');
     return () => webUpdateSession.setBlocked(false);
-  }, [sysOperation.status, suspendedCall, suspendedDate, activeApp]);
+  }, [sysBusy, suspendedCall, suspendedDate, activeApp]);
   if (!state.available || state.dismissed) return null;
   return createPortal(
     <aside className="sully-web-update" data-channel={RELEASE_CHANNEL} role="region" aria-label="网页更新">

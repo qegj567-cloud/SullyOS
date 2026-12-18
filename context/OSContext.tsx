@@ -46,6 +46,7 @@ import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/l
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { createOSStatusStore, OSStatusContext } from './osStatus';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { DEFAULT_CHARACTER_NAME, defaultUserProfile, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
 import { userProfileMedia } from '../utils/userProfileMedia';
@@ -520,12 +521,11 @@ interface OSContextType {
   exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
   importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
 
-  toasts: Toast[];
+  // 提示条、报错弹窗、系统操作进度和错误日志本身在 context/osStatus.ts，用 useOSStatus 读。
   addToast: (message: string, type?: Toast['type']) => void;
 
   // 长报错弹窗：toast 一行装不下 / 手机没法开 console 时, 用 showError 弹一个
   // 多行预览框 + 复制按钮, 方便用户把原文反馈过来。
-  errorDialog: { title: string; details: string; advice?: ErrorAdvice } | null;
   showError: (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => void;
   dismissError: () => void;
 
@@ -555,10 +555,8 @@ interface OSContextType {
   };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
-  sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
 
   // Logs
-  systemLogs: SystemLog[];
   clearLogs: () => void;
 
   // Navigation Logic
@@ -1107,8 +1105,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [customThemes, setCustomThemes] = useState<ChatTheme[]>([]);
   const [customIcons, setCustomIcons] = useState<Record<string, string>>({});
   const [appearancePresets, setAppearancePresets] = useState<AppearancePreset[]>([]);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [errorDialog, setErrorDialog] = useState<{ title: string; details: string; advice?: ErrorAdvice } | null>(null);
+  // 高频变化的状态放在单独的 store 里，变了不让 OSProvider 重渲染，见 context/osStatus.ts。
+  const [statusStore] = useState(createOSStatusStore);
+  const { setToasts, setErrorDialog, setSystemLogs, setSysOperation } = statusStore;
   
   const [lastMsgTimestamp, setLastMsgTimestamp] = useState<number>(0);
   const [unreadMessages, setUnreadMessages] = useState<Record<string, number>>({});
@@ -1116,11 +1115,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // LOGS
   const errorRoutes = useRef({ apiConfig, apiPresets, memoryPalaceConfig, characters });
   errorRoutes.current = { apiConfig, apiPresets, memoryPalaceConfig, characters };
-  const [systemLogs, setSystemLogs] = useState<SystemLog[]>([]);
 
   
-  // Sys Operation Status
-  const [sysOperation, setSysOperation] = useState<{ status: 'idle' | 'processing', message: string, progress: number }>({ status: 'idle', message: '', progress: 0 });
 
   // Cloud Backup Config
   const defaultCloudBackupConfig: CloudBackupConfig = {
@@ -1872,7 +1868,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener('unhandledrejection', onUnhandledRejection);
   }, []);
 
-  const clearLogs = () => setSystemLogs([]);
+  const clearLogs = useCallback(() => setSystemLogs([]), [setSystemLogs]);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -4151,14 +4147,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       else await DB.deleteAsset(`icon_${appId}`);
   };
   // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
-  const addToast = (rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
+  const addToast = useCallback((rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); }, [setToasts]);
   // 写库失败时提示一次，并把同一个 promise 原样交还：它已挂了处理，不 await 的调用方不会冒出未处理的拒绝，
   // await 它的调用方照样能拿到失败去走自己的分支。
   const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> => {
       write.catch(error => { console.error(message, error); addToast(message, 'error'); });
       return write;
   };
-  const showError = (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
+  // 只读 ref 和 store 的 setter，引用保持不变。
+  const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
           || (/^API Error\b/i.test(details)
@@ -4198,8 +4195,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 也绝不把 title 原样透传出去（免得哪天有人往里塞 URL 或报错原文）。
       if (title === '导入失败') trackEvent('弹出报错详情弹窗', { 报错来源: '导入失败' });
       else if (title === '云端恢复失败') trackEvent('弹出报错详情弹窗', { 报错来源: '云端恢复失败' });
-  };
-  const dismissError = () => { setErrorDialog(null); };
+  }, [setErrorDialog, setSystemLogs]);
+  const dismissError = useCallback(() => { setErrorDialog(null); }, [setErrorDialog]);
 
   // --- APPEARANCE PRESETS ---
   const saveAppearancePreset = async (name: string, themeOverride?: OSTheme) => {
@@ -6320,9 +6317,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     renameAppearancePreset,
     exportAppearancePreset,
     importAppearancePreset,
-    toasts,
     addToast,
-    errorDialog,
     showError,
     dismissError,
     customIcons,
@@ -6339,8 +6334,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     exportSystem,
     importSystem,
     resetSystem,
-    sysOperation,
-    systemLogs,
     clearLogs,
     registerBackHandler,
     handleBack,
@@ -6369,9 +6362,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   return (
-    <OSContext.Provider value={value}>
-      {children}
-    </OSContext.Provider>
+    <OSStatusContext.Provider value={statusStore}>
+      <OSContext.Provider value={value}>
+        {children}
+      </OSContext.Provider>
+    </OSStatusContext.Provider>
   );
 };
 
