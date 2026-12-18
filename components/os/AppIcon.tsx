@@ -8,6 +8,7 @@ import { getAcnhIcon } from './acnhIcons';
 import { preloadApp, waitForAppClick } from './appPreload';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
 import { customAppIconSrc, customAppInitial } from '../customApps/CustomAppIcon';
+import { APP_ICON_LABEL_GAP_REM, APP_ICON_SIZE_REM } from '../../utils/appIconMetrics';
 
 interface AppIconProps {
   app: AppConfig;
@@ -41,6 +42,27 @@ export function iconAppearance(theme: OSTheme, reducedBlur: boolean) {
 
 export type IconAppearance = ReturnType<typeof iconAppearance>;
 
+/**
+ * 图标下面那一行名字。桌面上自定义 App 组件下面的名字（components/launcher/widgets/CustomAppWidget.tsx）也用它，
+ * 字体、字号、颜色、阴影、截断和图标的名字完全一样。
+ */
+export function AppIconLabel({ name, appearance, size = 'md', contentColor, className = '' }: {
+  name: string;
+  appearance: Pick<IconAppearance, 'isNook' | 'isPaperDesktop'>;
+  size?: 'sm' | 'md' | 'lg';
+  contentColor: string;
+  className?: string;
+}) {
+  const text = appearance.isNook
+    ? `${size === 'sm' ? 'text-[9px] tracking-wide' : 'text-[10.5px] tracking-wide'} font-bold`
+    : `${size === 'sm' ? 'text-[8.5px]' : 'text-[10px]'} ${appearance.isPaperDesktop ? 'tracking-[0.08em] font-semibold opacity-75' : 'tracking-widest font-bold uppercase opacity-80 text-shadow-md'} transition-opacity`;
+  return <span className={`${text} max-w-full truncate ${className}`} style={{ color: contentColor }}>{name}</span>;
+}
+
+/** 图标方块的边长，和桌面上 App 组件下面名字的位置同一个来源（utils/appIconMetrics.ts）。 */
+const iconBoxStyle = (size: 'sm' | 'md' | 'lg'): React.CSSProperties => ({ width: `${APP_ICON_SIZE_REM[size]}rem`, height: `${APP_ICON_SIZE_REM[size]}rem` });
+const ICON_BUTTON_STYLE: React.CSSProperties = { WebkitTapHighlightColor: 'transparent', gap: `${APP_ICON_LABEL_GAP_REM}rem` };
+
 // 网格和底栏由桌面统一读外观。图标本身不订阅整个 OS，消息、时钟等变化就不会唤醒每个图标。
 export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = false, variant = 'default', contentColorOverride, customAppIcon, customIcon, appearance, inactive }: AppIconProps & {
   customIcon?: string;
@@ -68,12 +90,6 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
     onClick(app.id);
   };
 
-  // Standard sizes
-  const sizeClasses =
-    size === 'lg' ? 'w-[4.25rem] h-[4.25rem]' :
-    size === 'sm' ? 'w-[2.75rem] h-[2.75rem]' :
-    'w-[3.5rem] h-[3.5rem]';
-
   // 动森彩蛋模式：整机统一 NookPhone 外观，连用户自定义图标也一并盖掉。
   if (isNook) {
     const tileColor = NOOK_TILE_COLORS[app.color] || NOOK_TILE_COLORS.slate;
@@ -81,13 +97,13 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
       <button
         onClick={handleClick}
         onPointerDown={handlePointerDown}
-        className="flex flex-col items-center gap-1.5 group relative active:scale-95 transition-transform duration-200"
-        style={{ WebkitTapHighlightColor: 'transparent' }}
+        className="flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
+        style={ICON_BUTTON_STYLE}
       >
         {/* NookPhone 圆角方块瓦片：纯平面，无边框/无阴影/无高光（对齐参考图） */}
         <div
-          className={`${sizeClasses} relative flex items-center justify-center overflow-hidden`}
-          style={{ backgroundColor: tileColor, borderRadius: '34%' }}
+          className="relative flex items-center justify-center overflow-hidden"
+          style={{ ...iconBoxStyle(size), backgroundColor: tileColor, borderRadius: '34%' }}
         >
           {packageIconUrl
             ? <img src={packageIconUrl} alt="" className="w-full h-full object-cover pointer-events-none" />
@@ -98,12 +114,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
             )}
         </div>
         {!hideLabel && (
-          <span
-            className={`${size === 'sm' ? 'text-[9px] tracking-wide' : 'text-[10.5px] tracking-wide'} font-bold max-w-full truncate ${variant === 'dock' ? 'hidden' : 'block'}`}
-            style={{ color: contentColor }}
-          >
-            {app.name}
-          </span>
+          <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
         )}
       </button>
     );
@@ -113,12 +124,12 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
     <button
       onClick={handleClick}
       onPointerDown={handlePointerDown}
-      className="flex flex-col items-center gap-1.5 group relative active:scale-95 transition-transform duration-200"
-      style={{ WebkitTapHighlightColor: 'transparent' }}
+      className="flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
+      style={ICON_BUTTON_STYLE}
     >
       {/* #409 的“保留透明图标原轮廓”改为可选；默认继续使用原来的系统圆角底框。 */}
       <div
-        className={`${sizeClasses} relative flex items-center justify-center ${preserveCustomOutline ? '' : isPaperDesktop ? `
+        className={`relative flex items-center justify-center ${preserveCustomOutline ? '' : isPaperDesktop ? `
           rounded-[1.1rem] border
           transition-[transform,background-color,box-shadow] duration-200
           group-hover:-translate-y-0.5
@@ -129,10 +140,11 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
         group-hover:bg-white/50 group-hover:border-white/50
       `}`}
         style={!preserveCustomOutline && isPaperDesktop ? {
+          ...iconBoxStyle(size),
           background: 'rgba(224,221,215,0.42)',
           borderColor: 'rgba(91,72,51,0.075)',
           boxShadow: '0 4px 12px rgba(91,72,51,0.055)',
-        } : undefined}
+        } : iconBoxStyle(size)}
       >
 
         {/* 图标里的图都不接触摸：手指按到的是外面的按钮，长按才会进整理模式，而不是弹出系统的图片菜单。 */}
@@ -160,12 +172,7 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
       </div>
       
       {!hideLabel && (
-        <span
-            className={`${size === 'sm' ? 'text-[8.5px]' : 'text-[10px]'} ${isPaperDesktop ? 'tracking-[0.08em] font-semibold opacity-75' : 'tracking-widest font-bold uppercase opacity-80 text-shadow-md'} transition-opacity max-w-full truncate ${variant === 'dock' ? 'hidden' : 'block'}`}
-            style={{ color: contentColor }}
-        >
-          {app.name}
-        </span>
+        <AppIconLabel name={app.name} appearance={appearance} size={size} contentColor={contentColor} className={variant === 'dock' ? 'hidden' : 'block'} />
       )}
     </button>
   );

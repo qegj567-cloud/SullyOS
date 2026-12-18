@@ -9,8 +9,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const apps = vi.hoisted(() => ({ value: [] as unknown[] }));
 const getCustomAppData = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('../../context/OSContext', () => ({ useOS: () => ({ openCustomApp: vi.fn(), isDataLoaded: true }) }));
-vi.mock('../../components/launcher/widgetTypes', () => ({ useLauncherLook: () => ({ contentColor: '#000' }) }));
+vi.mock('../../context/OSContext', () => ({ useOS: () => ({ openCustomApp: vi.fn(), isDataLoaded: true, theme: { contentColor: '#123456' } }), isPaperWallpaper: () => false }));
+vi.mock('../../components/launcher/widgetTypes', () => ({ useLauncherLook: () => ({ contentColor: '#000', board: false }) }));
 vi.mock('../../components/launcher/TemplateWidgetFrame', () => ({ TemplateWidgetFrame: () => createElement('i', { 'data-frame': '' }) }));
 vi.mock('../../components/launcher/WidgetCard', () => ({ WidgetCard: ({ children }: { children: unknown }) => createElement('div', { 'data-card': '' }, children as never) }));
 vi.mock('../db', () => ({ DB: { getCustomAppData } }));
@@ -38,8 +38,14 @@ async function render(editing = false) {
   const html = host.innerHTML;
   const text = host.textContent ?? '';
   const frames = host.querySelectorAll('[data-frame]').length;
+  // 组件本体（模板按钮或占位卡片）和本体外面、写在它下面的那一行名字
+  const body = host.querySelector('.sully-widget-template, [data-card]');
+  const caption = body?.nextElementSibling ?? null;
+  const bodyText = body?.textContent ?? '';
+  const captionText = caption?.textContent ?? '';
+  const captionColor = (caption?.querySelector('span') as HTMLElement | null)?.style.color ?? '';
   await act(async () => root.unmount());
-  return { html, text, frames, reads: getCustomAppData.mock.calls.length };
+  return { html, text, frames, bodyText, captionText, captionColor, reads: getCustomAppData.mock.calls.length };
 }
 
 describe('customAppWidgetState', () => {
@@ -62,15 +68,26 @@ describe('桌面上的 App 组件', () => {
     expect(result.frames).toBe(1);
   });
 
+  it('App 的名字写在组件本体下面，用桌面图标名字的颜色，不叠在组件上', async () => {
+    apps.value = [app({})];
+    const result = await render();
+    expect(result.captionText).toBe('心情');
+    expect(result.bodyText).not.toContain('心情');
+    expect(result.captionColor).toBe('rgb(18, 52, 86)');
+    expect(result.html).not.toContain('bg-black/55');
+  });
+
   it('停用的 App 原位显示「应用已停用」和来源标记，不读数据、不挂模板，整理模式里一样', async () => {
     apps.value = [app({ disabled: true })];
     for (const editing of [false, true]) {
       const result = await render(editing);
-      expect(result.text).toContain('应用已停用');
-      expect(result.text).toContain('心情');
+      expect(result.bodyText).toContain('应用已停用');
+      expect(result.bodyText).not.toContain('心情');
+      expect(result.captionText).toBe('心情');
       expect(result.reads).toBe(0);
       expect(result.frames).toBe(0);
       expect(result.html).not.toContain('<button');
+      expect(result.html).not.toContain('bg-black/55');
     }
   });
 

@@ -148,6 +148,25 @@ export const widgetPreviewBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): 
     return { width: Math.min(slotW, slotH * ratio), height: Math.min(slotH, slotW / ratio) };
 };
 
+/** 一个 w×h 的组件占格的像素宽高：w 列 × h 行，含中间的格子间距。 */
+export const widgetSlotBox = ({ w, h }: WidgetSize, m: LauncherCellMetrics): { width: number; height: number } => ({
+    width: w * m.cellW + (w - 1) * m.colGap,
+    height: h * m.cellH + (h - 1) * m.rowGap,
+});
+
+/** 这种组件下面要不要让出一行写 App 的名字：只有自定义 App 自带的组件（种类 `capp:` 开头）要。内置组件和自制模板不加。 */
+export const widgetReservesCaption = (kind: string): boolean => kind.startsWith('capp:');
+
+/**
+ * 自定义 App 组件本体的像素宽高：从占格顶上到最后一行图标的底边（最后一行只占图标那么高，下面留给名字），
+ * 宽按 w:h 取、不超过占格宽。和 Launcher.tsx 里 `[data-widget-kind^="capp:"]` 那条样式的算法一致。iconPx 是图标边长（utils/appIconMetrics.ts）。
+ */
+export function appWidgetBodyBox(size: WidgetSize, m: LauncherCellMetrics, iconPx: number): { width: number; height: number } {
+    const slot = widgetSlotBox(size, m);
+    const height = slot.height - m.cellH + iconPx;
+    return { width: Math.min(slot.width, height * size.w / size.h), height };
+}
+
 /** 放进 maxWidth × maxHeight 要缩多少；放得下就不放大（1）。 */
 export function fitScale(box: { width: number; height: number }, maxWidth: number, maxHeight: number): number {
     if (!(maxWidth > 0) || !(maxHeight > 0) || !(box.width > 0) || !(box.height > 0)) return 1;

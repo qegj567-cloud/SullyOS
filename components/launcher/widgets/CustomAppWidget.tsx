@@ -1,8 +1,9 @@
 /**
  * 自定义 App 自带的组件（kind 为 `capp:<App 标识>:<组件 id>`），设计见 docs/custom-apps.md「桌面组件」。
  * 模板就是一份模板组件，只经 TemplateWidgetFrame 的隔离 iframe 显示，不开脚本、不联网；App 给的字只当文字填进去（utils/customApps/widgets.ts）。
- * 来源标记由宿主画在 iframe 外面、叠在它上面，模板盖不住。点一下打开这个 App，启动参数是 { source: 'widget', widgetId }。
- * App 停用了或在这台设备上打不开时原位画占位：一行字加来源标记，不挂模板、不读数据、不能点（customAppWidgetState）。
+ * 组件下面由宿主写一行 App 的名字当来源标记（SourceCaption），画在 iframe 外面，模板碰不到。点组件或名字打开这个 App，
+ * 启动参数是 { source: 'widget', widgetId }。App 停用了或在这台设备上打不开时原位画占位：卡片上一行字，下面照常是名字，
+ * 不挂模板、不读数据、不能点（customAppWidgetState）。
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../../context/OSContext';
@@ -16,7 +17,9 @@ import {
     fillCustomAppWidget,
     parseCustomAppWidgetKind,
 } from '../../../utils/customApps/widgets';
-import CustomAppIcon from '../../customApps/CustomAppIcon';
+import { AppIconLabel, iconAppearance } from '../../os/AppIcon';
+import { APP_ICON_LABEL_GAP_REM } from '../../../utils/appIconMetrics';
+import { useReducedBlur } from '../../../utils/blurPolicy';
 import { TemplateWidgetFrame } from '../TemplateWidgetFrame';
 import { WidgetCard } from '../WidgetCard';
 import { useLauncherLook, type LauncherWidgetProps } from '../widgetTypes';
@@ -47,14 +50,24 @@ function useCustomAppWidgetData(appId: string | undefined, widgetId: string | un
     return loaded?.key === key ? loaded.value : undefined;
 }
 
-/** 来源标记：宿主画、叠在 iframe 上面，App 的模板盖不住。一格宽的只放图标。 */
-function SourceMark({ name, icon, wide }: { name: string; icon: string; wide: boolean }) {
-    return (
-        <span aria-hidden="true" className="pointer-events-none absolute left-1.5 bottom-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1 rounded-full bg-black/55 p-0.5 text-[9px] font-medium leading-none text-white">
-            <CustomAppIcon name={name} icon={icon} className="h-3.5 w-3.5 rounded-full text-[8px]" />
-            {wide && <span className="min-w-0 truncate pr-1">{name}</span>}
-        </span>
-    );
+/**
+ * 来源标记：组件下面由宿主写一行 App 的名字，和桌面图标下面的名字用同一个组件（AppIconLabel）、同一套外观，
+ * 离组件本体的距离也和图标到名字的一样，所以和同一行图标的名字在一条线上。组件本体的高度在 apps/Launcher.tsx 的 App 组件样式里
+ * 让出了这一行。名字画在 iframe 外面，模板碰不到；宽度取整个占格（100cqw），一格宽的和图标一样截断。
+ * onClick 给了就和图标的名字一样，点了打开 App；占位时不给，点了没有反应。
+ */
+function SourceCaption({ name, onClick }: { name: string; onClick?: () => void }) {
+    const { theme } = useOS();
+    const look = useLauncherLook();
+    const reducedBlur = useReducedBlur();
+    const appearance = useMemo(() => iconAppearance(theme, reducedBlur), [theme.skin, theme.wallpaper, theme.contentColor, reducedBlur]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 特殊皮肤的组件页没有图标，名字跟那一页组件的字色走
+    const color = look.board ? look.contentColor : appearance.contentColor;
+    const style: React.CSSProperties = { top: `calc(100% + ${APP_ICON_LABEL_GAP_REM}rem)`, width: '100cqw' };
+    const label = <AppIconLabel name={name} appearance={appearance} contentColor={color} className="block" />;
+    return onClick
+        ? <button type="button" tabIndex={-1} aria-hidden="true" onClick={onClick} className="absolute left-1/2 -translate-x-1/2 flex justify-center p-0 border-0 bg-transparent" style={style}>{label}</button>
+        : <span aria-hidden="true" className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex justify-center" style={style}>{label}</span>;
 }
 
 const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, staticPreview }) => {
@@ -83,12 +96,14 @@ const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, sta
         const text = CUSTOM_APP_WIDGET_PLACEHOLDER_TEXT[state];
         // 位置和尺寸照旧；点了没有反应，整理模式里照常能拖、能删（由桌面处理）
         return (
-            <WidgetCard kind={widgetKindOf(id) || ''} size={size} editing={editing}>
-                <span className="absolute inset-0 flex items-center justify-center px-2 pb-5">
-                    <span className="min-w-0 text-center text-[11px] font-medium leading-tight opacity-70 line-clamp-2">{text}</span>
-                </span>
-                <SourceMark name={found.name} icon={found.icon} wide={size.w > 1} />
-            </WidgetCard>
+            <>
+                <WidgetCard kind={widgetKindOf(id) || ''} size={size} editing={editing}>
+                    <span className="absolute inset-0 flex items-center justify-center px-2">
+                        <span className="min-w-0 text-center text-[11px] font-medium leading-tight opacity-70 line-clamp-2">{text}</span>
+                    </span>
+                </WidgetCard>
+                <SourceCaption name={found.name} />
+            </>
         );
     }
     if (!app || !widget) {
@@ -101,16 +116,18 @@ const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, sta
         if (!editing) openCustomApp(app.id, { source: 'widget', widgetId: widget.id });
     };
     return (
-        <button
-            type="button"
-            aria-label={`${widget.name}（${app.name}）`}
-            onClick={handleClick}
-            className="sully-widget-template relative block w-full h-full p-0 border-0 bg-transparent overflow-hidden rounded-[1.5rem]"
-        >
-            {/* App 的数据可能是从聊天、记忆里读来的，按真实数据处理：经 blob 地址加载，不进主页面的属性 */}
-            {filled && <TemplateWidgetFrame widget={filled} data={NO_TEMPLATE_DATA} sizeKey={formatWidgetSize(size)} live />}
-            <SourceMark name={app.name} icon={app.icon} wide={size.w > 1} />
-        </button>
+        <>
+            <button
+                type="button"
+                aria-label={`${widget.name}（${app.name}）`}
+                onClick={handleClick}
+                className="sully-widget-template relative block w-full h-full p-0 border-0 bg-transparent overflow-hidden rounded-[1.5rem]"
+            >
+                {/* App 的数据可能是从聊天、记忆里读来的，按真实数据处理：经 blob 地址加载，不进主页面的属性 */}
+                {filled && <TemplateWidgetFrame widget={filled} data={NO_TEMPLATE_DATA} sizeKey={formatWidgetSize(size)} live />}
+            </button>
+            <SourceCaption name={app.name} onClick={handleClick} />
+        </>
     );
 };
 

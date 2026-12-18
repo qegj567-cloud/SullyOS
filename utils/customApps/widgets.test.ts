@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { galleryApps } from '../launcherWidgetGallery';
+import { appWidgetBodyBox, galleryApps, widgetReservesCaption, widgetSlotBox } from '../launcherWidgetGallery';
 import { DB } from '../db';
 import { renderWidgetTemplate } from '../launcherWidgetTemplate';
 import { createCustomAppHost, type CustomAppHostData, type CustomAppHostUi } from './hostApi';
@@ -281,5 +281,25 @@ describe('卸载、更新和恢复备份时清掉桌面上的组件', () => {
     const restore = os.indexOf('const installedRows = await DB.getCustomApps()');
     expect(restore).toBeGreaterThan(os.indexOf('await DB.importFullData(data, {'));
     expect(os.slice(restore, restore + 400)).toContain('withoutCustomAppWidgets(restoredTheme, customAppWidgetKeeper(');
+  });
+});
+
+describe('组件下面那一行名字', () => {
+  const m = { cellW: 76, cellH: 96, colGap: 12, rowGap: 6 };
+  it('只有自定义 App 的组件留名字那一行，内置组件和自制模板不留', () => {
+    expect(widgetReservesCaption('capp:com.example.mood:today')).toBe(true);
+    for (const kind of ['clock', 'photo', 'custom:card']) expect(widgetReservesCaption(kind)).toBe(false);
+  });
+
+  it('本体从格子顶上到最后一行图标的底边，宽按比例取、不超过占格宽', () => {
+    // 2x2：两行加一个行距是 198，最后一行只算图标的 56，本体 158 高；宽按 1:1 取 158，占格宽 164 放得下
+    expect(widgetSlotBox({ w: 2, h: 2 }, m)).toEqual({ width: 164, height: 198 });
+    expect(appWidgetBodyBox({ w: 2, h: 2 }, m, 56)).toEqual({ width: 158, height: 158 });
+    // 1x1 和图标一样大
+    expect(appWidgetBodyBox({ w: 1, h: 1 }, m, 56)).toEqual({ width: 56, height: 56 });
+    // 4x1 按比例宽 224，不超过占格宽 340
+    expect(appWidgetBodyBox({ w: 4, h: 1 }, m, 56)).toEqual({ width: 224, height: 56 });
+    // 宽被占格卡住时高度照旧，底边仍和图标齐平
+    expect(appWidgetBodyBox({ w: 1, h: 2 }, { ...m, cellH: 200 }, 56)).toEqual({ width: 76, height: 262 });
   });
 });

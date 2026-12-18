@@ -3,6 +3,7 @@ import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import { AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
+import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
 import MobileGameHome from '../components/os/MobileGameHome';
@@ -179,7 +180,7 @@ type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout;
 
 const isGridKind = (kind: string) => kind === 'app' || kind === 'widget';
 
-const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h } as React.CSSProperties);
+const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h, '--launcher-widget-rows': h } as React.CSSProperties);
 
 const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
     const { w, h } = itemSize(item);
@@ -1006,7 +1007,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           grid-template-columns: repeat(${portraitGrid.cols}, minmax(0, 1fr));
           grid-template-rows: repeat(${portraitGrid.rows}, minmax(0, 1fr));
           column-gap: 0.75rem;
-          row-gap: 0.375rem;
+          /* 行距放进变量：自定义 App 组件按它算出同一行图标的底边（见下面 App 组件那条） */
+          --launcher-row-gap: 0.375rem;
+          row-gap: var(--launcher-row-gap);
         }
         /* 六行正方格约为四列总宽的 1.5 倍。高屏让出少量页边留白，避免大卡之间累积整条空带。 */
         .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
@@ -1024,7 +1027,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           max-width: 1100px;
           margin-inline: auto;
           column-gap: 1rem;
-          row-gap: 0.5rem;
+          --launcher-row-gap: 0.5rem;
         }
         .launcher-cell { position: relative; min-width: 0; min-height: 0; }
         .launcher-cell-app { display: flex; align-items: flex-start; justify-content: center; }
@@ -1043,6 +1046,15 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           .launcher-widget-face {
             width: min(100cqw, calc(100cqh * var(--launcher-widget-ratio)));
             height: min(100cqh, calc(100cqw / var(--launcher-widget-ratio)));
+          }
+          /* 自定义 App 自带的组件下面由宿主写一行 App 的名字，和图标的名字对齐：
+             组件本体从格子顶上一直到最后一行图标的底边（最后一行只占图标那么高），宽按 w:h 取、不超过占格宽；
+             名字由组件自己画在本体下面，离本体的距离和图标到名字的距离一样。
+             utils/launcherWidgetGallery.ts 的 appWidgetBodyBox 用同一个算法给预览定尺寸 */
+          .launcher-widget-face[data-widget-kind^="capp:"] {
+            --app-widget-body-h: calc(100cqh - (100cqh - (var(--launcher-widget-rows) - 1) * var(--launcher-row-gap, 0.375rem)) / var(--launcher-widget-rows) + ${APP_ICON_SIZE_REM.md}rem);
+            height: var(--app-widget-body-h);
+            width: min(100cqw, calc(var(--app-widget-body-h) * var(--launcher-widget-ratio)));
           }
         }
         .launcher-square-slot {
@@ -1202,7 +1214,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                               className={`launcher-drop-slot ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-slot' : ''}`}
                               style={{ ...gridArea(dropTarget), color: contentColor }}
                           >
+                              {/* 带上种类：自定义 App 组件的落点框和它的本体一样矮一行名字 */}
                               <div className={`launcher-drop-preview ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-face' : 'w-full h-full'} ${dropTarget.ok ? '' : 'is-blocked'}`}
+                                  data-widget-kind={widgetKindOf(dropTarget.id) ?? undefined}
                                   style={widgetRatioStyle(dropTarget.w, dropTarget.h)} />
                           </div>
                       )}

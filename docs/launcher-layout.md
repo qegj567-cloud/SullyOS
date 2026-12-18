@@ -49,6 +49,8 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 组件在自己占据的格子里，按所选宽高比显示，与同一行的图标顶边对齐，水平方向居中。以 4 × 2 日程卡为例，卡面宽度是高度的两倍。切全屏后，多出的高度分在页边和各行之间；屏幕较矮时，卡片等比缩小。删除角标跟着卡面右上角，拖动和碰撞仍按完整占格计算，落点虚线显示放下后的卡面大小。
 
+自定义 App 自带的组件例外：下面要写一行 App 的名字，和同一行图标的名字对齐，所以卡面从格子顶上画到最后一行图标的底边，宽按宽高比取、不超过占格宽。高度按占格高、行数和网格行距算，行距写在 `.launcher-grid` 的 `--launcher-row-gap` 里（特殊皮肤的组件页在 `components/os/specialHomePages.css` 里改的也是这个变量），图标边长取 `utils/appIconMetrics.ts`。改网格行距要改变量，不能只改 `row-gap`。
+
 哪些组件「当前可用」由 `availableLauncherWidgets` 决定。默认实例：时钟、角色卡、日程、月历默认可用；正在播放看 `launcherMusicVisible`（没设置时算开着）；三张装饰图看 `launcherWidgets` 对应槽位里有没有图；再去掉 `launcherRemovedWidgets` 里列出的。之后按对象键的顺序接上 `launcherWidgetInstances` 里带 `#`、种类认识的实例。种类不认识的实例（比如模板被删了，或者来自别的构建）不算可用。不可用的组件不渲染、不占格。
 
 ## 一个方向的布局是怎么得出来的

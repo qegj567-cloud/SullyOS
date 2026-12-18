@@ -48,7 +48,7 @@
 }
 .special-widget-board .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid{
     max-width:520px;max-width:min(520px,calc(66.6667cqh - 6px));max-height:calc(150cqw + 3rem);
-    margin:auto;row-gap:12px;
+    margin:auto;--launcher-row-gap:12px;row-gap:var(--launcher-row-gap);
 }
 .special-widget-board [data-launcher-orientation="portrait"] .launcher-widget-face:is([data-widget-kind="character"],[data-widget-kind="schedule"]){width:100%}
 .special-widget-board .launcher-desktop[data-launcher-orientation="landscape"] .launcher-page{padding-bottom:1.4rem}

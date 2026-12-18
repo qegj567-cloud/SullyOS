@@ -3,7 +3,7 @@
  */
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { useOS } from '../../../context/OSContext';
-import { fitScale, wallpaperBackgroundImage, widgetPreviewBox, type LauncherCellMetrics } from '../../../utils/launcherWidgetGallery';
+import { fitScale, wallpaperBackgroundImage, widgetPreviewBox, widgetReservesCaption, widgetSlotBox, type LauncherCellMetrics } from '../../../utils/launcherWidgetGallery';
 import { launcherWidgetComponent } from '../widgetRegistry';
 import { EMPTY_WIDGET_CONFIG } from '../widgetTypes';
 
@@ -49,6 +49,7 @@ export const WidgetPreview = React.memo(function WidgetPreview({ kind, w, h, met
 }) {
     const size = useMemo(() => ({ w, h }), [w, h]);
     const Widget = launcherWidgetComponent(kind);
+    if (widgetReservesCaption(kind)) return <SlotPreview kind={kind} size={size} metrics={metrics} maxWidth={maxWidth} maxHeight={maxHeight} />;
     const box = widgetPreviewBox(size, metrics);
     const scale = fitScale(box, maxWidth, maxHeight);
     return (
@@ -64,3 +65,32 @@ export const WidgetPreview = React.memo(function WidgetPreview({ kind, w, h, met
         </div>
     );
 });
+
+/**
+ * 自定义 App 的组件：照桌面的结构画整块占格，本体矮一行、下面是 App 的名字（apps/Launcher.tsx 里 App 组件那条样式），
+ * 加上桌面之前看到的就是加上之后的样子。行距放进 --launcher-row-gap，和桌面网格上的一样。
+ */
+function SlotPreview({ kind, size, metrics, maxWidth, maxHeight }: {
+    kind: string;
+    size: { w: number; h: number };
+    metrics: LauncherCellMetrics;
+    maxWidth: number;
+    maxHeight: number;
+}) {
+    const Widget = launcherWidgetComponent(kind);
+    const box = widgetSlotBox(size, metrics);
+    const scale = fitScale(box, maxWidth, maxHeight);
+    return (
+        <div className="relative shrink-0 pointer-events-none" style={{ width: box.width * scale, height: box.height * scale }} {...{ inert: '' }}>
+            <div
+                className="launcher-cell launcher-widget-slot absolute left-0 top-0"
+                style={{ width: box.width, height: box.height, transform: `scale(${scale})`, transformOrigin: '0 0', '--launcher-row-gap': `${metrics.rowGap}px` } as React.CSSProperties}
+            >
+                <div className="launcher-widget-face sully-widget" data-widget-kind={kind} data-widget-size={`${size.w}x${size.h}`}
+                    style={{ '--launcher-widget-ratio': size.w / size.h, '--launcher-widget-rows': size.h } as React.CSSProperties}>
+                    <Widget id={`widget:${kind}#preview`} size={size} config={EMPTY_WIDGET_CONFIG} editing staticPreview={false} />
+                </div>
+            </div>
+        </div>
+    );
+}
