@@ -1,7 +1,7 @@
 /**
  * 桌面组件「档案」一组：记忆便利贴、哔哔新动态、学习进度、冒险进度、攻略进度、API 用量。
  * - 读法（fake-indexeddb 上真跑）：只读要显示的那一点，缺摘要的旧数据能补上，结果与「整表读再挑」一致。
- * - 纯函数：挑选、截句、按天汇总的边界。
+ * - 纯函数：挑选、截句的边界。
  * - 组件：每个尺寸的静态预览同步出内容；喂毒药串时私人数据不进属性。
  */
 import React from 'react';
@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameSession, GuidebookSession, StudyCourse } from '../types';
 import type { MemoryNode } from './memoryPalace/types';
-import { API_USAGE_DAILY_ID, DB, apiUsageByDay, courseWidgetDigest, firstSentence, gameWidgetDigest, openDB } from './db';
+import { DB, courseWidgetDigest, firstSentence, gameWidgetDigest, openDB } from './db';
 import { FRIEND_FEED_KEY, mutateFriendFeed, type FriendPost } from './friendFeed';
 import { getLocalDateKey } from './localDate';
 import {
@@ -201,7 +201,7 @@ describe('哔哔新动态：摘要和整份数据存在同一行', () => {
     });
 });
 
-describe('API 用量：按天汇总与调用记录同事务写', () => {
+describe('API 用量：从当天的调用记录索引键现算', () => {
     const today = getLocalDateKey();
     it('次数、失败、Token 与调用记录页同一口径', async () => {
         await DB.clearApiCallLog();
@@ -210,17 +210,21 @@ describe('API 用量：按天汇总与调用记录同事务写', () => {
         await DB.appendApiCallLog({ id: 'b', timestamp: t, ok: false, status: 500 });
         await DB.appendApiCallLog({ id: 'c', timestamp: t, ok: false, pending: true });
         await DB.appendApiCallLog({ id: 'd', timestamp: t, ok: false, superseded: true });
-        expect(await readApiUsageDay(today)).toEqual({ calls: 3, failures: 1, tokens: 100 });
+        // 达到输出上限没写出正文的算失败，即使合并时 ok 被另一笔写回 true
+        await DB.appendApiCallLog({ id: 'e', timestamp: t, ok: true, outputLimit: true });
+        expect(await readApiUsageDay(today)).toEqual({ calls: 4, failures: 2, tokens: 100 });
         await DB.clearApiCallLog();
         expect(await readApiUsageDay(today)).toEqual({ calls: 0, failures: 0, tokens: 0 });
     });
 
-    it('升级前没有汇总：读的时候让记录重写一遍补上', async () => {
-        await DB.appendApiCallLog({ id: 'e', timestamp: Date.now(), ok: true });
-        const db = await openDB();
-        await new Promise<void>(resolve => { const tx = db.transaction('api_call_log', 'readwrite'); tx.objectStore('api_call_log').delete(API_USAGE_DAILY_ID); tx.oncomplete = () => resolve(); });
-        expect((await readApiUsageDay(today)).calls).toBe(1);
-        expect(await rawGet('api_call_log', API_USAGE_DAILY_ID)).toBeTruthy();
+    it('按设备本地日期分天', async () => {
+        await DB.clearApiCallLog();
+        const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+        await DB.appendApiCallLog({ id: 'before', timestamp: midnight.getTime() - 1, ok: true });
+        await DB.appendApiCallLog({ id: 'after', timestamp: midnight.getTime(), ok: false });
+        expect(await readApiUsageDay(today)).toEqual({ calls: 1, failures: 1, tokens: 0 });
+        expect((await readApiUsageDay(getLocalDateKey(new Date(midnight.getTime() - 1)))).calls).toBe(1);
+        await DB.clearApiCallLog();
     });
 });
 
@@ -250,7 +254,7 @@ describe('老用户升级到 v75', () => {
             const { DB: freshDB, openDB: freshOpen } = await import('./db');
             const db = await freshOpen();
             try {
-                expect(db.version).toBe(80);
+                expect(db.version).toBe(81);
                 const indexes = (store: string) => Array.from(db.transaction(store).objectStore(store).indexNames);
                 expect(indexes('courses')).toContain('widgetDigest');
                 expect(indexes('games')).toContain('widgetDigest');
@@ -270,7 +274,7 @@ describe('老用户升级到 v75', () => {
 });
 
 describe('热路径守卫：摘要齐全时不读记录本身', () => {
-    it('课程、跑团只走索引键；哔哔不解析整份、不读角色；API 用量不读整份记录', async () => {
+    it('课程、跑团、API 用量只走索引键；哔哔不解析整份、不读角色', async () => {
         await rawClear('courses');
         await DB.saveCourse(course('c'));
         await DB.saveGame(game('g', 1));
@@ -278,7 +282,7 @@ describe('热路径守卫：摘要齐全时不读记录本身', () => {
         await mutateFriendFeed(() => {});
         await DB.appendApiCallLog({ id: 'z', timestamp: Date.now(), ok: true });
         // 先各读一次，让缺摘要的旧数据（别的用例留下的）补齐
-        await Promise.all([readLatestCourseDigest(), readLatestGameDigest(), readFriendFeedDigest(), readApiUsageDay('x')]);
+        await Promise.all([readLatestCourseDigest(), readLatestGameDigest(), readFriendFeedDigest(), readApiUsageDay(getLocalDateKey())]);
 
         const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
         const storeCursor = vi.spyOn(IDBObjectStore.prototype, 'openCursor');
@@ -288,12 +292,12 @@ describe('热路径守卫：摘要齐全时不读记录本身', () => {
         await readLatestCourseDigest();
         await readLatestGameDigest();
         await readFriendFeedDigest();
-        await readApiUsageDay('x');
+        expect((await readApiUsageDay(getLocalDateKey())).calls).toBeGreaterThan(0);
         expect(getAll).not.toHaveBeenCalled();
         expect(storeCursor).not.toHaveBeenCalled();
         expect(indexCursor).not.toHaveBeenCalled();
         expect(characters).not.toHaveBeenCalled();
-        expect(get.mock.calls.map(call => call[0])).toEqual([FRIEND_FEED_KEY, API_USAGE_DAILY_ID]);
+        expect(get.mock.calls.map(call => call[0])).toEqual([FRIEND_FEED_KEY]);
     });
 });
 
@@ -312,15 +316,6 @@ describe('纯函数', () => {
     it('摘要里的数字取不出来时记 0，章节序号不越界（否则整条记录进不了索引）', () => {
         expect(courseWidgetDigest(course('x', { totalProgress: NaN, currentChapterIndex: 9, chapters: [] }), NaN)).toEqual([0, '课程x', '', 0, 0, 0]);
         expect(gameWidgetDigest({ ...game('x', NaN), status: undefined as any, logs: [] })).toEqual([0, '冒险x', 'horror', 0, 0, 0, '', '']);
-    });
-    it('按设备本地日期分天', () => {
-        const day = new Date(2026, 0, 2, 23, 59).getTime();
-        const days = apiUsageByDay([{ timestamp: day, ok: true }, { timestamp: day + 2 * 60_000, ok: false }, null]);
-        expect(days).toEqual({ '2026-01-02': { calls: 1, failures: 0, tokens: 0 }, '2026-01-03': { calls: 1, failures: 1, tokens: 0 } });
-    });
-    it('达到输出上限没写出正文的记录算失败，即使合并时 ok 被另一笔写回 true', () => {
-        const day = new Date(2026, 0, 2, 12).getTime();
-        expect(apiUsageByDay([{ timestamp: day, ok: true, outputLimit: true }])['2026-01-02'].failures).toBe(1);
     });
     it('哔哔条数随尺寸', () => {
         expect([friendFeedPostsForSize(2, 2), friendFeedPostsForSize(4, 2), friendFeedPostsForSize(4, 4)]).toEqual([1, 2, 4]);

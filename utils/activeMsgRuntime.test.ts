@@ -2079,7 +2079,7 @@ describe('即时对话的待收记录（走真库）', () => {
     const rows = () => DB.getApiCallLog().then(entries => entries.filter(entry => entry.id.startsWith(`cloud-${uuid}`)));
     expect(await rows()).toHaveLength(2);
     // Simulate an older frontend having persisted the bubble without the new usage records.
-    await DB.updateApiCallLog(entries => entries.filter(entry => !entry.id.startsWith(`cloud-${uuid}`)));
+    await DB.clearApiCallLog();
     await ActiveMsgStore.saveInboxMessage(message);
     await flushInboxToChat('SW通知');
     expect(await rows()).toHaveLength(2);

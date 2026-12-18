@@ -64,7 +64,7 @@ function Preview() {
         promptBreakdown: failed || pending ? undefined : [{ label: '角色设定（演示）', chars: 1600 }, { label: '聊天历史·12条（演示）', chars: 2400 }],
       };
     });
-    await DB.updateApiCallLog(existing => [...entries, ...existing.filter(entry => !entry.id.startsWith('api-preview-log-'))]);
+    await Promise.all(entries.map(entry => DB.appendApiCallLog(entry)));
     setLogHint('已添加 12 条演示记录，重新打开调用记录页签查看');
   };
   return <div className="h-full max-w-md mx-auto flex flex-col bg-slate-50">
