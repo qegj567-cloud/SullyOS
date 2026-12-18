@@ -101,3 +101,19 @@ it('API 设置键损坏时照常完成启动装载', async () => {
     // 抛出去的话整段装载被跳过，库里的角色读不进来
     expect(ref.os.characters.some(c => c.id === 'char-kept')).toBe(true);
 });
+
+it('改桌面装饰只读装饰键，图片没变不重写', async () => {
+    const ref = await mountOS();
+    const image = 'data:image/png;base64,YQ==';
+    const deco = { id: 'd1', type: 'image', content: image, x: 10, y: 10, scale: 1, rotation: 0, opacity: 1, zIndex: 1 } as any;
+    await DB.saveAsset('deco_old', 'data:image/png;base64,Yg==');
+    await act(async () => { await ref.os.updateTheme({ desktopDecorations: [deco] }); });
+    expect(await DB.getAsset('deco_d1')).toBe(image);
+    expect(await DB.getAsset('deco_old')).toBeNull();
+
+    const readAll = vi.spyOn(DB, 'getAllAssets');
+    const save = vi.spyOn(DB, 'saveAsset');
+    await act(async () => { await ref.os.updateTheme({ desktopDecorations: [{ ...deco, x: 60 }] }); });
+    expect(readAll).not.toHaveBeenCalled();
+    expect(save.mock.calls.filter(([key]) => String(key).startsWith('deco_'))).toEqual([]);
+});

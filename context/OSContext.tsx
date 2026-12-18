@@ -3368,19 +3368,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Save desktop decoration images to IndexedDB
     if (desktopDecorations !== undefined) {
-        // Clean up old decoration assets first
-        const allAssets = await DB.getAllAssets();
-        const oldDecoKeys = allAssets.filter(a => a.id.startsWith('deco_')).map(a => a.id);
-        for (const key of oldDecoKeys) {
-            await DB.deleteAsset(key);
-        }
-        // Save new decoration images
-        if (desktopDecorations) {
-            for (const deco of desktopDecorations) {
-                if (deco.content && deco.content.startsWith('data:') && deco.type === 'image') {
-                    await DB.saveAsset(`deco_${deco.id}`, deco.content);
-                }
+        // 拖装饰滑杆时每帧都走到这里：只读 deco_ 这一类键（整表里有大块语音和歌曲缓存），图片没变的不重写。
+        const storedDecos = new Map((await DB.getAssetsByPrefix('deco_')).map(a => [a.id, a.data]));
+        const wantedDecos = new Map<string, string>();
+        for (const deco of desktopDecorations || []) {
+            if (deco.content && deco.content.startsWith('data:') && deco.type === 'image') {
+                wantedDecos.set(`deco_${deco.id}`, deco.content);
             }
+        }
+        for (const key of storedDecos.keys()) {
+            if (!wantedDecos.has(key)) await DB.deleteAsset(key);
+        }
+        for (const [key, data] of wantedDecos) {
+            if (storedDecos.get(key) !== data) await DB.saveAsset(key, data);
         }
     }
 
@@ -4401,7 +4401,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 已经不存在的图标，直到下次刷新。
           clearPwaIcon();
 
-          const allAssets = await DB.getAllAssets();
+          // 要删的键都在启动资源清单里，不用整表读
+          const allAssets = await DB.getStartupAssets();
           for (const asset of allAssets) {
               const id = asset.id;
               if (
@@ -5827,17 +5828,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.customIcons !== undefined || data.appearancePresets !== undefined) {
               await restoreAssetsInPlace(data.customIcons, '应用图标');
               await restoreAssetsInPlace(data.appearancePresets, '外观预设');
-              const existingAssets = await DB.getAllAssets();
-              if (Array.isArray(existingAssets)) {
-                  for (const asset of existingAssets) {
-                      if (data.customIcons !== undefined && asset.id.startsWith('icon_')) {
-                          await DB.deleteAsset(asset.id);
-                      }
-                      if (data.appearancePresets !== undefined && asset.id.startsWith('appearance_preset_')) {
-                          await DB.deleteAsset(asset.id);
-                      }
-                  }
-              }
+              // 只读要清的两类键，不整表读（表里有大块语音和歌曲缓存）
+              const staleAssets = [
+                  ...(data.customIcons !== undefined ? await DB.getAssetsByPrefix('icon_') : []),
+                  ...(data.appearancePresets !== undefined ? await DB.getAssetsByPrefix('appearance_preset_') : []),
+              ];
+              for (const asset of staleAssets) await DB.deleteAsset(asset.id);
               if (data.customIcons) {
                   for (const [appId, iconUrl] of Object.entries(data.customIcons)) {
                       const stored = iconUrl.startsWith('data:') ? await migrateDataUrlToRef(iconUrl) : iconUrl;
@@ -5991,7 +5987,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const songList = await DB.getAllSongs();
           
           if (hadAssetStoreBackup || hadCustomIconsBackup || hadAppearancePresetsBackup) {
-              const assets = await DB.getAllAssets();
+              // 下面只用图标和外观预设两类键，不整表读
+              const assets = [...await DB.getAssetsByPrefix('icon_'), ...await DB.getAssetsByPrefix('appearance_preset_')];
               const loadedIcons: Record<string, string> = {};
               const loadedPresets: AppearancePreset[] = [];
               if (Array.isArray(assets)) {
