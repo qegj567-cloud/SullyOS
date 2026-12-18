@@ -104,6 +104,7 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v79：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
 //      有的测试库在更早的版本号上就建了这两张表，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
 // v80：自定义 App 的写入记录 custom_app_writes（每笔写入一行，按 appId 建索引，见 docs/custom-apps.md「写入记录与撤销」）。
+// v81：api_call_log 改成一次调用一行并加 usageDigest 索引；旧的整份记录 'log' 和 'usage-daily' 升级时直接删掉（见 docs/api-call-log.md「存储」）。
 const DB_VERSION = 81;
 
 const STORE_CHARACTERS = 'characters';

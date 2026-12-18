@@ -61,6 +61,8 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
     // 合计针对全部记录，只读索引键；列表只读当前这一页的 5 行
     const [summary, setSummary] = useState(EMPTY_SUMMARY);
     const [pageEntries, setPageEntries] = useState<ApiCallLogEntry[]>([]);
+    // 合计和列表分两次读：第一页到手前继续显示「加载中」，免得先出现「共 n 条」配一张空列表
+    const [firstPageLoaded, setFirstPageLoaded] = useState(false);
     const [loading, setLoading] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
     const [detailEntry, setDetailEntry] = useState<ApiCallLogEntry | null>(null);
@@ -97,11 +99,13 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
     }, [isOpen, load]);
 
     useEffect(() => {
-        if (!isOpen || summary.count === 0) { setPageEntries([]); return; }
+        if (!isOpen) { setFirstPageLoaded(false); return; }
+        if (summary.count === 0) { setPageEntries([]); return; }
         let stale = false;
         DB.getApiCallLog(currentPage * 5, 5)
             .then(rows => { if (!stale) setPageEntries(rows); })
-            .catch(() => { if (!stale) setPageEntries([]); });
+            .catch(() => { if (!stale) setPageEntries([]); })
+            .finally(() => { if (!stale) setFirstPageLoaded(true); });
         return () => { stale = true; };
     }, [isOpen, summary, currentPage]);
 
@@ -258,7 +262,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                 );
             })()}
 
-            {loading ? (
+            {loading || (summary.count > 0 && !firstPageLoaded) ? (
                 <div className="py-10 text-center text-sm text-slate-400">加载中…</div>
             ) : summary.count === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
