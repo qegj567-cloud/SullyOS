@@ -45,7 +45,7 @@ import { buildPhoneEvidenceChatCard, phoneEvidenceDeliveryId, applyPhoneEvidence
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from './phoneGeneration';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import {deleteLinkedSecretNotes, announceSecretNotesChanged} from './secretNote';
-import { stripLeakedAttrs } from './vrWorld/prompts';
+import { stripLeakedAttrs } from './vrWorld/leakedAttrs';
 import {
     announceLibraryDeletionEffects,
     applyLibraryCardDeletionsInTx,

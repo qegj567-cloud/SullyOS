@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { VRCardMeta } from '../../types';
-import { stripLeakedAttrs } from '../../utils/vrWorld/prompts';
+import { stripLeakedAttrs } from '../../utils/vrWorld/leakedAttrs';
 
 const PREVIEW_COUNT = 3;
 
