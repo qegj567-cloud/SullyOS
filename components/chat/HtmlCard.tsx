@@ -89,10 +89,12 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                                 // 量之前先收起滚动条：初始高度放不下内容时会出滚动条，占掉的宽度让按宽度排的图片变矮，
                                 // 量出来的高度在全宽下又不够，滚动条就一直留着
                                 if (root) root.style.overflowY = 'hidden';
-                                // 根元素用 offsetHeight：它的 scrollHeight 不会小于 iframe 当前的高度，矮卡片量出来永远缩不回去
+                                // 先把 iframe 收到最矮再量：根元素的 scrollHeight 不会小于 iframe 当前的高度，
+                                // 不收的话比当前高度矮的卡片缩不回去；仍然用 scrollHeight，绝对定位撑出来的内容也算得进去
+                                f.style.height = '0px';
                                 const natural = Math.max(
                                     body.scrollHeight, body.offsetHeight,
-                                    root ? root.offsetHeight : 0,
+                                    root ? root.scrollHeight : 0,
                                 );
                                 const h = Math.min(2400, Math.max(60, natural + 4));
                                 f.style.height = h + 'px';
