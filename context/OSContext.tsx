@@ -85,13 +85,10 @@ import { createBackupArchive, releaseBackupBlob } from '../utils/backupArchive';
 import type { NativeBackupFile, NativeBackupFileTarget } from '../utils/backupArchiveWriter';
 import { streamBackupArrayStore, streamBackupVectors } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
-import { runVRSession } from '../utils/vrWorld/runSession';
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import { VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
-import { runWorldEpisode, rerollWorldCharBeat } from '../utils/worldHome/engine';
-import { migrateWorldDaySegs } from '../utils/worldHome/prompts';
 import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
@@ -2882,9 +2879,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
           }
           if (!userProfileRef.current) return;
+          // 彼方会话引擎只在调度触发时用到，按需加载，不进首屏。模块没加载到（断网、旧版文件已下线）
+          // 不是模型没调通，不计入熔断。
+          const session = await import('../utils/vrWorld/runSession').catch(error => { console.error('[VRWorld] 会话模块加载失败', error); return null; });
+          if (!session) return;
           let outcome: VRSessionOutcome = 'skipped';
           try {
-              const result = await runVRSession({
+              const result = await session.runVRSession({
                   char,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -2939,6 +2940,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try {
               const world = await DB.getWorld(worldId);
               if (!world) return;
+              // 家园引擎和提示词只在演绎触发时用到，按需加载，不进首屏。
+              const { runWorldEpisode } = await import('../utils/worldHome/engine');
               await runWorldEpisode({
                   world,
                   characters: charactersRef.current,
@@ -2962,6 +2965,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try {
               const world = await DB.getWorld(d.worldId);
               if (!world) return;
+              const { rerollWorldCharBeat } = await import('../utils/worldHome/engine');
               const result = await rerollWorldCharBeat({
                   world,
                   characters: charactersRef.current,
@@ -2991,9 +2995,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 调度表存 localStorage 不随备份迁移，按 IndexedDB 里的世界配置对账
       void DB.getWorlds()
           .then(async worlds => {
-              // 旧存档（一天三段制）→ 四段制（含凌晨）一次性迁移并写回
-              for (const w of worlds) {
-                  if (migrateWorldDaySegs(w)) await DB.saveWorld(w).catch(() => {});
+              // 旧存档（一天三段制）→ 四段制（含凌晨）一次性迁移并写回。没建过家园就不加载提示词模块；
+              // 模块加载失败时跳过迁移，下次启动再做，调度对账照常进行。
+              if (worlds.length) {
+                  const prompts = await import('../utils/worldHome/prompts').catch(() => null);
+                  for (const w of worlds) {
+                      if (prompts?.migrateWorldDaySegs(w)) await DB.saveWorld(w).catch(() => {});
+                  }
               }
               WorldScheduler.reconcile(toTickEntries(worlds));
           })
