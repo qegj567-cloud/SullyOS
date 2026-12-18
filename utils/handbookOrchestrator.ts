@@ -122,9 +122,21 @@ const TODAY_ONLY_RULE = `
 `;
 
 // ─── LLM call ────────────────────────────────────────────
+/** 请求本身失败（网络、接口报错、被截断），区别于模型回了内容但没写出能用的槽。 */
+export class HandbookRequestError extends Error {
+    constructor(message: string, readonly status?: number) {
+        super(message);
+        this.name = 'HandbookRequestError';
+    }
+}
+
+// 401/403 是凭据问题，重试只会再挂一次，还白花一次请求
+const isAuthFailure = (e: unknown): boolean =>
+    e instanceof HandbookRequestError && (e.status === 401 || e.status === 403);
+
 async function callLLM(
     apiConfig: ApiConfig, prompt: string, temperature: number, maxTokens: number = 4000, characterContext?: Omit<CharacterContextInput, 'scene'>,
-): Promise<string | null> {
+): Promise<string> {
     try {
         const t0 = Date.now();
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -145,16 +157,16 @@ async function callLLM(
         } as RequestInit);
         if (!response.ok) {
             console.error(`[Handbook v2] HTTP ${response.status} ${response.statusText}`);
-            return null;
+            throw new HandbookRequestError(`请求失败（${response.status}）`, response.status);
         }
         const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
         const raw: string = data.choices?.[0]?.message?.content || '';
         const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(`[Handbook v2] LLM 返回 ${raw.length} chars (${elapsed}s)`);
         return raw.trim();
-    } catch (e) {
+    } catch (e: any) {
         console.error('[Handbook v2] LLM call failed:', e);
-        return null;
+        throw e instanceof HandbookRequestError ? e : new HandbookRequestError(e?.message || String(e));
     }
 }
 
@@ -491,14 +503,24 @@ ${exampleSchemas}
 
     // 一次主调 + 最多一次重试
     let attempt = 0;
+    // 最后一次尝试是请求失败（不是模型不肯写）时要抛出去，让界面说「失败」而不是「没写」
+    let lastRequestError: unknown = null;
     while (attempt < 2) {
         const isRetry = attempt > 0;
         const finalPrompt = isRetry
             ? prompt + `\n\n【⚠️ 重试】上一次响应没产出有效内容 (slotId 错 / 数组空 / sticky 没 refersTo)。再试一次, 必须返回 ${targetMin}~${targetMax} 个有效对象的数组。`
             : prompt;
         if (isRetry) console.warn(`[Handbook v2] ⟳ char "${char.name}" — 重试 (第 ${attempt + 1} 次)`);
-        const raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile });
         attempt++;
+        let raw: string;
+        try {
+            raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile });
+            lastRequestError = null;
+        } catch (e) {
+            if (isAuthFailure(e)) throw e;
+            lastRequestError = e;
+            continue;
+        }
         if (!raw) {
             console.error(`[Handbook v2] ✗ char "${char.name}" — LLM 返回空`);
             continue;
@@ -561,6 +583,7 @@ ${exampleSchemas}
         }
         console.error(`[Handbook v2] ✗ char "${char.name}" 第 ${attempt} 次没出有效内容${dropped.length ? `, 丢弃: ${dropped.join('; ')}` : ''}`);
     }
+    if (lastRequestError) throw lastRequestError;
     console.error(`[Handbook v2] ╳ char "${char.name}" 两次都不行 — 这一格留白`);
     return [];
 }
@@ -588,6 +611,8 @@ export interface ComposeV2Result {
     skippedSlotIds: string[];
     /** 实际参与的 char ids (被 cap 截掉的不在内) */
     participatingCharIds: string[];
+    /** 请求失败、没写成的作者名 (区别于模型选择不写) */
+    failedNames: string[];
 }
 
 const DEFAULT_MAX_CHARS = 6;
@@ -653,14 +678,25 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     };
 
     const filled: FilledSlot[] = [];
+    // 单个作者请求失败不拖垮整页；凭据错误后面每个人都会挂，直接中止
+    const failedNames: string[] = [];
+    let firstRequestError: unknown = null;
+    const runTurn = async (name: string, turn: () => Promise<FilledSlot[]>) => {
+        try {
+            filled.push(...await turn());
+        } catch (e) {
+            if (isAuthFailure(e)) throw e;
+            failedNames.push(name);
+            if (!firstRequestError) firstRequestError = e;
+        }
+    };
 
     // ─── 4. user 步 (仅当有今日聊天) ──
     if (userWillRun) {
         tick('user', userName);
-        const userFilled = await fillUserSlots(
+        await runTurn(userName, () => fillUserSlots(
             template, date, input.selectedCharIds, characters, userProfile, apiConfig,
-        );
-        filled.push(...userFilled);
+        ));
     }
 
     // ─── 5. chars 顺序轮 (每个 char 一次 LLM 调用, 出 2~5 条 fragment) ──
@@ -668,9 +704,11 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
         const c = characters.find(x => x.id === id);
         if (!c) continue;
         tick('char', c.name);
-        const charFills = await fillCharTurn(c, template, filled, date, userProfile, apiConfig);
-        filled.push(...charFills);
+        await runTurn(c.name, () => fillCharTurn(c, template, filled, date, userProfile, apiConfig));
     }
+
+    // 一笔都没写成且有人请求失败：这是失败，不能当成「大家都没什么想写的」
+    if (filled.length === 0 && firstRequestError) throw firstRequestError;
 
     // ─── 6. 收尾 ──
     const allSlots = template.pages.flat();
@@ -693,6 +731,7 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
         templateId: template.id,
         skippedSlotIds,
         participatingCharIds: participating.map(p => p.id),
+        failedNames,
     };
 }
 
