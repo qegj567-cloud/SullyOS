@@ -743,6 +743,8 @@ const Settings: React.FC = () => {
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
   const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
+  // 网页先开弹窗再拉分享面板；面板里取消后弹窗改成未保存的样子，只留手动下载链接补救。
+  const [exportSaveCancelled, setExportSaveCancelled] = useState(false);
   const [rescueOptions, setRescueOptions] = useState<RescueExportOptions | null>(null);
   const [exportController, setExportController] = useState<AbortController | null>(null);
   const [exportMissingAssets, setExportMissingAssets] = useState<BackupMissingAsset[]>([]);
@@ -1781,6 +1783,7 @@ const Settings: React.FC = () => {
               recordManualBackupRef.current = recordBackupOnce;
               setDownloadUrl(url);
               setDownloadFileName(fileName);
+              setExportSaveCancelled(false);
               setShowExportModal(true);
           }
           try {
@@ -1788,7 +1791,7 @@ const Settings: React.FC = () => {
                   blob, fileName, shareTitle: 'Sully Backup', nativeChunked: true, systemBackup: true,
               });
               // 原生壳的系统备份取消也报已交出，走到这里的取消只来自网页分享面板，能确定没保存下来。
-              if (result === 'cancelled') addToast('备份保存中断', 'info');
+              if (result === 'cancelled') setExportSaveCancelled(true);
               else recordBackupOnce();
           } finally {
               if (Capacitor.isNativePlatform()) await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
@@ -1896,9 +1899,10 @@ const Settings: React.FC = () => {
           downloadUrlRef.current = url;
           setDownloadUrl(url);
           setDownloadFileName(fileName);
+          setExportSaveCancelled(false);
           setShowExportModal(true);
       }
-      await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true });
+      if (await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true }) === 'cancelled') setExportSaveCancelled(true);
   };
 
   const handleAvatarModelExport = async () => {
@@ -3836,12 +3840,18 @@ const Settings: React.FC = () => {
           </div>
       }>
           <div className="space-y-4 text-center py-4">
-              <div className="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-              </div>
-              <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
+              {exportSaveCancelled ? (
+                  <div className="w-16 h-16 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" /></svg>
+                  </div>
+              ) : (
+                  <div className="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                  </div>
+              )}
+              <p className="text-sm font-bold text-slate-700">{exportSaveCancelled ? '备份保存中断' : '备份文件已生成！'}</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
-              <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
+              {!exportSaveCancelled && <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>}
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={() => recordManualBackupRef.current?.()} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
