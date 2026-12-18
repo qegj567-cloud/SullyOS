@@ -149,3 +149,109 @@ describe('源码锚点：六个写函数都得等事务完成', () => {
         });
     }
 });
+
+/** 同 abortOnPut，换成 delete / clear：删除和清空失败一样要让调用方知道。 */
+function abortOn(method: 'delete' | 'clear', storeName: string) {
+    const original = IDBObjectStore.prototype[method];
+    return vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (this: IDBObjectStore, ...args: any[]) {
+        if (this.name === storeName) {
+            this.transaction.abort();
+            return { onsuccess: null, onerror: null } as unknown as IDBRequest;
+        }
+        return (original as any).apply(this, args);
+    });
+}
+
+describe('其余写函数：事务失败时 reject', () => {
+    // 每种写法挑代表：单句 put / delete / clear、一行链式、先读后写、游标连带删、跨表删
+    const cases: { name: string; store: string; op: 'put' | 'delete' | 'clear'; run: () => Promise<unknown> }[] = [
+        { name: 'saveDiary', store: 'diaries', op: 'put', run: () => DB.saveDiary({ id: 'd-1', charId: 'c-1' } as any) },
+        { name: 'deleteDiary', store: 'diaries', op: 'delete', run: () => DB.deleteDiary('d-1') },
+        { name: 'saveWorldbook', store: 'worldbooks', op: 'put', run: () => DB.saveWorldbook({ id: 'w-1', title: '书' } as any) },
+        { name: 'saveTransaction', store: 'bank_transactions', op: 'put', run: () => DB.saveTransaction({ id: 't-1', amount: 1 } as any) },
+        { name: 'saveGroup', store: 'groups', op: 'put', run: () => DB.saveGroup({ id: 'g-1', name: '群' } as any) },
+        { name: 'saveSocialPost', store: 'social_posts', op: 'put', run: () => DB.saveSocialPost({ id: 'p-1' } as any) },
+        { name: 'clearSocialPosts', store: 'social_posts', op: 'clear', run: () => DB.clearSocialPosts() },
+        { name: 'saveVRScript', store: 'vr_scripts', op: 'put', run: () => DB.saveVRScript({ id: 's-1' } as any) },
+    ];
+
+    for (const c of cases) {
+        it(`${c.name}: ${c.op} 失败时 reject`, async () => {
+            if (c.op === 'put') abortOnPut(c.store); else abortOn(c.op, c.store);
+            await expect(c.run()).rejects.toBeTruthy();
+        });
+    }
+
+    // 这两个跨表：失败放在后一张表上，前一张表的删除已经发出去了，正是旧写法会漏报的情形
+    it('deleteTracker: 连带删打卡记录失败时 reject', async () => {
+        const originalOpenCursor = IDBIndex.prototype.openCursor;
+        vi.spyOn(IDBIndex.prototype, 'openCursor').mockImplementation(function (this: IDBIndex, ...args: any[]) {
+            if (this.objectStore.name === 'tracker_entries') {
+                this.objectStore.transaction.abort();
+                return { onsuccess: null, onerror: null } as unknown as IDBRequest<IDBCursorWithValue | null>;
+            }
+            return (originalOpenCursor as any).apply(this, args);
+        });
+        await expect(DB.deleteTracker('tr-1')).rejects.toBeTruthy();
+    });
+
+    it('deleteVRNovel: 连带删批注失败时 reject', async () => {
+        await DB.saveVRAnnotation({ id: 'a-1', novelId: 'n-1' } as any);
+        abortOn('delete', 'vr_annotations');
+        await expect(DB.deleteVRNovel('n-1')).rejects.toBeTruthy();
+    });
+
+    it('updateMessageMetadata: 写回失败时 reject，成功时改动已落库', async () => {
+        const id = await DB.saveMessage({ charId: 'c-3', role: 'user', content: '嗨' } as any);
+        await DB.updateMessageMetadata(id, () => ({ mark: 1 }));
+        const msgs = await DB.getMessagesByCharId('c-3');
+        expect((msgs.find(m => m.id === id) as any)?.metadata).toEqual({ mark: 1 });
+
+        abortOnPut('messages');
+        await expect(DB.updateMessageMetadata(id, () => ({ mark: 2 }))).rejects.toBeTruthy();
+    });
+
+    it('updateGalleryImageReview / updateXhsStockImageUsage: 写回失败时 reject', async () => {
+        await DB.saveGalleryImage({ id: 'g-2', charId: 'c-1', url: 'data:image/png;base64,AQID', timestamp: 1 } as any);
+        await DB.saveXhsStockImage({ id: 'x-1', url: 'https://example.com/a.png', tags: [], addedAt: 1, usedCount: 0 });
+        abortOnPut('gallery');
+        await expect(DB.updateGalleryImageReview('g-2', '好看')).rejects.toBeTruthy();
+        vi.restoreAllMocks();
+        abortOnPut('xhs_stock');
+        await expect(DB.updateXhsStockImageUsage('x-1')).rejects.toBeTruthy();
+    });
+
+    it('先读后写的几个，找不到记录时照旧 reject', async () => {
+        await expect(DB.updateMessageMetadata(99999, (m) => m)).rejects.toThrow('Message not found');
+        await expect(DB.updateGalleryImageReview('nope', '')).rejects.toThrow('Image not found');
+        await expect(DB.updateXhsStockImageUsage('nope')).rejects.toThrow('Stock image not found');
+    });
+
+    it('pruneHotNewsSnapshots: 清理失败也不往外抛', async () => {
+        await DB.saveHotNewsSnapshot({ id: 'h-1', fetchedAt: 1 } as any);
+        abortOn('delete', 'hotnews_snapshots');
+        await expect(DB.pruneHotNewsSnapshots(0)).resolves.toBeUndefined();
+    });
+});
+
+describe('源码守卫：DB 里每个 readwrite 写函数都等事务提交', () => {
+    // 作曲 App 的写入另行处理
+    const PENDING = new Set(['deleteSong']);
+
+    it('没有「发完请求就返回」的写函数', () => {
+        const offenders: string[] = [];
+        let name = '';
+        let body: string[] = [];
+        const flush = () => {
+            const text = body.join('\n');
+            if (name && /'readwrite'/.test(text) && !/oncomplete|transactionDone\(/.test(text) && !PENDING.has(name)) offenders.push(name);
+        };
+        for (const line of DB_SOURCE.split('\n')) {
+            const m = line.match(/^ {2}(\w+): async \(/);
+            if (m) { flush(); name = m[1]; body = []; }
+            body.push(line);
+        }
+        flush();
+        expect(offenders).toEqual([]);
+    });
+});
