@@ -682,8 +682,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         history = [line for line in text.splitlines() if line.startswith("- 0\\.")]
         self.assertEqual(len(history), 3)  # 只列最近三个
         self.assertIn("另有 2 个更早的版本", text)
-        self.assertNotIn("c" * 64, text)  # 指纹不进正文：通过后接上的安装链接里有
+        self.assertNotIn("c" * 64, text)  # 历史版本不列指纹，这次的只留前几位
         self.assertNotIn(FP, text)
+        self.assertIn(f"指纹 `{FP[:12]}`", text)
 
     async def test_submit_message_stays_within_limit(self):
         self.zip_body = self.zip_with({"permissions": ["write"], "writePurposes": [
@@ -1410,8 +1411,16 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.flagged_publish_lookup(["adult"], old_post=f"https://discord.com/channels/{GUILD}/777")
         calls = await self.fire(self.publish_it())
         self.assertIn(("GET", "/channels/777", None, {}), calls)
-        self.assertFalse(any(c[1].startswith("/channels/777/") for c in calls))
         self.assertTrue(any(c[1] == f"/channels/{MATURE}/threads" for c in calls))
+        # 旧帖不续、首楼不动，只留一句指路到新帖
+        old = [c for c in calls if c[1].startswith("/channels/777/")]
+        self.assertEqual([c[:2] for c in old], [("POST", "/channels/777/messages")])
+        self.assertEqual(old[0][2]["content"],
+                         f"版本 1\\.0\\.0 被标记为成人内容，指路：https://discord.com/channels/{GUILD}/th7")
+        self.assertNotIn("指路没发出去", self.final_text(calls))
+        calls = await self.fire(self.publish_it(), fail={("POST", "/channels/777/messages"): 403})
+        self.assertIn("指路没发出去", self.final_text(calls))
+        self.assertIn("/th7", self.final_text(calls))  # 指路失败不影响发帖
         # 旧帖就在年龄限制频道里：接着发
         self.thread_parents = {"777": MATURE}
         calls = await self.fire(self.publish_it())

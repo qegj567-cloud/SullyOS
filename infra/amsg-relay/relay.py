@@ -1258,7 +1258,9 @@ class Relay:
                         summary: dict | None = None) -> str:
         """审核频道里的送审消息，给审核人读：标题、概况、简介、更新内容、manifest 明细、截图、历史版本。
         太长时从后往前去掉明细，整条不超过 REVIEW_TEXT_MAX。"""
-        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}"]
+        # 指纹只留前 12 位，够对上是哪一版；完整的在通过后接上的安装链接里
+        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}",
+                f"指纹 {md_code(str(info.get('fingerprint') or '')[:12])}"]
         if info.get("author"):
             meta.append(f"署名 {md_text(info['author'], 40)}")
         if summary:
@@ -1611,6 +1613,8 @@ class Relay:
                                    if r.get("fingerprint") != fingerprint and thread_id_of(r.get("postUrl"))
                                    and str(r.get("authorDiscordId")) == str(user_id))
         thread_id = None
+        # 另一个论坛频道里最近的旧帖：这次另开新帖时，在那里留一句指路
+        old_thread = None
         # 旧帖可能在另一个论坛频道（旧版本无标、新版本带标，或反过来），只续父频道就是目标频道的那个
         for candidate in list(candidates)[:REVIEW_LOOKUP_MAX_ROWS]:
             status, channel = await self.bot_api("GET", f"/channels/{candidate}", "market thread")
@@ -1621,6 +1625,7 @@ class Relay:
             if str(channel.get("parent_id")) == str(forum_id):
                 thread_id = candidate
                 break
+            old_thread = old_thread or candidate
         if thread_id:
             status, _ = await self.bot_api("POST", f"/channels/{thread_id}/messages", "market follow",
                                            json=review_message(f"**新版本**\n{post}{notes_block}", public=True))
@@ -1640,6 +1645,15 @@ class Relay:
                 return "没能发到论坛，稍后再试。"
             thread_id = thread["id"]
         post_url = f"https://discord.com/channels/{self.guild_id}/{thread_id}"
+        pointer_note = ""
+        if old_thread and thread_id != old_thread:
+            version = md_text(row.get("version"), 40)
+            text = (f"版本 {version} 被标记为成人内容，指路：{post_url}" if flags
+                    else f"版本 {version} 已去掉敏感内容标记，指路：{post_url}")
+            status, _ = await self.bot_api("POST", f"/channels/{old_thread}/messages", "market pointer",
+                                           json=review_message(text, public=True))
+            if status >= 300:
+                pointer_note = "\n旧帖里的指路没发出去，可以自己去旧帖说一声。"
         status, result = await self.call_review("POST", "/admin/set-post",
                                                 json={"fingerprint": fingerprint, "postUrl": post_url})
         message = it.get("message", {})
@@ -1653,7 +1667,7 @@ class Relay:
         if status != 200:
             # shortcut: 帖子已发但没登记上，再点会再开一帖；出现了再加「按标题找已有帖子」的补救
             return f"帖子已经发出：{post_url}\n但登记失败（{self.review_error(status, result)}），请把这条转告审核人。"
-        return f"已发布到论坛：{post_url}"
+        return f"已发布到论坛：{post_url}{pointer_note}"
 
     # ----- 作者同意在应用内展示 -----
 
