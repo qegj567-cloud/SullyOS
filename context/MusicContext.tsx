@@ -173,7 +173,10 @@ export interface MusicPlaybackSnapshot {
   recentTrackChange?: RecentTrackChange | null;
 }
 let __musicPlaybackSnapshot: MusicPlaybackSnapshot | null = null;
-export const loadMusicPlaybackSnapshot = (): MusicPlaybackSnapshot | null => __musicPlaybackSnapshot;
+// 展开一份副本：getter 形式的 activeLyricIdx 在取快照这一刻按实时进度算好并定住，
+// 调用方之后隔着几次 await 再读，拿到的仍是发送那一刻的歌词行
+export const loadMusicPlaybackSnapshot = (): MusicPlaybackSnapshot | null =>
+  __musicPlaybackSnapshot ? { ...__musicPlaybackSnapshot } : null;
 
 /**
  * 模块级 musicHooks 出口 — 给 ChatParser.MUSIC_ACTION 用的三个钩子打包成一个对象, 由
