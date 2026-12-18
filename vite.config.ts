@@ -249,22 +249,22 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
             if (id.includes('pixi-filters') || id.includes('@pixi/') || /[\\/]node_modules[\\/]pixi\.js[\\/]/.test(id)) {
               return 'vendor-live2d';
             }
-            // @phosphor-icons/react 也会命中下面的 react 规则。APK 从本机读模块，
-            // 让 Rollup 按实际依赖分配图标，打开 App 时才解析它独用的图标。
-            if (id.includes('@phosphor-icons') && mode === 'capacitor' && env.VITE_NATIVE_TARGET !== 'ios') {
-              return undefined;
-            }
+            // @phosphor-icons/react 也会命中下面的 react 规则，整个图标库会被归进首屏的 vendor-react。
+            // 让 Rollup 按实际依赖分配图标，打开 App 时才下载、解析它独用的图标。
+            if (id.includes('@phosphor-icons')) return undefined;
             if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {
               return 'vendor-react';
-            }
-            if (id.includes('@phosphor-icons')) {
-              return 'vendor-icons';
             }
             if (id.includes('@capacitor')) {
               return 'vendor-capacitor';
             }
             // 只有自习室用，单独成包才不会进首屏
             if (/[\\/]node_modules[\\/]katex[\\/]/.test(id)) return 'vendor-katex';
+            // 压缩包读写和二维码只被动态导入。落进通用 vendor 会随首屏一起下载；
+            // 这里必须给具名分包：返回 undefined 时 Rollup 会把它们并进设置连带的 vendor-pdf。
+            if (/[\\/]node_modules[\\/](?:jszip|pako)[\\/]/.test(id)) return 'vendor-jszip';
+            if (/[\\/]node_modules[\\/]@zip\.js[\\/]/.test(id)) return 'vendor-zipjs';
+            if (/[\\/]node_modules[\\/]qrcode[\\/]/.test(id)) return 'vendor-qrcode';
             return 'vendor';
           }
           // Let Rollup place application modules by their real dependency graph.
