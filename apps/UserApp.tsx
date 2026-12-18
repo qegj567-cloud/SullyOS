@@ -31,7 +31,7 @@ const UserApp: React.FC = () => {
                 const base64 = await processImage(file);
                 const avatar = await migrateDataUrlToRef(base64);
                 // 写库失败的提示由 updateUserProfile 自己给，这里只在真存上了才报成功
-                updateUserProfile({ avatar }).then(() => addToast('头像已更新', 'success'), () => {});
+                updateUserProfile({ avatar }).then(() => addToast('头像已更新', 'success')); // 失败由全局提示「用户资料保存失败」
             } catch (err: any) {
                 addToast(err.message, 'error');
             }

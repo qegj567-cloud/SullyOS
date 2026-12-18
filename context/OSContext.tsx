@@ -204,6 +204,7 @@ import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSul
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
 import { resolveDisplayAccent } from '../utils/canaryTheme';
+import { claimSaveFailureNotice, markSaveFailure } from '../utils/saveFailureNotice';
 
 
 type JSZipFileLike = {
@@ -432,7 +433,7 @@ interface OSContextType {
   characters: CharacterProfile[];
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
-  /** 返回的 promise 在写库完成后 resolve、写库失败时 reject；失败已经提示过，不 await 也不会漏报。 */
+  /** 返回的 promise 在写库完成后 resolve、写库失败时 reject。接住失败就自己提示；没接住时全局只弹一句「角色资料保存失败」。 */
   updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => Promise<void>;
   saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
@@ -477,7 +478,7 @@ interface OSContextType {
 
   // User Profile
   userProfile: UserProfile;
-  /** 同 updateCharacter：写库失败时 reject 并已提示。启动时没读到用户资料则一律拒绝保存。 */
+  /** 同 updateCharacter：写库失败时 reject，没接住时全局提示一次。启动时没读到用户资料则一律拒绝保存。 */
   updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => Promise<void>;
 
   availableModels: string[];
@@ -1841,6 +1842,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const onUnhandledRejection = (event: PromiseRejectionEvent) => {
           const reason = event.reason;
           if (!reason) return;
+          // 角色、用户资料写库失败且调用方没接住：已有一句具体的保存失败提示，不再点亮报错胶囊
+          const saveNotice = claimSaveFailureNotice(reason);
+          if (saveNotice !== undefined) {
+              event.preventDefault();
+              if (saveNotice) {
+                  console.warn(saveNotice, reason);
+                  addToast(saveNotice, 'error');
+              }
+              return;
+          }
           const reasonName = typeof (reason as { name?: unknown })?.name === 'string' ? (reason as { name: string }).name : '';
           if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
           const rawMsg = formatUnknownError(reason, '');
@@ -2219,7 +2230,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 return chars;
             }).catch(error => { reportDatabaseFailure(error); throw error; }), 'characters', [] as CharacterProfile[]),
             settle(DB.getThemes(), 'themes', [] as ChatTheme[]),
-            settle(DB.getUserProfile().catch(error => { userProfileReadFailed = true; throw error; }), 'userProfile', null as UserProfile | null),
+            // 读失败下面会弹「用户资料读取失败」，这里只记 warn，不再经 settle 的 console.error 多点亮一次报错胶囊
+            DB.getUserProfile().catch(error => { userProfileReadFailed = true; console.warn('Data init: 读取 userProfile 失败', error); return null; }),
             settle(DB.getGroups(), 'groups', [] as GroupProfile[]),
             settle(DB.getAllWorldbooks(), 'worldbooks', [] as Worldbook[]),
             settle(DB.getAllNovels(), 'novels', [] as NovelBook[]),
@@ -4156,12 +4168,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
   const addToast = useCallback((rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); }, [setToasts]);
-  // 写库失败时提示一次，并把同一个 promise 原样交还：它已挂了处理，不 await 的调用方不会冒出未处理的拒绝，
-  // await 它的调用方照样能拿到失败去走自己的分支。
-  const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> => {
-      write.catch(error => { console.error(message, error); addToast(message, 'error'); });
-      return write;
-  };
+  // 写库失败只提示一次：接住失败的调用方给它自己更具体的提示；没人接住时，未处理拒绝由全局处理器
+  // 弹这句通用提示（见 utils/saveFailureNotice.ts），两边不会同时出现，也不进「查看报错」。
+  const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> =>
+      write.catch(error => { throw markSaveFailure(error, message); });
   // 只读 ref 和 store 的 setter，引用保持不变。
   const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
@@ -4464,7 +4474,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.saveAsset(`appearance_preset_${id}`, JSON.stringify(updated));
           addToast('预设已重命名', 'success');
       } catch (error) {
-          console.error('预设重命名保存失败', error);
+          // 已弹提示，只记 warn：console.error 会再点亮一次报错胶囊
+          console.warn('预设重命名保存失败', error);
           addToast('重命名保存失败', 'error');
       }
   };
