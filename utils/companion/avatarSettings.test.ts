@@ -41,7 +41,7 @@ it('uses the character’s video-call model, selects clothing and keeps it when 
     expect(os.characters[0].videoAvatar).toMatchObject({ assetId: 'existing', activeWardrobeActionId: 'coat' });
     await act(async () => button('校准构图').click());
     expect(host.textContent).toContain('街头外套');
-    await act(async () => button('保存权限').click());
+    await act(async () => button('保存并完成').click());
     expect(os.characters[0].videoAvatar).toMatchObject({ actions: [{ id: 'coat', permission: 'manual', wardrobe: true }] });
     vi.mocked(saveLive2DModelFromZip).mockResolvedValue({ ...model, assetId: 'summer', fileName: 'summer.zip' });
     await act(async () => button('模型文件').click());
