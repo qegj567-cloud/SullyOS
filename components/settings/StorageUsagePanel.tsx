@@ -80,7 +80,9 @@ export function describeOptimizeResult(r: OptimizeResult): string {
     if (r.linksCompacted > 0) {
         parts.push(`已整理 ${r.linksCompacted} 条记忆连接的小数精度，连接全部保留`);
     }
-    const reloadNote = r.mergedDuplicates > 0 ? '页面即将刷新，让界面和备份都用上合并后的图片。' : '';
+    const reloadNote = r.mergedDuplicates > 0
+        ? '页面即将刷新，让界面和备份都用上合并后的图片。'
+        : r.charactersUpdated > 0 ? '页面即将刷新，让界面用上转换后的角色图片。' : '';
     // 清理没执行、或者一张没删却有一批判断不了的，都得说出来：这两种和「本来就没垃圾」长得一样。
     const orphanNote = r.orphanGcSkipped
         ? `清理没人用的图片这一步没有执行：${r.orphanGcSkipped}。`
@@ -184,7 +186,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             });
             // 排在面板存活判断之前：引用已经在库里合并了，内存里的旧令牌就得靠刷新换掉，
             // 这件事跟面板还在不在没关系。
-            if (result.mergedDuplicates > 0) scheduleMergeReload();
+            // 角色的图换成令牌也一样：内存里那份还是原图，下次保存角色会整份写回去。
+            if (result.mergedDuplicates > 0 || result.charactersUpdated > 0) scheduleMergeReload();
             trackEvent('一键优化资源存储', { 孤儿清理: orphanGcOutcomeLabel(result) });
             if (!aliveRef.current) return;
             setOptimizeResult(result);

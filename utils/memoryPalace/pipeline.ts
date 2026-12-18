@@ -2002,13 +2002,11 @@ async function extractAndStoreMemories(
         }
 
         // 所有需要保留的批次均提取成功后再摘除便利贴；严格模式下避免半成功副作用。
-        for (const unpinId of allUnpinIds) {
-            const node = allCharNodes.find(n => n.id === unpinId);
-            if (node) {
-                node.pinnedUntil = null;
-                await MemoryNodeDB.save(node);
-            }
-        }
+        // allCharNodes 是提取开始前读的：写回时重读，期间被删的不复活、被用户改过（含重新置顶）的不动，只改 pinnedUntil。
+        await MemoryNodeDB.commitGuarded([...allUnpinIds]
+            .map(id => allCharNodes.find(n => n.id === id))
+            .filter((node): node is NonNullable<typeof node> => Boolean(node))
+            .map(node => ({ snapshot: node, patch: { pinnedUntil: null } })));
         if (allUnpinIds.size > 0) {
             console.log(`📌 [Pipeline] 摘除 ${allUnpinIds.size} 条便利贴`);
         }
@@ -2144,7 +2142,8 @@ async function applyMemorySideEffects(
 
                 if (toRevectorize.length > 0) {
                     // skipDedup：内容刚改的节点必然和原向量"很像"，去重会误杀自己
-                    await vectorizeAndStore(toRevectorize, embeddingConfig, getRemoteVectorConfig(), { skipDedup: true });
+                    // existingOnly：等向量期间被删或又被改过正文的不写回
+                    await vectorizeAndStore(toRevectorize, embeddingConfig, getRemoteVectorConfig(), { skipDedup: true, existingOnly: true });
                     console.log(`✏️ [Pipeline] ${toRevectorize.length} 条纠正记忆已重新向量化`);
                 }
             } catch (e: any) {
