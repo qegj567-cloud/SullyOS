@@ -8,11 +8,13 @@ import ApiPresetEditorModal from '../components/settings/ApiPresetEditorModal';
 import { writeCachedModelsForEndpoint } from './apiSlots';
 const os = vi.hoisted(() => ({ apiConfig: { baseUrl: 'https://demo.test/v1', apiKey: 'demo', model: 'one' }, apiPresets: [] as ApiPreset[], characters: [], addApiPreset: vi.fn(), updateApiPreset: vi.fn(), addToast: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
+const trackPreset = vi.hoisted(() => vi.fn());
+vi.mock('./apiSlotAnalytics', async (importOriginal) => ({ ...(await importOriginal<typeof import('./apiSlotAnalytics')>()), trackApiPresetAction: trackPreset }));
 vi.mock('./apiSlotSync', () => ({ collectPresetUsageSummary: async () => ({ totalCount: 0, currentSpaceLabels: [], otherSpacesCount: 0 }) }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
 beforeEach(async () => {
- vi.useFakeTimers(); os.updateApiPreset.mockClear(); os.addApiPreset.mockClear(); os.apiPresets = []; localStorage.clear();
+ vi.useFakeTimers(); trackPreset.mockClear(); os.updateApiPreset.mockClear(); os.addApiPreset.mockClear(); os.apiPresets = []; localStorage.clear();
  writeCachedModelsForEndpoint(os.apiConfig, ['one', 'two']);
  host=document.createElement('div'); document.body.append(host);root=createRoot(host);
  await act(async()=>root.render(React.createElement(ApiPresetEditorModal,{isOpen:true,mode:'edit',preset:{id:'demo',name:'示例',config:os.apiConfig},onClose:()=>{}})));
@@ -49,6 +51,15 @@ it('筛选仅更新列表，点选后保存模型，成功反馈短暂显示',as
  expect(host.textContent).not.toContain('存为新预设');
  await act(async()=>vi.advanceTimersByTime(1500));
  expect(host.textContent).not.toContain('修改成功！');
+});
+it('一次编辑里多次自动保存，「修改同步」只计一次', async () => {
+ for (const model of ['two', 'one']) {
+  const dialog = await openModels();
+  await act(async () => (dialog.querySelector(`button[title="${model}"]`) as HTMLButtonElement).click());
+ }
+ expect(os.updateApiPreset).toHaveBeenCalledTimes(2);
+ expect(trackPreset).toHaveBeenCalledTimes(1);
+ expect(trackPreset).toHaveBeenCalledWith({ source: '业务面板', action: '修改同步' });
 });
 it('无效草稿不保存，也不显示修改成功',async()=>{
  const input=host.querySelector('input[aria-label="预设名称"]') as HTMLInputElement;
