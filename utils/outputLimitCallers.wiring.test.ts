@@ -22,8 +22,15 @@ describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」',
         expect(group).not.toMatch(/max_tokens:\s*\d/);
     });
     it('提示条只放短提示', () => {
-        expect(group).toContain('isOutputLimitError(error) ? outputLimitShortMessage(error.fixedLimit)');
+        // 轮询模式的草稿与编排经 describeRoundError：截断说截断、没写出说没写出（utils/groupChat/orchestrate.test.ts 钉文案）
+        expect(group).toContain('explicitNotices.push(`${who}：${describeRoundError(error)}`)');
+        expect(group).toContain('`群聊编排失败：${describeRoundError(e)}`');
         expect(group).toContain('isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit)');
+    });
+    it('轮询模式编排失败有兜底，只记 warn，不点亮「查看报错」', () => {
+        const orchestration = group.slice(group.indexOf("stats.orchestration = '失败'"), group.indexOf('// 3) 点名'));
+        expect(orchestration).toContain("console.warn('[GroupChat] 群聊编排失败:', e)");
+        expect(orchestration).not.toContain('console.error');
     });
 });
 

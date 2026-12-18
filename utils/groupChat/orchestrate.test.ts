@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, Message, UserProfile } from '../../types';
-import { createOutputLimitError } from '../outputLimit';
+import { createOutputLimitError, outputLimitIncompleteMessage, outputLimitShortMessage } from '../outputLimit';
 import { buildGroupHistoryBlock } from './prompts';
 import { assembleGroupRequestMessages, buildGroupVolatileTail } from './requestPipeline';
 import {
@@ -21,6 +21,8 @@ import {
     createMemberStatusBoard,
     mapCallbackOps,
     roundFailureTone,
+    describeRoundError,
+    joinRoundNotices,
     splitDraftLines,
     timelineToActions,
     type MemberDraft,
@@ -325,5 +327,24 @@ describe('审查回归', () => {
         expect(shown.at(-1)).toBe('小白：正在调用 MCP');
         set('小白', '');
         expect(shown.at(-1)).toBe('');
+    });
+});
+
+describe('一轮的提示文案', () => {
+    it('编排被截断说截断，不说「没写出回复」；没写出正文才说没写出', () => {
+        // 编排解析不出来、结束原因是达到上限时抛的就是这种
+        const truncated = createOutputLimitError({ message: outputLimitIncompleteMessage() });
+        expect(describeRoundError(truncated)).toBe(outputLimitIncompleteMessage());
+        expect(describeRoundError(createOutputLimitError())).toBe(outputLimitShortMessage());
+        expect(describeRoundError(createOutputLimitError({ fixed: true }))).toBe(outputLimitShortMessage(true));
+        expect(describeRoundError(new Error('API Error 401: bad key'))).toBe('API Error 401: bad key');
+    });
+
+    it('几段接成一条时不出现「。；」', () => {
+        const orchestration = joinRoundNotices([`群聊编排失败：${outputLimitIncompleteMessage()}`, '这一轮按各自想说的直接发出']);
+        expect(orchestration).not.toContain('。；');
+        expect(orchestration.endsWith('；这一轮按各自想说的直接发出')).toBe(true);
+        expect(joinRoundNotices(['', `小李：${outputLimitShortMessage()}`, orchestration])).not.toContain('。；');
+        expect(joinRoundNotices(['', ''])).toBe('');
     });
 });
