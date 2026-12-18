@@ -523,8 +523,8 @@ async function executeActions(
     // 日志条目 / 门牌候选 / 新期盼记成「源通过核对才生效」的后续动作，最后一笔 commitGuarded 写回。
     // 被删或被改的源：它的改动、它派生出的一切都作废，自己保持未整理，下一轮再审。
     const edits = new Map<string, GuardedMemoryEdit>();
-    const touch = (node: MemoryNode, patch?: Partial<MemoryNode>) => {
-        const edit = edits.get(node.id) ?? { snapshot: node };
+    const touch = (node: MemoryNode, patch?: Partial<MemoryNode>, check?: GuardedMemoryEdit['check']) => {
+        const edit = edits.get(node.id) ?? { snapshot: node, check };
         if (patch) edit.patch = { ...edit.patch, ...patch };
         edits.set(node.id, edit);
     };
@@ -712,7 +712,9 @@ async function executeActions(
                             sourceId: episode.id,
                             origin: 'digestion',
                         };
-                        touch(episode);
+                        // 回看的源只核对正文：room / eventBoxId 后台自己也会改（升卧室、绑事件盒），
+                        // 按全部可改字段核对会把结果作废，而回看窗口已经往前推、这条不会再被选中
+                        touch(episode, undefined, 'content');
                         derived.push({ sourceIds: [episode.id], node: worryMemory });
                         existingNodes.push(worryMemory);
                         after(episode.id, () => {
@@ -729,7 +731,7 @@ async function executeActions(
                     const reflection = action.reflection;
                     if (episode && reflection && aspireCount < REFLECT_MAX_ASPIRES) {
                         aspireCount++;
-                        touch(episode);
+                        touch(episode, undefined, 'content');
                         after(episode.id, async () => {
                             const ant = await createAnticipation(charId, reflection);
                             result.aspirations.push({ id: ant.id, content: ant.content });
@@ -750,7 +752,7 @@ async function executeActions(
                             break;
                         }
                         distillCount++;
-                        touch(episode);
+                        touch(episode, undefined, 'content');
                         after(episode.id, () => {
                             submitToPlate(room as PlateRoom, reflection);
                             result.distilled.push({ id: episode.id, content: reflection, category: room });

@@ -153,4 +153,39 @@ describe('后台整理写回：期间被删 / 被改的记忆', () => {
         const attic = (await MemoryNodeDB.getByRoom(charId, 'attic')).map(n => n.sourceId);
         expect(attic).toEqual([material.selfKept.id]);
     });
+
+    it('消化回看：源经历只被后台改了房间 / 事件盒时派生结果照常写入，被删时不写', async () => {
+        const charId = 'guard-digest-episode';
+        const moved = node(`${charId}-moved`, charId, { createdAt: 10 });
+        const boxed = node(`${charId}-boxed`, charId, { createdAt: 20 });
+        const goneWorry = node(`${charId}-gone-worry`, charId, { createdAt: 30 });
+        const goneDistill = node(`${charId}-gone-distill`, charId, { createdAt: 40 });
+        for (const n of [moved, boxed, goneWorry, goneDistill]) await MemoryNodeDB.save(n);
+        // 回看按时间正序：E0=moved E1=boxed E2=goneWorry E3=goneDistill
+        const actions = [
+            { id: 'E0', action: 'worry', reflection: '升进卧室那段经历让我放不下' },
+            { id: 'E1', action: 'distill', reflection: '绑进事件盒那段经历的领悟', plate_room: 'user_room' },
+            { id: 'E2', action: 'worry', reflection: '被删那段经历引出的担忧' },
+            { id: 'E3', action: 'distill', reflection: '被删那段经历的领悟', plate_room: 'user_room' },
+        ];
+        vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async (...args: any[]) => {
+            if (args[4]?.purpose !== '记忆消化') throw new Error('test: 门牌整理不联网');
+            // 后台整合把客厅记忆升进卧室、把另一条绑进事件盒；用户删掉另外两条
+            await MemoryNodeDB.save({ ...moved, room: 'bedroom' });
+            await MemoryNodeDB.save({ ...boxed, eventBoxId: 'box-1' });
+            await MemoryNodeDB.delete(goneWorry.id);
+            await MemoryNodeDB.delete(goneDistill.id);
+            return { choices: [{ message: { content: JSON.stringify(actions) } }] };
+        });
+
+        const result = await runCognitiveDigestion(charId, '角色', '', llm, true);
+
+        expect(result?.worries.map(e => e.content)).toEqual(['升进卧室那段经历让我放不下']);
+        expect(result?.distilled).toEqual([{ id: boxed.id, content: '绑进事件盒那段经历的领悟', category: 'user_room' }]);
+        expect((await MemoryNodeDB.getByRoom(charId, 'attic')).map(n => n.sourceId)).toEqual([moved.id]);
+        expect((await MemoryNodeDB.getById(moved.id))?.room).toBe('bedroom');
+        expect((await MemoryNodeDB.getById(boxed.id))?.eventBoxId).toBe('box-1');
+        expect(await MemoryNodeDB.getById(goneWorry.id)).toBeUndefined();
+        expect(await MemoryNodeDB.getById(goneDistill.id)).toBeUndefined();
+    });
 });
