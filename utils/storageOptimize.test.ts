@@ -1856,14 +1856,14 @@ describe('头像上传：新存进去的就是令牌', () => {
 
     it('角色头像（角色资料页）', () => {
         const body = handlerBody(readSrc('../apps/Character.tsx'), 'const handleFileChange');
-        expect(body).toMatch(/handleChange\('avatar', await migrateDataUrlToRef\(/);
-        expect(body).not.toMatch(/handleChange\('avatar', processedBase64\)/);
+        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(processedBase64\)/);
+        expect(body).toMatch(/updateCharacter\(editingId, \{ avatar \}\)/);
     });
 
     it('我的整体头像（个人档案）', () => {
         const body = handlerBody(readSrc('../apps/UserApp.tsx'), 'const handleAvatarChange');
-        expect(body).toMatch(/avatar: await migrateDataUrlToRef\(/);
-        expect(body).not.toMatch(/updateUserProfile\(\{ avatar: base64 \}\)/);
+        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(base64\)/);
+        expect(body).toMatch(/updateUserProfile\(\{ avatar \}\)/);
     });
 
     it('群头像（群聊设置）', () => {

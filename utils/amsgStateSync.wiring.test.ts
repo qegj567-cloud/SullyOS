@@ -24,9 +24,9 @@ const sliceBetween = (src: string, start: string, end: string): string => {
 describe('打脏入口接线（保存后调 markAmsgStateDirty）', () => {
   it('OSContext.updateCharacter：落库成功后打脏（改人设/改记忆/面板取消任务的汇合点）', () => {
     const src = read('../context/OSContext.tsx');
-    const fn = sliceBetween(src, 'const updateCharacter = async', 'const deleteCharacter');
+    const fn = sliceBetween(src, 'const updateCharacter = (', 'const deleteCharacter');
     // 时序也要钉住：是「落库成功后」（saveCharacter 的 then 里），不是随手同步调一下。
-    expect(fn).toMatch(/DB\.saveCharacter\(target\)\.then\([\s\S]*?markAmsgStateDirty\(/);
+    expect(fn).toMatch(/const write = DB\.saveCharacter\(target\);[\s\S]*?write\.then\(\(\) => \{[\s\S]*?markAmsgStateDirty\(/);
   });
 
   it('Chat：删除 / 编辑 / 清空消息路径都打脏', () => {

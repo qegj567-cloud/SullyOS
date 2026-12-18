@@ -46,6 +46,7 @@ import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/l
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { saveCompanionCustomAction, type CompanionCustomAction } from '../utils/companionWardrobe';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import { createOSStatusStore, OSStatusContext } from './osStatus';
 import { generateAvatar } from '../utils/defaultAvatar';
 import { DEFAULT_CHARACTER_NAME, defaultUserProfile, avatarAfterRename, upgradeLegacyDefaultUser } from '../utils/defaultProfiles';
 import { userProfileMedia } from '../utils/userProfileMedia';
@@ -434,7 +435,8 @@ interface OSContextType {
   characters: CharacterProfile[];
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
-  updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => void;
+  /** 返回的 promise 在写库完成后 resolve、写库失败时 reject；失败已经提示过，不 await 也不会漏报。 */
+  updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => Promise<void>;
   saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
    * 删角色。名下有 amsg2 任务的角色会先 await 云端任务取消 + client_state 清理，
@@ -478,7 +480,8 @@ interface OSContextType {
 
   // User Profile
   userProfile: UserProfile;
-  updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => void;
+  /** 同 updateCharacter：写库失败时 reject 并已提示。启动时没读到用户资料则一律拒绝保存。 */
+  updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => Promise<void>;
 
   availableModels: string[];
   setAvailableModels: (models: string[]) => void;
@@ -518,12 +521,11 @@ interface OSContextType {
   exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
   importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
 
-  toasts: Toast[];
+  // 提示条、报错弹窗、系统操作进度和错误日志本身在 context/osStatus.ts，用 useOSStatus 读。
   addToast: (message: string, type?: Toast['type']) => void;
 
   // 长报错弹窗：toast 一行装不下 / 手机没法开 console 时, 用 showError 弹一个
   // 多行预览框 + 复制按钮, 方便用户把原文反馈过来。
-  errorDialog: { title: string; details: string; advice?: ErrorAdvice } | null;
   showError: (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => void;
   dismissError: () => void;
 
@@ -553,10 +555,8 @@ interface OSContextType {
   };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
-  sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
 
   // Logs
-  systemLogs: SystemLog[];
   clearLogs: () => void;
 
   // Navigation Logic
@@ -966,6 +966,13 @@ const OSContext = import.meta.env.DEV
 // Static previews supply fictional state without mounting the live provider or its effects.
 export const OSPreviewProvider = OSContext.Provider;
 
+// setState 的更新函数可能排到下次渲染才执行，要拿它算出的值去写库，只能让它在回调里交出来。
+const deferred = <T,>() => {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>(settle => { resolve = settle; });
+  return { promise, resolve };
+};
+
 export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // ... (State declarations same as before) ...
   const [activeApp, setActiveApp] = useState<AppID>(AppID.Launcher);
@@ -1061,6 +1068,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, []);
 
   const [userProfile, setUserProfile] = useState<UserProfile>(defaultUserProfile);
+  // 启动时读用户资料失败（不是没有资料）就记下来，见 updateUserProfile 里的闸。
+  const userProfileReadFailedRef = useRef(false);
   
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -1096,8 +1105,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [customThemes, setCustomThemes] = useState<ChatTheme[]>([]);
   const [customIcons, setCustomIcons] = useState<Record<string, string>>({});
   const [appearancePresets, setAppearancePresets] = useState<AppearancePreset[]>([]);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [errorDialog, setErrorDialog] = useState<{ title: string; details: string; advice?: ErrorAdvice } | null>(null);
+  // 高频变化的状态放在单独的 store 里，变了不让 OSProvider 重渲染，见 context/osStatus.ts。
+  const [statusStore] = useState(createOSStatusStore);
+  const { setToasts, setErrorDialog, setSystemLogs, setSysOperation } = statusStore;
   
   const [lastMsgTimestamp, setLastMsgTimestamp] = useState<number>(0);
   const [unreadMessages, setUnreadMessages] = useState<Record<string, number>>({});
@@ -1105,11 +1115,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // LOGS
   const errorRoutes = useRef({ apiConfig, apiPresets, memoryPalaceConfig, characters });
   errorRoutes.current = { apiConfig, apiPresets, memoryPalaceConfig, characters };
-  const [systemLogs, setSystemLogs] = useState<SystemLog[]>([]);
 
   
-  // Sys Operation Status
-  const [sysOperation, setSysOperation] = useState<{ status: 'idle' | 'processing', message: string, progress: number }>({ status: 'idle', message: '', progress: 0 });
 
   // Cloud Backup Config
   const defaultCloudBackupConfig: CloudBackupConfig = {
@@ -1861,7 +1868,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener('unhandledrejection', onUnhandledRejection);
   }, []);
 
-  const clearLogs = () => setSystemLogs([]);
+  const clearLogs = useCallback(() => setSystemLogs([]), [setSystemLogs]);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -1913,14 +1920,24 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
              } catch(e) { console.error('Theme load error', e); }
         }
         
+        // 这两个键坏了就当没有：抛出去会让整个启动装载跳过，角色、主题都读不进来。坏键原样留着不覆盖，下次保存时自然换掉。
         let loadedPresetsForInit: ApiPreset[] = [];
         if (savedPresets) {
-            loadedPresetsForInit = (JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset);
-            setApiPresets(loadedPresetsForInit);
-            localStorage.setItem('os_api_presets', JSON.stringify(loadedPresetsForInit));
+            try {
+                loadedPresetsForInit = (JSON.parse(savedPresets) as ApiPreset[]).map(normalizeApiPreset);
+                setApiPresets(loadedPresetsForInit);
+                localStorage.setItem('os_api_presets', JSON.stringify(loadedPresetsForInit));
+            } catch (error) {
+                console.error('API 预设读取失败，已按未设置处理', error);
+            }
         }
+        let parsedApi: Partial<APIConfig> | null = null;
         if (savedApi) {
-            let normalizedApi = normalizeApiConfig({ ...defaultApiConfig, ...JSON.parse(savedApi) });
+            try { parsedApi = JSON.parse(savedApi); }
+            catch (error) { console.error('API 设置读取失败，已按未设置处理', error); }
+        }
+        if (parsedApi) {
+            let normalizedApi = normalizeApiConfig({ ...defaultApiConfig, ...parsedApi });
             if (loadedPresetsForInit.length > 0) {
                 const boundMain = autoBindUniquePreset(normalizedApi, loadedPresetsForInit);
                 if (boundMain?.boundPresetId) normalizedApi = normalizeApiConfig(boundMain.slot);
@@ -2196,6 +2213,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         };
 
         let charactersReadSucceeded = false;
+        let userProfileReadFailed = false;
         const [dbChars, dbThemes, dbUser, dbGroups, dbWorldbooks, dbNovels, dbSongs, dbCharGroups] = await Promise.all([
             settle(DB.getAllCharacters().then(chars => {
                 initializeFeedbackInvitation(chars.length, hadPriorFeedbackEvidence);
@@ -2204,7 +2222,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 return chars;
             }).catch(error => { reportDatabaseFailure(error); throw error; }), 'characters', [] as CharacterProfile[]),
             settle(DB.getThemes(), 'themes', [] as ChatTheme[]),
-            settle(DB.getUserProfile(), 'userProfile', null as UserProfile | null),
+            settle(DB.getUserProfile().catch(error => { userProfileReadFailed = true; throw error; }), 'userProfile', null as UserProfile | null),
             settle(DB.getGroups(), 'groups', [] as GroupProfile[]),
             settle(DB.getAllWorldbooks(), 'worldbooks', [] as Worldbook[]),
             settle(DB.getAllNovels(), 'novels', [] as NovelBook[]),
@@ -2347,6 +2365,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         setCustomThemes(dbThemes);
         // 旧版默认名和默认简介是英文实际值，会被当成人设发给模型；只改完全等于旧默认值的，用户写过的不动
         const loadedUser = dbUser ? upgradeLegacyDefaultUser(dbUser) : null;
+        userProfileReadFailedRef.current = userProfileReadFailed;
+        if (userProfileReadFailed) addToast('用户资料读取失败，重新打开应用后再修改', 'error');
         if (loadedUser) {
             if (loadedUser !== dbUser) void DB.saveUserProfile(loadedUser);
             setUserProfile(loadedUser);
@@ -3344,19 +3364,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Save desktop decoration images to IndexedDB
     if (desktopDecorations !== undefined) {
-        // Clean up old decoration assets first
-        const allAssets = await DB.getAllAssets();
-        const oldDecoKeys = allAssets.filter(a => a.id.startsWith('deco_')).map(a => a.id);
-        for (const key of oldDecoKeys) {
-            await DB.deleteAsset(key);
-        }
-        // Save new decoration images
-        if (desktopDecorations) {
-            for (const deco of desktopDecorations) {
-                if (deco.content && deco.content.startsWith('data:') && deco.type === 'image') {
-                    await DB.saveAsset(`deco_${deco.id}`, deco.content);
-                }
+        // 拖装饰滑杆时每帧都走到这里：只读 deco_ 这一类键（整表里有大块语音和歌曲缓存），图片没变的不重写。
+        const storedDecos = new Map((await DB.getAssetsByPrefix('deco_')).map(a => [a.id, a.data]));
+        const wantedDecos = new Map<string, string>();
+        for (const deco of desktopDecorations || []) {
+            if (deco.content && deco.content.startsWith('data:') && deco.type === 'image') {
+                wantedDecos.set(`deco_${deco.id}`, deco.content);
             }
+        }
+        for (const key of storedDecos.keys()) {
+            if (!wantedDecos.has(key)) await DB.deleteAsset(key);
+        }
+        for (const [key, data] of wantedDecos) {
+            if (storedDecos.get(key) !== data) await DB.saveAsset(key, data);
         }
     }
 
@@ -3707,7 +3727,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     await DB.saveCharacter(newChar);
     return newChar;
   };
-  const updateCharacter = async (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => {
+  const updateCharacter = (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)): Promise<void> => {
+    // 合并后的角色只能在 setState 的更新函数里拿到，而它可能排到下次渲染才执行；写库的 promise 由它交出来。
+    const saved = deferred<void>();
     if (typeof updates !== 'function' && Object.keys(updates).some(key => ['chatAppearance','chatFineTune','bubbleStyle','chatBackground','chromeCustomCss','chatSound','chatSoundBound','chatDecorationCssIsolated'].includes(key))) stopBeautyUsage('chat:' + id);
     setCharacters(prev => {
       const updated = prev.map(c => {
@@ -3723,7 +3745,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // 落库成功后给 amsg2 云端快照打脏：改人设 / 改记忆 / 面板取消任务等所有落库路径都
         // 汇到这里，不打的话云端 fire_pack 停在上一轮聊天，角色到点拿旧世界说话。
         // markDirty 内部自带「没开 2.0 / 没挂 AI 任务就 return」的门，普通角色零成本。
-        DB.saveCharacter(target).then(() => {
+        const write = DB.saveCharacter(target);
+        saved.resolve(write);
+        write.then(() => {
           void processHomeMemoryAfterSave(before, target, memoryPalaceConfigRef.current, apiConfig, userProfile?.name || '').catch(error => {
             console.error('[Home3D MemoryPalace] 后台处理失败', error);
             addToast('家园记忆整理失败', 'error');
@@ -3760,10 +3784,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               console.warn('[amsg2] 角色资料变更后刷新远端任务行失败', target.id, error);
             });
           }
-        });
+        }, () => { /* 写库失败由下面的 reportSaveFailure 提示 */ }).catch(error => console.error('[updateCharacter] 保存后的同步处理失败', error));
+      } else {
+        saved.resolve();
       }
       return updated;
     });
+    return reportSaveFailure(saved.promise, '角色资料保存失败');
   };
   const saveLive2DAction = async (charId: string, assetId: string, action: CompanionCustomAction) => {
     await DB.saveLive2DAction(charId, assetId, action);
@@ -3883,28 +3910,38 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return newGroup;
   };
 
-  const renameCharacterGroup = async (id: string, name: string) => {
+  const renameCharacterGroup = (id: string, name: string): Promise<void> => {
       const trimmed = name.trim();
-      if (!trimmed) return;
-      let target: CharacterGroup | undefined;
+      if (!trimmed) return Promise.resolve();
+      const renamed = deferred<CharacterGroup | undefined>();
       setCharacterGroups(prev => {
           const updated = prev.map(g => g.id === id ? { ...g, name: trimmed } : g);
-          target = updated.find(g => g.id === id);
+          renamed.resolve(updated.find(g => g.id === id));
           return updated;
       });
-      if (target) await DB.saveCharacterGroup(target);
+      return reportSaveFailure(renamed.promise.then(target => target && DB.saveCharacterGroup(target)), '分组改名保存失败');
   };
 
-  // 删分组 = 组内角色回落「未分组」+ 删分组定义本身，角色不受影响
-  const deleteCharacterGroup = async (id: string) => {
-      setCharacters(prev => prev.map(c => {
-          if (c.groupId !== id) return c;
-          const next = { ...c, groupId: undefined };
-          DB.saveCharacter(next);
+  // 删分组 = 组内角色回落「未分组」+ 删分组定义本身，角色不受影响。
+  // 角色先落库再删分组：角色没存成功时分组还在，不会留下指向已删分组的角色。
+  const deleteCharacterGroup = (id: string): Promise<void> => {
+      const moved = deferred<CharacterProfile[]>();
+      setCharacters(prev => {
+          const changed: CharacterProfile[] = [];
+          const next = prev.map(c => {
+              if (c.groupId !== id) return c;
+              const ungrouped = { ...c, groupId: undefined };
+              changed.push(ungrouped);
+              return ungrouped;
+          });
+          moved.resolve(changed);
           return next;
-      }));
-      await DB.deleteCharacterGroup(id);
-      setCharacterGroups(prev => prev.filter(g => g.id !== id));
+      });
+      return reportSaveFailure(moved.promise.then(async changed => {
+          await Promise.all(changed.map(c => DB.saveCharacter(c)));
+          await DB.deleteCharacterGroup(id);
+          setCharacterGroups(prev => prev.filter(g => g.id !== id));
+      }), '删除分组失败');
   };
 
   // Group Methods
@@ -4071,7 +4108,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await DB.deleteSong(id);
   };
 
-  const updateUserProfile = async (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => {
+  const updateUserProfile = (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)): Promise<void> => {
+       // 启动时没读到库里的资料，内存里是默认资料；这时合并写回会整份盖掉人设和专属头像，只能拒绝。
+       if (userProfileReadFailedRef.current) {
+           return reportSaveFailure(Promise.reject(new Error('用户资料未读取成功，暂不能保存')), '用户资料读取失败，重新打开应用后再修改');
+       }
+       const saved = deferred<void>();
        setUserProfile(prev => {
            const patch = typeof updates === 'function' ? updates(prev) : updates;
            const merged = { ...prev, ...patch };
@@ -4079,11 +4121,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
            const next = { ...merged, avatar: avatarAfterRename(prev, merged) };
           // 用户资料是所有角色共享的素材（名字、人设直接烤进 fire_pack 模板），改完不打脏的话
           // 角色到点还按旧名字叫你。仿表情库：逐个打脏，没开 2.0 的角色被 markDirty 的门筛掉。
-          DB.saveUserProfile(next).then(() => {
+          const write = DB.saveUserProfile(next);
+          saved.resolve(write);
+          write.then(() => {
               markAmsgStateDirtyForAll({ characters, userProfile: next, groups, realtimeConfig });
-          });
+          }, () => { /* 写库失败由 reportSaveFailure 提示 */ });
           return next;
       });
+      return reportSaveFailure(saved.promise, '用户资料保存失败');
   };
   const addCustomTheme = async (theme: ChatTheme) => { setCustomThemes(prev => { const exists = prev.find(t => t.id === theme.id); if (exists) return prev.map(t => t.id === theme.id ? theme : t); return [...prev, theme]; }); await DB.saveTheme(theme); };
   const removeCustomTheme = async (id: string) => { setCustomThemes(prev => prev.filter(t => t.id !== id)); await DB.deleteTheme(id); };
@@ -4102,8 +4147,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       else await DB.deleteAsset(`icon_${appId}`);
   };
   // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
-  const addToast = (rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); };
-  const showError = (title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
+  const addToast = useCallback((rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); }, [setToasts]);
+  // 写库失败时提示一次，并把同一个 promise 原样交还：它已挂了处理，不 await 的调用方不会冒出未处理的拒绝，
+  // await 它的调用方照样能拿到失败去走自己的分支。
+  const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> => {
+      write.catch(error => { console.error(message, error); addToast(message, 'error'); });
+      return write;
+  };
+  // 只读 ref 和 store 的 setter，引用保持不变。
+  const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
           || (/^API Error\b/i.test(details)
@@ -4143,8 +4195,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 也绝不把 title 原样透传出去（免得哪天有人往里塞 URL 或报错原文）。
       if (title === '导入失败') trackEvent('弹出报错详情弹窗', { 报错来源: '导入失败' });
       else if (title === '云端恢复失败') trackEvent('弹出报错详情弹窗', { 报错来源: '云端恢复失败' });
-  };
-  const dismissError = () => { setErrorDialog(null); };
+  }, [setErrorDialog, setSystemLogs]);
+  const dismissError = useCallback(() => { setErrorDialog(null); }, [setErrorDialog]);
 
   // --- APPEARANCE PRESETS ---
   const saveAppearancePreset = async (name: string, themeOverride?: OSTheme) => {
@@ -4346,7 +4398,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 已经不存在的图标，直到下次刷新。
           clearPwaIcon();
 
-          const allAssets = await DB.getAllAssets();
+          // 要删的键都在启动资源清单里，不用整表读
+          const allAssets = await DB.getStartupAssets();
           for (const asset of allAssets) {
               const id = asset.id;
               if (
@@ -4391,13 +4444,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   const renameAppearancePreset = async (id: string, name: string) => {
-      setAppearancePresets(prev => prev.map(p => {
-          if (p.id !== id) return p;
-          const updated = { ...p, name };
-          DB.saveAsset(`appearance_preset_${id}`, JSON.stringify(updated));
-          return updated;
-      }));
-      addToast('预设已重命名', 'success');
+      const renamed = deferred<AppearancePreset | undefined>();
+      setAppearancePresets(prev => {
+          const next = prev.map(p => p.id === id ? { ...p, name } : p);
+          renamed.resolve(next.find(p => p.id === id));
+          return next;
+      });
+      const updated = await renamed.promise;
+      if (!updated) return;
+      try {
+          await DB.saveAsset(`appearance_preset_${id}`, JSON.stringify(updated));
+          addToast('预设已重命名', 'success');
+      } catch (error) {
+          console.error('预设重命名保存失败', error);
+          addToast('重命名保存失败', 'error');
+      }
   };
 
   const exportAppearancePreset = async (id: string, selection?: BeautyShareSelection): Promise<Blob> => {
@@ -5764,17 +5825,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.customIcons !== undefined || data.appearancePresets !== undefined) {
               await restoreAssetsInPlace(data.customIcons, '应用图标');
               await restoreAssetsInPlace(data.appearancePresets, '外观预设');
-              const existingAssets = await DB.getAllAssets();
-              if (Array.isArray(existingAssets)) {
-                  for (const asset of existingAssets) {
-                      if (data.customIcons !== undefined && asset.id.startsWith('icon_')) {
-                          await DB.deleteAsset(asset.id);
-                      }
-                      if (data.appearancePresets !== undefined && asset.id.startsWith('appearance_preset_')) {
-                          await DB.deleteAsset(asset.id);
-                      }
-                  }
-              }
+              // 只读要清的两类键，不整表读（表里有大块语音和歌曲缓存）
+              const staleAssets = [
+                  ...(data.customIcons !== undefined ? await DB.getAssetsByPrefix('icon_') : []),
+                  ...(data.appearancePresets !== undefined ? await DB.getAssetsByPrefix('appearance_preset_') : []),
+              ];
+              for (const asset of staleAssets) await DB.deleteAsset(asset.id);
               if (data.customIcons) {
                   for (const [appId, iconUrl] of Object.entries(data.customIcons)) {
                       const stored = iconUrl.startsWith('data:') ? await migrateDataUrlToRef(iconUrl) : iconUrl;
@@ -5928,7 +5984,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const songList = await DB.getAllSongs();
           
           if (hadAssetStoreBackup || hadCustomIconsBackup || hadAppearancePresetsBackup) {
-              const assets = await DB.getAllAssets();
+              // 下面只用图标和外观预设两类键，不整表读
+              const assets = [...await DB.getAssetsByPrefix('icon_'), ...await DB.getAssetsByPrefix('appearance_preset_')];
               const loadedIcons: Record<string, string> = {};
               const loadedPresets: AppearancePreset[] = [];
               if (Array.isArray(assets)) {
@@ -5976,7 +6033,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (groupsList.length > 0) setGroups(groupsList);
           if (themes.length > 0) setCustomThemes(themes);
-          if (user) setUserProfile(user);
+          if (user) { setUserProfile(user); userProfileReadFailedRef.current = false; }
           if (books.length > 0) setWorldbooks(books);
           if (novelList.length > 0) setNovels(novelList);
           if (songList.length > 0) setSongs(songList);
@@ -6260,9 +6317,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     renameAppearancePreset,
     exportAppearancePreset,
     importAppearancePreset,
-    toasts,
     addToast,
-    errorDialog,
     showError,
     dismissError,
     customIcons,
@@ -6279,8 +6334,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     exportSystem,
     importSystem,
     resetSystem,
-    sysOperation,
-    systemLogs,
     clearLogs,
     registerBackHandler,
     handleBack,
@@ -6309,9 +6362,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
 
   return (
-    <OSContext.Provider value={value}>
-      {children}
-    </OSContext.Provider>
+    <OSStatusContext.Provider value={statusStore}>
+      <OSContext.Provider value={value}>
+        {children}
+      </OSContext.Provider>
+    </OSStatusContext.Provider>
   );
 };
 

@@ -5898,5 +5898,21 @@ export const DB = {
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       invalidateStoryTimelineRepair(db);
       await ensureStoryTimelineRepair(db);
+  },
+
+  /**
+   * 只读 assets 表里某个前缀下的条目（按键排序）。这张表还存着语音、语音合成和歌曲缓存，
+   * 整表读一次能有几百 MB，只要一类键时用这个。
+   */
+  getAssetsByPrefix: async (prefix: string): Promise<{id: string, data: string}[]> => {
+    const db = await openDB();
+    // 上界取「前缀末位字符加一」，正好圈住所有以该前缀开头的键。
+    const upper = prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(STORE_ASSETS, 'readonly').objectStore(STORE_ASSETS)
+        .getAll(IDBKeyRange.bound(prefix, upper, false, true));
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
   }
 };

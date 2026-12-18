@@ -4,6 +4,7 @@ import { handleLocalBack } from '../../utils/localBackHandlers';
 import { FloatingSettingsContext } from '../../utils/settingsNavigation';
 import { SETTINGS_SHORTCUTS, type SettingsShortcutId } from '../../utils/navigationShortcuts';
 import { useOS } from '../../context/OSContext';
+import { useOSStatus } from '../../context/osStatus';
 import { trackSettingsPanel } from '../../utils/navigationSettingsAnalytics';
 
 const Settings = React.lazy(() => import('../../apps/Settings'));
@@ -57,8 +58,9 @@ function PanelFrame({ entry, children }: { entry: SettingsShortcutId; children: 
 export default function FloatingSettingsPanel({ entry, close, open }: {
   entry: SettingsShortcutId; close: () => void; open: (entry: SettingsShortcutId) => void;
 }) {
-  const { characters, sysOperation, isDataLoaded } = useOS();
-  useLocalBackHandler(() => { if (sysOperation?.status !== 'processing') close(); return true; }, 1);
+  const { characters, isDataLoaded } = useOS();
+  const sysBusy = useOSStatus(s => s.sysOperation.status === 'processing');
+  useLocalBackHandler(() => { if (!sysBusy) close(); return true; }, 1);
   const loading = <PanelFrame entry={entry}><p role="status" className="p-5">正在读取设置…</p></PanelFrame>;
   const failure = <PanelFrame entry={entry}><p role="alert" className="p-5">设置面板未能打开，请关闭后重试。</p></PanelFrame>;
   return <FloatingSettingsContext.Provider value={{ entry, open, close }}>
