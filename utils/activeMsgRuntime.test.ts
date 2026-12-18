@@ -1688,6 +1688,63 @@ describe('认领角色自排任务后广播 amsg2-tasks-adopted', () => {
 
     expect(events.filter((e) => e.type === AMSG2_TASKS_ADOPTED_EVENT)).toHaveLength(0);
   }, 20000);
+
+  // 认领 / 消账只改任务清单：先读角色、再整份写回的话，两步之间用户存下的记忆会被旧快照盖掉。
+  // 这里在第一次读到该角色之后立刻模拟用户存了一条记忆，旧写法会把它抹掉。
+  it.each([
+    ['认领', (charId: string, now: number) => ({
+      metadata: { charId, amsgSelfScheduled: [selfScheduledTask('amsgself-race-new', now)] },
+      expectTasks: ['amsgself-race-keep', 'amsgself-race-new'],
+    })],
+    ['消账', (charId: string) => ({
+      metadata: { charId, amsgTaskMutations: { cancelled: ['amsgself-race-keep'] } },
+      expectTasks: [] as string[],
+    })],
+  ])('%s任务时不盖掉同时写入的记忆', async (label, build) => {
+    const charId = `char-task-race-${label}`;
+    const now = Date.now();
+    await DB.saveCharacter({
+      id: charId, name: '自排角色', memories: [],
+      activeMsg2Config: { enabled: true, tasks: [selfScheduledTask('amsgself-race-keep', now)] },
+    } as any);
+    const { metadata, expectTasks } = build(charId, now);
+    await ActiveMsgStore.saveInboxMessage({
+      messageId: `msg-task-race-${label}`, charId, charName: '自排角色', body: '……',
+      messageType: 'forum', receivedAt: Date.now(), metadata,
+    } as any);
+
+    const realGetAll = DB.getAllCharacters.bind(DB);
+    const realGet = DB.getCharacter.bind(DB);
+    let injected = false;
+    const userSavesMemory = async () => {
+      if (injected) return;
+      injected = true;
+      const fresh = (await realGet(charId))!;
+      await DB.saveCharacter({ ...fresh, memories: [{ id: 'mem-race', summary: '用户刚存的记忆' }] } as any);
+    };
+    const spies = [
+      vi.spyOn(DB, 'getAllCharacters').mockImplementation(async () => {
+        const all = await realGetAll();
+        if (all.some((c) => c.id === charId)) await userSavesMemory();
+        return all;
+      }),
+      vi.spyOn(DB, 'getCharacter').mockImplementation(async (id: string) => {
+        const char = await realGet(id);
+        if (id === charId) await userSavesMemory();
+        return char;
+      }),
+    ];
+    try {
+      await flushInboxToChat('SW通知');
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    await userSavesMemory(); // 整个过程都没整份读过这个角色时，用户的写入就发生在之后
+
+    const char = await DB.getCharacter(charId);
+    expect(char?.memories?.map((m: any) => m.id), '任务落库不该抹掉用户刚存的记忆').toEqual(['mem-race']);
+    expect((char?.activeMsg2Config?.tasks ?? []).map((t: any) => t.taskUuid).sort()).toEqual(expectTasks);
+  }, 20000);
 });
 
 // ─── ⑤ 多段消息的等齐守卫 ───

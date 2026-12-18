@@ -948,22 +948,16 @@ async function adoptSelfScheduledTasks(message: ActiveMsg2InboxMessage): Promise
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    if (!char) return;
-    const existing = char.activeMsg2Config?.tasks ?? [];
-    const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
-    const added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
-    if (added.length === 0) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: {
-        ...(char.activeMsg2Config ?? { enabled: false }),
-        tasks: pruneStaleTasks([...existing, ...added], Date.now()),
-      },
+    // 读改写在同一个事务里只动任务清单：分两步整份写回会把这中间用户刚存的记忆、设置盖掉。
+    let added: any[] = [];
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
+      added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
+      return added.length === 0 ? null : pruneStaleTasks([...existing, ...added], Date.now());
     });
+    if (!written) return;
     console.log('[ActiveMsg] 认领角色自排任务', added.map((t: any) => t.taskUuid));
-    // 只在真的新增了任务时才广播（上面 added.length === 0 已经提前 return），
+    // 只在真的新增了任务时才广播（没写入时上面已经提前 return），
     // 免得同一条 push 重放时白白让 UI 重读一遍角色。
     try {
       window.dispatchEvent(new CustomEvent(AMSG2_TASKS_ADOPTED_EVENT, { detail: { charId } }));
@@ -995,28 +989,24 @@ async function applyRemoteTaskMutations(message: ActiveMsg2InboxMessage): Promis
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    const existing = char?.activeMsg2Config?.tasks ?? [];
-    if (!char || existing.length === 0) return;
-
     const gone = new Set(cancelled);
     const renewedAt = new Map(renewed.map((r) => [r.taskUuid, r.sendAt]));
-    const next = existing
-      .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
-      .map((t: ActiveMsg2TaskRecord) => {
-        const sendAt = renewedAt.get(t.taskUuid);
-        return sendAt && t.nextSendAt !== sendAt
-          ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
-          : t;
-      });
-    const changed = next.length !== existing.length
-      || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
-    if (!changed) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: { ...(char.activeMsg2Config ?? { enabled: false }), tasks: next },
+    // 同 adoptSelfScheduledTasks：单事务里只改任务清单，不整份写回角色。
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      if (existing.length === 0) return null;
+      const next = existing
+        .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
+        .map((t: ActiveMsg2TaskRecord) => {
+          const sendAt = renewedAt.get(t.taskUuid);
+          return sendAt && t.nextSendAt !== sendAt
+            ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
+            : t;
+        });
+      const changed = next.length !== existing.length
+        || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
+      return changed ? next : null;
     });
+    if (!written) return;
     console.log('[ActiveMsg] 消账角色取消/改期的任务', { cancelled, renewed });
     // 与认领共用同一个事件：监听方（OSContext）做的是「重读角色」，增删改对它是一回事。
     try {

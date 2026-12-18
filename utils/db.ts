@@ -959,6 +959,41 @@ export const DB = {
     if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(updated));
   },
 
+  /**
+   * Rewrites only activeMsg2Config.tasks, reading and writing in one transaction, so a push
+   * landing mid-edit cannot overwrite memories or settings the user saved in between.
+   * `next` runs inside the transaction and must be synchronous; returning null skips the write.
+   * Like saveCharacterEmotion it skips the home-record bridge, which is fine since tasks are outside home3D.
+   * Resolves true when a row was written.
+   */
+  patchCharacterActiveMsgTasks: async (
+    charId: string,
+    next: (existing: NonNullable<NonNullable<CharacterProfile['activeMsg2Config']>['tasks']>) => NonNullable<CharacterProfile['activeMsg2Config']>['tasks'] | null,
+  ): Promise<boolean> => {
+    const db = await openDB();
+    let updated: CharacterProfile | undefined;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      const store = tx.objectStore(STORE_CHARACTERS), get = store.get(charId);
+      get.onsuccess = () => {
+        const current: CharacterProfile | undefined = get.result;
+        if (!current) return;
+        const tasks = next(current.activeMsg2Config?.tasks ?? []);
+        if (!tasks) return;
+        updated = withoutRuntimeRecall({
+          ...current,
+          activeMsg2Config: { ...(current.activeMsg2Config ?? { enabled: false }), tasks },
+        });
+        store.put(updated);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('任务清单保存失败'));
+    });
+    if (updated) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, updated);
+    return !!updated;
+  },
+
   ensureStoryTheaterTimestamps: async () => ensureStoryTimelineRepair(await openDB()),
 
   ensureHomeContextMessages: async (charId: string): Promise<void> => {
