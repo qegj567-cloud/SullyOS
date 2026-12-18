@@ -147,7 +147,7 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             await shareNativeFile({ title: shareTitle, files: [uriResult.uri] }, options.systemBackup);
             return 'shared';
         } catch (error: any) {
-            // 系统备份拉起分享面板就算交出：Android 插件对弹窗式的保存/发送也报 Share canceled，和关掉面板分不出来。
+            // 原生壳的系统备份拉起分享面板就算交出：Android 插件对弹窗式的保存/发送也报 Share canceled，和关掉面板分不出来。
             if (isShareCancelled(error)) return options.systemBackup ? 'shared' : 'cancelled';
             console.error('Native Blob Share Error', error);
             nativeFailure = error;
@@ -168,7 +168,8 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
             return 'shared';
         }
     } catch (error: any) {
-        if (isShareCancelled(error)) return options.systemBackup ? 'shared' : 'cancelled';
+        // Web Share 只在关掉面板时报 AbortError、选了目标才 resolve，取消分得清，系统备份也照实报取消。
+        if (isShareCancelled(error)) return 'cancelled';
         const expectedPermissionFallback = error?.name === 'NotAllowedError'
             || /permission denied|not allowed|user activation/i.test(String(error?.message || error));
         if (!expectedPermissionFallback) console.error('Web Blob Share Error', error);

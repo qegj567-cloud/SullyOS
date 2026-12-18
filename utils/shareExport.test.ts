@@ -32,4 +32,16 @@ describe('shareOrDownloadBlob web file sharing', () => {
     expect(payload.files?.[0]?.name).toBe('协同交付.pdf');
     expect(payload.files?.[0]?.size).toBe(9);
   });
+
+  it('reports a dismissed share sheet as cancelled, system backups included, without falling back to a download', async () => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn().mockRejectedValue(new DOMException('Share canceled', 'AbortError')) });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+
+    const result = await shareOrDownloadBlob({ blob: new Blob(['zip']), fileName: 'backup.zip', systemBackup: true });
+
+    expect(result).toBe('cancelled');
+    expect(createObjectURL).not.toHaveBeenCalled();
+    createObjectURL.mockRestore();
+  });
 });

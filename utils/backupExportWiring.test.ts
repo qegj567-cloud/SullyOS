@@ -423,6 +423,7 @@ describe('local export', () => {
     it('does not record a cancelled save or a failed save', async () => {
         share.mockResolvedValue('cancelled');
         await exportFull();
+        expect(context.addToast).toHaveBeenCalledWith('备份保存中断', 'info');
         share.mockRejectedValue(new Error('无法拉起系统文件分享'));
         await act(async () => exportButton().click());
         await confirmExport();
