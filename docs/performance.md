@@ -48,6 +48,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 | 定时消息轮询每 5 秒先用一次查询找出有到期消息的角色，没有就结束 | `DB.getCharIdsWithDueScheduledMessages`，轮询在 `context/OSContext.tsx` | 定时器只依赖「有没有角色」，角色列表每轮从 ref 现取；让 effect 依赖整个角色数组的话，任何角色字段更新都会重建定时器并立刻全查一遍。到期判断、压着不投的条件和投递顺序在逐角色那段里，没有变 |
 | 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长 |
 | 聊天页不订阅音乐上下文 | `hooks/useChatAI.ts` 在 `triggerAI` 入口读 `loadMusicPlaybackSnapshot()` | 播放进度每秒更新约 4 次，订阅整个上下文会让聊天页跟着重渲染。快照在发送那一刻读，读取时机不要前移：模型看到的歌要和那一刻展示的一致。音乐动作走 `loadMusicHooks()`，不依赖订阅 |
+| 通话每轮淘汰旧快照只取通话消息 | `utils/callSnapshotRetention.ts` 的 `loadCallMessages`，走 `[charId, metadata.source]` 索引 | 结果与读全部私聊（含已归档）再筛 `source === 'call'` 一致，有对照测试；老库缺索引时退回按角色扫描 |
 
 ## 聊天回复
 

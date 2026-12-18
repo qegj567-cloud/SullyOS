@@ -126,7 +126,7 @@ import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import { trackEvent } from '../utils/analytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
-import { findExpiredCallSnapshots } from '../utils/callSnapshotRetention';
+import { findExpiredCallSnapshots, loadCallMessages } from '../utils/callSnapshotRetention';
 import {
   companionAvatarSource,
   companionExpressionKey,
@@ -1413,8 +1413,7 @@ const CallApp: React.FC = () => {
     setCallRecords(records);
   };
   const pruneCallSnapshots = async (charId: string, sessionId: string) => {
-    const all = await DB.getMessagesByCharId(charId, true);
-    const expired = findExpiredCallSnapshots(all, sessionId);
+    const expired = findExpiredCallSnapshots(await loadCallMessages(charId), sessionId);
     if (!expired.length) return;
     for (const snapshot of expired) {
       await DB.updateMessageMetadata(snapshot.messageId, (previous: any) => {
