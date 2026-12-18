@@ -5082,13 +5082,13 @@ export const DB = {
           data.vrStagedPlays !== undefined,
           data.vrPresets !== undefined,
           data.vrLetters !== undefined,
-          (data as any).vrPostOffice !== undefined,
+          data.vrPostOffice !== undefined,
           data.worlds !== undefined,
           data.worldEpisodes !== undefined,
-          (data as any).worldHomeLocal !== undefined,
+          data.worldHomeLocal !== undefined,
           data.home3DLocal !== undefined,
-          (data as any).luckinLocal !== undefined,
-          (data as any).mcdLocal !== undefined,
+          data.luckinLocal !== undefined,
+          data.mcdLocal !== undefined,
           data.pixelHomeAssets !== undefined,
           data.pixelHomeLayouts !== undefined,
           !mediaOnly && data.customApps !== undefined,
@@ -5306,13 +5306,13 @@ export const DB = {
                   await putItems(STORE_CHARACTERS, updatedChars, '角色资料', false);
               }
           }
-          data.characters = undefined as any;
-          data.mediaAssets = undefined as any;
+          data.characters = undefined;
+          data.mediaAssets = undefined;
       }, data.characters?.length || data.mediaAssets?.length || 0);
 
       await runSection('角色分组', data.characterGroups !== undefined, async () => {
           await mergeStore(STORE_CHAR_GROUPS, data.characterGroups, '角色分组', false);
-          data.characterGroups = undefined as any;
+          data.characterGroups = undefined;
       }, data.characterGroups?.length || 0);
 
       await runSection('聊天记录', data.messages !== undefined, async () => {
@@ -5339,7 +5339,7 @@ export const DB = {
                       report('聊天记录', 'items', done, total);
                   }
               }
-              data.messages = undefined as any;
+              data.messages = undefined;
           } finally {
               // 分批导入中途失败也可能已覆盖旧记录；中途读取建立的缓存必须作废。
               invalidateStoryTimelineRepair(db);
@@ -5348,7 +5348,7 @@ export const DB = {
 
       await runSection('聊天主题', data.customThemes !== undefined, async () => {
           await mergeStore(STORE_THEMES, data.customThemes, '聊天主题', true);
-          data.customThemes = undefined as any;
+          data.customThemes = undefined;
       }, data.customThemes?.length || 0);
       await runSection('表情包', data.savedEmojis !== undefined, async () => {
           if (mediaOnly) {
@@ -5361,11 +5361,11 @@ export const DB = {
                   }
               });
           } else await mergeStore(STORE_EMOJIS, data.savedEmojis, '表情包', true);
-          data.savedEmojis = undefined as any;
+          data.savedEmojis = undefined;
       }, data.savedEmojis?.length || 0);
       await runSection('表情分类', !mediaOnly && data.emojiCategories !== undefined, async () => {
           await mergeStore(STORE_EMOJI_CATEGORIES, data.emojiCategories, '表情分类', false);
-          data.emojiCategories = undefined as any;
+          data.emojiCategories = undefined;
       }, data.emojiCategories?.length || 0);
       await runSection('系统资源', data.assets !== undefined, async () => {
           await loaded(data.assets);
@@ -5393,7 +5393,7 @@ export const DB = {
               }
               await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
           } else await clearAndAdd(STORE_ASSETS, (data.assets || []).map(withoutPetObservation), '系统资源', true);
-          data.assets = undefined as any;
+          data.assets = undefined;
       }, data.assets?.length || 0);
       await runSection('客服咨询记录', data.helpDeskHistory !== undefined && !mediaOnly, async () => {
           await DB.saveAssetRaw(HELP_HISTORY_KEY, helpTextHistory(data.helpDeskHistory!));
@@ -5433,141 +5433,141 @@ export const DB = {
       });
       await runSection('日记贴纸', data.savedJournalStickers !== undefined, async () => {
           await mergeStore(STORE_JOURNAL_STICKERS, data.savedJournalStickers, '日记贴纸', true);
-          data.savedJournalStickers = undefined as any;
+          data.savedJournalStickers = undefined;
       }, data.savedJournalStickers?.length || 0);
 
       await runSection('相册图片', data.galleryImages !== undefined, async () => {
           if (mediaOnly) await mergeStore(STORE_GALLERY, data.galleryImages, '相册图片');
           else await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
-          data.galleryImages = undefined as any;
+          data.galleryImages = undefined;
       }, data.galleryImages?.length || 0);
       await runSection('日记', data.diaries !== undefined, async () => {
           await clearAndAdd(STORE_DIARIES, data.diaries, '日记', true);
-          data.diaries = undefined as any;
+          data.diaries = undefined;
       }, data.diaries?.length || 0);
       await runSection('任务', data.tasks !== undefined, async () => {
           await clearAndAdd(STORE_TASKS, data.tasks, '任务', false);
-          data.tasks = undefined as any;
+          data.tasks = undefined;
       }, data.tasks?.length || 0);
       await runSection('纪念日', data.anniversaries !== undefined, async () => {
           await clearAndAdd(STORE_ANNIVERSARIES, data.anniversaries, '纪念日', false);
-          data.anniversaries = undefined as any;
+          data.anniversaries = undefined;
       }, data.anniversaries?.length || 0);
       await runSection('房间待办', data.roomTodos !== undefined, async () => {
           await clearAndAdd(STORE_ROOM_TODOS, data.roomTodos, '房间待办', false);
-          data.roomTodos = undefined as any;
+          data.roomTodos = undefined;
       }, data.roomTodos?.length || 0);
       await runSection('房间便签', data.roomNotes !== undefined, async () => {
           await clearAndAdd(STORE_ROOM_NOTES, data.roomNotes, '房间便签', false);
-          data.roomNotes = undefined as any;
+          data.roomNotes = undefined;
       }, data.roomNotes?.length || 0);
       await runSection('群聊资料', data.groups !== undefined, async () => {
           await clearAndAdd(STORE_GROUPS, data.groups, '群聊资料', true);
-          data.groups = undefined as any;
+          data.groups = undefined;
       }, data.groups?.length || 0);
       await runSection('动态帖子', data.socialPosts !== undefined, async () => {
           await clearAndAdd(STORE_SOCIAL_POSTS, data.socialPosts, '动态帖子', true);
-          data.socialPosts = undefined as any;
+          data.socialPosts = undefined;
       }, data.socialPosts?.length || 0);
       await runSection('学习课程', data.courses !== undefined, async () => {
           await clearAndAdd(STORE_COURSES, data.courses, '学习课程', false);
-          data.courses = undefined as any;
+          data.courses = undefined;
       }, data.courses?.length || 0);
       await runSection('游戏记录', data.games !== undefined, async () => {
           await clearAndAdd(STORE_GAMES, data.games, '游戏记录', false);
-          data.games = undefined as any;
+          data.games = undefined;
       }, data.games?.length || 0);
       await runSection('世界书', data.worldbooks !== undefined, async () => {
           await clearAndAdd(STORE_WORLDBOOKS, data.worldbooks, '世界书', false);
-          data.worldbooks = undefined as any;
+          data.worldbooks = undefined;
       }, data.worldbooks?.length || 0);
       await runSection('剧情剧场', data.storyTheaters !== undefined, async () => {
           await clearAndAdd(STORE_STORY_THEATERS, data.storyTheaters, '剧情剧场', false);
-          data.storyTheaters = undefined as any;
+          data.storyTheaters = undefined;
       }, data.storyTheaters?.length || 0);
       await runSection('剧情预设', data.storyTheaterPresets !== undefined, async () => {
           await clearAndAdd(STORE_STORY_THEATER_PRESETS, data.storyTheaterPresets, '剧情预设', false);
-          data.storyTheaterPresets = undefined as any;
+          data.storyTheaterPresets = undefined;
       }, data.storyTheaterPresets?.length || 0);
       await runSection('剧场面具箱', data.storyTheaterMasks !== undefined, async () => {
           await clearAndAdd(STORE_STORY_THEATER_MASKS, data.storyTheaterMasks, '剧场面具箱', true);
-          data.storyTheaterMasks = undefined as any;
+          data.storyTheaterMasks = undefined;
       }, data.storyTheaterMasks?.length || 0);
       await runSection('小说', data.novels !== undefined, async () => {
           await clearAndAdd(STORE_NOVELS, data.novels, '小说', false);
-          data.novels = undefined as any;
+          data.novels = undefined;
       }, data.novels?.length || 0);
       await runSection('彼方小说库', data.vrNovels !== undefined, async () => {
           await clearAndAdd(STORE_VR_NOVELS, data.vrNovels, '彼方小说库', false);
-          data.vrNovels = undefined as any;
+          data.vrNovels = undefined;
       }, data.vrNovels?.length || 0);
       await runSection('彼方批注', data.vrAnnotations !== undefined, async () => {
           await clearAndAdd(STORE_VR_ANNOTATIONS, data.vrAnnotations, '彼方批注', false);
-          data.vrAnnotations = undefined as any;
+          data.vrAnnotations = undefined;
       }, data.vrAnnotations?.length || 0);
       await runSection('捏脸自定义部件', data.customCreatorParts !== undefined, async () => {
           // restoreAssets=true：部件 src/shadowSrc 是 data:image，media/full 导出时被抽进 zip，
           // 导入必须经 beforeWrite 把 assets/*.png 路径还原回 base64，否则部件图裂成死链。
           await clearAndAdd(STORE_CC_PARTS, data.customCreatorParts, '捏脸自定义部件', true);
-          data.customCreatorParts = undefined as any;
+          data.customCreatorParts = undefined;
       }, data.customCreatorParts?.length || 0);
       await runSection('听歌房', data.vrMusicRoom !== undefined, async () => {
           if (hasStore(STORE_VR_MUSIC) && data.vrMusicRoom) await DB.saveVRMusicRoom(data.vrMusicRoom);
-          data.vrMusicRoom = undefined as any;
+          data.vrMusicRoom = undefined;
       }, 1);
       await runSection('留言簿', data.vrGuestbook !== undefined, async () => {
           if (hasStore(STORE_VR_GUESTBOOK) && data.vrGuestbook) await DB.saveVRGuestbook(data.vrGuestbook);
-          data.vrGuestbook = undefined as any;
+          data.vrGuestbook = undefined;
       }, 1);
       await runSection('剧院剧本', data.vrScripts !== undefined, async () => {
           if (hasStore(STORE_VR_SCRIPTS) && Array.isArray(data.vrScripts)) for (const s of await loaded(data.vrScripts)) await DB.saveVRScript(s);
-          data.vrScripts = undefined as any;
+          data.vrScripts = undefined;
       }, data.vrScripts?.length || 0);
       await runSection('历史舞台剧', data.vrStagedPlays !== undefined, async () => {
           if (hasStore(STORE_VR_PLAYS) && Array.isArray(data.vrStagedPlays)) for (const p of await loaded(data.vrStagedPlays)) await DB.saveVRStagedPlay(p);
-          data.vrStagedPlays = undefined as any;
+          data.vrStagedPlays = undefined;
       }, data.vrStagedPlays?.length || 0);
-      await runSection('剧院预设', (data as any).vrPresets !== undefined, async () => {
-          if (hasStore(STORE_VR_PRESETS) && Array.isArray((data as any).vrPresets)) for (const p of await loaded((data as any).vrPresets)) await DB.saveVRPreset(p);
-          (data as any).vrPresets = undefined as any;
-      }, (data as any).vrPresets?.length || 0);
+      await runSection('剧院预设', data.vrPresets !== undefined, async () => {
+          if (hasStore(STORE_VR_PRESETS) && Array.isArray(data.vrPresets)) for (const p of await loaded(data.vrPresets)) await DB.saveVRPreset(p);
+          data.vrPresets = undefined;
+      }, data.vrPresets?.length || 0);
       await runSection('邮局信件', data.vrLetters !== undefined, async () => {
           await clearAndAdd(STORE_VR_LETTERS, data.vrLetters, '邮局信件', false);
-          data.vrLetters = undefined as any;
+          data.vrLetters = undefined;
       }, data.vrLetters?.length || 0);
       await runSection('彼方设置', data.vrSettings !== undefined, async () => {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
               for (const rec of await loaded(data.vrSettings)) await DB.saveVRSettingRecord(rec);
           }
-          data.vrSettings = undefined as any;
+          data.vrSettings = undefined;
       }, data.vrSettings?.length || 0);
-      await runSection('邮局身份', (data as any).vrPostOffice !== undefined, async () => {
-          importPostOfficeLocal((data as any).vrPostOffice);
-          (data as any).vrPostOffice = undefined;
+      await runSection('邮局身份', data.vrPostOffice !== undefined, async () => {
+          importPostOfficeLocal(data.vrPostOffice);
+          data.vrPostOffice = undefined;
       }, 1);
-      await runSection('信号坠落处', (data as any).vrSignal !== undefined, async () => {
-          importSignalLocal((data as any).vrSignal);
-          (data as any).vrSignal = undefined;
+      await runSection('信号坠落处', data.vrSignal !== undefined, async () => {
+          importSignalLocal(data.vrSignal);
+          data.vrSignal = undefined;
       }, 1);
       await runSection('家园世界', data.worlds !== undefined, async () => {
           await clearAndAdd(STORE_WORLDS, data.worlds, '家园世界', false);
-          data.worlds = undefined as any;
+          data.worlds = undefined;
       }, data.worlds?.length || 0);
       await runSection('家园演绎历史', data.worldEpisodes !== undefined, async () => {
           await clearAndAdd(STORE_WORLD_EPISODES, data.worldEpisodes, '家园演绎历史', false);
-          data.worldEpisodes = undefined as any;
+          data.worldEpisodes = undefined;
       }, data.worldEpisodes?.length || 0);
-      await runSection('家园本机配置', (data as any).worldHomeLocal !== undefined, async () => {
-          importWorldHomeLocal((data as any).worldHomeLocal); // 全局 API + 文风收藏
-          (data as any).worldHomeLocal = undefined;
+      await runSection('家园本机配置', data.worldHomeLocal !== undefined, async () => {
+          importWorldHomeLocal(data.worldHomeLocal); // 全局 API + 文风收藏
+          data.worldHomeLocal = undefined;
       }, 1);
-      await runSection('瑞幸配置', (data as any).luckinLocal !== undefined, async () => {
-          importLuckinLocal((data as any).luckinLocal); // token + 启用状态
-          (data as any).luckinLocal = undefined;
+      await runSection('瑞幸配置', data.luckinLocal !== undefined, async () => {
+          importLuckinLocal(data.luckinLocal); // token + 启用状态
+          data.luckinLocal = undefined;
       }, 1);
-      await runSection('麦当劳配置', (data as any).mcdLocal !== undefined, async () => {
-          importMcdLocal((data as any).mcdLocal); // token + 启用状态
-          (data as any).mcdLocal = undefined;
+      await runSection('麦当劳配置', data.mcdLocal !== undefined, async () => {
+          importMcdLocal(data.mcdLocal); // token + 启用状态
+          data.mcdLocal = undefined;
       }, 1);
       await runSection('3D 家园本机偏好', data.home3DLocal !== undefined, async () => {
           importHome3DLocal(data.home3DLocal);
@@ -5582,19 +5582,19 @@ export const DB = {
           data.home3DLocal = undefined;
       });
 
-      await runSection('MCP 服务器配置', (data as any).mcpLocal !== undefined, async () => {
-          importMcpLocal((data as any).mcpLocal); // 用户自配的 MCP 服务器列表
-          (data as any).mcpLocal = undefined;
+      await runSection('MCP 服务器配置', data.mcpLocal !== undefined, async () => {
+          importMcpLocal(data.mcpLocal); // 用户自配的 MCP 服务器列表
+          data.mcpLocal = undefined;
       }, 1);
-      await runSection('主动消息配置', (data as any).amsg2GlobalConfig !== undefined, async () => {
+      await runSection('主动消息配置', data.amsg2GlobalConfig !== undefined, async () => {
           // 必须在 OSContext 那段「导入后跟云端对一次账」之前落地：那段的第一道门是
           // 「本机有没有 Worker 地址」，地址还没写回去的话它会整段跳过，旧档角色留在
           // 云端的无主任务就没人取消，等用户手填回地址时照样到点推送。
           await importAmsg2GlobalConfig(
-              (data as any).amsg2GlobalConfig,
+              data.amsg2GlobalConfig,
               { allowBackendConnection: options.allowBackendConnection },
           );
-          (data as any).amsg2GlobalConfig = undefined;
+          data.amsg2GlobalConfig = undefined;
       }, 1);
       await runSection('真实定位设置', userLocationSettings !== undefined, async () => {
           await importUserLocationSettings(userLocationSettings);
@@ -5610,25 +5610,25 @@ export const DB = {
       await runSection('美化作者身份', data.beautyAuthorLocal !== undefined, async () => {
           importBeautyAuthorBackup(data.beautyAuthorLocal);data.beautyAuthorLocal=undefined;
       });
-      await runSection('桌面皮肤偏好', (data as any).desktopSkinLocal !== undefined, async () => {
-          await importDesktopSkinLocal((data as any).desktopSkinLocal); // 界面配色 + 看板 banner（data URL→本机 blob）
-          (data as any).desktopSkinLocal = undefined;
+      await runSection('桌面皮肤偏好', data.desktopSkinLocal !== undefined, async () => {
+          await importDesktopSkinLocal(data.desktopSkinLocal); // 界面配色 + 看板 banner（data URL→本机 blob）
+          data.desktopSkinLocal = undefined;
       }, 1);
       await runSection('歌曲', !mediaOnly && data.songs !== undefined, async () => {
           await clearAndAdd(STORE_SONGS, data.songs, '歌曲', false);
-          data.songs = undefined as any;
+          data.songs = undefined;
       }, data.songs?.length || 0);
       await runSection('练习本', data.quizSessions !== undefined, async () => {
           await clearAndAdd(STORE_QUIZZES, data.quizSessions, '练习本', false);
-          data.quizSessions = undefined as any;
+          data.quizSessions = undefined;
       }, data.quizSessions?.length || 0);
       await runSection('攻略本', data.guidebookSessions !== undefined, async () => {
           await clearAndAdd(STORE_GUIDEBOOK, data.guidebookSessions, '攻略本', false);
-          data.guidebookSessions = undefined as any;
+          data.guidebookSessions = undefined;
       }, data.guidebookSessions?.length || 0);
       await runSection('定时消息', data.scheduledMessages !== undefined, async () => {
           await clearAndAdd(STORE_SCHEDULED, data.scheduledMessages || [], '定时消息', false);
-          data.scheduledMessages = undefined as any;
+          data.scheduledMessages = undefined;
       }, data.scheduledMessages?.length || 0);
       await runSection('人生模拟', data.lifeSimState !== undefined, async () => {
           if (!hasStore(STORE_LIFE_SIM)) return;
@@ -5639,38 +5639,38 @@ export const DB = {
                   store.put({ ...data.lifeSimState, id: 'main' });
               }
           });
-          data.lifeSimState = undefined as any;
+          data.lifeSimState = undefined;
       }, data.lifeSimState ? 1 : 0);
       await runSection('银行流水', data.bankTransactions !== undefined, async () => {
           await clearAndAdd(STORE_BANK_TX, data.bankTransactions, '银行流水', false);
-          data.bankTransactions = undefined as any;
+          data.bankTransactions = undefined;
       }, data.bankTransactions?.length || 0);
       await runSection('小红书活动', data.xhsActivities !== undefined, async () => {
           await clearAndAdd(STORE_XHS_ACTIVITIES, data.xhsActivities, '小红书活动', false);
-          data.xhsActivities = undefined as any;
+          data.xhsActivities = undefined;
       }, data.xhsActivities?.length || 0);
       await runSection('角色小红书主页', data.xhsOwnedPosts !== undefined, async () => {
           await clearAndAdd(STORE_XHS_OWNED_POSTS, data.xhsOwnedPosts, '角色小红书主页', false);
-          data.xhsOwnedPosts = undefined as any;
+          data.xhsOwnedPosts = undefined;
       }, data.xhsOwnedPosts?.length || 0);
       await runSection('小红书图库', data.xhsStockImages !== undefined, async () => {
           await clearAndAdd(STORE_XHS_STOCK, data.xhsStockImages, '小红书图库', true);
-          data.xhsStockImages = undefined as any;
+          data.xhsStockImages = undefined;
       }, data.xhsStockImages?.length || 0);
 
       // Memory Palace (记忆宫殿)
       await runSection('记忆节点', data.memoryNodes !== undefined, async () => {
           await clearAndAdd('memory_nodes', data.memoryNodes, '记忆节点', false);
-          data.memoryNodes = undefined as any;
+          data.memoryNodes = undefined;
       }, data.memoryNodes?.length || 0);
       await runSection('记忆向量', data.memoryVectors !== undefined, async () => {
           if (!data.memoryVectors || !hasStore('memory_vectors')) {
-              data.memoryVectors = undefined as any;
+              data.memoryVectors = undefined;
               return;
           }
           if (pendingBackupField(data.memoryVectors)?.pages) {
               await clearAndAdd('memory_vectors', data.memoryVectors, '记忆向量', false);
-              data.memoryVectors = undefined as any;
+              data.memoryVectors = undefined;
               return;
           }
           await loaded(data.memoryVectors);
@@ -5692,91 +5692,91 @@ export const DB = {
               }
               report('记忆向量', 'items', end, total);
           }
-          data.memoryVectors = undefined as any;
+          data.memoryVectors = undefined;
       }, data.memoryVectors?.length || 0);
       await runSection('记忆关系', data.memoryLinks !== undefined, async () => {
           await clearAndAdd('memory_links', data.memoryLinks, '记忆关系', false);
-          data.memoryLinks = undefined as any;
+          data.memoryLinks = undefined;
       }, data.memoryLinks?.length || 0);
       await runSection('话题盒', data.topicBoxes !== undefined, async () => {
           await clearAndAdd('topic_boxes', data.topicBoxes, '话题盒', false);
-          data.topicBoxes = undefined as any;
+          data.topicBoxes = undefined;
       }, data.topicBoxes?.length || 0);
       await runSection('期待事项', data.anticipations !== undefined, async () => {
           await clearAndAdd('anticipations', data.anticipations, '期待事项', false);
-          data.anticipations = undefined as any;
+          data.anticipations = undefined;
       }, data.anticipations?.length || 0);
       await runSection('事件盒', data.eventBoxes !== undefined, async () => {
           await clearAndAdd('event_boxes', data.eventBoxes, '事件盒', false);
-          data.eventBoxes = undefined as any;
+          data.eventBoxes = undefined;
       }, data.eventBoxes?.length || 0);
       await runSection('房间门牌', data.roomPlates !== undefined, async () => {
           await clearAndAdd('room_plates', data.roomPlates, '房间门牌', false);
-          data.roomPlates = undefined as any;
+          data.roomPlates = undefined;
       }, data.roomPlates?.length || 0);
       await runSection('消化日志', data.digestReports !== undefined, async () => {
           await clearAndAdd('digest_reports', data.digestReports, '消化日志', false);
-          data.digestReports = undefined as any;
+          data.digestReports = undefined;
       }, data.digestReports?.length || 0);
       await runSection('记忆批次', data.memoryBatches !== undefined, async () => {
           await clearAndAdd('memory_batches', data.memoryBatches, '记忆批次', false);
-          data.memoryBatches = undefined as any;
+          data.memoryBatches = undefined;
       }, data.memoryBatches?.length || 0);
 
       // 角色日程表（每日日程 + 意识流）
       await runSection('每日程', data.dailySchedules !== undefined, async () => {
           await clearAndAdd(STORE_DAILY_SCHEDULE, data.dailySchedules, '每日程', false);
-          data.dailySchedules = undefined as any;
+          data.dailySchedules = undefined;
       }, data.dailySchedules?.length || 0);
 
       // 手账（跨角色聚合留痕本）
       await runSection('手账', data.handbooks !== undefined, async () => {
           await clearAndAdd(STORE_HANDBOOK, data.handbooks, '手账', false);
-          data.handbooks = undefined as any;
+          data.handbooks = undefined;
       }, data.handbooks?.length || 0);
 
       // 手账 Tracker（健康/生活打卡引擎）
       await runSection('打卡项目', data.trackers !== undefined, async () => {
           await clearAndAdd(STORE_TRACKERS, data.trackers, '打卡项目', false);
-          data.trackers = undefined as any;
+          data.trackers = undefined;
       }, data.trackers?.length || 0);
       await runSection('打卡记录', data.trackerEntries !== undefined, async () => {
           await clearAndAdd(STORE_TRACKER_ENTRIES, data.trackerEntries, '打卡记录', false);
-          data.trackerEntries = undefined as any;
+          data.trackerEntries = undefined;
       }, data.trackerEntries?.length || 0);
 
       // 生活记录（档案 App：生理期/药盒/锻炼 + 药盒计划 + 设置）
       await runSection('生活记录', data.lifeRecords !== undefined, async () => {
           await clearAndAdd(STORE_LIFE_RECORDS, data.lifeRecords, '生活记录', false);
-          data.lifeRecords = undefined as any;
+          data.lifeRecords = undefined;
       }, data.lifeRecords?.length || 0);
       await runSection('药盒计划', data.medPlans !== undefined, async () => {
           await clearAndAdd(STORE_MED_PLANS, data.medPlans, '药盒计划', false);
-          data.medPlans = undefined as any;
+          data.medPlans = undefined;
       }, data.medPlans?.length || 0);
       await runSection('生活记录设置', data.lifeRecordSettings !== undefined, async () => {
           await clearAndAdd(STORE_LIFE_SETTINGS, data.lifeRecordSettings, '生活记录设置', false);
-          data.lifeRecordSettings = undefined as any;
+          data.lifeRecordSettings = undefined;
       }, data.lifeRecordSettings?.length || 0);
       await runSection('跟练动作本', data.workoutRoutines !== undefined, async () => {
           await clearAndAdd(STORE_WORKOUT_ROUTINES, data.workoutRoutines, '跟练动作本', false);
-          data.workoutRoutines = undefined as any;
+          data.workoutRoutines = undefined;
       }, data.workoutRoutines?.length || 0);
 
       // 热点快照（全角色共享缓存）
       await runSection('热点快照', data.hotNewsSnapshots !== undefined, async () => {
           await clearAndAdd(STORE_HOTNEWS, data.hotNewsSnapshots, '热点快照', false);
-          data.hotNewsSnapshots = undefined as any;
+          data.hotNewsSnapshots = undefined;
       }, data.hotNewsSnapshots?.length || 0);
 
       // Pixel Home（小屋像素界面）
       await runSection('像素小屋素材', data.pixelHomeAssets !== undefined, async () => {
           await clearAndAdd('pixel_home_assets', data.pixelHomeAssets, '像素小屋素材', true);
-          data.pixelHomeAssets = undefined as any;
+          data.pixelHomeAssets = undefined;
       }, data.pixelHomeAssets?.length || 0);
       await runSection('像素小屋布局', data.pixelHomeLayouts !== undefined, async () => {
           await clearAndAdd('pixel_home_layouts', data.pixelHomeLayouts, '像素小屋布局', false);
-          data.pixelHomeLayouts = undefined as any;
+          data.pixelHomeLayouts = undefined;
       }, data.pixelHomeLayouts?.length || 0);
 
       // 自定义 App：包和数据随整合 / 文字包整表恢复。图标是内嵌图片，整合包里被抽成 assets/*，
@@ -5791,18 +5791,18 @@ export const DB = {
               droppedCustomAppIds = droppedIds;
               await clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true);
           }
-          data.customApps = undefined as any;
+          data.customApps = undefined;
       }, data.customApps?.length || 0);
       await runSection('自定义 App 数据', !mediaOnly && data.customAppData !== undefined, async () => {
           const rows = await loaded(data.customAppData);
           await clearAndAdd(STORE_CUSTOM_APP_DATA, Array.isArray(rows) ? rows.filter(row => !droppedCustomAppIds.has(row?.appId)) : rows, '自定义 App 数据', false);
-          data.customAppData = undefined as any;
+          data.customAppData = undefined;
       }, data.customAppData?.length || 0);
       // 写入记录是文字，和 App 数据一样原样恢复；被丢掉的 App 的记录也不入库。
       await runSection('自定义 App 写入记录', !mediaOnly && data.customAppWrites !== undefined, async () => {
           const rows = await loaded(data.customAppWrites);
           await clearAndAdd(STORE_CUSTOM_APP_WRITES, Array.isArray(rows) ? rows.filter(row => !droppedCustomAppIds.has(row?.appId)) : rows, '自定义 App 写入记录', false);
-          data.customAppWrites = undefined as any;
+          data.customAppWrites = undefined;
       }, data.customAppWrites?.length || 0);
       await runSection('自定义 App 图标', data.customAppIcons !== undefined, async () => {
           const icons = (await loaded(data.customAppIcons) || []).filter(item => typeof item?.id === 'string' && typeof item.icon === 'string');
@@ -5815,7 +5815,7 @@ export const DB = {
                   .map(app => mergeRestoredCustomAppIcon(app, iconById.get(app.id)!));
               await putItems(STORE_CUSTOM_APPS, patched, '自定义 App 图标', false);
           }
-          data.customAppIcons = undefined as any;
+          data.customAppIcons = undefined;
       }, data.customAppIcons?.length || 0);
 
       const profile = mediaOnly ? data.userProfileMedia ?? data.userProfile : data.userProfile;
@@ -5836,7 +5836,7 @@ export const DB = {
                   store.put({ ...data.userProfile, id: 'me' });
               }
           });
-          data.userProfile = undefined as any;
+          data.userProfile = undefined;
           data.userProfileMedia = undefined;
       }, profile ? 1 : 0);
 
@@ -5857,8 +5857,8 @@ export const DB = {
                   store.put({ id: 'dollhouse_state', data: data.bankDollhouse });
               }
           });
-          data.bankState = undefined as any;
-          data.bankDollhouse = undefined as any;
+          data.bankState = undefined;
+          data.bankDollhouse = undefined;
       }, (data.bankState ? 1 : 0) + (data.bankDollhouse ? 1 : 0));
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       invalidateStoryTimelineRepair(db);
