@@ -77,10 +77,11 @@ async function addMemoriesToBox(box: EventBox, memoryIds: string[]): Promise<str
     return newIds;
 }
 
+// loadNode 必须显式传：事务里调用要传事务内的读法，默认另开事务的话会让调用方的事务提前提交。
 async function resolveBoxSummaryRangeFromDB(
     box: EventBox,
     summaryNode: MemoryNode,
-    loadNode: (id: string) => Promise<MemoryNode | undefined> = MemoryNodeDB.getById,
+    loadNode: (id: string) => Promise<MemoryNode | undefined>,
 ): Promise<MemoryDateRange | null> {
     if (summaryNode.summaryDateRange === null) return null;
     if (isValidMemoryDateRange(summaryNode.summaryDateRange)) {
@@ -118,7 +119,7 @@ async function mergeBoxes(boxes: EventBox[]): Promise<EventBox> {
     if (primary.summaryNodeId) {
         const primarySum = await MemoryNodeDB.getById(primary.summaryNodeId);
         if (primarySum && primarySum.summaryDateRange === undefined) {
-            primarySum.summaryDateRange = await resolveBoxSummaryRangeFromDB(primary, primarySum);
+            primarySum.summaryDateRange = await resolveBoxSummaryRangeFromDB(primary, primarySum, MemoryNodeDB.getById);
             await MemoryNodeDB.save(primarySum);
         }
     }
@@ -128,7 +129,7 @@ async function mergeBoxes(boxes: EventBox[]): Promise<EventBox> {
         if (other.summaryNodeId) {
             const sumNode = await MemoryNodeDB.getById(other.summaryNodeId);
             if (sumNode) {
-                const summaryRange = await resolveBoxSummaryRangeFromDB(other, sumNode);
+                const summaryRange = await resolveBoxSummaryRangeFromDB(other, sumNode, MemoryNodeDB.getById);
                 sumNode.isBoxSummary = false;
                 sumNode.archived = false;
                 sumNode.eventBoxId = primary.id;
@@ -419,7 +420,7 @@ export async function reviveArchivedMemory(memoryId: string): Promise<void> {
             if (box.summaryNodeId && box.archivedMemoryIds.includes(memoryId)) {
                 const sumNode = await MemoryNodeDB.getById(box.summaryNodeId);
                 if (sumNode && sumNode.summaryDateRange === undefined) {
-                    sumNode.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, sumNode);
+                    sumNode.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, sumNode, MemoryNodeDB.getById);
                     await MemoryNodeDB.save(sumNode);
                 }
             }
