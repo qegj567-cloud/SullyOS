@@ -83,6 +83,9 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                         // 量内容真实高度并把 iframe 调成等高，避免内部滚动。
                         // 上限放宽到 2400，足够长卡片完整展开；真正超长的才会兜底滚动。
                         const fit = () => {
+                            // 量的时候 iframe 会瞬间变矮：先把外层撑在当前高度，聊天列表的总高度不变，滚动位置不受测量影响
+                            const wrap = f.parentElement;
+                            if (wrap) wrap.style.minHeight = wrap.offsetHeight + 'px';
                             try {
                                 const root = doc.documentElement;
                                 const body = doc.body;
@@ -100,7 +103,9 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                                 f.style.height = h + 'px';
                                 // 超过上限的才恢复滚动
                                 if (root && natural + 4 > 2400) root.style.overflowY = '';
-                            } catch { /* 同源读不到时静默 */ }
+                            } catch { /* 同源读不到时静默 */ } finally {
+                                if (wrap) wrap.style.minHeight = '';
+                            }
                         };
                         fit();
                         // 交互卡片（:checked 展开 / 折叠）、动画、字体晚到都会改变高度，
