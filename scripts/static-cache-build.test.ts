@@ -37,7 +37,8 @@ describe('offline shell entry selection', () => {
     const bundle: Rollup.OutputBundle = {
       'main.js': chunk('main', ['shared.js'], ['desktop.css'], true),
       'shared.js': chunk('shared'),
-      'Launcher.js': chunk('Launcher', ['shared.js']),
+      'TamagotchiHome.js': chunk('TamagotchiHome', ['shared.js']),
+      'privacy-policy.js': chunk('privacy-policy'),
       'Settings.js': chunk('Settings', ['shared.js'], ['settings.css']),
       'wardrobe.js': chunk('wardrobe', ['HairEditor.js', 'three.js'], ['wardrobe.css'], true),
       'HairEditor.js': chunk('HairEditor', ['three.js']),
@@ -45,7 +46,7 @@ describe('offline shell entry selection', () => {
       'ChatApp.js': chunk('ChatApp'),
     };
     expect(new Set(collectShellChunks(bundle))).toEqual(new Set([
-      'main.js', 'shared.js', 'desktop.css', 'Launcher.js', 'Settings.js', 'settings.css',
+      'main.js', 'shared.js', 'desktop.css', 'TamagotchiHome.js', 'privacy-policy.js', 'Settings.js', 'settings.css',
     ]));
   });
 });

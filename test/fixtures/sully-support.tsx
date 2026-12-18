@@ -8,7 +8,8 @@ import { AppID } from '../../types';
 import { appShortcutLaunch } from '../../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../../utils/sullyIdentity';
 import { handleLocalBack } from '../../utils/localBackHandlers';
-import { UpdateNotificationController, shouldShowUpdateNotification } from '../../components/UpdateNotificationEvent';
+import { UpdateNotificationController } from '../../components/UpdateNotificationEvent';
+import { shouldShowUpdateNotification } from '../../utils/updateNoticeQueue';
 import { requestSettingsFocus } from '../../utils/settingsNavigation';
 
 Object.assign(window, { sullySupportBack: handleLocalBack });

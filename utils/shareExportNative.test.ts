@@ -120,4 +120,14 @@ describe('native binary share files', () => {
         await expect(shareOrDownloadBlob({ blob: new Blob(['png']), fileName: '分享.png' })).rejects.toThrow('disk full');
         expect(mocks.share).not.toHaveBeenCalled();
     });
+    it('调用方声明自己提示失败时，分享出错只记警告、照常抛给调用方；没声明的照旧进「查看报错」', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mocks.write.mockRejectedValue(new Error('disk full'));
+        await expect(shareOrDownloadBlob({ blob: new Blob(['png']), fileName: '分享.png', handlesFailure: true })).rejects.toThrow('disk full');
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith('Native Blob Share Error', expect.any(Error));
+        await expect(shareOrDownloadBlob({ blob: new Blob(['png']), fileName: '分享.png' })).rejects.toThrow('disk full');
+        expect(error).toHaveBeenCalledWith('Native Blob Share Error', expect.any(Error));
+    });
 });

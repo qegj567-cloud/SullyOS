@@ -327,10 +327,13 @@ const DateSession: React.FC<DateSessionProps> = ({
     const dateVoiceGenerationRef = useRef(0);
     const dateStreamUrls = useRef(new Set<string>());
     const stopDateStream = () => { dateVoiceGenerationRef.current += 1; streamingVoice.stop(); };
+    // 非流式合成每次都新建一个 blob: 地址存进缓存，只有这里会用它；不回收的话每次见面都留着整段音频
+    const revokeOwnedVoiceUrl = (url: string) => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); };
     useEffect(() => () => {
         dateVoiceGenerationRef.current += 1;
         dateStreamUrls.current.forEach(url => URL.revokeObjectURL(url));
         dateStreamUrls.current.clear();
+        Object.values(voiceCacheRef.current).forEach(speech => revokeOwnedVoiceUrl(speech.url));
         voiceCacheRef.current = {};
     }, [char.id]);
     useEffect(() => {
@@ -383,6 +386,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     }) : [], [isNovelMode, historyMessages, sarTruthMessageIds, observeEnabled, char.dateObserve?.custom, char.id, voiceLang, preserveAudioTags]);
     const speakDateText = async (text: string, emotion?: string, streamId?: string): Promise<DateSpeechResult | null> => {
         const generation = dateVoiceGenerationRef.current;
+        const voiceCache = voiceCacheRef.current;
         const cacheKey = speechCacheKey(text, emotion);
         try {
             const cached = voiceCacheRef.current[cacheKey];
@@ -413,6 +417,11 @@ const DateSession: React.FC<DateSessionProps> = ({
                 groupId: apiConfig.minimaxGroupId || undefined,
                 emotion,
             });
+            // 合成期间已经卸载或换了角色：缓存已清空回收，这条不再存进去
+            if (voiceCache !== voiceCacheRef.current) {
+                revokeOwnedVoiceUrl(url);
+                return null;
+            }
             return voiceCacheRef.current[cacheKey] = {
                 url,
                 spokenText: stripTtsMarkupForDisplay(ttsText, apiConfig),

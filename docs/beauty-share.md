@@ -131,7 +131,7 @@ R2 与 D1 没有跨服务事务。一般写入失败会立即清理对象并归�
 
 ### 聊天装扮公告与首次引导
 
-- `DecorationUpdatePopup` 接入全局更新提醒队列，确认后写入 `sullyos_chat_wardrobe_update_v2_seen`，本轮退出提醒队列，避免紧接着叠加旧公告。旧 ChatDecorationAnnouncement 不再在 Chat/Appearance 挂载。
+- `DecorationUpdatePopup` 接入全局更新提醒队列，确认后写入 `sullyos_chat_wardrobe_update_v2_seen`，本轮退出提醒队列，避免紧接着叠加旧公告。
 - 聊天装扮首次打开独立检查 `sullyos_chat_wardrobe_guide_v2_done`。按收藏区 → 右上角我的 → 当前角色搭配 → 返回 → 导入 → 分享引导真实页面，点击对应按钮才进入下一阶段；可跳过，可从收藏页底部重看。
 - 完成或跳过才标记引导已读，中途退出下次重新介绍。公告的已读不跳过引导；已有整机首次使用引导或原生对话框时暂不显示，避免相互遮挡。
 

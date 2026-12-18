@@ -6,7 +6,7 @@ import HomelyMusic from '../apps/room3d/HomelyMusic';
 import {AppID} from '../types';
 import type {HomeEditor} from '../apps/room3d/editor';
 const m=vi.hoisted(()=>({music:{current:null as any,playing:false,loadingSong:false,progress:0,duration:60,queue:[] as any[],togglePlay:vi.fn(),nextSong:vi.fn()},openApp:vi.fn(),motion:vi.fn()}));
-vi.mock('../context/MusicContext',()=>({useMusic:()=>m.music}));
+vi.mock('../context/MusicContext',()=>({useMusic:()=>m.music,useMusicProgress:()=>({progress:m.music.progress,activeLyricIdx:-1})}));
 vi.mock('../context/OSContext',()=>({useOS:()=>({openApp:m.openApp})}));
 vi.mock('../components/os/TokenImg',()=>({default:()=>null}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;

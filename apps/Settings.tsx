@@ -35,6 +35,7 @@ import { buildModelPickerView } from '../utils/modelPickerView';
 import { useFirstUseGuideStep } from '../utils/firstUseGuide';
 import React, { useState, useRef, useEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
 import { useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
@@ -628,7 +629,6 @@ const Settings: React.FC = () => {
       theme, updateTheme, resetAppearance,
       exportSystem, importSystem, addToast, showError, resetSystem, updateCharacter,
       apiPresets, addApiPreset, updateApiPreset, removeApiPreset,
-      sysOperation, // Get progress state
       realtimeConfig, updateRealtimeConfig, // 实时感知配置
       // 改工具凭据时要连云端提示词一起刷（见 syncAmsgToolConfigAndPrompts）
       characters, characterGroups, groups, userProfile,
@@ -636,6 +636,7 @@ const Settings: React.FC = () => {
       cloudBackupToWebDAV, cloudRestoreFromWebDAV, listCloudBackups,
       openApp,
   } = useOS();
+  const sysOperation = useOSStatus(s => s.sysOperation);
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   
   const [localKey, setLocalKey] = useState(apiConfig.apiKey);
@@ -742,6 +743,8 @@ const Settings: React.FC = () => {
   const [showVisionModelModal, setShowVisionModelModal] = useState(false);
   const [visionModelFilter, setVisionModelFilter] = useState('');
   const [showExportModal, setShowExportModal] = useState(false); // Used for completion now
+  // 网页先开弹窗再拉分享面板；面板里取消后弹窗改成未保存的样子，只留手动下载链接补救。
+  const [exportSaveCancelled, setExportSaveCancelled] = useState(false);
   const [rescueOptions, setRescueOptions] = useState<RescueExportOptions | null>(null);
   const [exportController, setExportController] = useState<AbortController | null>(null);
   const [exportMissingAssets, setExportMissingAssets] = useState<BackupMissingAsset[]>([]);
@@ -1780,13 +1783,16 @@ const Settings: React.FC = () => {
               recordManualBackupRef.current = recordBackupOnce;
               setDownloadUrl(url);
               setDownloadFileName(fileName);
+              setExportSaveCancelled(false);
               setShowExportModal(true);
           }
           try {
               const result = await shareOrDownloadBlob({
                   blob, fileName, shareTitle: 'Sully Backup', nativeChunked: true, systemBackup: true,
               });
-              if (result !== 'cancelled') recordBackupOnce();
+              // 原生壳的系统备份取消也报已交出，走到这里的取消只来自网页分享面板，能确定没保存下来。
+              if (result === 'cancelled') setExportSaveCancelled(true);
+              else recordBackupOnce();
           } finally {
               if (Capacitor.isNativePlatform()) await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }
@@ -1893,9 +1899,12 @@ const Settings: React.FC = () => {
           downloadUrlRef.current = url;
           setDownloadUrl(url);
           setDownloadFileName(fileName);
+          setExportSaveCancelled(false);
           setShowExportModal(true);
       }
-      await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true });
+      const result = await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true });
+      if (result === 'cancelled') setExportSaveCancelled(true);
+      return result;
   };
 
   const handleAvatarModelExport = async () => {
@@ -1905,8 +1914,10 @@ const Settings: React.FC = () => {
       try {
           const blob = await createAvatarModelBackup(setAvatarModelBackupProgress);
           const fileName = `Sully_Models_${new Date().toISOString().slice(0, 10)}_${Date.now()}.zip`;
-          await deliverStandaloneBackup(blob, fileName, 'Sully 模型备份');
-          addToast(`模型备份已生成（${formatBackupBytes(blob.size)}）`, 'success');
+          // 取消时弹窗已经说了「备份保存中断」，不再弹一条相反的成功提示
+          if (await deliverStandaloneBackup(blob, fileName, 'Sully 模型备份') !== 'cancelled') {
+              addToast(`模型备份已生成（${formatBackupBytes(blob.size)}）`, 'success');
+          }
       } catch (error: any) {
           const details = errorDetails(error);
           showError('模型备份导出失败', details);
@@ -3833,12 +3844,18 @@ const Settings: React.FC = () => {
           </div>
       }>
           <div className="space-y-4 text-center py-4">
-              <div className="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-              </div>
-              <p className="text-sm font-bold text-slate-700">备份文件已生成！</p>
+              {exportSaveCancelled ? (
+                  <div className="w-16 h-16 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" /></svg>
+                  </div>
+              ) : (
+                  <div className="w-16 h-16 bg-green-100 text-green-500 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                  </div>
+              )}
+              <p className="text-sm font-bold text-slate-700">{exportSaveCancelled ? '备份保存中断' : '备份文件已生成！'}</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
-              <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>
+              {!exportSaveCancelled && <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>}
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={() => recordManualBackupRef.current?.()} className="text-primary text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>

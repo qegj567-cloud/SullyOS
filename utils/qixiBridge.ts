@@ -52,7 +52,7 @@ const makeMagpie = (
     };
 };
 
-export function createQixiBridgeFallback(memoryBundle: QixiMemoryBundle, userName = 'User'): QixiBridgeBundle {
+export function createQixiBridgeFallback(memoryBundle: QixiMemoryBundle, userName = '对方'): QixiBridgeBundle {
     const usable = memoryBundle.evidence.slice(0, 8);
     const userEvidence = usable.filter((_, index) => index % 2 === 0);
     const charEvidence = usable.filter((_, index) => index % 2 === 1);
@@ -97,7 +97,7 @@ export function normalizeQixiBridgeBundle(
     return createQixiBridgeFallback(memoryBundle, userName);
 }
 
-export function parseQixiBridge(raw: string, _memoryBundle: QixiMemoryBundle, userName = 'User'): QixiBridgeBundle | null {
+export function parseQixiBridge(raw: string, _memoryBundle: QixiMemoryBundle, userName = '对方'): QixiBridgeBundle | null {
     const parsed = parseQixiJsonObject(raw, ['userMagpies', 'charMagpies']);
     if (!parsed) return null;
     const asList = (value: unknown): any[] => Array.isArray(value)

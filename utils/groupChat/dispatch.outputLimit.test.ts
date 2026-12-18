@@ -40,6 +40,17 @@ describe('群聊：回复被截断的标记', () => {
         expect(update.mock.calls.map(([id]) => id)).toEqual([2]);
     });
 
+    it('标记写不进去不打断这一轮，只记警告', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(DB, 'saveMessage').mockImplementation(async () => 1 as any);
+        vi.spyOn(DB, 'updateMessageMetadata').mockRejectedValue(new Error('磁盘已满'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const pending = dispatchMemberActions([{ charId: 'a', content: '说到一半' }], { ...ctx, outputLimitTruncated: true });
+        await vi.runAllTimersAsync();
+        await expect(pending).resolves.toBeUndefined();
+        expect(warn).toHaveBeenCalledWith('[GroupChat] 「被截断」标记写入失败', expect.objectContaining({ error: expect.any(Error) }));
+    });
+
     it('没被截断的不标', async () => {
         const update = await run([{ charId: 'a', content: '完整的一句' }], {});
         expect(update).not.toHaveBeenCalled();

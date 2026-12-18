@@ -28,7 +28,7 @@ export interface CallPalacePostFlowInput {
     memoryPalaceConfig?: { embedding?: any; lightLLM?: any } | null;
     apiConfig: { baseUrl?: string; apiKey?: string; model?: string };
     userName?: string;
-    updateCharacter: (id: string, patch: Partial<CharacterProfile>) => void;
+    updateCharacter: (id: string, patch: Partial<CharacterProfile>) => void | Promise<void>;
     onStatus?: (text: string) => void;
 }
 
@@ -69,7 +69,7 @@ export async function runCallMemoryPalacePostFlow(input: CallPalacePostFlowInput
             const hwm = getMemoryPalaceHighWaterMark(input.char.id);
             const curHide = ((liveAfter as any).hideBeforeMessageId as number) || 0;
             if (hwm > curHide) (patch as any).hideBeforeMessageId = hwm;
-            if (Object.keys(patch).length > 0) input.updateCharacter(input.char.id, patch);
+            if (Object.keys(patch).length > 0) await input.updateCharacter(input.char.id, patch);
         } catch (e: any) {
             console.warn(`📚 [CallApp AutoArchive] 失败（不影响 palace）: ${e?.message || e}`);
         }

@@ -12,7 +12,7 @@
 - 和网页版、安卓包同一分支、同一套源码。平台差异靠构建时变量和运行时平台判断处理，不另开分支。
 - 打包命令是 `pnpm build:ios`：下载 Live2D 核心库、以 `VITE_NATIVE_TARGET=ios` 构建网页部分、同步进 `ios/` 工程，之后在 Xcode 里签名归档。这个变量同时关掉安卓专用的原生推送通道和 APK 自更新。
 - 代码里用 [`utils/iosPackage.ts`](../utils/iosPackage.ts) 的 `packageHas(功能名)` 判断这份构建带不带某个功能。判断放在「功能是否生效」处：从网页版导入的备份可能带着已开启的配置，在 iOS 包里同样不生效，数据原样保留。
-- iOS 包从 dev / master 构建。安卓「同包内置 canary」那套构建变量（`SULLY_ANDROID_DUAL_CHANNEL`）不用于 iOS：审核后可切换到另一套前端属于审核指南 2.3.1 / 2.5.2 禁止的隐藏功能。
+- iOS 包从 dev / master 构建，不从安卓「同包内置 canary」的分支打包（那套构建不在 dev / master 上）：审核后可切换到另一套前端属于审核指南 2.3.1 / 2.5.2 禁止的隐藏功能。
 - `ios/` 原生工程提交进仓库。Xcode 工程不含签名证书，原生改动需要有记录。
 - 只支持 iPhone（Xcode 的 `TARGETED_DEVICE_FAMILY` 为 `1`，主 App 和通知服务扩展一致）。界面按手机竖屏设计，没有在 iPad 上验证过；声明支持 iPad 时审核可能拿 iPad 测。iPad 上仍能以 iPhone 兼容模式安装运行。适配 iPad 的计划见 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
 - 图标用 `assets/icon.png` 的粉色水母，缩成 1024 并去掉透明通道；启动图是米白底、水母居中。两者替换了 Capacitor 生成工程时自带的蓝色十字，`utils/iosPackageShell.test.ts` 防止换回默认图。

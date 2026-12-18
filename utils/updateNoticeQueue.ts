@@ -1,0 +1,39 @@
+import { packageHas } from './iosPackage';
+import { RELEASE_CHANNEL } from './releaseChannel';
+import { AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+
+/**
+ * 启动公告队列的顺序和已读判断。启动时要同步判断有没有公告，弹窗本身
+ * （components/UpdateNotificationEvent.tsx）带图片和样式，等真要弹时才加载，所以两者分开放。
+ * Only current announcements are eligible, even on a fresh installation.
+ */
+export const UPDATE_QUEUE_KEYS: readonly string[] = [
+    // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
+    ...(packageHas('tipping') ? [SULLY_SUPPORT_NOTICE_KEY] : []),
+    ...(RELEASE_CHANNEL === 'stable' ? [PET_UPDATE_KEY] : []),
+    GAME_NIGHT_UPDATE_KEY,
+    HELP_STICKERS_UPDATE_KEY,
+    AMSG_RECENT_UPDATE_KEY,
+];
+
+/** storage 读不出来时当成看过：宁可少弹一次，也别每次开机都糊用户一脸。 */
+export const isUpdateSeen = (key: string): boolean => {
+    try {
+        return !!localStorage.getItem(key);
+    } catch {
+        return true;
+    }
+};
+
+export const shouldShowUpdateNotification = (): boolean => UPDATE_QUEUE_KEYS.some(key => !isUpdateSeen(key));
+
+/**
+ * 新装设备首次确认使用说明时调用：版本公告是给老用户看的更新说明，新用户不弹。
+ * 月度信（打赏报告与感谢名单）不是更新说明，新用户也照常收到，所以不记已读。
+ */
+export const markUpdateNotificationsSeen = (): void => {
+    for (const key of UPDATE_QUEUE_KEYS) {
+        if (key === SULLY_SUPPORT_NOTICE_KEY) continue;
+        try { localStorage.setItem(key, '1'); } catch { /* 写不进去最多多弹一次 */ }
+    }
+};

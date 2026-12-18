@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {BLANK_SCALE,createBlankBody} from '../../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../../apps/room3d/chibi/blankRig';
 import {dressHoodie} from '../../apps/room3d/chibi/hoodieClothes';
-import {createWardrobePose,createWardrobeEntrance} from '../../experiments/chibi/wardrobePose';
+import {createWardrobePose,createWardrobeEntrance} from '../../test/fixtures/legacyWardrobePose';
 class Reader{result:unknown;onloadend?:()=>void;readAsArrayBuffer(b:Blob){void b.arrayBuffer().then(v=>{this.result=v;this.onloadend?.();});}}
 (globalThis as unknown as {FileReader:unknown}).FileReader=Reader;
 mkdirSync('output/wardrobe-pose',{recursive:true});

@@ -2,7 +2,7 @@
 // 纯函数，设计见 docs/group-chat.md「轮询模式」。
 import type { GroupNpc, Message } from '../../types';
 import { splitInlineThinking } from '../assistantThinking';
-import { isOutputLimitError } from '../outputLimit';
+import { isOutputLimitError, outputLimitIncompleteMessage, outputLimitShortMessage, outputLimitTruncatedNote } from '../outputLimit';
 import { describeRevisionBubble } from '../chatRerollPrompt';
 import { extractPacketCommands } from './redpacket';
 
@@ -586,4 +586,22 @@ export function roundFailureTone(error: unknown): 'soft' | 'explicit' {
     if (error instanceof GroupConfigError || (error as { groupConfig?: boolean })?.groupConfig || isOutputLimitError(error)) return 'explicit';
     const status = Number((error as { httpStatus?: number })?.httpStatus) || Number(String((error as Error)?.message ?? '').match(/API Error (\d{3})/)?.[1]) || 0;
     return status >= 400 && status < 500 && status !== 408 ? 'explicit' : 'soft';
+}
+
+/**
+ * 失败原因放进提示条的那半句。输出上限分两种说：回复写到一半被截断（编排解析不出来时抛的就是这种）说截断，
+ * 一个字没写出来说没写出回复。
+ */
+export function describeRoundError(error: unknown): string {
+    if (isOutputLimitError(error)) {
+        return error.message.includes(outputLimitTruncatedNote())
+            ? outputLimitIncompleteMessage(error.fixedLimit)
+            : outputLimitShortMessage(error.fixedLimit);
+    }
+    return String((error as Error)?.message || error);
+}
+
+/** 一轮只弹一条提示，几段用「；」接起来；每段末尾自带的句号去掉，免得接成「。；」。 */
+export function joinRoundNotices(parts: string[]): string {
+    return parts.map(part => part.replace(/[。；;\s]+$/u, '')).filter(Boolean).join('；');
 }

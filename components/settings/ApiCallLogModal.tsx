@@ -27,6 +27,8 @@ import { outputLimitTruncatedNote } from '../../utils/outputLimit';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
+const EMPTY_SUMMARY = { count: 0, totalTokens: 0, promptTokens: 0, completionTokens: 0, modelMismatch: false };
+
 interface ApiCallLogModalProps {
     isOpen: boolean;
     embedded?: boolean;
@@ -56,14 +58,17 @@ function LogFrame({ embedded, children, footer, ...props }: React.ComponentProps
 
 const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embedded = false }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const [entries, setEntries] = useState<ApiCallLogEntry[]>([]);
+    // 合计针对全部记录，只读索引键；列表只读当前这一页的 5 行
+    const [summary, setSummary] = useState(EMPTY_SUMMARY);
+    const [pageEntries, setPageEntries] = useState<ApiCallLogEntry[]>([]);
+    // 合计和列表分两次读：第一页到手前继续显示「加载中」，免得先出现「共 n 条」配一张空列表
+    const [firstPageLoaded, setFirstPageLoaded] = useState(false);
     const [loading, setLoading] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
     const [detailEntry, setDetailEntry] = useState<ApiCallLogEntry | null>(null);
     const [page, setPage] = useState(0);
-    const pageCount = Math.max(1, Math.ceil(entries.length / 5));
+    const pageCount = Math.max(1, Math.ceil(summary.count / 5));
     const currentPage = Math.min(page, pageCount - 1);
-    const pageEntries = entries.slice(currentPage * 5, currentPage * 5 + 5);
     const [capture, setCapture] = useState<ApiRequestCapture | null>(null);
     const [captureArmed, setCaptureArmedState] = useState(() => isApiRequestCaptureArmed());
 
@@ -71,23 +76,19 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
         setLoading(true);
         try {
             const [data, savedCapture] = await Promise.all([
-                DB.getApiCallLog(),
+                DB.getApiCallLogSummary(),
                 DB.getApiRequestCapture(),
             ]);
-            // DB 里已按新→旧 unshift，这里再兜底排一次序
-            data.sort((a: ApiCallLogEntry, b: ApiCallLogEntry) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
-            setEntries(data);
+            setSummary(data);
             setCapture(savedCapture);
             setCaptureArmedState(isApiRequestCaptureArmed());
-            // 这一批记录里只要有一条「实际后端」跟请求的模型对不上，就记一次。
+            // 这一批记录里只要有一条「实际后端」跟请求的模型对不上，就记一次（判定在写入时算好放在摘要里）。
             // 只记「出现过」这件事，模型名一个字都不带出去。
-            if (data.some((e: ApiCallLogEntry) =>
-                !!e.backendModel && e.backendModel !== e.model && !isSameCoreModel(e.model, e.backendModel)
-            )) {
+            if (data.modelMismatch) {
                 trackEvent('记录里出现模型不符警告');
             }
         } catch {
-            setEntries([]);
+            setSummary(EMPTY_SUMMARY);
         } finally {
             setLoading(false);
         }
@@ -96,6 +97,17 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
     useEffect(() => {
         if (isOpen) load();
     }, [isOpen, load]);
+
+    useEffect(() => {
+        if (!isOpen) { setFirstPageLoaded(false); return; }
+        if (summary.count === 0) { setPageEntries([]); return; }
+        let stale = false;
+        DB.getApiCallLog(currentPage * 5, 5)
+            .then(rows => { if (!stale) setPageEntries(rows); })
+            .catch(() => { if (!stale) setPageEntries([]); })
+            .finally(() => { if (!stale) setFirstPageLoaded(true); });
+        return () => { stale = true; };
+    }, [isOpen, summary, currentPage]);
 
     useEffect(() => {
         const handleCaptureChange = async (event: Event) => {
@@ -117,7 +129,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
         });
         if (!ok) return;
         await DB.clearApiCallLog();
-        setEntries([]);
+        setSummary(EMPTY_SUMMARY);
         setPage(0); setDetailEntry(null);
     }, [requestConfirm]);
 
@@ -155,7 +167,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     </button>}
                     <button
                         onClick={handleClear}
-                        disabled={entries.length === 0}
+                        disabled={summary.count === 0}
                         className="px-5 py-3 bg-rose-50 text-rose-500 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-40"
                     >
                         清空
@@ -227,16 +239,14 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                 onClear={handleCaptureClear}
             />
 
-            {entries.length > 0 && (() => {
-                const totalTok = entries.reduce((s, e) => s + (e.totalTokens ?? 0), 0);
-                const promptTok = entries.reduce((s, e) => s + (e.promptTokens ?? 0), 0);
-                const compTok = entries.reduce((s, e) => s + (e.completionTokens ?? 0), 0);
+            {summary.count > 0 && (() => {
+                const { totalTokens: totalTok, promptTokens: promptTok, completionTokens: compTok } = summary;
                 const fmt = (n: number) => n.toLocaleString('en-US');
                 return (
                     <div className="mb-3 rounded-2xl bg-primary/5 border border-primary/15 px-4 py-3 flex items-center justify-around text-center">
                         <div>
                             <div className="text-[10px] text-slate-400">调用次数</div>
-                            <div className="text-sm font-bold text-slate-600">{entries.length}</div>
+                            <div className="text-sm font-bold text-slate-600">{summary.count}</div>
                         </div>
                         <div className="w-px h-7 bg-slate-200" />
                         <div>
@@ -252,9 +262,9 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                 );
             })()}
 
-            {loading ? (
+            {loading || (summary.count > 0 && !firstPageLoaded) ? (
                 <div className="py-10 text-center text-sm text-slate-400">加载中…</div>
-            ) : entries.length === 0 ? (
+            ) : summary.count === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-400">
                     暂无调用记录。<br />
                     <span className="text-[11px]">{IS_IOS_PACKAGE ? '和角色聊几句，这里就会有数据了。' : '和角色聊几句、让它刷下小红书，这里就会有数据了。'}</span>
@@ -357,7 +367,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                 </div>
                 <nav className="api-log-pagination" aria-label="调用记录分页">
                     <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</button>
-                    <span role="status" aria-atomic="true">{currentPage + 1} / {pageCount} 页 · 共 {entries.length} 条</span>
+                    <span role="status" aria-atomic="true">{currentPage + 1} / {pageCount} 页 · 共 {summary.count} 条</span>
                     <button type="button" disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>下一页</button>
                 </nav>
                 </>

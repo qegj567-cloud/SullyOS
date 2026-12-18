@@ -94,10 +94,19 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  */
 const catalogEntry = (extra = '') => `json_object(
             'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
-            'description', description, 'zipBytes', zip_bytes, 'approvedAt', approved_at,
+            'description', ${effectiveDescription('entry')}, 'zipBytes', zip_bytes, 'approvedAt', approved_at,
             'screenshots', json((SELECT json_group_array(sha256) FROM (
                 SELECT sha256 FROM app_screenshots s
                 WHERE s.app_id = entry.app_id AND s.author_discord_id = entry.author_discord_id ORDER BY s.position)))${extra})`;
+
+/**
+ * 简介：作者在论坛帖子里改过、审核通过的（app_descriptions）优先，没有就用 manifest 里的。
+ * 按「App 标识 + 作者」取，和截图、同意展示同一个口径。alias 是 apps 行在这条查询里的别名。
+ */
+function effectiveDescription(alias: string): string {
+    return `COALESCE((SELECT d.description FROM app_descriptions d
+        WHERE d.app_id = ${alias}.app_id AND d.author_discord_id = ${alias}.author_discord_id), ${alias}.description)`;
+}
 
 const rebuildCatalog = (db: Database): Statement => db.prepare(`
     WITH listed AS (
@@ -276,6 +285,18 @@ function revokeReason(value: unknown): string {
     if (reason.length < 1 || reason.length > REVOKE_REASON_MAX_LENGTH) throw new BadRequest(`撤销原因要 1～${REVOKE_REASON_MAX_LENGTH} 字`);
     if (REASON_FORBIDDEN.test(reason)) throw new BadRequest('撤销原因里有控制字符');
     return reason;
+}
+
+const DESCRIPTION_MAX_LENGTH = 300;
+
+/** 作者改的简介：上限和 manifest 的简介相同（按字符数算），可以换行；规整方式同撤销原因。 */
+function descriptionOf(value: unknown): string {
+    if (typeof value !== 'string') throw new BadRequest('缺少简介');
+    const text = value.replace(BIDI_CONTROLS, '').trim();
+    const length = [...text].length;
+    if (length < 1 || length > DESCRIPTION_MAX_LENGTH) throw new BadRequest(`简介要 1～${DESCRIPTION_MAX_LENGTH} 字`);
+    if (REASON_FORBIDDEN.test(text)) throw new BadRequest('简介里有控制字符');
+    return text;
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -546,6 +567,10 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
                 codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags), crossed ? 1 : 0),
             ...(effectiveAuthor && shots.length > 0 ? replaceScreenshots(env.DB, manifest.id, effectiveAuthor, shots) : []),
+            // 第一次登记的新版本通过：简介回到新 manifest 写的那段，作者之前在帖子里改的作废（见 0005_descriptions.sql）。
+            // 撤销过的旧版本重新通过不算新版本，改过的简介留着
+            ...(effectiveAuthor && !previous ? [env.DB.prepare('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?')
+                .bind(manifest.id, effectiveAuthor)] : []),
             rebuildList(env.DB),
             rebuildCatalog(env.DB),
         ]);
@@ -766,6 +791,53 @@ async function handleSetFlags(request: Request, env: Env): Promise<Response> {
     });
 }
 
+// ─── 作者自己改截图、简介，删除 App ───
+
+/** 作者自己操作时的 App 标识和作者：机器人传来的 authorId 是用命令、点按钮的那个人。 */
+function ownerOf(body: Record<string, unknown>): { appId: string; authorId: string } {
+    if (typeof body.appId !== 'string' || !APP_ID.test(body.appId)) throw new BadRequest('appId 不合规');
+    return { appId: body.appId, authorId: discordId(body.authorId) };
+}
+
+interface LatestVersion {
+    fingerprint: string; name: string; version: string; author: string; description: string; status: string; content_flags: string;
+}
+
+/** 这个作者登记过的这个 App 的最新版本，简介按作者改过的算。 */
+const latestVersion = (env: Env, appId: string, authorId: string) => env.DB.prepare(`
+    SELECT fingerprint, name, version, author, ${effectiveDescription('apps')} AS description, status, content_flags FROM apps
+    WHERE app_id = ? AND author_discord_id = ? ORDER BY approved_at DESC, fingerprint LIMIT 1
+`).bind(appId, authorId).first<LatestVersion>();
+
+/** 改截图、简介的前提：这个人登记过这个标识（别人改不了），最新版本没被撤销。不满足时返回要回给机器人的响应。 */
+async function editableVersion(env: Env, appId: string, authorId: string, what: string): Promise<LatestVersion | Response> {
+    const latest = await latestVersion(env, appId, authorId);
+    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
+    if (latest.status !== 'reviewed') return json(409, { error: `这个 App 最新的版本审核已撤销，不能${what}` });
+    return latest;
+}
+
+/** 截图、简介生效后回给机器人的：最新版本和当前生效的简介、截图、标签、帖子，机器人按它重拼论坛首楼。 */
+async function editedAppInfo(env: Env, appId: string, authorId: string): Promise<Response> {
+    const latest = (await latestVersion(env, appId, authorId))!;
+    const post = await env.DB.prepare(`
+        SELECT post_url FROM apps WHERE app_id = ? AND author_discord_id = ? AND post_url IS NOT NULL ORDER BY approved_at DESC LIMIT 1
+    `).bind(appId, authorId).first<{ post_url: string }>();
+    return json(200, {
+        appId,
+        name: latest.name,
+        version: latest.version,
+        author: latest.author,
+        description: latest.description,
+        fingerprint: latest.fingerprint,
+        // 机器人重拼论坛首楼时要带上内容提示
+        contentFlags: parseFlags(latest.content_flags),
+        authorDiscordId: authorId,
+        postUrl: post?.post_url ?? null,
+        screenshots: await currentScreenshots(env, appId, authorId),
+    });
+}
+
 /**
  * 作者在送审之外单独更新截图：整组替换，归属取这个作者登记过的这个 App 的最新版本。
  * apply 为 false 只校验（机器人先校验，再把图贴进审核频道等人点通过）；为 true 才存 R2、写登记。
@@ -773,20 +845,14 @@ async function handleSetFlags(request: Request, env: Env): Promise<Response> {
  */
 async function handleScreenshots(request: Request, env: Env, deps: Deps): Promise<Response> {
     const body = await readJson(request);
-    if (typeof body.appId !== 'string' || !APP_ID.test(body.appId)) throw new BadRequest('appId 不合规');
-    const appId = body.appId;
-    const authorId = discordId(body.authorId);
+    const { appId, authorId } = ownerOf(body);
     const urls = screenshotUrls(body.screenshotUrls);
     if (urls.length === 0) throw new BadRequest('至少要一张截图');
     if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
     if (body.apply) discordId(body.reviewerId);
 
-    const latest = await env.DB.prepare(`
-        SELECT fingerprint, name, version, author, description, status, content_flags FROM apps WHERE app_id = ? AND author_discord_id = ?
-        ORDER BY approved_at DESC, fingerprint LIMIT 1
-    `).bind(appId, authorId).first<{ fingerprint: string; name: string; version: string; author: string; description: string; status: string; content_flags: string }>();
-    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
-    if (latest.status !== 'reviewed') return json(409, { error: '这个 App 最新的版本审核已撤销，不能更新截图' });
+    const latest = await editableVersion(env, appId, authorId, '更新截图');
+    if (latest instanceof Response) return latest;
 
     const shots = await fetchScreenshots(urls, deps);
     if (shots instanceof Response) return shots;
@@ -806,31 +872,98 @@ async function handleScreenshots(request: Request, env: Env, deps: Deps): Promis
         return json(500, { error: '登记失败，请重试' });
     }
     await pruneScreenshots(env, returnedHashes(results[0])).catch(() => undefined);
+    return editedAppInfo(env, appId, authorId);
+}
 
-    const post = await env.DB.prepare(`
-        SELECT post_url FROM apps WHERE app_id = ? AND author_discord_id = ? AND post_url IS NOT NULL ORDER BY approved_at DESC LIMIT 1
-    `).bind(appId, authorId).first<{ post_url: string }>();
+/**
+ * 作者在论坛帖子里改简介，和单独更新截图同一套：apply 为 false 只校验，回现在生效的简介给审核消息做新旧对照；
+ * 审核人点通过时 apply 为 true，写进 app_descriptions 并重拼目录。新版本通过时这一行删掉，见 0005_descriptions.sql。
+ */
+async function handleDescription(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const { appId, authorId } = ownerOf(body);
+    const description = descriptionOf(body.description);
+    if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
+    if (body.apply) discordId(body.reviewerId);
+
+    const latest = await editableVersion(env, appId, authorId, '改简介');
+    if (latest instanceof Response) return latest;
+    if (!body.apply) return json(200, { appId, name: latest.name, description: latest.description });
+
+    await env.DB.batch([
+        env.DB.prepare(`
+            INSERT INTO app_descriptions (app_id, author_discord_id, description, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (app_id, author_discord_id) DO UPDATE SET description = excluded.description, updated_at = excluded.updated_at
+        `).bind(appId, authorId, description, Date.now()),
+        rebuildCatalog(env.DB),
+    ]);
+    return editedAppInfo(env, appId, authorId);
+}
+
+const AUTHOR_DELETED_REASON = '作者已删除此应用';
+
+/**
+ * 作者删除自己的 App：这个作者名下这个标识所有还在过审状态的版本改成撤销（原因写「作者已删除此应用」，
+ * 装了的人打开时看到撤销提示，可以导出数据），同时删掉截图、同意展示和改过的简介，重拼名单和目录；
+ * 再删托管的包、图标和没人再用的截图。登记行留着（名字、版本、代码指纹），举报和查询还对得上。
+ * 之前已被审核人撤销的版本保留原来的撤销原因。删文件按这个 App 名下所有版本删，上次没删干净的再删一次就清掉。
+ */
+async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const { appId, authorId } = ownerOf(body);
+
+    const { results: versions } = await env.DB.prepare(`
+        SELECT fingerprint, name, post_url FROM apps WHERE app_id = ? AND author_discord_id = ? ORDER BY approved_at DESC, fingerprint
+    `).bind(appId, authorId).all<{ fingerprint: string; name: string; post_url: string | null }>();
+    if (versions.length === 0) return json(404, { error: '没有这个作者登记过的这个 App' });
+
+    const owned = (query: string) => env.DB.prepare(query).bind(appId, authorId);
+    const [updated, removedShots] = await env.DB.batch([
+        env.DB.prepare(`
+            UPDATE apps SET status = 'revoked', revoke_reason = ?, revoker_discord_id = ?, revoked_at = ?
+            WHERE app_id = ? AND author_discord_id = ? AND status = 'reviewed' RETURNING fingerprint
+        `).bind(AUTHOR_DELETED_REASON, authorId, Date.now(), appId, authorId),
+        owned('DELETE FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? RETURNING sha256'),
+        owned('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?'),
+        owned('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?'),
+        rebuildList(env.DB),
+        rebuildCatalog(env.DB),
+    ]);
+
+    const keys = versions.flatMap(row => [packageKey(row.fingerprint), iconKey(row.fingerprint)]);
+    let cleanupFailed = false;
+    try {
+        for (let i = 0; i < keys.length; i += 1000) await env.PACKAGES.delete(keys.slice(i, i + 1000));
+        await pruneScreenshots(env, returnedHashes(removedShots));
+    } catch {
+        cleanupFailed = true;
+    }
     return json(200, {
         appId,
-        name: latest.name,
-        version: latest.version,
-        author: latest.author,
-        description: latest.description,
-        fingerprint: latest.fingerprint,
-        // 机器人重拼论坛首楼时要带上内容提示
-        contentFlags: parseFlags(latest.content_flags),
-        authorDiscordId: authorId,
-        postUrl: post?.post_url ?? null,
-        screenshots: await currentScreenshots(env, appId, authorId),
+        name: versions[0].name,
+        count: (updated?.results ?? []).length,
+        // 这个 App 在论坛开过的帖子（两个论坛各可能有一个），机器人把它们的首楼换成删除说明
+        postUrls: [...new Set(versions.map(row => row.post_url).filter((url): url is string => url !== null))],
+        cleanupFailed,
     });
 }
 
+/** 按指纹、代码指纹或 app id 查（q），或者按论坛帖子地址查（post，作者在帖子里用命令时找是哪个 App）。 */
 async function handleLookup(url: URL, env: Env): Promise<Response> {
-    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-    // 指纹和代码 SHA-256 都是 64 位十六进制，app id 另有格式；别的一律不查
-    if (!FINGERPRINT_PATTERN.test(q) && !APP_ID.test(q)) throw new BadRequest('q 应是指纹、代码 SHA-256 或 app id');
+    const post = url.searchParams.get('post');
+    let where = 'fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1';
+    let arg: string;
+    if (post !== null) {
+        if (!POST_URL.test(post)) throw new BadRequest('post 应是 https://discord.com/channels/ 开头的帖子地址');
+        where = 'post_url = ?1';
+        arg = post;
+    } else {
+        arg = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+        // 指纹和代码 SHA-256 都是 64 位十六进制，app id 另有格式；别的一律不查
+        if (!FINGERPRINT_PATTERN.test(arg) && !APP_ID.test(arg)) throw new BadRequest('q 应是指纹、代码 SHA-256 或 app id');
+    }
     const { results } = await env.DB.prepare(`
-        SELECT fingerprint, app_id AS appId, name, version, author, description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
+        SELECT fingerprint, app_id AS appId, name, version, author, ${effectiveDescription('apps')} AS description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
                status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
@@ -838,9 +971,9 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                (SELECT json_group_array(sha256) FROM (
                    SELECT sha256 FROM app_screenshots s
                    WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
-        FROM apps WHERE fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1
+        FROM apps WHERE ${where}
         ORDER BY approved_at DESC LIMIT 20
-    `).bind(q).all<{ screenshots: string; contentFlags: string }>();
+    `).bind(arg).all<{ screenshots: string; contentFlags: string }>();
     // 子查询和 content_flags 出来的都是 JSON 文本
     return json(200, { results: results.map(row => ({
         ...row, contentFlags: parseFlags(row.contentFlags), screenshots: JSON.parse(row.screenshots) as string[],
@@ -862,6 +995,8 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/set-post': ['POST', () => handleSetPost(request, env)],
         '/admin/set-flags': ['POST', () => handleSetFlags(request, env)],
         '/admin/screenshots': ['POST', () => handleScreenshots(request, env, deps)],
+        '/admin/description': ['POST', () => handleDescription(request, env)],
+        '/admin/delete-app': ['POST', () => handleDeleteApp(request, env)],
         '/admin/lookup': ['GET', () => handleLookup(url, env)],
     };
     const route = routes[url.pathname];

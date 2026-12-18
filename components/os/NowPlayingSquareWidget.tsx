@@ -7,7 +7,7 @@ import React from 'react';
 import { isSpecialHome } from '../../utils/homeWidgetPage';
 import { Play, Pause, SkipBack, SkipForward } from '@phosphor-icons/react';
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
-import { useMusic } from '../../context/MusicContext';
+import { useMusic, useMusicProgress } from '../../context/MusicContext';
 import { AppID } from '../../types';
 import { useBlobRefUrl } from '../../utils/blobRef';
 import { parseColorLuminance } from '../../utils/blurPolicy';
@@ -21,7 +21,8 @@ const formatTime = (sec: number) => {
 
 const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentColor }) => {
   const { openApp, theme } = useOS();
-  const { current, playing, progress, duration, togglePlay, nextSong, prevSong } = useMusic();
+  const { current, playing, duration, togglePlay, nextSong, prevSong } = useMusic();
+  const { progress } = useMusicProgress();
   const acnh = theme.skin === 'animalcrossing'; // 动森：奶油卡片 + 薄荷进度
   const board = isSpecialHome(theme.skin);
   const paper = !board && !acnh && isPaperWallpaper(theme.wallpaper);

@@ -1,0 +1,45 @@
+name: 类型检查
+
+# 构建只经 Vite 转译、不做类型检查，类型错误要靠这一步在合并前拦下。
+# 只读检出、不写仓库，外部 fork 的 PR 也照常跑。
+on:
+  pull_request:
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.d.mts'
+      - 'tsconfig*.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/typecheck.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    name: 产品代码类型检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: 安装 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm typecheck

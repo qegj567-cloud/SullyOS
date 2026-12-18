@@ -23,7 +23,7 @@ import {
     EVENT_BOX_SUMMARY_TARGET_MAX_CHARS,
     EVENT_BOX_SUMMARY_HARD_MAX_CHARS,
 } from './types';
-import { EventBoxDB, MemoryNodeDB } from './db';
+import { EventBoxDB, MemoryCommitConflictError, MemoryNodeDB } from './db';
 import type { LightLLMConfig } from './pipeline';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
@@ -368,12 +368,9 @@ async function compressEventBox(
     if (liveNodes.length === 0) return false;
     liveNodes.sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
 
-    // 2. 加载旧 summary 内容（如有）
-    let oldSummaryContent: string | null = null;
-    if (box.summaryNodeId) {
-        const old = await MemoryNodeDB.getById(box.summaryNodeId);
-        if (old) oldSummaryContent = old.content;
-    }
+    // 2. 加载旧 summary（如有）。它也是这次整合的原料，提交时要核对它没被改
+    const previousSummary = box.summaryNodeId ? await MemoryNodeDB.getById(box.summaryNodeId) : undefined;
+    const oldSummaryContent = previousSummary?.content ?? null;
 
     console.log(`🗜️ [Compression] 开始压缩 ${box.id} "${box.name}"（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
 
@@ -384,7 +381,7 @@ async function compressEventBox(
         return false;
     }
 
-    // 4. 创建或更新 summary 节点
+    // 4. 创建或更新 summary 节点（box 是开始时读到的快照，提交时拿来比对，这里不改它）
     const now = Date.now();
     const liveIds = box.liveMemoryIds.slice();
     const liveRange = computeNodesDateRange(liveNodes);
@@ -401,87 +398,69 @@ async function compressEventBox(
         id => postArchiveMap.get(id),
     );
     let summaryNode: MemoryNode;
-    if (box.summaryNodeId) {
-        const existing = await MemoryNodeDB.getById(box.summaryNodeId);
-        if (existing) {
-            const oldRange = existing.summaryDateRange === null
-                ? null
-                : isValidMemoryDateRange(existing.summaryDateRange)
-                    ? normalizeMemoryDateRange(existing.summaryDateRange)
-                    : computeBoxArchivedDateRange(box, id => archivedNodeMap.get(id));
-            const combinedRange = mergeDateRanges(oldRange, liveRange);
-            existing.content = result.content;
-            existing.room = result.room;
-            existing.importance = result.importance;
-            existing.mood = result.mood;
-            existing.tags = result.tags;
-            existing.lastAccessedAt = now;
-            existing.embedded = false;  // 重新向量化
-            existing.eventBoxId = box.id;
-            existing.isBoxSummary = true;
-            existing.archived = false;
-            existing.origin = 'system';
-            // 归档成员完整且与合并区间一致时保持动态推导（方便后续改日期自动同步），否则显式固化。
-            if (combinedRange && isSameDateRange(combinedRange, dynamicAfterRange)) {
-                delete existing.summaryDateRange;
-            } else {
-                existing.summaryDateRange = combinedRange;
-            }
-            summaryNode = existing;
+    const existing = previousSummary;
+    if (existing) {
+        const oldRange = existing.summaryDateRange === null
+            ? null
+            : isValidMemoryDateRange(existing.summaryDateRange)
+                ? normalizeMemoryDateRange(existing.summaryDateRange)
+                : computeBoxArchivedDateRange(box, id => archivedNodeMap.get(id));
+        const combinedRange = mergeDateRanges(oldRange, liveRange);
+        summaryNode = {
+            ...existing,
+            content: result.content,
+            room: result.room,
+            importance: result.importance,
+            mood: result.mood,
+            tags: result.tags,
+            lastAccessedAt: now,
+            embedded: false,  // 重新向量化
+            eventBoxId: box.id,
+            isBoxSummary: true,
+            archived: false,
+            origin: 'system',
+        };
+        // 归档成员完整且与合并区间一致时保持动态推导（方便后续改日期自动同步），否则显式固化。
+        if (combinedRange && isSameDateRange(combinedRange, dynamicAfterRange)) {
+            delete summaryNode.summaryDateRange;
         } else {
-            // summaryNodeId 指向的节点丢失，新建
-            summaryNode = createSummaryNode(box, result, now);
-            if (!liveRange || !isSameDateRange(liveRange, dynamicAfterRange)) {
-                summaryNode.summaryDateRange = liveRange;
-            }
-            box.summaryNodeId = summaryNode.id;
+            summaryNode.summaryDateRange = combinedRange;
         }
     } else {
+        // 没有旧总结，或 summaryNodeId 指向的节点丢失：新建
         summaryNode = createSummaryNode(box, result, now);
         if (!liveRange || !isSameDateRange(liveRange, dynamicAfterRange)) {
             summaryNode.summaryDateRange = liveRange;
         }
-        box.summaryNodeId = summaryNode.id;
     }
-    // 先生成向量再保存新摘要；限流/失败时保留旧摘要和全部活节点。
+
+    // 5~8. 先生成向量；总结、向量、活节点归档标记和盒子成员列表在同一个事务里提交。
+    // 提交时重读盒子和每条活节点：期间被删/被改/移出盒的、盒子被删或被合并、旧总结被改，
+    // 都整次作废（原总结和活节点保持不动，下次再压缩）；期间新加入盒的成员留在活池里。
+    // 不能等完 LLM 拿开始时读的 box 整份写回——那会把已删编号写回、吞掉期间新加的成员、让被删的盒复活。
     const remoteCfg = getRemoteVectorConfig();
-    const vectorized = await vectorizeAndStore([summaryNode], embeddingConfig, remoteCfg, { skipDedup: true });
-    if (vectorized.stored !== 1) throw new Error('摘要向量化未完成，事件盒仍保留原始记忆');
-
-    // 6. 标记活节点 archived（本地）
-    for (const id of liveIds) {
-        const n = await MemoryNodeDB.getById(id);
-        if (n && !n.archived) {
-            n.archived = true;
-            await MemoryNodeDB.save(n);  // syncNodeMetadataToRemote 会同步 archived=true
-        }
-    }
-    // 远程批量加速（与上面 per-node sync 重复但幂等）
+    let committed: { box: EventBox; archived: MemoryNode[] } | undefined;
+    const vectorized = await vectorizeAndStore([summaryNode], embeddingConfig, remoteCfg, {
+        skipDedup: true,
+        commit: async entries => {
+            if (entries.length !== 1) throw new Error('摘要向量不完整，事件盒仍保留原始记忆');
+            committed = await EventBoxDB.commitRegeneration(
+                box, liveNodes, entries[0], result.name, now, previousSummary,
+                box.liveMemoryIds.filter(id => !liveNodes.some(node => node.id === id)),
+            );
+        },
+    });
+    if (vectorized.stored !== 1 || !committed) throw new Error('摘要向量化未完成，事件盒仍保留原始记忆');
+    const savedBox = committed.box;
+    // 远程批量加速（与提交时 per-node sync 重复但幂等）
     if (remoteCfg) {
-        await bulkSetArchived(remoteCfg, liveIds, true).catch(() => {});
+        await bulkSetArchived(remoteCfg, committed.archived.map(node => node.id), true).catch(() => {});
+    }
+    if (savedBox.sealed && !box.sealed) {
+        console.log(`🔒 [Compression] ${box.id} 事件数 ${savedBox.archivedMemoryIds.length + savedBox.liveMemoryIds.length} 达阈值 ${EVENT_BOX_SEAL_THRESHOLD}，封盒`);
     }
 
-    // 7. 更新 box 状态
-    for (const id of liveIds) {
-        if (!box.archivedMemoryIds.includes(id)) box.archivedMemoryIds.push(id);
-    }
-    box.liveMemoryIds = [];
-    box.compressionCount += 1;
-    box.lastCompressedAt = now;
-    box.updatedAt = now;
-    box.name = result.name;
-    box.tags = result.tags;
-
-    // 8. 封盒检查：事件总数（archived + live）达到阈值 → sealed，新的相关记忆另开新盒
-    const totalEvents = box.archivedMemoryIds.length + box.liveMemoryIds.length;
-    if (totalEvents >= EVENT_BOX_SEAL_THRESHOLD && !box.sealed) {
-        box.sealed = true;
-        console.log(`🔒 [Compression] ${box.id} 事件数 ${totalEvents} 达阈值 ${EVENT_BOX_SEAL_THRESHOLD}，封盒`);
-    }
-
-    await EventBoxDB.save(box);
-
-    console.log(`✅ [Compression] ${box.id} → summary ${result.content.length}字 "${result.content.slice(0, 30)}…"，已归档 ${liveIds.length} 条${box.sealed ? '，已封盒' : ''}`);
+    console.log(`✅ [Compression] ${box.id} → summary ${result.content.length}字 "${result.content.slice(0, 30)}…"，已归档 ${committed.archived.length} 条${savedBox.sealed ? '，已封盒' : ''}`);
 
     // 9. 门牌增量合并：盒子的结论落到有门牌的房间时，顺手沉淀进该房间的门牌。
     //    封盒的沉淀物就是语义事实——这是"情景→语义"固化的即时触发点。
@@ -648,7 +627,10 @@ async function regenerateEventBoxSummaryUnlocked(
         remoteCfg,
         { skipDedup: true, commit: async entries => {
             if (entries.length !== 1) throw new Error('整合回忆向量不完整，原内容已保留');
-            committed = await EventBoxDB.commitRegeneration(box, sourceNodes, entries[0], result.name, now);
+            committed = await EventBoxDB.commitRegeneration(
+                box, sourceNodes, entries[0], result.name, now, undefined,
+                box.liveMemoryIds.filter(id => !sourceIdSet.has(id)),
+            );
         } },
     );
     if (vectorized.stored !== 1 || !committed) {
@@ -709,7 +691,9 @@ export async function maybeCompressEventBoxes(
             if (ok) compressed++;
             else skipped++;
         } catch (e: any) {
-            console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
+            // 整合期间原料被改是正常的并发，盒子原样保留、下轮再压，不点亮报错胶囊
+            if (e instanceof MemoryCommitConflictError) console.warn(`🗜️ [Compression] ${id} 本轮作废，下轮再试: ${e.message}`);
+            else console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
             skipped++;
         }
     }

@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
     systemLogs: [] as { id: string; message: string }[], clearLogs: vi.fn(),
 }));
 vi.mock('../context/OSContext', () => ({ useOS: () => state }));
+vi.mock('../context/osStatus', () => ({ useOSStatus: (select: (status: typeof state) => unknown) => select(state) }));
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 const render = () => act(() => root.render(React.createElement(StatusBar)));
 const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);

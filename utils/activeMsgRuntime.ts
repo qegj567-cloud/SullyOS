@@ -6,6 +6,7 @@ import { recordDiagnosticInbox } from './amsgReproductionStore';
 import { createReplyRun, isReplyStopped, withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { ActiveMsg2InboxMessage, ActiveMsg2TaskRecord, APIConfig, RealtimeConfig, UserProfile } from '../types';
+import { defaultUserProfile } from './defaultProfiles';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { ActiveMsgStore } from './activeMsgStore';
@@ -334,8 +335,7 @@ const fetchOffloadedReasoning = (
  */
 const landCloudEmotionResult = async (charId: string, raw: string): Promise<void> => {
   try {
-    const chars = await DB.getAllCharacters();
-    const ch = chars.find((c) => c.id === charId);
+    const ch = await DB.getCharacter(charId);
     if (!ch) return;
     const innerState = await applyEmotionEvalRaw(raw, ch);
     if (innerState) {
@@ -609,12 +609,12 @@ const processInboxMessageWithPostProcessing = async (
   const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
   // 这一趟从云端旁路存储取回来的东西，等整条消息处理成功了再去删（见 OffloadedCleanup）。
   const offloadedCleanups: OffloadedCleanup[] = [];
-  const characters = await replyStep(async () => DB.getAllCharacters());
-  const char = characters.find(c => c.id === message.charId);
+  // 只读这一个角色：角色行内嵌记忆，补收积压时每条都整表读一遍很重。
+  const char = await replyStep(async () => DB.getCharacter(message.charId));
   if (!char) {
     // 一个角色都读不到，多半是本地存储本身出了问题，而不是「这个角色被删了」——
-    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。
-    if (characters.length === 0) {
+    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。只数行数，不读内容。
+    if ((await replyStep(async () => DB.countStoreRows('characters'))) === 0) {
       throw new Error(`character lookup returned empty for charId=${message.charId}`);
     }
     throw new OrphanedCharacterError(message.charId);
@@ -624,7 +624,7 @@ const processInboxMessageWithPostProcessing = async (
   const { replayDirectives } = await replyStep(async () => prepareInboxRetry(message));
 
   const userProfile: UserProfile = (await replyStep(async () => DB.getUserProfile()))
-    ?? { name: 'User', avatar: '', bio: '' };
+    ?? defaultUserProfile;
   // 按角色可见性过滤表情包：后处理落库时靠 emojis.find(e => e.name === name) 反查 URL，
   // 若传全量表情，名字冲突时会把 A 的 [[SEND_EMOJI: x]] 匹配到 B 名下的同名表情，导致
   // A 发出绑定给 B 的表情包。本地聊天路径喂的是 aiVisibleEmojis（已过滤），主动消息路径
@@ -948,22 +948,16 @@ async function adoptSelfScheduledTasks(message: ActiveMsg2InboxMessage): Promise
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    if (!char) return;
-    const existing = char.activeMsg2Config?.tasks ?? [];
-    const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
-    const added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
-    if (added.length === 0) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: {
-        ...(char.activeMsg2Config ?? { enabled: false }),
-        tasks: pruneStaleTasks([...existing, ...added], Date.now()),
-      },
+    // 读改写在同一个事务里只动任务清单：分两步整份写回会把这中间用户刚存的记忆、设置盖掉。
+    let added: any[] = [];
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
+      added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
+      return added.length === 0 ? null : pruneStaleTasks([...existing, ...added], Date.now());
     });
+    if (!written) return;
     console.log('[ActiveMsg] 认领角色自排任务', added.map((t: any) => t.taskUuid));
-    // 只在真的新增了任务时才广播（上面 added.length === 0 已经提前 return），
+    // 只在真的新增了任务时才广播（没写入时上面已经提前 return），
     // 免得同一条 push 重放时白白让 UI 重读一遍角色。
     try {
       window.dispatchEvent(new CustomEvent(AMSG2_TASKS_ADOPTED_EVENT, { detail: { charId } }));
@@ -995,28 +989,24 @@ async function applyRemoteTaskMutations(message: ActiveMsg2InboxMessage): Promis
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    const existing = char?.activeMsg2Config?.tasks ?? [];
-    if (!char || existing.length === 0) return;
-
     const gone = new Set(cancelled);
     const renewedAt = new Map(renewed.map((r) => [r.taskUuid, r.sendAt]));
-    const next = existing
-      .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
-      .map((t: ActiveMsg2TaskRecord) => {
-        const sendAt = renewedAt.get(t.taskUuid);
-        return sendAt && t.nextSendAt !== sendAt
-          ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
-          : t;
-      });
-    const changed = next.length !== existing.length
-      || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
-    if (!changed) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: { ...(char.activeMsg2Config ?? { enabled: false }), tasks: next },
+    // 同 adoptSelfScheduledTasks：单事务里只改任务清单，不整份写回角色。
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      if (existing.length === 0) return null;
+      const next = existing
+        .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
+        .map((t: ActiveMsg2TaskRecord) => {
+          const sendAt = renewedAt.get(t.taskUuid);
+          return sendAt && t.nextSendAt !== sendAt
+            ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
+            : t;
+        });
+      const changed = next.length !== existing.length
+        || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
+      return changed ? next : null;
     });
+    if (!written) return;
     console.log('[ActiveMsg] 消账角色取消/改期的任务', { cancelled, renewed });
     // 与认领共用同一个事件：监听方（OSContext）做的是「重读角色」，增删改对它是一回事。
     try {
@@ -2095,8 +2085,7 @@ const recordProactiveCloudApiLog = async (message: ActiveMsg2InboxMessage): Prom
       || message.messageType === 'prompted';
     if (!isLlmProactive) return;
 
-    const chars = await DB.getAllCharacters().catch(() => []);
-    const char = chars.find((c) => c.id === message.charId);
+    const char = await DB.getCharacter(message.charId).catch(() => undefined);
     const apiCfg = loadApiConfigFromLocalStorage();
     const effectiveApi = char ? resolveDialogueApi(apiCfg, char) : apiCfg;
 

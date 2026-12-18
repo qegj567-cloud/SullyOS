@@ -4,13 +4,12 @@ import { AppID } from '../types';
 import { requestSettingsFocus } from '../utils/settingsNavigation';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
-import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY } from '../utils/novemberNotices';
+import { AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
-import { GameNightUpdatePopup, GAME_NIGHT_UPDATE_KEY } from './os/GameNightUpdatePopup';
-import { DesktopPetUpdatePopup, PET_UPDATE_KEY } from './os/DesktopPetUpdatePopup';
-import { RELEASE_CHANNEL } from '../utils/releaseChannel';
+import { GameNightUpdatePopup } from './os/GameNightUpdatePopup';
+import { DesktopPetUpdatePopup } from './os/DesktopPetUpdatePopup';
 import { trackEvent } from '../utils/analytics';
-import { packageHas } from '../utils/iosPackage';
+import { UPDATE_QUEUE_KEYS, isUpdateSeen } from '../utils/updateNoticeQueue';
 
 // 历史 key —— 保留给备份兼容与旧版本日志使用。
 export const UPDATE_NOTIFICATION_KEY = 'sullyos_update_2026_04_seen';
@@ -46,15 +45,6 @@ export const CHANGELOG_2026_07_10 = 'changelog-2026-07-10';
 export const CHANGELOG_2026_08_03 = 'changelog-2026-08-03';
 export const CHANGELOG_2026_08_10 = 'changelog-2026-08-10';
 export const CHANGELOG_2026_08_30 = 'changelog-2026-08-30';
-
-/** storage 读不出来时当成看过：宁可少弹一次，也别每次开机都糊用户一脸。 */
-const isUpdateSeen = (key: string): boolean => {
-    try {
-        return !!localStorage.getItem(key);
-    } catch {
-        return true;
-    }
-};
 
 interface UpdatePopupProps {
     /** 这条用户自己关掉了 —— 接着弹队列里的下一条。 */
@@ -106,15 +96,18 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     }} />;
 };
 
-// Only current announcements are eligible, even on a fresh installation.
-const UPDATE_QUEUE = [
-    // 本月感谢信在本轮启动公告里先送达，收件后其余公告留到下次。
-    ...(packageHas('tipping') ? [{ key: SULLY_SUPPORT_NOTICE_KEY, render: (props: UpdatePopupProps) => <SullySupportAnnouncement {...props} /> }] : []),
-    ...(RELEASE_CHANNEL === 'stable' ? [{ key: PET_UPDATE_KEY, render: (props: UpdatePopupProps) => <DesktopPetAnnouncement {...props} /> }] : []),
-    { key: GAME_NIGHT_UPDATE_KEY, render: (props: UpdatePopupProps) => <GameNightAnnouncement {...props} /> },
-    { key: HELP_STICKERS_UPDATE_KEY, render: (props: UpdatePopupProps) => <HelpStickersAnnouncement {...props} /> },
-    { key: AMSG_RECENT_UPDATE_KEY, render: (props: UpdatePopupProps) => <AmsgRecentUpdateAnnouncement {...props} /> },
-];
+// 顺序和哪些公告参与由 utils/updateNoticeQueue.ts 决定，这里只管每条怎么画。
+const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
+    [SULLY_SUPPORT_NOTICE_KEY]: SullySupportAnnouncement,
+    [PET_UPDATE_KEY]: DesktopPetAnnouncement,
+    [GAME_NIGHT_UPDATE_KEY]: GameNightAnnouncement,
+    [HELP_STICKERS_UPDATE_KEY]: HelpStickersAnnouncement,
+    [AMSG_RECENT_UPDATE_KEY]: AmsgRecentUpdateAnnouncement,
+};
+const UPDATE_QUEUE = UPDATE_QUEUE_KEYS.map(key => {
+    const Popup = RENDERERS[key];
+    return { key, render: (props: UpdatePopupProps) => <Popup {...props} /> };
+});
 
 const isPending = (entry: (typeof UPDATE_QUEUE)[number]): boolean => !isUpdateSeen(entry.key);
 
@@ -126,19 +119,6 @@ function clearPopupProgress(key: string) {
         if (localStorage.getItem(UPDATE_POPUP_PROGRESS) === key) localStorage.removeItem(UPDATE_POPUP_PROGRESS);
     } catch { /* Storage may become unavailable. */ }
 }
-
-export const shouldShowUpdateNotification = (): boolean => UPDATE_QUEUE.some(isPending);
-
-/**
- * 新装设备首次确认使用说明时调用：版本公告是给老用户看的更新说明，新用户不弹。
- * 月度信（打赏报告与感谢名单）不是更新说明，新用户也照常收到，所以不记已读。
- */
-export const markUpdateNotificationsSeen = (): void => {
-    for (const { key } of UPDATE_QUEUE) {
-        if (key === SULLY_SUPPORT_NOTICE_KEY) continue;
-        try { localStorage.setItem(key, '1'); } catch { /* 写不进去最多多弹一次 */ }
-    }
-};
 
 interface UpdateNotificationControllerProps {
     onClose: () => void;

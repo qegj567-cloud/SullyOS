@@ -2,12 +2,12 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, AirplaneTilt, Heart, PawPrint, TShirt, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { trackEvent } from '../../utils/analytics';
+import { PET_UPDATE_KEY } from '../../utils/novemberNotices';
 import hello from '../../assets/pet-release/hello.webp';
 import outfit from '../../assets/pet-release/outfit.webp';
 import trip from '../../assets/pet-release/trip.webp';
 import './DesktopPetUpdatePopup.css';
 
-export const PET_UPDATE_KEY = 'sullyos_update_20261216_desktop_pet_seen';
 const version = { 版本: 'changelog-2026-12-16-desktop-pet' };
 
 // These poses come from the built-in Sully project. Opening the notice

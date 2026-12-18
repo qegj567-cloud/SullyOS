@@ -389,7 +389,7 @@ export function parseQixiMemoryBundle(
     raw: string,
     contextSignature = '',
     onFailure?: (reason: string) => void,
-    userName = 'User',
+    userName = '对方',
 ): QixiMemoryBundle | null {
     const fail = (reason: string): null => {
         onFailure?.(reason);
@@ -458,7 +458,7 @@ export function parseQixiProgressiveMemoryBundle(
     baseChunk: any,
     generatedScenes: Partial<Record<QixiSceneId, QixiScenePayload>>,
     contextSignature = '',
-    userName = 'User',
+    userName = '对方',
     onFailure?: (reason: string) => void,
 ): QixiMemoryBundle | null {
     return parseQixiMemoryBundle(JSON.stringify({

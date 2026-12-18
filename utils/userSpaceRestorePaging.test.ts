@@ -10,6 +10,7 @@ import { saveUserSpaces, listUserSpaces } from './userSpaces';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import * as spaceData from './userSpaceData';
 import { exportUserSpaces, importUserSpaces, lastUserSpaceRestore, type UserSpaceRestoreProgress } from './userSpaceBackup';
+import * as pageWriter from './backupPageWriter';
 import { putSharedImage } from './spaceAssets';
 
 const messages = (count: number, content = '备份里的话') => Array.from({ length: count }, (_, i) => ({ id: i + 1, charId: 'c', role: 'user', type: 'text', content: `${content} ${i}` }));
@@ -33,10 +34,10 @@ it('loads each records page right before writing it and never holds more than on
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { characters: [{ id: 'c', name: '小明', memories: [] }], messages: messages(2500) });
     const zip = await exportCurrent();
-    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(3);
+    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(2);
     await commitSpaceRows(db, { messages: [] }, true);
 
-    // 写库阶段：读一页 → 页数 +1；装着这页记录的事务提交 → 这页释放。
+    // 写库阶段：读一页 → 页数 +1；这页按每 512 条一个事务写入，事务提交 → 这页释放。
     let writing = false, held = 0, maxHeld = 0, loads = 0;
     const tracked = { file: (name: string) => {
         const entry = zip.file(name);
@@ -59,15 +60,15 @@ it('loads each records page right before writing it and never holds more than on
     });
 
     await importUserSpaces(tracked, false, { onBeforeWrite: () => { writing = true; } });
-    expect(loads).toBe(3);
+    expect(loads).toBe(2);
     expect(maxHeld).toBe(1);
-    expect([...putsPerTransaction.values()]).toEqual([1000, 1000, 500]);
+    expect([...putsPerTransaction.values()]).toEqual([512, 512, 512, 512, 452]);
     expect(await readSpaceStore(db, 'messages')).toHaveLength(2500);
 });
 
 it.each([
     ['the last records page', (zip: JSZip, manifest: any) => zip.remove(manifest.spaces[0].stores.messages.at(-1)), '分片缺失'],
-    ['a vector file', (zip: JSZip, manifest: any) => zip.remove(Object.keys(zip.files).find(p => p.startsWith('shared/') && !manifest.blobs.some((b: any) => b.path === p))!), '二进制文件缺失'],
+    ['a vector file', (zip: JSZip, manifest: any) => zip.remove(manifest.spaces[0].stores.memory_vectors[0] + '.bin'), '缺少向量二进制页'],
     ['a shared picture in the index', (zip: JSZip, manifest: any) => zip.remove(manifest.blobs[0].path), '共享素材索引无效'],
 ] as const)('rejects a backup missing %s before any write, leaving the database unchanged', async (_name, defect, message) => {
     const db = await openSpaceDB('default');
@@ -119,10 +120,10 @@ it('keeps the device-only asset rows through an interrupted restore and a comple
 
     // 清表之后写页失败。
     await reset();
-    const original = spaceData.commitSpaceRows;
-    const failPage = vi.spyOn(spaceData, 'commitSpaceRows').mockImplementation(async (target, tables, replace) => {
-        if (tables.assets) throw new DOMException('满了', 'QuotaExceededError');
-        return original(target, tables, replace);
+    const originalClear = spaceData.clearSpaceTable;
+    const failPage = vi.spyOn(spaceData, 'clearSpaceTable').mockImplementation(async (target, table, keep, rows) => {
+        if (table === 'assets') throw new DOMException('满了', 'QuotaExceededError');
+        return originalClear(target, table, keep, rows);
     });
     await expect(importUserSpaces(zip)).rejects.toThrow('满了');
     expect(await deviceRows()).toEqual([mirror, catalog]);
@@ -176,10 +177,10 @@ it('maps every old ID before the first page is written when migrating as a new u
 it('removes the new user when migration fails after some pages were written', async () => {
     const databases = new Set((await indexedDB.databases()).map(db => db.name));
     let written = 0;
-    const original = spaceData.commitSpaceRows;
-    vi.spyOn(spaceData, 'commitSpaceRows').mockImplementation(async (target, tables, replace) => {
-        if (target.name.startsWith('AetherOS_Data__u_') && tables.memory_nodes && ++written === 2) throw new DOMException('满了', 'QuotaExceededError');
-        return original(target, tables, replace);
+    const originalWrite = pageWriter.writeBackupPage;
+    vi.spyOn(pageWriter, 'writeBackupPage').mockImplementation(async (target, table, rows, replace, cb) => {
+        if (target.name.startsWith('AetherOS_Data__u_') && table === 'memory_nodes' && ++written === 2) throw new DOMException('满了', 'QuotaExceededError');
+        return originalWrite(target, table, rows, replace, cb);
     });
     const onBeforeWrite = vi.fn(), onRolledBack = vi.fn();
     await expect(importUserSpaces(await migrationArchive(), false, { asNewUsers: true, onBeforeWrite, onRolledBack })).rejects.toThrow('满了');
@@ -223,11 +224,11 @@ it.each([
 
     if (suspended) {
         await importUserSpaces(zip);
-        expect(attempts).toBe(3); // 第一页重写一次，加上第二页
+        expect(attempts).toBe(4);
         expect(lastUserSpaceRestore()?.retries).toBe(1);
         expect(await readSpaceStore(db, 'messages')).toHaveLength(1500);
     } else {
-        await expect(importUserSpaces(zip)).rejects.toThrow('用户空间保存失败');
+        await expect(importUserSpaces(zip)).rejects.toThrow('备份分片写入失败');
         expect(attempts).toBe(1);
     }
 });
@@ -245,22 +246,21 @@ it('reports check, pictures, clearing and writing in that order, with page count
     const seen: UserSpaceRestoreProgress[] = [];
     await importUserSpaces(zip, false, { onProgress: progress => seen.push(progress) });
     const stages = seen.map(p => p.stage).filter((stage, i, all) => stage !== all[i - 1]);
-    expect(stages.slice(0, 5)).toEqual(['正在检查', '正在核对图片', '正在写入图片', '正在清空', '正在写入']);
+    expect(stages.slice(0, 4)).toEqual(['正在检查', '正在核对图片', '正在写入图片', '正在写入']);
     expect(stages.at(-1)).toBe('正在收尾');
     const texts = seen.map(p => p.text);
-    expect(texts).toContain('正在检查 甲 · messages（第 2 / 3 页）');
+    expect(texts).toContain('正在检查 甲 · messages（第 2 / 2 页）');
     expect(texts).toContain('正在核对图片（1 / 1）');
     expect(texts).toContain('正在写入图片（1 / 1）');
     const messageWrites = texts.filter(text => text.startsWith('正在写入 甲 · messages'));
-    expect(messageWrites).toEqual([1, 2, 3].map(n => `正在写入 甲 · messages（第 ${n} / 3 页）`));
-    expect(texts.indexOf('正在清空 甲 · messages')).toBeLessThan(texts.indexOf(messageWrites[0]));
+    expect(messageWrites).toEqual([1, 2].map(n => `正在写入 甲 · messages（第 ${n} / 2 页）`));
     const ratios = seen.map(p => p.ratio);
     expect(ratios.every((ratio, i) => ratio >= (ratios[i - 1] ?? 0) && ratio <= 1)).toBe(true);
     expect(ratios.at(-1)).toBeGreaterThan(0.9);});
 
 it('leaves a timing summary in sessionStorage after a restore, and marks a failed one with its error', async () => {
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { characters: [{ id: 'c', name: '小明', memories: [] }], messages: messages(2500) });
+    await commitSpaceRows(db, { characters: [{ id: 'c', name: '小明', memories: [] }], messages: messages(4500) });
     const zip = await exportCurrent();
     // 每次取时间前进 10ms：三页的 messages 稳超 50ms 门槛，一页的小表落在门槛下被滤掉。
     let clock = 0;
@@ -271,14 +271,11 @@ it('leaves a timing summary in sessionStorage after a restore, and marks a faile
     expect(summary).toMatchObject({ ok: true, retries: 0 });
     expect(summary.error).toBeUndefined();
     expect(summary.totalMs).toBeGreaterThan(summary.checkMs);
-    expect(summary.tables.find(t => t.store === 'messages')).toMatchObject({ space: '甲', pages: 3, rows: 2500 });
+    expect(summary.tables.find(t => t.store === 'messages')).toMatchObject({ space: '甲', pages: 3, rows: 4500 });
     expect(summary.tables.find(t => t.store === 'characters')).toBeUndefined();
 
-    const original = spaceData.commitSpaceRows;
-    vi.spyOn(spaceData, 'commitSpaceRows').mockImplementation(async (target, tables, replace) => {
-        if (tables.messages) throw new DOMException('满了', 'QuotaExceededError');
-        return original(target, tables, replace);
-    });
+    await commitSpaceRows(db, { messages: [] }, true);
+    vi.spyOn(pageWriter, 'writeBackupPage').mockRejectedValue(new DOMException('满了', 'QuotaExceededError'));
     await expect(importUserSpaces(zip)).rejects.toThrow('满了');
     expect(lastUserSpaceRestore()).toMatchObject({ ok: false, error: { name: 'QuotaExceededError', message: '满了' } });
 });

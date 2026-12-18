@@ -6,9 +6,8 @@ import { AppIconView, iconAppearance, type IconAppearance } from '../components/
 import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
-import MobileGameHome from '../components/os/MobileGameHome';
-import TamagotchiHome from '../components/os/TamagotchiHome';
 import { SpecialHomePages } from '../components/os/SpecialHomePages';
+import { createPreloadableLazy } from '../components/os/preloadableLazy';
 import { homeWidgetPatch, homeWidgetTheme, isSpecialHome } from '../utils/homeWidgetPage';
 import { CaretLeft, PencilSimple, Plus } from '@phosphor-icons/react';
 import {WidgetHorizon} from '../components/os/WidgetHorizon';
@@ -58,6 +57,9 @@ import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
+// 特殊主题桌面只有选了对应皮肤的人用得到，不进首屏；它们在离线预缓存里（scripts/static-cache-build.ts）。
+const MobileGameHome = createPreloadableLazy(() => import('../components/os/MobileGameHome'));
+const TamagotchiHome = createPreloadableLazy(() => import('../components/os/TamagotchiHome'));
 const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 
 // 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
@@ -200,8 +202,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       board={back=><><WidgetHorizon/><GridLauncher staticPreview={false} onHome={back}/></>}
       home={covered=>{
           switch(theme.skin){
-              case 'mobilegame':return <MobileGameHome/>;
-              case 'tamagotchi':return <TamagotchiHome/>;
+              case 'mobilegame':return <React.Suspense fallback={null}><MobileGameHome/></React.Suspense>;
+              case 'tamagotchi':return <React.Suspense fallback={null}><TamagotchiHome/></React.Suspense>;
               case 'homely':return <React.Suspense fallback={<div className="h-full w-full bg-[#dce3d5]" role="status">正在回家…</div>}><HomelyHome covered={covered}/></React.Suspense>;
               case 'companion':return <React.Suspense fallback={<div className="h-full w-full bg-[#100d1c]"/>}><CompanionHome covered={covered}/></React.Suspense>;
           }

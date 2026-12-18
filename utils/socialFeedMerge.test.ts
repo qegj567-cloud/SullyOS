@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SocialComment, SocialPost } from '../types';
-import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost } from './socialFeedMerge';
+import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibleSocialPostTags } from './socialFeedMerge';
 
 const post = (id: string, comments: SocialComment[] = []): SocialPost => ({
     id,
@@ -47,5 +47,11 @@ describe('social feed race-safe merging', () => {
     it('does not duplicate a retried comment result', () => {
         const existing = comment('same');
         expect(mergeSocialComments([existing], [existing])).toEqual([existing]);
+    });
+
+    it('hides the legacy English tag on the user own posts', () => {
+        expect(visibleSocialPostTags({ tags: ['User'], authorType: 'user' })).toEqual([]);
+        expect(visibleSocialPostTags({ tags: ['日常', 'User'], authorType: 'user' })).toEqual(['日常']);
+        expect(visibleSocialPostTags({ tags: ['User'], authorType: 'character' })).toEqual(['User']);
     });
 });

@@ -37,6 +37,7 @@ import {
   type FireScheduleTimeOpts, MIN_SCHEDULE_LEAD_MS, resolveSendAtMs,
 } from './amsgFireSchedule';
 import { resolveCharTimeZone } from './timezone';
+import { warnOnSaveFailure } from './saveFailureNotice';
 
 // ─── OpenAI tools schema ───
 
@@ -126,7 +127,7 @@ export const createAmsg2ToolSession = (base: {
     getConfig: () => liveConfig,
     setConfig: (config) => {
       liveConfig = config;
-      base.updateCharacter(base.char.id, { activeMsg2Config: config });
+      warnOnSaveFailure(base.updateCharacter(base.char.id, { activeMsg2Config: config }), '[amsg2Tool] 任务清单记账失败');
     },
   };
 };

@@ -1,5 +1,7 @@
 # 协同工作：私聊衔接与选择转发
 
+> 协同工作的官方主题与自定义 CSS 见 [`collaboration-appearance.md`](./collaboration-appearance.md)。
+
 2026-09-13 修复。
 
 ## 协同模型设置

@@ -321,10 +321,14 @@ export const callMcpTool = async (
         let argsPreview = '';
         try { argsPreview = JSON.stringify(args, null, 2).slice(0, 600); }
         catch { argsPreview = String(args).slice(0, 600); }
-        const approved = window.confirm(
-            `Sully 想通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n` +
-            `${argsPreview || '这次调用没有参数。'}\n\n允许这一次吗？`,
-        );
+        // 按需加载确认框，免得这份浏览器侧工具模块静态带上 React 组件
+        const { confirmOutsideReact } = await import('../components/os/confirmOutsideReact');
+        const approved = await confirmOutsideReact({
+            title: '允许这次工具调用？',
+            message: `通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n${argsPreview || '这次调用没有参数。'}`,
+            confirmText: '允许',
+            variant: 'warning',
+        });
         if (!approved) return { success: false, error: '用户拒绝了这次 MCP 调用。' };
     }
     return callMcpToolCore(targetFor(server), getSession(server.id), toolName, args, {

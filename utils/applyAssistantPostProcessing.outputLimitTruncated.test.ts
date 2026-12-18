@@ -60,6 +60,17 @@ describe('私聊：回复被截断的标记', () => {
         expect(texts.map(m => m.metadata?.outputLimitTruncated === true)).toEqual([false, false, true]);
     });
 
+    it('标记写不进去不打断这一轮：回复照常存好，只记警告', async () => {
+        const charId = `mark-fails-${Math.random()}`;
+        vi.spyOn(DB, 'updateMessageMetadata').mockRejectedValueOnce(new Error('磁盘已满'));
+        const error = vi.spyOn(console, 'error');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await applyAssistantPostProcessing('第一句\n说到一半', makeCtx(charId, response('第一句\n说到一半', 'length')));
+        expect((await assistantTexts(charId)).map(m => m.content)).toEqual(['第一句', '说到一半']);
+        expect(warn).toHaveBeenCalledWith('[Chat] 「被截断」标记写入失败', expect.objectContaining({ error: expect.any(Error) }));
+        expect(error).not.toHaveBeenCalled();
+    });
+
     it('正常结束、或调用方没要求标记的，都不标', async () => {
         const stopped = `stopped-${Math.random()}`;
         await applyAssistantPostProcessing('完整的一句。', makeCtx(stopped, response('完整的一句。', 'stop')));

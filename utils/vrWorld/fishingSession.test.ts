@@ -80,6 +80,18 @@ it('manual module-shop invitation stays in the shop even when automatic SAR is d
     expect(readFishingMarketState().fishingTrips||[]).toHaveLength(0);
 });
 
+it('角色足迹写库失败不中断这一趟，也不走 console.error 点亮报错胶囊',async()=>{
+    vi.spyOn(Math,'random').mockReturnValue(0);
+    answer('<ACTIVITY>看了看模块。</ACTIVITY><NOTE>有点意思。</NOTE><BUY>NO</BUY><USE_ON_USER>NO</USE_ON_USER>');
+    const errorLog=vi.spyOn(console,'error');
+    vi.spyOn(console,'warn').mockImplementation(()=>{});
+    const updateCharacter=vi.fn().mockRejectedValue(new Error('磁盘已满'));
+    expect(await runVRSession({...deps,updateCharacter,forcedSARActivity:'module-shop'})).toMatchObject({ok:true});
+    expect(updateCharacter).toHaveBeenCalled();
+    expect(mocks.messages.at(-1).metadata.sarModuleShop).toBeDefined();
+    expect(errorLog).not.toHaveBeenCalled();
+});
+
 it('manual cabinet invitation cannot randomly turn into fishing',async()=>{
     vi.spyOn(Math,'random').mockReturnValue(0);
     answer(JSON.stringify({title:'芯片测试',story:'一场临时芯片故事。',notes:'收好随笔。'}));

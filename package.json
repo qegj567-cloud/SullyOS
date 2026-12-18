@@ -15,6 +15,7 @@
     "build:proxy": "node scripts/build-proxy-worker.mjs",
     "test": "vitest",
     "test:run": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "wardrobe:check": "node art/chibi/check-wardrobe.mjs",
     "build:chat-preview": "node scripts/build-chat-preview-css.mjs"
   },

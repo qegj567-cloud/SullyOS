@@ -28,6 +28,13 @@ describe('phone evidence safety', () => {
         expect(record.value).toBe('reading_progress: 70%');
     });
 
+    it('缺标题和旧版存下的英文兜底都显示中文', () => {
+        const base = { id: 'r', type: 'chat', detail: '…', timestamp: 1 } as any;
+        expect(normalizePhoneEvidence({ ...base, title: '' }).title).toBe('未命名');
+        expect(normalizePhoneEvidence({ ...base, title: 'Unknown' }).title).toBe('未命名');
+        expect(normalizePhoneEvidence({ ...base, title: '妈妈' }).title).toBe('妈妈');
+    });
+
     it('事后同步复用首次生成时的 phone_card 内容和元数据', () => {
         const card = buildPhoneEvidenceChatCard({
             id: 'record-1',

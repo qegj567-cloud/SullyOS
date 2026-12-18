@@ -3,3 +3,5 @@
 export const AMSG_RECENT_UPDATE_KEY = 'sullyos_update_20261115_amsg2_seen';
 export const SULLY_SUPPORT_NOTICE_KEY = 'sullyos_update_20261201_receipts_seen';
 export const HELP_STICKERS_UPDATE_KEY = 'sullyos_update_20261119_help_stickers_seen';
+export const GAME_NIGHT_UPDATE_KEY = 'sullyos_update_20261204_game_night_seen';
+export const PET_UPDATE_KEY = 'sullyos_update_20261216_desktop_pet_seen';

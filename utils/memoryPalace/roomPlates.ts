@@ -157,6 +157,8 @@ async function consolidatePlates(
     llmConfig: LightLLMConfig,
     prioritySubmissions?: Partial<Record<PlateRoom, string[]>>,
     preferCloud = false,
+    /** 本地整理结果落库前最后核对一次原料还算数（回填用：期间源记忆被删或被改就整批不写）；回 false 则不写 */
+    beforeWrite?: () => Promise<boolean>,
 ): Promise<{ updated: PlateRoom[]; cloudPending?: boolean }> {
     const rooms = materials.map(m => m.room);
     // 快照时刻要在**读之前**取。读完门牌之后还要拼身份上下文、过一遍能不能交云端那几道门
@@ -215,6 +217,11 @@ async function consolidatePlates(
         if (prioritySubmissions) {
             return withRescued(await fallbackMergeSubmissions(plates, prioritySubmissions, Date.now()));
         }
+        return withRescued([]);
+    }
+
+    if (beforeWrite && !(await beforeWrite())) {
+        console.warn(`🚪 [RoomPlate] 整理期间原料记忆被删除或修改，本次结果不写入门牌`);
         return withRescued([]);
     }
 
@@ -526,21 +533,24 @@ export async function bootstrapPlatesFromHistory(
         // 进度在批次**开始**时上报：慢批次跑着的时候用户看到的是"正在第 N 批"，
         // 而不是上一批的旧数字挂着像死机（LLM 调用已有 120s/次硬超时兜底）
         options.onProgress?.(i + 1, neededBatches);
+        // allNodes 是开跑前读的，一批要等一次 LLM：期间被删或被改的源记忆不能换个形式活在门牌上，
+        // 有一条不算数这批结果就不写（这份核对和门牌落库不在同一个事务里，中间只隔几次本地读写）。
+        const batchIntact = async () => (await MemoryNodeDB.commitGuarded(batchNodes.map(snapshot => ({ snapshot }))))
+            .intactIds.size === batchNodes.length;
         try {
-            const { updated } = await consolidatePlates(charId, charName, userName || '用户', materials, llmConfig);
+            const { updated } = await consolidatePlates(charId, charName, userName || '用户', materials, llmConfig, undefined, false, batchIntact);
             updated.forEach(r => updatedSet.add(r));
         } catch (e: any) {
             console.warn(`🚪 [Bootstrap] 第 ${i + 1}/${neededBatches} 批整理失败（继续下一批）: ${e?.message || e}`);
         }
         // 判过"该不该上门牌"的历史节点打标退场：不再进后续消化的送审候选，
         // 也和续传指针语义一致（该批不会再被扫）。与批次成败无关——resume 同样跳过失败批。
+        // 期间被删的不复活、被改过的不打标（留在消化的送审候选里），其余只改 digestedAt。
         const seenAt = Date.now();
-        for (const n of batchNodes) {
-            if (!n.digestedAt) {
-                n.digestedAt = seenAt;
-                try { await MemoryNodeDB.save(n); } catch { /* 单条失败无害，最多下轮多看一眼 */ }
-            }
-        }
+        try {
+            await MemoryNodeDB.commitGuarded(batchNodes.filter(n => !n.digestedAt)
+                .map(snapshot => ({ snapshot, patch: { digestedAt: seenAt } })));
+        } catch { /* 打标失败无害，最多下轮多看一眼 */ }
         ran++;
         nextBatch = i + 1;
     }

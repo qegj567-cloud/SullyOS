@@ -68,6 +68,20 @@ describe('independent vision API', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('描述写回失败只是缓存没存上：本轮照常带上描述，不报错', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      choices: [{ message: { content: '一只黑猫。' } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    vi.spyOn(DB, 'updateMessageMetadata').mockRejectedValue(new Error('QuotaExceededError'));
+    const errorLog = vi.spyOn(console, 'error');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const prepared = await materializeVisionDescriptions([message(1)], config);
+
+    expect(prepared[0].metadata?.visionDescription).toBe('一只黑猫。');
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
   it('feeds the main model a text placeholder instead of image_url when enabled', () => {
     const described = {
       ...message(3),
