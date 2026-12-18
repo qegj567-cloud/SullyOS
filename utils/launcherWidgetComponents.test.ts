@@ -37,6 +37,13 @@ vi.mock('../components/os/TokenImg', () => ({
 }));
 
 const { OSTestContext } = await import('../context/OSContext') as unknown as { OSTestContext: React.Context<Record<string, unknown> | null> };
+// 被测组件放在顶层导入：在用例里动态导入时，加载组件的时间会算进 5 秒超时，并发跑全量时第一条用例容易超时。
+const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
+const TemplateWidget = (await import('../components/launcher/widgets/TemplateWidget')).default;
+const { CalendarWidget } = await import('../components/launcher/builtin/CalendarWidget');
+const { decorImageWidget } = await import('../components/launcher/builtin/ImageWidgets');
+const { createPortal } = await import('react-dom');
+const { isEventFromPortal } = await import('../components/launcher/builtin/overlayHost');
 
 const TEMPLATE_A: LauncherCustomWidget = { ...SAMPLE_CUSTOM_WIDGET, id: 'tpl-a', name: '模板甲' };
 const TEMPLATE_B: LauncherCustomWidget = { ...SAMPLE_CUSTOM_WIDGET, id: 'tpl-b', name: '模板乙' };
@@ -77,7 +84,6 @@ const typeInto = (textarea: HTMLTextAreaElement, value: string) => {
 
 describe('自制模板管理面板', () => {
     it('替换同名模板：确认之后按最新的主题算补丁，确认期间别处加的模板不会被盖掉', async () => {
-        const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
         const manager = React.createElement(CustomWidgetManager);
         await render(osValue({ launcherCustomWidgets: [TEMPLATE_A] }), manager);
         await act(async () => { typeInto(container.querySelector('textarea[aria-label="模板 JSON"]')!, JSON.stringify({ ...TEMPLATE_A, name: '模板甲新版' })); });
@@ -92,7 +98,6 @@ describe('自制模板管理面板', () => {
     });
 
     it('删除模板：确认之后按最新的主题算补丁，确认期间照片组件刚写进去的图不会被盖回去', async () => {
-        const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
         const manager = React.createElement(CustomWidgetManager);
         const instances = { 'widget:custom:tpl-a#k3x9a': {} };
         await render(osValue({ launcherCustomWidgets: [TEMPLATE_A], launcherWidgetInstances: instances }), manager);
@@ -108,7 +113,6 @@ describe('自制模板管理面板', () => {
     });
 
     it('选文件导入：读文件失败和保存失败分开报', async () => {
-        const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
         const manager = React.createElement(CustomWidgetManager);
         updateTheme.mockRejectedValueOnce(new Error('quota'));
         await render(osValue({ launcherCustomWidgets: [] }), manager);
@@ -130,7 +134,6 @@ describe('自制模板管理面板', () => {
     });
 
     it('内容校验不过的模板在列表里标出「有问题」和报错的第一句', async () => {
-        const { CustomWidgetManager } = await import('../components/launcher/CustomWidgetManager');
         const broken = { ...TEMPLATE_B, html: '<script>alert(1)</script>' };
         await render(osValue({ launcherCustomWidgets: [TEMPLATE_A, broken] }), React.createElement(CustomWidgetManager));
         const items = [...container.querySelectorAll('li')];
@@ -148,7 +151,6 @@ describe('校验不过的模板组件', () => {
             useOpenCharacterChat: () => () => {},
             useWidgetTemplateData: () => ({}),
         }));
-        const TemplateWidget = (await import('../components/launcher/widgets/TemplateWidget')).default;
         const theme = { launcherCustomWidgets: [{ ...TEMPLATE_A, html: '<script>x</script>' }] };
         const props = { id: 'widget:custom:tpl-a#k3x9a', size: { w: 2, h: 2 }, config: {}, staticPreview: false };
         await render(osValue(theme), React.createElement(TemplateWidget, { ...props, editing: true }));
@@ -162,7 +164,6 @@ describe('校验不过的模板组件', () => {
 
 describe('月历和装饰图只在用到的值变了时重画', () => {
     it('每分钟的时间变化、新消息不会让月历重排', async () => {
-        const { CalendarWidget } = await import('../components/launcher/builtin/CalendarWidget');
         const theme = { scheduleAppTheme: undefined };
         const characters: unknown[] = [];
         const element = React.createElement(CalendarWidget, { id: 'widget:calendar', size: { w: 4, h: 6 }, config: {}, editing: false, staticPreview: false });
@@ -174,7 +175,6 @@ describe('月历和装饰图只在用到的值变了时重画', () => {
     });
 
     it('装饰图不随无关的 context 变化重画', async () => {
-        const { decorImageWidget } = await import('../components/launcher/builtin/ImageWidgets');
         const Decor = decorImageWidget('tl', true);
         const theme = { launcherWidgets: { tl: 'blobref:decor' } };
         const element = React.createElement(Decor, { id: 'widget:imageTL', size: { w: 2, h: 2 }, config: {}, editing: false, staticPreview: false });
@@ -191,8 +191,6 @@ describe('月历和装饰图只在用到的值变了时重画', () => {
 
 describe('portal 里的鼠标事件不驱动桌面翻页', () => {
     it('isEventFromPortal 按 DOM 判断：portal 里的事件为真，翻页容器里的为假', async () => {
-        const { createPortal } = await import('react-dom');
-        const { isEventFromPortal } = await import('../components/launcher/builtin/overlayHost');
         const overlay = document.createElement('div');
         document.body.appendChild(overlay);
         const seen: boolean[] = [];

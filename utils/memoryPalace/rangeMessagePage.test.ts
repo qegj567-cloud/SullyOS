@@ -3,24 +3,26 @@ import { DB, openDB } from '../db';
 import { loadRangeMessageContents, loadRangeMessagePage } from './rangeMessagePage';
 
 describe('手动总结按页读取', () => {
-    it('十万条记录只返回一页短预览，前后翻页没有重复或遗漏', async () => {
+    // 翻页正确性和总条数无关，几千条足够；行数上到十万会让并发跑全量时超时。
+    it('几千条记录只返回一页短预览，前后翻页没有重复或遗漏', async () => {
+        const total = 5050;
         const db = await openDB();
         await new Promise<void>((resolve, reject) => {
             const tx = db.transaction('messages', 'readwrite');
             const store = tx.objectStore('messages');
-            for (let i = 0; i < 100050; i++) store.add({ charId: 'range-large', role: 'user', type: 'text', content: `记录${i}`, timestamp: 1700000000000 + i });
+            for (let i = 0; i < total; i++) store.add({ charId: 'range-large', role: 'user', type: 'text', content: `记录${i}`, timestamp: 1700000000000 + i });
             tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
         });
         const latest = await loadRangeMessagePage('range-large');
         expect(latest.messages).toHaveLength(50);
-        expect(latest.messages[0].content).toBe('记录100000');
+        expect(latest.messages[0].content).toBe(`记录${total - 50}`);
         expect(latest.hasMore).toBe(true);
         const older = await loadRangeMessagePage('range-large', { beforeId: latest.messages[0].id });
-        expect(older.messages.at(-1)?.content).toBe('记录99999');
+        expect(older.messages.at(-1)?.content).toBe(`记录${total - 51}`);
         const newer = await loadRangeMessagePage('range-large', { afterId: older.messages.at(-1)!.id });
         expect(newer.messages).toEqual(latest.messages);
         expect(newer.hasMore).toBe(false);
-    }, 60000);
+    });
     it('全文/日期搜索按需匹配，预览不保留长正文和媒体，选区可跨过其他角色消息', async () => {
         const first = await DB.saveMessage({ charId: 'range-search', role: 'user', type: 'text', content: '长'.repeat(200) + '生日', timestamp: new Date(2026, 5, 22).getTime() });
         await DB.saveMessage({ charId: 'range-other', role: 'user', type: 'text', content: '别人的正文' });

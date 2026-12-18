@@ -6,6 +6,10 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
+// 组件放在顶层导入：在用例里动态导入时，加载大组件的时间会算进 5 秒超时，并发跑全量时容易超时。
+import { isDevDebugAvailable } from './devDebug';
+import VersionInfo from '../components/settings/VersionInfo';
+import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 
 vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
 // 版本信息下面那几块诊断要 OSProvider，跟这里无关
@@ -25,9 +29,6 @@ const mount = async (component: React.FC) => {
 
 describe('iOS 安装包的调试面板入口', () => {
     it('连点版本号不解锁，「关于 → 调试工具」才打开', async () => {
-        const { isDevDebugAvailable } = await import('./devDebug');
-        const { default: VersionInfo } = await import('../components/settings/VersionInfo');
-        const { default: DevDebugAboutRow } = await import('../components/settings/DevDebugAboutRow');
         expect(isDevDebugAvailable()).toBe(false);
 
         const version = await mount(VersionInfo);

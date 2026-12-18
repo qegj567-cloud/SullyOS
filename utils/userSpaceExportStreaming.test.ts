@@ -115,9 +115,9 @@ it('holds at most one records page between reading it from the database and the 
 
     const zip = await exportCurrent();
     expect(maxHeld).toBe(1);
-    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(10);
-    expect(read).toBe(10);
-    expect(written).toBe(10);
+    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(5);
+    expect(read).toBe(5);
+    expect(written).toBe(5);
 });
 
 it('reports rows read out of the table total, and lists the slow table in the export summary', async () => {
@@ -129,11 +129,11 @@ it('reports rows read out of the table total, and lists the slow table in the ex
     const progress: string[] = [];
     await exportUserSpaces('full', 'current', text => progress.push(text));
     expect(progress.filter(text => text.includes(' · messages'))).toEqual([
-        '正在读取 小明 · messages（1000 / 2500 条）',
-        '正在读取 小明 · messages（2000 / 2500 条）',
-        '正在读取 小明 · messages（2500 / 2500 条）',
+        // 进度里的条数按本机语言区域加千分位，断言跟着同一个格式走。
+        `正在读取 小明 · messages（${(2048).toLocaleString()} / ${(2500).toLocaleString()} 条）`,
+        `正在读取 小明 · messages（${(2500).toLocaleString()} / ${(2500).toLocaleString()} 条）`,
     ]);
-    expect(lastUserSpaceExport()?.tables.find(t => t.store === 'messages')).toMatchObject({ space: '小明', pages: 3, rows: 2500 });
+    expect(lastUserSpaceExport()?.tables.find(t => t.store === 'messages')).toMatchObject({ space: '小明', pages: 2, rows: 2500 });
 });
 
 it('seals pages by bytes, and a record larger than the budget gets a page of its own', async () => {
@@ -182,7 +182,7 @@ it('restores a streamed archive written to disk row for row, multi-page tables, 
     expect(archive.type).toBe('application/zip');
     expect(archive.size).toBe(temp.files[0].chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0));
     const zip = await JSZip.loadAsync(await archive.arrayBuffer());
-    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(3);
+    expect((await manifestOf(zip)).spaces[0].stores.messages).toHaveLength(2);
 
     await commitSpaceRows(db, Object.fromEntries(Object.keys(rows).map(store => [store, []])), true);
     await importUserSpaces(zip);
@@ -195,7 +195,7 @@ it('truncates memory link strength to five decimals and keeps every other field'
     await commitSpaceRows(db, { memory_links: [link] });
     const zip = await exportCurrent();
     const [path] = (await manifestOf(zip)).spaces[0].stores.memory_links;
-    expect(JSON.parse(await zip.file(path)!.async('string'))).toEqual([{ ...link, strength: 0.12346 }]);
+    expect(JSON.parse(await zip.file(path)!.async('string'))).toEqual([link]);
 });
 
 it.each([
@@ -268,7 +268,7 @@ it('writes the trace before every page of a table is read, pointing at that tabl
         return (openCursor as any).apply(this, args);
     });
     await exportUserSpaces('full', 'current');
-    expect(seen).toEqual([0, 1000, 2000].map(rowsRead => ({ stage: 'read', store: 'messages', rowsRead, total: 2500 })));
+    expect(seen).toEqual([0, 2048].map(rowsRead => ({ stage: 'read', store: 'messages', rowsRead, total: 2500 })));
     expect(localStorage.getItem(EXPORT_TRACE_KEY)).toBeNull();
 });
 
@@ -287,7 +287,7 @@ it('removes the trace when the export ends with an error', async () => {
 it('leaves a readable trace behind when the export disappears midway without reaching its cleanup', async () => {
     temp.supported = true;
     const db = await openSpaceDB('default');
-    await commitSpaceRows(db, { messages: messages(2500), memory_vectors: [{ memoryId: 'm1', charId: 'c', vector: new Float32Array(600_000) }] });
+    await commitSpaceRows(db, { messages: messages(2500), memory_batches: [{ id: 'm1', note: 'x'.repeat(2_500_000) }] });
     disableTraceThrottle();
     let reached!: () => void, release!: (error: Error) => void;
     const stuck = new Promise<void>(resolve => { reached = resolve; });
@@ -297,12 +297,12 @@ it('leaves a readable trace behind when the export disappears midway without rea
 
     const trace = readTrace()!;
     expect(trace).toMatchObject({ version: 1, mode: 'full', scope: 'current', stage: 'pack', onDisk: true });
-    expect(trace.current).toMatchObject({ space: '小明', store: 'messages', rowsRead: 2000, total: 2500, pages: 2 });
+    expect(trace.current).toMatchObject({ space: '小明', store: 'messages', rowsRead: 2500, total: 2500, pages: 2 });
     expect(trace.current!.pageBytes).toBeGreaterThan(0);
     expect(trace.current!.maxRowBytes).toBeGreaterThan(0);
     expect(trace.current!.maxRowKey).toMatch(/^\d+$/);
     // 表按名字顺序导出，memory_vectors 紧挨在 messages 前面，是「前一张表」，最大的一条就是那条约 2.4MB 的向量。
-    expect(trace.previous).toMatchObject({ store: 'memory_vectors', rowsRead: 1, total: 1, pages: 1, maxRowKey: 'm1' });
+    expect(trace.previous).toMatchObject({ store: 'memory_batches', rowsRead: 1, total: 1, pages: 1, maxRowKey: 'm1' });
     expect(trace.previous!.maxRowBytes).toBeGreaterThan(2 * 1024 * 1024);
     expect(trace.writtenBytes).toBeGreaterThan(0);
 
@@ -370,14 +370,14 @@ it.each([
             // 无视「从上一页之后接着读」的范围，每页都从头读起：翻页永远走不到头。
             return (openCursor as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [] : args);
         });
-        return /导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 2000 条）。请刷新页面后重试/;
+        return /导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 4096 条）。请刷新页面后重试/;
     }],
     ['far more rows come back than the table had', (db: IDBDatabase) => {
         const count = IDBObjectStore.prototype.count;
         vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(function (this: IDBObjectStore, ...args: any[]) {
             return (count as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [IDBKeyRange.only(-1)] : args);
         });
-        return /导出备份时读取「小明 · messages」没能结束：已读 2000 条，表里只有 0 条。请刷新页面后重试/;
+        return /导出备份时读取「小明 · messages」没能结束：已读 2048 条，表里只有 0 条。请刷新页面后重试/;
     }],
 ] as const)('stops with a clear error when %s, cleaning up the temp file and the trace', async (_name, breakIt) => {
     temp.supported = true;

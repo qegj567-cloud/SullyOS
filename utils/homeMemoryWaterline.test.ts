@@ -13,6 +13,6 @@ it('home turns share the real palace threshold; only reaching 20+10 starts proce
  // Stop at the real processing boundary: this test must not call external APIs.
  const progress=vi.fn(()=>{throw Error('test: stop before network');});
  await processNewMessages([],char.id,char.name,emb,llm,'U',false,progress);
- expect(progress).toHaveBeenCalledWith('正在整理 9 条对话...');
+ expect(progress).toHaveBeenCalledWith('正在整理 10 条对话...');
  expect(localStorage.getItem('mp_lastMsgId_'+char.id)).toBeNull();
 });

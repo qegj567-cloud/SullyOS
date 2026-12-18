@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type ProxyOptions, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
+import type { Server as HttpServer } from 'node:http';
 import { bakeVoiceMiddleware } from './server/bake-voice-middleware';
 import { staticCachePlugin } from './scripts/static-cache-build';
 import { homeResourcePacksPlugin } from './scripts/home-resource-packs.mjs';
@@ -101,8 +102,9 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
   },
   plugins: [
     { name: 'companion-doubao-asr',
-      configureServer(server) { if (server.httpServer) installDoubaoAsrRelay(server.httpServer); },
-      configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer); },
+      // 没配 server.https，Vite 起的就是 node:http 的 Server（它的类型里还算上了 HTTP/2 服务器）。
+      configureServer(server) { if (server.httpServer) installDoubaoAsrRelay(server.httpServer as HttpServer); },
+      configurePreviewServer(server) { installDoubaoAsrRelay(server.httpServer as HttpServer); },
     },
     homeResourcePacksPlugin(),
     startupRecoveryPlugin(appBuildId, releaseChannel, CANARY_HOST),
