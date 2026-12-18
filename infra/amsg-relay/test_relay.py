@@ -1412,11 +1412,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         calls = await self.fire(self.publish_it())
         self.assertIn(("GET", "/channels/777", None, {}), calls)
         self.assertTrue(any(c[1] == f"/channels/{MATURE}/threads" for c in calls))
-        # 旧帖不续、首楼不动，只留一句指路到新帖
+        # 旧帖不续新版本：首楼加一行指路、帖子里留一句指路；新帖首楼也指回旧帖
+        new_url, old_url = f"https://discord.com/channels/{GUILD}/th7", f"https://discord.com/channels/{GUILD}/777"
         old = [c for c in calls if c[1].startswith("/channels/777/")]
-        self.assertEqual([c[:2] for c in old], [("POST", "/channels/777/messages")])
-        self.assertEqual(old[0][2]["content"],
-                         f"版本 1\\.0\\.0 被标记为成人内容，指路：https://discord.com/channels/{GUILD}/th7")
+        self.assertEqual([c[:2] for c in old], [("PATCH", "/channels/777/messages/777"), ("POST", "/channels/777/messages")])
+        self.assertIn("0\\.9", old[0][2]["content"])  # 旧帖首楼还是旧版本的介绍
+        self.assertIn(f"版本 1\\.0\\.0 被标记为成人内容，指路：{new_url}", old[0][2]["content"])
+        self.assertEqual(old[1][2]["content"], f"版本 1\\.0\\.0 被标记为成人内容，指路：{new_url}")
+        thread = next(c for c in calls if c[1] == f"/channels/{MATURE}/threads")
+        self.assertIn(f"版本 0\\.9 没有敏感内容标记，指路：{old_url}", thread[2]["message"]["content"])
         self.assertNotIn("指路没发出去", self.final_text(calls))
         calls = await self.fire(self.publish_it(), fail={("POST", "/channels/777/messages"): 403})
         self.assertIn("指路没发出去", self.final_text(calls))
@@ -1427,6 +1431,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(c[:2] == ("POST", "/channels/777/messages") for c in calls))
         first = next(c for c in calls if c[:2] == ("PATCH", "/channels/777/messages/777"))
         self.assertIn("内容提示", first[2]["content"])
+        self.assertNotIn("指路", first[2]["content"])  # 续的就是这个帖子，不指向自己
         self.assertFalse(any("/threads" in c[1] for c in calls))
 
     async def test_shots_ok_keeps_content_notice_on_first_post(self):
@@ -1438,6 +1443,18 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
         first = next(c for c in await self.fire(self.shots_ok_it()) if c[:2] == ("PATCH", "/channels/777/messages/777"))
         self.assertIn("内容提示：其他敏感内容", json.loads(first[3]["payload_json"])["content"])
+
+    async def test_shots_ok_keeps_pointer_to_other_forum(self):
+        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
+                              "VALUES('rm2', '5', '2026-12-16', '日记', '', 'app.diary')")
+        row = {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "contentFlags": ["adult"]}
+        self.review_routes["/admin/screenshots"] = (200, {**row, "screenshots": [SHOT_HASH]})
+        self.review_routes["/admin/lookup"] = (200, {"results": [row, self.lookup_row(
+            fingerprint=FP_OLD, version="0.9", post=f"https://discord.com/channels/{GUILD}/666")]})
+        self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
+        first = next(c for c in await self.fire(self.shots_ok_it()) if c[:2] == ("PATCH", "/channels/777/messages/777"))
+        self.assertIn(f"版本 0\\.9 没有敏感内容标记，指路：https://discord.com/channels/{GUILD}/666",
+                      json.loads(first[3]["payload_json"])["content"])
 
     async def test_lookup_shows_flags(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "contentFlags": ["gore"]}]})

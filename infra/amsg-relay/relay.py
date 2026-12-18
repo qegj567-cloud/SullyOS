@@ -1482,7 +1482,7 @@ class Relay:
                 if files is not None:
                     status, _ = await self.send_with_files(
                         "PATCH", f"/channels/{thread_id}/messages/{thread_id}", "market edit",
-                        review_message(self.market_post(result), public=True), files)
+                        review_message(await self.first_post(result), public=True), files)
                 forum_ok = 0 < status < 300
                 if forum_ok:
                     lines.append(f"论坛帖子也已更新：{result['postUrl']}")
@@ -1560,12 +1560,40 @@ class Relay:
         finally:
             self.publishing.discard(fingerprint)
 
-    def market_post(self, row: dict) -> str:
+    @staticmethod
+    def counterpart(row: dict, same_app: list) -> dict | None:
+        """同一作者、同一标识在另一个论坛频道发过帖的最近一个版本。帖子发在哪个频道由发帖时有没有标签决定，
+        跨「无标 ↔ 带标」改标签时帖子登记会被清掉，所以有帖子的版本按标签有无就能分出在哪个频道。"""
+        flagged = bool(normalize_flags(row.get("contentFlags")))
+        own = thread_id_of(row.get("postUrl"))
+        rows = [r for r in same_app if str(r.get("authorDiscordId")) == str(row.get("authorDiscordId"))
+                and thread_id_of(r.get("postUrl")) not in (None, own)
+                and bool(normalize_flags(r.get("contentFlags"))) != flagged]
+        return max(rows, key=lambda r: r.get("approvedAt") or 0, default=None)
+
+    @staticmethod
+    def pointer_line(other: dict) -> str:
+        version, url = md_text(other.get("version"), 40), other["postUrl"]
+        if normalize_flags(other.get("contentFlags")):
+            return f"版本 {version} 被标记为成人内容，指路：{url}"
+        return f"版本 {version} 没有敏感内容标记，指路：{url}"
+
+    async def first_post(self, row: dict) -> str:
+        """论坛帖子首楼：两个论坛都有这个 App 的帖子时，带上指到另一边的一行。查不到同标识的版本就不带。"""
+        return self.market_post(row, self.counterpart(row, await self.lookup_rows(str(row.get("appId"))) or []))
+
+    def thread_url(self, thread_id: str) -> str:
+        return f"https://discord.com/channels/{self.guild_id}/{thread_id}"
+
+    def market_post(self, row: dict, other: dict | None = None) -> str:
+        """other：另一个论坛里同一 App 的最近版本，首楼才带，指路过去。"""
         fingerprint = row.get("fingerprint")
         lines = [f"**{md_text(row.get('name'))}** {md_text(row.get('version'), 40)}"]
         flags = normalize_flags(row.get("contentFlags"))
         if flags:
             lines.append(f"内容提示：{flags_text(flags)}（仅网页版与安卓版可用）")
+        if other:
+            lines.append(self.pointer_line(other))
         lines.append(f"作者：{mention(row.get('authorDiscordId'))}")
         if row.get("description"):
             lines.append(md_text(row["description"], 500))
@@ -1597,7 +1625,6 @@ class Relay:
         forum_id = self.market_forum(flags)
         if not forum_id:
             return "敏感内容论坛频道还没配置，暂时不能发布。" if flags else "论坛还没配置，暂时不能发布。"
-        post = self.market_post(row)
         # 作者送审时写的更新内容（审核人在送审消息里看过）接在帖子后面。
         # shortcut: 只存在中转本机的库里，送审记录被清理（90 天）后再发布就不带了；以后浏览页也要显示时改存进审核 Worker
         notes = self.db.execute("SELECT notes FROM app_submissions WHERE fingerprint=? AND decision='approved' "
@@ -1609,6 +1636,7 @@ class Relay:
         same_app = await self.lookup_rows(str(row.get("appId")))
         if same_app is None:
             return "查不到审核登记（审核服务出错），稍后再试。"
+        post = self.market_post(row)
         candidates = dict.fromkeys(thread_id_of(r.get("postUrl")) for r in same_app
                                    if r.get("fingerprint") != fingerprint and thread_id_of(r.get("postUrl"))
                                    and str(r.get("authorDiscordId")) == str(user_id))
@@ -1633,19 +1661,32 @@ class Relay:
                 thread_id = None
             elif status >= 300:
                 return "没能发到论坛，稍后再试。"
-            else:  # 论坛帖子首楼的消息 ID 就是帖子 ID，首楼保持最新版本
+            else:  # 论坛帖子首楼的消息 ID 就是帖子 ID，首楼保持最新版本，另带指到另一个论坛的一行
+                other = self.counterpart({**row, "postUrl": self.thread_url(thread_id)}, same_app)
                 await self.send_with_files("PATCH", f"/channels/{thread_id}/messages/{thread_id}", "market edit",
-                                           review_message(post, public=True), shots)
+                                           review_message(self.market_post(row, other), public=True), shots)
         if not thread_id:
             title = " ".join(str(row.get("name") or "").split())[:100] or "未命名 App"
+            other = self.counterpart(row, same_app)
             status, thread = await self.send_with_files(
                 "POST", f"/channels/{forum_id}/threads", "market post",
-                {"name": title, "message": review_message(post + notes_block, public=True)}, shots or [])
+                {"name": title, "message": review_message(self.market_post(row, other) + notes_block, public=True)},
+                shots or [])
             if status >= 300 or not isinstance(thread, dict) or not thread.get("id"):
                 return "没能发到论坛，稍后再试。"
             thread_id = thread["id"]
-        post_url = f"https://discord.com/channels/{self.guild_id}/{thread_id}"
+        post_url = self.thread_url(thread_id)
         pointer_note = ""
+        if other:
+            # 另一个论坛那边的首楼也换成指到这一版：首楼是那边最新的版本，只改文字，图不动
+            other_thread = thread_id_of(other["postUrl"])
+            latest = max((r for r in same_app if thread_id_of(r.get("postUrl")) == other_thread),
+                         key=lambda r: r.get("approvedAt") or 0, default=other)
+            status, _ = await self.bot_api("PATCH", f"/channels/{other_thread}/messages/{other_thread}",
+                                           "market pointer edit", json=review_message(
+                                               self.market_post(latest, {**row, "postUrl": post_url}), public=True))
+            if 300 <= status != 404:  # 404 是那边的帖子被删了，不用提
+                pointer_note += "\n另一个论坛帖子首楼的指路没改成。"
         if old_thread and thread_id != old_thread:
             version = md_text(row.get("version"), 40)
             text = (f"版本 {version} 被标记为成人内容，指路：{post_url}" if flags
@@ -1653,7 +1694,7 @@ class Relay:
             status, _ = await self.bot_api("POST", f"/channels/{old_thread}/messages", "market pointer",
                                            json=review_message(text, public=True))
             if status >= 300:
-                pointer_note = "\n旧帖里的指路没发出去，可以自己去旧帖说一声。"
+                pointer_note += "\n旧帖里的指路没发出去，可以自己去旧帖说一声。"
         status, result = await self.call_review("POST", "/admin/set-post",
                                                 json={"fingerprint": fingerprint, "postUrl": post_url})
         message = it.get("message", {})
@@ -1778,8 +1819,10 @@ class Relay:
         if latest.get("fingerprint") != row.get("fingerprint"):
             return "论坛帖子首楼是更新的版本，没有改动。"
         status, _ = await self.bot_api("PATCH", f"/channels/{thread_id}/messages/{thread_id}", "market edit",
-                                       json=review_message(self.market_post({**row, "contentFlags": flags}),
-                                                           public=True))
+                                       json=review_message(self.market_post(
+                                           {**row, "contentFlags": flags}, self.counterpart(
+                                               {**row, "contentFlags": flags, "postUrl": latest.get("postUrl")},
+                                               same_app)), public=True))
         return "论坛帖子首楼已更新。" if status < 300 else "论坛帖子首楼没改成，可以再执行一次。"
 
     async def revoke_job(self, reviewer_id: str, fingerprint: str, reason: str) -> str:
