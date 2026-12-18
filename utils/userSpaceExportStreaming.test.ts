@@ -77,6 +77,8 @@ import { RESTORE_DAMAGED_ASSETS_KEY } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { FAKE_LLM_STORAGE_KEY } from './fakeLlmSwitch';
 import { IOS_APNS_SYNCED_KEY, IOS_APNS_TOKEN_KEY } from './iosNativePush';
+import { APP_LOCKS_KEY } from './appLock';
+import { openCollaborationSpace } from '../features/collaboration/store';
 
 const messages = (count: number, content = (i: number) => `第 ${i} 句`) =>
     Array.from({ length: count }, (_, i) => ({ id: i + 1, charId: 'c', role: 'user', type: 'text', timestamp: 1_700_000_000_000 + i, content: content(i) }));
@@ -361,6 +363,38 @@ it('keeps device-state shared keys (last restore\'s damaged pictures, rescue ale
         expect(Object.keys(manifest.settings)).not.toContain(key);
         for (const space of manifest.spaces) expect(Object.keys(space.local)).not.toContain(key);
     }
+});
+
+// 备份范围默认带上（docs/backup-pipeline.md「备份范围：默认带上，只排除登记过的本机状态」）：
+// 没登记过的新设置键、新表都要进包，只有 privateLocalExcluded 里的键留在本机。
+it('takes an unregistered new setting key along in every space, and leaves only the excluded keys behind', async () => {
+    saveUserSpaces([{ id: 'default', name: '小明' }, { id: 'u_second', name: '小明二号' }]);
+    const excluded = { [APP_LOCKS_KEY]: '{"locks":[]}', user_location_v1: '{"lat":1}' };
+    localStorage.setItem('brand_new_feature_v1', 'a');
+    for (const [key, value] of Object.entries(excluded)) localStorage.setItem(key, value);
+    writeSpaceLocal('u_second', { brand_new_feature_v1: 'b', ...excluded });
+    // 新功能的 API 配置按命名规则是各空间共用的键，走共享设置。
+    localStorage.setItem('brand_new_feature_api_config', '{"model":"m"}');
+    const manifest = await manifestOf(await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer()));
+    const local = (id: string) => manifest.spaces.find((space: any) => space.id === id).local;
+    expect(local('default').brand_new_feature_v1).toBe('a');
+    expect(local('u_second').brand_new_feature_v1).toBe('b');
+    expect(manifest.settings.brand_new_feature_api_config).toBe('{"model":"m"}');
+    for (const key of Object.keys(excluded)) {
+        expect(Object.keys(manifest.settings)).not.toContain(key);
+        for (const space of manifest.spaces) expect(Object.keys(space.local)).not.toContain(key);
+    }
+});
+
+it('exports every table the space databases have, so a newly added table goes in without being listed anywhere', async () => {
+    const manifest = await manifestOf(await exportCurrent());
+    const exported = Object.keys(manifest.spaces[0].stores);
+    const main = Array.from((await openSpaceDB('default')).objectStoreNames);
+    const collab = Array.from((await openCollaborationSpace('default'))?.objectStoreNames ?? []).map(name => `collab_${name}`);
+    // 图片池走共享素材，调用记录是本机流水，这两张之外一张不少。
+    const expected = [...main, ...collab].filter(name => name !== 'blob_assets' && name !== 'api_call_log');
+    expect(expected.length).toBeGreaterThan(20);
+    expect(exported.sort()).toEqual(expected.sort());
 });
 
 it.each([
