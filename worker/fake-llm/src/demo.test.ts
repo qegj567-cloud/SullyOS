@@ -4,6 +4,7 @@ import { AUX_KINDS, type AuxKind } from './auxRequests';
 import { planResponse, type ReplyPlan } from './scenarios';
 import { buildDirectorInstruction, buildRoundRobinInstruction } from '../../../utils/groupChat/prompts';
 import { parseDirectorActions, stripSkipMarker } from '../../../utils/groupChat/parse';
+import { assembleTimeline, buildOrchestratorSystemPrompt, parseOrchestration } from '../../../utils/groupChat/orchestrate';
 import { extractJson } from '../../../utils/safeApi';
 
 // 演示模式（utils/demoModel.ts，模型名 fake/demo）的回复审核人员和新用户看得到：
@@ -82,6 +83,15 @@ describe('群聊', () => {
         expect(actions.length).toBeGreaterThan(0);
         expect(actions.every(a => members.some(m => m.id === a.charId))).toBe(true);
         expect(content).not.toMatch(TEST_WORDS);
+    });
+
+    it('轮询模式的编排：演示回复能被真实解析器解析，成员草稿照常发出、不算编排失败', () => {
+        const system = buildOrchestratorSystemPrompt({ groupName: '群', userName: '小明', members: [{ letter: 'A', name: '小夏', charId: 'char-a1' }], npcs: [], emojiContextStr: '无' });
+        const content = demoContent([{ role: 'system', content: system }, { role: 'user', content: '请按以上规则编排这一轮。' }]);
+        const parsed = parseOrchestration(content);
+        expect(parsed).not.toBeNull();
+        const draft = { charId: 'char-a1', name: '小夏', letter: 'A', kind: 'say' as const, lines: ['你好呀'] };
+        expect(assembleTimeline([draft], parsed!, []).timeline.map(line => line.content)).toEqual(['你好呀']);
     });
 
     it('轮流发言：纯文本回复就是这位成员的发言，不会被当成潜水', () => {

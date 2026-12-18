@@ -39,7 +39,7 @@ import {migrateLegacyWhiteboxPresets} from './legacyWhiteboxPresets';
 import {restoreDecorationMedia} from './decorationMediaBackup';
 import {exportBeautyPreferences,importBeautyPreferences} from './beautyPreferencesBackup';
 import {exportBeautyAuthorBackup,importBeautyAuthorBackup} from './beautyAuthorBackup';
-import { toMountedWorldbook, worldbookSwitchesDiffer } from './worldbook';
+import { toMountedWorldbook, upsertMountedWorldbooks, worldbookSwitchesDiffer } from './worldbook';
 import { persistCharacterWithHomeMessages } from './homeMessageBridge';
 import { buildPhoneEvidenceChatCard, phoneEvidenceDeliveryId, applyPhoneEvidenceChatLink, PHONE_EVIDENCE_SYNCED } from './phoneEvidence';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from './phoneGeneration';
@@ -3459,6 +3459,31 @@ export const DB = {
           tx.oncomplete = () => {
               for (const char of changedCharacters) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
               resolve({ books, characters: changedCharacters });
+          };
+          tx.onerror = () => reject(tx.error || new Error('世界书保存失败'));
+          tx.onabort = () => reject(tx.error || new Error('世界书保存已撤销'));
+      });
+  },
+
+  // 新增一条世界书并挂给一个角色：库和这个角色的挂载缓存在同一个事务里写，角色读的是事务里的最新一份。
+  // 角色不在了整笔不写，返回 null；否则返回改过的角色，调用方据此只把 mountedWorldbooks 并进内存。
+  addWorldbookMounted: async (book: Worldbook, charId: string): Promise<CharacterProfile | null> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction([STORE_WORLDBOOKS, STORE_CHARACTERS], 'readwrite');
+          const charactersStore = tx.objectStore(STORE_CHARACTERS);
+          let changed = null as CharacterProfile | null;
+          const request = charactersStore.get(charId);
+          request.onsuccess = () => {
+              const char = request.result as CharacterProfile | undefined;
+              if (!char) return;
+              changed = { ...char, mountedWorldbooks: upsertMountedWorldbooks(char.mountedWorldbooks, [book]) };
+              tx.objectStore(STORE_WORLDBOOKS).put(book);
+              charactersStore.put(changed);
+          };
+          tx.oncomplete = () => {
+              if (changed) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(changed));
+              resolve(changed);
           };
           tx.onerror = () => reject(tx.error || new Error('世界书保存失败'));
           tx.onabort = () => reject(tx.error || new Error('世界书保存已撤销'));

@@ -243,6 +243,9 @@ const DEMO_LINES = [
 // 轮流发言模式每位成员单独请求、要的就是纯文本，不用特殊处理。
 const GROUP_DIRECTOR_MARK = '### 【AI 导演任务指令 (Director Mode)】';
 const GROUP_MEMBER_ID = /<<< 角色档案 START: [^\n]*? \(ID: ([^)\n]+)\) >>>/g;
+// 轮询模式的编排请求要 {timeline, callbacks}；回空时间线，成员的草稿按顺序补上，不提示编排失败。
+// 标题出自 utils/groupChat/orchestrate.ts buildOrchestratorSystemPrompt。
+const GROUP_ORCHESTRATOR_MARK = '【系统：群聊编排】';
 
 // 小屋进门（apps/RoomApp.tsx initializeRoomState）要 JSON，纯文本会掉进降级，把每件家具写成英文占位。
 // items 留空：点家具时 App 显示自己的中文默认句，也不往聊天里写记录；不带 todoList / notebookEntry，它们会写进聊天。
@@ -252,6 +255,7 @@ function demoReply(ctx: Ctx): string {
     if (ctx.requestText.includes(ROOM_INIT_MARK)) {
         return JSON.stringify({ actorStatus: '在房间里', welcomeMessage: DEMO_LINES.join('\n'), items: {} });
     }
+    if (ctx.requestText.includes(GROUP_ORCHESTRATOR_MARK)) return JSON.stringify({ timeline: [], callbacks: [] });
     if (!ctx.requestText.includes(GROUP_DIRECTOR_MARK)) return DEMO_LINES.join('\n');
     const [first, second] = new Set([...ctx.requestText.matchAll(GROUP_MEMBER_ID)].map(m => m[1]));
     // 认不出成员时只能回纯文本，App 会提示格式无法解析

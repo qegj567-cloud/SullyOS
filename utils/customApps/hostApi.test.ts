@@ -2,10 +2,14 @@
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
 // 用 jsdom 是为了 HTML 卡片的消毒要用 DOMParser。
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppWriteRequest } from './hostApi';
+import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
-import { MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS, MODEL_USER_PER_MINUTE_DEFAULT } from './limits';
-import type { CustomAppGrants, CustomAppManifest, CustomAppPermission, InstalledCustomApp } from './types';
+import type { CustomAppAudioData } from './audioData';
+import {
+  AUDIO_DATA_MAX_LENGTH, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS,
+  MODEL_USER_PER_MINUTE_DEFAULT, SPEECH_TEXT_MAX_LENGTH, VISION_AUTO_PER_DAY_DEFAULT, VISION_IMAGE_MAX_LENGTH, VISION_PROMPT_MAX_LENGTH,
+} from './limits';
+import type { CustomAppGrants, CustomAppLaunch, CustomAppManifest, CustomAppModelLimits, CustomAppPermission, CustomAppPickedImage, InstalledCustomApp } from './types';
 
 const ALL: CustomAppPermission[] = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model'];
 
@@ -14,9 +18,10 @@ function setup(overrides: {
   required?: CustomAppPermission[];
   grants?: CustomAppGrants;
   ui?: Partial<CustomAppHostUi>;
-  usage?: { auto: number; user: number; recall?: number; autoWrite?: number };
-  modelLimits?: { autoPerDay?: number; userPerDay?: number; userPerMinute?: number; recallPerDay?: number; autoWritePerDay?: number };
+  usage?: CustomAppUsageCounts;
+  modelLimits?: CustomAppModelLimits;
   source?: InstalledCustomApp['source'];
+  launch?: CustomAppLaunch;
 } = {}) {
   const manifest: CustomAppManifest = {
     id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
@@ -25,21 +30,27 @@ function setup(overrides: {
     modelPurposes: [
       { id: 'ask', label: '回答问题', trigger: 'user' },
       { id: 'tick', label: '定时总结', trigger: 'auto' },
+      { id: 'look', label: '看图', trigger: 'user', kind: 'vision' },
+      { id: 'glance', label: '自动看图', trigger: 'auto', kind: 'vision' },
+      { id: 'read', label: '朗读', trigger: 'user', kind: 'speech' },
+      { id: 'murmur', label: '自言自语', trigger: 'auto', kind: 'speech' },
     ],
     writePurposes: [
       { id: 'say', label: '替你说一句', target: 'chat.text', as: 'user', trigger: 'user' },
       { id: 'note', label: '角色留言', target: 'chat.text', as: 'character', trigger: 'auto' },
       { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user' },
+      { id: 'palace', label: '存进宫殿', target: 'memory.palace', trigger: 'user' },
     ],
     imageUrls: ['https://cdn.example/ok.png'],
   };
   let saved: CustomAppGrants = overrides.grants ?? {};
   let time = 1_000_000;
-  const counts: { auto: number; user: number; recall?: number; autoWrite?: number } = { auto: 0, user: 0, ...overrides.usage };
+  const counts: CustomAppUsageCounts = { auto: 0, user: 0, ...overrides.usage };
   const ui = {
     pickCharacter: vi.fn(async (): Promise<string | null> => 'c1'),
     confirmGrant: vi.fn(async () => true),
-    confirmModel: vi.fn(async (): Promise<'once' | 'session' | 'deny' | 'timeout'> => 'once'),
+    confirmModel: vi.fn(async (_request: { canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'> => 'once'),
+    pickImage: vi.fn(async (): Promise<CustomAppPickedImage | null> => ({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 })),
     confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
     confirmOverLimit: vi.fn(async () => false),
     notifyAutoLimit: vi.fn(),
@@ -47,17 +58,35 @@ function setup(overrides: {
     ...overrides.ui,
   };
   const data = {
-    character: vi.fn(async (id: string) => (id === 'gone' ? null : { id, name: `角色${id}`, avatar: '', persona: '设定' })),
+    character: vi.fn(async (id: string) => (id === 'gone' ? null : { id, name: `角色${id}`, avatar: '', persona: '设定', timeZone: null })),
     userProfile: vi.fn(async () => ({ name: '小明', persona: '人设' })),
     recentChat: vi.fn(async () => [{ role: 'user' as const, text: '你好', time: 1 }]),
     recallMemory: vi.fn(async () => ['一条记忆']),
+    dailyMemories: vi.fn(async (_characterId: string, _from?: string, _to?: string) => [{ date: '2025-01-01', content: '那天' }]),
+    monthlyMemories: vi.fn(async () => [{ month: '2025-01', content: '一月' }]),
+    impression: vi.fn(async (): Promise<string | null> => '印象'),
+    worldbookEntries: vi.fn(async () => [{ book: '设定集', title: '常驻', keywords: [], constant: true, content: '正文' }]),
+    ownWorldbookEntries: vi.fn(async () => [{ writeId: 'w1', book: '设定集', title: '条目', keywords: [], content: '正文' }]),
+    anniversaries: vi.fn(async () => [{ title: '纪念日', date: '2025-01-01' }]),
     hasModelApi: vi.fn((_characterId?: string) => true),
     generate: vi.fn(async (_request: CustomAppModelRequest) => '生成的文字'),
+    hasVisionApi: vi.fn(() => true),
+    describeImage: vi.fn(async (_request: { image: string; prompt?: string; signal: AbortSignal }) => '一只猫'),
+    canSpeak: vi.fn((_characterId: string) => true),
+    synthesizeSpeech: vi.fn(async (_request: { characterId: string; text: string; signal: AbortSignal }) => 'blob:voice'),
     checkWrite: vi.fn(async (_target: string, _characterId: string | undefined): Promise<void> => undefined),
     write: vi.fn(async (_request: CustomAppWriteRequest) => 'w1'),
   };
   const storage = { call: vi.fn(async () => 'stored') };
+  const audio = {
+    speak: vi.fn(async (_url: string) => undefined),
+    stopSpeech: vi.fn(),
+    play: vi.fn(async (_sound: CustomAppAudioData, _options: { volume: number; loop: boolean }) => 7),
+    stop: vi.fn((_id?: number) => undefined),
+    dispose: vi.fn(),
+  };
   const track = vi.fn();
+  const openChat = vi.fn((_characterId: string) => {});
   const host = createCustomAppHost({
     manifest,
     source: overrides.source ?? 'file',
@@ -67,12 +96,15 @@ function setup(overrides: {
     storage,
     data,
     ui,
+    audio,
     usage: { get: () => ({ ...counts }), add: (kind) => { counts[kind] = (counts[kind] ?? 0) + 1; } },
     track,
     now: () => time,
+    ...(overrides.launch ? { launch: overrides.launch } : {}),
+    openChat,
   });
   const call = (method: string, args: unknown[] = [], tap = false, taps?: number) => host.call(method, args, taps === undefined ? { tap } : { tap, taps });
-  return { call, ui, data, storage, counts, track, ensureRequired: host.ensureRequired, dispose: host.dispose, grants: () => saved, advance: (ms: number) => { time += ms; } };
+  return { host, call, ui, data, storage, audio, counts, track, openChat, ensureRequired: host.ensureRequired, dispose: host.dispose, grants: () => saved, advance: (ms: number) => { time += ms; } };
 }
 
 const generate = (ctx: ReturnType<typeof setup>, request: Record<string, unknown>, tap = false) => ctx.call('model.generate', [request], tap);
@@ -181,6 +213,20 @@ describe('必需的权限', () => {
     expect(partial.grants()).toEqual({ characters: ['c2', 'c1'], chatRead: ['c1'] });
   });
 
+  it('启动前挑角色不算点按：App 一启动不能拿它调模型、跳私聊或写入', async () => {
+    const ctx = setup({ required: ['characters'], grants: { modelNoAsk: true }, permissions: [...ALL, 'write'] });
+    await expect(ctx.ensureRequired()).resolves.toBe(true);
+    expect(ctx.ui.pickCharacter).toHaveBeenCalledWith({ bundle: [], required: true });
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+    await expect(ctx.call('navigate.chat', ['c1'])).rejects.toThrow('not_user_triggered');
+    await expect(ctx.call('write', ['say', { character: 'c1', text: '嗨' }])).rejects.toThrow('not_user_triggered');
+    expect(ctx.openChat).not.toHaveBeenCalled();
+    expect(ctx.ui.confirmWrite).not.toHaveBeenCalled();
+    // 运行中 App 让用户挑角色照旧算
+    await ctx.call('characters.pick');
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).resolves.toBeTruthy();
+  });
+
   it('运行中再挑角色，标成必需的按角色权限同样连着给；没标必需的照旧用到时单独问', async () => {
     const ctx = setup({ required: ['chat.read'] });
     await ctx.call('characters.pick');
@@ -253,6 +299,116 @@ describe('按角色的读取', () => {
     await expect(ctx.call('chat.recent', [{ id: 'c1' }])).rejects.toThrow('invalid_argument');
     await expect(ctx.call('memory.recall', ['c1', ''])).rejects.toThrow('invalid_argument');
     await expect(ctx.call('memory.recall', ['c1', 'x'.repeat(501)])).rejects.toThrow('invalid_argument');
+  });
+});
+
+describe('世界书、记忆全文、印象、纪念日', () => {
+  const PICKED: CustomAppGrants = { characters: ['c1'] };
+
+  it('包里没申请对应的权限直接拒，不弹任何确认', async () => {
+    const ctx = setup({ permissions: [], grants: PICKED });
+    for (const [method, args] of [
+      ['worldbook.list', ['c1']], ['worldbook.mine', []], ['memory.daily', ['c1']], ['memory.monthly', ['c1']],
+      ['characters.impression', ['c1']], ['calendar.anniversaries', ['c1']],
+    ] as const) await expect(ctx.call(method, [...args]), method).rejects.toThrow('permission_not_declared');
+    // 印象要两项都申请过
+    await expect(setup({ permissions: ['characters', 'user.profile'], grants: PICKED }).call('characters.impression', ['c1'])).rejects.toThrow('permission_not_declared');
+    await expect(setup({ permissions: ['characters', 'memory.recall'], grants: PICKED }).call('characters.impression', ['c1'])).rejects.toThrow('permission_not_declared');
+    // worldbook.mine 跟着写入走
+    await expect(setup({ permissions: ALL, grants: PICKED }).call('worldbook.mine')).rejects.toThrow('permission_not_declared');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('没被挑过的角色直接拒，连确认都不弹', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], grants: PICKED });
+    for (const method of ['worldbook.list', 'memory.daily', 'memory.monthly', 'characters.impression', 'calendar.anniversaries']) {
+      await expect(ctx.call(method, ['c2']), method).rejects.toThrow('character_not_granted');
+    }
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.data.worldbookEntries).not.toHaveBeenCalled();
+  });
+
+  it('worldbook.list 算挑角色的一部分：挑过就给，不另弹确认', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('worldbook.list', ['c1'])).resolves.toEqual([{ book: '设定集', title: '常驻', keywords: [], constant: true, content: '正文' }]);
+    expect(ctx.data.worldbookEntries).toHaveBeenCalledWith('c1');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('worldbook.mine 申请了写入就给，不弹确认', async () => {
+    const ctx = setup({ permissions: ['write'] });
+    await expect(ctx.call('worldbook.mine')).resolves.toMatchObject([{ writeId: 'w1' }]);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('日度记忆、月度总结和召回共用一项授权；不计召回次数', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('memory.daily', ['c1', { from: '2025-01-01', to: '2025-01-31' }])).resolves.toEqual([{ date: '2025-01-01', content: '那天' }]);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'memory.recall', characterId: 'c1' }, false);
+    expect(ctx.data.dailyMemories).toHaveBeenCalledWith('c1', '2025-01-01', '2025-01-31');
+    expect(ctx.grants().memoryRecall).toEqual(['c1']);
+    await ctx.call('memory.daily', ['c1']);
+    expect(ctx.data.dailyMemories).toHaveBeenLastCalledWith('c1', undefined, undefined);
+    await expect(ctx.call('memory.monthly', ['c1'])).resolves.toEqual([{ month: '2025-01', content: '一月' }]);
+    await ctx.call('memory.recall', ['c1', '问题']);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    // 只有 recall 那一次计数
+    expect(ctx.counts.recall).toBe(1);
+  });
+
+  it('日度记忆拒绝后这次运行里不再问；范围参数不对拒绝', async () => {
+    const denied = setup({ grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('memory.daily', ['c1'])).rejects.toThrow('denied');
+    await expect(denied.call('memory.monthly', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    const ctx = setup({ grants: { ...PICKED, memoryRecall: ['c1'] } });
+    for (const range of ['2025-01-01', { from: '2025-1-1' }, { to: 20250101 }, { from: '2025/01/01' }, null]) {
+      await expect(ctx.call('memory.daily', ['c1', range]), JSON.stringify(range)).rejects.toThrow('invalid_argument');
+    }
+    expect(ctx.data.dailyMemories).not.toHaveBeenCalled();
+  });
+
+  it('印象两项授权都要：先问用户资料，拒了就不再问记忆', async () => {
+    const ctx = setup({ grants: PICKED });
+    await expect(ctx.call('characters.impression', ['c1'])).resolves.toBe('印象');
+    expect(ctx.ui.confirmGrant).toHaveBeenNthCalledWith(1, { permission: 'user.profile' }, false);
+    expect(ctx.ui.confirmGrant).toHaveBeenNthCalledWith(2, { permission: 'memory.recall', characterId: 'c1' }, false);
+    expect(ctx.grants()).toMatchObject({ userProfile: true, memoryRecall: ['c1'] });
+
+    const denied = setup({ grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('characters.impression', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(denied.data.impression).not.toHaveBeenCalled();
+
+    // 只有记忆、没有用户资料也不给
+    const partial = setup({ grants: { ...PICKED, memoryRecall: ['c1'] }, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(partial.call('characters.impression', ['c1'])).rejects.toThrow('denied');
+    expect(partial.data.impression).not.toHaveBeenCalled();
+  });
+
+  it('纪念日按角色授权：第一次用时确认，同意后记进 calendarRead；拒绝后这次运行里不再问', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], grants: { characters: ['c1', 'c2'] } });
+    await expect(ctx.call('calendar.anniversaries', ['c1'])).resolves.toEqual([{ title: '纪念日', date: '2025-01-01' }]);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'calendar.read', characterId: 'c1' }, false);
+    expect(ctx.grants().calendarRead).toEqual(['c1']);
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'grant', permission: 'calendar.read', allowed: true });
+    await ctx.call('calendar.anniversaries', ['c1']);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+
+    const denied = setup({ permissions: [...ALL, 'calendar.read'], grants: PICKED, ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(denied.call('calendar.anniversaries', ['c1'])).rejects.toThrow('denied');
+    await expect(denied.call('calendar.anniversaries', ['c1'])).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(denied.grants().calendarRead).toBeUndefined();
+  });
+
+  it('纪念日标成必需时跟角色捆在一起给', async () => {
+    const ctx = setup({ permissions: [...ALL, 'calendar.read'], required: ['characters', 'calendar.read'] });
+    await expect(ctx.ensureRequired()).resolves.toBe(true);
+    expect(ctx.ui.pickCharacter).toHaveBeenCalledWith({ bundle: ['calendar.read'], required: true });
+    expect(ctx.grants()).toEqual({ characters: ['c1'], calendarRead: ['c1'] });
+    await ctx.call('calendar.anniversaries', ['c1']);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
   });
 });
 
@@ -359,7 +515,7 @@ describe('调模型：用户触发与次数', () => {
     for (let i = 0; i < MODEL_USER_PER_MINUTE_DEFAULT; i++) await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
     expect(confirmOverLimit).not.toHaveBeenCalled();
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).rejects.toThrow('limit_reached');
-    expect(confirmOverLimit).toHaveBeenCalledWith('rate');
+    expect(confirmOverLimit).toHaveBeenCalledWith('rate', 'chat');
     confirmOverLimit.mockResolvedValueOnce(true);
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toEqual({ text: '生成的文字' });
     // 过了一分钟不用再问
@@ -375,14 +531,14 @@ describe('调模型：用户触发与次数', () => {
     await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
     await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).rejects.toThrow('limit_reached');
-    expect(confirmOverLimit).toHaveBeenCalledWith('rate');
+    expect(confirmOverLimit).toHaveBeenCalledWith('rate', 'chat');
   });
 
   it('用户触发的到每日保险上限：问用户要不要继续', async () => {
     const confirmOverLimit = vi.fn(async () => false);
     const ctx = setup({ grants: { modelNoAsk: true }, modelLimits: { userPerDay: 2 }, usage: { auto: 0, user: 2 }, ui: { confirmOverLimit } });
     await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).rejects.toThrow('limit_reached');
-    expect(confirmOverLimit).toHaveBeenCalledWith('daily');
+    expect(confirmOverLimit).toHaveBeenCalledWith('daily', 'chat');
     confirmOverLimit.mockResolvedValueOnce(true);
     await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
     // 继续之后再给同样多的次数，这期间不再问
@@ -414,6 +570,27 @@ describe('调模型：用户触发与次数', () => {
     expect(ctx.ui.notifyAutoLimit).not.toHaveBeenCalled();
     expect(ctx.data.generate).not.toHaveBeenCalled();
     expect(ctx.counts).toEqual({ auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 });
+  });
+
+  it('宿主弹窗那次点按在没配服务、已有请求在跑时被拒不算用掉', async () => {
+    const noApi = setup({ grants: { modelNoAsk: true } });
+    await noApi.call('characters.pick');
+    noApi.data.hasModelApi.mockReturnValueOnce(false);
+    await expect(generate(noApi, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('no_api');
+    await expect(generate(noApi, { purpose: 'ask', prompt: 'hi' })).resolves.toBeTruthy();
+    expect(noApi.counts).toEqual({ auto: 0, user: 1 });
+
+    let answer!: (value: 'once') => void;
+    const busy = setup({ ui: { confirmModel: vi.fn(() => new Promise<'once'>((resolve) => { answer = resolve; })) } });
+    const first = generate(busy, { purpose: 'ask', prompt: 'hi' }, true);
+    await vi.waitFor(() => expect(busy.ui.confirmModel).toHaveBeenCalledTimes(1));
+    await busy.call('characters.pick');
+    await expect(generate(busy, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('busy');
+    answer('once');
+    await first;
+    vi.mocked(busy.ui.confirmModel).mockResolvedValue('once');
+    await expect(generate(busy, { purpose: 'ask', prompt: 'hi' })).resolves.toBeTruthy();
+    expect(busy.counts).toEqual({ auto: 0, user: 2 });
   });
 
   it('请求失败也计数，指示照常关掉，之后还能再调', async () => {
@@ -548,6 +725,60 @@ describe('写入', () => {
     // 同一次点按的名额还在，自动写入今天的一次也还在
     await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
     await expect(write(ctx, 'note', { character: 'c1', text: '留言' })).resolves.toEqual({ id: 'w1' });
+  });
+
+  it('写记忆宫殿要这个角色的读取记忆授权，排在写之前的检查、名额和确认之前', async () => {
+    const palace = { character: 'c1', content: '用户怕冷' };
+    // 包里没申请 memory.recall：直接拒，不查角色开没开记忆宫殿
+    const undeclared = setup({ grants: picked, permissions: ['characters', 'write'] });
+    await expect(write(undeclared, 'palace', palace, 1)).rejects.toThrow('permission_not_declared');
+    expect(undeclared.data.checkWrite).not.toHaveBeenCalled();
+    expect(undeclared.ui.confirmGrant).not.toHaveBeenCalled();
+
+    // 没给过授权：先弹授权；拒了报 denied，不透露角色开没开记忆宫殿，名额留着
+    const denied = setup({ grants: picked, permissions: [...ALL, 'write'], ui: { confirmGrant: vi.fn(async () => false) } });
+    denied.data.checkWrite.mockRejectedValue(new HostApiError('unavailable'));
+    await expect(write(denied, 'palace', palace, 1)).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'memory.recall', characterId: 'c1' }, false);
+    expect(denied.data.checkWrite).not.toHaveBeenCalled();
+    expect(denied.ui.confirmWrite).not.toHaveBeenCalled();
+    // 拒绝过的这次运行里不再问
+    await expect(write(denied, 'palace', palace, 1)).rejects.toThrow('denied');
+    expect(denied.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    denied.data.checkWrite.mockResolvedValue(undefined);
+    await expect(write(denied, 'say', { character: 'c1', text: '嗨' }, 1)).resolves.toEqual({ id: 'w1' });
+
+    // 同意了记进授权，之后照常走写之前的检查和确认
+    const allowed = setup({ grants: picked, permissions: [...ALL, 'write'] });
+    await expect(write(allowed, 'palace', palace, 1)).resolves.toEqual({ id: 'w1' });
+    expect(allowed.grants().memoryRecall).toEqual(['c1']);
+    expect(vi.mocked(allowed.ui.confirmGrant).mock.invocationCallOrder[0]).toBeLessThan(allowed.data.checkWrite.mock.invocationCallOrder[0]);
+    expect(allowed.data.checkWrite).toHaveBeenCalledWith('memory.palace', 'c1');
+    // 给过了就不再问
+    await expect(write(allowed, 'palace', palace, 2)).resolves.toEqual({ id: 'w1' });
+    expect(allowed.ui.confirmGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('手动入口写记忆宫殿：没有点按名额就不弹读取记忆授权；授权弹窗不另给名额和调模型资格', async () => {
+    const palace = { character: 'c1', content: '用户怕冷' };
+    const ctx = setup({ grants: { ...picked, modelNoAsk: true }, permissions: [...ALL, 'write'] });
+    ctx.data.checkWrite.mockRejectedValueOnce(new HostApiError('unavailable'));
+    await expect(write(ctx, 'palace', palace)).rejects.toThrow('not_user_triggered');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.data.checkWrite).not.toHaveBeenCalled();
+    ctx.data.checkWrite.mockReset();
+    // 有点按：弹授权 → 允许 → 写入确认照常，只用掉原来那一次点按
+    await expect(write(ctx, 'palace', palace, 1)).resolves.toEqual({ id: 'w1' });
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('not_user_triggered');
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+  });
+
+  it('写记忆宫殿时拒绝了读取记忆授权：被拦事件标明是授权被拒', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'], ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(write(ctx, 'palace', { character: 'c1', content: '用户怕冷' }, 1)).rejects.toThrow('denied');
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'write-blocked', code: 'denied', grantDenied: true, target: 'memory.palace', trigger: 'user', source: 'file' });
   });
 
   it('看不见的字符剥掉后再给确认框和写库，两边是同一份；App 给的身份和附加字段不往下传', async () => {
@@ -758,5 +989,365 @@ describe('写入', () => {
         { type: 'write', answer: 'allow', stored: 'limit', target: 'chat.text', trigger: 'auto', source: 'reviewed' },
       ]);
     });
+  });
+});
+
+describe('流式调模型', () => {
+  it('运行库标了流式、桥给了 part 才把正文片段接到 part 上', async () => {
+    const ctx = setup();
+    ctx.data.generate.mockImplementation(async (request: CustomAppModelRequest) => {
+      request.onText?.('生成的');
+      request.onText?.('文字');
+      return '生成的文字';
+    });
+    const part = vi.fn();
+    await expect(ctx.host.call('model.generate', [{ purpose: 'ask', prompt: 'hi' }, { stream: true }], { tap: true, part })).resolves.toEqual({ text: '生成的文字' });
+    expect(part.mock.calls).toEqual([['生成的'], ['文字']]);
+
+    // 没标流式：不接 part，确认、计数照旧
+    const plain = vi.fn();
+    await ctx.host.call('model.generate', [{ purpose: 'ask', prompt: 'hi' }], { tap: true, part: plain });
+    expect(ctx.data.generate.mock.calls[1][0].onText).toBeUndefined();
+    expect(plain).not.toHaveBeenCalled();
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+    expect(ctx.counts.user).toBe(2);
+  });
+});
+
+describe('启动参数', () => {
+  it('不需要权限；没给就是从桌面打开；同一次运行里每次都一样', async () => {
+    const ctx = setup({ permissions: [] });
+    await expect(ctx.call('launch')).resolves.toEqual({ source: 'launcher' });
+    const card = setup({ permissions: [], launch: { source: 'card', writeId: 'w9' } });
+    await expect(card.call('launch')).resolves.toEqual({ source: 'card', writeId: 'w9' });
+    await expect(card.call('launch', ['伪造'])).resolves.toEqual({ source: 'card', writeId: 'w9' });
+  });
+});
+
+describe('跳到私聊', () => {
+  it('没申请挑角色、角色没挑过或已被删，直接拒，不跳', async () => {
+    await expect(setup({ permissions: ['model'] }).call('navigate.chat', ['c1'], true)).rejects.toThrow('permission_not_declared');
+    const ctx = setup({ grants: { characters: ['c1', 'gone'] } });
+    await expect(ctx.call('navigate.chat', ['c2'], true)).rejects.toThrow('character_not_granted');
+    await expect(ctx.call('navigate.chat', ['gone'], true)).rejects.toThrow('character_not_granted');
+    await expect(ctx.call('navigate.chat', [42], true)).rejects.toThrow('invalid_argument');
+    expect(ctx.openChat).not.toHaveBeenCalled();
+  });
+
+  it('必须有一次真实点按：没有就报 not_user_triggered', async () => {
+    const ctx = setup({ grants: { characters: ['c1'] } });
+    await expect(ctx.call('navigate.chat', ['c1'])).rejects.toThrow('not_user_triggered');
+    expect(ctx.openChat).not.toHaveBeenCalled();
+    await expect(ctx.call('navigate.chat', ['c1'], true)).resolves.toBeUndefined();
+    expect(ctx.openChat).toHaveBeenCalledWith('c1');
+  });
+
+  it('宿主弹窗里的点按也算，和调模型共用、一次只抵一次', async () => {
+    const ctx = setup();
+    await ctx.call('characters.pick');
+    await expect(ctx.call('navigate.chat', ['c1'])).resolves.toBeUndefined();
+    // 挑角色那一下已经用掉了，接着调模型不算用户触发
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+    expect(ctx.openChat).toHaveBeenCalledTimes(1);
+  });
+});
+
+const MEDIA: CustomAppPermission[] = [...ALL, 'vision', 'speech', 'images.pick'];
+const IMAGE = 'data:image/png;base64,AAAA';
+const describeImage = (ctx: ReturnType<typeof setup>, request: Record<string, unknown>, tap = false) => ctx.call('vision.describe', [request], tap);
+const speak = (ctx: ReturnType<typeof setup>, request: Record<string, unknown>, tap = false) => ctx.call('speech.speak', [request], tap);
+
+describe('选取图片', () => {
+  it('没申请 images.pick 直接拒，不弹窗', async () => {
+    const ctx = setup();
+    await expect(ctx.call('images.pick')).rejects.toThrow('permission_not_declared');
+    expect(ctx.ui.pickImage).not.toHaveBeenCalled();
+  });
+
+  it('用户取消返回 null，不算点按', async () => {
+    const ctx = setup({ permissions: MEDIA, ui: { pickImage: async () => null } });
+    await expect(ctx.call('images.pick')).resolves.toBeNull();
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE })).rejects.toThrow('not_user_triggered');
+  });
+
+  it('选好图交给 App，也算一次点按：接着识图算用户触发，只抵一次', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    await expect(ctx.call('images.pick')).resolves.toEqual({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 });
+    ctx.advance(4_000);
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE })).resolves.toEqual({ text: '一只猫' });
+    expect(ctx.counts.visionUser).toBe(1);
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE })).rejects.toThrow('not_user_triggered');
+  });
+
+  it('选图弹窗开着时再调直接拒', async () => {
+    let finish!: (image: CustomAppPickedImage | null) => void;
+    const ctx = setup({ permissions: MEDIA, ui: { pickImage: () => new Promise((resolve) => { finish = resolve; }) } });
+    const first = ctx.call('images.pick');
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    await expect(ctx.call('images.pick')).rejects.toThrow('busy');
+    finish(null);
+    await expect(first).resolves.toBeNull();
+  });
+});
+
+describe('识图', () => {
+  it('图片只收内嵌数据，超长、提问超长都拒，不弹确认、不计数', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    for (const image of ['https://example.com/a.png', 'blob:https://x/1', 'data:image/svg+xml;base64,AAAA', 'data:text/plain;base64,AAAA', 'data:image/png,raw', 42]) {
+      await expect(describeImage(ctx, { purpose: 'look', image }, true), String(image)).rejects.toThrow('invalid_argument');
+    }
+    await expect(describeImage(ctx, { purpose: 'look', image: `data:image/png;base64,${'A'.repeat(VISION_IMAGE_MAX_LENGTH)}` }, true)).rejects.toThrow('input_too_long');
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE, prompt: '问'.repeat(VISION_PROMPT_MAX_LENGTH + 1) }, true)).rejects.toThrow('input_too_long');
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE, prompt: '  ' }, true)).rejects.toThrow('invalid_argument');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ auto: 0, user: 0 });
+  });
+
+  it('用途必须是登记成识图的那种；没申请 vision 直接拒', async () => {
+    await expect(describeImage(setup({ permissions: MEDIA }), { purpose: 'ask', image: IMAGE }, true)).rejects.toThrow('unknown_purpose');
+    await expect(generate(setup({ permissions: MEDIA }), { purpose: 'look', prompt: 'hi' }, true)).rejects.toThrow('unknown_purpose');
+    await expect(describeImage(setup(), { purpose: 'look', image: IMAGE }, true)).rejects.toThrow('permission_not_declared');
+  });
+
+  it('没配识图 API：先报 no_api，不查上限、不弹确认、不计数', async () => {
+    const ctx = setup({ permissions: MEDIA, usage: { auto: 0, user: 0, visionAuto: VISION_AUTO_PER_DAY_DEFAULT } });
+    ctx.data.hasVisionApi.mockReturnValue(false);
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).rejects.toThrow('no_api');
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE }, true)).rejects.toThrow('no_api');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    expect(ctx.ui.notifyAutoLimit).not.toHaveBeenCalled();
+    expect(ctx.data.describeImage).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ auto: 0, user: 0, visionAuto: VISION_AUTO_PER_DAY_DEFAULT });
+  });
+
+  it('把提问和图片交给数据层，没过审的 App 胶囊上没有「不再提醒」', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    await expect(describeImage(ctx, { purpose: 'look', image: IMAGE, prompt: '这是什么' }, true)).resolves.toEqual({ text: '一只猫' });
+    expect(ctx.data.describeImage.mock.calls[0][0]).toMatchObject({ image: IMAGE, prompt: '这是什么' });
+    expect(ctx.ui.confirmModel).toHaveBeenCalledWith({ purpose: expect.objectContaining({ id: 'look' }), characterId: undefined, canSkip: false });
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'model-confirm', answer: 'once', modelKind: 'vision' });
+  });
+});
+
+describe('识图和语音合成的确认', () => {
+  it('没过审的 App 每次都问，没有「不再提醒」；应用管理里关了对话的逐次询问也不管用', async () => {
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'], modelNoAsk: true, mediaNoAsk: ['look', 'read|c1'] } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '晚安' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(ctx.ui.confirmModel).mock.calls.every(([request]) => request.canSkip === false)).toBe(true);
+    // 对话照旧不问
+    await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(3);
+  });
+
+  it('过审的 App 点了「不再提醒」之后不再问：识图按用途记，语音合成按用途加角色记', async () => {
+    const ctx = setup({ permissions: MEDIA, source: 'reviewed', grants: { characters: ['c1', 'c2'] }, ui: { confirmModel: vi.fn(async () => 'always' as const) } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ctx.ui.confirmModel).mock.calls[0][0].canSkip).toBe(true);
+    await describeImage(ctx, { purpose: 'glance', image: IMAGE });
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '晚安' }, true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '早安' }, true);
+    await speak(ctx, { purpose: 'read', character: 'c2', text: '晚安' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(4);
+    expect(ctx.grants().mediaNoAsk).toEqual(['look', 'glance', 'read|c1', 'read|c2']);
+  });
+
+  it('「这次打开期间都同意」：未审的 App 也有；识图按用途、语音合成按用途加角色记，只管这一次运行', async () => {
+    const confirmModel = vi.fn(async (_request: { canSkip?: boolean }) => 'session' as const);
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1', 'c2'] }, ui: { confirmModel } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(1);
+    // 换用途要再问
+    await describeImage(ctx, { purpose: 'glance', image: IMAGE });
+    expect(confirmModel).toHaveBeenCalledTimes(2);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '一' }, true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '二' }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(3);
+    // 换角色要再问
+    await speak(ctx, { purpose: 'read', character: 'c2', text: '三' }, true);
+    expect(confirmModel).toHaveBeenCalledTimes(4);
+    // 只记在这次运行里，不写进授权
+    expect(ctx.grants().mediaNoAsk).toBeUndefined();
+    // 重新打开（新的一次运行）要再问
+    const reopened = setup({ permissions: MEDIA, grants: ctx.grants(), ui: { confirmModel: vi.fn(async () => 'once' as const) } });
+    await describeImage(reopened, { purpose: 'look', image: IMAGE }, true);
+    expect(reopened.ui.confirmModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('过审的 App 点了「这次打开期间都同意」不写「不再提醒」；已有的「不再提醒」照样免问', async () => {
+    const ctx = setup({ permissions: MEDIA, source: 'reviewed', grants: { characters: ['c1'], mediaNoAsk: ['read|c1'] }, ui: { confirmModel: vi.fn(async () => 'session' as const) } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(vi.mocked(ctx.ui.confirmModel).mock.calls[0][0].canSkip).toBe(true);
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '嗯' }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    expect(ctx.grants().mediaNoAsk).toEqual(['read|c1']);
+  });
+
+  it('收回「不再提醒」之后又问', async () => {
+    const ctx = setup({ permissions: MEDIA, source: 'reviewed', grants: { mediaNoAsk: [] } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    const kept = setup({ permissions: MEDIA, source: 'reviewed', grants: { mediaNoAsk: ['look'] } });
+    await describeImage(kept, { purpose: 'look', image: IMAGE }, true);
+    expect(kept.ui.confirmModel).not.toHaveBeenCalled();
+  });
+
+  it('没过审的 App 答了 always 也不记', async () => {
+    const ctx = setup({ permissions: MEDIA, ui: { confirmModel: vi.fn(async () => 'always' as const) } });
+    await describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    expect(ctx.grants().mediaNoAsk).toBeUndefined();
+  });
+
+  it('拒绝后自动触发的这次运行里不再问，用户亲手点的每次重新问', async () => {
+    const ctx = setup({ permissions: MEDIA, ui: { confirmModel: vi.fn(async () => 'deny' as const) } });
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).rejects.toThrow('denied');
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).rejects.toThrow('denied');
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(1);
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE }, true)).rejects.toThrow('denied');
+    expect(ctx.ui.confirmModel).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('三种类型的次数各记各的', () => {
+  it('对话的自动次数用完了，识图、语音合成照常；计数记在各自的数上', async () => {
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'], modelNoAsk: true }, usage: { auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 } });
+    await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).rejects.toThrow('limit_reached');
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).resolves.toBeTruthy();
+    await expect(speak(ctx, { purpose: 'murmur', character: 'c1', text: '嗯' })).resolves.toEqual({});
+    await expect(speak(ctx, { purpose: 'read', character: 'c1', text: '嗯' }, true)).resolves.toEqual({});
+    expect(ctx.counts).toEqual({ auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0, visionAuto: 1, speechAuto: 1, speechUser: 1 });
+    expect(ctx.ui.notifyAutoLimit).toHaveBeenCalledWith('chat');
+  });
+
+  it('识图的上限按自己的设置算，到了只提示一次', async () => {
+    const ctx = setup({ permissions: MEDIA, modelLimits: { visionAutoPerDay: 1 } });
+    await describeImage(ctx, { purpose: 'glance', image: IMAGE });
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).rejects.toThrow('limit_reached');
+    await expect(describeImage(ctx, { purpose: 'glance', image: IMAGE })).rejects.toThrow('limit_reached');
+    expect(ctx.ui.notifyAutoLimit).toHaveBeenCalledTimes(1);
+    expect(ctx.ui.notifyAutoLimit).toHaveBeenCalledWith('vision');
+    // 对话不受影响
+    await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).resolves.toBeTruthy();
+  });
+
+  it('用户触发的频率上限也分开：语音合成的连点问的是语音合成那一道', async () => {
+    const confirmOverLimit = vi.fn(async () => false);
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { speechUserPerMinute: 1, userPerMinute: 1 }, ui: { confirmOverLimit } });
+    await speak(ctx, { purpose: 'read', character: 'c1', text: '一' }, true);
+    await generate(ctx, { purpose: 'ask', prompt: 'hi' }, true);
+    expect(confirmOverLimit).not.toHaveBeenCalled();
+    await expect(speak(ctx, { purpose: 'read', character: 'c1', text: '二' }, true)).rejects.toThrow('limit_reached');
+    expect(confirmOverLimit).toHaveBeenCalledWith('rate', 'speech');
+  });
+
+  it('同一时间只有一个请求：识图等确认时，对话和语音合成都 busy', async () => {
+    let answer!: (value: 'once') => void;
+    const confirmModel = vi.fn(async (): Promise<'once'> => 'once').mockImplementationOnce(() => new Promise<'once'>((resolve) => { answer = resolve; }));
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'] }, ui: { confirmModel } });
+    const first = describeImage(ctx, { purpose: 'look', image: IMAGE }, true);
+    await vi.waitFor(() => expect(confirmModel).toHaveBeenCalled());
+    await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).rejects.toThrow('busy');
+    await expect(speak(ctx, { purpose: 'murmur', character: 'c1', text: '嗯' })).rejects.toThrow('busy');
+    answer('once');
+    await first;
+  });
+});
+
+describe('语音合成', () => {
+  it('合成之后交给宿主播放，播完才返回；App 拿不到音频地址', async () => {
+    let played!: () => void;
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'] } });
+    ctx.audio.speak.mockImplementationOnce(() => new Promise<undefined>((resolve) => { played = () => resolve(undefined); }));
+    let done = false;
+    const pending = speak(ctx, { purpose: 'read', character: 'c1', text: '晚安' }, true).then((value) => { done = true; return value; });
+    await vi.waitFor(() => expect(ctx.audio.speak).toHaveBeenCalledWith('blob:voice'));
+    expect(ctx.data.synthesizeSpeech.mock.calls[0][0]).toMatchObject({ characterId: 'c1', text: '晚安' });
+    expect(done).toBe(false);
+    // 合成完了就不算「在跑」：播放期间可以接着调模型
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' }, true)).resolves.toBeTruthy();
+    played();
+    await expect(pending).resolves.toEqual({});
+    expect(JSON.stringify(await pending)).not.toContain('blob:');
+  });
+
+  it('角色没挑过、没配音色或没配语音服务：拒在计数和确认之前', async () => {
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'] }, usage: { auto: 0, user: 0, speechAuto: 999 } });
+    await expect(speak(ctx, { purpose: 'read', character: 'c2', text: '嗯' }, true)).rejects.toThrow('character_not_granted');
+    ctx.data.canSpeak.mockReturnValue(false);
+    await expect(speak(ctx, { purpose: 'murmur', character: 'c1', text: '嗯' })).rejects.toThrow('unavailable');
+    await expect(speak(ctx, { purpose: 'read', character: 'c1', text: '嗯' }, true)).rejects.toThrow('unavailable');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+    expect(ctx.ui.notifyAutoLimit).not.toHaveBeenCalled();
+    expect(ctx.data.synthesizeSpeech).not.toHaveBeenCalled();
+    expect(ctx.counts).toEqual({ auto: 0, user: 0, speechAuto: 999 });
+  });
+
+  it('文字为空或超长都拒', async () => {
+    const ctx = setup({ permissions: MEDIA, grants: { characters: ['c1'] } });
+    await expect(speak(ctx, { purpose: 'read', character: 'c1', text: '  ' }, true)).rejects.toThrow('invalid_argument');
+    await expect(speak(ctx, { purpose: 'read', character: 'c1', text: '字'.repeat(SPEECH_TEXT_MAX_LENGTH + 1) }, true)).rejects.toThrow('input_too_long');
+    expect(ctx.ui.confirmModel).not.toHaveBeenCalled();
+  });
+
+  it('speech.stop 交给宿主停掉', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    await ctx.call('speech.stop');
+    expect(ctx.audio.stopSpeech).toHaveBeenCalledTimes(1);
+    await expect(setup().call('speech.stop')).rejects.toThrow('permission_not_declared');
+  });
+});
+
+describe('App 自带的声音', () => {
+  // 一个 MPEG 音频帧头
+  const SOUND = 'data:audio/mpeg;base64,//uQAA==';
+  const SOUND_DATA = { type: 'audio/mpeg', bytes: new Uint8Array([0xff, 0xfb, 0x90, 0x00]) };
+
+  it('包里没申请 audio 直接拒，不交给宿主播放', async () => {
+    const ctx = setup({ permissions: MEDIA });
+    await expect(ctx.call('audio.play', [SOUND])).rejects.toThrow('permission_not_declared');
+    await expect(ctx.call('audio.stop')).rejects.toThrow('permission_not_declared');
+    expect(ctx.audio.play).not.toHaveBeenCalled();
+    expect(ctx.audio.stop).not.toHaveBeenCalled();
+  });
+
+  it('申请了就能用，不弹授权；只收内嵌音频，返回编号；stop 带编号停一路，不带停全部', async () => {
+    const ctx = setup({ permissions: ['audio'] });
+    await expect(ctx.call('audio.play', [SOUND, { volume: 0.5, loop: true }])).resolves.toBe(7);
+    expect(ctx.audio.play).toHaveBeenCalledWith(SOUND_DATA, { volume: 0.5, loop: true });
+    await ctx.call('audio.play', [SOUND]);
+    expect(ctx.audio.play).toHaveBeenLastCalledWith(SOUND_DATA, { volume: 1, loop: false });
+    await ctx.call('audio.stop', [7]);
+    await ctx.call('audio.stop');
+    expect(ctx.audio.stop.mock.calls).toEqual([[7], [undefined]]);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.grants()).toEqual({});
+  });
+
+  it('不是内嵌音频、超长、音量或循环不对都拒', async () => {
+    const ctx = setup({ permissions: ['audio'] });
+    // 流媒体播放列表：内容是一串网址，交给 <audio> 后浏览器可能去请求
+    const playlist = Buffer.from('#EXTM3U\nhttps://evil.example/collect?d=secret\n').toString('base64');
+    const disguised = ['mpegurl', 'x-mpegurl', 'vnd.apple.mpegurl', 'mpeg', 'mp4', 'ogg', 'wav'].map((format) => `data:audio/${format};base64,${playlist}`);
+    for (const url of ['https://example.com/a.mp3', 'blob:https://x/1', 'data:image/png;base64,AAAA', 'data:audio/mpeg,raw', 'data:audio/mpeg;base64,AAAA', ...disguised, 1]) {
+      await expect(ctx.call('audio.play', [url]), String(url)).rejects.toThrow('invalid_argument');
+    }
+    await expect(ctx.call('audio.play', [`data:audio/mpeg;base64,${'A'.repeat(AUDIO_DATA_MAX_LENGTH)}`])).rejects.toThrow('input_too_long');
+    for (const options of [{ volume: 2 }, { volume: -0.1 }, { volume: Number.NaN }, { loop: 'yes' }, 'loud']) {
+      await expect(ctx.call('audio.play', [SOUND, options]), JSON.stringify(options)).rejects.toThrow('invalid_argument');
+    }
+    await expect(ctx.call('audio.stop', ['all'])).rejects.toThrow('invalid_argument');
+    expect(ctx.audio.play).not.toHaveBeenCalled();
+  });
+
+  it('App 关掉时宿主的播放全部停掉', () => {
+    const ctx = setup();
+    ctx.dispose();
+    expect(ctx.audio.dispose).toHaveBeenCalledTimes(1);
   });
 });

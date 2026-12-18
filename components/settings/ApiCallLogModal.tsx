@@ -119,7 +119,6 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
         await DB.clearApiCallLog();
         setEntries([]);
         setPage(0); setDetailEntry(null);
-        trackEvent('清空 API 调用记录');
     }, [requestConfirm]);
 
     const handleCaptureToggle = useCallback(() => {
@@ -169,7 +168,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     只保留最近 <span className="font-semibold text-slate-500">5 天</span>的调用，超期自动丢弃。记录在{IS_IOS_PACKAGE ? '这台设备上' : '你本地浏览器'}，不上传。
                 </p>
                 <button
-                    onClick={() => { if (!showHelp) trackEvent('打开实际后端字段说明'); setShowHelp(v => !v); }}
+                    onClick={() => setShowHelp(v => !v)}
                     className={`shrink-0 w-5 h-5 rounded-full text-[11px] font-bold leading-none flex items-center justify-center transition-colors ${
                         showHelp ? 'bg-primary text-white' : 'bg-slate-200 text-slate-500'
                     }`}
@@ -351,7 +350,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                 {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 text-[10px] text-slate-400">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 text-[10px] leading-relaxed text-amber-600">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}
                                 {hasBreakdown && <button type="button" className="api-log-detail-button"
-                                    onClick={() => { trackEvent('展开单条输入构成'); setDetailEntry(e); }}>查看输入构成</button>}
+                                    onClick={() => setDetailEntry(e)}>查看输入构成</button>}
                             </div>
                         );
                     })}

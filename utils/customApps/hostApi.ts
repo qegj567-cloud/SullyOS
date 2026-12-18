@@ -1,34 +1,44 @@
 // 自定义 App 调宿主接口的总入口：主应用收到 App 的 call 后只经过这里。
-// 授权、次数上限和「什么算用户触发」的规则都在这个文件里，设计见 docs/custom-apps.md「开放接口」「调模型」。
+// 授权、次数上限和「什么算用户触发」的规则都在这个文件里，设计见 docs/custom-apps.md「开放接口」「调模型」「识图与语音合成」。
 //
 // 调用方是不可信的 App 代码：method 和每个参数都要检查。读数据、发请求、弹确认都是注入进来的，
 // 这里只管「能不能做、要不要问、算哪一类」。
 
 import {
+  AUDIO_DATA_MAX_LENGTH,
   CHAT_RECENT_DEFAULT,
   CHAT_RECENT_MAX,
   MEMORY_QUERY_MAX_LENGTH,
   MEMORY_RECALL_PER_DAY_DEFAULT,
   MEMORY_RECALL_PER_MINUTE,
-  MODEL_AUTO_PER_DAY_DEFAULT,
   MODEL_INPUT_MAX_LENGTH,
+  MODEL_KIND_LIMITS,
   MODEL_MAX_MESSAGES,
   MODEL_OUTPUT_MAX_TOKENS,
-  MODEL_USER_PER_DAY_DEFAULT,
-  MODEL_USER_PER_MINUTE_DEFAULT,
+  SPEECH_TEXT_MAX_LENGTH,
   USER_TAP_WINDOW_MS,
+  VISION_IMAGE_MAX_LENGTH,
+  VISION_PROMPT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { HostApiError, type HostErrorCode } from './protocol';
+import { readCustomAppAudio, type CustomAppAudioData } from './audioData';
 import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
+import { modelPurposeKind } from './types';
+import { cleanCustomAppWidgetValues, customAppWidgetText } from './widgets';
 import type {
   CustomAppCharacter,
   CustomAppChatMessage,
   CustomAppGrants,
+  CustomAppLaunch,
   CustomAppManifest,
+  CustomAppModelKind,
   CustomAppModelLimits,
   CustomAppModelPurpose,
+  CustomAppPickedImage,
+  CustomAppOwnWorldbookEntry,
   CustomAppPermission,
+  CustomAppWorldbookEntry,
   CustomAppWritePurpose,
   CustomAppWriteTarget,
   InstalledCustomApp,
@@ -54,6 +64,11 @@ export interface CustomAppModelRequest {
   includeMemory: boolean;
   /** App 被关掉时中止。 */
   signal: AbortSignal;
+  /**
+   * App 要流式结果时才有：正文每多出一段就调一次，参数是新增的那段。思考内容不给。
+   * 拼起来等于最后返回的完整正文；用户的接口没开流式时，结束前一次给完。
+   */
+  onText?: (delta: string) => void;
 }
 
 /** 读数据和发请求。找不到角色时返回 null；其余失败抛 HostApiError。 */
@@ -62,13 +77,55 @@ export interface CustomAppHostData {
   userProfile(): Promise<{ name: string; persona: string }>;
   recentChat(characterId: string, limit: number): Promise<CustomAppChatMessage[]>;
   recallMemory(characterId: string, query: string): Promise<string[]>;
+  /** 日度记忆，旧的在前；from、to 是 YYYY-MM-DD，含两端，不给就不限。 */
+  dailyMemories(characterId: string, from?: string, to?: string): Promise<{ date: string; content: string }[]>;
+  /** 月度总结，旧的在前。 */
+  monthlyMemories(characterId: string): Promise<{ month: string; content: string }[]>;
+  /** 角色对用户的印象，拼成提示词里那种文字；没有时是 null。 */
+  impression(characterId: string): Promise<string | null>;
+  /** 角色挂载的、自定义 App 场景里模型可能看到的世界书条目。 */
+  worldbookEntries(characterId: string): Promise<CustomAppWorldbookEntry[]>;
+  /** 这个 App 写过、现在还在的世界书条目。 */
+  ownWorldbookEntries(): Promise<CustomAppOwnWorldbookEntry[]>;
+  /** 角色的纪念日，不带约定。 */
+  anniversaries(characterId: string): Promise<{ title: string; date: string }[]>;
   /** 以这个角色（或不指定角色）发请求时，有没有可用的对话 API。 */
   hasModelApi(characterId?: string): boolean;
   generate(request: CustomAppModelRequest): Promise<string>;
+  /** 用户配好了识图 API 没有。 */
+  hasVisionApi(): boolean;
+  /** 用用户的识图 API 看一张图，返回回答的文字。 */
+  describeImage(request: CustomAppVisionRequest): Promise<string>;
+  /** 这个角色配了音色、用户配了语音服务，能合成语音。 */
+  canSpeak(characterId: string): boolean;
+  /** 用这个角色的音色合成一段语音，返回宿主播放用的地址。地址不交给 App。 */
+  synthesizeSpeech(request: { characterId: string; text: string; signal: AbortSignal }): Promise<string>;
   /** 写之前的检查（角色还在不在、哔哔打开过没有），不满足抛 HostApiError。在消耗名额、弹确认之前跑。 */
   checkWrite(target: CustomAppWriteTarget, characterId: string | undefined): Promise<void>;
   /** 执行一次写入并记账，返回这笔写入的编号。 */
   write(request: CustomAppWriteRequest): Promise<string>;
+}
+
+/** 交给数据层的一次识图。image 是校验过的 data:image 内嵌图片。 */
+export interface CustomAppVisionRequest {
+  purpose: CustomAppModelPurpose;
+  image: string;
+  /** App 的提问；不给就让模型描述这张图。 */
+  prompt?: string;
+  signal: AbortSignal;
+}
+
+/** 宿主的播放：语音合成和 App 自带的声音都由宿主播，App 拿不到音频。实现在 hostAudio.ts。 */
+export interface CustomAppHostAudio {
+  /** 播一段合成好的语音，播完（或被停掉）才返回；新的一段开始时停掉上一段。播不出来抛 HostApiError。 */
+  speak(url: string): Promise<void>;
+  stopSpeech(): void;
+  /** 播 App 自带的一段声音（校验过的数据，类型由宿主定），开始播了返回编号。 */
+  play(sound: CustomAppAudioData, options: { volume: number; loop: boolean }): Promise<number>;
+  /** 停一路；不给编号停全部。 */
+  stop(id?: number): void;
+  /** App 关掉：全部停掉。 */
+  dispose(): void;
 }
 
 /** 用户放行之后交给数据层的一次写入。目标和身份只来自入口，fields 是宿主校验、剥过看不见字符的内容。 */
@@ -94,12 +151,13 @@ export interface CustomAppWriteConfirm {
   card?: CustomAppWriteCard;
 }
 
+/** 按角色给的几项和它们在授权记录里的字段。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
+const CHARACTER_GRANT_FIELDS = { 'chat.read': 'chatRead', 'memory.recall': 'memoryRecall', 'calendar.read': 'calendarRead' } as const;
+export type CustomAppCharacterPermission = keyof typeof CHARACTER_GRANT_FIELDS;
+
 export type CustomAppGrantRequest =
   | { permission: 'user.profile' }
-  | { permission: 'chat.read' | 'memory.recall'; characterId: string };
-
-/** 按角色给的两项。包里把它们标成必需时，挑角色的那一下连它们一起给。 */
-export type CustomAppCharacterPermission = 'chat.read' | 'memory.recall';
+  | { permission: CustomAppCharacterPermission; characterId: string };
 
 export interface CustomAppPickOptions {
   /** 挑了就一起授权的项，选择器上要写明。 */
@@ -114,26 +172,45 @@ export interface CustomAppHostUi {
   pickCharacter(options: CustomAppPickOptions): Promise<string | null>;
   /** required：启动前的必需项，拒绝就不启动。 */
   confirmGrant(request: CustomAppGrantRequest, required: boolean): Promise<boolean>;
-  /** timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。 */
-  confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string }): Promise<'once' | 'session' | 'deny' | 'timeout'>;
+  /**
+   * timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。
+   * 三种胶囊上都有「这次打开期间都同意」（session）；识图和语音合成带了 canSkip（过审的 App）时另有「不再提醒」（always）。
+   */
+  confirmModel(request: { purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'>;
+  /** sully.images.pick()：宿主的选图弹窗，用户取消返回 null。 */
+  pickImage(): Promise<CustomAppPickedImage | null>;
   /**
    * 写入前的确认，盖在 App 上、不设超时。always：放行并且这个入口以后不再询问。
    * dismissed：App 关掉时还没答，和拒绝同样处理，只在统计上分开。
    */
   confirmWrite(request: CustomAppWriteConfirm): Promise<'allow' | 'always' | 'deny' | 'dismissed'>;
   /** 用户触发的调用碰到保险上限，问用户要不要继续。 */
-  confirmOverLimit(kind: 'rate' | 'daily'): Promise<boolean>;
-  /** 自动触发的次数今天用完了。一次运行里只会调一次。 */
-  notifyAutoLimit(): void;
+  confirmOverLimit(kind: 'rate' | 'daily', modelKind: CustomAppModelKind): Promise<boolean>;
+  /** 自动触发的次数今天用完了。每种调用类型一次运行里只会调一次。 */
+  notifyAutoLimit(modelKind: CustomAppModelKind): void;
   /** 有模型请求在跑，状态栏据此亮指示。 */
   setModelBusy(busy: boolean): void;
 }
 
-/** 今天已经调了多少次，跨启动保留。recall 是单独调召回记忆的次数，autoWrite 是自动触发的写入次数，没有过就没有这一项。 */
+/**
+ * 每日计数的几个数。auto、user 是对话的自动和用户触发；识图、语音合成另记两对；
+ * recall 是单独调召回记忆的次数，autoWrite 是自动触发的写入次数。除了对话的两个，没有过就没有这一项。
+ */
+export type CustomAppUsageKey = 'auto' | 'user' | 'recall' | 'autoWrite' | 'visionAuto' | 'visionUser' | 'speechAuto' | 'speechUser';
+export type CustomAppUsageCounts = { auto: number; user: number } & Partial<Record<Exclude<CustomAppUsageKey, 'auto' | 'user'>, number>>;
+
+/** 今天已经调了多少次，跨启动保留。 */
 export interface CustomAppModelUsage {
-  get(): { auto: number; user: number; recall?: number; autoWrite?: number };
-  add(kind: 'auto' | 'user' | 'recall' | 'autoWrite'): void;
+  get(): CustomAppUsageCounts;
+  add(kind: CustomAppUsageKey): void;
 }
+
+/** 三种调用类型各自的每日计数记在哪两个数上。 */
+const USAGE_KEYS: Record<CustomAppModelKind, { auto: CustomAppUsageKey; user: CustomAppUsageKey }> = {
+  chat: { auto: 'auto', user: 'user' },
+  vision: { auto: 'visionAuto', user: 'visionUser' },
+  speech: { auto: 'speechAuto', user: 'speechUser' },
+};
 
 /** 给使用统计看的经过。只有固定的类别，不带 App、角色、用途和任何内容。 */
 export type CustomAppHostEvent =
@@ -141,17 +218,19 @@ export type CustomAppHostEvent =
   /** 启动前问必需的权限，问了才有这一条。 */
   | { type: 'launch-gate'; passed: boolean }
   | { type: 'grant'; permission: CustomAppGrantRequest['permission']; allowed: boolean }
-  | { type: 'model-confirm'; answer: 'once' | 'session' | 'deny' | 'timeout' }
+  | { type: 'model-confirm'; answer: 'once' | 'session' | 'always' | 'deny' | 'timeout'; modelKind: CustomAppModelKind }
   /** 请求没发出去就被拦下。 */
-  | { type: 'model-blocked'; code: HostErrorCode }
-  | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean }
+  | { type: 'model-blocked'; code: HostErrorCode; modelKind: CustomAppModelKind }
+  | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean; modelKind: CustomAppModelKind }
   /** 写入在确认之前就被拒。目标和触发方式在认出入口之后才有。 */
-  | { type: 'write-blocked'; code: HostErrorCode; target?: CustomAppWriteTarget; trigger?: 'user' | 'auto'; source: InstalledCustomApp['source'] }
+  /** grantDenied：写记忆宫殿时用户拒绝了读取记忆的授权（code 是 denied），和自动入口拒绝过后不再问分开。 */
+  | { type: 'write-blocked'; code: HostErrorCode; grantDenied?: true; target?: CustomAppWriteTarget; trigger?: 'user' | 'auto'; source: InstalledCustomApp['source'] }
   /** 写入走到确认（或免确认）之后的结局。stored：真去写了的结果，被拒绝的没有。 */
   | {
       type: 'write';
       answer: 'allow' | 'always' | 'deny' | 'dismissed' | 'no-ask';
-      stored?: 'ok' | 'failed' | 'limit';
+      /** duplicate：写记忆宫殿时和已有记忆太像，被跳过、什么都没写。 */
+      stored?: 'ok' | 'failed' | 'limit' | 'duplicate';
       target: CustomAppWriteTarget;
       trigger: 'user' | 'auto';
       source: InstalledCustomApp['source'];
@@ -174,23 +253,36 @@ export interface CustomAppHostOptions {
   storage: { call(method: string, args: unknown[]): Promise<unknown> };
   data: CustomAppHostData;
   ui: CustomAppHostUi;
+  /** 宿主的播放。不给就放不出声音：朗读和 App 自带的声音报 unavailable。 */
+  audio?: CustomAppHostAudio;
   usage: CustomAppModelUsage;
   track?: (event: CustomAppHostEvent) => void;
   now?: () => number;
+  /** 这次是怎么打开的，sully.launch() 原样给 App。只由宿主填；不给就是从桌面或应用管理打开。 */
+  launch?: CustomAppLaunch;
+  /** 跳到某个角色的私聊。跳走就离开了运行页，App 按关闭的流程收尾。 */
+  openChat?: (characterId: string) => void;
 }
+
+/** 桥交过来的这次调用的情况，见 hostBridge.ts 的 CustomAppCallContext。part 只有经桥的调用才有。 */
+type CallContext = { tap: boolean; taps?: number; part?: (value: unknown) => void };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const invalid = () => new HostApiError('invalid_argument');
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** 识图收的图片：和渲染器 img src 同一组位图格式，base64 内嵌。不收网络地址：没过审的包不能借宿主联网。 */
+const VISION_IMAGE_PATTERN = /^data:image\/(png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 export function createCustomAppHost(options: CustomAppHostOptions) {
-  const { manifest, storage, data, ui, usage } = options;
+  const { manifest, storage, data, ui, usage, audio } = options;
   const now = options.now ?? Date.now;
   const track = options.track ?? (() => undefined);
-  const blocked = (code: HostErrorCode) => {
-    track({ type: 'model-blocked', code });
+  const blocked = (code: HostErrorCode, modelKind: CustomAppModelKind) => {
+    track({ type: 'model-blocked', code, modelKind });
     return new HostApiError(code);
   };
   let grants = options.grants;
+  const launch: CustomAppLaunch = options.launch ?? { source: 'launcher' };
 
   // 用户这次运行里拒绝过的授权不再重复问，下次打开再问；否则 App 可以一直弹确认弹到用户点同意。
   const deniedThisRun = new Set<string>();
@@ -199,8 +291,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   // 用户刚在宿主的选择器或授权弹窗里点过同意：这也是一次真实的点按，而且渲染器看不到（弹窗画在宿主这一层）。
   // 「点按钮 → 挑角色 → 调模型」这种流程里，挑完时渲染器记的那次点按多半已经过期，靠这一笔接上。同样一次只抵一次。
   let hostTapAt = Number.NEGATIVE_INFINITY;
+  const hasHostTap = () => now() - hostTapAt <= USER_TAP_WINDOW_MS;
   const takeHostTap = () => {
-    const fresh = now() - hostTapAt <= USER_TAP_WINDOW_MS;
+    const fresh = hasHostTap();
     hostTapAt = Number.NEGATIVE_INFINITY;
     return fresh;
   };
@@ -214,26 +307,40 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     hostTapAt = now();
     writeQuota = true;
   };
-  const takeWriteQuota = (taps: number | undefined) => {
+  /** 手头有没有没用掉的写入名额，不消耗。 */
+  const hasWriteQuota = (taps: number | undefined) => {
     if (taps !== undefined && taps > writeTapsSeen) {
       writeTapsSeen = taps;
       writeQuota = true;
     }
-    const had = writeQuota;
+    return writeQuota;
+  };
+  const takeWriteQuota = (taps: number | undefined) => {
+    const had = hasWriteQuota(taps);
     writeQuota = false;
     return had;
   };
+  // 对话、识图、语音合成共用：同一时间只有一个请求在跑，确认胶囊不会叠起来。
   let modelBusy = false;
   let abortModel: AbortController | undefined;
   let picking = false;
-  let autoLimitNotified = false;
-  let recentUserCalls: number[] = [];
+  let pickingImage = false;
+  const autoLimitNotified = new Set<CustomAppModelKind>();
+  // 以下两项按调用类型分开记，各管各的上限
+  const recentUserCalls: Record<CustomAppModelKind, number[]> = { chat: [], vision: [], speech: [] };
   let recentRecalls: number[] = [];
   // 用户在保险上限的提示里点了继续，今天再多给这么多次；只记在这次运行里。
-  let userDailyExtra = 0;
+  const userDailyExtra: Record<CustomAppModelKind, number> = { chat: 0, vision: 0, speech: 0 };
 
   const requirePermission = (permission: CustomAppPermission) => {
     if (!manifest.permissions.includes(permission)) throw new HostApiError('permission_not_declared');
+  };
+
+  /** manifest 里登记过的桌面组件；没登记报 invalid_argument。 */
+  const registeredWidget = (id: unknown) => {
+    const widget = typeof id === 'string' ? manifest.widgets?.find((item) => item.id === id) : undefined;
+    if (!widget) throw invalid();
+    return widget;
   };
 
   // 改授权排队串行做：两项确认同时回来时，后一项要在前一项的结果上改。
@@ -249,9 +356,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   const withItem = (list: string[] | undefined, item: string) => (list?.includes(item) ? list : [...(list ?? []), item]);
 
   const required = manifest.requiredPermissions ?? [];
-  const bundle = (['chat.read', 'memory.recall'] as const).filter((permission) => required.includes(permission));
-  const hasBundle = (current: CustomAppGrants, id: string) =>
-    (!bundle.includes('chat.read') || !!current.chatRead?.includes(id)) && (!bundle.includes('memory.recall') || !!current.memoryRecall?.includes(id));
+  const bundle = (Object.keys(CHARACTER_GRANT_FIELDS) as CustomAppCharacterPermission[]).filter((permission) => required.includes(permission));
+  const hasBundle = (current: CustomAppGrants, id: string) => bundle.every((permission) => !!current[CHARACTER_GRANT_FIELDS[permission]]?.includes(id));
 
   /** 让用户挑一个角色并记进授权；包里标成必需的按角色权限连着一起给。取消或角色已经不在了返回 null。 */
   const pickAndGrant = async (requiredPick: boolean) => {
@@ -259,13 +365,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     const character = id === null ? null : await data.character(id);
     track({ type: 'pick', picked: !!character });
     if (!character) return null;
-    noteHostTap();
-    await updateGrants((current) => ({
-      ...current,
-      characters: withItem(current.characters, character.id),
-      ...(bundle.includes('chat.read') ? { chatRead: withItem(current.chatRead, character.id) } : {}),
-      ...(bundle.includes('memory.recall') ? { memoryRecall: withItem(current.memoryRecall, character.id) } : {}),
-    }));
+    // 启动前问必需权限的那一下不算点按：App 的代码还没启动，用户不是在回应它的请求，算了的话 App 一启动就握着一次调模型的资格和一次写入名额
+    if (!requiredPick) noteHostTap();
+    await updateGrants((current) => {
+      const next = { ...current, characters: withItem(current.characters, character.id) };
+      for (const permission of bundle) {
+        const field = CHARACTER_GRANT_FIELDS[permission];
+        next[field] = withItem(current[field], character.id);
+      }
+      return next;
+    });
     return character;
   };
 
@@ -310,10 +419,14 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   // 同一项授权正在问的时候又来要，等同一个结果，不再弹第二个确认。
   const asking = new Map<string, Promise<void>>();
 
-  /** 已经给过就放行；没给过就问一次，同意了记下来。 */
-  const requireGrant = (request: CustomAppGrantRequest): Promise<void> => {
+  /**
+   * 已经给过就放行；没给过就问一次，同意了记下来。
+   * noteTap：同意算一次宿主弹窗里的点按。手动入口写记忆宫殿时顺带弹的授权不算，免得它替这笔写入补上点按。
+   */
+  const requireGrant = (request: CustomAppGrantRequest, { noteTap = true }: { noteTap?: boolean } = {}): Promise<void> => {
     const perCharacter = 'characterId' in request;
-    const field = request.permission === 'chat.read' ? 'chatRead' : 'memoryRecall';
+    // 用户资料不按角色，用不到 field，下面都先看 perCharacter
+    const field = CHARACTER_GRANT_FIELDS[perCharacter ? request.permission : 'chat.read'];
     const granted = perCharacter ? grants[field]?.includes(request.characterId) : grants.userProfile;
     if (granted) return Promise.resolve();
     const key = `${request.permission}|${perCharacter ? request.characterId : ''}`;
@@ -327,7 +440,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
           deniedThisRun.add(key);
           throw new HostApiError('denied');
         }
-        noteHostTap();
+        if (noteTap) noteHostTap();
         await updateGrants((current) =>
           perCharacter ? { ...current, [field]: withItem(current[field], request.characterId) } : { ...current, userProfile: true },
         );
@@ -337,10 +450,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return pending;
   };
 
+  /** 认出这次调用的用途：必须登记过，而且是这个接口的那种类型。 */
+  const findPurpose = (id: unknown, kind: CustomAppModelKind) => {
+    const purpose = manifest.modelPurposes.find((item) => item.id === id);
+    if (!purpose || modelPurposeKind(purpose) !== kind) throw new HostApiError('unknown_purpose');
+    return purpose;
+  };
+
   const readModelArgs = (raw: unknown) => {
     if (!isRecord(raw)) throw invalid();
-    const purpose = manifest.modelPurposes.find((item) => item.id === raw.purpose);
-    if (!purpose) throw new HostApiError('unknown_purpose');
+    const purpose = findPurpose(raw.purpose, 'chat');
     const system = raw.system === undefined ? '' : raw.system;
     if (typeof system !== 'string') throw invalid();
     // prompt 是「只有一条用户消息」的简写
@@ -369,72 +488,91 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     if (recentRecalls.length >= MEMORY_RECALL_PER_MINUTE || (usage.get().recall ?? 0) >= perDay) throw new HostApiError('limit_reached');
   };
 
-  /** 次数上限。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。 */
-  const checkModelLimits = async (kind: 'auto' | 'user') => {
-    const used = usage.get();
+  /** 次数上限，按调用类型各算各的。自动触发的到顶直接拒；用户触发的碰到保险上限，问用户要不要继续。 */
+  const checkModelLimits = async (modelKind: CustomAppModelKind, kind: 'auto' | 'user') => {
+    const limits = MODEL_KIND_LIMITS[modelKind];
+    const limit = (item: typeof limits.auto) => options.modelLimits?.[item.field] ?? item.fallback;
+    const used = usage.get()[USAGE_KEYS[modelKind][kind]] ?? 0;
     if (kind === 'auto') {
-      if (used.auto < (options.modelLimits?.autoPerDay ?? MODEL_AUTO_PER_DAY_DEFAULT)) return;
-      if (!autoLimitNotified) {
-        autoLimitNotified = true;
-        ui.notifyAutoLimit();
+      if (used < limit(limits.auto)) return;
+      if (!autoLimitNotified.has(modelKind)) {
+        autoLimitNotified.add(modelKind);
+        ui.notifyAutoLimit(modelKind);
       }
-      throw blocked('limit_reached');
+      throw blocked('limit_reached', modelKind);
     }
-    const dailyLimit = options.modelLimits?.userPerDay ?? MODEL_USER_PER_DAY_DEFAULT;
-    if (used.user >= dailyLimit + userDailyExtra) {
-      if (!(await ui.confirmOverLimit('daily'))) throw blocked('limit_reached');
-      userDailyExtra += dailyLimit;
+    const dailyLimit = limit(limits.userDaily);
+    if (used >= dailyLimit + userDailyExtra[modelKind]) {
+      if (!(await ui.confirmOverLimit('daily', modelKind))) throw blocked('limit_reached', modelKind);
+      userDailyExtra[modelKind] += dailyLimit;
     }
-    recentUserCalls = recentUserCalls.filter((time) => time > now() - 60_000);
-    if (recentUserCalls.length >= (options.modelLimits?.userPerMinute ?? MODEL_USER_PER_MINUTE_DEFAULT)) {
-      if (!(await ui.confirmOverLimit('rate'))) throw blocked('limit_reached');
-      recentUserCalls = [];
+    recentUserCalls[modelKind] = recentUserCalls[modelKind].filter((time) => time > now() - 60_000);
+    if (recentUserCalls[modelKind].length >= limit(limits.userMinute)) {
+      if (!(await ui.confirmOverLimit('rate', modelKind))) throw blocked('limit_reached', modelKind);
+      recentUserCalls[modelKind] = [];
     }
   };
 
-  const generate = async (raw: unknown, rendererTap: boolean) => {
-    requirePermission('model');
-    const request = readModelArgs(raw);
-    const tap = rendererTap || takeHostTap();
+  /**
+   * 对话、识图、语音合成共用的一条路：用户触发的认定、声明和实际对不上就拒、没有可用的服务就拒、同一时间一个请求、
+   * 次数上限、确认、发出去就计数、App 关掉时中止。send 是真正发请求的那一步，拿到中止信号。
+   * ready：用户这边有没有可用的服务，没有就报 unavailableCode，排在查次数和弹确认之前，不计数。
+   */
+  const runModelCall = async <T>(call: {
+    modelKind: CustomAppModelKind;
+    purpose: CustomAppModelPurpose;
+    characterId?: string;
+    rendererTap: boolean;
+    ready: () => boolean;
+    unavailableCode: HostErrorCode;
+    send: (signal: AbortSignal) => Promise<T>;
+  }): Promise<T> => {
+    const { modelKind, purpose, characterId } = call;
+    const tap = call.rendererTap || hasHostTap();
     // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
-    if (request.purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered');
+    if (purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered', modelKind);
     const kind = tap ? 'user' : 'auto';
     // 发不出去的请求不该弹确认、占次数
-    if (!data.hasModelApi(request.characterId)) throw blocked('no_api');
+    if (!call.ready()) throw blocked(call.unavailableCode, modelKind);
     // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
-    if (modelBusy) throw blocked('busy');
+    if (modelBusy) throw blocked('busy', modelKind);
+    // 宿主弹窗那次点按到这里才用掉：上面两项被拒时留着给下一次。中间没有 await，不会被别的调用抢走
+    if (!call.rendererTap) takeHostTap();
     modelBusy = true;
     try {
-      await checkModelLimits(kind);
-      const approvalKey = `${request.purpose.id}|${request.characterId ?? ''}`;
-      if (!grants.modelNoAsk && !modelApprovedThisRun.has(approvalKey)) {
+      await checkModelLimits(modelKind, kind);
+      // 按「用途 + 角色」记：识图不带角色，就是按用途记；对话和语音合成按用途加角色记
+      const approvalKey = `${purpose.id}|${characterId ?? ''}`;
+      // 三种都认「这次打开期间都同意」。另外，对话认应用管理里关掉的「每次都先问我」；
+      // 识图、语音合成认过审 App 在胶囊上点的「不再提醒」（「每次都先问我」管不到它们）。
+      const canSkip = modelKind !== 'chat' && options.source === 'reviewed';
+      const noAskKey = modelKind === 'speech' ? approvalKey : purpose.id;
+      const skip = modelApprovedThisRun.has(approvalKey) || (modelKind === 'chat'
+        ? !!grants.modelNoAsk
+        : canSkip && !!grants.mediaNoAsk?.includes(noAskKey));
+      if (!skip) {
         // 拒绝过的自动调用这次运行里不再问；用户亲手点的每次都可以重新决定。
-        if (kind === 'auto' && deniedThisRun.has(`model|${approvalKey}`)) throw blocked('denied');
-        const answer = await ui.confirmModel({ purpose: request.purpose, characterId: request.characterId });
-        track({ type: 'model-confirm', answer });
+        if (kind === 'auto' && deniedThisRun.has(`model|${approvalKey}`)) throw blocked('denied', modelKind);
+        const answer = await ui.confirmModel({ purpose, characterId, ...(modelKind === 'chat' ? {} : { canSkip }) });
+        track({ type: 'model-confirm', answer, modelKind });
         if (answer === 'deny' || answer === 'timeout') {
           deniedThisRun.add(`model|${approvalKey}`);
           throw new HostApiError('denied');
         }
         if (answer === 'session') modelApprovedThisRun.add(approvalKey);
+        if (answer === 'always' && canSkip) await updateGrants((current) => ({ ...current, mediaNoAsk: withItem(current.mediaNoAsk, noAskKey) }));
       }
       // 发出去就计数，失败的也算：额度多半已经花了，也免得 App 靠反复失败绕开上限。
-      usage.add(kind);
-      if (kind === 'user') recentUserCalls.push(now());
+      usage.add(USAGE_KEYS[modelKind][kind]);
+      if (kind === 'user') recentUserCalls[modelKind].push(now());
       ui.setModelBusy(true);
       abortModel = new AbortController();
       try {
-        const { characterId } = request;
-        const text = await data.generate({
-          ...request,
-          includeUserProfile: !!grants.userProfile,
-          includeMemory: !!characterId && !!grants.memoryRecall?.includes(characterId),
-          signal: abortModel.signal,
-        });
-        track({ type: 'model-done', kind, ok: true });
-        return { text };
+        const result = await call.send(abortModel.signal);
+        track({ type: 'model-done', kind, ok: true, modelKind });
+        return result;
       } catch (error) {
-        track({ type: 'model-done', kind, ok: false });
+        track({ type: 'model-done', kind, ok: false, modelKind });
         throw error;
       } finally {
         abortModel = undefined;
@@ -445,15 +583,108 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
   };
 
+  const generate = (raw: unknown, rendererTap: boolean, onText: ((delta: string) => void) | undefined) => {
+    requirePermission('model');
+    const request = readModelArgs(raw);
+    const { characterId } = request;
+    return runModelCall({
+      modelKind: 'chat',
+      purpose: request.purpose,
+      characterId,
+      rendererTap,
+      ready: () => data.hasModelApi(characterId),
+      unavailableCode: 'no_api',
+      send: async (signal) => ({
+        text: await data.generate({
+          ...request,
+          includeUserProfile: !!grants.userProfile,
+          includeMemory: !!characterId && !!grants.memoryRecall?.includes(characterId),
+          signal,
+          ...(onText ? { onText } : {}),
+        }),
+      }),
+    });
+  };
+
+  /** 识图。图片只收内嵌数据；用户没配识图 API 时报 no_api。 */
+  const describe = (raw: unknown, rendererTap: boolean) => {
+    requirePermission('vision');
+    if (!isRecord(raw)) throw invalid();
+    const purpose = findPurpose(raw.purpose, 'vision');
+    const { image } = raw;
+    if (typeof image !== 'string') throw invalid();
+    if (image.length > VISION_IMAGE_MAX_LENGTH) throw new HostApiError('input_too_long');
+    if (!VISION_IMAGE_PATTERN.test(image)) throw invalid();
+    const prompt = raw.prompt === undefined ? undefined : raw.prompt;
+    if (prompt !== undefined && (typeof prompt !== 'string' || !prompt.trim())) throw invalid();
+    if (prompt !== undefined && prompt.length > VISION_PROMPT_MAX_LENGTH) throw new HostApiError('input_too_long');
+    return runModelCall({
+      modelKind: 'vision',
+      purpose,
+      rendererTap,
+      ready: () => data.hasVisionApi(),
+      unavailableCode: 'no_api',
+      send: async (signal) => ({ text: await data.describeImage({ purpose, image, ...(prompt !== undefined ? { prompt } : {}), signal }) }),
+    });
+  };
+
+  /**
+   * 语音合成并朗读。合成走宿主，用角色自己的音色；播放也在宿主，App 拿不到音频。
+   * 「在跑」只算合成这一段：播放期间 App 可以接着调模型；新的一段开始播时停掉上一段。
+   */
+  const speak = async (raw: unknown, rendererTap: boolean) => {
+    requirePermission('speech');
+    if (!isRecord(raw)) throw invalid();
+    const purpose = findPurpose(raw.purpose, 'speech');
+    const characterId = requirePickedCharacter(raw.character);
+    const { text } = raw;
+    if (typeof text !== 'string' || !text.trim()) throw invalid();
+    if (text.length > SPEECH_TEXT_MAX_LENGTH) throw new HostApiError('input_too_long');
+    if (!(await data.character(characterId))) throw new HostApiError('character_not_granted');
+    const url = await runModelCall({
+      modelKind: 'speech',
+      purpose,
+      characterId,
+      rendererTap,
+      ready: () => !!audio && data.canSpeak(characterId),
+      unavailableCode: 'unavailable',
+      send: (signal) => data.synthesizeSpeech({ characterId, text, signal }),
+    });
+    await requireAudio().speak(url);
+    return {};
+  };
+
+  const requireAudio = () => {
+    if (!audio) throw new HostApiError('unavailable');
+    return audio;
+  };
+
+  /** App 自带的声音。声明式权限 audio：包里申请了就能用，不弹授权。只收名单里的格式、文件头对得上的内嵌音频。 */
+  const playSound = (dataUrl: unknown, rawOptions: unknown) => {
+    requirePermission('audio');
+    if (typeof dataUrl !== 'string') throw invalid();
+    if (dataUrl.length > AUDIO_DATA_MAX_LENGTH) throw new HostApiError('input_too_long');
+    // 格式名按名单、内容按文件头核对，交给 <audio> 的类型由宿主定（audioData.ts）
+    const sound = readCustomAppAudio(dataUrl);
+    if (!sound) throw invalid();
+    const settings = rawOptions === undefined ? {} : rawOptions;
+    if (!isRecord(settings)) throw invalid();
+    const volume = settings.volume === undefined ? 1 : settings.volume;
+    const loop = settings.loop === undefined ? false : settings.loop;
+    if (typeof volume !== 'number' || !(volume >= 0 && volume <= 1) || typeof loop !== 'boolean') throw invalid();
+    return requireAudio().play(sound, { volume, loop });
+  };
+
   const autoWriteLimitReached = () => (usage.get().autoWrite ?? 0) >= (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
 
   /**
    * 写入。目标和身份只来自包里登记的入口，App 只给内容；确认框里显示的就是写进去的。
-   * 顺序：权限 → 入口 → 角色 → 内容 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
+   * 顺序：权限 → 入口 → 角色 → 内容 →（记忆宫殿）手动入口先看有没有名额、再要读取记忆的授权 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
    */
   const write = async (purposeId: unknown, raw: unknown, taps: number | undefined) => {
     let purpose: CustomAppWritePurpose | undefined;
     let prepared;
+    let grantDenied = false;
     try {
       requirePermission('write');
       purpose = manifest.writePurposes?.find((item) => item.id === purposeId);
@@ -462,6 +693,19 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       if (!isRecord(raw)) throw invalid();
       const characterId = rule.perCharacter ? requirePickedCharacter(raw.character) : undefined;
       const { text, fields, card } = rule.read(raw, { imageUrls: manifest.imageUrls ?? [] });
+      // 写记忆宫殿要这个角色的读取记忆授权：入库时和这个角色的全部记忆比对去重，duplicate 会透露记忆里有没有这件事，
+      // 写之前的检查也会透露开没开记忆宫殿。有了这项授权，App 本来就能召回这些记忆，这两样不再多给出任何东西。
+      if (purpose.target === 'memory.palace') {
+        requirePermission('memory.recall');
+        // 手动入口先看手头有没有点按名额，没有就不弹授权；这一步弹的授权也不另给名额（名额在下面才扣）
+        if (purpose.trigger === 'user' && !hasWriteQuota(taps)) throw new HostApiError('not_user_triggered');
+        try {
+          await requireGrant({ permission: 'memory.recall', characterId: characterId! }, { noteTap: purpose.trigger !== 'user' });
+        } catch (error) {
+          grantDenied = error instanceof HostApiError && error.code === 'denied';
+          throw error;
+        }
+      }
       // 注定写不成的（角色已经被删、哔哔没打开过）在这里就拒：不弹确认、不消耗名额
       await data.checkWrite(purpose.target, characterId);
       // 用户触发的每笔写入消耗一次点按给的名额：点一下最多写一笔。没有名额直接拒，确认框不弹。
@@ -478,6 +722,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       track({
         type: 'write-blocked',
         code: error instanceof HostApiError ? error.code : 'internal_error',
+        ...(grantDenied ? { grantDenied: true as const } : {}),
         target: purpose?.target,
         trigger: purpose?.trigger,
         source: options.source,
@@ -486,7 +731,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     }
     const { characterId, text, fields, card, canSkip, noAskKey, asked } = prepared;
     const chosen = prepared.purpose;
-    const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: 'ok' | 'failed' | 'limit') =>
+    const outcome = (answer: Extract<CustomAppHostEvent, { type: 'write' }>['answer'], stored?: Extract<CustomAppHostEvent, { type: 'write' }>['stored']) =>
       track({ type: 'write', answer, ...(stored ? { stored } : {}), target: chosen.target, trigger: chosen.trigger, source: options.source });
     let answer: 'allow' | 'always' | 'no-ask' = 'no-ask';
     if (asked) {
@@ -512,12 +757,13 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       outcome(answer, 'ok');
       return { id };
     } catch (error) {
-      outcome(answer, 'failed');
+      outcome(answer, error instanceof HostApiError && error.code === 'duplicate' ? 'duplicate' : 'failed');
       throw error;
     }
   };
 
-  const run = async (method: string, args: unknown[], tap: boolean, taps: number | undefined): Promise<unknown> => {
+  const run = async (method: string, args: unknown[], context: CallContext): Promise<unknown> => {
+    const { tap, taps, part } = context;
     switch (method) {
       case 'characters.pick': {
         requirePermission('characters');
@@ -555,25 +801,126 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         recentRecalls.push(now());
         return data.recallMemory(characterId, query);
       }
+      // 日度记忆和月度总结挂在召回记忆的授权下：同一个角色的同一份记忆，只读本机、没有副作用，不计次数
+      case 'memory.daily': {
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        const range = args[1] === undefined ? {} : args[1];
+        if (!isRecord(range)) throw invalid();
+        const readDate = (value: unknown) => {
+          if (value !== undefined && (typeof value !== 'string' || !DATE_PATTERN.test(value))) throw invalid();
+          return value as string | undefined;
+        };
+        const from = readDate(range.from);
+        const to = readDate(range.to);
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.dailyMemories(characterId, from, to);
+      }
+      case 'memory.monthly': {
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.monthlyMemories(characterId);
+      }
+      // 印象既是用户画像、也是记忆整理的产物，和以角色身份调模型时带不带它是同一条线：两项授权都要
+      case 'characters.impression': {
+        requirePermission('user.profile');
+        requirePermission('memory.recall');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'user.profile' });
+        await requireGrant({ permission: 'memory.recall', characterId });
+        return data.impression(characterId);
+      }
+      // 角色挂载的世界书是「挑角色」这项授权的一部分：以角色身份调模型时它本来就进提示词
+      case 'worldbook.list':
+        requirePermission('characters');
+        return data.worldbookEntries(requirePickedCharacter(args[0]));
+      // 只列 App 自己写进来的，所以跟着写入的权限走，不另问
+      case 'worldbook.mine':
+        requirePermission('write');
+        return data.ownWorldbookEntries();
+      case 'calendar.anniversaries': {
+        requirePermission('calendar.read');
+        const characterId = requirePickedCharacter(args[0]);
+        await requireGrant({ permission: 'calendar.read', characterId });
+        return data.anniversaries(characterId);
+      }
+      // 第二个参数是运行库加的流式标记（App 传了 onText）。中间结果只经 part 送回这一次调用
       case 'model.generate':
-        return generate(args[0], tap);
+        return generate(args[0], tap, isRecord(args[1]) && args[1].stream === true ? part : undefined);
       case 'write':
         return write(args[0], args[1], taps);
+      // 启动参数只由宿主填，不需要权限
+      case 'launch':
+        return { ...launch };
+      case 'navigate.chat': {
+        requirePermission('characters');
+        const characterId = requirePickedCharacter(args[0]);
+        if (!(await data.character(characterId))) throw new HostApiError('character_not_granted');
+        // 必须是用户点出来的：App 不能自己把用户带走。认定方式和调模型的用户触发一样，一次点按只抵一次
+        if (!(tap || takeHostTap())) throw new HostApiError('not_user_triggered');
+        if (!options.openChat) throw new HostApiError('unavailable');
+        options.openChat(characterId);
+        return undefined;
+      }
+      // 每次都经宿主的选图弹窗，用户点了「选择图片」才拉起系统的文件选择器，所以不另记授权
+      case 'images.pick': {
+        requirePermission('images.pick');
+        if (pickingImage) throw new HostApiError('busy');
+        pickingImage = true;
+        try {
+          const image = await ui.pickImage();
+          // 选好图也是用户在宿主弹窗里的一次点按：「选图 → 识图」不会因为点按过期被拒
+          if (image) noteHostTap();
+          return image;
+        } finally {
+          pickingImage = false;
+        }
+      }
+      case 'vision.describe':
+        return describe(args[0], tap);
+      case 'speech.speak':
+        return speak(args[0], tap);
+      case 'speech.stop':
+        requirePermission('speech');
+        audio?.stopSpeech();
+        return undefined;
+      case 'audio.play':
+        return playSound(args[0], args[1]);
+      case 'audio.stop': {
+        requirePermission('audio');
+        const id = args[0];
+        if (id !== undefined && (typeof id !== 'number' || !Number.isInteger(id))) throw invalid();
+        audio?.stop(id);
+        return undefined;
+      }
+      // 桌面组件的数据：只影响用户自己加上桌面的、这个 App 的组件，所以不要权限、不弹确认。
+      // 存在 App 自己的存储里，和 storage.set 共用配额和限频
+      case 'widget.set': {
+        const widget = registeredWidget(args[0]);
+        await storage.call('widget.set', [widget.id, cleanCustomAppWidgetValues(widget, args[1])]);
+        return undefined;
+      }
+      case 'widget.get': {
+        const widget = registeredWidget(args[0]);
+        return customAppWidgetText(widget, await storage.call('widget.get', [widget.id]));
+      }
       default:
         throw new HostApiError('unknown_method');
     }
   };
 
   return {
-    call(method: string, args: unknown[], context: { tap: boolean; taps?: number }): Promise<unknown> {
+    call(method: string, args: unknown[], context: CallContext): Promise<unknown> {
       if (typeof method === 'string' && method.startsWith('storage.')) return storage.call(method, args);
       // 包一层，参数检查时同步抛的错也变成拒绝。
-      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context.tap, context.taps));
+      return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context));
     },
     ensureRequired,
-    /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了。 */
+    /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了；宿主在播的声音全部停掉。 */
     dispose() {
       abortModel?.abort();
+      audio?.dispose();
     },
   };
 }

@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   resolveRefToDataUrl: vi.fn(),
   getDailyScheduleForChar: vi.fn(),
   getCachedUserHolidayReminder: vi.fn(),
+  getCharacterAnniversaries: vi.fn(),
+  synthesizeSpeech: vi.fn(),
+  canSynthesizeSpeech: vi.fn(),
 }));
 
 vi.mock('../safeApi', async (importOriginal) => ({ ...(await importOriginal<object>()), safeFetchJson: mocks.safeFetchJson }));
@@ -23,17 +26,41 @@ vi.mock('../chatContextRange', async (importOriginal) => ({ ...(await importOrig
 vi.mock('../blobRef', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveRefToDataUrl: mocks.resolveRefToDataUrl }));
 vi.mock('../userHolidays', async (importOriginal) => ({ ...(await importOriginal<object>()), getCachedUserHolidayReminder: mocks.getCachedUserHolidayReminder }));
 vi.mock('../dailySchedule', async (importOriginal) => ({ ...(await importOriginal<object>()), getDailyScheduleForChar: mocks.getDailyScheduleForChar }));
+vi.mock('../ttsRouter', async (importOriginal) => ({
+  ...(await importOriginal<object>()), synthesizeSpeech: mocks.synthesizeSpeech, canSynthesizeSpeech: mocks.canSynthesizeSpeech,
+}));
+vi.mock('../db', async (importOriginal) => {
+  const original = await importOriginal<{ DB: object }>();
+  return { ...original, DB: { ...original.DB, getCharacterAnniversaries: mocks.getCharacterAnniversaries } };
+});
 
 import { createCustomAppHostData, type CustomAppHostState } from './hostData';
 import type { CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
 import { createOutputLimitError } from '../outputLimit';
 import { localGenPurposeLabel } from '../localGenInterruption';
+import { getLocalDateKey } from '../localDate';
+import { ContextBuilder } from '../context';
 
 const USER_MARKS = ['小明', 'USER_BIO_MARK', 'PERSONA_APPEARANCE_MARK', 'PERSONA_SUPPLEMENT_MARK', 'IMPRESSION_MARK', 'SCHEDULE_MARK', 'HOLIDAY_MARK', 'HOME_NOTES_MARK'];
 const MEMORY_MARKS = ['MONTHLY_MARK', 'DETAIL_MARK', 'INSIGHT_MARK', 'RECALL_MARK', 'PLATE_MARK', 'IMPRESSION_MARK', 'SCHEDULE_MARK'];
 
 const thisMonth = new Date().toISOString().slice(0, 7);
+const today = getLocalDateKey();
+
+// 挂载的世界书：前两条在自定义 App 场景里模型可能看到（关键词条目由 App 的消息命中），其余几种都不会进提示词
+const WORLDBOOK_VISIBLE = ['WB_CONSTANT_MARK', 'WB_KEYWORD_MARK'];
+const WORLDBOOK_HIDDEN = ['WB_SCENE_OFF_MARK', 'WB_DISABLED_MARK', 'WB_BOOK_OFF_MARK', 'WB_NO_KEY_MARK', 'WB_ZERO_MARK'];
+const mountedWorldbooks = () => [
+  { id: 'wb1', title: '常驻', content: 'WB_CONSTANT_MARK', category: '设定集', group: '大组', position: 1, order: 10 },
+  { id: 'wb2', title: '暗号', content: 'WB_KEYWORD_MARK', category: '设定集', key: ['APP_MESSAGE'], constant: false, position: 4, depth: 2, order: 20 },
+  { id: 'wb3', title: '只在私聊', content: 'WB_SCENE_OFF_MARK', category: '设定集', scenes: ['chat.private'] },
+  { id: 'wb4', title: '停用的', content: 'WB_DISABLED_MARK', category: '设定集', disable: true },
+  { id: 'wb5', title: '整本关了', content: 'WB_BOOK_OFF_MARK', category: '旧书', bookDisabled: true },
+  { id: 'wb6', title: '没关键词', content: 'WB_NO_KEY_MARK', category: '设定集', key: [], constant: false },
+  { id: 'wb7', title: '概率为零', content: 'WB_ZERO_MARK', category: '设定集', useProbability: true, probability: 0 },
+];
+
 const character = (): CharacterProfile => ({
   id: 'c1', name: '阿澄', avatar: 'blobref:avatar1', description: '', systemPrompt: '角色设定正文',
   userPersona: { name: '小明同学', appearance: 'PERSONA_APPEARANCE_MARK', supplement: 'PERSONA_SUPPLEMENT_MARK' },
@@ -47,6 +74,7 @@ const character = (): CharacterProfile => ({
   memoryPalaceInjection: 'STALE_RECALL_MARK',
   roomPlatesInjection: 'STALE_PLATE_MARK',
   scheduleFeatureEnabled: true,
+  mountedWorldbooks: mountedWorldbooks(),
 } as unknown as CharacterProfile);
 
 const user: UserProfile = { name: '小明', avatar: '', bio: 'USER_BIO_MARK' };
@@ -86,6 +114,11 @@ beforeEach(() => {
   mocks.getDailyScheduleForChar.mockResolvedValue({
     id: 'c1_today', charId: 'c1', date: 'today', generatedAt: 0, slots: [{ startTime: '00:00', activity: 'SCHEDULE_MARK' }],
   });
+  // 今天的纪念日，带约定和角色的留言
+  mocks.getCharacterAnniversaries.mockResolvedValue([{
+    id: 'a1', title: 'ANNIV_MARK', date: today, kind: 'once', charId: 'c1', aiThought: 'THOUGHT_MARK',
+    appointment: { time: '19:00', place: 'APPOINTMENT_MARK' }, proposedAppointment: { time: '20:00', place: 'PROPOSED_MARK' },
+  }]);
 });
 
 describe('以角色身份生成', () => {
@@ -115,6 +148,21 @@ describe('以角色身份生成', () => {
     expect(mocks.injectMemoryPalace.mock.calls[0][0]).not.toBe(state.characters[0]);
     expect(mocks.injectMemoryPalace.mock.calls[0][2]).toBe('APP_MESSAGE');
     expect(state.characters[0].memoryPalaceInjection).toBe('STALE_RECALL_MARK');
+  });
+
+  it('挂载的世界书随挑角色给出：自定义 App 场景允许的进提示词，场景关掉、单条停用、整本关闭、永远触发不了的不进', async () => {
+    await host().generate(request({ characterId: 'c1' }));
+    const text = sentText();
+    for (const mark of WORLDBOOK_VISIBLE) expect(text).toContain(mark);
+    for (const mark of WORLDBOOK_HIDDEN) expect(text).not.toContain(mark);
+  });
+
+  it('纪念日不进自定义 App 场景的提示词（只有私聊带今日纪念日），没有 calendar.read 也读不到', async () => {
+    await host().generate(request({ characterId: 'c1', includeUserProfile: true, includeMemory: true }));
+    for (const mark of ['ANNIV_MARK', 'APPOINTMENT_MARK', 'PROPOSED_MARK', 'THOUGHT_MARK']) expect(sentText()).not.toContain(mark);
+    // 证明样本本身有效：私聊场景会带上今天的纪念日
+    const privateChat = await ContextBuilder.buildCharacterRequest({ scene: 'chat.private', char: character(), user }, [{ role: 'user', content: 'hi' }]);
+    expect(JSON.stringify(privateChat)).toContain('ANNIV_MARK');
   });
 
   it('App 的 system 进核心提示词，messages 原样跟在后面', async () => {
@@ -305,7 +353,7 @@ describe('recentChat', () => {
 describe('character', () => {
   it('persona 是核心设定；头像只给允许的 data 图片，其余空串', async () => {
     mocks.resolveRefToDataUrl.mockImplementation(async (value: string) => (value.startsWith('blobref:') ? 'data:image/png;base64,QQ==' : value));
-    expect(await host().character('c1')).toEqual({ id: 'c1', name: '阿澄', avatar: 'data:image/png;base64,QQ==', persona: '角色设定正文' });
+    expect(await host().character('c1')).toEqual({ id: 'c1', name: '阿澄', avatar: 'data:image/png;base64,QQ==', persona: '角色设定正文', timeZone: null });
     for (const avatar of ['data:image/svg+xml,<svg/>', 'https://example.com/a.png', '/avatars/a.png', '🐱', 'blob:https://x/1']) {
       state.characters[0].avatar = avatar;
       expect((await host().character('c1'))?.avatar).toBe('');
@@ -314,6 +362,87 @@ describe('character', () => {
     state.characters[0].avatar = 'blobref:gone';
     expect((await host().character('c1'))?.avatar).toBe('');
     expect(await host().character('nope')).toBeNull();
+  });
+
+  it('timeZone：开了自定义时区给 IANA 名，没开或没填是 null', async () => {
+    Object.assign(state.characters[0], { customTimezoneEnabled: true, customTimezone: 'Asia/Tokyo' });
+    expect((await host().character('c1'))?.timeZone).toBe('Asia/Tokyo');
+    Object.assign(state.characters[0], { customTimezoneEnabled: false });
+    expect((await host().character('c1'))?.timeZone).toBeNull();
+    Object.assign(state.characters[0], { customTimezoneEnabled: true, customTimezone: '' });
+    expect((await host().character('c1'))?.timeZone).toBeNull();
+  });
+});
+
+describe('worldbookEntries', () => {
+  it('和以角色身份生成时可能带上的条目一致，只给书名、标题、关键词、常驻和正文', async () => {
+    const entries = await host().worldbookEntries('c1');
+    expect(entries).toEqual([
+      { book: '设定集', title: '常驻', keywords: [], constant: true, content: 'WB_CONSTANT_MARK' },
+      { book: '设定集', title: '暗号', keywords: ['APP_MESSAGE'], constant: false, content: 'WB_KEYWORD_MARK' },
+    ]);
+    expect(entries.map((entry) => entry.content)).toEqual(WORLDBOOK_VISIBLE);
+    const text = JSON.stringify(entries);
+    for (const mark of WORLDBOOK_HIDDEN) expect(text).not.toContain(mark);
+    expect(text).not.toMatch(/wb\d|大组|position|depth|order/);
+  });
+
+  it('宏不展开（展开要用用户名字）；找不到角色抛 character_not_granted', async () => {
+    state.characters[0].mountedWorldbooks = [{ id: 'wb1', title: '称呼', content: '{{char}}叫{{user}}小名', category: '设定集' }];
+    expect((await host().worldbookEntries('c1'))[0].content).toBe('{{char}}叫{{user}}小名');
+    await expect(host().worldbookEntries('nope')).rejects.toMatchObject({ code: 'character_not_granted' });
+  });
+});
+
+describe('日度记忆和月度总结', () => {
+  beforeEach(() => {
+    state.characters[0].memories = [
+      { id: 'm1', date: '2025-03-02', summary: '三月二日', mood: 'calm' },
+      { id: 'm2', date: '2024/3/5', summary: '旧写法的日期', mood: 'palace', palaceMemoryId: 'NODE_SECRET' },
+      { id: 'm3', date: '2025年1月9日', summary: '一月九日', initiatedBy: { appId: 'x', purposeId: 'y', writeId: 'WRITE_SECRET' } },
+    ];
+    state.characters[0].refinedMemories = { '2025-02': '二月总结', '2024-12': '十二月总结' };
+  });
+
+  it('日度记忆旧的在前，日期规整成 YYYY-MM-DD，只给日期和正文', async () => {
+    const daily = await host().dailyMemories('c1');
+    expect(daily).toEqual([
+      { date: '2024-03-05', content: '旧写法的日期' },
+      { date: '2025-01-09', content: '一月九日' },
+      { date: '2025-03-02', content: '三月二日' },
+    ]);
+    expect(JSON.stringify(daily)).not.toMatch(/NODE_SECRET|WRITE_SECRET|palace|calm|m\d/);
+  });
+
+  it('from、to 含两端，只给一头也行', async () => {
+    expect((await host().dailyMemories('c1', '2025-01-09', '2025-03-01')).map((item) => item.date)).toEqual(['2025-01-09']);
+    expect((await host().dailyMemories('c1', '2025-01-10')).map((item) => item.date)).toEqual(['2025-03-02']);
+    expect((await host().dailyMemories('c1', undefined, '2024-03-05')).map((item) => item.date)).toEqual(['2024-03-05']);
+  });
+
+  it('月度总结旧的在前；找不到角色抛 character_not_granted', async () => {
+    expect(await host().monthlyMemories('c1')).toEqual([{ month: '2024-12', content: '十二月总结' }, { month: '2025-02', content: '二月总结' }]);
+    await expect(host().dailyMemories('nope')).rejects.toMatchObject({ code: 'character_not_granted' });
+    await expect(host().monthlyMemories('nope')).rejects.toMatchObject({ code: 'character_not_granted' });
+  });
+});
+
+describe('impression', () => {
+  it('拼成提示词里那几行；没有印象时是 null', async () => {
+    const text = await host().impression('c1');
+    expect(text).toContain('- 核心评价: IMPRESSION_MARK');
+    state.characters[0].impression = undefined;
+    expect(await host().impression('c1')).toBeNull();
+    await expect(host().impression('nope')).rejects.toMatchObject({ code: 'character_not_granted' });
+  });
+});
+
+describe('anniversaries', () => {
+  it('只给标题和日期，约定和角色的留言不给', async () => {
+    const list = await host().anniversaries('c1');
+    expect(list).toEqual([{ title: 'ANNIV_MARK', date: today }]);
+    expect(mocks.getCharacterAnniversaries).toHaveBeenCalledWith('c1');
+    await expect(host().anniversaries('nope')).rejects.toMatchObject({ code: 'character_not_granted' });
   });
 });
 
@@ -344,5 +473,58 @@ describe('recallMemory', () => {
     await expect(host().recallMemory('c1', 'q')).rejects.toMatchObject({ code: 'internal_error' });
     mocks.injectMemoryPalace.mockResolvedValueOnce({ outcome: 'empty' });
     expect(await host().recallMemory('c1', 'q')).toEqual([]);
+  });
+});
+
+describe('识图和语音合成由宿主代发', () => {
+  const SECRET = 'sk-VISION-SECRET';
+  const vision = { id: 'look', label: '看图', trigger: 'user' as const, kind: 'vision' as const };
+  const image = 'data:image/png;base64,AAAA';
+  beforeEach(() => {
+    state.apiConfig = { ...state.apiConfig, visionApi: { enabled: true, baseUrl: 'https://vision.example.com/v1', apiKey: SECRET, model: 'eye-1' } } as CustomAppHostState['apiConfig'];
+  });
+
+  it('用用户的识图 API 发，带上 App 的提问，记在这个 App 名下', async () => {
+    mocks.safeFetchJson.mockResolvedValueOnce({ choices: [{ message: { content: '  一只猫  ' } }] });
+    expect(host().hasVisionApi()).toBe(true);
+    await expect(host().describeImage({ purpose: vision, image, prompt: '图里有什么动物？', signal: new AbortController().signal })).resolves.toBe('一只猫');
+    const [url, init, , , meta] = mocks.safeFetchJson.mock.calls.at(-1)!;
+    expect(url).toBe('https://vision.example.com/v1/chat/completions');
+    expect(JSON.parse(init.body).messages[0].content).toEqual([
+      { type: 'text', text: '图里有什么动物？' },
+      { type: 'image_url', image_url: { url: image } },
+    ]);
+    expect(meta).toMatchObject({ appId: 'custom-app', appName: '小测验（自定义 App）', purpose: '自定义 App · 看图' });
+  });
+
+  it('没配识图 API 时 hasVisionApi 为假，硬发报 no_api', async () => {
+    state.apiConfig = { ...state.apiConfig, visionApi: { enabled: false, baseUrl: '', apiKey: '', model: '' } } as CustomAppHostState['apiConfig'];
+    expect(host().hasVisionApi()).toBe(false);
+    await expect(host().describeImage({ purpose: vision, image, signal: new AbortController().signal })).rejects.toThrow('no_api');
+  });
+
+  it('请求失败只报 model_failed，凭据和报错原文不外漏；达到输出上限报 output_limit', async () => {
+    mocks.safeFetchJson.mockRejectedValueOnce(new Error(`401 invalid key ${SECRET}`));
+    const failed = await host().describeImage({ purpose: vision, image, signal: new AbortController().signal }).catch((error) => error);
+    expect(failed).toBeInstanceOf(HostApiError);
+    expect(failed.message).toBe('model_failed');
+    expect(JSON.stringify(failed)).not.toContain(SECRET);
+    mocks.safeFetchJson.mockRejectedValueOnce(createOutputLimitError({ maxTokens: 4000, fixed: true }));
+    await expect(host().describeImage({ purpose: vision, image, signal: new AbortController().signal })).rejects.toBeInstanceOf(ModelOutputTruncatedError);
+  });
+
+  it('语音合成用角色的音色，失败只报 model_failed，服务商报错不外漏', async () => {
+    mocks.canSynthesizeSpeech.mockReturnValue(true);
+    mocks.synthesizeSpeech.mockResolvedValueOnce('blob:voice');
+    expect(host().canSpeak('c1')).toBe(true);
+    expect(host().canSpeak('gone')).toBe(false);
+    await expect(host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal })).resolves.toBe('blob:voice');
+    expect(mocks.synthesizeSpeech.mock.calls[0][1]).toMatchObject({ id: 'c1' });
+    mocks.synthesizeSpeech.mockRejectedValueOnce(new Error(`MiniMax key ${SECRET} invalid`));
+    const failed = await host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal }).catch((error) => error);
+    expect(failed).toBeInstanceOf(HostApiError);
+    expect(failed.message).toBe('model_failed');
+    mocks.canSynthesizeSpeech.mockReturnValue(false);
+    await expect(host().synthesizeSpeech({ characterId: 'c1', text: '晚安', signal: new AbortController().signal })).rejects.toThrow('unavailable');
   });
 });

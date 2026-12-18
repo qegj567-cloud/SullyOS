@@ -941,7 +941,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     )}
                                     {emojiSelectionMode && <button onClick={() => setExportEmojis([...selectedEmojis])} disabled={!selectedEmojis.length} aria-label="下载选中的表情" className={`${emojiImportTileClass} text-xs disabled:opacity-40`}>导出表情</button>}
                                     {emojiSelectionMode && fullEmojiLibrary && onRemoveInvalidEmojis && <button
-                                        type="button" aria-label="刷新与排查全部表情包" onClick={() => { trackEvent('刷新排查表情包'); setScanItems(fullEmojiLibrary); }}
+                                        type="button" aria-label="刷新与排查全部表情包" onClick={() => setScanItems(fullEmojiLibrary)}
                                         className={`${emojiImportTileClass} flex-col gap-1 !text-xs`}>
                                         <ArrowsClockwise className="h-5 w-5" />刷新排查
                                     </button>}

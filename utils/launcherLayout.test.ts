@@ -28,6 +28,9 @@ import {
     removeCustomWidgetPatch,
     removeLayoutItem,
     removeWidgetPatch,
+    removeCustomAppWidgetsPatch,
+    sanitizeHomeWidgetPage,
+    withoutCustomAppWidgets,
     resetLayoutsForLegacyOrder,
     resizeLayoutItem,
     resolveLauncherLayout,
@@ -39,6 +42,7 @@ import {
 } from './launcherLayout';
 import { BUILTIN_WIDGET_KINDS, launcherWidgetKinds } from './launcherWidgetKinds';
 import type { OSTheme } from '../types';
+import { customAppWidgetKinds } from './customApps/widgets';
 
 /** 不重叠、不越界、id 不重复、组件条目都带 w / h、页号从 0 起连续（没有空页）。 */
 function expectValid(layout: LauncherLayout, orientation: LauncherOrientation, { allowEmptyPages = false } = {}) {
@@ -444,6 +448,104 @@ describe('自定义 App 的条目', () => {
         expect(at(shown, 'capp:y')).toEqual({ page: 0, col: 1, row: 0 });
         expect(carryCustomAppEntries(incoming, undefined)).toBe(incoming);
         expect(carryCustomAppEntries(undefined, local)).toBeUndefined();
+    });
+
+    describe('App 自带的组件', () => {
+        const APP_WIDGETS = customAppWidgetKinds([{ id: 'demo.ledger', source: 'reviewed', widgets: [{ id: 'today', name: '今日', sizes: ['2x2', '4x2'], html: '<p>x</p>', css: '' }] }]);
+        const id = 'widget:capp:demo.ledger:today#abcde';
+        const theme: LauncherLayoutThemeFields = {
+            launcherWidgetInstances: { [id]: {} },
+            launcherLayouts: { portrait: { items: [{ id, page: 1, col: 0, row: 2, w: 4, h: 2 }] } },
+        };
+
+        it('种类表里有才画；已装列表还没读出来时实例和坐标保存后原样留着', () => {
+            expect(availableLauncherWidgets(theme)).not.toContain(id);
+            expect(availableLauncherWidgets(theme, APP_WIDGETS)).toContain(id);
+            expect(box(resolveLauncherLayout(theme, 'portrait', ['a'], APP_WIDGETS).layout, id)).toEqual({ page: 1, col: 0, row: 2, w: 4, h: 2 });
+            const hidden = resolveLauncherLayout(theme, 'portrait', ['a']).layout;
+            expect(at(hidden, id)).toBeUndefined();
+            const saved = mergeLayoutForSave(hidden, theme.launcherLayouts!.portrait, ['a'], 'portrait', KINDS);
+            expect(saved.items).toContainEqual({ id, page: 1, col: 0, row: 2, w: 4, h: 2 });
+        });
+
+        it('从组件库加的是 # 实例，移除时连两个方向的坐标一起删；表里没有这种组件时加不上', () => {
+            const added = addWidgetPatch({}, 'capp:demo.ledger:today', () => 0, APP_WIDGETS)!;
+            expect(added.id).toBe('widget:capp:demo.ledger:today#aaaaa');
+            expect(added.patch.launcherWidgetInstances).toEqual({ [added.id]: {} });
+            expect(addWidgetPatch({}, 'capp:demo.ledger:today')).toBeNull();
+            expect(removeWidgetPatch(theme, id, APP_WIDGETS)).toEqual({ launcherWidgetInstances: {}, launcherLayouts: { portrait: { items: [] } } });
+        });
+
+        it('导出用的主题连实例带坐标去掉，组件页里的也去掉', () => {
+            const out = withoutCustomAppEntries({
+                ...theme,
+                launcherWidgetInstances: { [id]: {}, 'widget:clock#k1': {} },
+                homeWidgetPage: { launcherWidgetInstances: { [id]: {} }, launcherLayouts: { portrait: { items: [{ id, page: 0, col: 0, row: 0 }] } } },
+            });
+            expect(JSON.stringify(out)).not.toContain('capp:');
+            expect(out.launcherWidgetInstances).toEqual({ 'widget:clock#k1': {} });
+        });
+
+        it('停用、打不开的 App 的组件照样认得、原位画，但不能从组件库再加', () => {
+            const closed = customAppWidgetKinds([{ id: 'demo.ledger', source: 'file', openable: false, widgets: [{ id: 'today', name: '今日', sizes: ['2x2', '4x2'], html: '<p>x</p>', css: '' }] }]);
+            expect(box(resolveLauncherLayout(theme, 'portrait', ['a'], closed).layout, id)).toEqual({ page: 1, col: 0, row: 2, w: 4, h: 2 });
+            expect(addWidgetPatch({}, 'capp:demo.ledger:today', () => 0, closed)).toBeNull();
+            expect(removeWidgetPatch(theme, id, closed)).not.toBeNull();
+        });
+
+        describe('卸载和更新时清掉', () => {
+            const other = 'widget:capp:demo.other:today#k2';
+            const second = 'widget:capp:demo.ledger:week#k3';
+            const full: LauncherLayoutThemeFields & Pick<OSTheme, 'homeWidgetPage'> = {
+                launcherWidgetInstances: { 'widget:clock#k1': { config: { a: '1' } }, [id]: {}, [other]: {}, [second]: {}, 'widget:custom:t#k4': {} },
+                launcherLayouts: {
+                    portrait: { items: [{ id: 'chat', page: 0, col: 0, row: 0 }, { id, page: 1, col: 0, row: 2, w: 4, h: 2 }, { id: 'capp:demo.ledger', page: 0, col: 1, row: 0 }, { id: other, page: 0, col: 0, row: 1 }, { id: second, page: 2, col: 0, row: 0 }] },
+                    landscape: { items: [{ id, page: 0, col: 4, row: 0 }, { id: 'widget:custom:t#k4', page: 0, col: 0, row: 0 }] },
+                },
+                homeWidgetPage: {
+                    launcherMusicVisible: false,
+                    launcherWidgetInstances: { [id]: {}, 'widget:photo#p': { config: { image: 'blobref:x' } } },
+                    launcherLayouts: { portrait: { items: [{ id: 'widget:photo#p', page: 0, col: 0, row: 0 }, { id, page: 0, col: 2, row: 0 }] } },
+                },
+            };
+
+            it('卸载：两份布局和组件页里这个 App 的组件都删掉，别的条目原样、顺序不变', () => {
+                const patch = removeCustomAppWidgetsPatch(full, 'demo.ledger')!;
+                expect(patch.launcherWidgetInstances).toEqual({ 'widget:clock#k1': { config: { a: '1' } }, [other]: {}, 'widget:custom:t#k4': {} });
+                expect(Object.keys(patch.launcherWidgetInstances!)).toEqual(['widget:clock#k1', other, 'widget:custom:t#k4']);
+                expect(patch.launcherLayouts!.portrait!.items).toEqual([{ id: 'chat', page: 0, col: 0, row: 0 }, { id: 'capp:demo.ledger', page: 0, col: 1, row: 0 }, { id: other, page: 0, col: 0, row: 1 }]);
+                expect(patch.launcherLayouts!.landscape!.items).toEqual([{ id: 'widget:custom:t#k4', page: 0, col: 0, row: 0 }]);
+                expect(patch.homeWidgetPage).toEqual({
+                    launcherMusicVisible: false,
+                    launcherWidgetInstances: { 'widget:photo#p': { config: { image: 'blobref:x' } } },
+                    launcherLayouts: { portrait: { items: [{ id: 'widget:photo#p', page: 0, col: 0, row: 0 }] } },
+                });
+                expect(removeCustomAppWidgetsPatch(full, 'demo.none')).toBeNull();
+            });
+
+            it('更新：只删新包不再登记的组件，还登记着的留在原位', () => {
+                const patch = removeCustomAppWidgetsPatch(full, 'demo.ledger', ['today'])!;
+                expect(Object.keys(patch.launcherWidgetInstances!)).toEqual(['widget:clock#k1', id, other, 'widget:custom:t#k4']);
+                expect(patch.launcherLayouts!.portrait!.items.map(item => item.id)).toEqual(['chat', id, 'capp:demo.ledger', other]);
+                expect(patch.homeWidgetPage).toBeUndefined();
+                expect(removeCustomAppWidgetsPatch(full, 'demo.ledger', ['today', 'week'])).toBeNull();
+            });
+
+            it('只留判中的：没主人的 App 组件去掉，有主人的和别的条目原样', () => {
+                const out = withoutCustomAppWidgets(full, entry => entry === other);
+                expect(Object.keys(out.launcherWidgetInstances!)).toEqual(['widget:clock#k1', other, 'widget:custom:t#k4']);
+                expect(JSON.stringify(out.homeWidgetPage)).not.toContain('capp:');
+                expect(withoutCustomAppWidgets({ wallpaper: 'w' })).toEqual({ wallpaper: 'w' });
+            });
+
+            it('组件页的清洗认得 App 组件，要不要带出去另由 withoutCustomAppWidgets 决定', () => {
+                expect(sanitizeHomeWidgetPage(full.homeWidgetPage)!.launcherWidgetInstances).toHaveProperty([id]);
+            });
+        });
+
+        it('「添加桌面组件」一律报「自定义 App」，不带 App 和组件的 id、名字', () => {
+            expect(launcherWidgetAddAnalytics('capp:com.private.app:secret', { w: 2, h: 2 })).toEqual({ 种类: '自定义 App', 尺寸: '2x2' });
+        });
     });
 });
 

@@ -11,6 +11,8 @@ import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anni
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ChatSendProgress from './ChatSendProgress';
 import OutputLimitNote from './OutputLimitNote';
+import CustomAppChatOpenButton from '../customApps/CustomAppChatOpenButton';
+import { isCustomAppMessage } from '../../utils/customApps/chatMessage';
 import { outputLimitTruncatedHint } from '../../utils/outputLimit';
 import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from './ChatAvatarTimestamp';
 import GroupTopicDate from './GroupTopicDate';
@@ -1914,6 +1916,8 @@ const MessageItem = React.memo(({
                     )}
                     {/* 这一轮最后那次输出被输出上限截断（见 utils/outputLimit.ts）。多选时同工具胶囊一样让位。 */}
                     {m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />}
+                    {/* 自定义 App 写进私聊的消息，入口登记了 openButton 才画（docs/custom-apps.md「写入」）。界面按钮，不是正文；多选时让位。 */}
+                    {!selectionMode && isCustomAppMessage(m) && m.metadata?.initiatedBy && <CustomAppChatOpenButton origin={m.metadata.initiatedBy} />}
                     {(showSendProgress || showBelowTimestamp) && (
                         <div className={`sully-chat-timestamp-slot absolute top-full ${isUser ? 'right-0' : 'left-0'} mt-0.5 px-1 flex items-center gap-1 text-[9px] text-slate-400/80 font-medium whitespace-nowrap pointer-events-none`}>
                             {showSendProgress && <ChatSendProgress phase={sendPhase!} />}

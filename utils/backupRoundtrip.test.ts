@@ -193,7 +193,8 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
     });
     it('群聊原消息日期随话题盒和已送达的私聊卡恢复', async () => {
         const box = { id: 'topic', groupId: 'g', sourceDateRange: '2025-12-31 至 2026-01-01', title: '跨年夜', summary: '一起守岁。' };
-        await seedStore('groups', [{ id: 'g', name: '朋友群', members: ['a'], topicBoxes: [box], psycheEnabled: true, translationEnabled: true, voiceEnabled: true }]);
+        const npcs = [{ id: 'npc_a', name: '阿杰', persona: '夜猫子', createdAt: 1, avatar: 'blobref:b_npc_avatar' }, { id: 'npc_b', name: '老王', persona: '', createdAt: 1, removedAt: 2 }];
+        await seedStore('groups', [{ id: 'g', name: '朋友群', members: ['a'], topicBoxes: [box], psycheEnabled: true, translationEnabled: true, voiceEnabled: true, npcs }]);
         await seedStore('messages', [{ id: 901, charId: 'a', type: 'group_topic_card', role: 'system', content: box.summary, metadata: { groupTopicBox: box } }]);
         const zip = new FakeZip();
         const manifest = await writeV2Backup(zip, await DB.exportFullData() as any);
@@ -201,7 +202,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         await seedStore('messages', []);
         await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
         expect((await DB.getGroups())[0].topicBoxes).toEqual([box]);
-        expect((await DB.getGroups())[0]).toMatchObject({ psycheEnabled: true, translationEnabled: true, voiceEnabled: true });
+        expect((await DB.getGroups())[0]).toMatchObject({ psycheEnabled: true, translationEnabled: true, voiceEnabled: true, npcs });
         expect((await DB.getMessageById(901))?.metadata?.groupTopicBox).toEqual(box);
         await seedStore('groups', []);
     });

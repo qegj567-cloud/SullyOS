@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// 私聊之外的五个写入目标：世界书、日度记忆、银行、生活记录、纪念日。走真的主库，从宿主接口一路写到库里再撤销。
+// 私聊之外的六个写入目标：世界书（两种）、日度记忆、银行、生活记录、纪念日；记忆宫殿在 writesPalace.test.ts。走真的主库，从宿主接口一路写到库里再撤销。
 // 规则见 docs/custom-apps.md「写入」：App 只给内容，其余字段由宿主填；确认框里列的每一项就是写进去的每一项。
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../amsgStateSync', () => ({ markAmsgStateDirty: vi.fn() }));
 
@@ -9,10 +9,12 @@ import { DB } from '../db';
 import { addLocalDays, getLocalDateKey } from '../localDate';
 import { isReplacedByForceArchive } from '../memoryArchiveIndex';
 import { mergePalaceFragmentsIntoMemories } from '../memoryPalace/pipeline';
-import type { Anniversary, BankTransaction, LifeRecord, MemoryFragment, Worldbook } from '../../types';
+import { mergeMountedWorldbooks, toMountedWorldbook } from '../worldbook';
+import type { Anniversary, BankTransaction, CharacterProfile, LifeRecord, MemoryFragment, Worldbook } from '../../types';
 import { createCustomAppHost, type CustomAppWriteConfirm, type CustomAppWriteRequest } from './hostApi';
-import { checkCustomAppWrite, CUSTOM_APP_DATA_CHANGED_EVENT, executeCustomAppWrite, undoCustomAppWrite, type CustomAppDataChange } from './writes';
+import { checkCustomAppWrite, CUSTOM_APP_DATA_CHANGED_EVENT, executeCustomAppWrite, listOwnWorldbookEntries, undoCustomAppWrite, type CustomAppDataChange } from './writes';
 import { CUSTOM_APP_MEMORY_MOOD, type CustomAppManifest, type CustomAppWritePurpose } from './types';
+import { WRITE_TARGET_RULES } from './writeTargets';
 
 const app = { id: 'demo.writer', name: '写字板' };
 const purposes: CustomAppWritePurpose[] = [
@@ -21,6 +23,7 @@ const purposes: CustomAppWritePurpose[] = [
   { id: 'bank', label: '记账', target: 'bank.transaction', trigger: 'user' },
   { id: 'life', label: '打卡', target: 'life.record', trigger: 'user' },
   { id: 'anni', label: '记纪念日', target: 'calendar.anniversary', trigger: 'user' },
+  { id: 'wbc', label: '存设定并挂上', target: 'worldbook.character', trigger: 'user' },
 ];
 const manifest: CustomAppManifest = {
   id: app.id, name: app.name, version: '1', author: '小明', description: '', api: 1,
@@ -143,6 +146,109 @@ describe('世界书', () => {
     const after = (await DB.getCharacter('c1'))!;
     expect(after.mountedWorldbooks!.map((book) => book.id)).toEqual([existing.id]);
     expect(changes).toEqual([{ kind: 'worldbook.removed', id: created.id, characters: [expect.objectContaining({ id: 'c1', mountedWorldbooks: after.mountedWorldbooks })] }]);
+  });
+
+  it('worldbook.mine 列出自己写过、还在的条目，旧的在前，按库里现在的内容；撤销了、被用户删了的不列，别人写的和用户自己建的不列', async () => {
+    // 写入记录按时间排，同一毫秒里写的分不出先后
+    let clock = Date.now();
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000));
+    onTestFinished(() => now.mockRestore());
+    const first = await write('wb', { book: '设定集', title: '一', keywords: ['甲'], content: '第一条' });
+    const second = await write('wb', { book: '新书', title: '二', content: '第二条' });
+    const third = await write('wb', { book: '新书', title: '三', content: '第三条' });
+    // 别的 App 写的
+    await executeCustomAppWrite({ id: 'other.app', name: '别人' }, { purpose: purposes[0], text: '', fields: { book: '新书', title: '别人的', keywords: '', content: '别人的' }, asked: true });
+    expect(await listOwnWorldbookEntries(app.id)).toEqual([
+      { writeId: first, book: '设定集', title: '一', keywords: ['甲'], content: '第一条' },
+      { writeId: second, book: '新书', title: '二', keywords: [], content: '第二条' },
+      { writeId: third, book: '新书', title: '三', keywords: [], content: '第三条' },
+    ]);
+    const books = await DB.getAllWorldbooks();
+    const byTitle = (title: string) => books.find((book) => book.title === title)!;
+    // 用户改了第一条、删了第二条，撤销了第三条
+    await DB.saveWorldbook({ ...byTitle('一'), content: '用户改过', key: ['乙'] });
+    await DB.mutateWorldbooks([byTitle('二').id], null);
+    await undoCustomAppWrite(third);
+    expect(await listOwnWorldbookEntries(app.id)).toEqual([{ writeId: first, book: '设定集', title: '一', keywords: ['乙'], content: '用户改过' }]);
+    await DB.deleteCustomApp('other.app');
+  });
+});
+
+describe('世界书条目并挂给角色', () => {
+  const existing: Worldbook = { id: 'wb-old', title: '旧条目', content: '旧设定', category: '设定集', constant: true, createdAt: 1, updatedAt: 1 };
+  const ok = { character: 'c1', book: '设定集', title: '新条目', content: '正文' };
+  const mountedIds = async (charId: string) => ((await DB.getCharacter(charId))!.mountedWorldbooks || []).map((book) => book.id);
+  const created = async () => (await DB.getAllWorldbooks()).find((book) => book.id !== existing.id)!;
+  beforeEach(async () => {
+    await DB.saveWorldbook(existing);
+    const c1 = (await DB.getCharacter('c1'))!;
+    await DB.saveCharacter({ ...c1, mountedWorldbooks: [toMountedWorldbook(existing)] });
+  });
+
+  it('内容规则同 worldbook.entry；角色必填、只认挑给它的', async () => {
+    await expectRejected('wbc', [
+      { ...ok, title: '标\n题' }, { ...ok, content: zw }, { ...ok, keywords: ['甲,乙'] }, { ...ok, book: undefined }, { ...ok, character: undefined },
+    ]);
+    await expectRejected('wbc', [{ ...ok, character: 'c2' }], 'character_not_granted');
+  });
+
+  it('确认框写明挂给谁；条目用编辑页新建词条的默认值、全部场景，和角色的挂载副本一起写进库', async () => {
+    const id = await write('wbc', { ...ok, keywords: ['甲'], scenes: [], disable: true, constant: true });
+    const book = await created();
+    const request = confirmWrite.mock.calls.at(-1)![0];
+    expect(request).toMatchObject({ characterId: 'c1', text: '书名：设定集\n标题：新条目\n关键词：甲\n正文：\n正文' });
+    expect(WRITE_TARGET_RULES['worldbook.character'].describe(request.purpose, '角色甲')).toBe('往世界书里新增一条并挂给「角色甲」，之后的对话和记忆整理都会带上');
+    expect(book).toMatchObject({ category: '设定集', title: '新条目', key: ['甲'], disable: false, constant: false, position: 1, order: 100, initiatedBy: origin('wbc', id) });
+    expect(book.scenes).toBeUndefined();
+    const c1 = (await DB.getCharacter('c1'))!;
+    // 挂在原有挂载后面，副本就是库里这一条
+    expect(c1.mountedWorldbooks).toEqual([toMountedWorldbook(existing), toMountedWorldbook(book)]);
+    expect(await mountedIds('c2')).toEqual([]);
+    expect((await DB.getCustomAppWrite(id))!.effects).toEqual([{ kind: 'worldbook', id: book.id }]);
+    expect(changes).toEqual([{ kind: 'worldbook.added', book, characters: [c1] }]);
+  });
+
+  it('确认框挂着的时候角色被删了：条目和挂载都不写，不记账', async () => {
+    const request: CustomAppWriteRequest = { purpose: purposes[5], characterId: 'c1', text: '', fields: { book: '设定集', title: '新条目', keywords: '', content: '正文' }, asked: true };
+    await DB.deleteCharacter('c1');
+    await expect(executeCustomAppWrite(app, request)).rejects.toThrow('character_not_granted');
+    expect((await DB.getAllWorldbooks()).map((book) => book.id)).toEqual([existing.id]);
+    expect(await DB.getCustomAppWrites(app.id)).toEqual([]);
+  });
+
+  it('写入前读到内存里的旧角色，并上事件带来的挂载后整份存回去，挂载还在、内存里的改动也在', async () => {
+    // 内存里的角色列表是写入之前读的，之后用户在别处改了名字，还没存
+    const inMemory: CharacterProfile[] = [{ ...(await DB.getCharacter('c1'))!, name: '改过的名字' }, (await DB.getCharacter('c2'))!];
+    await write('wbc', ok);
+    const book = await created();
+    const change = changes.find((item) => item.kind === 'worldbook.added') as Extract<CustomAppDataChange, { kind: 'worldbook.added' }>;
+    const merged = mergeMountedWorldbooks(inMemory, change.characters!);
+    expect(merged[1]).toBe(inMemory[1]);
+    // OSContext 之后任何一次 updateCharacter 都是把内存里的这一份整份存回去
+    await DB.saveCharacter(merged[0]);
+    const c1 = (await DB.getCharacter('c1'))!;
+    expect(c1.name).toBe('改过的名字');
+    expect(c1.mountedWorldbooks!.map((item) => item.id)).toEqual([existing.id, book.id]);
+    // 对照：不并挂载直接把旧对象存回去，挂载就被盖掉了
+    await DB.saveCharacter(inMemory[0]);
+    expect(await mountedIds('c1')).toEqual([existing.id]);
+  });
+
+  it('撤销删掉这一条，连同它在各角色上的挂载；别的挂载还在', async () => {
+    const id = await write('wbc', ok);
+    const book = await created();
+    // 用户后来又把它挂给了别的角色
+    const c2 = (await DB.getCharacter('c2'))!;
+    await DB.saveCharacter({ ...c2, mountedWorldbooks: [toMountedWorldbook(book)] });
+    await expect(undoCustomAppWrite(id)).resolves.toEqual({ ok: true });
+    expect((await DB.getAllWorldbooks()).map((item) => item.id)).toEqual([existing.id]);
+    expect(await mountedIds('c1')).toEqual([existing.id]);
+    expect(await mountedIds('c2')).toEqual([]);
+  });
+
+  it('worldbook.mine 也列出这种目标写的条目', async () => {
+    const id = await write('wbc', { ...ok, keywords: ['甲'] });
+    expect(await listOwnWorldbookEntries(app.id)).toEqual([{ writeId: id, book: '设定集', title: '新条目', keywords: ['甲'], content: '正文' }]);
   });
 });
 

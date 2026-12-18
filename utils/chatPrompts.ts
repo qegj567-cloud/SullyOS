@@ -582,10 +582,12 @@ export const ChatPrompts = {
                 if (recentGroupMsgs.length === 0) return '';
                 // 发言人标真实名字：匿名成 Member 会让角色分不清哪句是谁说的、
                 // 甚至认不出自己的发言，私聊被问起群里的事就接不住。
+                // 群友（GroupNpc）不是角色，名字记在所属群上；删掉的群友留着墓碑，旧消息照样认得出。
+                const npcNames = new Map(memberGroups.flatMap(g => (g.npcs || []).map(npc => [npc.id, npc.name] as const)));
                 const speakerOf = (m: Message): string => {
                     if (m.role === 'user') return userProfile.name;
                     if (m.charId === char.id) return `你（${char.name}）`;
-                    return getCharNameById(m.charId) || '群友';
+                    return getCharNameById(m.charId) || npcNames.get(m.charId) || '群友';
                 };
                 const groupLogStr = recentGroupMsgs.map(m => {
                     // 时间戳按角色所在时区读：同一份 prompt 里私聊历史用的就是角色的钟

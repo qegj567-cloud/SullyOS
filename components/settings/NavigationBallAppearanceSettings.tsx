@@ -11,6 +11,7 @@ import { trackBallAppearance } from '../../utils/navigationSettingsAnalytics';
 import NavigationBallFace from '../os/NavigationBallFace';
 
 const DEFAULT_COLOR = '#23262b';
+export const COLOR_COMMIT_DELAY_MS = 800;
 const control = 'flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 text-xs font-medium text-slate-700 hover:bg-slate-200';
 
 export default function NavigationBallAppearanceSettings() {
@@ -29,20 +30,36 @@ export default function NavigationBallAppearanceSettings() {
     trackBallAppearance(action, saved ? '成功' : '保存失败');
   }
 
-  // Native input events preview the color. Only the final change commits it.
+  // Safari 和部分平台的 Chrome 在拖动取色时每选中一个颜色就发一次 change，不是关掉取色器才发。
+  // 所以 change 只用来预览，停手一会儿、失焦或离开页面时才保存一次。
   useEffect(() => {
     const picker = colorInput.current!;
     const file = fileInput.current!;
+    let timer = 0;
     const commit = () => {
-      trackBallAppearance('改色', '开始');
-      save('改色', { ...readNavigationBallAppearance(), color: picker.value });
+      window.clearTimeout(timer);
+      timer = 0;
+      const current = readNavigationBallAppearance();
+      if (current.color !== picker.value) {
+        trackBallAppearance('改色', '开始');
+        save('改色', { ...current, color: picker.value });
+      }
       setPreview(undefined);
     };
+    const schedule = () => {
+      setPreview(picker.value);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(commit, COLOR_COMMIT_DELAY_MS);
+    };
+    const flush = () => { if (timer) commit(); };
     const cancel = () => trackBallAppearance('传图', '取消');
-    picker.addEventListener('change', commit);
+    picker.addEventListener('change', schedule);
+    picker.addEventListener('blur', flush);
     file.addEventListener('cancel', cancel);
     return () => {
-      picker.removeEventListener('change', commit);
+      flush();
+      picker.removeEventListener('change', schedule);
+      picker.removeEventListener('blur', flush);
       file.removeEventListener('cancel', cancel);
     };
   }, []);

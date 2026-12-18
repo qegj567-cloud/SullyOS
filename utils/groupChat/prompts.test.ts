@@ -102,7 +102,9 @@ describe('群聊中的 U 与关系连续性', () => {
     it('轮询模式允许自然沉默，并要求成员从自己与 U 的关系出发', () => {
         const prompt = buildRoundRobinInstruction('小夏', history, '无');
 
-        expect(prompt).toContain('只输出 `[[SKIP]]` 保持沉默');
+        expect(prompt).toContain('只输出 `[[SKIP]]`');
+        expect(prompt).toContain('`[[WAIT: 理由]]`');
+        expect(prompt).toContain('不要因为来了新消息就回');
         expect(prompt).toContain('U 还是 U');
         expect(prompt).toContain('不能因进入群聊就重置关系');
         expect(prompt).toContain('按你自己和 U 的关系反应');

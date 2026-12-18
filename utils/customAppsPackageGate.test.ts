@@ -12,7 +12,7 @@ vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }
 import { INSTALLED_APPS, isAppInPackage } from '../constants';
 import { AppID } from '../types';
 import { DB } from './db';
-import { installCustomApp } from './customApps/installed';
+import { canOpenCustomApp, customAppOpenButton, installCustomApp } from './customApps/installed';
 import { CUSTOM_APP_REVIEW_LIST_KEY, CUSTOM_APP_REVOKE_ACK_KEY, fetchCustomAppReviewList } from './customApps/reviewList';
 import { checkCustomAppBeforeLaunch } from './customApps/reviewSync';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage, parseCustomAppInstallInput, takeCustomAppInstallParam } from './customApps/installLink';
@@ -71,7 +71,15 @@ describe('iOS 包：入口照常，只认过审的 App', () => {
 
     it('桌面只画过审的 App；没过审的格子由 mergeLayoutForSave 原样写回（iosPackageRoundTrip.test.ts）', () => {
         const launcher = readFileSync(path.resolve(__dirname, '../apps/Launcher.tsx'), 'utf8');
-        expect(launcher).toContain("!app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'))");
+        expect(launcher).toContain('.filter(canOpenCustomApp)');
+        expect(canOpenCustomApp({ disabled: false, source: 'reviewed' })).toBe(true);
+        expect(canOpenCustomApp({ disabled: false, source: 'file' })).toBe(false);
+        expect(canOpenCustomApp({ disabled: true, source: 'reviewed' })).toBe(false);
+        // 私聊里的「打开」按钮走同一道闸：没过审的不画
+        const app = { id: 'a.b', name: '卡片', disabled: false, writePurposes: [{ id: 'card', label: '发卡片', target: 'chat.html' as const, as: 'user' as const, trigger: 'user' as const, openButton: true as const }] };
+        const origin = { appId: 'a.b', purposeId: 'card', writeId: 'w1' };
+        expect(customAppOpenButton(origin, [{ ...app, source: 'file' } as never])).toBeNull();
+        expect(customAppOpenButton(origin, [{ ...app, source: 'reviewed' } as never])).toEqual({ appId: 'a.b', name: '卡片', writeId: 'w1' });
     });
 
     it('拉审核名单', async () => {

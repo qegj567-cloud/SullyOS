@@ -1,6 +1,7 @@
 // 自定义 App 的 `sully.storage`：主应用收到 App 的 storage.* 调用后只经过这里。
 // 调用方是不可信的 App 代码，method 和每个参数都要检查；错误用稳定的英文短码，App 开发者按它判断。
-// 设计见 docs/custom-apps.md「数据」。
+// 桌面组件的数据（widget.set / widget.get）也存在这里：hostApi.ts 先按 manifest 校验好，再交给这里写，
+// 和 App 的数据共用配额、限频和这一行的记账。设计见 docs/custom-apps.md「数据」「桌面组件」。
 
 import { DB } from '../db';
 import { HOST_METHODS } from './protocol';
@@ -10,11 +11,12 @@ import {
   STORAGE_WRITE_WINDOW_MS,
   STORAGE_WRITES_PER_WINDOW,
 } from './limits';
+import { customAppWidgetDataKey, isCustomAppWidgetDataKey } from './widgets';
 
 const encoder = new TextEncoder();
 const utf8Bytes = (text: string) => encoder.encode(text).length;
 
-const WRITE_METHODS = new Set<string>(['storage.set', 'storage.remove', 'storage.clear']);
+const WRITE_METHODS = new Set<string>(['storage.set', 'storage.remove', 'storage.clear', 'widget.set']);
 
 export function createCustomAppStorage(appId: string, quotaBytes: number) {
   // 第一次用到时从库里算一次，之后随写入在内存里增减。调用排队串行执行，记账不会被并发写乱。
@@ -24,8 +26,9 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
 
   const currentUsage = async () => (used ??= await DB.getCustomAppDataUsage(appId));
 
+  // 组件数据的键归宿主，App 自己的存储碰不到
   const checkKey = (key: unknown): string => {
-    if (typeof key !== 'string' || !key || key.length > STORAGE_KEY_MAX_LENGTH) throw new Error('invalid_key');
+    if (typeof key !== 'string' || !key || key.length > STORAGE_KEY_MAX_LENGTH || isCustomAppWidgetDataKey(key)) throw new Error('invalid_key');
     return key;
   };
 
@@ -37,30 +40,35 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
     recentWrites.push(now);
   };
 
+  const read = async (key: string) => {
+    const record = await DB.getCustomAppData(appId, key);
+    return record ? JSON.parse(record.value) : null;
+  };
+
+  const write = async (key: string, value: unknown) => {
+    let text: unknown;
+    try { text = JSON.stringify(value); } catch { throw new Error('not_serializable'); }
+    if (typeof text !== 'string') throw new Error('not_serializable');
+    const valueBytes = utf8Bytes(text);
+    if (valueBytes > STORAGE_VALUE_MAX_BYTES) throw new Error('value_too_large');
+    const size = utf8Bytes(key) + valueBytes;
+    const before = await currentUsage();
+    const previous = await DB.getCustomAppData(appId, key);
+    const after = before - (previous?.size ?? 0) + size;
+    // 配额被调小、用量已经超了的 App，改小或原样覆盖照常放行，不然它连腾地方都做不到
+    if (after > quotaBytes && after > before) throw new Error('quota_exceeded');
+    await DB.putCustomAppData({ appId, key, value: text, size, updatedAt: Date.now() });
+    used = after;
+  };
+
   const run = async (method: string, args: unknown[]): Promise<unknown> => {
     const [rawKey, value] = args;
     switch (method) {
-      case 'storage.get': {
-        const record = await DB.getCustomAppData(appId, checkKey(rawKey));
-        return record ? JSON.parse(record.value) : null;
-      }
-      case 'storage.set': {
-        const key = checkKey(rawKey);
-        let text: unknown;
-        try { text = JSON.stringify(value); } catch { throw new Error('not_serializable'); }
-        if (typeof text !== 'string') throw new Error('not_serializable');
-        const valueBytes = utf8Bytes(text);
-        if (valueBytes > STORAGE_VALUE_MAX_BYTES) throw new Error('value_too_large');
-        const size = utf8Bytes(key) + valueBytes;
-        const before = await currentUsage();
-        const previous = await DB.getCustomAppData(appId, key);
-        const after = before - (previous?.size ?? 0) + size;
-        // 配额被调小、用量已经超了的 App，改小或原样覆盖照常放行，不然它连腾地方都做不到
-        if (after > quotaBytes && after > before) throw new Error('quota_exceeded');
-        await DB.putCustomAppData({ appId, key, value: text, size, updatedAt: Date.now() });
-        used = after;
+      case 'storage.get':
+        return read(checkKey(rawKey));
+      case 'storage.set':
+        await write(checkKey(rawKey), value);
         return undefined;
-      }
       case 'storage.remove': {
         const key = checkKey(rawKey);
         const before = await currentUsage();
@@ -71,13 +79,20 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
         return undefined;
       }
       case 'storage.keys':
-        return DB.listCustomAppDataKeys(appId);
+        return (await DB.listCustomAppDataKeys(appId)).filter((key) => !isCustomAppWidgetDataKey(key));
+      // 清空也清掉组件数据：它们是这个 App 的数据，用户在应用管理里清空时同样一起删
       case 'storage.clear':
         await DB.clearCustomAppData(appId);
         used = 0;
         return undefined;
       case 'storage.usage':
         return { used: await currentUsage(), quota: quotaBytes };
+      // 组件 id 和值由 hostApi.ts 按 manifest 校验过
+      case 'widget.set':
+        await write(customAppWidgetDataKey(String(rawKey)), value);
+        return undefined;
+      case 'widget.get':
+        return read(customAppWidgetDataKey(String(rawKey)));
       default:
         throw new Error('unknown_method');
     }

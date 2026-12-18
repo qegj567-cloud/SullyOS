@@ -31,8 +31,8 @@ async function archive(mode = 'full', malformed = false) {
             awayMessage: { enabled: true, delayMinutes: 120 },
             memories: [{ id: 'long-term', content: 'same' }], activeMsg2Config: { enabled: true, instantChatEnabled: true, tasks: [{ id: 'cloud-task' }], lastSyncedAt: 9 } }],
         user_profile: [{ id: 'me', name: '迁入用户', perCharAvatars: { same: 'blobref:img_same' } }],
-        messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }, {id:2, charId:'same', type:'contract_card',role:'assistant', metadata:{contractCard:{entryId:'appointment-task',action:'pact_witness',entryKind:'appointment',body:'same',author:'char',title:'same'}}}, {id:3,charId:'same',type:'contract_card',role:'assistant',metadata:{contractCard:{entryId:'proposal',action:'anniversary_note',entryKind:'anniversary',author:'char',title:'same',body:'留言'}}}],
-        groups: [{ id: 'group', memberIds: ['same'] }],
+        messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }, {id:2, charId:'same', type:'contract_card',role:'assistant', metadata:{contractCard:{entryId:'appointment-task',action:'pact_witness',entryKind:'appointment',body:'same',author:'char',title:'same'}}}, {id:3,charId:'same',type:'contract_card',role:'assistant',metadata:{contractCard:{entryId:'proposal',action:'anniversary_note',entryKind:'anniversary',author:'char',title:'same',body:'留言'}}}, { id: 4, charId: 'npc_7b0e2c4a-0000-4000-8000-000000000001', groupId: 'group', role: 'assistant', type: 'text', content: 'same' }],
+        groups: [{ id: 'group', memberIds: ['same'], npcs: [{ id: 'npc_7b0e2c4a-0000-4000-8000-000000000001', name: 'same', persona: 'same', createdAt: 1, avatar: 'blobref:img_same' }] }],
         bank_data: [{ id: 'main_state', shop: { staff: [{ id: 'barista', ownerCharId: 'same' }],
             patisserieStudio: { companionStaffId: 'barista', charFavorites: { same: { lastDishName: 'same' } } },
         } }],
@@ -71,6 +71,10 @@ it('migrates a complete user with colliding character/media IDs, preserving hist
     expect(char.awayMessage).toEqual({ enabled: false, delayMinutes: 120 });
     expect((await readSpaceStore(db, 'messages'))[0]).toMatchObject({ id: 1, charId: char.id, content: 'same', senderName: 'same' });
     expect((await readSpaceStore(db, 'groups'))[0].memberIds).toEqual([char.id]);
+    // 群友不是角色：编号和名字原样迁入，群友发言的消息仍指向它
+    // 群友头像和其他图片同一套改法：指向迁入后的新图片编号
+    expect((await readSpaceStore(db, 'groups'))[0].npcs).toEqual([{ id: 'npc_7b0e2c4a-0000-4000-8000-000000000001', name: 'same', persona: 'same', createdAt: 1, avatar: char.avatar }]);
+    expect((await readSpaceStore(db, 'messages')).find(m => m.id === 4)).toMatchObject({ charId: 'npc_7b0e2c4a-0000-4000-8000-000000000001', groupId: 'group' });
     expect((await readSpaceStore(db, 'bank_data'))[0].shop).toEqual({
         staff: [{ id: 'barista', ownerCharId: char.id }],
         patisserieStudio: { companionStaffId: 'barista', charFavorites: { [char.id]: { lastDishName: 'same' } } },

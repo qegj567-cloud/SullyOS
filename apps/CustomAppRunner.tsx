@@ -48,7 +48,11 @@ const Notice: React.FC<{ title: string; detail?: string; extra?: React.ReactNode
 const noticeButton = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 
 const CustomAppRunner: React.FC = () => {
-  const { activeCustomAppId, closeApp, addToast, openAppManager } = useOS();
+  const { activeCustomAppId, closeApp, addToast, openAppManager, customAppLaunch, consumeCustomAppLaunch } = useOS();
+  // 这次是怎么打开的：挂载时取走一次，这次运行里不变，「重新启动」也沿用。
+  // 运行页没有按 App 标识设 key，运行页开着时换了 activeCustomAppId 不会重新取；打开 App 的入口（桌面、应用管理、私聊、组件）都在运行页外面，每次打开都是新挂载
+  const [launch] = useState(customAppLaunch);
+  useEffect(() => { consumeCustomAppLaunch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // undefined：还在读；null：没装这个 App
   const [app, setApp] = useState<InstalledCustomApp | null | undefined>(undefined);
   const [runKey, setRunKey] = useState(0);
@@ -223,6 +227,7 @@ const CustomAppRunner: React.FC = () => {
         <CustomAppSandbox
           key={runKey}
           app={app}
+          launch={launch}
           onStopped={handleStopped}
           onRequiredDenied={closeApp}
           onLog={handleLog}

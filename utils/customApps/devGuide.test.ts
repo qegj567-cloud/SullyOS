@@ -17,12 +17,15 @@ import {
   CUSTOM_APP_DEV_GUIDE_RULES,
   CUSTOM_APP_SAMPLE,
   CUSTOM_APP_SAMPLE_CARD,
+  CUSTOM_APP_WIDGET_EXAMPLE,
   CUSTOM_APP_WRITE_EXAMPLE,
   HOST_ERROR_HELP,
   MANIFEST_RULES,
   WRITE_TARGET_DOCS,
 } from './devGuide';
 import {
+  AUDIO_DATA_MAX_LENGTH,
+  AUDIO_MAX_CHANNELS,
   CHAT_RECENT_MAX,
   HEARTBEAT_TIMEOUT_MS,
   MODEL_AUTO_PER_DAY_DEFAULT,
@@ -36,7 +39,18 @@ import {
   STORAGE_DEFAULT_QUOTA_BYTES,
   STORAGE_VALUE_MAX_BYTES,
   STORAGE_WRITES_PER_WINDOW,
+  SPEECH_AUTO_PER_DAY_DEFAULT,
+  SPEECH_USER_PER_DAY_DEFAULT,
+  SPEECH_USER_PER_MINUTE_DEFAULT,
   USER_TAP_WINDOW_MS,
+  VISION_AUTO_PER_DAY_DEFAULT,
+  VISION_IMAGE_MAX_LENGTH,
+  VISION_USER_PER_DAY_DEFAULT,
+  VISION_USER_PER_MINUTE_DEFAULT,
+  WIDGETS_MAX,
+  WIDGET_SLOTS_MAX,
+  WIDGET_TEMPLATE_MAX_BYTES,
+  WIDGET_TEXT_MAX_LENGTH,
   WRITE_AUTO_PER_DAY_DEFAULT,
 } from './limits';
 import { validateManifest } from './manifest';
@@ -46,6 +60,7 @@ import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
 import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
 import { sanitizeAppHtml } from './writeHtml';
 import { WRITE_TARGET_RULES } from './writeTargets';
+import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
 
 const doc = CUSTOM_APP_DEV_GUIDE;
 const MB = 1024 * 1024;
@@ -86,16 +101,36 @@ describe('开发文档覆盖全部接口和名单', () => {
       `超过 ${CHAT_RECENT_MAX} 按 ${CHAT_RECENT_MAX} 给`,
       `超过 ${RENDER_MAX_NODES} 个`,
       `每天默认最多 ${WRITE_AUTO_PER_DAY_DEFAULT} 次`,
+      `识图 ${VISION_AUTO_PER_DAY_DEFAULT}、${VISION_USER_PER_MINUTE_DEFAULT}、${VISION_USER_PER_DAY_DEFAULT} 次`,
+      `语音合成 ${SPEECH_AUTO_PER_DAY_DEFAULT}、${SPEECH_USER_PER_MINUTE_DEFAULT}、${SPEECH_USER_PER_DAY_DEFAULT} 次`,
+      `不超过 ${VISION_IMAGE_MAX_LENGTH} 个字符`,
+      `不超过 ${AUDIO_DATA_MAX_LENGTH} 个字符`,
+      `格式只收 ${Object.keys(CUSTOM_APP_AUDIO_FORMATS).join('、')}`,
+      '要同时申请 memory.recall',
+      `最多同时 ${AUDIO_MAX_CHANNELS} 路`,
+      `最多 ${WIDGETS_MAX} 个桌面组件`,
+      `合计不超过 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB`,
+      `最多 ${WIDGET_SLOTS_MAX} 个`,
+      `最多 ${WIDGET_TEXT_MAX_LENGTH} 字的字符串`,
+      `{ source: 'widget', widgetId }`,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了八张字段表和卡片规矩，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 7500 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(7500);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 8900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8900);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
+  });
+});
+
+describe('文档里的组件示例', () => {
+  it('接在完整示例的 manifest 上能通过校验，文档里原样写着它', () => {
+    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] });
+    expect(result.ok && result.manifest.widgets).toEqual([CUSTOM_APP_WIDGET_EXAMPLE]);
+    expect(doc).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
   });
 });
 
@@ -132,7 +167,7 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
 
   it('写入入口的 target、as、trigger 和图片地址按文档的规矩校验', () => {
     const write = (purpose: Record<string, unknown>, imageUrls?: string[]) =>
-      accepts({ permissions: ['model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', ...purpose }], ...(imageUrls ? { imageUrls } : {}) });
+      accepts({ permissions: ['memory.recall', 'model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', ...purpose }], ...(imageUrls ? { imageUrls } : {}) });
     for (const target of CUSTOM_APP_WRITE_TARGETS) {
       const chat = target === 'chat.text' || target === 'chat.html';
       // 私聊的两种必须写 as，别的不能写
@@ -141,6 +176,8 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     }
     expect(write({ target: 'chat.unknown', as: 'user' })).toBe(false);
     expect(write({ target: 'memory.daily', trigger: 'sometimes' })).toBe(false);
+    // 写到记忆宫殿要同时申请读取记忆
+    expect(accepts({ permissions: ['model', 'write'], writePurposes: [{ id: 'w', label: '入口', trigger: 'user', target: 'memory.palace' }] })).toBe(false);
     // 图片地址：只收 https，只有登记了 chat.html 入口才能带
     expect(write({ target: 'chat.html', as: 'user' }, ['https://example.com/a.png'])).toBe(true);
     expect(write({ target: 'chat.html', as: 'user' }, ['http://example.com/a.png'])).toBe(false);
@@ -154,6 +191,14 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
 
   it('model 不能标成必需；chat.read 标成必需要同时申请 characters', () => {
     expect(accepts({ requiredPermissions: ['model'] })).toBe(false);
+    // 文档写的：每种用途都要申请对应的权限，反过来也一样；识图、语音合成、选图也不能标成必需
+    const looking = { modelPurposes: [{ id: 'look', label: '看图', trigger: 'user', kind: 'vision' }] };
+    expect(accepts({ permissions: ['vision'], ...looking })).toBe(true);
+    expect(accepts({ permissions: ['model'], ...looking })).toBe(false);
+    expect(accepts({ permissions: ['vision'], requiredPermissions: ['vision'], ...looking })).toBe(false);
+    expect(accepts({ permissions: ['model', 'images.pick'], requiredPermissions: ['images.pick'] })).toBe(false);
+    expect(accepts({ permissions: ['model', 'audio'] })).toBe(true);
+    expect(accepts({ permissions: ['model', 'audio'], requiredPermissions: ['audio'] })).toBe(false);
     const readChat = (permissions: string[]) => accepts({ permissions, requiredPermissions: ['chat.read'], modelPurposes: [] });
     expect(readChat(['chat.read'])).toBe(false);
     expect(readChat(['chat.read', 'characters'])).toBe(true);

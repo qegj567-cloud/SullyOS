@@ -14,6 +14,15 @@ import { upsertVector as remoteUpsert } from './supabaseVector';
 
 const DEDUP_THRESHOLD = 0.9;
 
+export interface VectorizeAndStoreResult {
+    stored: number;
+    skipped: number;
+    /** 实际写进库的节点 id，顺序同入参 */
+    storedIds: string[];
+    /** 和已有记忆（或同批更早一条）太像、没写进库的节点 id */
+    skippedIds: string[];
+}
+
 /**
  * 向量化并存储记忆节点
  *
@@ -36,8 +45,8 @@ export async function vectorizeAndStore(
         /** Commit related state in the same local transaction; remote publish still follows success only. */
         commit?: (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
     } = {},
-): Promise<{ stored: number; skipped: number }> {
-    if (nodes.length === 0) return { stored: 0, skipped: 0 };
+): Promise<VectorizeAndStoreResult> {
+    if (nodes.length === 0) return { stored: 0, skipped: 0, storedIds: [], skippedIds: [] };
 
     // 1. 批量向量化
     const vectors = await getMemoryEmbeddings(nodes, embeddingConfig);
@@ -49,8 +58,7 @@ export async function vectorizeAndStore(
     const charId = nodes[0].charId;
     const existingVectors = options.skipDedup ? [] : await MemoryVectorDB.getAllByCharId(charId);
 
-    let stored = 0;
-    let skipped = 0;
+    const skippedIds: string[] = [];
     const entries: { node: MemoryNode; vector: MemoryVector }[] = [];
 
     for (let i = 0; i < nodes.length; i++) {
@@ -66,7 +74,7 @@ export async function vectorizeAndStore(
 
         if (isDuplicate) {
             console.log(`♻️ [VectorStore] Skipping duplicate memory: "${node.content.slice(0, 30)}..."`);
-            skipped++;
+            skippedIds.push(node.id);
             continue;
         }
 
@@ -82,8 +90,6 @@ export async function vectorizeAndStore(
 
         // 将新向量也加入已有列表，后续去重时可以检测同批次内的重复
         existingVectors.push(memoryVector);
-
-        stored++;
     }
 
     if (options.commit) await options.commit(entries);
@@ -97,8 +103,9 @@ export async function vectorizeAndStore(
         }
     }
 
-    console.log(`✅ [VectorStore] Stored ${stored}, skipped ${skipped} duplicates`);
-    return { stored, skipped };
+    const storedIds = entries.map(entry => entry.node.id);
+    console.log(`✅ [VectorStore] Stored ${storedIds.length}, skipped ${skippedIds.length} duplicates`);
+    return { stored: storedIds.length, skipped: skippedIds.length, storedIds, skippedIds };
 }
 
 export interface UpdateStoredMemoryNodeResult {

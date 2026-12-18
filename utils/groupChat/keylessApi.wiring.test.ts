@@ -14,8 +14,8 @@ describe('群聊不因为密钥留空拦下请求', () => {
     expect(source).toContain('!isRunnableLlmApi(summaryApi)');
   });
 
-  it('密钥留空时请求头里放占位值，导演、轮流、话题盒三处一致', () => {
-    expect(source).not.toMatch(/Bearer \$\{\w+\.apiKey\}/);
-    expect(source.match(/Bearer \$\{(?:mainApi|dialogueApi|summaryApi)\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(3);
+  it('密钥留空时请求头里放占位值，导演、轮询成员、轮询编排、话题盒四处一致', () => {
+    expect(source).not.toMatch(/Bearer \$\{[\w.]+\.apiKey\}/);
+    expect(source.match(/Bearer \$\{(?:mainApi|ctx\.dialogueApi|summaryApi)\.apiKey \|\| 'sk-none'\}/g)?.length).toBe(4);
   });
 });

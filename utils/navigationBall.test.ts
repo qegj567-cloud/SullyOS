@@ -85,7 +85,7 @@ it('starts disabled, enables from settings immediately, separates back/home and 
   state.isLocked = true; await render(React.createElement(NavigationBall)); expect(host.querySelector('.navigation-ball')).toBeNull();
   state.isLocked = false; await act(async()=>setNavigationBallEnabled(false)); await render(React.createElement(NavigationBall)); expect(host.querySelector('.navigation-ball')).toBeNull();
 });
-it('改色、传图立即同步预览和悬浮球，换图取消、复位和重新开启都保留样式', async () => {
+it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、复位和重新开启都保留样式', async () => {
   const byText = (text: string) => [...document.querySelectorAll('button')].find(button => button.textContent === text)!;
   const draw = () => render(React.createElement(React.Fragment, null, React.createElement(NavigationBallSettings), React.createElement(NavigationBall)));
   await draw();
@@ -96,6 +96,7 @@ it('改色、传图立即同步预览和悬浮球，换图取消、复位和重�
   await act(async () => {
     color.value = '#ffffff';
     color.dispatchEvent(new Event('change', { bubbles: true }));
+    color.dispatchEvent(new Event('blur')); // 改色在停手或失焦时才保存，悬浮球跟的是保存后的样式
   });
   expect(face().style.backgroundColor).toBe('rgb(255, 255, 255)');
   expect(face().style.color).toBe('rgb(35, 38, 43)');
@@ -152,6 +153,7 @@ it('损坏或外链图片不会加载，跨页更新同步当前样式，存储�
   await act(async () => {
     color.value = '#abcdef';
     color.dispatchEvent(new Event('change', { bubbles: true }));
+    color.dispatchEvent(new Event('blur'));
   });
   expect(host.querySelector('[role=alert]')?.textContent).toContain('无法保存');
   expect(face.style.backgroundColor).toBe('rgb(18, 52, 86)');

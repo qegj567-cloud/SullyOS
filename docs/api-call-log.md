@@ -25,6 +25,8 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 
 自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 
+自定义 App 识图（[`custom-apps.md`](./custom-apps.md)「识图与语音合成」）走用户的独立识图 API，经 `describeImageWithVisionApi` 发出（`utils/customApps/hostData.ts` 的 `describeImage`），显式传 `meta`：`appId` / `appName` 同上，`purpose` 同样是「自定义 App · 用途名」，不带 `charId` / `charName`。识图的输出上限写死（`MIN_FIXED_OUTPUT_TOKENS`），达到上限没写出正文时由识图入口按写死的上限抛错，App 收到 `output_limit`。自定义 App 的语音合成不进这份记录，和下文「不纳入此面板的接口」里的语音合成同一口径。
+
 自定义 App 写入确认上的「让 AI 判断」（[`custom-apps.md`](./custom-apps.md)「写入」）也走同一条通道（`utils/customApps/hostData.ts` 的 `judgeWrite`，请求由 `utils/customApps/writeJudge.ts` 拼）。这是宿主自己发的检查请求：用用户的全局对话 API，`appId` / `appName` 同上，`purpose` 固定为「自定义 App · 判断写入内容」，不带 `charId` / `charName`，不占这个 App 的调模型次数。
 
 私聊表情通过独立识图 API 获取描述时记为「表情识图」，图库「一键起名」使用全局主 API，每次提交一组图片记一条「表情看图起名」调用。对话模型直接接收表情图片时仍是原来的聊天请求。

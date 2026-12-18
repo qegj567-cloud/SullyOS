@@ -36,6 +36,7 @@ export type RendererToWorker =
   /** 用户操作。seq 递增，Worker 写回属性时带上它。 */
   | { t: 'ev'; id: string; type: string; detail: RemoteEventDetail; seq: number }
   | HostCallResult
+  | HostCallPart
   | { t: 'ping'; n: number };
 
 /** 宿主接口的返回，主应用 → 渲染器 → Worker 一路原样传。 */
@@ -43,17 +44,24 @@ export type HostCallResult =
   | { t: 'ret'; n: number; ok: true; value: unknown }
   | { t: 'ret'; n: number; ok: false; error: string };
 
+/**
+ * 一次调用还没返回时的中间结果，目前只有流式调模型的正文片段（value 是新增的那一段文字）。
+ * 只是这次调用的附属物：主应用只给还在等返回的调用发，Worker 收到对不上编号的就丢掉。
+ */
+export type HostCallPart = { t: 'part'; n: number; value: unknown };
+
 // ---- 主应用 → 渲染器（经 MessagePort）----
 export type HostToRenderer =
   /** 启动：workerSource 是运行库加 App 代码拼好的整段脚本。 */
   | { t: 'boot'; workerSource: string }
-  | HostCallResult;
+  | HostCallResult
+  | HostCallPart;
 
 // ---- 渲染器 → 主应用（经 MessagePort）----
 export type CustomAppStopReason = 'node-limit' | 'message-rate' | 'worker-error' | 'unresponsive';
 export type RendererToHost =
   /**
-   * tap：渲染器刚看到过一次真实点按，这次调模型算用户触发。
+   * tap：渲染器刚看到过一次真实点按，这次调用算用户触发（只有 TAP_GATED_METHODS 里的接口带）。
    * taps：写入时带上，渲染器到这时为止看到的真实点按总数，宿主据此判断有没有还没用掉的写入名额。
    * 两项都只有渲染器能填，Worker 伪造不了。
    */
@@ -68,12 +76,19 @@ export const PORT_HANDOFF = 'sully-custom-app-port';
 /** 开放的宿主接口。名单之外的 method 一律拒绝。 */
 export const HOST_METHODS = [
   'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'storage.clear', 'storage.usage',
-  'characters.pick', 'characters.list', 'user.profile', 'chat.recent', 'memory.recall', 'model.generate', 'write',
+  'characters.pick', 'characters.list', 'characters.impression', 'user.profile', 'chat.recent',
+  'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
+  'model.generate', 'write', 'launch', 'navigate.chat',
+  'images.pick', 'vision.describe', 'speech.speak', 'speech.stop', 'audio.play', 'audio.stop',
+  'widget.set', 'widget.get',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 
-/** 只有这个接口区分「用户触发」，渲染器只为它消耗点按。 */
-export const TAP_GATED_METHOD: HostMethod = 'model.generate';
+/**
+ * 区分「用户触发」的接口，渲染器只为它们消耗点按，一次点按只抵其中一次调用。
+ * 调模型、识图、语音合成要分手动和自动；跳到私聊必须是用户点出来的，App 不能自己把用户带走。
+ */
+export const TAP_GATED_METHODS: readonly HostMethod[] = ['model.generate', 'vision.describe', 'speech.speak', 'navigate.chat'];
 
 /** 写入：渲染器给它带上点按总数，名额由宿主按入口的 trigger 消耗。 */
 export const WRITE_METHOD: HostMethod = 'write';
@@ -103,17 +118,19 @@ export const HOST_ERROR_CODES = [
   'unknown_purpose',
   /** 用途登记的是用户触发，调用时却没有对应的点按。 */
   'not_user_triggered',
-  /** 已经有一个模型请求在跑。 */
+  /** 已经有一个模型请求在跑，或者选择器正开着，或者同时在播的声音满了。 */
   'busy',
   'limit_reached',
   'input_too_long',
-  /** 用户还没配置可用的 API。 */
+  /** 用户还没配置可用的对话或识图 API。 */
   'no_api',
   'model_failed',
   /** 模型达到输出上限、没写出正文（带思考的模型常见：上限全花在了思考上）。 */
   'output_limit',
   /** 这项能力在用户这边没开（比如记忆宫殿没启用）。 */
   'unavailable',
+  /** 写进记忆宫殿的内容和已有记忆太像，被去重跳过，什么都没写。 */
+  'duplicate',
 ] as const;
 export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];
 

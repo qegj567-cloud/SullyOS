@@ -18,7 +18,6 @@ import {
     writeDevDebugFlags,
 } from '../utils/devDebug';
 import { BUILD_LABEL } from '../utils/buildInfo';
-import { trackEvent } from '../utils/analytics';
 import { runBlobGc } from '../utils/blobGc';
 import { measureFileReads, runOpfsAppendStress, runOpfsProbe, urlProbeUploader, webdavProbeUploader } from '../utils/opfsProbe';
 import type { DevDebugCaptureCategory, DevDebugFlags, DevDebugFloatingPosition } from '../utils/devDebug';
@@ -280,7 +279,6 @@ const DevDebugPanel: React.FC = () => {
                 : current.captureLogs.filter((item) => item !== category),
         };
         setFlags(writeDevDebugFlags(next));
-        trackEvent('勾选调试日志类别', { 类别: category, 状态: checked ? '勾选' : '取消' });
     };
     const resetFlags = () => {
         // 重置 = 回默认（总开关关 + 清空勾选）+ 清空所有日志，比「全不勾」更彻底。
@@ -288,14 +286,12 @@ const DevDebugPanel: React.FC = () => {
         // 是为了「即便上次就是 false」时也保证清干净（重置语义包含清理日志）。
         setFlags(writeDevDebugFlags(DEFAULT_DEV_DEBUG_FLAGS));
         clearDevDebugLog();
-        trackEvent('重置调试面板', { 范围: '开关与日志' });
     };
     const handleForceClose = () => {
         // 「关闭」= 收起 + 位置回默认（纯内存）+ 强制关掉；任意分支生效，里面的开关另存不动。
         setOpen(false);
         setFloatingPosition(getDefaultFloatingPosition());
         closeDevDebug();
-        trackEvent('强制关闭调试面板');
     };
     const handleBlobGc = async () => {
         if (blobGcRunning) return;
@@ -385,20 +381,18 @@ const DevDebugPanel: React.FC = () => {
         if (!text) return;
         await navigator.clipboard.writeText(text);
         setCopied(true);
-        trackEvent('导出调试日志', { 方式: '复制' });
         window.setTimeout(() => setCopied(false), 1200);
     };
     const downloadLog = async () => {
         const text = formatDevDebugLog();
         if (!text) return;
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const result = await shareOrDownloadFile({
+        await shareOrDownloadFile({
             content: text,
             fileName: `devdebug-log-${__BUILD_BRANCH__}-${stamp}.json`,
             mimeType: 'application/json;charset=utf-8',
             shareTitle: 'SullyOS·糯米机 调试日志',
         });
-        trackEvent('导出调试日志', { 方式: result === 'shared' ? '分享' : '下载' });
     };
     // 收起时拖浮球，展开时拖标题栏，两者共用同一套拖动逻辑，只是约束尺寸不同。
     const ballPosition = clampFloatingPosition(floatingPosition);
@@ -468,7 +462,6 @@ const DevDebugPanel: React.FC = () => {
             return;
         }
         setOpen(true);
-        trackEvent('打开调试面板');
     };
 
     if (!available) return null;
@@ -597,7 +590,6 @@ const DevDebugPanel: React.FC = () => {
                             checked={flags.captureEnabled}
                             onChange={(checked) => {
                                 updateFlag('captureEnabled', checked);
-                                trackEvent('切换调试日志录制', { 状态: checked ? '开' : '关' });
                             }}
                         />
                         {flags.captureEnabled && (
@@ -629,7 +621,6 @@ const DevDebugPanel: React.FC = () => {
                                     <LogActionButton
                                         onClick={() => {
                                             clearDevDebugLog();
-                                            trackEvent('重置调试面板', { 范围: '仅日志' });
                                         }}
                                         disabled={logCount === 0}
                                         icon={<Trash size={13} weight="bold" />}

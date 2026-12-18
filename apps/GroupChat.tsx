@@ -11,14 +11,14 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallba
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { Message, GroupProfile, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
+import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { safeResponseJson } from '../utils/safeApi';
-import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
+import { createOutputLimitError, describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import Modal from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
@@ -69,10 +69,9 @@ import { buildChatVoicePrompt, voiceActingGuide } from '../utils/chatPrompts';
 import { canSynthesizeSpeech } from '../utils/ttsRouter';
 import { ChatSubtitleLayer } from '../components/chat/ChatSubtitleLayer';
 import { readChatTranslationExpanded, readChatTranslationStyle, readSubtitleSettings, type ChatSubtitleSettings, type ChatTranslationStyle } from '../utils/chatTranslationStyle';
-import { directorPreviewBubbles, roundRobinPreviewBubbles, type GroupPreviewBubble } from '../utils/groupChat/streamPreview';
+import { directorPreviewBubbles, type GroupPreviewBubble } from '../utils/groupChat/streamPreview';
 import { noteGroupPsycheTurn, trackGroupPsycheToggle } from '../utils/groupChat/psycheAnalytics';
 import { STREAM_PREVIEW_INTERVAL_MS, createCoalescedRunner } from '../utils/chatPerfHelpers';
-import { extractStreamingEmbeddedThinking } from '../utils/streamPreview';
 import { readAssistantMessage } from '../utils/assistantThinking';
 import { buildThinkingChainPrompt, getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { resolvePsycheAppearance } from '../utils/psycheAppearance';
@@ -96,6 +95,42 @@ import {
 } from '../utils/groupChat/requestPipeline';
 import { isRunnableLlmApi, resolveAuxiliaryApi, resolveGlobalMainApi } from '../utils/apiSlots';
 import { dispatchMemberActions } from '../utils/groupChat/dispatch';
+import {
+    GroupConfigError,
+    applyCallbackOps,
+    assembleOrchestratorMessages,
+    assembleTimeline,
+    buildCallbackPrompt,
+    buildOrchestratorRerollPrompt,
+    buildOrchestratorSystemPrompt,
+    buildOrchestratorTail,
+    describeOrchestratorMemberState,
+    draftLetter,
+    fallbackTimeline,
+    parseCallbackOps,
+    parseMemberDraft,
+    parseOrchestration,
+    buildCallbackView,
+    createMemberStatusBoard,
+    mapCallbackOps,
+    roundFailureTone,
+    timelineToActions,
+    type MemberDraft,
+    type TimelineLine,
+} from '../utils/groupChat/orchestrate';
+import { noteRoundRobinRound, type RoundOrchestration } from '../utils/groupChat/roundRobinAnalytics';
+import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../utils/scheduleTime';
+import {
+    activeGroupNpcs,
+    buildDirectorNpcBlock,
+    buildGroupNpcRosterBlock,
+    finalizeGroupNpcs,
+    groupNpcAvatarValue,
+    groupSenderName,
+    reservedGroupNpcNames,
+} from '../utils/groupChat/npc';
+import GroupNpcEditor from '../components/chat/GroupNpcEditor';
+import { safeFetchJson } from '../utils/safeApi';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 // 群聊输入区/表情面板已改用共享 ChatInputArea（其表情网格自带 useIncrementalReveal 增量渲染），
@@ -276,6 +311,8 @@ const GroupChat: React.FC = () => {
     const [tempTranslationEnabled, setTempTranslationEnabled] = useState(false);
     const [tempVoiceEnabled, setTempVoiceEnabled] = useState(false);
     const [tempUserBubbleThemeId, setTempUserBubbleThemeId] = useState<string>('');
+    // 群友草稿：建群弹窗和群设置共用（两个弹窗不会同时开），点创建 / 保存时才落库
+    const [tempNpcs, setTempNpcs] = useState<GroupNpc[]>([]);
     const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set());
     const [memberGroupId, setMemberGroupId] = useState(GROUP_FILTER_ALL); // 建群选成员的分组筛选
     const [transferAmount, setTransferAmount] = useState('');
@@ -713,20 +750,27 @@ const GroupChat: React.FC = () => {
 
     // --- Logic: Group Management ---
 
+    // 群友不能和成员（名字或备注名）、用户重名：导演模式掉格式时按名字认发言人，重名会两个都认不出
+    const npcReservedNames = (members: CharacterProfile[]) =>
+        reservedGroupNpcNames(members.map(m => ({ name: m.name, displayName: chatCharacterDisplayName(m) })), userProfile.name || '');
+
     const handleCreateGroup = () => {
         if (!tempGroupName.trim() || selectedMembers.size < 2) {
             addToast('请输入群名并至少选择2名成员', 'error');
             return;
         }
-        createGroup(tempGroupName, Array.from(selectedMembers));
+        const { npcs, renamed } = finalizeGroupNpcs(tempNpcs, [], npcReservedNames(characters.filter(c => selectedMembers.has(c.id))));
+        createGroup(tempGroupName, Array.from(selectedMembers), npcs);
         setModalType('none');
         setTempGroupName('');
         setSelectedMembers(new Set());
-        addToast('群聊已创建', 'success');
+        setTempNpcs([]);
+        addToast(renamed ? `群聊已创建，${renamed} 位重名的群友已自动改名` : '群聊已创建', 'success');
     };
 
     const handleUpdateGroupInfo = async () => {
         if (!activeGroup) return;
+        const finalizedNpcs = finalizeGroupNpcs(tempNpcs, activeGroup.npcs, npcReservedNames(characters.filter(c => activeGroup.members.includes(c.id))));
         const updates = {
             name: tempGroupName || activeGroup.name,
             privateContextCap: tempPrivateContextCap,
@@ -738,13 +782,14 @@ const GroupChat: React.FC = () => {
             voiceEnabled: tempVoiceEnabled,
             // 空串 = 默认紫，存 undefined 保持向后兼容语义
             userBubbleThemeId: tempUserBubbleThemeId || undefined,
+            npcs: finalizedNpcs.npcs,
         };
         // 走 context 的 updateGroup：同步内存 groups + DB，避免退出后读回旧值
         await updateGroup(activeGroup.id, updates);
         setInputPreferences(saveGroupChatInputPreferences(settingsInputPreferences));
         setActiveGroup({ ...activeGroup, ...updates });
         setModalType('none');
-        addToast('群信息已更新', 'success');
+        addToast(finalizedNpcs.renamed ? `群信息已更新，${finalizedNpcs.renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
     };
 
     const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -869,9 +914,7 @@ const GroupChat: React.FC = () => {
                 newMessage.replyTo = {
                     id: replyTarget.id,
                     content: buildReplySnapshotContent(replyTarget),
-                    name: replyTarget.role === 'user'
-                        ? '我'
-                        : (characters.find(c => c.id === replyTarget.charId)?.name || '成员'),
+                    name: replyTarget.role === 'user' ? '我' : nameOf(replyTarget.charId),
                 };
                 setReplyTarget(null);
             }
@@ -918,9 +961,10 @@ const GroupChat: React.FC = () => {
 
     // --- Logic: 红包 2.0 ---
 
+    // 发言人名字：角色 → 本群群友（含已删除的）→「成员」
     const nameOf = useCallback(
-        (id: string) => (id === 'user' ? userProfile.name : (characters.find(c => c.id === id)?.name || '成员')),
-        [characters, userProfile.name],
+        (id: string) => (id === 'user' ? userProfile.name : groupSenderName(activeGroup, characters, id)),
+        [activeGroup, characters, userProfile.name],
     );
 
     const handleSendPacket = () => {
@@ -1027,6 +1071,12 @@ const GroupChat: React.FC = () => {
         return map;
     }, [activeGroup?.members, characters, osTheme.chatPsyche]);
 
+    // 群友头像：上传过的图（令牌交给 MessageItem 里的 TokenImg 解析），否则首字头像；含已删除的，旧消息照常显示
+    const npcAvatarSrcs = useMemo(
+        () => new Map((activeGroup?.npcs || []).map(npc => [npc.id, groupNpcAvatarValue(npc)])),
+        [activeGroup?.npcs],
+    );
+
     const memberThemeScopeClasses = useMemo(() => {
         const map = new Map<string, string>();
         activeGroup?.members.forEach((mid, index) => map.set(mid, `sully-group-member-theme-${index}`));
@@ -1102,6 +1152,7 @@ const GroupChat: React.FC = () => {
         setTempTranslationEnabled(activeGroup?.translationEnabled === true);
         setTempVoiceEnabled(activeGroup?.voiceEnabled === true);
         setTempUserBubbleThemeId(activeGroup?.userBubbleThemeId ?? '');
+        setTempNpcs(activeGroup?.npcs ?? []);
         if (activeGroup) void loadTopicBoxStats(activeGroup);
         setModalType('settings');
         setShowPanel('none');
@@ -1140,7 +1191,8 @@ const GroupChat: React.FC = () => {
     // 共享场景块（用户档案 + 共有世界书 + 共有 worldview）——每个角色都"看见"的
     // 舞台只描述一次，避免按成员数 N 倍复制；角色的人设/印象/记忆仍保持完整。
     // clockMembers：群历史时间戳按谁的钟标（导演模式 = 全体成员，轮询模式 = 当前发言的成员）。
-    const buildGroupSystemHeader = (currentMsgs: Message[], groupMembers: CharacterProfile[], clockMembers: CharacterProfile[] = groupMembers) => {
+    // npcRoster：轮询模式给成员看的群友名单；导演模式另有带 ID 的群友块，这里传空。
+    const buildGroupSystemHeader = (currentMsgs: Message[], groupMembers: CharacterProfile[], clockMembers: CharacterProfile[] = groupMembers, npcRoster = '') => {
         const liveMsgs = currentMsgs.filter(m => m.id > (activeGroup?.archivedThroughMessageId || 0));
         const sharedScene = ContextBuilder.buildGroupSharedScene(groupMembers.map(member => ({ ...member, mountedWorldbooks: [] })), userProfile, liveMsgs, 'group.groupChat');
         const historyClock = resolveGroupHistoryClock(clockMembers, userProfile.name);
@@ -1149,6 +1201,7 @@ const GroupChat: React.FC = () => {
             sharedScene.text,
             activeGroup ? buildGroupTopicContext(activeGroup) : '',
             historyClock.note,
+            npcRoster,
         );
         // 成员都关了聊天时间感知时，群里隔了多久也不说
         const lastMsg = currentMsgs[currentMsgs.length - 1];
@@ -1166,7 +1219,7 @@ const GroupChat: React.FC = () => {
         const timelineCap = activeGroup?.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP;
         const archivedThrough = activeGroup?.archivedThroughMessageId || 0;
         const liveGroupMsgs = currentMsgs.filter(m => m.id > archivedThrough);
-        const nameOf = (charId: string) => characters.find(c => c.id === charId)?.name || '未知成员';
+        const nameOf = (charId: string) => groupSenderName(activeGroup, characters, charId, '未知成员');
         // 记忆宫殿检索源用当前群线程（滤掉媒体消息，base64 不能进 embedding query）：
         // 角色应召回与"群里正聊的话题"相关的记忆，而不是私聊近况
         const { member: recalled, trace } = await recallForGroupMember({
@@ -1198,9 +1251,7 @@ const GroupChat: React.FC = () => {
     };
 
     // 重新生成说明里旧稿的说话人
-    const speakerNameOf = (m: Message) => m.role === 'user'
-        ? userProfile.name
-        : (characters.find(c => c.id === m.charId)?.name || '成员');
+    const speakerNameOf = (m: Message) => m.role === 'user' ? userProfile.name : nameOf(m.charId);
 
     // [[QUOTE: 片段]] 解析：从新到旧找 content 包含片段的文本消息，
     // 找不到返回 undefined（dispatch 会静默剥除标记，不丢正文）
@@ -1215,9 +1266,7 @@ const GroupChat: React.FC = () => {
                 return {
                     id: m.id,
                     content: c,
-                    name: m.role === 'user'
-                        ? userProfile.name
-                        : (characters.find(ch => ch.id === m.charId)?.name || '成员'),
+                    name: m.role === 'user' ? userProfile.name : nameOf(m.charId),
                 };
             }
         }
@@ -1403,6 +1452,9 @@ const GroupChat: React.FC = () => {
                 context += block.stable;
                 memberSections.push(block.volatile);
             }
+            // 群友跟成员在同一次请求里一起安排，不额外发请求（docs/group-chat.md「群友 NPC」）
+            const npcs = activeGroupNpcs(activeGroup);
+            context += buildDirectorNpcBlock(npcs);
 
             // 3. Group History + 导演任务指令（模板原文照搬进 utils/groupChat/prompts.ts）
             const liveHistoryMsgs = currentMsgs.filter(m => m.id > (activeGroup.archivedThroughMessageId || 0));
@@ -1418,7 +1470,7 @@ const GroupChat: React.FC = () => {
                 emojis,
                 userProfile.name,
                 3,
-                { useVisionDescriptions: apiConfig.visionApi?.enabled === true, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps },
+                { useVisionDescriptions: apiConfig.visionApi?.enabled === true, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps, npcs: activeGroup.npcs },
             );
             const emojiContextStr = buildEmojiContextStr(emojis, categories, activeGroup.members);
             // HTML 模块模式：群开关开启时追加提示词。导演模式输出的是 JSON 数组，
@@ -1450,7 +1502,7 @@ const GroupChat: React.FC = () => {
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
             const preview = directorStream
-                ? startStreamPreview(abort.signal, text => ({ bubbles: directorPreviewBubbles(text, activeGroup.members) }), false)
+                ? startStreamPreview(abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
                 : null;
             let data: any;
             try {
@@ -1505,7 +1557,7 @@ const GroupChat: React.FC = () => {
             // 时明确提示用户，不再"正在输入…"消失后什么都不发生
             const rawContent = readAssistantMessage(data.choices?.[0]?.message).content;
             // 没开心象的成员写了 psyche 也不要：群开关和成员自己的心象开关都开着才显示。
-            const actions = parseDirectorActions(rawContent, groupMembers)
+            const actions = parseDirectorActions(rawContent, [...groupMembers, ...npcs])
                 .map(action => action.psyche && !psycheIds.has(action.charId) ? { charId: action.charId, content: action.content } : action);
             for (const member of psycheMembers) {
                 const own = actions.filter(action => action.charId === member.id);
@@ -1532,6 +1584,7 @@ const GroupChat: React.FC = () => {
             await dispatchMemberActions(actions, {
                 groupId: activeGroup.id,
                 memberIds: activeGroup.members,
+                npcs,
                 characters,
                 emojis,
                 categories,
@@ -1565,190 +1618,331 @@ const GroupChat: React.FC = () => {
         }
     };
 
-    // 轮询模式：按成员固定顺序逐个调用，后发言者能看到前面成员本轮刚说的话
-    // （串号天然无解可能 → 天然解决），角色可输出 [[SKIP]] 本轮沉默。
-    // 单成员失败只跳过该成员，不杀整轮。
+    // 轮询模式：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 整轮排好后按序播放。
+    // 排好之前屏幕上只有「正在输入」，不预览。纯逻辑在 utils/groupChat/orchestrate.ts，设计见 docs/group-chat.md「轮询模式」。
     const triggerRoundRobin = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
+        const group = activeGroup;
+        // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
+        if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
+            addToast('请先在设置里填好 API', 'error');
+            return;
+        }
         setIsTyping(true);
         const abort = new AbortController();
         abortRef.current = abort;
 
-        const failed: string[] = [];
-        let outputLimitNotice = '';
+        const softNames: string[] = [];
+        let softOrchestration = false;
+        const explicitNotices: string[] = [];
         let tokenPrompt = 0;
         let tokenCompletion = 0;
+        let lastError: unknown;
+        const stats = { drafts: 0, draftFailures: 0, orchestration: '未运行' as RoundOrchestration, callbacks: 0, callbacksChanged: 0, waited: false, npcSpoke: false, posted: false };
+        const addUsage = (data: any, msgCount: number) => {
+            if (!data?.usage?.total_tokens) return;
+            tokenPrompt += data.usage.prompt_tokens || 0;
+            tokenCompletion += data.usage.completion_tokens || 0;
+            setLastTokenUsage(tokenPrompt + tokenCompletion);
+            setTokenBreakdown({ prompt: tokenPrompt, completion: tokenCompletion, total: tokenPrompt + tokenCompletion, msgCount, pass: 'round-robin' });
+        };
+        // 偶发的网络问题说得轻一点（像信号不好没接上），要用户动手的照实说原因；完整报错进「查看报错」
+        const noteFailure = (who: string, error: any, label: string) => {
+            console.error(`[GroupChat] 轮询模式 ${label} 失败:`, error);
+            lastError = error;
+            if (roundFailureTone(error) === 'explicit') {
+                explicitNotices.push(`${who}：${isOutputLimitError(error) ? outputLimitShortMessage(error.fixedLimit) : (error?.message || error)}`);
+            } else if (!softNames.includes(who)) {
+                softNames.push(who);
+            }
+        };
+        const isAbort = (error: any) => abort.signal.aborted || error?.name === 'AbortError';
+        const setMemberMcpStatus = createMemberStatusBoard(setMcpStatus);
 
         try {
-            const groupMembers = characters.filter(c => activeGroup.members.includes(c.id));
-            let roundMsgs = [...currentMsgs];
-            // 本群带 MCP 工具时照私聊的工具模式：整包处理、不预览，思考参数让步。
-            const groupMcpActive = buildMcpOpenAITools(activeGroup.id).tools.length > 0;
+            const groupMembers = characters.filter(c => group.members.includes(c.id));
+            // 本群带 MCP 工具时照私聊的工具模式整包处理，思考参数让步。
+            const groupMcpActive = buildMcpOpenAITools(group.id).tools.length > 0;
+            const npcs = activeGroupNpcs(group);
+            const npcRoster = buildGroupNpcRosterBlock(npcs);
+            const archived = group.archivedThroughMessageId || 0;
+            const visionOn = apiConfig.visionApi?.enabled === true;
+            // 识图只做一次、全体共用：成员并行请求时各识一次会重复花钱
+            const preparedHistory = await materializeVisionDescriptions(currentMsgs.filter(m => m.id > archived).slice(-contextLimit), apiConfig.visionApi, {
+                appId: 'groupchat',
+                appName: '群聊',
+                purpose: '识图',
+            });
+            if (abort.signal.aborted) return;
 
-            for (const member of groupMembers) {
-                if (abort.signal.aborted) break;
-                const psycheActive = isGroupPsycheActive(activeGroup, member);
+            type MemberContext = {
+                member: CharacterProfile;
+                dialogueApi: ReturnType<typeof resolveDialogueApi>;
+                psycheActive: boolean;
+                translationActive: boolean;
+                systemPrompt: string;
+                volatileTail: string;
+                history: ReturnType<typeof buildGroupHistoryBlock>;
+            };
+            const contexts = new Map<string, MemberContext>();
+            const prepareMember = async (member: CharacterProfile): Promise<MemberContext> => {
+                const dialogueApi = resolveDialogueApi(apiConfig, member);
+                if (!dialogueApi.baseUrl || !dialogueApi.model) throw new GroupConfigError('请配置该角色或设置中的 API');
+                const psycheActive = isGroupPsycheActive(group, member);
+                const { header, sharedScene, historyClock, groupGap } = buildGroupSystemHeader(currentMsgs, groupMembers, [member], npcRoster);
+                const memberBlock = await buildMemberBlock(member, currentMsgs, sharedScene, currentMsgs);
+                const history = buildGroupHistoryBlock(preparedHistory, characters, emojis, userProfile.name, 3,
+                    { useVisionDescriptions: visionOn, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps, npcs: group.npcs });
+                const emojiContextStr = buildEmojiContextStr(emojis, categories, group.members);
+                const htmlPromptExt = group.htmlModeEnabled ? `\n\n${buildHtmlPrompt(group.htmlModeCustomPrompt)}` : '';
+                // 心象照私聊：注入该成员自己的心象提示词（共用 / 角色专属、追加 / 替换都按私聊的设置）。
+                const psychePrompt = psycheActive
+                    ? buildThinkingChainPrompt(member.name, userProfile.name?.trim() || '用户', getThinkingChainSettings(member, userProfile))
+                    : '';
+                // 译文与语音条照私聊：复用私聊的双语段（语种按成员自己的）和「🎤 语音消息功能」段。
+                const translationConfig = groupTranslationConfig(group, member.id);
+                const outputStylePrompt = translationConfig
+                    ? buildChatOutputStylePrompt({ charName: member.name, userName: userProfile.name, translationConfig }).prompt
+                    : '';
+                const voicePrompt = isGroupVoiceActive(group, member) ? buildChatVoicePrompt(member) : '';
+                const systemPrompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}\n`;
+                return { member, dialogueApi, psycheActive, translationActive: !!translationConfig, systemPrompt, volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile]), history };
+            };
+            // 草稿和点名共用同一份系统提示与尾段：点名不再召回、不再调决策模型，稳定段逐字相同还能命中前缀缓存
+            const requestMember = (ctx: MemberContext, extra: { rerollPrompt?: string; followUp?: string; purpose: string }) => {
+                const stream = !!(ctx.dialogueApi.stream ?? apiConfig.stream ?? false);
+                return completeGroupChatWithMcp({
+                    url: `${ctx.dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`,
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ctx.dialogueApi.apiKey || 'sk-none'}` },
+                    body: {
+                        ...buildGroupLlmParams(ctx.dialogueApi, 'roundRobin', { thinkingActive: ctx.psycheActive, toolModeActive: groupMcpActive }),
+                        messages: assembleGroupRequestMessages({
+                            members: [ctx.member],
+                            user: userProfile,
+                            systemPrompt: ctx.systemPrompt,
+                            history: ctx.history,
+                            volatileTail: ctx.volatileTail,
+                            rerollPrompt: extra.rerollPrompt,
+                            followUp: extra.followUp,
+                            finalReminders: ctx.translationActive ? [BILINGUAL_TAIL_REMINDER] : undefined,
+                        }),
+                        stream,
+                        ...(stream ? { stream_options: { include_usage: true } } : {}),
+                    },
+                    groupId: group.id,
+                    userName: userProfile.name,
+                    signal: abort.signal,
+                    onStatus: status => setMemberMcpStatus(ctx.member.name, status),
+                    meta: { appId: 'groupchat', appName: '群聊', charId: ctx.member.id, charName: ctx.member.name, purpose: extra.purpose },
+                });
+            };
+
+            // 1) 草稿：并行，彼此看不到；不落库
+            const truncatedIds = new Set<string>();
+            const drafts: MemberDraft[] = await Promise.all(groupMembers.map(async (member, index): Promise<MemberDraft> => {
+                const letter = draftLetter(index);
+                const psycheActive = isGroupPsycheActive(group, member);
                 try {
-                    const dialogueApi = resolveDialogueApi(apiConfig, member);
-                    if (!dialogueApi.baseUrl || !dialogueApi.model) throw new Error("请配置该角色或设置中的 API");
-                    // 每位成员基于"此刻"的群历史构建上下文——包含本轮先发言成员的新消息
-                    const { header, sharedScene, historyClock, groupGap } = buildGroupSystemHeader(roundMsgs, groupMembers, [member]);
-                    const memberBlock = await buildMemberBlock(member, roundMsgs, sharedScene, currentMsgs);
-                    const liveRoundMsgs = roundMsgs.filter(m => m.id > (activeGroup.archivedThroughMessageId || 0));
-                    const historyWindow = liveRoundMsgs.slice(-contextLimit);
-                    const preparedHistory = await materializeVisionDescriptions(historyWindow, apiConfig.visionApi, {
-                        appId: 'groupchat',
-                        appName: '群聊',
-                        purpose: '识图',
+                    const ctx = await prepareMember(member);
+                    const data = await requestMember(ctx, {
+                        purpose: '群聊角色发言',
+                        rerollPrompt: rerollOriginals?.length
+                            ? buildGroupRerollPrompt(rerollOriginals, { mode: 'roundRobin', nameOf: speakerNameOf, memberName: member.name })
+                            : undefined,
                     });
-                    const preparedById = new Map(preparedHistory.map(message => [message.id, message]));
-                    // 轮询模式后续成员继续复用本轮刚写回的描述，不能每位成员各识图一次。
-                    roundMsgs = roundMsgs.map(message => preparedById.get(message.id) || message);
-                    const history = buildGroupHistoryBlock(
-                        preparedHistory,
-                        characters,
-                        emojis,
-                        userProfile.name,
-                        3,
-                        { useVisionDescriptions: apiConfig.visionApi?.enabled === true, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps },
-                    );
-                    const emojiContextStr = buildEmojiContextStr(emojis, categories, activeGroup.members);
-                    const htmlPromptExt = activeGroup.htmlModeEnabled
-                        ? `\n\n${buildHtmlPrompt(activeGroup.htmlModeCustomPrompt)}`
-                        : '';
-                    // 心象照私聊：注入该成员自己的心象提示词（共用 / 角色专属、追加 / 替换都按私聊的设置）。
-                    const psychePrompt = psycheActive
-                        ? buildThinkingChainPrompt(member.name, userProfile.name?.trim() || '用户', getThinkingChainSettings(member, userProfile))
-                        : '';
-                    // 译文与语音条照私聊：复用私聊的双语段（语种按成员自己的）和「🎤 语音消息功能」段。
-                    const translationConfig = groupTranslationConfig(activeGroup, member.id);
-                    const voiceActive = isGroupVoiceActive(activeGroup, member);
-                    const outputStylePrompt = translationConfig
-                        ? buildChatOutputStylePrompt({ charName: member.name, userName: userProfile.name, translationConfig }).prompt
-                        : '';
-                    const voicePrompt = voiceActive ? buildChatVoicePrompt(member) : '';
-                    const prompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}\n`;
-
-                    const memberStream = !!(dialogueApi.stream ?? apiConfig.stream ?? false);
-                    const preview = memberStream && !groupMcpActive
-                        ? startStreamPreview(abort.signal, (text, reasoning) => {
-                            const thinking = psycheActive
-                                ? [reasoning, extractStreamingEmbeddedThinking(text)].map(part => part.trim()).filter(Boolean).join('\n\n')
-                                : '';
-                            return {
-                                bubbles: roundRobinPreviewBubbles(text, member.name).map(bubble => ({ charId: member.id, text: bubble })),
-                                ...(thinking ? { thinking: { charId: member.id, text: thinking } } : {}),
-                            };
-                        }, psycheActive)
-                        : null;
-                    let data: any;
-                    try {
-                        data = await completeGroupChatWithMcp({
-                            url: `${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`,
-                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dialogueApi.apiKey || 'sk-none'}` },
-                            body: {
-                                ...buildGroupLlmParams(dialogueApi, 'roundRobin', { thinkingActive: psycheActive, toolModeActive: groupMcpActive }),
-                                messages: assembleGroupRequestMessages({
-                                    members: [member],
-                                    user: userProfile,
-                                    systemPrompt: prompt,
-                                    history,
-                                    volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile]),
-                                    rerollPrompt: rerollOriginals?.length
-                                        ? buildGroupRerollPrompt(rerollOriginals, { mode: 'roundRobin', nameOf: speakerNameOf, memberName: member.name })
-                                        : undefined,
-                                    finalReminders: translationConfig ? [BILINGUAL_TAIL_REMINDER] : undefined,
-                                }),
-                                stream: memberStream,
-                                ...(memberStream ? { stream_options: { include_usage: true } } : {}),
-                            },
-                            groupId: activeGroup.id,
-                            userName: userProfile.name,
-                            signal: abort.signal,
-                            onStatus: status => setMcpStatus(status ? `${member.name}：${status}` : ''),
-                            meta: { appId: 'groupchat', appName: '群聊', charId: member.id, charName: member.name, purpose: '群聊角色发言' },
-                            streamHooks: preview?.hooks,
-                        });
-                    } catch (error) {
-                        preview?.discard();
-                        throw error;
+                    contexts.set(member.id, ctx);
+                    addUsage(data, currentMsgs.length);
+                    const truncated = isTruncatedCompletionAtOutputLimit(data);
+                    if (truncated) truncatedIds.add(member.id);
+                    const reply = readRoundRobinReply(data.choices?.[0]?.message, member.name, psycheActive);
+                    const draft = parseMemberDraft({ charId: member.id, name: member.name, letter }, reply, truncated);
+                    // 心象、译文、语音的会话计数：每位成员的草稿算一次发言机会；[[SKIP]]、[[WAIT]] 不算，点名补话也不算
+                    if (draft.kind === 'say') {
+                        const text = draft.lines.join('\n');
+                        if (psycheActive) noteGroupPsycheTurn('roundRobin', draft.psyche ? 'withPsyche' : 'withoutPsyche');
+                        if (ctx.translationActive) noteGroupTranslationTurn('roundRobin', hasBilingualMarkup(text));
+                        if (isGroupVoiceActive(group, member)) noteGroupVoiceTurn('roundRobin', hasVoiceMarkup(text));
+                    } else if (reply.psycheOnly) {
+                        noteGroupPsycheTurn('roundRobin', 'psycheOnly');
                     }
-                    const previewShown = preview?.finish() ?? false;
-
-                    // Token 统计：整轮累加显示
-                    if (data.usage?.total_tokens) {
-                        tokenPrompt += data.usage.prompt_tokens || 0;
-                        tokenCompletion += data.usage.completion_tokens || 0;
-                        setLastTokenUsage(tokenPrompt + tokenCompletion);
-                        setTokenBreakdown({
-                            prompt: tokenPrompt,
-                            completion: tokenCompletion,
-                            total: tokenPrompt + tokenCompletion,
-                            msgCount: roundMsgs.length,
-                            pass: 'round-robin',
-                        });
-                    }
-
-                    const { skipped, content, psyche, psycheOnly } = readRoundRobinReply(data.choices?.[0]?.message, member.name, psycheActive);
-                    if (skipped) {
-                        // 只有思考、没有正文：照私聊不拿思考补正文，这一位本轮按潜水处理。
-                        if (psycheOnly) noteGroupPsycheTurn('roundRobin', 'psycheOnly');
-                        setStreamPreview(null);
-                        continue; // 本轮潜水
-                    }
-                    if (psycheActive) noteGroupPsycheTurn('roundRobin', psyche ? 'withPsyche' : 'withoutPsyche');
-                    if (translationConfig) noteGroupTranslationTurn('roundRobin', hasBilingualMarkup(content));
-                    if (voiceActive) noteGroupVoiceTurn('roundRobin', hasVoiceMarkup(content));
-
-                    const baselineId = roundMsgs.length ? roundMsgs[roundMsgs.length - 1].id : 0;
-                    if (previewShown) setStreamPreview(prev => prev ? { ...prev, handoverAfterId: baselineId } : prev);
-                    await dispatchMemberActions([{ charId: member.id, content, ...(psyche ? { psyche } : {}) }], {
-                        groupId: activeGroup.id,
-                        memberIds: activeGroup.members,
-                        characters,
-                        emojis,
-                        categories,
-                        refresh: () => refreshMessages(activeGroup.id),
-                        addToast,
-                        signal: abort.signal,
-                        resolveQuote,
-                        userName: userProfile.name,
-                        htmlMode: !!activeGroup.htmlModeEnabled,
-                        instant: previewShown,
-                        outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
-                    });
-                    setStreamPreview(null);
-
-                    // 刷新滚动历史给下一位成员
-                    roundMsgs = await DB.getGroupMessages(activeGroup.id);
-
-                    // 成员间随机间隔，增强真实感
-                    if (!abort.signal.aborted) {
-                        await new Promise(r => setTimeout(r, 300 + Math.random() * 300));
-                    }
+                    return draft;
                 } catch (e: any) {
-                    if (e?.name === 'AbortError') break;
-                    console.error(`[GroupChat] 轮询模式 ${member.name} 回复失败:`, e);
+                    if (isAbort(e)) throw e;
+                    stats.draftFailures += 1;
                     if (psycheActive) noteGroupPsycheTurn('roundRobin', 'failed', e);
-                    failed.push(member.name);
-                    // 达到输出上限不是「这位潜水」，原因要带给用户
-                    if (isOutputLimitError(e)) outputLimitNotice = outputLimitShortMessage(e.fixedLimit);
+                    noteFailure(member.name, e, `${member.name} 草稿`);
+                    return { charId: member.id, name: member.name, letter, kind: 'skip', lines: [] };
+                }
+            }));
+            stats.drafts = drafts.length;
+            stats.waited = drafts.some(draft => draft.kind === 'wait');
+
+            // 2) 编排：一次请求排出时间线、写群友的话、决定点谁的名
+            let timeline: TimelineLine[] = fallbackTimeline(drafts);
+            let callbacks: { charId: string; reason: string }[] = [];
+            const mainApi = resolveGlobalMainApi(apiConfig);
+            if (!contexts.size) {
+                // 全员草稿都失败：没有可排的，也不点名
+            } else {
+                try {
+                    const historyClock = resolveGroupHistoryClock(groupMembers, userProfile.name);
+                    // 图片不附原图，只有识图描述或「[图片]」占位：编排只管先后，不必为图片多花 token
+                    const history = buildGroupHistoryBlock(preparedHistory, characters, emojis, userProfile.name, 0,
+                        { useVisionDescriptions: visionOn, timeZone: historyClock.timeZone, hideTimestamps: historyClock.hideTimestamps, npcs: group.npcs });
+                    const memberStates = await Promise.all(drafts.map(async draft => {
+                        const member = groupMembers.find(m => m.id === draft.charId)!;
+                        let schedule: ScheduleSlot | undefined;
+                        if (isScheduleFeatureOn(member)) {
+                            const today = await getDailyScheduleForChar(member).catch(() => null);
+                            const slotIndex = today ? getCurrentScheduleSlotIndex(today.slots, member) : -1;
+                            if (today && slotIndex >= 0) schedule = today.slots[slotIndex];
+                        }
+                        return describeOrchestratorMemberState({
+                            letter: draft.letter,
+                            name: draft.name,
+                            // 关了聊天时间感知的成员不写时间（docs/character-timezone.md）
+                            localTime: member.timeAwarenessEnabled === false ? undefined : getScheduleWallClock(member),
+                            schedule,
+                        });
+                    }));
+                    const lastMsg = currentMsgs[currentMsgs.length - 1];
+                    const stream = !!(mainApi.stream ?? apiConfig.stream ?? false);
+                    const data = await safeFetchJson(`${mainApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
+                        body: JSON.stringify({
+                            ...buildGroupLlmParams(mainApi, 'director'),
+                            ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+                            messages: assembleOrchestratorMessages({
+                                systemPrompt: buildOrchestratorSystemPrompt({
+                                    groupName: group.name,
+                                    userName: userProfile.name,
+                                    members: drafts.map(draft => ({
+                                        letter: draft.letter,
+                                        name: draft.name,
+                                        charId: draft.charId,
+                                        hint: (groupMembers.find(m => m.id === draft.charId)?.description || '').split('\n')[0].trim().slice(0, 40),
+                                    })),
+                                    npcs,
+                                    // 群友只能用没限定角色的表情分类
+                                    emojiContextStr: buildEmojiContextStr(emojis, categories, []),
+                                    mixedClock: !!historyClock.note,
+                                }),
+                                history: history.messages || [],
+                                tail: buildOrchestratorTail({
+                                    groupGap: historyClock.hideTimestamps ? '' : describeGroupChatGap(lastMsg?.timestamp, Date.now()),
+                                    memberStates,
+                                    drafts,
+                                }),
+                                rerollPrompt: rerollOriginals?.length ? buildOrchestratorRerollPrompt(rerollOriginals, speakerNameOf) : undefined,
+                            }),
+                        }),
+                        signal: abort.signal,
+                    }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '群聊编排' });
+                    addUsage(data, currentMsgs.length);
+                    const parsed = parseOrchestration(readAssistantMessage(data.choices?.[0]?.message).content);
+                    if (!parsed) {
+                        console.warn(`[GroupChat] 群聊编排格式无法解析${describeOutputLimit(data)}`);
+                        throw isTruncatedCompletionAtOutputLimit(data)
+                            ? createOutputLimitError({ message: outputLimitIncompleteMessage() })
+                            : new Error('编排格式无法解析');
+                    }
+                    ({ timeline, callbacks } = assembleTimeline(drafts, parsed, npcs));
+                    callbacks = callbacks.filter(cb => contexts.has(cb.charId));
+                    stats.orchestration = '成功';
+                } catch (e: any) {
+                    if (isAbort(e)) throw e;
+                    stats.orchestration = '失败';
+                    timeline = fallbackTimeline(drafts);
+                    callbacks = [];
+                    console.error('[GroupChat] 群聊编排失败:', e);
+                    lastError = e;
+                    explicitNotices.push(roundFailureTone(e) === 'explicit'
+                        ? `群聊编排失败：${isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : (e?.message || e)}；这一轮按各自想说的直接发出`
+                        : '');
+                    if (roundFailureTone(e) !== 'explicit') softOrchestration = true;
                 }
             }
 
-            if (abort.signal.aborted) {
-                addToast('已停止生成', 'info');
-            } else if (failed.length > 0) {
-                addToast(`${failed.join('、')} 本轮回复失败（已跳过）${outputLimitNotice ? `。${outputLimitNotice}` : ''}`, 'error');
+            // 3) 点名：依次进行，后被点名的看得到前一位补改后的时间线
+            for (const callback of callbacks) {
+                if (abort.signal.aborted) break;
+                const ctx = contexts.get(callback.charId)!;
+                stats.callbacks += 1;
+                try {
+                    // 别人的悄悄话不给被点名的人看；看到的序号由 view.indexMap 对回真实位置
+                    const view = buildCallbackView(timeline, ctx.member.id, nameOf);
+                    const data = await requestMember(ctx, {
+                        purpose: '群聊点名补话',
+                        followUp: buildCallbackPrompt({
+                            memberName: ctx.member.name,
+                            reason: callback.reason,
+                            timelineText: view.text,
+                        }),
+                    });
+                    addUsage(data, currentMsgs.length);
+                    const reply = readRoundRobinReply(data.choices?.[0]?.message, ctx.member.name, ctx.psycheActive);
+                    if (reply.skipped) continue;
+                    const ops = parseCallbackOps(reply.content, view.indexMap.length);
+                    if (ops === 'skip') continue;
+                    const next = applyCallbackOps(timeline, ctx.member.id, mapCallbackOps(ops, view.indexMap, timeline.length));
+                    if (JSON.stringify(next) !== JSON.stringify(timeline)) stats.callbacksChanged += 1;
+                    timeline = next;
+                    if (isTruncatedCompletionAtOutputLimit(data)) truncatedIds.add(ctx.member.id);
+                } catch (e: any) {
+                    if (isAbort(e)) throw e;
+                    noteFailure(ctx.member.name, e, `${ctx.member.name} 点名`);
+                }
+            }
+            if (abort.signal.aborted) return;
+
+            // 4) 按序播放：整轮排好才开始落库，照常带打字延迟
+            stats.npcSpoke = timeline.some(line => line.speaker === 'npc');
+            stats.posted = timeline.length > 0;
+            for (const action of timelineToActions(timeline, drafts, truncatedIds)) {
+                if (abort.signal.aborted) break;
+                await dispatchMemberActions([{ charId: action.charId, content: action.content, ...(action.psyche ? { psyche: action.psyche } : {}) }], {
+                    groupId: group.id,
+                    memberIds: group.members,
+                    npcs,
+                    characters,
+                    emojis,
+                    categories,
+                    refresh: () => refreshMessages(group.id),
+                    addToast,
+                    signal: abort.signal,
+                    resolveQuote,
+                    userName: userProfile.name,
+                    htmlMode: !!group.htmlModeEnabled,
+                    instant: false,
+                    outputLimitTruncated: !!action.truncated,
+                });
+            }
+        } catch (e: any) {
+            if (!isAbort(e)) {
+                console.error('[GroupChat] 轮询模式整轮失败:', e);
+                addToast(`群聊生成失败: ${e?.message || e}`, 'error');
             }
         } finally {
+            if (abort.signal.aborted) {
+                addToast('已停止生成', 'info');
+            } else {
+                const explicit = explicitNotices.filter(Boolean);
+                const notices = [
+                    softNames.length ? `${softNames.join('、')}这会儿信号不太好，没接上话` : '',
+                    softOrchestration ? '这一轮没排好先后，按各自想说的直接发出' : '',
+                    ...explicit,
+                ].filter(Boolean);
+                if (notices.length) addToast(notices.join('；'), explicit.length ? 'error' : 'info');
+            }
+            noteRoundRobinRound({ ...stats, stopped: abort.signal.aborted, lastError });
             setIsTyping(false);
             setStreamPreview(null);
             setMcpStatus('');
             abortRef.current = null;
-            // 同导演模式：跑到一半被打断也要打脏，已发言成员的话已经落库了
-            markGroupMembersDirty(activeGroup.members);
+            // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
+            markGroupMembersDirty(group.members);
             runGroupTopicArchive();
         }
     };
@@ -1815,7 +2009,7 @@ const GroupChat: React.FC = () => {
                         <BackButton onClick={closeApp} className="text-slate-600" />
                     <span className="font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
-                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
+                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     </button>
                     </div>
@@ -1870,6 +2064,11 @@ const GroupChat: React.FC = () => {
                                     </div>
                                 ))}
                             </div>
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群友</label>
+                            <GroupNpcEditor npcs={tempNpcs} onChange={setTempNpcs} groupName={tempGroupName}
+                                members={characters.filter(c => selectedMembers.has(c.id))} />
                         </div>
                     </div>
                 </Modal>
@@ -2050,7 +2249,7 @@ const GroupChat: React.FC = () => {
                     const isFirstInGroup = dayStarts[i] || startsNewMessageGroup(prevMessage, m, { compareSender: true });
                     const isLastInGroup = dayStarts[i + 1] || !nextMessage || startsNewMessageGroup(m, nextMessage, { compareSender: true });
                     const memberTheme = memberBubbleThemes.get(m.charId);
-                    const memberName = char ? chatCharacterDisplayName(char) : '未知成员';
+                    const memberName = char ? chatCharacterDisplayName(char) : isUser ? '未知成员' : groupSenderName(activeGroup, [], m.charId, '未知成员');
                     const translationDisplay = isUser ? undefined : memberTranslationDisplay.get(m.charId);
                     const voiceData = groupVoice.voiceDataMap[m.id];
 
@@ -2059,7 +2258,7 @@ const GroupChat: React.FC = () => {
                             key={m.id || i}
                             msg={m}
                             activeTheme={isUser ? userBubbleTheme : (memberTheme || PRESET_THEME_GROUP)}
-                            charAvatar={char?.avatar || ''}
+                            charAvatar={char?.avatar || npcAvatarSrcs.get(m.charId) || ''}
                             charName={memberName}
                             senderName={memberName}
                             userAvatar={userProfile.avatar}
@@ -2114,7 +2313,7 @@ const GroupChat: React.FC = () => {
                 })()}
                 {streamPreview && !selectionMode && streamPreview.bubbles.map((bubble, i, bubbles) => {
                     const member = characters.find(c => c.id === bubble.charId);
-                    const memberName = member ? chatCharacterDisplayName(member) : '未知成员';
+                    const memberName = member ? chatCharacterDisplayName(member) : groupSenderName(activeGroup, [], bubble.charId, '未知成员');
                     const lastRendered = renderedMessages[renderedMessages.length - 1];
                     const prevCharId = i > 0 ? bubbles[i - 1].charId : (lastRendered?.role === 'assistant' ? lastRendered.charId : null);
                     return (
@@ -2122,7 +2321,7 @@ const GroupChat: React.FC = () => {
                             <MessageItem
                                 msg={{ id: -(i + 1), charId: bubble.charId, role: 'assistant', type: 'text', content: bubble.text, timestamp: Date.now() }}
                                 activeTheme={memberBubbleThemes.get(bubble.charId) || PRESET_THEME_GROUP}
-                                charAvatar={member?.avatar || ''}
+                                charAvatar={member?.avatar || npcAvatarSrcs.get(bubble.charId) || ''}
                                 charName={memberName}
                                 senderName={memberName}
                                 userAvatar={userProfile.avatar}
@@ -2346,7 +2545,7 @@ const GroupChat: React.FC = () => {
                                     className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
                                 >
                                     <div className="text-xs font-bold text-slate-700">轮询模式</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员单独调用一次 API，按顺序逐个发言（每人必发言）。更真实、彻底防串号，但更慢，token 消耗约为导演模式 × 成员数。</p>
+                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员各自决定说不说、说什么，再排成真实的群聊先后。更真实、彻底防串号，但更慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
                                 </div>
                             </div>
                             <div className="flex items-center justify-between mt-3">
@@ -2370,6 +2569,11 @@ const GroupChat: React.FC = () => {
                                 </div>
                                 <Switch size="sm" checked={tempVoiceEnabled} onChange={next => { setTempVoiceEnabled(next); trackGroupVoiceToggle(next); }} aria-label="语音" />
                             </div>
+                        </ChatSettingsSection>
+
+                        <ChatSettingsSection title="群友" summary={(() => { const count = tempNpcs.filter(npc => !npc.removedAt && npc.name.trim()).length; return count ? `${count} 位` : '没有群友'; })()}>
+                            <GroupNpcEditor npcs={tempNpcs} onChange={setTempNpcs} groupName={tempGroupName || activeGroup?.name || ''}
+                                members={characters.filter(c => activeGroup?.members.includes(c.id))} />
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="气泡外观" summary="成员独立气泡与我的气泡">

@@ -113,7 +113,6 @@ const VersionInfo: React.FC = () => {
         if (remaining <= 0) {
             tapCountRef.current = 0;
             unlockDevDebug();
-            trackEvent('连点版本号解锁调试面板');
             showHint('🔧 调试面板已解锁（刷新即关闭）', 2600);
             return;
         }
