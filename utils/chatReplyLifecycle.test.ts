@@ -93,9 +93,11 @@ describe('useChatAI 请求生命周期', () => {
         expect(current!.isTyping).toBe(true);
         expect(getChatSendProgress('reply-test')?.phase).toBe('preparing');
         await act(async () => { root.render(createElement(Probe, { charId: 'other' })); });
-        expect(current!.isTyping).toBe(true); // 同一实例的流式状态不能同时被两个角色写
-        await act(async () => { await current!.triggerAI([]); });
-        expect(KeepAlive.start).toHaveBeenCalledTimes(1);
+        // 同一个聊天页切到别的角色：后台那一轮不让新角色显示「正在输入」，预览也按角色分开存
+        expect(current!.isTyping).toBe(false);
+        expect(current!.streamingBubbles).toEqual([]);
+        await act(async () => { root.render(createElement(Probe)); });
+        expect(current!.isTyping).toBe(true);
         act(() => root.unmount());
         root = createRoot(container);
         await act(async () => { root.render(createElement(Probe)); });

@@ -36,6 +36,7 @@ import { toolCallFingerprint } from '../utils/agenticToolFeedback';
 import { getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { buildChatRequestPayload } from '../utils/chatRequestPayload';
 import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
+import { EMPTY_CHAT_STREAMING, patchChatStreaming, setSessionEntry, type ChatStreamingPreview, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { beginChatSendProgress } from '../utils/chatSendProgress';
 import { prepareInboxBeforeChat } from '../utils/activeMsgRuntime';
 import { hasUnansweredUserTurn, withChatContinuation } from '../utils/chatContinuation';
@@ -490,20 +491,23 @@ export const useChatAI = ({
     worldbookScene,
 }: UseChatAIProps) => {
 
-    const [localTyping, setLocalTyping] = useState(false);
-    const characterTyping = useSyncExternalStore(subscribeChatReplies, () => isChatReplyActive(char?.id), () => false);
-    // 同一挂载实例仍串行使用流式预览状态；跨页面重进则读取角色的后台占位。
-    const isTyping = localTyping || characterTyping;
-    // 流式预览气泡：stream 开启时，已完成行与安全尾句随增量以临时气泡上屏。
-    // 流结束后由 applyAssistantPostProcessing 正常落库，整轮完成才清预览 —— 只影响展示，不改持久化。
-    const [streamingBubbles, setStreamingBubbles] = useState<string[]>([]);
-    const [streamingThinking, setStreamingThinking] = useState('');
-    // 预览仍在场时，这些已落库消息暂不上屏；每轮单独记录，避免隐藏以前的回复。
-    const [streamingHandoverIds, setStreamingHandoverIds] = useState<number[]>([]);
+    // 「正在输入」只看当前角色的回复占位：同一个聊天页切到别的角色时，后台那一轮不该让新角色也显示生成中，
+    // 停止键也只停当前角色那一轮（stopReplyRuns 按角色停）。
+    const isTyping = useSyncExternalStore(subscribeChatReplies, () => isChatReplyActive(char?.id), () => false);
+    // 流式预览：stream 开启时，已完成行与安全尾句随增量以临时气泡上屏；整轮完成才清预览 —— 只影响展示，不改持久化。
+    // 按角色各存一份：切到别的角色时，后台那一轮的预览、思考和待交接 id 不会画到新角色的会话里。
+    // handoverIds：预览仍在场时，这些已落库消息暂不上屏；每轮单独记录，避免隐藏以前的回复。
+    const [streamingByChar, setStreamingByChar] = useState<SessionKeyedState<ChatStreamingPreview>>({});
+    const currentStreaming = (char?.id && streamingByChar[char.id]) || EMPTY_CHAT_STREAMING;
+    const streamingBubbles = currentStreaming.bubbles;
+    const streamingThinking = currentStreaming.thinking;
+    const streamingHandoverIds = currentStreaming.handoverIds;
     const [recallStatus, setRecallStatus] = useState<string>('');
     const [inboxWait, setInboxWait] = useState<{ charId: string; token: object } | null>(null);
     const inboxStatus = inboxWait && inboxWait.charId === char?.id ? '正在接收刚到的消息…' : '';
-    const [searchStatus, setSearchStatus] = useState<string>('');
+    // 工具调用的进度文字同样只显示在发起那一轮的角色里。
+    const [searchStatusByChar, setSearchStatusByChar] = useState<SessionKeyedState<string>>({});
+    const searchStatus = (char?.id && searchStatusByChar[char.id]) || '';
     const [diaryStatus, setDiaryStatus] = useState<string>('');
     const [xhsStatus, setXhsStatus] = useState<string>('');
     const [emotionStatus, setEmotionStatus] = useState<string>('');
@@ -618,7 +622,7 @@ export const useChatAI = ({
     ) => {
         if (isTyping || !char) return;
         const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
-        if (!effectiveApi.baseUrl) { alert("请先在设置中配置 API URL"); return; }
+        if (!effectiveApi.baseUrl) { addToast('请先在设置里填好 API', 'error'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
         const musicSnapshot = loadMusicPlaybackSnapshot();
@@ -655,7 +659,16 @@ export const useChatAI = ({
         amsg2Session.signal = replyRun.signal;
         const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
         let streamPreviewPump: ReturnType<typeof createCoalescedRunner> | undefined;
-        setLocalTyping(true);
+        // 本轮的预览只写进这个角色那一份（见上面 streamingByChar）。
+        const replyCharId = char.id;
+        const setStreamingBubbles = (update: string[] | ((prev: string[]) => string[])) =>
+            setStreamingByChar(all => patchChatStreaming(all, replyCharId, 'bubbles', update));
+        const setStreamingThinking = (update: string | ((prev: string) => string)) =>
+            setStreamingByChar(all => patchChatStreaming(all, replyCharId, 'thinking', update));
+        const setStreamingHandoverIds = (ids: number[]) =>
+            setStreamingByChar(all => patchChatStreaming(all, replyCharId, 'handoverIds', ids));
+        const setSearchStatus = (text: string) =>
+            setSearchStatusByChar(all => setSessionEntry(all, replyCharId, text || null));
         setStreamingBubbles([]);
         setStreamingThinking('');
         setStreamingHandoverIds([]);
@@ -2537,7 +2550,6 @@ export const useChatAI = ({
             } catch (error) {
                 console.error('[chat-stop] 回复收尾失败', error);
             } finally { releaseReply(); }
-            setLocalTyping(false);
             KeepAlive.stop();
             // 本轮生成结束（成功/失败/中断都经过）→ 停止本地续租；远端靠 45s TTL 自然失效。
             // 未开过租约（即时对话 / 非 amsg2 角色）时是幂等 no-op。
