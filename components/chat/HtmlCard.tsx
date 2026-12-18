@@ -73,7 +73,7 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                 // AI 输出里的 <script> 不会执行, 表单 / 弹窗 / 顶层跳转 也都被拦。
                 sandbox="allow-same-origin"
                 referrerPolicy="no-referrer"
-                className="block w-full min-h-[120px] border-0 bg-transparent"
+                className="block w-full min-h-[60px] border-0 bg-transparent"
                 style={{ height: 200 }}
                 onLoad={(e) => {
                     try {
@@ -86,9 +86,10 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                             try {
                                 const root = doc.documentElement;
                                 const body = doc.body;
+                                // 根元素用 offsetHeight：它的 scrollHeight 不会小于 iframe 当前的高度，矮卡片量出来永远缩不回去
                                 const natural = Math.max(
                                     body.scrollHeight, body.offsetHeight,
-                                    root ? root.scrollHeight : 0,
+                                    root ? root.offsetHeight : 0,
                                 );
                                 const h = Math.min(2400, Math.max(60, natural + 4));
                                 f.style.height = h + 'px';
