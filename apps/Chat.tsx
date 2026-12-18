@@ -29,7 +29,7 @@ import { DB } from '../utils/db';
 import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
-import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
+import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
@@ -349,6 +349,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [selectedCategory, setSelectedCategory] = useState<EmojiCategory | null>(null); // For deletion modal
     const [editContent, setEditContent] = useState('');
     const [isSummarizing, setIsSummarizing] = useState(false);
+    const fullArchiveLockRef = useRef(false);
     const [archiveProgress, setArchiveProgress] = useState('');
     const [showActiveMsg2Modal, setShowActiveMsg2Modal] = useState(false);
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
@@ -1651,7 +1652,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+        let savedUserMsgId: number;
+        try {
+            savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+        } catch (error) {
+            // 输入框在写库前就清空了（防连点重复发送），没存进去要把字和引用还回去，不能让用户打的字凭空消失。
+            console.error('[Chat] 发送写库失败', error);
+            if (!customContent) {
+                setInput(current => current || text);
+                if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, text);
+            }
+            if (msgPayload.replyTo) setReplyTarget(current => current ?? replyTarget);
+            addToast('发送失败，请重试', 'error');
+            return false;
+        }
 
         if (type === 'image') {
             // 相册是消息的附带记录：保留来源消息引用供收藏/去重使用，但相册写入失败
@@ -3048,6 +3062,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('请先配置 API Key', 'error');
             return;
         }
+        // isSummarizing 要等先读完整段记录才置位，连点两下会各归档一遍；同步占位挡住第二下。
+        if (fullArchiveLockRef.current) return;
+        fullArchiveLockRef.current = true;
+        try {
+            await runFullArchive(char);
+        } finally {
+            fullArchiveLockRef.current = false;
+        }
+    };
+
+    const runFullArchive = async (char: CharacterProfile) => {
         const allMessages = await DB.getMessagesByCharId(char.id, true);
         const msgsByDate: Record<string, Message[]> = {};
         allMessages
