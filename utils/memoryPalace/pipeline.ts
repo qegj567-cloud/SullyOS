@@ -38,7 +38,7 @@ import {
 } from './waterline';
 
 /** 从 localStorage 读取远程向量配置（避免在每个调用点都传参） */
-function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
+export function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
     try {
         const raw = localStorage.getItem('os_remote_vector_config');
         if (!raw) return undefined;
@@ -1191,7 +1191,7 @@ export async function retrieveMemories(
  * 获取全局记忆宫殿 embedding 配置。
  * 优先使用全局配置（localStorage），如果没有则回退到角色级别配置。
  */
-function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig | null {
+export function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig | null {
     try {
         const raw = localStorage.getItem('os_memory_palace_config');
         if (raw) {

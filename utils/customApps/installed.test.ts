@@ -15,6 +15,8 @@ import {
   setCustomAppGrants,
   setCustomAppFullscreen,
   setCustomAppModelLimits,
+  customAppOpenButton,
+  type CustomAppSummary,
 } from './installed';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, STORAGE_QUOTA_MAX_BYTES, STORAGE_QUOTA_MIN_BYTES } from './limits';
 import type { CustomAppPackage } from './types';
@@ -164,6 +166,40 @@ describe('utf8Length', () => {
   it('和 TextEncoder 数出来的一样，包括代理对和落单的代理码元', () => {
     for (const text of ['', 'abc', 'é', '中文', '😀', 'a😀b中', '\ud83d', '\ude00x', '\ud83dx']) {
       expect(utf8Length(text), JSON.stringify(text)).toBe(new TextEncoder().encode(text).length);
+    }
+  });
+});
+
+describe('私聊里的「打开」按钮', () => {
+  const summary = (extra: Partial<CustomAppSummary> = {}): CustomAppSummary => ({
+    id: 'test.cards', name: '小明的卡片', version: '1', author: '小明', description: '', icon: '', iconCustomized: false,
+    source: 'file', disabled: false, installedAt: 1, updatedAt: 1, storageQuotaBytes: STORAGE_DEFAULT_QUOTA_BYTES,
+    permissions: ['write'], requiredPermissions: [], modelPurposes: [],
+    writePurposes: [
+      { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user', openButton: true },
+      { id: 'say', label: '说一句', target: 'chat.text', as: 'user', trigger: 'user' },
+    ],
+    imageUrls: [], widgets: [], codeBytes: 0, grants: {}, modelLimits: {},
+    ...extra,
+  });
+  const origin = { appId: 'test.cards', purposeId: 'card', writeId: 'w1' };
+
+  it('入口登记了 openButton、App 打得开才画，带上 App 名字和这笔写入的编号', () => {
+    expect(customAppOpenButton(origin, [summary()])).toEqual({ appId: 'test.cards', name: '小明的卡片', writeId: 'w1' });
+  });
+
+  it('入口没登记、入口没了、App 卸载了或停用了，都不画', () => {
+    expect(customAppOpenButton({ ...origin, purposeId: 'say' }, [summary()])).toBeNull();
+    expect(customAppOpenButton({ ...origin, purposeId: 'gone' }, [summary()])).toBeNull();
+    expect(customAppOpenButton(origin, [])).toBeNull();
+    expect(customAppOpenButton(origin, [summary({ disabled: true })])).toBeNull();
+  });
+
+  it('目标不是私聊的入口即使带着 openButton 也不画；来源标记形状不对不画', () => {
+    const feed = summary({ writePurposes: [{ id: 'card', label: '发动态', target: 'feed.post', trigger: 'user', openButton: true }] });
+    expect(customAppOpenButton(origin, [feed])).toBeNull();
+    for (const bad of [null, undefined, 'test.cards', { appId: 'test.cards', purposeId: 'card' }, { ...origin, writeId: 7 }, { ...origin, writeId: '' }]) {
+      expect(customAppOpenButton(bad, [summary()])).toBeNull();
     }
   });
 });

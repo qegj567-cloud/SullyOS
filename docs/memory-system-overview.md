@@ -48,7 +48,7 @@
 
 宫殿关闭时使用保存的档案文本，原有总结流程继续可用。此时编辑关联记录会将其转为独立传统记录，重新开启宫殿也不会覆盖该修改。宫殿源节点缺失时保留档案文本兜底，不删除档案。节点变更事件只刷新明确关联的新记录，不改动旧档案。
 
-宫殿手动删除单条记忆（含批量删除中的各条）时，若日度档案存在显式关联，询问是否同步删除：选择「是」删除关联档案；选择「否」只移除 palaceMemoryId，完整保留档案原有 summary，成为独立传统记忆；取消弹窗则不删除本条。源节点与档案处理在同一 IndexedDB 事务提交，随后发出增量事件更新 OSContext。无关联的旧档案不做内容匹配或推测。整库清空仍走原有独立流程。
+宫殿手动删除单条记忆（含批量删除中的各条）时，若日度档案存在显式关联，询问是否同步删除：选择「是」删除关联档案；选择「否」只移除 palaceMemoryId，完整保留档案原有 summary，成为独立传统记忆；取消弹窗则不删除本条。删除本身走[删除一条记忆](#删除一条记忆deletememorynode)，档案处理与节点、向量、关联、事件盒引用在同一 IndexedDB 事务提交，随后发出增量事件更新 OSContext。无关联的旧档案不做内容匹配或推测。整库清空仍走原有独立流程。
 
 ---
 
@@ -176,6 +176,8 @@
 - 批量调用 Embedding API（batch=20），模型如 `text-embedding-3-small`，1024维
 - **去重**：余弦相似度 > 0.9 视为重复，跳过
 - 写入 IndexedDB：`MemoryNode`（embedded=true）+ `MemoryVector`（float[]）
+- 返回值除条数外带 `storedIds` / `skippedIds`：调用方据此区分「写进去了（新节点 id）」和「因重复被跳过」，比如要给写入配撤销时拿 `storedIds` 里的 id 去删
+- 不经聊天提取、直接入宫的一路：自定义 App 的写入目标 `memory.palace`（`utils/customApps/writes.ts`）。App 只给正文，房间客厅、重要度 5、情绪 `neutral`、`origin: 'system'` 由宿主填，不另调模型分类；被去重跳过时什么都不写，撤销走下面的 `deleteMemoryNode`。见 [`custom-apps.md`](./custom-apps.md) 的「写入」
 
 #### Step 4 — 链接构建（links.ts）
 
@@ -193,6 +195,18 @@
   - importance ≥ 6 且 age > 24h → 时间成熟晋升
   - accessCount ≥ 3 → 频繁回忆晋升
 - 客厅超200条 → 按有效重要性（importance × 衰减^小时）淘汰最低者到**阁楼**
+
+#### 删除一条记忆（deleteMemoryNode）
+
+`utils/memoryPalace/deleteMemoryNode.ts` 的 `deleteMemoryNode(nodeId, { archiveChoice?, remoteVectorConfig? })` 是删除单条记忆的公共入口。记忆宫殿界面的单删、批量删、清除迁移数据，剧情专属记忆的删除，删群时清群记忆，以及撤销自定义 App 写进来的记忆都走它；以后新增「删一条记忆」的地方也用它，不要自己分步删各张表。
+
+- **事务范围**：同一个读写事务里删掉节点、它的向量、以它为起点或终点的关联边；从所属事件盒摘出它（归档成员离盒前先把盒摘要原本覆盖的事件日期固化下来，盒空了就删盒）；按 `archiveChoice` 处理角色日度档案里指向它的备份。任何一步失败整笔回滚，库里什么都不变。摘出事件盒的规则与「解除关联」（`removeMemoryFromBox`）共用 `detachFromEventBoxInTx`。
+- **档案备份**：节点在日度档案里有备份却没传 `archiveChoice` 时整笔回滚并报错，不替用户选。界面先问用户；删群时没人可问，传 `'keep'` 保留原始快照、只断开关联。撤销自定义 App 的写入同样传 `'keep'`：档案是用户那边的记录，撤销只删 App 写进来的东西。
+- **云端向量在事务外**：删云端向量是网络请求，夹在 IndexedDB 事务中间会让事务因为没有待办请求而提前提交，破坏整笔回滚。所以只在本机提交成功后再发，不等结果，失败不影响本机删除。剧情专属记忆要把云端删除结果显示给用户，自己在调用后等这一步。
+- **返回值**：删掉的节点；节点本来就不存在时返回 `null`。
+- **衍生记忆的 `sourceId` 不处理**：消化衍生节点上的 `sourceId` 只用来反查「哪些源节点已经消化过」，源节点删掉后这个 id 在反查集合里永远匹配不到，不会报错也不影响召回；导出时映射不到的 `sourceId` 会写成空。清理它需要扫整个角色的节点，删除时不做。
+
+回归：`deleteMemoryNode.test.ts`（含中途写入失败整笔回滚）、`linkedArchiveDeletion.test.ts`、`eventBoxSummaryDate.test.ts`。
 
 #### EventBox 重新整合
 
@@ -472,6 +486,7 @@ gzip 减少约 35.25%。这些是连接样本的体积，不是整份备份、In
 | `roomPlates.ts` | 房间门牌（情景→语义固化层，常驻注入） |
 | `migration.ts` | 旧格式迁移 |
 | `memoryDateEdit.ts` | 按年月日局部修改记忆日期（单条与批量） |
+| `deleteMemoryNode.ts` | 删除一条记忆的公共入口（单事务，见[删除一条记忆](#删除一条记忆deletememorynode)） |
 
 ## 最近一轮回复的校准
 

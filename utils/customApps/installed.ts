@@ -37,6 +37,8 @@ export interface CustomAppSummary {
   writePurposes: NonNullable<CustomAppManifest['writePurposes']>;
   /** HTML 卡片里允许的外部图片地址；没登记就是空数组。 */
   imageUrls: NonNullable<CustomAppManifest['imageUrls']>;
+  /** 包自带的桌面组件（连同模板）；没登记就是空数组。模板每个不超过十几 KB，留在摘要里给桌面和组件库用。 */
+  widgets: NonNullable<CustomAppManifest['widgets']>;
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
@@ -85,6 +87,7 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   modelPurposes: app.manifest.modelPurposes,
   writePurposes: app.manifest.writePurposes ?? [],
   imageUrls: app.manifest.imageUrls ?? [],
+  widgets: app.manifest.widgets ?? [],
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
   modelLimits: app.modelLimits ?? {},
@@ -131,6 +134,47 @@ export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnaps
   return useSyncExternalStore(enabled ? subscribeInstalledCustomApps : skipSubscription, getSnapshot, getSnapshot);
 }
 
+/**
+ * 这个 App 现在打不打得开：没停用，并且 iOS 包只运行过审的（docs/ios-package.md）。
+ * 桌面图标、应用管理的「打开」、私聊里的「打开」按钮共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
+ */
+export const canOpenCustomApp = (app: Pick<CustomAppSummary, 'disabled' | 'source'>): boolean =>
+  !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
+
+/**
+ * 桌面上一个 App 组件怎么画：App 装着、还登记着这个组件、能打开就画内容；停用了、这台设备上打不开（iOS 包里没过审、
+ * 带敏感内容标签等）画占位，原位留着；App 不在了或不再登记这个组件就不画。网页版里审核被撤销的 App 照样打得开，组件照常画。
+ */
+export type CustomAppWidgetState = 'content' | 'disabled' | 'unavailable' | 'none';
+
+export function customAppWidgetState(app: Pick<CustomAppSummary, 'disabled' | 'source' | 'widgets'> | undefined, widgetId: string): CustomAppWidgetState {
+  if (!app || !app.widgets.some((widget) => widget.id === widgetId)) return 'none';
+  if (app.disabled) return 'disabled';
+  return canOpenCustomApp(app) ? 'content' : 'unavailable';
+}
+
+/** 占位上的那一行字。 */
+export const CUSTOM_APP_WIDGET_PLACEHOLDER_TEXT: Record<'disabled' | 'unavailable', string> = {
+  disabled: '应用已停用',
+  unavailable: '应用不可用',
+};
+
+/**
+ * 私聊里 App 写的一条消息下面要不要画「打开」按钮，origin 是消息上的来源标记（metadata.initiatedBy）。
+ * 按它找已安装的 App 和入口：入口登记了 openButton、目标是私聊、App 现在打得开才画。卸载了、入口没了都不画。
+ * 来源标记可能来自别人的备份，按不可信的形状检查。返回按钮要用的 App 标识、名字和那笔写入的编号；不画时是 null。
+ */
+export function customAppOpenButton(origin: unknown, apps: readonly CustomAppSummary[]): { appId: string; name: string; writeId: string } | null {
+  if (typeof origin !== 'object' || origin === null) return null;
+  const { appId, purposeId, writeId } = origin as Record<string, unknown>;
+  if (typeof appId !== 'string' || typeof purposeId !== 'string' || typeof writeId !== 'string' || !writeId) return null;
+  const app = apps.find((item) => item.id === appId);
+  if (!app || !canOpenCustomApp(app)) return null;
+  const purpose = app.writePurposes.find((item) => item.id === purposeId);
+  if (purpose?.openButton !== true || (purpose.target !== 'chat.text' && purpose.target !== 'chat.html')) return null;
+  return { appId, name: app.name, writeId };
+}
+
 /** 写库成功后把这一行换进列表（没有就加上）。 */
 const replaceInList = (app: InstalledCustomApp) =>
   publish([...snapshot.apps.filter((item) => item.id !== app.id), toSummary(app)]);
@@ -149,9 +193,9 @@ export function reviewSourceOf(fingerprint: string, list: CustomAppReviewList | 
   return status === 'reviewed' || (status === 'restricted' && packageHas('restrictedCustomApps')) ? 'reviewed' : 'file';
 }
 
-/** 写入的「不再询问」只有过审的 App 才认；App 不是过审的就不留这一项，以后重新过审也不恢复。 */
+/** 写入的「不再询问」和识图、语音合成的「不再提醒」只有过审的 App 才认；App 不是过审的就不留这两项，以后重新过审也不恢复。 */
 const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
-  const { writeNoAsk: _dropped, ...rest } = grants;
+  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...rest } = grants;
   return rest;
 };
 
@@ -241,7 +285,7 @@ export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
 
 /**
  * 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。
- * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」不写回去。
+ * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」不写回去。
  */
 export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutWriteNoAsk(grants) }));
@@ -267,7 +311,7 @@ let reviewQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * 拿包的指纹对名单，把结果记进 source（docs/custom-apps.md「审核」）。没算过指纹的顺手算好存下。
- * 降回未审时写入的「不再询问」整份作废。这个 App 已经不在了返回 null。
+ * 降回未审时写入的「不再询问」和识图、语音合成的「不再提醒」整份作废。这个 App 已经不在了返回 null。
  */
 export function applyCustomAppReview(id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> {
   const run = async (): Promise<CustomAppReviewResult | null> => {

@@ -1,6 +1,6 @@
 import {parseWhiteboxSound} from './whiteboxSound';
 import {withCleanHomeShortcuts} from './homeShortcuts';
-import {carryCustomAppEntries,removeCustomWidgetPatch,sanitizeHomeWidgetPage,withoutCustomAppEntries} from './launcherLayout';
+import {carryCustomAppEntries,removeCustomWidgetPatch,sanitizeHomeWidgetPage,withoutCustomAppEntries,withoutCustomAppIcons,withoutCustomAppWidgets} from './launcherLayout';
 export type BeautyShareSelection = Record<string, boolean>;
 export const DEFAULT_SHARE_SELECTION: BeautyShareSelection = {};
 /** optIn：分享时默认不带，要主动勾选才带出去。 */
@@ -65,14 +65,16 @@ function selectCss(css:string,selection:BeautyShareSelection):string {
   return selection.sound===false?stripSound(css):css;
 }
 /** Only structured parts / explicitly marked CSS blocks can be split reliably.
- * Arbitrary handwritten CSS remains one selectable unit, never guessed apart. */
-export function selectBeautyShareContents(value:unknown,selection:BeautyShareSelection=DEFAULT_SHARE_SELECTION):any {
+ * Arbitrary handwritten CSS remains one selectable unit, never guessed apart.
+ * keepAppWidget：只有套用预设（mergeAppliedTheme）传，判中的 App 自带组件留下；往外带时不传，全去掉。 */
+export function selectBeautyShareContents(value:unknown,selection:BeautyShareSelection=DEFAULT_SHARE_SELECTION,keepAppWidget?:(id:string)=>boolean):any {
   const pack=structuredClone(value) as any;
   const parts=partsOf(pack), embeddedSound=parseWhiteboxSound(parts.css);
   if(pack?.type==='sully_appearance_preset'){
-    // 自定义 App 的桌面条目是本机装了什么，不随预设出去；应用别人的预设时也不认对方带来的（本机自己的由 mergeAppliedTheme 接回）
+    // 自定义 App 的图标条目是本机装了什么，不随预设出去；套用预设时也不认预设里的（本机自己的由 mergeAppliedTheme 接回）。
+    // App 自带的组件往外带时全去；套用时只留本机装着、还登记着的（外来预设在进本机时已经去掉，见 incomingAppearanceTheme）
     if(pack.theme&&typeof pack.theme==='object'){
-      pack.theme=withCleanHomeShortcuts(withoutCustomAppEntries(pack.theme));
+      pack.theme=withCleanHomeShortcuts(keepAppWidget?withoutCustomAppWidgets(withoutCustomAppIcons(pack.theme),keepAppWidget):withoutCustomAppEntries(pack.theme));
       delete pack.theme.chatWhiteboxBackground;
     }
     if(selection.icons===false)delete pack.customIcons;
@@ -114,11 +116,13 @@ export function presetSelectionAnalytics(value:unknown,selection:BeautyShareSele
  * 应用外观预设时算出最终主题：勾选的部分用预设的，取消勾选的部分保留本机现有的。
  * 预设里本来就没有的部分不在勾选项里，照旧跟着预设整份替换。
  * 自制组件模板是本机的模板库，只往里加（同 id 的换成预设里的），应用预设不会删掉本机已有的模板。
+ * keepAppWidget 判断预设里的 App 自带组件还有没有主人（本机装着、还登记着，见 customAppWidgetKeeper），有主人的照预设原样恢复；
+ * 不传时一个都不留。
  */
-export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSelection=DEFAULT_SHARE_SELECTION):any {
+export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSelection=DEFAULT_SHARE_SELECTION,keepAppWidget:(id:string)=>boolean=()=>false):any {
   const off=(key:string)=>selection[key]===false;
   // 应用方向照片默认带上，只有明确取消才去掉
-  const theme=selectBeautyShareContents({type:'sully_appearance_preset',theme:preset},{...selection,photos:!off('photos')}).theme;
+  const theme=selectBeautyShareContents({type:'sully_appearance_preset',theme:preset},{...selection,photos:!off('photos')},keepAppWidget).theme;
   const keep=(field:string)=>{if(local?.[field]===undefined)delete theme[field];else theme[field]=local[field];};
   for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&off(key))keep(field);
   if(off('background'))keep('chatBackgroundStyle');
@@ -144,4 +148,13 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   const templates=new Map<string,any>([...templatesOf(local),...templatesOf(theme)].map(item=>[item.id,item]));
   if(templates.size)theme.launcherCustomWidgets=[...templates.values()];else delete theme.launcherCustomWidgets;
   return theme;
+}
+
+/**
+ * 外来的外观预设（别人分享的、文件导入的、用码领取的、装扮库里装的、投稿更新下来的）进本机时的主题：
+ * 去掉夹带的 App 自带组件，连实例带两个方向的坐标，组件页里的也去，再清理特殊皮肤快捷入口。
+ * 别人的 App 组件在本机没有意义，进门时就去掉，套用时不用再分辨预设是不是自己存的。
+ */
+export function incomingAppearanceTheme(theme:any):any {
+  return withCleanHomeShortcuts(theme&&typeof theme==='object'?withoutCustomAppWidgets(theme):theme);
 }

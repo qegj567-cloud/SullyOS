@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CUSTOM_APP_API_VERSION } from './limits';
-import { validateManifest } from './manifest';
+import { API_VERSION_FEATURES, validateManifest } from './manifest';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { validateCustomWidget } from '../launcherWidgetTemplate';
 
 const validRaw = () => ({
   id: 'com.example.diary',
@@ -8,7 +10,7 @@ const validRaw = () => ({
   version: '1.0.0',
   author: '小明',
   description: '记点小事',
-  api: 1,
+  api: 2,
   permissions: ['characters', 'model'],
   requiredPermissions: ['characters'],
   modelPurposes: [{ id: 'summarize', label: '总结今天的日记', trigger: 'user' }],
@@ -48,6 +50,20 @@ describe('validateManifest', () => {
     expect(errorOf({ ...validRaw(), version: `1.0${String.fromCharCode(0x202e)}` })).toContain('换行');
   });
 
+  it('桌面组件的名字带换行或控制字符', () => {
+    const widget = { id: 'today', sizes: ['2x2'], html: '<p>hi</p>', css: '' };
+    const withName = (name: string) => ({ ...validRaw(), widgets: [{ ...widget, name }] });
+    expect(validateManifest(withName('今天')).ok).toBe(true);
+    // 首尾的空白和换行先 trim 掉（和其他文案一样），夹在中间的才拒
+    for (const name of ['今天\n系统通知', `今天${String.fromCharCode(0x202e)}明天`, '今天\u0007明天', `今天${String.fromCharCode(0x2028)}明天`]) {
+      const error = errorOf(withName(name));
+      expect(error, JSON.stringify(name)).toContain('第 1 个桌面组件（today）');
+      expect(error, JSON.stringify(name)).toContain('换行');
+    }
+    // 过滤只在自定义 App 这一层：主应用自己的模板组件照旧
+    expect(validateCustomWidget({ ...widget, name: '今天\n明天' }).ok).toBe(true);
+  });
+
   it('简介可以换行', () => {
     expect(validateManifest({ ...validRaw(), description: '第一行\n第二行' }).ok).toBe(true);
   });
@@ -63,7 +79,8 @@ describe('validateManifest', () => {
   });
 
   it('api 过高', () => {
-    expect(errorOf({ ...validRaw(), api: CUSTOM_APP_API_VERSION + 1 })).toBe('这个 App 需要更新版本的应用才能安装');
+    expect(CUSTOM_APP_API_VERSION).toBe(2);
+    expect(errorOf({ ...validRaw(), api: 3 })).toBe('这个 App 需要更新版本的应用才能安装');
   });
 
   it.each([0, 1.5, '1', undefined])('api 不是正整数：%s', api => {
@@ -84,10 +101,58 @@ describe('validateManifest', () => {
     expect(errorOf({ ...raw, requiredPermissions: ['network'] })).toContain('"network"');
     expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写进 permissions');
     expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('挑角色');
+    expect(errorOf({ ...raw, permissions: ['calendar.read', 'model'], requiredPermissions: ['calendar.read'] })).toContain('挑角色');
+    const calendar = validateManifest({ ...raw, permissions: [...raw.permissions, 'calendar.read'], requiredPermissions: ['characters', 'calendar.read'] });
+    expect(calendar.ok && calendar.manifest.requiredPermissions).toEqual(['characters', 'calendar.read']);
   });
 
   it('申请了 model 却没登记用途', () => {
-    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条用途');
+    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条调模型的用途');
+  });
+
+  describe('用途的类型和权限', () => {
+    const vision = { id: 'look', label: '看看这张图', trigger: 'user', kind: 'vision' };
+    const speech = { id: 'read', label: '读出来', trigger: 'user', kind: 'speech' };
+
+    it('不写 kind 或写 chat 都是对话，校验后都不带这个字段：旧包的校验结果不变', () => {
+      const chat = validateManifest({ ...validRaw(), modelPurposes: [{ ...validRaw().modelPurposes[0], kind: 'chat' }] });
+      expect(chat).toEqual({ ok: true, manifest: validRaw() });
+    });
+
+    it('识图、语音合成的用途带着 kind 原样通过', () => {
+      const result = validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'vision', 'speech'], modelPurposes: [...validRaw().modelPurposes, vision, speech] });
+      expect(result.ok && result.manifest.modelPurposes).toEqual([...validRaw().modelPurposes, vision, speech]);
+    });
+
+    it('认不出的 kind 不收', () => {
+      expect(errorOf({ ...validRaw(), modelPurposes: [{ ...validRaw().modelPurposes[0], kind: 'music' }] })).toContain('kind');
+    });
+
+    it('登记了哪种用途就要申请对应的权限，反过来也一样', () => {
+      // 有识图用途没申请 vision
+      expect(errorOf({ ...validRaw(), modelPurposes: [...validRaw().modelPurposes, vision] })).toContain('vision');
+      // 申请了 speech 没有语音合成用途
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'speech'] })).toContain('speech');
+      // 只有识图用途、没有对话用途时，申请 model 不行，只申请 vision 可以
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'vision'], modelPurposes: [vision] })).toContain('model');
+      expect(validateManifest({ ...validRaw(), permissions: ['characters', 'vision'], modelPurposes: [vision] }).ok).toBe(true);
+    });
+
+    it('vision、speech、images.pick 不能标成必需', () => {
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'vision'], requiredPermissions: ['vision'], modelPurposes: [vision] })).toContain('必需');
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'speech'], requiredPermissions: ['speech'], modelPurposes: [speech] })).toContain('必需');
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'], requiredPermissions: ['images.pick'] })).toContain('必需');
+    });
+
+    it('images.pick 不需要登记任何东西', () => {
+      expect(validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'] }).ok).toBe(true);
+    });
+
+    it('audio 是声明式的：申请了原样留在权限里，不用登记别的，不能标成必需', () => {
+      const result = validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'audio'] });
+      expect(result.ok && result.manifest.permissions).toEqual(['characters', 'model', 'audio']);
+      expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'audio'], requiredPermissions: ['audio'] })).toContain('必需');
+    });
   });
 
   it('登记了用途却没申请 model', () => {
@@ -118,7 +183,8 @@ describe('validateManifest', () => {
 describe('写入入口和图片地址', () => {
   const writeRaw = (extra: Record<string, unknown> = {}) => ({
     ...validRaw(),
-    permissions: ['characters', 'model', 'write'],
+    // memory.palace 入口要同时申请读取记忆
+    permissions: ['characters', 'memory.recall', 'model', 'write'],
     writePurposes: [
       { id: 'send', label: '发一句', target: 'chat.text', as: 'user', trigger: 'user' },
       { id: 'save', label: '存进记忆', target: 'memory.daily', trigger: 'auto' },
@@ -139,19 +205,41 @@ describe('写入入口和图片地址', () => {
     expect(errorOf(writeRaw({ requiredPermissions: ['write'] }))).toContain('不能标成必需');
   });
 
-  it('target 只能是八个固定值；私聊必须写 as，别的目标不能写', () => {
+  it('target 只能是十个固定值；私聊必须写 as，别的目标不能写', () => {
     const one = (purpose: Record<string, unknown>) => writeRaw({ writePurposes: [{ id: 'a', label: '入口', trigger: 'user', ...purpose }] });
     for (const target of ['chat.text', 'chat.html']) {
       expect(errorOf(one({ target }))).toContain('as');
       expect(errorOf(one({ target, as: 'assistant' }))).toContain('as');
       expect(validateManifest(one({ target, as: 'character' })).ok).toBe(true);
     }
-    for (const target of ['worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+    for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
       expect(validateManifest(one({ target })).ok).toBe(true);
       expect(errorOf(one({ target, as: 'user' }))).toContain('不能写 as');
     }
-    expect(errorOf(one({ target: 'memory.palace' }))).toContain('target');
+    expect(errorOf(one({ target: 'memory.node' }))).toContain('target');
     expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
+  });
+
+  it('登记了 memory.palace 入口就要同时申请 memory.recall', () => {
+    const palace = { writePurposes: [{ id: 'a', label: '存进宫殿', target: 'memory.palace', trigger: 'user' }] };
+    const error = errorOf(writeRaw({ ...palace, permissions: ['characters', 'model', 'write'] }));
+    expect(error).toContain('memory.recall');
+    expect(error).toContain('memory.palace');
+    expect(validateManifest(writeRaw(palace)).ok).toBe(true);
+  });
+
+  it('openButton：只有私聊的两种目标能写 true；写 false 或不写都不带这个字段', () => {
+    const one = (purpose: Record<string, unknown>) => writeRaw({ writePurposes: [{ id: 'a', label: '入口', trigger: 'user', ...purpose }] });
+    for (const target of ['chat.text', 'chat.html']) {
+      const result = validateManifest(one({ target, as: 'character', openButton: true }));
+      expect(result.ok && result.manifest.writePurposes![0]).toEqual({ id: 'a', label: '入口', target, as: 'character', trigger: 'user', openButton: true });
+      const off = validateManifest(one({ target, as: 'character', openButton: false }));
+      expect(off.ok && 'openButton' in off.manifest.writePurposes![0]).toBe(false);
+    }
+    for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
+      expect(errorOf(one({ target, openButton: true }))).toContain('不能写 openButton');
+    }
+    expect(errorOf(one({ target: 'chat.text', as: 'user', openButton: 'yes' }))).toContain('openButton');
   });
 
   it('id、label 的规矩同调模型的用途，最多 10 个入口', () => {
@@ -180,5 +268,107 @@ describe('写入入口和图片地址', () => {
     expect(validateManifest(html(many.slice(0, 16))).ok).toBe(true);
     expect(errorOf(html(many))).toContain('16');
     expect(errorOf(html('https://example.com'))).toContain('列表');
+  });
+});
+
+describe('接口版本：从版本 2 起才有的东西', () => {
+  // 版本 1 的全部权限和写入目标，定死在这里。之后新加的权限、目标没登记进 API_VERSION_FEATURES 的话，下面会挂。
+  const V1_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'];
+  const V1_WRITE_TARGETS = ['chat.text', 'chat.html', 'worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post'];
+  const base = { id: 'com.example.new', name: '小明的新玩意', version: '1.0.0', author: '小明', description: '', permissions: [] as string[] };
+  // 用到某一项新权限的最小合规包（另需登记的东西一起带上）
+  const permissionUse: Record<string, Record<string, unknown>> = {
+    'calendar.read': { permissions: ['calendar.read'] },
+    vision: { permissions: ['vision'], modelPurposes: [{ id: 'look', label: '看图', trigger: 'user', kind: 'vision' }] },
+    speech: { permissions: ['speech'], modelPurposes: [{ id: 'read', label: '朗读', trigger: 'user', kind: 'speech' }] },
+    'images.pick': { permissions: ['images.pick'] },
+    audio: { permissions: ['audio'] },
+  };
+  const targetUse = (target: string) => ({
+    permissions: target === 'memory.palace' ? ['memory.recall', 'write'] : ['write'],
+    writePurposes: [{ id: 'w', label: '写', target, trigger: 'user' }],
+  });
+  // 登记表里每个字段各一个用例
+  const fieldUse: Record<string, Record<string, unknown>> = {
+    'modelPurposes 的 kind': permissionUse.vision,
+    'writePurposes 的 openButton': { permissions: ['write'], writePurposes: [{ id: 'w', label: '写', target: 'chat.text', as: 'character', trigger: 'user', openButton: true }] },
+    widgets: { widgets: [{ id: 'today', name: '今天', sizes: ['2x2'], html: '<p>{{app.mood}}</p>', css: '', slots: { mood: '还没记' } }] },
+  };
+
+  const cases: [string, Record<string, unknown>][] = [
+    ...CUSTOM_APP_PERMISSIONS.filter((permission) => !V1_PERMISSIONS.includes(permission)).map((permission): [string, Record<string, unknown>] => [`权限 ${permission}`, permissionUse[permission]]),
+    ...CUSTOM_APP_WRITE_TARGETS.filter((target) => !V1_WRITE_TARGETS.includes(target)).map((target): [string, Record<string, unknown>] => [`写入目标 ${target}`, targetUse(target)]),
+    ...API_VERSION_FEATURES.fields.map((field): [string, Record<string, unknown>] => [field.name, fieldUse[field.name]]),
+  ];
+
+  it('新权限、新目标都登记了版本 2，登记表里的每一项都有用例', () => {
+    expect(cases.length).toBeGreaterThan(0);
+    for (const [name, use] of cases) expect(use, name).toBeDefined();
+    for (const permission of CUSTOM_APP_PERMISSIONS) expect(API_VERSION_FEATURES.permissions[permission], permission).toBe(V1_PERMISSIONS.includes(permission) ? undefined : 2);
+    for (const target of CUSTOM_APP_WRITE_TARGETS) expect(API_VERSION_FEATURES.writeTargets[target], target).toBe(V1_WRITE_TARGETS.includes(target) ? undefined : 2);
+  });
+
+  it.each(cases)('api: 1 用了%s就拒，写 2 通过', (name, use) => {
+    expect(validateManifest({ ...base, ...use, api: 2 }).ok).toBe(true);
+    const error = errorOf({ ...base, ...use, api: 1 });
+    expect(error).toContain('api');
+    expect(error).toContain('写成 2');
+    expect(error).toContain(name);
+  });
+
+  it('api: 1 只用版本 1 的东西照常通过，结果和以前一样；写成默认值的新字段不算用到', () => {
+    const old = {
+      ...base, api: 1, permissions: [...V1_PERMISSIONS], requiredPermissions: ['characters'],
+      modelPurposes: [{ id: 'sum', label: '总结', trigger: 'user' }],
+      writePurposes: V1_WRITE_TARGETS.map((target, index) => ({ id: `w${index}`, label: '写', target, trigger: 'user', ...(target.startsWith('chat.') ? { as: 'user' } : {}) })),
+    };
+    expect(validateManifest(old)).toEqual({ ok: true, manifest: old });
+    const withDefaults = {
+      ...old,
+      modelPurposes: [{ ...old.modelPurposes[0], kind: 'chat' }],
+      writePurposes: old.writePurposes.map((purpose) => ({ ...purpose, openButton: false })),
+      widgets: [],
+    };
+    expect(validateManifest(withDefaults)).toEqual({ ok: true, manifest: old });
+  });
+
+  it('api: 1 里同名的杂字段照版本 1 当表外字段丢掉，不报错；api: 2 照新规则拒', () => {
+    const old = {
+      ...base, api: 1, permissions: ['model', 'write'],
+      modelPurposes: [{ id: 'sum', label: '总结', trigger: 'user' }],
+      writePurposes: [
+        { id: 'w0', label: '写', target: 'chat.text', as: 'user', trigger: 'user' },
+        { id: 'w1', label: '写', target: 'memory.daily', trigger: 'user' },
+      ],
+    };
+    const expected = validateManifest(old);
+    expect(expected.ok).toBe(true);
+    const junk: [unknown, unknown][] = [['text', 'yes'], [1, 1], [null, 'true'], [{}, []], [['vision'], 0], ['VISION', false]];
+    const widgetJunk: unknown[] = [{}, 'x', 1, null, [{}], [{ id: 'today' }], [{ id: 'a', name: '换\n行', sizes: ['2x2'], html: '<p>hi</p>', css: '' }]];
+    junk.forEach(([kind, openButton], index) => {
+      const dirty = {
+        ...old,
+        modelPurposes: [{ ...old.modelPurposes[0], kind }],
+        // 非私聊目标上写 true 也不是版本 2 的合法值
+        writePurposes: [{ ...old.writePurposes[0], openButton }, { ...old.writePurposes[1], openButton: true }],
+        widgets: widgetJunk[index],
+      };
+      expect(validateManifest(dirty), JSON.stringify(dirty)).toEqual(expected);
+    });
+    // 合法的新值照样要求写 2
+    expect(errorOf({ ...old, permissions: ['vision', 'write'], modelPurposes: [{ ...old.modelPurposes[0], kind: 'vision' }] })).toContain('写成 2');
+    expect(errorOf({ ...old, writePurposes: [{ ...old.writePurposes[0], openButton: true }] })).toContain('写成 2');
+    expect(errorOf({ ...old, ...fieldUse.widgets })).toContain('写成 2');
+    // api: 2 照新规则严格校验
+    const strict = { ...old, api: 2 };
+    expect(errorOf({ ...strict, modelPurposes: [{ ...old.modelPurposes[0], kind: 'text' }] })).toContain('kind');
+    expect(errorOf({ ...strict, writePurposes: [{ ...old.writePurposes[0], openButton: 'yes' }] })).toContain('openButton');
+    expect(errorOf({ ...strict, writePurposes: [{ ...old.writePurposes[1], openButton: true }] })).toContain('openButton');
+    expect(errorOf({ ...strict, widgets: {} })).toContain('widgets');
+  });
+
+  it('报错里列出用到的每一样', () => {
+    const error = errorOf({ ...base, api: 1, ...permissionUse.vision, permissions: ['vision', 'audio'], ...fieldUse.widgets });
+    for (const name of ['权限 vision', '权限 audio', 'modelPurposes 的 kind', 'widgets']) expect(error).toContain(name);
   });
 });

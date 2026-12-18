@@ -119,6 +119,14 @@ describe('内置种类表', () => {
     });
 });
 
+describe('自定义 App 的组件', () => {
+    it('第二个参数传进来的种类并进表里，不传就没有', () => {
+        const appWidget = { kind: 'capp:demo.ledger:today', name: '今日', app: 'capp:demo.ledger', description: '自定义 App', sizes: [{ w: 2, h: 2 }] };
+        expect(launcherWidgetKinds({}, { [appWidget.kind]: appWidget })[appWidget.kind]).toBe(appWidget);
+        expect(launcherWidgetKinds({})[appWidget.kind]).toBeUndefined();
+    });
+});
+
 describe('自带模板', () => {
     const good = { id: 'abc', name: '便签', sizes: ['2x2', '9x9', '1x1', 'nope'], html: '<b>{{char.name}}</b>', css: 'b{}' };
 

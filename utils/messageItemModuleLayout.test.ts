@@ -80,7 +80,7 @@ describe('MessageItem module layout', () => {
         expect(markup).toContain(align === 'center' ? 'sully-chat-message-ai justify-center' : 'sully-chat-message-ai justify-start');
         expect(markup).toContain(align === 'center' ? 'w-fit max-w-full mx-auto sully-html-wrap' : 'max-w-[72%] ml-12 sully-html-wrap');
         expect(markup).toContain('w-[280px] max-w-full');
-        expect(markup).toContain('block w-full min-h-[120px]');
+        expect(markup).toContain('block w-full min-h-[60px]');
         expect(markup).toContain('sully-html-source-bar');
         expect(markup).toContain('sully-html-source-toggle');
         expect(markup).toContain('aria-expanded="false"');

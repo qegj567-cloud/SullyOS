@@ -609,6 +609,38 @@ describe('宿主接口', () => {
   });
 });
 
+describe('流式调模型', () => {
+  it('片段经运行库交给 onText，对不上编号的丢掉，最后照旧拿到完整的 text', async () => {
+    const app = launch(`
+      const out = document.createElement('p');
+      out.id = 'out';
+      document.body.appendChild(out);
+      sully.model.generate({ purpose: 'ask', prompt: 'hi' }, { onText(delta) { out.textContent += delta; } }).then(({ text }) => {
+        const done = document.createElement('p');
+        done.id = 'done';
+        done.textContent = text;
+        document.body.appendChild(done);
+      });
+    `);
+    await app.settle();
+    const call = app.side.find((message) => message.t === 'call')!;
+    expect(call.args).toEqual([{ purpose: 'ask', prompt: 'hi' }, { stream: true }]);
+
+    app.reply({ t: 'part', n: call.n, value: '小明' });
+    app.reply({ t: 'part', n: call.n + 1, value: '别人的' });
+    app.reply({ t: 'part', n: call.n, value: '你好' });
+    await app.settle();
+    expect(byId(app, 'out').textContent).toBe('小明你好');
+
+    app.reply({ t: 'ret', n: call.n, ok: true, value: { text: '小明你好' } });
+    app.reply({ t: 'part', n: call.n, value: '迟到的' });
+    await app.settle();
+    expect(byId(app, 'done').textContent).toBe('小明你好');
+    expect(byId(app, 'out').textContent).toBe('小明你好');
+    expect(app.workerErrors).toEqual([]);
+  });
+});
+
 // ---- 开发文档（devGuide.ts）里「可以用 / 不要用」的依据：每一条都在这套真实链路里跑过 ----
 describe('写 App 时能用的页面接口', () => {
   it('查找、增删改、属性和样式的写法都生效，画出来的页面和预期一致', async () => {

@@ -3,21 +3,18 @@
 import { validateManifest } from './manifest';
 import {
   MEMORY_RECALL_PER_DAY_STEPS,
-  MODEL_AUTO_PER_DAY_STEPS,
-  MODEL_USER_PER_DAY_STEPS,
-  MODEL_USER_PER_MINUTE_STEPS,
+  MODEL_KIND_LIMITS,
   WRITE_AUTO_PER_DAY_STEPS,
   clampCustomAppQuota,
 } from './limits';
 import type { CustomAppGrants, CustomAppModelLimits, CustomAppWriteEffect, InstalledCustomApp } from './types';
 
-const LIMIT_STEPS: Record<keyof CustomAppModelLimits, number[]> = {
-  autoPerDay: MODEL_AUTO_PER_DAY_STEPS,
-  userPerDay: MODEL_USER_PER_DAY_STEPS,
-  userPerMinute: MODEL_USER_PER_MINUTE_STEPS,
-  recallPerDay: MEMORY_RECALL_PER_DAY_STEPS,
-  autoWritePerDay: WRITE_AUTO_PER_DAY_STEPS,
-};
+/** 每个上限的档位：对话、识图、语音合成各三个，加上召回记忆和自动写入的每日上限。 */
+const LIMIT_STEPS = Object.fromEntries([
+  ...Object.values(MODEL_KIND_LIMITS).flatMap((limits) => Object.values(limits).map(({ field, steps }) => [field, steps])),
+  ['recallPerDay', MEMORY_RECALL_PER_DAY_STEPS],
+  ['autoWritePerDay', WRITE_AUTO_PER_DAY_STEPS],
+]) as Record<keyof CustomAppModelLimits, number[]>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -33,11 +30,11 @@ function clampModelLimits(raw: Record<string, unknown>): CustomAppModelLimits {
 
 /**
  * 只留认得的字段：名单只收文字数组，用户资料只收布尔值。
- * 调模型的逐次询问只能在应用管理里关、写入的不再询问只能在确认框里勾，备份里的这两项证明不了是本机用户给的，不带过来。
+ * 调模型的逐次询问只能在应用管理里关、写入的不再询问和识图、语音合成的不再提醒只能在确认框里点，备份里的这几项证明不了是本机用户给的，不带过来。
  */
 function cleanGrants(raw: Record<string, unknown>): CustomAppGrants {
   const grants: CustomAppGrants = {};
-  for (const key of ['characters', 'chatRead', 'memoryRecall'] as const) {
+  for (const key of ['characters', 'chatRead', 'memoryRecall', 'calendarRead'] as const) {
     const list = raw[key];
     if (Array.isArray(list)) grants[key] = list.filter((item): item is string => typeof item === 'string');
   }
@@ -80,13 +77,13 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
 
 /**
  * 媒体包给本机已装的 App 补图标。图标算在包的指纹里：包里的图标（packageIcon ?? icon）变了，存着的指纹和核对结果都不作数，
- * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」跟着作废；没变的（补的是自己那张图）原样留着。
+ * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」和识图、语音合成的「不再提醒」跟着作废；没变的（补的是自己那张图）原样留着。
  */
 export function mergeRestoredCustomAppIcon(existing: InstalledCustomApp, media: { icon: string; packageIcon?: unknown }): InstalledCustomApp {
   const next: InstalledCustomApp = { ...existing, icon: media.icon, ...(typeof media.packageIcon === 'string' ? { packageIcon: media.packageIcon } : {}) };
   if ((next.packageIcon ?? next.icon) === (existing.packageIcon ?? existing.icon)) return next;
   const { fingerprint: _stale, grants, ...rest } = next;
-  const { writeNoAsk: _dropped, ...keptGrants } = grants ?? {};
+  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...keptGrants } = grants ?? {};
   return { ...rest, source: 'file', ...(grants ? { grants: keptGrants } : {}) };
 }
 
@@ -109,6 +106,8 @@ export const MIGRATED_EFFECT_IDS: Record<string, (id: string, reference: Referen
   message: (id) => id,
   worldbook: (id, reference) => reference(id),
   memory: remapPair,
+  // 记忆宫殿节点迁入时换新编号
+  memory_node: (id, reference) => reference(id),
   bank_transaction: (id, reference) => reference(id),
   life_record: (id, reference) => reference(id),
   anniversary: (id, reference) => reference(id),

@@ -75,9 +75,12 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
   - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本只能运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
   - 带敏感内容标签的版本：本机记成未审（`reviewSourceOf`），安装和运行因此走上面两道闸，拦下时的文案换成「此应用包含敏感内容，仅支持网页版与安卓版」；链接安装在下载之前就拦（`installLink.ts`）；浏览页滤掉带标条目（`CustomAppCatalog.tsx`）。
   - 桌面只画过审的 App 的图标，没过审的格子按「数据往返无损」原样写回。
+  - 「能不能打开」是同一道判断 `canOpenCustomApp`（`utils/customApps/installed.ts`）：停用的打不开，iOS 包里没过审（含带敏感内容标签）的也打不开。除了桌面图标和运行页，它还管着：私聊里 App 消息下的「打开」按钮不画（`customAppOpenButton`）；已经在桌面上的这个 App 的组件原位显示「应用不可用」占位（停用的显示「应用已停用」，`customAppWidgetState`）；整理模式的组件库不列它的组件（`customAppWidgetKinds` 的 `openable`）；应用管理里它的「打开」不可用。
   - 制作器：协同工作不列「App 制作」，备份恢复来的这类作品只能预览，安装按钮被校验报错挡住；`openAppManagerToInstall` 一开头就返回。
 
   从网页版备份恢复来的没过审的 App 和它们的数据照常留在库里、照常进出备份，导回网页版照常可用。`utils/customAppsPackageGate.test.ts` 钉住。
+
+  过审的 App 在 iOS 包里接口和网页版一样，选取图片、识图、语音合成和播放声音照常可用，没有另加的闸。选图弹窗里的「选择图片」拉起 WKWebView 的文件输入框，从相册选图走系统选择器、不申请读相册；网页容器设了播放不需要用户点按，声音不靠打开 App 时的静音解锁；iPhone 上网页改不了 `<audio>` 的音量，`volume` 不起作用。细节见 [`custom-apps.md`](./custom-apps.md)「平台」。
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。
 

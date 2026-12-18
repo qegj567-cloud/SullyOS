@@ -1,5 +1,8 @@
 import {expect,it} from 'vitest';
-import {beautyShareContents,mergeAppliedTheme,presetSelectionAnalytics,selectBeautyShareContents} from './beautyShareContents';
+import fs from 'node:fs';
+import path from 'node:path';
+import {beautyShareContents,incomingAppearanceTheme,mergeAppliedTheme,presetSelectionAnalytics,selectBeautyShareContents} from './beautyShareContents';
+import {customAppWidgetKeeper} from './customApps/widgets';
 const pack={type:'sully_appearance_preset',version:1,name:'作品',theme:{wallpaper:'image',chatSound:{src:'personal-sound'},chatDefaultBubbleStyle:'b1',chatChromeCustomCss:'/* @sully-sound {"src":"personal"} */ .header{color:red} /* @sully-sound {"src":"second"} */'},chatThemes:[{id:'b1',name:'蓝'},{id:'b2',name:'粉'}]};
 it('keeps all supported contents by default and exposes what will be shared',()=>{
  expect(selectBeautyShareContents(pack)).toEqual(pack);expect(beautyShareContents(pack).map(x=>x.key)).toEqual(['theme','desktop','css','layout','bubbles','sound']);
@@ -163,9 +166,13 @@ it('keeps unticked chat parts from the local theme, splitting marked CSS blocks'
  const embedded={...local(),chatSound:undefined,chatChromeCustomCss:'/* @sully-sound {"src":"local-embedded"} */ .header{}'};
  expect(mergeAppliedTheme(preset,embedded,{sound:false}).chatSound.src).toBe('local-embedded');
 });
-// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」）：分享出去不带，应用别人的预设不丢自己的
+// 自定义 App 的桌面条目（docs/custom-apps.md「桌面图标」「桌面组件」）：分享出去不带，应用别人的预设不丢自己的图标。
+// App 自带的组件（widget:capp:…）连实例带坐标都不带出去，组件页里的也一样
+const appWidget='widget:capp:diary:today#k1';
 const withCustomApps=()=>({...desktopTheme(),
- launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0}]}},
+ launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:'capp:diary',page:0,col:1,row:0},{id:appWidget,page:0,col:0,row:1}]},landscape:{items:[{id:'capp:diary',page:0,col:7,row:0},{id:appWidget,page:0,col:0,row:1}]}},
+ launcherWidgetInstances:{...desktopTheme().launcherWidgetInstances,[appWidget]:{}},
+ homeWidgetPage:{launcherWidgetInstances:{[appWidget]:{}},launcherLayouts:{portrait:{items:[{id:appWidget,page:0,col:0,row:0}]}}},
  launcherAppOrder:['chat','capp:diary'],launcherDockOrder:['chat','capp:diary']});
 it('never ships custom app entries, whatever is ticked',()=>{
  const value={type:'sully_appearance_preset',version:1,name:'桌面',theme:withCustomApps()};
@@ -184,6 +191,49 @@ it('keeps the local custom app entries when applying a preset that replaces the 
  expect(JSON.stringify(applied)).not.toContain('capp:theirs');
  // 不换桌面时本机的布局整份留着
  expect(mergeAppliedTheme(preset,withCustomApps(),{desktop:false}).launcherLayouts).toEqual(withCustomApps().launcherLayouts);
+});
+// App 自带的组件：套用预设就照预设盖掉桌面，自己存的预设套回来 App 组件还在；没主人的（App 卸载了、不再登记）不带回来
+const appWidgetOf=(app:string,widget:string,suffix:string)=>`widget:capp:${app}:${widget}#${suffix}`;
+const mine=appWidgetOf('diary','today','k1'), gone=appWidgetOf('removed.app','today','k2'), dropped=appWidgetOf('diary','old','k3');
+const savedPreset=()=>({...desktopTheme(),
+ launcherLayouts:{portrait:{items:[{id:'chat',page:0,col:0,row:0},{id:mine,page:1,col:0,row:2,w:4,h:2},{id:gone,page:0,col:0,row:1},{id:dropped,page:0,col:2,row:1}]},landscape:{items:[{id:mine,page:0,col:4,row:0}]}},
+ launcherWidgetInstances:{...desktopTheme().launcherWidgetInstances,[mine]:{},[gone]:{},[dropped]:{}},
+ homeWidgetPage:{launcherWidgetInstances:{[mine]:{},[gone]:{}},launcherLayouts:{portrait:{items:[{id:mine,page:0,col:0,row:0},{id:gone,page:0,col:2,row:0}]}}}});
+const installed=customAppWidgetKeeper([{id:'diary',widgets:[{id:'today'}]}]);
+it('applying a saved preset brings back its app widgets where the preset put them, dropping the ownerless ones',()=>{
+ const applied=mergeAppliedTheme(savedPreset(),{},{},installed);
+ expect(applied.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0},{id:mine,page:1,col:0,row:2,w:4,h:2}]);
+ expect(applied.launcherLayouts.landscape.items).toEqual([{id:mine,page:0,col:4,row:0}]);
+ expect(Object.keys(applied.launcherWidgetInstances)).toContain(mine);
+ expect(JSON.stringify(applied)).not.toContain('removed.app');
+ expect(JSON.stringify(applied)).not.toContain(':old#');
+ expect(applied.homeWidgetPage.launcherWidgetInstances).toEqual({[mine]:{}});
+ expect(applied.homeWidgetPage.launcherLayouts.portrait.items).toEqual([{id:mine,page:0,col:0,row:0}]);
+ // 不告诉它谁有主人时一个都不留
+ expect(JSON.stringify(mergeAppliedTheme(savedPreset(),{}))).not.toContain('widget:capp:');
+});
+it('drops app widgets from presets that come in from outside, before they are stored',()=>{
+ const incoming=incomingAppearanceTheme(savedPreset());
+ expect(JSON.stringify(incoming)).not.toContain('widget:capp:');
+ expect(incoming.launcherLayouts.portrait.items).toEqual([{id:'chat',page:0,col:0,row:0}]);
+ expect(incoming.launcherWidgetInstances).toEqual(desktopTheme().launcherWidgetInstances);
+ expect(incoming.launcherCustomWidgets).toEqual(desktopTheme().launcherCustomWidgets);
+ // 导出、分享照旧全去
+ expect(JSON.stringify(selectBeautyShareContents({type:'sully_appearance_preset',theme:savedPreset()}))).not.toContain('widget:capp:');
+});
+it('every way a preset comes in from outside goes through incomingAppearanceTheme; applying keeps owned app widgets',()=>{
+ const read=(file:string)=>fs.readFileSync(path.resolve(process.cwd(),file),'utf8');
+ const os=read('context/OSContext.tsx');
+ const body=(start:string,end:string)=>os.slice(os.indexOf(start),os.indexOf(end,os.indexOf(start)));
+ // 文件导入、用码领取、装扮库、PNG 卡片都走 importAppearancePreset；投稿更新走 replaceAppearancePreset
+ expect(body('const importAppearancePreset = ','addToast(`已导入预设')).toContain('incomingAppearanceTheme(raw.theme)');
+ expect(body('const replaceAppearancePreset = ','setAppearancePresets(')).toContain('incomingAppearanceTheme(');
+ expect(body('const applyAppearancePreset = ','const sanitizedPresetTheme')).toContain('mergeAppliedTheme(source.theme, theme, selection, keepAppWidget)');
+ // 外观页和美化频道的导入入口都直接交给 importAppearancePreset，只有「用当前桌面另存」标成本机自己的
+ const channel=read('components/appearance/BeautyShareChannel.tsx');
+ expect(channel.match(/,own\)/g)!.length).toBe(2);
+ expect(channel).toContain('const own={keepAppWidgets:desktopEdit.useCurrent};');
+ for(const file of ['apps/Appearance.tsx','components/chat/ChatAppearanceWardrobe.tsx','components/date/MeetingAppearanceControl.tsx','features/collaboration/CollaborationBeautyLibrary.tsx','components/chat/LegacyBubbleMakerEntry.tsx'])expect(read(file)).not.toContain('keepAppWidgets');
 });
 it('reports only fixed labels about the selection, never preset contents',()=>{
  const value=desktopPack();
