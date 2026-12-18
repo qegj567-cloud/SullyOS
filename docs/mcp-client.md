@@ -63,7 +63,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
   会把调用写成正文文字（`ask_question("SullyOS")` / `ask_question: SullyOS`），
   `extractTextFakedMcpCalls` 只认已启用服务器的真实工具名（暴露名/原名都认，
   括号/JSON/kwargs/冒号行四种形态），系统代为执行后把结果喂回去让角色重说，
-  `executedSig` 防复读重执行。**所以不要求模型支持 function calling**，支持的
+  `lastExecutedSig` 防复读重执行。**所以不要求模型支持 function calling**，支持的
   走第一层（更稳），不支持的落第二层。
 - **流式 tool_calls 必须重组**。`safeApi.ts` 的 `parseSseToCompletion` 会把
   `delta.tool_calls` 分片按 index 分组、arguments 逐片拼接——改这里时别弄丢，

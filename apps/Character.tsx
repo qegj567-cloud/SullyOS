@@ -1986,8 +1986,8 @@ ${isInitialGeneration ? `
            </div>
        )}
        
-       {/* QQ捏人工坊：直接写库（sprites / vrState / specialMomentRecords / chibiStudio），
-           关闭时把最新角色数据拉回 formData——否则后续编辑会用旧副本 auto-save 盖掉工坊成果 */}
+       {/* QQ捏人工坊：经 updateCharacter 写 sprites / vrState / specialMomentRecords / chibiStudio，
+           详情页的 formData 直接取自角色列表，关闭后自然是最新数据 */}
        {showChibiStudio && formData && (
            <ChibiStudio
                charId={formData.id}
