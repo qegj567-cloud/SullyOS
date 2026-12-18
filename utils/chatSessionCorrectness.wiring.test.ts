@@ -116,6 +116,23 @@ describe('私聊 / 群聊会话归属与连点', () => {
         expect(recovery).toContain("addToast('发送失败，请重试', 'error')");
     });
 
+    it('私聊发送输入框的字在第一个 await 之前同步占位，写库落定就放开', () => {
+        // 输入框的字取自闭包，同一任务里连点两下发送都会读到同一段字；占位挡住第二下。
+        const send = between(chat, 'const sendText = async', 'const handleSendText = async');
+        const firstAwait = send.indexOf('await ');
+        const check = send.indexOf('if (fromInput && sendInputLockRef.current) return;');
+        const lock = send.indexOf('sendInputLockRef.current = true');
+        expect(check).toBeGreaterThanOrEqual(0);
+        expect(lock).toBeGreaterThan(check);
+        expect(firstAwait).toBeGreaterThan(lock);
+        // 放开放在写库的 finally 里：失败还回输入后能重发，也不拖到后面抓链接卡片的网络请求
+        const save = send.indexOf('savedUserMsgId = await DB.saveMessage(msgPayload');
+        const release = between(send, '} finally {', '}');
+        expect(send.indexOf('} finally {')).toBeGreaterThan(save);
+        expect(release).toContain('if (fromInput) sendInputLockRef.current = false;');
+        expect(send.indexOf('sendInputLockRef.current = false')).toBeLessThan(send.indexOf("decideLinkCard('xhsCards')"));
+    });
+
     it('私聊「开始归档」在第一个 await 之前同步占位', () => {
         const archive = between(chat, 'const handleFullArchive = async', 'const runFullArchive = async');
         const lock = archive.indexOf('fullArchiveLockRef.current = true');

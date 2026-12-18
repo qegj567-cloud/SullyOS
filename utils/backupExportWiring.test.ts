@@ -423,7 +423,11 @@ describe('local export', () => {
     it('does not record a cancelled save or a failed save', async () => {
         share.mockResolvedValue('cancelled');
         await exportFull();
-        expect(context.addToast).toHaveBeenCalledWith('备份保存中断', 'info');
+        // 取消后导出弹窗不能还显示成功的样子；同一次中断只在弹窗里说一次，不再另弹提示条
+        expect(document.body.textContent).toContain('备份保存中断');
+        expect(document.body.textContent).not.toContain('备份文件已生成');
+        expect(Array.from(document.querySelectorAll('a')).some(node => node.textContent?.includes('点击手动下载'))).toBe(true);
+        expect(context.addToast).not.toHaveBeenCalledWith('备份保存中断', 'info');
         share.mockRejectedValue(new Error('无法拉起系统文件分享'));
         await act(async () => exportButton().click());
         await confirmExport();
@@ -443,6 +447,9 @@ describe('local export', () => {
         await act(async () => exportButton().click());
         await confirmExport();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
+        // 上一次取消留下的未保存样子不能带到这次成功的弹窗上
+        expect(document.body.textContent).toContain('备份文件已生成');
+        expect(document.body.textContent).not.toContain('备份保存中断');
         await clickManualDownload();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
     });
