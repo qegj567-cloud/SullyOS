@@ -284,10 +284,15 @@ const requestResult = <T,>(request: IDBRequest<T>) => new Promise<T>((resolve, r
     request.onerror = () => reject(request.error);
 });
 
-/** 写事务提交后才 resolve：只等请求成功的话，调用方紧接着读可能还读到旧值，事务中止也发现不了。 */
+/**
+ * 写事务提交后才 resolve：只等请求成功的话，调用方紧接着读可能还读到旧值，事务中止也发现不了。
+ * DB 里的写函数都要等提交（配额不足时 iOS 会中止事务，不等就成了「界面说已保存、库里没有」），
+ * dbWriteDurability.test.ts 有源码守卫。
+ */
 const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    // 事务中止时，还没完成的请求先冒泡一个 error 事件，这时 tx.error 可能还是 null，取请求自己的错误
+    tx.onerror = (event) => reject(tx.error || (event.target as IDBRequest | null)?.error || new Error(`${label} failed`));
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
 
@@ -1614,12 +1619,12 @@ export const DB = {
             if (data) {
                 (data as any).metadata = updater((data as any).metadata);
                 store.put(data);
-                resolve();
             } else {
                 reject(new Error('Message not found'));
             }
         };
         req.onerror = () => reject(req.error);
+        transactionDone(transaction, 'updateMessageMetadata').then(resolve, reject);
     });
   },
 
@@ -1738,12 +1743,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GROUPS, 'readwrite');
       transaction.objectStore(STORE_GROUPS).put(group);
+      return transactionDone(transaction, 'saveGroup');
   },
 
   deleteGroup: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GROUPS, 'readwrite');
       transaction.objectStore(STORE_GROUPS).delete(id);
+      return transactionDone(transaction, 'deleteGroup');
   },
 
   getGroupMessages: async (groupId: string): Promise<Message[]> => {
@@ -1800,12 +1807,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).put(post);
+      return transactionDone(transaction, 'saveSocialPost');
   },
 
   deleteSocialPost: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).delete(id);
+      return transactionDone(transaction, 'deleteSocialPost');
   },
 
   /** 一个事务删一批帖子（Spark 帖子保留清理用），评论在帖子行里，跟着一起删。 */
@@ -1826,6 +1835,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).clear();
+      return transactionDone(transaction, 'clearSocialPosts');
   },
 
   getEmojis: async (): Promise<Emoji[]> => {
@@ -1856,6 +1866,7 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_EMOJIS, 'readwrite');
     transaction.objectStore(STORE_EMOJIS).delete(name);
+    return transactionDone(transaction, 'deleteEmoji');
   },
 
   // A scan may be older than a re-import or a move in another tab.
@@ -2076,6 +2087,7 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_THEMES, 'readwrite');
     transaction.objectStore(STORE_THEMES).delete(id);
+    return transactionDone(transaction, 'deleteTheme');
   },
 
   getAllAssets: async (): Promise<{id: string, data: string}[]> => {
@@ -2425,12 +2437,14 @@ export const DB = {
     const db = await openDB();
     const transaction = db.transaction(STORE_JOURNAL_STICKERS, 'readwrite');
     transaction.objectStore(STORE_JOURNAL_STICKERS).put({ name, url });
+    return transactionDone(transaction, 'saveJournalSticker');
   },
 
   deleteJournalSticker: async (name: string): Promise<void> => {
     const db = await openDB();
     const transaction = db.transaction(STORE_JOURNAL_STICKERS, 'readwrite');
     transaction.objectStore(STORE_JOURNAL_STICKERS).delete(name);
+    return transactionDone(transaction, 'deleteJournalSticker');
   },
 
   saveGalleryImage: async (img: GalleryImage): Promise<void> => {
@@ -2528,10 +2542,10 @@ export const DB = {
                   data.review = review;
                   data.reviewTimestamp = Date.now();
                   store.put(data);
-                  resolve();
               } else reject(new Error('Image not found'));
           };
           req.onerror = () => reject(req.error);
+          transactionDone(transaction, 'updateGalleryImageReview').then(resolve, reject);
       });
   },
 
@@ -2563,12 +2577,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_STOCK, 'readwrite');
       transaction.objectStore(STORE_XHS_STOCK).put(img);
+      return transactionDone(transaction, 'saveXhsStockImage');
   },
 
   deleteXhsStockImage: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_STOCK, 'readwrite');
       transaction.objectStore(STORE_XHS_STOCK).delete(id);
+      return transactionDone(transaction, 'deleteXhsStockImage');
   },
 
   updateXhsStockImageUsage: async (id: string): Promise<void> => {
@@ -2583,10 +2599,10 @@ export const DB = {
                   data.usedCount = (data.usedCount || 0) + 1;
                   data.lastUsedAt = Date.now();
                   store.put(data);
-                  resolve();
               } else reject(new Error('Stock image not found'));
           };
           req.onerror = () => reject(req.error);
+          transactionDone(transaction, 'updateXhsStockImageUsage').then(resolve, reject);
       });
   },
 
@@ -2595,6 +2611,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readwrite');
       transaction.objectStore(STORE_XHS_ACTIVITIES).put(activity);
+      return transactionDone(transaction, 'saveXhsActivity');
   },
 
   getXhsActivities: async (characterId: string, limit?: number): Promise<XhsActivityRecord[]> => {
@@ -2628,6 +2645,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_XHS_ACTIVITIES, 'readwrite');
       transaction.objectStore(STORE_XHS_ACTIVITIES).delete(id);
+      return transactionDone(transaction, 'deleteXhsActivity');
   },
 
   clearXhsActivities: async (characterId: string): Promise<void> => {
@@ -2638,6 +2656,7 @@ export const DB = {
       for (const a of activities) {
           store.delete(a.id);
       }
+      return transactionDone(transaction, 'clearXhsActivities');
   },
 
   // --- XHS Character Profiles (durable ownership, independent from activity history) ---
@@ -2790,12 +2809,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_DIARIES, 'readwrite');
       transaction.objectStore(STORE_DIARIES).put(diary);
+      return transactionDone(transaction, 'saveDiary');
   },
 
   deleteDiary: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_DIARIES, 'readwrite');
       transaction.objectStore(STORE_DIARIES).delete(id);
+      return transactionDone(transaction, 'deleteDiary');
   },
 
   getContractRecords: async (charId: string) => readContractRecords(await openDB(), charId),
@@ -2880,6 +2901,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_TODOS, 'readwrite');
       transaction.objectStore(STORE_ROOM_TODOS).put(todo);
+      return transactionDone(transaction, 'saveRoomTodo');
   },
 
   getRoomNotes: async (charId: string): Promise<RoomNote[]> => {
@@ -2899,12 +2921,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_NOTES, 'readwrite');
       transaction.objectStore(STORE_ROOM_NOTES).put(note);
+      return transactionDone(transaction, 'saveRoomNote');
   },
 
   deleteRoomNote: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_ROOM_NOTES, 'readwrite');
       transaction.objectStore(STORE_ROOM_NOTES).delete(id);
+      return transactionDone(transaction, 'deleteRoomNote');
   },
 
   // ─── Daily Schedule (角色日程表) ───
@@ -2940,6 +2964,7 @@ export const DB = {
       if (!db.objectStoreNames.contains(STORE_DAILY_SCHEDULE)) return;
       const transaction = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
       transaction.objectStore(STORE_DAILY_SCHEDULE).delete(`${charId}_${date}`);
+      return transactionDone(transaction, 'deleteDailySchedule');
   },
 
   // ─── 热点快照 (分时段，全角色共享) ───
@@ -2958,6 +2983,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_HOTNEWS, 'readwrite');
       transaction.objectStore(STORE_HOTNEWS).put(snapshot);
+      return transactionDone(transaction, 'saveHotNewsSnapshot');
   },
 
   // 拿最近一次快照（按 fetchedAt 倒序），失败兜底与 App 展示用
@@ -2989,9 +3015,9 @@ export const DB = {
               const all = (req.result || []) as HotNewsSnapshot[];
               all.sort((a, b) => b.fetchedAt - a.fetchedAt);
               all.slice(keep).forEach(s => store.delete(s.id));
-              resolve();
           };
-          req.onerror = () => resolve();
+          // 清理是顺手的，失败了下次再清，不往外抛
+          transactionDone(transaction, 'pruneHotNewsSnapshots').then(resolve, () => resolve());
       });
   },
 
@@ -3026,12 +3052,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_HANDBOOK, 'readwrite');
       transaction.objectStore(STORE_HANDBOOK).put(entry);
+      return transactionDone(transaction, 'saveHandbook');
   },
 
   deleteHandbook: async (date: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_HANDBOOK, 'readwrite');
       transaction.objectStore(STORE_HANDBOOK).delete(date);
+      return transactionDone(transaction, 'deleteHandbook');
   },
 
   // ─── Trackers (手账打卡引擎) ───
@@ -3050,6 +3078,7 @@ export const DB = {
       const db = await openDB();
       const tx = db.transaction(STORE_TRACKERS, 'readwrite');
       tx.objectStore(STORE_TRACKERS).put(tracker);
+      return transactionDone(tx, 'saveTracker');
   },
 
   deleteTracker: async (id: string): Promise<void> => {
@@ -3064,6 +3093,7 @@ export const DB = {
           const cursor = req.result;
           if (cursor) { cursor.delete(); cursor.continue(); }
       };
+      return transactionDone(tx, 'deleteTracker');
   },
 
   getTrackerEntriesByTracker: async (trackerId: string): Promise<TrackerEntry[]> => {
@@ -3088,12 +3118,14 @@ export const DB = {
       const db = await openDB();
       const tx = db.transaction(STORE_TRACKER_ENTRIES, 'readwrite');
       tx.objectStore(STORE_TRACKER_ENTRIES).put(entry);
+      return transactionDone(tx, 'saveTrackerEntry');
   },
 
   deleteTrackerEntry: async (id: string): Promise<void> => {
       const db = await openDB();
       const tx = db.transaction(STORE_TRACKER_ENTRIES, 'readwrite');
       tx.objectStore(STORE_TRACKER_ENTRIES).delete(id);
+      return transactionDone(tx, 'deleteTrackerEntry');
   },
 
   // ─── 生活记录（档案 App：生理期 / 药盒 / 锻炼；记账走 bank_transactions） ───
@@ -3337,12 +3369,14 @@ export const DB = {
       const transaction = db.transaction(STORE_COURSES, 'readwrite');
       // 自习室每次保存都是在学（换章节、生成讲义、学完一章），保存时间就是「最近学习时间」
       transaction.objectStore(STORE_COURSES).put({ ...course, widgetDigest: courseWidgetDigest(course, Date.now()) });
+      return transactionDone(transaction, 'saveCourse');
   },
 
   deleteCourse: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_COURSES, 'readwrite');
       transaction.objectStore(STORE_COURSES).delete(id);
+      return transactionDone(transaction, 'deleteCourse');
   },
 
   // --- Quiz / Practice Book ---
@@ -3362,12 +3396,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_QUIZZES, 'readwrite');
       transaction.objectStore(STORE_QUIZZES).put(quiz);
+      return transactionDone(transaction, 'saveQuiz');
   },
 
   deleteQuiz: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_QUIZZES, 'readwrite');
       transaction.objectStore(STORE_QUIZZES).delete(id);
+      return transactionDone(transaction, 'deleteQuiz');
   },
 
   getAllGames: async (): Promise<GameSession[]> => {
@@ -3386,12 +3422,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GAMES, 'readwrite');
       transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
+      return transactionDone(transaction, 'saveGame');
   },
 
   deleteGame: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GAMES, 'readwrite');
       transaction.objectStore(STORE_GAMES).delete(id);
+      return transactionDone(transaction, 'deleteGame');
   },
 
   getAllWorldbooks: async (): Promise<Worldbook[]> => {
@@ -3410,12 +3448,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_WORLDBOOKS, 'readwrite');
       transaction.objectStore(STORE_WORLDBOOKS).put(book);
+      return transactionDone(transaction, 'saveWorldbook');
   },
 
   deleteWorldbook: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_WORLDBOOKS, 'readwrite');
       transaction.objectStore(STORE_WORLDBOOKS).delete(id);
+      return transactionDone(transaction, 'deleteWorldbook');
   },
 
   // Read current records and update the library + mounted caches atomically.
@@ -3573,6 +3613,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_STORY_THEATER_PRESETS, 'readwrite');
       transaction.objectStore(STORE_STORY_THEATER_PRESETS).delete(id);
+      return transactionDone(transaction, 'deleteStoryTheaterPreset');
   },
 
   getStoryTheaterMasks: async (): Promise<StoryTheaterMask[]> => {
@@ -3600,6 +3641,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_STORY_THEATER_MASKS, 'readwrite');
       transaction.objectStore(STORE_STORY_THEATER_MASKS).delete(id);
+      return transactionDone(transaction, 'deleteStoryTheaterMask');
   },
 
   // ─── 自定义 App（docs/custom-apps.md「数据」）──────────────────
@@ -3735,12 +3777,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
       transaction.objectStore(STORE_NOVELS).put(novel);
+      return transactionDone(transaction, 'saveNovel');
   },
 
   deleteNovel: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
       transaction.objectStore(STORE_NOVELS).delete(id);
+      return transactionDone(transaction, 'deleteNovel');
   },
 
   // --- VR World 「彼方」 全局小说库 ---
@@ -3832,6 +3876,7 @@ export const DB = {
       tx.objectStore(STORE_VR_NOVELS).delete(id);
       const annStore = tx.objectStore(STORE_VR_ANNOTATIONS);
       for (const aid of annIds) annStore.delete(aid);
+      return transactionDone(tx, 'deleteVRNovel');
   },
 
   // --- VR World 小说批注 ---
@@ -3944,6 +3989,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_CC_PARTS, 'readwrite');
       transaction.objectStore(STORE_CC_PARTS).delete(id);
+      return transactionDone(transaction, 'deleteCustomCreatorPart');
   },
 
   // --- 听歌房共享状态（单例 id='state'） ---
@@ -3962,6 +4008,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_MUSIC, 'readwrite');
       transaction.objectStore(STORE_VR_MUSIC).put({ ...state, id: 'state' });
+      return transactionDone(transaction, 'saveVRMusicRoom');
   },
 
   // --- 留言簿共享状态（单例 id='board'） ---
@@ -3982,6 +4029,7 @@ export const DB = {
       // 不限存储条数：留言墙已支持每 50 条翻页，旧留言全部保留可翻看
       const messages = state.messages || [];
       transaction.objectStore(STORE_VR_GUESTBOOK).put({ ...state, id: 'board', messages });
+      return transactionDone(transaction, 'saveVRGuestbook');
   },
 
   /** Atomic append: concurrent visitors and system announcements cannot replace each other. */
@@ -4008,6 +4056,7 @@ export const DB = {
       if (!db.objectStoreNames.contains(STORE_VR_GUESTBOOK)) return;
       const transaction = db.transaction(STORE_VR_GUESTBOOK, 'readwrite');
       transaction.objectStore(STORE_VR_GUESTBOOK).put({ id: 'board', messages: [], updatedAt: Date.now() });
+      return transactionDone(transaction, 'clearVRGuestbook');
   },
 
   /** Edit/delete against the latest board, without replacing concurrent posts. */
@@ -4046,11 +4095,15 @@ export const DB = {
   },
   saveVRScript: async (script: VRScript): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_SCRIPTS, 'readwrite').objectStore(STORE_VR_SCRIPTS).put(script);
+      const tx = db.transaction(STORE_VR_SCRIPTS, 'readwrite');
+      tx.objectStore(STORE_VR_SCRIPTS).put(script);
+      return transactionDone(tx, 'saveVRScript');
   },
   deleteVRScript: async (id: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_SCRIPTS, 'readwrite').objectStore(STORE_VR_SCRIPTS).delete(id);
+      const tx = db.transaction(STORE_VR_SCRIPTS, 'readwrite');
+      tx.objectStore(STORE_VR_SCRIPTS).delete(id);
+      return transactionDone(tx, 'deleteVRScript');
   },
 
   // --- 剧院·历史舞台剧 ---
@@ -4065,11 +4118,15 @@ export const DB = {
   },
   saveVRStagedPlay: async (play: VRStagedPlay): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_PLAYS, 'readwrite').objectStore(STORE_VR_PLAYS).put(play);
+      const tx = db.transaction(STORE_VR_PLAYS, 'readwrite');
+      tx.objectStore(STORE_VR_PLAYS).put(play);
+      return transactionDone(tx, 'saveVRStagedPlay');
   },
   deleteVRStagedPlay: async (id: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_PLAYS, 'readwrite').objectStore(STORE_VR_PLAYS).delete(id);
+      const tx = db.transaction(STORE_VR_PLAYS, 'readwrite');
+      tx.objectStore(STORE_VR_PLAYS).delete(id);
+      return transactionDone(tx, 'deleteVRStagedPlay');
   },
 
   // --- 剧院·用户自定义写作风格预设 ---
@@ -4084,11 +4141,15 @@ export const DB = {
   },
   saveVRPreset: async (preset: { key: string; name: string; prompt: string; blurb?: string }): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_PRESETS, 'readwrite').objectStore(STORE_VR_PRESETS).put(preset);
+      const tx = db.transaction(STORE_VR_PRESETS, 'readwrite');
+      tx.objectStore(STORE_VR_PRESETS).put(preset);
+      return transactionDone(tx, 'saveVRPreset');
   },
   deleteVRPreset: async (key: string): Promise<void> => {
       const db = await openDB();
-      db.transaction(STORE_VR_PRESETS, 'readwrite').objectStore(STORE_VR_PRESETS).delete(key);
+      const tx = db.transaction(STORE_VR_PRESETS, 'readwrite');
+      tx.objectStore(STORE_VR_PRESETS).delete(key);
+      return transactionDone(tx, 'deleteVRPreset');
   },
 
   // --- 邮局信件 ---
@@ -4103,6 +4164,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_LETTERS, 'readwrite');
       transaction.objectStore(STORE_VR_LETTERS).put(letter);
+      return transactionDone(transaction, 'saveVRLetter');
   },
 
   saveVRLetters: async (letters: VRLetter[]): Promise<void> => {
@@ -4121,6 +4183,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_VR_LETTERS, 'readwrite');
       transaction.objectStore(STORE_VR_LETTERS).delete(id);
+      return transactionDone(transaction, 'deleteVRLetter');
   },
 
   // --- 家园（世界定义 + 演绎历史）---
@@ -4279,6 +4342,7 @@ export const DB = {
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put({ id: 'api', config: config ?? null });
+      return transactionDone(tx, 'saveVRApiConfig');
   },
 
   getVRApiLog: async (): Promise<any[]> => {
@@ -4296,6 +4360,7 @@ export const DB = {
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put({ id: 'apilog', entries: (entries || []).slice(0, 120) });
+      return transactionDone(tx, 'setVRApiLog');
   },
 
   appendVRApiLog: async (entry: any): Promise<void> => {
@@ -4310,12 +4375,14 @@ export const DB = {
       cur.unshift(entry);
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put({ id: 'apilog', entries: cur.slice(0, 120) });
+      return transactionDone(tx, 'appendVRApiLog');
   },
 
   clearVRApiLog: async (): Promise<void> => {
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put({ id: 'apilog', entries: [] });
+      return transactionDone(tx, 'clearVRApiLog');
   },
 
   // --- 全局 API 调用记录（api_call_log 单例 store，id='log'）---
@@ -4462,6 +4529,7 @@ export const DB = {
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put(record);
+      return transactionDone(tx, 'saveVRSettingRecord');
   },
 
   // --- BANK / PET APP LOGIC ---
@@ -4529,12 +4597,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_BANK_TX, 'readwrite');
       transaction.objectStore(STORE_BANK_TX).put(txData);
+      return transactionDone(transaction, 'saveTransaction');
   },
 
   deleteTransaction: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_BANK_TX, 'readwrite');
       transaction.objectStore(STORE_BANK_TX).delete(id);
+      return transactionDone(transaction, 'deleteTransaction');
   },
 
   // --- Songs (Songwriting App) ---
@@ -4585,12 +4655,14 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_GUIDEBOOK, 'readwrite');
       transaction.objectStore(STORE_GUIDEBOOK).put(session);
+      return transactionDone(transaction, 'saveGuidebookSession');
   },
 
   deleteGuidebookSession: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GUIDEBOOK, 'readwrite');
       transaction.objectStore(STORE_GUIDEBOOK).delete(id);
+      return transactionDone(transaction, 'deleteGuidebookSession');
   },
 
   // ── LifeSim (模拟人生) ────────────────────────────────────
@@ -4619,6 +4691,7 @@ export const DB = {
       const db = await openDB();
       const transaction = db.transaction(STORE_LIFE_SIM, 'readwrite');
       transaction.objectStore(STORE_LIFE_SIM).clear();
+      return transactionDone(transaction, 'clearLifeSimState');
   },
 
   getRawStoreData: async (storeName: string): Promise<any[]> => {
