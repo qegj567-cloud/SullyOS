@@ -993,6 +993,31 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(c.avatar).toBe('🐶');
         expect(isBlobRef(c.videoCallBackground)).toBe(true);
         expect(r.charactersUpdated).toBe(1);
+        // 被换掉的头像没落库：不算转换、不算省下，它那份新 Blob 也不算新建
+        expect(r.converted).toBe(1);
+        expect(r.uniqueBlobs).toBe(1);
+        expect(r.bytesBefore).toBe(TINY_JPEG.length);
+        expect(r.bytesAfter).toBe(dataUrlToBlob(TINY_JPEG).size);
+        expect(r.failed).toBe(0);
+    });
+
+    it('转换角色图片期间角色被删：一处都没落，不复活角色，也不报转换和省下的量', async () => {
+        await DB.saveCharacter({ id: 'c1', name: '角色', avatar: TINY_PNG, videoCallBackground: TINY_JPEG } as any);
+        const realPut = blobStore.put.bind(blobStore);
+        vi.spyOn(blobStore, 'put').mockImplementationOnce(async (...args: Parameters<typeof blobStore.put>) => {
+            await DB.deleteCharacter('c1');
+            return realPut(...args);
+        });
+
+        const r = await optimizeResourceStorage();
+
+        expect((await DB.getAllCharacters()).find(x => x.id === 'c1')).toBeUndefined();
+        expect(r.charactersUpdated).toBe(0);
+        expect(r.converted).toBe(0);
+        expect(r.uniqueBlobs).toBe(0);
+        expect(r.bytesBefore).toBe(0);
+        expect(r.bytesAfter).toBe(0);
+        expect(r.failed).toBe(0);
     });
 
     it('角色头像与小屋图一趟遍历里一起转，互不影响', async () => {

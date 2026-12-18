@@ -275,9 +275,9 @@ export function collectLeafChanges(before: unknown, after: unknown, path: string
     return out;
 }
 
-/** 把改动落到 target 上，只落「target 那处还等于改之前」的；返回实际落了几处。 */
-export function applyLeafChanges(target: unknown, changes: LeafChange[]): number {
-    let applied = 0;
+/** 把改动落到 target 上，只落「target 那处还等于改之前」的；返回实际落下的那几处。 */
+export function applyLeafChanges(target: unknown, changes: LeafChange[]): LeafChange[] {
+    const applied: LeafChange[] = [];
     for (const change of changes) {
         if (!change.path.length) continue;
         let parent: any = target;
@@ -290,7 +290,7 @@ export function applyLeafChanges(target: unknown, changes: LeafChange[]): number
         if (!Object.is(parent[key], change.before)) continue;
         if (change.deleted) delete parent[key];
         else parent[key] = change.after;
-        applied++;
+        applied.push(change);
     }
     return applied;
 }
@@ -337,7 +337,10 @@ export async function optimizeResourceStorage(
         const rowStart = () => ({
             converted: result.converted, bytesBefore: result.bytesBefore,
             uniqueBlobs: result.uniqueBlobs, bytesAfter: result.bytesAfter,
-            newTokens: [] as string[],
+            /** 这一行新计过的令牌 → 计进 bytesAfter 的字节数 */
+            newTokens: new Map<string, number>(),
+            /** 这一行计过的每次转换（原图 → 令牌），按处退账时用 */
+            conversions: [] as { before: string; token: string }[],
         });
         let rowTally = rowStart();
 
@@ -357,9 +360,10 @@ export async function optimizeResourceStorage(
                 const { token, reused } = await put(blob);
                 result.converted++;
                 result.bytesBefore += value.length;
+                rowTally.conversions.push({ before: value, token });
                 if (!reused && !countedTokens.has(token)) {
                     countedTokens.add(token);
-                    rowTally.newTokens.push(token);
+                    rowTally.newTokens.set(token, blob.size);
                     result.uniqueBlobs++;
                     result.bytesAfter += blob.size;
                 }
@@ -416,12 +420,13 @@ export async function optimizeResourceStorage(
             if (typeof after !== 'string' || !isBlobRef(after)) return;
             result.converted++;
             result.bytesBefore += before.length;
+            rowTally.conversions.push({ before, token: after });
             if (!countedTokens.has(after)) {
                 countedTokens.add(after);
-                rowTally.newTokens.push(after);
                 result.uniqueBlobs++;
-                const blob = await getBlobForRef(after);
-                if (blob) result.bytesAfter += blob.size;
+                const size = (await getBlobForRef(after))?.size ?? 0;
+                rowTally.newTokens.set(after, size);
+                result.bytesAfter += size;
             }
         };
 
@@ -448,10 +453,34 @@ export async function optimizeResourceStorage(
                 result.bytesBefore = rowTally.bytesBefore;
                 result.uniqueBlobs = rowTally.uniqueBlobs;
                 result.bytesAfter = rowTally.bytesAfter;
-                for (const token of rowTally.newTokens) countedTokens.delete(token);
+                for (const token of rowTally.newTokens.keys()) countedTokens.delete(token);
                 // 一行里可能好几个字段一起没写进去，各记一笔。一个字段都没转、只改了别的
                 // 东西的行（比如只归一化了引用快照）也得留下一笔，别让失败静默过去。
                 recordFailure(e, Math.max(rolledBack, 1));
+            }
+        };
+
+        /**
+         * 只落了一部分的行（期间别处换掉了其中几个字段，或整行没了）：跟 writeRow 同一个口径退账，只是按处退。
+         * 没落库的转换不算转换、不算省下；这一行新建的令牌一处都没落库的，也不算新建（Blob 留给孤儿清理）。
+         * 一次转换可能落到好几个字段上（桌面形象顶层和衣柜共用一个令牌），所以按「每落一处抵掉一次转换」配对。
+         */
+        const refundUnlanded = (landed: LeafChange[]) => {
+            const pending = [...rowTally.conversions];
+            for (const change of landed) {
+                const i = pending.findIndex(c => c.before === change.before && c.token === change.after);
+                if (i >= 0) pending.splice(i, 1);
+            }
+            for (const { before } of pending) {
+                result.converted--;
+                result.bytesBefore -= before.length;
+            }
+            const kept = new Set(landed.map(change => change.after));
+            for (const [token, size] of rowTally.newTokens) {
+                if (kept.has(token)) continue;
+                countedTokens.delete(token);
+                result.uniqueBlobs--;
+                result.bytesAfter -= size;
             }
         };
 
@@ -672,8 +701,10 @@ export async function optimizeResourceStorage(
                 // 期间被换掉的图不动（这次转出的令牌没人引用，留给孤儿清理）。
                 const changes = collectLeafChanges(original, c);
                 await writeRow(async () => {
-                    const saved = await DB.patchCharacter(c.id, fresh => applyLeafChanges(fresh, changes) > 0 ? fresh : null);
+                    let landed: LeafChange[] = [];
+                    const saved = await DB.patchCharacter(c.id, fresh => (landed = applyLeafChanges(fresh, changes)).length > 0 ? fresh : null);
                     if (saved) result.charactersUpdated++;
+                    refundUnlanded(landed);
                 });
                 await yieldMain();
             }
