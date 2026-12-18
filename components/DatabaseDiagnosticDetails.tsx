@@ -12,8 +12,6 @@ export default function DatabaseDiagnosticDetails({ failure, initiallyOpen = fal
   return <details open={initiallyOpen || undefined} className="group w-full py-3 text-left" onToggle={event => {
     if (!event.currentTarget.open) return;
     setDiagnostic(databaseDiagnosticReport(failure));
-    // 观察期埋点：只数设置页里手动展开的，故障页默认展开不算
-    if (!initiallyOpen) trackEvent('展开本地数据库诊断');
   }}>
     <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-slate-600 [&::-webkit-details-marker]:hidden">本地数据库诊断（不含聊天、角色或密钥）<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className="ml-auto h-3 w-3 shrink-0 text-slate-300 transition-transform group-open:rotate-180"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg></summary>
     <p className="mt-2 leading-relaxed">仅保存在本机，不自动上传；读取恢复后仍可复制最近的记录。</p>

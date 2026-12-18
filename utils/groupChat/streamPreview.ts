@@ -19,21 +19,6 @@ function maskGroupActions(text: string): string {
     return open < 0 ? masked : masked.slice(0, open);
 }
 
-/** 轮询模式：当前成员的纯文本回复。剥掉模型自作主张加的「名字：」前缀，[[SKIP]] 不显示。 */
-export function roundRobinPreviewBubbles(fullText: string, memberName: string): string[] {
-    const bubbles = computeStreamPreviewBubbles(maskGroupActions(fullText));
-    if (bubbles.length && memberName) {
-        for (const prefix of [`${memberName}:`, `${memberName}：`]) {
-            if (bubbles[0].startsWith(prefix)) {
-                const rest = bubbles[0].slice(prefix.length).trim();
-                if (rest) bubbles[0] = rest; else bubbles.shift();
-                break;
-            }
-        }
-    }
-    return bubbles;
-}
-
 /**
  * 导演模式：JSON 数组里凑齐一个元素才显示它的文字；心象字段不显示，红包、表情等动作不在预览阶段执行。
  * 不在本群成员里的发言人不显示（落库时 dispatch 同样丢弃）。

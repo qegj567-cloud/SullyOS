@@ -566,7 +566,7 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
     it('特殊桌面只取固定皮肤标签及是否自定义，应用、槽位、实例和图片均不出站',()=>{
         const value=collectSpecialHome({skin:'homely',homeShortcuts:{homely:{PRIVATE_SLOT:'PRIVATE_APP'}},
             homeWidgetPage:{launcherWidgetInstances:{PRIVATE_WIDGET:{config:{image:'PRIVATE_IMAGE'}}}}} as unknown as OSTheme);
-        expect(value).toEqual({皮肤:'居家',常用应用:'已替换',组件页:'已整理'});
+        expect(value).toEqual({皮肤:'居家',常用应用:'已替换',组件页:'已整理',居家配色:'apricot',居家锁定角色:'关'});
         expect(collectSpecialHome({skin:'PRIVATE_SKIN'} as unknown as OSTheme)).toBeUndefined();
         expect(collectSpecialHome({skin:'companion'} as OSTheme)).toEqual({皮肤:'陪伴',常用应用:'默认',组件页:'默认'});
     });
@@ -878,7 +878,18 @@ describe('快照事件的属性宽度', () => {
 
     it('当前外观', () => {
         // 46：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上「通话角色构图」和聊天的「隐藏工具调用」。这一组没有留余量，再加先腾格子，没用的项该删就删。
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(46);
+        // 44：居家配色、居家锁定角色挪进「当前特殊桌面」，不用居家皮肤的人不再报两格「未使用」。
+        // 45：群聊群友（按群存）放在这一组，「当前角色设置」已到上限。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(45);
+    });
+
+    it('群聊群友只报有没有，删掉的群友不算，名字和人设不进上报', () => {
+        const npc = (removedAt?: number) => ({ id: 'npc_1', name: POISON.url, persona: POISON.url, createdAt: 1, ...(removedAt ? { removedAt } : {}) });
+        expect(collectAppearance({} as OSTheme, undefined).群聊群友).toBe('没有');
+        expect(collectAppearance({} as OSTheme, undefined, [{ npcs: [npc(5)] }, {}]).群聊群友).toBe('没有');
+        const flags = collectAppearance({} as OSTheme, undefined, [{}, { npcs: [npc(5), npc()] }]);
+        expect(flags.群聊群友).toBe('有');
+        expect(JSON.stringify(flags)).not.toContain(POISON.url);
     });
 
     it('当前角色设置', () => {
@@ -920,6 +931,22 @@ describe('快照事件的属性宽度', () => {
         try {
             expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
         } finally {
+            installedApps.snapshot = { apps: [], loaded: false };
+        }
+    });
+
+    it('当前功能启用按整份上报量算，连同最后合进来的桌宠各格', async () => {
+        // 57 / iOS 包 59：桌宠的格子在异步收集的最后一步才合进来，只量同步那部分会漏掉它们。
+        const { customAppCount: _count, vrIndependentApi: _vr, amsg2Global: _amsg2, collaborationUsage: _collab, ...src } = poisonedSources();
+        installedApps.snapshot = { apps: [], loaded: true };
+        try {
+            const web = await collectFeatureFlagsAsync(src);
+            expect(web).toHaveProperty('桌宠启用');
+            expect(Object.keys(web).length).toBeLessThanOrEqual(57);
+            ios.on = true;
+            expect(Object.keys(await collectFeatureFlagsAsync(src)).length).toBeLessThanOrEqual(59);
+        } finally {
+            ios.on = false;
             installedApps.snapshot = { apps: [], loaded: false };
         }
     });
@@ -1014,13 +1041,14 @@ it('桌宠隐藏五官快照只认布尔开关，不包含角色或素材内容'
 
 it('3D 家园快照只输出档位与内置配色，不泄漏用户内容',()=>{
  const theme={skin:'homely',homelyPalette:POISON.key,homelyLockedCharacterId:POISON.dbId} as unknown as OSTheme;
- const appearance=collectAppearance(theme,undefined);
- expect(appearance.居家配色).toBe('custom');expect(appearance.居家锁定角色).toBe('开');
- expect(collectAppearance({...theme,homelyPalette:'rose'},undefined).居家配色).toBe('rose');
- expect(collectAppearance({...theme,skin:'default'},undefined).居家配色).toBe('未使用');
+ const home=collectSpecialHome(theme)!;
+ expect(home.居家配色).toBe('custom');expect(home.居家锁定角色).toBe('开');
+ expect(collectSpecialHome({...theme,homelyPalette:'rose'})!.居家配色).toBe('rose');
+ expect(collectSpecialHome({...theme,skin:'mobilegame'})).not.toHaveProperty('居家配色');
+ expect(collectAppearance(theme,undefined)).not.toHaveProperty('居家配色');
  const chars=collectCharSettings([{id:POISON.dbId,name:POISON.myName,home3D:{rooms:[{name:POISON.city}],records:[{text:POISON.token}],autonomy:false,directSpeech:true},chibiStudio:{home3D:{state:{selected:{eyes:POISON.key}}}}} as unknown as CharacterProfile],POISON.dbId);
  expect(chars['3D家园角色数']).toBe('1');
- for(const secret of Object.values(POISON))expect(JSON.stringify([appearance,chars])).not.toContain(secret);
+ for(const secret of Object.values(POISON))expect(JSON.stringify([home,chars])).not.toContain(secret);
 });
 
 it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开', () => {

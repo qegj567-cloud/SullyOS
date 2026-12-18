@@ -18,11 +18,11 @@ describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」',
     it('导演模式与轮流模式都经 buildGroupLlmParams 取对话设置里的上限，不再写死', () => {
         // 取值规则（含没设时的默认）由 utils/groupChat/requestPipeline.test.ts 钉住，这里只守接线
         expect(group).toContain("...buildGroupLlmParams(mainApi, 'director')");
-        expect(group).toContain("...buildGroupLlmParams(dialogueApi, 'roundRobin'");
+        expect(group).toContain("...buildGroupLlmParams(ctx.dialogueApi, 'roundRobin'");
         expect(group).not.toMatch(/max_tokens:\s*\d/);
     });
     it('提示条只放短提示', () => {
-        expect(group).toContain('outputLimitNotice = outputLimitShortMessage(e.fixedLimit)');
+        expect(group).toContain('isOutputLimitError(error) ? outputLimitShortMessage(error.fixedLimit)');
         expect(group).toContain('isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit)');
     });
 });

@@ -49,7 +49,7 @@ describe('createHostBridge', () => {
     send({ t: 'call', n: 2, method: 'model.generate', args: [], tap: 'true' });
     send({ t: 'call', n: 3, method: 'model.generate', args: [], tap: 1 });
     await waitFor(4);
-    expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: true }, { tap: false }, { tap: false }]);
+    expect(storage.call.mock.calls.map((call: any[]) => call[2].tap)).toEqual([true, false, false]);
   });
 
   it('写入的点按总数只认渲染器填的整数', async () => {
@@ -58,14 +58,14 @@ describe('createHostBridge', () => {
     send({ t: 'call', n: 2, method: 'write', args: [], taps: '3' });
     send({ t: 'call', n: 3, method: 'write', args: [], taps: 1.5 });
     await waitFor(4);
-    expect(storage.call.mock.calls.map((call: unknown[]) => call[2])).toEqual([{ tap: false, taps: 3 }, { tap: false }, { tap: false }]);
+    expect(storage.call.mock.calls.map((call: any[]) => call[2].taps)).toEqual([3, undefined, undefined]);
   });
 
   it('合法的 call 交给存储并回 ret', async () => {
     const { storage } = setup(async () => ({ hello: '小明' }));
     send({ t: 'call', n: 7, method: 'storage.get', args: ['k'], extra: 'ignored' });
     await waitFor(2);
-    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k'], { tap: false });
+    expect(storage.call).toHaveBeenCalledWith('storage.get', ['k'], { tap: false, part: expect.any(Function) });
     expect(received[1]).toEqual({ t: 'ret', n: 7, ok: true, value: { hello: '小明' } });
   });
 
@@ -144,6 +144,34 @@ describe('createHostBridge', () => {
     expect(received).toEqual([{ t: 'boot', workerSource: 'SRC' }]);
   });
 
+  it('中间结果只给还在等返回的那次调用转发，返回之后迟到的丢掉', async () => {
+    let finish: (value: unknown) => void = () => {};
+    let latePart: (value: unknown) => void = () => {};
+    channel = new MessageChannel();
+    received = [];
+    channel.port2.onmessage = (event) => received.push(event.data);
+    const call = vi.fn((_method: string, _args: unknown[], context: { part(value: unknown): void }) => new Promise((resolve) => {
+      context.part('甲');
+      context.part('乙');
+      latePart = context.part;
+      finish = resolve;
+    }));
+    bridge = createHostBridge({ port: channel.port1, workerSource: 'SRC', host: { call }, ...callbacks() });
+    send({ t: 'call', n: 5, method: 'model.generate', args: [{}, { stream: true }] });
+    await waitFor(3);
+    expect(received.slice(1)).toEqual([{ t: 'part', n: 5, value: '甲' }, { t: 'part', n: 5, value: '乙' }]);
+
+    finish({ text: '甲乙' });
+    await waitFor(4);
+    latePart('迟到的');
+    await settle();
+    expect(received.slice(1)).toEqual([
+      { t: 'part', n: 5, value: '甲' },
+      { t: 'part', n: 5, value: '乙' },
+      { t: 'ret', n: 5, ok: true, value: { text: '甲乙' } },
+    ]);
+  });
+
   it('stopped / log 形状对了才转给回调', async () => {
     const { onStopped, onLog } = setup(async () => null);
     send({ t: 'responsive', ok: false });
@@ -183,7 +211,13 @@ describe('startCustomAppSession', () => {
       userProfile: vi.fn(async () => ({ name: '小明', persona: '' })),
       recentChat: vi.fn(async () => []),
       recallMemory: vi.fn(async () => []),
-      hasModelApi: vi.fn(() => true),
+      dailyMemories: vi.fn(async () => []),
+      monthlyMemories: vi.fn(async () => []),
+      impression: vi.fn(async () => null),
+      worldbookEntries: vi.fn(async () => []),
+      ownWorldbookEntries: vi.fn(async () => []),
+      anniversaries: vi.fn(async () => []),
+      hasModelApi: vi.fn(() => true), hasVisionApi: vi.fn(() => true), describeImage: vi.fn(), canSpeak: vi.fn(() => true), synthesizeSpeech: vi.fn(),
       generate: vi.fn(async () => '生成的文字'),
       checkWrite: vi.fn(async () => {}),
       write: vi.fn(async () => 'w1'),

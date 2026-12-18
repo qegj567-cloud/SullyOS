@@ -40,6 +40,14 @@ it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位
     ].sort());
 });
 
+it('生成群友只报固定的方向有无和结果，不带群、方向原文或生成的名字', () => {
+    const editor = readFileSync(path.resolve(__dirname, '../components/chat/GroupNpcEditor.tsx'), 'utf8');
+    expect(editor.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual(
+        ['ok', 'failed', 'empty'].map(result => "trackEvent('生成群友', { mode, result: '" + result + "' })").sort(),
+    );
+    expect(editor).toContain("const mode = direction.trim() ? 'guided' : 'random';");
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
@@ -551,7 +559,10 @@ describe('规模档位', () => {
     it('存储水位的档位边界', async () => {
         const a = await loadModule(true);
         const GB = 1024 * 1024 * 1024;
-        expect(a.bucketStorageWatermark(0, GB)).toBe('<25%');
+        expect(a.bucketStorageWatermark(0, GB)).toBe('<1%');
+        expect(a.bucketStorageWatermark(0.01 * GB, GB)).toBe('1-3%');
+        expect(a.bucketStorageWatermark(0.03 * GB, GB)).toBe('3-10%');
+        expect(a.bucketStorageWatermark(0.1 * GB, GB)).toBe('10-25%');
         expect(a.bucketStorageWatermark(0.25 * GB, GB)).toBe('25-50%');
         expect(a.bucketStorageWatermark(0.5 * GB, GB)).toBe('50-80%');
         expect(a.bucketStorageWatermark(0.8 * GB, GB)).toBe('80%+');

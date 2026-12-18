@@ -1,9 +1,10 @@
-// 自定义 App 的数据层：宿主替 App 读角色、用户、私聊、记忆，替它发模型请求。
+// 自定义 App 的数据层：宿主替 App 读角色、用户、私聊、记忆、世界书、纪念日，替它发模型、识图和语音合成请求。
 // 授权由 hostApi.ts 判，这里只负责「拿到授权范围内的数据、拼提示词时不超出授权」。
 // 设计见 docs/custom-apps.md「开放接口」「调模型」。
 
 import type { APIConfig, ApiPreset, CharacterProfile, Message, UserProfile } from '../../types';
 import { resolveRefToDataUrl } from '../blobRef';
+import { DB } from '../db';
 import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { isRunnableLlmApi } from '../apiSlots';
 import { loadCharacterContextMessages } from '../chatContextRange';
@@ -13,14 +14,20 @@ import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { normalizeMessageContent } from '../messageFormat';
+import { formatUserImpression, normalizeUserImpression } from '../impression';
 import { isOutputLimitError } from '../outputLimit';
 import { extractContent, safeFetchJson } from '../safeApi';
+import { splitInlineThinking } from '../assistantThinking';
+import { resolveCharTimeZone } from '../timezone';
+import { canSynthesizeSpeech, cleanTextForTtsProvider, synthesizeSpeech } from '../ttsRouter';
+import { describeImageWithVisionApi, isVisionApiReady } from '../visionApi';
+import type { WorldbookSceneId } from '../worldbookScenes';
 import type { CustomAppHostData, CustomAppModelRequest, CustomAppWriteConfirm } from './hostApi';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
 import type { CustomAppChatMessage, InstalledCustomApp } from './types';
 import { buildWriteJudgeMessages, WRITE_JUDGE_PURPOSE } from './writeJudge';
 import { WRITE_TARGET_RULES } from './writeTargets';
-import { checkCustomAppWrite, executeCustomAppWrite } from './writes';
+import { checkCustomAppWrite, executeCustomAppWrite, listOwnWorldbookEntries } from './writes';
 
 export interface CustomAppHostState {
   characters: CharacterProfile[];
@@ -38,6 +45,34 @@ const SAFE_AVATAR = /^data:image\/(png|jpeg|gif|webp|avif)[;,]/;
 const MEDIA_VALUE = /^\s*(blobref:|data:|blob:)/i;
 const EMBEDDED_MEDIA = /(?:blobref:|blob:)\S+|data:[\w.+-]+\/[\w.+-]+[;,]\S*/gi;
 const RECALL_MAX_ITEMS = 20;
+/** 所有自定义 App 共用的世界书场景：以角色身份生成和 worldbook.list 用同一个。 */
+const WORLDBOOK_SCENE: WorldbookSceneId = 'apps.customApps';
+
+/** 思考标签的名字，和 utils/assistantThinking.ts 的 splitInlineThinking 认的同一组。 */
+const THINKING_TAG_NAMES = ['think', 'thinking', 'thought'];
+/** 末尾一截没写完的标签：`<`、`<thi`、`<think a="1"`。 */
+const UNFINISHED_TAG = /<([a-z]*)(\s[^<>]*)?$/i;
+
+/**
+ * 流式正文里现在可以交给 App 的部分。和最终正文（extractContent）同一套分流：去掉明确的思考标签块；
+ * 末尾可能是思考标签开头的那一截、首尾空白先扣着，等后文到了再定。这样已经给出去的总是最终正文的前缀。
+ */
+export function visibleStreamText(fullText: string): string {
+  let content = splitInlineThinking(fullText).content;
+  const tail = UNFINISHED_TAG.exec(content);
+  if (tail) {
+    const name = tail[1].toLowerCase();
+    const maybeThinking = tail[2] === undefined ? THINKING_TAG_NAMES.some((tag) => tag.startsWith(name)) : THINKING_TAG_NAMES.includes(name);
+    if (maybeThinking) content = content.slice(0, tail.index);
+  }
+  return content.trim();
+}
+
+/** 日度记忆的日期规整成 YYYY-MM-DD；旧数据里有「2025/1/3」「2025年1月3日」这类写法，认不出的原样给。 */
+const dailyMemoryDate = (raw: string): string => {
+  const match = /^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/.exec(raw);
+  return match ? `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}` : raw;
+};
 
 /** 一条私聊转成给 App 的文字：非文字换占位，切掉双语译文，绝不带出图片令牌和内嵌数据。 */
 function chatMessageText(message: Message, charName: string): string {
@@ -80,9 +115,13 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
   };
 
   /**
-   * 发一次非流式请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文；
+   * 发一次请求。不带 tools：App 的请求不挂 MCP 工具和联网搜索。失败、空回复一律 model_failed，不外漏原文；
    * 只有「达到输出上限、没写出正文」单独报 output_limit（公共层认出来后抛的带标记错误，见 utils/outputLimit.ts）。
    * maxTokens 为 undefined 时请求体里没有 max_tokens，由接口用自己的默认值。
+   *
+   * 带 onText 时按流式要正文片段：用户这套接口开了流式才发 stream: true，和私聊、群聊跟着接口的流式开关走是同一个判断；
+   * 没开就照常整段要，结束时一次给完。流式中途出错和非流式一样报错，不换个方式自动重发：付费请求可能已经在上游跑了。
+   * 返回的完整正文两种方式都是 extractContent 取的同一份，片段拼起来等于它。
    */
   const complete = async (
     api: APIConfig,
@@ -90,25 +129,40 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
     maxTokens: number | undefined,
     signal: AbortSignal,
     meta: { charId?: string; charName?: string; purpose: string },
+    onText?: (delta: string) => void,
   ): Promise<string> => {
+    const stream = !!onText && api.stream === true;
+    let sent = '';
+    const forward = (visible: string) => {
+      if (!onText || visible.length <= sent.length || !visible.startsWith(sent)) return;
+      const delta = visible.slice(sent.length);
+      sent = visible;
+      onText(delta);
+    };
     let text = '';
     try {
       const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
-        body: JSON.stringify({ model: api.model, messages, temperature: api.temperature, max_tokens: maxTokens, stream: false }),
+        body: JSON.stringify({
+          model: api.model, messages, temperature: api.temperature, max_tokens: maxTokens, stream,
+          ...(stream ? { stream_options: { include_usage: true } } : {}),
+        }),
       }, 0, 0, {
         appId: 'custom-app',
         // 名字来自包，带上后缀：叫「记忆宫殿」「聊天」的包在调用记录里不会被当成内置 App
         appName: `${app.name}（自定义 App）`,
         ...meta,
-      });
+      // 只转正文：接口字段里的思考走 onReasoningDelta，这里不接；正文里的思考标签由 visibleStreamText 去掉
+      }, stream ? { onDelta: (_delta, fullText) => forward(visibleStreamText(fullText)) } : undefined);
       text = extractContent(data);
     } catch (error) {
       throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
     }
     if (!text) throw new HostApiError('model_failed');
+    // 扣着没给的尾巴（以及没开流式时的整段）在返回之前补上
+    forward(text);
     return text;
   };
 
@@ -136,7 +190,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       await injectMemoryPalace(copy, [], query, user.name, { entryPoint: 'direct', onRecallReceipt: () => {} });
     }
     return ContextBuilder.buildCharacterRequest({
-      scene: 'apps.customApps',
+      scene: WORLDBOOK_SCENE,
       char: copy,
       user,
       instructions: request.system || undefined,
@@ -155,7 +209,10 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       } catch {
         avatar = '';
       }
-      return { id: char.id, name: char.name, avatar: SAFE_AVATAR.test(avatar) ? avatar : '', persona: char.systemPrompt || '' };
+      return {
+        id: char.id, name: char.name, avatar: SAFE_AVATAR.test(avatar) ? avatar : '', persona: char.systemPrompt || '',
+        timeZone: resolveCharTimeZone(char) ?? null,
+      };
     },
 
     async userProfile() {
@@ -190,6 +247,51 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       return nodes.flatMap((node) => (node?.content ? [node.content] : []));
     },
 
+    async dailyMemories(characterId, from, to) {
+      // 和提示词读的是同一份（utils/contextMemories.ts）：日度记忆的日期和正文，关联的记忆宫殿节点编号这类内部字段不给
+      return (requireCharacter(characterId).memories || [])
+        .map((memory) => ({ date: dailyMemoryDate(memory.date), content: memory.summary }))
+        .filter(({ date, content }) => content && (!from || date >= from) && (!to || date <= to))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    },
+
+    async monthlyMemories(characterId) {
+      return Object.entries(requireCharacter(characterId).refinedMemories || {})
+        .filter(([, content]) => typeof content === 'string' && content)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([month, content]) => ({ month, content }));
+    },
+
+    async impression(characterId) {
+      const impression = normalizeUserImpression(requireCharacter(characterId).impression);
+      return impression ? formatUserImpression(impression).trim() : null;
+    },
+
+    async worldbookEntries(characterId) {
+      // 读角色身上的挂载副本，筛法和生成时一致（ContextBuilder.inspectWorldbooks 是同一套判定的只读预览）：
+      // 单条停用、整本关闭、这个场景不生效、正文为空、概率为 0 的都不会进提示词，这里也不给。
+      // 关键词条目要看 App 发的消息里有没有命中，算「可能看到」照样给；没有关键词又不常驻的永远触发不了，不给。
+      const char = requireCharacter(characterId);
+      return ContextBuilder.inspectWorldbooks(char, PLACEHOLDER_USER, [], WORLDBOOK_SCENE)
+        .filter(({ book, status }) => (status === 'waiting' || status === 'probability' || status === 'readable') && !(book.constant === false && !book.key?.length))
+        .map(({ book }) => ({
+          book: book.category || '',
+          title: book.title,
+          keywords: book.key ?? [],
+          constant: book.constant ?? !book.key?.length,
+          // 原文：{{user}} 这类宏不展开，展开要用用户名字，那属于用户资料的授权
+          content: book.content,
+        }));
+    },
+
+    ownWorldbookEntries: () => listOwnWorldbookEntries(app.id),
+
+    async anniversaries(characterId) {
+      requireCharacter(characterId);
+      // 约定（appointment、proposedAppointment）是用户自己的安排，不给
+      return (await DB.getCharacterAnniversaries(characterId)).map(({ title, date }) => ({ title, date }));
+    },
+
     hasModelApi(characterId) {
       return isRunnableLlmApi(dialogueApi(characterId === undefined ? undefined : findCharacter(characterId)));
     },
@@ -206,7 +308,51 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         ...(char ? { charId: char.id, charName: char.name } : {}),
         // 用途由宿主加固定前缀：包里的 label 原样当 purpose，作者能让它被本机生成统计认成别的 App
         purpose: `自定义 App · ${request.purpose.label}`,
-      });
+      }, request.onText);
+    },
+
+    hasVisionApi() {
+      return isVisionApiReady(getState().apiConfig.visionApi);
+    },
+
+    async describeImage({ purpose, image, prompt, signal }) {
+      const config = getState().apiConfig.visionApi;
+      if (!isVisionApiReady(config)) throw new HostApiError('no_api');
+      try {
+        // 用户的识图 API，凭据不出宿主；进调用记录的写法和调模型一样：名字带后缀、用途加固定前缀
+        return await describeImageWithVisionApi(image, config, {
+          appId: 'custom-app',
+          appName: `${app.name}（自定义 App）`,
+          purpose: `自定义 App · ${purpose.label}`,
+        }, { ...(prompt !== undefined ? { prompt } : {}), signal });
+      } catch (error) {
+        // 识图的输出上限是写死的，达到上限没写出正文时公共层抛带标记的错误；其余失败一律 model_failed，不外漏原文
+        throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
+      }
+    },
+
+    canSpeak(characterId) {
+      const char = findCharacter(characterId);
+      return !!char && canSynthesizeSpeech(char, getState().apiConfig);
+    },
+
+    async synthesizeSpeech({ characterId, text, signal }) {
+      const char = requireCharacter(characterId);
+      const { apiConfig } = getState();
+      if (!canSynthesizeSpeech(char, apiConfig)) throw new HostApiError('unavailable');
+      // 和聊天语音条一样按服务商清洗（各家认的语气标签不同），语种用角色私聊的语音设置
+      const spoken = cleanTextForTtsProvider(text, apiConfig);
+      if (!spoken.trim()) throw new HostApiError('invalid_argument');
+      try {
+        return await synthesizeSpeech(spoken, char, apiConfig, {
+          languageBoost: char.chatVoiceLang || undefined,
+          groupId: apiConfig.minimaxGroupId || undefined,
+          signal,
+        });
+      } catch {
+        // 服务商的报错原文可能带着账号信息，不外漏
+        throw new HostApiError('model_failed');
+      }
     },
 
     async judgeWrite(request, signal) {

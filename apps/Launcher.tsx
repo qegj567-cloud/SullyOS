@@ -3,6 +3,7 @@ import { useOS } from '../context/OSContext';
 import { INSTALLED_APPS, DOCK_APPS, DEV_ONLY_APP_IDS } from '../constants';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../utils/devDebug';
 import { AppIconView, iconAppearance, type IconAppearance } from '../components/os/AppIcon';
+import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
 import MobileGameHome from '../components/os/MobileGameHome';
@@ -15,7 +16,8 @@ import { trackEvent } from '../utils/analytics';
 import { launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
-import { useInstalledCustomApps } from '../utils/customApps/installed';
+import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
+import { customAppWidgetKinds } from '../utils/customApps/widgets';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
@@ -178,7 +180,7 @@ type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout;
 
 const isGridKind = (kind: string) => kind === 'app' || kind === 'widget';
 
-const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h } as React.CSSProperties);
+const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h, '--launcher-widget-rows': h } as React.CSSProperties);
 
 const gridArea = (item: { col: number; row: number; w?: number; h?: number }): React.CSSProperties => {
     const { w, h } = itemSize(item);
@@ -258,10 +260,16 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 用户装的自定义 App，没停用的各占一格，条目 id 是 capp: 加包标识（docs/launcher-layout.md「自定义 App」）。
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
   // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview && !board);
-  const customApps = useMemo(() => installedCustomApps
-      .filter(app => !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps')))
+  // 组件页（board）上没有 App 图标，但能放 App 自带的组件，所以也读这份列表
+  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
+  const openableCustomApps = useMemo(() => installedCustomApps.filter(canOpenCustomApp), [installedCustomApps]);
+  const customApps = useMemo(() => openableCustomApps
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
+      [openableCustomApps]);
+  // 自定义 App 自带的组件（docs/custom-apps.md「桌面组件」）。已装的都进表：停用、这台设备上打不开的，
+  // 桌面上已有的实例原位画占位，只是不进组件库。卸载了的不在表里，它的组件在卸载时已经清掉
+  const appWidgetKinds = useMemo(
+      () => customAppWidgetKinds(installedCustomApps.map(app => ({ ...app, openable: canOpenCustomApp(app) }))),
       [installedCustomApps]);
   // 恢复备份后每个 App 都先记成未审、没有指纹，要拉到名单重新核对才知道过没过审。iOS 桌面只画过审的，
   // 不在这里核对的话它们一个都不显示，用户也就没有入口去打开、触发核对
@@ -281,19 +289,19 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   ], [board,devDebugVisible, customApps]);
   const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
-  const widgetKinds = useMemo(() => launcherWidgetKinds(theme), [theme.launcherCustomWidgets]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
   const availableIds = useMemo(
-      () => [...availableLauncherWidgets(theme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
+      () => [...availableLauncherWidgets(theme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds],
+      [theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, theme.launcherAppOrder, gridAppIds, appWidgetKinds],
   );
   const availableSet = useMemo(() => new Set(availableIds), [availableIds]);
   // 没存过布局时每次渲染实时推，不写回
   const resolvedLayout = useMemo(
-      () => resolveLauncherLayout(theme, orientation, gridAppIds).layout,
+      () => resolveLauncherLayout(theme, orientation, gridAppIds, appWidgetKinds).layout,
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds],
+      [theme.launcherLayouts, theme.launcherAppOrder, theme.launcherPinwheelOrder, theme.launcherMusicVisible, theme.launcherWidgets, theme.launcherRemovedWidgets, theme.launcherWidgetInstances, theme.launcherCustomWidgets, orientation, gridAppIds, appWidgetKinds],
   );
   // 整理期间显示工作布局；被关掉的组件（音乐点了删除）当场从里面消失
   const editLayout = useMemo(() => {
@@ -484,7 +492,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const restoredPlacement = (base: LauncherLayout, id: string, size: WidgetSize, nextTheme: OSTheme): LauncherLayout | null => {
       const working = workingLayoutRef.current;
       const prior = (working?.orientation === orientation ? working.layout.items.find(item => item.id === id) : undefined)
-          ?? resolveLauncherLayout(nextTheme, orientation, gridAppIds).layout.items.find(item => item.id === id);
+          ?? resolveLauncherLayout(nextTheme, orientation, gridAppIds, appWidgetKinds).layout.items.find(item => item.id === id);
       if (!prior) return null;
       // 原页号不跳着开页
       const withPrior = { items: [...base.items, { ...prior, page: Math.min(prior.page, layoutPageCount(base)) }] };
@@ -495,11 +503,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
 
   /** 从组件库加一个组件：实例和布局一起保存，关掉组件库，翻到它落下的那一页。 */
   const addWidget = (kind: string, size: WidgetSize) => {
-      const added = addWidgetPatch(theme, kind);
+      const added = addWidgetPatch(theme, kind, undefined, appWidgetKinds);
       if (!added) return;
       const { id, patch } = added;
       const nextTheme = { ...theme, ...patch };
-      const nextAvailable = [...availableLauncherWidgets(nextTheme), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
+      const nextAvailable = [...availableLauncherWidgets(nextTheme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)];
       const base = currentEditLayout();
       const layout = (isDefaultWidgetInstance(id) ? restoredPlacement(base, id, size, nextTheme) : null)
           ?? addLayoutItem(base, { id, ...size }, orientation, activePageIndexRef.current);
@@ -524,7 +532,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           if (!confirmed) return;
       }
       // 确认期间主题可能变过，按最新的主题算补丁
-      const patch = removeWidgetPatch(themeRef.current, id);
+      const patch = removeWidgetPatch(themeRef.current, id, appWidgetKinds);
       if (!patch) return;
       setSettingsId(current => current === id ? null : current);
       void updateThemeRef.current(patch);
@@ -999,7 +1007,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           grid-template-columns: repeat(${portraitGrid.cols}, minmax(0, 1fr));
           grid-template-rows: repeat(${portraitGrid.rows}, minmax(0, 1fr));
           column-gap: 0.75rem;
-          row-gap: 0.375rem;
+          /* 行距放进变量：自定义 App 组件按它算出同一行图标的底边（见下面 App 组件那条） */
+          --launcher-row-gap: 0.375rem;
+          row-gap: var(--launcher-row-gap);
         }
         /* 六行正方格约为四列总宽的 1.5 倍。高屏让出少量页边留白，避免大卡之间累积整条空带。 */
         .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
@@ -1017,7 +1027,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           max-width: 1100px;
           margin-inline: auto;
           column-gap: 1rem;
-          row-gap: 0.5rem;
+          --launcher-row-gap: 0.5rem;
         }
         .launcher-cell { position: relative; min-width: 0; min-height: 0; }
         .launcher-cell-app { display: flex; align-items: flex-start; justify-content: center; }
@@ -1036,6 +1046,15 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           .launcher-widget-face {
             width: min(100cqw, calc(100cqh * var(--launcher-widget-ratio)));
             height: min(100cqh, calc(100cqw / var(--launcher-widget-ratio)));
+          }
+          /* 自定义 App 自带的组件下面由宿主写一行 App 的名字，和图标的名字对齐：
+             组件本体从格子顶上一直到最后一行图标的底边（最后一行只占图标那么高），宽按 w:h 取、不超过占格宽；
+             名字由组件自己画在本体下面，离本体的距离和图标到名字的距离一样。
+             utils/launcherWidgetGallery.ts 的 appWidgetBodyBox 用同一个算法给预览定尺寸 */
+          .launcher-widget-face[data-widget-kind^="capp:"] {
+            --app-widget-body-h: calc(100cqh - (100cqh - (var(--launcher-widget-rows) - 1) * var(--launcher-row-gap, 0.375rem)) / var(--launcher-widget-rows) + ${APP_ICON_SIZE_REM.md}rem);
+            height: var(--app-widget-body-h);
+            width: min(100cqw, calc(var(--app-widget-body-h) * var(--launcher-widget-ratio)));
           }
         }
         .launcher-square-slot {
@@ -1195,7 +1214,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                               className={`launcher-drop-slot ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-slot' : ''}`}
                               style={{ ...gridArea(dropTarget), color: contentColor }}
                           >
+                              {/* 带上种类：自定义 App 组件的落点框和它的本体一样矮一行名字 */}
                               <div className={`launcher-drop-preview ${isLauncherWidgetId(dropTarget.id) ? 'launcher-widget-face' : 'w-full h-full'} ${dropTarget.ok ? '' : 'is-blocked'}`}
+                                  data-widget-kind={widgetKindOf(dropTarget.id) ?? undefined}
                                   style={widgetRatioStyle(dropTarget.w, dropTarget.h)} />
                           </div>
                       )}

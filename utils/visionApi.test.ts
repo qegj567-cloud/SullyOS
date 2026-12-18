@@ -121,3 +121,19 @@ describe('vision output limit', () => {
     expect(error.message).toContain('请向我们反馈');
   });
 });
+
+// 自定义 App 的识图（带 options 的调用）：用户同意一次、计数一次，就只发一次付费请求，失败也不自动重发
+describe('vision request retries', () => {
+  const failing = (make: () => Response | Promise<Response>) => vi.fn(async () => make());
+
+  it.each([
+    ['503', () => new Response('busy', { status: 503 })],
+    ['网络错误', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('带 options 的调用遇到%s只发一次', async (_name, make) => {
+    const { describeImageWithVisionApi } = await import('./visionApi');
+    const fetch = failing(make);
+    vi.stubGlobal('fetch', fetch);
+    await expect(describeImageWithVisionApi('data:image/jpeg;base64,CCCC', config, undefined, { prompt: '这是什么' })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

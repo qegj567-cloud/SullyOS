@@ -72,7 +72,9 @@ describe('被截断、内容不能用：直接说原因，不说「请重试」'
         const group = readFileSync(fileURLToPath(new URL('../apps/GroupChat.tsx', import.meta.url)), 'utf8');
         expect(group).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试'");
         expect(group).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析'");
-        expect(group).not.toContain('describeOutputLimit');
+        // 给用户看的提示不接 describeOutputLimit 的后缀；控制台日志里可以带
+        expect(group).not.toMatch(/addToast\([^\n]*describeOutputLimit/);
+        expect(group).not.toMatch(/explicitNotices\.push\([^\n]*describeOutputLimit/);
     });
 });
 

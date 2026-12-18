@@ -151,12 +151,18 @@ export function collectSpecialHome(theme:OSTheme){
         皮肤:skin==='homely'?'居家':skin==='mobilegame'?'手游':skin==='companion'?'陪伴':'电子宠物',
         常用应用:shortcuts && Object.keys(shortcuts).length?'已替换':'默认',
         组件页:theme.homeWidgetPage?'已整理':'默认',
+        // 居家皮肤专属的两格放在这里：放进「当前外观」的话，不用居家的人每次都报一格「未使用」。
+        ...(skin==='homely'?{
+            居家配色:presetOrCustom(theme.homelyPalette ?? 'apricot', ['apricot','blue','rose','lilac','oat']),
+            居家锁定角色:onOff(!!theme.homelyLockedCharacterId),
+        }:{}),
     };
 }
 
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,
+    groups: ReadonlyArray<Pick<GroupProfile, 'npcs'>> = [],
 ): Record<string, string> {
     const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
     const fine = activeChar?.chatFineTune;
@@ -166,8 +172,6 @@ export function collectAppearance(
         时光契约主题: resolveTimeContractTheme(theme.scheduleAppTheme),
         // ── 桌面 ──
         桌面皮肤: presetOrCustom(theme.skin ?? 'default', ['default','animalcrossing','mobilegame','tamagotchi','companion','homely']),
-        居家配色: theme.skin === 'homely' ? presetOrCustom(theme.homelyPalette ?? 'apricot', ['apricot','blue','rose','lilac','oat']) : '未使用',
-        居家锁定角色: theme.skin === 'homely' ? onOff(!!theme.homelyLockedCharacterId) : '未使用',
         桌面版本: theme.desktopVariant ?? 'paper',
         深色模式: onOff(theme.darkMode),
         隐藏状态栏: onOff(theme.hideStatusBar),
@@ -212,6 +216,8 @@ export function collectAppearance(
         // ── 开关 ──
         隐藏情绪栏: onOff(theme.chatHideHeaderBuffs),
         隐藏工具调用: onOff(theme.chatHideToolTrace),
+        // 群聊群友按群存，问有没有哪个群里留着群友（删掉的不算）。归在这一组是因为「当前角色设置」已到 50 格上限
+        群聊群友: groups.some(g => Array.isArray(g.npcs) && g.npcs.some(npc => !npc?.removedAt)) ? '有' : '没有',
         // 白框自定义 CSS 是用户写的代码，只报用没用
         自定义白框CSS: theme.chatChromeCustomCss ? '用了' : '没用',
         // ── 提示音：内置音效报 key，用户填的直链或上传的音频一律 custom ──

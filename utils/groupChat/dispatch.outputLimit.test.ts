@@ -47,7 +47,10 @@ describe('群聊：回复被截断的标记', () => {
 
     it('两种模式都把这次输出是否被截断传给派发；话题盒与导演模式被截断时直接说原因', () => {
         const src = readFileSync(fileURLToPath(new URL('../../apps/GroupChat.tsx', import.meta.url)), 'utf8');
-        expect(src.match(/outputLimitTruncated: isTruncatedCompletionAtOutputLimit\(data\)/g)).toHaveLength(2);
+        expect(src.match(/outputLimitTruncated: isTruncatedCompletionAtOutputLimit\(data\)/g)).toHaveLength(1);
+        // 轮询模式草稿和点名被截断的成员记下来，播放时标在 TA 最后一条上（timelineToActions）
+        expect(src).toContain('if (truncated) truncatedIds.add(member.id);');
+        expect(src).toContain('outputLimitTruncated: !!action.truncated');
         expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试'");
         expect(src).toContain("isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析'");
         expect(src).toContain('temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS');

@@ -92,6 +92,8 @@ export default function ApiPresetEditorModal({
   const requestVersionRef = useRef(0);
   const lastCommittedJsonRef = useRef('');
   const dirtyRef = useRef(false);
+  // 自动保存每离开一个输入框就落盘一次；「修改同步」按一次编辑计一次，不按落盘次数计。
+  const editTrackedRef = useRef(false);
   const latestStateRef = useRef({ name, group, draft, mode, preset, copying });
   latestStateRef.current = { name, group, draft, mode, preset, copying };
 
@@ -108,6 +110,7 @@ export default function ApiPresetEditorModal({
     }
     requestVersionRef.current += 1;
     dirtyRef.current = false;
+    editTrackedRef.current = false;
     setSeedPresetId(null);
     setCopying(false);
     setStatus(''); setTestTone(null);
@@ -185,7 +188,10 @@ export default function ApiPresetEditorModal({
     setHint('');
     updateApiPreset(preset.id, nextName, check.normalized as APIConfig, nextGroup);
     setSaveRevision(value => value + 1);
-    trackApiPresetAction({ source, action: '修改同步' });
+    if (!editTrackedRef.current) {
+      editTrackedRef.current = true;
+      trackApiPresetAction({ source, action: '修改同步' });
+    }
     return 'saved';
   };
 

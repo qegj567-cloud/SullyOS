@@ -1,7 +1,7 @@
 // 群聊流式预览与心象：增量 JSON 解析、预览过滤、心象挂载与思考分流。见 docs/group-chat.md「流式预览」「心象」。
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { extractStreamingDirectorActions, parseDirectorActions, readRoundRobinReply } from './parse';
-import { directorPreviewBubbles, roundRobinPreviewBubbles } from './streamPreview';
+import { directorPreviewBubbles } from './streamPreview';
 import { dispatchMemberActions, type DispatchContext } from './dispatch';
 import { buildDirectorPsychePrompt, buildGroupHistoryBlock } from './prompts';
 import { buildGroupLlmParams, isGroupPsycheActive } from './requestPipeline';
@@ -61,12 +61,6 @@ describe('预览只显示说出口的文字', () => {
         const shown = JSON.stringify(bubbles.map(b => b.text));
         for (const hidden of ['烦', '悄悄说', '第二行', 'charId', 'psyche', 'SEND_EMOJI', 'GRAB_PACKET', '先想想']) expect(shown).not.toContain(hidden);
         expect(directorPreviewBubbles(full, ['b']).every(b => b.charId === 'b')).toBe(true);
-    });
-
-    it('轮询模式：跨行悄悄话、未闭合标记、思考标签、名字前缀和 [[SKIP]] 都不显示', () => {
-        expect(roundRobinPreviewBubbles('<think>心里话</think>小夏：第一句\n[[PRIVATE: 别说\n出去]]\n第二句\n[[PRIV', '小夏'))
-            .toEqual(['第一句', '第二句']);
-        expect(roundRobinPreviewBubbles('[[SKIP]]', '小夏')).toEqual([]);
     });
 });
 

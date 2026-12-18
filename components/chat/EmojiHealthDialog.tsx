@@ -1,4 +1,3 @@
-import { trackEvent } from '../../utils/analytics';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Emoji } from '../../types';
@@ -38,7 +37,6 @@ export default function EmojiHealthDialog({ emojis, onClose, onRemove, onRefresh
             const checked = await scanEmojiLibrary([...report.missing, ...report.unavailable], new AbortController().signal, () => {});
             const failed = [...checked.missing, ...checked.unavailable];
             const count = failed.length ? await onRemove(failed) : 0;
-            if (count > 0) trackEvent('清除失效表情');
             setReport({ usable: report.usable.concat(checked.usable), unknown: report.unknown.concat(checked.unknown), missing: [], unavailable: [] });
             setMessage(`已从表情库清除 ${count} 张。` + (count < problemCount ? `其余 ${problemCount - count} 张已跳过。` : ''));
             setConfirming(false);

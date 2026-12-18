@@ -26,6 +26,7 @@
 | `components/launcher/WidgetInstanceSheet.tsx`、`components/launcher/widgetFields/` | 一个组件的设置面板：尺寸、指定角色或群、图片、Spark 刷新方式、删除 |
 | `components/launcher/CustomWidgetManager.tsx` | 自制模板的导入、复制、删除和多尺寸预览 |
 | `utils/launcherWidgetTemplate.ts`、`components/launcher/TemplateWidgetFrame.tsx` | 模板的占位符词表、校验、渲染，和承载模板的隔离 iframe |
+| `utils/customApps/widgets.ts`、`components/launcher/widgets/CustomAppWidget.tsx` | 自定义 App 自带的组件：登记的校验、文字位、种类表，和桌面上的组件 |
 | `utils/launcherWidgetCss.ts`、`components/launcher/WidgetCustomCss.tsx` | 组件样式的作用域、可用选择器、校验，桌面上挂样式的地方和编辑器 |
 
 ## 组件清单
@@ -84,6 +85,7 @@
 | `roomNote` | TA 的小纸条 | room | 2x1、2x2 | 角色 | 小小窝里最新一张纸条 | 切到这个角色打开小小窝 |
 | `guidebookProgress` | 攻略进度 | guidebook | 2x2 | 角色 | 最近一局的好感变化、回合，结束了显示结局 | 打开攻略本 |
 | `custom:<模板 id>` | 模板里的 `name` | custom | 模板声明的尺寸 | 用到角色类占位符时可指定角色 | 占位符换成的数据 | 打开模板 `open` 声明的 App |
+| `capp:<App 标识>:<组件 id>` | 包里登记的 `name` | `capp:<App 标识>` | 登记的尺寸 | — | App 用 `sully.widget.set` 给的文字 | 打开这个 App |
 
 都市人生、家园、小红书自由活动、小红书图库、世界书、特别时光、外观没有组件：前两个的存档单条记录只增不减、读一次代价大，家园也没有自己的桌面图标；小红书两个 App 不在 iOS 安装包里，图库的图都是外链；世界书是配置、没有随时间变的状态；特别时光的活动是写死日期的。
 
@@ -336,6 +338,20 @@
 - **模板能在自己那几格里画出以假乱真的界面**，比如一个像系统弹窗的框。它画不出格子，点下去也只会打开它在 `open` 里声明的 App（或不做任何事），拿不到输入。
 - **校验是文本扫描，会误伤**。正文里写了 `javascript:`、`onclick=`、`<style` 这类字样也会被拒，作者需要换个写法。
 
+## 自定义 App 的组件
+
+用户装的自定义 App 可以在包里带几个组件（[`custom-apps.md`](./custom-apps.md) 的「桌面组件」）。它们就是模板组件：
+
+- **共用的**：模板格式（`id`、`name`、`sizes`、`html`、`css`）、`validateCustomWidget` 的全部校验、`TemplateWidgetFrame` 的隔离 iframe（沙盒不开脚本、CSP 禁联网、`inert`）、真实桌面上经 `blob:` 地址加载、每次拿到模板都再校验一遍、外框的 `.sully-widget-template` 类名。
+- **不同的**：
+  - 模板来自已装 App 的 manifest，不在主题里，不进「管理自制模板」。种类表由 `customAppWidgetKinds` 按已装的 App 现算，作为 `launcherWidgetKinds` 的第二个参数并进去；`availableLauncherWidgets`、`resolveLauncherLayout`、`addWidgetPatch`、`removeWidgetPatch` 都收这个参数。停用、在这台设备上打不开的 App 也进表，只是标成不进组件库：已在桌面上的原位画占位（「应用已停用」「应用不可用」），不挂模板、不读数据。没传（安装列表还没读出来）时实例按「种类不认识」处理，不画、保存时原样带回。
+  - 会被主动删掉：App 卸载时删它的全部组件，包更新后删不再登记的，套用预设、恢复备份时删没主人的（`removeWidgetEntriesPatch`，见 [`launcher-layout.md`](./launcher-layout.md) 的「自定义 App」）。
+  - 不用词表占位符，只用 App 给的文字位 `{{app.名字}}`，文字位只能写在文字里；文字填进去时会和前后文拼出标签的字符写成字符引用。不收 `open`：点组件总是打开这个 App，带启动参数 `{ source: 'widget', widgetId }`。
+  - 组件下面由宿主写一行 App 的名字当来源标记，和桌面图标的名字用同一个组件、同一套外观，在同一条线上；本体从占格顶上画到最后一行图标的底边，比同尺寸的内置组件矮一行名字（`Launcher.tsx` 里 `[data-widget-kind^="capp:"]` 的样式，尺寸来源 `utils/appIconMetrics.ts`）。名字在 iframe 外面，模板碰不到。组件库里的预览照桌面的结构画整块占格，连名字一起。
+  - 组件库里按 App 分区（`capp:<App 标识>`），分区名和图标取自已装列表，排在内置 App 后面；不进推荐区。
+  - 不随外观预设、美化分享、投稿带出去（`withoutCustomAppEntries`）；外来的预设进本机时去掉（`incomingAppearanceTheme`）；自己存的预设套回来时照原样恢复有主人的；见「导入导出与分享」。
+  - 「添加桌面组件」的种类报 `自定义 App`。
+
 ## 组件样式 CSS
 
 组件库最下面的「组件样式」里可以给内置组件写一段 CSS，存在 `launcherWidgetCss`，也可以在协同工作里选「桌面组件样式」制作器让角色写。
@@ -370,6 +386,7 @@
 ## 导入导出与分享
 
 - 模板、实例和它们的设置、移除列表、组件样式都在主题里，跟着整机备份、外观预设和美化分享走。桌面外观按用户空间各自独立。
+- 自定义 App 的组件实例（`widget:capp:…`）例外：外观预设导出、美化分享和投稿时连坐标一起去掉，和 `capp:` 图标同一个出口（`withoutCustomAppEntries`），装了哪些 App 是用户的隐私；别人的预设在进本机（导入、领取、更新）时也去掉。本机保存的预设和备份照常带，套用时照预设恢复，只去掉没主人的（App 已卸载或不再登记这个组件）。详见 [`custom-apps.md`](./custom-apps.md)「桌面组件」的「外观预设」。
 - 外观预设在导出、分享、投稿和应用时都按内容勾选，见下面「按内容勾选」。
 - 协同工作有两种制作器：「桌面组件」的作品就是一个模板对象，字段同上；「桌面组件样式」的作品是 `{ "css": "…" }`。安装前在协同窗口的作品预览里校验和预览，模板经 `TemplateWidgetFrame` 按每个声明尺寸预览；会替换同 id 模板或已有组件样式时先确认。
 - 单个模板靠组件库里的「复制」拿到 JSON（剪贴板不可用时显示一个可全选的文本框），再到另一台设备「粘贴导入」或选 `.json` 文件导入。
@@ -406,6 +423,8 @@
 ## 使用统计
 
 组件库的事件：「打开桌面组件库」「添加桌面组件」「导入桌面组件模板」「保存桌面组件样式」，以及「完成桌面整理」里汇总的这次整理有没有加过、移除过、换过尺寸、改过设置。冷启动的外观快照报桌面上加了几个组件、有几个自制模板、有没有组件样式、有没有移除过默认组件（方图迁移后人人都关着，不算在内）。只报固定取值和档位，模板名字和内容、CSS、角色 id、图片、实例 id、坐标都不上报。口径见 [`analytics.md`](./analytics.md) 的「桌面」一组。
+
+「添加桌面组件」的种类：自制模板报 `自制`，自定义 App 的组件报 `自定义 App`，都不带 id 和名字。
 
 组件自己触发的事件沿用原功能的事件名、加一个固定取值区分来源：「问 Sully」报 `打开 Sully-11`（`入口: 桌面组件`），Spark 热帖的刷新报 `刷新 Spark 推荐流`（`来源: 桌面组件`）。
 

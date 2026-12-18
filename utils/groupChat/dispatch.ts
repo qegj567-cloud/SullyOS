@@ -23,8 +23,10 @@ interface EmojiItem { name: string; url: string; categoryId?: string }
 
 export interface DispatchContext {
     groupId: string;
-    /** 群成员 id 列表——charId 不在其中的动作直接丢弃 */
+    /** 群成员 id 列表——charId 不在其中（也不是 npcs 里的群友）的动作直接丢弃 */
     memberIds: string[];
+    /** 在场群友：可以发言、发表情、引用；悄悄话和红包标记剥掉不执行（群友没有私聊，也不碰红包）。 */
+    npcs?: ReadonlyArray<{ id: string; name: string }>;
     characters: CharacterProfile[];
     emojis: EmojiItem[];
     categories: EmojiCategory[];
@@ -72,9 +74,10 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
 
     for (const action of actions) {
         if (signal?.aborted) return;
-        const targetId = memberIds.find(id => id === action.charId);
+        const npc = ctx.npcs?.find(item => item.id === action.charId);
+        const targetId = npc?.id ?? memberIds.find(id => id === action.charId);
         if (!targetId) continue;
-        const charName = characters.find(c => c.id === targetId)?.name || '成员';
+        const charName = npc?.name || characters.find(c => c.id === targetId)?.name || '成员';
 
         // 0. Check for Private Message Command (Regex updated for robustness)
         let publicContent = action.content;
@@ -89,7 +92,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         if (privateMatches.length > 0) {
             for (const m of privateMatches) {
                 const privateContent = m[1].trim();
-                if (privateContent) {
+                if (privateContent && !npc) {
                     // Save to private chat (no groupId)
                     await DB.saveMessage({
                         charId: targetId,
@@ -117,7 +120,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         // 找不到适用包 / 目标名解析失败 → 静默剥标记保正文
         const packetExtract = extractPacketCommands(publicContent);
         publicContent = packetExtract.text;
-        for (const cmd of packetExtract.commands) {
+        for (const cmd of npc ? [] : packetExtract.commands) {
             if (signal?.aborted) return;
             await executePacketCommand(cmd, targetId, charName, ctx);
         }

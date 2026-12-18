@@ -24,6 +24,24 @@ describe('customAppFingerprint', () => {
     expect(await customAppFingerprint({ manifest: again.manifest, code, icon: '' })).toBe(GOLDEN);
   });
 
+  it('旧包里带着版本 2 才有的同名字段、但值不合法：当表外字段丢掉，指纹和不带时一样', async () => {
+    const dirty = validateManifest({ ...oldManifest, widgets: { today: 'x' } });
+    if (!dirty.ok) throw new Error(dirty.error);
+    expect(await customAppFingerprint({ manifest: dirty.manifest, code, icon: '' })).toBe(GOLDEN);
+    const withPurposes = {
+      ...oldManifest, permissions: ['model', 'write'],
+      modelPurposes: [{ id: 'sum', label: '总结', trigger: 'user' }],
+      writePurposes: [{ id: 'say', label: '说一句', target: 'chat.text', as: 'user', trigger: 'user' }],
+    };
+    const junk = { ...withPurposes, modelPurposes: [{ ...withPurposes.modelPurposes[0], kind: 'text' }], writePurposes: [{ ...withPurposes.writePurposes[0], openButton: 'yes' }], widgets: [] };
+    const [clean, noisy] = [withPurposes, junk].map((raw) => {
+      const result = validateManifest(raw);
+      if (!result.ok) throw new Error(result.error);
+      return result.manifest;
+    });
+    expect(await customAppFingerprint({ manifest: noisy, code, icon: '' })).toBe(await customAppFingerprint({ manifest: clean, code, icon: '' }));
+  });
+
   it('manifest、代码、图标任何一样变了指纹都变', async () => {
     const base = { manifest: validated(), code, icon: '' };
     const variants = [

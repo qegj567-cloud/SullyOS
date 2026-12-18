@@ -38,3 +38,23 @@ describe('group sticker format recovery', () => {
         expect(save.mock.calls.map(([m])=>[m.type,m.content])).toEqual([['text','[ACTION:TRANSFER: 520]']]);
     });
 });
+
+describe('群友动作', () => {
+    const npcCtx: DispatchContext = { ...ctx, npcs: [{ id: 'npc_a', name: '阿杰' }] };
+    it('群友的发言照常落库，悄悄话和红包标记剥掉不执行，表情只用不限角色的分类', async () => {
+        const save = vi.spyOn(DB, 'saveMessage').mockResolvedValue(1 as any);
+        const toast = vi.fn();
+        await dispatchMemberActions([{ charId: 'npc_a', content: '[[PRIVATE: 偷偷说]]哈哈哈\n[[SEND_PACKET: lucky:100:5:新年快乐]]\n[[GRAB_PACKET]]\n[[SEND_EMOJI: 开心]]\n[[SEND_EMOJI: 私有]]' }],
+            { ...npcCtx, addToast: toast, instant: true });
+        expect(save.mock.calls.map(([m]) => [m.charId, m.groupId, m.type, m.content])).toEqual([
+            ['npc_a', 'g-emoji', 'emoji', 'https://example.com/happy.png'],
+            ['npc_a', 'g-emoji', 'text', '哈哈哈'],
+        ]);
+        expect(toast).not.toHaveBeenCalled();
+    });
+    it('既不是成员也不在群友名单里的发言人照旧丢弃', async () => {
+        const save = vi.spyOn(DB, 'saveMessage').mockResolvedValue(1 as any);
+        await dispatchMemberActions([{ charId: 'npc_gone', content: '我还在吗' }, { charId: 'stranger', content: '路过' }], { ...npcCtx, instant: true });
+        expect(save).not.toHaveBeenCalled();
+    });
+});

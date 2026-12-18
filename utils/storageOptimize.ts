@@ -76,7 +76,7 @@
 //   characters specialMomentRecords.*.image ← 活动留存的大图（白色情人节明信片、520 定妆照）
 //   characters specialMomentRecords.*.customData.chatCard.charAvatar ← 活动留存的聊天卡片
 //   social_posts authorAvatar / comments[].authorAvatar ← 社交发帖（值是角色 / 我方头像副本）
-//   groups avatar                    ← 群资料页（GroupChat 早已走 migrateDataUrlToRef）
+//   groups avatar / npcs[].avatar    ← 群资料页、群友编辑器（都走 migrateDataUrlToRef）
 //   life_sim actionLog[].actorAvatar ← 生活模拟剧情日志（同样是头像副本）
 //   characters companionAvatar.imageRef 与 .imageWardrobe[].imageRef ← 桌面陪伴的静态形象与衣柜
 //   characters videoCallBackground   ← 视频通话的舞台背景（CallApp）
@@ -855,8 +855,17 @@ export async function optimizeResourceStorage(
         // 用户没设头像时这里躺的是代码现画的 SVG 占位符，convert 会跳过（见它开头的判断）。
         for await (const g of iterateStoreRows<any>('groups')) {
             tick('群头像');
+            let changed = false;
             const token = await convert(g?.avatar);
-            if (token) { g.avatar = token; await writeRow(() => DB.putStoreRows('groups', [g])); await yieldMain(); }
+            if (token) { g.avatar = token; changed = true; }
+            // 群友头像（含已删除群友的墓碑）：迁移转不动时留下的 data URL 在这里补转
+            if (Array.isArray(g?.npcs)) {
+                for (const npc of g.npcs) {
+                    const npcToken = await convert(npc?.avatar);
+                    if (npcToken) { npc.avatar = npcToken; changed = true; }
+                }
+            }
+            if (changed) { await writeRow(() => DB.putStoreRows('groups', [g])); await yieldMain(); }
         }
 
         // ── 12) 生活模拟：剧情日志里的角色头像副本 ────────────────

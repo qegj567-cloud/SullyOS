@@ -73,7 +73,7 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                 // AI 输出里的 <script> 不会执行, 表单 / 弹窗 / 顶层跳转 也都被拦。
                 sandbox="allow-same-origin"
                 referrerPolicy="no-referrer"
-                className="block w-full min-h-[120px] border-0 bg-transparent"
+                className="block w-full min-h-[60px] border-0 bg-transparent"
                 style={{ height: 200 }}
                 onLoad={(e) => {
                     try {
@@ -83,16 +83,29 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                         // 量内容真实高度并把 iframe 调成等高，避免内部滚动。
                         // 上限放宽到 2400，足够长卡片完整展开；真正超长的才会兜底滚动。
                         const fit = () => {
+                            // 量的时候 iframe 会瞬间变矮：先把外层撑在当前高度，聊天列表的总高度不变，滚动位置不受测量影响
+                            const wrap = f.parentElement;
+                            if (wrap) wrap.style.minHeight = wrap.offsetHeight + 'px';
                             try {
                                 const root = doc.documentElement;
                                 const body = doc.body;
+                                // 量之前先收起滚动条：初始高度放不下内容时会出滚动条，占掉的宽度让按宽度排的图片变矮，
+                                // 量出来的高度在全宽下又不够，滚动条就一直留着
+                                if (root) root.style.overflowY = 'hidden';
+                                // 先把 iframe 收到最矮再量：根元素的 scrollHeight 不会小于 iframe 当前的高度，
+                                // 不收的话比当前高度矮的卡片缩不回去；仍然用 scrollHeight，绝对定位撑出来的内容也算得进去
+                                f.style.height = '0px';
                                 const natural = Math.max(
                                     body.scrollHeight, body.offsetHeight,
                                     root ? root.scrollHeight : 0,
                                 );
                                 const h = Math.min(2400, Math.max(60, natural + 4));
                                 f.style.height = h + 'px';
-                            } catch { /* 同源读不到时静默 */ }
+                                // 超过上限的才恢复滚动
+                                if (root && natural + 4 > 2400) root.style.overflowY = '';
+                            } catch { /* 同源读不到时静默 */ } finally {
+                                if (wrap) wrap.style.minHeight = '';
+                            }
                         };
                         fit();
                         // 交互卡片（:checked 展开 / 折叠）、动画、字体晚到都会改变高度，

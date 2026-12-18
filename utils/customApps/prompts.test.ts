@@ -45,11 +45,13 @@ describe('自定义 App 的确认', () => {
   it('App 关掉时没答的全部按拒绝结算，之后再发起的直接拒绝', async () => {
     const ui = createCustomAppPromptUi(app, vi.fn());
     const write = { purpose: { id: 'say', label: '替你说一句', target: 'chat.text' as const, as: 'user' as const, trigger: 'user' as const }, characterId: 'c1', text: '嗨', canSkip: false };
-    const answers = [ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmWrite(write), ui.confirmOverLimit('rate')];
+    const answers = [
+      ui.pickCharacter(pick), ui.confirmGrant({ permission: 'user.profile' }, true), ui.confirmModel({ purpose }), ui.confirmWrite(write), ui.confirmOverLimit('rate', 'chat'), ui.pickImage(),
+    ];
     const stale = pending()[0];
     ui.dispose();
-    // 写入单记成 dismissed：宿主照拒绝处理，只在统计上和用户点的拒绝分开
-    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', 'dismissed', false]);
+    // 写入单记成 dismissed：宿主照拒绝处理，只在统计上和用户点的拒绝分开；选图弹窗按取消，给 null
+    await expect(Promise.all(answers)).resolves.toEqual([null, false, 'deny', 'dismissed', false, null]);
     expect(pending()).toEqual([]);
     await expect(ui.confirmModel({ purpose })).resolves.toBe('deny');
     // 关掉之后界面上残留的点击不起作用
@@ -81,11 +83,22 @@ describe('自定义 App 的确认', () => {
     expect(getCustomAppPromptsSnapshot().modelActive).toBe(false);
   });
 
-  it('自动触发的次数用完时提示里写明是哪个 App', () => {
+  it('自动触发的次数用完时提示里写明是哪个 App、哪种调用', () => {
     const notify = vi.fn();
     const ui = createCustomAppPromptUi(app, notify);
-    ui.notifyAutoLimit();
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('测试'));
+    ui.notifyAutoLimit('chat');
+    ui.notifyAutoLimit('speech');
+    expect(notify.mock.calls).toEqual([['「测试」今天自动调模型的次数用完了'], ['「测试」今天自动合成语音的次数用完了']]);
+    ui.dispose();
+  });
+
+  it('选图弹窗不超时；按返回等于取消，给 null', async () => {
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    const picked = ui.pickImage();
+    vi.advanceTimersByTime(PROMPT_TIMEOUT_MS * 10);
+    expect(pending()).toMatchObject([{ prompt: { kind: 'image' } }]);
+    backCustomAppPrompt(pending()[0]);
+    await expect(picked).resolves.toBeNull();
     ui.dispose();
   });
 });
@@ -314,7 +327,7 @@ describe('写入确认上的「让 AI 判断」', () => {
       writePurposes: [{ id: 'say', label: '替你说一句', target: 'chat.text', as: 'user', trigger: 'user' }],
     };
     const usage = { get: vi.fn(() => ({ auto: 0, user: 0 })), add: vi.fn() };
-    const data = { character: vi.fn(), userProfile: vi.fn(), recentChat: vi.fn(), recallMemory: vi.fn(), hasModelApi: vi.fn(() => true), generate: vi.fn(), checkWrite: vi.fn(async () => {}), write: vi.fn(async () => 'w1') };
+    const data = { character: vi.fn(), userProfile: vi.fn(), recentChat: vi.fn(), recallMemory: vi.fn(), dailyMemories: vi.fn(), monthlyMemories: vi.fn(), impression: vi.fn(), worldbookEntries: vi.fn(), ownWorldbookEntries: vi.fn(), anniversaries: vi.fn(), hasModelApi: vi.fn(() => true), generate: vi.fn(), hasVisionApi: vi.fn(() => true), describeImage: vi.fn(), canSpeak: vi.fn(() => true), synthesizeSpeech: vi.fn(), checkWrite: vi.fn(async () => {}), write: vi.fn(async () => 'w1') };
     const host = createCustomAppHost({
       manifest, source: 'file', grants: { characters: ['c1'] }, saveGrants: async () => {}, storage: { call: vi.fn() }, data, ui, usage,
     });

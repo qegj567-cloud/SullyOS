@@ -2,6 +2,7 @@ import type { CharacterProfile, GroupProfile, GroupTopicBox, Message } from '../
 import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { messageLogText } from './format';
 import { getLocalDateKey } from '../localDate';
+import { activeGroupNpcs, groupSenderName } from './npc';
 
 export const GROUP_TOPIC_HOT_ZONE = 200;
 export const GROUP_TOPIC_BUFFER_THRESHOLD = 100;
@@ -49,8 +50,10 @@ export function buildGroupTopicPrompt(
 ): string {
     const nameOf = (m: Message) => m.role === 'user'
         ? userName
-        : (characters.find(c => c.id === m.charId)?.name || '未知成员');
+        : groupSenderName(group, characters, m.charId, '未知成员');
     const participants = group.members.map(id => characters.find(c => c.id === id)?.name).filter(Boolean).join('、');
+    const npcs = activeGroupNpcs(group);
+    const npcCast = npcs.length ? `\n群友（普通群友，不是主角）：\n${npcs.map(npc => `- ${npc.name}：${npc.persona || '普通群友'}`).join('\n')}\n` : '';
     // 只给总结机角色语义资料，不传头像/立绘/房间图片等媒体字段，避免 base64 撑爆请求。
     const memberProfiles = group.members.map(id => characters.find(c => c.id === id)).filter(Boolean).map(char => {
         const c = char as CharacterProfile;
@@ -65,7 +68,7 @@ export function buildGroupTopicPrompt(
 群名：${group.name}
 成员：${participants}
 用户：${userName}
-
+${npcCast}
 ## 全体成员资料
 这些资料只用于准确理解每个人的身份、关系和说话含义；总结仍必须保持群体共享的客观视角。
 ${memberProfiles}

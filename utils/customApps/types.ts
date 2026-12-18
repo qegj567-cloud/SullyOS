@@ -1,8 +1,16 @@
 // 自定义 App 的数据形状。设计见 docs/custom-apps.md。
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
-export const CUSTOM_APP_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'] as const;
+export const CUSTOM_APP_PERMISSIONS = [
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write',
+] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
+
+/** 调用类型：对话、识图、语音合成。各有一项权限、一套次数上限和每日计数。 */
+export type CustomAppModelKind = 'chat' | 'vision' | 'speech';
+export const CUSTOM_APP_MODEL_KINDS: readonly CustomAppModelKind[] = ['chat', 'vision', 'speech'];
+/** 每种调用类型对应的权限：登记了这种用途就要申请它，反过来也一样。 */
+export const MODEL_KIND_PERMISSION: Record<CustomAppModelKind, CustomAppPermission> = { chat: 'model', vision: 'vision', speech: 'speech' };
 
 export interface CustomAppModelPurpose {
   id: string;
@@ -10,11 +18,15 @@ export interface CustomAppModelPurpose {
   label: string;
   /** user：用户点了才触发；auto：App 自动触发。 */
   trigger: 'user' | 'auto';
+  /** 识图或语音合成的用途才有；不写就是对话。 */
+  kind?: 'vision' | 'speech';
 }
+
+export const modelPurposeKind = (purpose: Pick<CustomAppModelPurpose, 'kind'>): CustomAppModelKind => purpose.kind ?? 'chat';
 
 /** 写入入口能填的目标，和 docs/custom-apps.md「写入」的目标表一一对应。 */
 export const CUSTOM_APP_WRITE_TARGETS = [
-  'chat.text', 'chat.html', 'worldbook.entry', 'memory.daily', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post',
+  'chat.text', 'chat.html', 'worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post',
 ] as const;
 export type CustomAppWriteTarget = (typeof CUSTOM_APP_WRITE_TARGETS)[number];
 
@@ -28,6 +40,31 @@ export interface CustomAppWritePurpose {
   as?: 'user' | 'character';
   /** user：每次写入要消耗一次用户点按给的名额；auto：不要点按，另有每天的次数上限。 */
   trigger: 'user' | 'auto';
+  /** 只有私聊的两种目标能写：这个入口写进私聊的消息下面画一个「打开」按钮，点了带着这笔写入的编号打开 App。不写就没有。 */
+  openButton?: true;
+}
+
+/** `sully.launch()` 给 App 的启动参数：这次是怎么打开的。只由宿主填。 */
+export type CustomAppLaunch =
+  /** 从桌面图标或应用管理打开。 */
+  | { source: 'launcher' }
+  /** 从私聊里 App 写的消息下面的「打开」按钮打开。writeId 是写这条消息时 sully.write 返回的编号。 */
+  | { source: 'card'; writeId: string }
+  /** 点桌面上这个 App 的组件打开。widgetId 是 manifest 里登记的组件 id。 */
+  | { source: 'widget'; widgetId: string };
+
+/**
+ * 包里登记的一个桌面组件：一份模板组件（字段同 types.ts 的 LauncherCustomWidget，不带 open），
+ * 加上 App 能填的文字位。模板里用 `{{app.名字}}` 标出文字位，只能写在文字里；slots 是名字 → 默认文字。
+ * 没有文字位时不带 slots。
+ */
+export interface CustomAppWidget {
+  id: string;
+  name: string;
+  sizes: string[];
+  html: string;
+  css: string;
+  slots?: Record<string, string>;
 }
 
 export interface CustomAppManifest {
@@ -49,6 +86,8 @@ export interface CustomAppManifest {
   writePurposes?: CustomAppWritePurpose[];
   /** HTML 卡片里允许出现的外部图片地址，逐字登记。只有登记了 chat.html 入口的包才能带。 */
   imageUrls?: string[];
+  /** 包自带的桌面组件。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  widgets?: CustomAppWidget[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
@@ -67,8 +106,10 @@ export interface CustomAppGrants {
   userProfile?: boolean;
   /** 允许读最近私聊的角色。 */
   chatRead?: string[];
-  /** 允许召回记忆的角色。 */
+  /** 允许召回记忆、读日度记忆和月度总结的角色。 */
   memoryRecall?: string[];
+  /** 允许读纪念日的角色。 */
+  calendarRead?: string[];
   /** 调模型不再逐次询问。只能由用户在权限页里打开，确认胶囊上点不出来。 */
   modelNoAsk?: boolean;
   /**
@@ -76,6 +117,11 @@ export interface CustomAppGrants {
    * 恢复备份时不带过来；App 变回未审时整份作废，之后重新过审也不恢复。
    */
   writeNoAsk?: string[];
+  /**
+   * 识图、语音合成不再提醒的用途，只有过审的 App 才认。语音合成记成「用途 id|角色 id」，识图只记用途 id。
+   * 恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。
+   */
+  mediaNoAsk?: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -90,6 +136,21 @@ export interface CustomAppModelLimits {
   recallPerDay?: number;
   /** 自动触发的写入每日次数。 */
   autoWritePerDay?: number;
+  /** 识图的三个次数上限，含义同上面对话的三个。 */
+  visionAutoPerDay?: number;
+  visionUserPerDay?: number;
+  visionUserPerMinute?: number;
+  /** 语音合成的三个次数上限。 */
+  speechAutoPerDay?: number;
+  speechUserPerDay?: number;
+  speechUserPerMinute?: number;
+}
+
+/** `sully.images.pick()` 交给 App 的图片：宿主重新编码过的 JPEG。 */
+export interface CustomAppPickedImage {
+  dataUrl: string;
+  width: number;
+  height: number;
 }
 
 /** `sully.characters.pick()` 交给 App 的角色资料。 */
@@ -100,6 +161,8 @@ export interface CustomAppCharacter {
   avatar: string;
   /** 角色设定。 */
   persona: string;
+  /** 角色设了自定义时区时是 IANA 时区名；没设是 null，和设备一致。 */
+  timeZone: string | null;
 }
 
 /** `sully.chat.recent()` 的一条。非文字消息换成方括号里的占位文字。 */
@@ -107,6 +170,25 @@ export interface CustomAppChatMessage {
   role: 'user' | 'character';
   text: string;
   time: number;
+}
+
+/** `sully.worldbook.list()` 的一条：角色挂载的、自定义 App 场景里模型可能看到的条目。book 是书名。 */
+export interface CustomAppWorldbookEntry {
+  book: string;
+  title: string;
+  keywords: string[];
+  /** 常驻：不靠关键词触发。 */
+  constant: boolean;
+  content: string;
+}
+
+/** `sully.worldbook.mine()` 的一条：这个 App 写过、现在还在的条目。writeId 是 sully.write 当初返回的编号。 */
+export interface CustomAppOwnWorldbookEntry {
+  writeId: string;
+  book: string;
+  title: string;
+  keywords: string[];
+  content: string;
 }
 
 /** 主库 `custom_apps` 表的一行，主键 `id`。 */

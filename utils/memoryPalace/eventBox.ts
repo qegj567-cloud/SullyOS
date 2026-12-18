@@ -15,7 +15,8 @@
 import type { EventBox, MemoryDateRange, MemoryNode } from './types';
 import { EVENT_BOX_LIVE_HARD_CAP } from './types';
 import type { EventBoxHint } from './extraction';
-import { EventBoxDB, MemoryNodeDB } from './db';
+import { EventBoxDB, MemoryNodeDB, runMemoryTransaction, txRequest } from './db';
+import { notifyMemoryNodesChanged } from './nodeChanges';
 import { computeBoxArchivedDateRange, isValidMemoryDateRange, normalizeMemoryDateRange } from './memoryDate';
 
 // ─── ID 生成 ───────────────────────────────────────────
@@ -79,13 +80,14 @@ async function addMemoriesToBox(box: EventBox, memoryIds: string[]): Promise<str
 async function resolveBoxSummaryRangeFromDB(
     box: EventBox,
     summaryNode: MemoryNode,
+    loadNode: (id: string) => Promise<MemoryNode | undefined> = MemoryNodeDB.getById,
 ): Promise<MemoryDateRange | null> {
     if (summaryNode.summaryDateRange === null) return null;
     if (isValidMemoryDateRange(summaryNode.summaryDateRange)) {
         return normalizeMemoryDateRange(summaryNode.summaryDateRange);
     }
     if (!box.archivedMemoryIds?.length) return null;
-    const loaded = await Promise.all(box.archivedMemoryIds.map(id => MemoryNodeDB.getById(id)));
+    const loaded = await Promise.all(box.archivedMemoryIds.map(id => loadNode(id)));
     const map = new Map<string, MemoryNode>();
     for (const node of loaded) {
         if (node) map.set(node.id, node);
@@ -297,41 +299,67 @@ export async function manuallyBindMemories(
  * 用于 UI 的"解除关联"或"复活归档项"场景。
  */
 export async function removeMemoryFromBox(memoryId: string): Promise<void> {
-    const node = await MemoryNodeDB.getById(memoryId);
-    if (!node || !node.eventBoxId) return;
-    const box = await EventBoxDB.getById(node.eventBoxId);
-    if (!box) {
-        node.eventBoxId = null;
-        await MemoryNodeDB.save(node);
-        return;
-    }
+    let detached = null as DetachedFromBox | null;
+    await runMemoryTransaction(['memory_nodes', 'event_boxes'], async tx => {
+        const node = await txRequest<MemoryNode | undefined>(tx.objectStore('memory_nodes').get(memoryId));
+        if (!node) return;
+        detached = await detachFromEventBoxInTx(tx, node);
+        if (detached) tx.objectStore('memory_nodes').put(detached.node);
+    });
+    if (!detached) return;
+    const { node, summary } = detached;
+    MemoryNodeDB.syncRemoteMetadataMany(summary ? [node, summary] : [node]);
+    notifyMemoryNodesChanged(node.charId);
+}
+
+export interface DetachedFromBox {
+    /** 摘出后的节点副本（还没写回，由调用方决定写回或直接删掉） */
+    node: MemoryNode;
+    /** 为保住原事件日期而改写过的盒摘要节点，已在事务里写回；提交后需同步远端元数据 */
+    summary: MemoryNode | null;
+}
+
+/**
+ * 在调用方的读写事务里把节点从所属事件盒摘出（事务需含 memory_nodes 和 event_boxes）。
+ * 会改写盒子（空了就删盒）和必要时的盒摘要节点；节点本身只返回摘出后的副本、不写回，
+ * 这样「解除关联」和「删除记忆」共用同一套摘出规则。节点不在任何盒里时返回 null。
+ */
+export async function detachFromEventBoxInTx(tx: IDBTransaction, node: MemoryNode): Promise<DetachedFromBox | null> {
+    if (!node.eventBoxId) return null;
+    const nodes = tx.objectStore('memory_nodes');
+    const boxes = tx.objectStore('event_boxes');
+    const loadNode = (id: string) => txRequest<MemoryNode | undefined>(nodes.get(id));
+    const box = await txRequest<EventBox | undefined>(boxes.get(node.eventBoxId));
+    if (!box) return { node: { ...node, eventBoxId: null }, summary: null };
+
+    const memoryId = node.id;
+    const next: MemoryNode = { ...node };
+    let summary: MemoryNode | null = null;
     if (box.summaryNodeId === memoryId || node.isBoxSummary) {
-        node.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, node);
+        next.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, node, loadNode);
     } else if (box.summaryNodeId && box.archivedMemoryIds.includes(memoryId)) {
-        const sumNode = await MemoryNodeDB.getById(box.summaryNodeId);
+        // 归档成员离盒前先固化摘要原本覆盖的事件日期，免得摘要日期随成员减少而漂移
+        const sumNode = await loadNode(box.summaryNodeId);
         if (sumNode && sumNode.summaryDateRange === undefined) {
-            sumNode.summaryDateRange = await resolveBoxSummaryRangeFromDB(box, sumNode);
-            await MemoryNodeDB.save(sumNode);
+            summary = { ...sumNode, summaryDateRange: await resolveBoxSummaryRangeFromDB(box, sumNode, loadNode) };
+            nodes.put(summary);
         }
     }
     box.liveMemoryIds = box.liveMemoryIds.filter(id => id !== memoryId);
     box.archivedMemoryIds = box.archivedMemoryIds.filter(id => id !== memoryId);
     box.updatedAt = Date.now();
     if (box.summaryNodeId === memoryId) box.summaryNodeId = null;
-    node.eventBoxId = null;
-    node.archived = false;
-    node.isBoxSummary = false;
-    await MemoryNodeDB.save(node);
+    next.eventBoxId = null;
+    next.archived = false;
+    next.isBoxSummary = false;
 
     // 空盒清理
     const empty = box.liveMemoryIds.length === 0
         && box.archivedMemoryIds.length === 0
         && !box.summaryNodeId;
-    if (empty) {
-        await EventBoxDB.delete(box.id);
-    } else {
-        await EventBoxDB.save(box);
-    }
+    if (empty) boxes.delete(box.id);
+    else boxes.put(box);
+    return { node: next, summary };
 }
 
 /**

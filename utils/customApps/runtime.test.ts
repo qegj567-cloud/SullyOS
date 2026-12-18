@@ -201,6 +201,45 @@ describe('sully.storage', () => {
   });
 });
 
+describe('sully.model.generate 的流式结果', () => {
+  it('不带 onText 时和以前一样只发一个参数', () => {
+    void sully.model.generate({ purpose: 'ask', prompt: 'hi' }).catch(() => {});
+    void sully.model.generate({ purpose: 'ask', prompt: 'hi' }, {}).catch(() => {});
+    expect(ofType('call').map((call) => call.args)).toEqual([[{ purpose: 'ask', prompt: 'hi' }], [{ purpose: 'ask', prompt: 'hi' }]]);
+  });
+
+  it('带 onText 时标成流式；对得上编号的片段交给回调，对不上的、返回之后的丢掉，回调抛错不影响结果', async () => {
+    const pieces: string[] = [];
+    const result = sully.model.generate({ purpose: 'ask', prompt: 'hi' }, {
+      onText(delta: string) {
+        pieces.push(delta);
+        if (delta === '炸') throw new Error('App 的回调出错了');
+      },
+    });
+    const call = ofType('call')[0];
+    expect(call.args).toEqual([{ purpose: 'ask', prompt: 'hi' }, { stream: true }]);
+
+    deliver({ t: 'part', n: call.n, value: '小明' });
+    deliver({ t: 'part', n: call.n + 1000, value: '别人的' });
+    deliver({ t: 'part', n: call.n, value: 42 });
+    deliver({ t: 'part', n: call.n, value: '炸' });
+    deliver({ t: 'part', n: call.n, value: '你好' });
+    deliver({ t: 'ret', n: call.n, ok: true, value: { text: '小明炸你好' } });
+    deliver({ t: 'part', n: call.n, value: '迟到的' });
+    await expect(result).resolves.toEqual({ text: '小明炸你好' });
+    expect(pieces).toEqual(['小明', '炸', '你好']);
+    expect(ofType('log').some((message) => message.level === 'error' && message.text.includes('App 的回调出错了'))).toBe(true);
+  });
+});
+
+describe('sully.launch 与 sully.navigate.chat', () => {
+  it('按名单里的 method 发出', () => {
+    void sully.launch();
+    void sully.navigate.chat('c1');
+    expect(ofType('call').map((call) => [call.method, call.args])).toEqual([['launch', []], ['navigate.chat', ['c1']]]);
+  });
+});
+
 describe('心跳与日志', () => {
   it('ping 立刻回 pong', () => {
     deliver({ t: 'ping', n: 42 });
@@ -227,4 +266,7 @@ declare const sully: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<unknown>;
   };
+  model: { generate(request: unknown, options?: { onText?: (delta: string) => void }): Promise<unknown> };
+  launch(): Promise<unknown>;
+  navigate: { chat(characterId: string): Promise<unknown> };
 };

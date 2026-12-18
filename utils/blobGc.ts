@@ -53,7 +53,7 @@
 // | themes 表 | 聊天气泡主题：user / ai 两侧各自的 backgroundImage / decoration / avatarDecoration | 分页逐行 |
 // | user_profile 表 | avatar（我方头像）/ perCharAvatars（分角色头像） | 分页逐行 |
 // | social_posts 表 | authorAvatar（帖子作者）/ comments[].authorAvatar（评论作者） | 分页逐行 |
-// | groups 表 | avatar（群头像） | 分页逐行 |
+// | groups 表 | avatar（群头像）/ npcs[].avatar（群友头像，删除的群友留墓碑，头像照样算引用） | 分页逐行 |
 // | character_groups 表 | avatar（角色分组图标） | 分页逐行 |
 // | story_theater_masks 表 | avatar（剧场原创人物面具） | 分页逐行 |
 // | bank_data 表 | 店员 avatar / 留言板 avatar | 分页逐行 |

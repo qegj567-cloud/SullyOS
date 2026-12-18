@@ -114,12 +114,12 @@ export function resolveGroupHistoryClock(members: CharacterProfile[], userName: 
     return { hideTimestamps: false, note: `（群聊记录里标的时间是${userName}那边的钟；各成员自己那边几点见末尾的实时状态。）\n` };
 }
 
-/** 稳定段的群头：群名、共享舞台、话题盒。不放任何随时刻变化的内容。 */
-export function buildGroupStableHeader(groupName: string, sharedSceneText: string, topicContext: string, clockNote: string): string {
+/** 稳定段的群头：群名、共享舞台、话题盒、群友名单。不放任何随时刻变化的内容。 */
+export function buildGroupStableHeader(groupName: string, sharedSceneText: string, topicContext: string, clockNote: string, npcRoster = ''): string {
     return `【系统：群聊模拟器配置】
 当前群名: "${groupName}"
 ${clockNote}
-${sharedSceneText}${topicContext}`;
+${sharedSceneText}${topicContext}${npcRoster}`;
 }
 
 /**
@@ -242,6 +242,8 @@ export function assembleGroupRequestMessages(input: {
     history: GroupHistoryBlock;
     volatileTail: string;
     rerollPrompt?: string;
+    /** 轮询模式被点名时的说明（待发时间线与操作格式），作为 user 消息接在重新生成说明之后。 */
+    followUp?: string;
     /** 贴在最后的格式提醒（双语成员的 BILINGUAL_TAIL_REMINDER），和私聊一样放在模型开口前最后一眼。 */
     finalReminders?: string[];
 }): Array<{ role: string; content: any }> {
@@ -256,6 +258,7 @@ export function assembleGroupRequestMessages(input: {
         ],
     });
     if (input.rerollPrompt) messages.push({ role: 'user', content: input.rerollPrompt });
+    if (input.followUp) messages.push({ role: 'user', content: input.followUp });
     for (const reminder of input.finalReminders || []) messages.push({ role: 'system', content: reminder });
     return messages;
 }
@@ -280,6 +283,6 @@ export function buildGroupRerollPrompt(
         '用户没有填写期望。请对照旧稿与之前的聊天，自行判断哪里可能没接住，例如遗漏的问题、语气或重复的内容。有依据就调整；原因不明确时，换一种自然且符合各成员性格的走向，不要断言用户为什么重写。',
         opts.mode === 'director'
             ? '直接按上面规定的 JSON 数组格式输出新版这一轮，谁发言、发几条可以和旧稿不同。不要解释判断过程、道歉说要重写，或追问用户为什么点击重新生成。'
-            : `现在轮到「${opts.memberName}」。旧稿里其他成员的发言只作对照，本轮前面成员的新发言以聊天记录为准。只输出你自己的新发言，此刻没有自然的话可说就只输出 [[SKIP]]；不要解释判断过程、道歉说要重写，或追问用户为什么点击重新生成。`,
+            : `现在轮到「${opts.memberName}」。旧稿里其他成员的发言只作对照。只输出你自己的新发言；此刻不想说就只输出 [[SKIP]]，想先看别人怎么说就只输出 [[WAIT: 理由]]；不要解释判断过程、道歉说要重写，或追问用户为什么点击重新生成。`,
     ].join('\n');
 }

@@ -24,6 +24,13 @@ describe('parseDirectorActions', () => {
             {charId: 'c1', content: '第一行\n第二行'}, {charId: 'c2', content: '最后'},
         ]);
     });
+    it('按姓名恢复时群友和成员一起认，群友和成员重名时两个都不认', () => {
+        const withNpc = [...members, {id: 'npc_a', name: '阿杰'}];
+        expect(parseDirectorActions('聂廷：走了\n阿杰：+1', withNpc)).toEqual([
+            {charId: 'c1', content: '走了'}, {charId: 'npc_a', content: '+1'},
+        ]);
+        expect(parseDirectorActions('聂廷：走了', [...members, {id: 'npc_b', name: '聂廷'}])).toEqual([]);
+    });
     it('优先采用结构化输出，正文中的角色名不被拆散', () => {
         expect(parseDirectorActions('[{"charId":"c1","content":"阿.青(二)：这是引用"}]', members))
             .toEqual([{charId: 'c1', content: '阿.青(二)：这是引用'}]);

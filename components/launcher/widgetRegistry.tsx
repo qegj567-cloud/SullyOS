@@ -18,6 +18,7 @@ import CharStatusWidget from './widgets/CharStatusWidget';
 import BankMonthWidget from './widgets/BankMonthWidget';
 import AnniversaryWidget from './widgets/AnniversaryWidget';
 import TemplateWidget from './widgets/TemplateWidget';
+import CustomAppWidget from './widgets/CustomAppWidget';
 import PhotoWidget from './widgets/PhotoWidget';
 import BankTodayWidget from './widgets/BankTodayWidget';
 import BankGoalsWidget from './widgets/BankGoalsWidget';
@@ -121,5 +122,7 @@ const MissingWidget = ({ id, editing }: LauncherWidgetProps) => {
 export function launcherWidgetComponent(kind: string): LauncherWidgetComponent {
     if (Object.prototype.hasOwnProperty.call(LAUNCHER_WIDGET_COMPONENTS, kind)) return LAUNCHER_WIDGET_COMPONENTS[kind];
     if (kind.startsWith('custom:')) return TemplateWidget;
+    // 自定义 App 自带的组件，种类是 capp:<App 标识>:<组件 id>（docs/custom-apps.md「桌面组件」）
+    if (kind.startsWith('capp:')) return CustomAppWidget;
     return MissingWidget;
 }
