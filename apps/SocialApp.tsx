@@ -13,7 +13,7 @@ import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { House, User, Package, Warning } from '@phosphor-icons/react';
-import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost } from '../utils/socialFeedMerge';
+import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibleSocialPostTags } from '../utils/socialFeedMerge';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
@@ -693,7 +693,7 @@ ${buildSparkCommentHistory(post)}
             isLiked: false,
             comments: [],
             timestamp: Date.now(),
-            tags: ['User'],
+            tags: [],
             bgStyle: getRandomStyle().bg,
             authorType: 'user',
         };
@@ -860,7 +860,7 @@ ${buildSparkCommentHistory(post)}
                             <p className="text-[15px] text-slate-700 leading-relaxed whitespace-pre-wrap font-light">{selectedPost.content}</p>
                             
                             <div className="flex gap-2 flex-wrap pt-2">
-                                {selectedPost.tags.map(t => <span key={t} className="text-xs font-bold text-blue-600 bg-blue-50/50 backdrop-blur-sm border border-blue-100 px-2.5 py-1 rounded-full">#{t}</span>)}
+                                {visibleSocialPostTags(selectedPost).map(t => <span key={t} className="text-xs font-bold text-blue-600 bg-blue-50/50 backdrop-blur-sm border border-blue-100 px-2.5 py-1 rounded-full">#{t}</span>)}
                             </div>
                             <div className="text-xs text-slate-400 font-medium border-b border-slate-100/50 pb-6">{new Date(selectedPost.timestamp).toLocaleDateString()}</div>
                         </div>

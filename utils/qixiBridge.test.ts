@@ -57,6 +57,7 @@ describe('qixi bridge parser', () => {
         expect(fallback.nodes.every(node => node.evidenceId?.startsWith('e'))).toBe(true);
         expect(fallback.nodes[0].memory).toBe(bundle.evidence[0].fact);
         expect(fallback.finalMagpie.name).toBe('条条');
+        expect(createQixiBridgeFallback(bundle).finalMagpie.name).toBe('对方');
     });
 
     it('makes the Part 2 contract explicit about both banks and the named final magpie', () => {

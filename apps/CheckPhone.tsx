@@ -20,7 +20,7 @@ import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/
 import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
-import { normalizePhoneEvidence, phoneFieldToText } from '../utils/phoneEvidence';
+import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
 import { normalizePhoneAiSession } from '../utils/phoneTranscript';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { getCheckPhoneApi, getRawCheckPhoneApiSlot, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
@@ -861,7 +861,7 @@ ${realCharRule}
             if (Array.isArray(json)) {
                 for (const item of json) {
                     if (!item || typeof item !== 'object') continue;
-                    const recordTitle = phoneFieldToText(item.title, 'Unknown');
+                    const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
                     const recordDetail = phoneFieldToText(item.detail, '...');
                     const recordValue = phoneFieldToText(item.value);
 
