@@ -1902,7 +1902,9 @@ const Settings: React.FC = () => {
           setExportSaveCancelled(false);
           setShowExportModal(true);
       }
-      if (await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true }) === 'cancelled') setExportSaveCancelled(true);
+      const result = await shareOrDownloadBlob({ blob, fileName, shareTitle, nativeChunked: true });
+      if (result === 'cancelled') setExportSaveCancelled(true);
+      return result;
   };
 
   const handleAvatarModelExport = async () => {
@@ -1912,8 +1914,10 @@ const Settings: React.FC = () => {
       try {
           const blob = await createAvatarModelBackup(setAvatarModelBackupProgress);
           const fileName = `Sully_Models_${new Date().toISOString().slice(0, 10)}_${Date.now()}.zip`;
-          await deliverStandaloneBackup(blob, fileName, 'Sully 模型备份');
-          addToast(`模型备份已生成（${formatBackupBytes(blob.size)}）`, 'success');
+          // 取消时弹窗已经说了「备份保存中断」，不再弹一条相反的成功提示
+          if (await deliverStandaloneBackup(blob, fileName, 'Sully 模型备份') !== 'cancelled') {
+              addToast(`模型备份已生成（${formatBackupBytes(blob.size)}）`, 'success');
+          }
       } catch (error: any) {
           const details = errorDetails(error);
           showError('模型备份导出失败', details);

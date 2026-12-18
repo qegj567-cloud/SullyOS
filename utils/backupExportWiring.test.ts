@@ -494,3 +494,11 @@ describe('GitHub 备份连接时的中转询问', () => {
         expect(handler.match(/githubUseProxy: useProxy,/g)).toHaveLength(2);
     });
 });
+
+describe('standalone model backup', () => {
+    it('does not toast success after the share sheet was cancelled', () => {
+        const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
+        const handler = settings.slice(settings.indexOf('const handleAvatarModelExport'), settings.indexOf('const handleAvatarModelExport') + 1200);
+        expect(handler).toMatch(/if \(await deliverStandaloneBackup\([^)]*\) !== 'cancelled'\) \{\s*addToast\(`模型备份已生成/);
+    });
+});
