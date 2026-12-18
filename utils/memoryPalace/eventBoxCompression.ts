@@ -444,7 +444,10 @@ async function compressEventBox(
         skipDedup: true,
         commit: async entries => {
             if (entries.length !== 1) throw new Error('摘要向量不完整，事件盒仍保留原始记忆');
-            committed = await EventBoxDB.commitRegeneration(box, liveNodes, entries[0], result.name, now, previousSummary);
+            committed = await EventBoxDB.commitRegeneration(
+                box, liveNodes, entries[0], result.name, now, previousSummary,
+                box.liveMemoryIds.filter(id => !liveNodes.some(node => node.id === id)),
+            );
         },
     });
     if (vectorized.stored !== 1 || !committed) throw new Error('摘要向量化未完成，事件盒仍保留原始记忆');
@@ -624,7 +627,10 @@ async function regenerateEventBoxSummaryUnlocked(
         remoteCfg,
         { skipDedup: true, commit: async entries => {
             if (entries.length !== 1) throw new Error('整合回忆向量不完整，原内容已保留');
-            committed = await EventBoxDB.commitRegeneration(box, sourceNodes, entries[0], result.name, now);
+            committed = await EventBoxDB.commitRegeneration(
+                box, sourceNodes, entries[0], result.name, now, undefined,
+                box.liveMemoryIds.filter(id => !sourceIdSet.has(id)),
+            );
         } },
     );
     if (vectorized.stored !== 1 || !committed) {

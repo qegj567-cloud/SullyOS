@@ -909,6 +909,7 @@ export const EventBoxDB = {
         name: string,
         now: number,
         previousSummary?: MemoryNode,
+        staleLiveIds: string[] = [],
     ): Promise<{ box: EventBox; archived: MemoryNode[] }> => {
         const db = await openDB();
         const committed = await new Promise<{ box: EventBox; archived: MemoryNode[] }>((resolve, reject) => {
@@ -923,7 +924,8 @@ export const EventBoxDB = {
             const boxRequest = boxes.get(snapshot.id);
             const reads = sources.map(source => nodes.get(source.id));
             const summaryRequest = previousSummary ? nodes.get(previousSummary.id) : null;
-            let pending = reads.length + 1 + (summaryRequest ? 1 : 0);
+            const staleReads = staleLiveIds.map(id => nodes.get(id));
+            let pending = reads.length + staleReads.length + 1 + (summaryRequest ? 1 : 0);
             const finish = () => {
                 if (--pending) return;
                 try {
@@ -943,13 +945,24 @@ export const EventBoxDB = {
                         throw new Error('原总结已被修改或删除，本次整合未保存');
                     }
                     const included = new Set(sources.map(source => source.id));
+                    // Live-pool ids the caller skipped (node missing or already archived): drop the missing ones and
+                    // retire the archived ones, otherwise they pin the pool above the compression threshold forever.
+                    // Re-read here so a node restored or re-added meanwhile stays live.
+                    const dropped = new Set<string>();
+                    const retired: string[] = [];
+                    staleLiveIds.forEach((id, i) => {
+                        if (included.has(id) || !fresh.liveMemoryIds.includes(id)) return;
+                        const node = staleReads[i].result as MemoryNode | undefined;
+                        if (!node) dropped.add(id);
+                        else if (node.archived && (!node.eventBoxId || node.eventBoxId === snapshot.id)) { dropped.add(id); retired.push(id); }
+                    });
                     const archived = current.map(node => ({ ...node!, archived: true }));
                     const hasNewArchive = current.some(node => !node!.archived) || fresh.liveMemoryIds.some(id => included.has(id));
-                    const archivedMemoryIds = [...new Set([...fresh.archivedMemoryIds, ...included])];
+                    const archivedMemoryIds = [...new Set([...fresh.archivedMemoryIds, ...included, ...retired])];
                     const box: EventBox = {
                         ...fresh, name, tags: entry.node.tags, summaryNodeId: entry.node.id,
                         // Members added while the API was running were not summarized: leave them live.
-                        liveMemoryIds: fresh.liveMemoryIds.filter(id => !included.has(id)),
+                        liveMemoryIds: fresh.liveMemoryIds.filter(id => !included.has(id) && !dropped.has(id)),
                         archivedMemoryIds,
                         compressionCount: fresh.compressionCount + (hasNewArchive ? 1 : 0),
                         sealed: fresh.sealed || archivedMemoryIds.length >= EVENT_BOX_SEAL_THRESHOLD,
@@ -964,7 +977,7 @@ export const EventBoxDB = {
             };
             boxRequest.onsuccess = finish;
             if (summaryRequest) summaryRequest.onsuccess = finish;
-            for (const read of reads) read.onsuccess = finish;
+            for (const read of [...reads, ...staleReads]) read.onsuccess = finish;
         });
         bm25Index.onNodesSaved([...committed.archived, entry.node]);
         for (const node of committed.archived) syncNodeMetadataToRemote(node);

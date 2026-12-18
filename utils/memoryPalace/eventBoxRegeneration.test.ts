@@ -385,6 +385,22 @@ describe('automatic compression vs. edits made while the LLM was running', () =>
         for (const id of ['live-1', 'live-3', 'live-4']) expect((await MemoryNodeDB.getById(id))?.archived).toBe(false);
     });
 
+    it('stale live ids (deleted node / already archived node) leave the live pool after compression', async () => {
+        const current = box();
+        current.liveMemoryIds = ['live-1', 'gone-1', 'archived-stale', 'live-2'];
+        current.sealed = false;
+        await EventBoxDB.save(current);
+        await MemoryNodeDB.save(memory('live-2', '待压缩的原始记忆 live-2', { archived: false }));
+        await MemoryNodeDB.save(memory('archived-stale', '早已归档却还挂在活池里', { archived: true }));
+        mocks.responses.push(completion('新的整合回忆。'));
+        expect((await maybeCompressEventBoxes([current.id], llmConfig, embeddingConfig, '角色甲')).compressed).toBe(1);
+        const saved = (await EventBoxDB.getById(current.id))!;
+        expect(saved.liveMemoryIds).toEqual([]);
+        expect(saved.archivedMemoryIds).toEqual(expect.arrayContaining(['archived-1', 'live-1', 'live-2', 'archived-stale']));
+        expect(saved.archivedMemoryIds).not.toContain('gone-1');
+        expect(await MemoryNodeDB.getById('gone-1')).toBeUndefined();
+    });
+
     it('a box deleted during compression is not brought back', async () => {
         const current = await seedFourLive();
         mocks.safeFetchJson.mockImplementationOnce(async () => {
