@@ -71,3 +71,12 @@ describe('通话', () => {
   });
 });
 
+describe('见面语音', () => {
+  it('卸载或换角色时回收缓存里的 blob: 地址，合成晚到的也回收', () => {
+    const source = read('components/date/DateSession.tsx');
+    const cleanup = between(source, 'useEffect(() => () => {\n        dateVoiceGenerationRef.current += 1;', '}, [char.id]);');
+    expect(cleanup).toContain('Object.values(voiceCacheRef.current).forEach(speech => revokeOwnedVoiceUrl(speech.url));');
+    expect(source).toContain("const revokeOwnedVoiceUrl = (url: string) => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); };");
+    expect(between(source, 'const speakDateText = async', '// GAL mode')).toMatch(/if \(voiceCache !== voiceCacheRef\.current\) \{\s*revokeOwnedVoiceUrl\(url\);/);
+  });
+});
