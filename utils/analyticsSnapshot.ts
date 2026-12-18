@@ -162,6 +162,7 @@ export function collectSpecialHome(theme:OSTheme){
 export function collectAppearance(
     theme: OSTheme,
     activeChar: CharacterProfile | undefined,
+    groups: ReadonlyArray<Pick<GroupProfile, 'npcs'>> = [],
 ): Record<string, string> {
     const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
     const fine = activeChar?.chatFineTune;
@@ -215,6 +216,8 @@ export function collectAppearance(
         // ── 开关 ──
         隐藏情绪栏: onOff(theme.chatHideHeaderBuffs),
         隐藏工具调用: onOff(theme.chatHideToolTrace),
+        // 群聊群友按群存，问有没有哪个群里留着群友（删掉的不算）。归在这一组是因为「当前角色设置」已到 50 格上限
+        群聊群友: groups.some(g => Array.isArray(g.npcs) && g.npcs.some(npc => !npc?.removedAt)) ? '有' : '没有',
         // 白框自定义 CSS 是用户写的代码，只报用没用
         自定义白框CSS: theme.chatChromeCustomCss ? '用了' : '没用',
         // ── 提示音：内置音效报 key，用户填的直链或上传的音频一律 custom ──

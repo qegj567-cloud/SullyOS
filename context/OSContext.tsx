@@ -1236,8 +1236,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
       if (!isDataLoaded) return;
       if (shouldReportSnapshot('contracts')) trackContractSettingsOnce(collectContractAppearance(theme, characters));
-      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId)), collectSpecialHome(theme));
-  }, [isDataLoaded, characters, activeCharacterId, theme]);
+      if (shouldReportSnapshot('appearance')) trackCurrentAppearanceOnce(collectAppearance(theme, characters.find(c => c.id === activeCharacterId), groups), collectSpecialHome(theme));
+  }, [isDataLoaded, characters, activeCharacterId, theme, groups]);
 
   useEffect(() => {
       if (!isDataLoaded || characters.length === 0) return;

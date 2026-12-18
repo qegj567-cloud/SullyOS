@@ -879,7 +879,17 @@ describe('快照事件的属性宽度', () => {
     it('当前外观', () => {
         // 46：桌面组件库的四项（加的组件、自制模板、组件样式、移除过默认组件），加上「通话角色构图」和聊天的「隐藏工具调用」。这一组没有留余量，再加先腾格子，没用的项该删就删。
         // 44：居家配色、居家锁定角色挪进「当前特殊桌面」，不用居家皮肤的人不再报两格「未使用」。
-        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(44);
+        // 45：群聊群友（按群存）放在这一组，「当前角色设置」已到上限。
+        expect(Object.keys(collectAppearance({} as OSTheme, undefined)).length).toBeLessThanOrEqual(45);
+    });
+
+    it('群聊群友只报有没有，删掉的群友不算，名字和人设不进上报', () => {
+        const npc = (removedAt?: number) => ({ id: 'npc_1', name: POISON.url, persona: POISON.url, createdAt: 1, ...(removedAt ? { removedAt } : {}) });
+        expect(collectAppearance({} as OSTheme, undefined).群聊群友).toBe('没有');
+        expect(collectAppearance({} as OSTheme, undefined, [{ npcs: [npc(5)] }, {}]).群聊群友).toBe('没有');
+        const flags = collectAppearance({} as OSTheme, undefined, [{}, { npcs: [npc(5), npc()] }]);
+        expect(flags.群聊群友).toBe('有');
+        expect(JSON.stringify(flags)).not.toContain(POISON.url);
     });
 
     it('当前角色设置', () => {
