@@ -335,7 +335,7 @@ iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，推送走 AP
 | 同行视频 API | 摄像头片段理解 | 向配置的服务商发送无声 MP4 和观察提示，Key 放在请求头。安卓 MiniMax 必要时在 App 私有缓存里将 WebM 转成 MP4；转换插件只处理片段，不接收 Key 或地址。 | `utils/companion/vision.ts`，`utils/companion/androidVideo.ts` |
 | Supabase | 远程向量库 | 记忆向量与 id、anon key | `utils/memoryPalace/supabaseVector.ts:20-32` |
 | WebDAV、GitHub | 云备份 | 整份备份（含主动消息后端连接）、凭据 | `utils/webdavClient.ts`，`utils/githubClient.ts` |
-| 本机程序（`localhost:6677`、`localhost:3001`、QQ 桥） | 外置大脑、工具箱、QQ 桥 | QQ 桥会把聊天内容发给本机 NapCat | `utils/brainAgent.ts:38`，`utils/toolbox.ts:3`，`apps/QQBridge.tsx:60` |
+| 本机程序（QQ 桥，默认 `ws://127.0.0.1:3001`） | QQ 桥 | 把聊天内容发给本机 NapCat | `apps/QQBridge.tsx:62` |
 | 假模型 | 调试 | 完整提示词；配了口令时在内存留最近 20 条请求体 | `utils/fakeLlmSwitch.ts`，`worker/fake-llm/src/index.ts:34-57` |
 
 模型请求由浏览器直连用户填的地址，没有经官方后端的路径（`utils/anthropicApi.ts:222`）。安卓包的非流式请求走系统网络栈直连（`utils/androidModelHttp.ts:6-40`）。Embedding 输入框默认预填 `api.siliconflow.cn`（`apps/MemoryPalaceApp.tsx:1013`）。

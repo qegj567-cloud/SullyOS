@@ -133,8 +133,7 @@ import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-// 群聊输入区/表情面板已改用共享 ChatInputArea（其表情网格自带 useIncrementalReveal 增量渲染），
-// master 上给旧内联表情抽屉加的增量渲染随旧抽屉一并退役。
+// 群聊输入区/表情面板使用共享 ChatInputArea。
 import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintBrush, Code, Question, DiceFive, BookOpenText } from '@phosphor-icons/react';
 import '../components/chat/ChatDecorationPanel.css';
 import ChatHeaderShell from '../components/chat/ChatHeaderShell';

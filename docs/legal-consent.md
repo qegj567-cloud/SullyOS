@@ -10,7 +10,7 @@
 
 页面上有《用户协议》《隐私政策》两个链接，点开进入阅读页，返回后勾选状态保留。勾选「我已年满 18 周岁，并已阅读并同意《用户协议》和《隐私政策》」后，「同意并继续」才能点。没有「不同意」按钮：iOS 不允许应用自己退出，不勾选就停在这一页。
 
-确认之前应用本身不挂载（`appEntry.tsx` 里 `LegalConsentGate` 包在 `App` 外面），所以来源提醒、免责弹窗、统计告知弹窗、启动时的通知权限申请都排在确认之后，不会叠在确认页上。
+确认之前应用本身不挂载（`appEntry.tsx` 里 `LegalConsentGate` 包在 `App` 外面），所以来源提醒、免责弹窗、统计告知弹窗、启动时的通知权限申请都排在确认之后，不会叠在确认页上。之后的 API 与记忆新手引导见 [`first-use-memory-guide.md`](./first-use-memory-guide.md)，新用户用满一周后的分享邀请见 [`feedback-invitation.md`](./feedback-invitation.md)。
 
 ## 谁会看到
 

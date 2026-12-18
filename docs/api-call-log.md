@@ -65,7 +65,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 | 模式 | 适用场景 | 写入函数 | 原因 |
 |------|----------|----------|------|
 | 两阶段（先挂起后结算） | 即时对话、云端情绪评估、云端门牌整理、云端生成 | `recordCloudApiCall` → `settleCloudApiCall`；新版即时对话用 `settleInstantModelCalls` | 任务提交时先显示「☁️ 云端生成中」。即时对话回程时，第一笔替换挂起记录，续答请求各自成单；其余场景原地结清 |
-| 单阶段（回程一次落账） | 定时主动消息、模型执行后跳过的轮次、诊断复现测试 | `recordCompletedCloudApiCall` | 任务由云端 Cron 独立触发，触发时客户端可能离线；客户端上线收到推送或后台结果回执（`emitResult`）时直接写入已完成记录，使用 `taskUuid + occurrenceMs`（或 `diagRunId`）拼出确定性主键，避免离线补收与推送重放重复记账 |
+| 单阶段（回程一次落账） | 定时主动消息、模型执行后跳过的轮次、诊断复现测试 | `recordCompletedCloudApiCall` | 任务由云端 Cron 独立触发，触发时客户端可能离线；客户端上线收到推送或后台结果回执（`emitResult`）时直接写入已完成记录，使用 `taskUuid + occurrenceMs`（诊断测试用 `diagnosticRunId` 取出的运行编号）拼出确定性主键，避免离线补收与推送重放重复记账 |
 
 ### 即时对话按实际模型请求分别记账
 
