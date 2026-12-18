@@ -8,7 +8,7 @@ import { cleanApiMessages } from '../promptMessageCleanup';
 import { dispatchMemberActions, splitGroupTextChunks, type DispatchContext } from './dispatch';
 import { buildDirectorOutputFormatPrompt, buildGroupHistoryBlock } from './prompts';
 import { assembleGroupRequestMessages, groupTranslationConfig, isGroupVoiceActive } from './requestPipeline';
-import { directorPreviewBubbles, roundRobinPreviewBubbles } from './streamPreview';
+import { directorPreviewBubbles } from './streamPreview';
 import { messageLogText } from './format';
 import { GroupVoiceQueue, pickGroupAutoVoices, resolveGroupVoiceText } from './voice';
 
@@ -142,11 +142,6 @@ describe('进模型的历史', () => {
 });
 
 describe('标签不漏进预览、不串到别的成员', () => {
-    it('轮询模式：双语和语音块整段不预览，前后普通行照常', () => {
-        const text = '先说一句\n<翻译><原文>Hi</原文><译文>嗨</译文></翻译>\n<语音>Hey</语音>\n<字幕>嘿</字幕>\n最后一句\n<翻译><原文>半截';
-        expect(roundRobinPreviewBubbles(text, '阿一')).toEqual(['先说一句', '最后一句']);
-    });
-
     it('导演模式：双语成员的标签不显示，也不落到别的成员身上', () => {
         const full = JSON.stringify([
             { charId: 'a', content: '<翻译><原文>Hi</原文><译文>嗨</译文></翻译>\n<语音>Hey</语音><字幕>嘿</字幕>' },

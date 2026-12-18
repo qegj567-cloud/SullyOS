@@ -12,6 +12,7 @@ import { chatPreviewText } from '../../../utils/chatMessageVisibility';
 import { launchNavigationShortcut } from '../../../utils/navigationShortcutLaunch';
 import type { NavigationShortcut } from '../../../utils/navigationShortcuts';
 import { readFirstPrivateMessageAt, readLatestMessageBySource } from '../../../utils/launcherWidgetReads/social';
+import { groupSenderName } from '../../../utils/groupChat/npc';
 import {
     PREVIEW_ANTICIPATIONS,
     PREVIEW_CALL,
@@ -101,7 +102,7 @@ export function useLastDateAt(charId: string | undefined, staticPreview: boolean
 
 /** 群里最新一条消息。群消息不改 lastMsgTimestamp，挂载和回到前台时读。返回 undefined = 还在读，null = 群里没消息。 */
 export function useGroupLatest(groupId: string | undefined, staticPreview: boolean): WidgetGroupMessage | null | undefined {
-    const { characters, userProfile } = useOS();
+    const { characters, userProfile, groups } = useOS();
     const raw = useForegroundRead(staticPreview ? null : groupId || null, async id => {
         const last = (await DB.getRecentGroupMessagesWithCount(id, 1)).messages[0];
         return last ? { role: last.role, charId: last.charId, text: chatPreviewText(last), timestamp: last.timestamp } : null;
@@ -109,7 +110,7 @@ export function useGroupLatest(groupId: string | undefined, staticPreview: boole
     if (staticPreview) return PREVIEW_GROUP.message;
     if (!raw) return raw;
     const sender = raw.role === 'user' ? userProfile?.name || '我'
-        : raw.role === 'system' ? '' : characters.find(c => c.id === raw.charId)?.name || '';
+        : raw.role === 'system' ? '' : groupSenderName(groups.find(g => g.id === groupId), characters, raw.charId, '');
     return { sender, text: raw.text, timestamp: raw.timestamp };
 }
 

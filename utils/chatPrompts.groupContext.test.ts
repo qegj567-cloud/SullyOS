@@ -43,6 +43,18 @@ describe('群聊背景注入 · 发言人真实标注', () => {
         expect(injected).not.toContain('Member');
     });
 
+    it('群友的发言标群友自己的名字，删掉的群友也认得出', async () => {
+        const npcGroups = [{ id: 'g-npc', name: '水群', members: ['char-a'], npcs: [
+            { id: 'npc_a', name: '阿杰', persona: '夜猫子', createdAt: 1 },
+            { id: 'npc_b', name: '老王', persona: '', createdAt: 1, removedAt: 2 },
+        ] }] as any;
+        await DB.saveMessage({ charId: 'npc_a', groupId: 'g-npc', role: 'assistant', type: 'text', content: '来了来了' } as any);
+        await DB.saveMessage({ charId: 'npc_b', groupId: 'g-npc', role: 'assistant', type: 'text', content: '先撤了' } as any);
+        const parts = await ChatPrompts.buildSystemPromptParts(charA, userProfile, npcGroups, [], [], []);
+        expect(parts.volatileState).toContain('阿杰: 来了来了');
+        expect(parts.volatileState).toContain('老王: 先撤了');
+    });
+
     it('群里的双语消息在群聊背景里只取原文侧，语音消息照私聊带标签', async () => {
         await DB.saveMessage({ charId: 'char-b', groupId: 'g-test', role: 'assistant', type: 'text', content: 'See you\n%%BILINGUAL%%\n回头见' } as any);
         await DB.saveMessage({ charId: 'char-b', groupId: 'g-test', role: 'assistant', type: 'text', content: '<语音>Bye</语音>\n<字幕>拜</字幕>' } as any);

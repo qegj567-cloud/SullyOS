@@ -574,6 +574,35 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(rows.find(g => g.id === 'g2').avatar).toBe(SVG);
     });
 
+    it('群友头像（含已删除群友的墓碑）也转令牌，没传头像的不动', async () => {
+        await DB.putStoreRows('groups', [{ id: 'g3', name: '群友群', npcs: [
+            { id: 'npc_a', name: '阿杰', persona: '', createdAt: 1, avatar: TINY_PNG },
+            { id: 'npc_b', name: '老王', persona: '', createdAt: 1, removedAt: 2, avatar: TINY_JPEG },
+            { id: 'npc_c', name: '小李', persona: '', createdAt: 1 },
+        ] }]);
+
+        await optimizeResourceStorage();
+
+        const [group]: any = (await DB.getStoreRowsPage('groups', null, 100)).rows;
+        expect(isBlobRef(group.npcs[0].avatar)).toBe(true);
+        expect(isBlobRef(group.npcs[1].avatar)).toBe(true);
+        expect(group.npcs[2].avatar).toBeUndefined();
+    });
+
+    it('孤儿清理不删群友头像，删除的群友留的墓碑也算引用', async () => {
+        const active = await putImageBlob(dataUrlToBlob(TINY_PNG));
+        const tombstone = await putImageBlob(dataUrlToBlob(TINY_JPEG));
+        await DB.putStoreRows('groups', [{ id: 'g4', name: '群友群', npcs: [
+            { id: 'npc_a', name: '阿杰', persona: '', createdAt: 1, avatar: active },
+            { id: 'npc_b', name: '老王', persona: '', createdAt: 1, removedAt: 2, avatar: tombstone },
+        ] }]);
+
+        const gc = await runBlobGc({ minAgeMs: 0 });
+        expect(gc.aborted).toBe(false);
+        expect(await getBlobForRef(active)).not.toBeNull();
+        expect(await getBlobForRef(tombstone)).not.toBeNull();
+    });
+
     it('雷区守卫：生活模拟只转角色头像副本，剧情插图不碰', async () => {
         // attachments[].imageUrl 是裸 <img> 渲染的（apps/lifesim/StoryAttachments.tsx）。
         // 谁把 life_sim 改成整行深度遍历，这条会挂。

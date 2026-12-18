@@ -3,6 +3,7 @@ import type { CharacterProfile, Message, UserProfile } from '../../types';
 import { ContextBuilder } from '../context';
 import { getLatestRecallReceipt } from '../memoryPalace/recallReceipts';
 import { buildDirectorInstruction, buildGroupHistoryBlock, buildRoundRobinInstruction } from './prompts';
+import { buildDirectorNpcBlock, buildGroupNpcRosterBlock } from './npc';
 import {
     assembleGroupRequestMessages,
     buildGroupLlmParams,
@@ -89,19 +90,24 @@ describe('稳定前缀不随「现在」变化', () => {
         { id: 'b', name: '小白', systemPrompt: '你是小白。', timeAwarenessEnabled: true },
     ] as CharacterProfile[];
     const base = Date.UTC(2026, 6, 1, 12, 0);
-    const history: Message[] = [
+    const baseHistory: Message[] = [
         { id: 1, charId: 'a', role: 'assistant', type: 'text', content: '早', timestamp: base } as Message,
         { id: 2, charId: '', role: 'user', type: 'text', content: '早呀，今天吃什么', timestamp: base + 60_000 } as Message,
     ];
+    const npcMessage = { id: 3, charId: 'npc_a', role: 'assistant', type: 'text', content: '+1 火锅', timestamp: base + 90_000 } as Message;
+    const npcList = [{ id: 'npc_a', name: '阿杰', persona: '夜猫子，爱接梗', createdAt: 1 }];
 
     // 与 apps/GroupChat.tsx 的 triggerDirector / triggerRoundRobin 同样的拼法
-    const assemble = async (now: number, mode: 'director' | 'roundRobin') => {
+    const assemble = async (now: number, mode: 'director' | 'roundRobin', withNpcs: boolean) => {
+        const history = withNpcs ? [...baseHistory, npcMessage] : baseHistory;
+        const npcs = withNpcs ? npcList : [];
         vi.useFakeTimers();
         vi.setSystemTime(now);
         const speaking = mode === 'director' ? members : [members[0]];
         const sharedScene = ContextBuilder.buildGroupSharedScene(members.map(m => ({ ...m, mountedWorldbooks: [] })), user, history, 'group.groupChat');
         const clock = resolveGroupHistoryClock(speaking, user.name);
-        let context = buildGroupStableHeader('周末群', sharedScene.text, '', clock.note);
+        // 群友：导演模式在成员档案后加带 ID 的群友块，轮询模式在群头带名单
+        let context = buildGroupStableHeader('周末群', sharedScene.text, '', clock.note, mode === 'director' ? '' : buildGroupNpcRosterBlock(npcs));
         const sections: string[] = [];
         for (const member of speaking) {
             context += await buildGroupMemberStableBlock(member, user, sharedScene, history);
@@ -110,7 +116,8 @@ describe('稳定前缀不随「现在」变化', () => {
                 timelineCap: 40, resolveSpeaker: m => m.charId === member.id ? '我' : '小白',
             }));
         }
-        const block = buildGroupHistoryBlock(history, members, [], user.name, 3, { timeZone: clock.timeZone, hideTimestamps: clock.hideTimestamps });
+        if (mode === 'director') context += buildDirectorNpcBlock(npcs);
+        const block = buildGroupHistoryBlock(history, members, [], user.name, 3, { timeZone: clock.timeZone, hideTimestamps: clock.hideTimestamps, npcs });
         const instruction = mode === 'director'
             ? buildDirectorInstruction({ ...block, text: '（见下方独立消息历史）' }, '无')
             : buildRoundRobinInstruction('阿一', { ...block, text: '（见下方独立消息历史）' }, '无');
@@ -122,9 +129,11 @@ describe('稳定前缀不随「现在」变化', () => {
         return messages;
     };
 
-    it.each(['director', 'roundRobin'] as const)('%s：尾段之前逐字相同，变化只在尾段', async mode => {
-        const early = await assemble(base + 2 * 60_000, mode);
-        const late = await assemble(base + 26 * 3600_000 + 7 * 60_000, mode);
+    it.each([
+        ['director', false], ['roundRobin', false], ['director', true], ['roundRobin', true],
+    ] as const)('%s（群友：%s）：尾段之前逐字相同，变化只在尾段', async (mode, withNpcs) => {
+        const early = await assemble(base + 2 * 60_000, mode, withNpcs);
+        const late = await assemble(base + 26 * 3600_000 + 7 * 60_000, mode, withNpcs);
         const tailIndex = early.findIndex(m => m.role === 'system' && String(m.content).startsWith('### 【本轮实时状态】'));
         expect(tailIndex).toBeGreaterThan(0);
         expect(late.slice(0, tailIndex)).toEqual(early.slice(0, tailIndex));
@@ -133,6 +142,14 @@ describe('稳定前缀不随「现在」变化', () => {
         const prefix = JSON.stringify(early.slice(0, tailIndex));
         expect(prefix).not.toContain('当前时间 (Now)');
         expect(prefix).not.toContain('【召回片段】');
+        // 群友名单在稳定段里，群友的历史发言标群友名字；没有群友时不出现群友段
+        if (withNpcs) {
+            expect(prefix).toContain('夜猫子，爱接梗');
+            expect(prefix).toContain('阿杰: +1 火锅');
+            if (mode === 'director') expect(prefix).toContain('阿杰（ID: npc_a）');
+        } else {
+            expect(prefix).not.toContain('【群友');
+        }
         expect(String(early[tailIndex].content)).toContain('当前时间 (Now)');
         expect(String(early[tailIndex].content)).toContain('「阿一」此刻');
         if (mode === 'director') expect(String(early[tailIndex].content)).toContain('【召回片段】');

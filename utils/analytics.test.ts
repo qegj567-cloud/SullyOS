@@ -40,6 +40,14 @@ it('Live2D 手动微调仅统计能否进入、应用到草稿，不上传部位
     ].sort());
 });
 
+it('生成群友只报固定的方向有无和结果，不带群、方向原文或生成的名字', () => {
+    const editor = readFileSync(path.resolve(__dirname, '../components/chat/GroupNpcEditor.tsx'), 'utf8');
+    expect(editor.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual(
+        ['ok', 'failed', 'empty'].map(result => "trackEvent('生成群友', { mode, result: '" + result + "' })").sort(),
+    );
+    expect(editor).toContain("const mode = direction.trim() ? 'guided' : 'random';");
+});
+
 it('取消本地备份只记录动作，不带文件、进度或记忆数据', () => {
     const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
     expect(settings.match(/trackEvent\('取消正在打包的本地备份'[^)]*\)/g))
