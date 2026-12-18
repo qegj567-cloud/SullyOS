@@ -177,6 +177,11 @@
 - **交接**：预览上过屏时，落库跳过打字延迟（`dispatchMemberActions` 的 `instant`，同私聊 `instantRender`）；落库期间本轮新落的成员消息先不画，整轮落完连同预览一起换掉，同一段话不会出现两遍。
 - **失败与停止**：流中途失败或点停止，预览直接丢弃、不落库，和私聊一样（私聊在 `finally` 里清掉预览，流里已显示的内容不保存）。停止时立刻撤掉定时器并清屏。
 - **性能**：网络增量只记下最新全文，每 60ms 至多重算一次（`createCoalescedRunner`，见 [`performance.md`](./performance.md)）；预览气泡不改消息列表，已有消息的 `MessageItem` 靠 memo 不重画。
+- **按群归属**：预览、交接截止 id 和「成员正在输入」的进度文字按群各存一份（`utils/sessionKeyedState.ts`），只在发起那一轮的群里显示。一个群在生成时切到别的群，别的群照常显示、照常能发起自己的一轮。
+
+## 一轮回复的占位与停止
+
+和私聊共用 `utils/chatReplyLock.ts`，键是 `group:<群 id>`，在点下触发的那一刻同步占位（React 的状态要到下一次渲染才变，挡不住连点）。占位和停止句柄存在模块里，不跟着群聊页卸载：离开群聊页再回来，后台那一轮照常跑完落库，界面仍显示「正在输入」，不能再开一轮，点停止停的就是那一轮。发送文字时进函数就清空输入框，写库失败再把字和引用还回去。
 
 测试在 `utils/groupChat/streamPsyche.test.ts`（分片边界、转义、预览过滤）和 `streamFakeLlm.test.ts`（经 `safeFetchJson` 打到假模型 Worker 的流式回复）。
 
