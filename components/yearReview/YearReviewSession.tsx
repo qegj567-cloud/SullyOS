@@ -13,6 +13,8 @@ import { generateYearReviewAi, type YearReviewAi, type YearReviewAiResult } from
 import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, type YearReviewRecord } from '../../utils/yearReview/history';
 import { collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
+import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
+import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import UsageLoading from '../settings/UsageLoading';
 import YearReviewAvatar from './YearReviewAvatar';
@@ -63,6 +65,8 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const [numbers, setNumbers] = useState<YearReviewNumbers | null>(null);
     /** null 是还在读；读坏了是 'error'，不当成空列表 */
     const [history, setHistory] = useState<YearReviewRecord[] | 'error' | null>(null);
+    const [photo, setPhoto] = useState<YearPhoto>({});
+    const [editingPhoto, setEditingPhoto] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const alive = useRef(true);
@@ -194,6 +198,9 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                     </div>}
             </div>
         </Screen>;
+    } else if (view.kind === 'pick' && editingPhoto) {
+        body = <YearPhotoEditor photo={photo} preferredId={choice} onCancel={() => setEditingPhoto(false)}
+            onApply={next => { setPhoto(next); setEditingPhoto(false); }} />;
     } else if (view.kind === 'pick') {
         const records = Array.isArray(history) ? history : [];
         const option = (id: string, title: string, detail: string, avatar?: React.ReactNode) => {
@@ -211,19 +218,22 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
             </button>;
         };
         body = <Screen onBack={back} backLabel="退出年度报告">
-            <div className="flex shrink-0 flex-col gap-2">
-                <span className="text-xs font-semibold tracking-[0.3em] text-[#66735a]">{YEAR_REVIEW_YEAR} 年度报告</span>
-                <h1 id="year-review-pick-title" className="m-0 text-[28px] font-bold leading-[1.4] text-slate-800">谁来陪你看这一年</h1>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+                <div className="flex shrink-0 flex-col gap-2">
+                    <span className="text-xs font-semibold tracking-[0.3em] text-[#66735a]">{YEAR_REVIEW_YEAR} 年度报告</span>
+                    <h1 id="year-review-pick-title" className="m-0 text-[28px] font-bold leading-[1.4] text-slate-800">谁来陪你看这一年</h1>
+                </div>
+                <div role="radiogroup" aria-labelledby="year-review-pick-title" className="flex min-h-[76px] flex-col gap-2.5 overflow-y-auto">
+                    {sorted.map(c => {
+                        const count = yearMessages.get(c.id) ?? 0;
+                        return option(c.id, c.name, count > 0 ? `今年聊了 ${fmt(count)} 条` : '今年还没聊过',
+                            <YearReviewAvatar name={c.name} avatar={c.avatar} size={40} />);
+                    })}
+                    {option(NONE, '不用点评', '只看数字，不调用模型')}
+                </div>
+                <PhotoButton photo={photo} onOpen={() => setEditingPhoto(true)} />
+                <p className="m-0 shrink-0 text-xs leading-[1.7] text-slate-500">{choice === NONE ? '不调用模型，这份报告不会存进历史。' : '会用对话模型请 TA 写一次点评，写好的报告会存进历史。'}</p>
             </div>
-            <div role="radiogroup" aria-labelledby="year-review-pick-title" className="-mx-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto px-1">
-                {sorted.map(c => {
-                    const count = yearMessages.get(c.id) ?? 0;
-                    return option(c.id, c.name, count > 0 ? `今年聊了 ${fmt(count)} 条` : '今年还没聊过',
-                        <YearReviewAvatar name={c.name} avatar={c.avatar} size={40} />);
-                })}
-                {option(NONE, '不用点评', '只看数字，不调用模型')}
-            </div>
-            <p className="m-0 shrink-0 text-xs leading-[1.7] text-slate-500">选了角色，会用你配置的对话模型请 TA 写一次点评，写好的这一份会留在历史里。</p>
             <div className="mt-auto flex shrink-0 flex-col gap-1">
                 <button type="button" onClick={start} className="h-[52px] rounded-[18px] bg-[#66735a] text-base font-bold text-white">开始</button>
                 {history === 'error'
@@ -265,6 +275,9 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
         const char = charById(view.charId);
         const top = view.numbers.topChars[0];
         body = <YearReviewReport
+            initialPhoto={view.from === 'pick' ? photo : undefined}
+            onPhotoChange={view.from === 'pick' ? setPhoto : undefined}
+            preferredId={view.charId ?? view.failure?.char.id}
             numbers={view.numbers}
             ai={view.ai}
             userName={userProfile.name}

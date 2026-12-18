@@ -6,6 +6,8 @@
 import React from 'react';
 import { hourText, type YearReviewBlock, type YearReviewPageText } from '../../utils/yearReview/copy';
 import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
+import { photoMembers, type YearPhoto } from '../../utils/yearReview/photo';
+import YearPhotoScene from './YearPhotoScene';
 import YearReviewAvatar from './YearReviewAvatar';
 
 export interface YearReviewCharInfo { name: string; avatar?: string }
@@ -104,7 +106,8 @@ function HourChart({ distribution, peak }: { distribution: number[]; peak: numbe
     </div>;
 }
 
-export default function YearReviewPageView({ page, numbers, char, topCharAvatar }: {
+export default function YearReviewPageView({ page, numbers, char, topCharAvatar, photo = {} }: {
+    photo?: YearPhoto;
     page: YearReviewPageText;
     numbers: YearReviewNumbers;
     /** 点评角色；不点评时为 null */
@@ -112,10 +115,12 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar 
     /** 「陪你最久的」第一名的头像 */
     topCharAvatar?: string;
 }) {
+    const scene = photoMembers(photo).length ? <YearPhotoScene photo={photo} /> : null;
     const [first, ...rest] = page.blocks;
     switch (page.id) {
         case 'cover':
             return <>
+                {scene}
                 <div className="flex flex-col gap-1.5">
                     <span className={`${EYEBROW} text-[13px]`}>{page.title}</span>
                     <p className="m-0 font-semibold leading-none tracking-[-0.02em] text-slate-800" style={{ fontSize: 'min(104px, 26cqw)' }}>{first?.big}</p>
@@ -262,6 +267,7 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar 
                     </div>
                     <span className="min-w-0 truncate pb-1.5 text-[13px] text-slate-600">{first?.lines[0]}</span>
                 </div>
+                {scene}
                 {titleBlock && <div className="flex flex-col gap-1 rounded-[18px] bg-[#eef1ea] px-4 py-3.5">
                     <span className="text-xs text-slate-600">{titleBlock.lead}</span>
                     <span className="break-words text-2xl font-bold text-[#4d5744]">{titleBlock.big}</span>

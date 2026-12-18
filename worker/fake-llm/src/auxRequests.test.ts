@@ -91,7 +91,7 @@ describe('认请求类型', () => {
 });
 
 describe('默认回复过得了 App 的真实解析器', () => {
-    const reply = (kind: AuxKind, lastUser = '') => AUX_KINDS[kind].reply('', lastUser);
+    const reply = (kind: AuxKind, lastUser = '') => AUX_KINDS[kind].reply('', lastUser, false);
     const completion = (content: string) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] });
 
     it('情绪评估：解析成功且不改情绪', () => {
@@ -112,7 +112,7 @@ describe('默认回复过得了 App 的真实解析器', () => {
     it('人格模拟、梦境：通过各自的校验', () => {
         expect(validatePersonaScriptResponse(completion(reply('persona-sim'))).beats.at(-1)).toEqual({ kind: 'end' });
         expect(validateDreamResponse(completion(reply('dream'))).fragments.length).toBeGreaterThan(0);
-        expect(JSON.parse(AUX_KINDS.dream.reply('archetype 字段必须为 "ocean"')).archetype).toBe('ocean');
+        expect(JSON.parse(AUX_KINDS.dream.reply('archetype 字段必须为 "ocean"', '', false)).archetype).toBe('ocean');
     });
     it('哔哔刷新：解析成「这轮不动作」', () => {
         expect(readDedicatedFriendFeedResponse(completion(reply('friend-feed')))).toBeNull();

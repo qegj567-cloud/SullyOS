@@ -64,7 +64,11 @@ export default function YearReviewShareSheet({ page, captureTarget, startWithIma
             const canvas = await capture(target, {
                 backgroundColor: '#f5f6f4', scale: 3, logging: false, useCORS: true,
                 // 克隆出来的节点会把翻页的淡入动画从头再放一遍，截到的是半透明的样子
-                onclone: (_doc, element) => { element.style.animation = 'none'; },
+                onclone: (_doc, element) => {
+                    element.style.animation = 'none';
+                    element.querySelectorAll<HTMLElement>('.yr-figure').forEach(node => { node.style.animation = 'none'; });
+                    element.querySelector('.yr-snow')?.remove();
+                },
             }).finally(() => baselineFix.remove());
             const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
             if (!blob) throw new Error('empty image');

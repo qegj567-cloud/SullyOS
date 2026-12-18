@@ -9,7 +9,6 @@ import SpaceManagerIcon from '../os/SpaceManagerIcon';
 import { trackEvent } from '../../utils/analytics';
 import { readCachedUsageStats, readFeatureCounts, refreshUsageStats, summarizeUsage, type FeatureCount, type FeatureCounts, type UsageStats } from '../../utils/usageStats';
 import { buildUsageRanking } from '../../utils/usageRanking';
-import { AppID } from '../../types';
 import { appShortcutLaunch } from '../../utils/appShortcutLaunch';
 import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import StorageUsagePanel from './StorageUsagePanel';

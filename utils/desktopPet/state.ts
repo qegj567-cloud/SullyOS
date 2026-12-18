@@ -227,4 +227,5 @@ export function pat(p:Pet,now=Date.now()){
     if(now-p.lastPat>=60000){p.mood=Math.min(100,p.mood+2);p.lastPat=now;}
 }
 
-export const petImage=(char:CharacterProfile)=>char.sprites?.chibi || char.vrState?.chibi?.img || char.chibiStudio?.room?.img || char.chibiStudio?.vr?.img || char.specialMomentRecords?.like520_2026?.customData?.charChibi?.dataUrl || char.chibiStudio?.like520?.img || char.avatar;
+export const petStillImage=(char:CharacterProfile)=>char.sprites?.chibi || char.vrState?.chibi?.img || char.chibiStudio?.room?.img || char.chibiStudio?.vr?.img || char.specialMomentRecords?.like520_2026?.customData?.charChibi?.dataUrl || char.chibiStudio?.like520?.img;
+export const petImage=(char:CharacterProfile)=>petStillImage(char) || char.avatar;

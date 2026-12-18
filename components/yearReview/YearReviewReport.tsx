@@ -8,6 +8,8 @@ import { trackEvent } from '../../utils/analytics';
 import type { YearReviewAi } from '../../utils/yearReview/ai';
 import { buildYearReviewPages } from '../../utils/yearReview/copy';
 import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
+import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
+import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import YearReviewPageView, { type YearReviewCharInfo } from './YearReviewPageView';
 import YearReviewShareSheet, { type ShareTarget } from './YearReviewShareSheet';
@@ -23,7 +25,10 @@ const FAILURE_TEXT: Record<YearReviewFailure, string> = {
 /** 横向滑动超过这么多像素才算翻页 */
 const SWIPE_DISTANCE = 50;
 
-export default function YearReviewReport({ numbers, ai, userName, char, failure, topCharAvatar, targets, onExit, onRetry, onChangeChar, onHistory }: {
+export default function YearReviewReport({ initialPhoto, onPhotoChange, preferredId, numbers, ai, userName, char, failure, topCharAvatar, targets, onExit, onRetry, onChangeChar, onHistory }: {
+    initialPhoto?: YearPhoto;
+    onPhotoChange?: (photo: YearPhoto) => void;
+    preferredId?: string;
     numbers: YearReviewNumbers;
     ai: YearReviewAi | null;
     userName: string;
@@ -39,6 +44,8 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
 }) {
     const charName = ai && char ? char.name : null;
     const pages = useMemo(() => buildYearReviewPages(numbers, ai, { userName, charName }), [numbers, ai, userName, charName]);
+    const [photo, setPhoto] = useState<YearPhoto>(initialPhoto ?? {});
+    const [editingPhoto, setEditingPhoto] = useState(false);
     const [index, setIndex] = useState(0);
     const [share, setShare] = useState<'menu' | 'image' | null>(null);
     const [noticeShown, setNoticeShown] = useState(true);
@@ -58,7 +65,7 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
     }, [index, last]);
 
     useEffect(() => {
-        if (share) return;
+        if (share || editingPhoto) return;
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'ArrowRight') { event.preventDefault(); go(1); }
             else if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
@@ -67,7 +74,7 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
         return () => window.removeEventListener('keydown', onKey);
         // go 只依赖 last
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [share, last]);
+    }, [share, last, editingPhoto]);
 
     useLocalBackHandler(() => { setShare(null); return true; }, 21, !!share);
 
@@ -92,6 +99,13 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
     const pad = (n: number) => String(n).padStart(2, '0');
     const isSummary = page.id === 'summary';
 
+    if (editingPhoto) return <YearPhotoEditor photo={photo} preferredId={preferredId}
+        onCancel={() => setEditingPhoto(false)} onApply={next => {
+            setPhoto(next);
+            onPhotoChange?.(next);
+            setEditingPhoto(false);
+        }} />;
+
     return <div className="relative flex h-full flex-col bg-[#f5f6f4]" style={{ paddingTop: 'var(--chrome-top)' }}>
         <header className="shrink-0 px-6 pt-3">
             <div aria-hidden="true" className="flex gap-1">
@@ -102,6 +116,7 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
                     <BackButton onClick={onExit} aria-label="退出年度报告" className="text-slate-600" />
                     <span className="truncate tabular-nums">{numbers.year} 年度报告 · {pad(index + 1)} / {pad(pages.length)}</span>
                 </div>
+                <PhotoButton compact photo={photo} onOpen={() => setEditingPhoto(true)} />
                 <button type="button" aria-label="分享这一页" onClick={() => setShare('menu')}
                     className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 active:bg-black/5">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -124,7 +139,7 @@ export default function YearReviewReport({ numbers, ai, userName, char, failure,
             {/* 截图只截这一块；字号里的 cqw 跟着这一块的宽度走，手机外壳在电脑上也不会被视口宽度带偏 */}
             <div key={page.id} ref={captureRef} className="flex min-h-full flex-col justify-center gap-6 bg-[#f5f6f4] px-6 py-5 motion-safe:animate-fade-in"
                 style={{ containerType: 'inline-size' }}>
-                <YearReviewPageView page={page} numbers={numbers} char={ai ? char : null} topCharAvatar={topCharAvatar} />
+                <YearReviewPageView photo={photo} page={page} numbers={numbers} char={ai ? char : null} topCharAvatar={topCharAvatar} />
             </div>
         </main>
 
