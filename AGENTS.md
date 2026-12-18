@@ -4,7 +4,7 @@
 
 这份文件规定每次改动的工程约束，并告诉你遇到某类问题该去翻哪份文档。
 
-> 包管理器统一用 **pnpm**：装依赖 `pnpm install`、跑测试 `pnpm vitest run`、跑脚本 `pnpm <script>`。别用 npm / yarn（仓库里是 `pnpm-lock.yaml`）。
+> 包管理器统一用 **pnpm**：装依赖 `pnpm install`、跑测试 `pnpm vitest run`、类型检查 `pnpm typecheck`、跑脚本 `pnpm <script>`。别用 npm / yarn（仓库里是 `pnpm-lock.yaml`）。
 
 ## 主动探索与影响范围分析
 

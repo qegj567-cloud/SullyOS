@@ -1,0 +1,18 @@
+// 类型检查闸（pnpm typecheck / CI）只查产品代码：测试与 test/ 夹具大量引用 room3d 的无类型 JS，暂不纳入；
+// art/、prototypes/、output/ 等是素材脚本、原型与产物，不随应用发布。说明见 docs/github-actions.md。
+{
+  "extends": "./tsconfig.json",
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": [
+    "node_modules",
+    ".claude",
+    "dist",
+    "output",
+    "references",
+    "art",
+    "prototypes",
+    "test",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ]
+}
