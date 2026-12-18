@@ -369,6 +369,8 @@ describe('automatic compression vs. edits made while the LLM was running', () =>
     });
 
     it('a live member deleted during compression aborts the summary; nothing is resurrected', async () => {
+        // 这是正常并发、下轮再压：不能走 console.error（会点亮状态栏的报错胶囊）
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
         const current = await seedFourLive();
         mocks.safeFetchJson.mockImplementationOnce(async () => {
             await MemoryNodeDB.delete('live-2');
@@ -383,6 +385,7 @@ describe('automatic compression vs. edits made while the LLM was running', () =>
         expect(saved.archivedMemoryIds).toEqual(['archived-1']);
         expect((await MemoryNodeDB.getById('summary-1'))?.content).toContain('旧坏总结');
         for (const id of ['live-1', 'live-3', 'live-4']) expect((await MemoryNodeDB.getById(id))?.archived).toBe(false);
+        expect(errorLog).not.toHaveBeenCalled();
     });
 
     it('stale live ids (deleted node / already archived node) leave the live pool after compression', async () => {
@@ -402,6 +405,7 @@ describe('automatic compression vs. edits made while the LLM was running', () =>
     });
 
     it('a box deleted during compression is not brought back', async () => {
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
         const current = await seedFourLive();
         mocks.safeFetchJson.mockImplementationOnce(async () => {
             await EventBoxDB.delete(current.id);
@@ -409,5 +413,6 @@ describe('automatic compression vs. edits made while the LLM was running', () =>
         });
         expect((await maybeCompressEventBoxes([current.id], llmConfig, embeddingConfig, '角色甲')).compressed).toBe(0);
         expect(await EventBoxDB.getById(current.id)).toBeUndefined();
+        expect(errorLog).not.toHaveBeenCalled();
     });
 });

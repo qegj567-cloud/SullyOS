@@ -2527,7 +2527,8 @@ ${sentencePlan}`;
           console.warn('[camera-snapshot] failed to update the retried call turn:', error);
         }
       }
-      await pruneCallSnapshots(selectedChar.id, currentSessionId);
+      // 清旧快照只是腾地方，失败了下一轮再清，不能拦住这一轮通话
+      await pruneCallSnapshots(selectedChar.id, currentSessionId).catch(error => console.warn('[camera-snapshot] 旧快照清理失败，下一轮再试', error));
     }
     if (!callStartedAt) setCallStartedAt(Date.now());
     setCallState('connecting');

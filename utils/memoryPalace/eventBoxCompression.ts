@@ -23,7 +23,7 @@ import {
     EVENT_BOX_SUMMARY_TARGET_MAX_CHARS,
     EVENT_BOX_SUMMARY_HARD_MAX_CHARS,
 } from './types';
-import { EventBoxDB, MemoryNodeDB } from './db';
+import { EventBoxDB, MemoryCommitConflictError, MemoryNodeDB } from './db';
 import type { LightLLMConfig } from './pipeline';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
@@ -691,7 +691,9 @@ export async function maybeCompressEventBoxes(
             if (ok) compressed++;
             else skipped++;
         } catch (e: any) {
-            console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
+            // 整合期间原料被改是正常的并发，盒子原样保留、下轮再压，不点亮报错胶囊
+            if (e instanceof MemoryCommitConflictError) console.warn(`🗜️ [Compression] ${id} 本轮作废，下轮再试: ${e.message}`);
+            else console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
             skipped++;
         }
     }

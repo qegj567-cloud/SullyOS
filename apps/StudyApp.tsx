@@ -621,7 +621,8 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
         if (targetIdx !== course.currentChapterIndex) {
              const updated = { ...course, currentChapterIndex: targetIdx };
              setActiveCourse(updated);
-             DB.saveCourse(updated);
+             // 只是记住读到第几章，没存上下次照样能接着讲，不打扰用户
+             DB.saveCourse(updated).catch(error => console.warn('[Study] 章节进度保存失败', error));
              setCourses(prev => prev.map(c => c.id === updated.id ? updated : c)); // Sync
         }
         
@@ -930,7 +931,7 @@ Note: Use "我" (I) to refer to yourself.
         if (!activeCourse) return;
         const updatedCourse = { ...activeCourse, currentChapterIndex: idx };
         setActiveCourse(updatedCourse);
-        DB.saveCourse(updatedCourse);
+        DB.saveCourse(updatedCourse).catch(error => console.warn('[Study] 章节进度保存失败', error)); // 同上：只是阅读位置
         setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c)); // Sync
         handleTeach(updatedCourse, idx);
         setShowChapterMenu(false);

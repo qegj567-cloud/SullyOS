@@ -493,6 +493,21 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（按固定片段 `OUTPUT_LIMIT_FIXED_MARKER`「这项功能的上限是固定的」认出）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 引 `utils/outputLimit.ts` 只用一个字符串常量；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
 - **iOS 安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_IOS_PACKAGE` 作为 `isIosPackage` 传进来，为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
 
+### 哪些失败进「查看报错」
+
+`console.error` 和没人接住的 Promise 拒绝都会写进错误池、点亮状态栏的报错胶囊，所以一条失败该不该走这两条路，看用户需不需要知道：
+
+- **用户亲手发起、没做成、后果要知道的**（保存没落库、消息没发出、删除没成功、备份没交出）：提示一次。已经弹了提示条或在界面上写了「保存失败」，就只 `console.warn`，不再 `console.error`，免得同一次失败出现两处。
+- **后台、附带、尽力而为的写入**（识图描述这类缓存、阅读位置、角色在彼方的足迹、调用记录、统计、诊断痕迹）和**会自动重来的后台流程**（事件盒压缩期间原料被改，本轮作废、下轮再压）：调用方接住，只 `console.warn`。这类失败不能拦住用户正在做的事，例如识图描述没写回时本轮照样带上描述，通话里清旧快照失败不挡这一轮。
+- **取消、`AbortError`、远程图片或图床取不到而界面已有兜底的**：不进错误池。界面自己提示失败的取图请求带 `__sullyHandlesFailure`（例如聊天大图的「保存图片」）。
+
+角色和用户资料（`updateCharacter`、`updateUserProfile`、分组改名和删除）写库失败时，返回的 promise 带着原错误 reject：
+
+- 调用方接住了，由它给出更具体的提示（比如「美化保存失败，请重试」、彼方称号的行内报错），不再弹通用提示；
+- 没人接住，冒成未处理拒绝时，全局处理器认出这是资料写库失败，只弹一句「角色资料保存失败」这类通用提示，不写错误池；同一句 3 秒内只弹一次，配额满时后台接连失败也不会刷屏。实现在 `utils/saveFailureNotice.ts`，回归在 `utils/saveFailureNotice.test.ts`。
+
+所以不要给这几个函数的返回值挂 `.catch(() => {})` 吞掉失败：那样用户什么也看不到。只关心成功时写 `.then(成功提示)` 即可。
+
 ### 用户侧自查清单
 
 `NETWORK_SELF_CHECK_STEPS` 同时被调试终端（`components/os/StatusBar.tsx`，网络类错误时折叠展示）复用。

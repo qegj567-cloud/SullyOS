@@ -897,6 +897,11 @@ export const TopicBoxDB = {
 
 // ─── EventBox CRUD ────────────────────────────────────
 
+/** 整合期间原料被改、被删或盒子被别的整合更新：这次结果作废，原内容不动。后台压缩据此只记 warn、下轮再试。 */
+export class MemoryCommitConflictError extends Error {
+    name = 'MemoryCommitConflictError';
+}
+
 export const EventBoxDB = {
     /**
      * Summary/vector, member flags and box lists commit together (manual regeneration and automatic compression).
@@ -930,19 +935,19 @@ export const EventBoxDB = {
                 if (--pending) return;
                 try {
                     const fresh = boxRequest.result as EventBox | undefined;
-                    if (!fresh || fresh.charId !== snapshot.charId) throw new Error('事件盒已删除，整合未保存');
+                    if (!fresh || fresh.charId !== snapshot.charId) throw new MemoryCommitConflictError('事件盒已删除，整合未保存');
                     if (fresh.summaryNodeId !== snapshot.summaryNodeId || fresh.lastCompressedAt !== snapshot.lastCompressedAt) {
-                        throw new Error('事件盒已被其他整合更新，请重新整合');
+                        throw new MemoryCommitConflictError('事件盒已被其他整合更新，请重新整合');
                     }
                     const members = new Set([...fresh.archivedMemoryIds, ...fresh.liveMemoryIds]);
                     const current = reads.map(read => read.result as MemoryNode | undefined);
                     if (!sources.length || current.some((node, i) => !node || node.isBoxSummary
                         || !members.has(node.id) || memoryEditKey(node) !== memoryEditKey(sources[i]))) {
-                        throw new Error('原始记忆已被修改、移出或删除，请重新整合；原总结已保留');
+                        throw new MemoryCommitConflictError('原始记忆已被修改、移出或删除，请重新整合；原总结已保留');
                     }
                     const summaryNow = summaryRequest?.result as MemoryNode | undefined;
                     if (previousSummary && (!summaryNow || memoryEditKey(summaryNow) !== memoryEditKey(previousSummary))) {
-                        throw new Error('原总结已被修改或删除，本次整合未保存');
+                        throw new MemoryCommitConflictError('原总结已被修改或删除，本次整合未保存');
                     }
                     const included = new Set(sources.map(source => source.id));
                     // Live-pool ids the caller skipped (node missing or already archived): drop the missing ones and
