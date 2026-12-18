@@ -16,7 +16,8 @@ import { patchEmojiOriginal } from './emojiBackup';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { readLocalCursor } from './localRead';
 import { isLargeValueReadError, readStoreByKey } from './indexedDbRead';
-import { getLocalDateKey, isRecordableLifeDate } from './localDate';
+import { isRecordableLifeDate } from './localDate';
+import { isSameCoreModel } from './apiCallLog';
 import { restorePetMedia } from './desktopPet/media';
 import { restoreUserProfileMedia } from './userProfileMedia';
 import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
@@ -103,7 +104,7 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v79：自定义 App（custom_apps 已安装的包，custom_app_data 各 App 自己的键值数据，见 docs/custom-apps.md）。
 //      有的测试库在更早的版本号上就建了这两张表，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
 // v80：自定义 App 的写入记录 custom_app_writes（每笔写入一行，按 appId 建索引，见 docs/custom-apps.md「写入记录与撤销」）。
-const DB_VERSION = 80;
+const DB_VERSION = 81;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -152,7 +153,7 @@ const STORE_VR_PLAYS = 'vr_plays';                // 剧院·历史舞台剧（�
 const STORE_VR_PRESETS = 'vr_presets';            // 剧院·用户自定义写作风格预设（key 为主键）
 const STORE_VR_LETTERS = 'vr_letters';            // 邮局信件（本地存档 + 待寄出/待回复队列）
 const STORE_VR_SETTINGS = 'vr_settings';          // 彼方设置单例：独立 API（id='api'）+ 调用记录（id='apilog'）
-const STORE_API_CALL_LOG = 'api_call_log';        // 全局 API 调用记录单例（id='log'，保留近 5 天）
+const STORE_API_CALL_LOG = 'api_call_log';        // 全局 API 调用记录：一次调用一行（主键=调用 id，保留近 5 天）+ 抓包单例 'one-shot-capture'
 const STORE_WORLDS = 'worlds';                    // 家园·世界定义（成员/NPC/居住/关系/模式）
 const STORE_WORLD_EPISODES = 'world_episodes';    // 家园·演绎历史（每轮一条，index worldId）
 const STORE_LIFE_RECORDS = 'life_records';        // 生活记录：饮食/饮水/睡眠/生理期/药盒打卡/锻炼（记账走 bank_transactions）
@@ -166,9 +167,9 @@ const STORE_CUSTOM_APPS = 'custom_apps';           // 自定义 App：已安装�
 const STORE_CUSTOM_APP_DATA = 'custom_app_data';   // 自定义 App 自己的键值数据（主键 [appId, key]）
 const STORE_CUSTOM_APP_WRITES = 'custom_app_writes'; // 自定义 App 写回主应用的记录（主键 id，索引 appId）
 
-// API 调用记录：保留近 5 天，超期丢弃；再加一个硬上限防止异常情况撑爆
+// API 调用记录：保留近 5 天，超期丢弃；再加一个硬上限，防止失控的循环调用把存储塞爆
 const API_CALL_LOG_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000;
-const API_CALL_LOG_MAX_ENTRIES = 2000;
+const API_CALL_LOG_MAX_ENTRIES = 5000;
 
 // ─── 桌面组件用的摘要（docs/launcher-widgets.md「取数规则」） ───
 // 课程带整本教材原文、跑团带全部日志，单条记录就很大。保存时顺手算一份几十字的摘要放在记录自己身上，
@@ -180,9 +181,14 @@ export const WIDGET_DIGEST_INDEX = 'widgetDigest';
 export type CourseWidgetDigest = [number, string, string, number, number, number];
 /** [最近游玩时间, 标题, 主题, HP, SAN, 金币, 地点, 最后一句 GM 台词] */
 export type GameWidgetDigest = [number, string, string, number, number, number, string, string];
-/** 当天 API 调用的汇总，跟调用记录同一张表、同一个事务写，记录页清空时一起清。 */
-export const API_USAGE_DAILY_ID = 'usage-daily';
+/** 某一天的 API 调用汇总，读的时候从调用记录的 usageDigest 索引键现算。 */
 export interface ApiUsageDay { calls: number; failures: number; tokens: number }
+/**
+ * API 调用记录每行带的摘要，索引同名。调用记录页的合计、模型不符和桌面「API 用量」都只读索引键。
+ * [时间, 已顶替, 生成中, 失败, 总 Token, 输入 Token, 输出 Token, 模型不符]，是否类的记 0 / 1。
+ */
+export const API_CALL_DIGEST_INDEX = 'usageDigest';
+export type ApiCallUsageDigest = [number, number, number, number, number, number, number, number];
 
 // 索引键只收数字和字符串，NaN、undefined 会让这条记录整个不进索引
 const digestNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -212,17 +218,54 @@ export function gameWidgetDigest(game: GameSession): GameWidgetDigest {
     return [digestNumber(game.lastPlayedAt), digestText(game.title), digestText(game.theme, 20), digestNumber(status.health), digestNumber(status.sanity), digestNumber(status.gold), digestText(status.location), gmLine];
 }
 
-/** 按设备本地日期汇总调用次数、失败次数、Token。被顶替的那轮没有自己的请求，不算一次调用；还在生成的不算失败。 */
-export function apiUsageByDay(entries: any[]): Record<string, ApiUsageDay> {
-    const days: Record<string, ApiUsageDay> = {};
-    for (const entry of entries) {
-        if (!entry || entry.superseded || !Number.isFinite(entry.timestamp)) continue;
-        const day = days[getLocalDateKey(new Date(entry.timestamp))] ||= { calls: 0, failures: 0, tokens: 0 };
-        day.calls += 1;
-        if ((!entry.ok || entry.outputLimit) && !entry.pending) day.failures += 1;
-        day.tokens += digestNumber(entry.totalTokens);
-    }
-    return days;
+/** 被顶替的那轮没有自己的请求，日用量不算一次调用；还在生成的不算失败。口径与调用记录页一致。 */
+function apiCallUsageDigest(entry: any): ApiCallUsageDigest {
+    const flag = (value: unknown) => value ? 1 : 0;
+    const mismatch = typeof entry.model === 'string' && typeof entry.backendModel === 'string' && !!entry.backendModel
+        && entry.backendModel !== entry.model && !isSameCoreModel(entry.model, entry.backendModel);
+    return [digestNumber(entry.timestamp), flag(entry.superseded), flag(entry.pending), flag((!entry.ok || entry.outputLimit) && !entry.pending),
+        digestNumber(entry.totalTokens), digestNumber(entry.promptTokens), digestNumber(entry.completionTokens), flag(mismatch)];
+}
+
+/** 写一行调用记录。没有时间或已过期的不落库：例如第一笔已被裁掉后才到的结算补丁（不带 timestamp），落下去就进不了时间索引、永远剪不掉。 */
+function putApiCallRow(store: IDBObjectStore, row: any): void {
+    if (!Number.isFinite(row.timestamp) || row.timestamp < Date.now() - API_CALL_LOG_MAX_AGE_MS) { store.delete(row.id); return; }
+    store.put({ ...row, usageDigest: apiCallUsageDigest(row) });
+}
+
+/** 每个写入事务末尾：按时间索引删掉超过 5 天的，再按条数上限从最旧删。 */
+function pruneApiCallLog(store: IDBObjectStore): void {
+    // canary 与正式版同网址共用数据库：还在 v80 的版本打开 v81 库时走不带版本号的兜底，会继续写旧的整份记录。master 也升到 81 之后删掉这两句
+    store.delete('log');
+    store.delete('usage-daily');
+    const index = store.index(API_CALL_DIGEST_INDEX);
+    const expired = index.openKeyCursor(IDBKeyRange.upperBound([Date.now() - API_CALL_LOG_MAX_AGE_MS]));
+    expired.onsuccess = () => {
+        const cursor = expired.result;
+        if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); return; }
+        const count = index.count();
+        count.onsuccess = () => {
+            let excess = count.result - API_CALL_LOG_MAX_ENTRIES;
+            if (excess <= 0) return;
+            const oldest = index.openKeyCursor();
+            oldest.onsuccess = () => {
+                const row = oldest.result;
+                if (!row || excess-- <= 0) return;
+                store.delete(row.primaryKey);
+                row.continue();
+            };
+        };
+    };
+}
+
+async function writeApiCallLog(label: string, work: (store: IDBObjectStore) => void): Promise<void> {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_API_CALL_LOG)) return;
+    const tx = db.transaction(STORE_API_CALL_LOG, 'readwrite');
+    const store = tx.objectStore(STORE_API_CALL_LOG);
+    work(store);
+    pruneApiCallLog(store);
+    return transactionDone(tx, label);
 }
 
 export interface ScheduledMessage {
@@ -724,6 +767,14 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
       ensureIndex(STORE_GAMES, WIDGET_DIGEST_INDEX, 'widgetDigest');
       ensureIndex(STORE_GUIDEBOOK, 'charId_lastPlayedAt', ['charId', 'lastPlayedAt']);
       ensureIndex('memory_nodes', 'charId_pinnedUntil', ['charId', 'pinnedUntil']);
+
+      // v81：调用记录改成一次调用一行。旧的整份记录（'log'）和按天汇总直接丢掉，不搬：搬要在升级事务里读整份记录，
+      // 读挂了升级中止，库就打不开。先删再建索引，建索引要把表里每行读一遍，不能让它去读那条好几 MB 的旧记录。
+      const callLog = upgradeTransaction.objectStore(STORE_API_CALL_LOG);
+      if (!callLog.indexNames.contains(API_CALL_DIGEST_INDEX)) {
+          callLog.delete('usage-daily');
+          callLog.delete('log').onsuccess = () => callLog.createIndex(API_CALL_DIGEST_INDEX, 'usageDigest', { unique: false });
+      }
 
       // ─── Pixel Home（像素家园）stores ───────────────
       if (!db.objectStoreNames.contains('pixel_home_assets')) {
@@ -4444,84 +4495,103 @@ export const DB = {
       return transactionDone(tx, 'clearVRApiLog');
   },
 
-  // --- 全局 API 调用记录（api_call_log 单例 store，id='log'）---
-  // 只保留近 5 天的记录，超期在写入时丢弃。读出时再过滤一次兜底。
-  getApiCallLog: async (): Promise<any[]> => {
+  // --- 全局 API 调用记录（api_call_log：一次调用一行，主键 = 调用 id）---
+  // 写一次调用只读写这一行；过期和超量在同一个写入事务里按 usageDigest 索引剪掉。
+  /** 近 5 天的记录，新的在前；offset / limit 用于分页，只读这一页的行。 */
+  getApiCallLog: async (offset = 0, limit = API_CALL_LOG_MAX_ENTRIES): Promise<any[]> => {
       const db = await openDB();
       if (!db.objectStoreNames.contains(STORE_API_CALL_LOG)) return [];
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_API_CALL_LOG, 'readonly');
-          const req = tx.objectStore(STORE_API_CALL_LOG).get('log');
-          req.onsuccess = () => {
-              const entries: any[] = req.result?.entries ?? [];
-              const cutoff = Date.now() - API_CALL_LOG_MAX_AGE_MS;
-              resolve(entries.filter((e) => (e?.timestamp ?? 0) > cutoff));
-          };
-          req.onerror = () => resolve([]);
-      });
-  },
-
-  appendApiCallLog: async (entry: any): Promise<void> => {
-      return DB.updateApiCallLog(cur => {
-          const duplicateIndex = cur.findIndex(e => e?.id && e.id === entry?.id);
-          if (duplicateIndex < 0) return [entry, ...cur];
-          const existing = cur[duplicateIndex];
-          // A delayed pending/legacy aggregate must not overwrite an already split model call.
-          const metadataKeys = ['appId', 'appName', 'charId', 'charName', 'model', 'baseUrl', 'presetName', 'promptBreakdown'];
-          const defined = Object.fromEntries(Object.entries(entry || {}).filter(([key, value]) =>
-              value !== undefined && (existing.cloudCallIndex == null || entry.cloudCallIndex != null || metadataKeys.includes(key))));
-          cur[duplicateIndex] = { ...existing, ...defined, id: existing.id };
-          if (existing.cloudCallIndex === 1 && entry.cloudCallIndex == null) {
-              // Pending registration can finish after a very fast cloud response. Its local API
-              // attribution belongs to every request, but the captured input belongs only to #1.
-              const { promptBreakdown: _firstInput, ...attribution } = defined;
-              cur = cur.map(e => e.id?.startsWith(`${existing.id}:call:`)
-                  ? { ...e, ...attribution } : e);
-          }
-          return cur;
-      });
-  },
-
-  /** Atomic mutation also lets cloud round logs replace their pending aggregate in one write. */
-  updateApiCallLog: async (update: (entries: any[]) => any[]): Promise<void> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_API_CALL_LOG)) return;
-      // 必须在同一个 readwrite 事务里完成“读 → 合并/去重 → 写”。
-      // 旧实现先 readonly、再另开 readwrite；两条 API 同时返回时会读到同一旧数组，
-      // 后写入者把前一条整笔覆盖，表现为供应商有调用而本地日志随机缺行。
-      return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_API_CALL_LOG, 'readwrite');
           const store = tx.objectStore(STORE_API_CALL_LOG);
-          const req = store.get('log');
-          req.onsuccess = () => {
-              let cur: any[];
-              try { cur = update(req.result?.entries ?? []); }
-              catch { tx.abort(); return; }
-              const cutoff = Date.now() - API_CALL_LOG_MAX_AGE_MS;
-              const pruned = cur
-                  .filter((e) => (e?.timestamp ?? 0) > cutoff)
-                  .sort((a, b) => (b?.timestamp ?? 0) - (a?.timestamp ?? 0))
-                  .slice(0, API_CALL_LOG_MAX_ENTRIES);
-              store.put({ id: 'log', entries: pruned });
-              store.put({ id: API_USAGE_DAILY_ID, days: apiUsageByDay(pruned) });
+          const rows: any[] = [];
+          const keys = store.index(API_CALL_DIGEST_INDEX).openKeyCursor(IDBKeyRange.lowerBound([Date.now() - API_CALL_LOG_MAX_AGE_MS]), 'prev');
+          let skipped = offset <= 0;
+          let requested = 0;
+          keys.onsuccess = () => {
+              const cursor = keys.result;
+              if (cursor && !skipped) { skipped = true; cursor.advance(offset); return; }
+              if (!cursor || requested++ >= limit) return;
+              // 同一事务里的请求按发出顺序完成，结果顺序就是游标顺序
+              store.get(cursor.primaryKey).onsuccess = (event) => { const row = (event.target as IDBRequest).result; if (row) rows.push(row); };
+              cursor.continue();
           };
-          req.onerror = () => tx.abort();
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error || new Error('appendApiCallLog transaction failed'));
-          tx.onabort = () => reject(tx.error || new Error('appendApiCallLog transaction aborted'));
+          tx.oncomplete = () => resolve(rows);
+          tx.onerror = () => reject(tx.error || new Error('getApiCallLog failed'));
+          tx.onabort = () => reject(tx.error || new Error('getApiCallLog aborted'));
       });
   },
 
-  clearApiCallLog: async (): Promise<void> => {
+  /** 近 5 天全部记录的条数与 Token 合计，只读索引键。 */
+  getApiCallLogSummary: async (): Promise<{ count: number; totalTokens: number; promptTokens: number; completionTokens: number; modelMismatch: boolean }> => {
+      const summary = { count: 0, totalTokens: 0, promptTokens: 0, completionTokens: 0, modelMismatch: false };
       const db = await openDB();
-      if (!db.objectStoreNames.contains(STORE_API_CALL_LOG)) return;
+      if (!db.objectStoreNames.contains(STORE_API_CALL_LOG)) return summary;
       return new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE_API_CALL_LOG, 'readwrite');
-          tx.objectStore(STORE_API_CALL_LOG).put({ id: 'log', entries: [] });
-          tx.objectStore(STORE_API_CALL_LOG).put({ id: API_USAGE_DAILY_ID, days: {} });
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error || new Error('clearApiCallLog transaction failed'));
-          tx.onabort = () => reject(tx.error || new Error('clearApiCallLog transaction aborted'));
+          const request = db.transaction(STORE_API_CALL_LOG, 'readonly').objectStore(STORE_API_CALL_LOG)
+              .index(API_CALL_DIGEST_INDEX).openKeyCursor(IDBKeyRange.lowerBound([Date.now() - API_CALL_LOG_MAX_AGE_MS]));
+          request.onsuccess = () => {
+              const cursor = request.result;
+              if (!cursor) { resolve(summary); return; }
+              const [, , , , total, prompt, completion, mismatch] = cursor.key as ApiCallUsageDigest;
+              summary.count += 1;
+              summary.totalTokens += total;
+              summary.promptTokens += prompt;
+              summary.completionTokens += completion;
+              summary.modelMismatch ||= mismatch === 1;
+              cursor.continue();
+          };
+          request.onerror = () => reject(request.error);
+      });
+  },
+
+  /** 同 id 合并：后到的一笔只补非空字段，云端已拆分的逐次记录不被迟到的整轮笔覆盖。 */
+  appendApiCallLog: async (entry: any): Promise<void> => {
+      if (!entry?.id) return;
+      return writeApiCallLog('appendApiCallLog', store => {
+          const request = store.get(entry.id);
+          request.onsuccess = () => {
+              const existing = request.result;
+              if (!existing) { putApiCallRow(store, entry); return; }
+              // A delayed pending/legacy aggregate must not overwrite an already split model call.
+              const metadataKeys = ['appId', 'appName', 'charId', 'charName', 'model', 'baseUrl', 'presetName', 'promptBreakdown'];
+              const defined = Object.fromEntries(Object.entries(entry).filter(([key, value]) =>
+                  value !== undefined && (existing.cloudCallIndex == null || entry.cloudCallIndex != null || metadataKeys.includes(key))));
+              putApiCallRow(store, { ...existing, ...defined, id: existing.id });
+              if (existing.cloudCallIndex === 1 && entry.cloudCallIndex == null) {
+                  // Pending registration can finish after a very fast cloud response. Its local API
+                  // attribution belongs to every request, but the captured input belongs only to #1.
+                  const { promptBreakdown: _firstInput, ...attribution } = defined;
+                  const siblings = store.openCursor(IDBKeyRange.bound(`${existing.id}:call:`, `${existing.id}:call:\uffff`));
+                  siblings.onsuccess = () => {
+                      const cursor = siblings.result;
+                      if (!cursor) return;
+                      putApiCallRow(store, { ...cursor.value, ...attribution });
+                      cursor.continue();
+                  };
+              }
+          };
+      });
+  },
+
+  /** 云端一轮回来后用实际的逐次请求整行替换挂起记录：同一事务里读母行、逐行写。 */
+  replaceApiCallRows: async (parentId: string, build: (parent: any | undefined) => any[]): Promise<void> => {
+      return writeApiCallLog('replaceApiCallRows', store => {
+          const request = store.get(parentId);
+          request.onsuccess = () => { for (const row of build(request.result)) putApiCallRow(store, row); };
+      });
+  },
+
+  /** 抓包行 'one-shot-capture' 不在索引里，清空调用记录时留着。 */
+  clearApiCallLog: async (): Promise<void> => {
+      return writeApiCallLog('clearApiCallLog', store => {
+          const keys = store.index(API_CALL_DIGEST_INDEX).openKeyCursor();
+          keys.onsuccess = () => {
+              const cursor = keys.result;
+              if (!cursor) return;
+              store.delete(cursor.primaryKey);
+              cursor.continue();
+          };
       });
   },
 

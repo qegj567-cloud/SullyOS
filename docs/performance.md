@@ -45,6 +45,7 @@
 
 | 做法 | 位置 | 边界 |
 |---|---|---|
+| 记一次 API 调用只读写这一行调用记录 | `DB.appendApiCallLog`，`utils/db.ts` | 过期和超 5000 条的在同一个写入事务里按 `usageDigest` 索引删。调用记录页的合计、桌面「API 用量」只读索引键，列表只读当前这一页 |
 | 定时消息轮询每 5 秒先用一次查询找出有到期消息的角色，没有就结束 | `DB.getCharIdsWithDueScheduledMessages`，轮询在 `context/OSContext.tsx` | 定时器只依赖「有没有角色」，角色列表每轮从 ref 现取；让 effect 依赖整个角色数组的话，任何角色字段更新都会重建定时器并立刻全查一遍。到期判断、压着不投的条件和投递顺序在逐角色那段里，没有变 |
 | 改桌面装饰时只读 `deco_` 前缀的键，图片没变的不重写 | `DB.getAssetsByPrefix`（`utils/db.ts`），调用点在 `context/OSContext.tsx` 的 `updateTheme` | 拖装饰滑杆时每帧都保存一次主题，assets 表里有语音、歌曲缓存等大块数据，整表读一次能到几百 MB。恢复备份时清理和重读图标、外观预设也按前缀读。`utils/osContextPersistence.test.ts` 钉住不整表读、不重写没变的图 |
 | 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌；主动消息运行时收云端消息、落情绪、记调用记录；记忆宫殿读水位档位、提取上下文和自动归档 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长。主动消息补收积压时是每条消息各读一次。判断「一个角色都没有＝存储出问题」只数行数（`DB.countStoreRows`） |
