@@ -242,6 +242,14 @@ const GameApp: React.FC = () => {
     const [lastTokenUsage, setLastTokenUsage] = useState<{prompt?: number, completion?: number, total: number} | null>(null);
     const [totalTokensUsed, setTotalTokensUsed] = useState(0);
     
+    // 推演中的回合：ref 同步上锁防连点；revision 记每局被重置/回退/删除的次数，回合收尾时对不上就作废
+    const turnInFlightRef = useRef(false);
+    const gameRevisionRef = useRef(new Map<string, number>());
+    const getGameRevision = (gameId: string) => gameRevisionRef.current.get(gameId) ?? 0;
+    const bumpGameRevision = (gameId: string) => { gameRevisionRef.current.set(gameId, getGameRevision(gameId) + 1); };
+    const activeGameIdRef = useRef<string | null>(null);
+    activeGameIdRef.current = activeGame?.id ?? null;
+
     // [FIX] Use Container Ref instead of Element Ref for safer scrolling
     const logsContainerRef = useRef<HTMLDivElement>(null);
 
@@ -263,9 +271,11 @@ const GameApp: React.FC = () => {
         if (activeGame) setSanityLocked(!!activeGame.sanityLocked);
     }, [activeGame?.id]);
 
+    // 每次回到大厅都重读存档列表：列表若停在打开 App 那一刻，再点进去会拿旧进度继续玩，下一轮整份写库就把中间的进度盖掉
+    // 人在大厅时后台回合或自动总结写完库，那两处也会重读
     useEffect(() => {
-        loadGames();
-    }, []);
+        if (view === 'lobby') loadGames();
+    }, [view]);
 
     // 删除/新增存档后，把页码钳制在有效范围内
     const LOBBY_PAGE_SIZE = 5;
@@ -637,19 +647,31 @@ ${playerContext}
     };
 
     // --- Gameplay Logic ---
-    const handleAction = async (actionText: string, isReroll: boolean = false) => {
+    // 同一时间只推演一轮：isTyping 要等重渲染才生效，连点会在它变 true 之前发出第二个请求，
+    // 两轮各自拿请求那一刻的存档整份写库，后回来的盖掉先回来的，所以用 ref 同步上锁。
+    const handleAction = async (actionText: string, isReroll: boolean = false, baseGame?: GameSession) => {
+        if (turnInFlightRef.current) return;
+        const game = baseGame ?? activeGame;
+        if (!game || !apiConfig.apiKey) return;
+        turnInFlightRef.current = true;
+        try {
+            await runTurn(game, actionText, isReroll);
+        } finally {
+            turnInFlightRef.current = false;
+        }
+    };
 
-        if (!activeGame || !apiConfig.apiKey) return;
-
-        let contextLogs = activeGame.logs;
-        let updatedGame = activeGame;
+    const runTurn = async (game: GameSession, actionText: string, isReroll: boolean) => {
+        const revision = getGameRevision(game.id);
+        let contextLogs = game.logs;
+        let updatedGame = game;
         let currentRoll: number | null = null;
 
         if (!isReroll) {
             const isSystemAction = actionText.startsWith('[System');
             // [优化] 每个玩家行动默认自动骰一颗 D20（不再需要主动点骰子）。
             // 系统消息不骰点；用户在设置里关闭骰子时也不骰点。
-            if (!isSystemAction && actionText.trim() && !activeGame.diceDisabled) {
+            if (!isSystemAction && actionText.trim() && !game.diceDisabled) {
                 currentRoll = rollD20();
                 setLastRoll(currentRoll);
                 addToast(`D20 = ${currentRoll} · ${rollFlavor(currentRoll)}`, 'info');
@@ -665,8 +687,8 @@ ${playerContext}
                 diceRoll: currentRoll ? { result: currentRoll, max: 20 } : undefined
             };
 
-            const updatedLogs = [...activeGame.logs, userLog];
-            updatedGame = { ...activeGame, logs: updatedLogs, lastPlayedAt: Date.now(), suggestedActions: [] }; // Clear options while thinking
+            const updatedLogs = [...game.logs, userLog];
+            updatedGame = { ...game, logs: updatedLogs, lastPlayedAt: Date.now(), suggestedActions: [] }; // Clear options while thinking
             setActiveGame(updatedGame);
             await DB.saveGame(updatedGame);
             contextLogs = updatedLogs;
@@ -679,16 +701,16 @@ ${playerContext}
 
         try {
             // 2. Build Context WITH RELATIONSHIP SYNC
-            const players = characters.filter(c => activeGame.playerCharIds.includes(c.id));
+            const players = characters.filter(c => game.playerCharIds.includes(c.id));
             const playerContext = await buildSyncContext(players);
 
             // 3. Build Status Warning
             let statusWarning = "";
-            if (activeGame.status.health <= 30) statusWarning += "\n[WARNING: LOW HP] 玩家濒临死亡，请描述极度的虚弱、伤痛、视野模糊或濒死体验。\n";
-            if (activeGame.status.sanity <= 30) statusWarning += "\n[WARNING: LOW SAN] 玩家理智崩溃中，请描述疯狂、幻听、幻视或不可名状的恐惧。\n";
+            if (game.status.health <= 30) statusWarning += "\n[WARNING: LOW HP] 玩家濒临死亡，请描述极度的虚弱、伤痛、视野模糊或濒死体验。\n";
+            if (game.status.sanity <= 30) statusWarning += "\n[WARNING: LOW SAN] 玩家理智崩溃中，请描述疯狂、幻听、幻视或不可名状的恐惧。\n";
             
             let gameOverTrigger = "";
-            if (activeGame.status.health <= 0 || activeGame.status.sanity <= 0) {
+            if (game.status.health <= 0 || game.status.sanity <= 0) {
                 gameOverTrigger = "\n[GAME OVER TRIGGER] 玩家的生命值或理智值已归零。请生成一个悲惨或疯狂的结局 (Bad Ending)，结束本次冒险。\n";
             }
 
@@ -699,7 +721,7 @@ ${playerContext}
                 const dice = l.diceRoll ? ` 〔D20=${l.diceRoll.result}/${rollFlavor(l.diceRoll.result)}〕` : '';
                 return `[${who}]${dice}: ${l.content}`;
             };
-            const summaries = activeGame.summaries || [];
+            const summaries = game.summaries || [];
             const recapBlock = summaries.length > 0
                 ? `### 前情提要 (Story So Far)\n${summaries.map((s, i) => `【第${i + 1}段】${s.content}`).join('\n\n')}\n\n`
                 : '';
@@ -708,18 +730,18 @@ ${playerContext}
             // 当前这步行动的判定提示：开了骰子按 D20 裁定；关了骰子默认直接成功
             const rollInstruction = currentRoll
                 ? `\n### 本回合判定\n玩家这次行动掷出了 **D20 = ${currentRoll}（${rollFlavor(currentRoll)}）**。请据此裁定行动的成败与代价：20=出乎意料的大成功，1=灾难性大失败，高分顺利、低分受挫。让结果自然融入叙事，不要直接复述数字。\n`
-                : (activeGame.diceDisabled
+                : (game.diceDisabled
                     ? `\n### 判定模式\n本场冒险未启用骰子，玩家的行动默认视为顺利成功（除非剧情逻辑上明显不可能）。请直接推进正向结果，不要用随机失败打断节奏。\n`
                     : '');
 
-            const prompt = `### TRPG 跑团模式: ${activeGame.title}
-**当前剧本**: ${activeGame.worldSetting}
-**当前场景**: ${displayGameLocation(activeGame.status.location) || '未定'}
+            const prompt = `### TRPG 跑团模式: ${game.title}
+**当前剧本**: ${game.worldSetting}
+**当前场景**: ${displayGameLocation(game.status.location) || '未定'}
 **队伍资源**:
-- HP: ${activeGame.status.health}%
-- SAN: ${activeGame.status.sanity || 100}%
-- GOLD: ${activeGame.status.gold || 0}
-- 物品: ${activeGame.status.inventory.join(', ') || '空'}
+- HP: ${game.status.health}%
+- SAN: ${game.status.sanity || 100}%
+- GOLD: ${game.status.gold || 0}
+- 物品: ${game.status.inventory.join(', ') || '空'}
 
 ${statusWarning}
 ${gameOverTrigger}
@@ -846,13 +868,18 @@ ${rollInstruction}
                 status: newStatus,
                 suggestedActions: res?.suggested_actions || []
             };
-            
-            setActiveGame(finalGame);
+
+            // 推演期间这局被重置、回退或删除过：结果是按旧进度算的，写回会把清掉的内容复活，直接作废
+            if (getGameRevision(game.id) !== revision) return;
+            // 中途离开去了别的存档：只落库，不把界面切回这一局
+            if (activeGameIdRef.current === game.id) setActiveGame(finalGame);
             await DB.saveGame(finalGame);
+            // 返回键只切视图、activeGame 还留着，id 对得上也可能已在大厅：总是重读列表，免得点开旧卡片拿旧进度继续写库
+            void loadGames();
 
             // 回合结束后检查是否需要自动总结归档前文
             setIsTyping(false);
-            await runAutoSummaryIfNeeded(finalGame);
+            await runAutoSummaryIfNeeded(finalGame, revision);
 
         } catch (e: any) {
             console.error(e);
@@ -865,7 +892,7 @@ ${rollInstruction}
     // --- 自动总结 (每累积 AUTO_SUMMARY_THRESHOLD 条未归档日志触发一次) ---
     // 把旧剧情压缩成小说式「前情提要」，归档折叠原文（不删除），并把总结小卡片
     // 发送到参与角色的记忆与聊天上下文里。
-    const runAutoSummaryIfNeeded = async (game: GameSession) => {
+    const runAutoSummaryIfNeeded = async (game: GameSession, revision: number) => {
         const nonArchived = game.logs.filter(l => !l.archived);
         if (nonArchived.length < AUTO_SUMMARY_THRESHOLD) return;
 
@@ -908,6 +935,9 @@ ${logText}
                 createdAt: Date.now(),
             };
 
+            // 总结期间这局被重置、回退或删除过：不再写回
+            if (getGameRevision(game.id) !== revision) return;
+
             // 折叠归档原文（标记 archived，不删除）
             const archiveIds = new Set(toArchive.map(l => l.id));
             const archivedLogs = game.logs.map(l => archiveIds.has(l.id) ? { ...l, archived: true } : l);
@@ -917,8 +947,9 @@ ${logText}
                 logs: archivedLogs,
                 summaries: [...(game.summaries || []), newSummary],
             };
-            setActiveGame(updated);
+            if (activeGameIdRef.current === game.id) setActiveGame(updated);
             await DB.saveGame(updated);
+            void loadGames();
 
             // 归档模式决定是否把总结推送到角色 chatapp。
             // 'auto' 推送；'manual'（含旧存档无此字段者）不推送，仅手动归档时才送。
@@ -954,7 +985,7 @@ ${logText}
     };
 
     const handleReroll = async () => {
-        if (!activeGame || isTyping) return;
+        if (!activeGame || isTyping || turnInFlightRef.current) return;
         
         // Find index of last user/system action
         const logs = activeGame.logs;
@@ -985,7 +1016,8 @@ ${logText}
         const rolledBackGame = { ...activeGame, logs: contextLogs };
         setActiveGame(rolledBackGame);
         
-        await handleAction("", true); // isReroll = true
+        // 显式传回退后的存档：handleAction 闭包里的 activeGame 还是回退前的，用它会把旧的那轮一起留下
+        await handleAction("", true, rolledBackGame);
         addToast('正在重新推演命运...', 'info');
         trackEvent('重新推演上一段剧情');
     };
@@ -1001,6 +1033,7 @@ ${logText}
         
         const newLogs = activeGame.logs.slice(0, index + 1);
         const updated = { ...activeGame, logs: newLogs };
+        bumpGameRevision(activeGame.id);
         await DB.saveGame(updated);
         setActiveGame(updated);
         addToast('时间回溯成功', 'success');
@@ -1039,6 +1072,7 @@ ${logText}
             lastPlayedAt: Date.now()
         };
 
+        bumpGameRevision(activeGame.id);
         await DB.saveGame(resetGame);
         setActiveGame(resetGame);
         setShowArchived(false);
@@ -1185,6 +1219,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
             confirmText: '删除',
             variant: 'danger',
         })) return;
+        bumpGameRevision(id);
         await DB.deleteGame(id);
         setGames(prev => prev.filter(g => g.id !== id));
         addToast('存档已删除', 'success');
@@ -1854,7 +1889,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         placeholder="你打算做什么..." 
                         className={`flex-1 border ${theme.border} rounded-xl px-3 py-3 outline-none text-sm resize-none h-12 leading-tight transition-colors ${activeGame.theme === 'modern' ? 'bg-white text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-200' : 'bg-black/20 placeholder-opacity-30 placeholder-current focus:bg-black/40'}`}
                     />
-                    <button onClick={() => handleAction(userInput)} className={`${theme.accent} font-bold text-sm px-4 h-12 rounded-xl active:scale-95 transition-all flex items-center justify-center ${activeGame.theme === 'modern' ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white/10 hover:bg-white/20'}`}>
+                    <button onClick={() => handleAction(userInput)} disabled={isTyping} className={`${theme.accent} font-bold text-sm px-4 h-12 rounded-xl active:scale-95 transition-all flex items-center justify-center disabled:opacity-40 ${activeGame.theme === 'modern' ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white/10 hover:bg-white/20'}`}>
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" /></svg>
                     </button>
                 </div>

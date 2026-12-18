@@ -9,7 +9,7 @@
  */
 import React, {
   createContext, useCallback, useContext, useEffect,
-  useMemo, useRef, useState,
+  useMemo, useRef, useState, useSyncExternalStore,
 } from 'react';
 import { cachedCall as _cachedCall, invalidate as _invalidateCache, clearAll as _clearAllCache } from '../utils/musicCache';
 import { DB } from '../utils/db';
@@ -173,7 +173,10 @@ export interface MusicPlaybackSnapshot {
   recentTrackChange?: RecentTrackChange | null;
 }
 let __musicPlaybackSnapshot: MusicPlaybackSnapshot | null = null;
-export const loadMusicPlaybackSnapshot = (): MusicPlaybackSnapshot | null => __musicPlaybackSnapshot;
+// 展开一份副本：getter 形式的 activeLyricIdx 在取快照这一刻按实时进度算好并定住，
+// 调用方之后隔着几次 await 再读，拿到的仍是发送那一刻的歌词行
+export const loadMusicPlaybackSnapshot = (): MusicPlaybackSnapshot | null =>
+  __musicPlaybackSnapshot ? { ...__musicPlaybackSnapshot } : null;
 
 /**
  * 模块级 musicHooks 出口 — 给 ChatParser.MUSIC_ACTION 用的三个钩子打包成一个对象, 由
@@ -394,16 +397,14 @@ interface MusicContextType {
   idx: number;
   current: Song | null;
 
-  // 播放状态
+  // 播放状态（播放进度不在这里，见 useMusicProgress）
   playing: boolean;
-  progress: number;
   duration: number;
   loadingSong: boolean;
 
   // 歌词
   lyric: LyricLine[];
   tlyric: LyricLine[];
-  activeLyricIdx: number;
 
   // 用户
   profile: NeteaseProfile | null;
@@ -462,6 +463,48 @@ export const SongClockContext = createContext<{
   partners: string[];
 } | null>(null);
 export const MusicPreviewProvider = MusicContext.Provider;
+
+// 播放进度单独一个订阅源。timeupdate 每秒约 4 次，进度若放在 MusicContext 的值里，
+// 所有 useMusic() 的组件（包括只关心「当前播哪首」的彼方房间、写歌 App）都会跟着重渲染；
+// 只有真要显示进度或当前歌词行的组件才用 useMusicProgress() 订阅。
+interface MusicProgressStore {
+  get: () => number;
+  set: (seconds: number) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+const createMusicProgressStore = (): MusicProgressStore => {
+  let seconds = 0;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => seconds,
+    set: next => {
+      if (next === seconds) return;
+      seconds = next;
+      listeners.forEach(listener => listener());
+    },
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+};
+// 没有 MusicProvider（预览、静态渲染）时进度恒为 0
+const MusicProgressContext = createContext<MusicProgressStore>(createMusicProgressStore());
+
+export const findActiveLyricIdx = (lyric: readonly LyricLine[], progress: number): number => {
+  if (!lyric.length) return -1;
+  let i = 0;
+  for (let k = 0; k < lyric.length; k++) if (lyric[k].t <= progress) i = k; else break;
+  return i;
+};
+
+export const useMusicProgress = (): { progress: number; activeLyricIdx: number } => {
+  const store = useContext(MusicProgressContext);
+  const progress = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const lyric = useContext(MusicContext)?.lyric;
+  const activeLyricIdx = useMemo(() => findActiveLyricIdx(lyric || [], progress), [lyric, progress]);
+  return { progress, activeLyricIdx };
+};
 
 /* ───────────── Provider ───────────── */
 export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -570,19 +613,14 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // 播放
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const progressStore = useMemo(createMusicProgressStore, []);
+  const setProgress = progressStore.set;
   const [duration, setDuration] = useState(0);
   const [loadingSong, setLoadingSong] = useState(false);
 
   // 歌词
   const [lyric, setLyric] = useState<LyricLine[]>([]);
   const [tlyric, setTlyric] = useState<LyricLine[]>([]);
-  const activeLyricIdx = useMemo(() => {
-    if (!lyric.length) return -1;
-    let i = 0;
-    for (let k = 0; k < lyric.length; k++) if (lyric[k].t <= progress) i = k; else break;
-    return i;
-  }, [lyric, progress]);
 
   // toast 转发
   const toastHandlerRef = useRef<(msg: string, type?: 'info' | 'success' | 'error') => void>(() => {});
@@ -1041,12 +1079,13 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       current,
       playing,
       lyric,
-      activeLyricIdx,
+      // 进度不进 React 状态，当前歌词行在读快照那一刻按实时进度算
+      get activeLyricIdx() { return findActiveLyricIdx(lyric, progressStore.get()); },
       listeningTogetherWith,
       cfg,
       recentTrackChange,
     };
-  }, [current, playing, lyric, activeLyricIdx, listeningTogetherWith, cfg, recentTrackChange]);
+  }, [current, playing, lyric, listeningTogetherWith, cfg, recentTrackChange, progressStore]);
 
   // 把整组 musicHooks 写到模块级 slot — useChatAI 和 activeMsgRuntime 都从这里取.
   // current / addListeningPartner 变化时刷新闭包, 保证读到的是最新 React state.
@@ -1154,8 +1193,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const value: MusicContextType = {
     cfg, setCfg, effectiveWorkerUrl,
     queue, setQueue, idx, current,
-    playing, progress, duration, loadingSong,
-    lyric, tlyric, activeLyricIdx,
+    playing, duration, loadingSong,
+    lyric, tlyric,
     profile, profileLoading, setAccountViewOpen, likesStatus, retryAccount,
     playSong, togglePlay, nextSong, prevSong, seek,
     playMode, setPlayMode,
@@ -1173,7 +1212,9 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     lyric, duration, partners: listeningTogetherWith,
   } : null, [current, playing, loadingSong, lyric, duration, listeningTogetherWith]);
   return <MusicContext.Provider value={value}>
-    <SongClockContext.Provider value={clock}>{children}</SongClockContext.Provider>
+    <MusicProgressContext.Provider value={progressStore}>
+      <SongClockContext.Provider value={clock}>{children}</SongClockContext.Provider>
+    </MusicProgressContext.Provider>
   </MusicContext.Provider>;
 };
 

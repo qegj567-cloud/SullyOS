@@ -1,13 +1,14 @@
 import React,{useEffect,useState} from 'react';
 import {Minus,MusicNotes,Pause,Play,SkipForward} from '@phosphor-icons/react';
-import {useMusic} from '../../context/MusicContext';
+import {useMusic,useMusicProgress} from '../../context/MusicContext';
 import {useOS} from '../../context/OSContext';
 import {AppID} from '../../types';
 import TokenImg from '../../components/os/TokenImg';
 import type {HomeEditor} from './editor';
 
 export default function HomelyMusic({editor,visible=true,active=true}:{editor:HomeEditor;visible?:boolean;active?:boolean}) {
-  const {current,playing,progress,duration,loadingSong,togglePlay,nextSong,queue}=useMusic();
+  const {current,playing,duration,loadingSong,togglePlay,nextSong,queue}=useMusic();
+  const {progress}=useMusicProgress();
   const {openApp}=useOS();
   const [expanded,setExpanded]=useState(false);
   useEffect(()=>{editor.setHomelyMusic?.({playing:active&&playing&&!loadingSong,position:progress});},[editor,active,playing,loadingSong,progress,current?.id]);

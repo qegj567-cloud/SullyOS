@@ -49,6 +49,8 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 | 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌；主动消息运行时收云端消息、落情绪、记调用记录；记忆宫殿读水位档位、提取上下文和自动归档 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长。主动消息补收积压时是每条消息各读一次。判断「一个角色都没有＝存储出问题」只数行数（`DB.countStoreRows`） |
 | 后台只改角色的一个字段时，读改写放在同一个事务里 | `DB.patchCharacterActiveMsgTasks`（认领、消账角色自排任务）、`DB.saveCharacterEmotion` | 先读再整份 `saveCharacter` 时，两步之间用户存下的记忆、设置会被旧快照盖掉。这条路不走家园记录投影，只能用于不涉及 `home3D` 的字段 |
 | 聊天页不订阅音乐上下文 | `hooks/useChatAI.ts` 在 `triggerAI` 入口读 `loadMusicPlaybackSnapshot()` | 播放进度每秒更新约 4 次，订阅整个上下文会让聊天页跟着重渲染。快照在发送那一刻读，读取时机不要前移：模型看到的歌要和那一刻展示的一致。音乐动作走 `loadMusicHooks()`，不依赖订阅 |
+| 播放进度单独订阅 | `context/MusicContext.tsx` 的 `useMusicProgress()` | 进度和当前歌词行不在 `useMusic()` 的值里，只关心「播的是哪首」的组件（彼方房间、写歌 App 等）不随进度重渲染。要显示进度条或高亮歌词的组件用 `useMusicProgress()`；`loadMusicPlaybackSnapshot()` 取快照那一刻按实时进度算出 `activeLyricIdx` 并定住，之后再读不会随进度变化 |
+| 通话每轮淘汰旧快照只取通话消息 | `utils/callSnapshotRetention.ts` 的 `loadCallMessages`，走 `[charId, metadata.source]` 索引 | 结果与读全部私聊（含已归档）再筛 `source === 'call'` 一致，有对照测试；老库缺索引时退回按角色扫描 |
 
 ## 聊天回复
 
