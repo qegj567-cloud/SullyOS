@@ -334,8 +334,7 @@ const fetchOffloadedReasoning = (
  */
 const landCloudEmotionResult = async (charId: string, raw: string): Promise<void> => {
   try {
-    const chars = await DB.getAllCharacters();
-    const ch = chars.find((c) => c.id === charId);
+    const ch = await DB.getCharacter(charId);
     if (!ch) return;
     const innerState = await applyEmotionEvalRaw(raw, ch);
     if (innerState) {
@@ -609,12 +608,12 @@ const processInboxMessageWithPostProcessing = async (
   const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
   // 这一趟从云端旁路存储取回来的东西，等整条消息处理成功了再去删（见 OffloadedCleanup）。
   const offloadedCleanups: OffloadedCleanup[] = [];
-  const characters = await replyStep(async () => DB.getAllCharacters());
-  const char = characters.find(c => c.id === message.charId);
+  // 只读这一个角色：角色行内嵌记忆，补收积压时每条都整表读一遍很重。
+  const char = await replyStep(async () => DB.getCharacter(message.charId));
   if (!char) {
     // 一个角色都读不到，多半是本地存储本身出了问题，而不是「这个角色被删了」——
-    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。
-    if (characters.length === 0) {
+    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。只数行数，不读内容。
+    if ((await replyStep(async () => DB.countStoreRows('characters'))) === 0) {
       throw new Error(`character lookup returned empty for charId=${message.charId}`);
     }
     throw new OrphanedCharacterError(message.charId);
@@ -2095,8 +2094,7 @@ const recordProactiveCloudApiLog = async (message: ActiveMsg2InboxMessage): Prom
       || message.messageType === 'prompted';
     if (!isLlmProactive) return;
 
-    const chars = await DB.getAllCharacters().catch(() => []);
-    const char = chars.find((c) => c.id === message.charId);
+    const char = await DB.getCharacter(message.charId).catch(() => undefined);
     const apiCfg = loadApiConfigFromLocalStorage();
     const effectiveApi = char ? resolveDialogueApi(apiCfg, char) : apiCfg;
 
