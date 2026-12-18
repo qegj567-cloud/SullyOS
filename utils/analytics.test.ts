@@ -559,7 +559,10 @@ describe('规模档位', () => {
     it('存储水位的档位边界', async () => {
         const a = await loadModule(true);
         const GB = 1024 * 1024 * 1024;
-        expect(a.bucketStorageWatermark(0, GB)).toBe('<25%');
+        expect(a.bucketStorageWatermark(0, GB)).toBe('<1%');
+        expect(a.bucketStorageWatermark(0.01 * GB, GB)).toBe('1-3%');
+        expect(a.bucketStorageWatermark(0.03 * GB, GB)).toBe('3-10%');
+        expect(a.bucketStorageWatermark(0.1 * GB, GB)).toBe('10-25%');
         expect(a.bucketStorageWatermark(0.25 * GB, GB)).toBe('25-50%');
         expect(a.bucketStorageWatermark(0.5 * GB, GB)).toBe('50-80%');
         expect(a.bucketStorageWatermark(0.8 * GB, GB)).toBe('80%+');

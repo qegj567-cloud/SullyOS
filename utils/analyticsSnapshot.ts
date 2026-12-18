@@ -151,6 +151,11 @@ export function collectSpecialHome(theme:OSTheme){
         皮肤:skin==='homely'?'居家':skin==='mobilegame'?'手游':skin==='companion'?'陪伴':'电子宠物',
         常用应用:shortcuts && Object.keys(shortcuts).length?'已替换':'默认',
         组件页:theme.homeWidgetPage?'已整理':'默认',
+        // 居家皮肤专属的两格放在这里：放进「当前外观」的话，不用居家的人每次都报一格「未使用」。
+        ...(skin==='homely'?{
+            居家配色:presetOrCustom(theme.homelyPalette ?? 'apricot', ['apricot','blue','rose','lilac','oat']),
+            居家锁定角色:onOff(!!theme.homelyLockedCharacterId),
+        }:{}),
     };
 }
 
@@ -166,8 +171,6 @@ export function collectAppearance(
         时光契约主题: resolveTimeContractTheme(theme.scheduleAppTheme),
         // ── 桌面 ──
         桌面皮肤: presetOrCustom(theme.skin ?? 'default', ['default','animalcrossing','mobilegame','tamagotchi','companion','homely']),
-        居家配色: theme.skin === 'homely' ? presetOrCustom(theme.homelyPalette ?? 'apricot', ['apricot','blue','rose','lilac','oat']) : '未使用',
-        居家锁定角色: theme.skin === 'homely' ? onOff(!!theme.homelyLockedCharacterId) : '未使用',
         桌面版本: theme.desktopVariant ?? 'paper',
         深色模式: onOff(theme.darkMode),
         隐藏状态栏: onOff(theme.hideStatusBar),
