@@ -112,6 +112,10 @@ function checkSlots(html: string, slots: ReadonlySet<string>): string | null {
     if (ranges.some(([start, end]) => start < to && from < end)) {
       return `html 里的 {{app.${slot}}} 只能写在文字里，不能放进标签、属性或注释。`;
     }
+    // 文字位可以是空的：前面紧挨着的 < 或 &（中间隔着的文字位不算数）会和后面的模板文字连成标签或字符引用，扫描时看到的是文字，填完就不是了
+    if (/(?:<[/!?]?|&[#A-Za-z0-9]*)$/.test(html.slice(0, from).replace(SLOT_PLACEHOLDER, ''))) {
+      return `html 里的 {{app.${slot}}} 前面不能紧挨着 < 或 &，中间加个空格或换个写法。`;
+    }
   }
   return null;
 }
@@ -142,6 +146,12 @@ function checkWidget(raw: unknown): CustomAppWidget | string {
     if (slotError) return slotError;
     // 文字位都在文字里，换成一个普通的字再交给模板组件的校验
     checkedHtml = html.replace(SLOT_PLACEHOLDER, '0');
+    // 再按文字位全是空的查一遍：模板组件的校验看的是拼好的文字（禁用的标签名、地址属性、javascript:），空的文字位两边会挨在一起
+    const emptied = html.replace(SLOT_PLACEHOLDER, '');
+    if (emptied.trim()) {
+      const result = validateCustomWidget({ id, name, sizes, html: emptied, css });
+      if (!result.ok) return result.error;
+    }
   }
   const result = validateCustomWidget({ id, name, sizes, html: checkedHtml, css });
   if (!result.ok) return result.error;
@@ -209,14 +219,20 @@ export function customAppWidgetText(widget: CustomAppWidget, stored: unknown): R
   }));
 }
 
-/** 一段文字放进文字位：开头那个字和 & < > " ' ` { } 一律写成数字字符引用，和前后的模板文字拼不出标签，也不会被当成占位符再替换一次。 */
+/**
+ * 一段文字放进文字位：最前面放一个空注释，再放文字；文字的开头那个字和 & < > " ' ` { } 一律写成数字字符引用。
+ * 注释把文字位和前面的模板文字隔开：前面是 < 或 & 时，后面跟的是注释的 <，拼不出标签和字符引用，值是空串也一样
+ * （不靠校验，校验另外拒掉这种写法）。注释不是文字，元素里只有它时 :empty 照样成立。
+ * 文字里没有 < 和 &，也就不会和后面的模板文字连上；花括号写成引用，不会被当成占位符再替换一次。
+ */
+const SLOT_SEPARATOR = '<!---->';
 const encodeSlotText = (text: string): string =>
-  Array.from(text).map((char, index) => (index === 0 || /[&<>"'`{}]/.test(char) ? `&#${char.codePointAt(0)};` : char)).join('');
+  SLOT_SEPARATOR + Array.from(text).map((char, index) => (index === 0 || /[&<>"'`{}]/.test(char) ? `&#${char.codePointAt(0)};` : char)).join('');
 
 /** 把文字填进模板，得到一份可以交给 TemplateWidgetFrame 的模板组件（不带 open，词表占位符一个都没有）。只在校验过的组件上用。 */
 export function fillCustomAppWidget(widget: CustomAppWidget, text: Readonly<Record<string, string>>): LauncherCustomWidget {
   const html = widget.html.replace(SLOT_PLACEHOLDER, (_whole, name: string) =>
-    (Object.prototype.hasOwnProperty.call(text, name) ? encodeSlotText(text[name]) : ''));
+    encodeSlotText(Object.prototype.hasOwnProperty.call(text, name) ? text[name] : ''));
   return { id: widget.id, name: widget.name, sizes: widget.sizes, html, css: widget.css };
 }
 

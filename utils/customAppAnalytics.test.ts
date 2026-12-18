@@ -303,12 +303,14 @@ describe('自定义 App 统计', () => {
         for (let i = 0; i < 20; i++) usage.track({ type: 'write-blocked', code: 'not_user_triggered', target: 'memory.daily', trigger: 'user', source: 'file' });
         usage.track({ type: 'write-blocked', code: 'not_user_triggered', target: 'life.record', trigger: 'user', source: 'file' });
         usage.track({ type: 'write-blocked', code: 'unknown_purpose', source: 'file' });
+        // 写记忆宫殿时拒绝了读取记忆授权，和自动入口拒绝过后不再问分开
+        usage.track({ type: 'write-blocked', code: 'denied', grantDenied: true, target: 'memory.daily', trigger: 'user', source: 'file' });
         expect(trackEvent.mock.calls.map(([, data]) => data.原因)).toEqual([
-            '没申请权限', '入口不存在', '角色不可用', '内容不合规', '没有点按', '到了每日上限', '目标不可用', '这次拒绝过', '其他', '没有点按', '入口不存在',
+            '没申请权限', '入口不存在', '角色不可用', '内容不合规', '没有点按', '到了每日上限', '目标不可用', '这次拒绝过', '其他', '没有点按', '入口不存在', '拒绝授权',
         ]);
-        expect(trackEvent.mock.calls.at(-2)).toEqual(['自定义 App 写入被拦', { 原因: '没有点按', 目标: '生活记录', 触发: '手动', 来源: '文件' }]);
+        expect(trackEvent.mock.calls.at(-3)).toEqual(['自定义 App 写入被拦', { 原因: '没有点按', 目标: '生活记录', 触发: '手动', 来源: '文件' }]);
         // 还没认出入口时不带目标和触发方式
-        expect(trackEvent.mock.calls.at(-1)).toEqual(['自定义 App 写入被拦', { 原因: '入口不存在', 来源: '文件' }]);
+        expect(trackEvent.mock.calls.at(-2)).toEqual(['自定义 App 写入被拦', { 原因: '入口不存在', 来源: '文件' }]);
     });
 
     it('让 AI 判断、判断后的答复、举报胶囊只报固定的字面量', () => {

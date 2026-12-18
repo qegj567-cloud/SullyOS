@@ -53,14 +53,19 @@ const MP4_CONTAINERS: ReadonlySet<string> = new Set(['moov', 'trak', 'mdia', 'mi
 /** 引用影片和外部引用的原子类型：除了 mdat 的内容，文件里任何位置出现这几个字节就拒。 */
 const MP4_REFERENCE_TYPES = ['rmra', 'rmda', 'rdrf', 'alis', 'urn '];
 
+/** 往下走的嵌套层数上限。正常的音频 MP4 不到十层（moov/trak/mdia/minf/dinf/dref/url）；不设上限的话，层层嵌套的文件会撑爆调用栈。 */
+const MP4_MAX_DEPTH = 16;
+
 const uint32 = (bytes: Uint8Array, at: number) => ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
 const fourCC = (bytes: Uint8Array, at: number) => String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
 
 /**
- * 依次读 [start, end) 里的原子，交给 visit（类型、原子起点、内容起点、终点）；长度越界、比头还短返回 false。
- * 长度 0 表示到末尾，只在顶层认；长度 1 表示后面跟 64 位长度。
+ * 依次读 [start, end) 里的原子，交给 visit（类型、原子起点、内容起点、终点、所在层数）；长度越界、比头还短返回 false。
+ * 长度 0 表示到末尾，只在顶层（depth 为 0）认；长度 1 表示后面跟 64 位长度。嵌套超过 MP4_MAX_DEPTH 层返回 false。
  */
-function walkMp4Boxes(bytes: Uint8Array, start: number, end: number, topLevel: boolean, visit: (type: string, box: number, body: number, boxEnd: number) => boolean): boolean {
+function walkMp4Boxes(bytes: Uint8Array, start: number, end: number, depth: number, visit: (type: string, box: number, body: number, boxEnd: number, depth: number) => boolean): boolean {
+  if (depth > MP4_MAX_DEPTH) return false;
+  const topLevel = depth === 0;
   let at = start;
   while (at < end) {
     if (end - at < 8) return false;
@@ -75,7 +80,7 @@ function walkMp4Boxes(bytes: Uint8Array, start: number, end: number, topLevel: b
       size = end - at;
     }
     if (size < header || size > end - at) return false;
-    if (!visit(fourCC(bytes, at + 4), at, at + header, at + size)) return false;
+    if (!visit(fourCC(bytes, at + 4), at, at + header, at + size, depth)) return false;
     at += size;
   }
   return true;
@@ -90,23 +95,23 @@ function isPlainMp4(bytes: Uint8Array): boolean {
   if (!startsWith(bytes, 4, 'ftyp') || uint32(bytes, 0) < 16 || !MP4_BRANDS.has(fourCC(bytes, 8))) return false;
   const mdats: Array<[number, number]> = [];
   const checkedDrefs = new Set<number>();
-  const visit = (type: string, box: number, body: number, end: number): boolean => {
-    if (MP4_CONTAINERS.has(type)) return walkMp4Boxes(bytes, body, end, false, visit);
+  const visit = (type: string, box: number, body: number, end: number, depth: number): boolean => {
+    if (MP4_CONTAINERS.has(type)) return walkMp4Boxes(bytes, body, end, depth + 1, visit);
     // meta 是 FullBox，子原子在版本和标志位之后
-    if (type === 'meta') return end - body >= 4 && walkMp4Boxes(bytes, body + 4, end, false, visit);
+    if (type === 'meta') return end - body >= 4 && walkMp4Boxes(bytes, body + 4, end, depth + 1, visit);
     if (type !== 'dref') return true;
     checkedDrefs.add(box + 4);
     if (end - body < 8) return false;
     let entries = 0;
-    const selfContained = walkMp4Boxes(bytes, body + 8, end, false, (entry, entryBox, entryBody, entryEnd) => {
+    const selfContained = walkMp4Boxes(bytes, body + 8, end, depth + 1, (entry, entryBox, entryBody, entryEnd) => {
       entries++;
       return entry === 'url ' && entryEnd - entryBox === 12 && entryBody === entryBox + 8 && (bytes[entryBody + 3] & 1) === 1;
     });
     return selfContained && entries === uint32(bytes, body + 4);
   };
   // 只有顶层的 mdat 是音频数据，扫描时跳过它的内容；按先后顺序记，扫到时直接跳到它后面
-  const topLevel = walkMp4Boxes(bytes, 0, bytes.length, true, (type, box, body, end) => {
-    if (type !== 'mdat') return visit(type, box, body, end);
+  const topLevel = walkMp4Boxes(bytes, 0, bytes.length, 0, (type, box, body, end, depth) => {
+    if (type !== 'mdat') return visit(type, box, body, end, depth);
     mdats.push([body, end]);
     return true;
   });

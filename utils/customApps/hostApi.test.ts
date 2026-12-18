@@ -572,6 +572,27 @@ describe('调模型：用户触发与次数', () => {
     expect(ctx.counts).toEqual({ auto: MODEL_AUTO_PER_DAY_DEFAULT, user: 0 });
   });
 
+  it('宿主弹窗那次点按在没配服务、已有请求在跑时被拒不算用掉', async () => {
+    const noApi = setup({ grants: { modelNoAsk: true } });
+    await noApi.call('characters.pick');
+    noApi.data.hasModelApi.mockReturnValueOnce(false);
+    await expect(generate(noApi, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('no_api');
+    await expect(generate(noApi, { purpose: 'ask', prompt: 'hi' })).resolves.toBeTruthy();
+    expect(noApi.counts).toEqual({ auto: 0, user: 1 });
+
+    let answer!: (value: 'once') => void;
+    const busy = setup({ ui: { confirmModel: vi.fn(() => new Promise<'once'>((resolve) => { answer = resolve; })) } });
+    const first = generate(busy, { purpose: 'ask', prompt: 'hi' }, true);
+    await vi.waitFor(() => expect(busy.ui.confirmModel).toHaveBeenCalledTimes(1));
+    await busy.call('characters.pick');
+    await expect(generate(busy, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('busy');
+    answer('once');
+    await first;
+    vi.mocked(busy.ui.confirmModel).mockResolvedValue('once');
+    await expect(generate(busy, { purpose: 'ask', prompt: 'hi' })).resolves.toBeTruthy();
+    expect(busy.counts).toEqual({ auto: 0, user: 2 });
+  });
+
   it('请求失败也计数，指示照常关掉，之后还能再调', async () => {
     const ctx = setup({ grants: { modelNoAsk: true } });
     ctx.data.generate.mockRejectedValueOnce(new Error('model_failed'));
@@ -736,6 +757,28 @@ describe('写入', () => {
     // 给过了就不再问
     await expect(write(allowed, 'palace', palace, 2)).resolves.toEqual({ id: 'w1' });
     expect(allowed.ui.confirmGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('手动入口写记忆宫殿：没有点按名额就不弹读取记忆授权；授权弹窗不另给名额和调模型资格', async () => {
+    const palace = { character: 'c1', content: '用户怕冷' };
+    const ctx = setup({ grants: { ...picked, modelNoAsk: true }, permissions: [...ALL, 'write'] });
+    ctx.data.checkWrite.mockRejectedValueOnce(new HostApiError('unavailable'));
+    await expect(write(ctx, 'palace', palace)).rejects.toThrow('not_user_triggered');
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+    expect(ctx.data.checkWrite).not.toHaveBeenCalled();
+    ctx.data.checkWrite.mockReset();
+    // 有点按：弹授权 → 允许 → 写入确认照常，只用掉原来那一次点按
+    await expect(write(ctx, 'palace', palace, 1)).resolves.toEqual({ id: 'w1' });
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+    expect(ctx.ui.confirmWrite).toHaveBeenCalledTimes(1);
+    await expect(write(ctx, 'say', { character: 'c1', text: '嗨' }, 1)).rejects.toThrow('not_user_triggered');
+    await expect(generate(ctx, { purpose: 'ask', prompt: 'hi' })).rejects.toThrow('not_user_triggered');
+  });
+
+  it('写记忆宫殿时拒绝了读取记忆授权：被拦事件标明是授权被拒', async () => {
+    const ctx = setup({ grants: picked, permissions: [...ALL, 'write'], ui: { confirmGrant: vi.fn(async () => false) } });
+    await expect(write(ctx, 'palace', { character: 'c1', content: '用户怕冷' }, 1)).rejects.toThrow('denied');
+    expect(ctx.track).toHaveBeenCalledWith({ type: 'write-blocked', code: 'denied', grantDenied: true, target: 'memory.palace', trigger: 'user', source: 'file' });
   });
 
   it('看不见的字符剥掉后再给确认框和写库，两边是同一份；App 给的身份和附加字段不往下传', async () => {
@@ -1077,7 +1120,7 @@ describe('识图', () => {
     expect(ctx.counts).toEqual({ auto: 0, user: 0, visionAuto: VISION_AUTO_PER_DAY_DEFAULT });
   });
 
-  it('把提问和图片交给数据层，胶囊上没有「这次打开期间都同意」', async () => {
+  it('把提问和图片交给数据层，没过审的 App 胶囊上没有「不再提醒」', async () => {
     const ctx = setup({ permissions: MEDIA });
     await expect(describeImage(ctx, { purpose: 'look', image: IMAGE, prompt: '这是什么' }, true)).resolves.toEqual({ text: '一只猫' });
     expect(ctx.data.describeImage.mock.calls[0][0]).toMatchObject({ image: IMAGE, prompt: '这是什么' });

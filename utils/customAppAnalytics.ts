@@ -212,7 +212,8 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                 case 'write-blocked': {
                     // 和调模型被拦一样，App 可能在循环里反复撞，同一种（原因、目标、触发方式）一次运行只报一次
                     // 没申请权限、入口不存在时还不知道目标，就不带目标和触发方式
-                    const data: Record<string, string> = { 原因: lookup(WRITE_BLOCKED, event.code, '其他') };
+                    // 写记忆宫殿时拒绝了读取记忆授权：code 也是 denied，但不是「自动入口拒绝过后不再问」
+                    const data: Record<string, string> = { 原因: event.grantDenied === true ? '拒绝授权' : lookup(WRITE_BLOCKED, event.code, '其他') };
                     if (event.target !== undefined) data.目标 = lookup(WRITE_TARGET, event.target, '其他');
                     if (event.trigger !== undefined) data.触发 = lookup(WRITE_TRIGGER, event.trigger, '其他');
                     const key = `${data.原因}|${data.目标 ?? ''}|${data.触发 ?? ''}`;

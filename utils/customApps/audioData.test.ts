@@ -153,6 +153,21 @@ describe('MP4 的品牌和数据引用', () => {
     expect(read(m4a({ extraMoov: [box('udta', box('xyzw', dref(url(0, 'https://evil.example/'))))] }))).toBeNull();
   });
 
+  it('嵌套太深的拒，不会撑爆调用栈', () => {
+    /** depth 层 moov 一层套一层，最里面是空的。 */
+    const nested = (depth: number) => {
+      const inner = new Uint8Array(8 * depth);
+      for (let level = 0; level < depth; level++) {
+        inner.set([...u32(8 * (depth - level)), ...ascii('moov')], 8 * level);
+      }
+      return [...ftyp('M4A '), ...inner, ...box('mdat', [0])];
+    };
+    expect(read(nested(4))).not.toBeNull();
+    expect(read(nested(17))).toBeNull();
+    expect(() => read(nested(100_000))).not.toThrow();
+    expect(read(nested(100_000))).toBeNull();
+  });
+
   it('结构不合法的拒：原子长度越界、比头还短、ftyp 不在最前面', () => {
     const bytes = m4a();
     expect(read(bytes.slice(0, bytes.length - 2))).toBeNull();

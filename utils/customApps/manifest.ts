@@ -9,6 +9,7 @@ import {
   type CustomAppManifest,
   type CustomAppModelPurpose,
   type CustomAppPermission,
+  type CustomAppWidget,
   type CustomAppWritePurpose,
 } from './types';
 import { checkCustomAppWidgets } from './widgets';
@@ -49,6 +50,13 @@ export const API_VERSION_FEATURES: {
     { name: 'widgets', since: 2, used: (manifest) => (manifest.widgets ?? []).length > 0 },
   ],
 };
+
+/**
+ * 登记表里的字段从哪个版本起按新规则校验。包的 api 低于它时，这个字段在当时的契约里不存在，
+ * 只有取到新版本的合法值才算用到（留着，交给 checkApiVersionFeatures 报要写高版本号）；别的值照旧版本当表外字段丢掉、不报错，
+ * 旧包校验出来的 manifest 和指纹不变。
+ */
+const fieldStrict = (name: string, api: number) => api >= API_VERSION_FEATURES.fields.find((field) => field.name === name)!.since;
 
 /** 包用到了比它声明的 api 更新的东西时报错，列出用到的每一样和要写成的版本号。 */
 function checkApiVersionFeatures(manifest: CustomAppManifest): void {
@@ -117,7 +125,8 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
 /** 报错里对三种调用类型和它们权限的叫法。 */
 const KIND_NAME: Record<string, string> = { model: '调模型', vision: '识图', speech: '语音合成' };
 
-function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
+function readModelPurposes(value: unknown, api: number): CustomAppModelPurpose[] {
+  const strictKind = fieldStrict('modelPurposes 的 kind', api);
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new ManifestError('调模型的用途（modelPurposes）要写成列表');
   if (value.length > MAX_MODEL_PURPOSES) throw new ManifestError(`调模型的用途（modelPurposes）最多登记 ${MAX_MODEL_PURPOSES} 条`);
@@ -130,7 +139,7 @@ function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
     if (seenIds.has(id)) throw new ManifestError(`调模型的用途 id「${id}」重复了`);
     seenIds.add(id);
     if (trigger !== 'user' && trigger !== 'auto') throw new ManifestError(`${at}的 trigger 只能填 user 或 auto`);
-    if (kind !== undefined && !(CUSTOM_APP_MODEL_KINDS as readonly unknown[]).includes(kind)) throw new ManifestError(`${at}的 kind 只能填 chat、vision 或 speech`);
+    if (strictKind && kind !== undefined && !(CUSTOM_APP_MODEL_KINDS as readonly unknown[]).includes(kind)) throw new ManifestError(`${at}的 kind 只能填 chat、vision 或 speech`);
     return {
       id, label: readText(label, `${at}的说明（label）`, 1, 40, true), trigger,
       // 对话类不带这个字段（写了 chat 也一样），旧包存下来的 manifest 和指纹不变
@@ -139,7 +148,8 @@ function readModelPurposes(value: unknown): CustomAppModelPurpose[] {
   });
 }
 
-function readWritePurposes(value: unknown): CustomAppWritePurpose[] {
+function readWritePurposes(value: unknown, api: number): CustomAppWritePurpose[] {
+  const strictOpenButton = fieldStrict('writePurposes 的 openButton', api);
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new ManifestError('写入入口（writePurposes）要写成列表');
   if (value.length > MAX_WRITE_PURPOSES) throw new ManifestError(`写入入口（writePurposes）最多登记 ${MAX_WRITE_PURPOSES} 个`);
@@ -147,7 +157,10 @@ function readWritePurposes(value: unknown): CustomAppWritePurpose[] {
   return value.map((item: unknown, index) => {
     const at = `第 ${index + 1} 个写入入口`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, target, trigger } 的形式`);
-    const { id, label, target, as, trigger, openButton } = item as Record<string, unknown>;
+    const { id, label, target, as, trigger } = item as Record<string, unknown>;
+    const raw = (item as Record<string, unknown>).openButton;
+    // 旧版本的包：只有私聊目标上的 true 算用到，别的值当表外字段丢掉
+    const openButton = strictOpenButton || (raw === true && CHAT_TARGETS.includes(target as string)) ? raw : undefined;
     if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
     if (seenIds.has(id)) throw new ManifestError(`写入入口 id「${id}」重复了`);
     seenIds.add(id);
@@ -186,6 +199,16 @@ function readImageUrls(value: unknown): string[] {
   return [...urls];
 }
 
+function readWidgets(value: unknown): CustomAppWidget[] {
+  const widgets = checkCustomAppWidgets(value);
+  if (!widgets.ok) throw new ManifestError(widgets.error);
+  // 组件名显示在组件库里，和包里其他单行文案同一条规矩。模板组件的校验是主应用共用的，这一条只加在 App 这一层
+  for (const [index, widget] of widgets.widgets.entries()) {
+    if (LAYOUT_BREAKING_CHARS.test(widget.name)) throw new ManifestError(`第 ${index + 1} 个桌面组件（${widget.id}）的名字（name）里不能有换行或控制字符`);
+  }
+  return widgets.widgets;
+}
+
 function buildManifest(raw: unknown): CustomAppManifest {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ManifestError('manifest.json 的内容要是一个对象');
   const source = raw as Record<string, unknown>;
@@ -201,7 +224,7 @@ function buildManifest(raw: unknown): CustomAppManifest {
   if (api > CUSTOM_APP_API_VERSION) throw new ManifestError('这个 App 需要更新版本的应用才能安装');
   const permissions = readPermissions(source.permissions);
   const requiredPermissions = readRequiredPermissions(source.requiredPermissions, permissions);
-  const modelPurposes = readModelPurposes(source.modelPurposes);
+  const modelPurposes = readModelPurposes(source.modelPurposes, api);
   // 每种调用类型：申请了对应权限就要登记至少一条这种用途，反过来也一样
   for (const kind of CUSTOM_APP_MODEL_KINDS) {
     const permission = MODEL_KIND_PERMISSION[kind];
@@ -212,7 +235,7 @@ function buildManifest(raw: unknown): CustomAppManifest {
     if (wanted && !registered) throw new ManifestError(`申请了${what}（${permission}）权限，就要在 modelPurposes 里登记至少一条${purposeText}`);
     if (!wanted && registered) throw new ManifestError(`登记了${purposeText}，却没有申请${what}（${permission}）权限`);
   }
-  const writePurposes = readWritePurposes(source.writePurposes);
+  const writePurposes = readWritePurposes(source.writePurposes, api);
   const wantsWrite = permissions.includes('write');
   if (wantsWrite && writePurposes.length === 0) throw new ManifestError('申请了写入（write）权限，就要在 writePurposes 里登记至少一个入口');
   if (!wantsWrite && writePurposes.length > 0) throw new ManifestError('登记了写入入口，却没有申请写入（write）权限');
@@ -224,18 +247,20 @@ function buildManifest(raw: unknown): CustomAppManifest {
   if (imageUrls.length > 0 && !writePurposes.some((purpose) => purpose.target === 'chat.html')) {
     throw new ManifestError('只有登记了 chat.html 写入入口的包才能带图片地址（imageUrls）');
   }
-  const widgets = checkCustomAppWidgets(source.widgets);
-  if (!widgets.ok) throw new ManifestError(widgets.error);
-  // 组件名显示在组件库里，和包里其他单行文案同一条规矩。模板组件的校验是主应用共用的，这一条只加在 App 这一层
-  for (const [index, widget] of widgets.widgets.entries()) {
-    if (LAYOUT_BREAKING_CHARS.test(widget.name)) throw new ManifestError(`第 ${index + 1} 个桌面组件（${widget.id}）的名字（name）里不能有换行或控制字符`);
+  let widgets: CustomAppWidget[];
+  try {
+    widgets = readWidgets(source.widgets);
+  } catch (error) {
+    // 旧版本的包：不合格的 widgets 当表外字段丢掉
+    if (!(error instanceof ManifestError) || fieldStrict('widgets', api)) throw error;
+    widgets = [];
   }
   const manifest: CustomAppManifest = {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
     // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样
     ...(writePurposes.length ? { writePurposes } : {}),
     ...(imageUrls.length ? { imageUrls } : {}),
-    ...(widgets.widgets.length ? { widgets: widgets.widgets } : {}),
+    ...(widgets.length ? { widgets } : {}),
   };
   checkApiVersionFeatures(manifest);
   return manifest;

@@ -618,7 +618,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - id：1–32 位小写字母、数字、- 和 _；name：组件库里的名字，最多 30 字。
 - sizes：1–6 个「宽x高」，宽 1–4、高 1–6 格，第一个是默认。
 - html、css：合计不超过 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB。html 里不能有 ${[...WIDGET_TEMPLATE_BANNED_TAGS, ...CUSTOM_APP_WIDGET_EXTRA_BANNED_TAGS].join('、')} 标签，不能有 on 开头的属性、srcdoc 和 javascript:；地址和 url() 只能是 data: 或 #id。样式只写在 css 里。body 带 data-size="2x2" 和 --widget-w、--widget-h，按尺寸写排版。
-- slots：可选，文字位 { "名字": "默认文字" }，最多 ${WIDGET_SLOTS_MAX} 个，名字由小写字母开头的小写字母、数字和 _ 组成。模板里写 {{app.名字}}，只能写在文字里，不能放进标签、属性和注释；别的 {{…}} 都不能用。
+- slots：可选，文字位 { "名字": "默认文字" }，最多 ${WIDGET_SLOTS_MAX} 个，名字由小写字母开头的小写字母、数字和 _ 组成。模板里写 {{app.名字}}，只能写在文字里，不在标签、属性、注释里，前面不紧挨 < 或 &；别的 {{…}} 都不能用。
 
 例如：${JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE)}
 

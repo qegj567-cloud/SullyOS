@@ -332,6 +332,41 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     expect(validateManifest(withDefaults)).toEqual({ ok: true, manifest: old });
   });
 
+  it('api: 1 里同名的杂字段照版本 1 当表外字段丢掉，不报错；api: 2 照新规则拒', () => {
+    const old = {
+      ...base, api: 1, permissions: ['model', 'write'],
+      modelPurposes: [{ id: 'sum', label: '总结', trigger: 'user' }],
+      writePurposes: [
+        { id: 'w0', label: '写', target: 'chat.text', as: 'user', trigger: 'user' },
+        { id: 'w1', label: '写', target: 'memory.daily', trigger: 'user' },
+      ],
+    };
+    const expected = validateManifest(old);
+    expect(expected.ok).toBe(true);
+    const junk: [unknown, unknown][] = [['text', 'yes'], [1, 1], [null, 'true'], [{}, []], [['vision'], 0], ['VISION', false]];
+    const widgetJunk: unknown[] = [{}, 'x', 1, null, [{}], [{ id: 'today' }], [{ id: 'a', name: '换\n行', sizes: ['2x2'], html: '<p>hi</p>', css: '' }]];
+    junk.forEach(([kind, openButton], index) => {
+      const dirty = {
+        ...old,
+        modelPurposes: [{ ...old.modelPurposes[0], kind }],
+        // 非私聊目标上写 true 也不是版本 2 的合法值
+        writePurposes: [{ ...old.writePurposes[0], openButton }, { ...old.writePurposes[1], openButton: true }],
+        widgets: widgetJunk[index],
+      };
+      expect(validateManifest(dirty), JSON.stringify(dirty)).toEqual(expected);
+    });
+    // 合法的新值照样要求写 2
+    expect(errorOf({ ...old, permissions: ['vision', 'write'], modelPurposes: [{ ...old.modelPurposes[0], kind: 'vision' }] })).toContain('写成 2');
+    expect(errorOf({ ...old, writePurposes: [{ ...old.writePurposes[0], openButton: true }] })).toContain('写成 2');
+    expect(errorOf({ ...old, ...fieldUse.widgets })).toContain('写成 2');
+    // api: 2 照新规则严格校验
+    const strict = { ...old, api: 2 };
+    expect(errorOf({ ...strict, modelPurposes: [{ ...old.modelPurposes[0], kind: 'text' }] })).toContain('kind');
+    expect(errorOf({ ...strict, writePurposes: [{ ...old.writePurposes[0], openButton: 'yes' }] })).toContain('openButton');
+    expect(errorOf({ ...strict, writePurposes: [{ ...old.writePurposes[1], openButton: true }] })).toContain('openButton');
+    expect(errorOf({ ...strict, widgets: {} })).toContain('widgets');
+  });
+
   it('报错里列出用到的每一样', () => {
     const error = errorOf({ ...base, api: 1, ...permissionUse.vision, permissions: ['vision', 'audio'], ...fieldUse.widgets });
     for (const name of ['权限 vision', '权限 audio', 'modelPurposes 的 kind', 'widgets']) expect(error).toContain(name);

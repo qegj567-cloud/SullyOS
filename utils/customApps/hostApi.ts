@@ -223,7 +223,8 @@ export type CustomAppHostEvent =
   | { type: 'model-blocked'; code: HostErrorCode; modelKind: CustomAppModelKind }
   | { type: 'model-done'; kind: 'auto' | 'user'; ok: boolean; modelKind: CustomAppModelKind }
   /** 写入在确认之前就被拒。目标和触发方式在认出入口之后才有。 */
-  | { type: 'write-blocked'; code: HostErrorCode; target?: CustomAppWriteTarget; trigger?: 'user' | 'auto'; source: InstalledCustomApp['source'] }
+  /** grantDenied：写记忆宫殿时用户拒绝了读取记忆的授权（code 是 denied），和自动入口拒绝过后不再问分开。 */
+  | { type: 'write-blocked'; code: HostErrorCode; grantDenied?: true; target?: CustomAppWriteTarget; trigger?: 'user' | 'auto'; source: InstalledCustomApp['source'] }
   /** 写入走到确认（或免确认）之后的结局。stored：真去写了的结果，被拒绝的没有。 */
   | {
       type: 'write';
@@ -290,8 +291,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   // 用户刚在宿主的选择器或授权弹窗里点过同意：这也是一次真实的点按，而且渲染器看不到（弹窗画在宿主这一层）。
   // 「点按钮 → 挑角色 → 调模型」这种流程里，挑完时渲染器记的那次点按多半已经过期，靠这一笔接上。同样一次只抵一次。
   let hostTapAt = Number.NEGATIVE_INFINITY;
+  const hasHostTap = () => now() - hostTapAt <= USER_TAP_WINDOW_MS;
   const takeHostTap = () => {
-    const fresh = now() - hostTapAt <= USER_TAP_WINDOW_MS;
+    const fresh = hasHostTap();
     hostTapAt = Number.NEGATIVE_INFINITY;
     return fresh;
   };
@@ -305,12 +307,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     hostTapAt = now();
     writeQuota = true;
   };
-  const takeWriteQuota = (taps: number | undefined) => {
+  /** 手头有没有没用掉的写入名额，不消耗。 */
+  const hasWriteQuota = (taps: number | undefined) => {
     if (taps !== undefined && taps > writeTapsSeen) {
       writeTapsSeen = taps;
       writeQuota = true;
     }
-    const had = writeQuota;
+    return writeQuota;
+  };
+  const takeWriteQuota = (taps: number | undefined) => {
+    const had = hasWriteQuota(taps);
     writeQuota = false;
     return had;
   };
@@ -413,8 +419,11 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   // 同一项授权正在问的时候又来要，等同一个结果，不再弹第二个确认。
   const asking = new Map<string, Promise<void>>();
 
-  /** 已经给过就放行；没给过就问一次，同意了记下来。 */
-  const requireGrant = (request: CustomAppGrantRequest): Promise<void> => {
+  /**
+   * 已经给过就放行；没给过就问一次，同意了记下来。
+   * noteTap：同意算一次宿主弹窗里的点按。手动入口写记忆宫殿时顺带弹的授权不算，免得它替这笔写入补上点按。
+   */
+  const requireGrant = (request: CustomAppGrantRequest, { noteTap = true }: { noteTap?: boolean } = {}): Promise<void> => {
     const perCharacter = 'characterId' in request;
     // 用户资料不按角色，用不到 field，下面都先看 perCharacter
     const field = CHARACTER_GRANT_FIELDS[perCharacter ? request.permission : 'chat.read'];
@@ -431,7 +440,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
           deniedThisRun.add(key);
           throw new HostApiError('denied');
         }
-        noteHostTap();
+        if (noteTap) noteHostTap();
         await updateGrants((current) =>
           perCharacter ? { ...current, [field]: withItem(current[field], request.characterId) } : { ...current, userProfile: true },
         );
@@ -519,7 +528,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     send: (signal: AbortSignal) => Promise<T>;
   }): Promise<T> => {
     const { modelKind, purpose, characterId } = call;
-    const tap = call.rendererTap || takeHostTap();
+    const tap = call.rendererTap || hasHostTap();
     // 声明成用户触发却没有对应的点按：直接拒，不占自动触发的名额，安装页上写的和实际做的才对得上。
     if (purpose.trigger === 'user' && !tap) throw blocked('not_user_triggered', modelKind);
     const kind = tap ? 'user' : 'auto';
@@ -527,6 +536,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     if (!call.ready()) throw blocked(call.unavailableCode, modelKind);
     // 从这里到请求结束算「在跑」，等用户确认的这段也算，确认胶囊不会叠起来。
     if (modelBusy) throw blocked('busy', modelKind);
+    // 宿主弹窗那次点按到这里才用掉：上面两项被拒时留着给下一次。中间没有 await，不会被别的调用抢走
+    if (!call.rendererTap) takeHostTap();
     modelBusy = true;
     try {
       await checkModelLimits(modelKind, kind);
@@ -668,11 +679,12 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
 
   /**
    * 写入。目标和身份只来自包里登记的入口，App 只给内容；确认框里显示的就是写进去的。
-   * 顺序：权限 → 入口 → 角色 → 内容 →（记忆宫殿）读取记忆的授权 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
+   * 顺序：权限 → 入口 → 角色 → 内容 →（记忆宫殿）手动入口先看有没有名额、再要读取记忆的授权 → 写之前的检查 → 名额或每日上限 → 确认 → 写库记账。
    */
   const write = async (purposeId: unknown, raw: unknown, taps: number | undefined) => {
     let purpose: CustomAppWritePurpose | undefined;
     let prepared;
+    let grantDenied = false;
     try {
       requirePermission('write');
       purpose = manifest.writePurposes?.find((item) => item.id === purposeId);
@@ -685,7 +697,14 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       // 写之前的检查也会透露开没开记忆宫殿。有了这项授权，App 本来就能召回这些记忆，这两样不再多给出任何东西。
       if (purpose.target === 'memory.palace') {
         requirePermission('memory.recall');
-        await requireGrant({ permission: 'memory.recall', characterId: characterId! });
+        // 手动入口先看手头有没有点按名额，没有就不弹授权；这一步弹的授权也不另给名额（名额在下面才扣）
+        if (purpose.trigger === 'user' && !hasWriteQuota(taps)) throw new HostApiError('not_user_triggered');
+        try {
+          await requireGrant({ permission: 'memory.recall', characterId: characterId! }, { noteTap: purpose.trigger !== 'user' });
+        } catch (error) {
+          grantDenied = error instanceof HostApiError && error.code === 'denied';
+          throw error;
+        }
       }
       // 注定写不成的（角色已经被删、哔哔没打开过）在这里就拒：不弹确认、不消耗名额
       await data.checkWrite(purpose.target, characterId);
@@ -703,6 +722,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       track({
         type: 'write-blocked',
         code: error instanceof HostApiError ? error.code : 'internal_error',
+        ...(grantDenied ? { grantDenied: true as const } : {}),
         target: purpose?.target,
         trigger: purpose?.trigger,
         source: options.source,
