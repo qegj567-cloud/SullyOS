@@ -2039,7 +2039,9 @@ export async function applyAssistantPostProcessing(
         || (ctx.markOutputLimitTruncation && isTruncatedCompletionAtOutputLimit(finalOutputData));
     if (roundTruncated && roundLastTextId !== undefined) {
         const truncatedId = roundLastTextId;
-        await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true })));
+        // 标记写不进去只是少一行小字，回复已经存好了，不能让整轮报失败
+        await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true }))
+            .catch(error => console.warn('[Chat] 「被截断」标记写入失败', { messageId: truncatedId, error })));
         setMessages(await replyStep(readRefreshTail));
     }
 }

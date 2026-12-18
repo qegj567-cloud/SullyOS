@@ -2912,8 +2912,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (!userProfileRef.current) return;
           // 彼方会话引擎只在调度触发时用到，按需加载，不进首屏。模块没加载到（断网、旧版文件已下线）
-          // 不是模型没调通，不计入熔断。
-          const session = await import('../utils/vrWorld/runSession').catch(error => { console.error('[VRWorld] 会话模块加载失败', error); return null; });
+          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告，用户手动点的才提示一句。
+          const session = await import('../utils/vrWorld/runSession').catch(error => {
+              console.warn('[VRWorld] 会话模块加载失败', error);
+              if (manual) addToast('彼方没能加载，请检查网络后重试', 'error');
+              return null;
+          });
           if (!session) return;
           let outcome: VRSessionOutcome = 'skipped';
           try {
@@ -2965,6 +2969,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               .map(c => ({ charId: c.id, intervalMinutes: c.vrState?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN }))
       );
 
+      // 家园引擎按需加载。加载失败只记警告（离线 tick 下次到点会再试），用户手动观测、重演的提示一句；
+      // 引擎跑起来之后的报错照旧由各自的 catch 处理。
+      const loadWorldEngine = (userInitiated: boolean) => import('../utils/worldHome/engine').catch(error => {
+          console.warn('[WorldHome] 家园引擎加载失败', error);
+          if (userInitiated) addToast('家园没能加载，请检查网络后重试', 'error');
+          return null;
+      });
+
       // 「家园」演绎 —— 引擎跑在全局：用户不在家园界面（可能正在和别人私聊）时，
       // 观测/离线 tick 触发的一轮链式演绎照样完成并注入 world_card。
       const runWorld = async (worldId: string, trigger: 'observe' | 'tick') => {
@@ -2973,8 +2985,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const world = await DB.getWorld(worldId);
               if (!world) return;
               // 家园引擎和提示词只在演绎触发时用到，按需加载，不进首屏。
-              const { runWorldEpisode } = await import('../utils/worldHome/engine');
-              await runWorldEpisode({
+              const engine = await loadWorldEngine(trigger === 'observe');
+              if (!engine) return;
+              await engine.runWorldEpisode({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -2997,8 +3010,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try {
               const world = await DB.getWorld(d.worldId);
               if (!world) return;
-              const { rerollWorldCharBeat } = await import('../utils/worldHome/engine');
-              const result = await rerollWorldCharBeat({
+              const engine = await loadWorldEngine(true);
+              if (!engine) return;
+              const result = await engine.rerollWorldCharBeat({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,

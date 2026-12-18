@@ -2430,15 +2430,16 @@ export const useChatAI = ({
                 selectSARUserSurfaceTargets(contextMsgs, char.id, sarModulePlan.user));
             for (const [messageId, surface] of userSurfaces) {
                 const meta = createSARModuleSurfaceMeta(sarModulePlan.user!, surface);
+                // 外显和事件只是附在消息上的记录，写不进去（消息已删、库写失败）不能拦住这一轮回复
                 if (meta) await replyStep(async () => DB.updateMessageMetadata(messageId, previous => ({
                     ...(previous || {}), sarModuleSurface: meta,
-                })));
+                })).catch(error => console.warn('[SAR] 用户外显写回失败，这一条保持原样', { messageId, error })));
             }
             if (latestUserMessage?.id && sarModuleEvents.length > 0) {
                 await replyStep(async () => DB.updateMessageMetadata(latestUserMessage.id, previous => ({
                     ...(previous || {}),
                     ...(sarModuleEvents.length > 0 ? { sarModuleEvents } : {}),
-                })));
+                })).catch(error => console.warn('[SAR] 事件写回失败', { messageId: latestUserMessage.id, error })));
             }
             const assistantSurfaceMeta = sarModulePlan.character?.phase === 'active' && sarReply.assistantSurface
                 ? createSARModuleSurfaceMeta(sarModulePlan.character, sarReply.assistantSurface)

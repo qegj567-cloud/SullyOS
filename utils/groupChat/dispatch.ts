@@ -233,7 +233,9 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
     }
 
     if (ctx.outputLimitTruncated && lastTextId !== undefined && !signal?.aborted) {
-        await DB.updateMessageMetadata(lastTextId, previous => ({ ...(previous || {}), outputLimitTruncated: true }));
+        // 标记写不进去只是少一行小字，发言已经存好了，不能让整轮报失败
+        await DB.updateMessageMetadata(lastTextId, previous => ({ ...(previous || {}), outputLimitTruncated: true }))
+            .catch(error => console.warn('[GroupChat] 「被截断」标记写入失败', { messageId: lastTextId, error }));
         await refresh();
     }
 }

@@ -27,7 +27,7 @@ interface NovelWriterProps {
     userProfile: UserProfile;
     apiConfig: any;
     onBack: () => void;
-    updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void;
+    updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void | Promise<void>;
     collaborators: CharacterProfile[];
     setTargetCharId: (id: string) => void;
     targetCharId: string | null;
@@ -57,7 +57,7 @@ interface PersonaPanelProps {
     requestConfirm: (req: ConfirmRequestOptions) => Promise<boolean>;
     addToast: (msg: string, type: 'success' | 'error' | 'info') => void;
     apiConfig: any;
-    updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void;
+    updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void | Promise<void>;
 }
 
 const PersonaPanel: React.FC<PersonaPanelProps> = ({
@@ -71,9 +71,15 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
     // 切换共创者时退出编辑，避免草稿写进另一个角色
     useEffect(() => { setIsEditing(false); }, [char.id]);
 
-    const saveDraft = () => {
+    const saveDraft = async () => {
         if (!draft.trim()) { addToast('档案内容不能为空', 'error'); return; }
-        updateCharacter(char.id, { writerPersona: draft.trim(), writerPersonaGeneratedAt: Date.now() });
+        try {
+            await updateCharacter(char.id, { writerPersona: draft.trim(), writerPersonaGeneratedAt: Date.now() });
+        } catch (error) {
+            console.warn('[Novel] 创作档案保存失败', error);
+            addToast('创作档案保存失败，请重试', 'error');
+            return;
+        }
         setIsEditing(false);
         addToast('创作档案已保存', 'success');
     };

@@ -2723,6 +2723,7 @@ ${sentencePlan}`;
       } : b));
       if (bubble.dbId) {
         await DB.updateMessage(bubble.dbId, rerolled);
+        // 新台词已经存好，表演提示和思考链写不进去只是少了附带记录，不算重 roll 失败
         await DB.updateMessageMetadata(bubble.dbId, (previous: any) => {
           const next = {
             ...(previous || {}),
@@ -2732,7 +2733,7 @@ ${sentencePlan}`;
           if (rerollReply.thinkingChain) next.thinkingChain = rerollReply.thinkingChain;
           else delete next.thinkingChain;
           return next;
-        });
+        }).catch(error => console.warn('[call] 重 roll 的表演记录写入失败', { messageId: bubble.dbId, error }));
       }
       addToast('台词已重 roll', 'success');
       runCallMemoryPalaceHook(selectedChar);
