@@ -1211,28 +1211,29 @@ export const DB = {
     });
   },
 
-  // DateApp 等按来源展示的轻量历史读取：用 charId 索引倒序扫，只收集目标 source 的最近 N 条。
-  // 这样不会为了渲染见面阅读模式，把该角色全量聊天（含图片/base64消息）一次性 getAll 进内存。
+  // DateApp 等按来源展示的轻量历史读取：走 [charId, metadata.source] 复合索引倒序扫，
+  // 只反序列化目标 source 的消息，不会把该角色其余聊天（含图片/base64消息）逐条读进内存。
   getRecentMessagesByCharIdAndSource: async (charId: string, source: string, limit: number, beforeId?: number): Promise<Message[]> => {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_MESSAGES, 'readonly');
       const store = transaction.objectStore(STORE_MESSAGES);
-      const index = store.index('charId');
+      const index = store.index('charId_source');
+      const indexKey = [charId, source];
       const collected: Message[] = [];
-      const cursorReq = index.openCursor(IDBKeyRange.only(charId), 'prev');
+      const cursorReq = index.openCursor(IDBKeyRange.only(indexKey), 'prev');
       cursorReq.onsuccess = () => {
           const cursor = cursorReq.result;
           if (cursor && collected.length < limit) {
               // Index duplicates are ordered by message primary key. Seek straight to
               // the page boundary instead of deserializing every newer message again.
               if (beforeId !== undefined && Number(cursor.primaryKey) >= beforeId) {
-                  if (Number(cursor.primaryKey) > beforeId) cursor.continuePrimaryKey(charId, beforeId);
+                  if (Number(cursor.primaryKey) > beforeId) cursor.continuePrimaryKey(indexKey, beforeId);
                   else cursor.continue();
                   return;
               }
               const m = cursor.value as Message;
-              if (!m.groupId && m.metadata?.source === source) collected.push(m);
+              if (!m.groupId) collected.push(m);
               cursor.continue();
           } else {
               resolve(collected.reverse());
