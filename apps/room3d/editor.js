@@ -1,4 +1,5 @@
 import {trackHomeFeature,trackHomeTransfer} from '../../utils/homeAnalytics';
+import {shareOrDownloadBlob} from '../../utils/shareExport';
 import {createAssetQueue} from './assetQueue.js';
 import {loadHomeGLTF} from './resourcePackGLTF';
 import {hydratePackImages,resourcePacks,resourcePackStatus,subscribeResourcePacks} from './resourcePacks';
@@ -1655,8 +1656,9 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    try{sharedRoomText=JSON.stringify(exportRoomLayout(current(),catalog),null,2);roomImportDraft=null;panel='room-share';selected=null;renderUI();}catch(e){notify(e.message,true);}return;
   }
   if(d.action==='room-layout-download'){
-   const url=URL.createObjectURL(new Blob([sharedRoomText],{type:'application/json'})),a=document.createElement('a');
-   a.href=url;a.download=(current().name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')||'房间')+'.room.json';a.click();trackHomeTransfer('export-room');setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+   // 经系统文件分享导出（原生壳里 <a download> 没反应）；取消不计导出、不提示
+   const fileName=(current().name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_')||'房间')+'.room.json';
+   shareOrDownloadBlob({blob:new Blob([sharedRoomText],{type:'application/json'}),fileName,preferDownloadOnWeb:true}).then(result=>{if(result!=='cancelled')trackHomeTransfer('export-room');}).catch(()=>{if(!destroyed)notify('房间参数导出失败，请重试',true);});return;
   }
   if(d.action==='room-layout-copy'){
    navigator.clipboard?.writeText(sharedRoomText).then(()=>{trackHomeTransfer('copy-room');if(!destroyed)notify('房间参数已复制，可以发给朋友');}).catch(()=>{if(!destroyed)notify('请选中上方参数文本手动复制',true);});
@@ -1854,7 +1856,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='store'){commit(()=>{const i=item();if(i){for(const member of furnitureGroup(selectedOwner(),i.id)){member.stored=true;if(member.id===i.id){member.supportId=null;member.dockId=null;member.dockSlot=null;}}}selected=null;panel=null;message='已收纳，桌面小物和吸附的椅子会一起收好';error=false});return}
   if(d.action==='wall'){commit(()=>{current().wall=d.value});return}
   if(d.action==='rename'){const name=ui.querySelector('.h3-rename').value.trim();if(name)commit(()=>{current().name=name});return}
-  if(d.action==='export'){try{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});if(blob.size>16*1024*1024)throw Error('整屋备份超过 16 MB，请在设置中使用整合导出');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='我的小屋.json';a.click();trackHomeTransfer('export-home');setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){notify(e.message,true);}return}
+  if(d.action==='export'){try{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});if(blob.size>16*1024*1024)throw Error('整屋备份超过 16 MB，请在设置中使用整合导出');shareOrDownloadBlob({blob,fileName:'我的小屋.json',preferDownloadOnWeb:true}).then(result=>{if(result!=='cancelled')trackHomeTransfer('export-home');}).catch(()=>{if(!destroyed)notify('整屋备份导出失败，请重试',true);});}catch(e){notify(e.message,true);}return}
   if(d.action==='import'){const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=async()=>{try{const f=input.files?.[0];if(!f)return;if(f.size>16*1024*1024)throw Error('整屋备份过大（上限 16 MB）');const text=await f.text();if(destroyed)return;const incoming=validateHome(JSON.parse(text),catalog);const budgetError=phone&&phoneBudgetError(null,incoming,catalog);if(budgetError)throw Error(budgetError);if(commit(()=>{state=incoming;selected=null;panel=null;message='布置已导入，可撤销回到刚才的房间'},{restoreLife:true}))trackHomeTransfer('import-home')}catch(e){notify(e.message,true)}};input.click();}
  }
  ui.addEventListener('input',e=>{if(!e.target.matches?.('.h3-furniture-search')||e.isComposing)return;furnitureQuery=e.target.value;renderUI();const input=ui.querySelector('.h3-furniture-search');input?.focus();},{signal:abort.signal});

@@ -35,3 +35,12 @@ export function mergeSocialComments(current: SocialComment[], incoming: SocialCo
     const fresh = incoming.filter(comment => !existingIds.has(comment.id));
     return fresh.length > 0 ? [...current, ...fresh] : current;
 }
+
+/**
+ * 详情页显示的话题标签。旧版给用户自己发的帖子都打了英文的 'User' 标签，
+ * 已存的帖子不迁移，显示时略过它。
+ */
+export function visibleSocialPostTags(post: Pick<SocialPost, 'tags' | 'authorType'>): string[] {
+    const tags = post.tags || [];
+    return post.authorType === 'user' ? tags.filter(tag => tag !== 'User') : tags;
+}
