@@ -4,12 +4,14 @@
 """
 import asyncio
 import gzip
+import io
 import json
 import os
 import socket
 import sys
 import tempfile
 import unittest
+import zipfile
 from datetime import timedelta
 from unittest import mock
 
@@ -72,7 +74,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                     return await route(req)
                 return web.json_response(route[1], status=route[0])
             if req.path.startswith("/cdn/"):  # 假的 Discord 附件
-                return web.Response(body=PNG_BYTES if req.path.lower().endswith(".png") else ZIP_BYTES)
+                return web.Response(body=PNG_BYTES if req.path.lower().endswith(".png")
+                                    else self.__dict__.get("zip_body", ZIP_BYTES))
             if req.path == "/instant-chat":  # 流式回复：两段之间隔 0.5 秒
                 resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
                 await resp.prepare(req)
@@ -493,8 +496,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                     for i, name in enumerate(shots, 1)}
         return options, resolved
 
-    def submit_it(self, user="5", filename="Diary.zip", size=3000, shots=()):
+    def submit_it(self, user="5", filename="Diary.zip", size=3000, shots=(), notes=None):
         options, resolved = self.shot_options(shots)
+        if notes is not None:
+            options.append({"name": "更新内容", "type": 3, "value": notes})
         return self.base_it(2, {"name": "应用送审", "type": 1,
                                 "options": [{"name": "包", "type": 11, "value": "at1"}, *options],
                                 "resolved": {"attachments": {"at1": {
@@ -640,6 +645,74 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         flagged = [line for line in lines if "作者不同" in line]
         self.assertEqual(len(flagged), 1)
         self.assertIn("<@77>", flagged[0])
+        self.assertIn("可能是冒用", lines[2])  # 历史只列几条，冒用提醒放在开头
+
+    @staticmethod
+    def zip_with(manifest, code=b"x" * 2048):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("manifest.json", json.dumps(manifest))
+            z.writestr("app.js", code)
+        return buf.getvalue()
+
+    def review_upload_text(self, calls):
+        upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+        return json.loads(upload[3]["payload_json"])["content"]
+
+    async def test_submit_message_lists_manifest_notes_and_recent_history(self):
+        self.zip_body = self.zip_with({
+            "id": "app.diary", "name": "日记", "version": "1.0.0", "api": 2, "permissions": ["characters", "model", "write"],
+            "requiredPermissions": ["characters"],
+            "modelPurposes": [{"id": "gen", "label": "写日记", "trigger": "user"},
+                              {"id": "look", "label": "看图", "trigger": "auto", "kind": "vision"}],
+            "writePurposes": [{"id": "dm", "label": "发给角色 @everyone", "target": "chat.text", "as": "character",
+                               "trigger": "auto", "openButton": True}],
+            "imageUrls": ["https://img.test/a.png"], "widgets": [{"id": "w", "name": "今日"}]})
+        self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "sameApp": [
+            {"fingerprint": c * 64, "version": f"0.{i}", "status": "reviewed", "authorId": "5", "contentFlags": [],
+             "postUrl": f"https://discord.com/channels/{GUILD}/777"} for i, c in zip(range(9, 4, -1), "cdef0")]})
+        text = self.review_upload_text(await self.fire(self.submit_it(notes="修了排版\n\n加了 [链接](https://x.test)")))
+        self.assertTrue(text.startswith("## 送审 · 日记"))
+        for part in ("接口 v2", "代码 2.0 KB", "角色资料（必需）、调模型、写入", "- 写日记 · 手动", "- 看图 · 识图 · **自动**",
+                     "→ 私聊消息，以角色名义 · **自动** · 带打开按钮", "`https://img.test/a.png`", "- 今日",
+                     "> 修了排版\n> 加了", "### 历史版本", "[论坛帖子](https://discord.com/channels/"):
+            self.assertIn(part, text)
+        self.assertNotIn("[链接]", text)  # 作者写的文字照样转义
+        self.assertNotIn("@everyone", text.replace("\\@everyone", ""))
+        history = [line for line in text.splitlines() if line.startswith("- 0\\.")]
+        self.assertEqual(len(history), 3)  # 只列最近三个
+        self.assertIn("另有 2 个更早的版本", text)
+        self.assertNotIn("c" * 64, text)  # 指纹不进正文：通过后接上的安装链接里有
+        self.assertNotIn(FP, text)
+
+    async def test_submit_message_stays_within_limit(self):
+        self.zip_body = self.zip_with({"permissions": ["write"], "writePurposes": [
+            {"label": "很长的入口" * 8, "target": "feed.post", "trigger": "auto"} for _ in range(8)],
+            "imageUrls": [f"https://img.test/{'p' * 80}{i}.png" for i in range(8)]})
+        self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
+        text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("明细没列出", text)
+        self.assertIn("没附，沿用已有截图", text)  # 截掉的是明细，截图和历史还在
+
+    async def test_notes_from_submission_go_into_forum_follow_up(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        await self.fire(self.submit_it(notes="新增夜间模式"))
+        self.assertEqual(self.relay.db.execute("SELECT fingerprint, notes FROM app_submissions").fetchone(),
+                         (FP, "新增夜间模式"))
+        self.relay.db.execute("UPDATE app_submissions SET decision='approved'")
+
+        async def lookup(req):
+            rows = [self.lookup_row()]
+            if req.query["q"] != FP:
+                rows.append(self.lookup_row(fingerprint=FP_OLD, post=f"https://discord.com/channels/{GUILD}/777",
+                                            version="0.9"))
+            return web.json_response({"results": rows})
+        self.review_routes["/admin/lookup"] = lookup
+        self.review_routes["/admin/set-post"] = (200, {})
+        calls = await self.fire(self.publish_it())
+        follow = next(c for c in calls if c[:2] == ("POST", "/channels/777/messages"))
+        self.assertIn("**更新内容**\n> 新增夜间模式", follow[2]["content"])
 
     async def test_review_actions_need_review_role(self):
         for it in (self.button_it("approve", roles=(ROLE, ADMIN_ROLE)), self.button_it("reject", roles=(ROLE,)),
@@ -928,9 +1001,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         it["channel_id"] = "700"
         return it
 
-    def panel_modal_it(self, user="5", filename="Diary.zip"):
+    def panel_modal_it(self, user="5", filename="Diary.zip", notes=""):
         it = self.base_it(5, {"custom_id": "app_review:submit_modal", "components": [
-            {"type": 18, "id": 1, "component": {"type": 19, "id": 2, "custom_id": "package", "values": ["at9"]}}],
+            {"type": 18, "id": 1, "component": {"type": 19, "id": 2, "custom_id": "package", "values": ["at9"]}},
+            {"type": 18, "id": 3, "component": {"type": 4, "id": 4, "custom_id": "notes", "value": notes}}],
             "resolved": {"attachments": {"at9": {"id": "at9", "filename": filename, "size": 3000,
                                                   "url": f"{self.cdn}/{filename}"}}}}, user=user, roles=())
         it["channel_id"] = "700"
@@ -962,11 +1036,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         upload = label["component"]
         self.assertEqual((upload["type"], upload["file_types"], upload["min_values"], upload["max_values"],
                           upload["required"]), (19, [".zip"], 1, 1, True))
+        notes = modal["data"]["components"][2]["component"]
+        self.assertEqual((notes["custom_id"], notes["required"], notes["max_length"]), ("notes", False, R.REVIEW_NOTES_MAX))
 
     async def test_panel_modal_submits_like_slash_command(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
-        slash = await self.fire(self.submit_it())
-        modal = await self.fire(self.panel_modal_it())
+        slash = await self.fire(self.submit_it(notes="修了排版"))
+        modal = await self.fire(self.panel_modal_it(notes="修了排版"))
         self.assertEqual(self.review_seen[-1]["json"], {"attachmentUrl": f"{self.cdn}/Diary.zip"})
         self.assertEqual(self.review_seen[-1], self.review_seen[-2])
 
@@ -1021,7 +1097,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(upload[3]["payload_json"])
         self.assertEqual([a["filename"] for a in payload["attachments"]],
                          [f"{FP[:16]}.zip", "shot-1.png", "shot-2.png"])
-        self.assertIn("截图：2 张", payload["content"])
+        self.assertIn("2 张，通过后替换", payload["content"])
         self.assertIn("已提交", self.final_text(calls))
 
     async def test_invalid_screenshots_rejected_early(self):
