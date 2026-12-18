@@ -441,7 +441,6 @@ const SocialApp: React.FC = () => {
         const next = feedRef.current.filter(p => p.id !== postId);
         feedRef.current = next;
         setFeed(next);
-        DB.deleteSocialPost(postId);
         setSelectedPost(current => (current?.id === postId ? null : current));
     };
 
@@ -712,6 +711,14 @@ ${buildSparkCommentHistory(post)}
             variant: 'danger',
         });
         if (!ok) return;
+        // 库里删掉了才从列表拿走；失败只提示这一句，不再进「查看报错」
+        try {
+            await DB.deleteSocialPost(postId);
+        } catch (error) {
+            console.warn('[Spark] 删帖失败', error);
+            addToast('删除失败，请重试', 'error');
+            return;
+        }
         removePostFromFeed(postId);
         addToast('帖子已删除', 'success');
         trackEvent('删除一条帖子');
@@ -780,10 +787,17 @@ ${buildSparkCommentHistory(post)}
         replyRequestRef.current = null;
         setLoadingComments(false);
         setIsReplyingToUser(false);
+        // 库里清空了才清列表、提示成功；失败只提示这一句，不再进「查看报错」
+        try {
+            await DB.clearSocialPosts();
+        } catch (error) {
+            console.warn('[Spark] 清空推荐流失败', error);
+            addToast('清空失败，请重试', 'error');
+            return;
+        }
         feedRef.current = [];
         setFeed([]);
         setSelectedPost(null);
-        DB.clearSocialPosts();
         setShowSettings(false);
         addToast('推荐流已清空', 'success');
         trackEvent('清空 Spark 推荐流');

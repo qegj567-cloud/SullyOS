@@ -35,14 +35,15 @@ afterEach(() => {
     localStorage.clear();
 });
 
-it('updateCharacter 写库失败时交还失败并提示', async () => {
+it('updateCharacter 写库失败时交还失败；调用方接住了就不再弹通用提示', async () => {
     const ref = await mountOS();
     let id = '';
     await act(async () => { id = (await ref.os.addCharacter()).id; });
     vi.spyOn(DB, 'saveCharacter').mockRejectedValueOnce(new Error('磁盘已满'));
     const failed = ref.os.updateCharacter(id, { name: '改名' });
     await act(async () => { await expect(failed).rejects.toThrow('磁盘已满'); });
-    expect(ref.toasts).toContain('角色资料保存失败');
+    // 没接住时的通用提示见 saveFailureNotice.test.ts
+    expect(ref.toasts).not.toContain('角色资料保存失败');
     // 成功时等写完才 resolve：resolve 之后库里就是新值
     const saved = ref.os.updateCharacter(id, { name: '再改' });
     await act(async () => { await saved; });

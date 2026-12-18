@@ -11,7 +11,7 @@ import { spaceCreatorDraftKey } from '../utils/userSpaces';
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useOS } from '../context/OSContext';
+import { useOS, useOptionalOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { creatorPartToBlobRefs, loadCreatorPartsForRender } from '../utils/creatorPartsBlob';
 import { CharacterProfile, SpecialMomentRecord } from '../types';
@@ -158,6 +158,10 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !temporary, zIndex: 10010 });
     const requestConfirmRef = useRef(requestConfirm);
     requestConfirmRef.current = requestConfirm;
+    // 没有 OSProvider 的独立渲染（测试）里没有提示条
+    const addToast = useOptionalOS()?.addToast;
+    const addToastRef = useRef(addToast);
+    addToastRef.current = addToast;
     // 自定义部件（开发模式上传）—— 异步从 DB 读出
     const extraItemsRef = useRef<any[]>([]);
     const readyRef = useRef(false);
@@ -273,14 +277,21 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
                     message: `确定从素材库永久删除${partName}吗？删除后捏人器里将无法再选用。`,
                     confirmText: '确认删除',
                     variant: 'danger',
-                }).then(ok => {
+                }).then(async ok => {
                     if (!ok) return;
+                    // 库里删掉了才让捏人器把它拿走；删不掉就留在列表里，提示一句
+                    try {
+                        await DB.deleteCustomCreatorPart(id);
+                    } catch (error) {
+                        console.warn('[Like520] 自定义部件删除失败', error);
+                        addToastRef.current?.('删除失败，请重试', 'error');
+                        return;
+                    }
                     extraItemsRef.current = extraItemsRef.current.filter(x => x.id !== id);
                     iframeRef.current?.contentWindow?.postMessage(
                         { type: 'like520_confirm_delete_custom_part', payload: { categoryKey: categoryKey || target?.categoryKey, id } },
                         '*',
                     );
-                    DB.deleteCustomCreatorPart(id).catch(() => {});
                 });
             }
         };

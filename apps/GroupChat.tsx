@@ -945,7 +945,7 @@ const GroupChat: React.FC = () => {
                 // 没存进去：把字和引用还回去，不能让用户打的字凭空消失。
                 if (sentReplyTarget) setReplyTarget(current => current ?? sentReplyTarget);
                 if (!clearsInput) throw error;
-                console.error('[GroupChat] 发送写库失败', error);
+                console.warn('[GroupChat] 发送写库失败', error); // 下面已弹「发送失败」，不再用 console.error 点亮报错胶囊
                 setInput(current => current || content);
                 if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, content);
                 addToast('发送失败，请重试', 'error');

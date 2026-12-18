@@ -540,7 +540,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               // 同一张图之前存过就复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
               const avatar = await migrateDataUrlToRef(processedBase64);
               // 写库失败的提示由 updateCharacter 自己给，这里只在真存上了才报成功
-              if (editingId) updateCharacter(editingId, { avatar }).then(() => addToast('头像上传成功', 'success'), () => {});
+              if (editingId) updateCharacter(editingId, { avatar }).then(() => addToast('头像上传成功', 'success')); // 失败不在这里接，全局会提示「角色资料保存失败」
           } catch (error: any) {
               addToast(error.message || '图片处理失败', 'error');
           } finally {
@@ -2271,7 +2271,7 @@ ${isInitialGeneration ? `
                                         });
                                         if (!ok) return;
                                         // 失败的提示由 deleteCharacterGroup 自己给
-                                        deleteCharacterGroup(g.id).then(() => addToast(`分组「${g.name}」已删除，组内角色回到未分组`, 'info'), () => {});
+                                        deleteCharacterGroup(g.id).then(() => addToast(`分组「${g.name}」已删除，组内角色回到未分组`, 'info')); // 失败由全局提示「删除分组失败」
                                     }}
                                     className="p-1.5 rounded-full text-slate-300 hover:bg-red-50 hover:text-red-400 transition-all shrink-0"
                                 >

@@ -204,6 +204,7 @@ import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSul
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
 import { resolveDisplayAccent } from '../utils/canaryTheme';
+import { claimSaveFailureNotice, markSaveFailure, warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 
 type JSZipFileLike = {
@@ -432,7 +433,7 @@ interface OSContextType {
   characters: CharacterProfile[];
   activeCharacterId: string;
   addCharacter: () => Promise<CharacterProfile>;
-  /** 返回的 promise 在写库完成后 resolve、写库失败时 reject；失败已经提示过，不 await 也不会漏报。 */
+  /** 返回的 promise 在写库完成后 resolve、写库失败时 reject。接住失败就自己提示；没接住时全局只弹一句「角色资料保存失败」。 */
   updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => Promise<void>;
   saveLive2DAction: (charId: string, assetId: string, action: CompanionCustomAction) => Promise<void>;
   /**
@@ -477,7 +478,7 @@ interface OSContextType {
 
   // User Profile
   userProfile: UserProfile;
-  /** 同 updateCharacter：写库失败时 reject 并已提示。启动时没读到用户资料则一律拒绝保存。 */
+  /** 同 updateCharacter：写库失败时 reject，没接住时全局提示一次。启动时没读到用户资料则一律拒绝保存。 */
   updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => Promise<void>;
 
   availableModels: string[];
@@ -1841,6 +1842,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const onUnhandledRejection = (event: PromiseRejectionEvent) => {
           const reason = event.reason;
           if (!reason) return;
+          // 角色、用户资料写库失败且调用方没接住：已有一句具体的保存失败提示，不再点亮报错胶囊
+          const saveNotice = claimSaveFailureNotice(reason);
+          if (saveNotice !== undefined) {
+              event.preventDefault();
+              if (saveNotice) {
+                  console.warn(saveNotice, reason);
+                  addToast(saveNotice, 'error');
+              }
+              return;
+          }
           const reasonName = typeof (reason as { name?: unknown })?.name === 'string' ? (reason as { name: string }).name : '';
           if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
           const rawMsg = formatUnknownError(reason, '');
@@ -2219,7 +2230,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 return chars;
             }).catch(error => { reportDatabaseFailure(error); throw error; }), 'characters', [] as CharacterProfile[]),
             settle(DB.getThemes(), 'themes', [] as ChatTheme[]),
-            settle(DB.getUserProfile().catch(error => { userProfileReadFailed = true; throw error; }), 'userProfile', null as UserProfile | null),
+            // 读失败下面会弹「用户资料读取失败」，这里只记 warn，不再经 settle 的 console.error 多点亮一次报错胶囊
+            DB.getUserProfile().catch(error => { userProfileReadFailed = true; console.warn('Data init: 读取 userProfile 失败', error); return null; }),
             settle(DB.getGroups(), 'groups', [] as GroupProfile[]),
             settle(DB.getAllWorldbooks(), 'worldbooks', [] as Worldbook[]),
             settle(DB.getAllNovels(), 'novels', [] as NovelBook[]),
@@ -2900,8 +2912,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (!userProfileRef.current) return;
           // 彼方会话引擎只在调度触发时用到，按需加载，不进首屏。模块没加载到（断网、旧版文件已下线）
-          // 不是模型没调通，不计入熔断。
-          const session = await import('../utils/vrWorld/runSession').catch(error => { console.error('[VRWorld] 会话模块加载失败', error); return null; });
+          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告，用户手动点的才提示一句。
+          const session = await import('../utils/vrWorld/runSession').catch(error => {
+              console.warn('[VRWorld] 会话模块加载失败', error);
+              if (manual) addToast('彼方没能加载，请检查网络后重试', 'error');
+              return null;
+          });
           if (!session) return;
           let outcome: VRSessionOutcome = 'skipped';
           try {
@@ -2933,9 +2949,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 熔断了：调度已经被掐掉，这里把角色一并落回未接入，让界面和实际跑的东西对上，
           // 免得又变成「显示未接入、后台还在动」。用函数式更新拿最新的 vrState，
           // 别拿会话开头那份快照写回去，那会把这一轮刚记下的房间和时间抹掉。
-          void updateCharacter(charId, prev => ({
+          warnOnSaveFailure(updateCharacter(charId, prev => ({
               vrState: { ...(prev.vrState || { intervalMinutes: VR_DEFAULT_INTERVAL_MIN }), enabled: false } as any,
-          }));
+          })), '[VRWorld] 熔断后关闭自主登入保存失败');
           void logVRApiCall({
               ts: Date.now(), charId, charName: char.name, ok: false, ms: 0,
               kind: 'tripped',
@@ -2953,6 +2969,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               .map(c => ({ charId: c.id, intervalMinutes: c.vrState?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN }))
       );
 
+      // 家园引擎按需加载。加载失败只记警告（离线 tick 下次到点会再试），用户手动观测、重演的提示一句；
+      // 引擎跑起来之后的报错照旧由各自的 catch 处理。
+      const loadWorldEngine = (userInitiated: boolean) => import('../utils/worldHome/engine').catch(error => {
+          console.warn('[WorldHome] 家园引擎加载失败', error);
+          if (userInitiated) addToast('家园没能加载，请检查网络后重试', 'error');
+          return null;
+      });
+
       // 「家园」演绎 —— 引擎跑在全局：用户不在家园界面（可能正在和别人私聊）时，
       // 观测/离线 tick 触发的一轮链式演绎照样完成并注入 world_card。
       const runWorld = async (worldId: string, trigger: 'observe' | 'tick') => {
@@ -2961,8 +2985,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const world = await DB.getWorld(worldId);
               if (!world) return;
               // 家园引擎和提示词只在演绎触发时用到，按需加载，不进首屏。
-              const { runWorldEpisode } = await import('../utils/worldHome/engine');
-              await runWorldEpisode({
+              const engine = await loadWorldEngine(trigger === 'observe');
+              if (!engine) return;
+              await engine.runWorldEpisode({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -2985,8 +3010,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try {
               const world = await DB.getWorld(d.worldId);
               if (!world) return;
-              const { rerollWorldCharBeat } = await import('../utils/worldHome/engine');
-              const result = await rerollWorldCharBeat({
+              const engine = await loadWorldEngine(true);
+              if (!engine) return;
+              const result = await engine.rerollWorldCharBeat({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -4053,10 +4079,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 经 updateCharacter 并进内存再存一次：存库、云端快照打脏、家园记忆这些连带和神经链接里改记忆是同一条路。
           // 只按 id 增删这一条，内存里那份比库里新的其它改动不受影响。
           case 'memory.added':
-              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] }));
+              warnOnSaveFailure(updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).some(memory => memory.id === change.memory.id) ? prev.memories : [...(prev.memories || []), change.memory] })), '[CustomApp] 记忆同步到内存后再存失败');
               return;
           case 'memory.removed':
-              void updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) }));
+              warnOnSaveFailure(updateCharacter(change.charId, prev => ({ memories: (prev.memories || []).filter(memory => memory.id !== change.memoryId) })), '[CustomApp] 记忆同步到内存后再存失败');
               return;
           // 银行流水和生活记录会进各角色的生活记录摘要，同生活记录页记一笔后的处理
           case 'bank':
@@ -4156,12 +4182,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   };
   // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
   const addToast = useCallback((rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); }, [setToasts]);
-  // 写库失败时提示一次，并把同一个 promise 原样交还：它已挂了处理，不 await 的调用方不会冒出未处理的拒绝，
-  // await 它的调用方照样能拿到失败去走自己的分支。
-  const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> => {
-      write.catch(error => { console.error(message, error); addToast(message, 'error'); });
-      return write;
-  };
+  // 写库失败只提示一次：接住失败的调用方给它自己更具体的提示；没人接住时，未处理拒绝由全局处理器
+  // 弹这句通用提示（见 utils/saveFailureNotice.ts），两边不会同时出现，也不进「查看报错」。
+  const reportSaveFailure = <T,>(write: Promise<T>, message: string): Promise<T> =>
+      write.catch(error => { throw markSaveFailure(error, message); });
   // 只读 ref 和 store 的 setter，引用保持不变。
   const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
@@ -4464,7 +4488,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.saveAsset(`appearance_preset_${id}`, JSON.stringify(updated));
           addToast('预设已重命名', 'success');
       } catch (error) {
-          console.error('预设重命名保存失败', error);
+          // 已弹提示，只记 warn：console.error 会再点亮一次报错胶囊
+          console.warn('预设重命名保存失败', error);
           addToast('重命名保存失败', 'error');
       }
   };

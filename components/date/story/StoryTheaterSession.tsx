@@ -646,7 +646,9 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 entry, actor.id, { id: centralId, role, content, timestamp: now },
             ));
         }
-        await DB.updateMessageMetadata(centralId, previous => ({ ...previous, theaterMirrorIds }));
+        // 镜像消息已经存好，对照表写不进去不能拦住这一轮剧情
+        await DB.updateMessageMetadata(centralId, previous => ({ ...previous, theaterMirrorIds }))
+            .catch(error => console.warn('[StoryTheater] 镜像对照表写入失败', { messageId: centralId, error }));
         return centralId;
     }, [entry, memoryActors, threadId]);
 

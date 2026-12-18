@@ -623,12 +623,13 @@ const DateApp: React.FC = () => {
         const userSurface = sarModulePlan.user?.phase === 'active' && parsed.userSurface
             ? createSARModuleSurfaceMeta(sarModulePlan.user, parsed.userSurface)
             : undefined;
+        // 外显和事件只是附在消息上的记录，写不进去不能拦住角色回复落库
         if (userMessageId && (sarModuleEvents.length > 0 || userSurface)) {
             await DB.updateMessageMetadata(userMessageId, previous => ({
                 ...(previous || {}),
                 ...(userSurface ? { sarModuleSurface: userSurface } : {}),
                 ...(sarModuleEvents.length > 0 ? { sarModuleEvents } : {}),
-            }));
+            })).catch(error => console.warn('[SAR] 见面外显与事件写回失败', { messageId: userMessageId, error }));
         }
         const assistantSurface = sarModulePlan.character?.phase === 'active' && parsed.assistantSurface
             ? createSARModuleSurfaceMeta(sarModulePlan.character, parsed.assistantSurface)
@@ -737,7 +738,7 @@ const DateApp: React.FC = () => {
                 ...(previous || {}),
                 ...(userSurface ? { sarModuleSurface: userSurface } : {}),
                 ...(sarModuleEvents.length > 0 ? { sarModuleEvents } : {}),
-            }));
+            })).catch(error => console.warn('[SAR] 见面外显与事件写回失败', { messageId: lastUserMsg.id, error }));
         }
         const assistantSurface = sarPlan.character?.phase === 'active' && parsed.assistantSurface
             ? createSARModuleSurfaceMeta(sarPlan.character, parsed.assistantSurface)

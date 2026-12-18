@@ -6,6 +6,7 @@ import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancell
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig } from '../types';
 import { DB } from '../utils/db';
+import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 import { ChatPrompts } from '../utils/chatPrompts';
 import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
 import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
@@ -798,7 +799,7 @@ export const useChatAI = ({
                 })))
                 : null;
             if (contextRange?.userBreakpointExpired && updateCharacter) {
-                updateCharacter(char.id, { contextUserStartMessageId: undefined });
+                warnOnSaveFailure(updateCharacter(char.id, { contextUserStartMessageId: undefined }), '[useChatAI] 清除过期上下文起点失败');
             }
             const fullHistory = contextRange?.messages || null;
             const contextMsgs = fullHistory || currentMsgs;
@@ -2429,15 +2430,16 @@ export const useChatAI = ({
                 selectSARUserSurfaceTargets(contextMsgs, char.id, sarModulePlan.user));
             for (const [messageId, surface] of userSurfaces) {
                 const meta = createSARModuleSurfaceMeta(sarModulePlan.user!, surface);
+                // 外显和事件只是附在消息上的记录，写不进去（消息已删、库写失败）不能拦住这一轮回复
                 if (meta) await replyStep(async () => DB.updateMessageMetadata(messageId, previous => ({
                     ...(previous || {}), sarModuleSurface: meta,
-                })));
+                })).catch(error => console.warn('[SAR] 用户外显写回失败，这一条保持原样', { messageId, error })));
             }
             if (latestUserMessage?.id && sarModuleEvents.length > 0) {
                 await replyStep(async () => DB.updateMessageMetadata(latestUserMessage.id, previous => ({
                     ...(previous || {}),
                     ...(sarModuleEvents.length > 0 ? { sarModuleEvents } : {}),
-                })));
+                })).catch(error => console.warn('[SAR] 事件写回失败', { messageId: latestUserMessage.id, error })));
             }
             const assistantSurfaceMeta = sarModulePlan.character?.phase === 'active' && sarReply.assistantSurface
                 ? createSARModuleSurfaceMeta(sarModulePlan.character, sarReply.assistantSurface)
@@ -2503,14 +2505,14 @@ export const useChatAI = ({
             // 到这里说明正文已成功落库。失败 / 中断不会经过；重掷是替换旧回合，不重复扣寿命。
             if (!skipEmotionInjection) {
                 if (sarModulePlan.character) {
-                    updateCharacter(char.id, previous => ({
+                    warnOnSaveFailure(updateCharacter(char.id, previous => ({
                         vrState: { ...(previous.vrState || { enabled: false, intervalMinutes: 120 }), sarModule: advanceSARModuleAfterReply(previous.vrState?.sarModule, sarModulePlan.character) },
-                    }));
+                    })), '[useChatAI] SAR 模块进度保存失败');
                 }
                 if (sarModulePlan.user) {
-                    updateUserProfile(previous => ({
+                    warnOnSaveFailure(updateUserProfile(previous => ({
                         vrState: { ...(previous.vrState || { enabled: false }), sarModule: advanceSARModuleAfterReply(previous.vrState?.sarModule, sarModulePlan.user) },
-                    }));
+                    })), '[useChatAI] SAR 模块进度保存失败');
                 }
             }
 

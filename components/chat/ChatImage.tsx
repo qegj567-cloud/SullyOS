@@ -15,10 +15,11 @@ export function ImageViewer({ value, fallback, name, onClose }: { value: string;
         if (!src || saving) return;
         setSaving(true); setSaveError(false);
         try {
-            const blob = await fetchBlobForShare(src, 'image/png');
+            // 图床取图、系统分享失败都由下面的「保存失败」提示，不再点亮报错胶囊
+            const blob = await fetchBlobForShare(src, 'image/png', { __sullyHandlesFailure: true });
             const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*$/, '');
             const fileName = name && /\.\w+$/.test(name) ? name : `${name || '聊天图片'}.${ext}`;
-            await shareOrDownloadBlob({ blob, fileName, shareTitle: '聊天图片', preferDownloadOnWeb: true });
+            await shareOrDownloadBlob({ blob, fileName, shareTitle: '聊天图片', preferDownloadOnWeb: true, handlesFailure: true });
         } catch {
             setSaveError(true);
         } finally {

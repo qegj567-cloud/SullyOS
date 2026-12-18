@@ -1657,7 +1657,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
         } catch (error) {
             // 输入框在写库前就清空了（防连点重复发送），没存进去要把字和引用还回去，不能让用户打的字凭空消失。
-            console.error('[Chat] 发送写库失败', error);
+            console.warn('[Chat] 发送写库失败', error); // 下面已弹「发送失败」，不再用 console.error 点亮报错胶囊
             if (!customContent) {
                 setInput(current => current || text);
                 if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, text);
