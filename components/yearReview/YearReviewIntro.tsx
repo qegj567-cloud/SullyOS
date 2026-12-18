@@ -13,7 +13,7 @@ export default function YearReviewIntro({ onGo, onLater }: { onGo: () => void; o
     useModalOpenMarker(true);
     const table = activeYearReviewPercentiles();
     return <div role="dialog" aria-modal="true" aria-labelledby="year-review-intro-title"
-        className="fixed inset-0 z-[9998] overflow-y-auto bg-[#f5f6f4] px-6 text-slate-700 motion-safe:animate-fade-in"
+        className="fixed inset-0 z-[9998] no-scrollbar overflow-y-auto bg-[#f5f6f4] px-6 text-slate-700 motion-safe:animate-fade-in"
         style={{
             paddingTop: 'max(24px, calc(var(--chrome-top) + 16px))',
             paddingBottom: 'calc(var(--safe-bottom, 0px) + 28px)',

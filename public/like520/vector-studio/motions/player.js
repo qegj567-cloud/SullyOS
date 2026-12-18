@@ -393,7 +393,85 @@ export function singlePlayer(host,model,legacy){
     setExpression:legacy.setExpression,dispose(){stop();cancelExit();rigs.clear();legacy.dispose();host.replaceChildren();}};
 }
 
+// A full-length portrait needs planted feet instead of the ensemble's tabletop crop.
+// Share a clock so the second figure answers the first even after suspending the tab.
+function yearPhotoPair(host,models){
+  const cast=models.map(model=>{
+    const slot=document.createElement('span');
+    host.append(slot);
+    const rig=mountPuppet(slot,model,false);
+    rig.root.setAttribute('viewBox','0 '+(rig.L.ground-442)+' 472 472');
+    return rig;
+  });
+  const idle=single.get('idle');
+  const ease=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u);};
+  const stop=timeline(t=>{
+    cast.forEach((rig,i)=>{
+      const dir=i?-1:1, local=t-i*.43;
+      const look=ease((local-.25)/.52)-ease((local-3.15)/.8);
+      const lean=ease((local-.6)/.85)-ease((local-2.85)/.85);
+      const smile=local>1.48 && local<2.78;
+      const pose=idle.at(t+i*.43,rig.L);
+      pose.lean=dir*(3.5*lean+.6*Math.sin(t*Math.PI/1.6));
+      pose.head=dir*(6*lean+1.2*Math.sin(local*Math.PI/1.6));
+      pose.gaze=[dir*7*look,-1.5*look];
+      pose[i?'armL':'armR']=[9*lean,3*lean];
+      if(smile)pose.eyes='happy';
+      pose.restMouth=!smile;
+      pose.mouth=smile?'mouth_02':models[i].project.mouthStyle;
+      // Keep gestures in the standing rig so hair, sleeves and feet follow the pose.
+      const wave=Math.sin(local*Math.PI*2);
+      switch(host.dataset.gesture){
+        case 'hello':
+          pose.head+=dir*4*wave*look;
+          pose[i?'armR':'armL']=[13*lean,8*lean];
+          pose.headY-=6*lean;
+          break;
+        case 'chat': {
+          const talking=(t<1.5 || (t>2.6 && t<3.5))!==!!i;
+          pose.restMouth=!(talking && look>.5 && wave>-.25);
+          pose.mouth='mouth_05';
+          pose.headY+=(talking?2:6)*wave*look;
+          pose.eyes='open';
+          break;
+        }
+        case 'nod':
+        case 'letter':
+          pose.headY+=10*(1-wave)*lean;
+          pose.gaze[1]=6*look;
+          if(lean>.8)pose.eyes='soft';
+          break;
+        case 'sleep':
+          pose.headY+=14*lean;
+          if(lean>.52)pose.eyes='soft';
+          pose.restMouth=true;
+          break;
+        case 'stars':
+          pose.head=-dir*8*look;
+          pose.gaze=[6*look,-7*look];
+          pose.headY-=7*look;
+          pose.eyes='open';
+          break;
+        case 'dance':
+          pose.head=6*wave*look;
+          pose.lean=5*wave*look;
+          pose.headY+=7*Math.abs(wave)*look;
+          pose.armL=[(7+6*wave)*look,6*look];
+          pose.armR=[(7-6*wave)*look,6*look];
+          break;
+        case 'pose':
+          pose.gaze=[0,0];
+          pose[i?'armR':'armL']=[13*lean,9*lean];
+          break;
+      }
+      rig.apply(pose);
+    });
+  },idle.duration,false,null,host);
+  return ()=>{stop();host.replaceChildren();};
+}
+
 export function groupPlayer(host,models,id,onEnd){
+  if(id==='yearPhoto' && models.length===2)return yearPhotoPair(host,models);
   const act=ensembles.find(p=>p.id===id && p.count===models.length);
   if(!act)throw Error('当前出勤人数与节目不符');
   const scene=ensembleStage(host,models);scene.set(act);

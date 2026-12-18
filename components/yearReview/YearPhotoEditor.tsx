@@ -4,180 +4,163 @@ import { usePetLooks } from '../../utils/desktopPet/usePetLooks';
 import { loadPetRuntime } from '../../utils/desktopPet/runtime';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
-import { shelf, type Look } from '../../utils/figureShelf';
+import { shelf } from '../../utils/figureShelf';
 import { petPortrait, photoMembers, type PhotoFigure, type PhotoSlot, type YearPhoto } from '../../utils/yearReview/photo';
+import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import { trackEvent } from '../../utils/analytics';
 import BackButton from '../os/BackButton';
 import YearPhotoScene, { FigureImage } from './YearPhotoScene';
 
-const Creator = lazy(async () => {
-    const { CreatorIframe, isSullyChar, sullyPresets } = await import('../Like520Event');
-    return { default: ({ char, ...props }: React.ComponentProps<typeof CreatorIframe> & { char?: Parameters<typeof isSullyChar>[0] }) => {
-        const sully = !!char && isSullyChar(char);
-        return <CreatorIframe {...props} temporary isSully={sully} presets={sully ? sullyPresets() : undefined} />;
-    } };
-});
+const Studio = lazy(() => import('../desktopPet/PetStudio').then(m => ({ default: m.PetStudio })));
 
-const tabs = { user: '我的形象', char: '角色形象', pet: '桌宠' };
-const option = (active: boolean) => 'yr-option flex min-w-0 flex-col items-center justify-center rounded-2xl border-2 px-1 py-2 text-xs font-semibold ' +
-    (active ? 'border-[#66735a] bg-[#eef1ea] text-[#42533d]' : 'border-transparent bg-white text-slate-600');
-
-export function PhotoButton({ photo, compact, onOpen }: { photo: YearPhoto; compact?: boolean; onOpen: () => void }) {
+export function PhotoButton({ photo, onOpen }: { photo: YearPhoto; onOpen: () => void }) {
     const members = photoMembers(photo);
-    const thumbnails = members.map(({ slot, figure }) =>
-        <span key={slot} className={compact ? 'flex h-7 w-7 items-center justify-center' : 'flex h-10 w-10 items-center justify-center'}>
-            <FigureImage figure={figure} />
-        </span>);
     return <button type="button" aria-label="年度合影" onClick={() => {
         trackEvent('打开年度合影');
         onOpen();
-    }} className={compact ? 'ml-auto flex h-11 items-center gap-1 px-2 font-semibold text-[#526346]' :
-        'flex min-h-14 w-full shrink-0 items-center gap-3 border-y border-slate-200 py-2 text-sm font-semibold text-slate-700'}>
-        {compact && members.length ? <span className="flex -space-x-1">{thumbnails}</span> : <>
-        <svg aria-hidden="true" width={compact ? 17 : 21} height={compact ? 17 : 21} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-            <path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>
-        </svg>
-        {compact ? '合影' : <>
-            年度合影
-            <span className="ml-auto flex items-center text-xs font-normal text-slate-500">
-                {members.length ? thumbnails : '可选'}
-            </span>
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="m5 2 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg>
-        </>}
+    }} className="ml-auto flex h-11 items-center gap-1 px-2 font-semibold text-[#526346]">
+        {members.length ? <span className="flex -space-x-1">{members.map(({ slot, figure }) =>
+            <span key={slot} className="flex h-7 w-7 items-center justify-center"><FigureImage figure={figure} /></span>)}</span> : <>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                <path d="M3 6.5h4l2-3h6l2 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>
+            </svg>形象
         </>}
     </button>;
 }
 
-export default function YearPhotoEditor({ photo, preferredId, onApply, onCancel }: {
-    photo: YearPhoto; preferredId?: string; onApply: (next: YearPhoto) => void; onCancel: () => void;
+export default function YearPhotoEditor({ photo, preferredId, opening, onApply, onCancel }: {
+    photo: YearPhoto; preferredId: string; opening?: boolean;
+    onApply: (next: YearPhoto) => void; onCancel: () => void;
 }) {
     const { characters, userProfile } = useOS();
-    const [draft, setDraft] = useState(photo);
     const [slot, setSlot] = useState<PhotoSlot>('user');
     const [creating, setCreating] = useState(false);
-    const [custom, setCustom] = useState<Record<string, Look>>(() => Object.fromEntries(
-        photoMembers(photo).filter(({ figure }) => figure.look.label === '临时形象')
-            .map(({ figure }) => [figure.id, figure.look]),
+    const [draft, setDraft] = useState(photo);
+    const [custom, setCustom] = useState<YearPhoto>(() => Object.fromEntries(
+        photoMembers(photo).filter(({ figure }) => figure.look.label === '本次造型').map(({ slot, figure }) => [slot, figure]),
     ));
-    const [user, ...people] = useMemo(() => shelf({ characters, userProfile }), [characters, userProfile]);
-    const [personId, setPersonId] = useState(photo.char?.id ?? 'char-' + preferredId);
-    const person = slot === 'user' ? user : people.find(p => p.id === personId) ?? people[0];
-    const roster = useMemo(() => withSelfPet(characters, userProfile), [characters, userProfile]);
-    const { characters: dressed, loading } = usePetLooks(roster);
-    const pets = useMemo(() => dressed.map(petPortrait).filter((p): p is PhotoFigure => !!p), [dressed]);
-    const owner = person?.isUser ? SELF_PET_ID : person?.id.slice('char-'.length);
-    const costume = pets.find(p => p.id === owner && p.look.label === '桌宠');
-    const request = useRef(0);
     const [preparing, setPreparing] = useState(false);
-    const [error, setError] = useState(false);
-    const selected = draft[slot];
-    const hasPhoto = !!(draft.user || draft.char || draft.pet);
-    // 旧存档可只有工程没有缩略图。只为点选的这一只补图，保证保存图片时能还原。
+    const [error, setError] = useState('');
+    const request = useRef(0);
+    const partner = characters.find(c => c.id === preferredId);
+    const owners = useMemo(() => partner ? [partner] : [], [partner]);
+    const [user, char] = useMemo(() => shelf({ characters: owners, userProfile }), [owners, userProfile]);
+    const roster = useMemo(() => withSelfPet(owners, userProfile), [owners, userProfile]);
+    const { characters: dressed, loading } = usePetLooks(roster);
+    const self = dressed.find(c => c.id === SELF_PET_ID)!;
+    const other = dressed.find(c => c.id === preferredId);
+    const pets = { user: petPortrait(self), char: other && petPortrait(other) };
+    const person = slot === 'user' ? user : char;
+    const owner = slot === 'user' ? self : other;
+    // 只在首次进入时试穿已有桌宠。主动选过「不出镜」后，异步加载的造型也不能把它选回来。
+    const defaults: YearPhoto = {};
+    if (opening && !Object.keys(photo).length) {
+        if (pets.user?.look.src) defaults.user = pets.user;
+        if (pets.char?.look.src) defaults.char = pets.char;
+    }
+    const current = { ...defaults, ...draft };
+    const selected = current[slot];
+    const pet = pets[slot];
+    const made = custom[slot];
+    const back = () => { if (creating) setCreating(false); else onCancel(); return true; };
+    useLocalBackHandler(back, 22);
+
     async function choose(figure?: PhotoFigure) {
-        const current = ++request.current;
-        setError(false);
+        const attempt = ++request.current;
+        setError('');
         setPreparing(false);
         if (figure?.project && !figure.look.src) {
             setPreparing(true);
             try {
                 const runtime = await loadPetRuntime();
                 const src = await runtime.exportPetThumbnail(figure.project);
-                if (current !== request.current) return;
+                if (attempt !== request.current) return;
                 if (!src) throw Error('empty portrait');
                 figure = { ...figure, look: { ...figure.look, src } };
             } catch {
-                if (current === request.current) setError(true);
+                if (attempt === request.current) setError('造型没能载入，请重试或换一套。');
                 return;
             } finally {
-                if (current === request.current) setPreparing(false);
+                if (attempt === request.current) setPreparing(false);
             }
         }
         setDraft(prev => ({ ...prev, [slot]: figure }));
     }
-    const back = () => { if (creating) setCreating(false); else onCancel(); return true; };
-    useLocalBackHandler(back, 22);
-    const looks = person ? [...person.looks, ...(custom[person.id] ? [custom[person.id]] : [])] : [];
 
-    function figureButton(figure: PhotoFigure) {
-        const active = selected?.id === figure.id && (selected.look.src === figure.look.src || (!!figure.project && selected.project === figure.project)) && selected.look.label === figure.look.label;
-        return <button type="button" key={figure.id + ':' + figure.look.label} aria-pressed={active}
-            aria-label={figure.name + ' ' + figure.look.label}
-            className={option(active)} onClick={() => choose(figure)}>
-            <span className="flex h-16 w-full items-center justify-center"><FigureImage figure={figure} lazy /></span>
-            <span className="mt-1 max-w-full truncate">{slot === 'pet' ? figure.name : figure.look.label}</span>
-            {slot === 'pet' && <span className="mt-1 text-[10px] font-normal">{figure.look.label}</span>}
-        </button>;
+    function finish(next: YearPhoto) {
+        const hasPhoto = !!(next.user || next.char);
+        trackEvent('确认年度合影', { 状态: hasPhoto ? '有形象' : '无形象' });
+        onApply(next);
     }
 
-    return <div className="flex h-full flex-col bg-[#f5f6f4] text-slate-700" style={{ paddingTop: 'var(--chrome-top)' }}>
-        <header className="flex h-12 shrink-0 items-center gap-1 px-4">
-            <BackButton onClick={back} aria-label="返回" className="text-slate-600" />
-            <h1 className="m-0 text-lg font-bold">{creating ? '临时捏人' : '年度合影'}</h1>
-        </header>
-        {creating && person ? <div className="relative min-h-0 flex-1">
-            <Suspense fallback={<p role="status" className="text-center">正在打开捏人器…</p>}>
-                <Creator mode={person.isUser ? 'user' : 'char'} charName={person.name}
-                    char={characters.find(c => 'char-' + c.id === person.id)}
-                    title={'给' + person.name + '捏个合影形象'} subtitle="年度合影"
-                    savedState={selected?.id === person.id ? selected.look.state : custom[person.id]?.state}
-                    onConfirm={result => {
-                        const look = { label: '临时形象', src: result.transparentDataUrl || result.dataUrl, state: result.state };
-                        setCustom(prev => ({ ...prev, [person.id]: look }));
-                        choose({ id: person.id, name: person.name, look });
+    if (creating && owner && person) {
+        const base = made?.project ? { ...owner, chibiStudio: { ...owner.chibiStudio, vectorPet: {
+            project: made.project, img: made.look.src, updatedAt: 0,
+        } } } : owner;
+        return <div className="yr-studio relative h-full">
+            <Suspense fallback={<p role="status" className="p-6 text-center">正在打开造型室…</p>}>
+                <Studio char={base} close={() => { setCreating(false); setError(''); }} report={setError}
+                    onUse={async project => {
+                        const runtime = await loadPetRuntime();
+                        const src = await runtime.exportPetThumbnail(project);
+                        if (!src) throw Error('empty portrait');
+                        const figure = { id: person.id, name: person.name, project, look: { label: '本次造型', src } };
+                        setCustom(prev => ({ ...prev, [slot]: figure }));
+                        void choose(figure);
                         setCreating(false);
                     }} />
             </Suspense>
-        </div> : <>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2">
-                <YearPhotoScene photo={draft} />
-                <div className="sticky top-0 z-10 mb-4 flex border-b border-slate-200 bg-[#f5f6f4] pt-2">
-                    {(Object.keys(tabs) as PhotoSlot[]).map(key =>
-                        <button key={key} type="button" aria-pressed={slot === key} onClick={() => { setSlot(key); setError(false); }} disabled={preparing}
-                            className={'h-12 flex-1 border-b-2 text-sm font-semibold ' + (slot === key ? 'border-[#66735a] text-[#42533d]' : 'border-transparent text-slate-500')}>
-                            {tabs[key]}{draft[key] && <span aria-hidden="true" className="ml-1 text-[#66735a]">✓</span>}
-                        </button>)}
-                </div>
-                {slot === 'char' && person && <label className="mb-4 flex items-center gap-3 text-sm font-semibold">
-                    角色
-                    <select aria-label="合影角色" value={person.id} onChange={e => {
-                        const next = people.find(p => p.id === e.target.value);
-                        if (!next) return;
-                        setPersonId(next.id);
-                        const pet = pets.find(p => 'char-' + p.id === next.id && p.look.label === '桌宠');
-                        const look = custom[next.id] ?? next.looks[0];
-                        if (pet && !custom[next.id]) void choose({ ...pet, id: next.id });
-                        else void choose(look ? { id: next.id, name: next.name, look } : undefined);
-                    }}
-                        className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-700 [color-scheme:light]">
-                        {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                </label>}
-                <div className="grid grid-cols-3 gap-2.5">
-                    <button type="button" className={option(!selected)} aria-pressed={!selected} onClick={() => choose()}>
-                        <span className="flex h-16 items-center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="9"/><path d="M5.5 18.5 18.5 5.5"/></svg></span>
-                        <span className="mt-1">不出镜</span>
-                    </button>
-                    {slot === 'pet' ? pets.map(figureButton) : person && <>
-                        {costume && figureButton({ ...costume, id: person.id })}
-                        {looks.map(look => figureButton({ id: person.id, name: person.name, look }))}
-                        <button type="button" className={option(false)} disabled={preparing} onClick={() => setCreating(true)}>
-                            <span aria-hidden="true" className="flex h-16 items-center text-2xl font-normal">＋</span>
-                            <span className="mt-1">临时捏人</span>
-                        </button>
-                    </>}
-                </div>
-                {(loading || preparing) && <p role="status" className="mt-4 text-sm text-slate-500">正在准备桌宠形象…</p>}
-                {error && <p role="alert" className="mt-4 text-sm text-red-700">这套造型没能载入，请重新选择或换一套。</p>}
-                {slot === 'pet' && !loading && !pets.length && <p className="mt-4 text-sm text-slate-500">还没有桌宠形象，可以先去「随行桌宠」给自己或角色捏一个。</p>}
-                {slot === 'char' && !person && <p className="mt-4 text-sm text-slate-500">还没有可选的角色。</p>}
+            {error && <button type="button" role="alert" onClick={() => setError('')}
+                className="absolute inset-x-5 top-16 rounded-xl bg-white p-3 text-sm text-slate-700 shadow">{error}</button>}
+        </div>;
+    }
+
+    function figureButton(figure: PhotoFigure) {
+        const active = selected?.id === figure.id && selected.look.label === figure.look.label;
+        return <button type="button" key={figure.look.label} aria-pressed={active} className="yr-option"
+            aria-label={figure.name + ' ' + figure.look.label} onClick={() => choose(figure)}>
+            <span className="yr-swatch"><FigureImage figure={figure} lazy /></span>
+            {figure.look.label}
+        </button>;
+    }
+
+    return <div className="yr-editor flex h-full flex-col text-slate-700" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <header className="flex h-12 shrink-0 items-center justify-between px-4">
+            <BackButton onClick={back} aria-label="返回" className="text-slate-600" />
+            {opening && <button type="button" className="h-11 px-2 text-sm text-slate-600" onClick={() => finish({})}>跳过</button>}
+        </header>
+        <div className="min-h-0 flex-1 no-scrollbar overflow-y-auto px-6 pb-2">
+            <div className="yr-year"><span>✦</span>{YEAR_REVIEW_YEAR}<span>✦</span></div>
+            <h1 className="mb-4 mt-1 text-center text-[26px] font-bold tracking-wide text-slate-800">选择你们的形象</h1>
+            <YearPhotoScene photo={current} />
+            <div className="yr-tabs mb-3 mt-2 flex border-b border-[#dce2da]">
+                {(['user', 'char'] as const).map(key =>
+                    <button key={key} type="button" aria-pressed={slot === key} onClick={() => { setSlot(key); setError(''); }} disabled={preparing}
+                        className={'h-12 min-w-0 flex-1 truncate border-b-2 px-1 text-sm font-semibold ' + (slot === key ? 'border-[#66735a] text-[#42533d]' : 'border-transparent text-slate-500')}>
+                        {key === 'user' ? '我的形象' : (char?.name || '角色') + ' 的形象'}{current[key] && <span aria-hidden="true" className="ml-1">✓</span>}
+                    </button>)}
             </div>
-            <footer className="shrink-0 px-6 pt-3" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 20px)' }}>
-                <p className="mb-3 text-center text-xs text-slate-500">合影只用于本次封面和汇总卡，可随图保存。</p>
-                <button type="button" disabled={preparing} className="disabled:opacity-50 h-[52px] w-full rounded-[18px] bg-[#66735a] font-bold text-white" onClick={() => {
-                    trackEvent('确认年度合影', { 状态: hasPhoto ? '有形象' : '无形象' });
-                    onApply(draft);
-                }}>完成</button>
-            </footer>
-        </>}
+            <div className="grid grid-cols-3 gap-2.5">
+                {pet && figureButton(pet)}
+                {made && figureButton(made)}
+                {owner && <button type="button" className="yr-option" disabled={preparing} onClick={() => { setError(''); setCreating(true); }}>
+                    <span className="yr-swatch"><svg aria-hidden="true" width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 26l2-7L22 4q2-2 4 0l2 2q2 2 0 4L13 25Zm2-7 6 6m6-18 6 6M7 4v8M3 8h8m13 11v9m-4-4.5h8"/>
+                    </svg></span>{made ? '再捏一捏' : '现在捏一个'}
+                </button>}
+                <button type="button" className="yr-option" aria-pressed={!selected} onClick={() => choose()}>
+                    <span className="yr-swatch"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="9"/><path d="M5.5 18.5 18.5 5.5"/></svg></span>
+                    不出镜
+                </button>
+                {person?.looks.map(look => figureButton({ id: person.id, name: person.name, look }))}
+            </div>
+            {(loading || preparing) && <p role="status" className="mt-3 text-center text-sm">正在准备桌宠形象…</p>}
+            {error && <p role="alert" className="mt-3 text-center text-sm text-red-700">{error}</p>}
+        </div>
+        <footer className="shrink-0 px-6 pt-2" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 18px)' }}>
+            <p className="mb-2 text-center text-xs leading-5 text-slate-500">形象只用于这次年报，不会替换原来的桌宠。</p>
+            <button type="button" disabled={preparing} className="h-[50px] w-full rounded-[18px] bg-[#596c50] font-bold text-white disabled:opacity-50"
+                onClick={() => finish(current)}>{opening ? '一起翻开 ' + YEAR_REVIEW_YEAR : '完成'}</button>
+        </footer>
     </div>;
 }

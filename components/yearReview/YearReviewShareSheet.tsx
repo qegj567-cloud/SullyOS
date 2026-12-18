@@ -11,6 +11,8 @@ import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { YEAR_REVIEW_PAGE_NAMES, type YearReviewPageText } from '../../utils/yearReview/copy';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import { sendYearReviewTextToChar } from '../../utils/yearReview/sendToChar';
+import type { YearPhoto } from '../../utils/yearReview/photo';
+import { renderYearPoster } from '../../utils/yearReview/renderPoster';
 import YearReviewAvatar from './YearReviewAvatar';
 
 export interface ShareTarget { id: string; name: string; avatar?: string }
@@ -18,17 +20,37 @@ export interface ShareTarget { id: string; name: string; avatar?: string }
 /** 发给 TA 一栏先露出几个，其余点「全部」展开 */
 const PREVIEW_TARGETS = 3;
 
-export default function YearReviewShareSheet({ page, captureTarget, startWithImage, targets, onClose }: {
+async function capturePage(target: HTMLElement) {
+    const { default: capture } = await import('html2canvas');
+    // html2canvas 量基线时往本页 body 末尾插一个带 img 的探针；全局样式把 img 设成 block 后量出来偏大，
+    // 文字整体画低，字越大低得越多，大字会压到下面一行。截图期间把探针里的 img 改回行内。
+    const baselineFix = document.createElement('style');
+    baselineFix.textContent = 'body > div:last-child img { display: inline-block !important; }';
+    document.head.appendChild(baselineFix);
+    return capture(target, {
+        backgroundColor: '#f5f6f4', logging: false, useCORS: true, scale: 3,
+        // 克隆出来的节点会把翻页的淡入动画从头再放一遍，截到的是半透明的样子
+        onclone: (_doc, element) => {
+            element.style.animation = 'none';
+            element.querySelectorAll<HTMLElement>('.yr-figure, .yr-heart').forEach(node => { node.style.animation = 'none'; });
+            element.querySelector('.yr-snow')?.remove();
+        },
+    }).finally(() => baselineFix.remove());
+}
+
+export default function YearReviewShareSheet({ page, photo, captureTarget, startWithImage, targets, onClose }: {
     page: YearReviewPageText;
+    photo: YearPhoto;
     /** 要截成图的那一块（不含进度条、分享按钮和「轻触继续」） */
     captureTarget: () => HTMLElement | null;
-    /** 汇总卡上的「保存图片」直接进图片这一步 */
+    /** 汇总卡上的「导出年度海报」直接进图片这一步 */
     startWithImage: boolean;
     /** 可以发给的角色，按今年聊得多少排好 */
     targets: ShareTarget[];
     onClose: () => void;
 }) {
     const { addToast } = useOS();
+    const poster = page.id === 'summary';
     useModalOpenMarker(true);
     const [mode, setMode] = useState<'menu' | 'image'>(startWithImage ? 'image' : 'menu');
     const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
@@ -49,27 +71,14 @@ export default function YearReviewShareSheet({ page, captureTarget, startWithIma
 
     async function makeImage() {
         const target = captureTarget();
-        if (!target || working.current) return;
+        if (working.current) return;
         working.current = true; setBusy(true); setStatus('');
         try {
-            const { default: capture } = await import('html2canvas');
+            if (!target) throw Error('missing capture target');
             // 头像这类图片没解码完就截，会截出空白；坏图不拦着，按缺图截
             await Promise.all(Array.from(target.querySelectorAll('img'), img => img.decode().catch(() => undefined)));
             if (!live.current) return;
-            // html2canvas 量基线时往本页 body 末尾插一个带 img 的探针；全局样式把 img 设成 block 后量出来偏大，
-            // 文字整体画低，字越大低得越多，大字会压到下面一行。截图期间把探针里的 img 改回行内。
-            const baselineFix = document.createElement('style');
-            baselineFix.textContent = 'body > div:last-child img { display: inline-block !important; }';
-            document.head.appendChild(baselineFix);
-            const canvas = await capture(target, {
-                backgroundColor: '#f5f6f4', scale: 3, logging: false, useCORS: true,
-                // 克隆出来的节点会把翻页的淡入动画从头再放一遍，截到的是半透明的样子
-                onclone: (_doc, element) => {
-                    element.style.animation = 'none';
-                    element.querySelectorAll<HTMLElement>('.yr-figure').forEach(node => { node.style.animation = 'none'; });
-                    element.querySelector('.yr-snow')?.remove();
-                },
-            }).finally(() => baselineFix.remove());
+            const canvas = poster ? await renderYearPoster(target, photo) : await capturePage(target);
             const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
             if (!blob) throw new Error('empty image');
             if (live.current) setImage({ blob, url: URL.createObjectURL(blob) });
@@ -94,7 +103,9 @@ export default function YearReviewShareSheet({ page, captureTarget, startWithIma
         try {
             const result = await shareOrDownloadBlob({
                 blob: image.blob,
-                fileName: `糯米机${YEAR_REVIEW_YEAR}年度报告-${YEAR_REVIEW_PAGE_NAMES[page.id]}.png`,
+                preferDownloadOnWeb: poster,
+                nativeChunked: true,
+                fileName: poster ? '糯米机' + YEAR_REVIEW_YEAR + '年度海报.png' : `糯米机${YEAR_REVIEW_YEAR}年度报告-${YEAR_REVIEW_PAGE_NAMES[page.id]}.png`,
                 shareTitle: `糯米机 ${YEAR_REVIEW_YEAR} 年度报告`,
             });
             trackEvent('分享年度报告', { 方式: '保存图片', 结果: result === 'shared' ? '分享' : result === 'downloaded' ? '下载' : '取消' });
@@ -140,25 +151,26 @@ export default function YearReviewShareSheet({ page, captureTarget, startWithIma
     return <div className="absolute inset-0 z-50 flex flex-col justify-end">
         <button type="button" aria-label="关闭分享" className="absolute inset-0 bg-black/40" onClick={onClose} />
         <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="year-review-share-title"
-            className="relative flex max-h-[85%] flex-col gap-5 overflow-y-auto rounded-t-[28px] bg-[#fffefe] px-6 pt-6 shadow-[0_-12px_40px_rgba(15,23,42,0.18)] outline-none motion-safe:animate-slide-up"
+            className="relative flex max-h-[93%] flex-col gap-3 no-scrollbar overflow-y-auto rounded-t-[28px] bg-[#fffefe] px-6 pt-6 shadow-[0_-12px_40px_rgba(15,23,42,0.18)] outline-none motion-safe:animate-slide-up"
             style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 28px)' }}>
-            <h2 id="year-review-share-title" className="m-0 text-lg font-bold text-slate-800">{mode === 'image' ? '保存图片' : '分享这一页'}</h2>
+            <h2 id="year-review-share-title" className="m-0 text-lg font-bold text-slate-800">{mode === 'image' ? (poster ? '年度分享海报' : '保存图片') : '分享这一页'}</h2>
 
             {mode === 'image' ? <>
-                <div className="flex min-h-[160px] items-center justify-center rounded-[20px] bg-[#f5f6f4] p-3">
+                <div className="flex min-h-[160px] shrink-0 items-center justify-center rounded-[20px] bg-[#f5f6f4] p-3">
                     {image
-                        ? <img src={image.url} alt="这一页的图片预览" className="max-h-[45vh] w-auto max-w-full rounded-xl object-contain shadow-sm" />
+                        ? <img src={image.url} alt={poster ? "年度海报预览" : "这一页的图片预览"} className="max-h-[45vh] w-auto max-w-full rounded-xl object-contain shadow-sm" />
                         : busy ? <span role="status" className="text-xs font-semibold text-slate-500">正在生成图片…</span> : null}
                 </div>
+                {poster && image && !status && <p className="m-0 text-center text-xs text-slate-500">PNG · 1080 × 1620</p>}
                 {status && <p role="status" className="m-0 text-center text-xs text-slate-500">{status}</p>}
                 <button type="button" disabled={busy} onClick={image ? saveImage : makeImage}
-                    className="h-[52px] rounded-[18px] bg-[#66735a] text-base font-bold text-white disabled:opacity-50">
-                    {busy ? '处理中…' : image ? '保存' : '重新生成'}
+                    className="h-[52px] shrink-0 rounded-[18px] bg-[#66735a] text-base font-bold text-white disabled:opacity-50">
+                    {busy ? '处理中…' : image ? (poster ? '保存海报' : '保存') : '重新生成'}
                 </button>
             </> : <>
                 <div className="grid grid-cols-2 gap-2.5">
                     <button type="button" className={option} onClick={() => setMode('image')}>
-                        <span className="text-[15px] font-bold">保存图片</span><span className="text-xs text-slate-500">这一页的样子</span>
+                        <span className="text-[15px] font-bold">{poster ? '导出年度海报' : '保存图片'}</span><span className="text-xs text-slate-500">{poster ? '高清 PNG' : '这一页的样子'}</span>
                     </button>
                     <button type="button" className={option} onClick={() => void copyText()}>
                         <span className="text-[15px] font-bold">复制文字</span><span className="text-xs text-slate-500">数字和这页的话</span>

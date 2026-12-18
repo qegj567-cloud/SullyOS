@@ -7,7 +7,7 @@ import type {CharacterProfile} from '../../types';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {shareOrDownloadBlob} from '../../utils/shareExport';
 import {SESSION_SPACE_ID} from '../../utils/userSpaces';
-import {studioBase} from '../../utils/desktopPet/runtime';
+import {studioBase,type Project} from '../../utils/desktopPet/runtime';
 import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
 import {petEvent,recordStudioAction} from '../../utils/desktopPet/actions';
 type Tide='day'|'night';
@@ -56,7 +56,7 @@ export async function shareStudioFile(event:MessageEvent,report:(text:string)=>v
 
 // Reuse the editor's own controls (including the file input and draft handler).
 // The standalone studio keeps its original toolbar and stylesheet.
-function dressStudio(doc:Document,tide:Tide){
+function dressStudio(doc:Document,tide:Tide,temporary:boolean){
     doc.documentElement.dataset.tide=tide;
     const previous=doc.getElementById('studioFiles');
     if(previous)return previous;
@@ -74,8 +74,8 @@ function dressStudio(doc:Document,tide:Tide){
     files.append(...Array.from(toolbar.children).filter(item=>item!==save && item.id!=='petBack'));
     menu.append(trigger,files);
     toolbar.append(menu);
-    save.setAttribute('aria-label','保存为桌宠');
-    save.textContent='保存';
+    save.setAttribute('aria-label',temporary?'用于年度报告':'保存为桌宠');
+    save.textContent=temporary?'使用':'保存';
     // Keep fittings unobstructed until the canvas itself is touched. Precise
     // adjustments and layer editing always retain the editor's native handles.
     const board=doc.querySelector('.board');
@@ -93,7 +93,7 @@ function dressStudio(doc:Document,tide:Tide){
     return files;
 }
 
-export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:()=>void;voiceBusy:boolean;char:CharacterProfile;close:()=>void;report:(text:string)=>void;tide?:Tide}){
+export function PetStudio({char,close,report,voice,voiceBusy,tide='day',onUse}:{onUse?:(project:Project)=>Promise<void>;voice?:()=>void;voiceBusy?:boolean;char:CharacterProfile;close:()=>void;report:(text:string)=>void;tide?:Tide}){
     const frame=useRef<HTMLIFrameElement>(null),saving=useRef(false);
     const [tools,setTools]=useState<HTMLElement|null>(null);
     const [attempt,setAttempt]=useState(0);
@@ -106,7 +106,7 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
     // empty stage. Preserve its viewport for layout, but never paint that state.
     function installTheme(){
         const doc=frame.current?.contentDocument;
-        const menu=doc && dressStudio(doc,tide);
+        const menu=doc && dressStudio(doc,tide,!!onUse);
         if(menu)setTools(menu);
         else setPhase('error');
     }
@@ -151,7 +151,7 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
                     recordStudioAction(event.data.action,event.data.format);break;
                 case 'vector_pet_ready':
                     installTheme();
-                    child.postMessage({type:'vector_pet_init',project:char.chibiStudio?.vectorPet?.project,charId:char.id,builtinSully:char.id===BUILTIN_SULLY_ID,charName:char.name,spaceId:SESSION_SPACE_ID},location.origin);break;
+                    child.postMessage({type:'vector_pet_init',temporary:!!onUse,project:char.chibiStudio?.vectorPet?.project,charId:char.id,builtinSully:char.id===BUILTIN_SULLY_ID,charName:char.name,spaceId:SESSION_SPACE_ID},location.origin);break;
                 case 'vector_pet_close':if(!saving.current)close();break;
                 case 'vector_pet_portrait_failed':
                     petEvent('立绘导出失败');break;
@@ -162,6 +162,10 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
                 case 'vector_pet_save':
                     if(saving.current)return;
                     saving.current=true;
+                    if(onUse){
+                        void onUse(event.data.project).catch(()=>report('造型载入失败，请检查部件后重试')).finally(()=>{saving.current=false;});
+                        break;
+                    }
                     void saveVectorPet(char.id,event.data.project).then(slot=>{
                         child.postMessage({type:'vector_pet_saved'},location.origin);
                         report(slot.img?'桌宠造型已保存':'造型已保存，暂未生成缩略图');
@@ -169,9 +173,9 @@ export function PetStudio({char,close,report,voice,voiceBusy,tide='day'}:{voice:
             }
         }
         window.addEventListener('message',message);return ()=>window.removeEventListener('message',message);
-    },[char,close,report,tide]);
+    },[char,close,report,tide,onUse]);
     return <div className="pet-studio" data-pet-private data-tide={tide} data-phase={phase} data-build-badge={__BUILD_BADGE_VISIBLE__ || undefined}>
-        {tools && createPortal(<button type="button" className="studio-voice" disabled={voiceBusy} onClick={voice}>语料工坊</button>,tools)}
+        {tools && voice && createPortal(<button type="button" className="studio-voice" disabled={voiceBusy} onClick={voice}>语料工坊</button>,tools)}
         <iframe key={attempt} ref={frame} title="造型室" onLoad={installTheme} src={studioBase+'index.html?embed=desktop-pet'}/>
         {phase!=='ready' && <div className="pet-studio-wait">
             <button type="button" className="pet-studio-back" aria-label="返回" onClick={close}>

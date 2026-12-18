@@ -13,7 +13,7 @@ import { generateYearReviewAi, type YearReviewAi, type YearReviewAiResult } from
 import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, type YearReviewRecord } from '../../utils/yearReview/history';
 import { collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
-import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
+import YearPhotoEditor from './YearPhotoEditor';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import UsageLoading from '../settings/UsageLoading';
@@ -24,6 +24,7 @@ type View =
     | { kind: 'loading' }
     | { kind: 'loadFailed' }
     | { kind: 'pick' }
+    | { kind: 'photo'; char: CharacterProfile }
     | { kind: 'history' }
     | { kind: 'generating'; char: CharacterProfile }
     | {
@@ -66,7 +67,6 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     /** null 是还在读；读坏了是 'error'，不当成空列表 */
     const [history, setHistory] = useState<YearReviewRecord[] | 'error' | null>(null);
     const [photo, setPhoto] = useState<YearPhoto>({});
-    const [editingPhoto, setEditingPhoto] = useState(false);
     const [selected, setSelected] = useState<string | null>(null);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const alive = useRef(true);
@@ -142,7 +142,12 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const start = () => {
         if (!numbers) return;
         const char = sorted.find(c => c.id === choice);
-        if (char) { void generate(char); return; }
+        if (char) {
+            trackEvent('打开年度合影');
+            setView({ kind: 'photo', char });
+            return;
+        }
+        setPhoto({});
         trackEvent('年度报告不点评');
         setView({ kind: 'report', numbers, ai: null, charId: null, charName: null, failure: null, from: 'pick' });
     };
@@ -172,7 +177,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const back = () => {
         if (view.kind === 'generating') abortRef.current?.abort();
         else if (view.kind === 'report') setView({ kind: view.from });
-        else if (view.kind === 'history') setView({ kind: 'pick' });
+        else if (view.kind === 'history' || view.kind === 'photo') setView({ kind: 'pick' });
         else onClose();
         return true;
     };
@@ -198,9 +203,9 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                     </div>}
             </div>
         </Screen>;
-    } else if (view.kind === 'pick' && editingPhoto) {
-        body = <YearPhotoEditor photo={photo} preferredId={choice} onCancel={() => setEditingPhoto(false)}
-            onApply={next => { setPhoto(next); setEditingPhoto(false); }} />;
+    } else if (view.kind === 'photo') {
+        body = <YearPhotoEditor opening photo={photo.char && photo.char.id !== 'char-' + view.char.id ? {} : photo}
+            preferredId={view.char.id} onCancel={back} onApply={next => { setPhoto(next); void generate(view.char); }} />;
     } else if (view.kind === 'pick') {
         const records = Array.isArray(history) ? history : [];
         const option = (id: string, title: string, detail: string, avatar?: React.ReactNode) => {
@@ -218,12 +223,12 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
             </button>;
         };
         body = <Screen onBack={back} backLabel="退出年度报告">
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 no-scrollbar overflow-y-auto">
                 <div className="flex shrink-0 flex-col gap-2">
                     <span className="text-xs font-semibold tracking-[0.3em] text-[#66735a]">{YEAR_REVIEW_YEAR} 年度报告</span>
                     <h1 id="year-review-pick-title" className="m-0 text-[28px] font-bold leading-[1.4] text-slate-800">谁来陪你看这一年</h1>
                 </div>
-                <div role="radiogroup" aria-labelledby="year-review-pick-title" className="flex min-h-[76px] flex-col gap-2.5 overflow-y-auto">
+                <div role="radiogroup" aria-labelledby="year-review-pick-title" className="flex min-h-[76px] flex-col gap-2.5 no-scrollbar overflow-y-auto">
                     {sorted.map(c => {
                         const count = yearMessages.get(c.id) ?? 0;
                         return option(c.id, c.name, count > 0 ? `今年聊了 ${fmt(count)} 条` : '今年还没聊过',
@@ -231,11 +236,11 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                     })}
                     {option(NONE, '不用点评', '只看数字，不调用模型')}
                 </div>
-                <PhotoButton photo={photo} onOpen={() => setEditingPhoto(true)} />
+
                 <p className="m-0 shrink-0 text-xs leading-[1.7] text-slate-500">{choice === NONE ? '不调用模型，这份报告不会存进历史。' : '会用对话模型请 TA 写一次点评，写好的报告会存进历史。'}</p>
             </div>
             <div className="mt-auto flex shrink-0 flex-col gap-1">
-                <button type="button" onClick={start} className="h-[52px] rounded-[18px] bg-[#66735a] text-base font-bold text-white">开始</button>
+                <button type="button" onClick={start} className="h-[52px] rounded-[18px] bg-[#66735a] text-base font-bold text-white">{choice === NONE ? '开始' : '下一步'}</button>
                 {history === 'error'
                     ? <p className="m-0 py-2 text-center text-[13px] text-slate-500">以前的报告没能读出来</p>
                     : records.length > 0 && <button type="button" onClick={() => setView({ kind: 'history' })}
@@ -249,7 +254,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                 ? <p className="m-0 text-sm text-slate-600">以前的报告没能读出来。</p>
                 : history === null ? <UsageLoading text="正在读取" />
                     : !history.length ? <p className="m-0 text-sm text-slate-500">还没有生成过报告。</p>
-                        : <ul className="-mx-1 m-0 flex min-h-0 list-none flex-col gap-2.5 overflow-y-auto px-1 py-0">
+                        : <ul className="-mx-1 m-0 flex min-h-0 list-none flex-col gap-2.5 no-scrollbar overflow-y-auto px-1 py-0">
                             {history.map(record => <li key={record.id} className="flex items-center gap-2 rounded-[20px] border border-slate-200 bg-[#fffefe] py-2 pl-3 pr-2">
                                 <button type="button" onClick={() => openRecord(record)} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
                                     <YearReviewAvatar name={record.charName} avatar={charById(record.charId)?.avatar} size={40} />
@@ -277,7 +282,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
         body = <YearReviewReport
             initialPhoto={view.from === 'pick' ? photo : undefined}
             onPhotoChange={view.from === 'pick' ? setPhoto : undefined}
-            preferredId={view.charId ?? view.failure?.char.id}
+            preferredId={char?.id ?? view.failure?.char.id}
             numbers={view.numbers}
             ai={view.ai}
             userName={userProfile.name}

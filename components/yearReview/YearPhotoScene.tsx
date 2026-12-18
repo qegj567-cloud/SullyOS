@@ -1,6 +1,7 @@
-import { loadPetRuntime, type PetPlayer, type Project } from '../../utils/desktopPet/runtime';
+import { loadPetRuntime, type Project } from '../../utils/desktopPet/runtime';
 import React, { useEffect, useRef, useState } from 'react';
 import { photoMembers, type PhotoFigure, type YearPhoto } from '../../utils/yearReview/photo';
+import type { YearReviewPageId } from '../../utils/yearReview/copy';
 import TokenImg from '../os/TokenImg';
 import './yearPhoto.css';
 
@@ -14,31 +15,37 @@ export function FigureImage({ figure, lazy }: { figure: PhotoFigure; lazy?: bool
 }
 
 // 底下保留已解码的静态图，减少动态、加载失败和导出时都能直接显示。
-function LivePet({ project }: { project: Project }) {
+function LivePet({ project, partner, gesture }: { project: Project; partner?: Project; gesture?: string }) {
     const host = useRef<HTMLSpanElement>(null);
     useEffect(() => {
         const root = host.current;
         if (!root || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
         const target = document.createElement('span');
+        if (gesture) target.dataset.gesture = gesture;
         root.append(target);
         let active = true;
-        let player: PetPlayer | undefined;
+        let dispose: (() => void) | undefined;
         void loadPetRuntime().then(async runtime => {
             if (!active) return;
-            const next = await runtime.mountVectorPet(target, project);
-            if (!active) { next.dispose(); return; }
-            player = next;
-            player.play('idle');
+            // 双人共用动作时间线，未分片的旧造型仍可用下方的静态合影。
+            if (partner) {
+                dispose = await runtime.mountPetEnsemble(target, [project, partner], 'yearPhoto', () => {});
+            } else {
+                const player = await runtime.mountVectorPet(target, project);
+                dispose = () => player.dispose();
+                if (active) player.play('idle');
+            }
+            if (!active) { dispose(); return; }
             root.dataset.ready = 'true';
         }).catch(() => { target.remove(); });
         return () => {
             active = false;
             delete root.dataset.ready;
-            player?.dispose();
+            dispose?.();
             target.remove();
         };
-    }, [project]);
-    return <span ref={host} className="yr-live" data-html2canvas-ignore="true" aria-hidden="true" />;
+    }, [project, partner, gesture]);
+    return <span ref={host} className={partner ? "yr-pair" : "yr-live"} data-html2canvas-ignore="true" aria-hidden="true" />;
 }
 
 function Pine({ x, y, size }: { x: number; y: number; size: number }) {
@@ -50,7 +57,7 @@ function Pine({ x, y, size }: { x: number; y: number; size: number }) {
 }
 
 // 单个内联 SVG 让分享图片也保留远景。人物单独渲染，支持手办柜的 blobref。
-function Winter() {
+function Winter({ pair }: { pair: boolean }) {
     return <svg aria-hidden="true" className="absolute inset-0 h-full w-full" viewBox="0 0 360 180" xmlns="http://www.w3.org/2000/svg">
         <path fill="#dae5df" d="M0 0H360V180H0Z" />
         <circle cx="294" cy="42" r="26" fill="#fff0c9" />
@@ -71,17 +78,70 @@ function Winter() {
         <g fill="#fff">{Array.from({length: 44}, (_,i)=>
             <circle key={i} cx={(i*47+9)%360} cy={(i*i*13+7*i+9)%128} r={i%3*0.55+0.8} />)}</g>
         <path d="M82 23l2 8 6 2-6 2-2 8-2-8-6-2 6-2ZM237 12l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z" fill="#fffdf2" />
+        {pair && <g transform="translate(180 21) scale(.85)">
+            <g className="yr-heart">
+                <path d="M0 10C-2 8-11 2-11-3A5.7 5.7 0 0 1 0-5a5.7 5.7 0 0 1 11 2C11 2 2 8 0 10Z" fill="#dc797a" stroke="#fff9eb" strokeWidth="1.6" />
+                <path d="M-7-3q0-2 2-2" stroke="#fff9eb" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            </g>
+        </g>}
     </svg>;
 }
 
-export default function YearPhotoScene({ photo }: { photo: YearPhoto }) {
+// 每章用同一个全身舞台，改变天色、远景和两人的动作。
+const chapters = {
+    firstDay: ['dawn', 'hello'], total: ['day', 'chat'], topChar: ['dusk', 'nod'],
+    hours: ['night', 'sleep'], meet: ['day', 'hello'], memory: ['night', 'stars'],
+    life: ['dawn', 'dance'], everyone: ['day', 'dance'], keywords: ['dusk', 'chat'],
+    letter: ['dusk', 'letter'], cover: ['day', 'lean'], summary: ['day', 'pose'],
+} as const satisfies Record<YearReviewPageId, readonly [string, string]>;
+
+const skies = {
+    dawn: ['#fbe6cf', '#e2bea4', '#bd8a72', '#fffbce'],
+    day: ['#dbece9', '#b4d2c6', '#79a396', '#fff2bd'],
+    dusk: ['#f7ded9', '#d6b5b6', '#ad8d99', '#fff3d4'],
+    night: ['#3d4a69', '#596688', '#7786a0', '#ffedb4'],
+};
+
+function Chapter({ page }: { page: YearReviewPageId }) {
+    const [time, action] = chapters[page];
+    const [sky, far, near, sun] = skies[time];
+    const night = time === 'night';
+    return <svg className="absolute inset-0 h-full w-full" viewBox="0 0 360 108" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <path fill={sky} d="M0 0H360V108H0Z"/>
+        <circle cx="288" cy="30" r="17" fill={sun}/>
+        {night && <circle cx="295" cy="24" r="15" fill={sky}/>}
+        <path d="M0 52Q38 26 103 59T215 59T360 58V108H0Z" fill={far}/>
+        <path d="M0 50Q50 77 115 63T239 74Q308 53 360 42V108H0Z" fill={near}/>
+        <path d="M0 81Q50 67 108 79T246 79T360 70V108H0Z" fill="#f6f6ef"/>
+        <Pine x={30} y={82} size={.76}/><Pine x={61} y={83} size={.48}/>
+        <Pine x={334} y={82} size={.64}/>
+        <path d="M0 87Q75 103 158 90T360 91V108H0Z" fill="#fffef8"/>
+        <g fill="#fffcef">
+            {Array.from({length: 21}, (_,i) => <circle key={i} cx={(i*47+9)%360} cy={(i*i*13+7*i+9)%64} r={i%3*.4+.55}/>)}
+            <path d="M89 14l1.5 6 5 1.5-5 1.5-1.5 6-1.5-6-5-1.5 5-1.5Z"/>
+        </g>
+        {action === 'letter' ? <g transform="translate(100 35) rotate(-12)" stroke="#b67d70" strokeWidth="1.4">
+            <rect width="23" height="15" rx="2" fill="#fffbef"/><path d="M1 1l10.5 8L22 1" fill="none"/>
+        </g> : action === 'chat' ? <g transform="translate(98 25)" fill="#fffefa">
+            <rect width="30" height="18" rx="9"/><path d="M19 16l7 5-2-7Z"/>
+            {[8,15,22].map(cx=><circle key={cx} cx={cx} cy="9" r="1.7" fill={near}/>)}
+        </g> : action === 'dance' ? <path d="M105 39V22l15-4v16M105 26l15-4" fill="none" stroke={near} strokeWidth="3" strokeLinecap="round"/> : null}
+        {action === 'dance' && <g fill={near}><ellipse cx="101" cy="39" rx="5" ry="3.6"/><ellipse cx="116" cy="34" rx="5" ry="3.6"/></g>}
+    </svg>;
+}
+
+export default function YearPhotoScene({ photo, page = 'cover', compact, poster }: { photo: YearPhoto; page?: YearReviewPageId; compact?: boolean; poster?: boolean }) {
     const members = photoMembers(photo);
-    return <div className="yr-scene" role="img" aria-label={members.length ? '年度合影，' + members.map(m => m.figure.name).join('、') : '冬日雪景'}>
-        <Winter />
+    const pair = members.length === 2;
+    const left = photo.user?.project, right = photo.char?.project;
+    return <div className="yr-scene" data-compact={compact || undefined} data-pair={pair || undefined} role="img" aria-label={members.length ? '年度合影，' + members.map(m => m.figure.name).join('、') : '冬日雪景'}>
+        {!poster && (compact ? <Chapter page={page} /> : <Winter pair={pair} />)}
         <div className="yr-snow" aria-hidden="true" />
+        {left && right && <LivePet project={left} partner={right} gesture={chapters[page][1]} />}
         <div className="yr-cast">{members.map(({ slot, figure }) =>
-            <div key={slot + figure.id + figure.look.label} className="yr-figure" data-small={slot === 'pet' && members.length > 1}>
-                {figure.project && <LivePet project={figure.project} />}
+            <div key={slot + figure.id + figure.look.label} className="yr-figure"
+                data-body={(figure.project?.figure as { body?: string } | undefined)?.body}>
+                {!(left && right) && figure.project && <LivePet project={figure.project} />}
                 <FigureImage figure={figure} />
             </div>)}</div>
     </div>;

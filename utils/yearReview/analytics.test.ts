@@ -24,7 +24,8 @@ describe('年度报告的埋点', () => {
             "trackEvent('删除年度报告')",
             "trackEvent('回看年度报告')",
             "trackEvent('年度报告不点评')",
-            "trackEvent('打开年度合影')",
+            "trackEvent('打开年度合影')", // 选完角色进入形象页
+            "trackEvent('打开年度合影')", // 翻页时重选
             "trackEvent('确认年度合影', { 状态: hasPhoto ? '有形象' : '无形象' })",
             "trackEvent('再生成年度报告')",
             "trackEvent('生成年度报告', { 结果: RESULT_LABEL[result.status], 所选角色: char.id === sorted[0]?.id ? '第一名' : '其他' })",

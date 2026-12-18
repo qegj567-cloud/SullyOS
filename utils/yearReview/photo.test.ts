@@ -4,8 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { CharacterProfile } from '../../types';
 import { petPortrait, photoMembers, type YearPhoto } from './photo';
+import YearPhotoScene from '../../components/yearReview/YearPhotoScene';
 import YearPhotoEditor from '../../components/yearReview/YearPhotoEditor';
 
+const { ensemble, release } = vi.hoisted(() => ({ ensemble: vi.fn(), release: vi.fn() }));
+vi.mock('../desktopPet/runtime', () => ({
+    loadPetRuntime: async () => ({ mountPetEnsemble: ensemble }),
+}));
 vi.mock('../../utils/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../../context/OSContext', () => ({
     useOS: () => ({
@@ -17,11 +22,11 @@ vi.mock('../../context/OSContext', () => ({
     }),
 }));
 
-it('保留桌宠工程和静态手办，不拿头像填空', () => {
+it('桌宠选项只读取本人的桌宠造型，静态手办和头像不重复列入', () => {
     const char = { id: 'a', name: '甲', avatar: '/avatar.png' } as CharacterProfile;
     expect(petPortrait(char)).toBeUndefined();
     const still = { ...char, sprites: { chibi: 'blobref:figure' } };
-    expect(petPortrait(still)?.look.src).toBe('blobref:figure');
+    expect(petPortrait(still)).toBeUndefined();
     const vector = { ...still, chibiStudio: { ...still.chibiStudio, vectorPet: { img: '/pet.png', project: { id: 'pet' }, updatedAt: 1 } } };
     expect(petPortrait(vector)?.project).toBe(vector.chibiStudio.vectorPet.project);
     const unsaved = { ...vector, chibiStudio: { vectorPet: { project: { id: 'no-thumb' }, updatedAt: 1 } } };
@@ -29,14 +34,14 @@ it('保留桌宠工程和静态手办，不拿头像填空', () => {
     expect(petPortrait(vector)?.look).toEqual({ label: '桌宠', src: '/pet.png' });
 });
 
-it('三项均可留空，分别选入、取消出镜、返回不改已应用的合影', () => {
+it('只有本人和角色两个位置，可独立选桌宠、手办或不出镜，返回不改已应用的合影', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const host = document.createElement('div');
     const root = createRoot(host);
     const onApply = vi.fn();
     const onCancel = vi.fn();
-    const render = (photo: YearPhoto, key: string) => act(() => {
-        root.render(React.createElement(YearPhotoEditor, { key, photo, onApply, onCancel }));
+    const render = (photo: YearPhoto, key: string, preferredId = 'a', opening = false) => act(() => {
+        root.render(React.createElement(YearPhotoEditor, { key, photo, preferredId, opening, onApply, onCancel }));
     });
     const click = (name: string) => act(() => {
         const item = Array.from(host.querySelectorAll('button')).find(b =>
@@ -45,37 +50,71 @@ it('三项均可留空，分别选入、取消出镜、返回不改已应用的�
         item.click();
     });
     try {
-        render({}, 'empty');
+        render({}, 'opening', 'b', true);
+        expect(host.querySelector('h1')?.textContent).toBe('选择你们的形象');
+        expect(host.querySelector('select')).toBeNull();
+        click('一起翻开 2026');
+        expect(photoMembers(onApply.mock.calls[0][0]).map(m => m.figure.id)).toEqual(['user','char-b']);
+        click('跳过');
+        expect(onApply.mock.calls[1][0]).toEqual({});
+        onApply.mockClear();
+        render({}, 'empty', 'b');
         click('完成');
         expect(photoMembers(onApply.mock.calls[0][0])).toEqual([]);
+        expect(Array.from(host.querySelectorAll('button')).some(b => !b.hasAttribute('aria-label') && b.textContent === '桌宠')).toBe(false);
         click('我 桌宠');
-        click('角色形象');
-        const select = host.querySelector('select')!;
-        act(() => { select.value = 'char-b'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+        click('乙 的形象');
         click('乙 桌宠');
         click('完成');
-        expect(photoMembers(onApply.mock.calls[1][0]).map(m => m.figure.project?.id)).toEqual(['self', 'b']);
+        const pair = onApply.mock.calls[1][0];
+        expect(photoMembers(pair).map(m => [m.figure.id, m.figure.project?.id])).toEqual([['user', 'self'], ['char-b', 'b']]);
+        expect(photoMembers({ ...pair, pet: pair.char })).toHaveLength(2);
+        click('不出镜');
+        click('完成');
+        expect(photoMembers(onApply.mock.calls[2][0]).map(m => m.slot)).toEqual(['user']);
         onApply.mockClear();
         render({}, 'reset');
-        click('完成');
         click('我 我的手办');
-        click('角色形象');
+        click('甲 的形象');
         click('甲 小小窝');
-        click('桌宠');
-        click('乙 桌宠');
         click('完成');
-        const saved = onApply.mock.calls[1][0];
-        expect(photoMembers(saved).map(m => m.figure.look.src)).toEqual(['/user.png', '/a.png', '/b.png']);
+        const saved = onApply.mock.calls[0][0];
+        expect(photoMembers(saved).map(m => m.figure.look.src)).toEqual(['/user.png', '/a.png']);
         render(saved, 'edit');
         click('不出镜');
         click('返回');
         expect(onCancel).toHaveBeenCalledOnce();
-        expect(onApply).toHaveBeenCalledTimes(2);
-        expect(photoMembers(saved)).toHaveLength(3);
+        expect(onApply).toHaveBeenCalledOnce();
+        expect(photoMembers(saved)).toHaveLength(2);
+        render(saved, 'confirm');
+        click('不出镜');
         click('完成');
-        expect(photoMembers(onApply.mock.calls[2][0]).map(m => m.slot)).toEqual(['char', 'pet']);
+        expect(photoMembers(onApply.mock.calls[1][0]).map(m => m.slot)).toEqual(['char']);
     } finally {
         act(() => root.unmount());
         vi.unstubAllGlobals();
     }
+});
+
+it('章节动作与两份桌宠工程分开传递，切换页面时释放上一对播放器', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    ensemble.mockClear().mockResolvedValue(release);
+    const root = createRoot(document.createElement('div'));
+    const figure = (id: string) => ({ id, name: id, project: { id }, look: { label: '桌宠', src: '/pet.png' } });
+    const photo = { user: figure('user'), char: figure('char-b') };
+    try {
+        for (const [page, action] of [['total', 'chat'], ['hours', 'sleep'], ['memory', 'stars'], ['letter', 'letter']] as const) {
+            await act(async () => { root.render(React.createElement(YearPhotoScene, { photo, page, compact: true })); });
+            const [host, projects, motion] = ensemble.mock.calls.at(-1)!;
+            expect(host.dataset.gesture).toBe(action);
+            expect(projects).toEqual([photo.user.project, photo.char.project]);
+            expect(motion).toBe('yearPhoto');
+        }
+        expect(ensemble).toHaveBeenCalledTimes(4);
+    } finally {
+        act(() => root.unmount());
+        vi.unstubAllGlobals();
+    }
+    expect(release).toHaveBeenCalledTimes(4);
 });

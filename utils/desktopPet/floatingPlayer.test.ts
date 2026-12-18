@@ -13,7 +13,7 @@ vi.mock('../../public/like520/vector-studio/motions/rig.js',()=>({
     reach:vi.fn(),paw:vi.fn(),
 }));
 const load=(name:string)=>import(resolve('public/like520/vector-studio/motions',name+'.js').replaceAll('\\','/'));
-const {singlePlayer}=await load('player');
+const {singlePlayer,groupPlayer}=await load('player');
 const {touch}=await load('poses');
 
 function setup(slot=0){
@@ -339,4 +339,33 @@ it('预览保持完整动作，轻触的爱心原地移动',()=>{
         expect(touch.at(.5).props(sol,null,heart)[0]).toBe(heart);
         expect(heart.getAttribute('transform')).not.toBe(before);
     }finally{player.dispose();}
+});
+
+it('年报合影共用时钟，先后看向对方，一起笑，离开时停播',()=>{
+    const {host,player,intersect,disconnect}=setup();
+    const models=[{project:{mouthStyle:'mouth_01'}},{project:{mouthStyle:'mouth_03'}}];
+    const stop=groupPlayer(host,models,'yearPhoto',vi.fn());
+    const pair=()=>apply.mock.calls.slice(-2).map(([pose])=>pose);
+    try{
+        expect(host.querySelectorAll('svg')).toHaveLength(2);
+        vi.advanceTimersByTime(600);
+        expect(pair()[0].gaze[0]).toBeGreaterThan(0);
+        expect(Math.abs(pair()[1].gaze[0])).toBe(0);
+        vi.advanceTimersByTime(1600);
+        const [left,right]=pair();
+        expect(left.head).toBeGreaterThan(0);
+        expect(right.head).toBeLessThan(0);
+        expect([left.eyes,right.eyes]).toEqual(['happy','happy']);
+        intersect(false);
+        expect(vi.getTimerCount()).toBe(0);
+        intersect(true);
+        vi.advanceTimersByTime(2600);
+        expect(pair().every(p=>p.restMouth)).toBe(true);
+    }finally{
+        stop();
+        player.dispose();
+    }
+    expect(disconnect).toHaveBeenCalled();
+    expect(host.childElementCount).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
 });

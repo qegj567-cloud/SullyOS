@@ -8,6 +8,7 @@ import { trackEvent } from '../../utils/analytics';
 import type { YearReviewAi } from '../../utils/yearReview/ai';
 import { buildYearReviewPages } from '../../utils/yearReview/copy';
 import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
+import YearPhotoScene from './YearPhotoScene';
 import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
@@ -44,7 +45,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
 }) {
     const charName = ai && char ? char.name : null;
     const pages = useMemo(() => buildYearReviewPages(numbers, ai, { userName, charName }), [numbers, ai, userName, charName]);
-    const [photo, setPhoto] = useState<YearPhoto>(initialPhoto ?? {});
+    const [photo, setPhoto] = useState<YearPhoto>(preferredId && initialPhoto ? initialPhoto : {});
     const [editingPhoto, setEditingPhoto] = useState(false);
     const [index, setIndex] = useState(0);
     const [share, setShare] = useState<'menu' | 'image' | null>(null);
@@ -99,7 +100,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
     const pad = (n: number) => String(n).padStart(2, '0');
     const isSummary = page.id === 'summary';
 
-    if (editingPhoto) return <YearPhotoEditor photo={photo} preferredId={preferredId}
+    if (editingPhoto && preferredId) return <YearPhotoEditor photo={photo} preferredId={preferredId}
         onCancel={() => setEditingPhoto(false)} onApply={next => {
             setPhoto(next);
             onPhotoChange?.(next);
@@ -116,7 +117,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
                     <BackButton onClick={onExit} aria-label="退出年度报告" className="text-slate-600" />
                     <span className="truncate tabular-nums">{numbers.year} 年度报告 · {pad(index + 1)} / {pad(pages.length)}</span>
                 </div>
-                <PhotoButton compact photo={photo} onOpen={() => setEditingPhoto(true)} />
+                {preferredId && <PhotoButton photo={photo} onOpen={() => setEditingPhoto(true)} />}
                 <button type="button" aria-label="分享这一页" onClick={() => setShare('menu')}
                     className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 active:bg-black/5">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -131,14 +132,15 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
             </div>}
         </header>
 
-        <main className="min-h-0 flex-1 select-none overflow-y-auto overscroll-contain" aria-live="polite"
+        <main className="min-h-0 flex-1 select-none no-scrollbar overflow-y-auto overscroll-contain" aria-live="polite" style={isSummary ? { containerType: 'size' } : undefined}
             onClick={onTap}
             onPointerDown={event => { pointer.current = { x: event.clientX, y: event.clientY }; }}
             onPointerUp={onPointerUp}
             onPointerCancel={() => { pointer.current = null; }}>
             {/* 截图只截这一块；字号里的 cqw 跟着这一块的宽度走，手机外壳在电脑上也不会被视口宽度带偏 */}
-            <div key={page.id} ref={captureRef} className="flex min-h-full flex-col justify-center gap-6 bg-[#f5f6f4] px-6 py-5 motion-safe:animate-fade-in"
+            <div key={page.id} ref={captureRef} className={isSummary ? "yr-poster-frame" : "flex min-h-full flex-col justify-center gap-6 bg-[#f5f6f4] px-6 py-5 motion-safe:animate-fade-in"}
                 style={{ containerType: 'inline-size' }}>
+                {!isSummary && page.id !== 'cover' && (photo.user || photo.char) && <YearPhotoScene photo={photo} page={page.id} compact />}
                 <YearReviewPageView photo={photo} page={page} numbers={numbers} char={ai ? char : null} topCharAvatar={topCharAvatar} />
             </div>
         </main>
@@ -146,7 +148,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
         <footer className="shrink-0 px-6 pt-2" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 20px)' }}>
             {isSummary ? <div className="flex flex-col gap-1.5">
                 <div className="flex gap-2.5">
-                    <button type="button" onClick={() => setShare('image')} className="h-[50px] flex-1 rounded-2xl bg-[#66735a] text-[15px] font-bold text-white">保存图片</button>
+                    <button type="button" onClick={() => setShare('image')} className="h-[50px] flex-1 rounded-2xl bg-[#66735a] text-[15px] font-bold text-white">导出年度海报</button>
                     <button type="button" onClick={onChangeChar} className="h-[50px] flex-1 rounded-2xl bg-[#e8ebe4] text-[15px] font-semibold text-slate-700">{ai ? '换一个人点评' : '请 TA 点评'}</button>
                 </div>
                 <button type="button" onClick={onHistory} className="py-1.5 text-[13px] font-semibold text-[#66735a]">看以前生成的报告</button>
@@ -158,7 +160,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
             </div>
         </footer>
 
-        {share && <YearReviewShareSheet page={page} startWithImage={share === 'image'} targets={targets}
-            captureTarget={() => captureRef.current} onClose={() => setShare(null)} />}
+        {share && <YearReviewShareSheet page={page} photo={photo} startWithImage={share === 'image'} targets={targets}
+            captureTarget={() => isSummary ? captureRef.current?.querySelector<HTMLElement>('.yr-poster') ?? null : captureRef.current} onClose={() => setShare(null)} />}
     </div>;
 }

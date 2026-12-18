@@ -7,6 +7,7 @@ import React from 'react';
 import { hourText, type YearReviewBlock, type YearReviewPageText } from '../../utils/yearReview/copy';
 import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { photoMembers, type YearPhoto } from '../../utils/yearReview/photo';
+import YearReviewPoster from './YearReviewPoster';
 import YearPhotoScene from './YearPhotoScene';
 import YearReviewAvatar from './YearReviewAvatar';
 
@@ -115,7 +116,7 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
     /** 「陪你最久的」第一名的头像 */
     topCharAvatar?: string;
 }) {
-    const scene = photoMembers(photo).length ? <YearPhotoScene photo={photo} /> : null;
+    const scene = photoMembers(photo).length ? <YearPhotoScene photo={photo} page={page.id} /> : null;
     const [first, ...rest] = page.blocks;
     switch (page.id) {
         case 'cover':
@@ -254,45 +255,8 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
             </>;
         }
 
-        case 'summary': {
-            const titleBlock = rest.find(b => b.lead);
-            const rankBlock = rest.find(b => b.rank);
-            const keywordBlock = rest.find(b => !b.lead && !b.rank && b.lines.length);
-            const quote = page.speech[0];
-            return <div className="flex flex-col gap-[18px] rounded-[28px] border border-slate-200 bg-[#fffefe] px-[22px] py-6 shadow-[0_12px_32px_rgba(15,23,42,0.08)]">
-                <div className="flex items-end justify-between gap-3">
-                    <div className="flex shrink-0 flex-col gap-0.5">
-                        <span className={EYEBROW}>{page.title}</span>
-                        <span className="text-[56px] font-semibold leading-none tracking-[-0.02em] text-slate-800">{first?.big}</span>
-                    </div>
-                    <span className="min-w-0 truncate pb-1.5 text-[13px] text-slate-600">{first?.lines[0]}</span>
-                </div>
-                {scene}
-                {titleBlock && <div className="flex flex-col gap-1 rounded-[18px] bg-[#eef1ea] px-4 py-3.5">
-                    <span className="text-xs text-slate-600">{titleBlock.lead}</span>
-                    <span className="break-words text-2xl font-bold text-[#4d5744]">{titleBlock.big}</span>
-                </div>}
-                {page.items.length > 0 && <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-3.5">
-                    {page.items.map(item => {
-                        const parts = item.value.match(NUMBER_PARTS);
-                        // 数字在上、标签在下；源码里 dt 在前，保持读屏顺序
-                        return <div key={item.label} className="flex min-w-0 flex-col-reverse">
-                            <dt className="truncate text-xs text-slate-500">{item.label}</dt>
-                            <dd className="m-0 text-[28px] font-semibold text-slate-800 tabular-nums">
-                                {parts ? <>{parts[2]} <span className="text-sm font-medium text-slate-600">{parts[3]}</span></> : item.value}
-                            </dd>
-                        </div>;
-                    })}
-                </dl>}
-                {keywordBlock && <ul aria-label="年度关键词" className="m-0 flex list-none flex-wrap gap-2 p-0">
-                    {keywordBlock.lines[0].split(' · ').map(word => <li key={word} className="rounded-full border border-slate-300 px-3.5 py-1.5 text-sm font-bold text-slate-700">{word}</li>)}
-                </ul>}
-                {quote && <p className="m-0 border-t border-slate-100 pt-4 text-[15px] leading-[1.8] text-slate-700">
-                    「{quote.text}」<span className="mt-1 block text-right text-[13px] text-slate-600">{quote.speaker}</span>
-                </p>}
-                {rankBlock && <span className="text-center text-[11px] text-slate-500">{rankBlock.rank}</span>}
-            </div>;
-        }
+        case 'summary':
+            return <YearReviewPoster page={page} photo={photo} />;
 
         default:
             // total、meet：标题、各段、点评
