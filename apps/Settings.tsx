@@ -1787,7 +1787,9 @@ const Settings: React.FC = () => {
               const result = await shareOrDownloadBlob({
                   blob, fileName, shareTitle: 'Sully Backup', nativeChunked: true, systemBackup: true,
               });
-              if (result !== 'cancelled') recordBackupOnce();
+              // 原生壳的系统备份取消也报已交出，走到这里的取消只来自网页分享面板，能确定没保存下来。
+              if (result === 'cancelled') addToast('备份保存中断', 'info');
+              else recordBackupOnce();
           } finally {
               if (Capacitor.isNativePlatform()) await releaseBackupBlob(blob).catch(error => console.warn('[backup] 临时文件清理失败', error));
           }
