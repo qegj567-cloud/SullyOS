@@ -182,6 +182,8 @@ describe('连带的评论和记忆卡', () => {
     const touched = vi.spyOn(DB, 'updateCustomAppWrite');
     const postId = await publishFriendPost(PUBLIC_FRIEND_FEED, user.name, '自己发的');
     await replyInChat('a', postId, '收到');
+    // 小白那条评论和下面的接话请求若落在同一毫秒，会被当成「这轮已经回过」而不再接话；隔开一拍。
+    await new Promise((resolve) => setTimeout(resolve, 2));
     await commentOnFriendPost(postId, user.name, '有人吗', 'mine', () => 0);
     modelComments(postId, '我在');
     await runImmediateFriendReplies(postId, user, api, undefined, 'mine');
