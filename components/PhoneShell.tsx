@@ -123,8 +123,18 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
 
-import { UpdateNotificationController, shouldShowUpdateNotification, markUpdateNotificationsSeen } from './UpdateNotificationEvent';
-import CanaryChangelog, { CANARY_CHANGELOG_ON_BOOT } from './CanaryChangelog';
+import { shouldShowUpdateNotification, markUpdateNotificationsSeen } from '../utils/updateNoticeQueue';
+import type { CanaryChangelogDay } from '../utils/canaryChangelog';
+import { RELEASE_CHANNEL } from '../utils/releaseChannel';
+// 公告弹窗和 canary 更新日志大多数启动用不到，按需加载；两者在离线预缓存里（scripts/static-cache-build.ts）。
+// 公告没加载到就当这轮没有公告：公告关掉之前桌面暂缓挂载，不能卡在这里，下次启动再弹。
+const SkipUpdateNotification: React.FC<{ onClose: () => void }> = ({ onClose }) => { useEffect(() => onClose(), [onClose]); return null; };
+const UpdateNotificationController = React.lazy(() => import('./UpdateNotificationEvent').then(
+  m => ({ default: m.UpdateNotificationController }),
+  () => ({ default: SkipUpdateNotification }),
+));
+// 日志数据先在下面的 effect 里加载完才会挂载，这里不会再等网络。
+const CanaryChangelog = React.lazy(() => import('./CanaryChangelog'));
 import { BackupReminderController } from './BackupReminderEvent';
 import { shouldShowBackupReminder, markBackupReminderShown, daysSinceLastBackup, subscribeToBackupDone } from '../utils/backupReminder';
 import { handleRestoredBackupShare } from '../utils/shareExport';
@@ -827,14 +837,20 @@ const PhoneShell: React.FC = () => {
   // canary 更新日志：排在启动提醒的最后，正式版里永远是空的（docs/canary-channel.md「更新日志」）。
   const [showCanaryChangelog, setShowCanaryChangelog] = useState(false);
   const canaryChangelogAsked = useRef(false);
+  // 正式版不加载日志数据。canary 读完之前（null）后面的邀请先让路，免得抢在日志前面弹出。
+  const [canaryChangelogDays, setCanaryChangelogDays] = useState<CanaryChangelogDay[] | null>(RELEASE_CHANNEL === 'canary' ? null : []);
   useEffect(() => {
-    if (canaryChangelogAsked.current || CANARY_CHANGELOG_ON_BOOT.length === 0) return;
+    if (RELEASE_CHANNEL !== 'canary') return;
+    import('./CanaryChangelog').then(m => setCanaryChangelogDays(m.CANARY_CHANGELOG_ON_BOOT), () => setCanaryChangelogDays([]));
+  }, []);
+  useEffect(() => {
+    if (canaryChangelogAsked.current || !canaryChangelogDays?.length) return;
     if (beforeChangelogBlocked) return;
     if (!isDataLoaded || isLocked) return;
     canaryChangelogAsked.current = true;
     setShowCanaryChangelog(true);
-  }, [beforeChangelogBlocked, isDataLoaded, isLocked]);
-  const invitationBlocked = beforeChangelogBlocked || showCanaryChangelog;
+  }, [beforeChangelogBlocked, isDataLoaded, isLocked, canaryChangelogDays]);
+  const invitationBlocked = beforeChangelogBlocked || showCanaryChangelog || canaryChangelogDays === null;
 
   const dismissBackupReminder = () => {
     markBackupReminderShown();
@@ -1345,7 +1361,7 @@ const PhoneShell: React.FC = () => {
 
        {/* 版本公告队列：解锁后一次性出现 */}
        {!beforeUpdateBlocked && showUpdateNotification && (
-         <UpdateNotificationController onClose={() => setShowUpdateNotification(false)} />
+         <Suspense fallback={null}><UpdateNotificationController onClose={() => setShowUpdateNotification(false)} /></Suspense>
        )}
 
        <FeedbackInvitation
@@ -1367,8 +1383,8 @@ const PhoneShell: React.FC = () => {
            onGoBackup={goBackupFromReminder}
          />
        )}
-       {showCanaryChangelog && (
-         <CanaryChangelog days={CANARY_CHANGELOG_ON_BOOT} onClose={() => setShowCanaryChangelog(false)} />
+       {showCanaryChangelog && canaryChangelogDays && (
+         <Suspense fallback={null}><CanaryChangelog days={canaryChangelogDays} onClose={() => setShowCanaryChangelog(false)} /></Suspense>
        )}
     </div>
   );
