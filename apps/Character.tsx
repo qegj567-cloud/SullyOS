@@ -538,10 +538,11 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
               const processedBase64 = await processImage(file);
               // 头像存令牌，二进制单独躺在 blob_assets 里（省掉 base64 那 ~33% 的膨胀）。
               // 同一张图之前存过就复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
-              handleChange('avatar', await migrateDataUrlToRef(processedBase64));
-              addToast('头像上传成功', 'success');
-          } catch (error: any) { 
-              addToast(error.message || '图片处理失败', 'error'); 
+              const avatar = await migrateDataUrlToRef(processedBase64);
+              // 写库失败的提示由 updateCharacter 自己给，这里只在真存上了才报成功
+              if (editingId) updateCharacter(editingId, { avatar }).then(() => addToast('头像上传成功', 'success'), () => {});
+          } catch (error: any) {
+              addToast(error.message || '图片处理失败', 'error');
           } finally {
               setIsCompressing(false);
               if (fileInputRef.current) fileInputRef.current.value = '';
@@ -2269,8 +2270,8 @@ ${isInitialGeneration ? `
                                             variant: 'danger',
                                         });
                                         if (!ok) return;
-                                        deleteCharacterGroup(g.id);
-                                        addToast(`分组「${g.name}」已删除，组内角色回到未分组`, 'info');
+                                        // 失败的提示由 deleteCharacterGroup 自己给
+                                        deleteCharacterGroup(g.id).then(() => addToast(`分组「${g.name}」已删除，组内角色回到未分组`, 'info'), () => {});
                                     }}
                                     className="p-1.5 rounded-full text-slate-300 hover:bg-red-50 hover:text-red-400 transition-all shrink-0"
                                 >
