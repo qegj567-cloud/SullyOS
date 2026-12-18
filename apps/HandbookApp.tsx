@@ -4,7 +4,6 @@
  * 视觉/UI 拆分到 components/handbook/*：
  *   - HandbookCover       列表"封面 + 书签"
  *   - HandbookDayView     当日"翻开的活页本"（左侧装订环 + 纸张感）
- *   - HandbookPageCard    单页（胶带 + 倾斜便签）
  *   - HandbookCharPicker  生成前的角色筛选 bottom sheet
  *   - paper.ts            纸张原语 + 装饰小部件
  *
