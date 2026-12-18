@@ -538,10 +538,17 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         it["message"] = self.review_msg()
         return it
 
-    def mark_modal_it(self, values, roles=(REVIEW_ROLE,), user="1"):
-        it = self.base_it(5, {"custom_id": "app_review:mark_modal:5", "components": [
-            {"type": 18, "id": 1, "component": {"type": 3, "id": 2, "custom_id": "flags", "values": values}}]},
-            user=user, roles=roles)
+    def mark_modal_it(self, values, roles=(REVIEW_ROLE,), user="1", note=None):
+        fields = [{"type": 18, "id": 1, "component": {"type": 3, "id": 2, "custom_id": "flags", "values": values}}]
+        if note is not None:
+            fields.append({"type": 18, "id": 3, "component": {"type": 4, "id": 4, "custom_id": "note", "value": note}})
+        it = self.base_it(5, {"custom_id": "app_review:mark_modal:5", "components": fields}, user=user, roles=roles)
+        it["message"] = self.review_msg()
+        return it
+
+    def note_modal_it(self, note, target="approve", user="1"):
+        it = self.base_it(5, {"custom_id": f"app_review:note_modal:{target}:5", "components": [
+            {"type": 18, "id": 1, "component": {"type": 4, "id": 2, "custom_id": "note", "value": note}}]}, user=user)
         it["message"] = self.review_msg()
         return it
 
@@ -610,8 +617,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("沿用已有截图", payload["content"])
         self.assertNotIn("[点我]", payload["content"])
         ids = [b["custom_id"] for row in payload["components"] for b in row["components"]]
-        self.assertEqual(ids, ["app_review:approve:5", "app_review:mark:5", "app_review:reject:5"])
-        self.assertEqual([b["label"] for b in payload["components"][0]["components"]], ["通过", "标记通过", "退回"])
+        self.assertEqual(ids, ["app_review:approve:5", "app_review:note:approve:5", "app_review:mark:5",
+                               "app_review:reject:5"])
+        self.assertEqual([b["label"] for b in payload["components"][0]["components"]],
+                         ["通过", "附言通过", "标记通过", "退回"])
         self.assertIn("私聊通知", self.final_text(calls))
 
     async def test_submit_daily_limit_and_failures_not_counted(self):
@@ -799,6 +808,60 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(c[1].startswith(f"/channels/{REVIEW_CH}/messages/") for c in calls))  # 审核消息没动
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         self.assertIn("已通过", self.final_text(await self.fire(self.button_it("approve"))))  # 还能再点
+
+    async def test_note_approve_opens_modal_and_sends_note_to_author(self):
+        calls = await self.fire(self.button_it("note:approve"))
+        self.assertEqual(len(calls), 1)
+        modal = calls[0][2]
+        self.assertEqual((modal["type"], modal["data"]["custom_id"]), (9, "app_review:note_modal:approve:5"))
+        text_input = modal["data"]["components"][0]["component"]
+        self.assertEqual((text_input["custom_id"], text_input["required"], text_input["max_length"]), ("note", True, 500))
+        self.assertEqual(self.review_seen, [])  # 只弹窗，不认领、不调审核 Worker
+        # 空附言、不认识的「通过」动作：不认领
+        self.assertIn("没收到附言", self.immediate_text(await self.fire(self.note_modal_it("  "))))
+        self.assertIn("没收到附言", self.immediate_text(await self.fire(self.note_modal_it("好", target="reject"))))
+        self.assertEqual(self.review_seen, [])
+        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
+        calls = await self.fire(self.note_modal_it("下个版本把设置页挪到首页 @everyone"))
+        self.assertEqual(self.review_seen[-1]["json"]["authorId"], "5")
+        edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
+        self.assertIn("附言：下个版本把设置页挪到首页 \\@everyone", edit[2]["content"])
+        self.assertIn(f"/?install-app={FP}", edit[2]["content"])
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("审核人附言：下个版本把设置页挪到首页", dm[2]["content"])
+        self.assertIn(f"/?install-app={FP}", dm[2]["content"])
+        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("note:approve", user="2"))))
+
+    async def test_long_note_keeps_install_link_in_review_message(self):
+        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
+        it = self.note_modal_it("!" * 500)  # 转义后翻倍
+        it["message"]["content"] = "送" * R.REVIEW_TEXT_MAX
+        edit = next(c for c in await self.fire(it) if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
+        self.assertLessEqual(len(edit[2]["content"]), 2000)
+        self.assertTrue(edit[2]["content"].endswith("\\!" * 500))
+        self.assertIn(f"/?install-app={FP}", edit[2]["content"])
+
+    async def test_mark_with_note_and_note_on_screenshot_update(self):
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "contentFlags": ["adult"]})
+        calls = await self.fire(self.mark_modal_it(["adult"], note="封面图请换一张"))
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("审核人附言：封面图请换一张", dm[2]["content"])
+        self.relay.db.execute("UPDATE app_submissions SET decision=NULL")
+        self.relay.db.execute("INSERT OR REPLACE INTO app_submissions(message_id, author_id, day, name, version, app_id) "
+                              "VALUES('rm1', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.review_routes["/admin/screenshots"] = (200, {**self.lookup_row(), "screenshots": [SHOT_HASH]})
+        self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
+        self.review_routes["/admin/lookup"] = (200, {"results": []})
+        it = self.note_modal_it("第三张太糊了", target="shots_ok")
+        it["message"]["attachments"] = [{"filename": "shot-1.png", "url": f"{self.cdn}/a.png"}]
+        calls = await self.fire(it)
+        applied = next(r["json"] for r in self.review_seen if (r["json"] or {}).get("apply"))
+        self.assertEqual(applied["screenshotUrls"], [f"{self.cdn}/a.png"])
+        edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
+        self.assertIn("附言：第三张太糊了", edit[2]["content"])
+        dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("截图更新", dm[2]["content"])
+        self.assertIn("审核人附言：第三张太糊了", dm[2]["content"])
 
     async def test_reject_opens_modal_and_sends_reason_to_author(self):
         calls = await self.fire(self.button_it("reject"))
@@ -1141,7 +1204,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
         payload = json.loads(upload[3]["payload_json"])
         self.assertIn("**截图更新** 作者 <@5>", payload["content"])
-        self.assertEqual(self.button_ids(payload), ["app_review:shots_ok:5", "app_review:reject:5"])
+        self.assertEqual(self.button_ids(payload), ["app_review:shots_ok:5", "app_review:note:shots_ok:5",
+                                                    "app_review:reject:5"])
         self.assertEqual([a["filename"] for a in payload["attachments"]], ["shot-1.png", "shot-2.png"])
         self.assertEqual(upload[3]["files[0]"], PNG_BYTES)
         self.assertIn("已提交审核", self.final_text(calls))
@@ -1286,6 +1350,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                          (3, 1, 3, True))
         self.assertEqual([(o["value"], o["label"]) for o in select["options"]],
                          [("adult", "成人 / 暴露"), ("gore", "血腥 / 猎奇"), ("sensitive", "其他敏感内容")])
+        note = modal["data"]["components"][1]["component"]
+        self.assertEqual((note["custom_id"], note["required"]), ("note", False))
         self.assertEqual(self.review_seen, [])  # 只弹窗，不认领、不调审核 Worker
         self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "contentFlags": ["adult", "gore"]})
         calls = await self.fire(self.mark_modal_it(["gore", "adult", "bogus"]))
@@ -1530,7 +1596,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**原简介**\n> 写日记", upload[2]["content"])
         self.assertIn("> 第二行", upload[2]["content"])
         self.assertIn("> 新简介\n> 第二行", upload[2]["content"])
-        self.assertEqual(self.button_ids(upload[2]), ["app_review:desc_ok:5", "app_review:reject:5"])
+        self.assertEqual(self.button_ids(upload[2]), ["app_review:desc_ok:5", "app_review:note:desc_ok:5",
+                                                      "app_review:reject:5"])
         self.assertIn("已提交审核", self.final_text(calls))
         self.assertEqual(self.relay.db.execute("SELECT app_id, notes FROM app_submissions").fetchall(),
                          [("app.diary", "新简介\n第二行")])
