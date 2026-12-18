@@ -2748,7 +2748,6 @@ export default function MemoryPalaceApp() {
 
     const handleClearMigrated = async () => {
         if (!char) return;
-        trackEvent('清除已迁移的旧记忆');
         setDeleting(true);
         try {
             const allNodes = await MemoryNodeDB.getByCharId(char.id);

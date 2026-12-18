@@ -1678,7 +1678,6 @@ const Settings: React.FC = () => {
   const [isCleaningResidue, setIsCleaningResidue] = useState(false);
   const handleCleanupResidue = async () => {
       if (isCleaningResidue) return;
-      trackEvent('一键清理表情包残留');
       setIsCleaningResidue(true);
       try {
           const validIds = (await DB.getAllCharacters()).map(c => c.id);

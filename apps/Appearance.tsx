@@ -503,7 +503,6 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                     onConfirm={async selection => {
                         if (picking.mode === 'share') return handleExport(picking.preset.id, selection);
                         await onApply(picking.preset.id, selection);
-                        trackEvent('应用已保存外观预设');
                         trackEvent('按内容应用外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...picking.preset }, selection, 'apply'));
                     }}
                 />

@@ -498,7 +498,6 @@ export default function StickerLibrary({
                                 )}
                                 <button
                                     onClick={() => {
-                                        trackEvent('刷新排查表情包');
                                         setScan(emojis.slice());
                                     }}
                                 >
