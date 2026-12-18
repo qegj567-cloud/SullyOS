@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as safeApi from '../safeApi';
-import { MemoryNodeDB, MemoryVectorDB } from './db';
+import { DB } from '../db';
+import { MemoryNodeDB, MemoryVectorDB, RoomPlateDB } from './db';
 import { runCognitiveDigestion } from './digestion';
+import * as extraction from './extraction';
+import { processNewMessages } from './pipeline';
+import * as related from './relatedMemories';
+import { bootstrapPlatesFromHistory } from './roomPlates';
 import { rebuildAllVectors, updateStoredMemoryNode, vectorizeAndStore } from './vectorStore';
 import type { MemoryNode } from './types';
 
@@ -187,5 +192,56 @@ describe('后台整理写回：期间被删 / 被改的记忆', () => {
         expect((await MemoryNodeDB.getById(boxed.id))?.eventBoxId).toBe('box-1');
         expect(await MemoryNodeDB.getById(goneWorry.id)).toBeUndefined();
         expect(await MemoryNodeDB.getById(goneDistill.id)).toBeUndefined();
+    });
+
+    it('提取时摘便利贴：提取期间删掉的不复活，重新置顶的不被摘，其余照常摘掉', async () => {
+        const charId = 'guard-extract-unpin';
+        for (let i = 0; i < 60; i++) {
+            await DB.saveMessage({ charId, role: i % 2 ? 'assistant' : 'user', type: 'text', content: `第${i}句`, timestamp: 1000 + i } as any);
+        }
+        const until = Date.now() + 86_400_000;
+        const deleted = node(`${charId}-deleted`, charId, { pinnedUntil: until });
+        const repinned = node(`${charId}-repinned`, charId, { pinnedUntil: until });
+        const plain = node(`${charId}-plain`, charId, { pinnedUntil: until });
+        for (const n of [deleted, repinned, plain]) await MemoryNodeDB.save(n);
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        vi.spyOn(related, 'fetchRelatedMemoriesForExtraction').mockResolvedValue([]);
+        vi.spyOn(extraction, 'extractMemoriesFromBuffer').mockImplementation(async () => {
+            await MemoryNodeDB.delete(deleted.id);
+            await MemoryNodeDB.save({ ...repinned, pinnedUntil: until + 1 });
+            return { memories: [], crossTimeLinks: [], eventBoxHints: [], corrections: [], unpinIds: [deleted.id, repinned.id, plain.id] };
+        });
+
+        await processNewMessages([], charId, 'C', embedding as any, llm as any, 'U', false, undefined,
+            { waterline: { preset: 'custom', hotZoneSize: 20, bufferThreshold: 10 } as any });
+
+        expect(extraction.extractMemoriesFromBuffer).toHaveBeenCalled();
+        expect(await MemoryNodeDB.getById(deleted.id)).toBeUndefined();
+        expect((await MemoryNodeDB.getById(repinned.id))?.pinnedUntil).toBe(until + 1);
+        expect((await MemoryNodeDB.getById(plain.id))?.pinnedUntil).toBeNull();
+    });
+
+    it('从历史回填门牌：期间源记忆被删或被改，这批不写门牌，删掉的不复活，改过的不打消化标记', async () => {
+        const charId = 'guard-plate-bootstrap';
+        const gone = node(`${charId}-gone`, charId, { room: 'user_room', createdAt: 1 });
+        const edited = node(`${charId}-edited`, charId, { room: 'user_room', createdAt: 2 });
+        const kept = node(`${charId}-kept`, charId, { room: 'user_room', createdAt: 3 });
+        for (const n of [gone, edited, kept]) await MemoryNodeDB.save(n);
+        vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async (...args: any[]) => {
+            if (args[4]?.purpose !== '门牌整理') throw new Error('test: 只接门牌整理');
+            await MemoryNodeDB.delete(gone.id);
+            await MemoryNodeDB.save({ ...edited, content: '用户改过的正文' });
+            return { choices: [{ message: { content: JSON.stringify([{ room: 'user_room', text: '由这批原料整理出的条目' }]) } }] };
+        });
+
+        await bootstrapPlatesFromHistory(charId, '角色', 'U', llm as any);
+
+        expect(safeApi.safeFetchJson).toHaveBeenCalled();
+        expect((await RoomPlateDB.getByCharId(charId)).flatMap(plate => plate.entries)).toEqual([]);
+        expect(await MemoryNodeDB.getById(gone.id)).toBeUndefined();
+        const editedNow = await MemoryNodeDB.getById(edited.id);
+        expect(editedNow?.content).toBe('用户改过的正文');
+        expect(editedNow?.digestedAt).toBeUndefined();
+        expect((await MemoryNodeDB.getById(kept.id))?.digestedAt).toEqual(expect.any(Number));
     });
 });
