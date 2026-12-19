@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [customAppSandboxPlugin()],
   test: {
     // These inline styles are part of the chat appearance compatibility contract.
-    css: { include: [/ChatNoticeCompat\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo\.css/, /lavender-card-palette\.css/] },
+    css: { include: [/ChatNoticeCompat\.css/, /chatInputIcon\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo(?:-spacing)?\.css/, /lavender-card-palette\.css/] },
     // Transform the UI library's CSS modules in browser component tests.
     server: { deps: { inline: ['animal-island-ui'] } },
     environment: 'node',
