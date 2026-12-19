@@ -406,6 +406,27 @@ public class DesktopPetRecoveryTest {
         }));
     }
 
+    @Test public void wardrobeKeepsWindowAndPendingPhoto() {
+        withPet(first -> {
+            ins.runOnMainSync(() -> {
+                try {
+                    DesktopPetService.care("test-session",null,true,null);
+                    Object session = confirmed(first,"in-flight");
+                    Bitmap next = Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
+                    next.eraseColor(0xff805040);
+                    DesktopPetService.Frame pose = new DesktopPetService.Frame(next,new Rect(0,0,64,64));
+                    assertFalse(DesktopPetService.changeLook("old-session",Collections.singletonMap("idle",pose),null,100,80));
+                    assertTrue(DesktopPetService.changeLook("test-session",Collections.singletonMap("idle",pose),null,100,80));
+                    assertSame(session,member(first,"pet").get(first));
+                    assertSame(pose,((java.util.Map<?,?>)member(session,"frames").get(session)).get("idle"));
+                    assertEquals(100,member(session,"dp").getInt(session));
+                    assertEquals("test-pixels",DesktopPetService.readScreenshot("test-session","in-flight"));
+                } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            });
+            assertSame(first,window(false));
+        });
+    }
+
     @Test public void nativeCardUsesOneWindowForTabsAndResize() {
         withPet(pet -> {
             HashMap<String,Object> data = new HashMap<>();
@@ -428,7 +449,7 @@ public class DesktopPetRecoveryTest {
                 }
                 assertNotNull(menu);
                 for (String word : new String[]{"随行桌宠","团子币 36","心情","饱食","元气","71","57","65",
-                        "给TA看图","去私聊","贴边藏好","手记","成长","收回"}) {
+                        "给TA看图","去私聊","贴边藏好","手记","衣柜","成长","收回"}) {
                     assertNotNull(word,menuText(menu,word));
                 }
                 assertTrue(menuText(menu,"出门").performClick());

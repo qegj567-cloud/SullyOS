@@ -124,6 +124,10 @@ export async function restoreSpaceCatalog() {
     });
     if (mirror?.data) saveUserSpaces(JSON.parse(mirror.data));
 }
+// A missing/old native bridge must not strand an already deleted space.
+export async function forgetSpacePetFolder(id:string){
+    await import('./desktopPet/androidPet').then(m=>m.forgetPetScreenshotFolder(id)).catch(()=>{});
+}
 /** Called only by the existing explicit "reset all data" confirmation. */
 export async function resetAllUserSpaces() {
     const { deleteCollaborationSpace } = await import('../features/collaboration/store');
@@ -135,6 +139,7 @@ export async function resetAllUserSpaces() {
         await DB.deleteDB(space.id);
     }
     await resetAllCharacterSafetySnapshots();
+    for(const space of spaces)await forgetSpacePetFolder(space.id);
     rawSpaceStorage?.clear();
 }
 export async function switchUserSpace(id: string) {

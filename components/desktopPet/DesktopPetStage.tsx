@@ -314,6 +314,10 @@ export default function Stage({state: saved}: {state: PetState}) {
     },[shot,shotChar]);
     useLayoutEffect(()=>{if(locked)setShot(undefined);},[locked]);
     useEffect(()=>listenAndroidPet((id,action)=>{
+        if(action.lookFailed){
+            os.addToast('造型已保存，手机桌宠暂未更新。收回后重新放出即可使用。','error');
+            return;
+        }
         if(action.directShot){
             const ticket=action.directShot;
             if(shot || os.sysOperation?.status==='processing'){
@@ -1473,7 +1477,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                 vision={!!os.apiConfig.visionApi?.enabled} onDismiss={()=>setShot(undefined)}
                 onChat={()=>{setShot(undefined);openPetChat(os,shot.id);}}
                 onShare={(image,signal)=>sharePetScreenshot(shot.id,{image},()=>shotContext.current,signal)}/>}
-            {!locked && selected && <div ref={menuRef}><PetCardMenu key={selected.id} state={state} char={selected} anchor={menuAnchor.current} target={menuTarget}
+            {!locked && selected && <div ref={menuRef}><PetCardMenu key={selected.id} state={state} char={characters.find(c=>c.id===selected.id) ?? selected} anchor={menuAnchor.current} target={menuTarget}
                 onClose={()=>setMenu('')} onRun={mode=>void run(selected,mode)} busy={busy}
                 onHide={()=>{
                     act(s=>{const pet=s.pets[selected.id];pet.peek=!pet.peek;});

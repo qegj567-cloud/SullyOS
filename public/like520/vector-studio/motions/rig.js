@@ -395,7 +395,9 @@ export function mountPuppet(host,model,flat){
     }
   }
   for(const [name] of attachments)excludeFromOutline(pieces[name]);
-  for(const k of ['armL','armR','legL','legR']){
+  const lowerBody=fig.querySelector('[data-special-body]');
+  if(lowerBody)group('legLp',[lowerBody]);
+  for(const k of lowerBody?['armL','armR']:['armL','armR','legL','legR']){
     const m=L[k],node=part(k),copy=node.cloneNode(true),arm=k.startsWith('arm');
     isolatePetIds(copy);
     const glass=node.dataset.glassLeg==='true';
@@ -493,7 +495,7 @@ export function mountPuppet(host,model,flat){
   // A straight leg uses one transform from hip to ankle. Draw its uncut
   // artwork once, preserving the sock opening, prints and the calf contour.
   // Restore the two clipped halves only for articulated poses.
-  const legs=['legL','legR'].map(k=>{
+  const legs=lowerBody?[]:['legL','legR'].map(k=>{
     const upper=[pieces[k+'1'],pieces[k+'j']];
     const lower=[pieces[k+'2'].firstElementChild];
     for(const [bone,panel] of sleeveLayers.get(k) || [])(bone==='2'?lower:upper).push(panel);
@@ -682,6 +684,14 @@ export function mountPuppet(host,model,flat){
     lm.knees=lerp(lm.legL.joint,lm.legR.joint,.5);
     lm.ground=[L.hip[0],L.ground];
     lm.feet=[(lm.legL.tip[0]+lm.legR.tip[0])/2,Math.max(lm.legL.tip[1],lm.legR.tip[1])];
+    // One continuous lower body. Follow the pose's waist-to-ground distance
+    // when landing or walking, without slicing it at either human knee.
+    if(lowerBody){
+      const waist=L.waist[1],height=Math.max(1,L.ground-waist);
+      const scale=clamp((lm.feet[1]-waist)/height,.68,1.2);
+      local.legLp=R0.translate(0,waist).scale(1,scale).translate(0,-waist);
+      lm.feet=[L.hip[0],waist+height*scale];
+    }
     const rt=p.root||{};
     let R=I().translate(rt.x||0,rt.y||0);
     if(p.plant && !p.footsteps)R=R.translate(0,L.ground-lm.feet[1]);
@@ -704,7 +714,7 @@ export function mountPuppet(host,model,flat){
   // 默认顺序：四肢整条都在躯干后面，皮肤自然融合不断缝。
   const defaultOrder=[
     ...planes.clothesBack,'headBack',...planes.clothesBackAccessory,
-    'legLp','legL1','legLj','legL2','legRp','legR1','legRj','legR2',
+    'legLp',...(lowerBody?[]:['legL1','legLj','legL2','legRp','legR1','legRj','legR2']),
     'armLp','armL1','armLj','armL2','armRp','armR1','armRj','armR2',
     'torso','neck','headSkin',...planes.clothes,'headFront',...planes.clothesFront,
   ];

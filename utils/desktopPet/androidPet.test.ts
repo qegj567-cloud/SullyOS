@@ -6,15 +6,17 @@ import type {CharacterProfile} from '../../types';
 import {AndroidPetControl} from '../../components/desktopPet/AndroidPetControl';
 import DesktopPetOverlay from '../../components/desktopPet/DesktopPetOverlay';
 import {
-    finishAndroidPetScreenshot, hasAndroidPet, listenAndroidPet, syncReleasedAndroidPets, startAndroidPet, stopAndroidPet, watchAndroidPet,
-    type AndroidPetStatus, watchPetGrips,
+    finishAndroidPetScreenshot, forgetPetScreenshotFolder, hasAndroidPet, listenAndroidPet, setAndroidPetScreenshots, syncReleasedAndroidPets, startAndroidPet, stopAndroidPet, watchAndroidPet,
+    type AndroidPetStatus, waitForAndroidPetLook, watchPetGrips,
 } from './androidPet';
 import {emptyPets} from './state';
+import {createSpaceStorage, isSharedSpaceKey, rawSpaceStorage, SESSION_SPACE_ID} from '../userSpaces';
+import {isCanaryDeviceStorageKey} from '../releaseChannel';
 
 const mocks=vi.hoisted(()=>({
-    plugin:{getStatus:vi.fn(), start:vi.fn(), stop:vi.fn(), requestPermission:vi.fn(), screenshots:vi.fn(), finishScreenshot:vi.fn(async()=>{}), update:vi.fn(), consumeMenu:vi.fn(),setPetGrips:vi.fn(async()=>{})},
+    plugin:{getStatus:vi.fn(), start:vi.fn(), changeLook:vi.fn(), stop:vi.fn(), requestPermission:vi.fn(), screenshots:vi.fn(), finishScreenshot:vi.fn(async()=>{}), update:vi.fn(), consumeMenu:vi.fn(),setPetGrips:vi.fn(async()=>{})},
     receive:undefined as undefined|((arg:{kind:string;ticket:string;petId:string})=>Promise<void>),
-    platform:vi.fn(), available:vi.fn(), render:vi.fn(), event:vi.fn(),
+    platform:vi.fn(), available:vi.fn(), render:vi.fn(), event:vi.fn(), restore:vi.fn(), sync:vi.fn(),
     os:vi.fn(), reader:vi.fn(), overlay:vi.fn(),
 }));
 vi.mock('../../context/OSContext',()=>({useOS:mocks.os}));
@@ -31,7 +33,7 @@ vi.mock('@capacitor/core',()=>({
     }}),
 }));
 vi.mock('./androidFrames',()=>({renderAndroidPetFrames:mocks.render, androidPetSizeDp:(_:unknown,px:number)=>Math.round(px*1.05)}));
-vi.mock('./actions',()=>({petEvent:mocks.event}));
+vi.mock('./actions',()=>({petEvent:mocks.event,recordLookSync:mocks.sync,recordScreenshotRestore:mocks.restore}));
 
 const char={id:'private-id',name:'测试伙伴',avatar:'private.png'} as CharacterProfile;
 let status:AndroidPetStatus;
@@ -44,6 +46,7 @@ beforeEach(()=>{
     status={supported:true,granted:true,activePetId:null};
     plugin.getStatus.mockImplementation(async()=>({...status}));
     plugin.update.mockImplementation(async()=>({...status}));
+    plugin.changeLook.mockImplementation(async()=>({...status}));
     plugin.consumeMenu.mockResolvedValue({open:false});
     plugin.requestPermission.mockImplementation(async()=>({...status}));
     plugin.start.mockImplementation(async({petId})=>status={...status,activePetId:petId});
@@ -275,6 +278,143 @@ it('放出前说明目录授权，放出后可以跳过，取消和失败不算�
     }
 });
 
+const folderKey='sullyos_canary_desktop_pet_screenshots_v1';
+const space=createSpaceStorage(rawSpaceStorage!,SESSION_SPACE_ID);
+it('只在首次选目录时记住随机标记，收回后放出自动恢复，暂停时也可以彻底关闭',async()=>{
+    status.persistentScreenshots=true;
+    plugin.screenshots.mockImplementation(async({enabled})=>{
+        status={...status,screenshots:enabled};
+        return {...status,folderSaved:enabled};
+    });
+    const host=document.createElement('div');
+    document.body.append(host);
+    const root=createRoot(host);
+    const click=async(text:string)=>act(async()=>{Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.includes(text))!.click();});
+    try {
+        await act(async()=>root.render(createElement(AndroidPetControl,{char,members:[char],size:94,loading:false})));
+        await click('放到手机桌面');
+        plugin.screenshots.mockResolvedValueOnce({...status,cancelled:true});
+        await click('选择截图文件夹');
+        expect(space.getItem(folderKey)).toBeNull();
+        await click('选择截图文件夹');
+        const scope=space.getItem(folderKey);
+        expect(scope).toMatch(/^[0-9a-f-]{36}$/);
+        const {petSnapshot,petHelpSnapshot}=await import('./snapshot');
+        const {DB}=await import('../db');
+        const get=vi.spyOn(DB,'getAsset').mockResolvedValue(null);
+        try{
+            const stats=await petSnapshot();
+            expect(stats).toMatchObject({桌宠记住截图提醒:'开'});
+            expect(JSON.stringify(stats)).not.toContain(scope);
+            expect(await petHelpSnapshot()).toMatchObject({截图后问我:'已开启，已记住'});
+        }finally{get.mockRestore();}
+        const first=status.activePetId;
+        expect(plugin.screenshots).toHaveBeenLastCalledWith({petId:first,enabled:true,scope});
+        await click('收回');
+        expect(host.textContent).toContain('已暂停');
+        await click('放到手机桌面');
+        expect(status.activePetId).not.toBe(first);
+        expect(plugin.screenshots).toHaveBeenLastCalledWith({petId:status.activePetId,enabled:true,scope,restore:true});
+        expect(host.textContent).not.toContain('暂时跳过');
+        expect(host.textContent).toContain('已开启');
+        expect(mocks.event.mock.calls.filter(([name])=>name==='开启截图提醒')).toHaveLength(1);
+        await click('收回');
+        await click('关闭提醒');
+        expect(plugin.screenshots).toHaveBeenLastCalledWith({petId:undefined,enabled:false,scope});
+        expect(space.getItem(folderKey)).toBeNull();
+        await click('放到手机桌面');
+        expect(plugin.screenshots).toHaveBeenCalledTimes(4);
+        expect(host.textContent).toContain('暂时跳过');
+    } finally {
+        act(()=>root.unmount());
+        host.remove();
+        space.removeItem(folderKey);
+        plugin.screenshots.mockReset();
+    }
+});
+
+it('删除另一个用户仅忘记那个用户的截图授权，不干扰正在陪伴的角色',async()=>{
+    const other=createSpaceStorage(rawSpaceStorage!,'u_delete');
+    const foreign=crypto.randomUUID(),mine=crypto.randomUUID();
+    other.setItem(folderKey,foreign);
+    try{
+        await startAndroidPet(char,82,()=>true);
+        space.setItem(folderKey,mine);
+        plugin.screenshots.mockResolvedValue(status);
+        await forgetPetScreenshotFolder('u_delete');
+        expect(plugin.screenshots).toHaveBeenCalledWith({scope:foreign,enabled:false,forgetOnly:true});
+        expect(plugin.stop).not.toHaveBeenCalled();
+        expect(space.getItem(folderKey)).toBe(mine);
+        await forgetPetScreenshotFolder(SESSION_SPACE_ID);
+        expect(plugin.stop).toHaveBeenCalledTimes(1);
+        expect(plugin.screenshots).toHaveBeenLastCalledWith({scope:mine,enabled:false,forgetOnly:true});
+    }finally{
+        space.removeItem(folderKey);other.removeItem(folderKey);plugin.screenshots.mockReset();
+    }
+});
+
+it('空间间不共享目录，自己的桌宠不恢复，已撤销的授权不再重试',async()=>{
+    expect(isCanaryDeviceStorageKey(folderKey)).toBe(true);
+    expect(isSharedSpaceKey(folderKey)).toBe(false);
+    const other=createSpaceStorage(rawSpaceStorage!,'u_other');
+    const scope=crypto.randomUUID();
+    status.persistentScreenshots=true;
+    other.setItem(folderKey,crypto.randomUUID());
+    try {
+        await startAndroidPet(char,82,()=>true);
+        await stopAndroidPet();
+        space.setItem(folderKey,scope);
+        const self={...char,id:'__desktop_pet_self__'};
+        syncReleasedAndroidPets([self.id]);
+        await startAndroidPet(self,82,()=>true);
+        await stopAndroidPet();
+        expect(plugin.screenshots).not.toHaveBeenCalled();
+        syncReleasedAndroidPets([char.id]);
+        plugin.screenshots.mockImplementationOnce(async()=>({...status,screenshots:false,folderMissing:true}));
+        expect((await startAndroidPet(char,82,()=>true))?.screenshots).toBe(false);
+        expect(plugin.screenshots).toHaveBeenLastCalledWith({petId:status.activePetId,enabled:true,scope,restore:true});
+        expect(space.getItem(folderKey)).toBeNull();
+        expect(other.getItem(folderKey)).toBeTruthy();
+        expect(mocks.restore.mock.calls).toEqual([['missing']]);
+        await stopAndroidPet();
+        await startAndroidPet(char,82,()=>true);
+        expect(plugin.screenshots).toHaveBeenCalledTimes(1);
+    } finally {
+        space.removeItem(folderKey);
+        other.removeItem(folderKey);
+        plugin.screenshots.mockReset();
+    }
+});
+
+it('提供方暂时不可用时保留设置，手动关闭或仅获一次授权时不自动恢复',async()=>{
+    status.persistentScreenshots=true;
+    const scope=crypto.randomUUID();
+    space.setItem(folderKey,scope);
+    try {
+        plugin.screenshots.mockRejectedValueOnce(Error('provider unavailable'));
+        await startAndroidPet(char,82,()=>true);
+        expect(status.activePetId).toBeTruthy();
+        expect(space.getItem(folderKey)).toBe(scope);
+        await stopAndroidPet();
+        plugin.screenshots.mockImplementationOnce(async()=>({...status,screenshots:true}));
+        await startAndroidPet(char,82,()=>true);
+        expect(status.screenshots).toBe(true);
+        expect(mocks.restore.mock.calls).toEqual([['bridge'],['restored']]);
+        plugin.screenshots.mockResolvedValueOnce({...status,screenshots:false});
+        await setAndroidPetScreenshots(status,false);
+        expect(space.getItem(folderKey)).toBeNull();
+        plugin.screenshots.mockResolvedValueOnce({...status,screenshots:true,folderSaved:false});
+        expect((await setAndroidPetScreenshots(status,true)).screenshots).toBe(true);
+        expect(space.getItem(folderKey)).toBeNull();
+        await stopAndroidPet();
+        await startAndroidPet(char,82,()=>true);
+        expect(plugin.screenshots).toHaveBeenCalledTimes(4);
+    } finally {
+        space.removeItem(folderKey);
+        plugin.screenshots.mockReset();
+    }
+});
+
 it('自己的桌宠只显示截图提醒适用范围，不弹目录引导',async()=>{
     const self={...char,id:'__desktop_pet_self__'};
     syncReleasedAndroidPets([self.id]);
@@ -324,6 +464,109 @@ it('按伙伴筛选语料，关闭碎碎念不带闲聊文本，修改大小、�
     expect(next).toMatchObject({petId:first.petId,scalePx:116,sizeDp:122,roamMode:'edge',lines:{observe:['云朵。']}});
     expect(next.frames).toBeUndefined();
     expect(JSON.stringify(next)).not.toMatch(/private|秘密|测试伙伴|script/);
+});
+
+function saveCostume(id:string,updatedAt:number){
+    const slot={project:{figure:{body:'02'}},updatedAt};
+    window.dispatchEvent(new CustomEvent('desktop-pet-costume',{detail:{id,slot}}));
+    return slot;
+}
+
+it.each([char.id,'__desktop_pet_self__'])('衣柜只刷新当前托管伙伴，沿用会话且不传身份和用户资料 %s',async id=>{
+    status.canChangeLook=true;
+    status.livePuppet=true;
+    const events=vi.fn(), off=listenAndroidPet(events);
+    syncReleasedAndroidPets([id]);
+    await startAndroidPet({...char,id},82,()=>true);
+    const petId=status.activePetId;
+    plugin.consumeMenu.mockResolvedValueOnce({open:true,tab:'closet'});
+    const cleanup=watchAndroidPet();
+    try {
+        await vi.waitFor(()=>expect(events).toHaveBeenCalledWith(id,{open:true,tab:'closet'}));
+        saveCostume('other',1);
+        const frames={idle:'still',lift:'lift'};
+        mocks.render.mockImplementationOnce(async(_char,_dense,_side,send)=>{send('safe-look');return frames;});
+        const slot=saveCostume(id,2);
+        expect(await waitForAndroidPetLook(id,slot)).toBe(true);
+        expect(mocks.sync.mock.calls).toEqual([['applied']]);
+        expect(plugin.changeLook).toHaveBeenCalledOnce();
+        expect(mocks.render).toHaveBeenCalledTimes(2);
+        expect(mocks.render.mock.calls[1][0].chibiStudio.vectorPet).toEqual(slot);
+        expect(plugin.changeLook.mock.calls[0][0]).toEqual({petId,look:'safe-look',sizeDp:86,scalePx:82,frames});
+        expect(plugin.start).toHaveBeenCalledOnce();
+        expect(plugin.stop).not.toHaveBeenCalled();
+    } finally {off();cleanup?.();}
+});
+
+it('连续保存合并为最新造型，旧合成结果不会覆盖桌宠',async()=>{
+    status.canChangeLook=true;
+    await startAndroidPet(char,82,()=>true);
+    const off=listenAndroidPet(vi.fn()), cleanup=watchAndroidPet();
+    try {
+        let finish!:()=>void;
+        mocks.render.mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve({idle:'stale'});}));
+        saveCostume(char.id,1);
+        await vi.waitFor(()=>expect(finish).toBeDefined());
+        saveCostume(char.id,2);
+        const latest=saveCostume(char.id,3);
+        finish();
+        expect(await waitForAndroidPetLook(char.id,latest)).toBe(true);
+        expect(mocks.sync.mock.calls).toEqual([['superseded'],['superseded'],['applied']]);
+        expect(plugin.changeLook).toHaveBeenCalledOnce();
+        expect(plugin.changeLook.mock.calls[0][0].frames).toEqual({idle:'png'});
+        expect(mocks.render).toHaveBeenCalledTimes(3);
+        expect(mocks.render.mock.calls[2][0].chibiStudio.vectorPet).toEqual(latest);
+    } finally {off();cleanup?.();}
+});
+
+it('衣柜已关闭也记录同步失败阶段，错误消息不进入统计',async()=>{
+    status.canChangeLook=true;
+    await startAndroidPet(char,82,()=>true);
+    const cleanup=watchAndroidPet();
+    try{
+        mocks.render.mockRejectedValueOnce(Error('private-png'));
+        expect(await waitForAndroidPetLook(char.id,saveCostume(char.id,1))).toBe(false);
+        plugin.changeLook.mockRejectedValueOnce(Error('private-uri'));
+        expect(await waitForAndroidPetLook(char.id,saveCostume(char.id,2))).toBe(false);
+        expect(mocks.sync.mock.calls).toEqual([['prepare'],['apply']]);
+    }finally{cleanup?.();}
+});
+
+it('旧包无法原地换装时提示重新放出，保留原窗口',async()=>{
+    await startAndroidPet(char,82,()=>true);
+    const events=vi.fn(), off=listenAndroidPet(events), cleanup=watchAndroidPet();
+    try {
+        const slot=saveCostume(char.id,1);
+        expect(await waitForAndroidPetLook(char.id,slot)).toBe(false);
+        expect(events).toHaveBeenCalledWith(char.id,{lookFailed:true});
+        expect(mocks.sync.mock.calls).toEqual([['unsupported']]);
+        expect(plugin.changeLook).not.toHaveBeenCalled();
+        expect(plugin.stop).not.toHaveBeenCalled();
+        expect(mocks.render).toHaveBeenCalledOnce();
+    } finally {off();cleanup?.();}
+});
+
+it('等待换装有上限，收回后迟到的结果不会重启悬浮服务',async()=>{
+    status.canChangeLook=true;
+    await startAndroidPet(char,82,()=>true);
+    const off=listenAndroidPet(vi.fn()), cleanup=watchAndroidPet();
+    try {
+        let finish!:()=>void;
+        mocks.render.mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve({idle:'late'});}));
+        const slot=saveCostume(char.id,1);
+        await vi.waitFor(()=>expect(finish).toBeDefined());
+        vi.useFakeTimers();
+        expect(await waitForAndroidPetLook('other',slot)).toBe(false);
+        const waiting=waitForAndroidPetLook(char.id,slot);
+        await vi.advanceTimersByTimeAsync(6000);
+        expect(await waiting).toBe(false);
+        await stopAndroidPet();
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mocks.sync.mock.calls).toEqual([['stale']]);
+        expect(plugin.changeLook).not.toHaveBeenCalled();
+        expect(plugin.start).toHaveBeenCalledOnce();
+    } finally {vi.useRealTimers();off();cleanup?.();}
 });
 
 it('返回前台只接收当前会话的长按菜单和桌宠尺寸',async()=>{

@@ -45,8 +45,9 @@ public class DesktopPetScreenshotsTest {
         Intent picker = DesktopPetScreenshots.picker();
         assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, picker.getAction());
         assertTrue(picker.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY, false));
-        assertEquals(0, picker.getFlags() & (Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION));
+        assertEquals(0, picker.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        assertNotEquals(0, picker.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        assertNotEquals(0, picker.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         assertTrue(DesktopPetScreenshots.validFolder(tree(DIRECTORY)));
         assertTrue(DesktopPetScreenshots.validFolder(tree("primary:DCIM/Screenshots")));
         assertTrue(DesktopPetScreenshots.validFolder(tree("primary:Pictures/截屏")));
@@ -58,6 +59,26 @@ public class DesktopPetScreenshotsTest {
                 DocumentsContract.buildTreeDocumentUri("other.provider", DIRECTORY)));
         assertFalse(DesktopPetScreenshots.validFolder(
                 DocumentsContract.buildDocumentUriUsingTree(tree(DIRECTORY), SHOT + "00.png")));
+    }
+
+    @Test public void savedFoldersRequireAnOptInPerSpaceAndAValidReadGrant() {
+        Context context = ins.getTargetContext();
+        android.content.SharedPreferences prefs = context.getSharedPreferences(
+                "desktop_pet_screenshot_folders", Context.MODE_PRIVATE);
+        String first = java.util.UUID.randomUUID().toString(), second = java.util.UUID.randomUUID().toString();
+        String folder = tree("b0b0-43f2:Pictures/Screenshots").toString();
+        try {
+            assertFalse(DesktopPetScreenshots.rememberFolder(context, first, tree("primary:Download")));
+            assertNull(DesktopPetScreenshots.savedFolder(context, "invalid"));
+            prefs.edit().putString(first, folder).putString(second, folder).apply();
+            DesktopPetScreenshots.forgetFolder(context, first);
+            assertFalse(prefs.contains(first));
+            assertTrue(prefs.contains(second));
+            assertNull(DesktopPetScreenshots.savedFolder(context, second));
+            assertFalse(prefs.contains(second));
+        } finally {
+            prefs.edit().remove(first).remove(second).apply();
+        }
     }
 
     @Test public void onePhotoUsesAnIsolatedPrivateTaskAndNoPersistentGrants() {

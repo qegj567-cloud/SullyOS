@@ -4,8 +4,9 @@ import {defaultStudioHair} from './hairPresets.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene} from './petScene.js';
 import {browColor,closeStickerEye,throughLid} from './eyes.js';
-import {wearGarments} from './personalCloset.js';
-import {figureParts,figureLayout,headPose,outfitFitsBody,wornStyles,newStudioFigure,switchProjectBody} from './figure.js';
+import {wearGarments,wearClosetRecord,validateClosetRecord,wardrobeThumbnail,saveClosetOutfit,
+  loadClosetIndex,readClosetEntry,filterClosetRows,updateClosetCategories} from './personalCloset.js';
+import {newStudioProject,readFigure,figureParts,figureLayout,garmentTemplate,headPose,outfitFitsBody,wornStyles,newStudioFigure,switchProjectBody,paintedBounds} from './figure.js';
 import {wearFeedback} from './wearFeedback.js';
 import {awaitHairTextures} from './hairTexture.js';
 
@@ -79,6 +80,41 @@ export async function listQuickVectorLooks(withPreviews=false,body='01'){
 }
 
 export {createSullyProject} from './sullyLook.js';
+
+// The shortcut only opens the signed-in space. Keep saved work on its original
+// artwork version and load garment slices (including textures) only on demand.
+export function petCloset(space,raw){
+  const base=raw && {...raw,figure:readFigure({body:'original',...raw.figure},{saved:true})};
+  if(base && !base.figure)throw Error('无法读取当前素体');
+  const body=base?.figure.body || '01';
+  async function resolve(row){
+    const record=await readClosetEntry(row,space);
+    const {figures}=await loadPetAssets({figure:record.figure});
+    return {figures,item:validateClosetRecord(record,figures)};
+  }
+  return {
+    body,
+    list:()=>loadClosetIndex(space),
+    filter:filterClosetRows,
+    organize:change=>updateClosetCategories(change,space),
+    save:(name,category)=>{
+      if(!base)throw Error('先换上一套穿搭再收藏吧');
+      return saveClosetOutfit(base.figure,name,space,category);
+    },
+    async preview(row){
+      const {figures,item}=await resolve(row);
+      const fits=outfitFitsBody(figures,item.figure.clothes,body,item.figure);
+      const target=fits?body:body==='original'?'01':'original';
+      return {src:wardrobeThumbnail(figures,item.figure,target).src,fits};
+    },
+    async tryOn(row){
+      const {figures,item}=await resolve(row);
+      const project=base || newStudioProject(figures,body);
+      const {figure}=wearClosetRecord(figures,project.figure,item);
+      return {...project,figure};
+    },
+  };
+}
 
 export async function seedQuickVectorProject(lookName, baseProject=null, options={},previewList){
   const shelf=previewShelves.get(previewList) || await wardrobe();
@@ -274,15 +310,14 @@ export async function renderPetPoses(raw,{size=256,units=544,bottomCut=244,dense
   const [context,{preparePortrait}]=await Promise.all([render(raw),import('./portrait.js')]);
   await preparePortrait(context.root);
   const model=motionModel(context);
-  const origin=(472-units)/2;
-  const view=[origin,origin,units,units].join(' ');
   if(!model){
-    context.root.setAttribute('viewBox',view);
+    const origin=(472-units)/2;
+    context.root.setAttribute('viewBox',[origin,origin,units,units].join(' '));
     return {idle:await portraitCanvas(context.root,size)};
   }
   // render() rebuilt this look through readSavedProject(..., false). Never
   // hand the service the input document, alternate bodies or a character.
-  if(onLook){
+  const sendLook=overlayFrame=>{
     // Discard shelf history and filenames. The player only needs the chosen
     // item from each shelf and the edits on the currently worn pieces.
     const {artwork,figure,...look}=context.project;
@@ -294,9 +329,9 @@ export async function renderPetPoses(raw,{size=256,units=544,bottomCut=244,dense
     const worn=new Set(Object.values(figure.clothes).flatMap(wornStyles));
     const edits=Object.fromEntries(Object.entries(figure.edits).filter(([key])=>
       !key.startsWith('cloth-') || worn.has(key.split(':')[0])));
-    onLook(JSON.stringify({...look,artwork:selected,figure:{...figure,edits}},
+    onLook(JSON.stringify({...look,overlayFrame,artwork:selected,figure:{...figure,edits}},
       (key,value)=>key==='name'?undefined:value));
-  }
+  };
   const [{mountPuppet},{poses,touch,resolve,tuckAtRail}]=await Promise.all([
     import('./motions/rig.js'),import('./motions/poses.js')
   ]);
@@ -306,8 +341,22 @@ export async function renderPetPoses(raw,{size=256,units=544,bottomCut=244,dense
   try{
     const shadow=host.attachShadow({mode:'closed'});
     const rig=mountPuppet(shadow,model,false);
-    rig.root.setAttribute('viewBox',view);
     const still={plant:true,eyes:'open',mouth:model.project.mouthStyle,restMouth:true};
+    // Only a silhouette above the usual bleed needs a taller board. Use
+    // one camera for all poses and the live WebView, including its 48-unit jump.
+    let top=(472-units)/2,overlayFrame;
+    if(context.root.viewBox.baseVal.y<top){
+      rig.apply({...still,shadow:false});
+      const box=paintedBounds(rig.root);
+      if(box && box.top<top){
+        top=Math.floor(box.top-48-8);
+        units=Math.max(units,Math.ceil(box.bottom+12-top));
+        overlayFrame={top,units};
+      }
+    }
+    if(onLook)sendLook(overlayFrame);
+    const origin=(472-units)/2,view=[origin,top,units,units].join(' ');
+    rig.root.setAttribute('viewBox',view);
     const sample=(id,t)=>poses.find(p=>p.id===id).at(t,rig.L);
     const lift=t=>{
       const frame=sample('lift',t);
@@ -425,6 +474,7 @@ export async function stickerLayers(raw) {
   await embedPortraitImages(body);
   const parts = new Map(figureParts(figureData,state).map(part => [part.id,part]));
   const layers = {};
+  let wearingSleepCap = false;
   const stage = new DOMMatrix().translate(6.04,13.58).scale(.8035,.8227)
     .multiply(headPose(figureData,state).inverse());
   const defs = [...body.children].filter(node=>node.localName==='defs');
@@ -451,6 +501,8 @@ export async function stickerLayers(raw) {
       }else{
         if(part.skinPart && part.skinPart!=='torso')continue;
         if(['sleeve','bag','shoe','sock','bottom'].includes(part.slot) && !part.headAttach)continue;
+        // Check painted instances, including copies. Removed parts can still be listed in clothes.
+        if(part.slot==='headwear' && garmentTemplate(figureData,part.garment,state)?.sleepCap===true)wearingSleepCap=true;
         const onHead=part.headAttach || ['headwear','face'].includes(part.slot);
         const plane=node.dataset.figurePlane,back=plane==='clothesBack';
         // Headwear between the scalp and bangs follows the head, before any hair spring.
@@ -494,6 +546,6 @@ export async function stickerLayers(raw) {
       layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project)?project.hairColor:browColor(project.hairColor)):'#554559');
   });
   const eyesOverHair=project.eyesOverHair===true;
-  return {sources,tone,eyesOverHair,browsOverHair:eyesOverHair && !figureData.previousHair,
+  return {sources,tone,wearingSleepCap,eyesOverHair,browsOverHair:eyesOverHair && !figureData.previousHair,
     eyeColors:pieceColors(layers.eyes,'iris'),browColors:pieceColors(layers.brows,'brow')};
 }

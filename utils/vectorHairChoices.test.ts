@@ -115,7 +115,7 @@ describe('造型室的分层发型',()=>{
     const fresh=newProject();
     fresh.figure.body='01';
     fresh.hairBase=false;
-    for(const [category,start,end] of [['fronthair',8,17],['earhair',6,18]] as const){
+    for(const [category,start,end] of [['fronthair',8,18],['earhair',6,18]] as const){
       for(let i=start;i<=end;i++){
         const id=category+'_'+String(i).padStart(2,'0');
         const shapes=read('pieces/'+id).shapes;
@@ -186,14 +186,15 @@ describe('造型室的分层发型',()=>{
     const {rollHair,tailType,availableHair}=await load('hairChoices');
     const selected={back1:'back1_cap2',back2:'back2_crop',tuft:'tuft_01',fronthair:'fronthair_01',earhair:'earhair_02'};
     const cards=styles.filter(item=>availableHair(item,true,null));
-    expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(8);
+    expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(9);
     expect(cards.filter(i=>i.categoryKey==='tuft')).toHaveLength(7);
-    // Force the tuft draw to succeed. Only the crown with built-in flicks skips it.
+    // Force the tuft draw to succeed. Crowns with built-in flicks skip it.
     const rollWith=(id:string)=>rollHair(selected,'all','fronthair',
       cards.filter(i=>i.categoryKey!=='back1' || i.id===id),()=>0);
     expect(rollWith('back1_cap1').tuft).toBeTruthy();
     const raised=rollWith('back1_cap8');
     expect(raised).toMatchObject({back1:'back1_cap8',tuft:null});
+    expect(rollWith('back1_cap9')).toMatchObject({back1:'back1_cap9',tuft:null});
     expect(rollHair(raised,'part','tuft',cards,()=>0).tuft).toBeTruthy();
     for(const mode of ['short','long','tied','all']){
       for(let n=0;n<50;n++){
@@ -222,7 +223,7 @@ describe('前后发搭配',()=>{
     const {hairPresets,hairPresetParts,hairPresetChoices}=await load('hairPresets');
     const {tailType,availableHair}=await load('hairChoices');
     const names=new Set(),fronts=new Set(),backs=new Set(),used=new Set<string>(),lengths=new Set();
-    expect(hairPresets).toHaveLength(36);
+    expect(hairPresets).toHaveLength(37);
     for(const preset of hairPresets){
       const {name,fronthair,earhair,back1,back2,tuft}=preset;
       const a=hairPresetParts(preset,'front'),b=hairPresetParts(preset,'back');
@@ -245,10 +246,10 @@ describe('前后发搭配',()=>{
       fronthair:'fronthair_14',earhair:'earhair_09',back1:'back1_cap1',back2:'back2_ribbon',tuft:'tuft_07',
     });
     expect(names.has('')).toBe(false);
-    expect(names.size).toBe(36);
-    expect(fronts.size).toBe(35);
-    expect(backs.size).toBe(36);
-    for(const [scope,count] of [['all',36],['front',35],['back',36]] as const){
+    expect(names.size).toBe(37);
+    expect(fronts.size).toBe(36);
+    expect(backs.size).toBe(37);
+    for(const [scope,count] of [['all',37],['front',36],['back',37]] as const){
       const choices=hairPresetChoices(scope);
       expect(choices).toHaveLength(count);
       expect(new Set(choices.map(({parts}:any)=>JSON.stringify(parts))).size).toBe(count);
@@ -261,6 +262,27 @@ describe('前后发搭配',()=>{
       const piece=read('pieces/'+id);
       expect(piece.shapes || piece).toEqual(catalog[id]);
     }
+  });
+
+  it('逐风刺发仅三片，前发底片最深、头顶居中、额发最浅，发顶不超出组合卡',async()=>{
+    const {hairPresets}=await load('hairPresets');
+    const {hairFill}=await load('geometry');
+    const {hairCardBox}=await load('hairPresetCard');
+    expect(hairPresets.find((p:any)=>p.name==='逐风刺发')).toMatchObject({
+      fronthair:'fronthair_18',earhair:null,back1:'back1_cap9',back2:null,tuft:null,
+    });
+    const [under,fringe]=catalog.fronthair_18,[cap]=catalog.back1_cap9;
+    expect([...catalog.fronthair_18,...catalog.back1_cap9]).toHaveLength(3);
+    const layers=(dye:string)=>[under,cap,fringe].map(part=>hairFill(null,'',part,dye,'flat'));
+    expect(layers('#aaaaaa')).toEqual(['#a0a0a0','#a5a5a5','#aaaaaa']);
+    expect(layers('#ffffff')).toEqual(['#f0f0f0','#f7f7f7','#ffffff']);
+    const {frostHairColor}=await load('mobileWorkbench');
+    expect(frostHairColor).toEqual(['霜白','#f5f6fa']);
+    expect(layers(frostHairColor[1])).toEqual(['#e6e7eb','#eeeff3','#f5f6fa']);
+    const top=cap.bounds[1]*(.982-12*241/159.9/215)+3.97+261*12*241/159.9/215;
+    const [,y,,height]=hairCardBox(329,top).split(' ').map(Number);
+    expect(y).toBeLessThan(top);
+    expect(y+height).toBeGreaterThan(329);
   });
 
   it.each(['01','02'])('素体 %s 整套试戴后仍用普通选款保存，重开可独立换前后发',async body=>{
@@ -374,6 +396,36 @@ describe('前后发搭配',()=>{
 
 describe('造型室全局 Roll',()=>{
   const figures=read('figureShapes');
+  it.each(['original','01','02'])('在 %s 按区域 Roll 只修改目标搭配，能独立保存还原',async body=>{
+    const {rollLook}=await load('lookChoices');
+    const {newProject,readProject}=await load('geometry');
+    const project=newProject();
+    project.figure.body=body;
+    project.selected.back1=body==='original'?'back1_01':'back1_cap1';
+    project.hiddenFeatures={mouth:true};
+    project.edits.eyes_01={'left-iris':{color:'#112233'}};
+    const before=structuredClone(project);
+    // Unrelated shelves are deliberately unavailable.
+    const hair=rollLook(project,null,styles,()=>.4,'hair');
+    expect(hair.hairColor).not.toBe(before.hairColor);
+    expect(hair.selected.fronthair).not.toBe(before.selected.fronthair);
+    expect(hair.selected.eyes).toBe(before.selected.eyes);
+    expect(hair).toEqual({...before,selected:hair.selected,hairColor:hair.hairColor});
+    const clothes=rollLook(project,figures,null,()=>.4,'clothes');
+    expect(clothes.figure.body).toBe(body);
+    expect(clothes.figure.clothes.coat).toBeTruthy();
+    expect(clothes).toEqual({...before,figure:clothes.figure});
+    const face=rollLook(project,null,null,()=>.4,'face');
+    expect(face.edits.eyes_01['left-iris'].color).not.toBe('#112233');
+    expect(face).toEqual({...before,edits:face.edits});
+    for(const next of [hair,clothes,face]){
+      const restored=readProject(JSON.parse(JSON.stringify(next)),catalog);
+      expect(restored.selected).toEqual(next.selected);
+      expect(restored.figure.clothes).toEqual(next.figure.clothes);
+      expect(restored.edits.eyes_01).toEqual(next.edits.eyes_01);
+    }
+    expect(project).toEqual(before);
+  });
   it.each(['original','01','02'])('为 %s 素体搭配发型、五官和衣服，保存后仍能还原',async body=>{
     const {rollLook}=await load('lookChoices');
     const {availableHair}=await load('hairChoices');

@@ -1804,7 +1804,7 @@
     position:relative;overflow:visible;clip-path:inset(calc(-1 * var(--canvas)) -100% 0)
 }
 /* Tall hair and hats can extend past the drawing canvas on screen. */
-.pet-actor svg[data-puppet],.pet-actor .pet-vector svg,.pet-tide-figure .pet-vector svg {overflow:visible}
+.pet-actor svg[data-puppet],.pet-figure .pet-vector svg {overflow:visible}
 
 /* Boutique stage: room controls sit outside the character hit area. */
 .pet-home {

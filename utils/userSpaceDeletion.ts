@@ -1,6 +1,6 @@
 import { DB, openSpaceDB } from './db';
 import { openCollaborationSpace } from '../features/collaboration/store';
-import { commitSpaceRows, readSpaceStore } from './userSpaceData';
+import { commitSpaceRows, readSpaceStore, forgetSpacePetFolder } from './userSpaceData';
 import { clearUserSpaceLocal, listUserSpaces, rawSpaceStorage, readSpaceLocal, saveUserSpaces, SESSION_SPACE_ID, SPACE_DELETIONS_KEY, userSpaceSessionLock } from './userSpaces';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { retireCloudCharacter } from './amsgCloudRetirement';
@@ -96,6 +96,7 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
         await commitSpaceRows(db, tables, true);
         await clearEmojiOriginals(id);
         await deleteSpaceSafetySnapshots(id);
+        await forgetSpacePetFolder(id);
         clearUserSpaceLocal(id);
         // Mirror first: a failed write leaves the catalog and journal available for retry.
         if (id !== 'default') await commitSpaceRows(await openSpaceDB('default'), { assets: [{ id: 'user_spaces_catalog_v1', data: JSON.stringify(remaining) }] });
