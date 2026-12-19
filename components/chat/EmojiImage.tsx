@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { hasEmojiCacheStorage, isRemoteEmoji, loadEmojiOriginal } from '../../utils/emojiOriginals';
 import { useBlobRefUrl } from '../../utils/blobRef';
+import { MessageImage } from './chatMedia';
 
 type Props = React.ImgHTMLAttributes<HTMLImageElement> & { value: string };
 const stickerPlaceholder = (stroke: string) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"><rect x="9" y="10" width="30" height="28" rx="6"/><circle cx="18" cy="19" r="2"/><path d="m11 32 8-8 5 5 5-7 9 11"/></g></svg>`);
@@ -43,15 +44,19 @@ function LocalImage({ value, ...props }: Props) {
     return <img src={source || (value ? pendingSticker : missingSticker)} {...props} />;
 }
 
-export default function EmojiImage(props: Props) {
+function EmojiImage({ inMessage, eager, ...props }: Props & { inMessage?: boolean; eager?: boolean }) {
     // 本地表情读不出来时同样换成占位，不留裂图。
-    const Image = isRemoteEmoji(props.value) && hasEmojiCacheStorage() ? RemoteImage : LocalImage;
-    return <Image key={props.value} {...props} onError={event => {
+    const onError: React.ReactEventHandler<HTMLImageElement> = event => {
         const img = event.currentTarget;
         if (img.getAttribute('src') !== missingSticker) {
             img.src = missingSticker;
             if (!img.alt) img.alt = '表情暂不可用';
         }
         props.onError?.(event);
-    }} />;
+    };
+    if (inMessage) return <MessageImage {...props} eager={eager} stickerPlaceholder={pendingSticker} onError={onError} />;
+    const Image = isRemoteEmoji(props.value) && hasEmojiCacheStorage() ? RemoteImage : LocalImage;
+    return <Image key={props.value} {...props} onError={onError} />;
 }
+
+export default React.memo(EmojiImage);

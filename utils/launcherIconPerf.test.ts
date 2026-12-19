@@ -333,3 +333,21 @@ it('Android 长按整理时移动副本且不加载 App，松手移除副本', a
     expect(openApp).not.toHaveBeenCalled();
     expect(stub.preload).not.toHaveBeenCalled();
 });
+
+it('触屏保留分页位置，只挂当前和相邻页，键盘遍历能进入全部页面', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    await render();
+    const pages = host.querySelector<HTMLElement>('.launcher-pages')!;
+    const content = () => Array.from(pages.children, page => !!page.querySelector('[data-launcher-item]'));
+    expect(pages.children.length).toBeGreaterThan(2);
+    expect(content().slice(0, 3)).toEqual([true, true, false]);
+    pages.scrollLeft = 640;
+    fire(pages, 'scroll');
+    expect(content().slice(0, 3)).toEqual([false, true, true]);
+    press(pages, 'Tab');
+    expect(content().every(Boolean)).toBe(true);
+    pages.scrollLeft = 0;
+    fire(pages, 'scroll');
+    width.mockRestore();
+});

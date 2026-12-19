@@ -101,20 +101,33 @@ export function portableCssImages(css: string): Promise<string> {
 }
 
 /** Each mounted consumer owns its URLs; late/cancelled loads must also dispose. */
-export async function resolveCssImageUrls(css: string, allowMissing = false): Promise<{css: string; dispose: () => void; replacements: ReadonlyMap<string, string>}> {
+type CssImageLoader = (key: string) => Promise<{url?: string; release: () => void}>;
+export async function resolveCssImageUrls(css: string, allowMissing = false, acquire?: CssImageLoader): Promise<{css: string; dispose: () => void; replacements: ReadonlyMap<string, string>}> {
     if (!css.includes('blobref:')) return {css, dispose: () => {}, replacements: new Map()};
-    const owned: string[] = [];
+    const releases: Array<() => void> = [];
     const replacements = new Map<string, string>();
-    const dispose = () => {for (const url of owned.splice(0)) URL.revokeObjectURL(url);};
+    const dispose = () => {for (const release of releases.splice(0)) release();};
     try {
         const resolved = await mapUrls(css, async value => {
             if (!value.startsWith('blobref:')) return value;
-            const blob = await getBlobForRef(value);
-            if (!blob) {
+            let url: string | undefined;
+            if (acquire) {
+                const lease = await acquire(value);
+                releases.push(lease.release);
+                url = lease.url;
+            } else {
+                const blob = await getBlobForRef(value);
+                if (blob) {
+                    const owned = URL.createObjectURL(blob);
+                    releases.push(() => URL.revokeObjectURL(owned));
+                    url = owned;
+                }
+            }
+            if (!url) {
                 if (allowMissing) {replacements.set(value, ''); return '';}
                 throw Error('部分图片素材已丢失，请重新上传');
             }
-            const url = URL.createObjectURL(blob); owned.push(url); replacements.set(value, url); return url;
+            replacements.set(value, url); return url;
         }, 4);
         return {css: resolved, dispose, replacements};
     } catch (error) {dispose(); throw error;}

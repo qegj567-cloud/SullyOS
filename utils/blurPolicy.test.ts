@@ -286,6 +286,8 @@ describe('外壳底层壁纸虚化层与时钟状态更新守卫', () => {
         expect(canHideShellBackdropWhenSettled(AppID.Music)).toBe(false);
 
         expect(canHideShellBackdropWhenSettled(AppID.Settings)).toBe(true);
+        expect(canHideShellBackdropWhenSettled(AppID.DesktopPet)).toBe(true);
+        expect(canHideShellBackdropWhenSettled(AppID.DesktopPet, { iosStandalone: true })).toBe(false);
         expect(canHideShellBackdropWhenSettled(AppID.Chat)).toBe(true);
         expect(canHideShellBackdropWhenSettled(AppID.GroupChat)).toBe(true);
 

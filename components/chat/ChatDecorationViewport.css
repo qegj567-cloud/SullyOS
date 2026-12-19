@@ -1,0 +1,29 @@
+/* While moving, pause only decoration surfaces. Row transitions, audio
+   controls, stickers, the input bar and the floating pet are independent. */
+.sully-chat-messages .sully-chat-message[data-chat-scrolling]:not(:focus-within)
+    :is(.sully-chat-avatar-wrap,.sully-chat-avatar-frame,.sully-chat-message-avatar-img,.sully-bubble-user,.sully-bubble-ai),
+.sully-chat-messages .sully-chat-message[data-chat-scrolling]:not(:focus-within)
+    :is(.sully-chat-avatar-wrap,.sully-chat-avatar-frame,.sully-bubble-user,.sully-bubble-ai)::before,
+.sully-chat-messages .sully-chat-message[data-chat-scrolling]:not(:focus-within)
+    :is(.sully-chat-avatar-wrap,.sully-chat-avatar-frame,.sully-bubble-user,.sully-bubble-ai)::after {
+    animation-play-state: paused !important;
+}
+
+/* Never clip the author's frames, force the final keyframe or restart an
+   animation. A focused control continues to work during keyboard navigation. */
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within),
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within) *,
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within)::before,
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within)::after,
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within) *::before,
+.sully-chat-messages .sully-chat-message[data-chat-distant="paused"]:not(:focus-within) *::after {
+    animation-play-state: paused !important;
+}
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within),
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within) *,
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within)::before,
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within)::after,
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within) *::before,
+.sully-chat-messages .sully-chat-message[data-chat-distant="waiting"]:not(:focus-within) *::after {
+    animation-name: none !important;
+}

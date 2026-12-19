@@ -3,13 +3,16 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
+import { useChatDraft, type ChatDraft } from '../hooks/useChatDraft';
 
 let root: Root;
 let container: HTMLDivElement;
 let options: Parameters<typeof useChatAutoReply>[0];
 let controls: ReturnType<typeof useChatAutoReply>;
+let draft: ChatDraft;
 function Harness() {
-    controls = useChatAutoReply(options);
+    draft = useChatDraft(options.conversationId);
+    controls = useChatAutoReply({ ...options, draft });
     return React.createElement('span', null, controls.seconds);
 }
 const render = (patch: Partial<typeof options> = {}) => {
@@ -37,6 +40,30 @@ afterEach(() => {
 });
 
 describe('two-second automatic reply', () => {
+    it('pauses on focus or a draft, including external draft updates, and waits two full seconds after either clears', () => {
+        act(() => controls.onInputFocusChange(true));
+        send();
+        advance(5000);
+        expect(controls.seconds).toBeNull();
+        act(() => draft.set('还没写完'));
+        act(() => controls.onInputFocusChange(false));
+        advance(5000);
+        expect(controls.seconds).toBeNull();
+        act(() => draft.set(' '));
+        advance(1500);
+        act(() => controls.onInputFocusChange(true));
+        advance(2500);
+        act(() => controls.onInputFocusChange(false));
+        advance(1500);
+        act(() => draft.set('别处更新的草稿'));
+        advance(2500);
+        act(() => draft.set(''));
+        advance(1999);
+        expect(options.onGenerate).not.toHaveBeenCalled();
+        advance(1);
+        expect(options.onGenerate).toHaveBeenCalledTimes(1);
+    });
+
     it('only generates after a successful new send and exactly two ready seconds', () => {
         advance(5000);
         expect(options.onGenerate).not.toHaveBeenCalled();

@@ -117,6 +117,42 @@ try{
     assert.equal(frame.motion,frame.action!=='idle');
     assert.deepEqual(frame.colors,frame.motion?['#964478']:['#964478','#ffffff']);
   }
+  // A :has() selector in chat can invalidate the page for each moved branch.
+  // Exercise a full lift, then go straight to the planted final pose.
+  const landingLayers=await page.evaluate(async()=>{
+    const {mountVectorPet,createSullyProject}=await import('/like520/vector-studio/petRuntime.js');
+    const results=[];
+    for(const body of ['01','02']){
+      const raw=createSullyProject();
+      raw.figure.body=body;
+      const host=document.createElement('div');
+      host.className='pet-at dragging';
+      document.body.append(host);
+      const player=await mountVectorPet(host,raw);
+      const observer=new MutationObserver(()=>{});
+      try{
+        player.play('lift');
+        const world=host.querySelector('[data-world]');
+        const arm=world.querySelector('[data-rig="armL1"]');
+        const lifted=world.querySelector('[data-sticker-grip]');
+        const mouth=world.querySelector('[data-mouth-style]');
+        const holding=!!lifted && arm.style.display==='none';
+        observer.observe(world,{childList:true});
+        host.classList.remove('dragging');
+        player.play('release');
+        player.play('idle');
+        const restored=arm.parentNode===world && arm.style.display==='' && lifted?.style.display==='none';
+        const changes=observer.takeRecords().length;
+        player.play('lift');
+        const active=world.querySelectorAll('[data-mouth-style]');
+        results.push({holding,restored,changes,sameMouth:active.length===1 && active[0]===mouth});
+      }finally{observer.disconnect();player.dispose();host.remove();}
+    }
+    return results;
+  });
+  for(const state of landingLayers){
+    assert.deepEqual(state,{holding:true,restored:true,changes:0,sameMouth:true});
+  }
   // A missing player and a failed first rig must both leave an interactive fallback.
   for(const blocked of [false,true]){
     const testPage=blocked?await fixture(true):page;

@@ -43,3 +43,47 @@ it('同游明信片只依赖两位旅伴的展示内容，其他角色和无关�
         expect(host.querySelector('button')?.textContent).toBe('翻面');
     }finally{act(()=>root.unmount());vi.unstubAllGlobals();}
 });
+
+vi.mock('../shareExport',()=>({shareOrDownloadBlob:vi.fn(async()=>'cancelled')}));
+vi.mock('./actions',()=>({petEvent:vi.fn()}));
+it('聊天明信片复用缩略图并从原稿导出，重绘与卸载会丢弃旧任务',async()=>{
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+    const host=document.createElement('div'),root=createRoot(host);
+    const tasks=new Map<number,()=>void>();
+    let index=0;
+    vi.stubGlobal('requestIdleCallback',(job:()=>void)=>{tasks.set(++index,job);return index;});
+    vi.stubGlobal('cancelIdleCallback',(id:number)=>tasks.delete(id));
+    const release=vi.fn();
+    vi.stubGlobal('URL',class extends URL {static createObjectURL=()=> 'blob:test';static revokeObjectURL=release;});
+    vi.stubGlobal('Image',class {async decode(){}});
+    const drawImage=vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>({drawImage}) as any);
+    vi.spyOn(HTMLCanvasElement.prototype,'toBlob').mockImplementation(callback=>callback(new Blob(['png'])));
+    const a:CharacterProfile={id:'a',name:'梨',avatar:'',description:'',systemPrompt:'',memories:[]};
+    const show=(t:number)=>act(async()=>{
+        root.render(createElement(PostcardView,{card:{s:0,c:['a'],t,v:0},characters:[a],notify:()=>{}}));
+    });
+    try{
+        await show(10);
+        const stale=tasks.get(index)!;
+        await show(11);
+        expect(tasks.size).toBe(1);
+        await act(async()=>{stale();tasks.get(index)!();});
+        expect(host.querySelector('canvas')?.width).toBe(560);
+        expect(host.querySelector('svg')).toBeNull();
+        expect(drawImage).toHaveBeenCalledTimes(1);
+        const [flip,save]=host.querySelectorAll('button');
+        await act(async()=>flip.click());
+        expect(host.querySelector('canvas')?.parentElement?.hidden).toBe(true);
+        await act(async()=>save.click());
+        expect(drawImage).toHaveBeenLastCalledWith(expect.anything(),0,0,1760,880);
+        expect(release).toHaveBeenCalledTimes(2);
+        await show(12);
+        expect(host.querySelector('canvas')).toBeNull();
+        expect(host.querySelector('svg')).not.toBeNull();
+    }finally{
+        act(()=>root.unmount());
+        vi.restoreAllMocks();vi.unstubAllGlobals();
+    }
+    expect(tasks.size).toBe(0);
+});

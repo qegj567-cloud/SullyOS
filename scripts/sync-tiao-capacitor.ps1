@@ -54,6 +54,8 @@ if ($LASTEXITCODE -ne 0) { throw "Android immersive mode sync failed with exit c
 if ($LASTEXITCODE -ne 0) { throw "System alarm native sync failed with exit code $LASTEXITCODE" }
 & node (Join-Path $PSScriptRoot 'sync-native-companion-video.mjs') $wrapperRoot
 if ($LASTEXITCODE -ne 0) { throw "Companion video native sync failed with exit code $LASTEXITCODE" }
+& node (Join-Path $PSScriptRoot 'sync-native-desktop-pet.mjs') $wrapperRoot
+if ($LASTEXITCODE -ne 0) { throw "Desktop pet native sync failed with exit code $LASTEXITCODE" }
 Push-Location $wrapperRoot
 try {
   & pnpm.cmd exec cap sync android

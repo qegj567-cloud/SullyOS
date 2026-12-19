@@ -143,6 +143,7 @@ export async function restoreBlobsFromZip(
     entries: BackupBlobIndexEntry[],
     restore: (token: string, blob: Blob) => Promise<void>,
     opts: {
+        restoreBatch?: (pictures: { id: string; blob: Blob }[]) => Promise<void>;
         onYield?: () => Promise<void>;
         onProgress?: (done: number, total: number, id: string) => void;
         onDamaged?: (entry: BackupBlobIndexEntry) => void;
@@ -161,7 +162,7 @@ export async function restoreBlobsFromZip(
     }
     for (let start = 0; start < entries.length;) {
         // Legacy adapters may have no ZIP directory sizes. Read those and large
-        // files alone. Only decoding overlaps; all database writes stay in order.
+        // files alone. A failed read always follows the ordered single-file path.
         let end = start;
         let byteTotal = 0;
         while (end < entries.length && end - start < 4) {
@@ -174,6 +175,27 @@ export async function restoreBlobsFromZip(
         if (end === start) end++;
         const batch = entries.slice(start, end);
         const reads = await Promise.allSettled(batch.map(read));
+        const asBlob = (bytes: Uint8Array, type: string) => {
+            const part = bytes.buffer instanceof ArrayBuffer
+                ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
+            return new Blob([part], { type: type || '' });
+        };
+        if (opts.restoreBatch && batch.length > 1 && reads.every((result, i) => result.status === 'fulfilled'
+            && result.value.byteLength === batch[i].size && ID_CHARSET.test(batch[i].id))) {
+            // Preserve normal single-entry validation and errors outside this fast path.
+            await opts.restoreBatch(reads.map((result, i) => {
+                if (result.status === 'rejected') throw result.reason;
+                return { id: batch[i].id, blob: asBlob(result.value, batch[i].type) };
+            }));
+            done += batch.length;
+            for (const entry of batch) {
+                handled++;
+                opts.onProgress?.(handled, entries.length, entry.id);
+            }
+            if (opts.onYield) await opts.onYield();
+            start = end;
+            continue;
+        }
         for (const [i, entry] of batch.entries()) {
             handled++;
             const result = reads[i];
@@ -189,11 +211,7 @@ export async function restoreBlobsFromZip(
                     '备份可能被截断，已中止导入。',
                 );
             }
-            // Blob snapshots the view. Only copy explicitly for a shared backing buffer.
-            const part = bytes.buffer instanceof ArrayBuffer
-                ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes.slice().buffer;
-            const blob = new Blob([part], { type: entry.type || '' });
-            await restore(DEFAULT_PREFIX + entry.id, blob);
+            await restore(DEFAULT_PREFIX + entry.id, asBlob(bytes, entry.type));
             done++;
             opts.onProgress?.(handled, entries.length, entry.id);
             if (opts.onYield) await opts.onYield();
@@ -216,19 +234,30 @@ const estimateBase64Bytes = (base64: string) => {
 // Called only for parsed JSON message pages. Blob references stay small on
 // restore; legacy assets/ paths can expand into much larger base64 strings.
 export function hasLegacyPicture(value: unknown): boolean {
-    if (typeof value === 'string') return value.startsWith('assets/');
-    if (!value || typeof value !== 'object') return false;
+    return legacyPictureBytes(value, () => undefined) > 0;
+}
+
+/** Upper bound for the UTF-16 data URLs added by hydration, including nested
+ * references. Unknown lengths must be isolated, even when repeated. */
+export function legacyPictureBytes(value: unknown, sizeOf: (path: string) => number | undefined): number {
+    const expanded = (path: string) => 64 + 8 * Math.ceil((sizeOf(path) ?? Infinity) / 3);
+    if (typeof value === 'string') return value.startsWith('assets/') ? expanded(value) : 0;
+    if (!value || typeof value !== 'object') return 0;
+    let bytes = 0;
     const pending: object[] = [value];
     while (pending.length) {
         const node = pending.pop()! as Record<string, unknown>;
         for (const key in node) {
             if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
             const item = node[key];
-            if (typeof item === 'string' && item.startsWith('assets/')) return true;
+            if (typeof item === 'string' && item.startsWith('assets/')) {
+                bytes += expanded(item);
+                if (!Number.isFinite(bytes)) return Infinity;
+            }
             if (item && typeof item === 'object') pending.push(item);
         }
     }
-    return false;
+    return bytes;
 }
 
 export function createRestoreImageCache() {
@@ -295,6 +324,36 @@ export async function restoreAssetFilesInPlace(
     }
 
     const fileCount = refsByFile.size;
+    // The same per-group budget as blobs/. Settle all reads, then run the
+    // damaged-picture guard in order so a lost file cannot become a skipped image.
+    type Picture = { filename: string; refs: Ref[]; file: NonNullable<ReturnType<typeof zip.file>> };
+    const group: Picture[] = [];
+    let bytes = 0;
+    async function flush() {
+        const reads = await Promise.allSettled(group.map(async ({ file }) => file.async('base64')));
+        for (const [i, { filename, refs }] of group.entries()) {
+            const result = reads[i];
+            const base64 = result.status === 'fulfilled' ? result.value
+                : await hooks.skipDamaged<string>(() => Promise.reject(result.reason));
+            if (base64 === null) {
+                console.warn(`Failed to restore asset: assets/${filename}`);
+                hooks.onDamaged?.(filename);
+            } else {
+                const ext = (filename.split('.').pop() || 'png').toLowerCase();
+                const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
+                    : ext === 'gif' ? 'image/gif'
+                    : ext === 'webp' ? 'image/webp'
+                    : 'image/png';
+                const dataUri = `data:${mime};base64,${base64}`;
+                hooks.cache?.put(filename, dataUri);
+                for (const ref of refs) ref.parent[ref.key] = dataUri;
+                hooks.onRestored?.(filename, estimateBase64Bytes(base64), fileCount);
+            }
+        }
+        bytes = 0;
+        group.length = 0;
+        if (hooks.onYield) await hooks.onYield();
+    }
     for (const [filename, refs] of refsByFile) {
         const cached = hooks.cache?.get(filename);
         if (cached !== undefined) {
@@ -302,26 +361,16 @@ export async function restoreAssetFilesInPlace(
             continue;
         }
         const fileInZip = zip.file(`assets/${filename}`);
+        const size = fileInZip?.uncompressedSize ?? Infinity;
+        if (group.length && bytes + size > 1024 * 1024) await flush();
         hooks.onFile?.(filename, fileInZip?.uncompressedSize || fileInZip?.compressedSize, fileCount);
         if (!fileInZip) {
             console.warn(`Missing asset in backup: assets/${filename}`);
             continue;
         }
-        const base64 = await hooks.skipDamaged(() => fileInZip.async('base64'));
-        if (base64 === null) {
-            console.warn(`Failed to restore asset: assets/${filename}`);
-            hooks.onDamaged?.(filename);
-        } else {
-            const ext = (filename.split('.').pop() || 'png').toLowerCase();
-            const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
-                : ext === 'gif' ? 'image/gif'
-                : ext === 'webp' ? 'image/webp'
-                : 'image/png';
-            const dataUri = `data:${mime};base64,${base64}`;
-            hooks.cache?.put(filename, dataUri);
-            for (const ref of refs) ref.parent[ref.key] = dataUri;
-            hooks.onRestored?.(filename, estimateBase64Bytes(base64), fileCount);
-        }
-        if (hooks.onYield) await hooks.onYield();
+        group.push({filename, refs, file: fileInZip});
+        bytes += size;
+        if (group.length === 4 || bytes >= 1024 * 1024) await flush();
     }
+    if (group.length) await flush();
 }

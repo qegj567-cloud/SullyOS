@@ -2,7 +2,7 @@
 import {act,createElement} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,expect,it,vi} from 'vitest';
-import {AppID,type APIConfig,type UserProfile} from '../../types';
+import {AppID,type APIConfig,type CharacterProfile,type UserProfile} from '../../types';
 import {DB} from '../db';
 import {PetObservationSettings} from '../../components/desktopPet/PetObservationSettings';
 import Stage from '../../components/desktopPet/DesktopPetStage';
@@ -95,6 +95,12 @@ it('自己单独出勤时仍可撤销旧授权，混合出勤时只列角色且�
         expect(state.observation).toMatchObject({mode:'interval',charId:'friend'});
     }finally{close();}
 });
+it.each([true,false])('屏幕摘要不重复注入时间或停留时长，聊天时间感知开关 %s',timeAwarenessEnabled=>{
+    const char={...os.characters[0],timeAwarenessEnabled} as CharacterProfile;
+    const summary=screenSummary(AppID.Chat,emptyPets(),[char],'小绿');
+    expect(summary).toContain('私聊对象 小绿');
+    expect(summary).not.toMatch(/设备时间|当地|深夜|停留约/);
+});
 it('无论手动或自动，自己的桌宠在读取屏幕、读取 API 配置、写入私聊之前就停止',async()=>{
     const state=myPet(),user=os.userProfile as UserProfile;
     const mine=selfPetCharacter(user);
@@ -102,7 +108,7 @@ it('无论手动或自动，自己的桌宠在读取屏幕、读取 API 配置�
     const asset=vi.spyOn(DB,'getAsset');
     const write=vi.spyOn(DB,'saveMessage');
     const draft=vi.spyOn(Storage.prototype,'setItem');
-    expect(screenSummary(AppID.Launcher,state,[mine],'',0)).toBeNull();
+    expect(screenSummary(AppID.Launcher,state,[mine],'')).toBeNull();
     for(const mode of ['text','image'] as const){
         await expect(capturePetView(mine.id,mode,AppID.Launcher,state,valid)).rejects.toThrow('停止分享');
     }

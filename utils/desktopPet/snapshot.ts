@@ -4,6 +4,7 @@ import {observationModes,parseObservation} from './observation';
 import {DB} from '../db';
 import {PET_STATE_KEY, PET_API_KEY, parsePetRecord, releasedPets} from './petRecord';
 import type {PetState} from './state';
+import {androidPetStatus,hasAndroidPet,hasSavedScreenshotFolder,remembersScreenshotFolder} from './androidPet';
 
 function appearance(s:PetState) {
     return {
@@ -26,6 +27,7 @@ export async function petSnapshot() {
     }
     return {
         ...appearance(s),
+        ...(hasAndroidPet()?{桌宠记住截图提醒:remembersScreenshotFolder()?'开':'关'}:{}),
         桌宠语料包: hasPack?'有':'无',
         桌宠借眼: observationModes[parseObservation(s.observation)?.mode??'manual'],
         桌宠启用: s.enabled ? '开' : '关',
@@ -38,8 +40,15 @@ export async function petHelpSnapshot() {
     const [raw, slot] = await Promise.all([DB.getAsset(PET_STATE_KEY), DB.getAsset(PET_API_KEY)]);
     const {parsePets,resolvePetScalePx,resolveRoamMode} = await import('./state');
     const s = resolveLocalObservation(parsePets(raw));
+    const mobile = hasAndroidPet() ? await androidPetStatus().then(status => ({
+        手机桌宠:status.supported ? status.activePetId ? (status.screenshots?'已开启，截图后询问':'已开启') : status.granted ? '未开启' : '待授权' : '不支持',
+        ...(status.persistentScreenshots?{截图后问我:status.screenshots
+            ? hasSavedScreenshotFolder(status)?'已开启，已记住':'本次已开启'
+            : hasSavedScreenshotFolder(status)?'已暂停，已记住':'未开启'}:{}),
+    })).catch(()=>({手机桌宠:'未能读取'})) : undefined;
     return {
         ...appearance(s),
+        ...mobile,
         桌宠语料包: Object.values(s.corpora||{}).some(pack=>Object.keys(pack).length)?'有':'无',
         桌宠借眼: s.active.length===1 && isSelfPet(s.active[0]) ? '仅自己出勤，无法借眼' : observationModes[s.observation?.mode??'manual'],
         桌宠启用: s.enabled ? '开' : '关',

@@ -12,17 +12,18 @@ export function frontHairCard(catalog,head,project,id){
 
 // Keep a fixed head size and centre within each length, including room
 // for the tallest tufts and the two wide locks of the longest tails.
-export function hairCardBox(bottom){
-  if(bottom<=390)return '10 8 456 392';
-  if(bottom<=478)return '10 8 456 480';
-  return '-29 8 534 696';
+export function hairCardBox(bottom,top=8){
+  // Reserve extra room only for locks rising above the normal card.
+  const y=top<8?Math.floor(top)-10:8;
+  const end=bottom<=390?400:bottom<=478?488:704;
+  return [end===704?-29:10,y,end===704?534:456,end-y].join(' ');
 }
 
 // Use the head registration box from headPose. Keep the reference face light
 // so every card can show the whole silhouette without building a pet scene.
 function hairCard(catalog,head,project,parts,prefix,edits,fringeDyes){
   const thumb=svg('svg',{'aria-hidden':'true'});
-  let bottom=329;
+  let top=8,bottom=329;
   const {body}=project.figure;
   function layer(id){
     if(!id)return;
@@ -41,7 +42,8 @@ function hairCard(catalog,head,project,parts,prefix,edits,fringeDyes){
       const local=change && pose(category,shape,change);
       const matrix=local?fit.multiply(local):fit;
       const [l,t,r,b]=shape.visualBounds || shape.bounds;
-      // SVG y' = bx + dy + f. Select the lowest corner after rotation or mirroring.
+      // SVG y' = bx + dy + f. Check both extremes after rotation or mirroring.
+      top=Math.min(top,matrix.b*(matrix.b<0?r:l)+matrix.d*(matrix.d<0?b:t)+matrix.f);
       bottom=Math.max(bottom,matrix.b*(matrix.b<0?l:r)+matrix.d*(matrix.d<0?t:b)+matrix.f);
       const target=local?svg('g',{transform:local.toString()}):group;
       if(local)group.append(target);
@@ -63,11 +65,12 @@ function hairCard(catalog,head,project,parts,prefix,edits,fringeDyes){
   layer(parts.tuft);
   const [l,t,r,b]=head.bounds;
   const face=svg('g',{transform:'translate(76 88) scale('+324/(r-l)+' '+241/(b-t)+') translate('+(-l)+' '+(-t)+')'});
-  face.append(earLayer(head),svg('path',{d:figurePath(head),fill:defaultStudioSkin,'fill-rule':'evenodd'}));
-  if(project.hairBase)face.append(hairBaseLayer('var(--hair-preview)'));
+  const headPath=figurePath(head);
+  face.append(earLayer(head),svg('path',{d:headPath,fill:defaultStudioSkin,'fill-rule':'evenodd'}));
+  if(project.hairBase)face.append(hairBaseLayer('var(--hair-preview)',headPath,prefix+'-'+parts.fronthair+'-hairline'));
   thumb.append(face);
   layer(parts.earhair);
   layer(parts.fronthair);
-  thumb.setAttribute('viewBox',hairCardBox(bottom));
+  thumb.setAttribute('viewBox',hairCardBox(bottom,top));
   return thumb;
 }

@@ -18,7 +18,7 @@ import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from './
 import GroupTopicDate from './GroupTopicDate';
 import type { ChatSendPhase } from '../../utils/chatSendProgress';
 import { createPortal } from 'react-dom';
-const PetChatCard=React.lazy(()=>import("../desktopPet/PetChatCard"));
+import PetChatCard from '../desktopPet/PetChatCard';
 import StickerDeliveryCard from '../desktopPet/StickerDeliveryCard';
 import { stickerCard } from '../../utils/desktopPet/stickerCard';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
@@ -33,7 +33,8 @@ import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
 import { formatChatTimeDivider, formatChatTimestamp } from '../../utils/chatMessageGrouping';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
-import { isImageValue, useBlobRefUrl } from '../../utils/blobRef';
+import { isImageValue } from '../../utils/blobRef';
+import { ChatTokenImg, useChatMediaUrl } from './chatMedia';
 import { buildReplySnapshotContent } from '../../utils/applyAssistantPostProcessing';
 import { stripLeakedSourceTags } from '../../utils/sanitize';
 import TokenImg from '../os/TokenImg';
@@ -831,7 +832,7 @@ const TransferCard: React.FC<{
                             </div>
 
                             {canResolve ? (
-                                <div className="flex gap-3 pt-2">
+                                <div className="sully-chat-transfer-detail-actions flex gap-3 pt-2">
                                     <button
                                         onClick={() => handleResolve('returned')}
                                         className="sully-chat-transfer-return flex-1 py-2.5 rounded-xl text-sm font-medium text-slate-500 bg-slate-100 active:scale-95 transition-transform"
@@ -1352,7 +1353,7 @@ const MessageItem = React.memo(({
     const styleConfig = isUser ? activeTheme.user : activeTheme.ai;
     // 气泡底纹画在 CSS background-image 上，拿不到 <img> 那层的自动解析，只能在顶层
     // 无条件解析一次（hook 不能进条件分支）。挂件/头像挂件走 TokenImg，各自组件内解析。
-    const bubbleBgUrl = useBlobRefUrl(styleConfig.backgroundImage);
+    const bubbleBgUrl = useChatMediaUrl(m.type === 'image' || m.type === 'emoji' ? undefined : styleConfig.backgroundImage);
     const [showVoiceText, setShowVoiceText] = useState(previewExpanded);
     const [showSarTruth, setShowSarTruth] = useState(false);
     const [openingCollaborationFile, setOpeningCollaborationFile] = useState(false);
@@ -1498,7 +1499,7 @@ const MessageItem = React.memo(({
                     className={`${visible ? 'sully-chat-avatar-wrap' : ''} ${hasCaption ? 'block' : ''} relative ${avatarSizeClass} z-0 ${turnAvatar ? 'sully-chat-turn-avatar' : 'sully-chat-message-avatar'}`}>
                     {visible && (
                         <>
-                            <TokenImg
+                            <ChatTokenImg
                                 value={src}
                                 style={isAnniversaryFrame(styleConfig.avatarDecoration) ? { borderRadius: "50%" } : undefined}
                                 className={`sully-chat-message-avatar-img w-full h-full ${avatarRadiusClass} object-cover shadow-sm ring-1 ring-black/5 relative z-0`}
@@ -1507,7 +1508,7 @@ const MessageItem = React.memo(({
                                 decoding="async"
                             />
                             {styleConfig.avatarDecoration && (
-                                <TokenImg
+                                <ChatTokenImg
                                     value={styleConfig.avatarDecoration}
                                     className="sully-chat-avatar-frame absolute pointer-events-none z-10 max-w-none"
                                     style={avatarDecorationImageStyle(styleConfig, avatarSizePx)}
@@ -1815,7 +1816,7 @@ const MessageItem = React.memo(({
         </div>
     ) : null;
     const senderNameAbovePsyche = !!(senderName && !isUser && isFirstInGroup && centerModules && thinkingChainNode);
-    const commonLayout = (content: React.ReactNode) => (
+    const commonLayout = (content: React.ReactNode, constrainWidth = false) => (
         <>
             {timeDividerNode}
             {/* 群聊：心象卡单独占一行时，发言人名跟到卡片上方，不然名字夹在卡片和气泡中间，看不出卡片是谁的 */}
@@ -1902,7 +1903,7 @@ const MessageItem = React.memo(({
                         <span className="sully-chat-message-sender text-[10px] text-slate-400 ml-1 mb-1">{senderName}</span>
                     )}
                     {!centerModules && thinkingChainNode}
-                    <div className={selectionMode ? 'pointer-events-none' : ''}>
+                    <div className={selectionMode ? 'pointer-events-none' : ''} style={constrainWidth ? { maxWidth: '100%' } : undefined}>
                         {<ChatCardSurface message={m}>{content}</ChatCardSurface>}
                     </div>
                     {/* 工具胶囊放在气泡列的正常文档流里，气泡下方的时间（absolute top-full）会自动排到它下面，两者不会叠在一起。 */}
@@ -3034,7 +3035,9 @@ const MessageItem = React.memo(({
         let scoreData: any = null;
         try { scoreData = m.metadata?.scoreCard || JSON.parse(m.content); } catch {}
 
-        if(scoreData?.type==='pet_postcard'||scoreData?.type==='pet_view_card')return commonLayout(<React.Suspense fallback="正在展开卡片…"><PetChatCard data={scoreData}/></React.Suspense>);
+        if (scoreData?.type === 'pet_postcard' || scoreData?.type === 'pet_view_card') {
+            return commonLayout(<PetChatCard data={scoreData} />, true);
+        }
         if (scoreData?.type === 'lifesim_reset_card') {
             return commonLayout(<LifeSimResetCardView card={scoreData} />);
         }
@@ -3319,7 +3322,7 @@ const MessageItem = React.memo(({
     if (m.type === 'emoji') {
         return commonLayout(
             m.content ? (
-                <EmojiImage value={m.content} className="sully-emoji-msg max-w-[var(--sully-emoji-size,96px)] max-h-[var(--sully-emoji-size,96px)] w-auto h-auto object-contain hover:scale-105 transition-transform drop-shadow-md active:scale-95" loading="lazy" decoding="async" />
+                <EmojiImage value={m.content} inMessage={!!onMediaLoad} eager={isLatestMessage} className="sully-emoji-msg max-w-[var(--sully-emoji-size,96px)] max-h-[var(--sully-emoji-size,96px)] w-auto h-auto object-contain hover:scale-105 transition-transform drop-shadow-md active:scale-95" loading={isLatestMessage ? 'eager' : 'lazy'} decoding="async" />
             ) : (
                 <div className="px-3 py-2 rounded-2xl bg-slate-100 text-slate-400 text-xs italic">[表情已丢失]</div>
             )
@@ -3332,6 +3335,7 @@ const MessageItem = React.memo(({
                 {m.content ? (
                     <ChatImage
                         value={m.content}
+                        inMessage={!!onMediaLoad}
                         selectionMode={selectionMode}
                         eager={isLatestMessage}
                         onLoad={() => onMediaLoad?.(m.id)}
@@ -3500,7 +3504,7 @@ const MessageItem = React.memo(({
 
             {/* Layer 2: Decoration Sticker (Custom Position) */}
             {styleConfig.decoration && (
-                <TokenImg
+                <ChatTokenImg
                     value={styleConfig.decoration}
                     className="absolute z-10 w-8 h-8 object-contain drop-shadow-sm pointer-events-none"
                     style={{

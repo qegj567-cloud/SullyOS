@@ -1,0 +1,28 @@
+.pet-screenshot {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(370px, calc(100% - 32px));
+    max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 40px);
+    padding: 20px;
+    border: 1px solid #f0d6de;
+    border-radius: 24px;
+    background: #fff9fb;
+    color: #442e3a;
+    color-scheme: light;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    box-shadow: 0 12px 56px #32111d33;
+}
+.pet-screenshot::backdrop {background: #23151e88}
+.pet-screenshot h2 {font-size: 17px; font-weight: 700; line-height: 1.4; margin: 0 0 14px}
+.pet-screenshot p {margin: 9px 0; font-size: 13px; color: #735562; line-height: 1.6}
+.pet-screenshot p[role="alert"] {color: #a62a48}
+.pet-screenshot p.pet-screenshot-reply {font-size: 16px; color: #442e3a; white-space: pre-wrap}
+.pet-screenshot img {display: block; width: 100%; height: min(40dvh, 390px); object-fit: contain; background: #f8edf1; border-radius: 12px}
+.pet-screenshot-actions {display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px}
+.pet-screenshot button {min-height: 44px; padding: 8px 10px; background: #fae8ef; color: #782f50; border-radius: 14px; font-size: 14px; font-weight: 600}
+.pet-screenshot button.pet-screenshot-pick {width: 100%; min-height: 98px; border: dashed 1px #cb81a1}
+.pet-screenshot button.pet-screenshot-allow {flex: 1; background: #ae3865; color: white}
+.pet-screenshot button:disabled {opacity: .55}

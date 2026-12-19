@@ -1,8 +1,50 @@
 import {expect,it,vi} from 'vitest';
-import {petEvent,recordPetPerformance,recordStudioAction} from './actions';
+import {petEvent,recordLookSync,recordScreenshotRestore,recordPetPerformance,recordStudioAction} from './actions';
 import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
+
+it('随行衣柜只记固定结果，不记录搜索词、衣服、分类名称或目录',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['打开随行衣柜','悬浮打开衣柜','衣柜读取失败','衣柜存整套','衣柜试穿成功','衣柜试穿失败','衣柜换装'] as const;
+    actions.forEach(action=>petEvent(action));
+    for(const key of ['add','assign','rename','delete','failed'])recordStudioAction('closet-'+key,'私人收藏');
+    petEvent('打开随行衣柜：私人名字' as never);
+    recordStudioAction('closet-search','私人搜索词');
+    recordStudioAction('closet-assign-content://文件夹');
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(
+        [...actions,'新建衣柜分类','移动衣柜收藏','重命名衣柜分类','删除衣柜分类','衣柜整理失败'].map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('恢复截图与更新悬浮造型只接收白名单结果，禁止传原生错误或伙伴令牌',()=>{
+    vi.mocked(trackEvent).mockClear();
+    for(const key of ['restored','missing','unavailable','bridge','stale'] as const)recordScreenshotRestore(key);
+    for(const key of ['applied','unsupported','prepare','apply','stale','superseded'] as const)recordLookSync(key);
+    for(const bad of ['content://私人截图','applied:私人名字',{petId:'私密令牌'},Error('原生错误')]){
+        recordScreenshotRestore(bad as never);recordLookSync(bad as never);
+    }
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['桌宠截图提醒恢复',{结果:'成功'}],
+        ...['授权失效','目录不可用','桥接异常'].map(原因=>['桌宠截图提醒恢复',{结果:'失败',原因}]),
+        ['桌宠截图提醒恢复',{结果:'已跳过',原因:'会话已变更'}],
+        ['悬浮换装同步',{结果:'成功'}],
+        ...['旧包不支持','造型准备','原生更新'].map(原因=>['悬浮换装同步',{结果:'失败',原因}]),
+        ...['会话已变更','已被新造型替代'].map(原因=>['悬浮换装同步',{结果:'已跳过',原因}]),
+    ]);
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('手机桌宠只接受交互结果，不带权限详情、图片、位置或伙伴标识',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['打开悬浮授权','悬浮窗未授权','放到手机桌面','收回手机桌宠','悬浮状态失败','打开悬浮授权失败','放到手机桌面失败','收回手机桌宠失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('放到手机桌面：私人名字' as never);
+    petEvent('收回手机桌宠：id' as never);
+    petEvent('放到手机桌面失败：data:image/png;base64,xx' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
 
 it('收回与头像换宠仅上报固定动作，不传出勤位、伙伴身份和错误原文',()=>{
     vi.mocked(trackEvent).mockClear();
@@ -11,6 +53,19 @@ it('收回与头像换宠仅上报固定动作，不传出勤位、伙伴身份�
     petEvent('收回桌宠：自己' as never);
     petEvent('头像换宠：2号位' as never);
     petEvent('阵容写入失败：私人内容' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('桌面养成与截图提醒只记固定动作，拒绝截图内容、目录、回执及伙伴身份',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['桌面养成失败','开启截图提醒','关闭截图提醒','截图提醒失败','桌面截图确认','桌面截图拒绝'] as const;
+    actions.forEach(action=>petEvent(action,'gif'));
+    petEvent('桌面养成失败：私人错误' as never);
+    petEvent('开启截图提醒：content://目录/截图.png' as never);
+    petEvent('桌面截图确认：data:image/png;base64,xx' as never);
+    petEvent('桌面截图拒绝：私人角色' as never);
+    petEvent({动作:'截图提醒失败',ticket:'临时回执',petId:'私人角色'} as never);
     expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
     vi.mocked(trackEvent).mockClear();
 });

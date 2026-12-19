@@ -1,0 +1,108 @@
+.pet-postcard-reader {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: max(10px,env(safe-area-inset-top)) 0 max(12px,env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    overflow: hidden;
+    overscroll-behavior: contain;
+    color: #f8f6f1;
+    /* Full-screen artwork viewer keeps the light postcard distinct from the chat theme. */
+    background: rgb(19 20 29 / 93%);
+    border: 0;
+    font: 14px/1.5 system-ui, sans-serif;
+    color-scheme: dark;
+}
+.pet-postcard-reader[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pet-postcard-reader::backdrop { background: transparent; }
+.pet-postcard-reader button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.pet-postcard-reader button:active { opacity: .7; }
+.pet-postcard-reader button:disabled { opacity: .5; }
+.pet-postcard-reader button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.pet-postcard-reader > header, .pet-postcard-reader > footer {
+    display: flex;
+    align-items: center;
+    max-width: 880px;
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+.pet-postcard-reader > header { justify-content: space-between; padding: 0 12px 0 21px; letter-spacing: .07em; }
+.pet-postcard-reader > footer { justify-content: center; gap: 24px; }
+.pet-postcard-reader > footer button { padding-inline: 12px; }
+.pet-reader-stage {
+    display: flex;
+    container-type: size;
+    padding: 10px env(safe-area-inset-right) 10px env(safe-area-inset-left);
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+}
+.pet-reader-stage > * { flex: none; margin: auto; }
+.pet-postcard-reader .pet-reader-picture {
+    width: 100%;
+    /* Fit the whole front between the controls, even in landscape. */
+    width: min(100%, 1100px, 200cqh);
+    aspect-ratio: 2 / 1;
+    cursor: zoom-in;
+}
+.pet-reader-picture img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.pet-postcard-reader .pet-reader-picture[aria-pressed="true"] {
+    width: min(1760px, 240vw);
+    cursor: zoom-out;
+}
+.pet-reader-letter {
+    box-sizing: border-box;
+    width: min(calc(100% - 28px), 460px);
+    padding: 26px clamp(20px, 6vw, 36px);
+    border-radius: 5px;
+    background: #fcfaf4;
+    color: #39362f;
+    overflow-wrap: anywhere;
+    font: 16px/1.85 "Songti SC", "Noto Serif CJK SC", serif;
+}
+.pet-reader-postmark { color: #467065; letter-spacing: .09em; font: 11px/1.5 system-ui,sans-serif; }
+.pet-reader-letter h2 { font-size: 21px; font-weight: 500; line-height: 1.45; margin: 5px 0 10px; }
+.pet-reader-letter p { margin: 0; }
+.pet-reader-letter .pet-reader-intro { color: #696457; font-size: 14px; }
+.pet-reader-letter .pet-reader-note { margin-top: 22px; white-space: pre-wrap; }
+.pet-reader-signature { text-align: right; margin: 18px 0; }
+.pet-reader-signature time { display: block; font: 12px/1.6 system-ui, sans-serif; color: #75695c; }
+.pet-reader-letter .pet-reader-souvenir { padding-top: 12px; border-top: 1px dashed #d1c7b8; color: #406b5e; font-size: 13px; }
+
+/* On a phone already held sideways, leave the height to the card. */
+@media (orientation: landscape) and (max-height: 540px) {
+    .pet-postcard-reader[open] {
+        grid-template-columns: 60px minmax(0, 1fr) 60px;
+        grid-template-rows: minmax(0, 1fr);
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .pet-reader-stage { padding: 8px 0; min-width: 0; }
+    .pet-postcard-reader > header { justify-content: center; align-items: flex-start; padding: 6px 0 0; }
+    .pet-postcard-reader > header span { display: none; }
+    .pet-postcard-reader > footer,
+    .pet-postcard-reader > footer button { flex-direction: column; }
+    .pet-postcard-reader > footer button { padding: 0; gap: 4px; font-size: 12px; }
+}

@@ -273,6 +273,30 @@
 .pet-tide-segments button {flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;font-size:14px;border-radius:13px}
 .pet-tide-segments [data-on="true"] {background:var(--tide-paper);color:var(--tide-accent);font-weight:700}
 .pet-tide-sheet .pet-look-hint {margin:0 3px 16px;color:var(--tide-muted);font-size:12px;line-height:1.5}
+.pet-tide-sheet .pet-phone-action {gap:10px;white-space:nowrap}
+.pet-tide-sheet .pet-phone-action>span {min-width:0;color:var(--tide-accent)}
+.pet-tide-sheet .pet-phone-action>span>b {color:var(--tide-muted);min-width:0}
+.pet-tide-sheet .pet-phone-shots {
+    margin:0 0 13px;padding:12px 14px 13px;border-radius:15px;
+    background:var(--tide-soft);font-size:13px;line-height:1.55;overflow-wrap:anywhere
+}
+.pet-phone-heading,.pet-phone-options {display:flex;align-items:center;gap:7px}
+.pet-phone-heading {color:var(--tide-accent);font-size:14px}
+.pet-phone-heading span {margin-left:auto;font-size:12px}
+.pet-phone-shots p {margin:5px 0 0;color:var(--tide-muted);font-size:12px}
+.pet-phone-shots b,.pet-phone-shots .pet-phone-notice {font-weight:600;color:var(--tide-ink)}
+.pet-phone-prompt {display:block;font-size:14px;margin-top:8px}
+.pet-phone-options {margin:10px 0 7px;flex-wrap:wrap}
+.pet-phone-options button {
+    min-height:44px;min-width:0;flex:1 0 auto;padding:6px 12px;border:0;border-radius:11px;
+    font-size:13px;color:var(--tide-ink);background:none
+}
+.pet-phone-options button:first-child {background:var(--tide-paper);color:var(--tide-accent);font-weight:600}
+.pet-phone-shots[data-prompt="true"] .pet-phone-options button:first-child {
+    background:var(--tide-accent);color:var(--tide-ticket-ink)
+}
+.pet-phone-options button:focus-visible {outline:2px solid var(--tide-accent);outline-offset:2px}
+.pet-phone-options button:active {opacity:.8}
 .pet-tide-sheet .pet-theme-dots {gap:20px;padding:0 10px}
 .pet-tide-sheet .pet-switch:checked {background:#6076c3}
 .pet-tide-sheet .pet-theme-dot {border-color:var(--tide-paper)!important;box-shadow:0 0 0 1px var(--tide-soft)}

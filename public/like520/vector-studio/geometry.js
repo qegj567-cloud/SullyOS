@@ -118,6 +118,8 @@ export function hairPath(shape,fill){
 const hairStops=[.13,.08,.04,.015,0];
 const hairStrength=(shape,edit)=>(edit.gradientStrength ?? (edit.legacyLook?25:shape.gradientStrength ?? defaultGradientStrength))/25;
 function hairTone(shape,color,edit){
+  // Layered locks share the normal tip gradient, with a small offset on the dye.
+  if(shape.dyeShade)color=blendHair(color,0,shape.dyeShade);
   // Older triangle pieces have no shade metadata. A highlight on a recessed
   // root fades towards the dye, never towards white like an exposed lock.
   if(edit.legacyLook && shape.shade)color=blendHair(color,0,shape.shade);
@@ -330,6 +332,9 @@ export function setHiddenFeatures(project,hidden){
 // v18 revised the face. v19 changes hair proportions, bangs and capes.
 // Only the editor upgrades a working copy to the latest artwork.
 const projectVersion=19;
+// Reserved IDs. Only these withdrawn slots may disappear on restore. Other
+// missing sources must still stop the import rather than lose a user's work.
+const withdrawnHair=new Set(['fronthair_18','back1_cap9']);
 export const usesPreviousHair=data=>data?.version<19;
 export const isLegacyLook=data=>data?.version<18;
 // Both the enabled and disabled states mark a work saved with the new
@@ -353,7 +358,7 @@ export function readSavedProject(data,catalog,includeBodies=true){
 }
 
 export function newProject() {
-  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, hairBase:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:true, hairShineStyle:'band', mouthStyle:'mouth_01', mouth:{...defaultMouth}, nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
+  return { format:'sully-vector-studio', version:projectVersion, hideFace:false, eyesOverHair:true, rearHairLight:true, hairBase:true, figure:{body:'original',symmetry:true,clothes:{},edits:{}}, hairColor:'#aaaaaa',hairPieceColors:false,hairOutlines:{},groupOutlines:{}, outlineStyles:{}, hairHighlights:false, hairShineStyle:'band', mouthStyle:'mouth_01', mouth:{...defaultMouth}, nose:{...defaultNose}, hairGradient:defaultHairGradient, selected:{
     fronthair:'fronthair_01', earhair:'earhair_01', back1:'back1_01', back2:null, eyes:'eyes_01', skin:'skin_01',
   }, edits:{} };
 }
@@ -408,7 +413,8 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
     if(!project.groupOutlines.hair && isHair(cat) && data.hairOutlines?.[cat]===true)project.hairOutlines[cat]=true;
     // Older saves have no tuft slot. Preserve the absence on a wardrobe-only save.
     if ((cat==='skin' || cat==='tuft') && data.selected[cat]===undefined) continue;
-    const id = data.selected[cat];
+    const saved = data.selected[cat];
+    const id = withdrawnHair.has(saved) && saved.startsWith(cat+'_') ? null : saved;
     if (id !== null && !(Object.hasOwn(catalog, id) && id.startsWith(cat+'_'))) throw Error('作品中的部件不存在');
     // Lash and pupil sources are individual layers, not whole eye frames.
     if(cat==='eyes' && /^eyes_(?:upper|lower|iris)/.test(id))throw Error('请选择完整的眼睛底稿');
@@ -422,6 +428,12 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
     for (const {key} of slots) {
       const saved = data.edits?.[id]?.[key];
       if (!saved) continue;
+      if(hair && withdrawnHair.has(saved.source)){
+        // An overlay has no base of its own. A replaced lock would otherwise
+        // silently turn back into the base lock with someone else's edits.
+        if(!isExtra(key))(project.edits[id] ??= {})[key]={visible:false};
+        continue;
+      }
       const edit = {};
       if(hair && key!==hairGroup && typeof saved.contourSymmetry==='boolean')edit.contourSymmetry=saved.contourSymmetry;
       const nodes=saved.contourNodes;

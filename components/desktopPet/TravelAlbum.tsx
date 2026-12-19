@@ -3,7 +3,7 @@ import {CaretDown,CaretRight,EnvelopeSimple,StarFour,Gift,PaperPlaneTilt} from '
 import type {CharacterProfile} from '../../types';
 import {travelSheet} from '../../utils/desktopPet/branchStops';
 import {LANDMARKS} from '../../utils/desktopPet/islands';
-import {travelIntro} from '../../utils/desktopPet/travelIntro';
+import {postcardMessage} from '../../utils/desktopPet/postcardMessage';
 import type {LetterPart} from '../../utils/desktopPet/returnNote';
 import {travelLetter} from '../../utils/desktopPet/travelLetter';
 import {postcardNote,cardKey,removePostcard,type Card} from '../../utils/desktopPet/raising';
@@ -36,14 +36,8 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
    if(!target||!card||sending.current)return;
    sending.current=true;
    try{
-     const spot=LANDMARKS[card.s],note=postcardNote(card);
      const names=card.c.map(id=>isSelfPet(id)?'我':os.characters.find(c=>c.id===id)?.name||'旅伴');
-     const recipe={...card};
-     delete recipe.arrival;
-     delete recipe.pendingNote;
-     delete recipe.story;
-     if(!note)delete recipe.note;
-     await savePetCard(target.id,'user',{type:'pet_postcard',title:spot.name,text:travelIntro[spot.id]+' · '+names.join('、')+'的桌宠'+(note?'寄语「'+note+'」':'寄来的风景明信片')+' · 特产 '+spot.souvenir,recipe});
+     await savePetCard(target.id,'user',postcardMessage(card,names));
      petEvent('分享明信片');
      openPetChat(os,target.id);
    }catch{os.addToast('明信片发送失败','error');}finally{sending.current=false;}

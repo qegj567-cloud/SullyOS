@@ -1,6 +1,7 @@
 import {showCloset} from './closetPage.js';
+import {visibleClothes} from './specialBody.js';
 import {isLegwearPart} from './glassLeg.js';
-import {drawFigure,figureParts,garmentShelf,garmentTemplate,outfitFitsBody,readFigure,wornCombinations,wornStyles} from './figure.js';
+import {drawFigure,figureParts,garmentShelf,garmentTemplate,outfitFitsBody,readFigure,withoutWithdrawnClothes,wornCombinations,wornStyles} from './figure.js';
 import {svg} from './geometry.js';
 import {shareFigureImages} from './partImages.js';
 
@@ -11,20 +12,23 @@ let space;
 try{space=localStorage.getItem('sully_active_user_space_v1') || 'default';}catch{}
 // Embedded editors belong to the opening tab, even after a different tab switches users.
 export function pinClosetSpace(id){space=id;}
-function runStore(mode,operation){
+function runStore(mode,operation,spaceId=space){
   return new Promise((resolve,reject)=>{
-    if(!/^(default|u_[\w-]+)$/.test(space) || JSON.parse(localStorage.getItem('sully_space_deletions_v1') || '{}')[space]){
+    if(!/^(default|u_[\w-]+)$/.test(spaceId) || JSON.parse(localStorage.getItem('sully_space_deletions_v1') || '{}')[spaceId]){
       throw new Error('当前用户空间不可用');
     }
-    const request=indexedDB.open(space==='default'?'AetherOS_Data':'AetherOS_Data__'+space);
+    const request=indexedDB.open(spaceId==='default'?'AetherOS_Data':'AetherOS_Data__'+spaceId);
     request.onupgradeneeded=()=>request.result.createObjectStore('assets',{keyPath:'id'});
     request.onerror=()=>reject(request.error);
     request.onsuccess=()=>{
       const db=request.result;
       try{
-        const tx=db.transaction('assets',mode),result=operation(tx.objectStore('assets'));
+        const tx=db.transaction('assets',mode);
+        let problem;
+        const fail=error=>{problem=error;tx.abort();};
+        const result=operation(tx.objectStore('assets'),fail);
         tx.oncomplete=()=>{db.close();resolve(result?.result);};
-        tx.onabort=()=>{db.close();reject(tx.error || new Error('衣柜读写中断'));};
+        tx.onabort=()=>{db.close();reject(problem || tx.error || new Error('衣柜读写中断'));};
       }catch(error){db.close();reject(error);}
     };
   });
@@ -55,12 +59,12 @@ export function garmentSnapshot(state,clothes){
 }
 // Use only live slots. Edits and trims can also describe catalog items that
 // were taken off earlier. A supplied slot replaces its entire stack, in order.
-export function outfitClothes(current,incoming){
+export function outfitClothes(current,incoming,specialBody){
   const clothes={...current};
   for(const id of wornStyles(incoming.coat)){
     // The full dress and the cuttable bodysuit occupy more than the coat slot.
     const base=id.split('-copy-')[0];
-    if(base==='cloth-160' || base==='cloth-185')delete clothes.bottom;
+    if(!specialBody && (base==='cloth-160' || base==='cloth-185'))delete clothes.bottom;
     if(base==='cloth-185')delete clothes.sleeve;
   }
   for(const [slot,value] of Object.entries(incoming)){
@@ -69,7 +73,33 @@ export function outfitClothes(current,incoming){
   }
   return clothes;
 }
+// Record the actual instances supplied by a complete outfit. A separate
+// accessory, even a copy of the same design, does not belong to that outfit.
+const pairedSlots=['collar','bow','sleeve','sock'];
+const pairedPieces=clothes=>pairedSlots.flatMap(slot=>wornStyles(clothes[slot]));
+function outgoingDetails(state){
+  const clothes=visibleClothes(state);
+  const linked=new Set((state.combinations || []).flatMap(group=>
+    group.source==='set-coat-details'||group.source==='set-outfit-details'?group.members:[]));
+  // Older sailor outfits predate these groups. Match the whole uniform, never
+  // a standalone sailor collar or a bow that happens to use the same drawing.
+  if(wornStyles(clothes.coat).includes('cloth-25') && wornStyles(clothes.sleeve).includes('cloth-27')
+      && wornStyles(clothes.collar).includes('cloth-26') && !linked.has('cloth-26')){
+    for(const id of ['cloth-26','cloth-27'])linked.add(id);
+    const bow=wornStyles(clothes.bow)[0],sock=wornStyles(clothes.sock)[0];
+    if(['cloth-12','cloth-13','cloth-191'].includes(bow))linked.add(bow);
+    if(['cloth-19','cloth-20','cloth-66'].includes(sock))linked.add(sock);
+  }
+  return new Set(pairedPieces(clothes).filter(id=>linked.has(id)));
+}
 export function wearGarments(state,saved,kind){
+  if(state.specialBody){
+    const visible=visibleClothes(state,saved.clothes);
+    if(!Object.keys(visible).length)throw new Error('请先切回普通双腿，再试穿下装、鞋袜或腿部材质。');
+    // Filter the snapshot too. A hidden garment may have the same ID as
+    // the saved look and must keep its own dyes, textures and attached trims.
+    if(Object.keys(visible).length!==Object.keys(saved.clothes).length)saved=garmentSnapshot(saved,visible);
+  }
   const ids=owners(saved.clothes),first=[...ids][0];
   const slot=Object.keys(saved.clothes)[0];
   const remap=new Map(),replaced=kind==='outfit'?ids:new Set();
@@ -91,18 +121,19 @@ export function wearGarments(state,saved,kind){
     clothes={...state.clothes,[slot]:worn.length?[...worn,selected]:selected};
   }
   if(kind==='outfit'){
-    // Some jacket panels use neck anchors. Retire only the linked instances
-    // when the next outfit supplies a top, leaving independent accessories.
-    if(state.combinations?.length && wornStyles(saved.clothes.coat).length){
-      const linked=new Set(state.combinations.flatMap(group=>group.source==='set-coat-details'?group.members:[]));
-      const details=[...wornStyles(state.clothes.collar),...wornStyles(state.clothes.bow)].filter(id=>linked.has(id));
-      if(details.length)state=removeWorn(state,new Set(details));
+    const replacesTop=wornStyles(saved.clothes.coat).length>0;
+    if(replacesTop){
+      const details=outgoingDetails(state);
+      if(details.size)state=removeWorn(state,details);
     }
-    clothes=outfitClothes(state.clothes,saved.clothes);
+    clothes=outfitClothes(state.clothes,saved.clothes,state.specialBody);
     // A replacement can reuse a catalog id, but must not inherit membership
     // in the old set. Keep the other worn members grouped as before.
-    const combinations=state.combinations || saved.combinations ? [
+    const paired=replacesTop?pairedPieces(saved.clothes):[];
+    const combinations=state.combinations || saved.combinations || paired.length ? [
       ...(saved.combinations || []),
+      // wornCombinations gives explicit groups priority over implicit pairs.
+      ...(paired.length?[{source:'set-outfit-details',members:paired}]:[]),
       ...(state.combinations || []).map(group=>({...group,members:group.members.filter(id=>!ids.has(id))})),
     ]:undefined;
     state=withWornClothes({...state,combinations},clothes);
@@ -161,10 +192,14 @@ export function setShelf(data,outfit){
 }
 export function wearCombination(data,state,outfit,previous,activeId,stack){
   const targetShelf=setShelf(data,outfit);
-  const pieces=outfit.figure.clothes,presetEdits=outfit.figure.edits || {};
+  const pieces=visibleClothes(state,outfit.figure.clothes),presetEdits=outfit.figure.edits || {};
+  if(!Object.keys(pieces).length)return {figure:state};
   const drop=new Set();
   if(!stack){
-    if(previous)previous.members.forEach(id=>drop.add(id));
+    if(previous){
+      const allowed=owners(visibleClothes(state));
+      for(const id of previous.members)if(allowed.has(id))drop.add(id);
+    }
     else for(const slot of Object.keys(pieces)){
       const candidates=wornStyles(state.clothes[slot]).filter(id=>garmentShelf(garmentTemplate(data,id))===targetShelf);
       const id=candidates.includes(activeId)?activeId:candidates.at(-1);
@@ -191,6 +226,109 @@ export function wearCombination(data,state,outfit,previous,activeId,stack){
   }
   return {figure:{...figure,combinations:[...figure.combinations,{source:outfit.source,members}]},id:members[0]};
 }
+// Keep private organization separate from garment data. Moving an item never
+// rewrites its drawing, textures or single-item sharing file.
+const groupKey='vector_closet_groups_v1';
+const recordId=/^[\da-f-]{36}$/;
+const invalidCategory=()=>Error('分类名称须为 1 到 24 个字');
+function categoryName(value){
+  if(typeof value!=='string'||!value.trim()||value.trim().length>24||/[\u0000-\u001f]/.test(value))throw invalidCategory();
+  return value.trim();
+}
+function readGroups(store,fail,use){
+  const read=store.get(groupKey);
+  read.onsuccess=()=>{
+    try{
+      const groups=read.result?JSON.parse(read.result.data):{version:1,categories:[],assignments:{}};
+      const {categories,assignments}=groups;
+      if(groups.version!==1 || !Array.isArray(categories) || categories.some(name=>categoryName(name)!==name)
+        || !assignments || typeof assignments!=='object' || Array.isArray(assignments))throw Error('衣柜分类数据不完整');
+      use(groups);
+    }catch(error){fail(error);}
+  };
+}
+function writeGroups(store,groups){
+  store.put({id:groupKey,data:JSON.stringify(groups)});
+}
+function rowId(key){
+  const id=key?.slice(records.length);
+  if(!key?.startsWith(records) || !recordId.test(id))throw Error('无效的衣柜收藏');
+  return id;
+}
+function changeGroup(store,fail,{action,name,newName,id}){
+  readGroups(store,fail,groups=>{
+    const {categories,assignments}=groups;
+    const label=action==='assign' && name===''?'':categoryName(name);
+    const index=categories.indexOf(label);
+    if(action==='add'){
+      if(index!==-1)throw Error('已有这个分类');
+      categories.push(label);
+    }else if(label && index<0)throw Error('分类已变更，请重新打开衣柜');
+    else if(action==='delete' || action==='rename'){
+      const next=action==='rename'?categoryName(newName):'';
+      if(next && next!==label && categories.includes(next))throw Error('已有这个分类');
+      if(next)categories[index]=next;else categories.splice(index,1);
+      for(const [key,current] of Object.entries(assignments)){
+        if(current!==label)continue;
+        if(next)assignments[key]=next;else delete assignments[key];
+      }
+    }else if(action!=='assign')throw Error('未知衣柜操作');
+    if(action==='assign' || (action==='add' && id)){
+      const key=rowId(id);
+      const check=store.getKey(id);
+      check.onsuccess=()=>{
+        if(check.result===undefined){fail(Error('这件收藏已删除'));return;}
+        if(label)assignments[key]=label;else delete assignments[key];
+        writeGroups(store,groups);
+      };
+    }else writeGroups(store,groups);
+  });
+}
+async function loadGroups(){
+  let data;
+  await runStore('readonly',(store,fail)=>readGroups(store,fail,value=>{data=value;}));
+  return data;
+}
+export async function updateClosetCategories(change,spaceId){
+  await runStore('readwrite',(store,fail)=>changeGroup(store,fail,change),spaceId);
+}
+// Scan just this user's saved records. Pet shortcuts get a lightweight list;
+// only the editor already loaded with the full catalog needs the raw drawings.
+async function closetIndex(spaceId,editor){
+  const rows=[];
+  let categories;
+  await runStore('readonly',(store,fail)=>{
+    readGroups(store,fail,groups=>{
+      categories=groups.categories;
+      const valid=new Set(categories);
+      const read=store.openCursor(range(records));
+      read.onsuccess=()=>{
+        const cursor=read.result;
+        if(!cursor)return;
+        try{
+          const {id,data}=cursor.value,record=JSON.parse(data);
+          const group=groups.assignments[rowId(id)],category=valid.has(group)?group:'';
+          const {name,kind}=record;
+          if(typeof name!=='string' || !['item','outfit'].includes(kind) || !record.figure?.clothes)throw Error('衣柜收藏数据不完整');
+          // Filter the in-memory list only. Keep the original bytes for
+          // change detection and the user's own saved record untouched.
+          record.figure.clothes=withoutWithdrawnClothes(record.figure.clothes);
+          const row={id,name,kind,slots:Object.keys(record.figure.clothes),category};
+          if(!row.slots.length){cursor.continue();return;}
+          rows.push(editor?{...row,data,record,key:rowId(id)}:row);
+          cursor.continue();
+        }catch(error){fail(error);}
+      };
+    });
+  },spaceId);
+  return {rows,categories};
+}
+export function loadClosetIndex(spaceId){return closetIndex(spaceId,false);}
+export function filterClosetRows(rows,{query='',kind,category}={}){
+  const term=query.trim().toLowerCase();
+  return rows.filter(row=>(!kind || row.kind===kind) && (category===undefined || row.category===category) &&
+    (!term || [row.name,row.category,row.kind==='outfit'?'整套':'单件',row.shelfLabel].some(label=>label?.toLowerCase().includes(term))));
+}
 function addRecord(store,id,record){
   const copy=structuredClone(record);
   for(const [key,edit] of Object.entries(copy.figure.edits)){
@@ -200,66 +338,127 @@ function addRecord(store,id,record){
   }
   store.add({id:records+id,data:JSON.stringify(copy)});
 }
-async function storeRecord(record){
+// The pet shortcut already has a live figure. Preserve only clothing that
+// belongs to the current outfit, just like the editor's "存整套" action.
+export async function saveClosetOutfit(figure,name,spaceId,category=''){
+  const clothes=visibleClothes(figure);
+  if(!owners(clothes).size)throw Error('先穿上衣服再收藏吧');
+  if(typeof name!=='string' || !name.trim())throw Error('给这套收藏起个名字吧');
+  return storeRecord({version:1,kind:'outfit',name:name.trim().slice(0,60),figure:garmentSnapshot(figure,clothes)},category,spaceId);
+}
+async function storeRecord(record,category,spaceId){
   const id=crypto.randomUUID();
-  await runStore('readwrite',store=>addRecord(store,id,record));
+  await runStore('readwrite',(store,fail)=>{
+    addRecord(store,id,record);
+    if(category)changeGroup(store,fail,{action:'assign',id:records+id,name:category});
+  },spaceId);
   return records+id;
 }
-// Visit one saved look and its textures at a time in a single consistent snapshot.
+// Only the exact saved row owns this texture prefix. No need to decode its
+// pictures (even an incomplete text-only restore can be removed).
+export async function deleteClosetRecord(row){
+  const id=rowId(row.id);
+  if(typeof row.data!=='string')throw Error('无效的衣柜收藏');
+  const current=await runStore('readwrite',(store,fail)=>{
+    const read=store.get(row.id);
+    read.onsuccess=()=>{
+      if(read.result?.data!==row.data)return;
+      store.delete(row.id);
+      store.delete(range(pictures+id+'_'));
+      readGroups(store,fail,groups=>{
+        if(Object.hasOwn(groups.assignments,id)){
+          delete groups.assignments[id];
+          writeGroups(store,groups);
+        }
+      });
+    };
+    return read;
+  });
+  if(current?.data!==row.data)throw Error('收藏已变更，请重新打开衣柜。');
+}
+function restorePictures(store,id,record,done,fail){
+  const {imageParts=[],...value}=record;
+  let index=0;
+  function next(){
+    if(index===imageParts.length){done(value);return;}
+    const key=imageParts[index++],request=store.get(pictures+id+'_'+key);
+    request.onsuccess=()=>{
+      try{
+        if(!request.result?.data)throw Error('衣柜缺少贴图，请先恢复对应的媒体备份');
+        value.figure.edits[key].texture=request.result.data;
+        next();
+      }catch(error){fail(error);}
+    };
+  }
+  next();
+}
+export async function readClosetEntry(row,spaceId){
+  const id=rowId(row.id);
+  let value;
+  await runStore('readonly',(store,fail)=>{
+    const request=store.get(row.id);
+    request.onsuccess=()=>{
+      try{
+        if(!request.result || (row.data!==undefined && row.data!==request.result.data))throw Error('收藏已变更，请重新打开衣柜。');
+        restorePictures(store,id,JSON.parse(request.result.data),record=>{value=record;},fail);
+      }catch(error){fail(error);}
+    };
+  },spaceId);
+  return value;
+}
+// Visit saved categories and one look at a time in the same transaction.
 export async function visitCloset(visit){
-  let problem;
-  try{
-    await runStore('readonly',store=>{
+  let categories;
+  await runStore('readonly',(store,fail)=>{
+    readGroups(store,fail,groups=>{
+      categories=groups.categories;
+      const valid=new Set(categories);
       const cursor=store.openCursor(range(records));
       cursor.onsuccess=()=>{
         const row=cursor.result;
         if(!row)return;
-        const fail=error=>{problem=error;store.transaction.abort();};
         try{
-          const id=row.key.slice(records.length),record=JSON.parse(row.value.data);
-          const {imageParts=[],...value}=record;
-          let index=0;
-          function next(){
-            if(index===imageParts.length){visit(id,value);row.continue();return;}
-            const key=imageParts[index++],request=store.get(pictures+id+'_'+key);
-            request.onsuccess=()=>{
-              try{
-                if(!request.result?.data)throw Error('衣柜缺少贴图，请先恢复对应的媒体备份');
-                value.figure.edits[key].texture=request.result.data;
-                next();
-              }catch(error){fail(error);}
-            };
-          }
-          next();
+          const id=rowId(row.key),category=groups.assignments[id];
+          restorePictures(store,id,JSON.parse(row.value.data),value=>{
+            visit(id,value,valid.has(category)?category:undefined);row.continue();
+          },fail);
         }catch(error){fail(error);}
       };
     });
-  }catch(error){throw problem || error;}
+  });
+  return categories;
 }
-// Save all additions atomically. Reimporting a bundle never overwrites local items.
-export async function mergeCloset(entries){
+// Merge only new records and group names. Existing rows keep their local filing.
+export async function mergeCloset(entries,categories=[]){
   let added=0;
-  if(entries.length)await runStore('readwrite',store=>{
-    for(const {id,record} of entries){
-      const query=store.getKey(records+id);
-      query.onsuccess=()=>{
-        if(query.result!==undefined)return;
-        addRecord(store,id,record);
-        added++;
-      };
-    }
+  if(!entries.length && !categories.length)return 0;
+  await runStore('readwrite',(store,fail)=>{
+    readGroups(store,fail,groups=>{
+      const names=new Set(groups.categories);
+      for(const name of categories)names.add(categoryName(name));
+      let pending=entries.length,changed=names.size!==groups.categories.length;
+      groups.categories=[...names];
+      function finish(){
+        if(!pending && changed)writeGroups(store,groups);
+      }
+      for(const {id,record,category} of entries){
+        if(!recordId.test(id) || (category!==undefined && !names.has(category)))throw Error('造型包的衣柜分类无效');
+        const query=store.getKey(records+id);
+        query.onsuccess=()=>{
+          try{
+            if(query.result===undefined){
+              addRecord(store,id,record);
+              if(category){groups.assignments[id]=category;changed=true;}
+              added++;
+            }
+            pending--;finish();
+          }catch(error){fail(error);}
+        };
+      }
+      finish();
+    });
   });
   return added;
-}
-async function withPictures(row){
-  const id=row.id.slice(records.length),prefix=pictures+id+'_',record=JSON.parse(row.data);
-  const images=await runStore('readonly',store=>store.getAll(range(prefix)));
-  for(const image of images){
-    const edit=record.figure.edits[image.id.slice(prefix.length)];
-    if(edit)edit.texture=image.data;
-  }
-  delete record.imageParts;
-  return record;
 }
 // Category imports try on just one item. Whole outfits go through the
 // collection so the user can preview them before replacing a full look.
@@ -285,13 +484,17 @@ export async function readGarmentStyle(file,data){
   return item;
 }
 export function wearClosetRecord(data,state,item){
-  if(!outfitFitsBody(data,item.figure.clothes,state.body,item.figure))throw new Error('请先换到这件衣服对应的素体');
+  if(!outfitFitsBody(data,visibleClothes(state,item.figure.clothes),state.body,item.figure))throw new Error('请先换到这件衣服对应的素体');
   return wearGarments(state,item.figure,item.kind);
 }
-export function validateClosetRecord(record,data){
+export function validateClosetRecord(record,data,{skipWithdrawn=false}={}){
   if(record?.version!==1 || !['item','outfit'].includes(record.kind) || typeof record.name!=='string' || !record.name.trim())throw new Error('请选择从我的衣柜导出的素材');
   const clean=readFigure({...record.figure,body:'01'},{saved:true});
   const entries=Object.entries(clean.clothes);
+  if(!entries.length && record.figure?.clothes && Object.keys(record.figure.clothes).length && !Object.keys(withoutWithdrawnClothes(record.figure.clothes)).length){
+    if(skipWithdrawn)return null;
+    throw new Error('这件收藏中的内置衣物已下架');
+  }
   if(!entries.length || (record.kind==='item' && owners(clean.clothes).size!==1) || entries.some(([slot,ids])=>wornStyles(ids).some(id=>garmentTemplate(data,id,clean)?.slot!==slot)))throw new Error('无法识别衣服款式');
   return {version:1,name:record.name.trim().slice(0,60),kind:record.kind,figure:garmentSnapshot(clean,clean.clothes)};
 }
@@ -339,19 +542,19 @@ export function wardrobeThumbnail(data,figure,body,savePreview=false){
   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(drawing));
   return image;
 }
-export function openCloset({data,get,activeId,onWear,saveOutfit=false}){
+export function openCloset({data,get,activeId,onWear,requestClosetDeletion,saveOutfit=false}){
   showCloset({
-    data,get,activeId,saveOutfit,
-    list:()=>runStore('readonly',store=>store.getAll(range(records))),
-    save:record=>storeRecord(validateClosetRecord(record,data)),
+    data,get,activeId,saveOutfit,requestClosetDeletion,remove:deleteClosetRecord,
+    list:()=>closetIndex(space,true),filter:filterClosetRows,organize:updateClosetCategories,loadGroups,
+    save:(record,category)=>storeRecord(validateClosetRecord(record,data),category),
     snapshot:clothes=>garmentSnapshot(get(),clothes),
     preview:(figure,body,savePreview)=>{
       // Older rows can be previewed directly from the closet before import.
       const source=figure.clothes.headwear && !figure.headwearVersion
         ? readFigure({...figure,body},{saved:true}) : figure;
-      return wardrobeThumbnail(data,source,body,savePreview);
+      return wardrobeThumbnail(data,{...source,specialBody:get().specialBody},body,savePreview);
     },
-    load:withPictures,
+    load:readClosetEntry,
     wear:record=>{
       const {figure,id}=wearClosetRecord(data,get(),validateClosetRecord(record,data));
       onWear(figure,id);

@@ -28,9 +28,15 @@
     <section class="workspace" aria-label="形象预览">
       <div class="canvas-tools">
         <div class="history"><button id="undo" aria-label="撤销" title="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3 8l4 4M4 8h7a5 5 0 0 1 0 10"/></svg><span>撤销</span></button><button id="redo" aria-label="重做" title="重做" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 4 4 4-4 4m3-4h-7a5 5 0 0 0 0 10"/></svg><span>重做</span></button><button id="reset" aria-label="还原初始">还原<span class="full-label">初始</span></button></div>
-        <button id="rollLook" type="button" aria-label="全局 Roll" title="随机搭配发型、发色、五官和穿搭">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><g fill="currentColor"><circle cx="6" cy="6" r="1.45"/><circle cx="14" cy="6" r="1.45"/><circle cx="10" cy="10" r="1.45"/><circle cx="6" cy="14" r="1.45"/><circle cx="14" cy="14" r="1.45"/></g></svg>Roll
-        </button>
+        <div id="rollPicker">
+          <button id="rollLook" type="button" aria-label="Roll 随机搭配" aria-controls="rollOptions" aria-expanded="false" title="选择随机搭配的范围">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><g fill="currentColor"><circle cx="6" cy="6" r="1.45"/><circle cx="14" cy="6" r="1.45"/><circle cx="10" cy="10" r="1.45"/><circle cx="6" cy="14" r="1.45"/><circle cx="14" cy="14" r="1.45"/></g></svg>Roll
+          </button>
+          <div id="rollOptions" role="group" aria-label="随机搭配范围" hidden>
+            <button id="rollCurrent" type="button"></button>
+            <button id="rollAll" type="button" title="随机换发型、主发色、五官和穿搭">全部</button>
+          </div>
+        </div>
         <div id="hairPairTools" role="group" aria-label="发片对称" hidden>
           <button id="mirrorCopy" type="button" title="沿角色中轴复制选中的发片并绑定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16" stroke-dasharray="2 2"/><path d="M7 5 2 15h5zM13 5l5 10h-5z"/></svg>镜像复制</button>
           <button id="hairMirror" type="button" aria-label="画布左右对称" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 7 3-3a4.2 4.2 0 0 1 6 6l-3 3M7 7l-3 3a4.2 4.2 0 0 0 6 6l3-3m-6 0 6-6"/></svg><span>绑定左右</span></button>

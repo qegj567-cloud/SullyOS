@@ -1,3 +1,4 @@
+import type { ImportProgress } from '../utils/backupImportProgress';
 import { createContext, useContext, useSyncExternalStore, type SetStateAction } from 'react';
 import type { SystemLog, Toast } from '../types';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
@@ -11,7 +12,7 @@ import type { ErrorAdvice } from '../utils/errorSelfCheck';
 export interface OSStatus {
   toasts: Toast[];
   errorDialog: { title: string; details: string; advice?: ErrorAdvice } | null;
-  sysOperation: { status: 'idle' | 'processing'; message: string; progress: number };
+  sysOperation: { status: 'idle' | 'processing'; message: string; progress: number; importProgress?: ImportProgress };
   systemLogs: SystemLog[];
 }
 
