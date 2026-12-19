@@ -1,4 +1,26 @@
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { watchChatDecorations } from './chatDecorationViewport';
+import '../components/chat/ChatDecorationViewport.css';
+
+/** Install before the first scrollHeight read, including async history loads. */
+export function useChatDecorationViewport(
+    scrollRef: RefObject<HTMLElement>,
+    conversationId: string | undefined,
+    enabled: boolean,
+) {
+    const watcher = useRef<ReturnType<typeof watchChatDecorations>>();
+    useLayoutEffect(() => {
+        if (!enabled || !scrollRef.current) return;
+        watcher.current = watchChatDecorations(scrollRef.current);
+        return () => {
+            watcher.current?.disconnect();
+            watcher.current = undefined;
+        };
+    }, [scrollRef, conversationId, enabled]);
+    // MutationObserver runs after React layout effects. Drain only new rows
+    // now so scrolling to the tail never starts every off-screen animation.
+    useLayoutEffect(() => { watcher.current?.flush(); });
+}
 
 /** 键盘、输入框和工具栏改变列表高度时，原本在末尾的会话继续露出最新消息。 */
 export function useChatViewportAnchor(

@@ -29,7 +29,8 @@ import { stickerNameFromUrl } from '../utils/messageFormat';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { resolveChatTheme, scopeBubbleThemeCss } from '../utils/groupChat/theme';
 import { computeTimeSegmentStarts, startsNewMessageGroup } from '../utils/chatMessageGrouping';
-import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { hasDecorationMotion } from '../utils/chatDecorationViewport';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import BackButton from '../components/os/BackButton';
@@ -148,6 +149,7 @@ import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
 import Switch from '../components/os/Switch';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
+import { useChatDraft } from '../hooks/useChatDraft';
 import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
@@ -218,10 +220,10 @@ const GroupChat: React.FC = () => {
     const [totalMsgCount, setTotalMsgCount] = useState(0);
     const MESSAGE_PAGE_SIZE = 50;
     const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
-    const [input, setInput] = useState('');
+    const draft = useChatDraft(activeGroup?.id);
+    const setInput = draft.set;
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
-    const [isInputFocused, setIsInputFocused] = useState(false);
     const [isTyping, setIsTyping] = useState(false);
     const [mcpStatus, setMcpStatus] = useState('');
     /** 群公共话题盒整理状态——非空时显示顶部胶囊状态条 */
@@ -422,21 +424,6 @@ const GroupChat: React.FC = () => {
     // 列表页时滚动容器不挂载，记录清空，重新进群再贴一次底。
     const lastMsgIdRef = useRef<number | null>(null);
     const pendingMediaAutoScrollIdRef = useRef<number | null>(null);
-    useLayoutEffect(() => {
-        if (!scrollRef.current) { lastMsgIdRef.current = null; return; }
-        if (selectionMode) return;
-        const currentLastId = messages.length > 0 ? messages[messages.length - 1].id : null;
-        if (currentLastId !== lastMsgIdRef.current) {
-            pendingMediaAutoScrollIdRef.current = currentLastId;
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-            lastMsgIdRef.current = currentLastId;
-        }
-    }, [messages, activeGroup?.id, selectionMode, view]);
-    // 「成员正在输入」提示出现时露出它
-    useLayoutEffect(() => {
-        if (isTyping && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }, [isTyping]);
-    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode);
     // 最新一条是图片时，图片撑开高度后补一次贴底；用户已经上翻就作罢。
     const handleMessageMediaLoad = useCallback((messageId: number) => {
         if (pendingMediaAutoScrollIdRef.current !== messageId) return;
@@ -482,10 +469,6 @@ const GroupChat: React.FC = () => {
     const renderedMessages = useMemo(() => handoverAfterId == null
         ? displayMessages
         : displayMessages.filter(m => m.role !== 'assistant' || m.id <= handoverAfterId), [displayMessages, handoverAfterId]);
-    // 预览变化时贴底，和私聊流式预览一样跟着长。
-    useLayoutEffect(() => {
-        if (streamPreview && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }, [streamPreview, selectionMode]);
     const collapsedCount = Math.max(0, totalMsgCount - messages.length);
 
     const canReroll = useMemo(() => {
@@ -1125,6 +1108,30 @@ const GroupChat: React.FC = () => {
         });
         return chunks.filter(Boolean).join('\n');
     }, [userBubbleTheme.customCss, memberBubbleThemes, memberThemeScopeClasses]);
+
+    const animatedDecorations = useMemo(() => hasDecorationMotion(
+        osTheme.chatChromeCustomCss, activeGroup?.chromeCustomCss, groupBubbleCustomCss,
+    ), [osTheme.chatChromeCustomCss, activeGroup?.chromeCustomCss, groupBubbleCustomCss]);
+    useChatDecorationViewport(scrollRef, activeGroup?.id, view === 'chat' && animatedDecorations);
+    useLayoutEffect(() => {
+        if (!scrollRef.current) { lastMsgIdRef.current = null; return; }
+        if (selectionMode) return;
+        const currentLastId = messages.length > 0 ? messages[messages.length - 1].id : null;
+        if (currentLastId !== lastMsgIdRef.current) {
+            pendingMediaAutoScrollIdRef.current = currentLastId;
+            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+            lastMsgIdRef.current = currentLastId;
+        }
+    }, [messages, activeGroup?.id, selectionMode, view]);
+    // 「成员正在输入」提示出现时露出它
+    useLayoutEffect(() => {
+        if (isTyping && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }, [isTyping]);
+    // 预览变化时贴底，和私聊流式预览一样跟着长。
+    useLayoutEffect(() => {
+        if (streamPreview && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }, [streamPreview, selectionMode]);
+    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode);
 
     // 表情面板按分类过滤（对齐私聊 ChatInputArea 的行为）
     const filteredEmojis = useMemo(() => emojis.filter(e => {
@@ -1973,7 +1980,8 @@ const GroupChat: React.FC = () => {
         enabled: inputPreferences.autoReply,
         conversationId: activeGroup?.id || null,
         active: view === 'chat' && !!activeGroup,
-        blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none'
+        draft,
+        blocked: showPanel !== 'none' || modalType !== 'none'
             || selectionMode || isSummarizing || showForwardModal || showHistoryCleanup || !!stickerManager || !!profileMemberId,
         generating: isTyping,
         onGenerate: () => { void triggerGroupAI(); },
@@ -2131,7 +2139,7 @@ const GroupChat: React.FC = () => {
             {osTheme.chatChromeCustomCss && <BlobRefStyle css={osTheme.chatChromeCustomCss}/>}
             {activeGroup?.chromeCustomCss && <BlobRefStyle css={activeGroup.chromeCustomCss}/>}
             {/* 气泡工坊 CSS 排在白框之后，与私聊优先级一致；每套成员主题都限定在自己的消息上。 */}
-            {groupBubbleCustomCss && <style>{groupBubbleCustomCss}</style>}
+            {groupBubbleCustomCss && <BlobRefStyle css={groupBubbleCustomCss}/>}
             <style>{`
                 .sully-bubble-tail-hidden::before,
                 .sully-bubble-tail-hidden::after { content: none !important; display: none !important; }
@@ -2373,7 +2381,7 @@ const GroupChat: React.FC = () => {
                 actions 面板整体替换为群聊自己的一组 */}
             <AlbumPhotoPicker inputRef={fileInputRef} onImageSelect={handleImageFile} />
             <ChatInputArea
-                input={input}
+                input={draft}
                 setInput={handleInputChange}
                 isTyping={isTyping}
                 selectionMode={selectionMode}
@@ -2381,6 +2389,7 @@ const GroupChat: React.FC = () => {
                 setShowPanel={setShowPanel}
                 onSend={() => {
                     // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型、不埋点。
+                    const input = draft.read();
                     if (IS_IOS_PACKAGE && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
                     void handleSendMessage(input);
                 }}
@@ -2390,7 +2399,7 @@ const GroupChat: React.FC = () => {
                 autoReplyEnabled={inputPreferences.autoReply}
                 autoReplySeconds={autoReply.seconds}
                 onCancelAutoReply={autoReply.cancel}
-                onInputFocusChange={setIsInputFocused}
+                onInputFocusChange={autoReply.onInputFocusChange}
                 onDeleteSelected={deleteSelectedMessages}
                 onForwardSelected={() => { if (selectedMsgIds.size) setShowForwardModal(true); }}
                 onFavoriteSelected={handleFavoriteSelected}

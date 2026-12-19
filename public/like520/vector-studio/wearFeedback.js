@@ -40,6 +40,8 @@ function standingFoot(character,slots){
     return /:leg[LR]$/.test(id) || slots.get(id.split(':')[0])==='shoe';
   });
   const base=character.querySelector('[data-category="skin"][data-piece="body"] > :is(path,image)');
+  const lowerBody=character.querySelector('[data-special-body] > path:first-of-type');
+  if(lowerBody)feet.push(lowerBody);
   if(base)feet.push(base);
   return contactPoint(feet,character,true);
 }

@@ -8,7 +8,7 @@ import { defaultFriendFeedSettings } from './friendFeedSettings';
 export const isActivityTextAsset = (id: string): boolean =>
     ['friend_feed_v1', 'friend_feed_api', 'desktop_pet_v1', 'desktop_pet_api', 'home_visits_v1'].includes(id)
     || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_')
-    || id.startsWith('vector_closet_v1_');
+    || id==='vector_closet_groups_v1' || id.startsWith('vector_closet_v1_');
 
 export type ActivityTextAsset = { id: string; data: string };
 /** Closet photos reference an immutable saved item and an edited part inside it. */

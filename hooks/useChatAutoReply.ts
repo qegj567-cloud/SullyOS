@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import type { ChatDraft } from './useChatDraft';
 
 export const CHAT_AUTO_REPLY_DELAY_MS = 2000;
 
@@ -7,6 +8,7 @@ interface Options {
     conversationId: string | null;
     active: boolean;
     blocked: boolean;
+    draft?: ChatDraft;
     generating: boolean;
     onGenerate: () => void;
 }
@@ -21,6 +23,15 @@ export function useChatAutoReply(options: Options) {
     const [revision, refresh] = useReducer(n => n + 1, 0);
     const [seconds, setSeconds] = useState<number | null>(null);
     const [visible, setVisible] = useState(() => !document.hidden);
+
+    // The composer owns its focus UI. Don't re-render the whole conversation
+    // while the keyboard opens unless there is a countdown to pause or resume.
+    const inputFocused = useRef(false);
+    const onInputFocusChange = useCallback((focused: boolean) => {
+        if (inputFocused.current === focused) return;
+        inputFocused.current = focused;
+        if (workRef.current.pending) refresh();
+    }, []);
 
     const cancel = useCallback(() => {
         const work = workRef.current;
@@ -67,12 +78,25 @@ export function useChatAutoReply(options: Options) {
         };
     }, []);
 
+    // Only changes between empty and nonempty drafts can affect a pending
+    // countdown. While editing, blur already schedules the readiness check.
+    useEffect(() => {
+        const draft = options.draft;
+        if (!draft || !workRef.current.pending || inputFocused.current) return;
+        let hadText = draft.hasText();
+        return draft.subscribe(() => {
+            const hasText = draft.hasText();
+            if (hasText !== hadText) refresh();
+            hadText = hasText;
+        });
+    }, [revision, options.draft]);
+
     useEffect(() => {
         const work = workRef.current;
         const ready = () => {
             const latest = current.current;
             return workRef.current === work && work.pending && work.sends.size === 0
-                && latest.enabled && latest.active && !latest.blocked && !latest.generating
+                && latest.enabled && latest.active && !latest.blocked && !inputFocused.current && !latest.draft?.hasText() && !latest.generating
                 && !document.hidden;
         };
         if (!visible || !ready()) {
@@ -87,7 +111,7 @@ export function useChatAutoReply(options: Options) {
             current.current.onGenerate();
         }, CHAT_AUTO_REPLY_DELAY_MS);
         return () => { window.clearTimeout(tick); window.clearTimeout(timer); };
-    }, [revision, visible, options.enabled, options.active, options.blocked, options.generating, options.conversationId, cancel]);
+    }, [revision, visible, options.enabled, options.active, options.blocked, options.draft, options.generating, options.conversationId, cancel]);
 
-    return { seconds, beginSend, cancel };
+    return { seconds, beginSend, cancel, inputFocused, onInputFocusChange };
 }

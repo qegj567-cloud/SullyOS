@@ -10,9 +10,11 @@ import {
     Uint8ArrayWriter,
     ZipReader,
     ERR_EOCDR_NOT_FOUND,
+    type CreateReadableOptions,
     type Entry,
 } from '@zip.js/zip.js';
 import { BackupCorruptError } from './backupFormat';
+import {crc32} from './crc32';
 import { createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
 
 export interface BackupZipEntry {
@@ -141,6 +143,31 @@ const readText = async (entry: Entry & { directory: false }): Promise<string> =>
     return parts.join('');
 };
 
+// 没有 toBase64 的 WebView 上，zip.js 的 Data64URIWriter 逐字节拼字符串。
+// 小图就地分块编码，避免每张图都等一次 FileReader。3 的倍数保证仅末块可能有填充。
+const encodeImage = (bytes: Uint8Array): string | Promise<string> => {
+    const native = (Uint8Array.prototype as Uint8Array & {toBase64?: () => string}).toBase64;
+    if (typeof native === 'function') return native.call(bytes);
+    if (bytes.length < 64 * 1024 || typeof FileReader === 'undefined') {
+        const block = 3 * 4096;
+        const parts: string[] = [];
+        for (let i = 0; i < bytes.length; i += block) {
+            parts.push(btoa(Reflect.apply(String.fromCharCode, null, bytes.subarray(i, i + block))));
+        }
+        return parts.join('');
+    }
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const url = String(reader.result);
+            resolve(url.slice(url.indexOf(',') + 1));
+        };
+        reader.onerror = () => reject(reader.error ?? new DOMException('读取图片失败', 'NotReadableError'));
+        reader.onabort = () => reject(new DOMException('图片读取已中断', 'AbortError'));
+        reader.readAsDataURL(new Blob([bytes as BlobPart]));
+    });
+};
+
 const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array' | 'blob'): Promise<string | Uint8Array | Blob> => {
     if (entry.directory) throw new Error(`${entry.filename} 是目录`);
     try {
@@ -149,6 +176,12 @@ const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array' 
             case 'uint8array': return await entry.getData(new Uint8ArrayWriter());
             case 'blob': return await entry.getData(new BlobWriter());
             case 'base64': {
+                // 旧 assets/ 图片要还原成 data URL。原生编码避免逐字节拼接 JS 字符串；
+                // 较大的条目继续分块编码，不根据不可信的目录长度分配大缓冲。
+                if (entry.uncompressedSize <= 4 * 1024 * 1024) {
+                    const bytes = await entry.getData(new Uint8ArrayWriter());
+                    return await encodeImage(bytes);
+                }
                 const uri = await entry.getData(new Data64URIWriter());
                 return uri.slice(uri.indexOf(',') + 1);
             }
@@ -159,6 +192,79 @@ const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array' 
     throw new Error(`不支持的读取类型 ${type}`);
 };
 
+// Small uncompressed media already fits in the read window. Avoid creating
+// codec streams for every photo. Only take the common STORE layout with
+// matching local header, name, byte lengths and CRC. zip.js handles the rest.
+function storedPicture(entry: Entry, window: Uint8Array): Uint8Array | undefined {
+    if (entry.compressionMethod !== 0 || entry.encrypted || entry.signature === undefined
+        || entry.compressedSize !== entry.uncompressedSize || entry.rawBitFlag === undefined || (entry.rawBitFlag & ~0x0808)
+        || !/^(assets|blobs)\//.test(entry.filename) || window.length < 30) return;
+    const header = new DataView(window.buffer, window.byteOffset, window.byteLength);
+    const nameSize = header.getUint16(26, true);
+    const offset = 30 + nameSize + header.getUint16(28, true);
+    if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(6, true) !== entry.rawBitFlag
+        || header.getUint16(8, true) !== 0 || offset + entry.uncompressedSize !== window.length
+        || nameSize !== entry.rawFilename.length || !entry.rawFilename.every((b,i)=>window[30+i]===b)) return;
+    // Bit 3 indicates a data descriptor; the local fields may then be unset.
+    const unset = (entry.rawBitFlag & 8) && header.getUint32(14, true) === 0
+        && header.getUint32(18, true) === 0 && header.getUint32(22, true) === 0;
+    if (!unset && (header.getUint32(14, true) !== entry.signature
+        || header.getUint32(18, true) !== entry.compressedSize || header.getUint32(22, true) !== entry.uncompressedSize)) return;
+    const bytes = window.subarray(offset);
+    if (crc32(bytes) !== entry.signature) throw new BackupCorruptError(`损坏的备份包：${entry.filename} 读取失败或校验不符`);
+    return bytes;
+}
+
+// 减少 WebView 经文件选择器跨进程读小块的次数。小条目把固定头、扩展字段和
+// 压缩内容合为一次读取。只在本次读取内
+// 保留字节，预检后重读不会命中旧数据。目录与本地扩展字段长度不一致时照常按需读。
+class BackupBlobReader extends BlobReader {
+    // 每次调用独占一个窗口，同时最多 4 × 256 KiB。并发读取同一条目也独立释放。
+    private readonly ranges = new Set<{ start: number; bytes?: Uint8Array }>();
+
+    async read(entry: Entry, type: Parameters<typeof readEntry>[1]) {
+        const start = entry.offset;
+        const length = 30 + entry.rawFilename.length + entry.rawExtraField.length + entry.compressedSize;
+        if (entry.directory || entry.encrypted || length > 256 * 1024 || start < 0 || start + length > this.size
+            || this.ranges.size >= 4) return readEntry(entry, type);
+        const range: { start: number; bytes?: Uint8Array } = { start };
+        this.ranges.add(range);
+        try {
+            range.bytes = await super.readUint8Array(start, length).catch(error => {
+                throw asCorrupted(error, `${entry.filename} 读取失败或校验不符`);
+            });
+            if (type === 'base64' || type === 'uint8array') {
+                const picture = storedPicture(entry, range.bytes);
+                if (picture) return type === 'uint8array' ? picture.slice() : await encodeImage(picture);
+            }
+            return await readEntry(entry, type);
+        } finally {
+            this.ranges.delete(range);
+        }
+    }
+
+    private range(offset: number, size: number) {
+        for (const { start, bytes } of this.ranges) {
+            const from = offset - start;
+            if (bytes && from >= 0 && from + size <= bytes.length) return bytes.subarray(from, from + size);
+        }
+    }
+
+    override readUint8Array(offset: number, length: number) {
+        const bytes = this.range(offset, length);
+        return bytes ? Promise.resolve(bytes) : super.readUint8Array(offset, length);
+    }
+
+    override createReadable(options?: CreateReadableOptions) {
+        const bytes = options?.size && this.range(options.offset ?? 0, options.size);
+        if (!bytes) return super.createReadable(options);
+        return new ReadableStream<Uint8Array>({ start(controller) {
+            controller.enqueue(bytes);
+            controller.close();
+        } });
+    }
+}
+
 /** 必须传 File/Blob：zip.js 接到流会先把整个流缓冲进内存。 */
 export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
     const options = {
@@ -167,7 +273,8 @@ export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
         filenameEncoding: 'utf-8', // 没置 UTF-8 标志位的文件名，JSZip 按 UTF-8 解，zip.js 默认是 CP437
         maxAppendedDataSize: MAX_APPENDED_BYTES,
     };
-    const reader = new ZipReader(new BlobReader(blob), options);
+    const source = new BackupBlobReader(blob);
+    const reader = new ZipReader(source, options);
     let entries: Entry[];
     try {
         entries = await reader.getEntries();
@@ -227,7 +334,7 @@ export async function openBackupZip(blob: Blob): Promise<BackupZipReader> {
             dir: entry.directory,
             uncompressedSize: entry.uncompressedSize,
             compressedSize: entry.compressedSize,
-            async: ((type: 'string' | 'base64' | 'uint8array' | 'blob') => readEntry(entry, type)) as BackupZipEntry['async'],
+            async: ((type: 'string' | 'base64' | 'uint8array' | 'blob') => source.read(entry, type)) as BackupZipEntry['async'],
         };
     }
     return {

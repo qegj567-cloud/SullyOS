@@ -77,6 +77,7 @@ import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
 import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
+import {createImportProgress, type ImportProgress} from '../utils/backupImportProgress';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
@@ -553,7 +554,7 @@ interface OSContextType {
   };
   importSystem: (fileOrJson: File | string, options?: ImportSystemOptions) => Promise<void>; // Accept File or String
   resetSystem: (options?: { force?: boolean }) => Promise<ResetSystemResult>;
-  sysOperation: { status: 'idle' | 'processing', message: string, progress: number }; // Progress state
+  sysOperation: { status: 'idle' | 'processing', message: string, progress: number, importProgress?: ImportProgress };
 
   // Logs
   systemLogs: SystemLog[];
@@ -1109,7 +1110,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   
   // Sys Operation Status
-  const [sysOperation, setSysOperation] = useState<{ status: 'idle' | 'processing', message: string, progress: number }>({ status: 'idle', message: '', progress: 0 });
+  const [sysOperation, setSysOperation] = useState<OSContextType['sysOperation']>({ status: 'idle', message: '', progress: 0 });
 
   // Cloud Backup Config
   const defaultCloudBackupConfig: CloudBackupConfig = {
@@ -5378,6 +5379,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       let lastCurrentFile: string | undefined;
       let lastCurrentFileSize: number | undefined;
       const importMarker = createImportProgressMarker(sourceName);
+      const importProgress = createImportProgress();
+      let spaceStart = 2;
       let lastUiTurn = performance.now();
       let lastDisplayAt = -Infinity, lastDisplayStage = '';
       const yieldImportUI = async () => {
@@ -5397,7 +5400,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (currentFile) {
               const sizeText = formatBytes(currentFileSize);
-              lines.push(`当前文件：${currentFile}${sizeText ? ` · ${sizeText}` : ''}`);
+              const files = update.assetDone === undefined ? '' : `已读素材 ${update.assetDone.toLocaleString()} 项 · `;
+              lines.push(`当前文件：${files}${currentFile}${sizeText ? ` · ${sizeText}` : ''}`);
           }
           if (sourceName !== 'json' && update.current === '解析备份文件') {
               const sizeText = formatBytes(sourceSize);
@@ -5416,9 +5420,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (update.currentFile !== undefined) lastCurrentFile = update.currentFile;
           if (update.currentFileSize !== undefined) lastCurrentFileSize = update.currentFileSize;
           lastProgress = Math.max(lastProgress, Math.min(99, Math.max(0, progress)));
-          const displayStage = phase + '/' + headline + '/' + lastCurrent;
-          if (displayStage === lastDisplayStage && performance.now() - lastDisplayAt < 160
-              && (update.itemTotal === undefined || update.itemDone !== update.itemTotal)) return;
+          // Image reads and database batches alternate within the same section.
+          const displayStage = (phase === 'assets' ? 'database' : phase) + '/' + lastCurrent;
+          const first = lastDisplayAt === -Infinity;
+          if (displayStage === lastDisplayStage && performance.now() - lastDisplayAt < 160) return;
           lastDisplayStage = displayStage;
           lastDisplayAt = performance.now();
           importMarker.update(phase, {
@@ -5427,11 +5432,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               assetTotal: totalAssetFiles || undefined,
               ...update,
           });
-          setSysOperation({
-              status: 'processing',
-              message: buildImportMessage(headline, update),
-              progress: lastProgress,
-          });
+          const message = buildImportMessage(headline, update);
+          importProgress.publish({message, progress: lastProgress, itemDone: update.itemDone, itemTotal: update.itemTotal});
+          if (first) setSysOperation({status: 'processing', message, progress: lastProgress, importProgress});
       };
 
       // 包里个别图片坏了（CRC 不符、解压失败）按缺图跳过，恢复照常完成。清单在刷新前存到本机，重启后弹一次提示：
@@ -5452,13 +5455,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               importMarker.beginWrite();
               // 备份可能带进旧格式的记忆向量，重启后要重新扫一遍。
               invalidateVectorCompactScan();
-              showImportProgress('database', '正在写入用户空间...', 50, { current: '写入用户空间' });
+              showImportProgress('database', '正在写入用户空间...', lastProgress, { current: '写入用户空间' });
           },
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
-              showImportProgress('database', `${p.stage}...`, Math.round(2 + p.ratio * 96), { stage: p.stage, current: p.current ?? '', itemDone: p.done, itemTotal: p.total });
+              showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
+                  stage: p.stage, current: p.current ?? '', itemDone: p.rowsDone ?? p.done, itemTotal: p.rowsTotal ?? p.total,
+              });
           },
       };
 
@@ -5508,19 +5513,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
                   data = await openLegacyBackup(loadedZip, {
                       onVerifyRows: (field, done, total, fraction) => {
-                          const label = field === 'memoryLinks' ? '记忆关系' : field === 'memoryNodes' ? '记忆节点' : '聊天记录';
-                          showImportProgress('parsing', '正在校验备份分片…', 5 + Math.floor(25 * fraction),
+                          const label = field === 'memoryLinks' ? '记忆关系' : field === 'memoryNodes' ? '记忆节点'
+                              : field === 'galleryImages' ? '相册图片' : '聊天记录';
+                          showImportProgress('parsing', '正在校验备份分片…', 5 + 23 * fraction,
                               { current: label, itemDone: done, itemTotal: total, currentFile: '' });
                       },
                       onVectorVerifyProgress: (done, total) => {
-                          showImportProgress('parsing', '正在校验记忆向量…', 29, {
+                          showImportProgress('parsing', '正在校验记忆向量…', 28 + 2 * done / Math.max(1, total), {
                               current: '记忆向量（MiB）', itemDone: Math.ceil(done / 1048576), itemTotal: Math.ceil(total / 1048576),
                           });
                       },
                       onYield: yieldImportUI,
-                      onShardProgress: (field, idx, total) => {
+                      onShardProgress: (field, idx, total, fraction) => {
                           showImportProgress('parsing', '正在解析备份分片...',
-                              5 + Math.floor((idx / Math.max(1, total)) * 25),
+                              5 + 23 * (fraction ?? idx / Math.max(1, total)),
                               { current: `分片 ${field}` });
                       },
                       // 收藏语音的字节在 JSON 之外：assets 每次读出都把标记换回 Blob。
@@ -5551,7 +5557,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (importOptions.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
               && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
           if (importOptions.asNewUsers) {
-              showImportProgress('database', '正在迁入独立用户...', 30, { current: '整理聊天、记忆与素材关联' });
+              spaceStart = Math.max(2, lastProgress);
+              showImportProgress('database', '正在迁入独立用户...', spaceStart, { current: '整理聊天、记忆与素材关联' });
               const { importLegacyAsIndependentUser } = await import('../utils/legacyIndependentUserImport');
               const imported = await importLegacyAsIndependentUser(data, zip, userSpaceWriteHooks);
               selectUserSpace(imported[0].id);
@@ -5638,10 +5645,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   blobEntries,
                   restoreBlobRef,
                   {
+                      restoreBatch: async rows => (await import('../utils/sharedBlobPool')).restoreSharedPictures(rows),
                       onYield: yieldImportUI,
                       onProgress: (done, total, id) => {
                           showImportProgress('assets', '正在恢复图片二进制...',
-                              30 + Math.floor((done / Math.max(1, total)) * 5),
+                              30 + (done / Math.max(1, total)) * 12,
                               { current: '图片与附件', itemDone: done, itemTotal: total, currentFile: id });
                       },
                       onDamaged: entry => noteDamagedAsset(entry.id),
@@ -5655,11 +5663,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
           const restoreImageCache = createRestoreImageCache();
+          let writingSection: {label: string; itemDone?: number; itemTotal?: number} | undefined;
           const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
               if (!zip || !skipDamagedAsset) return;
               const progress = (filename: string, size: number | undefined, fileCount: number) => {
                   showImportProgress('assets', '正在恢复素材...', Math.max(35, lastProgress), {
                       current: label,
+                      itemDone: writingSection?.label === label ? writingSection.itemDone : undefined,
+                      itemTotal: writingSection?.label === label ? writingSection.itemTotal : undefined,
                       currentFile: filename,
                       currentFileSize: size,
                       assetDone: restoredAssetFiles.size,
@@ -5680,20 +5691,24 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           };
 
           const weights = new Map([
+              ['相册图片', data.galleryImages?.length ?? 0],
               ['聊天记录', data.messages?.length ?? 0], ['记忆节点', data.memoryNodes?.length ?? 0],
               ['记忆关系', data.memoryLinks?.length ?? 0], ['记忆向量', data.memoryVectors?.length ?? 0],
           ]);
           const extraWeight = [...weights.values()].reduce((sum, n) => sum + Math.max(0, n - 1), 0);
           let completedWeight = 0;
           const verifiedShare = new Map<string, number>();
-          showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
+          const dbStart = Math.max(35, lastProgress);
+          showImportProgress('database', '正在写入数据库...', dbStart, { current: '准备写入数据库', currentFile: '' });
           suppressFeedbackInvitation();
           await DB.importFullData(data, {
               allowBackendConnection,
               beforeWrite: restoreAssetsInPlace,
+              backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
               onProgress: progress => {
                   const section = progress.label.replace(/^核对/, '');
+                  writingSection = progress;
                   const weight = Math.max(1, weights.get(section) ?? 1);
                   const ratio = progress.itemTotal ? Math.min(1, (progress.itemDone ?? 0) / progress.itemTotal) : 0;
                   // A comparison can fall back to writing: account for the section once.
@@ -5703,7 +5718,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const contribution = weight * (comparing ? verified : verified + (1 - verified) * ratio);
                   if (progress.stage === 'done') completedWeight += weight;
                   const done = completedWeight + (progress.stage === 'done' ? 0 : contribution);
-                  const dbProgress = 50 + Math.floor(40 * Math.min(1, done / Math.max(1, progress.sectionTotal + extraWeight)));
+                  const dbProgress = dbStart + (90 - dbStart) * Math.min(1, done / Math.max(1, progress.sectionTotal + extraWeight));
                   showImportProgress('database', '正在写入数据库...', dbProgress, {
                       current: progress.stage === 'done' ? `${progress.label}完成` : progress.label,
                       currentFile: '',

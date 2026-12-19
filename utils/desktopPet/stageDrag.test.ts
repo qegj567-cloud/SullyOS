@@ -14,6 +14,14 @@ vi.mock('../../components/desktopPet/PetFigure',()=>({default:()=>null}));
 it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终坐标，取消不写入',async()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     vi.stubGlobal('matchMedia',()=>({matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()}));
+    vi.stubGlobal('onpointerrawupdate',null);
+    const frames=new Map<number,FrameRequestCallback>();
+    let ticket=0;
+    vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>{frames.set(++ticket,cb);return ticket;});
+    vi.stubGlobal('cancelAnimationFrame',(id:number)=>frames.delete(id));
+    const paint=()=>act(()=>{
+        for(const [id,cb] of [...frames]){frames.delete(id);cb(performance.now());}
+    });
     const state=emptyPets();
     state.enabled=true;
     state.scalePx=100;
@@ -31,7 +39,7 @@ it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终�
         const button=actor.querySelector('button.pet-actor') as HTMLButtonElement;
         button.setPointerCapture=vi.fn();
         const send=(kind:string,x:number,y:number)=>act(()=>{
-            button.dispatchEvent(new PointerEvent(kind,{pointerId:1,button:0,isPrimary:true,bubbles:true,clientX:x,clientY:y}));
+            button.dispatchEvent(new PointerEvent(kind,{pointerId:1,pointerType:'touch',button:0,isPrimary:true,bubbles:true,clientX:x,clientY:y}));
         });
         send('pointerdown',50,245);
         send('pointermove',60,235);
@@ -49,6 +57,22 @@ it('拖动只更新目标伙伴，连续移动不重绘舞台，松手用最终�
         expect(host.querySelector('.pet-edge-hint')).toBeTruthy();
         expect(commits).not.toHaveBeenCalled();
         send('pointerup',140,185);
+        expect(actor.style.transform).toBe('');
+        // Several raw samples crossing the edge before one paint should
+        // compare to the visible position, not the penultimate sample.
+        send('pointerdown',140,185);
+        send('pointerrawupdate',120,165);
+        paint();
+        const before=actor.style.transform;
+        send('pointerrawupdate',16,176);
+        send('pointerrawupdate',9,176);
+        expect(frames.size).toBe(1);
+        expect(actor.style.transform).toBe(before);
+        paint();
+        expect(host.querySelector('.pet-edge-hint')).toBeTruthy();
+        send('pointerrawupdate',110,160);
+        send('pointercancel',110,160);
+        expect(frames.size).toBe(0);
         expect(actor.style.transform).toBe('');
         expect(host.querySelector('.pet-edge-hint')).toBeNull();
         expect(changePets).toHaveBeenCalledTimes(1);

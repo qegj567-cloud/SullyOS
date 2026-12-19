@@ -13,6 +13,7 @@ function PetFigure({
     motion = 'idle',
     motionSeq = 0,
     animate = false,
+    prepareDrag = false,
     snackIndex = null,
     activeTask = null,
     showEffects = false,
@@ -29,6 +30,7 @@ function PetFigure({
     motion?: Motion | string;
     motionSeq?: number;
     animate?: boolean;
+    prepareDrag?: boolean;
     snackIndex?: number | null;
     activeTask?: Task | null;
     showEffects?: boolean;
@@ -86,6 +88,10 @@ function PetFigure({
             target.remove();
         };
     }, [vector, animate]);
+
+    useEffect(()=>{
+        if(prepareDrag)return player?.prepareDrag?.();
+    },[player,prepareDrag]);
 
     useEffect(() => {
         player?.setTalking(talking);

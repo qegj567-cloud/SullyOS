@@ -7,7 +7,7 @@
 import React, { useRef, useState } from 'react';
 import { ImageSquare } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
-import TokenImg from '../../os/TokenImg';
+import { useLauncherImage } from '../../os/launcherImages';
 import { processImageToBlob } from '../../../utils/file';
 import { putImageBlob } from '../../../utils/blobRef';
 import type { LauncherWidgetProps } from '../widgetTypes';
@@ -54,12 +54,13 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
 const PhotoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview, onSettings, onConfigChange }) => {
     const picker = usePhotoPicker(image => onConfigChange?.({ ...config, image }));
     const image = config.image;
+    const { src } = useLauncherImage(image);
 
     return (
         <>
             {image ? (
                 <WidgetCard kind={KIND} size={size} label="照片，点一下换图或调整" editing={editing} onClick={staticPreview ? undefined : onSettings}>
-                    <TokenImg value={image} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} />
+                    <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} />
                 </WidgetCard>
             ) : (
                 <WidgetCard kind={KIND} size={size} label="选一张照片" editing={editing}

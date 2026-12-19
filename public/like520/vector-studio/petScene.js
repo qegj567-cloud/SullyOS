@@ -304,7 +304,8 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
         preparedParts ??= fit();
         const body=drawFigure(figureData,project.figure,scope==='piece' && category==='skin'?figureUI.selected():null,'body',undefined,preparedParts,dressed);
         if(project.hairBase && !template && scope==='all'){
-          body.querySelector('[data-figure-part$=":head"]')?.append(hairBaseLayer(project.hairColor));
+          const face=body.querySelector('[data-figure-part$=":head"] > path');
+          if(face)face.parentNode.append(hairBaseLayer(project.hairColor,face.getAttribute('d'),'studio-hairline'));
         }
         content.append(body);
         continue;

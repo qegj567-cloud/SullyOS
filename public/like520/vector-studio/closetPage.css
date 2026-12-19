@@ -193,14 +193,18 @@ html[data-tide=night] #personalCloset {
   background:currentColor;
   clip-path:polygon(0 50%,40% 40%,50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%);
 }
-#personalCloset .cp-search {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:16px}
-#personalCloset[open] .cp-search :is(input,select),#personalCloset[open] .closet-save :is(input,select) {
+#personalCloset .cp-search {display:flex;align-items:center;gap:8px;padding:12px 14px}
+#personalCloset[open] .cp-search input {flex:1;min-width:0}
+#personalCloset[open] .cp-search select {width:min(35%,172px);text-overflow:ellipsis}
+#personalCloset[open] .cp-search .cp-manage {flex:none;min-width:44px;color:var(--cp-highlight);font-weight:650}
+#personalCloset[open] .cp-search :is(input,select),#personalCloset[open] .closet-save :is(input,select),
+#personalCloset[open] .cp-group-row input {
   padding:0 12px;
   background-color:var(--cp-paper);
   border-radius:8px;
   font-size:15px;
-  width:100%;
 }
+#personalCloset[open] .closet-save :is(input,select) {width:100%}
 #personalCloset[open] input::placeholder {color:var(--cp-muted)}
 #personalCloset .closet-list {
   min-height:0;
@@ -214,6 +218,10 @@ html[data-tide=night] #personalCloset {
   scrollbar-color:var(--cp-leaf) transparent;
 }
 #personalCloset .closet-entry {
+  touch-action:pan-y;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
   display:block;
   padding:0;
   min-width:0;
@@ -257,6 +265,7 @@ html[data-tide=night] #personalCloset {
   border-radius:50%;
 }
 #personalCloset .cp-picture img {
+  pointer-events:none;
   width:84%;
   height:77%;
   position:absolute;
@@ -278,8 +287,25 @@ html[data-tide=night] #personalCloset {
   align-items:flex-start;
   color:var(--cp-highlight);
 }
+#personalCloset[open] .cp-more {grid-column:1/-1;color:var(--cp-highlight)}
+#personalCloset[open] .cp-move {left:-3px;right:auto;justify-content:flex-start}
+#personalCloset[open] .cp-move.filed svg {background:var(--cp-blue);color:var(--cp-paper)}
+#personalCloset[open] .cp-groups {
+  width:min(100%,490px);
+  margin-inline:auto;
+  padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px));
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+#personalCloset[open] .cp-group-row {display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--cp-cloud);padding-block:6px}
+#personalCloset[open] .cp-group-row input {flex:1}
+#personalCloset[open] .cp-group-row button {flex:none;min-width:44px;color:var(--cp-highlight);padding-inline:5px}
+#personalCloset[open] .cp-group-row .cp-submit {border-radius:10px;background:var(--cp-highlight);color:var(--cp-paper);padding:0 12px}
+#personalCloset[open] .cp-group-row .cp-danger {background:#b12550;color:white;border-radius:10px;padding:0 12px}
+#personalCloset[open] .cp-group-row .cp-group-choice,#personalCloset[open] .cp-group-label {flex:1;text-align:left;overflow-wrap:anywhere;padding:0 8px}
+#personalCloset[open] .cp-group-row .cp-group-choice[aria-pressed=true] {font-weight:700;background:var(--cp-cloud);border-radius:10px}
 #personalCloset .cp-action svg {width:27px;height:27px;padding:5px;border-radius:50%;background:var(--cp-base)}
-#personalCloset[open] .cp-other-body .closet-wear {opacity:1}
+#personalCloset[open] .cp-other-body .closet-wear {opacity:1;pointer-events:none}
 #personalCloset .cp-other-body img {opacity:.52}
 #personalCloset[open] footer {
   display:flex;
@@ -330,6 +356,8 @@ html[data-tide=night] #personalCloset {
 #personalCloset .cp-preview img {width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 4px #34365d30)}
 #personalCloset[open] .closet-save button {margin:15px auto 0}
 @container(max-width:374px) {
+  #personalCloset .cp-search {gap:4px;padding-inline:10px}
+  #personalCloset[open] .cp-search :is(input,select) {font-size:14px;padding-inline:8px}
   #personalCloset .closet-list {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 7px;padding-inline:10px}
   #personalCloset .closet-heading {grid-template-columns:54px 1fr 54px}
   #personalCloset[open] .closet-heading h2 {font-size:21px}

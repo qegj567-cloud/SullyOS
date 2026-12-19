@@ -6,7 +6,7 @@ type EyeInk = {source: string; left: [number,number,number,number,string]; right
 type MouthInk = {source: string; paths: [string, string][]};
 
 describe('Desktop pet vector assets', () => {
-  it.each([1,2,7,19,25])('桌宠按需加载第 %i 套发型和叠加发片，保留造型室的微调',async number=>{
+  it.each([1,2,7,19,25,37])('桌宠按需加载第 %i 套发型和叠加发片，保留造型室的微调',async number=>{
     const {newProject, readSavedProject} = await loadSource('public/like520/vector-studio/geometry.js');
     const {hairPresetChoices, applyHairPreset} = await loadSource('public/like520/vector-studio/hairPresets.js');
     const choice = hairPresetChoices('all')[number-1];
@@ -24,6 +24,34 @@ describe('Desktop pet vector assets', () => {
   it.each(['cloth-121','cloth-266','cloth-267'])('桌宠按需恢复新旧兔耳及副本 %s', async id => {
     const {figures} = await petAssets({figure:{clothes:{headwear:id+'-copy-1'}}});
     expect(figures.clothes).toMatchObject([{id,slot:'headwear',parts:[{key:'left'},{key:'right'}]}]);
+  });
+
+  it('桌宠按需恢复鹿耳、狼耳、狐狸耳和两条分色尾巴的副本',async()=>{
+    const clothes={headwear:['cloth-270','cloth-271','cloth-272-copy-2'],back:['cloth-273-copy-1','cloth-274']};
+    const {figures}=await petAssets({figure:{clothes}});
+    expect(figures.clothes.map((g:any)=>g.id)).toEqual(['cloth-270','cloth-271','cloth-272','cloth-273','cloth-274']);
+    for(const item of figures.clothes){
+      for(const part of item.parts){
+        expect(part.curveEdges).toHaveLength(part.rings[0].length);
+        expect(part.regions.every((r:any)=>r.curveD.includes('C') && !r.raised)).toBe(true);
+      }
+    }
+  });
+
+  it('按需恢复角、羊耳和鱼尾副本，保持轮廓和剪贴分色可编辑', async()=>{
+    const heads=[300,301,302,303,304,305,306].map(n=>'cloth-'+n);
+    const clothes={headwear:heads.map(id=>id+'-copy-1'),back:'cloth-307-copy-2'};
+    const {figures}=await petAssets({figure:{clothes}});
+    expect(figures.clothes.map((item:any)=>item.id)).toEqual([...heads,'cloth-307']);
+    for(const item of figures.clothes){
+      for(const part of item.parts){
+        expect(part.rings[0].length).toBeLessThanOrEqual(14);
+        expect(part.curveEdges).toHaveLength(part.rings[0].length);
+        if(item.slot==='headwear')expect(part.regions.every((r:any)=>r.curveD && !r.raised)).toBe(true);
+      }
+    }
+    const [horn]=figures.clothes;
+    expect(horn.parts[0].rings).toHaveLength(2);
   });
 
   it('loads the eye template even for a look with both eyes removed', async () => {

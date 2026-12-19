@@ -16,7 +16,8 @@ import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { resolveDialogueApi } from '../utils/characterApi';
-import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
+import { startsNewTimeSegment } from '../utils/chatMessageGrouping';
+import ChatMessageRows from '../components/chat/ChatMessageRows';
 import StickerLibrary from '../components/chat/StickerLibrary';
 import EmojiExportDialog from '../components/chat/EmojiExportDialog';
 import BlobRefStyle from '../components/chat/BlobRefStyle';
@@ -28,7 +29,8 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
-import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { hasDecorationMotion } from '../utils/chatDecorationViewport';
 import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
@@ -104,6 +106,7 @@ import ScheduleChangeNotice from '../components/chat/ScheduleChangeNotice';
 import { useChatAI } from '../hooks/useChatAI';
 import { pickVoiceHydrationTargets, readChatRefreshTail } from '../utils/chatPerfHelpers';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
+import { useChatDraft } from '../hooks/useChatDraft';
 import { cleanTextForTts, parseVoiceOutput } from '../utils/minimaxTts';
 import { collectVoiceBatchSubtitle, isPoisonedVoiceSubtitle } from '../utils/voiceSubtitle';
 import {
@@ -130,7 +133,6 @@ import { trackDiaryEvent, trackEvent, noteMessageSent } from '../utils/analytics
 import { markAmsgStateDirty, markAmsgStateDirtyForAll } from '../utils/amsgStateSync';
 import { CUSTOM_APP_CHAT_CHANGED_EVENT } from '../utils/customApps/writes';
 import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, getInstantChatPending } from '../utils/amsgInstantChat';
-import { formatAmsgToolTrace } from '../utils/amsgToolTrace';
 import { resolveSARModuleSpeechSource } from '../utils/vrWorld/sarModuleRuntime';
 import {
     VOICE_FAVORITES_CHANGED_EVENT,
@@ -227,8 +229,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 初值 false 让首次打开也是淡入、且不会有"先显示再变透明"的闪烁。
     // 角色切换「登场」过场是否显示。切换/进入角色时由 useLayoutEffect 在绘制前置真，覆盖住加载、避免闪到新聊天。
     const [showEntry, setShowEntry] = useState(false);
-    const [input, setInput] = useState('');
-    const [isInputFocused, setIsInputFocused] = useState(false);
+    const draft = useChatDraft(activeCharacterId);
+    const setInput = draft.set;
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars' | 'voice'>('none');
     const [collaborationOpen, setCollaborationOpen] = useState(false);
     const [collaborationPreviewAssetId, setCollaborationPreviewAssetId] = useState<string | null>(null);
@@ -263,10 +265,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const historyWindowScrollEnabledRef = useRef(false);
     const activeCharIdRef = useRef(activeCharacterId);
     // 流式预览接棒过的正式消息在当前会话内始终跳过入场动画，避免后续 DB 刷新时动画类又被加回来。
-    const streamPreviewHandoverIdsRef = useRef<Set<number>>(new Set());
+    const streamPreviewHandoverIdsRef = useRef<ReadonlySet<number>>(new Set());
     const registerStreamPreviewHandover = useCallback((charId: string, messageIds: number[]) => {
-        if (activeCharIdRef.current !== charId) return;
-        messageIds.forEach(id => streamPreviewHandoverIdsRef.current.add(id));
+        if (activeCharIdRef.current !== charId || !messageIds.length) return;
+        const next = new Set(streamPreviewHandoverIdsRef.current);
+        messageIds.forEach(id => next.add(id));
+        streamPreviewHandoverIdsRef.current = next;
     }, []);
     const charRef = useRef<typeof char>(null as any);
     // 白框提示音：记录当前角色"见过的最大消息 ID" + "上一条气泡到达时刻"，一轮回复只在首条气泡响一次。
@@ -1218,7 +1222,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setPlayingMsgId(null);
             if (chatAudioRef.current) { try { stopVoiceAudio(chatAudioRef.current); } catch { /* ignore */ } }
 
-            reloadMessages(LOAD_BATCH_SIZE);
             loadEmojiData();
             const savedDraft = localStorage.getItem(draftKey);
             setInput(savedDraft || '');
@@ -1227,7 +1230,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setSettingsContextRangeMode(resolveContextRangeMode(char));
                 setSettingsHideSysLogs(char.hideSystemLogs || false);
                 setSettingsHtmlModeCustomPrompt((char as any).htmlModeCustomPrompt || '');
-                clearUnread(char.id);
             }
             // Per-character translation toggle + language pair
             try {
@@ -1248,8 +1250,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             } catch { setTranslationExpanded(false); }
             setTranslationStyle(readChatTranslationStyle(activeCharacterId));
             setSubtitleSettings(readSubtitleSettings(activeCharacterId));
-            setVisibleCount(30);
-            visibleCountRef.current = 30;
+            // The message refresh effect below also runs on character changes.
+            // Reset its window here before it issues the single initial read.
+            setVisibleCount(LOAD_BATCH_SIZE);
+            visibleCountRef.current = LOAD_BATCH_SIZE;
             lastMsgIdRef.current = null;
             scrollThrottleRef.current = 0;
             setLastTokenUsage(null);
@@ -1272,7 +1276,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
             setFlashMsgId(null);
         }
-    }, [activeCharacterId, reloadMessages]);
+    }, [activeCharacterId]);
 
     // 进入/切换角色时触发「登场」过场。useLayoutEffect 在浏览器绘制前置真，
     // 让过场层先盖住，避免一帧闪到新角色的空聊天界面。
@@ -1439,6 +1443,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         else localStorage.removeItem(draftKey);
     };
 
+    const animatedDecorations = useMemo(() => hasDecorationMotion(
+        osTheme.chatChromeCustomCss, char?.chromeCustomCss, activeTheme.customCss,
+    ), [osTheme.chatChromeCustomCss, char?.chromeCustomCss, activeTheme.customCss]);
+    useChatDecorationViewport(scrollRef, activeCharacterId, !!char && animatedDecorations);
+
     useLayoutEffect(() => {
         if (!scrollRef.current || selectionMode) return;
         const currentLastId = messages.length > 0 ? messages[messages.length - 1].id : null;
@@ -1565,6 +1574,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- Actions ---
 
     const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
+        const input = draft.read();
         if (!char || (!input.trim() && !customContent)) return;
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
@@ -1820,7 +1830,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
-        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
+        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(draft.read())) setShowSelfHarmNotice(true);
         const finish = autoReply.beginSend(char?.id || null);
         try {
             const sent = await sendText(customContent, customType, metadata, recording);
@@ -3781,16 +3791,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
+    const hasStreamingPreview = streamingBubbles.length > 0 || !!streamingThinking;
     const renderedMessages = useMemo(() => {
-        if (selectionMode || (!streamingBubbles.length && !streamingThinking)) return displayMessages;
+        if (selectionMode || !hasStreamingPreview || !streamingHandoverIds.length) return displayMessages;
         const pending = new Set(streamingHandoverIds);
         return displayMessages.filter(message => !pending.has(message.id));
-    }, [displayMessages, streamingBubbles, streamingThinking, streamingHandoverIds, selectionMode]);
+    }, [displayMessages, hasStreamingPreview, streamingHandoverIds, selectionMode]);
 
     const segmentByDay = osTheme.chatTimestampPosition === 'below_avatar';
-    const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, segmentByDay), [renderedMessages, segmentByDay]);
-    // 每天第一条对话上方的日期分隔，照群聊默认显示（时间在顶部时由时间条自带日期，不另画）。
-    const dayStarts = useMemo(() => computeTimeSegmentStarts(renderedMessages, true), [renderedMessages]);
     const lastNonSystemRenderedMessage = useMemo(() => {
         for (let i = renderedMessages.length - 1; i >= 0; i--) {
             if (renderedMessages[i].role !== 'system') return renderedMessages[i];
@@ -3798,12 +3806,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return null;
     }, [renderedMessages]);
 
-    const sendProgressInList = sendProgress?.messageId != null
-        && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user');
+    const sendProgressInList = useMemo(() => sendProgress?.messageId != null
+        && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user'),
+    [renderedMessages, sendProgress?.messageId]);
 
+    const renderedMessageIds = useMemo(() => renderedMessages.map(message => message.id), [renderedMessages]);
     useLayoutEffect(() => {
-        publishReplyDisplay(activeCharacterId, renderedMessages.map(message => message.id), streamingBubbles);
-    }, [activeCharacterId, renderedMessages, streamingBubbles]);
+        publishReplyDisplay(activeCharacterId, renderedMessageIds, streamingBubbles);
+    }, [activeCharacterId, renderedMessageIds, streamingBubbles]);
 
     const collapsedCount = Math.max(0, totalMsgCount - displayMessages.length);
     const hasOlderHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.start > 0;
@@ -3817,7 +3827,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 切角色 / 首次进入：清基线，下一轮 detect 只记录不播
     useEffect(() => {
         animSeenMaxIdRef.current = null;
-        streamPreviewHandoverIdsRef.current.clear();
+        streamPreviewHandoverIdsRef.current = new Set();
         setAnimatingIds(new Set());
     }, [activeCharacterId]);
     // 检测新增：id 超过基线的才淡入；首帧只记基线不播
@@ -3878,7 +3888,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }), [pickerEmojis, activeCategory]);
 
     // Memoize ChatInputArea callbacks
-    const handleSendCallback = useCallback(() => handleSendText(), [char, input, replyTarget, inputPreferences]);
+    const handleSendCallback = () => handleSendText();
     const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
     const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
     sendVoiceRef.current = async (text, blob) => {
@@ -3896,7 +3906,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         enabled: inputPreferences.autoReply,
         conversationId: activeCharacterId || null,
         active: (activeApp === AppID.Chat || !!homePhone) && !!char,
-        blocked: isInputFocused || !!input.trim() || showPanel !== 'none' || modalType !== 'none'
+        draft,
+        blocked: showPanel !== 'none' || modalType !== 'none'
             || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || profileOpen || favoritesOpen
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
@@ -3914,12 +3925,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeader 借它重新实测状态栏字色
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, char?.chromeCustomCss, activeTheme.customCss, chatFineTuneCss, resolvedChatBackground]);
     const selectedAvatarFrameCss=useMemo(()=>avatarFrameLayer([osTheme.chatChromeCustomCss,char?.chromeCustomCss].filter(Boolean).join('\n')),[osTheme.chatChromeCustomCss,char?.chromeCustomCss]);
-    const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && windowedFocusMsgId === null && !isInputFocused && messages.length > 0, openCharacterProfile);
+    const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && windowedFocusMsgId === null && messages.length > 0, openCharacterProfile, autoReply.inputFocused);
     const locatingChat = isTyping || instantChatPending;
     React.useEffect(() => {
         if (!locatingChat && char?.id) clearLocationPin(char.id);
     }, [locatingChat, char?.id]);
-    const locationMessage = locatingChat ? [...messages].reverse().find(message => message.role === 'user') : undefined;
+    const locationMessageId = useMemo(() => {
+        if (!locatingChat) return;
+        for (let i = messages.length - 1; i >= 0; i--) {
+            if (messages[i].role === 'user') return messages[i].id;
+        }
+    }, [locatingChat, messages]);
     if (!char) {
         return (
             <div className="flex flex-col items-center justify-center h-full bg-[#f1f5f9] text-center px-8 gap-3">
@@ -4175,89 +4191,54 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     </div>
                 )}
 
-                {renderedMessages.map((m, i) => {
-                    const prevMessage = i > 0 ? renderedMessages[i - 1] : null;
-                    const nextMessage = i < renderedMessages.length - 1 ? renderedMessages[i + 1] : null;
-                    const breaksWithPrevious = startsNewMessageGroup(prevMessage, m);
-                    const breaksWithNext = !nextMessage || startsNewMessageGroup(m, nextMessage);
-                    const suppressEntranceAnimation = streamPreviewHandoverIdsRef.current.has(m.id);
-                    // 这一轮在云端跑过哪些工具（即时对话才有，worker 挂在最后一条推送上）。
-                    // 一条推送拆出的每条气泡都继承了同一份（metadata 是整份往下铺的，见
-                    // activeMsgRuntime 的 mcdInheritMeta），所以只在这条推送的最后一条底下画，
-                    // 不然一句回复底下能排出三行一模一样的字。
-                    // 多选状态下不画：跟旁边那两块浮层一样，让位给选择框。
-                    // 「聊天装扮 → 布局」关掉工具记录时也不画（只是不显示，数据照样留在消息里）。
-                    const toolTraceText = selectionMode || osTheme.chatHideToolTrace
-                        ? '' : formatAmsgToolTrace((m.metadata as any)?.amsgToolTrace);
-                    const pushMessageId = (m.metadata as any)?.activeMsg2?.messageId;
-                    const showToolTrace = !!toolTraceText
-                        && !(pushMessageId && (nextMessage?.metadata as any)?.activeMsg2?.messageId === pushMessageId);
-                    return (
-                        <div
-                            key={m.id || i}
-                            id={`chat-msg-${m.id}`}
-                            className={[
-                                flashMsgId === m.id ? 'ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl mx-2' : '',
-                                animatingIds.has(m.id) && !suppressEntranceAnimation ? 'animate-fade-in' : '',
-                                'transition-all duration-300',
-                            ].filter(Boolean).join(' ')}
-                            onAnimationEnd={(e) => {
-                                if (e.target !== e.currentTarget) return;
-                                if (animatingIds.has(m.id)) setAnimatingIds(prev => { const next = new Set(prev); next.delete(m.id); return next; });
-                            }}
-                        >
-                        <MessageItem
-                            msg={m}
-                            locationPinCharId={locationMessage?.id === m.id ? char.id : undefined}
-                            isFirstInGroup={breaksWithPrevious}
-                            isLastInGroup={breaksWithNext}
-                            activeTheme={activeTheme}
-                            charAvatar={char.avatar}
-                            onOpenCharacterProfile={openCharacterProfile}
-                            charName={char.name}
-                            userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
-                            isLatestMessage={!nextMessage}
-                            onMediaLoad={handleMessageMediaLoad}
-                            moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
-                            onLongPress={handleMessageLongPress}
-                            onReply={handleQuickReply}
-                            selectionMode={selectionMode}
-                            isSelected={selectedMsgIds.has(m.id)}
-                            onToggleSelect={toggleMessageSelection}
-                            isThinkingSelected={selectedThinkingMsgIds.has(m.id)}
-                            onToggleThinkingSelect={toggleThinkingSelection}
-                            translationEnabled={translationEnabled && m.type === 'text' && m.role === 'assistant'}
-                            translationExpanded={translationExpanded}
-                            translationStyle={translationStyle}
-                            isShowingTarget={showingTargetIds.has(m.id)}
-                            onTranslateToggle={handleTranslateToggle}
-                            voiceData={voiceDataMap[m.id]}
-                            voiceLoading={voiceLoading.has(m.id)}
-                            isVoicePlaying={playingMsgId === m.id}
-                            onPlayVoice={onPlayVoiceStable}
-                            avatarShape={osTheme.chatAvatarShape}
-                            avatarSize={osTheme.chatAvatarSize}
-                            avatarMode={osTheme.chatAvatarMode}
-                            bubbleVariant={osTheme.chatBubbleStyle}
-                            messageSpacing={osTheme.chatMessageSpacing}
-                            showTimestamp={osTheme.chatShowTimestamp}
-                            timestampPosition={osTheme.chatTimestampPosition}
-                            avatarPlacement={mergedFineTune.chatAvatarPlacement}
-                            startsTimeSegment={timeSegmentStarts[i]}
-                            startsDay={dayStarts[i]}
-                            suppressEntranceAnimation={suppressEntranceAnimation}
-                            onMcdSendCart={handleMcdSendCart}
-                            onMcdCandidate={handleMcdCandidate}
-                            onResolveTransfer={handleResolveTransfer}
-                            onResolveLifeRecord={handleResolveLifeRecord}
-                            onOpenCollaborationFile={handleOpenCollaborationFile}
-                            thinkingChainOptions={thinkingChainOptions}
-                            sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
-                            toolTrace={showToolTrace ? toolTraceText : undefined}
-                        />
-                        </div>
-                    );
-                })}
+                <ChatMessageRows
+                    messages={renderedMessages}
+                    charId={char.id}
+                    locationMessageId={locationMessageId}
+                    hideToolTrace={!!osTheme.chatHideToolTrace}
+                    flashMsgId={flashMsgId}
+                    animatingIds={animatingIds}
+                    setAnimatingIds={setAnimatingIds}
+                    handoverIds={streamPreviewHandoverIdsRef.current}
+                    selectedMsgIds={selectedMsgIds}
+                    selectedThinkingMsgIds={selectedThinkingMsgIds}
+                    showingTargetIds={showingTargetIds}
+                    voiceDataMap={voiceDataMap}
+                    voiceLoadingIds={voiceLoading}
+                    playingMsgId={playingMsgId}
+                    sendProgress={sendProgress}
+                    translationEnabled={translationEnabled}
+                    activeTheme={activeTheme}
+                    charAvatar={char.avatar}
+                    onOpenCharacterProfile={openCharacterProfile}
+                    charName={char.name}
+                    userAvatar={userProfile.perCharAvatars?.[char.id] || userProfile.avatar}
+                    onMediaLoad={handleMessageMediaLoad}
+                    moduleAlign={mergedFineTune.chatModuleAlign || 'center'}
+                    onLongPress={handleMessageLongPress}
+                    onReply={handleQuickReply}
+                    selectionMode={selectionMode}
+                    onToggleSelect={toggleMessageSelection}
+                    onToggleThinkingSelect={toggleThinkingSelection}
+                    translationExpanded={translationExpanded}
+                    translationStyle={translationStyle}
+                    onTranslateToggle={handleTranslateToggle}
+                    onPlayVoice={onPlayVoiceStable}
+                    avatarShape={osTheme.chatAvatarShape}
+                    avatarSize={osTheme.chatAvatarSize}
+                    avatarMode={osTheme.chatAvatarMode}
+                    bubbleVariant={osTheme.chatBubbleStyle}
+                    messageSpacing={osTheme.chatMessageSpacing}
+                    showTimestamp={osTheme.chatShowTimestamp}
+                    timestampPosition={osTheme.chatTimestampPosition}
+                    avatarPlacement={mergedFineTune.chatAvatarPlacement}
+                    onMcdSendCart={handleMcdSendCart}
+                    onMcdCandidate={handleMcdCandidate}
+                    onResolveTransfer={handleResolveTransfer}
+                    onResolveLifeRecord={handleResolveLifeRecord}
+                    onOpenCollaborationFile={handleOpenCollaborationFile}
+                    thinkingChainOptions={thinkingChainOptions}
+                />
                 {windowedFocusMsgId !== null && (
                     <div className="flex justify-center mt-2 mb-4 px-4">
                         {hasNewerHistoryWindow ? (
@@ -4428,7 +4409,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 <ChatInputArea
                     compactHome={!!homePhone}
                     awayMessageOn={!!char?.awayMessage?.enabled}
-                    input={input} setInput={handleInputChange}
+                    input={draft} setInput={handleInputChange}
                     isTyping={isTyping || instantChatPending} selectionMode={selectionMode}
                     showPanel={showPanel} setShowPanel={setShowPanel}
                     onSend={handleSendCallback}
@@ -4442,7 +4423,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     autoReplyEnabled={inputPreferences.autoReply}
                     autoReplySeconds={autoReply.seconds}
                     onCancelAutoReply={autoReply.cancel}
-                    onInputFocusChange={setIsInputFocused}
+                    onInputFocusChange={autoReply.onInputFocusChange}
                     onDeleteSelected={handleBatchDelete}
                     onForwardSelected={handleForwardSelected}
                     onFavoriteSelected={handleFavoriteSelected}

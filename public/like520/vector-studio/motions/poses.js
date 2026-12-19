@@ -56,9 +56,25 @@ function heart(x,y,s=1,op=1,previous){
   node.setAttribute('opacity',op);
   return node;
 }
-function text(x,y,str,size,fill='#6b5a63',op=1,extra={}){const n=svg('text',{x,y,'font-size':size,'font-weight':700,'font-family':'ui-rounded,"Segoe UI",sans-serif',fill,opacity:op,'text-anchor':'middle',...extra});n.textContent=str;return n;}
-function blush(H){
-  return g({transform:H.toString(),opacity:.5},svg('ellipse',{cx:176,cy:170,rx:15,ry:7,fill:'#ff9fae'}),svg('ellipse',{cx:291,cy:170,rx:15,ry:7,fill:'#ff9fae'}));
+// The question mark and the three sleep glyphs keep their type and size.
+// Only their positions and opacity change during a performance.
+function text(previous,x,y,str,size,fill,op,extra){
+  if(previous?.dataset.motionText===str && previous.getAttribute('font-size')===String(size)){
+    if(previous.getAttribute('x')!==String(x))previous.setAttribute('x',x);
+    if(previous.getAttribute('y')!==String(y))previous.setAttribute('y',y);
+    if(previous.getAttribute('opacity')!==String(op))previous.setAttribute('opacity',op);
+    return previous;
+  }
+  const n=svg('text',{'data-motion-text':str,x,y,'font-size':size,'font-weight':700,
+    'font-family':'ui-rounded,"Segoe UI",sans-serif',fill,opacity:op,'text-anchor':'middle',...extra});
+  n.textContent=str;
+  return n;
+}
+function blush(H,previous){
+  const node=previous?.hasAttribute('data-motion-blush')?previous:
+    g({'data-motion-blush':'',opacity:.5},svg('ellipse',{cx:176,cy:170,rx:15,ry:7,fill:'#ff9fae'}),svg('ellipse',{cx:291,cy:170,rx:15,ry:7,fill:'#ff9fae'}));
+  node.setAttribute('transform',H.toString());
+  return node;
 }
 function lines(x,y,angle,n=3,len=16,gap=9,op=1){
   const out=g({transform:`translate(${x} ${y}) rotate(${angle})`,stroke:'#8a7a84','stroke-width':3,'stroke-linecap':'round',opacity:op});
@@ -74,18 +90,63 @@ function cookie(x,y,r,bites=1){
   return n;
 }
 function laptop(x,y,w,h){
-  return g({},
+  return g({'data-study-laptop':''},
     svg('rect',{x:x-w/2,y,width:w,height:h,rx:10,fill:'#dce2eb',stroke:'#9aa6b5','stroke-width':2.6}),
     svg('circle',{cx:x,cy:y+h*.44,r:8,fill:'#fff',opacity:.92}),
     svg('rect',{x:x-w/2-10,y:y+h-5,width:w+20,height:10,rx:5,fill:'#b8c2cf'}));
 }
 // 支点在 UI 上，与头颈的运动分开。两个素体各用自己的下巴和肩宽。
+// At rest, face forward with both eyes above the rail and the paws at
+// the sides. Keep the same scale and pose in the floating player, between
+// Dock acts and in Android's fallback frames.
+export function tuckAtRail(frame,L,amount=1){
+  frame.y+=(frame.edge-L.head[1]-154)*amount;
+  frame.hands[0][0]+=31*amount;
+  frame.hands[1][0]-=31*amount;
+}
+
 const chinLine = (L, gap) => L.chin[1] + gap;
 const ledgeAnchor = gap => (_, L) => [L.hip[0], chinLine(L, gap)];
 const smooth = value => value * value * (3 - 2 * value);
 const ramp = (value, start, end) => smooth(Math.max(0, Math.min(1, (value - start) / (end - start))));
 
 const beat=(u,a,b,c,d)=>ramp(u,a,b)-ramp(u,c,d);
+
+// grip() is called on the final, blended pose with solved world coordinates.
+// Both bodies have short arms. Slide the sticker palms from their own resting
+// wrists around the outside of the eyes to the forehead, even while tilted.
+function foreheadGrip({crown,chin,armL,armR}){
+  const up=this.pawLift;
+  const dx=chin[0]-crown[0],dy=chin[1]-crown[1];
+  const x=crown[0]+dx*.29,y=crown[1]+dy*.29;
+  const spread=up*(.32+.68*(1-up));
+  return [armL,armR].map(({wrist,tip},i)=>{
+    const side=i?spread:-spread;
+    const wx=wrist[0]+(tip[0]-wrist[0])*.4,wy=wrist[1]+(tip[1]-wrist[1])*.4;
+    return [wx+(x-wx)*up+side*dy,wy+(y-wy)*up-side*dx];
+  });
+}
+
+// Blend only articulated channels. The pointer and the compositor own the
+// floating figure's position and rotation. Never interpolate callbacks or props.
+export function approachPose(frame,from,t,duration,releasing=false){
+  if(!from)return;
+  // A quick flick may interrupt the lift. Never finish raising the hands
+  // after the finger has left, even if the first lifted frame was skipped.
+  const held=from.grip===foreheadGrip?from.pawLift:0;
+  if(releasing)frame.pawLift*=held;
+  if(t>=duration)return;
+  const k=ramp(t,0,duration);
+  if(!releasing)frame.pawLift=mix(held,1,k);
+  for(const key of LIMBS){
+    const neutral=key.startsWith('leg')?[0,0,1,1]:[0,0];
+    frame[key]=mix(from[key]??neutral,frame[key]??neutral,k);
+  }
+  for(const key of ['head','headY','lean','fringe']){
+    frame[key]=mix(from[key]??0,frame[key]??0,k);
+  }
+  frame.gaze=mix(from.gaze??[0,0],frame.gaze??[0,0],k);
+}
 
 // Keep this out of the performance picker. A tap lasts 900 ms in both entrances.
 export const touch={id:'touch',duration:.9,at(t,L,from){
@@ -193,10 +254,10 @@ export const poses=[
       return {plant:true,head:hd*lift,lean:-3*lift,pawLift:lift,raised:['armR'],
         armR:[shoulder*lift,elbow*lift],armL:[-12*lift,-12*lift],
         eyes:blink(t,'open',3),mouth:'mouth_08',restMouth:!lift,
-        props:(sol,L)=>[text(L.head[2]-4,L.head[1]+34+3*s,'?',52,'#8a7a84',lift)]};}},
+        props:(sol,L,previous)=>[text(previous,L.head[2]-4,L.head[1]+34+3*s,'?',52,'#8a7a84',lift)]};}},
 
   // --- 躲框 / 趴气泡 / Dock 趴睡 / 敲电脑（全部避开坐姿腿部）---
-  {id:'hideChat',name:'扒着输入栏偷看',scene:'chatbar',flat:true,anchor:ledgeAnchor(34),trigger:'键盘弹起 / 打开私聊',
+  {id:'hideChat',name:'扒着输入栏偷看',scene:'chatbar',flat:true,anchor:ledgeAnchor(34),trigger:'手动拖到输入栏或底栏',
     note:'一只手扒住输入栏，探高时另一只手轻轻敲两下。',
     at:(t,L)=>{
       const u=frac(t,4),peek=beat(u,.135,.34,.71,.94),look=beat(u,.08,.17,.54,.64);
@@ -230,8 +291,12 @@ export const poses=[
         pillowY:edge-9+3*settle+2*slip,
         eyes:phase<.12||phase>.94?'open':phase>.72&&phase<.84?'peek':'soft',
         mouth:yawn?'mouth_05':'mouth_06',
-        props:()=>[0,1,2].map(i=>text(L.crown[0]+67+30*i+5*dream,L.crown[1]+37-22*i-7*dream,
-          'Z',34+10*i,'#65799e',dream,{'paint-order':'stroke',stroke:'#fffaf6','stroke-width':4,'stroke-linejoin':'round'}))};
+        props:(_,__,previous)=>[0,1,2].map(i=>{
+          const glyph=text(previous,L.crown[0]+67+30*i+5*dream,L.crown[1]+37-22*i-7*dream,
+            'Z',34+10*i,'#65799e',dream,{'paint-order':'stroke',stroke:'#fffaf6','stroke-width':4,'stroke-linejoin':'round'});
+          previous=previous?.nextElementSibling;
+          return glyph;
+        })};
     }},
 
   {id:'study',name:'在电脑后敲字',scene:'desk',flat:true,anchor:ledgeAnchor(95),trigger:'打工 / 学习',
@@ -243,7 +308,7 @@ export const poses=[
       return {edge:screen+1, y:6+1.8*Math.abs(key)-7*reading,head:2*S(t,2)-5*reading, gaze:[5*scan-2,3],
         hands:[[54+12*reading,12-6*reading+10*key],[-54,12-10*key]],
         eyes:blink(t,'open',4), mouth:'mouth_08',
-        props:()=>[laptop(L.hip[0],screen,132,64)]};
+        props:(_,__,previous)=>[previous?.hasAttribute('data-study-laptop')?previous:laptop(L.hip[0],screen,132,64)]};
     }},
 
   // --- 拖拽 / 边缘 / 情绪 ---
@@ -254,20 +319,21 @@ export const poses=[
       eyes:'happy',mouth:'mouth_02'};}},
 
   {id:'peek',name:'贴边探头',scene:'edge',anchor:'hip',flat:true,trigger:'贴边藏好 / peek',
-    note:'沿屏幕边缘露出半只手，身体和头一起歪出来。',
+    note:'从屏幕边缘露出一只眼睛和手，轻点时身体和头一起歪出来。',
     at:(t,L,side=1,x=L.hip[0]-side*32)=>{
       const u=frac(t,4),show=beat(u,.04,.28,.74,.97),look=beat(u,.29,.4,.57,.69);
-      const pop=beat(u,.18,.26,.27,.36),tilt=side*(5+16*show+2*pop);
+      const pop=beat(u,.18,.26,.27,.36),tilt=side*(12+13*show+2*pop);
       const pivot=L.chin[1]+45,edge=L.ground+80;
       const dx=x-L.hip[0]+side*1.5;
-      return {edge,screenEdge:{x,side,tilt,pivot},x:x-L.hip[0]+side*(-89+84*show+3*pop),y:10-12*show,
+      return {edge,screenEdge:{x,side,tilt,pivot},x:x-L.hip[0]+side*(-31+26*show+3*pop),y:10-12*show,
         gaze:[side*(2+4*look),-2*look],grips:[[dx,pivot-100+10*show-edge],[dx,pivot-32+3*S(t,4)-edge]],
         eyes:blink(t,'open',4),mouth:look>.5?'mouth_05':'mouth_04'};
     }},
 
   {id:'lift',name:'被拎起来',scene:'lift',anchor:'crown',trigger:'lift 拖动中',
-    note:'以头顶为挂点做钟摆，手脚自然下垂并稍微滞后，脚偶尔蹬两下；挤眼 + 波浪嘴 + 汗。',
-    at:t=>{const s=S(t,1.4);return {root:{rot:7*s,pivot:'crown'},head:-2*s,armL:[-20+5*S(t,1.4,.15),6],armR:[-20-5*S(t,1.4,.15),6],
+    note:'双手扶住额头，身体来回轻晃，脚偶尔蹬两下；挤眼 + 波浪嘴 + 汗。',
+    at:t=>{const s=S(t,1.4);return {root:{rot:7*s,pivot:'crown'},head:-2*s,
+      pawLift:1,grip:foreheadGrip,armL:[0,0],armR:[0,0],
       legL:[-1,9*S(t,.5)*pos(S(t,2.8)),1,1],legR:[-1,-9*S(t,.5)*pos(S(t,2.8)),1,1],eyes:'squeeze',mouth:'mouth_03',
       faceProps:({lm},L,previous)=>{
         const drop=previous?.hasAttribute('data-lift-drop')?previous:sweat(0,0,1.3);
@@ -284,15 +350,15 @@ export const poses=[
       }};}},
 
   {id:'land',name:'松手落地 · 蹲一下再站起',scene:'desk',anchor:'ground',trigger:'release',
-    note:'落下时手往上扬，落地瞬间双腿并拢屈膝下蹲（不罗圈腿）、手张开保持平衡，然后弹回站立。',
+    note:'松手后双手从额头自然放下，双腿并拢屈膝缓冲，然后弹回站立。',
     at:t=>{
       // This is a one-shot. Never interpolate from a planted landing back to free fall.
       const fall=Math.min(t/.22,1),brace=beat(t,.19,.29,.305,.49),recover=ramp(t,.25,.64);
-      const swing=beat(t,.31,.52,.54,.81),arms=1-recover;
-      const leg=[arms+brace,-4*brace,1-.17*brace,1-.04*brace];
+      const swing=beat(t,.31,.52,.54,.81);
+      const leg=[1-recover+brace,-4*brace,1-.17*brace,1-.04*brace];
       return {plant:true,root:{y:-58*(1-fall*fall)},legL:leg,legR:leg,
         headY:5*brace-2*swing,fringe:4*beat(t,.24,.335,.34,.48)-2*swing,
-        pawLift:arms,armL:[66*arms,18*arms],armR:[66*arms,18*arms],
+        pawLift:1-ramp(t,0,.32),grip:foreheadGrip,armL:[0,0],armR:[0,0],
         eyes:t>.16&&t<.42?'squeeze':'open',mouth:t<.22?'mouth_05':t<.41?'mouth_03':'mouth_04'};
     }},
 
@@ -304,14 +370,16 @@ export const poses=[
       return {plant:true,head:2*close+5*nuzzle,headY:3*close+2*stroke,lean:1.5*nuzzle,
         armL:[5*close+6*nuzzle,-19*close],armR:[5*close-6*nuzzle,-19*close],
         eyes:close>.45?'happy':'open',mouth:'mouth_04',
-        faceProps:sol=>close>.4?[blush(sol.H)]:[],
-        props:(sol,L)=>{
-          const hand=paw('#ffe8dc',sol.lm.crown[0]+27*stroke,sol.lm.crown[1]-6-20*(1-close),24);
+        faceProps:(sol,L,previous)=>close>.4?[blush(sol.H,previous)]:[],
+        props:(sol,L,previous)=>{
+          const hand=paw('#ffe8dc',sol.lm.crown[0]+27*stroke,sol.lm.crown[1]-6-20*(1-close),24,previous);
           hand.setAttribute('opacity',close);
           const marks=[hand];
+          let prior=hand.nextElementSibling;
           for(const i of [-1,1]){
             const f=frac(t,1.65,i===1?0:.5),s=close*Math.sin(f*Math.PI);
-            marks.push(heart(sol.lm.chin[0]+i*(94+23*f),sol.lm.chin[1]-44-93*f,1.45*s,s));
+            marks.push(heart(sol.lm.chin[0]+i*(94+23*f),sol.lm.chin[1]-44-93*f,1.45*s,s,prior));
+            prior=prior?.nextElementSibling;
           }
           return marks;
         }};
@@ -333,7 +401,7 @@ export const poses=[
         grip:[[cx-gap,handY],[cx+gap,handY]],
         eyes:lift>.3?'happy':'open',mouth:'none',restMouth:left===0,
         midProps:()=>r>.5?[cookie(cx,cy,r,u>.17)]:[],
-        faceProps:sol=>[blush(sol.H)],
+        faceProps:(sol,L,previous)=>[blush(sol.H,previous)],
         props:()=>[0,.33,.66].map(ph=>{
           const f=frac(t,1.2,ph);
           return svg('circle',{cx:cx+(ph-.33)*47,cy:cy+r+f*f*60,r:2.8*(1-f),fill:'#c98a45',opacity:(1-f)*(1-ramp(u,.85,.97))});

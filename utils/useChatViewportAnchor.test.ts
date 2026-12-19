@@ -2,7 +2,7 @@
 import React, { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
-import { useChatViewportAnchor } from './useChatViewportAnchor';
+import { useChatDecorationViewport, useChatViewportAnchor } from './useChatViewportAnchor';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -80,4 +80,28 @@ it('does not interfere with selection or a history-search window, and resets on 
 it('ignores a temporary zero-height hidden container', async () => {
     await render(); resizeTo(0); expect(top).toBe(1300);
     resizeTo(350); expect(top).toBe(1650);
+});
+
+it('registers both initial and asynchronous rows before the first scroll measurement', async () => {
+    vi.stubGlobal('IntersectionObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+    const readings: (string | undefined)[] = [];
+    function Messages({ count, animate }: { count: number; animate: boolean }) {
+        const ref = useRef<HTMLDivElement>(null);
+        useChatDecorationViewport(ref, 'a', animate);
+        React.useLayoutEffect(() => {
+            const list = ref.current!;
+            readings.push((list.lastElementChild as HTMLElement).dataset.chatDistant);
+            list.scrollTop = list.scrollHeight;
+        });
+        return React.createElement('div', { ref }, Array.from({length: count}, (_, key) =>
+            React.createElement('div', {key, className: 'sully-chat-message'})));
+    }
+    for (const [count, animate] of [[1, true], [100, true], [100, false]] as const) {
+        await act(async () => root.render(React.createElement(Messages, { count, animate })));
+    }
+    expect(readings).toEqual(['waiting', 'waiting', undefined]);
 });

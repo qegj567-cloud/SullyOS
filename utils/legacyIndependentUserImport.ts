@@ -1,11 +1,11 @@
-import { openBackupArchiveWriter, type BackupArchiveFile } from './backupArchiveWriter';
+import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter } from './backupArchiveWriter';
 import { openBackupZip, type BackupZipReader } from './backupZipReader';
 import { withoutPetObservation } from './activityBackup';
 import { HELP_HISTORY_KEY, helpTextHistory } from './sullyHelpBackup';
 import type { FullBackupData } from '../types';
 import { blobToDataUrl } from './blobRef';
-import { readBlobsIndex } from './backupBlobs';
-import { createDamagedPictureGuard, loadAllBackupFields, pendingBackupField } from './backupFormat';
+import { createRestoreImageCache, readBlobsIndex } from './backupBlobs';
+import { assertBackupStillReadable, createDamagedPictureGuard, loadAllBackupFields, pendingBackupField, shardFileName } from './backupFormat';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { canMigrateLocalKey } from './independentUserImport';
@@ -38,21 +38,57 @@ const tableFields: Partial<Record<keyof FullBackupData, string>> = {
     collaborationSessions: 'collab_sessions', collaborationMessages: 'collab_messages', collaborationCategories: 'collab_categories',
 };
 
-/** Read-only adapter: prepare an in-memory archive, then use the shared validated migration path. */
-export async function importLegacyAsIndependentUser(data: FullBackupData, zip: any | null, hooks: Pick<ImportUserSpacesOptions, 'onBeforeWrite' | 'onRolledBack' | 'onDamagedAsset'> = {}) {
+const pageLabels = { messages: '聊天记录', galleryImages: '相册图片', memoryNodes: '记忆节点', memoryLinks: '记忆关系', memoryVectors: '记忆向量' };
+type PageField = keyof typeof pageLabels;
+const PREPARE_SHARE = 0.15;
+const IMAGE_PAGE_BYTES = 4 * 1024 * 1024;
+
+// Ordinary legacy shards already contain JSON in the target schema. Only legacy ZIP
+// pictures (including references inside serialized JSON) require a different payload.
+function needsPacking(value: any): boolean {
+    if (typeof value === 'string') return value.startsWith('assets/') ||
+        (/^\s*[\[{]/.test(value) && (value.includes('assets') || value.includes('\\')));
+    if (!value || typeof value !== 'object') return false;
+    if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true;
+    for (const key in value) if (Object.hasOwn(value, key) && needsPacking(value[key])) return true;
+    return false;
+}
+
+/** Expose the old ZIP as a user-space archive, keeping the shared validation and ID remapping path. */
+export async function importLegacyAsIndependentUser(data: FullBackupData, zip: any | null, hooks: Pick<ImportUserSpacesOptions, 'onBeforeWrite' | 'onRolledBack' | 'onDamagedAsset' | 'onProgress'> = {}) {
     if (data.collaborationBackupMode === 'media_only' || !Array.isArray(data.characters)) {
         throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
     }
-    const paged = new Map<string, () => AsyncIterable<any[]>>();
+    const paged = new Map<PageField, { pages: () => AsyncIterable<any[]>; count: number; fromShards: boolean }>();
     data = { ...data };
-    for (const field of ['memoryNodes', 'memoryLinks', 'memoryVectors'] as const) {
-        const pages = pendingBackupField(data[field])?.pages;
-        if (pages) { paged.set(tableFields[field]!, pages); delete data[field]; }
+    for (const field of Object.keys(pageLabels) as PageField[]) {
+        const rows = data[field];
+        const pending = pendingBackupField(rows);
+        if (pending?.pages) {
+            paged.set(field, { pages: pending.pages, count: rows!.length, fromShards: true });
+        } else if (!pending && field !== 'memoryVectors' && Array.isArray(rows) && rows.length) {
+            // v1 JSON already lives in memory. Reuse its rows, without making a
+            // second whole-table string or trusting unrelated files in this ZIP.
+            paged.set(field, { pages: async function* () { yield rows; }, count: rows.length, fromShards: false });
+        } else continue;
+        delete data[field];
     }
+    const totalRows = Array.from(paged.values()).reduce((sum, { count }) => sum + count, 0);
+    let prepared = 0;
+    const report = (current: string, done?: number, total?: number) => {
+        hooks.onProgress?.({ stage: '正在整理', current, done, total,
+            ratio: PREPARE_SHARE * Math.min(1, (prepared + (done || 0)) / Math.max(1, totalRows)), text: `正在整理 ${current}` });
+    };
+    report('用户资料与设置');
     await loadAllBackupFields(data);
-    const files = new Map<string, string | Uint8Array>();
+    const files = new Map<string, string | Uint8Array | Blob>();
+    const loadedPages = new Map<string, any[]>();
+    const originalPaths = new Map<string, string>();
     let binaryCount = 0;
-    const addBinary = (bytes: Uint8Array) => {
+    const aliasBinary = (source: string) => {
+        const path = `shared/legacy_${binaryCount++}.bin`; originalPaths.set(path, source); return path;
+    };
+    const addBinary = (bytes: Uint8Array | Blob) => {
         const path = `shared/legacy_${binaryCount++}.bin`; files.set(path, bytes); return path;
     };
     // 图片在包里坏了按缺图处理并上报；读文件失败、内存不足照常中止。
@@ -62,11 +98,16 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         if (bytes === null) hooks.onDamagedAsset?.(id);
         return bytes;
     };
-    const imageCache = new Map<string, string>();
-    const encode = async (value: any): Promise<any> => {
-        if (value instanceof Blob) return { __spaceBinary: addBinary(new Uint8Array(await value.arrayBuffer())), type: value.type };
+    const imageCache = createRestoreImageCache();
+    const pictures = new Map<string, { path: string; size: number } | null>();
+    const encode = async (value: any, page?: { bytes: number }): Promise<any> => {
+        if (value instanceof Blob) {
+            if (page) page.bytes += value.size;
+            return { __spaceBinary: addBinary(value), type: value.type };
+        }
         if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
             const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+            if (page) page.bytes += bytes.byteLength;
             return { __spaceBinary: addBinary(bytes), arrayType: value.constructor.name };
         }
         if (typeof value === 'string') {
@@ -74,27 +115,41 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
                 let parsed: any;
                 try { parsed = JSON.parse(value); } catch { /* Keep ordinary text. */ }
                 if (parsed && typeof parsed === 'object') {
-                    const next = await encode(parsed);
+                    const next = await encode(parsed, page);
                     return JSON.stringify(next) === JSON.stringify(parsed) ? value : JSON.stringify(next);
                 }
             }
             if (!value.startsWith('assets/')) return value;
-            if (imageCache.has(value)) return imageCache.get(value);
+            const cached = imageCache.get(value);
+            if (!page && cached !== undefined) return cached;
             const file = zip?.file(value);
             // Legacy backups may already contain missing inline files; keep their original reference.
             // A prose string beginning with assets/ is not by itself proof of an image reference.
             if (!file) return value;
             const extension = value.split('.').pop()?.toLowerCase();
             const type = extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : extension === 'gif' ? 'image/gif' : extension === 'webp' ? 'image/webp' : 'image/png';
+            // Validate once against the original ZIP. A damaged legacy picture must
+            // retain its old path. Never stage base64 or keep the file bytes here.
+            if (page) {
+                if (!pictures.has(value)) {
+                    const bytes = await readPicture(value, value);
+                    pictures.set(value, bytes ? { path: aliasBinary(value), size: bytes.byteLength } : null);
+                }
+                const entry = pictures.get(value);
+                if (!entry) return value;
+                page.bytes += entry.size;
+                return { __spaceDataURL: entry.path, type, header: `data:${type};base64,` };
+            }
+            if (pictures.get(value) === null) return value;
             const bytes = await readPicture(value, value);
-            if (!bytes) { imageCache.set(value, value); return value; }
+            if (!bytes) { pictures.set(value, null); return value; }
             const restored = await blobToDataUrl(new Blob([bytes], { type }));
-            imageCache.set(value, restored); return restored;
+            imageCache.put(value, restored); return restored;
         }
-        if (Array.isArray(value)) { const out = []; for (const item of value) out.push(await encode(item)); return out; }
+        if (Array.isArray(value)) { const out = []; for (const item of value) out.push(await encode(item, page)); return out; }
         if (value && typeof value === 'object') {
             const out: Record<string, any> = Object.create(null);
-            for (const [key, item] of Object.entries(value)) out[key] = await encode(item);
+            for (const [key, item] of Object.entries(value)) out[key] = await encode(item, page);
             return out;
         }
         return value;
@@ -199,40 +254,88 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         const encoded = isOpaqueStore(store) ? await Promise.all(rows.map(row => mapOpaqueRow(store, row, encode))) : await encode(rows);
         files.set(path, JSON.stringify(encoded)); stores[store] = [path];
     }
-    const blobs = [];
-    if (zip) for (const entry of await readBlobsIndex(zip)) {
-        const bytes = await readPicture(`blobs/${entry.id}`, entry.id);
-        if (!bytes) continue;
-        if (bytes.byteLength !== entry.size) throw new Error('备份图片文件不完整');
-        blobs.push({ ...entry, path: addBinary(bytes) });
-    }
-    const staging = paged.size ? await openBackupArchiveWriter({ limitMemoryFallback: true }) : undefined;
+    // The normal importer checks every shared file (CRC, length and conflicts)
+    // before writing and reads it again later, directly from the original ZIP.
+    const blobs = zip ? (await readBlobsIndex(zip)).map(entry => ({
+        ...entry, path: aliasBinary(`blobs/${entry.id}`),
+    })) : [];
+    let staging: BackupArchiveWriter | undefined;
+    const getWriter = async () => staging ??= await openBackupArchiveWriter({ limitMemoryFallback: true });
     let staged: BackupArchiveFile | undefined, stagedZip: BackupZipReader | undefined;
     try {
-        if (staging) {
-            for (const [store, pages] of paged) {
-                const paths: string[] = stores[store] = [];
-                for await (const rows of pages()) {
-                    const path = `spaces/default/${store}.${paths.length}.json`;
-                    if (store === 'memory_vectors') await writeSpaceVectorPage(staging, path, rows);
-                    else await staging.add(path, JSON.stringify(await encode(rows)));
+        for (const [field, { pages, count, fromShards }] of paged) {
+            const store = tableFields[field]!;
+            const paths: string[] = stores[store] = [];
+            const nextPath = () => `spaces/default/${store}.${paths.length}.json`;
+            let index = 0, done = 0;
+            report(pageLabels[field], 0, count);
+            for await (const rows of pages()) {
+                const source = shardFileName(field, index++);
+                if (field === 'memoryVectors') {
+                    const path = nextPath();
+                    await writeSpaceVectorPage(await getWriter(), path, rows);
                     paths.push(path);
+                } else if (fromShards && zip?.file(source) && !needsPacking(rows)) {
+                    const path = nextPath();
+                    originalPaths.set(path, source);
+                    paths.push(path);
+                } else {
+                    // A tiny JSON page can point to hundreds of large images. Bound
+                    // expansion during unpack by splitting on actual image bytes.
+                    let group: any[] = [], bytes = 0, grouped = 0;
+                    const flush = async () => {
+                        const path = nextPath();
+                        if (fromShards) {
+                            const writer = await getWriter();
+                            await writer.add(path, JSON.stringify(group), { compression: 'STORE' });
+                        } else loadedPages.set(path, group);
+                        paths.push(path);
+                        grouped += group.length;
+                        if (grouped < rows.length) report(pageLabels[field], done + grouped, count);
+                        group = []; bytes = 0;
+                    };
+                    for (const row of rows) {
+                        const size = { bytes: 0 };
+                        const packed = needsPacking(row) ? await encode(row, size) : row;
+                        if (!fromShards) size.bytes += (JSON.stringify(packed)?.length ?? 0) * 2;
+                        if (group.length && (bytes + size.bytes > IMAGE_PAGE_BYTES || group.length >= 1024)) await flush();
+                        group.push(packed); bytes += size.bytes;
+                    }
+                    if (group.length) await flush();
                 }
+                done += rows.length;
+                report(pageLabels[field], done, count);
             }
+            prepared += done;
+        }
+        if (staging) {
             staged = await staging.close();
             stagedZip = await openBackupZip(staged.blob);
         }
-        files.set('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: paged.has('memory_vectors') ? 2 : 1,
+        files.set('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: paged.has('memoryVectors') ? 2 : 1,
             mode: data.collaborationBackupMode === 'text_only' ? 'text_only' : 'full',
             spaces: [{ id: 'default', name: data.userProfile?.name || '独立用户', local: await encode(local), stores }], settings: {}, blobs,
         }));
-        return await importUserSpaces({ file: (path: string) => files.has(path) ? {
-            async: async (type: string) => {
-                const value = files.get(path)!;
-                return type === 'string' ? typeof value === 'string' ? value : new TextDecoder().decode(value)
-                    : typeof value === 'string' ? new TextEncoder().encode(value) : value;
-            },
-        } : stagedZip?.file(path) ?? null }, false, { ...hooks, asNewUsers: true });
+        const file = (path: string) => {
+            // On a CRC error probe the real backup, not the synthetic manifest.
+            if (path === 'manifest.json' && zip) return { async: () => assertBackupStillReadable(zip) };
+            const source = originalPaths.get(path);
+            if (source) return zip.file(source);
+            const rows = loadedPages.get(path);
+            if (rows) return { async: async () => JSON.stringify(rows) };
+            if (!files.has(path)) return stagedZip?.file(path) ?? null;
+            return {
+                async: async (type: string) => {
+                    const value = files.get(path)!;
+                    if (value instanceof Blob) return type === 'string' ? value.text() : new Uint8Array(await value.arrayBuffer());
+                    return type === 'string' ? typeof value === 'string' ? value : new TextDecoder().decode(value)
+                        : typeof value === 'string' ? new TextEncoder().encode(value) : value;
+                },
+            };
+        };
+        return await importUserSpaces({ file }, false, { ...hooks, asNewUsers: true,
+            onProgress: hooks.onProgress && (p => hooks.onProgress!({ ...p, ratio: PREPARE_SHARE + p.ratio * (1 - PREPARE_SHARE) })),
+        });
     } finally {
         await stagedZip?.close();
         if (staged) await staged.dispose();

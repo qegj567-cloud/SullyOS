@@ -64,6 +64,42 @@ try{
     };
 
     await open();
+    // Actions share one outfit cell, leaving the whole filter rail available.
+    await slot('looks');
+    const actions=page.locator('#figureLibrary .look-gallery > .look-actions:first-child');
+    assert.ok(await actions.evaluate(el=>{
+      const gallery=el.parentElement.getBoundingClientRect();
+      const filters=el.closest('.looks-library').querySelector('.look-filters').getBoundingClientRect();
+      const card=el.nextElementSibling.getBoundingClientRect(),bounds=el.getBoundingClientRect();
+      return Math.abs(filters.width-gallery.width)<2 && filters.height<=48 &&
+        Math.abs(card.width-bounds.width)<2 && Math.abs(card.height-bounds.height)<2 &&
+        [...el.querySelectorAll('button')].every(b=>b.clientHeight>=44 && b.scrollWidth===b.clientWidth);
+    }));
+    await click(actions.locator('.random-look'));
+    await click(actions.locator('.clear-all-clothes'));
+    assert.deepEqual((await save()).figure.clothes,{});
+    await slot('headwear');
+    const filter=key=>click(page.locator('[data-wardrobe-view="'+key+'"]'));
+    for(const [key,ids] of [['bands',[114,269]],['hats',[29,295]],['ears',[119,270,271,272]],['ornaments',[35,268]],['audio',[38,101]]]){
+      await filter(key);
+      const shown=await page.locator('.wardrobe-gallery [data-garment]').evaluateAll(list=>list.map(b=>b.dataset.garment));
+      for(const id of ids)assert.ok(shown.includes('cloth-'+id),key+' includes '+id);
+      assert.equal(shown.includes('cloth-29'),key==='hats');
+    }
+    await filter('sets');
+    await click(page.getByRole('button',{name:'套用猫耳蕾丝女仆箍'}));
+    assert.deepEqual((await save()).figure.clothes.headwear,['cloth-30','cloth-119']);
+    await filter('items');
+    await click(page.locator('[data-garment-action=clear]'));
+    await slot('collar');
+    assert.equal(await page.locator('[data-garment=cloth-233]').count(),0);
+    await item(10);
+    await slot('outer');await item(233);
+    assert.deepEqual((await save()).figure.clothes.collar,['cloth-10','cloth-233']);
+    await click(page.locator('[data-garment-action=clear]'));
+    assert.equal((await save()).figure.clothes.collar,'cloth-10');
+    await slot('looks');
+    await click(actions.locator('.clear-all-clothes'));
     await slot('collar');
     await check(false);
     await click(single);
@@ -314,8 +350,8 @@ try{
       select('组合');select('前发');select('组合');
       return [document.querySelectorAll('#styles button').length,document.querySelectorAll('#styles button > svg').length];
     });
-    assert.equal(initial[0],36);
-    assert.ok(initial[1]>0 && initial[1]<36);
+    assert.equal(initial[0],37);
+    assert.ok(initial[1]>0 && initial[1]<initial[0]);
     const lastStyle=page.locator('#styles > button').last();
     const checkLast=async()=>{
       await lastStyle.scrollIntoViewIfNeeded();

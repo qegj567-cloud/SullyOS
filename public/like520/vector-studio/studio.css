@@ -53,6 +53,22 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 396px;padding:18px 28px 28
 .workspace{position:sticky;top:14px;min-width:0}
 .canvas-tools,.canvas-foot{justify-content:space-between;font-size:13px}
 .canvas-tools>span{font-size:16px;font-weight:700}
+#rollPicker{position:relative;flex:none;display:flex}
+.canvas-tools:has(#rollLook[aria-expanded=true]){z-index:5}
+#rollPicker #rollLook{color:var(--contrast,#fff);-webkit-tap-highlight-color:transparent}
+#rollLook::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+#rollLook[aria-expanded=true]::after{transform:translateY(1px) rotate(225deg)}
+#rollOptions{
+  display:grid;gap:3px;position:absolute;z-index:10;top:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  min-width:116px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #4c294729;
+}
+#rollOptions button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);font-size:14px;white-space:nowrap}
+#rollOptions #rollCurrent{background:var(--accent-soft);color:var(--accent-ink)}
+#rollOptions button:is(:hover,:focus-visible){background:var(--surface-soft)}
+@media(max-height:720px){
+  #rollOptions{grid-auto-flow:column;width:max-content;min-width:92px}
+  #rollOptions button{min-width:60px;padding-inline:12px}
+}
 .canvas-foot{justify-content:flex-start;gap:12px;padding:12px 0 4px}
 .canvas-foot label{display:flex;align-items:center;gap:4px}
 .board{
@@ -410,8 +426,6 @@ button,.file-button{touch-action:manipulation}
 :is(#figurePanel,#figureLibrary,#figureNavigation) .wardrobe-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
 :is(#figurePanel,#figureLibrary,#figureNavigation) .wardrobe-heading h2{margin:0 auto 0 0;font-size:15px}
 :is(#figurePanel,#figureLibrary,#figureNavigation) .wardrobe-heading button{font-size:12px;padding:5px 10px}
-:is(#figurePanel,#figureLibrary,#figureNavigation) .wardrobe-heading .random-look{background:var(--surface-warm);border-color:#f0d8a8;color:#7d5626}
-:is(#figurePanel,#figureLibrary,#figureNavigation) .wardrobe-heading .random-look:hover{background:#fff1cf}
 .export-garment:not(:disabled){background:#eef8ff;border-color:#bddcf4;color:#275980}
 .export-garment:hover:not(:disabled){background:#dfeffd;border-color:#96c6ec}
 .panel-export-style{display:none}

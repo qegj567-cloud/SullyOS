@@ -43,7 +43,7 @@ export function lookPalette(look,parts,lead){
       for(const region of p.regions || []){
         const shade=regionColor(p,region,base);
         if(!shade || current.unifiedRegions)continue;
-        const tint=paint(shade);
+        const tint=paint(shade,region);
         if(tint===regionColor(p,region,current)?.toLowerCase())continue;
         patch.regionColors ??= {...current.regionColors};
         patch.regionColors[region.key]=tint;

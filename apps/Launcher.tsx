@@ -312,6 +312,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const contentPageCount = Math.max(1, layoutPageCount(displayLayout));
   // 整理期间末尾多一页空页，当作拖到新一页的落点
   const totalPages = contentPageCount + (layoutEditing ? 1 : 0);
+  // Keep every snap point, but don't start image reads, timers and widget
+  // queries five pages away. Editing and keyboard traversal need the full DOM.
+  const [windowPages, setWindowPages] = useState(() =>
+      !board && !staticPreview && !!window.matchMedia?.('(pointer: coarse)').matches);
+  const visiblePage = Math.min(activePageIndex, totalPages - 1);
+  const renderPage = (page: number) => !windowPages || layoutEditing || staticPreview || Math.abs(page - visiblePage) <= 1;
   const totalPagesRef = useRef(totalPages);
   totalPagesRef.current = totalPages;
   const pageItems = useMemo(() => {
@@ -1151,6 +1157,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
+        onKeyDownCapture={e => { if (windowPages && e.key === 'Tab') setWindowPages(false); }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -1175,7 +1182,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                 style={{ contentVisibility: 'auto', contain: 'layout paint', transform: 'translateZ(0)' }}
               >
                   <div className="launcher-grid" data-launcher-grid>
-                      {items.map(item => {
+                      {renderPage(pageIndex) && items.map(item => {
                           const { w, h } = itemSize(item);
                           if (!isLauncherWidgetId(item.id)) {
                               return (
@@ -1221,7 +1228,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                           </div>
                       )}
                       {/* 自由贴纸：一层叠在内容上的装饰，不进网格模型（z-20 浮在组件之上） */}
-                      {pageIndex === decorationPage && theme.desktopDecorations && theme.desktopDecorations.length > 0 && (
+                      {renderPage(pageIndex) && pageIndex === decorationPage && theme.desktopDecorations && theme.desktopDecorations.length > 0 && (
                         <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
                           {theme.desktopDecorations.map(deco => (
                             <img

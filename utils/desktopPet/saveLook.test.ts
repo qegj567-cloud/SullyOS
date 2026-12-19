@@ -23,6 +23,15 @@ beforeEach(async()=>{
 });
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+it('衣柜只复用已验证的同一份试穿图，其他造型仍检查缺失贴图',async()=>{
+    const image='data:image/png;base64,eA==';
+    expect((await saveVectorPet(char.id,project,{project,image})).img).toBe(image);
+    expect(thumbnail).not.toHaveBeenCalled();
+    thumbnail.mockRejectedValueOnce({code:'missing-artwork'});
+    await expect(saveVectorPet(char.id,{...project},{project,image})).rejects.toThrow('缺少自制贴图');
+    expect(thumbnail).toHaveBeenCalledTimes(1);
+});
+
 it('自己首次保存使用默认用户资料，换装读取最新档案，旧表单不会抹掉造型或改写角色',async()=>{
     const database=await db.openDB();
     await new Promise<void>((resolve,reject)=>{

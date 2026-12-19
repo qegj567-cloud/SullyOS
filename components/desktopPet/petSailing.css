@@ -43,6 +43,9 @@
 .pet-care-figure>svg.skiff-bow,.pet-care-figure>svg.skiff-sail {width:99%;left:.5%;bottom:0}
 .pet-at[data-voyage]>svg.skiff-bow,.pet-at[data-voyage]>svg.skiff-sail {width:100%;left:0;bottom:7%}
 .pet-at[data-voyage] .pet-figure {translate:4% -16%;scale:.8;transform-origin:bottom}
+@media (prefers-reduced-motion:no-preference) {
+    .pet-at.dragging[data-voyage] .pet-figure {transition:scale .135s ease-out,translate .135s ease-out}
+}
 .pet-at[data-voyage] .pet-away-note {z-index:1;bottom:0;padding:1px 6px;color:#fff9ec;background:#434678ed;max-width:100%;font-size:10px}
 .pet-at[data-voyage] .skiff-bow {z-index:1}
 .pet-at[data-voyage] .pet-balloon {z-index:2}
