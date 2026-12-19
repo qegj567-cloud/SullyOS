@@ -1,11 +1,24 @@
 import { parse, type Rule } from 'postcss';
 import halo from '../presets/chat/silver-halo-backdrop.generated.json';
+import haloTextSpacing from '../presets/chat/silver-halo-spacing.css?raw';
 import { cssSelectorSubject, splitCssSelectors } from './cssRuleSelectors';
 
 // Old Silver Halo copies look for buttons under every div, then style an
 // unqualified first/last child. In Chromium even unrelated SVG insertions
 // can invalidate the entire page. Match only the known transfer row selector.
 const oldTransferRow = /(\.sully-chat-transfer-detail-body\s*>\s*div):not\(\s*:has\(\s*button\s*\)\s*\)/g;
+// Installed whiteboxes keep their own CSS. Insert beside the stock rules so
+// later personal edits retain their order. Skip edited layouts and new copies.
+const haloBody = '.sully-chat-root :is(.sully-bubble-ai,.sully-bubble-user) > .select-text { font-size: inherit; line-height: inherit; }';
+function adaptHaloTextSpacing(css: string): string {
+    if (css.includes('--halo-time-height:') || !css.includes(haloBody) ||
+        !css.includes('--halo-message-gap: clamp(8px,calc(22 * var(--halo-v)),14px)') ||
+        !css.includes('max(calc(90 * var(--halo-v)),calc(7.86cqw + 14px))') ||
+        !css.includes('max(calc(74 * var(--halo-v)),calc(7.01cqw + 10px))') ||
+        !css.includes('max(calc(78 * var(--halo-v)),calc(74 * var(--halo-u) + 14px))') ||
+        !css.includes('margin-bottom: calc(40 * var(--halo-v))')) return css;
+    return css.replace(haloBody, haloBody + '\n' + haloTextSpacing);
+}
 const inputScope = /\.sully-chat-(?:inputbar|input-wrap|composer)\b/;
 const voiceSelector = /sully-chat-voice-button|aria-label\s*[*^$|~]?=\s*["']?语音输入/;
 const excludeVoice = ':not(:where(.sully-chat-voice-button, .sully-chat-voice-button *))';
@@ -21,7 +34,7 @@ export function resolveChatInputCss(css: string, hasInlineVoice = true): string 
     const fixHaloHeight = css.includes('--halo-v:') && css.includes('100cqh');
     if (!fixInput && !fixTransfer && !fixHaloHeight) return css;
     try {
-        const root = parse(css);
+        const root = parse(fixHaloHeight ? adaptHaloTextSpacing(css) : css);
         if (fixHaloHeight) {
             // Only the original Silver Halo design scale uses this denominator.
             // Do not freeze authored layout heights or unrelated container units.

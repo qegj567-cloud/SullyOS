@@ -1,5 +1,6 @@
 import type { DecorationPreset } from '../../utils/chatDecoration';
 import css from './silver-halo.css?raw';
+import textSpacing from './silver-halo-spacing.css?raw';
 
 const voice = {
     voiceBarBg: '#f4f3f8',
@@ -32,7 +33,7 @@ const silverHalo: DecorationPreset = {
         },
         background: { image: null, style: 'plain' },
         psyche: { styleId: 'minimal' },
-        css,
+        css: css + '\n' + textSpacing,
     },
 };
 

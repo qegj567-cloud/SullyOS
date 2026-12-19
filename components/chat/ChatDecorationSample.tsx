@@ -24,6 +24,7 @@ import {BEAUTY_PREVIEW_AVATAR} from '../../utils/beautyPreviewAssets';
 import type {CharacterBuff,CharacterProfile} from '../../types';
 import baseCss from './chatPreview.generated.css?inline';
 import noticeCompatCss from './ChatNoticeCompat.css?inline';
+import inputIconCss from './chatInputIcon.css?inline';
 import cardCss from './ChatCardSurface.css?inline';
 import contractCardCss from './ContractCardMessage.css?inline';
 import qixiCss from './QixiEventCard.css?inline';
@@ -104,6 +105,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
  </main>);
  const background=p.background?.image?`url(${JSON.stringify(p.background.image)}) center/cover`:'#f4f2f5';
  return {markup,css:`${baseCss}\n${cardCss}\n${contractCardCss}\n${qixiCss}\n${sarCss}\n${noticeCompatCss}
+ ${inputIconCss}
  .beauty-preview-body{width:360px;height:600px;font:14px/1.6 system-ui;--app-font:system-ui;--safe-top:0px;--chrome-top:0px;--safe-bottom:0px;--primary-hue:265;--primary-sat:30%;--primary-lightness:60%;}
  .sample-chat{height:600px;display:flex;flex-direction:column;background:${background};overflow:hidden;position:relative;color:#38323e}
  .sample-messages{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 0 28px}
