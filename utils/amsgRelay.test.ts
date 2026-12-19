@@ -135,17 +135,40 @@ describe('备份不带中转令牌', () => {
     const { ActiveMsgStore, exportAmsg2GlobalConfig } = await import('./activeMsgStore');
     const token = 'a'.repeat(43);
     const spy = vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({
-      userId: 'u', workerUrl: 'https://x.y.workers.dev', useRelay: true, relayToken: token,
+      userId: 'u', workerUrl: 'https://x.y.workers.dev', useRelay: true, relayToken: token, relayFeatures: { music: true }, relayConsentVersion: 1,
     } as Awaited<ReturnType<typeof ActiveMsgStore.getGlobalConfig>>);
     try {
       const shared = await exportAmsg2GlobalConfig();
       expect(shared?.relayToken).toBeUndefined();
+      // 读过提醒的记录也不能带，否则导入别人的备份会跳过打开前的提醒
+      expect(shared?.relayFeatures).toBeUndefined();
+      expect(shared?.relayConsentVersion).toBeUndefined();
       expect(shared?.useRelay).toBeUndefined();
       const own = await exportAmsg2GlobalConfig({ includeBackendConnection: true });
       expect(own?.relayToken).toBe(token);
+      expect(own?.relayFeatures).toEqual({ music: true });
       expect(own?.useRelay).toBe(true);
     } finally {
       spy.mockRestore();
+    }
+  });
+});
+
+describe('恢复带后端连接的备份', () => {
+  it('其他功能走中转和读过提醒的记录以本机为准，不被备份打开', async () => {
+    const { vi } = await import('vitest');
+    const { ActiveMsgStore, importAmsg2GlobalConfig } = await import('./activeMsgStore');
+    const save = vi.spyOn(ActiveMsgStore, 'saveGlobalConfig').mockResolvedValue({} as never);
+    try {
+      await importAmsg2GlobalConfig({
+        userId: 'u', workerUrl: 'https://x.y.workers.dev', useRelay: true, relayToken: 'a'.repeat(43), relayFeatures: { music: true }, relayConsentVersion: 1,
+      }, { allowBackendConnection: true });
+      const restored = save.mock.calls[0][0];
+      expect(restored.useRelay).toBe(true);
+      expect(restored).not.toHaveProperty('relayFeatures');
+      expect(restored).not.toHaveProperty('relayConsentVersion');
+    } finally {
+      save.mockRestore();
     }
   });
 });

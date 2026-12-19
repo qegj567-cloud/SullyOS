@@ -130,6 +130,7 @@ import { mergeApiConfigUpdate, normalizeApiBaseUrl, normalizeApiConfig, normaliz
 import { autoBindUniquePreset, bumpApiConfigVersion, slotFromPreset } from '../utils/apiSlots';
 import { autoBindLegacyStorageSlotsOnce, claimEmotionApiMigration, isSlotActivelyBoundToPreset, refreshPresetSnapshotsEverywhere } from '../utils/apiSlotSync';
 import { fetchLlm } from '../utils/anthropicApi';
+import { withProxyRelay } from '../utils/proxyRelay';
 import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp';
 import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
 import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
@@ -1320,6 +1321,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 1. Monkey Patch Fetch
       const originalFetch = window.fetch;
+      // 点单、小红书、音乐、搜索这些经官方主代理的请求，用户打开后先走中转，走不通再直连
+      const proxyRelayFetch = withProxyRelay(originalFetch);
       // “同一 API 在别的模式刚成功”是排查 CORS 包装错误最有价值的对照证据。
       // 只记 method + URL + 状态与时间，不保存请求正文。
       const recentSuccessfulFetches = new Map<string, { timestamp: number; status: number }>();
@@ -1433,7 +1436,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try {
               const modelTransport = isDemoModelUrl(urlStr) ? demoModelFetch
                   : useAndroidModelHttp(sendArgs[0], sendArgs[1], routesAtStart.apiConfig.baseUrl)
-                  ? androidModelHttp : originalFetch;
+                  ? androidModelHttp : proxyRelayFetch;
               let response = await fetchLlm(sendArgs[0], sendArgs[1], modelTransport, true);
               receivedResponseHeaders = {
                   status: response.status,

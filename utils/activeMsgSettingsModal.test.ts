@@ -30,7 +30,7 @@ vi.mock('./activeMsgStore', async () => ({
   isInstantChatSwitchedOn: (await vi.importActual<typeof import('./activeMsgStore')>('./activeMsgStore')).isInstantChatSwitchedOn,
   maskActiveMsgUserId: (value: string) => value,
 }));
-vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
+vi.mock('./analytics', async (importOriginal) => ({ ...await importOriginal<typeof import('./analytics')>(), trackEvent: vi.fn() }));
 // 默认按网页版跑；iOS 包的用例单独打开。
 const ios = vi.hoisted(() => ({ on: false }));
 vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
@@ -445,13 +445,18 @@ describe('主动消息 2.0 配置入口', () => {
     expect(save.mock.calls.some(([updates]) => 'useRelay' in updates)).toBe(false);
 
     await act(async () => { confirmButton()!.click(); });
-    expect(save).toHaveBeenCalledWith({ useRelay: true });
+    expect(save).toHaveBeenCalledWith({ useRelay: true, relayConsentVersion: 1 });
     expect(relayChecked()).toBe(true);
 
     await act(async () => { relayBox()!.click(); });
     expect(save).toHaveBeenLastCalledWith({ useRelay: false });
     expect(relayChecked()).toBe(false);
     expect(host.textContent).not.toContain('维护者自费搭的');
+
+    // 读过一次就记下来，再打开不重复弹
+    await act(async () => { relayBox()!.click(); });
+    expect(host.textContent).not.toContain('维护者自费搭的');
+    expect(save).toHaveBeenLastCalledWith({ useRelay: true });
   });
 
   it('非官方版本中转开关不能点，并说明原因', async () => {
@@ -477,7 +482,7 @@ describe('主动消息 2.0 配置入口', () => {
     const usage = { up: 1024 * 1024 * 1.2, down: 1024 * 1024 * 3.4, requests: 128 };
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ today: usage, last7: usage, last30: usage, issuedDay: '2026-11-01' })));
     vi.stubGlobal('fetch', fetchMock);
-    const tokenInput = () => host.querySelector<HTMLInputElement>('button[aria-label="在 SullyOS 的 Discord 群里发 /中转令牌 领取"]');
+    const tokenInput = () => host.querySelector<HTMLInputElement>('button[aria-label="Discord 群里发 /中转令牌 领取"]');
     try {
       client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://amsg.example.workers.dev' });
       await render();

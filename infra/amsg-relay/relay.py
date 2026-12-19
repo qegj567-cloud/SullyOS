@@ -4,6 +4,7 @@
 一个进程干两件事：
 1. 在 127.0.0.1 上收 Caddy 转来的 `/t/<令牌>/<worker 域名>/<接口>`，核对令牌、路径白名单、频率和每日流量，
    再固定连 Cloudflare 的 IP 转给用户自己的 Worker，顺手按账号按天记上下行字节数。
+   `/t/<令牌>/_proxy/<接口>` 转给官方主代理（点单、小红书、网易云、搜索与笔记），频率和流量另算。
 2. 以 Sully Connect 机器人的身份连 Discord gateway，处理 /中转令牌 等几条全局命令，
    以及自定义 App 审核的几条命令（转给审核 Worker 的管理接口）。
    同一个机器人还有别的进程在处理群命令（/判断有误），这里只认自己的命令，别的一律不回。
@@ -64,6 +65,16 @@ DEPLOY_FILES = {
     "wrangler.toml": ("text/plain; charset=utf-8", 1, 64 * 1024),
 }
 DEPLOY_CACHE_TTL = 120.0
+
+# 其他联网功能：上游写死成官方主代理，只放行小请求的接口。语音、图片、备份、作曲这些大流量的不在名单里。
+# utils/proxyRelay.test.ts 按 `PROXY_PATH_ALLOWLIST = re.compile(r"...")` 这一行原样提取来对照，格式别改成多行。
+PROXY_HOST = "proxy.friedsully.com"
+PROXY_PATH_ALLOWLIST = re.compile(r"^/(?:mcp/(?:mcd|luckin)|api/[a-z-]+|netease/[a-z_/]+|search|news|expand-url|fetch-webpage|notion/[A-Za-z0-9/_-]+|feishu/[A-Za-z0-9/_-]+)$")
+PROXY_MAX_BODY = 1024 * 1024
+PROXY_DAILY_BYTES_CAP = 200 * 1024 ** 2       # 每个账号每天上下行合计，和主动消息的额度分开
+# 所有人每天合计。机器的月流量是进出都算，1 字节要占 2 字节；3 GB 一天约占每月 180 GB，给主动消息留足余量。
+# 到了上限客户端会自动改回直连。
+PROXY_TOTAL_DAILY_BYTES_CAP = 3 * 1024 ** 3
 CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -491,6 +502,9 @@ class Relay:
             CREATE TABLE IF NOT EXISTS usage(
                 user_id TEXT NOT NULL, day TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL,
                 requests INTEGER NOT NULL, PRIMARY KEY(user_id, day));
+            CREATE TABLE IF NOT EXISTS proxy_usage(
+                user_id TEXT NOT NULL, day TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL,
+                requests INTEGER NOT NULL, PRIMARY KEY(user_id, day));
             CREATE TABLE IF NOT EXISTS banned(user_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS app_submissions(
                 message_id TEXT PRIMARY KEY, author_id TEXT, day TEXT, name TEXT, version TEXT, decision TEXT,
@@ -503,7 +517,12 @@ class Relay:
         for column in ("app_id", "fingerprint", "notes", "package_app_id"):
             if column not in columns:
                 self.db.execute(f"ALTER TABLE app_submissions ADD COLUMN {column} TEXT")
+        # 当天其他联网功能的总流量，放内存里免得每个请求都扫表；重启时从表里接着算
+        self.proxy_day = today().isoformat()
+        self.proxy_bytes = self.db.execute(
+            "SELECT COALESCE(SUM(up+down),0) FROM proxy_usage WHERE day=?", (self.proxy_day,)).fetchone()[0]
         self.upstream: aiohttp.ClientSession | None = None
+        self.proxy: aiohttp.ClientSession | None = None
         self.discord: aiohttp.ClientSession | None = None
         self.direct: aiohttp.ClientSession | None = None
 
@@ -512,8 +531,20 @@ class Relay:
                                          use_dns_cache=False, limit=200)
         # 原样转发字节：不解压 Worker 的响应，Content-Encoding 和长度都保持一致
         self.upstream = aiohttp.ClientSession(
-            connector=connector, auto_decompress=False, trust_env=False,
+            connector=connector, auto_decompress=False, trust_env=False, cookie_jar=aiohttp.DummyCookieJar(),
             timeout=aiohttp.ClientTimeout(total=None, connect=10, sock_read=300))
+        # 其他联网功能单独一个小连接池：抓网页这类慢请求占满了，也挤不到主动消息。
+        # 所有人打的是同一个域名，必须关掉 cookie 罐，否则上游给一个人下发的 cookie 会带到别人的请求里
+        trace = aiohttp.TraceConfig()
+
+        async def mark_sent(_session, ctx, _params):
+            ctx.trace_request_ctx["sent"] = True
+        trace.on_request_headers_sent.append(mark_sent)
+        self.proxy = aiohttp.ClientSession(
+            connector=aiohttp.TCPConnector(resolver=self._upstream_resolver or PinnedCloudflareResolver(CF_IPS),
+                                           use_dns_cache=False, limit=60),
+            auto_decompress=False, trust_env=False, cookie_jar=aiohttp.DummyCookieJar(), trace_configs=[trace],
+            timeout=aiohttp.ClientTimeout(total=90, connect=10))
         # 机器人回复要在 3 秒内送到 Discord。dmit 去 1.1.1.1 的 DNS 会阵发性丢包，每次现查就可能
         # 在这一步超时，所以 discord.com 的地址缓存 6 小时（默认只缓存 10 秒）
         self.discord = aiohttp.ClientSession(
@@ -527,7 +558,7 @@ class Relay:
             timeout=aiohttp.ClientTimeout(total=60, connect=10))
 
     async def close(self):
-        for s in (self.upstream, self.discord, self.direct):
+        for s in (self.upstream, self.proxy, self.discord, self.direct):
             if s:
                 await s.close()
         self.db.close()
@@ -576,16 +607,23 @@ class Relay:
         self.buckets[user_id] = (level - 1, now)
         return 0
 
-    def record_usage(self, user_id: str, up: int, down: int):
+    # table 只传源码里写死的 usage（主动消息）或 proxy_usage（其他联网功能）
+    def record_usage(self, user_id: str, up: int, down: int, table: str = "usage"):
         self.db.execute(
-            "INSERT INTO usage(user_id, day, up, down, requests) VALUES(?,?,?,?,1) "
+            f"INSERT INTO {table}(user_id, day, up, down, requests) VALUES(?,?,?,?,1) "
             "ON CONFLICT(user_id, day) DO UPDATE SET up=up+excluded.up, down=down+excluded.down, requests=requests+1",
             (user_id, today().isoformat(), up, down))
 
-    def usage_since(self, user_id: str, days: int) -> dict:
+    def proxy_total_today(self) -> int:
+        day = today().isoformat()
+        if day != self.proxy_day:
+            self.proxy_day, self.proxy_bytes = day, 0
+        return self.proxy_bytes
+
+    def usage_since(self, user_id: str, days: int, table: str = "usage") -> dict:
         since = (today() - timedelta(days=days - 1)).isoformat()
         up, down, req = self.db.execute(
-            "SELECT COALESCE(SUM(up),0), COALESCE(SUM(down),0), COALESCE(SUM(requests),0) FROM usage "
+            f"SELECT COALESCE(SUM(up),0), COALESCE(SUM(down),0), COALESCE(SUM(requests),0) FROM {table} "
             "WHERE user_id=? AND day>=?", (user_id, since)).fetchone()
         return {"up": up, "down": down, "requests": req}
 
@@ -593,6 +631,7 @@ class Relay:
         row = self.db.execute("SELECT issued_day, last_used_day FROM tokens WHERE user_id=?", (user_id,)).fetchone()
         return {"today": self.usage_since(user_id, 1), "last7": self.usage_since(user_id, 7),
                 "last30": self.usage_since(user_id, 30),
+                "proxy": {"last30": self.usage_since(user_id, 30, "proxy_usage")},
                 "issuedDay": row[0] if row else None, "lastUsedDay": row[1] if row else None}
 
     def overall_stats(self) -> dict:
@@ -606,13 +645,18 @@ class Relay:
             users, up, down, req = q("SELECT COUNT(DISTINCT user_id), COALESCE(SUM(up),0), COALESCE(SUM(down),0), "
                                      "COALESCE(SUM(requests),0) FROM usage WHERE day>=?", since)
             out[key] = {"users": users, "up": up, "down": down, "requests": req}
+        since = (today() - timedelta(days=29)).isoformat()
+        users, up, down, req = q("SELECT COUNT(DISTINCT user_id), COALESCE(SUM(up),0), COALESCE(SUM(down),0), "
+                                 "COALESCE(SUM(requests),0) FROM proxy_usage WHERE day>=?", since)
+        out["proxy30"] = {"users": users, "up": up, "down": down, "requests": req}
         return out
 
     def prune(self):
         t = today()
         self.db.execute("DELETE FROM tokens WHERE last_used_day<?",
                         ((t - timedelta(days=TOKEN_IDLE_DAYS)).isoformat(),))
-        self.db.execute("DELETE FROM usage WHERE day<?", ((t - timedelta(days=USAGE_KEEP_DAYS - 1)).isoformat(),))
+        for table in ("usage", "proxy_usage"):
+            self.db.execute(f"DELETE FROM {table} WHERE day<?", ((t - timedelta(days=USAGE_KEEP_DAYS - 1)).isoformat(),))
         # 没处理的送审一直留着：审核人隔多久点按钮都要认得出来
         self.db.execute("DELETE FROM app_submissions WHERE decision IS NOT NULL AND day<?",
                         ((t - timedelta(days=USAGE_KEEP_DAYS - 1)).isoformat(),))
@@ -647,7 +691,7 @@ class Relay:
         return web.json_response({"error": code, "message": message}, status=status, headers={
             **CORS_HEADERS, "X-Amsg-Relay-Error": code, **headers})
 
-    def check_token_and_quota(self, token: str) -> tuple[str | None, web.Response | None]:
+    def check_token_and_quota(self, token: str, proxy: bool = False) -> tuple[str | None, web.Response | None]:
         """令牌、限速、当日流量都过了返回 (user_id, None)，否则返回 (None, 报错响应)。
         调用方要用 `is not None` 判断：aiohttp 的响应对象是个空字典，直接当布尔值是假。"""
         auth = self.authenticate(token)
@@ -656,9 +700,16 @@ class Relay:
         user_id, checked_day = auth
         if checked_day != today().isoformat():
             asyncio.create_task(self.recheck_member(user_id))
-        wait = self.take_rate(user_id)
+        # 其他联网功能用自己的令牌桶和额度：刷歌刷帖用完了，主动消息照常
+        wait = self.take_rate(f"proxy:{user_id}" if proxy else user_id)
         if wait:
             return None, self.relay_error(429, "rate_limited", "请求太频繁，稍后再试", **{"Retry-After": str(int(wait) + 1)})
+        if proxy:
+            used = self.usage_since(user_id, 1, "proxy_usage")
+            if (used["up"] + used["down"] >= PROXY_DAILY_BYTES_CAP
+                    or self.proxy_total_today() >= PROXY_TOTAL_DAILY_BYTES_CAP):
+                return None, self.relay_error(429, "quota_exceeded", "今天其他联网功能的中转流量用完了，已改为直连")
+            return user_id, None
         used = self.usage_since(user_id, 1)
         if used["up"] + used["down"] >= DAILY_BYTES_CAP:
             return None, self.relay_error(429, "quota_exceeded", "今天的中转流量用完了，明天恢复；急用可以先关掉中转直连")
@@ -753,6 +804,24 @@ class Relay:
         self.record_usage(user_id, len(cf_body), len(resp_body))
         return web.Response(body=resp_body, status=status, headers={**CORS_HEADERS, "Content-Type": resp_ct})
 
+    async def handle_proxy(self, req: web.Request, token: str, tail: str) -> web.StreamResponse:
+        """转给官方主代理。报错码分两种：upstream_interrupted 表示请求可能已经送达，客户端不能自动重发
+        下单、发评论这类请求；其余报错码都表示还没送出去，改走直连是安全的。"""
+        path = "/" + tail
+        if not PROXY_PATH_ALLOWLIST.match(path) or req.method not in ("GET", "POST", "OPTIONS"):
+            return self.relay_error(404, "not_relayable", "不是中转支持的地址")
+        if req.method == "OPTIONS":
+            # 预检在这里答掉，省一趟来回；主代理按原样放行这些请求头
+            return web.Response(status=204, headers={
+                **CORS_HEADERS, "Access-Control-Allow-Headers": req.headers.get("Access-Control-Request-Headers", "*")})
+        user_id, err = self.check_token_and_quota(token, proxy=True)
+        if err is not None:
+            return err
+        body = await req.read()
+        if len(body) > PROXY_MAX_BODY:
+            return self.relay_error(413, "body_too_large", "请求太大，中转不转发")
+        return await self.forward(req, user_id, PROXY_HOST, path, body, proxy=True)
+
     async def handle(self, req: web.Request) -> web.StreamResponse:
         m = TOKEN_PATH.match(req.rel_url.raw_path)
         if not m:
@@ -780,6 +849,9 @@ class Relay:
         if rest == "_cf-api":
             return await self.handle_cf_api(req, token)
 
+        if rest.startswith("_proxy/"):
+            return await self.handle_proxy(req, token, rest[len("_proxy/"):])
+
         host, _, tail = rest.partition("/")
         path = "/" + tail
         if req.method not in ALLOWED_METHODS or not HOST_RE.match(host) or not PATH_ALLOWLIST.match(path):
@@ -789,17 +861,26 @@ class Relay:
         if err is not None:
             return err
 
-        body = await req.read()
+        return await self.forward(req, user_id, host, path, await req.read())
+
+    async def forward(self, req: web.Request, user_id: str, host: str, path: str, body: bytes,
+                      proxy: bool = False) -> web.StreamResponse:
         headers = [(k, v) for k, v in req.headers.items() if k.lower() not in DROP_REQUEST_HEADERS]
         url = URL.build(scheme=self.upstream_scheme, host=host, path=path,
                         query_string=req.rel_url.raw_query_string, encoded=True)
         down = 0
+        trace = {"sent": False}
         try:
             try:
-                upstream = await self.upstream.request(req.method, url, headers=headers, data=body or None,
-                                                       allow_redirects=False, skip_auto_headers=("User-Agent",))
+                session, extra = (self.proxy, {"trace_request_ctx": trace}) if proxy else (self.upstream, {})
+                upstream = await session.request(req.method, url, headers=headers, data=body or None,
+                                                 allow_redirects=False, skip_auto_headers=("User-Agent",), **extra)
             except (aiohttp.ClientError, asyncio.TimeoutError):
-                return self.relay_error(502, "upstream_unreachable", "中转连不上你的 Worker")
+                if not proxy:
+                    return self.relay_error(502, "upstream_unreachable", "中转连不上你的 Worker")
+                if not trace["sent"]:
+                    return self.relay_error(502, "upstream_unreachable", "中转连不上网络代理")
+                return self.relay_error(502, "upstream_interrupted", "中转和网络代理的连接中断，请求可能已经送达")
             async with upstream:
                 resp = web.StreamResponse(status=upstream.status, reason=upstream.reason)
                 for k, v in upstream.headers.items():
@@ -812,13 +893,17 @@ class Relay:
                 await resp.write_eof()
                 return resp
         finally:
-            self.record_usage(user_id, len(body), down)
+            if proxy:
+                self.proxy_total_today()  # 跨天先清零
+                self.proxy_bytes += len(body) + down
+            self.record_usage(user_id, len(body), down, "proxy_usage" if proxy else "usage")
 
     def make_runner(self) -> web.AppRunner:
         app = web.Application(client_max_size=MAX_BODY)
         app.router.add_route("*", "/{tail:.*}", self.handle)
         # 不写访问日志；auto_decompress=False 让 gzip 请求体原样转给 Worker（默认会被 aiohttp 解压，Worker 再解一次就坏了）
-        return web.AppRunner(app, access_log=None, auto_decompress=False)
+        # 默认单个请求头只收 8 KB，整段粘贴的网易云、小红书 Cookie 可能更长
+        return web.AppRunner(app, access_log=None, auto_decompress=False, max_field_size=32 * 1024)
 
     # ---------- Discord ----------
 
@@ -859,6 +944,10 @@ class Relay:
             s = self.usage_summary(user_id)
             lines = [f"{label}：上传 {format_bytes(v['up'])} · 下载 {format_bytes(v['down'])} · {v['requests']} 次请求"
                      for label, v in (("今天", s["today"]), ("近 7 天", s["last7"]), ("近 30 天", s["last30"]))]
+            p = self.usage_since(user_id, 30, "proxy_usage")
+            if p["requests"]:
+                lines.append(f"其他联网功能近 30 天：上传 {format_bytes(p['up'])} · 下载 {format_bytes(p['down'])} · "
+                             f"{p['requests']} 次请求")
             status = (f"令牌领取于 {s['issuedDay']}，最近使用 {s['lastUsedDay']}。" if s["issuedDay"]
                       else "你现在没有有效的中转令牌，点面板上的「领取 / 重置令牌」或发 /中转令牌 领一个。")
             return "\n".join(lines + [status, f"按北京时间切日，记录保留 {USAGE_KEEP_DAYS} 天。"])
@@ -873,6 +962,9 @@ class Relay:
             lines += [f"{label}：{v['users']} 人用过 · 上传 {format_bytes(v['up'])} · 下载 {format_bytes(v['down'])} · "
                       f"{v['requests']} 次请求"
                       for label, v in (("今天", s["today"]), ("近 7 天", s["last7"]), ("近 30 天", s["last30"]))]
+            p = s["proxy30"]
+            lines.append(f"其他联网功能近 30 天：{p['users']} 人用过 · 上传 {format_bytes(p['up'])} · "
+                         f"下载 {format_bytes(p['down'])} · {p['requests']} 次请求")
             return "\n".join(lines + ["按北京时间切日。"])
         options = {o["name"]: o["value"] for o in it["data"].get("options", [])}
         target = options["用户"]

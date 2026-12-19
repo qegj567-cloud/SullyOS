@@ -209,6 +209,91 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         async with self.http.get(f"{self.base}/t/{token}/a.b.workers.dev/outbox") as r:
             self.assertEqual(r.headers["X-Amsg-Relay-Error"], "quota_exceeded")
 
+    async def test_proxy_route_only_reaches_main_proxy_with_separate_quota(self):
+        token = self.issue()
+        async with self.http.post(f"{self.base}/t/{token}/_proxy/mcp/luckin?x=1", data=b"{}",
+                                  headers={"Authorization": "Bearer t", "X-Forwarded-For": "1.2.3.4"}) as r:
+            down = len(await r.read())
+            self.assertEqual(r.status, 200)
+        got = self.seen[-1]
+        self.assertEqual((got["host"], got["path"]), ("proxy.friedsully.com", "/mcp/luckin?x=1"))
+        self.assertEqual(got["headers"]["Authorization"], "Bearer t")
+        self.assertNotIn("X-Forwarded-For", got["headers"])
+        # 记在自己的账上，不占主动消息的额度
+        self.assertEqual(self.relay.usage_since("1", 1, "proxy_usage"), {"up": 2, "down": down, "requests": 1})
+        self.assertEqual(self.relay.usage_since("1", 1)["requests"], 0)
+        self.assertEqual(self.relay.proxy_bytes, 2 + down)
+        async with self.http.get(f"{self.base}/t/{token}/_usage") as r:
+            self.assertEqual((await r.json())["proxy"]["last30"]["requests"], 1)
+        self.assertIn("其他联网功能", self.relay.handle_command(self.command("中转流量")))
+        self.assertIn("其他联网功能", self.relay.handle_command(self.command("中转统计", roles=(ROLE, ADMIN_ROLE))))
+
+        before = len(self.seen)
+        for bad in ("webdav", "github", "elevenlabs/tts", "weibo-image", "cf-api", "replicate/predictions", "",
+                    "api/companion/ark-plan/chat/completions", "notion/../webdav", "search/extra"):
+            async with self.http.get(URL(f"{self.base}/t/{token}/_proxy/{bad}", encoded=True)) as r:
+                self.assertEqual(r.status, 404, bad)
+        async with self.http.get(f"{self.base}/t/{'x' * 43}/_proxy/search?q=1") as r:
+            self.assertEqual((r.status, r.headers["X-Amsg-Relay-Error"]), (401, "invalid_token"))
+        async with self.http.options(f"{self.base}/t/{token}/_proxy/netease/search",
+                                     headers={"Access-Control-Request-Headers": "x-netease-cookie"}) as r:
+            self.assertEqual((r.status, r.headers["Access-Control-Allow-Headers"]), (204, "x-netease-cookie"))
+        with mock.patch.object(R, "PROXY_MAX_BODY", 10):
+            async with self.http.post(f"{self.base}/t/{token}/_proxy/notion/query", data=b"x" * 11) as r:
+                self.assertEqual(r.headers["X-Amsg-Relay-Error"], "body_too_large")
+        self.assertEqual(len(self.seen), before)  # 以上都没转出去
+
+        for patch in ({"PROXY_DAILY_BYTES_CAP": 1}, {"PROXY_TOTAL_DAILY_BYTES_CAP": 1}):
+            with mock.patch.multiple(R, **patch):
+                async with self.http.get(f"{self.base}/t/{token}/_proxy/search?q=1") as r:
+                    self.assertEqual(r.headers["X-Amsg-Relay-Error"], "quota_exceeded")
+                async with self.http.get(f"{self.base}/t/{token}/a.b.workers.dev/outbox") as r:
+                    self.assertEqual(r.status, 200)  # 主动消息照常
+        self.relay.buckets["proxy:1"] = (0, R.time.monotonic())
+        async with self.http.get(f"{self.base}/t/{token}/_proxy/search?q=1") as r:
+            self.assertEqual(r.headers["X-Amsg-Relay-Error"], "rate_limited")
+        async with self.http.get(f"{self.base}/t/{token}/a.b.workers.dev/outbox") as r:
+            self.assertEqual(r.status, 200)
+
+    async def test_proxy_route_tells_unsent_from_possibly_sent(self):
+        # 客户端靠这两个码决定下单能不能改走直连重发，分错了会下两单
+        token = self.issue()
+
+        async def code():
+            async with self.http.post(f"{self.base}/t/{token}/_proxy/mcp/mcd", data=b"{}") as r:
+                self.assertEqual(r.status, 502)
+                return r.headers["X-Amsg-Relay-Error"]
+
+        accepted = []
+
+        async def drop(reader, writer):  # 收下请求就断开：上游可能已经处理了
+            await reader.readuntil(b"\r\n\r\n")
+            accepted.append(1)
+            writer.close()
+        server = await asyncio.start_server(drop, "127.0.0.1", 0)
+        resolver = self.relay.proxy.connector._resolver
+        resolver.port = server.sockets[0].getsockname()[1]
+        self.assertEqual(await code(), "upstream_interrupted")
+        self.assertEqual(len(accepted), 1)  # 中转自己也不能重发
+        server.close()
+        await server.wait_closed()
+        self.assertEqual(await code(), "upstream_unreachable")  # 端口没人听
+        # 连接阶段超时：请求肯定没送出去
+        with mock.patch.object(self.relay.proxy.connector, "connect", side_effect=asyncio.TimeoutError):
+            self.assertEqual(await code(), "upstream_unreachable")
+
+    async def test_proxy_route_is_isolated_from_amsg_connections_and_cookies(self):
+        self.assertIsNot(self.relay.proxy.connector, self.relay.upstream.connector)
+        self.assertLess(self.relay.proxy.connector.limit, self.relay.upstream.connector.limit)
+        for session in (self.relay.proxy, self.relay.upstream):
+            self.assertIsInstance(session.cookie_jar, R.aiohttp.DummyCookieJar)
+        token = self.issue()
+        cookie = "c" * 20000
+        async with self.http.post(f"{self.base}/t/{token}/_proxy/netease/like", data=b"{}",
+                                  headers={"X-Netease-Cookie": cookie}) as r:
+            self.assertEqual(r.status, 400)  # 假上游自己只收 8 KB；中转这一跳已经放行
+        self.assertEqual(self.relay.usage_since("1", 1, "proxy_usage")["requests"], 1)
+
     async def test_unofficial_origin_rejected(self):
         token = self.issue()
         for origin in ({"Origin": "https://fork.github.io"}, {"Origin": "http://localhost:5173"}, {"Origin": ""}):

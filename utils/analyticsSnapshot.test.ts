@@ -336,7 +336,6 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(flags.云端备份服务商).toBe('custom');
         expect(flags.语音合成).toBe('custom');
         expect(flags.同行短接话).toBe('关');
-        expect(flags.同行保持亮屏).toBe('开');
         expect(flags.同行暂离继续).toBe('开');
         expect(flags.同行独立接话线路).toBe('关');
         expect(flags.同行插话打断).toBe('开');
@@ -372,7 +371,7 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         }));
         expect(flags.语音合成).toBe('elevenlabs');
         expect(flags.同行短接话).toBe('开');
-        expect(flags.同行保持亮屏).toBe('关'); expect(flags.同行暂离继续).toBe('关');
+        expect(flags.同行暂离继续).toBe('关');
         expect(flags.同行独立接话线路).toBe('开'); expectNoLeak(flags);
         expect(flags.同行插话打断).toBe('关');
         const input = collectSARFeatureFlags({ sttProvider: 'doubao', companionStt: { provider: 'doubao', apiKey: POISON.key, resourceId: 'volc.seedasr.sauc.duration' } });
@@ -927,6 +926,7 @@ describe('快照事件的属性宽度', () => {
         // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
         // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
+        // 加「大陆连接优化」时腾掉了「同行保持亮屏」（18 天里 6500 多个会话全是「开」），总数不变。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
