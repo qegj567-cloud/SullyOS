@@ -551,7 +551,7 @@ export const ActiveMsgStore = {
  */
 // 中转令牌绑着领取人的 Discord 账号和流量记录，分享出去的备份不能带；中转开关与本机总开关
 // 跟着一起摘，免得导入别人的角色备份时跳过数据边界提醒或悄悄关掉接收方自己的 2.0 连接。
-const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken'] as const;
+const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken', 'relayFeatures', 'relayConsentVersion'] as const;
 
 /** 这份备份里带着后端连接吗（带了的话，谁拿到这个文件谁就能连上那台 Worker）。 */
 export const backupHasBackendConnection = (
@@ -615,6 +615,10 @@ export async function importAmsg2GlobalConfig(
   } else if (backupHasBackendConnection(config)) {
     // 历史开启态备份里 enabled 常为缺省（JSON 不含该键）；本机若正处在暂停态，还原连接时需一并按备份恢复为开启。
     restorable.enabled = restorable.enabled !== false;
+    // 恢复时那道确认只讲了主动消息的后端。其他功能走中转和「读过提醒」的记录以本机为准，
+    // 没在这台设备上看过提醒的人，不能因为恢复一份备份就开始把 Cookie 发给中转。
+    delete restorable.relayFeatures;
+    delete restorable.relayConsentVersion;
   }
   if (Object.keys(restorable).length === 0) return;
   await ActiveMsgStore.saveGlobalConfig({ ...restorable, instantChatSupported: undefined, workerBundleVersion: undefined,

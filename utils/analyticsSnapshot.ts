@@ -64,6 +64,7 @@ import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState'
 import { readAppLockSettings } from './appLock';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
+import { relaySnapshotValue } from './proxyRelayAnalytics';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 
 /** 布尔开关转「开 / 关」，带默认值。 */
@@ -586,7 +587,8 @@ export interface FeatureSources {
      * 只看「地址填没填」「连接成功过没有」「即时对话开没开」和各功能云端生成的两个开关，
      * Worker 地址和共享密钥本身不进上报。
      */
-    amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] };
+    amsg2Global: { enabled?: boolean; workerUrl?: string; initializedAt?: number; instantChatEnabled?: boolean; cloudGen?: ActiveMsg2GlobalConfig['cloudGen'] }
+        & Pick<ActiveMsg2GlobalConfig, 'useRelay' | 'relayToken' | 'relayFeatures'>;
     /** 协同 sidecar 只用 count() 取出的行数，不读取窗口标题、消息、文件名或 Blob。 */
     collaborationUsage: { sessions: number; messages: number; assets: number };
     /** 装了几个自定义 App，用 count() 取，不读包的内容。 */
@@ -746,7 +748,6 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         鱼声S3表演指引: src.apiConfig.ttsProvider !== 'fishaudio' || !src.apiConfig.fishAudioApiKey ? '没用鱼声'
             : !isFishS3Model(resolveFishModel(null, src.apiConfig)) ? '非S3'
             : onOff(fishS3DirectionsActive(src.apiConfig)),
-        同行保持亮屏: onOff(src.apiConfig.companionKeepAwake !== false),
         同行暂离继续: onOff(src.apiConfig.companionContinueAway !== false),
         同行独立接话线路: onOff(!!src.apiConfig.companionQuickApi),
         同行短接话: onOff(src.apiConfig.companionQuickReply === true),
@@ -773,6 +774,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         即时对话: onOff(isAmsg2GloballyEnabled(src.amsg2Global) && isInstantChatSwitchedOn(src.amsg2Global)),
         // 日程 / 人格模拟 / 梦境各自的「云端生成」+「完成时通知」（见 cloudGenSnapshotValue）。
         云端生成: cloudGenSnapshotValue(src.amsg2Global),
+        // 2.0 和其他联网功能各开没开中转，压成一格；具体哪几项看「切换大陆连接优化」。
+        大陆连接优化: relaySnapshotValue(src.amsg2Global),
         // 全局开着、却在某几个角色上单独关掉的有多少。角色级开关是「跟随全局」缺省，
         // 只有显式关才落 false——这一格数的就是这种显式关，回答「按角色区分有没有人用」。
         // 一个都没有的话这个开关可以从角色面板收掉。

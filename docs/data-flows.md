@@ -23,7 +23,7 @@
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
-| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包） |
+| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转；点单、小红书、网易云、搜索与笔记发往主代理的请求 | 用户主动开启，每类一个开关 | 经过的全部明文，含 API Key、后端密钥、点单 token、平台 Cookie、搜索词和笔记内容 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包）；小红书、网易云两类不带 |
 | `apns-relay.friedsully.com` | 官方 | iOS 包的系统通知转交 APNs | 用户在 iOS 包里开了系统推送，用户自己的 Worker 发推送时 | 设备令牌、加密后的通知（角色名与正文）、发送时间 | 不落库、不写日志；限流计数在 Cloudflare 边缘短暂保存 | 只有 iOS 包用 |
 | `report.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 举报，转进维护者的 Discord 私密频道 | 用户拒绝一次写入后点「举报」，或在应用管理里点「举报」，再点发送 | App 的标识、名字、版本、来源、代码指纹；被拒写入的入口、目标、身份、触发方式；用户填的原因；应用版本。勾选了才带：被拒的内容原文、App 的安装包（`app.js` 和 `manifest.json`） | Worker 不落库、不写日志；限速计数在 Cloudflare 边缘短暂保存；举报内容留在 Discord | 保留，转发点放行 iOS 包的来源 |
 | `app-review.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 的审核名单、浏览页的目录、图标和截图、过审包的下载 | 打开应用管理、进安装页、打开某个自定义 App 时拉名单；打开「浏览 App」时拉目录和图标，点进详情时取截图；用户用链接或浏览页安装时下载那一个包 | 拉名单、目录不带任何参数；取图标、下载包时地址里是那个包的指纹 | 不写日志；库里只有过审的包、图标、审核登记和作者的展示同意，没有使用者的记录 | 保留 |
@@ -150,12 +150,13 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 运营方自费的 VPS（`docs/amsg2-relay.md:20`、`:30`），服务端代码 `infra/amsg-relay/relay.py`，配置 `infra/amsg-relay/Caddyfile`。客户端写死在 `utils/amsgRelay.ts:10`。
 
-触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
+触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。第一次打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/RelaySettings.tsx` 的 `RelayConsentDialog`）；以前只为主动消息开过中转的人，打开其他功能前也要先确认。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
 
 经过的流量：
 
 - 浏览器发给用户主动消息 Worker 的全部请求，按路径白名单放行（`relay.py:36`），包括取解密钥匙的 `/get-user-key`、角色快照、模型凭据、即时对话、推送订阅。
 - 一键部署：`/_cf-api` 转到 Cloudflare API（`relay.py:53-55`、`:372-427`），请求头里有用户的 CF Token，上传的 Worker 里有主密钥、VAPID 私钥、服务端令牌；`/_deploy/<文件>` 转到 GitHub raw，代码包在内存缓存 2 分钟（`:56-62`、`:340-370`）。
+- 其他联网功能：`/_proxy/<路径>` 转到官方主代理 `proxy.friedsully.com`，四类各有开关、默认关（`utils/proxyRelay.ts`、`relay.py` 的 `PROXY_PATH_ALLOWLIST`）：点单 `/mcp/mcd`、`/mcp/luckin`，小红书 `/api/*`，网易云 `/netease/*`，搜索与笔记 `/search`、`/news`、`/expand-url`、`/fetch-webpage`、`/notion/*`、`/feishu/*`。带的内容和直接发给主代理时一样（见「主代理」的路由表），之后仍由主代理转给各服务商。中转走不通时客户端改回直连主代理。
 - 推送不经过中转。
 
 能看到什么：Caddy 在中转机上解开 TLS 再交给本机服务（`infra/amsg-relay/Caddyfile:16-41`），所以中转在内存里能拿到明文的路径、请求头（含服务端令牌、用户 id、UA）和请求体、响应体。主动消息的加密钥匙由 Worker 下发（见「用户自己部署的后端」一节），经过中转的 `/get-user-key` 响应里就有这把钥匙。令牌能对应到 Discord 账号。Caddy 和中转服务都去掉了 IP 相关的头（`Caddyfile:33-38`、`relay.py:82-87`），UA、Origin、Referer、Accept-Language 原样转给用户的 Worker（`relay.py:466`、`:472-473`）。
@@ -168,6 +169,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 |---|---|---|
 | `tokens` | Discord 用户 id、令牌的 SHA-256、领取日、最后使用日、最后核对日 | 30 天不用即删 |
 | `usage` | Discord 用户 id、日期、上下行字节数、请求次数 | 90 天 |
+| `proxy_usage` | 同 `usage`，记其他联网功能的合计，不分是哪个功能 | 90 天 |
 | `banned` | Discord 用户 id | 无期限 |
 
 不存路径、Worker 域名、IP 和具体时刻。清理每小时跑一次（`relay.py:72-73`、`:289-293`、`:639-645`），每天用 Discord 接口复查成员身份（`:295-316`）。

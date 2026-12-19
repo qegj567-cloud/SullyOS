@@ -64,10 +64,9 @@ import {
 } from '../../utils/cfProvision';
 import { isAmsgServerVersionAtLeast } from '../../utils/amsgWorkerVersion';
 import { trackEvent } from '../../utils/analytics';
-import {
-  canRelayWorkerUrl, fetchRelayUsage, getRelayDeploymentSource, isRelayTokenWellFormed, resolveWorkerFetchBase, type RelayUsageResult,
-} from '../../utils/amsgRelay';
-import { formatBytes } from '../../utils/format';
+import { canRelayWorkerUrl, hasRelayConsent, RELAY_CONSENT_VERSION, resolveWorkerFetchBase } from '../../utils/amsgRelay';
+import { trackRelaySwitch } from '../../utils/proxyRelayAnalytics';
+import { RelayConsentDialog, RelayTokenField, RelayUnofficialNotice, useRelayDeployment } from './RelaySettings';
 import {
   getThirdPartyPushProviderMeta,
   validateThirdPartyPushConfig,
@@ -450,10 +449,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
   const [relayConfirmOpen, setRelayConfirmOpen] = useState(false);
   const [showThirdPartyToken, setShowThirdPartyToken] = useState(false);
-  /** 中转令牌近 30 天的用量；null = 还没查（或没开中转、令牌格式不对）。 */
-  const [relayUsage, setRelayUsage] = useState<RelayUsageResult | null>(null);
   useLocalBackHandler(() => { setPauseConfirmOpen(false); return true; }, 60, isOpen && !covered && pauseConfirmOpen);
-  useLocalBackHandler(() => { setRelayConfirmOpen(false); return true; }, 60, isOpen && !covered && relayConfirmOpen);
   const backWithinSettings = () => {
     if (provisioning || loading) return true;
     if (existingSetup) { setExistingSetup(false); return true; }
@@ -780,44 +776,25 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   };
 
   // 立刻存盘，不等「连接」：一键部署后等 Worker 生效、连接建表，都按存盘的配置发请求
-  const saveRelay = async (next: boolean) => {
-    patchConfig({ useRelay: next });
-    await ActiveMsgStore.saveGlobalConfig({ useRelay: next });
+  const saveRelay = async (next: boolean, consented = false) => {
+    const updates = { useRelay: next, ...(consented ? { relayConsentVersion: RELAY_CONSENT_VERSION } : {}) };
+    patchConfig(updates);
+    trackRelaySwitch('amsg2', next);
+    await ActiveMsgStore.saveGlobalConfig(updates);
   };
 
-  const saveRelayToken = async (value: string) => {
-    const relayToken = value.trim();
+  const saveRelayToken = async (relayToken: string) => {
     patchConfig({ relayToken });
     await ActiveMsgStore.saveGlobalConfig({ relayToken });
   };
 
-  // 打开面板、令牌变了各查一次用量，不轮询；稍等一下再查，免得边粘贴边发请求
-  // 非官方渠道不能用官方中转；判定前（checking）也先当不能用，免得开关闪一下可点
-  const [relayDeployment, setRelayDeployment] = useState<'checking' | 'official' | 'other'>('checking');
-  useEffect(() => {
-    let cancelled = false;
-    void getRelayDeploymentSource().then((source) => {
-      if (!cancelled) setRelayDeployment(source === 'official' ? 'official' : 'other');
-    });
-    return () => { cancelled = true; };
-  }, []);
+  const relayDeployment = useRelayDeployment();
   const relayAllowed = relayDeployment === 'official';
-  const relayTokenReady = relayAllowed && !!config?.useRelay && isRelayTokenWellFormed(config?.relayToken);
-  useEffect(() => {
-    setRelayUsage(null);
-    if (!isOpen || !relayTokenReady || !config?.relayToken || !isAmsg2GloballyEnabled(config)) return;
-    let cancelled = false;
-    const relayToken = config.relayToken;
-    const timer = setTimeout(() => {
-      void fetchRelayUsage(relayToken).then((result) => { if (!cancelled) setRelayUsage(result); });
-    }, 600);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [isOpen, relayTokenReady, config?.relayToken, config?.enabled]);
 
   // 打开要先过数据边界的提醒；关掉直接生效
   const handleToggleRelay = (next: boolean) => {
-    if (next) setRelayConfirmOpen(true);
-    else void saveRelay(false);
+    if (next && !hasRelayConsent(config)) setRelayConfirmOpen(true);
+    else void saveRelay(next);
   };
 
   const handleSwitchPushMode = async (nextMode: 'web-push' | 'third-party') => {
@@ -1832,7 +1809,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         </div>
   );
 
-  // 数据边界放在打开时的确认弹窗里（relayConfirmDialog），这里只留一句用途
+  // 和「设置 → 大陆连接优化」里的「主动消息 2.0」是同一个开关；部署和连接时就要用，所以这里也留一份。
+  // 数据边界放在打开时的确认弹窗里（RelayConsentDialog），这里只留一句用途
   const relayToggle = (
     <div className="border-t border-slate-100 pt-3 space-y-3">
       <label className="flex items-start gap-3">
@@ -1848,9 +1826,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             大陆网络连不上 Worker 时打开，请求经维护者的中转服务器转给你的 Worker。
           </span>
           {relayDeployment === 'other' ? (
-            <span className="block text-[11px] leading-relaxed text-amber-700">
-              为防止二改中修改过的主动消息逻辑产生未经认证的流量（可能会被判定为滥用），非官方版本不能使用官方中转。
-            </span>
+            <RelayUnofficialNotice />
           ) : null}
           {relayAllowed && config.useRelay && config.workerUrl?.trim() && !canRelayWorkerUrl(config.workerUrl) ? (
             <span className="block text-[11px] leading-relaxed text-amber-700">
@@ -1860,26 +1836,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         </span>
       </label>
       {relayAllowed && config.useRelay ? (
-        <label className="block">
-          <span className={FIELD_LABEL_CLASS}>中转令牌</span>
-          <ApiSecretInput
-            value={config.relayToken || ''}
-            onApply={next => void saveRelayToken(next)}
-            placeholder="在 SullyOS 的 Discord 群里发 /中转令牌 领取"
-            className={`${FIELD_CLASS} font-mono`}
-          />
-          {!isRelayTokenWellFormed(config.relayToken) ? (
-            <span className="block mt-1.5 mx-1 text-xs leading-relaxed text-amber-700">填好令牌后才会走中转，现在仍是直连</span>
-          ) : relayUsage?.kind === 'ok' ? (
-            <span className={`block ${FIELD_HELP_CLASS}`}>
-              近 30 天：上传 {formatBytes(relayUsage.last30.up) || '0 B'} · 下载 {formatBytes(relayUsage.last30.down) || '0 B'} · {relayUsage.last30.requests} 次请求
-            </span>
-          ) : relayUsage?.kind === 'invalid-token' ? (
-            <span className="block mt-1.5 mx-1 text-xs leading-relaxed text-amber-700">令牌无效或已过期，请在群里重新发 /中转令牌</span>
-          ) : relayUsage?.kind === 'error' ? (
-            <span className={`block ${FIELD_HELP_CLASS}`}>暂时查不到用量</span>
-          ) : null}
-        </label>
+        <RelayTokenField
+          token={config.relayToken}
+          onApply={next => void saveRelayToken(next)}
+          queryUsage={isOpen && isAmsg2GloballyEnabled(config)}
+        />
       ) : null}
     </div>
   );
@@ -2870,28 +2831,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       onConfirm={() => void applyCronTrigger(false)}
       onCancel={() => setPauseConfirmOpen(false)}
     />
-    {/* 中转要在中间解开 TLS 才能转发，打开前强制读 5 秒，确认后才存盘 */}
-    <ConfirmDialog
+    <RelayConsentDialog
       isOpen={relayConfirmOpen}
-      title="打开大陆连接优化前请读完"
-      message={(
-        // 共用弹窗的正文默认是小号浅灰字；这份提醒要逐条读完，字号、颜色都提一档，重点加粗
-        <ul className="list-disc pl-4 space-y-2.5 text-[15px] leading-relaxed font-medium text-slate-700">
-          <li>请求会先到<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转给你的 Worker。</li>
-          <li>中转要在中间解开加密，<strong className="font-bold text-slate-900">技术上看得到经过的全部内容</strong>：聊天消息、提示词、API Key 和后端密钥。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会把你的 IP 转给 Worker。</li>
-          <li>要先在 SullyOS 的 Discord 群里，用<strong className="font-bold text-slate-900">已验证的账号</strong>发 /中转令牌 领一个令牌。中转<strong className="font-bold text-slate-900">只按账号、按天记流量和请求次数</strong>，保存 90 天，你随时能查。令牌 30 天不用会失效，也可以随时重领。</li>
-          <li>这是<strong className="font-bold text-slate-900">维护者自费搭的</strong>，不保证一直能用，但会尽力维护。连不上的时候，关掉开关就恢复直连。</li>
-          <li className="text-red-600 marker:text-red-600"><strong className="font-bold">中转只允许正常主动消息使用。恶意滥用 Worker 会被禁止使用中转，严重的会被移出社区！</strong></li>
-          <li>介意的话请别打开，可以看 Worker 地址下面的直连教程。</li>
-        </ul>
-      )}
-      confirmText="我已了解，打开"
-      cancelText="先不开"
-      variant="warning"
-      confirmDelaySeconds={5}
       onConfirm={() => {
         setRelayConfirmOpen(false);
-        void saveRelay(true);
+        void saveRelay(true, true);
       }}
       onCancel={() => setRelayConfirmOpen(false)}
     />

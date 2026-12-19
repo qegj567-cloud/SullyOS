@@ -1134,9 +1134,15 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具
+## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
 能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
-核对：[Settings.tsx](../apps/Settings.tsx)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
+
+### 大陆连接优化（中转）
+点单、小红书、网易云、联网搜索经常转圈或连不上 → 设置 →「大陆连接优化」，打开对应的开关：「主动消息 2.0」「瑞幸、麦当劳点单」「小红书」「网易云音乐」「搜索与笔记」（联网搜索、新闻、链接内容、Notion、飞书）。默认都关，第一次打开会有一道要等 5 秒的提醒：请求会经过维护者在美国的中转服务器，中转技术上看得到经过的内容，但不保存。确认过一次，之后再开别的不再弹。
+打开后填「中转令牌」：在官方 Discord 群用已验证的账号发 /中转令牌 领取，几项共用同一个，原来给主动消息 2.0 领的可以直接用。没填令牌时仍是直连。下面会显示近 30 天用了多少流量。
+中转连不上或当天额度用完时，这几项会自动改回直连；下单、发评论这类断在半路不会自动重发，会提示「可能已经提交」，先去对应的 App 里看看成功没有再重试。换设备恢复备份后，这几项要重新打开。「小红书」「网易云音乐」在 iOS 安装包里没有。只有官方网址和官方安装包能用；在「自定义网络代理」里填了自己的地址时，除主动消息 2.0 外都直接连自己的代理。
+语音、云备份、图片和聊天模型的请求不走中转。
 
 ### API 配置
 想用同一地址和密钥换模型 → 设置 →「API 配置」→ 直接在所选预设下方切换模型，修改自动保存并同步。要另外保留一套模型配置，点「新建预设」→「沿用已有预设」，改好名称和模型后点「创建并选用」。在任意面板编辑某条预设，所有绑定该预设的角色、副 API 和独立应用都会同步更新；要删除某条预设，在编辑预设窗口点「删除预设」并确认，原使用位置会保留当前配置继续工作。
