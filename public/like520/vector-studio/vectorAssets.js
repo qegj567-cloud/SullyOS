@@ -16,7 +16,7 @@ const allIds=['bodies',...headIds,...garmentIds,'studio'];
 const pending=new Map();
 // Multiple actors can share immutable templates without pinning the wardrobe.
 const live=new Map();
-let database,opening;
+let database,opening,pruned=false;
 
 function openCache(){
   if(database)return database;
@@ -44,6 +44,14 @@ async function cache(ids,write){
       tx.onabort=()=>reject(tx.error);
       tx.oncomplete=resolve;
       const store=tx.objectStore('parts');
+      // Only prune retired built-ins when refreshing this disposable cache.
+      // User-created clothing, projects and backups live in other stores.
+      if(write && !pruned){
+        for(const id of ['fronthair_18','back1_cap9','cloth-296','cloth-297','cloth-298','cloth-299']){
+          if(!headIds.has(id) && !garmentIds.has(id))store.delete(id);
+        }
+        tx.addEventListener('complete',()=>{pruned=true;});
+      }
       const read=(id,entry)=>{
         if(entry?.revision!==index.revision)return;
         try{
