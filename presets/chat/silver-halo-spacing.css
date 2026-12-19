@@ -1,0 +1,10 @@
+/* 文字气泡自身至少与较大的头像等高。时间戳占 16u × 1.2，加顶部留白和 6px 间隔。
+ * 只对正文行取消旧版分组高度，卡片、语音和多选仍沿用原布局。 */
+.sully-chat-root .sully-chat-message:not(.sully-chat-message-module,[data-selecting]):has(:is(.sully-bubble-ai,.sully-bubble-user) > .select-text) {
+    --halo-time-height: calc(19.2 * var(--halo-u) + .125rem);
+    min-height: 0 !important;
+    margin-bottom: max(var(--halo-message-gap), calc(var(--halo-time-height) + 6px));
+}
+.sully-chat-root .sully-chat-message:not(.sully-chat-message-module,[data-selecting]) :is(.sully-bubble-ai,.sully-bubble-user):has(> .select-text) {
+    min-height: calc(74 * var(--halo-u));
+}

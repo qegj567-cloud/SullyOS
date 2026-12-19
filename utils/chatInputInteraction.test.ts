@@ -131,6 +131,10 @@ describe('private chat input controls', () => {
         const voice = container.querySelector<HTMLButtonElement>('.sully-chat-voice-button')!;
         const emoji = container.querySelector<HTMLButtonElement>('.sully-chat-emoji-button')!;
         expect(voice.parentElement).toBe(textarea().parentElement);
+        const icon = voice.querySelector('svg')!;
+        expect([icon.getAttribute('width'), icon.getAttribute('height')]).toEqual(['24', '24']);
+        expect(icon.getAttribute('viewBox')).toBe('-14.77 -10.77 285.54 285.54');
+        expect(icon.querySelector(':scope > path')).not.toBeNull();
         expect(textarea().parentElement).toBe(wrap);
         expect(wrap.querySelector(':scope > button:last-child')).toBe(emoji);
         act(() => voice.click());
