@@ -60,6 +60,6 @@ describe('换主对话 API 必连带同步主动消息云端凭据', () => {
     const fn = read('../hooks/useCommitApiConfig.ts');
     expect(fn).toContain('updateApiConfig(patch)');
     expect(fn).toContain('syncAmsgLlmCredentials({ ...apiConfig, ...patch })');
-    expect(stateSync).toContain('refreshApiCredentialsForPendingTasks(snapshot)');
+    expect(stateSync).toContain('refreshApiCredentialsForPendingTasks(snapshot,');
   });
 });

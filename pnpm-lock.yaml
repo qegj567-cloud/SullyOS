@@ -69,8 +69,8 @@ importers:
         specifier: 3.5.3
         version: 3.5.3(three@0.185.1)
       '@rei-standard/amsg-client':
-        specifier: 2.11.0
-        version: 2.11.0
+        specifier: 2.12.0
+        version: 2.12.0
       '@rei-standard/amsg-instant':
         specifier: 0.12.0
         version: 0.12.0
@@ -151,8 +151,8 @@ importers:
         specifier: ^6.0.0
         version: 6.2.1
       '@rei-standard/amsg-server':
-        specifier: 4.0.0
-        version: 4.0.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)
+        specifier: 4.1.0
+        version: 4.1.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)
       '@remote-dom/core':
         specifier: 1.12.1
         version: 1.12.1
@@ -815,16 +815,16 @@ packages:
   '@pixiv/types-vrmc-vrm-1.0@3.5.3':
     resolution: {integrity: sha512-3HsBZWKXU/CnY2J6uAVuYmM0NPt/e5jroQZH85WYK0EzYmebqTmWKF/fllguNliJQAovdhn8sIA8NbHZoQvbUA==}
 
-  '@rei-standard/amsg-client@2.11.0':
-    resolution: {integrity: sha512-OFi+L9gDxuvesWpFB6BZHZfo1ZUgCalzYogvDJ9e3nd56Ml939cou9I4CKDiM5cz6/85Yis7v0ABxnYXr8kCoQ==}
+  '@rei-standard/amsg-client@2.12.0':
+    resolution: {integrity: sha512-gCVYaH/eCtjv/D01qHrYhfhHmgBiqr+xS3SGYt4AKDKbtz1819jvO8yx5TpBPPRgNxtaB24dHv2sU/ZUigapyw==}
     engines: {node: '>=20.3.0'}
 
   '@rei-standard/amsg-instant@0.12.0':
     resolution: {integrity: sha512-mp2uZSE7Tcp9iIrZQa0YtJUgu0G2sBB0CxbwEa1JsHZ9H5FYf2mQc/F3eSEqA3kECDzquH5zaBP1PMcXd1TzVQ==}
     engines: {node: '>=20.3.0'}
 
-  '@rei-standard/amsg-server@4.0.0':
-    resolution: {integrity: sha512-Tgz2mf4stKUl9chanTgPXW7gOT1h+Fc57g63LT2MeGRsWpjsvLIu7mYaWymI8tPifZa86zdxr7Wrpdwxakq5Ww==}
+  '@rei-standard/amsg-server@4.1.0':
+    resolution: {integrity: sha512-PvpIyWuDWMmcrxEC3svp9pFTXvWwtJlYDBae7iCf1blSX6P/h9hP2gM8nOQXzzC0XJYr+5cbOEkf98m/zLYwrg==}
     engines: {node: '>=20.3.0'}
     peerDependencies:
       '@neondatabase/serverless': '>=0.9.0'
@@ -3286,7 +3286,7 @@ snapshots:
 
   '@pixiv/types-vrmc-vrm-1.0@3.5.3': {}
 
-  '@rei-standard/amsg-client@2.11.0':
+  '@rei-standard/amsg-client@2.12.0':
     dependencies:
       '@rei-standard/amsg-shared': 0.5.0
 
@@ -3294,7 +3294,7 @@ snapshots:
     dependencies:
       '@rei-standard/amsg-shared': 0.5.0
 
-  '@rei-standard/amsg-server@4.0.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
+  '@rei-standard/amsg-server@4.1.0(@neondatabase/serverless@1.1.0)(pg@8.22.0)':
     dependencies:
       '@netlify/blobs': 10.7.13
       '@rei-standard/amsg-shared': 0.5.0

@@ -18,7 +18,9 @@ const { reiClient } = vi.hoisted(() => ({
     putClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
-    _encrypt: vi.fn(),
+    encryptPayload: vi.fn(),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
   },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
@@ -55,8 +57,8 @@ beforeEach(() => {
   reiClient.putClientState.mockReset().mockResolvedValue({ success: true });
   reiClient.putLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { upserted: 1 } });
   reiClient.getCapabilities.mockReset().mockResolvedValue({ serverVersion: '2.6.0-next.22', features: [] });
-  reiClient._encrypt.mockReset().mockImplementation(async (json: string) => {
-    capturedPayloads.push(JSON.parse(json));
+  reiClient.encryptPayload.mockReset().mockImplementation(async (payload: unknown) => {
+    capturedPayloads.push(JSON.parse(JSON.stringify(payload)));
     return { iv: 'iv', authTag: 'tag', encryptedData: 'enc' };
   });
   vi.stubGlobal('fetch', vi.fn(async () => ({

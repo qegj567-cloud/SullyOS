@@ -796,7 +796,7 @@ const Settings: React.FC = () => {
           return;
       }
       let alive = true;
-      void ActiveMsgClient.getCronTriggerState().then((state) => {
+      void ActiveMsgClient.getCronTriggerState({ share: true }).then((state) => {
           if (alive) setAmsgCloudCronPaused(isCloudCronPaused(state));
       });
       return () => { alive = false; };

@@ -52,8 +52,11 @@ const loadWorkerState = async (): Promise<{ workerUrl: string; canProbe: boolean
 /**
  * 去问一次。返回这次是否真的拿到并记下了 rescue 段（老 Worker、断网、超时都是 false）。
  * 并发调用合并成一次。
+ *
+ * share：冷启动和回前台时跟别处的 /config-check 合用一次请求。收到推送那条不传——推送说的是
+ * 「刚刚开启」，几秒前问到的答案可能还是关着的。
  */
-export const probeRescueReport = async (nowMs = Date.now()): Promise<boolean> => {
+export const probeRescueReport = async (nowMs = Date.now(), share = false): Promise<boolean> => {
   if (probing) return probing;
   probing = (async () => {
     const state = await loadWorkerState();
@@ -61,7 +64,7 @@ export const probeRescueReport = async (nowMs = Date.now()): Promise<boolean> =>
     lastProbeStartedAt = nowMs;
     const before = getRescueLastRecordedAt();
     try {
-      await ActiveMsgClient.probeWorkerVersion({ timeoutMs: RESCUE_PROBE_TIMEOUT_MS });
+      await ActiveMsgClient.probeWorkerVersion({ timeoutMs: RESCUE_PROBE_TIMEOUT_MS, share });
     } catch {
       return false;
     }
@@ -75,14 +78,14 @@ export const probeRescueReport = async (nowMs = Date.now()): Promise<boolean> =>
 };
 
 /** 冷启动那一下：本机副本先亮出来（断网也能警告），再去问。 */
-export const probeRescueOnStartup = async (): Promise<boolean> => probeRescueReport();
+export const probeRescueOnStartup = async (): Promise<boolean> => probeRescueReport(Date.now(), true);
 
 /** 回到前台：先按当前时间重算（7 天窗口可能刚过），够久了再问。 */
 export const probeRescueOnForeground = async (nowMs = Date.now()): Promise<boolean> => {
   refreshRescueAlertSnapshot(nowMs);
   const last = Math.max(lastProbeStartedAt, getRescueLastRecordedAt());
   if (nowMs - last < RESCUE_FOREGROUND_PROBE_INTERVAL_MS) return false;
-  return probeRescueReport(nowMs);
+  return probeRescueReport(nowMs, true);
 };
 
 /**

@@ -893,7 +893,7 @@ describe('LLM 凭据行的后台重传', () => {
     syncAmsgLlmCredentials(nextApi);
     release();
     await vi.advanceTimersByTimeAsync(0);
-    expect(ActiveMsgClient.refreshApiCredentialsForPendingTasks).toHaveBeenLastCalledWith(nextApi);
+    expect(ActiveMsgClient.refreshApiCredentialsForPendingTasks).toHaveBeenLastCalledWith(nextApi, { onlyIfChanged: false });
     expect(localStorage.getItem(AMSG2_PENDING_CRED_SYNC_LS_KEY)).toBeNull();
   });
 
@@ -925,7 +925,7 @@ describe('LLM 凭据行的后台重传', () => {
     resumePendingAmsgStateSync({ characters: [CHAR], userProfile: {} as any, groups: [], apiConfig: API });
     await vi.advanceTimersByTimeAsync(0);
     expect(ActiveMsgClient.putLlmCredentials).toHaveBeenCalledTimes(1);
-    expect(ActiveMsgClient.refreshApiCredentialsForPendingTasks).toHaveBeenCalledWith(API);
+    expect(ActiveMsgClient.refreshApiCredentialsForPendingTasks).toHaveBeenCalledWith(API, { onlyIfChanged: true });
   });
 
   it('启动补传：上次没传成的按底账重来一次（没给 apiConfig 就跳过这一项）', async () => {

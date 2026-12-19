@@ -634,6 +634,12 @@ export interface ActiveMsg2GlobalConfig {
    */
   clientStateDeleteSupported?: boolean;
   /**
+   * 上一次问到的 GET /capabilities 特性位，连同问的是哪台 Worker（换了地址就不算数）。
+   * 建连接时交给 amsg-client，冷启动第一个请求就知道能不能压缩、能不能只传内容哈希；
+   * 每次握手都会重新问一遍。只记问到的答案，没问到不动它。备份还原时不抄回来。
+   */
+  workerFeatures?: { url: string; features: string[] };
+  /**
    * 旁路存储的存量空壳已经扫过一遍的角色 id（见 activeMsgClient 的存量空壳清理）。
    * 每个角色只扫一次：扫完记进来，之后的同步不再为它多读一次云端。
    */

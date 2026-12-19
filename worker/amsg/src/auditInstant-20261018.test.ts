@@ -87,9 +87,9 @@ it('real SDK and SQLite reproduce replacement corruption and silent tool-config 
         value: JSON.stringify(buildToolConfig(undefined)), updatedAt: stamp },
     ];
     const body = {
-      statePayload: await (client as any)._encrypt(JSON.stringify({ entries })),
-      taskPayload: await (client as any)._encrypt(JSON.stringify(task)),
-      credPayload: await (client as any)._encrypt(JSON.stringify({ credentials })),
+      statePayload: await client.encryptPayload({ entries }),
+      taskPayload: await client.encryptPayload(task),
+      credPayload: await client.encryptPayload({ credentials }),
     };
     const response = await handleInstantChat({
       request: new Request(`${baseUrl}/instant-chat`, { method: 'POST', headers, body: JSON.stringify(body) }),

@@ -19,12 +19,30 @@ it('读取 2.0 配置失败时拒绝生成缺项备份，不能返回 undefined 
 it('恢复备份不会把旧 Worker 原生能力结论当成当前状态', async () => {
   const previous=await ActiveMsgStore.getGlobalConfig();
   try {
-    await importAmsg2GlobalConfig({userId:'restore-test',workerUrl:'https://worker.test',anthropicMessagesSupported:true,anthropicMessagesWorkerUrl:'https://worker.test'},{allowBackendConnection:true});
+    await importAmsg2GlobalConfig({userId:'restore-test',workerUrl:'https://worker.test',anthropicMessagesSupported:true,anthropicMessagesWorkerUrl:'https://worker.test',workerFeatures:{url:'https://worker.test',features:['envelope-gzip']}},{allowBackendConnection:true});
     const config=await ActiveMsgStore.getGlobalConfig();
     expect(config.workerUrl).toBe('https://worker.test');
     expect(config.anthropicMessagesSupported).toBeUndefined();
     expect(config.anthropicMessagesWorkerUrl).toBeUndefined();
+    expect(config.workerFeatures).toBeUndefined();
   } finally {await ActiveMsgStore.saveGlobalConfig(previous);}
+});
+
+// 握手时两处探测各自存自己的结论：一起读到旧配置再各自整份写回，后写的会盖掉先写的字段。
+it('同时保存全局配置里的不同字段，谁也不盖掉谁', async () => {
+  const previous = await ActiveMsgStore.getGlobalConfig();
+  try {
+    const workerFeatures = { url: 'https://worker.test', features: ['envelope-gzip'] };
+    await Promise.all([
+      ActiveMsgStore.saveGlobalConfig({ workerBundleVersion: '2026-12-20' }),
+      ActiveMsgStore.saveGlobalConfig({ workerFeatures }),
+      ActiveMsgStore.saveGlobalConfig({ instantChatSupported: true }),
+    ]);
+    expect(await ActiveMsgStore.getGlobalConfig()).toMatchObject({ workerBundleVersion: '2026-12-20', workerFeatures, instantChatSupported: true });
+    // 特性位里记着 Worker 地址：不带后端连接的备份不能把它捎出去。
+    await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://worker.test' });
+    expect(await exportAmsg2GlobalConfig()).not.toHaveProperty('workerFeatures');
+  } finally { await ActiveMsgStore.saveGlobalConfig(previous); }
 });
 
 describe('ActiveMsgStore 连接', () => {
@@ -85,3 +103,22 @@ describe('ActiveMsgStore 作废回执台账', () => {
     expect(list.length).toBeLessThanOrEqual(10);
   });
 });
+
+it('一笔全局配置写入在提交阶段被中止：这一笔报错，后面的照常写得进去', async () => {
+  const previous = await ActiveMsgStore.getGlobalConfig();
+  const put = IDBObjectStore.prototype.put;
+  // 只有 abort 事件、没有 error 事件的那种失败（配额满、连接被掐断）。
+  IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+    const request = put.apply(this, args);
+    request.addEventListener('success', () => this.transaction.abort());
+    return request;
+  };
+  const first = ActiveMsgStore.saveGlobalConfig({ workerBundleVersion: 'aborted' });
+  try {
+    await expect(first).rejects.toBeTruthy();
+  } finally { IDBObjectStore.prototype.put = put; }
+  try {
+    await ActiveMsgStore.saveGlobalConfig({ enabled: false });
+    expect((await ActiveMsgStore.getGlobalConfig()).enabled).toBe(false);
+  } finally { await ActiveMsgStore.saveGlobalConfig(previous); }
+}, 5_000);
