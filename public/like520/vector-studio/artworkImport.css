@@ -1,0 +1,204 @@
+/* The standalone editor and the host's day/night themes share this dialog. */
+html[data-tide] #artworkDialog {
+  --surface:var(--paper);
+  --line:var(--trim);
+  --accent:var(--strong);
+}
+#artworkDialog[open] {
+  --art-cta:var(--strong,var(--accent-ink));
+  --art-on-cta:var(--contrast,#fff);
+  --art-grid:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 0 0/16px 16px;
+  width:min(456px,calc(100% - 20px));
+  max-height:calc(100dvh - 24px);
+  padding:14px 18px;
+  gap:10px;
+  overscroll-behavior:contain;
+  grid-template-columns:minmax(0,1fr);
+  color:var(--ink);
+}
+#artworkDialog h2 {font-size:18px;color:inherit}
+#artworkDialog :is(button,select,.file-button,summary) {min-height:40px;line-height:1.35}
+#artworkDialog .closet-heading button {background:transparent;border:0;color:var(--accent-ink)}
+#artworkDialog .artwork-modes {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:3px;
+  background:var(--surface-soft);
+  border-radius:15px;
+  padding:4px;
+}
+#artworkDialog .artwork-modes button {
+  padding:4px;
+  background:transparent;
+  border:0;
+  border-radius:12px;
+  color:var(--muted);
+}
+#artworkDialog .artwork-modes [aria-pressed=true] {
+  color:var(--accent-ink);
+  background:var(--surface);
+  box-shadow:0 1px 5px var(--line);
+}
+#artworkDialog .file-button input {height:100%}
+#artworkDialog .artwork-pack-tools {position:relative}
+#artworkPacks {margin:0;padding:0;border:0}
+html body #artworkDialog .artwork-pack-tools label.file-button,
+#artworkDialog #artworkPacks summary {
+  width:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  cursor:pointer;
+  font-size:13px;
+  font-weight:600;
+  color:var(--accent-ink);
+  border:0;
+  border-radius:10px;
+  background:transparent;
+}
+#artworkDialog .artwork-pack-tools .file-button {position:absolute;top:0;left:0}
+#artworkDialog .artwork-pack-tools .file-button::before {
+  content:'';
+  width:13px;
+  height:13px;
+  background:currentColor;
+  clip-path:polygon(44% 0,56% 0,56% 53%,76% 33%,85% 42%,50% 77%,15% 42%,24% 33%,44% 53%,44% 0,0 0,0 62%,12% 62%,12% 88%,88% 88%,88% 62%,100% 62%,100% 100%,0 100%,0 0);
+}
+#artworkPacks summary {margin-left:auto;list-style:none}
+#artworkPacks summary::-webkit-details-marker {display:none}
+#artworkPacks summary::after {
+  content:'';
+  width:6px;
+  height:6px;
+  border-right:1.5px solid;
+  border-bottom:1.5px solid;
+  transform:translateY(-2px) rotate(45deg);
+}
+#artworkPacks[open] summary::after {transform:translateY(1px) rotate(225deg)}
+#artworkPackList {max-height:30dvh;overflow:auto;overscroll-behavior:contain}
+#artworkDialog:has(#artworkPacks[open]) :is(.artwork-guide,section,.artwork-formats) {display:none}
+#artworkDialog:has(#artworkPacks[open]) #artworkPackList {max-height:max(140px,calc(100dvh - 260px))}
+#artworkDialog .artwork-guide {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:12px;
+  background:var(--surface-soft);
+  border-radius:14px;
+}
+#artworkDialog #bodyTemplate {
+  padding:2px 0;
+  min-height:36px;
+  color:var(--accent-ink);
+  background:transparent;
+  border:0;
+  text-align:left;
+}
+#artworkPreview {
+  flex:0 0 min(35%,132px);
+  position:relative;
+  isolation:isolate;
+  background:var(--art-grid),var(--surface);
+  border-radius:10px;
+  aspect-ratio:1;
+  overflow:hidden;
+}
+#artworkPreview img {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#artworkDialog #artworkBase {gap:6px;font-size:13px;min-height:34px;cursor:pointer}
+#artworkBase input {width:16px;height:16px;margin:0}
+#artworkDialog section {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#artworkDialog section label {font-size:13px;font-weight:600}
+#artworkDialog :is(#artworkSetName,#artworkType) {
+  flex:1;
+  min-width:0;
+  min-height:42px;
+  padding:8px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--wash,var(--surface));
+  color:var(--ink);
+  font:inherit;
+  font-size:16px;
+}
+#artworkSetName::placeholder {color:var(--muted)}
+#artworkDialog .artwork-actions {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+html body #artworkDialog #drawArtwork,
+html body #artworkDialog .artwork-files label.file-button {
+  color:var(--accent-ink);
+  background:var(--surface-soft);
+  border:1px solid var(--line);
+  text-align:center;
+  padding:5px 10px;
+}
+html body #artworkDialog .artwork-actions label.file-button,
+#artworkDialog #artworkSetApply {
+  background:var(--art-cta);
+  color:var(--art-on-cta);
+  border:0;
+  box-shadow:none;
+  text-align:center;
+  padding:6px 10px;
+  min-height:44px;
+}
+#artworkDialog .artwork-files {display:flex;align-items:center;gap:12px}
+#artworkDialog .artwork-files .file-button {flex:1}
+#artworkDialog .artwork-files .file-button:has(:disabled) {opacity:.6;cursor:default}
+#artworkDialog .artwork-files .file-button::before {content:'+';font-size:20px;line-height:1;margin-right:6px}
+#artworkCount {font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+#artworkLayers {
+  list-style:none;
+  padding:0;
+  margin:0;
+  max-height:30dvh;
+  overflow:auto;
+}
+#artworkLayers li {
+  display:grid;
+  grid-template-columns:42px minmax(0,1fr) 7em 40px;
+  align-items:center;
+  gap:6px;
+  font-size:13px;
+  padding-block:5px;
+}
+#artworkLayers li+li {border-top:1px solid var(--line)}
+#artworkLayers img {width:42px;height:42px;object-fit:contain;border-radius:8px;background:var(--art-grid)}
+#artworkLayers span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#artworkLayers select {padding-inline:4px}
+#artworkLayers button {padding:0;background:transparent;border:0;font-size:20px;color:var(--muted)}
+#artworkDialog :is(#artworkLayers,[role=status]):empty {display:none}
+#artworkDialog [role=status] {color:var(--accent-ink);overflow-wrap:anywhere}
+#artworkDialog .artwork-formats {font-size:12px;text-align:center}
+@media(max-width:380px){
+  #artworkDialog[open] {padding:10px 12px;gap:6px}
+  #artworkDialog .artwork-guide {padding:8px;gap:9px}
+  #artworkDialog #bodyTemplate {font-size:12px}
+  #artworkLayers li {gap:3px;grid-template-columns:34px minmax(0,1fr) 6.5em 36px}
+  #artworkLayers img {width:34px;height:34px}
+}
+@media(max-height:720px) {
+  #artworkDialog[open] {gap:6px;padding-block:8px}
+  #artworkDialog .artwork-guide {padding-block:6px}
+  #artworkLayers {max-height:clamp(72px,100dvh - 500px,23dvh)}
+  #artworkSetApply {position:sticky;bottom:0}
+}
+@media(max-width:350px) {
+  html body #artworkDialog .artwork-actions label.file-button {font-size:12px;padding-inline:4px}
+  #artworkDialog .artwork-guide p {font-size:12px}
+}
+@media(min-width:600px) and (max-height:530px) {
+  #artworkDialog[open]:not(:has(#artworkPacks[open])) {
+    width:min(760px,calc(100% - 24px));
+    grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+    column-gap:16px;
+    padding-inline:12px;
+  }
+  #artworkDialog[open] > section {grid-column:2;grid-row:1 / span 5;align-content:center}
+  #artworkDialog .artwork-guide {padding:4px 8px;gap:8px}
+  #artworkDialog .artwork-guide :is(button,p) {font-size:12px}
+  #artworkLayers {max-height:clamp(84px,100dvh - 222px,238px)}
+  #artworkChoices {max-height:calc(100dvh - 176px);overflow:auto}
+}
+@media(pointer:coarse){
+  #artworkDialog :is(button,select,.file-button,summary) {min-height:44px}
+}

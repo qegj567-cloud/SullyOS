@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="studio-layout.css">
   <link rel="stylesheet" href="studioPalette.css">
   <link rel="stylesheet" href="closetPage.css">
+  <link rel="stylesheet" href="artworkImport.css">
+  <link rel="stylesheet" href="artworkCards.css">
 </head>
 <body>
   <header inert>
@@ -16,7 +18,7 @@
       <button hidden id="petBack">返回</button>
       <button hidden id="petRestore">恢复未保存造型</button>
       <button hidden class="primary" id="petSave">保存为桌宠</button>
-      <button id="openArtwork" aria-label="自制素材">自制素材</button>
+      <button id="openArtwork" aria-haspopup="dialog" aria-controls="artworkDialog">添加素材</button>
       <label class="file-button">打开作品<input type="file" id="open" accept=".json,application/json"></label>
       <button id="save">保存作品</button>
       <button id="bundle" title="当前造型与本用户的全部衣柜收藏，含自制贴图">打包造型和衣柜</button>
@@ -175,14 +177,50 @@
     </div>
   </dialog>
   <dialog id="artworkDialog" aria-labelledby="artworkTitle">
-    <div class="closet-heading"><h2 id="artworkTitle">自制素材</h2><form method="dialog"><button>返回</button></form></div>
-    <button id="bodyTemplate">下载人体模板 PNG</button>
-    <p>支持静态 SVG、PNG、WebP 和 JPG。按人体模板绘制后隐藏底稿，保留原画布。SVG 会保留矢量路径。</p>
-    <label>放入分类 <select id="artworkType"></select></label>
-    <button id="drawArtwork">手绘 SVG</button>
-    <label class="file-button"><span id="artworkUploadLabel">上传贴图</span><input id="artworkFile" type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" aria-label="上传自制素材"></label>
-    <p id="artworkStatus" role="status"></p>
-    <div id="artworkChoices" aria-label="已上传的贴图"></div>
+    <div class="closet-heading"><h2 id="artworkTitle">添加素材</h2><form method="dialog"><button>返回</button></form></div>
+    <div class="artwork-modes" role="group" aria-label="添加方式">
+      <button data-artwork-kind="single" aria-pressed="true">单件</button>
+      <button data-artwork-kind="hair" aria-pressed="false">整套发型</button>
+      <button data-artwork-kind="clothes" aria-pressed="false">整套衣服</button>
+    </div>
+    <div class="artwork-pack-tools">
+      <label class="file-button">导入素材包<input id="artworkPackFile" type="file" accept=".json,application/json"></label>
+      <details id="artworkPacks">
+        <summary>分享素材包</summary>
+        <div id="artworkPackList"></div>
+      </details>
+      <p id="artworkPackStatus" role="status"></p>
+    </div>
+    <div class="artwork-guide">
+      <div id="artworkPreview" role="img" aria-label="图层位置预览" hidden></div>
+      <div>
+        <button id="bodyTemplate">下载人体模板 PNG</button>
+        <p id="artworkHint">对照模板绘制，隐藏底稿后导出整张画布。</p>
+        <label id="artworkBase" hidden><input type="checkbox" checked>显示底稿</label>
+      </div>
+    </div>
+    <section id="artworkSingle" aria-label="单件素材">
+      <label>放入分类 <select id="artworkType"></select></label>
+      <div class="artwork-actions">
+        <button id="drawArtwork">手绘 SVG</button>
+        <label class="file-button"><span id="artworkUploadLabel">上传贴图</span><input id="artworkFile" type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" aria-label="上传自制素材"></label>
+      </div>
+      <p id="artworkStatus" role="status"></p>
+      <div id="artworkChoices" aria-label="已上传的贴图"></div>
+    </section>
+    <section id="artworkSet" aria-label="整套素材" hidden>
+      <label><span id="artworkSetTitle">套装名称</span><input id="artworkSetName" type="text" maxlength="40" autocomplete="off"></label>
+      <div class="artwork-files">
+        <label class="file-button"><span id="artworkFileLabel">选择多张图片</span>
+          <input id="artworkSetFiles" type="file" multiple accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" aria-labelledby="artworkFileLabel">
+        </label>
+        <span id="artworkCount"></span>
+      </div>
+      <ul id="artworkLayers" aria-label="图片与对应部位"></ul>
+      <p id="artworkSetStatus" role="status"></p>
+      <button id="artworkSetApply" class="primary" disabled>导入并穿上</button>
+    </section>
+    <p class="artwork-formats">静态 SVG、PNG、WebP、JPG，推荐透明底。</p>
   </dialog>
   <dialog id="deleteArtworkDialog" aria-labelledby="deleteArtworkTitle">
     <h2 id="deleteArtworkTitle">删除自制素材？</h2>
