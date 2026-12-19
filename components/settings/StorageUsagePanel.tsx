@@ -107,10 +107,10 @@ const AutoBackupStatusRow: React.FC = () => {
     useEffect(() => subscribeAutoBackup(() => setState(readAutoBackupState())), []);
     const ok = state.enabled && state.lastSuccessAt > 0;
     return (
-        <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3 flex items-center gap-1.5 min-w-0">
+        <div className="border-t border-slate-100 py-3 flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             <span className="text-[11px] font-bold text-slate-600 shrink-0">自动备份</span>
-            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-600' : 'text-amber-600'}`}>
+            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {!state.enabled ? '已关' : ok ? formatAutoBackupTime(state.lastSuccessAt) : '未备份'}
             </span>
         </div>
@@ -288,7 +288,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                 </div>
             )}
 
-            <p className="text-[10px] text-slate-400 mb-3">
+            <p className="text-xs text-slate-500 mb-3">
                 {overview == null
                     ? '正在读取浏览器给出的用量…'
                     : !overview.supported
@@ -300,7 +300,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
 
             {/* ── 持久化许可；iOS 包里网页内核永远拿不到这个许可，换成自动备份的状态（docs/auto-backup.md） ── */}
             {isAutoBackupSupported() ? <AutoBackupStatusRow /> : (
-                <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
+                <div className="border-t border-slate-100 py-3">
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
@@ -308,7 +308,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             }`} />
                             <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
                             <span className={`text-[11px] font-bold ${
-                                persisted === true ? 'text-emerald-600' : persisted === false ? 'text-amber-600' : 'text-slate-400'
+                                persisted === true ? 'text-emerald-700' : persisted === false ? 'text-amber-700' : 'text-slate-500'
                             }`}>
                                 {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
                             </span>
@@ -318,13 +318,13 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                 type="button"
                                 onClick={handlePersist}
                                 disabled={persisting}
-                                className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
+                                className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all disabled:opacity-50"
                             >
                                 {persisting ? '申请中…' : '再试一次'}
                             </button>
                         )}
                     </div>
-                    <p className="mt-1.5 text-[10px] text-slate-400 leading-relaxed">
+                    <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
                         {persisted === true
                             ? '系统清理存储空间时不会动你的数据。'
                             : attempt === 'denied'
@@ -335,19 +335,19 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             )}
 
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
-            <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5 mb-3">
+            <div className="border-t border-slate-100 py-3">
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-600">优化资源存储</span>
                     <button
                         type="button"
                         onClick={handleOptimize}
                         disabled={optimizing || voiceBusy}
-                        className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all disabled:opacity-50"
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all disabled:opacity-50"
                     >
                         {optimizing ? '优化中…' : '一键优化'}
                     </button>
                 </div>
-                <p className={`mt-1.5 text-[10px] leading-relaxed ${optimizeError ? 'text-rose-500' : optimizeResult?.unreadableRows ? 'text-amber-700' : 'text-slate-400'}`}>
+                <p className={`mt-1.5 text-xs leading-relaxed ${optimizeError ? 'text-red-600' : optimizeResult?.unreadableRows ? 'text-amber-700' : 'text-slate-500'}`}>
                     {optimizing
                         ? (optimizeProgress
                             ? `正在处理：${optimizeProgress.label}${optimizeProgress.total > 0 ? `（${optimizeProgress.done}/${optimizeProgress.total}）` : ''}…`
@@ -358,15 +358,15 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                 ? describeOptimizeResult(optimizeResult)
                                 : '把旧版格式的图片和记忆数据转成更省空间的格式，合并重复存了多份的同一张图片，并清理没有任何地方在用的图片（不影响画质与聊天记录；存进来不满三天的图片不会清）。清理只在没开着别的标签页或窗口时进行；合并出来的多余图片要再点一次才会清理。导入过旧备份后也可以再点。'}
                 </p>
-                <div className="mt-3 border-t border-slate-200/70 pt-2">
+                <div className="mt-3 border-t border-slate-100 pt-3">
                     <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled} onClick={() => void handleVoices()}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-50">扫描重复语音</button>
+                        className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-50">扫描重复语音</button>
                     <p role="status" className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                         {voiceStatus || '检查当前用户空间的旧私聊录音，先预估可省空间；合并后仍可从原消息回听。'}
                     </p>
                     {voiceScan && <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled}
                         onClick={() => void handleVoices(voiceScan)}
-                        className="mt-2 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-white">确认合并重复语音</button>}
+                        className="mt-2 rounded-lg bg-primary-fill hover:bg-primary-fill-focus px-3 py-1.5 text-xs font-semibold text-on-primary">确认合并重复语音</button>}
                 </div>
                 {/* 这个按钮不加二次确认：被清理的图片按定义没有任何地方引用，用户在界面上看不到，
                     弹窗里给不出能让人判断的信息；防误删靠的是清理那一轮的安全阀
@@ -380,7 +380,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                     <button
                         type="button"
                         onClick={() => window.location.reload()}
-                        className="mt-2 w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all"
+                        className="mt-2 w-full px-2.5 py-1.5 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all"
                     >
                         立即刷新
                     </button>
@@ -404,7 +404,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                     {computing ? (
                         <div className="flex items-center gap-2 px-1 py-3">
                             <span className="w-3 h-3 rounded-full border-2 border-slate-200 border-t-primary animate-spin shrink-0" />
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-xs text-slate-500">
                                 {progress && progress.total > 0
                                     ? `计算中…（${progress.done}/${progress.total}）`
                                     : '计算中…'}
@@ -412,8 +412,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                         </div>
                     ) : breakdownError ? (
                         <div className="px-1 py-3">
-                            <p className="text-[10px] text-rose-500 mb-2">读不出各项占用（数据库可能正被其他标签页占用）。</p>
-                            <button type="button" onClick={() => void runBreakdown()} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all">
+                            <p className="text-xs text-red-600 mb-2">读不出各项占用（数据库可能正被其他标签页占用）。</p>
+                            <button type="button" onClick={() => void runBreakdown()} className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all">
                                 重试
                             </button>
                         </div>
@@ -425,7 +425,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                         <span className="text-[11px] text-slate-500 truncate">{c.label}</span>
                                         {/* 字体只能在外观里删（要处理引用它的设置），这里给个直达入口。 */}
                                         {c.key === 'fonts' && onManageFonts && (
-                                            <button type="button" onClick={onManageFonts} className="mr-auto text-[10px] font-bold text-primary">管理</button>
+                                            <button type="button" onClick={onManageFonts} className="mr-auto text-xs font-bold text-primary-text">管理</button>
                                         )}
                                         <span className="text-[11px] text-slate-600 font-medium tabular-nums shrink-0">
                                             {c.estimated ? '约 ' : ''}{formatBytes(c.bytes)}
@@ -434,17 +434,17 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                 ))}
                                 {showOtherUsage && (
                                     <div className="flex items-baseline justify-between gap-2">
-                                        <span className="text-[11px] text-slate-400 truncate">网页缓存等</span>
-                                        <span className="text-[11px] text-slate-400 font-medium tabular-nums shrink-0">约 {formatBytes(otherUsage)}</span>
+                                        <span className="text-[11px] text-slate-500 truncate">网页缓存等</span>
+                                        <span className="text-[11px] text-slate-500 font-medium tabular-nums shrink-0">约 {formatBytes(otherUsage)}</span>
                                     </div>
                                 )}
                                 {breakdown.categories.length === 0 && !showOtherUsage && (
-                                    <p className="text-[10px] text-slate-400">还没有存下什么数据。</p>
+                                    <p className="text-xs text-slate-500">还没有存下什么数据。</p>
                                 )}
                             </div>
 
                             <div className="flex items-center justify-between gap-2">
-                                <p className="text-[10px] text-slate-300 leading-relaxed">
+                                <p className="text-xs text-slate-500 leading-relaxed">
                                     {[
                                         breakdown.categories.some(c => c.estimated) ? '标「约」的项目是抽样估算' : '',
                                         // 数据的原始大小比它实际占的地方大——浏览器落盘时会压一道。
@@ -454,7 +454,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                         breakdown.failedStores.length > 0 ? `有 ${breakdown.failedStores.length} 项数据暂未读出` : '',
                                     ].filter(Boolean).join('；')}
                                 </p>
-                                <button type="button" onClick={() => void runBreakdown()} className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-500 active:scale-95 transition-all">
+                                <button type="button" onClick={() => void runBreakdown()} className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all">
                                     重新计算
                                 </button>
                             </div>

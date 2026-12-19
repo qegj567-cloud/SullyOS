@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import Modal from '../os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
-import { confirmButtonClass } from '../os/ConfirmDialog';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
 import {
   type AmsgPacingSettings,
@@ -116,15 +115,9 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
       title="主动频率"
       onClose={() => { if (!fullPage || !saving) onClose(); }}
       footer={(
-        <>
-          {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），颜色跟主题色走。 */}
-          <button onClick={onClose} disabled={fullPage && saving} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform disabled:opacity-50">
-            返回角色设置
-          </button>
-          <button onClick={() => void handleSave()} disabled={saving} className={`flex-1 ${confirmButtonClass('info')}`}>
-            {saving ? '保存中…' : '保存'}
-          </button>
-        </>
+        <button onClick={() => void handleSave()} disabled={saving} className={MODAL_PRIMARY_BUTTON_CLASS}>
+          {saving ? '保存中…' : '保存'}
+        </button>
       )}
     >
       <div className="amsg-pacing-settings">

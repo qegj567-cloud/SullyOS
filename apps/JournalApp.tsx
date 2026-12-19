@@ -913,11 +913,6 @@ ${charPart}
                 isOpen={true}
                 title={`已归档 · ${archiveResult.date}`}
                 onClose={() => setArchiveResult(null)}
-                footer={
-                    <button onClick={() => setArchiveResult(null)} className="w-full py-3 bg-amber-500 text-white font-bold rounded-2xl active:scale-95 transition-transform">
-                        知道了
-                    </button>
-                }
             >
                 <div className="space-y-3 text-sm text-slate-700 leading-relaxed max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
                     {/* 顶部一行: 数据流向示意 */}

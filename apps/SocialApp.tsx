@@ -6,7 +6,7 @@ import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfi
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
 import { putImageBlob } from '../utils/blobRef';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
@@ -945,10 +945,7 @@ ${buildSparkCommentHistory(post)}
             
             {/* --- Modals (Settings, Share) --- */}
             {/* 整个弹窗只用 Modal 自己的一层滚动；「完成」放进 footer，替掉 Modal 默认的「关闭」，只留一个出口 */}
-            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<>
-                <button onClick={() => void handleClearFeed()} className="flex-1 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-xs active:bg-slate-50">清空推荐流</button>
-                <button onClick={() => setShowSettings(false)} className="flex-1 py-3 bg-[#ff2442] text-white font-bold rounded-xl text-xs shadow-lg shadow-red-200 active:scale-95 transition-transform">完成</button>
-            </>}>
+            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<button onClick={() => void handleClearFeed()} className={MODAL_DANGER_SOFT_BUTTON_CLASS}>清空推荐流</button>}>
                 <div className="space-y-6">
                     <div className="space-y-6 px-1">
                         <p className="text-xs text-slate-400 bg-slate-50 p-2 rounded-lg">

@@ -35,7 +35,7 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
         } finally { inFlight.current = false; setBusy(false); }
     };
     return <Modal isOpen={!!target} title="添加到系统闹钟" onClose={busy ? () => {} : onClose}
-        footer={<div className="w-full space-y-2"><button disabled={!ready || busy || !time} onClick={submit} className="w-full rounded-xl bg-slate-800 text-white py-3 text-sm disabled:opacity-40">{busy ? '正在打开…' : '创建闹钟并打开时钟'}</button><button disabled={busy} onClick={onClose} className="w-full py-2 text-xs text-slate-500">取消</button></div>}>
+        footer={<button disabled={!ready || busy || !time} onClick={submit} className="w-full rounded-xl bg-slate-800 text-white py-3 text-sm disabled:opacity-40">{busy ? '正在打开…' : '创建闹钟并打开时钟'}</button>}>
         <div className="space-y-4 text-slate-700">
             <p className="text-sm font-semibold break-words">{target?.title}</p>
             <label className="block text-xs">响铃时间（手机本地时间）<input aria-label="响铃时间" type="time" value={time} onChange={e => setTime(e.target.value)} className="mt-2 block w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-base text-slate-800 [color-scheme:light]" /></label>

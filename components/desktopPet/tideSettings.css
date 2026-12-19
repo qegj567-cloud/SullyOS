@@ -269,7 +269,7 @@
     color: var(--tide-muted);
     overflow-wrap: anywhere;
 }
-.pet-home[data-section="settings"] .tide-pet-api fieldset :is(button.w-full,button.bg-primary,code) {
+.pet-home[data-section="settings"] .tide-pet-api fieldset :is(button.w-full,button.bg-primary,button.bg-primary-fill,code) {
     background: var(--tide-soft);
     color: var(--tide-ink);
 }
@@ -278,4 +278,4 @@
     font-size: 13px;
     color: var(--tide-accent);
 }
-.pet-home[data-section="settings"] .tide-pet-api fieldset button.bg-primary { flex-shrink: 0; }
+.pet-home[data-section="settings"] .tide-pet-api fieldset :is(button.bg-primary,button.bg-primary-fill) { flex-shrink: 0; }

@@ -8,6 +8,8 @@ import { isAndroidAppIcon } from '../../utils/nativeAppIcon';
 import { packageHas } from '../../utils/iosPackage';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { FIELD_CLASS } from '../os/fieldStyles';
+import SegmentedControl from '../os/SegmentedControl';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlob, useBlobRefUrl } from '../../utils/blobRef';
 import { isStandaloneDisplayMode } from '../../utils/iosStandalone';
@@ -187,7 +189,7 @@ const PwaAppIconEditor: React.FC = () => {
           {currentValue && (
             <button
               onClick={() => void handleReset()}
-              className="text-xs text-red-400 hover:text-red-500 mt-1"
+              className="text-xs text-red-600 hover:text-red-700 mt-1"
               disabled={processing}
             >
               重置为默认
@@ -197,28 +199,8 @@ const PwaAppIconEditor: React.FC = () => {
       </div>
 
       {/* 模式切换 */}
-      <div className="flex bg-slate-100 rounded-xl p-1 gap-1">
-        <button
-          onClick={() => setMode('upload')}
-          className={`flex-1 py-2 text-xs font-medium rounded-lg transition-colors ${
-            mode === 'upload'
-              ? 'bg-white text-slate-700 shadow-sm'
-              : 'text-slate-400'
-          }`}
-        >
-          上传图片
-        </button>
-        <button
-          onClick={() => setMode('url')}
-          className={`flex-1 py-2 text-xs font-medium rounded-lg transition-colors ${
-            mode === 'url'
-              ? 'bg-white text-slate-700 shadow-sm'
-              : 'text-slate-400'
-          }`}
-        >
-          填入链接
-        </button>
-      </div>
+      <SegmentedControl aria-label="自定义图标来源" value={mode} onChange={setMode}
+        options={[{ value: 'upload', label: '上传图片' }, { value: 'url', label: '填入链接' }]} />
 
       {/* 上传模式 */}
       {mode === 'upload' && (
@@ -233,11 +215,11 @@ const PwaAppIconEditor: React.FC = () => {
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={processing}
-            className="w-full py-3 px-4 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-400 hover:border-primary hover:text-primary transition-colors disabled:opacity-50"
+            className="w-full py-3 px-4 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-500 hover:border-primary hover:text-primary-text transition-colors disabled:opacity-50"
           >
             {processing ? '处理中…' : '点击选择图片'}
           </button>
-          <div className="text-[10px] text-slate-400 mt-1.5 text-center">
+          <div className="text-xs text-slate-500 mt-1.5 text-center">
             支持 PNG / JPEG / WebP，自动缩放到 512px
           </div>
         </div>
@@ -252,19 +234,19 @@ const PwaAppIconEditor: React.FC = () => {
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example.com/icon.png"
-              className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:border-primary focus:bg-white transition-colors"
+              className={`${FIELD_CLASS} flex-1`}
               disabled={processing}
               onKeyDown={(e) => { if (e.key === 'Enter') handleUrlConfirm(); }}
             />
             <button
               onClick={handleUrlConfirm}
               disabled={processing || !urlInput.trim()}
-              className="px-4 py-2 text-sm font-medium bg-primary text-white rounded-xl disabled:opacity-40 transition-opacity"
+              className="px-4 py-2 text-sm font-medium bg-primary-fill text-on-primary hover:bg-primary-fill-focus rounded-xl disabled:opacity-40 transition-opacity"
             >
               {processing ? '…' : '确认'}
             </button>
           </div>
-          <div className="text-[10px] text-slate-400 text-center">
+          <div className="text-xs text-slate-500 text-center">
             输入图床直链（PNG / JPEG），自动抓取并压缩
           </div>
         </div>
@@ -272,7 +254,7 @@ const PwaAppIconEditor: React.FC = () => {
 
       {/* 环境感知提示 */}
       {isStandalone ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+        <div className="border-t border-slate-100 pt-4 space-y-2">
           <div className="text-sm font-bold text-slate-700">
             主屏图标更新说明
           </div>
@@ -289,8 +271,8 @@ const PwaAppIconEditor: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="rounded-xl bg-blue-50 border border-blue-200 p-3">
-          <div className="text-xs text-blue-600 leading-relaxed">
+        <div className="border-t border-slate-100 pt-4">
+          <div className="text-xs text-slate-500 leading-relaxed">
             这里的选择会用于标签页及下次「添加到主屏幕」。已安装图标能否同步取决于系统；功能更新不需要重装。
           </div>
         </div>

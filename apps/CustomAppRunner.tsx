@@ -166,7 +166,7 @@ const CustomAppRunner: React.FC = () => {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
         <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
-        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
       </div>
@@ -179,7 +179,7 @@ const CustomAppRunner: React.FC = () => {
         <p className="text-sm text-slate-600">
           {app === null ? '找不到这个 App，它可能已经被卸载了。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
         </p>
-        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
       </div>
@@ -252,7 +252,7 @@ const CustomAppRunner: React.FC = () => {
             )}
           >
             <button onClick={closeApp} className={`${noticeButton} bg-slate-100 text-slate-600`}>关闭</button>
-            <button onClick={restart} className={`${noticeButton} bg-primary text-white`}>重新启动</button>
+            <button onClick={restart} className={`${noticeButton} bg-primary-fill text-on-primary`}>重新启动</button>
           </Notice>
         )}
       </div>
@@ -308,7 +308,7 @@ const CustomAppRunner: React.FC = () => {
               <button
                 onClick={copyLogs}
                 disabled={logsRef.current.length === 0}
-                className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+                className="flex items-center gap-1 rounded-full bg-primary-fill px-3 py-1.5 text-xs font-bold text-on-primary active:scale-95 transition-transform disabled:opacity-40"
               >
                 <Copy size={14} weight="bold" /> 复制全部
               </button>

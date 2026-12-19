@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import Modal from '../os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
-import { confirmButtonClass } from '../os/ConfirmDialog';
+import SegmentedControl from '../os/SegmentedControl';
 import { CharacterProfile } from '../../types';
 import { AWAY_DELAY_OPTIONS, DEFAULT_AWAY_QUIET_HOURS, readAwayQuietHours, resolveAwayDelayMinutes, type AwayQuietHours } from '../../utils/awayMessageCore';
 import { isAwayCloudRoute } from '../../utils/awayMessage';
@@ -58,15 +58,9 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
 
     return (
         <Modal isOpen={isOpen} title="离开后消息" onClose={onClose} footer={
-            <>
-                {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），颜色跟主题色走。 */}
-                <button onClick={onClose} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform">
-                    取消
-                </button>
-                <button onClick={handleSave} className={`flex-1 ${confirmButtonClass('info')}`}>
-                    保存
-                </button>
-            </>
+            <button onClick={handleSave} className={MODAL_PRIMARY_BUTTON_CLASS}>
+                保存
+            </button>
         }>
             <div className="space-y-4">
                 <p className="text-xs text-slate-400 leading-relaxed">
@@ -88,7 +82,7 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                         key={minutes}
                                         onClick={() => setDelay(minutes)}
                                         className={`py-2 px-1 rounded-lg text-xs font-bold transition-all ${delay === minutes
-                                            ? 'bg-primary text-white shadow-md'
+                                            ? 'bg-primary-fill text-on-primary shadow-md'
                                             : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                                         }`}
                                     >
@@ -124,20 +118,16 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                         ))}
                                     </div>
                                     {canPickZone && (
-                                        <div className="mt-2 grid grid-cols-2 gap-2">
-                                            {([undefined, 'char'] as const).map(zone => (
-                                                <button
-                                                    key={zone ?? 'user'}
-                                                    onClick={() => updateQuiet(zone ? { ...quiet, zone } : { start: quiet.start, end: quiet.end })}
-                                                    className={`py-2 px-1 rounded-lg text-xs font-bold transition-all ${quiet.zone === zone
-                                                        ? 'bg-primary text-white shadow-md'
-                                                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                                                    }`}
-                                                >
-                                                    {zone ? `按 ${char.name} 的时间（${tzShortLabel(charTz!)}）` : `按我的时间（${tzShortLabel(deviceTz)}）`}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <SegmentedControl
+                                            className="mt-2"
+                                            aria-label="勿扰时间按谁的时区"
+                                            options={[
+                                                { value: 'user', label: `按我的时间（${tzShortLabel(deviceTz)}）` },
+                                                { value: 'char', label: `按 ${char.name} 的时间（${tzShortLabel(charTz!)}）` },
+                                            ]}
+                                            value={quiet.zone === 'char' ? 'char' : 'user'}
+                                            onChange={zone => updateQuiet(zone === 'char' ? { ...quiet, zone } : { start: quiet.start, end: quiet.end })}
+                                        />
                                     )}
                                     <p className="mt-2 text-[11px] text-slate-400 leading-relaxed">
                                         这段时间里该来的消息推迟到勿扰结束时再发。

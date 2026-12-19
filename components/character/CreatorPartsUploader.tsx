@@ -102,7 +102,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 <button onClick={onClose} className="p-2 -ml-2 rounded-full text-indigo-100 active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                 <div>
                     <h2 className="font-serif text-lg font-bold tracking-wide leading-tight">自定义素材工坊</h2>
-                    <p className="text-[10px] tracking-[3px] text-indigo-300/60">CUSTOM PARTS</p>
+                    <p className="text-[11px] tracking-[3px] text-indigo-300/60">CUSTOM PARTS</p>
                 </div>
             </div>
 
@@ -118,7 +118,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                         {showRules ? '▾' : '▸'} PSD 怎么做（命名规则）
                     </button>
                     {showRules && (
-                        <div className="text-[10.5px] text-indigo-100/60 leading-relaxed space-y-2 rounded-xl bg-black/25 p-2.5 border border-white/10">
+                        <div className="text-[11px] text-indigo-100/60 leading-relaxed space-y-2 rounded-xl bg-black/25 p-2.5 border border-white/10">
                             <div><b className="text-white/85">① 结构</b>：顶层<b>图层组 = 一个类目</b>，<b>组内每个图层 = 一个部件</b>。例：<code>眼睛</code> 组里放「杏眼」「圆眼」各一层 → 两个部件。</div>
                             <div>
                                 <b className="text-white/85">② 组名 = 类目</b>（中英文都认）：
@@ -141,7 +141,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     </button>
 
                     {psdWarnings.map((w, i) => (
-                        <div key={i} className="text-[10px] text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
+                        <div key={i} className="text-[11px] text-amber-200/80 flex gap-1"><Warning size={12} className="shrink-0 mt-0.5" />{w}</div>
                     ))}
 
                     {psdParts.length > 0 && (
@@ -154,14 +154,14 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                                     <div className="flex-1 min-w-0 space-y-1.5">
                                         <div className="flex gap-1.5">
                                             <select value={p.categoryKey || ''} onChange={e => updatePsdPart(idx, { categoryKey: e.target.value || null })}
-                                                className={`text-[10.5px] rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
+                                                className={`text-[11px] rounded px-1.5 py-1 bg-white/10 [color-scheme:dark] outline-none ${p.categoryKey ? 'text-white' : 'text-red-300 border border-red-400/50'}`}>
                                                 <option value="" className="bg-slate-900 text-white">类目?</option>
                                                 {CC_CATEGORIES.map(c => <option key={c.key} value={c.key} className="bg-slate-900 text-white">{c.label}</option>)}
                                             </select>
                                             <input value={p.name} onChange={e => updatePsdPart(idx, { name: e.target.value })}
-                                                className="flex-1 min-w-0 text-[10.5px] rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
+                                                className="flex-1 min-w-0 text-[11px] rounded px-1.5 py-1 bg-white/10 text-white outline-none" />
                                         </div>
-                                        <div className="flex items-center gap-2.5 text-[10px] text-indigo-100/70">
+                                        <div className="flex items-center gap-2.5 text-[11px] text-indigo-100/70">
                                             <label className="flex items-center gap-1">
                                                 <input type="checkbox" checked={p.tintable} onChange={e => updatePsdPart(idx, { tintable: e.target.checked })} className="accent-amber-400 w-3 h-3" />
                                                 可换色
@@ -187,13 +187,13 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                     ) : (
                         Object.keys(grouped).map(key => (
                             <div key={key}>
-                                <div className="text-[10.5px] font-bold text-indigo-300/70 mb-1.5">{labelOfCategory(key)} · {grouped[key].length}</div>
+                                <div className="text-[11px] font-bold text-indigo-300/70 mb-1.5">{labelOfCategory(key)} · {grouped[key].length}</div>
                                 <div className="grid grid-cols-4 gap-2">
                                     {grouped[key].map(p => (
                                         <div key={p.id} className="relative rounded-lg overflow-hidden border border-white/10 aspect-square flex items-center justify-center"
                                             style={{ background: 'repeating-conic-gradient(#ffffff10 0% 25%, transparent 0% 50%) 50% / 14px 14px' }}>
                                             <img src={p.src} alt={p.name} className="max-h-full max-w-full object-contain" />
-                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[8px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}</span>
+                                            <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[11px] text-white/90 px-1 py-0.5 truncate">{p.name}{p.tintable ? ' ·色' : ''}</span>
                                             <button onClick={() => void removePart(p)} className="absolute top-1 right-1 bg-red-500/90 rounded-full p-1 active:scale-90 text-white"><Trash size={10} weight="bold" /></button>
                                         </div>
                                     ))}
@@ -201,7 +201,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                             </div>
                         ))
                     )}
-                    <p className="text-[10px] text-indigo-300/45 leading-relaxed px-0.5 pt-1">
+                    <p className="text-[11px] text-indigo-300/45 leading-relaxed px-0.5 pt-1">
                         自定义部件会出现在<b className="text-indigo-200/70">捏人器</b>里对应类目下（只你自己可见）。加/删后重新进捏人器即可看到。
                     </p>
                 </div>

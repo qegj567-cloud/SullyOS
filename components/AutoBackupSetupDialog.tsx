@@ -26,7 +26,7 @@ const AutoBackupSetupDialog: React.FC<{ onConfirm: (settings: AutoBackupSettings
                 </div>
                 <div className="px-6 pb-6 pt-1">
                     <button type="button" onClick={() => onConfirm(settings)}
-                        className="w-full py-3 bg-primary text-white font-bold rounded-2xl active:scale-95 transition-transform text-sm">
+                        className="w-full py-3 bg-primary-fill text-on-primary font-bold rounded-2xl active:scale-95 transition-transform text-sm">
                         完成
                     </button>
                 </div>

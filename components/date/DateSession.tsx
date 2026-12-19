@@ -1048,7 +1048,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         <button
                             disabled={isTyping}
                             onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary border-primary text-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
                             aria-describedby={showInputGuide ? inputGuideId : undefined}
                             title={inputVisible ? '收起输入框' : '展示输入框'}
                             aria-label={inputVisible ? '收起输入框' : '展示输入框'}
@@ -1225,8 +1225,8 @@ const DateSession: React.FC<DateSessionProps> = ({
                                     onContextMenu={(e) => { e.preventDefault(); if (!isBatchSelectMode) { setSelectedMessage(msg); setModalType('options'); } }}
                                 >
                                     {isBatchSelectMode && (
-                                        <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedMsgIds.has(msg.id) ? 'bg-primary border-primary' : 'bg-white border-stone-300'}`}>
-                                            {selectedMsgIds.has(msg.id) && <span className="text-white text-[10px]">✓</span>}
+                                        <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedMsgIds.has(msg.id) ? 'bg-primary-fill border-primary-fill' : 'bg-white border-stone-300'}`}>
+                                            {selectedMsgIds.has(msg.id) && <span className="text-on-primary text-[10px]">✓</span>}
                                         </div>
                                     )}
                                     {msg.role === 'user' ? (() => {

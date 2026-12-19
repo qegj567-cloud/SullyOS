@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
-import Modal from '../os/Modal';
+import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
-import { confirmButtonClass } from '../os/ConfirmDialog';
+import SegmentedControl from '../os/SegmentedControl';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
 import {
   ActiveMsg2CharacterConfig,
@@ -768,21 +768,15 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       hidden={fullPage && pacingOpen}
       title={taskEditorOpen ? (editingTaskUuid ? '编辑定时任务' : '手动安排消息') : fullPage ? `${char.name} · 主动消息` : '主动消息 2.0'}
       onClose={() => { if (isSubmitting) return; if (taskEditorOpen) closeTaskEditor(); else onClose(); }}
-      footer={(
-        <>
-          {/* 按钮尺寸跟 ConfirmDialog 一档（px-4 py-2 / text-sm），不用整块大按钮撑满底部。 */}
-          <button onClick={taskEditorOpen ? closeTaskEditor : onClose} disabled={isSubmitting} className="flex-1 px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold active:scale-95 transition-transform disabled:opacity-50">
-            {taskEditorOpen ? '返回角色设置' : '完成'}
-          </button>
-          {footerSubmit && <button
-            onClick={handleSubmit}
-            disabled={isSubmitting || (enabled && globalPaused)}
-            className={`flex-1 ${confirmButtonClass(footerSubmit.danger ? 'danger' : 'info')}`}
-          >
-            {isSubmitting ? (footerSubmit.danger ? '处理中…' : '保存中…') : footerSubmit.label}
-          </button>}
-        </>
-      )}
+      footer={footerSubmit ? (
+        <button
+          onClick={handleSubmit}
+          disabled={isSubmitting || (enabled && globalPaused)}
+          className={footerSubmit.danger ? MODAL_DANGER_BUTTON_CLASS : MODAL_PRIMARY_BUTTON_CLASS}
+        >
+          {isSubmitting ? (footerSubmit.danger ? '处理中…' : '保存中…') : footerSubmit.label}
+        </button>
+      ) : undefined}
     >
       <div ref={contentRef} tabIndex={-1} className="space-y-4 text-sm text-slate-600 amsg-character-settings">
         {!taskEditorOpen && <>
@@ -1028,23 +1022,16 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           <>
             <div>
               <p className="amsg-caption mb-3">选择发送方式，再设置时间。</p>
-              <div className="amsg-task-modes" aria-label="发送方式">
-                {MODE_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={mode === option.id}
-                    onClick={() => {
-                      setMode(option.id);
-                      // fixed 进不了 worker 闸（taskNeedsLlm=false），策略统一钉成 force。
-                      if (option.id === 'fixed') setExpirePolicy('force');
-                    }}
-                    className="amsg-task-mode"
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                aria-label="发送方式"
+                options={MODE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
+                value={mode}
+                onChange={(next) => {
+                  setMode(next);
+                  // fixed 进不了 worker 闸（taskNeedsLlm=false），策略统一钉成 force。
+                  if (next === 'fixed') setExpirePolicy('force');
+                }}
+              />
               <p className="amsg-caption mt-2" aria-live="polite">
                 {mode === 'fixed' ? <>到点直接发送你写好的内容，<strong>不经过 AI 生成。</strong></> : MODE_OPTIONS.find(option => option.id === mode)?.desc}
               </p>
@@ -1062,17 +1049,12 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
             <div>
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block pl-1">重复方式</label>
-              <div className="grid grid-cols-3 gap-2">
-                {RECURRENCE_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    onClick={() => setRecurrenceType(option.id)}
-                    className={`py-2 rounded-lg text-xs font-bold border transition-all ${recurrenceType === option.id ? 'bg-primary text-white border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                aria-label="重复方式"
+                options={RECURRENCE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
+                value={recurrenceType}
+                onChange={setRecurrenceType}
+              />
               <div className="text-[11px] text-slate-400 mt-2 pl-1">
                 2.0 标准版目前只支持：一次 / 每天 / 每周。30 分钟、1 小时、2 小时这类间隔暂时不支持。
               </div>
@@ -1089,10 +1071,10 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                     <button
                       key={option.id}
                       onClick={() => setExpirePolicy(option.id)}
-                      className={`py-2 rounded-lg text-xs font-bold border transition-all ${expirePolicy === option.id ? 'bg-primary text-white border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
+                      className={`py-2 rounded-lg text-xs font-bold border transition-all ${expirePolicy === option.id ? 'bg-primary-fill text-on-primary border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
                     >
                       {option.label}
-                      <div className={`font-normal mt-0.5 ${expirePolicy === option.id ? 'text-white/80' : 'text-slate-400'}`}>{option.desc}</div>
+                      <div className={`font-normal mt-0.5 ${expirePolicy === option.id ? 'opacity-80' : 'text-slate-400'}`}>{option.desc}</div>
                     </button>
                   ))}
                 </div>

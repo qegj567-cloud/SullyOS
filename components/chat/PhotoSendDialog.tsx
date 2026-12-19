@@ -82,7 +82,7 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
                     className="absolute inset-0 w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-md"
                     style={{ transform: `translate(${SPREAD[i].x}px, ${SPREAD[i].y}px) rotate(${SPREAD[i].r}deg)` }} />).reverse()}
                 {urls[0] && <img src={urls[0]} alt="" draggable={false} className="relative w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-lg" />}
-                {multiple && <span className="absolute -right-2 -top-2 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center shadow">{files.length}</span>}
+                {multiple && <span className="absolute -right-2 -top-2 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-primary-fill text-on-primary text-xs font-bold flex items-center justify-center shadow">{files.length}</span>}
             </button>
             {truncated && <p className="text-xs text-amber-600">一次最多 {MAX_ALBUM_PHOTOS} 张，已选前 {MAX_ALBUM_PHOTOS} 张。</p>}
             <label className="flex items-center gap-2">
@@ -90,7 +90,7 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
                 {multiple && originalCount > 0 && !allOriginal && <span className="text-xs text-slate-500 tabular-nums">{originalCount}/{files.length}</span>}
             </label>
             <p className="text-xs text-slate-500">{multiple ? '默认压缩后发送。点图片可逐张选择原图。' : '默认压缩后发送，原图保留文件原始画质。'}</p>
-            <div className="flex gap-3"><button disabled={busy} onClick={onClose} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy} className="flex-1 py-2 rounded-xl bg-primary hover:bg-primary-focus text-white" onClick={async () => {
+            <div className="flex gap-3"><button disabled={busy} onClick={onClose} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy} className="flex-1 py-2 rounded-xl bg-primary-fill hover:bg-primary-fill-focus text-on-primary" onClick={async () => {
                 setBusy(true);
                 let skip = false;
                 try { skip = localStorage.getItem('chat_original_photo_notice_dismissed') === '1'; } catch { /* Optional preference. */ }

@@ -1,7 +1,9 @@
 import React, {useState} from 'react';
-import {Check, MagnifyingGlass, MapPin, PencilSimple} from '@phosphor-icons/react';
+import {MagnifyingGlass, MapPin, PencilSimple} from '@phosphor-icons/react';
 import type {CharacterProfile} from '../../types';
 import {isImageValue, useBlobRefUrl} from '../../utils/blobRef';
+import SegmentedControl from '../os/SegmentedControl';
+import Checkbox from '../os/Checkbox';
 import './characterAwarenessSettings.css';
 
 type Character = Pick<CharacterProfile, 'id'|'name'|'avatar'>;
@@ -29,11 +31,11 @@ export function CharacterLocationAudience({characters, value, onChange}: {charac
     const count = characters.filter(c=>selected.has(c.id)).length;
     return <div className="character-awareness" aria-label="定位可见角色">
         <div className="ca-intro"><span className="ca-symbol"><MapPin size={23}/></span><h3>把位置分享给谁</h3><p>只向你允许的角色提供本次位置。<br/>隐藏地点规则对所有角色生效。</p></div>
-        <div className="ca-segments" aria-label="定位分享范围"><button type="button" aria-pressed={all} onClick={()=>onChange(undefined)}>所有角色</button><button type="button" aria-pressed={!all} onClick={()=>{if(all)onChange([]);}}>仅选中的角色</button></div>
+        <SegmentedControl aria-label="定位分享范围" value={all?'all':'selected'} onChange={v=>onChange(v==='all'?undefined:[])} options={[{value:'all',label:'所有角色'},{value:'selected',label:'仅选中的角色'}]}/>
         {all?<p className="ca-note">当前及之后新增的角色都可见。想单独授权，请选择「仅选中的角色」。</p>:<>
             <div className="ca-list-heading"><strong>已选 {count} / {characters.length}</strong><div><button type="button" onClick={()=>onChange(characters.map(c=>c.id))}>全选</button><button type="button" onClick={()=>onChange([])}>清空</button></div></div>
             {!count&&<p className="ca-note">还没有授权任何角色；保存后，聊天不会获取或发送你的位置。</p>}
-            <CharacterList characters={characters}>{c=><label className="ca-row" data-selected={selected.has(c.id)}><Avatar character={c}/><span className="ca-name">{c.name}</span><input type="checkbox" aria-label={`向${c.name}分享定位`} checked={selected.has(c.id)} onChange={e=>onChange(e.target.checked?[...(value||[]),c.id]:(value||[]).filter(id=>id!==c.id))}/><span className="ca-check" aria-hidden="true">{selected.has(c.id)&&<Check size={15} weight="bold"/>}</span></label>}</CharacterList>
+            <CharacterList characters={characters}>{c=><label className="ca-row" data-selected={selected.has(c.id)}><Avatar character={c}/><span className="ca-name">{c.name}</span><Checkbox aria-label={`向${c.name}分享定位`} checked={selected.has(c.id)} onChange={next=>onChange(next?[...(value||[]),c.id]:(value||[]).filter(id=>id!==c.id))}/></label>}</CharacterList>
         </>}
     </div>;
 }

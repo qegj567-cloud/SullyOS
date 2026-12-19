@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import AnniversaryChoices from '../schedule/AnniversaryChoices';
-import Modal from '../os/Modal';
+import Modal, { MODAL_DANGER_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -163,14 +163,10 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
             isOpen
             title={name}
             onClose={onClose}
-            footer={<>
-                {removable && (
-                    <button type="button" aria-label={`删除${name}`} onClick={onRemove}
-                        className="flex-1 min-h-[44px] py-3 rounded-2xl bg-[#fdeeee] text-[#a93232] font-bold active:scale-95 transition-transform">删除</button>
-                )}
-                <button type="button" aria-label="完成设置" onClick={onClose}
-                    className="flex-1 min-h-[44px] py-3 rounded-2xl bg-slate-100 text-slate-600 font-bold active:scale-95 transition-transform">完成</button>
-            </>}
+            footer={removable ? (
+                <button type="button" aria-label={`删除${name}`} onClick={onRemove}
+                    className={MODAL_DANGER_BUTTON_CLASS}>删除</button>
+            ) : undefined}
         >
             <div className="space-y-5">
                 {sizes.length > 1 && (

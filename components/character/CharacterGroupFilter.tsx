@@ -70,7 +70,7 @@ export const CharacterGroupFilterBar: React.FC<FilterBarProps> = ({ characters, 
         : 'bg-white/70 text-slate-500 border-slate-200';
     const active = dark
         ? 'bg-white/90 text-slate-900 border-white'
-        : 'keep-white bg-slate-700 text-white border-slate-700';
+        : 'bg-primary-fill text-on-primary border-primary-fill';
 
     // 调用方传的 className 混着在父布局里的占位（margin、shrink-0、z-index、主题类）和内边距：
     // 内边距留在滚动行上，内容才能滑到边缘；其余挂外壳

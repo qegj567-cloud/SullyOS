@@ -289,8 +289,8 @@ vi.mock('../context/OSContext', () => ({ useOS: () => context }));
 // 只渲染打开着的弹窗（标题、内容、底部按钮），好点到里面的链接和按钮。
 vi.mock('../components/os/Modal', async () => {
     const { createElement: h } = await import('react');
-    return { default: ({ isOpen, title, children, footer }: { isOpen: boolean; title: string; children?: any; footer?: any }) =>
-        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), children, footer) : null) };
+    return { MODAL_PRIMARY_BUTTON_CLASS: '', MODAL_DANGER_BUTTON_CLASS: '', MODAL_SECONDARY_BUTTON_CLASS: '', default: ({ isOpen, title, onClose, children, footer }: { isOpen: boolean; title: string; onClose: () => void; children?: any; footer?: any }) =>
+        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), h('button', { type: 'button', 'aria-label': '关闭', onClick: onClose }), children, footer) : null) };
 });
 vi.mock('../components/settings/VersionInfo', () => ({ default: () => null }));
 vi.mock('../components/settings/StorageUsagePanel', () => ({ default: () => null }));
@@ -404,7 +404,7 @@ describe('local export', () => {
         expect(JSON.stringify(track.mock.calls)).not.toMatch(/private-|IndexedDB/);
         expect(markBackupDone).not.toHaveBeenCalled();
         expect(readBackupPreferences()).toEqual(prefs);
-        await act(async () => dialog.querySelector('button')!.click());
+        await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
         expect(host.contains(dialog)).toBe(false);
     });
 

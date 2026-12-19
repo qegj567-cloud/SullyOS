@@ -32,7 +32,7 @@ export default function VoiceProviderCards({ selected, onSelect, panels, request
               <label className="relative flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                 <input type="radio" name={groupId} value={id} checked={checked}
                   onChange={() => onSelect(id)} className="peer sr-only left-2.5 top-1/2" />
-                <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 ${checked ? 'border-primary bg-primary text-white' : 'border-slate-300'}`}>
+                <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 ${checked ? 'border-primary-fill bg-primary-fill text-on-primary' : 'border-slate-300'}`}>
                   {checked && <Check size={13} weight="bold" />}
                 </span>
                 <span className="text-sm font-semibold text-slate-800">{name}</span>

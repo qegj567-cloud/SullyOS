@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { DecisionApiConfig, DecisionUse } from '../../types';
 import Switch from '../os/Switch';
+import SegmentedControl from '../os/SegmentedControl';
 import { ApiInput, ApiSecretInput } from './ApiInput';
+import { FIELD_CLASS, FIELD_LABEL_CLASS } from '../os/fieldStyles';
 import { normalizeApiBaseUrl, normalizeApiModel } from '../../utils/apiConfigNormalize';
 import { DECISION_FORMATS, DecisionApiError, isDecisionUseEnabled, testDecisionApi } from '../../utils/decisionApi';
 import { trackDecisionUseToggle } from '../../utils/decisionAnalytics';
@@ -17,8 +19,8 @@ const USE_ROWS: { use: DecisionUse; label: string; sends: string }[] = [
     { use: 'smartContext', label: '聊天智能语境', sends: '发送最近几轮对话' },
     { use: 'memoryLinks', label: '记忆关联', sends: '发送记忆片段' },
 ];
-const labelClass = 'text-[10px] font-bold text-slate-400 tracking-widest mb-1.5 block pl-1';
-const fieldClass = 'w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all';
+const labelClass = FIELD_LABEL_CLASS;
+const fieldClass = `${FIELD_CLASS} font-mono`;
 
 export default function DecisionModelSettings() {
     const { apiConfig, updateApiConfig } = useOS();
@@ -72,12 +74,12 @@ export default function DecisionModelSettings() {
 
     return (
         <div className="space-y-3">
-            <div className="rounded-xl border border-slate-200/60 bg-white/50 divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100">
                 {USE_ROWS.map(({ use, label, sends }) => (
-                    <div key={use} className="flex items-center gap-3 px-4 py-2.5">
+                    <div key={use} className="flex items-center gap-3 px-1 py-2.5">
                         <div className="min-w-0 flex-1">
                             <div className={`text-sm font-semibold ${saved.apiKey.trim() ? 'text-slate-700' : 'text-slate-400'}`}>{label}</div>
-                            <p className="text-[10px] text-slate-400 mt-0.5">{sends}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">{sends}</p>
                         </div>
                         <Switch size="sm" aria-label={label} disabled={!saved.apiKey.trim()}
                             checked={isDecisionUseEnabled(saved, use)}
@@ -90,21 +92,14 @@ export default function DecisionModelSettings() {
             </div>
             <div>
                 <span className={labelClass}>格式</span>
-                <div className="flex bg-white/50 border border-slate-200/60 rounded-xl p-1 gap-1">
-                    {(Object.keys(FORMAT_LABELS) as DecisionApiConfig['format'][]).map(format => (
-                        <button key={format} type="button"
-                            onClick={() => {
-                                if (format === saved.format) return;
-                                // 地址和模型跟格式走：换格式后回到新格式的默认值，Key 保留。
-                                setBaseUrl('');
-                                setModel('');
-                                save({ format, baseUrl: '', model: '' });
-                            }}
-                            className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${format === saved.format ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>
-                            {FORMAT_LABELS[format]}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl aria-label="格式" value={saved.format}
+                    options={(Object.keys(FORMAT_LABELS) as DecisionApiConfig['format'][]).map(format => ({ value: format, label: FORMAT_LABELS[format] }))}
+                    onChange={format => {
+                        // 地址和模型跟格式走：换格式后回到新格式的默认值，Key 保留。
+                        setBaseUrl('');
+                        setModel('');
+                        save({ format, baseUrl: '', model: '' });
+                    }} />
             </div>
             <label className="block">
                 <span className={labelClass}>API Key</span>
@@ -122,14 +117,14 @@ export default function DecisionModelSettings() {
                     onBlur={commitModel} placeholder={defaults.defaultModel} className={fieldClass} />
             </label>
             {saved.format === 'gemini' && (
-                <p className="text-[11px] text-slate-400 leading-relaxed pl-1">免费额度下的请求内容会被服务商用于改进产品，付费层不会。</p>
+                <p className="text-xs text-slate-500 leading-relaxed pl-1">免费额度下的请求内容会被服务商用于改进产品，付费层不会。</p>
             )}
             <button type="button" onClick={runTest} disabled={testing || !saved.apiKey.trim()}
-                className="w-full py-2.5 bg-primary text-white rounded-xl text-sm font-bold active:scale-95 transition-all disabled:opacity-50">
+                className="w-full min-h-[44px] rounded-2xl bg-white text-sm font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition-colors active:bg-slate-50 disabled:opacity-40">
                 {testing ? '测试中…' : '测试连接'}
             </button>
             {status && (
-                <div role="status" aria-live="polite" className={`p-3 rounded-xl text-xs font-medium break-words [overflow-wrap:anywhere] ${status.ok ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                <div role="status" aria-live="polite" className={`p-3 rounded-xl text-xs font-medium break-words [overflow-wrap:anywhere] ${status.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
                     {status.text}
                 </div>
             )}

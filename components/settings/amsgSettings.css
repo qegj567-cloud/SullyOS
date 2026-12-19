@@ -1,7 +1,6 @@
 /* 系统设置界面跟随主题色（docs/ui-conventions.md 第二节）：主按钮、开关打开态、选中态、聚焦框都取这几个值 */
 :root {
   --amsg-accent: hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness));
-  --amsg-accent-strong: hsl(var(--primary-hue), var(--primary-sat), calc(var(--primary-lightness) - 10%));
   --amsg-accent-wash: hsl(var(--primary-hue) var(--primary-sat) var(--primary-lightness) / .1);
 }
 .amsg-detail-page {
@@ -33,7 +32,7 @@
 .amsg-settings-entry[data-has-toggle] { padding-right: 112px; }
 .amsg-settings-entry[data-has-toggle] .amsg-entry-chevron { position: absolute; right: 20px; }
 .amsg-settings-entry-row > .amsg-entry-switch { position: absolute; top: 50%; right: 49px; transform: translateY(-50%); }
-.amsg-entry-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 12px; color: var(--amsg-accent); background: var(--amsg-accent-wash); }
+.amsg-entry-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 12px; color: #475569; background: #f1f5f9; }
 .amsg-entry-icon svg { width: 16px; height: 16px; }
 .amsg-entry-chevron { width: 18px; height: 18px; flex-shrink: 0; color: #94a3b8; }
 .amsg-settings-entry:focus-visible, .amsg-sidebar-tabs button:focus-visible, .amsg-config-tabs button:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -2px; }
@@ -44,7 +43,7 @@
 .amsg-sidebar-tabs button > svg { width: 20px; height: 20px; flex-shrink: 0; }
 .amsg-sidebar-tabs .amsg-tab-label { font-size: 11px; line-height: 1.65; text-align: center; }
 .amsg-sidebar-tabs .amsg-tab-label > span { display: block; white-space: nowrap; }
-.amsg-sidebar-tabs button[aria-selected="true"] { background: #fff; color: var(--amsg-accent); box-shadow: 0 2px 6px #0f172a06; font-weight: 600; }
+.amsg-sidebar-tabs button[aria-selected="true"] { background: #fff; color: var(--primary-text); box-shadow: 0 2px 6px #0f172a06; font-weight: 600; }
 .amsg-sidebar-tabs button:hover { background: #ffffffb0; }
 .amsg-workspace-content { position: relative; flex: 1; min-width: 0; min-height: 0; }
 .amsg-primary-panel { position: absolute; inset: 0; min-width: 0; }
@@ -56,7 +55,7 @@
 .amsg-embedded-page .amsg-detail-footer { padding: 10px 12px calc(10px + var(--safe-bottom, 0px)); font-size: 12px; }
 .amsg-config-tabs { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; border-bottom: 1px solid #e2e8f0; margin: 0 -2px; }
 .amsg-config-tabs button { position: relative; flex-shrink: 0; min-height: 44px; padding: 8px 0 12px; color: #64748b; font-size: 12px; border-bottom: 2px solid transparent; white-space: nowrap; transition: color 140ms, border-color 140ms; }
-.amsg-config-tabs button[aria-selected="true"] { color: var(--amsg-accent); font-weight: 600; border-bottom-color: var(--amsg-accent); }
+.amsg-config-tabs button[aria-selected="true"] { color: var(--primary-text); font-weight: 600; border-bottom-color: var(--primary-text); }
 .amsg-tab-attention { display: inline-block; width: 5px; height: 5px; margin: 0 0 6px 3px; border-radius: 50%; background: #d97706; }
 .amsg-config-panel { padding-top: 4px; }
 .amsg-config-panel h3 { font-size: 13px; font-weight: 600; color: #334155; }
@@ -79,7 +78,7 @@
 .amsg-sidebar-tabs { gap: 14px; }
 .amsg-sidebar-tabs button { position: relative; min-height: 88px; padding: 12px 3px; gap: 9px; border-radius: 14px; color: #85838c; }
 .amsg-sidebar-tabs .amsg-tab-label { font-size: 12px; line-height: 1.55; }
-.amsg-sidebar-tabs button[aria-selected="true"] { background: #e8edf4; color: var(--amsg-accent); box-shadow: none; }
+.amsg-sidebar-tabs button[aria-selected="true"] { background: #e8edf4; color: var(--primary-text); box-shadow: none; }
 .amsg-sidebar-tabs button:hover { background: #edf0f3; }
 .amsg-sidebar-tabs button > svg { width: 21px; height: 21px; }
 .amsg-embedded-page .amsg-detail-content { max-width: 760px; padding: 28px 20px 40px; }
@@ -98,20 +97,20 @@
 .amsg-start-options { display: flex; flex-direction: column; border-top: 1px solid #edeff1; }
 .amsg-start-options > button { display: flex; width: 100%; align-items: center; gap: 12px; padding: 24px 0; text-align: left; border-bottom: 1px solid #edeff1; transition: color 150ms; }
 /* 悬停只挪箭头不挪整行：触屏点过后 :hover 会粘住，整行右移会和上下两行对不齐 */
-.amsg-start-options > button:hover { color: var(--amsg-accent); }
+.amsg-start-options > button:hover { color: var(--primary-text); }
 .amsg-start-options > button > span:last-child { transition: transform 150ms; }
 .amsg-start-options > button:hover > span:last-child { transform: translateX(4px); }
 .amsg-start-options > button > span:first-child { flex: 1; min-width: 0; }
 .amsg-start-options strong { display: block; font-weight: 600; font-size: 16px; color: #31373f; }
 .amsg-start-options small { display: block; font-size: 12px; line-height: 1.7; color: #85808d; margin-top: 5px; }
-.amsg-option-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--amsg-accent-wash); color: var(--amsg-accent-strong); font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 2px; }
+.amsg-option-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--amsg-accent-wash); color: var(--primary-text); font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 2px; }
 .amsg-setup-note { margin-top: 10px; }
 .amsg-setup-note h4 { font-size: 13px; color: #5c636d; margin-bottom: 9px; }
 .amsg-setup-note p { font-size: 12px; color: #8a8492; margin-bottom: 12px; line-height: 1.9; }
 .amsg-next-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #edeff1; border-bottom: 1px solid #edeff1; padding: 20px 0; }
 .amsg-next-action strong { font-size: 14px; color: #464e58; font-weight: 500; }
 .amsg-next-action p { font-size: 12px; color: #8a8394; }
-.amsg-next-action button { flex-shrink: 0; color: var(--amsg-accent); padding: 12px 0 12px 12px; font-size: 13px; }
+.amsg-next-action button { flex-shrink: 0; color: var(--primary-text); padding: 12px 0 12px 12px; font-size: 13px; }
 .amsg-transfer h3, .amsg-feature-content h4 { font-size: 16px; font-weight: 600; color: #333840; }
 .amsg-modern-content .amsg-caption { font-size: 12px; line-height: 1.8; color: #857e8f; margin-top: 4px; }
 .amsg-action-list { margin-top: 16px; }
@@ -126,16 +125,23 @@
 .amsg-reconfigure .amsg-action-list button:focus-visible, .amsg-reconfigure-entry button:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -3px; border-radius: 10px; }
 .amsg-transfer-form { display: flex; flex-direction: column; gap: 16px; padding-top: 18px; font-size: 13px; }
 .amsg-transfer-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #7c7488; }
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]), .amsg-modern-content textarea { width: 100%; min-width: 0; background: #f9fafc; border: 1px solid #e3e7ed; border-radius: 10px; padding: 12px; font-size: 14px; color: #343c48; outline: none; }
-.amsg-modern-content textarea { resize: vertical; font-size: 12px; line-height: 1.6; }
-.amsg-modern-content input:focus, .amsg-modern-content textarea:focus { border-color: var(--amsg-accent); box-shadow: 0 0 0 3px var(--amsg-accent-wash); }
+/* 输入框、下拉和 components/os/fieldStyles.ts 的 FIELD_CLASS 同一个样子：白底、细描边带一层浅阴影、圆角 16px、聚焦时主题色描边 */
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]), .amsg-modern-content textarea,
+.amsg-character-filters select, .amsg-character-filters input,
+.amsg-pacing-settings .amsg-pacing-select, .amsg-discovery-actions select, .amsg-native-provider select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; outline: none; box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow 140ms; }
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):focus, .amsg-modern-content textarea:focus,
+.amsg-character-filters select:focus, .amsg-character-filters input:focus,
+.amsg-pacing-settings .amsg-pacing-select:focus, .amsg-discovery-actions select:focus, .amsg-native-provider select:focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15, 23, 42, .06); }
+.amsg-modern-content input::placeholder, .amsg-modern-content textarea::placeholder, .amsg-character-filters input::placeholder { color: #94a3b8; }
+.amsg-modern-content input:disabled, .amsg-modern-content textarea:disabled, .amsg-native-provider select:disabled { opacity: .5; }
+.amsg-modern-content textarea { resize: vertical; line-height: 1.6; }
 .amsg-modern-content button:disabled { opacity: .45; cursor: not-allowed; }
 .amsg-button-primary, .amsg-button-secondary { display: block; width: 100%; min-height: 40px; padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; transition: background 140ms, transform 140ms; }
-.amsg-button-primary { background: var(--amsg-accent); color: #fff; }
-.amsg-button-primary:hover { background: var(--amsg-accent-strong); }
+.amsg-button-primary { background: var(--primary-fill); color: var(--on-primary); }
+.amsg-button-primary:hover { background: var(--primary-fill-focus); }
 .amsg-button-secondary { color: #475569; background: #f1f5f9; }
 .amsg-button-primary:active, .amsg-button-secondary:active { transform: translateY(1px); }
-.amsg-text-button { color: var(--amsg-accent); font-size: 12px; min-height: 44px; text-align: left; }
+.amsg-text-button { color: var(--primary-text); font-size: 12px; min-height: 44px; text-align: left; }
 .amsg-disclosure { border-top: 1px solid #edeff1; padding-top: 8px; font-size: 13px; }
 .amsg-disclosure > summary { padding: 15px 0; color: #626d7c; font-size: 13px; }
 /* 折叠行不露原生三角：箭头和总览页「有什么区别」那行一致，展开时转 90° */
@@ -154,7 +160,7 @@
 .amsg-discovered-backend { padding-bottom: 10px; font-size: 12px; color: #737e8e; overflow-wrap: anywhere; }
 .amsg-discovered-backend strong { display: block; margin-bottom: 4px; font-weight: 500; color: #626d7c; }
 .amsg-discovery-actions label { font-size: 12px; }
-.amsg-discovery-actions select { width: 100%; min-height: 44px; margin-top: 6px; padding: 8px; border: 1px solid #dfe6f1; border-radius: 10px; background: #fff; }
+.amsg-discovery-actions select { margin-top: 6px; }
 .amsg-redeploy-confirm p { font-size: 13px; line-height: 1.8; }
 .amsg-discovery-actions > .amsg-button-secondary, .amsg-redeploy-confirm .amsg-button-secondary { background: #fff; border: 1px solid #e2e8f0; color: #475569; }
 .amsg-connection-preview { border-left: 2px solid #a2b2c9; padding-left: 14px; display: flex; flex-direction: column; gap: 14px; }
@@ -167,11 +173,11 @@
 /* 五个及以上页签时随屏宽收窄间距，窄屏也能一行放下；滚动条是隐藏的，挤出去的页签用户看不到 */
 .amsg-config-tabs:has(> :nth-child(5)) { gap: clamp(10px, 4vw - 4px, 22px); }
 .amsg-config-tabs button { font-size: 13px; min-height: 46px; }
-.amsg-config-tabs button[aria-selected="true"] { color: var(--amsg-accent); border-color: var(--amsg-accent); }
+.amsg-config-tabs button[aria-selected="true"] { color: var(--primary-text); border-color: var(--primary-text); }
 .amsg-feature-content { padding-top: 2px; font-size: 14px; }
 .amsg-modern-content [class~="text-[10px]"], .amsg-modern-content [class~="text-[11px]"] { font-size: 12px; line-height: 1.8; }
 .amsg-modern-content [class~="text-xs"] { font-size: 13px; line-height: 1.8; }
-.amsg-modern-content [class~="rounded-2xl"] { border-radius: 12px; }
+.amsg-modern-content [class~="rounded-2xl"]:not(input):not(select):not(textarea) { border-radius: 12px; }
 .amsg-modern-content [class~="text-slate-400"] { color: #818994; }
 .amsg-modern-content [class~="font-bold"] { font-weight: 600; }
 .amsg-permissions { background: #f5f7fa; padding: 15px; border-radius: 10px; }
@@ -203,10 +209,10 @@
 .amsg-sidebar .amsg-config-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 720px; margin: 0 auto; overflow: visible; border: 0; }
 .amsg-sidebar .amsg-config-tabs button { position: relative; display: flex; align-items: center; justify-content: center; padding: 4px 0 10px; border: 0; border-radius: 0; font-size: 13px; line-height: 1.6; font-weight: 400; min-height: 50px; color: #817989; white-space: nowrap; background: transparent; transition: color 140ms; }
 .amsg-sidebar .amsg-tab-label { padding: 7px 8px; }
-.amsg-sidebar .amsg-config-tabs button::after { content: ''; position: absolute; bottom: 0; left: calc(50% - 11px); width: 22px; height: 2px; border-radius: 2px 2px 0 0; background: var(--amsg-accent); opacity: 0; transform: scaleX(.65); transition: opacity 140ms, transform 140ms; }
-.amsg-sidebar .amsg-config-tabs button[aria-selected="true"] { background: transparent; color: var(--amsg-accent); font-weight: 600; box-shadow: none; }
+.amsg-sidebar .amsg-config-tabs button::after { content: ''; position: absolute; bottom: 0; left: calc(50% - 11px); width: 22px; height: 2px; border-radius: 2px 2px 0 0; background: var(--primary-text); opacity: 0; transform: scaleX(.65); transition: opacity 140ms, transform 140ms; }
+.amsg-sidebar .amsg-config-tabs button[aria-selected="true"] { background: transparent; color: var(--primary-text); font-weight: 600; box-shadow: none; }
 .amsg-sidebar .amsg-config-tabs button[aria-selected="true"]::after { opacity: 1; transform: scaleX(1); }
-.amsg-sidebar .amsg-config-tabs button:hover { color: var(--amsg-accent); }
+.amsg-sidebar .amsg-config-tabs button:hover { color: var(--primary-text); }
 .amsg-sidebar .amsg-config-tabs button:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -4px; border-radius: 5px; }
 .amsg-workspace-content { width: 100%; }
 .amsg-embedded-page .amsg-detail-content { max-width: 800px; padding: 22px 22px calc(38px + var(--safe-bottom, 0px)); }
@@ -230,7 +236,7 @@
 .amsg-push-option-copy { display: flex; flex-direction: column; gap: 3px; }
 .amsg-push-option-copy strong { color: #404d5f; font-size: 14px; font-weight: 600; }
 .amsg-push-option-copy small { color: #77818f; font-size: 11px; line-height: 1.6; }
-.amsg-push-selected { color: var(--amsg-accent); font-size: 11px; white-space: nowrap; }
+.amsg-push-selected { color: var(--primary-text); font-size: 11px; white-space: nowrap; }
 .amsg-push-option[data-disabled="true"] { cursor: default; }
 .amsg-push-option[data-disabled="true"] .amsg-push-option-copy { opacity: .6; }
 .amsg-push-option[data-disabled="true"]:not([data-selected="true"]) { background: #f9fafc; }
@@ -238,7 +244,7 @@
 .amsg-connect-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 12px 14px; background: var(--amsg-accent-wash); border-radius: 12px; }
 .amsg-connect-notice strong { font-size: 14px; font-weight: 500; color: #334155; }
 .amsg-connect-notice p { font-size: 12px; color: #64748b; margin: 4px 0 0; }
-.amsg-connect-notice button { min-height: 44px; font-size: 12px; color: var(--amsg-accent); text-align: left; }
+.amsg-connect-notice button { min-height: 44px; font-size: 12px; color: var(--primary-text); text-align: left; }
 .amsg-connect-notice button span { margin-left: 5px; }
 .amsg-connect-notice button:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 3px; border-radius: 4px; }
 .amsg-connection-gated { min-width: 0; margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 24px; }
@@ -251,40 +257,33 @@
 .amsg-overview-instant h4 { display: flex; align-items: center; gap: 9px; color: #655e6d; font-weight: 400; }
 .amsg-overview-instant h4::before { content: ''; width: 1.5px; height: 14px; flex: none; border-radius: 1px; background: #bbc6d6; }
 .amsg-overview-controls[data-paused="true"] .amsg-overview-instant h4 { color: #9aa1aa; }
-.amsg-overview-footnote { margin-top: 8px; padding: 0 12px; color: #8e8796; font-size: 11px; line-height: 1.65; }
+.amsg-overview-footnote { margin-top: 8px; padding: 0 12px; color: #64748b; font-size: 11px; line-height: 1.65; }
 .amsg-overview-footnote p { margin: 0; }
 /* 手写开关只留给要带 id / aria-describedby 的几处（全站 Switch 不转发这两个属性），尺寸颜色和 Switch size="sm" 一致 */
-.amsg-overview-switch { position: relative; flex: none; width: 36px; height: 20px; border-radius: 12px; background: #e2e8f0; transition: background-color 140ms; }
-.amsg-overview-switch::before { content: ''; position: absolute; inset: -11px -4px; }
-.amsg-overview-switch > span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px #232f4018; transition: transform 140ms; }
-.amsg-overview-switch[aria-checked="true"] { background: var(--amsg-accent); }
-.amsg-overview-switch[aria-checked="true"] > span { transform: translateX(16px); }
-.amsg-overview-switch:disabled { opacity: .5; cursor: default; }
-.amsg-overview-switch:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 3px; }
 
 /* Frequency settings use the same small controls as the two character switches. */
 .amsg-pacing-settings { color: #5b626b; font-size: 13px; }
-.amsg-pacing-intro { margin-bottom: 14px; color: #8e8596; font-size: 12px; line-height: 1.7; }
+.amsg-pacing-intro { margin-bottom: 14px; color: #64748b; font-size: 12px; line-height: 1.7; }
 .amsg-pacing-field { padding: 5px 0 11px; border-bottom: 1px solid #edf0f3; }
 .amsg-pacing-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; color: #41474f; font-size: 13px; font-weight: 500; }
 .amsg-pacing-row > span { min-width: 0; line-height: 1.6; }
-.amsg-pacing-settings .amsg-pacing-select { flex: none; width: 118px; height: 34px; min-width: 0; padding: 4px 7px; border: 1px solid #e2e7ed; border-radius: 8px; background: #f8fafc; color: #677486; font-size: 12px; font-weight: 400; }
-.amsg-pacing-select:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 2px; }
-.amsg-pacing-settings .amsg-pacing-hint { margin: 0; color: #928999; font-size: 11px; line-height: 1.65; }
+/* 行内的窄下拉：圆角和字号收一档 */
+.amsg-pacing-settings .amsg-pacing-select { flex: none; width: 118px; padding: 8px 10px; border-radius: 12px; font-size: 13px; font-weight: 400; }
+.amsg-pacing-settings .amsg-pacing-hint { margin: 0; color: #64748b; font-size: 11px; line-height: 1.65; }
 .amsg-pacing-warning { margin: 4px 0 0; color: #a57742; font-size: 11px; line-height: 1.65; }
 .amsg-pacing-permissions { margin-top: 18px; }
 .amsg-pacing-permissions > h4 { margin-bottom: 3px; color: #5c6572; font-size: 12px; font-weight: 500; }
 .amsg-pacing-permission { padding: 5px 0 10px; }
 .amsg-pacing-permission + .amsg-pacing-permission { border-top: 1px solid #edf0f3; }
-.amsg-pacing-action.amsg-pacing-save { background: var(--amsg-accent); font-size: 13px; font-weight: 500; border-radius: 10px; }
+.amsg-pacing-action.amsg-pacing-save { background: var(--primary-fill); color: var(--on-primary); font-size: 13px; font-weight: 500; border-radius: 10px; }
 .amsg-pacing-action.amsg-pacing-back { background: #f1f5f9; color: #475569; font-size: 13px; font-weight: 500; border-radius: 10px; }
 .amsg-character-schedule { padding: 3px 0; }
 .amsg-schedule-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; color: #474e59; }
 .amsg-schedule-heading h4 { font-size: 14px; font-weight: 500; }
-.amsg-schedule-heading > span { font-size: 11px; color: #959eaa; }
+.amsg-schedule-heading > span { font-size: 11px; color: #64748b; }
 .amsg-schedule-empty { padding: 16px 12px; border: 1px solid #e8edf3; border-radius: 10px; background: #f8fafc; text-align: center; }
 .amsg-schedule-empty p { font-size: 12px; color: #747e8b; }
-.amsg-schedule-empty > span { display: block; margin-top: 4px; font-size: 11px; color: #99a1ac; }
+.amsg-schedule-empty > span { display: block; margin-top: 4px; font-size: 11px; color: #64748b; }
 @media (max-width: 350px) { .amsg-pacing-settings .amsg-pacing-select { width: 103px; } }
 .amsg-character-instant { border-top: 1px solid #edeff2; margin: 0 16px; }
 .amsg-character-instant .amsg-overview-control { padding-left: 0; padding-right: 0; }
@@ -295,14 +294,10 @@
 .amsg-character-pacing { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-top: 1px solid #e6e9ed; border-bottom: 1px solid #e6e9ed; }
 .amsg-character-manual { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; }
 .amsg-character-manual h4 { font-size: 13px; font-weight: 600; color: #556171; }
-.amsg-character-manual small { margin-left: 6px; color: #99909f; font-size: 11px; font-weight: 400; }
+.amsg-character-manual small { margin-left: 6px; color: #64748b; font-size: 11px; font-weight: 400; }
 .amsg-character-manual p { font-size: 12px; line-height: 1.6; color: #8a929c; margin-top: 4px; }
 .amsg-character-manual .amsg-button-secondary { display: flex; justify-content: space-between; background: #fff; border: 1px solid #e2e8f0; color: #475569; font-size: 13px; }
-.amsg-task-modes { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #eef1f6; }
-.amsg-task-mode { flex: 1; min-height: 34px; border-radius: 8px; color: #7d8898; font-size: 13px; }
-.amsg-task-mode[aria-pressed="true"] { background: #fff; color: var(--amsg-accent); box-shadow: 0 1px 3px #35445914; }
-.amsg-task-mode:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -2px; }
-.amsg-character-settings button.bg-fuchsia-500, .amsg-character-save { background: var(--amsg-accent); border-color: var(--amsg-accent); }
+.amsg-character-settings button.bg-fuchsia-500, .amsg-character-save { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--on-primary); }
 .amsg-overview-explainer { margin-top: -12px; }
 .amsg-overview-explainer summary { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px; color: #77879d; font-size: 12px; line-height: 1.6; list-style: none; cursor: pointer; }
 .amsg-overview-explainer summary::-webkit-details-marker { display: none; }
@@ -316,10 +311,9 @@
 .amsg-overview-list-heading > span { color: #808a97; font-size: 12px; }
 .amsg-overview-characters > .amsg-caption { color: #757f8c; font-size: 12px; line-height: 1.8; }
 .amsg-character-filters { display: flex; gap: 8px; margin-top: 12px; }
-.amsg-character-filters select, .amsg-character-filters input { min-height: 40px; min-width: 0; padding: 8px 10px; border: 1px solid #e3e8ef; border-radius: 9px; background: #fff; color: #656d79; font-size: 12px; }
-.amsg-character-filters select { width: 44%; text-overflow: ellipsis; }
+.amsg-character-filters select { width: 44%; padding-inline: 12px; font-size: 13px; text-overflow: ellipsis; }
 .amsg-character-filters input { flex: 1; width: 0; }
-.amsg-character-filters input:focus-visible, .amsg-character-filters select:focus-visible, .amsg-character-pagination :focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 2px; }
+.amsg-character-pagination :focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 2px; }
 .amsg-character-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; }
 .amsg-character-pagination button { min-width: 44px; min-height: 44px; font-size: 20px; color: #78879d; border-radius: 8px; }
 .amsg-character-pagination button:disabled { opacity: .3; }
@@ -332,7 +326,7 @@
 .amsg-overview-character:active:not(:disabled) { background: #e3ebf5; }
 .amsg-overview-character:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -3px; border-radius: 14px; }
 .amsg-overview-character:disabled { opacity: .5; cursor: default; }
-.amsg-character-initial { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--amsg-accent-wash); color: var(--amsg-accent); font-size: 19px; }
+.amsg-character-initial { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--amsg-accent-wash); color: var(--primary-text); font-size: 19px; }
 .amsg-character-copy { min-width: 0; flex: 1; }
 .amsg-character-copy strong { display: block; color: #303a47; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .amsg-character-status { display: flex; flex-wrap: wrap; column-gap: 5px; color: #7d8897; font-size: 11px; line-height: 1.8; margin-top: 3px; }
@@ -348,19 +342,17 @@
   .amsg-character-status > span + span::before { content: none; }
   .amsg-sidebar .amsg-tab-label { padding-inline: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .amsg-overview-switch, .amsg-overview-switch > span, .amsg-overview-character, .amsg-overview-explainer summary .amsg-icon, .amsg-sidebar .amsg-tab-label { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .amsg-overview-character, .amsg-overview-explainer summary .amsg-icon, .amsg-sidebar .amsg-tab-label { transition: none; } }
 .amsg-native-provider { display: flex; flex-direction: column; gap: 7px; }
 .amsg-native-provider label { font-size: 12px; color: #737d8c; }
-.amsg-native-provider select { width: 100%; min-height: 44px; padding: 10px 12px; color: #475363; background: #fcfdff; border: 1px solid #d5dfec; border-radius: 10px; font-size: 14px; }
-.amsg-native-provider select:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: 2px; }
 .amsg-notification-controls > .amsg-native-push-note { color: #77818f; font-size: 13px; }
 .amsg-notification-controls { font-size: 14px; }
 .amsg-notification-controls > p { color: #535e6e; line-height: 1.9; font-size: 14px; padding: 3px; }
 .amsg-notification-controls > .flex { gap: 12px; }
 .amsg-notification-controls > .flex > button { font-size: 13px; padding: 9px 12px; min-height: 40px; border-radius: 10px; }
 /* 聊天里的角色弹窗（不在本文件管）还写着 violet，这里一并压成主题色 */
-.amsg-modern-content [class~="bg-violet-500"], .amsg-button-primary { background-color: var(--amsg-accent); }
-.amsg-modern-content [class~="text-violet-600"] { color: var(--amsg-accent); }
+.amsg-modern-content [class~="bg-violet-500"] { background-color: var(--primary-fill); color: var(--on-primary); }
+.amsg-modern-content [class~="text-violet-600"] { color: var(--primary-text); }
 .amsg-device-card { padding: 14px 14px 12px; border: 1px solid #e5edf8; background: #ffffff91; border-radius: 18px; box-shadow: 0 3px 20px #6186ba05; }
 .amsg-device-card > h4 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; color: #374353; margin-bottom: 8px; }
 .amsg-device-card > h4 .amsg-icon { color: #707d8f; width: 18px; height: 18px; }
@@ -371,7 +363,7 @@
 .amsg-status-label { display: flex; align-items: center; gap: 7px; color: #46505f; }
 .amsg-status-label .amsg-icon { width: 17px; height: 17px; color: #707d8f; }
 .amsg-status-value { color: #435164; }
-.amsg-status-value.text-rose-600 { color: #ba4563; }
+.amsg-status-value.text-red-600 { color: #dc2626; }
 .amsg-status-value.text-amber-700 { color: #9a742c; }
 .amsg-status-ok { color: #338a5e; background: #e3f2e9; border-radius: 20px; padding: 2px 9px; white-space: nowrap; }
 .amsg-status-workspace .amsg-status-box > .space-y-3 > * + * { margin-top: 0; }
@@ -382,8 +374,7 @@
 .amsg-faq h5 { color: #435266; font-weight: 500; margin-top: 10px; }
 .amsg-faq p { margin-top: 5px; }
 .amsg-action-list button, .amsg-start-options > button, .amsg-next-action, .amsg-disclosure { border-color: #dfe6f1; }
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]), .amsg-modern-content textarea { background: #fcfdff; border-color: #d5dfec; }
-.amsg-config-tabs button[aria-selected="true"] { color: var(--amsg-accent); border-color: var(--amsg-accent); }
+.amsg-config-tabs button[aria-selected="true"] { color: var(--primary-text); border-color: var(--primary-text); }
 .amsg-feature-content, .amsg-transfer-form, .amsg-setup-note p { color: #627083; }
 @media (min-width: 700px) {
   .amsg-sidebar { padding: 0 32px; }
@@ -416,7 +407,7 @@
 
 /* 功能总览 · 能力表：左能力、右勾叉，窄屏也只两列 */
 .amsg-capability-table { background: #fff; border: 1px solid #e6e9ed; border-radius: 12px; overflow: hidden; }
-.amsg-capability-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 8px; border-bottom: 1px solid #edeff2; color: #8e8796; font-size: 11px; letter-spacing: .04em; }
+.amsg-capability-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 8px; border-bottom: 1px solid #edeff2; color: #64748b; font-size: 11px; letter-spacing: .04em; }
 .amsg-capability-head h4 { color: inherit; font-size: inherit; font-weight: 500; margin: 0; }
 .amsg-capability-head > span { width: 42px; text-align: center; margin-right: 18px; }
 .amsg-capability-row + .amsg-capability-row { border-top: 1px solid #eef0f4; }
@@ -426,7 +417,7 @@
 .amsg-capability-row > button:focus-visible { outline: 2px solid var(--amsg-accent); outline-offset: -3px; border-radius: 10px; }
 .amsg-capability-copy { min-width: 0; flex: 1; }
 .amsg-capability-copy strong { display: block; color: #34383e; font-size: 14px; font-weight: 500; line-height: 1.5; }
-.amsg-capability-copy small { display: block; color: #8e8796; font-size: 11px; line-height: 1.6; }
+.amsg-capability-copy small { display: block; color: #64748b; font-size: 11px; line-height: 1.6; }
 .amsg-capability-mark { flex: none; width: 42px; height: 22px; }
 .amsg-capability-mark[data-state="ok"] { color: #2f9e62; }
 .amsg-capability-mark[data-state="bad"] { color: #d64545; }

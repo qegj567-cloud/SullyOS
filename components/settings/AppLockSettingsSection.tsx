@@ -107,9 +107,9 @@ export default function AppLockSettingsSection() {
                         <div key={`${lock.byCharId}:${lock.kind}:${lock.targetId}`} className="flex items-center justify-between gap-3 text-sm">
                             <span className="min-w-0 truncate text-slate-600">
                                 {appLockTargetLabel(lock, { characters, apps: INSTALLED_APPS })}
-                                <span className="text-slate-400"> · {characters.find(c => c.id === lock.byCharId)?.name || '已删除的角色'}</span>
+                                <span className="text-slate-500"> · {characters.find(c => c.id === lock.byCharId)?.name || '已删除的角色'}</span>
                             </span>
-                            <span className="shrink-0 text-xs text-slate-400 tabular-nums">还剩 {formatMinutesLeft(lock.until - now)}</span>
+                            <span className="shrink-0 text-xs text-slate-500 tabular-nums">还剩 {formatMinutesLeft(lock.until - now)}</span>
                         </div>
                     ))}
                 </div>

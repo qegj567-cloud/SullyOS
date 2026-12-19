@@ -1,4 +1,5 @@
 import { ApiInput, ApiTextarea } from './ApiInput';
+import { FIELD_CLASS, FIELD_HELP_CLASS, FIELD_LABEL_CLASS } from '../os/fieldStyles';
 import React, { useEffect, useState } from 'react';
 import SettingsDetailPage from './SettingsDetailPage';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -151,7 +152,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
         <button
           type="button"
           onClick={handleSave}
-          className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl text-sm"
+          className="flex-1 py-2.5 bg-primary-fill hover:bg-primary-fill-focus text-on-primary font-bold rounded-xl text-sm"
         >
           保存
         </button>
@@ -175,7 +176,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
         {/* 公钥 */}
         <div className="bg-slate-50 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] text-slate-500 font-medium">VAPID 公钥</label>
+            <label className={FIELD_LABEL_CLASS}>VAPID 公钥</label>
             {publicKey && (
               <button
                 type="button"
@@ -191,14 +192,14 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
             value={publicKey}
             onChange={(e) => setPublicKey(e.target.value)}
             placeholder="BA…（点下方「生成新密钥对」自动生成）"
-            className="w-full text-[11px] font-mono bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-primary"
+            className={`${FIELD_CLASS} font-mono`}
           />
         </div>
 
         {/* 私钥 */}
         <div className="bg-slate-50 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] text-slate-500 font-medium">VAPID 私钥</label>
+            <label className={FIELD_LABEL_CLASS}>VAPID 私钥</label>
             <div className="flex items-center gap-3">
               {privateKey && (
                 <>
@@ -212,7 +213,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
                   <button
                     type="button"
                     onClick={() => void handleCopyPrivateKey()}
-                    className="text-[11px] text-primary font-medium"
+                    className="text-[11px] text-primary-text font-medium"
                   >
                     复制
                   </button>
@@ -226,14 +227,14 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
               onChange={(e) => setPrivateKey(e.target.value)}
               rows={3}
               placeholder="点下方「生成新密钥对」自动生成"
-              className="w-full font-mono text-[11px] bg-white border border-slate-200 rounded-xl p-2 resize-none leading-relaxed focus:outline-none focus:border-primary"
+              className={`${FIELD_CLASS} font-mono resize-none leading-relaxed`}
             />
           ) : (
-            <div className="w-full text-[11px] font-mono bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-500 select-none break-all">
+            <div className="w-full min-h-[44px] rounded-2xl bg-white px-4 py-2.5 text-sm font-mono text-slate-500 shadow-sm ring-1 ring-slate-200 select-none break-all">
               {maskedPrivateKey || '尚未生成'}
             </div>
           )}
-          <p className="text-[10px] text-slate-400 leading-relaxed">
+          <p className={FIELD_HELP_CLASS}>
             私钥保存在当前浏览器中，方便部署或更新 Worker 时随时复制。
           </p>
         </div>
@@ -244,7 +245,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
             type="button"
             onClick={() => void handleGenerate()}
             disabled={generating}
-            className={`py-2.5 rounded-xl text-[11px] font-bold ${generating ? 'bg-slate-200 text-slate-400' : 'bg-primary text-white'}`}
+            className={`py-2.5 rounded-xl text-xs font-bold ${generating ? 'bg-slate-200 text-slate-400' : 'bg-primary-fill hover:bg-primary-fill-focus text-on-primary'}`}
           >
             {generating ? '生成中…' : (publicKey ? '🔄 重新生成密钥对' : '生成新密钥对')}
           </button>
@@ -252,7 +253,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
             type="button"
             onClick={() => void handleCopyEnv()}
             disabled={generating}
-            className={`py-2.5 rounded-xl text-[11px] font-bold border border-slate-200 ${generating ? 'bg-slate-100 text-slate-400' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+            className={`py-2.5 rounded-xl text-xs font-bold ${generating ? 'bg-slate-100 text-slate-400' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
           >
             复制 env 清单
           </button>
@@ -263,7 +264,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
             <button
               type="button"
               onClick={() => void handleClear()}
-              className="text-[11px] text-rose-500 hover:text-rose-600 font-medium underline-offset-2 hover:underline"
+              className="text-xs text-red-600 hover:text-red-700 font-medium underline-offset-2 hover:underline"
             >
               清空 VAPID（重新部署后推送订阅要重建）
             </button>

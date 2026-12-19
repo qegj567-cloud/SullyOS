@@ -26,7 +26,7 @@ export default function VoicePromptEditor({ title, hint, value, template, onChan
           <div className="flex gap-3">
             <button type="button" onClick={() => onApply(template)} className="font-semibold text-slate-600">载入默认模板</button>
             <button type="button" onClick={() => onApply('')} disabled={!value.trim()}
-              className="text-rose-600 disabled:opacity-40">清空（恢复默认）</button>
+              className="text-red-600 disabled:opacity-40">清空（恢复默认）</button>
           </div>
         </div>
       </div>

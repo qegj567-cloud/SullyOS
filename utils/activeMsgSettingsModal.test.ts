@@ -416,20 +416,21 @@ describe('主动消息 2.0 配置入口', () => {
     save.mockClear();
     await render();
     await skipGuide();
-    const relayBox = () => Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+    const relayBox = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'))
       .find((item) => item.closest('label')?.textContent?.includes('大陆连接优化'));
+    const relayChecked = () => relayBox()?.getAttribute('aria-checked') === 'true';
     const confirmButton = () => Array.from(host.querySelectorAll('button'))
       .find((item) => item.textContent?.startsWith('我已了解，打开'));
     const tick = async (seconds: number) => {
       for (let i = 0; i < seconds; i += 1) await act(async () => { vi.advanceTimersByTime(1000); });
     };
 
-    expect(relayBox()?.checked).toBe(false);
+    expect(relayChecked()).toBe(false);
     await act(async () => { relayBox()!.click(); });
     expect(host.textContent).toContain('维护者自费搭的');
     await click('先不开');
     expect(host.textContent).not.toContain('维护者自费搭的');
-    expect(relayBox()?.checked).toBe(false);
+    expect(relayChecked()).toBe(false);
 
     await act(async () => { relayBox()!.click(); });
     // 滥用后果必须写在打开前那道提醒里
@@ -437,7 +438,7 @@ describe('主动消息 2.0 配置入口', () => {
     expect(confirmButton()?.disabled).toBe(true);
     await tick(4);
     expect(confirmButton()?.disabled).toBe(true);
-    expect(relayBox()?.checked).toBe(false);
+    expect(relayChecked()).toBe(false);
     await tick(1);
     expect(confirmButton()?.disabled).toBe(false);
     // 打开面板时本来就会存一次别的字段，这里只看有没有提前写入中转开关
@@ -445,11 +446,11 @@ describe('主动消息 2.0 配置入口', () => {
 
     await act(async () => { confirmButton()!.click(); });
     expect(save).toHaveBeenCalledWith({ useRelay: true });
-    expect(relayBox()?.checked).toBe(true);
+    expect(relayChecked()).toBe(true);
 
     await act(async () => { relayBox()!.click(); });
     expect(save).toHaveBeenLastCalledWith({ useRelay: false });
-    expect(relayBox()?.checked).toBe(false);
+    expect(relayChecked()).toBe(false);
     expect(host.textContent).not.toContain('维护者自费搭的');
   });
 
@@ -460,7 +461,7 @@ describe('主动消息 2.0 配置入口', () => {
     try {
       await render();
       await skipGuide();
-      const box = Array.from(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+      const box = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'))
         .find((item) => item.closest('label')?.textContent?.includes('大陆连接优化'));
       expect(box?.disabled).toBe(true);
       expect(host.textContent).toContain('非官方版本不能使用官方中转');

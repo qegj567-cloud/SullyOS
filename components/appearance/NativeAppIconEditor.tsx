@@ -60,6 +60,6 @@ export default function NativeAppIconEditor() {
         {error && <div role="alert" className="text-xs text-red-600 space-y-2"><p>{error}</p>
             <button type="button" disabled={busy} onClick={() => void load()} className="underline">重新读取</button></div>}
         <p className="text-xs text-slate-500 leading-relaxed">更换的是这台设备的桌面启动图标，不需要卸载，不影响聊天与设置。部分桌面可能延迟刷新或重新排列图标；系统设置中的应用图标仍可能显示默认水母。</p>
-        <p className="text-xs text-slate-400 leading-relaxed">APK 暂只支持这两种内置图标；网页版的上传图标设置与备份保持不变。</p>
+        <p className="text-xs text-slate-500 leading-relaxed">APK 暂只支持这两种内置图标；网页版的上传图标设置与备份保持不变。</p>
     </section>;
 }

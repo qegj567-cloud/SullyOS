@@ -24,7 +24,7 @@ export default function UserSpacePanel() {
                 saveUserSpaces(listUserSpaces().map(s => s.id === SESSION_SPACE_ID ? { ...s, name: userProfile.name || s.name } : s));
                 await switchUserSpace(space.id);
             })}
-            className={`px-3 py-2 rounded-xl text-xs ${space.id === SESSION_SPACE_ID ? 'bg-primary text-white' : 'bg-slate-100 text-slate-700'}`}>
+            className={`px-3 py-2 rounded-xl text-xs ${space.id === SESSION_SPACE_ID ? 'bg-primary-fill text-on-primary' : 'bg-slate-100 text-slate-700'}`}>
             {space.id === SESSION_SPACE_ID ? userProfile.name || space.name : space.name}{space.id === SESSION_SPACE_ID ? ' · 当前' : isUserSpaceDeleting(space.id) ? ' · 待删除' : ''}</button>)}</div>
         {managing && <div className="space-y-2 border-t border-slate-100 pt-3">
             <p className="text-xs text-slate-400">至少保留一个用户。删除当前用户前，请先切换到另一个用户。</p>

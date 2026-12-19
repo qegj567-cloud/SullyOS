@@ -6,7 +6,7 @@ import Settings from '../apps/Settings';
 import type { APIConfig } from '../types';
 
 vi.mock('../context/OSContext', () => ({ useOS: () => context }));
-vi.mock('../components/os/Modal', () => ({ default: () => null }));
+vi.mock('../components/os/Modal', () => ({ MODAL_PRIMARY_BUTTON_CLASS: '', MODAL_DANGER_BUTTON_CLASS: '', MODAL_SECONDARY_BUTTON_CLASS: '', default: () => null }));
 vi.mock('../components/settings/VersionInfo', () => ({ default: () => null }));
 vi.mock('../components/settings/StorageUsagePanel', () => ({ default: () => null }));
 vi.mock('../components/settings/ActiveMsgGlobalSettingsModal', () => ({ default: () => null }));

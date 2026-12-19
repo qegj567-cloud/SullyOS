@@ -39,7 +39,7 @@ it('查看三条日期参考、重选、关闭和确认；统计只有固定结�
         expect(host.querySelectorAll('ol li')).toHaveLength(3);
     };
     const click = async (text: string) => {
-        const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent?.includes(text));
+        const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent?.includes(text) || el.getAttribute('aria-label') === text);
         expect(button).toBeDefined();
         await act(async () => button!.click());
     };

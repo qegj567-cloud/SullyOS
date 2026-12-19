@@ -33,7 +33,7 @@ const AutoBackupSettings: React.FC = () => {
     const lastFailed = state.lastResult && state.lastResult !== '成功' && state.lastAttemptAt > state.lastSuccessAt;
 
     return (
-        <div className="mb-4 p-3.5 bg-white border border-slate-200 rounded-xl">
+        <div className="mb-4 pb-4 border-b border-slate-100">
             <AutoBackupOptions value={state} onChange={patch => setState(updateAutoBackupSettings(patch))} />
 
             <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
@@ -46,7 +46,7 @@ const AutoBackupSettings: React.FC = () => {
                 {!running && lastFailed && (
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                         <span className="font-bold text-slate-600 shrink-0">上次尝试</span>
-                        <span className="text-amber-600 tabular-nums">{formatAutoBackupTime(state.lastAttemptAt)} · {state.lastResult}</span>
+                        <span className="text-amber-700 tabular-nums">{formatAutoBackupTime(state.lastAttemptAt)} · {state.lastResult}</span>
                     </div>
                 )}
             </div>
@@ -61,7 +61,7 @@ const AutoBackupSettings: React.FC = () => {
                     ))}
                 </ul>
             )}
-            <p className="mt-2 text-[10px] text-slate-400 leading-relaxed">{AUTO_BACKUP_LOCATION_TEXT}</p>
+            <p className="mt-2 text-xs text-slate-500 leading-relaxed">{AUTO_BACKUP_LOCATION_TEXT}</p>
 
             <button type="button" disabled={running || sysBusy}
                 onClick={() => { void runAutoBackup(exportToFile, '立即备份'); }}

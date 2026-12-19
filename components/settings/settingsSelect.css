@@ -1,10 +1,12 @@
 .settings-select { width: 100%; min-width: 0; --select-accent: hsl(var(--primary-hue, 258) var(--primary-sat, 90%) 32%); --select-wash: hsl(var(--primary-hue, 258) var(--primary-sat, 90%) 96%); }
-.settings-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #334155; font-size: 13px; text-align: left; cursor: pointer; transition: border-color 140ms, background-color 140ms; }
+/* 触发器与 components/os/fieldStyles.ts 的 FIELD_CLASS 同一套外观：白底细边、16px 圆角、14px 字、44px 起，聚焦主题色描边。 */
+.settings-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; line-height: 1.43; text-align: left; cursor: pointer; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: border-color 140ms, background-color 140ms, box-shadow 140ms; }
 .settings-select-trigger > span { min-width: 0; overflow-wrap: anywhere; }
 .settings-select-trigger svg { width: 16px; height: 16px; flex: none; color: #64748b; transition: transform 140ms; }
 .settings-select-trigger[aria-expanded='true'] { border-color: var(--select-accent); background: var(--select-wash); }
 .settings-select-trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
-.settings-select-trigger:focus-visible, .settings-select-menu:focus-visible { outline: 2px solid var(--select-accent); outline-offset: 2px; }
+.settings-select-trigger:focus-visible { outline: none; border-color: var(--primary-text, var(--select-accent)); box-shadow: 0 0 0 0.5px var(--primary-text, var(--select-accent)); }
+.settings-select-menu:focus-visible { outline: 2px solid var(--select-accent); outline-offset: 2px; }
 .settings-select-menu { position: fixed; z-index: 150; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; color: #334155; box-shadow: 0 12px 36px #0f172a24, 0 2px 6px #0f172a0a; }
 .settings-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 10px; border-radius: 8px; cursor: pointer; }
 .settings-select-option > span { min-width: 0; overflow-wrap: anywhere; }

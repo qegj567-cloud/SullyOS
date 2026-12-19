@@ -226,7 +226,7 @@ const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
       <div className="px-6 pb-7 pt-2">
         <button
           onClick={onAccept}
-          className="w-full py-3 bg-primary text-white font-bold rounded-2xl active:scale-95 transition-transform text-sm"
+          className="w-full py-3 bg-primary-fill text-on-primary font-bold rounded-2xl active:scale-95 transition-transform text-sm"
         >
           我已知悉，继续使用
         </button>
@@ -410,17 +410,27 @@ const AppEnterStage: React.FC<{
 // 通话中／见面中横条的高度（h-7），也是每条横条在 --chrome-top 里占的预留
 const TOP_BANNER_REM = 1.75;
 
+const TOAST_MARK_TONE = { success: 'bg-green-600 text-white', error: 'bg-red-600 text-white', info: 'bg-primary-fill text-on-primary' } as const;
+const TOAST_MARK_PATH = { success: 'm4.5 12.75 6 6 9-13.5', error: 'M6 18 18 6M6 6l12 12', info: 'M12 11v6M12 7.5v.01' } as const;
+
+// 提示条开头的圆形标记：成功打勾、失败打叉、普通提示是一个 i
+const ToastMark: React.FC<{ type: keyof typeof TOAST_MARK_TONE }> = ({ type }) => (
+  <span aria-hidden="true" className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${TOAST_MARK_TONE[type]}`}>
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3.5} stroke="currentColor" className="w-[13px] h-[13px]">
+      <path strokeLinecap="round" strokeLinejoin="round" d={TOAST_MARK_PATH[type]} />
+    </svg>
+  </span>
+);
+
 // 提示条单独订阅：一条提示出现、消失各变一次，只重画这一小块，不连带整个外壳和里面打开的 App。
 const ToastStack: React.FC = () => {
   const toasts = useOSStatus(s => s.toasts);
   return (
     <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
         {toasts.map(toast => (
-           <div key={toast.id} className="animate-fade-in bg-white/95 px-4 py-3 rounded-2xl shadow-xl border border-black/5 flex items-start gap-3 max-w-[85%] ring-1 ring-white/20">
-               {toast.type === 'success' && <div className="w-2.5 h-2.5 rounded-full bg-green-500 shrink-0"></div>}
-               {toast.type === 'error' && <div className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></div>}
-               {toast.type === 'info' && <div className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></div>}
-               <span className="min-w-0 text-left text-xs font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere] leading-5">{toast.message}</span>
+           <div key={toast.id} className="animate-fade-in inline-flex items-center gap-2.5 w-max max-w-[min(85vw,320px)] pl-2 pr-4 py-2 rounded-[22px] bg-white/95 shadow-xl ring-1 ring-black/5">
+               <ToastMark type={toast.type} />
+               <span className="min-w-0 text-left text-[13px] leading-5 font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere]">{toast.message}</span>
            </div>
         ))}
      </div>

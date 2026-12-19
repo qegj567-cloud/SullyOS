@@ -90,7 +90,7 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
     applyApiSecret(key, ' new-speech-key ');
     await submit(); expect(saveStt).toHaveBeenLastCalledWith(expect.objectContaining({ apiKey: 'new-speech-key' }));
     expect(readApiSecret(key)).toBe(''); expect(JSON.stringify(api)).toBe(snapshot);
-    await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role=checkbox]')].find(box => box.textContent?.includes('移除已保存的 Key'))!.click());
     const remove = [...host.querySelectorAll('button')].find(button => button.textContent === '确认移除豆包 Key')!;
     await act(async () => remove.click());
     expect(saveStt).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'browser', apiKey: '' }));

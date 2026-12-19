@@ -11,10 +11,10 @@ const DemoModelRow: React.FC = () => {
     // 开启入口只给 iOS 安装包里还没接好模型的人；已经在演示里时任何平台都留着退出（配置可能随备份导过来）。
     if (!on && (!IS_IOS_PACKAGE || hasGuideApi(apiConfig))) return null;
     return (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3.5">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/10 bg-primary/5 p-3.5">
             <div>
-                <div className="text-xs font-bold text-slate-600">{on ? '演示模式已开启' : '演示模式'}</div>
-                <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                <div className="text-sm font-bold text-slate-700">{on ? '演示模式已开启' : '演示模式'}</div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                     {on
                         ? '现在的回复是固定的演示内容，不是 AI 生成的。接入自己的模型服务前先退出演示。'
                         : '还没有模型服务时，用固定的演示回复看看聊天流程。回复在本机生成，不联网。'}
@@ -23,7 +23,7 @@ const DemoModelRow: React.FC = () => {
             <button
                 type="button"
                 onClick={() => (on ? exitDemoModel(updateApiConfig) : enterDemoModel(apiConfig, updateApiConfig))}
-                className="shrink-0 rounded-full bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-white active:scale-95"
+                className="shrink-0 rounded-full bg-primary-fill px-3.5 py-1.5 text-xs font-bold text-on-primary hover:bg-primary-fill-focus active:scale-95"
             >
                 {on ? '退出演示' : '开启'}
             </button>

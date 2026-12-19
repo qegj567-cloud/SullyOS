@@ -204,6 +204,7 @@ import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSul
 import { normalizeCharacterRoomAssetsInPlace } from '../utils/roomTemplateAssets';
 import { consumeCanaryFallbackNotice } from '../utils/releaseChannel';
 import { resolveDisplayAccent } from '../utils/canaryTheme';
+import { deriveAccentTokens } from '../utils/accentTokens';
 import { claimSaveFailureNotice, markSaveFailure, warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 
@@ -1197,13 +1198,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   font-display: swap;
               }
               :root {
-                  --app-font: 'CustomUserFont', 'Quicksand', sans-serif;
+                  --app-font: 'CustomUserFont', 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
               }
           `;
       } else {
           style.textContent = `
               :root {
-                  --app-font: 'Quicksand', sans-serif;
+                  --app-font: 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
               }
           `;
       }
@@ -2453,6 +2454,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       root.style.setProperty('--primary-hue', String(h));
       root.style.setProperty('--primary-sat', `${s}%`);
       root.style.setProperty('--primary-lightness', `${l}%`);
+      // 按钮底色、按钮字色、强调文字色由强调色推导，保证浅色强调色上的字也看得清（utils/accentTokens.ts）。
+      const accent = deriveAccentTokens(h, s, l);
+      root.style.setProperty('--primary-fill', accent.primaryFill);
+      root.style.setProperty('--primary-fill-focus', accent.primaryFillFocus);
+      root.style.setProperty('--on-primary', accent.onPrimary);
+      root.style.setProperty('--primary-text', accent.primaryText);
 
       // 聊天表情包尺寸（外观 → 表情包大小，三挡）：小 96 / 中 128 / 大 160（旧版尺寸）。
       // 私聊 MessageItem 与群聊的表情 img 都用 var(--sully-emoji-size, 96px) 消费。
