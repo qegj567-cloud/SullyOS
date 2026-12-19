@@ -67,7 +67,8 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
                 <div
                     ref={bodyRef}
                     onScroll={scrollFade ? updateMoreBelow : undefined}
-                    className="mt-3 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
+                    // 四周留几像素给输入框的描边和阴影：滚动区会裁掉贴边的描边
+                    className="mt-2 -mx-1.5 px-1.5 pt-1 pb-1.5 -mb-1.5 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
                     style={scrollFade && moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
                 >
                     {/* 包一层给 ResizeObserver 盯内容高度，内容变长时渐隐跟着出现 */}

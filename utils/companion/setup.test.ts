@@ -81,10 +81,7 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
     expect(host.querySelector('a[href="https://console.volcengine.com/speech/new/overview"]')).toBeTruthy();
     expect(host.querySelector('a[href*="speech/new/setting/apikeys"]')).toBeTruthy();
     expect(saveStt).not.toHaveBeenCalled();
-    await act(async () => {
-      const select = host.querySelector<HTMLSelectElement>('[aria-label="豆包识别服务规格"]')!;
-      select.value = 'volc.seedasr.sauc.concurrent'; select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="豆包识别服务规格"] [role=radio]')].find(option => option.textContent === '并发版')!.click());
     const submit = async () => act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '保存并使用豆包')!.click());
     await submit(); expect(saveStt).toHaveBeenLastCalledWith({ provider: 'doubao', apiKey: 'speech-secret', resourceId: 'volc.seedasr.sauc.concurrent' });
     applyApiSecret(key, ' new-speech-key ');

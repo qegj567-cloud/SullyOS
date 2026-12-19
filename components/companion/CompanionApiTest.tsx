@@ -6,8 +6,10 @@ import './CompanionApiTest.css';
 
 export type BeginCompanionTest = (cancel: () => void) => void;
 
-export function CompanionApiTest({ label, description, config, disabled, begin, run, successLabel = '测试通过' }: {
+export function CompanionApiTest({ label, description, config, disabled, begin, run, successLabel = '测试通过', look }: {
   label: string; description: string; config: unknown; disabled?: boolean; begin: BeginCompanionTest; run: CompanionTestRun; successLabel?: string;
+  /** system：放在设置页时用系统界面的灰阶和主题色，不用同行的紫色 */
+  look?: 'system';
 }) {
   // Includes credentials only in local memory; never rendered or persisted. Editing invalidates the result.
   const scope = JSON.stringify(config);
@@ -63,7 +65,7 @@ export function CompanionApiTest({ label, description, config, disabled, begin, 
       });
     } catch (error) { finish('error', error instanceof Error ? error.message : '测试未能启动'); }
   };
-  return <div className="companion-api-test" data-state={state}>
+  return <div className="companion-api-test" data-state={state} data-look={look}>
     <small>{description}</small>
     <div className="companion-setup-actions"><button type="button" onClick={start} disabled={disabled || state === 'running'}>{state === 'running' ? '测试中…' : label}</button>
       {state === 'running' && <button type="button" onClick={cancel}>取消测试</button>}

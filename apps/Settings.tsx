@@ -48,7 +48,9 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import Checkbox from '../components/os/Checkbox';
 import SegmentedControl from '../components/os/SegmentedControl';
-import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../components/os/fieldStyles';
+import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS, SECTION_HEADING_CLASS, COLLAPSE_ROW_CLASS } from '../components/os/fieldStyles';
+import ChoiceMark from '../components/settings/ChoiceMark';
+import SettingsSelect from '../components/settings/SettingsSelect';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import UserHolidaySettings from '../components/settings/UserHolidaySettings';
 import UserLocationSettings, { awarenessSections, USER_LOCATION_PAGE_TITLES, getUserLocationParentPage, type UserLocationSettingsPage } from '../components/settings/UserLocationSettings';
@@ -80,7 +82,7 @@ import {
     isElevenLabsV4Model,
 } from '../utils/elevenLabsTts';
 import { getDateVoiceGuide } from '../utils/datePrompts';
-import { Sun, Newspaper, NotePencil, Notebook, Book, ForkKnife, Coffee, PlugsConnected } from '@phosphor-icons/react';
+import { Sun, Newspaper, NotePencil, Notebook, Book, ForkKnife, Coffee, PlugsConnected, CaretDown } from '@phosphor-icons/react';
 import { loadMcpServers } from '../utils/mcpClient';
 import { syncAmsgToolConfig, syncAmsgToolConfigAndPrompts } from '../utils/amsgStateSync';
 import { useCommitApiConfig } from '../hooks/useCommitApiConfig';
@@ -841,6 +843,8 @@ const Settings: React.FC = () => {
   const [apiTab, setApiTab] = useState<'chat' | 'vision' | 'video' | 'decision' | 'logs'>(entry === 'vision' || entry === 'video' ? entry : 'chat');
   const [videoFocus, setVideoFocus] = useState<CompanionVideoProvider>();
   const [voiceFocus, setVoiceFocus] = useState<{ provider?: TtsProvider }>();
+  // 语音转文字列表里豆包那一行的「配置」展开没有（豆包的 Key 单独填，其余几家沿用角色语音引擎里的 Key）
+  const [doubaoSttOpen, setDoubaoSttOpen] = useState(false);
   const [voiceTab, setVoiceTab] = useState<'voice' | 'song'>('voice');
   const [extensionTab, setExtensionTab] = useState<'realtime' | 'mcp'>('realtime');
   /**
@@ -2774,6 +2778,7 @@ const Settings: React.FC = () => {
             onServiceFocus={(_, provider) => {
                 setVoiceTab('voice');
                 setVoiceFocus({ provider: provider === 'minimax' || provider === 'fishaudio' || provider === 'elevenlabs' ? provider : undefined });
+                if (provider === 'doubao') setDoubaoSttOpen(true);
             }}
             icon={
                 <div className="p-2 bg-slate-100 rounded-xl text-slate-600">
@@ -2799,17 +2804,13 @@ const Settings: React.FC = () => {
                             <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-700 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
                             <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>鱼声模型</label>
-                            <select
-                                value={localFishModel}
-                                onChange={(e) => selectFishModel(e.target.value)}
-                                className={FIELD_CLASS}
-                            >
-                                <option value="s3-pro-free">s3-pro-free —— 免费（同款模型 $0，测试/个人首选）</option>
-                                <option value="s3-pro">s3-pro —— 付费，最新一代，延迟更低</option>
-                                <option value="s2.1-pro">s2.1-pro —— 上一代付费版</option>
-                                <option value="s2-pro">s2-pro —— 上一代，多说话人 / 自然语言控制</option>
-                                <option value="s1">s1 —— 旧版，(圆括号) 情绪标签</option>
-                            </select>
+                            <SettingsSelect label="鱼声模型" value={localFishModel} onChange={selectFishModel} options={[
+                                { value: 's3-pro-free', label: 's3-pro-free', description: '免费（同款模型 $0，测试/个人首选）' },
+                                { value: 's3-pro', label: 's3-pro', description: '付费，最新一代，延迟更低' },
+                                { value: 's2.1-pro', label: 's2.1-pro', description: '上一代付费版' },
+                                { value: 's2-pro', label: 's2-pro', description: '上一代，多说话人 / 自然语言控制' },
+                                { value: 's1', label: 's1', description: '旧版，(圆括号) 情绪标签' },
+                            ]} />
                             <p className={FIELD_HELP_CLASS}>
                                 {localFishModel.endsWith('-free')
                                     ? '免费版：和付费版同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
@@ -2879,15 +2880,8 @@ const Settings: React.FC = () => {
                             </p>
 
                             <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>ElevenLabs 模型</label>
-                            <select
-                                value={localElevenLabsModel}
-                                onChange={(e) => selectElevenLabsModel(e.target.value)}
-                                className={FIELD_CLASS}
-                            >
-                                {ELEVENLABS_MODEL_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>{option.label}</option>
-                                ))}
-                            </select>
+                            <SettingsSelect label="ElevenLabs 模型" value={localElevenLabsModel} onChange={selectElevenLabsModel}
+                                options={ELEVENLABS_MODEL_OPTIONS.map(option => { const [label, description] = option.label.split(' —— '); return { value: option.value, label, description }; })} />
                             <p className={FIELD_HELP_CLASS}>
                                 默认推荐 v4，音质与表现力优先；v4 Turbo 生成更快。两者都支持情绪、音效、节奏等 Audio Tags，内置语音指南随模型切换；已有自定义指南会保留。
                             </p>
@@ -2897,12 +2891,12 @@ const Settings: React.FC = () => {
                                 </p>
                             )}
 
-                            <div className="mt-3 border-t border-slate-100 pt-3">
-                                <button type="button" aria-expanded={elevenAdvancedOpen} onClick={() => setElevenAdvancedOpen(open => !open)} className="w-full flex items-center gap-1.5 text-left text-[11px] font-semibold text-slate-500 select-none">
+                            <div className="mt-3 border-t border-slate-100">
+                                <button type="button" aria-expanded={elevenAdvancedOpen} onClick={() => setElevenAdvancedOpen(open => !open)} className={`${COLLAPSE_ROW_CLASS} select-none`}>
                                     声音参数（高级）
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${elevenAdvancedOpen ? 'rotate-180' : ''}`}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                                    <CaretDown size={16} aria-hidden="true" className={`shrink-0 text-slate-400 transition-transform ${elevenAdvancedOpen ? 'rotate-180' : ''}`} />
                                 </button>
-                                {elevenAdvancedOpen && <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {elevenAdvancedOpen && <div className="pb-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     {([
                                         ['稳定度', localElevenLabsStability, setLocalElevenLabsStability],
                                         ['相似度', localElevenLabsSimilarityBoost, setLocalElevenLabsSimilarityBoost],
@@ -2930,63 +2924,62 @@ const Settings: React.FC = () => {
                                     </div>}
                                 </div>}
                             </div>
-                            <div className="mt-3">{renderVoicePrompt('elevenlabs', 'ElevenLabs 语音提示词', '聊天和电话使用 ElevenLabs 时的语音表演指南。内置模板随模型切换。',
+                            <div>{renderVoicePrompt('elevenlabs', 'ElevenLabs 语音提示词', '聊天和电话使用 ElevenLabs 时的语音表演指南。内置模板随模型切换。',
                                 localVoicePromptElevenLabs, setLocalVoicePromptElevenLabs, getElevenLabsVoiceActingGuide(localElevenLabsModel))}</div>
                         </div>
                     ),
                 }} />
 
-                {/* 通话语音转文字（你开口说话 → 转文字）三选一 —— 可与角色发声平台自由搭配，填了 Key 才能选对应平台 */}
-                <div className="group border-t border-slate-100 pt-4">
-                    <label className={FIELD_LABEL_CLASS}>语音转文字 · 通话麦克风</label>
-                    <p className="text-xs text-slate-500 mb-2.5 mx-1">
-                        先在上方对应平台的「配置」里填好 Key，再点选下方的识别平台。通话麦克风和角色发声可以各用一家。
+                {/* 通话语音转文字（你开口说话 → 转文字）—— 可与角色发声平台自由搭配，填了 Key 才能选对应平台。
+                    排法与上面的角色语音引擎一致：一行一家；豆包的 Key 单独填，所以只有它那行带「配置」。 */}
+                <div className="border-t border-slate-100 pt-4">
+                    <div data-stt-settings className={SECTION_HEADING_CLASS}>语音转文字 · 通话麦克风</div>
+                    <p className="mt-1 mb-1 text-xs leading-relaxed text-slate-500">
+                        MiniMax、鱼声、ElevenLabs 沿用上方同一平台的 Key，豆包在下面单独配置。通话麦克风和角色发声可以各用一家。
                     </p>
-                    <div data-stt-settings/><div data-doubao-stt className="mb-3">
-                        <DoubaoSpeechSettings form={doubaoSpeech} save={config => {
-                            const provider = config.apiKey ? 'doubao' : localSttProvider === 'doubao' ? 'browser' : localSttProvider;
-                            setLocalSttProvider(provider);
-                            commitOtherApisNow({ companionStt: config, sttProvider: provider });
-                            doubaoSpeech.reset();
-                            addToast(config.apiKey ? '已保存，电话和同行均使用豆包识别' : '已移除豆包语音 Key', 'success');
-                        }}/>
-                    </div>
-                    <div className="space-y-2">
+                    <div className="divide-y divide-slate-100">
                         {STT_PROVIDER_OPTIONS.map((opt) => {
                             const configured = isSttProviderConfigured(opt.id, draftSttLookupConfig);
-                            const resolvedCurrent = resolveSttProvider(draftSttLookupConfig);
-                            const active = resolvedCurrent === opt.id;
+                            const active = resolveSttProvider(draftSttLookupConfig) === opt.id;
+                            const isDoubao = opt.id === 'doubao';
                             return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => selectSttProvider(opt.id)}
-                                    className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all ${
-                                        active
-                                            ? 'border-primary bg-primary/5 shadow-sm'
-                                            : configured
-                                                ? 'border-slate-200 bg-white/70 active:bg-white'
-                                                : 'border-slate-200/60 bg-slate-100/60 opacity-65'
-                                    }`}
-                                >
-                                    <span className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${active ? 'border-primary' : 'border-slate-300'}`}>
-                                        {active && <span className="w-2 h-2 rounded-full bg-primary" />}
-                                    </span>
-                                    <span className="flex-1 min-w-0">
-                                        <span className={`text-sm font-semibold ${active ? 'text-primary-text' : configured ? 'text-slate-700' : 'text-slate-500'}`}>
-                                            {opt.label}
-                                        </span>
-                                        <span className="block text-[11px] text-slate-500 mt-0.5">
-                                            {configured ? opt.desc : `${opt.desc}（${opt.keyHint}）`}
-                                        </span>
-                                    </span>
-                                    {active ? (
-                                        <span className="text-xs font-bold text-primary-text shrink-0">使用中</span>
-                                    ) : !configured ? (
-                                        <span className="text-xs font-medium text-slate-500 shrink-0">未填 Key</span>
-                                    ) : null}
-                                </button>
+                                <div key={opt.id}>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            aria-pressed={active}
+                                            // 豆包还没填 Key 时，点这一行直接展开它的配置，不弹「请先填写」
+                                            onClick={() => isDoubao && !configured ? setDoubaoSttOpen(true) : selectSttProvider(opt.id)}
+                                            className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 py-2 text-left"
+                                        >
+                                            <ChoiceMark checked={active} />
+                                            <span className="min-w-0 flex-1">
+                                                <span className={`block text-sm font-semibold ${configured ? 'text-slate-800' : 'text-slate-400'}`}>{opt.label}</span>
+                                                <span className={`block text-xs leading-relaxed ${configured ? 'text-slate-500' : 'text-slate-400'}`}>{opt.desc}</span>
+                                            </span>
+                                            {!configured && !isDoubao && <span className="shrink-0 text-xs text-slate-400">未填 Key</span>}
+                                        </button>
+                                        {isDoubao && (
+                                            <button type="button" aria-label={`${doubaoSttOpen ? '收起' : '配置'} ${opt.label}`} aria-expanded={doubaoSttOpen}
+                                                onClick={() => setDoubaoSttOpen(open => !open)}
+                                                className="flex min-h-11 shrink-0 items-center gap-1 pl-2 text-xs font-medium text-slate-600">
+                                                {doubaoSttOpen ? '收起' : '配置'}
+                                                <CaretDown aria-hidden="true" size={13} className={doubaoSttOpen ? 'rotate-180' : ''} />
+                                            </button>
+                                        )}
+                                    </div>
+                                    {isDoubao && (
+                                        <div data-doubao-stt hidden={!doubaoSttOpen} className="pb-4 pl-[30px]">
+                                            {doubaoSttOpen && <DoubaoSpeechSettings form={doubaoSpeech} save={config => {
+                                                const provider = config.apiKey ? 'doubao' : localSttProvider === 'doubao' ? 'browser' : localSttProvider;
+                                                setLocalSttProvider(provider);
+                                                commitOtherApisNow({ companionStt: config, sttProvider: provider });
+                                                doubaoSpeech.reset();
+                                                addToast(config.apiKey ? '已保存，电话和同行均使用豆包识别' : '已移除豆包语音 Key', 'success');
+                                            }}/>}
+                                        </div>
+                                    )}
+                                </div>
                             );
                         })}
                     </div>
