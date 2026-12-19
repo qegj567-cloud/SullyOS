@@ -70,7 +70,12 @@ export function recordStudioAction(action:unknown,format?:unknown){
         trackEvent('桌宠隐藏五官说明',{动作:action==='help-open'?'展开':'收起'});
         return;
     }
-    const 来源=format==='svg'?'SVG':format==='bitmap'?'位图':format==='draw'?'手绘':null;
+    if(action==='pack-shared'||action==='pack-downloaded'||action==='pack-cancelled'||action==='pack-failed'){
+        if(action==='pack-failed')trackEvent('分享桌宠素材包',{结果:'失败',原因:'文件导出'});
+        else trackEvent('分享桌宠素材包',{结果:action==='pack-shared'?'已分享':action==='pack-downloaded'?'已下载':'已取消'});
+        return;
+    }
+    const 来源=format==='svg'?'SVG':format==='bitmap'?'位图':format==='draw'?'手绘':format==='pack'?'素材包':null;
     if(!来源)return;
     if(action==='success')trackEvent('导入桌宠自制素材',{来源,结果:'成功'});
     else if(action==='cancelled')trackEvent('导入桌宠自制素材',{来源,结果:'已取消',原因:'操作已变更'});

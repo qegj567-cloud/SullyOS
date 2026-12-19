@@ -348,11 +348,12 @@ try{
     const initial=await page.evaluate(()=>{
       const select=label=>[...document.querySelectorAll('#categories button')].find(b=>b.textContent===label).click();
       select('组合');select('前发');select('组合');
-      return [document.querySelectorAll('#styles button').length,document.querySelectorAll('#styles button > svg').length];
+      const styles='#styles button:not(.artwork-add-card)';
+      return [document.querySelectorAll(styles).length,document.querySelectorAll(styles+' > svg').length];
     });
-    assert.equal(initial[0],37);
+    assert.equal(initial[0],36);
     assert.ok(initial[1]>0 && initial[1]<initial[0]);
-    const lastStyle=page.locator('#styles > button').last();
+    const lastStyle=page.locator('#styles > button:not(.artwork-add-card)').last();
     const checkLast=async()=>{
       await lastStyle.scrollIntoViewIfNeeded();
       await lastStyle.locator('svg').waitFor({state:'visible'});
@@ -366,7 +367,7 @@ try{
     assert.equal(await lastStyle.getAttribute('aria-pressed'),'true');
     await click(page.locator('#sections').getByText('衣服'));
     await slot('looks');
-    const lastOutfit=page.locator('#figureLibrary .look-gallery button').last();
+    const lastOutfit=page.locator('#figureLibrary .look-gallery .outfit-preset').last();
     await lastOutfit.scrollIntoViewIfNeeded();
     await lastOutfit.locator('img[src]').waitFor({state:'attached'});
 

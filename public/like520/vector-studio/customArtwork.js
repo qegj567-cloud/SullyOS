@@ -1,7 +1,7 @@
 import {cropVector,isSvgFile,isVector,readVector,vectorFile} from './vectorArtwork.js';
 const partTypes={fronthair:'前发',earhair:'耳发',back1:'头顶',back2:'发尾',tuft:'呆毛',hairshine:'发丝高光',eyes:'整眼',mouth:'嘴巴',skin:'素体'};
 export const artworkTypes=Object.freeze(partTypes);
-const clothingTypes=['headwear','face','collar','bow','sleeve','coat','outer','bottom','sock','shoe','bag','back'];
+export const clothingTypes=['headwear','face','collar','bow','sleeve','coat','outer','bottom','sock','shoe','bag','back'];
 export const isArtworkPng=value=>typeof value==='string' && value.length<=2_000_000 && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(value);
 // Keep the existing media slots for legacy saves and text + media restores.
 export function readArtImage(value){
@@ -9,10 +9,10 @@ export function readArtImage(value){
   if(isArtworkPng(value))return value;
   throw Error('作品中有无法读取的自制贴图');
 }
-function validBounds(b){
+export function validBounds(b){
   return Array.isArray(b) && b.length===4 && b.every(v=>Number.isInteger(v) && v>=0 && v<=472) && b[2]>b[0] && b[3]>b[1];
 }
-function validMount(m){
+export function validMount(m){
   return Array.isArray(m) && m.length===6 && m.every(v=>Number.isFinite(v) && Math.abs(v)<100000);
 }
 // Work from the pointer-down matrix. Screen zoom and the head pose have
@@ -40,6 +40,20 @@ export function transformArtwork(art,action,start,point){
   const values=[next.a,next.b,next.c,next.d,next.e,next.f];
   return validMount(values) && Math.hypot(next.a,next.b)*(r-l)>=.01 && Math.hypot(next.c,next.d)*(b-t)>=.01?values:null;
 }
+// Metadata only. The artwork itself stays in the existing media slots.
+function setInfo(item){
+  if(typeof item.setId!=='string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(item.setId))return {};
+  const setName=typeof item.setName==='string'?item.setName.trim().slice(0,60):'';
+  if(!setName)return {};
+  const {setId,setIndex}=item;
+  return {setId,setName,...(Number.isInteger(setIndex) && setIndex>=0 && setIndex<16?{setIndex}:{})};
+}
+export function artworkLayers(shelf){
+  const item=shelf?.items[shelf.selected];
+  if(!item)return [];
+  if(!item.setId || !shelf.layered)return [item];
+  return shelf.items.filter(x=>x.setId===item.setId);
+}
 export function readArtwork(value){
   const result={};
   for(const key of Object.keys(artworkTypes)){
@@ -47,15 +61,17 @@ export function readArtwork(value){
     if(!Array.isArray(shelf.items))throw Error('作品中的自制素材目录无效');
     const items=shelf.items.map(item=>{
       if(!validBounds(item?.bounds) || !validMount(item.mount))throw Error('作品中有无法读取的自制贴图');
-      return {name:String(item.name || '自制贴图').slice(0,80),png:readArtImage(item.png),bounds:item.bounds,mount:item.mount};
+      return {name:String(item.name || '自制贴图').slice(0,80),png:readArtImage(item.png),bounds:item.bounds,mount:item.mount,...setInfo(item)};
     });
-    result[key]={items,selected:Number.isInteger(shelf.selected) && items[shelf.selected]?shelf.selected:null};
+    const selected=Number.isInteger(shelf.selected) && items[shelf.selected]?shelf.selected:null;
+    const layered=items[selected]?.setId && shelf.layered===true && ['fronthair','earhair','back1','back2','tuft'].includes(key);
+    result[key]={items,selected,...(layered?{layered:true}:{})};
   }
   return result;
 }
 export function readGarmentArt(meta){
   if(!meta || !clothingTypes.includes(meta.group) || !['original','01','02'].includes(meta.body) || !validBounds(meta.bounds) || !validMount(meta.mount))throw Error('作品中的自制衣服信息无效');
-  return {name:String(meta.name || '自制衣物').slice(0,80),group:meta.group,body:meta.body,bounds:meta.bounds,mount:meta.mount};
+  return {name:String(meta.name || '自制衣物').slice(0,80),group:meta.group,body:meta.body,bounds:meta.bounds,mount:meta.mount,...setInfo(meta)};
 }
 const catalogCache=new WeakMap();
 export function uploadedGarments(state){
@@ -65,11 +81,11 @@ export function uploadedGarments(state){
   const byId=new Map();
   for(const [key,edit] of Object.entries(edits)){
     if(!edit.garmentArt)continue;
-    const id=key.split(':')[0].split('-copy-')[0];
-    if(byId.has(id))continue;
+    const instanceId=key.split(':')[0],id=instanceId.split('-copy-')[0];
+    if(byId.has(id) && instanceId!==id)continue;
     const meta=edit.garmentArt,[l,t,r,b]=meta.bounds;
     const part={key:'whole',name:meta.name,color:'#ffffff',bounds:meta.bounds,rings:[[[l,t],[r,t],[r,b],[l,b]]],bends:[0,0,0,0]};
-    byId.set(id,{id,name:meta.name,png:edit.texture,slot:meta.group==='outer'?'coat':meta.group,shelf:meta.group==='sleeve'?'coat':meta.group,art:meta,parts:[part]});
+    byId.set(id,{id,instanceId,name:meta.name,png:edit.texture,slot:meta.group==='outer'?'coat':meta.group,shelf:meta.group==='sleeve'?'coat':meta.group,art:meta,parts:[part]});
   }
   const list=[...byId.values()];catalogCache.set(edits,list);return list;
 }

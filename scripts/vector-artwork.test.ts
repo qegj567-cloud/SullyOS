@@ -81,3 +81,39 @@ it.each([
   expect(() => cleanSvg(text)).toThrow();
   expect(() => readArtwork(shelf('data:image/svg+xml;base64,' + btoa(text)))).toThrow();
 });
+
+it('round-trips layered hair without exporting the wearer, shelf ids or unrelated layers',async()=>{
+  const {readArtwork,artworkLayers}=await load('customArtwork');
+  const {artworkPack,readArtworkPack,artworkCollections,wearArtHair,wearingArtHair,withoutArtItem}=await load('artworkSets');
+  const {svgData,cleanSvg}=await load('vectorArtwork');
+  const src=svgData(cleanSvg(svg('<circle cx="110" cy="70" r="6"/>')));
+  const id='7863523a-d937-4138-864b-3a28b9988a74';
+  const pieces=['fronthair','back1','fronthair'].map((key,i)=>({key,art:{
+    ...shelf(src).fronthair.items[0],setId:id,setName:'发型一',name:'分片'+i,setIndex:i,
+    mount:[1,0,0,1,i,0],private:'extra-data'
+  }}));
+  const before={selected:{back2:'old'},artwork:shelf(src),name:'private-name'};
+  const project=wearArtHair(before,id,pieces);
+  expect(before.artwork.fronthair.items).toHaveLength(1);
+  expect(project.selected.back2).toBeNull();
+  expect(wearingArtHair(project,id)).toBe(true);
+  const pack=artworkPack(artworkCollections(project,'hair')[0]);
+  const raw=await new Promise<string>((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=reject;r.readAsText(pack);
+  });
+  expect(raw).not.toContain(id);
+  expect(raw).not.toMatch(/private-name|extra-data/);
+  const file={size:pack.size,text:async()=>raw};
+  const parsed=await readArtworkPack(file);
+  expect(parsed.entries.map((e:any)=>e.art.name)).toEqual(['分片0','分片1','分片2']);
+  const saved=readArtwork(JSON.parse(JSON.stringify(project.artwork))).fronthair;
+  expect(artworkLayers(saved)).toHaveLength(2);
+  const deleted=withoutArtItem(saved,saved.selected);
+  expect(artworkLayers(deleted).map((a:any)=>a.name)).toEqual(['分片0']);
+  expect(artworkLayers(saved)).toHaveLength(2);
+  for(const patch of [{key:'cloth:coat'},{key:['fronthair']},{png:'https://invalid.example/'},{mount:[0,0,0,0,0,0]}]){
+    const changed=JSON.parse(raw);
+    Object.assign(changed.layers[1],patch);
+    await expect(readArtworkPack({...file,text:async()=>JSON.stringify(changed)})).rejects.toThrow();
+  }
+});

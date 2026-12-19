@@ -124,6 +124,13 @@ it('造型室组合仅统计套用范围，丢弃素材名、颜色、预设编�
 
 it('造型室按固定来源记录导入结果，丢弃文件名、角色和未知消息',()=>{
     vi.mocked(trackEvent).mockClear();
+    recordStudioAction('success','pack');
+    recordStudioAction('read','pack');
+    recordStudioAction('pack-shared','私人图层');
+    recordStudioAction('pack-downloaded','角色名');
+    recordStudioAction('pack-cancelled');
+    recordStudioAction('pack-failed');
+    recordStudioAction('pack-private');
     recordStudioAction('success','svg');
     recordStudioAction('read','bitmap');
     recordStudioAction('apply','draw');
@@ -138,6 +145,12 @@ it('造型室按固定来源记录导入结果，丢弃文件名、角色和未�
     recordStudioAction('用户内容','svg');
     recordStudioAction({action:'hide'});
     expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['导入桌宠自制素材',{来源:'素材包',结果:'成功'}],
+        ['导入桌宠自制素材',{来源:'素材包',结果:'失败',原因:'素材读取'}],
+        ['分享桌宠素材包',{结果:'已分享'}],
+        ['分享桌宠素材包',{结果:'已下载'}],
+        ['分享桌宠素材包',{结果:'已取消'}],
+        ['分享桌宠素材包',{结果:'失败',原因:'文件导出'}],
         ['导入桌宠自制素材',{来源:'SVG',结果:'成功'}],
         ['导入桌宠自制素材',{来源:'位图',结果:'失败',原因:'素材读取'}],
         ['导入桌宠自制素材',{来源:'手绘',结果:'失败',原因:'穿戴'}],

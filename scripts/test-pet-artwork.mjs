@@ -193,6 +193,146 @@ try{
     const {figure}=await save();
     assert.ok(!Object.values(figure.edits).some(edit=>edit.garmentArt));
     assert.ok(!figure.clothes.headwear);
+
+    // Add a whole outfit from the gallery, including two images that share
+    // the coat slot. Applying the batch must create exactly one undo step.
+    const slot=key=>tap('[data-clothing-slot="'+key+'"]');
+    const add='#figureLibrary .wardrobe-gallery .artwork-add-card';
+    const look='#figureLibrary [data-import-set]';
+    await slot('looks');
+    await tap(add);
+    assert.equal(await at('[data-artwork-kind=clothes]').getAttribute('aria-pressed'),'true');
+    await at('#artworkSetName').fill('星光');
+    await at('#artworkSetFiles').setInputFiles(['外套','上装','下装'].map((name,i)=>({
+      name:name+'.svg',mimeType:'image/svg+xml',
+      buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 472 472"><path fill="skyblue" d="M175 '+(280+i*25)+'h110v36h-110Z"/></svg>')
+    })));
+    await at('#artworkSetApply:enabled').waitFor();
+    assert.deepEqual(await at('#artworkLayers select').evaluateAll(nodes=>nodes.map(n=>n.value)),['cloth:outer','cloth:coat','cloth:bottom']);
+    await tap('#artworkSetApply');
+    await at(look+'[aria-pressed=true] .import-badge').waitFor();
+    await click('#undo');
+    assert.equal(await at(look).count(),0);
+    await click('#redo');
+    await at(look+' img[src]').evaluate(image=>image.decode());
+    for(const key of ['coat','outer','bottom']){
+      await slot(key);
+      const badge=at('#figureLibrary [data-garment][aria-pressed=true] .import-badge');
+      await badge.waitFor();
+      assert.ok(await badge.evaluate(node=>{
+        const parent=node.parentElement,box=parent.getBoundingClientRect(),tag=node.getBoundingClientRect();
+        return Math.abs(box.right-tag.right)<7 && Math.abs(box.bottom-tag.bottom)<7 &&
+          parent.querySelector('.worn-mark').getBoundingClientRect().bottom<=tag.top;
+      }));
+      await tap(add);
+      assert.equal(await at('#artworkType').inputValue(),'cloth:'+key);
+      await tap('#artworkDialog form button');
+    }
+    await slot('looks');
+    await tap('#figureLibrary .clear-all-clothes');
+    await tap('[data-look-filter=imports]');
+    await tap(look);
+    const imported=await save();
+    assert.equal(imported.figure.clothes.coat.length,2);
+    assert.ok(imported.figure.clothes.bottom.startsWith('cloth-9'));
+    const jacket=imported.figure.clothes.coat[1];
+    const texture=await page.evaluate(async()=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=472;
+      canvas.getContext('2d').fillRect(175,280,110,36);
+      const {partImage}=await import('./partImages.js');
+      return partImage(await new Promise(resolve=>canvas.toBlob(resolve)));
+    });
+    Object.assign(imported.figure.edits[jacket+':whole'],{x:12,y:-6,angle:17,width:118,height:94,flipX:true,texture});
+    await at('#open').setInputFiles({name:'outfit.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.deepEqual((await save()).figure.clothes,imported.figure.clothes);
+
+    // Sharing exports only the chosen layers. A fresh project should receive
+    // new IDs but keep each image's adjusted position, scale and rotation.
+    const matrix=id=>at('#stage [data-figure-part="'+id+':whole"]').evaluate(g=>{
+      const {a,b,c,d,e,f}=g.transform.baseVal.consolidate().matrix;
+      return [a,b,c,d,e,f];
+    });
+    const placement=await matrix(jacket);
+    await click('#openArtwork');
+    await tap('#artworkPacks summary');
+    async function share(label){
+      const result=page.waitForEvent('download');
+      await tap('#artworkPackList button[aria-label="'+label+'"]');
+      return readFile(await (await result).path());
+    }
+    const pack=await share('分享整套衣服「星光」'),singlePack=await share('分享外套「外套」');
+    const savedLayers=JSON.parse(pack).layers;
+    assert.deepEqual(savedLayers.map(l=>l.key),['cloth:outer','cloth:coat','cloth:bottom']);
+    assert.deepEqual(savedLayers[0],JSON.parse(singlePack).layers[0]);
+    assert.ok(!pack.includes(jacket));
+    await page.goto(origin+'/like520/vector-studio/index.html?body=01#clothes');
+    await at('header:not([inert])').waitFor({timeout:30000,state:'attached'});
+    if(mobile)await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
+    await slot('looks');assert.equal(await at(look).count(),0);
+    await tap(add);
+    await at('#artworkPackFile').setInputFiles({name:'pack.json',mimeType:'application/json',buffer:pack});
+    await at(look+'[aria-pressed=true]').waitFor();
+    const restored=(await save()).figure;
+    assert.equal(restored.clothes.coat.length,2);
+    const restoredJacket=restored.clothes.coat[1];
+    assert.notEqual(restoredJacket,jacket);
+    assert.equal(restored.edits[restoredJacket+':whole'].texture,texture);
+    const actual=await matrix(restoredJacket);
+    assert.ok(placement.every((value,i)=>Math.abs(value-actual[i])<.001));
+    // A recipient only needs the downloaded file. Test two different front
+    // pieces with one crown, including restore, swapping, and failed imports.
+    async function blank(){
+      await page.goto(origin+'/like520/vector-studio/index.html?body=01&fixture=artwork#hairstyles');
+      await at('header:not([inert])').waitFor({timeout:30000,state:'attached'});
+      if(mobile)await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
+    }
+    await blank();
+    const hairCard='#styles [data-import-set]',front='#stage [data-artwork="fronthair"] > image';
+    await tap('#styles .artwork-add-card');
+    assert.equal(await at('[data-artwork-kind=hair]').getAttribute('aria-pressed'),'true');
+    await at('#artworkSetName').fill('小星星');
+    await at('#artworkSetFiles').setInputFiles(['前发左','头顶','前发右'].map((name,i)=>({
+      name:name+'.svg',mimeType:'image/svg+xml',
+      buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 472 472"><circle cx="'+(148+80*i)+'" cy="'+(i===1?115:190)+'" r="26" fill="#8ac"/></svg>')
+    })));
+    await at('#artworkSetApply:enabled').waitFor();
+    assert.deepEqual(await at('#artworkLayers select').evaluateAll(nodes=>nodes.map(n=>n.value)),['fronthair','back1','fronthair']);
+    await tap('#artworkSetApply');
+    await at(hairCard+'[aria-pressed=true] .import-badge').waitFor();
+    assert.equal(await at(front).count(),2);
+    assert.equal(await at('#stage [data-artwork="back1"] > image').count(),1);
+    await click('#undo');assert.equal(await at(front).count(),0);
+    await click('#redo');assert.equal(await at(front).count(),2);
+    const full=await save();
+    await click('#openArtwork');
+    await tap('#artworkPacks summary');
+    const hairPack=await share('分享整套发型「小星星」');
+    assert.deepEqual(JSON.parse(hairPack).layers.map(x=>x.key),['fronthair','back1','fronthair']);
+    assert.ok(!hairPack.includes(full.artwork.fronthair.items[0].setId));
+    await at('#artworkDialog form button').evaluate(el=>el.click());
+    await page.reload();await at('header:not([inert])').waitFor({state:'attached'});
+    if(mobile)await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
+    await click('#openArtwork');
+    const install=buffer=>at('#artworkPackFile').setInputFiles({name:'abc.json',mimeType:'application/json',buffer});
+    const bad=JSON.parse(hairPack);bad.layers[2].png='https://invalid.example/image.png';
+    await install(Buffer.from(JSON.stringify(bad)));
+    await at('#artworkPackStatus').filter({hasText:'无法读取'}).waitFor();
+    assert.equal(await at(front).count(),0);
+    await install(hairPack);await at('#artworkDialog').waitFor({state:'hidden'});
+    assert.equal(await at(front).count(),2);
+    const reopened=await save();
+    assert.notEqual(reopened.artwork.fronthair.items[0].setId,full.artwork.fronthair.items[0].setId);
+    assert.deepEqual(reopened.artwork.fronthair.items.map(x=>x.mount),full.artwork.fronthair.items.map(x=>x.mount));
+    await at('#open').setInputFiles({name:'work.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(reopened))});
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    assert.equal(await at(front).count(),2);
+    const tab=name=>at('#categories button').getByText(name,{exact:true}).evaluate(node=>node.click());
+    await tab('前发');
+    assert.equal(await at('#styles .artwork-choice .import-badge').count(),2);
+    await tap('#styles [data-import-index="0"]');assert.equal(await at(front).count(),1);
+    await tab('组合');await tap(hairCard);assert.equal(await at(front).count(),2);
+    await tab('头顶');assert.equal(await at('#styles .artwork-choice .import-badge').count(),1);
     assert.deepEqual(errors,[]);
     console.log(mobile?'touch passed':'mouse passed');
     await page.close();

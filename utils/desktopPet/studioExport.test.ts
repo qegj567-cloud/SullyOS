@@ -41,11 +41,13 @@ it('checks file kind, content type and extension before sharing and supports leg
     await expect(exportStudioFile('__proto__',json,'unknown.json')).rejects.toThrow();
     expect(share).not.toHaveBeenCalled();
     expect(await exportStudioFile('closet',json,'../outside.json')).toBe('downloaded');
+    await expect(exportStudioFile('artwork',png,'伪装.json')).rejects.toThrow();
+    await expect(exportStudioFile('artwork',json,'素材包-海风.json')).resolves.toBe('downloaded');
     const drawing=new Blob(['<svg/>'],{type:'image/svg+xml;charset=utf-8'});
     await exportStudioFile('drawing',drawing,'unsafe.html');
     for(const type of ['vector_pet_bundle','vector_pet_style']){
         await shareStudioFile(new MessageEvent('message',{data:{type,blob:json}}),report);
     }
-    expect(share.mock.calls.map(([options])=>options.fileName)).toEqual(['衣柜收藏.json','手绘素材.svg','造型和衣柜.json','单件款式.json']);
+    expect(share.mock.calls.map(([options])=>options.fileName)).toEqual(['衣柜收藏.json','素材包-海风.json','手绘素材.svg','造型和衣柜.json','单件款式.json']);
     expect(action).not.toHaveBeenCalled();
 });
