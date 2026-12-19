@@ -7,6 +7,7 @@ import {clampSurfaceGap,maxSurfaceGap,mirrorBodySurface,nearestBodySurface} from
 import {splitDrawnEdge} from './drawnEdge.js';
 import {svg} from './geometry.js';
 import {uploadedGarments} from './customArtwork.js';
+import {artworkOutfits,stageArtworkSet} from './artworkOutfits.js';
 import {removeTrim} from './trimOperations.js';
 import {trimEditor} from './trimEditor.js';
 import {addNudges,tonesFor} from './mobileWorkbench.js';
@@ -48,7 +49,7 @@ const accessoryGroups=new Map([
 ].flatMap(([key,ids])=>ids.map(id=>['cloth-'+id,key])));
 const accessoryType=item=>item.art?'custom':accessoryGroups.get(item.id) || (item.slot==='back'?'garments':'ornaments');
 
-export function figureEditor({data,closetHost,requestClosetDeletion,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab}){
+export function figureEditor({data,closetHost,requestClosetDeletion,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab,openArtwork}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -398,10 +399,32 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     thumbnails.prepare(card,()=>placeholder.replaceWith(draw()));
     thumbnails.watch(card,false);
   }
+  function addCard(destination,label){
+    const card=button('+ 添加',()=>openArtwork(destination));
+    card.className='artwork-add-card';card.setAttribute('aria-label','添加'+label);
+    card.setAttribute('aria-haspopup','dialog');
+    return card;
+  }
+  function markImport(card){
+    const badge=document.createElement('span');badge.className='import-badge';badge.textContent='导入';
+    card.append(badge);
+  }
   function presetCard(outfit,look,pressed,body,apply,defer=false){
     const card=button(outfit.name,apply,pressed);
     card.setAttribute('aria-label','套用'+outfit.name);card.className='outfit-preset';
     const specialBody=get().specialBody;
+    if(outfit.setId){
+      card.dataset.importSet=outfit.setId;markImport(card);
+      // Uploads can be edited, removed or share a name. Never retain their
+      // images in the built-in preview cache, or copy the full catalog.
+      const preview=()=>{
+        const {edits,trims}=get(),members=new Set(Object.values(look.clothes).flat());
+        const attached=trims?.filter(t=>members.has(t.host.split(':')[0]));
+        return wardrobeThumbnail(data,{clothes:look.clothes,edits,trims:attached,specialBody},body);
+      };
+      if(!pressed)deferPreview(card,preview);else card.prepend(preview());
+      return card;
+    }
     const key='outfit-'+body+'-'+Boolean(specialBody)+'-'+outfit.name;
     if(look.clothes.coat===bodysuit.id)card.classList.add('basewear-card');
     const preview=()=>{
@@ -414,14 +437,17 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
   }
   // One undo step per look, including any slots that the new look replaces.
   const leadGarment=clothes=>wornStyles(clothes.coat).findLast(id=>id!=='cloth-176') || wornStyles(clothes.coat)[0] || wornStyles(clothes.bottom).at(-1);
+  function applyLook(outfit,state){
+    const look=outfit.setId?garmentSnapshot(state,outfit.clothes):outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
+    const result=wearGarments(state,look,'outfit');
+    const lead=leadGarment(visibleClothes(state,look.clothes)) || result.id;
+    wornLooks.set(result.figure.clothes,outfit);
+    browseGroup='looks';paintWhole=true;set(result.figure);pick(lead,false,true);worePart();
+    if(lead===bodysuit.id)openAdjust();
+  }
   function wearLook(outfit,message){
-    const look=outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
     try{
-      const result=wearGarments(get(),look,'outfit');
-      const lead=leadGarment(visibleClothes(get(),look.clothes)) || result.id;
-      wornLooks.set(result.figure.clothes,outfit);
-      browseGroup='looks';paintWhole=true;set(result.figure);pick(lead,false,true);worePart();
-      if(lead===bodysuit.id)openAdjust();
+      applyLook(outfit,get());
       report(message || '已换上「'+outfit.name+'」');
     }catch(error){report(error.message);}
   }
@@ -507,9 +533,10 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       control.prepend(icon);actions.append(control);
     }
     clearAll.setAttribute('aria-label','全部取下');
-    const looks=data.outfits.filter(o=>!o.source && outfitFitsBody(data,(o.figure || o).clothes,body));
-    const matches=(look,key)=>look.collection===key || lookTag(look)===key;
-    const tags=[['atelier','新款'],['menswear','男装'],...lookTags].filter(([key])=>looks.some(o=>matches(o,key)));
+    const imported=artworkOutfits(get());
+    const looks=imported.concat(data.outfits.filter(o=>!o.source && outfitFitsBody(data,(o.figure || o).clothes,body)));
+    const matches=(look,key)=>look.setId?key==='imports':look.collection===key || lookTag(look)===key;
+    const tags=[['imports','导入'],['atelier','新款'],['menswear','男装'],...lookTags].filter(([key])=>looks.some(o=>matches(o,key)));
     if(lookFilter!=='all' && !tags.some(([key])=>key===lookFilter))lookFilter='all';
     const filters=document.createElement('nav');filters.className='look-filters';filters.setAttribute('aria-label','穿搭风格');
     for(const [key,label] of [['all','全部'],...tags]){
@@ -518,18 +545,19 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     }
     const clothes=get().clothes,worn=lookSignature(clothes);
     appliedLook=wornLooks.get(clothes) || appliedLook;
+    if(appliedLook?.setId)appliedLook=imported.find(o=>o.setId===appliedLook.setId);
     const applied=appliedLook?.figure || appliedLook;
     const current=applied && lookSignature(outfitClothes(clothes,applied.clothes))===worn
-      ? appliedLook:looks.find(o=>lookSignature((o.figure || o).clothes)===worn);
+      ? appliedLook:looks.find(o=>lookSignature(o.setId?outfitClothes(clothes,o.clothes):(o.figure || o).clothes)===worn);
     const look=current?.figure || current;
-    if(look)outfitColors=lookPalette(look,parts(),leadGarment(look.clothes));
+    if(look && !current.setId)outfitColors=lookPalette(look,parts(),leadGarment(look.clothes));
     const gallery=document.createElement('div');gallery.className='wardrobe-gallery outfit-gallery look-gallery';gallery.setAttribute('aria-label','整套穿搭款式');
     for(const o of looks.filter(o=>lookFilter==='all' || matches(o,lookFilter))){
       gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=1));
     }
     const hint=document.createElement('p');hint.className='looks-hint';
-    hint.textContent=get().specialBody?'特殊身体只试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':'选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
-    gallery.prepend(actions);
+    hint.textContent=get().specialBody?'特殊身体只试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':current?.setId?'导入的图片保留原色。到对应部位可以单独试穿和微调。':'选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
+    gallery.prepend(actions,addCard('clothes-set','整套穿搭'));
     library.append(filters,gallery,hint);
     return library;
   }
@@ -550,7 +578,7 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     const library=document.createElement('section');library.className='wardrobe-library';library.setAttribute('aria-label','衣服款式库');
     const heading=document.createElement('div');heading.className='wardrobe-heading';
     if(hiddenSlot(browseGroup) || browseGroup==='legwear' && get().body==='original')browseGroup='looks';
-    const body=get().body,items=[...legwearItems,...basewearItems,...data.clothes,...uploadedGarments(get())].filter(g=>fitsBody(g,body));
+    const body=get().body;
     const groupKey=currentGroup();
     if(groupKey==='legwear')navigation.append(bodyRail());
     else{navigation.append(categoryRail());showClosetActions();}
@@ -618,6 +646,7 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     actions.append(copy,paste);
     const grid=document.createElement('div');grid.className='wardrobe-gallery';grid.setAttribute('aria-label',title.textContent+'款式');
     if(groupKey==='legwear')grid.classList.add('legwear-gallery');
+    else (wardrobeView==='sets'?outfitShelf:grid).prepend(addCard('cloth:'+groupKey,categoryName));
     const choose=garment=>{
       const clothes={...get().clothes};
       const slot=garment?.slot || activeSlot;
@@ -669,7 +698,8 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     if(!worn.length)none.setAttribute('aria-pressed','true');
     const labels=accessoryTypes[groupKey];
     const choices=[['items',labels?'全部':'单品']];
-    const groupItems=items.filter(c=>garmentShelf(c)===groupKey);
+    const groupItems=[...uploadedGarments(get())].reverse().concat(legwearItems,basewearItems,data.clothes)
+      .filter(c=>garmentShelf(c)===groupKey && fitsBody(c,body));
     if(labels){
       const types=new Set(groupItems.map(accessoryType));
       if(!types.has(accessoryFilter[groupKey]))accessoryFilter[groupKey]='items';
@@ -678,13 +708,14 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     if(categorySets.length)choices.push(['sets','组合']);
     const shelfItems=wardrobeView!=='items'?[]:labels && accessoryFilter[groupKey]!=='items'
       ?groupItems.filter(c=>accessoryType(c)===accessoryFilter[groupKey]):groupItems;
-    if(groupKey==='coat')shelfItems.sort((a,b)=>(a.slot==='sleeve')-(b.slot==='sleeve'));
+    if(groupKey==='coat')shelfItems.sort((a,b)=>Boolean(b.art)-Boolean(a.art) || (a.slot==='sleeve')-(b.slot==='sleeve'));
     for(const garment of shelfItems){
       const current=garmentTemplate(data,activeId)===garment,count=worn.filter(id=>garmentTemplate(data,id)===garment).length;
       const choice=button(garment.name,()=>{
         choose(garment);
         if(garment.cut || garment.slot==='legwear')openAdjust();
       },current);
+      if(garment.art)markImport(choice);
       if(garment.cut)choice.classList.add('basewear-card');
       if(count){
         const mark=document.createElement('small');mark.className='worn-mark';mark.textContent=count>1?count+' 件':!current?'已叠穿':worn.length>1?'正在编辑':'当前穿着';choice.append(mark);
@@ -692,8 +723,9 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
       const fittedImage=fittedThumbnail(garment);
       const key=fittedImage?garment.id+'-'+body:garment.id;
-      const measured=Boolean(fittedImage || garment.bodyFamily==='original');
-      if(!current && !garment.art && grid.childElementCount>=(measured?1:4) && !previews.has(key)){
+      const measured=Boolean(garment.art || fittedImage || garment.bodyFamily==='original');
+      const preceding=grid.childElementCount-(groupKey==='legwear'?0:1);
+      if(!current && preceding>=(measured?1:4) && !previews.has(key)){
         deferPreview(choice,()=>garmentPreview(garment),measured);
       }else choice.prepend(garmentPreview(garment));
       grid.append(choice);
@@ -1426,12 +1458,24 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     const state=get(),slot=meta.group==='outer'?'coat':meta.group,group=meta.group==='sleeve'?'coat':meta.group;
     const existing=wornStyles(state.clothes[slot]),active=part()?.garment;
     const replace=existing.includes(active) && groupFor(active)===group?active:existing.findLast(key=>groupFor(key)===group);
-    const worn=existing.filter(key=>layering || key!==replace).concat(id);
+    // The coat slot contains both shirts and outerwear. Replacing a shirt
+    // must keep its place beneath any jacket already layered over it.
+    const worn=[...existing];
+    if(!layering && replace)worn[worn.indexOf(replace)]=id;
+    else{
+      const jacket=!layering && slot==='coat' && group==='coat'?worn.findIndex(key=>groupFor(key)==='outer'):-1;
+      worn.splice(jacket<0?worn.length:jacket,0,id);
+    }
     const clothes={...state.clothes,[slot]:worn.length===1?id:worn};
     const next=withWornClothes({...state,edits:{...state.edits,[id+':whole']:{garmentArt:meta,texture}}},clothes);
     set(next);browseGroup=group;wardrobeSlot=slot;wardrobeView='items';
     editing=editingModes.clothes=false;
     select(id+':whole');worePart();
+  }
+  function addArtworkSet(entries){
+    const {figure,outfit}=stageArtworkSet(get(),entries);
+    lookFilter='all';wardrobeView=preferredView='items';editing=editingModes.clothes=false;shelf.scrollTop=0;
+    applyLook(outfit,figure);
   }
   function selectWhole(){
     paintWhole=true;
@@ -1471,5 +1515,5 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
   // Only the active editor shares its current fit with the scene. The
   // original body's attachment points also depend on separate skin edits.
   const fittedParts=state=>active() && state===get() && state.body!=='original'?fitted().all:null;
-  return {fittedParts,hasClothes:()=>parts().length>0,hasSelection:()=>Boolean(part()),stopPreviews:thumbnails.reset,addArtwork,artGroup:()=>currentGroup()==='legwear'?'sock':currentGroup()==='looks'?'coat':currentGroup(),deleteLayer,openWardrobe,bodyPicker,setBodyPicker:value=>{bodySection=value;},isLegwear:()=>currentGroup()==='legwear',paintPieces,show,decorate,cancel,clearEdge,dragging:()=>Boolean(drag),selected:()=>part()?.id || selections[mode()]};
+  return {fittedParts,hasClothes:()=>parts().length>0,hasSelection:()=>Boolean(part()),stopPreviews:thumbnails.reset,addArtwork,addArtworkSet,artGroup:()=>currentGroup()==='legwear'?'sock':currentGroup()==='looks'?'coat':currentGroup(),deleteLayer,openWardrobe,bodyPicker,setBodyPicker:value=>{bodySection=value;},isLegwear:()=>currentGroup()==='legwear',paintPieces,show,decorate,cancel,clearEdge,dragging:()=>Boolean(drag),selected:()=>part()?.id || selections[mode()]};
 }

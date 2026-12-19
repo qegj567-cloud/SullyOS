@@ -1,3 +1,4 @@
+import {artworkLayers} from './customArtwork.js';
 import {noseStyles} from './drawnFinishes.js';
 import {defaultInk,defaultNose,svg,drawPiece,repaintHairPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
 import {drawEyes,eyePart,eyelidColor,throughLid} from './eyes.js';
@@ -201,10 +202,10 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const [x,y,r,b]=art.bounds;
     return svg('image',{x,y,width:r-x,height:b-y,href:art.png,transform:new DOMMatrix(art.mount).toString()});
   }
-  function applyUploadedHairLight(layer,art,cat){
+  function applyUploadedHairLight(layer,images,cat){
     if(!project.hairHighlights)return;
     const id='uploaded-hair-mask-'+cat,mask=svg('mask',{id,maskUnits:'userSpaceOnUse',x:-472,y:-472,width:1416,height:1416,style:'mask-type:alpha'});
-    mask.append(artImage(art));
+    for(const image of images)mask.append(image.cloneNode(false));
     const style=project.hairShineStyle;
     const highlight=style==='custom'?svg('use',{href:'#studio-custom-hair-light'}):svg('path',{d:(hairLightStyles[style] || hairLightStyles.band).path,...hairLightPaint(project)});
     highlight.setAttribute('mask','url(#'+id+')');highlight.setAttribute('data-hair-shine','');layer.append(mask,highlight);
@@ -267,8 +268,13 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       if(art){
         const layer=svg('g',{'data-artwork':cat,'data-category':cat});
         if(cat==='skin'){layer.dataset.figure='body';layer.dataset.piece='body';}
-        layer.append(artImage(art));
-        if(isHair(cat))applyUploadedHairLight(layer,art,cat);
+        const images=artworkLayers(project.artwork[cat]).map(item=>{
+          const image=artImage(item);
+          if(item===art)image.dataset.artTarget='';
+          return image;
+        });
+        layer.append(...images);
+        if(isHair(cat))applyUploadedHairLight(layer,images,cat);
         content.append(layer);continue;
       }
       if (cat === 'mouth') {

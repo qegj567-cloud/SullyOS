@@ -18,6 +18,7 @@ const studioExports={
     drawing:['手绘素材','image/svg+xml','svg'],
     svg:['分片造型','image/svg+xml','svg'],
     project:['分片造型','application/json','json'],
+    artwork:['素材包','application/json','json'],
     closet:['衣柜收藏','application/json','json'],
     bundle:['造型和衣柜','application/json','json'],
     style:['单件款式','application/json','json'],
@@ -39,7 +40,7 @@ export async function shareStudioFile(event:MessageEvent,report:(text:string)=>v
     port?.postMessage('accepted');
     try{
         if(!(blob instanceof Blob)||!blob.size||blob.type.split(';')[0]!==mime)throw Error();
-        if((kind==='bundle'||kind==='style')&&blob.size>16*1024*1024)throw Error();
+        if((kind==='bundle'||kind==='style'||kind==='artwork')&&blob.size>16*1024*1024)throw Error();
         const result=await shareOrDownloadBlob({blob,fileName:safeName?fileName:title+'.'+extension,nativeChunked:true});
         port?.postMessage(result);
         if(result==='cancelled')report('已取消分享');
