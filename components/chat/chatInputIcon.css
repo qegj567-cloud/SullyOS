@@ -1,0 +1,16 @@
+/* 部分内核会忽略 SVG 宽高属性中的计算式，让图标撑满按钮。
+ * 用 em 跟随图标字号，旧白框的缩放变量失效时也不会退回自动宽高。
+ * 保持零优先级，让作者能独立调整麦克风。 */
+:where(.sully-chat-voice-button > svg) {
+    width: 1em;
+    height: 1em;
+    font-size: 1.5rem;
+    color: var(--halo-input-icon, var(--halo-ink, currentColor));
+    translate: var(--halo-mic-shift, none);
+}
+
+@supports (width: 1cqw) {
+    :where(.sully-chat-voice-button > svg) {
+        font-size: min(1.5rem, 32 * var(--halo-u, 1px));
+    }
+}

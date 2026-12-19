@@ -18,7 +18,10 @@ it.each([
  const preset={format:'sullyos-chat-decoration',version:1,name:'test',parts:{css:''}};
  for(const scene of CHAT_PREVIEW_SCENES){
   const root=document.createElement('div');
-  root.innerHTML=renderChatDecorationSample(preset,scene.id).markup;
+  const {markup,css}=renderChatDecorationSample(preset,scene.id);
+  root.innerHTML=markup;
+  expect(css).toMatch(/:where\(\.sully-chat-voice-button\s*>\s*svg\)/);
+  expect(root.querySelector('.sully-chat-voice-button > svg[width="24"][height="24"]')).not.toBeNull();
   expect(root.querySelector('.sully-chat-voice-button')?.getAttribute('aria-label')).toBe('语音输入');
   expect(root.querySelector('.sully-chat-input-wrap > .sully-chat-emoji-button:last-child')).not.toBeNull();
   expect(root.querySelector('dialog')).toBeNull();
