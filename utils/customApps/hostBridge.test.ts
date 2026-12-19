@@ -185,6 +185,20 @@ describe('createHostBridge', () => {
     expect(onStopped.mock.calls).toEqual([['node-limit'], ['unresponsive']]);
     expect(onLog.mock.calls).toEqual([[{ level: 'warn', text: '小明的 App 报错了' }]]);
   });
+
+  it('菜单入口的两种消息转给回调，present 不是布尔值的丢掉', async () => {
+    channel = new MessageChannel();
+    const onMenu = vi.fn();
+    const onMenuAnchor = vi.fn();
+    bridge = createHostBridge({ port: channel.port1, workerSource: 'SRC', host: { call: vi.fn() }, ...callbacks(), onMenu, onMenuAnchor });
+    send({ t: 'menu-anchor', present: 'yes' });
+    send({ t: 'menu-anchor', present: true });
+    send({ t: 'menu' });
+    send({ t: 'menu-anchor', present: false });
+    await settle();
+    expect(onMenu).toHaveBeenCalledTimes(1);
+    expect(onMenuAnchor.mock.calls).toEqual([[true], [false]]);
+  });
 });
 
 describe('startCustomAppSession', () => {

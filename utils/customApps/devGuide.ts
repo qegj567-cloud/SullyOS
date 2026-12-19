@@ -592,7 +592,8 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 样式由真实的浏览器渲染：flex、grid、渐变、阴影、transition、animation、emoji 都能用。
 - 样式写在 <style> 里（放进 body 的 innerHTML，或 append 到 document.head），也可以用 style 属性和 el.style。宿主默认给了 box-sizing: border-box、body 无外边距和系统字体。
 - 样式里的外链都加载不了：@import、url(https://…)、网络字体无效。自定义字体写 @font-face { src: url(data:font/woff2;base64,…) }。
-- 运行页顶部有宿主的标题栏，带关闭按钮和菜单，App 不用画返回或关闭键。用户可以切到全屏：标题栏收起，右上角留一颗宿主的「⋯」按钮，约占 48×48px，那里别放你自己的东西；也不用画「退出全屏」。状态栏和刘海的安全区由宿主处理。
+- 运行页顶部有宿主的标题栏（关闭和菜单），App 不用画返回或关闭键。全屏时标题栏收起，右上角留一颗宿主的「⋯」按钮，约 48×48px，那里别放东西，也不用画「退出全屏」。状态栏和刘海的安全区由宿主处理。
+- 给元素加 data-sully-menu 属性（如 <button data-sully-menu>⋯</button>），点它弹出宿主菜单。过审的 App 页面上有它时，全屏的系统按钮收起，右上角归你；它须在每个页面都点得到，审核会查。
 - 用户输入或模型生成的文字一律用 textContent 放进页面，不要拼进 innerHTML。
 - 没有密码框；不要引导用户在 App 里填密码或 API Key。
 

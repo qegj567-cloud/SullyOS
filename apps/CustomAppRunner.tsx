@@ -59,6 +59,8 @@ const CustomAppRunner: React.FC = () => {
   const [stopReason, setStopReason] = useState<CustomAppStopReason | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
+  // App 的页面上现在有没有它自己画的菜单入口（docs/custom-apps.md「运行页」）
+  const [menuAnchor, setMenuAnchor] = useState(false);
   // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
   const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
   // iOS 包：没过审或核对不了、或者带敏感标签，不启动（docs/ios-package.md）；记着原因选提示
@@ -128,6 +130,7 @@ const CustomAppRunner: React.FC = () => {
   const restart = () => {
     setStopReason(null);
     setPanel(null);
+    setMenuAnchor(false);
     setRunKey((key) => key + 1);
   };
 
@@ -185,6 +188,9 @@ const CustomAppRunner: React.FC = () => {
 
   const name = app.manifest.name;
   const unreviewed = app.source === 'file';
+  // 过审的 App 页面上有自己的菜单入口时，全屏的系统按钮让出右上角。入口是否在每个页面都点得到由审核把关；
+  // 没审过的 App 一律保留系统按钮
+  const appOwnsMenu = !unreviewed && menuAnchor && !stopReason;
   const toggleFullscreen = () => {
     const next = !fullscreen;
     setFullscreen(next);
@@ -231,6 +237,8 @@ const CustomAppRunner: React.FC = () => {
           onStopped={handleStopped}
           onRequiredDenied={closeApp}
           onLog={handleLog}
+          onMenu={() => setPanel('menu')}
+          onMenuAnchor={setMenuAnchor}
         />
         <CustomAppPromptLayer appId={app.id} unreviewed={unreviewed} />
         {stopReason && (
@@ -249,8 +257,9 @@ const CustomAppRunner: React.FC = () => {
         )}
       </div>
 
-      {/* 全屏时唯一的出口。画在宿主这一层、压在隔离框和各种确认之上：App 盖不住也拿不掉它，退出不依赖 App 自己画返回键。 */}
-      {fullscreen && (
+      {/* 全屏时的出口。画在宿主这一层、压在隔离框和各种确认之上：App 盖不住也拿不掉它，退出不依赖 App 自己画返回键。
+          只有过审且页面上有自己菜单入口的 App 能让它收起，入口一消失就回来。 */}
+      {fullscreen && !appOwnsMenu && (
         <button
           onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           aria-label="更多"

@@ -118,9 +118,9 @@ describe('开发文档覆盖全部接口和名单', () => {
     }
   });
 
-  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 8900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(8900);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件和自绘菜单入口，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 9000 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(9000);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });

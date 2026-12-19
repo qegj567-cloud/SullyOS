@@ -358,9 +358,11 @@ def package_summary(data: bytes) -> dict | None:
                 return None
             manifest = json.loads(z.read(info))
             code = z.getinfo("app.js").file_size
+            # 自绘菜单入口（data-sully-menu）能让过审 App 收起全屏的系统按钮，审核人要确认它每页都点得到
+            menu = re.search(rb"sully-menu|sullyMenu", z.read("app.js")) is not None
     except Exception:  # 坏包、缺文件、加密、不是 JSON：一律当读不出来
         return None
-    return {"manifest": manifest, "zip": len(data), "code": code} if isinstance(manifest, dict) else None
+    return {"manifest": manifest, "zip": len(data), "code": code, "menu": menu} if isinstance(manifest, dict) else None
 
 
 def manifest_details(manifest: dict) -> list:
@@ -1369,6 +1371,8 @@ class Relay:
         else:
             tail_notes = ["-# 没写更新内容"] if same else []
         details = manifest_details(summary["manifest"]) if summary else ["-# 没读出 manifest，明细请看附件里的包"]
+        if summary and summary.get("menu"):
+            details.append("**自绘菜单入口**　全屏时系统的「⋯」会收起，确认入口在每个页面都看得见、点得到")
 
         tail = [f"**截图**　{shots} 张，通过后替换原有截图" if shots else "**截图**　没附，沿用已有截图"]
         if same:

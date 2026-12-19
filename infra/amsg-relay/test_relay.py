@@ -700,6 +700,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(FP, text)
         self.assertIn(f"指纹 `{FP[:12]}`", text)
 
+    async def test_submit_message_flags_own_menu_anchor(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        self.zip_body = self.zip_with({"permissions": []}, code=b"x" * 2048)
+        self.assertNotIn("自绘菜单入口", self.review_upload_text(await self.fire(self.submit_it())))
+        self.zip_body = self.zip_with({"permissions": []}, code=b'b.setAttribute("data-sully-menu", "")')
+        self.assertIn("**自绘菜单入口**", self.review_upload_text(await self.fire(self.submit_it())))
+
     async def test_submit_message_stays_within_limit(self):
         self.zip_body = self.zip_with({"permissions": ["write"], "writePurposes": [
             {"label": "很长的入口" * 8, "target": "feed.post", "trigger": "auto"} for _ in range(8)],

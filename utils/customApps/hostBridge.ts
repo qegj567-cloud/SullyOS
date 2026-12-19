@@ -33,6 +33,10 @@ export function createHostBridge(options: {
   host: { call(method: string, args: unknown[], context: CustomAppCallContext): Promise<unknown> };
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
+  /** App 画的菜单入口被点了。 */
+  onMenu?(): void;
+  /** App 页面上有没有菜单入口。 */
+  onMenuAnchor?(present: boolean): void;
 }): { dispose(): void } {
   const { port, host } = options;
   let disposed = false;
@@ -91,6 +95,12 @@ export function createHostBridge(options: {
           options.onLog({ level: message.level as CustomAppLogEntry['level'], text: message.text });
         }
         break;
+      case 'menu':
+        options.onMenu?.();
+        break;
+      case 'menu-anchor':
+        if (typeof message.present === 'boolean') options.onMenuAnchor?.(message.present);
+        break;
       default:
         break;
     }
@@ -121,6 +131,8 @@ export function startCustomAppSession(options: {
   flush(): void;
   onStopped(reason: CustomAppStopReason): void;
   onLog(entry: CustomAppLogEntry): void;
+  onMenu?(): void;
+  onMenuAnchor?(present: boolean): void;
   /** 必需的权限用户没给全，App 没有启动。 */
   onRequiredDenied(): void;
 }): { dispose(): void } {
@@ -150,7 +162,10 @@ export function startCustomAppSession(options: {
         options.onRequiredDenied();
         return;
       }
-      bridge = createHostBridge({ port: options.port, workerSource: options.workerSource, host, onStopped: stop, onLog: options.onLog });
+      bridge = createHostBridge({
+        port: options.port, workerSource: options.workerSource, host, onStopped: stop, onLog: options.onLog,
+        onMenu: options.onMenu, onMenuAnchor: options.onMenuAnchor,
+      });
     },
     () => { if (!disposed) stop('worker-error'); },
   );

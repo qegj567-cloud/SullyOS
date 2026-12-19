@@ -71,7 +71,11 @@ function boot(workerSource: string) {
     return;
   }
   worker = app;
-  const renderer = createRenderer({ document, root, head, toWorker, onStop: stop });
+  const renderer = createRenderer({
+    document, root, head, toWorker, onStop: stop,
+    onMenu: () => toHost({ t: 'menu' }),
+    onMenuAnchor: (present) => toHost({ t: 'menu-anchor', present }),
+  });
 
   let pingCount = 0;
   let lastPongAt = now();
