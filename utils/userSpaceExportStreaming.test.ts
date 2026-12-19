@@ -75,6 +75,7 @@ import { canMigrateLocalKey } from './independentUserRemap';
 import { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY } from './cloudGen/types';
 import { RESTORE_DAMAGED_ASSETS_KEY } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
+import { AMSG_TASK_REFRESH_MARKS_KEY } from './amsgTaskRefreshMarks';
 import { FAKE_LLM_STORAGE_KEY } from './fakeLlmSwitch';
 import { IOS_APNS_SYNCED_KEY, IOS_APNS_TOKEN_KEY } from './iosNativePush';
 import { APP_LOCKS_KEY } from './appLock';
@@ -349,12 +350,12 @@ it('keeps the cloud generation registry and done ledger out of the archive and o
     }
 });
 
-it('keeps device-state shared keys (last restore\'s damaged pictures, rescue alert, fake-LLM API backup, iOS push token) out of the shared settings', async () => {
+it('keeps device-state shared keys (last restore\'s damaged pictures, rescue alert, fake-LLM API backup, iOS push token, amsg task write marks) out of the shared settings', async () => {
     saveUserSpaces([{ id: 'default', name: '小明' }, { id: 'u_second', name: '小明二号' }]);
     // 坏图清单描述的是这台设备上一次恢复；救援警告带着这台设备的「已确认」，新设备会自己去问 Worker。
     // iOS 推送令牌只属于这台手机，恢复到别的设备会把推送登记到一个推不到的地址。
     // 同样是共用键的普通设置照常进包，证明共享设置确实收集过。
-    const deviceKeys = [RESTORE_DAMAGED_ASSETS_KEY, AMSG_RESCUE_ALERT_LS_KEY, FAKE_LLM_STORAGE_KEY, IOS_APNS_TOKEN_KEY, IOS_APNS_SYNCED_KEY];
+    const deviceKeys = [RESTORE_DAMAGED_ASSETS_KEY, AMSG_RESCUE_ALERT_LS_KEY, FAKE_LLM_STORAGE_KEY, IOS_APNS_TOKEN_KEY, IOS_APNS_SYNCED_KEY, AMSG_TASK_REFRESH_MARKS_KEY];
     for (const key of deviceKeys) localStorage.setItem(key, '{"version":1}');
     localStorage.setItem('os_api_config', '{"model":"m"}');
     const manifest = await manifestOf(await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer()));

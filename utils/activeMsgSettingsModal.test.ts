@@ -519,6 +519,18 @@ describe('主动消息 2.0 配置入口', () => {
     expect(host.textContent).toContain('已开启');
   });
 
+  it('打开页面时的探测可以跟别处合用，用户点重试时真去问', async () => {
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
+    client.probeWorkerVersion.mockClear(); client.probeInstantChatSupport.mockClear(); client.getCronTriggerState.mockClear();
+    client.getPushStatus.mockRejectedValueOnce(new Error('Push service failed'));
+    await render();
+    expect(client.probeWorkerVersion).toHaveBeenLastCalledWith({ share: true });
+    expect(client.getCronTriggerState).toHaveBeenLastCalledWith({ share: true });
+    expect(client.probeInstantChatSupport).not.toHaveBeenCalled();
+    await click('重试推送检查');
+    expect(client.probeInstantChatSupport).toHaveBeenLastCalledWith({ share: false });
+  });
+
   it('推送检查超时后可重试，迟到的旧结果不覆盖新状态', async () => {
     const pending = deferred<typeof subscribedPush>();
     client.getPushStatus.mockReturnValueOnce(pending.promise);

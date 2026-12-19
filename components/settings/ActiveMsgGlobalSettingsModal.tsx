@@ -206,7 +206,9 @@ const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // 4.0.0-next.8 只是把大值读写的字节编码换成更省 CPU 的写法，存储格式不变。
 // 4.0.0-next.9 加了按命名空间限制存储总量（聊天图片池的上限）。只在 Worker 一侧生效，前端不依赖它。
 // 4.0.0 是 next.9 的正式版，代码没有变化。
-const WORKER_VERSION_LAG_ACK = '4.0.0';
+// 4.1.0 加了传输压缩、不带 metadata 的任务查询和「状态没变只传哈希」。前两样按特性位自动启用，即时对话的
+// 去重由 bundle 版本把关，旧部署上照原来的写法传，门槛不抬。
+const WORKER_VERSION_LAG_ACK = '4.1.0';
 
 /** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
@@ -565,7 +567,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     });
   };
 
-  const refreshPushStatus = async (nextConfig: ActiveMsg2GlobalConfig) => {
+  // share：打开页面、切分区时跟同时在问的别处合用一次请求；点刷新、重试和连接更新之后都重新问。
+  const refreshPushStatus = async (nextConfig: ActiveMsg2GlobalConfig, share = false) => {
     const requestId = ++pushRequestIdRef.current;
     setCheckingPush(true);
     setPushCheckError('');
@@ -575,7 +578,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       if (requestId !== pushRequestIdRef.current) return;
       setPushStatus(nextPushStatus);
       if (isAmsg2WorkerActive(nextConfig)) {
-        void ActiveMsgClient.probeInstantChatSupport().then((supported) => {
+        void ActiveMsgClient.probeInstantChatSupport({ share }).then((supported) => {
           if (requestId !== pushRequestIdRef.current) return;
           setInstantChatSupported(supported);
           reportInstantChatGate({
@@ -597,7 +600,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
   };
 
-  const refresh = async () => {
+  const refresh = async (share = false) => {
     const requestId = ++configRequestIdRef.current;
     ++pushRequestIdRef.current;
     setConfigLoadError('');
@@ -617,14 +620,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     // 先交出表单，推送就绪与否只影响推送区域，不挡住整个面板。
     setConfig(nextConfig);
     setView((prev) => prev ?? (nextConfig.initializedAt && nextConfig.workerUrl?.trim() ? 'panel' : 'guide'));
-    void refreshPushStatus(nextConfig);
+    void refreshPushStatus(nextConfig, share);
     const workerActive = isAmsg2WorkerActive(nextConfig);
     if (workerActive) {
       void probeWorkerCaps(true);
-      void ActiveMsgClient.probeWorkerVersion().then(setWorkerVersion);
+      void ActiveMsgClient.probeWorkerVersion({ share }).then(setWorkerVersion);
       void runDiagnostics();
       // 已连接才问定时触发开没开：没连上的时候这事还轮不到操心。
-      if (nextConfig.initializedAt) void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
+      if (nextConfig.initializedAt) void ActiveMsgClient.getCronTriggerState({ share }).then(applyCronTriggerState);
       else setCronState(null);
     } else {
       setWorkerOutdated(false);
@@ -668,7 +671,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     setAttachError('');
     setPauseConfirmOpen(false);
     // refresh 已把读取错误放进面板；操作按钮仍可用它的 rejection 显示操作失败。
-    void refresh().catch(() => {});
+    void refresh(true).catch(() => {});
     return () => {
       ++configRequestIdRef.current;
       ++pushRequestIdRef.current;
@@ -688,9 +691,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && !covered && workspaceSection === 'push' && config) void refreshPushStatus(config);
+    if (isOpen && !covered && workspaceSection === 'push' && config) void refreshPushStatus(config, true);
     if (isOpen && !covered && config && config.initializedAt && isAmsg2WorkerActive(config)) {
-      void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
+      void ActiveMsgClient.getCronTriggerState({ share: true }).then(applyCronTriggerState);
     }
     // Re-entering the device page rechecks permissions without saving or registering a subscription.
   }, [workspaceSection, covered]);

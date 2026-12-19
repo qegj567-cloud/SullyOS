@@ -17,7 +17,9 @@ const { reiClient } = vi.hoisted(() => ({
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
     deleteLlmCredentials: vi.fn(),
-    _encrypt: vi.fn(),
+    encryptPayload: vi.fn(),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
   },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
@@ -114,7 +116,7 @@ beforeEach(() => {
   reiClient.putLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { upserted: 1 } });
   reiClient.deleteLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { deleted: 0 } });
   reiClient.getCapabilities.mockReset().mockResolvedValue({ serverVersion: '2.6.0-next.27', features: [] });
-  reiClient._encrypt.mockReset().mockResolvedValue({ iv: 'iv', authTag: 'tag', encryptedData: 'enc' });
+  reiClient.encryptPayload.mockReset().mockResolvedValue({ iv: 'iv', authTag: 'tag', encryptedData: 'enc' });
   vi.spyOn(DB, 'getRecentMessagesByCharId').mockResolvedValue([] as any);
   vi.spyOn(DB, 'getEmojis').mockResolvedValue([] as any);
   vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([] as any);
@@ -166,6 +168,7 @@ describe('clearNamespaceValuesOrThrow（删角色）', () => {
   const fakeClient = (entries: unknown[]) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
     putClientState: vi.fn().mockResolvedValue({ success: true }),
+    getKnownServerFeatures: () => null,
   });
   const ROWS = [
     { key: 'fire_pack', value: '{"v":2}' },
@@ -337,7 +340,11 @@ describe('probeWorkerFeatures（握手时一次探测存两个能力位）', () 
 
     await expect(ActiveMsgClient.probeWorkerFeatures())
       .resolves.toEqual({ llmCredentialsSupported: true, clientStateDeleteSupported: true });
-    expect(savedFlags().at(-1)).toEqual({ llmCredentialsSupported: true, clientStateDeleteSupported: true });
+    // 整份特性位连同地址存下来：下次冷启动第一个请求就知道能不能压缩。
+    expect(savedFlags().at(-1)).toEqual({
+      llmCredentialsSupported: true, clientStateDeleteSupported: true,
+      workerFeatures: { url: globalConfig.workerUrl, features: ['llm-credentials', 'client-state-delete'] },
+    });
   });
 
   it('只认凭据那一位 → 删行是 false（老一档的 worker）', async () => {

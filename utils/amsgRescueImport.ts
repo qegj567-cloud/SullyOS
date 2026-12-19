@@ -10,6 +10,7 @@
 
 import type { CharacterProfile, FullBackupData, MemoryFragment, Message, UserProfile, Worldbook } from '../types';
 import { AMSG2_INSTANT_STUB_TEMPLATE, AMSG_SLOT_SELF_LOG, TEMPLATE_IMAGE_PLACEHOLDER, renderSentNotices } from './amsgFirePack';
+import { expandFirePackTemplate } from './amsgTemplateParts';
 import { withoutThinkingModelSuffix } from './dialogueLlmParams';
 import { CONTEXT_RANGE_POLICY_VERSION, DEFAULT_MANUAL_CONTEXT_LIMIT } from './chatContextRange';
 import { generateAvatar } from './defaultAvatar';
@@ -261,6 +262,8 @@ const collectSources = (file: AnyRecord): Map<string, CharSources> => {
             if (namespace === 'amsg:instant-input' && entries) {
                 for (const value of Object.values<AnyRecord>(entries)) {
                     if (value?.charId && value.packedFirePack && typeof value.packedFirePack === 'object') {
+                        // 导出时已经拼回；Worker 退回旧版后导出的那份还是片段。
+                        expandFirePackTemplate(value.packedFirePack);
                         get(String(value.charId)).instantPacks.push(value.packedFirePack);
                     }
                 }

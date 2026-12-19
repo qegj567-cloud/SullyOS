@@ -22,6 +22,7 @@ import { DEFAULT_MAX_UNANSWERED_SENDS } from './amsgLimits';
 import type { AwayAnchorInfo } from './awayMessagePrompt';
 import type { WorldbookRoll } from './worldbook';
 import { outputLimitMessage } from './outputLimit';
+import { expandFirePackTemplate } from './amsgTemplateParts';
 
 // 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
 export { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
@@ -1264,10 +1265,14 @@ const chatFieldOk = (chat: unknown): boolean => {
       && chatContentOk((m as { content?: unknown }).content));
 };
 
-/** worker 侧从 client_state 读回的 value 解析成 fire_pack；形状不对返回 null（调用方抛错）。 */
+/**
+ * worker 侧从 client_state 读回的 value 解析成 fire_pack；形状不对返回 null（调用方抛错）。
+ * 即时对话上传时拆成片段的 template 在这里拼回（见 amsgTemplateParts），下游拿到的总是完整模板。
+ */
 export const parseFirePack = (value: string): AmsgFirePack | null => {
   try {
     const parsed = JSON.parse(value);
+    expandFirePackTemplate(parsed);
     if (
       parsed && typeof parsed === 'object' &&
       parsed.v === FIRE_PACK_VERSION &&

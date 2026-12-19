@@ -2233,6 +2233,69 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(cancel).toHaveBeenCalledWith('uuid-outbox');
   }, 20000);
 
+  // ─── 末段落库后的补扫：缺段或说不准就拉，各段齐了按一分钟节流拉，都排在销账之后 ───
+  const landSegment = async (charId: string, uuid: string, metadata: Record<string, unknown>, id = metadata.messageIndex) => {
+    await ActiveMsgStore.saveInboxMessage({
+      messageId: `msg-${uuid}-${id}`, charId, charName: '即时角色', body: `第 ${id} 段`,
+      messageType: 'instant', taskUuid: uuid, receivedAt: Date.now(), sentAt: Date.now(),
+      metadata: { charId, sessionId: `sess-${uuid}`, ...metadata },
+    } as any);
+    await flushInboxToChat('SW通知');
+  };
+  const settleSweeps = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it('各段都已落库 → 销账之后拉，一分钟内只拉一趟，顺手捞回别的角色丢了推送的消息', async () => {
+    await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://amsg.example.workers.dev', enabled: true } as any);
+    resetOutboxCatchUpThrottleForTesting();
+    const order: string[] = [];
+    vi.mocked(ActiveMsgClient.ackOutboxMessages).mockImplementation(async () => { order.push('ack'); });
+    vi.mocked(ActiveMsgClient.listOutboxEntries).mockImplementation(async () => { order.push('ledger'); return []; });
+    const charId = 'char-instant-sweep-complete';
+    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
+    setInstantChatPending(charId, 'uuid-sweep-two');
+    await landSegment(charId, 'uuid-sweep-two', { messageIndex: 1, totalMessages: 2 });
+    await landSegment(charId, 'uuid-sweep-two', { messageIndex: 2, totalMessages: 2 });
+    await vi.waitFor(() => expect(order).toEqual(['ack', 'ack', 'ledger']));
+    setInstantChatPending(charId, 'uuid-sweep-one');
+    await landSegment(charId, 'uuid-sweep-one', { messageIndex: 1, totalMessages: 1 });
+    await settleSweeps();
+
+    expect(listInstantChatPendings()).toHaveLength(0);
+    expect(order, '一分钟内的下一轮不再拉').toEqual(['ack', 'ack', 'ledger', 'ack']);
+  }, 20000);
+
+  it('缺了中段 → 销账完成之后才补扫', async () => {
+    const charId = 'char-instant-sweep-missing';
+    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
+    const uuid = 'uuid-sweep-missing';
+    setInstantChatPending(charId, uuid);
+    await landSegment(charId, uuid, { messageIndex: 1, totalMessages: 3 });
+    let acked!: () => void;
+    vi.mocked(ActiveMsgClient.ackOutboxMessages).mockImplementation(() => new Promise<void>((resolve) => { acked = resolve; }));
+    // 第 2 段一直没来。第 3 段不带 sessionId，等齐守卫不扣它，省得等满扣留次数。
+    await landSegment(charId, uuid, { messageIndex: 3, totalMessages: 3, sessionId: undefined });
+    await settleSweeps();
+    expect(getInstantChatPending(charId)).toBeNull();
+    expect(ActiveMsgClient.listOutboxEntries, '账还没销完就拉，会把刚落库的几段再下载一遍').not.toHaveBeenCalled();
+    acked();
+    await vi.waitFor(() => expect(ActiveMsgClient.listOutboxEntries).toHaveBeenCalledTimes(1));
+  }, 20000);
+
+  it('说不准时照旧补扫：老 Worker 不报段数；齐的是上一轮的段号；销账失败', async () => {
+    const charId = 'char-instant-sweep-unsure';
+    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
+    setInstantChatPending(charId, 'uuid-unsure-a');
+    await landSegment(charId, 'uuid-unsure-a', {}, 'x');
+    await vi.waitFor(() => expect(ActiveMsgClient.listOutboxEntries).toHaveBeenCalledTimes(1));
+
+    // 上一轮有第 1 段；这一轮只到了第 2 段，不能拿上一轮的来凑。
+    await landSegment(charId, 'uuid-unsure-old', { messageIndex: 1, totalMessages: 2 });
+    setInstantChatPending(charId, 'uuid-unsure-b');
+    vi.mocked(ActiveMsgClient.ackOutboxMessages).mockRejectedValue(new Error('网络断了'));
+    await landSegment(charId, 'uuid-unsure-b', { messageIndex: 2, totalMessages: 2, sessionId: undefined });
+    await vi.waitFor(() => expect(ActiveMsgClient.listOutboxEntries).toHaveBeenCalledTimes(2));
+  }, 20000);
+
   it('云端仍是 pending → 不销账、不落失败说明、不取消任务（等多久都不是判据）', async () => {
     const charId = 'char-instant-still-running';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
@@ -3020,6 +3083,48 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
     await expect(catchUpMissedPushes('startup')).resolves.toBe('drained');
     await expect(catchUpMissedPushes('foreground')).resolves.toBe('throttled');
     expect(list).toHaveBeenCalledTimes(1);
+  }, 20000);
+
+  // 欠着即时回复时回到前台，上线补收和点名同时出发，第一趟账本合用一次请求。
+  it('回到前台且欠着回复 → 账本只拉一次，补收落库后点名不再问状态', async () => {
+    const charId = 'char-foreground-shared', uuid = 'uuid-foreground-shared';
+    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
+    setInstantChatPending(charId, uuid, Date.now());
+    const entry = scheduledEntry(charId, 'msg-foreground-shared');
+    Object.assign(entry.push, { messageType: 'instant', taskUuid: uuid });
+    const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([entry] as any);
+    const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'gone' });
+    vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid, alreadyGone: true });
+
+    handlePageBecameVisible();
+    await vi.waitFor(() => expect(getInstantChatPending(charId)).toBeNull(), { timeout: 8000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(status).not.toHaveBeenCalled();
+    expect((await DB.getRecentMessagesByCharId(charId, 10)).some((m) => m.role === 'system')).toBe(false);
+  }, 20000);
+
+  it('点名开始之前就在路上的那一趟不合用；查到「行没了」之后另发一趟再下结论', async () => {
+    const charId = 'char-drain-order', uuid = 'uuid-drain-order';
+    await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
+    const order: string[] = [];
+    let releaseOld!: () => void;
+    const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries')
+      .mockImplementationOnce(() => new Promise((resolve) => { releaseOld = () => resolve([]); }))
+      .mockImplementation(async () => { order.push('ledger'); return []; });
+    vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockImplementation(async () => { order.push('status'); return { state: 'gone' }; });
+    vi.spyOn(ActiveMsgClient, 'readClientStateValue').mockResolvedValue(null);
+
+    const old = catchUpMissedPushes('startup');
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    setInstantChatPending(charId, uuid, Date.now());
+    await runInstantChatStatusCheck();
+
+    expect(order).toEqual(['ledger', 'status', 'ledger']);
+    expect(getInstantChatPending(charId)).toBeNull();
+    releaseOld();
+    await old;
   }, 20000);
 
   it('手动补收不受节流管（用户自己知道丢了才点）', async () => {
