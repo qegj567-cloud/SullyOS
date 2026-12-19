@@ -1,13 +1,15 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
-import type {CharacterProfile} from '../../types';
+import type {CharacterProfile, VectorPetStudioSlot} from '../../types';
+import {createSpaceStorage, rawSpaceStorage, SESSION_SPACE_ID} from '../userSpaces';
 import type {renderAndroidPetFrames} from './androidFrames';
 import {androidReactionLines} from './localReactions';
 import {isSelfPet} from './self';
 import {androidCare,runAndroidCare,type CareCommand} from './androidCare';
-import {petEvent} from './actions';
+import {petEvent,recordLookSync,recordScreenshotRestore} from './actions';
 import {clampPetScalePx, resolvePetScalePx, resolveRoamMode, type PetState} from './state';
 
 export interface AndroidPetStatus {
+    canChangeLook?: boolean;
     livePuppet?: boolean;
     denseFrames?: boolean;
     frameSideLimit?: number;
@@ -16,6 +18,7 @@ export interface AndroidPetStatus {
     granted: boolean;
     activePetId: string | null;
     screenshots?: boolean;
+    persistentScreenshots?: boolean;
     canShare?: boolean;
     scalePx?: number;
 }
@@ -28,7 +31,8 @@ type OverlayOptions = {
     roamMode: ReturnType<typeof resolveRoamMode>;
 };
 
-type OverlayAction = {open?: boolean; scale?: number; tab?:'journal'|'outing'|'growth'|'snacks'|'chat'; screenshot?:'pick'|'recent'; directShot?:string; photo?:boolean; shotController?:AbortController};
+type Appearance = {look?: string; frames: Awaited<ReturnType<typeof renderAndroidPetFrames>>};
+type OverlayAction = {open?: boolean; scale?: number; tab?:'journal'|'outing'|'growth'|'snacks'|'chat'|'closet'; lookFailed?:boolean; screenshot?:'pick'|'recent'; directShot?:string; photo?:boolean; shotController?:AbortController};
 type Incoming = {petId:string;ticket:string;kind:'care'|'shot'|'photo'|'cancel'|'timeout'|'decline'};
 type OverlayHandle = Pick<Incoming,'petId'|'ticket'>;
 type PetGrip = Pick<DOMRect,'left'|'top'|'right'|'bottom'>;
@@ -36,13 +40,12 @@ interface Plugin {
     setPetGrips(options:{grips:PetGrip[]}):Promise<void>;
     getStatus(): Promise<AndroidPetStatus>;
     requestPermission(): Promise<AndroidPetStatus>;
-    start(options: OverlayOptions & {
-        look?: string;
-        frames: Awaited<ReturnType<typeof renderAndroidPetFrames>>;
-    }): Promise<AndroidPetStatus>;
+    start(options: OverlayOptions & Appearance): Promise<AndroidPetStatus>;
+    changeLook(options: Pick<OverlayOptions,'petId'|'sizeDp'|'scalePx'> & Appearance): Promise<AndroidPetStatus>;
     update(options: OverlayOptions): Promise<AndroidPetStatus>;
     consumeMenu(options: {petId: string}): Promise<OverlayAction>;
-    screenshots(options:{petId:string;enabled:boolean}):Promise<AndroidPetStatus & {cancelled?:boolean}>;
+    screenshots(options:{petId?:string;enabled:boolean;scope?:string;restore?:boolean;forgetOnly?:boolean}):
+        Promise<AndroidPetStatus & {cancelled?:boolean;folderSaved?:boolean;folderMissing?:boolean}>;
     readScreenshot(options:OverlayHandle):Promise<{image?:string}>;
     finishScreenshot(options:OverlayHandle & {line?:string;motion?:string}):Promise<void>;
     care(options:{petId:string;canShare:boolean;state?:ReturnType<typeof androidCare>}):Promise<void>;
@@ -95,7 +98,13 @@ export function watchPetGrips(area:HTMLElement){
 // is slow. This fallback also bounds a stalled WebView/bridge callback.
 const SHOT_TIMEOUT_MS=150_000;
 type PendingShot={ticket:string;controller:AbortController;until:number;timer:number};
-let owner: {id:string;name:string;token:string;dp:(size:number)=>number;scale:number;settings:string;ready:boolean;care?:string;shot?:PendingShot;lastShot?:string} | undefined;
+type Session = {
+    id:string; name:string; token:string; scale:number; settings:string; ready:boolean;
+    source:CharacterProfile; dp:typeof import('./androidFrames').androidPetSizeDp;
+    nextLook?:VectorPetStudioSlot; updatingLook?:Promise<void>;
+    care?:string; shot?:PendingShot; lastShot?:string;
+};
+let owner: Session | undefined;
 let released: readonly string[] = [];
 type OverlayListener = (id:string,action:OverlayAction)=>void;
 let onOverlay: OverlayListener | undefined;
@@ -116,9 +125,70 @@ export function androidPetIsCurrent(id:string,ticket?:string) {
         (!ticket || (owner.shot?.ticket===ticket && !owner.shot.controller.signal.aborted && performance.now()<owner.shot.until));
 }
 
+// The space-local key is device state, excluded from backups. Never expose a
+// directory, account or character ID to the other side of the native bridge.
+const folders=rawSpaceStorage && createSpaceStorage(rawSpaceStorage,SESSION_SPACE_ID);
+const folderKey='sullyos_canary_desktop_pet_screenshots_v1';
+function folderScope(storage=folders){
+    try{
+        const value=storage?.getItem(folderKey);
+        if(value && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value))return value;
+    }catch{ /* Device storage may be unavailable. */ }
+}
+// Invoked only after a user deletion or full reset has committed, before
+// removing the local key. Other spaces can own a grant for the same tree.
+export async function forgetPetScreenshotFolder(spaceId:string){
+    if(!rawSpaceStorage || !hasAndroidPet())return;
+    const scope=folderScope(createSpaceStorage(rawSpaceStorage,spaceId));
+    if(!scope)return;
+    if(spaceId===SESSION_SPACE_ID && owner)await stopAndroidPet();
+    await plugin.screenshots({enabled:false,scope,forgetOnly:true});
+}
+function clearScope(scope:string){
+    if(folderScope()===scope)folders?.removeItem(folderKey);
+}
+export const remembersScreenshotFolder=()=>!!folderScope();
+export const hasSavedScreenshotFolder=(status?:AndroidPetStatus)=>!!status?.persistentScreenshots && remembersScreenshotFolder();
+
 export async function setAndroidPetScreenshots(status:AndroidPetStatus,enabled:boolean) {
-    if(!owner || !androidPetOwner(status) || isSelfPet(owner.id))throw Error('请先开启角色桌宠');
-    return plugin.screenshots({petId:owner.token,enabled});
+    const saved=status.persistentScreenshots?folderScope():undefined;
+    const clearInactive=!enabled && !status.activePetId && !!saved;
+    if(!clearInactive && (!owner || !androidPetOwner(status) || isSelfPet(owner.id)))throw Error('请先开启角色桌宠');
+    const petId=clearInactive?undefined:owner!.token;
+    if(!status.persistentScreenshots)return plugin.screenshots({petId,enabled});
+    let scope=saved;
+    if(enabled && !scope && folders){
+        // Verify storage *before* asking Android to persist a read grant.
+        const candidate=crypto.randomUUID();
+        try{
+            folders.setItem(folderKey,candidate);
+            scope=candidate;
+        }catch{ /* A full device can still use a session-only picker. */ }
+    }
+    let keep=!!saved;
+    try{
+        const next=await plugin.screenshots({petId,enabled,scope});
+        if(!next.cancelled)keep=enabled && !!next.folderSaved;
+        return next;
+    }finally{
+        if(scope && !keep)clearScope(scope);
+    }
+}
+
+async function restoreScreenshotFolder(status:AndroidPetStatus,petId:string){
+    const scope=status.persistentScreenshots && folderScope();
+    if(!scope)return;
+    try{
+        const next=await plugin.screenshots({petId,enabled:true,restore:true,scope});
+        if(next.activePetId!==petId || owner?.token!==petId)return recordScreenshotRestore('stale');
+        status.screenshots=next.screenshots;
+        if(next.folderMissing)clearScope(scope);
+        recordScreenshotRestore(next.folderMissing?'missing':next.screenshots?'restored':'unavailable');
+    }catch{
+        recordScreenshotRestore(owner?.token===petId?'bridge':'stale');
+        // A temporary provider failure must not stop the pet or lose the
+        // saved choice. A future session can try again without a picker.
+    }
 }
 
 export async function readAndroidPetScreenshot(id:string,ticket='') {
@@ -208,11 +278,15 @@ export async function stopAndroidPet() {
     return result;
 }
 
-export async function startAndroidPet(char: CharacterProfile, scalePx: number, valid: () => boolean, state?: PetState) {
+class UnsupportedLookChange extends Error {}
+async function prepareAppearance(char:CharacterProfile,scalePx:number,valid:()=>boolean,token?:string) {
     const {renderAndroidPetFrames, androidPetSizeDp} = await import('./androidFrames');
     // Old shells accept only 256px PNGs. Use the overlay display's density,
     // not the WebView's zoom-adjusted CSS pixel ratio.
-    const {livePuppet,denseFrames,frameSideLimit,frameDensity} = await plugin.getStatus();
+    const status = await plugin.getStatus();
+    if (!valid() || (token && status.activePetId !== token)) return;
+    if (token && !status.canChangeLook) throw new UnsupportedLookChange();
+    const {livePuppet,denseFrames,frameSideLimit,frameDensity} = status;
     const body=(char.chibiStudio?.vectorPet?.project?.figure as {body?:string}|undefined)?.body;
     let look:string|undefined;
     // A live puppet still needs the original crops and a bounded, offline
@@ -221,28 +295,106 @@ export async function startAndroidPet(char: CharacterProfile, scalePx: number, v
     const compact = wantsLive && await renderAndroidPetFrames(char,false,256,json=>{
         if(json.length<=2*1024*1024)look=json;
     });
-    if (!valid() || !released.includes(char.id) || document.hidden) return;
+    if (!valid()) return;
     const frames = compact && look && compact.lift ? compact : frameSideLimit && frameDensity && frameSideLimit>256 && frameDensity>0
         ? await renderAndroidPetFrames(char,denseFrames===true,
             Math.max(256,Math.min(frameSideLimit,Math.round(androidPetSizeDp(char,scalePx)*frameDensity))))
         : await renderAndroidPetFrames(char,denseFrames===true);
-    if (!valid() || !released.includes(char.id) || document.hidden) return;
+    if (!valid()) return;
+    return {appearance:{frames,...(look && frames.lift && {look})},androidPetSizeDp};
+}
+
+// One render at a time. Only the newest committed outfit is worth handing off.
+// The token (including across a space switch) wins over the character's ID.
+async function refreshLook(active:Session) {
+    const current=()=>owner===active && androidPetIsCurrent(active.id);
+    try {
+        while(active.nextLook && current()) {
+            const slot=active.nextLook;
+            active.nextLook=undefined;
+            const source={...active.source,chibiStudio:{...active.source.chibiStudio,vectorPet:slot}};
+            const valid=()=>current() && !active.nextLook;
+            let phase:'prepare'|'apply'='prepare';
+            try {
+                const built=await prepareAppearance(source,active.scale,valid,active.token);
+                if(!built || !valid()){
+                    recordLookSync(current() && active.nextLook?'superseded':'stale');
+                    continue;
+                }
+                phase='apply';
+                const scalePx=active.scale;
+                const result=await plugin.changeLook({petId:active.token,...built.appearance,scalePx,
+                    sizeDp:built.androidPetSizeDp(source,scalePx)});
+                if(current() && result.activePetId===active.token){
+                    active.source=source;
+                    recordLookSync('applied');
+                }else recordLookSync('stale');
+            } catch(error) {
+                if(!valid())recordLookSync(current()?'superseded':'stale');
+                else{
+                    recordLookSync(error instanceof UnsupportedLookChange?'unsupported':phase);
+                    onOverlay?.(active.id,{lookFailed:true});
+                }
+            }
+        }
+    } finally {
+        if(active.nextLook){
+            active.nextLook=undefined;
+            recordLookSync('stale');
+        }
+        active.updatingLook=undefined;
+    }
+}
+
+function costume(event:Event) {
+    const detail=(event as CustomEvent<{id:string;slot:VectorPetStudioSlot}>).detail;
+    const active=owner;
+    if(!active || !detail?.slot?.project || !androidPetIsCurrent(detail.id))return;
+    if(active.nextLook)recordLookSync('superseded');
+    active.nextLook=detail.slot;
+    active.updatingLook??=refreshLook(active);
+}
+
+// A save is already durable. Give the phone a chance to display it before
+// the WebView is backgrounded, without blocking the wardrobe on a stalled bridge.
+export async function waitForAndroidPetLook(id:string,slot:VectorPetStudioSlot):Promise<boolean> {
+    const active=owner;
+    if(!active || !androidPetIsCurrent(id))return false;
+    if(active.updatingLook){
+        let timer:number|undefined;
+        try {
+            await Promise.race([active.updatingLook,new Promise<void>(done=>{timer=window.setTimeout(done,6000);})]);
+        } catch {
+            return false;
+        } finally {
+            window.clearTimeout(timer);
+        }
+    }
+    return owner===active && androidPetIsCurrent(id) && active.source.chibiStudio?.vectorPet===slot;
+}
+
+export async function startAndroidPet(char: CharacterProfile, scalePx: number, valid: () => boolean, state?: PetState) {
+    const built=await prepareAppearance(char,scalePx,()=>valid() && released.includes(char.id) && !document.hidden);
+    if (!built) return;
+    const {appearance,androidPetSizeDp}=built;
     const lines = androidReactionLines(state, char.id);
     const roamMode = resolveRoamMode(state ?? {});
-    const dp = (px: number) => androidPetSizeDp(char, px);
     if(plugin.addListener)await (listening??=plugin.addListener('petCommand',receive).catch(()=>{listening=undefined;}));
     if(!valid()||document.hidden||!released.includes(char.id))return;
-    const current = {id:char.id,name:char.name,token:crypto.randomUUID(),dp,scale:scalePx,settings:JSON.stringify({lines,roamMode}),ready:false};
+    const current:Session = {id:char.id,name:char.name,token:crypto.randomUUID(),source:char,dp:androidPetSizeDp,
+        scale:scalePx,settings:JSON.stringify({lines,roamMode}),ready:false};
     owner?.shot?.controller.abort();
     owner = current;
     let result: AndroidPetStatus;
     try {
-        result = await plugin.start({petId: current.token, frames, ...(look && frames.lift && {look}), scalePx, sizeDp: dp(scalePx), lines, roamMode});
+        result = await plugin.start({petId: current.token, ...appearance, scalePx, sizeDp:androidPetSizeDp(char,scalePx), lines, roamMode});
         if (result.activePetId !== current.token) throw Error('start');
         current.ready = true;
         if(owner===current){
             await sendCare(state);
             result.canShare=!isSelfPet(char.id);
+            if(result.canShare && owner===current && valid() && released.includes(char.id))
+                await restoreScreenshotFolder(result,current.token);
         }
     } catch (error) {
         if (owner === current) owner = undefined;
@@ -269,7 +421,7 @@ export function syncReleasedAndroidPets(ids: readonly string[], state?: PetState
     if (active.scale === scalePx && active.settings === encoded) return;
     active.scale = scalePx;
     active.settings = encoded;
-    void plugin.update({petId: active.token, scalePx, sizeDp: active.dp(scalePx), lines, roamMode}).catch(() => {
+    void plugin.update({petId: active.token, scalePx, sizeDp: active.dp(active.source,scalePx), lines, roamMode}).catch(() => {
         // Avoid keeping an outdated set of lines alive if an update failed.
         if (owner === active && active.settings === encoded && active.scale === scalePx) void stopAndroidPet().catch(() => {});
     });
@@ -305,12 +457,14 @@ export function watchAndroidPet() {
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
     window.addEventListener('pagehide', leave);
+    window.addEventListener('desktop-pet-costume', costume);
     return () => {
         disposed = true;
         if (deferredCheck === check) deferredCheck = undefined;
         document.removeEventListener('visibilitychange', check);
         window.removeEventListener('focus', check);
         window.removeEventListener('pagehide', leave);
+        window.removeEventListener('desktop-pet-costume', costume);
         leave();
     };
 }

@@ -74,6 +74,13 @@ body #figureNavigation .body-categories.wardrobe-categories{
 }
 .wardrobe-views button{padding:7px 16px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0}
 .wardrobe-views button[aria-pressed=true]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:700}
+#figureLibrary .accessory-switcher{container-type:inline-size;flex-wrap:nowrap;min-width:0}
+#figureLibrary .accessory-switcher .wardrobe-views{gap:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1}
+#figureLibrary .accessory-switcher .wardrobe-views button{flex:1 0 auto;padding-inline:6px;white-space:nowrap}
+@container (max-width:460px){
+  #figureLibrary .accessory-switcher .garment-files button span{display:none}
+  #figureLibrary .accessory-switcher .garment-files button{padding-inline:4px}
+}
 #figureLibrary .wardrobe-gallery img{width:100%;height:62px;object-fit:contain;pointer-events:none}
 #figureLibrary .trim-gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
 #figureLibrary .trim-gallery button{font-size:.8rem}
@@ -97,6 +104,10 @@ button:active:not(:disabled),.file-button:active{background:#ffe0ed}
 button[aria-pressed=true]:active{background:var(--accent-deep)}
 #colorTools{gap:4px}
 #colorTools button{width:30px;min-height:36px}
+.hair-workspace #colorTools:not([hidden]){display:grid;grid-template-columns:repeat(11,minmax(0,1fr));column-gap:0}
+.hair-workspace #colorTools label{grid-column:1 / 7;justify-self:start}
+.hair-workspace #colorTools button:not([data-hex]){grid-column:7 / -1;width:auto;justify-self:end}
+.hair-workspace #colorTools button[data-hex]{width:100%}
 #inspector #inspectorTitle{font-size:14px}
 #panelResize{display:none}
 .canvas-tools #foldDrawer{pointer-events:auto;white-space:nowrap}
@@ -317,7 +328,6 @@ body[data-library-closed=true].hair-workspace #drawerContent{display:none!import
   #figureLibrary .wardrobe-heading{flex-direction:row;align-items:center;justify-content:flex-start;gap:4px;flex-wrap:wrap}
   #figureLibrary .wardrobe-heading h2{flex:1 1 auto;min-width:0;font-size:13.5px;text-align:left;color:#4a3240;white-space:nowrap}
   #figureLibrary .wardrobe-heading button,#figureLibrary .wardrobe-presets summary{background:#fff5f9;color:var(--accent-ink);border:1px solid #f2d5e2;border-radius:999px;min-height:33px;font-size:12px;padding:4px 8px;white-space:nowrap}
-  #figureLibrary .wardrobe-heading .random-look{background:var(--surface-warm);border-color:#f0d8a8;color:#7d5626}
   .panel-export-style:not(:disabled){background:#eef8ff;border-color:#bddcf4;color:#275980}
   .panel-export-style{display:inline-flex;align-items:center}
   #figureLibrary .wardrobe-heading button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
@@ -784,12 +794,20 @@ body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
 #stage [data-handles="artwork"] [data-action="scale"]{cursor:nwse-resize}
 @media(max-width:410px){header .brand-icon{display:none} header .actions #openArtwork{padding-inline:4px}}
 /* 整套穿搭: style filters and large full-look cards, phone first. */
-#figureLibrary .look-filters{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin:0}
-#figureLibrary .look-filters::-webkit-scrollbar{display:none}
-#figureLibrary .look-filters button{flex:none;min-height:34px;padding:4px 13px;border-radius:999px;border:1px solid #f2d5e2;background:#fff;color:#6e5462;font-size:12.5px}
+#figureLibrary .look-filters{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin:0}
+#figureLibrary :is(.look-filters,.accessory-switcher .wardrobe-views)::-webkit-scrollbar{display:none}
+#figureLibrary .look-filters button{flex:none;min-height:34px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:12.5px}
 #figureLibrary .look-filters button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+#figureLibrary .look-filters button:hover:enabled{background:var(--accent-soft)}
+#figureLibrary .look-filters button:focus-visible,#figureLibrary .accessory-switcher button:focus-visible{outline-offset:-2px}
 #figureLibrary .look-gallery{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
-#figureLibrary .look-gallery button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:146px;padding:8px 4px 6px;line-height:1.25}
+#figureLibrary .look-gallery > button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:146px;padding:8px 4px 6px;line-height:1.25}
+/* The two actions share the first card and scroll with the outfits. */
+#figureLibrary .look-actions{display:grid;grid-template-rows:1fr 1fr;gap:6px;min-width:0;min-height:146px}
+#figureLibrary .look-gallery .look-actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:44px;min-width:0;padding:5px 2px;border:0;border-radius:10px;background:var(--accent-soft);color:var(--ink);font-size:12px;font-weight:650;line-height:1.3}
+#figureLibrary .look-gallery .look-actions .random-look{background:var(--strong,var(--accent-ink));color:var(--contrast,#fff)}
+#figureLibrary .look-gallery .look-actions button:hover:enabled{filter:brightness(.95)}
+#figureLibrary .look-gallery .look-actions svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
 #figureLibrary .look-gallery img{width:100%;height:106px;object-fit:contain}
 #figureLibrary .looks-hint{margin:2px 0 4px;font-size:12px;line-height:1.5;color:#846878}
 #mobileColors .paint-pieces{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 0 6px;margin:0}
@@ -797,7 +815,7 @@ body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
 #mobileColors .paint-pieces::-webkit-scrollbar{display:none}
 #mobileColors .paint-pieces button{flex:none;min-height:32px;padding:3px 11px;border-radius:999px;border:1px solid #f2d5e2;background:#fff8fb;color:#5c4150;font-size:12px;white-space:nowrap}
 #mobileColors .paint-pieces button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
-@media(max-width:760px){#figureLibrary .look-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}#figureLibrary .looks-library .wardrobe-heading h2{display:none}#figureLibrary .looks-library .wardrobe-heading{justify-content:flex-end}}
+@media(max-width:760px){#figureLibrary .look-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Keep the shared outline control visible when delete is also available. */
 .canvas-foot #hairOutline { flex:none; white-space:nowrap }
 .canvas-foot #hairOutline[aria-pressed=true] { color:var(--contrast,#fff) }

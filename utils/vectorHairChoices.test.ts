@@ -188,7 +188,7 @@ describe('造型室的分层发型',()=>{
     const cards=styles.filter(item=>availableHair(item,true,null));
     expect(cards.filter(i=>i.categoryKey==='back1')).toHaveLength(8);
     expect(cards.filter(i=>i.categoryKey==='tuft')).toHaveLength(7);
-    // Force the tuft draw to succeed. Only the crown with built-in flicks skips it.
+    // Force the tuft draw to succeed. Crowns with built-in flicks skip it.
     const rollWith=(id:string)=>rollHair(selected,'all','fronthair',
       cards.filter(i=>i.categoryKey!=='back1' || i.id===id),()=>0);
     expect(rollWith('back1_cap1').tuft).toBeTruthy();
@@ -261,6 +261,21 @@ describe('前后发搭配',()=>{
       const piece=read('pieces/'+id);
       expect(piece.shapes || piece).toEqual(catalog[id]);
     }
+  });
+
+  it('统一发色保留霜白色和相近的分层明暗，较高的发顶不超出组合卡',async()=>{
+    const {hairFill}=await load('geometry');
+    const {hairCardBox}=await load('hairPresetCard');
+    const layers=(dye:string)=>[.06,.03,0].map(dyeShade=>hairFill(null,'',{dyeShade,key:'whole'},dye,'flat'));
+    expect(layers('#aaaaaa')).toEqual(['#a0a0a0','#a5a5a5','#aaaaaa']);
+    expect(layers('#ffffff')).toEqual(['#f0f0f0','#f7f7f7','#ffffff']);
+    const {frostHairColor}=await load('mobileWorkbench');
+    expect(frostHairColor).toEqual(['霜白','#f5f6fa']);
+    expect(layers(frostHairColor[1])).toEqual(['#e6e7eb','#eeeff3','#f5f6fa']);
+    const top=-12;
+    const [,y,,height]=hairCardBox(329,top).split(' ').map(Number);
+    expect(y).toBeLessThan(top);
+    expect(y+height).toBeGreaterThan(329);
   });
 
   it.each(['01','02'])('素体 %s 整套试戴后仍用普通选款保存，重开可独立换前后发',async body=>{
@@ -374,6 +389,36 @@ describe('前后发搭配',()=>{
 
 describe('造型室全局 Roll',()=>{
   const figures=read('figureShapes');
+  it.each(['original','01','02'])('在 %s 按区域 Roll 只修改目标搭配，能独立保存还原',async body=>{
+    const {rollLook}=await load('lookChoices');
+    const {newProject,readProject}=await load('geometry');
+    const project=newProject();
+    project.figure.body=body;
+    project.selected.back1=body==='original'?'back1_01':'back1_cap1';
+    project.hiddenFeatures={mouth:true};
+    project.edits.eyes_01={'left-iris':{color:'#112233'}};
+    const before=structuredClone(project);
+    // Unrelated shelves are deliberately unavailable.
+    const hair=rollLook(project,null,styles,()=>.4,'hair');
+    expect(hair.hairColor).not.toBe(before.hairColor);
+    expect(hair.selected.fronthair).not.toBe(before.selected.fronthair);
+    expect(hair.selected.eyes).toBe(before.selected.eyes);
+    expect(hair).toEqual({...before,selected:hair.selected,hairColor:hair.hairColor});
+    const clothes=rollLook(project,figures,null,()=>.4,'clothes');
+    expect(clothes.figure.body).toBe(body);
+    expect(clothes.figure.clothes.coat).toBeTruthy();
+    expect(clothes).toEqual({...before,figure:clothes.figure});
+    const face=rollLook(project,null,null,()=>.4,'face');
+    expect(face.edits.eyes_01['left-iris'].color).not.toBe('#112233');
+    expect(face).toEqual({...before,edits:face.edits});
+    for(const next of [hair,clothes,face]){
+      const restored=readProject(JSON.parse(JSON.stringify(next)),catalog);
+      expect(restored.selected).toEqual(next.selected);
+      expect(restored.figure.clothes).toEqual(next.figure.clothes);
+      expect(restored.edits.eyes_01).toEqual(next.edits.eyes_01);
+    }
+    expect(project).toEqual(before);
+  });
   it.each(['original','01','02'])('为 %s 素体搭配发型、五官和衣服，保存后仍能还原',async body=>{
     const {rollLook}=await load('lookChoices');
     const {availableHair}=await load('hairChoices');

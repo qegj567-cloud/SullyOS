@@ -51,7 +51,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
   const hideFace = project.hideFace === true;
   const runtime = await loadPetRuntime();
   signal.throwIfAborted();
-  const { sources, tone, eyeColors, browColors, eyesOverHair, browsOverHair } = await runtime.stickerLayers(project);
+  const { sources, tone, eyeColors, browColors, eyesOverHair, browsOverHair, wearingSleepCap } = await runtime.stickerLayers(project);
   signal.throwIfAborted();
   if (sully) {
     const { default: exclusive } = await import('./sullyReactions.json');
@@ -145,7 +145,7 @@ export async function prepareReactions(project: Project, sully: boolean, signal:
       }
     };
   }
-  const first = createMotion(layerPainter, hideFace);
+  const first = createMotion(layerPainter, hideFace, wearingSleepCap);
   const more = createExtraMotion(layerPainter, tone, hideFace, hidden.has('effects'), hidden.has('eyes'));
   return (scene: number, phase: number) => {
     if (scene < firstReactions.length) return first(scene, phase);

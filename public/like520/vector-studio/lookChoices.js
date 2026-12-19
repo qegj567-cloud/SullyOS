@@ -9,17 +9,20 @@ const brows=['eyes_01','eyes_02','eyes_03','eyes_04','eyes_05','eyes_06','eyes_0
 
 // Build a single undoable look from the same hair, eye and outfit recipes
 // as the individual shelves. Hidden facial features keep their saved edits.
-export function rollLook(project,figureData,styles,random=Math.random){
+export function rollLook(project,figureData,styles,random=Math.random,scope='all'){
   const pick=list=>list[Math.floor(random()*list.length)];
   const state=project.figure || {body:'original',symmetry:true,clothes:{},edits:{}};
-  const outfit=inspiredLook(figureData,state.body,random);
-  const {figure}=wearGarments(state,outfit.figure,'outfit');
-  const hair=rollHair(project.selected,'all',null,styles,random,state.body!=='original');
-  const next={
-    ...project,figure,selected:{...project.selected,...hair},
-    hairColor:pick(hairColors.filter(color=>color!==project.hairColor)),
-  };
-  if(project.hideFace)return next;
+  const next={...project};
+  if(scope==='all' || scope==='clothes'){
+    const outfit=inspiredLook(figureData,state.body,random);
+    next.figure=wearGarments(state,outfit.figure,'outfit').figure;
+  }
+  if(scope==='all' || scope==='hair'){
+    const hair=rollHair(project.selected,'all',null,styles,random,state.body!=='original');
+    next.selected={...project.selected,...hair};
+    next.hairColor=pick(hairColors.filter(color=>color!==project.hairColor));
+  }
+  if(project.hideFace || (scope!=='all' && scope!=='face'))return next;
   const hidden=project.hiddenFeatures || {};
   if(!hidden.mouth)next.mouthStyle=pick(Object.keys(mouthStyles).filter(id=>id!==project.mouthStyle));
   if(hidden.eyes && hidden.brows)return next;
@@ -34,7 +37,7 @@ export function rollLook(project,figureData,styles,random=Math.random){
     const key=side+'-brow';
     if(!hidden.brows)slots[key]={...slots[key],source:brow,visible:true};
   }
-  next.selected.eyes=eyes;
+  next.selected={...next.selected,eyes};
   next.edits={...project.edits,[eyes]:slots};
   return next;
 }

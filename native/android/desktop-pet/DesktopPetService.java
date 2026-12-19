@@ -152,8 +152,8 @@ public final class DesktopPetService extends Service {
 
     private static final class Pet {
         final String id;
-        final Map<String, Frame> frames;
-        final Cycle lift, wave, walk, pat;
+        Map<String, Frame> frames;
+        Cycle lift, wave, walk, pat;
         String look;
         Map<String, String[]> lines;
         String roamMode, lastAct;
@@ -205,12 +205,16 @@ public final class DesktopPetService extends Service {
         Pet(String id, Map<String, Frame> frames, int sizeDp, int scalePx, String mode,
             Map<String, String[]> lines) {
             this.id = id;
+            setFrames(frames);
+            configure(sizeDp, scalePx, mode, lines);
+        }
+
+        void setFrames(Map<String, Frame> frames) {
             this.frames = frames;
             lift = new Cycle(frames, "lift", 1050, 900, "lift");
             wave = new Cycle(frames, "wave", 450, 620, "wave");
             walk = new Cycle(frames, "walk", 616, 460, "idle");
             pat = new Cycle(frames, "pat", 900, 660, "happy");
-            configure(sizeDp, scalePx, mode, lines);
         }
 
         void configure(int sizeDp, int scalePx, String mode, Map<String, String[]> lines) {
@@ -350,13 +354,19 @@ public final class DesktopPetService extends Service {
         return true;
     }
 
-    static void watch(String id, Uri folder, java.util.function.Consumer<Boolean> done) {
+    static void watch(Context context, String id, Uri folder, boolean restore, java.util.function.Consumer<Boolean> done) {
         Pet p = requested;
-        if (running == null || p == null || !p.id.equals(id) || !p.canShare || !p.picking) { done.accept(false); return; }
+        // startForegroundService may not have reached onStartCommand yet. The
+        // app resolver can already establish the initial, metadata-only baseline.
+        if (p == null || !p.id.equals(id) || !p.canShare
+                || (restore ? p.picking || p.shots != null || p.authorized != null : !p.picking)) {
+            done.accept(false);
+            return;
+        }
         p.picking = false;
         p.closeShots();
         p.awaitingFolder = done;
-        p.shots = new DesktopPetScreenshots(running,folder,new DesktopPetScreenshots.Listener() {
+        p.shots = new DesktopPetScreenshots(context,folder,new DesktopPetScreenshots.Listener() {
             public void ready() {
                 p.folderReady(p == requested && p.shots != null);
             }
@@ -369,8 +379,8 @@ public final class DesktopPetService extends Service {
                 else if (p.shots != null) p.shots.dismiss(token);
             }
         });
-        p.shots.start();
         p.shots.setVisible(visible(p));
+        p.shots.start();
     }
 
     static boolean pendingPhoto(String ticket) {
@@ -439,6 +449,21 @@ public final class DesktopPetService extends Service {
         pet.configure(sizeDp, scalePx, mode, lines);
         if (running != null && running.current == pet && running.view != null)
             running.view.reconfigure();
+    }
+
+    // A wardrobe save changes only the actor's art. Keep the active service,
+    // docking, care receipts, screenshot grant and any pending consent intact.
+    static boolean changeLook(String id, Map<String, Frame> frames, String look, int sizeDp, int scalePx) {
+        Pet pet = requested;
+        if (pet == null || !pet.id.equals(id) || frames.get("idle") == null || scalePx <= 0) return false;
+        pet.setFrames(frames);
+        pet.look = look;
+        // The size may have changed during the asynchronous frame render.
+        pet.ratio = sizeDp / (float) scalePx;
+        pet.dp = Math.max(40, Math.min(360, Math.round(pet.scale * pet.ratio)));
+        if (running != null && running.current == pet && running.view != null)
+            running.view.changeLook();
+        return true;
     }
 
     static void start(Context context, String petId, Map<String, Frame> frames, int sizeDp, int scalePx,
@@ -767,7 +792,7 @@ public final class DesktopPetService extends Service {
         @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
 
         private void loadPlayer() {
-            if (view != this || pet.look == null || !isAttachedToWindow()
+            if (view != this || player != null || pet.look == null || !isAttachedToWindow()
                     || !isHardwareAccelerated() || !ValueAnimator.areAnimatorsEnabled()) return;
             try {
                 player = new DesktopPetPlayer(this, pet.look, size, new DesktopPetPlayer.Listener() {
@@ -1084,6 +1109,16 @@ public final class DesktopPetService extends Service {
                     dismissPopup();
                 }
             }
+        }
+
+        private void changeLook() {
+            // Usually no window is mounted while the wardrobe is open. If the
+            // user returned home during decode, refresh the existing window.
+            disposePlayer();
+            measurePet();
+            applyPosition();
+            invalidate();
+            loadPlayer();
         }
 
         private void reconfigure() {
@@ -1876,6 +1911,7 @@ public final class DesktopPetService extends Service {
                 for (int i=0;i<tabs.length;i++) {
                     String tab = pages[i];
                     tabs[i] = chip(row,labels[i],1,SOFT,()->select(tab));
+                    if ("journal".equals(tab)) action(row,"衣柜",1,SOFT,()->open("closet"));
                 }
                 Care c = pet.care;
                 if (c != null && (c.fresh || (c.choiceAt > 0 && System.currentTimeMillis() >= c.choiceAt))) {

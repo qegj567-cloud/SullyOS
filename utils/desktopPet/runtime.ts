@@ -49,9 +49,24 @@ export type SeedQuickOptions = {
     body?: QuickLookSummary['body'];
 };
 
+export type ClosetRow = {
+    id:string; name:string; category:string; kind:'item'|'outfit'; slots:string[]; shelfLabel?:string;
+};
+export type ClosetIndex = {categories:string[]; rows:ClosetRow[]};
+export type ClosetChange = {action:'add'|'delete'|'assign'|'rename';name:string;id?:string;newName?:string};
+export type PetClosetSession = {
+    body:QuickLookSummary['body'];
+    list:()=>Promise<ClosetIndex>;
+    filter:(rows:ClosetRow[],options:{query:string;category?:string;kind?:ClosetRow['kind']})=>ClosetRow[];
+    organize:(change:ClosetChange)=>Promise<void>;
+    save:(name:string,category?:string)=>Promise<string>;
+    preview:(row:ClosetRow)=>Promise<{src:string;fits:boolean}>;
+    tryOn:(row:ClosetRow)=>Promise<Project>;
+};
 type Runtime = {
+    petCloset:(space:string,raw?:Project)=>PetClosetSession;
     createSullyProject: () => Project;
-    stickerLayers:(raw:Project)=>Promise<{sources:Record<string,string>;eyesOverHair:boolean;browsOverHair:boolean;tone?:string|null;eyeColors?:string[];browColors?:string[]}>;
+    stickerLayers:(raw:Project)=>Promise<{sources:Record<string,string>;wearingSleepCap:boolean;eyesOverHair:boolean;browsOverHair:boolean;tone?:string|null;eyeColors?:string[];browColors?:string[]}>;
     postcardPose:(host:Element,raw:Project,id:string,t:number)=>Promise<SVGSVGElement|null>;
     listPetActions: () => Promise<PetAct[]>;
     mountPetEnsemble: (host:Element, projects:Project[], id:string, onEnd:()=>void)=>Promise<()=>void>;

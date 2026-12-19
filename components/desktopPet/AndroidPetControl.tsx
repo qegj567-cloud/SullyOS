@@ -6,7 +6,7 @@ import type {PetState} from '../../utils/desktopPet/state';
 import {petEvent} from '../../utils/desktopPet/actions';
 import {
     androidPetOwner, androidPetStatus, openAndroidPetPermission, startAndroidPet, stopAndroidPet,setAndroidPetScreenshots,
-    type AndroidPetStatus,
+    hasSavedScreenshotFolder, type AndroidPetStatus,
 } from '../../utils/desktopPet/androidPet';
 
 interface Props {
@@ -75,6 +75,7 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
     const self = isSelfPet(active ? owner : char?.id);
     const canChoose = !!(active && owner && !self && status?.canShare);
     const enabled = canChoose && !!status?.screenshots;
+    const remembered = !self && hasSavedScreenshotFolder(status);
     const ask = prompt && canChoose && !enabled;
     useEffect(() => {
         if (!ask) return;
@@ -127,9 +128,8 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
         }
     }
 
-    async function toggleShots() {
-        if (!status || !canChoose || busy) return;
-        const enable = !enabled;
+    async function toggleShots(enable:boolean) {
+        if (!status || busy || (!canChoose && (enable || active || !remembered))) return;
         const turn = ++generation.current;
         reading.current++;
         choosing.current = true;
@@ -145,7 +145,7 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
                 setError('桌宠已收回，请重新开启后再设置。');
             } else if (next.cancelled) {
                 setFolderHint('已取消选择，截图提醒仍未开启。');
-            } else if (next.screenshots === enable) {
+            } else if (!!next.screenshots === enable) {
                 setPrompt(false);
                 petEvent(enable ? '开启截图提醒' : '关闭截图提醒');
             } else {
@@ -154,7 +154,7 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
             }
         } catch (reason) {
             if (turn !== generation.current) return;
-            setFolderHint(!enable ? '未能关闭，请重试或收回桌宠。' :
+            setFolderHint(!enable ? '未能关闭，请重试。' :
                 reason instanceof Error && reason.message === '请选择本机的截图文件夹'
                     ? '选错文件夹了，请选保存截图的子文件夹。'
                     : '无法读取截图文件夹，请检查目录和访问权限后重试。');
@@ -183,19 +183,24 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
             <div className="pet-phone-heading">
                 <ImageSquare aria-hidden="true" weight="duotone" size={21}/>
                 <strong>截图后问我</strong>
-                <span role="status">{self ? '仅限角色' : busy === 'folder' ? (enabled ? '关闭中…' : '等待授权…') :
-                    enabled ? '本次已开启' : '未开启'}</span>
+                <span role="status">{self ? '仅限角色' : busy === 'folder' ? '设置中…' :
+                    enabled ? (remembered ? '已开启' : '本次已开启') : remembered ? '已暂停' : '未开启'}</span>
             </div>
             {self ? <p>自己的桌宠不能看图。换成角色桌宠后可设置截图提醒。</p> :
-                !active ? <p>开启手机桌宠后，在这里选择 Screenshots（屏幕截图）文件夹，TA 才会在截图后主动问你。</p> :
+                !active ? remembered ? <>
+                    <p>已记住此用户的截图文件夹。下次开启角色桌宠时自动恢复提醒。</p>
+                    {folderHint && <p role="status" className="pet-phone-notice">{folderHint}</p>}
+                    <div className="pet-phone-options"><button type="button" disabled={!!busy} onClick={()=>toggleShots(false)}>关闭提醒</button></div>
+                </> : <p>开启手机桌宠后，在这里选择 Screenshots（屏幕截图）文件夹，TA 才会在截图后主动问你。</p> :
                 !canChoose ? <p>当前桌宠无法设置提醒，请先收回再开启角色桌宠。</p> : <>
                     {ask && <strong className="pet-phone-prompt" role="status">桌宠已放出，要让 TA 在截图后问你吗？</strong>}
                     {folderHint && <p role="status" className="pet-phone-notice">{folderHint}</p>}
                     {!enabled && <p>选本机 Pictures 或 DCIM 里的 <b>Screenshots（屏幕截图）</b>，点「使用此文件夹」并允许。</p>}
                     <div className="pet-phone-options">
-                        <button ref={chooser} type="button" disabled={!!busy} onClick={toggleShots}>
+                        <button ref={chooser} type="button" disabled={!!busy} onClick={()=>toggleShots(!enabled)}>
                             {enabled ? '关闭提醒' : '选择截图文件夹'}
                         </button>
+                        {!enabled && remembered && <button type="button" disabled={!!busy} onClick={()=>toggleShots(false)}>关闭提醒</button>}
                         {ask && <button type="button" disabled={!!busy} onClick={() => {
                             setPrompt(false);
                             setFolderHint('');
@@ -203,10 +208,11 @@ export function AndroidPetControl({char, members, state, size, loading}: Props) 
                         }}>暂时跳过</button>}
                     </div>
                     <p>{enabled ? '回手机桌面或其他应用截图，收到询问可能要等几秒。' : '也可长按桌宠，点「给TA看图」。'}
-                        收回桌宠后提醒自动关闭。</p>
+                        {remembered ? '收回时暂停，下次放出角色桌宠时恢复。关闭提醒会清除此用户的文件夹设置。' :
+                            !enabled && status.persistentScreenshots ? '允许后会在本机为此用户记住文件夹。' : '收回桌宠后提醒自动关闭。'}</p>
                     <p>截图可能包含桌宠和台词。点「预览」只在本机查看，点「发给TA」才会结合私聊调用识图或对话 API，可能计费。短评保存在私聊和手记里。</p>
                 </>}
         </section>}
-        {active && <p className="pet-look-hint">回手机桌面，长按桌宠可喂食、出门旅行、查看成长或调大小。拖到两侧或底部藏好。换装或换人请先收回。</p>}
+        {active && <p className="pet-look-hint">回手机桌面，长按桌宠可喂食、出门旅行、查看成长或调大小。拖到两侧或底部藏好。长按选衣柜可直接换装。换人请先收回。</p>}
     </>;
 }

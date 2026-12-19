@@ -8,6 +8,8 @@ const paperColors=[
   ['梅子','#653c58'],['藕紫','#967da4'],['香芋','#ceb8f0'],['樱粉','#f7a8c4'],['蜜桃','#f2c3ae'],['奶黄','#fce49c'],
   ['莓红','#ab536b'],['珊瑚','#db8a83'],['琥珀','#e1a645'],['鼠尾草','#708769'],['松绿','#366365'],['薄荷','#9fe3d2'],
 ];
+export const frostHairColor=['霜白','#f5f6fa'];
+const hairColors=paperColors.flatMap(color=>color[1]==='#ffffff'?[frostHairColor,color]:[color]);
 export const skinTones=[
   ['初雪','#fff5ee'],['柔白',defaultStudioSkin],['原色','#ffe8dc'],['桃粉','#ffdace'],['杏仁','#f4c5aa'],['蜜糖','#d99572'],['小麦','#b57250'],
   ['奶瓷','#fff0dd'],['淡杏','#ffdfbb'],['暖沙','#ebbf93'],['琥珀','#c48c5f'],['栗棕','#85523d'],['可可','#513329'],
@@ -117,7 +119,9 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
     else {
       const skin=inputs[0]?.dataset.figureColorField==='skin';
       panel.classList.toggle('skin-palette',skin);
-      showColors(skin?tonesFor(inputs[0]):paperColors);
+      const hairDye=inputs[0]?.dataset.hairColor!==undefined;
+      swatches.classList.toggle('hair-colors',hairDye);
+      showColors(skin?tonesFor(inputs[0]):hairDye?hairColors:paperColors);
       const hair=paintHair?.() || [];
       // Match the left / centre / right order used by the layer inspector.
       const order=['left','center','right'];
@@ -231,7 +235,7 @@ function enableMouseScroll(container){
   let drag=null,suppressClick=false;
   container.addEventListener('pointerdown',e=>{
     suppressClick=false;
-    const rail=e.target.closest('#sections,#categories,#eyeSteps,.wardrobe-categories,.figure-parts,#wornPieces');
+    const rail=e.target.closest('#sections,#categories,#eyeSteps,.wardrobe-categories,.figure-parts,#wornPieces,.look-filters,.wardrobe-views');
     if(e.pointerType!=='mouse' || e.button!==0 || !rail || rail.scrollWidth<=rail.clientWidth+1)return;
     drag={rail,id:e.pointerId,x:e.clientX,left:rail.scrollLeft,moved:false};
   });

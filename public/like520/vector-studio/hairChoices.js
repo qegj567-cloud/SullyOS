@@ -46,8 +46,8 @@ export function rollHair(selected,mode,category,styles,random=Math.random,segmen
   const short=['earhair_03','earhair_05','earhair_06','earhair_07','earhair_08','earhair_10','earhair_14','earhair_17'];
   const locks=styles.filter(s=>s.categoryKey==='earhair' && !s.id.endsWith('_sully') && (type!=='short' || short.includes(s.id)));
   const ear=random()<.25?null:pick(locks)?.id ?? null;
-  // The raised crown already includes its two flicks. An independent tuft
-  // remains available for manual layering.
+  // The spiked crown already includes raised locks. Independent tufts
+  // remain available for manual layering.
   const addTuft=segmented && tail!=='back2_07' && cap!=='back1_cap8' && random()<.45;
   return {back1:cap,back2:tail,fronthair:fringe,earhair:ear,tuft:addTuft?choose('tuft'):null};
 }

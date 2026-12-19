@@ -3,6 +3,8 @@ package com.aetheros.simulator;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.UriPermission;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -60,7 +62,7 @@ final class DesktopPetScreenshots {
 
     static Intent picker() {
         return new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 .putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                         DocumentsContract.buildDocumentUri(PROVIDER, "primary:Pictures/Screenshots"));
@@ -71,6 +73,66 @@ final class DesktopPetScreenshots {
                 || !DocumentsContract.isTreeUri(uri) || uri.getPathSegments().size() != 2
                 || uri.getQuery() != null || uri.getFragment() != null) return false;
         return FOLDER.matcher(DocumentsContract.getTreeDocumentId(uri)).matches();
+    }
+
+    // Only an opaque, device-local opt-in handle crosses the WebView bridge.
+    // The directory stays native. A different space must choose its own folder.
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("desktop_pet_screenshot_folders", Context.MODE_PRIVATE);
+    }
+
+    private static boolean validScope(String scope) {
+        return scope != null && scope.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
+    }
+
+    static Uri savedFolder(Context context, String scope) {
+        if (!validScope(scope)) return null;
+        SharedPreferences prefs = preferences(context);
+        String value = prefs.getString(scope, null);
+        if (value == null) return null;
+        Uri folder = Uri.parse(value);
+        if (validFolder(folder)) {
+            for (UriPermission grant : context.getContentResolver().getPersistedUriPermissions()) {
+                if (grant.isReadPermission() && folder.equals(grant.getUri())) return folder;
+            }
+        }
+        prefs.edit().remove(scope).apply();
+        return null;
+    }
+
+    // Android grants access per app. Multiple local spaces may use the same tree.
+    private static void releaseUnused(Context context, String previous) {
+        if (previous == null || preferences(context).getAll().containsValue(previous)) return;
+        Uri folder = Uri.parse(previous);
+        if (!validFolder(folder)) return;
+        try {
+            context.getContentResolver().releasePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (RuntimeException revoked) { /* Already revoked or provider gone. */ }
+    }
+
+    static void forgetFolder(Context context, String scope) {
+        if (!validScope(scope)) return;
+        SharedPreferences prefs = preferences(context);
+        String previous = prefs.getString(scope, null);
+        prefs.edit().remove(scope).apply();
+        releaseUnused(context, previous);
+    }
+
+    // Called only after a successful initial listing. If an OEM picker grants
+    // just session access the current observer still works until recall.
+    static boolean rememberFolder(Context context, String scope, Uri folder) {
+        if (!validScope(scope) || !validFolder(folder)) return false;
+        try {
+            context.getContentResolver().takePersistableUriPermission(folder, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (RuntimeException temporaryOnly) {
+            forgetFolder(context, scope);
+            return false;
+        }
+        SharedPreferences prefs = preferences(context);
+        String previous = prefs.getString(scope, null);
+        prefs.edit().putString(scope, folder.toString()).apply();
+        releaseUnused(context, previous);
+        return true;
     }
 
     private final ContentResolver resolver;

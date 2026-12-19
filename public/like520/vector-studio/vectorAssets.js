@@ -128,6 +128,8 @@ async function fillMissing(ids,rows){
   await cache(missing,rows);
 }
 
+// Shipped with the editable curve models, not the JSON garment slices.
+const animalIds=new Set([188,189,266,267,270,271,272,273,274,300,301,302,303,304,305,306,307].map(n=>'cloth-'+n));
 export async function loadPetAssets(project){
   const selected={skin:'skin_01',...project?.selected};
   const clothes=new Set(),animals=new Set();
@@ -149,7 +151,7 @@ export async function loadPetAssets(project){
     if(typeof worn!=='string')continue;
     const id=worn.split('-copy-')[0];
     if(garmentIds.has(id))clothes.add(id);
-    if(['cloth-188','cloth-189','cloth-266','cloth-267'].includes(id))animals.add(id);
+    if(animalIds.has(id))animals.add(id);
   }
   const ids=['bodies',...heads,...clothes];
   const rows=new Map();

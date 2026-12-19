@@ -1,5 +1,5 @@
 // All scene coordinates use a 400-unit stage.
-export function createMotion(layerPainter, hideFace = false) {
+export function createMotion(layerPainter, hideFace = false, wearingSleepCap = false) {
   const canvas = () => Object.assign(document.createElement('canvas'), { width: 800, height: 800 });
   const tau = Math.PI * 2,
     sin = Math.sin,
@@ -164,7 +164,9 @@ export function createMotion(layerPainter, hideFace = false) {
     c.setTransform(2, 0, 0, 2, 0, 0);
     const frameScale = [1, 0.948, 1, 1, 1, 1, 0.96, 1, 0.975, 1][s];
     const rise = s === 6 ? 21 : 0;
-    c.translate(200 + tx, 212 + ty * 0.4 - rise);
+    // The wardrobe nightcap's pompom swings farther right on the first nod.
+    const centerX = s === 6 && wearingSleepCap ? 192 : 200;
+    c.translate(centerX + tx, 212 + ty * 0.4 - rise);
     c.scale(frameScale, frameScale);
     c.translate(-196, -192);
     function around(x, y, angle, px, py, fn, scale = 1, sy = scale) {
@@ -402,7 +404,7 @@ export function createMotion(layerPainter, hideFace = false) {
         296,
         1 + 0.02 * pull,
       );
-      head(() => {
+      if (!wearingSleepCap) head(() => {
         paint([69, 67]);
         pos(68, 0, 0.41 * dy, lag * 1.35, 304, 135);
       });

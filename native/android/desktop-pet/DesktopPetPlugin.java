@@ -127,6 +127,8 @@ public final class DesktopPetPlugin extends Plugin {
             id = null;
         }
         JSObject result = status(true, granted, id);
+        result.put("persistentScreenshots", true);
+        result.put("canChangeLook", true);
         if (granted) {
             int limit=frameSideLimit();
             result.put("livePuppet",limit>LEGACY_SIDE);
@@ -254,13 +256,38 @@ public final class DesktopPetPlugin extends Plugin {
     }
 
     @PluginMethod public void screenshots(PluginCall call) {
-        onMain(call,true,()->{
+        boolean restore = Boolean.TRUE.equals(call.getBoolean("restore"));
+        onMain(call,!restore,()->{
             boolean enable = Boolean.TRUE.equals(call.getBoolean("enabled"));
             String id = call.getString("petId");
+            String scope = call.getString("scope");
+            if (restore) {
+                // This path never opens the picker, including on permission loss.
+                Uri folder = DesktopPetScreenshots.savedFolder(getContext(),scope);
+                if (folder == null) {
+                    JSObject response = currentStatus();
+                    response.put("folderMissing",true);
+                    call.resolve(response);
+                } else {
+                    DesktopPetService.watch(getContext(),id,folder,true,ok->call.resolve(currentStatus()));
+                }
+                return;
+            }
+            // Removing a different local user must not touch the active pet's observer.
+            if (!enable && id == null && (DesktopPetService.activePetId() == null
+                    || Boolean.TRUE.equals(call.getBoolean("forgetOnly")))) {
+                DesktopPetScreenshots.forgetFolder(getContext(),scope);
+                call.resolve(currentStatus());
+                return;
+            }
             if (!DesktopPetService.folder(id,enable)) {
                 call.reject("请先开启角色桌宠"); return;
             }
-            if (!enable) { call.resolve(currentStatus()); return; }
+            if (!enable) {
+                DesktopPetScreenshots.forgetFolder(getContext(),scope);
+                call.resolve(currentStatus());
+                return;
+            }
             try {
                 startActivityForResult(call, DesktopPetScreenshots.picker(), "folderSelected");
             } catch (RuntimeException unavailable) {
@@ -283,9 +310,11 @@ public final class DesktopPetPlugin extends Plugin {
             DesktopPetService.folder(id,false);
             call.reject("请选择本机的截图文件夹");
         } else {
-            DesktopPetService.watch(id,folder,ok->{
-                if (ok) call.resolve(currentStatus());
-                else call.reject("无法监听这个目录，请改用手动选图");
+            DesktopPetService.watch(getContext(),id,folder,false,ok->{
+                if (!ok) { call.reject("无法监听这个目录，请改用手动选图"); return; }
+                JSObject response = currentStatus();
+                response.put("folderSaved", DesktopPetScreenshots.rememberFolder(getContext(),call.getString("scope"),folder));
+                call.resolve(response);
             });
         }
     }
@@ -328,15 +357,30 @@ public final class DesktopPetPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
-        onMain(call, true, () -> {
+        handoffAppearance(call, false);
+    }
+
+    @PluginMethod
+    public void changeLook(PluginCall call) {
+        handoffAppearance(call, true);
+    }
+
+    private void handoffAppearance(PluginCall call, boolean replace) {
+        // Starting a service is foreground-only. A wardrobe save may finish
+        // after Home, but can only update its own still-running session.
+        onMain(call, !replace, () -> {
             String id = call.getString("petId");
             int size = dimension(call, "sizeDp", 40, 360);
             int scale = call.getData().has("scalePx") ? dimension(call, "scalePx", 52, 140) : 0;
             JSONObject poses = call.getData().optJSONObject("frames");
             if (id == null || id.length() > 512 || id.trim().isEmpty()
-                    || size < 0 || scale < 0
+                    || size < 0 || scale < 0 || (replace && scale == 0)
                     || poses == null || !poses.has("idle") || poses.length() > POSES.length) {
                 call.reject("请检查桌宠、尺寸和形象", "INVALID_PET");
+                return;
+            }
+            if (replace && !id.equals(DesktopPetService.activePetId())) {
+                call.reject("桌宠已收回或更换", "CANCELLED");
                 return;
             }
             if (!Settings.canDrawOverlays(getContext())) {
@@ -350,7 +394,7 @@ public final class DesktopPetPlugin extends Plugin {
                 call.reject("请检查桌宠台词", "INVALID_LINES");
                 return;
             }
-            int token = ++generation;
+            int token = replace ? generation : ++generation;
             // Decode on Capacitor's task thread, then recheck foreground and permission at handoff.
             execute(() -> {
                 Map<String, DesktopPetService.Frame> frames;
@@ -360,15 +404,22 @@ public final class DesktopPetPlugin extends Plugin {
                     call.reject("无法读取桌宠形象，请重新生成", "INVALID_FRAMES");
                     return;
                 }
-                onMain(call, true, () -> {
-                    if (token != generation) {
+                onMain(call, !replace, () -> {
+                    if (!replace && token != generation) {
                         call.reject("启动已取消", "CANCELLED");
                     } else if (!Settings.canDrawOverlays(getContext())) {
                         call.reject("悬浮窗权限已关闭", "OVERLAY_DENIED");
                     } else {
                         String look = call.getString("look");
                         if (look != null && (look.length() > 2*1024*1024 || !frames.containsKey("lift"))) look = null;
-                        DesktopPetService.start(getContext(), id, frames, size, scale, roamMode(call), lines, look);
+                        if (replace) {
+                            if (!DesktopPetService.changeLook(id, frames, look, size, scale)) {
+                                call.reject("桌宠已收回或更换", "CANCELLED");
+                                return;
+                            }
+                        } else {
+                            DesktopPetService.start(getContext(), id, frames, size, scale, roamMode(call), lines, look);
+                        }
                         call.resolve(currentStatus());
                     }
                 });

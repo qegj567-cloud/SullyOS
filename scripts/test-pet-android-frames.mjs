@@ -120,9 +120,17 @@ try{
     other.figure.body='02';other.hiddenFeatures={eyes:true};
     const hidden=await renderAndroidPetFrames({chibiStudio:{vectorPet:{project:other}}},false,256,data=>looks.push(data));
     const legacy=(await import('/like520/vector-studio/geometry.js')).newProject();
+    const tall={...runtime.createSullyProject(),version:legacy.version};
+    delete tall.figure.clothes.headwear;
+    Object.assign(tall.selected,{back1:'back1_cap8',fronthair:'fronthair_17',earhair:null,back2:null,tuft:null});
+    // Move the crown beyond the standard bleed to exercise the taller board.
+    tall.edits.back1_cap8={whole:{y:-100}};
+    const tallFrames=await renderAndroidPetFrames({chibiStudio:{vectorPet:{project:tall}}},true,256,data=>looks.push(data));
+    const tallPoses={};
+    for(const [key,data] of Object.entries(tallFrames))tallPoses[key]=await bounds(data);
     const originalBody=await renderAndroidPetFrames({chibiStudio:{vectorPet:{project:legacy}}});
     const thumbnail=new Image();thumbnail.src=await runtime.exportPetThumbnail(project);await thumbnail.decode();
-    return {looks,poses,high,report,cycles,unchanged,remoteRejected,hiddenEyes:hidden.idle===hidden.blink,thumbnailSize:thumbnail.width,
+    return {looks,poses,tallPoses,high,report,cycles,unchanged,remoteRejected,hiddenEyes:hidden.idle===hidden.blink,thumbnailSize:thumbnail.width,
       staticKeys:[Object.keys(avatar),Object.keys(chibi),Object.keys(originalBody)],
       avatar:await bounds(avatar.idle),chibi:await bounds(chibi.idle),localArt:avatar.idle!==chibi.idle};
   });
@@ -170,14 +178,27 @@ try{
   assert.ok(Math.abs(wave.bottom-idle.bottom)<3);
   // Exercise the packaged overlay with the exact serialized projects sent
   // to Android. A title is the only return channel from the isolated player.
-  assert.equal(results.looks.length,2);
+  assert.deepEqual(Object.keys(results.tallPoses).sort(),Object.keys(results.poses).sort());
+  for(const [name,r] of Object.entries(results.tallPoses)){
+    assert.ok(r.top>0 && r.bottom>r.top && r.right<255,'tall '+name+' '+JSON.stringify(r));
+    assert.equal(r.left===0,['peek','peekOut'].includes(name),'tall '+name);
+    assert.equal(r.bottom===255,['hideChat','hideOut','hideTap','doze'].includes(name),'tall '+name);
+  }
+  assert.equal(results.looks.length,3);
   await page.setViewportSize({width:256,height:256});
-  for(const [index,body] of ['01','02'].entries()){
+  for(const [index,body] of ['01','02','01'].entries()){
     liveLook=results.looks[index];
+    const {overlayFrame}=JSON.parse(liveLook);
+    assert.equal(Boolean(overlayFrame),index===2);
     assert.ok(!liveLook.includes('"name":') && liveLook.length<=2*1024*1024);
     await page.goto(origin+'/overlay');
     await page.waitForFunction(()=>['ready','failed'].includes(document.title),undefined,{timeout:7000});
     assert.equal(await page.title(),'ready');
+    if(index===2){
+      const top=await page.locator('[data-category="back1"] > path').first().evaluate(el=>el.getBoundingClientRect().top);
+      assert.ok(top>48*256/overlayFrame.units,'clearance for jump');
+      assert.ok(Math.abs(top-results.tallPoses.idle.top)<4,'live crown should match the PNG crop at '+top);
+    }
     const motions=await page.evaluate(()=>{
       const svg=()=>document.querySelector('svg[data-puppet]');
       const poses=[svg().dataset.puppet,svg().dataset.motion];

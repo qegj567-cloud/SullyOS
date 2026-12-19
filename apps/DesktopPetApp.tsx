@@ -12,6 +12,7 @@ import {LANDMARKS} from '../utils/desktopPet/islands';
 import '../components/desktopPet/petRaising.css';
 import {TideArt, TideIcon, TideName, TideRelease, TideSheet, TideSlot, TideWave} from '../components/desktopPet/PetTide';
 import {localReaction} from '../utils/desktopPet/localReactions';
+import {createPortal} from 'react-dom';
 import React, {lazy,Suspense,useEffect, useRef, useState} from 'react';
 import {
     ArrowLeft, CaretLeft, CaretRight, DotsThree, MoonStars, Sparkle, Sun, X,
@@ -58,6 +59,7 @@ import '../components/desktopPet/tideCare.css';
 const PetStudio=lazy(()=>import('../components/desktopPet/PetStudio').then(m=>({default:m.PetStudio})));
 const PetJournal=lazy(()=>import('../components/desktopPet/PetJournal').then(m=>({default:m.PetJournal})));
 const PetSettings=lazy(()=>import('../components/desktopPet/PetSettings').then(m=>({default:m.PetSettings})));
+const PetCloset=lazy(()=>import('../components/desktopPet/PetCloset'));
 const PetBackdropEditor=lazy(()=>import('../components/desktopPet/PetBackdropEditor'));
 const VoiceWorkshop=lazy(()=>import('../components/desktopPet/VoiceWorkshop'));
 const StickerWorkshop=lazy(()=>import('../components/character/StickerWorkshop'));
@@ -216,6 +218,8 @@ export default function DesktopPetApp() {
         }
     },[pickerOpen,staleTarget,os.addToast]);
     const [outfitOpen, setOutfitOpen] = useState(false);
+    const [closetId,setClosetId]=useState('');
+    useEffect(()=>{if(os.isLocked)setClosetId('');},[os.isLocked]);
     const [stageMenu, setStageMenu] = useState('');
     const [more,setMore]=useState<'menu'|'background'|'stickers'|null>(null);
     const photo=usePetBackdrop(state?.backdropId);
@@ -534,6 +538,7 @@ export default function DesktopPetApp() {
                                 <TideName name={isSelfPet(char.id)&&char.name!=='自己'?char.name+' · 自己':char.name} expanded={stageMenu===char.id}
                                     click={()=>setStageMenu(stageMenu===char.id?'':char.id)}/>
                                 {stageMenu===char.id && <div className="pet-tide-tricks" role="group" aria-label="舞台动作试玩">
+                                    <button type="button" onClick={()=>{setStageMenu('');setClosetId(char.id);}}>衣柜</button>
                                     {STAGE_TRICKS.map(trick=><button key={trick.id} type="button"
                                         onClick={()=>triggerStageMotion(char.id,trick.id)}>{isSelfPet(char.id)&&trick.id==='observe'?'张望':trick.label}</button>)}
                                 </div>}
@@ -778,6 +783,9 @@ export default function DesktopPetApp() {
                 onPickForSlot={pickForSlot}
             />
 
+            {closetId && !os.isLocked && char?.id===closetId && createPortal(<Suspense fallback={null}>
+                <PetCloset key={closetId} char={char} still={still} onClose={()=>setClosetId('')}/>
+            </Suspense>,document.body)}
             <PetOutfitDrawer
                 open={outfitOpen}
                 char={char}
@@ -789,7 +797,7 @@ export default function DesktopPetApp() {
                 onError={msg => os.addToast(msg, 'error')}
             />
 
-            {!busy && !voiceChar && !more && !pickerOpen && !outfitOpen && !stageMenu && (headingOut?.kind==='travel'||returning) &&
+            {!busy && !voiceChar && !more && !pickerOpen && !outfitOpen && !closetId && !stageMenu && (headingOut?.kind==='travel'||returning) &&
                 <PetTripNotice key={headingOut?.kind==='travel'?departure+headingOut.start:cardKey(returning!)}
                     traveler={departure} primary={primary} voyage={headingOut?.kind==='travel'?headingOut:undefined}
                     letter={headingOut?.kind==='travel'?undefined:returning}

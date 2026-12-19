@@ -27,11 +27,17 @@ async function writeLook(id:string,slot:VectorPetStudioSlot){
     });
 }
 
-export async function saveVectorPet(id:string,project:Project){
+// A wardrobe try-on already rendered and checked this exact immutable project.
+// Other save paths still validate every piece of artwork during rendering.
+export async function saveVectorPet(id:string,project:Project,preview?:{project?:Project;image?:string}){
     let img:string;
     try{
-        const runtime=await loadPetRuntime();
-        img=await runtime.exportPetThumbnail(project,{optional:true});
+        if(preview?.project===project && preview.image?.startsWith('data:image/png;base64,')){
+            img=preview.image;
+        }else{
+            const runtime=await loadPetRuntime();
+            img=await runtime.exportPetThumbnail(project,{optional:true});
+        }
     }catch(error){
         const missing=(error as {code?:string})?.code==='missing-artwork';
         trackEvent('保存桌宠造型',{结果:'失败',原因:missing?'缺少贴图':'造型渲染'});
