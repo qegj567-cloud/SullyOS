@@ -5,6 +5,15 @@ import originalHalo from '../presets/chat/silver-halo.css?raw';
 import silverHalo from '../presets/chat/silver-halo';
 
 describe('银晕正文气泡间距', () => {
+    it('麦克风微调独立于气泡间距，旧版也只移动图标并保留自定义位置', () => {
+        const old = '.sully-chat-root .sully-chat-input-wrap { padding: 0; background: var(--halo-input) center / 100% 100% no-repeat; }';
+        for (const css of [old, silverHalo.parts.css!]) {
+            expect(resolveChatInputCss(css).match(/--halo-mic-shift:\s*4px/g)).toHaveLength(1);
+        }
+        expect(resolveChatInputCss(old + '.sully-chat-root{--halo-mic-shift:2px}')).not.toContain('4px');
+        expect(resolveChatInputCss(old.replace('--halo-input', '--paper'))).not.toContain('--halo-mic-shift');
+        expect(resolveChatInputCss(old, false)).toBe(old);
+    });
     it.each([true, false])('新装扮和已安装副本只适配一次，麦克风显示为 %s', visible => {
         const override = '.sully-chat-root .sully-bubble-ai { line-height: 1.8 !important; }';
         for (const source of [originalHalo, silverHalo.parts.css!]) {
