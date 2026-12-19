@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30543,
-  "versionName": "3.5.43",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.43/SullyOS-Android-v3.5.43.apk",
-  "sha256": "55c43669e523977bd859232adbe4f4b201de3633ee00fd3d3f05e5d32c775a51",
-  "sizeBytes": 118990784,
-  "publishedAt": "2026-12-17T17:43:02Z",
+  "versionCode": 30546,
+  "versionName": "3.5.46",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.46/SullyOS-Android-v3.5.46.apk",
+  "sha256": "b2c6c299c409ff3e3c8af756570c7f0f788217fdffda5b9f85299a67524f0e5c",
+  "sizeBytes": 119847906,
+  "publishedAt": "2026-12-19T19:02:02Z",
   "releaseNotes": [
-    "桌宠可以各自贴边躲藏，拉回一只时，其他桌宠会留在原位。旅行中的桌宠也能坐在小船上跟唱。",
-    "收回桌宠时只收回当前选中的伙伴。长按头像或再点一次已选中的头像，就能确认替换桌宠。",
-    "修复叠加耳发和刘海后眉眼透不出来的问题。从预设套装进入「微调」调整配色时，整套衣服会一起换色，单件仍可单独调整。",
-    "调整聊天输入框的麦克风图标和录音面板外观，让麦克风与旁边的表情图标风格一致。保留原有美化选择器。"
+    "造型室新增「添加素材」。可下载当前素体模板，按部位导入单张图片，也能一次添加整套发型或衣服。整套和单件都可试穿。",
+    "点「分享素材包」可发送单个 JSON 文件。收到文件后，点「导入素材包」即可使用。调整了内置款式和青竹羽织配色。",
+    "修复部分设备上聊天和白框预览里的麦克风图标过大。银晕的麦克风向表情靠近 4px，点击区域不变，单行和多行文字气泡间距统一。",
+    "金丝雀通道的「视频理解」跟随主题配色，API 调用记录较少时列表自动收紧，减少即时对话与后台同步的传输量。"
   ]
 }
