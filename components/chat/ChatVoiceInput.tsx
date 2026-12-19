@@ -6,12 +6,9 @@ import { resolveSttProvider, startStt, type SttCallbacks, type SttSession } from
 import { countVoiceInput } from '../../utils/chatVoiceUsage';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './chatVoiceInput.css';
-import './chatInputIcon.css';
 
-// 与笑脸共用 256 画布、208 高的轮廓和 16 的线宽，保持白框依赖的 svg > path。
-// SVG 宽高只用数字兜底。输入栏的自适应尺寸由 CSS 处理，录音面板独立定宽。
-export function VoiceInputIcon({ size }: { size: number }) {
-    return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+function RecordingIcon() {
+    return <svg xmlns="http://www.w3.org/2000/svg" width={32} height={32} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
         <path d="M128 24a48 48 0 0 0-48 48v40a48 48 0 0 0 96 0V72a48 48 0 0 0-48-48Z
             M128 40a32 32 0 0 1 32 32v40a32 32 0 0 1-64 0V72a32 32 0 0 1 32-32Z
             M44 108a8 8 0 0 1 16 0v4a68 68 0 0 0 136 0v-4a8 8 0 0 1 16 0v4a84 84 0 0 1-76 83.62V216h28a8 8 0 0 1 0 16H92a8 8 0 0 1 0-16h28v-20.38A84 84 0 0 1 44 112Z" />
@@ -150,7 +147,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
             onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) void begin('keyboard'); } }}
             onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release('keyboard'); } }}
             onBlur={() => discard('keyboard')}>
-            <VoiceInputIcon size={32} />
+            <RecordingIcon />
         </button><span role="status">{label}</span></div> : <>
             <p className="chat-voice-note">尚未配置语音识别，可以用文字发语音条。</p>
             <form className="chat-voice-form" onSubmit={event => {

@@ -6,6 +6,7 @@
     height: 1em;
     font-size: 1.5rem;
     color: var(--halo-input-icon, var(--halo-ink, currentColor));
+    translate: var(--halo-mic-shift, none);
 }
 
 @supports (width: 1cqw) {

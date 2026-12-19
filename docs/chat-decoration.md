@@ -203,7 +203,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 
 ## 语音输入按钮与旧白框兼容
 
-私聊与白框预览都使用 `ChatInputArea`。输入栏麦克风的 SVG 宽高用数字 24 兜底，`chatInputIcon.css` 负责默认尺寸和银晕的缩放。静态预览在独立的 Shadow DOM 中加载同一份样式。请勿把含变量的计算式写回 SVG 宽高属性，尺寸失效时图标会占满 36 像素的按钮。录音面板保留独立的 32 像素图标。
+私聊与白框预览都使用 `ChatInputArea`。麦克风和笑脸使用 Phosphor 的 regular 图标，以可见轮廓等高居中。输入栏麦克风的 SVG 宽高用数字 24 兜底，`chatInputIcon.css` 负责缩放。银晕的 `--halo-mic-shift` 只将图标向笑脸移 4px，按钮和点击区域保持原位。旧版按输入框底图识别，保留自定义偏移。静态预览在独立的 Shadow DOM 中加载同一份样式。请勿把含变量的计算式写回 SVG 宽高属性，尺寸失效时图标会占满 36 像素的按钮。录音面板保留独立的 32 像素图标。
 
 `utils/chatInputCssCompatibility.ts` 在显示时适配旧输入栏规则，真实聊天与静态预览共用。只有旧 `display:block/inline-block` 包裹层在出现麦克风时改为 flex；`display:contents` 和 grid 保持原布局。旧 `textarea + button` 定位继续作用于表情按钮，未明确指定语音按钮的输入区定位和隐藏规则排除麦克风及其子元素，避免通用隐藏规则吞掉新入口；纯配色规则继续作用于麦克风。明确指定 `.sully-chat-voice-button` 或语音 aria-label 的新样式保持原样。
 

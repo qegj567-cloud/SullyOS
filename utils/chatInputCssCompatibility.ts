@@ -30,6 +30,7 @@ const placementOrVisibility = /^(?:display|visibility|opacity|position|inset(?:-
  */
 export function resolveChatInputCss(css: string, hasInlineVoice = true): string {
     const fixInput = hasInlineVoice && inputScope.test(css);
+    const legacyHaloInput = fixInput && css.includes('var(--halo-input)') && !css.includes('--halo-mic-shift:');
     const fixTransfer = css.includes('.sully-chat-transfer-detail-body') && css.includes(':has(');
     const fixHaloHeight = css.includes('--halo-v:') && css.includes('100cqh');
     if (!fixInput && !fixTransfer && !fixHaloHeight) return css;
@@ -58,6 +59,11 @@ export function resolveChatInputCss(css: string, hasInlineVoice = true): string 
                 rule.selector = rule.selector.replace(oldTransferRow, '$1:not(.sully-chat-transfer-detail-actions)');
             }
             if (!fixInput) continue;
+            // Old Silver Halo installations retain the input artwork even if their text layout was edited.
+            if (legacyHaloInput && rule.selector.trim() === '.sully-chat-root .sully-chat-input-wrap' &&
+                rule.nodes.some(n => n.type === 'decl' && n.prop === 'background' && n.value.includes('var(--halo-input)'))) {
+                rule.append({ prop: '--halo-mic-shift', value: '4px' });
+            }
             const selectors = splitCssSelectors(rule.selector).map(s => s.trim());
             const blockWraps = selectors.filter(s => !voiceSelector.test(s) && /\.sully-chat-input-wrap$/.test(s));
             const block = rule.nodes.some(n => n.type === 'decl' && n.prop === 'display' && /^(?:inline-)?block$/i.test(n.value.trim()));
