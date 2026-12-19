@@ -13,3 +13,16 @@
 .companion-fish-test select{min-width:0;max-width:100%;padding:7px;border:1px solid #c7bacf;border-radius:6px;background:#fff;color:#30263b;color-scheme:light}
 .companion-fish-test .companion-setup-actions{display:flex;flex-wrap:wrap;gap:9px}
 .companion-fish-test button{border:1px solid #80436f;border-radius:8px;background:#80436f;color:#fff;padding:9px 12px;min-height:40px;font-size:12px}
+
+/* 设置页里的样子：与系统界面一致，测试按钮是次按钮，结果用绿/红底条（同预设弹窗的「测试连接」） */
+.companion-api-test[data-look=system]{margin:0;padding:0;border:0;color:#475569;font-size:12px}
+.companion-api-test[data-look=system]>small{color:#64748b;font-size:12px;line-height:1.6;margin:0 4px}
+.companion-api-test[data-look=system] .companion-setup-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.companion-api-test[data-look=system] .companion-setup-actions button{flex:1 1 0;border:0;padding:8px 12px;min-height:44px;border-radius:16px;background:#fff;color:#334155;font-size:14px;font-weight:700;box-shadow:0 0 0 1px #e2e8f0,0 1px 2px 0 rgb(0 0 0 / .05)}
+.companion-api-test[data-look=system] .companion-setup-actions button:disabled{opacity:.4}
+.companion-api-test[data-look=system] .companion-test-time{flex-basis:100%;margin:0 4px;color:#64748b}
+.companion-api-test[data-look=system][data-state=idle] [role=status]{display:none}
+.companion-api-test[data-look=system]:not([data-state=idle]) [role=status]{margin-top:8px;padding:8px 12px;border-radius:12px;background:#f8fafc;color:#475569}
+.companion-api-test[data-look=system][data-state=success] [role=status]{background:#ecfdf5;color:#047857}
+.companion-api-test[data-look=system][data-state=error] [role=status]{background:#fef2f2;color:#dc2626}
+.companion-api-test[data-look=system] pre{color:inherit}

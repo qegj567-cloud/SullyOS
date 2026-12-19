@@ -37,7 +37,9 @@
 | 返回上一级 | `components/os/BackButton.tsx` | 每个 App 自己画箭头 |
 | 删除 / 危险确认 | `useConfirmDialog()`，见 [`destructive-confirmations.md`](./destructive-confirmations.md) | 用 `<Modal>` 手写两颗按钮、原生 `confirm()` |
 | 报错 / 提示 | toast 或应用内弹窗 | 原生 `alert()` / `prompt()` |
-| 折叠区 | 自己画的折叠行，箭头和设置页其他行一致 | 原生 `<details>` 的默认三角 |
+| 折叠区 | `fieldStyles.ts` 的 `COLLAPSE_ROW_CLASS`：上方细分隔线，标题在左、箭头在右 | 原生 `<details>` 的默认三角、带边框的折叠框 |
+| 几家里选一家（语音引擎、识别平台） | 一行一家、细线隔开，行首 `components/settings/ChoiceMark.tsx` 圆点；有配置项的行右侧「配置」展开，展开内容缩进到名字下方 | 每家一张带边框的卡片 |
+| 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
 | 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |
 | 横向可滑的一排（页签栏、筛选条、工具条） | `components/os/OverflowRow.tsx`：放不下时被截的那头渐隐并出箭头 | 隐藏了滚动条的裸 `overflow-x-auto` |
@@ -51,6 +53,8 @@
 5. **原生取色器、原生日期控件**只在没有自定义版本时用，用了要配 `color-scheme` 让深色页面下不刺眼，见 [`chat-decoration.md`](./chat-decoration.md)。
 6. **卡片里不再套带边框的框。** 一张卡片里的多项设置排成行，行与行之间用细分隔线（`border-t border-slate-100`）。角色记忆页的「月度核心记忆」淡主题色卡片和日度记忆时间线保留原来的样子，它们本身就是这一页的视觉重点。
 7. **面板头部的淡主题色底。** 「标题 + 统计数字、下面一大块内容」的面板（MCP 工具服务器、API 调用记录）头部铺一层很淡的主题色底，一眼分清头部和内容；普通设置分区卡片已有标题行隔开，不加。
+8. **必填项没填好就标红。** 点保存时把所有没填好的必填项一次标出来：输入框加 `aria-invalid`，`FIELD_CLASS` 会把描边变红；缺什么用红字写在主按钮正上方（表单长了要滚动，写在表单末尾会看不到）。改好一项就撤掉那一项的红框。参考 `components/settings/ApiPresetEditorModal.tsx`。
+9. **别的 App 的组件放进设置页，换成系统样式。** 同行的视频理解设置、语音测试在设置页里用系统的输入框、下拉框和按钮，不带同行自己的紫色；`CompanionApiTest` 传 `look="system"`。
 
 ## 四、弹窗
 

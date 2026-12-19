@@ -18,6 +18,7 @@ export default function DialogueApiFields({
   onSelectModel,
   onUrlBlur,
   onFieldBlur,
+  invalidFields = [],
 }: {
   value: DialogueApiConfig;
   onChange: (patch: Partial<DialogueApiConfig>) => void;
@@ -27,6 +28,8 @@ export default function DialogueApiFields({
   onSelectModel: (model: string) => void;
   onUrlBlur?: () => void;
   onFieldBlur?: () => void;
+  /** 没填好的必填项，输入框标红 */
+  invalidFields?: readonly ('name' | 'url' | 'model')[];
 }) {
   const {
     baseUrl: localUrl,
@@ -94,6 +97,7 @@ export default function DialogueApiFields({
             onFieldBlur?.();
           }}
           placeholder="https://..."
+          aria-invalid={invalidFields.includes('url') || undefined}
           className={`${FIELD_CLASS} font-mono`}
         />
       </div>
@@ -112,7 +116,7 @@ export default function DialogueApiFields({
         <span>模型</span>
         <div className="min-w-0">
           <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
-            title={localModel || '选择模型…'} onClick={openPicker}
+            title={localModel || '选择模型…'} onClick={openPicker} aria-invalid={invalidFields.includes('model') || undefined}
             className={`${FIELD_CLASS} flex justify-between items-center gap-2`}>
             <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
               <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
