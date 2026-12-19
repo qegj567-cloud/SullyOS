@@ -85,6 +85,34 @@ describe('readCustomAppPackage', () => {
     await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': new Uint8Array([0x61, 0xff, 0xfe]) }))).rejects.toThrow('不是 UTF-8');
   });
 
+  it('app.js 末尾截断或混入非代码文字时报出具体行号', async () => {
+    const truncated = 'const a = 1;\nfunction run() {\n  console.log(a);';
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': truncated }))).rejects.toThrow(/app\.js.*第 3 行.*没有写完/);
+
+    const withChatTail = 'const a = 1;\n[1, 2].forEach(n => {\n  console.log(n);\n});\n好的，我已经帮你修改完了！';
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': withChatTail }))).rejects.toThrow(/app\.js 第 5 行.*语法错误/);
+  });
+
+  it('app.js 外层裹着 Markdown 代码块围栏时拦下', async () => {
+    // 三个反引号在 JS 语法上会被解析成空模板字面量的标签模板调用，运行时必炸，必须在验包时直接拦住。
+    const fenced = '```javascript\ndocument.body.textContent = "你好";\n```';
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': fenced }))).rejects.toThrow(/app\.js.*Markdown 代码块/);
+  });
+
+  it('app.js 用了经典 Worker 脚本不支持的语法时指明原因和行号', async () => {
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': 'import { x } from "./x.js";\nconsole.log(x);' }))).rejects.toThrow(/app\.js 第 1 行.*import \/ export/);
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': 'export const x = 1;' }))).rejects.toThrow(/app\.js 第 1 行.*import \/ export/);
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': 'const d = await sully.storage.get("k");' }))).rejects.toThrow(/app\.js 第 1 行.*await.*async/);
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': 'if (!self.sully) return;' }))).rejects.toThrow(/app\.js 第 1 行.*return/);
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': '#!/usr/bin/env node\nconsole.log(1);' }))).rejects.toThrow(/app\.js 第 1 行.*语法错误/);
+  });
+
+  it('现代普通脚本语法正常放行', async () => {
+    const modern = '(async () => {\n  const x = globalThis?.sully ?? null;\n  if (!x) return;\n  await x.storage.get("k");\n})();\n';
+    const pack = await readCustomAppPackage(await makeZip({ ...validFiles(), 'app.js': modern }));
+    expect(pack.code).toBe(modern);
+  });
+
   it('条目超过 32 个', async () => {
     const extra = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`extra/${i}.txt`, 'x']));
     await expect(readCustomAppPackage(await makeZip({ ...validFiles(), ...extra }))).rejects.toThrow('最多 32 个');

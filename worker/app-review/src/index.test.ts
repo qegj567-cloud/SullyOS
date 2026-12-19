@@ -335,6 +335,10 @@ describe('验包与帖子地址', () => {
         expect((await f.admin('/admin/inspect', { attachmentUrl: 'https://evil.example/a.zip' })).res.status).toBe(400);
         f.serve(new TextEncoder().encode('not a zip'));
         expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+        f.serve(await zipOf('console.log(1);\nfunction broken() {\n好的，改完了！'));
+        const broken = await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT });
+        expect(broken.res.status).toBe(422);
+        expect(broken.value.error).toMatch(/app\.js 第 3 行.*语法错误/);
     });
 
     it('inspect 列出同一个 app id 以前登记过的包，带作者和帖子，新的在前', async () => {
