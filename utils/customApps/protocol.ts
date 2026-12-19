@@ -68,7 +68,17 @@ export type RendererToHost =
   | { t: 'call'; n: number; method: string; args: unknown[]; tap?: true; taps?: number }
   /** 渲染器已经自行终止 Worker。 */
   | { t: 'stopped'; reason: CustomAppStopReason }
-  | { t: 'log'; level: 'log' | 'warn' | 'error'; text: string };
+  | { t: 'log'; level: 'log' | 'warn' | 'error'; text: string }
+  /** 用户点了 App 画的菜单入口，宿主弹出运行页菜单。 */
+  | { t: 'menu' }
+  /** App 的页面上现在有没有菜单入口，变了才发。 */
+  | { t: 'menu-anchor'; present: boolean };
+
+/**
+ * App 画的菜单入口：带这个属性的元素被点按时由渲染器直接告诉主应用，不经 App 的代码，App 卡住也点得开。
+ * 过审的 App 页面上有它时，全屏的系统「⋯」按钮收起（docs/custom-apps.md「运行页」）。
+ */
+export const MENU_ANCHOR_ATTRIBUTE = 'data-sully-menu';
 
 /** 主应用把 MessagePort 交给隔离框时用的消息，外层收到后原样转给内层。 */
 export const PORT_HANDOFF = 'sully-custom-app-port';

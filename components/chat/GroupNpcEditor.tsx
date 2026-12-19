@@ -186,7 +186,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                 <div className="flex items-center gap-1.5">
                     {Array.from({ length: GROUP_NPC_GENERATE_MAX }, (_, i) => i + 1).map(n => (
                         <button key={n} type="button" disabled={n > remaining} onClick={() => setCount(n)} aria-pressed={count === n}
-                            className={`h-7 w-7 rounded-lg text-[11px] font-bold disabled:opacity-30 ${count === n ? 'bg-primary text-white' : 'border border-slate-200 bg-white text-slate-500'}`}>
+                            className={`h-7 w-7 rounded-lg text-[11px] font-bold disabled:opacity-30 ${count === n ? 'bg-primary-fill text-on-primary' : 'border border-slate-200 bg-white text-slate-500'}`}>
                             {n}
                         </button>
                     ))}
@@ -197,7 +197,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                         添加
                     </button>
                     <button type="button" disabled={remaining <= 0 || generating} onClick={() => void generate()}
-                        className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-40">
+                        className="rounded-lg bg-primary-fill px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-40">
                         {generating ? '生成中…' : '生成'}
                     </button>
                 </div>

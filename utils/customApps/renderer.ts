@@ -8,7 +8,7 @@
 // App 给的字符串从不交给任何会把字符串当标记解析的入口。
 
 import { RENDER_MAX_NODES, RENDER_MAX_STRING_LENGTH } from './limits';
-import { ROOT_BODY_ID, ROOT_HEAD_ID, type CustomAppStopReason, type RemoteEventDetail, type RendererToWorker } from './protocol';
+import { MENU_ANCHOR_ATTRIBUTE, ROOT_BODY_ID, ROOT_HEAD_ID, type CustomAppStopReason, type RemoteEventDetail, type RendererToWorker } from './protocol';
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 
@@ -129,6 +129,10 @@ export interface RendererOptions {
   toWorker(message: RendererToWorker): void;
   /** 超过上限时调用，之后不再处理任何消息。 */
   onStop(reason: CustomAppStopReason): void;
+  /** 用户点了 App 画的菜单入口。 */
+  onMenu?(): void;
+  /** 页面上的菜单入口从无到有、从有到无时调用。 */
+  onMenuAnchor?(present: boolean): void;
 }
 
 /** 一次插入里新造的节点。整棵子树造完、插进页面后才登记，中途出错就整批作废，节点表不会留下半截。 */
@@ -139,7 +143,7 @@ interface InsertBatch {
 }
 
 export function createRenderer(options: RendererOptions): { handle(data: unknown): void } {
-  const { root, head, toWorker, onStop } = options;
+  const { root, head, toWorker, onStop, onMenu, onMenuAnchor } = options;
   const doc = options.document;
   // 启动时就把要用的 document 方法取出来绑定好。之后页面上会有 App 造的节点，
   // 某些节点能成为 document 的具名属性、盖掉同名方法；名单已经拦了这种节点，这里是第二道保险。
@@ -361,6 +365,20 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
     (el as unknown as Record<string, unknown>)[name] = value;
   }
 
+  // 菜单入口的点按在这里接住，不等 Worker：App 卡住时也打得开菜单。渲染器从不替 App 派发事件，App 也碰不到页面，
+  // 这里收到的点击都出自用户。点按照常转告 Worker，App 可以给自己的按钮做动画。
+  const menuSelector = `[${MENU_ANCHOR_ATTRIBUTE}]`;
+  root.addEventListener('click', (event) => {
+    if (!stopped && (event.target as Element | null)?.closest?.(menuSelector)) onMenu?.();
+  }, true);
+  let anchorPresent = false;
+  function checkMenuAnchor() {
+    const present = root.querySelector(menuSelector) !== null;
+    if (present === anchorPresent) return;
+    anchorPresent = present;
+    onMenuAnchor?.(present);
+  }
+
   root.addEventListener('compositionstart', (event) => {
     if (event.target) composing.add(event.target);
   }, true);
@@ -392,6 +410,7 @@ export function createRenderer(options: RendererOptions): { handle(data: unknown
             if (error === NODE_LIMIT) return;
           }
         }
+        checkMenuAnchor();
       } catch {
         // 坏消息整条跳过，不抛到外面。
       }

@@ -46,7 +46,7 @@ const PLATFORM_LABEL = IS_IOS_PACKAGE ? 'iOS TF' : IS_NATIVE ? '安卓' : '网�
 
 const InfoRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <>
-        <dt className="text-slate-400">{label}</dt>
+        <dt className="text-slate-500">{label}</dt>
         <dd className="min-w-0 truncate font-mono text-slate-500" title={value}>{value}</dd>
     </>
 );
@@ -126,11 +126,11 @@ const VersionInfo: React.FC = () => {
             <button
                 type="button"
                 onClick={handleVersionTap}
-                className="text-[10px] text-slate-400 font-mono tracking-wider"
+                className="text-[11px] text-slate-500 font-mono tracking-wider"
             >
                 {APP_VERSION.replace(' (', ' · ').replace(/\)$/, '')}
             </button>
-            <dl className="grid w-full max-w-[17rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-2.5 text-[10px] leading-relaxed">
+            <dl className="grid w-full max-w-[17rem] grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-2.5 text-[11px] leading-relaxed">
                 <InfoRow label="平台" value={PLATFORM_LABEL} />
                 {IS_NATIVE && <InfoRow label="构建号" value={nativeBuild} />}
                 {!IS_IOS_PACKAGE && <InfoRow label="离线缓存" value={`sw ${swVersion}`} />}
@@ -138,7 +138,7 @@ const VersionInfo: React.FC = () => {
                 <InfoRow label="打包于" value={BUILD_TIME_LABEL} />
             </dl>
             {hint && (
-                <div className="text-[9px] font-mono text-amber-500/80 tracking-normal normal-case">
+                <div className="text-[11px] font-mono text-amber-700 tracking-normal normal-case">
                     {hint}
                 </div>
             )}

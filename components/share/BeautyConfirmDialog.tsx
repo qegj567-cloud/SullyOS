@@ -17,7 +17,7 @@ export default function BeautyConfirmDialog({title,children,confirm='确认',dan
    <button type="button" className={confirmButtonClass(danger?'danger':'info')} disabled={busy} onClick={run}>{busy?'处理中…':confirm}</button>
   </>}>
    <div className="beauty-confirm-body">{children}</div>
-   {error&&<p role="alert" className="mt-3 text-xs font-bold text-red-500">{error}</p>}
+   {error&&<p role="alert" className="mt-3 text-xs font-bold text-red-600">{error}</p>}
   </ConfirmDialogCard>
  </dialog>,document.body);
 }

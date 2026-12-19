@@ -21,7 +21,7 @@ import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { safeResponseJson } from '../utils/safeApi';
 import { createOutputLimitError, describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
 import { ContextBuilder } from '../utils/context';
@@ -151,6 +151,8 @@ import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
 import Switch from '../components/os/Switch';
+import SegmentedControl from '../components/os/SegmentedControl';
+import OverflowRow from '../components/os/OverflowRow';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
 import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
@@ -2108,7 +2110,7 @@ const GroupChat: React.FC = () => {
                     )}
                 </div>
 
-                <Modal isOpen={modalType === 'create'} title="创建群聊" onClose={() => setModalType('none')} footer={<button onClick={handleCreateGroup} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">创建</button>}>
+                <Modal isOpen={modalType === 'create'} title="创建群聊" onClose={() => setModalType('none')} footer={<button onClick={handleCreateGroup} className={MODAL_PRIMARY_BUTTON_CLASS}>创建</button>}>
                     <div className="space-y-4">
                         <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} placeholder="群聊名称" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
                         <div>
@@ -2569,7 +2571,7 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">保存设置</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>保存设置</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
@@ -2644,20 +2646,20 @@ const GroupChat: React.FC = () => {
                                 <Switch size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
                             </div>
                             <div className="text-xs font-bold text-slate-700 mb-2">我的气泡</div>
-                            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            <OverflowRow className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                                 {[{ id: '', name: '默认·紫', color: PRESET_THEME_GROUP.user.backgroundColor },
                                   ...Object.values(PRESET_THEMES).map(t => ({ id: t.id, name: t.name, color: t.user.backgroundColor })),
                                   ...customThemes.map(t => ({ id: t.id, name: `${t.name} (DIY)`, color: t.user.backgroundColor }))].map(opt => (
                                     <button
                                         key={opt.id || '_default'}
                                         onClick={() => setTempUserBubbleThemeId(opt.id)}
-                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[10px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary' : 'border-slate-200 bg-white text-slate-500'}`}
+                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'}`}
                                     >
                                         <span className="w-3.5 h-3.5 rounded-full border border-black/10" style={{ backgroundColor: opt.color }} />
                                         {opt.name}
                                     </button>
                                 ))}
-                            </div>
+                            </OverflowRow>
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="上下文" summary="上下文条数、近期群活动与成员时间线">
@@ -2725,8 +2727,8 @@ const GroupChat: React.FC = () => {
                                 </div>
                             </div>
 
-                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary border-primary text-white'}`}>
-                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
+                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
+                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin opacity-70" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
                             </button>
 
                             <div className="space-y-2">
@@ -2740,7 +2742,7 @@ const GroupChat: React.FC = () => {
                                                     <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
                                                     <div className="flex gap-2">
                                                         <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
-                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary text-white text-[11px] font-bold">保存并同步卡片</button>
+                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">保存并同步卡片</button>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -2835,7 +2837,7 @@ const GroupChat: React.FC = () => {
             {/* Edit Message Modal */}
             <Modal
                 isOpen={modalType === 'edit-message'} title="编辑内容" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
-                footer={<><button onClick={() => { setModalType('none'); setSelectedMessage(null); }} className="flex-1 py-3 bg-slate-100 text-slate-700 rounded-2xl">取消</button><button onClick={confirmEditMessage} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl">保存</button></>}
+                footer={<button onClick={confirmEditMessage} className={MODAL_PRIMARY_BUTTON_CLASS}>保存</button>}
             >
                 <textarea
                     value={editContent}
@@ -2845,20 +2847,15 @@ const GroupChat: React.FC = () => {
             </Modal>
 
             {/* Transfer Modal — 红包 2.0：拼手气 / 专属 */}
-            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">塞进红包</button>}>
+            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={MODAL_PRIMARY_BUTTON_CLASS}>塞进红包</button>}>
                 <div className="space-y-4">
                     {/* Tab 切换 */}
-                    <div className="flex gap-2">
-                        {([['lucky', '拼手气'], ['direct', '专属']] as const).map(([key, label]) => (
-                            <button
-                                key={key}
-                                onClick={() => setPacketTab(key)}
-                                className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${packetTab === key ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl
+                        options={[{ value: 'lucky', label: '拼手气' }, { value: 'direct', label: '专属' }]}
+                        value={packetTab}
+                        onChange={setPacketTab}
+                        aria-label="红包类型"
+                    />
 
                     <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto" /></div>
 
@@ -2977,7 +2974,7 @@ const GroupChat: React.FC = () => {
                                 <div><small>{activeGroup.name}</small><h2>装扮</h2></div>
                                 <div className="chat-decoration-tools">
                                     <button type="button" onClick={() => setDecorationCollapsed(!decorationCollapsed)}>{decorationCollapsed ? '展开' : '看效果'}</button>
-                                    <button type="button" className="!bg-primary" onClick={() => setModalType('none')}>完成</button>
+                                    <button type="button" className="!bg-primary-fill" onClick={() => setModalType('none')}>完成</button>
                                 </div>
                             </header>
                             {!decorationCollapsed && <>

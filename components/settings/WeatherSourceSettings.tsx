@@ -47,7 +47,7 @@ export default function WeatherSourceSettings({ city, apiKey, value, onChange, o
             if (generation.current === atStart) busy.current.delete(target);
         }
     };
-    const status = (target: TestTarget) => statuses[target] && <p role="status" data-weather-status={target} className={`text-xs leading-5 break-words ${statuses[target]?.ok === false ? 'text-rose-600' : 'text-emerald-700'}`}>{statuses[target]?.text}</p>;
+    const status = (target: TestTarget) => statuses[target] && <p role="status" data-weather-status={target} className={`text-xs leading-5 break-words ${statuses[target]?.ok === false ? 'text-red-600' : 'text-emerald-700'}`}>{statuses[target]?.text}</p>;
     const button = (target: TestTarget, label: string, full = false) => <button type="button" disabled={statuses[target]?.busy} onClick={() => void test(target)} className={`${full ? 'w-full' : 'shrink-0'} min-h-9 px-3 py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl disabled:opacity-50`}>{statuses[target]?.busy ? '查询中…' : label}</button>;
 
     return <div className="space-y-3">

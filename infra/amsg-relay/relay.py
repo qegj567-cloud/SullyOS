@@ -179,6 +179,7 @@ ALL_COMMANDS = COMMANDS + REVIEW_COMMANDS
 # 动作 → 它出现在哪种 interaction 里（3 按钮，5 输入框提交）
 REVIEW_PREFIX = "app_review:"
 REVIEW_COMPONENT_ACTIONS = {"approve": 3, "mark": 3, "mark_modal": 5, "reject": 3, "reject_modal": 5, "publish": 3,
+                            "note": 3, "note_modal": 5,
                             "consent": 3,
                             "submit": 3, "submit_modal": 5, "shots": 3, "shots_modal": 5, "shots_ok": 3,
                             "desc_modal": 5, "desc_ok": 3, "delete": 3}
@@ -190,6 +191,10 @@ REVIEW_SUBMITS_PER_DAY = 3
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
 REVIEW_ZIP_MAX = 25 * 1024 * 1024
 REVIEW_REJECT_REASON_MAX = 500
+# 审核人通过时选填的附言，和退回原因同一个上限
+REVIEW_NOTE_MAX = 500
+# 「附言通过」能接在哪几种「通过」后面：送审包、截图更新、简介更新
+REVIEW_NOTE_TARGETS = ("approve", "shots_ok", "desc_ok")
 REVIEW_NOTES_MAX = 500
 # 作者改的简介，和 manifest 的简介同一个上限；审核 Worker 再校验一遍
 REVIEW_DESCRIPTION_MAX = 300
@@ -291,6 +296,20 @@ def flags_text(flags: list) -> str:
     return "、".join(CONTENT_FLAGS[code] for code in flags)
 
 
+def note_field(required: bool) -> dict:
+    """通过时给作者的附言输入框，「附言通过」里必填，「标记通过」里选填。"""
+    return {"type": 18, "label": "附言（会私聊发给作者）", "component": {
+        "type": 4, "custom_id": "note", "style": 2, "required": required, "max_length": REVIEW_NOTE_MAX}}
+
+
+def note_lines(note: str) -> tuple[str, str]:
+    """附言接在审核消息和给作者的私聊后面的那一行；没有附言是两个空串。"""
+    if not note:
+        return "", ""
+    text = md_text(note, REVIEW_NOTE_MAX)
+    return f"\n附言：{text}", f"\n审核人附言：{text}"
+
+
 def review_message(text: str, public: bool = False, components: list | None = None) -> dict:
     """机器人发出的审核相关消息：一律不解析提及，超长截断。"""
     data = {"content": text[:2000], "allowed_mentions": NO_MENTIONS}
@@ -339,9 +358,11 @@ def package_summary(data: bytes) -> dict | None:
                 return None
             manifest = json.loads(z.read(info))
             code = z.getinfo("app.js").file_size
+            # 自绘菜单入口（data-sully-menu）能让过审 App 收起全屏的系统按钮，审核人要确认它每页都点得到
+            menu = re.search(rb"sully-menu|sullyMenu", z.read("app.js")) is not None
     except Exception:  # 坏包、缺文件、加密、不是 JSON：一律当读不出来
         return None
-    return {"manifest": manifest, "zip": len(data), "code": code} if isinstance(manifest, dict) else None
+    return {"manifest": manifest, "zip": len(data), "code": code, "menu": menu} if isinstance(manifest, dict) else None
 
 
 def manifest_details(manifest: dict) -> list:
@@ -986,7 +1007,18 @@ class Relay:
             if not flags:
                 await self.reply(it, review_message("没收到标签，再点一次「标记通过」。"))
             else:
-                await self.review_approve(it, reviewer_id, arg, flags)
+                await self.review_approve(it, reviewer_id, arg, flags, self.modal_note(data))
+        elif action == "note":
+            await self.review_note_open(it, arg)
+        elif action == "note_modal":
+            target, _, author_id = arg.partition(":")
+            note = self.modal_note(data)
+            if target not in REVIEW_NOTE_TARGETS or not note:
+                await self.reply(it, review_message("没收到附言，再点一次「附言通过」。"))
+            elif target == "approve":
+                await self.review_approve(it, reviewer_id, author_id, note=note)
+            else:
+                await self.review_owned_ok(it, reviewer_id, author_id, "shots" if target == "shots_ok" else "desc", note)
         elif action == "shots_ok":
             await self.review_owned_ok(it, reviewer_id, arg, "shots")
         elif action == "desc_ok":
@@ -1117,6 +1149,12 @@ class Relay:
         finally:
             self.submitting.discard(user_id)
 
+    @classmethod
+    def modal_note(cls, data: dict) -> str:
+        """「附言通过」「标记通过」弹窗里审核人写给作者的附言，没填是空串。"""
+        return next((str(c.get("value") or "").strip() for c in cls.modal_fields(data)
+                     if c.get("custom_id") == "note"), "")
+
     @staticmethod
     def modal_fields(data: dict) -> list:
         """输入框提交里的各个组件：新式的包在 Label 里（component），老式的包在行里（components）。"""
@@ -1235,12 +1273,14 @@ class Relay:
 
     async def post_for_review(self, text: str, approve_action: str, author_id: str, files: list,
                               too_big: str, markable: bool = False) -> tuple[str | None, str | None]:
-        """转到审核频道，带「通过」「退回」按钮；markable 时中间多一个「标记通过」。
+        """转到审核频道，带「通过」「附言通过」「退回」按钮；markable 时「退回」前多一个「标记通过」。
         返回 (消息 ID, None) 或 (None, 告诉作者的话)。"""
         buttons = [{"type": 2, "style": 3, "label": "通过", "custom_id": f"{REVIEW_PREFIX}{approve_action}:{author_id}"},
+                   {"type": 2, "style": 2, "label": "附言通过",
+                    "custom_id": f"{REVIEW_PREFIX}note:{approve_action}:{author_id}"},
                    {"type": 2, "style": 4, "label": "退回", "custom_id": f"{REVIEW_PREFIX}reject:{author_id}"}]
         if markable:
-            buttons.insert(1, {"type": 2, "style": 1, "label": "标记通过", "custom_id": f"{REVIEW_PREFIX}mark:{author_id}"})
+            buttons.insert(2, {"type": 2, "style": 1, "label": "标记通过", "custom_id": f"{REVIEW_PREFIX}mark:{author_id}"})
         status, sent = await self.send_with_files(
             "POST", f"/channels/{self.app_review_channel_id}/messages", "review upload",
             review_message(text, public=True, components=[{"type": 1, "components": buttons}]), files)
@@ -1331,6 +1371,8 @@ class Relay:
         else:
             tail_notes = ["-# 没写更新内容"] if same else []
         details = manifest_details(summary["manifest"]) if summary else ["-# 没读出 manifest，明细请看附件里的包"]
+        if summary and summary.get("menu"):
+            details.append("**自绘菜单入口**　全屏时系统的「⋯」会收起，确认入口在每个页面都看得见、点得到")
 
         tail = [f"**截图**　{shots} 张，通过后替换原有截图" if shots else "**截图**　没附，沿用已有截图"]
         if same:
@@ -1525,10 +1567,7 @@ class Relay:
 
     async def review_mark_open(self, it: dict, author_id: str):
         """「标记通过」：先弹窗选标签，提交时才认领，和「退回」一样中途关掉不算处理过。"""
-        row = self.db.execute("SELECT decision FROM app_submissions WHERE message_id=?",
-                              (it.get("message", {}).get("id"),)).fetchone()
-        if row and row[0]:
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
+        if await self.already_decided(it):
             return
         await self.interaction_callback(it, {"type": 9, "data": {
             "custom_id": f"{REVIEW_PREFIX}mark_modal:{author_id}", "title": "标记敏感内容并通过",
@@ -1536,10 +1575,28 @@ class Relay:
                             "component": {"type": 3, "custom_id": "flags", "min_values": 1,
                                           "max_values": len(CONTENT_FLAGS), "required": True,
                                           "options": [{"label": label, "value": code}
-                                                      for code, label in CONTENT_FLAGS.items()]}}]}})
+                                                      for code, label in CONTENT_FLAGS.items()]}},
+                           note_field(False)]}})
 
-    async def review_approve(self, it: dict, reviewer_id: str, author_id: str, flags: list | None = None):
-        """「通过」和「标记通过」共用；flags 是审核人选的敏感标签，没有就是普通通过。"""
+    async def review_note_open(self, it: dict, arg: str):
+        """「附言通过」：弹窗写附言，提交时才认领，和「退回」一样中途关掉不算处理过。arg 是「通过」的动作:作者。"""
+        if await self.already_decided(it):
+            return
+        await self.interaction_callback(it, {"type": 9, "data": {
+            "custom_id": f"{REVIEW_PREFIX}note_modal:{arg}", "title": "附言并通过", "components": [note_field(True)]}})
+
+    async def already_decided(self, it: dict) -> bool:
+        """弹窗之前先看这条送审是不是已经有人处理了，是的话回一句。"""
+        row = self.db.execute("SELECT decision FROM app_submissions WHERE message_id=?",
+                              (it.get("message", {}).get("id"),)).fetchone()
+        if row and row[0]:
+            await self.reply(it, review_message("这条送审已经有人处理了。"))
+            return True
+        return False
+
+    async def review_approve(self, it: dict, reviewer_id: str, author_id: str, flags: list | None = None,
+                             note: str = ""):
+        """「通过」「附言通过」「标记通过」共用；flags 是审核人选的敏感标签，没有就是普通通过；note 是给作者的附言。"""
         message = it.get("message", {})
         attachment = next((a for a in message.get("attachments", [])
                            if str(a.get("filename", "")).lower().endswith(".zip")), None)
@@ -1576,10 +1633,13 @@ class Relay:
             # 同一个包再次通过时跨了「无标 ↔ 带标」，审核 Worker 清掉了原来的帖子登记
             cleared = result.get("clearedPostUrl") if thread_id_of(result.get("clearedPostUrl")) else None
             moved_reviewer, moved_author = self.moved_post_notes(cleared, bool(publish)) if cleared else ("", "")
+            note_review, note_dm = note_lines(note)
+            # 附言接在最后，原文让出位置，免得整条超过 2000 字时把安装链接截掉
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(
-                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n**已通过** · 审核人 {mention(reviewer_id)}\n"
-                                   f"{flag_line}安装链接：{url}" + (f"\n{moved_reviewer}" if cleared else ""),
+                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n**已通过** · "
+                                   f"审核人 {mention(reviewer_id)}\n{flag_line}安装链接：{url}"
+                                   + (f"\n{moved_reviewer}" if cleared else "") + note_review,
                                    public=True, components=[]))
             # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
             public = bool(result.get("public"))
@@ -1588,8 +1648,8 @@ class Relay:
                             "同意在应用内展示后，它会出现在 SullyOS 应用管理的浏览页里，之后过审的新版本也一样；"
                             "随时可以用 /应用展示 关掉。发布到论坛不算同意展示。")
             sent = await self.send_dm(author_id, review_message(
-                f"你送审的 {title} 已通过审核。\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n{consent_note}"
-                + (f"\n{moved_author}" if cleared else ""),
+                f"你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
+                f"{consent_note}" + (f"\n{moved_author}" if cleared else ""),
                 public=True, components=[{"type": 1, "components": buttons}]))
             reply = f"已通过 {title}。" + (f"内容标签：{flags_text(saved_flags)}。" if saved_flags else "")
             if flags and saved_flags != flags:
@@ -1604,7 +1664,7 @@ class Relay:
         if not await self.run_deferred(it, job, "/admin/approve"):
             self.release_submission(message["id"])
 
-    async def review_owned_ok(self, it: dict, reviewer_id: str, author_id: str, kind: str):
+    async def review_owned_ok(self, it: dict, reviewer_id: str, author_id: str, kind: str, note: str = ""):
         """作者单独提交的截图更新（kind="shots"）、简介更新（kind="desc"）上的「通过」：让审核 Worker 生效，
         再重拼这个 App 论坛帖子的首楼。"""
         message = it.get("message", {})
@@ -1637,10 +1697,11 @@ class Relay:
                 self.release_submission(message["id"])
                 return self.review_error(status, result)
             title = f"**{md_text(result.get('name'))}** 的{what}"
+            note_review, note_dm = note_lines(note)
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
-                               json=review_message(f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n**已通过** · 审核人 "
-                                                   f"{mention(reviewer_id)}", public=True, components=[]))
-            lines = [f"你提交的 {title} 已通过审核。同意过在应用内展示的话，浏览页里已换上新{noun}。"]
+                               json=review_message(f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n"
+                                                   f"**已通过** · 审核人 {mention(reviewer_id)}{note_review}", public=True, components=[]))
+            lines = [f"你提交的 {title} 已通过审核。同意过在应用内展示的话，浏览页里已换上新{noun}。{note_dm}"]
             # 简介更新不动帖子上的图；新截图取不到时不改首楼，免得留着旧图却说已更新
             files = await self.stored_shots(result.get("screenshots")) if kind == "shots" else None
             if kind == "shots" and files is None:
@@ -1704,10 +1765,7 @@ class Relay:
             "message_reference": {"message_id": message_id, "fail_if_not_exists": False}})
 
     async def review_reject_open(self, it: dict, author_id: str):
-        row = self.db.execute("SELECT decision FROM app_submissions WHERE message_id=?",
-                              (it.get("message", {}).get("id"),)).fetchone()
-        if row and row[0]:
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
+        if await self.already_decided(it):
             return
         # 退回原因在输入框提交时才认领：中途关掉输入框不算处理过
         await self.interaction_callback(it, {"type": 9, "data": {

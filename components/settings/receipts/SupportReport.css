@@ -116,7 +116,7 @@
 .feeding-fields .receipt-clues input { width:17px; height:17px; padding:0; accent-color:#865576; }
 
 .receipt-editor .receipt-group-filter button { min-height:44px; min-width:44px; }
-.receipt-editor .receipt-group-filter button.bg-slate-700 { color:white; }
+.receipt-editor .receipt-group-filter button[aria-pressed="true"] { color:var(--on-primary); }
 .feeding-dialog h2:focus:not(:focus-visible) { outline:none; }
 .feeding-report .feeding-help button, .feeding-report p[role=alert] button { min-height:44px; padding:0 8px; text-decoration:underline; }
 @media (prefers-reduced-motion:reduce) { .feeding-dialog[open] { animation:none; } }

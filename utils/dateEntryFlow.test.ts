@@ -185,7 +185,7 @@ it('首次到达三个选项才展示说明，确认后重新打开也不再提�
     expect(container.textContent).toContain('你主动走过去');
     expect(container.textContent).toContain('TA 主动来见你');
     expect(container.textContent).toContain('直接见面 · 不生成开场白');
-    await clickText('知道了');
+    await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!.click(); });
     expect(localStorage.getItem('sully-date-entry-guide-v1')).toBe('seen');
     expect(container.textContent).not.toContain('选择这次见面的开场方式');
     await act(async () => root.unmount());

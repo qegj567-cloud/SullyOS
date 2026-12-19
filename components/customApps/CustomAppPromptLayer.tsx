@@ -31,7 +31,7 @@ type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'over-limit'>
 
 const button = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 const secondary = `${button} bg-slate-100 text-slate-600`;
-const primary = `${button} bg-primary text-white`;
+const primary = `${button} bg-primary-fill text-on-primary`;
 
 /** 碰到保险上限时的问句里，各调用类型的说法。 */
 const OVER_LIMIT_ACTION: Record<CustomAppModelKind, string> = { chat: '调了很多次模型', vision: '识图了很多次', speech: '合成了很多次语音' };

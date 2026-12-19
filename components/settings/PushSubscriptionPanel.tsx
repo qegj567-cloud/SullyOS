@@ -60,7 +60,7 @@ const DEEP_RESET_THRESHOLD = 3;
 const Row: React.FC<{ label: string; value: string; bad?: boolean; warning?: boolean }> = ({ label, value, bad, warning }) => (
   <div className="amsg-status-row flex items-start justify-between gap-3">
     <span className="amsg-status-label text-slate-500 shrink-0"><AmsgIcon name={label.includes('权限') || label.includes('本机') ? 'device' : label.includes('环境') ? 'signal' : label.includes('投递') ? 'clock' : label.includes('测试') ? 'bell' : 'link'} />{label}</span>
-    <span className={`amsg-status-value text-right font-medium break-words min-w-0 ${bad ? 'text-rose-600' : warning ? 'text-amber-700' : value === '已授权' || value === '已连接' ? 'amsg-status-ok' : 'text-slate-700'}`}>{value}</span>
+    <span className={`amsg-status-value text-right font-medium break-words min-w-0 ${bad ? 'text-red-600' : warning ? 'text-amber-700' : value === '已授权' || value === '已连接' ? 'amsg-status-ok' : 'text-slate-700'}`}>{value}</span>
   </div>
 );
 
@@ -280,7 +280,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               void refresh();
             }}
             disabled={refreshing || resetting}
-            className="text-[10px] px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:text-slate-300"
+            className="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-50"
           >
             {refreshing ? '读取中…' : '刷新'}
           </button>
@@ -298,12 +298,12 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             <Row label="云端登记" value={registrationText.value} bad={registrationText.bad} />
             <Row label="上次投递" value={deliveryText.value} bad={deliveryText.bad} />
             {registration === 'other-endpoint' && (
-              <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 Worker 上登记的推送地址与当前本地配置不一致——点下面的「重新登记到 Worker」即可覆盖更新。
               </div>
             )}
             {registration === 'missing' && tpValidation?.ok && (
-              <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 Worker 上还没有登记这条推送通道，点下面的「重新登记到 Worker」登记即可。
               </div>
             )}
@@ -341,15 +341,15 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
 
             {browser.endpoint && (
               <div className="pt-2 mt-2 border-t border-slate-200">
-                <p className="text-[10px] text-slate-400 mb-1">订阅端点（前 60 字符）</p>
-                <p className={`text-[10px] font-mono break-all leading-relaxed ${browser.endpointDead ? 'text-rose-600' : 'text-slate-500'}`}>
+                <p className="text-[11px] text-slate-500 mb-1">订阅端点（前 60 字符）</p>
+                <p className={`text-[11px] font-mono break-all leading-relaxed ${browser.endpointDead ? 'text-red-600' : 'text-slate-500'}`}>
                   {browser.endpoint.slice(0, 60)}…
                 </p>
               </div>
             )}
 
             {browser.capabilityGap && (
-              <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700 leading-relaxed">
                 {browser.capabilityGap}。
               </div>
             )}
@@ -359,11 +359,11 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               const failure = browser.lastSubscribeFailure!;
               const elapsed = describeElapsed(failure.at);
               return (
-                <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+                <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                   <p className="font-semibold mb-1">上次建订阅失败{elapsed && `（${elapsed}）`}</p>
                   <p>{failure.text}。</p>
                   {(failure.kind === 'channel-unreachable' || failure.kind === 'no-subscription') && (
-                    <p className="mt-1.5 pt-1.5 border-t border-rose-200">
+                    <p className="mt-1.5 pt-1.5 border-t border-red-200">
                       这一类<b>重试多少次都是一样的结果</b>，问题不在这个站点、也不在权限，
                       换个浏览器、换个网络或换台设备才有用，或者在「主动消息 2.0」设置里改用「第三方推送 App（WxPusher / Bark / MeoW）」。
                     </p>
@@ -372,16 +372,16 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               );
             })()}
             {browser.endpointDead && (
-              <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 订阅地址变成了 <code className="font-mono">permanently-removed.invalid</code>，
                 意思是浏览器把这条订阅吊销了（常见原因：很久没打开、通知权限被改过、站点数据被清过）。
                 这个域名全球都不会解析，推送发过去必然失败。点下面的「重置订阅」重建一条就行。
               </div>
             )}
             {deliveryVerdict?.level === 'bad' && (
-              <div className={`mt-2 p-2 border rounded-lg text-[10px] leading-relaxed ${
+              <div className={`mt-2 p-2 border rounded-lg text-xs leading-relaxed ${
                 deliveryVerdict.level === 'bad'
-                  ? 'bg-rose-50 border-rose-200 text-rose-700'
+                  ? 'bg-red-50 border-red-200 text-red-700'
                   : 'bg-amber-50 border-amber-200 text-amber-700'
               }`}>
                 <p className="font-semibold mb-1">推送被退回了</p>
@@ -398,7 +398,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               </div>
             )}
             {registration === 'other-endpoint' && (
-              <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 Worker 上登记的订阅不是这台设备——主动消息到点会推到<b>别处</b>，这台收不到。
                 换过设备、换过浏览器、或者换过 Worker 之后会这样（一个账号只存一份订阅，后登记的顶掉先前的）。
                 点「重置订阅」把它改成这台。
@@ -407,23 +407,23 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             {/* 通道不通 / 内核不支持的时候不提「点重置订阅」：那一步必挂在建订阅上，
                 登记根本轮不到，上面那个失败框才是这台设备真正的结论。 */}
             {registration === 'missing' && !isSupportBad(browser) && (
-              <div className="mt-2 p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 Worker 上一份订阅都没有，到点没地方推。点「重置订阅」登记一下这台设备。
               </div>
             )}
             {browser.iosNeedsPwa && (
-              <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-700 leading-relaxed">
+              <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700 leading-relaxed">
                 检测到 iOS Safari，但现在不是从主屏图标启动的。
                 iOS 的网页推送必须先「添加到主屏幕」、再从主屏图标打开才能用；或者去「主动消息 2.0」设置里改用「第三方推送 App」。
               </div>
             )}
           </div>
         ) : (
-          <p className="text-xs text-slate-400">{refreshing ? '读取中…' : '状态尚未确认，请刷新重试。'}</p>
+          <p className="text-xs text-slate-500">{refreshing ? '读取中…' : '状态尚未确认，请刷新重试。'}</p>
         )}
 
         {native && !isThirdParty ? (
-          onOpenSettings && <button type="button" onClick={onOpenSettings} className="mt-4 w-full py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-primary">打开配置与通知测试</button>
+          onOpenSettings && <button type="button" onClick={onOpenSettings} className="mt-4 w-full py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600">打开配置与通知测试</button>
         ) : <><button
           disabled={globallyPaused || resetting || refreshing || (!isThirdParty && browser?.capacitorNative)}
           onClick={() => void handleReset()}
@@ -431,13 +431,13 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             globallyPaused || resetting || refreshing || (!isThirdParty && browser?.capacitorNative)
               ? 'bg-slate-100 text-slate-400 border-slate-200'
               : deepMode || (!isThirdParty && browser?.endpointDead) || registrationText.bad || deliveryText.bad
-                ? 'bg-rose-500 text-white border-rose-500 hover:bg-rose-600'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                ? 'bg-red-600 text-white border-red-600 hover:bg-red-700'
+                : 'bg-slate-100 text-slate-600 border-slate-100 hover:bg-slate-200'
           }`}
         >
           {resetLabel}
         </button>
-        <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
+        <p className="text-xs text-slate-500 mt-2 leading-relaxed">
           {isThirdParty
             ? '把当前填写的第三方推送通道重新覆盖登记到 Worker 上。'
             : '「重置订阅」会清掉现在这条、重建一条，再登记到 Worker 上。换了浏览器、换了 Worker、或者订阅被吊销之后点它。'}
@@ -457,12 +457,12 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               className={`mt-3 w-full py-2 rounded-xl text-xs font-bold border ${
                 globallyPaused || catchingUp || resetting || refreshing
                   ? 'bg-slate-100 text-slate-400 border-slate-200'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  : 'bg-slate-100 text-slate-600 border-slate-100 hover:bg-slate-200'
               }`}
             >
               {catchingUp ? '正在找…' : '找回没收到的消息'}
             </button>
-            <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
+            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
               每条消息发出去之前，云端都先记了一行，你这边收到了才销账。所以推送要是在路上丢了
               （网络不稳、挂着代理、手机压后台），内容还留在云端——点它把最近一天里漏掉的捞回来。
             </p>

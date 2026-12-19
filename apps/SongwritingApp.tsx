@@ -2925,17 +2925,6 @@ const SongwritingApp: React.FC = () => {
 
                         {/* 按钮 */}
                         <div className="flex gap-2">
-                            <button
-                                onClick={() => setShowCoverConfirm(false)}
-                                className="flex-1 py-3 rounded-xl text-[11px] font-medium tracking-wider transition-all active:scale-[0.98]"
-                                style={{
-                                    background: 'rgba(255,255,255,0.7)',
-                                    color: MusicC.muted,
-                                    border: `1px solid ${MusicC.faint}50`,
-                                }}
-                            >
-                                取消
-                            </button>
                             {isLikedToMusic && (
                                 <button
                                     onClick={handleRemoveFromAlbum}
@@ -2974,20 +2963,9 @@ const SongwritingApp: React.FC = () => {
                     footer={
                         <>
                             <button
-                                onClick={() => setShowCustomPrompt(false)}
-                                className="flex-1 py-3 rounded-xl text-[12px] font-medium tracking-wider transition-all active:scale-[0.98]"
-                                style={{
-                                    background: 'rgba(255,255,255,0.7)',
-                                    color: MusicC.muted,
-                                    border: `1px solid ${MusicC.faint}50`,
-                                }}
-                            >
-                                取消
-                            </button>
-                            <button
                                 onClick={handleConfirmAndGenerate}
                                 disabled={cooldownSecsLeft > 0 || !promptDraft.trim()}
-                                className="flex-[2] py-3.5 rounded-xl text-[12px] font-bold tracking-[0.25em] transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
+                                className="w-full py-3.5 rounded-xl text-[12px] font-bold tracking-[0.25em] transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
                                 style={{
                                     background: cooldownSecsLeft > 0
                                         ? `linear-gradient(135deg, ${MusicC.faint}, ${MusicC.muted})`

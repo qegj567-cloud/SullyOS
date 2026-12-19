@@ -55,16 +55,17 @@ describe('BeautyConfirmDialog 与 ConfirmDialog 同一张卡片', () => {
         const dialog = document.body.querySelector('dialog.beauty-confirm-dialog')!;
         expect(dialog.querySelector('.bg-red-50 svg')).not.toBeNull();
         const confirm = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === '删除')!;
-        expect(confirm.className).toContain('bg-red-500');
-        expect(confirm.className).toContain('px-4 py-2');
+        expect(confirm.className).toContain('bg-red-600');
+        expect(confirm.className).not.toMatch(/shadow-/);
     });
 
     it('普通确认的图标和确认键跟随主题色', async () => {
         await render(h(BeautyConfirmDialog, { title: '保存', confirm: '保存', onConfirm: async () => {}, onClose: () => {}, children: '说明' }));
         const dialog = document.body.querySelector('dialog.beauty-confirm-dialog')!;
-        expect(dialog.querySelector('.bg-primary-light.text-primary svg')).not.toBeNull();
+        expect(dialog.querySelector('.bg-primary-light.text-primary-text svg')).not.toBeNull();
         const confirm = Array.from(dialog.querySelectorAll('button')).find(b => b.textContent === '保存')!;
-        expect(confirm.className).toContain('bg-primary');
+        expect(confirm.className).toContain('bg-primary-fill');
+        expect(confirm.className).toContain('text-on-primary');
         expect(confirm.className).not.toContain('indigo');
     });
 

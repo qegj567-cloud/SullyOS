@@ -15,10 +15,15 @@
 
 ## 二、颜色
 
-1. **通用界面跟随主题色。** 设置、外观、聊天弹窗、档案、神经链接这些系统级界面，主按钮、开关打开态、选中态一律用主题色 token（`bg-primary` / `text-primary` / `border-primary` / `ring-primary` / `accent-primary`），不写死 violet、indigo、emerald、sky 之类的色板。用户换了主题色，系统界面就该跟着变。
-2. **按钮分三层。** 主操作用主题色实底；次要操作用浅灰底（`bg-slate-100 text-slate-600` 一档）；删除、清空、重置这类毁灭性操作用红色。同一个区块里不出现第四、第五种颜色的按钮。
+1. **通用界面跟随主题色。** 设置、外观、聊天弹窗、档案、神经链接这些系统级界面，主按钮、开关打开态、选中态一律用主题色 token，不写死 violet、indigo、emerald、sky 之类的色板。用户换了主题色，系统界面就该跟着变。主题色有几档，按用途取：
+   - `primary`：用户选的本色。开关打开态、选中描边、提示圆点，不放文字。
+   - `primary-fill` + `on-primary`：主按钮和实底选中块（`bg-primary-fill text-on-primary`，按下或悬停 `bg-primary-fill-focus`）。按钮字色由主题色算出来，浅色主题是深字，不写死 `text-white`。
+   - `primary-text`：强调色文字（选中页签、数值、链接），在白底和页面灰底上都看得清。
+   - `primary-light`：选中选项块、提示图标的浅底，上面的字用 `primary-text`。
+   这几档由 [`utils/accentTokens.ts`](../utils/accentTokens.ts) 按用户的色相、饱和度、亮度在运行时推导：本色配白字够清楚就用本色；把本色压深 15 个亮度以内能配白字，就压深后配白字；否则保留本色、换深字。樱花、日落两个预设是例外，保留本色底白字、本色文字的原样（名单在 `KEPT_PRESETS`），这是按喜好保留的取舍。新加的组件用这几档，不再新写「主题色底 + 白字」。
+2. **按钮分三层。** 主操作用 `primary-fill`；次要操作用浅灰底（`bg-slate-100 text-slate-600` 一档）；删除、清空、重置这类毁灭性操作用 `red-600` 白字。同一个区块里不出现第四、第五种颜色的按钮。按钮不带彩色投影。
 3. **自带强调色的 App 在内部保持一致。** 有鲜明自身风格的 App（Spark 的红、深色游戏风页面等）可以不跟主题色，但 App 内部只用自己那一套，不混进系统主题色或第三种颜色。
-4. **对比度。** 浅色底上的白字、深色底上的深字都不行；装饰光斑、渐变不能压在文字后面把字吃掉。
+4. **对比度。** 文字和底色至少 4.5:1：浅色底上的白字、深色底上的深字都不行，`red-500`、`orange-500` 配白字也不够，用 `red-600`、`orange-700`；装饰光斑、渐变不能压在文字后面把字吃掉。
 
 ## 三、控件
 
@@ -27,11 +32,13 @@
 | 需要 | 用这个 | 不要用 |
 |---|---|---|
 | 开 / 关 | `components/os/Switch.tsx` 滑动开关，打开态是主题色 | 原生 `<input type="checkbox">`、各页手写的 `w-11 h-6` div |
+| 两三个短选项里选一个 | `components/os/SegmentedControl.tsx`：灰色轨道铺满整行、选项等分，选中块主题色实底 | 每处手写一排胶囊按钮、只包住文字宽度的分段条 |
 | 列表多选 | `components/os/Checkbox.tsx` 自定义勾选框 | 原生 checkbox / radio |
 | 返回上一级 | `components/os/BackButton.tsx` | 每个 App 自己画箭头 |
 | 删除 / 危险确认 | `useConfirmDialog()`，见 [`destructive-confirmations.md`](./destructive-confirmations.md) | 用 `<Modal>` 手写两颗按钮、原生 `confirm()` |
 | 报错 / 提示 | toast 或应用内弹窗 | 原生 `alert()` / `prompt()` |
 | 折叠区 | 自己画的折叠行，箭头和设置页其他行一致 | 原生 `<details>` 的默认三角 |
+| 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |
 | 横向可滑的一排（页签栏、筛选条、工具条） | `components/os/OverflowRow.tsx`：放不下时被截的那头渐隐并出箭头 | 隐藏了滚动条的裸 `overflow-x-auto` |
 
@@ -39,16 +46,18 @@
 
 1. **同类设置用同一种控件。** 一个弹窗里，开关就是滑动开关，不和勾选框、胶囊按钮混着用。
 2. **删除入口不能只靠鼠标悬停。** 手机上没有悬停，`opacity-0 group-hover:opacity-100` 的删除按钮等于不存在。删除放进长按菜单、编辑模式或常驻的小按钮。
-3. **一个面板只有一个出口。** 左上返回和右上关闭不并存，底部「取消」和右上「关闭」也不并存。二级面板只保留右上角关闭，或只保留左上返回，二选一。
+3. **一个面板只有一个出口。** 左上返回和右上关闭不并存，底部「取消」和右上「关闭」也不并存。二级面板只保留右上角关闭，或只保留左上返回，二选一。`Modal` 自带右上角关闭键，底部只放一颗主按钮（`MODAL_PRIMARY_BUTTON_CLASS`，删除类用 `MODAL_DANGER_BUTTON_CLASS`），不再放「取消」；确有第二个实际动作时用 `MODAL_SECONDARY_BUTTON_CLASS`。
 4. **横向一排要按 375px 宽的手机核对。** 手机上滚动条不常驻，挤出屏幕的项用户既看不到，也不知道能滑，所以一律用 `OverflowRow` 兜底。页签名里不带状态文字（「已接入」之类），状态放进对应面板；设置卡片里的页签栏到五个及以上时间距随屏宽收窄（`components/settings/amsgSettings.css`）。
 5. **原生取色器、原生日期控件**只在没有自定义版本时用，用了要配 `color-scheme` 让深色页面下不刺眼，见 [`chat-decoration.md`](./chat-decoration.md)。
+6. **卡片里不再套带边框的框。** 一张卡片里的多项设置排成行，行与行之间用细分隔线（`border-t border-slate-100`）。角色记忆页的「月度核心记忆」淡主题色卡片和日度记忆时间线保留原来的样子，它们本身就是这一页的视觉重点。
+7. **面板头部的淡主题色底。** 「标题 + 统计数字、下面一大块内容」的面板（MCP 工具服务器、API 调用记录）头部铺一层很淡的主题色底，一眼分清头部和内容；普通设置分区卡片已有标题行隔开，不加。
 
 ## 四、弹窗
 
 1. **遮罩统一。** 通用弹窗的遮罩是 `bg-black/40` 压暗，不另做毛玻璃。同一个 App 里不出现一会儿模糊一会儿不模糊。
 2. **弹窗打开时，悬浮球不能点。** 快捷导航悬浮球和音乐悬浮球挂在 App 容器外面，层级天然比 App 里的弹窗高。所以通用弹窗（`Modal`、`ConfirmDialog`、`BeautyConfirmDialog`）打开时会在根节点上挂 `data-sully-modal-open`，悬浮球据此压暗并关掉点击。自己手写的全屏弹窗，用 `utils/modalOpenMarker.ts` 的 `useModalOpenMarker(open)` 挂同一个标记。
    悬浮球默认位置压住页面内容不算问题：用户可以把它拖走。
-3. **尺寸跟内容走。** 内容只有一两行的确认框，用 `ConfirmDialog` 那种紧凑排版（按钮靠右、`px-4 py-2`），不要用整宽的大按钮和大圆角卡片把两行字撑成半屏。设置类弹窗里的卡片 padding、按钮高度也和里面的字号匹配。
+3. **两种弹窗分工，尺寸跟内容走。** 要用户挑选或填写的用 `Modal`（标题靠左、右上关闭、底部一颗主按钮）；只问「要不要做」的用 `ConfirmDialog`：300px 宽的居中小卡，图标、标题、后果说明居中，底部「取消」和确认两颗等宽按钮。不要用 `Modal` 加两颗按钮去做确认。设置类弹窗里的卡片 padding、按钮高度也和里面的字号匹配。
 4. **能滚动要看得出来。** 内容区限高时，最后一项不能被切掉半截贴着底部按钮；要么让内容区留出底部空间，要么显示滚动提示。
 5. **层级要压得住 App 自己的浮动栏。** App 里有 `z-index` 很高的底栏、工具条时，弹窗要么挂到 `document.body`，要么把那条栏在弹窗打开时收起来，不能让弹窗下半截被盖住。
 6. **原生 `<dialog>` 的直接子元素不写百分比高度。** `<dialog>` 默认高度随内容（`fit-content`），iOS 的 WebKit 会把它直接子元素的百分比 `height` / `max-height`（含 `h-full`、`max-h-full`、带 % 的 `calc()`）算成 0，整块内容塌没、只剩灰色背景；Chrome 不会这样，电脑上看不出来。要限高就写在 `<dialog>` 自己身上，子元素用 `max-height:inherit` 或 dvh / px；或者先给 `<dialog>` 定一个确定的 `height`，子元素再用百分比。参考 `components/share/BeautyConfirmDialog.css` 末尾那条。

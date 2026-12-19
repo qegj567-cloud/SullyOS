@@ -1,7 +1,7 @@
 import { plainChatText } from '../../utils/chatPlainText';
 import React, { useEffect, useRef, useState } from 'react';
 import type { CharacterProfile, Message } from '../../types';
-import Modal from '../os/Modal';
+import Modal, { MODAL_DANGER_BUTTON_CLASS } from '../os/Modal';
 import SecretNote from './SecretNote';
 import { formatRangeTimestamp, loadRangeMessagePage } from '../../utils/memoryPalace/rangeMessagePage';
 import { CHAT_CLEANUP_CONFIRMATION, deleteChatHistoryCleanup, prepareChatHistoryCleanup, type ChatCleanupPlan } from '../../utils/chatHistoryCleanup';
@@ -117,13 +117,11 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
         <p>包含起点、终点及中间全部记录。搜索只用于定位，删除不限于搜索匹配项。</p>
         {plan.afterWaterlineCount > 0 && <p className='font-bold'>其中 {plan.afterWaterlineCount.toLocaleString()} 条位于记忆宫殿整理水位之后，可能尚未整理成记忆。</p>}
     </div>;
-    const cancelButton = <button type='button' onClick={backToSelection} className='flex-1 rounded-2xl bg-slate-100 p-3 text-sm font-bold text-slate-600'>取消，返回选择</button>;
 
     return <>
-        <Modal isOpen={phase === 'select'} title='清理指定范围的聊天记录' onClose={close} footer={<>
-            <button type='button' onClick={close} className='rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-600'>取消</button>
-            <button type='button' disabled={preparing || loading || (mode === 'range' ? !start || !end : !Number.isSafeInteger(Number(keep)) || Number(keep) < 1)} onClick={() => void preview()} className='flex-1 rounded-2xl bg-red-50 px-3 py-3 text-sm font-bold text-red-700 disabled:opacity-40'>{preparing ? '正在统计选区…' : '预览清理范围'}</button>
-        </>}>
+        <Modal isOpen={phase === 'select'} title='清理指定范围的聊天记录' onClose={close} footer={
+            <button type='button' disabled={preparing || loading || (mode === 'range' ? !start || !end : !Number.isSafeInteger(Number(keep)) || Number(keep) < 1)} onClick={() => void preview()} className={MODAL_DANGER_BUTTON_CLASS}>{preparing ? '正在统计选区…' : '预览清理范围'}</button>
+        }>
             <div className='space-y-4 text-xs text-slate-600'>
                 {group
                     ? <p><b>{character.name}</b> 的群聊记录。清理会永久删除原文；已整理的公共话题盒和收藏保留。</p>
@@ -166,14 +164,14 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
             </div>
         </Modal>
 
-        <Modal isOpen={phase === 'review'} title='第一次确认：检查删除范围' onClose={backToSelection} footer={<>
-            {cancelButton}<button type='button' onClick={() => { setReviewed(true); setConfirmation(''); setPhase('confirm'); }} className='flex-1 rounded-2xl bg-red-100 p-3 text-sm font-bold text-red-700'>继续第二次确认</button>
-        </>}>
+        <Modal isOpen={phase === 'review'} title='第一次确认：检查删除范围' onClose={backToSelection} footer={
+            <button type='button' onClick={() => { setReviewed(true); setConfirmation(''); setPhase('confirm'); }} className={MODAL_DANGER_BUTTON_CLASS}>继续第二次确认</button>
+        }>
             <div className='space-y-4'>{summary}<p className='text-sm font-bold text-red-700'>这是永久删除，无法撤销。请先确认已备份需要保留的内容。</p><p className='text-xs text-slate-500'>此步不会删除任何记录，下一步还需输入指定文字。</p></div>
         </Modal>
 
         <Modal isOpen={phase === 'confirm' || phase === 'deleting'} title='第二次确认：永久删除' onClose={() => { if (!deleting.current) backToSelection(); }} footer={<>
-            {!deleting.current && cancelButton}<button type='button' disabled={phase === 'deleting' || !reviewed || confirmation !== CHAT_CLEANUP_CONFIRMATION} onClick={() => void remove()} className='flex-1 rounded-2xl bg-red-600 p-3 text-sm font-bold text-white disabled:bg-slate-200 disabled:text-slate-400'>{phase === 'deleting' ? '正在永久删除…' : `永久删除 ${plan?.ids.length.toLocaleString() || 0} 条`}</button>
+            <button type='button' disabled={phase === 'deleting' || !reviewed || confirmation !== CHAT_CLEANUP_CONFIRMATION} onClick={() => void remove()} className={MODAL_DANGER_BUTTON_CLASS}>{phase === 'deleting' ? '正在永久删除…' : `永久删除 ${plan?.ids.length.toLocaleString() || 0} 条`}</button>
         </>}>
             <div className='space-y-4'>{summary}<p className='text-sm font-bold text-red-700'>删除后无法恢复。请完整输入以下文字：</p><p className='select-text rounded-xl bg-slate-100 p-3 text-sm font-bold text-slate-800'>{CHAT_CLEANUP_CONFIRMATION}</p><input aria-label='永久删除确认文字' autoComplete='off' value={confirmation} disabled={phase === 'deleting'} onChange={event => setConfirmation(event.target.value)} placeholder='在这里输入确认文字' className='w-full rounded-xl border border-red-200 p-3 text-sm' /></div>
         </Modal>

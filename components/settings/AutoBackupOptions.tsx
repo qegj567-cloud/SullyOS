@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import Switch from '../os/Switch';
+import SegmentedControl from '../os/SegmentedControl';
 import {
     AUTO_BACKUP_INTERVALS, AUTO_BACKUP_INTERVAL_LABELS, AUTO_BACKUP_MAX_KEEP, AUTO_BACKUP_MIN_KEEP,
     type AutoBackupSettings,
@@ -25,15 +26,8 @@ const AutoBackupOptions: React.FC<{
         <div className={`space-y-3 transition-opacity ${value.enabled ? '' : 'opacity-50 pointer-events-none'}`} aria-disabled={!value.enabled}>
             <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold text-slate-600 shrink-0">频率</span>
-                <div role="radiogroup" aria-label="频率" className="flex bg-slate-50 border border-slate-200 rounded-xl p-1 gap-1">
-                    {AUTO_BACKUP_INTERVALS.map(days => (
-                        <button key={days} type="button" role="radio" aria-checked={value.intervalDays === days}
-                            onClick={() => onChange({ intervalDays: days })}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${value.intervalDays === days ? 'bg-primary text-white shadow-sm' : 'text-slate-600 active:bg-white/60'}`}>
-                            {AUTO_BACKUP_INTERVAL_LABELS[days]}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl aria-label="频率" className="flex-1 max-w-[240px]" value={value.intervalDays} onChange={intervalDays => onChange({ intervalDays })}
+                    options={AUTO_BACKUP_INTERVALS.map(days => ({ value: days, label: AUTO_BACKUP_INTERVAL_LABELS[days] }))} />
             </div>
             <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold text-slate-600 shrink-0">保留份数</span>

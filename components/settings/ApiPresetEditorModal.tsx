@@ -23,7 +23,8 @@ import { llmApiType, normalizeLlmBaseUrl } from '../../utils/llmEndpoint';
 import { extractModelIds } from '../../utils/modelList';
 import { extractContent, safeResponseJson } from '../../utils/safeApi';
 import { isOutputLimitError, outputLimitTestMessage } from '../../utils/outputLimit';
-import Modal from '../os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
+import { FIELD_CLASS } from '../os/fieldStyles';
 import DialogueApiFields from './DialogueApiFields';
 import ApiSaveFeedback from './ApiSaveFeedback';
 import ApiPresetPicker from './ApiPresetPicker';
@@ -416,31 +417,14 @@ export default function ApiPresetEditorModal({
         onClose={handleClose}
         footer={
           mode === 'create' || copying ? (
-            <>
-              <button
-                type="button"
-                onClick={handleClose}
-                className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl text-sm"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCreateOrDuplicate(copying)}
-                className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl text-sm active:scale-95 transition-transform"
-              >
-                {copying ? '保存副本' : '创建并选用'}
-              </button>
-            </>
-          ) : (
             <button
               type="button"
-              onClick={handleClose}
-              className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl text-sm active:scale-95 transition-transform"
+              onClick={() => handleCreateOrDuplicate(copying)}
+              className={MODAL_PRIMARY_BUTTON_CLASS}
             >
-              完成
+              {copying ? '保存副本' : '创建并选用'}
             </button>
-          )
+          ) : undefined
         }
       >
         <ApiSaveFeedback revision={saveRevision} />
@@ -453,21 +437,21 @@ export default function ApiPresetEditorModal({
                   <button
                     type="button"
                     onClick={startCopyMode}
-                    className="text-[11px] font-bold text-primary hover:underline"
+                    className="text-[11px] font-bold text-primary-text hover:underline"
                   >
                     复制预设
                   </button>
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="text-[11px] font-bold text-red-500 hover:underline"
+                    className="text-[11px] font-bold text-red-600 hover:underline"
                   >
                     删除预设
                   </button>
                 </div>
               </div>
               {usage && usage.totalCount > 0 ? (
-                <p className="text-[10.5px] text-amber-800/90 break-words">
+                <p className="text-[11px] text-amber-800 break-words">
                   正在使用（共 {usage.totalCount} 处）：
                   {[
                     ...usage.currentSpaceLabels,
@@ -475,7 +459,7 @@ export default function ApiPresetEditorModal({
                   ].join('、')}
                 </p>
               ) : (
-                <p className="text-[10.5px] text-amber-700/80">当前暂无位置绑定此预设；修改会自动保存。</p>
+                <p className="text-[11px] text-amber-700">当前暂无位置绑定此预设；修改会自动保存。</p>
               )}
             </div>
           )}
@@ -513,7 +497,7 @@ export default function ApiPresetEditorModal({
                 }}
                 onBlur={() => flushEditCommit()}
                 placeholder="预设名称"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                className={FIELD_CLASS}
               />
             </label>
             <div className="api-field-row">
@@ -528,7 +512,7 @@ export default function ApiPresetEditorModal({
                   value={group}
                   onChange={event => updateGroup(event.target.value)}
                   placeholder="选填，例如：主力对话"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
+                  className={`${FIELD_CLASS} min-w-0 flex-1`}
                 />
                 {existingGroups.length > 0 && (
                   <div className="api-group-picker">
@@ -572,7 +556,7 @@ export default function ApiPresetEditorModal({
             type="button"
             onClick={testConnection}
             disabled={testing || !draft.baseUrl.trim() || !draft.model.trim()}
-            className="w-full py-2.5 rounded-xl border border-primary/30 text-primary text-xs font-bold disabled:opacity-40"
+            className="w-full min-h-[44px] rounded-2xl bg-white text-sm font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition-colors active:bg-slate-50 disabled:opacity-40"
           >
             {testing ? '测试中…' : '测试连接'}
           </button>

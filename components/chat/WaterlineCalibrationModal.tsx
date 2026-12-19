@@ -103,11 +103,8 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
         trackEvent('手动线校准', { 结果: '退出' });
         onClose();
     };
-    return <><Modal isOpen={!confirming} title="手动线校准" onClose={close} footer={<>
-        <button type="button" disabled={saving} onClick={close} className="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-600">关闭</button>
-        {selected && <button type="button" disabled={saving || stale || !through} onClick={save}
-            className="flex-1 py-3 rounded-2xl bg-violet-700 text-white font-bold disabled:opacity-40">{saving ? '保存中…' : '已核对范围，继续'}</button>}
-    </>}>
+    return <><Modal isOpen={!confirming} title="手动线校准" onClose={close} footer={selected ? <button type="button" disabled={saving || stale || !through} onClick={save}
+        className="w-full py-3 rounded-2xl bg-violet-700 text-white font-bold disabled:opacity-40">{saving ? '保存中…' : '已核对范围，继续'}</button> : undefined}>
         <div className="space-y-3 text-sm text-slate-700">
             <h4 className="font-bold">{name} · 日期最新的宫殿记忆</h4>
             {error && <p role="alert" className="text-red-700">{error}</p>}

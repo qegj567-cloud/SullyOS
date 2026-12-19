@@ -311,7 +311,7 @@
 .companion-tools-scrim .companion-sheet :is(input[type=checkbox], input[type=range]) { accent-color: var(--menu-accent); }
 .companion-tools-scrim .companion-video-settings { color: var(--menu-ink); }
 .companion-tools-scrim .companion-service-form > .space-y-2 { background: transparent; border: 0; padding: 0; }
-.companion-tools-scrim .companion-sheet :is(.companion-primary,button[type=submit],.bg-primary) {
+.companion-tools-scrim .companion-sheet :is(.companion-primary,button[type=submit],.bg-primary,.bg-primary-fill) {
   border: 0; border-radius: 5px; background: var(--menu-accent); color: white; min-height: 44px;
 }
 .companion-tools-scrim .companion-service-form .companion-api-test button {

@@ -6,7 +6,7 @@ import { processImage } from '../utils/file';
 import { safeResponseJson } from '../utils/safeApi';
 import { parseSnippetHtml } from '../utils/searchSnippet';
 import { packageHas } from '../utils/iosPackage';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
@@ -538,10 +538,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 isOpen={showSettings} 
                 title="网络设置" 
                 onClose={closeSettings}
-                footer={<>
-                    <button onClick={closeSettings} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">取消</button>
-                    <button onClick={handleSaveSettings} className="flex-1 py-3 bg-primary hover:bg-primary-focus text-white font-bold rounded-2xl">保存配置</button>
-                </>}
+                footer={<button onClick={handleSaveSettings} className={MODAL_PRIMARY_BUTTON_CLASS}>保存配置</button>}
             >
                 <div className="space-y-4">
                     <div>

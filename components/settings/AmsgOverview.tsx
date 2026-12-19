@@ -10,6 +10,7 @@ import { ActiveMsgClient } from '../../utils/activeMsgClient';
 import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../../utils/cloudGen/types';
 import { resolveCloudGenFeatureSwitches, type CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
 import AmsgCloudGenSettings, { cloudGenSwitchId } from './AmsgCloudGenSettings';
+import Switch from '../os/Switch';
 
 type Props = {
   connected: boolean;
@@ -91,12 +92,12 @@ export default function AmsgOverview({ connected, active, enabled, cronEnabled, 
     <section aria-label="全局功能" className="amsg-overview-controls" data-paused={connected && !enabled || undefined}>
       <div className="amsg-overview-control">
         <h4>主动消息 2.0 总开关</h4>
-        <button type="button" id={`${prefix}-master-switch`} role="switch" aria-label="主动消息 2.0 总开关" aria-describedby={`${prefix}-master-description`} aria-checked={connected && enabled} disabled={busy || !connected} onClick={onToggleEnabled} className="amsg-overview-switch"><span /></button>
+        <Switch size="sm" id={`${prefix}-master-switch`} aria-label="主动消息 2.0 总开关" aria-describedby={`${prefix}-master-description`} checked={connected && enabled} disabled={busy || !connected} onChange={() => onToggleEnabled()} />
       </div>
       {cronEnabled !== null && <section aria-labelledby={`${prefix}-cron-title`} className="amsg-overview-instant">
         <div className="amsg-overview-control">
           <h4 id={`${prefix}-cron-title`}>后台任务</h4>
-          <button type="button" id={`${prefix}-cron-switch`} role="switch" aria-label="后台任务" aria-describedby={`${prefix}-cron-description`} aria-checked={cronEnabled} disabled={busy || !connected || !enabled} onClick={onToggleCron} className="amsg-overview-switch"><span /></button>
+          <Switch size="sm" id={`${prefix}-cron-switch`} aria-label="后台任务" aria-describedby={`${prefix}-cron-description`} checked={cronEnabled} disabled={busy || !connected || !enabled} onChange={() => onToggleCron()} />
         </div>
       </section>}
     </section>

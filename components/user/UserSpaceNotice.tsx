@@ -41,7 +41,7 @@ export default function UserSpaceNotice() {
                 }))} />{c.name}</label>)}
             </details>)}
             {!characters.length && <p className="text-xs text-slate-400">这里还没有角色，去神经链接添加吧。</p>}
-            <button className="w-full bg-primary text-white py-2 rounded-xl" onClick={() => {
+            <button className="w-full bg-primary-fill text-on-primary py-2 rounded-xl" onClick={() => {
                 if (!needsSelection) { dismiss(); return; }
                 try {
                     if (location?.enabled) saveUserLocationConfig({ ...location, characterIds: ids.filter(id => characters.some(c => c.id === id)) });

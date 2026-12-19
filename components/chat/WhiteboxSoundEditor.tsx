@@ -154,7 +154,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
 
     const chipCls = (active: boolean) =>
         `rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
-            active ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+            active ? 'bg-primary-fill text-on-primary shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
         }`;
 
     return (
@@ -217,7 +217,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                     <button
                         onClick={() => { unlockWhiteboxAudio(); playWhiteboxSound(sound); }}
                         disabled={!src}
-                        className="rounded-xl bg-primary px-4 py-1.5 text-[11px] font-bold text-white hover:bg-primary/90 disabled:opacity-40"
+                        className="rounded-xl bg-primary-fill px-4 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-fill-focus disabled:opacity-40"
                     >▶ 试听</button>
                     {src && (
                         <button onClick={() => { if (isUpload) setPendingOverwrite({ kind: 'clear' }); else clearSound(); }} className="rounded-xl px-3 py-1.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-50 hover:text-rose-500">关闭提示音</button>
@@ -297,7 +297,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                         placeholder="粘贴提示音分享码"
                         className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-800 placeholder:text-slate-400 outline-none focus:border-primary/40"
                     />
-                    <button onClick={submitImportDraft} className="shrink-0 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white">导入</button>
+                    <button onClick={submitImportDraft} className="shrink-0 rounded-xl bg-primary-fill px-3 py-1.5 text-xs font-semibold text-on-primary">导入</button>
                     <button onClick={() => setImportDraft(null)} className="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">取消</button>
                 </div>
             )}

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { NovelBook, NovelProtagonist, CharacterProfile } from '../types';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_SECONDARY_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { processImage } from '../utils/file';
@@ -281,12 +281,11 @@ const NovelApp: React.FC = () => {
 
                 <Modal isOpen={showPersonaModal} title={libraryChar?.name || '角色风格'} onClose={closePersonaModal} footer={
                     isEditingPersona ? (<>
-                        <button onClick={() => setIsEditingPersona(false)} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">取消</button>
+                        <button onClick={() => setIsEditingPersona(false)} className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1`}>取消</button>
                         <button onClick={savePersonaDraft} className="flex-1 py-3 bg-slate-800 text-white font-bold rounded-2xl active:scale-95 transition-transform">保存</button>
-                    </>) : (<>
-                        <button onClick={startEditPersona} className="flex-1 py-3 bg-indigo-50 text-indigo-600 font-bold rounded-2xl active:scale-95 transition-transform">编辑档案</button>
-                        <button onClick={closePersonaModal} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform">关闭</button>
-                    </>)
+                    </>) : (
+                        <button onClick={startEditPersona} className="w-full py-3 bg-indigo-50 text-indigo-600 font-bold rounded-2xl active:scale-95 transition-transform">编辑档案</button>
+                    )
                 }>
                     <div className="max-h-[60vh] overflow-y-auto space-y-4 p-1">
                         {libraryChar ? (

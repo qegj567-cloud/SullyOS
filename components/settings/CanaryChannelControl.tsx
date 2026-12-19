@@ -162,23 +162,24 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
                 aria-selected={active}
                 disabled={busy}
                 onClick={active ? undefined : channel === 'canary' ? join : leave}
-                className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full transition-colors disabled:opacity-60 ${active ? 'text-slate-800' : 'text-slate-400'}`}
+                className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg transition-colors disabled:opacity-60 ${active ? (inCanary ? 'text-slate-800' : 'text-on-primary') : 'text-slate-600'}`}
             >
                 {label}
             </button>
         );
     };
 
+    // 轨道和选中块与 components/os/SegmentedControl 同一套样子；canary 一侧保留自己的黄色、小鸟动画和滑块滑动，是这个开关的特色
     return (
         <div className="flex flex-col items-center gap-2 pt-1">
-            <div role="tablist" aria-label="版本通道" aria-busy={busy} className="relative grid grid-cols-2 w-60 h-10 p-1 rounded-full bg-slate-200/70 text-sm font-medium">
+            <div role="tablist" aria-label="版本通道" aria-busy={busy} className="relative grid grid-cols-2 w-64 h-11 p-1 rounded-xl bg-slate-50 border border-slate-200 text-[13px] font-semibold">
                 <span
                     aria-hidden
-                    className="absolute top-1 bottom-1 left-1 rounded-full shadow-sm transition-all duration-300"
+                    className="absolute top-1 bottom-1 left-1 rounded-lg shadow-sm transition-all duration-300"
                     style={{
                         width: 'calc(50% - 4px)',
                         transform: inCanary ? 'translateX(100%)' : 'none',
-                        background: inCanary ? CANARY_YELLOW : '#fff',
+                        background: inCanary ? CANARY_YELLOW : 'var(--primary-fill)',
                     }}
                 />
                 {tab('stable', leaveStage ? <>

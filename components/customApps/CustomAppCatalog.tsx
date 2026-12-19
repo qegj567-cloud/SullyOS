@@ -109,7 +109,7 @@ const CatalogDetail: React.FC<{ entry: CustomAppCatalogEntry; installed: CustomA
         <button
           onClick={() => void install()}
           disabled={busy || state === 'installed'}
-          className="w-full py-3 rounded-2xl bg-primary text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40"
+          className="w-full py-3 rounded-2xl bg-primary-fill text-sm font-bold text-on-primary active:scale-[0.98] transition-transform disabled:opacity-40"
         >
           {busy ? '正在下载…' : STATE_LABEL[state]}
         </button>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID as ShortcutAppID, Worldbook, WorldbookDepthRole, WorldbookPosition, WorldbookSelectiveLogic } from '../types';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import { Books, CaretRight, Check, FolderSimplePlus, Info, ListChecks, Plus, BookOpen, DownloadSimple, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
 import {
     buildWorldbookCatalog,
@@ -664,7 +664,7 @@ const WorldbookApp: React.FC = () => {
                                 className="p-3.5 cursor-pointer flex justify-between items-start gap-2"
                             >
                                 {isSelecting && (
-                                    <span className={`w-5 h-5 mt-0.5 mr-1 shrink-0 rounded-md border flex items-center justify-center transition-colors ${selectedBookIds.has(book.id) ? 'bg-primary border-primary text-white' : 'bg-white border-slate-300 text-transparent'}`}>
+                                    <span className={`w-5 h-5 mt-0.5 mr-1 shrink-0 rounded-md border flex items-center justify-center transition-colors ${selectedBookIds.has(book.id) ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
                                         <Check size={13} weight="bold" />
                                     </span>
                                 )}
@@ -770,7 +770,7 @@ const WorldbookApp: React.FC = () => {
                             <div className="text-[10px] font-bold tracking-[0.16em] text-primary/70 uppercase">Worldbook</div>
                             <div className="text-sm font-bold text-slate-800 mt-0.5">{editingBook ? '编辑词条' : '新建词条'}</div>
                         </div>
-                        <button disabled={savingEntry} onClick={handleSave} className="px-4 py-2 -mr-1 bg-primary text-white rounded-xl text-xs font-bold shadow-sm shadow-primary/20 active:scale-95 transition-all hover:bg-primary/90">{savingEntry ? '保存中…' : '保存'}</button>
+                        <button disabled={savingEntry} onClick={handleSave} className="px-4 py-2 -mr-1 bg-primary-fill text-on-primary rounded-xl text-xs font-bold active:scale-95 transition-all hover:bg-primary-fill-focus">{savingEntry ? '保存中…' : '保存'}</button>
                     </div>
                 </div>
 
@@ -820,7 +820,7 @@ const WorldbookApp: React.FC = () => {
                                                             key={cat}
                                                             type="button"
                                                             onClick={() => { setTempCategory(cat); setShowCategoryPicker(false); }}
-                                                            className={`max-w-full truncate text-[11px] px-2.5 py-1 rounded-full border transition-colors active:scale-95 ${tempCategory.trim() === cat ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200 hover:border-primary/50'}`}
+                                                            className={`max-w-full truncate text-[11px] px-2.5 py-1 rounded-full border transition-colors active:scale-95 ${tempCategory.trim() === cat ? 'bg-primary-fill text-on-primary border-primary-fill' : 'bg-white text-slate-600 border-slate-200 hover:border-primary/50'}`}
                                                         >
                                                             {cat}
                                                         </button>
@@ -1056,7 +1056,7 @@ const WorldbookApp: React.FC = () => {
                         onClick={toggleSelectAll}
                         className="flex items-center gap-2 text-xs font-bold text-primary active:scale-95 transition-transform"
                     >
-                        <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${selectedBookIds.size === worldbooks.length ? 'bg-primary border-primary text-white' : 'bg-white border-slate-300 text-transparent'}`}>
+                        <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${selectedBookIds.size === worldbooks.length ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
                             <Check size={13} weight="bold" />
                         </span>
                         {selectedBookIds.size === worldbooks.length ? '取消全选' : '全选'}
@@ -1197,22 +1197,13 @@ const WorldbookApp: React.FC = () => {
                 title="导入世界书"
                 onClose={() => setShowImportConfirm(false)}
                 footer={
-                    <div className="flex gap-3 w-full">
-                        <button
-                            type="button"
-                            onClick={() => setShowImportConfirm(false)}
-                            className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform"
-                        >
-                            取消
-                        </button>
-                        <button
-                            type="button"
-                            onClick={confirmImport}
-                            className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 active:scale-95 transition-transform hover:bg-primary/90"
-                        >
-                            选择文件
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={confirmImport}
+                        className={MODAL_PRIMARY_BUTTON_CLASS}
+                    >
+                        选择文件
+                    </button>
                 }
             >
                 <div className="py-3 text-sm text-slate-600 flex flex-col items-center gap-4">
@@ -1233,24 +1224,14 @@ const WorldbookApp: React.FC = () => {
                 title={folderEditor?.mode === 'edit' ? '编辑世界书分组' : '新建世界书分组'}
                 onClose={() => { if (!savingFolder) setFolderEditor(null); }}
                 footer={
-                    <div className="flex gap-3 w-full">
-                        <button
-                            type="button"
-                            disabled={savingFolder}
-                            onClick={() => setFolderEditor(null)}
-                            className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50"
-                        >
-                            取消
-                        </button>
-                        <button
-                            type="button"
-                            disabled={savingFolder}
-                            onClick={() => void saveFolder()}
-                            className="flex-1 py-3 rounded-2xl bg-primary text-white font-bold shadow-lg shadow-primary/20 active:scale-95 transition-transform disabled:opacity-50"
-                        >
-                            {savingFolder ? '保存中…' : '保存分组'}
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        disabled={savingFolder}
+                        onClick={() => void saveFolder()}
+                        className={MODAL_PRIMARY_BUTTON_CLASS}
+                    >
+                        {savingFolder ? '保存中…' : '保存分组'}
+                    </button>
                 }
             >
                 {folderEditor && (
@@ -1282,7 +1263,7 @@ const WorldbookApp: React.FC = () => {
                                             onClick={() => toggleFolderCategory(pkg.category)}
                                             className="w-full px-3.5 py-2.5 flex items-center gap-3 text-left hover:bg-white transition-colors"
                                         >
-                                            <span className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-colors ${checked ? 'bg-primary border-primary text-white' : 'bg-white border-slate-300 text-transparent'}`}>
+                                            <span className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition-colors ${checked ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
                                                 <Check size={13} weight="bold" />
                                             </span>
                                             <span className="min-w-0 flex-1">
@@ -1313,7 +1294,7 @@ const WorldbookApp: React.FC = () => {
                         type="button"
                         disabled={savingGroup}
                         onClick={() => void saveGroup()}
-                        className="w-full py-3 rounded-2xl bg-primary text-white font-bold disabled:opacity-50"
+                        className={MODAL_PRIMARY_BUTTON_CLASS}
                     >
                         {savingGroup ? '保存中…' : '保存整本'}
                     </button>
@@ -1348,7 +1329,7 @@ const WorldbookApp: React.FC = () => {
                                             key={gName}
                                             type="button"
                                             onClick={() => setGroupEditor({ ...groupEditor, outerGroup: gName })}
-                                            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${groupEditor.outerGroup.trim() === gName ? 'bg-primary text-white border-primary' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-primary/50'}`}
+                                            className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${groupEditor.outerGroup.trim() === gName ? 'bg-primary-fill text-on-primary border-primary-fill' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-primary/50'}`}
                                         >
                                             {gName}
                                         </button>

@@ -147,7 +147,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
       </div>
       <div className="shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
         <button onClick={onCancel} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform disabled:opacity-40">取消</button>
-        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40">
+        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary-fill text-sm font-bold text-on-primary active:scale-[0.98] transition-transform disabled:opacity-40">
           {busy ? '正在安装…' : existing ? '更新' : '安装'}
         </button>
       </div>
@@ -283,7 +283,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         <button
           onClick={() => openCustomApp(app.id)}
           disabled={!canOpen}
-          className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-30"
+          className="shrink-0 rounded-full bg-primary-fill px-4 py-1.5 text-xs font-bold text-on-primary active:scale-95 transition-transform disabled:opacity-30"
         >
           打开
         </button>
@@ -578,7 +578,7 @@ const AppManagerApp: React.FC = () => {
             <button
               onClick={() => fileRef.current?.click()}
               disabled={importing}
-              className="shrink-0 flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary-fill px-3 py-1.5 text-xs font-bold text-on-primary active:scale-95 transition-transform disabled:opacity-40"
             >
               {importing ? <CircleNotch size={14} className="animate-spin" /> : <DownloadSimple size={14} weight="bold" />} 导入 App 包
             </button>

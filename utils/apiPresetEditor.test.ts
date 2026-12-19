@@ -50,7 +50,7 @@ it('copies the edit form into a separate preset and only deletes through the edi
         await editPreset();
         await click(button('复制预设'));
         expect(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!.value).toBe('写作 副本');
-        await click(button('取消'));
+        await click(Array.from(host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!);
         expect(os.addApiPreset).not.toHaveBeenCalled();
 
         // Releasing the long press after the editor opens must not switch the live API.
