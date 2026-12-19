@@ -23,7 +23,7 @@ try{
     await at('header:not([inert])').waitFor({timeout:30000,state:'attached'});
     if(mobile)await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
     const session=mobile?await page.context().newCDPSession(page):null;
-    async function drag(selector,dx,dy){
+    async function drag(selector,dx,dy,holdMs=0){
       const box=await at(selector).boundingBox();
       const x=box.x+box.width/2,y=box.y+box.height/2;
       const hit=await page.evaluate(([selector,x,y])=>{
@@ -35,11 +35,14 @@ try{
       if(session){
         const send=(type,touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
         await send('touchStart',[{x,y}]);
-        await send('touchMove',[{x:x+dx,y:y+dy}]);
+        if(dx || dy)await send('touchMove',[{x:x+dx,y:y+dy}]);
+        if(holdMs)await page.waitForTimeout(holdMs);
         await send('touchEnd',[]);
       }else{
         await page.mouse.move(x,y);await page.mouse.down();
-        await page.mouse.move(x+dx,y+dy,{steps:4});await page.mouse.up();
+        if(dx || dy)await page.mouse.move(x+dx,y+dy,{steps:4});
+        if(holdMs)await page.waitForTimeout(holdMs);
+        await page.mouse.up();
       }
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     }
@@ -134,6 +137,54 @@ try{
     const dressed=(await save()).figure;
     assert.ok(dressed.edits[dressed.clothes.headwear+':whole'].x>0);
     assert.ok(dressed.edits[dressed.clothes.headwear+':whole'].width>100);
+
+    // Exercise the same mobile entry as the pet editor, including cancelled
+    // gestures and the two different deletion scopes.
+    const card='#personalCloset .closet-entry:first-child .cp-picture';
+    const cancel='#deleteArtworkDialog [value=cancel]',confirm='#deleteArtworkDialog [value=delete]';
+    const tap=selector=>mobile?at(selector).tap():at(selector).click();
+    const closeCloset=()=>tap('#personalCloset .closet-heading form button');
+    await tap('.closet-launcher');
+    await tap('#personalCloset .cp-tabs button:last-child');
+    await drag(card,14,0,650);
+    assert.ok(await at(card).isVisible());
+    assert.ok(!await at(confirm).isVisible());
+    await drag(card,0,0,650);
+    await tap(cancel);
+    await tap('#personalCloset .cp-action');
+    await tap('#personalCloset [data-save]');
+    await at(card).waitFor();
+    await closeCloset();
+    await tap('.closet-outfit');
+    await tap('#personalCloset [data-save]');
+    const second=at('#personalCloset .closet-entry:nth-child(2)');
+    await second.waitFor();
+    await drag(card,0,0,650);
+    assert.match(await at('#deleteArtworkDialog p').innerText(),/套装.*无法撤销/);
+    await tap(cancel);
+    assert.ok(await second.isVisible());
+    if(mobile)await drag(card,0,0,650);
+    else await at(card).click({button:'right'});
+    await tap(confirm);
+    await second.waitFor({state:'detached'});
+    await tap('#personalCloset .cp-tabs button:last-child');
+    await drag(card,0,0,650);
+    assert.match(await at('#deleteArtworkDialog p').innerText(),/可以撤销/);
+    await tap(confirm);
+    await at(card).waitFor({state:'detached'});
+    await tap('#personalCloset .cp-tabs button:first-child');
+    await at(card).waitFor();
+    await closeCloset();
+    assert.ok(!(await save()).figure.clothes.headwear);
+    await click('#undo');
+    await tap('.closet-launcher');
+    await at(card).waitFor();
+    await drag(card,0,0,650);
+    assert.match(await at('#deleteArtworkDialog p').innerText(),/单件.*无法撤销/);
+    await tap(confirm);
+    await at(card).waitFor({state:'detached'});
+    await closeCloset();
+    assert.equal((await save()).figure.clothes.headwear,dressed.clothes.headwear);
     await click('#openArtwork');
     await at('#artworkType').selectOption('cloth:headwear');
     await page.getByLabel('删除「花朵」').click();

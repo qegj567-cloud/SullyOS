@@ -342,7 +342,7 @@ export interface AssembleV2Options {
     /** React 端传让出主线程的函数；测试端可不传 */
     onYield?: () => Promise<void>;
     /** 进度回调：当前字段、已处理字段序号、字段总数 */
-    onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number) => void;
+    onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number, fraction?: number) => void;
     onVerifyRows?: (field: string, done: number, total: number, fraction: number) => void;
     /** 每读出一个数组字段都过一遍（写库前校验时一次，真正用到时再一次），可就地改写；抛错即中止 */
     onFieldRead?: (field: string, rows: any[]) => Promise<void> | void;
@@ -439,6 +439,8 @@ async function openV2Backup(
     const fields = Object.keys(stores);
 
     // 先一遍校验所有声明的分片文件都在（缺则 abort，此时还没拼任何数据、DB 未动）
+    const verifyWeights = new Map<string, number>();
+    let verifyTotal = 0;
     for (const field of fields) {
         const info = stores[field];
         if (!info || !Number.isSafeInteger(info.parts) || info.parts < 0 ||
@@ -446,12 +448,19 @@ async function openV2Backup(
             throw new Error(`损坏的备份包：${field} 的分片数或记录数无效，已中止导入（数据未改动）。`);
         }
         const { parts } = info;
+        let weight = 0;
         for (let p = 0; p < parts; p++) {
             const name = shardFileName(field, p);
-            if (!zip.file(name)) {
+            const entry = zip.file(name);
+            if (!entry) {
                 throw new Error(`损坏的备份包：manifest 声明了 ${name} 但 zip 里没有，已中止导入（数据未改动）。`);
             }
+            weight += entry.uncompressedSize ?? 0;
         }
+        // Dozens of empty settings tables should not outweigh a large history.
+        weight ||= info.count || parts;
+        verifyWeights.set(field, weight);
+        verifyTotal += weight;
     }
 
     // 校验那一遍发生在写库前，「数据未改动」成立；之后同一批读取函数在写库途中被调用，改说另一句。
@@ -544,18 +553,20 @@ async function openV2Backup(
 
     // 先把每个字段完整读一遍、验完就丢：CRC、解析、条数的问题都在写库前暴露，期间内存里只有一个字段。
     const orderedFields = new Set<string>();
+    let verifiedWeight = 0;
     for (let fi = 0; fi < fields.length; fi++) {
         const field = fields[fi];
+        const weight = verifyWeights.get(field)!;
         if (!needsHook(field)) {
             let seen = 0, lastReport = -Infinity;
             let ordered = streamField(field);
             let previous: string | number | undefined;
             for await (const page of readPages(field)) {
                 seen += page.length;
-                if (streamField(field) && options.onVerifyRows && (seen === stores[field].count || performance.now() - lastReport >= 200)) {
+                if ((streamField(field) || field === 'galleryImages') && options.onVerifyRows && (seen === stores[field].count || performance.now() - lastReport >= 160)) {
                     lastReport = performance.now();
                     options.onVerifyRows(field, seen, stores[field].count,
-                        (fi + seen / Math.max(1, stores[field].count)) / fields.length);
+                        (verifiedWeight + weight * seen / Math.max(1, stores[field].count)) / Math.max(1, verifyTotal));
                 }
                 if (!ordered) continue;
                 for (const row of page) {
@@ -572,7 +583,8 @@ async function openV2Backup(
         } else {
             await readField(field);
         }
-        options.onShardProgress?.(field, fi, fields.length);
+        verifiedWeight += weight;
+        if (weight) options.onShardProgress?.(field, fi, fields.length, verifiedWeight / verifyTotal);
     }
     const vectorsMeta = manifest.vectors;
     const idxEntry = vectorsMeta && zip.file(VECTOR_INDEX_FILE);
@@ -594,7 +606,8 @@ async function openV2Backup(
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {
         data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field),
-            streamField(field) ? () => readPages(field) : undefined, orderedFields.has(field)) : [];
+            streamField(field) || (field === 'galleryImages' && !needsHook(field)) ? () => readPages(field) : undefined,
+            orderedFields.has(field)) : [];
     }
     if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, async () => {
         if (!pages) return readVectors(vectorsMeta);

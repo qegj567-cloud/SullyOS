@@ -14,7 +14,7 @@ it('ships the unlock banner with the shell and keeps the feed itself on demand',
   expect(shell).not.toMatch(/import\(['"]\.\/os\/FriendFeedNotification['"]\)/);
   expect(shell).toMatch(/isDataLoaded && !isLocked && \(\s*<OptionalOverlayBoundary>\s*<FriendFeedNotification \/>\s*<\/OptionalOverlayBoundary>/);
   expect(shell).toContain("lazyApp(() => import('../apps/FriendFeedApp'))");
-  expect(shell).toContain('<OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay /></OptionalOverlayBoundary>');
+  expect(shell).toMatch(/const petLayer = !startupNoticesBlocked && \(\s*<OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay \/><\/OptionalOverlayBoundary>/);
 });
 
 it.each(['render', 'missing chunk'])('preserves the active screen and other overlays after %s failure', async failure => {

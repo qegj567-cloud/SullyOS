@@ -1,0 +1,68 @@
+dialog.pet-closet {
+    --ink:#503c31; --muted:#806b5d; --line:#e8dbcc; --clay:#98452f; --cream:#f5ebdf;
+    position:fixed; inset:0; margin:auto; padding:0; pointer-events:auto;
+    width:min(420px,calc(100vw - 20px)); max-width:none;
+    height:min(620px,calc(100vh - 36px));
+    max-height:calc(100dvh - max(18px,env(safe-area-inset-top)) - max(18px,env(safe-area-inset-bottom)));
+    color:var(--ink); color-scheme:light; background:#fffbf5; text-align:left;
+    border:1px solid var(--line); border-radius:22px; font-size:14px; line-height:1.4;
+    box-shadow:0 16px 50px #39231c33; overflow:hidden;
+}
+.pet-closet::backdrop { background:rgba(41,30,23,.42);pointer-events:auto }
+.pet-closet * { box-sizing:border-box }
+.pet-closet>section { display:flex; flex-direction:column; height:100%; min-height:0 }
+.pet-closet button,.pet-closet input {
+    appearance:none; margin:0; border:0; padding:0; font:inherit; color:inherit; background:transparent;
+}
+.pet-closet button { cursor:pointer; touch-action:manipulation; min-height:34px; border-radius:10px }
+.pet-closet button:disabled { opacity:.54; cursor:default }
+.pet-closet button:focus-visible,.pet-closet input:focus-visible,.pc-sources label:focus-within { outline:2px solid var(--clay); outline-offset:-2px }
+.pet-closet header,.pc-sources,.pc-filters,.pet-closet footer { display:flex; align-items:center; flex:none; gap:8px; padding:0 14px }
+.pet-closet header { padding:11px 14px 10px 9px }
+.pet-closet header strong { font-size:17px; flex:1 }
+.pet-closet header strong,.pc-entry b,.pet-closet small,.pet-closet footer b { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.pet-closet header button:first-child,.pc-filters>button,.pet-closet .pc-move { display:grid; place-items:center; min-width:34px }
+.pet-closet header button:last-child,.pc-empty button,.pc-filters>button { color:var(--clay); font-weight:600; font-size:13px; padding:0 6px }
+.pet-closet header button:last-child { background:var(--cream); padding:0 11px; border-radius:14px }
+.pc-sources { gap:14px }
+.pc-sources button { color:var(--muted); white-space:nowrap; font-weight:600; border-radius:0; border-bottom:2px solid transparent }
+.pc-sources button[aria-pressed=true] { color:var(--clay); border-color:var(--clay) }
+.pc-sources label { margin-left:auto; flex:1; display:flex; gap:6px; align-items:center; border-radius:14px; min-width:0; max-width:158px; padding:0 10px; color:var(--muted); background:#f4eee6 }
+.pc-sources svg { flex:none; font-size:17px }
+.pc-sources input { min-width:0; width:100%; height:34px; font-size:14px; color:var(--ink) }
+.pc-sources input:focus-visible { outline:none }
+.pc-filters { gap:2px; padding:7px 9px 8px 14px; font-size:13px }
+.pc-filters nav { flex:1; display:flex; gap:6px; overflow:auto; scrollbar-width:none; overscroll-behavior:contain }
+.pc-filters nav::-webkit-scrollbar { display:none }
+.pc-filters nav button { flex:none; white-space:nowrap; padding:0 11px; background:var(--cream); min-height:31px; border-radius:16px; max-width:80%; overflow:hidden; text-overflow:ellipsis }
+.pc-filters nav button[aria-pressed=true] { background:#725340; color:#fff }
+.pc-grid,.pc-empty,.pc-edit { min-height:0; flex:1; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.pc-grid { padding:2px 12px 0; overflow-x:hidden; contain:layout paint }
+.pc-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:8px }
+.pc-entry { position:relative; min-width:0 }
+.pc-entry>button:first-child { display:block; width:100%; height:133px; text-align:center; padding:4px 6px; background:#f7efe5; border:1px solid #ede1d4; border-radius:15px }
+.pc-entry>button[aria-pressed=true] { border-color:var(--clay); background:#ffefe5; box-shadow:inset 0 0 0 1px var(--clay) }
+.pc-entry img,.pc-dummy { width:100%; height:82px; margin:auto; object-fit:contain; display:grid; place-items:center; color:var(--muted); pointer-events:none }
+.pc-entry b { font-size:13px }
+.pet-closet small { font-size:11px; color:var(--muted); margin-top:2px }
+.pet-closet .pc-move { position:absolute; top:0; right:0; color:#694d3b }
+.pc-move svg { border-radius:10px; background:#fffbf5ed }
+.pc-empty { display:grid; place-items:center; padding:20px; color:var(--muted); margin:0; text-align:center }
+.pet-closet footer { padding:6px 14px; min-height:84px; border-top:1px solid var(--line); background:#fff7ed }
+.pet-closet footer img { flex:none; width:74px; height:74px; object-fit:contain }
+.pet-closet footer div { min-width:0; flex:1 }
+.pet-closet footer button,.pc-edit button[type=submit] { background:var(--clay); color:white; font-weight:600; padding:0 20px; height:41px; border-radius:15px }
+.pc-edit { padding:12px 20px; overflow-wrap:anywhere }
+.pc-edit h3 { margin:0 0 14px; font-size:17px }
+.pc-edit p { margin:0 0 12px; color:var(--muted) }
+.pc-edit button,.pc-edit input { display:flex; align-items:center; gap:8px; width:100%; padding:12px; margin-bottom:10px; border-radius:12px; background:var(--cream); overflow-wrap:anywhere }
+.pc-edit button[type=submit],.pc-edit button.pc-remove { justify-content:center }
+.pc-edit input { font-size:16px; background:white; border:1px solid var(--line) }
+.pc-edit .pc-remove,.pet-closet p[role=alert] { color:#a43026 }
+.pet-closet p[role=alert] { margin:0; padding:7px 14px; font-size:13px; max-height:20%; overflow:auto; overflow-wrap:anywhere }
+@media(max-height:480px){
+    .pet-closet header { padding-block:4px }
+    .pc-filters { padding-block:3px }
+    .pet-closet footer { min-height:52px; padding-block:2px }
+    .pet-closet footer img { width:50px; height:50px }
+}

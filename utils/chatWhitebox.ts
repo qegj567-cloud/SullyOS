@@ -58,7 +58,7 @@ export const WHITEBOX_SELECTOR_GROUPS = [
   },
   {
     label: '转账主卡、回执与详情',
-    selectors: ['card', 'receipt', 'header', 'icon', 'brand', 'watermark', 'amount', 'note', 'recipient', 'status', 'overlay', 'dialog', 'detail-header', 'detail-body', 'detail-amount', 'detail-note', 'compose', 'accept', 'return'].map(part => `.sully-chat-transfer-${part}`),
+    selectors: ['card', 'receipt', 'header', 'icon', 'brand', 'watermark', 'amount', 'note', 'recipient', 'status', 'overlay', 'dialog', 'detail-header', 'detail-body', 'detail-actions', 'detail-amount', 'detail-note', 'compose', 'accept', 'return'].map(part => `.sully-chat-transfer-${part}`),
   },
   {
     label: '正式文件附件',
@@ -97,7 +97,7 @@ export const WHITEBOX_DESIGN_RULES=`白框默认沿用聊天背景、顶栏、�
 需要夜间压暗壁纸时，把壁纸和遮罩分开画。例如壁纸放在 .sully-chat-root，遮罩用独立的 ::before 或 ::after，在 @media (prefers-color-scheme: dark) 中设置半透明底色。让遮罩位于消息和按钮下方，并设置 pointer-events:none。需要换壁纸时仍生效的遮罩放在背景部件的命名 CSS 块之外。
 其他 App 卡片仅在用户明确点名时增加样式；未点名保留原样，不需要逐项覆盖，也不要主动用通用卡片样式重画它们。点名的卡片可用 .sully-chat-card[data-card-kind="对应类型"] 精确定位，子类型用 data-card-variant；不要依赖 Tailwind 类或 nth-child。HTML 卡片仍不能跨 iframe 修改内容。
 心象使用 .sully-psyche-card/title/preview/body，保留折叠与展开的可读性。图片、表情保持比例。
-转账 data-status 为 pending/accepted/returned，金额与接收/退回操作不可隐藏。语音应覆盖加载、播放与字幕。
+转账 data-status 为 pending/accepted/returned，金额与接收/退回操作不可隐藏。详情操作区用 .sully-chat-transfer-detail-actions 定位，避免通过查找后代按钮区分各行。语音应覆盖加载、播放与字幕。
 360—430px 窄屏，长文本换行；顶栏保留 var(--safe-top)，输入栏保留安全区。覆盖内联样式时使用 !important。禁止全局 body/html/* 选择器和持续模糊动画，禁止隐藏返回、发送及操作按钮。
 头像装饰放 .sully-chat-avatar-wrap::after，pointer-events:none；容器 overflow:visible，裁剪仅作用于图片。组首头像使用 .sully-chat-turn-avatar-slot，不依赖元素序号。
 `;

@@ -1,5 +1,6 @@
 import {usePetLooks} from '../../utils/desktopPet/usePetLooks';
 import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
+import ChatPostcardReader from './ChatPostcardReader';
 import AlbumLeaf, {type AlbumControls} from './AlbumLeaf';
 import type {CharacterProfile} from '../../types';
 import {resolveRefToDataUrl} from '../../utils/blobRef';
@@ -68,18 +69,42 @@ function portraitBottom(svg:SVGSVGElement){
     // Allow five rig units for the sole of the shoe.
     return Math.min(bounds.y+bounds.height,feet ? feet+5 : Infinity);
 }
-async function postcardPNG(svg:SVGSVGElement){
-    // Only the on-screen leaf shows the illustration on its own.
-    const print=svg.cloneNode(true) as SVGSVGElement;
-    print.setAttribute('viewBox',fullCard);
-    const source=new XMLSerializer().serializeToString(print),url=URL.createObjectURL(new Blob([source],{type:'image/svg+xml'}));
+function printSource(svg:SVGElement){
+    // Only the album leaf shows the illustration on its own.
+    const print=svg.getAttribute('viewBox')===fullCard?svg:svg.cloneNode(true) as SVGSVGElement;
+    if(print!==svg)print.setAttribute('viewBox',fullCard);
+    return new XMLSerializer().serializeToString(print);
+}
+async function paintCard(source:string,width:number,active:()=>boolean){
+    const url=URL.createObjectURL(new Blob([source],{type:'image/svg+xml'}));
     try{
-        const image=new Image();image.src=url;await image.decode();
-        const canvas=document.createElement('canvas');canvas.width=1760;canvas.height=880;
-        const ctx=canvas.getContext('2d');if(!ctx)throw Error('此设备无法导出图片');
+        const image=new Image();
+        if(typeof image.decode==='function'){
+            image.src=url;
+            await image.decode();
+        }else{
+            // Older WebViews keep the vector preview. Export can still wait
+            // for the SVG resource to load before drawing the full-size PNG.
+            await new Promise<void>((resolve,reject)=>{
+                image.onload=()=>resolve();
+                image.onerror=()=>reject(Error('明信片插画未能载入'));
+                image.src=url;
+            });
+        }
+        if(!active())return;
+        const canvas=document.createElement('canvas');canvas.width=width;canvas.height=width/2;
+        // Rasterize this static drawing once. Avoid forcing GPU readback for
+        // the filters on the illustrated paper, stamp and articulated portrait.
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        if(!ctx)throw Error('此设备无法绘制图片');
         ctx.drawImage(image,0,0,canvas.width,canvas.height);
-        return await new Promise<Blob>((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('PNG 编码失败')),'image/png'));
+        return canvas;
     }finally{URL.revokeObjectURL(url);}
+}
+async function postcardPNG(source:string){
+    const canvas=await paintCard(source,1760,()=>true);
+    if(!canvas)throw Error('此设备无法导出图片');
+    return new Promise<Blob>((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error('PNG 编码失败')),'image/png'));
 }
 // Chat and profile updates can replace the roster without changing either
 // portrait. Keep only the values needed to compose the SVG as dependencies.
@@ -89,16 +114,17 @@ function usePortrait(c?:CharacterProfile){
     const image=c && (c.chibiStudio?.vectorPet?.img||petImage(c));
     return useMemo(()=>({name,project,image}),[name,project,image]);
 }
-export default function PostcardView({card,characters:roster,album,preview,notify}:{
+export default function PostcardView({card,characters:roster,album,preview,notify,chatFallback}:{
     card:Card;
     characters:CharacterProfile[];
     album?:AlbumControls;
     preview?:boolean;
+    chatFallback?:React.ReactElement;
     notify:(s:string)=>void;
 }){
     const [leadId,mateId]=card.c;
     const travelers=useMemo(()=>roster.filter(c=>c.id===leadId||c.id===mateId),[roster,leadId,mateId]);
-    const {characters,loading}=usePetLooks(travelers);
+    const {characters,loading}=usePetLooks(travelers,{liveOnly:!!chatFallback});
     const lead=characters.find(c=>c.id===leadId);
     const first=usePortrait(lead);
     const second=usePortrait(characters.find(c=>c.id===mateId));
@@ -106,17 +132,23 @@ export default function PostcardView({card,characters:roster,album,preview,notif
     const zone=resolveCharTimeZone(lead);
     const date=useMemo(()=>new Date(tsInTimeZone(card.t,zone)),[card.t,zone]);
     const host=useRef<HTMLDivElement>(null),uid='post'+useId().replace(/\W/g,'');
+    const original=useRef<string>();
+    const [reading,read]=useState<string>();
+    const press=useRef<{x:number;y:number;at:number}>();
     const [ready,setReady]=useState(false),[flipped,flip]=useState(false),[saving,save]=useState(false),[failed,fail]=useState(false);
     const spot=LANDMARKS[card.s],art=POSTCARDS.find(item=>item.id===spot?.id);
+    // Match the 300 CSS pixel chat card at 2x, without allocating a full-size canvas per row.
+    const thumbWidth=chatFallback?600:560;
     const layout=preview?'preview':album?'album':'card';
     const note=postcardNote(card),intro=travelIntro[spot?.id]||'';
     const key=cardKey(card);
     useEffect(()=>flip(false),[key]);
     useEffect(()=>{
         const container=host.current;
-        setReady(false);fail(false);
+        setReady(false);fail(false);read(undefined);
         if(!container||!art||loading)return;
         let live=true;
+        let cancel=()=>{};
         const {x,y,w,h}=picture;
         const viewBox=layout==='card'?fullCard:[x,y,w,h].join(' ');
         const paper=node('svg',{viewBox,role:'img','aria-label':art.title});
@@ -166,16 +198,47 @@ export default function PostcardView({card,characters:roster,album,preview,notif
             label(paper,584,384,date.toLocaleDateString('zh-CN'),14);
             label(paper,584,414,'特产 · '+art.souvenir,15,art.stampInk);
             label(paper,584,216,card.v?'档案特印':'风景版',13,art.stampInk);
-            if(live)setReady(true);
+            if(!live)return;
+            setReady(true);
+            // A chat row is static, yet painting it on first scroll otherwise
+            // replays hundreds of SVG paths. Keep full vectors for export.
+            if(layout==='card' && typeof Image.prototype.decode==='function'){
+                const prepare=async()=>{
+                    if(!live)return;
+                    const source=printSource(paper);
+                    const thumb=await paintCard(source,thumbWidth,()=>live);
+                    if(!thumb||!live)return;
+                    thumb.setAttribute('role','img');
+                    thumb.setAttribute('aria-label',art.title);
+                    thumb.style.cssText='width:100%;height:auto;display:block';
+                    original.current=source;
+                    paper.replaceWith(thumb);
+                };
+                const schedule=()=>{void prepare().catch(()=>{ /* Keep the original SVG on unsupported devices. */ });};
+                if(window.requestIdleCallback){
+                    const task=window.requestIdleCallback(schedule,{timeout:800});
+                    cancel=()=>window.cancelIdleCallback(task);
+                }else{
+                    const timer=window.setTimeout(schedule,80);
+                    cancel=()=>window.clearTimeout(timer);
+                }
+            }
         };
         void draw().catch(()=>{if(live)fail(true);});
-        return ()=>{live=false;paper.remove();};
-    },[art,note,intro,members,date,card.v,uid,layout,loading]);
+        return ()=>{live=false;cancel();original.current=undefined;container.replaceChildren();};
+    },[art,note,intro,members,date,card.v,uid,layout,loading,thumbWidth]);
+    function printArtwork(){
+        if(original.current)return original.current;
+        const paper=host.current?.querySelector('svg');
+        return paper ? printSource(paper) : undefined;
+    }
     async function exportCard(){
-        const paper=host.current?.querySelector('svg');if(!paper||!ready||saving)return;
+        if(!ready||saving)return;
+        const source=reading??printArtwork();
+        if(!source)return;
         save(true);
         try{
-            const blob=await postcardPNG(paper);
+            const blob=await postcardPNG(source);
             const result=await shareOrDownloadBlob({blob,fileName:art!.title+'.png',shareTitle:'旅行明信片'});
             if(result!=='cancelled'){petEvent('导出明信片');notify(result==='shared'?'明信片已分享':'明信片已下载');}
         }catch{notify('明信片导出失败，请再试一次');}finally{save(false);}
@@ -190,11 +253,35 @@ export default function PostcardView({card,characters:roster,album,preview,notif
             <div ref={host}/>{failed&&<p role="status">这张明信片暂时无法绘制</p>}
         </AlbumLeaf>;
     }
+    if(chatFallback){
+        if(!art)return chatFallback;
+        // Keep the drawing host mounted so an updated portrait can recover after a failed draw.
+        return <>{failed&&chatFallback}
+        <article className="pet-postcard" data-card={key} hidden={failed}>
+            <div ref={host} className="sully-chat-card-media"/>
+            <button type="button" className="pet-postcard-open" aria-haspopup="dialog"
+                aria-label={'查看明信片 · '+art.title} disabled={!ready}
+                onPointerDown={e=>{press.current={x:e.clientX,y:e.clientY,at:e.timeStamp};}}
+                onClick={e=>{
+                    // Leave selection, hold and swipe-to-reply to the message row.
+                    if(e.currentTarget.closest('[data-selecting]'))return;
+                    e.stopPropagation();
+                    const start=press.current;
+                    if(e.detail && start && (e.timeStamp-start.at>=600 ||
+                        Math.abs(e.clientX-start.x)>8 || Math.abs(e.clientY-start.y)>10))return;
+                    read(printArtwork());
+                }}/>
+            {reading&&<ChatPostcardReader source={reading} title={art.title} archive={art.archiveNo}
+                intro={intro} note={note} names={members.map(c=>c.name||'昔日旅伴').join('、')}
+                date={date.toLocaleDateString('zh-CN')} souvenir={spot.souvenir} saving={saving}
+                save={()=>void exportCard()} close={()=>read(undefined)}/>}
+        </article></>;
+    }
     return <article className="pet-postcard" data-card={key}>
         <div ref={host} hidden={flipped}/>{failed&&<p role="status">这张明信片暂时无法绘制</p>}
         {flipped&&<p className="pet-card-back">{intro}<br/>{note&&<>{note}<br/></>}随信附上 · {spot.souvenir}</p>}
-        <div className="pet-paper-buttons"><button onClick={()=>flip(!flipped)}>{flipped?'看正面':'翻面'}</button>
-        <button disabled={!ready||saving} onClick={exportCard}>导出 PNG</button>
+        <div className="pet-paper-buttons"><button type="button" onClick={()=>flip(!flipped)}>{flipped?'看正面':'翻面'}</button>
+        <button type="button" disabled={!ready||saving} onClick={exportCard}>导出 PNG</button>
 </div>
     </article>;
 }

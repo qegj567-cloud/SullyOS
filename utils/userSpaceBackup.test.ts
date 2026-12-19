@@ -1378,6 +1378,8 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const mine = {...slot,project:{...slot.project,artwork:{hair:{items:[{name:'本地名称'},{name:'原图文件.png',png}]}}}};
         await DB.saveUserProfile({name:'私人昵称',avatar:'',bio:'私人简介',chibiStudio:{vectorPet:mine}});
         await DB.saveAsset(item, '{"name":"花领"}');
+        const groups = JSON.stringify({version:1,categories:['节日','未使用'],assignments:{[uuid]:'节日'}});
+        await DB.saveAsset('vector_closet_groups_v1',groups);
         await DB.saveAsset(image, png);
         await DB.saveAsset(orphan, png);
         await DB.saveAsset('desktop_pet_api', JSON.stringify({ config: { apiKey: 'pet-local-secret' } }));
@@ -1393,13 +1395,16 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
             expect(content).not.toContain('pet-local-secret');
             expect(content).not.toContain('vector_closet_image_v1_');
         }
+        await DB.saveAsset('vector_closet_groups_v1','');
         await importUserSpaces(text);
+        expect(await DB.getAsset('vector_closet_groups_v1')).toBe(groups);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet?.img).toBe('');
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet?.img).toBe('');
         await importUserSpaces(media);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(slot);
         expect((await DB.getUserProfile())?.chibiStudio?.vectorPet).toEqual(mine);
         expect(await DB.getAsset(image)).toBe(png);
+        expect(await DB.getAsset('vector_closet_groups_v1')).toBe(groups);
         expect(await DB.getAsset(orphan)).toBeFalsy();
         const changed = { updatedAt: 19, img: '', project: { edits: { top: { texture: '', color: '#987654' } } } };
         await DB.saveCharacter({ ...char, chibiStudio: { vectorPet: changed } } as any);

@@ -3,27 +3,49 @@ import { openSpaceDB } from './db';
 
 export const sharedBlobId = (hash: string) => `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
 
-export async function storeSharedBlob(id: string, blob: Blob): Promise<void> {
-    const hash = await hashBlob(blob), canonical = sharedBlobId(hash);
-    const db = await openSpaceDB('default');
-    const old = await readSharedBlob(id);
-    if (old && await hashBlob(old) !== hash) {
-        throw new Error('素材编号已对应另一份文件，请保存为新素材，不能覆盖共享文件');
+type SharedPicture = { id: string; blob: Blob };
+
+export const storeSharedBlob = (id: string, blob: Blob) => storePictures([{ id, blob }]);
+
+/** Only independent aliases can share the read phase of a write transaction.
+ * Old IDs may name a pool row or repeat, so keep their original serial order. */
+export async function restoreSharedPictures(rows: readonly SharedPicture[]): Promise<void> {
+    if (rows.length > 4 || rows.reduce((sum, row) => sum + row.blob.size, 0) > 1024 * 1024
+        || new Set(rows.map(row => row.id)).size !== rows.length || rows.some(row => row.id.startsWith('pool_'))) {
+        for (const row of rows) await storeSharedBlob(row.id, row.blob);
+        return;
     }
+    if (rows.length) await storePictures(rows);
+}
+
+async function storePictures(rows: readonly SharedPicture[]): Promise<void> {
+    const prepared = await Promise.all(rows.map(async ({ id, blob }) => {
+        const [hash, old] = await Promise.all([hashBlob(blob), readSharedBlob(id)]);
+        // Never materialize a large existing file just to reject a smaller one.
+        if (old && (old.size !== blob.size || await hashBlob(old) !== hash)) {
+            throw new Error('素材编号已对应另一份文件，请保存为新素材，不能覆盖共享文件');
+        }
+        return { id, blob, canonical: sharedBlobId(hash) };
+    }));
+    const db = await openSpaceDB('default');
     await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('blob_assets', 'readwrite'), table = tx.objectStore('blob_assets');
-        // The file is immutable and content-addressed. Legacy IDs become small aliases.
-        const req = table.get(canonical);
-        req.onsuccess = () => {
-            // Recheck the alias in this write transaction: concurrent writers may
-            // both have observed an absent ID before either one committed.
+        const creating = new Set<string>();
+        for (const { id, blob, canonical } of prepared) {
+            const req = table.get(canonical);
             const alias = table.get(id);
             alias.onsuccess = () => {
+                // Recheck under the write lock. IDB processes the reads in request order.
                 if (alias.result?.sharedBlobId && alias.result.sharedBlobId !== canonical) { tx.abort(); return; }
-                if (!req.result) table.put({ id: canonical, blob, preferredId: id });
-                if (id !== canonical) table.put({ id, sharedBlobId: canonical, type: blob.type });
+                if (!req.result && !creating.has(canonical)) {
+                    creating.add(canonical);
+                    table.put({ id: canonical, blob, preferredId: id });
+                }
+                if (id !== canonical && (alias.result?.sharedBlobId !== canonical || alias.result.type !== blob.type)) {
+                    table.put({ id, sharedBlobId: canonical, type: blob.type });
+                }
             };
-        };
+        }
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('共享素材编号冲突，文件未覆盖'));
     });
 }

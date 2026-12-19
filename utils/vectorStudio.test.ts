@@ -136,6 +136,112 @@ function contrastRatio(a: string, b: string) {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+it('新建形象默认不加发丝高光，手动启用后重开保留',async()=>{
+  const {newStudioProject}=await loadStudio('figure');
+  const {readSavedProject}=await loadStudio('geometry');
+  const hair=JSON.parse(readFileSync(path.join(STUDIO_DIR,'wardrobeHair.json'),'utf8'));
+  const catalog={...shapesCatalog,...Object.fromEntries(Object.keys(hair).map(id=>[id,hair[id].shapes]))};
+  for(const body of ['01','02','original']){
+    const project=newStudioProject(figureShapes,body);
+    expect(project.hairHighlights).toBe(false);
+    expect(readSavedProject({...project,hairHighlights:true},catalog).hairHighlights).toBe(true);
+  }
+});
+
+it.each(['01','02'])('素体 %s 莓糖袜口贴合小腿并随腿移动',async body=>{
+  const {figureParts,figurePath,figurePose}=await loadStudio('figure');
+  const {sampleRings}=await loadStudio('curves');
+  const parts=figureParts(figureShapes,{body,edits:{},clothes:{sock:'cloth-281'}});
+  const outline=(id:string)=>{
+    const part=parts.find((p:any)=>p.id===id);
+    const pose=figurePose(part);
+    return sampleRings(figurePath(part))[0].map(([x,y]:number[])=>new DOMPoint(x,y).matrixTransform(pose));
+  };
+  const section=(path:DOMPoint[],y:number)=>{
+    const hits:number[]=[];
+    for(let i=1;i<path.length;i++){
+      const a=path[i-1],b=path[i];
+      if((a.y>y)!==(b.y>y))hits.push(a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y));
+    }
+    return [Math.min(...hits),Math.max(...hits)];
+  };
+  for(const [side,key] of [['left','legL'],['right','legR']]){
+    const leg=outline(body+':'+key);
+    const sock=parts.find((p:any)=>p.id==='cloth-281:'+side);
+    expect(sock.sockLeg).toBe(key);
+    const top=Math.min(...outline(sock.id).map((p:DOMPoint)=>p.y));
+    const cuff=section(outline(sock.id),top+(side==='left'?13:7));
+    const calf=section(leg,top+(side==='left'?13:7));
+    expect(Math.abs(cuff[0]-calf[0])).toBeLessThan(5);
+    expect(Math.abs(cuff[1]-calf[1])).toBeLessThan(5);
+  }
+});
+
+it.each(['deer','snake'])('特殊身体 %s 在两种素体上保留剪贴分区，隐藏并保留裙裤、鞋袜和玻璃腿',async specialBody=>{
+  const {newStudioFigure,switchProjectBody,figureParts,drawFigure,setSkinTone}=await loadStudio('figure');
+  const {newProject,readSavedProject}=await loadStudio('geometry');
+  const project=newProject();
+  const specialColors={deer:{hoof:'#315284',spots:'#e4d6b9'},snake:{belly:'#ffeeaa'}};
+  const clothes={bottom:['cloth-282-copy-1','cloth-289','cloth-23','cloth-18'],shoe:'cloth-22',sock:'cloth-19',legwear:'cloth-261'};
+  const saved={...project,figure:{...newStudioFigure(figureShapes,'01'),specialBody,specialColors,clothes}};
+  for(const body of ['01','02']){
+    const switched=switchProjectBody(figureShapes,saved,body);
+    const {figure}=readSavedProject(JSON.parse(JSON.stringify(switched)),shapesCatalog);
+    expect(figure).toMatchObject({body,specialBody,specialColors,clothes});
+    const state=setSkinTone(figureShapes,figure,'#c69268');
+    const parts=figureParts(figureShapes,state);
+    const skin=drawFigure(figureShapes,state,null,'body',undefined,parts);
+    const animal=skin.querySelector('[data-special-body]');
+    expect(animal.dataset.specialBody).toBe(specialBody);
+    expect(animal.querySelectorAll('[clip-path]')).toHaveLength(specialBody==='deer'?1:2);
+    const painted=animal.querySelectorAll('*').map((n:MiniSvgNode)=>n.getAttribute('fill') || n.getAttribute('stop-color'));
+    expect(painted).toEqual(expect.arrayContaining(specialBody==='deer'?['#c69268','#315284','#e4d6b9']:['#ffeeaa']));
+    const ids=(g:MiniSvgNode)=>g.children.map(n=>n.dataset.figurePart);
+    expect(ids(skin)).not.toContain(body+':legL');
+    expect(ids(skin)).not.toContain(body+':legR');
+    expect(parts.every((p:any)=>!p.slot)).toBe(true);
+    expect(ids(drawFigure(figureShapes,state,null,'clothes',undefined,parts))).toEqual([]);
+    expect(ids(drawFigure(figureShapes,state,'cloth-18:whole','clothes',undefined,parts,false))).toEqual([]);
+    const normal={...state,specialBody:undefined};
+    const visible=drawFigure(figureShapes,normal,null,'body');
+    expect(visible.querySelector('[data-special-body]')).toBeNull();
+    expect(visible.querySelectorAll('[data-glass-leg]')).toHaveLength(2);
+    expect(ids(drawFigure(figureShapes,normal,null,'clothes'))).toEqual(expect.arrayContaining(['cloth-22:left','cloth-18:whole','cloth-289:right','cloth-19:left']));
+  }
+});
+
+it.each(['01','02'])('特殊身体在素体 %s 上仅试穿上半身，单件、套装和贴身连体衣都遵守同一规则',async body=>{
+  const {newStudioFigure,figureParts,exportGarmentStyle}=await loadStudio('figure');
+  const {wearGarments,garmentSnapshot}=await loadStudio('personalCloset');
+  const clothes={bottom:'cloth-18',shoe:'cloth-22',sock:'cloth-19',legwear:'cloth-261'};
+  const edits={'cloth-18:whole':{color:'#cc8199'},'cloth-19:left':{y:3}};
+  const trims=[{id:'trim-1',kind:'mini-bow',host:'cloth-18:whole',points:[[220,280],[245,280]]}];
+  const state={...newStudioFigure(figureShapes,body),specialBody:'deer',clothes,edits,trims};
+  for(const [slot,id] of Object.entries(clothes)){
+    expect(()=>wearGarments(state,{clothes:{[slot]:id},edits:{},trims:[]},'item')).toThrow('普通双腿');
+  }
+  const look={clothes:{bottom:'cloth-23',coat:'cloth-185',collar:'cloth-26',sock:'cloth-19',shoe:'cloth-190'},
+    edits:{'cloth-19:left':{y:7},'cloth-185:whole':{color:'#243863'}},trims:[]};
+  const {figure,id}=wearGarments(state,look,'outfit');
+  expect(id).toBe('cloth-185');
+  expect(figure).toMatchObject({clothes:{...clothes,coat:id,collar:'cloth-26'},edits,trims});
+  const visible=figureParts(figureShapes,figure).filter((p:any)=>p.slot).map((p:any)=>p.id);
+  expect(visible.sort()).toEqual(['cloth-185:sleeveL','cloth-185:sleeveR','cloth-185:whole','cloth-26:whole']);
+  const style=exportGarmentStyle(figureShapes,figure,'coat',id,garmentSnapshot(figure,{coat:id}));
+  expect(style.catalogItem.parts.map((p:any)=>p.key)).toEqual(['whole','sleeveL','sleeveR']);
+  expect(figureParts(figureShapes,{...figure,specialBody:undefined}).map((p:any)=>p.id))
+    .toEqual(expect.arrayContaining(['cloth-185:pantL','cloth-185:pantR','trim-1:whole','cloth-18:whole']));
+});
+
+it('特殊身体只从已登记的造型和配色恢复，不影响旧素体',async()=>{
+  const {readFigure}=await loadStudio('figure');
+  expect(readFigure({body:'01'}).specialBody).toBeUndefined();
+  expect(readFigure({body:'original',specialBody:'deer'}).specialBody).toBeUndefined();
+  const rejected=readFigure({body:'02',specialBody:['snake'],specialColors:{snake:{belly:'not-a-color',invalid:'#123456'}}});
+  expect(rejected.specialBody).toBeUndefined();
+  expect(rejected.specialColors).toBeUndefined();
+});
+
 it.each(['01','02'])('素体 %s 新版眉眼整体上移两格，旧版、鼻子和嘴巴保持原位',async body=>{
   const {headPose}=await loadStudio('figure');
   const state={body,edits:{}};
@@ -506,6 +612,29 @@ it('画布按屏幕像素过滤触屏抖动，正常拖动跟手，鼠标可小�
 });
 
 describe('造型室发片渐变', () => {
+  it('分层发片统一染色时随发梢或发顶一起提亮', async () => {
+    const {hairFill} = await loadStudio('geometry');
+    const swatches = [.06,.03,0].map(dyeShade=>({key:'whole',dyeShade,bounds:[0,0,100,120]}));
+    for (const dye of ['#ffffff', '#f5f6fa', '#523c3c']) {
+      for (const mode of ['darkTop', 'lightTop']) {
+        const layers = swatches.map(shape => {
+          const parent = new MiniSvgNode('svg');
+          hairFill(parent, 'hair', shape, dye, mode);
+          return parent.children[0].children.map(stop => stop.getAttribute('stop-color')!);
+        });
+        expect(layers[2].at(-1)).toBe(dye);
+        for (let i = 0; i < 5; i++) {
+          for (const start of [1, 3, 5]) {
+            const values = layers.map(stops => parseInt(stops[i].slice(start, start + 2), 16));
+            expect(values[0]).toBeLessThanOrEqual(values[1]);
+            expect(values[1]).toBeLessThanOrEqual(values[2]);
+            expect(values[2] - values[0]).toBeLessThanOrEqual(16);
+          }
+        }
+      }
+    }
+  });
+
   it('按中分2灰模从每片自己的发梢向上淡出，白发不变灰，调整轮廓后仍跟随发片', async () => {
     const {newProject, hairShape, defaultGradientStrength} = await loadStudio('geometry');
     const {createPetScene} = await loadStudio('petScene');
@@ -652,7 +781,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     expect(Object.keys(figureShapes.slots)).toEqual([
       'headwear', 'face', 'collar', 'bow', 'sleeve', 'coat', 'bottom', 'sock', 'shoe', 'bag', 'back',
     ]);
-    expect(figureShapes.clothes.length).toBe(207);
+    expect(figureShapes.clothes.length).toBe(228);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-32')).toBe(true);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-121')).toBe(false);
     expect(figureShapes.retiredClothes.some((c: any) => c.id === 'cloth-121')).toBe(true);
@@ -748,7 +877,8 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     const {animalItems}=await loadStudio('animalParts');
     const {figureParts,figurePose,readFigure}=await loadStudio('figure');
     const data={...figureShapes,clothes:[...figureShapes.clothes,...animalItems]};
-    const ears=['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267','cloth-266-copy-1'];
+    const ears=['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267','cloth-266-copy-1',
+      'cloth-270','cloth-271','cloth-272','cloth-272-copy-1'];
     for(const id of [...ears,'cloth-29','cloth-84','cloth-122']){
       const state=readFigure({body,clothes:{headwear:id}});
       const find=(src:any)=>figureParts(src,state).filter((p:any)=>p.garment===id);
@@ -759,7 +889,9 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
         const edit={y:-3,angle:7};
         const old=figurePose(original[i],edit);
         const dy=ears.includes(id)?12:0;
-        expect(figurePose(part,edit)).toEqual(new DOMMatrix().translate(0,dy).multiply(old));
+        const actual=figurePose(part,edit),expected=new DOMMatrix().translate(0,dy).multiply(old);
+          // Composing the local rotation before or after the drop rounds off the last bit.
+          for(const axis of ['a','b','c','d','e','f'] as const)expect(actual[axis],id).toBeCloseTo(expected[axis],10);
       });
     }
   });
@@ -839,6 +971,41 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     expect(restored.edits[left.id]).toMatchObject({x:5,angle:-8,color:'#ddaabb'});
     expect(restored.edits[right.id].color).toBeUndefined();
     expect(ears(restored).map((p:any)=>figurePath(p))).toEqual([figurePath(left),figurePath(right)]);
+  });
+
+  it.each(['01','02'])('素体 %s 的缎带发箍保留 14 个调节点，单件分享保留全部分区子路径',async body=>{
+    const {figureParts,figurePath,readFigure,exportGarmentStyle}=await loadStudio('figure');
+    const {garmentSnapshot,validateClosetRecord}=await loadStudio('personalCloset');
+    const id='cloth-114',key=id+':whole',color='#a580c4';
+    const state=readFigure({body,clothes:{headwear:id},edits:{[key]:{flipX:true,regionColors:{'tone-1':color}}}});
+    const part=figureParts(figureShapes,state).find((p:any)=>p.garment===id);
+    expect(part.rings[0]).toHaveLength(14);
+    expect(figurePath(part)).toContain('C');
+    const saved=exportGarmentStyle(figureShapes,state,'headwear',id,garmentSnapshot(state,state.clothes));
+    const [folds]=saved.catalogItem.parts[0].regions;
+    expect(folds.defaultColor).toBe(color);
+    expect(folds.rings).toHaveLength(6);
+    expect(folds.rings.flat(2).every(Number.isFinite)).toBe(true);
+    expect(validateClosetRecord(JSON.parse(JSON.stringify(saved)),figureShapes).figure.edits[key]).toEqual(state.edits[key]);
+  });
+
+  it.each(['01','02'])('素体 %s 鹿角独立成对微调，兽耳和尾巴保留遮罩色，尾根固定',async body=>{
+    const {animalItems}=await loadStudio('animalParts');
+    const {figureParts,figurePath,readFigure,changeFigure}=await loadStudio('figure');
+    const data={...figureShapes,clothes:[...figureShapes.clothes,...animalItems]};
+    const state=readFigure({body,clothes:{headwear:['cloth-270','cloth-271','cloth-272'],back:['cloth-273','cloth-274']}});
+    const next=changeFigure(data,state,'cloth-270:antlerL',{x:6,color:'#593821'});
+    expect(next.edits['cloth-270:antlerR']).toMatchObject({x:-6,color:'#593821'});
+    expect(next.edits['cloth-270:left']).toBeUndefined();
+    const parts=figureParts(data,state);
+    expect(parts.find((p:any)=>p.id==='cloth-272:left').regions.map((r:any)=>r.defaultColor)).toEqual(['#744b37','#ffbb9a','#ffeadf']);
+    for(const part of parts.filter((p:any)=>p.tailShape)){
+      const edited=changeFigure(data,state,part.id,{tailBend:65});
+      const bent=figureParts(data,readFigure(JSON.parse(JSON.stringify(edited)))).find((p:any)=>p.id===part.id);
+      expect(bent.rings[0][0]).toEqual(part.rings[0][0]);
+      expect(bent.regions[0].curveD).not.toEqual(part.regions[0].curveD);
+      expect(figurePath(bent)).toContain('C');
+    }
   });
 
   it('cuts white basewear on the live 01/02 surfaces and preserves it in the closet', async () => {
@@ -969,7 +1136,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
 
     const looks=JSON.parse(readFileSync(path.join(STUDIO_DIR,'wardrobeLooks.json'),'utf8'));
     const atelier=looks.filter((look:any)=>look.collection==='atelier');
-    expect(new Set(atelier.map((look:any)=>look.name)).size).toBe(12);
+    expect(new Set(atelier.map((look:any)=>look.name)).size).toBe(15);
     const catalog=new Set(figureShapes.clothes.map((piece:any)=>piece.id));
     for(const look of atelier){
       const expanded=expandLook(figureShapes,look);

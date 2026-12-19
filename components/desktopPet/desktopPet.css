@@ -1267,6 +1267,7 @@
     z-index: 68;
     pointer-events: none;
     overflow: hidden;
+    contain: layout style paint;
 }
 
 .pet-stage.pet-edge-hint::before,
@@ -1299,11 +1300,23 @@
     transition: left 2.2s cubic-bezier(0.35, 0, 0.25, 1), top 2.2s cubic-bezier(0.35, 0, 0.25, 1);
 }
 
-.pet-at.dragging {
+/* Promote just the small actor before the first movement, including a
+   docked grip. The underlying chat and full-screen stage stay separate. */
+.pet-at {
     will-change: transform;
+}
+
+.pet-at.dragging {
     transition: none;
     z-index: 3;
 }
+
+.pet-at.dragging .pet-balloon {
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(70, 38, 56, 0.15);
+}
+
+.pet-at.dragging .pet-static {filter:none}
 
 .pet-at.peek {
     transform: translateX(var(--side));
@@ -1479,6 +1492,36 @@
 .pet-balloon.below {
     bottom: auto;
     top: 94%;
+}
+
+/* A single display-only status. Only the dot animates, with no layout work. */
+.pet-balloon.pet-reading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-width: 1px;
+    border-radius: 14px;
+    white-space: nowrap;
+    font-weight: 600;
+    box-shadow: 0 2px 6px #46263820;
+    pointer-events: none;
+    user-select: none;
+    z-index: 3;
+}
+.pet-at.peek .pet-reading {left: 40%}
+.pet-at.peek .pet-reading.from-right {left: auto; right: 40%}
+.pet-stage > .pet-reading {top: 6px; left: 50%; bottom: auto; transform: translateX(-50%)}
+.pet-reading::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--pet-accent-deep);
+}
+@keyframes pet-reading-pulse {to {opacity: .35}}
+@media (prefers-reduced-motion: no-preference) {
+    .pet-reading::before {animation: pet-reading-pulse .78s ease-in-out alternate infinite}
 }
 
 /* Karaoke ink sits over the costume. The live rig supplies the neckline. */
@@ -1723,8 +1766,16 @@
     }
 }
 
-.sully-phone-shell:has(.pet-home, .pet-studio) .pet-stage {
+.sully-phone-shell:has(.pet-home, .pet-studio) .pet-stage:not([data-android-menu],[data-android-reading]),
+.sully-phone-shell:has(.pet-home, .pet-studio) .pet-stage:is([data-android-menu],[data-android-reading]) .pet-travel {
     display: none;
+}
+.pet-stage[data-android-menu] .pet-menu.pet-c2 {
+    inset: 50% auto auto 50%;
+    width: min(324px, calc(100% - 24px));
+    max-height: calc(100% - 40px);
+    transform: translate(-50%, -50%);
+    overflow-y: auto;
 }
 
 .pet-ensemble {position:absolute;left:50%;bottom:16%;max-width:94%;transform:translateX(-50%);pointer-events:none}
@@ -1738,6 +1789,9 @@
 .pet-at[data-on-surface] {left:var(--ledge-left)!important;top:var(--ledge-top)!important;transform:none;opacity:1}
 .pet-at[data-on-surface]:not([data-ledge="hang"]) .pet-actor {height:var(--ledge-hit-height)}
 .pet-actor .pet-facing {position:absolute;top:0;left:50%;margin-left:calc(var(--canvas) / -2);width:var(--canvas);height:var(--canvas);pointer-events:none}
+/* Extend the grip on tap without measuring the keyboard or rail again. */
+.pet-at[data-ledge="bottom"] {--dock-reach:calc(var(--canvas) * .36)}
+.pet-at[data-ledge="bottom"][data-peeking] {--dock-reach:calc(var(--canvas) * .48)}
 .pet-at[data-ledge="bottom"][data-on-surface] .pet-actor {margin-top:var(--dock-pad)}
 .pet-at[data-ledge="bottom"][data-on-surface] .pet-facing {top:calc(-1 * var(--dock-pad))}
 .pet-travel[data-changing-app],.pet-travel[data-awaiting-bar] .pet-at[data-ledge="bottom"],.pet-at:has([data-waiting-for-pose]) {visibility:hidden}
@@ -1750,7 +1804,7 @@
     position:relative;overflow:visible;clip-path:inset(calc(-1 * var(--canvas)) -100% 0)
 }
 /* Tall hair and hats can extend past the drawing canvas on screen. */
-.pet-actor svg[data-puppet],.pet-actor .pet-vector svg,.pet-tide-figure .pet-vector svg {overflow:visible}
+.pet-actor svg[data-puppet],.pet-figure .pet-vector svg {overflow:visible}
 
 /* Boutique stage: room controls sit outside the character hit area. */
 .pet-home {

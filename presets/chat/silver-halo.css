@@ -385,12 +385,12 @@
 .sully-chat-transfer-detail-header > div:nth-child(2) > * { background: none; padding: 0; color: #57555e; }
 .sully-chat-transfer-detail-header .sully-chat-transfer-detail-amount { color: #323138; font: 400 32px/1.2 var(--halo-serif); overflow-wrap: anywhere; }
 .sully-chat-transfer-detail-body { padding: 14px 22px 18px; }
-.sully-chat-transfer-detail-body > div:not(:has(button)) {
+.sully-chat-transfer-detail-body > div:not(.sully-chat-transfer-detail-actions) {
     display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
     margin: 0; padding: 5px 0; background: transparent; font: 400 13px/1.55 var(--halo-serif);
 }
-.sully-chat-transfer-detail-body > div:not(:has(button)) > :first-child { flex: none; color: #69686e; font: inherit; }
-.sully-chat-transfer-detail-body > div:not(:has(button)) > :last-child { color: #37363d; font: inherit; text-align: right; overflow-wrap: anywhere; }
+.sully-chat-transfer-detail-body > div:not(.sully-chat-transfer-detail-actions) > :first-child { flex: none; color: #69686e; font: inherit; }
+.sully-chat-transfer-detail-body > div:not(.sully-chat-transfer-detail-actions) > :last-child { color: #37363d; font: inherit; text-align: right; overflow-wrap: anywhere; }
 .sully-chat-transfer-dialog button, .sully-chat-transfer-compose button {
     min-height: 42px; border: 0; border-radius: 8px; background: #efedf1;
     color: #48464e; font: 400 14px/1.4 var(--halo-serif); box-shadow: none;

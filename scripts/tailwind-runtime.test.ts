@@ -1,39 +1,124 @@
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { JSDOM } from 'jsdom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const runtime = readFileSync(new URL('../public/vendor/tailwind-3.4.17.js', import.meta.url), 'utf8');
-const windows: JSDOM[] = [];
+const runtime = readFileSync(resolve(__dirname, '../public/vendor/tailwind-3.4.17.js'), 'utf8');
+const frames: HTMLIFrameElement[] = [];
 
 async function loadRuntime() {
-    const dom = new JSDOM('<html><head></head><body><div class="w-4 h-4"></div></body></html>', {
-        runScripts: 'outside-only',
-    });
-    windows.push(dom);
-    const { window } = dom;
-    const observers: Array<(records: unknown[]) => Promise<void>> = [];
+    // Each runtime owns its own document, Tailwind config and virtual input.
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    frames.push(frame);
+    const window = frame.contentWindow as Window & typeof globalThis;
+    window.document.body.innerHTML = '<div class="w-4 h-4"></div>';
+    const observers: Array<() => Promise<void>> = [];
     // Safari can deliver the next mutation before the compiler reads its virtual
     // input. Control delivery here; keep the actual bundled compiler and CSSOM.
-    window.MutationObserver = class {
-        constructor(callback: (records: unknown[]) => Promise<void>) { observers.push(callback); }
-        observe() {}
-        disconnect() {}
-    } as any;
+    window.MutationObserver = class extends window.MutationObserver {
+        constructor(callback: MutationCallback) {
+            super(() => {});
+            observers.push(async () => { await callback(this.takeRecords(), this); });
+        }
+    };
     window.console.warn = () => {}; // Upstream's expected Play CDN production warning.
     window.eval(runtime);
-    const notify = () => observers[0]([]);
+    const notify = () => observers[0]();
     await notify();
     const rule = (selector: string) => Array.from(window.document.styleSheets)
         .flatMap(sheet => Array.from(sheet.cssRules))
         .find((entry: any) => entry.selectorText === selector) as CSSStyleRule | undefined;
-    return { window, notify, rule, stylesChanged: () => observers[1]([]) };
+    return { window, notify, rule, stylesChanged: () => observers[1]() };
 }
 
 afterEach(() => {
-    windows.splice(0).forEach(dom => dom.window.close());
+    vi.restoreAllMocks();
+    frames.splice(0).forEach(frame => frame.remove());
 });
 
 describe('bundled Tailwind runtime', () => {
+    it('skips the hand-styled actor but still compiles the same utilities in a sibling menu', async () => {
+        const { window, notify, rule } = await loadRuntime();
+        const { document } = window;
+        const sheet = document.head.querySelector('style')!;
+        const firstText = sheet.firstChild;
+        document.body.insertAdjacentHTML('beforeend',
+            '<div data-tw-static="self" class="pet-stage h-7"><div data-tw-static class="pet-travel"><button class="pet-at w-8"></button></div></div>');
+        const actor = document.querySelector('button')!;
+        await notify();
+        actor.classList.add('dragging', 'w-9');
+        actor.innerHTML = '<svg class="h-9"><g class="pet-fx-item"></g></svg>';
+        await notify();
+        for (const name of ['.h-7','.w-8','.w-9','.h-9']) expect(rule(name)).toBeUndefined();
+        expect(sheet.firstChild).toBe(firstText);
+        document.querySelector('.pet-stage')!.insertAdjacentHTML('beforeend','<aside class="w-9 h-7"></aside>');
+        await notify();
+        expect(rule('.w-9')?.style.width).toBe('2.25rem');
+        expect(rule('.h-7')?.style.height).toBe('1.75rem');
+        document.body.append(actor);
+        await notify();
+        expect(rule('.w-8')?.style.width).toBe('2rem');
+        expect(rule('.h-9')?.style.height).toBe('2.25rem');
+    });
+
+    it('keeps the same text node when a new class produces no new CSS', async () => {
+        const { window, notify } = await loadRuntime();
+        const sheet = window.document.head.querySelector('style')!;
+        const firstText = sheet.firstChild;
+        window.document.body.classList.add('ios-keyboard-open');
+        await notify();
+        expect(sheet.firstChild).toBe(firstText);
+    });
+
+    it('scans only changed elements and added subtrees after startup', async () => {
+        const { window, notify, rule } = await loadRuntime();
+        const { document } = window;
+        const list = document.createElement('main');
+        list.innerHTML = '<div class="w-4 h-4"></div>'.repeat(1000);
+        document.body.append(list);
+        await notify();
+        const query = vi.spyOn(document, 'querySelectorAll');
+        const row = list.firstElementChild!;
+        row.classList.remove('w-4');
+        await notify();
+        row.textContent = 'updated';
+        await notify();
+        row.classList.add('w-6');
+        await notify();
+        list.insertAdjacentHTML('beforeend', '<section class="h-8"><div><svg class="w-3 h-3"></svg></div></section>');
+        await notify();
+        row.remove();
+        await notify();
+        expect(rule('.w-6')?.style.width).toBe('1.5rem');
+        expect(rule('.h-8')?.style.height).toBe('2rem');
+        expect(rule('.w-3')?.style.width).toBe('0.75rem');
+        expect(query.mock.calls.filter(([selector]) => selector.includes('[class]'))).toHaveLength(0);
+    });
+
+    it('restores the generated stylesheet and observes custom styles in inserted subtrees', async () => {
+        const { window, notify, rule } = await loadRuntime();
+        const { document } = window;
+        document.head.querySelector('style')!.remove();
+        await notify();
+        expect(rule('.w-4')?.style.width).toBe('1rem');
+        document.body.insertAdjacentHTML('beforeend',
+            '<section><style type="text/tailwindcss">.nested { @apply w-3; }</style></section>');
+        await notify();
+        expect(rule('.nested')?.style.width).toBe('0.75rem');
+        const style = document.querySelector('section style')!;
+        style.setAttribute('type', 'text/plain');
+        await notify();
+        expect(rule('.nested')).toBeUndefined();
+        style.setAttribute('type', 'text/tailwindcss');
+        await notify();
+        expect(rule('.nested')?.style.width).toBe('0.75rem');
+        document.querySelector('section')!.remove();
+        await notify();
+        expect(rule('.nested')).toBeUndefined();
+        expect(rule('.h-4')?.style.height).toBe('1rem');
+    });
+
     it.each([false, true])('keeps icon sizes when a guide highlight arrives (yield between notifications: %s)', async yieldBetween => {
         const { window, notify, rule } = await loadRuntime();
         window.document.body.insertAdjacentHTML('beforeend', '<svg class="w-3 h-3 text-slate-300"></svg>');

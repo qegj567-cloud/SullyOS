@@ -6,6 +6,8 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import ChatHeader from '../components/chat/ChatHeaderShell';
+import { useChatAutoReply } from '../hooks/useChatAutoReply';
+import { useChatDraft, type ChatDraft } from '../hooks/useChatDraft';
 import { CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES, loadChatInputPreferences, saveChatInputPreferences, saveGroupChatInputPreferences } from './chatInputPreferences';
 
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
@@ -51,6 +53,51 @@ afterEach(() => {
 });
 
 describe('private chat input controls', () => {
+    it('keeps focus and typing in the composer and sends the current draft without redrawing the conversation', () => {
+        let renders = 0;
+        let latest!: ChatDraft;
+        const sent: string[] = [];
+        function Chat({ id }: { id: string }) {
+            renders++;
+            const draft = useChatDraft(id);
+            latest = draft;
+            const reply = useChatAutoReply({
+                enabled: true, active: true, blocked: false, generating: false,
+                conversationId: id, draft, onGenerate: vi.fn(),
+            });
+            return React.createElement(ChatInputArea, {
+                ...props, input: draft, setInput: draft.set, activeCharacterId: id,
+                onInputFocusChange: reply.onInputFocusChange, onSend: () => { sent.push(draft.read()); },
+            });
+        }
+        act(() => root.render(React.createElement(Chat, { id: 'first' })));
+        const before = renders;
+        const original = textarea();
+        const setText = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+        act(() => original.focus());
+        const message = '在键盘弹出以后连续输入一段文字，然后立即发送。';
+        for (const char of message) {
+            act(() => {
+                setText.call(original, original.value + char);
+                original.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        }
+        expect(document.activeElement).toBe(original);
+        expect(original.value).toBe(message);
+        expect(renders).toBe(before);
+        act(() => primary().click());
+        expect(sent).toEqual([message]);
+        act(() => original.blur());
+        expect(renders).toBe(before);
+
+        const previous = latest;
+        act(() => root.render(React.createElement(Chat, { id: 'second' })));
+        expect(textarea().value).toBe('');
+        act(() => latest.set(message));
+        act(() => previous.set(current => current === message ? '' : current));
+        expect(textarea().value).toBe(message);
+    });
+
     it('点开表情时，分组栏宽度在箭头出现后跨过溢出边界也不会无限更新', () => {
         // 模拟窄屏下提示出现前后，分组内容宽度在阈值两边变化。
         vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
@@ -142,6 +189,21 @@ describe('private chat input controls', () => {
         expect(props.onPanelAction).not.toHaveBeenCalled();
     });
 
+    it.each([{autoReplyEnabled:true}, {sendButtonGenerates:true}])('摸桌宠保留草稿与焦点，点消息仍能结束编辑 %o', settings => {
+        renderInput(settings);
+        act(() => textarea().focus());
+        const stage = document.createElement('div');
+        stage.className = 'pet-stage';
+        stage.innerHTML = '<button class="pet-actor"><span><svg><path/></svg></span></button>';
+        container.append(stage);
+        pointerdown(stage.querySelector('path')!);
+        expect(document.activeElement).toBe(textarea());
+        expect(textarea().value).toBe('你好');
+        expect(props.onSend).not.toHaveBeenCalled();
+        pointerdown(container);
+        expect(document.activeElement).not.toBe(textarea());
+    });
+
     it('keeps toolbar buttons usable and only removes its own outside listener when closed', () => {
         renderInput({ showPanel: 'actions' });
         const action = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('戳一戳'))!;
@@ -155,6 +217,58 @@ describe('private chat input controls', () => {
         vi.mocked(props.setShowPanel).mockClear();
         pointerdown(container);
         expect(props.setShowPanel).not.toHaveBeenCalled();
+    });
+
+    it('keeps the action page while typing or using a custom grid and clamps it in compact mode', () => {
+        const currentPage = () => container.querySelector('.sully-chat-page-dot[aria-current="page"]')?.getAttribute('aria-label');
+        renderInput({ showPanel: 'actions' });
+        act(() => container.querySelector<HTMLButtonElement>('[aria-label="第 2 页"]')!.click());
+        expect(currentPage()).toBe('第 2 页');
+        renderInput({ showPanel: 'none' });
+        renderInput({ input: '测试' });
+        expect(container.querySelector('.sully-chat-action-page')).toBeNull();
+        renderInput({ showPanel: 'actions', actionsContent: React.createElement('span', null, '群聊工具') });
+        expect(container.textContent).toContain('群聊工具');
+        expect(container.querySelector('.sully-chat-action-page')).toBeNull();
+        renderInput({ actionsContent: undefined });
+        expect(currentPage()).toBe('第 2 页');
+        renderInput({ showPanel: 'none', compactHome: true });
+        renderInput({ showPanel: 'actions' });
+        expect(currentPage()).toBe('第 1 页');
+        expect(container.querySelectorAll('.sully-chat-action-page')).toHaveLength(1);
+    });
+
+    it('leaves hidden thumbnails alone while typing and uses the latest callback when reopened', () => {
+        const readUrl = vi.fn(() => 'smile.png');
+        const emojis = [{ name: '笑', get url() { return readUrl(); } }];
+        const onPanelAction = vi.fn();
+        renderInput({ emojis });
+        expect(readUrl).not.toHaveBeenCalled();
+        renderInput({ showPanel: 'emojis' });
+        const image = container.querySelector<HTMLImageElement>('.sully-emoji-thumb')!;
+        expect(image).toBeTruthy();
+        renderInput({ showPanel: 'none' });
+        readUrl.mockClear();
+        for (const input of ['今', '今天', '今天好']) renderInput({ input, onPanelAction: vi.fn() });
+        expect(readUrl).not.toHaveBeenCalled();
+        renderInput({ showPanel: 'emojis', onPanelAction });
+        expect(container.querySelector('.sully-emoji-thumb')).toBe(image);
+        act(() => image.closest('button')!.click());
+        expect(onPanelAction).toHaveBeenCalledWith('send-emoji', emojis[0]);
+    });
+
+    it('cancels an unfinished long press when the emoji panel closes', () => {
+        vi.useFakeTimers();
+        try {
+            renderInput({ showPanel: 'emojis', emojis: [{ name: '笑', url: 'smile.png' }] });
+            const tile = container.querySelector('.sully-emoji-thumb')!.closest('button')!;
+            act(() => { tile.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+            renderInput({ showPanel: 'none' });
+            act(() => { vi.advanceTimersByTime(600); });
+            expect(props.onPanelAction).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('puts the away status dot on the same icon tile the theme paints', () => {
@@ -254,6 +368,39 @@ describe('private chat input controls', () => {
         expect(primary().textContent).toBe('生成');
         renderInput({ onGenerate: undefined });
         expect(primary().textContent).toBe('发送');
+    });
+
+    it('measures header labels when their space changes without reading layout on every keyboard resize', () => {
+        let measure!: () => void;
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(private callback: () => void) {}
+            observe(node: Element) { if (node.parentElement?.matches('.sully-chat-buffs')) measure = this.callback; }
+            disconnect() {}
+        });
+        try {
+            const activeBuffs = ['A', 'B', 'C'].map(id => ({ id, name: id, label: id, intensity: 1 as const }));
+            act(() => root.render(React.createElement(ChatHeader, {
+                activeCharacter: { id: 'test', name: 'Test', avatar: '', activeBuffs },
+                selectionMode: false, selectedCount: 0, onCancelSelection: vi.fn(),
+                isTyping: false, isSummarizing: false, lastTokenUsage: null,
+                onClose: vi.fn(), onTriggerAI: vi.fn(), onShowCharsPanel: vi.fn(),
+            })));
+            const list = container.querySelector<HTMLElement>('.sully-chat-buffs > div')!;
+            const getWidth = vi.fn(() => 80);
+            Object.defineProperty(list, 'clientWidth', { get: getWidth });
+            for (const chip of container.querySelectorAll('.sully-chat-buffs [aria-hidden] span')) {
+                Object.defineProperty(chip, 'offsetWidth', { value: 40 });
+            }
+            act(() => { window.dispatchEvent(new Event('resize')); });
+            expect(getWidth).not.toHaveBeenCalled();
+            act(() => measure());
+            expect(list.textContent).toContain('+1');
+            getWidth.mockReturnValue(200);
+            act(() => measure());
+            expect(list.textContent).toContain('C');
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('removes the top lightning in standard and centered headers only when requested', () => {

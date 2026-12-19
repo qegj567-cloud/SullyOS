@@ -4,11 +4,13 @@ import {shareFigureImages} from '../partImages.js';
 import {isolatePetIds} from '../petRuntime.js';
 import {excludeFromOutline,extractFlowerPanels} from '../petScene.js';
 import {pillowArt} from './pillowArt.js';
-import {setEyeClosed,closeStickerEye as eyeLine} from '../eyes.js';
+import {setEyeClosed,closeStickerEye as eyeLine,measureStickerEye} from '../eyes.js';
 const I=()=>new DOMMatrix();
 const rotAt=(m,[x,y],deg)=>deg?m.translate(x,y).rotate(deg).translate(-x,-y):m;
 const along=(m,[x,y],axisDeg,s)=>s===1||s==null?m:m.translate(x,y).rotate(axisDeg).scale(s,1).rotate(-axisDeg).translate(-x,-y);
-const pt=(m,[x,y])=>{const p=new DOMPoint(x,y).matrixTransform(m);return [p.x,p.y];};
+// All puppet landmarks use the SVG plane. Avoid two DOMPoints and a
+// matrix conversion per joint on every frame of a walk.
+const pt=(m,[x,y])=>[m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f];
 const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -102,9 +104,11 @@ export function reach(L,k,target,{bendDir=1,extra=0,f1=1,f2=1}={}){
 
 // Its 92 x 86 source sits on a 400-unit sticker canvas at half scale.
 const pawPath='M43 1.5Q43 1 52.5 1.5 62 2 67 4 72 6 74.5 8.5 77 11 78 11 79 11 80 13 81 15 82.5 16 84 17 84 18 84 19 85 19.5 86 20 87.5 23.5 89 27 89.5 36 90 45 86.5 53.5 83 62 76 69 69 76 68 76 67 76 66.5 77 66 78 63 79.5 60 81 55 82.5 50 84 41.5 84 33 84 25.5 80.5 18 77 13 72 8 67 5 60.5 2 54 1.5 46.5 1 39 3 32.5 5 26 9.5 20.5 14 15 15 15 16 15 18.5 12.5 21 10 26.5 7 32 4 37.5 3 43 2 43 1.5Z';
-export function paw(skin,x,y,radius){
-  return svg('path',{'data-hand-part':'paw',d:pawPath,fill:skin,
-    transform:'translate('+x+' '+y+') scale('+radius/44+') translate(-46 -43)'});
+export function paw(skin,x,y,radius,previous){
+  const node=previous?.dataset.handPart==='paw' && previous.getAttribute('fill')===skin
+    ?previous:svg('path',{'data-hand-part':'paw',d:pawPath,fill:skin});
+  node.setAttribute('transform','translate('+x+' '+y+') scale('+radius/44+') translate(-46 -43)');
+  return node;
 }
 const restingHands={
   '01':[[9.66249,7.7616],[-6.78286,4.02079]],
@@ -122,6 +126,15 @@ function gazeFor(stage){
     lastX=x;lastY=y;
     for(const [node,base] of nodes)node.setAttribute('transform','translate('+x+' '+y+') '+base);
   };
+}
+
+function setIfChanged(node,name,value){
+  if(node.getAttribute(name)!==value)node.setAttribute(name,value);
+}
+
+// Keep props attached across samples of the same motion on both rigs.
+function syncProps(layer,nodes){
+  if(layer.childElementCount!==nodes.length || nodes.some((n,i)=>layer.children[i]!==n))layer.replaceChildren(...nodes);
 }
 
 function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
@@ -185,11 +198,13 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
       if(edge)edgeHands.setAttribute('clip-path',visible.getAttribute('clip-path'));
       else edgeHands.removeAttribute('clip-path');
     }
-    rect.setAttribute('x',edge?(edge.side>0?edge.x:edge.x-1000):-1000);
-    rect.setAttribute('width',edge?1000:2500);
-    rect.setAttribute('height',1000+p.edge);
+    // A moving head rarely changes the clip. Invalidating a shared clipPath
+    // makes the browser repaint even the parts that stayed on the rail.
+    setIfChanged(rect,'x',String(edge?(edge.side>0?edge.x:edge.x-1000):-1000));
+    setIfChanged(rect,'width',edge?'1000':'2500');
+    setIfChanged(rect,'height',String(1000+p.edge));
     const lean=edge?' rotate('+edge.tilt+' '+L.hip[0]+' '+edge.pivot+')':'';
-    stage.setAttribute('transform','translate('+(p.x||0)+' '+(p.y||0)+')'+lean);
+    setIfChanged(stage,'transform','translate('+(p.x||0)+' '+(p.y||0)+')'+lean);
     gaze(p.gaze);
     const yaw=clamp(p.yaw||0,-1,1);
     if(lastTilt!==(p.head||0)||lastYaw!==yaw){
@@ -203,23 +218,24 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
     }
     let handOffsets=p.grips?p.grips.map(([x,y],i)=>[x-restingHands[body][i][0],y-restingHands[body][i][1]]):p.hands;
     let handY=p.edge;
-    pillowLayer.style.display=p.pillowY==null?'none':'';
+    const pillowDisplay=p.pillowY==null?'none':'';
+    if(pillowLayer.style.display!==pillowDisplay)pillowLayer.style.display=pillowDisplay;
     if(p.pillowY!=null){
       const scale=body==='01'?.237:.213;
       if(!pillowLayer.childElementCount){
         pillowLayer.append(svg('path',{d:pillowArt.cover,fill:'#f6c5d4'}),svg('path',{d:pillowArt.fold,fill:'#df9eb5'}));
       }
-      pillowLayer.setAttribute('transform',`translate(${L.hip[0]} ${p.pillowY}) scale(${scale}) translate(-301 -47)`);
+      setIfChanged(pillowLayer,'transform',`translate(${L.hip[0]} ${p.pillowY}) scale(${scale}) translate(-301 -47)`);
       // 两侧握点相对枕头凹口定位。手掌沿用扒气泡时的尺寸和朝向。
       handY=p.pillowY;
       handOffsets=restingHands[body].map(([x,y],i)=>[(i?-234:234)*scale-x,129*scale-y]);
     }
     if(handOffsets){
       if(!handLayer.childElementCount)handLayer.append(...palms);
-      handLayer.setAttribute('transform',`translate(${L.hip[0]} ${handY})`);
+      setIfChanged(handLayer,'transform',`translate(${L.hip[0]} ${handY})`);
       palms.forEach((g,i)=>{
         const [x,y]=handOffsets[i];
-        g.setAttribute('transform',`translate(${x} ${y})`);
+        setIfChanged(g,'transform',`translate(${x} ${y})`);
       });
     }
     if(eyeStyle!==p.eyes){
@@ -235,7 +251,7 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
       mouth.replaceWith(next);
       mouth=next;
     }
-    if(p.props)props.replaceChildren(...p.props());
+    if(p.props)syncProps(props,p.props(null,L,props.firstElementChild));
     else if(props.childElementCount)props.replaceChildren();
   }
   // Motion mouths share a local centre in face coordinates.
@@ -246,7 +262,8 @@ function mountStandingPose({root, stage, body, L, sceneApi, parts}) {
     const at=[cx+17*u+(lips[0]-cx)*(1-.13*u*u),lips[1]];
     return pt(rotAt(I().translate(p.x||0,p.y||0),L.neck,p.head||0),at);
   }
-  return {root,L,apply,mouthPoint,skin,palmOrigins:restingHands[body]};
+  function prepareEyes(){for(const eye of eyes)measureStickerEye(eye);}
+  return {root,L,apply,mouthPoint,skin,palmOrigins:restingHands[body],prepareEyes};
 }
 
 // Both rigs clone the same immutable model. Retain only its numeric landmarks,
@@ -378,7 +395,9 @@ export function mountPuppet(host,model,flat){
     }
   }
   for(const [name] of attachments)excludeFromOutline(pieces[name]);
-  for(const k of ['armL','armR','legL','legR']){
+  const lowerBody=fig.querySelector('[data-special-body]');
+  if(lowerBody)group('legLp',[lowerBody]);
+  for(const k of lowerBody?['armL','armR']:['armL','armR','legL','legR']){
     const m=L[k],node=part(k),copy=node.cloneNode(true),arm=k.startsWith('arm');
     isolatePetIds(copy);
     const glass=node.dataset.glassLeg==='true';
@@ -411,13 +430,22 @@ export function mountPuppet(host,model,flat){
         if(!host){
           const face=piece.querySelector(':scope > path');
           const pose=piece.transform.baseVal.consolidate()?.matrix || I();
-          if(!back && face.isPointInFill(new DOMPoint(...m.prox).matrixTransform(pose.inverse()))){
-            prox.setAttribute('fill',face.getAttribute('fill'));
+          if(!back){
+            // Android WebView 134 still requires an SVGPoint here. Passing a
+            // DOMPoint throws and makes every subsequent gesture rebuild the rig.
+            const local=new DOMPoint(...m.prox).matrixTransform(pose.inverse());
+            const point=root.createSVGPoint();
+            point.x=local.x;
+            point.y=local.y;
+            if(face.isPointInFill(point))prox.setAttribute('fill',face.getAttribute('fill'));
           }
           if(sleeve){
             const axis=m.axis*Math.PI/180,length=face.getTotalLength();
             let lengthBelowElbow=0;
-            for(let i=0;i<48;i++){
+            // Keep exactly the same 48 samples for short sleeves. Visit
+            // opposing points first and stop once a long sleeve is certain.
+            for(let step=0;step<48 && lengthBelowElbow<m.forearm*.48;step++){
+              const i=(step>>1)+(step%2)*24;
               const {x,y}=face.getPointAtLength(i*length/48).matrixTransform(pose);
               lengthBelowElbow=Math.max(lengthBelowElbow,(x-m.joint[0])*Math.cos(axis)+(y-m.joint[1])*Math.sin(axis));
             }
@@ -467,7 +495,7 @@ export function mountPuppet(host,model,flat){
   // A straight leg uses one transform from hip to ankle. Draw its uncut
   // artwork once, preserving the sock opening, prints and the calf contour.
   // Restore the two clipped halves only for articulated poses.
-  const legs=['legL','legR'].map(k=>{
+  const legs=lowerBody?[]:['legL','legR'].map(k=>{
     const upper=[pieces[k+'1'],pieces[k+'j']];
     const lower=[pieces[k+'2'].firstElementChild];
     for(const [bone,panel] of sleeveLayers.get(k) || [])(bone==='2'?lower:upper).push(panel);
@@ -515,7 +543,28 @@ export function mountPuppet(host,model,flat){
   const fringe=pieces.headFront.querySelector('[id$="studio-fronthair"]');
   const fringeRest=fringe?.getAttribute('transform')||'';
   const gaze=gazeFor(root);
+  function display(node,visible){
+    const value=visible?'':'none';
+    if(node.style.display!==value)node.style.display=value;
+  }
   const editorMouth=mouthWrap?.querySelector('[data-category="mouth"]');
+  const mouthStyles=new Map();
+  let shownMouth=editorMouth;
+  // Only the visible mouth may participate in speech animation and queries.
+  function toggleMouth(node,visible){
+    display(node,visible);
+    for(const [name,value] of mouthStyles.get(node)){
+      if(visible)node.setAttribute(name,value);
+      else node.removeAttribute(name);
+    }
+  }
+  function rememberMouth(node){
+    mouthStyles.set(node,['data-category','data-mouth-style','data-motion-mouth']
+      .filter(name=>node.hasAttribute(name)).map(name=>[name,node.getAttribute(name)]));
+    return node;
+  }
+  if(editorMouth)rememberMouth(editorMouth);
+  const expressions=new Map();
   const eyesOnStage=[...root.querySelectorAll('[data-eye]')];
   let lastEyes,lastMouth, movingMouth, mouthPose;
   function openJaw(jaw){
@@ -537,14 +586,22 @@ export function mountPuppet(host,model,flat){
     }
     lastMouth=key;
     if(mouthWrap){
-      const old=mouthWrap.querySelector('[data-category="mouth"]');
-      const next=restMouth?editorMouth:mouth==='none'?svg('g',{'data-category':'mouth'}):sceneApi.drawMotionMouth(mouth);
+      let next=restMouth?editorMouth:expressions.get(key);
+      if(!next && !restMouth){
+        next=rememberMouth(mouth==='none'?svg('g',{'data-category':'mouth'}):sceneApi.drawMotionMouth(mouth));
+        expressions.set(key,next);
+        if(editorMouth)editorMouth.after(next);else mouthWrap.append(next);
+      }
+      if(shownMouth!==next){
+        if(shownMouth)toggleMouth(shownMouth,false);
+        if(next)toggleMouth(next,true);
+        shownMouth=next;
+      }
       movingMouth=jaw!=null && !restMouth ? next : null;
       if(movingMouth){
-        mouthPose=next.getAttribute('transform')||'';
+        mouthPose=next._restPose??=(next.getAttribute('transform')||'');
         openJaw(jaw);
       }
-      if(old!==next)old?old.replaceWith(next):mouthWrap.append(next);
     }
   }
 
@@ -566,8 +623,8 @@ export function mountPuppet(host,model,flat){
     const local={},lm={};
     const R0=I();
     let T=rotAt(R0,L.waist,p.lean||0);
-    let H=rotAt(T,L.neck,p.head||0);
-    if(p.headY || p.headX)H=T.translate(p.headX||0,p.headY||0).multiply(rotAt(I(),L.neck,p.head||0));
+    const headBase=p.headY || p.headX ? T.translate(p.headX||0,p.headY||0) : T;
+    const H=rotAt(headBase,L.neck,p.head||0);
     local.torso=T;local.neck=T;
     local.headBack=H;local.headSkin=H;local.headFront=H;
     for(const k of ['armL','armR','legL','legR']){
@@ -593,19 +650,20 @@ export function mountPuppet(host,model,flat){
       local[k+'p']=S;
       local[k+'1']=along(S,m.prox,m.axis,f1);
       const off=(1-f1)*m.len1,ar=m.axis*Math.PI/180;
-      const Ej=S.translate(-Math.cos(ar)*off,-Math.sin(ar)*off);
+      const Ej=off===0?S:S.translate(-Math.cos(ar)*off,-Math.sin(ar)*off);
       local[k+'j']=Ej;
       const Er=rotAt(Ej,m.joint,a2*s);
 
       const E=along(Er,m.joint,m.axis,f2);
-      if(!arm){
+      if(!arm && E===Er)local['shoe'+k.slice(-1)]=Er;
+      else if(!arm){
         const contact=pt(E,m.distal),original=pt(Er,m.distal);
         local['shoe'+k.slice(-1)]=I().translate(contact[0]-original[0],contact[1]-original[1]).multiply(Er);
       }
       local[k+'2']=E;
       if(arm){
         const d=(f2-1)*m.forearm;
-        const Ew=Er.translate(Math.cos(ar)*d,Math.sin(ar)*d);
+        const Ew=d===0?Er:Er.translate(Math.cos(ar)*d,Math.sin(ar)*d);
         lm[k]={joint:pt(Ej,m.joint),wrist:pt(Ew,m.wrist),tip:pt(Ew,m.distal)};
       }else{
         lm[k]={joint:pt(Ej,m.joint),tip:pt(E,m.distal)};
@@ -626,31 +684,45 @@ export function mountPuppet(host,model,flat){
     lm.knees=lerp(lm.legL.joint,lm.legR.joint,.5);
     lm.ground=[L.hip[0],L.ground];
     lm.feet=[(lm.legL.tip[0]+lm.legR.tip[0])/2,Math.max(lm.legL.tip[1],lm.legR.tip[1])];
+    // One continuous lower body. Follow the pose's waist-to-ground distance
+    // when landing or walking, without slicing it at either human knee.
+    if(lowerBody){
+      const waist=L.waist[1],height=Math.max(1,L.ground-waist);
+      const scale=clamp((lm.feet[1]-waist)/height,.68,1.2);
+      local.legLp=R0.translate(0,waist).scale(1,scale).translate(0,-waist);
+      lm.feet=[L.hip[0],waist+height*scale];
+    }
     const rt=p.root||{};
     let R=I().translate(rt.x||0,rt.y||0);
     if(p.plant && !p.footsteps)R=R.translate(0,L.ground-lm.feet[1]);
     const pivot=typeof rt.pivot==='string'?lm[rt.pivot]:rt.pivot || L.hip;
     if(rt.rot)R=rotAt(R,pivot,rt.rot);
     if(rt.flip)R=R.translate(L.hip[0],0).scale(-1,1).translate(-L.hip[0],0);
-    if(rt.sy)R=R.translate(0,L.ground).scale(1/rt.sy,rt.sy).translate(0,-L.ground);
+    if(rt.sy && rt.sy!==1)R=R.translate(0,L.ground).scale(1/rt.sy,rt.sy).translate(0,-L.ground);
     if(R.isIdentity)return {W:local,lm,R,H,T,localH:H,localT:T};
-    const W={};for(const [k,m] of Object.entries(local))W[k]=R.multiply(m);
+    // The head, accessories, clothes and unbent legs share their matrices.
+    const W={},worldMatrices=new Map();
+    for(const [k,m] of Object.entries(local)){
+      let composed=worldMatrices.get(m);
+      if(!composed){composed=R.multiply(m);worldMatrices.set(m,composed);}
+      W[k]=composed;
+    }
     const out={};for(const [k,v] of Object.entries(lm))out[k]=Array.isArray(v)?pt(R,v):Object.fromEntries(Object.entries(v).map(([kk,vv])=>[kk,pt(R,vv)]));
-    return {W,lm:out,R,H:R.multiply(H),T:R.multiply(T),localH:H,localT:T};
+    return {W,lm:out,R,H:W.headSkin,T:W.torso,localH:H,localT:T};
   }
 
   // 默认顺序：四肢整条都在躯干后面，皮肤自然融合不断缝。
   const defaultOrder=[
     ...planes.clothesBack,'headBack',...planes.clothesBackAccessory,
-    'legLp','legL1','legLj','legL2','legRp','legR1','legRj','legR2',
+    'legLp',...(lowerBody?[]:['legL1','legLj','legL2','legRp','legR1','legRj','legR2']),
     'armLp','armL1','armLj','armL2','armRp','armR1','armRj','armR2',
     'torso','neck','headSkin',...planes.clothes,'headFront',...planes.clothesFront,
   ];
 
-  // Use the solved wrists for placement only. As soon as the pose raises
-  // either hand, both sleeves, shoulder caps and arm outlines leave the paint
-  // tree. The real fabric stays in defs so uploaded prints retain their IDs.
-  const armBones=defaultOrder.filter(name=>name.startsWith('arm'));
+  // Keep the actual sleeves, prints and shoulders in their original paint
+  // order. Reparenting them during a drag invalidates the surrounding chat.
+  const armBones=defaultOrder.filter(name=>name.startsWith('arm')).map(name=>pieces[name]);
+  let showingPalms;
   const arms=['armL','armR'];
   function gestureHands(p,sol){
     // Drive the swap and the hand offsets from the same lift curve. Sleeves
@@ -673,8 +745,7 @@ export function mountPuppet(host,model,flat){
       return lerp(center,sol.lm.hip,.34*lift);
     });
   }
-  const storedArms=svg('defs',{'data-stored-arms':''});
-  const grips=svg('g',{'data-sticker-grip':''});
+  const grips=svg('g');
   const palms=arms.map(()=>{
     const holder=svg('g');
     holder.append(paw(skin,0,0,body==='01'?21:19));
@@ -687,8 +758,7 @@ export function mountPuppet(host,model,flat){
   }
   const groundShadow=svg('ellipse',{cy:L.ground+3,ry:9,fill:'rgba(90,55,70,.16)'});
   function applyTransform(node,matrix){
-    const value=matrix.toString();
-    if(node.getAttribute('transform')!==value)node.setAttribute('transform',value);
+    setIfChanged(node,'transform',matrix.toString());
   }
   // Once planted, the floating idle pose changes only the head and eyes.
   // Include every head-mounted accessory and the separate skin outline.
@@ -704,12 +774,20 @@ export function mountPuppet(host,model,flat){
   function apply(p){
     const sol=solve(p);
     for(const updateLeg of legs)updateLeg(p);
-    for(const [k,m] of Object.entries(sol.W))if(pieces[k])applyTransform(pieces[k],m);
+    const grip=gestureHands(p,sol);
+    if(showingPalms!==!!grip){
+      showingPalms=!!grip;
+      for(const limb of armBones)limb.style.display=grip?'none':'';
+      grips.style.display=grip?'':'none';
+      grips.toggleAttribute('data-sticker-grip',showingPalms);
+    }
+    // The hidden sleeves only need their transforms when they return.
+    for(const [k,m] of Object.entries(sol.W))if(pieces[k] && !(grip && k.startsWith('arm')))applyTransform(pieces[k],m);
     for(const [arm,panels] of sleeveLayers){
+      if(grip && arm.startsWith('arm'))continue;
       for(const [bone,panel] of panels)applyTransform(panel,sol.W[arm+bone]);
     }
-    const grip=gestureHands(p,sol);
-    const order=(p.order || defaultOrder).filter(n=>pieces[n] && !(grip && n.startsWith('arm')));
+    const order=p.order?p.order.filter(n=>pieces[n]):defaultOrder;
     const clipped=new Set(p.clip?.parts || []);
     const wrapClip=(node,name)=>{
       if(p.clip && (clipped.size?clipped.has(name):!(p.clip.keep||[]).includes(name))){
@@ -719,19 +797,20 @@ export function mountPuppet(host,model,flat){
       return node;
     };
 
-    const children=[];
-    if(p.shadow!==false && p.plant){
+    const children=[groundShadow];
+    const planted=p.shadow!==false && p.plant;
+    display(groundShadow,planted);
+    if(planted){
       const lift=Math.max(0,-(p.root?.y||0));
       const sc=Math.max(.45,1-lift/140);
       const cx=String(L.hip[0]+(p.root?.x||0)),rx=String(52*sc);
       if(groundShadow.getAttribute('cx')!==cx)groundShadow.setAttribute('cx',cx);
       if(groundShadow.getAttribute('rx')!==rx)groundShadow.setAttribute('rx',rx);
-      children.push(groundShadow);
     }
     if(silhouette){
       for(const {name,link,attached} of shadows){
-        const visible=name==='grips'?!!grip:order.includes(name);
-        if(!visible){link.remove();continue;}
+        const visible=name==='grips'?!!grip:order.includes(name) && !(grip && name.startsWith('arm'));
+        display(link,visible);
         if(attached)applyTransform(link,sol.W[name]);
         if(p.clip && (clipped.size?clipped.has(name):!(p.clip.keep||[]).includes(name))){
           const holder=wrapClip(link,name);
@@ -756,30 +835,26 @@ export function mountPuppet(host,model,flat){
       if(name===anchorAfterSkirt && p.midProps && !grip)children.push(midPropLayer);
     }
     if(grip){
-      if(!storedArms.childElementCount){
-        for(const name of armBones){
-          const limb=pieces[name];
-          limb.style.display='none';
-          storedArms.append(limb);
-        }
-      }
       // Match the smaller resting palm at the two ends of a lift.
       const size=p.pawLift==null?1:.68+.32*Math.min(1,p.pawLift*2);
       palms.forEach((node,i)=>{
         const [x,y]=grip[i];
         node.setAttribute('transform','translate('+x+' '+y+') rotate('+(i?14:-14)+') scale('+size+')');
       });
-      children.push(storedArms);
       if(p.midProps)children.push(midPropLayer);
-      children.push(grips);
-    }else if(storedArms.childElementCount){
-      for(const limb of storedArms.children)limb.style.display='';
-      storedArms.replaceChildren();
     }
-    children.push(propLayer);
+    children.push(grips,propLayer);
     // Keep the live SVG, its filters and clothing references mounted between pose changes.
     if(world.childElementCount!==children.length || children.some((node,i)=>world.children[i]!==node)){
-      world.replaceChildren(...children);
+      // Raising or lowering the paws must leave the face, masks and clothes
+      // attached. Remove obsolete wrappers before inserting the missing bones.
+      const wanted=new Set(children);
+      for(const node of [...world.children])if(!wanted.has(node))node.remove();
+      let cursor=world.firstElementChild;
+      for(const node of children){
+        if(node===cursor)cursor=cursor.nextElementSibling;
+        else world.insertBefore(node,cursor);
+      }
     }
     face(p);
     gaze(p.gaze);
@@ -792,12 +867,15 @@ export function mountPuppet(host,model,flat){
     // Pose effects can draw directly over the face even without an eye or mouth node.
     if(!project.hideFace && !project.hiddenFeatures?.effects && p.faceProps)front.push(...p.faceProps(sol,L,propLayer.lastElementChild));
     syncProps(midPropLayer,middle);
-    syncProps(propLayer,front);
+    // Retain the two small lift marks through the landing. A later prop
+    // still takes their place through the normal reconciliation path.
+    const park=!front.length && propLayer.firstElementChild?.hasAttribute('data-lift-lines');
+    display(propLayer,!park);
+    if(!park)syncProps(propLayer,front);
     return sol;
   }
-  // Long performances move the same props for minutes. Keep those nodes mounted.
-  function syncProps(layer,nodes){
-    if(layer.childElementCount!==nodes.length || nodes.some((n,i)=>layer.children[i]!==n))layer.replaceChildren(...nodes);
-  }
-  return {root,L,apply,glance,solve,body,skin};
+  // First squeezing the eyes during a lift would otherwise force layout
+  // after writing all the joint transforms. Measure during idle preparation.
+  function prepareEyes(){for(const eye of eyesOnStage)measureStickerEye(eye);}
+  return {root,L,apply,glance,solve,body,skin,prepareEyes};
 }

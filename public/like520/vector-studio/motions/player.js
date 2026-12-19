@@ -1,6 +1,6 @@
 import {svg} from '../geometry.js';
 import {mountPuppet} from './rig.js';
-import {poses,resolve,touch,idleGlance} from './poses.js';
+import {poses,resolve,touch,idleGlance,approachPose,tuckAtRail} from './poses.js';
 import {acts} from './acts.js';
 import {ensembles,ensembleStage} from './ensemble.js';
 import {concert} from './sing.js';
@@ -48,20 +48,24 @@ function watchPlayback(preview,change){
   };
 }
 
-function timeline(draw,period,once,done,preview,minFrameMs=32){
-  let timer=0,stillTimer=0,last=null,elapsed=0;
+function timeline(draw,period,once,done,preview,minFrameMs=32,maxStep=.1){
+  let timer=0,stillTimer=0,last=null,elapsed=0,finished=false;
+  function finish(){
+    finished=true;
+    done?.();
+  }
   function schedule(visible,reduced){
     cancelAnimationFrame(timer);clearTimeout(stillTimer);last=null;
-    if(!visible)return;
-    if(reduced){draw(period*.42);if(once)stillTimer=setTimeout(done,period*1000);return;}
+    if(!visible || finished)return;
+    if(reduced){draw(period*.42);if(once)stillTimer=setTimeout(finish,period*1000);return;}
     if(minFrameMs<32)last=performance.now();
     timer=requestAnimationFrame(tick);
   }
   function tick(now){
     if(last===null)last=now;
-    if(now-last>=minFrameMs){
-      elapsed+=Math.min((now-last)/1000,.1);last=now;
-      if(once && elapsed>=period){done?.();return;}
+    if(now>last && now-last>=minFrameMs){
+      elapsed+=Math.min((now-last)/1000,maxStep);last=now;
+      if(once && elapsed>=period){finish();return;}
       draw(elapsed%period);
     }
     timer=requestAnimationFrame(tick);
@@ -97,7 +101,9 @@ function leaveDock(host,L,pose){
 // transform. Only the occasional gesture needs a new articulated SVG pose.
 function floatingLoop(host,L,lift,draw,actor,cancelExit){
   const dragging=lift && actor.classList.contains('dragging');
-  const pivot=lift?L.crown:[L.hip[0],L.ground];
+  const grip=dragging && actor.dataset.petGrip?.split(',').map(Number);
+  const grabbed=grip?.length===2 && grip.every(Number.isFinite) ? grip : null;
+  const pivot=lift?(grabbed || L.crown):[L.hip[0],L.ground];
   const origin=pivot.map(n=>n/472*100+'%').join(' ');
   const frames=Array.from({length:25},(_,i)=>{
     const angle=i*Math.PI/12;
@@ -112,68 +118,108 @@ function floatingLoop(host,L,lift,draw,actor,cancelExit){
   host.style.transformOrigin=origin;
   // Stagger the three companions' glances and blinks, never the pointer.
   const delay=lift?0:(Number(actor.dataset.index)||0)*2100;
-  let timer;
+  let timer,glanceFrame;
+  function unschedule(){
+    clearTimeout(timer);cancelAnimationFrame(glanceFrame);
+  }
   function sample(){
     const ms=animation.currentTime || 0;
     if(lift){
-      // The original 1.4s swing plays at 4/3 speed. Keep the trailing arms,
+      // The original 1.4s swing plays at 4/3 speed. Keep the hands,
       // kicks and sweat in phase, without redrawing the rotation on every bone.
       draw(ms/1000,true);
-      timer=setTimeout(sample,80);
+      glanceFrame=requestAnimationFrame(sample);
     }else{
       const t=(ms-delay)%6400;
       if(t>=0)draw(t/1000,true);
-      // Glance at 22–55% of the cycle. Blinks start at 2.08s and 5.28s.
-      const next=t<1408?1408:t<3520?t+50:t<5280?5280:t<5410?5410:6400;
+      // Only the moving head/eyes need a display clock. Wake for the other
+      // blink but sleep between cues. Breathing stays on the compositor.
+      if(t>=1408 && t<3520){
+        glanceFrame=requestAnimationFrame(sample);
+        return;
+      }
+      const next=t<1408?1408:t<5280?5280:t<5410?5410:6400;
       timer=setTimeout(sample,Math.max(16,next-t));
     }
   }
   const unwatch=watchPlayback(host,(visible,reduced)=>{
-    clearTimeout(timer);
+    unschedule();
     if(!visible || reduced){
       cancelExit();
       animation.pause();
-      if(reduced){animation.currentTime=0;if(!dragging)draw(0,true);}
+      if(reduced){animation.currentTime=0;draw(0,true);}
       return;
     }
     animation.play();
-    // During a live drag the compositor can swing one painted pose. Keep
-    // the articulated hand, foot and sweat updates for motion previews.
-    if(dragging)return;
     if(animation.currentTime)sample();
-    else timer=setTimeout(sample,lift?80:delay+1408);
+    else if(lift)glanceFrame=requestAnimationFrame(sample);
+    else timer=setTimeout(sample,delay+1408);
   });
   return ()=>{
     const tilt=dragging?7*Math.sin(2*Math.PI*(animation.currentTime||0)/1050):0;
-    unwatch();clearTimeout(timer);animation.cancel();host.style.removeProperty('transform-origin');
-    return tilt;
+    unwatch();unschedule();animation.cancel();host.style.removeProperty('transform-origin');
+    return tilt ? {tilt,pivot:grabbed || 'crown'} : 0;
   };
 }
 
-// A pet that started tucked has no articulated rig yet. Only build it
-// speculatively after a tap, off the live tree and in idle time.
-function prepareLift(model,rigs,stopPeek){
-  if(rigs.has(false) || typeof requestIdleCallback!=='function' || typeof cancelIdleCallback!=='function')return stopPeek;
+// A pet that started tucked has no articulated rig yet. Prepare off the
+// live tree after a tap, or during a quiet frame in chat before a drag.
+function prepareDrag(model,rigs,stopPeek,onReady){
+  const flat=false;
+  if(rigs.has(flat) || typeof requestIdleCallback!=='function' || typeof cancelIdleCallback!=='function')return stopPeek;
   let job,retried=false;
   function prepare(deadline){
-    if(document.hidden)return;
+    if(document.hidden || rigs.has(flat))return;
     // The tap often consumes most of its own frame. Try one more idle
     // slot before leaving assembly to the first lift.
     if(deadline.timeRemaining()<4){
       if(!retried){retried=true;job=requestIdleCallback(prepare);}
       return;
     }
-    try{rigs.set(false,mountPuppet(document.createDocumentFragment(),model,false));}
+    try{
+      const rig=mountPuppet(document.createDocumentFragment(),model,flat);
+      rigs.set(flat,rig);
+      onReady?.(rig);
+    }
     catch{/* Some engines require a mounted SVG for path measurements. */}
   }
   job=requestIdleCallback(prepare);
-  return ()=>{cancelIdleCallback(job);stopPeek();};
+  return ()=>{cancelIdleCallback(job);stopPeek?.();};
 }
 
 export function singlePlayer(host,model,legacy){
   const rigs=new Map();
   let stop=()=>{},active=null,talking=false,previousLayers=[],lastPose=null;
   let dockPose,endExit;
+  // Keep the rigs used by a floating actor laid out between manual drops.
+  // Re-inserting a detached SVG makes the next rail measurement lay out
+  // hundreds of nodes. Focusing an input never prepares a second rig.
+  const staged=!!host.closest('.pet-stage .pet-at');
+  function stageRig(root,visible){
+    if(!root.style.position){
+      root.style.position='absolute';
+      root.style.inset='0';
+      root.style.pointerEvents='none';
+    }
+    if(visible){
+      root.style.removeProperty('opacity');
+      root.dataset.puppet=model.project.figure.body;
+    }else{
+      root.style.opacity='0';
+      // Geometry and gesture queries must find only the active drawing.
+      delete root.dataset.puppet;
+      delete root.dataset.ground;
+      delete root.dataset.ledge;
+      delete root.dataset.motion;
+      root.classList.remove('pet-speaking');
+    }
+    if(root.parentNode!==host)host.append(root);
+  }
+  function warm(rig){
+    if(!staged || !active || active===rig.root)return;
+    stageRig(rig.root,false);
+    for(const prepared of rigs.values())prepared.prepareEyes?.();
+  }
   function cancelExit(){endExit?.();endExit=undefined;}
   function play(name,dir=1,onStride,onEnd,song){
     const swing=stop()||0;
@@ -181,7 +227,7 @@ export function singlePlayer(host,model,legacy){
     // A quick release can land before the 135ms pull-out finishes.
     if(name!=='release')cancelExit();
     const fromDock=dockPose;dockPose=undefined;
-    const from=lastPose;lastPose=null;
+    const from=lastPose ?? (name==='release'?{}:null);lastPose=null;
     const dockShow=name.startsWith('dock:');
     if(dockShow)name=name.slice(5);
     const singing=name==='sing' && typeof song==='function';
@@ -196,8 +242,18 @@ export function singlePlayer(host,model,legacy){
     legacy.stop();
     const flat=Boolean(p.flat||p.build);
     let rig=rigs.get(flat);
-    if(!rig){host.replaceChildren();rig=mountPuppet(host,model,flat);rigs.set(flat,rig);}
-    else if(rig.root.parentNode!==host)host.replaceChildren(rig.root);
+    if(!rig){
+      if(!staged)host.replaceChildren();
+      rig=mountPuppet(host,model,flat);
+      rigs.set(flat,rig);
+    }
+    if(staged){
+      if(active!==rig.root){
+        if(active)stageRig(active,false);
+        else if(legacy.root?.parentNode===host)legacy.root.remove();
+        stageRig(rig.root,true);
+      }
+    }else if(rig.root.parentNode!==host)host.replaceChildren(rig.root);
     const {root,L}=rig;active=root;root.dataset.motion=p.id;root.classList.toggle('pet-speaking',talking);
     // Anchors are in drawing units, independent of the selected size and outfit.
     root.dataset.ground=String(L.ground/472);
@@ -213,12 +269,13 @@ export function singlePlayer(host,model,legacy){
         const pose=at(t);
         if(pose.edge!=null && !root.dataset.ledge)root.dataset.ledge=String(pose.edge/472);
         rig.apply(pose);
-      },86400,false,null,host);
+      },86400,false,null,host,actor?0:32);
       return true;
     }
     if(flat)for(const node of root.querySelectorAll('[data-hand-plane],[data-pillow]'))node.removeAttribute('opacity');
     const edge=L.chin[1]+(dockShow?34:38),x=L.hip[0];
     const bottom=p.id==='hideChat' && host.closest('.pet-at[data-ledge=bottom]');
+    const lifting=p.id==='lift' && host.closest('.pet-at');
     const dropping=name==='release' && host.closest('.pet-at');
     let draw,sample;
     if(p.build){
@@ -265,22 +322,27 @@ export function singlePlayer(host,model,legacy){
           return;
         }
         const frame=resolve(p===touch?touch.at(t,L,from):p.at(t,L,dir,edgeX),rig);
-        if(floating && p.id==='lift')delete frame.root;
+        if(lifting){
+          if(floating)delete frame.root;
+          approachPose(frame,from,t,.11);
+        }
         if(dropping){
-          // The standalone landing starts 58 drawing units in the air.
-          // The pointer has already placed this pet. Carry its last swing
-          // into a small rebound and keep the authored knee bend.
-          frame.root.y*=Math.min(1,t*1.5);
+          // Already at the pointer. Carry over the last kick and let the
+          // hands descend immediately while the knees absorb the landing.
+          frame.root.y=0;
+          approachPose(frame,from,t,.22,true);
+          if(from?.eyes==='squeeze' && t<=.16)frame.eyes='squeeze';
+          if(t>=.81){frame.mouth=model.project.mouthStyle;frame.restMouth=true;}
           if(swing && t<.2){
-            frame.root.rot=swing*(1-t/.2)**2;
-            frame.root.pivot='crown';
+            frame.root.rot=swing.tilt*(1-t/.2)**2;
+            frame.root.pivot=swing.pivot;
           }
         }
-        if(p===touch || p.id==='idle')lastPose=frame;
+        if(p===touch || p.id==='idle' || lifting || dropping)lastPose=frame;
         if(bottom){
           const u=Math.min(1,t/2.55);
           const ease=Math.min(1,u*4,(1-u)*4);
-          frame.y+=(frame.edge-L.head[1]-110)*(1-ease*ease*(3-2*ease));
+          tuckAtRail(frame,L,1-ease*ease*(3-2*ease));
         }
         if(frame.root)frame.root.sy=1;
         if(p.id==='idle'||p.id==='point'||(p.id==='touch' && frame.restMouth)){frame.mouth=model.project.mouthStyle;frame.restMouth=true;}
@@ -298,7 +360,7 @@ export function singlePlayer(host,model,legacy){
       // Keep the clip plane fixed at the rail. Only the puppet slides behind
       // it. Change props at the bottom of the dip, never in a standing pose.
       const rest=single.get('hideChat').at(0,L);
-      rest.y+=rest.edge-L.head[1]-110;
+      tuckAtRail(rest,L);
       const hands=root.querySelector('[data-hand-plane]');
       const props=[...previousLayers,...root.querySelectorAll('[data-pillow]')];
       const down=.52,up=.62,lead=down+up,period=p.duration+2*lead;
@@ -328,14 +390,18 @@ export function singlePlayer(host,model,legacy){
         dockFrame(period);
         if(onEnd)onEnd();else play('hideChat');
       };
-      stop=timeline(dockFrame,period,true,finish,null,16);
+      stop=timeline(dockFrame,period,true,finish,null,0);
       return true;
     }
 
     if(name==='travel'){
       const stride=t=>{
         const frame=p.at(t,L);
-        if(dir<0){
+        if(dir===0){
+          // The system overlay can play the same stride without roaming.
+          for(const foot of Object.values(frame.footsteps))foot[0]-=frame.root.x;
+          frame.root.x=0;
+        }else if(dir<0){
           frame.root.x=-frame.root.x;
           const {legL,legR}=frame.footsteps;
           frame.footsteps={legL:[-legR[0],legR[1]],legR:[-legL[0],legL[1]]};
@@ -350,7 +416,7 @@ export function singlePlayer(host,model,legacy){
         // Hold this last frame until React commits the new anchor AND idle pose.
         if(onStride)onStride(dir*end/472);
         else play('idle');
-      });
+      },null,0);
     }else{
       // The lineup's "observe" button borrows the side peek for one turn.
       // Keep its offscreen pause, but don't keep redrawing after the reveal.
@@ -367,23 +433,28 @@ export function singlePlayer(host,model,legacy){
         endExit=leaveDock(host,L,fromDock);
       }
       if(actor && (p.id==='idle'||p.id==='lift') && typeof host.animate==='function'){
+        // Keep the entire figure on one rotating host on both surfaces.
+        // Per-bone animations promote dozens of SVG layers during a drag.
         stop=floatingLoop(host,L,p.id==='lift',draw,actor,cancelExit);
       }else if(docked){
         // Rest without a timer. A tap explicitly replays one peek, then
         // returns to the same tucked pose even under reduced motion.
         if(docked.hasAttribute('data-peeking')){
-          const stopPeek=timeline(draw,bottom?2.55:p.duration,true,()=>draw(0));
-          stop=prepareLift(model,rigs,stopPeek);
+          const stopPeek=timeline(draw,bottom?2.55:p.duration,true,()=>draw(0),null,0);
+          stop=prepareDrag(model,rigs,stopPeek,warm);
         }else draw(0);
       }else{
-        // Keep hand transitions fluid without raising the idle frame rate.
-        const minFrameMs=p===touch?8:['wave','jump','stretch','land','snack','point','think'].includes(p.id)?16:32;
-        stop=timeline(draw,p.duration,!held,onEnd || (()=>play('idle')),preview,minFrameMs);
+        // A 16 ms gate drops every second frame on 90 Hz screens. Draw live
+        // actions once per display frame and keep gallery previews limited.
+        const minFrameMs=actor?0:p===touch?8:['wave','jump','stretch','land','snack','point','think'].includes(p.id)?16:32;
+        // A busy chat can miss a frame. Sample the landing at real elapsed
+        // foreground time instead of stretching it by capping each gap.
+        stop=timeline(draw,p.duration,!held,onEnd || (()=>play('idle')),preview,minFrameMs,dropping?Infinity:undefined);
       }
     }
     return true;
   }
-  return {play(name,dir,onStride,onEnd,song){
+  return {prepareDrag:()=>prepareDrag(model,rigs,undefined,warm),play(name,dir,onStride,onEnd,song){
       try{return play(name,dir,onStride,onEnd,song);}
       catch{
         stop();cancelExit();active=null;rigs.clear();host.replaceChildren(legacy.root);
@@ -397,6 +468,6 @@ export function groupPlayer(host,models,id,onEnd){
   const act=ensembles.find(p=>p.id===id && p.count===models.length);
   if(!act)throw Error('当前出勤人数与节目不符');
   const scene=ensembleStage(host,models);scene.set(act);
-  const stop=timeline(t=>scene.draw(t/act.duration),act.duration,!host.hasAttribute('data-motion-loop'),onEnd);
+  const stop=timeline(t=>scene.draw(t/act.duration),act.duration,!host.hasAttribute('data-motion-loop'),onEnd,null,host.closest('.pet-ensemble')?0:32);
   return ()=>{stop();host.replaceChildren();};
 }

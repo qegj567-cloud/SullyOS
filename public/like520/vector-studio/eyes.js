@@ -301,10 +301,28 @@ export function setEyeClosed(eye,closed){
   }
 }
 
+// Pose transforms move the whole eye. Its local path bounds only change
+// when the artwork changes. Never retain a zero box from a hidden preview.
+const stickerEyeBoxes=new WeakMap();
+function stickerEyeBox(path){
+  if(!path)return;
+  const d=path.getAttribute('d');
+  const previous=stickerEyeBoxes.get(path);
+  if(previous && previous.d===d)return previous.box;
+  const box=path.getBBox();
+  if(box.width && box.height)stickerEyeBoxes.set(path,{d,box});
+  return box;
+}
+
+export function measureStickerEye(eye){
+  const side=eye.dataset.eye;
+  const anchor=['white','iris','upper'].map(k=>eye.querySelector('[data-piece="'+side+'-'+k+'"]')).find(Boolean);
+  return {anchor,box:stickerEyeBox(anchor?.querySelector(':scope > path'))};
+}
+
 export function closeStickerEye(eye,kind){
   const side=eye.dataset.eye,ink=stickerEyes[kind];
-  const anchor=['white','iris','upper'].map(k=>eye.querySelector('[data-piece="'+side+'-'+k+'"]')).find(Boolean);
-  const box=anchor?.querySelector(':scope > path')?.getBBox();
+  const {anchor,box}=measureStickerEye(eye);
   if(!box?.width || !box.height || !ink)return;
   const [cx,cy,width,,d]=ink[side];
   const scale=box.width*(kind==='happy'?.74:.83)/width;

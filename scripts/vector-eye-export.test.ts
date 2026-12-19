@@ -25,6 +25,29 @@ class Point {
 
 afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+it('眨眼复用本地轮廓，隐藏时不缓存零尺寸，编辑眼型后重新测量', async()=>{
+  const {closeStickerEye,setEyeClosed}=await load('eyes');
+  const eye=document.createElementNS('http://www.w3.org/2000/svg','g');
+  eye.dataset.eye='left';
+  eye.innerHTML='<g data-piece="left-white"><path d="M0 0h20v10Z"/></g>';
+  const path=eye.querySelector('path')!;
+  const measure=vi.fn().mockReturnValueOnce({width:0,height:0}).mockReturnValue({x:0,y:0,width:20,height:10});
+  Object.assign(path,{getBBox:measure});
+  closeStickerEye(eye,'happy');
+  expect(eye.querySelector('[data-wear-crease]')).toBeNull();
+  closeStickerEye(eye,'happy');
+  expect(eye.querySelector('[data-wear-crease]')).toBeTruthy();
+  setEyeClosed(eye,false);
+  path.parentElement!.setAttribute('transform','translate(5 6)');
+  closeStickerEye(eye,'soft');
+  expect(eye.querySelector('[data-wear-crease]')?.getAttribute('transform')).toContain('translate(5 6)');
+  expect(measure).toHaveBeenCalledTimes(2);
+  setEyeClosed(eye,false);
+  path.setAttribute('d','M0 0h30v10Z');
+  closeStickerEye(eye,'happy');
+  expect(measure).toHaveBeenCalledTimes(3);
+});
+
 function mockStudio() {
   vi.stubGlobal('DOMMatrix', Matrix);
   vi.stubGlobal('DOMPoint', Point);
@@ -113,6 +136,32 @@ it.each(['01','02'])('素体 %s 在打开造型室之前保持早期 v18 的头�
     if(ears==='none')expect(sources.skin).not.toContain('data-ears');
     else expect(sources.skin).toContain('data-ears="'+ears+'"');
   }
+});
+
+it.each(['01','02'])('素体 %s 头皮与实际脸型共用外弧，编辑轮廓后导出仍一致',async body=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const {loadPetAssets}=await load('vectorAssets');
+  const project=newProject();
+  project.figure.body=body;
+  const {figures}=await loadPetAssets(project);
+  const head=figures.bodies[body].find((part:any)=>part.key==='head');
+  const readHead=async()=>{
+    const {sources}=await stickerLayers(project);
+    const doc=new DOMParser().parseFromString(sources.skin,'image/svg+xml');
+    const face=doc.querySelector('[data-figure-part$=":head"] > path')!;
+    const cap=doc.querySelector('[data-hair-base] > path')!;
+    expect(cap.getAttribute('d')).toBe(face.getAttribute('d'));
+    const clip=doc.querySelector('[data-hair-base] clipPath')!;
+    expect(cap.getAttribute('clip-path')).toBe('url(#'+clip.id+')');
+    return face.getAttribute('d');
+  };
+  const before=await readHead();
+  const points=structuredClone(head.rings[0]);
+  points[0][1]-=4;
+  project.figure.edits[body+':head']={points};
+  expect(await readHead()).not.toBe(before);
 });
 
 it('基础头皮在无前发时也可关闭，旧版保存与换装不添加新字段，编辑副本默认打开',async()=>{
@@ -443,7 +492,7 @@ it('搭配卡取景包含叠加的长发，隐藏后恢复短发取景',async()=
 it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色和渐变，关闭头皮不加后发',async body=>{
   mockStudio();
   const {frontHairCard,hairPresetCard}=await load('hairPresetCard');
-  const {newStudioProject,hairBaseLayer}=await load('figure');
+  const {newStudioProject,figurePath}=await load('figure');
   const {loadPetAssets}=await load('vectorAssets');
   const id='fronthair_13',selected={fronthair:id,back1:'back1_cap1'};
   const {catalog,figures}=await loadPetAssets({selected});
@@ -453,7 +502,9 @@ it.each(['01','02'])('素体 %s 的单款前发贴合基础头皮，保留分色
   project.edits[id]={left:{color:'#824361',gradient:'flat'}};
   const card=frontHairCard(catalog,head,project,id);
   const base=card.querySelector('[data-hair-base]');
-  expect(base.outerHTML).toBe(hairBaseLayer('var(--hair-preview)').outerHTML);
+  expect(base.getAttribute('fill')).toBe('var(--hair-preview)');
+  expect(base.querySelector(':scope > path').getAttribute('d')).toBe(figurePath(head));
+  expect(base.querySelector(':scope > path').getAttribute('clip-path')).toBe('url(#'+base.querySelector('clipPath').id+')');
   const lock=card.querySelector('path[fill="#824361"]');
   expect(base.compareDocumentPosition(lock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(card.querySelector('linearGradient')).not.toBeNull();
@@ -644,6 +695,37 @@ it.each(['01','02'])('素体 %s 的九款手绘袖型可对称微调，分色与
   expect(layer.outerHTML).not.toMatch(/NaN|Infinity|<image/);
 });
 
+it.each(['01','02'])('素体 %s 羊耳分居耳发前后，鱼尾保留渐变和腰部锚点',async body=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {figureParts}=await load('figure');
+  const {loadPetAssets}=await load('vectorAssets');
+  const {createPetScene}=await load('petScene');
+  const project=newProject();
+  project.figure.body=body;
+  project.figure.clothes={headwear:['cloth-300','cloth-305-copy-1','cloth-306'],back:['cloth-78','cloth-307']};
+  const {catalog,figures}=await loadPetAssets(project);
+  const render=()=>createPetScene({project,catalog,figureData:figures}).scene();
+  const scene=render();
+  const before=scene.querySelector('[data-figure-part="cloth-305-copy-1:left"]');
+  const after=scene.querySelector('[data-figure-part="cloth-306:left"]');
+  const locks=scene.querySelector('#studio-earhair');
+  expect(before.compareDocumentPosition(locks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(locks.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const shine=scene.querySelector('[data-figure-part="cloth-300:left"] [data-color-region="sheen"]');
+  expect(shine.getAttribute('fill')).toContain('url(#region-light-');
+  const tail=()=>figureParts(figures,project.figure).find((part:any)=>part.id==='cloth-307:whole');
+  const root=tail().rings[0][0];
+  for(const tailBend of [-100,100]){
+    project.figure.edits['cloth-307:whole']={color:'#476b89',tailBend};
+    expect(tail().rings[0][0]).toEqual(root);
+    const node=render().querySelector('[data-figure-part="cloth-307:whole"]');
+    expect(node.querySelector('linearGradient')).toBeTruthy();
+    expect(node.querySelector('path').getAttribute('fill')).toBe('#476b89');
+    expect(node.querySelector('path').getAttribute('d')).toBe(node.lastElementChild.getAttribute('d'));
+  }
+});
+
 it.each(['01','02'])('素体 %s 的背饰在后发前、身体后，垂兔耳、手选前层和旧版作品各自保留层级',async body=>{
   mockStudio();
   const {newProject}=await load('geometry');
@@ -670,6 +752,24 @@ it.each(['01','02'])('素体 %s 的背饰在后发前、身体后，垂兔耳、
   expect(sources.torso.indexOf('cloth-78:left')).toBeLessThan(sources.torso.indexOf(body+':torso'));
   project.figure.edits['cloth-189-copy-1:whole']={plane:'front'};
   expect(scene().querySelector('[data-figure-plane="clothesFront"] '+tail)).toBeTruthy();
+});
+
+it.each(['01','02'])('素体 %s 的晚安表情仅识别实际戴着的睡帽及其副本',async body=>{
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body=body;
+  const id=body==='01'?'cloth-295':'cloth-295-copy-2';
+  project.figure.clothes={headwear:['cloth-29',id]};
+  const worn=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(worn.sources.hat).toContain(id+':whole');
+  expect(worn.wearingSleepCap).toBe(true);
+  project.figure.edits[id+':whole']={removed:true};
+  const removed=await stickerLayers(JSON.parse(JSON.stringify(project)));
+  expect(removed.sources.hat).toContain('cloth-29:whole');
+  expect(removed.sources.hat).not.toContain(id+':whole');
+  expect(removed.wearingSleepCap).toBe(false);
 });
 
 it('水滴额链和宽缎发带随手动层级导出，其他发箍仍在刘海前',async()=>{

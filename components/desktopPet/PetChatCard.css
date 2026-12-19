@@ -1,0 +1,51 @@
+/* Chat history can open before any of the desktop pet app's styles load. */
+.pet-chat-postcard {
+    width: 300px;
+    max-width: 100%;
+    min-width: 0;
+}
+.sully-chat-message-user .pet-chat-postcard { margin-inline-start: auto; }
+
+.pet-chat-placeholder,
+.pet-chat-postcard .pet-postcard {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fcfaf5;
+    box-shadow: 0 1px 2px rgb(38 30 21 / 12%), 0 3px 9px rgb(38 30 21 / 8%);
+}
+.pet-chat-postcard .pet-postcard[hidden] { display: none; }
+.pet-chat-postcard .pet-postcard > .sully-chat-card-media,
+.pet-chat-postcard .sully-chat-card-media > :is(svg,canvas) {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.pet-chat-postcard .pet-postcard-open {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    cursor: zoom-in;
+}
+.pet-chat-postcard .pet-postcard-open:focus-visible { outline: 2px solid #508473; outline-offset: -2px; }
+.pet-chat-postcard .pet-postcard-open:enabled:active { background: rgb(49 39 29 / 6%); }
+.pet-chat-postcard .pet-chat-summary {
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: #faf9f6;
+    color: #413a33;
+    font-size: 13px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.pet-chat-summary > :is(strong,small) { display: block; }
+.pet-chat-postcard .pet-chat-summary > p { font: inherit; margin: 4px 0 0; }

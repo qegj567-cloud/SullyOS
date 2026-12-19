@@ -1,4 +1,5 @@
 import {drawGlassLeg,legwearItems,isLegwearPart,readGlass} from './glassLeg.js';
+import {drawSpecialBody,readSpecialBody,visibleClothes,legPart} from './specialBody.js';
 import {basewearItems,cutFields,cuttingPlane,cutPath} from './basewear.js';
 import {readArtImage,readGarmentArt,uploadedGarments} from './customArtwork.js';
 import {fitSurfaceEdge,mirrorBodySurface,nearestBodySurface,readBodySurface,surfaceDragDirection} from './bodySurface.js';
@@ -153,6 +154,7 @@ export function exportGarmentStyle(data,state,slot,activeId,snapshot){
   const parts=garmentParts(template,state,activeId).filter(p=>!state.edits[activeId+':'+p.key]?.removed).map(p=>{
     const key=activeId+':'+p.key;
     const live=liveParts.find(item=>item.id===key);
+    if(state.specialBody && !live)return null;
     if(p.glassLeg){
       const edit=state.edits[key];
       return {...p,rings:live.rings,bounds:live.bounds,color:edit?.color || p.color,glass:{...p.glass,...edit?.glass}};
@@ -199,7 +201,7 @@ export function exportGarmentStyle(data,state,slot,activeId,snapshot){
     const regions=(full.regions || []).map(reg=>{
       if(reg.curveD){
         const {curveD,...rest}=reg;
-        reg={...rest,rings:[sampleRings(curveD)[0].slice(0,-1)]};
+        reg={...rest,rings:sampleRings(curveD).map(ring=>ring.slice(0,-1))};
       }
       const nextColor=regionColor(full,reg,edit);
       if(reg.edge){
@@ -251,12 +253,35 @@ export function wornCombinations(groups,clothes){
   }
   return result;
 }
+// Never reuse these four IDs. Copies and their part edits share the prefix.
+const withdrawnGarment=id=>typeof id==='string' && /^cloth-29[6-9](?:-copy-[1-9]\d*)?(?:$|:)/.test(id);
+export function withoutWithdrawnClothes(clothes){
+  let result=clothes;
+  for(const [slot,worn] of Object.entries(clothes)){
+    const ids=wornStyles(worn);
+    if(!ids.some(withdrawnGarment))continue;
+    if(result===clothes)result={...clothes};
+    const keep=ids.filter(id=>!withdrawnGarment(id));
+    if(keep.length)result[slot]=keep.length===1?keep[0]:keep;
+    else delete result[slot];
+  }
+  return result;
+}
 export function readFigure(value,{saved=false}={}){
   if(!value || !['original','01','02'].includes(value.body))return null;
   const result={body:value.body,symmetry:value.symmetry!==false,clothes:{},edits:{},headwearVersion:1};
   if(['round','point','wing','longWing','none'].includes(value.ears))result.ears=value.ears;
-  if(Array.isArray(value.trims))result.trims=readTrims(value.trims);
-  for(const [key,worn] of Object.entries(value.clothes || {})){
+  readSpecialBody(value,result);
+  const removedTrims=new Set();
+  if(Array.isArray(value.trims)){
+    result.trims=readTrims(value.trims).filter(trim=>{
+      if(!withdrawnGarment(trim.host))return true;
+      removedTrims.add(trim.id);
+      return false;
+    });
+    for(const trim of result.trims)if(removedTrims.has(trim.peer))delete trim.peer;
+  }
+  for(const [key,worn] of Object.entries(withoutWithdrawnClothes(value.clothes || {}))){
     if(!/^[a-z]+$/.test(key))continue;
     const ids=[...new Set(wornStyles(worn).filter(id=>typeof id==='string' && /^cloth-\d+(?:-copy-[1-9]\d*)?$/.test(id)))];
     if(key==='legwear'){
@@ -266,6 +291,7 @@ export function readFigure(value,{saved=false}={}){
   }
   if(Array.isArray(value.combinations))result.combinations=wornCombinations(value.combinations,result.clothes);
   for(const [key,edit] of Object.entries(value.edits || {})){
+    if(withdrawnGarment(key) || (removedTrims.size && removedTrims.has(key.split(':')[0])))continue;
     if(!/^(original|01|02|cloth-\d+(?:-copy-[1-9]\d*)?|trim-[1-9]\d{0,5}):[\w-]+$/.test(key) || !edit || typeof edit!=='object')continue;
     const clean={};
     if(isLegwearPart(key)){
@@ -299,7 +325,7 @@ export function readFigure(value,{saved=false}={}){
     if(typeof edit.unifiedRegions==='boolean')clean.unifiedRegions=edit.unifiedRegions;
     if(edit.regionColors && typeof edit.regionColors==='object' && !Array.isArray(edit.regionColors)){
       clean.regionColors={};
-      for(const [key,color] of Object.entries(edit.regionColors).slice(0,16))if(/^[a-z][a-z0-9-]{0,30}$/.test(key) && /^#[\da-f]{6}$/i.test(color))clean.regionColors[key]=color;
+      for(const [key,color] of Object.entries(edit.regionColors).slice(0,16))if(/^[a-z][a-z0-9-]{0,30}$/i.test(key) && /^#[\da-f]{6}$/i.test(color))clean.regionColors[key]=color;
     }
     if(/^#[\da-f]{6}$/i.test(edit.color))clean.color=edit.color;
     if(Number.isInteger(edit.edge))clean.edge=Math.max(0,Math.min(199,edit.edge));
@@ -325,15 +351,17 @@ export function readFigure(value,{saved=false}={}){
 const smoothGarments=new Set(['cloth-30','cloth-58','cloth-140','cloth-160','cloth-161','cloth-162','cloth-163','cloth-164','cloth-181']);
 export function figureParts(data,state){
   if(!state)return [];
-  const body=(data.bodies[state.body] || []).map(p=>({...p,id:state.body+':'+p.key}));
+  // Keep the original base available to the fitter and motion rig, but
+  // exclude hidden hosts before resolving trims and editor hit targets.
+  const body=(data.bodies[state.body] || []).filter(p=>!state.specialBody || !legPart(p)).map(p=>({...p,id:state.body+':'+p.key}));
   const pose=body.length?wardrobePose(data.bodies[state.body],state,figurePose):null;
   let targets;
   const surfaceTargets=()=>targets ??= state.body==='original'?(data.originalSurfaceTargets?.() || []):
     body.map(p=>({key:p.key,path:figurePath(p,state.edits[p.id]),pose:figurePose(p,state.edits[p.id])}));
-  const clothes=Object.entries(state.clothes).flatMap(([slot,worn])=>wornStyles(worn).flatMap((id,index)=>{
+  const clothes=Object.entries(visibleClothes(state)).flatMap(([slot,worn])=>wornStyles(worn).flatMap((id,index)=>{
     const template=garmentTemplate(data,id,state);
     if(template?.slot!==slot || !fitsBody(template,state.body))return [];
-    return garmentParts(template,state,id).filter(source=>!state.edits[id+':'+source.key]?.removed).map(source=>{
+    return garmentParts(template,state,id).filter(source=>(!state.specialBody || !legPart(source)) && !state.edits[id+':'+source.key]?.removed).map(source=>{
       const key=id+':'+source.key,edit=state.edits[key] || {};
       if(source.glassLeg){
         const leg=body.find(p=>p.key===source.glassLeg),skin=state.edits[leg.id] || {};
@@ -364,7 +392,8 @@ export function figureParts(data,state){
       const arcShoe=template.id==='cloth-190',shortBoot=template.id==='cloth-22';
       // Keep the flared cuff in arm space too. Projecting the loose fabric
       // onto the thumb creates a step at the wrist on the shorter body.
-      const followLimb=shortBoot || arcShoe || source.looseSleeve;
+      // Broad draped panels keep their cubic outline and all clipped details in one attachment frame.
+      const followLimb=shortBoot || arcShoe || source.looseSleeve || source.fitAsUnit;
       if(!followLimb && !source.tailShape && (state.body==='02' || skinPose || slot==='sock' && state.body==='01') && anchor && !source.headAttach && (!source.waist || edit.fitWaist!==false)){
         const neutral={body:state.body,clothes:{},edits:{}};
         const baseFit=source.waist?waistFit(data,skinPose?{...state,clothes:{}}:neutral,source):wardrobeFit(data,skinPose?state:neutral,anchor);
@@ -379,7 +408,7 @@ export function figureParts(data,state){
       if(p.hairLinked || (p.optionalHair && edit.followHair) || ['cloth-33','cloth-120'].includes(template.id)){
         part.hairLinked=true;
         part.color=data.mainHairColor?.() || p.color;
-        if(p.earFade){
+        if(p.earFade && p.hairLinked){
           const tint=edit.color || part.color;
           part.regions=p.regions.map((region,i)=>({...region,defaultColor:lightenFur(tint,i?.73:.37)}));
         }
@@ -388,6 +417,15 @@ export function figureParts(data,state){
       if(template.bodyFamily==='original'){
         // Convert the 01 placement and group transform back to local coordinates.
         const m=figureLayout(state).inverse().translate(238,323).scale(1/.82,1).translate(-233.475,-194);
+        part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
+      }else if(source.ankleFit && state.body==='02'){
+        // 02 has the same hip width but a slimmer calf and an inward ankle.
+        // Keep the cuff, clipped folds and sole in one frame as the leg moves.
+        const [from,to,sx,sy]=source.ankleFit,left=source.key==='left';
+        const leg=body.find(p=>p.key===(left?'legL':'legR'));
+        const ankle=figurePose(leg,state.edits[leg.id]).translate(left?to:466.95-to,leg.bounds[3]);
+        const sole=data.bodies['01'].find(p=>p.key===leg.key).bounds[3];
+        const m=ankle.scale(sx,sy).translate(left?-from:from-466.95,-sole);
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if((arcShoe || shortBoot) && state.body==='02'){
         // Keep one smooth sole. The foot narrows abruptly at the last few
@@ -400,7 +438,7 @@ export function figureParts(data,state){
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
       else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit);
-      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source.rings[0][0]:null);
+      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source:null);
       return part;
     });
   }));
@@ -426,7 +464,7 @@ function defaultAttachment(slot,key){
 }
 // Artwork is placed on 01. Map its attachment into the selected body before
 // applying the garment's own editable transform, including on copies and trims.
-function wardrobeFit(data,state,anchor,fixedRoot){
+function wardrobeFit(data,state,anchor,tail){
   const foot=anchor.startsWith('foot'),lower=anchor==='lower';
   const key=foot?'leg'+anchor.slice(-1):lower?'torso':anchor;
   const source=data.bodies['01'].find(p=>p.key===key);
@@ -444,9 +482,11 @@ function wardrobeFit(data,state,anchor,fixedRoot){
   }
   let m=figurePose(target,edit).translate((L+R)/2,Y).scale(sx,sy).translate(-(l+r)/2,-y);
   // Follow the hip, keeping the authored tail silhouette on shorter torsos.
-  if(fixedRoot){
-    const [x,y]=fixedRoot,root=m.transformPoint(new DOMPoint(x,y));
-    m=new DOMMatrix().translate(root.x,root.y).rotate(edit?.angle || 0).scale(edit?.flipX?-1:1,1).translate(-x,-y);
+  if(tail){
+    const [x,y]=tail.rings[0][0],root=m.transformPoint(new DOMPoint(x,y));
+    // The wide fish fin would dip below 02's feet at its 01 size.
+    const size=tail.fitTailToTorso?sy:1;
+    m=new DOMMatrix().translate(root.x,root.y).rotate(edit?.angle || 0).scale(edit?.flipX?-size:size,size).translate(-x,-y);
   }
   return [m.a,m.b,m.c,m.d,m.e,m.f];
 }
@@ -465,7 +505,7 @@ export const headphoneFits={
 const isHeadphoneKey=key=>key.endsWith(':whole') && Object.hasOwn(headphoneFits,key.split(':')[0].split('-copy-')[0]);
 // Animal ears sit on the lowered crown. Other mounts remain independent.
 const crownDrop=12;
-const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267']);
+const animalEarItems=new Set(['cloth-32','cloth-33','cloth-119','cloth-120','cloth-188','cloth-266','cloth-267','cloth-270','cloth-271','cloth-272']);
 // The three paired blushes were drawn for a wider jaw. Scale about the
 // cheek line before applying the head pose, leaving garment edits local.
 const blushFits=new Map([
@@ -498,17 +538,51 @@ export function regionColor(part,region,edit={}){
   if(!region)return null;
   return edit.regionColors?.[region.key] || (!edit.unifiedRegions && region.defaultColor) || null;
 }
-// Use the same channel mapping for a garment's accents and a full look.
+// On very pale cloth the lightness of a tinted ribbon can be almost
+// identical to a grey fold. Give its chroma some weight on the dye ramp.
+const brightness=([r,g,b])=>.299*r+.587*g+.114*b;
+const chroma=rgb=>Math.max(...rgb)-Math.min(...rgb);
+const mixChannel=(from,to,fraction)=>from+(to-from)*fraction;
+// Both the single piece and the whole look start from the authored palette.
 export function paletteTint(original,color){
   const channels=hex=>hex.slice(1).match(/../g).map(pair=>parseInt(pair,16));
   const base=channels(original),chosen=channels(color);
-  return shade=>{
-    const rgb=channels(shade).map((channel,i)=>{
+  const pale=Math.min(...base)>218,light=brightness(chosen),peak=Math.max(...chosen);
+  // A dark dye brightens towards a more luminous version of its own hue.
+  // Fade towards paper white only once the strongest channel is near full.
+  const highlight=chosen.map(n=>255-(peak-n)*Math.min(255/Math.max(1,peak),(255-peak)/60));
+  const amount=Math.min(1,Math.max(...chosen.map((n,i)=>Math.abs(n-base[i])))/80);
+  return (shade,region)=>{
+    if(!amount || region?.preserveLight)return shade.toLowerCase();
+    const source=channels(shade);
+    if(shade.toLowerCase()===original.toLowerCase())return color.toLowerCase();
+    const rgb=source.map((channel,i)=>{
       const from=base[i],to=chosen[i];
       if(channel===from)return to;
-      return Math.round(channel<from?to*channel/from:to+(255-to)*(channel-from)/(255-from));
+      return channel<from?to*channel/from:to+(255-to)*(channel-from)/(255-from);
     });
-    return '#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+    // Channel scaling by itself pins white to white and crushes pale
+    // pleats to a difference of only 1–2 levels on navy. Compress the
+    // contrast smoothly on either side of the selected colour instead.
+    if(Math.min(...source)>195 && (pale || Math.min(...source)>230)){
+      const tint=chroma(source)-chroma(base);
+      // On dark white-base sets lift the pastel accents (buttons, caps)
+      // above the fabric. Neutral seam and fold shadows still go down.
+      const lift=pale && chroma(base)<6 && tint>6?Math.min(1,tint/15)*Math.max(0,118-light):0;
+      const delta=brightness(source)-brightness(base)-tint+lift;
+      const range=pale?(delta>0?54:Math.max(72,light*.75)):230;
+      const strength=1-Math.exp(-Math.abs(delta)/range);
+      for(let i=0;i<3;i++){
+        const shadow=Math.max(0,1-light/30)*92+(chosen[i]-light)*Math.min(1,light/120);
+        const tone=mixChannel(chosen[i],delta>0?highlight[i]:shadow,strength);
+        rgb[i]=mixChannel(rgb[i],Math.max(0,tone),amount);
+      }
+    }else if(pale && light<160){
+      // Keep coloured fasteners and embroidery distinct from dark fabric.
+      const retain=(1-light/160)*Math.min(1,chroma(source)/48);
+      for(let i=0;i<3;i++)rgb[i]=mixChannel(rgb[i],source[i],retain);
+    }
+    return '#'+rgb.map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
   };
 }
 // Rebuild each accent from the authored palette so repeated swatch changes never drift.
@@ -516,7 +590,7 @@ export function garmentPalette(part,color){
   const paint=paletteTint(part.color,color),regionColors={};
   for(const region of part.regions){
     if(!region.defaultColor)continue;
-    const tint=paint(region.defaultColor);
+    const tint=paint(region.defaultColor,region);
     if(tint!==region.defaultColor.toLowerCase())regionColors[region.key]=tint;
   }
   return {color,regionColors,unifiedRegions:false};
@@ -561,7 +635,7 @@ function waistFit(data,state,part){
 export function figurePeer(parts,part){
   if(part?.trim?.kind==='hem-fold-1')return null;
   if(part?.trim)return parts.find(p=>p.id!==part.id && p.id===part.trim.peer+':whole' && p.trim?.peer===part.trim.id) || null;
-  const paired={sleeveL:'sleeveR',sleeveR:'sleeveL',pantL:'pantR',pantR:'pantL',armL:'armR',armR:'armL',legL:'legR',legR:'legL',left:'right',right:'left'};
+  const paired={sleeveL:'sleeveR',sleeveR:'sleeveL',pantL:'pantR',pantR:'pantL',armL:'armR',armR:'armL',legL:'legR',legR:'legL',left:'right',right:'left',antlerL:'antlerR',antlerR:'antlerL'};
   if(!part || !paired[part.key])return null;
   const owner=part.id.split(':')[0];
   return parts.find(p=>p.id===owner+':'+paired[part.key]) || null;
@@ -914,10 +988,13 @@ function lightenFur(hex,amount){
 // one fifth of the ear height. An off-ear center keeps the outside rim solid.
 function fadeEar(node,part){
   node.setAttribute('data-ear-root','');
-  const id='ear-root-'+part.id,left=part.key==='left';
-  const gradient=svg('radialGradient',{id:id+'-fade',cx:left?1.22:-.22,cy:1.22,r:.84});
+  const id='ear-root-'+part.id,left=part.key==='left' || part.key==='antlerL';
+  // Root masks on the newer ears and horns have individual centres,
+  // radii and transition widths in the left piece's bounding box.
+  const [cx,cy,r,width]=Array.isArray(part.earFade)?part.earFade:[1.22,1.22,.84];
+  const gradient=svg('radialGradient',{id:id+'-fade',cx:left?cx:1-cx,cy,r});
   for(const [offset,opacity] of [[.72,0],[.79,.1],[.86,.5],[.93,.9],[1,1]]){
-    gradient.append(svg('stop',{offset,'stop-color':'white','stop-opacity':opacity}));
+    gradient.append(svg('stop',{offset:width?1-(1-offset)*width/(.28*r):offset,'stop-color':'white','stop-opacity':opacity}));
   }
   const defs=svg('defs'),mask=svg('mask',{id,maskContentUnits:'objectBoundingBox'});
   mask.append(svg('rect',{x:0,y:0,width:1,height:1,fill:'url(#'+id+'-fade)'}));
@@ -939,11 +1016,14 @@ function neckShadowColor(color){
   const factors=[1,205/232,178/220];
   return '#'+color.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*factors[i]).toString(16).padStart(2,'0')).join('');
 }
-export function hairBaseLayer(fill){
-  // The base stays in place even when a lock is hidden or moved.
-  // Shared 01/02 head coordinates, independent of the fringe's pivot and dye.
-  return svg('path',{'data-hair-base':'',fill,'pointer-events':'none',
-    d:'M149.5,129.5C144,104 151,76 169,56C187,36 208,27 225,27.4Q233,28.3 241,27.4C258,27 279,36 297,56C315,76 322,104 316.5,129.5C304,108 291,82 266,70C256,65 242,61 233,61C224,61 210,65 200,70C175,82 162,108 149.5,129.5Z'});
+// Reuse the rendered face contour including any point edits. Only the
+// inner hairline is independent of the head. Its ends taper into the temples.
+export function hairBaseLayer(fill,headPath,id){
+  const layer=svg('g',{'data-hair-base':'',fill,'pointer-events':'none'});
+  const clip=svg('clipPath',{id});
+  clip.append(svg('path',{d:'M146,139C160,111 174,82 200,70C210,65 224,61 233,61C242,61 256,65 266,70C292,82 306,111 320,139H400V-100H60V139Z'}));
+  layer.append(clip,svg('path',{d:headPath,'fill-rule':'evenodd','clip-path':'url(#'+id+')'}));
+  return layer;
 }
 // Only the added long wings use their own pigment.
 export function earLayer(part,style='round',skin=defaultStudioSkin){
@@ -958,6 +1038,10 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
 
   const group=svg('g',{'data-figure':kind,transform:figureLayout(state).toString()});
   const parts=preparedParts?preparedParts.slice():figureParts(data,state);
+  if(kind==='body' && !only && state.specialBody){
+    const torso=parts.find(p=>!p.slot && p.key==='torso'),edit=state.edits[torso.id];
+    group.append(drawSpecialBody(state,edit?.color || torso.color,figurePose(torso,edit)));
+  }
   if(kind==='clothes')parts.sort((a,b)=>{
     const planes=plane?0:planeOrder[figurePlane(a,state)]-planeOrder[figurePlane(b,state)];
     return planes || figureLayer(a,state,parts)-figureLayer(b,state,parts);
@@ -988,6 +1072,16 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
     }
     node.append(svg('path',{d,...(part.trim?trimInk(part,edit,color):{fill:part.customArt?'transparent':color,'fill-rule':'evenodd'})}));
     if(part.trim?.kind.startsWith('flower-'))node.append(svg('path',flowerCenter(part,edit)));
+    // Keep the fin light separate from the dye. Object bounds follow the
+    // tail pose and contour edits, including at either bend limit.
+    if(part.tailLight){
+      const id='tail-light-'+part.id;
+      const light=svg('linearGradient',{id,x1:0,y1:0,x2:.993,y2:-.084});
+      for(const [offset,opacity] of [[0,.42],[.15,.51],[.25,.50],[.35,.43],[.45,.27],[.62,.18],[.76,.03],[.9,0]]){
+        light.append(svg('stop',{offset,'stop-color':'white','stop-opacity':opacity}));
+      }
+      node.append(light,svg('path',{d,fill:'url(#'+id+')','fill-rule':'evenodd','pointer-events':'none'}));
+    }
     const neckShadow=!data.legacyLook && !part.slot && part.key==='neck' && studioBodies.includes(state.body);
     if(neckShadow || part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
       const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
@@ -995,7 +1089,14 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
       node.append(clip,regions);
       if(neckShadow)regions.append(svg('path',{'data-neck-shadow':'',d:neckShadowPath,fill:neckShadowColor(color)}));
       for(const region of part.regions || []){
-        const fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
+        let fill=regionColor(part,region,edit) || (region.raised?color:null);if(!fill)continue;
+        if(region.softLight){
+          const id='region-light-'+part.id+'-'+region.key;
+          const light=svg('radialGradient',{id,cx:part.key==='right'?.28:.72,cy:.33,r:.63});
+          light.append(svg('stop',{offset:0,'stop-color':fill}),svg('stop',{offset:1,'stop-color':fill,'stop-opacity':0}));
+          node.append(light);
+          fill='url(#'+id+')';
+        }
         // A smooth sleeve outline can still have straight woven bands and sharp star buttons.
         const softTrace=part.softTrace && (!part.sleeve || region.smooth);
         const regPath=region.edge?d:region.curveD?region.curveD:region.rings

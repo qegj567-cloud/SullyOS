@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import JSZip from 'jszip';
 import { BlobReader, BlobWriter, ZipReader, ZipWriter, TextReader, TextWriter } from '@zip.js/zip.js';
@@ -8,7 +8,9 @@ import { BackupCorruptError } from './backupFormat';
 /** 记录被真正读走的字节数：zip.js 走 slice，整包读法走 arrayBuffer/stream/text。 */
 class CountingBlob extends Blob {
     bytesRead = 0;
+    slices = 0;
     slice(start = 0, end = this.size, contentType?: string): Blob {
+        this.slices++;
         const from = Math.max(0, start < 0 ? this.size + start : start);
         const to = Math.min(this.size, end < 0 ? this.size + end : end);
         this.bytesRead += Math.max(0, to - from);
@@ -20,6 +22,25 @@ class CountingBlob extends Blob {
 }
 
 describe('openBackupZip 按需读', () => {
+    it('四个小条目并发按需读取，每个仅切一次，预检后重读不复用旧字节', async () => {
+        const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
+        const names = ['blobs/img_1', 'assets/头像.png', 'stores/messages.000.json', 'stores/messages.001.json'];
+        const parts = [randomBytes(3069), randomBytes(3073), randomBytes(4097), randomBytes(256)];
+        for (const [i, name] of names.entries()) {
+            await writer.add(name, new BlobReader(new Blob([parts[i]])), { level: i < 2 ? 0 : 1 });
+        }
+        const source = new CountingBlob([await writer.close()]);
+        const reader = await openBackupZip(source);
+        const before = source.slices;
+        const first = await Promise.all(names.map(name => reader.file(name)!.async('uint8array')));
+        expect(first.map(bytes => Buffer.from(bytes))).toEqual(parts);
+        expect(source.slices - before).toBe(4);
+        const again = await Promise.all(names.map(name => reader.file(name)!.async('base64')));
+        expect(again).toEqual(parts.map(bytes => bytes.toString('base64')));
+        expect(source.slices - before).toBe(8);
+        await reader.close();
+    });
+
     it('只读一个小条目时读走的字节约等于目录 + 该条目，远小于整包', async () => {
         const zip = new JSZip();
         const bigSize = 8 * 1024 * 1024;
@@ -45,6 +66,28 @@ describe('openBackupZip 按需读', () => {
 describe('openBackupZip 校验', () => {
     const marker = 'TAMPER-ME-0123456789';
 
+    it.each([false,true])('小图原样存储时仍验每个字节，支持有无数据描述符（%s）',async streamFiles=>{
+        const zip = new JSZip();
+        zip.file('assets/test.jpg',marker,{compression:'STORE'});
+        zip.file('blobs/ref',marker,{compression:'STORE'});
+        const bytes = await zip.generateAsync({type:'nodebuffer',streamFiles});
+        const first = bytes.indexOf(marker), last = bytes.lastIndexOf(marker);
+        expect(first).toBeGreaterThan(0);
+        expect(last).toBeGreaterThan(first);
+        const original = await openBackupZip(new Blob([new Uint8Array(bytes)]));
+        try {
+            expect(await original.file('assets/test.jpg')!.async('base64')).toBe(Buffer.from(marker).toString('base64'));
+            expect(Buffer.from(await original.file('blobs/ref')!.async('uint8array')).toString()).toBe(marker);
+        } finally {await original.close();}
+        bytes[first] ^= 1;
+        bytes[last] ^= 1;
+        const corrupted = await openBackupZip(new Blob([new Uint8Array(bytes)]));
+        try {
+            await expect(corrupted.file('assets/test.jpg')!.async('base64')).rejects.toBeInstanceOf(BackupCorruptError);
+            await expect(corrupted.file('blobs/ref')!.async('uint8array')).rejects.toBeInstanceOf(BackupCorruptError);
+        } finally {await corrupted.close();}
+    });
+
     const tamperedZip = async () => {
         const zip = new JSZip();
         zip.file('data.json', JSON.stringify({ marker }), { compression: 'STORE' });
@@ -60,6 +103,7 @@ describe('openBackupZip 校验', () => {
         const reader = await openBackupZip(await tamperedZip());
         await expect(reader.file('data.json')!.async('string')).rejects.toThrow(/损坏的备份包/);
         await expect(reader.file('data.json')!.async('uint8array')).rejects.toThrow(/损坏的备份包/);
+        await expect(reader.file('data.json')!.async('base64')).rejects.toBeInstanceOf(BackupCorruptError);
         await expect(reader.file('data.json')!.pagedBlob!()).rejects.toThrow(/损坏的备份包/);
         expect(await reader.file('other.txt')!.async('string')).toBe('ok');
     });
@@ -103,6 +147,7 @@ describe('openBackupZip 校验', () => {
         }
         const blob = new FailingBlob([bytes]);
         const reader = await openBackupZip(blob);
+        expect(await reader.file('data.json')!.async('string')).toBe('{"ok":true}');
         blob.failing = true;
         const error = await reader.file('data.json')!.async('string').catch(e => e);
         expect(error).toBe(thrown);
@@ -111,6 +156,46 @@ describe('openBackupZip 校验', () => {
 });
 
 describe('openBackupZip 读 JSZip 写出的包', () => {
+    it('没有 toBase64 的 WebView 还原旧图，跨块填充、FileReader 路径和大图内容一致', async () => {
+        const zip = new JSZip();
+        const block = 3 * 4096;
+        const limit = 4 * 1024 * 1024;
+        const sizes = [0, 1, 2, block - 1, block, block + 1, 65535, 65536, limit, limit + 1];
+        const data = sizes.map(size => randomBytes(size));
+        data.forEach((bytes, i) => zip.file(`assets/${i}`, bytes, { compression: i < 8 ? 'DEFLATE' : 'STORE' }));
+        const reader = await openBackupZip(await zip.generateAsync({ type: 'blob' }));
+        const calls: number[] = [];
+        const native = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64');
+        const failure = new DOMException('unreadable', 'NotReadableError');
+        let fail = false;
+        try {
+            Object.defineProperty(Uint8Array.prototype, 'toBase64', { configurable: true, value: undefined });
+            vi.stubGlobal('FileReader', class {
+                result = '';
+                error = failure;
+                onload?: () => void;
+                onerror?: () => void;
+                async readAsDataURL(blob: Blob) {
+                    calls.push(blob.size);
+                    if (fail) return this.onerror?.();
+                    this.result = 'data:;base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
+                    this.onload?.();
+                }
+            });
+            for (const [i, bytes] of data.entries()) {
+                expect(await reader.file(`assets/${i}`)!.async('base64')).toBe(bytes.toString('base64'));
+            }
+            expect(calls).toEqual([65536, limit]);
+            fail = true;
+            await expect(reader.file('assets/7')!.async('base64')).rejects.toBe(failure);
+        } finally {
+            vi.unstubAllGlobals();
+            if (native) Object.defineProperty(Uint8Array.prototype, 'toBase64', native);
+            else Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+            await reader.close();
+        }
+    });
+
     for (const streamFiles of [false, true]) {
         it(`字符串、二进制、Blob、base64、目录项、中文文件名（streamFiles=${streamFiles}）`, async () => {
             const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255, 128, 7]);

@@ -1,4 +1,4 @@
-import { hasLegacyPicture } from './backupBlobs';
+import { hasLegacyPicture, legacyPictureBytes } from './backupBlobs';
 import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
 import { patchStickerCard } from './desktopPet/stickerCard';
@@ -49,16 +49,30 @@ function restoreMatchedMedia<T extends Message | GalleryImage>(
         tx.onabort = () => reject(failure ?? tx.error ?? new Error(table === 'gallery' ? '相册补图中断' : '消息补图中断'));
         function next() {
             if (index === rows.length) return;
-            const saved = rows[index++];
+            // Pipeline independent key lookups only. Local rows may be much
+            // larger than their missing-media counterparts in this archive.
+            // Never retain a result across callbacks or cross a repeated ID
+            // until all preceding puts are queued in the same transaction.
+            const seen = new Set<string | number>();
+            let bytes = 0, pending = 0;
             try {
-                const request = store.get(saved.id);
-                request.onsuccess = () => {
-                    try {
-                        const patch = patchRow(request.result, saved);
-                        if (patch) store.put(patch);
-                        next();
-                    } catch (error) { failure = error; tx.abort(); }
-                };
+                while (index < rows.length && pending < 4) {
+                    const saved = rows[index];
+                    const size = 2 * approxRecordBytes(saved);
+                    if (pending && (seen.has(saved.id) || bytes + size > 512 * 1024)) break;
+                    index++;
+                    bytes += size;
+                    seen.add(saved.id);
+                    pending++;
+                    const request = store.get(saved.id);
+                    request.onsuccess = () => {
+                        try {
+                            const patch = patchRow(request.result, saved);
+                            if (patch) store.put(patch);
+                            if (--pending === 0) next();
+                        } catch (error) { failure = error; tx.abort(); }
+                    };
+                }
             } catch (error) { failure = error; tx.abort(); }
         }
         next();
@@ -95,27 +109,35 @@ export function isPlainBackupMessage(row: any, textOnly: boolean, spaceFormat = 
 /** Resolve old assets/ references before comparing a message. Bound expanded
  * data URLs by bytes and release their source slots as the archive page drains. */
 export async function* prepareMessageBatches(pages: AsyncIterable<any[]>,
-    prepare?: (rows: any[]) => Promise<void>, legacyOnly = false) {
+    prepare?: (rows: any[]) => Promise<void>, legacyOnly = false,
+    sizeOf?: (path: string) => number | undefined) {
     for await (const page of pages) {
         const legacy = hasLegacyPicture(page);
-        if (legacy && prepare && legacyOnly) {
-            let batch: any[] = [], bytes = 0;
+        if (legacy && legacyOnly && (prepare || sizeOf)) {
+            let batch: any[] = [], bytes = 0, hydrate = false;
             for (let i = 0; i < page.length; i++) {
                 const row = page[i];
                 page[i] = undefined;
-                if (hasLegacyPicture(row)) await prepare([row]);
-                const size = 2 * approxRecordBytes(row);
+                // Group by expanded size before opening ZIP entries. This lets
+                // the image reader deduplicate and pipeline adjacent pictures.
+                const extra = sizeOf ? legacyPictureBytes(row, sizeOf) : 0;
+                if (!sizeOf && hasLegacyPicture(row)) await prepare?.([row]);
+                const size = 2 * approxRecordBytes(row) + extra;
                 if (batch.length && (batch.length >= 512 || bytes + size > PAGE_BYTE_BUDGET)) {
+                    if (hydrate) await prepare?.(batch);
                     yield batch;
-                    batch = []; bytes = 0;
+                    batch = []; bytes = 0; hydrate = false;
                 }
                 batch.push(row);
+                if (extra) hydrate = true;
                 bytes += size;
                 if (bytes >= PAGE_BYTE_BUDGET) {
+                    if (hydrate) await prepare?.(batch);
                     yield batch;
-                    batch = []; bytes = 0;
+                    batch = []; bytes = 0; hydrate = false;
                 }
             }
+            if (hydrate) await prepare?.(batch);
             if (batch.length) yield batch;
             continue;
         }
