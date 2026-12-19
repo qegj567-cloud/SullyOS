@@ -3,7 +3,7 @@ import React from 'react';
 import type { AppConfig, AppID, OSTheme } from '../../types';
 import { Icons } from '../../constants';
 import { isPaperWallpaper, useOS } from '../../context/OSContext';
-import { useBlobRefUrl } from '../../utils/blobRef';
+import { useLauncherImage } from './launcherImages';
 import { getAcnhIcon } from './acnhIcons';
 import { preloadApp, waitForAppClick } from './appPreload';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
@@ -73,11 +73,11 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
   const IconComponent = Icons[app.icon] || Icons.Settings;
   const isCustomApp = customAppIcon !== undefined;
   const packageIconUrl = isCustomApp ? customAppIconSrc(customAppIcon) : undefined;
-  const customIconUrl = useBlobRefUrl(isNook || packageIconUrl ? undefined : customIcon);
+  const { src: customIconUrl, pending } = useLauncherImage(isNook || packageIconUrl ? undefined : customIcon);
   const initial = isCustomApp && !packageIconUrl
     ? <span className="w-full h-full flex items-center justify-center text-[1.5rem] font-bold leading-none">{customAppInitial(app.name)}</span>
     : null;
-  const preserveCustomOutline = !!customIconUrl && appearance.preserveCustomIconOutlines;
+  const preserveCustomOutline = (!!customIconUrl || pending) && appearance.preserveCustomIconOutlines;
   // 动森皮肤下标签用深棕色，其余优先采用宿主皮肤传入的 contentColorOverride，其次沿用主题 contentColor。
   const contentColor = contentColorOverride ?? appearance.contentColor;
 
@@ -155,9 +155,9 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
               src={customIconUrl}
               className={`pointer-events-none w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
               alt={app.name}
-              loading="lazy"
+              loading={customIconUrl.startsWith('blob:') ? 'eager' : 'lazy'}
             />
-        ) : (
+        ) : pending ? null : (
             <div 
                 className={isPaperDesktop
                   ? 'w-[47%] h-[47%] opacity-80'

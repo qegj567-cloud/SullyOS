@@ -116,6 +116,46 @@ function useLocalAssets() {
     });
 }
 
+it.each(['01','02'])('素体 %s 从水手服切到每一套时，衣领、领巾、袖子和袜子与直接穿一致',async body=>{
+    useLocalAssets();
+    const {listQuickVectorLooks,seedQuickVectorProject}=await load('petRuntime');
+    const looks=await listQuickVectorLooks(true,body);
+    const dress=(name:string,base?:unknown)=>seedQuickVectorProject(name,base,{body},looks);
+    const sailor=await dress('晴港水手服');
+    expect(sailor.figure.clothes.collar).toBe('cloth-26');
+    for(const {name} of looks){
+        const direct=await dress(name),switched=await dress(name,sailor);
+        for(const slot of ['collar','bow','sleeve','sock']){
+            expect(switched.figure.clothes[slot],name+' '+slot).toEqual(direct.figure.clothes[slot]);
+        }
+    }
+    const old=structuredClone(sailor);
+    delete old.figure.combinations;
+    old.figure.clothes.bow=['cloth-12','cloth-14'];
+    const casual=await dress('周末慵懒',old);
+    expect(casual.figure.clothes.collar).toBeUndefined();
+    expect(casual.figure.clothes.bow).toBe('cloth-14');
+    expect(casual.figure.clothes.sock).toBeUndefined();
+    expect(old.figure.clothes.collar).toBe('cloth-26');
+    const winter=await dress('晚安睡衣 · 云朵');
+    const kimono=await dress('青竹羽织',winter);
+    expect(kimono.figure.clothes.collar).toBeUndefined();
+    expect(kimono.figure.clothes.shoe).toBe('cloth-93');
+});
+
+it('已收藏的整套切换时只取下随套装穿上的领口，保留手动追加的单件和特殊身体隐藏的袜子',async()=>{
+    const {wearGarments,garmentSnapshot,wearClosetRecord}=await load('personalCloset');
+    const empty={body:'02',clothes:{},edits:{}};
+    const outfit={clothes:{coat:'cloth-25',sleeve:'cloth-27',collar:'cloth-26',bow:'cloth-12',sock:'cloth-19',bottom:'cloth-28'},edits:{},trims:[]};
+    const first=wearGarments(empty,outfit,'outfit').figure;
+    const saved={kind:'outfit',figure:garmentSnapshot(first,first.clothes)};
+    const restored=wearClosetRecord(shapes,empty,saved).figure;
+    const extra=wearGarments(restored,{clothes:{collar:'cloth-10'},edits:{},trims:[]},'item').figure;
+    const changed=wearGarments({...extra,specialBody:'deer'},{clothes:{coat:'cloth-291'},edits:{},trims:[]},'outfit').figure;
+    expect(changed.clothes).toMatchObject({collar:'cloth-10',sock:'cloth-19',bottom:'cloth-28'});
+    expect(changed.clothes.bow).toBeUndefined();
+});
+
 it('试衣间直接复用已载入的衣橱，点选和随机换装都与独立调用一致', async () => {
     useLocalAssets();
     const {listQuickVectorLooks, seedQuickVectorProject, createSullyProject} = await load('petRuntime');

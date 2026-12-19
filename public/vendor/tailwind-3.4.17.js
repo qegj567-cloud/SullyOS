@@ -61,7 +61,45 @@ Check your Browserslist config to be sure that your targets are set up correctly
   https://github.com/postcss/autoprefixer#readme
   https://github.com/browserslist/browserslist#readme
 
-`))}gv.exports=Dr;function Dr(...r){let e;if(r.length===1&&V5(r[0])?(e=r[0],r=void 0):r.length===0||r.length===1&&!r[0]?r=void 0:r.length<=2&&(Array.isArray(r[0])||!r[0])?(e=r[1],r=r[0]):typeof r[r.length-1]=="object"&&(e=r.pop()),e||(e={}),e.browser)throw new Error("Change `browser` option to `overrideBrowserslist` in Autoprefixer");if(e.browserslist)throw new Error("Change `browserslist` option to `overrideBrowserslist` in Autoprefixer");e.overrideBrowserslist?r=e.overrideBrowserslist:e.browsers&&(typeof console!="undefined"&&console.warn&&(of.red?console.warn(of.red(mv.replace(/`[^`]+`/g,n=>of.yellow(n.slice(1,-1))))):console.warn(mv)),r=e.browsers);let t={ignoreUnknownVersions:e.ignoreUnknownVersions,stats:e.stats,env:e.env};function i(n){let s=hv,a=new F5(s.browsers,r,n,t),o=a.selected.join(", ")+JSON.stringify(e);return lf.has(o)||lf.set(o,new j5(s.prefixes,a,e)),lf.get(o)}return{postcssPlugin:"autoprefixer",prepare(n){let s=i({from:n.opts.from,env:e.env});return{OnceExit(a){H5(n,s),e.remove!==!1&&s.processor.remove(a,n),e.add!==!1&&s.processor.add(a,n)}}},info(n){return n=n||{},n.from=n.from||m.cwd(),U5(i(n))},options:e,browsers:r}}Dr.postcss=!0;Dr.data=hv;Dr.defaults=N5.defaults;Dr.info=()=>Dr().info()});var bv={};Ge(bv,{default:()=>W5});var W5,wv=P(()=>{u();W5=[]});var xv={};Ge(xv,{default:()=>G5});var vv,G5,kv=P(()=>{u();Xi();vv=pe(rn()),G5=St(vv.default.theme)});var Av={};Ge(Av,{default:()=>Q5});var Sv,Q5,Cv=P(()=>{u();Xi();Sv=pe(rn()),Q5=St(Sv.default)});u();"use strict";var Y5=vt(_y()),K5=vt($e()),X5=vt(yv()),Z5=vt((wv(),bv)),J5=vt((kv(),xv)),eP=vt((Cv(),Av)),tP=vt((Vs(),_f)),rP=vt((al(),sl)),iP=vt((sa(),sc));function vt(r){return r&&r.__esModule?r:{default:r}}console.warn("cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation");var Ns="tailwind",uf="text/tailwindcss",_v="/template.html",Yt,Ev=!0,Ov=0,ff=new Set,cf,Tv="",Rv=(r=!1)=>({get(e,t){return(!r||t==="config")&&typeof e[t]=="object"&&e[t]!==null?new Proxy(e[t],Rv()):e[t]},set(e,t,i){return e[t]=i,(!r||t==="config")&&pf(!0),!0}});window[Ns]=new Proxy({config:{},defaultTheme:J5.default,defaultConfig:eP.default,colors:tP.default,plugin:rP.default,resolveConfig:iP.default},Rv(!0));function Pv(r){cf.observe(r,{attributes:!0,attributeFilter:["type"],characterData:!0,subtree:!0,childList:!0})}new MutationObserver(async r=>{let e=!1;if(!cf){cf=new MutationObserver(async()=>await pf(!0));for(let t of document.querySelectorAll(`style[type="${uf}"]`))Pv(t)}for(let t of r)for(let i of t.addedNodes)i.nodeType===1&&i.tagName==="STYLE"&&i.getAttribute("type")===uf&&(Pv(i),e=!0);await pf(e)}).observe(document.documentElement,{attributes:!0,attributeFilter:["class"],childList:!0,subtree:!0});
+`))}gv.exports=Dr;function Dr(...r){let e;if(r.length===1&&V5(r[0])?(e=r[0],r=void 0):r.length===0||r.length===1&&!r[0]?r=void 0:r.length<=2&&(Array.isArray(r[0])||!r[0])?(e=r[1],r=r[0]):typeof r[r.length-1]=="object"&&(e=r.pop()),e||(e={}),e.browser)throw new Error("Change `browser` option to `overrideBrowserslist` in Autoprefixer");if(e.browserslist)throw new Error("Change `browserslist` option to `overrideBrowserslist` in Autoprefixer");e.overrideBrowserslist?r=e.overrideBrowserslist:e.browsers&&(typeof console!="undefined"&&console.warn&&(of.red?console.warn(of.red(mv.replace(/`[^`]+`/g,n=>of.yellow(n.slice(1,-1))))):console.warn(mv)),r=e.browsers);let t={ignoreUnknownVersions:e.ignoreUnknownVersions,stats:e.stats,env:e.env};function i(n){let s=hv,a=new F5(s.browsers,r,n,t),o=a.selected.join(", ")+JSON.stringify(e);return lf.has(o)||lf.set(o,new j5(s.prefixes,a,e)),lf.get(o)}return{postcssPlugin:"autoprefixer",prepare(n){let s=i({from:n.opts.from,env:e.env});return{OnceExit(a){H5(n,s),e.remove!==!1&&s.processor.remove(a,n),e.add!==!1&&s.processor.add(a,n)}}},info(n){return n=n||{},n.from=n.from||m.cwd(),U5(i(n))},options:e,browsers:r}}Dr.postcss=!0;Dr.data=hv;Dr.defaults=N5.defaults;Dr.info=()=>Dr().info()});var bv={};Ge(bv,{default:()=>W5});var W5,wv=P(()=>{u();W5=[]});var xv={};Ge(xv,{default:()=>G5});var vv,G5,kv=P(()=>{u();Xi();vv=pe(rn()),G5=St(vv.default.theme)});var Av={};Ge(Av,{default:()=>Q5});var Sv,Q5,Cv=P(()=>{u();Xi();Sv=pe(rn()),Q5=St(Sv.default)});u();"use strict";var Y5=vt(_y()),K5=vt($e()),X5=vt(yv()),Z5=vt((wv(),bv)),J5=vt((kv(),xv)),eP=vt((Cv(),Av)),tP=vt((Vs(),_f)),rP=vt((al(),sl)),iP=vt((sa(),sc));function vt(r){return r&&r.__esModule?r:{default:r}}console.warn("cdn.tailwindcss.com should not be used in production. To use Tailwind CSS in production, install it as a PostCSS plugin or use the Tailwind CLI: https://tailwindcss.com/docs/installation");var Ns="tailwind",uf="text/tailwindcss",_v="/template.html",Yt,Ev=!0,Ov=0,ff=new Set,cf,Tv="",Rv=(r=!1)=>({get(e,t){return(!r||t==="config")&&typeof e[t]=="object"&&e[t]!==null?new Proxy(e[t],Rv()):e[t]},set(e,t,i){return e[t]=i,(!r||t==="config")&&pf(!0),!0}});window[Ns]=new Proxy({config:{},defaultTheme:J5.default,defaultConfig:eP.default,colors:tP.default,plugin:rP.default,resolveConfig:iP.default},Rv(!0));
+// SullyOS patch: the document is large even when a single icon changes.
+// Keep only new tokens between observer callbacks, never references to removed rows.
+const tailwindStyleSelector = `style[type="${uf}"]`;
+const tailwindPendingClasses = new Set();
+let tailwindStyles = [];
+function collectTailwindClasses(element) {
+    for (const token of element.classList) {
+        if (ff.has(token) || tailwindPendingClasses.has(token)) continue;
+        // Explicitly hand-styled surfaces can animate without recompiling the
+        // document. "self" leaves their menus and dialogs eligible for utilities.
+        if (element.hasAttribute("data-tw-static") || element.closest('[data-tw-static=""]')) return;
+        tailwindPendingClasses.add(token);
+    }
+}
+new MutationObserver(records => {
+    if (Ev || tailwindResetQueued) return pf();
+    if ((Yt && !Yt.isConnected) || tailwindStyles.some(style => !style.isConnected || style.type !== uf)) {
+        return pf(true);
+    }
+    for (const record of records) {
+        if (record.type === "attributes" && record.target.isConnected) {
+            if (record.attributeName === "class") collectTailwindClasses(record.target);
+            else if (record.target.matches(tailwindStyleSelector)) return pf(true);
+        }
+        for (const node of record.addedNodes) {
+            if (node.nodeType !== 1 || !node.isConnected) continue;
+            if (node.matches(tailwindStyleSelector)) return pf(true);
+            collectTailwindClasses(node);
+            if (!node.childElementCount) continue;
+            for (const child of node.querySelectorAll(`[class],${tailwindStyleSelector}`)) {
+                if (child.matches(tailwindStyleSelector)) return pf(true);
+                collectTailwindClasses(child);
+            }
+        }
+    }
+    if (tailwindPendingClasses.size) return pf();
+    return tailwindBuildPromise;
+}).observe(document.documentElement, {attributes:true, attributeFilter:["class","type"], childList:true, subtree:true});
 // SullyOS patch: serialize Play CDN builds. Concurrent MutationObserver callbacks
 // otherwise overwrite /template.html before the earlier build reads it, while
 // its classes have already been marked as seen. Keep resets requested mid-build.
@@ -94,7 +132,43 @@ function pf(reset = false) {
     }
     return tailwindBuildPromise;
 }
-async function compileTailwind(r=!1){r&&(Ov++,ff.clear());let e="";for(let i of document.querySelectorAll(`style[type="${uf}"]`))e+=i.textContent;let t=new Set;for(let i of document.querySelectorAll("[class]"))for(let n of i.classList)ff.has(n)||t.add(n);if(document.body&&(Ev||t.size>0||e!==Tv||!Yt||!Yt.isConnected)){for(let n of t)ff.add(n);Ev=!1,Tv=e,self[_v]=Array.from(t).join(" ");let{css:i}=await(0,K5.default)([(0,Y5.default)({...window[Ns].config,_hash:Ov,content:{files:[_v],extract:{html:n=>n.split(" ")}},plugins:[...Z5.default,...Array.isArray(window[Ns].config.plugins)?window[Ns].config.plugins:[]]}),(0,X5.default)({remove:!1})]).process(`@tailwind base;@tailwind components;@tailwind utilities;${e}`);(!Yt||!Yt.isConnected)&&(Yt=document.createElement("style"),document.head.append(Yt)),Yt.textContent=i}}})();
+async function compileTailwind(reset = false) {
+    if (reset) {
+        Ov++;
+        ff.clear();
+        tailwindPendingClasses.clear();
+    }
+    if (!document.body) {
+        Ev = true;
+        return;
+    }
+    if (Ev || reset) {
+        if (!cf) cf = new MutationObserver(() => pf(true));
+        cf.disconnect();
+        tailwindStyles = Array.from(document.querySelectorAll(tailwindStyleSelector));
+        Tv = "";
+        for (const style of tailwindStyles) {
+            cf.observe(style, {characterData:true, subtree:true, childList:true});
+            Tv += style.textContent;
+        }
+        for (const element of document.querySelectorAll("[class]")) collectTailwindClasses(element);
+    } else if (!tailwindPendingClasses.size) {
+        return;
+    }
+    Ev = false;
+    for (const token of tailwindPendingClasses) ff.add(token);
+    self[_v] = Array.from(tailwindPendingClasses).join(" ");
+    tailwindPendingClasses.clear();
+    let{css:i}=await(0,K5.default)([(0,Y5.default)({...window[Ns].config,_hash:Ov,content:{files:[_v],extract:{html:n=>n.split(" ")}},plugins:[...Z5.default,...Array.isArray(window[Ns].config.plugins)?window[Ns].config.plugins:[]]}),(0,X5.default)({remove:!1})]).process(`@tailwind base;@tailwind components;@tailwind utilities;${Tv}`);
+    if (!Yt || !Yt.isConnected) {
+        Yt = document.createElement("style");
+        document.head.append(Yt);
+    }
+    // A new author class need not produce any rule. Keep the existing
+    // CSSOM and avoid invalidating every chat row when the output is identical.
+    if (Yt.textContent !== i) Yt.textContent = i;
+}
+})();
 /*!
  * fill-range <https://github.com/jonschlinkert/fill-range>
  *

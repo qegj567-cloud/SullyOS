@@ -8,7 +8,7 @@ vi.mock('../../public/like520/vector-studio/motions/rig.js',()=>({
         const root=document.createElementNS('http://www.w3.org/2000/svg','svg');
         host.append(root);
         mount(flat,root);
-        return {root,apply,glance,L:{hip:[235,280],head:[110,32,360,190],neck:[235,188],crown:[235,38],chin:[235,190],ground:438,legL:{len2:65}}};
+        return {root,apply,glance,prepareEyes:vi.fn(()=>root.dataset.eyesReady="1"),L:{hip:[235,280],head:[110,32,360,190],neck:[235,188],crown:[235,38],chin:[235,190],ground:438,legL:{len2:65}}};
     },
     reach:vi.fn(),paw:vi.fn(),
 }));
@@ -16,7 +16,7 @@ const load=(name:string)=>import(resolve('public/like520/vector-studio/motions',
 const {singlePlayer}=await load('player');
 const {touch}=await load('poses');
 
-function setup(slot=0){
+function setup(slot=0,staged=false){
     vi.useFakeTimers();
     vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>window.setTimeout(()=>cb(Date.now()),16));
     vi.stubGlobal('cancelAnimationFrame',(id:number)=>window.clearTimeout(id));
@@ -33,6 +33,7 @@ function setup(slot=0){
     });
     const actor=document.createElement('div'),host=document.createElement('span');
     actor.className='pet-at';
+    if(staged){const stage=document.createElement('div');stage.className='pet-stage';stage.append(actor);}
     actor.dataset.index=String(slot);
     actor.dataset.canvas='236';
     const figure=document.createElement('span'),vector=document.createElement('span');
@@ -51,7 +52,7 @@ function setup(slot=0){
         };
     });
     Object.assign(host,{animate});
-    const player=singlePlayer(host,{project:{mouthStyle:'mouth_02'}},{stop:vi.fn(),dispose:vi.fn(),play:vi.fn()});
+    const player=singlePlayer(host,{project:{mouthStyle:'mouth_02',figure:{body:'01'}}},{stop:vi.fn(),dispose:vi.fn(),play:vi.fn()});
     return {player,host,actor,animate,reveal,clip,media,intersect:(visible:boolean)=>intersect(visible),disconnect};
 }
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();vi.clearAllMocks();});
@@ -100,7 +101,7 @@ it('多人错开待机，拎起不改指针位移，换成行走后清除摆动�
         expect(animate.mock.results[0].value.cancel).toHaveBeenCalledOnce();
         apply.mockClear();
         vi.advanceTimersByTime(1000);
-        expect(apply.mock.calls.length).toBeLessThanOrEqual(13);
+        expect(apply.mock.calls.length).toBeGreaterThanOrEqual(60);
         expect(apply.mock.calls.some(([p])=>p.legL[1]!==0)).toBe(true);
         expect(actor.style.transform).toBe('translate3d(14px, 9px, 0)');
         const stride=vi.fn();
@@ -113,17 +114,182 @@ it('多人错开待机，拎起不改指针位移，换成行走后清除摆动�
     }finally{player.dispose();}
 });
 
-it('实际拖动只摆一次全身，保留浏览器摇摆和外层跟手位移',()=>{
-    const {player,actor,animate}=setup();
+it.each(['travel','touch','wave','pet','hideChat'])('%s 在 90Hz 聊天页逐帧更新，收回停止计时',motion=>{
+    const {player,actor}=setup();
+    vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>window.setTimeout(()=>cb(performance.now()),11));
+    if(motion==='hideChat'){actor.dataset.ledge='bottom';actor.dataset.peeking='true';}
+    try{
+        player.play(motion);
+        apply.mockClear();
+        vi.advanceTimersByTime(11*30);
+        expect(apply).toHaveBeenCalledTimes(30);
+    }finally{player.dispose();}
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it('只有转头期间逐帧更新头部，遮挡或离场时取消尚未绘制的帧',()=>{
+    const {player,intersect}=setup();
+    try{
+        player.play('idle');
+        vi.advanceTimersByTime(1410);
+        glance.mockClear();
+        vi.advanceTimersByTime(160);
+        expect(glance).toHaveBeenCalledTimes(10);
+        intersect(false);
+        vi.advanceTimersByTime(160);
+        expect(glance).toHaveBeenCalledTimes(10);
+        expect(vi.getTimerCount()).toBe(0);
+        intersect(true);
+        expect(vi.getTimerCount()).toBe(1);
+    }finally{player.dispose();}
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it('实际拖动只合成整个桌宠，手脚按同一时钟摆动，不重写指针位移',()=>{
+    const {player,actor,animate,media,intersect}=setup();
     try{
         actor.classList.add('dragging');
         actor.style.transform='translate3d(15px, 2px, 0)';
         expect(player.play('lift')).toBe(true);
         vi.advanceTimersByTime(1000);
-        expect(apply).toHaveBeenCalledOnce();
-        expect(animate.mock.results[0].value.play).toHaveBeenCalledOnce();
-        expect(vi.getTimerCount()).toBe(0);
+        expect(animate).toHaveBeenCalledOnce();
+        expect(apply.mock.calls.length).toBeGreaterThanOrEqual(60);
+        expect(apply.mock.calls.some(([p])=>p.legL[1]!==0)).toBe(true);
+        expect(apply.mock.calls.every(([p])=>!p.root)).toBe(true);
         expect(actor.style.transform).toBe('translate3d(15px, 2px, 0)');
+        intersect(false);
+        expect(vi.getTimerCount()).toBe(0);
+        intersect(true);
+        expect(vi.getTimerCount()).toBe(1);
+        media.matches=true;
+        media.dispatchEvent(new Event('change'));
+        expect(apply.mock.calls.at(-1)![0].armL).toEqual(apply.mock.calls[0][0].armL);
+        expect(vi.getTimerCount()).toBe(0);
+    }finally{player.dispose();}
+});
+
+it.each([true,false])('拎起、松手、下蹲、回正连续衔接，应用内舞台 %s',staged=>{
+    const {player,actor}=setup(0,staged);
+    const start=Date.now();
+    vi.spyOn(performance,'now').mockImplementation(()=>Date.now()-start);
+    vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>window.setTimeout(()=>cb(performance.now()),16));
+    const latest=()=>apply.mock.calls.at(-1)![0];
+    try{
+        player.play('idle');
+        actor.classList.add('dragging');
+        player.play('lift');
+        expect(latest().armL).toEqual([0,0]);
+        expect(latest().legL).toEqual([0,0,1,1]);
+        vi.advanceTimersByTime(256);
+        const held=latest();
+        actor.classList.remove('dragging');
+        player.play('release');
+        const catchFrame=latest();
+        for(const key of ['armL','armR','legL','legR','head','eyes'])expect(catchFrame[key]).toEqual(held[key]);
+        expect(held.pawLift).toBe(1);
+        expect(catchFrame.pawLift).toBe(held.pawLift);
+        expect(catchFrame.grip).toBe(held.grip);
+        for(let i=0;i<14;i++){
+            const previous=latest();
+            vi.advanceTimersByTime(16);
+            expect(latest().root.y).toBe(0);
+            expect(previous.pawLift-latest().pawLift).toBeGreaterThan(0);
+            expect(previous.pawLift-latest().pawLift).toBeLessThan(.08);
+        }
+        expect(latest().pawLift).toBeGreaterThan(0);
+        vi.advanceTimersByTime(80);
+        expect(latest().legL[2]).toBeCloseTo(.83);
+        vi.advanceTimersByTime(560);
+        expect(latest().pawLift).toBe(0);
+        expect(latest().armL).toEqual([0,0]);
+        expect(latest().legR).toEqual([0,expect.closeTo(0),1,1]);
+        expect(latest().mouth).toBe('mouth_02');
+        expect(latest().restMouth).toBe(true);
+        vi.advanceTimersByTime(192);
+        expect(actor.querySelector('[data-motion]')?.getAttribute('data-motion')).toBe('idle');
+    }finally{player.dispose();}
+});
+
+it.each([0,32,80,112,400])('拎起 %d 毫秒就松手，从当前高度落手，不补抬手',heldMs=>{
+    const {player,actor}=setup();
+    const start=Date.now();
+    vi.spyOn(performance,'now').mockImplementation(()=>Date.now()-start);
+    vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>window.setTimeout(()=>cb(performance.now()),16));
+    const latest=()=>apply.mock.calls.at(-1)![0];
+    try{
+        player.play('idle');
+        actor.classList.add('dragging');
+        player.play('lift');
+        vi.advanceTimersByTime(heldMs);
+        const held=latest().pawLift;
+        if(!heldMs)expect(held).toBe(0);
+        else if(heldMs<110)expect(held).toBeGreaterThan(0);
+        else expect(held).toBe(1);
+        actor.classList.remove('dragging');
+        player.play('release');
+        expect(latest().pawLift).toBe(held);
+        for(let i=0;i<20;i++){
+            const previous=latest().pawLift;
+            vi.advanceTimersByTime(16);
+            expect(latest().pawLift).toBeLessThanOrEqual(previous);
+        }
+        expect(latest().pawLift).toBe(0);
+    }finally{player.dispose();}
+});
+
+it('落地跳过拥挤帧但不放慢，隐藏期间暂停，不影响其他动作的步长',()=>{
+    const {player,actor}=setup();
+    let now=0,hidden=false;
+    vi.spyOn(performance,'now').mockImplementation(()=>now);
+    vi.spyOn(document,'hidden','get').mockImplementation(()=>hidden);
+    const jobs=new Map<number,FrameRequestCallback>();
+    let id=0;
+    vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>{jobs.set(++id,cb);return id;});
+    vi.stubGlobal('cancelAnimationFrame',(id:number)=>jobs.delete(id));
+    const advance=(dt:number)=>{
+        now+=dt;
+        for(const [id,cb] of [...jobs]){
+            jobs.delete(id);cb(now);
+        }
+    };
+    try{
+        actor.classList.add('dragging');
+        player.play('lift');
+        actor.classList.remove('dragging');
+        const done=vi.fn();
+        player.play('release',1,undefined,done);
+        advance(300);
+        expect(apply.mock.calls.at(-1)![0].legL[2]).toBeCloseTo(.83);
+        hidden=true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        advance(2000);
+        hidden=false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        advance(700);
+        expect(done).not.toHaveBeenCalled();
+        advance(30);
+        expect(done).toHaveBeenCalledOnce();
+        player.play('wave',1,undefined,done);
+        advance(2500);
+        expect(done).toHaveBeenCalledOnce();
+    }finally{player.dispose();}
+});
+
+it('从身体拎起时用指尖位置做摇摆支点，落地首帧沿用该支点',()=>{
+    const {player,actor,host}=setup();
+    try{
+        actor.classList.add('dragging');
+        actor.dataset.petGrip='118,354';
+        player.play('lift');
+        expect(host.style.transformOrigin).toBe('25% 75%');
+        vi.advanceTimersByTime(262);
+        actor.classList.remove('dragging');
+        delete actor.dataset.petGrip;
+        player.play('release');
+        const {root}=apply.mock.calls.at(-1)![0];
+        expect(root.rot).toBeCloseTo(7,1);
+        expect(root.pivot).toEqual([118,354]);
+        expect(host.style.transformOrigin).toBe('');
     }finally{player.dispose();}
 });
 
@@ -160,6 +326,7 @@ it.each(['bottom','left','right'])('%s 探头途中拎起沿用最后一帧的�
         actor.dataset.peeking='true';
         player.play(bottom?'hideChat':'peek',side==='right'?-1:1);
         const initial=apply.mock.calls.at(-1)![0];
+        if(!bottom)expect(initial.screenEdge.tilt).toBe(side==='right'?-12:12);
         vi.advanceTimersByTime(1120);
         const last=apply.mock.calls.at(-1)![0];
         expect(bottom?last.y:last.x).not.toBe(bottom?initial.y:initial.x);
@@ -176,6 +343,33 @@ it.each(['bottom','left','right'])('%s 探头途中拎起沿用最后一帧的�
         player.play('idle');
         expect(reveal.mock.results[0].value.cancel).toHaveBeenCalledOnce();
         if(bottom)expect(clip.mock.results[0].value.cancel).toHaveBeenCalledOnce();
+    }finally{player.dispose();}
+});
+
+it('停靠后轻点只探头一轮，停稳后不再画也不切换骨架',()=>{
+    const {player,actor,host,media}=setup();
+    actor.dataset.ledge='bottom';
+    actor.dataset.peeking='true';
+    try{
+        for(let i=0;i<2;i++){
+            apply.mockClear();
+            player.play('hideChat');
+            const first=apply.mock.calls[0][0];
+            vi.advanceTimersByTime(3300);
+            expect(apply.mock.calls.some(([p])=>p.y<first.y)).toBe(true);
+            expect(apply.mock.calls.at(-1)![0]).toEqual(first);
+            expect(first.head).toBe(0);
+            expect(first.eyes).toBe('open');
+            expect(first.hands[0][0]).toBeGreaterThan(50);
+            expect(first.hands[1][0]).toBeLessThan(-50);
+            expect(vi.getTimerCount()).toBe(0);
+        }
+        expect(mount.mock.calls.map(([flat])=>flat)).toEqual([true]);
+        expect(host.querySelector('[data-motion="hideChat"]')).toBeTruthy();
+        media.matches=true;
+        player.play('hideChat');
+        vi.advanceTimersByTime(3000);
+        expect(vi.getTimerCount()).toBe(0);
     }finally{player.dispose();}
 });
 
@@ -204,7 +398,72 @@ it('底栏休息时直接拎起也能衔接，减少动态效果和销毁都会�
     expect(vi.getTimerCount()).toBe(0);
 });
 
-it('仅在轻点后利用空闲时间预备首次拎起，预备期间保留探头画面，快速放下仍接着露出',()=>{
+it('从底栏拎起保留两个已布局的骨架，只允许当前画面提供位置和命中信息',()=>{
+    const {player,actor,host}=setup(0,true);
+    const request=vi.fn((_callback:IdleRequestCallback)=>1);
+    vi.stubGlobal('requestIdleCallback',request);
+    vi.stubGlobal('cancelIdleCallback',vi.fn());
+    try{
+        actor.dataset.ledge='bottom';
+        player.play('hideChat');
+        const rail=mount.mock.calls[0][1];
+        player.prepareDrag();
+        request.mock.calls[0][0]({didTimeout:false,timeRemaining:()=>30});
+        const floor=mount.mock.calls[1][1];
+        expect(rail.dataset.eyesReady).toBe("1");
+        expect(floor.dataset.eyesReady).toBe("1");
+        expect(floor.style.opacity).toBe('0');
+        expect(host.children).toHaveLength(2);
+        expect(host.querySelector('svg[data-puppet]')).toBe(rail);
+        const replace=vi.spyOn(host,'replaceChildren');
+        for(let i=0;i<2;i++){
+            actor.dataset.ledge='bottom';
+            player.play('hideChat');
+            expect(host.querySelectorAll('svg[data-puppet]')).toHaveLength(1);
+            expect(host.querySelector('svg[data-ground]')).toBe(rail);
+            expect(host.querySelector('svg[data-ledge]')).toBe(rail);
+            expect(rail.style.opacity).toBe('');
+            expect(floor?.getAttribute('data-motion')).toBeNull();
+            delete actor.dataset.ledge;
+            player.play('idle');
+            expect(host.querySelector('svg[data-ground]')).toBe(floor);
+            expect(host.querySelector('svg[data-ledge]')).toBeNull();
+            expect(rail.style.opacity).toBe('0');
+        }
+        expect(replace).not.toHaveBeenCalled();
+        expect(mount).toHaveBeenCalledTimes(2);
+    }finally{player.dispose();}
+    expect(host.childElementCount).toBe(0);
+});
+
+it('聊天里先在空闲时准备拖动，首拖复用骨架，晚到的回调不会替换正在拖动的小人',()=>{
+    const {player,actor,host}=setup();
+    const request=vi.fn((_callback:IdleRequestCallback)=>7);
+    const cancel=vi.fn();
+    vi.stubGlobal('requestIdleCallback',request);
+    vi.stubGlobal('cancelIdleCallback',cancel);
+    try{
+        actor.dataset.ledge='bottom';
+        player.play('hideChat');
+        const resting=host.firstElementChild;
+        const cleanup=player.prepareDrag();
+        request.mock.calls[0][0]({didTimeout:false,timeRemaining:()=>3});
+        expect(mount).toHaveBeenCalledTimes(1);
+        request.mock.calls[1][0]({didTimeout:false,timeRemaining:()=>30});
+        expect(mount.mock.calls.map(([flat])=>flat)).toEqual([true,false]);
+        expect(host.firstElementChild).toBe(resting);
+        cleanup();
+        expect(cancel).toHaveBeenCalledWith(7);
+        delete actor.dataset.ledge;
+        actor.classList.add('dragging');
+        player.play('lift');
+        request.mock.calls[1][0]({didTimeout:false,timeRemaining:()=>30});
+        expect(host.firstElementChild).toBe(mount.mock.calls[1][1]);
+        expect(mount).toHaveBeenCalledTimes(2);
+    }finally{player.dispose();}
+});
+
+it('轻点后利用空闲时间预备首次拎起，预备期间保留探头画面，快速放下仍接着露出',()=>{
     const {player,actor,host,reveal}=setup();
     const request=vi.fn((_callback:IdleRequestCallback)=>1);
     const cancel=vi.fn();

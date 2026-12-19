@@ -7,12 +7,14 @@ import {reactions} from './stickerCatalog';
 // falls through to the hand-drawn sheet, which includes entire alternate faces.
 const copies: string[] = [];
 const layers = vi.hoisted((): string[] => []);
+const wardrobe = vi.hoisted(() => ({wearingSleepCap:false}));
 vi.mock('./runtime', () => ({
   loadPetRuntime: async () => ({
     stickerLayers: async (project:{version?:number;eyesOverHair?:boolean;selected?:Record<string,string|null>}) => ({
       eyesOverHair:project.version!==17 && project.eyesOverHair!==false,
       browsOverHair:(project.version ?? 19)>=19 && project.eyesOverHair!==false,
-      sources:{skin:'skin', eyes:'eyes', brows:'brows', faceWear:'faceWear',
+      wearingSleepCap:wardrobe.wearingSleepCap,
+      sources:{skin:'skin', eyes:'eyes', brows:'brows', faceWear:'faceWear', hat:'ownHat',
         ...(project.selected?.earhair!==null && {earhair:'earhair'}),
         ...(project.selected?.fronthair!==null && {fronthair:'fronthair'})},
     }),
@@ -26,6 +28,7 @@ vi.mock('./drawParts', () => ({
 }));
 
 beforeEach(() => {
+  wardrobe.wearingSleepCap=false;
   vi.stubGlobal('Image', class {
     src = '';
     async decode() {this.src = await resolveObjectURL(this.src)!.text();}
@@ -70,6 +73,21 @@ function trace(draw: Awaited<ReturnType<typeof prepareReactions>>, index: number
   draw(index, scene.start / scene.frames);
   return layers.slice();
 }
+
+it.each([false,true])('戴睡帽时只跳过晚安动作附加的三片帽子，保留自带头饰和其他道具（专属表情 %s）',async sully=>{
+  const signal=new AbortController().signal;
+  const normal=await prepareReactions({},sully,signal);
+  wardrobe.wearingSleepCap=true;
+  const worn=await prepareReactions({},sully,signal);
+  const cap=['67','68','69'];
+  for(const [i,scene] of reactions.entries()){
+    const before=trace(normal,i);
+    if(scene.pose==='reaction-night'){
+      expect(before).toEqual(expect.arrayContaining([...cap,'ownHat','71','72','73']));
+      expect(trace(worn,i)).toEqual(before.filter(key=>!cap.includes(key)));
+    }else expect(trace(worn,i),scene.name).toEqual(before);
+  }
+});
 
 it('隐藏五官覆盖所有动作的原眼、手绘表情、腮红和泪滴，保留面具、手和道具', async () => {
   const signal = new AbortController().signal;

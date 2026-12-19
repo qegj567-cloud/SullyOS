@@ -1,14 +1,14 @@
-import {useRef, type TouchEvent} from 'react';
+import {useRef, type RefObject, type TouchEvent} from 'react';
 
 /** Only arm on a new gesture that starts at the end of this conversation. */
-export function useChatTailProfileGesture(characterId: string | undefined, enabled: boolean, open: () => void) {
+export function useChatTailProfileGesture(characterId: string | undefined, enabled: boolean, open: () => void, inputFocused?: RefObject<boolean>) {
     const start = useRef<{id: number; characterId: string; x: number; y: number; peak: number} | null>(null);
     const atEnd = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop <= 3;
     return {
         onTouchStartCapture(event: TouchEvent<HTMLDivElement>) {
             start.current = null;
             const el = event.currentTarget, target = event.target;
-            if (!enabled || !characterId || event.touches.length !== 1 || !atEnd(el) || !(target instanceof Element)) return;
+            if (!enabled || inputFocused?.current || !characterId || event.touches.length !== 1 || !atEnd(el) || !(target instanceof Element)) return;
             if (target.closest('button,a,input,textarea,select,summary,[role="button"],[contenteditable="true"]')) return;
             for (let node: Element | null = target; node && node !== el; node = node.parentElement) {
                 if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
@@ -33,7 +33,7 @@ export function useChatTailProfileGesture(characterId: string | undefined, enabl
         onTouchEndCapture(event: TouchEvent<HTMLDivElement>) {
             const origin = start.current;
             start.current = null;
-            if (!origin || !enabled || origin.characterId !== characterId || event.touches.length || !atEnd(event.currentTarget)) return;
+            if (!origin || !enabled || inputFocused?.current || origin.characterId !== characterId || event.touches.length || !atEnd(event.currentTarget)) return;
             const touch = event.changedTouches[0];
             if (!touch || touch.identifier !== origin.id) return;
             const dy = origin.y - touch.clientY;

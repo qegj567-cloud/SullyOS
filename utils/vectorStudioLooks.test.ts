@@ -214,6 +214,83 @@ describe('Chibi Vector Studio: curated full looks, category combinations, 灵感
     }
   });
 
+  it.each(['01', '02'])('青竹羽织在素体 %s 上配深木底蓝黑绳木屐，旧款配色和特殊身体的鞋子不变', async body => {
+    const {figureParts, readFigure} = await studioModule('figure.js');
+    const {expandLook, lookPalette} = await studioModule('wardrobeLooks.js');
+    const {wearGarments} = await studioModule('personalCloset.js');
+    const template = figureShapes.clothes.find((g: any) => g.id === 'cloth-93');
+    const look = expandLook(figureShapes, authoredEntries.find((l: any) => l.name === '青竹羽织')).figure;
+    const state = wearGarments(readFigure({body}), look, 'outfit').figure;
+    const parts = figureParts(figureShapes, state);
+    expect(state.clothes.shoe).toBe(template.id);
+    const dyed = lookPalette(look, parts, 'cloth-279').apply(state, '#25334f');
+    for (const part of template.parts) {
+      const key = template.id + ':' + part.key;
+      expect(state.edits[key]).toMatchObject({color:'#513729', regionColors:{'tone-1':'#17223b'}});
+      expect(dyed.edits[key].regionColors['tone-1']).not.toBe(dyed.edits[key].color);
+      expect(part.regions[0].defaultColor).toBe('#7a2433');
+    }
+    expect(readFigure(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    for (const specialBody of ['deer','snake']) {
+      const current = readFigure({body,specialBody,clothes:{shoe:'cloth-22'}});
+      const special = wearGarments(current, look, 'outfit').figure;
+      expect(special.clothes.shoe).toBe('cloth-22');
+      expect(figureParts(figureShapes,special).some((p: any) => p.slot === 'shoe')).toBe(false);
+    }
+  });
+
+  it.each(['#25334f', '#f7a8c4', '#eb5b8d'])('白色睡衣选 %s 后保留褶影、配色辅料、绒边和分区', async tone => {
+    const { figureParts, garmentPalette, readFigure, regionColor } = await studioModule('figure.js');
+    const { expandLook, lookPalette } = await studioModule('wardrobeLooks.js');
+    const { wearGarments } = await studioModule('personalCloset.js');
+    const brightness = (color: string) => {
+      const [r, g, b] = color.slice(1).match(/../g)!.map(hex => parseInt(hex, 16));
+      return .299 * r + .587 * g + .114 * b;
+    };
+    for (const body of ['01', '02']) {
+      for (const [name, lead] of [['莓糖', 'cloth-285'], ['云朵', 'cloth-291']]) {
+        const entry = authoredEntries.find((o: any) => o.name === '晚安睡衣 · ' + name);
+        const look = expandLook(figureShapes, entry).figure;
+        const state = wearGarments(readFigure({ body }), look, 'outfit').figure;
+        const parts = figureParts(figureShapes, state);
+        const { main, apply } = lookPalette(look, parts, lead);
+        const dyed = apply(state, tone);
+        const single = garmentPalette(main, tone);
+        expect(single.color).toBe(tone);
+        expect(dyed.edits[main.id].color).toBe(tone);
+        for (const region of main.regions) {
+          expect(regionColor(main, region, single)).toBe(regionColor(main, region, dyed.edits[main.id]));
+        }
+        const white = dyed.edits[name === '云朵' ? 'cloth-289:left' : 'cloth-284:whole'];
+        expect(white.color).not.toBe('#ffffff');
+        expect(brightness(white.color) - brightness(white.regionColors.shadow)).toBeGreaterThan(5);
+        const pastel = dyed.edits[name === '云朵' ? 'cloth-295:whole' : 'cloth-285:left'];
+        expect(pastel.color).not.toBe('#feeff7');
+        expect(Math.abs(brightness(pastel.color) - brightness(white.color))).toBeGreaterThan(16);
+        if (tone === '#25334f') {
+          for (const color of [white.color, pastel.color]) {
+            expect(parseInt(color.slice(5), 16) - parseInt(color.slice(1, 3), 16)).toBeGreaterThan(30);
+          }
+        }
+        const slipper = parts.find((p: any) => p.slot === 'shoe');
+        const fluff = slipper.regions.find((r: any) => r.key === 'fluff');
+        expect(regionColor(slipper, fluff, dyed.edits[slipper.id])).toBe('#ffffff');
+        expect(apply(dyed, tone)).toBe(dyed);
+        expect(readFigure(JSON.parse(JSON.stringify(dyed)))).toEqual(dyed);
+      }
+    }
+  });
+
+  it('交襟礼服的金色滚边随整件换色并能从作品还原', async () => {
+    const { figureParts, garmentPalette, readFigure } = await studioModule('figure.js');
+    const state = readFigure({ body: '01', clothes: { coat: 'cloth-254' } });
+    const coat = figureParts(figureShapes, state).find((p: any) => p.slot === 'coat');
+    state.edits[coat.id] = garmentPalette(coat, '#f7a8c4');
+    const gold = state.edits[coat.id].regionColors.lapelGold;
+    expect(gold).toMatch(/^#[a-f0-9]{6}$/);
+    expect(readFigure(JSON.parse(JSON.stringify(state))).edits[coat.id].regionColors.lapelGold).toBe(gold);
+  });
+
   it('晴港水手服换色保留袖口和两道袜纹的配色关系，不影响旧配饰、轮廓、贴图和衣柜往返', async () => {
     const { changeFigure, figureParts, readFigure } = await studioModule('figure.js');
     const { lookPalette } = await studioModule('wardrobeLooks.js');

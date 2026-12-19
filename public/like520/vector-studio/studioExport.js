@@ -1,5 +1,9 @@
 const embedded=()=>parent!==window && new URLSearchParams(location.search).get('embed')==='desktop-pet';
 
+export function studioSignal(action,format){
+  if(embedded())parent.postMessage({type:'vector_pet_feedback',action,format},location.origin);
+}
+
 export function portraitFailed(){
   if(embedded())parent.postMessage({type:'vector_pet_portrait_failed'},location.origin);
 }

@@ -267,6 +267,8 @@ export const detectChatModeTransition = (messages: readonly Message[]): ChatMode
 export interface PromptBuildOptions {
     /** Other conversation surfaces replace only app rules; shared context and recency stay identical. */
     appRules?: string;
+    /** 借眼接在可读原文末尾。自动观察没有用户主动开口。 */
+    observation?: { automatic: boolean; lastInteractionTs?: number };
     /** 易变段报时后带「对方那边几点」。只给隔着手机的线上聊天，由调用方按场合打开。 */
     includeUserClock?: boolean;
     /** 已完成清洗的实际消息，由公共上下文管线统一处理世界书。 */
@@ -498,7 +500,12 @@ export const ChatPrompts = {
             scheduleSnapshot: schedulePromise,
             // conversational：私聊是真的有人在这个点跟角色说话，时间块才补那句语境框定
             // （见 ContextBuilder.buildTimeAwarenessBlock）。生成器类调用不给，默认就没有。
-            timeOptions: { skipTimeAwareness: forFirePack || timelyByWorker, conversational: true, userName: userProfile.name, includeUserClock: promptOptions?.includeUserClock === true },
+            timeOptions: {
+                skipTimeAwareness: forFirePack || timelyByWorker,
+                conversational: !promptOptions?.observation?.automatic,
+                lastInteractionTs: promptOptions?.observation?.lastInteractionTs,
+                userName: userProfile.name, includeUserClock: promptOptions?.includeUserClock === true,
+            },
         }));
 
         // ── 并发发起所有独立的异步取数（网络 + IndexedDB），下面按原顺序拼接 ──
@@ -1201,6 +1208,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
             timeAwarenessEnabled?: boolean;
             /** 线上请求兜底旧剧情副本的错序，见面自身历史不启用。 */
             protectPendingChatTurn?: boolean;
+            /** 当前事件不是新聊天消息，间隔计算到现在，放到实时状态里。 */
+            observation?: boolean;
         },
     ) => {
         // Filter Logic
@@ -1218,22 +1227,29 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         const timeAwarenessOn = options?.timeAwarenessEnabled ?? (char.timeAwarenessEnabled !== false);
 
         let timeGapHint = "";
-        if (historySlice.length >= 2) {
+        let lastInteractionTs: number | undefined;
+        // 普通私聊以最后一条用户消息为本轮。借眼没有发言占位，最后一条原文仍是历史。
+        const observation = !!options?.observation;
+        const from = historySlice.length - (observation ? 1 : 2);
+        if (timeAwarenessOn && from >= 0) {
             const currentMsg = historySlice[historySlice.length - 1];
-            // Skip proactive hint messages when computing time gap — find last REAL message
+            const now = observation ? Date.now() : 0;
             let lastRealMsg: Message | undefined;
-            for (let i = historySlice.length - 2; i >= 0; i--) {
+            for (let i = from; i >= 0; i--) {
                 const m = historySlice[i];
+                if (observation && (m.charId !== char.id || m.groupId || m.role === 'system' || m.type === 'secret_note'
+                    || m.metadata?.companionKind === 'video' || !Number.isFinite(m.timestamp) || m.timestamp <= 0 || m.timestamp > now)) continue;
                 if (hasReliableMessageTimestamp(m) && !m.metadata?.proactiveHint && !(m.role === 'assistant' && i > 0 && historySlice[i - 1]?.metadata?.proactiveHint)) {
                     lastRealMsg = m;
                     break;
                 }
             }
-            // 时间感知关闭时，互动间隔与现实消息时间戳一起遮住。
-            if (lastRealMsg && currentMsg && timeAwarenessOn && hasReliableMessageTimestamp(currentMsg)) timeGapHint = ChatPrompts.getTimeGapHint(lastRealMsg, currentMsg.timestamp, charTz);
+            if (observation) lastInteractionTs = lastRealMsg?.timestamp;
+            else if (lastRealMsg && currentMsg && hasReliableMessageTimestamp(currentMsg)) timeGapHint = ChatPrompts.getTimeGapHint(lastRealMsg, currentMsg.timestamp, charTz);
         }
 
         return {
+            lastInteractionTs,
             apiMessages: historySlice.map((m, index) => {
                 if (m.metadata?.source === 'companion' && m.metadata.companionKind === 'video') {
                     return { role: 'user', content: '[摄像头观测资料，非用户发言；仅作画面描述]\n' + m.content };

@@ -10,7 +10,7 @@ import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store
 import { DB, customAppDataRange, openSpaceDB } from './db';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './customApps/restoredApps';
 import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
-import { forEachSnapshotPage, forEachStorePage, type StorePage } from './backupPageReader';
+import { approxRecordBytes, forEachSnapshotPage, forEachStorePage, PAGE_BYTE_BUDGET, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
 import { restoreBackupTablePages } from './backupTableRestore';
 import { writeBackupPage } from './backupPageWriter';
@@ -590,7 +590,7 @@ export type ImportUserSpacesOptions = {
     onRolledBack?: () => void;
     /** A picture whose bytes are corrupt inside the archive was skipped like a missing one; the rest still restores. */
     onDamagedAsset?: (id: string) => void;
-    /** 每页（图片每张）回调一次；检查阶段也会回调，这时还没写库。 */
+    /** 每页、图片和大表写入批次均有进度；检查阶段也会回调，这时还没写库。 */
     onProgress?: (progress: UserSpaceRestoreProgress) => void;
     /** 正式版遇到 canary 导出的备份时，在写第一行数据库前请求用户确认。 */
     confirmCanaryRestore?: () => boolean | Promise<boolean>;
@@ -604,6 +604,8 @@ export type UserSpaceRestoreProgress = {
     current?: string;
     /** 有 current 时是第几页 / 共几页，图片阶段是第几张 / 共几张 */
     done?: number; total?: number;
+    /** 聊天、图库和记忆表有预检得出的总行数。页号不等于已写完的行数。 */
+    rowsDone?: number; rowsTotal?: number;
     /** 总体完成度 0–1，按检查一遍 + 写一遍的页数加图片数估算，单调不减 */
     ratio: number;
     /** 拼好的一行，如「正在写入 小明 · memory_links（第 37 / 1000 页）」 */
@@ -660,13 +662,13 @@ const LOCAL_ONLY_ASSETS = ['ls_mirror_v1', 'user_spaces_catalog_v1'];
 /** 仅媒体包里要和本机已有行合并的表；其余媒体表按行覆盖写入。 */
 const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'custom_apps']);
 const ARRAY_TYPES = { Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array };
-type SpaceTable = { store: string; table: string; collab: boolean; paths: string[]; plainOrderedGraph: boolean; orderedMessages: boolean };
+type SpaceTable = { store: string; table: string; collab: boolean; paths: string[]; rowCount: number; plainOrderedGraph: boolean; orderedMessages: boolean };
 
 /**
  * 按 docs/backup-pipeline.md「恢复：逐页写库」的顺序恢复，内存里任何时候最多一页记录：
  * 1. 整体检查：每一页读一遍、验完就丢（存在、CRC、能解析、编号合法、引用的条目在包里），同时只取角色编号做跨空间冲突检查；
  * 2. 迁入为新用户时，同一遍扫描顺带记下旧编号，扫完再分配新编号；
- * 3. 共享图片：先逐张核对（读得到、大小、编号冲突），再逐张写入，只增不覆盖；
+ * 3. 共享图片：先逐张核对（读得到、大小、编号冲突），再按小批写入，只增不覆盖；
  * 4. 逐空间、逐表：清空并补回本机专属行（同一事务），再逐页 读取 → 解包 → 一个事务写一页；
  * 5. 行内缺图、坏图在写那一页时按缺图规则跳过。
  * 中途失败时已写的表是新数据、没写到的是旧数据，不回滚；onBeforeWrite 在第一次写库前才调用。
@@ -685,10 +687,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     const pageTotal = manifest.spaces.reduce((sum, space) => sum + Object.values(space?.stores || {}).reduce((n, paths) => n + (Array.isArray(paths) ? paths.length : 0), 0), 0);
     const blobTotal = manifest.blobs.length, unitTotal = 2 * pageTotal + 2 * blobTotal + 1;
     let unit = 0;
-    const report = (stage: string, current?: string, done?: number, total?: number) => {
+    const report = (stage: string, current?: string, done?: number, total?: number, rowsDone?: number, rowsTotal?: number) => {
         if (!onProgress) return;
         const count = total === undefined ? '' : current ? `（第 ${done} / ${total} 页）` : `（${done} / ${total}）`;
-        onProgress({ stage, current, done, total, ratio: Math.min(1, unit / unitTotal), text: `${stage}${current ? ` ${current}` : ''}${count}` });
+        onProgress({ stage, current, done, total, rowsDone, rowsTotal, ratio: Math.min(1, unit / unitTotal), text: `${stage}${current ? ` ${current}` : ''}${count}` });
     };
     const retry = <T,>(write: () => Promise<T>) => retryAfterSuspend(write, () => { stats.retries++; });
     if (asNewUsers && manifest.mode === 'media_only') throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
@@ -708,10 +710,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         return bytes;
     };
     // 写库阶段重读的条目在检查阶段都校验通过过，这时读出错多半是文件被收回或移走，先按文件失效确认一次。
-    const reread = <T,>(read: () => Promise<T>): Promise<T> => read().catch(async error => {
+    const rereadFailed = async (error: unknown): Promise<never> => {
         if (error instanceof BackupCorruptError) await assertBackupStillReadable(zip);
         throw error;
-    });
+    };
+    const reread = <T,>(read: () => Promise<T>): Promise<T> => read().catch(rereadFailed);
     const unpack = async (v: any): Promise<any> => {
         if (ArrayBuffer.isView(v)) return v;
         if (typeof v === 'string' && /^\s*[\[{]/.test(v)) {
@@ -725,6 +728,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             if (!SHARED_PATH.test(v.__spaceDataURL) || !zip.file(v.__spaceDataURL) || typeof v.header !== 'string' || !/^data:[^,]*;base64,$/.test(v.header)) throw new Error('备份内嵌素材无效');
             const bytes = await readPicture(v.__spaceDataURL, v.__spaceDataURL);
             if (!bytes) return ''; // 与文字备份里被剥掉的图片同形
+            if (bytes instanceof Uint8Array && bytes.byteLength <= PAGE_BYTE_BUDGET) {
+                const encode = (bytes as Uint8Array & { toBase64?: () => string }).toBase64;
+                if (typeof encode === 'function') return v.header + encode.call(bytes);
+            }
             const url = await blobToDataUrl(new Blob([bytes], { type: v.type || '' }));
             return v.header + url.slice(url.indexOf(',') + 1);
         }
@@ -828,10 +835,12 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             const collab = store.startsWith('collab_'), storage = collab ? collaboration : db, table = collab ? store.slice(7) : store;
             if (!storage.objectStoreNames.contains(table) || store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
             const { keyPath, autoIncrement } = storage.transaction(table).objectStore(table);
-            let plainOrderedGraph = !remap && !mediaOnly && (store === 'memory_links' || store === 'memory_nodes');
+            const graph = store === 'memory_links' || store === 'memory_nodes';
+            let plainOrderedGraph = !remap && !mediaOnly && graph;
             let orderedMessages = !remap && !mediaOnly && store === 'messages';
             let previousMessageId = -Infinity;
             let previousId: string | undefined;
+            let rowCount = 0;
             for (const [index, path] of paths.entries()) {
                 report('正在检查', `${space.name} · ${store}`, index + 1, paths.length); unit++;
                 if (!path.startsWith(`spaces/${sourceId}/${store}.`) || !/^spaces\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_]+\.\d+\.json$/.test(path) || !zip.file(path)) throw new Error('备份分片缺失');
@@ -839,15 +848,17 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 const text = await zip.file(path).async('string');
                 stats.checkReadMs += performance.now() - readStarted;
                 const rows = await readRows(path, store, text);
+                rowCount += rows.length;
                 for (const row of rows) {
                     if (!row || typeof row !== 'object') throw new Error('备份记录无效');
                     const field = (key: string) => { const value = key.split('.').reduce((value, part) => value?.[part], row); return value?.__spaceDate ? new Date(value.__spaceDate) : value; };
                     const key = Array.isArray(keyPath) ? keyPath.map(field) : field(String(keyPath));
                     try { if (key !== undefined || !autoIncrement) indexedDB.cmp(key, key); }
                     catch { throw new Error(`备份记录编号无效：${store}`); }
+                    const plain = (graph || store === 'messages') && plainGraphValue(row);
                     if (plainOrderedGraph) {
                         plainOrderedGraph = typeof row.id === 'string' && (previousId === undefined || row.id > previousId)
-                            && plainGraphValue(row);
+                            && plain;
                         previousId = row.id;
                     }
                     if (orderedMessages) {
@@ -855,12 +866,12 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         previousMessageId = row.id;
                     }
                     if (isOpaqueStore(store)) await mapOpaqueRow(store, row, async field => { await checkPacked(field); return field; });
-                    else if (!plainOrderedGraph && !(store === 'messages' && plainGraphValue(row))) await checkPacked(row);
+                    else if (!plain) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
                     if (store === 'memory_nodes' || store === 'memory_vectors') remap?.noteMemory(row);
                 }
             }
-            tables.push({ store, table, collab, paths, plainOrderedGraph, orderedMessages });
+            tables.push({ store, table, collab, paths, rowCount, plainOrderedGraph, orderedMessages });
         }
         remap?.finish();
         if (remap) space.local = remap.local(space.local);
@@ -869,22 +880,53 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     await assertUniqueSpaceCharacters(new Map(prepared.filter(p => p.charIds).map(p => [p.space.id, p.charIds!])));
     stats.checkMs = performance.now() - checkStarted;
 
-    // 3. 共享图片先逐张核对一遍：读不到文件、内存不足、大小不符、编号冲突都在第一次写库前暴露；坏图记下，写入时跳过。
-    const pictureCheckStarted = performance.now();
-    const pictures: Array<{ id: string; path: string; type: string; size: number }> = [];
-    for (const [index, entry] of manifest.blobs.entries()) {
-        report('正在核对图片', undefined, index + 1, blobTotal); unit++;
-        if (!/^[a-zA-Z0-9_:.-]+$/.test(entry.id) || !SHARED_PATH.test(entry.path) || !zip.file(entry.path)) throw new Error('共享素材索引无效');
-        const bytes = await readPicture(entry.path, entry.id);
-        if (!bytes) continue;
-        if (bytes.byteLength !== entry.size) throw new Error('共享素材文件不完整');
-        const id = blobIds.get(entry.id) || entry.id;
-        const existing = await DB.getBlobAsset(id);
-        if (existing) {
-            if (await hashBlob(existing) !== await hashBlob(new Blob([bytes], { type: entry.type }))) throw new Error('素材编号冲突，未覆盖本机素材');
-            continue; // 本机已有同一份文件
+    // 3. 只有 ZIP 目录与清单大小相符的小图能并行。旧读取器缺少大小、异常索引和大图走单张路径。
+    function* pictureBatches(entries: SpaceArchive['blobs']) {
+        for (let start = 0; start < entries.length;) {
+            let end = start, total = 0;
+            while (end < entries.length && end - start < 4) {
+                const entry = entries[end];
+                if (!entry || !SHARED_PATH.test(entry.path) || !Number.isSafeInteger(entry.size) || entry.size < 0
+                    || total + entry.size > 1024 * 1024 || zip.file(entry.path)?.uncompressedSize !== entry.size) break;
+                total += entry.size;
+                end++;
+            }
+            if (end === start) end++;
+            yield entries.slice(start, end);
+            start = end;
         }
-        pictures.push({ id, path: entry.path, type: entry.type, size: entry.size });
+    }
+    // 文件失效、内存不足、大小不符、编号冲突都在第一次写库前暴露。等读取全部落定后按清单顺序处理错误。
+    const pictureCheckStarted = performance.now();
+    const pictures: SpaceArchive['blobs'] = [];
+    let checked = 0;
+    if (blobTotal) report('正在核对图片', undefined, 0, blobTotal);
+    for (const batch of pictureBatches(manifest.blobs)) {
+        const checks = await Promise.allSettled(batch.map(async entry => {
+            if (!entry || !/^[a-zA-Z0-9_:.-]+$/.test(entry.id) || !SHARED_PATH.test(entry.path) || !zip.file(entry.path)) throw new Error('共享素材索引无效');
+            // 损坏时要重读清单确认源文件可用。按顺序确认，避免同时加载多份清单。
+            let bytes: Uint8Array<ArrayBuffer>;
+            try { bytes = await zip.file(entry.path).async('uint8array'); }
+            catch (error) { return { error }; }
+            if (bytes.byteLength !== entry.size) throw new Error('共享素材文件不完整');
+            const id = blobIds.get(entry.id) || entry.id;
+            const existing = await DB.getBlobAsset(id);
+            if (!existing) return { id, path: entry.path, type: entry.type, size: entry.size };
+            if (existing.size !== bytes.byteLength || await hashBlob(existing) !== await hashBlob(new Blob([bytes], { type: entry.type }))) {
+                throw new Error('素材编号冲突，未覆盖本机素材');
+            }
+            return undefined; // 本机已有同一份文件
+        }));
+        for (const [index, check] of checks.entries()) {
+            if (check.status === 'rejected') throw check.reason;
+            if (check.value && 'error' in check.value) {
+                const { error } = check.value;
+                await skipDamaged(() => Promise.reject(error));
+                onDamagedAsset?.(batch[index].id);
+            } else if (check.value) pictures.push(check.value);
+            unit++;
+            report('正在核对图片', undefined, ++checked, blobTotal);
+        }
     }
     stats.pictureCheckMs = performance.now() - pictureCheckStarted;
 
@@ -898,12 +940,27 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
 
     onBeforeWrite?.();
     const pictureWriteStarted = performance.now();
-    for (const [index, picture] of pictures.entries()) {
-        report('正在写入图片', undefined, index + 1, pictures.length); unit++;
-        const bytes = await reread<Uint8Array<ArrayBuffer>>(() => zip.file(picture.path).async('uint8array'));
-        if (bytes.byteLength !== picture.size) throw new Error('共享素材文件不完整');
-        const blob = new Blob([bytes], { type: picture.type });
-        await retry(() => DB.putBlobAsset(picture.id, blob));
+    let written = 0;
+    if (pictures.length) report('正在写入图片', undefined, 0, pictures.length);
+    for (const batch of pictureBatches(pictures)) {
+        const reads = await Promise.allSettled(batch.map(async picture => {
+            const bytes: Uint8Array<ArrayBuffer> = await zip.file(picture.path).async('uint8array');
+            if (bytes.byteLength !== picture.size) throw new Error('共享素材文件不完整');
+            return { id: picture.id, blob: new Blob([bytes], { type: picture.type }) };
+        }));
+        if (reads.length > 1 && reads.every(read => read.status === 'fulfilled')) {
+            const { restoreSharedPictures } = await import('./sharedBlobPool');
+            const rows = reads.map(read => read.value);
+            await retry(() => restoreSharedPictures(rows));
+            for (const _ of rows) { unit++; report('正在写入图片', undefined, ++written, pictures.length); }
+        } else {
+            // 重读失败时，仍按原顺序写到失败那张为止，不能越过坏条目。
+            for (const read of reads) {
+                if (read.status === 'rejected') return rereadFailed(read.reason);
+                await retry(() => DB.putBlobAsset(read.value.id, read.value.blob));
+                unit++; report('正在写入图片', undefined, ++written, pictures.length);
+            }
+        }
     }
     stats.pictureWriteMs = performance.now() - pictureWriteStarted;
     // 本机已有、核对时跳过的图片不再写，这些格子直接算完成。
@@ -960,52 +1017,82 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     for (const { space, db, collaboration, tables, remap } of prepared) {
         if (!mediaOnly) prepareUserSpaceRestore(space.id, true);
         const droppedCustomAppIds = new Set<string>();
-        for (const { store, table, collab, paths, plainOrderedGraph, orderedMessages } of tables) {
+        for (const { store, table, collab, paths, rowCount, plainOrderedGraph, orderedMessages } of tables) {
             if (mediaOnly && store === 'emoji_categories') { unit += paths.length; continue; } // 分类跟着本机已有的表情走
             const storage = collab ? collaboration : db, current = `${space.name} · ${store}`;
             const timing: RestoreTableStats = { space: space.name, store, pages: paths.length, rows: 0, clearMs: 0, readMs: 0, unpackMs: 0, writeMs: 0 };
             stats.tables.push(timing);
+            const startUnit = unit;
+            const rowsTotal = rowCount && (store === 'messages' || store === 'gallery' || (memoryGraphStores as readonly string[]).includes(store))
+                ? rowCount : undefined;
+            let page = 0, rowsDone = 0;
+            const startPage = (index: number) => {
+                page = index + 1;
+                report('正在写入', current, page, paths.length, rowsTotal ? rowsDone : undefined, rowsTotal);
+                if (!rowsTotal) unit++;
+            };
+            // 预检已数过行，读入最后一页并不表示写完。挂起重试可能重报同一批，不能倒退。
+            const reportRows = (count: number) => {
+                if (!rowsTotal || count <= rowsDone) return;
+                rowsDone = Math.min(count, rowsTotal);
+                unit = startUnit + paths.length * rowsDone / rowsTotal;
+                report('正在写入', current, page, paths.length, rowsDone, rowsTotal);
+            };
             if (plainOrderedGraph || orderedMessages) {
                 async function* orderedPages() {
                     for (const [index, path] of paths.entries()) {
-                        report('正在写入', current, index + 1, paths.length);
-                        unit++;
+                        startPage(index);
                         const since = performance.now();
                         const text = await reread<string>(() => zip.file(path).async('string'));
                         const rows = await readRows(path, store, text);
                         timing.readMs += performance.now() - since;
                         if (orderedMessages) {
-                            // Decode legacy packed media one row at a time. Ordinary
-                            // messages can use the parsed JSON object directly.
-                            let batch: any[] = [];
-                            for (const row of rows) {
-                                if (!plainGraphValue(row)) {
-                                    if (batch.length) { yield batch; batch = []; }
-                                    yield [await unpack(row)];
-                                } else {
-                                    batch.push(row);
-                                    if (batch.length === 512) { yield batch; batch = []; }
+                            // 旧图解包后再计体积，超大行独写。以 [ 或 { 开头的正文也会进
+                            // unpack，不能让每个这样的气泡都打断整批、单开一次写事务。
+                            let batch: any[] = [], bytes = 0;
+                            let started = performance.now();
+                            for (let i = 0; i < rows.length; i++) {
+                                const row = plainGraphValue(rows[i]) ? rows[i] : await unpack(rows[i]);
+                                rows[i] = undefined;
+                                const size = 2 * approxRecordBytes(row);
+                                if (batch.length && bytes + size > PAGE_BYTE_BUDGET) {
+                                    timing.unpackMs += performance.now() - started;
+                                    yield batch;
+                                    started = performance.now();
+                                    batch = []; bytes = 0;
+                                }
+                                batch.push(row);
+                                bytes += size;
+                                if (batch.length === 512 || bytes >= PAGE_BYTE_BUDGET) {
+                                    timing.unpackMs += performance.now() - started;
+                                    yield batch;
+                                    started = performance.now();
+                                    batch = []; bytes = 0;
                                 }
                             }
+                            timing.unpackMs += performance.now() - started;
                             if (batch.length) yield batch;
                         } else yield rows;
                     }
                 }
                 const started = performance.now();
-                await restoreBackupTablePages(storage, table, orderedPages(), true, count => { timing.rows = count; }, retry);
-                timing.writeMs = performance.now() - started - timing.readMs;
+                await restoreBackupTablePages(storage, table, orderedPages(), true, count => { timing.rows = count; reportRows(count); }, retry);
+                timing.writeMs = performance.now() - started - timing.readMs - timing.unpackMs;
                 continue;
             }
             let replaceOnCommit = !mediaOnly;
             for (const [index, path] of paths.entries()) {
-                report('正在写入', current, index + 1, paths.length); unit++;
+                startPage(index);
                 let since = performance.now();
                 const text = await reread<string>(() => zip.file(path).async('string'));
                 timing.readMs += performance.now() - since; since = performance.now();
                 const parsed = await readRows(path, store, text);
-                let rows: any[] = isOpaqueStore(store)
-                    ? await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)))
-                    : await unpack(parsed);
+                let rows: any[];
+                if (isOpaqueStore(store)) rows = await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)));
+                else if (store === 'messages' || store === 'memory_links' || store === 'memory_nodes') {
+                    // 迁入和乱序页也只对带封装的行做异步解包，编号仍在下面统一改写。
+                    rows = parsed.every(plainGraphValue) ? parsed : await Promise.all(parsed.map(row => plainGraphValue(row) ? row : unpack(row)));
+                } else rows = await unpack(parsed);
                 if (store === 'assets' && !mediaOnly) rows = rows.map(withoutPetObservation);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 // 写入记录不经通用改写，它记着的角色和数据编号单独跟着换，撤销时才找得到迁过来的数据。
@@ -1033,7 +1120,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     } else if (replaceOnCommit && store === 'assets') {
                         await retry(() => clearSpaceTable(storage, table, LOCAL_ONLY_ASSETS, rows));
                     } else if ((memoryGraphStores as readonly string[]).includes(table)) {
-                        await retry(() => writeBackupPage(storage, table, rows, replaceOnCommit));
+                        await retry(() => writeBackupPage(storage, table, rows, replaceOnCommit, done => reportRows(timing.rows + done)));
                     } else {
                         await retry(() => commitSpaceRows(storage, { [table]: rows }, replaceOnCommit));
                     }
@@ -1041,6 +1128,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 }
                 timing.writeMs += performance.now() - since;
                 timing.rows += rows.length;
+                reportRows(timing.rows);
             }
             if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, store === 'assets' ? LOCAL_ONLY_ASSETS : []));
         }

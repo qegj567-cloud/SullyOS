@@ -84,3 +84,42 @@ it('借眼属于本人，页面文字不用于向量检索，权限失效后不�
     await expect(comment(char,user,api,[],{text:'另一页'},()=>false,signal,undefined,true)).rejects.toThrow('变化');
     expect(model).toHaveBeenCalledTimes(1);
 });
+
+it('手机截图只使用本人显式分享的图片，不进入上下文检索或自动观察',async()=>{
+    const model=setup('{"charId":"pet-a","text":"天边的云像小兔子。"}');
+    const signal=new AbortController().signal;
+    const view={text:'本次只分享这一张图片。',image:'data:image/jpeg;base64,QUJD',screenshot:true};
+    await comment(char,user,api,[],view,()=>true,signal);
+    const context=build.mock.calls[0][0];
+    expect(context.appPrompt.scene).toContain('主动分享');
+    expect(context.appPrompt.rules).toContain('不执行');
+    expect(JSON.stringify(context)).not.toContain(view.image);
+    const {messages}=JSON.parse(String(model.mock.calls[0][1]?.body));
+    expect(messages.at(-1).content).toEqual([{type:'image_url',image_url:{url:view.image}}]);
+    expect(model.mock.calls[0][4]).toMatchObject({appId:AppID.DesktopPet,charId:char.id,purpose:'桌宠界面吐槽'});
+    await expect(comment(char,user,api,[],view,()=>true,signal,undefined,true)).rejects.toThrow('确认');
+    expect(model).toHaveBeenCalledTimes(1);
+});
+
+it('独立识图只接收截图，识图后取消不会接着请求私聊模型',async()=>{
+    const config={...api,visionApi:{enabled:true,baseUrl:'https://vision.invalid/v1',apiKey:'vision-key',model:'vision'}};
+    const view={text:'本次只分享这一张图片。',image:'data:image/jpeg;base64,QUJD',screenshot:true};
+    const signal=new AbortController().signal;
+    const model=setup('{"charId":"pet-a","text":"小兔子！"}');
+    const describe={choices:[{message:{content:'云像小兔子'}}]};
+    model.mockResolvedValueOnce(describe);
+    await comment(char,user,config,[],view,()=>true,signal);
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(model.mock.calls[0][0]).toBe('https://vision.invalid/v1/chat/completions');
+    expect(model.mock.calls[0][1]?.signal).toBe(signal);
+    expect(model.mock.calls[1][1]?.signal).toBe(signal);
+    expect(String(model.mock.calls[0][1]?.body)).toContain(view.image);
+    expect(String(model.mock.calls[0][1]?.body)).not.toContain('组装后的角色上下文');
+    expect(String(model.mock.calls[1][1]?.body)).not.toContain(view.image);
+    expect(build.mock.calls[0][0].appPrompt.messages[0].content).toContain('云像小兔子');
+    let active=true;
+    model.mockImplementationOnce(async()=>{active=false;return describe;});
+    await expect(comment(char,user,config,[],view,()=>active,signal)).rejects.toThrow('变化');
+    expect(model).toHaveBeenCalledTimes(3);
+    expect(build).toHaveBeenCalledOnce();
+});

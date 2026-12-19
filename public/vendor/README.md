@@ -1,9 +1,16 @@
 # Tailwind browser runtime
 
-`tailwind-3.4.17.js` is the unmodified browser runtime from
+`tailwind-3.4.17.js` is based on the browser runtime from
 https://cdn.tailwindcss.com/3.4.17 (downloaded 2026-10-02).
 
-SHA-256: `176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15`.
+Upstream SHA-256: `176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15`.
+
+The local patches near the end of the bundle serialize builds and collect new
+classes from DOM mutations. They skip explicitly hand-styled elements
+(`data-tw-static="self"`) or subtrees (`data-tw-static=""`) and keep the
+style text when the compiled CSS is unchanged. Preserve these patches and run
+`pnpm vitest run scripts/tailwind-runtime.test.ts`. See
+[the runtime notes](../../docs/static-resource-cache.md#tailwind-动态样式生成).
 
 Tailwind CSS is MIT licensed; see `tailwind-3.4.17.LICENSE.txt` and the bundled
 third-party notices retained inside the script. This local copy preserves

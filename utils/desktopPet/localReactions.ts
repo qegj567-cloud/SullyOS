@@ -50,6 +50,20 @@ const idleLines = [
     fallback.observe, '刚才那朵云，好像一块吐司。', '我把口袋里的饼干分你一半。',
     '今天也给你留了靠窗的位置。', '要是现在吹来一阵风就好了。', '嘘，我在数星星。',
 ];
+// The external overlay only needs the local lines for its supported gestures.
+// Never pass a journal, rendered memory, character identity or chat history.
+export function androidReactionLines(state: Pick<PetState, 'auto'|'corpora'> | undefined, id: string) {
+    const lines = (kind: ReactionKind) => {
+        const saved = cleanLines(kind, state?.corpora?.[id]?.[kind]);
+        return saved.length ? saved : kind === 'observe' ? idleLines : [fallback[kind]];
+    };
+    return {
+        hello: lines('hello'), pat: lines('pat'), lift: lines('lift'),
+        release: lines('release'), dizzy: lines('dizzy'),
+        ...(state?.auto ? {observe: lines('observe')} : {}),
+    };
+}
+
 export function localReaction(s:PetState,id:string,kind:ReactionKind,random=Math.random,previous?:string):string {
     const bank=s.corpora?.[id];
     const pick=(lines:string[])=>lines[Math.floor(random()*lines.length)];

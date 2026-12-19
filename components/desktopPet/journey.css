@@ -41,7 +41,7 @@
 .pet-scroll:has(.journey-mast)>.tide-chapter {display:none}
 .journey-mast {
     flex:none;position:relative;display:grid;justify-items:center;
-    padding:4px 0 0;
+    padding:0;
 }
 .journey-vault {
     position:absolute;pointer-events:none;z-index:-1;
@@ -49,7 +49,7 @@
 }
 .journey-mast h2 {
     display:flex;align-items:center;justify-content:center;gap:12px;margin:0;
-    height:calc(54px - var(--j-tight)/6);font:700 28px/1.25 var(--tide-serif);letter-spacing:.18em;
+    height:40px;font:700 24px/1.25 var(--tide-serif);letter-spacing:.18em;
     color:var(--j-ink);text-shadow:0 2px 7px var(--j-glass);
 }
 .journey-plume {width:clamp(46px,15cqw,72px);height:auto;color:var(--j-deep);opacity:.78}
@@ -188,8 +188,6 @@
     .journey-vault {height:225px}
 }
 @container (max-height:720px) {
-    .journey-mast h2 {height:42px;font-size:24px}
-    .journey-mast {padding-top:0}
     .journey-mast .tg-switch {margin:0}
     .ta-filter {margin-bottom:4px}
     .ta-pagination {margin-top:9px}
