@@ -214,6 +214,10 @@ html[data-tide=night] #personalCloset {
   scrollbar-color:var(--cp-leaf) transparent;
 }
 #personalCloset .closet-entry {
+  touch-action:pan-y;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
   display:block;
   padding:0;
   min-width:0;
@@ -257,6 +261,7 @@ html[data-tide=night] #personalCloset {
   border-radius:50%;
 }
 #personalCloset .cp-picture img {
+  pointer-events:none;
   width:84%;
   height:77%;
   position:absolute;
@@ -279,7 +284,7 @@ html[data-tide=night] #personalCloset {
   color:var(--cp-highlight);
 }
 #personalCloset .cp-action svg {width:27px;height:27px;padding:5px;border-radius:50%;background:var(--cp-base)}
-#personalCloset[open] .cp-other-body .closet-wear {opacity:1}
+#personalCloset[open] .cp-other-body .closet-wear {opacity:1;pointer-events:none}
 #personalCloset .cp-other-body img {opacity:.52}
 #personalCloset[open] footer {
   display:flex;

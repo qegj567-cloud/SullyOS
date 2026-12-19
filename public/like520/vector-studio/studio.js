@@ -2809,16 +2809,29 @@ function artworkCard(key,index,label,art){
   remove.removeAttribute('aria-pressed');remove.setAttribute('aria-label','删除「'+art.name+'」');
   item.append(label,remove);return item;
 }
-function requestArtworkDeletion(key,index){
+function confirmArtworkDeletion(title,message,done){
+  const dialog=$('deleteArtworkDialog');
+  $('deleteArtworkTitle').textContent=title;
+  dialog.querySelector('p').textContent=message;
+  dialog.returnValue='cancel';
+  dialog.onclose=()=>{
+    dialog.onclose=null;
+    if(dialog.returnValue==='delete')done();
+  };
+  dialog.showModal();
+}
+function requestClosetDeletion(entry,done){
+  if(!entry.row)return requestArtworkDeletion('cloth:'+entry.group,entry.uploadId,done);
+  const kind=entry.record.kind==='outfit'?'套装':'单件';
+  confirmArtworkDeletion('删除衣柜收藏？','删除'+kind+'「'+entry.record.name+'」及其收藏贴图？当前穿着、自制原件和同名收藏不受影响。此操作无法撤销。',done);
+}
+function requestArtworkDeletion(key,index,onDeleted){
   const clothing=key.startsWith('cloth:'),shelf=project.artwork?.[key];
   const art=clothing?uploadedGarments(project.figure).find(g=>g.id===index):shelf?.items[index];
   if(!art)return;
-  const dialog=$('deleteArtworkDialog');
-  dialog.querySelector('p').textContent='从当前作品删除「'+art.name+'」？'+
+  const message='从当前作品删除「'+art.name+'」？'+
     (clothing?'在穿的同款和副本也会取下，衣柜收藏不受影响。':'')+'可以撤销。';
-  dialog.returnValue='cancel';
-  dialog.onclose=()=>{
-    if(dialog.returnValue!=='delete')return;
+  confirmArtworkDeletion('删除自制素材？',message,()=>{
     remember();
     if(clothing)project.figure=deleteUploadedGarment(project.figure,index);
     else{
@@ -2831,8 +2844,8 @@ function requestArtworkDeletion(key,index){
     }
     if($('artworkDialog').open)updateArtworkDialog();
     refreshEditor();studioSignal('delete-art');
-  };
-  dialog.showModal();
+    onDeleted?.();
+  });
 }
 function matrixValues(m){return [m.a,m.b,m.c,m.d,m.e,m.f];}
 function bodyTemplateFrame(){
@@ -3223,6 +3236,7 @@ try {
   };
   figureData=figures;figures.currentFigure=()=>project.figure;figures.mainHairColor=()=>project.hairColor;
   figureUI=figureEditor({
+    requestClosetDeletion,
     onTouchDrag:()=>{afterTouchDrag=true;},
     closetHost:()=>portrait.matches?$('workspaceModes'):$('figurePanel'),
     data:figures,guides,placeFlip,placeEditRail,visibleRotation,panel:$('figurePanel'),shelf:$('figureLibrary'),navigation:$('figureNavigation'),stage:character,worePart,get:()=>project.figure || emptyFigure,

@@ -11,7 +11,6 @@ import {cardKey,type Card} from '../utils/desktopPet/raising';
 import {LANDMARKS} from '../utils/desktopPet/islands';
 import '../components/desktopPet/petRaising.css';
 import {TideArt, TideIcon, TideName, TideRelease, TideSheet, TideSlot, TideWave} from '../components/desktopPet/PetTide';
-import PetBackdropEditor from '../components/desktopPet/PetBackdropEditor';
 import {localReaction} from '../utils/desktopPet/localReactions';
 import React, {lazy,Suspense,useEffect, useRef, useState} from 'react';
 import {
@@ -46,16 +45,20 @@ import PetFigure from '../components/desktopPet/PetFigure';
 import {DangoCoinSvg} from '../components/desktopPet/PetIllustrationSvg';
 import {PetOutfitDrawer} from '../components/desktopPet/PetOutfitDrawer';
 import {PetRosterPickerModal} from '../components/desktopPet/PetRosterPickerModal';
-import {PetSettings} from '../components/desktopPet/PetSettings';
-import {PetStudio} from '../components/desktopPet/PetStudio';
+import {AndroidPetControl} from '../components/desktopPet/AndroidPetControl';
+import {hasAndroidPet} from '../utils/desktopPet/androidPet';
 import '../components/desktopPet/desktopPet.css';
 import '../components/desktopPet/voiceWorkshop.css';
 import {TideBlank, TideChapter} from '../components/desktopPet/TideChapter';
-import {PetJournal} from '../components/desktopPet/PetJournal';
 import '../components/desktopPet/petTide.css';
 import '../components/desktopPet/tideChapters.css';
 import '../components/desktopPet/tideCare.css';
 
+// Secondary screens can load on first use without holding up the stage.
+const PetStudio=lazy(()=>import('../components/desktopPet/PetStudio').then(m=>({default:m.PetStudio})));
+const PetJournal=lazy(()=>import('../components/desktopPet/PetJournal').then(m=>({default:m.PetJournal})));
+const PetSettings=lazy(()=>import('../components/desktopPet/PetSettings').then(m=>({default:m.PetSettings})));
+const PetBackdropEditor=lazy(()=>import('../components/desktopPet/PetBackdropEditor'));
 const VoiceWorkshop=lazy(()=>import('../components/desktopPet/VoiceWorkshop'));
 const StickerWorkshop=lazy(()=>import('../components/character/StickerWorkshop'));
 const TravelAlbum=lazy(()=>import('../components/desktopPet/TravelAlbum'));
@@ -280,8 +283,17 @@ export default function DesktopPetApp() {
             .catch(e => os.addToast(e.message, 'error'));
 
     const openStudio = characters.find(c => c.id === studio);
-    if (openStudio) return <>{workshop}<PetStudio tide={state?.tide || 'day'} char={openStudio} close={() => setStudio('')} report={os.addToast}
-        voice={()=>openVoice(openStudio.id)} voiceBusy={!!voiceChar}/></>;
+    if (openStudio) return <>{workshop}
+        <Suspense fallback={<div className="pet-studio" data-pet-private data-tide={state?.tide || 'day'}>
+            <div className="pet-studio-wait">
+                <button type="button" className="pet-studio-back" aria-label="返回" onClick={()=>setStudio('')}><CaretLeft size={23}/></button>
+                正在打开造型室…
+            </div>
+        </div>}>
+            <PetStudio tide={state?.tide || 'day'} char={openStudio} close={() => setStudio('')} report={os.addToast}
+                voice={()=>openVoice(openStudio.id)} voiceBusy={!!voiceChar}/>
+        </Suspense>
+    </>;
 
     if (!state || loadingLook) {
         return (
@@ -435,7 +447,7 @@ export default function DesktopPetApp() {
     }
 
     return (
-        <>{workshop}<main className="pet-home" data-pet-theme={theme} data-tide={state.tide || 'day'} data-section={page}>
+        <>{workshop}<main className="pet-home" data-pet-theme={theme} data-tide={state.tide || 'day'} data-section={page} data-statusbar-tone={state.tide==='night'?'light':undefined}>
             <header className="pet-header">
                 <button type="button" onClick={os.closeApp} aria-label="返回桌面"><CaretLeft size={23} weight="bold"/></button>
                 <h1>{(page==='care'||page==='travel'||page==='journal')&&(page==='care'?cared:char)?
@@ -653,12 +665,16 @@ export default function DesktopPetApp() {
                     </Suspense>
                 ) : <TideBlank section="travel" canInvite={!!characters.length} onGo={()=>openPickerForSlot(0)}/>)}
                 {page === 'journal' && (
-                    <PetJournal characters={characters} entries={entries} owner={char} filter={journalFilter} readOnly={readOnly&&!allNotes}
-                        onFilter={setAllNotes} onRemove={remove} busy={busy} onTell={tellTask}
-                        cards={state.cards||[]} onCare={()=>navigate('care')}/>
+                    <Suspense fallback={<p>正在翻开手记…</p>}>
+                        <PetJournal characters={characters} entries={entries} owner={char} filter={journalFilter} readOnly={readOnly&&!allNotes}
+                            onFilter={setAllNotes} onRemove={remove} busy={busy} onTell={tellTask}
+                            cards={state.cards||[]} onCare={()=>navigate('care')}/>
+                    </Suspense>
                 )}
 
-                {page === 'settings' && <PetSettings state={state} change={change}/>}
+                {page === 'settings' && <Suspense fallback={<p>正在打开感知设置…</p>}>
+                    <PetSettings state={state} change={change}/>
+                </Suspense>}
             </div>
 
             <nav aria-label="随行桌宠分区">
@@ -690,11 +706,15 @@ export default function DesktopPetApp() {
                     </div>}
             </TideSheet>}
             {more && more!=='stickers' && <TideSheet close={closeMore}>
-                {more==='background' ? <PetBackdropEditor initial={photo} save={savePetBackdrop} close={()=>setMore('menu')}/> : <>
+                {more==='background' ? <Suspense fallback={<p>正在打开背景…</p>}>
+                    <PetBackdropEditor initial={photo} save={savePetBackdrop} close={()=>setMore('menu')}/>
+                </Suspense> : <>
                     <div className="pet-tide-sheet-head">
                         <h2>桌宠与舞台</h2>
                         <button aria-label="关闭更多" type="button" onClick={closeMore}><X size={19}/></button>
                     </div>
+                    {hasAndroidPet() && <AndroidPetControl char={released && char ? onStage(char) : undefined}
+                        members={active} state={state} size={scalePx} loading={!!loadingLook}/>}
                     {char?.chibiStudio?.vectorPet?.project && <>
                         <div className="pet-tide-row">桌宠形象<span><b>{char.name}</b></span></div>
                         <div className="pet-tide-segments" role="group" aria-label="桌宠形象">

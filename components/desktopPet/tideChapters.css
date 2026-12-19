@@ -1,5 +1,8 @@
 /* Keep the top and bottom insets in the shell. Only the chapter below the header scrolls. */
 .pet-home[data-tide]:not([data-section="stage"]) {
+    /* The shell already reserves the status bar, cutout and any active banners. */
+    --tide-header-top:var(--tide-top);
+    --tide-bar:44px;
     --tide-surface:#fff;
     --tide-line:#dfe6f7;
     --tide-on-accent:#fff;
@@ -24,7 +27,8 @@
     scrollbar-width:thin;
 }
 .tide-chapter {
-    min-height:76px;
+    min-height:50px;
+    margin-bottom:-6px;
     display:flex;
     justify-content:space-between;
     align-items:center;
@@ -39,7 +43,7 @@
     opacity:.65;
 }
 .tide-chapter h2 {
-    font:700 27px/1.3 var(--tide-serif);
+    font:700 23px/1.3 var(--tide-serif);
     letter-spacing:.16em;
     color:var(--tide-ink);
     flex:none;
@@ -54,7 +58,7 @@
     background:var(--tide-tint);
     clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
 }
-.tide-chapter svg {width:min(67%,215px);height:auto;display:block;opacity:.65}
+.tide-chapter svg {width:min(56%,150px);height:auto;display:block;opacity:.65}
 [data-tide="night"] .tide-chapter svg {opacity:.58}
 .tide-blank {
     margin:auto;
@@ -131,7 +135,6 @@
 .tide-portrait img {width:100%;height:100%;object-fit:cover}
 .tide-portrait img.is-figure {transform:scale(2);transform-origin:50% 0}
 @container (max-width:350px) {
-    .tide-chapter h2 {font-size:23px}
     .tide-journal-line {grid-template-columns:32px minmax(0,1fr);gap:8px}
     .tide-portrait {width:32px;height:32px}
     .tide-journal-line footer {column-gap:8px}

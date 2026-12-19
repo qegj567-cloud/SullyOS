@@ -12,11 +12,14 @@ const {createSullyProject}=await load('sullyLook');
 const figures={bodies:JSON.parse(readFileSync(resolve(studio,'pieces/bodies.json'),'utf8'))};
 
 type Edit={x?:number; y?:number; bends?:number[]; texture?:string; color?:string};
-function actor(body:string,edits:Record<string,Edit>){
+function actor(body:string,edits:Record<string,Edit>,sleeveEdge?:number){
     // Use the actual body paths. jsdom lacks SVG measurement, so supply a
     // known ellipse for any path the rig chooses to sample.
     const sample=vi.fn((t:number)=>({
         matrixTransform:({e,f}:DOMMatrix)=>({x:230+80*Math.cos(t)+e,y:110+60*Math.sin(t)+f}),
+    }));
+    const sleeveSample=vi.fn((t:number)=>({
+        matrixTransform:()=>({x:230,y:t===sleeveEdge?500:10}),
     }));
     const parts=new Map();
     const template={cloneNode(){
@@ -35,10 +38,21 @@ function actor(body:string,edits:Record<string,Edit>){
             node.append(path);
             layer.append(node);
         }
+        if(sleeveEdge!==undefined){
+            const cloth=svg('g',{'data-figure':'clothes','data-figure-plane':'clothesBack'});
+            const piece=svg('g',{'data-figure-part':'leftSleeve'});
+            const path=svg('path');
+            path.getTotalLength=()=>48;
+            path.getPointAtLength=sleeveSample;
+            Object.defineProperty(piece,'transform',{value:{baseVal:{consolidate:()=>({matrix:{}})}}});
+            parts.set('leftSleeve',{id:'leftSleeve',slot:'sleeve',key:'left'});
+            piece.append(path);cloth.append(piece);stage.append(cloth);
+        }
         return root;
     }};
     const model={project:{figure:{body,edits}},figures,template,parts};
-    return {sample,mount:(flat:boolean)=>mountPuppet(document.createElement('div'),model,flat).L};
+    const rig=(flat:boolean)=>mountPuppet(document.createElement('div'),model,flat);
+    return {sample,sleeveSample,rig,mount:(flat:boolean)=>rig(flat).L};
 }
 
 it('默认 Sully 肤色和贴图沿用素体几何，不逐个重新采样',()=>{
@@ -67,4 +81,16 @@ it.each([true,false])('平面和全身动作只量一次已改过的轮廓或位
     const next=actor('02',{'02:head':{x:6}});
     expect(next.mount(flat).chin).toEqual([236,170]);
     expect(next.sample).toHaveBeenCalledTimes(200);
+});
+
+it('长袖越过阈值即可结束，临界处仍检查原有的全部袖口采样点',()=>{
+    const long=actor('01',{},24);
+    expect(long.rig(false).root.querySelector('[data-short-sleeve]')).toBeNull();
+    expect(long.sleeveSample).toHaveBeenCalledTimes(2);
+    const late=actor('01',{},47);
+    expect(late.rig(false).root.querySelector('[data-short-sleeve]')).toBeNull();
+    expect(late.sleeveSample).toHaveBeenCalledTimes(48);
+    const short=actor('01',{},-1);
+    expect(short.rig(false).root.querySelector('[data-short-sleeve]')).not.toBeNull();
+    expect(new Set(short.sleeveSample.mock.calls.map(([t])=>t)).size).toBe(48);
 });

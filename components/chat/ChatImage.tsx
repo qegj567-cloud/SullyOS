@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, DownloadSimple, MagnifyingGlassPlus, MagnifyingGlassMinus } from '@phosphor-icons/react';
 import TokenImg from '../os/TokenImg';
-import { useBlobRefUrl } from '../../utils/blobRef';
+import { MessageImage, useChatMediaUrl } from './chatMedia';
 import './ChatImage.css';
 
 export function ImageViewer({ value, fallback, name, onClose }: { value: string; fallback: string; name?: string; onClose: () => void }) {
     const [failed, setFailed] = useState(false), [zoom, setZoom] = useState(false);
-    const src = useBlobRefUrl(failed ? fallback : value);
+    const src = useChatMediaUrl(failed ? fallback : value);
     const close = useRef<HTMLButtonElement>(null);
     useEffect(() => { const previous = document.activeElement as HTMLElement; close.current?.focus(); return () => previous?.focus(); }, []);
     return createPortal(<div className="chat-image-viewer" role="dialog" aria-modal="true" aria-label="图片预览"
@@ -33,9 +33,11 @@ export function ImageViewer({ value, fallback, name, onClose }: { value: string;
     </div>, document.body);
 }
 
-export default function ChatImage({ value, original, name, selectionMode, eager, onLoad }: { value: string; original?: string; name?: string; selectionMode: boolean; eager?: boolean; onLoad?: () => void }) {
+export default function ChatImage({ value, original, name, selectionMode, eager, onLoad, inMessage = true }: { value: string; original?: string; name?: string; selectionMode: boolean; eager?: boolean; onLoad?: () => void; inMessage?: boolean }) {
     const [open, setOpen] = useState(false);
     return <><button className="chat-image-thumbnail" type="button" aria-label="查看大图" onClick={e => { if (selectionMode) return; e.stopPropagation(); setOpen(true); }}>
-        <TokenImg value={value} className="max-w-[200px] max-h-[300px] rounded-2xl" alt="聊天图片" loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={onLoad} />
+        {inMessage
+            ? <MessageImage value={value} eager={eager} className="max-w-[200px] max-h-[300px] rounded-2xl" alt="聊天图片" loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={onLoad} />
+            : <TokenImg value={value} className="max-w-[200px] max-h-[300px] rounded-2xl" alt="聊天图片" decoding="async" />}
     </button>{open && <ImageViewer value={original || value} fallback={value} name={name} onClose={() => setOpen(false)} />}</>;
 }

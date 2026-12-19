@@ -196,12 +196,12 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             : null;
         if (resizeObserver && buffPreviewRef.current) {
             resizeObserver.observe(buffPreviewRef.current);
+            // 只在可用宽度或标签尺寸真正变化时重新测量，避免键盘每帧缩放窗口都触发布局读取。
+            measureChipRefs.current.forEach(node => { if (node) resizeObserver.observe(node); });
+            return () => resizeObserver.disconnect();
         }
         window.addEventListener('resize', updateCollapsedCount);
-        return () => {
-            resizeObserver?.disconnect();
-            window.removeEventListener('resize', updateCollapsedCount);
-        };
+        return () => window.removeEventListener('resize', updateCollapsedCount);
     }, [activeCharacter.id, buffs.length]);
 
     const isDarkHeader = headerStyle === 'discord';

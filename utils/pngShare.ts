@@ -1,3 +1,5 @@
+import {crc32} from './crc32';
+
 /** Portable SullyOS·糯米机 files in a PNG ancillary chunk. No remote storage or image decoding needed.
  * Chunk layout and CRC: https://www.w3.org/TR/png-3/#5Chunk-layout
  * suLy = ancillary, private, reserved bit clear, safe to copy.
@@ -35,15 +37,6 @@ const CHUNK = 'suLy';
 const MAGIC = new TextEncoder().encode('SullyOS\0');
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
-    for (let i = 0; i < 8; i++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
-    return n >>> 0;
-});
-function crc32(bytes: Uint8Array): number {
-    let crc = 0xffffffff;
-    for (const b of bytes) crc = crcTable[(crc ^ b) & 255] ^ (crc >>> 8);
-    return (crc ^ 0xffffffff) >>> 0;
-}
 export function isPng(bytes: Uint8Array): boolean {
     return SIGNATURE.every((b, i) => bytes[i] === b);
 }

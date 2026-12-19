@@ -205,6 +205,22 @@ async function storeRecord(record){
   await runStore('readwrite',store=>addRecord(store,id,record));
   return records+id;
 }
+// Only the exact saved row owns this texture prefix. No need to decode its
+// pictures (even an incomplete text-only restore can be removed).
+export async function deleteClosetRecord(row){
+  const id=row.id.slice(records.length);
+  if(!row.id.startsWith(records) || !/^[0-9a-f-]{36}$/.test(id) || typeof row.data!=='string')throw Error('无效的衣柜收藏');
+  const current=await runStore('readwrite',store=>{
+    const read=store.get(row.id);
+    read.onsuccess=()=>{
+      if(read.result?.data!==row.data)return;
+      store.delete(row.id);
+      store.delete(range(pictures+id+'_'));
+    };
+    return read;
+  });
+  if(current?.data!==row.data)throw Error('收藏已变更，请重新打开衣柜。');
+}
 // Visit one saved look and its textures at a time in a single consistent snapshot.
 export async function visitCloset(visit){
   let problem;
@@ -339,9 +355,9 @@ export function wardrobeThumbnail(data,figure,body,savePreview=false){
   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(drawing));
   return image;
 }
-export function openCloset({data,get,activeId,onWear,saveOutfit=false}){
+export function openCloset({data,get,activeId,onWear,requestClosetDeletion,saveOutfit=false}){
   showCloset({
-    data,get,activeId,saveOutfit,
+    data,get,activeId,saveOutfit,requestClosetDeletion,remove:deleteClosetRecord,
     list:()=>runStore('readonly',store=>store.getAll(range(records))),
     save:record=>storeRecord(validateClosetRecord(record,data)),
     snapshot:clothes=>garmentSnapshot(get(),clothes),

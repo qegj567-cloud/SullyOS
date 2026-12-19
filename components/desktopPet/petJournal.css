@@ -46,12 +46,12 @@
     display:grid;
     place-items:center;
     position:relative;
-    min-height:64px;
+    min-height:46px;
 }
 .diary-heading svg {
     position:absolute;
     width:calc(100% + 36px);
-    height:80px;
+    height:60px;
     top:-4px;
     left:-18px;
     pointer-events:none;
@@ -60,7 +60,7 @@
     display:flex;
     align-items:center;
     gap:12px;
-    font:700 28px/1.4 var(--tide-serif);
+    font:700 24px/1.4 var(--tide-serif);
     letter-spacing:.15em;
     color:var(--tide-ink);
     margin:0;
@@ -194,7 +194,7 @@
 .diary-pager button svg {font-size:16px}
 .diary:has(.diary-pager) section {touch-action:pan-y pinch-zoom}
 .diary:has(.diary-pager) article button {scroll-margin-bottom:60px}
-.diary-waiting {margin:auto;padding-bottom:44px}
+.diary-waiting {margin:clamp(14px,5cqh,52px) auto auto;padding-bottom:44px}
 .diary-cover {width:min(235px,100%);margin:0 auto}
 .diary-waiting .tide-blank > svg {display:none}
 .diary-waiting .tide-blank button {

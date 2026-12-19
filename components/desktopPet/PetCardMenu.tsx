@@ -11,7 +11,8 @@ import {changePets} from '../../utils/desktopPet/store';
 import {PetRaising} from './PetRaising';
 import './petRaising.css';
 const Postcard=lazy(()=>import('./PostcardView'));
-export default function PetCardMenu({state,char,anchor,onClose,onRun,onHide,onChat,onEat,busy,children}:{state:PetState;char:CharacterProfile;anchor:Element|null;onClose:()=>void;onRun:(mode:"text"|"image")=>void;onHide:()=>void;onChat:()=>void;onEat:(i:number)=>void;busy:boolean;children:React.ReactNode}){
+export type PetMenuTab='journal'|'outing'|'growth'|'snacks';
+export default function PetCardMenu({state,char,anchor,onClose,onRun,onHide,onChat,onEat,busy,children,target}:{state:PetState;char:CharacterProfile;anchor:Element|null;onClose:()=>void;onRun:(mode:"text"|"image")=>void;onHide:()=>void;onChat:()=>void;onEat:(i:number)=>void;busy:boolean;children:React.ReactNode;target?:{tab?:PetMenuTab}}){
  const os=useOS(),menu=useRef<HTMLDivElement>(null),[tab,select]=useState(''),p=state.pets[char.id];
  const latest=state.cards?.filter(c=>c.c.includes(char.id)).at(-1);
  const self=isSelfPet(char.id);
@@ -40,6 +41,13 @@ export default function PetCardMenu({state,char,anchor,onClose,onRun,onHide,onCh
     select(k===tab?'':k);
     if(k==='outing'&&tab!==k&&fresh){let marked=false;void changePets(s=>{const c=s.cards?.find(x=>cardKey(x)===cardKey(latest));if(c&&!c.read){dismissArrival(s,cardKey(c));c.read=true;marked=true;}}).then(()=>{if(marked)petEvent('收明信片');}).catch(()=>{});}
  }
+ const opened=useRef<typeof target>();
+ useEffect(()=>{
+    if(!target || target===opened.current)return;
+    opened.current=target;
+    if(!target.tab)select('');
+    else if(target.tab!==tab)openTab(target.tab);
+ },[target]);
  return <div ref={menu} className="pet-menu pet-c2" role="group" aria-label={char.name+'的快捷操作'}>
  <div className="c2-dossier"><div className="c2-left"><div className="c2-title-row"><strong>{char.name}</strong><small>{p.title||'初来乍到'}</small></div><small>团子币 {state.coins}</small><span className="c2-status">{p.outing?outingName(p.outing):p.task?errands[p.task.kind].name:fresh?'收到新明信片！':'闲逛中'}</span></div>
  <div className="c2-bars">{[['心情',p.mood,'#de9298'],['饱食',p.satiety,'#d6a667'],['元气',p.energy,'#88b7a2']].map(([name,val,color])=><div className="c2-bar-line" key={name}><span>{name}</span><div className="c2-track"><i style={{width:val+'%',background:String(color)}}/></div><span>{val}</span></div>)}</div><button className="pet-c2-close" aria-label="收起快捷操作" onClick={onClose}>×</button></div>

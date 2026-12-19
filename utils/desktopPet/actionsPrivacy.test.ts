@@ -4,6 +4,17 @@ import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
 
+it('手机桌宠只接受交互结果，不带权限详情、图片、位置或伙伴标识',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['打开悬浮授权','悬浮窗未授权','放到手机桌面','收回手机桌宠','悬浮状态失败','打开悬浮授权失败','放到手机桌面失败','收回手机桌宠失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('放到手机桌面：私人名字' as never);
+    petEvent('收回手机桌宠：id' as never);
+    petEvent('放到手机桌面失败：data:image/png;base64,xx' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('收回与头像换宠仅上报固定动作，不传出勤位、伙伴身份和错误原文',()=>{
     vi.mocked(trackEvent).mockClear();
     const actions=['收回桌宠','启用','头像换宠','出勤','阵容写入失败'] as const;
@@ -11,6 +22,19 @@ it('收回与头像换宠仅上报固定动作，不传出勤位、伙伴身份�
     petEvent('收回桌宠：自己' as never);
     petEvent('头像换宠：2号位' as never);
     petEvent('阵容写入失败：私人内容' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
+it('桌面养成与截图提醒只记固定动作，拒绝截图内容、目录、回执及伙伴身份',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['桌面养成失败','开启截图提醒','关闭截图提醒','截图提醒失败','桌面截图确认','桌面截图拒绝'] as const;
+    actions.forEach(action=>petEvent(action,'gif'));
+    petEvent('桌面养成失败：私人错误' as never);
+    petEvent('开启截图提醒：content://目录/截图.png' as never);
+    petEvent('桌面截图确认：data:image/png;base64,xx' as never);
+    petEvent('桌面截图拒绝：私人角色' as never);
+    petEvent({动作:'截图提醒失败',ticket:'临时回执',petId:'私人角色'} as never);
     expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
     vi.mocked(trackEvent).mockClear();
 });

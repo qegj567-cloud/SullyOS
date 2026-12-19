@@ -39,6 +39,17 @@ it('repairs absent, changed and obsolete IDs but leaves equal edges and nested m
     expect(await new Promise(resolve => { count.onsuccess = () => resolve(count.result); })).toBe(0);
 });
 
+it('weights verification by data instead of empty fields, including albums', async () => {
+    const zip = new JSZip();
+    const messages = Array.from({length:100}, (_,i)=>({id:i+1,content:'hello'}));
+    await writeV2Backup(zip as any, {messages, galleryImages:[{id:'g'}], memoryLinks:[], memoryNodes:[]},
+        {mode:'full', limits:{maxItems:25,maxLen:2048,hardMaxLen:8192}});
+    const progress = new Map<string,number>();
+    await openLegacyBackup(zip as any,{onVerifyRows:(name,n,total,ratio)=>{if (n===total) progress.set(name,ratio);}});
+    expect(progress.get('messages')).toBeGreaterThan(.9);
+    expect(progress.get('galleryImages')).toBe(1);
+});
+
 it('detects duplicate or decreasing IDs across ZIP shards before selecting a restore strategy', async () => {
     for (const [ids, sorted] of [
         [['a','b','c'],true], [['a','b','b'],false], [['a','c','b'],false], [['a',3],false],

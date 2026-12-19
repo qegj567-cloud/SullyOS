@@ -37,6 +37,7 @@
 .backup-progress-numbers { height: 1.25rem; }
 .backup-progress-track { margin-top: .375rem; height: .375rem; overflow: hidden; border-radius: 1rem; background: #eae8f0; }
 .backup-progress-track > div { height: 100%; }
+.backup-progress-track + .backup-progress-numbers { margin-top: .875rem; }
 .backup-progress-dialog footer { height: 2.75rem; margin-top: .375rem; }
 .backup-progress-dialog button { padding: .625rem .25rem; font-size: .8125rem; text-decoration: underline; text-underline-offset: .2em; }
 .backup-progress-dialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

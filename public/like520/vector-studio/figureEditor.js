@@ -31,7 +31,7 @@ const slotIcons={
 };
 const quickCandySwatches=['#fff6ee','#f7a8c4','#eb5b8d','#fce49c','#9fe3d2','#9fcaf6','#ceb8f0','#547e9b','#794b3c','#29262d'];
 
-export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab}){
+export function figureEditor({data,closetHost,requestClosetDeletion,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -347,9 +347,9 @@ export function figureEditor({data,closetHost,guides,placeFlip,placeEditRail,vis
   closetActions.setAttribute('aria-label','衣柜操作');
   function showClosetActions(){
     const activeId=part()?.garment || part()?.trim?.host?.split(':')[0];
-    const entry=button('我的衣柜',()=>openCloset({data,get,activeId,onWear}));
+    const entry=button('我的衣柜',()=>openCloset({data,get,activeId,onWear,requestClosetDeletion}));
     entry.className='closet-launcher';
-    const save=button('存整套',()=>openCloset({data,get,onWear,saveOutfit:true}));
+    const save=button('存整套',()=>openCloset({data,get,onWear,requestClosetDeletion,saveOutfit:true}));
     save.className='closet-outfit';
     save.setAttribute('aria-label','存整套到衣柜');
     save.disabled=!wearsAnything();

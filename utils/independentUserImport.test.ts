@@ -11,6 +11,7 @@ import { remapIndependentUser } from './independentUserImport';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import * as activeMsgStore from './activeMsgStore';
 import * as spaceData from './userSpaceData';
+import * as archiveWriter from './backupArchiveWriter';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -173,28 +174,126 @@ it('migrates legacy image ZIPs, memory vectors, activity state and embedded appe
     expect(await DB.getCharacter('same')).toMatchObject({ name: '原角色' });
 });
 
-it('migrates a sharded legacy ZIP opened by the on-demand reader, loading every table before renumbering', async () => {
+it('reuses validated legacy shards without loading whole histories or repacking ordinary JSON', async () => {
     const source = new JSZip();
     await writeV2Backup(source as any, { version: 3, timestamp: 1,
         characters: [{ id: 'same', name: '分片角色 🐱' }], userProfile: { name: '旧账号' },
         messages: Array.from({ length: 5 }, (_, i) => ({ id: i + 1, charId: 'same', content: `第 ${i} 条 👋` })),
+        galleryImages: Array.from({ length: 5 }, (_, i) => ({ id: `pic${i}`, charId: 'same', url: 'blobref:img_missing' })),
         memoryNodes: [{ id: 'memory', charId: 'same', content: '过去的经历' }],
+        memoryLinks: Array.from({ length: 5 }, (_, i) => ({ id: `link${i}`, sourceId: 'memory', targetId: 'memory', strength: 0.75 })),
         collaborationSessions: [{ id: 'session', charId: 'same' }],
     }, { limits: { maxLen: 1 << 30, maxItems: 2, hardMaxLen: 1 << 30 } });
     const zip = await openBackupZip(new Blob([await source.generateAsync({ type: 'arraybuffer' })]));
     const data = await openLegacyBackup(zip);
-    expect(pendingBackupField(data.messages)?.field).toBe('messages');
-
-    const [space] = await importLegacyAsIndependentUser(data as any, zip);
+    for (const field of ['messages', 'galleryImages', 'memoryNodes', 'memoryLinks']) {
+        const pending = pendingBackupField(data[field])!;
+        expect(pending.pages).toBeDefined();
+        vi.spyOn(pending, 'read').mockRejectedValue(new Error(`unexpected whole-table load: ${field}`));
+    }
+    const staging = vi.spyOn(archiveWriter, 'openBackupArchiveWriter');
+    const progress: { current?: string; done?: number; ratio: number }[] = [];
+    const [space] = await importLegacyAsIndependentUser(data as any, zip, { onProgress: p => progress.push(p) });
     await zip.close();
+    expect(staging).not.toHaveBeenCalled();
+    for (const current of ['聊天记录', '相册图片', '记忆关系']) {
+        expect(progress.filter(p => p.current === current).map(p => p.done)).toEqual([0, 2, 4, 5]);
+    }
+    expect(progress.every((p, i) => p.ratio >= (progress[i - 1]?.ratio ?? 0) && p.ratio <= 1)).toBe(true);
     const db = await openSpaceDB(space.id), [char] = await readSpaceStore(db, 'characters');
     expect(char).toMatchObject({ name: '分片角色 🐱' }); expect(char.id).not.toBe('same');
     const messages = await readSpaceStore(db, 'messages');
     expect(messages.map(row => row.content)).toEqual([0, 1, 2, 3, 4].map(i => `第 ${i} 条 👋`));
     expect(messages.every(row => row.charId === char.id)).toBe(true);
-    expect((await readSpaceStore(db, 'memory_nodes'))[0].charId).toBe(char.id);
+    const [node] = await readSpaceStore(db, 'memory_nodes');
+    expect(node.charId).toBe(char.id);
+    const links = await readSpaceStore(db, 'memory_links');
+    expect(links).toHaveLength(5);
+    expect(links.every(row => row.sourceId === node.id && row.targetId === node.id)).toBe(true);
+    const photos = await readSpaceStore(db, 'gallery');
+    expect(photos).toHaveLength(5);
+    expect(photos.every(row => row.charId === char.id && row.url !== 'blobref:img_missing')).toBe(true);
     expect((await readSpaceStore(await openCollaborationSpace(space.id), 'sessions'))[0].charId).toBe(char.id);
     expect(await DB.getCharacter('same')).toMatchObject({ name: '原角色' });
+});
+
+it('pages materialized v1 histories and photos without aliasing unrelated shard files in the ZIP', async () => {
+    const zip = new JSZip();
+    zip.file('stores/messages.000.json', JSON.stringify([{ id: 1, charId: 'same', content: '不属于这份 v1 存档' }]));
+    zip.file('stores/galleryImages.000.json', '[]');
+    const photo = 'data:image/webp;base64,' + 'A'.repeat(1024 * 1024);
+    const raw = {
+        characters: [{ id: 'same', name: 'v1' }],
+        messages: Array.from({ length: 1025 }, (_, i) => ({ id: i + 1, charId: 'same', content: `原文 ${i}` })),
+        galleryImages: [{ id: 'a', url: photo }, { id: 'b', url: photo }],
+    };
+    const pages = new Set<string>();
+    const [space] = await importLegacyAsIndependentUser(raw as any, zip, {
+        onProgress: ({ stage, current, total }) => {
+            if (stage === '正在检查' && total === 2 && current) pages.add(current.split(' · ').pop()!);
+        },
+    });
+    expect(pages).toEqual(new Set(['messages', 'gallery']));
+    const db = await openSpaceDB(space.id);
+    const messages = await readSpaceStore(db, 'messages');
+    expect(messages).toHaveLength(1025);
+    expect(messages[1024].content).toBe('原文 1024');
+    expect(messages[1024].charId).not.toBe('same');
+    expect(raw.messages[1024].charId).toBe('same');
+    expect((await readSpaceStore(db, 'gallery')).map(row => row.url.length)).toEqual([photo.length, photo.length]);
+});
+
+it('retains only picture references in staged pages, even for repeated, nested and corrupt images', async () => {
+    const source = new JSZip();
+    source.file('assets/photo.jpg', new Uint8Array([1, 2, 3]));
+    source.file('assets/bad.png', 'BROKEN-PAGED-ASSET');
+    source.file('blobs/index.json', JSON.stringify([{ id: 'img_legacy', type: 'image/png', size: 3 }]));
+    source.file('blobs/img_legacy', new Uint8Array([4, 5, 6]));
+    await writeV2Backup(source as any, { version: 3, timestamp: 1,
+        characters: [{ id: 'same', name: '分片角色', avatar: 'blobref:img_legacy' }],
+        messages: [{ id: 1, charId: 'same', content: 'assets/photo.jpg', metadata: JSON.stringify({ photo: 'assets/photo.jpg' }) },
+            { id: 2, charId: 'same', content: 'assets/bad.png' }, { id: 3, charId: 'same', content: 'assets/聊天正文' }],
+        galleryImages: [{ id: 'a', url: 'assets/photo.jpg' }, { id: 'b', url: 'assets/bad.png' }],
+    }, { limits: { maxLen: 1 << 30, maxItems: 2, hardMaxLen: 1 << 30 } });
+    const bytes = await source.generateAsync({ type: 'uint8array' });
+    bytes[Buffer.from(bytes).indexOf('BROKEN-PAGED-ASSET')] ^= 1;
+    const zip = await openBackupZip(new Blob([bytes as BlobPart]));
+    const data = await openLegacyBackup(zip);
+    const reads: string[] = [];
+    const original = zip.file.bind(zip);
+    vi.spyOn(zip, 'file').mockImplementation(name => {
+        const entry = original(name);
+        if (entry && name === 'blobs/img_legacy') return { ...entry, async: async (type: any) => {
+            reads.push('read'); return entry.async(type);
+        } } as typeof entry;
+        return entry;
+    });
+    const staged: string[] = [];
+    const openWriter = archiveWriter.openBackupArchiveWriter;
+    vi.spyOn(archiveWriter, 'openBackupArchiveWriter').mockImplementation(async () => {
+        const writer = await openWriter();
+        const add = writer.add.bind(writer);
+        writer.add = async (path, payload, options) => {
+            staged.push(String(payload)); return add(path, payload, options);
+        };
+        return writer;
+    });
+    const damaged: string[] = [];
+    const [space] = await importLegacyAsIndependentUser(data as any, zip, {
+        onDamagedAsset: id => damaged.push(id), onBeforeWrite: () => reads.push('write'),
+    });
+    await zip.close();
+    expect(reads).toEqual(['read', 'write', 'read']);
+    expect(damaged).toEqual(['assets/bad.png']);
+    expect(staged.join('')).toContain('__spaceDataURL');
+    expect(staged.join('')).not.toContain('AQID');
+    const db = await openSpaceDB(space.id);
+    const messages = await readSpaceStore(db, 'messages'), photos = await readSpaceStore(db, 'gallery');
+    const url = 'data:image/jpeg;base64,AQID';
+    expect(messages.map(row => row.content)).toEqual([url, 'assets/bad.png', 'assets/聊天正文']);
+    expect(JSON.parse(messages[0].metadata)).toEqual({ photo: url });
+    expect(photos.map(row => row.url)).toEqual([url, 'assets/bad.png']);
+    expect((await readSpaceStore(await openSpaceDB('default'), 'messages'))[0].content).toBe('原聊天');
 });
 
 it('migrates custom apps from a legacy ZIP: the icon comes back as a picture, code and data arrive verbatim', async () => {

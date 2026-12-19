@@ -25,6 +25,29 @@ class Point {
 
 afterEach(() => {vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+it('眨眼复用本地轮廓，隐藏时不缓存零尺寸，编辑眼型后重新测量', async()=>{
+  const {closeStickerEye,setEyeClosed}=await load('eyes');
+  const eye=document.createElementNS('http://www.w3.org/2000/svg','g');
+  eye.dataset.eye='left';
+  eye.innerHTML='<g data-piece="left-white"><path d="M0 0h20v10Z"/></g>';
+  const path=eye.querySelector('path')!;
+  const measure=vi.fn().mockReturnValueOnce({width:0,height:0}).mockReturnValue({x:0,y:0,width:20,height:10});
+  Object.assign(path,{getBBox:measure});
+  closeStickerEye(eye,'happy');
+  expect(eye.querySelector('[data-wear-crease]')).toBeNull();
+  closeStickerEye(eye,'happy');
+  expect(eye.querySelector('[data-wear-crease]')).toBeTruthy();
+  setEyeClosed(eye,false);
+  path.parentElement!.setAttribute('transform','translate(5 6)');
+  closeStickerEye(eye,'soft');
+  expect(eye.querySelector('[data-wear-crease]')?.getAttribute('transform')).toContain('translate(5 6)');
+  expect(measure).toHaveBeenCalledTimes(2);
+  setEyeClosed(eye,false);
+  path.setAttribute('d','M0 0h30v10Z');
+  closeStickerEye(eye,'happy');
+  expect(measure).toHaveBeenCalledTimes(3);
+});
+
 function mockStudio() {
   vi.stubGlobal('DOMMatrix', Matrix);
   vi.stubGlobal('DOMPoint', Point);

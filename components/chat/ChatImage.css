@@ -1,4 +1,6 @@
 .chat-image-thumbnail{display:block;border:0;padding:0;background:none;cursor:zoom-in;max-width:100%}
+.sully-chat-messages img[data-chat-pending="photo"]{width:200px;height:168px;object-fit:contain;background:rgba(148,163,184,.1)}
+.sully-chat-messages img[data-chat-pending="sticker"]{width:var(--sully-emoji-size,96px);height:var(--sully-emoji-size,96px);object-fit:contain}
 .chat-image-viewer{position:fixed;inset:0;z-index:11000;background:#151519f5;color:white;display:flex;flex-direction:column;overscroll-behavior:contain}
 .chat-image-viewer header{display:flex;justify-content:space-between;padding:var(--safe-top,0px) 12px 4px;flex-shrink:0}.chat-image-viewer header>div{display:flex}
 .chat-image-viewer button,.chat-image-viewer a{width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;background:none;color:inherit;border:0;cursor:pointer}

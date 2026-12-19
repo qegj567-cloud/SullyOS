@@ -74,6 +74,23 @@ it('retains archive order for unsharded JSON and releases rows after reading', a
     }
 });
 
+it('budgets nested, repeated, oversized and unknown ZIP pictures before hydrating either import mode', async () => {
+    const sizeOf = (path: string) => path === 'assets/big' ? PAGE_BYTE_BUDGET : path === 'assets/a' ? 1024 : undefined;
+    for (const mediaOnly of [false, true]) {
+        const input = [
+            {content:'assets/a'}, {metadata:{list:['assets/a']}}, {content:'text'},
+            {content:'assets/big'}, {content:'assets/unknown'}, {content:'end'},
+        ];
+        const hydrated: number[] = [], writes: number[] = [];
+        async function* source() { yield input; }
+        const open = async (batch: any[]) => { hydrated.push(batch.length); };
+        for await (const batch of prepareMessageBatches(source(), mediaOnly ? undefined : open, true, sizeOf)) writes.push(batch.length);
+        expect(writes).toEqual([3,1,1,1]);
+        expect(hydrated).toEqual(mediaOnly ? [] : [3,1,1]);
+        expect(input.every(x => x === undefined)).toBe(true);
+    }
+});
+
 it('gives an oversized restored photo its own write and releases processed input slots', async () => {
     const input = [{ content: 'one' }, { content: 'assets/large.png' }, { content: 'three' }];
     const hydrate = vi.fn(async ([row]) => { row.content = 'x'.repeat(PAGE_BYTE_BUDGET); });

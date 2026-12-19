@@ -38,7 +38,7 @@ function illustration(empty=false){
 
 // Keep the original dialog and its file picker. Only the collection writes to
 // the per-space assets store. The upload tab reads the active work's edits.
-export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,preview,load,wear}){
+export function showCloset({data,get,activeId,saveOutfit,list,save,remove,requestClosetDeletion,snapshot,preview,load,wear}){
   const dialog=document.getElementById('personalCloset'),q=sel=>dialog.querySelector(sel);
   const name=q('[name=name]'),kind=q('[name=kind]'),status=q('[role=status]'),form=q('.closet-save');
   const file=q('[type=file]'),submit=q('[data-save]'),grid=q('.closet-list'),footer=q('footer');
@@ -74,7 +74,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
       // Imports and copies can be the only surviving instance of an upload.
       const matches=id=>id.split('-copy-')[0]===garment.id;
       const id=worn.findLast(matches) || ids.find(matches);
-      return {id,record:{version:1,name:garment.name,kind:'item',figure:snapshot({[garment.slot]:id})}};
+      return {id,uploadId:garment.id,group:garment.art.group,record:{version:1,name:garment.name,kind:'item',figure:snapshot({[garment.slot]:id})}};
     }).reverse();
     collect.disabled=!worn.length;
   }
@@ -92,11 +92,61 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
       target.paint?.();
     }
   },{root:grid,rootMargin:'90px'});
+  // Keep the browser's vertical scroll. Abandon the hold on motion and
+  // ignore any compatibility click until the next press.
+  let hold,blocked;
+  function cancelHold(){
+    if(!hold)return;
+    clearTimeout(hold.timer);blocked=hold.line;hold=null;
+  }
+  function ask(line){
+    cancelHold();
+    if(locked || !live() || !line.isConnected)return;
+    blocked=line;
+    const entry=line.entry;
+    requestClosetDeletion(entry,()=>act(async()=>{
+      if(entry.row){
+        await remove(entry.row);
+        if(!live())return;
+        records=records.filter(item=>item!==entry);
+      }else readWork();
+      observer.unobserve(line.querySelector('.cp-picture'));
+      line.remove();
+      if(!grid.childElementCount)render();
+      status.textContent=entry.row?'已删除收藏「'+entry.record.name+'」':'已从当前作品删除「'+entry.record.name+'」，可以撤销。';
+    }));
+  }
+  grid.onpointerdown=e=>{
+    cancelHold();
+    if(!e.isPrimary)return;
+    blocked=null;
+    const line=e.target.closest('.closet-entry');
+    if(!line || locked || e.button!==0 || e.target.closest('.cp-action'))return;
+    hold={line,id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>ask(line),550)};
+  };
+  grid.onpointermove=e=>{
+    if(hold?.id===e.pointerId && Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)cancelHold();
+  };
+  grid.onpointerup=e=>{
+    if(hold?.id===e.pointerId){clearTimeout(hold.timer);hold=null;}
+  };
+  grid.onpointercancel=grid.onpointerleave=grid.onlostpointercapture=grid.onscroll=cancelHold;
+  grid.oncontextmenu=e=>{
+    const line=e.target.closest('.closet-entry');
+    if(!line || e.target.closest('.cp-action'))return;
+    e.preventDefault();
+    if(!hold && blocked!==line && e.pointerType!=='touch')ask(line);
+  };
+  grid.onkeydown=e=>{
+    if(e.key==='Delete' && !e.repeat && e.target.closest('.closet-wear'))ask(e.target.closest('.closet-entry'));
+  };
   function tile(entry){
     const {record}=entry,isUpload=!entry.row,look=record.kind==='outfit',bodies=compatible(record);
     const body=get().body,canWear=bodies.includes(body),already=isUpload && worn.includes(entry.id);
     const line=node('div','closet-entry'),picture=node('div','cp-picture');
-    const use=button('','closet-wear',()=>act(async()=>{
+    line.entry=entry;
+    const use=button('','closet-wear',e=>act(async()=>{
+      if(e.detail && blocked===line)return;
       const record=await full(entry);
       if(!live())return;
       if(!already)wear(record);
@@ -130,7 +180,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
     line.append(use,more);return line;
   }
   function render(){
-    observer.disconnect();grid.replaceChildren();grid.scrollTop=0;
+    cancelHold();observer.disconnect();grid.replaceChildren();grid.scrollTop=0;
     const rows=tab===own?uploads:records;
     const term=search.value.trim().toLowerCase();
     const matches=rows.filter(({record})=>{
@@ -150,7 +200,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
   }
   function switchTab(value){
     tab=value;search.value='';group.replaceChildren(new Option('全部分类',''));
-    note.hidden=tab===space;
+    note.textContent=tab===space?'轻点穿上，长按删除收藏。':'点书签收藏，长按从本作品删除。';
     if(tab===space)group.add(new Option('整套','outfit'));
     if(tab===space)group.add(new Option('单件','item'));
     const used=new Set((tab===space?records:uploads).map(e=>shelf(e.record)));
@@ -250,13 +300,13 @@ export function showCloset({data,get,activeId,saveOutfit,list,save,snapshot,prev
   importLabel.replaceChildren('导入衣柜素材',file);
   footer.replaceChildren(importLabel,collect);
   toolbar.append(search,group);
-  const note=node('p','cp-note','本作品上传的衣服，点书签即可收藏。');
+  const note=node('p','cp-note');
   browser.append(tabs,toolbar,note,grid);
   form.replaceChildren(sample,kind,single,name,submit);
   dialog.replaceChildren(illustration(),heading,status,browser,form,footer);
   mode(false);dialog.showModal();
   dialog.addEventListener('close',()=>{
-    observer.disconnect();grid.replaceChildren();sample.replaceChildren();
+    cancelHold();observer.disconnect();grid.replaceChildren();sample.replaceChildren();
   },{once:true});
   // The studio shortcut snapshots just this outfit. Defer the inventory
   // and upload previews until the user actually arrives in the closet.
