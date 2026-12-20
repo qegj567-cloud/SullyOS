@@ -127,7 +127,8 @@ const STORE_SOCIAL_POSTS = 'social_posts';
 const STORE_COURSES = 'courses';
 const STORE_GAMES = 'games';
 const STORE_WORLDBOOKS = 'worldbooks'; 
-const STORE_NOVELS = 'novels'; 
+const STORE_NOVELS = 'novels';
+export type NovelUpdate = Partial<NovelBook> | ((book: NovelBook) => Partial<NovelBook>);
 const STORE_BANK_TX = 'bank_transactions';
 const STORE_BANK_DATA = 'bank_data';
 const STORE_XHS_STOCK = 'xhs_stock';
@@ -3731,10 +3732,30 @@ export const DB = {
       });
   },
 
+  // 续写可能在编辑设定期间完成。始终从同一读写事务取最新书稿，只合并本次改动。
+  updateNovel: async (id: string, updates: NovelUpdate): Promise<NovelBook> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NOVELS, 'readwrite');
+      const store = tx.objectStore(STORE_NOVELS);
+      const request = store.get(id);
+      let updated: NovelBook | undefined;
+      request.onsuccess = () => {
+          const current: NovelBook | undefined = request.result;
+          if (!current) return;
+          const patch = typeof updates === 'function' ? updates(current) : updates;
+          updated = { ...current, ...patch, id, lastActiveAt: Date.now() };
+          store.put(updated);
+      };
+      await transactionDone(tx, 'updateNovel');
+      if (!updated) throw new Error('书稿已不存在');
+      return updated;
+  },
+
   saveNovel: async (novel: NovelBook): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
       transaction.objectStore(STORE_NOVELS).put(novel);
+      return transactionDone(transaction, 'saveNovel');
   },
 
   deleteNovel: async (id: string): Promise<void> => {

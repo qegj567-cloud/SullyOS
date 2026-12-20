@@ -116,7 +116,7 @@ export function mountPetSystem({host,scene,home,catalog,templates,actors,contact
   for(const k of Object.keys(PET_NEEDS)){const meter=overlay.querySelector(`[data-need="${k}"]`),label=overlay.querySelector(`[data-need-text="${k}"]`);if(meter)meter.value=p.needs[k];if(label)label.textContent=Math.round(p.needs[k]);const row=overlay.querySelector(`[data-need-row="${k}"]`);if(row)row.dataset.low=p.needs[k]<35;}
   const set=(selector,text)=>{const node=overlay.querySelector(selector);if(node&&node.textContent!==String(text))node.textContent=text;};
   set('[data-pet-status]',paused?'安心等你回来':PET_ACTIONS[r?.kind]||'发呆');set('[data-pet-mood]',petMood(p));
-  const stage=overlay.querySelector('.pet-stage');if(stage)stage.dataset.petMotion=paused||ctx.reducedMotion||!here?'idle':r?.kind||'idle';
+  const stage=overlay.querySelector('.h3-pet-stage');if(stage)stage.dataset.petMotion=paused||ctx.reducedMotion||!here?'idle':r?.kind||'idle';
   const bond=Math.round(p.relations.user||0);set('[data-bond-label]',bondLabel(bond));set('[data-bond-value]',`${bond} / 100`);const bondMeter=overlay.querySelector('[data-pet-bond]');if(bondMeter)bondMeter.value=bond;
   for(const b of overlay.querySelectorAll('[data-pet-action=interact]')){const held=contact.inspect()?.petId===p.id&&contact.inspect()?.phase==='held';b.disabled=(!here&&b.dataset.kind!=='approach')||paused||((!!r?.manual||contact.busy)&&!(held&&b.dataset.kind==='carry'));if(b.dataset.kind==='carry')b.querySelector('strong').textContent=held?'放下来':'抱起来';b.setAttribute('aria-pressed',String(!!r?.manual&&r.kind===b.dataset.kind));}
   const contactState=contact.inspect(),holding=contactState?.petId===p.id&&contactState.phase==='held';
