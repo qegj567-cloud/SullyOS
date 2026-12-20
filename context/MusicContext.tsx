@@ -288,8 +288,21 @@ export const musicApi = {
     const cookie = normalizeCookie(cfg.cookie);
     if (cookie) headers['X-Netease-Cookie'] = cookie;
     const url = `${resolveMusicWorkerUrl(cfg)}/netease${path.startsWith('/') ? path : '/' + path}`;
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body || {}) });
-    const j = await res.json().catch(() => ({}));
+    // 同一首歌的歌词请求由听歌房、角色上下文和播放器共用。超时要让共享请求
+    // 失败并释放缓存占位，不能让所有角色一直等，也不能把中断的响应缓存成「无歌词」。
+    const lyric = path === '/lyric' ? new AbortController() : undefined;
+    const timer = lyric && setTimeout(() => lyric.abort(), 5_000);
+    let res: Response;
+    let j;
+    try {
+      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body || {}), signal: lyric?.signal });
+      j = await res.json().catch(error => {
+        if (lyric?.signal.aborted) throw error;
+        return {};
+      });
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
     if (!res.ok) {
       // 兼容尚未更新的自建代理 Worker：detail 标明风控时转成可读提示，其余未知上游失败附带具体原因。
       const rawErr = formatUnknownError(j?.error ?? j?.message, '') || `HTTP ${res.status}`;

@@ -141,6 +141,22 @@ describe('local fishing economy',()=>{
         localStorage.setItem(M.FISHING_MARKET_STORAGE_KEY,'broken');expect(()=>M.readFishingMarketState()).toThrow();expect(localStorage.getItem(M.FISHING_MARKET_STORAGE_KEY)).toBe('broken');
         expect(()=>M.saveFishingMarketState(s,{setItem:()=>{throw Error('full');}})).toThrow('full');
     });
+    it('收鱼写入超限时保留原档，空间恢复后仍能正常收鱼',async()=>{
+        const saved=JSON.stringify(init());
+        let value=saved;
+        const storage={getItem:()=>value,setItem:(_key:string,next:string)=>{
+            if (next.length>saved.length) throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+            value=next;
+        }};
+        const collect=(s:M.FishingMarketState)=>M.addCatchToState(s,fish());
+        await expect(M.mutateFishingMarket(collect,storage)).rejects.toMatchObject({
+            name:'QuotaExceededError',message:expect.stringContaining('未写入'),
+        });
+        expect(value).toBe(saved);
+        storage.setItem=(_key,next)=>{value=next;};
+        await M.mutateFishingMarket(collect,storage);
+        expect(M.readFishingMarketState(storage).inventory).toHaveLength(1);
+    });
     it('serializes competing buyers, only one pays and no lost update',async()=>{
         const s=M.createListing(M.addCatchToState(init(),fish()),a,fish(),15);M.saveFishingMarketState(s);
         const results=await Promise.allSettled([M.mutateFishingMarket(s=>M.buyListing(s,s.listings[0].id,b)),M.mutateFishingMarket(s=>M.buyListing(s,s.listings[0].id,user))]);

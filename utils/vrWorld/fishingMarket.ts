@@ -176,7 +176,15 @@ export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = local
 };
 export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<Storage, 'setItem'> = localStorage) => {
     // Never truncate earned assets or archives. Storage exhaustion must fail visibly.
-    storage.setItem(FISHING_MARKET_STORAGE_KEY, JSON.stringify(state));
+    const value = JSON.stringify(state);
+    try {
+        storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
+    } catch (error) {
+        if ((error as { name?: string } | null)?.name !== 'QuotaExceededError') throw error;
+        const failure = new Error('浏览器的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要清空网站数据或反复刷新。', { cause: error });
+        failure.name = 'QuotaExceededError';
+        throw failure;
+    }
     try { window.dispatchEvent(new CustomEvent('vr-fishing-market-updated')); } catch { /* node */ }
     return state;
 };
