@@ -4,6 +4,8 @@ import type {Experience} from './localReactions';
 import {travelStories} from './travelStories';
 import {LANDMARKS} from './islands';
 import {record,snacks,type Pet,type PetState} from './state';
+import {beginEnergyCost,restoreEnergy} from './energy';
+import {isPetReleased} from './petRecord';
 
 export const courses=['料理与手作课','馆藏与见闻课','表达与待客课'] as const;
 export const skillNames=['手艺','见闻','亲和'] as const;
@@ -22,7 +24,7 @@ export const regionNames=['东岸','西林','北境','南港'] as const;
 export type Region=typeof regions[number];
 export type Bag={food:number;gear?:number;charm?:Region};
 export type Card={s:number;c:string[];t:number;v:number;note?:string;story?:string;read?:true;arrival?:true;pendingNote?:true|'character'};
-export type Outing={kind:'work'|'study'|'travel';name:string;index:number;start:number;ends:number;roll:number;score:number;event?:boolean;choice?:number;fallback:number;lead?:string;mate?:string;rare?:boolean;writeNote?:true|'character'};
+export type Outing={kind:'work'|'study'|'travel';name:string;index:number;start:number;ends:number;energyCost?:number;roll:number;score:number;event?:boolean;choice?:number;fallback:number;lead?:string;mate?:string;rare?:boolean;writeNote?:true|'character'};
 export function postcardNote(card:Card) {
     const note=typeof card.note==='string'?card.note.trim():'';
     // Old cards did not distinguish the stock edition text from a real letter.
@@ -133,9 +135,15 @@ export function depart(s:PetState,char:Member,kind:Outing['kind'],index=0,compan
             const id=s.active.find(id=>id!==char.id&&s.pets[id]&&!s.pets[id].outing&&!s.pets[id].task);
             if(id)partner={id,name:''};
         }
-        if(partner){outing.mate=partner.id;s.pets[partner.id].outing={...outing,lead:char.id,name:partner.name};}
+        if(partner){
+            const mate=s.pets[partner.id];
+            outing.mate=partner.id;
+            const energyCost=beginEnergyCost(mate,isPetReleased(s,partner.id),kind,now,outing.ends);
+            mate.outing={...outing,lead:char.id,name:partner.name,energyCost};
+        }
     }
-    p.outing=outing;p.energy=Math.max(20,p.energy-5);
+    outing.energyCost=beginEnergyCost(p,isPetReleased(s,char.id),kind,now,outing.ends);
+    p.outing=outing;
 }
 export const outingName=(o:Outing)=>o.kind==='work'?jobs[o.index].name:o.kind==='study'?courses[o.index]:LANDMARKS[o.index].name;
 export const halfway=(o:Outing)=>(o.start+o.ends)/2;
@@ -169,6 +177,8 @@ export function settleOuting(s:PetState,id:string,now:number){
         for(const cid of ids){const member=s.pets[cid];if(member){stamp(member,printId(o.index,edition));member.visited=[...new Set([...(member.visited||[]),o.index])];if(member.outing?.lead===id)delete member.outing;}}
         text='从'+label+'寄来'+(o.mate?'双人合影':'明信片')+'，带回了'+LANDMARKS[o.index].souvenir+'。';
     }
-    delete p.outing;p.energy=Math.min(100,p.energy+5);
+    // Trips started by an older version promised the leader a refund.
+    if(o.energyCost===undefined)restoreEnergy(p,5);
+    delete p.outing;
     record(s,{id:createLocalId(),timestamp:o.ends,appId:AppID.DesktopPet,appLabel:label,trigger:'task',experience,lines:[{charId:id,charName:o.name,text,motion:'happy'}]});
 }

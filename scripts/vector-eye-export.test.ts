@@ -58,6 +58,44 @@ function mockStudio() {
   });
 }
 
+it.each(['01','02'])('表情分片 %s 分别保留多层前发、遮罩与分组描边，引用都在当前图片内', async body => {
+  mockStudio();
+  const {newProject}=await load('geometry');
+  const {stickerLayers}=await load('petRuntime');
+  const project=newProject();
+  project.figure.body=body;
+  project.figure.clothes={face:'cloth-275',coat:['cloth-276','cloth-279']};
+  const png='data:image/png;base64,'+readFileSync('public/room3d/face/highlight-original-02.png','base64');
+  const item={name:'发片',bounds:[0,0,80,120],mount:[1,0,0,1,80,80],png,
+    setId:'e71d4644-f87f-4729-bef3-a28a673c0605',setName:'组合'};
+  project.artwork={fronthair:{items:[item,{...item,mount:[1,0,0,1,90,80]}],selected:1,layered:true}};
+  project.hairHighlights=true;
+  project.hairShineStyle='custom';
+  project.artwork.hairshine={items:[item],selected:0};
+  project.hairShineColor='#ffeeaa';
+  for(const enabled of [true,false]){
+    project.groupOutlines={hair:enabled,skin:enabled,clothes:enabled};
+    const {sources}=await stickerLayers(project);
+    for(const [key,source] of Object.entries(sources) as [string,string][]){
+      const doc=new DOMParser().parseFromString(source,'image/svg+xml');
+      expect(doc.querySelector('parsererror')).toBeNull();
+      for(const [,id] of source.matchAll(/(?:url\(#|href="#)([\w.:+-]+)/g)){
+        expect(doc.getElementById(id),key+'缺少 '+id).toBeTruthy();
+      }
+      const ink=(group:string)=>doc.querySelectorAll('[filter="url(#studio-outline-'+group+')"]').length;
+      if(key==='fronthair'){
+        expect(doc.querySelectorAll('[data-artwork=fronthair] > image')).toHaveLength(2);
+        expect(ink('hair')).toBe(Number(enabled));
+        expect(!!doc.getElementById('studio-ink-visible')).toBe(enabled);
+      }
+      if(key==='skin')expect(ink('skin')).toBe(Number(enabled));
+      if(key==='torso'||key==='faceWear')expect(ink('clothes')).toBe(Number(enabled));
+      if(key==='eyes'||key==='brows')expect(source).not.toContain('data:image/');
+    }
+    expect(Object.keys(sources)).toEqual(expect.arrayContaining(['fronthair','skin','torso','faceWear','eyes','brows']));
+  }
+});
+
 it.each(['01','02'])('旧素体 %s 只在造型室副本更新，和新版交替导出不串用素材', async body => {
   mockStudio();
   const {readProject,newProject}=await load('geometry');

@@ -1454,10 +1454,10 @@ function setEyeStep(step,fromCanvas=false) {
   if(whole && !editingArtwork())refreshEyes();else renderStage();
   $('inspector').scrollTop=$('stylePanel').scrollTop=$('styles').scrollTop=$('drawerContent').scrollTop=0;
 }
-for(const key of ['hairBase','rearHairLight']){
-  $(key).onchange=()=>{
+for(const [id,key] of [['hairBase','hairBase'],['rearHairLight','rearHairLight'],['gradientRearLight','rearHairLight']]){
+  $(id).onchange=()=>{
     remember();
-    project[key]=$(key).checked;
+    project[key]=$(id).checked;
     refreshEditor();
   };
 }
@@ -2021,6 +2021,8 @@ function renderPanel() {
   const customChoice=$('hairShineStyle').querySelector('option[value=custom]');
   if(activeArt('hairshine') && !customChoice)$('hairShineStyle').add(new Option('自制高光','custom'));
   if(!activeArt('hairshine'))customChoice?.remove();
+  // This is a single project setting, independent of gradient scope and mode.
+  $('gradientRearLight').checked=$('rearHairLight').checked=project.rearHairLight;
   $('hairShine').checked=project.hairHighlights;
   $('hairShineStyle').value=project.hairShineStyle;
   const hair=isHair(category),lights=category==='hairshine';
@@ -2340,7 +2342,6 @@ function showHairStyles(){
   $('styleTitle').textContent=categories[category]+'款式';
   const gradientFor=(id,key)=>editsFor(id,key).gradient ?? project.hairGradient;
   if(category==='back2'){
-    $('rearHairLight').checked=project.rearHairLight;
     $('tailFilters').replaceChildren(...Object.entries({all:'全部',short:'短发',long:'中长',tied:'扎发'}).map(([key,name])=>
       button(name,key===tailFilter,()=>{tailFilter=key;showHairStyles();mobileUI.refresh();})), $('rearHairLightOption'));
   }

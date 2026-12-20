@@ -403,6 +403,38 @@ try{
 
     await page.goto('about:blank');
     await open('?body=01#hair');
+    // Both entry points edit one project-wide overlay, even with flat dye.
+    const tail=page.locator('#categories').getByText('发尾',{exact:true});
+    const tailLight=page.locator('#gradientRearLight');
+    const assertLight=async shown=>{
+      assert.equal(await tailLight.isChecked(),shown);
+      assert.equal(await page.locator('#rearHairLight').isChecked(),shown);
+      assert.equal(await page.locator('#stage #studio-back2 [data-hair-tone]').count(),Number(shown));
+    };
+    await click(tail);
+    await click(page.locator('#styles [data-style="back2_ribbon"]'));
+    await workspace('color');
+    if(mobile)await click(page.locator('#mobileGradientToggle'));
+    await assertLight(true);
+    await click(mode('无渐变'));
+    assert.ok(await strength.isDisabled());
+    const flat=await save();
+    await click(page.locator('#gradientRearLightOption'));
+    await assertLight(false);
+    const noLight=await save();
+    assert.deepEqual(noLight,{...flat,rearHairLight:false});
+    await click(page.locator('#undo'));await assertLight(true);
+    await click(page.locator('#redo'));await assertLight(false);
+    await page.locator('#open').setInputFiles({name:'tail.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(noLight))});
+    await click(page.locator('#replace [value=open]'));
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='已打开作品');
+    await assertLight(false);
+    await click(tail);
+    await click(page.locator('#rearHairLightOption'));
+    await assertLight(true);
+
+    await page.goto('about:blank');
+    await open('?body=01#hair');
     await click(page.locator('#categories').getByText('耳发',{exact:true}));
     await click(page.locator('#styleMode [data-mode=add]'));
     for(const id of ['earhair_03','earhair_05'])await click(page.locator('#styles [data-style="'+id+'"]'));

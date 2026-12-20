@@ -356,13 +356,44 @@ export function mountPuppet(host,model,flat){
   const planes={clothesBack:[],clothesBackAccessory:[],clothes:[],clothesFront:[]};
   const attachments=[],sleeveLayers=new Map(),panelOwners=new Map(),glassCuts=new Map();
   const limbRuns=new Map();
+  // A sleeve upload can contain either arm or both in one image. Bind the
+  // visible halves once, in body space, without duplicating the source image.
+  // A whole coat may have a continuous front, so never split it this way.
+  function* clothingPanels(layer){
+    for(const piece of [...layer.children]){
+      const host=piece.dataset.trimHost;
+      const meta=parts.get(host || piece.dataset.figurePart);
+      if(!meta?.customArt || meta.slot!=='sleeve'){
+        yield {piece,meta,host};
+        continue;
+      }
+      const mid=L.hip[0],matrix=piece.transform.baseVal.consolidate()?.matrix || I();
+      const [l,t,r,b]=meta.bounds;
+      const corners=[[l,t],[r,t],[l,b],[r,b]].map(point=>pt(matrix,point));
+      const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
+      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys)-1,bottom=Math.max(...ys)+1;
+      if(right<=mid || left>=mid){
+        yield {piece,meta:{...meta,key:right<=mid?'left':'right'},host};
+        continue;
+      }
+      const id=uid+'-sleeve-'+defs.children.length;
+      piece.id=id;
+      defs.append(piece);
+      for(const [key,x,end] of [['left',left-1,mid],['right',mid,right+1]]){
+        const clip=svg('clipPath',{id:id+'-'+key});
+        clip.append(svg('rect',{x,y:top,width:end-x,height:bottom-top}));
+        defs.append(clip);
+        const half=svg('g',{'clip-path':'url(#'+clip.id+')'});
+        half.append(svg('use',{href:'#'+id}));
+        yield {piece:half,meta:{...meta,key},host};
+      }
+    }
+  }
   for(const layer of clothNodes){
     const order=planes[layer.dataset.figurePlane];
     const back=order===planes.clothesBack || order===planes.clothesBackAccessory;
     let run;
-    for(const piece of [...layer.children]){
-      const host=piece.dataset.trimHost;
-      const meta=parts.get(host || piece.dataset.figurePart);
+    for(const {piece,meta,host} of clothingPanels(layer)){
       const side=meta?.key==='left'?'L':meta?.key==='right'?'R':null;
       const skinHost=host?.startsWith(body+':')?host.split(':')[1]:null;
       const target=meta?.skinPart || meta?.sockLeg || skinHost;
@@ -427,7 +458,8 @@ export function mountPuppet(host,model,flat){
       const elbow=svg('g'),short=svg('g',{'data-short-sleeve':''});
       for(const {piece,meta,host} of items){
         const sleeve=meta?.slot==='sleeve';
-        if(!host){
+        // An upload's transparent bounding box is not a painted shoulder.
+        if(!host && !meta?.customArt){
           const face=piece.querySelector(':scope > path');
           const pose=piece.transform.baseVal.consolidate()?.matrix || I();
           if(!back){

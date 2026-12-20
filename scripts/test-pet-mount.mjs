@@ -153,6 +153,49 @@ try{
   for(const state of landingLayers){
     assert.deepEqual(state,{holding:true,restored:true,changes:0,sameMouth:true});
   }
+  // Uploaded sleeves can share a single template. Both sides must reuse
+  // that image, follow their own arm, and return intact after a grip.
+  const sleeves=await page.evaluate(async()=>{
+    const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const host=document.querySelector('.pet-tide-actor'),results=[];
+    const canvas=document.createElement('canvas');
+    canvas.width=160;canvas.height=100;
+    const ctx=canvas.getContext('2d');
+    ctx.fillRect(0,0,45,100);ctx.fillRect(115,0,45,100);
+    const texture=canvas.toDataURL();
+    const id='cloth-9'+'1'.repeat(39);
+    for(const body of ['01','02']){
+      for(const [x,width] of [[153,160],[153,45],[268,45]]){
+        const raw=newProject();
+        raw.figure.body=body;
+        raw.figure.clothes={sleeve:id};
+        raw.figure.edits[id+':whole']={texture,garmentArt:{
+          group:'sleeve',body,bounds:[0,0,width,100],mount:[1,0,0,1,x,195]
+        }};
+        const player=await mountVectorPet(host,raw);
+        try{
+          player.play('idle');
+          const world=host.querySelector('[data-world]');
+          const arms=['L','R'].filter(side=>world.querySelector('[data-rig="arm'+side+'s"]'));
+          const panels=arms.map(side=>world.querySelector('[data-rig="arm'+side+'s"]'));
+          const refs=[...world.querySelectorAll('use[href^="#"]')];
+          const resolved=refs.every(el=>host.querySelector(el.getAttribute('href')));
+          const copies=[...host.querySelectorAll('image')].filter(el=>el.getAttribute('href')===texture).length;
+          player.play('lift');
+          const holding=panels.every(el=>el.style.display==='none');
+          player.play('idle');
+          const restored=panels.every(el=>el.parentNode===world && el.style.display==='');
+          results.push({body,x,width,arms,holding,restored,resolved,copies});
+        }finally{player.dispose();}
+      }
+    }
+    return results;
+  });
+  for(const {body,x,width,...state} of sleeves){
+    const arms=width===160?['L','R']:[x===153?'L':'R'];
+    assert.deepEqual(state,{arms,holding:true,restored:true,resolved:true,copies:1},JSON.stringify({body,x,width,state}));
+  }
   // A missing player and a failed first rig must both leave an interactive fallback.
   for(const blocked of [false,true]){
     const testPage=blocked?await fixture(true):page;
