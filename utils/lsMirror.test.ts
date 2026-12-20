@@ -91,7 +91,6 @@ describe('localStorage IndexedDB 镜像 (lsMirror)', () => {
 
         const restored = await healLocalStorageMirror();
         expect(restored).toEqual(expect.arrayContaining([
-            'vr_fishing_market_v1',
             'vr_sar_club_v1',
             'vr_sar_gacha_v1',
             'vr_sar_module_shop_v1',
@@ -104,7 +103,8 @@ describe('localStorage IndexedDB 镜像 (lsMirror)', () => {
             'sullyos_update_user_spaces_v1_seen',
             'sullyos_disclaimer_accepted',
         ]));
-        expect(localStorage.getItem('vr_fishing_market_v1')).toBe('{"coins":9999,"dinosaurGarden":{"eggs":3},"sarFamiliarity":{"aiven":88}}');
+        expect(localStorage.getItem('vr_fishing_market_v1')).toBeNull();
+        expect(MIRRORED_KEYS).not.toContain('vr_fishing_market_v1');
         expect(localStorage.getItem('vr_sar_gacha_v1')).toBe('{"chips":["ssr-1"]}');
         expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('true');
         expect(localStorage.getItem('aetheros.luckin.mcpToken')).toBe('lk-secret');

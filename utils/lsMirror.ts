@@ -18,6 +18,7 @@
 
 import { DB } from './db';
 import { subscribeSpaceStorageChanges } from './userSpaces';
+import { initializeMarketStore, usesMarketDatabase } from './vrWorld/marketStore';
 import { HOME3D_LOCAL_KEYS } from './home3DBackup';
 import { healAllMemoryPalaceHighWaterMarks } from './memoryPalace/highWaterMark';
 
@@ -55,8 +56,7 @@ export const MIRRORED_KEYS: readonly string[] = [
     'sully_navigation_ball_enabled_v1',
     'sully_navigation_ball_slots_v1',
     'sully_navigation_ball_position_v1',
-    // SAR 活动室存档与偏好（钓鱼/恐龙箱庭/NPC好感剧情/收藏册/芯片抽卡/模块商店/推演）
-    'vr_fishing_market_v1',
+    // SAR 的偏好、推演和旧版商店等。钓鱼、交易、箱庭和个人线已由 IndexedDB 保管。
     'vr_sar_club_v1',
     'vr_sar_gacha_v1',
     'vr_sar_module_shop_v1',
@@ -196,6 +196,10 @@ export async function healLocalStorageMirror(): Promise<string[]> {
 
 /** 把当前 localStorage 里的镜像键快照进 IndexedDB。全部缺失时不写（避免拿空快照覆盖有效镜像）。 */
 export async function snapshotLocalStorageMirror(): Promise<void> {
+    // 旧市场可能只剩镜像。迁移失败时绝不能用不含它的新快照盖掉最后一份。
+    if (usesMarketDatabase(localStorage)) {
+        try { await initializeMarketStore(); } catch { return; }
+    }
     if (mirrorReadFailed) {
         await healLocalStorageMirror();
         if (mirrorReadFailed) return;
@@ -228,6 +232,8 @@ function scheduleDebouncedSnapshot(): void {
  * 返回回填的键名，调用方可据此提示用户"本地设置曾丢失，已自动恢复"。
  */
 export async function initLocalStorageMirror(): Promise<string[]> {
+    // 先取出旧镜像中的活动室存档，不再把这份大数据回填到 localStorage。
+    await initializeMarketStore().catch(error => console.warn('[SAR] 活动室存档暂未载入，保留旧档', error));
     const [restored, restoredHwms] = await Promise.all([
         healLocalStorageMirror(),
         healAllMemoryPalaceHighWaterMarks(),

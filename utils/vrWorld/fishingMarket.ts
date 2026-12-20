@@ -1,4 +1,5 @@
 import { validateFamiliarity } from './sarFamiliarity/storageTypes';
+import { LEGACY_MARKET_KEY, marketSnapshot, updateMarketRaw, usesMarketDatabase } from './marketStore';
 import { validateHalloween, type KanataHalloweenState } from './kanataHalloween';
 import { isHalloweenFishDay } from './halloweenCalendar';
 import { sarNpcContentEnabled } from './sarNpcPreference';
@@ -10,7 +11,7 @@ import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from 
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
 
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
-export const FISHING_MARKET_STORAGE_KEY = 'vr_fishing_market_v1';
+export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
 export const MARKET_DAY_MS = 86_400_000;
 export type FishingWeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
 export type FishingRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'relic';
@@ -144,9 +145,11 @@ export const createFishingMarketState = (seed = Math.floor(Math.random() * 0x7ff
     version: 1, seed, accounts: {}, inventory: [], discovered: [], listings: [], requests: [], ledger: [],
     priceDate: '', prices: {}, previousPrices: {}, research: {}, collectionEntries: [], fishingTrips: [],
 });
-export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = localStorage): FishingMarketState => {
-    const source = storage.getItem(FISHING_MARKET_STORAGE_KEY);
-    if (!source) return createFishingMarketState();
+export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = localStorage): FishingMarketState =>
+    parseFishingMarket(marketSnapshot(storage));
+
+const parseFishingMarket = (source: string | null): FishingMarketState => {
+    if (source === null) return createFishingMarketState();
     let raw: FishingMarketState;
     try { raw = JSON.parse(source); } catch { throw new Error('水域存档无法读取，请先导出备份；没有覆盖原存档'); }
     if (!raw || raw.version !== 1 || !Array.isArray(raw.inventory) || !Array.isArray(raw.listings) || !Array.isArray(raw.requests)
@@ -177,6 +180,7 @@ export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = local
 export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<Storage, 'setItem'> = localStorage) => {
     // Never truncate earned assets or archives. Storage exhaustion must fail visibly.
     const value = JSON.stringify(state);
+    if (usesMarketDatabase(storage)) return updateMarketRaw(() => value).then(() => state);
     try {
         storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
     } catch (error) {
@@ -223,9 +227,17 @@ export const ensureActorAccounts = (state: FishingMarketState, actors: MarketAct
     return { ...state, accounts };
 };
 let writeChain: Promise<unknown> = Promise.resolve();
-/** Fresh read-modify-write. Web Locks serialize other tabs too; model calls never hold this lock. */
+/** 正式存档在 IndexedDB 事务里读最新值并结算。模型调用留在事务外。 */
 export const mutateFishingMarket = (change: (state: FishingMarketState) => FishingMarketState, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Promise<FishingMarketState> => {
     const run = async (): Promise<FishingMarketState> => {
+        if (usesMarketDatabase(storage)) {
+            let result: FishingMarketState;
+            await updateMarketRaw(raw => {
+                result = change(ensureMarketDay(parseFishingMarket(raw)));
+                return JSON.stringify(result);
+            });
+            return result!;
+        }
         const perform = () => saveFishingMarketState(change(ensureMarketDay(readFishingMarketState(storage))), storage);
         // Return a promise from the lock callback even when validation throws synchronously.
         return typeof navigator !== 'undefined' && navigator.locks ? await navigator.locks.request('vr-fishing-market', async () => perform()) : perform();

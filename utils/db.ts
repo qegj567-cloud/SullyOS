@@ -84,6 +84,7 @@ import { validateUserLocationConfig } from './userLocationPrivacy';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
+import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
@@ -4480,9 +4481,14 @@ export const DB = {
   // 导入备份用：直接写回一条 vr_settings 原始记录（{id, ...}）。
   saveVRSettingRecord: async (record: any): Promise<void> => {
       if (!record || !record.id) return;
+      if (record.id === MARKET_RECORD_ID) {
+          await updateMarketRaw(() => record.raw);
+          return;
+      }
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put(record);
+      return transactionDone(tx, 'saveVRSettingRecord');
   },
 
   // --- BANK / PET APP LOGIC ---
@@ -4870,6 +4876,7 @@ export const DB = {
   importFullData: async (
       data: FullBackupData,
       options: {
+          onMarketRestored?: () => void;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -5503,7 +5510,11 @@ export const DB = {
       }, data.vrLetters?.length || 0);
       await runSection('彼方设置', data.vrSettings !== undefined, async () => {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
-              for (const rec of await loaded(data.vrSettings)) await DB.saveVRSettingRecord(rec);
+              for (const rec of await loaded(data.vrSettings)) {
+                  if (rec?.id === MARKET_RECORD_ID && mediaOnly) continue;
+                  await DB.saveVRSettingRecord(rec);
+                  if (rec?.id === MARKET_RECORD_ID) options.onMarketRestored?.();
+              }
           }
           data.vrSettings = undefined as any;
       }, data.vrSettings?.length || 0);

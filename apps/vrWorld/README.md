@@ -140,7 +140,7 @@ Message.content              metadata.sarModuleSurface.surface
 | Key | 内容 |
 | --- | --- |
 | `vr_sar_club_state_v1` | 更新公告、NPC 偏好、凯恩是否见过 |
-| `vr_fishing_market_v1` | 钱包、鱼获、交易、箱庭、收集记录；`sarCommerce` 保存用户卡池/模块，`sarCharacterModules` 保存角色模块，`sarFamiliarity` 保存个人线、纪念物、优惠与解锁 |
+| IndexedDB 的 `vr_settings` 表，记录 `sar_market_v1` | 钱包、鱼获、交易、箱庭、收集记录；`sarCommerce` 保存用户卡池/模块，`sarCharacterModules` 保存角色模块，`sarFamiliarity` 保存个人线、纪念物、优惠与解锁 |
 | `vr_sar_gacha_state_v1` | 兼容旧卡池存档；完成迁移后以市场内 `sarCommerce.gacha` 为准 |
 | `vr_sar_simulations_v1` | 身份卡与 50 轮推演实例 |
 | `vr_sar_module_shop_v1` | 兼容旧商店存档；完成迁移后以市场内 `sarCommerce.moduleShop` 为准 |
@@ -171,7 +171,7 @@ pnpm test:run utils/sarGacha.test.ts utils/sarSimulation.test.ts utils/sarCharac
 
 ## 已知边界与下一步
 
-- **鳞币消费已接通。** 用户抽卡与模块购买通过同一个写入锁，将余额、库存、免费次数和购买收据保存在 `vr_fishing_market_v1.sarCommerce` 所属的同一完整记录；旧模块键仅作为首次迁移来源。Web Locks 可用时也串行化其他页面。鳞币仍是本地游戏数据，并未接入真实充值。
+- **鳞币消费已接通。** 抽卡和购买模块时，余额、库存、免费次数和购买收据随市场记录在同一笔 IndexedDB 事务中提交。旧模块键仅用于迁移。鳞币仍是本地游戏数据，并未接入真实充值。
 - **已经落库的旧错位气泡不会自动重排。** 重掷或生成新回复会走新映射规则。
 - **仍需真实模型矩阵测试。** 尤其检查注意力较弱的模型同时遵守 SAR 容器、内置翻译和语音标签时是否掉格式；本轮没有为了 QA 消耗真实 LLM 调用。
 - **个人线原稿只到三星。** 四、五星保留锁定占位，不让模型临时补写。名册未解锁条目使用简短通用标题，避免泄露后续台词。

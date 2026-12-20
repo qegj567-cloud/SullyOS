@@ -136,7 +136,8 @@ import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp
 import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
 import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import { markBackupDone } from '../utils/backupReminder';
-import { collectSARLocalBackup, restoreSARLocalBackup } from '../utils/vrWorld/sarBackup';
+import { collectSARBackup, restoreSARBackup, takeLegacyMarketMirror } from '../utils/vrWorld/sarBackup';
+import { MARKET_RECORD_ID } from '../utils/vrWorld/marketStore';
 import { recoverSignalOwnership } from '../utils/vrWorld/signalRecovery';
 import { normalizeCharacterImpression, normalizeCharacterDefaults } from '../utils/impression';
 import { normalizeModelIds } from '../utils/modelList';
@@ -4721,7 +4722,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               chatInputPreferences: (mode === 'text_only' || mode === 'full') ? loadChatInputPreferences() : undefined,
               usageReminderEnabled: (mode === 'text_only' || mode === 'full') ? isUsageReminderEnabled() : undefined,
               appLockSettings: (mode === 'text_only' || mode === 'full') ? readAppLockSettings() : undefined,
-              sarLocalState: (mode === 'text_only' || mode === 'full') ? collectSARLocalBackup() : undefined,
+              sarLocalState: (mode === 'text_only' || mode === 'full') ? await collectSARBackup() : undefined,
 
               // 推送凭据 (VAPID)
               pushVapid: (mode === 'text_only' || mode === 'full') ? (() => { try { const s = localStorage.getItem('push_vapid_v1'); return s ? JSON.parse(s) : undefined; } catch { return undefined; } })() : undefined,
@@ -5120,13 +5121,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
-                      acceptKey: storeName === 'assets' ? acceptAssetKey : undefined,
+                      acceptKey: storeName === 'assets' ? acceptAssetKey
+                          : storeName === 'vr_settings' ? id => id !== MARKET_RECORD_ID : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
                           if (performance.now() - lastReport >= 250 || index + 1 === expected) {
                               reportRows(index + 1);
                               exportTrace?.step(traceStep, index + 1, expected, '条');
                           }
+                          // 单用户格式的市场进度只随 sarLocalState 导出，避免文字包绕过图片剥离。
+                          if (storeName === 'vr_settings' && item?.id === MARKET_RECORD_ID) return undefined;
+                          if (storeName === 'assets') takeLegacyMarketMirror(item);
                           item = portableEmojiRow(storeName, item, stickerLinks);
                           if (mode === 'media_only' && storeName === 'bank_data') item = bankMediaRow(item);
                           if (!includeApiKeys) item = stripStoreRow(storeName, item);
@@ -5659,8 +5664,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
           const restoreImageCache = createRestoreImageCache();
+          let importedMarket = false;
+          let legacyMarketMirror: string | undefined;
           let writingSection: {label: string; itemDone?: number; itemTotal?: number} | undefined;
           const restoreAssetsInPlace = async (root: any, label = '数据'): Promise<void> => {
+              if (label === '系统资源' && Array.isArray(root)) {
+                  const raw = takeLegacyMarketMirror(root.find(row => row?.id === 'ls_mirror_v1'));
+                  if (!mediaOnly && !data.sarLocalState && raw !== undefined) legacyMarketMirror = raw;
+              }
               if (!zip || !skipDamagedAsset) return;
               const progress = (filename: string, size: number | undefined, fileCount: number) => {
                   showImportProgress('assets', '正在恢复素材...', Math.max(35, lastProgress), {
@@ -5699,6 +5710,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           suppressFeedbackInvitation();
           await DB.importFullData(data, {
               allowBackendConnection,
+              onMarketRestored: () => { importedMarket = true; },
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
@@ -5749,7 +5761,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           showImportProgress('settings', '正在恢复系统设置...', 92, { current: '系统设置', currentFile: '' });
           if (!mediaOnly) {
               if (data.sarLocalState) await restoreAssetsInPlace(data.sarLocalState, 'SAR 存档');
-              restoreSARLocalBackup(data.sarLocalState, { replaceMissing: replacesPrimaryHistory });
+              const sar = data.sarLocalState ?? (!importedMarket && legacyMarketMirror !== undefined
+                  ? { version: 1 as const, fishingMarketRaw: legacyMarketMirror } : undefined);
+              await restoreSARBackup(sar, { replaceMissing: replacesPrimaryHistory, keepImportedMarket: importedMarket });
           }
           if (data.chatInputPreferences !== undefined) saveChatInputPreferences(data.chatInputPreferences);
           if (typeof data.usageReminderEnabled === 'boolean') setUsageReminderEnabled(data.usageReminderEnabled);
