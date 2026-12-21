@@ -120,7 +120,11 @@
       </section>
       <section id="hairSelection" hidden><div class="layer-tools"><h2>当前发片</h2><button id="multi" aria-pressed="false">多选</button><label><input type="checkbox" id="tints"> 编辑辨色</label></div><div id="hairPieces" class="switch"></div>
         <div id="hairGradientTools">
-          <div class="layer-tools gradient-tools"><h2 id="gradientTitle">发片渐变</h2><select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select></div>
+          <div class="layer-tools gradient-tools">
+            <h2 id="gradientTitle">发片渐变</h2>
+            <label id="gradientRearLightOption" title="控制所有内置发尾的浅色分层，关闭后保留底色和渐变"><input type="checkbox" id="gradientRearLight" checked>后发浅色层</label>
+            <select id="gradientScope" aria-label="渐变范围"><option value="picked">所选发片</option><option value="all">全部发片</option></select>
+          </div>
           <div id="gradientModes" class="switch" role="group" aria-labelledby="gradientTitle"></div>
           <div id="gradientStrengthRow">
             <label for="gradientStrength">渐变强度</label>

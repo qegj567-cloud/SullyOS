@@ -1,6 +1,6 @@
 import {createLocalId} from '../../../utils/localId.js';
 import {approvedGarments,approvedPresets,cleanApprovedWardrobe} from './approvedWardrobe';
-import {cleanGarmentFit,scopeLegacyHemFits} from './garmentFit';
+import {cleanGarmentFit,garmentFitDefaults,scopeLegacyHemFits} from './garmentFit';
 import {cleanWardrobeColors} from './wardrobeColors';
 import type {HairSettings} from './types';
 
@@ -12,7 +12,7 @@ export const OUTFIT_LIMIT=100;
 export function outfitClothes(hair:Pick<HairSettings,'wardrobe'|'wardrobeFits'|'wardrobeColors'|'wardrobeLayering'>):SavedOutfit['clothes']{
  const wardrobe=cleanApprovedWardrobe(hair.wardrobe===undefined?approvedPresets.original.items:hair.wardrobe);
  const fits=scopeLegacyHemFits(hair.wardrobeFits,wardrobe),colors=cleanWardrobeColors(hair.wardrobeColors);
- return {wardrobe,wardrobeFits:Object.fromEntries(Object.values(wardrobe).map(id=>[id,cleanGarmentFit(fits[id])])),wardrobeColors:Object.fromEntries(Object.values(wardrobe).filter(id=>colors[id]).map(id=>[id,colors[id]])),wardrobeLayering:hair.wardrobeLayering!==false};
+ return {wardrobe,wardrobeFits:Object.fromEntries(Object.values(wardrobe).map(id=>[id,cleanGarmentFit(fits[id]??garmentFitDefaults(id))])),wardrobeColors:Object.fromEntries(Object.values(wardrobe).filter(id=>colors[id]).map(id=>[id,colors[id]])),wardrobeLayering:hair.wardrobeLayering!==false};
 }
 export function applyOutfit(hair:HairSettings,outfit:SavedOutfit):HairSettings{
  return {...hair,bodyShape:'blank',...outfitClothes(outfit.clothes)};

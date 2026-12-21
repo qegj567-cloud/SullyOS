@@ -22,6 +22,25 @@ const stored=async()=>parsePets(await DB.getAsset(PET_STATE_KEY));
 beforeEach(()=>{vi.mocked(petEvent).mockClear();});
 afterEach(()=>{vi.restoreAllMocks();});
 
+it('原生菜单与存档共用恢复时刻，外出暂停，满值或收回不再投影',()=>{
+    const s=initial(),p=s.pets[char.id],step=600_000;
+    const now=vi.spyOn(Date,'now').mockReturnValue(p.tick+step/2);
+    expect(androidCare(s,char.id)).toMatchObject({energy:90,energyNextAt:p.tick+step,energyIntervalMs:step});
+    applyCare(s,char,command('work'));
+    const due=p.outing!.ends+step/2;
+    expect(androidCare(s,char.id)).toMatchObject({energy:85,energyNextAt:due});
+    now.mockReturnValue(due);
+    settle(s);
+    expect(androidCare(s,char.id)).toMatchObject({energy:86,energyNextAt:due+step});
+    setPetReleased(s,char.id,false);
+    expect(androidCare(s,char.id)).not.toHaveProperty('energyNextAt');
+    setPetReleased(s,char.id,true);
+    p.energy=99;
+    applyCare(s,char,command('feed',7));
+    expect(androidCare(s,char.id)?.energy).toBe(100);
+    expect(androidCare(s,char.id)).not.toHaveProperty('energyNextAt');
+});
+
 it('桌面菜单只取三条状态数值、内置称号和新卡标志，不带卡片正文或自定义名称',()=>{
     const s=initial(),p=s.pets[char.id];
     p.title='私人称号';
@@ -43,7 +62,7 @@ it('从桌面沿用当前行囊独自旅行，回程写一张卡，重复结算�
     expect(androidCare(s,char.id)).toMatchObject({price,voyage:false});
     await DB.saveAsset(PET_STATE_KEY,JSON.stringify(s));
     const away=await runAndroidCare(char,command('travel',0,price),()=>true);
-    expect(away).toMatchObject({voyage:true,coins:s.coins-price});
+    expect(away).toMatchObject({voyage:true,coins:s.coins-price,energy:85});
     const departing=await stored();
     const out=departing.pets[char.id].outing!;
     expect(out).toMatchObject({kind:'travel',ends:away?.ends});
@@ -53,7 +72,7 @@ it('从桌面沿用当前行囊独自旅行，回程写一张卡，重复结算�
     vi.spyOn(Date,'now').mockReturnValue(out.ends);
     for(let i=0;i<2;i++){
         const back=await runAndroidCare(char,command('settle'),()=>true);
-        expect(back).toMatchObject({voyage:false,ends:0,task:'',coins:s.coins-price});
+        expect(back).toMatchObject({voyage:false,ends:0,task:'',coins:s.coins-price,energy:85});
     }
     const returned=await stored();
     expect(returned.cards).toHaveLength(1);
@@ -84,6 +103,8 @@ it('损坏旧档中的私人文字和不存在的行囊、岗位不会传给悬�
     pet.mood='私人内容' as unknown as number;
     expect(androidCare(s,char.id)).toBeUndefined();
     pet.mood=mood;
+    pet.energyClock={nextAt:'私人内容' as unknown as number};
+    expect(androidCare(s,char.id)?.energyNextAt).toBe(pet.tick+600_000);
     pet.bag={food:99};
     expect(androidCare(s,char.id)).toBeUndefined();
     delete pet.bag;

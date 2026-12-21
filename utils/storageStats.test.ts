@@ -304,6 +304,7 @@ describe('categoryOfDatabase', () => {
         expect(categoryOfDatabase(spaceDatabaseName('SullyOS_Collaboration', 'u_abc'))).toBe('collaboration');
         expect(categoryOfDatabase('SullyOS_Collaboration')).toBe('collaboration');
         expect(categoryOfDatabase('SullyOS_CharacterSafety')).toBe('characters');
+        expect(categoryOfDatabase('SullyOS_LocalDocuments')).toBe('localDocuments');
         expect(categoryOfDatabase(RESOURCE_PACK_DB)).toBe('roomPacks');
         const { LOCAL_MUSIC_DB } = await import('./localMusic');
         expect(categoryOfDatabase(LOCAL_MUSIC_DB)).toBe('music');

@@ -12,7 +12,8 @@ import BackButton from '../os/BackButton';
 import { useConfirmDialog, type ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useOS } from '../../context/OSContext';
 import { safeResponseJson } from '../../utils/safeApi';
-import { DB } from '../../utils/db';
+import { DB, type NovelUpdate } from '../../utils/db';
+import { PencilSimple } from '@phosphor-icons/react';
 import { injectMemoryPalace } from '../../utils/memoryPalace/pipeline';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../character/CharacterGroupFilter';
 import { getLocalDateKey } from '../../utils/localDate';
@@ -22,7 +23,7 @@ import { useSegmentMenuGesture } from './useSegmentMenuGesture';
 
 interface NovelWriterProps {
     activeBook: NovelBook;
-    updateNovel: (id: string, updates: Partial<NovelBook>) => Promise<void>;
+    updateNovel: (id: string, updates: NovelUpdate) => Promise<void>;
     characters: CharacterProfile[];
     userProfile: UserProfile;
     apiConfig: any;
@@ -147,7 +148,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     const [genOptions, setGenOptions] = useState<GenerationOptions>({ write: true, comment: false, analyze: false });
     const [inputText, setInputText] = useState('');
     const [isTyping, setIsTyping] = useState(false);
-    const [segments, setSegments] = useState<NovelSegment[]>(activeBook.segments);
+    const segments = activeBook.segments;
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [isStyleExpanded, setIsStyleExpanded] = useState(false);
 
@@ -175,16 +176,11 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
 
     const scrollRef = useRef<HTMLDivElement>(null);
 
-    // Sync local segments with book
-    useEffect(() => {
-        setSegments(activeBook.segments);
-    }, [activeBook.segments]);
-
     useEffect(() => {
         if (scrollRef.current && !isEditModalOpen) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
-    }, [segments, isTyping, isEditModalOpen]);
+    }, [segments.length, isTyping, isEditModalOpen]);
 
     const chapterCount = useMemo(() => segments.filter(s => s.focus === 'chapter_summary').length + 1, [segments]);
     const targetChar = characters.find(c => c.id === targetCharId);
@@ -222,6 +218,17 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     }, [segments]);
 
     // --- Actions ---
+
+    // 在最新正文上追加或修改目标段落，续写返回时不覆盖等待期间的手动编辑。
+    const saveSegments = async (edit: (current: NovelSegment[]) => NovelSegment[]) => {
+        try {
+            await updateNovel(activeBook.id, book => ({ segments: edit(book.segments) }));
+            return true;
+        } catch {
+            addToast('正文保存失败，请重试', 'error');
+            return false;
+        }
+    };
 
     const runGeneration = async (char: CharacterProfile, userPrompt: string, contextSegments: NovelSegment[]) => {
 
@@ -298,11 +305,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
                     newAiSegments.push({ id: `seg-${baseTime}-c`, role: 'commenter', type: 'discussion', authorId: char.id, content: res.comment.content, timestamp: baseTime + 3 });
                 }
 
-                setSegments(prev => {
-                    const next = [...prev, ...newAiSegments];
-                    updateNovel(activeBook.id, { segments: next });
-                    return next;
-                });
+                if (newAiSegments.length) await saveSegments(current => [...current, ...newAiSegments]);
             } else { throw new Error(`API Error: ${response.status}`); }
         } catch (e: any) { addToast('请求失败: ' + e.message, 'error'); } finally { setIsTyping(false); }
     };
@@ -316,11 +319,14 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         if (inputText.trim()) {
             const userSegment: NovelSegment = { id: `seg-${Date.now()}`, role: 'writer', type: 'story', authorId: 'user', content: inputText, timestamp: Date.now() };
             currentSegments = [...segments, userSegment];
-            setSegments(currentSegments);
-            updateNovel(activeBook.id, { segments: currentSegments });
+            setIsTyping(true);
+            if (!await saveSegments(current => [...current, userSegment])) {
+                setIsTyping(false);
+                return;
+            }
         }
         const userPrompt = inputText;
-        setInputText('');
+        setInputText(current => current === userPrompt ? '' : current);
         await runGeneration(selectedChar, userPrompt, currentSegments);
     };
 
@@ -343,8 +349,12 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             variant: 'warning',
         });
         if (!confirmed) return;
-        setSegments(newSegments);
-        updateNovel(activeBook.id, { segments: newSegments });
+        const removed = new Set(segments.slice(newSegments.length).map(s => s.id));
+        setIsTyping(true);
+        if (!await saveSegments(current => current.filter(s => !removed.has(s.id)))) {
+            setIsTyping(false);
+            return;
+        }
         addToast('正在重随...', 'info');
         void runGeneration(selectedChar, "", newSegments);
     };
@@ -355,11 +365,9 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         setIsEditModalOpen(true);
     };
 
-    const saveSegmentEdit = () => {
+    const saveSegmentEdit = async () => {
         if (!editingSegment) return;
-        const newSegments = segments.map(s => s.id === editingSegment.id ? { ...s, content: editSegmentContent } : s);
-        setSegments(newSegments);
-        updateNovel(activeBook.id, { segments: newSegments });
+        if (!await saveSegments(current => current.map(s => s.id === editingSegment.id ? { ...s, content: editSegmentContent } : s))) return;
         setIsEditModalOpen(false);
         setEditingSegment(null);
     };
@@ -372,9 +380,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             variant: 'danger',
         });
         if (!confirmed) return;
-        const newSegments = segments.filter(s => s.id !== id);
-        setSegments(newSegments);
-        updateNovel(activeBook.id, { segments: newSegments });
+        await saveSegments(current => current.filter(s => s.id !== id));
     };
 
     // Chapter Summary Logic
@@ -444,12 +450,13 @@ ${chapterText.substring(0, 200000)}
 
     const confirmChapterSummary = async () => {
         const summarySeg: NovelSegment = { id: `seg-summary-${Date.now()}`, role: 'analyst', type: 'analysis', authorId: 'system', content: summaryContent, focus: 'chapter_summary', timestamp: Date.now(), meta: { reaction: '本章结束', suggestion: '新章节开始' } };
-        const newSegments = [...segments, summarySeg];
-        setSegments(newSegments);
-        await updateNovel(activeBook.id, { segments: newSegments });
+        setIsGeneratingSummary(true);
+        const saved = await saveSegments(current => [...current, summarySeg]);
+        setIsGeneratingSummary(false);
+        if (!saved) return;
         
         const currentDate = getLocalDateKey();
-        const chapterNum = newSegments.filter(s => s.focus === 'chapter_summary').length;
+        const chapterNum = chapterCount;
         const collabNames = collaborators.map(c => c.name).join('、');
 
         for (const cId of activeBook.collaboratorIds) {
@@ -538,14 +545,16 @@ ${chapterText.substring(0, 200000)}
             >
                 <div className="h-16 flex items-center justify-between px-4 pt-2">
                     <BackButton onClick={onBack} className={activeTheme.text} />
-                    {/* Title is clickable to open settings */}
-                    <div className="flex flex-col items-center cursor-pointer active:opacity-70 transition-opacity" onClick={onOpenSettings}>
-                        <span className={`font-bold text-base ${activeTheme.text} truncate max-w-[150px]`}>{activeBook.title}</span>
-                        <div className="flex items-center gap-2">
+                    <button type="button" title="编辑设定" aria-label={`编辑设定 · ${activeBook.title}`} className="flex min-w-0 flex-col items-center py-1 px-2 active:opacity-70 transition-opacity" onClick={onOpenSettings}>
+                        <span className={`flex items-center gap-1 max-w-full font-bold text-base ${activeTheme.text}`}>
+                            <span className="truncate max-w-[150px]">{activeBook.title}</span>
+                            <PencilSimple size={15} className="shrink-0" />
+                        </span>
+                        <span className="flex items-center gap-2">
                             <span className={`text-[10px] opacity-60 ${activeTheme.text}`}>第 {chapterCount} 章</span>
                             {!!lastTokenUsage && <span className={`text-[9px] px-1.5 py-0.5 rounded opacity-50 font-mono border border-current ${activeTheme.text}`} title="上一轮用量">{lastTokenUsage} tok</span>}
-                        </div>
-                    </div>
+                        </span>
+                    </button>
                     <div className="flex items-center gap-1">
                         <button onClick={() => setShowHistoryModal(true)} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${activeTheme.text}`} title="历史章节"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg></button>
                         <button onClick={handleGenerateChapterSummary} disabled={isTyping} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${activeTheme.text}`} title="结束本章"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" /></svg></button>

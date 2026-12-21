@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1120">
+    <title>彼方水域 · 新鱼图鉴</title>
+    <link rel="icon" href="data:,">
+    <style>
+        *{ box-sizing:border-box }
+        body{ margin:0; background:#fffaf2; color:#584849; font:18px "Microsoft YaHei",sans-serif }
+        main{ width:1120px; position:relative; isolation:isolate; overflow:hidden; padding:48px 64px 0;
+              background:#fff9ef }
+        .water{ position:absolute; bottom:0; z-index:-1; width:100%; height:100% }
+        header, h2, .guide{ display:flex; align-items:center }
+        header{ justify-content:space-between; height:76px; margin-bottom:34px }
+        h1,h2,figure{ margin:0 }
+        h1{ font:600 48px "SimSun",serif; letter-spacing:.08em }
+        .folio{ font:16px Georgia,serif; color:#827269; letter-spacing:.18em; text-align:right; line-height:1.8 }
+        .folio small{ display:block; color:#be7671; font-size:13px; letter-spacing:.22em }
+        h2{ align-items:baseline; font:500 23px "Microsoft YaHei",sans-serif; letter-spacing:.12em; color:#b35953; gap:20px }
+        h2 span{ color:#947c73; font:16px "Microsoft YaHei",sans-serif; letter-spacing:.06em }
+        h2::after{ content:""; flex:1; height:1px; background:#8272694d; margin:auto 0 }
+        .guide{ justify-content:center; gap:20px; margin:14px 0 38px }
+        .guide{ flex-wrap:wrap }
+        .hats figure{ width:299px }
+        .hats .drawing{ height:162px }
+        .hats p{ font-size:14px; gap:7px }
+        .hats figcaption{ font-size:24px }
+        figure{ width:314px; text-align:center }
+        .drawing{ height:216px; display:grid; place-items:center; position:relative;
+              background:transparent }
+        .drawing::before,.drawing::after{ content:""; position:absolute; bottom:11px; border:1px solid #d0b69666;
+              width:48%; height:10px; border-radius:50%; z-index:-1 }
+        .drawing::after{ width:68%; height:16px; bottom:8px; opacity:.5 }
+        figcaption{ margin-top:10px; font:600 29px "SimSun",serif; letter-spacing:.10em }
+        p{ display:flex; justify-content:center; align-items:center; gap:12px; font-size:17px; color:#846b60; margin:12px 0 0 }
+        p i{ font-style:normal; color:#a65b50 }
+        p i::after{ content:""; display:inline-block; height:13px; border-right:1px solid #82726960; margin-left:12px }
+    </style>
+</head>
+<body><div id="root"></div><script type="module" src="./fish-art.tsx"></script></body>
+</html>

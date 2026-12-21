@@ -92,6 +92,22 @@ describe('路人一次模型调用',()=>{
    const data={personas:[{actorId:snapshot.visitors[0].id,name:'改名',identity:'改写'}],actions:dialogue(snapshot.visitors.map(v=>v.id))};
    expect(parseMarketNPCs(JSON.stringify(data),snapshot)[0].persona).toEqual({name:'原名',identity:'原身份'});
  });
+ it('布告板收到有效回复后存储超限，提示写入失败并保留原存档',async()=>{
+   saveFishingMarketState(initial());
+   const before=localStorage.getItem('vr_fishing_market_v1');
+   vi.mocked(safeFetchJson).mockImplementationOnce(async (_url,options)=>replyFor(options));
+   const write=vi.spyOn(localStorage,'setItem').mockImplementationOnce(()=>{
+     throw new DOMException('The quota has been exceeded.','QuotaExceededError');
+   });
+   try {
+     await expect(runMarketNPCSession(api)).rejects.toMatchObject({
+       message:expect.stringContaining('localStorage'),responseText:expect.stringContaining('鱼贩请回答'),
+     });
+     expect(write).toHaveBeenCalledWith('vr_fishing_market_v1',expect.any(String));
+     expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
+     expect(safeFetchJson).toHaveBeenCalledTimes(1);
+   } finally { write.mockRestore(); }
+ });
  it('records malformed responses as failures rather than successful visits',async()=>{
    saveFishingMarketState(initial());
    vi.mocked(safeFetchJson).mockResolvedValueOnce({choices:[{message:{content:'不是 JSON'}}]});

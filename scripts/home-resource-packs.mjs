@@ -6,11 +6,14 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function createHomeResourceManifest(){
- const furniture=JSON.parse(readFileSync(resolve(root,'public/room3d/catalog.json'),'utf8')).filter(a=>a.id.startsWith('halloween_'));
- const wardrobe=JSON.parse(readFileSync(resolve(root,'apps/room3d/chibi/approvedWardrobe.json'),'utf8')).filter(a=>a.collection==='halloween');
+ const furniture=JSON.parse(readFileSync(resolve(root,'public/room3d/catalog.json'),'utf8'));
+ const wardrobe=JSON.parse(readFileSync(resolve(root,'apps/room3d/chibi/approvedWardrobe.json'),'utf8'));
+ const furniturePaths=theme=>furniture.filter(a=>a.id.startsWith(theme+'_')).flatMap(a=>[`room3d/${a.url}`,`room3d/thumbnails/${a.id}.png`]);
+ const wardrobePaths=theme=>wardrobe.filter(a=>a.collection===theme).flatMap(a=>[`room3d/wardrobe/${a.asset}`,`room3d/wardrobe/thumbnails/${a.id}.png`]);
  return [
-  {id:'halloween-furniture',name:'万圣节家具包',description:'12 件家具与预览图',paths:furniture.flatMap(a=>[`room3d/${a.url}`,`room3d/thumbnails/${a.id}.png`])},
-  {id:'halloween-wardrobe',name:'万圣节服装包',description:'25 件服装、共用贴图与预览图',paths:wardrobe.flatMap(a=>[`room3d/wardrobe/${a.asset}`,`room3d/wardrobe/thumbnails/${a.id}.png`])},
+  {id:'halloween-furniture',name:'万圣节家具包',description:'12 件家具与预览图',paths:furniturePaths('halloween')},
+  {id:'halloween-wardrobe',name:'万圣节服装包',description:'25 件服装、共用贴图与预览图',paths:wardrobePaths('halloween')},
+  {id:'christmas',name:'圣诞素材包',description:'圣诞小屋的 10 件家具、6 套服装与预览图',paths:[...furniturePaths('christmas'),...wardrobePaths('christmas')]},
  ].map(({paths,...pack})=>{
   const entries=new Map();
   function visit(path){

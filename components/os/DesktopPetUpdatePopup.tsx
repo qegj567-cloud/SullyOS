@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
+import { useUpdateDialog } from './useUpdateDialog';
 import { ArrowRight, AirplaneTilt, Heart, PawPrint, TShirt, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { trackEvent } from '../../utils/analytics';
@@ -31,17 +32,9 @@ export function DesktopPetUpdatePopup({ onDone, onVisit, preview = false }: {
 }) {
     const [index, setIndex] = useState(0);
     const scene = scenes[index];
-    const dialog = useRef<HTMLDialogElement>(null);
+    const dialog = useUpdateDialog(onDone, () => { if (!preview) trackEvent('弹出版本更新提醒', version); });
     const title = useId();
-    const shown = useRef(false);
     const finished = useRef(false);
-    useEffect(() => {
-        const node = dialog.current;
-        node?.showModal();
-        if (!preview && !shown.current) trackEvent('弹出版本更新提醒', version);
-        shown.current = true;
-        return () => node?.close();
-    }, [preview]);
     const finish = (visit: boolean) => {
         if (finished.current) return;
         finished.current = true;

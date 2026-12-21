@@ -79,6 +79,11 @@ export function openBackupReadSnapshot(db: IDBDatabase, stores: readonly string[
                         let index = 0;
                         const drain = () => {
                             try {
+                                // Check the exclusive lower bound before handing a batch to
+                                // the writer. A repeated range would otherwise loop forever.
+                                if (!index && after !== undefined && rows.length && indexedDB.cmp(rows[0].id, after) <= 0) {
+                                    throw new Error('导出备份时记忆关联的读取顺序异常，请重新打开应用后重试。');
+                                }
                                 while (index < rows.length) {
                                     const row = rows[index++];
                                     const pending = consume(row, row.id);

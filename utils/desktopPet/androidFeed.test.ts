@@ -44,6 +44,7 @@ afterEach(async()=>{
 
 it('退到桌面后投喂，回执丢失只补发结果，重复通知不再扣币或记手记',async()=>{
     const before=await stored();
+    vi.spyOn(Date,'now').mockReturnValue(before.pets[char.id].tick+24*60_000);
     bridge.claim.mockResolvedValueOnce({...food,expiresAt:Date.now()+8000}).mockResolvedValueOnce({});
     bridge.finishCare.mockRejectedValueOnce(Error('lost'));
     await bridge.receive!(request);
@@ -51,13 +52,15 @@ it('退到桌面后投喂，回执丢失只补发结果，重复通知不再扣�
     const after=await stored();
     expect(after.coins).toBe(before.coins-food.price);
     expect(after.pets[char.id].satiety).toBe(before.pets[char.id].satiety+snacks[0].food);
+    // Two missed recovery intervals and one snack, despite two deliveries.
+    expect(after.pets[char.id].energy).toBe(before.pets[char.id].energy+2+5);
     expect(after.journal).toHaveLength(1);
     expect(after.journal[0].trigger).toBe('snack');
     expect(bridge.event.mock.calls).toEqual([['投喂']]);
     expect(bridge.finishCare).toHaveBeenCalledTimes(2);
     const [[first],[retry]]=bridge.finishCare.mock.calls;
     expect(first).toEqual(retry);
-    expect(retry).toMatchObject({petId:request.petId,ticket:request.ticket,state:{coins:after.coins}});
+    expect(retry).toMatchObject({petId:request.petId,ticket:request.ticket,state:{coins:after.coins,energy:after.pets[char.id].energy}});
     expect(JSON.stringify(retry)).not.toMatch(/私人名字|feed-test|journal|lost/);
 });
 

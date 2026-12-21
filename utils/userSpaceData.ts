@@ -8,10 +8,19 @@ import { blobStore } from './blobStore';
 import { withSharedAssetLock } from './sharedAssetLock';
 import { VR_LIBRARY_RECORD } from './vrWorld/library';
 import { listUserSpaces, saveUserSpaces, selectUserSpace, SESSION_SPACE_ID, rawSpaceStorage, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
+import { flushLocalDocuments, resetLocalDocuments } from './localDocuments';
 import { beginUserSpaceTransition, cancelUserSpaceTransition } from './userSpaceTransition';
 import { deleteSpaceSafetySnapshots, resetAllCharacterSafetySnapshots, scheduleCharacterSafetySnapshot } from './characterSafetySnapshots';
 
 const spaceIdFromDbName = (name: string) => name.startsWith('AetherOS_Data__') ? name.slice('AetherOS_Data__'.length) : name === 'AetherOS_Data' ? 'default' : '';
+
+export function readSpaceRow<T = any>(db: IDBDatabase, store: string, key: IDBValidKey): Promise<T | undefined> {
+    if (!db.objectStoreNames.contains(store)) return Promise.resolve(undefined);
+    return new Promise((resolve, reject) => {
+        const req = db.transaction(store).objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+}
 
 export function readSpaceStore<T = any>(db: IDBDatabase, store: string): Promise<T[]> {
     if (!db.objectStoreNames.contains(store)) return Promise.resolve([]);
@@ -130,6 +139,7 @@ export async function forgetSpacePetFolder(id:string){
 }
 /** Called only by the existing explicit "reset all data" confirmation. */
 export async function resetAllUserSpaces() {
+    await flushLocalDocuments();
     const { deleteCollaborationSpace } = await import('../features/collaboration/store');
     const spaces = listUserSpaces();
     if (!spaces.some(s => s.id === 'default')) spaces.push({ id: 'default', name: '共享素材' });
@@ -140,6 +150,7 @@ export async function resetAllUserSpaces() {
     }
     await resetAllCharacterSafetySnapshots();
     for(const space of spaces)await forgetSpacePetFolder(space.id);
+    await resetLocalDocuments();
     rawSpaceStorage?.clear();
 }
 export async function switchUserSpace(id: string) {
@@ -150,6 +161,7 @@ export async function switchUserSpace(id: string) {
     await beginUserSpaceTransition(id, target.name);
     try { window.sessionStorage.setItem('sully_space_switch_notice', id); } catch { /* Optional reminder. */ }
     try {
+    await flushLocalDocuments();
     selectUserSpace(id);
     // Database and localStorage bindings remain pinned until the old JS environment is destroyed.
     window.location.reload();
@@ -223,8 +235,7 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
     const idMap = new Map(originals.map(c => [c.id, createLocalId()]));
     const groups = (await readSpaceStore(source, 'character_groups')).filter(g => originals.some(c => c.groupId === g.id));
     const groupIds = new Map(groups.map(g => [g.id, createLocalId()]));
-    const vrSettings = await readSpaceStore(source, 'vr_settings');
-    const sourceCategories: any[] = vrSettings.find(row => row.id === VR_LIBRARY_RECORD)?.categories || [];
+    const sourceCategories: any[] = (await readSpaceRow(source, 'vr_settings', VR_LIBRARY_RECORD))?.categories || [];
     const selectedCategories = new Set(originals.flatMap(c => c.vrState?.preferredNovelCategoryIds || []));
     const selectedBooks = new Set(originals.flatMap(c => c.vrState?.preferredNovelIds || []));
     const novels = (await readSpaceStore(source, 'vr_novels')).filter(n => selectedBooks.has(n.id) || selectedCategories.has(n.categoryId));
@@ -337,7 +348,7 @@ async function inheritSpaceCharactersUnderLease(sourceId: string, ids: string[],
         character_groups: groups.map(g => ({ ...g, id: groupIds.get(g.id) })),
         vr_novels: novels.map(n => ({ ...n, id: novelIds.get(n.id), categoryId: categoryIds.get(n.categoryId) })),
         vr_settings: categories.length ? [{ id: VR_LIBRARY_RECORD, categories: [
-            ...((await readSpaceStore(target, 'vr_settings')).find(row => row.id === VR_LIBRARY_RECORD)?.categories || []),
+            ...((await readSpaceRow(target, 'vr_settings', VR_LIBRARY_RECORD))?.categories || []),
             ...categories.map(c => ({ ...c, id: categoryIds.get(c.id) })),
         ] }] : [],
         assets: inheritedAssets,

@@ -1,5 +1,7 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
-import { spaceCreatorDraftKey } from '../utils/userSpaces';
+import { SESSION_SPACE_ID, spaceCreatorDraftKey } from '../utils/userSpaces';
+import { flushLocalDocuments } from '../utils/localDocuments';
+import { createCreatorDraftStorage } from '../utils/creatorDraftStorage';
 /**
  * Like520Event.tsx
  * 520 特别活动 (2026.5.20) — "如果 char 变得小小的"
@@ -187,9 +189,18 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
 
     // init 只发一次（首次 ready）；之后绝不重发，保住用户的选择
     const postInit = () => {
-        const w = iframeRef.current?.contentWindow;
+        const w = iframeRef.current?.contentWindow as (Window & {
+            sullyCreatorDraft?: ReturnType<typeof createCreatorDraftStorage>;
+        }) | null;
         if (!w) return;
         const p = paramsRef.current;
+        // 仍向旧版 iframe 传原来的物理键，新版从宿主的空间视图读取一份草稿。
+        const key = spaceCreatorDraftKey(p.draftKey, p.mode, p.charName);
+        if (!temporary) {
+            const expected = key ? 'like520_cc_draft_k_' + key
+                : 'like520_cc_draft_' + p.mode + '_' + (p.charName || 'default');
+            w.sullyCreatorDraft = createCreatorDraftStorage(SESSION_SPACE_ID, expected, localStorage, flushLocalDocuments);
+        }
         // iframe 内 env(safe-area-inset-bottom) 在 iOS standalone PWA 不可靠（多为 0），
         // 把外层 JS probe 写到 :root 的 --standalone-safe-area-bottom 透传进去。
         const rootStyles = typeof window !== 'undefined' ? getComputedStyle(document.documentElement) : null;
@@ -200,7 +211,8 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
             payload: {
                 ...p,
                 temporary,
-                draftKey: spaceCreatorDraftKey(p.draftKey, p.mode, p.charName),
+                draftKey: key,
+                hostedDraft: !temporary,
                 isSully: !!p.isSully,
                 extraItems: extraItemsRef.current,
                 safeBottomPx,

@@ -1,4 +1,5 @@
 import { backupRecallReceipts, RECALL_RECEIPT_PREFIX } from './recallReceipts';
+import { storageKeys } from '../storageKeyList';
 
 const progressPrefixes = ['mp_digestRounds_', 'mp_lastDigest_', RECALL_RECEIPT_PREFIX];
 const isProgressKey = (key: string) => progressPrefixes.some(prefix => key.startsWith(prefix) && key.length > prefix.length);
@@ -19,12 +20,7 @@ export function validatedProgressEntries(values: unknown): [string, string][] {
 }
 
 function storedProgressKeys(): string[] {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && isProgressKey(key)) keys.push(key);
-    }
-    return keys;
+    return storageKeys(localStorage).filter(isProgressKey);
 }
 
 export function collectMemoryPalaceProgress(): Record<string, string> {

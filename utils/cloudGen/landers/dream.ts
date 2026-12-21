@@ -8,6 +8,7 @@
  */
 
 import { DB } from '../../db';
+import { flushLocalDocuments } from '../../localDocuments';
 import { validateDreamResponse } from '../../dreamScript';
 import { dreamSimStore, type DreamCloudPending } from '../../dreamSimStore';
 import { writeCloudGenPending } from '../pending';
@@ -26,6 +27,7 @@ export const lander: CloudGenLander = {
     }
     // 写不进去会抛出：结果不销账，下次上线再落
     writeCloudGenPending('dream', charId, pending);
+    await flushLocalDocuments();
     return 'landed';
   },
   // 只登记深链；打开小屋由调用方负责（梦境胶囊点按时会 openApp(Room)）

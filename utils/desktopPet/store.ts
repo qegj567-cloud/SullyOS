@@ -3,7 +3,8 @@ import {halfway} from './raising';
 import {useEffect,useState} from 'react';
 import {DB,openDB} from '../db';
 import {createLocalId} from '../localId';
-import {isPetBackdropId,PET_BACKDROP_PREFIX} from './petRecord';
+import {isPetBackdropId,PET_BACKDROP_PREFIX,releasedPets} from './petRecord';
+import {nextEnergyAt} from './energy';
 import {notifyPetChange,usePetReader,readPets} from './petSubscription';
 import {parsePets,settle,PET_STATE_KEY,type PetState} from './state';
 
@@ -80,6 +81,10 @@ export function usePetSettlement(state:PetState|null){
         if(!state)return;
         const started=Date.now();
         const due=Object.values(state.pets).flatMap(p=>[p.tick+3600000,...(p.task?[p.task.ends]:[]),...(p.outing?[p.outing.ends]:[]),...(p.outing?.event && p.outing.choice==null && halfway(p.outing)>started?[halfway(p.outing)]:[])]);
+        for(const id of releasedPets(state)){
+            const next=nextEnergyAt(state.pets[id]);
+            if(next!==undefined)due.push(next);
+        }
         if(!due.length)return;
         // WebViews can freeze a timeout while the wall clock keeps advancing.
         // Retain the original next milestone, including a missed halfway choice.

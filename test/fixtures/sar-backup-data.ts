@@ -1,7 +1,8 @@
 import { DB } from '../../utils/db';
 import { putImageBlob, dataUrlToBlob, getBlobForRef } from '../../utils/blobRef';
-import { collectSARLocalBackup } from '../../utils/vrWorld/sarBackup';
-import { createFishingMarketState, ensureActorAccounts, saveFishingMarketState } from '../../utils/vrWorld/fishingMarket';
+import { collectSARBackup } from '../../utils/vrWorld/sarBackup';
+import { createFishingMarketState, ensureActorAccounts } from '../../utils/vrWorld/fishingMarket';
+import { updateMarketRaw } from '../../utils/vrWorld/marketStore';
 import { ensureDinosaurGarden, editDino, gardenResidents } from '../../utils/vrWorld/dinosaurGarden';
 import { freshFamiliarity } from '../../utils/vrWorld/sarFamiliarity/storageTypes';
 import { ensureSARCommerce, drawSARModuleWithPayment } from '../../utils/vrWorld/sarCommerce';
@@ -32,7 +33,7 @@ export async function seedSARBackup(os: any) {
         pending:{runId:'qa-run',sceneId:'C1-02',nodeId:'start',line:1,revision:2,startedAt:at,flags:{},drafts:{qa:{text:'未完成草稿'}},userName:'备份测试用户'} };
     market.sarFamiliarity.applied = ['qa-reward'];
     market.sarFamiliarity.souvenirs = [{id:'qa-photo',title:'测试照片',description:'测试纪念',npc:'caian',sceneId:'C1-01',nodeId:'finish',at,userName:'我',flags:{},draft:{photo,legacyPhoto:png}}];
-    saveFishingMarketState(market);
+    await updateMarketRaw(() => JSON.stringify(market));
     await ensureSARCommerce();
     await drawSARModuleWithPayment('story',{requestId:'qa-draw',maxCost:0,now:new Date(at),random:()=>0.2});
     localStorage.setItem('vr_sar_club_state_v1',JSON.stringify({version:1,updateSeenVersion:1,npcPreference:'hide',caianMet:true,roomView:'characters-hidden'}));
@@ -45,7 +46,7 @@ export async function seedSARBackup(os: any) {
     saveChatInputPreferences({sendButtonGenerates:true,enterToSend:false,autoReply:true,emojiSuggestions:true,voiceInMenuOnly:true});
 }
 export async function readSARBackup() {
-    const sar = collectSARLocalBackup();
+    const sar = await collectSARBackup();
     const draft = (sar.fishingMarket as any)?.sarFamiliarity?.souvenirs[0]?.draft;
     const imageBytes = async (value: string) => {
         const blob = value?.startsWith('blobref:') ? await getBlobForRef(value) : value?.startsWith('data:') ? dataUrlToBlob(value) : null;

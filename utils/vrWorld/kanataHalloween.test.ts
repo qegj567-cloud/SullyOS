@@ -5,7 +5,7 @@ import { addCatchToState, buyListing, createFishingMarketState, createListing, e
 import { collectSARLocalBackup, restoreSARLocalBackup } from './sarBackup';
 import { sarCollectionEntries } from './sarCollection';
 import { ensureDinosaurGarden } from './dinosaurGarden';
-import { halloweenScenes } from '../../apps/vrWorld/KanataHalloween';
+import { halloweenScenes } from './kanataHolidayScenes';
 
 const at = new Date(2026, 9, 29, 12).getTime();
 const init = () => createFishingMarketState(42);
@@ -70,9 +70,9 @@ describe('Kanata Halloween', () => {
     });
     it('preserves every supplied choice and personalized withdrawal line', () => {
         const c=halloweenScenes('caian','小雨'),a=halloweenScenes('aiven','小雨');
-        expect(c.start.choices!.map(c=>c.text)).toEqual(['我不喜欢','好耶！','不给糖就捣蛋！']);
-        expect(c.withdraw.lines[0]).toContain('既然小雨不喜欢');
-        expect(c.dislike.choices!.map(c=>c.next)).toEqual(['withdraw','end']);
-        expect(a.portrait.lines).toEqual(['……………………','据说真正的管理员没有档期','不能再说了']);
+        expect('choices' in c.start && c.start.choices.map(c=>c.text)).toEqual(['我不喜欢','好耶！','不给糖就捣蛋！','怎么最近彼方都没什么新活动了？']);
+        expect(c.withdraw.lines[0].text).toContain('既然小雨不喜欢');
+        expect('choices' in c.dislike && c.dislike.choices.map(c=>c.next)).toEqual(['withdraw','end']);
+        expect(a.portrait.lines.map(line=>line.text)).toEqual(['……………………','据说真正的管理员没有档期','不能再说了']);
     });
 });

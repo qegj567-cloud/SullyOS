@@ -1,5 +1,10 @@
 import { validateFamiliarity } from './sarFamiliarity/storageTypes';
+import { LEGACY_MARKET_KEY, marketSnapshot, readMarketRaw, updateMarketRaw, usesMarketDatabase } from './marketStore';
+import { marketView } from './marketView';
+export { retainFishingMarketView } from './marketView';
 import { validateHalloween, type KanataHalloweenState } from './kanataHalloween';
+import { isKanataChristmas, validateChristmas, type KanataChristmasState } from './kanataChristmas';
+import { getLocalDateKey } from '../localDate';
 import { isHalloweenFishDay } from './halloweenCalendar';
 import { sarNpcContentEnabled } from './sarNpcPreference';
 import { SAR_STARTING_BALANCE, SAR_WANDERER_BALANCE, SAR_DAILY_BUYBACK, SAR_ECONOMY_VERSION, sarEconomyDay, remainingSARBuyback, creditSARWallet, type SARBuybackBudget } from './sarEconomy';
@@ -10,18 +15,20 @@ import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from 
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
 
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
-export const FISHING_MARKET_STORAGE_KEY = 'vr_fishing_market_v1';
+export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
 export const MARKET_DAY_MS = 86_400_000;
 export type FishingWeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
 export type FishingRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'relic';
 export interface FishingWeather { kind: FishingWeatherKind; label: string; detail: string; source: 'real' | 'simulated' }
 export interface FishSpecies {
     id: string; name: string; icon: string; category: 'fish' | 'time-relic'; rarity: FishingRarity;
+    season?: 'winter';
     basePrice: number; difficulty: number; weathers: FishingWeatherKind[]; blurb: string;
 }
 export interface MarketActor { id: string; name: string; kind: 'user' | 'character' | 'wanderer' }
 export interface FishingCatch {
     halloweenHat?: boolean;
+    christmasHat?: boolean;
     origin?: DinoOrigin;
     id: string; speciesId: string; ownerId: string; ownerName: string; caughtAt: number;
     weather: FishingWeatherKind; weatherLabel: string; weatherSource: FishingWeather['source'];
@@ -37,7 +44,9 @@ export interface MarketPostBase {
     id: string; itemLabel: string; createdAt: number; expiresAt: number; closedAt?: number;
     status: 'open' | 'sold' | 'fulfilled' | 'removed' | 'expired'; comments: MarketComment[]; alias?: string;
 }
-export type MarketCatchSnapshot = Pick<FishingCatch, 'id' | 'speciesId' | 'sizeCm' | 'quality' | 'halloweenHat'> & { nickname?: string };
+export type FishHats = Pick<FishingCatch, 'halloweenHat' | 'christmasHat'>;
+export type MarketCatchSnapshot = Pick<FishingCatch, 'id' | 'speciesId' | 'sizeCm' | 'quality'> & FishHats & { nickname?: string };
+export const fishHatLabel = (fish: FishHats) => fish.halloweenHat ? '万圣帽' : fish.christmasHat ? '圣诞帽' : '';
 export interface MarketListing extends MarketPostBase {
     sellerId: string; sellerName: string; catchId?: string; price: number; note?: string; buyerId?: string; buyerName?: string;
     catchSnapshot?: MarketCatchSnapshot;
@@ -71,6 +80,7 @@ export interface FishingTrip {
 }
 export interface FishingMarketState {
     kanataHalloween?: KanataHalloweenState;
+    kanataChristmas?: KanataChristmasState;
     sarFamiliarity?: import('./sarFamiliarity/storageTypes').FamiliarityState;
     sarCollection?: import('./sarCollectionJournal').SARCollectionJournal;
     economyVersion?: number;
@@ -85,10 +95,15 @@ export interface FishingMarketState {
     priceDate: string; prices: Record<string, number>; previousPrices: Record<string, number>;
     lastPulseAt?: number; research: Record<string, number>;
 }
+export const FISHING_RARITY_LABELS: Record<FishingRarity, string> = {
+    common: '常见', uncommon: '少见', rare: '稀有', epic: '奇珍', relic: '橡皮泥藏品',
+};
 export const WEATHER_LABELS: Record<FishingWeatherKind, string> = {
     clear: '晴朗', cloudy: '多云', rain: '有雨', storm: '雷暴', fog: '起雾', snow: '降雪',
 };
-export const FISH_CATALOG: FishSpecies[] = [
+// Daily prices consume a seeded stream in this order. Append new species so
+// upgrading mid-day never moves an existing species to a different quote.
+const PRICE_ORDER: FishSpecies[] = [
     { id: 'glass-minnow', name: '玻璃米鱼', icon: '◇', category: 'fish', rarity: 'common', basePrice: 8, difficulty: .18, weathers: ['clear', 'cloudy'], blurb: '逆光时几乎只剩下一道骨影。' },
     { id: 'cloud-carp', name: '云纹鲤', icon: '≈', category: 'fish', rarity: 'common', basePrice: 10, difficulty: .22, weathers: ['cloudy', 'fog'], blurb: '鳞片像被揉散的云。' },
     { id: 'rain-drum', name: '雨鼓鱼', icon: '◌', category: 'fish', rarity: 'common', basePrice: 12, difficulty: .28, weathers: ['rain', 'storm'], blurb: '雨点打在水面时，会从腹腔回一声。' },
@@ -110,11 +125,31 @@ export const FISH_CATALOG: FishSpecies[] = [
     { id: 'plesiosaur', name: '蛇颈龙', icon: '颈', category: 'time-relic', rarity: 'relic', basePrice: 90, difficulty: .96, weathers: ['rain', 'fog'], blurb: '含量正在稳步下降——艾文坚持这么说。' },
     { id: 'dinosaur-egg', name: '恐龙蛋', icon: '蛋', category: 'time-relic', rarity: 'relic', basePrice: 56, difficulty: .74, weathers: ['clear', 'cloudy', 'rain'], blurb: '橡皮泥惊喜蛋，交给研究台后可以揭晓里面的小模型。' },
     { id: 'dinosaur-fossil', name: '恐龙骨架', icon: '骨', category: 'time-relic', rarity: 'relic', basePrice: 62, difficulty: .76, weathers: ['fog', 'snow'], blurb: '罕见的橡皮泥骨架模型，骨头也是一根根捏的。' },
+    { id: 'pine-puffer', name: '松球鲀', icon: '✳', category: 'fish', rarity: 'common', basePrice: 10, difficulty: .25, weathers: ['cloudy'], blurb: '受惊时鼓成一颗松果。等它消了气，背上的松针还会竖一会儿。' },
+    { id: 'stardust-seahorse', name: '星斑海马', icon: '✦', category: 'fish', rarity: 'rare', basePrice: 37, difficulty: .57, weathers: ['clear', 'rain'], blurb: '尾巴卷住一小截海草，身上的星星就不再跟着潮水走了。' },
+    { id: 'winterberry', name: '冬莓蝶尾', icon: '❦', category: 'fish', season: 'winter', rarity: 'uncommon', basePrice: 20, difficulty: .4, weathers: ['snow'], blurb: '第一片雪落下时，它把四瓣红尾巴一起撑开，接住了第二片。' },
+    { id: 'frost-jelly', name: '霜晶水母', icon: '❄', category: 'fish', season: 'winter', rarity: 'rare', basePrice: 36, difficulty: .56, weathers: ['snow', 'fog'], blurb: '伞上有一枚不会融化的雪花。每次收伞，它就多长出一小枝。' },
+    { id: 'aurora-sail', name: '极光帆鱼', icon: '✴', category: 'fish', season: 'winter', rarity: 'epic', basePrice: 58, difficulty: .75, weathers: ['snow', 'clear'], blurb: '收起背帆以后，水面还留着一条慢慢变色的航线。' },
+    { id: 'mint-clown', name: '薄荷小丑鱼', icon: '◍', category: 'fish', rarity: 'common', basePrice: 9, difficulty: .21, weathers: ['clear', 'cloudy'], blurb: '爱钻进白色的浪花。数一数，回来的时候身上好像多了一道白。' },
+    { id: 'peach-axolotl', name: '蜜桃六角鱼', icon: '✿', category: 'fish', rarity: 'uncommon', basePrice: 19, difficulty: .38, weathers: ['rain', 'fog'], blurb: '冲它挥挥手，它会把六簇小绒鳃挨个儿晃一遍。' },
+    { id: 'grape-octopus', name: '葡萄小章鱼', icon: '✽', category: 'fish', rarity: 'rare', basePrice: 35, difficulty: .55, weathers: ['storm', 'rain'], blurb: '八只手里有七只都在忙着解结。最后一只偷偷牵住了你的手指。' },
+    { id: 'honey-koi', name: '蜂蜜锦鲤', icon: '✦', category: 'fish', rarity: 'epic', basePrice: 55, difficulty: .71, weathers: ['clear', 'cloudy'], blurb: '它在池边绕了三圈，等你许完第三个愿望才游走。' },
+    { id: 'snow-bunny', name: '雪兔鱼', icon: '❅', category: 'fish', season: 'winter', rarity: 'common', basePrice: 11, difficulty: .24, weathers: ['snow', 'cloudy'], blurb: '耳朵从积雪里冒出来时，池边的人才发现冰还没冻上。' },
+    { id: 'polar-penguin', name: '极地企鹅鱼', icon: '◐', category: 'fish', season: 'winter', rarity: 'uncommon', basePrice: 21, difficulty: .39, weathers: ['clear', 'snow'], blurb: '排队游过渔桶，每一条都以为前面那条知道路。' },
+    { id: 'cocoa-ray', name: '可可鳐', icon: '◆', category: 'fish', season: 'winter', rarity: 'uncommon', basePrice: 22, difficulty: .43, weathers: ['rain', 'cloudy'], blurb: '下雨天最爱贴着水面滑行。背上的奶油点被雨滴打散，过一会儿又聚回去。' },
+    { id: 'lantern-angler', name: '暖灯鮟鱇', icon: '✧', category: 'fish', season: 'winter', rarity: 'rare', basePrice: 39, difficulty: .6, weathers: ['fog', 'storm'], blurb: '雾太浓的时候，它把灯借给晚归的小鱼。回来的总是一长串。' },
+    { id: 'ribbon-oarfish', name: '绸带皇带鱼', icon: '〰', category: 'fish', season: 'winter', rarity: 'epic', basePrice: 61, difficulty: .78, weathers: ['storm', 'rain'], blurb: '第一眼只见一截银缎，等它游完，岸边的伞已经收起来了。' },
+    { id: 'ice-narwhal', name: '冰糖独角鲸', icon: '✴', category: 'fish', season: 'winter', rarity: 'epic', basePrice: 66, difficulty: .82, weathers: ['snow', 'fog'], blurb: '听见冰面下传来叮叮两声了吗？它正用角尖轻轻敲门。' },
+];
+export const FISH_CATALOG = [
+    ...PRICE_ORDER.filter(f => f.category === 'fish'),
+    ...PRICE_ORDER.filter(f => f.category === 'time-relic'),
 ];
 
 
 export const STORY_CATCH_CATALOG: FishSpecies[] = [{ id: 'aiven-chimera', name: '？？？', icon: '？', category: 'time-relic', rarity: 'relic', basePrice: 80, difficulty: 1, weathers: [], blurb: '艾文从异常的物品堆里找出的专属混合恐龙：霸王龙的身体、三角龙的角、剑龙的背板和腕龙的长脖子。' },
-    { id: 'halloween-dinosaur', name: '万圣小恐龙', icon: '🦖', category: 'time-relic', rarity: 'relic', basePrice: 80, difficulty: 1, weathers: [], blurb: '万圣夜，艾文送来的黑紫色小恐龙。背着一对小恶魔翅膀，乖乖地等你带它回家。' }];
+    { id: 'halloween-dinosaur', name: '万圣小恐龙', icon: '🦖', category: 'time-relic', rarity: 'relic', basePrice: 80, difficulty: 1, weathers: [], blurb: '万圣夜，艾文送来的黑紫色小恐龙。背着一对小恶魔翅膀，乖乖地等你带它回家。' },
+    { id: 'christmas-dinosaur', name: '圣诞小恐龙', icon: '🦖', category: 'time-relic', rarity: 'relic', basePrice: 80, difficulty: 1, weathers: [], blurb: '艾文的圣诞礼物。雪白的小霸王龙歪戴着红帽子，围巾上系着一颗金铃铛。' }];
 export const speciesById = (id: string) => [...FISH_CATALOG, ...STORY_CATCH_CATALOG].find(species => species.id === id);
 export const marketId = (p: string) => p + '_' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
 const money = (n: number) => {
@@ -144,9 +179,16 @@ export const createFishingMarketState = (seed = Math.floor(Math.random() * 0x7ff
     version: 1, seed, accounts: {}, inventory: [], discovered: [], listings: [], requests: [], ledger: [],
     priceDate: '', prices: {}, previousPrices: {}, research: {}, collectionEntries: [], fishingTrips: [],
 });
-export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = localStorage): FishingMarketState => {
-    const source = storage.getItem(FISHING_MARKET_STORAGE_KEY);
-    if (!source) return createFishingMarketState();
+export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = localStorage): FishingMarketState =>
+    parseFishingMarket(marketSnapshot(storage));
+
+/** Read only. Never mutate or save this object or its nested records. */
+export function readFishingMarketView(): Readonly<FishingMarketState> {
+    return marketView(marketSnapshot(localStorage), parseFishingMarket);
+}
+
+const parseFishingMarket = (source: string | null): FishingMarketState => {
+    if (source === null) return createFishingMarketState();
     let raw: FishingMarketState;
     try { raw = JSON.parse(source); } catch { throw new Error('水域存档无法读取，请先导出备份；没有覆盖原存档'); }
     if (!raw || raw.version !== 1 || !Array.isArray(raw.inventory) || !Array.isArray(raw.listings) || !Array.isArray(raw.requests)
@@ -164,6 +206,7 @@ export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = local
         || raw.ledger.some(e => e.aivenSale !== undefined && !validAivenFishSale(e.aivenSale))) throw new Error('售鱼回执无法读取；没有覆盖原存档');
     if (raw.sarFamiliarity !== undefined) validateFamiliarity(raw.sarFamiliarity);
     if (raw.kanataHalloween !== undefined) validateHalloween(raw.kanataHalloween);
+    if (raw.kanataChristmas !== undefined) validateChristmas(raw.kanataChristmas);
     if ([...raw.listings, ...raw.requests].some(p =>
         (p.npcPersona !== undefined && !validMarketPersona(p.npcPersona))
         || (p.encounter !== undefined && (!validMarketEncounter(p.encounter) || !validMarketPersona(p.npcPersona)))
@@ -176,27 +219,43 @@ export const readFishingMarketState = (storage: Pick<Storage, 'getItem'> = local
 };
 export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<Storage, 'setItem'> = localStorage) => {
     // Never truncate earned assets or archives. Storage exhaustion must fail visibly.
-    storage.setItem(FISHING_MARKET_STORAGE_KEY, JSON.stringify(state));
+    const value = JSON.stringify(state);
+    if (usesMarketDatabase(storage)) return updateMarketRaw(() => value).then(() => state);
+    try {
+        storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
+    } catch (error) {
+        if ((error as { name?: string } | null)?.name !== 'QuotaExceededError') throw error;
+        const failure = new Error('浏览器的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要清空网站数据或反复刷新。', { cause: error });
+        failure.name = 'QuotaExceededError';
+        throw failure;
+    }
     try { window.dispatchEvent(new CustomEvent('vr-fishing-market-updated')); } catch { /* node */ }
     return state;
 };
 export const logMarketEvent = (state: FishingMarketState, text: string, participants: string[], quotes?: MarketLedgerItem['quotes'], at = Date.now()): FishingMarketState => ({
     ...state, ledger: [...state.ledger, { id: marketId('event'), at, text, participants: [...new Set(participants)], deliveredTo: [], quotes }],
 });
-export const expireMarketPosts = (state: FishingMarketState, now = Date.now()): FishingMarketState => ({
-    ...state,
-    listings: state.listings.map(p => p.status === 'open' && p.expiresAt <= now ? { ...p, status: 'expired', closedAt: p.expiresAt } : p),
-    requests: state.requests.map(p => p.status === 'open' && p.expiresAt <= now ? { ...p, status: 'expired', closedAt: p.expiresAt } : p),
-});
+export const expireMarketPosts = (state: FishingMarketState, now = Date.now()): FishingMarketState => {
+    const due = (post: MarketPostBase) => post.status === 'open' && post.expiresAt <= now;
+    if (!state.listings.some(due) && !state.requests.some(due)) return state;
+    return {
+        ...state,
+        listings: state.listings.map(p => due(p) ? { ...p, status: 'expired', closedAt: p.expiresAt } : p),
+        requests: state.requests.map(p => due(p) ? { ...p, status: 'expired', closedAt: p.expiresAt } : p),
+    };
+};
 const pricesForDay = (seed: number, at: number) => {
     const rand = marketRandom(marketHash(seed + ':' + localDate(at) + ':market'));
-    return Object.fromEntries(FISH_CATALOG.map(f => [f.id, Math.max(1, Math.round(f.basePrice * (.9 + rand() * .2)))]));
+    return Object.fromEntries(PRICE_ORDER.map(f => [f.id, Math.max(1, Math.round(f.basePrice * (.9 + rand() * .2)))]));
 };
 export const ensureMarketDay = (state: FishingMarketState, at = Date.now()): FishingMarketState => {
     const next = expireMarketPosts(state, at);
-    if (state.economyVersion === SAR_ECONOMY_VERSION && state.priceDate === localDate(at)) return next;
+    const current = state.economyVersion === SAR_ECONOMY_VERSION && state.priceDate === localDate(at);
+    if (current && PRICE_ORDER.every(f => state.prices?.[f.id] && state.previousPrices?.[f.id])) return next;
     const yesterday = new Date(at); yesterday.setDate(yesterday.getDate() - 1);
-    return { ...next, economyVersion: SAR_ECONOMY_VERSION, priceDate: localDate(at), prices: pricesForDay(state.seed, at), previousPrices: pricesForDay(state.seed, yesterday.getTime()) };
+    return { ...next, economyVersion: SAR_ECONOMY_VERSION, priceDate: localDate(at),
+        prices: { ...pricesForDay(state.seed, at), ...(current && state.prices) },
+        previousPrices: { ...pricesForDay(state.seed, yesterday.getTime()), ...(current && state.previousPrices) } };
 };
 export const listMarketActors = (user: UserProfile, characters: CharacterProfile[]): MarketActor[] => [
     { id: 'user', name: user.name || '我', kind: 'user' },
@@ -215,9 +274,28 @@ export const ensureActorAccounts = (state: FishingMarketState, actors: MarketAct
     return { ...state, accounts };
 };
 let writeChain: Promise<unknown> = Promise.resolve();
-/** Fresh read-modify-write. Web Locks serialize other tabs too; model calls never hold this lock. */
+/** Recheck the current space before entry. Only a rollover, an expiry, missing
+ * quotes or a new account requires the full locked read/modify/write cycle. */
+export async function currentFishingMarket(actors: MarketActor[]) {
+    if (usesMarketDatabase(localStorage)) await readMarketRaw();
+    const current = readFishingMarketView();
+    return ensureMarketDay(current) === current && actors.every(a => Object.prototype.hasOwnProperty.call(current.accounts, a.id))
+        ? current : null;
+}
+export async function openFishingMarket(actors: MarketActor[]) {
+    return await currentFishingMarket(actors) ?? mutateFishingMarket(state => ensureActorAccounts(state, actors));
+}
+/** 正式存档在 IndexedDB 事务里读最新值并结算。模型调用留在事务外。 */
 export const mutateFishingMarket = (change: (state: FishingMarketState) => FishingMarketState, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Promise<FishingMarketState> => {
     const run = async (): Promise<FishingMarketState> => {
+        if (usesMarketDatabase(storage)) {
+            let result: FishingMarketState;
+            await updateMarketRaw(raw => {
+                result = change(ensureMarketDay(parseFishingMarket(raw)));
+                return JSON.stringify(result);
+            });
+            return result!;
+        }
         const perform = () => saveFishingMarketState(change(ensureMarketDay(readFishingMarketState(storage))), storage);
         // Return a promise from the lock callback even when validation throws synchronously.
         return typeof navigator !== 'undefined' && navigator.locks ? await navigator.locks.request('vr-fishing-market', async () => perform()) : perform();
@@ -252,11 +330,19 @@ export const resolveFishingWeather = async (config: RealtimeConfig | undefined, 
     return { ...simulatedFishingWeather(seed), detail: config?.weatherEnabled ? '真实天气暂不可用 · 使用彼方今日天气' : '未开启天气感知 · 使用彼方今日天气' };
 };
 const rarityWeight: Record<FishingRarity, number> = { common: 52, uncommon: 26, rare: 12, epic: 5, relic: .62 };
+/** Device-local seasons only gate new catches. Existing stock, listings and discovery records stay available. */
+export function inFishingSeason(species: FishSpecies, now = Date.now()): boolean {
+    if (species.season !== 'winter') return true;
+    const month = new Date(now).getMonth();
+    return month === 11 || month <= 1;
+}
+export const fishingSeasonLabel = (species: FishSpecies) => species.season === 'winter' ? '冬季限定 · 12 月至 2 月' : '';
 export const rollFishingCatch = (owner: Pick<MarketActor, 'id' | 'name'>, weather: FishingWeather, random = Math.random, now = Date.now()): FishingCatch => {
-    const entries = FISH_CATALOG.filter(f => f.id !== 'dinosaur-egg').map(f => ({ f, w: rarityWeight[f.rarity] * (f.weathers.includes(weather.kind) ? 3.3 : f.category === 'time-relic' ? .28 : .42) }));
+    const entries = FISH_CATALOG.filter(f => f.id !== 'dinosaur-egg' && inFishingSeason(f, now)).map(f => ({ f, w: rarityWeight[f.rarity] * (f.weathers.includes(weather.kind) ? 3.3 : f.category === 'time-relic' ? .28 : .42) }));
     let cursor = Math.max(0, Math.min(.999999, random())) * entries.reduce((sum, e) => sum + e.w, 0);
     const f = entries.find(e => (cursor -= e.w) <= 0)?.f || entries[0].f; const q = random();
     return { id: marketId('catch'), speciesId: f.id, ownerId: owner.id, ownerName: owner.name, caughtAt: now, halloweenHat: f.category === 'fish' && isHalloweenFishDay(now), origin:{kind:'fished',actorId:owner.id,actorName:owner.name,at:now},
+        ...(f.category === 'fish' && isKanataChristmas(getLocalDateKey(new Date(now))) ? { christmasHat: true } : {}),
         weather: weather.kind, weatherLabel: weather.label, weatherSource: weather.source,
         sizeCm: Math.round((f.category === 'time-relic' ? 8 + random() * 14 : 18 + random() * 96) * 10) / 10, quality: q > .93 ? 3 : q > .65 ? 2 : 1 };
 };
@@ -269,11 +355,16 @@ export const addCatchToState = (state: FishingMarketState, caught: FishingCatch)
 };
 export const catchValue = (state: FishingMarketState, c: FishingCatch) =>
     Math.max(1, Math.round((state.prices[c.speciesId] || speciesById(c.speciesId)?.basePrice || 1) * [0, 1, 1.15, 1.3][c.quality]));
-export const availableCatches = (state: FishingMarketState, actorId: string, now = Date.now()) =>
-    state.inventory.filter(c => c.ownerId === actorId && !c.incubatingUntil && !state.fishingTrips?.some(t => t.catch.id === c.id && t.status === 'pending') && !state.listings.some(l => l.catchId === c.id && l.status === 'open' && l.expiresAt > now));
+export const availableCatches = (state: FishingMarketState, actorId: string, now = Date.now()) => {
+    const unavailable = new Set<string>();
+    for (const trip of state.fishingTrips || []) if (trip.status === 'pending') unavailable.add(trip.catch.id);
+    for (const post of state.listings) if (post.catchId !== undefined && post.status === 'open' && post.expiresAt > now) unavailable.add(post.catchId);
+    return state.inventory.filter(c => c.ownerId === actorId && !c.incubatingUntil && !unavailable.has(c.id));
+};
 /** Public specimen details omit its owner's identity and keep archives stable after later transfers. */
 export const marketCatchSnapshot = (state: FishingMarketState, c: FishingCatch): MarketCatchSnapshot => ({
     id: c.id, speciesId: c.speciesId, sizeCm: c.sizeCm, quality: c.quality, ...(c.halloweenHat ? { halloweenHat: true } : {}),
+    ...(c.christmasHat ? { christmasHat: true } : {}),
     ...(state.dinosaurGarden?.toys[c.id]?.name ? { nickname: state.dinosaurGarden.toys[c.id].name } : {}),
 });
 const requireCatch = (state: FishingMarketState, actor: MarketActor, id: string, now = Date.now()) => {

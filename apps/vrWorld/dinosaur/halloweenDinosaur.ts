@@ -1,25 +1,9 @@
 import * as T from 'three';
-import { defaultDinoPaint } from '../../../utils/vrWorld/dinosaurCatalog';
+import { tintHolidayDinosaur } from './holidayDinosaur';
 
 /** A gentle dark-purple tyrannosaurus with devil wings and a gold-banded witch hat. */
 export function dressHalloweenDinosaur(root: T.Group) {
-    const from = new T.Color(defaultDinoPaint('tyrannosaurus').body), to = new T.Color(defaultDinoPaint('halloween-dinosaur').body);
-    const fromAccent = new T.Color(defaultDinoPaint('tyrannosaurus').accent), toAccent = new T.Color(defaultDinoPaint('halloween-dinosaur').accent);
-    const delta = { r: to.r - from.r, g: to.g - from.g, b: to.b - from.b };
-    const accentDelta = { r: toAccent.r - fromAccent.r, g: toAccent.g - fromAccent.g, b: toAccent.b - fromAccent.b };
-    root.traverse(object => {
-        if (!(object instanceof T.Mesh)) return;
-        const colors = object.geometry.getAttribute('color'), uv = object.geometry.getAttribute('uv');
-        for (let i = 0; i < colors.count; i++) {
-            const weight = uv?.getX(i) || 0;
-            // The source blends a fixed cream belly into body vertices; give
-            // that blend the holiday accent too, while keeping eyes untouched.
-            const accent = weight > 0 ? 1 - weight : uv?.getY(i) || 0;
-            if (weight > 0) uv?.setY(i, accent);
-            colors.setXYZ(i, T.MathUtils.clamp(colors.getX(i) + delta.r * weight + accentDelta.r * accent, 0, 1), T.MathUtils.clamp(colors.getY(i) + delta.g * weight + accentDelta.g * accent, 0, 1), T.MathUtils.clamp(colors.getZ(i) + delta.b * weight + accentDelta.b * accent, 0, 1));
-        }
-        colors.needsUpdate = true;
-    });
+    tintHolidayDinosaur(root, 'halloween-dinosaur');
     const add = (geometry: T.BufferGeometry, color: string, name = 'halloween-devil-wing') => {
         const count = geometry.getAttribute('position').count, shade = new T.Color(color), colors = new Float32Array(count * 3);
         for (let i = 0; i < count; i++) shade.toArray(colors, i * 3);

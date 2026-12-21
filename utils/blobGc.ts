@@ -79,6 +79,7 @@ import { DB } from './db';
 import { blobStore } from './blobStore';
 import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHolder } from './maintenanceLock';
 import { userSpaceSessionLock } from './userSpaces';
+import { storageKeys } from './storageKeyList';
 
 // 引用面的数据表。名字与 db.ts 的 STORE_* 常量值一一对应
 // （STORE_CHARACTERS / STORE_MESSAGES / STORE_CC_PARTS / STORE_SONGS / STORE_GALLERY /
@@ -140,8 +141,7 @@ async function* iterateRefSources(): AsyncGenerator<string> {
     // localStorage 面：先同步快照成数组再逐条 yield —— async generator 每次 yield 都会
     // 挂起，挂起期间并发的 removeItem 会让下标移位、漏扫一个 key。
     const localValues: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
+    for (const key of storageKeys(localStorage)) {
         if (key === null) continue;
         localValues.push(localStorage.getItem(key) ?? '');
     }

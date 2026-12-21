@@ -184,9 +184,12 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
       variant: 'danger',
     });
     if (!confirmed) return;
-    removeLocalSong(song.id);
+    if (!await removeLocalSong(song.id)) {
+      addToast('未能移出专辑，请稍后重试。', 'error');
+      return;
+    }
     trackEvent('从本地专辑移除一首歌');
-  }, [requestConfirm, removeLocalSong]);
+  }, [requestConfirm, removeLocalSong, addToast]);
   const [localAlbumExpanded, setLocalAlbumExpanded] = useState(false);
   const [showNeteaseLogin, setShowNeteaseLogin] = useState(false);
 
@@ -333,7 +336,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
   const doLogout = useCallback(async () => {
     const curCfg = cfgRef.current;
     try { await musicApi.logout(curCfg); } catch {}
-    setCfg({ ...curCfg, cookie: '' });
+    if (!await setCfg({ ...curCfg, cookie: '' })) return;
     toastRef.current('已退出', 'success');
     trackEvent('退出网易云登录');
   }, [setCfg]);
@@ -353,9 +356,9 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
       return (
         <NeteaseLoginPanel
           onBack={hasLocalEntries ? () => setShowNeteaseLogin(false) : onBack}
-          onLoggedIn={(cookie) => {
+          onLoggedIn={async (cookie) => {
             if (cookie === cfgRef.current.cookie) retryAccount();
-            setCfg({ ...cfgRef.current, cookie });
+            if (!await setCfg({ ...cfgRef.current, cookie })) return;
             toastRef.current('登录成功', 'success');
             setShowNeteaseLogin(false);
           }}

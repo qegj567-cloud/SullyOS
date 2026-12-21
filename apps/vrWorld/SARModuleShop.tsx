@@ -1,6 +1,6 @@
 import { SARFacilityGuide } from './SARFacilityGuide';
 import { characterModuleCount, consumeCharacterModule } from '../../utils/vrWorld/sarCharacterCommerce';
-import { readFishingMarketState } from '../../utils/vrWorld/fishingMarket';
+import { readFishingMarketView } from '../../utils/vrWorld/fishingMarket';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowClockwise,
@@ -29,7 +29,7 @@ import {
     type SARModuleDefinition,
     type SARModuleShopState,
 } from '../../utils/vrWorld/sarModuleShop';
-import { buySARModuleWithPayment, consumeOwnedSARModule, ensureSARCommerce, newSARPurchaseId, readSARCommerce, refreshSARModuleShelf } from '../../utils/vrWorld/sarCommerce';
+import { buySARModuleWithPayment, consumeOwnedSARModule, ensureSARCommerce, newSARPurchaseId, readSARCommerceView, refreshSARModuleShelf } from '../../utils/vrWorld/sarCommerce';
 import { quoteSARModulePrice, type SARModuleBenefits, type SARModulePriceQuote } from '../../utils/vrWorld/sarFamiliarity/discounts';
 import { FISHING_MARKET_STORAGE_KEY } from '../../utils/vrWorld/fishingMarket';
 import {
@@ -163,12 +163,12 @@ export const SARModuleShopOverlay: React.FC<{
     const [paying, setPaying] = useState(false);
     const [paymentError, setPaymentError] = useState('');
     const payingRef = useRef(false);
-    const acceptCommerce = (value: ReturnType<typeof readSARCommerce>) => {
+    const acceptCommerce = (value: ReturnType<typeof readSARCommerceView>) => {
         setState(value.shop); setBalance(value.balance); setBenefits(value.market.sarFamiliarity); setQuoteAt(Date.now());
     };
     useEffect(() => {
         let live=true;
-        const refresh=()=>{try{const value=readSARCommerce();if(live)acceptCommerce(value);}catch(cause){if(live)setPaymentError(cause instanceof Error?cause.message:'余额读取失败');}};
+        const refresh=()=>{try{const value=readSARCommerceView();if(live)acceptCommerce(value);}catch(cause){if(live)setPaymentError(cause instanceof Error?cause.message:'余额读取失败');}};
         void ensureSARCommerce().then(value=>{if(live){acceptCommerce(value);setReady(true);}}).catch(cause=>{if(live)setPaymentError(cause.message);});
         const onStorage=(event:StorageEvent)=>{if(event.key===FISHING_MARKET_STORAGE_KEY)refresh();};
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',onStorage);window.addEventListener('focus',refresh);
@@ -266,7 +266,7 @@ export const SARModuleShopOverlay: React.FC<{
         payingRef.current=true;setPaying(true);setPaymentError('');
         try { const result=await buySARModuleWithPayment(module.id,{requestId:newSARPurchaseId(),maxCost:shownPrice});
             acceptCommerce(result);setReceipt({title:module.title,count:result.shop.inventory[module.id]||1});
-        }catch(cause){setPaymentError(cause instanceof Error?cause.message:'购买未完成，没有扣款');try { acceptCommerce(readSARCommerce()); } catch { /* Keep the original transaction error. */ }}
+        }catch(cause){setPaymentError(cause instanceof Error?cause.message:'购买未完成，没有扣款');try { acceptCommerce(readSARCommerceView()); } catch { /* Keep the original transaction error. */ }}
         finally{payingRef.current=false;setPaying(false);}
     };
 
@@ -310,7 +310,8 @@ export const SARModuleShopOverlay: React.FC<{
                 && reverseCandidates.length > 0) {
                 const source = reverseCandidates[Math.floor(Math.random() * reverseCandidates.length)];
                 // 角色反向装载没有用户配置步骤，不能随机抽到需要字面参数的模块。
-                const compatible = SAR_MODULE_CATALOG.filter(module => module.supportsUserTarget && !module.configuration && characterModuleCount(readFishingMarketState(), source.id, module.id) > 0);
+                const market = readFishingMarketView();
+                const compatible = SAR_MODULE_CATALOG.filter(module => module.supportsUserTarget && !module.configuration && characterModuleCount(market, source.id, module.id) > 0);
                 const reverseModule = compatible[Math.floor(Math.random() * compatible.length)];
                 if (source && reverseModule) {
                     try {

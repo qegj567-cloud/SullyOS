@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
+import { useUpdateDialog } from './useUpdateDialog';
 import { ArrowRight, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from '../../utils/novemberNotices';
@@ -14,24 +15,20 @@ import './SupportSafeDialog.css';
 
 type NoticeActions = { onDone: () => void; onVisit: () => void };
 
-export function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, secondary, support = false }: NoticeActions & {
+export function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children, additionalPages = [], onDone, onVisit, onRead = onDone, onShown, secondary, support = false }: NoticeActions & {
     noticeKey: string; title: string; eyebrow: string; visitLabel: string; children: React.ReactNode; support?: boolean;
     additionalPages?: { title: string; body: React.ReactNode }[];
     onRead?: () => void;
+    onShown?: () => void;
     secondary?: { label: string; action: () => void };
 }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const dialog = useUpdateDialog(onDone, onShown);
     const finished = useRef(false);
     const titleId = useId();
     const [page, setPage] = useState(1);
     const pageCount = 1 + additionalPages.length;
     const currentPage = additionalPages[page - 2];
     const pageTitle = currentPage?.title ?? title;
-    useEffect(() => {
-        const node = dialog.current;
-        node?.showModal();
-        return () => node?.close();
-    }, []);
     const finish = (action: () => void) => {
         if (finished.current) return;
         finished.current = true;
@@ -72,13 +69,8 @@ export function NovemberNotice({ noticeKey, title, eyebrow, visitLabel, children
 
 export function HelpStickersUpdatePopup({ onDone, onVisit }: NoticeActions) {
     const version = { 版本: 'changelog-2026-11-19-help-stickers' };
-    const shown = useRef(false);
-    useEffect(() => {
-        if (shown.current) return;
-        shown.current = true;
-        trackEvent('弹出版本更新提醒', { 版本: 'changelog-2026-11-19-help-stickers' });
-    }, []);
     return <NovemberNotice noticeKey={HELP_STICKERS_UPDATE_KEY} eyebrow="11 月 19 日 · 小更新"
+        onShown={() => trackEvent('弹出版本更新提醒', version)}
         title="Sully-11 答疑与表情包更新" visitLabel="问 Sully-11"
         additionalPages={[{ title: '新内置白框「银晕」', body: <section>
             <img className="november-silver-halo-preview" src={silverHaloPreview} width="585" height="1266" alt="银晕聊天实装预览，角色用浅银色气泡，自己的回复用深灰色气泡" />
@@ -137,12 +129,8 @@ export function AmsgRecentUpdatePopup(props: NoticeActions) {
 }
 
 export function SullySupportNotice({ onDone, onVisit, onDonate }: NoticeActions & { onDonate: () => void }) {
-    const shown = useRef(false);
-    useEffect(() => {
-        if (!shown.current) trackEvent('打赏报告提醒', { 操作: '展示' });
-        shown.current = true;
-    }, []);
     return <NovemberNotice support noticeKey={SULLY_SUPPORT_NOTICE_KEY} eyebrow="SULLYOS / NOV. 2026"
+        onShown={() => trackEvent('打赏报告提醒', { 操作: '展示' })}
         title="11月打赏报告已出，快来看看吧！" visitLabel="查看感谢名单"
         onDone={() => { trackEvent('打赏报告提醒', { 操作: '关闭' }); onDone(); }}
         onVisit={() => { trackEvent('打赏报告提醒', { 操作: '查看名单' }); onVisit(); }}

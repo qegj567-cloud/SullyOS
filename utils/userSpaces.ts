@@ -1,3 +1,7 @@
+import { documentStorage, nativeLocalStorage, physicalKeys, initializeLocalDocuments } from './localDocuments';
+import { registerStorageKeys, storageKeys } from './storageKeyList';
+export { storageKeys };
+
 /** Session-pinned storage boundary. A running page never follows another tab's selection. */
 export const DEFAULT_SPACE_ID = 'default';
 const CATALOG_KEY = 'sully_user_spaces_v1';
@@ -5,7 +9,8 @@ const ACTIVE_KEY = 'sully_active_user_space_v1';
 const PREFIX = 'sully_space:';
 export const SPACE_DELETIONS_KEY = 'sully_space_deletions_v1';
 export interface UserSpace { id: string; name: string }
-const raw = typeof localStorage !== 'undefined' ? localStorage : undefined;
+const raw = documentStorage;
+if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
 export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
 export function assertUserSpaceAvailable(id: string) {
@@ -122,8 +127,7 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
     const keys = () => {
         const result: string[] = [];
         const prefix = `${PREFIX}${id}:`;
-        for (let i = 0; i < storage.length; i++) {
-            const k = storage.key(i)!;
+        for (const k of storageKeys(storage)) {
             if (isSharedSpaceKey(k)) result.push(k);
             else if (id === DEFAULT_SPACE_ID && !isInternalKey(k)) result.push(k);
             else if (id !== DEFAULT_SPACE_ID && k.startsWith(prefix)) result.push(k.slice(prefix.length));
@@ -171,7 +175,23 @@ export function createSpaceStorage(storage: Storage, id: string): Storage {
         removeItem(key: string) { storage.removeItem(isSharedSpaceKey(key) ? key : privateKey(id, key)); changed(key); },
         clear() { for (const key of keys()) if (!isSharedSpaceKey(key)) storage.removeItem(privateKey(id, key)); changed('*'); },
     };
+    registerStorageKeys(view, keys);
     return view as Storage;
+}
+export const LOCAL_WRITE_ERROR = 'sully-local-write-error';
+export function prepareSpaceDocuments(mirroredKeys: readonly string[], rescue = false) {
+    return initializeLocalDocuments({
+        prefix: PREFIX, space: SESSION_SPACE_ID, isShared: isSharedSpaceKey,
+        mirrored: new Set(mirroredKeys),
+        change(key, oldValue, newValue) {
+            if (typeof window !== 'undefined') window.dispatchEvent(new StorageEvent('storage', {
+                key, oldValue, newValue, storageArea: nativeLocalStorage,
+            }));
+        },
+        failure() {
+            if (typeof window !== 'undefined') window.dispatchEvent(new Event(LOCAL_WRITE_ERROR));
+        },
+    }, rescue);
 }
 export function installSpaceStorage() {
     if (typeof window === 'undefined' || !raw) return;
@@ -184,18 +204,18 @@ export function installSpaceStorage() {
     Object.defineProperty(window, 'localStorage', { configurable: true, value: view });
     const forwarded = new WeakSet<Event>();
     window.addEventListener('storage', event => {
-        if (forwarded.has(event) || event.storageArea !== raw) return;
+        if (forwarded.has(event) || event.storageArea !== nativeLocalStorage) return;
         const key = spaceStorageEventKey(event.key);
         event.stopImmediatePropagation();
         if (key === undefined) return;
-        const next = new StorageEvent('storage', { key, oldValue: event.oldValue, newValue: key && isSharedSpaceKey(key) ? view.getItem(key) : event.newValue, storageArea: raw, url: event.url });
+        const next = new StorageEvent('storage', { key, oldValue: event.oldValue, newValue: key && isSharedSpaceKey(key) ? view.getItem(key) : event.newValue, storageArea: nativeLocalStorage, url: event.url });
         forwarded.add(next); window.dispatchEvent(next);
     }, true);
 }
 /** Clear only this user's local data, keeping global settings and other users' drafts. */
 export function clearUserSpaceLocal(id: string) {
     if (!raw) return;
-    const keys = Array.from({ length: raw.length }, (_, i) => raw.key(i)!);
+    const keys = storageKeys(raw);
     for (const key of keys) {
         const own = id === DEFAULT_SPACE_ID
             ? !isInternalKey(key) && !isSharedSpaceKey(key) && !/^like520_cc_draft_k_u_[a-zA-Z0-9_-]+:/.test(key)
@@ -210,7 +230,7 @@ export function clearUserSpaceLocal(id: string) {
 export function readSpaceLocal(id: string): Record<string, string> {
     if (!raw) return {};
     const view = createSpaceStorage(raw, id);
-    const data = Object.fromEntries(Array.from({ length: view.length }, (_, i) => view.key(i)!).filter(k => !isSharedSpaceKey(k)).map(k => [k, view.getItem(k)!]));
+    const data = Object.fromEntries(storageKeys(view).filter(k => !isSharedSpaceKey(k)).map(k => [k, view.getItem(k)!]));
     for (const key of ['os_realtime_config', 'aetheros.mcp.servers']) {
         const value = view.getItem(key);
         if (value) data[`space_selection:${key}`] = JSON.stringify(splitSettings(key, JSON.parse(value))!.private);

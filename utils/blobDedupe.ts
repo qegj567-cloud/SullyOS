@@ -27,6 +27,8 @@
 // 里的令牌照样命中——令牌在 JSON 文本里也是原样的一段纯文本。
 
 import { DB } from './db';
+import { storageKeys } from './storageKeyList';
+import { flushLocalDocuments } from './localDocuments';
 import { BLOBREF_PREFIX, getBlobForRef } from './blobRef';
 import { REF_SOURCE_STORES } from './blobGc';
 import { optimizationPages } from './storageOptimizeReader';
@@ -161,12 +163,7 @@ export async function rewriteBlobRefs(
 
     // ── localStorage 面：先把键快照下来再逐条改，避免边写边移位漏扫 ──
     if (typeof localStorage !== 'undefined') {
-        const keys: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key !== null) keys.push(key);
-        }
-        for (const key of keys) {
+        for (const key of storageKeys(localStorage)) {
             const value = localStorage.getItem(key);
             if (value === null) continue;
             const next = rewriteRefsInText(value, mapping, result.mergedRefs);
@@ -174,6 +171,7 @@ export async function rewriteBlobRefs(
             localStorage.setItem(key, next);
             result.rewrittenLocalKeys++;
         }
+        if (result.rewrittenLocalKeys) await flushLocalDocuments();
     }
 
     return result;

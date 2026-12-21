@@ -5,7 +5,8 @@ import { editMotionTuning, readMotionTuning, writeMotionTuning } from './live2dM
 import sampleMotion from '../skills/live2d-motion-authoring/examples/gentle-nod.motion3.json';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, readSpaceLocal, createSpaceStorage, SPACE_DELETIONS_KEY, isUserSpaceDeleting } from './userSpaces';
-import { commitSpaceRows, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
+import { commitSpaceRows, readSpaceRow, readSpaceStore, inheritSpaceCharacters } from './userSpaceData';
+import { LEGACY_MARKET_KEY, MARKET_RECORD_ID, readMarketRaw } from './vrWorld/marketStore';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { openBackupZip } from './backupZipReader';
 import { putSharedImage, isSharedAssetReferenced } from './spaceAssets';
@@ -32,6 +33,102 @@ beforeEach(async () => {
         const db = await openSpaceDB(id);
         await commitSpaceRows(db, Object.fromEntries(Array.from(db.objectStoreNames).filter(n => n !== 'blob_assets').map(n => [n, []])), true);
     }
+});
+
+describe('彼方存档按用户空间备份', () => {
+    const mirror = (raw: string) => ({ id: 'ls_mirror_v1', data: { data: { [LEGACY_MARKET_KEY]: raw } } });
+    const market = (raw: string | null) => ({ id: MARKET_RECORD_ID, raw });
+    const row = (db: IDBDatabase) => readSpaceRow(db, 'vr_settings', MARKET_RECORD_ID);
+
+    it.each(['full', 'text_only'] as const)('%s 只带每个空间的有效存档，按范围处理内嵌图片', async mode => {
+        const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
+        const image = 'data:image/png;base64,QUJD';
+        const raw = (name: string, photo = image) => JSON.stringify({ name, photo });
+        localStorage.setItem(LEGACY_MARKET_KEY, raw('过期'));
+        await commitSpaceRows(first, { vr_settings: [market(raw('甲'))] });
+        await commitSpaceRows(second, { assets: [mirror(raw('乙'))] });
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces(mode, 'all')).arrayBuffer());
+        expect(await zip.file('user-spaces.json')!.async('string')).not.toContain(LEGACY_MARKET_KEY);
+        await commitSpaceRows(first, { vr_settings: [market('本机')] });
+        await commitSpaceRows(second, { assets: [mirror('本机镜像')] });
+        await importUserSpaces(zip);
+        const photo = mode === 'full' ? image : '';
+        expect(await readMarketRaw()).toBe(raw('甲', photo));
+        expect(await row(second)).toEqual(market(raw('乙', photo)));
+        for (const id of ['default', 'u_backup']) expect(readSpaceLocal(id)[LEGACY_MARKET_KEY]).toBeUndefined();
+    });
+
+    it('圣诞合照按用户筛选，文字保留照片编号，媒体只补图，独立用户改用新编号', async () => {
+        const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
+        const print = (name: string) => putSharedImage(new Blob([name], { type: 'image/png' }));
+        const one = await print('甲合照'), two = await print('乙合照');
+        const raw = (photo: string, seed = 21) => JSON.stringify({ seed, kanataChristmas: { version: 1, completed: ['caian', 'aiven'], photo } });
+        await commitSpaceRows(first, { vr_settings: [market(raw(one))] });
+        await commitSpaceRows(second, { vr_settings: [market(raw(two))] });
+        const archive = async (mode: 'full' | 'text_only' | 'media_only', scope: 'current' | 'all') =>
+            JSZip.loadAsync(await (await exportUserSpaces(mode, scope)).arrayBuffer());
+        const full = await archive('full', 'current'), text = await archive('text_only', 'all');
+        const media = await archive('media_only', 'all'), personal = await archive('media_only', 'current');
+        const images = async (zip: JSZip) => JSON.parse(await zip.file('user-spaces.json')!.async('string')).blobs.map((item: any) => item.id);
+        expect(await images(personal)).toEqual([one.slice(8)]);
+        expect(await images(text)).toEqual([]);
+        expect((await images(media)).sort()).toEqual([one.slice(8), two.slice(8)].sort());
+        for (const db of [first, second]) await commitSpaceRows(db, { vr_settings: [market(null)] });
+        for (const ref of [one, two]) await DB.deleteBlobAsset(ref.slice(8));
+        await importUserSpaces(text);
+        expect(await row(second)).toEqual(market(raw(two)));
+        expect(await DB.getBlobAsset(two.slice(8))).toBeNull();
+        await commitSpaceRows(first, { vr_settings: [market(raw(one, 43))] });
+        await importUserSpaces(media);
+        expect(await row(first)).toEqual(market(raw(one, 43)));
+        expect(await (await DB.getBlobAsset(two.slice(8)))?.text()).toBe('乙合照');
+        const [imported] = await importUserSpaces(full, false, { asNewUsers: true });
+        const copied = JSON.parse((await row(await openSpaceDB(imported.id))).raw).kanataChristmas.photo;
+        expect(copied).not.toBe(one);
+        expect(await (await DB.getBlobAsset(copied.slice(8)))?.text()).toBe('甲合照');
+    });
+
+    it('旧键只属于原空间，清空标记优先于旧键，媒体包不覆盖进度', async () => {
+        const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
+        await commitSpaceRows(first, { vr_settings: [market(null)] });
+        localStorage.setItem(LEGACY_MARKET_KEY, '过期');
+        createSpaceStorage(localStorage, 'u_backup').setItem(LEGACY_MARKET_KEY, '未能解析的原串');
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+        const images = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
+        await importUserSpaces(zip);
+        expect(await row(first)).toEqual(market(null));
+        expect(await row(second)).toEqual(market('未能解析的原串'));
+        await commitSpaceRows(second, { vr_settings: [market('最新进度')] });
+        await importUserSpaces(images);
+        expect(await row(second)).toEqual(market('最新进度'));
+        const mixed = JSON.parse(await images.file('user-spaces.json')!.async('string'));
+        const page = 'spaces/u_backup/vr_settings.0.json';
+        mixed.spaces.find((space: any) => space.id === 'u_backup').stores.vr_settings = [page];
+        images.file(page, JSON.stringify([market('夹带的存档')]));
+        images.file('user-spaces.json', JSON.stringify(mixed));
+        await expect(importUserSpaces(images)).rejects.toThrow('备份数据表无效');
+        expect(await row(second)).toEqual(market('最新进度'));
+    });
+
+    it('旧多用户包直接入库，无存档覆盖本机时不让旧镜像复活', async () => {
+        const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
+        await commitSpaceRows(first, { assets: [mirror('过期')], vr_settings: [market('过期')] });
+        const raw = JSON.stringify({ text: '乙'.repeat(2800000) });
+        const zip = new JSZip();
+        zip.file('user-spaces.json', JSON.stringify({ format: 'sully-user-spaces', version: 1, mode: 'full', blobs: [], spaces: [
+            { id: 'default', name: '甲', stores: { vr_settings: [] }, local: {} },
+            { id: 'u_backup', name: '乙', stores: {}, local: { [LEGACY_MARKET_KEY]: raw } },
+        ] }));
+        const write = localStorage.setItem.bind(localStorage);
+        const guard = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+            if (key.endsWith(LEGACY_MARKET_KEY)) throw new DOMException('空间已满', 'QuotaExceededError');
+            write(key, value);
+        });
+        try { await importUserSpaces(zip); } finally { guard.mockRestore(); }
+        expect(await row(first)).toEqual(market(null));
+        expect(await row(second)).toEqual(market(raw));
+        expect(readSpaceLocal('u_backup')[LEGACY_MARKET_KEY]).toBeUndefined();
+    });
 });
 
 it('更新公告的中断标记不随备份或独立用户迁移，恢复保留本机状态', async () => {

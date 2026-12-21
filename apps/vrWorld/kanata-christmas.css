@@ -1,0 +1,32 @@
+.kanata-christmas-costume,.kanata-christmas-costume>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.kanata-xmas-swatch{position:relative;display:block;aspect-ratio:1;max-width:100%;border-radius:50%;background:#9dbdc3}
+.kanata-xmas-swatch>img{width:100%;height:100%;display:block}
+.kanata-xmas-swatch:has(>img){background:none}
+/* Only the artwork moves. The footprint, name, gift marker and touch target stay put. */
+@media(prefers-reduced-motion:no-preference){
+    .sar-room-person__body .kanata-christmas-chibi{transform-origin:50% 90%;animation:kanata-xmas-step 4.8s ease-in-out infinite}
+    .sar-room-person:nth-of-type(2n) .kanata-christmas-chibi{animation-delay:-1.7s}
+    .sar-room-person:nth-of-type(3n) .kanata-christmas-chibi{animation-delay:-3.1s}
+    @keyframes kanata-xmas-step{
+        0%,38%,100%{rotate:0deg;translate:0 0}
+        52%{rotate:-4deg;translate:-3% -3%}
+        67%{rotate:0deg;translate:0 0}
+        82%{rotate:4deg;translate:3% -3%}
+    }
+}
+.kanata-xmas-actions,.kanata-xmas-inline{display:flex;align-items:center;justify-content:center;position:relative}
+.kanata-xmas-actions{flex-wrap:wrap;gap:8px;padding:6px 0 12px;font-size:13px}
+.kanata-xmas-preview{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;color:#ffedc4}
+.kanata-xmas-actions button,.kanata-xmas-inline button{cursor:pointer;min-height:44px;font:inherit;color:inherit;background:none;border:0;display:flex;align-items:center;justify-content:center}
+.kanata-xmas-actions button{flex:1;min-width:112px;color:#fff4d9;border-radius:12px;border:1px solid #ffe5ae70}
+.kanata-xmas-actions button:first-of-type{background:#993f42;border-color:#c36964}
+.kanata-xmas-inline{font-size:12px;color:#854740}
+.kanata-xmas-inline button{min-width:44px;padding:0;white-space:nowrap}
+.kanata-xmas-inline .sar-npc-chibi{position:relative;width:40px;height:40px;display:block}
+.kanata-xmas-inline small{position:absolute;bottom:100%;white-space:nowrap;background:#fff0e2;padding:6px}
+.kanata-season-sheet{max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+.sar-world-page .kanata-photo-entry{position:absolute;bottom:calc(var(--safe-bottom,0px) + 8px);left:14px;z-index:11;display:flex;align-items:center;gap:6px;padding:0 15px;min-height:40px;color:#ffefd3;background:#235044;border:1px solid #e4c288;border-radius:24px;box-shadow:0 2px 8px #251a1633;font-size:13px;font-weight:600}
+.kanata-photo-print{width:100%;display:grid;justify-items:center;gap:12px}
+.kanata-photo-print>img{display:block;width:100%;height:auto;box-shadow:0 6px 18px #2a221b26}
+.kanata-photo-print .kanata-photo-download{border:1px solid #d7c6a9;border-radius:24px;background:#fff9ea;color:#325344;display:flex;align-items:center;justify-content:center;gap:5px;min-height:42px;min-width:132px;padding:0 18px;font-size:14px}
+.kanata-photo-print small{color:inherit;font-size:12px}

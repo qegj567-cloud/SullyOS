@@ -5,7 +5,7 @@ import { DB } from '../db';
 import { remainingSARBuyback, SAR_WALLET_LIMIT } from './sarEconomy';
 import {
     FISH_CATALOG, availableCatches, buyListing, catchValue, commentOnPost, createListing, createRequest, fulfillRequest,
-    sellFishBatchToAiven, logMarketEvent, marketCatchSnapshot, mutateFishingMarket, readFishingMarketState, removeMarketPost, speciesById,
+    sellFishBatchToAiven, logMarketEvent, marketCatchSnapshot, mutateFishingMarket, readFishingMarketView, removeMarketPost, speciesById,
     type FishingCatch, type FishingMarketState, type MarketActor, type MarketLedgerItem,
 } from './fishingMarket';
 
@@ -153,10 +153,26 @@ let receiptChain: Promise<unknown> = Promise.resolve();
 /** Transaction counterparties learn what happened even if they weren't the current session actor. */
 export const flushMarketReceipts = (characters: CharacterProfile[]): Promise<void> => {
     const run = async () => {
-        const state=readFishingMarketState();
+        if (!characters.length) return;
+        const state = readFishingMarketView();
+        const tripEvents = new Set<string>();
+        for (const trip of state.fishingTrips || []) {
+            const id = trip.catch.id;
+            tripEvents.add('caught_' + id);
+            tripEvents.add('fishing_result_' + id);
+            tripEvents.add('fishing_release_' + id);
+            tripEvents.add('aiven_fish_sale_' + id);
+        }
+        const byActor = new Map(characters.map(char => [char.id, [] as MarketLedgerItem[]]));
+        for (const event of state.ledger) {
+            if (tripEvents.has(event.id)) continue;
+            for (const id of event.participants) {
+                const pending = byActor.get(id);
+                if (pending && !event.deliveredTo.includes(id) && pending.at(-1) !== event) pending.push(event);
+            }
+        }
         for(const char of characters) {
-            const tripEvents = new Set((state.fishingTrips || []).flatMap(t => ['caught_' + t.catch.id, 'fishing_result_' + t.catch.id, 'fishing_release_' + t.catch.id, 'aiven_fish_sale_' + t.catch.id]));
-            const pending=state.ledger.filter(e=>!tripEvents.has(e.id)&&e.participants.includes(char.id)&&!e.deliveredTo.includes(char.id));
+            const pending = byActor.get(char.id)!;
             if(!pending.length)continue;
             const known=new Set(await DB.getVRMarketEventIds(char.id));
             for(const e of pending) {

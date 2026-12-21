@@ -3,6 +3,8 @@ import React, {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {SARFamiliarityDialog} from '../apps/vrWorld/SARFamiliarityDialog';
+import {SARAivenDialogue} from '../apps/vrWorld/SARAivenDialogue';
+import {visibleDialogueChoices} from '../apps/vrWorld/SARDialogueWindow';
 import {createFishingMarketState, saveFishingMarketState, type FishingMarketState} from './vrWorld/fishingMarket';
 import {familiarityScenes} from './vrWorld/sarFamiliarity/catalog';
 import {freshFamiliarity} from './vrWorld/sarFamiliarity/storageTypes';
@@ -20,6 +22,35 @@ beforeEach(()=>{
     container=document.createElement('div');document.body.append(container);root=createRoot(container);
 });
 afterEach(()=>{act(()=>root.unmount());container.remove();});
+
+it('shows the question alone on every visit, including guides without a next line',()=>{
+    const onOpen=vi.fn(),onClose=vi.fn();
+    act(()=>root.render(React.createElement(SARAivenDialogue,{onOpen,onClose})));
+    const bubble=()=>container.querySelector<HTMLButtonElement>('.srf-bubble')!;
+    const choose=(text:string)=>act(()=>Array.from(container.querySelectorAll('button')).find(button=>button.textContent===text)!.click());
+    const reveal=()=>{
+        expect(visibleDialogueChoices()).toEqual([]);
+        expect(bubble().textContent).toContain('点击查看选项');
+        const line=container.querySelector('.srf-line')!;
+        const question=line.textContent;
+        act(()=>bubble().click());
+        expect(container.querySelector('.srf-line')).toBe(line);
+        expect(line.textContent).toBe(question);
+        expect(bubble().disabled).toBe(true);
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    };
+    reveal();
+    choose('聊聊钓鱼');
+    reveal();
+    choose('换个话题');
+    reveal();
+    choose('聊聊恐龙');
+    reveal();
+    choose('看看恐龙箱庭');
+    expect(onOpen.mock.calls).toEqual([['garden']]);
+});
+
 const render=()=>root.render(React.createElement(SARFamiliarityDialog,{npc:'caian',onClose:()=>{},onEditUserChibi:()=>{}}));
 const withCursor=(sceneId:string,nodeId:string,line:number):FishingMarketState=>{
     const state={...createFishingMarketState(17),sarFamiliarity:freshFamiliarity()};

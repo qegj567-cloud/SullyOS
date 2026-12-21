@@ -1,12 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import SARClubRoom from './SARClubRoom';
-import {SARDialogueCast} from './SARNpcArt';
-import {SARDialogueChoices} from './SARDialogueChoices';
-import {SARDialogueMeta} from './SARDialogueMeta';
-import {SARDialogueBackdrop} from './SARDialogueBackdrop';
+import { SARDialogueWindow, visibleDialogueChoices } from './SARDialogueWindow';
 import {keepDialogueGuest} from '../../utils/vrWorld/sarDialogueStaging';
 import type {CharacterProfile} from '../../types';
-import { ArrowRight, CaretRight } from '@phosphor-icons/react';
+import { CaretRight } from '@phosphor-icons/react';
 import {
     getSARDialogueNode,
     SAR_CAIAN_INTRO_DIALOGUE,
@@ -16,7 +13,6 @@ import {
     type SARRoomView,
 } from '../../utils/vrWorld/sarClub';
 
-import './sar-familiarity-dialog.css';
 
 export const SARUpdateModal: React.FC<{
     step: 'update' | 'preference';
@@ -84,11 +80,9 @@ export const SARCaianDialogue: React.FC<{
     const keepGuest=keepDialogueGuest({...SAR_CAIAN_INTRO_DIALOGUE,[nodeId]:node},nodeId,lineIndex,'caian',guestCarried);
     const isLastLine = lineIndex >= node.lines.length - 1;
     const choices = isLastLine ? node.choices || [] : [];
-    const panel=useRef<HTMLButtonElement>(null);
-    useEffect(()=>{panel.current?.scrollTo(0,0);},[nodeId,lineIndex]);
     useEffect(()=>{
         const target=window as Window&{render_game_to_text?:()=>string};
-        const render=()=>JSON.stringify({mode:'sar-intro',node:nodeId,line:lineIndex,text:line?.text,speaker:line?.speaker,choices:choices.map(choice=>choice.label),keepGuest});
+        const render=()=>JSON.stringify({mode:'sar-intro',node:nodeId,line:lineIndex,text:line?.text,speaker:line?.speaker,choices:visibleDialogueChoices(),keepGuest});
         target.render_game_to_text=render;
         return()=>{if(target.render_game_to_text===render)delete target.render_game_to_text;};
     },[nodeId,lineIndex,line,choices,keepGuest]);
@@ -113,26 +107,10 @@ export const SARCaianDialogue: React.FC<{
     };
 
     if (!line) return null;
-    const speakerName = line.speaker === 'caian' ? '凯恩' : '艾文';
-    return (
-        <div className="sar-npc-dialogue srf-dialog srf-caian" role="dialog" aria-modal="true" aria-label="凯恩初次见面对话" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
-            <SARDialogueBackdrop/>
-            <div className="srf-body">
-                <div className="sar-dialogue-portraits srf-stage">
-                    <SARDialogueCast lead="caian" speaker={line.speaker} expression={line.expression} keepGuest={keepGuest}/>
-                </div>
-                <div className="sar-dialogue-panel srf-script">
-                    <SARDialogueMeta npc="caian" speaker={speakerName}/>
-                    <button ref={panel} type="button" onClick={advance} className="srf-bubble" disabled={choices.length>0}
-                        aria-label={node.completes && isLastLine ? '结束对话' : '继续对话'}>
-                        <p className="srf-line">{line.text}</p>
-                        <span className="srf-next">{choices.length?'请选择回应':node.completes && isLastLine?'结束对话':'点击继续'}<ArrowRight size={16}/></span>
-                    </button>
-                </div>
-            </div>
-            {choices.length > 0 && <SARDialogueChoices key={nodeId}>
-                {choices.map(choice=><button key={choice.label} type="button" onClick={()=>choose(choice)}>{choice.label}</button>)}
-            </SARDialogueChoices>}
-        </div>
-    );
+    return <SARDialogueWindow npc="caian" label="凯恩初次见面对话" stepKey={nodeId + ':' + lineIndex}
+        castSpeaker={line.speaker} expression={line.expression} castExpressions={line.castExpressions} keepGuest={keepGuest}
+        text={line.text} onClose={onClose} onAdvance={advance}
+        hint={node.completes && isLastLine ? '结束对话' : undefined}
+        advanceLabel={node.completes && isLastLine ? '结束对话' : undefined}
+        choices={choices.map(choice => <button key={choice.label} type="button" onClick={() => choose(choice)}>{choice.label}</button>)}/>;
 };

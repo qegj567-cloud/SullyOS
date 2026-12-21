@@ -247,11 +247,11 @@ public final class DesktopPetService extends Service {
     }
 
     // This projection never contains profile, journal or chat data.
-    private static final class Care {
+    static final class Care {
         final String health, skills, task, bag, title;
         final int price, coins, mood, satiety, energy;
         final boolean fresh;
-        final long ends, choiceAt;
+        final long ends, choiceAt, energyNextAt, energyIntervalMs;
         final boolean voyage, studying;
         final String[] food, work, study, choices;
         final int[] costs = new int[8];
@@ -260,6 +260,11 @@ public final class DesktopPetService extends Service {
             String[] list = new String[array == null ? 0 : Math.min(8, array.length())];
             for (int i = 0; i < list.length; i++) list[i] = array.optString(i);
             return list;
+        }
+        private static long positiveMillis(Object raw) {
+            if (!(raw instanceof Number)) return 0;
+            double value = ((Number)raw).doubleValue();
+            return value > 0 && value <= 9_007_199_254_740_991L && value == (long)value ? (long)value : 0;
         }
         Care(JSONObject data) {
             health = data.optString("health");
@@ -271,6 +276,8 @@ public final class DesktopPetService extends Service {
             mood = data.optInt("mood", -1);
             satiety = data.optInt("satiety", -1);
             energy = data.optInt("energy", -1);
+            energyNextAt = positiveMillis(data.opt("energyNextAt"));
+            energyIntervalMs = positiveMillis(data.opt("energyIntervalMs"));
             fresh = data.optBoolean("fresh");
             title = data.optString("title");
             ends = data.optLong("ends");
@@ -283,6 +290,15 @@ public final class DesktopPetService extends Service {
             work = labels(data,"work");
             study = labels(data,"study");
             choices = labels(data,"choices");
+        }
+
+        // The WebView may be asleep. Project only when opening the menu.
+        // The next committed snapshot remains the sole source of truth.
+        int energyAt(long now) {
+            if (energy < 0 || energy >= 100 || energyNextAt == 0 || energyIntervalMs == 0 || now < energyNextAt)
+                return energy;
+            long ticks = 1 + (now - energyNextAt) / energyIntervalMs;
+            return energy + (int)Math.min(100 - energy, ticks);
         }
     }
 
@@ -1995,7 +2011,7 @@ public final class DesktopPetService extends Service {
                 row.addView(meters,new LinearLayout.LayoutParams(0,-2,.94f));
                 meter(meters,"心情",c==null?-1:c.mood,0xffde9298);
                 meter(meters,"饱食",c==null?-1:c.satiety,0xffd6a667);
-                meter(meters,"元气",c==null?-1:c.energy,0xff88b7a2);
+                meter(meters,"元气",c==null?-1:c.energyAt(System.currentTimeMillis()),0xff88b7a2);
                 TextView close = text("×",19,false);
                 close.setGravity(Gravity.TOP | Gravity.END);
                 close.setContentDescription("收起快捷操作");

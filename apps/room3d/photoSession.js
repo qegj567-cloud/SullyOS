@@ -1,6 +1,7 @@
 import {photoLibrary,loadPhotoClip} from './photoLibrary';
-import {createSocialScene} from './chibi/selectedSocial';
+import {createSocialScene,pauseChristmasForPhoto} from './chibi/selectedSocial';
 import {sampleSelected} from './chibi/selectedMotions';
+import {isChristmasMotion} from './chibi/christmasMotions';
 import {conversationHead} from './conversationFacing';
 import {createPhotoPairPose,photoPairs} from './chibi/photoPairPose';
 import * as THREE from 'three';
@@ -14,6 +15,16 @@ export function createPhotoSession({actors,camera,controls,invalidate,canInterac
  });
  const center=entries.length?entries.reduce((p,e)=>p.add(e.root.position),new THREE.Vector3()).multiplyScalar(1/entries.length):controls.target.clone();
  let closed=false,pair=null,pairKey='',pairGeneration=0,pairRestore=null,portrait=null,portraitTime=0,portraitIds=[];const revisions=new Map();
+ const christmasPoses=new Map();
+ const resumeLive=e=>{e.resumeGesture?.();e.resumeGesture=undefined;};
+ const clearChristmas=e=>{
+  e.resumeGesture??=pauseChristmasForPhoto(e.person);
+  const pose=christmasPoses.get(e.id);
+  if(!pose)return;
+  pose.dispose();christmasPoses.delete(e.id);
+  e.person.animate(0,'idle','standing');
+  e.person.finishPose?.();
+ };
  const cancelPair=()=>{pairGeneration++;pair?.cancel();pair=null;portrait=null;portraitIds=[];pairKey='';pairRestore?.();pairRestore=null;};
  let yaw=0,pitch=4,zoom=1,height=1.2,pan=0;
  const aim=()=>{controls.target.set(center.x+Math.cos(yaw*Math.PI/180)*pan,center.y+height,center.z-Math.sin(yaw*Math.PI/180)*pan);camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw*Math.PI/180)*20,Math.tan(pitch*Math.PI/180)*20,Math.cos(yaw*Math.PI/180)*20));camera.zoom=(camera.top-camera.bottom)/5.2*zoom;camera.lookAt(controls.target);camera.updateProjectionMatrix();invalidate(false);};
@@ -36,15 +47,29 @@ export function createPhotoSession({actors,camera,controls,invalidate,canInterac
    }
    return ()=>{for(const {e,head,q} of heads){head.quaternion.copy(q);e.person.finishPose?.();}};
   },
-  actors:entries.map(e=>({id:e.id,label:e.label})),
+  actors:entries.map(e=>({id:e.id,label:e.label,...(e.person.rig?{rigged:true}:{})})),
   camera(values){({yaw,pitch,zoom,height,pan}={yaw,pitch,zoom,height,pan,...values});portrait?.pose(portraitTime,yaw*Math.PI/180);aim();},
-  together(gap=.85){cancelPair();entries.forEach((e,i)=>{revisions.set(e.id,(revisions.get(e.id)||0)+1);e.person.animate(0,'idle','standing');e.root.position.set(center.x+(i-(entries.length-1)/2)*gap,center.y,center.z);e.root.rotation.set(0,0,0,'YXZ');});invalidate();aim();},
-  async pose(id,motion,time=1){const e=entries.find(e=>e.id===id);if(!e||closed)return;cancelPair();const version=(revisions.get(id)||0)+1;revisions.set(id,version);if(photoLibrary.some(p=>p.id===motion&&p.participants===1)){const clip=await loadPhotoClip(motion);if(closed||revisions.get(id)!==version)return;e.person.applySelectedFrame(sampleSelected(clip.actors[0],time));e.person.finishPose?.();invalidate();return;} if(motion==='original'){const pos=e.root.position.clone(),q=e.root.quaternion.clone();for(const t of e.transforms){t.o.position.copy(t.p);t.o.quaternion.copy(t.q);t.o.scale.copy(t.s);}e.root.position.copy(pos);e.root.quaternion.copy(q);}else if(['idle','dance','angry'].includes(motion))e.person.animate(time,motion,'standing');e.person.finishPose?.();invalidate();},
+  together(gap=.85){cancelPair();entries.forEach(clearChristmas);entries.forEach((e,i)=>{revisions.set(e.id,(revisions.get(e.id)||0)+1);e.person.animate(0,'idle','standing');e.root.position.set(center.x+(i-(entries.length-1)/2)*gap,center.y,center.z);e.root.rotation.set(0,0,0,'YXZ');});invalidate();aim();},
+  async pose(id,motion,time=1){const e=entries.find(e=>e.id===id);if(!e||closed)return;cancelPair();const version=(revisions.get(id)||0)+1;revisions.set(id,version);
+   if(isChristmasMotion(motion)){
+    let pose=christmasPoses.get(id);
+    if(pose?.id!==motion){
+     const {createChristmasPose}=await import('./chibi/christmasMotionPose');
+     if(closed||revisions.get(id)!==version)return;
+     clearChristmas(e);
+     pose=createChristmasPose(e.person,motion);
+     christmasPoses.set(id,pose);
+    }
+    pose.sample(time);invalidate();return;
+   }
+   clearChristmas(e);
+   if(photoLibrary.some(p=>p.id===motion&&p.participants===1)){const clip=await loadPhotoClip(motion);if(closed||revisions.get(id)!==version)return;e.person.applySelectedFrame(sampleSelected(clip.actors[0],time));e.person.finishPose?.();invalidate();return;} if(motion==='original'){resumeLive(e);const pos=e.root.position.clone(),q=e.root.quaternion.clone();for(const t of e.transforms){t.o.position.copy(t.p);t.o.quaternion.copy(t.q);t.o.scale.copy(t.s);}e.root.position.copy(pos);e.root.quaternion.copy(q);}else if(['idle','dance','angry'].includes(motion))e.person.animate(time,motion,'standing');e.person.finishPose?.();invalidate();},
   async interaction(action,a,b,time=1){
    if(canInteract&&!canInteract(action,a,b))throw Error('这两位未设置浪漫关系，不能执行亲密动作');
    if(closed||a===b)throw Error('请选择两位不同的居民');
    const chosen=[entries.find(e=>e.id===a),entries.find(e=>e.id===b)];if(chosen.some(e=>!e))throw Error('两位居民需要都在当前房间');
    const key=[action,a,b].join(':');
+   if(pairKey!==key)chosen.forEach(clearChristmas);
    if(photoPairs.some(p=>p.id===action)){
     if(pairKey!==key){
      cancelPair();for(const e of entries)revisions.set(e.id,(revisions.get(e.id)||0)+1);const version=pairGeneration;
@@ -65,6 +90,6 @@ export function createPhotoSession({actors,camera,controls,invalidate,canInterac
    const info=pair?.inspect().session,entry=photoLibrary.find(p=>p.id===action);if(info&&entry)pair.seek(Math.max(0,info.duration-entry.duration-1.2)+.6+Math.min(time,entry.duration));invalidate();
   },
   turn(id,degrees){const e=entries.find(e=>e.id===id);if(e)e.root.rotation.set(0,degrees*Math.PI/180,0,'YXZ');invalidate();},
-  restore(){closed=true;cancelPair();restoreActors();for(const e of entries)e.person.setPhotoExpression?.(e.faceBefore.eyes||'open',e.faceBefore.mouth||'base');camera.position.copy(cameraBefore.position);controls.target.copy(cameraBefore.target);camera.zoom=cameraBefore.zoom;camera.updateProjectionMatrix();invalidate();},
+  restore(){closed=true;cancelPair();entries.forEach(e=>{if(christmasPoses.has(e.id))clearChristmas(e);resumeLive(e);});restoreActors();for(const e of entries)e.person.setPhotoExpression?.(e.faceBefore.eyes||'open',e.faceBefore.mouth||'base');camera.position.copy(cameraBefore.position);controls.target.copy(cameraBefore.target);camera.zoom=cameraBefore.zoom;camera.updateProjectionMatrix();invalidate();},
  };
 }
