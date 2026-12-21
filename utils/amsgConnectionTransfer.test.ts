@@ -51,10 +51,14 @@ it('a covered transfer form does not intercept another page’s back action', as
   expect(host.querySelector('.amsg-connection-preview')).not.toBeNull();
 });
 
-it('switching from a receive preview to sending returns from the visible form first', async () => {
+it('a transfer sub-page leaves through its own back button; system back still closes the visible form', async () => {
   const { handleLocalBack } = await import('./localBackHandlers');
   await preview();
   await act(async () => root.render(React.createElement(AmsgConnectionTransfer, { config: { ...original, initializedAt: 1 }, onApply: apply })));
+  // 子页里只有自己的返回，选项列表收起；点这颗返回直接回到选项，不逐层收起预览。
+  expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('给新设备一份连接码'))).toBe(false);
+  await act(async () => (host.querySelector('.amsg-subpage-head button') as HTMLButtonElement).click());
+  expect(host.querySelector('.amsg-transfer-form')).toBeNull();
   const send = [...host.querySelectorAll('button')].find(button => button.textContent?.startsWith('给新设备一份连接码'))!;
   await act(async () => send.click());
   expect(host.textContent).toContain('生成连接码');

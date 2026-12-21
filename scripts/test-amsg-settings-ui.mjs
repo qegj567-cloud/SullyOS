@@ -92,7 +92,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await config.locator('.amsg-detail-scroll').evaluate(element => element.scrollWidth <= element.clientWidth), true);
     assert.equal(await sidebar.evaluate(element => element.scrollWidth <= element.clientWidth), true);
-    console.log('Overview layout:', { width, switchGroupHeight: (await config.locator('.amsg-overview-controls').boundingBox()).height });
+    console.log('Overview layout:', { width, switchGroupHeight: (await config.locator('[data-amsg-overview-controls]').boundingBox()).height });
     await page.screenshot({ path: `${out}/overview-${width}.png`, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 390, height: 844 });
@@ -289,7 +289,7 @@ try {
   await sidebar.getByRole('tab', { name: '功能总览', exact: true }).click();
   assert.equal(await config.locator('[aria-label="主动消息 2.0 总开关"]').isDisabled(), true);
   assert.equal(await config.locator('[aria-label="即时对话总开关"]').isDisabled(), true);
-  assert.equal(await config.locator('.amsg-overview-character').first().isDisabled(), true);
+  assert.equal(await config.locator('[data-amsg-character-row]').first().isDisabled(), true);
   assert.equal(await config.locator('.amsg-connection-gated[inert]').filter({ visible: true }).count(), 1);
   await page.screenshot({ path: `${out}/disconnected-overview-390.png`, animations: 'disabled' });
   await sidebar.getByRole('tab', { name: '通知与设备', exact: true }).click();
@@ -331,7 +331,7 @@ try {
   await page.goto(`${base}?many&platform=apk`);
   await page.getByRole('button', { name: /^主动消息 2.0/ }).click();
   await config.getByText('共 302 位', { exact: true }).waitFor();
-  assert.equal(await config.locator('.amsg-overview-character').count(), 12);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 12);
   const category = config.getByRole('combobox', { name: '角色分类', exact: true });
   const search = config.getByRole('searchbox', { name: '搜索角色', exact: true });
   const pageNumber = config.getByRole('combobox', { name: '角色页码', exact: true });
@@ -339,7 +339,7 @@ try {
   await config.getByRole('button', { name: '下一页角色', exact: true }).click();
   assert.equal(await pageNumber.inputValue(), '1');
   await pageNumber.selectOption('25');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 2);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 2);
   assert.equal(await config.getByRole('button', { name: '下一页角色', exact: true }).isDisabled(), true);
   await config.getByRole('button', { name: '配置 角色 299 的主动消息', exact: true }).click();
   await page.getByRole('dialog', { name: '角色 299 · 主动消息', exact: true }).getByRole('button', { name: '返回上一级', exact: true }).click();
@@ -349,11 +349,11 @@ try {
   await search.fill('角色 ３００');
   await config.getByText('没有符合条件的角色。', { exact: true }).waitFor();
   await category.selectOption('__ungrouped__');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 1);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 1);
   await config.getByRole('button', { name: '配置 角色 300 的主动消息', exact: true }).waitFor();
   await search.fill('');
   await category.selectOption('empty');
-  assert.equal(await config.locator('.amsg-overview-character').count(), 0);
+  assert.equal(await config.locator('[data-amsg-character-row]').count(), 0);
   assert.equal(await pageNumber.count(), 0);
   await category.selectOption('all');
   await search.fill('林');

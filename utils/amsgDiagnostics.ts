@@ -154,7 +154,7 @@ export const describeAmsgFetchFailure = (
   if (looksLikeOfflineError(raw, name)) {
     return {
       kind: '网络失败',
-      message: `连不上你的 Worker${where}，${phase}没能完成。\n这一步是这台设备直接去连 Cloudflare，常见原因有三个：当前网络到 Cloudflare 不通（换个网络，或者照设置面板里 Worker 地址下面的「直连教程」配一下）、Worker 地址填错了、Worker 已经被删掉了。\n到点的主动消息推送是 Cloudflare 直接发给设备的，不走这条路，所以照常收得到。`,
+      message: `连不上你的 Worker${where}，${phase}没能完成。\n这一步是这台设备直接去连 Cloudflare，常见原因有三个：\n· 当前网络到 Cloudflare 不通：换个网络，或者照设置面板里 Worker 地址下面的「直连教程」配一下\n· Worker 地址填错了\n· Worker 已经被删掉了\n到点的主动消息推送是 Cloudflare 直接发给设备的，不走这条路，所以照常收得到。`,
     };
   }
 
@@ -874,6 +874,15 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
   rows.push(buildTickRow(probe.report, input));
 
   return rows;
+};
+
+/**
+ * 体检行按前置顺序排：前面一项没过，后面「查不到」的那几项只是被它挡住、并不是另有问题，
+ * 摊开一列「连上之后才能查」只会把真正的原因淹掉。所以从第一条没过的行往后，查不到的行不显示。
+ */
+export const visibleAmsgDiagnosticRows = (rows: AmsgDiagnosticRow[]): AmsgDiagnosticRow[] => {
+  const firstFailure = rows.findIndex((row) => row.level === 'bad' || row.level === 'warn');
+  return firstFailure < 0 ? rows : rows.filter((row, index) => index <= firstFailure || row.level !== 'unknown');
 };
 
 /** 一排结论里最严重的那一档，用来给面板定基调。 */

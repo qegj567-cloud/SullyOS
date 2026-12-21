@@ -223,12 +223,23 @@ describe('主动消息 2.0 配置入口', () => {
     expect(provision.discover).not.toHaveBeenCalled();
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
   });
+  // 回归守卫：配置向导自带返回，一下回到「两条路」，不靠页面左上角那颗整个功能的退出键逐步退。
+  it('配置向导标题旁的返回直接退出向导，回到两条路', async () => {
+    await render(true, 'features');
+    await clickStart('第一次用');
+    await click('是');
+    await click('下一步');
+    expect(host.textContent).toContain('第 2 步，共 7 步');
+    await subpageBack();
+    expect(host.querySelector('.amsg-start-options')).not.toBeNull();
+    expect(host.textContent).not.toContain('配置向导');
+  });
   // 回归守卫：首次部署每屏只让用户做一件事，进度条按小步连同后面三步一起数。
   it('首次部署按小步走：先问网络和账号，答了才放行，建 Token 教程后才粘 Token', async () => {
     await render(true, 'features');
     await clickStart('第一次用');
     const next = () => [...host.querySelectorAll('button')].find(item => item.textContent === '下一步' || item.textContent === '装好后继续')!;
-    const relayBox = () => [...host.querySelectorAll('[role="checkbox"]')].find(item => item.closest('label')?.textContent?.includes('大陆连接优化'));
+    const relayBox = () => [...host.querySelectorAll('[role="switch"]')].find(item => item.closest('label')?.textContent?.includes('大陆连接优化'));
     expect(stepInfo()).toEqual({ progress: '第 1 步，共 7 步 · 网络环境', title: '你的网络环境是否通常处于大陆，或连接 Cloudflare 海外服务不稳定？' });
     expect(next().disabled).toBe(true);
     expect(relayBox()).toBeUndefined();
@@ -577,7 +588,7 @@ describe('主动消息 2.0 配置入口', () => {
     save.mockClear();
     await render();
     await skipGuide();
-    const relayBox = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'))
+    const relayBox = () => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
       .find((item) => item.closest('label')?.textContent?.includes('大陆连接优化'));
     const relayChecked = () => relayBox()?.getAttribute('aria-checked') === 'true';
     const confirmButton = () => Array.from(host.querySelectorAll('button'))
@@ -627,7 +638,7 @@ describe('主动消息 2.0 配置入口', () => {
     try {
       await render();
       await skipGuide();
-      const box = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'))
+      const box = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
         .find((item) => item.closest('label')?.textContent?.includes('大陆连接优化'));
       expect(box?.disabled).toBe(true);
       expect(host.textContent).toContain('非官方版本不能使用官方中转');

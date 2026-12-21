@@ -15,6 +15,8 @@ interface Props {
   children: React.ReactNode;
   footer?: React.ReactNode;
   navigation?: React.ReactNode;
+  /** 顶栏返回键直接退出整页。页内子页自带返回时用：顶栏那颗只当整个功能的出口，系统返回和 Esc 仍逐级退。 */
+  headerBackExits?: boolean;
 }
 
 export const SettingsPageEmbedded = createContext(false);
@@ -26,7 +28,7 @@ export function focusSettingsBackIfNeeded(anchor: HTMLElement | null) {
 }
 
 /** A settings subpage fills the app. Covered pages stay mounted to retain drafts. */
-export default function SettingsDetailPage({ isOpen, hidden = false, title, className = '', onClose, children, footer, navigation }: Props) {
+export default function SettingsDetailPage({ isOpen, hidden = false, title, className = '', onClose, children, footer, navigation, headerBackExits = false }: Props) {
   const embedded = useContext(SettingsPageEmbedded);
   const titleId = useId();
   const page = useRef<HTMLElement>(null);
@@ -67,7 +69,7 @@ export default function SettingsDetailPage({ isOpen, hidden = false, title, clas
       {embedded ? (title ? <header className="amsg-embedded-header"><h2 id={titleId}>{title}</h2></header> : null) : <header className="amsg-detail-header">
         {/* 和设置首页顶栏同一个样子：左上返回键 + 左对齐标题 */}
         <div className="amsg-detail-header-inner flex items-center gap-2 px-4 py-3">
-          <BackButton onClick={goBack} className="amsg-back text-slate-600" />
+          <BackButton onClick={headerBackExits ? onClose : goBack} className="amsg-back text-slate-600" />
           <h2 id={titleId} className="min-w-0 truncate text-xl font-medium text-slate-700 tracking-wide">{title}</h2>
         </div>
       </header>}
