@@ -74,8 +74,6 @@ export const MEMORY_RECALL_PER_DAY_STEPS = [200, 1000, 3000, 10000];
 export const MEMORY_RECALL_PER_MINUTE = 60;
 /** 单次输入（system 加全部消息）的总字数上限。 */
 export const MODEL_INPUT_MAX_LENGTH = 30_000;
-/** 单次输出的 token 上限，App 可以要得更少。 */
-export const MODEL_OUTPUT_MAX_TOKENS = 4_000;
 export const MODEL_MAX_MESSAGES = 60;
 
 // ---- 识图与语音合成 ----

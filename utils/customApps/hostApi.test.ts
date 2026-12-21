@@ -6,7 +6,7 @@ import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, 
 import { HostApiError } from './protocol';
 import type { CustomAppAudioData } from './audioData';
 import {
-  AUDIO_DATA_MAX_LENGTH, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH, MODEL_OUTPUT_MAX_TOKENS,
+  AUDIO_DATA_MAX_LENGTH, MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_MINUTE, MODEL_AUTO_PER_DAY_DEFAULT, MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_MINUTE_DEFAULT, SPEECH_TEXT_MAX_LENGTH, VISION_AUTO_PER_DAY_DEFAULT, VISION_IMAGE_MAX_LENGTH, VISION_PROMPT_MAX_LENGTH,
 } from './limits';
 import type { CustomAppGrants, CustomAppLaunch, CustomAppManifest, CustomAppModelLimits, CustomAppPermission, CustomAppPickedImage, InstalledCustomApp } from './types';
@@ -618,14 +618,16 @@ describe('调模型：请求内容', () => {
     expect(signal.aborted).toBe(true);
   });
 
-  it('输入和输出长度封顶', async () => {
+  it('输入长度封顶，输出上限原样交给数据层按对话 API 的设置封顶', async () => {
     const ctx = setup({ grants: { modelNoAsk: true } });
     await expect(generate(ctx, { purpose: 'tick', prompt: 'x'.repeat(MODEL_INPUT_MAX_LENGTH + 1) })).rejects.toThrow('input_too_long');
     await expect(generate(ctx, { purpose: 'tick', system: 'x'.repeat(MODEL_INPUT_MAX_LENGTH), prompt: 'y' })).rejects.toThrow('input_too_long');
     await generate(ctx, { purpose: 'tick', prompt: 'hi', maxTokens: 999_999 });
-    expect(ctx.data.generate.mock.calls[0][0].maxTokens).toBe(MODEL_OUTPUT_MAX_TOKENS);
+    expect(ctx.data.generate.mock.calls[0][0].maxTokens).toBe(999_999);
     await generate(ctx, { purpose: 'tick', prompt: 'hi', maxTokens: 100 });
     expect(ctx.data.generate.mock.calls[1][0].maxTokens).toBe(100);
+    await generate(ctx, { purpose: 'tick', prompt: 'hi' });
+    expect(ctx.data.generate.mock.calls[2][0].maxTokens).toBeUndefined();
   });
 
   it('消息只收 user / assistant 两种角色的文字', async () => {

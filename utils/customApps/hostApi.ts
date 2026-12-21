@@ -14,7 +14,6 @@ import {
   MODEL_INPUT_MAX_LENGTH,
   MODEL_KIND_LIMITS,
   MODEL_MAX_MESSAGES,
-  MODEL_OUTPUT_MAX_TOKENS,
   SPEECH_TEXT_MAX_LENGTH,
   USER_TAP_WINDOW_MS,
   VISION_IMAGE_MAX_LENGTH,
@@ -57,7 +56,8 @@ export interface CustomAppModelRequest {
   purpose: CustomAppModelPurpose;
   system: string;
   messages: CustomAppModelMessage[];
-  maxTokens: number;
+  /** App 要的输出上限；不传就用对话 API 设的那个。数据层按对话 API 的设置封顶。 */
+  maxTokens?: number;
   /** 以这个角色的身份生成；不指定就是只有 system 和 messages 的普通请求。 */
   characterId?: string;
   includeUserProfile: boolean;
@@ -472,10 +472,10 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       return { role: item.role, content: item.content };
     });
     if (length > MODEL_INPUT_MAX_LENGTH) throw new HostApiError('input_too_long');
-    const wanted = raw.maxTokens === undefined ? MODEL_OUTPUT_MAX_TOKENS : raw.maxTokens;
-    if (typeof wanted !== 'number' || !Number.isInteger(wanted) || wanted < 1) throw invalid();
+    const maxTokens = raw.maxTokens;
+    if (maxTokens !== undefined && (typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens < 1)) throw invalid();
     const characterId = raw.character === undefined ? undefined : requirePickedCharacter(raw.character);
-    return { purpose, system, messages, maxTokens: Math.min(wanted, MODEL_OUTPUT_MAX_TOKENS), characterId };
+    return { purpose, system, messages, maxTokens, characterId };
   };
 
   /**

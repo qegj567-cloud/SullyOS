@@ -304,7 +304,9 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         ? await buildCharacterMessages(char, request)
         : [...(request.system ? [{ role: 'system', content: request.system }] : []), ...request.messages];
       if (request.signal.aborted) throw new HostApiError('model_failed');
-      return complete(api, messages, request.maxTokens, request.signal, {
+      // 上限跟随这次所用对话 API 的设置（没设是 8000），App 只能要得更少：写死的小上限会被带思考的模型花在思考上，正文被截断
+      const limit = dialogueMaxTokens(api);
+      return complete(api, messages, Math.min(request.maxTokens ?? limit, limit), request.signal, {
         ...(char ? { charId: char.id, charName: char.name } : {}),
         // 用途由宿主加固定前缀：包里的 label 原样当 purpose，作者能让它被本机生成统计认成别的 App
         purpose: `自定义 App · ${request.purpose.label}`,

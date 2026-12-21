@@ -17,7 +17,6 @@ import {
   MODEL_AUTO_PER_DAY_DEFAULT,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_MAX_MESSAGES,
-  MODEL_OUTPUT_MAX_TOKENS,
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
   PACKAGE_CODE_MAX_BYTES,
@@ -678,7 +677,7 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
   - messages：[{ role: 'user' 或 'assistant', content: 非空字符串 }]，1–${MODEL_MAX_MESSAGES} 条。只有一句用户消息时可以改写成 prompt: '…'
   - system：可选，系统提示
   - character：可选，挑过的角色 id，以这个角色的身份回答，宿主会带上角色设定和挂载的世界书；这时 system 作为这次玩法的规则和角色设定一起生效
-  - maxTokens：可选，正整数，最多 ${MODEL_OUTPUT_MAX_TOKENS}。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
+  - maxTokens：可选，正整数，不传就用用户在对话 API 里设的输出上限（没设时 8000），传得比它大也按它发。带思考的模型会把思考也算进去，设小了思考就把它用完、拿不到回答（output_limit），没有把握就不要传；想要短回答，在 system 里写明
   - system 加全部消息不超过 ${MODEL_INPUT_MAX_LENGTH} 字
 - 会抛：invalid_argument、unknown_purpose、input_too_long、character_not_granted、not_user_triggered、busy、limit_reached、denied、no_api、model_failed、output_limit
 - 流式：sully.model.generate(request, { onText(delta) { … } })。delta 是正文新增的片段，拼起来等于最后的 text，不含思考；用户的接口没开流式时最后一次给完。onText 抛错只记日志；失败照样抛错，已收到的片段作废。
