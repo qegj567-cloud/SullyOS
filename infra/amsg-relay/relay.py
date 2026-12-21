@@ -238,7 +238,7 @@ REVIEW_PANEL_TEXT = (
     "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
     f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在浏览页和论坛帖子里。"
     "之后更换截图点击「更新截图」，同样需要审核，不占送审次数。\n"
-    f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次。\n"
+    f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升）。\n"
     "- 更新版本需重新送审。上一版还没审完就送新版的，上一版自动作废，以新版为准。"
 )
 DEFAULT_APP_SITE_URL = "https://friedsully.com"
@@ -1226,7 +1226,7 @@ class Relay:
             return "你上一次送审还在处理，等它结束再送。"
         # 只有成功转到审核频道的才写进 app_submissions，失败的自然不计数
         if counted and self.submissions_today(user_id) >= REVIEW_SUBMITS_PER_DAY:
-            return f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次，明天再来。"
+            return f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升），明天再来。"
         return None
 
     async def run_submission(self, it: dict, user_id: str, job, what: str, counted: bool = True):
