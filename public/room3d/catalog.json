@@ -17013,14 +17013,14 @@
   },
   {
     "id": "pet_rabbit",
-    "revision": "c3125ae1378d",
+    "revision": "6884877df090",
     "name": "绒绒兔子",
     "surface": "floor",
     "url": "pets/rabbit.glb",
     "size": [
-      0.657766,
-      0.941411,
-      0.731844
+      0.756,
+      0.66278,
+      0.829659
     ],
     "default": [
       0,
@@ -17029,12 +17029,12 @@
     ],
     "boxes": [
       [
-        -0.328883,
+        -0.378,
         0,
-        -0.365922,
-        0.328883,
-        0.941411,
-        0.365922
+        -0.4148295,
+        0.378,
+        0.66278,
+        0.4148295
       ]
     ],
     "collection": "pets",
@@ -17047,42 +17047,32 @@
       {
         "material": "pet-body",
         "label": "主体",
-        "color": "#f2e7df"
-      },
-      {
-        "material": "pet-markings",
-        "label": "口鼻与肚皮",
-        "color": "#fffaf4"
-      },
-      {
-        "material": "pet-eyes",
-        "label": "眼睛",
-        "color": "#422f3d"
-      },
-      {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffaf4"
-      },
-      {
-        "material": "pet-nose",
-        "label": "鼻子与嘴巴",
-        "color": "#a15d64"
-      },
-      {
-        "material": "pet-cheeks",
-        "label": "腮红",
-        "color": "#f8b3ae"
+        "color": "#f3e9e1"
       },
       {
         "material": "pet-ears",
         "label": "耳朵内侧",
-        "color": "#eda4a3"
+        "color": "#f1b2af"
       },
       {
-        "material": "pet-feet",
-        "label": "脚爪",
-        "color": "#f4e5dc"
+        "material": "pet-eyes",
+        "label": "眼睛",
+        "color": "#30292a"
+      },
+      {
+        "material": "pet-markings",
+        "label": "口鼻边",
+        "color": "#fff5e5"
+      },
+      {
+        "material": "pet-nose",
+        "label": "鼻尖",
+        "color": "#cf7478"
+      },
+      {
+        "material": "pet-mouth",
+        "label": "嘴巴",
+        "color": "#6c473e"
       }
     ],
     "colorPresets": [
@@ -17090,14 +17080,12 @@
         "id": "rabbit-0",
         "label": "香草奶霜",
         "colors": {
-          "pet-body": "#f2e7df",
-          "pet-markings": "#fffaf4",
-          "pet-eyes": "#422f3d",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a15d64",
-          "pet-cheeks": "#f8b3ae",
-          "pet-ears": "#eda4a3",
-          "pet-feet": "#f4e5dc"
+          "pet-body": "#f3e9e1",
+          "pet-ears": "#f1b2af",
+          "pet-eyes": "#30292a",
+          "pet-markings": "#fff5e5",
+          "pet-nose": "#cf7478",
+          "pet-mouth": "#6c473e"
         }
       },
       {
@@ -17105,13 +17093,11 @@
         "label": "蜜桃奶糖",
         "colors": {
           "pet-body": "#e5b0a5",
-          "pet-markings": "#fff0dd",
-          "pet-eyes": "#422f3d",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a15d64",
-          "pet-cheeks": "#e98b86",
           "pet-ears": "#d27d89",
-          "pet-feet": "#f5d4c1"
+          "pet-eyes": "#422f3d",
+          "pet-markings": "#fff0dd",
+          "pet-nose": "#a15d64",
+          "pet-mouth": "#a15d64"
         }
       },
       {
@@ -17119,13 +17105,11 @@
         "label": "杏仁奶茶",
         "colors": {
           "pet-body": "#d9b38c",
-          "pet-markings": "#ffeed7",
-          "pet-eyes": "#422f3d",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#925957",
-          "pet-cheeks": "#f8b3ae",
           "pet-ears": "#e39290",
-          "pet-feet": "#e7c5a5"
+          "pet-eyes": "#422f3d",
+          "pet-markings": "#ffeed7",
+          "pet-nose": "#925957",
+          "pet-mouth": "#925957"
         }
       },
       {
@@ -17133,13 +17117,11 @@
         "label": "榛果摩卡",
         "colors": {
           "pet-body": "#986d58",
-          "pet-markings": "#ffdfbc",
-          "pet-eyes": "#301e29",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#87554e",
-          "pet-cheeks": "#e5907e",
           "pet-ears": "#e8a196",
-          "pet-feet": "#b2856d"
+          "pet-eyes": "#301e29",
+          "pet-markings": "#ffdfbc",
+          "pet-nose": "#87554e",
+          "pet-mouth": "#87554e"
         }
       },
       {
@@ -17147,13 +17129,11 @@
         "label": "蓝莓牛乳",
         "colors": {
           "pet-body": "#afa4cb",
-          "pet-markings": "#f8f1fd",
-          "pet-eyes": "#3d3651",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a15d64",
-          "pet-cheeks": "#edabb7",
           "pet-ears": "#f0b0c3",
-          "pet-feet": "#cec0e0"
+          "pet-eyes": "#3d3651",
+          "pet-markings": "#f8f1fd",
+          "pet-nose": "#a15d64",
+          "pet-mouth": "#a15d64"
         }
       },
       {
@@ -17161,13 +17141,11 @@
         "label": "薄荷冰淇淋",
         "colors": {
           "pet-body": "#9bc9ba",
-          "pet-markings": "#f6f2dd",
-          "pet-eyes": "#293f42",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a56a66",
-          "pet-cheeks": "#f8b3ae",
           "pet-ears": "#ffbfab",
-          "pet-feet": "#bddbce"
+          "pet-eyes": "#293f42",
+          "pet-markings": "#f6f2dd",
+          "pet-nose": "#a56a66",
+          "pet-mouth": "#a56a66"
         }
       },
       {
@@ -17175,13 +17153,11 @@
         "label": "云朵灰",
         "colors": {
           "pet-body": "#acadb6",
-          "pet-markings": "#f2ebdf",
-          "pet-eyes": "#352d3c",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a15d64",
-          "pet-cheeks": "#f8b3ae",
           "pet-ears": "#efadb0",
-          "pet-feet": "#c5c2c3"
+          "pet-eyes": "#352d3c",
+          "pet-markings": "#f2ebdf",
+          "pet-nose": "#a15d64",
+          "pet-mouth": "#a15d64"
         }
       },
       {
@@ -17189,27 +17165,25 @@
         "label": "黑芝麻",
         "colors": {
           "pet-body": "#534b57",
-          "pet-markings": "#dfd3c8",
-          "pet-eyes": "#211723",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#8a4955",
-          "pet-cheeks": "#de9396",
           "pet-ears": "#d48f91",
-          "pet-feet": "#766873"
+          "pet-eyes": "#211723",
+          "pet-markings": "#dfd3c8",
+          "pet-nose": "#8a4955",
+          "pet-mouth": "#8a4955"
         }
       }
     ]
   },
   {
     "id": "pet_mouse",
-    "revision": "c70291712e72",
+    "revision": "e6b17143f775",
     "name": "吱吱小鼠",
     "surface": "floor",
     "url": "pets/mouse.glb",
     "size": [
-      0.772626,
-      0.691712,
-      0.699366
+      0.76,
+      0.493063,
+      0.706775
     ],
     "default": [
       0,
@@ -17218,12 +17192,12 @@
     ],
     "boxes": [
       [
-        -0.386313,
+        -0.38,
         0,
-        -0.349683,
-        0.386313,
-        0.691712,
-        0.349683
+        -0.3533875,
+        0.38,
+        0.493063,
+        0.3533875
       ]
     ],
     "collection": "pets",
@@ -17236,69 +17210,51 @@
       {
         "material": "pet-body",
         "label": "主体",
-        "color": "#9fa7bb"
-      },
-      {
-        "material": "pet-markings",
-        "label": "口鼻与肚皮",
-        "color": "#f9e9d5"
-      },
-      {
-        "material": "pet-eyes",
-        "label": "眼睛",
-        "color": "#332937"
-      },
-      {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffaf4"
-      },
-      {
-        "material": "pet-nose",
-        "label": "鼻子与嘴巴",
-        "color": "#a06268"
-      },
-      {
-        "material": "pet-cheeks",
-        "label": "腮红",
-        "color": "#eeafa1"
-      },
-      {
-        "material": "pet-ears",
-        "label": "耳朵内侧",
-        "color": "#efa7ae"
-      },
-      {
-        "material": "pet-feet",
-        "label": "脚爪",
-        "color": "#e6a6a0"
-      },
-      {
-        "material": "pet-whiskers",
-        "label": "胡须",
-        "color": "#695868"
+        "color": "#b6a19a"
       },
       {
         "material": "pet-tail",
         "label": "尾巴",
-        "color": "#e89d9f"
+        "color": "#e69092"
+      },
+      {
+        "material": "pet-ears",
+        "label": "耳朵内侧",
+        "color": "#e7a09f"
+      },
+      {
+        "material": "pet-eyes",
+        "label": "眼睛",
+        "color": "#30292a"
+      },
+      {
+        "material": "pet-markings",
+        "label": "口鼻边",
+        "color": "#ffe5cc"
+      },
+      {
+        "material": "pet-nose",
+        "label": "鼻尖",
+        "color": "#c4656c"
+      },
+      {
+        "material": "pet-mouth",
+        "label": "嘴巴",
+        "color": "#9f5557"
       }
     ],
     "colorPresets": [
       {
         "id": "mouse-0",
-        "label": "雾蓝",
+        "label": "暖灰",
         "colors": {
-          "pet-body": "#9fa7bb",
-          "pet-markings": "#f9e9d5",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
-          "pet-ears": "#efa7ae",
-          "pet-feet": "#e6a6a0",
-          "pet-whiskers": "#695868",
-          "pet-tail": "#e89d9f"
+          "pet-body": "#b6a19a",
+          "pet-tail": "#e69092",
+          "pet-ears": "#e7a09f",
+          "pet-eyes": "#30292a",
+          "pet-markings": "#ffe5cc",
+          "pet-nose": "#c4656c",
+          "pet-mouth": "#9f5557"
         }
       },
       {
@@ -17306,15 +17262,12 @@
         "label": "奶酪金",
         "colors": {
           "pet-body": "#ebb35f",
-          "pet-markings": "#fff0c9",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#934f40",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#e89776",
           "pet-ears": "#f59b72",
-          "pet-feet": "#ec9c76",
-          "pet-whiskers": "#785243",
-          "pet-tail": "#e89776"
+          "pet-eyes": "#332937",
+          "pet-markings": "#fff0c9",
+          "pet-nose": "#934f40",
+          "pet-mouth": "#934f40"
         }
       },
       {
@@ -17322,15 +17275,12 @@
         "label": "砂糖白",
         "colors": {
           "pet-body": "#f1eae0",
-          "pet-markings": "#fffbf2",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#efacac",
           "pet-ears": "#f1a7a9",
-          "pet-feet": "#edb6b4",
-          "pet-whiskers": "#938085",
-          "pet-tail": "#efacac"
+          "pet-eyes": "#332937",
+          "pet-markings": "#fffbf2",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       },
       {
@@ -17338,15 +17288,12 @@
         "label": "奶咖",
         "colors": {
           "pet-body": "#af8263",
-          "pet-markings": "#ffe3bb",
-          "pet-eyes": "#372729",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#d9918b",
           "pet-ears": "#ec9f91",
-          "pet-feet": "#e6a894",
-          "pet-whiskers": "#66443f",
-          "pet-tail": "#d9918b"
+          "pet-eyes": "#372729",
+          "pet-markings": "#ffe3bb",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       },
       {
@@ -17354,15 +17301,12 @@
         "label": "粉晶",
         "colors": {
           "pet-body": "#d9a1b2",
-          "pet-markings": "#ffede0",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#de909f",
           "pet-ears": "#eb8996",
-          "pet-feet": "#edbcaf",
-          "pet-whiskers": "#794957",
-          "pet-tail": "#de909f"
+          "pet-eyes": "#332937",
+          "pet-markings": "#ffede0",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       },
       {
@@ -17370,15 +17314,12 @@
         "label": "紫芋",
         "colors": {
           "pet-body": "#ad9bc5",
-          "pet-markings": "#f8e9f1",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#e49eb4",
           "pet-ears": "#ecabc1",
-          "pet-feet": "#e9b3c6",
-          "pet-whiskers": "#614d77",
-          "pet-tail": "#e49eb4"
+          "pet-eyes": "#332937",
+          "pet-markings": "#f8e9f1",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       },
       {
@@ -17386,15 +17327,12 @@
         "label": "橄榄灰",
         "colors": {
           "pet-body": "#959f8d",
-          "pet-markings": "#f5edda",
-          "pet-eyes": "#332937",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#d79587",
           "pet-ears": "#e7a596",
-          "pet-feet": "#e5aa99",
-          "pet-whiskers": "#524d41",
-          "pet-tail": "#d79587"
+          "pet-eyes": "#332937",
+          "pet-markings": "#f5edda",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       },
       {
@@ -17402,29 +17340,26 @@
         "label": "墨黑",
         "colors": {
           "pet-body": "#494457",
-          "pet-markings": "#ded0bb",
-          "pet-eyes": "#201923",
-          "pet-glint": "#fffaf4",
-          "pet-nose": "#a06268",
-          "pet-cheeks": "#eeafa1",
+          "pet-tail": "#be848a",
           "pet-ears": "#cf8f9c",
-          "pet-feet": "#c99193",
-          "pet-whiskers": "#95747c",
-          "pet-tail": "#be848a"
+          "pet-eyes": "#201923",
+          "pet-markings": "#ded0bb",
+          "pet-nose": "#a06268",
+          "pet-mouth": "#a06268"
         }
       }
     ]
   },
   {
     "id": "pet_fawn",
-    "revision": "e8f83efcbb68",
+    "revision": "56e81a925f9f",
     "name": "奶糖小鹿",
     "surface": "floor",
     "url": "pets/fawn.glb",
     "size": [
-      0.780457,
-      0.954,
-      0.912403
+      0.802,
+      0.586073,
+      0.901617
     ],
     "default": [
       0,
@@ -17433,12 +17368,12 @@
     ],
     "boxes": [
       [
-        -0.3902285,
+        -0.401,
         0,
-        -0.4562015,
-        0.3902285,
-        0.954,
-        0.4562015
+        -0.4508085,
+        0.401,
+        0.586073,
+        0.4508085
       ]
     ],
     "collection": "pets",
@@ -17451,52 +17386,52 @@
       {
         "material": "pet-body",
         "label": "主体",
-        "color": "#ca874f"
-      },
-      {
-        "material": "pet-markings",
-        "label": "口鼻与胸毛",
-        "color": "#ffe4b7"
-      },
-      {
-        "material": "pet-spots",
-        "label": "斑点",
-        "color": "#fff2d6"
-      },
-      {
-        "material": "pet-ears",
-        "label": "耳朵内侧",
-        "color": "#f6b191"
+        "color": "#ce8852"
       },
       {
         "material": "pet-antlers",
         "label": "鹿角",
-        "color": "#804d37"
+        "color": "#734632"
       },
       {
         "material": "pet-hooves",
         "label": "蹄子",
-        "color": "#70453d"
+        "color": "#704732"
+      },
+      {
+        "material": "pet-tail",
+        "label": "尾巴",
+        "color": "#ffe2c3"
+      },
+      {
+        "material": "pet-ears",
+        "label": "耳朵内侧",
+        "color": "#ffdfb7"
+      },
+      {
+        "material": "pet-spots",
+        "label": "斑点",
+        "color": "#fff0d1"
       },
       {
         "material": "pet-eyes",
         "label": "眼睛",
-        "color": "#35212b"
+        "color": "#332526"
       },
       {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffaf1"
+        "material": "pet-markings",
+        "label": "口鼻边",
+        "color": "#ffdeb8"
       },
       {
         "material": "pet-nose",
-        "label": "鼻子与嘴巴",
-        "color": "#603836"
+        "label": "鼻尖",
+        "color": "#653b2b"
       },
       {
-        "material": "pet-cheeks",
-        "label": "腮红",
-        "color": "#ef927e"
+        "material": "pet-mouth",
+        "label": "嘴巴",
+        "color": "#633726"
       }
     ],
     "colorPresets": [
@@ -17504,16 +17439,16 @@
         "id": "fawn-0",
         "label": "焦糖布丁",
         "colors": {
-          "pet-body": "#ca874f",
-          "pet-markings": "#ffe4b7",
-          "pet-spots": "#fff2d6",
-          "pet-ears": "#f6b191",
-          "pet-antlers": "#804d37",
-          "pet-hooves": "#70453d",
-          "pet-eyes": "#35212b",
-          "pet-glint": "#fffaf1",
-          "pet-nose": "#603836",
-          "pet-cheeks": "#ef927e"
+          "pet-body": "#ce8852",
+          "pet-antlers": "#734632",
+          "pet-hooves": "#704732",
+          "pet-tail": "#ffe2c3",
+          "pet-ears": "#ffdfb7",
+          "pet-spots": "#fff0d1",
+          "pet-eyes": "#332526",
+          "pet-markings": "#ffdeb8",
+          "pet-nose": "#653b2b",
+          "pet-mouth": "#633726"
         }
       },
       {
@@ -17521,15 +17456,15 @@
         "label": "香草甜心",
         "colors": {
           "pet-body": "#edd5b1",
-          "pet-markings": "#fff6e4",
-          "pet-spots": "#ffffff",
-          "pet-ears": "#efa594",
           "pet-antlers": "#ba8966",
           "pet-hooves": "#86634f",
+          "pet-tail": "#ffffff",
+          "pet-ears": "#efa594",
+          "pet-spots": "#ffffff",
           "pet-eyes": "#35212b",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#fff6e4",
           "pet-nose": "#84504b",
-          "pet-cheeks": "#ef927e"
+          "pet-mouth": "#84504b"
         }
       },
       {
@@ -17537,15 +17472,15 @@
         "label": "枫糖红叶",
         "colors": {
           "pet-body": "#be6143",
-          "pet-markings": "#ffdaa8",
-          "pet-spots": "#fff2ce",
-          "pet-ears": "#faad85",
           "pet-antlers": "#724131",
           "pet-hooves": "#5f3837",
+          "pet-tail": "#fff2ce",
+          "pet-ears": "#faad85",
+          "pet-spots": "#fff2ce",
           "pet-eyes": "#35212b",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#ffdaa8",
           "pet-nose": "#603836",
-          "pet-cheeks": "#f58e81"
+          "pet-mouth": "#603836"
         }
       },
       {
@@ -17553,15 +17488,15 @@
         "label": "栗子可可",
         "colors": {
           "pet-body": "#865541",
-          "pet-markings": "#edd1ad",
-          "pet-spots": "#fff1db",
-          "pet-ears": "#f6b191",
           "pet-antlers": "#60352d",
           "pet-hooves": "#553835",
+          "pet-tail": "#fff1db",
+          "pet-ears": "#f6b191",
+          "pet-spots": "#fff1db",
           "pet-eyes": "#261921",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#edd1ad",
           "pet-nose": "#603836",
-          "pet-cheeks": "#e58d76"
+          "pet-mouth": "#603836"
         }
       },
       {
@@ -17569,15 +17504,15 @@
         "label": "冬夜灰绒",
         "colors": {
           "pet-body": "#92939d",
-          "pet-markings": "#efebe9",
-          "pet-spots": "#fffbf4",
-          "pet-ears": "#e9aeaa",
           "pet-antlers": "#63616d",
           "pet-hooves": "#484551",
+          "pet-tail": "#fffbf4",
+          "pet-ears": "#e9aeaa",
+          "pet-spots": "#fffbf4",
           "pet-eyes": "#282433",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#efebe9",
           "pet-nose": "#5c4550",
-          "pet-cheeks": "#ef927e"
+          "pet-mouth": "#5c4550"
         }
       },
       {
@@ -17585,15 +17520,15 @@
         "label": "月光紫藤",
         "colors": {
           "pet-body": "#ada2c9",
-          "pet-markings": "#fff0eb",
-          "pet-spots": "#fffbfd",
-          "pet-ears": "#e8aace",
           "pet-antlers": "#82709f",
           "pet-hooves": "#655579",
+          "pet-tail": "#fffbfd",
+          "pet-ears": "#e8aace",
+          "pet-spots": "#fffbfd",
           "pet-eyes": "#342846",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#fff0eb",
           "pet-nose": "#715166",
-          "pet-cheeks": "#eaabc0"
+          "pet-mouth": "#715166"
         }
       },
       {
@@ -17601,15 +17536,15 @@
         "label": "森林薄荷",
         "colors": {
           "pet-body": "#82b9a7",
-          "pet-markings": "#fbefcf",
-          "pet-spots": "#fffde6",
-          "pet-ears": "#edb799",
           "pet-antlers": "#467a70",
           "pet-hooves": "#375c55",
+          "pet-tail": "#fffde6",
+          "pet-ears": "#edb799",
+          "pet-spots": "#fffde6",
           "pet-eyes": "#293738",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#fbefcf",
           "pet-nose": "#594342",
-          "pet-cheeks": "#f3af8b"
+          "pet-mouth": "#594342"
         }
       },
       {
@@ -17617,29 +17552,29 @@
         "label": "樱花茶",
         "colors": {
           "pet-body": "#df9fa8",
-          "pet-markings": "#fff4df",
-          "pet-spots": "#fff9eb",
-          "pet-ears": "#e58391",
           "pet-antlers": "#9d6069",
           "pet-hooves": "#874d56",
+          "pet-tail": "#fff9eb",
+          "pet-ears": "#e58391",
+          "pet-spots": "#fff9eb",
           "pet-eyes": "#35212b",
-          "pet-glint": "#fffaf1",
+          "pet-markings": "#fff4df",
           "pet-nose": "#743b4e",
-          "pet-cheeks": "#f08386"
+          "pet-mouth": "#743b4e"
         }
       }
     ]
   },
   {
     "id": "pet_dino",
-    "revision": "1a37e6b6d2c0",
+    "revision": "8f2fd6dfb4c8",
     "name": "薄荷小恐龙",
     "surface": "floor",
     "url": "pets/dino.glb",
     "size": [
-      0.644779,
-      0.852602,
-      0.960755
+      0.74,
+      0.560761,
+      0.851293
     ],
     "default": [
       0,
@@ -17648,12 +17583,12 @@
     ],
     "boxes": [
       [
-        -0.3223895,
+        -0.37,
         0,
-        -0.4803775,
-        0.3223895,
-        0.852602,
-        0.4803775
+        -0.4256465,
+        0.37,
+        0.560761,
+        0.4256465
       ]
     ],
     "collection": "pets",
@@ -17666,42 +17601,27 @@
       {
         "material": "pet-body",
         "label": "主体",
-        "color": "#80cdb1"
-      },
-      {
-        "material": "pet-markings",
-        "label": "下巴与肚皮",
-        "color": "#fff1c7"
+        "color": "#afcea0"
       },
       {
         "material": "pet-spines",
         "label": "背鳍",
-        "color": "#f0865f"
+        "color": "#537e6d"
       },
       {
-        "material": "pet-claws",
-        "label": "爪子与尖牙",
-        "color": "#ffefce"
+        "material": "pet-markings",
+        "label": "肚皮",
+        "color": "#ffedb6"
       },
       {
         "material": "pet-eyes",
         "label": "眼睛",
-        "color": "#24323a"
+        "color": "#282528"
       },
       {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffdf4"
-      },
-      {
-        "material": "pet-nose",
-        "label": "鼻子与嘴巴",
-        "color": "#4c625a"
-      },
-      {
-        "material": "pet-cheeks",
-        "label": "腮红",
-        "color": "#f6ac94"
+        "material": "pet-mouth",
+        "label": "嘴巴",
+        "color": "#414833"
       }
     ],
     "colorPresets": [
@@ -17709,14 +17629,11 @@
         "id": "dino-0",
         "label": "薄荷雪酪",
         "colors": {
-          "pet-body": "#80cdb1",
-          "pet-markings": "#fff1c7",
-          "pet-spines": "#f0865f",
-          "pet-claws": "#ffefce",
-          "pet-eyes": "#24323a",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#4c625a",
-          "pet-cheeks": "#f6ac94"
+          "pet-body": "#afcea0",
+          "pet-spines": "#537e6d",
+          "pet-markings": "#ffedb6",
+          "pet-eyes": "#282528",
+          "pet-mouth": "#414833"
         }
       },
       {
@@ -17724,13 +17641,10 @@
         "label": "柠檬慕斯",
         "colors": {
           "pet-body": "#efcc61",
-          "pet-markings": "#fff5ce",
           "pet-spines": "#f58e33",
-          "pet-claws": "#ffefce",
+          "pet-markings": "#fff5ce",
           "pet-eyes": "#483023",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#916037",
-          "pet-cheeks": "#ed9b71"
+          "pet-mouth": "#916037"
         }
       },
       {
@@ -17738,13 +17652,10 @@
         "label": "海盐汽水",
         "colors": {
           "pet-body": "#79bfd9",
-          "pet-markings": "#f3f7ed",
           "pet-spines": "#3c8fb8",
-          "pet-claws": "#fff5e2",
+          "pet-markings": "#f3f7ed",
           "pet-eyes": "#243753",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#4b7387",
-          "pet-cheeks": "#e7a5a2"
+          "pet-mouth": "#4b7387"
         }
       },
       {
@@ -17752,13 +17663,10 @@
         "label": "芋泥奶冻",
         "colors": {
           "pet-body": "#ae9bda",
-          "pet-markings": "#f9edf7",
           "pet-spines": "#f5a5b8",
-          "pet-claws": "#fff8eb",
+          "pet-markings": "#f9edf7",
           "pet-eyes": "#362947",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#765d80",
-          "pet-cheeks": "#ee9db8"
+          "pet-mouth": "#765d80"
         }
       },
       {
@@ -17766,13 +17674,10 @@
         "label": "蜜瓜布丁",
         "colors": {
           "pet-body": "#99c475",
-          "pet-markings": "#fff5c4",
           "pet-spines": "#629659",
-          "pet-claws": "#ffefce",
+          "pet-markings": "#fff5c4",
           "pet-eyes": "#303c25",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#586541",
-          "pet-cheeks": "#ecad73"
+          "pet-mouth": "#586541"
         }
       },
       {
@@ -17780,13 +17685,10 @@
         "label": "珊瑚蜜桃",
         "colors": {
           "pet-body": "#eb947c",
-          "pet-markings": "#ffefda",
           "pet-spines": "#c65e56",
-          "pet-claws": "#ffefce",
+          "pet-markings": "#ffefda",
           "pet-eyes": "#472637",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#914e52",
-          "pet-cheeks": "#f98c87"
+          "pet-mouth": "#914e52"
         }
       },
       {
@@ -17794,13 +17696,10 @@
         "label": "黑糖饼干",
         "colors": {
           "pet-body": "#af886b",
-          "pet-markings": "#f3dfbe",
           "pet-spines": "#815547",
-          "pet-claws": "#ffefce",
+          "pet-markings": "#f3dfbe",
           "pet-eyes": "#2f2020",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#62423a",
-          "pet-cheeks": "#f4a48b"
+          "pet-mouth": "#62423a"
         }
       },
       {
@@ -17808,27 +17707,24 @@
         "label": "星河蓝",
         "colors": {
           "pet-body": "#596286",
-          "pet-markings": "#ece4d8",
           "pet-spines": "#f6b549",
-          "pet-claws": "#fff8da",
+          "pet-markings": "#ece4d8",
           "pet-eyes": "#1e2034",
-          "pet-glint": "#fffdf4",
-          "pet-nose": "#333749",
-          "pet-cheeks": "#f4a592"
+          "pet-mouth": "#333749"
         }
       }
     ]
   },
   {
     "id": "pet_goldfish",
-    "revision": "9b5013844725",
+    "revision": "b7c0f44533f2",
     "name": "团扇金鱼",
     "surface": "floor",
     "url": "pets/goldfish.glb",
     "size": [
-      0.776736,
-      0.5684,
-      0.97608
+      0.665,
+      0.601429,
+      0.830473
     ],
     "default": [
       0,
@@ -17837,12 +17733,12 @@
     ],
     "boxes": [
       [
-        -0.388368,
+        -0.3325,
         0,
-        -0.48804,
-        0.388368,
-        0.5684,
-        0.48804
+        -0.4152365,
+        0.3325,
+        0.601429,
+        0.4152365
       ]
     ],
     "collection": "pets",
@@ -17854,48 +17750,33 @@
     "colorParts": [
       {
         "material": "pet-body",
-        "label": "锦斑",
-        "color": "#f65c3c"
-      },
-      {
-        "material": "pet-belly",
-        "label": "鱼身",
-        "color": "#fff3d6"
+        "label": "主体",
+        "color": "#f05b33"
       },
       {
         "material": "pet-fins",
         "label": "鱼鳍",
-        "color": "#ffad43"
+        "color": "#f05b33"
       },
       {
-        "material": "pet-tail",
-        "label": "扇尾",
-        "color": "#f46036"
-      },
-      {
-        "material": "pet-tail-edge",
-        "label": "尾沿",
-        "color": "#ffbc73"
+        "material": "pet-belly",
+        "label": "肚皮",
+        "color": "#ffe4b2"
       },
       {
         "material": "pet-eyes",
         "label": "眼睛",
-        "color": "#522d37"
-      },
-      {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffef7"
-      },
-      {
-        "material": "pet-cheeks",
-        "label": "腮红",
-        "color": "#ff8990"
+        "color": "#30272a"
       },
       {
         "material": "pet-mouth",
         "label": "嘴巴",
-        "color": "#af4541"
+        "color": "#ff986a"
+      },
+      {
+        "material": "pet-tail",
+        "label": "尾巴",
+        "color": "#f15c33"
       }
     ],
     "colorPresets": [
@@ -17903,15 +17784,12 @@
         "id": "goldfish-0",
         "label": "红白琉金",
         "colors": {
-          "pet-body": "#f65c3c",
-          "pet-belly": "#fff3d6",
-          "pet-fins": "#ffad43",
-          "pet-tail": "#f46036",
-          "pet-tail-edge": "#ffbc73",
-          "pet-eyes": "#522d37",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ff8990",
-          "pet-mouth": "#af4541"
+          "pet-body": "#f05b33",
+          "pet-fins": "#f05b33",
+          "pet-belly": "#ffe4b2",
+          "pet-eyes": "#30272a",
+          "pet-mouth": "#ff986a",
+          "pet-tail": "#f15c33"
         }
       },
       {
@@ -17919,14 +17797,11 @@
         "label": "丹顶雪",
         "colors": {
           "pet-body": "#d73829",
-          "pet-belly": "#fbf8f0",
           "pet-fins": "#efbaa6",
-          "pet-tail": "#df503f",
-          "pet-tail-edge": "#fff2dd",
+          "pet-belly": "#fbf8f0",
           "pet-eyes": "#522d37",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ffadb6",
-          "pet-mouth": "#af4541"
+          "pet-mouth": "#af4541",
+          "pet-tail": "#df503f"
         }
       },
       {
@@ -17934,14 +17809,11 @@
         "label": "墨蝶",
         "colors": {
           "pet-body": "#3f4657",
-          "pet-belly": "#9ea4b6",
           "pet-fins": "#656b80",
-          "pet-tail": "#44495f",
-          "pet-tail-edge": "#97b8d5",
+          "pet-belly": "#9ea4b6",
           "pet-eyes": "#222335",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#f6acac",
-          "pet-mouth": "#492f43"
+          "pet-mouth": "#492f43",
+          "pet-tail": "#44495f"
         }
       },
       {
@@ -17949,14 +17821,11 @@
         "label": "杏黄",
         "colors": {
           "pet-body": "#f1a32b",
-          "pet-belly": "#fff1c2",
           "pet-fins": "#ffc65e",
-          "pet-tail": "#efa339",
-          "pet-tail-edge": "#fff3cd",
+          "pet-belly": "#fff1c2",
           "pet-eyes": "#522d37",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ff8990",
-          "pet-mouth": "#b46b43"
+          "pet-mouth": "#b46b43",
+          "pet-tail": "#efa339"
         }
       },
       {
@@ -17964,14 +17833,11 @@
         "label": "蓝绒",
         "colors": {
           "pet-body": "#609bd6",
-          "pet-belly": "#f0fafe",
           "pet-fins": "#81d5dc",
-          "pet-tail": "#628fcb",
-          "pet-tail-edge": "#b6f0ed",
+          "pet-belly": "#f0fafe",
           "pet-eyes": "#2c354f",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ff8990",
-          "pet-mouth": "#655275"
+          "pet-mouth": "#655275",
+          "pet-tail": "#628fcb"
         }
       },
       {
@@ -17979,14 +17845,11 @@
         "label": "樱粉",
         "colors": {
           "pet-body": "#eb82a4",
-          "pet-belly": "#fff3ed",
           "pet-fins": "#fcb8b9",
-          "pet-tail": "#ed89a4",
-          "pet-tail-edge": "#ffd7b5",
+          "pet-belly": "#fff3ed",
           "pet-eyes": "#5c3347",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#fa9e9e",
-          "pet-mouth": "#b45e62"
+          "pet-mouth": "#b45e62",
+          "pet-tail": "#ed89a4"
         }
       },
       {
@@ -17994,14 +17857,11 @@
         "label": "松石",
         "colors": {
           "pet-body": "#3d9b94",
-          "pet-belly": "#e5ffeb",
           "pet-fins": "#82d8b6",
-          "pet-tail": "#36847e",
-          "pet-tail-edge": "#99dbbb",
+          "pet-belly": "#e5ffeb",
           "pet-eyes": "#233e46",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ff8990",
-          "pet-mouth": "#865965"
+          "pet-mouth": "#865965",
+          "pet-tail": "#36847e"
         }
       },
       {
@@ -18009,28 +17869,25 @@
         "label": "紫藤",
         "colors": {
           "pet-body": "#9985c7",
-          "pet-belly": "#fbf0fc",
           "pet-fins": "#d8b1ec",
-          "pet-tail": "#9e8ad9",
-          "pet-tail-edge": "#f7cfdf",
+          "pet-belly": "#fbf0fc",
           "pet-eyes": "#3a3157",
-          "pet-glint": "#fffef7",
-          "pet-cheeks": "#ff8990",
-          "pet-mouth": "#833f67"
+          "pet-mouth": "#833f67",
+          "pet-tail": "#9e8ad9"
         }
       }
     ]
   },
   {
     "id": "pet_star_slime",
-    "revision": "717a71a01285",
+    "revision": "0ab0d138eb9d",
     "name": "星糖史莱姆",
     "surface": "floor",
     "url": "pets/star_slime.glb",
     "size": [
-      0.762033,
-      0.735483,
-      0.565562
+      0.757,
+      0.55494,
+      0.436254
     ],
     "default": [
       0,
@@ -18039,12 +17896,12 @@
     ],
     "boxes": [
       [
-        -0.3810165,
+        -0.3785,
         0,
-        -0.282781,
-        0.3810165,
-        0.735483,
-        0.282781
+        -0.218127,
+        0.3785,
+        0.55494,
+        0.218127
       ]
     ],
     "collection": "pets",
@@ -18056,38 +17913,23 @@
     "colorParts": [
       {
         "material": "pet-body",
-        "label": "星糖",
-        "color": "#ffc950"
+        "label": "主体",
+        "color": "#ffcf56"
       },
       {
         "material": "pet-eyes",
         "label": "眼睛",
-        "color": "#5b3542"
-      },
-      {
-        "material": "pet-glint",
-        "label": "高光",
-        "color": "#fffdf1"
+        "color": "#2e2826"
       },
       {
         "material": "pet-cheeks",
         "label": "腮红",
-        "color": "#fa8480"
+        "color": "#f48675"
       },
       {
         "material": "pet-mouth",
         "label": "嘴巴",
-        "color": "#8d4645"
-      },
-      {
-        "material": "pet-sprinkles",
-        "label": "彩糖",
-        "color": "#ff9950"
-      },
-      {
-        "material": "pet-sparkles",
-        "label": "星屑",
-        "color": "#fff8c8"
+        "color": "#493732"
       }
     ],
     "colorPresets": [
@@ -18095,13 +17937,10 @@
         "id": "star_slime-0",
         "label": "蜂蜜星",
         "colors": {
-          "pet-body": "#ffc950",
-          "pet-eyes": "#5b3542",
-          "pet-glint": "#fffdf1",
-          "pet-cheeks": "#fa8480",
-          "pet-mouth": "#8d4645",
-          "pet-sprinkles": "#ff9950",
-          "pet-sparkles": "#fff8c8"
+          "pet-body": "#ffcf56",
+          "pet-eyes": "#2e2826",
+          "pet-cheeks": "#f48675",
+          "pet-mouth": "#493732"
         }
       },
       {
@@ -18110,11 +17949,8 @@
         "colors": {
           "pet-body": "#ffabb2",
           "pet-eyes": "#5b3542",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#f27371",
-          "pet-mouth": "#8d4645",
-          "pet-sprinkles": "#e47487",
-          "pet-sparkles": "#fff5d3"
+          "pet-mouth": "#8d4645"
         }
       },
       {
@@ -18123,11 +17959,8 @@
         "colors": {
           "pet-body": "#82d8bd",
           "pet-eyes": "#264f55",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#fa8480",
-          "pet-mouth": "#376568",
-          "pet-sprinkles": "#46b596",
-          "pet-sparkles": "#ecffe8"
+          "pet-mouth": "#376568"
         }
       },
       {
@@ -18136,11 +17969,8 @@
         "colors": {
           "pet-body": "#b7a2ee",
           "pet-eyes": "#403563",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#fa8480",
-          "pet-mouth": "#6a4275",
-          "pet-sprinkles": "#8e74c3",
-          "pet-sparkles": "#fff1bf"
+          "pet-mouth": "#6a4275"
         }
       },
       {
@@ -18149,11 +17979,8 @@
         "colors": {
           "pet-body": "#fff4d3",
           "pet-eyes": "#5b3542",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#f7aaa0",
-          "pet-mouth": "#8d4645",
-          "pet-sprinkles": "#eeb272",
-          "pet-sparkles": "#ffcc55"
+          "pet-mouth": "#8d4645"
         }
       },
       {
@@ -18162,11 +17989,8 @@
         "colors": {
           "pet-body": "#607ab6",
           "pet-eyes": "#202544",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#f5a4b3",
-          "pet-mouth": "#372650",
-          "pet-sprinkles": "#86acd7",
-          "pet-sparkles": "#ffe8a3"
+          "pet-mouth": "#372650"
         }
       },
       {
@@ -18175,11 +17999,8 @@
         "colors": {
           "pet-body": "#ff9e56",
           "pet-eyes": "#703444",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#ed6666",
-          "pet-mouth": "#8d4645",
-          "pet-sprinkles": "#e96f43",
-          "pet-sparkles": "#ffedac"
+          "pet-mouth": "#8d4645"
         }
       },
       {
@@ -18188,11 +18009,8 @@
         "colors": {
           "pet-body": "#96d9ed",
           "pet-eyes": "#2e3b56",
-          "pet-glint": "#fffdf1",
           "pet-cheeks": "#fa8480",
-          "pet-mouth": "#604269",
-          "pet-sprinkles": "#5bb1d3",
-          "pet-sparkles": "#f8fff9"
+          "pet-mouth": "#604269"
         }
       }
     ]

@@ -68,6 +68,13 @@ export function createPetHat(id){
  }
  return root;
 }
+// Setback is measured from the eyes in fractions of body depth. Sit behind
+// ears and antlers, or lean forward along the forehead ahead of a dorsal fin.
+const hatFit={
+ rabbit:{back:.405},mouse:{back:.53},fawn:{back:.48},star_slime:{back:.37},
+ dino:{back:.178,tilt:.30,inset:.019},
+ goldfish:{back:.147,tilt:.32,inset:.016,scale:.97},
+};
 /** Fit to the actual head surface near the eyes, avoiding tails and ears. */
 export function attachPetHat(visual,id,asset){
  const hat=createPetHat(id);if(!hat)return null;
@@ -75,9 +82,8 @@ export function attachPetHat(visual,id,asset){
  const bounds=new T.Box3().setFromObject(visual),eyes=new T.Box3(),meshes=[];
  visual.traverse(o=>{if(!o.isMesh)return;meshes.push(o);if((Array.isArray(o.material)?o.material:[o.material]).some(m=>m.name==='pet-eyes'))eyes.union(new T.Box3().setFromObject(o));});
  const size=bounds.getSize(new T.Vector3()),center=eyes.isEmpty()?bounds.getCenter(new T.Vector3()):eyes.getCenter(new T.Vector3());
- const santa=id==='santa',species=asset?.petSpecies;
- const setback={fawn:.15,dino:.16,goldfish:.24,star_slime:.37}[species]??
-  (santa?({bird:.24,slime:.36,hamster:.25,jellyfish:.33,shark:.33,rabbit:.18,mouse:.18}[species]??.2):.12);
+ const santa=id==='santa',species=asset?.petSpecies,fit=hatFit[species];
+ const setback=fit?.back??(santa?({bird:.24,slime:.36,hamster:.25,jellyfish:.33,shark:.33}[species]??.2):.12);
  center.z-=size.z*setback;center.y=bounds.max.y+.1;
  // Sample beside the crest or dorsal fin so the brim rests on the head itself.
  const offset=santa?({bird:.1,shark:.08}[species]??0):0;
@@ -85,7 +91,8 @@ export function attachPetHat(visual,id,asset){
  const hit=new T.Raycaster(center,new T.Vector3(0,-1,0)).intersectObjects(meshes,false)[0];
  const top=hit?.point??new T.Vector3(0,bounds.max.y,0);
  if(hit)top.x-=offset;
- hat.position.copy(visual.worldToLocal(top));hat.position.y-=.015;
- const width=T.MathUtils.clamp(size.x*(santa?.54:.47),.24,santa?.47:.42);hat.scale.setScalar(width);hat.rotation.z=id==='witch'?-.12:0;
+ hat.position.copy(visual.worldToLocal(top));hat.position.y-=fit?.inset??.015;
+ const width=T.MathUtils.clamp(size.x*(santa?.54:.47),.24,santa?.47:.42);
+ hat.scale.setScalar(width*(fit?.scale??1));hat.rotation.set(fit?.tilt??0,0,id==='witch'?-.12:0);
  visual.add(hat);visual.scale.copy(scale);visual.updateWorldMatrix(true,true);return hat;
 }
