@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkle } from '@phosphor-icons/react';
 import { useCustomAppPrompts } from '../../utils/customApps/prompts';
 import { useOS } from '../../context/OSContext';
+import { useOSStatus } from '../../context/osStatus';
 import Modal from './Modal';
 import { resolveStatusBarMode } from '../../utils/iosStandalone';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
@@ -24,7 +25,8 @@ interface NavigatorWithBattery extends Navigator {
 }
 
 const StatusBar: React.FC = () => {
-  const { virtualTime, theme, systemLogs, clearLogs } = useOS();
+  const { virtualTime, theme, clearLogs } = useOS();
+  const systemLogs = useOSStatus(s => s.systemLogs);
   // 有自定义 App 在调模型（docs/custom-apps.md「调模型」）。画在宿主这一层，App 画不出也盖不住。
   const { modelActive: customAppModelActive } = useCustomAppPrompts();
   const [batteryLevel, setBatteryLevel] = useState<number>(100);

@@ -226,7 +226,7 @@ const PerCharAvatarPicker: React.FC = () => {
                                     placeholder="https://… 图片直链"
                                     className="flex-1 min-w-0 bg-white border border-slate-200 focus:border-primary/40 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-300"
                                 />
-                                <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary px-3 py-2 text-[11px] font-bold text-white active:scale-95 transition-transform">使用</button>
+                                <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary-fill px-3 py-2 text-[11px] font-bold text-on-primary active:scale-95 transition-transform">使用</button>
                             </div>
                             <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
                                 推荐链接：不占本地空间，备份更小更快；「纯文字备份」也只有链接能把图带走（本地上传的图会被剥掉）。

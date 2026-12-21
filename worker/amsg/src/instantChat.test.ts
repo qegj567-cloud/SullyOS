@@ -5,6 +5,7 @@
 // 角色突然听不懂人话。下面每条都对着一种具体的坏法。
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createCipheriv, createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { decryptPayload } from '@rei-standard/amsg-server';
 import { FIRE_PACK_VERSION } from '../../../utils/amsgFirePack';
 
@@ -904,5 +905,68 @@ describe('POST /instant-chat — 聊天图片查缺', () => {
     expect(response.status).toBe(404);
     expect((await response.json() as any).error).toMatchObject({ code: 'INSTANT_CHAT_BLOBS_CHECK_FAILED', step: 'client-state-presence' });
     expect(paths()).toEqual(['POST /client-state/presence']);
+  });
+});
+
+describe('POST /instant-chat — 只带内容哈希的条目', () => {
+  const HASHED = { namespace: 'amsg:char:c1', key: 'tool_pack', valueSha256: 'c'.repeat(64), updatedAt: INPUT_PACK.builtAt };
+  const stateWithHash = (extra: Record<string, unknown> = {}) => envelope('state-hash', {
+    entries: [
+      { namespace: 'amsg:char:c1', key: 'fire_pack', value: JSON.stringify(INPUT_PACK), updatedAt: INPUT_PACK.builtAt },
+      HASHED,
+    ],
+    ...extra,
+  });
+
+  it('先单独核对；云端说对不上 → 409 点名，不写输入、不写凭据、不建任务', async () => {
+    const valueRequired = [{ namespace: HASHED.namespace, key: HASHED.key }];
+    const { upstream, calls, paths } = makeUpstream({ clientState: { status: 200, body: { success: true, data: { upserted: 0, skipped: 0, valueRequired } } } });
+    const response = await run({
+      request: post(validBody({ statePayload: stateWithHash(), credPayload: envelope('cred') })), upstream,
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'STATE_VALUES_REQUIRED', details: { valueRequired } } });
+    expect(paths()).toEqual(['PUT /client-state']);
+    expect(await readForwarded(calls[0])).toEqual({ entries: [HASHED] });
+  });
+
+  it('都对得上 → 照常落库，哈希条目不再随完整状态转发一遍', async () => {
+    const { upstream, calls, paths } = makeUpstream();
+    const response = await run({ request: post(validBody({ statePayload: stateWithHash() })), upstream });
+    expect(response.status).toBe(202);
+    expect(paths()).toEqual(['PUT /client-state', 'PUT /client-state', 'POST /schedule-message']);
+    const forwarded = await readForwarded(calls[1]);
+    expect(forwarded.entries.map((entry: any) => entry.namespace)).toEqual(['amsg:instant-input']);
+  });
+
+  it('缺图时轮不到核对哈希：这一轮一个字都没写过', async () => {
+    const key = 'a'.repeat(64);
+    const { upstream, paths } = makeUpstream({ presence: { status: 200, body: { success: true, data: { present: [], missing: [key] } } } });
+    const response = await run({ request: post(validBody({ statePayload: stateWithHash({ chatBlobKeys: [key] }) })), upstream });
+    expect((await response.json() as any).error.code).toBe('CHAT_BLOBS_MISSING');
+    expect(paths()).toEqual(['POST /client-state/presence']);
+  });
+
+  it('核对那一步上游出错 → 按云端状态失败报，不落任务', async () => {
+    const { upstream, paths } = makeUpstream({ clientState: { status: 500, body: { success: false, error: { cause: { message: 'D1 挂了' } } } } });
+    const response = await run({ request: post(validBody({ statePayload: stateWithHash() })), upstream });
+    expect(response.status).toBe(500);
+    expect((await response.json() as any).error).toMatchObject({ code: 'INSTANT_CHAT_STATE_FAILED', upstreamLog: 'D1 挂了' });
+    expect(paths()).not.toContain('POST /schedule-message');
+  });
+});
+
+describe('POST /instant-chat — 压缩过的信封', () => {
+  it('解压后超过上限 → 413，错误码和上游各端点一致，什么都不转发', async () => {
+    const { upstream, calls } = makeUpstream();
+    const cipher = createCipheriv('aes-256-gcm', Buffer.from(USER_KEY, 'hex'), Buffer.alloc(12, 7));
+    const encrypted = Buffer.concat([cipher.update(gzipSync(Buffer.alloc(33 * 1024 * 1024, 0x20))), cipher.final()]);
+    const statePayload = {
+      iv: Buffer.alloc(12, 7).toString('base64'), authTag: cipher.getAuthTag().toString('base64'), encryptedData: encrypted.toString('base64'),
+    };
+    const response = await run({ request: post(validBody({ statePayload })), upstream });
+    expect(response.status).toBe(413);
+    expect((await response.json() as any).error.code).toBe('REQUEST_BODY_TOO_LARGE');
+    expect(calls).toHaveLength(0);
   });
 });

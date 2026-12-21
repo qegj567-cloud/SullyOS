@@ -23,9 +23,10 @@ const { reiClient } = vi.hoisted(() => ({
     putPushSubscription: vi.fn(),
     getPushSubscription: vi.fn(),
     deletePushSubscription: vi.fn(),
-    // 加密信封的封包 / 解包（库的私有方法，客户端通过桥接类型调）。
-    _encrypt: vi.fn(),
-    _decrypt: vi.fn(),
+    encryptPayload: vi.fn(),
+    decryptPayload: vi.fn(),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
   },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
@@ -44,7 +45,7 @@ import {
   putClientStateOrThrow, readAmsgFailKind, toRemoteAvatarUrl,
 } from './activeMsgClient';
 import {
-  AMSG_FIRE_PACK_KEY,
+  AMSG_FIRE_PACK_KEY, AMSG_LAST_SKIP_KEY,
   AMSG_SLOT_CURRENT_TIME, AMSG_SLOT_REALTIME_WORLD, AMSG_SLOT_SCENE,
   AMSG_SILENT_MARK, AMSG_SLOT_LIVE_CHAT,
   AMSG_SLOT_TASK_LIST, AMSG_SLOT_TIME_SINCE_USER, AMSG_SLOT_USER_CLOCK,
@@ -52,7 +53,8 @@ import {
 } from './amsgFirePack';
 import { clearInstantChatPending, setInstantChatPending } from './amsgInstantChat';
 import { AMSG_TOOL_CONFIG_KEY, AMSG_TOOL_PACK_KEY } from './amsgToolPack';
-import { AMSG_LIMITS_KEY } from './amsgLimits';
+import { AMSG_DAILY_SENDS_KEY, AMSG_LIMITS_KEY, parseDailySends } from './amsgLimits';
+import { AMSG_TASK_REFRESH_MARKS_KEY } from './amsgTaskRefreshMarks';
 import * as dailySchedule from './dailySchedule';
 import { ChatPrompts } from './chatPrompts';
 import { DB } from './db';
@@ -92,7 +94,7 @@ it('已经停止的即时请求不会开始准备或上传下一轮状态', asyn
 });
 
 /** 只需要 putClientState 这一个方法，其余 InternalReiClient 成员用不到。 */
-const clientWith = (impl: any) => ({ putClientState: impl } as any);
+const clientWith = (impl: any) => ({ putClientState: impl, getKnownServerFeatures: () => null } as any);
 
 // 假时钟：重试退避是真的 setTimeout（400ms + 1200ms），实测跑满 4s。
 // 用 advanceTimersByTimeAsync 把等待推掉，测的还是同一段逻辑。
@@ -223,7 +225,7 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
 
   beforeEach(() => {
     reiClient.init.mockReset().mockResolvedValue(undefined);
-    reiClient._decrypt.mockReset();
+    reiClient.decryptPayload.mockReset();
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -234,7 +236,7 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
       version: 1,
       data: { iv: 'iv', authTag: 'tag', encryptedData: 'blob' },
     });
-    reiClient._decrypt.mockResolvedValue({
+    reiClient.decryptPayload.mockResolvedValue({
       task: { uuid: 'task-1', status: 'pending', retryCount: 2, nextSendAt: '2026-08-05T10:00:00.000Z' },
     });
 
@@ -243,7 +245,8 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
       retryCount: 2,
       nextSendAt: '2026-08-05T10:00:00.000Z',
     });
-    expect(fetchMock.mock.calls[0][0]).toContain('/message?id=task-1');
+    // 只问状态：不把任务 metadata（几十 KB 的情绪评估提示词）一起拉下来。
+    expect(fetchMock.mock.calls[0][0]).toContain('/message?id=task-1&includeMetadata=false');
   });
 
   it('行没了（发完被删 / 被取消）→ gone', async () => {
@@ -762,7 +765,7 @@ describe('scheduleCharacterTask 与欠着的即时对话 chat 段', () => {
       putBatches.push(entries);
       return { success: true };
     });
-    reiClient._encrypt.mockReset().mockResolvedValue({ iv: 'iv', authTag: 'tag', encryptedData: 'enc' });
+    reiClient.encryptPayload.mockReset().mockResolvedValue({ iv: 'iv', authTag: 'tag', encryptedData: 'enc' });
     // 模板本体、表情全库、推送登记这些都不在被测范围，桩掉。
     vi.spyOn(DB, 'getRecentMessagesByCharId').mockResolvedValue([] as any);
     vi.spyOn(DB, 'ensureHomeContextMessages').mockResolvedValue(undefined);
@@ -837,6 +840,7 @@ describe('clearNamespaceValuesOrThrow', () => {
   const clientWithState = (entries: any[], put = vi.fn().mockResolvedValue({ success: true })) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
     putClientState: put,
+    getKnownServerFeatures: () => null,
   } as any);
 
   it('读回来有什么清什么，一次请求写空（xhs_session 这种拼不出的键也在内）', async () => {
@@ -882,6 +886,7 @@ describe('clearNamespaceValuesOrThrow', () => {
     const client = {
       getClientState: vi.fn().mockResolvedValue({ success: false, error: { message: 'D1 busy' } }),
       putClientState: vi.fn(),
+      getKnownServerFeatures: () => null,
     } as any;
     await expect(clearNamespaceValuesOrThrow(client, 'amsg:char:char-1')).rejects.toThrow(/D1 busy/);
     expect(client.putClientState).not.toHaveBeenCalled();
@@ -1623,7 +1628,7 @@ describe('ActiveMsgClient.refreshApiCredentialsForPendingTasks（③ 凭据变�
       remote('done', { status: 'completed' }),
     ]);
     vi.spyOn(ActiveMsgClient, 'putLlmCredentials').mockResolvedValue(1);
-    reiClient._decrypt.mockImplementation(async (payload: unknown) => payload);
+    reiClient.decryptPayload.mockImplementation(async (payload: unknown) => payload);
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => ({
       status: 200,
       text: async () => JSON.stringify({ success: true, data: { task: {
@@ -1671,6 +1676,125 @@ describe('ActiveMsgClient.refreshApiCredentialsForPendingTasks（③ 凭据变�
 
     expect(result).toEqual({ status: 'ok', updated: 2, failed: 0 });
     expect(reiClient.updateMessage.mock.calls.map((c: any[]) => c[0])).toEqual(['x1', 'y1']);
+  });
+});
+
+// 启动补传每次打开都跑一遍。清单里看不到模型参数，靠「上次写成功的内容 + 云端更新时刻」判断
+// 那一行还是不是本机写的样子；用户亲手保存走的是不带 onlyIfChanged 的路，逐条照写。
+describe('启动补传不重写没变过的任务行', () => {
+  const API = { baseUrl: 'https://api.example.com/v1', apiKey: 'sk-must-not-leak', model: 'gpt-x' } as any;
+  const row = (updatedAt: string | undefined, extra: Record<string, unknown> = {}) => ({
+    uuid: 'ref', charId: 'char-a', status: 'pending', messageType: 'auto', messageSubtype: 'chat',
+    credRefs: { chat: 'char:char-a/chat' }, updatedAt, ...extra,
+  });
+  const startup = () => ActiveMsgClient.refreshApiCredentialsForPendingTasks(API, { onlyIfChanged: true });
+  let char: any;
+
+  beforeEach(() => {
+    localStorage.removeItem(AMSG_TASK_REFRESH_MARKS_KEY);
+    char = { id: 'char-a', name: '小明的角色', activeMsg2Config: { enabled: true, tasks: [] } };
+    reiClient.init.mockReset().mockResolvedValue(undefined);
+    reiClient.updateMessage.mockReset().mockResolvedValue({ success: true, data: { uuid: 'ref', updatedAt: 'T1' } });
+    vi.spyOn(DB, 'getAllCharacters').mockImplementation(async () => [char]);
+    vi.spyOn(ActiveMsgClient, 'putLlmCredentials').mockResolvedValue(0);
+    vi.spyOn(ActiveMsgClient, 'listAllTasks').mockResolvedValue([row('T0')]);
+  });
+  afterEach(() => { vi.restoreAllMocks(); localStorage.removeItem(AMSG_TASK_REFRESH_MARKS_KEY); });
+
+  it('第一次照写；之后云端那一行没动过就不再写，也不留 API Key', async () => {
+    await startup();
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(AMSG_TASK_REFRESH_MARKS_KEY)).not.toContain(API.apiKey);
+
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row('T1')]);
+    await expect(startup()).resolves.toEqual({ status: 'ok', updated: 0, failed: 0 });
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('云端那一行被别处动过、或不报更新时刻 → 照写', async () => {
+    await startup();
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row('T2')]);
+    await startup();
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row(undefined)]);
+    await startup();
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(3);
+  });
+
+  it('要写的内容变了（多了情绪引用）→ 照写', async () => {
+    await startup();
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row('T1')]);
+    char = { ...char, scheduleStyle: 'lifestyle', scheduleFeatureEnabled: true, emotionConfig: { enabled: true } };
+    await startup();
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(2);
+    expect(reiClient.updateMessage.mock.calls[1][1].credRefs).toEqual({ chat: 'char:char-a/chat', emotion: 'char:char-a/emotion' });
+  });
+
+  it('写失败不留底 → 下次照写', async () => {
+    reiClient.updateMessage.mockResolvedValue({ success: false, error: { code: 'UPDATE_CONFLICT' } });
+    await startup();
+    await startup();
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('用户亲手保存的那条路不看留底，照写', async () => {
+    await startup();
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row('T1')]);
+    await ActiveMsgClient.refreshApiCredentialsForPendingTasks(API);
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('内联凭据的旧任务写进去的是 API Key：每次照写，不留底', async () => {
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([row('T1', { credRefs: null })]);
+    await startup();
+    await startup();
+    expect(reiClient.updateMessage).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(AMSG_TASK_REFRESH_MARKS_KEY)).toBeNull();
+  });
+
+  it('云端已经没有的任务，留底跟着清掉', async () => {
+    await startup();
+    expect(localStorage.getItem(AMSG_TASK_REFRESH_MARKS_KEY)).toContain('ref');
+    vi.mocked(ActiveMsgClient.listAllTasks).mockResolvedValue([]);
+    await startup();
+    expect(localStorage.getItem(AMSG_TASK_REFRESH_MARKS_KEY)).toBeNull();
+  });
+});
+
+// 角色命名空间里躺着几十上百 KB 的 fire_pack，只要一两个键时不能把它一起拉回来。
+describe('云端状态按键读取', () => {
+  const NS = 'amsg:char:char-read';
+  const SENDS = JSON.stringify({ v: 1, day: '2026-12-20', sends: 2 });
+  beforeEach(() => {
+    reiClient.init.mockReset().mockResolvedValue(undefined);
+    reiClient.getClientState.mockReset();
+  });
+
+  it('readClientStateValue 带上 key；老 Worker 忽略它、回整个命名空间时也挑得对', async () => {
+    reiClient.getClientState.mockResolvedValue({ success: true, data: { entries: [
+      { key: 'fire_pack', value: 'big' }, { key: 'wanted', value: 'small' },
+    ] } });
+    await expect(ActiveMsgClient.readClientStateValue(NS, 'wanted')).resolves.toBe('small');
+    expect(reiClient.getClientState).toHaveBeenCalledWith(NS, { key: 'wanted' });
+    reiClient.getClientState.mockResolvedValue({ success: true, data: { entries: [] } });
+    await expect(ActiveMsgClient.readClientStateValue(NS, 'wanted')).resolves.toBeNull();
+  });
+
+  it('readPanelStatus 只取它要的两个键', async () => {
+    reiClient.getClientState.mockImplementation(async (_ns: string, options?: { key: string }) => ({
+      success: true, data: { entries: options?.key === AMSG_DAILY_SENDS_KEY ? [{ key: AMSG_DAILY_SENDS_KEY, value: SENDS }] : [] },
+    }));
+    const status = await ActiveMsgClient.readPanelStatus('char-read');
+    expect(status).toEqual({ lastSkip: null, dailySends: parseDailySends(SENDS) });
+    expect(reiClient.getClientState.mock.calls.map((call: any[]) => call[1]?.key).sort())
+      .toEqual([AMSG_DAILY_SENDS_KEY, AMSG_LAST_SKIP_KEY].sort());
+  });
+
+  it('readPanelStatus 有一个键没读成 → 两样都按没有，不抛', async () => {
+    reiClient.getClientState.mockImplementation(async (_ns: string, options?: { key: string }) => {
+      if (options?.key === AMSG_LAST_SKIP_KEY) throw new Error('network');
+      return { success: true, data: { entries: [{ key: AMSG_DAILY_SENDS_KEY, value: SENDS }] } };
+    });
+    await expect(ActiveMsgClient.readPanelStatus('char-read')).resolves.toEqual({ lastSkip: null, dailySends: null });
   });
 });
 

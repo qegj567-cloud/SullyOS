@@ -59,6 +59,8 @@ const CustomAppRunner: React.FC = () => {
   const [stopReason, setStopReason] = useState<CustomAppStopReason | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [panel, setPanel] = useState<'menu' | 'source' | 'logs' | null>(null);
+  // App 的页面上现在有没有它自己画的菜单入口（docs/custom-apps.md「运行页」）
+  const [menuAnchor, setMenuAnchor] = useState(false);
   // 审核被撤销、用户还没确认过：先弹提示，App 的代码等用户选完再启动
   const [revoked, setRevoked] = useState<CustomAppLaunchCheck['revoked']>(undefined);
   // iOS 包：没过审或核对不了、或者带敏感标签，不启动（docs/ios-package.md）；记着原因选提示
@@ -128,6 +130,7 @@ const CustomAppRunner: React.FC = () => {
   const restart = () => {
     setStopReason(null);
     setPanel(null);
+    setMenuAnchor(false);
     setRunKey((key) => key + 1);
   };
 
@@ -163,7 +166,7 @@ const CustomAppRunner: React.FC = () => {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
         <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
-        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
       </div>
@@ -176,7 +179,7 @@ const CustomAppRunner: React.FC = () => {
         <p className="text-sm text-slate-600">
           {app === null ? '找不到这个 App，它可能已经被卸载了。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
         </p>
-        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary text-white text-sm font-bold active:scale-95 transition-transform">
+        <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
       </div>
@@ -185,6 +188,9 @@ const CustomAppRunner: React.FC = () => {
 
   const name = app.manifest.name;
   const unreviewed = app.source === 'file';
+  // 过审的 App 页面上有自己的菜单入口时，全屏的系统按钮让出右上角。入口是否在每个页面都点得到由审核把关；
+  // 没审过的 App 一律保留系统按钮
+  const appOwnsMenu = !unreviewed && menuAnchor && !stopReason;
   const toggleFullscreen = () => {
     const next = !fullscreen;
     setFullscreen(next);
@@ -231,6 +237,8 @@ const CustomAppRunner: React.FC = () => {
           onStopped={handleStopped}
           onRequiredDenied={closeApp}
           onLog={handleLog}
+          onMenu={() => setPanel('menu')}
+          onMenuAnchor={setMenuAnchor}
         />
         <CustomAppPromptLayer appId={app.id} unreviewed={unreviewed} />
         {stopReason && (
@@ -244,13 +252,14 @@ const CustomAppRunner: React.FC = () => {
             )}
           >
             <button onClick={closeApp} className={`${noticeButton} bg-slate-100 text-slate-600`}>关闭</button>
-            <button onClick={restart} className={`${noticeButton} bg-primary text-white`}>重新启动</button>
+            <button onClick={restart} className={`${noticeButton} bg-primary-fill text-on-primary`}>重新启动</button>
           </Notice>
         )}
       </div>
 
-      {/* 全屏时唯一的出口。画在宿主这一层、压在隔离框和各种确认之上：App 盖不住也拿不掉它，退出不依赖 App 自己画返回键。 */}
-      {fullscreen && (
+      {/* 全屏时的出口。画在宿主这一层、压在隔离框和各种确认之上：App 盖不住也拿不掉它，退出不依赖 App 自己画返回键。
+          只有过审且页面上有自己菜单入口的 App 能让它收起，入口一消失就回来。 */}
+      {fullscreen && !appOwnsMenu && (
         <button
           onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           aria-label="更多"
@@ -299,7 +308,7 @@ const CustomAppRunner: React.FC = () => {
               <button
                 onClick={copyLogs}
                 disabled={logsRef.current.length === 0}
-                className="flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition-transform disabled:opacity-40"
+                className="flex items-center gap-1 rounded-full bg-primary-fill px-3 py-1.5 text-xs font-bold text-on-primary active:scale-95 transition-transform disabled:opacity-40"
               >
                 <Copy size={14} weight="bold" /> 复制全部
               </button>

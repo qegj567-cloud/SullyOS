@@ -8,6 +8,7 @@
  */
 import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
 import { DB } from './db';
+import { warnOnSaveFailure } from './saveFailureNotice';
 import { ActiveMsgClient } from './activeMsgClient';
 import { applyScheduledTask } from './amsg2Tasks';
 import { buildDateLeaveInstruction } from './amsgFireSchedule';
@@ -117,13 +118,13 @@ export const armDateLeaveReminder = (deps: DateLeaveDeps): Promise<void> => {
       createdAt: Date.now(),
       dateLeave: true,
     };
-    deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+    warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
       activeMsg2Config: {
         ...prev.activeMsg2Config,
         // 每个角色只留一条：旧的已经发过或不在了。
         tasks: applyScheduledTask((prev.activeMsg2Config.tasks ?? []).filter(t => !t.dateLeave), created, {}, Date.now()),
       },
-    } : {});
+    } : {}), '[DateLeave] 任务清单记账失败');
   });
 };
 
@@ -164,12 +165,12 @@ export const disarmDateLeaveReminder = (deps: Pick<DateLeaveDeps, 'char' | 'upda
     } catch (error) {
       if (!isAmsgGlobalDisabledError(error)) console.warn('[DateLeave] 取消云端任务失败', error);
     }
-    deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
+    warnOnSaveFailure(deps.updateCharacter(char.id, prev => prev.activeMsg2Config ? {
       activeMsg2Config: {
         ...prev.activeMsg2Config,
         tasks: (prev.activeMsg2Config.tasks ?? []).filter(t => !t.dateLeave),
       },
-    } : {});
+    } : {}), '[DateLeave] 任务清单记账失败');
   });
 };
 

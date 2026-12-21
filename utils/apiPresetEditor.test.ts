@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import Settings from '../apps/Settings';
 import ApiPresetEditorModal from '../components/settings/ApiPresetEditorModal';
+import { editApiText } from '../test/helpers/apiField';
 
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 vi.mock('../components/settings/VersionInfo', () => ({ default: () => null }));
@@ -50,7 +51,7 @@ it('copies the edit form into a separate preset and only deletes through the edi
         await editPreset();
         await click(button('复制预设'));
         expect(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!.value).toBe('写作 副本');
-        await click(button('取消'));
+        await click(Array.from(host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!);
         expect(os.addApiPreset).not.toHaveBeenCalled();
 
         // Releasing the long press after the editor opens must not switch the live API.
@@ -134,6 +135,34 @@ it.each(['create', 'edit'] as const)('selects an existing group from the menu in
         }
     } finally {
         await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
+it('marks every missing required field red and clears each one once it is filled', async () => {
+    vi.clearAllMocks();
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const invalid = () => Array.from(host.querySelectorAll('[aria-invalid="true"]'), el => el.getAttribute('aria-label') || el.closest('[data-api-field]')?.getAttribute('data-api-field'));
+    const notice = () => host.querySelector('[data-testid="preset-editor-missing"]')?.textContent;
+    try {
+        await act(async () => root.render(createElement(ApiPresetEditorModal, {
+            isOpen: true, mode: 'create', initialConfig: { baseUrl: '', apiKey: '', model: '' }, onClose: () => {},
+        })));
+        expect(invalid()).toEqual([]);
+        const save = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '创建并选用')!;
+        await act(async () => save.click());
+        expect(os.addApiPreset).not.toHaveBeenCalled();
+        expect(invalid()).toEqual(['预设名称', 'base-url', '模型']);
+        expect(notice()).toBe('还缺：预设名称、API 地址、模型名称');
+
+        editApiText(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!, '新预设');
+        expect(invalid()).toEqual(['base-url', '模型']);
+        editApiText(host.querySelector<HTMLInputElement>('[data-api-field="base-url"] input')!, 'example.test');
+        await act(async () => save.click());
+        expect(notice()).toBe('还缺：模型名称；API 地址需以 http:// 或 https:// 开头');
+    } finally {
+        act(() => root.unmount());
         host.remove();
     }
 });

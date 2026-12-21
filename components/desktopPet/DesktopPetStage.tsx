@@ -1,3 +1,4 @@
+import {useOSStatus} from '../../context/osStatus';
 import {chooseIdleAct,nextIdleTurn,type IdleSlot} from '../../utils/desktopPet/idleMotion';
 import {BUILTIN_SULLY_ID} from '../../utils/sullyIdentity';
 import {androidPetIsCurrent,finishAndroidPetScreenshot,listenAndroidPet,watchPetGrips} from '../../utils/desktopPet/androidPet';
@@ -162,6 +163,7 @@ function moveLiftedPet({actor,point}:DragPreview, anchor:PetDrag, spanX:number, 
 
 export default function Stage({state: saved}: {state: PetState}) {
     const os = useOS();
+    const operation=useOSStatus(s=>s.sysOperation.status);
     const locked = os.isLocked;
     // Drops can be acknowledged separately. Keep each position and side dock
     // visible until that companion's record catches up.
@@ -320,7 +322,7 @@ export default function Stage({state: saved}: {state: PetState}) {
         }
         if(action.directShot){
             const ticket=action.directShot;
-            if(shot || os.sysOperation?.status==='processing'){
+            if(shot || operation==='processing'){
                 void finishAndroidPetScreenshot(id,ticket).catch(()=>{});
                 return;
             }
@@ -355,7 +357,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             });
             return;
         }
-        if (!latest.current.state.active.includes(id) || os.sysOperation?.status === 'processing') return;
+        if (!latest.current.state.active.includes(id) || operation === 'processing') return;
         if(action.screenshot && !isSelfPet(id) && androidPetIsCurrent(id)){
             autoController.current?.abort();
             setMenu('');setAndroidMenu(undefined);
@@ -367,9 +369,9 @@ export default function Stage({state: saved}: {state: PetState}) {
                 if (s.enabled && s.active.includes(id)) setPetScalePx(s, px);
             }).catch(()=>os.addToast('桌宠大小保存失败','error'));
         }
-    }),[os.addToast, os.sysOperation?.status,shot]);
+    }),[os.addToast, operation,shot]);
     useEffect(()=>{
-        if (!androidMenu || locked || os.sysOperation?.status === 'processing') return;
+        if (!androidMenu || locked || operation === 'processing') return;
         setAndroidMenu(undefined);
         const {id,tab}=androidMenu;
         if (!chars.some(c=>c.id===id) || !state.pets[id] || !androidPetIsCurrent(id)) return;
@@ -378,7 +380,7 @@ export default function Stage({state: saved}: {state: PetState}) {
         menuAnchor.current = null;
         setMenuTarget({tab});
         setMenu(id);
-    },[androidMenu,locked,os.sysOperation?.status,chars,state.pets]);
+    },[androidMenu,locked,operation,chars,state.pets]);
     function openMenu(id:string,button:HTMLButtonElement){
         menuAnchor.current=button;
         setMenuTarget(undefined);

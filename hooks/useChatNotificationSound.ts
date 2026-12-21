@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { parseWhiteboxSound, playWhiteboxSound, resolveActiveSound } from '../utils/whiteboxSound';
 import { resetRecalledSoundSettings } from '../utils/recalledNotificationSound';
+import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 /** Repairs only the setting used for this playback, using the latest state after
  * the async fingerprint check. Switching chats cannot reset the new chat. */
@@ -23,10 +24,10 @@ export function useChatNotificationSound() {
                 const patch = resetRecalledSoundSettings(latest.theme, src, true);
                 if (patch) await latest.updateTheme(patch);
             } else if (kind === 'character') {
-                latest.updateCharacter(id, character => {
+                warnOnSaveFailure(latest.updateCharacter(id, character => {
                     if (resolveActiveSound(character.chromeCustomCss, character.chatSound)?.src !== src) return {};
                     return resetRecalledSoundSettings(character, src) || {};
-                });
+                }), '[ChatSound] 提示音设置自动修正保存失败');
             } else {
                 const group = latest.groups.find(g => g.id === id);
                 if (!group || resolveActiveSound(group.chromeCustomCss, group.chatSound)?.src !== src) return;

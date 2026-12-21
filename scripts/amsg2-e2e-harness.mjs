@@ -342,7 +342,7 @@ const authedHeaders = (extra = {}) => ({
 });
 // 复刻 activeMsgClient.fetchWithAuth + encryptPayload 的排程调用
 async function scheduleTask(payload) {
-  const encrypted = await client._encrypt(JSON.stringify(payload));
+  const encrypted = await client.encryptPayload(payload);
   const res = await realFetch(`${BASE}/schedule-message`, {
     method: 'POST',
     headers: authedHeaders({
@@ -363,7 +363,7 @@ async function listAllTasks() {
   });
   const json = await res.json();
   if (!json.success) throw new Error('messages failed: ' + JSON.stringify(json.error));
-  const data = json.encrypted === true ? await client._decrypt(json.data) : json.data;
+  const data = json.encrypted === true ? await client.decryptPayload(json.data) : json.data;
   return data;
 }
 async function cancelTask(uuid) {

@@ -112,7 +112,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
         </div>
       </details>
 
-      <button type="button" className="w-full py-3 bg-primary text-white font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2" onClick={() => void perform(async () => {
+      <button type="button" className="w-full py-3 bg-primary-fill text-on-primary font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2" onClick={() => void perform(async () => {
         const run = await startReproduction(api, scenario, delay);
         setSelected(run.runId); setReport(null);
         setNotice(`安排好了，${new Date(run.dueAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })} 发。现在就去${scenarioLabel[scenario]}，等两三分钟留意通知，再回来告诉我们看到了什么。`);
@@ -153,7 +153,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
         <div className="grid grid-cols-3 gap-2">
           {observations.map(([value, label]) => {
             const chosen = current.observation === value;
-            return <button key={value} type="button" disabled={busy} aria-pressed={chosen} onClick={() => void perform(() => updateDiagnosticRun(current.runId, { observation: chosen ? 'unanswered' : value }))} className={`${button} ${chosen ? 'bg-primary text-white' : 'bg-slate-100 text-slate-600'}`}>{label}</button>;
+            return <button key={value} type="button" disabled={busy} aria-pressed={chosen} onClick={() => void perform(() => updateDiagnosticRun(current.runId, { observation: chosen ? 'unanswered' : value }))} className={`${button} ${chosen ? 'bg-primary-fill text-on-primary' : 'bg-slate-100 text-slate-600'}`}>{label}</button>;
           })}
         </div>
       </div>

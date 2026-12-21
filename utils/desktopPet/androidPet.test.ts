@@ -19,6 +19,7 @@ const mocks=vi.hoisted(()=>({
     platform:vi.fn(), available:vi.fn(), render:vi.fn(), event:vi.fn(), restore:vi.fn(), sync:vi.fn(),
     os:vi.fn(), reader:vi.fn(), overlay:vi.fn(),
 }));
+vi.mock('../../context/osStatus',()=>({useOSStatus:(select:(state:unknown)=>unknown)=>select(mocks.os())}));
 vi.mock('../../context/OSContext',()=>({useOS:mocks.os}));
 vi.mock('./petSubscription',()=>({readActivePets:vi.fn(),usePetReader:mocks.reader}));
 vi.mock('../../components/desktopPet/DesktopPetStage',()=>({default:function Stage(){

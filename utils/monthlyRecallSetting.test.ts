@@ -29,7 +29,7 @@ it('默认开启；问号和主题色小眼睛可查看说明，不误切换开�
     expect(host.querySelector('[role=dialog]')?.textContent).toContain('每次聊天都会带上该月已保存的全部详细记忆');
     expect(change).not.toHaveBeenCalled();
     act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '返回查阅说明')!.click());
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '关闭')!.click());
+    act(() => [...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '关闭')!.click());
     act(() => toggle.click());
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(change).toHaveBeenLastCalledWith(false);

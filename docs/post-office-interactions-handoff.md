@@ -1,8 +1,7 @@
-# 彼方邮局 · 互动功能接入交接（给 UI）
+# 彼方邮局 · 点赞、点踩、浏览量与身份导出
 
-后端（`worker/post-office/`）和客户端 API（`utils/vrWorld/postOffice.ts`）已补齐**点赞 / 点踩(=举报) /
-浏览量 / 身份导出导入**。后端已离线 e2e 跑通（23/23）。UI 这层在 `apps/VRWorldApp.tsx` 的邮局房间接入即可，
-**不用读 worker 源码**，照着下面调 `PostOffice` 的方法就行。
+后端（`worker/post-office/`）和客户端 API（`utils/vrWorld/postOffice.ts`）提供**点赞 / 点踩(=举报) /
+浏览量 / 身份导出导入**，界面在 `apps/VRWorldApp.tsx` 的邮局房间。下面按 `PostOffice` 的方法说明接口和约定。
 
 ## 一、抽到的信现在带热度字段
 
@@ -74,18 +73,6 @@ const ok = importIdentity(userInput);  // 校验通过→替换本地 owner_id�
 部署：后端是加性升级，对已部署实例 `wrangler deploy` 即可，老数据不丢；需先
 `wrangler secret put ADMIN_TOKEN` 和 `wrangler secret put PO_IP_SALT`（详见 `worker/post-office/README.md`）。
 
-## 六、⚠️ 已知待决定：批量寄信 vs 投信限流
+## 六、批量寄信与投信限流
 
-**冲突**：
-- 后端投信限流是「同 IP 每 5 小时 5 封」，**按实际条数计**（一次寄 N 封扣 N 封额度），超额**整批 429**。
-- UI 的 `sendOutbox`（`apps/VRWorldApp.tsx`）把「待寄出」队列里所有 `queued` 信**一次性**上传。
-- 所以队列攒到 6 封时点「一键寄出」→ `cost=6 > 5` → 整批失败，提示「寄出失败：rate limited」，6 封全留在队列，得手动删 1 封再寄。**体验糙。**
-
-**当前状态**：保持「整批拒」行为，未做特殊处理（先记录，待决定）。
-
-**候选方案**（择一再实现）：
-1. **部分接受**（体验最好）：服务端按剩余额度寄，超出的留在队列并提示「达上限，还剩 N 封下次寄」。需改 worker 的 `/letters`（不整批拒，返回 accepted ids + skipped）+ 客户端 `sendOutbox`（按返回的 ids 只标记成功的那几封为 sent，其余留 queued）。
-2. **整批拒 + 友好提示**（最简单）：仅把 `sendOutbox` 的 429 错误文案改成「每 5 小时最多寄 5 封，请先删减待寄信件」。
-3. **调高额度匹配 UI**：把 `PO_RATE_LETTERS` 调高（如 20），放宽你定的「5 封」硬限。
-
-> 决定后告诉我，我来实现对应改动。
+后端投信限流是「同 IP 每 5 小时 5 封」，按实际条数计，超额整批 429。`sendOutbox`（`apps/VRWorldApp.tsx`）在前端按同样的额度（`PO_SEND_QUOTA`）先算剩余封数：额度够就全寄，不够就只寄能寄的那几封，其余留在队列并提示大约几小时后恢复；额度用完时不发请求。万一仍被后端 429，提示信都还在队列、稍后再寄。

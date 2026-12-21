@@ -33,7 +33,7 @@ export async function renderDesktopDecorationSample(value: unknown, page: number
         activeCharacterId: character.id, unreadMessages: {}, isDataLoaded: false,
         virtualTime: { hours: 9, minutes: 41 }, openApp: noop, updateTheme: noop,
     } as unknown as React.ComponentProps<typeof OSPreviewProvider>['value'];
-    const music = { current: null, playing: false, progress: 0, duration: 0, togglePlay: noop, nextSong: noop, prevSong: noop } as React.ComponentProps<typeof MusicPreviewProvider>['value'];
+    const music = { current: null, playing: false, duration: 0, togglePlay: noop, nextSong: noop, prevSong: noop } as React.ComponentProps<typeof MusicPreviewProvider>['value'];
     const background = sampleWallpaperBackground(data.theme.wallpaper);
     const markup = renderToStaticMarkup(<OSPreviewProvider value={os}><MusicPreviewProvider value={music}>
         <div style={{ width: 360, height: 720, background, position: 'relative' }}>

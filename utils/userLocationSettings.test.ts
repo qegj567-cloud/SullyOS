@@ -28,8 +28,8 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.includes(label))!;
 const openLocation = () => {
-    const toggle = host.querySelector<HTMLInputElement>('[aria-label="开启真实定位"]')!;
-    if (!toggle.checked) act(() => toggle.click());
+    const toggle = host.querySelector<HTMLButtonElement>('[aria-label="开启真实定位"]')!;
+    if (toggle.getAttribute('aria-checked') !== 'true') act(() => toggle.click());
     act(() => button('设置与预览').click());
 };
 const selectProvider = (provider: string) => act(() => {

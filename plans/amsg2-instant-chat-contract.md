@@ -54,7 +54,8 @@
   旧的，原子）。外壳不再有明文 supersedesUuid。
 
 - 处理步骤（严格顺序，任一步失败即返回明确错误，不落新任务）：
-  1. 包装层用租户密钥解开 state/task 信封，校验本角色 `fire_pack.chat`，将原来的压缩值
+  1. 包装层用租户密钥解开 state/task 信封（压缩过的自动解压，解压后超过上游的请求体上限回
+     `413 REQUEST_BODY_TOO_LARGE`；内部转发重新加密时不压），校验本角色 `fire_pack.chat`，将原来的压缩值
      写成独立输入：命名空间 `amsg:instant-input`、服务器生成的 UUID key，值为
      `{v:1,charId,packedFirePack}`。任务只绑定
      `taskInput:{firePackRef:{namespace,key},firePackUpdatedAt}`，不重复塞完整上下文。
@@ -76,8 +77,8 @@
   命名空间上配的 7 天 TTL 只兜删除失败或这一轮一直没结束的情况。独立输入按角色归属参与云端清理。
   大值继续走 client_state 的 5 MiB 分块能力，
   不受任务行约 996 KB 明文容量限制。`chat.messages` 里的图片按内容哈希外置成令牌，
-  状态信封带 `chatBlobKeys` 时包装层最先查缺、缺图回 `409 CHAT_BLOBS_MISSING`，
-  体积上限与补传流程见 [`docs/amsg2-chat-blobs.md`](../docs/amsg2-chat-blobs.md)。
+  状态信封带 `chatBlobKeys` 时包装层最先查缺、缺图回 `409 CHAT_BLOBS_MISSING`；
+  只带内容哈希的状态条目接着核对，见[上行去重](#上行去重)。图片的体积上限与补传流程见 [`docs/amsg2-chat-blobs.md`](../docs/amsg2-chat-blobs.md)。
   Worker 使用 `readState(namespace,{key})` 定点读取，不能扫描同命名空间下的全部历史输入。
 - `export default` 的 `fetch` 收第三个参数 `ctx`，只给 `/self-update/check` 在 `waitUntil`
   里跑几秒的检查用；`/instant-chat` 不用它，`scheduled` 只收 `(event, env)`。
@@ -136,6 +137,22 @@
   - `pack.chat` 缺失而 metadata 标了 instant → 按失败处理（防止拿主动消息模板
     错答聊天）。
 
+### 上行去重
+
+即时对话的一包里有三处会重复带同样的内容。Worker 的 bundle 达到 `INSTANT_DEDUPE_MIN_BUNDLE`（`utils/activeMsgClient.ts`，读 `/config-check` 记下的版本）时用下面的写法，不够或没探到就整条走老路，别处不再判。
+
+| 重复的内容 | 上行写法 | 谁还原 |
+|---|---|---|
+| `fire_pack.template` 里和 `chat.messages` 逐字相同的行 | 不带 `template`，改带 `templateParts`：每一段是原文，或 `[第几条消息, 起点, 长度]`。下标和位置按最终上传的那份 `chat.messages`（图片已换成令牌）算，只引用 content 是字符串的消息。编码在 `utils/amsgTemplateParts.ts`，编完当场拼回核对，不逐字相等就发原文 | `parseFirePack` 一处拼回，下游拿到的总是完整 `template`；引用越界或形状不对按坏包打回。救援导出和导入另走同一个 `expandFirePackTemplate` |
+| 任务 metadata 里的情绪评估提示词，和 `fire_pack.emotionEval.prompt` 逐字相同时 | `amsgEmotionEval: { prompt: '', promptInFirePack: true }` | `onBeforeFire` 从这一轮绑定的包里取。附加了任务文本、占位包、凭据走内联时照旧自带 |
+| `tool_pack` / `tool_config`（4 KB 起），云端已有同样内容时 | 条目不带 `value`，只带 `valueSha256` | 包装层先单独转发一次 `PUT /client-state` 核对 |
+
+没有 `chat` 段的包（定时同步、排程）不拆模板。fire 时发布到共享 `fire_pack` 的、自排子任务绑定的，都是完整 `template`。
+
+哈希对不上时包装层回 `409 STATE_VALUES_REQUIRED`，`details.valueRequired` 逐条点名，这一轮不写输入、不写凭据、不建任务；客户端把点名的换成完整内容重发一次，再缺就报失败。核对排在查图（`CHAT_BLOBS_MISSING`）之后：查图除了给图片续期什么都不写，先查图才能保证缺图补传的那几十秒里云端状态没有动过。两种 409 可能在同一轮先后出现，各自愈一次。核对命中的条目由上游推进时间戳，从后面那次完整状态写入里摘掉。
+
+刚更新完 Worker、表里还没补上 `client_state.value_hash` 列时，哈希对不上，会回 409 再补发一次。列由每跳 cron 的 `ensureSchemaOnce` 补；关掉后台任务、没有 cron 的用户，由回 409 的那一步补。补上列、再完整写一次之后就能命中。
+
 ### 模板的可选字段
 
 下面这些都是可选字段，不改 `FIRE_PACK_VERSION`，旧包缺省时 worker 照旧行为走。除 `userBioLength` 外只给定时类
@@ -144,7 +161,7 @@
 | 字段 | 内容 | worker 怎么用 | 缺省时 |
 |---|---|---|---|
 | `awayAnchor` | 离开计时起点是哪种在场互动：`{ source, lastDateAt }`（`source` 为 `date` / `call` / `call-end-popup`，线上发言为 null；`lastDateAt` 是最后一条真实记录为见面正文时的时刻） | 离开后消息到点用 `buildAwayFireInstruction` 现算「本次任务」，和本地同一份说法（见 [`away-message.md`](../docs/away-message.md)） | 用任务 metadata 里排程时写好的通用指令 |
-| `emotionEval` | `{ prompt }`，情绪评估提示词模板 | 与主生成并行评估，副 API 走任务的 `credRefs.emotion`；等结论再推送 | 这一轮不评估 |
+| `emotionEval` | `{ prompt }`，情绪评估提示词模板 | 定时类与主生成并行评估；即时对话的任务标了 `promptInFirePack` 时也从这里取。副 API 走任务的 `credRefs.emotion`；等结论再推送 | 这一轮不评估 |
 | `noticeIds` | 模板里带进去的「上次排的没发出去」回执的 id | 发出后记账，随最后一条推送带回 `amsgNoticeIds` | 不记账、不销账 |
 | `worldbookRolls` | 模板里按概率触发、打包时没抽签的世界书条目及其概率（模板里用 `{{AMSG_WB_IF:…}}` 标记包着） | 每次到点用 `renderWorldbookRolls` 现抽，和本地私聊每轮都抽一致 | 模板里没有标记，按打包时的结果 |
 | `userBioLength` | 「互动对象」段里 bio 的字符数（没填时按「无」算） | 插用户所在地节日时跳过 bio，插到和本地同一个位置；即时对话也用 | 插在段标题下面 |
@@ -209,7 +226,7 @@ Trace 和输入指纹；同输入同配置时直接复用，否则重新构建�
 
 即时对话往返用到的 metadata 键，一并记在这（发侧走加密信封，回程随 push 明文 metadata）：
 
-- 发侧（任务 metadata，走加密信封）：`amsgEmotionEval`（评估模板 + 副 API 凭据；worker
+- 发侧（任务 metadata，走加密信封）：`amsgEmotionEval`（评估模板，或 `promptInFirePack` 标记，外加内联时的副 API 凭据；worker
   在 `onBeforeFire` 捕获后就地删除，喂给 push 构建前再剥一层——凭据绝不进任何 push/outbox）。
 - 回程（push metadata）：`amsgEmotionUpdate` / `amsgEmotionDone` / `amsgEmotionError`
   （评估结果 / 熄灯信号 / 脱敏后的失败原因；定时类带了 `fire_pack.emotionEval` 时也回这几个键）、
@@ -290,12 +307,19 @@ fire 时的处理规则：
   **之前**先落一行，客户端落库之后 `POST /outbox/ack` 销账，所以「哪些还没收下」是
   查得出来的事实，不用拿本地聊天记录去猜。行的保留期跟着 Web Push TTL 上限（四周）走。
 - 写入点在库层的 push 发送路径上，定时主动消息和即时对话的产物都记。
-- 客户端拉账本分两类时机，别混：
+- 客户端拉账本分几类时机，别混：
   - **上线补收**（`catchUpMissedPushes`）：冷启动、回到前台各一次，带 60s 节流，
     **不看有没有在等回复**。定时主动消息由云端到点自己发，客户端不产生任何「我在等它」
     的本地状态——只在等回复时才拉的话，这类消息的推送丢了就永远没人去捞。
   - **等回复时的点名**（`runInstantChatStatusCheck`）：每 60s 一跳，下结论前必拉一次
     最新的，不受节流管（拿旧账本去判「回复取不回」会误杀还在路上的回复）。
+    冷启动和回到前台时它跟上线补收同时出发，上线补收那一趟只要是本次点名开始之后才发出的，
+    点名就等它落库，不另拉一遍；点名开始之前就在路上的不合用。查到任务行已失败或已经没了之后，
+    判「取不回」用的那一趟总是另发：账本先于删行落账，行没了之后才发的请求一定看得到那条回复。
+  - **末段落库后的补扫**（`sweepSettledInstantRound`）：末段先到、中段丢在路上时把缺段捡回来。
+    聊天记录里按 taskUuid 找齐了 1 到 `totalMessages` 段，就改走带 60s 节流的上线补收：这一轮
+    没有要找的，但一直停在前台的人没有别的自动时机去捞推送丢了的消息；Worker 不报段数、某段没留下气泡
+    （只有动作）、近史读不出来，都照常拉。拉取排在这一批销账之后，免得把刚落库的正文再下载一遍。
 - 首次、自动和手动补收使用同一条落库流程；服务端仍保留的正文不按48小时时限丢弃，
   也不根据旧的 localStorage 接管标记整批 ACK。
 - 补收前按角色扫描完整私聊历史，只收集本批 `messageId` 的匹配结果（包括已归档消息，

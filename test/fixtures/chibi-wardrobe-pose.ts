@@ -2,7 +2,7 @@ import * as T from 'three';
 import {createBlankBody} from '../../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../../apps/room3d/chibi/blankRig';
 import {dressHoodie} from '../../apps/room3d/chibi/hoodieClothes';
-import {createWardrobePose,createWardrobeEntrance,type WardrobeStyle} from '../../experiments/chibi/wardrobePose';
+import {createWardrobePose,createWardrobeEntrance,type WardrobeStyle} from './legacyWardrobePose';
 
 const scene=new T.Scene();scene.background=new T.Color('#eee9e3');
 scene.add(new T.HemisphereLight('#fff9ef','#aa98b3',2.1));const light=new T.DirectionalLight('#fff',2.2);light.position.set(3,6,5);scene.add(light);

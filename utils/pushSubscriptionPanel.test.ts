@@ -56,7 +56,7 @@ describe('通知状态按实际通道展示', () => {
     expect(mock.compare).toHaveBeenCalledWith(nativeReady.localEndpoint, expect.objectContaining({ endpoint: nativeReady.localEndpoint }));
     expect(host.textContent).toContain('已连接');
     expect(host.textContent).toContain('已登记（就是这台设备）');
-    expect(host.querySelector('.text-rose-600')).toBeNull();
+    expect(host.querySelector('.text-red-600')).toBeNull();
     expect(host.textContent).not.toContain('重置订阅');
     await click('打开配置与通知测试');
     expect(onOpenSettings).toHaveBeenCalledOnce();
@@ -97,7 +97,7 @@ describe('通知状态按实际通道展示', () => {
     expect(host.textContent).toContain('浏览器支持');
     expect(host.textContent).toContain('Service Worker');
     expect(host.textContent).toContain('重置订阅');
-    expect(host.querySelector('.text-rose-600')).not.toBeNull();
+    expect(host.querySelector('.text-red-600')).not.toBeNull();
     expect(mock.status).not.toHaveBeenCalled();
   });
   it('补收为空不据此宣称推送连接正常', async () => {

@@ -27,6 +27,7 @@ function launch(appSource: string) {
   const side: Message[] = []; // 渲染器不管的 call / pong / log
   const stops: CustomAppStopReason[] = [];
   const workerErrors: unknown[] = [];
+  const menu: Array<'open' | boolean> = []; // 菜单入口：点开记 'open'，有无变化记 true / false
   let handled = 0;
   let inFlight = 0;
   let terminated = false;
@@ -62,6 +63,8 @@ function launch(appSource: string) {
       stops.push(reason);
       terminate();
     },
+    onMenu: () => menu.push('open'),
+    onMenuAnchor: (present) => menu.push(present),
   });
   const receive = (data: Message) => {
     if (data && ['call', 'pong', 'log'].includes(data.t)) side.push(data);
@@ -135,6 +138,7 @@ function launch(appSource: string) {
     side,
     stops,
     workerErrors,
+    menu,
     get handled() {
       return handled;
     },
@@ -516,6 +520,33 @@ function serializeWithoutStyles(container: Element): string {
   for (const el of Array.from(copy.querySelectorAll('[style]'))) el.removeAttribute('style');
   return copy.outerHTML;
 }
+
+describe('App 画的菜单入口', () => {
+  it('入口出现、消失各报一次；点按由渲染器直接接住，Worker 停了也点得开', async () => {
+    const app = launch(`
+      document.body.innerHTML = '<button id="m" data-sully-menu>⋯</button><button id="swap">x</button>';
+      document.getElementById('swap').addEventListener('click', () => {
+        document.getElementById('m').remove();
+        setTimeout(() => {
+          const again = document.createElement('i');
+          again.setAttribute('data-sully-menu', '');
+          document.body.append(again);
+        }, 0);
+      });
+    `);
+    await app.settle();
+    expect(app.menu).toEqual([true]);
+
+    byId(app, 'swap').click();
+    await app.settle();
+    // 点的不是入口，不弹菜单；入口被拿掉后又以别的元素出现：有 → 无 → 有
+    expect(app.menu).toEqual([true, false, true]);
+
+    app.terminate();
+    app.root.querySelector<HTMLElement>('[data-sully-menu]')!.click();
+    expect(app.menu).toEqual([true, false, true, 'open']);
+  });
+});
 
 describe('恶意 App', () => {
   it('跑完全程，页面上没有任何会联网或跳转的东西', async () => {

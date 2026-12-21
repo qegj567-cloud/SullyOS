@@ -12,9 +12,14 @@ import { watchChatWallpaper } from './chatWallpaper';
 import { resolveChatInputCss } from './chatInputCssCompatibility';
 import silver from '../presets/chat/silver-halo.css?raw';
 import { acquireChatCssImage, ChatTokenImg } from '../components/chat/chatMedia';
+import { fetchBlobForShare, shareOrDownloadBlob } from './shareExport';
 import { getBlobForRef } from './blobRef';
 import { loadEmojiOriginal } from './emojiOriginals';
 
+vi.mock('./shareExport', () => ({
+    fetchBlobForShare: vi.fn(async () => new Blob(['original'], {type:'image/png'})),
+    shareOrDownloadBlob: vi.fn(async () => 'downloaded'),
+}));
 vi.mock('./blobRef', () => ({
     isBlobRef: (value?: string) => value?.startsWith('blobref:'),
     getBlobForRef: vi.fn(async () => new Blob(['gif'], { type: 'image/gif' })),
@@ -197,7 +202,10 @@ describe('聊天历史的图片加载', () => {
         const url = list.querySelector('img')!.src;
         expect(create).toHaveBeenCalledTimes(1);
         expect(document.querySelector('.chat-image-viewer img')?.getAttribute('src')).toBe(url);
-        expect(document.querySelector('.chat-image-viewer a')?.getAttribute('href')).toBe(url);
+        await act(async () => document.querySelector<HTMLButtonElement>('.chat-image-viewer [aria-label="保存图片"]')!.click());
+        expect(fetchBlobForShare).toHaveBeenCalledWith(url, 'image/png', expect.objectContaining({__sullyHandlesFailure:true}));
+        expect(shareOrDownloadBlob).toHaveBeenCalledWith(expect.objectContaining({fileName:'聊天图片.png',preferDownloadOnWeb:true}));
+        expect(getBlobForRef).toHaveBeenCalledTimes(1);
         act(() => root.render(h(ChatTokenImg, { value: 'blobref:next' })));
         expect(list.querySelector('img')!.getAttribute('src')).toBeNull();
         expect(revoke).toHaveBeenCalledWith(url);

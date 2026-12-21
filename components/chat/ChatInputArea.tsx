@@ -452,7 +452,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         sendButtonStyle === 'pill'
             ? isPixelStyle
                 ? 'h-11 min-w-[72px] shrink-0 rounded-[4px] border-2 border-[#8f674a] bg-[#c99872] px-4 text-[11px] font-bold text-[#fff7ed]'
-                : 'h-11 min-w-[72px] shrink-0 rounded-full bg-primary px-4 text-[11px] font-bold text-white shadow-lg'
+                : 'h-11 min-w-[72px] shrink-0 rounded-full bg-primary-fill px-4 text-[11px] font-bold text-on-primary shadow-lg'
             : sendButtonStyle === 'minimal'
               ? isPixelStyle
                 ? 'w-11 h-11 shrink-0 rounded-[4px] border-2 border-[#8f674a] bg-[#c99872] text-[#fff7ed] flex items-center justify-center'
@@ -461,7 +461,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                   : 'w-11 h-11 shrink-0 rounded-full bg-transparent text-primary flex items-center justify-center'
               : isPixelStyle
                 ? 'w-11 h-11 shrink-0 rounded-[4px] border-2 border-[#8f674a] bg-[#c99872] text-[#fff7ed] flex items-center justify-center'
-                : 'w-11 h-11 shrink-0 rounded-full bg-primary text-white flex items-center justify-center transition-all shadow-lg';
+                : 'w-11 h-11 shrink-0 rounded-full bg-primary-fill text-on-primary flex items-center justify-center transition-all shadow-lg';
     const panelClass = acnh
         ? 'bg-[#f3ecdc] border-t-[3px] border-[#e0d6c0]'
         : isPixelStyle
@@ -486,7 +486,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         ? 'bg-[#c99872] text-[#fff7ed] font-bold border border-[#8f674a]'
         : isDiscordStyle
           ? 'bg-indigo-500 text-white font-bold border border-indigo-400/60 shadow-sm'
-          : 'bg-primary text-white font-bold shadow-sm border border-transparent';
+          : 'bg-primary-fill text-on-primary font-bold shadow-sm border border-transparent';
     const categoryAddButtonClass = isPixelStyle
         ? 'w-6 h-6 rounded-full border border-[#8f674a] bg-[#f8f0e0] text-[#8f674a] flex items-center justify-center shrink-0 hover:bg-[#fff7ed]'
         : isDiscordStyle
@@ -1051,7 +1051,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                 )}
                                 <div className="flex flex-wrap gap-2 px-1 max-h-48 overflow-y-auto no-scrollbar pb-1">
                                     {(bubbleSearch.trim() ? [] : Object.values(PRESET_THEMES)).map(t => (
-                                        <button key={t.id} data-active={activeThemeId === t.id ? 'true' : undefined} onClick={() => onUpdateTheme(t.id)} className={`sully-chat-bubble-chip flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold border transition-all ${activeThemeId === t.id ? 'bg-primary text-white border-primary shadow-md' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                        <button key={t.id} data-active={activeThemeId === t.id ? 'true' : undefined} onClick={() => onUpdateTheme(t.id)} className={`sully-chat-bubble-chip flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold border transition-all ${activeThemeId === t.id ? 'bg-primary-fill text-on-primary border-primary-fill shadow-md' : 'bg-white border-slate-200 text-slate-600'}`}>
                                             <span className="flex -space-x-1">
                                                 <span className="sully-chat-swatch-dot w-3 h-3 rounded-full border border-white/80 shadow-sm" style={{ background: t.user?.backgroundColor || '#6366f1' }} />
                                                 <span className="sully-chat-swatch-dot w-3 h-3 rounded-full border border-white/80 shadow-sm" style={{ background: t.ai?.backgroundColor || '#ffffff' }} />

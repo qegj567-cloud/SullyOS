@@ -17,19 +17,22 @@
 .realtime-design .amsg-sidebar { padding: 2px 16px 10px }
 .realtime-groups { display: flex; margin: auto; max-width: 608px; padding: 3px; border-radius: 10px; background: hsl(var(--primary-hue) var(--primary-sat) var(--primary-lightness) / .08) }
 .realtime-groups button { flex: 1; min-height: 30px; border-radius: 8px; color: var(--rt-muted); font-size: 13px }
-.realtime-groups button[aria-current="page"] { background: white; color: var(--rt-accent); font-weight: 600; box-shadow: 0 1px 4px #0f172a14 }
+.realtime-groups button[aria-current="page"] { background: white; color: var(--primary-text); font-weight: 600; box-shadow: 0 1px 4px #0f172a14 }
 .realtime-design .amsg-detail-content { max-width: 640px; padding: 14px 16px 36px }
 .realtime-items { display: flex; flex-wrap: wrap; gap: 7px }
 .realtime-items button { min-height: 29px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--rt-line); background: #ffffffad; color: var(--rt-muted); font-size: 12.5px }
-.realtime-items button[aria-current="page"] { background: white; color: var(--rt-accent); border-color: var(--rt-accent); font-weight: 600 }
+.realtime-items button[aria-current="page"] { background: white; color: var(--primary-text); border-color: var(--rt-accent); font-weight: 600 }
 .realtime-design .realtime-card { margin-top: 14px; padding: 14px 16px 16px; background: white; border-radius: 16px; box-shadow: 0 2px 10px #0f172a08 }
+/* 输入框和 components/os/fieldStyles.ts 的 FIELD_CLASS 同一个样子 */
 .realtime-design .realtime-card :is(select,textarea,input[type="text"],input[type="password"],input[type="number"],input:not([type])) {
-  min-height: 38px; color: var(--rt-ink); background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13.5px;
+  min-height: 44px; padding: 10px 16px; color: #1e293b; background: #fff; border: 0; border-radius: 16px; font-size: 14px; outline: none;
+  box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15,23,42,.06);
 }
-.realtime-design .realtime-card :is(input,select,textarea):focus-visible { outline: 2px solid var(--rt-accent); outline-offset: 1px }
+.realtime-design .realtime-card :is(select,textarea,input[type="text"],input[type="password"],input[type="number"],input:not([type])):focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15,23,42,.06) }
+.realtime-design .realtime-card :is(input[type="range"],input[type="checkbox"]):focus-visible { outline: 2px solid var(--primary-text); outline-offset: 2px }
 .realtime-card input[type="checkbox"] { accent-color: var(--rt-accent) }
 .realtime-design .realtime-card summary { color: var(--rt-muted); cursor: pointer }
 .realtime-design .realtime-card .text-sm.font-bold { color: var(--rt-ink); font-size: 15.5px }
 .realtime-design > .amsg-detail-footer { padding: 9px 16px calc(11px + var(--safe-bottom,0px)) }
 .realtime-design > .amsg-detail-footer > div { max-width: 608px }
-.realtime-design > .amsg-detail-footer button { height: 41px; padding: 0 14px; border-radius: 12px; background: var(--rt-accent); font-size: 14.5px }
+.realtime-design > .amsg-detail-footer button { height: 41px; padding: 0 14px; border-radius: 12px; background: var(--primary-fill); color: var(--on-primary); font-size: 14.5px }

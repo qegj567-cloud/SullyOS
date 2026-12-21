@@ -163,9 +163,9 @@ it('图片按哈希外置：查缺零写入 → 补传 → 到点逐字节填回
         value: JSON.stringify(buildToolConfig(undefined)), updatedAt: stamp },
     ];
     const body = {
-      statePayload: await (client as any)._encrypt(JSON.stringify({ entries, chatBlobKeys: allKeys })),
-      taskPayload: await (client as any)._encrypt(JSON.stringify(task)),
-      credPayload: await (client as any)._encrypt(JSON.stringify({ credentials })),
+      statePayload: await client.encryptPayload({ entries, chatBlobKeys: allKeys }),
+      taskPayload: await client.encryptPayload(task),
+      credPayload: await client.encryptPayload({ credentials }),
     };
     const response = await handleInstantChat({
       request: new Request(`${baseUrl}/instant-chat`, { method: 'POST', headers, body: JSON.stringify(body) }),
@@ -289,7 +289,7 @@ it('图片池超过总量上限：清掉最久没被引用的整张，下一轮�
   const presence = await fetch(`${baseUrl}/client-state/presence`, {
     method: 'POST',
     headers: { ...headers, 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
-    body: JSON.stringify(await (client as any)._encrypt(JSON.stringify({ namespace: CHAT_BLOB_NAMESPACE, keys }))),
+    body: JSON.stringify(await client.encryptPayload({ namespace: CHAT_BLOB_NAMESPACE, keys })),
   });
   expect(((await presence.json()) as any).data.missing).toEqual([keys[0]]);
   db.close();

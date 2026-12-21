@@ -19,6 +19,8 @@ import { readShareText } from '../../utils/pngShare';
 import { migrateDataUrlToRef, resolveBlobRefsDeep, useBlobRefUrl } from '../../utils/blobRef';
 import TokenImg from '../../components/os/TokenImg';
 import Switch from '../os/Switch';
+import SegmentedControl from '../os/SegmentedControl';
+import OverflowRow from '../os/OverflowRow';
 import { CssCodeExpandModal } from './CssCodeEditor';
 
 const cloneTheme = (theme: ChatTheme): ChatTheme => {
@@ -1237,7 +1239,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         )}
 
                         {isActive && (
-                            <div className="absolute -top-2.5 left-3 px-2 py-0.5 rounded-full bg-primary text-white text-[9px] font-bold tracking-wider z-20">
+                            <div className="absolute -top-2.5 left-3 px-2 py-0.5 rounded-full bg-primary-fill text-on-primary text-[9px] font-bold tracking-wider z-20">
                                 正在编辑{isUser ? '用户' : '角色'}
                             </div>
                         )}
@@ -1275,7 +1277,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <button disabled={savingEmbedded} onClick={() => saveTheme({ exitAfterSave: false })} className="px-4 py-1.5 bg-primary text-white rounded-full text-xs font-bold shadow-lg shadow-primary/30 active:scale-95 transition-all">
+                    <button disabled={savingEmbedded} onClick={() => saveTheme({ exitAfterSave: false })} className="px-4 py-1.5 bg-primary-fill text-on-primary rounded-full text-xs font-bold active:scale-95 transition-all">
                         保存
                     </button>
                 </div>
@@ -1367,7 +1369,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <button
                                 key={scene.id}
                                 onClick={() => { setPreviewSceneId(scene.id); trackEvent('切换预览场景', { scene: scene.id }); }}
-                                className={`px-2.5 py-1 rounded-full text-[11px] transition-all ${previewSceneId === scene.id ? 'bg-primary text-white shadow' : 'bg-white/80 text-slate-500 hover:bg-white'}`}
+                                className={`px-2.5 py-1 rounded-full text-[11px] transition-all ${previewSceneId === scene.id ? 'bg-primary-fill text-on-primary shadow' : 'bg-white/80 text-slate-500 hover:bg-white'}`}
                             >
                                 {scene.name}
                             </button>
@@ -1394,16 +1396,24 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="text-slate-500">A/B 对比：</span>
-                        <button onClick={() => setPreviewCompareMode('single')} className={`px-2 py-1 rounded-full ${previewCompareMode === 'single' ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}>单预览</button>
-                        <button onClick={() => setPreviewCompareMode('split')} className={`px-2 py-1 rounded-full ${previewCompareMode === 'split' ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}>左右分屏</button>
-                        <button onClick={() => setPreviewCompareMode('toggle')} className={`px-2 py-1 rounded-full ${previewCompareMode === 'toggle' ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}>一键切换</button>
+                    <div className="space-y-2 text-[11px]">
+                        <div className="flex items-center gap-2">
+                            <span className="shrink-0 text-slate-500">A/B 对比：</span>
+                            <SegmentedControl
+                                className="flex-1"
+                                aria-label="A/B 对比"
+                                options={[{ value: 'single', label: '单预览' }, { value: 'split', label: '左右分屏' }, { value: 'toggle', label: '一键切换' }]}
+                                value={previewCompareMode}
+                                onChange={setPreviewCompareMode}
+                            />
+                        </div>
                         {previewCompareMode === 'toggle' && (
-                            <div className="flex items-center gap-1">
-                                <button onClick={() => setPreviewToggleTarget('A')} className={`px-2 py-1 rounded ${previewToggleTarget === 'A' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>A 当前编辑</button>
-                                <button onClick={() => setPreviewToggleTarget('B')} className={`px-2 py-1 rounded ${previewToggleTarget === 'B' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>B 上次保存</button>
-                            </div>
+                            <SegmentedControl
+                                aria-label="预览哪一版"
+                                options={[{ value: 'A', label: 'A 当前编辑' }, { value: 'B', label: 'B 上次保存' }]}
+                                value={previewToggleTarget}
+                                onChange={setPreviewToggleTarget}
+                            />
                         )}
                     </div>
                 </div>
@@ -1439,7 +1449,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     onPointerMove={onEditorBubblePointerMove}
                     onPointerUp={onEditorBubblePointerUp}
                     onPointerCancel={() => { editorBubbleDragRef.current = null; }}
-                    className={`fixed z-[136] flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all active:scale-90 ${editorPanelOpen ? 'bg-primary text-white ring-4 ring-primary/20' : 'bg-white/95 text-primary ring-1 ring-primary/30 backdrop-blur'}`}
+                    className={`fixed z-[136] flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all active:scale-90 ${editorPanelOpen ? 'bg-primary-fill text-on-primary ring-4 ring-primary/20' : 'bg-white/95 text-primary ring-1 ring-primary/30 backdrop-blur'}`}
                     style={editorBubblePos
                         ? { left: editorBubblePos.x, top: editorBubblePos.y, touchAction: 'none' }
                         : { right: 12, top: 'calc(var(--safe-top, 0px) + 35vh)', touchAction: 'none' }}
@@ -1464,13 +1474,13 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             >
                 {/* Main Tabs (User / AI / CSS) */}
                 <div className="flex items-center gap-3 px-5 pt-4 pb-2">
-                    <div className="flex min-w-0 flex-1 gap-5 overflow-x-auto no-scrollbar">
+                    <OverflowRow wrapperClassName="min-w-0 flex-1" className="flex gap-5 overflow-x-auto no-scrollbar">
                         <button onClick={() => requestTabSwitch('user')} className={`text-sm font-bold transition-colors whitespace-nowrap ${activeTab === 'user' ? 'text-slate-800' : 'text-slate-300'}`}>用户气泡</button>
                         <button onClick={() => requestTabSwitch('ai')} className={`text-sm font-bold transition-colors whitespace-nowrap ${activeTab === 'ai' ? 'text-slate-800' : 'text-slate-300'}`}>角色气泡</button>
-                        <button onClick={() => requestTabSwitch('css')} className={`text-sm font-bold transition-colors whitespace-nowrap flex items-center gap-1 ${activeTab === 'css' ? 'text-indigo-600' : 'text-slate-300'}`}>
+                        <button onClick={() => requestTabSwitch('css')} className={`text-sm font-bold transition-colors whitespace-nowrap flex items-center gap-1 ${activeTab === 'css' ? 'text-primary-text' : 'text-slate-300'}`}>
                             <span>⚡</span> 自定义CSS
                         </button>
-                    </div>
+                    </OverflowRow>
                     <button
                         type="button"
                         onClick={() => setEditorPanelOpen(false)}
@@ -1486,11 +1496,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
                 {/* Conditional Sub-Tool Tabs */}
                 {activeTab !== 'css' && (
-                    <div className="flex px-6 border-b border-slate-100 mb-2 overflow-x-auto no-scrollbar">
-                        <button onClick={() => requestToolSectionSwitch('base')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'base' ? 'border-primary text-primary' : 'border-transparent text-slate-400'}`}>基础样式</button>
-                        <button onClick={() => requestToolSectionSwitch('sticker')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'sticker' ? 'border-primary text-primary' : 'border-transparent text-slate-400'}`}>气泡贴纸</button>
-                        {!embedded&&<button onClick={() => requestToolSectionSwitch('avatar')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'avatar' ? 'border-primary text-primary' : 'border-transparent text-slate-400'}`}>头像挂件</button>}
-                    </div>
+                    <OverflowRow wrapperClassName="mb-2" className="flex px-6 border-b border-slate-100 overflow-x-auto no-scrollbar">
+                        <button onClick={() => requestToolSectionSwitch('base')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'base' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>基础样式</button>
+                        <button onClick={() => requestToolSectionSwitch('sticker')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'sticker' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>气泡贴纸</button>
+                        {!embedded&&<button onClick={() => requestToolSectionSwitch('avatar')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'avatar' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>头像挂件</button>}
+                    </OverflowRow>
                 )}
 
                 <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar pb-20">
@@ -1606,7 +1616,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
 
                             <div>
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block mb-2">快速模板 (Templates)</label>
-                                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
+                                <OverflowRow className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
                                     {CSS_EXAMPLES.map((ex, i) => (
                                         <button 
                                             key={i}
@@ -1616,7 +1626,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                             {ex.name}
                                         </button>
                                     ))}
-                                </div>
+                                </OverflowRow>
                             </div>
                         </div>
                     )}
@@ -2104,7 +2114,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         </div>
                         <div className="px-5 py-4 border-t border-slate-100 flex gap-3 shrink-0" style={{ paddingBottom: 'calc(1rem + var(--safe-bottom, 0px))' }}>
                             <button onClick={() => setShowApplySheet(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold text-sm">稍后再说</button>
-                            <button onClick={applyThemeToCharacters} className="flex-1 py-2.5 rounded-2xl bg-primary text-white font-bold text-sm shadow-lg shadow-primary/30">应用</button>
+                            <button onClick={applyThemeToCharacters} className="flex-1 py-2.5 rounded-2xl bg-primary-fill text-on-primary font-bold text-sm">应用</button>
                         </div>
                     </div>
                 </div>

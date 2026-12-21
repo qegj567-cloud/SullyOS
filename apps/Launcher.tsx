@@ -6,14 +6,13 @@ import { AppIconView, iconAppearance, type IconAppearance } from '../components/
 import { APP_ICON_SIZE_REM } from '../utils/appIconMetrics';
 import { useReducedBlur } from '../utils/blurPolicy';
 import { AppID, type AppConfig, type OSTheme } from '../types';
-import MobileGameHome from '../components/os/MobileGameHome';
-import TamagotchiHome from '../components/os/TamagotchiHome';
 import { SpecialHomePages } from '../components/os/SpecialHomePages';
+import { createPreloadableLazy } from '../components/os/preloadableLazy';
 import { homeWidgetPatch, homeWidgetTheme, isSpecialHome } from '../utils/homeWidgetPage';
 import { CaretLeft, PencilSimple, Plus } from '@phosphor-icons/react';
 import {WidgetHorizon} from '../components/os/WidgetHorizon';
 import { trackEvent } from '../utils/analytics';
-import { launcherOrderForSave } from '../utils/packageHiddenEntries';
+import { keepHiddenEntries, launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
@@ -22,6 +21,7 @@ import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { packageHas } from '../utils/iosPackage';
 import {
     CUSTOM_APP_ENTRY_PREFIX,
+    DOCK_CAPACITY,
     LAUNCHER_GRID,
     addLayoutItem,
     addWidgetPatch,
@@ -37,11 +37,14 @@ import {
     layoutAppOrder,
     layoutPageCount,
     mergeLayoutForSave,
+    moveAppFromDock,
+    moveAppToDock,
     moveLayoutItem,
     normalizeAppOrder,
     pageIndexAfterCompact,
     removeWidgetPatch,
     resizeLayoutItem,
+    resolveDockApps,
     resolveLauncherLayout,
     setWidgetConfigPatch,
     type LauncherLayout,
@@ -58,6 +61,9 @@ import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
 const CompanionHome = React.lazy(() => import('../components/os/CompanionHome'));
+// 特殊主题桌面只有选了对应皮肤的人用得到，不进首屏；它们在离线预缓存里（scripts/static-cache-build.ts）。
+const MobileGameHome = createPreloadableLazy(() => import('../components/os/MobileGameHome'));
+const TamagotchiHome = createPreloadableLazy(() => import('../components/os/TamagotchiHome'));
 const HomelyHome = React.lazy(() => import('../components/os/HomelyHome'));
 
 // 网格里的一个条目。props 全是稳定引用或原始值：翻页、拖动中换落点格、别的组件数据到达时都不重渲染。
@@ -161,14 +167,15 @@ type LayoutPointer = {
     tappable?: boolean;
     /** 按下后移动超过了轻点的容差 */
     moved?: boolean;
+    /** 长按条目进入整理的那一下：拖开过的话，松手就退出整理 */
+    exitAfterDrop?: boolean;
     ghost?: HTMLElement;
     grabOffsetX?: number;
     grabOffsetY?: number;
-    /** 网格条目：最近一次指针位置，松手时按它重新算落点 */
+    /** 最近一次指针位置，松手时按它重新算落点 */
     lastX?: number;
     lastY?: number;
-    /** 底栏条目：当前悬停的另一个底栏条目 */
-    lastTarget?: string;
+    /** 当前高亮的底栏落点（底栏图标或整条底栏） */
     targetElement?: HTMLElement;
 };
 
@@ -177,8 +184,6 @@ type DropTarget = { id: string; page: number; col: number; row: number; w: numbe
 
 /** 整理模式的工作布局。dirty：这次整理里在这个方向成功放下过。 */
 type WorkingLayout = { orientation: LauncherOrientation; layout: LauncherLayout; dirty: boolean };
-
-const isGridKind = (kind: string) => kind === 'app' || kind === 'widget';
 
 const widgetRatioStyle = (w: number, h: number) => ({ '--launcher-widget-ratio': w / h, '--launcher-widget-rows': h } as React.CSSProperties);
 
@@ -200,8 +205,8 @@ const Launcher: React.FC<{ staticPreview?: boolean }> = ({ staticPreview = false
       board={back=><><WidgetHorizon/><GridLauncher staticPreview={false} onHome={back}/></>}
       home={covered=>{
           switch(theme.skin){
-              case 'mobilegame':return <MobileGameHome/>;
-              case 'tamagotchi':return <TamagotchiHome/>;
+              case 'mobilegame':return <React.Suspense fallback={null}><MobileGameHome/></React.Suspense>;
+              case 'tamagotchi':return <React.Suspense fallback={null}><TamagotchiHome/></React.Suspense>;
               case 'homely':return <React.Suspense fallback={<div className="h-full w-full bg-[#dce3d5]" role="status">正在回家…</div>}><HomelyHome covered={covered}/></React.Suspense>;
               case 'companion':return <React.Suspense fallback={<div className="h-full w-full bg-[#100d1c]"/>}><CompanionHome covered={covered}/></React.Suspense>;
           }
@@ -231,6 +236,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const layoutPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutPointer = useRef<LayoutPointer | null>(null);
   const launcherRootRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const suppressLayoutClickUntil = useRef(0);
   const layoutEditTally = useRef(emptyLauncherEditTally());
   const layoutPageTurnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -278,15 +284,24 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
     if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
   }, [needsReviewCheck]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
-  const gridAppIds = useMemo(() => board ? [] : [
+  // 桌面上能出现的全部 App（网格加底栏）
+  const allAppIds = useMemo(() => board ? [] : [
       ...INSTALLED_APPS
-          .filter(app =>
-              !DOCK_APPS.includes(app.id)
-              // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
-              && (!DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible))
+          // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
+          .filter(app => !DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible)
           .map(app => app.id as string),
       ...customApps.map(app => app.config.id as string),
   ], [board,devDebugVisible, customApps]);
+  // 底栏的存储值（可含这里看不见的 App）。整理期间以本地这份为准，退出后再跟主题对齐
+  const [dockSaved, setDockSaved] = useState<readonly string[] | undefined>(() => theme.launcherDockOrder);
+  useEffect(() => {
+      if (!layoutEditing) setDockSaved(theme.launcherDockOrder);
+  }, [layoutEditing, theme.launcherDockOrder]);
+  const dockIds = useMemo(() => resolveDockApps(dockSaved, DOCK_APPS, allAppIds), [dockSaved, allAppIds]);
+  const dockIdsRef = useRef(dockIds);
+  dockIdsRef.current = dockIds;
+  // 网格上的 App：不在底栏里的那些
+  const gridAppIds = useMemo(() => allAppIds.filter(id => !dockIds.includes(id)), [allAppIds, dockIds]);
   const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
   const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -328,19 +343,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 自由贴纸叠在第 3 页（页号 2）上；页数不够时叠在最后一页
   const decorationPage = Math.min(2, contentPageCount - 1);
 
-  const [launcherDockOrder, setLauncherDockOrder] = useState<string[]>(() => normalizeAppOrder(theme.launcherDockOrder, DOCK_APPS));
-  const launcherDockOrderRef = useRef(launcherDockOrder);
-  useEffect(() => { launcherDockOrderRef.current = launcherDockOrder; }, [launcherDockOrder]);
-  useEffect(() => {
-      if (layoutEditing) return;
-      const next = normalizeAppOrder(theme.launcherDockOrder, DOCK_APPS);
-      launcherDockOrderRef.current = next;
-      setLauncherDockOrder(next);
-  }, [layoutEditing, theme.launcherDockOrder]);
-
   const dockAppsConfig = useMemo(
-      () => launcherDockOrder.map(id => appById.get(id)).filter(Boolean) as typeof INSTALLED_APPS,
-      [appById, launcherDockOrder],
+      () => dockIds.map(id => appById.get(id)).filter(Boolean) as typeof INSTALLED_APPS,
+      [appById, dockIds],
   );
 
   useEffect(() => { activePageIndexRef.current = activePageIndex; }, [activePageIndex]);
@@ -590,12 +595,16 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           size,
       );
       const target = { page, ...cell };
-      return { id: pointer.key, ...target, ...size, ok: !!moveLayoutItem(base, pointer.key, target, orientation) };
+      const ok = pointer.kind === 'dock'
+          ? !!moveAppFromDock(base, dockIdsRef.current, pointer.key, target, orientation)
+          : !!moveLayoutItem(base, pointer.key, target, orientation);
+      return { id: pointer.key, ...target, ...size, ok };
   };
 
-  /** 松手放下网格条目：放得下就采用并保存；放不下（moveLayoutItem 返回 null）就弹回原位、什么都不改。 */
-  const dropGridItem = (target: DropTarget): boolean => {
+  /** 松手放下网格条目（或从底栏拖出来的 App）：放得下就采用并保存；放不下就弹回原位、什么都不改。 */
+  const dropGridItem = (target: DropTarget, fromDock: boolean): boolean => {
       const base = currentEditLayout();
+      if (fromDock) return commitDockMove(moveAppFromDock(base, dockIdsRef.current, target.id, target, orientation));
       const source = base.items.find(item => item.id === target.id);
       if (!source || (source.page === target.page && source.col === target.col && source.row === target.row)) return false;
       const next = moveLayoutItem(base, target.id, target, orientation);
@@ -605,18 +614,66 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       return true;
   };
 
+  /** 底栏的保存值：这里看不见的 App（自定义 App 列表还没读出来、iOS 包里没有的）按存储原位放回去。 */
+  const dockForSave = (visible: string[]): string[] => {
+      const shown = new Set(allAppIds);
+      const stored = Array.isArray(dockSaved) ? dockSaved.filter(id => typeof id === 'string') : DOCK_APPS;
+      return keepHiddenEntries<string>(stored, visible, id => !shown.has(id));
+  };
+
   const reorderDock = (source: string, target: string): boolean => {
-      const items = launcherDockOrderRef.current;
+      const items = dockIdsRef.current;
       const from = items.indexOf(source);
       const to = items.indexOf(target);
       if (source === target || from < 0 || to < 0) return false;
       const next = [...items];
       const [moved] = next.splice(from, 1);
       next.splice(to, 0, moved);
-      launcherDockOrderRef.current = next;
-      setLauncherDockOrder(next);
-      void updateTheme({ launcherDockOrder: next });
+      const saved = dockForSave(next);
+      setDockSaved(saved);
+      void updateTheme({ launcherDockOrder: saved });
       return true;
+  };
+
+  /** App 在底栏和网格之间换了位置：底栏和当前方向的布局在同一次 updateTheme 里写。 */
+  const commitDockMove = (result: { layout: LauncherLayout; dock: string[] } | null): boolean => {
+      if (!result) return false;
+      const saved = dockForSave(result.dock);
+      const nextGrid = allAppIds.filter(id => !result.dock.includes(id));
+      const nextAvailable = [...availableLauncherWidgets(theme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, nextGrid)];
+      setDockSaved(saved);
+      setWorking({ orientation, layout: result.layout, dirty: true });
+      saveLayout(result.layout, { extra: { launcherDockOrder: saved }, available: nextAvailable });
+      return true;
+  };
+
+  /**
+   * 指针在底栏上时的落点，指针不在底栏上返回 undefined，在底栏上但放不下返回 null。
+   * 底栏图标：落在另一个底栏图标上就插到它的位置。网格上的 App：底栏没满按指针横坐标插进去，满了和指针下的图标互换。
+   */
+  const dockDropAt = (pointer: LayoutPointer, clientX: number, clientY: number): { highlight: HTMLElement; apply: () => boolean } | null | undefined => {
+      const dock = dockRef.current;
+      if (!dock) return undefined;
+      const within = (rect: DOMRect) => clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+      if (!within(dock.getBoundingClientRect())) return undefined;
+      if (pointer.kind !== 'dock' && pointer.kind !== 'app') return null;
+      const icons = [...dock.querySelectorAll<HTMLElement>('[data-launcher-kind="dock"]')].filter(el => el !== pointer.element);
+      const under = icons.find(el => within(el.getBoundingClientRect()));
+      const underId = under?.dataset.launcherItem;
+      if (pointer.kind === 'dock') return under && underId ? { highlight: under, apply: () => reorderDock(pointer.key, underId) } : null;
+      const dockList = dockIdsRef.current;
+      if (dockList.length < DOCK_CAPACITY) {
+          const index = icons.filter(el => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 < clientX; }).length;
+          return { highlight: dock, apply: () => commitDockMove(moveAppToDock(currentEditLayout(), dockList, pointer.key, { index })) };
+      }
+      return under && underId ? { highlight: under, apply: () => commitDockMove(moveAppToDock(currentEditLayout(), dockList, pointer.key, { swapWith: underId })) } : null;
+  };
+
+  const setDropHighlight = (pointer: LayoutPointer, element: HTMLElement | undefined) => {
+      if (pointer.targetElement === element) return;
+      pointer.targetElement?.classList.remove('launcher-drop-target', 'launcher-dock-drop');
+      element?.classList.add(element === dockRef.current ? 'launcher-dock-drop' : 'launcher-drop-target');
+      pointer.targetElement = element;
   };
 
   const clearLayoutPressTimer = useCallback(() => {
@@ -666,7 +723,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       const turn = () => {
           const pointer = layoutPointer.current;
           const scroller = scrollContainerRef.current;
-          if (!pointer?.active || !isGridKind(pointer.kind) || !scroller || layoutPageTurnDirection.current !== direction) {
+          if (!pointer?.active || !scroller || layoutPageTurnDirection.current !== direction) {
               clearLayoutPageTurn();
               return;
           }
@@ -773,6 +830,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       }
       layoutPressTimer.current = setTimeout(() => {
           if (layoutPointer.current !== pointer) return;
+          pointer.exitAfterDrop = true;
           pickUpLayoutItem(pointer, launcherRoot);
           enterLayoutEditing();
       }, 520);
@@ -800,32 +858,22 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           // 保持拾取时的布局位置，只平移副本。紧接着的落点测量无需重排它。
           pointer.ghost.style.transform = `translate3d(${e.clientX - pointer.x}px, ${e.clientY - pointer.y}px, 0) scale(1.055)`;
       }
-      if (isGridKind(pointer.kind)) {
-          const rootRect = e.currentTarget.getBoundingClientRect();
-          if (e.clientX <= rootRect.left + 72) queueLayoutPageTurn(-1);
-          else if (e.clientX >= rootRect.right - 72) queueLayoutPageTurn(1);
-          else clearLayoutPageTurn();
-          pointer.lastX = e.clientX;
-          pointer.lastY = e.clientY;
-          updateDropTarget(gridTargetAt(pointer, e.clientX, e.clientY));
+      pointer.lastX = e.clientX;
+      pointer.lastY = e.clientY;
+      const dockDrop = dockDropAt(pointer, e.clientX, e.clientY);
+      if (dockDrop !== undefined) {
+          clearLayoutPageTurn();
+          updateDropTarget(null);
+          setDropHighlight(pointer, dockDrop?.highlight);
           return;
       }
-      // 底栏条目只在底栏内排序：落点只认另一个底栏条目
-      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-launcher-item]');
-      const targetKey = target?.dataset.launcherItem;
-      const targetKind = target?.dataset.launcherKind;
-      const validTarget = !!targetKey && targetKind === pointer.kind && targetKey !== pointer.key;
-      if (!validTarget) {
-          pointer.targetElement?.classList.remove('launcher-drop-target');
-          pointer.targetElement = undefined;
-          pointer.lastTarget = undefined;
-          return;
-      }
-      if (target === pointer.targetElement) return;
-      pointer.targetElement?.classList.remove('launcher-drop-target');
-      target?.classList.add('launcher-drop-target');
-      pointer.targetElement = target;
-      pointer.lastTarget = targetKey;
+      setDropHighlight(pointer, undefined);
+      // 底栏图标拖到网格上也按网格条目算落点，组件不进底栏
+      const rootRect = e.currentTarget.getBoundingClientRect();
+      if (e.clientX <= rootRect.left + 72) queueLayoutPageTurn(-1);
+      else if (e.clientX >= rootRect.right - 72) queueLayoutPageTurn(1);
+      else clearLayoutPageTurn();
+      updateDropTarget(gridTargetAt(pointer, e.clientX, e.clientY));
   };
 
   const finishLayoutPointer = (e?: React.PointerEvent<HTMLDivElement>) => {
@@ -838,26 +886,36 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           pointer.element.style.pointerEvents = '';
           pointer.element.classList.remove('launcher-dragging');
           pointer.ghost?.remove();
-          pointer.targetElement?.classList.remove('launcher-drop-target');
+          pointer.targetElement?.classList.remove('launcher-drop-target', 'launcher-dock-drop');
           const tally = layoutEditTally.current;
-          if (isGridKind(pointer.kind)) {
-              // 松手时按最后的指针位置重算一次：翻页动画期间网格还在移动，悬停时算的落点可能过时
-              const dragged = !!pointer.moved && pointer.lastX !== undefined && pointer.lastY !== undefined;
-              const target = dragged ? gridTargetAt(pointer, pointer.lastX!, pointer.lastY!) : null;
-              if (target?.ok) {
-                  if (dropGridItem(target)) {
-                      if (pointer.kind === 'widget') tally.movedWidget = true;
-                      else tally.movedApp = true;
-                      if (orientation === 'landscape') tally.movedLandscape = true;
-                      else tally.movedPortrait = true;
-                  }
-              } else if (dragged) {
-                  // 按住没动就松手不算弹回
-                  if (target) tally.blocked = true;
-                  else tally.outside = true;
+          // 松手时按最后的指针位置重算一次：翻页动画期间网格还在移动，悬停时算的落点可能过时
+          const dragged = !!pointer.moved && pointer.lastX !== undefined && pointer.lastY !== undefined;
+          const dockDrop = dragged ? dockDropAt(pointer, pointer.lastX!, pointer.lastY!) : undefined;
+          const target = dragged && dockDrop === undefined ? gridTargetAt(pointer, pointer.lastX!, pointer.lastY!) : null;
+          const markOrientation = () => {
+              if (orientation === 'landscape') tally.movedLandscape = true;
+              else tally.movedPortrait = true;
+          };
+          if (dockDrop) {
+              if (dockDrop.apply()) {
+                  if (pointer.kind === 'dock') tally.movedDock = true;
+                  else { tally.crossedDock = true; markOrientation(); }
+              } else tally.blocked = true;
+          } else if (dockDrop === null) {
+              // 底栏图标在底栏里松开、没落到别的图标上，就是放回原处
+              if (pointer.kind === 'app') tally.blocked = true;
+              else if (pointer.kind === 'widget') tally.outside = true;
+          } else if (target?.ok) {
+              if (dropGridItem(target, pointer.kind === 'dock')) {
+                  if (pointer.kind === 'widget') tally.movedWidget = true;
+                  else if (pointer.kind === 'dock') tally.crossedDock = true;
+                  else tally.movedApp = true;
+                  markOrientation();
               }
-          } else if (pointer.lastTarget && reorderDock(pointer.key, pointer.lastTarget)) {
-              tally.movedDock = true;
+          } else if (dragged) {
+              // 按住没动就松手不算弹回
+              if (target) tally.blocked = true;
+              else tally.outside = true;
           }
       }
       // 整理中在组件上轻点一下（没拖开）：打开它的设置。没有可设置项的组件点了不做事。
@@ -868,6 +926,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       }
       updateDropTarget(null);
       layoutPointer.current = null;
+      // 长按条目直接拖的，放下就退出整理；长按后没拖开就松手的留在整理模式里，和长按空白进入的一样点「完成」退出。
+      // 退出留到下一次渲染之后：这次放下刚写的底栏和布局要先进 state，退出时的保存和底栏对齐才读得到
+      if (pointer?.active && pointer.exitAfterDrop && pointer.moved) setAutoExitPending(true);
   };
 
   const finishLayoutEditing = () => {
@@ -876,7 +937,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       const visible = currentEditLayout();
       // 只有这次整理里真放下过才写：没动过的用户继续每次实时推，存储里不落任何东西
       if (working?.dirty && working.orientation === orientation) saveLayout(visible, { compact: true });
-      // 只在点「完成」时报。没点完成就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
+      // 只在退出整理时报（点「完成」，或长按条目直接拖、放下后自动退出）。没退出就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
       trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
       setLayoutEditing(false);
@@ -885,6 +946,13 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       // 去空页后内容整体前移，当前页号按「之前有几个非空页」跟着前移
       jumpToPage(pageIndexAfterCompact(visible, activePageIndexRef.current));
   };
+
+  const [autoExitPending, setAutoExitPending] = useState(false);
+  useEffect(() => {
+      if (!autoExitPending) return;
+      setAutoExitPending(false);
+      if (layoutEditing) finishLayoutEditing();
+  }, [autoExitPending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contentColor = theme.contentColor || '#ffffff';
   const { isNook: acnh, isPaperDesktop: paper } = appearance;
@@ -1119,6 +1187,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           filter: drop-shadow(0 12px 14px rgba(75,65,54,.18));
           cursor: grabbing;
         }
+        .launcher-dock-drop {
+          outline: 1.5px dashed rgba(75,65,54,.36);
+          outline-offset: 4px;
+        }
         .launcher-drop-target {
           transform: scale(.93);
           opacity: .52;
@@ -1272,7 +1344,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           ))}
       </div>
 
-      {/* Floating Dock：不进网格模型，只在底栏内排序 */}
+      {/* Floating Dock：不进网格模型，存在 launcherDockOrder；整理时 App 能在底栏和网格之间拖进拖出 */}
       {board ? (
           <nav className="special-board-tools" aria-label="组件页" data-launcher-control>
               <button type="button" onClick={()=>{if(layoutEditing)finishLayoutEditing();onHome?.();}}><CaretLeft weight="bold"/>主页</button>
@@ -1285,12 +1357,18 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
            style={{ paddingBottom: launcherBottomInset }}
       >
            <div
+             ref={dockRef}
+             data-launcher-dock
              className={`rounded-[1.75rem] px-4 py-3 flex gap-3 sm:gap-6 items-center mx-auto max-w-full justify-between overflow-x-auto no-scrollbar transform-gpu ${acnh || paper ? '' : 'bg-white/30 border border-white/25 shadow-[0_8px_40px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]'}`}
-             style={acnh ? { background: 'transparent' } : paper ? {
-               background: 'rgba(224,221,215,0.42)',
-               border: '1px solid rgba(91,72,51,0.07)',
-               boxShadow: '0 6px 18px rgba(91,72,51,0.065)',
-             } : undefined}
+             style={{
+               ...(acnh ? { background: 'transparent' } : paper ? {
+                 background: 'rgba(224,221,215,0.42)',
+                 border: '1px solid rgba(91,72,51,0.07)',
+                 boxShadow: '0 6px 18px rgba(91,72,51,0.065)',
+               } : undefined),
+               // 底栏拖空了也保留一个图标高的空栏，整理时能把 App 拖回来
+               ...(dockAppsConfig.length ? undefined : { minWidth: '12rem', minHeight: `${APP_ICON_SIZE_REM.md + 1.5}rem` }),
+             }}
            >
                {dockAppsConfig.map(app => (
                    <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`relative ${layoutEditing ? 'launcher-edit-item' : ''}`}>

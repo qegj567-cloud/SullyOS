@@ -128,7 +128,6 @@ export default function AmsgOwnerConflictNotice() {
         isOpen={!confirmDelete}
         title="角色的云端状态对不上"
         onClose={() => { if (!busy) setConflicts([]); }}
-        footer={<button type="button" disabled={busy} onClick={() => setConflicts([])} className="w-full py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50">以后再说</button>}
       >
         <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
           <p>{intro}</p>

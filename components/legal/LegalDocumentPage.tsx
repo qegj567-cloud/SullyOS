@@ -1,11 +1,14 @@
-import React, { useMemo } from 'react';
-import privacyPolicy from '../../legal/privacy-policy.md?raw';
-import userAgreement from '../../legal/user-agreement.md?raw';
+import React, { useEffect, useMemo, useState } from 'react';
 import { parseLegalMarkdown, type LegalInline } from '../../utils/legalMarkdown';
 import type { LegalDocId } from '../../utils/legalConsent';
 
 export const LEGAL_DOC_TITLES: Record<LegalDocId, string> = { privacy: '隐私政策', terms: '用户协议' };
-const SOURCES: Record<LegalDocId, string> = { privacy: privacyPolicy, terms: userAgreement };
+// 正文约 50KB，大多数启动用不到（老设备不弹确认页），打开阅读页时再加载。
+// 这两个分包在离线预缓存里（scripts/static-cache-build.ts），断网也能打开。
+const SOURCES: Record<LegalDocId, () => Promise<{ default: string }>> = {
+    privacy: () => import('../../legal/privacy-policy.md?raw'),
+    terms: () => import('../../legal/user-agreement.md?raw'),
+};
 
 const renderInline = (parts: LegalInline[]) =>
     parts.map((part, i) => part.bold ? <strong key={i} className="font-semibold text-slate-900">{part.text}</strong> : <React.Fragment key={i}>{part.text}</React.Fragment>);
@@ -48,8 +51,18 @@ export const MarkdownDocumentPage: React.FC<{ title: string; source: string; onB
     );
 };
 
-/** 协议阅读页。 */
-const LegalDocumentPage: React.FC<{ doc: LegalDocId; onBack?: () => void }> = ({ doc, onBack }) =>
-    <MarkdownDocumentPage title={LEGAL_DOC_TITLES[doc]} source={SOURCES[doc]} onBack={onBack} />;
+/** 协议阅读页。正文加载完之前只显示标题栏。 */
+const LegalDocumentPage: React.FC<{ doc: LegalDocId; onBack?: () => void }> = ({ doc, onBack }) => {
+    const [loaded, setLoaded] = useState<{ doc: LegalDocId; source: string } | null>(null);
+    useEffect(() => {
+        let alive = true;
+        SOURCES[doc]().then(
+            module => { if (alive) setLoaded({ doc, source: module.default }); },
+            () => { if (alive) setLoaded({ doc, source: '正文加载失败，请联网后重新打开。' }); },
+        );
+        return () => { alive = false; };
+    }, [doc]);
+    return <MarkdownDocumentPage title={LEGAL_DOC_TITLES[doc]} source={loaded?.doc === doc ? loaded.source : ''} onBack={onBack} />;
+};
 
 export default LegalDocumentPage;

@@ -29,8 +29,9 @@ const UserApp: React.FC = () => {
         if (file) {
             try {
                 const base64 = await processImage(file);
-                updateUserProfile({ avatar: await migrateDataUrlToRef(base64) });
-                addToast('头像已更新', 'success');
+                const avatar = await migrateDataUrlToRef(base64);
+                // 写库失败的提示由 updateUserProfile 自己给，这里只在真存上了才报成功
+                updateUserProfile({ avatar }).then(() => addToast('头像已更新', 'success')); // 失败由全局提示「用户资料保存失败」
             } catch (err: any) {
                 addToast(err.message, 'error');
             }
@@ -66,7 +67,7 @@ const UserApp: React.FC = () => {
                             <div className="w-full h-full rounded-full ring-4 ring-white bg-slate-100 overflow-hidden shadow-md">
                                 <TokenImg value={userProfile.avatar} className="w-full h-full object-cover group-hover:opacity-80 transition-opacity" />
                             </div>
-                            <div className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center ring-2 ring-white shadow-sm">
+                            <div className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-primary-fill text-on-primary flex items-center justify-center ring-2 ring-white shadow-sm">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" className="w-4 h-4">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />

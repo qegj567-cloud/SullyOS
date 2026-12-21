@@ -19,7 +19,9 @@ const { reiClient } = vi.hoisted(() => ({
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
     deleteLlmCredentials: vi.fn(),
-    _encrypt: vi.fn(),
+    encryptPayload: vi.fn(),
+    getKnownServerFeatures: (): string[] | null => null,
+    setServerFeatures: () => {},
   },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
@@ -94,8 +96,8 @@ beforeEach(() => {
   reiClient.putLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { upserted: 1 } });
   reiClient.deleteLlmCredentials.mockReset().mockResolvedValue({ success: true, data: { deleted: 3 } });
   reiClient.getCapabilities.mockReset().mockResolvedValue({ serverVersion: '2.6.0-next.17', features: [] });
-  reiClient._encrypt.mockReset().mockImplementation(async (json: string) => {
-    capturedPayloads.push(JSON.parse(json));
+  reiClient.encryptPayload.mockReset().mockImplementation(async (payload: unknown) => {
+    capturedPayloads.push(JSON.parse(JSON.stringify(payload)));
     return { iv: 'iv', authTag: 'tag', encryptedData: 'enc' };
   });
   vi.spyOn(DB, 'getRecentMessagesByCharId').mockResolvedValue([] as any);

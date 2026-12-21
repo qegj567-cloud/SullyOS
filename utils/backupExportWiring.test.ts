@@ -289,8 +289,8 @@ vi.mock('../context/OSContext', () => ({ useOS: () => context }));
 // 只渲染打开着的弹窗（标题、内容、底部按钮），好点到里面的链接和按钮。
 vi.mock('../components/os/Modal', async () => {
     const { createElement: h } = await import('react');
-    return { default: ({ isOpen, title, children, footer }: { isOpen: boolean; title: string; children?: any; footer?: any }) =>
-        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), children, footer) : null) };
+    return { MODAL_PRIMARY_BUTTON_CLASS: '', MODAL_DANGER_BUTTON_CLASS: '', MODAL_SECONDARY_BUTTON_CLASS: '', default: ({ isOpen, title, onClose, children, footer }: { isOpen: boolean; title: string; onClose: () => void; children?: any; footer?: any }) =>
+        (isOpen ? h('div', { role: 'dialog' }, h('h3', null, title), h('button', { type: 'button', 'aria-label': '关闭', onClick: onClose }), children, footer) : null) };
 });
 vi.mock('../components/settings/VersionInfo', () => ({ default: () => null }));
 vi.mock('../components/settings/StorageUsagePanel', () => ({ default: () => null }));
@@ -404,7 +404,7 @@ describe('local export', () => {
         expect(JSON.stringify(track.mock.calls)).not.toMatch(/private-|IndexedDB/);
         expect(markBackupDone).not.toHaveBeenCalled();
         expect(readBackupPreferences()).toEqual(prefs);
-        await act(async () => dialog.querySelector('button')!.click());
+        await act(async () => dialog.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
         expect(host.contains(dialog)).toBe(false);
     });
 
@@ -423,6 +423,11 @@ describe('local export', () => {
     it('does not record a cancelled save or a failed save', async () => {
         share.mockResolvedValue('cancelled');
         await exportFull();
+        // 取消后导出弹窗不能还显示成功的样子；同一次中断只在弹窗里说一次，不再另弹提示条
+        expect(document.body.textContent).toContain('备份保存中断');
+        expect(document.body.textContent).not.toContain('备份文件已生成');
+        expect(Array.from(document.querySelectorAll('a')).some(node => node.textContent?.includes('点击手动下载'))).toBe(true);
+        expect(context.addToast).not.toHaveBeenCalledWith('备份保存中断', 'info');
         share.mockRejectedValue(new Error('无法拉起系统文件分享'));
         await act(async () => exportButton().click());
         await confirmExport();
@@ -442,6 +447,9 @@ describe('local export', () => {
         await act(async () => exportButton().click());
         await confirmExport();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
+        // 上一次取消留下的未保存样子不能带到这次成功的弹窗上
+        expect(document.body.textContent).toContain('备份文件已生成');
+        expect(document.body.textContent).not.toContain('备份保存中断');
         await clickManualDownload();
         expect(markBackupDone).toHaveBeenCalledTimes(2);
     });
@@ -484,5 +492,13 @@ describe('GitHub 备份连接时的中转询问', () => {
         expect(decline).toContain('保持关闭');
         // 连接和保存都用传进来的线路，不读可能还没更新的勾选状态
         expect(handler.match(/githubUseProxy: useProxy,/g)).toHaveLength(2);
+    });
+});
+
+describe('standalone model backup', () => {
+    it('does not toast success after the share sheet was cancelled', () => {
+        const settings = readFileSync(path.resolve(__dirname, '../apps/Settings.tsx'), 'utf8');
+        const handler = settings.slice(settings.indexOf('const handleAvatarModelExport'), settings.indexOf('const handleAvatarModelExport') + 1200);
+        expect(handler).toMatch(/if \(await deliverStandaloneBackup\([^)]*\) !== 'cancelled'\) \{\s*addToast\(`模型备份已生成/);
     });
 });

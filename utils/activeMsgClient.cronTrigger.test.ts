@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { reiClient } = vi.hoisted(() => ({
-  reiClient: { init: vi.fn(), getCapabilities: vi.fn(), _encrypt: vi.fn() },
+  reiClient: { init: vi.fn(), getCapabilities: vi.fn(), setServerFeatures: vi.fn() },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
 vi.mock('./keepAlive', () => ({

@@ -340,7 +340,8 @@ const isEncryptedEnvelope = (value: unknown): boolean => {
  * 顺序不能换：云端状态先落地，任务才允许存在。反过来的话，状态那一步失败时 D1 里
  * 已经躺着一条注定拿旧上下文答话的任务，而且没人拦得住它。带了 credPayload 的话，
  * 凭据行同样要在建任务之前覆盖好。state 里带了 chatBlobKeys 的话，最先问云端这几张图在不在，
- * 缺了就回 409（CHAT_BLOBS_MISSING），后面几步一步都不走。
+ * 缺了就回 409（CHAT_BLOBS_MISSING）；再问只带内容哈希的条目云端那份还是不是这个内容，对不上
+ * 就回 409（STATE_VALUES_REQUIRED）。两种 409 都点名缺什么，后面几步一步都不走。
  *
  * 任务体是 `messageType: 'instant'`（客户端 sendInstantChat 固定写）：上游落库即到期，
  * 落库后自己叫醒起跳器，生成在起跳器的 alarm 里跑；顶替上一条也在任务体里
@@ -352,6 +353,8 @@ export const handleInstantChat = async (args: {
   upstream: InstantChatUpstream;
   /** 带 CORS 头的 JSON 响应器（CORS 头只在 index.ts 存一份）。 */
   json: (status: number, body: unknown) => Response;
+  /** 表里还没有内容哈希那一列时补上（见 STATE_VALUES_REQUIRED 那个分支）。 */
+  ensureSchema?: () => Promise<unknown>;
   /** 云端状态那步的重试梯子（单测传全零，别真等）。 */
   stateBackoffMs?: number[];
 }): Promise<Response> => {
@@ -401,6 +404,8 @@ export const handleInstantChat = async (args: {
   let userKey = '';
   // 本轮引用的聊天图片（见 utils/amsgChatBlobs.ts），下面在写任何东西之前先问云端缺哪几张。
   let chatBlobKeys: string[] = [];
+  // 只带内容哈希的条目（tool_pack / tool_config 这类很少变的），同样先单独问云端。
+  let hashEntries: unknown[] = [];
   try {
     if (!env.AMSG_MASTER_KEY) throw new Error('Worker 缺少 AMSG_MASTER_KEY');
     const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
@@ -419,6 +424,9 @@ export const handleInstantChat = async (args: {
     }
     const charId = task?.metadata?.charId;
     if (typeof charId !== 'string' || !charId || !Array.isArray(state?.entries)) throw new Error('缺少角色状态');
+    const isHashOnly = (entry: any) => entry?.value === undefined && typeof entry?.valueSha256 === 'string';
+    hashEntries = state.entries.filter(isHashOnly);
+    state.entries = state.entries.filter((entry: any) => !isHashOnly(entry));
     const inputEntry = state.entries.find((entry: any) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
     const firePack = inputEntry && typeof inputEntry.value === 'string'
       ? parseFirePack(await unpackStateValue(inputEntry.value)) : null;
@@ -438,10 +446,15 @@ export const handleInstantChat = async (args: {
       kind: 'instant-input',
       updatedAt: Date.now(),
     });
+    // 只在 Worker 内部转发，不压缩：压了省不到流量，白花 CPU。
     [body.statePayload, body.taskPayload] = await Promise.all([
       encryptPayload(state, key), encryptPayload(task, key),
     ]);
   } catch (error) {
+    // 信封解压后超过上限，错误码和上游各端点一致。
+    if ((error as { code?: unknown } | null)?.code === 'REQUEST_BODY_TOO_LARGE') {
+      return fail(413, 'REQUEST_BODY_TOO_LARGE', (error as Error).message);
+    }
     return fail(400, 'INVALID_INSTANT_INPUT', error instanceof Error ? error.message : '即时输入无法解密');
   }
 
@@ -531,24 +544,41 @@ export const handleInstantChat = async (args: {
     }
   }
 
-  // ① 云端状态必须先落地：这一步失败就绝不落任务（否则任务到点会拿旧上下文答话）。
-  const {
-    response: stateResponse,
-    body: stateBody,
-    cause: stateCause,
-  } = await forwardIdempotentPut('/client-state', body.statePayload, '云端状态');
-  if (!stateResponse.ok || (stateBody as { success?: unknown } | null)?.success === false) {
-    return json(stateResponse.ok ? 502 : stateResponse.status, {
+  type ForwardResult = Awaited<ReturnType<typeof forwardIdempotentPut>>;
+  /** 云端状态那一步没成就给出失败响应，成了回 null。 */
+  const stateFailure = ({ response, body: upstreamBody, cause }: ForwardResult): Response | null => {
+    if (response.ok && (upstreamBody as { success?: unknown } | null)?.success !== false) return null;
+    return json(response.ok ? 502 : response.status, {
       success: false,
       error: {
         code: 'INSTANT_CHAT_STATE_FAILED',
         message: '云端状态没传上去，这条没发出去',
         step: 'client-state',
-        upstream: stateBody,
-        ...(stateCause ? { upstreamLog: stateCause } : {}),
+        upstream: upstreamBody,
+        ...(cause ? { upstreamLog: cause } : {}),
       },
     });
+  };
+
+  //    再问只带哈希的条目：内容没变的由上游推进时间戳，变了的、云端没有的点名要完整内容。
+  //    排在查图后面：查图除了给图片续期什么都不写，缺图补传的那几十秒里云端状态没动过。
+  if (hashEntries.length > 0) {
+    const hashed = await forwardIdempotentPut('/client-state', await encryptPayload({ entries: hashEntries }, userKey), '云端状态核对');
+    const failed = stateFailure(hashed);
+    if (failed) return failed;
+    const valueRequired = (hashed.body as { data?: { valueRequired?: unknown[] } } | null)?.data?.valueRequired;
+    if (Array.isArray(valueRequired) && valueRequired.length > 0) {
+      // 缺列时哈希永远对不上。平时由每跳 cron 补列，关掉后台任务的用户没有 cron，在这里补。
+      await args.ensureSchema?.();
+      return fail(409, 'STATE_VALUES_REQUIRED', '云端没有这几份内容，带上完整内容重发', { details: { valueRequired } });
+    }
   }
+
+  // ① 云端状态必须先落地：这一步失败就绝不落任务（否则任务到点会拿旧上下文答话）。
+  const stateResult = await forwardIdempotentPut('/client-state', body.statePayload, '云端状态');
+  const stateFailed = stateFailure(stateResult);
+  if (stateFailed) return stateFailed;
+  const stateBody = stateResult.body;
   const rejectedEntries = (stateBody as {
     data?: { rejected?: Array<{ namespace?: unknown; key?: unknown }> };
   } | null)?.data?.rejected;

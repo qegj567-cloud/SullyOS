@@ -34,7 +34,7 @@
 
 同一测试页在独立的 Android 16 模拟器里用系统 WebView 134 复测（x86_64、2 核、2304 MB、SwiftShader）。测试 APK 只加载本地测试页，两个版本各加载三次、每次三组。在没有并行回归测试的对照中，平均每次同步更新从 1.38 ms 降到 0.49 ms，九组 P95 范围分别为 3.6–8.2 ms 和 0.5–4.0 ms。每组 200 次更新触发的图标重渲染同样从 7200 次降到 0 次。这些数据不涵盖完整 Capacitor 壳、真实用户数据与实体 GPU 的开销。
 
-Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-icons/react`，避免组件库名中的 react 把所有图标归进首屏。金丝雀同版对照中，入口静态依赖的 10 个 JS 文件合计从约 5.12 MB 降到 4.52 MB（未压缩，不含单独的 Tailwind 运行库）。部分 App 首次打开时会多读本地小文件。此处衡量的是启动加载量，安装包体积与真机耗时要分开测。网页和 iOS 继续沿用原有分包，测试见 `utils/androidIconChunks.test.ts`。
+网页、iOS 和 Android 构建都让 Rollup 按依赖拆分 `@phosphor-icons/react`，避免组件库名中的 react 把所有图标归进首屏；首屏用到的图标随首屏代码加载，其余图标在打开对应 App 时才下载、解析。Android 金丝雀同版对照中，入口静态依赖的 10 个 JS 文件合计从约 5.12 MB 降到 4.52 MB（未压缩，不含单独的 Tailwind 运行库）；网页正式构建的对照见 [静态资源缓存](./static-resource-cache.md#首屏依赖与部署兜底)。部分 App 首次打开时会多读几个小文件。此处衡量的是启动加载量，安装包体积与真机耗时要分开测。测试见 `utils/vendorChunks.test.ts`。
 
 真机验收时，在同版壳中分别装入基线和候选版前端资源，保持测试数据、机器、WebView 版本、刷新率和温度一致。使用隔离的测试数据和接近发布配置的构建，保留用户正式包及数据。分别测默认桌面、照片和模板组件较多的桌面，另做一次桌宠开关对照。
 
@@ -49,9 +49,15 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 
 | 做法 | 位置 | 边界 |
 |---|---|---|
+| 记一次 API 调用只读写这一行调用记录 | `DB.appendApiCallLog`，`utils/db.ts` | 过期和超 5000 条的在同一个写入事务里按 `usageDigest` 索引删。调用记录页的合计、桌面「API 用量」只读索引键，列表只读当前这一页 |
 | 定时消息轮询每 5 秒先用一次查询找出有到期消息的角色，没有就结束 | `DB.getCharIdsWithDueScheduledMessages`，轮询在 `context/OSContext.tsx` | 定时器只依赖「有没有角色」，角色列表每轮从 ref 现取；让 effect 依赖整个角色数组的话，任何角色字段更新都会重建定时器并立刻全查一遍。到期判断、压着不投的条件和投递顺序在逐角色那段里，没有变 |
-| 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长 |
+| 改桌面装饰时只读 `deco_` 前缀的键，图片没变的不重写 | `DB.getAssetsByPrefix`（`utils/db.ts`），调用点在 `context/OSContext.tsx` 的 `updateTheme` | 拖装饰滑杆时每帧都保存一次主题，assets 表里有语音、歌曲缓存等大块数据，整表读一次能到几百 MB。恢复备份时清理和重读图标、外观预设也按前缀读。`utils/osContextPersistence.test.ts` 钉住不整表读、不重写没变的图 |
+| 只需要一个角色的最新数据时用 `DB.getCharacter(id)` | `context/OSContext.tsx` 的三处事件回灌；主动消息运行时收云端消息、落情绪、记调用记录；记忆宫殿读水位档位、提取上下文和自动归档 | 角色对象内嵌全部记忆、手机状态等，整表读出再 `find` 的代价随角色数增长。主动消息补收积压时是每条消息各读一次。判断「一个角色都没有＝存储出问题」只数行数（`DB.countStoreRows`） |
+| 后台只改角色的一个字段时，读改写放在同一个事务里 | `DB.patchCharacterActiveMsgTasks`（认领、消账角色自排任务）、`DB.saveCharacterEmotion` | 先读再整份 `saveCharacter` 时，两步之间用户存下的记忆、设置会被旧快照盖掉。这条路不走家园记录投影，只能用于不涉及 `home3D` 的字段 |
+| 提示条、报错弹窗、系统操作进度和错误日志不放在 `useOS()` 里 | `context/osStatus.ts`，由 `OSProvider` 写，读的地方用 `useOSStatus(s => …)` 只挑用得到的一小块 | 每条 console.error、恢复备份的每步进度、每个提示条出现和消失都会改它们，放在主 context 里会让订阅 `useOS()` 的整棵树跟着重渲染。外壳的提示条单独成一个小组件订阅。`addToast`、`showError`、`dismissError`、`clearLogs` 引用不变。`utils/osStatusSplit.test.ts` 钉住弹提示、写日志时主 context 的订阅者不重渲染 |
 | 聊天页不订阅音乐上下文 | `hooks/useChatAI.ts` 在 `triggerAI` 入口读 `loadMusicPlaybackSnapshot()` | 播放进度每秒更新约 4 次，订阅整个上下文会让聊天页跟着重渲染。快照在发送那一刻读，读取时机不要前移：模型看到的歌要和那一刻展示的一致。音乐动作走 `loadMusicHooks()`，不依赖订阅 |
+| 播放进度单独订阅 | `context/MusicContext.tsx` 的 `useMusicProgress()` | 进度和当前歌词行不在 `useMusic()` 的值里，只关心「播的是哪首」的组件（彼方房间、写歌 App 等）不随进度重渲染。要显示进度条或高亮歌词的组件用 `useMusicProgress()`；`loadMusicPlaybackSnapshot()` 取快照那一刻按实时进度算出 `activeLyricIdx` 并定住，之后再读不会随进度变化 |
+| 通话每轮淘汰旧快照只取通话消息 | `utils/callSnapshotRetention.ts` 的 `loadCallMessages`，走 `[charId, metadata.source]` 索引 | 结果与读全部私聊（含已归档）再筛 `source === 'call'` 一致，有对照测试；老库缺索引时退回按角色扫描 |
 
 ## 聊天回复
 
@@ -65,6 +71,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 |---|---|
 | 生成途中每落一条气泡，刷新界面只读界面画得出来的那一截（可见条数 + 16） | `readChatRefreshTail`。可见消息不够画满，或流式预览交接时读回来的那一截够不到本轮开头，就退回读 200 条。旧消息定位模式照旧读 200 条。要把读到的列表交给 `triggerAI` 的两处（`apps/Chat.tsx`）和记忆宫殿、主动消息运行时的读取没有改 |
 | 流式预览每 60ms 至多更新一次 | `createCoalescedRunner`。网络包到达时只记下最新全文；进入落库后处理前同步补算最后一次，尾巴不依赖定时器。用 `setTimeout` 而不是 `requestAnimationFrame`，页面在后台时后者不触发。用户点停止时保存的是已经上屏的内容。思考与正文的分流规则见 [`thinking-response.md`](./thinking-response.md)，合并只改节奏不改分流 |
+| 私聊消息列表不跟着流式预览重算 | 消息列表只依赖「有没有预览」和待交接的 id，不依赖预览气泡本身；预览每长一次，列表和按它算的日期分段不重算。交接时正式消息和待交接 id 同批更新，仍在同一帧换上。预览按角色各存一份，切到别的角色不显示后台那一轮的预览 |
 | 群聊流式预览同样每 60ms 至多更新一次 | 同上一行的 `createCoalescedRunner`。预览状态在群聊页上，已有消息的 `MessageItem` 靠 memo 不重画；导演模式每次对累计全文全量重扫 JSON（几十 KB 以内，线性），见 [`group-chat.md`](./group-chat.md#流式预览) |
 | 语音回填对每条消息在一次停留期间最多查一次库 | `pickVoiceHydrationTargets`。查过没有语音的消息记账，换角色清空。新语音和旧收藏迁移共用写接口 `saveMessageVoiceIfCurrent`，成功后均把那条消息从记账里拿掉；新语音同时直接更新界面；以后新增别的语音写入路径时要做同样的事，否则语音合成完了语音条不出现。群聊语音条（`hooks/useGroupVoice.ts`）用同一个筛选再只留带语音标签的消息，写入成功后同样从记账里拿掉，换群清空 |
 
@@ -116,6 +123,7 @@ Android 的 `vite build --mode capacitor` 让 Rollup 按依赖拆分 `@phosphor-
 
 ## 其它相关文档
 
+- 私聊流式预览与正式消息的交接（预览留到整轮后处理完成）：[`chat-stream-preview.md`](./chat-stream-preview.md)。
 - 3D 小屋退出时释放显卡上下文、省电档与「减少动态效果」下的静止停绘和唤醒点：[`room3d.md`](./room3d.md)。
 - 「减弱模糊」开关和全站毛玻璃的收敛方式：[`chat-decoration.md`](./chat-decoration.md)。
 - 孤儿图片回收接在「优化资源存储」里：一轮只复查一遍全库、只在没有别的标签页开着时进行、不清本轮合并出来的那批：[`user-spaces.md`](./user-spaces.md)。

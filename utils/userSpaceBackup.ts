@@ -22,6 +22,7 @@ import { CUSTOM_APP_RUNNING_KEY } from './customApps/running';
 import { CUSTOM_APP_MODEL_USAGE_KEY } from './customApps/modelUsage';
 import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
+import { AMSG_TASK_REFRESH_MARKS_KEY } from './amsgTaskRefreshMarks';
 import { LEGAL_CONSENT_KEY } from './legalConsent';
 import { DATABASE_NOTICE_PREFIX } from './databaseHealth';
 import { APP_LOCKS_KEY } from './appLock';
@@ -95,6 +96,7 @@ export async function mapOpaqueRow(store: string, row: any, map: (value: any) =>
     return mapped;
 }
 const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
+// 设置键默认进备份，只有这里登记的本机状态不带：漏带一个键，用户以为备份是全的，丢了就找不回；多带一个本机状态只是要排除一次。
 // 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
 // 云端生成的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
 // 恢复时跳过的坏图清单描述的是这台设备上一次恢复，重启提示一次就清掉，也不进备份。
@@ -113,9 +115,10 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 自定义 App 调模型的每日计数（utils/customApps/modelUsage.ts）记的是这台设备今天花了多少次，过一天就作废。
 // 自定义 App 的审核名单和确认过的撤销（utils/customApps/reviewList.ts）是这台设备拉到的和点过的：名单下次拉取就有，
 // 确认过的撤销恢复后再弹一次可以接受。写成字面量不引那个模块：它带着 iOS 包的判断，备份模块不该为两个键名牵进来；reviewList.test.ts 核对两边一致。
+// 主动消息任务行的写入留底（utils/amsgTaskRefreshMarks.ts）记的是这台设备上次写成什么样，别的设备没写过，带过去没有意义。
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 export const privateLocalExcluded = (key: string) => key === NAV_APPEARANCE_KEY
-    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 function modelMediaConfig(model: any) {
     if (model?.format !== 'live2d') return model;
     const { touchRegions, touchBindings, touchGroups, ...media } = model;
@@ -433,6 +436,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
         const entry = { ...space, local: packedLocal, stores: {} as Record<string, string[]> };
         const collaboration = rescue ? await rescue.openCollabDB(space) : await openCollaborationSpace(space.id);
         const dbSources: Array<readonly [string, IDBDatabase]> = collaboration ? [['', db], ['collab_', collaboration]] : [['', db]];
+        // 表同样默认进备份：遍历库里实际有的表，新加的表不用登记就带上，只排除走共享素材的图片池和本机调用记录。
         const eligible = (store: string) => store !== 'blob_assets' && store !== 'api_call_log'
             && (mode !== 'media_only' || mediaStores.has(store));
         const tableCount = dbSources.reduce((sum, [prefix, database]) =>
@@ -833,7 +837,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const tables: SpaceTable[] = [];
         for (const [store, paths] of Object.entries(space.stores)) {
             const collab = store.startsWith('collab_'), storage = collab ? collaboration : db, table = collab ? store.slice(7) : store;
-            if (!storage.objectStoreNames.contains(table) || store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
+            // 表只增不删（停用的旧表也留着建表），本机没有这张表就是备份出自更新的版本，提示先更新 App。
+            if (!storage.objectStoreNames.contains(table)) throw new Error('这份备份来自更新的版本，请先将 App 更新到最新版后再导入');
+            if (store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
             const { keyPath, autoIncrement } = storage.transaction(table).objectStore(table);
             const graph = store === 'memory_links' || store === 'memory_nodes';
             let plainOrderedGraph = !remap && !mediaOnly && graph;

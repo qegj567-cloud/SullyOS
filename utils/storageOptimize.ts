@@ -177,6 +177,8 @@ export interface OptimizeResult {
     /** Rounded weights only; no edges are removed and no disk saving is inferred. */
     linksCompacted: number;
     linkError: string | null;
+    /** 写回了图片令牌的角色数。内存里的角色还捏着原图，大于 0 时界面要刷新一次，免得下次保存把原图写回去 */
+    charactersUpdated: number;
     /** 这一轮真的删掉的孤儿图片张数（按删前删后的库存对比数出来的，不是 SDK 报的尝试数） */
     orphansDeleted: number;
     /** 回收腾出的字节数。删掉的编号若和还在用的图共用同一份文件，这里是 0 */
@@ -256,6 +258,43 @@ async function collectOrphanImages(onChecking: (count: number) => void): Promise
     return outcome;
 }
 
+type LeafChange = { path: string[]; before: unknown; after: unknown; deleted: boolean };
+
+/** 逐层比出 after 相对 before 改了哪些叶子（新增、改值、删键）。只比自有可枚举键，数组按下标。 */
+export function collectLeafChanges(before: unknown, after: unknown, path: string[] = [], out: LeafChange[] = []): LeafChange[] {
+    if (Object.is(before, after)) return out;
+    const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+    if (isObj(before) && isObj(after) && Array.isArray(before) === Array.isArray(after)) {
+        for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+            if (!(key in after)) out.push({ path: [...path, key], before: before[key], after: undefined, deleted: true });
+            else collectLeafChanges(before[key], after[key], [...path, key], out);
+        }
+        return out;
+    }
+    out.push({ path, before, after, deleted: false });
+    return out;
+}
+
+/** 把改动落到 target 上，只落「target 那处还等于改之前」的；返回实际落下的那几处。 */
+export function applyLeafChanges(target: unknown, changes: LeafChange[]): LeafChange[] {
+    const applied: LeafChange[] = [];
+    for (const change of changes) {
+        if (!change.path.length) continue;
+        let parent: any = target;
+        for (const key of change.path.slice(0, -1)) {
+            parent = parent?.[key];
+            if (typeof parent !== 'object' || parent === null) break;
+        }
+        if (typeof parent !== 'object' || parent === null) continue;
+        const key = change.path[change.path.length - 1];
+        if (!Object.is(parent[key], change.before)) continue;
+        if (change.deleted) delete parent[key];
+        else parent[key] = change.after;
+        applied.push(change);
+    }
+    return applied;
+}
+
 export async function optimizeResourceStorage(
     reportProgress?: (p: OptimizeProgress) => void,
 ): Promise<OptimizeResult> {
@@ -277,6 +316,7 @@ export async function optimizeResourceStorage(
             mergedDuplicates: 0, reclaimableBytes: 0, skippedGroups: 0, scanUnavailable: false,
             vectorsCompacted: 0, vectorError: null,
             linksCompacted: 0, linkError: null,
+            charactersUpdated: 0,
         };
         const unreadable = () => { result.unreadableRows++; };
         async function* iterateStoreRows<T>(storeName: string): AsyncGenerator<T> {
@@ -297,7 +337,10 @@ export async function optimizeResourceStorage(
         const rowStart = () => ({
             converted: result.converted, bytesBefore: result.bytesBefore,
             uniqueBlobs: result.uniqueBlobs, bytesAfter: result.bytesAfter,
-            newTokens: [] as string[],
+            /** 这一行新计过的令牌 → 计进 bytesAfter 的字节数 */
+            newTokens: new Map<string, number>(),
+            /** 这一行计过的每次转换（原图 → 令牌），按处退账时用 */
+            conversions: [] as { before: string; token: string }[],
         });
         let rowTally = rowStart();
 
@@ -317,9 +360,10 @@ export async function optimizeResourceStorage(
                 const { token, reused } = await put(blob);
                 result.converted++;
                 result.bytesBefore += value.length;
+                rowTally.conversions.push({ before: value, token });
                 if (!reused && !countedTokens.has(token)) {
                     countedTokens.add(token);
-                    rowTally.newTokens.push(token);
+                    rowTally.newTokens.set(token, blob.size);
                     result.uniqueBlobs++;
                     result.bytesAfter += blob.size;
                 }
@@ -376,12 +420,13 @@ export async function optimizeResourceStorage(
             if (typeof after !== 'string' || !isBlobRef(after)) return;
             result.converted++;
             result.bytesBefore += before.length;
+            rowTally.conversions.push({ before, token: after });
             if (!countedTokens.has(after)) {
                 countedTokens.add(after);
-                rowTally.newTokens.push(after);
                 result.uniqueBlobs++;
-                const blob = await getBlobForRef(after);
-                if (blob) result.bytesAfter += blob.size;
+                const size = (await getBlobForRef(after))?.size ?? 0;
+                rowTally.newTokens.set(after, size);
+                result.bytesAfter += size;
             }
         };
 
@@ -408,10 +453,34 @@ export async function optimizeResourceStorage(
                 result.bytesBefore = rowTally.bytesBefore;
                 result.uniqueBlobs = rowTally.uniqueBlobs;
                 result.bytesAfter = rowTally.bytesAfter;
-                for (const token of rowTally.newTokens) countedTokens.delete(token);
+                for (const token of rowTally.newTokens.keys()) countedTokens.delete(token);
                 // 一行里可能好几个字段一起没写进去，各记一笔。一个字段都没转、只改了别的
                 // 东西的行（比如只归一化了引用快照）也得留下一笔，别让失败静默过去。
                 recordFailure(e, Math.max(rolledBack, 1));
+            }
+        };
+
+        /**
+         * 只落了一部分的行（期间别处换掉了其中几个字段，或整行没了）：跟 writeRow 同一个口径退账，只是按处退。
+         * 没落库的转换不算转换、不算省下；这一行新建的令牌一处都没落库的，也不算新建（Blob 留给孤儿清理）。
+         * 一次转换可能落到好几个字段上（桌面形象顶层和衣柜共用一个令牌），所以按「每落一处抵掉一次转换」配对。
+         */
+        const refundUnlanded = (landed: LeafChange[]) => {
+            const pending = [...rowTally.conversions];
+            for (const change of landed) {
+                const i = pending.findIndex(c => c.before === change.before && c.token === change.after);
+                if (i >= 0) pending.splice(i, 1);
+            }
+            for (const { before } of pending) {
+                result.converted--;
+                result.bytesBefore -= before.length;
+            }
+            const kept = new Set(landed.map(change => change.after));
+            for (const [token, size] of rowTally.newTokens) {
+                if (kept.has(token)) continue;
+                countedTokens.delete(token);
+                result.uniqueBlobs--;
+                result.bytesAfter -= size;
             }
         };
 
@@ -507,6 +576,8 @@ export async function optimizeResourceStorage(
         for await (const c of iterateStoreRows<CharacterProfile>('characters')) {
             tick('角色头像与小屋');
             let changed = false;
+            // 下面直接在 c 上改；写回时拿它跟这份比出改了哪些字段，只把这些字段落到库里最新那份上
+            const original = structuredClone(c);
             // ⚠️ 这一段必须跑在下面转立绘之前：它靠「立绘的字面值」反查情绪键，
             // 立绘一旦换成令牌就再也对不上了。
             //
@@ -624,7 +695,19 @@ export async function optimizeResourceStorage(
                     if (await migrateSpriteMap(skin?.sprites)) changed = true;
                 }
             }
-            if (changed) { await writeRow(() => DB.saveCharacter(c)); await yieldMain(); }
+            if (changed) {
+                // c 是这一行开头读的，中间等了好几轮图片转换：期间落库的记忆、情绪、云端任务、用户改的设置
+                // 都只在库里最新那份上。所以不整份写回，只把「库里还是原图」的字段换成令牌；
+                // 期间被换掉的图不动（这次转出的令牌没人引用，留给孤儿清理）。
+                const changes = collectLeafChanges(original, c);
+                await writeRow(async () => {
+                    let landed: LeafChange[] = [];
+                    const saved = await DB.patchCharacter(c.id, fresh => (landed = applyLeafChanges(fresh, changes)).length > 0 ? fresh : null);
+                    if (saved) result.charactersUpdated++;
+                    refundUnlanded(landed);
+                });
+                await yieldMain();
+            }
         }
 
         // ── 3) songs 封面 ─────────────────────────────────────────

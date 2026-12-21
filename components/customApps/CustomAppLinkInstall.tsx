@@ -2,7 +2,7 @@
 // 带着 ?install-app= 打开网页时也是这个弹窗，预先填好指纹、直接开始，之后的路完全一样。
 // 撤销原因是审核人写的文字，经网络来，只当纯文本显示。
 import React, { useEffect, useRef, useState } from 'react';
-import Modal from '../os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage, parseCustomAppInstallInput } from '../../utils/customApps/installLink';
 import { trackCustomAppLinkInstall, type CustomAppLinkEntry } from '../../utils/customAppAnalytics';
@@ -74,16 +74,15 @@ const CustomAppLinkInstall: React.FC<Props> = ({ entry, fingerprint, onClose, on
       isOpen
       title="用链接安装"
       onClose={close}
-      footer={<>
-        <button onClick={close} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform">取消</button>
+      footer={
         <button
           onClick={() => void start(text)}
           disabled={busy || !text.trim()}
-          className="flex-1 py-3 rounded-2xl bg-primary text-sm font-bold text-white active:scale-[0.98] transition-transform disabled:opacity-40"
+          className={MODAL_PRIMARY_BUTTON_CLASS}
         >
           {busy ? '正在下载…' : '下一步'}
         </button>
-      </>}
+      }
     >
       <input
         value={text}

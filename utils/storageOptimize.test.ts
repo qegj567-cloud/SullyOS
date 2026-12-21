@@ -974,6 +974,52 @@ describe('优化资源存储（一次性批量迁移）', () => {
         expect(r.failed).toBe(0);
     });
 
+    it('转换角色图片期间别处写进角色的东西不被覆盖，期间被换掉的图不被改回令牌', async () => {
+        // 回归守卫：这一行开头读的角色在等图片转换时可能被别处写过（新记忆、改名、换头像）。
+        // 写回只能动「库里还是原图」的字段，不能拿开头那份整份存回去。
+        await DB.saveCharacter({ id: 'c1', name: '角色', avatar: TINY_PNG, videoCallBackground: TINY_JPEG, memories: [] } as any);
+        const realPut = blobStore.put.bind(blobStore);
+        vi.spyOn(blobStore, 'put').mockImplementationOnce(async (...args: Parameters<typeof blobStore.put>) => {
+            const fresh = (await DB.getAllCharacters()).find(x => x.id === 'c1')!;
+            await DB.saveCharacter({ ...fresh, name: '期间改的名字', avatar: '🐶', memories: [{ id: 'm-new', date: '2026-12-18', summary: '期间写入的记忆', mood: 'happy' }] } as any);
+            return realPut(...args);
+        });
+
+        const r = await optimizeResourceStorage();
+
+        const c = (await DB.getAllCharacters()).find(x => x.id === 'c1') as any;
+        expect(c.name).toBe('期间改的名字');
+        expect(c.memories.map((m: any) => m.id)).toEqual(['m-new']);
+        expect(c.avatar).toBe('🐶');
+        expect(isBlobRef(c.videoCallBackground)).toBe(true);
+        expect(r.charactersUpdated).toBe(1);
+        // 被换掉的头像没落库：不算转换、不算省下，它那份新 Blob 也不算新建
+        expect(r.converted).toBe(1);
+        expect(r.uniqueBlobs).toBe(1);
+        expect(r.bytesBefore).toBe(TINY_JPEG.length);
+        expect(r.bytesAfter).toBe(dataUrlToBlob(TINY_JPEG).size);
+        expect(r.failed).toBe(0);
+    });
+
+    it('转换角色图片期间角色被删：一处都没落，不复活角色，也不报转换和省下的量', async () => {
+        await DB.saveCharacter({ id: 'c1', name: '角色', avatar: TINY_PNG, videoCallBackground: TINY_JPEG } as any);
+        const realPut = blobStore.put.bind(blobStore);
+        vi.spyOn(blobStore, 'put').mockImplementationOnce(async (...args: Parameters<typeof blobStore.put>) => {
+            await DB.deleteCharacter('c1');
+            return realPut(...args);
+        });
+
+        const r = await optimizeResourceStorage();
+
+        expect((await DB.getAllCharacters()).find(x => x.id === 'c1')).toBeUndefined();
+        expect(r.charactersUpdated).toBe(0);
+        expect(r.converted).toBe(0);
+        expect(r.uniqueBlobs).toBe(0);
+        expect(r.bytesBefore).toBe(0);
+        expect(r.bytesAfter).toBe(0);
+        expect(r.failed).toBe(0);
+    });
+
     it('角色头像与小屋图一趟遍历里一起转，互不影响', async () => {
         await DB.saveCharacter({
             id: 'c1', name: '角色', avatar: TINY_PNG,
@@ -1856,14 +1902,14 @@ describe('头像上传：新存进去的就是令牌', () => {
 
     it('角色头像（角色资料页）', () => {
         const body = handlerBody(readSrc('../apps/Character.tsx'), 'const handleFileChange');
-        expect(body).toMatch(/handleChange\('avatar', await migrateDataUrlToRef\(/);
-        expect(body).not.toMatch(/handleChange\('avatar', processedBase64\)/);
+        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(processedBase64\)/);
+        expect(body).toMatch(/updateCharacter\(editingId, \{ avatar \}\)/);
     });
 
     it('我的整体头像（个人档案）', () => {
         const body = handlerBody(readSrc('../apps/UserApp.tsx'), 'const handleAvatarChange');
-        expect(body).toMatch(/avatar: await migrateDataUrlToRef\(/);
-        expect(body).not.toMatch(/updateUserProfile\(\{ avatar: base64 \}\)/);
+        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(base64\)/);
+        expect(body).toMatch(/updateUserProfile\(\{ avatar \}\)/);
     });
 
     it('群头像（群聊设置）', () => {

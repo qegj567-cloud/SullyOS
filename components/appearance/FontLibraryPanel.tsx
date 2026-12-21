@@ -113,7 +113,7 @@ const FontLibraryPanel: React.FC<{
     return (
         <div className="mt-3">
             {currentMissing && (
-                <p className="text-[11px] text-amber-600 bg-amber-50 rounded-lg px-3 py-2 mb-2">
+                <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-2">
                     当前外观字体的文件不在本机（比如只恢复了纯文字备份），现在用的是默认字体。重新上传，或者导入带媒体的备份就能恢复。
                 </p>
             )}
@@ -121,9 +121,9 @@ const FontLibraryPanel: React.FC<{
                 <>
                     <div className="flex items-baseline justify-between text-xs text-slate-500 mb-1.5 px-1">
                         <span>已导入的字体</span>
-                        <span className="tabular-nums text-slate-400">{fonts.length} 个{totalBytes ? ` · ${formatBytes(totalBytes)}` : ''}</span>
+                        <span className="tabular-nums text-slate-500">{fonts.length} 个{totalBytes ? ` · ${formatBytes(totalBytes)}` : ''}</span>
                     </div>
-                    <ul className="divide-y divide-slate-100 rounded-xl bg-slate-50 border border-slate-100">
+                    <ul className="divide-y divide-slate-100 border-t border-slate-100">
                         {fonts.map(font => {
                             const usage = usageOf(font.id);
                             const tags = [
@@ -133,20 +133,20 @@ const FontLibraryPanel: React.FC<{
                             ].filter(Boolean);
                             const busy = busyId === font.id;
                             return (
-                                <li key={font.id} className="flex items-center gap-2 px-3 py-2">
+                                <li key={font.id} className="flex items-center gap-2 px-1 py-2">
                                     <div className="min-w-0 flex-1">
                                         <div className="text-xs font-medium text-slate-700 truncate">{font.name}</div>
-                                        <div className="text-[10px] text-slate-400 truncate">{[formatBytes(font.bytes), ...tags].filter(Boolean).join(' · ')}</div>
+                                        <div className="text-[11px] text-slate-500 truncate">{[formatBytes(font.bytes), ...tags].filter(Boolean).join(' · ')}</div>
                                     </div>
                                     {usage.appearance ? (
-                                        <span className="flex items-center gap-1 text-[11px] text-primary font-bold px-2"><Check size={12} weight="bold" />使用中</span>
+                                        <span className="flex items-center gap-1 text-[11px] text-primary-text font-bold px-2"><Check size={12} weight="bold" />使用中</span>
                                     ) : (
                                         <button type="button" disabled={busyId !== null} onClick={() => void handleUse(font)}
-                                            className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1 disabled:opacity-50">使用</button>
+                                            className="text-xs font-bold text-slate-600 bg-slate-100 rounded-lg px-2.5 py-1 disabled:opacity-50">使用</button>
                                     )}
                                     <button type="button" disabled={busyId !== null} onClick={() => void handleDelete(font)} aria-label={`删除字体 ${font.name}`}
-                                        className="p-1.5 text-red-400 rounded-lg hover:bg-red-50 disabled:opacity-50">
-                                        {busy ? <span className="text-[10px]">…</span> : <Trash size={14} />}
+                                        className="p-1.5 text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-50">
+                                        {busy ? <span className="text-[11px]">…</span> : <Trash size={14} />}
                                     </button>
                                 </li>
                             );

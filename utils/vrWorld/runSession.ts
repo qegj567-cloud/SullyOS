@@ -281,8 +281,12 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
     const { char, characters, apiConfig, userProfile, groups, realtimeConfig, memoryPalaceConfig, updateUserProfile, forcedRoom, forcedSARActivity, forcedLetterId, manual } = deps;
     if (!char.vrState?.enabled) return { ok: false, reason: 'not-enabled' };
     if (!manual && !allowsAutomaticVR(char.vrState)) return { ok: false, reason: 'manual-only' };
-    const updateCharacter = (id: string, patch: Partial<CharacterProfile>) =>
-        deps.updateCharacter(id, current => withLatestVRParticipation(current, patch));
+    // 这里写的是角色在彼方的足迹（所在房间、书签、乐评）。内存里已经更新，下次保存角色会整份带上；
+    // 写库失败不该中断这一趟、也不弹提示或点亮报错胶囊，只记 warn。
+    const updateCharacter = async (id: string, patch: Partial<CharacterProfile>) => {
+        try { await deps.updateCharacter(id, current => withLatestVRParticipation(current, patch)); }
+        catch (error) { console.warn('[VRWorld] 角色足迹保存失败，下次保存角色时补上', error); }
+    };
 
     if (running.has(char.id)) return { ok: false, reason: 'busy' };
 

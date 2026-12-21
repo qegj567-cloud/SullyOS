@@ -152,7 +152,7 @@
 .chat-profile-editor details { border-radius: 8px; box-shadow: none; background: #ffffffa8; }
 .chat-profile-editor textarea { border-radius: 7px; border: 1px solid var(--line); box-shadow: none; padding: 12px; background: #ffffffba; }
 .chat-profile-editor input, .chat-profile-editor select { max-width: 100%; min-width: 0; }
-.chat-profile-editor .text-slate-400 { color: var(--muted); }
+.chat-profile-editor :is(.text-slate-400,.text-slate-500) { color: var(--muted); }
 .chat-profile-editor :is(select,.bg-white.rounded-2xl) { border-radius: 7px; border: 1px solid var(--line); box-shadow: none; }
 .chat-profile-editor :is(input,select,textarea):focus-visible { outline: 2px solid #91774b; outline-offset: 1px; box-shadow: none; }
 .chat-profile-editor summary { padding: 13px 10px; }

@@ -469,6 +469,14 @@ describe('custom-app maker (App 制作)', () => {
     expect(() => installableToCustomAppPackage(artifact)).toThrow('as');
   });
 
+  it('app.js with a syntax error or markdown code fence is rejected before reaching the installer', () => {
+    const [broken] = parseInstallableArtifactBlocks(
+      block(JSON.stringify(CUSTOM_APP_SAMPLE.manifest), 'function boot() {\n  const x = ;\n}'),
+    ).artifacts;
+    expect(validateInstallableArtifact(broken)[0]).toMatch(/app\.js 第 2 行.*语法错误/);
+    expect(() => installableToCustomAppPackage(broken)).toThrow(/app\.js 第 2 行/);
+  });
+
   it('carries the previous version into the next turn through the attachment text', () => {
     const [artifact] = parseInstallableArtifactBlocks(prompt).artifacts;
     const { attachment } = materializeInstallableArtifact(artifact);

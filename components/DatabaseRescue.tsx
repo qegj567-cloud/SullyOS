@@ -4,7 +4,7 @@ import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
-import Modal from './os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from './os/Modal';
 
 // 只有数据库故障页使用默认的全空间抢救。设置页沿用这一次本地导出的范围和密钥选择。
 interface RescueProps {
@@ -77,7 +77,7 @@ export default function DatabaseRescue({ settings }: RescueProps) {
   const close = () => { if (!busy) settings?.onClose(); };
   useLocalBackHandler(() => { close(); return true; }, 35, !!settings);
 
-  const primaryButton = settings ? 'flex-1 rounded-xl bg-primary text-white py-3 font-bold disabled:opacity-50' : undefined;
+  const primaryButton = settings ? MODAL_PRIMARY_BUTTON_CLASS : undefined;
   const action = rescueResult ? (
     <button type="button" onClick={handleSaveRescueFile} disabled={busy}
       className={primaryButton ?? 'database-guard-primary'}>
@@ -98,13 +98,7 @@ export default function DatabaseRescue({ settings }: RescueProps) {
 
   if (settings) {
     const { scope, includeApiKeys } = settings.options;
-    return <Modal isOpen title={rescueResult || rescuing ? '本地抢救备份' : '部分本地数据读取失败'} onClose={close} footer={
-      <div className="flex gap-2 w-full text-sm">
-        <button type="button" className="rounded-xl bg-slate-100 text-slate-600 px-4 py-3 font-bold disabled:opacity-50"
-          onClick={close} disabled={busy}>关闭</button>
-        {action}
-      </div>
-    }>
+    return <Modal isOpen title={rescueResult || rescuing ? '本地抢救备份' : '部分本地数据读取失败'} onClose={close} footer={action}>
       <div className="space-y-3 text-sm leading-relaxed text-slate-700 break-words">
         {!rescueResult && !rescuing && <p>本次备份未完成。{IS_IOS_PACKAGE
           ? '请彻底关闭 App 后重新打开再试。'

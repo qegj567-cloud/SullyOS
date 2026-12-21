@@ -15,7 +15,7 @@ vi.mock('./userSpaces', () => ({ SESSION_SPACE_ID: 'default', isUserSpaceDeletin
 let root: Root, host: HTMLDivElement;
 const buttons = () => Array.from(document.querySelectorAll('button'));
 const button = (text: string) => buttons().find(b => b.textContent === text)!;
-const group = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="全选${name}"]`)!;
+const group = (name: string) => document.querySelector<HTMLButtonElement>(`[role="checkbox"][aria-label="全选${name}"]`)!;
 beforeEach(async () => {
     fixture.load.mockImplementation(async (id, table) => table === 'character_groups' ? [{ id: 'g', name: '朋友', order: 1 }] : id === 'u_a' ? [{ id: 'a', name: '甲', groupId: 'g' }, { id: 'b', name: '乙', groupId: 'g' }, { id: 'c', name: '丙', groupId: 'deleted-group' }] : []);
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -28,7 +28,7 @@ it('offers an explicit copy-only retry for missing recordings and leaves other r
     fixture.inherit.mockRejectedValueOnce(new MissingCompanionRecordingsError('甲：开场预设「雨天」'));
     await act(async () => button('继承 2 位').click());
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('雨天');
-    const remove = Array.from(host.querySelectorAll('label')).find(label => label.textContent?.includes('同时删除'))!.querySelector('input')!;
+    const remove = Array.from(host.querySelectorAll('label')).find(label => label.textContent?.includes('同时删除'))!.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
     act(() => remove.click());
     expect(button('仅跳过缺失录音并载入')).toBeUndefined();
     act(() => remove.click());
@@ -41,9 +41,9 @@ it('offers an explicit copy-only retry for missing recordings and leaves other r
 it('selects whole groups, includes orphaned groups as ungrouped, and preserves independent choices', () => {
     act(() => group('朋友').click()); expect(button('继承 2 位').disabled).toBe(false);
     act(() => group('未分组').click()); expect(button('继承 3 位').disabled).toBe(false);
-    act(() => group('朋友').click()); expect(button('继承 1 位').disabled).toBe(false); expect(group('未分组').checked).toBe(true);
-    const all = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(all.indeterminate).toBe(true); act(() => all.click()); expect(button('继承 3 位').disabled).toBe(false);
+    act(() => group('朋友').click()); expect(button('继承 1 位').disabled).toBe(false); expect(group('未分组').getAttribute('aria-checked')).toBe('true');
+    const all = document.querySelector<HTMLButtonElement>('[role="checkbox"]')!;
+    expect(all.getAttribute('aria-checked')).toBe('mixed'); act(() => all.click()); expect(button('继承 3 位').disabled).toBe(false);
 });
 it('clears selection immediately when changing source, and ignores a late previous source response', async () => {
     act(() => group('朋友').click());

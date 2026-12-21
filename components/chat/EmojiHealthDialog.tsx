@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Emoji } from '../../types';
 import { scanEmojiLibrary, type EmojiScan } from '../../utils/emojiHealth';
-import Modal from '../os/Modal';
+import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 
 type Props = {
     emojis: Emoji[];
@@ -45,12 +45,11 @@ export default function EmojiHealthDialog({ emojis, onClose, onRemove, onRefresh
         finally { setRemoving(false); }
     };
     const close = () => { if (!removing) onClose(); };
-    const secondary = 'flex-1 rounded-2xl bg-slate-100 py-3 text-sm font-medium text-slate-600';
-    const footer = <>
-        <button className={secondary} disabled={removing} onClick={confirming ? () => setConfirming(false) : close}>{confirming ? '返回' : report ? '完成' : '停止排查'}</button>
-        {problemCount > 0 && <button className="flex-1 rounded-2xl bg-red-50 py-3 text-sm font-semibold text-red-600 disabled:opacity-50" disabled={removing}
+    const footer = confirming || problemCount > 0 ? <>
+        {confirming && <button className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1`} disabled={removing} onClick={() => setConfirming(false)}>返回</button>}
+        {problemCount > 0 && <button className={`${MODAL_DANGER_BUTTON_CLASS} flex-1`} disabled={removing}
             onClick={confirming ? remove : () => setConfirming(true)}>{removing ? '正在复查并清除…' : confirming ? `确认清除 ${problemCount} 张` : `一键清理（${problemCount} 张）`}</button>}
-    </>;
+    </> : undefined;
     return createPortal(<Modal isOpen title="刷新与排查表情包" onClose={close} footer={footer}>
         <div className="space-y-3 text-sm leading-relaxed text-slate-600">
             <p>检查当前用户的全部分类，含其他角色的专属分类。</p>

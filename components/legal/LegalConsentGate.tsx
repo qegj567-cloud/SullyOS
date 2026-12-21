@@ -49,7 +49,7 @@ const LegalConsentGate: React.FC<{ needed: boolean; children: React.ReactNode }>
                         type="button"
                         disabled={!checked}
                         onClick={() => { acceptLegalConsent(); setPending(false); }}
-                        className="mt-5 w-full rounded-2xl bg-primary py-3.5 text-sm font-bold text-white transition active:scale-[.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+                        className="mt-5 w-full rounded-2xl bg-primary-fill py-3.5 text-sm font-bold text-on-primary transition active:scale-[.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:active:scale-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
                     >
                         同意并继续
                     </button>

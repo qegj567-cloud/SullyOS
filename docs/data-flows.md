@@ -23,7 +23,7 @@
 | `beauty-library.friedsully.com` | 官方 | 公开装扮库 | 打开装扮库 | 不带用户数据 | 静态文件 | 保留 |
 | `bifang.friedsully.com` | 官方 | 彼方漂流信、诗集 | 用户点；进彼方时自动查回信 | 本机设备 id、笔名、信件正文、IP 哈希 | D1，无期限 | 不带 |
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
-| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转 | 用户主动开启 | 经过的全部明文，含 API Key 和后端密钥 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包） |
+| `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转；点单、小红书、网易云、搜索与笔记发往主代理的请求 | 用户主动开启，每类一个开关 | 经过的全部明文，含 API Key、后端密钥、点单 token、平台 Cookie、搜索词和笔记内容 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包）；小红书、网易云两类不带 |
 | `apns-relay.friedsully.com` | 官方 | iOS 包的系统通知转交 APNs | 用户在 iOS 包里开了系统推送，用户自己的 Worker 发推送时 | 设备令牌、加密后的通知（角色名与正文）、发送时间 | 不落库、不写日志；限流计数在 Cloudflare 边缘短暂保存 | 只有 iOS 包用 |
 | `report.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 举报，转进维护者的 Discord 私密频道 | 用户拒绝一次写入后点「举报」，或在应用管理里点「举报」，再点发送 | App 的标识、名字、版本、来源、代码指纹；被拒写入的入口、目标、身份、触发方式；用户填的原因；应用版本。勾选了才带：被拒的内容原文、App 的安装包（`app.js` 和 `manifest.json`） | Worker 不落库、不写日志；限速计数在 Cloudflare 边缘短暂保存；举报内容留在 Discord | 保留，转发点放行 iOS 包的来源 |
 | `app-review.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 的审核名单、浏览页的目录、图标和截图、过审包的下载 | 打开应用管理、进安装页、打开某个自定义 App 时拉名单；打开「浏览 App」时拉目录和图标，点进详情时取截图；用户用链接或浏览页安装时下载那一个包 | 拉名单、目录不带任何参数；取图标、下载包时地址里是那个包的指纹 | 不写日志；库里只有过审的包、图标、审核登记和作者的展示同意，没有使用者的记录 | 保留 |
@@ -150,12 +150,13 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 
 运营方自费的 VPS（`docs/amsg2-relay.md:20`、`:30`），服务端代码 `infra/amsg-relay/relay.py`，配置 `infra/amsg-relay/Caddyfile`。客户端写死在 `utils/amsgRelay.ts:10`。
 
-触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/ActiveMsgGlobalSettingsModal.tsx:2783-2806`）。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
+触发：三个条件同时满足才走中转：官方渠道、用户打开开关、令牌格式合法（`utils/amsgRelay.ts:52-63`）。令牌由 Discord 机器人发放（`relay.py:520-529`）。第一次打开前有倒数 5 秒的确认窗，写明中转看得到经过的全部内容（`components/settings/RelaySettings.tsx` 的 `RelayConsentDialog`）；以前只为主动消息开过中转的人，打开其他功能前也要先确认。服务端按 Origin 只放行官方来源（`relay.py:46-47`、`:437-439`）。
 
 经过的流量：
 
 - 浏览器发给用户主动消息 Worker 的全部请求，按路径白名单放行（`relay.py:36`），包括取解密钥匙的 `/get-user-key`、角色快照、模型凭据、即时对话、推送订阅。
 - 一键部署：`/_cf-api` 转到 Cloudflare API（`relay.py:53-55`、`:372-427`），请求头里有用户的 CF Token，上传的 Worker 里有主密钥、VAPID 私钥、服务端令牌；`/_deploy/<文件>` 转到 GitHub raw，代码包在内存缓存 2 分钟（`:56-62`、`:340-370`）。
+- 其他联网功能：`/_proxy/<路径>` 转到官方主代理 `proxy.friedsully.com`，四类各有开关、默认关（`utils/proxyRelay.ts`、`relay.py` 的 `PROXY_PATH_ALLOWLIST`）：点单 `/mcp/mcd`、`/mcp/luckin`，小红书 `/api/*`，网易云 `/netease/*`，搜索与笔记 `/search`、`/news`、`/expand-url`、`/fetch-webpage`、`/notion/*`、`/feishu/*`。带的内容和直接发给主代理时一样（见「主代理」的路由表），之后仍由主代理转给各服务商。中转走不通时客户端改回直连主代理。
 - 推送不经过中转。
 
 能看到什么：Caddy 在中转机上解开 TLS 再交给本机服务（`infra/amsg-relay/Caddyfile:16-41`），所以中转在内存里能拿到明文的路径、请求头（含服务端令牌、用户 id、UA）和请求体、响应体。主动消息的加密钥匙由 Worker 下发（见「用户自己部署的后端」一节），经过中转的 `/get-user-key` 响应里就有这把钥匙。令牌能对应到 Discord 账号。Caddy 和中转服务都去掉了 IP 相关的头（`Caddyfile:33-38`、`relay.py:82-87`），UA、Origin、Referer、Accept-Language 原样转给用户的 Worker（`relay.py:466`、`:472-473`）。
@@ -168,6 +169,7 @@ D1 表（`index.ts:104-143`，`worker/bifang/schema.sql`）：`po_letters`（设
 |---|---|---|
 | `tokens` | Discord 用户 id、令牌的 SHA-256、领取日、最后使用日、最后核对日 | 30 天不用即删 |
 | `usage` | Discord 用户 id、日期、上下行字节数、请求次数 | 90 天 |
+| `proxy_usage` | 同 `usage`，记其他联网功能的合计，不分是哪个功能 | 90 天 |
 | `banned` | Discord 用户 id | 无期限 |
 
 不存路径、Worker 域名、IP 和具体时刻。清理每小时跑一次（`relay.py:72-73`、`:289-293`、`:639-645`），每天用 Discord 接口复查成员身份（`:295-316`）。
@@ -219,10 +221,12 @@ iOS 包：保留。重新签名的包来源相同，转发点分不出来，靠�
 
 作者和审核人这一侧（都发生在官方 Discord 社区里，经审核机器人；机器人由主动消息中转那台服务器运行，见 [`amsg2-relay.md`](./amsg2-relay.md) 的「自定义 App 审核」）：
 
-- 作者用 `/应用送审` 交一个包，可附最多 4 张截图；之后可以用 `/应用截图` 单独换截图。机器人把附件地址发给审核 Worker 验包验图，再把包和截图传到只有审核人能看的私密频道。中转的数据库记一张送审表：审核消息 ID、作者的 Discord ID、送审日期、App 名字和版本（换截图的另记 App 标识）、处理结果；处理过的保留 90 天。
+- 作者用 `/应用送审` 交一个包，可附最多 4 张截图；之后可以用 `/应用截图` 单独换截图。机器人把附件地址发给审核 Worker 验包验图，再把包和截图传到只有审核人能看的私密频道。送审时可以写一段更新内容（最多 500 字），写进审核消息，作者发布到论坛时也接在帖子后面。中转的数据库记一张送审表：审核消息 ID、作者的 Discord ID、送审日期、App 名字、版本、App 标识、指纹和更新内容（换截图、改简介的另记 App 标识，改简介的新简介记在更新内容那一栏）、处理结果；处理过的保留 90 天。
 - 审核通过时，审核 Worker 存下这个包（R2）和一行登记（D1）：指纹、App 标识、名字、版本、作者署名、简介、代码指纹、包的大小、作者和审核人的 Discord ID、通过时间，作者发布到论坛后再加帖子地址。撤销时删掉存着的包，登记留着，加上撤销原因、撤销人和时间。登记不设期限：名单要一直对得上已经装出去的包。
 - 通过时把包里的图标另存一份（R2），撤销时和包一起删。
 - 截图在审核人点「通过」后才存：图片按内容哈希存 R2，D1 里按「App 标识 + 作者的 Discord ID」记哪几张、什么格式、多大、什么时候换的。换下来没人再用的图删掉；按作者撤销时此人的截图一起删。
+- 作者在自己 App 的论坛帖子里用 `/应用简介` 改简介时，新简介先记在中转的送审表上，审核人点「通过」后审核 Worker 按「App 标识 + 作者的 Discord ID」记一行简介和修改时间；这个作者再有新版本通过时删掉。
+- 作者用 `/应用删除` 删除自己的 App 时，这个 App 名下的版本记成撤销（原因「作者已删除此应用」，撤销人记作者本人），截图、同意展示和改过的简介删掉，存着的包和图标删掉，登记行留着。
 - 作者在私聊里点「同意在应用内展示」或用 `/应用展示` 时，审核 Worker 记一行「App 标识 + 作者的 Discord ID + 同意时间」，撤回就删掉这一行。有这一行，这个作者最新过审的版本才进公开的目录。
 - 审核结果由机器人私聊作者。撤销原因会出现在公开的名单里，装了这个版本的人打开时能看到。审核人按作者撤销时，此人名下所有过审的版本一起撤销，包、图标和截图一起删。
 
@@ -335,7 +339,7 @@ iOS 包：保留，包括一键部署。WKWebView 没有 Web Push，推送走 AP
 | 同行视频 API | 摄像头片段理解 | 向配置的服务商发送无声 MP4 和观察提示，Key 放在请求头。安卓 MiniMax 必要时在 App 私有缓存里将 WebM 转成 MP4；转换插件只处理片段，不接收 Key 或地址。 | `utils/companion/vision.ts`，`utils/companion/androidVideo.ts` |
 | Supabase | 远程向量库 | 记忆向量与 id、anon key | `utils/memoryPalace/supabaseVector.ts:20-32` |
 | WebDAV、GitHub | 云备份 | 整份备份（含主动消息后端连接）、凭据 | `utils/webdavClient.ts`，`utils/githubClient.ts` |
-| 本机程序（`localhost:6677`、`localhost:3001`、QQ 桥） | 外置大脑、工具箱、QQ 桥 | QQ 桥会把聊天内容发给本机 NapCat | `utils/brainAgent.ts:38`，`utils/toolbox.ts:3`，`apps/QQBridge.tsx:60` |
+| 本机程序（QQ 桥，默认 `ws://127.0.0.1:3001`） | QQ 桥 | 把聊天内容发给本机 NapCat | `apps/QQBridge.tsx:62` |
 | 假模型 | 调试 | 完整提示词；配了口令时在内存留最近 20 条请求体 | `utils/fakeLlmSwitch.ts`，`worker/fake-llm/src/index.ts:34-57` |
 
 模型请求由浏览器直连用户填的地址，没有经官方后端的路径（`utils/anthropicApi.ts:222`）。安卓包的非流式请求走系统网络栈直连（`utils/androidModelHttp.ts:6-40`）。Embedding 输入框默认预填 `api.siliconflow.cn`（`apps/MemoryPalaceApp.tsx:1013`）。

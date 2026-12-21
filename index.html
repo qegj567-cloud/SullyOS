@@ -28,7 +28,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/jellyfish-180.png?v=38b1adde1d" />
 
     <script src="%BASE_URL%vendor/tailwind-3.4.17.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&family=Nunito:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;500;600;700&family=Shippori+Mincho:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Ma+Shan+Zheng&family=Long+Cang&family=ZCOOL+KuaiLe&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'">
     <script>
       // 紫罗兰 / 靛蓝 / 紫色三套写死的配色，每一档先读 --sully-system-tint-*，没有就用原色。
       // canary 里系统界面容器（.sully-system-ui）设了这些变量，整片换成版本主题金色；别处不受影响。
@@ -50,6 +50,10 @@
               primary: 'hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness))', 
               'primary-focus': 'hsl(var(--primary-hue), var(--primary-sat), calc(var(--primary-lightness) - 10%))',
               'primary-light': 'hsl(var(--primary-hue), var(--primary-sat), 92%)',
+              'primary-fill': 'var(--primary-fill)',
+              'primary-fill-focus': 'var(--primary-fill-focus)',
+              'on-primary': 'var(--on-primary)',
+              'primary-text': 'var(--primary-text)',
               surface: 'rgba(255, 255, 255, 0.75)',
               'surface-glass': 'rgba(255, 255, 255, 0.35)',
             },
@@ -132,9 +136,14 @@
     </script>
     <style>
       :root {
-        --primary-hue: 245; 
-        --primary-sat: 25%;
-        --primary-lightness: 65%;
+        /* 首屏默认 = 纸感默认色（DEFAULT_PAPER_APPEARANCE），下面四个须与 deriveAccentTokens(88, 14, 46) 的结果一致。 */
+        --primary-hue: 88;
+        --primary-sat: 14%;
+        --primary-lightness: 46%;
+        --primary-fill: #6c7a5c;
+        --primary-fill-focus: #58634b;
+        --on-primary: #ffffff;
+        --primary-text: #626e53;
         /* 安全区单一来源：原生 env 与 JS 探测值 --standalone-safe-area-*（见 utils/iosStandalone.ts）取大，
            iOS 全屏 PWA 下原生 env 偶发返回 0 时由探测值兜底。新增 App 一律引用这三个变量。 */
         --safe-top: max(env(safe-area-inset-top, 0px), var(--standalone-safe-area-top, 0px));
@@ -144,7 +153,7 @@
         --chrome-top: calc(var(--safe-top) + 1.5rem + var(--sully-top-banners, 0px));
         --app-height: 100lvh;
         --keyboard-inset: 0px;
-        --app-font: 'Quicksand', sans-serif;
+        --app-font: 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
       }
       /* canary 金黄主题：系统界面里的紫色系换成金色（500 往上压白字，取深一些的蜂蜜金）。 */
       html[data-release-channel='canary'] .sully-system-ui {

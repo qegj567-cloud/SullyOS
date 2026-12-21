@@ -32,7 +32,7 @@ import CustomAppIcon from './CustomAppIcon';
 
 const button = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform disabled:opacity-40';
 const secondary = `${button} bg-slate-100 text-slate-600`;
-const primary = `${button} bg-primary text-white`;
+const primary = `${button} bg-primary-fill text-on-primary`;
 const smallButton = 'rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 active:scale-95 transition-transform';
 
 interface Loaded {

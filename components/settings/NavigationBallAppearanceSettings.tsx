@@ -131,8 +131,8 @@ export default function NavigationBallAppearanceSettings() {
         if (file) void changeImage('传图', file);
         else trackBallAppearance('传图', '取消');
       }} />
-    <p className="mt-2 text-[11px] leading-relaxed text-slate-500">图片会居中裁成方形。样式仅保存在这台设备的当前用户下。</p>
-    {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}
+    <p className="mt-2 text-xs leading-relaxed text-slate-500">图片会居中裁成方形。样式仅保存在这台设备的当前用户下。</p>
+    {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
     {confirmDialog}
   </div>;
 }

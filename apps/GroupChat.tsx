@@ -7,7 +7,9 @@ import { resolveDialogueApi } from '../utils/characterApi';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import BlobRefStyle from '../components/chat/BlobRefStyle';
-import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
+import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
+import { setSessionEntry, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -19,7 +21,7 @@ import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import { safeResponseJson } from '../utils/safeApi';
 import { createOutputLimitError, describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
 import { ContextBuilder } from '../utils/context';
@@ -115,6 +117,8 @@ import {
     createMemberStatusBoard,
     mapCallbackOps,
     roundFailureTone,
+    describeRoundError,
+    joinRoundNotices,
     timelineToActions,
     type MemberDraft,
     type TimelineLine,
@@ -133,9 +137,9 @@ import {
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
+import { beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from '../utils/groupChat/roundRegistry';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
-// 群聊输入区/表情面板已改用共享 ChatInputArea（其表情网格自带 useIncrementalReveal 增量渲染），
-// master 上给旧内联表情抽屉加的增量渲染随旧抽屉一并退役。
+// 群聊输入区/表情面板使用共享 ChatInputArea。
 import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintBrush, Code, Question, DiceFive, BookOpenText } from '@phosphor-icons/react';
 import '../components/chat/ChatDecorationPanel.css';
 import ChatHeaderShell from '../components/chat/ChatHeaderShell';
@@ -148,6 +152,8 @@ import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
 import Switch from '../components/os/Switch';
+import SegmentedControl from '../components/os/SegmentedControl';
+import OverflowRow from '../components/os/OverflowRow';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
 import { useChatDraft } from '../hooks/useChatDraft';
 import TokenImg from '../components/os/TokenImg';
@@ -194,6 +200,13 @@ const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPre
     && a.bubbles.length === b.bubbles.length
     && a.bubbles.every((bubble, i) => bubble.charId === b.bubbles[i].charId && bubble.text === b.bubbles[i].text);
 
+// 一轮群聊回复的占位和停止句柄按群存在模块里，和私聊的 chatReplyLock 同一套：
+// 离开群聊页再回来，后台那一轮还在跑，不能再开一轮，停止键也要停得掉；切到别的群不受影响。
+// 停止句柄和落库通知在 utils/groupChat/roundRegistry.ts。
+const groupReplyKey = (groupId: string) => `group:${groupId}`;
+// 用户此刻正看着的群（群聊页卸载或在群列表时为空）。一轮的结局提示弹在别处时要带上群名。
+let viewingGroupId: string | undefined;
+
 // --- Main Component ---
 
 const GroupChat: React.FC = () => {
@@ -224,8 +237,11 @@ const GroupChat: React.FC = () => {
     const setInput = draft.set;
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
-    const [isTyping, setIsTyping] = useState(false);
-    const [mcpStatus, setMcpStatus] = useState('');
+    // 「成员正在输入」、进度文字和流式预览都只属于发起那一轮的群，切到别的群不显示（见 groupReplyKey）。
+    const isTyping = useSyncExternalStore(subscribeChatReplies, () => !!activeGroup && isChatReplyActive(groupReplyKey(activeGroup.id)), () => false);
+    const [mcpStatuses, setMcpStatuses] = useState<SessionKeyedState<string>>({});
+    const mcpStatus = (activeGroup && mcpStatuses[activeGroup.id]) || '';
+    const setGroupMcpStatus = (groupId: string, text: string) => setMcpStatuses(all => setSessionEntry(all, groupId, text || null));
     /** 群公共话题盒整理状态——非空时显示顶部胶囊状态条 */
     const [groupPalaceStatus, setGroupPalaceStatus] = useState<string>('');
 
@@ -251,9 +267,12 @@ const GroupChat: React.FC = () => {
         }
     }, [userProfile, groups, realtimeConfig]);
 
-    // Token 统计 — 对齐私聊 ChatHeader 的 token badge
-    const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
-    const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
+    // Token 统计 — 对齐私聊 ChatHeader 的 token badge。按群各存一份，和流式预览一样只在发起那一轮的群里显示。
+    const [tokenUsages, setTokenUsages] = useState<SessionKeyedState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string }>>({});
+    const tokenBreakdown = (activeGroup && tokenUsages[activeGroup.id]) || null;
+    const lastTokenUsage = tokenBreakdown?.total ?? null;
+    const setGroupTokenUsage = (groupId: string, usage: { prompt: number; completion: number; total: number; msgCount: number; pass: string }) =>
+        setTokenUsages(all => setSessionEntry(all, groupId, usage));
     
     // UI State — 面板状态对齐私聊 ChatInputArea 的 showPanel 约定
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars'>('none');
@@ -329,17 +348,20 @@ const GroupChat: React.FC = () => {
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const groupAvatarInputRef = useRef<HTMLInputElement>(null);
-    // 生成中的取消句柄：非空 = 正在生成，再点触发按钮 = 停止
-    const abortRef = useRef<AbortController | null>(null);
-    const [streamPreview, setStreamPreview] = useState<GroupStreamPreview | null>(null);
+    // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
+    const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
+    const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
+    const setGroupStreamPreview = (groupId: string, update: GroupStreamPreview | null | ((prev: GroupStreamPreview | null) => GroupStreamPreview | null)) =>
+        setStreamPreviews(all => setSessionEntry(all, groupId, typeof update === 'function' ? update(all[groupId] ?? null) : update));
     const topicArchiveLockRef = useRef(false);
     // 白框提示音回合计时（对齐私聊 Chat.tsx 的 soundSyncRef 方案）
     const SOUND_ROUND_GAP_MS = 3000;
     const soundSyncRef = useRef<{ groupId: string | null; maxId: number | null; lastAt: number | null }>({ groupId: null, maxId: null, lastAt: null });
 
-    // Initial Load
+    // 进群就读库：从群列表点回同一个群拿到的是同一个对象，只盯 activeGroup 的话不会重读，
+    // 期间后台那一轮落的消息就看不到。
     useEffect(() => {
-        if (activeGroup) {
+        if (activeGroup && view === 'chat') {
             const focusId = pendingFocusRef.current;
             pendingFocusRef.current = null;
             setVisibleCount(MESSAGE_PAGE_SIZE);
@@ -357,7 +379,7 @@ const GroupChat: React.FC = () => {
                 setCategories(cats);
             });
         }
-    }, [activeGroup]);
+    }, [activeGroup, view]);
 
     // 窗口一直取到目标消息为止（与「加载历史消息」同一种取法），贴底之后再滚到它。
     const focusGroupMessage = async (groupId: string, messageId: number) => {
@@ -490,6 +512,14 @@ const GroupChat: React.FC = () => {
         }
         return msgs;
     };
+    // 一轮回复落的消息经模块里的通知送到当前挂着的这一页（发起那一轮的页面可能早已卸载）。
+    const refreshMessagesRef = useRef(refreshMessages);
+    refreshMessagesRef.current = refreshMessages;
+    useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId)), []);
+    useEffect(() => {
+        viewingGroupId = view === 'chat' ? activeGroup?.id : undefined;
+        return () => { viewingGroupId = undefined; };
+    }, [view, activeGroup?.id]);
 
     // --- Logic: Selection & Deletion ---
 
@@ -873,11 +903,27 @@ const GroupChat: React.FC = () => {
 
     // --- Logic: Messaging ---
 
+    // 同一个 JS 任务里连点两下发送时，两次读到的都是还没清空的输入框（setInput 要到下一次渲染才生效），
+    // 靠同步的锁挡住第二下。只锁文字：连点两下表情、连发两张图是用户真想发两条。
+    const textSendingRef = useRef(false);
     const handleSendMessage = async (content: string, type: MessageType = 'text', metadata?: any) => {
         if (!activeGroup) return;
         if (type === 'text' && !content.trim()) return;
+        if (type === 'text') {
+            if (textSendingRef.current) return;
+            textSendingRef.current = true;
+        }
         const finishSend = autoReply.beginSend(activeGroup.id);
         let sent = false;
+        // 和私聊一样进函数就清空输入框：写库要等一会儿，清晚了连点两下会存成两条。
+        // 表情、图片也走这里，它们不动输入框里还没发的字。
+        const draftKey = draftKeyOf(activeGroup.id);
+        const clearsInput = type === 'text';
+        if (clearsInput) {
+            setInput(current => current === content ? '' : current);
+            if (localStorage.getItem(draftKey) === content) localStorage.removeItem(draftKey);
+        }
+        const sentReplyTarget = replyTarget;
         try {
             // 借用户"发送"手势解锁音频上下文（移动端自动播放策略），稍后 AI 回复时提示音才响得了
             unlockWhiteboxAudio();
@@ -902,7 +948,18 @@ const GroupChat: React.FC = () => {
                 setReplyTarget(null);
             }
 
-            await DB.saveMessage(newMessage);
+            try {
+                await DB.saveMessage(newMessage);
+            } catch (error) {
+                // 没存进去：把字和引用还回去，不能让用户打的字凭空消失。
+                if (sentReplyTarget) setReplyTarget(current => current ?? sentReplyTarget);
+                if (!clearsInput) throw error;
+                console.warn('[GroupChat] 发送写库失败', error); // 下面已弹「发送失败」，不再用 console.error 点亮报错胶囊
+                setInput(current => current || content);
+                if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, content);
+                addToast('发送失败，请重试', 'error');
+                return;
+            }
             sent = true;
             await refreshMessages(activeGroup.id);
             markGroupMembersDirty(activeGroup.members);
@@ -911,15 +968,8 @@ const GroupChat: React.FC = () => {
             if (type !== 'text' && !inputPreferences.autoReply) {
                 setShowPanel('none');
             }
-            // 表情联想发送复用这里；表情发出后保留尚未发送的文字草稿。
-            if (type === 'text') {
-                setInput(current => current === content ? '' : current);
-                // 发送等待期间又改过的草稿留着
-                const draftKey = draftKeyOf(activeGroup.id);
-                if (localStorage.getItem(draftKey) === content) localStorage.removeItem(draftKey);
-            }
-
         } finally {
+            if (type === 'text') textSendingRef.current = false;
             finishSend(sent && ['text', 'image', 'emoji'].includes(type));
         }
     };
@@ -1402,6 +1452,7 @@ const GroupChat: React.FC = () => {
      * （docs/performance.md）；点停止时立刻撤掉定时器并清屏。流中途失败或被取消，预览直接丢弃、不落库，和私聊一样。
      */
     const startStreamPreview = (
+        groupId: string,
         signal: AbortSignal,
         compute: (text: string, reasoning: string) => Pick<GroupStreamPreview, 'bubbles' | 'thinking'>,
         wantReasoning: boolean,
@@ -1413,9 +1464,9 @@ const GroupChat: React.FC = () => {
             if (signal.aborted) return;
             const next = compute(text, reasoning);
             if (next.bubbles.length || next.thinking) shown = true;
-            setStreamPreview(prev => samePreviewContent(prev, next) ? prev : next);
+            setGroupStreamPreview(groupId, prev => samePreviewContent(prev, next) ? prev : next);
         }, STREAM_PREVIEW_INTERVAL_MS);
-        const clear = () => { pump.stop(); setStreamPreview(null); };
+        const clear = () => { pump.stop(); setGroupStreamPreview(groupId, null); };
         signal.addEventListener('abort', clear, { once: true });
         const hooks: StreamHooks = {
             onDelta: (_delta, fullText) => { text = fullText; pump.schedule(); },
@@ -1430,19 +1481,22 @@ const GroupChat: React.FC = () => {
         };
     };
 
-    const triggerDirector = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
+    // 一轮的提示条：用户这会儿不在这个群里（切到别的群、回到列表或关掉了群聊）时带上群名，免得以为说的是眼前这个群。
+    const roundToastFor = (group: GroupProfile) => (text: string, type?: Parameters<typeof addToast>[1]) =>
+        addToast(viewingGroupId === group.id ? text : `「${group.name}」${text}`, type);
+
+    const triggerDirector = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
+        const setMcpStatus = (text: string) => setGroupMcpStatus(activeGroup.id, text);
+        const roundToast = roundToastFor(activeGroup);
         // 整场统筹不传角色（docs/character-api.md），但和私聊一样先解析全局主 API：绑定预设时取预设最新值
         const mainApi = resolveGlobalMainApi(apiConfig);
         // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
         if (!isRunnableLlmApi(mainApi)) {
-            addToast('请先在设置里填好 API', 'error');
+            roundToast('请先在设置里填好 API', 'error');
             return;
         }
-        setIsTyping(true);
-        const abort = new AbortController();
-        abortRef.current = abort;
 
         try {
             // 1. Prepare Group Context
@@ -1509,7 +1563,7 @@ const GroupChat: React.FC = () => {
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
             const preview = directorStream
-                ? startStreamPreview(abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
+                ? startStreamPreview(activeGroup.id, abort.signal, text => ({ bubbles: directorPreviewBubbles(text, [...activeGroup.members, ...npcs.map(npc => npc.id)]) }), false)
                 : null;
             let data: any;
             try {
@@ -1550,8 +1604,7 @@ const GroupChat: React.FC = () => {
 
             // Token 统计：从导演响应里读 usage（兼容 OpenAI 兼容接口的标准字段）
             if (data.usage?.total_tokens) {
-                setLastTokenUsage(data.usage.total_tokens);
-                setTokenBreakdown({
+                setGroupTokenUsage(activeGroup.id, {
                     prompt: data.usage.prompt_tokens || 0,
                     completion: data.usage.completion_tokens || 0,
                     total: data.usage.total_tokens,
@@ -1581,12 +1634,12 @@ const GroupChat: React.FC = () => {
             if (actions.length === 0 && String(rawContent).trim()) {
                 console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
                 // 被截断导致的解析失败直接说原因，「请重试」没用
-                addToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
+                roundToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
             }
 
             // 预览上过屏：交接期间先不画新落库的成员消息，一次落完再连同预览换掉。
             const baselineId = currentMsgs.length ? currentMsgs[currentMsgs.length - 1].id : 0;
-            if (previewShown) setStreamPreview(prev => prev ? { ...prev, handoverAfterId: baselineId } : prev);
+            if (previewShown) setGroupStreamPreview(activeGroup.id, prev => prev ? { ...prev, handoverAfterId: baselineId } : prev);
             // Execute Actions（PRIVATE 侧信道/表情/气泡分段/打字延迟在 utils/groupChat/dispatch.ts）
             await dispatchMemberActions(actions, {
                 groupId: activeGroup.id,
@@ -1595,8 +1648,8 @@ const GroupChat: React.FC = () => {
                 characters,
                 emojis,
                 categories,
-                refresh: () => refreshMessages(activeGroup.id),
-                addToast,
+                refresh: () => notifyGroupMessagesSaved(activeGroup.id),
+                addToast: roundToast,
                 signal: abort.signal,
                 resolveQuote,
                 userName: userProfile.name,
@@ -1607,18 +1660,15 @@ const GroupChat: React.FC = () => {
             });
 
         } catch (e: any) {
-            if (e?.name === 'AbortError') {
-                addToast('已停止生成', 'info');
-            } else {
+            // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
+            if (!abort.signal.aborted && e?.name !== 'AbortError') {
                 // 完整说明随 console.error 进「查看报错」，提示条只放一句
                 console.error(e);
-                addToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
+                roundToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
             }
         } finally {
-            setIsTyping(false);
-            setStreamPreview(null);
+            setGroupStreamPreview(activeGroup.id, null);
             setMcpStatus('');
-            abortRef.current = null;
             // 中途报错 / 用户点停也照打：已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(activeGroup.members);
             runGroupTopicArchive();
@@ -1627,18 +1677,17 @@ const GroupChat: React.FC = () => {
 
     // 轮询模式：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 整轮排好后按序播放。
     // 排好之前屏幕上只有「正在输入」，不预览。纯逻辑在 utils/groupChat/orchestrate.ts，设计见 docs/group-chat.md「轮询模式」。
-    const triggerRoundRobin = async (currentMsgs: Message[], rerollOriginals?: Message[]) => {
+    const triggerRoundRobin = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
         const group = activeGroup;
+        const setMcpStatus = (text: string) => setGroupMcpStatus(group.id, text);
+        const roundToast = roundToastFor(group);
         // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
         if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
-            addToast('请先在设置里填好 API', 'error');
+            roundToast('请先在设置里填好 API', 'error');
             return;
         }
-        setIsTyping(true);
-        const abort = new AbortController();
-        abortRef.current = abort;
 
         const softNames: string[] = [];
         let softOrchestration = false;
@@ -1651,15 +1700,14 @@ const GroupChat: React.FC = () => {
             if (!data?.usage?.total_tokens) return;
             tokenPrompt += data.usage.prompt_tokens || 0;
             tokenCompletion += data.usage.completion_tokens || 0;
-            setLastTokenUsage(tokenPrompt + tokenCompletion);
-            setTokenBreakdown({ prompt: tokenPrompt, completion: tokenCompletion, total: tokenPrompt + tokenCompletion, msgCount, pass: 'round-robin' });
+            setGroupTokenUsage(group.id, { prompt: tokenPrompt, completion: tokenCompletion, total: tokenPrompt + tokenCompletion, msgCount, pass: 'round-robin' });
         };
         // 偶发的网络问题说得轻一点（像信号不好没接上），要用户动手的照实说原因；完整报错进「查看报错」
         const noteFailure = (who: string, error: any, label: string) => {
             console.error(`[GroupChat] 轮询模式 ${label} 失败:`, error);
             lastError = error;
             if (roundFailureTone(error) === 'explicit') {
-                explicitNotices.push(`${who}：${isOutputLimitError(error) ? outputLimitShortMessage(error.fixedLimit) : (error?.message || error)}`);
+                explicitNotices.push(`${who}：${describeRoundError(error)}`);
             } else if (!softNames.includes(who)) {
                 softNames.push(who);
             }
@@ -1863,10 +1911,11 @@ const GroupChat: React.FC = () => {
                     stats.orchestration = '失败';
                     timeline = fallbackTimeline(drafts);
                     callbacks = [];
-                    console.error('[GroupChat] 群聊编排失败:', e);
+                    // 有兜底（按各自的草稿直接发出，用户的消息不丢），只记 warn、不点亮「查看报错」；提示条在这一轮收尾时弹
+                    console.warn('[GroupChat] 群聊编排失败:', e);
                     lastError = e;
                     explicitNotices.push(roundFailureTone(e) === 'explicit'
-                        ? `群聊编排失败：${isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : (e?.message || e)}；这一轮按各自想说的直接发出`
+                        ? joinRoundNotices([`群聊编排失败：${describeRoundError(e)}`, '这一轮按各自想说的直接发出'])
                         : '');
                     if (roundFailureTone(e) !== 'explicit') softOrchestration = true;
                 }
@@ -1916,8 +1965,8 @@ const GroupChat: React.FC = () => {
                     characters,
                     emojis,
                     categories,
-                    refresh: () => refreshMessages(group.id),
-                    addToast,
+                    refresh: () => notifyGroupMessagesSaved(group.id),
+                    addToast: roundToast,
                     signal: abort.signal,
                     resolveQuote,
                     userName: userProfile.name,
@@ -1929,25 +1978,22 @@ const GroupChat: React.FC = () => {
         } catch (e: any) {
             if (!isAbort(e)) {
                 console.error('[GroupChat] 轮询模式整轮失败:', e);
-                addToast(`群聊生成失败: ${e?.message || e}`, 'error');
+                roundToast(`群聊生成失败: ${e?.message || e}`, 'error');
             }
         } finally {
-            if (abort.signal.aborted) {
-                addToast('已停止生成', 'info');
-            } else {
+            // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
+            if (!abort.signal.aborted) {
                 const explicit = explicitNotices.filter(Boolean);
-                const notices = [
+                const notices = joinRoundNotices([
                     softNames.length ? `${softNames.join('、')}这会儿信号不太好，没接上话` : '',
                     softOrchestration ? '这一轮没排好先后，按各自想说的直接发出' : '',
                     ...explicit,
-                ].filter(Boolean);
-                if (notices.length) addToast(notices.join('；'), explicit.length ? 'error' : 'info');
+                ]);
+                if (notices) roundToast(notices, explicit.length ? 'error' : 'info');
             }
             noteRoundRobinRound({ ...stats, stopped: abort.signal.aborted, lastError });
-            setIsTyping(false);
-            setStreamPreview(null);
+            setGroupStreamPreview(group.id, null);
             setMcpStatus('');
-            abortRef.current = null;
             // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(group.members);
             runGroupTopicArchive();
@@ -1958,19 +2004,34 @@ const GroupChat: React.FC = () => {
     const triggerGroupAI = async (_msgs?: Message[], opts?: { rerollOriginals?: Message[] }) => {
         autoReply.cancel();
         unlockWhiteboxAudio();
-        if (isTyping) {
-            abortRef.current?.abort();
+        if (!activeGroup) return;
+        const group = activeGroup;
+        const replyKey = groupReplyKey(group.id);
+        if (isChatReplyActive(replyKey)) {
+            // 生成中再点 = 停止；刚开始的一瞬间（同一次双击的第二下）不算
+            stopGroupRound(group.id);
             return;
         }
-        if (!activeGroup) return;
-        // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
-        // 避免“用户没点加载历史 → AI 也只能看见 50 条”的耦合。
-        const promptCap = Math.max(contextLimit, activeGroup.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP, GROUP_TOPIC_HOT_ZONE);
-        const { messages: freshMsgs } = await DB.getRecentGroupMessagesWithCount(activeGroup.id, promptCap);
-        if (activeGroup?.replyMode === 'roundRobin') {
-            triggerRoundRobin(freshMsgs, opts?.rerollOriginals);
-        } else {
-            triggerDirector(freshMsgs, opts?.rerollOriginals);
+        // 进函数就同步占位：isTyping 要等下一次渲染才变，挡不住连点；离开群聊页再回来也读得到这个占位。
+        const release = acquireChatReply(replyKey);
+        if (!release) return;
+        const abort = beginGroupRound(group.id);
+        try {
+            // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
+            // 避免“用户没点加载历史 → AI 也只能看见 50 条”的耦合。
+            const promptCap = Math.max(contextLimit, group.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP, GROUP_TOPIC_HOT_ZONE);
+            const { messages: freshMsgs } = await DB.getRecentGroupMessagesWithCount(group.id, promptCap);
+            if (abort.signal.aborted) return;
+            if (group.replyMode === 'roundRobin') {
+                await triggerRoundRobin(freshMsgs, abort, opts?.rerollOriginals);
+            } else {
+                await triggerDirector(freshMsgs, abort, opts?.rerollOriginals);
+            }
+        } finally {
+            endGroupRound(group.id, abort);
+            release();
+            // 停在哪一步（读历史、草稿、编排、播放）都只在这里提示一次
+            if (abort.signal.aborted) roundToastFor(group)('已停止生成', 'info');
         }
     };
 
@@ -2057,7 +2118,7 @@ const GroupChat: React.FC = () => {
                     )}
                 </div>
 
-                <Modal isOpen={modalType === 'create'} title="创建群聊" onClose={() => setModalType('none')} footer={<button onClick={handleCreateGroup} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">创建</button>}>
+                <Modal isOpen={modalType === 'create'} title="创建群聊" onClose={() => setModalType('none')} footer={<button onClick={handleCreateGroup} className={MODAL_PRIMARY_BUTTON_CLASS}>创建</button>}>
                     <div className="space-y-4">
                         <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} placeholder="群聊名称" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
                         <div>
@@ -2519,7 +2580,7 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">保存设置</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>保存设置</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
@@ -2594,20 +2655,20 @@ const GroupChat: React.FC = () => {
                                 <Switch size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
                             </div>
                             <div className="text-xs font-bold text-slate-700 mb-2">我的气泡</div>
-                            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            <OverflowRow className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                                 {[{ id: '', name: '默认·紫', color: PRESET_THEME_GROUP.user.backgroundColor },
                                   ...Object.values(PRESET_THEMES).map(t => ({ id: t.id, name: t.name, color: t.user.backgroundColor })),
                                   ...customThemes.map(t => ({ id: t.id, name: `${t.name} (DIY)`, color: t.user.backgroundColor }))].map(opt => (
                                     <button
                                         key={opt.id || '_default'}
                                         onClick={() => setTempUserBubbleThemeId(opt.id)}
-                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[10px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary' : 'border-slate-200 bg-white text-slate-500'}`}
+                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'}`}
                                     >
                                         <span className="w-3.5 h-3.5 rounded-full border border-black/10" style={{ backgroundColor: opt.color }} />
                                         {opt.name}
                                     </button>
                                 ))}
-                            </div>
+                            </OverflowRow>
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="上下文" summary="上下文条数、近期群活动与成员时间线">
@@ -2675,8 +2736,8 @@ const GroupChat: React.FC = () => {
                                 </div>
                             </div>
 
-                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary border-primary text-white'}`}>
-                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
+                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
+                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin opacity-70" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
                             </button>
 
                             <div className="space-y-2">
@@ -2690,7 +2751,7 @@ const GroupChat: React.FC = () => {
                                                     <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
                                                     <div className="flex gap-2">
                                                         <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
-                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary text-white text-[11px] font-bold">保存并同步卡片</button>
+                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">保存并同步卡片</button>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -2785,7 +2846,7 @@ const GroupChat: React.FC = () => {
             {/* Edit Message Modal */}
             <Modal
                 isOpen={modalType === 'edit-message'} title="编辑内容" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
-                footer={<><button onClick={() => { setModalType('none'); setSelectedMessage(null); }} className="flex-1 py-3 bg-slate-100 text-slate-700 rounded-2xl">取消</button><button onClick={confirmEditMessage} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl">保存</button></>}
+                footer={<button onClick={confirmEditMessage} className={MODAL_PRIMARY_BUTTON_CLASS}>保存</button>}
             >
                 <textarea
                     value={editContent}
@@ -2795,20 +2856,15 @@ const GroupChat: React.FC = () => {
             </Modal>
 
             {/* Transfer Modal — 红包 2.0：拼手气 / 专属 */}
-            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className="w-full py-3 bg-primary text-white font-bold rounded-2xl">塞进红包</button>}>
+            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={MODAL_PRIMARY_BUTTON_CLASS}>塞进红包</button>}>
                 <div className="space-y-4">
                     {/* Tab 切换 */}
-                    <div className="flex gap-2">
-                        {([['lucky', '拼手气'], ['direct', '专属']] as const).map(([key, label]) => (
-                            <button
-                                key={key}
-                                onClick={() => setPacketTab(key)}
-                                className={`flex-1 py-2 rounded-xl text-sm font-bold transition-all ${packetTab === key ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'}`}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl
+                        options={[{ value: 'lucky', label: '拼手气' }, { value: 'direct', label: '专属' }]}
+                        value={packetTab}
+                        onChange={setPacketTab}
+                        aria-label="红包类型"
+                    />
 
                     <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto" /></div>
 
@@ -2927,7 +2983,7 @@ const GroupChat: React.FC = () => {
                                 <div><small>{activeGroup.name}</small><h2>装扮</h2></div>
                                 <div className="chat-decoration-tools">
                                     <button type="button" onClick={() => setDecorationCollapsed(!decorationCollapsed)}>{decorationCollapsed ? '展开' : '看效果'}</button>
-                                    <button type="button" className="!bg-primary" onClick={() => setModalType('none')}>完成</button>
+                                    <button type="button" className="!bg-primary-fill" onClick={() => setModalType('none')}>完成</button>
                                 </div>
                             </header>
                             {!decorationCollapsed && <>

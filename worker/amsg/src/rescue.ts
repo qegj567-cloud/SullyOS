@@ -24,6 +24,7 @@
 
 import { decryptFromStorage, deriveUserEncryptionKey } from '@rei-standard/amsg-server/cloudflare';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
+import { expandFirePackTemplate } from '../../../utils/amsgTemplateParts';
 import { CHAT_BLOB_NAMESPACE } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_RESCUE_RESULT_KIND,
@@ -429,7 +430,8 @@ const decodePlaintext = async (text: string): Promise<{ value: unknown; format: 
 
 /**
  * 即时对话那一轮的快照（`amsg:instant-input` 的值、自排任务的 taskInput）里，fire_pack 又单独
- * 压了一层 `packedFirePack`。不解开的话，导出文件里最完整的那份角色设定和对话就是一串乱码。
+ * 压了一层 `packedFirePack`，里面的定时模板还可能拆成了片段。不解开、不拼回的话，导出文件里
+ * 最完整的那份角色设定和对话就是一串乱码。
  */
 const unpackNestedFirePacks = async (value: unknown): Promise<void> => {
   const holders = [value, (value as { taskInput?: unknown } | null)?.taskInput];
@@ -438,7 +440,9 @@ const unpackNestedFirePacks = async (value: unknown): Promise<void> => {
     const record = holder as { packedFirePack?: unknown };
     if (typeof record.packedFirePack !== 'string') continue;
     try {
-      record.packedFirePack = JSON.parse(await unpackStateValue(record.packedFirePack));
+      const pack = JSON.parse(await unpackStateValue(record.packedFirePack));
+      expandFirePackTemplate(pack);
+      record.packedFirePack = pack;
     } catch {
       // 解不开就保留原串，导出不能因为一格坏数据中断。
     }

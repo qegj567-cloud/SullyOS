@@ -47,12 +47,18 @@ export function phoneFieldToText(input: unknown, fallback: string = ''): string 
     return text || fallback;
 }
 
+/** 模型没给标题时的兜底。 */
+export const PHONE_EVIDENCE_UNTITLED = '未命名';
+
+// 旧版兜底写进记录的是英文 'Unknown'，读出时换成中文兜底，已存的记录不用迁移。
+const legacyTitle = (title: string): string => (title === 'Unknown' ? PHONE_EVIDENCE_UNTITLED : title);
+
 export function normalizePhoneEvidence(record: PhoneEvidence): PhoneEvidence {
     const raw = record as unknown as Record<string, unknown>;
     const value = phoneFieldToText(raw.value);
     return {
         ...record,
-        title: phoneFieldToText(raw.title, 'Unknown'),
+        title: legacyTitle(phoneFieldToText(raw.title, PHONE_EVIDENCE_UNTITLED)),
         detail: phoneFieldToText(raw.detail, '...'),
         value: value || undefined,
     };

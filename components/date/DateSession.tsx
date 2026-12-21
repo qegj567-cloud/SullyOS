@@ -327,10 +327,13 @@ const DateSession: React.FC<DateSessionProps> = ({
     const dateVoiceGenerationRef = useRef(0);
     const dateStreamUrls = useRef(new Set<string>());
     const stopDateStream = () => { dateVoiceGenerationRef.current += 1; streamingVoice.stop(); };
+    // 非流式合成每次都新建一个 blob: 地址存进缓存，只有这里会用它；不回收的话每次见面都留着整段音频
+    const revokeOwnedVoiceUrl = (url: string) => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); };
     useEffect(() => () => {
         dateVoiceGenerationRef.current += 1;
         dateStreamUrls.current.forEach(url => URL.revokeObjectURL(url));
         dateStreamUrls.current.clear();
+        Object.values(voiceCacheRef.current).forEach(speech => revokeOwnedVoiceUrl(speech.url));
         voiceCacheRef.current = {};
     }, [char.id]);
     useEffect(() => {
@@ -383,6 +386,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     }) : [], [isNovelMode, historyMessages, sarTruthMessageIds, observeEnabled, char.dateObserve?.custom, char.id, voiceLang, preserveAudioTags]);
     const speakDateText = async (text: string, emotion?: string, streamId?: string): Promise<DateSpeechResult | null> => {
         const generation = dateVoiceGenerationRef.current;
+        const voiceCache = voiceCacheRef.current;
         const cacheKey = speechCacheKey(text, emotion);
         try {
             const cached = voiceCacheRef.current[cacheKey];
@@ -413,6 +417,11 @@ const DateSession: React.FC<DateSessionProps> = ({
                 groupId: apiConfig.minimaxGroupId || undefined,
                 emotion,
             });
+            // 合成期间已经卸载或换了角色：缓存已清空回收，这条不再存进去
+            if (voiceCache !== voiceCacheRef.current) {
+                revokeOwnedVoiceUrl(url);
+                return null;
+            }
             return voiceCacheRef.current[cacheKey] = {
                 url,
                 spokenText: stripTtsMarkupForDisplay(ttsText, apiConfig),
@@ -1039,7 +1048,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         <button
                             disabled={isTyping}
                             onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary border-primary text-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showInputGuide ? 'date-input-discovery' : ''} ${inputVisible ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}
                             aria-describedby={showInputGuide ? inputGuideId : undefined}
                             title={inputVisible ? '收起输入框' : '展示输入框'}
                             aria-label={inputVisible ? '收起输入框' : '展示输入框'}
@@ -1216,8 +1225,8 @@ const DateSession: React.FC<DateSessionProps> = ({
                                     onContextMenu={(e) => { e.preventDefault(); if (!isBatchSelectMode) { setSelectedMessage(msg); setModalType('options'); } }}
                                 >
                                     {isBatchSelectMode && (
-                                        <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedMsgIds.has(msg.id) ? 'bg-primary border-primary' : 'bg-white border-stone-300'}`}>
-                                            {selectedMsgIds.has(msg.id) && <span className="text-white text-[10px]">✓</span>}
+                                        <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 flex items-center justify-center ${selectedMsgIds.has(msg.id) ? 'bg-primary-fill border-primary-fill' : 'bg-white border-stone-300'}`}>
+                                            {selectedMsgIds.has(msg.id) && <span className="text-on-primary text-[10px]">✓</span>}
                                         </div>
                                     )}
                                     {msg.role === 'user' ? (() => {

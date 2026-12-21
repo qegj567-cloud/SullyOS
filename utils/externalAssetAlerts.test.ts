@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 
 it('returns visual failures to their callers without alerting or probing, and still reports model failures', async () => {
     const cdn = 'https://cdn.example.test';
@@ -21,7 +22,8 @@ it('returns visual failures to their callers without alerting or probing, and st
     const host = document.createElement('div');
     const root = createRoot(host);
     function Logs() {
-        const { systemLogs, isDataLoaded } = useOS();
+        const { isDataLoaded } = useOS();
+        const systemLogs = useOSStatus(s => s.systemLogs);
         return createElement('output', { 'data-ready': String(isDataLoaded) }, JSON.stringify(systemLogs));
     }
     try {

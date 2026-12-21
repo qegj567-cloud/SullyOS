@@ -460,7 +460,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                             placeholder={inlineInput.kind === 'save' ? '预设名称（所有角色通用）' : '粘贴预设导出码'}
                             className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-base text-slate-800 placeholder:text-slate-400 outline-none focus:border-primary/50"
                         />
-                        <button onClick={submitInlineInput} className="shrink-0 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-white">{inlineInput.kind === 'save' ? '保存' : '导入'}</button>
+                        <button onClick={submitInlineInput} className="shrink-0 rounded-xl bg-primary-fill px-3 py-1.5 text-xs font-semibold text-on-primary">{inlineInput.kind === 'save' ? '保存' : '导入'}</button>
                         <button onClick={() => setInlineInput(null)} className="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">取消</button>
                     </div>
                 )}

@@ -189,7 +189,7 @@ describe('主库从几种旧库升到 v80', () => {
             const { DB: freshDB, openDB } = await import('./db');
             const db = await openDB();
             try {
-                expect(db.version).toBe(80);
+                expect(db.version).toBe(81);
                 expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['custom_apps', 'custom_app_data', 'custom_app_writes', 'workout_routines']));
                 expect(Array.from(db.transaction('custom_app_writes').objectStore('custom_app_writes').indexNames)).toContain('appId');
                 for (const [store, index] of widgetIndexes) expect(Array.from(db.transaction(store).objectStore(store).indexNames)).toContain(index);

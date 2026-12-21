@@ -26,7 +26,7 @@ export function ActiveMsgSettingsEntry({ onOpen, connected = false, enabled, cro
     <span className="min-w-0 flex-1 text-left">
       <span className="block text-sm font-semibold text-slate-600 tracking-wider">主动消息 2.0</span>
       {connected && enabled !== false && cronPaused ? (
-        <span className="mt-0.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">后台任务已暂停</span>
+        <span className="mt-0.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">后台任务已暂停</span>
       ) : null}
     </span>
     <svg className="amsg-entry-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" /></svg>

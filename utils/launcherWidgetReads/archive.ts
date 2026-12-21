@@ -8,12 +8,13 @@
  *   count 一下、按小时种子 advance 到某一条，只读到挑中的那条为止。
  * - 哔哔新动态：整份数据是一行 JSON，摘要存在同一行里。行本身还是要读出来（IndexedDB 不能只读一个字段），
  *   省掉的是整份解析校验和读全部角色。缺摘要时按哔哔自己的读法完整读一次，算好写回。
- * - API 用量：调用记录表里和整份记录并排存一条按天汇总，写记录的同一个事务里更新。缺汇总时让记录重写一遍补上。
+ * - API 用量：调用记录一次调用一行，每行带 usageDigest 摘要索引。只读这一天时间范围内的索引键现算，记录本身不读。
  */
-import { DB, openDB, API_USAGE_DAILY_ID, WIDGET_DIGEST_INDEX, courseWidgetDigest, gameWidgetDigest, type ApiUsageDay, type CourseWidgetDigest, type GameWidgetDigest } from '../db';
+import { DB, openDB, API_CALL_DIGEST_INDEX, WIDGET_DIGEST_INDEX, courseWidgetDigest, gameWidgetDigest, type ApiCallUsageDigest, type ApiUsageDay, type CourseWidgetDigest, type GameWidgetDigest } from '../db';
 import type { GameSession, GuidebookSession, StudyCourse } from '../../types';
 import type { MemoryNode } from '../memoryPalace/types';
 import { FRIEND_FEED_KEY, normalizePublicFriendFeed, parseFriendFeed } from '../friendFeed';
+import { getLocalDayRange } from '../localDate';
 import {
     EMPTY_API_USAGE,
     friendFeedWidgetDigest,
@@ -169,19 +170,23 @@ export async function readFriendFeedDigest(): Promise<FriendFeedWidgetDigest> {
     return digest;
 }
 
-/** 某一天（设备本地日期）的调用汇总。缺汇总时让调用记录原样重写一遍，写的同时会把汇总补上。 */
+/** 某一天（设备本地日期）的调用汇总，从这一天的索引键现算。 */
 export async function readApiUsageDay(dateKey: string): Promise<ApiUsageDay> {
+    const day = getLocalDayRange(dateKey);
     const db = await openDB();
-    if (!db.objectStoreNames.contains('api_call_log')) return EMPTY_API_USAGE;
-    const read = () => new Promise<{ days?: Record<string, ApiUsageDay> } | undefined>((resolve, reject) => {
-        const request = db.transaction('api_call_log', 'readonly').objectStore('api_call_log').get(API_USAGE_DAILY_ID);
-        request.onsuccess = () => resolve(request.result);
+    if (!day || !db.objectStoreNames.contains('api_call_log')) return EMPTY_API_USAGE;
+    return new Promise((resolve, reject) => {
+        const usage = { ...EMPTY_API_USAGE };
+        const request = db.transaction('api_call_log', 'readonly').objectStore('api_call_log').index(API_CALL_DIGEST_INDEX)
+            .openKeyCursor(IDBKeyRange.bound([day.start], [day.end], false, true));
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) { resolve(usage); return; }
+            const [, superseded, , failed, tokens] = cursor.key as ApiCallUsageDigest;
+            // 被顶替的那轮没有自己的请求，不算一次调用
+            if (!superseded) { usage.calls += 1; usage.failures += failed; usage.tokens += tokens; }
+            cursor.continue();
+        };
         request.onerror = () => reject(request.error);
     });
-    let summary = await read();
-    if (!summary) {
-        await DB.updateApiCallLog(entries => entries);
-        summary = await read();
-    }
-    return summary?.days?.[dateKey] ?? EMPTY_API_USAGE;
 }

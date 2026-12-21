@@ -6,6 +6,7 @@ import { recordDiagnosticInbox } from './amsgReproductionStore';
 import { createReplyRun, isReplyStopped, withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { ActiveMsg2InboxMessage, ActiveMsg2TaskRecord, APIConfig, RealtimeConfig, UserProfile } from '../types';
+import { defaultUserProfile } from './defaultProfiles';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { ActiveMsgStore } from './activeMsgStore';
@@ -334,8 +335,7 @@ const fetchOffloadedReasoning = (
  */
 const landCloudEmotionResult = async (charId: string, raw: string): Promise<void> => {
   try {
-    const chars = await DB.getAllCharacters();
-    const ch = chars.find((c) => c.id === charId);
+    const ch = await DB.getCharacter(charId);
     if (!ch) return;
     const innerState = await applyEmotionEvalRaw(raw, ch);
     if (innerState) {
@@ -609,12 +609,12 @@ const processInboxMessageWithPostProcessing = async (
   const replyStep = <T>(operation: () => Promise<T>) => withReplyCancellation(replyRun, operation);
   // 这一趟从云端旁路存储取回来的东西，等整条消息处理成功了再去删（见 OffloadedCleanup）。
   const offloadedCleanups: OffloadedCleanup[] = [];
-  const characters = await replyStep(async () => DB.getAllCharacters());
-  const char = characters.find(c => c.id === message.charId);
+  // 只读这一个角色：角色行内嵌记忆，补收积压时每条都整表读一遍很重。
+  const char = await replyStep(async () => DB.getCharacter(message.charId));
   if (!char) {
     // 一个角色都读不到，多半是本地存储本身出了问题，而不是「这个角色被删了」——
-    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。
-    if (characters.length === 0) {
+    // 按可重试的普通失败处理，别把还在用的任务当孤儿取消掉。只数行数，不读内容。
+    if ((await replyStep(async () => DB.countStoreRows('characters'))) === 0) {
       throw new Error(`character lookup returned empty for charId=${message.charId}`);
     }
     throw new OrphanedCharacterError(message.charId);
@@ -624,7 +624,7 @@ const processInboxMessageWithPostProcessing = async (
   const { replayDirectives } = await replyStep(async () => prepareInboxRetry(message));
 
   const userProfile: UserProfile = (await replyStep(async () => DB.getUserProfile()))
-    ?? { name: 'User', avatar: '', bio: '' };
+    ?? defaultUserProfile;
   // 按角色可见性过滤表情包：后处理落库时靠 emojis.find(e => e.name === name) 反查 URL，
   // 若传全量表情，名字冲突时会把 A 的 [[SEND_EMOJI: x]] 匹配到 B 名下的同名表情，导致
   // A 发出绑定给 B 的表情包。本地聊天路径喂的是 aiVisibleEmojis（已过滤），主动消息路径
@@ -948,22 +948,16 @@ async function adoptSelfScheduledTasks(message: ActiveMsg2InboxMessage): Promise
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    if (!char) return;
-    const existing = char.activeMsg2Config?.tasks ?? [];
-    const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
-    const added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
-    if (added.length === 0) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: {
-        ...(char.activeMsg2Config ?? { enabled: false }),
-        tasks: pruneStaleTasks([...existing, ...added], Date.now()),
-      },
+    // 读改写在同一个事务里只动任务清单：分两步整份写回会把这中间用户刚存的记忆、设置盖掉。
+    let added: any[] = [];
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      const known = new Set(existing.map((t: ActiveMsg2TaskRecord) => t.taskUuid));
+      added = incoming.filter((t: any) => t?.taskUuid && !known.has(t.taskUuid));
+      return added.length === 0 ? null : pruneStaleTasks([...existing, ...added], Date.now());
     });
+    if (!written) return;
     console.log('[ActiveMsg] 认领角色自排任务', added.map((t: any) => t.taskUuid));
-    // 只在真的新增了任务时才广播（上面 added.length === 0 已经提前 return），
+    // 只在真的新增了任务时才广播（没写入时上面已经提前 return），
     // 免得同一条 push 重放时白白让 UI 重读一遍角色。
     try {
       window.dispatchEvent(new CustomEvent(AMSG2_TASKS_ADOPTED_EVENT, { detail: { charId } }));
@@ -995,28 +989,24 @@ async function applyRemoteTaskMutations(message: ActiveMsg2InboxMessage): Promis
   if (typeof charId !== 'string' || !charId) return;
 
   try {
-    const char = (await DB.getAllCharacters()).find((c) => c.id === charId);
-    const existing = char?.activeMsg2Config?.tasks ?? [];
-    if (!char || existing.length === 0) return;
-
     const gone = new Set(cancelled);
     const renewedAt = new Map(renewed.map((r) => [r.taskUuid, r.sendAt]));
-    const next = existing
-      .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
-      .map((t: ActiveMsg2TaskRecord) => {
-        const sendAt = renewedAt.get(t.taskUuid);
-        return sendAt && t.nextSendAt !== sendAt
-          ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
-          : t;
-      });
-    const changed = next.length !== existing.length
-      || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
-    if (!changed) return;
-
-    await DB.saveCharacter({
-      ...char,
-      activeMsg2Config: { ...(char.activeMsg2Config ?? { enabled: false }), tasks: next },
+    // 同 adoptSelfScheduledTasks：单事务里只改任务清单，不整份写回角色。
+    const written = await DB.patchCharacterActiveMsgTasks(charId, (existing) => {
+      if (existing.length === 0) return null;
+      const next = existing
+        .filter((t: ActiveMsg2TaskRecord) => !gone.has(t.taskUuid))
+        .map((t: ActiveMsg2TaskRecord) => {
+          const sendAt = renewedAt.get(t.taskUuid);
+          return sendAt && t.nextSendAt !== sendAt
+            ? { ...t, firstSendTime: sendAt, nextSendAt: sendAt }
+            : t;
+        });
+      const changed = next.length !== existing.length
+        || next.some((t: ActiveMsg2TaskRecord, i: number) => t !== existing[i]);
+      return changed ? next : null;
     });
+    if (!written) return;
     console.log('[ActiveMsg] 消账角色取消/改期的任务', { cancelled, renewed });
     // 与认领共用同一个事件：监听方（OSContext）做的是「重读角色」，增删改对它是一回事。
     try {
@@ -1625,6 +1615,8 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
   for (const id of batchCharIds) inFlightInboxCharacters.set(id, (inFlightInboxCharacters.get(id) ?? 0) + 1);
   // 这一趟真正落进聊天流的那几条（见 flushInboxToChat 的返回值说明）。
   const landedMessageIds: string[] = [];
+  // 这一趟里末段落定的即时对话，收尾时核对要不要补扫（见 sweepSettledInstantRound）。
+  const settledRounds: SettledInstantRound[] = [];
   activeMsgTrace('runtime-flush-start', { count: pendingMessages.length, trigger });
   // 这一趟处理谁「还没着落」的记账从空开始（见 retainedInboxMessageIds）。
   retainedInboxMessageIds.clear();
@@ -2014,8 +2006,8 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
             });
           }
           // 末段先到、中段还丢在路上的乱序场景：销账后 pending 没了，常规兜底不会再看
-          // 这一轮——离场前按这轮的 uuid 补扫一次 outbox，把缺的段捡回来。
-          void sweepSettledInstantRound(message.charId, pendingForChar.uuid);
+          // 这一轮——整批处理完后核对这轮的段落，缺段就补扫一次 outbox 捡回来。
+          settledRounds.push({ charId: message.charId, uuid: pendingForChar.uuid, segIndex, segTotal });
           // 挂起没传的 fire_pack（销账前挡板拦下的那些）现在可以走了，别等 60s 回看。
           void flushAmsgState('instant-chat-settled');
           // SAR 临时模块的一轮收尾（USER_SURFACE 写回用户消息、事件快照、推进回合）。
@@ -2068,12 +2060,15 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
       .map((m) => m.messageId)
       .filter((id) => !!id && !retainedInboxMessageIds.has(id));
     retainedInboxMessageIds.clear();
+    let acked: Promise<void> = Promise.resolve();
     if (settled.length > 0 && await isGloballyEnabledNow()) {
-      void ActiveMsgClient.ackOutboxMessages(settled).catch((e) => {
+      acked = ActiveMsgClient.ackOutboxMessages(settled).catch((e) => {
         if (isAmsgGlobalDisabledError(e)) return;
         log.warn('云端账本销账失败（下次拉回来会被去重挡下）', { count: settled.length, error: e });
       });
     }
+    // 补扫排在销账之后：早一步拉，刚落库的这几段还挂在账本上，会原样再下载一遍。
+    for (const round of settledRounds) void acked.then(() => sweepSettledInstantRound(round));
   }
   return landedMessageIds;
 };
@@ -2095,8 +2090,7 @@ const recordProactiveCloudApiLog = async (message: ActiveMsg2InboxMessage): Prom
       || message.messageType === 'prompted';
     if (!isLlmProactive) return;
 
-    const chars = await DB.getAllCharacters().catch(() => []);
-    const char = chars.find((c) => c.id === message.charId);
+    const char = await DB.getCharacter(message.charId).catch(() => undefined);
     const apiCfg = loadApiConfigFromLocalStorage();
     const effectiveApi = char ? resolveDialogueApi(apiCfg, char) : apiCfg;
 
@@ -2177,13 +2171,39 @@ const settleInstantChatSarModule = async (message: ActiveMsg2InboxMessage): Prom
   }
 };
 
+/** 末段已经落定的一轮即时对话，段号取自末段推送（1 起数；老 Worker 不报时是 NaN）。 */
+interface SettledInstantRound { charId: string; uuid: string; segIndex: number; segTotal: number }
+
+/**
+ * 这一轮的 1..total 段是不是都在聊天记录里。认 taskUuid（每轮一个），不认 sessionId。
+ * 不报段号、某段没留下气泡、近史读不出来，都答「不确定」（false）。
+ */
+const allSegmentsPersisted = async ({ charId, uuid, segIndex, segTotal }: SettledInstantRound): Promise<boolean> => {
+  if (!(segTotal >= 1)) return false;
+  // 末段走到销账那一步就是处理完了，它可能只有动作、不留气泡。
+  const seen = new Set([segIndex]);
+  try {
+    for (const m of await DB.getRecentMessagesByCharId(charId, 200)) {
+      if (m.role === 'assistant' && m.metadata?.activeMsg2?.taskUuid === uuid) seen.add(Number(m.metadata?.messageIndex));
+    }
+  } catch {
+    return false;
+  }
+  return findMissingChunkIndexes(segTotal + 1, seen).length === 0;
+};
+
 /**
  * 一轮即时对话销账后的补扫：再拉一次云端账本。末段先到时中段可能还丢在路上，而销账后
  * 所有按 pending 走的兜底都不会再看这一轮。写进来的段落走原冲刷管线（保序 hold 会把它
- * 插回正确位置）。尽力而为：失败就算了，正常路径什么都扫不到。
+ * 插回正确位置）。尽力而为：失败就算了。
+ *
+ * 各段都确认在聊天记录里时，这一轮没有要找的，改走带节流的上线补收：一直停在前台的人没有
+ * 别的自动时机去捞推送丢了的消息（比如别的角色的定时消息），聊天就是他们的补收时机。
  */
-const sweepSettledInstantRound = async (charId: string, uuid: string): Promise<void> => {
+const sweepSettledInstantRound = async (round: SettledInstantRound): Promise<void> => {
+  if (await allSegmentsPersisted(round)) { await catchUpMissedPushes('foreground'); return; }
   if (!(await isGloballyEnabledNow())) return;
+  const { charId, uuid } = round;
   const entries = await drainOutboxAndFlush('轮询补收');
   if (entries === null) {
     log.warn('即时对话销账后补扫没读成（缺段只能等下一轮顺带）', { charId, uuid });
@@ -2390,9 +2410,15 @@ export const OUTBOX_CATCH_UP_MIN_INTERVAL_MS = 60_000;
 /** 上一趟账本拉取的时刻（不分入口，点名那几条也记在这儿）。0 = 这个会话还没拉过。 */
 let lastOutboxDrainAt = 0;
 
+/** 第几趟拉取，用来判断一趟在飞的请求是不是在某个时刻之后才发出的。 */
+let outboxDrainSeq = 0;
+/** 最近一趟还没跑完的拉取。 */
+let outboxDrainInFlight: { seq: number; done: Promise<AmsgOutboxEntry[] | null> } | null = null;
+
 /** 只给单测用：把节流时钟拨回从没拉过的状态。 */
 export const resetOutboxCatchUpThrottleForTesting = (): void => {
   lastOutboxDrainAt = 0;
+  outboxDrainInFlight = null;
   scheduledTasksCache = null;
 };
 
@@ -2422,8 +2448,16 @@ const notifyOutboxStaleDropped = (count: number): void => {
  * trigger 由调用方给：这个函数被上线补收、手动补收、60 秒点名三条路共用，而排障时
  * 要分的正是「是谁把消息捞回来的」——记成同一个就白记了。
  */
-const drainOutboxAndFlush = async (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
+const drainOutboxAndFlush = (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
   lastOutboxDrainAt = Date.now();
+  const drain = { seq: ++outboxDrainSeq, done: pullOutboxAndFlush(trigger) };
+  outboxDrainInFlight = drain;
+  // pullOutboxAndFlush 自己兜住全部异常，不会 reject。
+  void drain.done.then(() => { if (outboxDrainInFlight === drain) outboxDrainInFlight = null; });
+  return drain.done;
+};
+
+const pullOutboxAndFlush = async (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
   try {
     const { written, ackNow, entries, staleDropped } = await drainOutbox();
     // 不打算走聊天流的那些当场销账，免得每趟都把它们捞回来。纯收尾，不 await。
@@ -2715,6 +2749,7 @@ const scheduleNextInstantChatStatusCheck = () => {
  */
 export const runInstantChatStatusCheck = async (): Promise<void> => {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  const seqAtStart = outboxDrainSeq;
   if (!(await isGloballyEnabledNow())) return;
   const pendings = listInstantChatPendings();
   // 计数器只留还在等的轮次（销账走别的路时这里顺手清，别攒垃圾）。
@@ -2726,9 +2761,14 @@ export const runInstantChatStatusCheck = async (): Promise<void> => {
   // 等着回复时也只有一次往返。
   //
   // 这趟不走上线补收那个节流：点名的语义是「下结论之前必须拿最新的账本」，为省一次
-  // 往返而跳过，就可能拿着几十秒前的旧结论去判「回复取不回」。冷启动那一刻可能跟
-  // 上线补收撞上一次，那是「用户正等着回复」才有的场景，多一次往返换判断可靠，值。
-  if (pendings.length > 0) await drainOutboxAndFlush('轮询补收');
+  // 往返而跳过，就可能拿着几十秒前的旧结论去判「回复取不回」。
+  // 冷启动和回前台时上线补收跟它同时出发，那一趟只要是本次点名开始之后才发出的，
+  // 读到的账本就跟自己拉一样新，等它落库即可；更早发出的不共用。
+  // 下面判「取不回」之前那一趟在任务状态查回来之后才发，不共用任何在飞请求。
+  if (pendings.length > 0) {
+    const inFlight = outboxDrainInFlight;
+    await (inFlight && inFlight.seq > seqAtStart ? inFlight.done : drainOutboxAndFlush('轮询补收'));
+  }
   for (const pending of pendings) {
     // 补收那一步如果把回复放进来了，flush 里已经销账了——这一轮就此结束。
     if (getInstantChatPending(pending.charId)?.uuid !== pending.uuid) continue;

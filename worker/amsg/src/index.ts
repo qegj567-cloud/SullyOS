@@ -2813,18 +2813,22 @@ export const amsgHooks = {
         // （换 Key 之后不用回头改任务，见 resolveEmotionEvalApi）。取不到就这一轮不评估，
         // 主回复照发——评估从来不连累正文。
         // 取凭据是异步的，包在一个 promise 里保持「与主生成并行起跑」这件事不变。
+        // 模板和 fire_pack 里那份相同时任务没带，从这一轮绑定的包里取。
+        const evalSpec = emotionEvalSpec.promptInFirePack
+          ? { ...emotionEvalSpec, prompt: pack.emotionEval?.prompt ?? '' } : emotionEvalSpec;
         stash.emotionEvalPromise = storedEvalRaw
           ? Promise.resolve({ raw: storedEvalRaw, error: null })
           : (async () => {
+            if (!evalSpec.prompt) return { raw: null, error: '这一轮的 fire_pack 里没有情绪评估提示词' };
             const evalApi = await resolveEmotionEvalApi(
-              emotionEvalSpec, ctx.task.credRefs, ctx.resolveLlmCredential,
+              evalSpec, ctx.task.credRefs, ctx.resolveLlmCredential,
             );
             if (!evalApi) {
               console.warn('[amsg:emotion] 这一轮取不到副 API 凭据，跳过评估');
               return { raw: null, error: '云端没有可用的情绪评估 API 凭据' };
             }
             return runAmsgEmotionEval(
-              emotionEvalSpec, evalApi, instantMessages,
+              evalSpec, evalApi, instantMessages,
               toolPack.charName || ctx.task.contactName || '角色',
               undefined, ctx.signal,
             );
@@ -4328,7 +4332,10 @@ export default {
           error: { code: 'METHOD_NOT_ALLOWED', message: '/instant-chat 只接受 POST' },
         });
       }
-      return handleInstantChat({ request, env, upstream, json: jsonWithCors });
+      return handleInstantChat({
+        request, env, upstream, json: jsonWithCors,
+        ensureSchema: () => ensureSchemaOnce(env.DB as TickReportDb | undefined, SCHEMA_VERSION, () => upstream.ensureSchema(env)),
+      });
     }
 
     // 推送测试：读取当前用户在 push_subscriptions 里登记的订阅（Web Push 或第三方推送 App），

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 import { serializeSystemLogsExport } from '../utils/networkRequestSource';
 
 /**
@@ -8,7 +9,8 @@ import { serializeSystemLogsExport } from '../utils/networkRequestSource';
  * 保留这个折叠入口，确保用户随时能回看或复制本会话已捕获的全部错误日志。
  */
 export default function SystemErrorDiagnosticDetails() {
-    const { systemLogs, clearLogs } = useOS();
+    const { clearLogs } = useOS();
+    const systemLogs = useOSStatus(s => s.systemLogs);
     const [copyStatus, setCopyStatus] = useState('');
     const exportText = systemLogs.length
         ? serializeSystemLogsExport(systemLogs)

@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import SettingsSelect from './SettingsSelect';
 import ModelPicker from './ModelPicker';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import Switch from '../os/Switch';
+import { FIELD_CLASS, FIELD_HELP_CLASS, FIELD_LABEL_CLASS } from '../os/fieldStyles';
 import './dialogueApiFields.css';
 import type { DialogueApiConfig } from '../../types';
 import { llmApiType } from '../../utils/llmEndpoint';
@@ -16,6 +18,7 @@ export default function DialogueApiFields({
   onSelectModel,
   onUrlBlur,
   onFieldBlur,
+  invalidFields = [],
 }: {
   value: DialogueApiConfig;
   onChange: (patch: Partial<DialogueApiConfig>) => void;
@@ -25,6 +28,8 @@ export default function DialogueApiFields({
   onSelectModel: (model: string) => void;
   onUrlBlur?: () => void;
   onFieldBlur?: () => void;
+  /** 没填好的必填项，输入框标红 */
+  invalidFields?: readonly ('name' | 'url' | 'model')[];
 }) {
   const {
     baseUrl: localUrl,
@@ -77,7 +82,7 @@ export default function DialogueApiFields({
         }} options={[{ value: 'openai', label: 'OpenAI 兼容', description: '适用于支持 OpenAI 格式的接口' }, { value: 'anthropic', label: 'Anthropic 原生 Messages', description: '适用于原生 Messages 接口' }]} />
       </div>
       {currentApiType === 'anthropic' && (
-        <p className="text-[10px] text-slate-400 leading-relaxed">
+        <p className="text-xs text-slate-500 leading-relaxed">
           直连服务商，启用 5 分钟 Prompt Caching；首次写入缓存也会计费，能否命中取决于模型、长度与前缀是否相同。支持填写根地址、/v1 或完整 /v1/messages。主动消息 2.0 在 Worker 自动更新完成后可用，无需手动重连。
         </p>
       )}
@@ -92,7 +97,8 @@ export default function DialogueApiFields({
             onFieldBlur?.();
           }}
           placeholder="https://..."
-          className="w-full bg-white/80 text-slate-800 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono placeholder:text-slate-400 focus:bg-white transition-all"
+          aria-invalid={invalidFields.includes('url') || undefined}
+          className={`${FIELD_CLASS} font-mono`}
         />
       </div>
 
@@ -102,22 +108,61 @@ export default function DialogueApiFields({
           value={localKey}
           onApply={next => setLocalKey(next)}
           placeholder="sk-...（本地免密模型可留空）"
-          className="w-full bg-white/80 text-slate-800 border border-slate-200/80 rounded-xl px-3 py-2 text-sm font-mono placeholder:text-slate-400 focus:bg-white transition-all"
+          className={`${FIELD_CLASS} font-mono text-left`}
         />
       </div>
 
-      <div className="pt-1">
+      <div className="api-field-row">
+        <span>模型</span>
+        <div className="min-w-0">
+          <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
+            title={localModel || '选择模型…'} onClick={openPicker} aria-invalid={invalidFields.includes('model') || undefined}
+            className={`${FIELD_CLASS} flex justify-between items-center gap-2`}>
+            <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
+              <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
+              <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{modelLabel.slice(midpoint).join('')}</bdi></span>
+            </span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 shrink-0"><path d="m5 7 5 5 5-5-1-1-4 4-4-4z" /></svg>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const version = pickerVersion.current;
+              if (await fetchModels() && version === pickerVersion.current) openPicker();
+            }}
+            disabled={isLoadingModels}
+            className="mt-1.5 mr-1 block ml-auto text-xs text-primary-text font-bold disabled:opacity-50"
+          >
+            {isLoadingModels ? '正在拉取…' : '刷新模型列表'}
+          </button>
+        </div>
+        {pickerOpen && (
+          <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
+            onCancel={event => { event.preventDefault(); closePicker(); }}
+            onClick={event => { if (event.target === event.currentTarget) closePicker(); }}>
+            <div className="api-model-sheet text-slate-800 px-6 py-6">
+              <h3 className="text-lg font-bold text-center mb-4">选择模型</h3>
+              <ModelPicker availableModels={models} localModel={modelDraft} setLocalModel={setModelDraft}
+                confirmModelPicker={model => { onSelectModel(model.trim()); closePicker(); }} />
+              <button type="button" onClick={closePicker} className="mt-4 w-full py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">关闭</button>
+            </div>
+          </dialog>
+        )}
+      </div>
+
+      <div className="border-t border-slate-100">
         <button
           type="button"
           onClick={() => setShowApiAdvanced((v) => !v)}
-          className="text-[10px] text-slate-400 hover:text-slate-600 transition-colors flex items-center gap-1 pl-1 active:scale-95"
+          className="flex w-full min-h-[44px] items-center gap-1.5 text-left text-[13px] font-semibold text-slate-600 transition-colors hover:text-slate-800"
         >
           <span>高级（不建议修改）</span>
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 20 20"
             fill="currentColor"
-            className={`w-2.5 h-2.5 transition-transform ${showApiAdvanced ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+            className={`ml-auto w-4 h-4 text-slate-400 transition-transform ${showApiAdvanced ? 'rotate-180' : ''}`}
           >
             <path
               fillRule="evenodd"
@@ -127,12 +172,12 @@ export default function DialogueApiFields({
           </svg>
         </button>
         {showApiAdvanced && (
-          <div className="mt-2 pl-2 border-l-2 border-slate-100 space-y-3 py-2">
-            <p className="text-[10px] text-slate-400 leading-relaxed">
+          <div className="space-y-3 pb-1">
+            <p className="text-xs text-slate-500 leading-relaxed">
               通常保持默认即可；如接口有输出额度或流式要求，可按服务商说明调整。
             </p>
-            <label className="block text-[10px] text-slate-500">
-              私聊最大生成 Token（max_tokens）
+            <label className="block">
+              <span className={FIELD_LABEL_CLASS}>私聊最大生成 Token（max_tokens）</span>
               <input
                 type="number"
                 min={1}
@@ -149,31 +194,23 @@ export default function DialogueApiFields({
                   if (Number.isSafeInteger(n) && n > 0) onChange({ maxTokens: n });
                 }}
                 onBlur={() => onFieldBlur?.()}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white text-slate-800 px-3 py-2 text-sm"
+                className={FIELD_CLASS}
               />
-              <span className="block mt-1 text-[9px] text-slate-400 leading-relaxed">
+              <span className={`block ${FIELD_HELP_CLASS}`}>
                 限制一次回复的输出量，不是历史消息条数。较小值可减少预留额度，过小可能截断回复；历史输入超限仍需调整上下文或归档。
               </span>
             </label>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] text-slate-500">流式输出 (Stream)</span>
-                <p className="text-[9px] text-slate-400 mt-0.5">仅在你的 API 强制要求时打开</p>
+                <span className="text-sm font-semibold text-slate-700">流式输出 (Stream)</span>
+                <p className="text-xs text-slate-500 mt-0.5">仅在你的 API 强制要求时打开</p>
               </div>
-              <button
-                type="button"
-                onClick={() => onChange({ stream: !localStream })}
-                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${localStream ? 'bg-primary' : 'bg-slate-200'}`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${localStream ? 'translate-x-4' : 'translate-x-0.5'}`}
-                />
-              </button>
+              <Switch checked={localStream} onChange={() => onChange({ stream: !localStream })} aria-label="流式输出 (Stream)" />
             </div>
-            <div>
+            <div className="border-t border-slate-100 pt-3">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-slate-500">温度 (Temperature)</span>
-                <span className="text-[10px] font-mono text-slate-500">{localTemperature.toFixed(2)}</span>
+                <span className="text-sm font-semibold text-slate-700">温度 (Temperature)</span>
+                <span className="text-[13px] font-mono text-primary-text">{localTemperature.toFixed(2)}</span>
               </div>
               <input
                 type="range"
@@ -185,49 +222,11 @@ export default function DialogueApiFields({
                 onBlur={() => onFieldBlur?.()}
                 onMouseUp={() => onFieldBlur?.()}
                 onTouchEnd={() => onFieldBlur?.()}
-                className="w-full accent-slate-500 mt-1"
+                className="w-full accent-primary mt-2"
               />
-              <p className="text-[9px] text-slate-400 mt-0.5">默认 0.85；用于支持此配置的角色回复</p>
+              <p className="text-xs text-slate-500 mt-0.5">默认 0.85；用于支持此配置的角色回复</p>
             </div>
           </div>
-        )}
-      </div>
-
-      <div className="api-field-row">
-        <span>模型</span>
-        <div className="min-w-0">
-          <button ref={modelButton} type="button" aria-label="模型" aria-haspopup="dialog" aria-expanded={pickerOpen}
-            title={localModel || '选择模型…'} onClick={openPicker}
-            className="w-full min-h-10 bg-white/80 border border-slate-200/80 rounded-xl px-3 py-2 text-sm text-slate-700 flex justify-between items-center gap-2 active:bg-white transition-all">
-            <span className="flex min-w-0 flex-1 whitespace-nowrap font-mono text-left" dir="ltr">
-              <span className="min-w-0 truncate">{modelLabel.slice(0, midpoint).join('')}</span>
-              <span className="min-w-0 overflow-hidden" dir="rtl"><bdi dir="ltr">{modelLabel.slice(midpoint).join('')}</bdi></span>
-            </span>
-            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-slate-400 shrink-0"><path d="m5 7 5 5 5-5-1-1-4 4-4-4z" /></svg>
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              const version = pickerVersion.current;
-              if (await fetchModels() && version === pickerVersion.current) openPicker();
-            }}
-            disabled={isLoadingModels}
-            className="mt-1 block ml-auto text-[10px] text-primary font-bold disabled:opacity-50"
-          >
-            {isLoadingModels ? '正在拉取…' : '刷新模型列表'}
-          </button>
-        </div>
-        {pickerOpen && (
-          <dialog ref={dialog} aria-label="选择模型" tabIndex={-1} autoFocus className="api-model-dialog"
-            onCancel={event => { event.preventDefault(); closePicker(); }}
-            onClick={event => { if (event.target === event.currentTarget) closePicker(); }}>
-            <div className="api-model-sheet text-slate-800 px-6 py-6">
-              <h3 className="text-lg font-bold text-center mb-4">选择模型</h3>
-              <ModelPicker availableModels={models} localModel={modelDraft} setLocalModel={setModelDraft}
-                confirmModelPicker={model => { onSelectModel(model.trim()); closePicker(); }} />
-              <button type="button" onClick={closePicker} className="mt-4 w-full py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl">关闭</button>
-            </div>
-          </dialog>
         )}
       </div>
     </div>

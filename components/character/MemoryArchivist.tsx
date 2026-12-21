@@ -2,11 +2,12 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { MemoryFragment } from '../../types';
 import { Archive } from '@phosphor-icons/react';
-import Modal from '../../components/os/Modal';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../../components/os/Modal';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DEFAULT_REFINE_PROMPTS } from '../../components/chat/ChatConstants';
 import { buildMemoryArchiveIndex } from '../../utils/memoryArchiveIndex';
 import { CUSTOM_APP_MEMORY_MOOD } from '../../utils/customApps/types';
+import { FIELD_CLASS } from '../os/fieldStyles';
 
 interface MemoryArchivistProps {
     memories: MemoryFragment[];
@@ -220,8 +221,8 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
     if (Object.keys(tree).length === 0) return (
         <div className="text-center py-12 bg-gradient-to-b from-white to-primary/5 rounded-3xl border border-dashed border-primary/30">
             <Archive size={28} weight="duotone" className="mx-auto text-primary/50 mb-3" />
-            <p className="text-sm text-slate-400">还没有记忆档案</p>
-            <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto leading-relaxed">聊天记录归档后会按年月出现在这里，也可以用上方的「批量总结」手动整理。</p>
+            <p className="text-sm text-slate-500">还没有记忆档案</p>
+            <p className="text-xs text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">聊天记录归档后会按年月出现在这里，也可以用上方的「批量总结」手动整理。</p>
         </div>
     );
 
@@ -231,14 +232,14 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                 <div key={year} onClick={() => handleYearClick(year)} className="bg-white/60 backdrop-blur-sm p-4 rounded-2xl border border-white/50 shadow-sm active:scale-95 transition-all flex flex-col justify-between h-28 group cursor-pointer hover:bg-white/80">
                     <div className="flex justify-between items-start">
                          <div className="p-2 bg-amber-100/50 rounded-lg text-amber-600"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" /></svg></div>
-                         <span className="text-[10px] bg-slate-100 px-2 py-1 rounded-full text-slate-500 font-mono">
+                         <span className="text-[11px] bg-slate-100 px-2 py-1 rounded-full text-slate-500 font-mono">
                              {Object.values(tree[year]).reduce((acc, curr) => acc + curr.length, 0)}日度
                              {Object.keys(tree[year]).some(month => !!refinedMemories?.[`${year}-${month}`])
                                  ? ` · ${Object.keys(tree[year]).filter(month => !!refinedMemories?.[`${year}-${month}`]).length}核心`
                                  : ''}
                          </span>
                     </div>
-                    <div><h3 className="text-xl font-light text-slate-800 tracking-tight">{year}</h3><p className="text-[10px] text-slate-400">年度档案归档</p></div>
+                    <div><h3 className="text-xl font-light text-slate-800 tracking-tight">{year}</h3><p className="text-xs text-slate-500">年度档案归档</p></div>
                 </div>
             ))}
         </div>
@@ -253,15 +254,15 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                     <div key={month} className="relative group">
                          <div onClick={() => handleMonthClick(month)} className="bg-white/50 backdrop-blur-sm p-3 rounded-2xl border border-white/40 shadow-sm active:scale-95 transition-all flex flex-col justify-center items-center gap-2 aspect-square cursor-pointer hover:bg-white/70 relative overflow-hidden">
                             {refinedMemories?.[monthKey] && <div className="absolute top-0 right-0 w-3 h-3 bg-primary rounded-bl-lg shadow-sm"></div>}
-                            <span className="text-2xl font-light text-slate-700">{parseInt(month)}<span className="text-xs ml-0.5 text-slate-400">月</span></span>
+                            <span className="text-2xl font-light text-slate-700">{parseInt(month)}<span className="text-xs ml-0.5 text-slate-500">月</span></span>
                             <div className="h-0.5 w-4 bg-primary/30 rounded-full"></div>
-                            <span className="text-[10px] text-slate-400">
+                            <span className="text-[11px] text-slate-500">
                                 {tree[viewState.selectedYear!][month].length > 0
                                     ? `${tree[viewState.selectedYear!][month].length} 条日度`
                                     : (refinedMemories?.[monthKey] ? '仅月度核心' : '无日度记录')}
                             </span>
                         </div>
-                        <button aria-label={`${isActive ? '关闭' : '开启'} ${monthKey} 的详细记忆`} aria-pressed={isActive} title="开启后，每次聊天都会带上该月全部详细记忆" onClick={(e) => { e.stopPropagation(); onToggleActiveMonth(viewState.selectedYear!, month); }} className={`absolute -top-2 -right-2 p-1.5 rounded-full shadow-md z-10 transition-colors ${isActive ? 'bg-blue-600 text-white' : 'bg-white text-slate-300 border border-slate-100'}`}>
+                        <button aria-label={`${isActive ? '关闭' : '开启'} ${monthKey} 的详细记忆`} aria-pressed={isActive} title="开启后，每次聊天都会带上该月全部详细记忆" onClick={(e) => { e.stopPropagation(); onToggleActiveMonth(viewState.selectedYear!, month); }} className={`absolute -top-2 -right-2 p-1.5 rounded-full shadow-md z-10 transition-colors ${isActive ? 'bg-primary-fill text-on-primary' : 'bg-white text-slate-400 border border-slate-100'}`}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /><path fillRule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 0 1 0-1.113ZM17.25 12a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 0 1 10.5 0Z" clipRule="evenodd" /></svg>
                         </button>
                     </div>
@@ -283,18 +284,18 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
         return (
             <div className="space-y-6 animate-fade-in pb-8">
                 <div className="bg-primary/5 rounded-2xl p-4 border border-primary/20 relative group">
-                    <div className="flex justify-between items-start mb-2">
-                        <div className="flex items-center gap-2 text-primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .914-.143Z" clipRule="evenodd" /></svg><h4 className="text-xs font-bold tracking-wide uppercase">月度核心记忆</h4></div>
-                        <div className="flex gap-2">
-                             <button onClick={() => onToggleActiveMonth(viewState.selectedYear!, viewState.selectedMonth!)} className={`text-[10px] px-3 py-1 rounded-full border shadow-sm transition-colors flex items-center gap-1 ${isActive ? 'bg-primary text-white border-primary' : 'bg-white text-slate-500 border-slate-200'}`}>{isActive ? '详细回忆已开启' : '仅使用核心记忆'}</button>
-                             <button onClick={() => setShowPromptPanel(!showPromptPanel)} className="text-[10px] bg-white text-slate-500 px-2 py-1 rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-colors">
+                    <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                        <div className="flex items-center gap-2 text-primary-text"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .914-.143Z" clipRule="evenodd" /></svg><h4 className="text-xs font-bold tracking-wide uppercase whitespace-nowrap">月度核心记忆</h4></div>
+                        <div className="flex gap-2 whitespace-nowrap">
+                             <button onClick={() => onToggleActiveMonth(viewState.selectedYear!, viewState.selectedMonth!)} className={`text-xs px-3 py-1 rounded-full border shadow-sm transition-colors flex items-center gap-1 ${isActive ? 'bg-primary-fill text-on-primary border-primary' : 'bg-white text-slate-500 border-slate-200'}`}>{isActive ? '详细回忆已开启' : '仅使用核心记忆'}</button>
+                             <button onClick={() => setShowPromptPanel(!showPromptPanel)} className="text-xs bg-white text-slate-500 px-2 py-1 rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-colors">
                                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" /></svg>
                              </button>
                              <button
                                  onClick={triggerRefine}
                                  disabled={isRefining || rawMemories.length === 0}
                                  title={rawMemories.length === 0 ? '没有日度记录，无法重新精炼' : undefined}
-                                 className="text-[10px] bg-white text-primary px-3 py-1 rounded-full border border-primary/30 shadow-sm hover:bg-primary/90 hover:text-white transition-colors flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                 className="text-xs bg-white text-primary-text px-3 py-1 rounded-full border border-primary/30 shadow-sm hover:bg-primary-fill hover:text-on-primary transition-colors flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
                              >
                                  {isRefining ? '...' : (refinedContent ? '重新精炼' : '生成')}
                              </button>
@@ -303,21 +304,21 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                     {/* Prompt Selection Panel */}
                     {showPromptPanel && (
                         <div className="mb-3 bg-white/70 p-3 rounded-xl border border-primary/20 animate-fade-in">
-                            <label className="text-[9px] font-bold text-primary/70 uppercase mb-2 block">选择总结提示词</label>
+                            <label className="text-[11px] font-bold text-primary-text uppercase mb-2 block">选择总结提示词</label>
                             <div className="flex flex-col gap-1.5">
                                 {archivePrompts.map(p => (
-                                    <div key={p.id} onClick={() => { setSelectedPromptId(p.id); localStorage.setItem('character_active_refine_prompt_id', p.id); }} className={`px-3 py-2 rounded-lg border cursor-pointer text-xs font-bold transition-all ${selectedPromptId === p.id ? 'bg-primary/5 border-primary/60 text-primary shadow-sm' : 'bg-white/50 border-primary/20 text-slate-500 hover:bg-white'}`}>
+                                    <div key={p.id} onClick={() => { setSelectedPromptId(p.id); localStorage.setItem('character_active_refine_prompt_id', p.id); }} className={`px-3 py-2 rounded-lg border cursor-pointer text-xs font-bold transition-all ${selectedPromptId === p.id ? 'bg-primary/5 border-primary/60 text-primary-text shadow-sm' : 'bg-white/50 border-primary/20 text-slate-500 hover:bg-white'}`}>
                                         {p.name}
                                     </div>
                                 ))}
                             </div>
-                            <p className="text-[8px] text-primary/50 mt-2 leading-tight">角色月度精炼专用提示词，与聊天归档独立。</p>
+                            <p className="text-[11px] text-primary-text mt-2 leading-tight">角色月度精炼专用提示词，与聊天归档独立。</p>
                         </div>
                     )}
                     {/* Display Refined Memory Content if exists */}
                     {refinedContent && (
                         <div 
-                            className="text-sm text-primary leading-relaxed bg-white/60 p-3 rounded-xl border border-primary/10 cursor-pointer active:scale-[0.99] transition-transform select-none"
+                            className="text-sm text-primary-text leading-relaxed bg-white/60 p-3 rounded-xl border border-primary/10 cursor-pointer active:scale-[0.99] transition-transform select-none"
                             onTouchStart={() => handleCoreTouchStart(refinedContent)}
                             onTouchEnd={handleCoreTouchEnd}
                             onMouseDown={() => handleCoreTouchStart(refinedContent)}
@@ -330,23 +331,23 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                         </div>
                     )}
                     {rawMemories.length === 0 && refinedContent && (
-                        <p className="mt-2 text-[10px] leading-relaxed text-primary">
+                        <p className="mt-2 text-xs leading-relaxed text-primary-text">
                             本月没有日度记录，但这条月度核心记忆仍会发送给角色。长按上方内容可编辑或删除。
                         </p>
                     )}
                 </div>
                 
                 <div className="flex items-center justify-between px-1">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">日度记忆记录</h4>
+                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">日度记忆记录</h4>
                     <div className="flex gap-2">
-                        {isManageMode && selectedIds.size > 0 && <button onClick={(e) => { e.stopPropagation(); void requestDelete(); }} className="text-[10px] bg-red-500 text-white px-3 py-1 rounded-full font-bold shadow-sm active:scale-95 transition-transform">删除 ({selectedIds.size})</button>}
-                        {rawMemories.length > 0 && <button onClick={() => { setIsManageMode(!isManageMode); setSelectedIds(new Set()); }} className={`text-[10px] px-3 py-1 rounded-full border transition-colors ${isManageMode ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>{isManageMode ? '完成' : '管理'}</button>}
+                        {isManageMode && selectedIds.size > 0 && <button onClick={(e) => { e.stopPropagation(); void requestDelete(); }} className="text-xs bg-red-600 text-white px-3 py-1 rounded-full font-bold shadow-sm active:scale-95 transition-transform">删除 ({selectedIds.size})</button>}
+                        {rawMemories.length > 0 && <button onClick={() => { setIsManageMode(!isManageMode); setSelectedIds(new Set()); }} className={`text-xs px-3 py-1 rounded-full border transition-colors ${isManageMode ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>{isManageMode ? '完成' : '管理'}</button>}
                     </div>
                 </div>
 
                 <div className="mt-2 pl-2">
                     {rawMemories.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-slate-200 bg-white/40 px-4 py-6 text-center text-xs text-slate-400">
+                        <div className="rounded-xl border border-dashed border-slate-200 bg-white/40 px-4 py-6 text-center text-xs text-slate-500">
                             本月没有日度记录
                         </div>
                     )}
@@ -356,13 +357,13 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                             <div className="absolute left-[-7px] top-0 w-3.5 h-3.5 bg-slate-300 rounded-full border-4 border-slate-50 z-10"></div>
                             <div className="mb-3 -mt-1.5 flex items-center gap-2">
                                 <span className="text-xs font-bold text-slate-500 font-mono tracking-tight">{date}</span>
-                                {dayMemories.length > 1 && <span className="text-[9px] px-1.5 py-0.5 bg-slate-100 rounded-md text-slate-400 font-normal">{dayMemories.length} 记录</span>}
+                                {dayMemories.length > 1 && <span className="text-[11px] px-1.5 py-0.5 bg-slate-100 rounded-md text-slate-500 font-normal">{dayMemories.length} 记录</span>}
                                 {onForceArchiveDate && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); openForcePicker(date); }}
                                         disabled={forcingDate === date}
                                         title={`从原始聊天重新总结 ${date}（忽略已隐藏状态）`}
-                                        className="ml-auto text-[10px] font-normal text-slate-400 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors disabled:opacity-50"
+                                        className="ml-auto text-xs font-normal text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors disabled:opacity-50"
                                     >
                                         {forcingDate === date ? '总结中…' : '重新总结'}
                                     </button>
@@ -382,7 +383,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                             {!isManageMode && (
                                                 <button 
                                                     onClick={(e) => { e.stopPropagation(); setEditMemory(mem); }}
-                                                    className="absolute top-2 right-2 p-1.5 text-slate-300 hover:text-primary bg-transparent hover:bg-slate-50 rounded-full transition-colors z-10"
+                                                    className="absolute top-2 right-2 p-1.5 text-slate-400 hover:text-primary-text bg-transparent hover:bg-slate-50 rounded-full transition-colors z-10"
                                                     title="编辑"
                                                 >
                                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
@@ -391,9 +392,9 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                                 </button>
                                             )}
 
-                                            {mem.mood && <div className="mb-1 pr-6"><span className="text-[10px] px-1.5 py-0.5 bg-primary/5 text-primary rounded-md font-medium">#{mem.mood === CUSTOM_APP_MEMORY_MOOD ? '自定义 App' : mem.mood}</span></div>}
+                                            {mem.mood && <div className="mb-1 pr-6"><span className="text-[11px] px-1.5 py-0.5 bg-primary/5 text-primary-text rounded-md font-medium">#{mem.mood === CUSTOM_APP_MEMORY_MOOD ? '自定义 App' : mem.mood}</span></div>}
                                             <p className="text-sm text-slate-700 leading-relaxed text-justify whitespace-pre-wrap">{expandedMemoryIds.has(mem.id) ? mem.summary : (mem.summary.length > 120 ? `${mem.summary.slice(0, 120)}...` : mem.summary)}</p>
-                                            {!isManageMode && mem.summary.length > 120 && <div className="mt-2 text-[10px] text-slate-400">{expandedMemoryIds.has(mem.id) ? '点击收起' : '点击展开'}</div>}
+                                            {!isManageMode && mem.summary.length > 120 && <div className="mt-2 text-xs text-slate-500">{expandedMemoryIds.has(mem.id) ? '点击收起' : '点击展开'}</div>}
                                         </div>
                                     </div>
                                 ))}
@@ -409,14 +410,14 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
         <div className="flex flex-col h-full relative">
             <div className="flex justify-between items-center mb-6 px-1">
                 <div className="flex gap-4">
-                    <div><span className="block text-[10px] text-slate-400 uppercase tracking-widest">总字数</span><span className="text-lg font-medium text-slate-700 font-mono">{stats.totalChars.toLocaleString()}</span></div>
-                    <div><span className="block text-[10px] text-slate-400 uppercase tracking-widest">总条目</span><span className="text-lg font-medium text-slate-700 font-mono">{stats.count}</span></div>
+                    <div><span className="block text-[11px] text-slate-500 uppercase tracking-widest">总字数</span><span className="text-lg font-medium text-slate-700 font-mono">{stats.totalChars.toLocaleString()}</span></div>
+                    <div><span className="block text-[11px] text-slate-500 uppercase tracking-widest">总条目</span><span className="text-lg font-medium text-slate-700 font-mono">{stats.count}</span></div>
                 </div>
                 <div className="flex items-center gap-1 text-xs font-medium text-slate-500 bg-white/50 px-3 py-1.5 rounded-full border border-white/50 shadow-sm">
                     {viewState.level === 'root' ? <span>档案室</span> : (
                         <>
-                            <button onClick={() => setViewState({level: 'root', selectedYear: null, selectedMonth: null})} className="hover:text-primary">档案</button><span className="text-slate-300">/</span>
-                            {viewState.level === 'year' ? <span className="text-slate-800">{viewState.selectedYear}</span> : (<><button onClick={() => setViewState(prev => ({...prev, level: 'year', selectedMonth: null}))} className="hover:text-primary">{viewState.selectedYear}</button><span className="text-slate-300">/</span><span className="text-slate-800">{parseInt(viewState.selectedMonth!)}月</span></>)}
+                            <button onClick={() => setViewState({level: 'root', selectedYear: null, selectedMonth: null})} className="hover:text-primary-text">档案</button><span className="text-slate-300">/</span>
+                            {viewState.level === 'year' ? <span className="text-slate-800">{viewState.selectedYear}</span> : (<><button onClick={() => setViewState(prev => ({...prev, level: 'year', selectedMonth: null}))} className="hover:text-primary-text">{viewState.selectedYear}</button><span className="text-slate-300">/</span><span className="text-slate-800">{parseInt(viewState.selectedMonth!)}月</span></>)}
                         </>
                     )}
                 </div>
@@ -425,8 +426,8 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
             {viewState.level === 'year' && <><div className="mb-4 flex items-center gap-2"><button onClick={handleBack} className="p-1.5 bg-white rounded-full text-slate-400 hover:text-slate-600 shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clipRule="evenodd" /></svg></button><h3 className="text-sm font-medium text-slate-600">选择月份</h3></div>{renderMonths()}</>}
             {viewState.level === 'month' && <><div className="mb-4 flex items-center gap-2"><button onClick={handleBack} className="p-1.5 bg-white rounded-full text-slate-400 hover:text-slate-600 shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z" clipRule="evenodd" /></svg></button><h3 className="text-sm font-medium text-slate-600">本月记忆 (点击眼睛图标激活详细回忆)</h3></div>{renderMemories()}</>}
 
-            <Modal isOpen={!!editMemory} title="编辑记忆" onClose={() => { if (!savingMemory) setEditMemory(null); }} footer={<button disabled={savingMemory || !editMemory?.summary.trim()} onClick={() => void saveEditedMemory()} className="w-full py-3 bg-primary text-white font-bold rounded-2xl disabled:opacity-50">{savingMemory ? '保存中…' : '保存修改'}</button>}>
-                {editMemory && <div className="space-y-3"><div className="text-xs text-slate-400">日期: {editMemory.date}</div>{linkedMemoryEnabled && editMemory.palaceMemoryId && <p className="text-xs text-primary">此条关联记忆宫殿。修改正文会同步修改宫殿并更新向量，可能产生 Embedding API 费用。</p>}<textarea disabled={savingMemory} value={editMemory.summary} onChange={e => setEditMemory({...editMemory, summary: e.target.value})} className="w-full h-40 bg-slate-100 rounded-xl p-3 text-sm resize-none focus:outline-primary"/>{memorySaveError && <p role="alert" className="text-xs text-red-500">{memorySaveError}</p>}</div>}
+            <Modal isOpen={!!editMemory} title="编辑记忆" onClose={() => { if (!savingMemory) setEditMemory(null); }} footer={<button disabled={savingMemory || !editMemory?.summary.trim()} onClick={() => void saveEditedMemory()} className={MODAL_PRIMARY_BUTTON_CLASS}>{savingMemory ? '保存中…' : '保存修改'}</button>}>
+                {editMemory && <div className="space-y-3"><div className="text-xs text-slate-500">日期: {editMemory.date}</div>{linkedMemoryEnabled && editMemory.palaceMemoryId && <p className="text-xs text-primary-text">此条关联记忆宫殿。修改正文会同步修改宫殿并更新向量，可能产生 Embedding API 费用。</p>}<textarea disabled={savingMemory} value={editMemory.summary} onChange={e => setEditMemory({...editMemory, summary: e.target.value})} className={`${FIELD_CLASS} h-40 resize-none`}/>{memorySaveError && <p role="alert" className="text-xs text-red-600">{memorySaveError}</p>}</div>}
             </Modal>
             
 
@@ -437,18 +438,18 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                 onClose={() => setEditingCore(null)}
                 footer={
                     <div className="flex gap-2 w-full">
-                        <button onClick={() => void requestCoreDelete()} className="flex-1 py-3 bg-red-50 text-red-500 font-bold rounded-2xl">删除</button>
-                        <button onClick={saveCoreEdit} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl shadow-lg">保存</button>
+                        <button onClick={() => void requestCoreDelete()} className={`${MODAL_DANGER_SOFT_BUTTON_CLASS} flex-1`}>删除</button>
+                        <button onClick={saveCoreEdit} className={`${MODAL_PRIMARY_BUTTON_CLASS} flex-1`}>保存</button>
                     </div>
                 }
             >
                 {editingCore && (
                     <div className="space-y-2">
-                        <div className="text-xs text-slate-400">{editingCore.year}年{editingCore.month}月</div>
+                        <div className="text-xs text-slate-500">{editingCore.year}年{editingCore.month}月</div>
                         <textarea 
                             value={editingCore.content} 
                             onChange={e => setEditingCore({...editingCore, content: e.target.value})} 
-                            className="w-full h-48 bg-slate-100 rounded-xl p-3 text-sm resize-none focus:outline-primary leading-relaxed"
+                            className={`${FIELD_CLASS} h-48 resize-none leading-relaxed`}
                         />
                     </div>
                 )}
@@ -460,10 +461,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                 isOpen={!!forcePickerDate}
                 title="重新总结"
                 onClose={() => setForcePickerDate(null)}
-                footer={<div className="flex gap-2 w-full">
-                    <button onClick={() => setForcePickerDate(null)} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl">取消</button>
-                    <button onClick={confirmForcePicker} className="flex-1 py-3 bg-primary text-white font-bold rounded-2xl">开始总结</button>
-                </div>}
+                footer={<button onClick={confirmForcePicker} className={MODAL_PRIMARY_BUTTON_CLASS}>开始总结</button>}
             >
                 <div className="space-y-3">
                     <p className="text-xs text-slate-500 leading-relaxed">
@@ -477,7 +475,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                 onClick={() => setForcePickerPromptId(p.id)}
                                 className={`p-3 rounded-xl border cursor-pointer transition-colors ${forcePickerPromptId === p.id ? 'bg-primary/5 border-primary ring-1 ring-primary/30' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
                             >
-                                <div className={`text-xs font-bold ${forcePickerPromptId === p.id ? 'text-primary' : 'text-slate-600'}`}>
+                                <div className={`text-xs font-bold ${forcePickerPromptId === p.id ? 'text-primary-text' : 'text-slate-600'}`}>
                                     {p.name}
                                 </div>
                             </div>

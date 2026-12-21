@@ -111,5 +111,5 @@
 - D1 大值分块的格式（`\u001famsg-chunks\u001f` 命名空间、根行标记）照抄自上游 amsg-server，上游没有导出。升级上游时 `rescue.test.ts` 里「分块存的大值要拼回完整原文」那一条会先挂。
 - 导出的表名只来自 `EXPORT_TABLES` 白名单。新增的上游表要导出时加进白名单，并写明哪几列是加密的。
 - 救援路由排在 Worker 入口的最前面，不吃共享密钥那道门：来救数据的人手里正是什么都没有了。
-- 即时对话那一轮的快照（`amsg:instant-input` 的值、自排任务的 `taskInput`）里，fire_pack 又单独压了一层 `packedFirePack`，导出时要一并解开，否则文件里最完整的那份设定和对话是乱码。
+- 即时对话那一轮的快照（`amsg:instant-input` 的值、自排任务的 `taskInput`）里，fire_pack 又单独压了一层 `packedFirePack`，导出时要一并解开，拆成片段的定时模板（`templateParts`）要拼回，否则文件里最完整的那份设定和对话是乱码。
 - 推送 payload 走 `messageKind: 'result'`，`resultKind` 为 `amsg-rescue-alert`；前端在结果分发处认领它，收到后立刻探测并弹窗。

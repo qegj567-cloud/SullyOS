@@ -312,7 +312,7 @@ it.each([
     expect(openApp.mock.calls).toEqual([[AppID.SpaceManager]]);
 });
 
-it('Android 长按整理时移动副本且不加载 App，松手移除副本', async () => {
+it('Android 长按拖动时移动副本且不加载 App，松手移除副本并退出整理', async () => {
     stub.platform = 'android';
     const { openApp } = await render();
     vi.useFakeTimers();
@@ -328,8 +328,10 @@ it('Android 长按整理时移动副本且不加载 App，松手移除副本', a
     expect(ghost.style.left).toBe(left);
     expect(ghost.style.transform).toContain('translate3d(24px, 0px, 0)');
     fire(icon, 'pointerup', 124);
-    fire(button(AppID.Chat), 'click');
+    // 松手后跟着的那次 click 不打开被拖的 App
+    fire(icon, 'click', 124);
     expect(document.querySelector('.launcher-drag-ghost')).toBeNull();
+    expect(surface.classList.contains('launcher-editing')).toBe(false);
     expect(openApp).not.toHaveBeenCalled();
     expect(stub.preload).not.toHaveBeenCalled();
 });

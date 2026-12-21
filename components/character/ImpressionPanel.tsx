@@ -5,16 +5,16 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemove?: (t: string) => void }> = ({ title, tags, color, onRemove }) => (
     <div className="mb-4">
-        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-2">
+        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-2">
             <span className={`w-1.5 h-1.5 rounded-full ${color}`}></span> {title}
         </h4>
         <div className="flex flex-wrap gap-2">
             {tags.length > 0 ? tags.map((tag, index) => (
                 <span key={`${tag}-${index}`} className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-100 text-xs text-slate-600 shadow-sm">
                     {tag}
-                    {onRemove && <button onClick={() => onRemove(tag)} className="ml-1.5 text-slate-300 hover:text-red-400">x</button>}
+                    {onRemove && <button onClick={() => onRemove(tag)} className="ml-1.5 text-slate-400 hover:text-red-600">x</button>}
                 </span>
-            )) : <span className="text-xs text-slate-300 italic">暂无数据</span>}
+            )) : <span className="text-xs text-slate-500 italic">暂无数据</span>}
         </div>
     </div>
 );
@@ -34,12 +34,12 @@ const AnalysisBlock: React.FC<{ title: string; content: string; icon: React.Reac
 );
 
 const MBTIBar: React.FC<{ labelLeft: string; labelRight: string; value: number; color: string }> = ({ labelLeft, labelRight, value, color }) => (
-    <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 w-full">
-        <span className={`w-4 text-center ${value < 50 ? color : 'opacity-50'}`}>{labelLeft}</span>
+    <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 w-full">
+        <span className={`w-4 text-center ${value < 50 ? 'text-primary-text' : 'opacity-50'}`}>{labelLeft}</span>
         <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden relative">
             <div className={`absolute top-0 bottom-0 w-1.5 rounded-full ${color} transition-all duration-1000`} style={{ left: `${value}%`, transform: 'translateX(-50%)' }}></div>
         </div>
-        <span className={`w-4 text-center ${value > 50 ? color : 'opacity-50'}`}>{labelRight}</span>
+        <span className={`w-4 text-center ${value > 50 ? 'text-primary-text' : 'opacity-50'}`}>{labelRight}</span>
     </div>
 );
 
@@ -79,11 +79,11 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 </div>
                 <div>
                     <h3 className="text-lg font-bold text-slate-700">尚未生成印象档案</h3>
-                    <p className="text-sm text-slate-400 mt-2 max-w-xs mx-auto">让 AI 回顾你们的长期记忆和近期互动，生成一份角色视角下的私密印象档案。</p>
+                    <p className="text-sm text-slate-500 mt-2 max-w-xs mx-auto">让 AI 回顾你们的长期记忆和近期互动，生成一份角色视角下的私密印象档案。</p>
                 </div>
                 <button
                     onClick={() => onGenerate('initial')}
-                    className="px-8 py-3 bg-primary text-white rounded-full font-bold shadow-lg shadow-primary/20 hover:bg-primary/90 active:scale-95 transition-all"
+                    className="px-8 py-3 bg-primary-fill text-on-primary rounded-full font-bold hover:bg-primary-fill-focus active:scale-95 transition-all"
                 >
                     开始深度分析
                 </button>
@@ -99,7 +99,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     <div className="absolute inset-0 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
                 </div>
                 <p className="text-sm text-slate-500 font-medium animate-pulse">正在整理你们的长期互动印象...</p>
-                <p className="text-xs text-slate-400">构建思维侧写 / 梳理情绪轨迹</p>
+                <p className="text-xs text-slate-500">构建思维侧写 / 梳理情绪轨迹</p>
             </div>
         );
     }
@@ -110,7 +110,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
         <div className="space-y-6 animate-fade-in pb-10">
             <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
                 <div>
-                    <div className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>
+                    <div className="text-[11px] text-slate-500 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>
                     <div className="text-xs text-slate-600">上次更新: {new Date(safeImpression.lastUpdated || Date.now()).toLocaleDateString()}</div>
                 </div>
                 <div className="flex gap-2">
@@ -122,7 +122,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                             confirmText: '删除',
                         });
                         if (ok) onDelete?.();
-                    }} className="px-3 py-1.5 text-xs font-bold text-red-400 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
+                    }} className="px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
                     <button onClick={async () => {
                         const ok = await requestConfirm({
                             title: '重置印象档案？',
@@ -131,23 +131,23 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                             variant: 'danger',
                         });
                         if (ok) onGenerate('initial');
-                    }} className="px-3 py-1.5 text-xs font-bold text-slate-400 bg-slate-50 rounded-lg hover:bg-slate-100">重置</button>
-                    <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-white bg-primary rounded-lg shadow-md shadow-primary/20 hover:bg-primary/90 active:scale-95 transition-all">追加/更新</button>
+                    }} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">重置</button>
+                    <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-on-primary bg-primary-fill rounded-lg hover:bg-primary-fill-focus active:scale-95 transition-all">追加/更新</button>
                 </div>
             </div>
 
-            <div className="relative bg-gradient-to-br from-primary to-primary rounded-3xl p-6 text-white shadow-lg overflow-hidden">
+            <div className="relative bg-primary-fill rounded-3xl p-6 text-on-primary shadow-lg overflow-hidden">
                 <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
-                <h3 className="text-xs font-bold text-white/60 uppercase tracking-widest mb-3">核心印象</h3>
+                <h3 className="text-xs font-bold opacity-70 uppercase tracking-widest mb-3">核心印象</h3>
                 <p className="text-lg font-light leading-relaxed italic opacity-95">"{safeImpression.personality_core.summary}"</p>
 
                 <div className="mt-6 pt-4 border-t border-white/20 grid grid-cols-2 gap-4">
                     <div>
-                        <div className="text-[10px] text-white/60 uppercase mb-1">互动模式</div>
+                        <div className="text-[11px] opacity-70 uppercase mb-1">互动模式</div>
                         <div className="text-sm font-medium">{safeImpression.personality_core.interaction_style}</div>
                     </div>
                     <div>
-                        <div className="text-[10px] text-white/60 uppercase mb-1">语气感知</div>
+                        <div className="text-[11px] opacity-70 uppercase mb-1">语气感知</div>
                         <div className="text-sm font-medium">{safeImpression.behavior_profile.tone_style}</div>
                     </div>
                 </div>
@@ -155,21 +155,21 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
 
             {safeImpression.mbti_analysis && (
                 <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm relative overflow-hidden">
-                    <div className="absolute -right-6 -top-6 w-24 h-24 bg-teal-50 rounded-full blur-xl pointer-events-none"></div>
+                    <div className="absolute -right-6 -top-6 w-24 h-24 bg-primary/10 rounded-full blur-xl pointer-events-none"></div>
                     <div className="flex justify-between items-start mb-4 relative z-10">
                         <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
                             <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e9.png" alt="" className="w-5 h-5" /> MBTI 侧写
                         </h3>
-                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-teal-100/50 px-2 rounded-lg text-teal-700">
+                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg text-primary-text">
                             {safeImpression.mbti_analysis.type}
                         </span>
                     </div>
 
                     <div className="space-y-3 mb-5">
-                        <MBTIBar labelLeft="E" labelRight="I" value={safeImpression.mbti_analysis.dimensions.e_i} color="text-teal-500 bg-teal-500" />
-                        <MBTIBar labelLeft="S" labelRight="N" value={safeImpression.mbti_analysis.dimensions.s_n} color="text-teal-500 bg-teal-500" />
-                        <MBTIBar labelLeft="T" labelRight="F" value={safeImpression.mbti_analysis.dimensions.t_f} color="text-teal-500 bg-teal-500" />
-                        <MBTIBar labelLeft="J" labelRight="P" value={safeImpression.mbti_analysis.dimensions.j_p} color="text-teal-500 bg-teal-500" />
+                        <MBTIBar labelLeft="E" labelRight="I" value={safeImpression.mbti_analysis.dimensions.e_i} color="bg-primary" />
+                        <MBTIBar labelLeft="S" labelRight="N" value={safeImpression.mbti_analysis.dimensions.s_n} color="bg-primary" />
+                        <MBTIBar labelLeft="T" labelRight="F" value={safeImpression.mbti_analysis.dimensions.t_f} color="bg-primary" />
+                        <MBTIBar labelLeft="J" labelRight="P" value={safeImpression.mbti_analysis.dimensions.j_p} color="bg-primary" />
                     </div>
 
                     <div className="bg-slate-50 p-3 rounded-xl">
@@ -186,12 +186,12 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     价值地图
                 </h3>
 
-                <TagGroup title="观察到的特质" tags={safeImpression.personality_core.observed_traits} color="bg-blue-400" onRemove={(tag) => removeTag(['personality_core', 'observed_traits'], tag)} />
-                <TagGroup title="TA 喜欢的" tags={safeImpression.value_map.likes} color="bg-pink-400" onRemove={(tag) => removeTag(['value_map', 'likes'], tag)} />
+                <TagGroup title="观察到的特质" tags={safeImpression.personality_core.observed_traits} color="bg-primary" onRemove={(tag) => removeTag(['personality_core', 'observed_traits'], tag)} />
+                <TagGroup title="TA 喜欢的" tags={safeImpression.value_map.likes} color="bg-primary/40" onRemove={(tag) => removeTag(['value_map', 'likes'], tag)} />
                 <TagGroup title="TA 讨厌的" tags={safeImpression.value_map.dislikes} color="bg-slate-400" onRemove={(tag) => removeTag(['value_map', 'dislikes'], tag)} />
 
                 <div className="mt-4 p-4 bg-slate-50 rounded-xl">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">核心价值观推测</div>
+                    <div className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">核心价值观推测</div>
                     <p className="text-sm text-slate-600">{safeImpression.value_map.core_values}</p>
                 </div>
             </div>
@@ -205,13 +205,13 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
                     <div className="grid grid-cols-2 gap-6">
                         <div>
-                            <div className="text-[10px] font-bold text-green-500 uppercase tracking-widest mb-2">正向触发器</div>
+                            <div className="text-xs font-bold text-emerald-700 uppercase tracking-widest mb-2">正向触发器</div>
                             <ul className="list-disc list-inside text-xs text-slate-600 space-y-1">
                                 {safeImpression.emotion_schema.triggers.positive.map((tag, index) => <li key={`${tag}-${index}`}>{tag}</li>)}
                             </ul>
                         </div>
                         <div>
-                            <div className="text-[10px] font-bold text-red-400 uppercase tracking-widest mb-2">压力/雷区</div>
+                            <div className="text-xs font-bold text-red-600 uppercase tracking-widest mb-2">压力/雷区</div>
                             <ul className="list-disc list-inside text-xs text-slate-600 space-y-1">
                                 {safeImpression.emotion_schema.triggers.negative.map((tag, index) => <li key={`${tag}-${index}`}>{tag}</li>)}
                             </ul>
@@ -219,14 +219,14 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     </div>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-sm">
-                    <div className="text-[10px] font-bold text-primary/70 uppercase tracking-widest mb-2">舒适区</div>
+                    <div className="text-xs font-bold text-primary-text uppercase tracking-widest mb-2">舒适区</div>
                     <p className="text-sm text-slate-600">{safeImpression.emotion_schema.comfort_zone}</p>
                 </div>
             </div>
 
             {safeImpression.observed_changes && safeImpression.observed_changes.length > 0 && (
                 <div className="bg-amber-50 p-4 rounded-2xl border border-amber-100">
-                    <h4 className="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-2">最近观察到的变化</h4>
+                    <h4 className="text-xs font-bold text-amber-700 uppercase tracking-widest mb-2">最近观察到的变化</h4>
                     <ul className="space-y-2">
                         {safeImpression.observed_changes.map((change, index) => (
                             <li key={`${change}-${index}`} className="text-xs text-amber-900 flex items-start gap-2">

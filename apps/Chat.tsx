@@ -31,7 +31,7 @@ import { isVisibleChatMessage } from '../utils/chatMessageVisibility';
 import { chatCharacterDisplayName } from '../utils/characterRemark';
 import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { hasDecorationMotion } from '../utils/chatDecorationViewport';
-import { AppID, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
+import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
@@ -353,6 +353,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [selectedCategory, setSelectedCategory] = useState<EmojiCategory | null>(null); // For deletion modal
     const [editContent, setEditContent] = useState('');
     const [isSummarizing, setIsSummarizing] = useState(false);
+    const fullArchiveLockRef = useRef(false);
+    const sendInputLockRef = useRef(false);
     const [archiveProgress, setArchiveProgress] = useState('');
     const [showActiveMsg2Modal, setShowActiveMsg2Modal] = useState(false);
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
@@ -1576,6 +1578,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const sendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
         const input = draft.read();
         if (!char || (!input.trim() && !customContent)) return;
+        // 输入框的字取自闭包里的 input，清空要等重渲染才生效：同一任务里连点两下会把同一段字存两遍。
+        // 从清空输入框到写库落定之间同步占位挡住第二下；写完就放开，不耽误接着发下一条。
+        const fromInput = !customContent;
+        if (fromInput && sendInputLockRef.current) return;
         // 只累加内存里的计数，这里不发任何请求；页面切走时才按区间报一次。见 utils/analytics.ts
         noteMessageSent();
         // 借用户"发送"这个手势解锁音频上下文，好让稍后 AI 回复时的白框提示音能顺利播放（移动端自动播放策略）。
@@ -1625,7 +1631,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             return;
         }
 
-        if (!customContent) { setInput(''); localStorage.removeItem(draftKey); }
+        if (fromInput) { sendInputLockRef.current = true; setInput(''); localStorage.removeItem(draftKey); }
         
         // 图片 / 表情消息存的是短令牌，图片二进制单独躺在 blob_assets 里，省掉 base64 那 ~33%
         // 的膨胀。同一张图之前存过就直接复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
@@ -1661,7 +1667,22 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setReplyTarget(null);
         }
 
-        const savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+        let savedUserMsgId: number;
+        try {
+            savedUserMsgId = await DB.saveMessage(msgPayload, recording ? { blob: recording, originalText: text } : undefined);
+        } catch (error) {
+            // 输入框在写库前就清空了（防连点重复发送），没存进去要把字和引用还回去，不能让用户打的字凭空消失。
+            console.warn('[Chat] 发送写库失败', error); // 下面已弹「发送失败」，不再用 console.error 点亮报错胶囊
+            if (!customContent) {
+                setInput(current => current || text);
+                if (!localStorage.getItem(draftKey)) localStorage.setItem(draftKey, text);
+            }
+            if (msgPayload.replyTo) setReplyTarget(current => current ?? replyTarget);
+            addToast('发送失败，请重试', 'error');
+            return false;
+        } finally {
+            if (fromInput) sendInputLockRef.current = false;
+        }
 
         if (type === 'image') {
             // 相册是消息的附带记录：保留来源消息引用供收藏/去重使用，但相册写入失败
@@ -3058,6 +3079,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('请先配置 API Key', 'error');
             return;
         }
+        // isSummarizing 要等先读完整段记录才置位，连点两下会各归档一遍；同步占位挡住第二下。
+        if (fullArchiveLockRef.current) return;
+        fullArchiveLockRef.current = true;
+        try {
+            await runFullArchive(char);
+        } finally {
+            fullArchiveLockRef.current = false;
+        }
+    };
+
+    const runFullArchive = async (char: CharacterProfile) => {
         const allMessages = await DB.getMessagesByCharId(char.id, true);
         const msgsByDate: Record<string, Message[]> = {};
         allMessages
@@ -3791,12 +3823,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
-    const hasStreamingPreview = streamingBubbles.length > 0 || !!streamingThinking;
+    // 只依赖「有没有预览」：预览每 60ms 长一次，依赖整个气泡数组会让整条消息列表和下游的分段跟着重算。
+    // 交接时 setMessages 与 streamingHandoverIds 同批更新，正式消息仍在同一帧换上（docs/performance.md）。
+    const streamPreviewActive = streamingBubbles.length > 0 || !!streamingThinking;
     const renderedMessages = useMemo(() => {
-        if (selectionMode || !hasStreamingPreview || !streamingHandoverIds.length) return displayMessages;
+        if (selectionMode || !streamPreviewActive || !streamingHandoverIds.length) return displayMessages;
         const pending = new Set(streamingHandoverIds);
         return displayMessages.filter(message => !pending.has(message.id));
-    }, [displayMessages, hasStreamingPreview, streamingHandoverIds, selectionMode]);
+    }, [displayMessages, streamPreviewActive, streamingHandoverIds, selectionMode]);
 
     const segmentByDay = osTheme.chatTimestampPosition === 'below_avatar';
     const lastNonSystemRenderedMessage = useMemo(() => {
@@ -4160,7 +4194,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
                 {windowedFocusMsgId !== null && (
                     <div className="sticky top-0 z-20 flex justify-center pb-2 pointer-events-none">
-                        <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
+                        <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary-fill text-on-primary rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" /></svg>
                             回到当前聊天
                         </button>

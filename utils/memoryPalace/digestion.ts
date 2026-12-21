@@ -27,7 +27,7 @@ import { readMaintenanceSettings } from './maintenanceMode';
 import type { MemoryNode, Anticipation, PersonalityStyle, EmbeddingConfig, RemoteVectorConfig, PlateRoom, DigestReport, DigestReportSection } from './types';
 import { PLATE_TITLES } from './types';
 import type { LightLLMConfig } from './pipeline';
-import { MemoryNodeDB, AnticipationDB, DigestReportDB } from './db';
+import { MemoryNodeDB, AnticipationDB, DigestReportDB, type GuardedMemoryEdit, type GuardedDerivedNode } from './db';
 import { PLATE_ROOMS } from './types';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
@@ -518,8 +518,22 @@ async function executeActions(
     // 回看产出的硬上限计数：prompt 的克制话术只是软约束，这里兜底
     let worryCount = 0, aspireCount = 0, distillCount = 0;
 
+    // material 里的节点是 LLM 调用前读的快照，LLM 期间用户可能删了、改了其中几条。
+    // 所以这里不改节点、不直接存：每条源记忆要改的字段记成 edit，新建的记忆记成 derived，
+    // 日志条目 / 门牌候选 / 新期盼记成「源通过核对才生效」的后续动作，最后一笔 commitGuarded 写回。
+    // 被删或被改的源：它的改动、它派生出的一切都作废，自己保持未整理，下一轮再审。
+    const edits = new Map<string, GuardedMemoryEdit>();
+    const touch = (node: MemoryNode, patch?: Partial<MemoryNode>, check?: GuardedMemoryEdit['check']) => {
+        const edit = edits.get(node.id) ?? { snapshot: node, check };
+        if (patch) edit.patch = { ...edit.patch, ...patch };
+        edits.set(node.id, edit);
+    };
+    const derived: GuardedDerivedNode[] = [];
+    const followUps: { sourceId: string; run: () => void | Promise<void> }[] = [];
+    const after = (sourceId: string, run: () => void | Promise<void>) => { followUps.push({ sourceId, run }); };
+
     // 保存新衍生节点前用于查重的全量快照（同房间内容近似的就跳过 save）。
-    // 现在只剩 self_confuse 还新建节点（阁楼困惑是状态机的合法输入）。
+    // 现在只剩 self_confuse / worry 还新建节点（阁楼困惑是状态机的合法输入）。
     const existingNodes = await MemoryNodeDB.getByCharId(charId);
 
     for (const action of actions) {
@@ -529,14 +543,12 @@ async function executeActions(
                     // 阁楼→卧室：困惑化解了
                     const node = material.atticNodes.find(n => n.id === action.id);
                     if (node) {
-                        node.room = 'bedroom';
-                        node.mood = 'peaceful';
-                        if (action.reflection) {
-                            node.content = action.reflection;
-                        }
-                        await MemoryNodeDB.save(node);
-                        result.resolved.push({ id: node.id, content: node.content });
-                        console.log(`🕊️ [Digest] Resolved → bedroom: "${node.content.slice(0, 30)}..."`);
+                        const content = action.reflection || node.content;
+                        touch(node, { room: 'bedroom', mood: 'peaceful', content });
+                        after(node.id, () => {
+                            result.resolved.push({ id: node.id, content });
+                            console.log(`🕊️ [Digest] Resolved → bedroom: "${content.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -545,13 +557,13 @@ async function executeActions(
                     // 阁楼：困惑恶化，importance 提升
                     const node = material.atticNodes.find(n => n.id === action.id);
                     if (node) {
-                        node.importance = Math.min(10, node.importance + 1);
-                        if (action.reflection) {
-                            node.content = action.reflection;
-                        }
-                        await MemoryNodeDB.save(node);
-                        result.deepened.push({ id: node.id, content: node.content });
-                        console.log(`💢 [Digest] Deepened (imp→${node.importance}): "${node.content.slice(0, 30)}..."`);
+                        const content = action.reflection || node.content;
+                        const importance = Math.min(10, node.importance + 1);
+                        touch(node, { importance, content });
+                        after(node.id, () => {
+                            result.deepened.push({ id: node.id, content });
+                            console.log(`💢 [Digest] Deepened (imp→${importance}): "${content.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -560,10 +572,12 @@ async function executeActions(
                     // 淡忘：importance 降低
                     const node = material.atticNodes.find(n => n.id === action.id);
                     if (node) {
-                        node.importance = Math.max(1, node.importance - 2);
-                        await MemoryNodeDB.save(node);
-                        result.faded.push({ id: node.id, content: node.content });
-                        console.log(`🌫️ [Digest] Fading (imp→${node.importance}): "${node.content.slice(0, 30)}..."`);
+                        const importance = Math.max(1, node.importance - 2);
+                        touch(node, { importance });
+                        after(node.id, () => {
+                            result.faded.push({ id: node.id, content: node.content });
+                            console.log(`🌫️ [Digest] Fading (imp→${importance}): "${node.content.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -588,12 +602,14 @@ async function executeActions(
                     // 书房知识内化：概括是语义不是情景——不再新建 self_room 节点，
                     // reflection 提交给「我是谁」门牌蒸馏；源节点打标退出候选池。
                     const node = material.studyNodes.find(n => n.id === action.id);
-                    if (node && action.reflection) {
-                        node.digestedAt = Date.now();
-                        await MemoryNodeDB.save(node);
-                        result.internalized.push({ id: node.id, content: action.reflection });
-                        submitToPlate('self_room', action.reflection);
-                        console.log(`🪞 [Digest] Internalize → 门牌候选(self_room): "${action.reflection.slice(0, 30)}..."`);
+                    const reflection = action.reflection;
+                    if (node && reflection) {
+                        touch(node, { digestedAt: Date.now() });
+                        after(node.id, () => {
+                            result.internalized.push({ id: node.id, content: reflection });
+                            submitToPlate('self_room', reflection);
+                            console.log(`🪞 [Digest] Internalize → 门牌候选(self_room): "${reflection.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -602,13 +618,15 @@ async function executeActions(
                     // 用户信息整合：同理不落节点，提交给「TA的事」门牌。
                     // 过时/站不住的概括会在门牌合并时被容量压力挤掉，而非永久驻留召回池。
                     const node = material.userRoomNodes.find(n => n.id === action.id);
-                    if (node && action.reflection) {
-                        node.digestedAt = Date.now();
-                        await MemoryNodeDB.save(node);
+                    const reflection = action.reflection;
+                    if (node && reflection) {
+                        touch(node, { digestedAt: Date.now() });
                         const category = action.category || '综合';
-                        result.synthesizedUser.push({ id: node.id, content: action.reflection, category });
-                        submitToPlate('user_room', `[${category}] ${action.reflection}`);
-                        console.log(`👤 [Digest] Synthesize user → 门牌候选(user_room) [${category}]: "${action.reflection.slice(0, 30)}..."`);
+                        after(node.id, () => {
+                            result.synthesizedUser.push({ id: node.id, content: reflection, category });
+                            submitToPlate('user_room', `[${category}] ${reflection}`);
+                            console.log(`👤 [Digest] Synthesize user → 门牌候选(user_room) [${category}]: "${reflection.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -618,12 +636,14 @@ async function executeActions(
                     // 但归宿从 char.selfInsights（只进不出的追加列表）换成「我是谁」门牌——
                     // 时刻是体验，存储是架构。
                     const node = material.selfRoomNodes.find(n => n.id === action.id);
-                    if (node && action.insight) {
-                        node.digestedAt = Date.now();
-                        await MemoryNodeDB.save(node);
-                        result.selfInsights.push(action.insight);
-                        submitToPlate('self_room', action.insight);
-                        console.log(`💡 [Digest] Self insight → 门牌候选(self_room): "${action.insight.slice(0, 40)}..."`);
+                    const insight = action.insight;
+                    if (node && insight) {
+                        touch(node, { digestedAt: Date.now() });
+                        after(node.id, () => {
+                            result.selfInsights.push(insight);
+                            submitToPlate('self_room', insight);
+                            console.log(`💡 [Digest] Self insight → 门牌候选(self_room): "${insight.slice(0, 40)}..."`);
+                        });
                     }
                     break;
                 }
@@ -634,8 +654,7 @@ async function executeActions(
                     // 不是语义概括。源节点仍打标退出候选池，防止反复困惑。
                     const node = material.selfRoomNodes.find(n => n.id === action.id);
                     if (node && action.reflection) {
-                        node.digestedAt = Date.now();
-                        await MemoryNodeDB.save(node);
+                        touch(node, { digestedAt: Date.now() });
                         const dup = findNearDuplicateInRoom(existingNodes, 'attic', action.reflection);
                         if (dup) {
                             console.log(`🌀 [Digest] Skip self_confuse (dup of ${dup.id}): "${action.reflection.slice(0, 30)}..."`);
@@ -658,10 +677,12 @@ async function executeActions(
                             sourceId: node.id,
                             origin: 'digestion',
                         };
-                        await MemoryNodeDB.save(confuseMemory);
+                        derived.push({ sourceIds: [node.id], node: confuseMemory });
                         existingNodes.push(confuseMemory);
-                        result.selfConfused.push({ id: confuseMemory.id, content: confuseMemory.content });
-                        console.log(`🌀 [Digest] Self confused → attic: "${action.reflection.slice(0, 30)}..."`);
+                        after(node.id, () => {
+                            result.selfConfused.push({ id: confuseMemory.id, content: confuseMemory.content });
+                            console.log(`🌀 [Digest] Self confused → attic: "${confuseMemory.content.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -691,10 +712,15 @@ async function executeActions(
                             sourceId: episode.id,
                             origin: 'digestion',
                         };
-                        await MemoryNodeDB.save(worryMemory);
+                        // 回看的源只核对正文：room / eventBoxId 后台自己也会改（升卧室、绑事件盒），
+                        // 按全部可改字段核对会把结果作废，而回看窗口已经往前推、这条不会再被选中
+                        touch(episode, undefined, 'content');
+                        derived.push({ sourceIds: [episode.id], node: worryMemory });
                         existingNodes.push(worryMemory);
-                        result.worries.push({ id: worryMemory.id, content: worryMemory.content });
-                        console.log(`😟 [Digest] Worry → attic: "${action.reflection.slice(0, 30)}..."`);
+                        after(episode.id, () => {
+                            result.worries.push({ id: worryMemory.id, content: worryMemory.content });
+                            console.log(`😟 [Digest] Worry → attic: "${worryMemory.content.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -702,11 +728,15 @@ async function executeActions(
                 case 'aspire': {
                     // 回看经历 → 新期盼 → 窗台（进期盼生命周期：active→anchor→fulfilled/disappointed）
                     const episode = material.recentEpisodes.find(n => n.id === action.id);
-                    if (episode && action.reflection && aspireCount < REFLECT_MAX_ASPIRES) {
+                    const reflection = action.reflection;
+                    if (episode && reflection && aspireCount < REFLECT_MAX_ASPIRES) {
                         aspireCount++;
-                        const ant = await createAnticipation(charId, action.reflection);
-                        result.aspirations.push({ id: ant.id, content: ant.content });
-                        console.log(`🌟 [Digest] Aspire → windowsill: "${action.reflection.slice(0, 30)}..."`);
+                        touch(episode, undefined, 'content');
+                        after(episode.id, async () => {
+                            const ant = await createAnticipation(charId, reflection);
+                            result.aspirations.push({ id: ant.id, content: ant.content });
+                            console.log(`🌟 [Digest] Aspire → windowsill: "${reflection.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
@@ -715,21 +745,51 @@ async function executeActions(
                     // 回看经历 → 二次领悟 → 门牌蒸馏候选（不落节点，与其他概括同路）
                     const episode = material.recentEpisodes.find(n => n.id === action.id);
                     const room = String(action.plate_room || '').trim();
-                    if (episode && action.reflection && distillCount < REFLECT_MAX_DISTILLS) {
+                    const reflection = action.reflection;
+                    if (episode && reflection && distillCount < REFLECT_MAX_DISTILLS) {
                         if (!(PLATE_ROOMS as string[]).includes(room)) {
-                            console.warn(`🚪 [Digest] Skip distill（plate_room 无效: "${room}"）: "${action.reflection.slice(0, 30)}..."`);
+                            console.warn(`🚪 [Digest] Skip distill（plate_room 无效: "${room}"）: "${reflection.slice(0, 30)}..."`);
                             break;
                         }
                         distillCount++;
-                        submitToPlate(room as PlateRoom, action.reflection);
-                        result.distilled.push({ id: episode.id, content: action.reflection, category: room });
-                        console.log(`🚪 [Digest] Distill → 门牌候选(${room}): "${action.reflection.slice(0, 30)}..."`);
+                        touch(episode, undefined, 'content');
+                        after(episode.id, () => {
+                            submitToPlate(room as PlateRoom, reflection);
+                            result.distilled.push({ id: episode.id, content: reflection, category: room });
+                            console.log(`🚪 [Digest] Distill → 门牌候选(${room}): "${reflection.slice(0, 30)}..."`);
+                        });
                     }
                     break;
                 }
             }
         } catch (err: any) {
             console.warn(`⚡ [Digest] Action ${action.action} failed for ${action.id}:`, err.message);
+        }
+    }
+
+    // 一次性评审：本轮送审过的书房/用户房/自我房候选**全部**打标退场——
+    // 被消费的上面已经记了，这里补上被判 keep 的：判过"该不该上门牌"
+    // 的记忆不再反复送审（keep = 看过了、不够格）。老积压因此每次消化自然消掉
+    // 一批（≤20/房），逐次清理。阁楼/窗台是状态机，必须反复出现直到有结局，不打标；
+    // 回看窗口按时间推进，天然不重复。
+    const seenAt = Date.now();
+    for (const node of [...material.studyNodes, ...material.userRoomNodes, ...material.selfRoomNodes]) {
+        if (!node.digestedAt && !edits.get(node.id)?.patch?.digestedAt) touch(node, { digestedAt: seenAt });
+    }
+
+    let intactIds = new Set<string>();
+    try {
+        ({ intactIds } = await MemoryNodeDB.commitGuarded([...edits.values()], derived));
+        const voided = edits.size - intactIds.size;
+        if (voided > 0) console.log(`🧠 [Digest] ${voided} 条记忆在消化期间被删除或修改，本轮结果作废、留待下轮`);
+    } catch (e: any) {
+        // 整笔回滚：这轮一条都没写，送审候选下轮会重新送审，无害
+        console.warn(`🧠 [Digest] 消化结果写回失败（下轮会重新送审）: ${e?.message || e}`);
+    }
+    for (const { sourceId, run } of followUps) {
+        if (!intactIds.has(sourceId)) continue;
+        try { await run(); } catch (err: any) {
+            console.warn(`⚡ [Digest] 后续动作失败 ${sourceId}:`, err?.message || err);
         }
     }
 
@@ -758,7 +818,8 @@ async function vectorizeOrphanedNodes(charId: string, embeddingConfig: Embedding
             return;
         }
         console.log(`🔗 [Digest] 向量化 ${unembedded.length} 个待同步节点...`);
-        const { stored, skipped } = await vectorizeAndStore(unembedded, embeddingConfig, getRemoteVectorConfig());
+        // existingOnly：等 embedding 期间被删的不复活、正文被改的不配旧向量，留给下一轮
+        const { stored, skipped } = await vectorizeAndStore(unembedded, embeddingConfig, getRemoteVectorConfig(), { existingOnly: true });
         console.log(`🔗 [Digest] 向量化完成：${stored} 入库，${skipped} 去重跳过`);
     } catch (err: any) {
         console.warn(`🔗 [Digest] 孤儿节点向量化失败（不影响消化结果）: ${err.message}`);
@@ -900,24 +961,6 @@ export async function runCognitiveDigestion(
 
     // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
     const { result, plateSubmissions } = await executeActions(actions, charId, material);
-
-    // 一次性评审：本轮送审过的书房/用户房/自我房候选**全部**打标退场——
-    // 被消费的在 executeActions 里已标，这里补上被判 keep 的：判过"该不该上门牌"
-    // 的记忆不再反复送审（keep = 看过了、不够格）。老积压因此每次消化自然消掉
-    // 一批（≤20/房），逐次清理。阁楼/窗台是状态机，必须反复出现直到有结局，不打标；
-    // 回看窗口按时间推进，天然不重复。
-    try {
-        const seenAt = Date.now();
-        const toMark = [...material.studyNodes, ...material.userRoomNodes, ...material.selfRoomNodes]
-            .filter(n => !n.digestedAt);
-        for (const n of toMark) {
-            n.digestedAt = seenAt;
-            await MemoryNodeDB.save(n);
-        }
-        if (toMark.length > 0) console.log(`🧠 [Digest] ${toMark.length} 条送审候选打标退场（含 keep）`);
-    } catch (e: any) {
-        console.warn(`🧠 [Digest] 候选打标失败（下轮会重新送审，无害）: ${e?.message || e}`);
-    }
 
     // 向量化本次新建的节点 + 任何历史遗留的孤儿节点
     if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);

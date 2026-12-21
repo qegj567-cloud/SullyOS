@@ -81,7 +81,7 @@ const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; n
       <div className="mt-2.5 flex gap-2">
         <button onClick={() => answer('deny')} className={`${button} bg-slate-100 text-slate-600`}>拒绝</button>
         <button onClick={() => answer('session')} className={`${button} bg-slate-100 text-slate-600`}>这次打开期间都同意</button>
-        <button onClick={() => answer('once')} className={`${button} bg-primary text-white`}>同意这一次</button>
+        <button onClick={() => answer('once')} className={`${button} bg-primary-fill text-on-primary`}>同意这一次</button>
       </div>
       {kind !== 'chat' && prompt.canSkip && (
         <div className="mt-1.5 flex justify-end">

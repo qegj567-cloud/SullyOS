@@ -37,8 +37,10 @@ export interface AmsgEmotionEvalApi {
 
 /** 前端塞进任务 metadata.amsgEmotionEval 的那份评估配置。 */
 export interface AmsgEmotionEvalSpec {
-  /** 带两个占位符的评估提示词模板。 */
+  /** 带两个占位符的评估提示词模板。promptInFirePack 时是空串。 */
   prompt: string;
+  /** 模板和这一轮 fire_pack.emotionEval.prompt 逐字相同，任务里不再带一份，到点从包里取。 */
+  promptInFirePack?: true;
   homeSecretRequestId?: string;
   /**
    * 副 API 凭据（没单独配就是主 API 那一份）。
@@ -102,13 +104,13 @@ export const amsgEmotionUpdateKey = (clientTaskId: string) => `emotion_update:${
 /**
  * 这份配置能不能用来发请求。
  *
- * 提示词是硬要求；凭据两种给法认一种就行——内联三件套（存量任务 / 老 Worker），
+ * 提示词是硬要求（或者说明了去 fire_pack 里取）；凭据两种给法认一种就行——内联三件套（存量任务 / 老 Worker），
  * 或者整个不带 api、由 `credRefs.emotion` 到点现读（见 resolveEmotionEvalApi）。
  * 带了 api 却配不齐的那种一律判不可用（那份发不出去），和以前一样。
  */
 const isUsableEvalSpec = (spec: unknown): spec is AmsgEmotionEvalSpec => {
   const s = spec as AmsgEmotionEvalSpec | undefined;
-  if (!s || typeof s.prompt !== 'string' || !s.prompt) return false;
+  if (!s || typeof s.prompt !== 'string' || !(s.prompt || s.promptInFirePack === true)) return false;
   if (s.api === undefined || s.api === null) return true;
   return typeof s.api.baseUrl === 'string' && !!s.api.baseUrl
     && typeof s.api.model === 'string' && !!s.api.model;

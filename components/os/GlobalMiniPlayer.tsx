@@ -9,7 +9,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Play, Pause, SkipForward, SkipBack, CaretDown, X, MusicNote } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
-import { useMusic } from '../../context/MusicContext';
+import { useMusic, useMusicProgress } from '../../context/MusicContext';
 import { AppID } from '../../types';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
 import {
@@ -91,7 +91,8 @@ const computeInsets = (parent: HTMLElement): { insetTop: number; insetBottom: nu
 
 const GlobalMiniPlayer: React.FC = () => {
   const { activeApp } = useOS();
-  const { current, playing, togglePlay, nextSong, prevSong, progress, duration } = useMusic();
+  const { current, playing, togglePlay, nextSong, prevSong, duration } = useMusic();
+  const { progress } = useMusicProgress();
 
   const [expanded, setExpanded] = useState(false); // 默认折叠
   const [pos, setPos] = useState<Pos>(() => readPos()); // null = 默认右下

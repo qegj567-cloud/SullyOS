@@ -4,7 +4,6 @@
  * 视觉/UI 拆分到 components/handbook/*：
  *   - HandbookCover       列表"封面 + 书签"
  *   - HandbookDayView     当日"翻开的活页本"（左侧装订环 + 纸张感）
- *   - HandbookPageCard    单页（胶带 + 倾斜便签）
  *   - HandbookCharPicker  生成前的角色筛选 bottom sheet
  *   - paper.ts            纸张原语 + 装饰小部件
  *
@@ -208,7 +207,14 @@ const HandbookApp: React.FC = () => {
             });
 
             setView('day');
-            addToast(`共 ${result.pages.length} 人写了今天`, 'success');
+            addToast(
+                result.failedNames.length > 0
+                    ? `共 ${result.pages.length} 人写了今天，${result.failedNames.join('、')} 请求失败`
+                    : `共 ${result.pages.length} 人写了今天`,
+                'success',
+            );
+        } catch (e: any) {
+            addToast(`生成失败：${e?.message || e}`, 'error');
         } finally {
             setGenerating(false);
             setGenProgress(null);
@@ -307,6 +313,8 @@ const HandbookApp: React.FC = () => {
                 return { ...prev, pages: newPages, layouts: result.newLayouts };
             });
             addToast(`${char.name} · 小生活已刷新`, 'success');
+        } catch (e: any) {
+            addToast(`重新生成失败：${e?.message || e}`, 'error');
         } finally {
             setRegenPageId(null);
         }

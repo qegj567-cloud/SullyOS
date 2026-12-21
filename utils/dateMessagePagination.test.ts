@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 
 describe('见面历史游标分页', () => {
@@ -23,5 +23,33 @@ describe('见面历史游标分页', () => {
     const oldest = await DB.getRecentMessagesByCharIdAndSource(charId, 'date', 51, older.slice(-50)[0].id);
     expect(oldest.map(row => row.id)).toEqual(ids.slice(0, 21));
     expect(await DB.getRecentMessagesByCharIdAndSource(charId, 'date', 51, ids[0])).toEqual([]);
+  });
+
+  it('只沿 [charId, source] 索引走，结果与「整段聊天按来源筛」一致', async () => {
+    const charId = 'date-index';
+    const sources = ['date', undefined, 'call', 'date', 'date'];
+    for (let i = 0; i < 60; i++) {
+      const source = sources[i % sources.length];
+      await DB.saveMessage({ charId, role: i % 2 ? 'user' : 'assistant', type: 'text', content: `m${i}`,
+        ...(i % 13 === 0 ? { groupId: 'group' } : {}), ...(source ? { metadata: { source } } : {}) });
+    }
+    const all = await DB.getMessagesByCharId(charId, true);
+    // 旧做法的语义：该角色私聊里来源是 date 的消息，按 id 升序
+    const expected = all.filter(m => !m.groupId && m.metadata?.source === 'date').map(m => m.id);
+
+    const openCursor = vi.spyOn(IDBIndex.prototype, 'openCursor');
+    const everything = await DB.getRecentMessagesByCharIdAndSource(charId, 'date', Number.MAX_SAFE_INTEGER);
+    expect(openCursor.mock.contexts.map(index => (index as IDBIndex).name)).toEqual(['charId_source']);
+    openCursor.mockRestore();
+    expect(everything.map(m => m.id)).toEqual(expected);
+    expect(everything.every(m => !m.groupId)).toBe(true);
+
+    for (const limit of [1, 5, 17]) {
+      expect((await DB.getRecentMessagesByCharIdAndSource(charId, 'date', limit)).map(m => m.id)).toEqual(expected.slice(-limit));
+      for (const beforeId of [expected[10], expected[10] + 1, expected[expected.length - 1] + 100]) {
+        const older = expected.filter(id => id < beforeId);
+        expect((await DB.getRecentMessagesByCharIdAndSource(charId, 'date', limit, beforeId)).map(m => m.id)).toEqual(older.slice(-limit));
+      }
+    }
   });
 });

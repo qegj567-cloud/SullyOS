@@ -41,7 +41,7 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
                         setStatus(String(result) === 'cancelled' ? '已取消导出' : '聊天记录已导出');
                     } catch { setStatus('导出失败，请重试'); } finally { setBusy(false); }
                 }}>导出聊天记录</button>
-                <button disabled={busy} className="p-3 rounded-xl bg-primary text-white" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
+                <button disabled={busy} className="p-3 rounded-xl bg-primary-fill text-on-primary" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
                 <input ref={fileInput} type="file" accept=".txt,text/plain" className="hidden" onChange={async e => {
                     const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                     setBusy(true); setStatus('');

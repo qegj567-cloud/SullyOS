@@ -8,3 +8,4 @@
 .chat-image-stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:12px 12px max(12px,var(--safe-bottom,0px));touch-action:pan-x pan-y pinch-zoom}
 .chat-image-stage img{display:block;max-width:100%;max-height:100%;object-fit:contain;user-select:auto!important;-webkit-user-select:auto!important;-webkit-touch-callout:default!important;pointer-events:auto!important}
 .chat-image-stage.is-zoomed{display:block}.chat-image-stage.is-zoomed img{width:200%;max-width:none;max-height:none}
+.chat-image-viewer .chat-image-save-error{margin:0;padding:0 16px 4px;text-align:right;font-size:13px;color:#fca5a5}

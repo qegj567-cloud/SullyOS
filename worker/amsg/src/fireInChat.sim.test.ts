@@ -514,8 +514,8 @@ const createWorld = async (startClock: string, native = false) => {
       },
     };
     const [statePayload, encryptedTask] = await Promise.all([
-      (client as any)._encrypt(JSON.stringify({ entries: stateEntries(true) })),
-      (client as any)._encrypt(JSON.stringify(taskPayload)),
+      client.encryptPayload({ entries: stateEntries(true) }),
+      client.encryptPayload(taskPayload),
     ]);
     const res = await settle(fetch(`${BASE}/instant-chat`, {
       method: 'POST',

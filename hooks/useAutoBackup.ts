@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
+import { useOSStatus } from '../context/osStatus';
 import {
     abortAutoBackup, isAutoBackupSupported, runAutoBackup,
     settleInterruptedAutoBackup, subscribeAutoBackup, type ExportToNativeFile,
@@ -29,9 +30,9 @@ export function useAutoBackupExport(): ExportToNativeFile {
  * 设置弹窗看过之前不跑，免得用户还没来得及关就开始了。别的备份或恢复正在进行时不开始，已经在跑的让路。
  */
 export function useAutoBackup(): void {
-    const { isDataLoaded, sysOperation } = useOS();
+    const { isDataLoaded } = useOS();
     const exportToFile = useAutoBackupExport();
-    const busy = sysOperation.status === 'processing';
+    const busy = useOSStatus(s => s.sysOperation.status === 'processing');
     const busyRef = useRef(busy);
     busyRef.current = busy;
 

@@ -45,7 +45,7 @@ afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.restoreAllMo
 function fixture(options: { token?: string } = {}) {
     const db = new DatabaseSync(':memory:');
     databases.push(db);
-    for (const name of ['0001_init.sql', '0002_catalog.sql', '0003_screenshots.sql', '0004_content_flags.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+    for (const name of ['0001_init.sql', '0002_catalog.sql', '0003_screenshots.sql', '0004_content_flags.sql', '0005_descriptions.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     const prepared: string[] = [];
     const statement = (query: string): Statement => {
         let args: unknown[] = [];
@@ -335,6 +335,10 @@ describe('验包与帖子地址', () => {
         expect((await f.admin('/admin/inspect', { attachmentUrl: 'https://evil.example/a.zip' })).res.status).toBe(400);
         f.serve(new TextEncoder().encode('not a zip'));
         expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+        f.serve(await zipOf('console.log(1);\nfunction broken() {\n好的，改完了！'));
+        const broken = await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT });
+        expect(broken.res.status).toBe(422);
+        expect(broken.value.error).toMatch(/app\.js 第 3 行.*语法错误/);
     });
 
     it('inspect 列出同一个 app id 以前登记过的包，带作者和帖子，新的在前', async () => {
@@ -988,5 +992,107 @@ describe('敏感内容标签', () => {
         });
         expect(res.status).toBe(200);
         expect(value.contentFlags).toEqual(['adult']);
+    });
+});
+
+describe('作者在帖子里改简介', () => {
+    const edit = (f: ReturnType<typeof fixture>, body: Record<string, unknown>) =>
+        f.admin('/admin/description', { appId: 'demo.app', authorId: AUTHOR, description: '新的简介\n第二行', apply: true, reviewerId: REVIEWER, ...body });
+
+    it('先校验不改，apply 才生效：目录、查询、按帖子查都换成新简介；新版本通过后回到 manifest 的简介', async () => {
+        const f = fixture();
+        const fingerprint = await f.approveZip(await zipOf());
+        await f.admin('/admin/set-post', { fingerprint, postUrl: POST });
+        await f.consent('demo.app', true);
+
+        const dry = await edit(f, { apply: false, reviewerId: undefined });
+        expect(dry.value).toEqual({ appId: 'demo.app', name: '小工具', description: '一个小工具' });
+        expect((await f.catalog()).value.apps[0].description).toBe('一个小工具');
+
+        const { res, value } = await edit(f, { description: '  新的简介\n第二行‮  ' });
+        expect(res.status).toBe(200);
+        expect(value).toMatchObject({ appId: 'demo.app', fingerprint, description: '新的简介\n第二行', postUrl: POST, authorDiscordId: AUTHOR });
+        expect((await f.catalog()).value.apps[0].description).toBe('新的简介\n第二行');
+        const { value: byPost } = await f.admin(`/admin/lookup?post=${encodeURIComponent(POST)}`);
+        expect((byPost.results as Array<Record<string, unknown>>).map(row => [row.fingerprint, row.description])).toEqual([[fingerprint, '新的简介\n第二行']]);
+        // 登记表里 manifest 的那段不动
+        expect(f.db.prepare('SELECT description FROM apps').get()).toEqual({ description: '一个小工具' });
+
+        // 同一个包重新通过、撤销后恢复都不算新版本，改过的留着；新版本通过后作废
+        await f.approve();
+        expect((await f.catalog()).value.apps[0].description).toBe('新的简介\n第二行');
+        await f.revoke(fingerprint);
+        await f.approve();
+        expect((await f.catalog()).value.apps[0].description).toBe('新的简介\n第二行');
+        await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0', description: '第二版' }));
+        expect((await f.catalog()).value.apps[0].description).toBe('第二版');
+        expect(f.db.prepare('SELECT COUNT(*) AS n FROM app_descriptions').get()).toEqual({ n: 0 });
+    });
+
+    it('只认自己登记过的、最新没撤销的；简介为空、超长、带控制字符 400', async () => {
+        const f = fixture();
+        const fingerprint = await f.approveZip(await zipOf());
+        expect((await edit(f, { authorId: '111111' })).res.status).toBe(404);
+        for (const description of ['   ', 'x'.repeat(301), '有\u0007响铃', 42]) {
+            expect((await edit(f, { description })).res.status, String(description)).toBe(400);
+        }
+        expect((await edit(f, { description: '字'.repeat(300) })).res.status).toBe(200);
+        expect((await edit(f, { reviewerId: undefined })).res.status).toBe(400);
+        expect((await f.admin('/admin/lookup?post=https://evil.test/1')).res.status).toBe(400);
+        await f.revoke(fingerprint);
+        const revoked = await edit(f, {});
+        expect(revoked.res.status).toBe(409);
+        expect(revoked.value.error).toBe('这个 App 最新的版本审核已撤销，不能改简介');
+    });
+});
+
+describe('作者删除 App', () => {
+    const remove = (f: ReturnType<typeof fixture>, authorId = AUTHOR) => f.admin('/admin/delete-app', { appId: 'demo.app', authorId });
+
+    it('名下各版本进撤销名单（原因是作者已删除），目录、截图、同意、改过的简介、托管文件都清掉；别人的不动，登记行留着', async () => {
+        const f = fixture();
+        const shot = pngShot(1);
+        const v1 = await f.approveZip(await zipOf('console.log(1)', {}, PNG), { screenshotUrls: f.serveShots([shot]) });
+        await f.admin('/admin/set-post', { fingerprint: v1, postUrl: POST });
+        const v2 = await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }, PNG));
+        await f.admin('/admin/set-post', { fingerprint: v2, postUrl: POST });
+        const v0 = await f.approveZip(await zipOf('console.log(0)', { version: '0.9.0' }));
+        await f.revoke(v0, '旧版本有暗门');
+        const other = await f.approveZip(await zipOf('console.log(9)', { id: 'other.app' }));
+        await f.consent('demo.app', true);
+        await f.consent('other.app', true);
+        await f.admin('/admin/description', { appId: 'demo.app', authorId: AUTHOR, description: '改过', apply: true, reviewerId: REVIEWER });
+
+        expect((await remove(f, '111111')).res.status).toBe(404);
+        const { res, value } = await remove(f);
+        expect(res.status).toBe(200);
+        expect(value).toEqual({ appId: 'demo.app', name: '小工具', count: 2, postUrls: [POST], cleanupFailed: false });
+
+        const { value: list } = await f.list();
+        expect(list.reviewed).toEqual([other]);
+        expect(list.revoked).toEqual({ [v0]: '旧版本有暗门', [v1]: '作者已删除此应用', [v2]: '作者已删除此应用' });
+        expect((await f.catalog()).value.apps.map(app => app.appId)).toEqual(['other.app']);
+        for (const fingerprint of [v1, v2]) {
+            expect(f.objects.has(`packages/${fingerprint}.zip`) || f.objects.has(`icons/${fingerprint}`)).toBe(false);
+            expect((await f.call(`/packages/${fingerprint}.zip`)).status).toBe(410);
+        }
+        expect(f.objects.has(`screenshots/${await hashOf(shot)}`)).toBe(false);
+        expect(f.objects.has(`packages/${other}.zip`)).toBe(true);
+        for (const table of ['app_screenshots', 'app_consents', 'app_descriptions']) {
+            expect(f.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE app_id = 'demo.app'`).get(), table).toEqual({ n: 0 });
+        }
+        expect(f.db.prepare(`SELECT COUNT(*) AS n FROM apps WHERE app_id = 'demo.app'`).get()).toEqual({ n: 3 });
+
+        // 再删一次：没有可撤的，照样回帖子让机器人重试改首楼
+        expect((await remove(f)).value).toMatchObject({ count: 0, postUrls: [POST] });
+    });
+
+    it('删 R2 失败时照样完成撤销并标出来', async () => {
+        const f = fixture();
+        await f.approveZip(await zipOf());
+        f.env.PACKAGES.delete = async () => { throw new Error('r2 down'); };
+        const { value } = await remove(f);
+        expect(value).toMatchObject({ count: 1, cleanupFailed: true });
+        expect(Object.values((await f.list()).value.revoked as Record<string, string>)).toEqual(['作者已删除此应用']);
     });
 });

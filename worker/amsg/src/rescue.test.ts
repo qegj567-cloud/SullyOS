@@ -12,6 +12,7 @@ import { createD1Adapter } from '@rei-standard/amsg-server/cloudflare';
 import worker from './index';
 import { buildThirdPartyPushEndpoint } from '../../../utils/amsgThirdPartyPush';
 import { packStateValue } from '../../../utils/amsgFirePack';
+import { compactFirePackTemplate } from '../../../utils/amsgTemplateParts';
 import {
   AMSG_RESCUE_ALERT_WINDOW_MS,
   AMSG_RESCUE_RESULT_KIND,
@@ -80,9 +81,12 @@ const setup = async () => {
   const firePack = { v: 7, template: '你是测试角色。\n'.repeat(20), builtAt: 1_700_000_000_000, chat: { messages: [{ role: 'user', content: '早上好' }], builtAt: 1 } };
   const toolPack = { v: 1, charName: '测试角色', memories: [{ date: '2026-10-03', summary: '一起看了海', mood: 'happy' }] };
   const bigValue = JSON.stringify({ blob: '大'.repeat(120_000) }); // > 200 KB UTF-8，上游会分块存
-  // 即时对话那一轮的快照：fire_pack 在值里又单独压了一层。
-  const instantPack = { v: 7, template: '即时快照', builtAt: 2, chat: { messages: [{ role: 'user', content: '在吗' }], builtAt: 2 } };
-  const instantInput = { v: 1, charId: 'c1', packedFirePack: await packStateValue(JSON.stringify(instantPack)) };
+  // 即时对话那一轮的快照：fire_pack 在值里又单独压了一层，定时模板拆成引用聊天内容的片段。
+  const persona = '你是测试角色，住在海边的旧灯塔里，每天傍晚去码头。';
+  const instantPack = { v: 7, template: `即时快照\n${persona}`, builtAt: 2, chat: { messages: [{ role: 'system', content: persona }, { role: 'user', content: '在吗' }], builtAt: 2 } };
+  const compactPack = compactFirePackTemplate(instantPack);
+  expect(compactPack).toHaveProperty('templateParts');
+  const instantInput = { v: 1, charId: 'c1', packedFirePack: await packStateValue(JSON.stringify(compactPack)) };
   const now = Date.now();
   const put = await client.putClientState([
     { namespace: 'amsg:char:c1', key: 'fire_pack', value: await packStateValue(JSON.stringify(firePack)), updatedAt: now },
@@ -172,7 +176,7 @@ describe('救援模式', () => {
     expect(byKey['amsg:char:c1/tool_pack'].value).toEqual(toolPack);
     // 分块存的大值要拼回完整原文。
     expect(byKey['amsg:char:c2/fire_pack'].value).toEqual(JSON.parse(bigValue));
-    // 嵌套压缩的那层也要解开，不然最完整的即时对话快照在文件里是乱码。
+    // 嵌套压缩的那层也要解开、拆成片段的模板要拼回，不然最完整的即时对话快照在文件里是乱码。
     expect(byKey['amsg:instant-input/turn-1'].value).toEqual({ v: 1, charId: 'c1', packedFirePack: instantPack });
 
     const credItem = manifest.items.find((item: any) => item.source === 'llm_credentials');

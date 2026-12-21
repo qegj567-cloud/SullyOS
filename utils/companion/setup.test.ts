@@ -81,16 +81,13 @@ it('configures Doubao STT separately, keeps a saved key hidden and supplies dire
     expect(host.querySelector('a[href="https://console.volcengine.com/speech/new/overview"]')).toBeTruthy();
     expect(host.querySelector('a[href*="speech/new/setting/apikeys"]')).toBeTruthy();
     expect(saveStt).not.toHaveBeenCalled();
-    await act(async () => {
-      const select = host.querySelector<HTMLSelectElement>('[aria-label="豆包识别服务规格"]')!;
-      select.value = 'volc.seedasr.sauc.concurrent'; select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label="豆包识别服务规格"] [role=radio]')].find(option => option.textContent === '并发版')!.click());
     const submit = async () => act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '保存并使用豆包')!.click());
     await submit(); expect(saveStt).toHaveBeenLastCalledWith({ provider: 'doubao', apiKey: 'speech-secret', resourceId: 'volc.seedasr.sauc.concurrent' });
     applyApiSecret(key, ' new-speech-key ');
     await submit(); expect(saveStt).toHaveBeenLastCalledWith(expect.objectContaining({ apiKey: 'new-speech-key' }));
     expect(readApiSecret(key)).toBe(''); expect(JSON.stringify(api)).toBe(snapshot);
-    await act(async () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role=checkbox]')].find(box => box.textContent?.includes('移除已保存的 Key'))!.click());
     const remove = [...host.querySelectorAll('button')].find(button => button.textContent === '确认移除豆包 Key')!;
     await act(async () => remove.click());
     expect(saveStt).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'browser', apiKey: '' }));
@@ -171,14 +168,19 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
     if (field.matches('[data-api-secret]')) applyApiSecret(field, value);
     else editApiText(field, value);
   };
-  const select = async (value: string) => act(async () => {
-    host.querySelector<HTMLInputElement>(`.call-choice input[value="${value}"]`)!.click();
-  });
+  const select = async (label: string) => {
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="视频服务商"]')!;
+    await act(async () => trigger.click());
+    const option = [...host.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(item => item.textContent === label)!;
+    await act(async () => option.click());
+    expect(trigger.textContent).toBe(label);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  };
   const submit = async () => act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   try {
     await act(async () => root.render(React.createElement(CompanionVideoSettings, { api, saveVideoApi })));
     await fill('视频 API Key', 'draft-secret');
-    await select('minimax');
+    await select('MiniMax · 国内');
     expect(saveVideoApi).not.toHaveBeenCalled();
     expect(readApiSecret(host.querySelector<HTMLInputElement>('[aria-label="视频 API Key"]')!)).toBe('');
     expect(host.querySelector<HTMLInputElement>('[aria-label="视频模型 ID"]')!.value).toBe('MiniMax-M3.1-Flash');
@@ -186,7 +188,7 @@ it('switches provider drafts without carrying keys and accepts an explicitly con
     await submit();
     expect(saveVideoApi).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'minimax', baseUrl: 'https://api.minimax.cn/v1', apiKey: '' }));
     saveVideoApi.mockClear();
-    await select('custom');
+    await select('自配接口');
     await fill('视频 API Base URL', 'https://own.test/v1'); await fill('视频模型 ID', 'self-model');
     await fill('视频 API Key', 'own-key'); await submit();
     expect(saveVideoApi).toHaveBeenCalledWith({ provider: 'custom', baseUrl: 'https://own.test/v1', model: 'self-model', apiKey: 'own-key' });

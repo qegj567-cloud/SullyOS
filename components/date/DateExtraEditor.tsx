@@ -46,7 +46,7 @@ export default function DateExtraEditor({ value, onChange, onClose }: {
             }}>
             <div className="flex items-center justify-between gap-3 px-4 py-3 shrink-0 border-b border-slate-100">
                 <h3 className="font-bold text-sm text-slate-700">自定义补充</h3>
-                <button ref={done} type="button" onClick={() => close.current()} className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-bold">完成</button>
+                <button ref={done} type="button" onClick={() => close.current()} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary text-sm font-bold">完成</button>
             </div>
             <textarea ref={input} aria-label="展开编辑自定义补充" value={value} onChange={event => onChange(event.target.value)}
                 placeholder="比如：多写环境互动；不要写心理活动；对话占比多一些……"

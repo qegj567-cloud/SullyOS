@@ -37,6 +37,9 @@ import {
 import { completeGroupChatWithMcp } from './groupChat/mcp';
 import { formatApiErrorPayload } from './safeApi';
 
+const { confirmOutsideReactMock } = vi.hoisted(() => ({ confirmOutsideReactMock: vi.fn() }));
+vi.mock('../components/os/confirmOutsideReact', () => ({ confirmOutsideReact: confirmOutsideReactMock }));
+
 const mkServer = (over: Partial<McpServerConfig>): McpServerConfig => ({
     ...createMcpServer('测试', 'https://mcp.example.com/mcp'),
     enabled: true,
@@ -261,12 +264,16 @@ describe('MCP 高风险工具保护', () => {
                 annotations: { destructiveHint: true },
             }],
         });
-        vi.stubGlobal('window', { confirm: vi.fn().mockReturnValue(false) });
+        vi.stubGlobal('window', {});
+        confirmOutsideReactMock.mockResolvedValueOnce(false);
         const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
         const result = await callMcpTool(server, 'delete_note', { id: 'n1' });
         expect(result.success).toBe(false);
         expect(fetchSpy).not.toHaveBeenCalled();
+        // 走应用内确认框，不用浏览器原生 confirm
+        expect(confirmOutsideReactMock).toHaveBeenCalledTimes(1);
+        expect(String(confirmOutsideReactMock.mock.calls[0][0].message)).toContain('删除笔记');
     });
 });
 

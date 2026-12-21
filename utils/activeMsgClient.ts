@@ -14,7 +14,7 @@ import { expandHomeContextHistory } from './homeContextSegments';
 import { protectPendingChatTurn } from './storyTheaterTimeline';
 import { canReusePalaceRecall, renderSmartContextGuidance, type PreparedPalaceRecall } from './memoryPalace/smartContext';
 import { readRecallRuntimeSnapshot, type RecallTrace } from './memoryPalace/trace';
-import { ReiClient, classifyClientStateWrite } from '@rei-standard/amsg-client';
+import { ReiClient, classifyClientStateWrite, hashStateValue } from '@rei-standard/amsg-client';
 import { createCloudDataSession } from './amsgCloudData';
 import {
   AMSG_CRON_TRIGGER_EVENT,
@@ -93,6 +93,7 @@ import {
   pickSidechannelShellKeys,
   supportsClientStateDelete,
 } from './amsgClientStateDelete';
+import { isTaskRefreshCurrent, pruneTaskRefreshMarks, rememberTaskRefresh } from './amsgTaskRefreshMarks';
 import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClock';
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
@@ -104,6 +105,7 @@ import {
   CHAT_BLOB_NAMESPACE,
   externalizeChatBlobs,
 } from './amsgChatBlobs';
+import { compactFirePackTemplate } from './amsgTemplateParts';
 import {
   AMSG_FIRE_PACK_KEY,
   FIRE_PACK_VERSION,
@@ -238,17 +240,6 @@ export const compareRemotePushSubscription = (
   return remote.endpoint === localEndpoint ? 'matched' : 'other-endpoint';
 };
 
-/**
- * 库把载荷加解密留成了私有实现，而分页拉任务、init-tenant 这类库没封装的端点
- * 得自己组加密载荷，所以按运行时的真实形状单独声明一份，在下面两个桥接函数里
- * 转一次。不能写成 `ReiClient & { _encrypt }`——交叉类型碰上 private 成员会整个
- * 塌成 never，连带 ReiClient 自己的方法一起查不到。
- */
-interface ReiCryptoBridge {
-  _encrypt(plaintext: string): Promise<{ iv: string; authTag: string; encryptedData: string }>;
-  _decrypt(payload: { iv: string; authTag: string; encryptedData: string }): Promise<any>;
-}
-
 const ACTIVE_MSG_RUNTIME_HEADER = '[ActiveMsg2]';
 
 /** amsg-server 的 DELETE /cancel-message 找不到目标行时回的错误码（HTTP 404）。 */
@@ -258,11 +249,24 @@ const REMOTE_TASK_ALREADY_COMPLETED_CODE = 'TASK_ALREADY_COMPLETED';
 
 // 单用户模式：所有请求打到用户自部署的 Cloudflare Worker（config.workerUrl），开了中转就经中转转发。
 // 配了 serverToken 就每次带 X-Client-Token；worker 端配了就强制校验，缺/错回 401。
-const createClient = (config: Pick<ActiveMsg2GlobalConfig, 'userId' | 'workerUrl' | 'serverToken' | 'useRelay' | 'relayToken'>) => {
+const createClient = (config: Pick<ActiveMsg2GlobalConfig, 'userId' | 'workerUrl' | 'serverToken' | 'useRelay' | 'relayToken' | 'workerFeatures'>) => {
   const client = new ReiClient({
     baseUrl: resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken),
     userId: config.userId,
     serverToken: config.serverToken || undefined,
+    // 上次问到的特性位（只认记给这个地址的）。没有时传空数组而不是不传：不传的话 SDK 会自己在
+    // 后台再问一次 /capabilities，和握手时那次 probeWorkerFeatures 重复；那次问到后会交给这条连接。
+    serverFeatures: config.workerFeatures?.url === config.workerUrl ? config.workerFeatures.features : [],
+    compression: {
+      // 不用 SDK 按来源试探的自动模式：这台 Worker 的 CORS 名单和「读得懂 gzip 请求体」是同一版
+      // bundle 加上的，报了 gzip-request-body 的就一定放行 Content-Encoding；中转原样转发预检。
+      http: true,
+      gzip: async (bytes) => {
+        const packed = await compressWithLazyFflate(bytes);
+        if (!packed) throw new Error('备用压缩没加载出来');
+        return packed;
+      },
+    },
   });
   captureCloudOwnerGenerations(client, config);
   return client;
@@ -603,7 +607,10 @@ const BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS = 5 * 60_000;
  *
  * 从零部署那条路不用调：它换的是 workerUrl 本身，键一变旧缓存自然作废。
  */
-export const forgetBackgroundJobProbe = (): void => { backgroundJobProbe = null; };
+export const forgetBackgroundJobProbe = (): void => {
+  backgroundJobProbe = null;
+  sharedWorkerReads.clear();
+};
 
 /**
  * 后台任务能力探测的三种结论。
@@ -655,9 +662,12 @@ const createAndInitClient = async (config: ActiveMsg2GlobalConfig) => {
   return client;
 };
 
+/** 同一台 Worker、同一份凭据。实际请求地址进键：中转开关或令牌一变就不算同一条连接。 */
+const workerConnectionKey = (config: ActiveMsg2GlobalConfig): string =>
+  `${config.workerUrl}|${config.userId}|${config.serverToken ?? ''}|${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}`;
+
 const initializeClient = (config: ActiveMsg2GlobalConfig) => {
-  // 实际请求地址进键：中转开关或令牌一变，就换一条按新地址发请求的 client
-  const key = `${config.workerUrl}|${config.userId}|${config.serverToken ?? ''}|${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}`;
+  const key = workerConnectionKey(config);
   if (cachedClientEntry?.key === key) return cachedClientEntry.promise;
   const promise = createAndInitClient(config);
   cachedClientEntry = { key, promise };
@@ -669,7 +679,7 @@ const initializeClient = (config: ActiveMsg2GlobalConfig) => {
   // 才会重来。设置页那一处探测只覆盖打开过设置页的人——而最需要被纠正的恰恰是那批
   // 「装好之后再没进过设置页、Worker 还停在旧版」的人。
   // 不 await：它只影响**之后**几轮的路由判断，拿它挡住握手等于给每条消息加一次 RTT。
-  void ActiveMsgClient.probeInstantChatSupport().catch(() => {});
+  void ActiveMsgClient.probeInstantChatSupport({ share: true }).catch(() => {});
   // 同理顺手探一次按特性位存的几个结论（凭据存表 credRefs、云端状态删行，见
   // probeWorkerFeatures）。探不到就按老路走，不影响任何一条消息发出去。
   void ActiveMsgClient.probeWorkerFeatures().catch(() => {});
@@ -708,6 +718,13 @@ const WORLDBOOK_ROLLS_MIN_BUNDLE = '2026-11-23';
  * 原样交给模型。
  */
 const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03.3';
+
+/**
+ * Worker 认即时对话三种去重写法的最低 bundle 版本：定时模板拆成引用聊天内容的片段
+ * （templateParts）、情绪评估提示词只留 fire_pack 里那份（promptInFirePack）、很少变的状态
+ * 只带内容哈希（valueSha256，受理时先核对）。三种共用这一道门槛，不够就整条走老路，别处不再判。
+ */
+const INSTANT_DEDUPE_MIN_BUNDLE = '2026-12-20';
 
 /**
  * 那台 Worker 的 bundle 是不是至少 minBundle。版本读 /config-check 体检记下的那份
@@ -1755,7 +1772,7 @@ const formatAmsgErrorDetails = (details: unknown, topLevel?: Record<string, unkn
 const STORED_DATA_UNDECRYPTABLE_CODE = 'STORED_DATA_UNDECRYPTABLE';
 const STORED_DATA_UNDECRYPTABLE_HINT =
   '云端数据是用另一把 Master Key 加密的，Worker 现在这把解不开（多半是重新部署时换了密钥）。'
-  + '找得回原来的密钥就填回 Worker；找不回的话，去设置「高级信息」点「清空云端数据」，再点「重新连接并验证」';
+  + '找得回原来的密钥就填回 Worker；找不回的话，去「后台管理 → 数据管理」点「清空云端数据」，再点「重新连接并验证」';
 
 const formatAmsgErrorCause = (cause: unknown): string => {
   if (typeof cause === 'string') return cause.trim();
@@ -1883,6 +1900,9 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   if (code === 'CHAT_BLOBS_MISSING') {
     return '即时对话没发出去：图片补传之后云端仍然说缺图，重发一次试试。';
   }
+  if (code === 'STATE_VALUES_REQUIRED') {
+    return '即时对话没发出去：带上完整内容之后云端仍然说缺，重发一次试试。';
+  }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
     return '即时对话没发出去：云端那份状态比这台设备的新，对齐之后重发也没能盖上去。'
       + '另一台设备或另一个标签页开着同一个角色的话，先关掉再发；只有这一台的话，'
@@ -1916,6 +1936,67 @@ const CLIENT_STATE_BACKOFF_MS = [0, 400, 1200];
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * 内容很少变的条目。云端认 valueSha256 时先只发内容哈希，内容没变就不用重传。
+ * fire_pack 每轮都变，先发哈希只会多一趟；limits 很小，不值得。
+ */
+const RARELY_CHANGED_STATE_KEYS: ReadonlySet<string> = new Set([AMSG_TOOL_PACK_KEY, AMSG_TOOL_CONFIG_KEY]);
+/** value 至少这么多字节才换成哈希，再小省不下什么。 */
+const MIN_HASHED_STATE_BYTES = 4096;
+const stateEntryId = (entry: { namespace: string; key: string }) => `${entry.namespace}/${entry.key}`;
+
+/** 很少变又够大的条目换成只带内容哈希的写法，其余字段不动；别的原样返回。 */
+const withValueHash = async <T extends { key: string; value?: string | null }>(
+  entry: T,
+): Promise<T | Omit<T, 'value'> & { value?: undefined; valueSha256: string }> => {
+  const { value, ...rest } = entry;
+  if (typeof value !== 'string' || !RARELY_CHANGED_STATE_KEYS.has(entry.key)
+    || new TextEncoder().encode(value).length < MIN_HASHED_STATE_BYTES) return entry;
+  return { ...rest, valueSha256: await hashStateValue(value) };
+};
+
+type ClientStateWrite = Awaited<ReturnType<ReiClient['putClientState']>>;
+
+/**
+ * 所有 client_state 写入的咽喉。支持哈希条目的 Worker 上，很少变的大条目先只发内容哈希，
+ * 云端说对不上的再补发完整内容；返回值合并成一次写入的样子，调用方不用知道分了几趟。
+ * 本机不记「传过什么」：云端那份可能被别的入口改过或清过，有没有只听云端的。
+ * 补发那趟没成就按整批失败算，调用方照旧整批重试（条件写，重复写同一份无害）。
+ */
+const putCloudClientState = async (
+  client: ReiClient,
+  entries: Array<{ namespace: string; key: string; value: string | null; updatedAt: number; owner?: { type: string; id: string; label?: string } }>,
+): Promise<ClientStateWrite> => {
+  const full = entries.map(entry => stampCloudWrite(client, entry));
+  if (!client.getKnownServerFeatures()?.includes('client-state-value-hash')) return client.putClientState(full);
+
+  const probe = await Promise.all(full.map(withValueHash));
+  const first = await client.putClientState(probe);
+  if (first?.success !== true) return first;
+  const data = first.data ?? {};
+  // Worker 退回旧版后不认哈希条目，会逐条拒掉：同样补发，并把过期的特性位作废。
+  const unsupported = (data.rejected ?? []).filter((item: any) => item.code === 'INVALID_STATE_VALUE' && probe[item.index] !== full[item.index]);
+  if (unsupported.length > 0) await forgetWorkerFeatures(client);
+  const required = new Set([...(data.valueRequired ?? []), ...unsupported].map(stateEntryId));
+  const resend = full.flatMap((entry, index) => (probe[index] !== entry && required.has(stateEntryId(entry)) ? [index] : []));
+  if (resend.length === 0) return first;
+
+  const second = await client.putClientState(resend.map((index) => full[index]));
+  if (second?.success !== true) return second;
+  const merged: Record<string, any> = { ...data };
+  delete merged.valueRequired;
+  for (const count of ['upserted', 'skipped', 'deleted', 'unknown'] as const) {
+    if (second.data?.[count] !== undefined) merged[count] = (merged[count] ?? 0) + second.data[count];
+  }
+  merged.skippedEntries = [...(data.skippedEntries ?? []), ...(second.data?.skippedEntries ?? [])];
+  // 序号换算回调用方给的那一批；第一趟里因为不认哈希被拒的已经补发过了。
+  merged.rejected = [
+    ...(data.rejected ?? []).filter((item: any) => !unsupported.includes(item)),
+    ...(second.data?.rejected ?? []).map((item: any) => ({ ...item, index: resend[item.index] })),
+  ];
+  return { ...first, data: merged };
+};
+
+/**
  * 上传一批 client_state 条目：网络抖动重试，最终失败抛错——不降级。
  *
  * 为什么这一步是硬要求：worker 到点靠 fire_pack 拿新鲜上下文，「远端有任务、云端
@@ -1927,9 +2008,6 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * 抛出来。注意 putClientState 失败有两种形态——抛异常和回 { success: false }，
  * 两种都要接住，只判 try/catch 会漏掉后者。
  */
-const putCloudClientState = (client: ReiClient, entries: Parameters<ReiClient['putClientState']>[0]) =>
-  client.putClientState(entries.map(entry => stampCloudWrite(client, entry)));
-
 export const putClientStateOrThrow = async (
   client: ReiClient,
   // value 为 null 表示删掉这一行（只在 isClientStateDeleteReady 为 true 时才能发）。
@@ -2009,9 +2087,11 @@ const uploadChatBlob = async (
     let status: number | undefined;
     let body: any;
     try {
+      // 信封里不压：图片的 base64 压不动多少，Worker 解压却要花和体积成正比的 CPU，而补传正是
+      // 免费套餐 CPU 额度最紧的时候。外层请求体的 gzip 照旧，它抵掉信封 base64 的膨胀。
       const encrypted = await encryptPayload(client, {
         entries: [{ namespace: CHAT_BLOB_NAMESPACE, key, value, updatedAt: Date.now() }],
-      });
+      }, { gzip: false });
       ({ status, body } = await fetchWithAuthRaw('client-state', config, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
@@ -2251,7 +2331,7 @@ const buildLimitsEntry = (char: CharacterProfile, updatedAt: number) => ({
 
 const buildCharStateEntries = async (
   char: CharacterProfile,
-  firePack: AmsgFirePack,
+  firePack: AmsgFirePack | ReturnType<typeof compactFirePackTemplate<AmsgFirePack>>,
   updatedAt: number,
 ) => [
   ...(await stoppedReplyStateEntries(char.id)).map(entry => ({ ...entry, namespace: amsgStateNamespace(char.id), updatedAt })),
@@ -2460,7 +2540,7 @@ const resubscribeAndRegister = async (client: ReiClient): Promise<void> => {
  */
 const REQUEST_GZIP_THRESHOLD_BYTES = 16 * 1024;
 
-let fflateGzipPromise: Promise<((data: Uint8Array) => Uint8Array) | null> | null = null;
+let fflateGzipPromise: Promise<typeof import('fflate').gzipSync | null> | null = null;
 
 /**
  * 原生 CompressionStream 缺失、报错或产出截断 gzip 时的前端纯 JS 兜底。
@@ -2478,7 +2558,8 @@ const compressWithLazyFflate = async (rawBytes: Uint8Array): Promise<Uint8Array 
       });
   }
   const gzipSync = await fflateGzipPromise;
-  return gzipSync ? gzipSync(rawBytes) : null;
+  // fflate 默认把当前时刻写进 gzip 头：同样的内容每次压出来都不同，内容哈希就永远对不上。
+  return gzipSync ? gzipSync(rawBytes, { mtime: 0 }) : null;
 };
 
 registerGzipFallbackCompressor(compressWithLazyFflate);
@@ -2562,6 +2643,43 @@ const fetchWithAuthRaw = async (
 };
 
 /**
+ * 冷启动、打开设置页时，好几处会在同一小会儿里各问一遍同一个只读端点。这段时间内发出的
+ * 请求合用一份，不管它已经回来还是还在路上。
+ */
+const SHARED_READ_WINDOW_MS = 5_000;
+type WorkerReadResult = { status: number; body: any };
+const sharedWorkerReads = new Map<string, { key: string; startedAt: number; result: Promise<WorkerReadResult> }>();
+
+/**
+ * 发一次只读 GET。share 由调用方逐处打开；不传就照常单独发，并作废合用的那一份，免得之后
+ * 有人拿到比这次更旧的答案。连接流程、更新后核对版本、用户点刷新、发消息路上的重探都不传。
+ *
+ * 合用的请求不带任何一方的 signal：谁等不及了只是自己先走，不会掐断别人在等的那一份。
+ * 没问到答案的（抛错、不是 200、自称没成功）不留着。
+ */
+const readWorkerEndpoint = (
+  path: string,
+  config: ActiveMsg2GlobalConfig,
+  phase: string,
+  { share, signal }: { share?: boolean; signal?: AbortSignal } = {},
+): Promise<WorkerReadResult> => {
+  if (!share) {
+    sharedWorkerReads.delete(path);
+    return fetchWithAuthRaw(path, config, { method: 'GET', signal }, phase);
+  }
+  const key = workerConnectionKey(config);
+  let entry = sharedWorkerReads.get(path);
+  if (entry?.key !== key || Date.now() - entry.startedAt >= SHARED_READ_WINDOW_MS) {
+    const fresh = { key, startedAt: Date.now(), result: fetchWithAuthRaw(path, config, { method: 'GET' }, phase) };
+    const drop = () => { if (sharedWorkerReads.get(path) === fresh) sharedWorkerReads.delete(path); };
+    fresh.result.then(({ status, body }) => { if (status !== 200 || body?.success !== true) drop(); }, drop);
+    sharedWorkerReads.set(path, fresh);
+    entry = fresh;
+  }
+  return signal ? untilAborted(entry.result, signal) : entry.result;
+};
+
+/**
  * 把 `GET /config-check` 这次报的 bundle 版本记进全局配置（`workerBundleVersion`）。
  * 只在问到答案（200 + success）时调；老 bundle 不报这个字段就记 null（问到了，确实旧）。
  * 即时对话里需要新协议的回合（SAR 信封）靠这份存量判断能不能上云，所以两处探
@@ -2583,12 +2701,51 @@ const rememberWorkerBundleVersion = async (body: any, checkedWorkerUrl?: string)
 const fetchWithAuth = async (path: string, config: ActiveMsg2GlobalConfig, init: RequestInit, phase = '接口') =>
   (await fetchWithAuthRaw(path, config, init, phase)).body;
 
-const encryptPayload = async (client: ReiClient, payload: unknown) => {
-  return (client as unknown as ReiCryptoBridge)._encrypt(JSON.stringify(payload && typeof payload === 'object' && !Array.isArray(payload) ? stampCloudWrite(client, payload as Record<string, unknown>) : payload));
+/** 加密一份请求体。不传 gzip 时由 SDK 按 Worker 的特性位和体积决定压不压；false 一定不压。 */
+const encryptPayload = (client: ReiClient, payload: Record<string, unknown>, options?: { gzip?: boolean }) =>
+  client.encryptPayload(stampCloudWrite(client, payload), options);
+
+/** 自己发的加密 GET 带的头。gzip 声明这边收得了压缩过的响应，老 Worker 不看这个值。 */
+const encryptedReadHeaders = () => ({
+  'X-Response-Encrypted': typeof DecompressionStream === 'undefined' ? 'true' : 'true, gzip',
+  'X-Encryption-Version': '1',
+});
+
+/**
+ * 存量特性位被证明不准（Worker 退回了旧版）：连接和全局配置里的一起清掉，之后照不压缩、不带哈希的
+ * 写法发，下次握手重新问。记着的 bundle 版本同样不准，后台重新问一次。
+ */
+const forgetWorkerFeatures = async (client: ReiClient): Promise<void> => {
+  client.setServerFeatures([]);
+  await ActiveMsgStore.saveGlobalConfig({ workerFeatures: undefined }).catch(() => {});
+  void ActiveMsgClient.probeWorkerVersion().catch(() => {});
 };
 
-const decryptPayload = async (client: ReiClient, payload: { iv: string; authTag: string; encryptedData: string }) => {
-  return (client as unknown as ReiCryptoBridge)._decrypt(payload);
+/** 「读不懂请求体」的错误码。都在动手之前返回（信封没解开之前没有东西可以落库），换个写法重发不会重复执行。 */
+const UNREADABLE_BODY_CODES: ReadonlySet<unknown> = new Set([
+  'INVALID_PAYLOAD_FORMAT', 'DECRYPTION_FAILED', // 上游各端点
+  'INVALID_INSTANT_INPUT', // /instant-chat 的包装层
+]);
+const isUnreadableBody = ({ status, body }: WorkerReadResult): boolean =>
+  status === 400 && UNREADABLE_BODY_CODES.has(body?.error?.code);
+
+/**
+ * 发一个自己拼信封的请求。存量特性位比实际新时（Worker 退回了旧版），新写法会被说读不懂：
+ * 换旧写法重发一次，这次读懂了就说明特性位不准，作废它。send 收到 false 表示信封不要压；
+ * 内容里还用了别的新写法的（即时对话的去重），传 newFormat，并在收到 false 时一起换回旧写法。
+ */
+const sendEnvelope = async (
+  client: ReiClient,
+  send: (gzip?: false) => Promise<WorkerReadResult>,
+  newFormat = false,
+): Promise<WorkerReadResult> => {
+  // 发之前先记下：握手时的探测可能在这趟请求的路上把特性位改掉。
+  const mayFallBack = newFormat || client.getKnownServerFeatures()?.includes('envelope-gzip');
+  const result = await send();
+  if (!mayFallBack || !isUnreadableBody(result)) return result;
+  const plain = await send(false);
+  if (!isUnreadableBody(plain)) await forgetWorkerFeatures(client);
+  return plain;
 };
 
 /**
@@ -2671,14 +2828,13 @@ export const ActiveMsgClient = {
     const client = await initializeClient(config);
     const dueAt = Date.now() + Math.max(60, Math.min(300, delaySeconds)) * 1000;
     const payload = buildReproductionTask(runId, { ...api, baseUrl: normalizeChatApiUrl(api.baseUrl.trim()) }, dueAt);
-    const encrypted = await encryptPayload(client, payload);
     let response;
     try {
-      response = await fetchWithAuth('schedule-message', config, {
+      response = (await sendEnvelope(client, async (gzip) => fetchWithAuthRaw('schedule-message', config, {
         method: 'POST', signal: AbortSignal.timeout(15000),
         headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
-        body: JSON.stringify(encrypted),
-      }, '创建复现任务');
+        body: JSON.stringify(await encryptPayload(client, payload, { gzip })),
+      }, '创建复现任务'))).body;
     } catch (error) {
       // 保留同一 UUID 供用户查询／取消，绝不自动另建一次付费调用。
       if (error && typeof error === 'object') Object.assign(error, { diagnosticMayBeCreated: true, dueAt });
@@ -3207,7 +3363,7 @@ export const ActiveMsgClient = {
     } catch (error) {
       throw normalizeActiveMsgApiError(error, '获取用户密钥', config.workerUrl);
     }
-    // 写回的是握手前的配置快照，两样探测结论必须剔掉：握手顺手发起的能力探测
+    // 写回的是握手前的配置快照，这几样探测结论必须剔掉：握手顺手发起的能力探测
     // （initializeClient 里那次 probeInstantChatSupport）可能已经抢先落了新结论，
     // 整份写回会把 instantChatSupported / workerBundleVersion 盖回旧值——
     // 用户刚更新完 Worker 点「重新连接」，存量却还说它是旧版。
@@ -3216,6 +3372,7 @@ export const ActiveMsgClient = {
       workerBundleVersion: _staleBundleVersion,
       anthropicMessagesSupported: _staleAnthropicSupported,
       anthropicMessagesWorkerUrl: _staleAnthropicWorkerUrl,
+      workerFeatures: _staleFeatures,
       ...handshakeConfig
     } = config;
     if (hadMasterPausedCron) {
@@ -3275,17 +3432,14 @@ export const ActiveMsgClient = {
     while (true) {
       const response = await fetchWithAuth(`messages?limit=${limit}&offset=${offset}`, config, {
         method: 'GET',
-        headers: {
-          'X-Response-Encrypted': 'true',
-          'X-Encryption-Version': '1',
-        },
+        headers: encryptedReadHeaders(),
       }, '读取任务列表');
 
       if (!response?.success) {
         throw new Error(formatAmsgServerError(response, '读取主动消息 2.0 任务列表失败。'));
       }
 
-      const page = await decryptPayload(client, response.data);
+      const page = await client.decryptPayload(response.data);
       const pageTasks: any[] = page?.tasks || [];
       all.push(...pageTasks);
 
@@ -3372,12 +3526,10 @@ export const ActiveMsgClient = {
    */
   async getRemoteTaskStatus(taskUuid: string): Promise<RemoteTaskStatus> {
     const config = await ensureWorkerReady();
-    const response = await fetchWithAuth(`message?id=${encodeURIComponent(taskUuid)}`, config, {
+    // 只看状态和时间，不要 metadata：里面有几十 KB 的情绪评估提示词。老 Worker 不认这个参数，照旧回全量。
+    const response = await fetchWithAuth(`message?id=${encodeURIComponent(taskUuid)}&includeMetadata=false`, config, {
       method: 'GET',
-      headers: {
-        'X-Response-Encrypted': 'true',
-        'X-Encryption-Version': '1',
-      },
+      headers: encryptedReadHeaders(),
     }, '查询任务状态');
 
     if (!response?.success) {
@@ -3395,7 +3547,7 @@ export const ActiveMsgClient = {
     // 响应整体加密，解出来是 { task }，字段在里头。解密要用户密钥，所以拖到这一步
     // 才建客户端——判定成 gone / completed 的那两条路省掉一次 get-user-key 往返。
     const client = await initializeClient(config);
-    const task = (await decryptPayload(client, response.data))?.task ?? {};
+    const task = (await client.decryptPayload(response.data))?.task ?? {};
     return {
       state: 'pending',
       ...(typeof task.retryCount === 'number' ? { retryCount: task.retryCount } : {}),
@@ -3706,10 +3858,10 @@ export const ActiveMsgClient = {
     const credRows = [credRow, emotionRow].filter((row): row is LlmCredentialRow => !!row);
     if (credRows.length) await putLlmCredentialRows(credRows, { client });
 
-    const postSchedule = async () => {
+    const postSchedule = async () => (await sendEnvelope(client, async (gzip) => {
       params.signal?.throwIfAborted();
-      const encrypted = await encryptPayload(client, payload);
-      return fetchWithAuth('schedule-message', globalConfig, {
+      const encrypted = await encryptPayload(client, payload, { gzip });
+      return fetchWithAuthRaw('schedule-message', globalConfig, {
         method: 'POST',
         signal: params.signal,
         headers: {
@@ -3719,7 +3871,7 @@ export const ActiveMsgClient = {
         },
         body: JSON.stringify(encrypted),
       }, '创建任务');
-    };
+    })).body;
 
     let response = await postSchedule();
     // 云端说这行凭据不存在（换过 master key、点过「清空云端数据」、或者上一次上传其实
@@ -3796,9 +3948,8 @@ export const ActiveMsgClient = {
       return cached.supported ? 'supported' : 'unsupported';
     }
     try {
-      const { status, body } = await fetchWithAuthRaw(
-        'config-check', config, { method: 'GET' }, '后台任务能力探测',
-      );
+      // 这里的「不支持」本来就允许旧上几分钟，合用几秒内的答案不改变结论的时效。
+      const { status, body } = await readWorkerEndpoint('config-check', config, '后台任务能力探测', { share: true });
       if (status !== 200 || body?.success !== true) {
         console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力问不到（HTTP ${status}），不记缓存`);
         return 'unknown';
@@ -3926,10 +4077,10 @@ export const ActiveMsgClient = {
       messages: [{ role: 'user', content: AMSG2_PLACEHOLDER_PROMPT }],
     };
 
-    const postSchedule = async () => {
-      const encrypted = await encryptPayload(client, payload);
+    const postSchedule = async () => (await sendEnvelope(client, async (gzip) => {
+      const encrypted = await encryptPayload(client, payload, { gzip });
       try {
-        return await fetchWithAuth('schedule-message', globalConfig, {
+        return await fetchWithAuthRaw('schedule-message', globalConfig, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3948,7 +4099,7 @@ export const ActiveMsgClient = {
         }
         throw error;
       }
-    };
+    })).body;
 
     let response = await postSchedule();
     // 与排程那条路同款自愈：本地指纹底账记着传过、云端其实没有（换过 master key /
@@ -4053,6 +4204,8 @@ export const ActiveMsgClient = {
         ...(params.timelyInsertAt !== undefined && params.timelyInsertAt >= 0 ? { timelyInsertAt: params.timelyInsertAt } : {}),
       },
     };
+    // 会在发现 Worker 其实是旧版时关掉（见下面的 postInstantChatOnce），所以三处去重都在发送那一刻才套上。
+    let dedupe = await workerBundleAtLeast(INSTANT_DEDUPE_MIN_BUNDLE);
 
     const clientTaskId = crypto.randomUUID();
 
@@ -4089,15 +4242,17 @@ export const ActiveMsgClient = {
     }
     const inlineCreds = !credRefs.chat;
     // 评估配置：凭据走引用时只留提示词模板，副 API 的 apiKey 一个字节都不进任务 metadata。
-    const emotionEvalSpec = params.emotionEval
+    const emotionEvalSpec: AmsgEmotionEvalSpec | undefined = params.emotionEval
       ? (credRefs.emotion ? {
           prompt: params.emotionEval.prompt,
           ...(params.emotionEval.homeSecretRequestId ? {homeSecretRequestId: params.emotionEval.homeSecretRequestId} : {}),
         } : params.emotionEval)
       : undefined;
+    // 提示词和 fire_pack 里那份逐字相同时（没有附加任务、带的是真模板）只说一声去包里取。
+    const promptInFirePack = !!credRefs.emotion && !!emotionEvalSpec && firePack.emotionEval?.prompt === emotionEvalSpec.prompt;
 
     const remoteAvatarUrl = toRemoteAvatarUrl(char.avatar);
-    const taskPayload: Record<string, unknown> = {
+    const buildTaskPayload = (): Record<string, unknown> => ({
       ...(params.uuid ? { uuid: params.uuid } : {}),
       contactName: char.name,
       ...(remoteAvatarUrl ? { avatarUrl: remoteAvatarUrl } : {}),
@@ -4149,41 +4304,50 @@ export const ActiveMsgClient = {
         // （见 worker/amsg/src/emotionEval.ts）。凭据走引用时这里只剩提示词模板；
         // 老 worker 那条路还带着副 API 的 apiKey，它只能待在这个加密信封里——worker
         // 组推送前会把它摘掉，一个字节都不许跟着 push 出门。
-        ...(emotionEvalSpec ? { amsgEmotionEval: emotionEvalSpec } : {}),
+        ...(emotionEvalSpec ? {
+          amsgEmotionEval: dedupe && promptInFirePack ? { ...emotionEvalSpec, prompt: '', promptInFirePack: true } : emotionEvalSpec,
+        } : {}),
         // SAR 模块生效 / 恢复期的那一轮：请求时冻结的快照（见 AmsgSarModuleSnapshot）。
         // 只有收尾用得到的最小字段，不含凭据，worker 原样挂回末条推送。
         ...(params.sarModule ? { amsgSar: params.sarModule } : {}),
         // 刻意不带 amsgExpirePolicy：防穿帮闸问的是「到点还该不该主动开口」，
         // 对「回一句用户刚说的话」不适用，带上去反而会把用户等着的回复吞掉。
       },
-    };
+    });
 
     // 云端那一行的版本号走水位而不是墙钟（见 amsgStateClock）：设备时钟领先过真实时间
     // 的话，云端会留着一个还没到的时刻，之后每次上传都被条件写判成「旧的」，这条路上
     // 的表现就是每发一句都 409。
-    const stampedAt = stampStateUpdatedAt();
-    const stateEntries = [
-      ...(await buildCharStateEntries(char, firePack, stampedAt)),
+    let stampedAt = stampStateUpdatedAt();
+    const buildStateEntries = async () => [
+      ...(await buildCharStateEntries(char, dedupe ? compactFirePackTemplate(firePack) : firePack, stampedAt)),
       await buildToolConfigEntry(realtimeConfig, stampedAt),
     ];
+    let stateEntries = await buildStateEntries();
     // 本轮引用的图片哈希：包装层先拿它问云端缺哪几张，缺了就回 409，一个字都不落库。
     const chatBlobKeys = [...packedChat.blobs.keys()];
-    // 自愈那一轮只换戳、不重打包：value 里那份压好的 fire_pack 原样复用。
-    const encryptStateEntries = (updatedAt: number) => encryptPayload(client, {
-      entries: stateEntries.map((entry) => ({ ...entry, updatedAt })),
+    /** 云端点名要完整内容的条目；其余很少变的大条目只带内容哈希。 */
+    const valueRequired = new Set<string>();
+    // 重发那几轮只换戳、换写法，不重打包：value 里那份压好的 fire_pack 原样复用。
+    const encryptStateEntries = async (gzip?: false) => encryptPayload(client, {
+      entries: await Promise.all(stateEntries.map((item) => {
+        const entry = { ...item, updatedAt: stampedAt };
+        return dedupe && !valueRequired.has(stateEntryId(entry)) ? withValueHash(entry) : entry;
+      })),
       ...(chatBlobKeys.length > 0 ? { chatBlobKeys } : {}),
-    });
+    }, { gzip });
     // 凭据行随这一轮一起交给 worker，由它在建任务前照这份覆盖——每一轮都带，不看底账。
     // 底账只记得「这台设备传过什么」，云端那行被别的入口（iOS 上 Safari 和主屏 App 各存
     // 各的）或别的 Worker 改过时它还写着「传过了」，任务就会一直拿别人留下的凭据跑。
     // 请求体多几百字节、worker 多写一两行 D1，不多一次往返。
-    const [encryptedTask, initialState, credPayload] = await Promise.all([
-      encryptPayload(client, taskPayload),
-      encryptStateEntries(stampedAt),
-      credRows.length > 0 ? encryptPayload(client, { credentials: credRows }) : Promise.resolve(undefined),
-    ]);
-    // 重发那一轮要换成新盖的戳，所以这份是可变的。
-    let statePayload = initialState;
+    const sealRequest = async (gzip?: false) => {
+      const [statePayload, encryptedTask, credPayload] = await Promise.all([
+        encryptStateEntries(gzip),
+        encryptPayload(client, buildTaskPayload(), { gzip }),
+        credRows.length > 0 ? encryptPayload(client, { credentials: credRows }, { gzip }) : undefined,
+      ]);
+      return JSON.stringify({ statePayload, taskPayload: encryptedTask, ...(credPayload ? { credPayload } : {}) });
+    };
 
     // 旧 bundle 的 worker 不认 credPayload，凭据行还得靠这一步单独登记（上游建任务前会
     // 挨个查引用）。只有值跟底账不一样才真的发请求，常态下是零请求；新 bundle 上它最多是
@@ -4191,28 +4355,39 @@ export const ActiveMsgClient = {
     params.signal?.throwIfAborted();
     if (credRows.length > 0) await putLlmCredentialRows(credRows, { client });
 
-    const postInstantChatOnce = () => {
+    const postInstantChatOnce = () => sendEnvelope(client, async (gzip) => {
+      // 上一次被说读不懂：记着的版本可能比 Worker 实际跑的新，去重的写法旧版同样不认，一起换回去。
+      if (gzip === false && dedupe) {
+        dedupe = false;
+        stateEntries = await buildStateEntries();
+      }
+      const requestBody = await sealRequest(gzip);
       params.signal?.throwIfAborted();
       // 已发出的受理请求读完 UUID 后再取消，避免请求断开却留下不知道身份的任务。
       return fetchWithAuthRaw('instant-chat', globalConfig, {
         method: 'POST',
-        // 外壳是明文：里头两个信封已经加密好，别再给外壳挂加密头（包装层会当它是整体密文）。
+        // 外壳是明文：里头几个信封已经加密好，别再给外壳挂加密头（包装层会当它是整体密文）。
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ statePayload, taskPayload: encryptedTask, ...(credPayload ? { credPayload } : {}) }),
+        body: requestBody,
       }, '即时对话');
-    };
+    }, dedupe);
     // 云端说缺哪几张图就补哪几张，补完重发一次。有没有、缺哪张只听云端的：本机不记
     // 「传过什么」，那本账跟云端对不上的时候（清过云端、换过 Worker、过了保留期）只会坏事。
-    // 补过一次还缺就照失败报，别在这儿来回打转。
+    // 只带哈希的条目同理：云端点名要哪几份的完整内容，就换成完整内容重发。
+    // 两种可能先后出现在同一轮，各补一次；补过还缺就照失败报，别在这儿来回打转。
     let chatBlobsUploaded = false;
     const postInstantChat = async () => {
-      let result = await postInstantChatOnce();
-      if (!chatBlobsUploaded && result.status === 409 && result.body?.error?.code === 'CHAT_BLOBS_MISSING') {
-        chatBlobsUploaded = true;
-        await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, params.signal);
-        result = await postInstantChatOnce();
+      for (;;) {
+        const result = await postInstantChatOnce();
+        const code = result.status === 409 ? result.body?.error?.code : undefined;
+        if (code === 'CHAT_BLOBS_MISSING' && !chatBlobsUploaded) {
+          chatBlobsUploaded = true;
+          await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, params.signal);
+        } else if (code === 'STATE_VALUES_REQUIRED' && valueRequired.size === 0) {
+          for (const entry of result.body?.error?.details?.valueRequired ?? []) valueRequired.add(stateEntryId(entry));
+          if (valueRequired.size === 0) return result;
+        } else return result;
       }
-      return result;
     };
 
     let { status, body } = await postInstantChat();
@@ -4231,7 +4406,7 @@ export const ActiveMsgClient = {
     if (status !== 202 && isInstantChatStateStale(body)) {
       if (await alignStateClockWithRemote(client, [amsgStateNamespace(char.id)])) {
         console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 云端状态的时间戳比本机的钟新，对齐后重发这一轮`);
-        statePayload = await encryptStateEntries(stampStateUpdatedAt());
+        stampedAt = stampStateUpdatedAt();
         ({ status, body } = await postInstantChat());
       }
     }
@@ -4388,7 +4563,7 @@ export const ActiveMsgClient = {
    * 结论顺手存进全局配置（`instantChatSupported`）：真正拦下这一轮的是发消息那条路上的
    * resolveInstantChatReadiness，而它只认这份存量（外加存量为 false 时的一次现探）。
    */
-  async probeInstantChatSupport(options?: { timeoutMs?: number }): Promise<boolean> {
+  async probeInstantChatSupport(options?: { timeoutMs?: number; share?: boolean }): Promise<boolean> {
     return (await this.probeInstantChatSupportDetailed(options)).supported === true;
   },
 
@@ -4398,8 +4573,10 @@ export const ActiveMsgClient = {
    *
    * timeoutMs：给现探用的护栏。握手时那次不传（不阻塞任何人），发消息路上那次必须传，
    * 否则一条连不上的线路会把用户按在发送键上干等。
+   *
+   * share：跟同一小会儿里的其它探测合用一次请求，见 readWorkerEndpoint。
    */
-  async probeInstantChatSupportDetailed(options?: { timeoutMs?: number }): Promise<InstantChatProbeResult> {
+  async probeInstantChatSupportDetailed(options?: { timeoutMs?: number; share?: boolean }): Promise<InstantChatProbeResult> {
     let previous: boolean | undefined;
     try {
       previous = (await ActiveMsgStore.getGlobalConfig()).instantChatSupported;
@@ -4409,16 +4586,16 @@ export const ActiveMsgClient = {
     let outcome: InstantChatProbeOutcome = 'unknown';
     try {
       const config = await ensureWorkerReady();
-      const init: RequestInit = { method: 'GET' };
+      let signal: AbortSignal | undefined;
       const timeoutMs = options?.timeoutMs;
       let timer: ReturnType<typeof setTimeout> | undefined;
       if (typeof timeoutMs === 'number' && timeoutMs > 0 && typeof AbortController !== 'undefined') {
         const controller = new AbortController();
-        init.signal = controller.signal;
+        signal = controller.signal;
         timer = setTimeout(() => controller.abort(), timeoutMs);
       }
       try {
-        const { status, body } = await fetchWithAuthRaw('config-check', config, init, '即时对话能力探测');
+        const { status, body } = await readWorkerEndpoint('config-check', config, '即时对话能力探测', { share: options?.share, signal });
         // 只有「200 + 这份 JSON 自称成功」才算问到了答案。401（密钥没填对）、5xx、
         // 中间设备塞回来的网关页……说明的都是「这条线路/这份配置有问题」，而不是
         // 「那台 Worker 跑不动即时对话」，一律留在 unknown。
@@ -4457,20 +4634,34 @@ export const ActiveMsgClient = {
    * 那等于给每条消息加一次 RTT。握手时（initializeClient）和「重新连接并验证」各探一次。
    *
    * 探不到（老 worker 没这个端点、网络不通）一律 false：老路在哪台 worker 上都能跑。
+   *
+   * 整份特性位也连同地址存一份（workerFeatures），并交给当前这条连接，SDK 就不用自己再问一次；
+   * 下次冷启动建连接时直接带上。这一份只在问到时更新：压缩判错了有各条路自己的重发兜着，
+   * 为一次网络抖动关掉反而白多传。
    */
   async probeWorkerFeatures(): Promise<{ llmCredentialsSupported: boolean; clientStateDeleteSupported: boolean }> {
     let features: string[] | null = null;
+    let config: ActiveMsg2GlobalConfig | undefined;
+    const entry = cachedClientEntry;
     try {
-      features = (await this.getCapabilities())?.features ?? null;
+      config = await ensureWorkerReady();
+      features = (await createClient(config).getCapabilities())?.features ?? null;
     } catch {
       features = null;
+    }
+    if (features && config && entry?.key === workerConnectionKey(config)) {
+      const known = features;
+      void entry.promise.then((client) => client.setServerFeatures(known)).catch(() => {});
     }
     const flags = {
       llmCredentialsSupported: supportsLlmCredentials(features),
       clientStateDeleteSupported: supportsClientStateDelete(features),
     };
     try {
-      await ActiveMsgStore.saveGlobalConfig(flags);
+      await ActiveMsgStore.saveGlobalConfig({
+        ...flags,
+        ...(features && config ? { workerFeatures: { url: config.workerUrl, features } } : {}),
+      });
     } catch (error) {
       console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 能力探测结果没存下来（下次按上一次的存量判断）`, error);
     }
@@ -4515,15 +4706,12 @@ export const ActiveMsgClient = {
     }
     const response = await fetchWithAuth('client-state/namespaces', config, {
       method: 'GET',
-      headers: {
-        'X-Response-Encrypted': 'true',
-        'X-Encryption-Version': '1',
-      },
+      headers: encryptedReadHeaders(),
     }, '读取云端命名空间清单');
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '读取云端命名空间清单失败。'));
     }
-    const payload = await decryptPayload(client, response.data) as {
+    const payload = await client.decryptPayload(response.data) as {
       namespaces?: Array<{ namespace?: unknown; entryCount?: unknown; byteSize?: unknown; updatedAt?: unknown }>;
     };
     return (payload?.namespaces ?? [])
@@ -4584,22 +4772,24 @@ export const ActiveMsgClient = {
    *   - Worker 报的版本比 App 认的还新 → ahead（App 是缓存的旧构建，该刷新页面，不该动 Worker）；
    *   - 老 bundle 根本不报这个字段 → outdated（它确实旧，只是旧到还不会自报家门）；
    *   - 网络不通 / 还没连上 → unknown（别在用户断网时催他更新）。
+   *
+   * share：跟同一小会儿里的其它探测合用一次请求，见 readWorkerEndpoint。
    */
-  async probeWorkerVersion(options?: { timeoutMs?: number }): Promise<AmsgWorkerVersionProbe> {
+  async probeWorkerVersion(options?: { timeoutMs?: number; share?: boolean }): Promise<AmsgWorkerVersionProbe> {
     const expected = AMSG_BUNDLE_VERSION;
     // timeoutMs：发消息路上现探时用的护栏（见 resolveInstantChatReadiness 的 ensureBundleVersion），
     // 超时按 unknown 处理。设置页那次不传。
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const config = await ensureWorkerReady();
-      const init: RequestInit = { method: 'GET' };
+      let signal: AbortSignal | undefined;
       const timeoutMs = options?.timeoutMs;
       if (typeof timeoutMs === 'number' && timeoutMs > 0 && typeof AbortController !== 'undefined') {
         const controller = new AbortController();
-        init.signal = controller.signal;
+        signal = controller.signal;
         timer = setTimeout(() => controller.abort(), timeoutMs);
       }
-      const { status, body } = await fetchWithAuthRaw('config-check', config, init, '后端版本探测');
+      const { status, body } = await readWorkerEndpoint('config-check', config, '后端版本探测', { share: options?.share, signal });
       if (status !== 200 || body?.success !== true) return { state: 'unknown', deployed: null, expected, autoUpdate: null, channel: null };
       await rememberWorkerBundleVersion(body, config.workerUrl);
       const deployed = typeof body?.data?.workerVersion === 'string' ? body.data.workerVersion : null;
@@ -4680,6 +4870,7 @@ export const ActiveMsgClient = {
       // capabilities without a new handshake; a rollout still in progress is
       // checked again by requireAnthropicWorker before its next native request.
       await this.probeInstantChatSupportDetailed({ timeoutMs: 5000 });
+      void this.probeWorkerFeatures();
       return {
         ok: true,
         supported: true,
@@ -4702,19 +4893,14 @@ export const ActiveMsgClient = {
    * 三种都按「不支持」处理——设置页不显示那个按钮，也不报错。
    */
   async getCronTriggerState(
-    options?: { allowWhenDisabled?: boolean; timeoutMs?: number; throwOnNetworkError?: boolean },
+    options?: { allowWhenDisabled?: boolean; timeoutMs?: number; throwOnNetworkError?: boolean; share?: boolean },
   ): Promise<AmsgCronTriggerState | null> {
     try {
       const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
       const signal = typeof options?.timeoutMs === 'number' && options.timeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
         ? AbortSignal.timeout(options.timeoutMs)
         : undefined;
-      const { status, body } = await fetchWithAuthRaw(
-        'cron-trigger',
-        config,
-        { method: 'GET', ...(signal ? { signal } : {}) },
-        '后台任务状态',
-      );
+      const { status, body } = await readWorkerEndpoint('cron-trigger', config, '后台任务状态', { share: options?.share, signal });
       // 旧 worker 没有这个端点：可能回 404，也可能被上游当成未知路由回一段自己的 JSON。
       if (status === 404 || body?.error?.code === 'NOT_FOUND') return null;
       if (options?.throwOnNetworkError && status >= 500) {
@@ -4768,7 +4954,7 @@ export const ActiveMsgClient = {
         ...(signal ? { signal } : {}),
       },
       enabled ? '恢复后台任务' : '暂停后台任务',
-    );
+    ).finally(() => sharedWorkerReads.delete('cron-trigger')); // 开关可能已经变了，之前问到的状态作废
     if (status === 404 || body?.error?.code === 'NOT_FOUND') {
       return {
         ok: false,
@@ -4838,17 +5024,20 @@ export const ActiveMsgClient = {
   async updatePendingTasksRemote(
     taskUuids: string[],
     updates: Record<string, unknown>,
-  ): Promise<{ updated: number; failed: string[] }> {
+  ): Promise<{ updated: number; failed: string[]; updatedAt?: string }> {
     const config = await ensureWorkerReady();
     const client = await initializeClient(config);
     let updated = 0;
     const failed: string[] = [];
+    /** 最后一条写成功之后，云端那一行的更新时刻。 */
+    let updatedAt: string | undefined;
     for (const uuid of taskUuids) {
       try {
         const response = await client.updateMessage(uuid, { ...updates });
         const code = response?.error?.code;
         if (response?.success) {
           updated += 1;
+          updatedAt = response.data?.updatedAt;
         } else if (code !== 'TASK_NOT_FOUND' && code !== 'TASK_ALREADY_COMPLETED') {
           failed.push(uuid);
         }
@@ -4856,7 +5045,7 @@ export const ActiveMsgClient = {
         failed.push(uuid);
       }
     }
-    return { updated, failed };
+    return { updated, failed, updatedAt };
   },
 
   /**
@@ -4872,6 +5061,8 @@ export const ActiveMsgClient = {
     tasks: ActiveMsg2TaskRecord[];
     /** 全局刷新已读过列表时复用，避免每个角色再读一遍。 */
     remoteTasks?: any[];
+    /** 启动补传：云端那一行还是本机上次写成的样子，就不再写一遍（见 amsgTaskRefreshMarks）。 */
+    onlyIfChanged?: boolean;
   }): Promise<{
     status: 'no-tasks' | 'ok' | 'partial';
     updated: number;
@@ -4900,11 +5091,14 @@ export const ActiveMsgClient = {
     let updated = 0;
     let failed = 0;
     for (const uuid of aiTaskUuids) {
-      const refs = remoteByUuid.get(uuid)?.credRefs;
+      const remote = remoteByUuid.get(uuid);
+      const refs = remote?.credRefs;
       const updates = refs?.chat
         ? { credRefs: { ...refs, chat: credRow.credId, ...(emotionRow ? { emotion: emotionRow.credId } : {}) }, ...llmUpdates }
         : { ...inlineUpdates, ...llmUpdates };
+      if (params.onlyIfChanged && refs?.chat && isTaskRefreshCurrent(uuid, remote.updatedAt, updates)) continue;
       const result = await this.updatePendingTasksRemote([uuid], updates);
+      if (refs?.chat && result.updatedAt) rememberTaskRefresh(uuid, result.updatedAt, updates);
       updated += result.updated;
       failed += result.failed.length;
     }
@@ -4914,8 +5108,10 @@ export const ActiveMsgClient = {
   /**
    * 主 API 变更 / 启动时同步存量任务。远端列表补齐关闭页面期间角色自己排的任务；
    * 即时对话和后台作业各有自己的凭据生命周期，不在这里改它们的请求终值。
+   *
+   * onlyIfChanged 只给启动补传用；用户亲手保存的那条路不传，逐条照写。
    */
-  async refreshApiCredentialsForPendingTasks(apiConfig: APIConfig): Promise<{
+  async refreshApiCredentialsForPendingTasks(apiConfig: APIConfig, options: { onlyIfChanged?: boolean } = {}): Promise<{
     status: 'no-tasks' | 'ok' | 'partial';
     updated: number;
     failed: number;
@@ -4924,6 +5120,7 @@ export const ActiveMsgClient = {
     const characters = (await allSpaceCharacters()).filter(isAmsg2EnabledForChar);
     if (!characters.length) return { status: 'no-tasks', updated: 0, failed: 0 };
     const remoteTasks = await this.listAllTasks();
+    pruneTaskRefreshMarks(remoteTasks.map((task) => task.uuid));
     let updated = 0;
     let failed = 0;
     let hasTasks = false;
@@ -4941,7 +5138,7 @@ export const ActiveMsgClient = {
             const globalConfig = await ensureWorkerReady();
             const response = await fetchWithAuth(`message?id=${encodeURIComponent(remote.uuid)}`, globalConfig, {
               method: 'GET',
-              headers: { 'X-Response-Encrypted': 'true', 'X-Encryption-Version': '1' },
+              headers: encryptedReadHeaders(),
             }, '查询任务凭据');
             if (!response?.success) {
               const code = response?.error?.code;
@@ -4949,7 +5146,7 @@ export const ActiveMsgClient = {
               throw new Error(formatAmsgServerError(response, '读取任务失败'));
             }
             const client = await initializeClient(globalConfig);
-            const metadata = (await decryptPayload(client, response.data))?.task?.metadata;
+            const metadata = (await client.decryptPayload(response.data))?.task?.metadata;
             if (classifyTaskRow({ ...remote, metadata }) !== 'scheduled') continue;
           } catch {
             failed += 1;
@@ -4963,7 +5160,7 @@ export const ActiveMsgClient = {
       hasTasks = true;
       try {
         const result = await this.refreshCharPendingAiTaskCredentials({
-          char, config: char.activeMsg2Config!, apiConfig, tasks, remoteTasks,
+          char, config: char.activeMsg2Config!, apiConfig, tasks, remoteTasks, onlyIfChanged: options.onlyIfChanged,
         });
         updated += result.updated;
         failed += result.failed;
@@ -5035,7 +5232,9 @@ export const ActiveMsgClient = {
   async readClientStateValue(namespace: string, key: string): Promise<string | null> {
     const config = await ensureWorkerReady();
     const client = await initializeClient(config);
-    const response = await client.getClientState(namespace);
+    // 只要这一个键：同一个命名空间里还躺着几十 KB 的 fire_pack。老 Worker 不认 key 参数、
+    // 照旧回整个命名空间，所以下面仍按 key 再挑一次。
+    const response = await client.getClientState(namespace, { key });
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '读取云端状态失败。'));
     }
@@ -5057,25 +5256,22 @@ export const ActiveMsgClient = {
 
   /**
    * 面板上那两句「近况」一次读齐：最近一次为什么没响（last_skip）、今天主动找了几次
-   * （daily_sends）。两份住在同一个角色命名空间里，读一次整个命名空间就都有了——分两次
-   * 读的话每次都要把几十 KB 的 fire_pack 一起拉下来解密。读失败两样都按「没有」处理：
-   * 这是锦上添花的说明，不该让面板打不开。
+   * （daily_sends）。按键各取各的，不碰同一个命名空间里几十 KB 的 fire_pack。读失败
+   * 两样都按「没有」处理：这是锦上添花的说明，不该让面板打不开。
    */
   async readPanelStatus(charId: string): Promise<{
     lastSkip: AmsgLastSkip | null;
     dailySends: AmsgDailySends | null;
   }> {
     try {
-      const config = await ensureWorkerReady();
-      const client = await initializeClient(config);
-      const response = await client.getClientState(amsgStateNamespace(charId));
-      if (!response?.success) return { lastSkip: null, dailySends: null };
-      const entries = (response.data?.entries ?? []) as Array<{ key: string; value: string }>;
-      const valueOf = (key: string) => entries.find((e) => e?.key === key)?.value || null;
-      const skipValue = valueOf(AMSG_LAST_SKIP_KEY);
+      const namespace = amsgStateNamespace(charId);
+      const [skipValue, sendsValue] = await Promise.all([
+        this.readClientStateValue(namespace, AMSG_LAST_SKIP_KEY),
+        this.readClientStateValue(namespace, AMSG_DAILY_SENDS_KEY),
+      ]);
       return {
         lastSkip: skipValue ? parseLastSkip(skipValue) : null,
-        dailySends: parseDailySends(valueOf(AMSG_DAILY_SENDS_KEY)),
+        dailySends: parseDailySends(sendsValue),
       };
     } catch {
       return { lastSkip: null, dailySends: null };

@@ -14,8 +14,8 @@ it('starts an explicit allowlist empty and keeps selections through filtering',(
     function App(){const [value,setValue]=useState<string[]>();return React.createElement(CharacterLocationAudience,{characters:chars,value,onChange:v=>{result=v;setValue(v);}});}
     act(()=>root.render(React.createElement(App)));click('仅选中的角色');expect(result).toEqual([]);
     act(()=>host.querySelector<HTMLInputElement>('[aria-label="向小白分享定位"]')!.click());expect(result).toEqual(['a']);
-    fill(host.querySelector('input[type=search]')!,'小绿');expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
-    fill(host.querySelector('input[type=search]')!,'');expect(host.querySelector<HTMLInputElement>('[aria-label="向小白分享定位"]')!.checked).toBe(true);
+    fill(host.querySelector('input[type=search]')!,'小绿');expect(host.querySelectorAll('[role=checkbox]')).toHaveLength(1);
+    fill(host.querySelector('input[type=search]')!,'');expect(host.querySelector('[aria-label="向小白分享定位"]')!.getAttribute('aria-checked')).toBe('true');
     click('清空');expect(result).toEqual([]);click('所有角色');expect(result).toBeUndefined();
 });
 it('edits one city and can restore inheritance without changing another role',()=>{

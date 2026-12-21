@@ -12,6 +12,7 @@ import type { CloudGenPurpose } from '../../utils/cloudGen/types';
 import type { CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
 import { trackCloudGenSwitch } from '../../utils/cloudGen/analytics';
 import AmsgConnectionGate from './AmsgConnectionGate';
+import BackButton from '../os/BackButton';
 import AmsgVisitedPanel from './AmsgVisitedPanel';
 import type { AmsgConnection } from '../../utils/amsgConnectionCode';
 import { detectCapacitorNative } from '../../utils/pushSubscribeShared';
@@ -20,6 +21,9 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import ConfirmDialog from '../os/ConfirmDialog';
 import Switch from '../os/Switch';
+import Checkbox from '../os/Checkbox';
+import SegmentedControl from '../os/SegmentedControl';
+import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
 import AmsgIntroDemo from './AmsgIntroDemo';
 import { ActiveMsg2GlobalConfig, CharacterGroup, CharacterProfile, RealtimeConfig } from '../../types';
 import {
@@ -45,7 +49,7 @@ import {
 } from '../../utils/amsgGlobalGate';
 import { setAmsg2GlobalEnabled } from '../../utils/amsgGlobalSwitch';
 import { formatTaskTime } from '../../utils/amsg2Tasks';
-import { isWorkerUrlCleared } from '../../utils/amsgStateSync';
+import { isWorkerUrlCleared, wipeAmsgCloudData } from '../../utils/amsgStateSync';
 import { rememberDetachedWorker } from '../../utils/amsgDetachedWorkers';
 import { generateClientToken } from '../../utils/vapidGen';
 import { loadPushVapid, savePushVapid } from '../../utils/pushVapid';
@@ -62,10 +66,9 @@ import {
 } from '../../utils/cfProvision';
 import { isAmsgServerVersionAtLeast } from '../../utils/amsgWorkerVersion';
 import { trackEvent } from '../../utils/analytics';
-import {
-  canRelayWorkerUrl, fetchRelayUsage, getRelayDeploymentSource, isRelayTokenWellFormed, resolveWorkerFetchBase, type RelayUsageResult,
-} from '../../utils/amsgRelay';
-import { formatBytes } from '../../utils/format';
+import { canRelayWorkerUrl, hasRelayConsent, RELAY_CONSENT_VERSION, resolveWorkerFetchBase } from '../../utils/amsgRelay';
+import { trackRelaySwitch } from '../../utils/proxyRelayAnalytics';
+import { RelayConsentDialog, RelayTokenField, RelayUnofficialNotice, useRelayDeployment } from './RelaySettings';
 import {
   getThirdPartyPushProviderMeta,
   validateThirdPartyPushConfig,
@@ -205,9 +208,11 @@ const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // 4.0.0-next.8 只是把大值读写的字节编码换成更省 CPU 的写法，存储格式不变。
 // 4.0.0-next.9 加了按命名空间限制存储总量（聊天图片池的上限）。只在 Worker 一侧生效，前端不依赖它。
 // 4.0.0 是 next.9 的正式版，代码没有变化。
-const WORKER_VERSION_LAG_ACK = '4.0.0';
+// 4.1.0 加了传输压缩、不带 metadata 的任务查询和「状态没变只传哈希」。前两样按特性位自动启用，即时对话的
+// 去重由 bundle 版本把关，旧部署上照原来的写法传，门槛不抬。
+const WORKER_VERSION_LAG_ACK = '4.1.0';
 
-/** 手动配置的图文教程，只在用户展开「我要手动配置」后出现。 */
+/** 手动部署的图文教程，收在「曾使用过或正在使用 → 手动部署」页里，点开才出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';
 /** workers.dev 在当前网络连不上时怎么直连的教程，挂在 Worker 地址输入框下面。 */
 const DIRECT_CONNECT_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1536968535727677450';
@@ -215,6 +220,8 @@ const DIRECT_CONNECT_TUTORIAL_URL = 'https://discord.com/channels/14877426603149
 const CF_TOKEN_URL = 'https://dash.cloudflare.com/profile/api-tokens';
 /** 建这枚 Token 的逐步截图（Discord 帖子），Cloudflare 改版时跟着帖子一起更新。 */
 const CF_TOKEN_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1535999029090066512/1570821906456645696';
+/** 还没有 Cloudflare 账号时去这里注册。 */
+const CF_SIGNUP_URL = 'https://dash.cloudflare.com/sign-up';
 
 // 浏览器的 SW ready 和存储读取都可能一直不返回，不能让配置入口跟着消失。
 const SETTINGS_CHECK_TIMEOUT_MS = 10_000;
@@ -244,10 +251,10 @@ let instantChatGateReported = false;
 
 /** 体检每一行的配色与那一列小字。unknown 用灰：查不出结论时别拿颜色暗示好坏。 */
 const DIAGNOSTIC_STYLES: Record<AmsgDiagnosticLevel, { dot: string; text: string; word: string }> = {
-  ok: { dot: 'bg-emerald-500', text: 'text-emerald-600', word: '正常' },
-  warn: { dot: 'bg-amber-500', text: 'text-amber-600', word: '注意' },
-  bad: { dot: 'bg-rose-500', text: 'text-rose-600', word: '有问题' },
-  unknown: { dot: 'bg-slate-300', text: 'text-slate-400', word: '查不到' },
+  ok: { dot: 'bg-emerald-500', text: 'text-emerald-700', word: '正常' },
+  warn: { dot: 'bg-amber-500', text: 'text-amber-700', word: '注意' },
+  bad: { dot: 'bg-red-500', text: 'text-red-600', word: '有问题' },
+  unknown: { dot: 'bg-slate-300', text: 'text-slate-500', word: '查不到' },
 };
 
 /** 刚生成的密钥明文：输入框是 password 型，只能在这一处让用户看见并复制。 */
@@ -266,7 +273,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
     <div className={`flex items-start gap-2 bg-white border border-slate-200 rounded-xl px-2 py-1.5 ${className}`}>
       {/* body 全局 user-select:none，这里得单独放开，否则连手动复制都做不到 */}
       <p
-        className="flex-1 font-mono text-[10px] leading-relaxed text-slate-500 break-all"
+        className="flex-1 font-mono text-xs leading-relaxed text-slate-500 break-all"
         style={{ userSelect: 'all', WebkitUserSelect: 'all' }}
       >
         {value}
@@ -274,7 +281,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
       <button
         type="button"
         onClick={() => void handleCopy()}
-        className="shrink-0 text-[10px] font-bold text-slate-500 active:scale-95 transition-transform"
+        className="shrink-0 text-xs font-bold text-slate-500 active:scale-95 transition-transform"
       >
         {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}
       </button>
@@ -284,6 +291,11 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
 
 /** 引导的四步（介绍页是第 0 屏，不算在里面）。 */
 const GUIDE_STEPS = ['装后端', '开通知', '云端生成', '给角色开启'];
+/**
+ * 首次部署时「装后端」拆成的小步：每屏只让用户做一件事。进度条把这几步和后面三步连起来数。
+ * 重走向导和重新部署不走这几步（连接已有、Token 已知），仍按四大步显示。
+ */
+const DEPLOY_SUBSTEPS = ['网络环境', 'Cloudflare 账号', '创建 Token', '开始部署'];
 
 interface ActiveMsgGlobalSettingsModalProps {
   isOpen: boolean;
@@ -355,13 +367,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     initialDestinationChosen.current = true;
     if (!(config.initializedAt && config.workerUrl?.trim())) onSelectWorkspace?.('config');
   }, [isOpen, config, workspaceSection, onSelectWorkspace]);
+  /** 「曾使用过或正在使用」：先是「你手上有什么？」选择页，选了哪一行再进对应子页。 */
   const [existingSetup, setExistingSetup] = useState(false);
-  /** 未连接时选了「直接填 Worker 地址」：就地展开地址表单，不进引导。 */
-  const [manualConnect, setManualConnect] = useState(false);
+  const [existingPage, setExistingPage] = useState<'code' | 'backup' | 'token' | 'manual' | null>(null);
+  const openExistingSetup = (page: typeof existingPage = null) => { setExistingSetup(true); setExistingPage(page); };
+  /** 首次部署走到「装后端」的第几小步（1 起，见 DEPLOY_SUBSTEPS）；0 表示这次引导不拆小步。 */
+  const [deploySubStep, setDeploySubStep] = useState(0);
+  const [networkAnswer, setNetworkAnswer] = useState<'yes' | 'no' | ''>('');
+  const [accountAnswer, setAccountAnswer] = useState<'yes' | 'no' | ''>('');
   /** 正在进行的「连接并验证」；有值时显示「取消连接」。 */
   const connectAbortRef = useRef<AbortController | null>(null);
-  const [reconfigure, setReconfigure] = useState<'choose' | 'review' | 'backend' | null>(null);
-  const reconfigureOrigin = useRef<{ view: 'guide' | 'panel' | null; step: number } | null>(null);
+  const [reconfigure, setReconfigure] = useState<'review' | 'backend' | null>(null);
+  /** 进重配前停在哪儿；退出时回到原处（从「数据管理」进的重新部署退回「数据管理」）。 */
+  const reconfigureOrigin = useRef<{ view: 'guide' | 'panel' | null; step: number; tab?: string } | null>(null);
   const [verifiedConnection, setVerifiedConnection] = useState<{ workerUrl: string; serverToken: string } | null>(null);
   const [discoveryRequest, setDiscoveryRequest] = useState<AmsgDiscoveryRequest | null>(null);
   const tabPrefix = useId();
@@ -372,9 +390,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     const scroll = topRef.current?.closest('.amsg-detail-scroll');
     if (scroll) scroll.scrollTop = 0;
     focusSettingsBackIfNeeded(topRef.current);
-  }, [view, guideStep, panelTab, workspaceSection, featureTab, existingSetup, reconfigure, manualConnect]);
-  // 手动配置：只给明确不想走一键部署的人看，默认收着。
-  const [manualSetupOpen, setManualSetupOpen] = useState(false);
+  }, [view, guideStep, deploySubStep, panelTab, workspaceSection, featureTab, existingSetup, existingPage, reconfigure]);
   const [pushStatus, setPushStatus] = useState<ActiveMsg2PushStatus | null>(null);
   const [checkingPush, setCheckingPush] = useState(false);
   const [pushCheckError, setPushCheckError] = useState('');
@@ -444,26 +460,40 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const [cronState, setCronState] = useState<
     { kind: 'known'; enabled: boolean } | { kind: 'token-missing'; message: string } | null
   >(null);
+  const cronPausedNow = cronState?.kind === 'known' && !cronState.enabled;
   /** 「暂停后台任务」的确认框开着没有。恢复不用确认。 */
   const [pauseConfirmOpen, setPauseConfirmOpen] = useState(false);
   const [relayConfirmOpen, setRelayConfirmOpen] = useState(false);
   const [showThirdPartyToken, setShowThirdPartyToken] = useState(false);
-  /** 中转令牌近 30 天的用量；null = 还没查（或没开中转、令牌格式不对）。 */
-  const [relayUsage, setRelayUsage] = useState<RelayUsageResult | null>(null);
   useLocalBackHandler(() => { setPauseConfirmOpen(false); return true; }, 60, isOpen && !covered && pauseConfirmOpen);
-  useLocalBackHandler(() => { setRelayConfirmOpen(false); return true; }, 60, isOpen && !covered && relayConfirmOpen);
+  const leaveReconfigure = () => {
+    const origin = reconfigureOrigin.current;
+    setView(origin?.view ?? view);
+    setGuideStep(origin?.step ?? 0);
+    if (origin?.tab) setFeatureTab(origin.tab);
+    setReconfigure(null); reconfigureOrigin.current = null;
+  };
+  /** 「重走设置向导」：保留后台，从连接验证开始逐步检查；不删数据。 */
+  const startReviewGuide = () => {
+    reconfigureOrigin.current = { view, step: guideStep };
+    setReconfigure('review'); setVerifiedConnection(null); setDeploySubStep(0); setGuideStep(1); setView('guide');
+  };
+  /** 首次部署从第一小步开始；已经连上的人（重看介绍）直接看连接结果，不拆小步。 */
+  const startFirstDeploy = () => { setDeploySubStep(config?.initializedAt && config.workerUrl?.trim() ? 0 : 1); setGuideStep(1); setView('guide'); };
   const backWithinSettings = () => {
     if (provisioning || loading) return true;
-    if (existingSetup) { setExistingSetup(false); return true; }
-    if (manualConnect) { setManualConnect(false); return true; }
-    if (reconfigure === 'choose') {
-      setView(reconfigureOrigin.current?.view ?? view);
-      setGuideStep(reconfigureOrigin.current?.step ?? 0);
-      setReconfigure(null); reconfigureOrigin.current = null;
+    // 子页 → 「你手上有什么？」 → 原来的页面。
+    if (existingSetup) {
+      if (existingPage) setExistingPage(null);
+      else setExistingSetup(false);
       return true;
     }
     if (reconfigure === 'backend' || (reconfigure === 'review' && guideStep === 1)) {
-      setReconfigure('choose'); setReplacementPlan(null);
+      leaveReconfigure(); setReplacementPlan(null);
+      return true;
+    }
+    if (view === 'guide' && guideStep === 1 && deploySubStep > 1) {
+      setDeploySubStep(step => step - 1);
       return true;
     }
     if (view === 'guide' && guideStep > 0) {
@@ -567,7 +597,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     });
   };
 
-  const refreshPushStatus = async (nextConfig: ActiveMsg2GlobalConfig) => {
+  // share：打开页面、切分区时跟同时在问的别处合用一次请求；点刷新、重试和连接更新之后都重新问。
+  const refreshPushStatus = async (nextConfig: ActiveMsg2GlobalConfig, share = false) => {
     const requestId = ++pushRequestIdRef.current;
     setCheckingPush(true);
     setPushCheckError('');
@@ -577,7 +608,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       if (requestId !== pushRequestIdRef.current) return;
       setPushStatus(nextPushStatus);
       if (isAmsg2WorkerActive(nextConfig)) {
-        void ActiveMsgClient.probeInstantChatSupport().then((supported) => {
+        void ActiveMsgClient.probeInstantChatSupport({ share }).then((supported) => {
           if (requestId !== pushRequestIdRef.current) return;
           setInstantChatSupported(supported);
           reportInstantChatGate({
@@ -599,7 +630,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     }
   };
 
-  const refresh = async () => {
+  const refresh = async (share = false) => {
     const requestId = ++configRequestIdRef.current;
     ++pushRequestIdRef.current;
     setConfigLoadError('');
@@ -619,14 +650,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     // 先交出表单，推送就绪与否只影响推送区域，不挡住整个面板。
     setConfig(nextConfig);
     setView((prev) => prev ?? (nextConfig.initializedAt && nextConfig.workerUrl?.trim() ? 'panel' : 'guide'));
-    void refreshPushStatus(nextConfig);
+    void refreshPushStatus(nextConfig, share);
     const workerActive = isAmsg2WorkerActive(nextConfig);
     if (workerActive) {
       void probeWorkerCaps(true);
-      void ActiveMsgClient.probeWorkerVersion().then(setWorkerVersion);
+      void ActiveMsgClient.probeWorkerVersion({ share }).then(setWorkerVersion);
       void runDiagnostics();
       // 已连接才问定时触发开没开：没连上的时候这事还轮不到操心。
-      if (nextConfig.initializedAt) void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
+      if (nextConfig.initializedAt) void ActiveMsgClient.getCronTriggerState({ share }).then(applyCronTriggerState);
       else setCronState(null);
     } else {
       setWorkerOutdated(false);
@@ -646,7 +677,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     setView(null);
     setGuideStep(0);
     setPanelTab('worker');
-    setManualSetupOpen(false);
+    setDeploySubStep(0); setNetworkAnswer(''); setAccountAnswer('');
     // 两个明文密钥都要清：留到下次打开面板还挂在页面上，就是白白多摊一次。
     setGeneratedMasterKey('');
     setGeneratedServerToken('');
@@ -654,7 +685,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     setCfToken('');
     setShowThirdPartyToken(false);
     setDiscoveryRequest(null);
-    setExistingSetup(false);
+    setExistingSetup(false); setExistingPage(null);
     setReconfigure(null); reconfigureOrigin.current = null; setVerifiedConnection(null);
     setReplacementPlan(null);
     setReplacementNotice('');
@@ -670,7 +701,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     setAttachError('');
     setPauseConfirmOpen(false);
     // refresh 已把读取错误放进面板；操作按钮仍可用它的 rejection 显示操作失败。
-    void refresh().catch(() => {});
+    void refresh(true).catch(() => {});
     return () => {
       ++configRequestIdRef.current;
       ++pushRequestIdRef.current;
@@ -690,9 +721,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && !covered && workspaceSection === 'push' && config) void refreshPushStatus(config);
+    if (isOpen && !covered && workspaceSection === 'push' && config) void refreshPushStatus(config, true);
     if (isOpen && !covered && config && config.initializedAt && isAmsg2WorkerActive(config)) {
-      void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
+      void ActiveMsgClient.getCronTriggerState({ share: true }).then(applyCronTriggerState);
     }
     // Re-entering the device page rechecks permissions without saving or registering a subscription.
   }, [workspaceSection, covered]);
@@ -778,44 +809,25 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   };
 
   // 立刻存盘，不等「连接」：一键部署后等 Worker 生效、连接建表，都按存盘的配置发请求
-  const saveRelay = async (next: boolean) => {
-    patchConfig({ useRelay: next });
-    await ActiveMsgStore.saveGlobalConfig({ useRelay: next });
+  const saveRelay = async (next: boolean, consented = false) => {
+    const updates = { useRelay: next, ...(consented ? { relayConsentVersion: RELAY_CONSENT_VERSION } : {}) };
+    patchConfig(updates);
+    trackRelaySwitch('amsg2', next);
+    await ActiveMsgStore.saveGlobalConfig(updates);
   };
 
-  const saveRelayToken = async (value: string) => {
-    const relayToken = value.trim();
+  const saveRelayToken = async (relayToken: string) => {
     patchConfig({ relayToken });
     await ActiveMsgStore.saveGlobalConfig({ relayToken });
   };
 
-  // 打开面板、令牌变了各查一次用量，不轮询；稍等一下再查，免得边粘贴边发请求
-  // 非官方渠道不能用官方中转；判定前（checking）也先当不能用，免得开关闪一下可点
-  const [relayDeployment, setRelayDeployment] = useState<'checking' | 'official' | 'other'>('checking');
-  useEffect(() => {
-    let cancelled = false;
-    void getRelayDeploymentSource().then((source) => {
-      if (!cancelled) setRelayDeployment(source === 'official' ? 'official' : 'other');
-    });
-    return () => { cancelled = true; };
-  }, []);
+  const relayDeployment = useRelayDeployment();
   const relayAllowed = relayDeployment === 'official';
-  const relayTokenReady = relayAllowed && !!config?.useRelay && isRelayTokenWellFormed(config?.relayToken);
-  useEffect(() => {
-    setRelayUsage(null);
-    if (!isOpen || !relayTokenReady || !config?.relayToken || !isAmsg2GloballyEnabled(config)) return;
-    let cancelled = false;
-    const relayToken = config.relayToken;
-    const timer = setTimeout(() => {
-      void fetchRelayUsage(relayToken).then((result) => { if (!cancelled) setRelayUsage(result); });
-    }, 600);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [isOpen, relayTokenReady, config?.relayToken, config?.enabled]);
 
   // 打开要先过数据边界的提醒；关掉直接生效
   const handleToggleRelay = (next: boolean) => {
-    if (next) setRelayConfirmOpen(true);
-    else void saveRelay(false);
+    if (next && !hasRelayConsent(config)) setRelayConfirmOpen(true);
+    else void saveRelay(next);
   };
 
   const handleSwitchPushMode = async (nextMode: 'web-push' | 'third-party') => {
@@ -973,7 +985,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         if (result.code === 'REPLACEMENT_COMPLETED_ELSEWHERE') {
           setReplacementPlan(null); setReconfigure(null);
           setDiscoveryRequest({ token, scriptName: replacement?.scriptName || AMSG_SCRIPT_NAME });
-          setCfToken(''); setExistingSetup(true); setFeatureTab('connection');
+          setCfToken(''); openExistingSetup('token'); setFeatureTab('connection');
           onSelectWorkspace?.('config'); addToast(result.message, 'info');
           return;
         }
@@ -1004,7 +1016,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         if (result.code === 'SCRIPT_EXISTS' && workspaceSection) {
           setDiscoveryRequest({ token, scriptName: AMSG_SCRIPT_NAME });
           setCfToken(''); setProvisionAccounts(null);
-          setExistingSetup(true); setFeatureTab('connection');
+          openExistingSetup('token'); setFeatureTab('connection');
           onSelectWorkspace?.('config');
         } else {
           setProvisionError(result.message);
@@ -1087,7 +1099,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       const plan = await createAmsgReplacementPlan(backend);
       setReplacementHint({ accountId: plan.accountId, scriptName: plan.scriptName });
       if (!reconfigureOrigin.current) reconfigureOrigin.current = { view, step: guideStep };
-      setReconfigure('review'); setVerifiedConnection(null);
+      setReconfigure('review'); setVerifiedConnection(null); setDeploySubStep(0);
       setReplacementPlan(plan); setCfToken(token); setExistingSetup(false);
       setView('guide'); setGuideStep(1); setFeatureTab('connection');
       onSelectWorkspace?.('config');
@@ -1119,8 +1131,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       if (wasDisabled) onReenabledAfterConnect?.();
       await refresh();
       setVerifiedConnection({ workerUrl: config.workerUrl, serverToken: config.serverToken || '' });
-      // 从「直接填 Worker 地址」连上的：引导停在第 0 步，不收起的话会掉进介绍页。
-      if (manualConnect) { setManualConnect(false); setView('panel'); }
+      // 从「手动部署」页连上的：引导停在第 0 步，不收起的话会掉进介绍页。
+      if (existingSetup && existingPage === 'manual') { setExistingSetup(false); setView('panel'); }
       addToast('已连接成功，主动消息 2.0 可以用了。', 'success');
       // 连上了但有一块是哑的（最典型是 VAPID 没配齐：任务建得成、到点一条都推不出去，
       // 而界面上没有任何异常）。这类问题用户自己发现不了，连接这一刻不说就没人说了。
@@ -1241,6 +1253,60 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       trackEvent('暂停后台任务', { action, result: 'failed' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  /**
+   * 清空云端数据：删掉这个用户在 Worker 里的任务、角色上下文、工具凭据、API 凭据登记和推送登记，
+   * 连接和密钥都不动，清完当场补传工具凭据、重新登记这台设备的推送，接着就能用。
+   * 换过 AMSG_MASTER_KEY、旧数据解不开时也走这里（四样各清各的，一步失败不拦后面）。
+   */
+  const handleWipeCloudData = async () => {
+    const ok = await requestConfirm({
+      title: '清空云端数据？',
+      message: <>
+        <p>会删掉云端的定时任务（含角色自己排的）、角色上下文、工具凭据、API 凭据登记和推送登记。后台连接和密钥保留，本机的角色和聊天不受影响。</p>
+        <p className="mt-2">任务要重新排。其他连着这个后台的设备要重新开启通知。</p>
+      </>,
+      confirmText: '清空',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setLoading(true);
+    try {
+      const result = await wipeAmsgCloudData(realtimeConfig, {
+        pushRegistered: Boolean(pushStatus?.hasSubscription),
+      });
+      // 没清干净的逐条说明：这个按钮多半是在云端已经出问题时点的，含糊一句「部分失败」没法照着做。
+      const problems: string[] = [];
+      if (!result.tasks.listed) {
+        problems.push('任务清单读不出来（换过 Master Key 时旧任务解不开就会这样），这些任务到点会失败，Worker 会在 7 天后自动清掉');
+      } else if (result.tasks.failed > 0) {
+        problems.push(`${result.tasks.failed} 个任务没取消成功，可到角色的主动消息面板逐个处理`);
+      }
+      if (result.stateDeleted === null) {
+        problems.push('角色上下文没能删掉');
+      } else if (!result.toolConfigRestored) {
+        problems.push('工具凭据没能补传，请到「实时感知」重新保存一次配置');
+      }
+      if (result.llmCredentialsDeleted === null) {
+        problems.push('API 凭据登记没能删掉（Worker 版本较旧时本来就没有这一项）');
+      }
+      if (result.push === 'failed') {
+        problems.push('推送登记没能收拾好，请到「通知设置」重置订阅');
+      }
+      if (problems.length > 0) {
+        addToast(`云端数据没能全部清干净：${problems.join('；')}。`, 'error');
+      } else {
+        const done = [`任务 ${result.tasks.total} 个`, `上下文 ${result.stateDeleted} 条`, `API 凭据 ${result.llmCredentialsDeleted} 行`];
+        if (result.push === 'reregistered') done.push('推送已重新登记');
+        addToast(`已清空云端数据（${done.join('、')}）。`, 'success');
+      }
+    } catch (error: any) {
+      addToast(error?.message || '清空云端数据失败。', 'error');
+    } finally {
+      setLoading(false);
+      void refresh();
     }
   };
 
@@ -1450,7 +1516,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <button
               type="button"
               onClick={() => void refresh().catch(() => {})}
-              className="w-full py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform"
+              className="w-full py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus font-bold rounded-xl active:scale-95 transition-transform"
             >
               重试读取配置
             </button>
@@ -1549,7 +1615,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   type="button"
                   onClick={() => void runDiagnostics()}
                   disabled={diagnosing}
-                  className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform disabled:opacity-50"
+                  className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {diagnosing ? '检查中…' : '重新检查'}
                 </button>
@@ -1581,8 +1647,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                               <p className="whitespace-pre-line">{item.text}</p>
                               {item.raw ? (
                                 <details className="amsg-details mt-0.5">
-                                  <summary className="text-[10px] font-bold text-slate-400">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
-                                  <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
+                                  <summary className="text-[11px] font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
+                                  <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
                                 </details>
@@ -1596,7 +1662,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 })}
               </div>
             ) : (
-              <p className="text-xs leading-relaxed text-slate-400">
+              <p className="text-xs leading-relaxed text-slate-500">
                 {checkingPush ? '正在检查这台设备的推送状态…'
                   : pushCheckError ? '推送状态暂时无法确认，请先重试推送检查。'
                   : diagnosing ? '正在问 Worker…' : '还没有结果，点右上角检查一次。'}
@@ -1607,62 +1673,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
   // Existing connections keep their maintenance view; explicit replacements
   // retain this card until the stopped backend has safely been activated.
+  // 建 Token 的教程拆在引导的前几小步里，这里只剩粘 Token 和部署本身。
   const deployCard = config.workerUrl?.trim() && !replacementPlan ? null : (
         <div className="amsg-deploy-form space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-slate-700">{replacementPlan ? `重新部署 · ${replacementPlan.scriptName}` : '一键部署（推荐）'}</span>
-            <span className="shrink-0 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-              只要一枚 Token
-            </span>
-          </div>
-
+          {replacementPlan && <span className="block font-bold text-slate-700">重新部署 · {replacementPlan.scriptName}</span>}
           {replacementNotice && <p role="status" className="amsg-form-notice">{replacementNotice}</p>}
-          {!replacementNotice && <><p className="text-xs leading-relaxed text-slate-500">
-            在 Cloudflare 建一枚 API Token 粘进来，建数据库、传后端代码、写密钥、加定时触发
-            全都自动做完。不用 GitHub 账号，手机上也走得完。
-          </p>
-
-          <div className="amsg-permissions space-y-1.5">
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              <strong>Create Token</strong> → Policies 里点 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，
-              账号保持 All accounts，在搜索框里依次搜出下面三项勾上：
-            </p>
-            <ul className="text-[11px] leading-relaxed text-slate-500 space-y-0.5 list-disc list-outside pl-4">
-              <li><code className="font-mono">Workers Scripts</code> : Read 和 Edit 都勾</li>
-              <li><code className="font-mono">D1</code> : Read 和 Edit 都勾</li>
-              <li><code className="font-mono">Account Settings</code> : 只勾 Read</li>
-            </ul>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              有效期和 IP 限制不用动，点 <strong>Continue to summary</strong>，确认列出这五项后 <strong>Create Token</strong>，复制那串（只显示一次）。
-            </p>
-            <div className="flex flex-wrap gap-x-4 mt-1">
-              <a
-                href={CF_TOKEN_URL}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                className="inline-block text-[11px] font-bold text-primary"
-              >
-                ↗ 去 Cloudflare 建 Token
-              </a>
-              <a
-                href={CF_TOKEN_TUTORIAL_URL}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
-                className="inline-block text-[11px] font-bold text-primary"
-              >
-                ↗ 图文教程
-              </a>
-            </div>
-          </div>
-
-          </>}
           <ApiSecretInput
             value={cfToken}
             onApply={next => setCfToken(next)}
             placeholder="粘贴 Cloudflare API Token"
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
+            className={FIELD_CLASS}
           />
 
           {provisionAccounts?.length ? (
@@ -1674,7 +1694,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   type="button"
                   disabled={provisioning}
                   onClick={() => void handleOneClickDeploy(account.id)}
-                  className="w-full px-3 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 text-left active:scale-95 transition-transform disabled:opacity-50"
+                  className="w-full px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 text-left active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {account.name}
                 </button>
@@ -1683,17 +1703,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           ) : null}
 
           {needsSubdomain ? (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-bold text-slate-600">给这个账号起一个 workers.dev 子域名</p>
+            <div>
+              <p className={FIELD_LABEL_CLASS}>给这个账号起一个 workers.dev 子域名</p>
               <ApiInput
                 type="text"
                 value={desiredSubdomain}
                 onChange={(e) => setDesiredSubdomain(e.target.value)}
                 placeholder="例如 my-name（全 Cloudflare 唯一）"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
+                className={FIELD_CLASS}
               />
-              <p className="text-[11px] leading-relaxed text-slate-400">
-                后端地址会长这样：<code className="font-mono">sullyos-amsg.你填的.workers.dev</code>。
+              <p className={FIELD_HELP_CLASS}>
                 这个名字定了就是这个账号所有 Worker 共用的，之后不好改。
               </p>
             </div>
@@ -1703,13 +1722,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             type="button"
             disabled={provisioning || !cfToken.trim()}
             onClick={() => void handleOneClickDeploy()}
-            className="w-full py-3 rounded-xl text-sm font-bold bg-primary text-white active:scale-95 transition-transform disabled:opacity-50"
+            className="w-full py-3 rounded-xl text-sm font-bold bg-primary-fill text-on-primary hover:bg-primary-fill-focus active:scale-95 transition-transform disabled:opacity-50"
           >
             {provisioning ? provisionStep || '部署中…' : replacementNotice ? '检查并继续重新部署' : '开始部署'}
           </button>
 
           {provisionError ? (
-            <p className="text-[11px] leading-relaxed text-rose-600 whitespace-pre-line">{provisionError}</p>
+            <p className="text-[11px] leading-relaxed text-red-600 whitespace-pre-line">{provisionError}</p>
           ) : null}
 
           {staleDatabase ? (
@@ -1726,159 +1745,147 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 if (!ok) return;
                 void handleOneClickDeploy(staleDatabase.accountId, true);
               }}
-              className="w-full py-2.5 rounded-xl text-xs font-bold bg-white border border-rose-300 text-rose-600 active:scale-95 transition-transform disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl text-xs font-bold bg-red-600 text-white active:scale-95 transition-transform disabled:opacity-50"
             >
               清空旧数据并继续部署
             </button>
           ) : null}
 
-          <p className="text-[10px] leading-relaxed text-slate-400">
-            Token 和部署时新生成的后端密钥会经项目的网络代理转发一次，部署完存进<strong>你自己的</strong> Worker，以后更新后端也用它；
-            本页不保存。介意的话可以手动配置。
-          </p>
-
-          {/* 手动配置只给明确选了这条路的人看：入口做成一行浅色小字，平时所有人都走上面的一键部署。 */}
-          {!replacementPlan && <button
-            type="button"
-            onClick={() => setManualSetupOpen((prev) => {
-              // 只在展开时记一笔：收起也记的话同一个人会被数两次。
-              if (!prev) trackEvent('展开 2.0 部署指引', { mode: '手动配置' });
-              return !prev;
-            })}
-            className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-400"
-          >
-            <span>我要手动配置</span>
-            <span>{manualSetupOpen ? '收起' : '展开'}</span>
-          </button>}
-
-          {manualSetupOpen && !replacementPlan ? (
-            <div className="space-y-2.5">
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                手动配置要自己在 Cloudflare 后台建数据库和 Worker、填密钥，步骤比较多，照着教程一步步来。
-                下面是教程里要用到的几样东西。
-              </p>
-              <a
-                href={MANUAL_SETUP_TUTORIAL_URL}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => trackEvent('打开 2.0 部署外链', { target: '手动配置教程' })}
-                className="block w-full py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 text-center active:scale-95 transition-transform"
-              >
-                ↗ 手动配置教程（Discord）
-              </a>
-              <button
-                type="button"
-                onClick={() => void handleCopyWorkerBundle()}
-                className="w-full py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
-              >
-                复制 Worker 代码
-              </button>
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 text-xs">
-                <p className="font-bold text-slate-700">环境变量清单</p>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-[11px] text-slate-600">AMSG_MASTER_KEY</code>
-                    <button
-                      type="button"
-                      onClick={() => void handleGenerateMasterKey()}
-                      className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
-                    >
-                      生成并复制
-                    </button>
-                  </div>
-                  {generatedMasterKey ? (
-                    <SecretReveal value={generatedMasterKey} />
-                  ) : (
-                    <p className="text-[11px] text-slate-400">
-                      加密任务内容用的密钥。生成后本机也存一份，填在下面「主密钥」里。
-                      {copyWholeEnvLine
-                        ? <>复制出来是 <code className="font-mono">变量名=值</code> 整行，粘进 CF 的 Variables 会自动分好两栏。</>
-                        : <>复制出来只有值本身，直接粘进 CF 里那一项的值那一栏。</>}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-[11px] text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
-                    {onOpenVapid ? (
-                      <button
-                        type="button"
-                        onClick={onOpenVapid}
-                        className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
-                      >
-                        去推送凭据面板
-                      </button>
-                    ) : null}
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    必须和「推送凭据 (VAPID)」面板里的是<strong>同一对</strong>——
-                    整个站点只有一个浏览器推送订阅，Worker 用别的密钥对签推送会 403。
-                  </p>
-                </div>
-
-                <div className="space-y-1">
-                  <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
-                  <p className="text-[11px] text-slate-400">
-                    防止别人滥用你的 Worker。值 = 下面「共享密钥」（点「展开」才出现）填的那串，两边一致即可；不配则端点全开。
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : null}
+          <details className="amsg-disclosure amsg-details">
+            <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+            <p className="text-xs leading-relaxed text-slate-500">
+              Token 和部署时新生成的后端密钥会经项目的网络代理转发一次，部署完存进<strong>你自己的</strong> Worker，以后更新后端也用它。
+              介意的话可以改用手动部署。
+            </p>
+          </details>
         </div>
   );
 
-  // 数据边界放在打开时的确认弹窗里（relayConfirmDialog），这里只留一句用途
+  // 手动部署要用到的东西：只给选了「手动部署」的人看，默认收着。
+  const manualSetupTutorial = (
+    <details
+      className="amsg-disclosure amsg-details"
+      // 只在展开时记一笔：收起也记的话同一个人会被数两次。
+      onToggle={event => { if (event.currentTarget.open) trackEvent('展开 2.0 部署指引', { mode: '手动配置' }); }}
+    >
+      <summary>手动部署教程<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+      <div className="space-y-2.5 pb-3">
+        <a
+          href={MANUAL_SETUP_TUTORIAL_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => trackEvent('打开 2.0 部署外链', { target: '手动配置教程' })}
+          className="block w-full py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 text-center active:scale-95 transition-transform"
+        >
+          ↗ 手动配置教程（Discord）
+        </a>
+        <button
+          type="button"
+          onClick={() => void handleCopyWorkerBundle()}
+          className="w-full py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform"
+        >
+          复制 Worker 代码
+        </button>
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5 text-xs">
+          <p className="font-bold text-slate-700">环境变量清单</p>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <code className="font-mono text-[11px] text-slate-600">AMSG_MASTER_KEY</code>
+              <button
+                type="button"
+                onClick={() => void handleGenerateMasterKey()}
+                className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform"
+              >
+                生成并复制
+              </button>
+            </div>
+            {generatedMasterKey ? (
+              <SecretReveal value={generatedMasterKey} />
+            ) : (
+              <p className="text-[11px] text-slate-500">
+                {copyWholeEnvLine
+                  ? <>复制出来是 <code className="font-mono">变量名=值</code> 整行，粘进 CF 的 Variables 会自动分好两栏。</>
+                  : <>复制出来只有值本身，直接粘进 CF 里那一项的值那一栏。</>}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <code className="font-mono text-[11px] text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
+              {onOpenVapid ? (
+                <button
+                  type="button"
+                  onClick={onOpenVapid}
+                  className="shrink-0 px-3 py-1.5 text-[11px] rounded-xl font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform"
+                >
+                  去推送凭据面板
+                </button>
+              ) : null}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              必须和「推送凭据 (VAPID)」面板里的是<strong>同一对</strong>。
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
+            <p className="text-[11px] text-slate-500">
+              值 = 下面「共享密钥」（点「展开」才出现）填的那串，两边一致即可；不配则端点全开。
+            </p>
+          </div>
+        </div>
+      </div>
+    </details>
+  );
+
+  // 建 Token 的教程，文字跟 Cloudflare 后台的按钮名一一对应；图文教程放在底部。
+  const tokenTutorialLink = (
+    <a
+      href={CF_TOKEN_TUTORIAL_URL}
+      target="_blank"
+      rel="noreferrer"
+      onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
+      className="inline-block text-[11px] font-bold text-primary-text"
+    >
+      ↗ 图文教程
+    </a>
+  );
+  const tutorialTextClass = 'text-xs leading-relaxed text-slate-600';
+
+  // 和「设置 → 大陆连接优化」里的「主动消息 2.0」是同一个开关；部署和连接时就要用，所以这里也留一份。
+  // 数据边界放在打开时的确认弹窗里（RelayConsentDialog），这里只留一句用途
   const relayToggle = (
-    <div className="bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 space-y-3">
+    <div className="border-t border-slate-100 pt-3 space-y-3">
       <label className="flex items-start gap-3">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={relayAllowed && !!config.useRelay}
           disabled={!relayAllowed}
-          onChange={(event) => handleToggleRelay(event.target.checked)}
-          className="mt-0.5 shrink-0 accent-primary disabled:opacity-40"
+          onChange={(next) => handleToggleRelay(next)}
+          className="mt-0.5 shrink-0"
         />
         <span className="space-y-1">
           <span className="block text-xs font-bold text-slate-700">大陆连接优化</span>
-          <span className="block text-[11px] leading-relaxed text-slate-400">
+          <span className="block text-[11px] leading-relaxed text-slate-500">
             大陆网络连不上 Worker 时打开，请求经维护者的中转服务器转给你的 Worker。
           </span>
           {relayDeployment === 'other' ? (
-            <span className="block text-[11px] leading-relaxed text-amber-600">
-              为防止二改中修改过的主动消息逻辑产生未经认证的流量（可能会被判定为滥用），非官方版本不能使用官方中转。
-            </span>
+            <RelayUnofficialNotice />
           ) : null}
           {relayAllowed && config.useRelay && config.workerUrl?.trim() && !canRelayWorkerUrl(config.workerUrl) ? (
-            <span className="block text-[11px] leading-relaxed text-amber-600">
+            <span className="block text-[11px] leading-relaxed text-amber-700">
               中转只支持 https 域名地址，不能是 IP，也不能带端口或路径。现在这个地址会直接连。
             </span>
           ) : null}
         </span>
       </label>
       {relayAllowed && config.useRelay ? (
-        <label className="block space-y-1.5">
-          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">中转令牌</span>
-          <ApiSecretInput
-            value={config.relayToken || ''}
-            onApply={next => void saveRelayToken(next)}
-            placeholder="在 SullyOS 的 Discord 群里发 /中转令牌 领取"
-            className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-mono"
-          />
-          {!isRelayTokenWellFormed(config.relayToken) ? (
-            <span className="block text-[11px] leading-relaxed text-amber-600 pl-1">填好令牌后才会走中转，现在仍是直连</span>
-          ) : relayUsage?.kind === 'ok' ? (
-            <span className="block text-[11px] leading-relaxed text-slate-500 pl-1">
-              近 30 天：上传 {formatBytes(relayUsage.last30.up) || '0 B'} · 下载 {formatBytes(relayUsage.last30.down) || '0 B'} · {relayUsage.last30.requests} 次请求
-            </span>
-          ) : relayUsage?.kind === 'invalid-token' ? (
-            <span className="block text-[11px] leading-relaxed text-amber-600 pl-1">令牌无效或已过期，请在群里重新发 /中转令牌</span>
-          ) : relayUsage?.kind === 'error' ? (
-            <span className="block text-[11px] leading-relaxed text-slate-400 pl-1">暂时查不到用量</span>
-          ) : null}
-        </label>
+        <RelayTokenField
+          token={config.relayToken}
+          onApply={next => void saveRelayToken(next)}
+          queryUsage={isOpen && isAmsg2GloballyEnabled(config)}
+        />
       ) : null}
     </div>
   );
@@ -1887,13 +1894,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
           {workerOutdated ? (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs leading-relaxed text-amber-700">
-              Worker 上跑的还是旧版代码，缺少新特性（大上下文云端存储、服务端工具循环等）。
+              Worker 上跑的还是旧版代码。
               点下方的<strong>「更新 Worker」</strong>就能换上新版，已有数据和任务不受影响。
             </div>
           ) : null}
 
           <div>
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">
+            <label className={FIELD_LABEL_CLASS}>
               Worker 地址
             </label>
             <ApiInput
@@ -1901,14 +1908,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               value={config.workerUrl}
               onChange={(event) => patchConfig({ workerUrl: event.target.value })}
               placeholder="https://amsg.你的账号.workers.dev"
-              className="w-full bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 text-xs font-mono"
+              className={`${FIELD_CLASS} font-mono`}
             />
             <a
               href={DIRECT_CONNECT_TUTORIAL_URL}
               target="_blank"
               rel="noreferrer"
               onClick={() => trackEvent('打开 2.0 部署外链', { target: '直连教程' })}
-              className="mt-2 flex items-center justify-between text-[11px] font-bold text-slate-400"
+              className="mt-2 flex items-center justify-between text-[11px] font-bold text-slate-500"
             >
               <span>这个地址连不上？看直连教程</span>
               <span>↗</span>
@@ -1927,14 +1934,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               type="button"
               aria-expanded={serverTokenOpen}
               onClick={() => setServerTokenOpen((prev) => !prev)}
-              className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-400 pl-1"
+              className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-500 pl-1"
             >
               <span>共享密钥 · {config.serverToken ? '已填好' : '未填'}</span>
               <span>{serverTokenOpen ? '收起' : '展开'}</span>
             </button>
             {serverTokenOpen ? (
               <>
-                <p className="text-[11px] leading-relaxed text-slate-400 pl-1">
+                <p className="text-[11px] leading-relaxed text-slate-500 pl-1">
                   一键部署已经自动填好，不用动。改了的话要和 Worker 上的 AMSG_SERVER_TOKEN 保持一致，否则会连不上。
                 </p>
                 <div className="flex gap-2">
@@ -1942,12 +1949,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     value={config.serverToken || ''}
                     onApply={next => patchConfig({ serverToken: next })}
                     placeholder="worker 配了 AMSG_SERVER_TOKEN 才需要填"
-                    className="flex-1 bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 text-sm"
+                    className={`${FIELD_CLASS} flex-1`}
                   />
                   <button
                     type="button"
                     onClick={() => void handleGenerateServerToken()}
-                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
+                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform"
                   >
                     随机
                   </button>
@@ -1969,14 +1976,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               type="button"
               aria-expanded={masterKeyOpen}
               onClick={() => setMasterKeyOpen((prev) => !prev)}
-              className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-400 pl-1"
+              className="w-full flex items-center justify-between text-left text-[11px] font-bold text-slate-500 pl-1"
             >
               <span>主密钥 · {config.masterKey ? '已填好' : '未填'}</span>
               <span>{masterKeyOpen ? '收起' : '展开'}</span>
             </button>
             {masterKeyOpen ? (
               <>
-                <p className="text-[11px] leading-relaxed text-slate-400 pl-1">
+                <p className="text-[11px] leading-relaxed text-slate-500 pl-1">
                   手动部署时填 Worker 上 AMSG_MASTER_KEY 的那一串，必须一字不差。不填也能连接，只是连接码不会带上它，以后改用一键部署重装也会被拦下。
                 </p>
                 <div className="flex gap-2">
@@ -1985,12 +1992,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     onApply={next => void saveMasterKey(next)}
                     placeholder="粘贴 AMSG_MASTER_KEY"
                     aria-label="主密钥"
-                    className="flex-1 bg-white/70 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-left"
+                    className={`${FIELD_CLASS} flex-1 text-left`}
                   />
                   <button
                     type="button"
                     onClick={() => void handleGenerateMasterKey()}
-                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-white border border-slate-200 text-slate-600 active:scale-95 transition-transform"
+                    className="shrink-0 px-3 py-2.5 text-xs rounded-xl font-bold bg-slate-100 text-slate-600 active:scale-95 transition-transform"
                   >
                     随机
                   </button>
@@ -2011,14 +2018,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           <button
             onClick={handleConnect}
             disabled={loading || provisioning}
-            className="w-full py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
+            className="w-full py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
           >
             {provisioning
               ? provisionStep || '部署中…'
               : loading ? (connectAbortRef.current ? '正在连接…' : '处理中...') : isConnected ? '重新连接并验证' : '连接并启用'}
           </button>
           {loading && connectAbortRef.current ? (
-            <button type="button" onClick={() => connectAbortRef.current?.abort()} className="w-full py-2.5 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-600">
+            <button type="button" onClick={() => connectAbortRef.current?.abort()} className="w-full py-2.5 rounded-2xl text-xs font-bold bg-slate-100 text-slate-600">
               取消连接
             </button>
           ) : null}
@@ -2035,8 +2042,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 disabled={loading || globallyPaused}
                 className={`w-full py-2.5 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 ${
                   workerVersion?.state === 'outdated'
-                    ? 'bg-primary text-white border border-primary'
-                    : 'bg-white border border-slate-300 text-slate-700'
+                    ? 'bg-primary-fill text-on-primary hover:bg-primary-fill-focus'
+                    : 'bg-slate-100 text-slate-600'
                 }`}
               >
                 {loading
@@ -2049,7 +2056,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <p className="text-xs leading-relaxed text-emerald-700">
                   你这台 Worker 上跑的是
                   {workerVersion.deployed ? <code className="font-mono"> {workerVersion.deployed} </code> : '更早的版本'}
-                  ，更新后私聊的云端生成才走得上新的生成通道。
+                  。
                 </p>
               ) : workerVersion?.state === 'ahead' ? (
                 <p className="text-xs leading-relaxed text-emerald-700">
@@ -2071,56 +2078,41 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   {autoUpdateText}
                 </p>
               ) : null}
-              <p className="text-xs leading-relaxed text-slate-500">
-                后端自己去取最新代码覆盖自己，你排好的任务和填过的密钥都不动，更新完会自动验证一次。
-                {autoUpdateText
-                  ? '平时不用管，想立刻更新就点上面这颗。'
-                  : '用一键部署装的可以直接点，装完以后后端还会自己定期更新；老办法装的第一次点会提示补一把钥匙，就在下面补，补完同样自动更新。'}
-              </p>
               {selfUpdateHash ? (
-                <p className="text-xs leading-relaxed text-emerald-600">
+                <p className="text-xs leading-relaxed text-emerald-700">
                   当前后端代码指纹：<code className="font-mono">{selfUpdateHash}</code>
                 </p>
               ) : null}
 
-              {/* 暂停 / 恢复后台任务：摘掉或加回 Worker 的 cron trigger。旧版 Worker 没这个端点时整块不显示。 */}
-              {cronState ? (
+              {/* 暂停入口在「数据管理」；这里只在已暂停时就近给出恢复。 */}
+              {cronPausedNow ? (
                 <>
                   <button
                     onClick={handleCronTriggerClick}
                     disabled={loading}
-                    className={`w-full py-2.5 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 ${
-                      cronState.kind === 'known' && !cronState.enabled
-                        ? 'bg-amber-500 text-white border border-amber-500'
-                        : 'bg-white border border-slate-300 text-slate-700'
-                    }`}
+                    className="w-full py-2.5 font-bold rounded-2xl active:scale-95 transition-transform disabled:opacity-50 bg-primary-fill text-on-primary hover:bg-primary-fill-focus"
                   >
-                    {loading
-                      ? '处理中...'
-                      : cronState.kind === 'known' && !cronState.enabled
-                        ? '恢复后台任务'
-                        : '暂停后台任务'}
+                    {loading ? '处理中...' : '恢复后台任务'}
                   </button>
                   <p className="text-xs leading-relaxed text-slate-500">
-                    暂停会摘掉 Worker 的定时触发，期间到点的主动消息、离开后消息和见面提醒都不发。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。
+                    后台任务已暂停，到点的主动消息、离开后消息和见面提醒都不发。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。
                   </p>
                 </>
               ) : null}
 
               {attachOpen ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5">
+                <div className="border-t border-slate-100 pt-3 space-y-2.5">
                   <p className="text-[11px] font-bold text-slate-600">给这台后端补一把更新用的钥匙</p>
                   <p className="text-[11px] leading-relaxed text-slate-500">
                     建一枚只有 <strong>Workers Scripts</strong> 权限（Read 和 Edit 都勾）的 Cloudflare API Token
-                    粘进来，SullyOS·糯米机 会把它写进你这台 Worker。
-                    做完一次以后更新就都是点上面那个按钮了。
+                    粘进来。
                   </p>
                   <a
                     href={CF_TOKEN_URL}
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                    className="inline-block text-[11px] font-bold text-primary"
+                    className="inline-block text-[11px] font-bold text-primary-text"
                   >
                     ↗ 去 Cloudflare 建 Token
                   </a>
@@ -2128,7 +2120,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     value={attachToken}
                     onApply={next => setAttachToken(next)}
                     placeholder="粘贴 Cloudflare API Token"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
+                    className={FIELD_CLASS}
                   />
 
                   {attachNeedsScriptName ? (
@@ -2137,7 +2129,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       value={attachScriptName}
                       onChange={(e) => setAttachScriptName(e.target.value)}
                       placeholder="这台 Worker 在 Cloudflare 上的名字"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-primary"
+                      className={FIELD_CLASS}
                     />
                   ) : null}
 
@@ -2150,7 +2142,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                           type="button"
                           disabled={attaching}
                           onClick={() => void handleAttachUpdateKey(account.id)}
-                          className="w-full px-3 py-2.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 text-left active:scale-95 transition-transform disabled:opacity-50"
+                          className="w-full px-3 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 text-left active:scale-95 transition-transform disabled:opacity-50"
                         >
                           {account.name}
                         </button>
@@ -2162,19 +2154,21 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     type="button"
                     disabled={attaching || !attachToken.trim()}
                     onClick={() => void handleAttachUpdateKey()}
-                    className="w-full py-2.5 rounded-xl text-xs font-bold bg-primary text-white active:scale-95 transition-transform disabled:opacity-50"
+                    className="w-full py-2.5 rounded-xl text-xs font-bold bg-primary-fill text-on-primary hover:bg-primary-fill-focus active:scale-95 transition-transform disabled:opacity-50"
                   >
                     {attaching ? '装钥匙中…' : '装上钥匙'}
                   </button>
 
                   {attachError ? (
-                    <p className="text-[11px] leading-relaxed text-rose-600 whitespace-pre-line">{attachError}</p>
+                    <p className="text-[11px] leading-relaxed text-red-600 whitespace-pre-line">{attachError}</p>
                   ) : null}
 
-                  <p className="text-[10px] leading-relaxed text-slate-400">
-                    这一步只往你的 Worker 里加这一条密钥，不动代码、不动数据库、不动已有的密钥。
-                    Token 写进去之后就留在你自己的 Worker 里，本页不保存。
-                  </p>
+                  <details className="amsg-disclosure amsg-details">
+                    <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <p className="text-xs leading-relaxed text-slate-500">
+                      Token 写进去之后就留在你自己的 Worker 里。
+                    </p>
+                  </details>
                 </div>
               ) : null}
             </div>
@@ -2190,14 +2184,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const pushProviders = thirdPartyPushProvidersForDisplay();
   const nativePermissionMissing = (pushStatus?.transport === 'unified-push' || pushStatus?.transport === 'apns') && pushStatus.permission !== 'granted';
   const pushStatusText = globallyPaused ? '已暂停' : checkingPush ? '检查中…' : pushCheckError ? '暂时无法检查' : pushStatus?.hasSubscription ? nativePermissionMissing ? '已连接 · 待允许通知' : '已开启' : '未开启';
-  const pushStatusClass = globallyPaused || checkingPush || pushCheckError ? 'text-slate-400' : pushStatus?.hasSubscription && !nativePermissionMissing ? 'text-emerald-600' : 'text-amber-600';
+  const pushStatusClass = globallyPaused || checkingPush || pushCheckError ? 'text-slate-500' : pushStatus?.hasSubscription && !nativePermissionMissing ? 'text-emerald-700' : 'text-amber-700';
   const pushBody = (
     <>
           <PushModeSelector nativeApp={nativeApp} thirdParty={nativeApp || config.pushMode === 'third-party'} disabled={loading}
             onSelect={mode => { if (!nativeApp) void handleSwitchPushMode(mode); }} />
 
           {nativeApp && <>
-            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案；通知仍会显示在手机通知栏。</p>
+            <p id={`${tabPrefix}-native-push-note`} className="amsg-native-push-note">当前为 App 版本，系统推送仅适用于网页 / PWA。请使用 ntfy 等第三方接收方案。</p>
             <div className="amsg-native-provider">
               <label htmlFor={`${tabPrefix}-native-provider`}>第三方接收方案</label>
               <select id={`${tabPrefix}-native-provider`} disabled={loading} value={config.pushMode === 'third-party' ? getThirdPartyPushProviderMeta(config.thirdPartyPush?.provider).id : 'ntfy'} onChange={event => {
@@ -2231,14 +2225,17 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     : `已填写 ${providerMeta.shortLabel} 配置，请点击下方「保存并登记推送」生效。`;
               return (
                 <div className="space-y-3">
-                  <p className="text-xs leading-relaxed text-slate-500">
-                    {IS_IOS_PACKAGE ? '通过手机上的第三方推送 App 转发系统级通知。打开 App 时会自动从云端收件箱拉取完整角色消息。' : <>
-                    通过手机上的第三方推送 App 转发系统级通知，可绕过老版本 iOS 不支持网页推送（Web Push）的限制，
-                    也不受 Google 推送服务器在国内网络波动的影响。打开 SullyOS 时会自动从云端收件箱拉取完整角色消息。</>}
-                  </p>
+                  <details className="amsg-disclosure amsg-details">
+                    <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <p className="text-xs leading-relaxed text-slate-500">
+                      {IS_IOS_PACKAGE ? '通过手机上的第三方推送 App 转发系统级通知。打开 App 时会自动从云端收件箱拉取完整角色消息。' : <>
+                      通过手机上的第三方推送 App 转发系统级通知，可绕过老版本 iOS 不支持网页推送（Web Push）的限制，
+                      也不受 Google 推送服务器在国内网络波动的影响。打开 SullyOS 时会自动从云端收件箱拉取完整角色消息。</>}
+                    </p>
+                  </details>
 
-                  {!nativeApp && <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block pl-1">
+                  {!nativeApp && <div>
+                    <label className={FIELD_LABEL_CLASS}>
                       选择推送平台
                     </label>
                     <div className="space-y-1.5">
@@ -2256,8 +2253,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                             }`}
                           >
                             <span className="text-xs font-bold">{item.label}</span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                              selected ? 'bg-primary/15 text-primary' : 'bg-slate-100 text-slate-500'
+                            <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                              selected ? 'bg-primary/15 text-primary-text' : 'bg-slate-100 text-slate-500'
                             }`}>
                               {item.badge}
                             </span>
@@ -2265,30 +2262,30 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         );
                       })}
                       {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${showNtfyInfo ? 'bg-primary/10 border-primary/50 text-slate-800' : 'bg-white border-slate-200 text-slate-700'}`}>
-                        <span className="text-xs font-bold">ntfy</span><span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">APK 自动连接</span>
+                        <span className="text-xs font-bold">ntfy</span><span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500">APK 自动连接</span>
                       </button>}
                     </div>
                   </div>}
 
                   {!nativeApp && showNtfyInfo ? <div className="amsg-form-notice space-y-2" role="status">
                     <h4 className="font-semibold">ntfy · 在 Android App 中连接</h4>
-                    <p>原来的 ntfy 自动连接仍然可用。请在 Android App 的「通知与设备 → 第三方推送 App」选择「ntfy（UnifiedPush）」，然后连接通知。</p>
-                    <p>已经配好的设备继续沿用原连接。网页无法调用 App 的自动连接，请在原设备上检查或重新连接。</p>
+                    <p>请在 Android App 的「通知与设备 → 第三方推送 App」选择「ntfy（UnifiedPush）」，然后连接通知。</p>
+                    <p>网页无法调用 App 的自动连接，请在原设备上检查或重新连接。</p>
                   </div> : <>
-                  <p className="text-[11px] leading-relaxed text-slate-500 bg-white border border-slate-200 rounded-xl px-3 py-2.5">
+                  <p className="text-xs leading-relaxed text-slate-500">
                     {pushProviders.find(item => item.id === providerMeta.id)?.helpText ?? providerMeta.helpText}
                   </p>
 
                   <div>
-                    <div className="flex items-center justify-between mb-1 pl-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
+                    <div className="flex items-start justify-between">
+                      <label className={FIELD_LABEL_CLASS}>
                         {providerMeta.tokenLabel}
                       </label>
                       {tp.token ? (
                         <button
                           type="button"
                           onClick={() => setShowThirdPartyToken((v) => !v)}
-                          className="text-[10px] font-medium text-slate-500 hover:text-slate-700 px-1"
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-700 px-1"
                         >
                           {showThirdPartyToken ? '隐藏' : '显示'}
                         </button>
@@ -2310,13 +2307,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         });
                       }}
                       placeholder={providerMeta.tokenPlaceholder}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono"
+                      className={`${FIELD_CLASS} font-mono`}
                     />
                   </div>
 
                   {providerMeta.supportsCustomServer ? (
                     <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 block pl-1">
+                      <label className={FIELD_LABEL_CLASS}>
                         自定义服务器地址（可选，留空用官方服务器）
                       </label>
                       <ApiInput
@@ -2331,13 +2328,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                           },
                         })}
                         placeholder={providerMeta.defaultServerOrigin || 'https://'}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-mono"
+                        className={`${FIELD_CLASS} font-mono`}
                       />
                     </div>
                   ) : null}
 
                   {liveDetail ? (
-                    <p className={`text-xs leading-relaxed ${savedAndMatched ? 'text-emerald-600' : 'text-amber-600'}`}>
+                    <p className={`text-xs leading-relaxed ${savedAndMatched ? 'text-emerald-700' : 'text-amber-700'}`}>
                       {liveDetail}
                     </p>
                   ) : null}
@@ -2347,7 +2344,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       type="button"
                       onClick={() => void handleSaveThirdPartyPush()}
                       disabled={loading}
-                      className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                      className="flex-1 py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                     >
                       {loading ? '处理中...' : '保存并登记推送'}
                     </button>
@@ -2356,7 +2353,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         type="button"
                         onClick={() => void handleSendTestPush()}
                         disabled={loading || globallyPaused}
-                        className="shrink-0 px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                        className="shrink-0 px-3.5 py-2.5 bg-slate-100 text-slate-600 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                       >
                         发送测试通知
                       </button>
@@ -2373,13 +2370,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
                 </p>
               ) : IS_IOS_PACKAGE ? (
-                <p className="text-xs leading-relaxed text-slate-500">
-                  通知经苹果推送服务送到这台 iPhone，转发服务器和苹果只经手加密后的内容。
-                  换了手机，在新手机上点一次「开启通知与推送」，之后通知只发到新手机。
-                </p>
+                <>
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    换了手机，在新手机上点一次「开启通知与推送」，之后通知只发到新手机。
+                  </p>
+                  <details className="amsg-disclosure amsg-details">
+                    <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                    <p className="text-xs leading-relaxed text-slate-500">
+                      通知经苹果推送服务送到这台 iPhone，转发服务器和苹果只经手加密后的内容。
+                    </p>
+                  </details>
+                </>
               ) : (
                 <p className="text-xs leading-relaxed text-slate-500">
-                  若你的 iOS 版本不支持网页推送，或受网络影响（如谷歌浏览器）收不到通知，可切换到上方的「第三方推送 App」。
                   换了设备或浏览器，在新设备上点一次「开启通知与推送」，会覆盖原来的订阅，之后通知只发到新设备。
                 </p>
               )}
@@ -2388,16 +2391,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   href="https://docs.ntfy.sh/subscribe/phone/"
                   target="_blank"
                   rel="noreferrer"
-                  className="block text-xs font-bold text-primary underline"
+                  className="block text-xs font-bold text-primary-text underline"
                 >
                   安装并打开 ntfy（选择无 Firebase 版本）
                 </a>
               ) : null}
               {pushStatus?.detail ? (
-                <p className={`text-xs leading-relaxed ${pushStatus.hasSubscription && pushStatus.permission === 'granted' ? 'text-slate-500' : 'text-amber-600'}`}>{pushStatus.detail}</p>
+                <p className={`text-xs leading-relaxed ${pushStatus.hasSubscription && pushStatus.permission === 'granted' ? 'text-slate-500' : 'text-amber-700'}`}>{pushStatus.detail}</p>
               ) : null}
               {pushCheckError ? (
-                <div role="alert" className="space-y-2 text-xs text-amber-600">
+                <div role="alert" className="space-y-2 text-xs text-amber-700">
                   <p>{pushCheckError}</p>
                   <button type="button" onClick={() => void refreshPushStatus(config)} className="font-bold underline">
                     重试推送检查
@@ -2408,7 +2411,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <button
                   onClick={handleCreateSubscription}
                   disabled={loading || globallyPaused || !isConnected}
-                  className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
+                  className="flex-1 py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50"
                 >
                   {/* 按钮文案按当前状态写：已经开着时点它是重建一遍订阅，不写成「开启」 */}
                   {loading ? '处理中...' : nativeApp ? (pushStatus?.hasSubscription && !nativePermissionMissing ? '重新连接通知' : '连接 ntfy 并开启通知') : pushStatus?.hasSubscription ? '重新连接通知' : '开启通知与推送'}
@@ -2418,7 +2421,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     type="button"
                     onClick={() => void handleSendTestPush()}
                     disabled={loading || globallyPaused}
-                    className="shrink-0 px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
+                    className="shrink-0 px-3.5 py-2.5 bg-slate-100 text-slate-600 font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50 text-xs"
                   >
                     发送测试通知
                   </button>
@@ -2426,7 +2429,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               </div>
             </>
           )}
-          {onOpenPushStatus && !workspaceSection && <button type="button" onClick={onOpenPushStatus} className="block w-full py-3 text-left text-xs font-semibold text-primary">查看通知状态与补收 →</button>}
+          {onOpenPushStatus && !workspaceSection && <button type="button" onClick={onOpenPushStatus} className="block w-full py-3 text-left text-xs font-semibold text-primary-text">查看通知状态与补收 →</button>}
     </>
   );
 
@@ -2435,31 +2438,34 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
      开着但有门没过时状态不能只写「已开启」——那几道门是真的会让这一轮走本地生成的，
      标成绿色的「已开启」就是在骗人：用户以为聊天在云端跑，实际一直在本地。 */
   const instantStatusText = !instantChatOn ? '私聊未开启' : instantChatBlockedReason ? '私聊已开启 · 暂不生效' : '私聊已开启';
-  const instantStatusClass = !instantChatOn ? 'text-slate-400' : instantChatBlockedReason ? 'text-amber-600' : 'text-emerald-600';
+  const instantStatusClass = !instantChatOn ? 'text-slate-500' : instantChatBlockedReason ? 'text-amber-700' : 'text-emerald-700';
   const instantBody = (
     <>
-      <p className="amsg-form-notice">这里按功能选择在云端生成还是本机生成。后端连接成功后默认云端生成，明确关闭过的设置会保留。私聊的角色默认跟随，也可单独关闭，与角色的主动消息排程开关互不影响。</p>
-      {/* 容易被读成「秒回、不走模型」，所以第一句先把这个误会拆掉，再讲两种差在哪。 */}
-      <p className="text-xs leading-relaxed text-slate-500">
-        云端生成不是秒回。内容照样由你配的模型现写，要等多久、花多少 API 费用都和平时一样，变的只是<strong>在哪儿写</strong>。
-      </p>
-      <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 text-xs leading-relaxed text-slate-500">
-        <div className="px-3 py-2.5">
-          <p className="font-bold text-slate-600">本机生成</p>
-          <p>在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这次生成就断了。</p>
-        </div>
-        <div className="px-3 py-2.5">
-          <p className="font-bold text-primary">云端生成</p>
-          <p>在你的云端后端里写，写好了送回这台设备。交出去之后就算把 App 杀后台也没关系，回来时内容已经在那儿了。</p>
-        </div>
-      </div>
       {instantChatBlockedReason ? (
-        <p className="text-xs leading-relaxed text-amber-600">{instantChatBlockedReason}</p>
-      ) : (
-        <p className="text-[11px] leading-relaxed text-slate-400">
-          私聊开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
-        </p>
-      )}
+        <p className="text-xs leading-relaxed text-amber-700">{instantChatBlockedReason}</p>
+      ) : null}
+      {/* 容易被读成「秒回、不走模型」，说明里第一句先把这个误会拆掉，再讲两种差在哪。 */}
+      <details className="amsg-disclosure amsg-details">
+        <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+        <div className="space-y-2.5 pb-3 text-xs leading-relaxed text-slate-500">
+          <p>
+            云端生成不是秒回。内容照样由你配的模型现写，要等多久、花多少 API 费用都和平时一样，变的只是<strong>在哪儿写</strong>。
+          </p>
+          <div className="border-t border-slate-100 divide-y divide-slate-100">
+            <div className="py-2.5">
+              <p className="font-bold text-slate-600">本机生成</p>
+              <p>在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这次生成就断了。</p>
+            </div>
+            <div className="py-2.5">
+              <p className="font-bold text-primary-text">云端生成</p>
+              <p>在你的云端后端里写，写好了送回这台设备。交出去之后就算把 App 杀后台也没关系，回来时内容已经在那儿了。</p>
+            </div>
+          </div>
+          <p>
+            私聊开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
+          </p>
+        </div>
+      </details>
       <AmsgCloudGenSettings
         prefix={tabPrefix}
         instantOn={instantChatOn}
@@ -2477,29 +2483,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               <div className="bg-primary/5 border border-primary/20 rounded-2xl p-3 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-semibold text-slate-700">X-User-Id</span>
-                  <span className="font-mono text-primary">{maskActiveMsgUserId(config.userId)}</span>
+                  <span className="font-mono text-primary-text">{maskActiveMsgUserId(config.userId)}</span>
                 </div>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                发布的 Worker 代码默认 CORS 全开
-                （<code className="font-mono">origin: '*'</code>），想收紧就把它改成自己站点的域名再部署。
-              </p>
-              {onOpenCloudData ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
-                  <div className="font-semibold text-slate-700">云端数据</div>
-                  <p className="text-[11px] leading-relaxed text-slate-500">
-                    直接查看 Worker 保存的任务、上下文、凭据和结果，按实际范围清理。
-                    本机未关联的角色也会显示；其他设备可能还在使用。
-                  </p>
-                  <button
-                    onClick={onOpenCloudData}
-                    className="w-full py-2.5 bg-slate-100 text-slate-700 font-bold rounded-2xl active:scale-95 transition-transform"
-                  >
-                    云端数据管理
-                  </button>
-                </div>
-              ) : null}
-
+              <details className="amsg-disclosure amsg-details">
+                <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  发布的 Worker 代码默认 CORS 全开
+                  （<code className="font-mono">origin: '*'</code>），想收紧就把它改成自己站点的域名再部署。
+                </p>
+              </details>
             </div>
   );
 
@@ -2513,18 +2506,24 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <span className={`text-xs font-bold ${statusClass}`}>{status}</span>
     </div>
   );
-  const stepHeader = (title: string, desc: string) => (
+  // 首次部署把「装后端」拆成小步，进度条按小步连同后面三步一起数；其余情况按四大步。
+  const progressSteps = deploySubStep > 0 ? [...DEPLOY_SUBSTEPS, ...GUIDE_STEPS.slice(1)] : GUIDE_STEPS;
+  const progressIndex = deploySubStep > 0 ? (guideStep === 1 ? deploySubStep : DEPLOY_SUBSTEPS.length + guideStep - 1) : guideStep;
+  /** 还在「装后端」的问答和教程小步里（最后一小步是部署本身，按原来的规则放行）。 */
+  const inDeployQuestion = guideStep === 1 && deploySubStep > 0 && deploySubStep < DEPLOY_SUBSTEPS.length;
+  const deployQuestionAnswered = deploySubStep === 1 ? Boolean(networkAnswer) : deploySubStep === 2 ? Boolean(accountAnswer) : true;
+  const stepHeader = (title: string, desc = '') => (
     <div className="space-y-2">
       <div className="flex gap-1.5" aria-hidden="true">
-        {GUIDE_STEPS.map((name, index) => (
-          <span key={name} className={`h-1 flex-1 rounded-full ${index < guideStep ? 'bg-primary' : 'bg-slate-200'}`} />
+        {progressSteps.map((name, index) => (
+          <span key={name} className={`h-1 flex-1 rounded-full ${index < progressIndex ? 'bg-primary' : 'bg-slate-200'}`} />
         ))}
       </div>
-      <p className="text-[11px] font-bold text-primary">
-        第 {guideStep} 步，共 {GUIDE_STEPS.length} 步 · {GUIDE_STEPS[guideStep - 1]}
+      <p className="text-[11px] font-bold text-primary-text">
+        第 {progressIndex} 步，共 {progressSteps.length} 步 · {progressSteps[progressIndex - 1]}
       </p>
       <h4 className="text-base font-bold text-slate-800">{title}</h4>
-      <p className="text-xs leading-relaxed text-slate-500">{desc}</p>
+      {desc && <p className="text-xs leading-relaxed text-slate-500">{desc}</p>}
     </div>
   );
 
@@ -2550,42 +2549,93 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <button
         type="button"
         onClick={() => setView('panel')}
-        className="w-full text-center text-[11px] font-bold text-slate-400"
+        className="w-full text-center text-[11px] font-bold text-slate-500"
       >
         跳过引导，直接看全部设置
       </button>
     </>
+  ) : inDeployQuestion && deploySubStep === 1 ? (
+    <>
+      {stepHeader('你的网络环境是否通常处于大陆，或连接 Cloudflare 海外服务不稳定？')}
+      <SegmentedControl
+        aria-label="网络环境"
+        options={[{ value: 'yes', label: '是' }, { value: 'no', label: '否' }]}
+        value={networkAnswer}
+        onChange={setNetworkAnswer}
+      />
+      {/* 选「是」也不强制打开：之后在后台连接页还能改。 */}
+      {networkAnswer === 'yes' && relayToggle}
+    </>
+  ) : inDeployQuestion && deploySubStep === 2 ? (
+    <>
+      {stepHeader('有没有 Cloudflare 账号？')}
+      <SegmentedControl
+        aria-label="Cloudflare 账号"
+        options={[{ value: 'yes', label: '有' }, { value: 'no', label: '没有' }]}
+        value={accountAnswer}
+        onChange={setAccountAnswer}
+      />
+      {accountAnswer === 'no' && <div className="space-y-2">
+        <a href={CF_SIGNUP_URL} target="_blank" rel="noreferrer" className="amsg-button-primary text-center">↗ 注册 Cloudflare</a>
+        <p className={tutorialTextClass}>免费版就够用。注册好后回到这里，点「下一步」。</p>
+      </div>}
+    </>
+  ) : inDeployQuestion ? (
+    <>
+      {stepHeader('创建 Cloudflare Token')}
+      <a
+        href={CF_TOKEN_URL}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
+        className="amsg-button-primary text-center"
+      >
+        ↗ 去 Cloudflare 建 Token
+      </a>
+      <ol className={`${tutorialTextClass} space-y-2 list-decimal list-outside pl-4`}>
+        <li>点 <strong>Create Token</strong> → Policies 里点 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，账号保持 All accounts。</li>
+        <li>在搜索框里依次搜出下面三项勾上：
+          <ul className="mt-1 space-y-0.5 list-disc list-outside pl-4">
+            <li><code className="font-mono">Workers Scripts</code> : Read 和 Edit 都勾</li>
+            <li><code className="font-mono">D1</code> : Read 和 Edit 都勾</li>
+            <li><code className="font-mono">Account Settings</code> : 只勾 Read</li>
+          </ul>
+        </li>
+        <li>有效期和 IP 限制不用动，点 <strong>Continue to summary</strong>，确认列出这五项后点 <strong>Create Token</strong>，复制那串（只显示一次）。</li>
+      </ol>
+      {tokenTutorialLink}
+    </>
   ) : guideStep === 1 ? (
     <>
-      {stepHeader(
+      {deploySubStep > 0 ? stepHeader('粘贴 Token，开始部署') : stepHeader(
         replacementNotice ? '等待旧任务结束' : reconfigure === 'review' ? '先确认后台连接' : '装一个你自己的后端',
-        replacementNotice ? '进度已保存，新后台暂不接收任务。' : reconfigure === 'review' ? '检查地址并重新验证，再依次确认通知、云端生成和角色设置。' : '页面关着的时候，得有个一直醒着的地方替角色写消息。它装在你自己的 Cloudflare 账号里，粘一枚 Token 就能自动装好。',
+        replacementNotice ? '进度已保存，新后台暂不接收任务。' : reconfigure === 'review' ? '检查地址并重新验证，再依次确认通知、云端生成和角色设置。' : '',
       )}
       {isConnected && reconfigure !== 'review' && !replacementPlan ? (
         <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
           <p className="font-bold text-emerald-700">后端已经连上了</p>
-          <p className="text-[11px] font-mono text-emerald-700/80 break-all">{config.workerUrl}</p>
+          <p className="text-[11px] font-mono text-emerald-700 break-all">{config.workerUrl}</p>
         </div>
       ) : (
         <>
           {deployCard}
-          {/* 地址和密钥那几栏只在用得上时出现：选了手动配置，或者一键部署已经把地址填好、正在等它生效。 */}
-          {!replacementPlan && (config.workerUrl?.trim() || manualSetupOpen) ? (
+          {/* 地址和密钥那几栏只在一键部署已经把地址填好、正在等它生效时出现（重走向导时就是现有地址）。 */}
+          {!replacementPlan && config.workerUrl?.trim() ? (
             <><div className={cardClass}>{workerBody}</div>
-              {reconfigure === 'review' && <button type="button" className="amsg-button-secondary" disabled={loading || provisioning} onClick={() => setExistingSetup(true)}>改用连接码或备份接回</button>}
+              {reconfigure === 'review' && <button type="button" className="amsg-button-secondary" disabled={loading || provisioning} onClick={() => openExistingSetup()}>改用连接码或备份接回</button>}
             </>
-          ) : (
-<>
-{relayToggle}
-            <button
+          ) : <>
+            {/* 首次部署在第一小步问过网络环境，中转开关在那里；重新部署时就地留一份。 */}
+            {deploySubStep === 0 && relayToggle}
+            {/* 首屏已经分开了「第一次用」和「曾使用过或正在使用」，引导里不再放接回入口；只有旧弹窗模式还指去全部设置。 */}
+            {!replacementPlan && !workspaceSection && <button
               type="button"
-              onClick={() => workspaceSection ? setExistingSetup(true) : setView('panel')}
-              className="w-full text-center text-[11px] font-bold text-slate-400"
+              onClick={() => setView('panel')}
+              className="w-full text-center text-[11px] font-bold text-slate-500"
             >
-              {workspaceSection ? '换设备／接回已有后台' : '已经有后端地址？去全部设置里填'}
-            </button>
-</>
-          )}
+              已经有后端地址？去全部设置里填
+            </button>}
+          </>}
         </>
       )}
     </>
@@ -2593,9 +2643,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <>
       {stepHeader(
         '让消息能送到手机上',
-        nativeApp ? '后端写好的消息靠系统通知送过来。连接 ntfy，并在手机系统弹窗中允许 App 发送通知。'
-          : IS_IOS_PACKAGE ? '后端写好的消息靠系统通知送过来。点下面的按钮，系统问要不要允许通知时选「允许」。'
-            : '后端写好的消息靠系统通知送过来。点下面的按钮，浏览器问要不要允许通知时选「允许」。',
+        nativeApp ? '连接 ntfy，并在手机系统弹窗中允许 App 发送通知。'
+          : IS_IOS_PACKAGE ? '点下面的按钮，系统问要不要允许通知时选「允许」。'
+            : '点下面的按钮，浏览器问要不要允许通知时选「允许」。',
       )}
       <div className={mutedCardClass}>
         {cardHeader(pushTitle, pushStatusText, pushStatusClass)}
@@ -2604,7 +2654,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   ) : guideStep === 3 ? (
     <>
-      {stepHeader('确认云端生成开关', '私聊的角色默认跟随这里的设置，之后可以分别调整。')}
+      {stepHeader('确认云端生成开关')}
       <div className={mutedCardClass}>
         {cardHeader('云端生成（防杀后台）', instantStatusText, instantStatusClass)}
         {instantBody}
@@ -2616,16 +2666,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           用户会以为装坏了。所以单独占一屏，不跟别的内容挤在一起。 */}
       {stepHeader(
         '在每个角色那里单独打开',
-        '前面装的后端和通知是所有角色共用的，但主动消息要一个角色一个角色地开。没开的角色不会来找你。',
+        '没开的角色不会来找你。',
       )}
       <ol className="bg-primary/5 border border-primary/20 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600 list-decimal list-outside pl-8">
         <li>回到和 TA 的聊天。</li>
         <li>点输入框旁边的<strong>「+」</strong>，打开功能菜单。</li>
         <li>找到<strong>「主动消息 2.0」</strong>，把<strong>「启用主动消息 2.0」</strong>的开关打开。</li>
       </ol>
-      <p className="text-xs leading-relaxed text-slate-500">
-        {workspaceSection ? '完成后也可以在「功能总览」中进入各角色的配置页。' : '想让别的角色也来找你，就到那个角色的聊天里再开一次。'}私聊的云端生成可以在同一个面板里单独关闭，与主动消息排程互不影响。
-      </p>
+      {workspaceSection ? (
+        <p className="text-xs leading-relaxed text-slate-500">完成后也可以在「功能总览」中进入各角色的配置页。</p>
+      ) : null}
     </>
   );
 
@@ -2692,7 +2742,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {tab.id === 'advanced' && <><h3>高级信息与云端管理</h3>{advancedBody}</>}
         </div>}
       </div>)}
-      <p className="text-[11px] leading-relaxed text-slate-400">主动消息按角色单独开：在和 TA 的聊天里点「+」→「主动消息 2.0」。</p>
+      <p className="text-[11px] leading-relaxed text-slate-500">主动消息按角色单独开：在和 TA 的聊天里点「+」→「主动消息 2.0」。</p>
       <button type="button" onClick={() => { setGuideStep(0); setView('guide'); }} className="w-full py-2 text-left text-[11px] font-semibold text-slate-500">这个功能是做什么的？重看介绍</button>
     </>
   );
@@ -2706,36 +2756,53 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   ];
   // 已连接时临时清空地址（准备换自己的域名）仍算已连接，不能把编辑框换成首次连接的入口。
   const keepsConnectedView = isConnected || Boolean(config.initializedAt && savedWorkerUrlRef.current.trim());
+  // 子页左上角的返回：一个面板只留这一个出口，底部不再放「返回」文字按钮。
+  const subpageHead = (title: string) => <div className="amsg-subpage-head"><BackButton onClick={() => { backWithinSettings(); }} /><h4>{title}</h4></div>;
   const connectionContent = <div className="amsg-section-body">
       {replacementHint && !reconfigure && !existingSetup && <div className="amsg-connect-notice">
         <div><strong>有未完成的重新配置</strong><p>{replacementHint.scriptName}</p></div>
         <button type="button" onClick={() => { reconfigureOrigin.current = { view, step: guideStep }; setReconfigure('backend'); }}>继续重新配置 <span aria-hidden>→</span></button>
       </div>}
-      {reconfigure === 'choose' ? <section className="amsg-reconfigure" aria-label="重新配置向导">
-        <h4>重新配置</h4>
-        <p className="amsg-caption">选择从哪一步重新开始。</p>
-        <div className="amsg-action-list">
-          <button type="button" aria-label="保留后台，重新配置" onClick={() => { setReconfigure('review'); setVerifiedConnection(null); setGuideStep(1); setView('guide'); }}><span>保留后台，重新配置<small>逐步检查连接、通知和功能开关</small></span><span aria-hidden>→</span></button>
-          <button type="button" aria-label="后台也重新部署" onClick={() => setReconfigure('backend')}><span>后台也重新部署<small>填写 Token，换新密钥和云端数据库</small></span><span aria-hidden>→</span></button>
-        </div>
-        <p className="amsg-caption">角色、聊天和本机设置保留。进入向导不会清空数据，重新部署前还会确认。</p>
-        <button type="button" className="amsg-text-button" onClick={backWithinSettings}>取消重新配置</button>
-      </section> : reconfigure === 'backend' ? <>
+      {reconfigure === 'backend' ? <>
+        {subpageHead('重新部署后台')}
         <AmsgConnectionTransfer key="reconfigure-backend" config={config} onApply={handleRestoreConnection} receive intent="redeploy" initialScriptName={replacementHint?.scriptName} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
-        <button type="button" className="amsg-text-button" onClick={backWithinSettings}>返回重新配置选项</button>
-      </> : existingSetup ? <>
-        <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} receive initialToken={cfToken} discoveryRequest={discoveryRequest} onDiscoveryStarted={() => setDiscoveryRequest(null)} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
+      </> : existingSetup && existingPage === 'code' ? <>
+        {subpageHead('原设备还在')}
+        <AmsgConnectionTransfer key="existing-code" part="code" config={config} onApply={handleRestoreConnection} receive active={isOpen && !covered && connectionVisible} />
         {relayToggle}
-        <button type="button" className="amsg-text-button" onClick={() => setExistingSetup(false)}>返回连接选项</button>
-      </> : !keepsConnectedView && guideStep === 0 && manualConnect ? <>
-        <div className="amsg-page-heading"><p>填入已经部署好的 Worker 地址，点「连接并启用」。</p></div>
+      </> : existingSetup && existingPage === 'backup' ? <>
+        {subpageHead('有带后台连接的备份')}
+        <p className="amsg-caption">导出备份时要勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。</p>
+        {onRestoreBackup && <button type="button" className="amsg-button-primary" onClick={onRestoreBackup}>从备份恢复</button>}
+      </> : existingSetup && existingPage === 'token' ? <>
+        {subpageHead('用 Cloudflare Token 重新部署')}
+        {/* Cloudflare 不返回已存的密钥，只有 Token 时接不回原身份，找到后台后能做的只有换全部密钥重新部署。 */}
+        <div className="space-y-2">
+          <p className="amsg-caption">只有 Token 拿不回原来的密钥，找到后台后会换全部密钥和新数据库重新部署。有连接码或备份的话，返回上一步选对应的项。</p>
+          <p className="amsg-caption">忘了 Token：在 Cloudflare 的 API Tokens 页，对原来那枚点 Roll，粘贴新生成的那串。</p>
+        </div>
+        <AmsgConnectionTransfer key="existing-token" part="token" intent="redeploy" config={config} onApply={handleRestoreConnection} receive initialToken={cfToken} discoveryRequest={discoveryRequest} onDiscoveryStarted={() => setDiscoveryRequest(null)} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
+        {relayToggle}
+      </> : existingSetup && existingPage === 'manual' ? <>
+        {subpageHead('手动部署')}
+        {manualSetupTutorial}
+        {/* workerBody 里已经带着「大陆连接优化」，这里不再另放一份。 */}
         <div className="space-y-4">{workerBody}</div>
-        <button type="button" className="amsg-text-button" disabled={loading} onClick={() => setManualConnect(false)}>返回连接选项</button>
+      </> : existingSetup ? <>
+        {/* 每一行只对应一种手上有的东西，选了再进对应的子页。 */}
+        {subpageHead('你手上有什么？')}
+        <section className="amsg-reconfigure" aria-label="你手上有什么"><div className="amsg-action-list amsg-existing-options">
+          <button type="button" onClick={() => setExistingPage('code')}><span>原设备还在<small>在原设备生成连接码，粘贴到这里</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => setExistingPage('backup')}><span>有带后台连接的备份<small>从个人备份恢复后台连接</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => setExistingPage('token')}><span>记得或能重置 Cloudflare Token<small>能登录 Cloudflare 账号即可，找到原来的后台后换全部密钥重新部署</small></span><span aria-hidden>→</span></button>
+          {/* 手动部署的后台也算「装过」：没有连接码、只有地址和共享密钥时从这里填。 */}
+          {!keepsConnectedView && <button type="button" onClick={() => { setExistingPage('manual'); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }}><span>手动部署，有地址和共享密钥<small>填 Worker 地址连接</small></span><span aria-hidden>→</span></button>}
+        </div></section>
       </> : !keepsConnectedView && guideStep === 0 ? <>
+        {/* 只问一件事：装没装过。接回、填地址、接不回时的重新部署都在「装过」那边。 */}
         <div className="amsg-start-options">
-          <button type="button" onClick={() => { setGuideStep(1); setView('guide'); }}><span><strong>新手引导：一键部署<em className="amsg-option-badge">推荐</em></strong><small>第一次用选这个。准备一枚 Cloudflare Token，后台自动装好</small></span><span aria-hidden>→</span></button>
-          <button type="button" onClick={() => { setManualConnect(true); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }}><span><strong>直接填 Worker 地址</strong><small>后台已经部署好，手里有地址</small></span><span aria-hidden>→</span></button>
-          <button type="button" onClick={() => setExistingSetup(true)}><span><strong>换设备／接回已有后台</strong><small>用原设备的连接码，或凭 Cloudflare Token 查找</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={startFirstDeploy}><span><strong>第一次用：一键部署<em className="amsg-option-badge">推荐</em></strong><small>准备一枚 Cloudflare Token，后台自动装好</small></span><span aria-hidden>→</span></button>
+          <button type="button" onClick={() => openExistingSetup()}><span><strong>曾使用过或正在使用</strong><small>接回原来的后台，或用 Cloudflare Token 重新部署</small></span><span aria-hidden>→</span></button>
         </div>
         <p className="amsg-caption">后台装在你自己的 Cloudflare 账号里，会保存主动消息要用的上下文和 API Key。</p>
       </> : view === 'guide' ? guideContent : <>
@@ -2744,20 +2811,37 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <div className="space-y-4">{workerBody}</div>
         <div className="amsg-next-action"><div><strong>这台设备的通知</strong><p>{pushStatusText}</p></div><button type="button" onClick={onOpenPushStatus}>查看<span aria-hidden> →</span></button></div>
       </>}
-      {!reconfigure && !existingSetup && !manualConnect && <div className="amsg-action-list amsg-reconfigure-entry">
-        <button type="button" aria-label="重新配置" disabled={loading || provisioning} onClick={() => { reconfigureOrigin.current = { view, step: guideStep }; setReconfigure('choose'); }}><span>重新配置<small>配置出了问题，或想从头开始</small></span><span aria-hidden>→</span></button>
+      {keepsConnectedView && !reconfigure && !existingSetup && view !== 'guide' && <div className="amsg-action-list amsg-reconfigure-entry">
+        <button type="button" disabled={loading || provisioning} onClick={startReviewGuide}><span>重走设置向导<small>逐步检查连接、通知和功能开关，不删数据</small></span><span aria-hidden>→</span></button>
       </div>}
     </div>;
+  // 会改动云端的操作都集中在这里，从上到下破坏性递增。新加的同类操作按破坏性插进对应位置，
+  // 别再散到别的分区；就近修复的入口（通知页的重置订阅、后台连接里的恢复后台任务）可以另留一份。
+  const dataContent = <AmsgConnectionGate connected={isConnected} onConnect={() => setFeatureTab('connection')}>
+    <section className="amsg-reconfigure" aria-label="数据与重置">
+      <div className="amsg-action-list">
+        {onOpenPushStatus && <button type="button" onClick={onOpenPushStatus}><span>重置推送订阅<small>只重建这台设备的通知通道</small></span><span aria-hidden>→</span></button>}
+        {cronState && <button type="button" disabled={loading} onClick={() => { if (cronState.kind === 'token-missing') setFeatureTab('connection'); handleCronTriggerClick(); }}>
+          <span>{cronPausedNow ? '恢复后台任务' : '暂停后台任务'}<small>{cronPausedNow ? '已暂停，恢复后只补发晚到一小时以内的' : '到点的主动消息先不发，随时可以恢复'}</small></span><span aria-hidden>→</span>
+        </button>}
+        {onOpenCloudData && <button type="button" onClick={onOpenCloudData}><span>按项清理云端数据<small>查看云端保存的任务、上下文和凭据，勾选删除</small></span><span aria-hidden>→</span></button>}
+        <button type="button" className="amsg-action-danger" disabled={loading || provisioning} onClick={() => void handleWipeCloudData()}><span>清空云端数据<small>全部删掉，后台连接和密钥保留</small></span><span aria-hidden>→</span></button>
+        <button type="button" className="amsg-action-danger" disabled={loading || provisioning} onClick={() => { reconfigureOrigin.current = { view, step: guideStep, tab: 'cloud' }; setReconfigure('backend'); setFeatureTab('connection'); }}><span>重新部署后台<small>换全部密钥和新数据库，旧任务不接续，其他设备要重新连接</small></span><span aria-hidden>→</span></button>
+      </div>
+    </section>
+  </AmsgConnectionGate>;
   const migrationContent = <div className="amsg-section-body">
       <AmsgConnectionTransfer config={config} onApply={handleRestoreConnection} onRestoreBackup={onRestoreBackup} onRedeploy={handleRedeploy} active={isOpen && !covered && migrationVisible} />
-      <section className="amsg-backup-note" aria-label="数据与备份说明">
-        <h4>数据与备份说明</h4>
-        <div className="space-y-4">
+      <details className="amsg-disclosure amsg-details amsg-backup-note" aria-label="数据与备份说明">
+        <summary>数据与备份说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+        <div className="space-y-4 pb-3">
           <section className="space-y-3"><h5>数据在你自己的账号里</h5><p>主动消息的上下文、提示词与 API Key 会进入你部署的 Worker 及其 D1 数据库。项目不额外接入中心消息服务器。</p></section>
           <section className="space-y-3"><h5>个人换机备份</h5><p>个人云端备份会自动带上 2.0 的地址、密钥、原用户身份和设置。使用文件换机时，在「备份与恢复」勾选「导出文件包含主动消息 2.0 的后端连接」。恢复时同意恢复连接，再为新设备开启通知。</p><p>只转移后台连接，可在本页生成连接码。连接码不包含角色和聊天记录。</p></section>
-          <section className="space-y-3"><h5>分享备份时</h5><p>连接码和包含后端连接的备份，都能用于访问你的后台，请仅保存在自己的设备上。分享给别人的备份请不要勾选后端连接。</p><p>「迁入独立用户」保留目的地后台，不接续来源任务。</p></section>
+          <section className="space-y-3"><p>「迁入独立用户」保留目的地后台，不接续来源任务。</p></section>
         </div>
-      </section>
+      </details>
+      {/* 安全提醒，不收进折叠：拿到连接码或带连接的备份就能访问后台。 */}
+      <p className="amsg-caption">连接码和包含后端连接的备份，都能用于访问你的后台，请仅保存在自己的设备上。分享给别人的备份请不要勾选后端连接。</p>
     </div>;
   const workspaceContent = <>
     <div hidden={workspaceSection !== 'overview'} className="amsg-section-body">
@@ -2778,7 +2862,6 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <div hidden={workspaceSection !== 'push'} className="amsg-section-body">
       <AmsgVisitedPanel active={isOpen && workspaceSection === 'push'}>
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
-      <p className="amsg-caption">选择接收方案，检查设备通知。</p>
       <div className="amsg-notification-controls space-y-4">{pushBody}</div>
       {workspaceSection === 'push' && <section className="amsg-device-card"><h4><AmsgIcon name="device" />设备与状态</h4><PushSubscriptionPanel workspace active={!covered && isConnected} addToast={addToast} testResult={testPushResult} />
         <details className="amsg-faq amsg-details"><summary><AmsgIcon name="info" />常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div><h5>显示已连接，为什么没弹通知？</h5><p>先点「发送测试通知」并查看手机通知栏。连接状态只说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5>换设备后，旧设备还会收到吗？</h5><p>同一个身份只登记一个接收位置，后登记的设备会替换之前的。需要切回来时，在原设备重新连接通知即可。</p></div></details>
@@ -2793,18 +2876,18 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <AmsgVisitedPanel active={isOpen && (workspaceSection === 'features' || workspaceSection === 'config') && featureTab === tab.id}>
         {tab.id === 'connection' && connectionContent}
         {tab.id === 'migration' && migrationContent}
-        {tab.id === 'cloud' && <><h4>云端保存了什么</h4><p>查看实际保存的任务、角色上下文、凭据和结果，也可以按项清理。本机没有的角色也会显示。</p><button type="button" className="amsg-button-primary" onClick={onOpenCloudData}>打开云端数据管理</button></>}
-        {tab.id === 'advanced' && <><p>一键部署已经处理好推送凭据，日常使用无需填写。只有手动部署或排查网页推送时才需要打开。</p><button type="button" className="amsg-button-secondary" onClick={onOpenVapid}>推送凭据（VAPID）</button>{advancedBody}</>}
+        {tab.id === 'cloud' && dataContent}
+        {tab.id === 'advanced' && <><p>只有手动部署或排查网页推送时才需要打开。</p><button type="button" className="amsg-button-secondary" onClick={onOpenVapid}>推送凭据（VAPID）</button>{advancedBody}</>}
         </AmsgVisitedPanel>
       </div>)}
       </AmsgVisitedPanel>
     </div>
   </>;
-  const inGuide = view === 'guide' && reconfigure !== 'choose' && reconfigure !== 'backend' && (!workspaceSection || (connectionVisible && !existingSetup && guideStep > 0));
+  const inGuide = view === 'guide' && reconfigure !== 'backend' && (!workspaceSection || (connectionVisible && !existingSetup && guideStep > 0));
   const closeButton = (
     <button
       onClick={onClose}
-      className="flex-1 py-2.5 bg-slate-100 text-slate-500 font-bold rounded-xl active:scale-95 transition-transform"
+      className="flex-1 py-2.5 bg-slate-100 text-slate-600 font-bold rounded-xl active:scale-95 transition-transform"
     >
       返回设置
     </button>
@@ -2823,21 +2906,25 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <button
               onClick={backWithinSettings}
               disabled={loading || provisioning}
-              className="flex-1 py-2.5 bg-slate-100 text-slate-500 font-bold rounded-xl active:scale-95 transition-transform"
+              className="flex-1 py-2.5 bg-slate-100 text-slate-600 font-bold rounded-xl active:scale-95 transition-transform"
             >
               上一步
             </button>
           )}
           {/* 第 1 步没连上就不放行：后面几步都要问这台后端，跳过去只会看到一排开不了的开关。 */}
+          {/* 问答小步答了才放行；教程小步直接放行。 */}
           <button
             onClick={() => {
-              if (guideStep < GUIDE_STEPS.length) setGuideStep(step => step + 1);
+              if (guideStep === 0) startFirstDeploy();
+              else if (inDeployQuestion) setDeploySubStep(step => step + 1);
+              else if (guideStep < GUIDE_STEPS.length) setGuideStep(step => step + 1);
               else { setView('panel'); setReconfigure(null); reconfigureOrigin.current = null; setGuideStep(0); onSelectWorkspace?.('overview'); }
             }}
-            disabled={loading || provisioning || (guideStep === 1 && !canContinueConnection)}
-            className="flex-1 py-2.5 bg-primary text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-40"
+            disabled={loading || provisioning || (inDeployQuestion ? !deployQuestionAnswered : guideStep === 1 && !canContinueConnection)}
+            className="flex-1 py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-40"
           >
             {guideStep === 0 ? '开始配置'
+              : inDeployQuestion ? '下一步'
               : guideStep === 1 ? (canContinueConnection ? '下一步' : reconfigure === 'review' ? '验证后继续' : '装好后继续')
               : guideStep === 2 ? (pushStatus?.hasSubscription ? '下一步' : '先跳过')
               : guideStep === 3 ? '下一步'
@@ -2869,28 +2956,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       onConfirm={() => void applyCronTrigger(false)}
       onCancel={() => setPauseConfirmOpen(false)}
     />
-    {/* 中转要在中间解开 TLS 才能转发，打开前强制读 5 秒，确认后才存盘 */}
-    <ConfirmDialog
+    <RelayConsentDialog
       isOpen={relayConfirmOpen}
-      title="打开大陆连接优化前请读完"
-      message={(
-        // 共用弹窗的正文默认是小号浅灰字；这份提醒要逐条读完，字号、颜色都提一档，重点加粗
-        <ul className="list-disc pl-4 space-y-2.5 text-[15px] leading-relaxed font-medium text-slate-700">
-          <li>请求会先到<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转给你的 Worker。</li>
-          <li>中转要在中间解开加密，<strong className="font-bold text-slate-900">技术上看得到经过的全部内容</strong>：聊天消息、提示词、API Key 和后端密钥。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会把你的 IP 转给 Worker。</li>
-          <li>要先在 SullyOS 的 Discord 群里，用<strong className="font-bold text-slate-900">已验证的账号</strong>发 /中转令牌 领一个令牌。中转<strong className="font-bold text-slate-900">只按账号、按天记流量和请求次数</strong>，保存 90 天，你随时能查。令牌 30 天不用会失效，也可以随时重领。</li>
-          <li>这是<strong className="font-bold text-slate-900">维护者自费搭的</strong>，不保证一直能用，但会尽力维护。连不上的时候，关掉开关就恢复直连。</li>
-          <li className="text-red-600 marker:text-red-600"><strong className="font-bold">中转只允许正常主动消息使用。恶意滥用 Worker 会被禁止使用中转，严重的会被移出社区！</strong></li>
-          <li>介意的话请别打开，可以看 Worker 地址下面的直连教程。</li>
-        </ul>
-      )}
-      confirmText="我已了解，打开"
-      cancelText="先不开"
-      variant="warning"
-      confirmDelaySeconds={5}
       onConfirm={() => {
         setRelayConfirmOpen(false);
-        void saveRelay(true);
+        void saveRelay(true, true);
       }}
       onCancel={() => setRelayConfirmOpen(false)}
     />

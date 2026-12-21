@@ -6,14 +6,14 @@ import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfi
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
 import { putImageBlob } from '../utils/blobRef';
-import Modal from '../components/os/Modal';
+import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { House, User, Package, Warning } from '@phosphor-icons/react';
-import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost } from '../utils/socialFeedMerge';
+import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibleSocialPostTags } from '../utils/socialFeedMerge';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
@@ -441,7 +441,6 @@ const SocialApp: React.FC = () => {
         const next = feedRef.current.filter(p => p.id !== postId);
         feedRef.current = next;
         setFeed(next);
-        DB.deleteSocialPost(postId);
         setSelectedPost(current => (current?.id === postId ? null : current));
     };
 
@@ -693,7 +692,7 @@ ${buildSparkCommentHistory(post)}
             isLiked: false,
             comments: [],
             timestamp: Date.now(),
-            tags: ['User'],
+            tags: [],
             bgStyle: getRandomStyle().bg,
             authorType: 'user',
         };
@@ -712,6 +711,14 @@ ${buildSparkCommentHistory(post)}
             variant: 'danger',
         });
         if (!ok) return;
+        // 库里删掉了才从列表拿走；失败只提示这一句，不再进「查看报错」
+        try {
+            await DB.deleteSocialPost(postId);
+        } catch (error) {
+            console.warn('[Spark] 删帖失败', error);
+            addToast('删除失败，请重试', 'error');
+            return;
+        }
         removePostFromFeed(postId);
         addToast('帖子已删除', 'success');
         trackEvent('删除一条帖子');
@@ -780,10 +787,17 @@ ${buildSparkCommentHistory(post)}
         replyRequestRef.current = null;
         setLoadingComments(false);
         setIsReplyingToUser(false);
+        // 库里清空了才清列表、提示成功；失败只提示这一句，不再进「查看报错」
+        try {
+            await DB.clearSocialPosts();
+        } catch (error) {
+            console.warn('[Spark] 清空推荐流失败', error);
+            addToast('清空失败，请重试', 'error');
+            return;
+        }
         feedRef.current = [];
         setFeed([]);
         setSelectedPost(null);
-        DB.clearSocialPosts();
         setShowSettings(false);
         addToast('推荐流已清空', 'success');
         trackEvent('清空 Spark 推荐流');
@@ -860,7 +874,7 @@ ${buildSparkCommentHistory(post)}
                             <p className="text-[15px] text-slate-700 leading-relaxed whitespace-pre-wrap font-light">{selectedPost.content}</p>
                             
                             <div className="flex gap-2 flex-wrap pt-2">
-                                {selectedPost.tags.map(t => <span key={t} className="text-xs font-bold text-blue-600 bg-blue-50/50 backdrop-blur-sm border border-blue-100 px-2.5 py-1 rounded-full">#{t}</span>)}
+                                {visibleSocialPostTags(selectedPost).map(t => <span key={t} className="text-xs font-bold text-blue-600 bg-blue-50/50 backdrop-blur-sm border border-blue-100 px-2.5 py-1 rounded-full">#{t}</span>)}
                             </div>
                             <div className="text-xs text-slate-400 font-medium border-b border-slate-100/50 pb-6">{new Date(selectedPost.timestamp).toLocaleDateString()}</div>
                         </div>
@@ -931,10 +945,7 @@ ${buildSparkCommentHistory(post)}
             
             {/* --- Modals (Settings, Share) --- */}
             {/* 整个弹窗只用 Modal 自己的一层滚动；「完成」放进 footer，替掉 Modal 默认的「关闭」，只留一个出口 */}
-            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<>
-                <button onClick={() => void handleClearFeed()} className="flex-1 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-xs active:bg-slate-50">清空推荐流</button>
-                <button onClick={() => setShowSettings(false)} className="flex-1 py-3 bg-[#ff2442] text-white font-bold rounded-xl text-xs shadow-lg shadow-red-200 active:scale-95 transition-transform">完成</button>
-            </>}>
+            <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<button onClick={() => void handleClearFeed()} className={MODAL_DANGER_SOFT_BUTTON_CLASS}>清空推荐流</button>}>
                 <div className="space-y-6">
                     <div className="space-y-6 px-1">
                         <p className="text-xs text-slate-400 bg-slate-50 p-2 rounded-lg">

@@ -4,7 +4,7 @@ import { DotsThree, Palette, TextAa, X } from '@phosphor-icons/react';
 import type { CharacterProfile, VRNovelAnnotation, VRWorldNovel } from '../../types';
 import { DB } from '../../utils/db';
 import { groupAnnotationsBySeg } from '../../utils/vrWorld/novel';
-import { stripLeakedAttrs } from '../../utils/vrWorld/prompts';
+import { stripLeakedAttrs } from '../../utils/vrWorld/leakedAttrs';
 import { VR_ANNOTATIONS_UPDATED } from '../../utils/vrWorld/libraryAnnotations';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';

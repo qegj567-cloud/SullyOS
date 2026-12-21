@@ -135,6 +135,8 @@ const setKv = async <T>(id: string, value: T): Promise<void> => {
     tx.objectStore(STORE_KV).put({ id, value });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // 提交阶段被中止（配额满、连接被掐断）只有 abort 事件；不接住的话排在后面的全局配置写入会一起等死。
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB 写入被中止'));
   });
 };
 
@@ -234,6 +236,9 @@ const pruneStaleActionResultReceipts = async (purgeCharId?: string): Promise<voi
 export const isInstantChatSwitchedOn = (
   config: { instantChatEnabled?: boolean; initializedAt?: number; workerUrl?: string },
 ): boolean => config.instantChatEnabled ?? Boolean(config.initializedAt && config.workerUrl?.trim());
+
+/** 全局配置的读-改-写逐个排队：握手时几处探测同时存各自的结论，并发写会把对方刚存的字段盖掉。 */
+let globalConfigWrites: Promise<unknown> = Promise.resolve();
 
 export const ActiveMsgStore = {
   /** Deployment recovery only; never stores the Cloudflare API Token. */
@@ -354,13 +359,17 @@ export const ActiveMsgStore = {
   },
 
   async saveGlobalConfig(updates: Partial<ActiveMsg2GlobalConfig>): Promise<ActiveMsg2GlobalConfig> {
-    const current = await this.getGlobalConfig();
-    const next: ActiveMsg2GlobalConfig = {
-      ...current,
-      ...updates,
-      updatedAt: Date.now(),
-    };
-    await setKv(GLOBAL_CONFIG_KEY, next);
+    const write = globalConfigWrites.then(async () => {
+      const next: ActiveMsg2GlobalConfig = {
+        ...await this.getGlobalConfig(),
+        ...updates,
+        updatedAt: Date.now(),
+      };
+      await setKv(GLOBAL_CONFIG_KEY, next);
+      return next;
+    });
+    globalConfigWrites = write.catch(() => {});
+    const next = await write;
     if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
       try {
         window.dispatchEvent(new CustomEvent(AMSG_GLOBAL_CONFIG_EVENT, { detail: next }));
@@ -551,7 +560,7 @@ export const ActiveMsgStore = {
  */
 // 中转令牌绑着领取人的 Discord 账号和流量记录，分享出去的备份不能带；中转开关与本机总开关
 // 跟着一起摘，免得导入别人的角色备份时跳过数据边界提醒或悄悄关掉接收方自己的 2.0 连接。
-const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken'] as const;
+const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken', 'relayFeatures', 'relayConsentVersion', 'workerFeatures'] as const;
 
 /** 这份备份里带着后端连接吗（带了的话，谁拿到这个文件谁就能连上那台 Worker）。 */
 export const backupHasBackendConnection = (
@@ -594,7 +603,7 @@ export async function exportAmsg2GlobalConfig(
 /**
  * 备份用：把上面那份配置写回去。
  *
- * `instantChatSupported` / `workerBundleVersion` 不还原——它们记的是「上次探到那台 Worker
+ * `instantChatSupported` / `workerBundleVersion` / `workerFeatures` 不还原——它们记的是「上次探到那台 Worker
  * 跑不跑得动即时对话、贴的是哪一版」，是探测的结果而不是用户的选择。备份里那个值可能
  * 已经过时（Worker 后来更新过 / 退回过），照抄回来要么白挡一次、要么在跑不动的 Worker 上放行。留空表示「还没探过」，
  * 握手时会补探一次，之后就有准数了。
@@ -615,9 +624,13 @@ export async function importAmsg2GlobalConfig(
   } else if (backupHasBackendConnection(config)) {
     // 历史开启态备份里 enabled 常为缺省（JSON 不含该键）；本机若正处在暂停态，还原连接时需一并按备份恢复为开启。
     restorable.enabled = restorable.enabled !== false;
+    // 恢复时那道确认只讲了主动消息的后端。其他功能走中转和「读过提醒」的记录以本机为准，
+    // 没在这台设备上看过提醒的人，不能因为恢复一份备份就开始把 Cookie 发给中转。
+    delete restorable.relayFeatures;
+    delete restorable.relayConsentVersion;
   }
   if (Object.keys(restorable).length === 0) return;
-  await ActiveMsgStore.saveGlobalConfig({ ...restorable, instantChatSupported: undefined, workerBundleVersion: undefined,
+  await ActiveMsgStore.saveGlobalConfig({ ...restorable, instantChatSupported: undefined, workerBundleVersion: undefined, workerFeatures: undefined,
     anthropicMessagesSupported: undefined, anthropicMessagesWorkerUrl: undefined });
 }
 

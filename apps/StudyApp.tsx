@@ -20,6 +20,7 @@ import { trackEvent } from '../utils/analytics';
 import { extractPdfText, isPdfFile } from '../utils/pdfText';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { gradeQuizQuestions } from '../utils/studyQuizGrading';
+import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 
 type KatexLike = {
     renderToString: (latex: string, options: any) => string;
@@ -317,6 +318,9 @@ const StudyApp: React.FC = () => {
     
     // Logic Refs
     const skipTypingRef = useRef(false); // New: Control to skip animation for cached content
+    // 答疑请求进行中：清空输入框要等重渲染才生效，连点或回车连按会在那之前再发一次，所以用 ref 同步上锁
+    const askingRef = useRef(false);
+    const [isAnswering, setIsAnswering] = useState(false);
 
     // Import State
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -618,7 +622,8 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
         if (targetIdx !== course.currentChapterIndex) {
              const updated = { ...course, currentChapterIndex: targetIdx };
              setActiveCourse(updated);
-             DB.saveCourse(updated);
+             // 只是记住读到第几章，没存上下次照样能接着讲，不打扰用户
+             DB.saveCourse(updated).catch(error => console.warn('[Study] 章节进度保存失败', error));
              setCourses(prev => prev.map(c => c.id === updated.id ? updated : c)); // Sync
         }
         
@@ -789,8 +794,11 @@ You are now acting as a private tutor for ${userProfile.name}.
 
     const handleAskQuestion = async () => {
 
+        if (askingRef.current) return;
         if (!userQuestion.trim() || !activeCourse || !selectedChar || !effectiveApi.baseUrl || !effectiveApi.model) return;
-        
+        askingRef.current = true;
+        setIsAnswering(true);
+
         const question = userQuestion;
         setUserQuestion('');
         setClassroomState('q_and_a');
@@ -852,6 +860,9 @@ Answer the question based on the source material. Be helpful and encouraging (in
         } catch (e) {
             setCurrentText("脑壳痛... 回答不出来了。");
             setClassroomState('idle');
+        } finally {
+            askingRef.current = false;
+            setIsAnswering(false);
         }
     };
 
@@ -904,7 +915,7 @@ Note: Use "我" (I) to refer to yourself.
             } as RequestInit).then(res => safeResponseJson(res)).then(data => {
                 const mem = data.choices[0].message.content;
                 const newMem = { id: `mem-${Date.now()}`, date: new Date().toLocaleDateString(), summary: `[教学] ${mem}`, mood: 'proud' };
-                updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] });
+                warnOnSaveFailure(updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] }), '[Study] 结课日记写入角色记忆失败');
             }).catch(() => {});
         }
 
@@ -921,7 +932,7 @@ Note: Use "我" (I) to refer to yourself.
         if (!activeCourse) return;
         const updatedCourse = { ...activeCourse, currentChapterIndex: idx };
         setActiveCourse(updatedCourse);
-        DB.saveCourse(updatedCourse);
+        DB.saveCourse(updatedCourse).catch(error => console.warn('[Study] 章节进度保存失败', error)); // 同上：只是阅读位置
         setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c)); // Sync
         handleTeach(updatedCourse, idx);
         setShowChapterMenu(false);
@@ -1878,7 +1889,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 className="flex-1 bg-transparent px-4 py-2 text-white text-sm outline-none placeholder:text-white/30"
                                 autoFocus
                             />
-                            <button onClick={handleAskQuestion} className="bg-emerald-500 text-white px-5 py-2 rounded-xl text-xs font-bold ml-2 shadow-sm">发送</button>
+                            <button onClick={handleAskQuestion} disabled={isAnswering} className="bg-emerald-500 text-white px-5 py-2 rounded-xl text-xs font-bold ml-2 shadow-sm disabled:opacity-40">发送</button>
                         </div>
                     ) : (
                         <>
