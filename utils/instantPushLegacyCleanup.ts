@@ -11,6 +11,7 @@
  * localStorage 那几项反正每次都能重删，不影响。任何一步出错都只 warn，不拦启动。
  */
 import { ActiveMsgStore } from './activeMsgStore';
+import { storageKeys } from './storageKeyList';
 
 export const INSTANT_PUSH_LEGACY_CLEANUP_DONE_KEY = 'sullyos_instant_push_legacy_cleanup_v1';
 
@@ -28,8 +29,7 @@ const removeLegacyLocalStorage = (): void => {
   for (const key of LEGACY_LOCAL_STORAGE_KEYS) localStorage.removeItem(key);
   // 先收集再删：边遍历边删会让 key(i) 的下标错位、漏掉一半。
   const prefixed: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
+  for (const key of storageKeys(localStorage)) {
     if (key && LEGACY_LOCAL_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
       prefixed.push(key);
     }

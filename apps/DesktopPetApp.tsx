@@ -1,5 +1,6 @@
 import {usePetLooks} from '../utils/desktopPet/usePetLooks';
 import {hasActivePets,isPetReleased} from '../utils/desktopPet/petRecord';
+import {SNACK_ENERGY} from '../utils/desktopPet/energy';
 import {BUILTIN_SULLY_ID} from '../utils/sullyIdentity';
 import {isSelfPet,withSelfPet} from '../utils/desktopPet/self';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
@@ -618,7 +619,7 @@ export default function DesktopPetApp() {
 
                             <section className="tide-care-food">
                                 <fieldset>
-                                    <legend className="tide-care-title">点心铺 <small>点按投喂</small></legend>
+                                    <legend className="tide-care-title">点心铺 <small>点按投喂 · 元气 +{SNACK_ENERGY}</small></legend>
                                     <div className="pet-snacks">
                                         {snacks.map((s, i) => (
                                             <button

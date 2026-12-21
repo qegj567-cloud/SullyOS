@@ -185,7 +185,100 @@ try{
     assert.equal(r.bottom===255,['hideChat','hideOut','hideTap','doze'].includes(name),'tall '+name);
   }
   assert.equal(results.looks.length,3);
+  // Exercise the actual onLook handoff with synthetic imports. The two
+  // visible layers straddle a private item on each of the five hair shelves.
+  const artwork=await page.evaluate(async()=>{
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const project=newProject(),{figure}=project;
+    figure.body='01';
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=24;
+    const ctx=canvas.getContext('2d');
+    let hue=0;
+    function tile(){
+      ctx.fillStyle='hsl('+(hue+=23)+' 80% 50%)';ctx.fillRect(0,0,24,24);
+      return canvas.toDataURL();
+    }
+    const unused=tile(),hairId=crypto.randomUUID(),otherId=crypto.randomUUID(),coatId=crypto.randomUUID();
+    const art=(x,y,setId,setIndex)=>({name:'private-layer',setName:'private-set',setId,setIndex,
+      bounds:[x,y,x+24,y+24],mount:[1,0,0,1,setIndex,0]});
+    project.artwork={};
+    const positions={fronthair:[185,130],back1:[142,59],back2:[36,215],earhair:[88,165],tuft:[228,35]};
+    Object.entries(positions).forEach(([slot,[x,y]],i)=>{
+      project.selected[slot]=null;
+      project.artwork[slot]={selected:2,layered:true,items:[
+        {...art(x,y,hairId,i*2),png:tile()},
+        {...art(x,y,otherId,i),png:unused},
+        {...art(x+20,y,hairId,i*2+1),png:tile()},
+      ]};
+    });
+    const ids=[1,2,3].map(i=>'cloth-9'+String(i).padStart(39,'0'));
+    figure.clothes.coat=ids.slice(0,2);
+    ids.forEach((id,i)=>{
+      const group=i===1?'outer':'coat';
+      figure.edits[id+':whole']={garmentArt:{...art(208+18*i,226,coatId,i),body:'01',group},
+        texture:i===2?unused:tile()};
+    });
+    const samples=[];
+    for(const layered of [true,false]){
+      for(const shelf of Object.values(project.artwork))shelf.layered=layered;
+      project.groupOutlines={hair:layered,clothes:layered};
+      const sent=[];
+      await renderAndroidPetFrames({chibiStudio:{vectorPet:{project}}},false,256,json=>sent.push(json));
+      if(sent.length!==1)throw Error('Expected one Android artwork handoff, got '+sent.length);
+      const look=JSON.parse(sent[0]);
+      const thumb=await runtime.exportPetThumbnail(project);
+      const same=thumb===await runtime.exportPetThumbnail(look);
+      if(layered){
+        const plain=await runtime.exportPetThumbnail({...project,groupOutlines:{}});
+        if(plain===thumb || plain!==await runtime.exportPetThumbnail({...look,groupOutlines:{}})){
+          throw Error('Layered artwork should also match with the outlines switched off');
+        }
+      }
+      samples.push({layered,same,json:sent[0]});
+    }
+    return {samples,slots:project.artwork,ids,edits:figure.edits,privateValues:[unused,hairId,otherId,coatId,ids[2],'private-layer','private-set']};
+  });
+  for(const {json,layered,same} of artwork.samples){
+    assert.ok(same,'Android thumbnail should match the original, layered='+layered);
+    assert.doesNotMatch(json,/"(?:name|setIndex)":/);
+    for(const value of artwork.privateValues)assert.ok(!json.includes(value),'Android look leaked private metadata or artwork');
+    const {artwork:shelves,figure}=JSON.parse(json);
+    for(const [slot,{items}] of Object.entries(artwork.slots)){
+      const shelf=shelves[slot],visible=layered?[items[0],items[2]]:[items[2]];
+      assert.equal(shelf.selected,visible.length-1,slot);
+      assert.equal(!!shelf.layered,layered,slot);
+      const image=({png,bounds,mount})=>({png,bounds,mount});
+      assert.deepEqual(shelf.items.map(image),visible.map(image),slot);
+      if(!layered)assert.ok(!json.includes(items[0].png),slot);
+    }
+    assert.deepEqual(figure.clothes.coat,artwork.ids.slice(0,2));
+    for(const id of figure.clothes.coat){
+      const edit=figure.edits[id+':whole'],stored=artwork.edits[id+':whole'];
+      const {body,group,bounds,mount}=stored.garmentArt;
+      assert.deepEqual(edit.garmentArt,{body,group,bounds,mount});
+      assert.equal(edit.texture,stored.texture);
+    }
+  }
   await page.setViewportSize({width:256,height:256});
+  liveLook=artwork.samples[0].json;
+  await page.goto(origin+'/overlay');
+  await page.waitForFunction(()=>['ready','failed'].includes(document.title),undefined,{timeout:7000});
+  assert.equal(await page.title(),'ready');
+  const lifted=await page.evaluate(async()=>{
+    window.playPet(1,'lift',0,1,236,90);
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    const svg=document.querySelector('.pet-at.dragging svg[data-puppet]');
+    const layers=Object.fromEntries([...svg.querySelectorAll('[data-artwork]')].map(group=>
+      [group.dataset.artwork,[...group.querySelectorAll(':scope > image')].map(image=>image.getAttribute('href'))]));
+    const clothes=[...svg.querySelectorAll('[data-figure-part^="cloth-"]')].map(n=>n.dataset.figurePart);
+    return {motion:svg.dataset.motion,layers,clothes};
+  });
+  assert.equal(lifted.motion,'lift');
+  assert.deepEqual(lifted.clothes,artwork.ids.slice(0,2).map(id=>id+':whole'));
+  for(const [slot,{items}] of Object.entries(artwork.slots)){
+    assert.deepEqual(lifted.layers[slot],[items[0].png,items[2].png],'dragging '+slot);
+  }
   for(const [index,body] of ['01','02','01'].entries()){
     liveLook=results.looks[index];
     const {overlayFrame}=JSON.parse(liveLook);

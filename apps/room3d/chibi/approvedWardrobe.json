@@ -890,5 +890,312 @@
     "halloweenPart": "socks",
     "halloweenOutfit": "pumpkin",
     "colorMode": "halloween"
+  },
+  {
+    "id": "noel-mocha",
+    "label": "摩卡翻脚长裤",
+    "asset": "noel-mocha.glb",
+    "prefix": "noel-mocha",
+    "slot": "bottom",
+    "collection": "christmas",
+    "revision": "0a4e13c6d567"
+  },
+  {
+    "id": "noel-waistcoat",
+    "label": "白领可可马甲",
+    "asset": "noel-waistcoat.glb",
+    "prefix": "noel-waistcoat",
+    "slot": "top",
+    "collection": "christmas",
+    "revision": "07b222ffdc4c"
+  },
+  {
+    "id": "noel-letter-coat",
+    "label": "姜饼邮差长大衣",
+    "asset": "noel-letter-coat.glb",
+    "prefix": "noel-letter-coat",
+    "slot": "outer",
+    "collection": "christmas",
+    "open": true,
+    "revision": "65fe2e777cf8"
+  },
+  {
+    "id": "noel-ribbon",
+    "label": "酒心条纹领带与星坠",
+    "asset": "noel-ribbon.glb",
+    "prefix": "noel-ribbon",
+    "slot": "accessory",
+    "collection": "christmas",
+    "revision": "02e4b0920245"
+  },
+  {
+    "id": "noel-cranberry",
+    "label": "蔓越莓百褶裙",
+    "asset": "noel-cranberry.glb",
+    "prefix": "noel-cranberry",
+    "slot": "bottom",
+    "collection": "christmas",
+    "revision": "5df039a8abab"
+  },
+  {
+    "id": "noel-meringue",
+    "label": "奶油绞花针织衫",
+    "asset": "noel-meringue.glb",
+    "prefix": "noel-meringue",
+    "slot": "top",
+    "collection": "christmas",
+    "revision": "fd0f27936958"
+  },
+  {
+    "id": "noel-holly-coat",
+    "label": "冬青奶泡短大衣",
+    "asset": "noel-holly-coat.glb",
+    "prefix": "noel-holly-coat",
+    "slot": "outer",
+    "collection": "christmas",
+    "open": true,
+    "revision": "1ed423ef56c1"
+  },
+  {
+    "id": "noel-candy-bow",
+    "label": "糖杖蝴蝶结与星坠",
+    "asset": "noel-candy-bow.glb",
+    "prefix": "noel-candy-bow",
+    "slot": "accessory",
+    "collection": "christmas",
+    "revision": "91b46b5d5a2c"
+  },
+  {
+    "id": "noel-capelet",
+    "prefix": "noel-capelet",
+    "label": "初雪短斗篷",
+    "asset": "noel-capelet.glb",
+    "slot": "outer",
+    "collection": "christmas",
+    "revision": "c67bcbe4ab50"
+  },
+  {
+    "id": "noel-berry-coat",
+    "prefix": "noel-berry-coat",
+    "label": "莓心绒边泡袖衫",
+    "asset": "noel-berry-coat.glb",
+    "slot": "top",
+    "collection": "christmas",
+    "revision": "5c4c8adc4f95"
+  },
+  {
+    "id": "noel-berry-skirt",
+    "prefix": "noel-berry-skirt",
+    "label": "爱心口袋百褶裙",
+    "asset": "noel-berry-skirt.glb",
+    "slot": "bottom",
+    "collection": "christmas",
+    "revision": "5ae3d91efc9b"
+  },
+  {
+    "id": "noel-berry-bow",
+    "prefix": "noel-berry-bow",
+    "label": "星愿缎带领结",
+    "asset": "noel-berry-bow.glb",
+    "slot": "accessory",
+    "collection": "christmas",
+    "revision": "47ed82aa720e"
+  },
+  {
+    "id": "noel-holly-antlers",
+    "asset": "noel-holly-antlers.glb",
+    "prefix": "noel-holly-antlers",
+    "slot": "headwear",
+    "label": "冬青鹿角发夹",
+    "collection": "christmas",
+    "revision": "1143b8d32362"
+  },
+  {
+    "id": "noel-snow-cap",
+    "asset": "noel-snow-cap.glb",
+    "prefix": "noel-snow-cap",
+    "slot": "headwear",
+    "label": "雪夜绒边圣诞帽",
+    "collection": "christmas",
+    "revision": "71c95e7c93a6"
+  },
+  {
+    "id": "noel-lace-bow",
+    "asset": "noel-lace-bow.glb",
+    "prefix": "noel-lace-bow",
+    "slot": "headwear",
+    "label": "金心缎带蕾丝发箍",
+    "collection": "christmas",
+    "revision": "f988130a10ac"
+  },
+  {
+    "id": "noel-holly-shoes",
+    "asset": "noel-holly-shoes.glb",
+    "label": "冬星翻边靴",
+    "slot": "shoes",
+    "prefix": "noel-holly-shoes",
+    "collection": "christmas",
+    "opening": 1.02,
+    "revision": "0279bd448227"
+  },
+  {
+    "id": "noel-holly-socks",
+    "asset": "noel-holly-socks.glb",
+    "label": "热可可长袜",
+    "slot": "socks",
+    "prefix": "noel-holly-socks",
+    "collection": "christmas",
+    "opening": 1.38,
+    "revision": "3b3f9e545a99"
+  },
+  {
+    "id": "noel-guard-socks",
+    "asset": "noel-guard-socks.glb",
+    "label": "初雪长袜",
+    "slot": "socks",
+    "prefix": "noel-guard-socks",
+    "collection": "christmas",
+    "opening": 1.31,
+    "revision": "25bb2557a0a0"
+  },
+  {
+    "id": "noel-berry-shoes",
+    "asset": "noel-berry-shoes.glb",
+    "label": "莓果短靴",
+    "slot": "shoes",
+    "prefix": "noel-berry-shoes",
+    "collection": "christmas",
+    "opening": 0.62,
+    "revision": "53137dce9e64"
+  },
+  {
+    "id": "noel-berry-socks",
+    "asset": "noel-berry-socks.glb",
+    "label": "铃铛缎带袜",
+    "slot": "socks",
+    "prefix": "noel-berry-socks",
+    "collection": "christmas",
+    "opening": 1.045,
+    "revision": "fbcd5a9c150d"
+  },
+  {
+    "id": "noel-ceremony-boots",
+    "asset": "noel-ceremony-boots.glb",
+    "label": "仪仗白边礼靴",
+    "slot": "shoes",
+    "prefix": "noel-ceremony-boots",
+    "collection": "christmas",
+    "opening": 0.889,
+    "revision": "ec6e8fd2b38f"
+  },
+  {
+    "id": "christmas-deer",
+    "asset": "christmas-deer.glb",
+    "prefix": "christmas-deer",
+    "slot": "onepiece",
+    "label": "可可小鹿连身衣",
+    "collection": "christmas",
+    "revision": "0a56c58f55ce"
+  },
+  {
+    "id": "christmas-antlers",
+    "asset": "christmas-antlers.glb",
+    "prefix": "christmas-antlers",
+    "slot": "headwear",
+    "label": "驯鹿发箍",
+    "collection": "christmas",
+    "revision": "16c97fad9619"
+  },
+  {
+    "id": "noel-parade-tunic",
+    "prefix": "noel-parade-tunic",
+    "label": "仪仗金穗立领礼服",
+    "asset": "noel-parade-tunic.glb",
+    "slot": "top",
+    "collection": "christmas",
+    "revision": "2baf2d85fe04"
+  },
+  {
+    "id": "noel-parade-tails",
+    "prefix": "noel-parade-tails",
+    "label": "金边燕尾与白短裤",
+    "asset": "noel-parade-tails.glb",
+    "slot": "bottom",
+    "collection": "christmas",
+    "revision": "8fba6db9b9e8"
+  },
+  {
+    "id": "noel-parade-cord",
+    "prefix": "noel-parade-cord",
+    "label": "礼服肩绳与铜扣腰带",
+    "asset": "noel-parade-cord.glb",
+    "slot": "accessory",
+    "collection": "christmas",
+    "revision": "7157325e33ee"
+  },
+  {
+    "id": "noel-bridal-skirt",
+    "prefix": "noel-bridal-skirt",
+    "label": "雪缎层叠花嫁裙",
+    "asset": "noel-bridal-skirt.glb",
+    "slot": "bottom",
+    "collection": "christmas",
+    "revision": "548a69349330"
+  },
+  {
+    "id": "noel-bridal-roses",
+    "prefix": "noel-bridal-roses",
+    "label": "圣夜玫瑰曳裙",
+    "asset": "noel-bridal-roses.glb",
+    "slot": "outer",
+    "collection": "christmas",
+    "revision": "89058d8d697a"
+  },
+  {
+    "id": "noel-bridal-bodice",
+    "prefix": "noel-bridal-bodice",
+    "label": "蔓越莓花嫁礼衫",
+    "asset": "noel-bridal-bodice.glb",
+    "slot": "top",
+    "collection": "christmas",
+    "revision": "2541fe261bda"
+  },
+  {
+    "id": "noel-bridal-star",
+    "prefix": "noel-bridal-star",
+    "label": "星夜花嫁宝石领饰",
+    "asset": "noel-bridal-star.glb",
+    "slot": "accessory",
+    "collection": "christmas",
+    "revision": "2f13995da3a2"
+  },
+  {
+    "id": "noel-bridal-tiara",
+    "asset": "noel-bridal-tiara.glb",
+    "prefix": "noel-bridal-tiara",
+    "slot": "headwear",
+    "label": "圣诞花嫁 · 蔷薇金冠",
+    "collection": "christmas",
+    "revision": "395c13a8ad91"
+  },
+  {
+    "id": "noel-bridal-boots",
+    "asset": "noel-bridal-boots.glb",
+    "label": "蔓莓星纱短靴",
+    "slot": "shoes",
+    "prefix": "noel-bridal-boots",
+    "collection": "christmas",
+    "opening": 0.76,
+    "revision": "d2f1ed71d585"
+  },
+  {
+    "id": "noel-bridal-socks",
+    "asset": "noel-bridal-socks.glb",
+    "label": "象牙花瓣中袜",
+    "slot": "socks",
+    "prefix": "noel-bridal-socks",
+    "collection": "christmas",
+    "opening": 1.12,
+    "revision": "9ddf2520332a"
   }
 ]

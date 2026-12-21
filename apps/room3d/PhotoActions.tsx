@@ -1,11 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {photoLibrary} from './photoLibrary';
+import {photoLibrary as clips,type PhotoEntry} from './photoLibrary';
+import {christmasMotions} from './chibi/christmasMotions';
 import {isRomanticMotion} from './homeRomance';
 import type {HomeEditor} from './editor';
-export function PhotoActions({editor,actors,refresh,compact=false,onPreview,onExpand}:{editor:HomeEditor;actors:Array<{id:string;label:string}>;refresh:()=>void;compact?:boolean;onPreview?:()=>void;onExpand?:()=>void}){
+export function PhotoActions({editor,actors,refresh,compact=false,onPreview,onExpand}:{editor:HomeEditor;actors:Array<{id:string;label:string;rigged?:boolean}>;refresh:()=>void;compact?:boolean;onPreview?:()=>void;onExpand?:()=>void}){
  const [kind,setKind]=useState('motion'),[query,setQuery]=useState(''),[a,setA]=useState(actors[0]?.id||''),[b,setB]=useState(actors[1]?.id||''),[selected,setSelected]=useState(''),[time,setTime]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{if(!actors.some(e=>e.id===a))setA(actors[0]?.id||'');if(!actors.some(e=>e.id===b)||a===b)setB(actors.find(e=>e.id!==a)?.id||'');},[actors,a,b]);
  const request=useRef(0);useEffect(()=>()=>{request.current++;},[]);
+ const photoLibrary:PhotoEntry[]=actors.find(e=>e.id===a)?.rigged?[...christmasMotions,...clips]:clips;
  const entry=photoLibrary.find(e=>e.id===selected);
  const apply=async(id:string,t:number,preview=false,actor=a,partner=b)=>{const version=++request.current;setSelected(id);setTime(t);setBusy(true);setError('');try{const e=photoLibrary.find(e=>e.id===id);if(e?.participants===2)await editor.setPhotoInteraction(id,actor,partner,t);else await editor.setPhotoPose(actor,id,t);if(version===request.current){refresh();if(preview)onPreview?.();}}catch(e){if(version===request.current)setError(e instanceof Error?e.message:'动作加载失败');}finally{if(version===request.current)setBusy(false);}};
  const permitted=photoLibrary.filter(e=>!isRomanticMotion(e.id)||(editor.canPlayPhoto??editor.canPlaySocial)?.(e.id,a,b)===true);

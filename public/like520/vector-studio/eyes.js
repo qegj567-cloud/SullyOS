@@ -334,7 +334,9 @@ export function closeStickerEye(eye,kind){
 }
 
 const lashBrown='#492f2b';
-export const throughLid='#402622';
+// Both the live mask and the separate sticker overlay composite at 40%.
+// Only the new Sully preset opts into a softer white under the fringe.
+export const throughEyeStyle='--through-lid:#402622;--through-sclera:.15';
 export function browColor(hair){
   if(!hair)return '#000000';
   return '#'+hair.slice(1).match(/../g).map(channel=>
@@ -416,6 +418,7 @@ export function drawEyes(id, catalog, edits, keys, mainColor, hidden={},prefix='
         continue;
       }
       const white=sclera(part('iris'),part('upper'),layer);
+      if(layer.source==='eyes_sully' && layer.edit.softThroughHair===true)white.setAttribute('style','opacity:var(--through-sclera,1)');
       clippedImage(white,white.querySelector('path').getAttribute('d'),layer.edit.texture,'white-image-'+side);
       inside.append(white);
     }

@@ -1,9 +1,10 @@
-import { ensureActorAccounts, marketId, mutateFishingMarket, readFishingMarketState, type FishingMarketState } from './fishingMarket';
+import { currentFishingMarket, ensureActorAccounts, marketId, mutateFishingMarket, readFishingMarketState, readFishingMarketView, type FishingMarketState, type MarketActor } from './fishingMarket';
 import { drawSARModule, getSARModuleById as getDrawModule, isSARFreeDrawAvailable, readSARGachaState, SAR_GACHA_STORAGE_KEY, type SARModulePool } from './sarGacha';
 import { consumeSARModule, getSARModuleById, readSARModuleShopState, rollSARModuleOffers, SAR_MODULE_SHOP_STORAGE_KEY } from './sarModuleShop';
 import type { SARStorage } from './sarCommerceStorage';
 import { rememberSARCollections } from './sarCollectionJournal';
 import { quoteSARModulePrice } from './sarFamiliarity/discounts';
+import { freshFamiliarity } from './sarFamiliarity/storageTypes';
 
 export const SAR_EXTRA_DRAW_PRICE = 90;
 const user = { id: 'user', name: '我', kind: 'user' as const };
@@ -25,17 +26,46 @@ const scratchStorage = (market: FishingMarketState, storage: SARStorage): SARSto
     return { getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); } };
 };
 
-const prepare = (market: FishingMarketState, storage: SARStorage, now: Date) => {
+const prepare = (market: FishingMarketState, storage: SARStorage, now: Date, actors: MarketActor[] = [user]) => {
     const scratch = scratchStorage(market, storage);
-    return rememberSARCollections({ ...ensureActorAccounts(market, [user]), sarCommerce: {
+    return rememberSARCollections({ ...ensureActorAccounts(market, actors), sarCommerce: {
         gacha: readSARGachaState(scratch), moduleShop: readSARModuleShopState(scratch, now),
     } });
 };
 const snapshot = (market: FishingMarketState) => ({ market, gacha: market.sarCommerce!.gacha, shop: market.sarCommerce!.moduleShop, balance: market.accounts.user });
 
 export const readSARCommerce = (storage: SARStorage = localStorage, now = new Date()) => snapshot(prepare(readFishingMarketState(storage), storage, now));
+// The shop, gacha and warehouse share these migrations. Compare just the small
+// normalized sections before deciding to open a write transaction on the whole save.
+async function openCommerce(storage: SARStorage, actors: MarketActor[], hasSavedTitle: boolean, now?: Date) {
+    if (typeof localStorage !== 'undefined' && storage === localStorage) {
+        const current = await currentFishingMarket(actors);
+        if (current?.sarCommerce && (!hasSavedTitle || current.sarFamiliarity?.unlocks.includes('titles'))) {
+            const next = prepare(current, storage, now ?? new Date(), actors);
+            if (JSON.stringify(next.sarCommerce) === JSON.stringify(current.sarCommerce)
+                && JSON.stringify(next.sarCollection) === JSON.stringify(current.sarCollection)) return next;
+        }
+    }
+    return mutateFishingMarket(current => {
+        const next = prepare(current, storage, now ?? new Date(), actors);
+        if (!hasSavedTitle || next.sarFamiliarity?.unlocks.includes('titles')) return next;
+        const familiarity = next.sarFamiliarity || freshFamiliarity();
+        return { ...next, sarFamiliarity: { ...familiarity, unlocks: [...familiarity.unlocks, 'titles'] } };
+    }, storage);
+}
+
 export const ensureSARCommerce = async (storage: SARStorage = localStorage, now = new Date()) =>
-    snapshot(await mutateFishingMarket(market => prepare(market, storage, now), storage));
+    snapshot(await openCommerce(storage, [user], false, now));
+
+/** Commit legacy inventory, every wallet and any pre-existing title unlock together. */
+export const ensureSARWarehouse = (actors: MarketActor[], hasSavedTitle: boolean, storage: SARStorage = localStorage) =>
+    openCommerce(storage, actors, hasSavedTitle);
+
+/** External changes may include a restored legacy save. Normalize for display without writing it back. */
+export const readSARWarehouseView = (actors: MarketActor[]) =>
+    prepare(readFishingMarketView(), localStorage, new Date(), actors);
+
+export const readSARCommerceView = () => snapshot(readSARWarehouseView([user]));
 
 const validateQuote = (cost: number, maxCost: number, balance: number) => {
     if (!Number.isSafeInteger(maxCost) || maxCost < 0 || cost > maxCost) throw new Error('价格或免费次数已变化，请确认页面上的金额后再试');

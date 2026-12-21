@@ -4,6 +4,8 @@ import App from './App';
 import DatabaseGuard from './components/DatabaseGuard';
 import { openDB } from './utils/db';
 import { restoreSpaceCatalog } from './utils/userSpaceData';
+import { prepareSpaceDocuments } from './utils/userSpaces';
+import { MIRRORED_KEYS } from './utils/lsMirror';
 import { cancelUserSpaceTransition } from './utils/userSpaceTransition';
 import { checkDatabaseReadable } from './utils/databaseHealth';
 import { startDatabaseOpenDiagnostics, releaseDatabaseDiagnosticPersistence, recordDatabaseOpen } from './utils/databaseOpenDiagnostics';
@@ -32,7 +34,12 @@ const startApp = () => {
   // Prepare storage and the SW in parallel. Only background writers wait for both;
   // DatabaseGuard shares this read check and never waits for the SW/offline downloads.
   startDatabaseOpenDiagnostics();
-  const databaseReady = checkDatabaseReadable(openDB).then(async result => { await restoreSpaceCatalog(); return result; });
+  const databaseReady = checkDatabaseReadable(openDB).then(async result => {
+    await prepareSpaceDocuments(MIRRORED_KEYS);
+    // 先迁出旧文档，为可能丢失的用户目录留出恢复空间。会话已在入口固定。
+    await restoreSpaceCatalog();
+    return result;
+  });
   void databaseReady.catch(cancelUserSpaceTransition);
   void databaseReady.then(releaseDatabaseDiagnosticPersistence, releaseDatabaseDiagnosticPersistence);
   // 等本地库和空间目录恢复再收件，不依赖浏览器 SW，也不误消费其他空间的结果。

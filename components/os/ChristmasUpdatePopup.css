@@ -1,0 +1,135 @@
+dialog.xmas-express {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(388px, calc(100vw - 28px));
+    max-width: none;
+    --ticket-limit: calc(100vh - 30px);
+    max-height: var(--ticket-limit);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 24px;
+    background: #fffaf0;
+    color: #203f3c;
+    color-scheme: light;
+    font: 14px/1.55 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    text-align: left;
+}
+@supports (height: 100dvh) {
+    dialog.xmas-express {
+        --ticket-limit: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+}
+.xmas-express::backdrop { background: rgba(6, 22, 29, .66); }
+.xmas-ticket {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    height: min(632px, var(--ticket-limit));
+}
+.xmas-ticket button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.xmas-ticket button:focus-visible, .xmas-entries:focus-visible {
+    outline: 2px solid #c99342;
+    outline-offset: -3px;
+}
+.xmas-ticket header {
+    box-sizing: border-box;
+    position: relative;
+    height: min(164px, 42vw, 25vh);
+    padding: 22px 0 0 24px;
+    color: #fff8e5;
+    background: #103e3c url('./christmas-express.svg') center bottom / 100% 100% no-repeat;
+}
+.xmas-imprint, .xmas-date { color: #ffe2a5; font: 600 10px/1.2 system-ui, sans-serif; letter-spacing: .12em; }
+.xmas-ticket h2 {
+    margin: 7px 0 8px;
+    font: 800 clamp(22px, 7.3vw, 30px)/1.2 "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+    letter-spacing: .04em;
+    color: inherit;
+}
+.xmas-date { font-size: 12px; letter-spacing: .09em; }
+.xmas-ticket .xmas-close {
+    position: absolute;
+    right: 5px;
+    top: 4px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: white;
+}
+.xmas-close svg { box-sizing: content-box; padding: 5px; border: 1px solid #fff9e475; border-radius: 50%; background: #103e3c; }
+.xmas-pages {
+    display: flex;
+    margin: 0 20px;
+    border-bottom: 1px solid #e5dfd1;
+}
+.xmas-pages button { flex: 1; min-height: 49px; color: #6c7069; }
+.xmas-pages button[aria-pressed=true] { color: #a6362c; box-shadow: inset 0 -3px #b44232; font-weight: 750; }
+.xmas-entries {
+    padding: 17px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 13px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #d2c9b7 transparent;
+}
+.xmas-entries article { display: flex; gap: 14px; }
+.xmas-entries article > span {
+    flex: 0 0 auto;
+    padding-top: 1px;
+    font: bold 16px/21px Georgia, serif;
+    font-variant-numeric: tabular-nums lining-nums;
+    color: #a9392e;
+}
+.xmas-entries h3 { margin: 0; color: #173c38; font-size: 16px; font-weight: 700; line-height: 1.42; }
+.xmas-entries p { margin: 4px 0 0; color: #505955; font-size: 14px; line-height: 1.55; }
+.xmas-ticket footer {
+    display: flex;
+    gap: 10px;
+    margin: 0 20px;
+    padding: 15px 0 19px;
+    border-top: 1px dashed #d0bf9e;
+}
+.xmas-ticket footer button {
+    flex: 1;
+    min-height: 46px;
+    border: 1px solid #d6d7ca;
+    border-radius: 14px;
+    font-size: 15px;
+}
+.xmas-ticket .xmas-visit { flex: 1.65; gap: 9px; background: #13564b; color: #fffbed; border-color: transparent; }
+.xmas-ticket button:active { opacity: .76; }
+@media (max-width: 355px), (max-height: 640px) {
+    .xmas-ticket header { padding: 14px 0 0 18px; }
+    .xmas-ticket h2 { margin: 5px 0; font-size: min(7.2vw, 26px); }
+    .xmas-imprint { font-size: 9px; }
+    .xmas-entries { padding: 12px 15px; gap: 10px; }
+    .xmas-entries p { font-size: 13px; margin-top: 3px; }
+    .xmas-entries article { gap: 10px; }
+    .xmas-ticket footer { padding: 10px 0 12px; margin: 0 15px; }
+    .xmas-pages { margin: 0 15px; }
+    .xmas-pages button { min-height: 44px; }
+}
+@media (max-height: 490px) {
+    .xmas-ticket header { height: 52px; padding: 10px 0 0 18px; background-image: none; }
+    .xmas-ticket h2 { margin: 0; font-size: 23px; }
+    .xmas-imprint, .xmas-date { display: none; }
+}

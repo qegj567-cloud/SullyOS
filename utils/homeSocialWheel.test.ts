@@ -10,6 +10,15 @@ const onPlay=vi.fn(),onClose=vi.fn(),onSettings=vi.fn();
 async function render(available=()=>true,selfOnly=false,seated=false,body:'classic'|'blank'='classic',romantic=true){root=createRoot(host);await act(async()=>root.render(React.createElement(HomeSocialWheel,{editor:{canPlaySocial:()=>romantic,getResidentPosture:()=>seated?'seated':'standing',getResidentAnchor:()=>({x:195,y:380,width:390,height:844})} as any,actor:'c',name:'Sully',body,selfOnly,busy:false,status:'',available,onPlay,onClose,onSettings,onStop:vi.fn()})));}
 async function click(name:string){await act(async()=>{const b=[...host.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===name);expect(b).toBeTruthy();b!.click();});}
 afterEach(()=>{act(()=>root.unmount());vi.clearAllMocks();});
+it('offers Christmas actions to the standing player with a rigged body',async()=>{
+ await render(()=>true,true,false,'blank');
+ if(!host.querySelector('[aria-label="圣诞"]'))await click('下一组互动');
+ await click('圣诞');
+ expect(host.textContent).toContain('双手送礼');
+ expect(host.textContent).toContain('圣夜行礼');
+ await click('掌心初雪');
+ expect(onPlay).toHaveBeenCalledWith('christmas-snow');
+});
 it('does not offer an intimacy category to an unrelated pair even when all actions are otherwise available',async()=>{await render(()=>true,false,false,'blank',false);for(let i=0;i<2;i++){expect(host.textContent).not.toContain('亲密');expect(host.textContent).not.toContain('公主抱');const next=host.querySelector<HTMLButtonElement>('[aria-label="下一组互动"]');if(next)await act(async()=>next.click());}expect(onPlay).not.toHaveBeenCalled();});
 it('opens a category, delegates the selected action, and returns without closing',async()=>{await render();await click('招呼');await click('招手');expect(onPlay).toHaveBeenCalledWith(selectedMotions.find(m=>m.label==='招手')!.id);await click('返回互动分类');expect(host.textContent).toContain('亲密');expect(onClose).not.toHaveBeenCalled();});
 it('makes remaining categories reachable and routes unavailable actions to member settings',async()=>{await render(()=>false);await click('亲密');const disabled=host.querySelector<HTMLButtonElement>('.social-petal[aria-disabled=true]')!;await act(async()=>disabled.click());expect(onSettings).toHaveBeenCalledOnce();expect(onPlay).not.toHaveBeenCalled();});

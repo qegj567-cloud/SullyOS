@@ -144,8 +144,9 @@ export const getSARLocalDayKey = (date = new Date()) => {
 export const readSARGachaState = (storage?: StorageLike): SARGachaState => {
     const raw = readSARCommerceValue(SAR_GACHA_STORAGE_KEY, storage || localStorage);
     try {
-        if (!raw) return { ...DEFAULT_SAR_GACHA_STATE, freeDrawDate: {}, collection: {}, history: [] };
-        const parsed = JSON.parse(raw) as Partial<SARGachaState>;
+        // Fresh collections need the same zero streaks as reloaded ones. Otherwise
+        // simply reopening the warehouse triggers another whole-save migration.
+        const parsed = (raw ? JSON.parse(raw) : {}) as Partial<SARGachaState>;
         const collection = parsed.collection && typeof parsed.collection === 'object'
             ? Object.fromEntries(Object.entries(parsed.collection).filter(([, count]) => Number.isFinite(count) && Number(count) > 0).map(([id, count]) => [id, Math.floor(Number(count))]))
             : {};

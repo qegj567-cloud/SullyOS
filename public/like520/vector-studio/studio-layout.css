@@ -696,8 +696,11 @@ body.hair-workspace #libraryMode.wear-mode>button[aria-pressed=true]{
   #hairList[data-mode=add] .replace-hair,#hairList[data-mode=replace] button:not(.replace-hair){display:none}
 }
 #hairBaseOption{margin-bottom:8px}
-#hairBaseOption,#rearHairLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
-#hairBaseOption input,#rearHairLightOption input{margin:0;accent-color:var(--accent-ink)}
+#hairBaseOption,#rearHairLightOption,#gradientRearLightOption{display:inline-flex;align-items:center;gap:4px;min-height:34px;white-space:nowrap;font-size:12px;color:var(--accent-ink);cursor:pointer}
+#hairBaseOption input,#rearHairLightOption input,#gradientRearLightOption input{margin:0;accent-color:var(--accent-ink)}
+#hairGradientTools .gradient-tools{flex-wrap:wrap;row-gap:2px}
+#gradientRearLightOption{min-height:36px;font-size:13px}
+#gradientRearLightOption input{width:16px;height:16px}
 @media(max-height:510px){
   #hairScope:not([hidden]){grid-template-columns:1fr}
   #hairScope button{white-space:normal;padding-inline:0;font-size:12px}

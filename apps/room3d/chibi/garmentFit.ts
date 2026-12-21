@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {approvedGarments,type ApprovedWardrobe,type WardrobeSlot} from './approvedWardrobe';
+import {approvedGarments,approvedPresets,type ApprovedWardrobe,type WardrobeSlot} from './approvedWardrobe';
 import {bodyBaseY,bodyHeightY} from './bodyHeight';
 
 export const fitLimits={scale:[25,200,100],width:[75,140,100],depth:[75,150,100],length:[70,135,100],hemOpening:[0,100,0],neckline:[0,100,0],sleeveLength:[75,120,100],sleeveWidth:[75,150,100],sleeveUpperWidth:[75,150,100],sleeveLowerWidth:[75,150,100],sleeveOpening:[0,100,0],clearance:[-8,8,0],sleeveClearance:[-8,8,0],offsetX:[-50,50,0],offsetY:[-50,50,0],offsetZ:[-50,50,0],rotateX:[-180,180,0],rotateY:[-180,180,0],rotateZ:[-180,180,0]} as const;
@@ -8,11 +8,19 @@ export const maskRegions={torso:'躯干',upperArms:'上臂',forearms:'前臂',hi
 export type MaskRegion=keyof typeof maskRegions;
 export type GarmentFit=Record<FitKey,number>&{autoHide:boolean;hide:MaskRegion[];hemOpeningByBottom?:Record<string,number>};
 export type WardrobeFits=Record<string,Partial<GarmentFit>>;
+const defaultFits:WardrobeFits={};
+for(const preset of Object.values(approvedPresets)){
+ if(preset.collection!=='christmas')continue;
+ for(const [id,fit] of Object.entries(preset.clothes?.wardrobeFits??{})){
+  if(approvedGarments.some(g=>g.id===id&&g.collection==='christmas'))defaultFits[id]??=fit;
+ }
+}
+export const garmentFitDefaults=(id:string)=>defaultFits[id];
 const hemPartners=new Set(['none',...approvedGarments.filter(g=>g.slot==='bottom'||g.slot==='onepiece').map(g=>g.id)]);
 const hasHem=(id:string)=>approvedGarments.some(g=>g.id===id&&(g.slot==='top'||g.slot==='outer'));
 const partnerKey=(id?:string)=>id&&hemPartners.has(id)?id:'none';
 export function fitForGarment(id:string,value?:Partial<GarmentFit>,bottom?:string){
- const fit=cleanGarmentFit(value);if(hasHem(id)&&fit.hemOpeningByBottom)fit.hemOpening=fit.hemOpeningByBottom[partnerKey(bottom)]??0;return fit;
+ const fit=cleanGarmentFit(value??garmentFitDefaults(id));if(hasHem(id)&&fit.hemOpeningByBottom)fit.hemOpening=fit.hemOpeningByBottom[partnerKey(bottom)]??0;return fit;
 }
 /** Resolve old global values against the outfit they were saved with before switching bottoms. */
 export function scopeLegacyHemFits(fits:WardrobeFits={},items:ApprovedWardrobe):WardrobeFits{
@@ -22,11 +30,35 @@ export function scopeLegacyHemFits(fits:WardrobeFits={},items:ApprovedWardrobe):
 }
 /** Shared dimensions stay per garment; manual hem ease belongs to the current pairing. */
 export function updateGarmentFit(id:string,value:Partial<GarmentFit>|undefined,patch:Partial<GarmentFit>,bottom?:string):GarmentFit{
- const base=cleanGarmentFit(value),next=cleanGarmentFit({...base,...patch});
+ const base=cleanGarmentFit(value??garmentFitDefaults(id)),next=cleanGarmentFit({...base,...patch});
  if(hasHem(id)){
   next.hemOpening=base.hemOpening;next.hemOpeningByBottom=base.hemOpeningByBottom;
   if(patch.hemOpening!==undefined){next.hemOpening=0;next.hemOpeningByBottom={...base.hemOpeningByBottom,[partnerKey(bottom)]:cleanGarmentFit(patch).hemOpening};}
  }return next;
+}
+export function isBridalPair(items:ApprovedWardrobe,id:string){
+ return items.bottom==='noel-bridal-skirt'&&items.outer==='noel-bridal-roses'&&(id===items.bottom||id===items.outer);
+}
+export function adjustWardrobeFits(items:ApprovedWardrobe,fits:WardrobeFits,id:string,patch:Partial<GarmentFit>):WardrobeFits{
+ const partner=items.bottom??items.onepiece;
+ const fit=updateGarmentFit(id,fits[id],patch,partner);
+ if(patch.length!==undefined&&(id==='christmas-deer'||id==='noel-mocha')){
+  const hide=new Set(fit.hide);
+  if(fit.length<100)hide.delete('calves');else hide.add('calves');
+  fit.hide=[...hide];
+ }
+ const next={...fits,[id]:fit};
+ if(isBridalPair(items,id)){
+  const shared:Partial<GarmentFit>={};
+  for(const key of ['length','width','depth'] as const)if(patch[key]!==undefined)shared[key]=fit[key];
+  if(Object.keys(shared).length){
+   const other=id===items.outer?items.bottom!:items.outer!;
+   next[other]=updateGarmentFit(other,fits[other],shared,partner);
+   // The train scales from the shoulder, while the skirt scales from the waist.
+   if(shared.length!==undefined)next[items.outer!].offsetY=Math.round((3.22-2.582)*(shared.length-100));
+  }
+ }
+ return next;
 }
 export function cleanGarmentFit(value?:Partial<GarmentFit>):GarmentFit{
  const fit={} as GarmentFit;

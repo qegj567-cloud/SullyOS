@@ -1,9 +1,9 @@
 import { DB, openDB } from './db';
 import { CONTENT_FAVORITES_INDEX_ASSET_ID } from './contentFavorites';
+import { flushLocalDocuments } from './localDocuments';
+import { LS_LOCAL_ALBUM_KEY as ALBUM, LS_STATE_KEY as QUEUE } from './musicStorage';
 
 const MIRROR = 'ls_mirror_v1';
-const ALBUM = 'sully_music_local_album_v1';
-const QUEUE = 'sully_music_state_v1';
 
 export interface MusicCover {
     key: string;
@@ -138,7 +138,9 @@ export async function clearMusicCovers(
             }
             reject(failure ?? tx.error ?? new Error('音乐封面清理失败'));
         };
-        tx.oncomplete = () => {
+        tx.oncomplete = async () => {
+            try { if (writes.length) await flushLocalDocuments(); }
+            catch (error) { reject(error); return; }
             // Same-window writes do not dispatch a native storage event.
             if (typeof window !== 'undefined' && typeof StorageEvent !== 'undefined') {
                 for (const { key } of writes) window.dispatchEvent(new StorageEvent('storage', { key }));

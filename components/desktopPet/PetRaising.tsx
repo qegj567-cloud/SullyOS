@@ -4,6 +4,7 @@ import {TideChoice} from './TideChoice';
 import {useOS} from '../../context/OSContext';
 import type {CharacterProfile} from '../../types';
 import {feed,errands,snacks,type PetState} from '../../utils/desktopPet/state';
+import {ENERGY_INTERVAL_MS,OUTING_ENERGY,SNACK_ENERGY} from '../../utils/desktopPet/energy';
 import {changePets} from '../../utils/desktopPet/store';
 import {availableRegions,bagOf,buyGear,chooseIncident,courses,depart,gearCosts,gearNames,halfway,jobs,outingName,pack,regionNames,regions,skillNames,skills,titles,type Bag} from '../../utils/desktopPet/raising';
 import {petEvent,type PetAction} from '../../utils/desktopPet/actions';
@@ -79,7 +80,7 @@ function GrowthGuide(){
             <dt>手艺</dt><dd>Lv.2 可去北境、在手作甜品铺打工。</dd>
             <dt>见闻</dt><dd>Lv.2 可去西林和北境，Lv.3 可去深夜小电台打工。</dd>
             <dt>亲和</dt><dd>Lv.2 可去南港、在猫咖值班。</dd>
-            <dt>元气</dt><dd>每小时减 1，出发减 5，归来加 5。最低 20，低了也能出门。</dd>
+            <dt>元气</dt><dd>放在桌面每 {ENERGY_INTERVAL_MS/60_000} 分钟恢复 1 点，投喂一次加 {SNACK_ENERGY} 点。收回或出门时暂停恢复。打工和旅行每人消耗 {OUTING_ENERGY} 点，学习不消耗。最高 100，最低 20，低了也能出门。</dd>
         </dl>
         <p>打工时，心情、饱食、元气和对应技能越高，越容易大成功，赚到更多团子币。</p>
     </details>;
@@ -100,7 +101,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
     const candidates=state.active.some(isSelfPet)?withSelfPet(os.characters,os.userProfile):os.characters;
     return candidates.filter(c=>c.id!==char.id&&state.active.includes(c.id)&&state.pets[c.id]&&!state.pets[c.id].outing&&!state.pets[c.id].task);
  },[section,mode,o,p.task,os.characters,os.userProfile,char.id,state.active,state.pets]);
- if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
+ if(section==='snacks')return <div className="pet-raise"><div className="pet-paper-buttons"><button aria-pressed={!packMode} onClick={()=>packing(false)}>当场喂 · 元气 +{SNACK_ENERGY}</button><button aria-pressed={packMode} onClick={()=>packing(true)}>装进行囊</button></div>
  <div className="pet-snack-list">{snacks.map((sn,i)=><button key={sn.id} aria-pressed={packMode&&bag.food===i} onClick={()=>packMode?void setBag({food:i}):void change(s=>feed(s,char.id,i,char.name),'投喂',()=>onEat?.(i))}><TideSnackSvg index={i} size={32}/><span>{sn.name}<small>{sn.cost?sn.cost+' 币':'免费'}</small></span></button>)}</div></div>;
  if(section==='growth')return <div className="pet-raise" data-sail-theme={state.tide||'day'}>{skillNames.map((n,i)=><label className="pet-skill" key={n}>{n}<progress max="12" value={p.xp?.[i]||0}/>Lv.{levels[i]}</label>)}
  <GrowthGuide/>
@@ -135,7 +136,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
  return <div className="pet-raise"><div className="pet-paper-buttons">{(['work','study','travel'] as const).map((k,i)=><button key={k} aria-pressed={k===mode} onClick={()=>chooseMode(k)}>{['打工','学习','旅行'][i]}</button>)}</div>
  {mode==='work'&&jobs.map((j,i)=><button className="pet-paper-row" key={j.name} disabled={levels[j.skill]<j.level} onClick={()=>void change(s=>depart(s,char,'work',i),'出发')}>
     {chapter?<ActivityMark index={i}/>:<ErrandBadgeSvg kind={i===1?'stroll':'work'} size={27}/>}
-    <span>{j.name}<small>{levels[j.skill]<j.level?skillNames[j.skill]+' Lv.'+j.level+' 解锁':j.min+' 分钟 · 基础工钱 '+j.pay}</small></span>
+    <span>{j.name}<small>{levels[j.skill]<j.level?skillNames[j.skill]+' Lv.'+j.level+' 解锁':j.min+' 分钟 · 基础工钱 '+j.pay+' · 元气 −'+OUTING_ENERGY}</small></span>
  </button>)}
  {mode==='study'&&courses.map((c,i)=><button className="pet-paper-row" key={c} onClick={()=>void change(s=>depart(s,char,'study',i),'进修')}>
     {chapter?<ActivityMark study index={i}/>:<ErrandBadgeSvg kind="study" size={27}/>}
@@ -176,7 +177,7 @@ export function PetRaising({state,char,section,onEat,startWithTravel=false,chapt
             ]}/>
     </div>
     {changed&&<small role="alert">这位旅伴暂时无法同行，请重新选择出行方式。</small>}
-    <div className="sail-price"><span>可前往 {reachable.map(r=>regionNames[regions.indexOf(r)]).join('、')}</span><b>{cost?cost+' 团子币':'免费'}</b></div>
+    <div className="sail-price"><span>可前往 {reachable.map(r=>regionNames[regions.indexOf(r)]).join('、')}</span><b>{cost?cost+' 团子币':'免费'} · 每人元气 −{OUTING_ENERGY}</b></div>
     {bag.charm&&!reachable.includes(bag.charm)&&<small role="alert">护符对应的地区暂未开放，请更换护符。</small>}
     <label className="sail-note">
         <input type="checkbox" checked={writeNote} aria-describedby={noteHint} onChange={e=>setWriteNote(e.currentTarget.checked)}/>

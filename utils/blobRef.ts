@@ -24,6 +24,7 @@
 import { useBlobUrl } from '@rei-standard/blob-store/react';
 import { dataUrlToBlob, blobToDataUrl, hashBlob } from '@rei-standard/blob-store';
 import { DB } from './db';
+import { storageKeys } from './storageKeyList';
 import { blobStore } from './blobStore';
 import { REF_SOURCE_STORES } from './blobGc';
 import type { AppearancePreset, ChatTheme, LauncherWidgetInstance, OSTheme } from '../types';
@@ -128,8 +129,7 @@ async function isRefStillReferenced(ref: string): Promise<boolean> {
     }
 
     if (typeof localStorage !== 'undefined') {
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
+        for (const key of storageKeys(localStorage)) {
             if (!key) continue;
             if (localStorage.getItem(key)?.includes(ref)) return true;
         }

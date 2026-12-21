@@ -1,9 +1,11 @@
-import {arcIris,newProject,readSavedProject,isLegacyLook,usesPreviousFace,usesPreviousHair,svg,pose} from './geometry.js';
+import {arcIris,newProject,readSavedProject,isLegacyLook,svg,pose} from './geometry.js';
+import {loadRevisions,resolveStyle} from './legacyStyle.js';
 import {shareFigureImages} from './partImages.js';
+import {artworkLayers} from './customArtwork.js';
 import {defaultStudioHair} from './hairPresets.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
-import {createPetScene} from './petScene.js';
-import {browColor,closeStickerEye,throughLid} from './eyes.js';
+import {createPetScene,excludeFromOutline} from './petScene.js';
+import {browColor,closeStickerEye,throughEyeStyle} from './eyes.js';
 import {wearGarments,wearClosetRecord,validateClosetRecord,wardrobeThumbnail,saveClosetOutfit,
   loadClosetIndex,readClosetEntry,filterClosetRows,updateClosetCategories} from './personalCloset.js';
 import {newStudioProject,readFigure,figureParts,figureLayout,garmentTemplate,headPose,outfitFitsBody,wornStyles,newStudioFigure,switchProjectBody,paintedBounds} from './figure.js';
@@ -89,7 +91,9 @@ export function petCloset(space,raw){
   const body=base?.figure.body || '01';
   async function resolve(row){
     const record=await readClosetEntry(row,space);
-    const {figures}=await loadPetAssets({figure:record.figure});
+    const raw={figure:record.figure};
+    const [assets,tools]=await Promise.all([loadPetAssets(raw),loadRevisions(raw)]);
+    const {figures}=resolveStyle(assets,raw,tools);
     return {figures,item:validateClosetRecord(record,figures)};
   }
   return {
@@ -138,6 +142,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   project.figure=wearGarments(figure,{edits:{},trims:[],...outfit},'outfit').figure;
   if(preserveFace)return project;
   if(current?.bodySlots)project.bodySlots=current.bodySlots;
+  if(current?.legacyStyle)project.legacyStyle=current.legacyStyle;
   // The original body stores its tone, position and uploaded skin outside figure.
   if(current){
     project.eyesOverHair=current.eyesOverHair!==false;
@@ -185,15 +190,8 @@ export function isolatePetIds(root){
 }
 
 async function render(raw){
-  const [assets,previous,legacy,eyeRenderer]=await Promise.all([
-    loadPetAssets(raw),
-    usesPreviousHair(raw)?import('./previousParts.js'):null,
-    usesPreviousFace(raw)?import('./legacyParts.js'):null,
-    isLegacyLook(raw)?import('./legacyEyes.js'):null,
-  ]);
-  // Restore the v18 silhouettes before applying older parting and face changes.
-  const resolved=previous?previous.previousParts(assets):assets;
-  const {catalog,figures}=legacy?legacy.legacyParts(resolved,isLegacyLook(raw)):resolved;
+  const [assets,tools]=await Promise.all([loadPetAssets(raw),loadRevisions(raw)]);
+  const {catalog,figures,drawEyeLayer}=resolveStyle(assets,raw,tools);
   const project=readSavedProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];
@@ -205,7 +203,7 @@ async function render(raw){
     return [m.a,m.b,m.c,m.d,m.e,m.f];
   };
   const root=svg('svg',{viewBox:'0 0 472 472',width:'100%',height:'100%','aria-hidden':'true'}),body=svg('g',{'data-preview-character':''});
-  const sceneApi=createPetScene({project,catalog,figureData,drawEyeLayer:eyeRenderer?.drawLegacyEyes});
+  const sceneApi=createPetScene({project,catalog,figureData,drawEyeLayer});
   body.append(sceneApi.scene());
   root.append(body);
   await awaitHairTextures(root);
@@ -318,19 +316,33 @@ export async function renderPetPoses(raw,{size=256,units=544,bottomCut=244,dense
   // render() rebuilt this look through readSavedProject(..., false). Never
   // hand the service the input document, alternate bodies or a character.
   const sendLook=overlayFrame=>{
-    // Discard shelf history and filenames. The player only needs the chosen
-    // item from each shelf and the edits on the currently worn pieces.
+    // Export what the scene paints, including every visible layer in a slot.
+    // The isolated player reads this through readArtwork, which requires a
+    // valid group id and label. One anonymous group per shelf is sufficient.
     const {artwork,figure,...look}=context.project;
     const selected={};
     for(const [slot,shelf] of Object.entries(artwork || {})){
-      const item=shelf.items[shelf.selected];
-      if(item)selected[slot]={items:[{...item,name:undefined}],selected:0};
+      const layers=artworkLayers(shelf);
+      if(!layers.length)continue;
+      const grouped=layers.length>1;
+      const group=grouped?{setId:'00000000-0000-4000-8000-000000000000',setName:'_'}:{};
+      selected[slot]={
+        items:layers.map(({png,bounds,mount})=>({png,bounds,mount,...group})),
+        selected:layers.indexOf(shelf.items[shelf.selected]),
+        ...(grouped?{layered:true}:{}),
+      };
     }
     const worn=new Set(Object.values(figure.clothes).flatMap(wornStyles));
     const edits=Object.fromEntries(Object.entries(figure.edits).filter(([key])=>
       !key.startsWith('cloth-') || worn.has(key.split(':')[0])));
     onLook(JSON.stringify({...look,overlayFrame,artwork:selected,figure:{...figure,edits}},
-      (key,value)=>key==='name'?undefined:value));
+      (key,value)=>{
+        if(key==='garmentArt' && value){
+          const {group,body,bounds,mount}=value;
+          return {group,body,bounds,mount};
+        }
+        return key==='name'?undefined:value;
+      }));
   };
   const [{mountPuppet},{poses,touch,resolve,tuckAtRail}]=await Promise.all([
     import('./motions/rig.js'),import('./motions/poses.js')
@@ -477,7 +489,36 @@ export async function stickerLayers(raw) {
   let wearingSleepCap = false;
   const stage = new DOMMatrix().translate(6.04,13.58).scale(.8035,.8227)
     .multiply(headPose(figureData,state).inverse());
-  const defs = [...body.children].filter(node=>node.localName==='defs');
+  // Each sticker bitmap is decoded as a standalone SVG. Carry only definitions
+  // it actually uses, including the crown and head behind the fringe ink mask.
+  const definitions = new Map();
+  for(const node of body.querySelectorAll(':scope > defs > [id], [id^="studio-ink-source-"], #studio-ink-head')){
+    definitions.set(node.id,node);
+  }
+  function attachDefinitions(root,group){
+    if(!definitions.size)return;
+    const defs=svg('defs'),used=new Set();
+    function include(id){
+      const source=definitions.get(id);
+      if(!source || used.has(id) || group.contains(source))return;
+      used.add(id);
+      visit(source);
+      defs.append(source.cloneNode(true));
+    }
+    function visit(tree){
+      for(const el of [tree,...tree.querySelectorAll('[href^="#"],[mask],[filter]')]){
+        const href=el.getAttribute('href');
+        if(href?.startsWith('#'))include(href.slice(1));
+        for(const key of ['mask','filter']){
+          const value=el.getAttribute(key);
+          if(value?.startsWith('url(#'))include(value.slice(5,-1));
+        }
+      }
+    }
+    visit(group);
+    if(defs.childElementCount)root.prepend(defs);
+  }
+  const hairInk=new Map();
   const tone = body.querySelector('[data-figure-part$=":head"] > path')?.getAttribute('fill');
   function append(key,node) {
     if (!layers[key]) layers[key]=svg('g',{transform:stage.toString()});
@@ -486,11 +527,31 @@ export async function stickerLayers(raw) {
   for(const node of [...body.children]){
     if(node.localName==='defs')continue;
     if(!node.dataset.figure){
+      // The editor draws a separate ink pass across each plane. Keep each
+      // motion's locks together and move the ink with its source, once.
+      if(node.dataset.outlineGroup==='hair'){
+        for(const ref of node.children)hairInk.set(ref.getAttribute('href'),ref);
+        continue;
+      }
       const category=node.querySelector('[data-category]')?.dataset.category;
-      if(category)append(category==='nose'?'skin':category==='tuft'?'back1':category,node);
+      if(category){
+        const key=category==='nose'?'skin':category==='tuft'?'back1':category;
+        const ref=hairInk.get('#'+node.id);
+        if(ref){
+          let ink=layers[key]?.firstElementChild;
+          if(ink?.dataset.outlineGroup!=='hair'){
+            ink=ref.parentElement.cloneNode(false);
+            append(key,ink);
+          }
+          ink.append(ref.cloneNode(false));
+        }
+        append(key,node);
+      }
       else if(node.querySelector('#studio-eyes'))append('eyes',node);
       continue;
     }
+    const ink=node.getAttribute('filter') || node.querySelector(':scope > [data-partial-outline]')?.getAttribute('filter');
+    const panels=new Map();
     for(const piece of [...node.children]){
       const part=parts.get(piece.dataset.trimHost || piece.dataset.figurePart);
       if(!part)continue;
@@ -513,8 +574,18 @@ export async function stickerLayers(raw) {
         else if(onHead)key=plane==='clothes'?'skin':back?'hatBack':'hat';
         else key=back?'coatBack':'torso';
       }
-      append(key,piece);
+      if(!ink){append(key,piece);continue;}
+      // Combine same-plane garments before outlining. The source wrappers
+      // also contain discarded limbs, so rebuild exclusions after splitting.
+      if(!panels.has(key)){
+        const panel=node.cloneNode(false);
+        panel.setAttribute('filter',ink);
+        panels.set(key,panel);
+        append(key,panel);
+      }
+      panels.get(key).append(piece);
     }
+    for(const panel of panels.values())excludeFromOutline(panel);
   }
   // Keep the user-edited assembly transforms while decoupling eyebrows from blinks.
   for (const brow of layers.eyes?.querySelectorAll('[data-piece$="-brow"]') || []) {
@@ -531,11 +602,11 @@ export async function stickerLayers(raw) {
   const sources={};
   for(const [key,group] of Object.entries(layers)){
     const root=svg('svg',{width:520,height:520,viewBox:'-60 -60 520 520'});
-    for(const def of defs)root.append(def.cloneNode(true));
+    attachDefinitions(root,group);
     root.append(group);
     sources[key]=new XMLSerializer().serializeToString(root);
-    if(key==='eyes' && project.eyesOverHair && (layers.fronthair || (!figureData.previousHair && layers.earhair)) && sources[key].includes('var(--through-lid,')){
-      root.setAttribute('style','--through-lid:'+throughLid);
+    if(key==='eyes' && project.eyesOverHair && (layers.fronthair || (!figureData.previousHair && layers.earhair)) && sources[key].includes('var(--through-')){
+      root.setAttribute('style',throughEyeStyle);
       sources.throughEyes=new XMLSerializer().serializeToString(root);
     }
   }
@@ -543,7 +614,7 @@ export async function stickerLayers(raw) {
   const pieceColors = (layer, piece) => ['left','right'].map(side => {
     const key=side+'-'+piece;
     return project.edits?.[project.selected.eyes]?.[key]?.color ||
-      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project)?project.hairColor:browColor(project.hairColor)):'#554559');
+      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project,'eyes')?project.hairColor:browColor(project.hairColor)):'#554559');
   });
   const eyesOverHair=project.eyesOverHair===true;
   return {sources,tone,wearingSleepCap,eyesOverHair,browsOverHair:eyesOverHair && !figureData.previousHair,

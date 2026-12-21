@@ -162,6 +162,8 @@ it('点头像先切主宠，再点询问替换，取消和关名册不换人，�
         expect(row('梨').disabled).toBe(true);
         await click(host.querySelector<HTMLButtonElement>('[aria-label="关闭伙伴名册"]')!);
         expect(state).toEqual(before);
+        const swapAt=before.pets['off-duty'].tick+6*60_000;
+        vi.spyOn(Date,'now').mockReturnValue(swapAt);
         await click(slot(2));
         await confirm();
         await click(row('Sully'));
@@ -169,7 +171,8 @@ it('点头像先切主宠，再点询问替换，取消和关名册不换人，�
         expect(state.active).toEqual(['a',SELF_PET_ID,BUILTIN_SULLY_ID]);
         expect(state.primaryId).toBe(BUILTIN_SULLY_ID);
         expect(slot(2).getAttribute('aria-current')).toBe('true');
-        expect(state.pets['off-duty']).toEqual(before.pets['off-duty']);
+        expect(state.pets['off-duty']).toEqual({...before.pets['off-duty'],energyClock:{remaining:4*60_000}});
+        expect(state.pets[BUILTIN_SULLY_ID].energyClock).toEqual({nextAt:swapAt+10*60_000});
         expect(event.mock.calls).toEqual([['头像换宠'],['头像换宠'],['出勤']]);
     }finally{close();}
 });

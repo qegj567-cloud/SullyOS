@@ -131,6 +131,14 @@ import { RELEASE_CHANNEL } from '../utils/releaseChannel';
 // 公告弹窗和 canary 更新日志大多数启动用不到，按需加载；两者在离线预缓存里（scripts/static-cache-build.ts）。
 // 公告没加载到就当这轮没有公告：公告关掉之前桌面暂缓挂载，不能卡在这里，下次启动再弹。
 const SkipUpdateNotification: React.FC<{ onClose: () => void }> = ({ onClose }) => { useEffect(() => onClose(), [onClose]); return null; };
+// 下载一直没有完成时也要放行。公告加载成功后 fallback 卸载，计时随即取消。
+const UpdateNoticeTimeout: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  useEffect(() => {
+    const timer = window.setTimeout(onClose, 4000);
+    return () => window.clearTimeout(timer);
+  }, [onClose]);
+  return null;
+};
 const UpdateNotificationController = React.lazy(() => import('./UpdateNotificationEvent').then(
   m => ({ default: m.UpdateNotificationController }),
   () => ({ default: SkipUpdateNotification }),
@@ -594,18 +602,20 @@ const PhoneShell: React.FC = () => {
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
+  const closeUpdateNotification = React.useCallback(() => setShowUpdateNotification(false), []);
+  // Recheck on startup transitions, not on every shell render. A day change
+  // must not hide a mounted launcher without also scheduling the notice.
+  const pendingUpdate = useMemo(() => !beforeUpdateBlocked && !showUpdateNotification &&
+    isDataLoaded && !isLocked && shouldShowUpdateNotification(),
+  [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
 
   useEffect(() => {
-    if (updateNoticeAsked.current) return;
-    if (beforeUpdateBlocked || showUpdateNotification) return;
-    if (!isDataLoaded || isLocked) return;
-    if (shouldShowUpdateNotification()) {
+    if (!updateNoticeAsked.current && pendingUpdate) {
       updateNoticeAsked.current = true;
       setShowUpdateNotification(true);
     }
-  }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
+  }, [pendingUpdate]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const pendingUpdate = !beforeUpdateBlocked && !showUpdateNotification && shouldShowUpdateNotification();
   const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate;
   // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
   // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
@@ -1291,7 +1301,9 @@ const PhoneShell: React.FC = () => {
 
        {/* 版本公告队列：解锁后一次性出现 */}
        {!beforeUpdateBlocked && showUpdateNotification && (
-         <Suspense fallback={null}><UpdateNotificationController onClose={() => setShowUpdateNotification(false)} /></Suspense>
+         <Suspense fallback={<UpdateNoticeTimeout onClose={closeUpdateNotification} />}>
+           <UpdateNotificationController onClose={closeUpdateNotification} />
+         </Suspense>
        )}
 
        <FeedbackInvitation

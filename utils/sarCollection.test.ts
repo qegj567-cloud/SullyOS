@@ -3,7 +3,10 @@ import * as M from './vrWorld/fishingMarket';
 import { sarCollectionEntries, sarCollectionProgress } from './vrWorld/sarCollection';
 import { rememberSARCollections } from './vrWorld/sarCollectionJournal';
 import { createSARModuleShopState, SAR_MODULE_CATALOG } from './vrWorld/sarModuleShop';
-import { consumeOwnedSARModule, drawSARModuleWithPayment, readSARCommerce } from './vrWorld/sarCommerce';
+import { consumeOwnedSARModule, drawSARModuleWithPayment, ensureSARWarehouse, readSARCommerce } from './vrWorld/sarCommerce';
+import { sarWarehouseItems } from './vrWorld/sarWarehouse';
+import { SAR_GACHA_KEY } from './vrWorld/sarCommerceStorage';
+import { SAR_STARTING_BALANCE } from './vrWorld/sarEconomy';
 import { acquireCharacterModule, consumeCharacterModule } from './vrWorld/sarCharacterCommerce';
 import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { SAR_ALL_MODULES } from './vrWorld/sarGacha';
@@ -13,10 +16,59 @@ const actor = { id: 'aran', name: '阿岚', kind: 'character' as const };
 const init = () => ({ ...M.createFishingMarketState(42), sarCommerce: { moduleShop: createSARModuleShopState(), gacha: { version: 1 as const, collection: {}, history: [], freeDrawDate: {} } } });
 const storageFor = (s: M.FishingMarketState) => { const values = new Map([[M.FISHING_MARKET_STORAGE_KEY, JSON.stringify(s)]]); return { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k,v); }, removeItem: (k: string) => { values.delete(k); } }; };
 const entry = (s: M.FishingMarketState, who: string, itemId = id) => sarCollectionEntries(s, who).find(e => e.id === itemId)!;
+describe('SAR warehouse entry', () => {
+    const actors: M.MarketActor[] = [{ id: 'user', name: '我', kind: 'user' }, actor];
+    it('commits legacy chips, wallets and the title unlock together without granting twice', async () => {
+        const state = M.createFishingMarketState(42);
+        state.accounts.user = 17;
+        state.sarFamiliarity = freshFamiliarity();
+        state.sarFamiliarity.unlocks.push('eggs');
+        const storage = storageFor(state);
+        storage.setItem(SAR_GACHA_KEY, JSON.stringify({ ...init().sarCommerce.gacha, collection: { 'story-01': 3 } }));
+        let writes = 0;
+        const opened = await ensureSARWarehouse(actors, true, {
+            getItem: storage.getItem,
+            setItem(key, value) { writes++; storage.setItem(key, value); },
+        });
+        expect(writes).toBe(1);
+        expect(opened.accounts).toMatchObject({ user: 17, [actor.id]: SAR_STARTING_BALANCE });
+        expect(opened.sarFamiliarity?.unlocks).toEqual(['eggs', 'titles']);
+        expect(opened.sarCommerce?.gacha.collection['story-01']).toBe(3);
+        expect(M.readFishingMarketState(storage)).toEqual(opened);
+        expect((await ensureSARWarehouse(actors, true, storage)).sarFamiliarity?.unlocks).toEqual(['eggs', 'titles']);
+    });
+    it('leaves the original save intact on failure and never unlocks a title just for opening', async () => {
+        const storage = storageFor(init());
+        const original = storage.getItem(M.FISHING_MARKET_STORAGE_KEY);
+        await expect(ensureSARWarehouse(actors, true, {
+            getItem: storage.getItem, setItem() { throw new Error('full'); },
+        })).rejects.toThrow('full');
+        expect(storage.getItem(M.FISHING_MARKET_STORAGE_KEY)).toBe(original);
+        const opened = await ensureSARWarehouse(actors, false, storage);
+        expect(opened.sarFamiliarity?.unlocks).toBeUndefined();
+    });
+    it('visits listing history once and updates open and incubating status at expiry', () => {
+        const s = init();
+        const fish = M.rollFishingCatch(actor, { kind: 'clear', label: '晴', detail: '', source: 'simulated' }, () => 0, 1);
+        s.inventory = Array.from({ length: 25 }, (_, i) => ({ ...fish, id: 'fish-' + i }));
+        s.inventory[2] = { ...s.inventory[2], speciesId: 'dinosaur-egg', incubatingUntil: 30_001 };
+        let reads = 0;
+        s.listings = Array.from({ length: 50 }, (_, i) => ({
+            id: 'post-' + i, catchId: 'fish-' + i, sellerId: actor.id, sellerName: actor.name,
+            price: 1, itemLabel: '', note: '', comments: [], createdAt: 1, expiresAt: 30_001,
+            get status(): M.MarketListing['status'] { reads++; return i === 0 ? 'open' : 'removed'; },
+        }));
+        const before = sarWarehouseItems(s, actor.id, 30_000);
+        expect(before.map(item => item.id)).toEqual(s.inventory.map(c => c.id));
+        expect(before.slice(0, 3).map(item => item.status)).toEqual(['挂板中', '鱼获', '孵化中']);
+        expect(reads).toBeLessThanOrEqual(s.listings.length);
+        expect(sarWarehouseItems(s, actor.id, 30_001).slice(0, 3).map(item => item.status)).toEqual(['鱼获', '鱼获', '等待揭晓']);
+    });
+});
 describe('SAR personal collection atlas', () => {
     it('uses the actual catalogs and counts distinct kinds, not duplicate units', () => {
         const s = init(); s.sarCommerce.gacha.collection = { 'story-01': 6, 'variant-01': 4, unknown: 90 }; s.sarCommerce.moduleShop.inventory = { [id]: 12, unknown: 8 };
-        const p = sarCollectionProgress(sarCollectionEntries(s, 'user')).filter(category => category.id !== 'halloween');
+        const p = sarCollectionProgress(sarCollectionEntries(s, 'user')).filter(category => category.id !== 'halloween' && category.id !== 'christmas');
         const availableDinos=[...M.FISH_CATALOG,...M.STORY_CATCH_CATALOG].filter(f=>f.category==='time-relic'&&f.id!=='dinosaur-egg').map(f=>f.id);
         expect(sarCollectionEntries(s,'user').filter(e=>e.category==='dinosaur').map(e=>e.id)).toEqual(availableDinos);
         expect(p.map(x => x.total)).toEqual([M.FISH_CATALOG.filter(f => f.category === 'fish').length, availableDinos.length, SAR_ALL_MODULES.length, SAR_MODULE_CATALOG.length]);

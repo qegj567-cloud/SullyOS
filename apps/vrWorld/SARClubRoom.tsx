@@ -1,12 +1,14 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ClipboardText,Cpu,Fish,Gift,PawPrint,Stack} from '@phosphor-icons/react';
-import roomArt from '../../assets/sar-club-room.png';
+import {ChatCircleDots,ClipboardText,Cpu,Fish,Gift,PawPrint,Stack} from '@phosphor-icons/react';
+import {useSARRoomArt} from './useSARRoomArt';
 import TokenImg from '../../components/os/TokenImg';
 import type {CharacterProfile} from '../../types';
 import {getChibi} from '../../utils/vrWorld/chibi';
 import {arrangeSARRoomActors,SAR_ROOM_HOTSPOTS,SAR_ROOM_SIZE,type SARFacility,type SARRoomActor} from '../../utils/vrWorld/sarRoomLayout';
 import {SARNpcChibi} from './SARNpcArt';
-import {HalloweenChibi,HalloweenPumpkins} from './KanataHalloween';
+import {HolidayChibi} from './KanataOutfits';
+import {HalloweenPumpkins} from './KanataHalloween';
+import {useKanataSeason} from './KanataSeason';
 import {normalizeKanataTitle} from '../../utils/vrWorld/kanataTitle';
 import './sar-club-room.css';
 import {sarRoomView,type SARRoomView} from '../../utils/vrWorld/sarClub';
@@ -61,11 +63,13 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
     };
     useEffect(()=>{if(!npcEnabled&&pendingNotice.current)finishNotice(false);},[npcEnabled]);
     const view=sarRoomView({roomView,labelsHidden});
+    const roomArt=useSARRoomArt();
+    const {holiday,dialogueHoliday,phase,completed}=useKanataSeason();
     return <div className={`sar-club-room sar-room-view-${view}${view==='text-hidden'?' sar-room-ui-hidden':''}`} data-room-view={view}>
         {updateNotice&&npcEnabled&&<SARUpdateDialogue key={updateNotice} notice={updateNotice} onComplete={()=>finishNotice(true)}/>}
         <div className="sar-room-viewport" ref={viewport}>
             <div className="sar-room-canvas" style={{width:size.width,height:size.height}} data-art-width={SAR_ROOM_SIZE.width} data-art-height={SAR_ROOM_SIZE.height}>
-                <img className="sar-room-background" src={roomArt} alt="SAR 活动室" draggable={false}/>
+                <img className="sar-room-background" {...roomArt} alt="SAR 活动室" draggable={false}/>
                 <HalloweenPumpkins/>
                 {size.width>0&&placed.map(actor=>{
                     const npc=actor.id==='sar-npc-caian'?'caian':actor.id==='sar-npc-aiven'?'aiven':null;
@@ -74,16 +78,19 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
                     return <button key={actor.id} type="button" className={`sar-room-person ${npc?'is-npc':''}`}
                         aria-label={npc?`与${name}交谈`:`查看 ${name}`} data-actor-id={actor.id} data-zone={actor.zone} data-foot-x={actor.x} data-foot-y={actor.y}
                         style={{left:`${actor.x/SAR_ROOM_SIZE.width*100}%`,top:`${actor.y/SAR_ROOM_SIZE.height*100}%`,zIndex:20+Math.round(actor.y/SAR_ROOM_SIZE.height*30)}}
-                        onClick={()=>{if(npc==='caian')onTalkToCaian?.();else if(npc==='aiven')onTalkToAiven?.();else if(char&&char.id!=='user')onSelectCharacter?.(char);else setRoster(r=>!r);}}>
+                        onClick={()=>{if(npc==='caian')onTalkToCaian?.();else if(npc==='aiven')onTalkToAiven?.();else if(char&&(char.id!=='user'||holiday==='christmas'))onSelectCharacter?.(char);else setRoster(r=>!r);}}>
                         <span className="sar-room-person__shadow"/>
                         <span className={`sar-room-person__body ${chibi?.isFallback?'is-fallback':''}`}>
-                        {npc?<SARNpcChibi who={npc}/>:chibi?.img?<HalloweenChibi actorId={actor.id} img={chibi.img} name={name}
+                        {npc?<SARNpcChibi who={npc}/>:chibi?.img?<HolidayChibi actorId={actor.id} img={chibi.img} name={name}
                             className={`sar-room-person__visitor ${chibi.isFallback?'is-fallback':''}`} style={{transform:`scale(${Math.min(1.5,Math.max(.6,chibi.scale))}) scaleX(${chibi.flip?-1:1}) translateY(${chibi.offsetY*size.width/SAR_ROOM_SIZE.width}px)`}}/>
                             :<span className="sar-room-person__fallback">{name.slice(0,1)}</span>}
                         </span>
                         {actor.title&&<span className="sar-room-person__title" title={actor.title} style={{bottom:`calc(100% + ${3+(actor.headOffset||0)}px)`}}>{actor.title}</span>}
                         <span className="sar-room-person__name" title={name}>{name}</span>
-                        {npc==='caian'&&!caianMet&&<span className="sar-room-person__quest" aria-hidden="true">!</span>}
+                        {npc&&dialogueHoliday&&!completed.includes(npc)
+                            ? <span className="sar-room-person__quest" aria-hidden="true">{phase==='prelude'||phase==='eve'
+                                ? <ChatCircleDots size={14} weight="fill"/> : <Gift size={14} weight="fill"/>}</span>
+                            : npc==='caian'&&!caianMet&&<span className="sar-room-person__quest" aria-hidden="true">!</span>}
                     </button>;
                 })}
                 <nav className="sar-room-hotspots" aria-label="活动室设施">
@@ -95,7 +102,7 @@ export default function SARClubRoom({onOpenGacha,onOpenCabinet,onOpenModuleShop,
         </div>
         {occupants.length>0&&<div className="sar-room-roster">
             <button type="button" aria-expanded={roster} onClick={()=>setRoster(r=>!r)}>在场 {occupants.length} 人{overflow.length>0?` · ${overflow.length} 人候位`:''}</button>
-            {roster&&<div className="sar-room-roster__list">{occupants.map(char=><button key={char.id} type="button" onClick={()=>{if(char.id!=='user')onSelectCharacter?.(char);}}>
+            {roster&&<div className="sar-room-roster__list">{occupants.map(char=><button key={char.id} type="button" onClick={()=>{if(char.id!=='user'||holiday==='christmas')onSelectCharacter?.(char);}}>
                 <span>{char.name}</span><small>{char.vrState?.sarActivity==='fishing'?'钓鱼区':'活动室'}{overflow.includes(char.id)?' · 候位':''}</small>
             </button>)}</div>}
         </div>}

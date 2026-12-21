@@ -1,18 +1,52 @@
-.srf-dialog{--sar-choice-bg:#f5f1e9;--sar-choice-text:#453d35;--sar-choice-border:#b9b0a2;--sar-choice-focus:#7b6a4d;position:fixed;inset:0;z-index:450;background:#f5f1e9;color:#453d35;display:flex;flex-direction:column;padding-top:var(--chrome-top,28px);padding-bottom:var(--safe-bottom,0px);font-family:inherit;isolation:isolate}
+.srf-dialog{--srf-panel-height:196px;--sar-choice-bg:#f5f1e9;--sar-choice-text:#453d35;--sar-choice-border:#b9b0a2;--sar-choice-focus:#7b6a4d;position:fixed;inset:0;z-index:450;background:#f5f1e9;color:#453d35;display:flex;flex-direction:column;padding-top:var(--chrome-top,28px);padding-bottom:var(--safe-bottom,0px);font-family:inherit;isolation:isolate;box-sizing:border-box;overflow:hidden}
+dialog.srf-dialog{margin:0;border:0;width:100%;max-width:none;height:100%;max-height:none;padding-inline:0}
+.srf-dialog button{touch-action:manipulation;font-family:inherit}
 .srf-meta{position:relative;z-index:20;flex:none;min-height:44px;display:flex;align-items:center;gap:12px;padding:5px 24px 0 32px}.srf-meta-content{flex:1;min-width:0}.srf-speaker{display:flex;align-items:center;gap:10px;min-height:25px}.srf-speaker b{font-size:17px;font-weight:600}.srf-stars{display:flex;gap:3px;color:#b79965;flex:none}.srf-stars-aiven{color:#8495a2}.srf-close{border:0;background:none;width:44px;height:44px;flex:none;display:grid;place-items:center;color:inherit;border-radius:50%;cursor:pointer}.srf-close:hover{background:#dcd3c440}.srf-replay-title{display:flex;gap:8px;align-items:baseline;font-size:11px;line-height:1.5;color:#8d7d68;overflow-wrap:anywhere}.srf-replay-title small{font-size:9px;white-space:nowrap;color:#9d8a72}
 .srf-body{position:relative;min-height:0;flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden}
 .srf-stage{width:min(100%,900px);min-height:0;flex:1 1 0;position:relative;overflow:hidden}
 .srf-stage .sar-dialogue-cast{height:100%;width:100%;position:relative}.srf-stage:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#f5f1e9 0,transparent 22%)}
 /* Keep the portrait area independent of the current text and number of choices. */
-.srf-script{background:#f5f1e9;width:min(100%,900px);height:196px;flex:none;position:relative;display:flex;flex-direction:column;border-top:1px solid #dcd3c460}
-.srf-bubble{display:block;width:100%;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:5px 32px 18px;background:transparent;border:0;text-align:left;color:inherit;cursor:pointer}
+.srf-script{background:#f5f1e9;width:min(100%,900px);height:var(--srf-panel-height);flex:none;position:relative;display:flex;flex-direction:column;border-top:1px solid #dcd3c460}
+.srf-bubble{display:flex;flex-direction:column;align-items:stretch;width:100%;min-height:0;flex:1;overflow:hidden;overscroll-behavior:contain;padding:5px 32px 18px;background:transparent;border:0;text-align:left;color:inherit;cursor:pointer}
 .srf-bubble:disabled{cursor:default;opacity:1}
-.srf-line{display:block;font-size:16px;line-height:1.95;white-space:pre-line;min-height:62px;overflow-wrap:anywhere}.srf-line.is-narration{color:#7d7568;font-style:italic;font-size:14px}
-.srf-next{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;font-size:12px;color:#8b795f;clear:both}.srf-collected{display:block;color:#a19076;margin-top:6px;font-size:11px}
-.srf-error{position:absolute;bottom:0;left:12px;right:12px;padding:8px;background:#fff3ed;z-index:21;font-size:12px;color:#af4b43;margin:0}.srf-error button{margin-left:12px;text-decoration:underline}
+.srf-line{display:block;font-size:16px;line-height:1.95;white-space:pre-line;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}.srf-line.is-narration{color:#7d7568;font-style:italic;font-size:14px}
+.srf-next{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;min-height:20px;margin-top:5px;font-size:12px;color:#746145}.srf-collected{display:block;color:#a19076;margin-top:6px;font-size:11px}
+.srf-error{flex:none;max-height:40%;overflow:auto;overflow-wrap:anywhere;padding:8px 16px;background:#fff3ed;z-index:21;font-size:12px;color:#af4b43;margin:0}.srf-error button{margin-left:12px;text-decoration:underline}
 .srf-dialog button:focus-visible{outline:2px solid #7b6a4d;outline-offset:-3px}.srf-dialog .sar-dialogue-choices__list>button:disabled{opacity:.5;cursor:default}
-@media(max-width:420px){.srf-meta{padding:3px 13px 0 21px;gap:6px}.srf-stars{gap:1px}.srf-stars svg{width:12px}.srf-script{height:180px}.srf-bubble{padding:4px 21px 14px}.srf-line{font-size:14px;line-height:1.85}.srf-speaker b{font-size:16px}}
+@media(max-width:420px){.srf-meta{padding:3px 13px 0 21px;gap:6px}.srf-stars{gap:1px}.srf-stars svg{width:12px}.srf-dialog{--srf-panel-height:180px}.srf-bubble{padding:4px 21px 14px}.srf-line{font-size:14px;line-height:1.85}.srf-speaker b{font-size:16px}}
 @media(max-height:500px) and (min-width:600px){.srf-body{flex-direction:row;align-items:stretch}.srf-stage{width:55%}.srf-script{width:45%;height:100%;min-height:0}.srf-meta{padding-left:20px;padding-right:12px}.srf-bubble{padding:4px 20px 14px}.srf-line{font-size:14px}}
+
+/* Centre ordinary choices. On short displays keep the line and exit unobstructed. */
+.srf-dialog .sar-dialogue-choices {
+    --reserve:calc(var(--srf-panel-height) + var(--safe-bottom,0px) + 8px);
+    grid-template-rows:minmax(0,1fr);
+    padding:clamp(var(--chrome-top,28px),calc(100dvh - 490px),var(--reserve)) 16px var(--reserve);
+    pointer-events:none;
+    background:transparent;
+}
+.srf-dialog .sar-dialogue-choices__list{max-height:100%;pointer-events:auto;padding:4px}
+.srf-dialog .sar-dialogue-choices__list>button{flex:none;overflow-wrap:anywhere}
+.srf-dialog .sar-dialogue-choices__list>button:active{box-shadow:inset 0 0 0 2px var(--sar-choice-focus)}
+@media(max-height:500px) and (min-width:600px){
+    .srf-dialog .sar-dialogue-choices{right:45%;padding:var(--chrome-top,28px) 12px calc(var(--safe-bottom,0px) + 6px)}
+}
+
+/* Keep holiday gifts in the same fixed panel as the last line. */
+.kanata-dialogue-reward{
+    display:grid;grid-template-columns:32% minmax(0,1fr);align-content:safe center;
+    gap:4px 12px;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;
+    width:min(100%,480px);margin:0 auto;padding:0 18px 12px;text-align:center;
+}
+.kanata-dialogue-reward>svg,.kanata-dialogue-reward>span{
+    grid-column:1;grid-row:1/4;place-self:center;max-width:100%;max-height:110px;
+}
+.kanata-dialogue-reward p{font-size:15px;font-weight:600;margin:0}
+.kanata-dialogue-reward p:first-child,.kanata-dialogue-reward p:first-child+.kanata-reward-actions{grid-column:1/-1}
+.kanata-dialogue-reward small{font-size:12px;color:#746145}
+.kanata-reward-actions{display:flex;justify-content:center;gap:8px;margin-top:4px}
+.kanata-reward-actions button{flex:1;max-width:132px;min-height:44px;padding:6px;border:1px solid var(--sar-choice-border);border-radius:12px;background:var(--sar-choice-bg);color:inherit;font-size:14px;cursor:pointer}
+.kanata-reward-actions button:first-child{background:var(--sar-choice-text);color:var(--sar-choice-bg)}
+@media(max-width:360px){.kanata-dialogue-reward{padding:0 12px 8px;gap:2px 8px}}
 
 /* The cast stays in place. A prop enters the foreground only for its reveal line. */
 .srf-prop{position:absolute;inset:45% 0 0;z-index:5;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;padding:0 12px 18px;box-sizing:border-box}
@@ -104,4 +138,4 @@
 
 .srf-dialog .srf-prop-membership-card .srf-fx button.srf-object-zoom{margin-left:0}
 
-.srf-line.srf-endpage{display:flex;align-items:center;justify-content:center;min-height:82px;margin-top:0;font-size:12px;line-height:1.8;text-align:center;color:#8b795f}
+.srf-line.srf-endpage{display:flex;align-items:center;justify-content:center;min-height:0;margin-top:0;font-size:12px;line-height:1.8;text-align:center;color:#8b795f}

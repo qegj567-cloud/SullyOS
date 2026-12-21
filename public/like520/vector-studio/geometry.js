@@ -103,7 +103,7 @@ export function defaultHairColor(body,id,color,edit={}){
 export function hairPieceColor(project,id,key){
   const edit=project.edits[id]?.[key];
   if(project.hairPieceColors && edit?.color)return edit.color;
-  if(isLegacyLook(project))return project.hairColor;
+  if(isLegacyLook(project,id.split('_')[0]))return project.hairColor;
   return defaultHairColor(project.figure?.body,id,project.hairColor,edit);
 }
 
@@ -330,13 +330,13 @@ export function setHiddenFeatures(project,hidden){
 }
 
 // v18 revised the face. v19 changes hair proportions, bangs and capes.
-// Only the editor upgrades a working copy to the latest artwork.
+// Editing an old work pins the visible parts to their original revisions.
 const projectVersion=19;
 // Reserved IDs. Only these withdrawn slots may disappear on restore. Other
 // missing sources must still stop the import rather than lose a user's work.
 const withdrawnHair=new Set(['fronthair_18','back1_cap9']);
 export const usesPreviousHair=data=>data?.version<19;
-export const isLegacyLook=data=>data?.version<18;
+export const isLegacyLook=(data,slot)=>data?.version<18 || !!slot && data?.previousStyle?.version===17 && data.previousStyle.slots?.includes?.(slot);
 // Both the enabled and disabled states mark a work saved with the new
 // artwork. Absence is preserved across quick changes of clothes.
 export const usesPreviousFace=data=>isLegacyLook(data) || (data?.version===18 && typeof data.rearHairLight!=='boolean');
@@ -363,7 +363,7 @@ export function newProject() {
   }, edits:{} };
 }
 
-export function readProject(data, catalog, includeBodies=true, legacyLook=false) {
+export function readProject(data, catalog, includeBodies=true, legacyLook=false, includeImports=includeBodies) {
   // A text-only restore can leave the image fields awaiting a matching
   // media backup. Do not silently save over that version with empty art.
   const missingImage = Object.values(data?.artwork || {}).some(s=>s?.items?.some?.(item=>item?.png==='')) ||
@@ -372,6 +372,16 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
   if(missingImage)throw Object.assign(Error('缺少自制贴图，请先恢复对应的媒体备份。'),{code:'missing-artwork'});
   if (data?.format !== 'sully-vector-studio' || !Number.isInteger(data.version) || data.version<1 || data.version>projectVersion || !data.selected) throw Error('请选择造型室保存的作品');
   const project = newProject();
+  const previous=data.previousStyle;
+  if([17,18].includes(previous?.version) && Array.isArray(previous.slots)){
+    const slots=['fronthair','earhair','back1','back2','tuft','eyes','nose','mouth','skin'].filter(k=>previous.slots.includes(k));
+    if(slots.length)project.previousStyle={version:previous.version,previousFace:previous.version===17 || previous.previousFace===true,slots};
+  }
+  // The editable document owns one independent import, never a chain of
+  // snapshots. The lightweight pet/overlay reader only needs active parts.
+  if(includeImports && usesPreviousHair(data.legacyStyle)){
+    project.legacyStyle=readSavedProject(data.legacyStyle,catalog,false);
+  }
   project.eyesOverHair=(data.eyesOverHair ?? data.eyeOverlay)!==false;
   project.rearHairLight=data.rearHairLight!==false;
   project.hairBase=data.hairBase!==false;
@@ -472,6 +482,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
       else if (typeof source === 'string' && source.split('_')[0] === id.split('_')[0] && Object.hasOwn(catalog, source) && catalog[source].some(p => p.key === key)) edit.source = source;
       if(hair && key!==hairGroup && validFrame(saved.mirrorFrame))edit.mirrorFrame=saved.mirrorFrame.slice();
       if(id.startsWith('eyes_') && /-(upper|lower)$/.test(key) && saved.followHair===true)edit.followHair=true;
+      if(id==='eyes_sully' && key.endsWith('-white') && saved.softThroughHair===true)edit.softThroughHair=true;
       if(typeof saved.flipX==='boolean')edit.flipX=saved.flipX;
       if (typeof saved.visible === 'boolean') edit.visible = saved.visible;
       if (id.startsWith('eyes_') && ['left','right'].includes(key) && /^eyes_(?:0[1-7]|sully)$/.test(saved.frame) && catalog[saved.frame]) edit.frame=saved.frame;
@@ -547,7 +558,7 @@ export function readProject(data, catalog, includeBodies=true, legacyLook=false)
       // after a resize. Keep it available explicitly, never apply it on resize.
       if(body===active && !data.bodySlots?.[body])continue;
       if(data.bodySlots?.[body]){
-        const draft=readProject(data.bodySlots[body],catalog,false);
+        const draft=readProject(data.bodySlots[body],catalog,false,isLegacyLook(data.bodySlots[body]),true);
         draft.figure={...(draft.figure || {symmetry:true,clothes:{},edits:{}}),body};
         slots[body]=data.bodySlots[body].wardrobeOnly===true
           ?{format:draft.format,version:draft.version,selected:draft.selected,edits:{},wardrobeOnly:true,figure:draft.figure}

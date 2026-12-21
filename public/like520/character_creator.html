@@ -692,7 +692,7 @@ function applyLike520Init(init) {
   LIKE520_CHAR_NAME = init.charName || '';
   LIKE520_IS_SULLY = !!init.isSully;
   LIKE520_DRAFT_KEY = init.draftKey || '';
-  creatorDraftEnabled = init.temporary !== true;
+  creatorDraftEnabled = false;
   LIKE520_SAVED_STATE = init.savedState?.selected ? JSON.parse(JSON.stringify(init.savedState)) : null;
   document.getElementById('btnRestoreSaved').style.display = LIKE520_SAVED_STATE ? '' : 'none';
   const titleCn = document.querySelector('.title-cn');
@@ -711,6 +711,8 @@ function applyLike520Init(init) {
   }
   // 运行时注入自定义部件（开发模式上传的）
   mergeExtraItems(init.extraItems);
+  // 初始化素材时的重绘不能覆盖尚未读取的草稿。新版宿主未接通时禁止往公共空间回写。
+  creatorDraftEnabled = init.temporary !== true && (!init.hostedDraft || !!window.sullyCreatorDraft);
   // 优先级：未确认的草稿 > 宿主传来的完整 savedState（QQ捏人工坊再编辑用）> presets
   const draftLoaded = tryLoadDraft();
   const savedLoaded = !draftLoaded && !!init.savedState && applyFullState(init.savedState);
@@ -758,7 +760,7 @@ function mergeExtraItems(items) {
 
 if (IS_EMBEDDED) {
   window.addEventListener('message', (e) => {
-    if (!e.data) return;
+    if (e.source !== window.parent || !e.data) return;
     if (e.data.type === 'like520_init') {
       applyLike520Init(e.data.payload);
     } else if (e.data.type === 'like520_add_items') {
@@ -2717,6 +2719,10 @@ function exportTracingTemplate() {
 /* === 草稿自动保存 / 复用 ===
    key: mode + charName，让每个角色 + 是否是 user 各自存一份
    存的只是 state（小 JSON），不存图片 PNG */
+function getDraftStorage() {
+  // 旧版宿主没有这个接口，沿用带空间编号的旧键，留给下次启动迁入。
+  return window.sullyCreatorDraft || localStorage;
+}
 function getDraftKey() {
   // 调用方传了唯一 draftKey（如彼方按 char.id）→ 草稿按它隔离，且与 520 互不串
   if (LIKE520_DRAFT_KEY) return `like520_cc_draft_k_${LIKE520_DRAFT_KEY}`;
@@ -2726,7 +2732,7 @@ let saveDraftTimer = null;
 function saveDraft() {
   if (!IS_EMBEDDED || !creatorDraftEnabled) return;
   if (saveDraftTimer) clearTimeout(saveDraftTimer);
-  saveDraftTimer = setTimeout(() => {
+  saveDraftTimer = setTimeout(async () => {
     try {
       const payload = {
         selected: state.selected,
@@ -2738,7 +2744,7 @@ function saveDraft() {
         activeItemFocus: state.activeItemFocus,
         preserveLineart: state.preserveLineart,
       };
-      localStorage.setItem(getDraftKey(), JSON.stringify(payload));
+      await getDraftStorage().setItem(getDraftKey(), JSON.stringify(payload));
     } catch (e) { console.warn('[520][cc] save draft failed', e); }
   }, 600);
 }
@@ -2816,7 +2822,7 @@ function applyFullState(d) {
 function tryLoadDraft() {
   if (!IS_EMBEDDED || !creatorDraftEnabled) return false;
   try {
-    const raw = localStorage.getItem(getDraftKey());
+    const raw = getDraftStorage().getItem(getDraftKey());
     if (!raw) return false;
     const d = JSON.parse(raw);
     // 重置会触发渲染自动保存；空草稿不能遮住宿主的正式形象。
@@ -2826,14 +2832,16 @@ function tryLoadDraft() {
     return true;
   } catch (e) {
     console.warn('[520][cc] load draft failed', e);
-    try { localStorage.removeItem(getDraftKey()); } catch {}
+    // 读取失败时保留原始内容，不能让随后渲染的初始形象自动覆盖它。
+    creatorDraftEnabled = false;
     return false;
   }
 }
-function clearDraft() {
+async function clearDraft() {
   if (saveDraftTimer) { clearTimeout(saveDraftTimer); saveDraftTimer = null; }
-  if (IS_EMBEDDED && !creatorDraftEnabled) return;
-  try { localStorage.removeItem(getDraftKey()); } catch {}
+  if (!IS_EMBEDDED || !creatorDraftEnabled) return;
+  try { await getDraftStorage().removeItem(getDraftKey()); }
+  catch (e) { console.warn('[520][cc] clear draft failed', e); }
 }
 /* 把所有会改 state 的入口都钩一下：renderPanel / renderColorPicker / renderFlipButton 后的 onclick 改完 state 后调 saveDraft */
 /* 简化策略：把 renderCharacter 当作"state 已稳定"的信号，每次重渲都顺手存一次 */

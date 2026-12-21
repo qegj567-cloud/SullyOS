@@ -8,10 +8,11 @@ import {splitDrawnEdge} from './drawnEdge.js';
 import {svg} from './geometry.js';
 import {uploadedGarments} from './customArtwork.js';
 import {artworkOutfits,stageArtworkSet} from './artworkOutfits.js';
+import {legacyPiece,legacyWardrobe,matchesLegacyPiece,previousStyle,resetPreviousStyles,wearCurrentCombination,wearLegacyPiece} from './legacyWardrobe.js';
 import {removeTrim} from './trimOperations.js';
 import {trimEditor} from './trimEditor.js';
 import {addNudges,tonesFor} from './mobileWorkbench.js';
-import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wearCombination,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
+import {garmentSnapshot,openCloset,outfitClothes,outfitCombinations,readGarmentStyle,removeWorn,setShelf,wardrobeThumbnail,wearClosetRecord,wearGarments,withWornClothes} from './personalCloset.js';
 import {fitSeparate,inspiredLook,lookPalette,lookTag,lookTags} from './wardrobeLooks.js';
 import {trimCatalog,trimInsideDefault,trimAnchors,trimControl} from './trims.js';
 import {headphoneFits,studioBodies,displayedFigurePoints,drawFigure,earLayer,exportGarmentStyle,figureEdgeCenter,figureEdgeProfiles,figureFolds,figureSurfaceDrag,figureWaves,removeFigureNodes,figureBends,changeFigure,figureLayout,figureNames,figureParts,figurePeer,figurePose,figurePoints,figurePath,fitsBody,garmentName,garmentPalette,garmentShelf,garmentTemplate,outfitFitsBody,regionColor,wornStyles} from './figure.js';
@@ -39,17 +40,17 @@ const accessoryTypes={
   back:{garments:'衣背装饰',wings:'翅膀',tails:'尾巴',custom:'自制'},
 };
 const accessoryGroups=new Map([
-  ['bands',[30,114,269]],
-  ['hats',[29,295]],
+  ['bands',[30,114,269,376]],
+  ['hats',[29,295,359]],
   ['ears',[32,33,84,119,120,188,266,267,270,271,272,305,306]],
-  ['horns',[300,301,302,303,304]],
+  ['horns',[300,301,302,303,304,310]],
   ['audio',[38,101]],
   ['wings',[76,77,78]],
   ['tails',[79,90,91,189,273,274,307]],
 ].flatMap(([key,ids])=>ids.map(id=>['cloth-'+id,key])));
 const accessoryType=item=>item.art?'custom':accessoryGroups.get(item.id) || (item.slot==='back'?'garments':'ornaments');
 
-export function figureEditor({data,closetHost,requestClosetDeletion,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab,openArtwork}){
+export function figureEditor({data,closetHost,requestClosetDeletion,guides,placeFlip,placeEditRail,visibleRotation,panel,shelf,navigation,stage,worePart,get,getLegacyFigure,headChoices,set,render,active,canDrag,onTouchDrag,mode,upload,report,selectBody,previewBody,olderBody,bodyTab,bindOriginalSkin,openSection,openAdjust,openColor,openBodyTab,openArtwork}){
   let frame=0;
   const paint=(visible=true)=>{if(!frame)frame=requestAnimationFrame(()=>{
     frame=0;
@@ -326,8 +327,11 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     }
     selected=id;selections[mode()]=id;pointIndex=0;render(visible);show();
   }
-  const fittedThumbnail=g=>g.cut || g.slot==='legwear' || Object.hasOwn(headphoneFits,g.id);
+  // Pendants, hat pompoms and other raised details can extend past the fabric.
+  const fittedThumbnail=g=>g.cut || g.slot==='legwear' || Object.hasOwn(headphoneFits,g.id)
+    || g.parts?.some(p=>p.regions?.some(r=>r.raised));
   function garmentPreview(garment){
+    if(garment.legacyId)return wardrobeThumbnail(data,{...legacyPiece(garment),specialBody:get().specialBody},get().body);
     if(garment.art){
       const image=document.createElement('img');image.alt='';
       if(garment.png)image.src=garment.png;
@@ -418,6 +422,7 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       // Uploads can be edited, removed or share a name. Never retain their
       // images in the built-in preview cache, or copy the full catalog.
       const preview=()=>{
+        if(outfit.figure)return wardrobeThumbnail(data,{...outfit.figure,specialBody},body);
         const {edits,trims}=get(),members=new Set(Object.values(look.clothes).flat());
         const attached=trims?.filter(t=>members.has(t.host.split(':')[0]));
         return wardrobeThumbnail(data,{clothes:look.clothes,edits,trims:attached,specialBody},body);
@@ -438,7 +443,8 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
   // One undo step per look, including any slots that the new look replaces.
   const leadGarment=clothes=>wornStyles(clothes.coat).findLast(id=>id!=='cloth-176') || wornStyles(clothes.coat)[0] || wornStyles(clothes.bottom).at(-1);
   function applyLook(outfit,state){
-    const look=outfit.setId?garmentSnapshot(state,outfit.clothes):outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
+    const source=outfit.figure || outfit;
+    const look=outfit.setId?garmentSnapshot(outfit.figure || state,source.clothes):outfit.figure || {clothes:outfit.clothes,edits:{},trims:[]};
     const result=wearGarments(state,look,'outfit');
     const lead=leadGarment(visibleClothes(state,look.clothes)) || result.id;
     wornLooks.set(result.figure.clothes,outfit);
@@ -534,6 +540,8 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     }
     clearAll.setAttribute('aria-label','全部取下');
     const imported=artworkOutfits(get());
+    const {outfit}=legacyWardrobe(data,get(),getLegacyFigure?.());
+    if(outfit)imported.unshift(outfit);
     const looks=imported.concat(data.outfits.filter(o=>!o.source && outfitFitsBody(data,(o.figure || o).clothes,body)));
     const matches=(look,key)=>look.setId?key==='imports':look.collection===key || lookTag(look)===key;
     const tags=[['imports','导入'],['atelier','新款'],['menswear','男装'],...lookTags].filter(([key])=>looks.some(o=>matches(o,key)));
@@ -546,9 +554,12 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     const clothes=get().clothes,worn=lookSignature(clothes);
     appliedLook=wornLooks.get(clothes) || appliedLook;
     if(appliedLook?.setId)appliedLook=imported.find(o=>o.setId===appliedLook.setId);
-    const applied=appliedLook?.figure || appliedLook;
-    const current=applied && lookSignature(outfitClothes(clothes,applied.clothes))===worn
-      ? appliedLook:looks.find(o=>lookSignature(o.setId?outfitClothes(clothes,o.clothes):(o.figure || o).clothes)===worn);
+    const matchesWorn=(o,partial=false)=>{
+      const look=o.figure || o,slots=visibleClothes(get(),look.clothes);
+      return lookSignature(partial || o.setId?outfitClothes(clothes,slots,get().specialBody):slots)===worn
+        && Object.values(slots).flat().every(id=>previousStyle(get(),id)===previousStyle(look,id));
+    };
+    const current=appliedLook && matchesWorn(appliedLook,true)?appliedLook:looks.find(o=>matchesWorn(o));
     const look=current?.figure || current;
     if(look && !current.setId)outfitColors=lookPalette(look,parts(),leadGarment(look.clothes));
     const gallery=document.createElement('div');gallery.className='wardrobe-gallery outfit-gallery look-gallery';gallery.setAttribute('aria-label','整套穿搭款式');
@@ -556,7 +567,7 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=1));
     }
     const hint=document.createElement('p');hint.className='looks-hint';
-    hint.textContent=get().specialBody?'特殊身体只试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':current?.setId?'导入的图片保留原色。到对应部位可以单独试穿和微调。':'选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
+    hint.textContent=get().specialBody?'特殊身体只试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':current?.setId && current.figure?'旧版穿搭保留原来的款式和配色。也可在对应部位单独试穿。':current?.setId?'导入的图片保留原色。到对应部位可以单独试穿和微调。':'选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
     gallery.prepend(actions,addCard('clothes-set','整套穿搭'));
     library.append(filters,gallery,hint);
     return library;
@@ -612,13 +623,14 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     const outfitShelf=document.createElement('div');outfitShelf.className='wardrobe-gallery outfit-gallery';
     outfitShelf.setAttribute('aria-label',categoryName+'组合');
     if(wardrobeView==='sets')for(const outfit of categorySets){
-      outfitShelf.append(presetCard(outfit,outfit.figure,currentSet?.source===outfit.source,body,()=>{
+      const current=currentSet?.source===outfit.source && !currentSet.members.some(id=>previousStyle(get(),id));
+      outfitShelf.append(presetCard(outfit,outfit.figure,current,body,()=>{
         const pieces=Object.values(outfit.figure.clothes).flatMap(wornStyles);
-        if(!layering && currentSet?.source===outfit.source && currentSet.members.length===pieces.length){
+        if(!layering && current && currentSet.members.length===pieces.length){
           pick(currentSet.members.find(id=>groupFor(id)===groupKey) || currentSet.members[0]);return;
         }
         try{
-          const result=wearCombination(data,get(),outfit,currentSet,activeId,layering);
+          const result=wearCurrentCombination(data,get(),outfit,currentSet,activeId,layering);
           onWear(result.figure,result.id);
         }catch(error){report(error.message);}
       },outfitShelf.childElementCount>=3));
@@ -652,10 +664,17 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       const slot=garment?.slot || activeSlot;
       const all=wornStyles(clothes[slot]);
       const group=garment?garmentShelf(garment):groupKey;
-      const target=all.includes(activeId) && groupFor(activeId)===group?activeId:all.findLast(id=>groupFor(id)===group);
-      const matching=garment && all.filter(id=>garmentTemplate(data,id)===garment);
+      let target=all.includes(activeId) && groupFor(activeId)===group?activeId:all.findLast(id=>groupFor(id)===group);
       // A leg material occupies the body silhouette and always replaces its predecessor.
       const append=layering && Boolean(garment) && slot!=='legwear';
+      if(garment?.legacyId){
+        try{
+          const result=wearLegacyPiece(get(),garment,target,append);
+          onWear(result.figure,result.id);
+        }catch(error){report(error.message);}
+        return;
+      }
+      const matching=garment && all.filter(id=>garmentTemplate(data,id)===garment && !previousStyle(get(),id));
       if(matching?.length){
         const id=matching.includes(activeId)?activeId:matching.at(-1);
         if(append){
@@ -665,6 +684,14 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
           }catch(error){show();report(error.message);}
         }else pick(id);
         return;
+      }
+      if(garment && all.includes(garment.id) && previousStyle(get(),garment.id)){
+        if(append){
+          const added=wearGarments(get(),{clothes:{[slot]:garment.id},edits:{},trims:[]},'item');
+          onWear(added.figure,added.id);
+          return;
+        }
+        target=garment.id;
       }
       let next=all.filter(id=>id!==target);
       if(garment){
@@ -687,7 +714,8 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       if(garment || worn.length){
         if(next.length)clothes[slot]=next.length===1?next[0]:next;
         else delete clothes[slot];
-        const current=get(),nextState=append?{...current,clothes}:fitSeparate(data,current,clothes,slot);
+        const current=garment?resetPreviousStyles(get(),[garment.id]):get();
+        const nextState=append?{...current,clothes}:fitSeparate(data,current,clothes,slot);
         set(withWornClothes({...nextState,combinations:outfitCombinations(data,current)},nextState.clothes));
       }
       pick(garment?.id || Object.values(clothes).flat().findLast(id=>groupFor(id)===group && fitsBody(garmentTemplate(data,id),body)),false);
@@ -698,7 +726,8 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     if(!worn.length)none.setAttribute('aria-pressed','true');
     const labels=accessoryTypes[groupKey];
     const choices=[['items',labels?'全部':'单品']];
-    const groupItems=[...uploadedGarments(get())].reverse().concat(legwearItems,basewearItems,data.clothes)
+    const {items}=legacyWardrobe(data,get(),getLegacyFigure?.());
+    const groupItems=items.concat([...uploadedGarments(get())].reverse(),legwearItems,basewearItems,data.clothes)
       .filter(c=>garmentShelf(c)===groupKey && fitsBody(c,body));
     if(labels){
       const types=new Set(groupItems.map(accessoryType));
@@ -708,21 +737,24 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     if(categorySets.length)choices.push(['sets','组合']);
     const shelfItems=wardrobeView!=='items'?[]:labels && accessoryFilter[groupKey]!=='items'
       ?groupItems.filter(c=>accessoryType(c)===accessoryFilter[groupKey]):groupItems;
-    if(groupKey==='coat')shelfItems.sort((a,b)=>Boolean(b.art)-Boolean(a.art) || (a.slot==='sleeve')-(b.slot==='sleeve'));
+    if(groupKey==='coat')shelfItems.sort((a,b)=>Boolean(b.art || b.legacyId)-Boolean(a.art || a.legacyId) || (a.slot==='sleeve')-(b.slot==='sleeve'));
     for(const garment of shelfItems){
-      const current=garmentTemplate(data,activeId)===garment,count=worn.filter(id=>garmentTemplate(data,id)===garment).length;
+      const matches=id=>garment.legacyId?matchesLegacyPiece(get(),garment,id)
+        :garmentTemplate(data,id)===garment && !previousStyle(get(),id);
+      const current=matches(activeId),count=worn.filter(matches).length;
       const choice=button(garment.name,()=>{
         choose(garment);
         if(garment.cut || garment.slot==='legwear')openAdjust();
       },current);
-      if(garment.art)markImport(choice);
+      if(garment.art || garment.legacyId)markImport(choice);
+      if(garment.legacyId)choice.dataset.legacyGarment=garment.legacyId;
       if(garment.cut)choice.classList.add('basewear-card');
       if(count){
         const mark=document.createElement('small');mark.className='worn-mark';mark.textContent=count>1?count+' 件':!current?'已叠穿':worn.length>1?'正在编辑':'当前穿着';choice.append(mark);
       }
-      choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
-      const fittedImage=fittedThumbnail(garment);
-      const key=fittedImage?garment.id+'-'+body:garment.id;
+      choice.dataset.garment=garment.legacyId?'legacy-'+garment.legacyId:garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
+      const fittedImage=garment.legacyId || fittedThumbnail(garment);
+      const key=fittedImage?choice.dataset.garment+'-'+body+'-'+Boolean(get().specialBody):garment.id;
       const measured=Boolean(garment.art || fittedImage || garment.bodyFamily==='original');
       const preceding=grid.childElementCount-(groupKey==='legwear'?0:1);
       if(!current && preceding>=(measured?1:4) && !previews.has(key)){
@@ -842,25 +874,35 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     }
   }
   function earLibrary(){
-    const head=parts().find(p=>p.key==='head');
-    const edit=get().edits[head.id] || {},skin=edit.color || head.color;
+    const active=parts().find(p=>p.key==='head');
+    const edit=get().edits[active.id] || {},skin=edit.color || active.color;
+    const options=headChoices?.(),head=options?.current || active;
     const face=figurePath(head,edit);
     const ears=document.createElement('div');
     ears.className='body-presets ear-choices';
     ears.setAttribute('role','group');ears.setAttribute('aria-label','选择耳朵');
+    if(options){
+      const choice=button('旧版脸型',options.restore,options.selected);
+      choice.dataset.legacyStyle='skin';
+      const preview=svg('svg',{viewBox:'64 14 340 192','aria-hidden':'true'});
+      if(options.old.ears)preview.append(earLayer(options.old,getLegacyFigure()?.ears,skin));
+      preview.append(svg('path',{d:figurePath(options.old,edit),fill:skin,'fill-rule':'evenodd'}));
+      choice.prepend(preview);markImport(choice);ears.append(choice);
+    }
     for(const [key,name] of Object.entries({none:'无耳',round:'圆耳',point:'尖耳',wing:'羽翼耳',longWing:'长翼耳'})){
       const choice=button(name,()=>{
+        if(options?.selected)return options.choose(key);
         if((get().ears || 'round')===key)return;
         set({...get(),ears:key});render(false);
         for(const item of ears.children)item.setAttribute('aria-pressed',String(item===choice));
-      },(get().ears || 'round')===key);
+      },!options?.selected && (get().ears || 'round')===key);
       choice.dataset.earStyle=key;
       const preview=svg('svg',{viewBox:'64 14 340 192','aria-hidden':'true'});
       preview.append(earLayer(head,key,skin),svg('path',{d:face,fill:skin,'fill-rule':'evenodd'}));
       choice.prepend(preview);ears.append(choice);
     }
     const hint=document.createElement('p');
-    hint.textContent='圆耳、尖耳和羽翼耳跟随肤色，长翼耳保留原色。';
+    hint.textContent=options?'选择耳型会改用新版脸型，点「旧版脸型」可还原。':'圆耳、尖耳和羽翼耳跟随肤色，长翼耳保留原色。';
     panel.append(ears,hint);
   }
   function bodyColors(){

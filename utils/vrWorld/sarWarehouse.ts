@@ -1,9 +1,9 @@
-import { speciesById, type FishingMarketState } from './fishingMarket';
+import { fishHatLabel, speciesById, type FishHats, type FishingMarketState } from './fishingMarket';
 import { getSARModuleById as getChip } from './sarGacha';
 import { getSARModuleById as getModule } from './sarModuleShop';
 import { HALLOWEEN_CANDIES } from './kanataHalloween';
 
-export type SARWarehouseItem = { id: string; title: string; kind: 'chip' | 'module' | 'catch' | 'souvenir' | 'coupon' | 'candy'; count: number; detail: string; status: string; speciesId?: string; halloweenHat?: boolean };
+export type SARWarehouseItem = FishHats & { id: string; title: string; kind: 'chip' | 'module' | 'catch' | 'souvenir' | 'coupon' | 'candy'; count: number; detail: string; status: string; speciesId?: string };
 /** Current ownership is authoritative; acquisition origin never grants duplicate ownership. */
 export const sarWarehouseItems = (state: FishingMarketState, actorId: string, now = Date.now()): SARWarehouseItem[] => {
     const items: SARWarehouseItem[] = [];
@@ -15,14 +15,19 @@ export const sarWarehouseItems = (state: FishingMarketState, actorId: string, no
         const module = getModule(id);
         if (module && count > 0) items.push({ id, title: module.title, kind: 'module', count, detail: module.description, status: '待装载' });
     }
-    for (const caught of state.inventory.filter(c => c.ownerId === actorId)) {
+    const listedIds = new Set<string>();
+    for (const listing of state.listings) {
+        if (listing.status === 'open' && listing.expiresAt > now && listing.catchId) listedIds.add(listing.catchId);
+    }
+    for (const caught of state.inventory) {
+        if (caught.ownerId !== actorId) continue;
         const species = speciesById(caught.speciesId);
         if (!species) continue;
         const toy = state.dinosaurGarden?.toys[caught.id];
-        const listed = state.listings.some(p => p.catchId === caught.id && p.status === 'open' && p.expiresAt > now);
-        items.push({ id: caught.id, title: toy?.name || species.name, kind: 'catch', count: 1, speciesId: caught.speciesId, halloweenHat: caught.halloweenHat,
+        const listed = listedIds.has(caught.id);
+        items.push({ id: caught.id, title: toy?.name || species.name, kind: 'catch', count: 1, speciesId: caught.speciesId, halloweenHat: caught.halloweenHat, christmasHat: caught.christmasHat,
             detail: `${species.blurb} ${caught.sizeCm} cm · ${'✦'.repeat(caught.quality)}`,
-            status: listed ? '挂板中' : caught.incubatingUntil ? caught.incubatingUntil > now ? '孵化中' : '等待揭晓' : caught.displayed ? '陈列中' : toy?.mapId ? '箱庭中' : species.category === 'fish' ? '鱼获' : '橡皮泥模型' });
+            status: listed ? '挂板中' : caught.incubatingUntil ? caught.incubatingUntil > now ? '孵化中' : '等待揭晓' : caught.displayed ? '陈列中' : toy?.mapId ? '箱庭中' : species.category === 'fish' ? fishHatLabel(caught) || '鱼获' : '橡皮泥模型' });
     }
     if(actorId==='user') {
         for (const candy of HALLOWEEN_CANDIES) { const count = state.kanataHalloween?.candies[candy.id] || 0; if (count) items.push({ id:candy.id,title:candy.name,kind:'candy',count,detail:candy.description,status:'万圣节糖果' }); }

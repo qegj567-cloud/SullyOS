@@ -10,7 +10,40 @@ import {homeMap,homeDisplayX} from '../apps/room3d/homeMap.js';
 import {exportRoomLayout,parseRoomLayout,applyRoomLayout} from '../apps/room3d/roomSharing.js';
 import {furnishingSpaceError} from '../apps/room3d/furnishingSpace.js';
 
-describe('optional Halloween annex',()=>{
+describe('seasonal annexes',()=>{
+ it.each(['halloween','christmas'])('restores the original entrance when resetting the %s annex',key=>{
+  const home=createStarterHome(catalog),annex=addActivityRoom(home,key,catalog);
+  const entrance=structuredClone(annex.boundaries.front);
+  expect(entrance.door).toMatchObject({kind:'walnut',width:2.2,at:0});
+  annex.boundaries.front={kind:'wall_high'};
+  const reset=applyRoomLayout(home,annex.id,defaultRoomLayout(home,annex,catalog),catalog);
+  expect(reset.rooms.find(r=>r.id===annex.id).boundaries.front).toEqual(entrance);
+  expect(validateHome(JSON.parse(JSON.stringify(reset)),catalog)).toEqual(reset);
+ });
+ it.each(['halloween','christmas'])('keeps both annexes independent when adding %s first',first=>{
+  const home=createStarterHome(catalog),before=structuredClone(home);
+  addActivityRoom(home,first,catalog);
+  addActivityRoom(home,first==='halloween'?'christmas':'halloween',catalog);
+  const restored=validateHome(JSON.parse(JSON.stringify(home)),catalog);
+  expect(restored.rooms).toHaveLength(8);
+  expect(restored.rooms.slice(0,6)).toEqual(before.rooms);
+  expect(phoneBudgetError(null,restored,catalog)).toBe('');
+  const christmas=addActivityRoom(restored,'christmas',catalog);
+  expect(restored.rooms).toHaveLength(8);
+  expect(restored.activeRoomId).toBe(christmas.id);
+  expect(christmas.fixedPalette).toBe('christmas');
+  const html=homeMap(restored);
+  expect(html.match(/🎄 活动别馆/g)).toHaveLength(1);
+  expect(html.match(/🎃 活动别馆/g)).toHaveLength(1);
+  expect(html).not.toContain('data-action="activity-room"');
+  const shared=parseRoomLayout(JSON.stringify(exportRoomLayout(christmas,catalog)),catalog);
+  const applied=applyRoomLayout(restored,christmas.id,shared,catalog);
+  expect(applied.rooms.find(r=>r.id===christmas.id)).toMatchObject({activityRoom:'christmas',fixedPalette:'christmas'});
+  const duplicate=structuredClone(restored);
+  duplicate.rooms.find(r=>r.activityRoom==='halloween').activityRoom='christmas';
+  expect(()=>validateHome(duplicate,catalog)).toThrow('活动别馆');
+  expect(phoneBudgetError(null,duplicate,catalog)).toContain('6');
+ });
  it('preserves all six rooms and centered map cells, fits phone limits and survives a save',()=>{
   const home=createStarterHome(catalog),before=structuredClone(home),positions=home.rooms.map(r=>homeDisplayX(home,r));
   home.activeRoomId=home.rooms[5].id;
@@ -24,7 +57,8 @@ describe('optional Halloween annex',()=>{
   expect(validateHome(JSON.parse(JSON.stringify(home)),catalog)).toEqual(home);
   const html=homeMap(home,annex.id);expect(html).toContain('🎃 活动别馆');expect(html).not.toContain('<small>7</small>');
   expect(html.match(/aria-current="location"/g)).toHaveLength(1);
-  expect(html).toContain('grid-column:1 / -1;grid-row:4;');
+  expect(html).toContain('grid-column:1 / span 3;grid-row:4;');
+  expect(html).toContain('grid-column:4 / span 3;grid-row:4;');
  });
  it('reuses the existing annex and does not grant an eighth ordinary room',()=>{
   const home=createStarterHome(catalog),annex=addActivityRoom(home,'halloween',catalog),before=structuredClone(home);

@@ -37,6 +37,7 @@ const earlierClothes={
 };
 
 // Shared catalog entries must remain unchanged for concurrent v19 actors.
+export {earlierClothes};
 export function previousParts({catalog,figures}){
   const parts={...catalog};
   for(const id of Object.keys(earlierHair))if(parts[id])parts[id]=earlierHair[id];

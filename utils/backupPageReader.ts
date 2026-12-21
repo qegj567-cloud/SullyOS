@@ -119,6 +119,9 @@ export async function forEachStorePage(db: IDBDatabase, table: string, visit: (r
     let read = 0;
     for (let index = 0; ; index++) {
         const page = await readStorePage(db, table, after, undefined, acceptKey);
+        // 正好封满一页时，要再开一次游标才能知道已到表尾。
+        // 探测结果不写进 ZIP；空表本身仍保留第一页，供覆盖恢复清空旧行。
+        if (index > 0 && page.done && !page.rows.length) return;
         read += page.rows.length;
         const label = guard?.label ?? table;
         if (after !== undefined && page.firstKey !== undefined && indexedDB.cmp(page.firstKey, after) <= 0) {

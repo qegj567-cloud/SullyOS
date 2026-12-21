@@ -19,7 +19,7 @@ export function paletteRole(name,assetId=''){
  if(/^(gaming-led|gaming-mint|gaming-arcade-cyan)$/.test(name))return 'light';
  return null;
 }
-export const hasFixedRoomPalette=room=>room.fixedPalette==='halloween'||room.activityRoom==='halloween'||room.defaultTemplate?.kind==='halloween';
+export const hasFixedRoomPalette=room=>[room.fixedPalette,room.activityRoom,room.defaultTemplate?.kind].some(kind=>kind==='halloween'||kind==='christmas');
 export function applyRoomPalette(room,key,catalog){
  const palette=ROOM_PALETTES[key];if(!palette)throw Error('找不到这套精装配色');
  if(hasFixedRoomPalette(room))return room;

@@ -17,6 +17,7 @@ export function wornStyles(value){
 }
 export function garmentTemplate(data,id,state){
   const source=id?.split('-copy-')[0];
+  if(state?.edits?.[id+':whole']?.previousStyle && Object.hasOwn(data.previousClothes || {},source))return data.previousClothes[source];
   return legwearItems.find(g=>g.id===source) || basewearItems.find(g=>g.id===source) || data.clothes.find(g=>g.id===source) || data.retiredClothes?.find(g=>g.id===source) || uploadedGarments(state || data.currentFigure?.()).find(g=>g.id===source);
 }
 export function garmentName(data,id){
@@ -142,7 +143,7 @@ export function garmentShelf(garment){
 function garmentParts(template,state,id){
   if(template.legacyPair){
     const host=id+':whole';
-    if(state.edits[host] || state.trims?.some(item=>item.host===host))return [template.legacyPair];
+    if(Object.keys(state.edits[host] || {}).some(key=>key!=='previousStyle') || state.trims?.some(item=>item.host===host))return [template.legacyPair];
   }
   return template.parts;
 }
@@ -249,7 +250,7 @@ export function wornCombinations(groups,clothes){
   for(const group of groups){
     if(!/^(?:cloth-\d+|set-[\w-]+)$/.test(group?.source) || !Array.isArray(group.members))continue;
     const members=group.members.filter(id=>available.delete(id));
-    if(members.length)result.push({source:group.source,members});
+    if(members.length)result.push({source:group.source,members,...(group.outfit===true && {outfit:true})});
   }
   return result;
 }
@@ -302,6 +303,7 @@ export function readFigure(value,{saved=false}={}){
       continue;
     }
     if(key.startsWith('cloth-') && key.endsWith(':whole')){
+      if(edit.previousStyle===true)clean.previousStyle=true;
       for(const name of Object.keys(cutFields))if(Number.isFinite(edit[name]))clean[name]=Math.max(0,Math.min(100,edit[name]));
     }
     if(edit.garmentArt && /^cloth-9\d{39}(?:-copy-\d+)?:whole$/.test(key))clean.garmentArt=readGarmentArt(edit.garmentArt);
@@ -437,8 +439,8 @@ export function figureParts(data,state){
           :foot.translate(left?213.5:253.45,373.4).scale(.91,.84).translate(left?-209:-257.95,-434.6);
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
-      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit);
-      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source:null);
+      else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit,state.edits[id+':whole']?.previousStyle);
+      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source);
       return part;
     });
   }));
@@ -464,7 +466,7 @@ function defaultAttachment(slot,key){
 }
 // Artwork is placed on 01. Map its attachment into the selected body before
 // applying the garment's own editable transform, including on copies and trims.
-function wardrobeFit(data,state,anchor,tail){
+function wardrobeFit(data,state,anchor,attachment){
   const foot=anchor.startsWith('foot'),lower=anchor==='lower';
   const key=foot?'leg'+anchor.slice(-1):lower?'torso':anchor;
   const source=data.bodies['01'].find(p=>p.key===key);
@@ -481,8 +483,14 @@ function wardrobeFit(data,state,anchor,tail){
     sy=(ankle(state.body)-Y)/(ankle('01')-y);
   }
   let m=figurePose(target,edit).translate((L+R)/2,Y).scale(sx,sy).translate(-(l+r)/2,-y);
+  // A pinned wreath follows the chest, but the hole and beads must stay round.
+  if(attachment?.keepRound){
+    const cx=(attachment.bounds[0]+attachment.bounds[2])/2;
+    m=m.translate(cx,0).scale(sy/sx,1).translate(-cx,0);
+  }
   // Follow the hip, keeping the authored tail silhouette on shorter torsos.
-  if(tail){
+  if(attachment?.tailShape){
+    const tail=attachment;
     const [x,y]=tail.rings[0][0],root=m.transformPoint(new DOMPoint(x,y));
     // The wide fish fin would dip below 02's feet at its 01 size.
     const size=tail.fitTailToTorso?sy:1;
@@ -515,10 +523,10 @@ const blushFits=new Map([
   // Keep the vertical fit while spanning the full distance between them.
   ['cloth-135',{scale:.65,dy:-4,width:.81875,dx:-.265}],
 ]);
-function headAttachFit(data,state,body,templateId,source,edit){
+function headAttachFit(data,state,body,templateId,source,edit,previousStyle){
   if(state.body==='original')return data.originalHeadFit?.();
   const headEdit=state.edits[state.body+':head'];
-  const current=!data.previousHair && !data.legacyLook;
+  const current=!previousStyle && (!!data.previousSlots || (!data.previousHair && !data.legacyLook));
   const drop=current && animalEarItems.has(templateId)?crownDrop:0;
   const blush=current && blushFits.get(templateId);
   const headphones=!edit.originalHeadwearFit && headphoneFits[templateId]?.[state.body];
@@ -1082,7 +1090,8 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
       }
       node.append(light,svg('path',{d,fill:'url(#'+id+')','fill-rule':'evenodd','pointer-events':'none'}));
     }
-    const neckShadow=!data.legacyLook && !part.slot && part.key==='neck' && studioBodies.includes(state.body);
+    const legacyHead=data.legacyLook && (!data.previousSlots || data.previousSlots.includes('skin'));
+    const neckShadow=!legacyHead && !part.slot && part.key==='neck' && studioBodies.includes(state.body);
     if(neckShadow || part.regions?.some(region=>region.raised || regionColor(part,region,edit))){
       const id='figure-regions-'+part.id,clip=svg('clipPath',{id});clip.append(svg('path',{d,'clip-rule':'evenodd'}));
       const regions=svg('g',{'clip-path':`url(#${id})`,'pointer-events':'none'});
@@ -1099,7 +1108,8 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
         }
         // A smooth sleeve outline can still have straight woven bands and sharp star buttons.
         const softTrace=part.softTrace && (!part.sleeve || region.smooth);
-        const regPath=region.edge?d:region.curveD?region.curveD:region.rings
+        const curve=state.body==='02' && region.curveD02 || region.curveD;
+        const regPath=region.edge?d:curve?curve:region.rings
           ?region.rings.map((pts,idx)=>softTrace && traceSpeck(pts)?'':
             ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace})).join('')
           :ringPath(flarePoints(part,edit,region.points),Boolean(region.smooth),{bends:region.bends});
@@ -1145,13 +1155,14 @@ export function headPose(data,state,category,uploaded=false){
   const head=data.bodies[state.body].find(p=>p.key==='head'),[l,t,r,b]=head.bounds;
   // Preserve the original registration box for hats and saved hair edits.
   const pose=figurePose(head,state.edits[state.body+':head']).translate(l,t).scale((r-l)/324,(b-t)/241).translate(-76,-88);
-  if(data.legacyLook)return pose;
+  const previous=!data.previousSlots || data.previousSlots.includes(category);
+  if(previous && data.legacyLook)return pose;
   // User artwork has its own mount in the original coordinate space.
-  const fit=!uploaded && !data.previousHair && hairFit(category);
+  const fit=!uploaded && !(previous && data.previousHair) && hairFit(category);
   if(fit)return pose.multiply(fit);
   if(category==='earhair')return pose.translate(238,0).scale(.94,1).translate(-238,0);
   if(['eyes','nose','mouth'].includes(category)){
-    if(data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
+    if(previous && data.previousFace)return pose.translate(238,category==='mouth'?203:201).scale(.933,.93).translate(-238,-201);
     // Raise the whole eye assembly two head units without changing its pivot or scale.
     if(category==='eyes')return pose.translate(238,199).scale(.933,.93).translate(-238,-201);
     const unit=241/(4*159.9);

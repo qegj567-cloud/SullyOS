@@ -15,6 +15,10 @@ if(fs.existsSync('art/chibi/original-wardrobe.json'))for(const entry of JSON.par
 if(fs.existsSync('art/chibi/animal-accessories.json'))for(const entry of JSON.parse(fs.readFileSync('art/chibi/animal-accessories.json','utf8')))items.push(entry);
 // Release metadata stays with the published assets; private reference art is external.
 if(fs.existsSync('art/chibi/halloween-wardrobe.json'))for(const entry of JSON.parse(fs.readFileSync('art/chibi/halloween-wardrobe.json','utf8'))){const bytes=fs.readFileSync(path.join(dest,entry.asset));items.push({...entry,revision:createHash('sha256').update(bytes).digest('hex').slice(0,12)});}
+for(const entry of JSON.parse(fs.readFileSync('apps/room3d/chibi/approvedWardrobe.json','utf8')).filter(g=>g.collection==='christmas')){
+ const bytes=fs.readFileSync(path.join(dest,entry.asset));
+ items.push({...entry,revision:createHash('sha256').update(bytes).digest('hex').slice(0,12)});
+}
 // New assets must explicitly choose a construction profile; never silently
 // inherit a guess from an ID prefix. The acceptance command checks slot/schema.
 const layering=JSON.parse(fs.readFileSync('apps/room3d/chibi/wardrobeLayering.json','utf8'));

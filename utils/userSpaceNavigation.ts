@@ -1,4 +1,5 @@
 import { openSpaceDB } from './db';
+import { flushLocalDocuments } from './localDocuments';
 import { listUserSpaces, SESSION_SPACE_ID, selectUserSpace, isUserSpaceDeleting } from './userSpaces';
 
 const PENDING_KEY = 'sully_space_notification_target_v1';
@@ -23,6 +24,7 @@ export async function routeCharacterNotification(charId: string): Promise<'curre
     const owner = await findCharacterSpace(charId);
     if (!owner) return 'missing';
     if (owner === SESSION_SPACE_ID) return 'current';
+    await flushLocalDocuments();
     // If session storage is unavailable, fail before switching rather than losing the destination.
     window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ spaceId: owner, charId }));
     window.sessionStorage.setItem('sully_space_switch_notice', owner);

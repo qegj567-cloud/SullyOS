@@ -37,6 +37,8 @@ import {
 } from './characterSafetySnapshots';
 import { associateDatabaseOpen, beginDatabaseOpen, recordDatabaseOpen } from './databaseOpenDiagnostics';
 import {migrateLegacyWhiteboxPresets} from './legacyWhiteboxPresets';
+import { storageKeys } from './storageKeyList';
+import { filterBackupMirror } from './localDocumentBackup';
 import {restoreDecorationMedia} from './decorationMediaBackup';
 import {exportBeautyPreferences,importBeautyPreferences} from './beautyPreferencesBackup';
 import {exportBeautyAuthorBackup,importBeautyAuthorBackup} from './beautyAuthorBackup';
@@ -85,6 +87,7 @@ import { validateUserLocationConfig } from './userLocationPrivacy';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
+import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
@@ -129,7 +132,8 @@ const STORE_SOCIAL_POSTS = 'social_posts';
 const STORE_COURSES = 'courses';
 const STORE_GAMES = 'games';
 const STORE_WORLDBOOKS = 'worldbooks'; 
-const STORE_NOVELS = 'novels'; 
+const STORE_NOVELS = 'novels';
+export type NovelUpdate = Partial<NovelBook> | ((book: NovelBook) => Partial<NovelBook>);
 const STORE_BANK_TX = 'bank_transactions';
 const STORE_BANK_DATA = 'bank_data';
 const STORE_XHS_STOCK = 'xhs_stock';
@@ -746,8 +750,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
               const toRemove: string[] = [];
               const spaceId = DB_NAME === 'AetherOS_Data' ? DEFAULT_SPACE_ID : DB_NAME.slice('AetherOS_Data__'.length);
               const storage = rawSpaceStorage ? createSpaceStorage(rawSpaceStorage, spaceId) : localStorage;
-              for (let i = 0; i < storage.length; i++) {
-                  const key = storage.key(i);
+              for (const key of storageKeys(storage)) {
                   if (key && key.startsWith('mp_lastMsgId_')) toRemove.push(key);
               }
               for (const key of toRemove) { storage.removeItem(key); hwmCleared++; }
@@ -3884,6 +3887,25 @@ export const DB = {
       });
   },
 
+  // 续写可能在编辑设定期间完成。始终从同一读写事务取最新书稿，只合并本次改动。
+  updateNovel: async (id: string, updates: NovelUpdate): Promise<NovelBook> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NOVELS, 'readwrite');
+      const store = tx.objectStore(STORE_NOVELS);
+      const request = store.get(id);
+      let updated: NovelBook | undefined;
+      request.onsuccess = () => {
+          const current: NovelBook | undefined = request.result;
+          if (!current) return;
+          const patch = typeof updates === 'function' ? updates(current) : updates;
+          updated = { ...current, ...patch, id, lastActiveAt: Date.now() };
+          store.put(updated);
+      };
+      await transactionDone(tx, 'updateNovel');
+      if (!updated) throw new Error('书稿已不存在');
+      return updated;
+  },
+
   saveNovel: async (novel: NovelBook): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_NOVELS, 'readwrite');
@@ -4656,6 +4678,10 @@ export const DB = {
   // 导入备份用：直接写回一条 vr_settings 原始记录（{id, ...}）。
   saveVRSettingRecord: async (record: any): Promise<void> => {
       if (!record || !record.id) return;
+      if (record.id === MARKET_RECORD_ID) {
+          await updateMarketRaw(() => record.raw);
+          return;
+      }
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SETTINGS, 'readwrite');
       tx.objectStore(STORE_VR_SETTINGS).put(record);
@@ -4913,6 +4939,8 @@ export const DB = {
       options: { includeBackendConnection?: boolean } = {},
   ): Promise<Partial<FullBackupData>> => {
       await migrateLegacyWhiteboxPresets(DB);
+      await (await import('./legacyDocumentMigration')).migrateLegacyAssetDocuments();
+      await (await import('./vrWorld/vrApi')).migrateLegacyVRApi();
       const db = await openDB();
       await ensureStoryTimelineRepair(db);
       
@@ -4997,6 +5025,7 @@ export const DB = {
       const mainState = bankData.find((d: any) => d.id === 'main_state');
       const dollhouseRecord = bankData.find((d: any) => d.id === 'dollhouse_state');
 
+      filterBackupMirror(assets.find(row => row.id === 'ls_mirror_v1'));
       return {
           characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets: assets.map(withoutPetObservation), galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
           bankState: mainState ? { ...mainState, id: undefined } : undefined,
@@ -5052,6 +5081,7 @@ export const DB = {
   importFullData: async (
       data: FullBackupData,
       options: {
+          onMarketRestored?: () => void;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -5504,6 +5534,7 @@ export const DB = {
       }, data.emojiCategories?.length || 0);
       await runSection('系统资源', data.assets !== undefined, async () => {
           await loaded(data.assets);
+          filterBackupMirror(data.assets?.find(row => row.id === 'ls_mirror_v1'));
           if (mediaOnly) {
               const history = data.assets?.find(a => a.id === HELP_HISTORY_KEY);
               if (history) await withStore(STORE_ASSETS, store => {
@@ -5685,7 +5716,11 @@ export const DB = {
       }, data.vrLetters?.length || 0);
       await runSection('彼方设置', data.vrSettings !== undefined, async () => {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
-              for (const rec of await loaded(data.vrSettings)) await DB.saveVRSettingRecord(rec);
+              for (const rec of await loaded(data.vrSettings)) {
+                  if (rec?.id === MARKET_RECORD_ID && mediaOnly) continue;
+                  await DB.saveVRSettingRecord(rec);
+                  if (rec?.id === MARKET_RECORD_ID) options.onMarketRestored?.();
+              }
           }
           data.vrSettings = undefined;
       }, data.vrSettings?.length || 0);

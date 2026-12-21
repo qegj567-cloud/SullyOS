@@ -6,6 +6,7 @@ import {portableCssImages} from '../../utils/cssImageAssets';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
+import { applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from '../../utils/legacyWhiteboxPresets';
 import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
@@ -14,8 +15,6 @@ import { CssCodeExpandModal } from './CssCodeEditor';
 
 // 聊天「白框」自定义 CSS 编辑器（Appearance 全局默认 与 单角色定制 共用）。
 // 选择器钩子覆盖顶栏、输入栏、整屏背景与普通消息布局；完整清单见下方 AI_PROMPT。
-
-const PRESET_STORE_KEY = 'sully_chrome_css_presets_v1';
 
 // 丢给别的 AI 的提示词（让它按想要的风格生成整段 CSS）。
 type Preset = { name: string; code: string; swatch?: string };
@@ -205,21 +204,6 @@ const PRESETS: Preset[] = [
     },
 ];
 
-// 自定义预设存 IndexedDB（STORE_ASSETS，随 app 备份/导出一起走）；旧 localStorage 自动一次性迁移过来。
-const PRESET_ASSET_KEY = 'chrome_css_presets';
-
-const loadCustom = async (): Promise<Preset[]> => {
-    try { const fromDb = await DB.getAssetRaw(PRESET_ASSET_KEY); if (Array.isArray(fromDb)) return fromDb; } catch { /* ignore */ }
-    // 迁移旧 localStorage → IndexedDB
-    try {
-        const raw = localStorage.getItem(PRESET_STORE_KEY);
-        const arr = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(arr) && arr.length) { await DB.saveAssetRaw(PRESET_ASSET_KEY, arr); localStorage.removeItem(PRESET_STORE_KEY); return arr; }
-    } catch { /* ignore */ }
-    return [];
-};
-const persistCustom = async (list: Preset[]) => { try { await DB.saveAssetRaw(PRESET_ASSET_KEY, list); } catch { /* ignore */ } };
-
 // 导出码：SULLYCSS1: + base64(utf8(JSON))，方便整段复制分享/换机带走。
 const encodePresets = (list: Preset[]): string => 'SULLYCSS1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list))));
 const decodePresets = (code: string): Preset[] => {
@@ -272,11 +256,25 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
 
     useEffect(() => {
         let alive = true;
-        loadCustom().then((list) => { if (alive) setCustom(list); });
+        migrateLegacyWhiteboxPresets(DB).then((list) => { if (alive) setCustom(list); })
+            .catch(() => { if (alive) addToast('白框收藏读取失败，原数据已保留', 'error'); });
         return () => { alive = false; };
     }, []);
 
-    const commitCustom = (next: Preset[]) => { setCustom(next); persistCustom(next); };
+    const saving = useRef(false);
+    const commitCustom = async (next: Preset[]) => {
+        if (saving.current) throw Error('正在保存白框收藏，请稍后再试');
+        saving.current = true;
+        try {
+            const latest = await migrateLegacyWhiteboxPresets(DB);
+            if (JSON.stringify(latest) !== JSON.stringify(custom)) {
+                setCustom(latest);
+                throw Error('白框收藏已变化，已刷新列表，请重试');
+            }
+            await DB.saveAssetRaw(WHITEBOX_PRESETS, next);
+            setCustom(next);
+        } finally { saving.current = false; }
+    };
 
     const handleCopyPrompt = async () => {
         if (await copyText(AI_PROMPT)) { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
@@ -290,7 +288,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
         const text = inlineInput.text.trim();
         setInlineInput(null);
         if (!text) return;
-        if (inlineInput.kind === 'save') commitCustom([...custom.filter((p) => p.name !== text), { name: text, code: value }]);
+        if (inlineInput.kind === 'save') {
+            void commitCustom(applyWhiteboxPresets(custom, [{ name: text, code: value }]))
+                .catch(error => addToast(error?.message || '白框收藏保存失败', 'error'));
+        }
         else importPresetCode(text);
     };
     const handleDeletePreset = (preset: Preset) => setPendingDeletePreset(preset);
@@ -337,11 +338,9 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
         let incoming: Preset[] = [];
         try { incoming = decodePresets(code); } catch { addToast('导出码无法识别，请确认完整粘贴。', 'error'); return; }
         if (!incoming.length) { addToast('没解析到有效预设。', 'error'); return; }
-        // 同名覆盖，其余追加
-        const map = new Map(custom.map((p) => [p.name, p] as const));
-        incoming.forEach((p) => map.set(p.name, p));
-        commitCustom(Array.from(map.values()));
-        addToast(`已导入 ${incoming.length} 套预设。`, 'success');
+        void commitCustom(applyWhiteboxPresets(custom, incoming))
+            .then(() => addToast(`已导入 ${incoming.length} 套预设。`, 'success'))
+            .catch(error => addToast(error?.message || '白框收藏导入失败', 'error'));
     };
 
     const cardCls = 'group relative h-14 w-[78px] shrink-0 overflow-hidden rounded-xl border border-black/5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-95';
@@ -358,7 +357,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     danger
                     onClose={() => setPendingDeletePreset(null)}
                     onConfirm={async () => {
-                        commitCustom(custom.filter((p) => p.name !== pendingDeletePreset.name));
+                        await commitCustom(custom.filter((p) => p !== pendingDeletePreset));
                     }}
                 >
                     <p>删除后无法从「我的预设」恢复。</p>
@@ -434,8 +433,8 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {custom.map((p) => (
-                        <div key={p.name} className={cardCls}>
+                    {custom.map((p, index) => (
+                        <div key={index + ':' + p.name} className={cardCls}>
                             <button onClick={() => applyPreset(p.name, p.code)} title={p.name} className="absolute inset-0">
                                 <span className="absolute inset-0" style={{ background: extractSwatch(p.code) }} />
                                 <span className={cardLabelCls} style={{ background: 'linear-gradient(to top, rgba(0,0,0,.5), transparent)' }}>{p.name}</span>

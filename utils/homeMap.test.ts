@@ -18,7 +18,8 @@ it('offers the optional annex before creation and switches to the existing room 
  const before=JSON.stringify(home),html=homeMap(home);
  expect(html).toContain('data-action="activity-room" data-value="halloween"');expect(JSON.stringify(home)).toBe(before);
  const existing=homeMap({...home,rooms:[...home.rooms,{id:'annex',name:'万圣节魔法小屋',x:2,z:0,level:0,wall:'#663977',activityRoom:'halloween' as const}]});
- expect(existing).not.toContain('data-action="activity-room"');expect(existing).toContain('data-action="room" data-id="annex"');
+ expect(existing).not.toContain('data-action="activity-room" data-value="halloween"');
+ expect(existing).toContain('data-action="activity-room" data-value="christmas"');expect(existing).toContain('data-action="room" data-id="annex"');
  expect(existing.match(/🎃 活动别馆/g)).toHaveLength(1);
 });
 

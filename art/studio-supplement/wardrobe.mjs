@@ -5,11 +5,15 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 import {rings,sampleRings} from '../../public/like520/vector-studio/curves.js';
 import {drawnProfile} from '../../public/like520/vector-studio/drawnEdge.js';
+import {christmasCoats} from './christmas-coats.mjs';
+import {christmasPins} from './christmas-pins.mjs';
+import {christmasThree} from './christmas-three.mjs';
+import {christmasFour} from './christmas-four.mjs';
 
 const white='#ffffff', milk='#f4f4f4', pink='#feeff7', rose='#bc739a', blush='#efdce6';
 const paper='#fff0cf';
 const mapPath=(d,map)=>d.replace(/(-?[\d.]+),(-?[\d.]+)/g,(_,x,y)=>map(+x,+y).join(','));
-const local=(d,right)=>mapPath(d,(x,y)=>[+(233.475+(right?-1:1)*(x-1012)/4).toFixed(3),(y-408)/4]);
+const local=(d,right,top)=>mapPath(d,(x,y)=>[+(233.475+(right?-1:1)*(x-1012)/4).toFixed(3),top===408?(y-top)/4:+((y-top)/4).toFixed(4)]);
 const both=d=>d+mapPath(d,(x,y)=>[2024-x,y]);
 const detail=(key,name,defaultColor,d,options)=>({key,name,defaultColor,d,...options});
 const light={preserveLight:true};
@@ -17,8 +21,8 @@ const circle=(x,y,r)=>`M${x-r},${y}C${x-r},${y-r*1.33} ${x+r},${y-r*1.33} ${x+r}
 const mirror=([x,y])=>[+(466.95-x).toFixed(3),y];
 // The handles stay sparse. Cubics render the original edge, while the local
 // profiles let the point editor reshape the very same folds and scallops.
-function contour(path,right){
-  const d=local(path,false);
+function contour(path,right,top){
+  const d=local(path,false,top);
   const spans=rings(d.replaceAll('|',''))[0];
   const edges=d.includes('|')?d.split('|').map(segment=>spans.splice(0,segment.match(/[CLQ]/g).length)):spans.map(s=>[s]);
   if(d.includes('|') && spans.length)throw Error('Close the last edge: '+path);
@@ -45,18 +49,26 @@ function contour(path,right){
 }
 
 export const items=[];
-function garment(id,name,slot,color,path,zones=[],options={}){
-  const {pair,shelf,sleepCap,headAttach,rightPanel,trouserLeg,...props}=options;
+function garment(id,name,slot,color,path,zones=[],options={},top=408){
+  const {pair,shelf,sleepCap,headAttach,rightPanel,trouserLeg,backPanel,...props}=options;
   const parts=(pair?['left','right']:['whole']).map(key=>{
     const right=key==='right';
     const panel=right && rightPanel;
-    const regions=(panel?.zones || zones).map(({d,...region})=>({...region,curveD:local(d,right)}));
-    return {key,name:(pair?(right?'右':'左'):'')+name,color,...contour(panel?.path || path,right),
+    const regions=(panel?.zones || zones).map(({d,...region})=>({
+      ...region,curveD:local(d,right,top),
+      ...(top===128 && ['buttons','studs'].includes(region.key)?{curveD02:local(shortTorsoButtons(d),right,top)}:{}),
+    }));
+    return {key,name:(pair?(right?'右':'左'):'')+name,color,...contour(panel?.path || path,right,top),
       ...(trouserLeg?{trouserLeg:right?'legR':'legL'}:{}),
       ...(slot==='sock'?{sockLeg:right?'legR':'legL'}:{}),
       ...(headAttach?{headAttach,anchor:'head'}:{fitAsUnit:true}),...props,...(regions.length?{regions}:{})};
   });
-  items.push({id:'cloth-'+id,name,slot,...(shelf?{shelf}:{}),...(sleepCap?{sleepCap}:{}),...(!headAttach?{bodyFamily:'studio'}:{}),parts});
+  // The lining moves with its coat, behind the body and the legs, even when worn alone.
+  if(backPanel)parts.push({key:'lining',name:name+'后摆',color:backPanel.color,
+    ...contour(backPanel.path,false,top),fitAsUnit:true,anchor:'torso',plane:'back',defaultLayer:20});
+  const item={id:'cloth-'+id,name,slot,...(shelf?{shelf}:{}),...(sleepCap?{sleepCap}:{}),...(!headAttach?{bodyFamily:'studio'}:{}),parts};
+  items.push(item);
+  return item;
 }
 const outer={shelf:'outer',defaultLayer:100},pair={pair:true},head={headAttach:true};
 const shadow=d=>detail('shadow','褶影',milk,d);
@@ -189,12 +201,58 @@ export const looks=[
   ].map(([name,id,shelf,clothes])=>({name,source:'set-'+id,shelf,clothes})),
 ];
 
+// The square drawing template has the same registration as 01 with 280 px trimmed off the top.
+// Use true quarter-circle controls for buttons, bells and beads.
+function round(x,y,r){
+  const a=+(r*.55228475).toFixed(3);
+  return `M${x-r},${y}C${x-r},${y-a} ${x-a},${y-r} ${x},${y-r}C${x+a},${y-r} ${x+r},${y-a} ${x+r},${y}C${x+r},${y+a} ${x+a},${y+r} ${x},${y+r}C${x-a},${y+r} ${x-r},${y+a} ${x-r},${y}Z`;
+}
+// On 02 the torso shrinks vertically. Narrow each round button around its
+// own centre so the row follows the cloth without squashing the circles.
+const studioDir=new URL('../../public/like520/vector-studio/',import.meta.url);
+const shapesFile=new URL('figureShapes.json',studioDir);
+const shapes=JSON.parse(readFileSync(shapesFile,'utf8'));
+function torsoAspect(body){
+  const [l,t,r,b]=shapes.bodies[body].find(part=>part.key==='torso').bounds;
+  return (b-t)/(r-l);
+}
+function shortTorsoButtons(d){
+  const scale=torsoAspect('02')/torsoAspect('01');
+  return d.replace(/M[^Z]+Z/g,path=>{
+    const xs=[...path.matchAll(/(-?[\d.]+),/g)].map(m=>Number(m[1]));
+    const center=(Math.min(...xs)+Math.max(...xs))/2;
+    return mapPath(path,(x,y)=>[center+(x-center)*scale,y]);
+  });
+}
+const winter={
+  garment:(id,name,slot,color,path,zones,options)=>garment(id,name,slot,color,path,zones,options,128),
+  circle:round,detail,both,pair,head,outer,light,set,
+};
+christmasPins(winter);
+const holidayLooks=[...christmasCoats(winter),...christmasThree(winter),...christmasFour(winter)];
+const sets=holidayLooks.filter(look=>look.collection),combos=holidayLooks.filter(look=>!look.collection);
+// Preserve which pieces form a smaller set inside the complete look. A second
+// click selects that set, and changing outerwear also swaps the matching pin.
+for(const look of sets){
+  const available=new Set(Object.values(look.clothes).flat()),groups=[];
+  for(const combo of combos){
+    const members=Object.values(combo.clothes).flat();
+    if(!members.every(id=>available.has(id)))continue;
+    groups.push({source:combo.source,members,outfit:true});
+    for(const id of members)available.delete(id);
+  }
+  for(const group of look.combinations || []){
+    const members=group.members.filter(id=>available.has(id));
+    if(members.length)groups.push({...group,members});
+  }
+  look.combinations=groups;
+}
+looks.unshift(...sets,...combos);
+
 if(process.argv.includes('--write')){
-  const dir=new URL('../../public/like520/vector-studio/',import.meta.url);
-  const file=new URL('figureShapes.json',dir),wardrobe=new URL('wardrobeLooks.json',dir);
-  const data=JSON.parse(readFileSync(file,'utf8'));
-  data.clothes=data.clothes.filter(g=>!items.some(item=>item.id===g.id)).concat(items);
-  writeFileSync(file,JSON.stringify(data));
+  const wardrobe=new URL('wardrobeLooks.json',studioDir);
+  shapes.clothes=shapes.clothes.filter(g=>!items.some(item=>item.id===g.id)).concat(items);
+  writeFileSync(shapesFile,JSON.stringify(shapes));
   const previous=readFileSync(wardrobe,'utf8').replaceAll('\r\n','\n');
   const rows=looks.map(look=>'  '+JSON.stringify(look)+',\n').join('');
   // Leave other illustrators' multi-line presets and their ordering untouched.

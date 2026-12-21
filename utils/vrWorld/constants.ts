@@ -25,6 +25,12 @@ export interface VRRoomDef {
     hiddenFromGrid?: boolean;
 }
 
+// The studio and the live rooms use the same artwork and package gates.
+export const VR_ROOM_ART = {
+    library: 'img/BOOK.png', music: 'img/MUSIC.png', guestbook: 'img/PLAY.jpg',
+    postoffice: 'img/post.png', gym: 'img/ALL.png', theater: 'img/SHOW.png',
+} satisfies Partial<Record<VRRoomId, string>>;
+
 export const VR_ROOMS: VRRoomDef[] = [
     {
         id: 'library',

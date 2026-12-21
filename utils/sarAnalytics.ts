@@ -1,5 +1,28 @@
 import { trackEvent } from './analytics';
 
+/** Only the action and fixed outcome. Never accept a speaker, reply, name or error message. */
+export function trackChristmasFeature(action: unknown): void {
+    switch (action) {
+        case 'story': trackEvent('体验彼方圣诞节', { 功能: '节前对话' }); break;
+        case 'story-complete': trackEvent('体验彼方圣诞节', { 功能: '收录节前回忆' }); break;
+        case 'dialogue': trackEvent('体验彼方圣诞节', { 功能: '节日对话' }); break;
+        case 'replay': trackEvent('体验彼方圣诞节', { 功能: '回看对话' }); break;
+        case 'collection': trackEvent('体验彼方圣诞节', { 功能: '圣诞节收藏' }); break;
+        case 'gift': trackEvent('体验彼方圣诞节', { 功能: '收到节日赠礼' }); break;
+        case 'failed': trackEvent('体验彼方圣诞节', { 功能: '收录失败', 原因: '本机存档' }); break;
+        case 'change': trackEvent('体验彼方圣诞节', { 功能: '更换装扮' }); break;
+        case 'remove': trackEvent('体验彼方圣诞节', { 功能: '去除装扮' }); break;
+        case 'outfit-failed': trackEvent('体验彼方圣诞节', { 功能: '换装失败', 原因: '本机存档' }); break;
+        case 'photo-open': trackEvent('体验彼方圣诞节', { 功能: '打开合照编辑器' }); break;
+        case 'photo-save': trackEvent('体验彼方圣诞节', { 功能: '收录合照' }); break;
+        case 'photo-failed': trackEvent('体验彼方圣诞节', { 功能: '合照收录失败', 原因: '本机存档' }); break;
+        case 'photo-view': trackEvent('体验彼方圣诞节', { 功能: '查看图鉴合照' }); break;
+        case 'photo-export': trackEvent('体验彼方圣诞节', { 功能: '导出合照' }); break;
+        case 'photo-cancel': trackEvent('体验彼方圣诞节', { 功能: '取消分享合照' }); break;
+        case 'photo-export-failed': trackEvent('体验彼方圣诞节', { 功能: '合照导出失败', 原因: '文件导出' }); break;
+    }
+}
+
 // 分发处重写固定字面量。新增入口不会自动上传，角色、剧情、物品名称不进统计。
 export function trackSARFeature(feature: string): void {
     let label: string;

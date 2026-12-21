@@ -1,6 +1,7 @@
 import type { CharacterProfile, RealtimeConfig } from '../types';
 import type { McpFireServer } from './mcpFireCore';
 import { DB, openSpaceDB } from './db';
+import { prepareSpaceSelections } from './localDocuments';
 import { createSpaceStorage, listUserSpaces, rawSpaceStorage, SESSION_SPACE_ID, isUserSpaceDeleting } from './userSpaces';
 
 async function spaceCharacters(id: string): Promise<CharacterProfile[]> {
@@ -20,6 +21,7 @@ export async function allSpaceCharacters(): Promise<CharacterProfile[]> {
 /** The worker has one global tool_config: merge audiences, never overwrite it with one space. */
 export async function collectSpaceToolSettings(realtime: RealtimeConfig | undefined, servers: McpFireServer[]) {
     if (listUserSpaces().length === 1 || !rawSpaceStorage) return { realtime, servers };
+    await prepareSpaceSelections(listUserSpaces().map(space => space.id));
     const audiences = new Map(servers.map(server => [server.id, new Set<string>()]));
     const weatherCities: Record<string, string> = {};
     for (const space of listUserSpaces()) {

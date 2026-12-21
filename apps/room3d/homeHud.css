@@ -12,3 +12,6 @@
 .home3d.h3-playing .h3-top>.h3-pill[data-action=edit]{display:none}
 
 .h3-control-status{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:12px;max-width:calc(100% - 24px);padding:9px 14px;border:1px solid #dec69b;border-radius:22px;background:#fff9e9;color:#805a32;box-shadow:0 3px 12px #60451e18;font-size:13px;pointer-events:auto;white-space:nowrap}.h3-control-status button{border:0;border-left:1px solid #dec69b;background:transparent;color:inherit;padding:3px 0 3px 12px;font:inherit;font-weight:600;cursor:pointer}
+.home3d .h3-home-map>div button small,.home3d .h3-home-map>div button strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home3d.h3-playing .h3-home-map>div button[data-annex] small{font-size:9px}
+.home3d.h3-playing .h3-home-map>div button[data-annex] strong{font-size:10px}

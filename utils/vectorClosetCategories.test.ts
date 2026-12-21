@@ -64,6 +64,34 @@ it('本地衣柜支持个人分类与名称搜索，分类删除仅解除归属�
   expect((await loadClosetIndex(a)).rows).toHaveLength(2);
 });
 
+it('桌宠单件收藏按造型室衣架显示和搜索，保留原始挂载部位及自制款贴图',async()=>{
+  const {pinClosetSpace,mergeCloset,loadClosetIndex,filterClosetRows,readClosetEntry}=await load('personalCloset');
+  const a=space();
+  pinClosetSpace(a);
+  const upload='cloth-9'+'2'.repeat(39)+'-copy-2',texture='data:image/png;base64,eA==';
+  const item=(name:string,figure:ReturnType<typeof saved>)=>({
+    id:crypto.randomUUID(),record:{version:1,kind:'item',name,figure},
+  });
+  const entries=[
+    item('披肩',saved('coat','cloth-351-copy-2')),
+    item('长风衣',saved('coat','cloth-320')),
+    item('风衣袖',saved('sleeve','cloth-321')),
+    item('金扣袖',saved('sleeve','cloth-353')),
+    item('旧裙',saved('coat','cloth-142')),
+    item('私藏',{...saved('coat',upload),edits:{[upload+':whole']:{texture,garmentArt:{
+      name:'私藏',group:'outer',body:'01',bounds:[10,10,40,40],mount:[1,0,0,1,0,0],
+    }}}}),
+  ];
+  await mergeCloset(entries);
+  const {rows}=await loadClosetIndex(a);
+  const matches=(query:string)=>filterClosetRows(rows,{query,kind:'item'});
+  expect(matches('外套').map((row:{name:string})=>row.name).sort()).toEqual(['披肩','长风衣','风衣袖','私藏'].sort());
+  expect(matches('上装')).toMatchObject([{name:'金扣袖',slots:['sleeve'],shelfLabel:'上装'}]);
+  expect(matches('下装')).toMatchObject([{name:'旧裙',slots:['coat'],shelfLabel:'下装'}]);
+  expect(JSON.stringify(rows)).not.toContain(texture);
+  expect((await readClosetEntry(matches('私藏')[0],a)).figure).toEqual(entries.at(-1)!.record.figure);
+});
+
 it('造型包合入分类和空分类，重复导入保留本机归属，旧包中省略分类也可导入',async()=>{
   const {pinClosetSpace,saveClosetOutfit,loadClosetIndex,updateClosetCategories}=await load('personalCloset');
   const {makeBundle,openWork}=await load('studioBundle');

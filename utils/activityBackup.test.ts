@@ -10,6 +10,7 @@ import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip, writeBlobsToZip } from './backupBlobs';
 import { deleteBlobRef, getBlobForRef, putImageBlob, restoreBlobRef } from './blobRef';
 import { assignHalloweenCostume, finishHalloweenDialogue, giveHalloweenCandy } from './vrWorld/kanataHalloween';
+import { assignChristmasCostume, finishChristmasDialogue } from './vrWorld/kanataChristmas';
 import { addCatchToState, createFishingMarketState, readFishingMarketState, rollFishingCatch, saveFishingMarketState } from './vrWorld/fishingMarket';
 import { ensureDinosaurGarden } from './vrWorld/dinosaurGarden';
 import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
@@ -163,15 +164,26 @@ describe('October release: Settings backup categories', () => {
         expect(await (await getBlobForRef(token))!.text()).toBe('test-photo');
     });
 
-    it.each(['text_only','full'])('%s ZIP retains Halloween candy, costume removal, dialogue receipts, fish hats and the dinosaur garden', async mode => {
+    it.each(['text_only','full'])('%s ZIP retains both holidays, dialogue receipts, costumes, candy, fish hats and the dinosaur garden', async mode => {
         const at=new Date(2026,9,29,12).getTime(),user={id:'user',name:'我',kind:'user' as const};
         let state=assignHalloweenCostume(createFishingMarketState(5),'char','initial',at,()=>0);
         state=assignHalloweenCostume(state,'char','remove',at);
         state=giveHalloweenCandy(state,at,()=>0).state;
         state=finishHalloweenDialogue(finishHalloweenDialogue(state,'aiven','我',false,at),'caian','我',false,at,()=>0);
         state=addCatchToState(state,rollFishingCatch(user,{kind:'clear',label:'晴',detail:'',source:'simulated'},()=>0,at));
-        state=ensureDinosaurGarden(state,user,at);
-        saveFishingMarketState(state);
+        const christmas = new Date(2026, 11, 25, 12).getTime();
+        state = finishChristmasDialogue(state, 'aiven', '我', +new Date(2026, 11, 21));
+        state = finishChristmasDialogue(state, 'caian', '我', +new Date(2026, 11, 24, 12));
+        for (const speciesId of ['pine-puffer', 'stardust-seahorse', 'winterberry', 'frost-jelly', 'aurora-sail']) {
+            const sample = rollFishingCatch(user, { kind: 'snow', label: '降雪', detail: '', source: 'simulated' }, () => 0, christmas);
+            state = addCatchToState(state, { ...sample, speciesId });
+        }
+        state = assignChristmasCostume(state, 'char', 'initial', christmas, () => 0);
+        state = assignChristmasCostume(state, 'char', 'remove', christmas);
+        state = finishChristmasDialogue(finishChristmasDialogue(state, 'caian', '我', christmas), 'aiven', '我', christmas);
+        state = assignChristmasCostume(state, 'sar-npc-caian', 'initial', christmas, () => .99);
+        state=ensureDinosaurGarden(state,user,christmas);
+        await saveFishingMarketState(state);
         const expected=readFishingMarketState();
         const restored=await archive({collaborationBackupMode:mode,sarLocalState:collectSARLocalBackup()});
         localStorage.clear(); restoreSARLocalBackup(restored.sarLocalState as any,{replaceMissing:true});
@@ -179,9 +191,18 @@ describe('October release: Settings backup categories', () => {
         expect(actual).toEqual(expected);
         expect(actual.kanataHalloween).toMatchObject({costumes:{char:null},completed:['aiven','caian'],candies:{'pumpkin-caramel':2}});
         expect(actual.inventory.some(c=>c.halloweenHat)).toBe(true);
+        expect(actual.inventory.filter(c=>c.christmasHat)).toHaveLength(5);
         expect(Object.values(actual.dinosaurGarden!.toys).some(t=>t.speciesId==='halloween-dinosaur'&&t.paint.body==='#42364f')).toBe(true);
         expect(sarCollectionEntries(actual,'user')).toEqual(sarCollectionEntries(expected,'user'));
         expect(finishHalloweenDialogue(actual,'aiven','我',false,at)).toBe(actual);
+        expect(actual.kanataChristmas).toMatchObject({
+            prelude: ['aiven'], eve: ['caian'], completed: ['caian', 'aiven'], costumes: { char: null, 'sar-npc-caian': 'santa-tree' },
+            collectedCostumes: ['santa-hat', 'santa-tree'],
+        });
+        expect(assignChristmasCostume(actual, 'char', 'initial', christmas)).toBe(actual);
+        expect(actual.inventory.map(item => item.speciesId)).toEqual(expect.arrayContaining(['pine-puffer', 'stardust-seahorse', 'winterberry', 'frost-jelly', 'aurora-sail']));
+        expect(Object.values(actual.dinosaurGarden!.toys).filter(t => t.speciesId === 'christmas-dinosaur')).toHaveLength(1);
+        expect(finishChristmasDialogue(actual, 'aiven', '我', christmas)).toBe(actual);
         restoreSARLocalBackup(undefined,{replaceMissing:false}); expect(readFishingMarketState()).toEqual(actual);
     });
 
