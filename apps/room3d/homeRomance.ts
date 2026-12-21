@@ -1,4 +1,5 @@
 import catalog from './chibi/selectedMotionCatalog.json';
+import {isChristmasMotion} from './chibi/christmasMotions';
 import photoPairs from './chibi/photoPairCatalog.json';
 import type {Home3DState} from './types';
 
@@ -21,7 +22,7 @@ export function hasRomanticPair(home:RomanceState,a:string,b?:string){
  if(a==='user'||b==='user')return !home.userRomanceDisabledIds?.includes(a==='user'?b:a);
  return Array.isArray(home.romanticPairs)&&home.romanticPairs.some(p=>Array.isArray(p)&&p.length===2&&(p[0]===a&&p[1]===b||p[1]===a&&p[0]===b));
 }
-export function homeSocialActionAllowed(home:RomanceState,action:string,a:string,b?:string){return !!catalog.find(m=>m.id===action)&&(!isRomanticMotion(action)||hasRomanticPair(home,a,b));}
+export function homeSocialActionAllowed(home:RomanceState,action:string,a:string,b?:string){return isChristmasMotion(action)||catalog.some(m=>m.id===action)&&(!isRomanticMotion(action)||hasRomanticPair(home,a,b));}
 export function homePhotoActionAllowed(home:RomanceState,action:string,a:string,b?:string){return photoPairs.some(m=>m.id===action)?(!isRomanticMotion(action)||hasRomanticPair(home,a,b)):homeSocialActionAllowed(home,action,a,b);}
 export function updateRomanticPair(home:Pick<Home3DState,'romanticPairs'>,a:string,b:string,enabled:boolean){
  const pairs=normalizeRomanticPairs(home.romanticPairs).filter(p=>!(p.includes(a)&&p.includes(b)));

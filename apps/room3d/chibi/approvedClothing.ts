@@ -7,7 +7,7 @@ import {fitForGarment,deformGarment,garmentTransform,manualCoverage,type Wardrob
 import {resolveWardrobeColors,cleanWardrobeColors,createGarmentColorController,type WardrobeColors} from './wardrobeColors';
 import {layeringForGarment,usesPosedInnerFit} from './wardrobeLayering';
 import type {LayeringReport} from './garmentLayering';
-import {bodyHeightY,bodyBaseY,bodyHeightSlope} from './bodyHeight';
+import {bodyHeightY,bodyBaseY,bodyHeightSlope,crownOffset} from './bodyHeight';
 import {fitSockSurface} from './fitSockSurface';
 import {halloweenCoverage} from './halloweenCoverage';
 import {splitHalloweenShoeSeam} from './halloweenShoeSkin';
@@ -19,7 +19,11 @@ export async function prepareApprovedWardrobe(rig:Rig,value:ApprovedWardrobe,fit
  const checkpoint=async()=>{if(signal?.aborted)throw new DOMException('换装已取消','AbortError');if(signal)await new Promise<void>(resolve=>setTimeout(resolve,0));if(signal?.aborted)throw new DOMException('换装已取消','AbortError');};
  await checkpoint();
  const wardrobe=cleanApprovedWardrobe(value),defs=Object.values(wardrobe).map(id=>approvedGarments.find(g=>g.id===id)!),loaded=await Promise.all(defs.map(d=>load(`${d.asset}?v=${d.revision??'1'}`)));
- const fitById=new Map(defs.map(d=>[d.id,fitForGarment(d.id,fits[d.id],wardrobe.bottom??wardrobe.onepiece)]));
+ const fitById=new Map(defs.map(d=>{
+  const fit=fitForGarment(d.id,fits[d.id],wardrobe.bottom??wardrobe.onepiece);
+  if(d.collection==='christmas'&&d.slot==='headwear')fit.offsetY+=crownOffset(rig.bodyHeight);
+  return [d.id,fit] as const;
+ }));
  const meshes:T.SkinnedMesh[]=[],resources:Array<{dispose():void}>=[],original=rig.baseGeometry;
  const colorControllers:Array<{id:string;update:(colors?:Record<string,string>)=>void}>=[];
  const targetIds=new Map(rig.skeleton.bones.map((b,i)=>[b.name,i]));

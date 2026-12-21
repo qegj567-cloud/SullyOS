@@ -9,6 +9,7 @@
  * 新加存密钥的地方，在下面三张表里登记一行，backupSecrets.test.ts 的覆盖测试会提醒。
  */
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
+import { storageKeys } from './storageKeyList';
 
 /**
  * 字段匹配规则：拿「字段名路径」去比，数组下标不算，对象键用点连起来，
@@ -26,6 +27,7 @@ export const LOCAL_SECRET_KEYS: Readonly<Record<string, SecretRule>> = {
     check_phone_api: API_KEY,
     study_api_config: API_KEY,
     world_home_api: API_KEY,
+    vr_world_api: API_KEY,
     os_memory_palace_config: API_KEY,
     os_realtime_config: /(?:ApiKey|AppSecret|\.cookie|XsecToken)$/i,
     os_remote_vector_config: /^supabaseAnonKey$/,
@@ -298,8 +300,7 @@ export async function captureLocalSecrets(target: SecretTarget): Promise<SecretS
     const snapshot: SecretSnapshot = { local: {}, stores: {} };
     const storage = target.storage;
     if (storage) {
-        const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((key): key is string => !!key);
-        for (const key of keys) {
+        for (const key of storageKeys(storage)) {
             const rule = localSecretRule(key);
             const value = rule ? storage.getItem(key) : null;
             if (!rule || !value) continue;

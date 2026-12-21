@@ -265,6 +265,16 @@ export function createSullyProject(){
         }
       },
       "eyes_sully": {
+        "left-white": {
+          "margin": -8,
+          "flank": -27,
+          "softThroughHair": true
+        },
+        "right-white": {
+          "margin": -8,
+          "flank": -27,
+          "softThroughHair": true
+        },
         "left-iris": {
           "shine": "sully",
           "width": 87

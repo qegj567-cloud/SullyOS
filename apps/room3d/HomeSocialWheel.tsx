@@ -2,13 +2,14 @@ import {BED_LEISURE} from './chibi/bedLeisure';
 import {socialPostureAllowed} from './socialPosture';
 import {Button} from './islandComponents';
 import React,{useEffect,useRef,useState} from 'react';
-import {HandWaving,ChatCircle,Heart,Flower,Smiley,Sparkle,CloudLightning,ArrowLeft,ArrowRight,X,Users,Stop,Handshake,HandsClapping,SmileySad,SmileyNervous,PersonSimpleRun,Moon,HandHeart} from '@phosphor-icons/react';
+import {HandWaving,ChatCircle,Heart,Flower,Smiley,Sparkle,CloudLightning,ArrowLeft,ArrowRight,X,Users,Stop,Handshake,HandsClapping,SmileySad,SmileyNervous,PersonSimpleRun,Moon,HandHeart,Snowflake} from '@phosphor-icons/react';
 import type {HomeEditor} from './editor.js';
 import {selectedMotions} from './chibi/selectedMotions';
+import {christmasMotions} from './chibi/christmasMotions';
 import {socialWheelLayout} from './socialWheelLayout';
 import {isRomanticMotion} from './homeRomance';
 import './socialWheel.css';
-const categories=[['greet','招呼',HandWaving],['talk','聊天',ChatCircle],['care','关心',Flower],['close','亲密',Heart],['play','玩闹',Smiley],['mischief','恶作剧',SmileyNervous],['self','小动作',Sparkle],['conflict','闹别扭',CloudLightning]] as const;
+const categories=[['greet','招呼',HandWaving],['talk','聊天',ChatCircle],['care','关心',Flower],['close','亲密',Heart],['play','玩闹',Smiley],['mischief','恶作剧',SmileyNervous],['christmas','圣诞',Snowflake],['self','小动作',Sparkle],['conflict','闹别扭',CloudLightning]] as const;
 function motionIcon(label:string,fallback:typeof Sparkle){
  if(/鼓掌|击掌/.test(label))return HandsClapping;
  if(/招手|挥手/.test(label))return HandWaving;
@@ -20,7 +21,7 @@ function motionIcon(label:string,fallback:typeof Sparkle){
  if(/睡|休息/.test(label))return Moon;
  return fallback;
 }
-export function HomeSocialWheel({editor,actor,name,selfOnly=false,body,busy,status,available,onPlay,onClose,onSettings,onStop}:{editor:HomeEditor;body?:'blank'|'classic';selfOnly?:boolean;actor:string;name:string;busy:boolean;status:string;available:(motion:typeof selectedMotions[number])=>boolean;onPlay:(id:string)=>void;onClose:()=>void;onSettings:()=>void;onStop:()=>void}){
+export function HomeSocialWheel({editor,actor,name,selfOnly=false,body,busy,status,available,onPlay,onClose,onSettings,onStop}:{editor:HomeEditor;body?:'blank'|'classic';selfOnly?:boolean;actor:string;name:string;busy:boolean;status:string;available:(motion:Pick<typeof selectedMotions[number],'id'|'participants'>)=>boolean;onPlay:(id:string)=>void;onClose:()=>void;onSettings:()=>void;onStop:()=>void}){
  const [category,setCategory]=useState<string|null>(null),[page,setPage]=useState(0),[anchor,setAnchor]=useState({x:195,y:380,width:390,height:844});
  const root=useRef<HTMLDivElement>(null);
  const [postures,setPostures]=useState(()=>[editor.getResidentPosture?.('user')||'standing',editor.getResidentPosture?.(actor)||'standing']);
@@ -29,7 +30,7 @@ export function HomeSocialWheel({editor,actor,name,selfOnly=false,body,busy,stat
  useEffect(()=>{setCategory(null);setPage(0);},[postures[0],postures[1]]);
  useEffect(()=>{root.current?.querySelector<HTMLButtonElement>('button')?.focus();},[category,page]);
  const categoryInfo=categories.find(c=>c[0]===category),Icon=categoryInfo?.[2]??Sparkle;
- const motions=selectedMotions.filter(m=>(!isRomanticMotion(m.id)||editor.canPlaySocial?.(m.id,'user',actor)===true)&&(!['home-princess-carry','home-princess-carried'].includes(m.id)||body==='blank')&&(!selfOnly||m.participants===1)&&socialPostureAllowed(m.id,postures[0],postures[1],m.participants));
+ const motions=(body==='blank'&&selfOnly?[...selectedMotions,...christmasMotions]:selectedMotions).filter(m=>(!isRomanticMotion(m.id)||editor.canPlaySocial?.(m.id,'user',actor)===true)&&(!['home-princess-carry','home-princess-carried'].includes(m.id)||body==='blank')&&(!selfOnly||m.participants===1)&&socialPostureAllowed(m.id,postures[0],postures[1],m.participants));
  const visibleCategories=categories.filter(([id])=>(selfOnly||id!=='self')&&motions.some(m=>m.category===id));
  const items=category?motions.filter(m=>m.category===category).map(m=>({id:m.id,label:m.label.replace(/\s*[AB]→[AB]/g,'').replace(/\s*·\s*双人/g,''),Icon:motionIcon(m.label,Icon),disabled:!available(m),run:()=>onPlay(m.id)})):visibleCategories.map(([id,label,Icon])=>({id,label,Icon,disabled:false,run:()=>{setCategory(id);setPage(0);}}));
  if(selfOnly&&!category&&postures[0]==='standing'&&editor.summonOwner)items.unshift({id:'summon',label:'把大家叫过来',Icon:HandWaving,disabled:false,run:()=>{(editor.summonAll??editor.summonOwner)?.();onClose();}});

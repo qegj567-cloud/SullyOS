@@ -43,6 +43,7 @@ import {bathroomEntryCandidates,createBathroomJourney,bathroomJourneyFrame} from
 import {createBathroomEffects} from './bathroomEffects.js';
 import {interactionIcon,actionIcon} from './interactionIcons.js';
 import {roomPixelRatio,roomLightBudget,idleResidentsKeepDrawing} from './renderQuality.js';
+import {createResidentSortBounds,detailedRooms} from './roomRendering.js';
 import {fitFlatView} from './flatView.js';
 import {homelyTouchPose,homelyTouchText} from './homelyTouch';
 import {homelyFrame} from './homelyView';
@@ -52,6 +53,9 @@ import {furnitureInteractions,interactionArcLayout} from './furnitureInteraction
 import {mirrorActivities,isMirrorAction} from './mirror.js';
 import {createMirrorJourney,mirrorJourneyFrame} from './mirrorJourney.js';
 import {SHOWROOMS,addShowroom,applyShowroomStyle} from './showrooms.js';
+import {activityTheme,activityThemes,furniturePack} from './activityThemes.js';
+import {christmasMotions,isChristmasMotion} from './chibi/christmasMotions';
+import {applyChristmasMaterial} from './christmasShowroom.js';
 import {addActivityRoom} from './activityRooms.js';
 import {ROOM_PALETTES,applyRoomPalette,hasFixedRoomPalette} from './roomPalettes.js';
 import {exportRoomLayout,parseRoomLayout,applyRoomLayout} from './roomSharing.js';
@@ -64,7 +68,7 @@ import {paintPanel} from './paintPanel.js';
 import {roomPlush,plushPose,body2PlushPose} from './plush.js';
 import {furnitureGroup,isDockChair} from './furnitureDock.js';
 import {FLOOR_STYLES,WALL_STYLES} from './finishes.js';
-import {createRoomFinishes} from './finishMeshes.js';
+import {createRoomFinishes,addChristmasWindowSky} from './finishMeshes.js';
 import {windowDaylightSources} from './windowDaylight.js';
 import {windowOpenings,subtractOpenings} from './windowOpenings.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -240,25 +244,18 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!manual&&!destroyed&&!suspended&&!document.hidden&&Number.isFinite(delay))faceTimer=setTimeout(()=>{faceTimer=0;dirty=true;wake();},Math.ceil(delay*1000));
  }
  function setResidentExpression(id,settings){if(!id)return;residentExpressions.set(id,{eyes:['closed','happy'].includes(settings.eyes)?settings.eyes:'auto',blink:settings.blink!==false});dirty=true;wake();}
- // Three sorts even uncullable meshes by sphere centre. A null skinned
- // sphere would CPU-skin every vertex solely to get a draw-order key.
- // Lend the body a rest-pose centre only during these synchronous passes.
- const homelySortSphere=new THREE.Sphere();
- function prepareHomelySort(){
-  if(!firstPerson||photoSession||!resident.visible)return;
-  const mesh=visitor?.rig?.mesh;
-  if(!mesh?.isSkinnedMesh||mesh.frustumCulled||mesh.boundingSphere!==null)return;
-  if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
-  mesh.boundingSphere=homelySortSphere.copy(mesh.geometry.boundingSphere);
-  return mesh;
- }
+ const sortBounds=createResidentSortBounds();
  function renderScene(){if(destroyed)return; // 销毁时上下文已经释放，迟到的拍照、预览等绘制请求直接忽略
   updateHomelyAttention();if(firstPerson&&!photoSession){syncHomelyCamera();faceHomelyCamera();}const restorePresence=applyHomelyPresence(),restorePoke=applyHomelyPoke();if(interaction?.petId)positionInteraction();syncPortraitRail();syncAutomaticWalls();syncInteriorPresentation();lampGlow.update(finishEnabled&&lightPhase==='night'&&!overview,renderer.domElement.height);walkFeedback.update(elapsed,[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],!edit&&!overview,Math.max(1,28*(camera.right-camera.left)/(camera.zoom*size.w*.69)));syncResidentLight(visitor);for(const e of comparisonEntries)syncResidentLight(e.visitor);for(const e of socialEntries)syncResidentLight(e.visitor);if(!photoSession){placeComparisonVisitors();placeSocialVisitors();updateResidentFaces();}bathroomEffects.update(objects,!edit&&!overview?visitorActivity:null,elapsed-visitorStart,reducedMotion);
   const reset=renderer.info.autoReset;renderer.info.autoReset=false;renderer.info.reset();
-  let restoreForeground,sortMesh;
+  let restoreForeground;
   try{
+   if(!photoSession){
+    if(resident.visible)sortBounds.prepare(visitor);
+    for(const entry of socialEntries)if(entry.group.visible)sortBounds.prepare(entry.visitor);
+    for(const entry of comparisonEntries)if(entry.group.visible)sortBounds.prepare(entry.visitor);
+   }
    if(firstPerson){
-    sortMesh=prepareHomelySort();
     if(homelyAttention?.close&&!photoSession){
      homelyForeground??=createHomelyForeground({renderer,scene,camera,resident,container:host.parentElement,stage});
      restoreForeground=homelyForeground.capture(homelyAttention.close,visitor?.getHeadWorldPosition?.());
@@ -269,7 +266,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(finishEnabled)roomFinish.render(lightPhase);
   }finally{
    // Leave picking, photos and pose measurements their exact bounds.
-   if(sortMesh)sortMesh.boundingSphere=null;
+   sortBounds.restore();
    restoreForeground?.();restorePoke?.();restorePresence?.();renderer.info.autoReset=reset;
   }
  }
@@ -413,6 +410,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  function romanticPartners(id){return getPresentResidents().filter(p=>hasRomanticPair(state,id,p.id));}
  function setRomanticRelation(a,b,enabled){const relation=updateHomeRomanticRelation(state,a,b,enabled);stopSocial();photoSession?.cancelInteraction();homeActionPlan=null;Object.assign(state,relation);persist();dirty=true;wake();}
  async function playSocial(action,a,b,source='user',replyTo){
+  if(source==='model'&&isChristmasMotion(action))return;
   if(!canPlaySocial(action,a,b))throw Error('这两位未设置浪漫关系，不能执行亲密动作');
   const seatedHug=action==='home-hug'&&(getResidentPosture(a)==='seated'||getResidentPosture(b)==='seated');
   const seatedTarget=SEATED_TARGET_ACTIONS.has(action)||seatedHug,pinnedId=seatedHug&&getResidentPosture(a)==='seated'?a:b;
@@ -798,6 +796,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(visitor.rig)for(const [mode,label] of BED_LEISURE)options.push({kind:mode,label,prerequisite:'先躺在该床位',data:{action:'chibi-bed',id:bed.itemId,seat:bed.seatId,mode}});
   }
   for(const [id,action] of Object.entries(socialActions)){
+   if(isChristmasMotion(id))continue;
    if(!canPlaySocial(id,primaryResidentId,action.participants===2?'user':undefined))continue;
    if(firstPerson&&action.participants===2)continue;
    if(action.participants===2&&!companionActors().user?.group.visible)continue;
@@ -1050,7 +1049,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  const watering=createWateringEffect();resident.add(watering.root);
  const mat=new THREE.Mesh(new THREE.BoxGeometry(1.6,.025,3.5),new THREE.MeshStandardMaterial({color:'#697e69',roughness:1}));mat.name='portable-yoga-mat';mat.position.set(0,.01,-.45);mat.visible=false;resident.add(mat);
- const motions=[['yoga','瑜伽垫 · 13 卷腹'],['wave-alternate-1','08 挥手'],['wave-alternate-2','09 挥手'],['idle','站好'],['sleep','睡觉'],['angry','生气'],['dance','晃一晃']];
+ const motions=[['yoga','瑜伽垫 · 13 卷腹'],['wave-alternate-1','08 挥手'],['wave-alternate-2','09 挥手'],['idle','站好'],['sleep','睡觉'],['angry','生气'],['dance','晃一晃'],...christmasMotions.map(m=>[m.id,m.label])];
  function beginPetContact(pet,options={}){
   if(edit||overview||suspended||walking||socialRuntime?.active||visitorActivity||visitorSeat||kitchenTask||heldPlush||greeting)throw Error('先结束当前动作，再来陪小伙伴');
   const autonomous=options.source==='local',actorId=autonomous?primaryResidentId:'user';
@@ -1240,8 +1239,12 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  selection.setFromObject=o=>{const b=new THREE.Box3().setFromObject(o),p=selection.geometry.attributes.position,y=b.min.y+.025;[[b.min.x,b.min.z],[b.max.x,b.min.z],[b.max.x,b.max.z],[b.min.x,b.max.z]].forEach(([x,z],i)=>p.setXYZ(i,x,y,z));p.needsUpdate=true;selection.geometry.computeBoundingSphere()};selection.renderOrder=9;selection.visible=false;scene.add(selection);
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),plane=new THREE.Plane(),hit=new THREE.Vector3();
  const templates=new Map(),thumbs=new Map();let ribbonDoorTemplate=null,releasePackImages=()=>{};
- let furniturePackInstalled=false;
- const refreshFurniturePack=()=>{resourcePackStatus(resourcePacks.find(p=>p.id==='halloween-furniture')).then(status=>{if(destroyed)return;furniturePackInstalled=status.installed;if(state&&kit)renderUI();}).catch(()=>{});};
+ const installedFurniturePacks=new Set();
+ const furniturePacks=resourcePacks.filter(pack=>activityThemes.some(theme=>theme.pack===pack.id));
+ const refreshFurniturePack=()=>{void Promise.all(furniturePacks.map(async pack=>{
+  const status=await resourcePackStatus(pack).catch(()=>null);
+  if(status?.installed)installedFurniturePacks.add(pack.id);else installedFurniturePacks.delete(pack.id);
+ })).then(()=>{if(!destroyed&&state&&kit)renderUI();});};
  const unsubscribeResourcePacks=subscribeResourcePacks(refreshFurniturePack);refreshFurniturePack();
  let roomLoading=false,loadRevision=0;
  function registerTemplate(root){const id=root.userData.assetId;if(!id)return;templates.set(id,root);const mats=[];root.traverse(o=>{if(o.isMesh)mats.push(...(Array.isArray(o.material)?o.material:[o.material]))});const names=furniturePaintMaterials(asset(id),mats.map(m=>m.name));paintTargets.set(id,names);defaultPaintColors.set(id,'#'+(mats.find(m=>names.includes(m.name))?.color.getHexString()||'b2a2cd'));const a=asset(id);if(a&&(a.daylight||id==='wooden_window')&&!a.wallOpening)a.wallOpening=inferWindowAperture(root);}
@@ -1256,7 +1259,17 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(a.surface==='rug'&&bounds.max.y-bounds.min.y<.001)model.position.y+=.026;
    root.add(model);kit.scene.add(root);
  registerTemplate(root);});
- function neededAssets(){const rooms=overview?state.rooms:displayRooms(state,current(),effectiveRoomScope());return [...new Set(rooms.flatMap(r=>r.items.filter(i=>!i.stored).map(i=>i.assetId)))].filter(id=>!templates.has(id));}
+ function roomPlan(){
+  const active=current(),visible=overview?state.rooms:displayRooms(state,active,effectiveRoomScope());
+  const detailed=detailedRooms(visible,{active,overview,phone,budget:detailBudget,location:visitorLocation,
+   itemIds:[visitorActivity?.itemId,visitorSeat?.itemId,visitorPlant?.itemId].filter(Boolean),installed:installedFurniturePacks});
+  return {visible,detailed};
+ }
+ function neededAssets({visible,detailed}=roomPlan()){
+  const ids=new Set();
+  for(const room of visible)if(detailed.has(room.id))for(const item of room.items)if(!item.stored&&!templates.has(item.assetId))ids.add(item.assetId);
+  return [...ids];
+ }
  function loadRoomAssets(ids){const revision=++loadRevision;roomLoading=true;let overlay=host.querySelector('.h3-loading');if(!overlay){overlay=document.createElement('div');overlay.className='h3-loading';host.append(overlay);}overlay.textContent='正在搬入这个房间的家具…';Promise.all(ids.map(ensureAsset)).then(()=>{if(destroyed||revision!==loadRevision)return;roomLoading=false;overlay.remove();rebuild();renderUI();lastTick=performance.now();wake();}).catch(e=>{if(destroyed||revision!==loadRevision)return;const reason=(e&&typeof e==='object'&&typeof e.message==='string'&&e.message)?e.message:(e&&typeof e==='object'&&typeof e.type==='string')?`资源请求异常 (${e.type})`:'';overlay.textContent=reason?`家具加载失败（${reason.slice(0,80)}），点击重试`:'家具加载失败，点击重试';overlay.onclick=()=>{overlay.onclick=null;loadRoomAssets(neededAssets());};console.error('[room3d] 家具加载失败:',reason||e);});}
 
  // Selection-only inverted hulls reuse the asset geometry; no full-screen bloom pass.
@@ -1342,11 +1355,11 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
     const retro=furnitureStyle==='retro'&&!wall&&!asset(id)?.building&&asset(id)?.materialStyle!=='pbr';
     const sky=(id==='wooden_window'||asset(id)?.daylight===true)&&['glass','window-blue'].includes(m.name);
     const key=m.uuid+'/'+paint+'/'+retro+'/'+(sky?o.geometry.uuid:'');usedMaterials.add(key);let c=materialCache.get(key);
-    if(!c){c=m.clone();if(retro)applyRetroFurniture(c,lightUniforms);if(paint)c.color.set(paint);if(asset(id)?.rugPattern)applyRugPattern(c,o.geometry,asset(id).rugPattern);if(sky)applyWindowSky(c,o.geometry,lightUniforms);if(c.transparent)c.depthWrite=false;materialCache.set(key,c)}
+    if(!c){c=m.clone();if(retro)applyRetroFurniture(c,lightUniforms);if(paint)c.color.set(paint);if(id.startsWith('christmas_'))applyChristmasMaterial(c,id);if(asset(id)?.rugPattern)applyRugPattern(c,o.geometry,asset(id).rugPattern);if(sky)applyWindowSky(c,o.geometry,lightUniforms);if(c.transparent)c.depthWrite=false;materialCache.set(key,c)}
     return c});if(o.material.length===1)o.material=o.material[0];
   });
  }
- function instance(id,color,wall,materialColors){const template=templates.get(id);if(!template)throw Error('缺少家具模型：'+id);const obj=template.clone(true);applyColor(obj,color,wall,id,materialColors);obj.traverse(o=>{if(o.isMesh&&o!==obj&&!o.userData.animated&&!o.userData.gamingRole){o.updateMatrix();o.matrixAutoUpdate=false;}});return obj}
+ function instance(id,color,wall,materialColors){const template=templates.get(id);if(!template)throw Error('缺少家具模型：'+id);const obj=template.clone(true);applyColor(obj,color,wall,id,materialColors);if(id==='christmas_window')addChristmasWindowSky(obj);obj.traverse(o=>{if(o.isMesh&&o!==obj&&!o.userData.animated&&!o.userData.gamingRole){o.updateMatrix();o.matrixAutoUpdate=false;}});return obj}
  function clearContent(){bathroomEffects.clear();gamingEffects.clear();kitchenEffects.clear();clearOutline();content.traverse(o=>{if(o.isMesh){if(o.geometry.userData.owned)o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.userData.owned)m.dispose()}});content.clear();objects=[];outlinedObjects=[];animated=[]}
  function syncInteriorPresentation(){
   const active=!!onMenu&&!edit&&!overview&&!roomWide&&wallView!=='dollhouse';
@@ -1374,7 +1387,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    parkedMealEffects?.dispose();parkedMealEffects=null;socialPlacementMap=null;
   }
   furnitureContextRoom=state.activeRoomId;furnitureContextEditing=edit;
-  const missing=neededAssets();if(missing.length){loadRoomAssets(missing);return;}
+  const plan=roomPlan(),missing=neededAssets(plan);if(missing.length){loadRoomAssets(missing);return;}
   socialPlacementMap=null;lastWallCamera='';
   petSystem?.reconcile();
   comparisonRevision++;
@@ -1383,8 +1396,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   const shadowSize=quality==='eco'||phone||touch?512:lightBudget().shadowSize;
   if(key.shadow.mapSize.x!==shadowSize){key.shadow.map?.dispose();key.shadow.mapPass?.dispose();key.shadow.map=null;key.shadow.mapPass=null;key.shadow.mapSize.set(shadowSize,shadowSize);}
   clearContent();interiorBases=[];interiorBackdrop.update(current(),wallView,finishes.extendedFloor(current()));usedMaterials.clear();dirty=true;key.castShadow=lightBudget().keyShadow;key.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const active=current();
-  const visible=overview?state.rooms:displayRooms(state,active,effectiveRoomScope());visibleRoomIds=new Set(visible.map(r=>r.id));doors=[];
-  const detailed=new Set((overview?visible.slice(0,detailBudget):[...visible.filter(r=>r.id===active.id||r.items.some(i=>[visitorActivity?.itemId,visitorSeat?.itemId,visitorPlant?.itemId].includes(i.id))||visitorLocation&&r.level===visitorLocation.level&&Math.abs(visitorLocation.x-r.x*ROOM_STEP.x)<ROOM_HALF.x&&Math.abs(visitorLocation.z-r.z*ROOM_STEP.z)<ROOM_HALF.z),...visible.slice(0,Math.max(phone?1:3,detailBudget))]).map(r=>r.id));detailedRoomIds=detailed;
+  const {visible,detailed}=plan;visibleRoomIds=new Set(visible.map(r=>r.id));doors=[];detailedRoomIds=detailed;
   for(const r of visible){
    const room=new THREE.Group();room.userData.roomId=r.id;
    const [dx,dz]=displayOffset(r,active);room.position.set(dx,overview?(r.level-active.level)*5.08:0,dz);
@@ -1561,25 +1573,29 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(destroyed||!state)return;
   if(fit)roomWide=wide;
   dirty=true;wake();size={w:stage.clientWidth||1,h:stage.clientHeight||1};const ratio=size.w/size.h;if(photoSession){photoRenderer?.invalidate();for(const notify of photoListeners)notify();return;}
-  if(firstPerson){syncHomelyCamera();renderer.setSize(size.w,size.h);return;}
-  const box=new THREE.Box3().setFromObject(content),extent=box.isEmpty()?new THREE.Vector3(6.4,4.9,5.5):box.getSize(new THREE.Vector3());
+  // setSize resets the drawing buffer, even if only a piece of furniture changed.
+  const canvas=renderer.domElement,dpr=renderer.getPixelRatio();
+  if(canvas.width!==Math.floor(size.w*dpr)||canvas.height!==Math.floor(size.h*dpr))renderer.setSize(size.w,size.h);
+  if(firstPerson){syncHomelyCamera();return;}
   // Portrait living view uses a fixed vertical field, rather than fitting the house width.
   // Keep the room front outside the crop; overview and decorating retain the full model.
   if(onMenu&&!edit&&!overview&&ratio<.8&&!roomWide){
    const height=5.8;camera.left=-height*ratio/2;camera.right=height*ratio/2;camera.top=height/2;camera.bottom=-height/2;camera.clearViewOffset();
    if(fit){residentFraming=false;controls.target.set(resident.visible?resident.position.x:0,1.45,0);camera.position.copy(controls.target).add(new THREE.Vector3(0,4.5,60));camera.zoom=1;camera.far=200;}
-   camera.updateProjectionMatrix();renderer.setSize(size.w,size.h);controls.update();if(interaction)renderInteraction();return;
+   camera.updateProjectionMatrix();controls.update();if(interaction)renderInteraction();return;
   }
   if(viewMode==='flat'&&!overview){
    const frameBox=new THREE.Box3();
    for(const r of state.rooms.filter(r=>visibleRoomIds.has(r.id))){const [x,z]=displayOffset(r,current()),y=overview?(r.level-current().level)*5.08:0;frameBox.union(new THREE.Box3(new THREE.Vector3(x-ROOM_HALF.x-.6,y-.5,z-ROOM_HALF.z-.6),new THREE.Vector3(x+ROOM_HALF.x+.6,y+4.95,z+ROOM_HALF.z+1.4)));}
-   fitFlatView(camera,controls,frameBox,ratio,fit);if(fit&&onMenu&&!overview&&ratio<.75){camera.zoom=1.1;camera.updateProjectionMatrix();}renderer.setSize(size.w,size.h);if(interaction)renderInteraction();return;}
+   fitFlatView(camera,controls,frameBox,ratio,fit);if(fit&&onMenu&&!overview&&ratio<.75){camera.zoom=1.1;camera.updateProjectionMatrix();}if(interaction)renderInteraction();return;}
   const multi=overview||visibleRoomIds.size>1;
+  const box=multi?new THREE.Box3().setFromObject(content):null;
+  const extent=multi?(box.isEmpty()?new THREE.Vector3(6.4,4.9,5.5):box.getSize(new THREE.Vector3())):null;
   let span=multi?Math.max(extent.x*.9+extent.z*.7,extent.y*1.25+extent.z*.5)+2:14.4;
   const height=Math.max(span,span/ratio);camera.left=-height*ratio/2;camera.right=height*ratio/2;camera.top=height/2;camera.bottom=-height/2;
   camera.setViewOffset(size.w,size.h,0,Math.round(size.h*.045),size.w,size.h);
-  if(fit){residentFraming=false;const center=multi?box.getCenter(new THREE.Vector3()):new THREE.Vector3(0,2,0);controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(9,8,12).multiplyScalar(multi?Math.max(1,extent.length()/12):1));camera.far=Math.max(200,extent.length()*4+50);camera.zoom=1;}
-  camera.updateProjectionMatrix();renderer.setSize(size.w,size.h);controls.update();if(interaction)renderInteraction();
+  if(fit){residentFraming=false;const center=multi?box.getCenter(new THREE.Vector3()):new THREE.Vector3(0,2,0);controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(9,8,12).multiplyScalar(multi?Math.max(1,extent.length()/12):1));camera.far=multi?Math.max(200,extent.length()*4+50):200;camera.zoom=1;}
+  camera.updateProjectionMatrix();controls.update();if(interaction)renderInteraction();
  }
  function selectedPanel(){
   const i=item();if(!i||i.stored)return '';const a=asset(i.assetId);
@@ -1609,7 +1625,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    const categories=catalogMode==='room'?ROOM_CATEGORIES:USE_CATEGORIES;
    const tabs=panel==='furniture'?`<div class="h3-catalog-modes" aria-label="家具分类方式"><button data-action="catalog-mode" data-value="room" aria-pressed="${catalogMode==='room'}">按房间</button><button data-action="catalog-mode" data-value="use" aria-pressed="${catalogMode==='use'}">按用途</button></div><div class="h3-categories h3-catalog-categories" data-mode="${catalogMode}" aria-label="家具分类">${Object.entries({all:'全部',...categories}).map(([key,label])=>`<button data-action="category" data-value="${key}" aria-pressed="${category===key}">${label}</button>`).join('')}</div>`:'';
    const mobileSelect=panel==='furniture'&&catalogMode==='use'?`<label class="h3-catalog-select">用途<select data-catalog-category aria-label="按用途筛选">${Object.entries({all:'全部',...USE_CATEGORIES}).map(([key,label])=>`<option value="${key}" ${category===key?'selected':''}>${label}</option>`).join('')}</select></label>`:'';
-   sheet=`<header><h2>${panel==='storage'?'收纳箱':'家具架'}</h2><button data-action="close">×</button></header><input class="h3-furniture-search" type="search" aria-label="搜索家具" placeholder="搜索家具或动作…" value="${esc(furnitureQuery)}">${tabs}<p class="h3-catalog-legend">${list.length} 件 · 右上角「动作」表示支持互动</p><div class="h3-assets">${list.map(a=>{const actions=furnitureActions(a),label=actions.join('、');return `<button class="h3-asset" data-pack-locked="${a.id.startsWith('halloween_')&&!furniturePackInstalled}" data-action="${a.storedId?'restore':'add-item'}" data-id="${a.storedId||a.id}" title="${esc(actions.length?a.name+' · '+label:a.name)}">${actions.length?`<small class="h3-action-badge" aria-label="可互动：${esc(label)}">动作</small>`:''}${thumbs.has(a.id)?`<img alt="" loading="lazy" data-pack-src="${thumbs.get(a.id)}">`:'<span>◇</span>'}${esc(a.name)}</button>`}).join('')}</div>${!list.length?'<p>这个分类暂时还没有家具。</p>':''}`;
+   sheet=`<header><h2>${panel==='storage'?'收纳箱':'家具架'}</h2><button data-action="close">×</button></header><input class="h3-furniture-search" type="search" aria-label="搜索家具" placeholder="搜索家具或动作…" value="${esc(furnitureQuery)}">${tabs}<p class="h3-catalog-legend">${list.length} 件 · 右上角「动作」表示支持互动</p><div class="h3-assets">${list.map(a=>{const actions=furnitureActions(a),label=actions.join('、'),pack=furniturePack(a.id);return `<button class="h3-asset" data-pack-locked="${!!pack&&!installedFurniturePacks.has(pack)}" data-action="${a.storedId?'restore':'add-item'}" data-id="${a.storedId||a.id}" title="${esc(actions.length?a.name+' · '+label:a.name)}">${actions.length?`<small class="h3-action-badge" aria-label="可互动：${esc(label)}">动作</small>`:''}${thumbs.has(a.id)?`<img alt="" loading="lazy" data-pack-src="${thumbs.get(a.id)}">`:'<span>◇</span>'}${esc(a.name)}</button>`}).join('')}</div>${!list.length?'<p>这个分类暂时还没有家具。</p>':''}`;
   }else if(panel==='selected'||panel==='palette')sheet='';
   else if(panel==='rooms')sheet=`<header><h2>房间与楼层</h2><button data-action="close">×</button></header><div class="h3-actions" aria-label="房间显示范围"><button data-action="room-scope" data-value="floor" ${viewMode==='flat'?'disabled':''} aria-pressed="${effectiveRoomScope()==='floor'}">显示同层</button><button data-action="room-scope" data-value="room" aria-pressed="${effectiveRoomScope()==='room'}">只看当前房间</button></div><p>${viewMode==='flat'?'锁定视角时逐间呈现；':''}选择下方房间切换；总览仍可查看全部小屋。</p><div class="h3-roomlist">${state.rooms.map(n=>`<button data-action="room" data-id="${n.id}" aria-pressed="${n.id===r.id}"><span>${esc(n.name)}</span><small>${n.level+1}F · ${connectedRooms(state,n.id,catalog).length>1?'已合并 · ':''}${n.x}, ${n.z}</small></button>`).join('')}</div>`;
   else if(panel==='expand')sheet=`<header><h2>从${esc(r.name)}扩建</h2><button data-action="close">×</button></header><div class="h3-expand">${[['back','后方'],['up','楼上'],['front','前方'],['left','左边'],['down','楼下'],['right','右边']].map(([dir,label])=>`<button data-action="expand" data-direction="${dir}" ${dir==='down'&&r.level===0?'disabled':''}>＋ ${label}</button>`).join('')}</div><p>已有房间的位置会直接进入。新房间先留空，慢慢布置。</p>`;
@@ -1618,17 +1634,23 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!onMenu&&(panel==='rooms'||panel==='expand'))sheet+=`<p>精装房配色</p><select aria-label="新样板房配色" data-showroom-palette><option value="">原木黑白绿 · 原版</option>${Object.entries(ROOM_PALETTES).filter(([id])=>id!=='sage').map(([id,p])=>`<option value="${id}" ${showroomPalette===id?'selected':''}>${p.name}</option>`).join('')}</select><p>追加一间样板房 · 保留已有布置</p><div class="h3-actions">${Object.entries(SHOWROOMS).map(([id,t])=>`<button data-action="showroom" data-value="${id}">＋ ${t.name}</button>`).join('')}</div><p>自动放在当前房间旁的空位，可撤销；家具、墙纸和地板均可继续修改。</p>`;
   if(panel==='room-style'&&hasDefaultRoomLayout(state,r))sheet+='<div class="h3-actions"><button data-action="reset-room-layout">恢复当前房间初始布局</button></div><p>恢复初始家具与配色，保留房间名字和收纳箱；可以撤销。</p>';
   if(panel==='room-style'&&!hasFixedRoomPalette(r))sheet+=`<p>精装房配色 · 家具与墙地一起换色</p><div class="h3-actions">${Object.entries(ROOM_PALETTES).map(([id,p])=>`<button data-action="room-palette" data-value="${id}"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;background:${p.accent}"></span>${p.name}</button>`).join('')}</div><p>浅色系保留原木；黑白紫统一黑白家具。可撤销、导出分享。</p>`;
-  if(panel==='room-style')sheet+=`${hasFixedRoomPalette(r)?'<p>万圣节小屋保留主题原色，不支持一键染色；全屋换色会跳过这间房。</p>':'<p>原包风格 · 只更新配色和墙地面</p>'}<div class="h3-actions">${Object.entries(SHOWROOMS).filter(()=>!hasFixedRoomPalette(r)).map(([key,t])=>`<button data-action="room-style-preset" data-value="${key}">${t.name}</button>`).join('')}</div><p>正在装扮哪间房</p><div class="h3-categories">${displayRooms(state,r).map(n=>`<button data-action="style-room" data-id="${n.id}" aria-pressed="${n.id===r.id}">${esc(n.name)}</button>`).join('')}</div><p>壁纸样式 · 只改这间房</p><div class="h3-categories">${Object.entries(WALL_STYLES).map(([id,label])=>`<button data-action="room-finish" data-part="wallStyle" data-value="${id}" aria-pressed="${(r.wallStyle||'solid')===id}">${label}</button>`).join('')}</div><p>地板样式</p><div class="h3-categories">${Object.entries(FLOOR_STYLES).map(([id,label])=>`<button data-action="room-finish" data-part="floorStyle" data-value="${id}" aria-pressed="${(r.floorStyle||'original')===id}">${label}</button>`).join('')}</div>`;
+  if(panel==='room-style')sheet+=`${hasFixedRoomPalette(r)?'<p>主题小屋保留主题原色，不支持一键染色；全屋换色会跳过这间房。</p>':'<p>原包风格 · 只更新配色和墙地面</p>'}<div class="h3-actions">${Object.entries(SHOWROOMS).filter(()=>!hasFixedRoomPalette(r)).map(([key,t])=>`<button data-action="room-style-preset" data-value="${key}">${t.name}</button>`).join('')}</div><p>正在装扮哪间房</p><div class="h3-categories">${displayRooms(state,r).map(n=>`<button data-action="style-room" data-id="${n.id}" aria-pressed="${n.id===r.id}">${esc(n.name)}</button>`).join('')}</div><p>壁纸样式 · 只改这间房</p><div class="h3-categories">${Object.entries(WALL_STYLES).map(([id,label])=>`<button data-action="room-finish" data-part="wallStyle" data-value="${id}" aria-pressed="${(r.wallStyle||'solid')===id}">${label}</button>`).join('')}</div><p>地板样式</p><div class="h3-categories">${Object.entries(FLOOR_STYLES).map(([id,label])=>`<button data-action="room-finish" data-part="floorStyle" data-value="${id}" aria-pressed="${(r.floorStyle||'original')===id}">${label}</button>`).join('')}</div>`;
   if(panel==='room-style')sheet+=`<p>房间配色（墙面、边框和地板）</p><div class="h3-actions">${(hasFixedRoomPalette(r)?[]:['奶油紫','草莓奶','鼠尾草','云朵蓝']).map((label,i)=>`<button data-action="house-theme" data-value="${i}">${label}</button>`).join('')}</div>${[['trim','边框与底座'],['floor','地板']].map(([part,label])=>`<p>${label}</p><div class="h3-swatches">${PALETTE.map(c=>`<button aria-label="${label} ${c}" style="background:${c}" data-action="house-color" data-part="${part}" data-value="${c}"></button>`).join('')}</div>`).join('')}`;
   if(panel==='quality')sheet=`<header><h2>光影与画质</h2><button data-action="close">×</button></header><div class="h3-actions">${Object.entries(qualities).map(([id,q])=>`<button data-action="quality" data-value="${id}" aria-pressed="${quality===id}">${q.label} · ${roomPixelRatio(id,devicePixelRatio,touch||phone)}×</button>`).join('')}</div><p>${quality==='eco'?'节省动态绘制，保留一扇窗的光影，暂停描边与水母动画；静止时停止绘制。':quality==='balanced'?'标准分辨率，保留窗光与轻微水母动画，最高 30 帧；触屏设备使用轻量光影。':'高分辨率，桌面最多两扇窗光；触屏设备保留一扇窗光、最高 30 帧，耗电相对较高。'}</p><p>房间光线 · ${ROOM_LIGHT_PHASES[lightPhase].label}</p><div class="h3-actions" aria-label="光照时段">${[['auto','自动'],...Object.entries(ROOM_LIGHT_PHASES).map(([id,p])=>[id,p.label])].map(([id,label])=>`<button data-action="lighting-mode" data-value="${id}" aria-pressed="${lightMode===id}">${label}</button>`).join('')}</div><p>${lightMode==='auto'?(timeZone?'跟随房主时区：'+esc(timeZone):'跟随设备时间'):'固定为'+ROOM_LIGHT_PHASES[lightPhase].label+'光线，点「自动」恢复随时间变化。'}</p><div class="h3-actions"><button data-action="light-finish" aria-pressed="${finishEnabled}">柔光调色：${finishEnabled?'开':'关'}</button></div><p>轻柔扩散亮部，保留人物和家具轮廓；可关闭以进一步省电。</p><p>清晨 05–08 · 白天 08–16 · 夕阳 16–19 · 夜晚 19–05。保留室内亮度，用光色表现时段。</p><p>人物渲染</p><div class="h3-actions" aria-label="人物渲染">${[['modern','新版 · 风格化'],['legacy','旧版 · 经典']].map(([id,label])=>`<button data-action="character-style" data-value="${id}" aria-pressed="${getCharacterStyle()===id}">${label}</button>`).join('')}</div><p>新版默认开启，可随时切回旧版。本机记住选择，小屋与捏人预览同步生效。</p><p>家具风格</p><div class="h3-actions">${[['original','原始'],['retro','复古']].map(([id,label])=>`<button data-action="furniture-style" data-value="${id}" aria-pressed="${furnitureStyle===id}">${label}</button>`).join('')}</div><p>复古：清晰色块、简化明暗。只影响这台设备，自动记住选择。</p>${furnitureStyle==='retro'?`<div class="h3-actions"><button data-action="furniture-outline" aria-pressed="${furnitureOutlineEnabled}">家具描边：${!lightBudget().outline?'当前档位暂停':furnitureOutlineEnabled?'开':'关'}</button></div><p>省电档与触屏设备暂停描边，保留配色和窗光；桌面均衡、清晰档使用此开关。</p>`:''}<p>当前绘制尺寸 ${Math.floor(size.w*renderer.getPixelRatio())} × ${Math.floor(size.h*renderer.getPixelRatio())}。所有档位在页面隐藏时停止绘制。</p>`;
-  if(panel==='chibi')sheet=`<header><h2>陪小人待一会儿</h2><button data-action="close">×</button></header><div class="h3-actions"><button data-action="chibi-view">蹲下看小人</button><button data-action="room-view">看全屋</button></div><div class="h3-actions" style="margin-top:10px">${motions.filter(([id])=>(visitor?.rig||!['yoga','wave-alternate-1','wave-alternate-2'].includes(id))&&(!visitorSeat?.bed||id==='sleep')).map(([id,label])=>`<button data-action="chibi-motion" data-value="${id}" aria-pressed="${visitorMotion===id}">${visitorSeat&&id==='idle'?'坐好':visitorSeat?.bed&&id==='sleep'?'睡一会儿':visitorSeat&&id==='sleep'?'打瞌睡':label}</button>`).join('')}${visitorSeat?.bed&&visitor?.rig&&!seatChange&&!walking?BED_LEISURE.map(([id,label])=>`<button data-action="chibi-bed-mode" data-value="${id}" ${seatChange?'disabled':''}>${label}</button>`).join(''):''}${visitorSeat?'<button data-action="chibi-stand">起身</button>':''}${(kitchenTask||(visitorActivity&&!isMirrorAction(visitorActivity.kind)))?'<button data-action="chibi-game-stop">休息一下</button>':''}${heldPlush?'<button data-action="plush-put-back">放回原位</button>':''}</div><p>点床、座椅、绿植或设备，就能选择它的互动。</p><p>${resident.visible?'小手只轻轻挥，不会拉长。':'房间没有足够空地，请先收起一件落地家具。'}</p>`;
+  if(panel==='chibi')sheet=`<header><h2>陪小人待一会儿</h2><button data-action="close">×</button></header><div class="h3-actions"><button data-action="chibi-view">蹲下看小人</button><button data-action="room-view">看全屋</button></div><div class="h3-actions" style="margin-top:10px">${motions.filter(([id])=>(!isChristmasMotion(id)||visitor?.rig&&!visitorSeat&&!seatChange&&!walking)&&(visitor?.rig||!['yoga','wave-alternate-1','wave-alternate-2'].includes(id))&&(!visitorSeat?.bed||id==='sleep')).map(([id,label])=>`<button data-action="chibi-motion" data-value="${id}" aria-pressed="${visitorMotion===id}">${visitorSeat&&id==='idle'?'坐好':visitorSeat?.bed&&id==='sleep'?'睡一会儿':visitorSeat&&id==='sleep'?'打瞌睡':label}</button>`).join('')}${visitorSeat?.bed&&visitor?.rig&&!seatChange&&!walking?BED_LEISURE.map(([id,label])=>`<button data-action="chibi-bed-mode" data-value="${id}" ${seatChange?'disabled':''}>${label}</button>`).join(''):''}${visitorSeat?'<button data-action="chibi-stand">起身</button>':''}${(kitchenTask||(visitorActivity&&!isMirrorAction(visitorActivity.kind)))?'<button data-action="chibi-game-stop">休息一下</button>':''}${heldPlush?'<button data-action="plush-put-back">放回原位</button>':''}</div><p>点床、座椅、绿植或设备，就能选择它的互动。</p><p>${resident.visible?'小手只轻轻挥，不会拉长。':'房间没有足够空地，请先收起一件落地家具。'}</p>`;
   if(panel==='furniture'&&catalogMode==='room'&&category==='kitchen')sheet=sheet.replace('<div class="h3-assets">','<div class="h3-actions"><button data-action="dining-preset">摆好餐桌和两张餐椅</button></div><div class="h3-assets">');
   if(panel==='furniture'&&catalogMode==='room'&&category==='gaming')sheet=sheet.replace('<div class="h3-assets">',`<p>摆好一套（每件仍能单独移动）</p><div class="h3-actions">${Object.entries(GAMING_ACTIONS).map(([id,label])=>`<button data-action="gaming-preset" data-kind="${id}">${label}套装</button>`).join('')}</div><div class="h3-assets">`);
   if(panel==='chibi')sheet+=`<p>点空地走过去；门会在靠近时打开。</p><div class="h3-actions">${doorLinks()}</div>`;
   if(!onMenu&&phone&&['furniture','storage','expand','rooms','room-style'].includes(panel)){const count=furnishingCounts(state,catalog).get(r.id)||0;sheet=sheet.replace('</header>',`</header><p class="h3-budget">手机容量 · 面积 ${state.rooms.filter(room=>!room.activityRoom).length}/${PHONE_BUDGET.rooms} 块${state.rooms.some(room=>room.activityRoom)?' ＋ 活动别馆':''} · 本区域家具 ${count}/${PHONE_BUDGET.furniture} 件${state.rooms.filter(room=>!room.activityRoom).length>PHONE_BUDGET.rooms||count>PHONE_BUDGET.furniture?' · 已超限，可继续收纳整理':''}</p>`);}
-  if(panel==='settings')sheet=`<header><h2>家园设置</h2><button data-action="close" aria-label="关闭设置">×</button></header><h3>家里的颜色</h3><div class="h3-palette-grid">${Object.entries(ROOM_PALETTES).map(([id,p])=>`<button data-action="home-palette" data-value="${id}" aria-pressed="${state.homePalette===id}"><span style="background:${p.wall}"><i style="background:${p.accent}"></i><i style="background:${p.floor}"></i></span>${p.name}</button>`).join('')}</div><p>应用到普通房间，万圣节小屋保留主题原色；家具位置保持不变，可撤销。</p><div class="h3-actions"><button data-action="panel" data-panel="room-style">当前房间装扮</button><button data-action="panel" data-panel="quality">画面与光影</button><button data-action="view-mode">${viewMode==='flat'?'开启自由视角':'锁定视角'}</button><button data-action="room-view">画面复位</button></div>`;
+  if(panel==='settings')sheet=`<header><h2>家园设置</h2><button data-action="close" aria-label="关闭设置">×</button></header><h3>家里的颜色</h3><div class="h3-palette-grid">${Object.entries(ROOM_PALETTES).map(([id,p])=>`<button data-action="home-palette" data-value="${id}" aria-pressed="${state.homePalette===id}"><span style="background:${p.wall}"><i style="background:${p.accent}"></i><i style="background:${p.floor}"></i></span>${p.name}</button>`).join('')}</div><p>应用到普通房间，主题小屋保留主题原色；家具位置保持不变，可撤销。</p><div class="h3-actions"><button data-action="panel" data-panel="room-style">当前房间装扮</button><button data-action="panel" data-panel="quality">画面与光影</button><button data-action="view-mode">${viewMode==='flat'?'开启自由视角':'锁定视角'}</button><button data-action="room-view">画面复位</button></div>`;
   if(onMenu&&panel==='rooms')sheet=`<header><h2>家里的房间</h2><button data-action="close" aria-label="关闭房间面板">×</button></header><div class="h3-roomlist">${state.rooms.map(n=>`<button data-action="room" data-id="${n.id}" aria-pressed="${n.id===r.id}"><span>${esc(n.name)}</span><small>${n.level+1}F${n.id===residentRoom?' · ★ 房主在这里':''}</small></button>`).join('')}</div><div class="h3-actions"><button data-action="panel" data-panel="room-style">修改「${esc(r.name)}」的名称与装扮</button><button data-action="room-share">分享当前房间</button></div><p>名字也会同步到角色的日程可选房间。</p>`;
-  if(panel==='rooms'){const annex=state.rooms.find(room=>room.activityRoom==='halloween');sheet+=`<h3>活动别馆</h3><p>独立放在主屋侧边，保留原有房间和布置。万圣节主题不参与一键染色。</p><div class="h3-actions">${annex?`<button data-action="room" data-id="${annex.id}">🎃 前往万圣节小屋</button>`:'<button data-action="activity-room" data-value="halloween">＋ 追加万圣节小屋</button>'}</div>`;}
+  if(panel==='rooms'){
+   const buttons=activityThemes.map(({key,icon,name})=>{
+    const annex=state.rooms.find(room=>room.activityRoom===key);
+    return annex?`<button data-action="room" data-id="${esc(annex.id)}">${icon} 前往${name}</button>`:`<button data-action="activity-room" data-value="${key}">＋ 追加${name}</button>`;
+   });
+   sheet+=`<h3>活动别馆</h3><p>独立放在主屋侧边，保留原有房间和布置。活动别馆不参与一键染色。</p><div class="h3-actions">${buttons.join('')}</div>`;
+  }
   ui.innerHTML=`${onMenu&&manualControl===primaryResidentId?`<div class="h3-control-status" role="status"><span>正在操控 ${esc(ownerName)}</span><button data-action="control-self" aria-label="结束操控角色，切回自己">切回自己 ↩</button></div>`:''}${!panel&&!overview&&!edit?homeMap(state,residentRoom,mapCollapsed):''}<div class="h3-top">${onBack?`<button class="h3-pill h3-back" data-action="back" aria-label="返回">${interactionIcon('back')}</button>`:''}<div class="h3-title"><div class="h3-title-row"><strong>${esc(overview?'我的小小世界':r.name)}</strong>${onMenu&&!edit&&!overview?`<button class="h3-camera-menu-toggle" data-action="camera-menu" aria-label="视角与墙面" aria-expanded="${cameraMenu}">视角 <span aria-hidden="true">⌄</span></button>`:''}</div><small class="h3-schedule-label" title="${esc(scheduleLabel)}">${esc(scheduleLabel)}</small><small>${r.level+1}F · ${roomGroups(state,catalog).length} 间房 · ${rotationPreview?'旋转预览 · 待放下':saved?'布置已保存':'尚未保存'}</small></div>${onMenu&&!edit&&!overview?`<button class="h3-pill h3-quality-entry" data-action="panel" data-panel="quality" aria-label="画质设置">${interactionIcon('quality')}<span>画质</span></button>`:''}<button class="h3-pill" ${overview&&onBack?'hidden style="display:none"':''} data-active="${overview}" data-action="overview">${interactionIcon('map')}${overview?'回房间':'总览'}</button><button class="h3-pill" data-active="${edit}" data-action="edit">${edit?'完成':'布置'}</button></div>${cameraMenu&&onMenu&&!edit&&!overview?`<section class="h3-camera-menu" aria-label="视角与墙面设置"><div>${[['free','自由'],['flat','锁定']].map(([id,label])=>`<button data-action="camera-choice" data-value="${id}" aria-pressed="${viewMode===id}">${label}</button>`).join('')}</div><div>${[['hidden','无墙'],['cutaway','自动墙面'],['dollhouse','玩具屋']].map(([id,label])=>`<button data-action="wall-view" data-value="${id}" aria-pressed="${wallView===id}">${label}</button>`).join('')}</div><div><button data-action="living-view">室内近景</button><button data-action="room-view">看全屋</button></div><button data-action="camera-default">恢复默认</button></section>`:''}<div class="h3-floor">${levels.map(l=>`<button data-active="${l===r.level}" data-action="floor" data-level="${l}">${l+1}F</button>`).join('')}</div><div class="h3-camera-tools"><button class="h3-wall-cycle" ${overview?'hidden style="display:none!important"':''} data-action="wall-cycle" aria-label="切换墙面显示"><span>${({hidden:'无墙',cutaway:'自动墙面',dollhouse:'玩具屋'})[wallView]} ▾</span></button><button class="h3-view-mode" data-action="view-mode" aria-label="切换视角锁定或自由视角" aria-pressed="${viewMode==='flat'}">${interactionIcon('view')}<span>${viewMode==='flat'?'视角锁定':'自由视角'}</span></button>${onMenu&&!edit&&!overview?`<button class="h3-decorate" data-action="edit">${interactionIcon('seat')}<span>布置家具</span></button>`:''}<button class="h3-recenter" data-action="room-view" aria-label="画面复位">${interactionIcon('recenter')}</button><button data-action="zoom" data-factor="1.2" aria-label="放大">＋</button><button data-action="zoom" data-factor=".833333" aria-label="缩小">−</button>${viewMode==='free'?`<button data-action="turn-view" data-angle="-.785398" aria-label="视角向左">↶</button><button data-action="turn-view" data-angle=".785398" aria-label="视角向右">↷</button>`:''}</div>${edit?`<div class="h3-history"><button data-action="undo" aria-label="撤销" ${undo.length||rotationPreview?'':'disabled'}>${interactionIcon('undo')}<span>撤销</span></button><button data-action="redo" aria-label="重做" ${redo.length?'':'disabled'}>${interactionIcon('redo')}<span>重做</span></button></div>`:''}${edit&&selected&&!sheet?`<section class="h3-object-bar">${selectedPanel()}</section>`:''}${sheet?`<section class="h3-sheet">${sheet}</section>`:''}<div class="h3-status" ${sheet||selected&&!error?'style="display:none"':''}><span class="${error?'error':''}">${esc(message||(overview?'点一间房，进去看看':edit?(viewMode==='flat'?'拖选中家具 · 镜头保持固定':'拖选中家具 · 单指转向 · 双指缩放平移'):(viewMode==='flat'?'点地面走动 · 滚轮或双指缩放 · 视角锁定':'点家具互动 · 拖动转向 · 双击小人放大')))}</span></div><nav class="h3-dock">${onMenu&&!edit?homeLifeDock():[...(!onMenu&&visitor?[['chibi','♡','小人']]:[]),['furniture','♧','家具'],...(edit?[...(!onMenu?[['building','▥','建造']]:[]),['storage','▱','收纳'],...(!onMenu?[['expand','＋','扩建']]:[])]:[]),['rooms','⌂','房间'],['settings','◌','设置']].map(([id,icon,label])=>`<button data-action="panel" data-panel="${id}" data-active="${panel===id}"><b>${interactionIcon({chibi:'jelly',furniture:'furniture',building:'building',storage:'storage',expand:'expand',rooms:'rooms','room-style':'style',settings:'style',quality:'quality'}[id])}</b>${label}</button>`).join('')}</nav>`;
   releasePackImages=hydratePackImages(ui);
  }
@@ -1637,14 +1659,32 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  function changeItem(patch){const i=item();if(!i)return false;return commit(()=>{moveInHome(state,current(),i.id,{...(rotationPreview?.id===i.id?rotationPreview:{}),...patch},catalog);if(asset(item()?.assetId)?.building)checkWallLayout();rotationPreview=null;message='已放好';error=false})}
  function select(id){closeInteraction();if(rotationPreview&&id!==selected&&!changeItem(rotationPreview))return;selected=id;const owner=selectedOwner();if(owner&&owner.id!==current().id){activateRoom(owner);persist();rebuild();}panel='selected';edit=true;overview=false;controls.enabled=true;updateSelection();renderUI()}
  function action(e){const b=e.target.closest('[data-action]');if(!b||b.disabled)return;if(b.dataset.action.startsWith('chibi-')&&!useFurnitureUser())return;if(b.dataset.action.startsWith('chibi-')&&!furnitureUser||b.dataset.action==='edit'){manualUntil=Date.now()+6000;manualRevision++;}runAction(b.dataset);}
- function runAction(d){
-  const enteringRoom=d.action==='room'||d.action==='style-room'?state.rooms.find(r=>r.id===d.id):d.action==='floor'?state.rooms.find(r=>r.level===Number(d.level)):null;
-  if(!d.packConfirmed&&enteringRoom&&hasFixedRoomPalette(enteringRoom)){
-   import('./ResourcePackPanel').then(({confirmResourcePack})=>confirmResourcePack('halloween-furniture',abort.signal)).then(ok=>{if(ok&&!destroyed)runAction({...d,packConfirmed:true});}).catch(e=>{if(!destroyed)notify(e.message,true);});return;
+ function roomPacks(room){
+  if(!room)return [];
+  const theme=[room.fixedPalette,room.activityRoom,room.defaultTemplate?.kind].map(activityTheme).find(Boolean);
+  return [theme?.pack,...room.items.filter(i=>!i.stored).map(i=>furniturePack(i.assetId))].filter(Boolean);
+ }
+ function actionPacks(d){
+  switch(d.action){
+   case 'room':case 'style-room':return roomPacks(state.rooms.find(r=>r.id===d.id));
+   case 'floor':return roomPacks(state.rooms.find(r=>r.level===Number(d.level)));
+   case 'activity-room':case 'showroom':return [activityTheme(d.value)?.pack];
+   case 'add-item':return [furniturePack(d.id)];
+   case 'restore':return [furniturePack(state.rooms.flatMap(r=>r.items).find(i=>i.id===d.id)?.assetId)];
+   case 'reset-room-layout':return [activityTheme(current().defaultTemplate?.kind)?.pack];
+   case 'room-layout-apply':return roomPacks(roomImportDraft?.room);
+   default:return [];
   }
-  if(!d.packConfirmed&&(d.action==='add-item'||d.action==='restore'||d.action==='activity-room'||d.action==='showroom'&&d.value==='halloween')){
-   const id=['activity-room','showroom'].includes(d.action)?'halloween_room':d.action==='add-item'?d.id:state.rooms.flatMap(r=>r.items).find(i=>i.id===d.id)?.assetId;
-   if(id?.startsWith('halloween_')){import('./ResourcePackPanel').then(({confirmResourcePack})=>confirmResourcePack('halloween-furniture',abort.signal)).then(ok=>{if(ok&&!destroyed)runAction({...d,packConfirmed:true});}).catch(e=>notify(e.message,true));return;}
+ }
+ async function confirmPacks(ids){
+  const {confirmResourcePack}=await import('./ResourcePackPanel');
+  for(const id of new Set(ids))if(!await confirmResourcePack(id,abort.signal))return false;
+  return !destroyed;
+ }
+ function runAction(d){
+  if(!d.packConfirmed){
+   const packs=actionPacks(d).filter(Boolean);
+   if(packs.length){void confirmPacks(packs).then(ok=>{if(ok)runAction({...d,packConfirmed:true});}).catch(e=>{if(!destroyed)notify(e.message,true);});return;}
   }
   if(/^(camera-|wall-|view-mode$|living-view$|room-view$|zoom$|turn-view$)/.test(d.action||'')){cameraArrival=null;if(greeting)greeting.restoreWide=false;}
   if(d.action==='control-self'){setManualResident('user');return;}
@@ -1763,6 +1803,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='chibi-bed-mode'&&visitor?.rig&&visitorSeat?.bed&&!seatChange){visitorSeat.bedFrom=visitorSeat.bedMode;visitorSeat.bedFromTime=elapsed-(visitorSeat.modeStart??elapsed);visitorSeat.bedMode=isBedLeisure(d.value)?d.value:undefined;visitorSeat.modeStart=elapsed;visitorMotion=visitorSeat.bedMode?'idle':'sleep';visitorStart=elapsed;animateVisitor(0);recordHomeActivity(BED_LEISURE.find(([id])=>id===d.value)?.[1]||'睡一会儿',d.recordSource);dirty=true;wake();renderUI();return;}
   if(d.action==='chibi-stand'&&visitor){visitorPlant=null;visitorMotion='idle';if(!beginSeatChange(true)){visitorSeat=null;visitorStart=elapsed;visitorUntil=0;}placeVisitor();animateVisitor(0);dirty=true;wake();renderUI();return}
   if(d.action==='chibi-motion'&&visitor){
+   if(isChristmasMotion(d.value)){void playSocial(d.value,activeResidentId(),undefined,d.recordSource||'user').catch(error=>notify(error.message,true));return;}
    if(visitorSeat?.bed&&d.value==='sleep'){visitorSeat.bedFrom=visitorSeat.bedMode;visitorSeat.bedFromTime=elapsed-(visitorSeat.modeStart??elapsed);visitorSeat.bedMode=undefined;visitorSeat.modeStart=elapsed;}
    if(['yoga','wave-alternate-1','wave-alternate-2'].includes(d.value)&&!visitor.rig){notify('这组动作适用于二号素体',true);return;}
    if(['yoga','wave-alternate-1','wave-alternate-2'].includes(d.value)&&visitorSeat){notify('先起身，再做这个动作',true);return;}
@@ -1796,8 +1837,8 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='upgrade-starter'){commit(()=>{const backup=clone(state);delete backup.starterBackup;state={...state,...createStarterHome(catalog,state.homePalette||'sage'),starterBackup:backup};visitorLocation=null;visitorSeat=null;visitorActivity=null;residentRoom=undefined;panel=null;selected=null;edit=false;overview=false;message='六间样板房已布置好，原小屋已备份';});return;}
   if(d.action==='restore-starter'&&state.starterBackup){commit(()=>{state=clone(state.starterBackup);visitorLocation=null;visitorSeat=null;visitorActivity=null;residentRoom=undefined;panel=null;selected=null;message='已恢复原来的小屋';});return;}
 
-  if(['room-palette','room-style-preset','house-theme'].includes(d.action)&&hasFixedRoomPalette(current())){notify('万圣节小屋保留主题原色，不支持一键染色');return;}
-  if(d.action==='home-palette'){commit(()=>{for(const room of state.rooms)applyRoomPalette(room,d.value,catalog);state.homePalette=d.value;message=state.rooms.some(hasFixedRoomPalette)?'配色已更新，万圣节小屋保留原色':'全屋配色已更新';});return;}
+  if(['room-palette','room-style-preset','house-theme'].includes(d.action)&&hasFixedRoomPalette(current())){notify('主题小屋保留主题原色，不支持一键染色');return;}
+  if(d.action==='home-palette'){commit(()=>{for(const room of state.rooms)applyRoomPalette(room,d.value,catalog);state.homePalette=d.value;message=state.rooms.some(hasFixedRoomPalette)?'配色已更新，主题小屋保留原色':'全屋配色已更新';});return;}
   if(d.action==='room-palette'){commit(()=>{applyRoomPalette(current(),d.value,catalog);message='已应用'+ROOM_PALETTES[d.value].name;});return;}
   if(d.action==='reset-room-layout'){const targetRoomId=current().id,source=defaultRoomLayout(state,current(),catalog);if(!source){notify('这间房没有初始模板',true);return;}void (async()=>{const ok=await confirmWithDialog({title:'恢复当前房间初始布局？',message:'恢复当前房间的初始家具与配色？房间名字和收纳箱会保留，可以撤销。',confirmText:'确认恢复',signal:abort.signal});if(!ok||destroyed)return;const room=state.rooms.find(r=>r.id===targetRoomId);if(!room)return;const freshSource=defaultRoomLayout(state,room,catalog);if(!freshSource){notify('这间房没有初始模板',true);return;}commit(()=>{freshSource.name=room.name;const template=room.defaultTemplate;state=applyRoomLayout(state,room.id,freshSource,catalog);if(template)room.defaultTemplate=template;selected=null;panel=null;rotationPreview=null;message='已恢复当前房间初始布局，可撤销';},{templateUpgrade:true});})();return;}
   if(d.action==='room-style-preset'){commit(()=>applyShowroomStyle(current(),d.value));return;}
@@ -1826,7 +1867,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='undo'){travelHistory(undo,redo);return}
   if(d.action==='building-room'){stopWalking();visitorLocation=null;activateRoom(state.rooms.find(r=>r.id===d.id));selected=null;persist();rebuild();renderUI();return}
   if(d.action==='room'||d.action==='floor'){const r=d.action==='room'?state.rooms.find(r=>r.id===d.id):state.rooms.find(r=>r.level===Number(d.level));if(r){stopWalking();visitorLocation=null;activateRoom(r);overview=false;selected=null;panel=null;persist();rebuild();renderUI()}return}
-  if(d.action==='activity-room'){commit(()=>{addActivityRoom(state,d.value,catalog);visitorLocation=null;panel=null;selected=null;overview=false;controls.enabled=true;message='万圣节活动别馆已追加，可从地图进入，也可以撤销';});return;}
+  if(d.action==='activity-room'){commit(()=>{addActivityRoom(state,d.value,catalog);visitorLocation=null;panel=null;selected=null;overview=false;controls.enabled=true;message=activityTheme(d.value).name+'已追加，可从地图进入，也可以撤销';});return;}
   if(d.action==='showroom'){commit(()=>{const added=addShowroom(state,d.value,catalog,{compact:phone});if(showroomPalette)applyRoomPalette(added,showroomPalette,catalog);visitorLocation=null;panel=null;selected=null;edit=true;overview=false;controls.enabled=true;message=phone&&d.value==='bedroom'?'已添加手机精简卧室，每件家具都可以单独调整':'样板房已搬来，每件家具都可以单独调整';});return;}
   if(d.action==='expand'){commit(()=>{visitorLocation=null;addRoom(state,d.direction);panel=null;selected=null;edit=true;overview=false;controls.enabled=true;message='新空间，留给新的生活';error=false});return}
   if(d.action==='add-item'||d.action==='restore'){commit(()=>{
@@ -1857,7 +1898,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(d.action==='wall'){commit(()=>{current().wall=d.value});return}
   if(d.action==='rename'){const name=ui.querySelector('.h3-rename').value.trim();if(name)commit(()=>{current().name=name});return}
   if(d.action==='export'){try{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});if(blob.size>16*1024*1024)throw Error('整屋备份超过 16 MB，请在设置中使用整合导出');shareOrDownloadBlob({blob,fileName:'我的小屋.json',preferDownloadOnWeb:true}).then(result=>{if(result!=='cancelled')trackHomeTransfer('export-home');}).catch(()=>{if(!destroyed)notify('整屋备份导出失败，请重试',true);});}catch(e){notify(e.message,true);}return}
-  if(d.action==='import'){const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=async()=>{try{const f=input.files?.[0];if(!f)return;if(f.size>16*1024*1024)throw Error('整屋备份过大（上限 16 MB）');const text=await f.text();if(destroyed)return;const incoming=validateHome(JSON.parse(text),catalog);const budgetError=phone&&phoneBudgetError(null,incoming,catalog);if(budgetError)throw Error(budgetError);if(commit(()=>{state=incoming;selected=null;panel=null;message='布置已导入，可撤销回到刚才的房间'},{restoreLife:true}))trackHomeTransfer('import-home')}catch(e){notify(e.message,true)}};input.click();}
+  if(d.action==='import'){const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=async()=>{try{const f=input.files?.[0];if(!f)return;if(f.size>16*1024*1024)throw Error('整屋备份过大（上限 16 MB）');const text=await f.text();if(destroyed)return;const incoming=validateHome(JSON.parse(text),catalog);const budgetError=phone&&phoneBudgetError(null,incoming,catalog);if(budgetError)throw Error(budgetError);const packs=roomPacks(incoming.rooms.find(r=>r.id===incoming.activeRoomId));if(packs.length&&!await confirmPacks(packs))return;if(commit(()=>{state=incoming;selected=null;panel=null;message='布置已导入，可撤销回到刚才的房间'},{restoreLife:true}))trackHomeTransfer('import-home')}catch(e){notify(e.message,true)}};input.click();}
  }
  ui.addEventListener('input',e=>{if(!e.target.matches?.('.h3-furniture-search')||e.isComposing)return;furnitureQuery=e.target.value;renderUI();const input=ui.querySelector('.h3-furniture-search');input?.focus();},{signal:abort.signal});
  ui.addEventListener('compositionend',e=>{if(e.target.matches?.('.h3-furniture-search')){furnitureQuery=e.target.value;renderUI();ui.querySelector('.h3-furniture-search')?.focus();}},{signal:abort.signal});
@@ -2112,6 +2153,10 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!incoming&&storageKey){const text=localStorage.getItem(storageKey);if(text)incoming=JSON.parse(text)}
   state=incoming?validateHome(incoming,catalog):(onMenu?createStarterHome(catalog):createHome(catalog));residentRoom=state.rooms.some(r=>r.id===state.residentRoomId)?state.residentRoomId:state.activeRoomId;if(onMenu)state.activeRoomId=residentRoom;journal=readHomeRecords(state);state.records=journal;
   for(const record of journal)knownHomeRecords.set(record.id,record);
+  if(incoming&&onBack&&roomPacks(current()).includes('christmas')&&!await confirmPacks(['christmas'])){
+   if(!destroyed){signal?.removeEventListener('abort',dispose);dispose();onBack();}
+   return;
+  }
   await Promise.all([...new Set([...current().items.filter(i=>!i.stored).map(i=>i.assetId),...catalog.filter(a=>a.petSpecies).map(a=>a.id)])].filter(id=>!templates.has(id)).map(ensureAsset));
   if(destroyed)return {dispose};
   for(const a of catalog)thumbs.set(a.id,new URL('thumbnails/'+a.id+'.png'+(a.revision?'?v='+encodeURIComponent(a.revision):''),assetBase).href);

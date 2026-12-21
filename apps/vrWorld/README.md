@@ -10,9 +10,10 @@ SAR 活动室使用用户提供的原画（`assets/sar-club-room.png`），按�
 | [个人线](../../docs/sar-personal-lines.md) / [凯恩原稿核对](../../docs/sar-familiarity-caian-content.md) | 每日话题、星级事件、演出、奖励、回忆与内容来源 |
 | [数值规划](../../docs/sar-economy.md) | 钱包、抽取、模块、折扣和系统回收 |
 | [叙事与世界意志](../../docs/sar-narrative-principles.md) | 生成式推演的叙事边界，与固定个人线的区别 |
-| [水域与布告板](./FISHING.md) | 钓鱼、交易、行情、图鉴与事实回执 |
+| [水域与布告板](./FISHING.md) | 24 种鱼、冬季与天气、交易、行情、图鉴与事实回执 |
 | [恐龙箱庭](./DINOSAUR-GARDEN.md) / [SAR 美术](./SAR-ART.md) | 模型、摆放、来访、立绘与手游式界面 |
 | [2026 万圣节](../../docs/kanata-halloween.md) | chibi 临时装扮、讨糖、节日对话、收藏与万圣小恐龙 |
+| [2026 圣诞节](../../docs/kanata-christmas.md) | 12 月 20–25 日雪景活动室、五套装扮，21 日起分三个时段开放六段对话，25 日领齐圣诞特快车票和雪白红帽小恐龙可邀请自己的角色合照 |
 
 这份文档用于在另一台电脑上继续开发当前的彼方大更新。当前结构：**SAR 是与「世界」并列的一级入口，点击后进入独立全屏活动室**，收起公共顶栏和世界翻页；左上角返回彼方，右上角提供隐藏标记、设置与仓库。凯恩与艾文是可关闭的固定 NPC；人格推演、陈列柜、模块商店都属于这片空间的设施。
 
@@ -46,13 +47,16 @@ pnpm dev
 - NPC 开关只控制凯恩、艾文及固定对白，不影响设施。
 - 右上角隐藏按钮循环四档：只隐藏名字/称号、全房间文字、全部角色小人（恢复设施标记）、全部恢复；独立于 NPC 偏好，旧隐藏状态兼容映射全文字档。
 - 自家角色须当前房间为 SAR 且有具体 `sarActivity` 才进入 SAR 站位与在场名单；仅接入彼方或只残留 SAR 房间字段不算。下一次活动去其它房间后不再显示；用户自己仍按主动进入的房间显示。
-- 凯恩初见是写死的 Galgame 分支，不调用 LLM；结束后移除感叹号。
+- 节日期间点 NPC 优先进入当前时段该角色尚未完成的节日对话，不占日常话题。凯恩初见使用固定分支，不调用 LLM，结束后移除感叹号。
+- 圣诞活动按玩家设备本地时间切换。12 月 20 日先换景、换装。21 日零点起是圣诞筹备对话，24 日中午 12 点起是平安夜对话，25 日零点起是圣诞节赠礼对话，26 日零点恢复原景。每段按时段与 NPC 分别收录，无需完成前一段。
 - “初见回档”只重置凯恩初见，不重置更新公告与 NPC 偏好。
 - 历史备份恢复后，SAR 首次触发状态跟随导入数据，不沿用导入前设备状态。
 - 凯恩初见结束后及艾文入口进入各自个人线。每位 NPC 每个本地自然日固定一次随机结果：80% 有未完成话题、20% 日常问候；当前星级十个普通话题完成后，直接开放星级事件。只有事件完整结束才升星，五颗星目前实现到三星。
 - 默认单人居中；另一位 NPC 实际发言后保持当前段落同框，跨节点查看后续六句是否仍有对方台词，避免短暂进出。提及名字不触发首次出场；留场状态随游标保存，续看和回放遵循同一规则。日常台词点击气泡逐句阅读，居中选项浮层不挤压立绘。
+- 初见、个人线、节日对话和回看共用底部对白、名字行离开箭头与居中选项。点立绘和空白处不推进，选择或保存时停用继续。设施必读优化通知沿用同一窗口，读完进入设施，不提供离开箭头。艾文的日常、个人线结束或领完节日礼物后可以卖鱼。圣诞筹备与平安夜只收录回忆，回看不可卖鱼。
 - 17 张用户原画表情已作为本地 WebP 随包提供（凯恩 11 张、艾文 6 张），失败才回落原 CDN。凯恩新增 `Enduring Pain`（忍痛）、`avoidant`（回避）、`normal2`（平常2）、`warm`（温柔），已同步用户更新的透明背景原图，供手动表情校对，已应用用户校对的表情编排。证件、会议、合照、礼炮、券雨、物品堆、神秘按钮和专属混合恐龙由程序演出，不调用模型。
 - 「仓库 → 图鉴 → 名册」保留两人完整简介、星级和已完成回忆；名册属于用户，不随仓库主人切换。回放不推进进度、不重复领物品或优惠，不发送第二次私聊彩蛋。
+- 节日回忆在本人「仓库 → 图鉴 → 收藏」的对应节日中重看。凯恩的车票留在圣诞回忆里，艾文的圣诞小恐龙作为实物入库，可带进箱庭。关闭常驻 NPC 时隐藏节日对话、回忆和专属恐龙图鉴，已有记录保留。
 
 ### 2. 异世界人格推演
 
@@ -113,8 +117,11 @@ Message.content              metadata.sarModuleSurface.surface
 | --- | --- |
 | `apps/VRWorldApp.tsx` | 彼方总路由、SAR 独立入口、设施弹层、任意房间抓取角色、设置与回档入口 |
 | `apps/vrWorld/SARClubEvent.tsx` | 更新弹窗、NPC 舞台、凯恩固定初见对白 |
+| `apps/vrWorld/SARDialogueWindow.tsx` | 统一立绘、对白、分支选项、键盘操作与离开按钮 |
+| `apps/vrWorld/KanataSeason.tsx` / `KanataHolidayDialogue.tsx` | 节日日期、存档订阅、节日对话与领礼物、收藏回看 |
+| `utils/vrWorld/kanataHolidayScenes.ts` / `kanataChristmas.ts` / `kanataHalloween.ts` | 节日剧本、收录条件和一次性奖励 |
 | `apps/vrWorld/SARFamiliarityDialog.tsx` / `SARFamiliarityEffects.tsx` | 个人线重开、分支、情绪立绘、交互演出与独立回放 |
-| `apps/vrWorld/SARFamiliarityRoster.tsx` / `SARCollectionView.tsx` | 图鉴收藏与名册两页、五颗星、已完成回忆入口 |
+| `apps/vrWorld/SARFamiliarityRoster.tsx` / `SARCollectionView.tsx` | 图鉴收藏、专属纪念和名册，五颗星与回忆入口 |
 | `utils/vrWorld/sarFamiliarity/` | 两人原稿、每日与星级状态、奖励事务、优惠与数据校验 |
 | `apps/vrWorld/SARGacha.tsx` | 双卡池与扭蛋动效 |
 | `apps/vrWorld/SARAssemblyCabinet.tsx` | 陈列柜、角色分类史册、身份档案与角色随笔 |
@@ -140,7 +147,7 @@ Message.content              metadata.sarModuleSurface.surface
 | Key | 内容 |
 | --- | --- |
 | `vr_sar_club_state_v1` | 更新公告、NPC 偏好、凯恩是否见过 |
-| `vr_fishing_market_v1` | 钱包、鱼获、交易、箱庭、收集记录；`sarCommerce` 保存用户卡池/模块，`sarCharacterModules` 保存角色模块，`sarFamiliarity` 保存个人线、纪念物、优惠与解锁 |
+| IndexedDB 的 `vr_settings` 表，记录 `sar_market_v1` | 钱包、鱼获、交易、箱庭和收集记录。`sarCommerce` 保存用户卡池和模块，`sarCharacterModules` 保存角色模块，`sarFamiliarity` 保存个人线、纪念物、优惠与解锁，`kanataHalloween`、`kanataChristmas` 分别保存两次节日活动的进度 |
 | `vr_sar_gacha_state_v1` | 兼容旧卡池存档；完成迁移后以市场内 `sarCommerce.gacha` 为准 |
 | `vr_sar_simulations_v1` | 身份卡与 50 轮推演实例 |
 | `vr_sar_module_shop_v1` | 兼容旧商店存档；完成迁移后以市场内 `sarCommerce.moduleShop` 为准 |
@@ -171,7 +178,7 @@ pnpm test:run utils/sarGacha.test.ts utils/sarSimulation.test.ts utils/sarCharac
 
 ## 已知边界与下一步
 
-- **鳞币消费已接通。** 用户抽卡与模块购买通过同一个写入锁，将余额、库存、免费次数和购买收据保存在 `vr_fishing_market_v1.sarCommerce` 所属的同一完整记录；旧模块键仅作为首次迁移来源。Web Locks 可用时也串行化其他页面。鳞币仍是本地游戏数据，并未接入真实充值。
+- **鳞币消费已接通。** 抽卡和购买模块时，余额、库存、免费次数和购买收据随市场记录在同一笔 IndexedDB 事务中提交。旧模块键仅用于迁移。鳞币仍是本地游戏数据，并未接入真实充值。
 - **已经落库的旧错位气泡不会自动重排。** 重掷或生成新回复会走新映射规则。
 - **仍需真实模型矩阵测试。** 尤其检查注意力较弱的模型同时遵守 SAR 容器、内置翻译和语音标签时是否掉格式；本轮没有为了 QA 消耗真实 LLM 调用。
 - **个人线原稿只到三星。** 四、五星保留锁定占位，不让模型临时补写。名册未解锁条目使用简短通用标题，避免泄露后续台词。
@@ -196,12 +203,13 @@ pnpm test:run utils/sarGacha.test.ts utils/sarSimulation.test.ts utils/sarCharac
 
 ### 随身图鉴与称号
 
-- `SARCollectionView` 从仓库右上角进入；收藏页按真实 catalog 统计鱼类、恐龙、芯片、模块，种类点亮与持有数量分开并按 owner 切换。恐龙蛋到艾文三星话题才开放，旧档当前/历史有蛋也保留；目录另有剧情专属 `aiven-chimera`，不要把可见总数写死为十二种。
+- `SARCollectionView` 从仓库右上角进入。收藏页按目录统计鱼类、恐龙、芯片、模块与个人节日收藏，种类点亮与持有数量分开并按主人切换。恐龙蛋按剧情解锁及历史持有情况显示，专属恐龙遵守 NPC 开关，不写死目录总数。
+- 原有 9 种鱼沿用原外形。新增 15 种无描边 SVG 鱼，其中 6 种常驻、9 种每年 12 月至次年 2 月可钓。仓库鱼类图鉴可搜名称、冬季、稀有度或节日帽。水域图鉴仅对当季且天气匹配的鱼标「活跃」。
 - `sarCollectionJournal` 在消耗旧库存前保留可证实的芯片/模块收集；历史购买及真实付款人的回执可补录，不把效果接收人或临时演绎算成拥有者。journal 与钱包库一起存储和备份，鱼类继续使用原有个人 collectionEntries。
 - `KanataTitleEditor` 写入个人/角色 `vrState.title` 与随机 revision；头顶称号、脚下人名、暖白设施牌采用三套外观，站位避让可见标签，自定义 chibi 缩放也计入头顶位置。
 - 新档在艾文二星事件开放称号；已获得的「听懂风的人」可选，也可自定义，不自动覆盖当前称号。旧档已有称号保留编辑资格。个人线纪念物和未用券在用户仓库的「纪念」「优惠券」中，实际物品只发一次。
 - `kanataTitle.ts` 统一 12 字符文本规范、JSON/XML 可选 metadata 提取与并发检查。`chatPrompts.ts` 注入当前聊天状态；`prompts.ts` / `runSession.ts` 接受角色本次活动的自改请求。先保存有效活动，后尝试称号更新；被关闭接入或 revision 已改变时不覆盖。普通活动状态回写也必须保留最新称号。
-- `scripts/test-sar-collection-ui.mjs` 覆盖仓库编辑、图鉴四类进度、消耗留档、主人隔离、嵌套返回与六种模型返回路径。全部模型请求在隔离浏览器里本地模拟。
+- `scripts/test-sar-collection-ui.mjs` 覆盖仓库编辑、图鉴进度、消耗留档、主人隔离、嵌套返回与六种模型返回路径。节日回归见 `scripts/test-kanata-halloween.mjs` 和 `scripts/test-kanata-christmas.mjs`。
 
 设置旁的「隐藏」按钮依次切换：只隐藏角色名字与称号、隐藏全部房间文字、隐藏全部角色小人并恢复设施标记、全部恢复。隐藏的设施入口不会留下不可见的点击区域。此偏好随 SAR 本地设置和备份保留。
 

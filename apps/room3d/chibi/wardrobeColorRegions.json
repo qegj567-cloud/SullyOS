@@ -2259,5 +2259,1160 @@
         }
       ]
     }
+  ],
+  "noel-mocha": [
+    {
+      "id": "fabric",
+      "label": "裤身",
+      "color": "#392b2e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#392b2e"
+        }
+      ]
+    },
+    {
+      "id": "cuff",
+      "label": "翻边",
+      "color": "#5e4847",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#5e4847"
+        }
+      ]
+    }
+  ],
+  "noel-waistcoat": [
+    {
+      "id": "fabric",
+      "label": "马甲",
+      "color": "#503939",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#503939"
+        }
+      ]
+    },
+    {
+      "id": "shirt",
+      "label": "衬衫",
+      "color": "#fffafa",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffafa"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "镶边",
+      "color": "#392b2e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#392b2e"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "纽扣",
+      "color": "#dcac72",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#dcac72"
+        }
+      ]
+    }
+  ],
+  "noel-letter-coat": [
+    {
+      "id": "fabric",
+      "label": "大衣",
+      "color": "#fcf4ea",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fcf4ea"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "滚边",
+      "color": "#eed5bf",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#eed5bf"
+        }
+      ]
+    },
+    {
+      "id": "buttons",
+      "label": "纽扣",
+      "color": "#392b2e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#392b2e"
+        }
+      ]
+    },
+    {
+      "id": "leaf",
+      "label": "冬青",
+      "color": "#537659",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#537659"
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "label": "姜饼",
+      "color": "#c99155",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#c99155"
+        }
+      ]
+    }
+  ],
+  "noel-ribbon": [
+    {
+      "id": "fabric",
+      "label": "领带",
+      "color": "#853038",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#853038"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "label": "条纹",
+      "color": "#fffafa",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffafa"
+        }
+      ]
+    },
+    {
+      "id": "cord",
+      "label": "吊绳",
+      "color": "#241c23",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#241c23"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "星坠",
+      "color": "#dcac72",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#dcac72"
+        }
+      ]
+    }
+  ],
+  "noel-cranberry": [
+    {
+      "id": "fabric",
+      "label": "裙身",
+      "color": "#892d39",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#892d39"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "内衬",
+      "color": "#4c383b",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#4c383b"
+        }
+      ]
+    }
+  ],
+  "noel-meringue": [
+    {
+      "id": "fabric",
+      "label": "衣身",
+      "color": "#fff3e6",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff3e6"
+        }
+      ]
+    },
+    {
+      "id": "knit",
+      "label": "绞花",
+      "color": "#f1e1d2",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f1e1d2"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "滚边",
+      "color": "#e4cbb3",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#e4cbb3"
+        }
+      ]
+    }
+  ],
+  "noel-holly-coat": [
+    {
+      "id": "fabric",
+      "label": "大衣",
+      "color": "#f1e5d7",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f1e5d7"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "绒边",
+      "color": "#fff7ec",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff7ec"
+        }
+      ]
+    },
+    {
+      "id": "seam",
+      "label": "滚边",
+      "color": "#e2ccb5",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#e2ccb5"
+        }
+      ]
+    },
+    {
+      "id": "leaf",
+      "label": "冬青",
+      "color": "#537659",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#537659"
+        }
+      ]
+    }
+  ],
+  "noel-candy-bow": [
+    {
+      "id": "fabric",
+      "label": "缎带",
+      "color": "#9e3642",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#9e3642"
+        }
+      ]
+    },
+    {
+      "id": "stripe",
+      "label": "条纹",
+      "color": "#fffafa",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffafa"
+        }
+      ]
+    },
+    {
+      "id": "cord",
+      "label": "吊绳",
+      "color": "#241c23",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#241c23"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "星坠",
+      "color": "#dcac72",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#dcac72"
+        }
+      ]
+    }
+  ],
+  "noel-capelet": [
+    {
+      "id": "fabric",
+      "label": "斗篷",
+      "color": "#bf3b47",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#bf3b47"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "绒边",
+      "color": "#fffaf1",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf1"
+        }
+      ]
+    }
+  ],
+  "noel-berry-coat": [
+    {
+      "id": "fabric",
+      "label": "衣身",
+      "color": "#bf3b47",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#bf3b47"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "绒边",
+      "color": "#fffaf1",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf1"
+        }
+      ]
+    },
+    {
+      "id": "seam",
+      "label": "滚边",
+      "color": "#962333",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#962333"
+        }
+      ]
+    }
+  ],
+  "noel-berry-skirt": [
+    {
+      "id": "fabric",
+      "label": "裙身",
+      "color": "#bf3b47",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#bf3b47"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "花边",
+      "color": "#fffaf1",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf1"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "金饰",
+      "color": "#ffcf6c",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#ffcf6c"
+        }
+      ]
+    }
+  ],
+  "noel-berry-bow": [
+    {
+      "id": "fabric",
+      "label": "缎带",
+      "color": "#bf3b47",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#bf3b47"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "镶边",
+      "color": "#fffaf1",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf1"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "星饰",
+      "color": "#ffcf6c",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#ffcf6c"
+        }
+      ]
+    }
+  ],
+  "noel-holly-antlers": [
+    {
+      "id": "antlers",
+      "label": "鹿角",
+      "color": "#663b2b",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#663b2b"
+        }
+      ]
+    },
+    {
+      "id": "berry",
+      "label": "红果",
+      "color": "#b3263a",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b3263a"
+        }
+      ]
+    },
+    {
+      "id": "leaf",
+      "label": "冬青",
+      "color": "#44773c",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#44773c"
+        }
+      ]
+    }
+  ],
+  "noel-snow-cap": [
+    {
+      "id": "fabric",
+      "label": "帽身",
+      "color": "#c4494e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#c4494e"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "绒边",
+      "color": "#fffaf1",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf1"
+        }
+      ]
+    }
+  ],
+  "noel-lace-bow": [
+    {
+      "id": "fabric",
+      "label": "缎带",
+      "color": "#bf3b47",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#bf3b47"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "蕾丝",
+      "color": "#fff6e8",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff6e8"
+        }
+      ]
+    },
+    {
+      "id": "seam",
+      "label": "镶边",
+      "color": "#982334",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#982334"
+        }
+      ]
+    }
+  ],
+  "noel-holly-shoes": [
+    {
+      "id": "fabric",
+      "label": "靴身",
+      "color": "#37292c",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#37292c"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "翻边",
+      "color": "#493338",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#493338"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "星饰",
+      "color": "#efb844",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#efb844"
+        }
+      ]
+    }
+  ],
+  "noel-holly-socks": [
+    {
+      "id": "fabric",
+      "label": "袜身",
+      "color": "#62494a",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#62494a"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "袜口",
+      "color": "#493338",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#493338"
+        }
+      ]
+    }
+  ],
+  "noel-guard-socks": [
+    {
+      "id": "fabric",
+      "label": "袜身",
+      "color": "#fff8ef",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff8ef"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "袜口",
+      "color": "#f9e8cf",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f9e8cf"
+        }
+      ]
+    }
+  ],
+  "noel-berry-shoes": [
+    {
+      "id": "fabric",
+      "label": "靴身",
+      "color": "#b73945",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b73945"
+        }
+      ]
+    },
+    {
+      "id": "sole",
+      "label": "鞋底",
+      "color": "#652231",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#652231"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "系带",
+      "color": "#8e2535",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#8e2535"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "金饰",
+      "color": "#efb844",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#efb844"
+        }
+      ]
+    }
+  ],
+  "noel-berry-socks": [
+    {
+      "id": "fabric",
+      "label": "袜身",
+      "color": "#fff8ef",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff8ef"
+        }
+      ]
+    },
+    {
+      "id": "bow",
+      "label": "缎带",
+      "color": "#b73945",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b73945"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "铃铛",
+      "color": "#efb844",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#efb844"
+        }
+      ]
+    }
+  ],
+  "noel-ceremony-boots": [
+    {
+      "id": "fabric",
+      "label": "靴身",
+      "color": "#b73945",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b73945"
+        }
+      ]
+    },
+    {
+      "id": "sole",
+      "label": "鞋底",
+      "color": "#652231",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#652231"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "镶边",
+      "color": "#fff8ef",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff8ef"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "金饰",
+      "color": "#efb844",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#efb844"
+        }
+      ]
+    }
+  ],
+  "christmas-deer": [
+    {
+      "id": "fabric",
+      "label": "衣身",
+      "color": "#a85828",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#a85828"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "绒边",
+      "color": "#f4dec0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4dec0"
+        }
+      ]
+    },
+    {
+      "id": "ribbon",
+      "label": "丝带",
+      "color": "#b82828",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82828"
+        }
+      ]
+    }
+  ],
+  "christmas-antlers": [
+    {
+      "id": "antlers",
+      "label": "鹿角",
+      "color": "#ad6234",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#ad6234"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "深色纹理",
+      "color": "#703818",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#703818"
+        }
+      ]
+    }
+  ],
+  "noel-parade-tunic": [
+    {
+      "id": "fabric",
+      "label": "礼服",
+      "color": "#c53842",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#c53842"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "镶边",
+      "color": "#fff7ec",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff7ec"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "金穗",
+      "color": "#f5c675",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f5c675"
+        }
+      ]
+    }
+  ],
+  "noel-parade-tails": [
+    {
+      "id": "fabric",
+      "label": "燕尾",
+      "color": "#c53842",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#c53842"
+        }
+      ]
+    },
+    {
+      "id": "shorts",
+      "label": "短裤",
+      "color": "#fff7ec",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fff7ec"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "镶边",
+      "color": "#f5c675",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f5c675"
+        }
+      ]
+    }
+  ],
+  "noel-parade-cord": [
+    {
+      "id": "fabric",
+      "label": "腰带",
+      "color": "#652d24",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#652d24"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "肩绳与铜扣",
+      "color": "#f5c675",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f5c675"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-skirt": [
+    {
+      "id": "fabric",
+      "label": "裙身",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "花边",
+      "color": "#efd6bc",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#efd6bc"
+        }
+      ]
+    },
+    {
+      "id": "ribbon",
+      "label": "缎带",
+      "color": "#b82c40",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82c40"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-roses": [
+    {
+      "id": "fabric",
+      "label": "裙摆",
+      "color": "#b82c40",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82c40"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "深色镶边",
+      "color": "#842134",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#842134"
+        }
+      ]
+    },
+    {
+      "id": "leaf",
+      "label": "叶片",
+      "color": "#315342",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#315342"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "金饰",
+      "color": "#f4c76e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4c76e"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-bodice": [
+    {
+      "id": "fabric",
+      "label": "衣身",
+      "color": "#b82c40",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82c40"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "花边",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "镶边",
+      "color": "#f4c76e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4c76e"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-star": [
+    {
+      "id": "fabric",
+      "label": "缎带",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    },
+    {
+      "id": "gem",
+      "label": "宝石",
+      "color": "#b82c40",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82c40"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "星饰",
+      "color": "#f4c76e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4c76e"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-tiara": [
+    {
+      "id": "fabric",
+      "label": "头纱",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    },
+    {
+      "id": "rose",
+      "label": "蔷薇",
+      "color": "#842134",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#842134"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "冠饰",
+      "color": "#f4c76e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4c76e"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-boots": [
+    {
+      "id": "fabric",
+      "label": "靴身",
+      "color": "#b82c40",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#b82c40"
+        }
+      ]
+    },
+    {
+      "id": "trim",
+      "label": "花边",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    },
+    {
+      "id": "sole",
+      "label": "鞋底",
+      "color": "#541625",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#541625"
+        }
+      ]
+    },
+    {
+      "id": "metal",
+      "label": "系带与星饰",
+      "color": "#f4c76e",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#f4c76e"
+        }
+      ]
+    }
+  ],
+  "noel-bridal-socks": [
+    {
+      "id": "fabric",
+      "label": "袜身",
+      "color": "#fffaf0",
+      "targets": [
+        {
+          "material": 0,
+          "source": "#fffaf0"
+        }
+      ]
+    }
   ]
 }

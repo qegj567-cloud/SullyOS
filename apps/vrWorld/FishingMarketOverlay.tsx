@@ -13,16 +13,16 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ArrowLeft, X, Fish, BookOpen, DotsThree, PencilSimple, CaretRight, ArrowsClockwise } from '@phosphor-icons/react';
 import type { APIConfig, CharacterProfile, RealtimeConfig, UserProfile } from '../../types';
 import {
-    personalFishingCollection, pendingFishingTrip, FISH_CATALOG, WEATHER_LABELS, FISHING_MARKET_STORAGE_KEY, addCatchToState, availableCatches, buyListing, catchValue,
-    commentOnPost, createFishingMarketState, createListing, createRequest, ensureActorAccounts, ensureMarketDay,
-    fulfillRequest, handleCollection, hatchEgg, listMarketActors, marketActorName, marketCatchSnapshot, mutateFishingMarket, readFishingMarketState,
+    personalFishingCollection, pendingFishingTrip, fishHatLabel, FISH_CATALOG, FISHING_RARITY_LABELS as rarityLabel, WEATHER_LABELS, fishingSeasonLabel, inFishingSeason, FISHING_MARKET_STORAGE_KEY, addCatchToState, availableCatches, buyListing, catchValue,
+    commentOnPost, createFishingMarketState, createListing, createRequest, openFishingMarket, ensureMarketDay,
+    fulfillRequest, handleCollection, hatchEgg, listMarketActors, marketActorName, marketCatchSnapshot, mutateFishingMarket, readFishingMarketView,
     removeMarketPost, resolveFishingWeather, rollFishingCatch, sellFishToAiven, speciesById,
     type FishingCatch, type FishingMarketState, type FishingWeather, type MarketCatchSnapshot, type MarketListing, type MarketRequest,
 } from '../../utils/vrWorld/fishingMarket';
 import { flushMarketReceipts } from '../../utils/vrWorld/fishingCharacter';
 import { flushFishingDeliveries } from '../../utils/vrWorld/fishingDelivery';
 import { FishingGame } from './FishingGame';
-import { FishArt } from './FishArt';
+import { FishArt, FishAtlasArt } from './FishArt';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import './fishing.css';
 import './fishingBoard.css';
@@ -30,7 +30,6 @@ import './fishingBoard.css';
 type Tab = 'water' | 'catalog' | 'board' | 'more' | 'prices' | 'archive' | 'visit';
 type Compose = 'listing' | 'item' | 'favor' | 'tip';
 type BoardPost = MarketListing | MarketRequest;
-const rarityLabel: Record<string,string> = {common:'常见',uncommon:'少见',rare:'稀有',epic:'奇珍',relic:'橡皮泥藏品'};
 const statusLabel: Record<string,string> = {open:'展板中',sold:'已售出',fulfilled:'已完成',removed:'主动撤下',expired:'已到期'};
 const ownerId = (p:BoardPost) => 'sellerId' in p ? p.sellerId : p.authorId;
 const ownerName = (p:BoardPost) => p.alias || ('sellerName' in p ? p.sellerName : p.authorName);
@@ -38,7 +37,7 @@ const isFreeNote = (p:BoardPost) => !p.encounter && 'kind' in p && p.kind==='fav
 const postKind = (p:BoardPost) => p.encounter ? ('price' in p ? (p.price?'路人交易':'路人邀约') : '临时招募') : 'price' in p ? '转让' : p.kind==='item' ? '求物' : p.kind==='favor' ? (isFreeNote(p)?'便笺':'求回应') : '收心意';
 const postAmount = (p:BoardPost) => 'price' in p ? p.price : p.offer;
 const amountLabel = (p:BoardPost) => 'price' in p ? '售价' : p.kind==='tip' ? '心意' : '酬谢';
-const specimenLabel = (c:MarketCatchSnapshot) => `${c.nickname?c.nickname+' · ':''}${speciesById(c.speciesId)?.name||'藏品'} · ${c.sizeCm} cm · ${c.quality} 星`;
+const specimenLabel = (c:MarketCatchSnapshot) => `${c.nickname?c.nickname+' · ':''}${speciesById(c.speciesId)?.name||'藏品'}${fishHatLabel(c) ? ' · ' + fishHatLabel(c) : ''} · ${c.sizeCm} cm · ${c.quality} 星`;
 const countdown = (deadline:number,now:number) => {
     const s=Math.max(0,Math.ceil((deadline-now)/1000)); return Math.floor(s/3600)+'h '+String(Math.floor(s/60)%60).padStart(2,'0')+'m';
 };
@@ -66,7 +65,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const actors=useMemo(()=>listMarketActors(userProfile,characters),[userProfile.name,characters]);
     const user=actors[0];
-    const [state,setState]=useState<FishingMarketState>(()=>{try{return ensureMarketDay(readFishingMarketState());}catch{return createFishingMarketState();}});
+    const [state,setState]=useState<FishingMarketState>(()=>{try{return ensureMarketDay(readFishingMarketView());}catch{return createFishingMarketState();}});
     const [error,setError]=useState('');
     const [failedResponse,setFailedResponse]=useState<string|undefined>();
     const [weather,setWeather]=useState<FishingWeather|null>(null);
@@ -99,10 +98,10 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     const [draft,setDraft]=useState({catchId:'',speciesId:'dinosaur-egg',label:'',price:'0',body:'',alias:''});
     const actor=actors.find(a=>a.id===viewer)||user;
     const report=(e:unknown)=>{const message=e instanceof Error?e.message:String(e);setError(message);addToast?.(message,'error');};
-    const refresh=useCallback(()=>{try{setState(ensureMarketDay(readFishingMarketState()));}catch(e){setError(e instanceof Error?e.message:String(e));}},[]);
+    const refresh=useCallback(()=>{try{setState(ensureMarketDay(readFishingMarketView()));}catch(e){setError(e instanceof Error?e.message:String(e));}},[]);
     useEffect(()=>{
         let alive=true;
-        void mutateFishingMarket(s=>ensureActorAccounts(s,actors)).then(async s=>{
+        void openFishingMarket(actors).then(async s=>{
             if(alive)setState(s);
             if(initialEntry==='water'||initialEntry==='sell'){
                 const value=await resolveFishingWeather(realtimeConfig,s.seed);if(alive)setWeather(value);
@@ -182,7 +181,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         try {
             const result = await onCharacterTrip(char,mode);
             if (!result.ok) {
-                const pending = mode === 'fishing' && pendingFishingTrip(readFishingMarketState(),char.id);
+                const pending = mode === 'fishing' && pendingFishingTrip(readFishingMarketView(),char.id);
                 throw new Error(tripError(result) + (pending ? ' 鱼获已暂存，可以继续处理这一竿。' : ''));
             }
             refresh();
@@ -197,23 +196,45 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         const advance=()=>{};target.render_game_to_text=render;target.advanceTime=advance;
         return()=>{if(target.render_game_to_text===render)delete target.render_game_to_text;if(target.advanceTime===advance)delete target.advanceTime;};
     },[tab,viewer,state,compose,weather,selectedPost]);
-    const owned=state.inventory.filter(c=>c.ownerId===actor.id&&(!selling||speciesById(c.speciesId)?.category==='fish'));
-    const discoveries=personalFishingCollection(state,actor.id);
-    const pendingTrip=pendingFishingTrip(state,tripChar);
-    const latestTrip=(state.fishingTrips||[]).filter(t=>t.catch.ownerId===tripChar).at(-1);
-    const deliveryPending=(state.fishingTrips||[]).some(t=>t.catch.ownerId===tripChar&&t.status==='settled'&&(!t.cardSent||(t.result?.shareToUser&&!t.shareSent)));
+    const owned = useMemo(() => tab === 'catalog'
+        ? state.inventory.filter(c => c.ownerId === actor.id && (!selling || speciesById(c.speciesId)?.category === 'fish')).reverse()
+        : [], [tab, state.inventory, actor.id, selling]);
+    // Story-only gifts appear in the SAR collection, outside this water catalog.
+    const discoveries = useMemo(() => tab === 'catalog'
+        ? personalFishingCollection(state, actor.id).filter(entry => FISH_CATALOG.some(f => f.id === entry.speciesId))
+        : [], [tab, state, actor.id]);
+    const stock = useMemo(() => {
+        const counts = new Map<string, { count: number; halloweenHat: boolean; christmasHat: boolean }>();
+        for (const fish of owned) {
+            const group = counts.get(fish.speciesId) || { count: 0, halloweenHat: false, christmasHat: false };
+            group.count++;
+            if (fish.halloweenHat) group.halloweenHat = true;
+            if (fish.christmasHat) group.christmasHat = true;
+            counts.set(fish.speciesId, group);
+        }
+        return counts;
+    }, [owned]);
+    const trips = useMemo(() => tab === 'water' && tripChar
+        ? state.fishingTrips?.filter(t => t.catch.ownerId === tripChar) || [] : [], [tab, tripChar, state.fishingTrips]);
+    const pendingTrip = trips.find(t => t.status === 'pending');
+    const latestTrip = trips.at(-1);
+    const deliveryPending = trips.some(t => t.status === 'settled' && (!t.cardSent || (t.result?.shareToUser && !t.shareSent)));
     const retryDelivery=()=>void (async()=>{if(busy)return;setBusy(true);setError('');try{await flushFishingDeliveries(characters);await flushMarketReceipts(characters);refresh();}catch(e){report(e);}finally{setBusy(false);}})();
-    const archive=[...state.listings,...state.requests].filter(p=>p.status!=='open'&&(ownerId(p)===actor.id||p.encounterResult?.participantId===actor.id)).sort((a,b)=>(b.closedAt||b.createdAt)-(a.closedAt||a.createdAt));
+    const archive = useMemo(() => tab === 'archive' ? [...state.listings, ...state.requests]
+        .filter(p => p.status !== 'open' && (ownerId(p) === actor.id || p.encounterResult?.participantId === actor.id))
+        .sort((a,b) => (b.closedAt || b.createdAt) - (a.closedAt || a.createdAt)) : [], [tab, state.listings, state.requests, actor.id]);
     const activePost=selectedPost?[...state.listings,...state.requests].find(p=>p.id===selectedPost.id):null;
-    const draftCatch=state.inventory.find(c=>c.id===draft.catchId);
+    const draftCatch=compose==='listing' && draft.catchId ? state.inventory.find(c=>c.id===draft.catchId) : undefined;
     const needsSpecimen=activePost&&'kind' in activePost&&activePost.kind==='item'&&activePost.authorId!==user.id&&activePost.status==='open';
     const fulfillmentCatches=needsSpecimen?availableCatches(state,user.id).filter(c=>c.speciesId===activePost.speciesId):[];
     const postSpecimen=(p:BoardPost)=>{
         if(!('price' in p))return p.fulfilledCatch;
+        if (p.catchSnapshot || !p.catchId) return p.catchSnapshot;
         const c=state.inventory.find(c=>c.id===p.catchId);
-        return p.catchSnapshot||(c?marketCatchSnapshot(state,c):undefined);
+        return c?marketCatchSnapshot(state,c):undefined;
     };
-    const posts=[...state.listings,...state.requests].filter(p=>p.status==='open').sort((a,b)=>b.createdAt-a.createdAt);
+    const posts = useMemo(() => tab === 'board' ? [...state.listings, ...state.requests]
+        .filter(p => p.status === 'open').sort((a,b) => b.createdAt - a.createdAt) : [], [tab, state.listings, state.requests]);
     const viewPicker=<select aria-label="查看谁的钱包和收藏" className="fish-input" value={viewer} onChange={e=>{setViewer(e.target.value);setInventoryPage(0);setArchivePage(0);}}>{actors.map(a=><option key={a.id} value={a.id}>{a.name} · {state.accounts[a.id]||0} 鳞币</option>)}</select>;
     const characterTripControls=(mode:'fishing'|'market')=><section className={mode==='fishing'?'fish-divider mt-5 pt-4':'board-visit'}>
         <div className="mb-2 text-[13px]">{mode==='fishing'?'角色自己的闲暇':'一起逛逛'}</div>
@@ -269,12 +290,32 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
                     <div className="mt-4 flex items-center justify-between"><h2 className="text-[14px]">{actor.name} 的收藏</h2><span className="fish-note">{owned.length} 件 · 研究 {state.research[actor.id]||0}</span></div>
                     {actor.id!=='user'&&<p className="fish-note mt-1">你可以回看 TA 的收藏；鱼获和交易由 TA 在自己的活动中决定。</p>}
                     {actor.id==='user'&&<p className="fish-note mt-1">点一条鱼，可以按今天的行情交给{sarNpcContentEnabled()?'艾文':'回收站'}。</p>}
-                    <div className="mt-3 grid grid-cols-2 gap-2">{owned.slice().reverse().slice(inventoryPage*12,inventoryPage*12+12).map(c=><button className="rounded-xl bg-[#c8e0ea08] p-3 text-left" key={c.id} onClick={()=>{setSelectedCatch(c);setError('');}}><div className="flex justify-center"><FishArt speciesId={c.speciesId} halloweenHat={c.halloweenHat} size={118}/></div><div className="mt-1 text-[12px]">{speciesById(c.speciesId)?.name}</div><div className="fish-note">{'✦'.repeat(c.quality)} · {c.sizeCm} cm{c.displayed?' · 陈列中':''}{c.incubatingUntil?' · 孵化中':''}</div></button>)}</div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">{owned.slice(inventoryPage*12,inventoryPage*12+12).map(c=><button className="rounded-xl bg-[#c8e0ea08] p-3 text-left" key={c.id} onClick={()=>{setSelectedCatch(c);setError('');}}><div className="flex justify-center"><FishArt speciesId={c.speciesId} halloweenHat={c.halloweenHat} christmasHat={c.christmasHat} size={118}/></div><div className="mt-1 text-[12px]">{speciesById(c.speciesId)?.name}</div><div className="fish-note">{'✦'.repeat(c.quality)} · {c.sizeCm} cm{c.displayed?' · 陈列中':''}{c.incubatingUntil?' · 孵化中':''}</div></button>)}</div>
                     {!owned.length&&<p className="fish-note py-7 text-center">{selling?'现在还没有鱼可以卖，先去钓一会儿吧。':'水箱还空着。收藏从第一竿开始。'}</p>}
                     {owned.length>12&&<div className="mt-3 flex justify-between"><button className="fish-action" disabled={inventoryPage===0} onClick={()=>setInventoryPage(p=>p-1)}>上一页</button><span className="fish-note">{inventoryPage+1} / {Math.ceil(owned.length/12)}</span><button className="fish-action" disabled={(inventoryPage+1)*12>=owned.length} onClick={()=>setInventoryPage(p=>p+1)}>下一页</button></div>}
                     <div className="fish-divider mt-5 flex items-center justify-between pt-4"><h2 className="text-[14px]">{actor.name} 的水域图鉴</h2><span className="fish-note">{discoveries.length} / {FISH_CATALOG.length}</span></div>
                     <p className="fish-note mt-1">亮起的天气是今天；匹配时更容易钓到。恐龙都是橡皮泥模型，可以放进箱庭。</p>
-                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">{FISH_CATALOG.map(f=>{const entry=discoveries.find(e=>e.speciesId===f.id);const seen=!!entry;return <div key={f.id}><div className="flex h-24 items-center justify-center rounded-xl bg-[#c8e0ea04]"><FishArt speciesId={f.id} size={130} silhouette={!seen}/></div><div className="mt-2 text-[12px]">{seen?f.name:'未发现 · '+rarityLabel[f.rarity]}</div><div className="mt-1 flex flex-wrap gap-x-2 text-[10px]">{f.weathers.map(w=><span className={weather?.kind===w?'text-[#bcdfbc]':'text-[#8096a1]'} key={w}>{WEATHER_LABELS[w]}{weather?.kind===w?' · 活跃':''}</span>)}</div>{seen&&<><p className="fish-note mt-1">{f.blurb}</p><p className="fish-note mt-1">{entry!.historicalIncomplete?'已记录至少':'累计获得 '}{entry!.acquisitionIds.length} 件 · 现有 {owned.filter(c=>c.speciesId===f.id).length} 件</p><p className="fish-note">{entry!.firstObtainedAt ? (entry!.historicalIncomplete?'最早已知：':'首次获得：')+new Date(entry!.firstObtainedAt).toLocaleDateString('zh-CN') : '早期获得，日期未记录'}</p></>}</div>;})}</div>
+                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">{FISH_CATALOG.map(f => {
+                        const entry = discoveries.find(e => e.speciesId === f.id);
+                        const available = inFishingSeason(f, now);
+                        const specimens = stock.get(f.id);
+                        return <div key={f.id} data-species={f.id}>
+                            <div className="flex h-24 items-center justify-center rounded-xl bg-[#c8e0ea04]">
+                                <FishAtlasArt speciesId={f.id} size={130} silhouette={!entry} halloweenHat={specimens?.halloweenHat} christmasHat={specimens?.christmasHat}/>
+                            </div>
+                            <div className="mt-2 text-[12px]">{entry ? f.name : '未发现'} · {rarityLabel[f.rarity]}</div>
+                            {f.season && <p className="mt-1 text-[11px] text-[#bbdce9]">{fishingSeasonLabel(f)}{!available && ' · 休渔中'}</p>}
+                            <div className="mt-1 flex flex-wrap gap-x-2 text-[10px]">{f.weathers.map(w => {
+                                const active = available && weather?.kind === w;
+                                return <span className={active ? 'text-[#bcdfbc]' : 'text-[#8096a1]'} key={w}>{WEATHER_LABELS[w]}{active && ' · 活跃'}</span>;
+                            })}</div>
+                            {entry && <>
+                                <p className="fish-note mt-1">{f.blurb}</p>
+                                <p className="fish-note mt-1">{entry.historicalIncomplete ? '已记录至少' : '累计获得 '}{entry.acquisitionIds.length} 件 · 现有 {specimens?.count || 0} 件</p>
+                                <p className="fish-note">{entry.firstObtainedAt ? (entry.historicalIncomplete ? '最早已知：' : '首次获得：') + new Date(entry.firstObtainedAt).toLocaleDateString('zh-CN') : '早期获得，日期未记录'}</p>
+                            </>}
+                        </div>;
+                    })}</div>
                 </>}
                 {tab==='board'&&<>
                     <div className="board-refresh-row"><p className="board-dateline">{new Date(now).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · 最近的便笺</p><div className="board-refresh-actions"><button type="button" disabled={busy || !!trip} onClick={()=>goTo('visit')}>指定角色</button><button type="button" disabled={busy || !!trip} onClick={() => void refreshVisitors()} aria-label="刷新布告板"><ArrowsClockwise size={16}/>{refreshInFlight.current ? '来访中…' : '刷新'}</button></div></div>
@@ -313,13 +354,13 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         {selectedCatch&&(()=>{const c=state.inventory.find(item=>item.id===selectedCatch.id);if(!c)return null;const f=speciesById(c.speciesId)!;const mine=c.ownerId==='user';const free=availableCatches(state,'user').some(item=>item.id===c.id);
             const collectionAct=(action:'sell'|'release'|'display'|'study'|'incubate')=>void act(s=>handleCollection(s,user,c.id,action),()=>setSelectedCatch(null));
             // 1–2★ 无节日帽的普通/罕见鱼在单次钓鱼后会频繁清仓，保留单击直卖避免打断节奏；高星、稀有以上、带帽或时空遗物以及 0 金币放生需二次确认防误触
-            const needsSaleConfirm = c.quality >= 3 || f.rarity === 'rare' || f.rarity === 'epic' || f.rarity === 'relic' || Boolean(c.halloweenHat) || f.category === 'time-relic';
+            const needsSaleConfirm = c.quality >= 3 || f.rarity === 'rare' || f.rarity === 'epic' || f.rarity === 'relic' || Boolean(fishHatLabel(c)) || f.category === 'time-relic';
             const onSellClick = async () => {
                 if (busy || saleInFlight.current || actionInFlight.current) return;
                 if (needsSaleConfirm) {
                     const ok = await requestConfirm({
                         title: `卖出「${f.name}」？`,
-                        message: '这是高星或珍稀藏品，卖出后无法赎回。',
+                        message: fishHatLabel(c) ? `这条鱼戴着${fishHatLabel(c)}，卖出后鱼和帽子都无法赎回。` : '这是高星或珍稀藏品，卖出后无法赎回。',
                         confirmText: '确认卖出',
                         variant: 'warning',
                     });
@@ -339,7 +380,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
                 collectionAct('release');
             };
             return <Sheet title={f.name} onClose={()=>setSelectedCatch(null)}>
-                <div className="flex justify-center py-2"><FishArt speciesId={c.speciesId} halloweenHat={c.halloweenHat} size={240} animated/></div>
+                <div className="flex justify-center py-2"><FishArt speciesId={c.speciesId} halloweenHat={c.halloweenHat} christmasHat={c.christmasHat} size={240} animated/></div>
                 <div className="text-center text-[13px]">{rarityLabel[f.rarity]} · {c.sizeCm} cm · {'✦'.repeat(c.quality)}</div><p className="fish-note mt-2 text-center">{f.blurb}</p>
                 <p className="fish-note mt-3">{marketActorName(actors,c.ownerId,c.ownerName)} 的收藏 · {c.weatherLabel} · {c.weatherSource==='real'?'真实天气':'模拟天气'}</p>
                 {error&&<p role="alert" className="mt-2 text-[12px] text-amber-100">{error}</p>}

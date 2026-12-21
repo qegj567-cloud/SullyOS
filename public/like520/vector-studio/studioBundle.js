@@ -1,6 +1,6 @@
 import {isArtworkPng} from './customArtwork.js';
 import {isVector,readVector} from './vectorArtwork.js';
-import {readProject} from './geometry.js';
+import {loadRevisions,readStudioProject} from './legacyStyle.js';
 import {mergeCloset,validateClosetRecord,visitCloset} from './personalCloset.js';
 
 // A bounded, single-file transfer for the active work and this user's saved wardrobe.
@@ -65,11 +65,12 @@ export async function makeBundle(project,figures){
   if(blob.size>maxSize || blob.size+repeatedPngBytes>maxExpanded)throw oversized();
   return blob;
 }
-export async function openWork(file,catalog,figures){
+export async function openWork(file,catalog,figures,revisions){
+  const read=async work=>readStudioProject(work,{catalog,figures},revisions || await loadRevisions(work));
   if(file.size>maxExpanded)throw oversized();
   let raw;
   try{raw=JSON.parse(await file.text());}catch{throw Error('请选择造型室保存的 JSON 作品或造型包');}
-  if(raw?.format!==format)return {project:readProject(raw,catalog)};
+  if(raw?.format!==format)return {project:await read(raw)};
   if(file.size>maxSize)throw oversized();
   const {project,closet,images,categories=[]}=raw;
   if(!Array.isArray(categories) || categories.some(name=>typeof name!=='string' || !name || name.length>24 || name.trim()!==name || /[\u0000-\u001f]/.test(name)))throw invalid();
@@ -100,7 +101,7 @@ export async function openWork(file,catalog,figures){
   }
   unpack(project);unpack(closet);
   if(used.size!==images.length)throw invalid();
-  const restored=readProject(project,catalog);
+  const restored=await read(project);
   for(const draft of [restored,...Object.values(restored.bodySlots || {})])checkClothes(draft.figure);
   const entries=closet.flatMap(({id,record,category})=>{
     if(category!==undefined && !names.has(category))throw invalid();

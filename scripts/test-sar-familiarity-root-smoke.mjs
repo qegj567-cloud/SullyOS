@@ -9,26 +9,37 @@ await page.addInitScript(()=>localStorage.setItem('vr_sar_club_state_v1',JSON.st
 const button=name=>page.getByRole('button',{name,exact:true});
 const state=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text?.()||'{}'));
 const idle=()=>page.waitForFunction(()=>{const state=JSON.parse(window.render_game_to_text?.()||'{}');return state.mode==='sar-familiarity'&&!state.busy&&!state.error&&state.text!=='正在走进活动室…';});
+const reveal=async()=>{
+    const last=await state();
+    assert.deepEqual(last.choices,[]);
+    await button('继续对话').click();
+    await page.locator('.sar-dialogue-choices__list').waitFor();
+    assert.deepEqual({...await state(),choices:[]},last);
+};
 const shot=async name=>page.screenshot({path:`out/${name}.png`.replace(/^out/,out)});
-const offer=async(npc,sceneId)=>page.evaluate(async({npc,sceneId})=>{const {readFishingMarketState,saveFishingMarketState}=await import('/utils/vrWorld/fishingMarket.ts'),{freshFamiliarity}=await import('/utils/vrWorld/sarFamiliarity/storageTypes.ts'),{familiarityDay}=await import('/utils/vrWorld/sarFamiliarity/state.ts');const state=readFishingMarketState();state.sarFamiliarity ||= freshFamiliarity();state.sarFamiliarity.npcs[npc].day=familiarityDay();state.sarFamiliarity.npcs[npc].offerId=sceneId;saveFishingMarketState(state);},{npc,sceneId});
+const offer=async(npc,sceneId)=>page.evaluate(async({npc,sceneId})=>{const {readFishingMarketState,saveFishingMarketState}=await import('/utils/vrWorld/fishingMarket.ts'),{freshFamiliarity}=await import('/utils/vrWorld/sarFamiliarity/storageTypes.ts'),{familiarityDay}=await import('/utils/vrWorld/sarFamiliarity/state.ts');const state=readFishingMarketState();state.sarFamiliarity ||= freshFamiliarity();state.sarFamiliarity.npcs[npc].day=familiarityDay();state.sarFamiliarity.npcs[npc].offerId=sceneId;await saveFishingMarketState(state);},{npc,sceneId});
 try{
+    await page.clock.setFixedTime(new Date('2026-12-15T12:00:00+08:00'));
     await page.goto(`${process.env.SAR_QA_URL||'http://127.0.0.1:5177'}/test/fixtures/kanata.html?npcs=show`);await button('SAR').click();await button('与凯恩交谈').waitFor();
     await offer('caian','C1-01');await button('与凯恩交谈').click();await idle();assert.equal((await state()).scene,'C1-01');
     await page.waitForFunction(()=>document.querySelector('.srf-stage [data-speaker="caian"] img:not(.sar-npc-portrait__pending)')?.getAttribute('src')?.includes('/sar-portraits/'));
-    await shot('01-caian-topic');await button('继续对话').click();await idle();await button('确实').click();await idle();assert.equal((await state()).node,'answer-1');await shot('02-caian-reply');
+    await shot('01-caian-topic');await button('继续对话').click();await idle();await reveal();await button('确实').click();await idle();assert.equal((await state()).node,'answer-1');await shot('02-caian-reply');
     await button('继续对话').click();await page.locator('.srf-dialog').waitFor({state:'detached'});await shot('03-topic-collected');
-    const caianRecord=await page.evaluate(()=>JSON.parse(localStorage.getItem('vr_fishing_market_v1')).sarFamiliarity.npcs.caian);assert(caianRecord.completed['C1-01']);assert.equal(caianRecord.stars,0);assert.equal(caianRecord.pending,undefined);
+    const caianRecord=await page.evaluate(async()=>(await import('/utils/vrWorld/fishingMarket.ts')).readFishingMarketState().sarFamiliarity.npcs.caian);assert(caianRecord.completed['C1-01']);assert.equal(caianRecord.stars,0);assert.equal(caianRecord.pending,undefined);
     await button('与凯恩交谈').click();await idle();assert.equal((await state()).scene,undefined,'same day does not repeat the topic');await button('离开对话').click();
     await offer('aiven','A1-02');await button('与艾文交谈').click();await idle();assert.equal((await state()).scene,'A1-02');await button('继续对话').click();await idle();await shot('04-aiven-topic');
-    await button('那我不说了').click();await idle();await button('继续对话').click();await page.locator('.srf-dialog').waitFor({state:'detached'});
-    await button('打开仓库').click();await button('打开收集图鉴').click();await button('名册').click();await button('回忆 1').click();
+    await reveal();await button('那我不说了').click();await idle();await button('继续对话').click();
+    await button('卖鱼').waitFor();await button('离开').click();await page.locator('.srf-dialog').waitFor({state:'detached'});
+    await button('打开仓库').click();await button('知道了，开始玩').click();
+    await button('打开收集图鉴').click();await button('名册').click();await button('回忆 1').click();
     await button('回顾彼方也太方便了吧').waitFor();await shot('05-root-roster');
-    const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('vr_fishing_market_v1')));
-    await button('回顾彼方也太方便了吧').click();await idle();assert.equal((await state()).replay,true);await shot('06-replay');await button('继续对话').click();await idle();await button('你重点错了').click();await idle();await button('继续对话').click();await page.locator('.srf-dialog').waitFor({state:'detached'});
-    const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('vr_fishing_market_v1')));
+    const before=await page.evaluate(async()=>(await import('/utils/vrWorld/fishingMarket.ts')).readFishingMarketState());
+    await button('回顾彼方也太方便了吧').click();await idle();assert.equal((await state()).replay,true);await shot('06-replay');await button('继续对话').click();await idle();await reveal();await button('你重点错了').click();await idle();await button('继续对话').click();await page.locator('.srf-dialog').waitFor({state:'detached'});
+    const after=await page.evaluate(async()=>(await import('/utils/vrWorld/fishingMarket.ts')).readFishingMarketState());
     assert.deepEqual(after.sarFamiliarity,before.sarFamiliarity,'replay leaves progress, rewards and choices intact');assert.deepEqual(after.inventory,before.inventory);assert.deepEqual(after.sarCommerce,before.sarCommerce);
     await page.locator('.sar-familiarity-roster').waitFor();assert.equal(await page.locator('.srf-dialog').count(),0);
     assert(await page.evaluate(()=>!!document.activeElement?.closest('.sar-familiarity-roster')),'focus returns into roster');
-    await page.keyboard.press('Escape');await page.getByRole('heading',{name:'收集图鉴',exact:true}).waitFor();await page.keyboard.press('Escape');await page.getByRole('heading',{name:'随身仓库',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'收集图鉴',exact:true}).waitFor();
+    await page.keyboard.press('Escape');await page.getByRole('heading',{name:'随身仓库',exact:true}).waitFor();
     assert.deepEqual(errors,[]);assert.deepEqual(modelCalls,[]);await writeFile(`${out}/report.json`,JSON.stringify({errors,modelCalls,checks:['real root NPC entry','local expressions','one-time daily topic','both NPC progression','roster replay callback','replay changes no state/rewards','modal back chain']},null,2));console.log('Real root familiarity smoke passed; both NPC topics, local portraits, collection replay and unchanged replay rewards.');
 }finally{await page.screenshot({path:`${out}/last.png`}).catch(()=>{});await browser.close();}

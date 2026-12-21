@@ -1,4 +1,5 @@
 import {showCloset} from './closetPage.js';
+import {index as pieceIndex} from './pieces/index.js';
 import {visibleClothes} from './specialBody.js';
 import {isLegwearPart} from './glassLeg.js';
 import {drawFigure,figureParts,garmentShelf,garmentTemplate,outfitFitsBody,readFigure,withoutWithdrawnClothes,wornCombinations,wornStyles} from './figure.js';
@@ -80,7 +81,7 @@ const pairedPieces=clothes=>pairedSlots.flatMap(slot=>wornStyles(clothes[slot]))
 function outgoingDetails(state){
   const clothes=visibleClothes(state);
   const linked=new Set((state.combinations || []).flatMap(group=>
-    group.source==='set-coat-details'||group.source==='set-outfit-details'?group.members:[]));
+    group.outfit || group.source==='set-coat-details'||group.source==='set-outfit-details'?group.members:[]));
   // Older sailor outfits predate these groups. Match the whole uniform, never
   // a standalone sailor collar or a bow that happens to use the same drawing.
   if(wornStyles(clothes.coat).includes('cloth-25') && wornStyles(clothes.sleeve).includes('cloth-27')
@@ -224,7 +225,8 @@ export function wearCombination(data,state,outfit,previous,activeId,stack){
       members.push(id);
     }
   }
-  return {figure:{...figure,combinations:[...figure.combinations,{source:outfit.source,members}]},id:members[0]};
+  const group={source:outfit.source,members,...(!stack && previous?.outfit && {outfit:true})};
+  return {figure:{...figure,combinations:[...figure.combinations,group]},id:members[0]};
 }
 // Keep private organization separate from garment data. Moving an item never
 // rewrites its drawing, textures or single-item sharing file.
@@ -292,6 +294,17 @@ async function loadGroups(){
 export async function updateClosetCategories(change,spaceId){
   await runStore('readwrite',(store,fail)=>changeGroup(store,fail,change),spaceId);
 }
+// A shelf is a display category. Keep the saved attachment slot unchanged
+// even for coats worn as bottoms, or outer sleeves attached to the arms.
+const shelfLabels={...pieceIndex.slots,outer:'外套',legwear:'腿部'};
+function itemShelfLabel(figure,slot){
+  const [id]=wornStyles(figure.clothes[slot]);
+  if(typeof id!=='string')return;
+  const source=id.split('-copy-')[0];
+  const group=figure.edits?.[id+':whole']?.garmentArt?.group;
+  const key=garmentShelf({slot:typeof group==='string'?group:slot,shelf:pieceIndex.shelves?.[source]});
+  return Object.hasOwn(shelfLabels,key)?shelfLabels[key]:undefined;
+}
 // Scan just this user's saved records. Pet shortcuts get a lightweight list;
 // only the editor already loaded with the full catalog needs the raw drawings.
 async function closetIndex(spaceId,editor){
@@ -315,6 +328,7 @@ async function closetIndex(spaceId,editor){
           record.figure.clothes=withoutWithdrawnClothes(record.figure.clothes);
           const row={id,name,kind,slots:Object.keys(record.figure.clothes),category};
           if(!row.slots.length){cursor.continue();return;}
+          if(!editor && kind==='item')row.shelfLabel=itemShelfLabel(record.figure,row.slots[0]);
           rows.push(editor?{...row,data,record,key:rowId(id)}:row);
           cursor.continue();
         }catch(error){fail(error);}

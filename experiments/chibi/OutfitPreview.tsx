@@ -1,13 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
 import type {HairSettings,Parts} from '../../apps/room3d/chibi/types';
+import {wardrobePacks} from '../../apps/room3d/chibi/approvedWardrobe';
 import {outfitClothes} from '../../apps/room3d/chibi/outfitLibrary';
 import {PackImage,useResourcePackInstalled} from '../../apps/room3d/ResourcePackPanel';
 
 /** Only visible outfits enter the single-renderer queue, including imported outfits. */
 export function OutfitPreview({hair,parts,name}:{hair:HairSettings;parts?:Parts;name:string}) {
- const installed=useResourcePackInstalled('halloween-wardrobe');
- const wardrobe=hair.wardrobe??{},seasonal=Object.values(wardrobe).some(id=>id?.startsWith('halloween-'));
- const locked=seasonal&&!installed,previewItem=wardrobe.onepiece??wardrobe.outer??wardrobe.top??Object.values(wardrobe).find(id=>id?.startsWith('halloween-'));
+ const halloweenInstalled=useResourcePackInstalled('halloween-wardrobe'),christmasInstalled=useResourcePackInstalled('christmas');
+ const wardrobe=hair.wardrobe??{},packs=wardrobePacks(wardrobe);
+ const locked=(packs.includes('halloween-wardrobe')&&!halloweenInstalled)||(packs.includes('christmas')&&!christmasInstalled);
+ const previewItem=wardrobe.onepiece??wardrobe.outer??wardrobe.top??wardrobe.bottom??Object.values(wardrobe)[0];
  const host=useRef<HTMLSpanElement>(null);
  const [visible,setVisible]=useState(false),[image,setImage]=useState(''),[error,setError]=useState(false);
  const key=JSON.stringify([outfitClothes(hair),hair.headSize,hair.bodyHeight,hair.skinColor]);

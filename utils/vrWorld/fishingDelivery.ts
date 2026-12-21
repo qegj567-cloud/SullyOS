@@ -1,6 +1,6 @@
 import type { CharacterProfile, VRCardMeta } from '../../types';
 import { DB } from '../db';
-import { logMarketEvent, mutateFishingMarket, readFishingMarketState, speciesById, type FishingTrip } from './fishingMarket';
+import { logMarketEvent, mutateFishingMarket, readFishingMarketView, speciesById, type FishingTrip } from './fishingMarket';
 import { AIVEN_FISH_SALE_REPLIES } from './fishingSale';
 
 export function fishingTripCard(trip: FishingTrip) {
@@ -27,7 +27,9 @@ let chain: Promise<unknown> = Promise.resolve();
 export function flushFishingDeliveries(characters: CharacterProfile[]): Promise<void> {
     const run = async () => {
         let failed = false;
-        const state = readFishingMarketState();
+        if (!characters.length) return;
+        const state = readFishingMarketView();
+        const owners = new Set(characters.map(char => char.id));
         for (const entry of state.collectionEntries || []) {
             const announcement = entry.announcement;
             if (!announcement || announcement.published) continue;
@@ -44,7 +46,7 @@ export function flushFishingDeliveries(characters: CharacterProfile[]): Promise<
             } catch { failed = true; }
         }
         for (const trip of state.fishingTrips || []) {
-            if (trip.status !== 'settled' || !trip.result || !characters.some(c => c.id === trip.catch.ownerId)) continue;
+            if (trip.status !== 'settled' || !trip.result || !owners.has(trip.catch.ownerId)) continue;
             try {
                 if (!trip.cardSent) {
                     const card = fishingTripCard(trip);

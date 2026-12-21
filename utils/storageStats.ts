@@ -136,6 +136,7 @@ export const STORAGE_CATEGORY_LABELS = {
     ttsCache: '角色语音缓存',
     fonts: '导入的字体',
     appearance: '外观与系统素材',
+    localDocuments: '本机设置与应用存档',
     apiLog: 'API 调用记录',
     collaboration: '协同工作',
     desktopPet: '随行桌宠',
@@ -650,6 +651,7 @@ export function categoryOfDatabase(name: string): StorageCategoryKey | undefined
     if (/^AetherOS_Data(__|$)/.test(name)) return undefined;
     if (/^SullyOS_Collaboration(__|$)/.test(name)) return 'collaboration';
     if (name === 'SullyOS_CharacterSafety') return 'characters';
+    if (name === 'SullyOS_LocalDocuments') return 'localDocuments';
     if (name === 'sully-home-resource-packs') return 'roomPacks';
     if (name === 'sully-local-music') return 'music'; // 音乐 App 本地曲库导入的音频，见 utils/localMusic.ts
     // 主动消息的收件箱、Service Worker 的日志和去重库
@@ -658,7 +660,7 @@ export function categoryOfDatabase(name: string): StorageCategoryKey | undefined
 }
 
 /** 浏览器不给枚举库列表时的兜底名单（主库单独走 openDB，不在这里）。 */
-const FALLBACK_DATABASE_NAMES = ['ActiveMsg', 'SullyOS_CharacterSafety'];
+const FALLBACK_DATABASE_NAMES = ['ActiveMsg', 'SullyOS_CharacterSafety', 'SullyOS_LocalDocuments'];
 
 async function listDatabaseNames(): Promise<string[]> {
     if (typeof indexedDB === 'undefined') return [];

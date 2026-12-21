@@ -486,7 +486,8 @@ const MusicApp: React.FC = () => {
   // ════════════════ 设置页 ════════════════
   const renderSettings = () => {
     const setDraft = (updates: Partial<typeof cfg>) => setCfg({ ...cfg, ...updates });
-    const commit = () => {
+    const commit = async () => {
+      if (!await setCfg(cfg)) return;
       addToast('已保存', 'success');
       setView('search');
     };
@@ -689,11 +690,14 @@ const MusicApp: React.FC = () => {
           const step = usable / lyric.length;
           setSyncDraft(lyric.map((_, i) => intro + i * step));
         };
-        const saveSync = () => {
+        const saveSync = async () => {
           if (!current) return;
           // 把 draft 写到 song.lyricLineTimings 里 → addLocalSong 上行覆盖
           const updated: Song = { ...current, lyricLineTimings: syncDraft };
-          addLocalSong(updated);
+          if (!await addLocalSong(updated)) {
+            addToast('对轴未能保存，请稍后重试。', 'error');
+            return;
+          }
           // 重新 playSong 让 LyricLine 立即用新时间
           playSong(updated, { alsoSetQueue: false });
           setShowLyricSync(false);

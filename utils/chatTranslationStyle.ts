@@ -1,4 +1,5 @@
 import { isSavedFontId } from './fontLibrary';
+import { storageKeys } from './storageKeyList';
 export type ChatTranslationStyle = 'bubble' | 'subtitle';
 export type ChatTranslationMode = 'collapsed' | ChatTranslationStyle;
 
@@ -36,8 +37,7 @@ export function saveSubtitleSettings(charId: string, value: ChatSubtitleSettings
 }
 export function exportSubtitleSettings(): Record<string, ChatSubtitleSettings> {
     const result: Record<string, ChatSubtitleSettings> = Object.create(null);
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
+    for (const key of storageKeys(localStorage)) {
         if (key?.startsWith(SUBTITLE_KEY_PREFIX) && key.length > SUBTITLE_KEY_PREFIX.length) {
             const id = key.slice(SUBTITLE_KEY_PREFIX.length);
             result[id] = readSubtitleSettings(id);

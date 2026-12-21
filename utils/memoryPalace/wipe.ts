@@ -9,6 +9,7 @@
  */
 
 import { openDB } from '../db';
+import { storageKeys } from '../storageKeyList';
 import type { RemoteVectorConfig } from './types';
 import { bm25Index } from './bm25Index';
 
@@ -29,8 +30,7 @@ function clearHighWatermarks(): number {
     let n = 0;
     try {
         const toRemove: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
+        for (const key of storageKeys(localStorage)) {
             if (key && key.startsWith('mp_lastMsgId_')) toRemove.push(key);
         }
         for (const key of toRemove) {

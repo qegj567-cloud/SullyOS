@@ -19,6 +19,7 @@ const groups={
  pets:'pet_toy_ball pet_rest_mat show_cat_tree pet_bowls pet_bird pet_snake pet_slime pet_cat pet_dog pet_turtle pet_shark pet_hamster pet_jellyfish',outdoor:'',special:'show_spa_pool aquarium',
 };
 export const USE_BY_ID=Object.fromEntries(Object.entries(groups).flatMap(([category,ids])=>ids.split(' ').filter(Boolean).map(id=>[id,category])));
+for(const [category,ids]of Object.entries({seating:'sofa table armchair',storage:'bookcase',decor:'fireplace wreath gifts tree window',textiles:'rug'}))for(const id of ids.split(' '))USE_BY_ID['christmas_'+id]=category;
 for(const [category,ids]of Object.entries({seating:'bat_sofa coffin_coffee_table pumpkin_armchair',storage:'potion_bookcase',lighting:'ghost_floor_lamp pumpkin_lantern',decor:'haunted_fireplace gothic_curtain_window cat_ear_mirror bat_pumpkin_clock',plants:'cauldron_planter',textiles:'bat_rug'}))for(const id of ids.split(' '))USE_BY_ID['halloween_'+id]=category;
 for(const [category,ids]of Object.entries({pets:'cat_tree',seating:'sofa',appliances:'television',decor:'window wall_shelf clock bookcase_top tea_tray books',storage:'console bookcase record_cabinet',plants:'tree console_plant',textiles:'rug'}))for(const id of ids.split(' '))USE_BY_ID['living_ref_'+id]=category;
 for(const [category,ids]of Object.entries({decor:'window memo wall_shelves headphone_board',appliances:'printer_set',plants:'cabinet_plants',lighting:'floor_light task_lamp',storage:'cart',textiles:'rug entry_mat'}))for(const id of ids.split(' '))USE_BY_ID['study_ref_'+id]=category;

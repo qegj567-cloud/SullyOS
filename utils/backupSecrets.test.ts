@@ -44,6 +44,7 @@ const localSettings = (): Record<string, string> => ({
     [USER_LOCATION_STORAGE_KEY]: JSON.stringify({ enabled: false, regions: [], provider: 'amap', amapKey: `amap${MARK}key` }),
     // 每个用户自己的（不共用）
     sully_video_parse_key_v1: secret('parse'),
+    vr_world_api: JSON.stringify({ model: 'old-vr', apiKey: secret('old-vr') }),
     os_theme: JSON.stringify({ wallpaper: '', fontSize: 15 }),
 });
 
@@ -268,7 +269,7 @@ describe('单用户格式', () => {
 describe('登记表', () => {
     it('已知存密钥的本地设置键都登记了', () => {
         const known = [
-            'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'os_memory_palace_config',
+            'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'vr_world_api', 'os_memory_palace_config',
             'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers',
             'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1',
             'sully:tikhub:key:v1', 'sully_video_parse_key_v1', 'vr_po_admin_token', 'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',

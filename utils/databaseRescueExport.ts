@@ -5,7 +5,7 @@ import type { BackupMissingAsset } from './backupMissingAssets';
 import { isUnreadableRecordError, recoverCharacterFromSafetySnapshot } from './characterSafetySnapshots';
 import { isLargeValueReadError } from './indexedDbRead';
 import { generateAvatar } from './defaultAvatar';
-import { listUserSpaces, spaceDatabaseName, type UserSpace } from './userSpaces';
+import { listUserSpaces, prepareSpaceDocuments, spaceDatabaseName, type UserSpace } from './userSpaces';
 
 /**
  * 数据库故障页及设置「紧急抢救导出」。
@@ -325,6 +325,11 @@ export async function exportDamagedDatabaseRescue(
   const skippedRecords: RescueSkippedRecord[] = [];
   const unreadableBlobIds = new Set<string>();
   const failedSections: string[] = [];
+  // 主库故障可能发生在设置载入之前。抢救时只读已有文档和旧键，不触发迁移。
+  if (!options && typeof window !== 'undefined') {
+    try { await prepareSpaceDocuments([], true); }
+    catch { failedSections.push('本机设置与应用存档库未能读取，已保留能读取的旧设置'); }
+  }
   let missingAssets: BackupMissingAsset[] = [];
   // 同一空间在预扫描与正式写页都会过一遍 characters，缓存快照恢复与占位结果避免重复处理。
   const healedCache = new Map<string, CharacterProfile>();

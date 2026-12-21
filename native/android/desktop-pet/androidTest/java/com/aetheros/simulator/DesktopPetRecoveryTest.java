@@ -427,6 +427,38 @@ public class DesktopPetRecoveryTest {
         });
     }
 
+    @Test public void nativeCardProjectsEnergyFromTheSameSnapshotWithoutDoubleCounting() {
+        long next = 1_800_000_000_000L, interval = 900_000L;
+        HashMap<String,Object> data = new HashMap<>();
+        data.put("energy",65);
+        data.put("energyNextAt",next);
+        data.put("energyIntervalMs",interval);
+        DesktopPetService.Care care = new DesktopPetService.Care(new JSONObject(data));
+        assertEquals(65,care.energyAt(next-1));
+        assertEquals(66,care.energyAt(next));
+        assertEquals(66,care.energyAt(next+interval-1));
+        assertEquals(67,care.energyAt(next+interval));
+        assertEquals(100,care.energyAt(next+100*interval));
+        assertEquals(67,care.energyAt(next+interval));
+        assertEquals(65,care.energy);
+    }
+
+    @Test public void nativeCardKeepsEnergyForOldOrInvalidSchedules() {
+        HashMap<String,Object> data = new HashMap<>();
+        data.put("energy",65);
+        assertEquals(65,new DesktopPetService.Care(new JSONObject(data)).energyAt(5000));
+        for (String key : new String[]{"energyNextAt","energyIntervalMs"}) {
+            data.put("energyNextAt",1000);
+            data.put("energyIntervalMs",1000);
+            data.remove(key);
+            assertEquals(65,new DesktopPetService.Care(new JSONObject(data)).energyAt(5000));
+            for (Object bad : new Object[]{0,-1,1.5,"1000",true,JSONObject.NULL}) {
+                data.put(key,bad);
+                assertEquals(65,new DesktopPetService.Care(new JSONObject(data)).energyAt(5000));
+            }
+        }
+    }
+
     @Test public void nativeCardUsesOneWindowForTabsAndResize() {
         withPet(pet -> {
             HashMap<String,Object> data = new HashMap<>();

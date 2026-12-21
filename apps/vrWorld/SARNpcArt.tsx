@@ -5,7 +5,7 @@ import aivenChibi from '../../assets/sar/aiven-chibi.png';
 import {sarPortraitPath,SAR_NPC_NAMES,type SARExpression,type SARCastExpressions} from '../../utils/vrWorld/sarArt';
 import type {SARDialogueSpeaker} from '../../utils/vrWorld/sarClub';
 import './sar-npc-art.css';
-import {HalloweenChibi} from './KanataHalloween';
+import {HolidayChibi} from './KanataOutfits';
 
 const CHIBI_ART={
     caian:caianChibi,
@@ -18,24 +18,64 @@ const refreshedPortraits=new Set(['Enduring Pain','avoidant','normal2','warm'].m
 export function SARNpcChibi({who,className=''}:{who:SARDialogueSpeaker;className?:string}){
     const art=CHIBI_ART[who];
     return <span className={`sar-npc-chibi ${className}`} style={{aspectRatio:'1'}}>
-        <HalloweenChibi actorId={`sar-npc-${who}`} img={art} name={`${SAR_NPC_NAMES[who]} Q 版形象`}
+        <HolidayChibi actorId={`sar-npc-${who}`} img={art} name={`${SAR_NPC_NAMES[who]} Q 版形象`}
             style={{width:'100%',left:0,top:0}}/>
     </span>;
 }
 
+// Keep the decoded DOM node, not just its URL. A cached file can still take
+// several frames to decode, especially in a WebView under memory pressure.
+function PortraitLayer({ path, visible, who, onReady, onFailed }: {
+    path: string; visible: boolean; who: SARDialogueSpeaker;
+    onReady: (path: string) => void; onFailed: (path: string) => void;
+}) {
+    const local = import.meta.env.BASE_URL + 'sar-portraits/' + path.slice(4).replace(/\.png$/, '.webp')
+        + (refreshedPortraits.has(path) ? '?v=01edb974' : '');
+    const [src, setSrc] = useState<string | null>(() => loadedPortraits.get(path) || local);
+    const fail = () => {
+        loadedPortraits.delete(path);
+        if (src === null) onFailed(path);
+        else setSrc(src === local ? null : local);
+    };
+    const loaded = async (event: React.SyntheticEvent<HTMLImageElement>) => {
+        const image = event.currentTarget;
+        const url = image.currentSrc || image.src;
+        const current = () => image.isConnected && (image.currentSrc || image.src) === url;
+        try {
+            await image.decode?.();
+        } catch {
+            if (current()) fail();
+            return;
+        }
+        // Clicking through several lines may have already removed this layer.
+        if (!current()) return;
+        if (!image.naturalWidth) return fail();
+        if (src === null) loadedPortraits.set(path, url);
+        onReady(path);
+    };
+    const attributes = {
+        className: 'sar-npc-portrait__image' + (visible ? '' : ' sar-npc-portrait__pending'),
+        alt: visible ? SAR_NPC_NAMES[who] + '立绘' : '', 'aria-hidden': visible ? undefined : true,
+        draggable: false, decoding: 'async' as const, onLoad: loaded, onError: fail,
+    };
+    return src === null ? <CdnImg path={path} {...attributes}/> : <img src={src} {...attributes}/>;
+}
+
 function PortraitImage({who,expression}:{who:SARDialogueSpeaker;expression:SARExpression}){
-    const desired=sarPortraitPath(who,expression),normal=sarPortraitPath(who);
-    const [lastReady,setLastReady]=useState<{path:string;src:string}|null>(null),[failed,setFailed]=useState<string[]>([]),[localFailed,setLocalFailed]=useState<string[]>([]);
-    const path=failed.includes(desired)?normal:desired,broken=failed.includes(path);
-    const cached=loadedPortraits.get(path),shown=cached?{path,src:cached}:lastReady;
-    const waiting=!broken&&!cached;
+    const desired = sarPortraitPath(who, expression);
+    const [shown, setShown] = useState<string | null>(null);
+    const [failed, setFailed] = useState<string[]>([]);
+    const path = failed.includes(desired) ? sarPortraitPath(who) : desired;
+    const broken = failed.includes(path);
+    const waiting = !broken && path !== shown;
+    const layers = shown ? [shown] : [];
+    if (waiting) layers.push(path);
     return <div className="sar-npc-portrait" data-speaker={who} data-expression={expression} aria-busy={waiting}>
-        {shown&&<img src={shown.src} className="sar-npc-portrait__image" alt={`${SAR_NPC_NAMES[who]}立绘`} draggable={false}/>}
-        {waiting&&!localFailed.includes(path)&&<img src={import.meta.env.BASE_URL+'sar-portraits/'+path.replace(/^SAR\//,'').replace(/\.png$/,'.webp')+(refreshedPortraits.has(path)?'?v=01edb974':'')} className="sar-npc-portrait__image sar-npc-portrait__pending" alt="" aria-hidden="true" decoding="async" onLoad={event=>{const src=event.currentTarget.currentSrc;loadedPortraits.set(path,src);setLastReady({path,src});}} onError={()=>setLocalFailed(prev=>[...prev,path])}/>}
-        {waiting&&localFailed.includes(path)&&<CdnImg key={`loading:${path}`} path={path} className="sar-npc-portrait__image sar-npc-portrait__pending" alt="" aria-hidden="true" decoding="async"
-            onLoad={event=>{const src=event.currentTarget.currentSrc;loadedPortraits.set(path,src);setLastReady({path,src});}} onError={()=>setFailed(prev=>[...prev,path])}/>}
-        {!shown&&<div className="sar-npc-portrait__placeholder" role="status">{broken?'立绘暂时未加载':SAR_NPC_NAMES[who]}
-            {broken&&<button type="button" onClick={()=>{setFailed([]);setLocalFailed([]);}}>重新加载</button>}</div>}
+        {layers.map(key => <PortraitLayer key={key} who={who} path={key} visible={key === shown}
+            onReady={setShown} onFailed={id => setFailed(previous => [...previous, id])}/>)}
+        {!shown && broken && <div className="sar-npc-portrait__placeholder" role="status">立绘暂时未加载
+            <button type="button" onClick={() => setFailed([])}>重新加载</button>
+        </div>}
     </div>;
 }
 export function SARPortrait({who,expression='normal'}:{who:SARDialogueSpeaker;expression?:SARExpression}){

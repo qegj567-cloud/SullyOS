@@ -4,6 +4,7 @@ import {bagOf,chooseIncident,courses,depart,halfway,jobs,outingName,skills,title
 import {releasedPets} from './petRecord';
 import {errands,feed,snacks,type PetState} from './state';
 import {changePets} from './store';
+import {ENERGY_INTERVAL_MS,nextEnergyAt} from './energy';
 
 export interface CareCommand {
     kind:string;
@@ -25,6 +26,7 @@ export function androidCare(state:PetState,id:string) {
     try{taskName=out?outingName(out):task?errands[task.kind].name:'';}catch{return;}
     if(typeof taskName!=='string')return;
     const [craft,lore,charm]=skills(pet);
+    const energyNextAt=releasedPets(state).includes(id)?nextEnergyAt(pet):undefined;
     const latest=state.cards?.filter(card=>Array.isArray(card?.c) && card.c.includes(id)).at(-1);
     // Only numeric progress and built-in labels are needed to draw the native menus.
     return {
@@ -32,6 +34,7 @@ export function androidCare(state:PetState,id:string) {
         title:pet.title && titles(pet).includes(pet.title)?pet.title:'初来乍到',
         fresh:!!latest && !latest.read,
         mood:pet.mood,satiety:pet.satiety,energy:pet.energy,
+        ...(energyNextAt!==undefined && {energyNextAt,energyIntervalMs:ENERGY_INTERVAL_MS}),
         health:`心情 ${pet.mood} · 饱腹 ${pet.satiety} · 元气 ${pet.energy}`,
         skills:`手艺 ${craft} 级 · 见闻 ${lore} 级 · 亲和 ${charm} 级`,
         food:snacks.map(s=>s.name+' · '+(s.cost?s.cost+' 币':'免费')),

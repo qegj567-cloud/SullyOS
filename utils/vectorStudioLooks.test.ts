@@ -54,6 +54,82 @@ function seeded(seed: number) {
 }
 
 describe('Chibi Vector Studio: curated full looks, category combinations, 灵感搭配 & 02 drape', () => {
+  it('圣诞整套与散件在两种素体上共用同一批衣片和染色区，花环保持镂空，风衣后摆在身后', async () => {
+    const {figureParts, figurePlane, figurePath, garmentPalette, garmentShelf, readFigure} = await studioModule('figure.js');
+    const {expandLook} = await studioModule('wardrobeLooks.js');
+    const looks = authoredEntries.filter((e: any) => e.name.startsWith('圣诞 · '));
+    const ids = new Set(looks.flatMap((e: any) => Object.values(e.clothes).flat()));
+    expect(looks).toHaveLength(4);
+    expect(ids.size).toBe(40);
+    const items = figureShapes.clothes.filter((g: any) => ids.has(g.id));
+    expect(items).toHaveLength(40);
+    expect(items.find((g: any) => g.id === 'cloth-359').sleepCap).toBe(true);
+    for (const id of ['cloth-320', 'cloth-321', 'cloth-336', 'cloth-337', 'cloth-351']) {
+      expect(garmentShelf(items.find((g: any) => g.id === id))).toBe('outer');
+    }
+    for (const look of looks) {
+      expect(look).toMatchObject({tag: 'festive', collection: 'atelier'});
+      for (const body of ['01', '02']) {
+        const state = readFigure(JSON.parse(JSON.stringify({...expandLook(figureShapes, look).figure, body})));
+        const parts = figureParts(figureShapes, state).filter((p: any) => p.garment);
+        expect(new Set(parts.map((p: any) => p.garment))).toEqual(new Set(Object.values(look.clothes).flat()));
+        for (const part of parts) {
+          expect(figurePath(part)).not.toMatch(/NaN|undefined|Infinity/);
+          if (['cloth-311', 'cloth-312'].includes(part.garment)) {
+            expect(part.rings).toHaveLength(2);
+            if (body === '02') expect(part.fit[0]).toBeCloseTo(part.fit[3], 5);
+          }
+          if (!part.regions?.length) continue;
+          const colors = garmentPalette(part, '#234367').regionColors;
+          expect(new Set(part.regions.map((r: any) => r.key)).size).toBe(part.regions.length);
+          for (const region of part.regions) {
+            expect(colors[region.key] ?? region.defaultColor).toMatch(/^#[0-9a-f]{6}$/i);
+            if (!['studs', 'buttons'].includes(region.key)) continue;
+            const path = body === '02' ? region.curveD02 : region.curveD;
+            const points = [...path.split('Z')[0].matchAll(/([\d.]+),([\d.]+)/g)];
+            const diameter = (axis: number) => {
+              const values = points.map(p => Number(p[axis]));
+              return (Math.max(...values) - Math.min(...values)) * (part.fit?.[axis === 1 ? 0 : 3] ?? 1);
+            };
+            expect(diameter(1)).toBeCloseTo(diameter(2), 2);
+          }
+        }
+        for (const id of ['cloth-320', 'cloth-336']) {
+          if (!parts.some((p: any) => p.garment === id)) continue;
+          expect(figurePlane(parts.find((p: any) => p.id === id + ':lining'), state)).toBe('back');
+        }
+      }
+    }
+  });
+
+  it('收藏恢复后仍能识别圣诞局部组合，单件替换外套只换对应胸针，再换整套不残留', async () => {
+    const {readFigure} = await studioModule('figure.js');
+    const {expandLook} = await studioModule('wardrobeLooks.js');
+    const {garmentSnapshot, wearGarments, wearCombination, outfitCombinations} = await studioModule('personalCloset.js');
+    const catalog = authoredEntries.map((e: any) => expandLook(figureShapes, e));
+    const data = {...figureShapes, outfits: catalog};
+    const holidays = catalog.filter((o: any) => o.name.startsWith('圣诞 · '));
+    const groups = new Set();
+    const saved = holidays.map((look: any) => {
+      const initial = wearGarments(readFigure({body: '01'}), look.figure, 'outfit').figure;
+      const snap = garmentSnapshot(initial, initial.clothes);
+      const state = readFigure({...JSON.parse(JSON.stringify(snap)), body: '01'});
+      for (const group of outfitCombinations(data, state).filter((g: any) => g.outfit)) {
+        const combo = catalog.find((o: any) => o.source === group.source);
+        expect(group.members).toEqual(Object.values(combo.figure.clothes).flat());
+        groups.add(group.source);
+      }
+      return state;
+    });
+    expect(groups.size).toBe(8);
+    const before = saved[0], previous = before.combinations.find((g: any) => g.source === 'set-ginger-coat');
+    const coat = catalog.find((o: any) => o.source === 'set-holly-coat');
+    const next = wearCombination(data, before, coat, previous, 'cloth-320', false).figure;
+    expect(next.clothes.bow).toEqual(['cloth-314', 'cloth-322', 'cloth-312']);
+    expect(next.clothes.coat).toEqual(['cloth-313', 'cloth-316', 'cloth-336']);
+    expect(wearGarments(next, holidays[2].figure, 'outfit').figure.clothes).toEqual(holidays[2].figure.clothes);
+  });
+
   it('领结逐层移动时保留叠穿、同层裁片、辅料和其他区域的顺序', async () => {
     const {figureParts, figurePlane, figureLayer, readFigure} = await studioModule('figure.js');
     const {moveFigureLayer} = await studioModule('trimEditor.js');
