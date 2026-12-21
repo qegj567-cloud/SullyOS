@@ -1455,7 +1455,7 @@ class Relay:
         same = info.get("sameApp") or []
         # 别人用过这个标识：可能是冒用。历史只列最近几个，所以整体先提醒一句
         if any(str(row.get("authorId")) != author_id for row in same):
-            head.append("**注意：这个标识下有别人登记过的版本，可能是冒用，见历史版本。**")
+            head.append("⚠️ **注意：这个标识下有别人登记过的版本，可能是冒用，见历史版本。**")
         if info.get("description"):
             head.append(quote_lines(info["description"], 300, 1))
         if notes:
@@ -1729,7 +1729,7 @@ class Relay:
             # 附言接在最后，原文让出位置，免得整条超过 2000 字时把安装链接截掉
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(
-                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n**已通过** · "
+                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n✅ **已通过** · "
                                    f"审核人 {mention(reviewer_id)}\n{flag_line}安装链接：{url}"
                                    + (f"\n{moved_reviewer}" if cleared else "") + note_review,
                                    public=True, components=[]))
@@ -1740,10 +1740,10 @@ class Relay:
                             "同意在应用内展示后，它会出现在 SullyOS 应用管理的浏览页里，之后过审的新版本也一样；"
                             "随时可以用 /应用展示 关掉。发布到论坛不算同意展示。")
             sent = await self.send_dm(author_id, review_message(
-                f"你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
+                f"✅ 你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
                 f"{consent_note}" + (f"\n{moved_author}" if cleared else ""),
                 public=True, components=[{"type": 1, "components": buttons}]))
-            reply = f"已通过 {title}。" + (f"内容标签：{flags_text(saved_flags)}。" if saved_flags else "")
+            reply = f"✅ 已通过 {title}。" + (f"内容标签：{flags_text(saved_flags)}。" if saved_flags else "")
             if flags and saved_flags != flags:
                 reply += "审核服务登记的标签和所选的不一致，用 /应用查询 核对后再用 /应用标记 改正。"
             if cleared:
@@ -1792,8 +1792,8 @@ class Relay:
             note_review, note_dm = note_lines(note)
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n"
-                                                   f"**已通过** · 审核人 {mention(reviewer_id)}{note_review}", public=True, components=[]))
-            lines = [f"你提交的 {title} 已通过审核。同意过在应用内展示的话，浏览页里已换上新{noun}。{note_dm}"]
+                                                   f"✅ **已通过** · 审核人 {mention(reviewer_id)}{note_review}", public=True, components=[]))
+            lines = [f"✅ 你提交的 {title} 已通过审核。同意过在应用内展示的话，浏览页里已换上新{noun}。{note_dm}"]
             # 简介更新不动帖子上的图；新截图取不到时不改首楼，免得留着旧图却说已更新
             files = await self.stored_shots(result.get("screenshots")) if kind == "shots" else None
             if kind == "shots" and files is None:
@@ -1803,7 +1803,7 @@ class Relay:
             if total and done == total:
                 lines.append(f"论坛帖子也已更新：{result.get('postUrl')}")
             sent = await self.send_dm(author_id, review_message("\n".join(lines), public=True))
-            reply = f"已通过 {title}。" + ("" if done == total else f"论坛帖子首楼的{noun}没换上。")
+            reply = f"✅ 已通过 {title}。" + ("" if done == total else f"论坛帖子首楼的{noun}没换上。")
             if sent:
                 return reply
             await self.notify_dm_failed(message["id"], author_id, title)
@@ -1852,7 +1852,7 @@ class Relay:
     async def notify_dm_failed(self, message_id: str, author_id: str, title: str):
         """私聊发不出去（作者关了私信）：在审核频道回复那条送审，让审核人另行通知。登记照常算数。"""
         await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note", json={
-            **review_message(f"{mention(author_id)} 的 {title} 处理结果私聊没发出去（对方可能关了私信），请另行通知。",
+            **review_message(f"⚠️ {mention(author_id)} 的 {title} 处理结果私聊没发出去（对方可能关了私信），请另行通知。",
                              public=True),
             "message_reference": {"message_id": message_id, "fail_if_not_exists": False}})
 
@@ -1883,13 +1883,13 @@ class Relay:
             title = self.submission_label(message["id"])
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(
-                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n**已退回** · 审核人 {mention(reviewer_id)}\n"
+                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n❌ **已退回** · 审核人 {mention(reviewer_id)}\n"
                                    f"原因：{reason_text}", public=True, components=[]))
-            if await self.send_dm(author_id, review_message(f"你送审的 {title} 没有通过审核。\n原因：{reason_text}",
+            if await self.send_dm(author_id, review_message(f"❌ 你送审的 {title} 没有通过审核。\n原因：{reason_text}",
                                                             public=True)):
-                return "已退回，原因已私聊给作者。"
+                return "❌ 已退回，原因已私聊给作者。"
             await self.notify_dm_failed(message["id"], author_id, title)
-            return "已退回，但私聊没发出去，已在审核频道注明。"
+            return "❌ 已退回，但私聊没发出去，已在审核频道注明。"
 
         if not await self.run_deferred(it, job, "reject"):
             self.release_submission(message["id"])
@@ -2180,7 +2180,7 @@ class Relay:
         if status != 200 or not isinstance(result, dict):
             return self.review_error(status, result)
         title = f"**{md_text(result.get('name'))}** {md_text(result.get('version'), 40)}"
-        notice = f"{title} 这个版本的审核已被撤销。\n原因：{md_text(reason, 500)}"
+        notice = f"⚠️ {title} 这个版本的审核已被撤销。\n原因：{md_text(reason, 500)}"
         lines = [f"已撤销 {title} 的审核。已经装了它的用户下次打开时会看到撤销原因。"]
         thread_id = thread_id_of(result.get("postUrl"))
         if thread_id:
@@ -2241,14 +2241,14 @@ class Relay:
                     threads.setdefault(thread_id, []).append(row)
             posted = 0
             for thread_id, group in threads.items():
-                notice = f"{'、'.join(self.version_title(r) for r in group)} 的审核已被撤销。\n原因：{reason_text}"
+                notice = f"⚠️ {'、'.join(self.version_title(r) for r in group)} 的审核已被撤销。\n原因：{reason_text}"
                 if await self.post_paced(f"/channels/{thread_id}/messages", "market revoke",
                                          review_message(notice, public=True)):
                     posted += 1
             listed = "\n".join(f"- {self.version_title(r)}" for r in rows[:20])
             more = f"\n- 还有 {len(rows) - 20} 个" if len(rows) > 20 else ""
             sent = await self.send_dm(author_id, review_message(
-                f"你名下 {len(rows)} 个 App 版本的审核已被撤销：\n{listed}{more}\n原因：{reason_text}", public=True))
+                f"⚠️ 你名下 {len(rows)} 个 App 版本的审核已被撤销：\n{listed}{more}\n原因：{reason_text}", public=True))
             report = (f"按作者撤销 {mention(author_id)} 的后续：论坛帖子说明发出 {posted}/{len(threads)} 个，"
                       + ("已私聊作者。" if sent else "私聊作者没发出去（对方可能关了私信或已离开服务器）。"))
             await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note",
