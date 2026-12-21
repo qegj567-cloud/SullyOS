@@ -49,7 +49,7 @@ export function notifyMarketChange(spaceId: string) {
 }
 
 function listenForChanges() {
-    if (listening || typeof window === 'undefined') return;
+    if (listening || typeof window === 'undefined' || typeof document === 'undefined') return;
     listening = true;
     const reload = () => { void readMarketRaw().catch(() => { /* 写入始终重读最新记录 */ }); };
     try {
