@@ -548,6 +548,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 可以用：
 - 建节点和查找：createElement、createTextNode、createDocumentFragment、createElementNS（SVG）、getElementById、querySelector、querySelectorAll、getElementsByClassName、closest、matches、contains、children、firstElementChild、cloneNode。
+- 选择器只认：标签名、#id、.class、*、[属性]、[属性="值"]（值加引号）、空格 > + ~ 组合、逗号、:not()、:has()。别的伪类（:first-child、:checked 等）和 ^= *= ~= 会抛错。
 - 增删改：innerHTML（读写）、textContent、appendChild、insertBefore、removeChild、append、prepend、replaceChildren、before、after、replaceWith、remove()。
 - 属性：setAttribute、getAttribute、removeAttribute、toggleAttribute、id、className、classList（add / remove / toggle / contains）、dataset、hidden、disabled、title。
 - 表单控件的 value、checked、selected 可读可写，读到的就是用户刚输入的值。

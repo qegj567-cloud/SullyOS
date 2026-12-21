@@ -130,6 +130,47 @@ describe('style 声明拆分', () => {
   });
 });
 
+describe('逗号分隔的选择器', () => {
+  const build = () => {
+    const box = document.createElement('div');
+    box.innerHTML = '<ul><li class="a"><button>x</button></li><li class="b"><span>y</span></li><li class="a b">z</li></ul>';
+    return box;
+  };
+
+  it('querySelectorAll 按文档顺序合并，不重复', () => {
+    const items = build().querySelectorAll('.b, .a');
+    expect(Array.from(items, (li) => li.className)).toEqual(['a', 'b', 'a b']);
+    expect(items.item(0)?.className).toBe('a');
+  });
+
+  it('querySelector、matches、closest 都认逗号', () => {
+    const box = build();
+    expect(box.querySelector('span, button')?.localName).toBe('button');
+    const button = box.querySelector('button')!;
+    expect(button.matches('span, button')).toBe(true);
+    expect(button.closest('ul, li')?.localName).toBe('li');
+    expect(button.closest('section, ul')?.localName).toBe('ul');
+  });
+
+  it('document 和片段上也能用', () => {
+    const fragment = document.createDocumentFragment();
+    fragment.append(build());
+    expect(fragment.querySelectorAll('span, button')).toHaveLength(2);
+    document.body.append(fragment);
+    expect(document.querySelectorAll('span, button').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('引号和括号里的逗号不拆', () => {
+    expect(runtime.splitSelectorList('[title="a,b"], li:not(.a), p')).toEqual(['[title="a,b"]', ' li:not(.a)', ' p']);
+  });
+
+  it('任何一段写错都照样抛错', () => {
+    const box = build();
+    expect(() => box.querySelectorAll('.a, li:first-child')).toThrow();
+    expect(() => box.querySelector('li,')).toThrow();
+  });
+});
+
 describe('表单控件与事件', () => {
   it('写 value 发出带 seq 的属性消息；宿主事件触发监听，写回时带上这个 seq', async () => {
     const input = document.createElement('input');

@@ -60,6 +60,7 @@ Worker 里的页面接口替身来自 [Remote DOM](https://github.com/Shopify/re
 - 表单控件的 `value`、`checked` 等属性，以及 `el.onclick = fn` 这种写法（document 上也能用）。
 - `innerHTML` 里漏写的结束标签：Remote DOM 的解析器不补 HTML 的隐式结束标签，`<option>A<option>B` 会把后一个套进前一个里，屏幕上的下拉框就少一项。运行库先在没挂上的容器里解析，把套错的 option / optgroup / li / p / dt / dd 挪回外层之后，再整体插入一次；直接在页面上逐个挪的话，每挪一次渲染器都要重建剩下的整条深链，耗时按平方增长，卡的是页面主线程。其余情形（块级元素结束 `<p>`、表格的行和单元格）要照搬整套 HTML 解析规则，不补，开发文档要求作者把标签写闭合。
 - `el.style` 对象，改动落到 `style` 属性上。
+- 逗号分隔的选择器列表：Remote DOM 的选择器不认逗号，运行库在 `querySelector(All)`、`matches`（`closest` 随之）上按最外层逗号拆开逐段查，结果按文档顺序合并去重；任何一段写错照样抛错。它不支持的其余写法（`:first-child` 这类伪类、`^=` 这类属性运算符、不加引号的非标识符属性值、`:not()` / `:has()` 括号里的逗号）不补，开发文档列出能用的范围。
 - 页面生命周期：App 脚本同步执行时 `document.readyState` 是 `loading`；脚本跑完后的下一轮依次发 document 和 window 的 `DOMContentLoaded`、window 的 `load` 并调用 `window.onload`，状态随之变成 `interactive`、`complete`。按网页习惯把初始化写在这些事件里的 App 照常启动。
 - document 上登记的事件改登记到 body，冒泡事件照常冒到 document，事件委托的写法可用；不冒泡的（focus、blur）只有用捕获方式登记才收得到。window 上只有上面两种生命周期事件，别的事件不转告。
 
