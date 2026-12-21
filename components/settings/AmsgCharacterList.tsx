@@ -77,7 +77,6 @@ function AmsgCharacterList({ characters, groups, active, onConfigure }: {
 
   return <section className="amsg-overview-characters" aria-label="角色设置">
     <div ref={heading} className="amsg-overview-list-heading"><h4>当前用户的角色</h4><span>{isFiltered ? `${filtered.length} / ${characters.length} 位` : `共 ${characters.length} 位`}</span></div>
-    <p className="amsg-caption">与聊天中的角色设置同步。</p>
     {characters.length > 0 && <div className="amsg-character-filters">
       {groups.length > 0 && <select aria-label="角色分类" value={effectiveGroup} onChange={event => { setGroup(event.target.value); setPage(0); }}>
         <option value={GROUP_FILTER_ALL}>全部分类（{characters.length}）</option>

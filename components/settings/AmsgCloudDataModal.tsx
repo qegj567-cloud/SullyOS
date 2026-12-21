@@ -271,12 +271,12 @@ const AmsgCloudDataModal: React.FC<Props> = ({ isOpen, onClose, characters, addT
       <button type="button" disabled={busy || !selected.size} onClick={() => void preview()} className={MODAL_DANGER_BUTTON_CLASS}>预览清理 ({selected.size})</button>
     ) : undefined}>
       <div className="space-y-4 text-xs leading-relaxed">
-        <p className="text-slate-600">直接查看这台 Worker 为当前用户存下的数据。本机找不到的角色也会显示；其他设备可能仍在使用，请按实际需要选择。</p>
+        <p className="text-slate-600">其他设备可能仍在使用，请按实际需要选择。</p>
         {session && <p className="break-all border-l-2 border-primary/30 pl-3 text-slate-500">当前连接：{session.workerUrl}</p>}
         {globallyPaused && (
           <div role="status" className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
             <p className="font-semibold">主动消息 2.0 总开关已暂停</p>
-            <p>暂停期间不向 Worker 发起查询或清理请求。要查看或清理云端清单，请先在设置中恢复总开关。</p>
+            <p>要查看或清理云端清单，请先在设置中恢复总开关。</p>
             {pausedWorkerUrl ? <p className="break-all text-[11px] text-amber-700">已保存连接：{pausedWorkerUrl}</p> : null}
           </div>
         )}
@@ -299,7 +299,7 @@ const AmsgCloudDataModal: React.FC<Props> = ({ isOpen, onClose, characters, addT
         {session && <>
           {summary && <div className="flex flex-wrap gap-x-4 gap-y-1 border-y border-slate-100 py-3 text-slate-600">{summary.counts.map(row => <span key={row.type}>{CLOUD_RESOURCE_LABELS[row.type]} <b>{row.count}</b></span>)}</div>}
           <Gaps gaps={allGaps} />
-          {!!pendingRetirements.length && <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-800"><p className="font-semibold">本机尚未确认受理的删除请求</p><p>这是请求记录，实际清理进度以云端为准。</p>{pendingRetirements.map(character => <div key={character.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-all">{character.name}（{character.id}）</span><button type="button" disabled={busy} className={`${buttonClass} shrink-0`} onClick={() => void retryRetirement(character)}>重试删除</button></div>)}</div>}
+          {!!pendingRetirements.length && <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-amber-800"><p className="font-semibold">本机尚未确认受理的删除请求</p>{pendingRetirements.map(character => <div key={character.id} className="flex items-center justify-between gap-2"><span className="min-w-0 break-all">{character.name}（{character.id}）</span><button type="button" disabled={busy} className={`${buttonClass} shrink-0`} onClick={() => void retryRetirement(character)}>重试删除</button></div>)}</div>}
           <div className="grid grid-cols-2 gap-2">
             <select aria-label="数据类别" value={filter} disabled={busy} onChange={event => void refresh(event.target.value as CloudResourceType | '')} className={`${FIELD_CLASS} min-w-0`}><option value="">所有类别</option>{Object.entries(CLOUD_RESOURCE_LABELS).map(([type, label]) => <option key={type} value={type}>{label}</option>)}</select>
             <select aria-label="角色归属" value={selectedOwner ? ownerKey(selectedOwner) : ''} disabled={busy} onChange={event => void refresh(filter, owners.find(owner => ownerKey(owner) === event.target.value) ?? null)} className={`${FIELD_CLASS} min-w-0`}><option value="">所有归属</option>{owners.map(owner => <option key={ownerKey(owner)} value={ownerKey(owner)}>{owner.label ?? owner.id}</option>)}</select>
@@ -318,7 +318,7 @@ const AmsgCloudDataModal: React.FC<Props> = ({ isOpen, onClose, characters, addT
           </div>
           {!busy && resources.length === 0 && <p className="py-4 text-center text-slate-500">{complete && !allGaps.length ? '这个范围没有云端数据。' : '当前没有可显示的记录，清单仍待确认。'}</p>}
           {cursor && <button type="button" className={`${buttonClass} w-full`} disabled={busy} onClick={() => void refresh(filter, selectedOwner, cursor)}>继续加载</button>}
-          <section className="space-y-2 border-t border-slate-200 pt-4"><div className="flex items-center justify-between"><h4 className="font-bold text-slate-700">最近清理</h4><button type="button" className={buttonClass} onClick={() => void refreshOperations()}>刷新记录</button></div><p className="text-slate-500">后续批次由 Worker 的定时触发继续处理；若暂停了后台任务，请先恢复。完成后可重新清点核对。</p>{operationError && <p role="alert" className="text-amber-700">{operationError}</p>}
+          <section className="space-y-2 border-t border-slate-200 pt-4"><div className="flex items-center justify-between"><h4 className="font-bold text-slate-700">最近清理</h4><button type="button" className={buttonClass} onClick={() => void refreshOperations()}>刷新记录</button></div><p className="text-slate-500">后续批次由 Worker 的定时触发继续处理；若暂停了后台任务，请先恢复。</p>{operationError && <p role="alert" className="text-amber-700">{operationError}</p>}
             {operations.map(operation => {
               const result = describeCloudOperation(operation);
               return <div key={operation.id} className="space-y-1 border-b border-slate-100 py-3"><p className={result.complete ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-700'}>{result.label}{operation.owner ? ` · ${operation.owner.label ?? operation.owner.id}` : ''}</p><p className="text-slate-500">已删 {result.deleted}，剩余 {result.remaining}，失败 {result.failed}</p>{operation.counts.map(row => <p key={row.type} className="text-[11px] text-slate-500">{CLOUD_RESOURCE_LABELS[row.type]}：已删 {row.deleted} / 剩余 {row.remaining} / 失败 {row.failed}</p>)}{operation.errors.map((item, index) => <p key={index} className="break-words text-red-700">{item.message}</p>)}<p className="break-all text-[11px] text-slate-500">{operation.id}</p>{operation.owner?.type === 'character' && <button type="button" className="text-primary-text" disabled={busy} onClick={() => void refresh('', operation.owner)}>查看此角色</button>}</div>;
