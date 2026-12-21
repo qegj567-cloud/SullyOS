@@ -1,7 +1,7 @@
 import {artworkLayers} from './customArtwork.js';
 import {noseStyles} from './drawnFinishes.js';
 import {defaultInk,defaultNose,svg,drawPiece,repaintHairPiece,hairPieceColor,hairShape,isHair,isExtra,hairGroup,pose,imageLayer,hairLightStyles,hairLightPaint,styleHairLightImage} from './geometry.js';
-import {drawEyes,eyePart,eyelidColor,throughLid} from './eyes.js';
+import {drawEyes,eyePart,eyelidColor,throughEyeStyle} from './eyes.js';
 import {drawFigure,figureParts,headPose,hairFit,hairBaseLayer} from './figure.js';
 import {stickerMouths} from './stickerInk.js';
 import {mouthShapes} from './mouthShapes.js';
@@ -151,7 +151,7 @@ function showEyesThroughHair(content,previousHair){
     overlay.append(clear);
   }
   // v18 saved looks only showed eyes. Keep transient blush below the fringe.
-  const style='--eye-extras:none;--through-lid:'+throughLid+(previousHair?';--through-brow:none':'');
+  const style='--eye-extras:none;'+throughEyeStyle+(previousHair?';--through-brow:none':'');
   overlay.append(svg('use',{href:'#'+eyes.id,opacity:0.4,mask:'url(#'+mask.id+')',style}));
   (fringe || locks).after(overlay);
 }
@@ -173,10 +173,11 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const gradientStrength=project.hairGradientStrength ?? (project.version===18?35:undefined);
     const color=hairPieceColor(project,id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
-    const edit={gradient:project.hairGradient,gradientStrength,legacyLook:figureData?.legacyLook,
+    const compatible=!figureData?.previousSlots || figureData.previousSlots.includes(cat);
+    const edit={gradient:project.hairGradient,gradientStrength,legacyLook:compatible && figureData?.legacyLook,
       rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color};
     if(mounted && repaintHairPiece(mounted,shape,edit))return mounted;
-    if(customBody() && !figureData?.previousHair && project.hairHighlights && !lights.has(cat)){
+    if(customBody() && !(compatible && figureData?.previousHair) && project.hairHighlights && !lights.has(cat)){
       const fit=hairFit(cat);
       lights.set(cat,fit && {fit:fit.toString(),inverse:fit.inverse().toString()});
     }
@@ -290,7 +291,9 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
           preparedParts ??= fit();
           const group=drawFigure(figureData,project.figure,scope==='piece' && (category==='clothes' || bodyTrims)?figureUI.selected():null,'clothes',cat==='clothesBack'?'back':cat==='clothesFront'?'front':'clothes',preparedParts,dressed);
           if(bodyTrims)for(const node of [...group.children])if(!node.dataset.trimHost?.startsWith(project.figure.body+':'))node.remove();
-          if(cat==='clothesBack' && scope==='all' && project.figure.clothes.back && group.children.length && !figureData.previousHair && !figureData.legacyLook){
+          const back=project.figure.clothes.back;
+          const previousBack=figureData.previousSlots?[back].flat().some(id=>project.figure.edits[id+':whole']?.previousStyle):figureData.previousHair || figureData.legacyLook;
+          if(cat==='clothesBack' && scope==='all' && back && group.children.length && !previousBack){
             // Split the already sorted back plane once. Drooping ears stay below
             // the hair, and moving an item across a wing keeps the user's order.
             const ids=new Set(preparedParts.filter(p=>(p.hostSlot || p.slot)==='back').map(p=>p.id));
@@ -366,7 +369,8 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
       defs.append(image);content.prepend(defs);
     }
     if(!template)outlinePlanes(content,project.groupOutlines,project.outlineStyles);
-    if(scope==='all' && !template && !figureData?.legacyLook && project.eyesOverHair!==false && !project.hideFace){
+    const legacyEyes=figureData?.legacyLook && (!figureData.previousSlots || figureData.previousSlots.includes('eyes'));
+    if(scope==='all' && !template && !legacyEyes && project.eyesOverHair!==false && !project.hideFace){
       if(!figureData?.previousHair || !project.hiddenFeatures?.eyes)showEyesThroughHair(content,figureData?.previousHair);
     }
     return content;

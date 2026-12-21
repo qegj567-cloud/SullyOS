@@ -1,10 +1,11 @@
-import {arcIris,newProject,readSavedProject,isLegacyLook,usesPreviousFace,usesPreviousHair,svg,pose} from './geometry.js';
+import {arcIris,newProject,readSavedProject,isLegacyLook,svg,pose} from './geometry.js';
+import {loadRevisions,resolveStyle} from './legacyStyle.js';
 import {shareFigureImages} from './partImages.js';
 import {artworkLayers} from './customArtwork.js';
 import {defaultStudioHair} from './hairPresets.js';
 import {loadPetAssets,loadStudioAssets} from './vectorAssets.js';
 import {createPetScene,excludeFromOutline} from './petScene.js';
-import {browColor,closeStickerEye,throughLid} from './eyes.js';
+import {browColor,closeStickerEye,throughEyeStyle} from './eyes.js';
 import {wearGarments,wearClosetRecord,validateClosetRecord,wardrobeThumbnail,saveClosetOutfit,
   loadClosetIndex,readClosetEntry,filterClosetRows,updateClosetCategories} from './personalCloset.js';
 import {newStudioProject,readFigure,figureParts,figureLayout,garmentTemplate,headPose,outfitFitsBody,wornStyles,newStudioFigure,switchProjectBody,paintedBounds} from './figure.js';
@@ -90,7 +91,9 @@ export function petCloset(space,raw){
   const body=base?.figure.body || '01';
   async function resolve(row){
     const record=await readClosetEntry(row,space);
-    const {figures}=await loadPetAssets({figure:record.figure});
+    const raw={figure:record.figure};
+    const [assets,tools]=await Promise.all([loadPetAssets(raw),loadRevisions(raw)]);
+    const {figures}=resolveStyle(assets,raw,tools);
     return {figures,item:validateClosetRecord(record,figures)};
   }
   return {
@@ -139,6 +142,7 @@ function dressProject({catalog,figures},item,baseProject,options={}){
   project.figure=wearGarments(figure,{edits:{},trims:[],...outfit},'outfit').figure;
   if(preserveFace)return project;
   if(current?.bodySlots)project.bodySlots=current.bodySlots;
+  if(current?.legacyStyle)project.legacyStyle=current.legacyStyle;
   // The original body stores its tone, position and uploaded skin outside figure.
   if(current){
     project.eyesOverHair=current.eyesOverHair!==false;
@@ -186,15 +190,8 @@ export function isolatePetIds(root){
 }
 
 async function render(raw){
-  const [assets,previous,legacy,eyeRenderer]=await Promise.all([
-    loadPetAssets(raw),
-    usesPreviousHair(raw)?import('./previousParts.js'):null,
-    usesPreviousFace(raw)?import('./legacyParts.js'):null,
-    isLegacyLook(raw)?import('./legacyEyes.js'):null,
-  ]);
-  // Restore the v18 silhouettes before applying older parting and face changes.
-  const resolved=previous?previous.previousParts(assets):assets;
-  const {catalog,figures}=legacy?legacy.legacyParts(resolved,isLegacyLook(raw)):resolved;
+  const [assets,tools]=await Promise.all([loadPetAssets(raw),loadRevisions(raw)]);
+  const {catalog,figures,drawEyeLayer}=resolveStyle(assets,raw,tools);
   const project=readSavedProject(raw,catalog,false);
   const figureData={...figures,currentFigure:()=>project.figure,mainHairColor:()=>project.hairColor};
   const skin=project.selected.skin, skinShapes=catalog[skin] || [];
@@ -206,7 +203,7 @@ async function render(raw){
     return [m.a,m.b,m.c,m.d,m.e,m.f];
   };
   const root=svg('svg',{viewBox:'0 0 472 472',width:'100%',height:'100%','aria-hidden':'true'}),body=svg('g',{'data-preview-character':''});
-  const sceneApi=createPetScene({project,catalog,figureData,drawEyeLayer:eyeRenderer?.drawLegacyEyes});
+  const sceneApi=createPetScene({project,catalog,figureData,drawEyeLayer});
   body.append(sceneApi.scene());
   root.append(body);
   await awaitHairTextures(root);
@@ -608,8 +605,8 @@ export async function stickerLayers(raw) {
     attachDefinitions(root,group);
     root.append(group);
     sources[key]=new XMLSerializer().serializeToString(root);
-    if(key==='eyes' && project.eyesOverHair && (layers.fronthair || (!figureData.previousHair && layers.earhair)) && sources[key].includes('var(--through-lid,')){
-      root.setAttribute('style','--through-lid:'+throughLid);
+    if(key==='eyes' && project.eyesOverHair && (layers.fronthair || (!figureData.previousHair && layers.earhair)) && sources[key].includes('var(--through-')){
+      root.setAttribute('style',throughEyeStyle);
       sources.throughEyes=new XMLSerializer().serializeToString(root);
     }
   }
@@ -617,7 +614,7 @@ export async function stickerLayers(raw) {
   const pieceColors = (layer, piece) => ['left','right'].map(side => {
     const key=side+'-'+piece;
     return project.edits?.[project.selected.eyes]?.[key]?.color ||
-      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project)?project.hairColor:browColor(project.hairColor)):'#554559');
+      layer?.querySelector('[data-piece="'+key+'"] > path')?.getAttribute('fill') || (piece==='brow'?(isLegacyLook(project,'eyes')?project.hairColor:browColor(project.hairColor)):'#554559');
   });
   const eyesOverHair=project.eyesOverHair===true;
   return {sources,tone,wearingSleepCap,eyesOverHair,browsOverHair:eyesOverHair && !figureData.previousHair,
