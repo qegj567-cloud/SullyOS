@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+    DOCK_CAPACITY,
     LAUNCHER_GRID,
     LAUNCHER_WIDGET as W,
     addLayoutItem,
@@ -21,6 +22,8 @@ import {
     layoutAppOrder,
     layoutPageCount,
     mergeLayoutForSave,
+    moveAppFromDock,
+    moveAppToDock,
     moveLayoutItem,
     normalizeAppOrder,
     normalizeLauncherLayout,
@@ -33,6 +36,7 @@ import {
     withoutCustomAppWidgets,
     resetLayoutsForLegacyOrder,
     resizeLayoutItem,
+    resolveDockApps,
     resolveLauncherLayout,
     setWidgetConfigPatch,
     withoutCustomAppEntries,
@@ -740,6 +744,10 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         expect(launcherEditAnalytics(tally({ movedDock: true }), 'portrait')).toMatchObject({ 结果: '挪过', 内容: '无', 底栏: '动过' });
     });
 
+    it('App 进出过底栏：报进出过，盖过底栏里的排序', () => {
+        expect(launcherEditAnalytics(tally({ crossedDock: true, movedDock: true }), 'portrait')).toMatchObject({ 结果: '挪过', 底栏: '进出过' });
+    });
+
     it('弹回：放不下优先于落在网格外', () => {
         expect(launcherEditAnalytics(tally({ outside: true }), 'portrait').弹回).toBe('落在网格外');
         expect(launcherEditAnalytics(tally({ outside: true, blocked: true }), 'portrait').弹回).toBe('放不下');
@@ -757,7 +765,7 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         const allowed: Record<string, string[]> = {
             结果: ['挪过', '没挪'],
             内容: ['图标', '组件', '图标和组件', '无'],
-            底栏: ['动过', '没动'],
+            底栏: ['进出过', '动过', '没动'],
             方向: ['竖屏', '横屏', '两个方向'],
             弹回: ['无', '放不下', '落在网格外'],
             加组件: ['加过', '没加'],
@@ -767,7 +775,7 @@ describe('launcherEditAnalytics（完成桌面整理的使用统计）', () => {
         };
         const poison = 'PRIVATE_APP_ID' as unknown as boolean;
         const dirty = {
-            movedApp: poison, movedWidget: poison, movedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison,
+            movedApp: poison, movedWidget: poison, movedDock: poison, crossedDock: poison, movedPortrait: false, movedLandscape: false, blocked: poison, outside: poison,
             addedWidget: poison, removedWidget: poison, resizedWidget: poison, resizeBlocked: poison, configuredWidget: poison,
         };
         for (const props of [
@@ -1127,5 +1135,62 @@ describe('组件的移除与加回', () => {
         expect(availableLauncherWidgets(apply(theme, patch))).not.toContain(mine);
         // 脏数据不抛错
         expect(() => removeCustomWidgetPatch({ launcherCustomWidgets: 'bad' as never, launcherWidgetInstances: null as never }, 't1')).not.toThrow();
+    });
+});
+
+describe('底栏和网格之间拖进拖出', () => {
+    const DEFAULT_DOCK = ['chat', 'groupchat', 'social', 'settings'];
+    const ALL = ['chat', 'groupchat', 'social', 'settings', 'music', 'gallery', 'capp:demo'];
+
+    it('没存过用默认四个；存过就照存的，可以少于四个，看不见的不显示，超出容量的回网格', () => {
+        expect(resolveDockApps(undefined, DEFAULT_DOCK, ALL)).toEqual(DEFAULT_DOCK);
+        expect(resolveDockApps([], DEFAULT_DOCK, ALL)).toEqual([]);
+        expect(resolveDockApps(['music', 'capp:gone', 'chat', 'chat', 7], DEFAULT_DOCK, ALL)).toEqual(['music', 'chat']);
+        expect(resolveDockApps(['chat', 'groupchat', 'social', 'settings', 'music'], DEFAULT_DOCK, ALL)).toHaveLength(DOCK_CAPACITY);
+    });
+
+    const layout: LauncherLayout = { items: [
+        { id: W.clock, page: 0, col: 0, row: 0, w: 4, h: 2 },
+        { id: 'music', page: 0, col: 0, row: 2 },
+        { id: 'gallery', page: 0, col: 1, row: 2 },
+    ] };
+
+    it('底栏没满：网格 App 插到指定位置，网格里拿掉它', () => {
+        const result = moveAppToDock(layout, ['chat', 'settings'], 'music', { index: 1 });
+        expect(result?.dock).toEqual(['chat', 'music', 'settings']);
+        expect(result?.layout.items.map(item => item.id)).toEqual([W.clock, 'gallery']);
+    });
+
+    it('底栏满了：只能和底栏图标互换，换下来的回到原来的格子', () => {
+        expect(moveAppToDock(layout, DEFAULT_DOCK, 'music', { index: 0 })).toBeNull();
+        const result = moveAppToDock(layout, DEFAULT_DOCK, 'music', { swapWith: 'social' });
+        expect(result?.dock).toEqual(['chat', 'groupchat', 'music', 'settings']);
+        expect(result?.layout.items).toContainEqual({ id: 'social', page: 0, col: 0, row: 2 });
+        expect(result?.layout.items.some(item => item.id === 'music')).toBe(false);
+    });
+
+    it('组件不进底栏', () => {
+        expect(moveAppToDock(layout, [], W.clock, { index: 0 })).toBeNull();
+    });
+
+    it('底栏 App 拖到空格子：放下，底栏少一个', () => {
+        const result = moveAppFromDock(layout, DEFAULT_DOCK, 'settings', { page: 0, col: 3, row: 5 }, 'portrait');
+        expect(result?.dock).toEqual(['chat', 'groupchat', 'social']);
+        expect(result?.layout.items).toContainEqual({ id: 'settings', page: 0, col: 3, row: 5 });
+    });
+
+    it('底栏 App 压在网格图标上：互换，那个图标顶替它在底栏里的位置', () => {
+        const result = moveAppFromDock(layout, DEFAULT_DOCK, 'groupchat', { page: 0, col: 1, row: 2 }, 'portrait');
+        expect(result?.dock).toEqual(['chat', 'gallery', 'social', 'settings']);
+        expect(result?.layout.items).toContainEqual({ id: 'groupchat', page: 0, col: 1, row: 2 });
+        expect(result?.layout.items.some(item => item.id === 'gallery')).toBe(false);
+    });
+
+    it('压到组件、越界或跳着开页：放不下', () => {
+        expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 0, col: 2, row: 1 }, 'portrait')).toBeNull();
+        expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 0, col: 4, row: 0 }, 'portrait')).toBeNull();
+        expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 2, col: 0, row: 0 }, 'portrait')).toBeNull();
+        // 末尾新开的一页可以
+        expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 1, col: 0, row: 0 }, 'portrait')).not.toBeNull();
     });
 });
