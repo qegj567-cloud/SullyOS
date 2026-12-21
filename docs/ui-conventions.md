@@ -39,6 +39,7 @@
 | 报错 / 提示 | toast 或应用内弹窗 | 原生 `alert()` / `prompt()` |
 | 折叠区 | `fieldStyles.ts` 的 `COLLAPSE_ROW_CLASS`：上方细分隔线，标题在左、箭头在右 | 原生 `<details>` 的默认三角、带边框的折叠框 |
 | 几家里选一家（语音引擎、识别平台） | 一行一家、细线隔开，行首 `components/settings/ChoiceMark.tsx` 圆点；有配置项的行右侧「配置」展开，展开内容缩进到名字下方 | 每家一张带边框的卡片 |
+| 设置分区卡片与卡片里的行 | `fieldStyles.ts` 的 `CARD_CLASS`（卡片）、`CARD_HEADER_CLASS` + `CARD_TITLE_CLASS`（卡片头，标题在卡片里面）、`ROW_CLASS` + `ROW_TITLE_CLASS` / `ROW_SUB_CLASS`（行）、`INLINE_BUTTON_CLASS`（行内小按钮）、`CALLOUT_*_CLASS`（浅底提示块）；进入下一级的行尾用 `CaretRight` | 裸放在页面底色上的设置行、卡片里再套描边小框、用「→」「>」文字当箭头 |
 | 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
 | 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |

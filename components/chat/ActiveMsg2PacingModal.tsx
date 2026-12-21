@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
+import { CARD_CAPTION_CLASS, CARD_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import {
   type AmsgPacingSettings,
   DEFAULT_MAX_ACTIVE_TASKS,
@@ -46,15 +47,21 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 const GAP_OPTIONS = [5, 10, 20, 30, 60, 120, 180];
 const DAILY_CAP_OPTIONS = [1, 2, 3, 5, 8, 10, 15, 20, 30];
 
-const selectClass = 'amsg-pacing-select';
+// 整页时下拉放在行右侧，定宽省出左边给标题；FIELD_CLASS 的左右留白对这个宽度太大，收窄一点。
+// 弹窗里放不下标题加下拉，下拉换到标题下方占满整宽。
+const selectClass = `${FIELD_CLASS} shrink-0 !px-3`;
+// 卡片里的一行：标题和右侧控件同一行，说明和警告在下面占满整宽。
+const ITEM_CLASS = 'border-t border-slate-100 py-3 first:border-t-0';
+const ITEM_HEAD_CLASS = 'flex min-h-[44px] items-center justify-between gap-3';
+const WARNING_CLASS = 'mt-1 text-xs leading-[18px] text-orange-700';
 
-const Field: React.FC<{ label: string; hint: string; children: React.ReactNode; warning?: string | null }> = ({
-  label, hint, children, warning,
+const Field: React.FC<{ label: string; hint: string; children: React.ReactNode; warning?: string | null; stacked: boolean }> = ({
+  label, hint, children, warning, stacked,
 }) => (
-  <div className="amsg-pacing-field">
-    <label className="amsg-pacing-row"><span>{label}</span>{children}</label>
-    <p className="amsg-pacing-hint">{hint}</p>
-    {warning ? <p className="amsg-pacing-warning">{warning}</p> : null}
+  <div className={ITEM_CLASS}>
+    <label className={stacked ? 'flex flex-col gap-2' : `${ITEM_HEAD_CLASS} [&>select]:!w-[140px]`}><span className={`${ROW_TITLE_CLASS} min-w-0`}>{label}</span>{children}</label>
+    <p className={ROW_SUB_CLASS}>{hint}</p>
+    {warning ? <p className={WARNING_CLASS}>{warning}</p> : null}
   </div>
 );
 
@@ -109,6 +116,8 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
   };
 
   const Panel = fullPage ? SettingsDetailPage : Modal;
+  // 弹窗的滚动区会把卡片投影裁成一道硬边，弹窗里的卡片只留描边。
+  const cardClass = fullPage ? CARD_CLASS : `${CARD_CLASS} shadow-none`;
   return (
     <Panel
       isOpen={isOpen}
@@ -120,14 +129,15 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
         </button>
       )}
     >
-      <div className="amsg-pacing-settings">
-        <p className="amsg-pacing-intro">
+      <div className="space-y-4">
+        <p className={`${CARD_CAPTION_CLASS} !mt-0`}>
           这里管的是 TA 主动来找你的消息。你们正常聊天时 TA 的回复不算在内。
         </p>
 
-        <section className="amsg-pacing-fields" aria-label="联系频率">
+        <section className={cardClass} aria-label="联系频率">
 
           <Field
+            stacked={!fullPage}
             label="未回复时主动联系"
             hint="一次联系可包含多条消息；你回复后重新计数。达到上限后，TA 自己安排的后续联系会跳过、不补发；你手动安排的不受此项限制。"
             warning={maxUnanswered === '0' ? '选了不限，你不回的时候 TA 可以一直接着找你，每一次都要消耗 API 额度。' : null}
@@ -140,6 +150,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           </Field>
 
           <Field
+            stacked={!fullPage}
             label="两次联系至少间隔"
             hint="只管 TA 自己排的，免得接连不断地刷屏。"
           >
@@ -151,6 +162,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           </Field>
 
           <Field
+            stacked={!fullPage}
             label="每天最多联系"
             hint="你手动排的也算在内（写好固定内容的那种不算）。到了上限，当天剩下的会跳过、不补发，第二天重新数。"
           >
@@ -161,6 +173,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           </Field>
 
           <Field
+            stacked={!fullPage}
             label="重复消息未回暂停"
             hint="对每天、每周重复的消息生效，你手动排的也算（写好固定内容的那种不算）。停下以后，你回一句话它就会恢复。"
           >
@@ -172,6 +185,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           </Field>
 
           <Field
+            stacked={!fullPage}
             label="最多同时安排"
             hint="你和 TA 排的共用这些名额，每天、每周重复的只算一次。"
           >
@@ -182,29 +196,31 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           </Field>
         </section>
 
-        <section className="amsg-pacing-permissions" aria-label="TA 的排程权限">
-          <h4>TA 自己能排什么</h4>
-          <p className="amsg-pacing-hint">仅限制 TA 自己安排的消息。</p>
+        <section className={cardClass} aria-label="TA 的排程权限">
+          <div className="py-3">
+            <h4 className={CARD_TITLE_CLASS}>TA 自己能排什么</h4>
+            <p className={ROW_SUB_CLASS}>仅限制 TA 自己安排的消息。</p>
+          </div>
 
-          <div className="amsg-pacing-permission">
-            <div className="amsg-pacing-row">
-              <span>允许每天／每周重复</span>
+          <div className={ITEM_CLASS}>
+            <div className={ITEM_HEAD_CLASS}>
+              <span className={`${ROW_TITLE_CLASS} min-w-0`}>允许每天／每周重复</span>
               <Switch size="sm" aria-label="允许每天／每周重复" checked={allowRecurring} onChange={next => setAllowRecurring(next)} />
             </div>
-            <p className="amsg-pacing-hint">关闭时，TA 只能安排一次性的消息。</p>
+            <p className={ROW_SUB_CLASS}>关闭时，TA 只能安排一次性的消息。</p>
               {willCancelRecurring ? (
-                <p className="amsg-pacing-warning">
+                <p className={WARNING_CLASS}>
                   TA 排过 {selfRecurringTaskCount} 次重复消息，保存后会一起取消。
                 </p>
               ) : null}
           </div>
 
-          <div className="amsg-pacing-permission">
-            <div className="amsg-pacing-row">
-              <span>允许到点必发</span>
+          <div className={ITEM_CLASS}>
+            <div className={ITEM_HEAD_CLASS}>
+              <span className={`${ROW_TITLE_CLASS} min-w-0`}>允许到点必发</span>
               <Switch size="sm" aria-label="允许到点必发" checked={allowForce} onChange={next => setAllowForce(next)} />
             </div>
-            <p className="amsg-pacing-hint">开启后，约好的消息到点照发；关闭时，TA 会结合聊天决定是否开口。</p>
+            <p className={ROW_SUB_CLASS}>开启后，约好的消息到点照发；关闭时，TA 会结合聊天决定是否开口。</p>
           </div>
         </section>
       </div>

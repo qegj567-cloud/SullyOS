@@ -24,7 +24,7 @@ export const liveFailureKind = (state: BrowserPushState): SubscribeFailureKind |
 export const describePermission = (permission: BrowserPushState['permission']): string => {
   if (permission === 'granted') return '已授权';
   if (permission === 'denied') return '已拒绝（要去浏览器的站点设置里手动打开）';
-  if (permission === 'default') return '还没决定';
+  if (permission === 'default') return '未授权';
   return '不可用';
 };
 

@@ -5,6 +5,24 @@ import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS } from '..
 import Switch from '../os/Switch';
 import SegmentedControl from '../os/SegmentedControl';
 import SettingsDetailPage from '../settings/SettingsDetailPage';
+import { CaretRight } from '@phosphor-icons/react';
+import {
+  CALLOUT_INFO_CLASS,
+  CALLOUT_WARNING_CLASS,
+  CARD_CAPTION_CLASS,
+  CARD_CLASS,
+  CARD_HEADER_CLASS,
+  CARD_META_CLASS,
+  CARD_TITLE_CLASS,
+  COLLAPSE_ROW_CLASS,
+  FIELD_CLASS,
+  FIELD_HELP_CLASS,
+  FIELD_LABEL_CLASS,
+  INLINE_BUTTON_CLASS,
+  ROW_CLASS,
+  ROW_SUB_CLASS,
+  ROW_TITLE_CLASS,
+} from '../os/fieldStyles';
 import {
   ActiveMsg2CharacterConfig,
   ActiveMsg2ExpirePolicy,
@@ -95,6 +113,15 @@ const MODE_OPTIONS = [
   { id: 'prompted', label: '指定话题', desc: '到点结合最新的聊天上下文和角色设定，围绕你指定的话题生成消息。' },
   { id: 'auto', label: '自由发挥', desc: '到点结合最新的聊天上下文、角色设定和当前时间，由 TA 自己决定聊什么。' },
 ] as const;
+
+const EXPIRE_POLICY_OPTIONS = [
+  { id: 'expire', label: '看情况', desc: 'ta 看着对话决定说不说' },
+  { id: 'force', label: '到点必发', desc: '闹钟型，照发' },
+] as const;
+
+// 提示块里的小按钮：主操作一档；次要的用 INLINE_BUTTON_CLASS；行内取消用浅红。
+const INLINE_PRIMARY_BUTTON_CLASS = 'inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-xl bg-primary-fill px-3 text-[13px] font-bold text-on-primary transition-colors hover:bg-primary-fill-focus disabled:opacity-50';
+const INLINE_DANGER_SOFT_BUTTON_CLASS = 'inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-xl bg-red-50 px-3 text-[13px] font-bold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-40';
 
 const RECURRENCE_OPTIONS = [
   { id: 'none', label: '一次' },
@@ -747,7 +774,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       value={promptHint}
       onChange={(event) => setPromptHint(event.target.value)}
       placeholder={mode === 'prompted' ? '例如：问问我今天的考试怎么样' : '例如：今天下雨，想聊一点轻松的'}
-      className="w-full h-24 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm resize-none"
+      className={`${FIELD_CLASS} h-24 resize-none`}
     />
   );
 
@@ -761,6 +788,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
   });
 
   const Panel = fullPage ? SettingsDetailPage : Modal;
+  // 弹窗的滚动区会把卡片投影裁成一道硬边，弹窗里的卡片只留描边。
+  const cardClass = fullPage ? CARD_CLASS : `${CARD_CLASS} shadow-none`;
   return (
     <>
     <Panel
@@ -778,15 +807,15 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         </button>
       ) : undefined}
     >
-      <div ref={contentRef} tabIndex={-1} className="space-y-4 text-sm text-slate-600 amsg-character-settings">
+      <div ref={contentRef} tabIndex={-1} className="space-y-4 text-sm text-slate-600 outline-none [overflow-anchor:none]">
         {!taskEditorOpen && <>
         {globalPaused ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-amber-700">
+          <div className={CALLOUT_WARNING_CLASS}>
             系统设置里的「主动消息 2.0」总开关当前处于暂停状态，恢复总开关后才会重新连接云端并生效。
           </div>
         ) : cloudCronPaused ? (
-          <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 space-y-2.5 text-xs leading-relaxed text-amber-800">
-            <div className="font-bold text-amber-950">云端后台任务已被暂停</div>
+          <div role="status" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
+            <div className="font-bold">云端后台任务已被暂停</div>
             <p>
               定时主动消息到点不会发，私聊云端生成不受影响。恢复后只补发晚到一小时以内的，更早的作废，重复任务跳到下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 后台管理 → 后台连接」恢复。
             </p>
@@ -794,15 +823,15 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
               type="button"
               onClick={() => void handleResumeCloudCron()}
               disabled={resumingCron || isSubmitting}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
+              className={INLINE_PRIMARY_BUTTON_CLASS}
             >
               {resumingCron ? '恢复中…' : '立即恢复后台任务'}
             </button>
           </div>
         ) : null}
-        <section className="amsg-overview-controls" aria-label="角色功能开关">
-        <div className="amsg-overview-control">
-          <h4>启用主动消息 2.0</h4>
+        <section className={cardClass} aria-label="角色功能开关">
+        <div className={ROW_CLASS}>
+          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>启用主动消息 2.0</h4>
           <Switch
             size="sm"
             aria-label="角色主动消息"
@@ -814,8 +843,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
         {/* 即时对话按角色单独关，和上面的排程开关互相独立（只排程不即时、只即时不排程
             都行），所以不裹在 enabled 里。全局那道门没开时这里只置灰说明，不代替它。 */}
-        <div className="amsg-character-instant"><div className="amsg-overview-control">
-          <h4>私聊云端生成</h4>
+        <div className={ROW_CLASS}>
+          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>私聊云端生成</h4>
           <Switch
             size="sm"
             aria-label="角色私聊云端生成"
@@ -823,9 +852,9 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             onChange={handleToggleInstantChat}
             disabled={!globalInstantChatOn || isSubmitting}
           />
-        </div></div>
+        </div>
         </section>
-        <div className="amsg-overview-footnote">
+        <div className={`${CARD_CAPTION_CLASS} !mt-2`}>
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>
           {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」里开启。</p>}
           {!globalReady && setupHint ? <p>{setupHint}</p> : null}
@@ -835,23 +864,23 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 角色关了聊天时间感知时，主动消息 2.0 仍按现实时间触发和读取作息；默认拦下开启，
             要求用户显式确认已知时间错乱风险才放行，存量已开未确认的也在此引导处理。 */}
         {!enabled && timeAwareConfirmOpen && isChatTimeAwarenessOff(char) ? (
-          <div role="region" aria-label="时间感知冲突确认" className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5 text-xs leading-relaxed text-amber-900">
-            <div className="font-bold text-amber-950">当前角色已关闭「聊天 · 时间感知强化」</div>
-            <p className="text-amber-800">
+          <div role="region" aria-label="时间感知冲突确认" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
+            <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
+            <p>
               主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情里的虚拟时段推进。强行开启后，可能出现早晚问候、作息状态与剧情时间错乱等问题。
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setTimeAwareConfirmOpen(false)}
-                className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold active:scale-95 transition-transform"
+                className={INLINE_PRIMARY_BUTTON_CLASS}
               >
                 保持关闭
               </button>
               <button
                 type="button"
                 onClick={confirmEnableWithoutTimeAwareness}
-                className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform"
+                className={INLINE_BUTTON_CLASS}
               >
                 我知道自己在做什么，仍然开启
               </button>
@@ -861,13 +890,13 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
         {enabled && isChatTimeAwarenessOff(char) ? (
           saved?.allowWithoutTimeAwareness === true ? (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-amber-800">
+            <div className={CALLOUT_WARNING_CLASS}>
               当前角色已关闭聊天时间感知；主动消息 2.0 仍按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
             </div>
           ) : (
-            <div role="region" aria-label="时间感知冲突提示" className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5 text-xs leading-relaxed text-amber-900">
-              <div className="font-bold text-amber-950">当前角色已关闭「聊天 · 时间感知强化」</div>
-              <p className="text-amber-800">
+            <div role="region" aria-label="时间感知冲突提示" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
+              <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
+              <p>
                 主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情时段，容易出现早晚问候或作息错乱。建议停用主动消息 2.0。
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
@@ -875,7 +904,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void runDisableAmsg2(false)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold active:scale-95 transition-transform disabled:opacity-50"
+                  className={INLINE_PRIMARY_BUTTON_CLASS}
                 >
                   {isSubmitting ? '停用中…' : '停用主动消息 2.0'}
                 </button>
@@ -883,7 +912,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={confirmEnableWithoutTimeAwareness}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 font-bold active:scale-95 transition-transform disabled:opacity-50"
+                  className={INLINE_BUTTON_CLASS}
                 >
                   我知道自己在做什么，继续使用
                 </button>
@@ -895,42 +924,44 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 「主动频率」：几条上限集中在自己那一页改、自己那一页存，这里只放一行摘要。
             今天主动找了几次摆在摘要下面——上限是不是在起作用，用户一眼能看到。 */}
         {enabled ? (
-          <section aria-label="主动频率" className="amsg-character-pacing">
-            <div className="min-w-0 pr-3">
-              <div className="font-bold text-slate-700">主动频率</div>
-              <div className="text-xs text-slate-400 mt-1 leading-relaxed">{describePacingSummary(saved)}</div>
-              {todayLine ? <div className="text-xs text-primary mt-1 leading-relaxed">{todayLine}</div> : null}
+          <section aria-label="主动频率" className={cardClass}>
+            <div className={ROW_CLASS}>
+            <div className="min-w-0 flex-1">
+              <div className={ROW_TITLE_CLASS}>主动频率</div>
+              <div className={ROW_SUB_CLASS}>{describePacingSummary(saved)}</div>
+              {todayLine ? <div className={`${ROW_SUB_CLASS} !text-primary-text`}>{todayLine}</div> : null}
               {/* 「可以排重复的」没开、TA 名下却还挂着重复消息（多半是这项设置出现之前排的）：
                   这些到点会被跳过。不替用户删，说清楚两条路让用户自己选。 */}
               {selfRecurringTaskCount > 0 && !resolveAmsgLimits(saved).allowSelfRecurring ? (
-                <div className="text-xs text-amber-600 mt-1 leading-relaxed">
+                <div className={`${ROW_SUB_CLASS} !text-orange-700`}>
                   TA 之前排过 {selfRecurringTaskCount} 次重复消息，之后都不会再发了。想留着，就在「调整」里打开「允许每天／每周重复」；不要了，可以在下面的列表里取消。
                 </div>
               ) : null}
             </div>
-            <button onClick={() => setPacingOpen(true)} className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-bold text-xs shrink-0">
+            <button onClick={() => setPacingOpen(true)} className={INLINE_BUTTON_CLASS}>
               调整
             </button>
+            </div>
           </section>
         ) : null}
 
         {/* 闸拦下一次触发时不发任何推送，远端那行任务却照样被消费掉——不说一声的话，
             「让路了」在用户看来跟「没发出去 / 功能坏了」完全一样。 */}
         {enabled && lastSkip ? (
-          <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-slate-600">
+          <div className={CALLOUT_INFO_CLASS}>
             {describeLastSkip(lastSkip, (ms) => formatTaskTime(new Date(ms).toISOString()))}
           </div>
         ) : null}
 
         {/* 关着 2.0 也照样列出来：关闭时没取消掉的任务还会响，藏起来的话用户只能对着
             一个空面板盲点底部按钮重试。关着时只给「取消」，不给编辑。 */}
-          <section className="amsg-character-schedule" aria-label="消息排期">
-            <div className="amsg-schedule-heading"><h4>消息排期</h4><span>{tasks.length} 项</span></div>
-            {tasks.length === 0 && <div className="amsg-schedule-empty">
-              <p>暂无排期</p><span>TA 或你安排的消息会显示在这里。</span>
+          <section className={cardClass} aria-label="消息排期">
+            <div className={CARD_HEADER_CLASS}><h4 className={CARD_TITLE_CLASS}>消息排期</h4><span className={CARD_META_CLASS}>{tasks.length} 项</span></div>
+            {tasks.length === 0 && <div className="border-t border-slate-100 py-6 text-center">
+              <p className="text-[13px] font-semibold text-slate-500">暂无排期</p><span className="mt-1 block text-xs text-slate-400">TA 或你安排的消息会显示在这里。</span>
             </div>}
             {/* 一次 render 内所有任务用同一个 now，免得同屏卡片踩在不同的时刻上判定。 */}
-            <div className="space-y-2">
+            <div>
               {tasks.map((t) => {
                 // 循环任务显示的是「下一次」，不是创建时那个锚点（见 currentOccurrenceMs）。
                 const occurrenceMs = currentOccurrenceMs(t, now);
@@ -942,7 +973,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 const progress = describeTaskProgress(t, knownRemoteUuids, now, remoteInfo?.status, cloudCronPaused);
                 const isPausedProgress = progress === '后台已暂停' || progress === '已暂停·待恢复';
                 return (
-                  <div key={t.taskUuid} className={`rounded-xl border px-3 py-2.5 text-xs ${editingTaskUuid === t.taskUuid ? 'border-primary bg-primary/5' : 'border-slate-200 bg-white'}`}>
+                  <div key={t.taskUuid} className={`border-t border-slate-100 py-3 text-xs ${editingTaskUuid === t.taskUuid ? '-mx-5 bg-primary-light px-5' : ''}`}>
                     {/* 按钮只跟时间共用第一行，下面的标签和内容占满整宽，不被按钮那一列挤窄。
                         卡片不显示短编号：用户靠时间和内容认任务，编号只在给角色看的清单里有用。 */}
                     <div className="flex items-center justify-between gap-2">
@@ -954,7 +985,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                           <button
                             onClick={() => { setEditingTaskUuid(t.taskUuid); setTaskEditorOpen(true); }}
                             disabled={!globalReady}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-bold disabled:opacity-40"
+                            className={INLINE_BUTTON_CLASS}
                           >
                             编辑
                           </button>
@@ -962,66 +993,69 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                         <button
                           onClick={() => void handleCancelTask(t)}
                           disabled={!globalReady}
-                          className="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-500 font-bold disabled:opacity-40"
+                          className={INLINE_DANGER_SOFT_BUTTON_CLASS}
                         >
                           取消
                         </button>
                       </div>
                     </div>
                     {/* 状态拆成可换行的小标签，不截断：「发没发」排最前，是用户最想先看到的。 */}
-                    <div className="flex flex-wrap gap-1 mt-1.5 text-[10px]">
+                    <div className="flex flex-wrap gap-1 mt-1.5 text-xs">
                       {(() => {
-                        const tone = progress === '发送失败' ? 'bg-red-50 text-red-500'
-                          : isPausedProgress ? 'bg-amber-50 text-amber-700'
-                          : progress === '待触发' ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-500';
+                        const tone = progress === '发送失败' ? 'bg-red-50 text-red-700'
+                          : isPausedProgress ? 'bg-orange-50 text-orange-800'
+                          : progress === '待触发' ? 'bg-primary-light text-primary-text' : 'bg-slate-100 text-slate-600';
                         return <span className={`px-1.5 py-0.5 rounded-md font-bold ${tone}`}>{progress}</span>;
                       })()}
                       {[describeRecurrence(t.recurrenceType), describeExpirePolicy(t.expirePolicy), t.source === 'character' ? '角色创建' : '手动创建'].map((label) => (
-                        <span key={label} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">{label}</span>
+                        <span key={label} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">{label}</span>
                       ))}
                     </div>
                     {/* 提示方向 / 灵感可能很长，完整换行显示，不截断。 */}
                     <div className="text-slate-500 mt-1.5 leading-relaxed break-words">{describeTaskMode(t)}</div>
                     {isPausedProgress ? (
-                      <div className="text-amber-700 mt-1 text-[11px] leading-relaxed">
+                      <div className="text-orange-700 mt-1 text-xs leading-relaxed">
                         {progress === '已暂停·待恢复'
                           ? '后台任务已被暂停，因此到点未触发；在上方恢复或前往「设置 → 主动消息 2.0」恢复后台任务后会处理'
                           : '后台任务已被暂停，恢复前到点不会触发；可在上方直接恢复或前往「设置 → 主动消息 2.0」恢复'}
                       </div>
                     ) : null}
                     {missingRemote ? (
-                      <div className="text-slate-400 mt-1 text-[11px]">⚠ 云端已无此任务（可能已发送或在别处取消）</div>
+                      <div className="text-slate-500 mt-1 text-xs">⚠ 云端已无此任务（可能已发送或在别处取消）</div>
                     ) : null}
                     {remoteErrorText ? (
-                      <div className="text-amber-600 mt-1 text-[11px]">⚠ {remoteErrorText}</div>
+                      <div className="text-orange-700 mt-1 text-xs">⚠ {remoteErrorText}</div>
                     ) : null}
                     {/* 上面那行只留得下原因的关键半句，状态码和上游原话的其余部分都截掉了。
                         原文收在这里，排查或者截图问人时点开就能看到全文。stale 是个机器词，没有原文可看。 */}
                     {remoteErrorText && remoteInfo?.lastError?.reason && remoteInfo.lastError.reason !== 'stale' ? (
                       <details className="mt-0.5">
-                        <summary className="cursor-pointer text-[10px] font-bold text-slate-400">原文</summary>
-                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[10px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
+                        <summary className="cursor-pointer text-xs font-bold text-slate-500">原文</summary>
+                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                           {remoteInfo.lastError.reason}
                         </pre>
                       </details>
                     ) : null}
                     {t.lastError ? (
-                      <div className="text-red-500 mt-1 text-[11px]">{t.lastError}</div>
+                      <div className="text-red-600 mt-1 text-xs">{t.lastError}</div>
                     ) : null}
                   </div>
                 );
               })}
             </div>
           </section>
-        {enabled && <section className="amsg-character-manual" aria-label="手动安排">
-          <div><h4>手动安排 <small>可选</small></h4><p>指定时间或内容时使用，不是开启功能的必填项。</p></div>
-          <button type="button" className="amsg-button-secondary" disabled={!globalReady || globalPaused || isSubmitting} onClick={() => { setEditingTaskUuid(null); setTaskEditorOpen(true); }}>新建定时任务 <span aria-hidden>→</span></button>
+        {enabled && <section className={cardClass} aria-label="手动安排">
+          <div className={CARD_HEADER_CLASS}><h4 className={CARD_TITLE_CLASS}>手动安排</h4><span className={CARD_META_CLASS}>可选</span></div>
+          <button type="button" className={`${ROW_CLASS} disabled:opacity-50`} disabled={!globalReady || globalPaused || isSubmitting} onClick={() => { setEditingTaskUuid(null); setTaskEditorOpen(true); }}>
+            <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>新建定时任务</span><span className={ROW_SUB_CLASS}>指定时间或内容时使用，不是开启功能的必填项。</span></span>
+            <CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+          </button>
         </section>}
         </>}
         {enabled && taskEditorOpen ? (
           <>
             <div>
-              <p className="amsg-caption mb-3">选择发送方式，再设置时间。</p>
+              <p className="mx-1 mb-3 text-xs leading-relaxed text-slate-500">选择发送方式，再设置时间。</p>
               <SegmentedControl
                 aria-label="发送方式"
                 options={MODE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
@@ -1032,80 +1066,72 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   if (next === 'fixed') setExpirePolicy('force');
                 }}
               />
-              <p className="amsg-caption mt-2" aria-live="polite">
+              <p className={FIELD_HELP_CLASS} aria-live="polite">
                 {mode === 'fixed' ? <>到点直接发送你写好的内容，<strong>不经过 AI 生成。</strong></> : MODE_OPTIONS.find(option => option.id === mode)?.desc}
               </p>
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">首次发送时间</label>
+              <label className={FIELD_LABEL_CLASS}>首次发送时间</label>
               <input
                 type="datetime-local"
                 value={firstSendTime}
                 onChange={(event) => setFirstSendTime(event.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm"
+                className={FIELD_CLASS}
               />
             </div>
 
             <div>
-              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block pl-1">重复方式</label>
+              <label className={FIELD_LABEL_CLASS}>重复方式</label>
               <SegmentedControl
                 aria-label="重复方式"
                 options={RECURRENCE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
                 value={recurrenceType}
                 onChange={setRecurrenceType}
               />
-              <div className="text-[11px] text-slate-400 mt-2 pl-1">
+              <div className={FIELD_HELP_CLASS}>
                 2.0 标准版目前只支持：一次 / 每天 / 每周。30 分钟、1 小时、2 小时这类间隔暂时不支持。
               </div>
             </div>
 
             {mode !== 'fixed' ? (
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block pl-1">到点时用户正在聊天</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {([
-                    { id: 'expire', label: '看情况', desc: 'ta 看着对话决定说不说' },
-                    { id: 'force', label: '到点必发', desc: '闹钟型，照发' },
-                  ] as const).map((option) => (
-                    <button
-                      key={option.id}
-                      onClick={() => setExpirePolicy(option.id)}
-                      className={`py-2 rounded-lg text-xs font-bold border transition-all ${expirePolicy === option.id ? 'bg-primary-fill text-on-primary border-primary' : 'bg-white border-slate-200 text-slate-600'}`}
-                    >
-                      {option.label}
-                      <div className={`font-normal mt-0.5 ${expirePolicy === option.id ? 'opacity-80' : 'text-slate-400'}`}>{option.desc}</div>
-                    </button>
-                  ))}
-                </div>
+                <label className={FIELD_LABEL_CLASS}>到点时用户正在聊天</label>
+                <SegmentedControl
+                  aria-label="到点时用户正在聊天"
+                  options={EXPIRE_POLICY_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
+                  value={expirePolicy}
+                  onChange={setExpirePolicy}
+                />
+                <p className={FIELD_HELP_CLASS} aria-live="polite">{EXPIRE_POLICY_OPTIONS.find(option => option.id === expirePolicy)?.desc}</p>
               </div>
             ) : null}
 
             {mode === 'fixed' ? (
               <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">固定消息内容</label>
+                <label className={FIELD_LABEL_CLASS}>固定消息内容</label>
                 <textarea
                   value={userMessage}
                   onChange={(event) => setUserMessage(event.target.value)}
                   placeholder="写下要发送的原文，TA 不会用 AI 改写"
-                  className="w-full h-28 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm resize-none"
+                  className={`${FIELD_CLASS} h-28 resize-none`}
                 />
               </div>
             ) : (
               <>
                 {mode === 'prompted' ? <div>
-                  <label className="text-[10px] font-bold text-slate-400 mb-1.5 block pl-1">这次想聊什么</label>
+                  <label className={FIELD_LABEL_CLASS}>这次想聊什么</label>
                   {hintInput}
-                  <p className="amsg-caption mt-1">写话题或要求，具体消息由 AI 生成。</p>
-                </div> : <details key={editingTaskUuid || 'new'} open={promptHint ? true : undefined}>
-                  <summary className="cursor-pointer text-xs text-slate-500 py-2">补充灵感（可选）</summary>
-                  <p className="amsg-caption mb-2">仅供参考，TA 仍可自行选择话题。</p>
+                  <p className={FIELD_HELP_CLASS}>写话题或要求，具体消息由 AI 生成。</p>
+                </div> : <details key={editingTaskUuid || 'new'} open={promptHint ? true : undefined} className="group border-t border-slate-100">
+                  <summary className={COLLAPSE_ROW_CLASS}>补充灵感（可选）<CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" /></summary>
+                  <p className="mx-1 mb-2 text-xs leading-relaxed text-slate-500">仅供参考，TA 仍可自行选择话题。</p>
                   {hintInput}
                 </details>}
               </>
             )}
 
-            {mode !== 'fixed' && <p className="pt-1 border-t border-slate-100 text-xs text-slate-400">
+            {mode !== 'fixed' && <p className="pt-3 border-t border-slate-100 text-xs leading-relaxed text-slate-500">
               聊天内容以最近成功同步到后台的为准。AI 生成使用当前聊天主 API，费用由该 API 承担。
             </p>}
           </>

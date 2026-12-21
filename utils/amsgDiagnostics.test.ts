@@ -23,6 +23,7 @@ import {
   readWorkerHost,
   resolveInstantChatBlocker,
   summarizeAmsgDiagnostics,
+  visibleAmsgDiagnosticRows,
 } from './amsgDiagnostics';
 import { AmsgTickReport, AmsgTickReportTask, parseAmsgTickReport } from './amsgTickReport';
 
@@ -1069,3 +1070,22 @@ describe('resolveInstantChatBlocker — 即时对话卡在哪一道', () => {
   });
 });
 
+
+describe('visibleAmsgDiagnosticRows', () => {
+  const row = (key: string, level: 'ok' | 'warn' | 'bad' | 'unknown') => ({ key, label: key, level, detail: '' });
+
+  it('前面一项没过时，后面查不到的行不显示', () => {
+    const rows = [row('reachable', 'bad'), row('database', 'unknown'), row('schema', 'unknown')];
+    expect(visibleAmsgDiagnosticRows(rows).map(r => r.key)).toEqual(['reachable']);
+  });
+
+  it('没过的行之后，查得到结果的行照常显示', () => {
+    const rows = [row('a', 'ok'), row('b', 'warn'), row('c', 'unknown'), row('d', 'bad')];
+    expect(visibleAmsgDiagnosticRows(rows).map(r => r.key)).toEqual(['a', 'b', 'd']);
+  });
+
+  it('全都过了或只是查不到时整列照常显示', () => {
+    const rows = [row('a', 'ok'), row('b', 'unknown')];
+    expect(visibleAmsgDiagnosticRows(rows)).toEqual(rows);
+  });
+});
