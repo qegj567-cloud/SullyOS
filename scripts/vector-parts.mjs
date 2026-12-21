@@ -17,11 +17,14 @@ export function vectorParts(){
     return JSON.parse(source);
   };
   const shapes=read('shapes.json'),hair=read('wardrobeHair.json');
-  const {clothes,retiredClothes,bodies}=read('figureShapes.json');
+  const {clothes,retiredClothes,bodies,slots}=read('figureShapes.json');
   for(const file of ['../parts/manifest.json','harbor-sailor.json','wardrobeLooks.json'])read(file);
+  // The pet closet can label saved items before fetching any garment paths.
+  const garments=[...clothes,...retiredClothes];
+  const shelves=Object.fromEntries(garments.filter(g=>g.shelf).map(g=>[g.id,g.shelf]));
   const index={revision:hash.digest('hex').slice(0,20),shapes:Object.keys(shapes),hair:Object.keys(hair),
-    clothes:clothes.map(g=>g.id),retired:retiredClothes.map(g=>g.id)};
-  const records={bodies,...shapes,...hair,...Object.fromEntries([...clothes,...retiredClothes].map(g=>[g.id,g]))};
+    clothes:clothes.map(g=>g.id),retired:retiredClothes.map(g=>g.id),slots,shelves};
+  const records={bodies,...shapes,...hair,...Object.fromEntries(garments.map(g=>[g.id,g]))};
   const files=new Map([['index.js','export const index='+JSON.stringify(index)+';\n']]);
   for(const [id,value] of Object.entries(records)){
     if(!/^[a-z0-9_-]+$/i.test(id))throw Error('Invalid vector part ID '+id);

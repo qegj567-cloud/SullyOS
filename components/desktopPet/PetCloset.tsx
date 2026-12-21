@@ -72,7 +72,7 @@ function ClothesGrid({items,preview,select,selected,organize}:{items:Choice[];pr
             <div className="pc-cards" style={{transform:'translateY('+range.first/columns*rowHeight+'px)',gridAutoRows:rowHeight}}>
                 {visible.map(item=>{
                     const img=cache.get(item.id),row=item.saved;
-                    const kind=row?(row.kind==='outfit'?'整套':slotLabels[row.slots[0]] || '单件'):item.preset?.style;
+                    const kind=row?(row.kind==='outfit'?'整套':row.shelfLabel || slotLabels[row.slots[0]] || '单件'):item.preset?.style;
                     return <div key={item.id} className="pc-entry">
                         <button type="button" aria-pressed={selected===item.id} aria-label={'试穿'+item.name} onClick={()=>select(item)} disabled={img?.fits===false}>
                             {img?.src?<img alt="" src={img.src} decoding="async"/>:<span className="pc-dummy">{img?'查看':'…'}</span>}

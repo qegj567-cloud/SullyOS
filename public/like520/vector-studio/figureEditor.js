@@ -39,10 +39,10 @@ const accessoryTypes={
   back:{garments:'衣背装饰',wings:'翅膀',tails:'尾巴',custom:'自制'},
 };
 const accessoryGroups=new Map([
-  ['bands',[30,114,269]],
-  ['hats',[29,295]],
+  ['bands',[30,114,269,376]],
+  ['hats',[29,295,359]],
   ['ears',[32,33,84,119,120,188,266,267,270,271,272,305,306]],
-  ['horns',[300,301,302,303,304]],
+  ['horns',[300,301,302,303,304,310]],
   ['audio',[38,101]],
   ['wings',[76,77,78]],
   ['tails',[79,90,91,189,273,274,307]],
@@ -326,7 +326,9 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
     }
     selected=id;selections[mode()]=id;pointIndex=0;render(visible);show();
   }
-  const fittedThumbnail=g=>g.cut || g.slot==='legwear' || Object.hasOwn(headphoneFits,g.id);
+  // Pendants, hat pompoms and other raised details can extend past the fabric.
+  const fittedThumbnail=g=>g.cut || g.slot==='legwear' || Object.hasOwn(headphoneFits,g.id)
+    || g.parts?.some(p=>p.regions?.some(r=>r.raised));
   function garmentPreview(garment){
     if(garment.art){
       const image=document.createElement('img');image.alt='';
@@ -722,7 +724,7 @@ export function figureEditor({data,closetHost,requestClosetDeletion,guides,place
       }
       choice.dataset.garment=garment.id;choice.setAttribute('aria-label','试穿'+garment.name);
       const fittedImage=fittedThumbnail(garment);
-      const key=fittedImage?garment.id+'-'+body:garment.id;
+      const key=fittedImage?garment.id+'-'+body+'-'+Boolean(get().specialBody):garment.id;
       const measured=Boolean(garment.art || fittedImage || garment.bodyFamily==='original');
       const preceding=grid.childElementCount-(groupKey==='legwear'?0:1);
       if(!current && preceding>=(measured?1:4) && !previews.has(key)){

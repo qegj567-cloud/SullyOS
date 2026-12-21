@@ -781,7 +781,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
     expect(Object.keys(figureShapes.slots)).toEqual([
       'headwear', 'face', 'collar', 'bow', 'sleeve', 'coat', 'bottom', 'sock', 'shoe', 'bag', 'back',
     ]);
-    expect(figureShapes.clothes.length).toBe(228);
+    expect(figureShapes.clothes.length).toBe(268);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-32')).toBe(true);
     expect(figureShapes.clothes.some((c: any) => c.id === 'cloth-121')).toBe(false);
     expect(figureShapes.retiredClothes.some((c: any) => c.id === 'cloth-121')).toBe(true);
@@ -1136,7 +1136,7 @@ describe('Chibi Vector Studio: expanded wardrobe, accessories, trims & controls'
 
     const looks=JSON.parse(readFileSync(path.join(STUDIO_DIR,'wardrobeLooks.json'),'utf8'));
     const atelier=looks.filter((look:any)=>look.collection==='atelier');
-    expect(new Set(atelier.map((look:any)=>look.name)).size).toBe(15);
+    expect(new Set(atelier.map((look:any)=>look.name)).size).toBe(19);
     const catalog=new Set(figureShapes.clothes.map((piece:any)=>piece.id));
     for(const look of atelier){
       const expanded=expandLook(figureShapes,look);

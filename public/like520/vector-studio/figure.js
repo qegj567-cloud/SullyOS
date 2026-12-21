@@ -249,7 +249,7 @@ export function wornCombinations(groups,clothes){
   for(const group of groups){
     if(!/^(?:cloth-\d+|set-[\w-]+)$/.test(group?.source) || !Array.isArray(group.members))continue;
     const members=group.members.filter(id=>available.delete(id));
-    if(members.length)result.push({source:group.source,members});
+    if(members.length)result.push({source:group.source,members,...(group.outfit===true && {outfit:true})});
   }
   return result;
 }
@@ -438,7 +438,7 @@ export function figureParts(data,state){
         part.fit=[m.a,m.b,m.c,m.d,m.e,m.f];
       }else if(p.waist && state.edits[key]?.fitWaist!==false)part.fit=waistFit(data,state,source);
       else if(p.headAttach)part.fit=headAttachFit(data,state,body,template.id,source,edit);
-      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source.tailShape?source:null);
+      else if(anchor && !source.waist && state.body!=='original')part.fit=wardrobeFit(data,state,anchor,source);
       return part;
     });
   }));
@@ -464,7 +464,7 @@ function defaultAttachment(slot,key){
 }
 // Artwork is placed on 01. Map its attachment into the selected body before
 // applying the garment's own editable transform, including on copies and trims.
-function wardrobeFit(data,state,anchor,tail){
+function wardrobeFit(data,state,anchor,attachment){
   const foot=anchor.startsWith('foot'),lower=anchor==='lower';
   const key=foot?'leg'+anchor.slice(-1):lower?'torso':anchor;
   const source=data.bodies['01'].find(p=>p.key===key);
@@ -481,8 +481,14 @@ function wardrobeFit(data,state,anchor,tail){
     sy=(ankle(state.body)-Y)/(ankle('01')-y);
   }
   let m=figurePose(target,edit).translate((L+R)/2,Y).scale(sx,sy).translate(-(l+r)/2,-y);
+  // A pinned wreath follows the chest, but the hole and beads must stay round.
+  if(attachment?.keepRound){
+    const cx=(attachment.bounds[0]+attachment.bounds[2])/2;
+    m=m.translate(cx,0).scale(sy/sx,1).translate(-cx,0);
+  }
   // Follow the hip, keeping the authored tail silhouette on shorter torsos.
-  if(tail){
+  if(attachment?.tailShape){
+    const tail=attachment;
     const [x,y]=tail.rings[0][0],root=m.transformPoint(new DOMPoint(x,y));
     // The wide fish fin would dip below 02's feet at its 01 size.
     const size=tail.fitTailToTorso?sy:1;
@@ -1099,7 +1105,8 @@ export function drawFigure(data,state,only,kind,plane,preparedParts,dressed=true
         }
         // A smooth sleeve outline can still have straight woven bands and sharp star buttons.
         const softTrace=part.softTrace && (!part.sleeve || region.smooth);
-        const regPath=region.edge?d:region.curveD?region.curveD:region.rings
+        const curve=state.body==='02' && region.curveD02 || region.curveD;
+        const regPath=region.edge?d:curve?curve:region.rings
           ?region.rings.map((pts,idx)=>softTrace && traceSpeck(pts)?'':
             ringPath(flarePoints(part,edit,pts),Boolean(region.smooth),{bends:region.ringBends?.[idx],softTrace})).join('')
           :ringPath(flarePoints(part,edit,region.points),Boolean(region.smooth),{bends:region.bends});
