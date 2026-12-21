@@ -2,7 +2,6 @@
 // 粘贴安装链接和带着 ?install-app= 打开网页走同一条路，下载到的包之后照导入文件一样进安装页。
 // 设计见 docs/custom-apps.md「安装的几条路」。
 import { PACKAGE_MAX_BYTES } from './limits';
-import { readCustomAppPackage } from './package';
 import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
 import { packageHas } from '../iosPackage';
 import { fetchCustomAppReviewList } from './reviewList';
@@ -112,6 +111,8 @@ export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?
   const blob = await downloadPackage(fingerprint, signal);
   let pkg: CustomAppPackage;
   try {
+    // 按需加载：PhoneShell 启动时就会引入本文件读取地址栏参数，避免把解包和 JS 语法解析器带进首屏主包。
+    const { readCustomAppPackage } = await import('./package');
     pkg = await readCustomAppPackage(blob);
   } catch (error) {
     throw fail('invalid-package', error instanceof Error && error.message ? error.message : MESSAGES['invalid-package']);

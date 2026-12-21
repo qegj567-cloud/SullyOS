@@ -937,7 +937,7 @@ class Relay:
             token = self.issue_token(user_id)
             return ("你的中转令牌（只显示这一次，之前的令牌已作废）：\n"
                     f"```\n{token}\n```\n"
-                    "复制到 SullyOS → 设置 → 主动消息 2.0 → 中转令牌。"
+                    "复制到 SullyOS → 设置 → 大陆连接优化 → 中转令牌。"
                     f"连续 {TOKEN_IDLE_DAYS} 天没用会自动失效；不小心泄露了就再领一次，旧的会作废。")
 
         if name == "中转流量":

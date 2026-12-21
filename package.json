@@ -46,6 +46,7 @@
     "@rei-standard/amsg-sw": "2.5.0",
     "@rei-standard/blob-store": "0.1.1",
     "@zip.js/zip.js": "^2.8.43",
+    "acorn": "^8.19.2",
     "ag-psd": "^31.0.2",
     "animal-island-ui": "2.1.0",
     "classnames": "^2.5.1",

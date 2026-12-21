@@ -9,13 +9,15 @@ import { AmsgIcon } from './AmsgArtwork';
 
 export interface AmsgDiscoveryRequest { token: string; scriptName: string; }
 
-export default function AmsgConnectionTransfer({ config, onApply, receive = false, initialToken = '', initialScriptName = 'sullyos-amsg', active = true, discoveryRequest, onDiscoveryStarted, onRestoreBackup, onRedeploy, intent = 'connect' }: {
+export default function AmsgConnectionTransfer({ config, onApply, receive = false, initialToken = '', initialScriptName = 'sullyos-amsg', active = true, discoveryRequest, onDiscoveryStarted, onRestoreBackup, onRedeploy, intent = 'connect', part = 'all' }: {
   config: ActiveMsg2GlobalConfig; onApply: (connection: AmsgConnection) => Promise<void>; receive?: boolean; initialToken?: string; active?: boolean;
   discoveryRequest?: AmsgDiscoveryRequest | null; onDiscoveryStarted?: () => void;
   onRestoreBackup?: () => void;
   onRedeploy?: (token: string, backend: ExistingAmsgBackend) => Promise<void>;
   intent?: 'connect' | 'redeploy';
   initialScriptName?: string;
+  /** 接收时只摆哪一块：code 只有连接码表单，token 只有 Token 查找（查到后仍可就地用连接码接回）。 */
+  part?: 'all' | 'code' | 'token';
 }) {
   const [mode, setMode] = useState<'send' | 'receive' | null>(receive ? 'receive' : null);
   const [code, setCode] = useState('');
@@ -25,7 +27,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
   const [scriptName, setScriptName] = useState(initialScriptName);
   const [found, setFound] = useState<ExistingAmsgBackend[] | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [discoveryOpen, setDiscoveryOpen] = useState(intent === 'redeploy');
+  const [discoveryOpen, setDiscoveryOpen] = useState(intent === 'redeploy' || part === 'token');
   const [discoveryError, setDiscoveryError] = useState('');
   const [automaticDiscovery, setAutomaticDiscovery] = useState(false);
   const [focusTarget, setFocusTarget] = useState<'discovery' | 'results' | 'code' | null>(null);
@@ -34,7 +36,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
   const [pendingRedeploy, setPendingRedeploy] = useState<ExistingAmsgBackend | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const codeForm = useRef<HTMLDivElement>(null);
-  const discovery = useRef<HTMLDetailsElement>(null);
+  const discovery = useRef<HTMLElement>(null);
   const discoveryStarted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -80,7 +82,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
     // Run after the parent has reset the connection page's scroll position.
     const frame = requestAnimationFrame(() => {
       const target = focusTarget === 'results' ? resultsRef.current : focusTarget === 'code' ? codeForm.current : discovery.current;
-      const control = focusTarget === 'code' ? target?.querySelector('textarea') : focusTarget === 'discovery' ? target?.querySelector('summary') : target;
+      const control = focusTarget === 'code' ? target?.querySelector('textarea') : focusTarget === 'discovery' ? target?.querySelector<HTMLElement>(':scope > summary') : target; // 只认外层折叠行，别落到里面的「数据去向」
       control?.focus({ preventScroll: true }); target?.scrollIntoView?.({ block: 'start' });
       setFocusTarget(null);
     });
@@ -97,45 +99,7 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
     } catch (e) { setError(e instanceof Error ? e.message : '连接失败，请重试。'); }
     finally { setBusy(false); }
   };
-  return <section ref={section} className="amsg-transfer">
-    {!receive && <>
-      <h3>在另一台设备使用</h3>
-      <p className="amsg-caption">只迁移后台连接，无须导出聊天记录。</p>
-      <div className="amsg-action-list">
-        <button type="button" disabled={busy || !config.initializedAt} onClick={() => { setMode('send'); setError(''); }}><span>给新设备一份连接码<small>在当前设备生成</small></span><span aria-hidden>↗</span></button>
-        <button type="button" disabled={busy} onClick={() => { setMode('receive'); setExportCode(''); setError(''); }}><span>接入已有后台<small>在新设备粘贴连接码</small></span><span aria-hidden>→</span></button>
-      </div>
-    </>}
-    {mode === 'send' && <div className="amsg-transfer-form">
-      <p>连接码包含后台地址、密钥和原用户身份，拿到它就能访问你的后台。请只传给自己的设备。</p>
-      <button type="button" className="amsg-button-primary" onClick={() => {
-        try { setExportCode(createAmsgConnectionCode(config)); setError(''); } catch (e) { setError((e as Error).message); }
-      }}>生成连接码</button>
-      {exportCode && <><textarea aria-label="本机连接码" readOnly value={exportCode} rows={3} spellCheck={false} />
-        <button type="button" className="amsg-button-secondary" onClick={async () => {
-          try { await navigator.clipboard.writeText(exportCode); setNotice('连接码已复制，请在新设备的「换设备／接回已有后台」中粘贴。'); }
-          catch { setError('无法自动复制，请长按上方连接码全选复制。'); }
-        }}>复制连接码</button><button type="button" className="amsg-text-button" onClick={() => setExportCode('')}>隐藏连接码</button></>}
-    </div>}
-    {mode === 'receive' && <div className="amsg-transfer-form">
-      {((!found?.length && intent === 'connect') || recovering) && <div ref={codeForm} className="amsg-transfer-form">
-      <h3>接回原来的后台</h3>
-      <p>在原设备的「后台管理 › 换机与迁移」生成连接码，粘贴到这里。</p>
-      <ApiTextarea aria-label="粘贴连接码" placeholder="SULLY-AMSG2:…" value={code} rows={3} disabled={busy} onChange={e => { setCode(e.target.value); setPreview(null); setError(''); }} />
-      {!preview ? <button type="button" className="amsg-button-primary" disabled={busy || !code.trim()} onClick={() => {
-        try { setPreview(parseAmsgConnectionCode(code)); setError(''); } catch (e) { setError((e as Error).message); }
-      }}>读取连接码</button> : <div className="amsg-connection-preview">
-        <span className="amsg-eyebrow">即将连接</span><strong className="break-all">{preview.workerUrl.replace(/^https:\/\//, '')}</strong>
-        <label>后台地址（可换成自己的域名）<ApiInput type="url" value={preview.workerUrl} disabled={busy} onChange={e => setPreview({ ...preview, workerUrl: e.target.value })} /></label>
-        <p>会沿用原用户身份和云端任务。这台设备登记通知后会替换原设备的通知接收位置，原设备仍可重新登记。</p>
-        <p>连接码不包含角色和聊天记录；没有原角色的设备不能自动恢复它们。需要完整接续聊天时，请恢复个人备份。</p>
-        <button type="button" className="amsg-button-primary" disabled={busy} onClick={() => {
-          try { parseAmsgConnectionCode(createAmsgConnectionCode(preview)); void apply(); } catch (e) { setError((e as Error).message); }
-        }}>{busy ? '正在连接…' : '验证并连接这台设备'}</button>
-      </div>}
-      {recovering && <button type="button" className="amsg-text-button" disabled={busy} onClick={() => { setRecovering(false); setPreview(null); setDiscoveryOpen(true); setFocusTarget('results'); }}>返回查找结果</button>}
-      </div>}
-      {!recovering && <details ref={discovery} className="amsg-disclosure amsg-details" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>{intent === 'redeploy' ? '查找要重新部署的后台' : automaticDiscovery ? '查找已有部署' : '只记得 Cloudflare Token？查找已有部署'}<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+  const discoveryBody = <>
         {found?.length ? <div ref={resultsRef} tabIndex={-1} className="amsg-discovery-actions" aria-label="已有后台的下一步">
           <h4>找到 {found.length} 个已有后台</h4>
           {found.length > 1 && <label>选择后台<select aria-label="选择已有后台" disabled={busy || !!pendingRedeploy} value={selectedAccount} onChange={event => setSelectedAccount(event.target.value)}><option value="">请选择账号</option>{found.map(item => <option key={item.account.id} value={item.account.id}>{item.account.name} · {item.scriptName}</option>)}</select></label>}
@@ -154,21 +118,18 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
             }}>{busy ? '正在准备…' : '确认重新部署'}</button>
             <button type="button" className="amsg-button-secondary" disabled={busy} onClick={() => setPendingRedeploy(null)}>保留原后台</button>
           </div> : <>
-            <p className="amsg-caption">{intent === 'redeploy' ? '确认账号和地址，再重新部署。' : '选择接回原配置，或重新开始。'}</p>
             {intent === 'connect' && !found.find(item => item.account.id === selectedAccount)?.redeploying && <><button type="button" className="amsg-button-primary" disabled={busy} onClick={() => { setRecovering(true); setFocusTarget('code'); }}>用连接码接回</button>
             {onRestoreBackup && <button type="button" className="amsg-button-secondary" disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}</>}
             {onRedeploy && <button type="button" className={intent === 'redeploy' || found.find(item => item.account.id === selectedAccount)?.redeploying ? 'amsg-button-primary' : 'amsg-button-secondary'} disabled={busy || !selectedAccount || !token} onClick={() => setPendingRedeploy(found.find(item => item.account.id === selectedAccount) || null)}>{found.find(item => item.account.id === selectedAccount)?.redeploying ? '继续重新部署' : '重新部署，不接续旧数据'}</button>}
             {found.length > 1 && !selectedAccount && <p className="amsg-caption">重新部署前，先选择上方的账号。</p>}
             <button type="button" className="amsg-text-button" disabled={busy} onClick={() => { setFound(null); setWarnings([]); setFocusTarget('discovery'); }}>换个 Token 或重新查找</button>
           </>}
-          <p className="amsg-caption">Token 仅在本次页面内使用，退出后清除。</p>
         </div> : <>
         <div className="amsg-transfer-form">
           {automaticDiscovery && <p className="amsg-caption">检测到已有部署，已为你转到查找，并带入刚才填写的 Token。</p>}
-          <p>查找这枚 Token 有权限访问的后台。此操作只读取部署信息，不会重新安装或清空数据。</p>
           <label>Cloudflare API Token<ApiSecretInput value={token} disabled={busy} onApply={next => { setToken(next); setFound(null); setWarnings([]); }} placeholder="粘贴 Cloudflare API Token" /></label>
           <label>Worker 名称<ApiInput value={scriptName} disabled={busy} onChange={e => { setScriptName(e.target.value); setFound(null); setWarnings([]); }} /></label>
-          <p className="amsg-caption">一键部署默认是 sullyos-amsg。Token 经当前网络代理查询 Cloudflare，本页不保存。</p>
+          <details className="amsg-disclosure amsg-details"><summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p className="amsg-caption">Token 经当前网络代理查询 Cloudflare。</p></details>
           <button type="button" className="amsg-button-secondary" disabled={busy || !token.trim()} onClick={() => void find(token, scriptName)}>{busy ? '正在查找…' : '查找已有后台'}</button>
           {found && <div role="status" className="amsg-discovery-results">
             <h4>{found.length ? `找到 ${found.length} 个已有后台` : '没有找到可确认的后台'}</h4>
@@ -179,8 +140,51 @@ export default function AmsgConnectionTransfer({ config, onApply, receive = fals
         </>}
         {discoveryError && <p role="alert" className="amsg-form-error">{discoveryError}</p>}
         {warnings.map(warning => <p key={warning} role="status">{warning}</p>)}
-      </details>}
-      {intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure amsg-details"><summary>原设备不在身边，或已经导入备份<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如果没带上，可回原设备复制连接码。只凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className="amsg-button-secondary" disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
+  </>;
+  return <section ref={section} className="amsg-transfer">
+    {!receive && <>
+      <h3>在另一台设备使用</h3>
+      <div className="amsg-action-list">
+        <button type="button" disabled={busy || !config.initializedAt} onClick={() => { setMode('send'); setError(''); }}><span>给新设备一份连接码<small>在当前设备生成</small></span><span aria-hidden>↗</span></button>
+        <button type="button" disabled={busy} onClick={() => { setMode('receive'); setExportCode(''); setError(''); }}><span>接入已有后台<small>在新设备粘贴连接码</small></span><span aria-hidden>→</span></button>
+      </div>
+    </>}
+    {mode === 'send' && <div className="amsg-transfer-form">
+      <p>连接码包含后台地址、密钥和原用户身份，拿到它就能访问你的后台。请只传给自己的设备。</p>
+      <button type="button" className="amsg-button-primary" onClick={() => {
+        try { setExportCode(createAmsgConnectionCode(config)); setError(''); } catch (e) { setError((e as Error).message); }
+      }}>生成连接码</button>
+      {exportCode && <><textarea aria-label="本机连接码" readOnly value={exportCode} rows={3} spellCheck={false} />
+        <button type="button" className="amsg-button-secondary" onClick={async () => {
+          try { await navigator.clipboard.writeText(exportCode); setNotice('连接码已复制，请在新设备「后台连接 → 曾使用过或正在使用」中粘贴。'); }
+          catch { setError('无法自动复制，请长按上方连接码全选复制。'); }
+        }}>复制连接码</button><button type="button" className="amsg-text-button" onClick={() => setExportCode('')}>隐藏连接码</button></>}
+    </div>}
+    {mode === 'receive' && <div className="amsg-transfer-form">
+      {((part !== 'token' && !found?.length && intent === 'connect') || recovering) && <div ref={codeForm} className="amsg-transfer-form">
+      {part !== 'code' && <h3>接回原来的后台</h3>}
+      <p>在原设备的「后台管理 › 换机与迁移」生成连接码，粘贴到这里。</p>
+      <ApiTextarea aria-label="粘贴连接码" placeholder="SULLY-AMSG2:…" value={code} rows={3} disabled={busy} onChange={e => { setCode(e.target.value); setPreview(null); setError(''); }} />
+      {!preview ? <button type="button" className="amsg-button-primary" disabled={busy || !code.trim()} onClick={() => {
+        try { setPreview(parseAmsgConnectionCode(code)); setError(''); } catch (e) { setError((e as Error).message); }
+      }}>读取连接码</button> : <div className="amsg-connection-preview">
+        <span className="amsg-eyebrow">即将连接</span><strong className="break-all">{preview.workerUrl.replace(/^https:\/\//, '')}</strong>
+        <label>后台地址（可换成自己的域名）<ApiInput type="url" value={preview.workerUrl} disabled={busy} onChange={e => setPreview({ ...preview, workerUrl: e.target.value })} /></label>
+        <p>会沿用原用户身份和云端任务。这台设备登记通知后会替换原设备的通知接收位置。</p>
+        <p>连接码不包含角色和聊天记录；没有原角色的设备不能自动恢复它们。需要完整接续聊天时，请恢复个人备份。</p>
+        <button type="button" className="amsg-button-primary" disabled={busy} onClick={() => {
+          try { parseAmsgConnectionCode(createAmsgConnectionCode(preview)); void apply(); } catch (e) { setError((e as Error).message); }
+        }}>{busy ? '正在连接…' : '验证并连接这台设备'}</button>
+      </div>}
+      {recovering && <button type="button" className="amsg-text-button" disabled={busy} onClick={() => { setRecovering(false); setPreview(null); setDiscoveryOpen(true); setFocusTarget('results'); }}>返回查找结果</button>}
+      </div>}
+      {/* 重新部署的子页本身就有标题，查找区直接摊开，不再套一层折叠。 */}
+      {!recovering && part !== 'code' && (intent === 'redeploy' ? <div ref={discovery as React.RefObject<HTMLDivElement>} className="amsg-discovery-page">
+        {discoveryBody}
+      </div> : <details ref={discovery as React.RefObject<HTMLDetailsElement>} className="amsg-disclosure amsg-details" open={discoveryOpen} onToggle={event => setDiscoveryOpen(event.currentTarget.open)}><summary>{automaticDiscovery || part === 'token' ? '查找已有部署' : '只记得 Cloudflare Token？查找已有部署'}<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
+        {discoveryBody}
+      </details>)}
+      {part === 'all' && intent === 'connect' && (!found?.length || recovering) && <details className="amsg-disclosure amsg-details"><summary>原设备不在身边，或已经导入备份<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><p>个人备份导出时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。如果没带上，可回原设备复制连接码。只凭 Token 和地址无法恢复旧密钥；没有连接码、原设备或带连接的备份时，可选择重新部署。</p>{onRestoreBackup && <button type="button" className="amsg-button-secondary" disabled={busy} onClick={onRestoreBackup}>从备份恢复</button>}<p>「迁入独立用户」会保留目的地的后台连接，不接续来源任务。</p></details>}
     </div>}
     {error && <p role="alert" className="amsg-form-error">{error}</p>}
     {notice && <p role="status" className="amsg-form-notice">{notice}</p>}

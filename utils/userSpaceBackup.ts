@@ -837,7 +837,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const tables: SpaceTable[] = [];
         for (const [store, paths] of Object.entries(space.stores)) {
             const collab = store.startsWith('collab_'), storage = collab ? collaboration : db, table = collab ? store.slice(7) : store;
-            if (!storage.objectStoreNames.contains(table) || store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
+            // 表只增不删（停用的旧表也留着建表），本机没有这张表就是备份出自更新的版本，提示先更新 App。
+            if (!storage.objectStoreNames.contains(table)) throw new Error('这份备份来自更新的版本，请先将 App 更新到最新版后再导入');
+            if (store === 'blob_assets' || !Array.isArray(paths) || mediaOnly && !mediaStores.has(store)) throw new Error('备份数据表无效');
             const { keyPath, autoIncrement } = storage.transaction(table).objectStore(table);
             const graph = store === 'memory_links' || store === 'memory_nodes';
             let plainOrderedGraph = !remap && !mediaOnly && graph;

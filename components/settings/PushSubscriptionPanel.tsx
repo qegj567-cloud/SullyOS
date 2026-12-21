@@ -249,11 +249,6 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
 
   return (
     <div className={workspace ? 'amsg-status-workspace' : undefined}>
-      <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-        {native && !isThirdParty
-          ? '这里检查 App 的通知权限、通道与云端登记。是否实际收到通知，请用测试通知确认。'
-          : '查看当前通知通道是否登记到你的 Worker；如果有遗漏，也可以在这里补收消息。'}
-      </p>
       {readError && <p role="status" className="mb-3 text-xs leading-relaxed text-amber-700">{readError}</p>}
 
       <div className="amsg-status-box bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
@@ -364,7 +359,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
                   <p>{failure.text}。</p>
                   {(failure.kind === 'channel-unreachable' || failure.kind === 'no-subscription') && (
                     <p className="mt-1.5 pt-1.5 border-t border-red-200">
-                      这一类<b>重试多少次都是一样的结果</b>，问题不在这个站点、也不在权限，
+                      这一类<b>重试多少次都是一样的结果</b>，
                       换个浏览器、换个网络或换台设备才有用，或者在「主动消息 2.0」设置里改用「第三方推送 App（WxPusher / Bark / MeoW）」。
                     </p>
                   )}
@@ -374,8 +369,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             {browser.endpointDead && (
               <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 订阅地址变成了 <code className="font-mono">permanently-removed.invalid</code>，
-                意思是浏览器把这条订阅吊销了（常见原因：很久没打开、通知权限被改过、站点数据被清过）。
-                这个域名全球都不会解析，推送发过去必然失败。点下面的「重置订阅」重建一条就行。
+                意思是浏览器把这条订阅吊销了。点下面的「重置订阅」重建一条就行。
               </div>
             )}
             {deliveryVerdict?.level === 'bad' && (
@@ -390,9 +384,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
                     就红着，再说一句「上面都没问题」只会自相矛盾。 */}
                 {deliveryVerdict.level === 'bad' && (
                   <p className="mt-1.5 pt-1.5 border-t border-current/20">
-                    上面每一行<b>都没问题</b>，坏的是那条订阅本身——它在推送服务
-                    （Chrome 走 FCM、Firefox 走 Mozilla、iOS 走 Apple）那侧已经作废了，
-                    这件事只有推送服务知道，前面几行谁都查不出来。点下面的「重置订阅」换一条新的。
+                    上面每一行<b>都没问题</b>，坏的是那条订阅本身——它在推送服务那侧已经作废了。点下面的「重置订阅」换一条新的。
                   </p>
                 )}
               </div>
@@ -400,7 +392,6 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             {registration === 'other-endpoint' && (
               <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 leading-relaxed">
                 Worker 上登记的订阅不是这台设备——主动消息到点会推到<b>别处</b>，这台收不到。
-                换过设备、换过浏览器、或者换过 Worker 之后会这样（一个账号只存一份订阅，后登记的顶掉先前的）。
                 点「重置订阅」把它改成这台。
               </div>
             )}
@@ -437,12 +428,10 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         >
           {resetLabel}
         </button>
-        <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-          {isThirdParty
-            ? '把当前填写的第三方推送通道重新覆盖登记到 Worker 上。'
-            : '「重置订阅」会清掉现在这条、重建一条，再登记到 Worker 上。换了浏览器、换了 Worker、或者订阅被吊销之后点它。'}
-          {deepMode && <><br/>连着几次都没成，已经切到「深度重置」——它会把 Service Worker 整个装一遍，更彻底。</>}
-        </p>
+        {(!isThirdParty || deepMode) && <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+          {!isThirdParty && '换了浏览器、换了 Worker、或者订阅被吊销之后点它。'}
+          {deepMode && <>{!isThirdParty && <br/>}连着几次都没成，已经切到「深度重置」。</>}
+        </p>}
         </>}
 
         {/* 上面那条链路修好了也追不回已经丢掉的消息——那些还在云端账本上躺着，得有人去拿。
@@ -462,10 +451,6 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             >
               {catchingUp ? '正在找…' : '找回没收到的消息'}
             </button>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-              每条消息发出去之前，云端都先记了一行，你这边收到了才销账。所以推送要是在路上丢了
-              （网络不稳、挂着代理、手机压后台），内容还留在云端——点它把最近一天里漏掉的捞回来。
-            </p>
           </>
         )}
       </div>

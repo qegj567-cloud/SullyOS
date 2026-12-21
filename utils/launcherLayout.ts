@@ -435,6 +435,74 @@ export function removeLayoutItem(layout: LauncherLayout, id: string): LauncherLa
     return { items: layout.items.filter(item => item.id !== id) };
 }
 
+/** 底栏最多放几个 App。 */
+export const DOCK_CAPACITY = 4;
+
+/**
+ * 底栏上显示的 App。存过 launcherDockOrder 就照存的来：可以少于 4 个甚至一个不剩；存着的 App 在这里看不见时
+ * 不显示也不占位，但留在存储里（保存时由 keepHiddenEntries 放回原位）。没存过用默认的几个。
+ * 超出容量的只显示前几个，多出来的回到网格。
+ */
+export function resolveDockApps(saved: unknown, defaults: readonly string[], availableApps: readonly string[]): string[] {
+    const available = new Set(availableApps);
+    const list: readonly unknown[] = Array.isArray(saved) ? saved : defaults;
+    return list
+        .filter((id, index): id is string => typeof id === 'string' && available.has(id) && list.indexOf(id) === index)
+        .slice(0, DOCK_CAPACITY);
+}
+
+/**
+ * 网格上的 App 拖进底栏。底栏没满时插到 index；满了要指定 swapWith，被换下来的 App 回到被拖 App 原来的格子。
+ * 拖的不是网格里的 App、或者满了却没指定能换的底栏图标时返回 null。
+ */
+export function moveAppToDock(
+    layout: LauncherLayout,
+    dock: readonly string[],
+    id: string,
+    drop: { index: number } | { swapWith: string },
+): { layout: LauncherLayout; dock: string[] } | null {
+    const source = layout.items.find(item => item.id === id);
+    if (!source || isLauncherWidgetId(id) || dock.includes(id)) return null;
+    if ('swapWith' in drop) {
+        const at = dock.indexOf(drop.swapWith);
+        if (at < 0) return null;
+        const back = positioned({ id: drop.swapWith }, source.page, source.col, source.row);
+        return {
+            layout: { items: layout.items.map(item => item.id === id ? back : item) },
+            dock: dock.map(other => other === drop.swapWith ? id : other),
+        };
+    }
+    if (dock.length >= DOCK_CAPACITY || !Number.isInteger(drop.index)) return null;
+    const next = [...dock];
+    next.splice(Math.max(0, Math.min(drop.index, dock.length)), 0, id);
+    return { layout: removeLayoutItem(layout, id), dock: next };
+}
+
+/**
+ * 底栏的 App 拖到网格 target。目标格空着就放下；压着一个 App 图标就互换，那个图标进底栏、顶替被拖 App 的位置。
+ * 压到组件、越界、跳着开页（页号超过「最大页号 + 1」）时返回 null。
+ */
+export function moveAppFromDock(
+    layout: LauncherLayout,
+    dock: readonly string[],
+    id: string,
+    target: { page: number; col: number; row: number },
+    orientation: LauncherOrientation,
+): { layout: LauncherLayout; dock: string[] } | null {
+    if (!dock.includes(id) || layout.items.some(item => item.id === id)) return null;
+    if (![target.page, target.col, target.row].every(Number.isInteger)) return null;
+    const placed = positioned({ id }, target.page, target.col, target.row);
+    if (!inBounds(placed, orientation) || placed.page > layoutPageCount(layout)) return null;
+    const [cell] = rectCells(placed);
+    const hit = layout.items.find(item => rectCells(item).includes(cell));
+    if (!hit) return { layout: { items: [...layout.items, placed] }, dock: dock.filter(other => other !== id) };
+    if (isLauncherWidgetId(hit.id)) return null;
+    return {
+        layout: { items: layout.items.map(item => item === hit ? placed : item) },
+        dock: dock.map(other => other === id ? hit.id : other),
+    };
+}
+
 /** 写进存储的条目形状：组件尺寸等于这个方向的默认尺寸时不写 w / h，调默认大小不需要迁移存量数据。 */
 function storedForm(item: LauncherLayoutItem, orientation: LauncherOrientation, kinds: LauncherWidgetKindTable): LauncherLayoutItem {
     const base = positioned({ id: item.id }, item.page, item.col, item.row);
@@ -784,6 +852,8 @@ export interface LauncherEditTally {
     movedApp: boolean;
     movedWidget: boolean;
     movedDock: boolean;
+    /** App 在底栏和网格之间拖进拖出过 */
+    crossedDock: boolean;
     /** 在竖屏 / 横屏下成功放下过网格条目 */
     movedPortrait: boolean;
     movedLandscape: boolean;
@@ -804,14 +874,14 @@ export interface LauncherEditTally {
 }
 
 export const emptyLauncherEditTally = (): LauncherEditTally => ({
-    movedApp: false, movedWidget: false, movedDock: false,
+    movedApp: false, movedWidget: false, movedDock: false, crossedDock: false,
     movedPortrait: false, movedLandscape: false, blocked: false, outside: false,
     addedWidget: false, removedWidget: false, resizedWidget: false, resizeBlocked: false, configuredWidget: false,
 });
 
 /** 「完成桌面整理」的属性：每个值都是这里写死的字面量。 */
 export function launcherEditAnalytics(tally: LauncherEditTally, orientation: LauncherOrientation): Record<string, string> {
-    const moved = tally.movedApp || tally.movedWidget || tally.movedDock;
+    const moved = tally.movedApp || tally.movedWidget || tally.movedDock || tally.crossedDock;
     const content = tally.movedApp && tally.movedWidget ? '图标和组件' : tally.movedApp ? '图标' : tally.movedWidget ? '组件' : '无';
     // 方向看网格条目是在哪个方向下放下的；没放下过网格条目时报点「完成」那一刻的方向
     const direction = tally.movedPortrait && tally.movedLandscape ? '两个方向'
@@ -821,7 +891,8 @@ export function launcherEditAnalytics(tally: LauncherEditTally, orientation: Lau
     return {
         结果: moved ? '挪过' : '没挪',
         内容: content,
-        底栏: tally.movedDock ? '动过' : '没动',
+        // 进出过包含了底栏里的排序：要看的是底栏换成别的 App 有没有人用
+        底栏: tally.crossedDock ? '进出过' : tally.movedDock ? '动过' : '没动',
         方向: direction,
         // 两种都遇到过时报「放不下」：那是摆放规则本身拦下的，网格外松手多半是用户自己放弃
         弹回: tally.blocked ? '放不下' : tally.outside ? '落在网格外' : '无',

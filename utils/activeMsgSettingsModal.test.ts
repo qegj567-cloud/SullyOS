@@ -24,7 +24,8 @@ vi.mock('./activeMsgClient', () => ({
 // Opening the form must not contact a deployment service or save fake test credentials.
 const provision = vi.hoisted(() => ({ deploy: vi.fn(), discover: vi.fn(), replacement: vi.fn() }));
 vi.mock('./cfProvision', () => ({ AMSG_SCRIPT_NAME: 'sullyos-amsg', provisionAmsgBackend: provision.deploy, discoverAmsgBackends: provision.discover, createAmsgReplacementPlan: provision.replacement }));
-vi.mock('./amsgStateSync', () => ({ isWorkerUrlCleared: () => false }));
+const stateSync = vi.hoisted(() => ({ wipe: vi.fn() }));
+vi.mock('./amsgStateSync', () => ({ isWorkerUrlCleared: () => false, wipeAmsgCloudData: stateSync.wipe }));
 vi.mock('./activeMsgStore', async () => ({
   ActiveMsgStore: { saveGlobalConfig: vi.fn().mockResolvedValue(undefined), saveReplacementPlan: vi.fn().mockResolvedValue(undefined), getReplacementHint: vi.fn().mockResolvedValue(null) },
   isInstantChatSwitchedOn: (await vi.importActual<typeof import('./activeMsgStore')>('./activeMsgStore')).isInstantChatSwitchedOn,
@@ -63,7 +64,7 @@ let host: HTMLDivElement;
 let root: Root;
 const onClose = vi.fn();
 
-async function render(open = true, workspaceSection?: 'features' | 'overview') {
+async function render(open = true, workspaceSection?: 'features' | 'overview', extra: Record<string, unknown> = {}) {
   await act(async () => {
     root.render(React.createElement(ActiveMsgGlobalSettingsModal, {
       isOpen: open,
@@ -71,6 +72,7 @@ async function render(open = true, workspaceSection?: 'features' | 'overview') {
       addToast: vi.fn(),
       realtimeConfig: {} as RealtimeConfig,
       workspaceSection,
+      ...extra,
     }));
   });
 }
@@ -80,6 +82,34 @@ async function click(label: string) {
   expect(button, `Missing button: ${label}`).toBeTruthy();
   await act(async () => { button!.click(); });
 }
+
+/** 按开头匹配点按钮：列表行的按钮后面还跟着一行说明。 */
+async function clickStart(label: string, scope: ParentNode = host) {
+  const button = Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent?.startsWith(label));
+  expect(button, `Missing button: ${label}`).toBeTruthy();
+  await act(async () => { button!.click(); });
+}
+
+/** 首次部署：答完前两问、翻过建 Token 的教程，停在粘 Token 那一屏。 */
+async function walkToTokenStep() {
+  await click('否'); await click('下一步');
+  await click('有'); await click('下一步');
+  await click('下一步');
+}
+
+/** 引导当前这一屏的进度行和标题。 */
+function stepInfo() {
+  const progress = [...host.querySelectorAll('p')].find(item => /^第 \d+ 步，共 \d+ 步/.test(item.textContent || ''));
+  return { progress: progress?.textContent, title: progress?.parentElement?.querySelector('h4')?.textContent };
+}
+
+/** 子页左上角的返回和标题。 */
+const subpageTitle = () => host.querySelector('.amsg-subpage-head h4')?.textContent;
+const subpageBack = async () => {
+  const back = host.querySelector<HTMLButtonElement>('.amsg-subpage-head button[aria-label="返回"]');
+  expect(back, 'Missing subpage back').toBeTruthy();
+  await act(async () => { back!.click(); });
+};
 
 /** 没连上后端时面板先摆引导；要看表单的用例从介绍页直接跳到全部设置。 */
 const skipGuide = () => click('跳过引导，直接看全部设置');
@@ -129,16 +159,19 @@ describe('主动消息 2.0 配置入口', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(host.querySelector('input[placeholder^="https://amsg."]')).not.toBeNull();
-    expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('新手引导'))).toBe(false);
+    expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('第一次用'))).toBe(false);
   });
   // 回归守卫：未连接时想直接填地址，曾经只能去一个整页置灰的分区；连接请求网差时也取消不了。
-  it('未连接时「直接填 Worker 地址」就地给出可用的地址表单，连接中可以取消', async () => {
+  it('未连接时「手动部署」就地给出可用的地址表单，连接中可以取消', async () => {
     // 填过地址、还没验证成功：跟刚把地址粘进去时同一个状态。
     client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://amsg.fixture.workers.dev' });
     await render(true, 'features');
     const tabs = [...host.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute('aria-label'));
     expect(tabs).toEqual(['后台连接', '换机与迁移', '数据管理', '高级设置']);
-    await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.startsWith('直接填 Worker 地址'))!.click());
+    // 填地址收在「曾使用过或正在使用」底下，首屏只问用没用过。
+    expect([...host.querySelectorAll('.amsg-start-options > button strong')].map(item => item.firstChild?.textContent)).toEqual(['第一次用：一键部署', '曾使用过或正在使用']);
+    await clickStart('曾使用过或正在使用');
+    await clickStart('手动部署，有地址和共享密钥');
     const input = host.querySelector<HTMLInputElement>('input[placeholder^="https://amsg."]')!;
     expect(input).toBeTruthy();
     expect(input.closest('[inert], fieldset[disabled]')).toBeNull();
@@ -152,28 +185,143 @@ describe('主动消息 2.0 配置入口', () => {
     expect(seenSignal?.aborted).toBe(true);
     expect(host.textContent).toContain('连接并启用');
   });
-  it.each([initialConfig, { ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 }])('未连上或已经配好的用户都能进入重配选项，取消不改配置', async (config) => {
-    client.getGlobalConfig.mockResolvedValue(config);
+  it('未连上时没有重配入口，接不回的重新部署在「曾使用过或正在使用」的查找里', async () => {
     await render(true, 'features');
-    await click('重新配置');
-    expect(host.querySelector('[aria-label="重新配置向导"]')).not.toBeNull();
-    await click('后台也重新部署');
-    expect(host.querySelector('textarea[aria-label="粘贴连接码"]')).toBeNull();
-    expect([...host.querySelectorAll('details')].find(item => item.textContent?.includes('查找要重新部署的后台'))?.open).toBe(true);
+    expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('重走设置向导'))).toBe(false);
+    await clickStart('曾使用过或正在使用');
+    await clickStart('记得或能重置 Cloudflare Token');
+    expect(host.querySelector('.amsg-discovery-page [data-api-secret]')).not.toBeNull();
+    expect(provision.discover).not.toHaveBeenCalled();
+  });
+  // 回归守卫：「曾使用过或正在使用」先问手上有什么，每行一个子页，返回回到这张选择页。
+  it('「你手上有什么？」四行各开一个子页，返回回到选择页，再返回回到首屏', async () => {
+    await render(true, 'features', { onRestoreBackup: vi.fn() });
+    await clickStart('曾使用过或正在使用');
+    expect(subpageTitle()).toBe('你手上有什么？');
+    const rows = () => [...host.querySelectorAll('.amsg-existing-options > button > span:first-child')].map(item => item.firstChild?.textContent);
+    expect(rows()).toEqual(['原设备还在', '有带后台连接的备份', '记得或能重置 Cloudflare Token', '手动部署，有地址和共享密钥']);
+    const pages: Array<[row: string, title: string, opened: () => boolean]> = [
+      ['原设备还在', '原设备还在', () => Boolean(host.querySelector('textarea[aria-label="粘贴连接码"]')) && !host.querySelector('details')],
+      ['有带后台连接的备份', '有带后台连接的备份', () => [...host.querySelectorAll('button')].some(item => item.textContent === '从备份恢复') && !host.querySelector('textarea')],
+      // 只有 Token 接不回原身份，这一页直接是重新部署的查找，不放连接码和备份。
+      ['记得或能重置 Cloudflare Token', '用 Cloudflare Token 重新部署', () => Boolean(host.querySelector('.amsg-discovery-page [data-api-secret]')) && !host.querySelector('textarea') && host.textContent!.includes('Roll')],
+      ['手动部署，有地址和共享密钥', '手动部署', () => Boolean(host.querySelector('input[placeholder^="https://amsg."]')) && [...host.querySelectorAll('details summary')].some(item => item.textContent === '手动部署教程')],
+    ];
+    const { handleLocalBack } = await import('./localBackHandlers');
+    for (const [row, title, opened] of pages) {
+      await clickStart(row);
+      expect(subpageTitle()).toBe(title);
+      expect(opened()).toBe(true);
+      await subpageBack();
+      expect(subpageTitle()).toBe('你手上有什么？');
+      await clickStart(row);
+      await act(async () => { expect(handleLocalBack()).toBe(true); });
+      expect(subpageTitle()).toBe('你手上有什么？');
+    }
+    await subpageBack();
+    expect(host.querySelector('.amsg-start-options')).not.toBeNull();
+    expect(provision.discover).not.toHaveBeenCalled();
+    expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
+  });
+  // 回归守卫：首次部署每屏只让用户做一件事，进度条按小步连同后面三步一起数。
+  it('首次部署按小步走：先问网络和账号，答了才放行，建 Token 教程后才粘 Token', async () => {
+    await render(true, 'features');
+    await clickStart('第一次用');
+    const next = () => [...host.querySelectorAll('button')].find(item => item.textContent === '下一步' || item.textContent === '装好后继续')!;
+    const relayBox = () => [...host.querySelectorAll('[role="checkbox"]')].find(item => item.closest('label')?.textContent?.includes('大陆连接优化'));
+    expect(stepInfo()).toEqual({ progress: '第 1 步，共 7 步 · 网络环境', title: '你的网络环境是否通常处于大陆，或连接 Cloudflare 海外服务不稳定？' });
+    expect(next().disabled).toBe(true);
+    expect(relayBox()).toBeUndefined();
+    await click('是');
+    expect(relayBox()).toBeTruthy();
+    // 选「是」不强制打开中转。
+    expect(relayBox()!.getAttribute('aria-checked')).toBe('false');
+    expect(next().disabled).toBe(false);
+    await click('否');
+    expect(relayBox()).toBeUndefined();
+    await click('下一步');
+    expect(stepInfo()).toEqual({ progress: '第 2 步，共 7 步 · Cloudflare 账号', title: '有没有 Cloudflare 账号？' });
+    expect(next().disabled).toBe(true);
+    await click('没有');
+    expect(host.querySelector('a[href="https://dash.cloudflare.com/sign-up"]')).not.toBeNull();
+    expect(next().disabled).toBe(false);
+    await click('下一步');
+    // 建 Token 的三件事在同一屏：打开页面、勾三项权限、复制。
+    expect(stepInfo()).toEqual({ progress: '第 3 步，共 7 步 · 创建 Token', title: '创建 Cloudflare Token' });
+    expect(host.querySelector('a[href="https://dash.cloudflare.com/profile/api-tokens"]')).not.toBeNull();
+    expect(host.textContent).toContain('Workers Scripts');
+    expect(host.textContent).toContain('Continue to summary');
+    expect(host.textContent).toContain('图文教程');
+    expect(host.querySelector('.amsg-deploy-form')).toBeNull();
+    await click('下一步');
+    expect(stepInfo()).toEqual({ progress: '第 4 步，共 7 步 · 开始部署', title: '粘贴 Token，开始部署' });
+    // 首屏已经分开了两条路，部署这一屏不再放接回入口。
+    expect(host.textContent).not.toContain('曾使用过或正在使用');
+    expect(host.querySelector('.amsg-deploy-form [data-api-secret]')).not.toBeNull();
+    expect(host.textContent).toContain('经项目的网络代理转发一次');
+    // 手动部署不在这条路上。
+    expect(host.textContent).not.toContain('我要手动配置');
+    expect(host.textContent).not.toContain('环境变量清单');
+    expect(next().textContent).toBe('装好后继续');
+    expect(next().disabled).toBe(true);
+    expect(provision.deploy).not.toHaveBeenCalled();
+  });
+  it('首次部署的上一步和系统返回一次只退一小步，退出第一小步回到首屏', async () => {
+    await render(true, 'features');
+    await clickStart('第一次用');
+    await walkToTokenStep();
+    expect(stepInfo().progress).toBe('第 4 步，共 7 步 · 开始部署');
+    await click('上一步');
+    expect(stepInfo().progress).toBe('第 3 步，共 7 步 · 创建 Token');
     const { handleLocalBack } = await import('./localBackHandlers');
     await act(async () => { expect(handleLocalBack()).toBe(true); });
-    expect(host.querySelector('[aria-label="重新配置向导"]')).not.toBeNull();
-    await click('取消重新配置');
-    expect(host.querySelector('[aria-label="重新配置向导"]')).toBeNull();
+    expect(stepInfo().progress).toBe('第 2 步，共 7 步 · Cloudflare 账号');
+    // 答过的保留，回头再走不用重答。
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('有');
+    await act(async () => { expect(handleLocalBack()).toBe(true); });
+    expect(stepInfo().progress).toBe('第 1 步，共 7 步 · 网络环境');
+    await click('上一步');
+    expect(host.querySelector('.amsg-start-options')).not.toBeNull();
+    expect(stepInfo().progress).toBeUndefined();
+  });
+  // 回归守卫：会改动云端的操作集中在「数据管理」一处，按破坏性从轻到重排。
+  it('数据管理按破坏性列出操作，重新部署从这里进、返回回到这里，不改配置', async () => {
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
+    await render(true, 'features', { onOpenPushStatus: vi.fn(), onOpenCloudData: vi.fn() });
+    await click('数据管理');
+    const list = host.querySelector('[aria-label="数据与重置"]')!;
+    expect([...list.querySelectorAll('button > span:first-child')].map(item => item.firstChild?.textContent)).toEqual(['重置推送订阅', '按项清理云端数据', '清空云端数据', '重新部署后台']);
+    await clickStart('重新部署后台', list);
+    expect(host.querySelector('textarea[aria-label="粘贴连接码"]')).toBeNull();
+    expect(host.querySelector('.amsg-discovery-page [data-api-secret]')).not.toBeNull();
+    const { handleLocalBack } = await import('./localBackHandlers');
+    await act(async () => { expect(handleLocalBack()).toBe(true); });
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-label')).toBe('数据管理');
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
     expect(client.connect).not.toHaveBeenCalled();
     expect(provision.deploy).not.toHaveBeenCalled();
     expect(provision.discover).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
+  it('清空云端数据确认后才清，保留连接并按本机订阅情况重新登记推送', async () => {
+    client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
+    stateSync.wipe.mockReset().mockResolvedValue({ tasks: { total: 2, failed: 0, listed: true }, stateDeleted: 3, toolConfigRestored: true, llmCredentialsDeleted: 1, push: 'reregistered' });
+    await render(true, 'features');
+    await click('数据管理');
+    await clickStart('清空云端数据', host.querySelector('[aria-label="数据与重置"]')!);
+    expect(stateSync.wipe).not.toHaveBeenCalled();
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '清空');
+    expect(confirm).toBeTruthy();
+    await act(async () => { confirm!.click(); });
+    expect(stateSync.wipe).toHaveBeenCalledWith(expect.anything(), { pushRegistered: true });
+    expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
+  });
   it('重新配置必须验证当前连接，旧成功标记和失败尝试都不能放行', async () => {
     client.getGlobalConfig.mockResolvedValue({ ...initialConfig, workerUrl: 'https://worker.invalid', initializedAt: 1 });
-    await render(true, 'features'); await click('重新配置'); await click('保留后台，重新配置');
+    await render(true, 'features'); await clickStart('重走设置向导');
+    // 重走向导直接验证连接，不出现首次部署的问答和教程小步。
+    expect(stepInfo()).toEqual({ progress: '第 1 步，共 4 步 · 装后端', title: '先确认后台连接' });
+    expect(host.textContent).not.toContain('你的网络环境是否通常处于大陆');
     const continueButton = () => [...host.querySelectorAll('button')].find(button => ['验证后继续', '下一步'].includes(button.textContent || ''))!;
     expect(continueButton().disabled).toBe(true);
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
@@ -193,7 +341,7 @@ describe('主动消息 2.0 配置入口', () => {
     provision.discover.mockResolvedValue({ backends: [backend], warnings: [] });
     provision.replacement.mockResolvedValue({ accountId: 'chosen-account', scriptName: 'sullyos-amsg', databaseName: 'fixture-new-db', secrets: {} });
     provision.deploy.mockResolvedValue({ ok: false, code: 'CF_ERROR', message: '模拟部署失败' });
-    await render(true, 'features'); await click('重新配置'); await click('后台也重新部署');
+    await render(true, 'features'); await click('数据管理'); await clickStart('重新部署后台');
     const token = host.querySelector<HTMLInputElement>('button[aria-label="粘贴 Cloudflare API Token"]')!;
     applyApiSecret(token, 'fixture-cf-token');
     await click('查找已有后台'); await click('重新部署，不接续旧数据');
@@ -201,6 +349,10 @@ describe('主动消息 2.0 配置入口', () => {
     await click('确认重新部署');
     expect(host.textContent).toContain('模拟部署失败');
     expect(host.querySelector('.amsg-deploy-form')).not.toBeNull();
+    // 重新部署直接停在部署这一屏，Token 已知，不再走问答和教程小步。
+    expect(stepInfo().progress).toBe('第 1 步，共 4 步 · 装后端');
+    expect(host.textContent).not.toContain('你的网络环境是否通常处于大陆');
+    expect(host.textContent).not.toContain('创建 Cloudflare Token');
     expect([...host.querySelectorAll('button')].find(button => button.textContent === '验证后继续')?.disabled).toBe(true);
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
     await click('开始部署'); expect(provision.deploy).toHaveBeenCalledTimes(2);
@@ -212,10 +364,14 @@ describe('主动消息 2.0 配置入口', () => {
     provision.deploy.mockResolvedValueOnce({ ok: false, code: 'SCRIPT_EXISTS', message: '已有部署' }).mockResolvedValue({ ok: false, code: 'CF_ERROR', message: '模拟上传失败，请重试' });
     provision.discover.mockResolvedValue({ backends: [backend], warnings: [] }); provision.replacement.mockResolvedValue(plan);
     await render(true, 'features');
-    await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('新手引导'))!.click());
+    await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次用'))!.click());
+    await walkToTokenStep();
     const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
     applyApiSecret(token, 'fixture-cf-token');
-    await click('开始部署'); await click('重新部署，不接续旧数据');
+    await click('开始部署');
+    // 查到后台后只剩重新部署：只凭 Token 拿不回原来的密钥。
+    expect([...host.querySelectorAll('button')].some(button => ['用连接码接回', '从备份恢复'].includes(button.textContent || ''))).toBe(false);
+    await click('重新部署，不接续旧数据');
     expect(provision.deploy).toHaveBeenCalledOnce(); expect(provision.replacement).not.toHaveBeenCalled();
     await click('确认重新部署');
     expect(provision.replacement).toHaveBeenCalledWith(backend);
@@ -231,8 +387,9 @@ describe('主动消息 2.0 配置入口', () => {
     provision.deploy.mockResolvedValue({ ok: false, code: 'SCRIPT_EXISTS', message: '已有部署' });
     provision.discover.mockReturnValue(lookup.promise);
     await render(true, 'features');
-    const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('新手引导'))!;
+    const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次用'))!;
     await act(async () => start.click());
+    await walkToTokenStep();
     const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
     applyApiSecret(token, '  fixture-cf-token  ');
     await click('开始部署');
@@ -240,8 +397,9 @@ describe('主动消息 2.0 配置入口', () => {
     expect(provision.discover).toHaveBeenCalledOnce();
     expect(provision.discover).toHaveBeenCalledWith('fixture-cf-token', 'sullyos-amsg');
     expect(host.querySelector('.amsg-deploy-form')).toBeNull();
-    const discovery = [...host.querySelectorAll('details')].find(element => element.querySelector('summary')?.textContent?.includes('查找已有部署'))!;
-    expect(discovery.open).toBe(true);
+    // 直接落在 Token 子页，返回回到「你手上有什么？」。
+    expect(subpageTitle()).toBe('用 Cloudflare Token 重新部署');
+    const discovery = host.querySelector<HTMLElement>('.amsg-discovery-page')!;
     expect(discovery.querySelector<HTMLButtonElement>('[data-api-secret]')!.disabled).toBe(true);
     expect(discovery.textContent).toContain('正在查找');
     await act(async () => lookup.resolve({ backends: [], warnings: [] }));
@@ -249,13 +407,16 @@ describe('主动消息 2.0 配置入口', () => {
     expect(readApiSecret(discovery.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-cf-token');
     expect(ActiveMsgStore.saveGlobalConfig).not.toHaveBeenCalled();
     expect(client.reconcilePushSubscription).not.toHaveBeenCalled();
+    await subpageBack();
+    expect(subpageTitle()).toBe('你手上有什么？');
   });
 
   it('普通部署错误留在原页，不因报错文案提到已有后台而自动查找', async () => {
     provision.deploy.mockResolvedValue({ ok: false, code: 'CF_ERROR', message: '无法确认账号里是否已有后台，请稍后重试。' });
     await render(true, 'features');
-    const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('新手引导'))!;
+    const start = [...host.querySelectorAll('button')].find(button => button.textContent?.includes('第一次用'))!;
     await act(async () => start.click());
+    await walkToTokenStep();
     const token = host.querySelector<HTMLInputElement>('.amsg-deploy-form [data-api-secret]')!;
     applyApiSecret(token, 'fixture-cf-token');
     await click('开始部署');
@@ -613,9 +774,11 @@ describe('主动消息 2.0 引导与面板', () => {
     expect(host.textContent).toContain('App 关着，TA 也能来找你');
     expect(host.querySelector('input')).toBeNull();
     await click('开始配置');
-    expect(host.textContent).toContain('第 1 步，共 4 步');
+    expect(host.textContent).toContain('第 1 步，共 7 步');
+    expect(host.querySelector('button[aria-label="粘贴 Cloudflare API Token"]')).toBeNull();
+    await walkToTokenStep();
     expect(host.querySelector('button[aria-label="粘贴 Cloudflare API Token"]')).not.toBeNull();
-    // 地址和密钥那几栏属于手动配置，没选这条路时不摆出来。
+    // 地址和密钥那几栏属于手动部署，没选这条路时不摆出来。
     expect(host.querySelector('input[placeholder="https://amsg.你的账号.workers.dev"]')).toBeNull();
     expect(button('装好后继续')?.disabled).toBe(true);
   });

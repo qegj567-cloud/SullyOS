@@ -35,7 +35,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
-import { resetLayoutsForLegacyOrder, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
+import { resetLayoutsForLegacyOrder, resolveDockApps, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { mergeMountedWorldbooks } from '../utils/worldbook';
@@ -3493,9 +3493,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const squareImageMigratingRef = useRef(false);
   useEffect(() => {
       if (!isDataLoaded || !themeLoadedRef.current || squareImageMigratingRef.current || !needsSquareImageMigration(theme)) return;
-      const gridAppIds = INSTALLED_APPS
-          .filter(app => !DOCK_APPS.includes(app.id) && (!DEV_ONLY_APP_IDS.has(app.id) || isDevDebugAvailable()))
+      const allAppIds = INSTALLED_APPS
+          .filter(app => !DEV_ONLY_APP_IDS.has(app.id) || isDevDebugAvailable())
           .map(app => app.id as string);
+      const dockIds = resolveDockApps(theme.launcherDockOrder, DOCK_APPS, allAppIds);
+      const gridAppIds = allAppIds.filter(id => !dockIds.includes(id));
       const patch = squareImageMigrationPatch(theme, gridAppIds);
       if (!patch) return;
       // updateTheme 里有 await，写进 state 之前主题再变一次会让这里再跑一遍、多出一个照片实例

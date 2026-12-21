@@ -1772,7 +1772,7 @@ const formatAmsgErrorDetails = (details: unknown, topLevel?: Record<string, unkn
 const STORED_DATA_UNDECRYPTABLE_CODE = 'STORED_DATA_UNDECRYPTABLE';
 const STORED_DATA_UNDECRYPTABLE_HINT =
   '云端数据是用另一把 Master Key 加密的，Worker 现在这把解不开（多半是重新部署时换了密钥）。'
-  + '找得回原来的密钥就填回 Worker；找不回的话，去设置「高级信息」点「清空云端数据」，再点「重新连接并验证」';
+  + '找得回原来的密钥就填回 Worker；找不回的话，去「后台管理 → 数据管理」点「清空云端数据」，再点「重新连接并验证」';
 
 const formatAmsgErrorCause = (cause: unknown): string => {
   if (typeof cause === 'string') return cause.trim();

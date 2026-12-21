@@ -590,6 +590,15 @@ describe('space backup and asset ownership', () => {
         await expect(importUserSpaces(zip)).rejects.toThrow('分片缺失');
         expect((await DB.getCharacter('c'))?.name).toBe('keep');
     });
+    it('asks to update the app when the archive carries a table this version does not have', async () => {
+        await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'c', name: 'keep', memories: [] }] });
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
+        const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+        manifest.spaces[0].stores.table_from_newer_version = [];
+        zip.file('user-spaces.json', JSON.stringify(manifest));
+        await expect(importUserSpaces(zip)).rejects.toThrow('请先将 App 更新到最新版');
+        expect((await DB.getCharacter('c'))?.name).toBe('keep');
+    });
     it('restores through the on-demand zip reader the import entry uses, and rejects a tampered archive before writing', async () => {
         const token = await putSharedImage(new Blob(['shared-image'], { type: 'image/png' }));
         await commitSpaceRows(await openSpaceDB('default'), {
