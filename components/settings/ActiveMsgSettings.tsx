@@ -70,7 +70,7 @@ export function ActiveMsgSettingsPages({ initialPage, onClose, addToast, realtim
   const openCloud = useCallback(() => setCloudOpen(true), []);
   const openPush = useCallback(() => select('push'), [select]);
   return <>
-    <SettingsDetailPage isOpen hidden={covered} title="主动消息 2.0" onClose={onClose} navigation={
+    <SettingsDetailPage isOpen hidden={covered} title="主动消息 2.0" onClose={onClose} headerBackExits navigation={
       <AmsgTabBar tabs={SECTIONS} selected={selected} onSelect={select} label="主动消息分区" prefix={prefix} panelId={`${prefix}-workspace`} />
     }>
       <SettingsPageEmbedded.Provider value>

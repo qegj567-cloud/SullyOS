@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ActiveMsg2GlobalConfig, CharacterGroup, CharacterProfile } from '../../types';
-import { AmsgIcon } from './AmsgArtwork';
+import { CaretRight } from '@phosphor-icons/react';
 import AmsgCharacterList from './AmsgCharacterList';
 import AmsgCapabilityTable from './AmsgCapabilityTable';
 import { buildAmsgCapabilityRows, type AmsgCapabilityInput, type AmsgCapabilityRow } from '../../utils/amsgCapabilities';
@@ -9,8 +9,9 @@ import { collectMcpFireServers } from '../../utils/mcpClient';
 import { ActiveMsgClient } from '../../utils/activeMsgClient';
 import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../../utils/cloudGen/types';
 import { resolveCloudGenFeatureSwitches, type CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
-import AmsgCloudGenSettings, { cloudGenSwitchId } from './AmsgCloudGenSettings';
+import AmsgCloudGenSettings, { cloudGenSwitchId, SUB_ROW_CLASS, SUB_ROW_TITLE_CLASS } from './AmsgCloudGenSettings';
 import Switch from '../os/Switch';
+import { CARD_CAPTION_CLASS, CARD_CLASS, ROW_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 
 type Props = {
   connected: boolean;
@@ -87,30 +88,32 @@ export default function AmsgOverview({ connected, active, enabled, cronEnabled, 
     else if (target === 'cloudGen') focusSwitch(cloudGenSwitchId(prefix, 'schedule'));
     else if (target === 'schedule') characterList.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   };
-  return <div className="amsg-overview">
-    <div className="amsg-overview-functions">
-    <section aria-label="全局功能" className="amsg-overview-controls" data-paused={connected && !enabled || undefined}>
-      <div className="amsg-overview-control">
-        <h4>主动消息 2.0 总开关</h4>
+  const paused = connected && !enabled;
+  return <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-3">
+    <section aria-label="全局功能" data-amsg-overview-controls="" className={CARD_CLASS}>
+      <div className={ROW_CLASS}>
+        <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>主动消息 2.0 总开关</h4>
         <Switch size="sm" id={`${prefix}-master-switch`} aria-label="主动消息 2.0 总开关" aria-describedby={`${prefix}-master-description`} checked={connected && enabled} disabled={busy || !connected} onChange={() => onToggleEnabled()} />
       </div>
-      {cronEnabled !== null && <section aria-labelledby={`${prefix}-cron-title`} className="amsg-overview-instant">
-        <div className="amsg-overview-control">
-          <h4 id={`${prefix}-cron-title`}>后台任务</h4>
-          <Switch size="sm" id={`${prefix}-cron-switch`} aria-label="后台任务" aria-describedby={`${prefix}-cron-description`} checked={cronEnabled} disabled={busy || !connected || !enabled} onChange={() => onToggleCron()} />
-        </div>
+      {cronEnabled !== null && <section aria-labelledby={`${prefix}-cron-title`} className={SUB_ROW_CLASS}>
+        <h4 id={`${prefix}-cron-title`} className={`${SUB_ROW_TITLE_CLASS} ${paused ? '!text-slate-400' : ''}`}>后台任务</h4>
+        <Switch size="sm" id={`${prefix}-cron-switch`} aria-label="后台任务" aria-describedby={`${prefix}-cron-description`} checked={cronEnabled} disabled={busy || !connected || !enabled} onChange={() => onToggleCron()} />
       </section>}
     </section>
     <AmsgCloudGenSettings prefix={prefix} instantOn={instantEnabled} instantDisabled={busy || !connected || !enabled || (!instantEnabled && !!instantBlockedReason)} onToggleInstant={onToggleInstant}
       cloudGen={cloudGen} disabled={busy || !connected || !enabled} onChangeCloudGen={onChangeCloudGen} />
     {/* 暂停、未就绪的原因统一由下方能力表的红字说明，这里只留几句简介。 */}
-    <div className="amsg-overview-footnote">
+    <div className={`${CARD_CAPTION_CLASS} !mt-0`}>
       <p id={`${prefix}-master-description`}>主动消息：让 TA 定时来找你。</p>
       <p>云端生成：交给你的后台在云端写，切到后台、锁屏也不中断。</p>
       {cronEnabled !== null && <p id={`${prefix}-cron-description`}>后台任务：到点送出主动消息、离开后消息和见面提醒。</p>}
+      <details className="group">
+        <summary className="-my-1 inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1 font-semibold text-primary-text [&::-webkit-details-marker]:hidden">云端生成和主动消息有什么区别？<CaretRight size={14} aria-hidden="true" className="transition-transform group-open:rotate-90" /></summary>
+        <div className="space-y-2 pb-1"><p>主动消息是 TA 定时来找你；云端生成是把私聊回复、日程、人格模拟、梦境这些原本在页面里写的内容，交给你的后台去写。它不是秒回，模型等待时间与 API 费用照常。</p><p>云端生成属于 2.0，关闭 2.0 总开关会一起暂停，回到本机生成。私聊的角色默认跟随这里的开关，可单独关闭；角色的主动消息开关独立设置。「完成时通知」决定日程、人格模拟、梦境写好时弹不弹通知，不开也能回到应用后看到。</p><p>只想要云端生成、不想被主动找时，可以关掉后台任务。暂停期间到点的消息不发；重新打开后只补发晚到一小时以内的，更早的作废，不会一下子收到一串。</p><p>全局暂停会保留连接和角色选择，恢复后继续沿用。</p></div>
+      </details>
     </div>
     </div>
-    <details className="amsg-overview-explainer"><summary>云端生成和主动消息有什么区别？<AmsgIcon name="chevron" /></summary><div><p>主动消息是 TA 定时来找你；云端生成是把私聊回复、日程、人格模拟、梦境这些原本在页面里写的内容，交给你的后台去写。它不是秒回，模型等待时间与 API 费用照常。</p><p>云端生成属于 2.0，关闭 2.0 总开关会一起暂停，回到本机生成。私聊的角色默认跟随这里的开关，可单独关闭；角色的主动消息开关独立设置。「完成时通知」决定日程、人格模拟、梦境写好时弹不弹通知，不开也能回到应用后看到。</p><p>只想要云端生成、不想被主动找时，可以关掉后台任务。暂停期间到点的消息不发；重新打开后只补发晚到一小时以内的，更早的作废，不会一下子收到一串。</p><p>全局暂停会保留连接和角色选择，恢复后继续沿用。</p></div></details>
     <AmsgCapabilityTable rows={capabilityRows} onSelect={selectCapability} />
     <div ref={characterList}><AmsgCharacterList characters={characters} groups={characterGroups} active={active && connected} onConfigure={onConfigureCharacter} /></div>
   </div>;

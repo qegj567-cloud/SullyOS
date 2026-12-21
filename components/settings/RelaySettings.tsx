@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ApiSecretInput } from './ApiInput';
 import ConfirmDialog from '../os/ConfirmDialog';
 import Switch from '../os/Switch';
-import { FIELD_CLASS, FIELD_HELP_CLASS, FIELD_LABEL_CLASS } from '../os/fieldStyles';
+import { FIELD_CLASS, FIELD_HELP_CLASS, FIELD_LABEL_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { ActiveMsgStore } from '../../utils/activeMsgStore';
 import { AMSG_GLOBAL_CONFIG_EVENT } from '../../utils/amsgGlobalGate';
@@ -31,7 +31,7 @@ export function useRelayDeployment(): 'checking' | 'official' | 'other' {
   return deployment;
 }
 
-const WARNING_CLASS = 'block text-xs leading-relaxed text-amber-700';
+const WARNING_CLASS = 'block text-xs leading-[18px] text-orange-700';
 
 export const RelayUnofficialNotice: React.FC = () => (
   <span className={WARNING_CLASS}>为防止二改中修改过的逻辑产生未经认证的流量（可能会被判定为滥用），非官方版本不能使用官方中转。</span>
@@ -160,14 +160,14 @@ export default function RelaySettingsSection() {
 
   return <>
     <div className="space-y-4">
-      <p className="text-xs leading-relaxed text-slate-500">大陆网络连不上或经常断时打开，请求经维护者的中转服务器转发。</p>
+      <p className="text-xs leading-[18px] text-slate-500">大陆网络连不上或经常断时打开，请求经维护者的中转服务器转发。</p>
       {deployment === 'other' ? <RelayUnofficialNotice /> : null}
-      <div className="divide-y divide-slate-100">
+      <div>
         {rows.map(row => (
-          <div key={row.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div className="min-w-0">
-              <span className="text-sm text-slate-600">{row.label}</span>
-              {row.help ? <p className="text-xs text-slate-500 leading-relaxed mt-0.5">{row.help}</p> : null}
+          <div key={row.id} className={ROW_CLASS}>
+            <div className="min-w-0 flex-1">
+              <span className={ROW_TITLE_CLASS}>{row.label}</span>
+              {row.help ? <span className={ROW_SUB_CLASS}>{row.help}</span> : null}
             </div>
             <Switch
               aria-label={row.label}

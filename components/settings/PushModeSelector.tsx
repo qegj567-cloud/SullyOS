@@ -1,4 +1,6 @@
 import React, { useId } from 'react';
+import ChoiceMark from './ChoiceMark';
+import { CARD_CLASS, CARD_HEADER_CLASS, CARD_TITLE_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { THIRD_PARTY_PUSH_PROVIDERS, getThirdPartyPushProviderMeta, type ThirdPartyPushProviderMeta } from '../../utils/amsgThirdPartyPush';
 
@@ -28,16 +30,22 @@ export default function PushModeSelector({ nativeApp, thirdParty, disabled, onSe
     { value: 'web-push' as const, title: '系统推送', description: nativeApp ? '仅网页 / PWA 可用，当前 App 不适用' : IS_IOS_PACKAGE ? '通过苹果推送接收通知，显示角色头像（推荐）' : '直接通过当前浏览器接收通知', selected: !thirdParty, unavailable: nativeApp },
     { value: 'third-party' as const, title: '第三方推送 App', description: '选择一个推送 App 来接收通知', selected: thirdParty, unavailable: false },
   ];
-  return <fieldset className="amsg-push-choice" aria-describedby={`${id}-help`}>
-    <legend>通知接收方式<span>二选一</span></legend>
-    <p id={`${id}-help`} className="amsg-push-choice-help">选择一种即可，不需要两边都开启。</p>
-    <div className="amsg-push-options">
-      {options.map(option => <label key={option.value} className="amsg-push-option" data-selected={option.selected} data-disabled={disabled || option.unavailable}>
-        <input type="radio" name={`${id}-push-mode`} value={option.value} checked={option.selected} disabled={disabled || option.unavailable}
-          aria-label={option.title} aria-describedby={`${id}-${option.value}-description`} onChange={() => onSelect(option.value)} />
-        <span className="amsg-push-option-copy"><strong>{option.title}</strong><small id={`${id}-${option.value}-description`}>{option.description}</small></span>
-        {option.selected && <span className="amsg-push-selected" aria-hidden="true">已选择</span>}
-      </label>)}
+  // 原生 radio 留着（视觉隐藏）：方向键切换、表单语义都是现成的；看得见的是 ChoiceMark 圆点。
+  return <>
+    <div role="radiogroup" aria-labelledby={`${id}-title`} className={CARD_CLASS}>
+      <div className={CARD_HEADER_CLASS}><span id={`${id}-title`} className={CARD_TITLE_CLASS}>通知接收方式</span></div>
+      {options.map(option => {
+        const off = disabled || option.unavailable;
+        return <label key={option.value} className={`${ROW_CLASS} ${off ? 'cursor-default' : 'cursor-pointer'}`}>
+          <input type="radio" className="peer sr-only" name={`${id}-push-mode`} value={option.value} checked={option.selected} disabled={off}
+            aria-label={option.title} aria-describedby={`${id}-${option.value}-description`} onChange={() => onSelect(option.value)} />
+          <ChoiceMark checked={option.selected} className="peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40 peer-focus-visible:ring-offset-2" />
+          <span className={`min-w-0 flex-1 ${off ? 'opacity-60' : ''}`}>
+            <span className={ROW_TITLE_CLASS}>{option.title}</span>
+            <span id={`${id}-${option.value}-description`} className={ROW_SUB_CLASS}>{option.description}</span>
+          </span>
+        </label>;
+      })}
     </div>
-  </fieldset>;
+  </>;
 }

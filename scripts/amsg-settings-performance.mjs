@@ -18,7 +18,7 @@ export async function measureAmsgSettings(page, base, out) {
       const element = event.target;
       const kind = element.matches('input[aria-label="搜索角色"]') ? 'search'
         : element.closest('[role="tab"]') ? 'navigation'
-          : element.closest('.amsg-character-pagination, .amsg-character-filters') ? 'filter-or-page' : null;
+          : element.closest('nav[aria-label="角色分页"], [data-amsg-character-filters]') ? 'filter-or-page' : null;
       if (!kind) return;
       const started = performance.now();
       requestAnimationFrame(() => setTimeout(() => samples.push({ kind, ms: performance.now() - started }), 0));
@@ -43,14 +43,14 @@ export async function measureAmsgSettings(page, base, out) {
     await search.fill('');
     await search.pressSequentially(text, { delay: 20 });
     await page.waitForTimeout(120);
-    assert.ok(await page.locator('.amsg-overview-character').count() <= 12);
+    assert.ok(await page.locator('[data-amsg-character-row]').count() <= 12);
   }
   await search.fill('');
   await page.getByRole('combobox', { name: '角色分类', exact: true }).selectOption('story');
   await page.getByRole('combobox', { name: '角色分类', exact: true }).selectOption('all');
   await page.getByRole('button', { name: '下一页角色', exact: true }).click();
   await page.getByRole('combobox', { name: '角色页码', exact: true }).selectOption('250');
-  assert.equal(await page.locator('.amsg-overview-character').count(), 2);
+  assert.equal(await page.locator('[data-amsg-character-row]').count(), 2);
   const nav = page.getByRole('tablist', { name: '主动消息分区', exact: true });
   await nav.getByRole('tab', { name: '后台管理', exact: true }).click();
   const sections = page.getByRole('tablist', { name: '后台管理分区', exact: true });
@@ -67,7 +67,7 @@ export async function measureAmsgSettings(page, base, out) {
   const percentile = (values, fraction) => values.length ? Math.round([...values].sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1] * 10) / 10 : 0;
   const report = {
     characters: 3002, cpuSlowdown: 4, initiallyMountedElements: initialNodes,
-    renderedCharacterRows: await page.locator('.amsg-overview-character').count(),
+    renderedCharacterRows: await page.locator('[data-amsg-character-row]').count(),
     events: Object.fromEntries(['search', 'navigation', 'filter-or-page'].map(kind => {
       const values = raw.samples.filter(sample => sample.kind === kind).map(sample => sample.ms);
       return [kind, { samples: values.length, medianMs: percentile(values, .5), p95Ms: percentile(values, .95), maxMs: percentile(values, 1) }];
