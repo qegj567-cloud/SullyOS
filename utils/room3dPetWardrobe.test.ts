@@ -21,6 +21,9 @@ describe('pet wardrobe',()=>{
   expect(mesh.geometry.index!.count/3).toBeLessThan(350);
   expect(mesh.material.map).toBeNull();expect(mesh.material.vertexColors).toBe(true);
   expect(mesh.geometry.attributes.color.count).toBe(mesh.geometry.attributes.position.count);
+  const colors=mesh.geometry.getAttribute('color');
+  const shades=Array.from({length:colors.count},(_,i)=>new T.Color().fromBufferAttribute(colors,i).getHexString());
+  expect(new Set(shades)).toEqual(new Set(['cb203c','fff9e9']));
   expect(Array.from(mesh.geometry.attributes.normal.array).every(Number.isFinite)).toBe(true);
  });
  it('restores Santa hats and recolors on the new species without duplicating a converted ornament',()=>{

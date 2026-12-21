@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {normalizePetHat} from './petWardrobe.js';
 const material=(name,color)=>new T.MeshStandardMaterial({name:'pet-hat-'+name,color,roughness:.9});
-// One indexed mesh keeps the folded crown, fleece, tassel and star in a single draw.
+// One indexed mesh keeps the folded crown, fleece and pompom in a single draw.
 function santaHatGeometry(){
- const positions=[],colors=[],indices=[],red=new T.Color('#cb203c'),fur=new T.Color('#fff9e9'),gold=new T.Color('#ffd369');
+ const positions=[],colors=[],indices=[],red=new T.Color('#cb203c'),fur=new T.Color('#fff9e9');
  function vertex(x,y,z,c){
   colors.push(c.r,c.g,c.b);
   return positions.push(x,y,z)/3-1;
@@ -37,12 +37,6 @@ function santaHatGeometry(){
  rings([[0,-.028,.328],[0,.001,.399],[0,.083,.421],[0,.165,.396],[0,.189,.322]],fur,12,[0,-.025]);
  // The tip folds back down beside the cheek.
  rings([[.528,.319,.068,0,1],[.528,.38,.121,0,1],[.528,.455,.129,0,1],[.528,.528,.084,0,1]],fur,8,[.528,.298],[.528,.55]);
- const star=vertex(-.045,.323,.299,gold);
- for(let i=0;i<10;i++){
-  const a=i*Math.PI/5,r=i%2?.047:.097;
-  vertex(-.045+r*Math.sin(a),.323+r*Math.cos(a),.276-r*Math.cos(a)*.305+r*Math.sin(a)*.24,gold);
-  indices.push(star,star+1+(i+1)%10,star+1+i);
- }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));

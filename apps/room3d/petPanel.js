@@ -7,7 +7,7 @@ const paths={paw:'M8 13c-2 0-5 3-5 5s3 3 5 2c2-1 2-1 4 0s5 0 5-2-3-5-5-5Z M5 7a2
 export const petIcon=(name)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.paw}"/></svg>`;
 export const PET_CARE=[['pet','摸摸','亲近','heart'],['feed','喂零食','饱食','food'],['play','一起玩','趣味','fun'],['approach','叫过来','到你身边','call'],['rest','休息吧','精力','moon'],['carry','抱起来','抱着走','paw']];
 const needIcon={food:'food',energy:'energy',social:'heart',fun:'fun'};
-const santaIcon='<svg viewBox="0 0 44 44" aria-hidden="true"><path fill="var(--hat-color)" d="M3 29Q7 6 20 6Q32 5 38 19Q32 16 28 16L34 31Z"/><path fill="#ffdc81" d="m16 13 1.5 3.3 3.8.5-2.8 2.6.7 3.7-3.2-1.8-3.3 1.8.7-3.7-2.8-2.6 3.8-.5Z"/><g fill="#fffbf2" stroke="#decfba"><circle cx="37.5" cy="21" r="5.5"/><path d="M4 27Q18 24 33 28Q38 30 35 38Q18 35 2 38Q-1 30 4 27Z"/></g></svg>';
+const santaIcon='<svg viewBox="0 0 44 44" aria-hidden="true"><path fill="var(--hat-color)" d="M3 29Q7 6 20 6Q32 5 38 19Q32 16 28 16L34 31Z"/><g fill="#fffbf2" stroke="#decfba"><circle cx="37.5" cy="21" r="5.5"/><path d="M4 27Q18 24 33 28Q38 30 35 38Q18 35 2 38Q-1 30 4 27Z"/></g></svg>';
 export function petMood(p){const low=Object.entries(p.needs).sort((a,b)=>a[1]-b[1])[0];return low[1]<35?{food:'肚子饿了',energy:'有点困了',social:'想被陪伴',fun:'想玩一会儿'}[low[0]]:'自在又开心';}
 export const bondLabel=value=>value>=80?'形影不离':value>=40?'亲密伙伴':value>=10?'渐渐熟悉':'初识的小伙伴';
 export function petPanelMarkup({life,home,catalog,selected,sourceId,tab,detailTab,error,portrait,context,removeConfirm=null}){
