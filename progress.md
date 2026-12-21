@@ -2274,3 +2274,14 @@ Final textured release: production Vite build passed in 1m23s (existing pdf.js w
 - Moved 607 Halloween reference images / SVG experiments / design ZIPs (275,261,771 bytes) physically outside the project; no tracked files or reachable Git history found for art/halloween-2026.
 - Kept GLBs, scripts/manifests and public runtime atlases/thumbnails. Broad directory move was rejected by automatic approval; completed a narrower per-file image/archive move after dependency checks.
 - Added ignore rules + boundary regression test; release wardrobe metadata is independent of reference images.
+
+2026-12-20 彼方 SAR
+- 交付活动室原画和艾文 chibi。对照万圣节，统一初见、个人线、节日与回看的交互，新增圣诞短篇、恐龙和鱼类。沿用设备日期与原水域存档，节日不占普通话题。
+- 12 月 20–25 日显示作者的雪景活动室。四件 SVG 共 3122 字节，组合五款，支持随机试穿、换装、脱下与图鉴回顾。凯恩送车票，艾文送白色小恐龙「铃铛」。
+- 旧九种鱼及万圣帽原样保留，增加六种常驻鱼与九种冬季鱼。圣诞帽按钓获时间保存，随鱼转手，低星带帽鱼出售也需要确认。新图用无描边色块绘制，旧行情顺序保持不变。
+- 万圣节和圣诞节加了期末彩蛋。分支末句先单独出现，再点保留原句、展开回应。浏览器验证了初见、个人线、节日、回看、通知、小屏、保存失败重试与过季收藏。
+- 复测同种鱼两套节日装扮并排、带帽鱼低星回收取消、交易快照和备份恢复。预览用 `test/fixtures/fish-art.html`，追加 `?hats` 看圣诞帽。
+- 彼方活动室减少重复读写水域存档。仓库按鱼获编号索引挂单，布告板按页签计算，芯片装载时再读收藏。用 `scripts/test-sar-entry-performance.mjs` 复测大存档首开、重复进入和两个装载槽。
+- 圣诞剧情按本机时间分为筹备期、平安夜和圣诞节。两人六段回忆独立收录，25 日发放原礼物，26 日恢复原景。复测上海、洛杉矶时区的跨时段切换、回看和备份还原。
+- 彼方对话切表情时保留旧立绘，等下一张解码完成再切换。用 `scripts/test-sar-update-notices.mjs` 延迟图片解码，检查连点时的旧图保留和乱序回调。
+- 25 日领齐两份礼物后开放圣诞合照。可邀自家角色、换装、重拍和导出，确认后只收录一张。SAR 从圣诞树开始整图取景，六人起分两排。验证双指、滚轮、跨日回看、媒体补回和旧会议合照。

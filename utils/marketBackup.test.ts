@@ -7,6 +7,7 @@ import { openBackupZip } from './backupZipReader';
 import { OSProvider, useOS } from '../context/OSContext';
 import { assembleV2Backup } from './backupFormat';
 import { DB } from './db';
+import { putImageBlob, getBlobForRef } from './blobRef';
 import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY, readFishingMarketState } from './vrWorld/fishingMarket';
 import { MARKET_RECORD_ID, readMarketRaw, updateMarketRaw } from './vrWorld/marketStore';
 import { collectSARBackup, restoreSARBackup } from './vrWorld/sarBackup';
@@ -56,6 +57,32 @@ it.each(['full', 'text_only', 'media_only'] as const)('round trips the single-us
     else expect(saved).toBeFalsy();
     expect(localStorage.getItem(FISHING_MARKET_STORAGE_KEY)).toBeNull();
 }, 20000);
+
+it('restores the same Christmas print from a full archive or from text followed by media without reverting newer activity', async () => {
+    const { exportSystem, importSystem } = settings();
+    const photo = await putImageBlob(new Blob(['Christmas print'], { type: 'image/png' }));
+    const event = { version: 1, completed: ['aiven', 'caian'], photo };
+    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), kanataChristmas: event }));
+    const archive = async (mode: 'full' | 'text_only' | 'media_only') => new File([await exportSystem(mode)], mode + '.zip');
+    const full = await archive('full'), text = await archive('text_only'), media = await archive('media_only');
+    const clear = async () => {
+        await updateMarketRaw(() => null);
+        await DB.deleteBlobAsset(photo.slice('blobref:'.length));
+        expect(await getBlobForRef(photo)).toBeNull();
+    };
+    await clear();
+    await importSystem(text);
+    expect(readFishingMarketState().kanataChristmas).toEqual(event);
+    expect(await getBlobForRef(photo)).toBeNull();
+    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), accounts: { user: 811 } }));
+    await importSystem(media);
+    expect(readFishingMarketState()).toMatchObject({ accounts: { user: 811 }, kanataChristmas: event });
+    expect(await (await getBlobForRef(photo))?.text()).toBe('Christmas print');
+    await clear();
+    await importSystem(full);
+    expect(readFishingMarketState()).toMatchObject({ accounts: { user: 72 }, kanataChristmas: event });
+    expect(await (await getBlobForRef(photo))?.text()).toBe('Christmas print');
+}, 30000);
 
 it('restores an oversized or damaged save without staging it in localStorage', async () => {
     const raw = '{"damaged":"' + 'x'.repeat(5_100_000);

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <rect width="1200" height="900" fill="#ffe9bf"/>
+  <rect x="69" y="51" width="1062" height="604" rx="148" fill="#f5cfac"/>
+  <rect x="69" y="68" width="1062" height="604" rx="148" fill="#fff7e8"/>
+  <clipPath id="glass"><rect x="105" y="102" width="990" height="510" rx="116"/></clipPath>
+  <g clip-path="url(#glass)">
+    <path fill="#abd4e5" d="M105 102h990v510H105z"/>
+    <circle fill="#fff4c9" cx="790" cy="233" r="74"/>
+    <path fill="#daedf1" d="M100 343q100-61 222 6t277 13Q863 248 1110 353v259H100z"/>
+    <path fill="#fbfcf5" d="M98 411q209-92 454-13t550-20v234H98z"/>
+    <path fill="#82bbaa" d="M232 371q-31-3-17-26l60-97q14-22 29 0l60 97q14 24-19 26l35 47q19 29-91 29t-91-29z"/>
+    <path fill="#fffdf3" d="M245 298l30-50q14-22 29 0l31 50q-8 16-26 7t-30 3q-18 11-34-10z"/>
+    <path fill="#9bccba" d="M383 410l39-71q11-21 24 0l41 71q12 22-53 22t-51-22zM899 371l48-95q12-22 26 0l48 95q14 28-61 28t-61-28z"/>
+    <path fill="#eef7f7" d="M105 414q95 25 222 6t278 26q170 49 490-75v236H105z"/>
+    <g fill="#fffdf2">
+      <circle cx="196" cy="250" r="10"/><circle cx="380" cy="169" r="8"/>
+      <circle cx="537" cy="293" r="12"/><circle cx="656" cy="177" r="7"/>
+      <circle cx="875" cy="317" r="9"/><circle cx="1007" cy="211" r="11"/>
+    </g>
+  </g>
+  <path fill="#ffa7ad" d="M0 575q0-66 79-66h1042q79 0 79 66v325H0z"/>
+  <path fill="#fa949f" d="M0 613q0-64 98-64h1004q98 0 98 64v287H0z"/>
+  <path fill="#ffbcc0" d="M0 783c300-43 891-43 1200 0v117H0z"/>
+  <g transform="translate(1031 98) rotate(12)">
+    <path fill="#89aa64" d="M4 2q-72-70-138-17Q-97 34 4 2q44 83 105 47Q92-11 4 2"/>
+    <circle cx="-20" cy="17" r="27" fill="#f26a70"/>
+    <circle cx="23" cy="-4" r="28" fill="#e84f5b"/>
+    <ellipse cx="16" cy="-15" rx="9" ry="5" fill="#ffaaa8"/>
+  </g>
+</svg>

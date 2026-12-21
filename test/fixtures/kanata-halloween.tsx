@@ -1,10 +1,11 @@
 // Run in an isolated browser context: fixture-only local state, no model calls.
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HalloweenChibi, KanataHalloweenProvider } from '../../apps/vrWorld/KanataHalloween';
+import { HolidayChibi } from '../../apps/vrWorld/KanataOutfits';
+import { KanataSeasonProvider } from '../../apps/vrWorld/KanataSeason';
 import { FishArt } from '../../apps/vrWorld/FishArt';
 import { HALLOWEEN_COSTUMES, freshHalloween, finishHalloweenDialogue } from '../../utils/vrWorld/kanataHalloween';
-import { createFishingMarketState, saveFishingMarketState } from '../../utils/vrWorld/fishingMarket';
+import { FISH_CATALOG, createFishingMarketState, saveFishingMarketState } from '../../utils/vrWorld/fishingMarket';
 import { ensureDinosaurGarden } from '../../utils/vrWorld/dinosaurGarden';
 import { createGardenRenderer } from '../../apps/vrWorld/dinosaur/renderer';
 import caian from '../../assets/sar/caian-chibi.png';
@@ -19,6 +20,6 @@ function Fixture() {
         void renderer.sync(state, 'kanata-halloween-2026-pumpkin-dino', 'portrait');
         return () => renderer.dispose();
     }, []);
-    return <KanataHalloweenProvider><main><h1>彼方 · 万圣节</h1><div className="costumes">{HALLOWEEN_COSTUMES.map(c=><figure key={c.id}><HalloweenChibi actorId={c.id} img={caian} name={c.name} style={{width:170,height:170}}/><figcaption>{c.name}</figcaption></figure>)}</div><div className="fish-row">{['glass-minnow','cloud-carp','rain-drum','sunneedle','moss-eel','thunder-ray','snow-lantern','moon-envelope','static-whale'].map(id=><FishArt key={id} speciesId={id} halloweenHat/>)}</div><h2>万圣小恐龙</h2><div ref={host} id="garden-preview"/><p id="model-status">模型载入中</p></main></KanataHalloweenProvider>;
+    return <KanataSeasonProvider><main><h1>彼方 · 万圣节</h1><div className="costumes">{HALLOWEEN_COSTUMES.map(c=><figure key={c.id}><HolidayChibi actorId={c.id} img={caian} name={c.name} style={{width:170,height:170}}/><figcaption>{c.name}</figcaption></figure>)}</div><div className="fish-row">{FISH_CATALOG.filter(f=>f.category==='fish').map(({id})=><FishArt key={id} speciesId={id} halloweenHat/>)}</div><h2>万圣小恐龙</h2><div ref={host} id="garden-preview"/><p id="model-status">模型载入中</p></main></KanataSeasonProvider>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture/>);

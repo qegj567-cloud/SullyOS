@@ -137,8 +137,9 @@ import { androidModelHttp, useAndroidModelHttp } from '../utils/androidModelHttp
 import { demoModelFetch, isDemoModelUrl } from '../utils/demoModel';
 import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import { markBackupDone } from '../utils/backupReminder';
-import { collectSARBackup, restoreSARBackup, takeLegacyMarketMirror } from '../utils/vrWorld/sarBackup';
-import { MARKET_RECORD_ID } from '../utils/vrWorld/marketStore';
+import { collectSARBackup, restoreSARBackup, sarTextBackup, takeLegacyMarketMirror } from '../utils/vrWorld/sarBackup';
+import { MARKET_RECORD_ID, readMarketForBackup } from '../utils/vrWorld/marketStore';
+import { christmasPhotoFromMarket } from '../utils/vrWorld/kanataChristmasMedia';
 import { recoverSignalOwnership } from '../utils/vrWorld/signalRecovery';
 import { normalizeCharacterImpression, normalizeCharacterDefaults } from '../utils/impression';
 import { normalizeModelIds } from '../utils/modelList';
@@ -4978,7 +4979,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (backupData.roomCustomAssets) backupData.roomCustomAssets = stripBase64(backupData.roomCustomAssets);
               if (backupData.customIcons) backupData.customIcons = stripBase64(backupData.customIcons);
               if (backupData.appearancePresets) backupData.appearancePresets = stripBase64(backupData.appearancePresets);
-              if (backupData.sarLocalState) backupData.sarLocalState = stripBase64(backupData.sarLocalState);
+              if (backupData.sarLocalState) backupData.sarLocalState = sarTextBackup(backupData.sarLocalState);
               for (const key of MUSIC_DOCUMENT_KEYS) if (backupData.localDocuments?.[key]) backupData.localDocuments[key] = stripBase64(backupData.localDocuments[key]);
               if (backupData.theme) {
                   // Save preset decoration content before stripping (SVGs start with data:image and would be stripped)
@@ -5289,6 +5290,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // v3 blob 旁路收尾：被引用令牌的 Blob 直写 blobs/<id>（原文件字节，全程不经
           // base64），附 blobs/index.json。图已丢的令牌跳过——死令牌留在 JSON 里，
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
+          if (mode === 'media_only') {
+              const photo = christmasPhotoFromMarket(await readMarketForBackup());
+              if (photo) referencedBlobTokens.add(photo);
+          }
           if (collectSerialized && referencedBlobTokens.size > 0) {
               setOp({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');

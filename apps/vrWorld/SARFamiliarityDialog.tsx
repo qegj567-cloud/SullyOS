@@ -1,25 +1,21 @@
 import { sarGreetingExpression } from '../../utils/vrWorld/sarGreetingExpression';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight } from '@phosphor-icons/react';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { readFishingMarketState, type FishingMarketState } from '../../utils/vrWorld/fishingMarket';
 import { familiarityScene, familiarityText, familiarityUserName } from '../../utils/vrWorld/sarFamiliarity/catalog';
 import { advanceFamiliarity, deliverFamiliarityMessages, familiarityGreeting, familiarityProgress, saveFamiliarityDraft, startFamiliarity, visitFamiliarity } from '../../utils/vrWorld/sarFamiliarity/state';
 import type { FamiliarityCursor } from '../../utils/vrWorld/sarFamiliarity/storageTypes';
 import type { FamiliarityNpc } from '../../utils/vrWorld/sarFamiliarity/types';
-import { SARDialogueCast } from './SARNpcArt';
+import { SARDialogueWindow, visibleDialogueChoices } from './SARDialogueWindow';
 import { SARDialogueProp } from './SARDialogueProp';
 import { SARFamiliarityEffects } from './SARFamiliarityEffects';
-import { SARDialogueChoices } from './SARDialogueChoices';
-import { SARDialogueMeta } from './SARDialogueMeta';
-import { SARDialogueBackdrop } from './SARDialogueBackdrop';
 import { dialogueSentences, familiarityCast } from '../../utils/vrWorld/sarFamiliarity/dialogueText';
 import { canPreviewFamiliarityEvent, useSARExpressionReviewEnabled } from '../../utils/vrWorld/sarFamiliarity/devPreview';
 import { keepDialogueGuest } from '../../utils/vrWorld/sarDialogueStaging';
 import { isSARActivityOccupant } from '../../utils/vrWorld/participation';
 import { expressionOverrides, readExpressionEdits, subscribeExpressionEdits, type ExpressionEdit } from '../../utils/vrWorld/sarFamiliarity/expressionReview';
 import { SARExpressionReview } from './SARExpressionReview';
-import './sar-familiarity-dialog.css';
 
 export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, onSellFish }: {
     npc: FamiliarityNpc; sceneId?: string; onClose: () => void; onEditUserChibi: () => void; onSellFish?: () => void;
@@ -35,7 +31,7 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     const canSellFish=npc==='aiven'&&!sceneId&&!!onSellFish;
     const [reviewOpen,setReviewOpen]=useState(false),[edits,setEdits]=useState<ExpressionEdit[]>([]),[reviewError,setReviewError]=useState('');
     const reviewHistory=useRef<Array<{cursor:FamiliarityCursor;sentence:number;draft:Record<string,unknown>;dismissedProp:string;choice?:boolean}>>([]);
-    const root=useRef<HTMLElement>(null),lock=useRef(false),mounted=useRef(true),opened=useRef(false);
+    const lock=useRef(false),mounted=useRef(true),opened=useRef(false);
     const draftTimer=useRef<ReturnType<typeof setTimeout>|null>(null),draftWrite=useRef<{cursor:FamiliarityCursor;draft:Record<string,unknown>}|null>(null);
     const flushDraft=()=>{
         if(draftTimer.current)clearTimeout(draftTimer.current);draftTimer.current=null;
@@ -69,13 +65,12 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         refresh();return subscribeExpressionEdits(refresh);
     },[sceneId,reviewEnabled]);
     useEffect(()=>{
-        mounted.current=true;opened.current=false;const prior=document.activeElement as HTMLElement|null;
-        (root.current?.querySelector<HTMLButtonElement>('.srf-close')||root.current)?.focus();void run(open);
+        mounted.current=true;opened.current=false;void run(open);
         // Opening prepares commerce and resets interrupted progress in separate transactions.
         // Do not paint an intermediate snapshot containing the previous conversation's cast.
         const refresh=()=>{if(!opened.current)return;try{setMarket(readFishingMarketState());}catch(cause){setError((cause as Error).message);}};
         window.addEventListener('vr-fishing-market-updated',refresh);window.addEventListener('storage',refresh);
-        return()=>{flushDraft();mounted.current=false;window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',refresh);prior?.focus();};
+        return()=>{flushDraft();mounted.current=false;window.removeEventListener('vr-fishing-market-updated',refresh);window.removeEventListener('storage',refresh);};
     },[npc,sceneId]);
     useEffect(()=>{
         if(!cursor)return;
@@ -133,10 +128,17 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         else if(node&&!waitingForEffect)advance();
         else if(!node){if(canSellFish)setServiceText(text);else onClose();}
     };
-    const nextHint=serviceText!==null?'请选择回应':busy?'保存中…':finished?(sceneId?'点击返回名册':canSellFish?'点击继续':'点击返回活动室'):waitingForEffect&&lastSentence?'先完成上方操作':node&&lastLine&&lastSentence&&!node.next&&!node.choices?.length?'点击收好这段回忆':visual&&visual.kind!=='confetti'&&lastSentence?'点击收起，继续对话':'点击继续';
+    const finalLine = node && lastLine && lastSentence && !node.next && !node.choices?.length;
+    let nextHint = '点击继续';
+    if (!market) nextHint = error ? '未能打开' : '正在打开…';
+    else if (finished) nextHint = sceneId ? '返回名册' : canSellFish ? '点击继续' : '返回活动室';
+    else if (waitingForEffect && lastSentence) nextHint = '先完成上方操作';
+    else if (finalLine) nextHint = sceneId ? (scene?.kind === 'event' || reviewEnabled ? '点击继续' : '返回名册') : '收好这段回忆';
+    else if (lastSentence && visual && visual.kind !== 'confetti') nextHint = '收起并继续';
+    else if (lastSentence && !node && !canSellFish) nextHint = '返回活动室';
     useEffect(()=>{
         const target=window as Window&{render_game_to_text?:()=>string;advanceTime?:(ms:number)=>void};
-        const render=()=>JSON.stringify({mode:'sar-familiarity',npc,replay:!!sceneId,preview,stars:progress?.stars,scene:scene?.id,node:cursor?.nodeId,line:cursor?.line,sentence:pageIndex,text,choices:serviceText!==null?['卖鱼','离开']:showChoices?node?.choices?.map(c=>familiarityText(c.label,userName,cursor?.flags)):[],effect:visual?.kind,confirmed:!!draft.confirmed,busy,error,finished,...(reviewEnabled&&sceneId?{reviewOpen,expressionEdits:edits.length,expressions:cast}:{})});
+        const render=()=>JSON.stringify({mode:'sar-familiarity',npc,replay:!!sceneId,preview,stars:progress?.stars,scene:scene?.id,node:cursor?.nodeId,line:cursor?.line,sentence:pageIndex,text,choices:visibleDialogueChoices(),effect:visual?.kind,confirmed:!!draft.confirmed,busy,error,finished,...(reviewEnabled&&sceneId?{reviewOpen,expressionEdits:edits.length,expressions:cast}:{})});
         target.render_game_to_text=render;return()=>{if(target.render_game_to_text===render)delete target.render_game_to_text;};
     },[npc,sceneId,progress?.stars,scene,cursor,pageIndex,text,showChoices,node,draft,busy,error,finished,visual,userName,preview,edits,reviewOpen,serviceText]);
     const keepGuest=!!scene&&!!cursor&&keepDialogueGuest(scene.nodes,cursor.nodeId,cursor.line,npc,cursor.guestPresent??!!cursor.cast?.[npc==='caian'?'aiven':'caian']);
@@ -172,38 +174,27 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         setReplay({...cursor,nodeId,line:lineIndex,revision:cursor.revision+1,flags:route.flags,cast:restoredCast,speaker:restoredSpeaker,guestPresent:guest});
         setPage({key:`${npc}:${sceneId}:${cursor.runId}:${nodeId}:${lineIndex}:false`,index:sentence});setDismissedProp('');
     };
-    const keyDown=(e:React.KeyboardEvent)=>{
-        if(e.key==='Escape'){e.stopPropagation();onClose();}
-        if(e.key!=='Tab')return;
-        const focus=Array.from(root.current?.querySelectorAll<HTMLElement>('button:not([disabled]),input,select,textarea,summary,[tabindex="0"]')||[]),first=focus[0],last=focus.at(-1);
-        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
-    };
-    return <section ref={root} tabIndex={-1} className={`srf-dialog srf-${npc} ${visual?'has-effect':''} ${reviewOpen?'is-reviewing':''}`} role="dialog" aria-modal="true" aria-label={`${name}${sceneId?'的回忆':'的日常'}`} onKeyDown={keyDown}>
-        <SARDialogueBackdrop/>
-        <div className="srf-body">
-            <div className={`srf-stage ${visual?'with-effect':''}`}>
-                <SARDialogueCast lead={npc} speaker={castSpeaker} expression={scene?expression:finished?'happy':sentences.slice(0,pageIndex+1).reduce<ReturnType<typeof sarGreetingExpression>|undefined>((previous,sentence,index)=>sarGreetingExpression(npc,sentence,index,previous),undefined)} castExpressions={cast} keepGuest={keepGuest}/>
-                {visual&&<SARDialogueProp key={propKey} kind={visual.kind} interactive={visual.interactive}>
-                        <SARFamiliarityEffects key={propKey} inScene effect={visual} npc={npc} flags={cursor?.flags||{}} userName={cursor?.userName||userName} userChibi={userProfile?.vrState?.chibi?.img}
-                            characters={characters.map(c=>({id:c.id,name:c.name,chibi:c.vrState?.chibi?.img}))} draft={draft} onDraftChange={changeDraft} onEditUserChibi={onEditUserChibi} replay={!!sceneId&&!preview}/>
-                </SARDialogueProp>}
-            </div>
-            <div className="srf-script">
-                <SARDialogueMeta npc={npc} speaker={line?.speaker==='narrator'?'旁白':line?.speaker==='sully'?'Sully':line?.speaker==='caian'?'凯恩':line?.speaker==='aiven'?'艾文':name}
-                    stars={progress?.stars||0} replayTitle={sceneId?scene?.title:undefined} onClose={sceneId?onClose:undefined}/>
-                <button className="srf-bubble" type="button" aria-label="继续对话" disabled={busy||!market||showChoices||serviceText!==null||(lastSentence&&waitingForEffect)} onClick={continueDialogue}>
-                    <span className={`srf-line ${finished&&scene?.kind==='event'?'srf-collected srf-endpage':line?.speaker==='narrator'?'is-narration':''}`} role={finished?'status':undefined}>{text}</span>
-                    <span className="srf-next">{showChoices?(reviewOpen?'在校对栏选择回应':'请选择回应'):nextHint}<ArrowRight size={16}/></span>
-                </button>
-                {error&&<p className="srf-error" role="alert">{error}{!market&&<button disabled={busy} onClick={()=>void run(open)}>重新打开</button>}</p>}
-            </div>
-        </div>
-        {serviceText!==null&&canSellFish&&<SARDialogueChoices><button type="button" onClick={onSellFish}>卖鱼</button><button type="button" onClick={onClose}>离开</button></SARDialogueChoices>}
-        {showChoices&&!reviewOpen&&<SARDialogueChoices key={pageKey}>
-            {node?.choices?.map((choice,i)=><button type="button" key={i} disabled={busy} onClick={()=>advance(i)}>{familiarityText(choice.label,userName,cursor?.flags)}</button>)}
-        </SARDialogueChoices>}
+    const choices = serviceText !== null && canSellFish ? <>
+        <button type="button" onClick={onSellFish}>卖鱼</button><button type="button" onClick={onClose}>离开</button>
+    </> : showChoices && !reviewOpen ? node?.choices?.map((choice, i) =>
+        <button type="button" key={i} disabled={busy} onClick={() => advance(i)}>{familiarityText(choice.label, userName, cursor?.flags)}</button>
+    ) : undefined;
+    const prop = visual && <SARDialogueProp key={propKey} kind={visual.kind} interactive={visual.interactive}>
+        <SARFamiliarityEffects key={propKey} inScene effect={visual} npc={npc} flags={cursor?.flags||{}} userName={cursor?.userName||userName} userChibi={userProfile?.vrState?.chibi?.img}
+            characters={characters.map(c=>({id:c.id,name:c.name,chibi:c.vrState?.chibi?.img}))} draft={draft} onDraftChange={changeDraft} onEditUserChibi={onEditUserChibi} replay={!!sceneId&&!preview}/>
+    </SARDialogueProp>;
+    return <SARDialogueWindow npc={npc} label={name + (sceneId ? '的回忆' : '的日常')} stepKey={pageKey + ':' + pageIndex}
+        castSpeaker={castSpeaker} expression={scene ? expression : finished ? 'happy' : sentences.slice(0,pageIndex+1).reduce<ReturnType<typeof sarGreetingExpression>|undefined>((previous,sentence,index)=>sarGreetingExpression(npc,sentence,index,previous),undefined)}
+        castExpressions={cast} keepGuest={keepGuest} prop={prop} reviewing={reviewOpen}
+        speaker={line?.speaker === 'narrator' ? '旁白' : line?.speaker === 'sully' ? 'Sully' : line?.speaker === 'caian' ? '凯恩' : line?.speaker === 'aiven' ? '艾文' : name}
+        stars={progress?.stars || 0} replayTitle={sceneId ? scene?.title : undefined} onClose={onClose}
+        text={text} onAdvance={continueDialogue} busy={busy} blocked={!market || (showChoices && reviewOpen) || (lastSentence && waitingForEffect)}
+        lineAcknowledged={serviceText !== null || dismissedProp === propKey}
+        lineClassName={finished && scene?.kind === 'event' ? 'srf-collected srf-endpage' : line?.speaker === 'narrator' ? 'is-narration' : ''}
+        hint={showChoices && reviewOpen ? '在校对栏选择回应' : nextHint} choices={choices}
+        error={error && <>{error}{!market && <button disabled={busy} onClick={() => void run(open)}>重新打开</button>}</>}>
         {reviewEnabled&&sceneId&&scene&&cursor&&<button className="sar-review-toggle sar-review-back" type="button" disabled={!reviewHistory.current.length||busy} onClick={returnToChoice}><ArrowLeft size={14}/>{lastChoiceIndex>=0?'返回选项':'返回上一步'}</button>}
         {reviewEnabled&&sceneId&&scene&&cursor&&!finished&&(reviewOpen?<SARExpressionReview scene={scene} nodeId={cursor.nodeId} lineIndex={cursor.line} sentence={pageIndex} text={text} speaker={castSpeaker} cast={cast} originalCast={originalCast} edits={edits} canBack={!!reviewHistory.current.length&&!busy} onBack={reviewBack} onJump={reviewJump} onClose={()=>setReviewOpen(false)} choices={showChoices?node?.choices?.map((choice,i)=>({label:familiarityText(choice.label,userName,cursor.flags),onSelect:()=>advance(i)})):undefined}/>:<button className="sar-review-toggle" type="button" aria-label="打开表情校对" onClick={()=>setReviewOpen(true)}>表情校对{edits.length?` · ${edits.length}`:''}</button>)}
         {reviewOpen&&reviewError&&<p className="srf-error" role="alert">{reviewError}</p>}
-    </section>;
+    </SARDialogueWindow>;
 }

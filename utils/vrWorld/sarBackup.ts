@@ -4,6 +4,8 @@ import { SAR_GACHA_STORAGE_KEY, readSARGachaState } from './sarGacha';
 import { SAR_MODULE_SHOP_STORAGE_KEY, readSARModuleShopState } from './sarModuleShop';
 import { FISHING_MARKET_STORAGE_KEY, readFishingMarketState, type FishingMarketState } from './fishingMarket';
 import { readMarketForBackup, updateMarketRaw } from './marketStore';
+import { isChristmasPhotoRef } from './kanataChristmasMedia';
+import { stripBackupImages } from '../backupExport';
 
 // 与 sarSimulation.ts 的公开键保持一致。这里故意不反向 import 推演执行器，
 // 避免 OSContext 的备份入口把整条聊天 Prompt / LLM 管线提前拉进启动包。
@@ -21,6 +23,14 @@ export type SARLocalBackup = {
     fishingMarketRaw?: string;
     preferences?: Record<string, string>;
 };
+
+/** Only keep the print's identity. Media restore fills this alias without rewriting the market. */
+export function sarTextBackup(backup: SARLocalBackup): SARLocalBackup {
+    const stripped = stripBackupImages(backup);
+    const photo = (backup.fishingMarket as FishingMarketState | undefined)?.kanataChristmas?.photo;
+    if (isChristmasPhotoRef(photo)) stripped.fishingMarket.kanataChristmas.photo = photo;
+    return stripped;
+}
 
 // 仅允许 SAR 自己的偏好，不能让导入内容写入任意 localStorage 键。
 const SAR_PREFERENCES: Record<string, readonly string[]> = {

@@ -39,6 +39,7 @@ import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgSto
 import { openCollaborationSpace, deleteCollaborationSpace } from '../features/collaboration/store';
 import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, readSpaceRow, retryAfterSuspend } from './userSpaceData';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID, notifyMarketChange, refreshMarketStore } from './vrWorld/marketStore';
+import { christmasPhotoFromMarket, isChristmasPhotoRef } from './vrWorld/kanataChristmasMedia';
 import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { restorePetMedia } from './desktopPet/media';
 import { restoreUserProfileMedia, userProfileMedia } from './userProfileMedia';
@@ -395,6 +396,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             if (mode !== 'text_only' && (value.format === 'live2d' || value.format === 'vrm') && value.assetId && !value.builtIn) await addAsset(value.assetId, `${location} → 素材文件`);
             const out: Record<string, any> = Object.create(null);
             for (const [k, v] of Object.entries(value)) out[k] = await pack(v, k, `${location} → ${backupAssetField(k)}`);
+            if (mode === 'text_only' && key === 'kanataChristmas' && isChristmasPhotoRef(value.photo)) out.photo = value.photo;
             return out;
         }
         return value;
@@ -446,6 +448,12 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
         if (mode === 'media_only') Object.assign(spaceLocal, documentEntries(collectLocalDocuments(mode, storedLocal)));
         // 未在新版打开过的空间可能只有旧键或镜像。不能借用当前会话的彼方缓存，也不把整份存档塞进清单。
         const legacyMarket = spaceLocal[LEGACY_MARKET_KEY] ?? mirror?.data?.data?.[LEGACY_MARKET_KEY];
+        if (mode === 'media_only' && db.objectStoreNames.contains('vr_settings')) {
+            // The media archive must not restore vr_settings. Only the matching print token can resolve this file.
+            const market = await readSpaceRow(db, 'vr_settings', MARKET_RECORD_ID);
+            const photo = christmasPhotoFromMarket(market === undefined ? storedLocal[LEGACY_MARKET_KEY] ?? legacyMarket : market.raw);
+            if (photo) refs.add(photo);
+        }
         mirror = undefined;
         delete spaceLocal[LEGACY_MARKET_KEY];
         let hasMarket = false;

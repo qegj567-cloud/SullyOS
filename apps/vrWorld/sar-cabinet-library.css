@@ -1,5 +1,7 @@
-.sarc-root.is-paper-surface.is-archive-home{background:#f8f7f0;color:#294b42}
+.sarc-root.is-paper-surface.is-archive-home{background:#f8f7f0;color:#294b42;font-family:system-ui,sans-serif}
 .sarc-root.is-paper-surface.is-archive-home .sarc-grid-bg{display:none}
+/* Share the existing UI font for navigation. Keep the serif book titles. */
+.sarc-root.is-archive-home .sarc-header__records span,.sarc-root.is-archive-home .sarc-archive__switch>button>span{font-family:inherit}
 .sarc-root.is-paper-surface.is-archive-home .sarc-header{background:#f8f7f0;border-bottom:1px solid #b8c7b6;box-shadow:none;backdrop-filter:none}
 .sarc-root.is-paper-surface.is-archive-home .sarc-header:after,.sarc-root.is-paper-surface.is-archive-home .sarc-header>div:before{display:none}
 .sarc-root.is-paper-surface.is-archive-home .sarc-header h1{color:#27473d;font-size:18px;letter-spacing:2px;text-shadow:none}

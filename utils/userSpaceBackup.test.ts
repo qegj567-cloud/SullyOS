@@ -58,6 +58,36 @@ describe('彼方存档按用户空间备份', () => {
         for (const id of ['default', 'u_backup']) expect(readSpaceLocal(id)[LEGACY_MARKET_KEY]).toBeUndefined();
     });
 
+    it('圣诞合照按用户筛选，文字保留照片编号，媒体只补图，独立用户改用新编号', async () => {
+        const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
+        const print = (name: string) => putSharedImage(new Blob([name], { type: 'image/png' }));
+        const one = await print('甲合照'), two = await print('乙合照');
+        const raw = (photo: string, seed = 21) => JSON.stringify({ seed, kanataChristmas: { version: 1, completed: ['caian', 'aiven'], photo } });
+        await commitSpaceRows(first, { vr_settings: [market(raw(one))] });
+        await commitSpaceRows(second, { vr_settings: [market(raw(two))] });
+        const archive = async (mode: 'full' | 'text_only' | 'media_only', scope: 'current' | 'all') =>
+            JSZip.loadAsync(await (await exportUserSpaces(mode, scope)).arrayBuffer());
+        const full = await archive('full', 'current'), text = await archive('text_only', 'all');
+        const media = await archive('media_only', 'all'), personal = await archive('media_only', 'current');
+        const images = async (zip: JSZip) => JSON.parse(await zip.file('user-spaces.json')!.async('string')).blobs.map((item: any) => item.id);
+        expect(await images(personal)).toEqual([one.slice(8)]);
+        expect(await images(text)).toEqual([]);
+        expect((await images(media)).sort()).toEqual([one.slice(8), two.slice(8)].sort());
+        for (const db of [first, second]) await commitSpaceRows(db, { vr_settings: [market(null)] });
+        for (const ref of [one, two]) await DB.deleteBlobAsset(ref.slice(8));
+        await importUserSpaces(text);
+        expect(await row(second)).toEqual(market(raw(two)));
+        expect(await DB.getBlobAsset(two.slice(8))).toBeNull();
+        await commitSpaceRows(first, { vr_settings: [market(raw(one, 43))] });
+        await importUserSpaces(media);
+        expect(await row(first)).toEqual(market(raw(one, 43)));
+        expect(await (await DB.getBlobAsset(two.slice(8)))?.text()).toBe('乙合照');
+        const [imported] = await importUserSpaces(full, false, { asNewUsers: true });
+        const copied = JSON.parse((await row(await openSpaceDB(imported.id))).raw).kanataChristmas.photo;
+        expect(copied).not.toBe(one);
+        expect(await (await DB.getBlobAsset(copied.slice(8)))?.text()).toBe('甲合照');
+    });
+
     it('旧键只属于原空间，清空标记优先于旧键，媒体包不覆盖进度', async () => {
         const first = await openSpaceDB('default'), second = await openSpaceDB('u_backup');
         await commitSpaceRows(first, { vr_settings: [market(null)] });

@@ -54,3 +54,18 @@
 @media(max-height:650px){.fishing-water-content{min-height:360px}.fishing-game{min-height:310px}.fishing-water{min-height:200px}.fishing-game-controls{padding-top:10px}.fishing-catch .fish-art,.fishing-catch .fish-relic{transform:scale(.8)}}
 
 .fishing-simple-hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;color:#d9e5cd9c;font-size:11px;letter-spacing:1px;pointer-events:none}
+.fish-art--vector { max-width:100%; filter:none; }
+.fish-santa-overlay { position:absolute; pointer-events:none; z-index:4; width:39%; left:45%; top:-9%; transform:rotate(8deg); }
+.fish-art--slim .fish-santa-overlay { top:-2%; left:41%; }
+.fish-art--needle .fish-santa-overlay { top:5%; left:38%; }
+.fish-art--eel .fish-santa-overlay { top:0; }
+.fish-art--ray .fish-santa-overlay { top:-18%; left:33%; }
+.fish-art--angel .fish-santa-overlay { left:39%; top:-13%; }
+.fish-art--round .fish-santa-overlay { left:37%; top:-13%; }
+.fish-art--vector>svg { display:block; pointer-events:none; }
+.fish-art--vector.is-unknown { filter:brightness(0) invert(.5) opacity(.53); }
+.sar-collection-large-art .fish-art--vector:not(.is-unknown) { scale:1.78; }
+.sar-collection-item .fish-art--vector:not(.is-unknown) { scale:1.23; }
+@media(prefers-reduced-motion:no-preference) {
+    .fish-art--vector.is-swimming .fish-vector-tail { transform-box:fill-box; transform-origin:right center; animation:fish-tail 1.7s ease-in-out infinite; }
+}

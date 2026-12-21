@@ -27,6 +27,20 @@ it('delivers both counterparties exact receipts once, never to uninvolved chars'
     const calls=vi.mocked(DB.saveMessageOnce).mock.calls.map(c=>c[1]);expect(calls.map(c=>c.charId)).toEqual(['a','b']);expect(calls[0].content).toContain('给我钱');
     expect(readFishingMarketState().ledger[0].deliveredTo.sort()).toEqual(['a','b']);
 });
+it('groups receipts in actor and ledger order without duplicates or already delivered entries',async()=>{
+    const state=createFishingMarketState(31);
+    state.ledger=[
+        {id:'one', text:'第一条', at:1, participants:['a','a','b'], deliveredTo:['b']},
+        {id:'two', text:'第二条', at:2, participants:['a','b','away'], deliveredTo:[]},
+        {id:'three', text:'第三条', at:3, participants:['a'], deliveredTo:[]},
+    ];
+    await saveFishingMarketState(state);
+    await flushMarketReceipts([{id:'b'},{id:'a'}] as any);
+    expect(vi.mocked(DB.saveMessageOnce).mock.calls.map(([key,message])=>[key,message.charId])).toEqual([
+        ['market_receipt_two','b'],['market_receipt_one','a'],['market_receipt_two','a'],['market_receipt_three','a'],
+    ]);
+    expect(readFishingMarketState().ledger[1].deliveredTo).toEqual(['b','a']);
+});
 it('distinguishes text goods from real specimens and uses the model-selected catch for fulfillment',()=>{
     const a={id:'a',name:'A',kind:'character' as const},b={id:'b',name:'B',kind:'character' as const};
     let s=ensureActorAccounts(createFishingMarketState(),[a,b]);
