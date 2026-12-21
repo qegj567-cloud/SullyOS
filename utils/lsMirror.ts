@@ -6,18 +6,19 @@
  * os_api_config），而角色、聊天记录（IndexedDB）完好。部分移动端浏览器/系统清理工具
  * 会只清 WebView 的 localStorage 而留下 IndexedDB，重新导入云备份后一切恢复也与此吻合。
  *
- * 方案：把「备份体系里也会带走的那批小体积配置键」定期快照进 IndexedDB assets 表；
- * 启动时若发现某键在 localStorage 里缺失而镜像里有，就回填。真值仍是 localStorage，
- * 镜像只在"丢了"的时候兜底——localStorage 里已有的值永远优先，不会被镜像覆盖。
+ * 小开关仍从原生 localStorage 定期快照到 assets。主题、专辑等已迁入本机文档库，
+ * 只在库内没有记录（含删除标记）时用旧镜像补缺。新快照不重复写文档和可重建缓存。
  *
- * 注意 removeItem 语义：个别键（如 study_api_config）以"删除 = 恢复默认"为语义，
+ * 注意 removeItem 语义：仍在原生存储的小开关可能以"删除 = 恢复默认"为语义，
  * 所以镜像必须靠频繁快照（启动后 / 页面隐藏 / pagehide / 定时）及时把删除同步进去，
  * 避免启动回填把用户已删除的配置复活。实际的复活窗口 ≈ "删完立刻杀进程且没触发过
  * 一次 pagehide"，可以接受。
  */
 
 import { DB } from './db';
-import { subscribeSpaceStorageChanges } from './userSpaces';
+import { SESSION_SPACE_ID, subscribeSpaceStorageChanges } from './userSpaces';
+import { hasLocalDocument, localDocumentsReady, flushLocalDocuments } from './localDocuments';
+import { isLocalDocumentKey, isDisposableLocalKey } from './localDocumentKeys';
 import { initializeMarketStore, usesMarketDatabase } from './vrWorld/marketStore';
 import { HOME3D_LOCAL_KEYS } from './home3DBackup';
 import { healAllMemoryPalaceHighWaterMarks } from './memoryPalace/highWaterMark';
@@ -177,6 +178,7 @@ export async function healLocalStorageMirror(): Promise<string[]> {
     for (const key of MIRRORED_KEYS) {
         const v = data[key];
         if (typeof v !== 'string') continue;
+        if (hasLocalDocument(SESSION_SPACE_ID, key) || localDocumentsReady() && isDisposableLocalKey(key)) continue;
         try {
             if (localStorage.getItem(key) === null) {
                 localStorage.setItem(key, v);
@@ -185,6 +187,10 @@ export async function healLocalStorageMirror(): Promise<string[]> {
         } catch {
             // quota 满 / 私有模式写不进：兜底失败就算了，不能让启动流程挂掉
         }
+    }
+    if (restored.length && localDocumentsReady()) {
+        try { await flushLocalDocuments(); }
+        catch { mirrorReadFailed = true; return []; }
     }
     if (restored.length > 0 && typeof window !== 'undefined') {
         try {
@@ -206,6 +212,8 @@ export async function snapshotLocalStorageMirror(): Promise<void> {
     }
     const data: Record<string, string> = {};
     for (const key of MIRRORED_KEYS) {
+        // 已在新库持久化的条目不再保留第二份，也不把旧缓存随镜像带入备份。
+        if (localDocumentsReady() && (isLocalDocumentKey(key) || isDisposableLocalKey(key))) continue;
         try {
             const v = localStorage.getItem(key);
             if (v !== null) data[key] = v;
@@ -242,7 +250,9 @@ export async function initLocalStorageMirror(): Promise<string[]> {
 
     if (!listenersAttached && typeof window !== 'undefined' && typeof document !== 'undefined') {
         listenersAttached = true;
-        subscribeSpaceStorageChanges(key => { if (key === '*' || MIRRORED_KEYS_SET.has(key)) scheduleDebouncedSnapshot(); });
+        subscribeSpaceStorageChanges(key => {
+            if (key === '*' || MIRRORED_KEYS_SET.has(key) && !isLocalDocumentKey(key)) scheduleDebouncedSnapshot();
+        });
         const snap = () => {
             if (pendingDebounceTimer !== null) {
                 clearTimeout(pendingDebounceTimer);

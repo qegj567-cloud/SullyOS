@@ -3,6 +3,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
+import { migrateLegacyAssetDocuments } from '../utils/legacyDocumentMigration';
 import { RoomItem, CharacterProfile, RoomTodo, RoomNote, DailySchedule, AppID } from '../types';
 import ScheduleCard from '../components/schedule/ScheduleCard';
 import { ContextBuilder } from '../utils/context';
@@ -507,13 +508,11 @@ const RoomApp: React.FC = () => {
     // Load custom assets from global DB (with migration from old format)
     useEffect(() => {
         const loadAssets = async () => {
+            await migrateLegacyAssetDocuments('room_custom_assets');
             const dbData = await DB.getAsset('room_custom_assets_list');
-            const lsData = localStorage.getItem('room_custom_assets');
             let assets: any[] = [];
             if (dbData) {
                 try { assets = JSON.parse(dbData); } catch {}
-            } else if (lsData) {
-                try { assets = JSON.parse(lsData); localStorage.removeItem('room_custom_assets'); } catch {}
             }
             // 迁移旧格式：没有 id/visibility 的旧资产标记为公共
             let needsSave = false;
@@ -537,7 +536,7 @@ const RoomApp: React.FC = () => {
             }
             setAllCustomAssets(migrated);
         };
-        loadAssets();
+        void loadAssets().catch(() => addToast('房间自定义素材读取失败，已保留原数据', 'error'));
     }, []);
 
     // Helper: Get Virtual "Day" (Reset at 6 AM)

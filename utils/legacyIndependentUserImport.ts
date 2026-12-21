@@ -8,6 +8,7 @@ import { createRestoreImageCache, readBlobsIndex } from './backupBlobs';
 import { assertBackupStillReadable, createDamagedPictureGuard, loadAllBackupFields, pendingBackupField, shardFileName } from './backupFormat';
 import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import { restoreSARLocalBackup, takeLegacyMarketMirror } from './vrWorld/sarBackup';
+import { documentEntries, filterBackupMirror, isChatDraft } from './localDocumentBackup';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID } from './vrWorld/marketStore';
 import { canMigrateLocalKey } from './independentUserImport';
 import { validatedProgressEntries } from './memoryPalace/backupProgress';
@@ -150,7 +151,7 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
         if (Array.isArray(value)) { const out = []; for (const item of value) out.push(await encode(item, page)); return out; }
         if (value && typeof value === 'object') {
             const out: Record<string, any> = Object.create(null);
-            for (const [key, item] of Object.entries(value)) out[key] = await encode(item, page);
+            for (const [key, item] of Object.entries(value)) out[key] = isChatDraft(key) ? item : await encode(item, page);
             return out;
         }
         return value;
@@ -242,6 +243,9 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
     if (data.usageReminderEnabled === false) put(USAGE_REMINDER_KEY, 'off');
     // 单人包显式的 SAR 存档优先，其次是表内记录（含清空标记）。只有更老的包才需要从镜像找回。
     const mirrored = takeLegacyMarketMirror(assets.get('ls_mirror_v1'));
+    const documents = documentEntries(data.localDocuments);
+    const fallback = filterBackupMirror(assets.get('ls_mirror_v1'), documents, undefined, !!data.sarLocalState);
+    for (const [key, value] of Object.entries({ ...fallback, ...documents })) put(key, value);
     const market = tables.vr_settings?.find(row => row.id === MARKET_RECORD_ID);
     if (typeof market?.raw === 'string') local[LEGACY_MARKET_KEY] = market.raw;
     else if (!market && !data.sarLocalState && mirrored !== undefined) local[LEGACY_MARKET_KEY] = mirrored;

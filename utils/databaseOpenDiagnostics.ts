@@ -1,4 +1,5 @@
 import { BUILD_LABEL } from './buildInfo';
+import { storageKeys } from './storageKeyList';
 
 const LEGACY_KEY = 'sully_db_open_diagnostics_v1';
 const PREFIX = 'sully_db_open_diagnostics_v2_';
@@ -62,12 +63,7 @@ function savedEntries(key: string): Entry[] {
   } catch { return []; }
 }
 function sessionKeys(): string[] {
-  const keys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(PREFIX)) keys.push(key);
-  }
-  return keys;
+  return storageKeys(localStorage).filter(key => key?.startsWith(PREFIX));
 }
 
 /** Called at idle / pagehide, never awaited by database opening or rendering. */

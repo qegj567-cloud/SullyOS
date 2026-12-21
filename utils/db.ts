@@ -36,6 +36,8 @@ import {
 } from './characterSafetySnapshots';
 import { associateDatabaseOpen, beginDatabaseOpen, recordDatabaseOpen } from './databaseOpenDiagnostics';
 import {migrateLegacyWhiteboxPresets} from './legacyWhiteboxPresets';
+import { storageKeys } from './storageKeyList';
+import { filterBackupMirror } from './localDocumentBackup';
 import {restoreDecorationMedia} from './decorationMediaBackup';
 import {exportBeautyPreferences,importBeautyPreferences} from './beautyPreferencesBackup';
 import {exportBeautyAuthorBackup,importBeautyAuthorBackup} from './beautyAuthorBackup';
@@ -699,8 +701,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
               const toRemove: string[] = [];
               const spaceId = DB_NAME === 'AetherOS_Data' ? DEFAULT_SPACE_ID : DB_NAME.slice('AetherOS_Data__'.length);
               const storage = rawSpaceStorage ? createSpaceStorage(rawSpaceStorage, spaceId) : localStorage;
-              for (let i = 0; i < storage.length; i++) {
-                  const key = storage.key(i);
+              for (const key of storageKeys(storage)) {
                   if (key && key.startsWith('mp_lastMsgId_')) toRemove.push(key);
               }
               for (const key of toRemove) { storage.removeItem(key); hwmCleared++; }
@@ -4737,6 +4738,8 @@ export const DB = {
       options: { includeBackendConnection?: boolean } = {},
   ): Promise<Partial<FullBackupData>> => {
       await migrateLegacyWhiteboxPresets(DB);
+      await (await import('./legacyDocumentMigration')).migrateLegacyAssetDocuments();
+      await (await import('./vrWorld/vrApi')).migrateLegacyVRApi();
       const db = await openDB();
       await ensureStoryTimelineRepair(db);
       
@@ -4821,6 +4824,7 @@ export const DB = {
       const mainState = bankData.find((d: any) => d.id === 'main_state');
       const dollhouseRecord = bankData.find((d: any) => d.id === 'dollhouse_state');
 
+      filterBackupMirror(assets.find(row => row.id === 'ls_mirror_v1'));
       return {
           characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets: assets.map(withoutPetObservation), galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
           bankState: mainState ? { ...mainState, id: undefined } : undefined,
@@ -5329,6 +5333,7 @@ export const DB = {
       }, data.emojiCategories?.length || 0);
       await runSection('系统资源', data.assets !== undefined, async () => {
           await loaded(data.assets);
+          filterBackupMirror(data.assets?.find(row => row.id === 'ls_mirror_v1'));
           if (mediaOnly) {
               const history = data.assets?.find(a => a.id === HELP_HISTORY_KEY);
               if (history) await withStore(STORE_ASSETS, store => {

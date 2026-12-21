@@ -8,7 +8,7 @@ import {BUILTIN_SOUNDS} from '../../utils/whiteboxSound';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import {MEETING_APPEARANCES} from '../../utils/meetingAppearance';
 import {trackBeauty} from '../../utils/beautyAnalytics';
-import {migrateLegacyWhiteboxPresets} from '../../utils/legacyWhiteboxPresets';
+import {migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS} from '../../utils/legacyWhiteboxPresets';
 import {trackEvent} from '../../utils/analytics';
 import {BUILTIN_WHITEBOX_PRESETS} from '../../utils/builtinWhitebox';
 import {BUILTIN_APPEARANCE_PRESETS,isBuiltinAppearance} from '../../utils/builtinAppearance';
@@ -466,11 +466,11 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     else if(saved.some(item=>item._libraryId===entry.id)){await deleteLibraryDecoration(entry.id);await refreshSaved();}
     else if(entry.id.startsWith('bubble-'))await removeCustomTheme(entry.id.slice(7));
     else if(entry.id.startsWith('legacy-')){
-      const index=Number(entry.id.slice(7));const raw=await DB.getAssetRaw('chrome_css_presets');
-      const list=Array.isArray(raw)?raw:JSON.parse(localStorage.getItem('sully_chrome_css_presets_v1')||'[]');
-      const valid=list.filter((item:any)=>typeof item.code==='string');const old=valid[index];
-      if(!old||old.code!==validateDecoration(await entry.read()).parts.css)throw Error('预设列表已变化，请重新打开后删除');
-      const next=list.filter((item:any)=>item!==old);await DB.saveAssetRaw('chrome_css_presets',next);localStorage.setItem('sully_chrome_css_presets_v1',JSON.stringify(next));setLegacyCss(items=>items.filter((_,i)=>i!==index));
+      const index=Number(entry.id.slice(7));const list=await migrateLegacyWhiteboxPresets(DB);
+      const old=list[index],expected=validateDecoration(await entry.read());
+      if(!old||(old.name||'白框预设').slice(0,60)!==expected.name||old.code!==expected.parts.css)throw Error('预设列表已变化，请重新打开后删除');
+      await DB.saveAssetRaw(WHITEBOX_PRESETS,list.filter((_,i)=>i!==index));
+      setLegacyCss(items=>items.filter((_,i)=>i!==index));
     } else throw Error('找不到这份本机收藏，请重新打开装扮列表');
     setNotice('已从本机收藏删除。');
   };

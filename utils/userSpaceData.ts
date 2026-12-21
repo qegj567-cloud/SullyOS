@@ -8,6 +8,7 @@ import { blobStore } from './blobStore';
 import { withSharedAssetLock } from './sharedAssetLock';
 import { VR_LIBRARY_RECORD } from './vrWorld/library';
 import { listUserSpaces, saveUserSpaces, selectUserSpace, SESSION_SPACE_ID, rawSpaceStorage, assertUserSpaceAvailable, type UserSpace } from './userSpaces';
+import { flushLocalDocuments, resetLocalDocuments } from './localDocuments';
 import { beginUserSpaceTransition, cancelUserSpaceTransition } from './userSpaceTransition';
 import { deleteSpaceSafetySnapshots, resetAllCharacterSafetySnapshots, scheduleCharacterSafetySnapshot } from './characterSafetySnapshots';
 
@@ -138,6 +139,7 @@ export async function forgetSpacePetFolder(id:string){
 }
 /** Called only by the existing explicit "reset all data" confirmation. */
 export async function resetAllUserSpaces() {
+    await flushLocalDocuments();
     const { deleteCollaborationSpace } = await import('../features/collaboration/store');
     const spaces = listUserSpaces();
     if (!spaces.some(s => s.id === 'default')) spaces.push({ id: 'default', name: '共享素材' });
@@ -148,6 +150,7 @@ export async function resetAllUserSpaces() {
     }
     await resetAllCharacterSafetySnapshots();
     for(const space of spaces)await forgetSpacePetFolder(space.id);
+    await resetLocalDocuments();
     rawSpaceStorage?.clear();
 }
 export async function switchUserSpace(id: string) {
@@ -158,6 +161,7 @@ export async function switchUserSpace(id: string) {
     await beginUserSpaceTransition(id, target.name);
     try { window.sessionStorage.setItem('sully_space_switch_notice', id); } catch { /* Optional reminder. */ }
     try {
+    await flushLocalDocuments();
     selectUserSpace(id);
     // Database and localStorage bindings remain pinned until the old JS environment is destroyed.
     window.location.reload();

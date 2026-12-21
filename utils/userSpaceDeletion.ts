@@ -1,4 +1,5 @@
 import { DB, openSpaceDB } from './db';
+import { prepareLocalDocumentsForSpaces, deleteSpaceDocuments } from './localDocuments';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { commitSpaceRows, readSpaceStore, forgetSpacePetFolder } from './userSpaceData';
 import { clearUserSpaceLocal, listUserSpaces, rawSpaceStorage, readSpaceLocal, saveUserSpaces, SESSION_SPACE_ID, SPACE_DELETIONS_KEY, userSpaceSessionLock } from './userSpaces';
@@ -29,6 +30,7 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
         const spaces = listUserSpaces();
         if (spaces.length <= 1) throw new Error('至少需要保留一个用户');
         if (!spaces.some(s => s.id === id)) throw new Error('用户不存在');
+        await prepareLocalDocumentsForSpaces([id]);
         const db = await openSpaceDB(id), collaboration = await openCollaborationSpace(id);
         let journal = readJournal()[id];
         if (!journal) {
@@ -98,6 +100,7 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
         await deleteSpaceSafetySnapshots(id);
         await forgetSpacePetFolder(id);
         clearUserSpaceLocal(id);
+        await deleteSpaceDocuments(id);
         // Mirror first: a failed write leaves the catalog and journal available for retry.
         if (id !== 'default') await commitSpaceRows(await openSpaceDB('default'), { assets: [{ id: 'user_spaces_catalog_v1', data: JSON.stringify(remaining) }] });
         // Commit a content-free terminal marker before hiding the user. Closing during
