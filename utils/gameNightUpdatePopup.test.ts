@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UpdateNotificationController, markUpdateNotificationsSeen, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
 import { GAME_NIGHT_UPDATE_KEY } from '../components/os/GameNightUpdatePopup';
 import { PET_UPDATE_KEY } from '../components/os/DesktopPetUpdatePopup';
+import { CHRISTMAS_UPDATE_KEY } from '../components/os/ChristmasUpdatePopup';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { handleLocalBack } from './localBackHandlers';
 import { createSpaceStorage } from './userSpaces';
@@ -18,6 +19,7 @@ let root: Root, host: HTMLDivElement;
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     localStorage.clear();
+    localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1');
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
     vi.clearAllMocks();

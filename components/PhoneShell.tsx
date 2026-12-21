@@ -661,18 +661,20 @@ const PhoneShell: React.FC = () => {
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
+  const closeUpdateNotification = React.useCallback(() => setShowUpdateNotification(false), []);
+  // Recheck on startup transitions, not on every shell render. A day change
+  // must not hide a mounted launcher without also scheduling the notice.
+  const pendingUpdate = useMemo(() => !beforeUpdateBlocked && !showUpdateNotification &&
+    isDataLoaded && !isLocked && shouldShowUpdateNotification(),
+  [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
 
   useEffect(() => {
-    if (updateNoticeAsked.current) return;
-    if (beforeUpdateBlocked || showUpdateNotification) return;
-    if (!isDataLoaded || isLocked) return;
-    if (shouldShowUpdateNotification()) {
+    if (!updateNoticeAsked.current && pendingUpdate) {
       updateNoticeAsked.current = true;
       setShowUpdateNotification(true);
     }
-  }, [beforeUpdateBlocked, showUpdateNotification, isDataLoaded, isLocked]);
+  }, [pendingUpdate]);
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const pendingUpdate = !beforeUpdateBlocked && !showUpdateNotification && shouldShowUpdateNotification();
   const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate;
   // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
   // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
@@ -1361,7 +1363,7 @@ const PhoneShell: React.FC = () => {
 
        {/* 版本公告队列：解锁后一次性出现 */}
        {!beforeUpdateBlocked && showUpdateNotification && (
-         <UpdateNotificationController onClose={() => setShowUpdateNotification(false)} />
+         <UpdateNotificationController onClose={closeUpdateNotification} />
        )}
 
        <FeedbackInvitation

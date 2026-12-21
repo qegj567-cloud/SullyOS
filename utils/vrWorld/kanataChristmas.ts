@@ -1,4 +1,5 @@
 import { getLocalDateKey } from '../localDate';
+import { isKanataChristmas } from './christmasCalendar';
 import { addCatchToState, type FishingMarketState } from './fishingMarket';
 import type { SARDialogueSpeaker } from './sarClub';
 import { isChristmasPhotoRef } from './kanataChristmasMedia';
@@ -44,7 +45,7 @@ export interface KanataChristmasState {
     collectedCostumes?: string[];
 }
 
-export const isKanataChristmas = (day = getLocalDateKey()) => day >= '2026-12-20' && day <= '2026-12-25';
+export { isKanataChristmas };
 
 export function christmasCompleted(event: KanataChristmasState | undefined, phase: ChristmasPhase): readonly SARDialogueSpeaker[] {
     return event?.[phase === 'christmas' ? 'completed' : phase] ?? [];

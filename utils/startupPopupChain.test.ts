@@ -10,7 +10,10 @@ const { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_K
 const phoneShell = readFileSync(path.resolve(__dirname, '../components/PhoneShell.tsx'), 'utf8');
 
 describe('启动弹窗链', () => {
-    beforeEach(() => localStorage.clear());
+    beforeEach(() => {
+        localStorage.clear();
+        HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    });
 
     it('新设备确认使用说明后，版本公告记为已读，月度信留着', () => {
         markUpdateNotificationsSeen();

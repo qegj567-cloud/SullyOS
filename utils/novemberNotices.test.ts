@@ -7,6 +7,7 @@ import { UpdateNotificationController, shouldShowUpdateNotification } from '../c
 import { AMSG_RECENT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { GAME_NIGHT_UPDATE_KEY } from '../components/os/GameNightUpdatePopup';
 import { PET_UPDATE_KEY } from '../components/os/DesktopPetUpdatePopup';
+import { CHRISTMAS_UPDATE_KEY } from '../components/os/ChristmasUpdatePopup';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from './sullyIdentity';
 import * as analytics from './analytics';
@@ -25,6 +26,7 @@ beforeEach(() => {
     // 更新的版本公告排在这几条前面，另有 gameNightUpdatePopup.test.ts 覆盖。
     localStorage.setItem(GAME_NIGHT_UPDATE_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
+    localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1');
     vi.clearAllMocks();
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -99,7 +101,7 @@ it('keeps older announcements in order after the report has been read', async ()
     for (const key of [AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY]) {
         expect(createSpaceStorage(localStorage, 'u_other').getItem(key)).toBe('1');
     }
-    expect(localStorage.length).toBe(5);
+    expect(localStorage.length).toBe(6);
 });
 
 it.each([['查看感谢名单', 'report'], ['我要打赏', 'payment']])('opens %s first on launch, leaving older notices unread', async (label, target) => {
