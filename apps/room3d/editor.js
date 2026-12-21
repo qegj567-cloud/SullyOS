@@ -1266,6 +1266,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  function neededAssets({visible,detailed}=roomPlan()){
   const ids=new Set();
+  for(const pet of state.petLife?.pets??[])if(!templates.has(pet.assetId))ids.add(pet.assetId);
   for(const room of visible)if(detailed.has(room.id))for(const item of room.items)if(!item.stored&&!templates.has(item.assetId))ids.add(item.assetId);
   return [...ids];
  }
@@ -2155,10 +2156,10 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(!destroyed){signal?.removeEventListener('abort',dispose);dispose();onBack();}
    return;
   }
-  await Promise.all([...new Set([...current().items.filter(i=>!i.stored).map(i=>i.assetId),...catalog.filter(a=>a.petSpecies).map(a=>a.id)])].filter(id=>!templates.has(id)).map(ensureAsset));
+  await Promise.all([...new Set([...current().items.filter(i=>!i.stored).map(i=>i.assetId),...(state.petLife?.pets??[]).map(p=>p.assetId)])].filter(id=>!templates.has(id)).map(ensureAsset));
   if(destroyed)return {dispose};
   for(const a of catalog)thumbs.set(a.id,new URL('thumbnails/'+a.id+'.png'+(a.revision?'?v='+encodeURIComponent(a.revision):''),assetBase).href);
-  petSystem=mountPetSystem({host,scene,getHour:()=>nowInTimeZone(timeZone).getHours(),showEntry:!onMenu,onEvent:event=>{const record=petHomeRecord(event,state,residentPortraits.user?.label||'用户');if(record){journal.push(record);persist();}},contactBridge:beginPetContact,beforeOpen:closeInteraction,home:()=>state,catalog,templates,changed:(rebuildScene=false)=>{persist();if(rebuildScene){rebuild();renderUI();}},invalidate:()=>{dirty=true;wake();},context:()=>({paused:suspended||document.hidden,edit,overview,reducedMotion}),actors:()=>{const entries=[...(visitor&&resident.visible?[{id:activeResidentId(),group:resident}]:[]),...socialEntries.filter(e=>e.group.visible)];return entries.map(e=>({id:e.id,roomId:current().id,x:e.group.position.x,z:e.group.position.z,busy:!!walking||!!socialRuntime?.active||!!kitchenTask||!!visitorActivity||!!visitorSeat}));}});
+  petSystem=mountPetSystem({host,scene,ensureAsset,getHour:()=>nowInTimeZone(timeZone).getHours(),showEntry:!onMenu,onEvent:event=>{const record=petHomeRecord(event,state,residentPortraits.user?.label||'用户');if(record){journal.push(record);persist();}},contactBridge:beginPetContact,beforeOpen:closeInteraction,home:()=>state,catalog,templates,changed:(rebuildScene=false)=>{persist();if(rebuildScene){rebuild();renderUI();}},invalidate:()=>{dirty=true;wake();},context:()=>({paused:suspended||document.hidden,edit,overview,reducedMotion}),actors:()=>{const entries=[...(visitor&&resident.visible?[{id:activeResidentId(),group:resident}]:[]),...socialEntries.filter(e=>e.group.visible)];return entries.map(e=>({id:e.id,roomId:current().id,x:e.group.position.x,z:e.group.position.z,busy:!!walking||!!socialRuntime?.active||!!kitchenTask||!!visitorActivity||!!visitorSeat}));}});
   if(!incoming||JSON.stringify(incoming)!==JSON.stringify(state))persist();
   host.querySelector('.h3-loading').remove();rebuild();renderUI();tick();
   if(thumbnailExport){

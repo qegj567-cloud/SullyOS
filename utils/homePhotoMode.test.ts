@@ -17,7 +17,8 @@ beforeEach(()=>{
  vi.stubGlobal('requestAnimationFrame',(fn:FrameRequestCallback)=>setTimeout(()=>fn(0),0));vi.stubGlobal('cancelAnimationFrame',clearTimeout);
  vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:photo'),revokeObjectURL:vi.fn()}));
  HTMLCanvasElement.prototype.setPointerCapture=vi.fn();
- vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillRect:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),scale:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),bezierCurveTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),fillText:vi.fn(),measureText:vi.fn(()=>({width:100}))} as any);
+ vi.stubGlobal('Path2D',class {constructor(readonly d:string){}});
+ vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({rotate:vi.fn(),stroke:vi.fn(),arc:vi.fn(),setLineDash:vi.fn(),fillRect:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),scale:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),bezierCurveTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),fillText:vi.fn(),measureText:vi.fn(()=>({width:100}))} as any);
  vi.spyOn(HTMLCanvasElement.prototype,'toBlob').mockImplementation(cb=>cb(new Blob(['png'],{type:'image/png'})));
  root=createRoot(host);
 });
@@ -29,10 +30,14 @@ it('opens the lens controls in portrait and exports the chosen aspect',async()=>
  await click('镜头');await click('电影 2.39:1');await click('拍下合影');
  const call=editor.renderPhoto.mock.calls.find(c=>c[2]?.quality==='export')!;expect(call[2].aspect).toBe(2.39);expect(call[0]).not.toBe(host.querySelector('.photo-view'));expect(host.querySelector('img[alt="拍好的合影"]')).toBeTruthy();
 });
-it.each(['奶油拍立得','爱心大头贴','四格贴纸'])('exports %s with the same photo windows as its preview',async label=>{
+it.each(['奶油拍立得','圣诞拍立得','爱心大头贴','四格贴纸'])('exports %s with the same photo windows as its preview',async label=>{
  const {editor}=await setup();await click(label);await click('拍下合影');
  const call=editor.renderPhoto.mock.calls.find(c=>c[2]?.quality==='export')!;expect(call[2].aspect).toBe(1);
  expect(host.querySelector('img[alt="拍好的合影"]')).toBeTruthy();
+ const viewfinder=host.querySelector<HTMLElement>('.photo-frame')!;
+ expect(viewfinder.hidden).toBe(true);
+ await click('继续拍');expect(viewfinder.hidden).toBe(false);
+ expect(viewfinder.querySelector('.photo-format-label')?.textContent).toBe(label);
 });
 it('stages a close-up only when selected and restores full-body framing when leaving the sticker layout',async()=>{
  const {editor}=await setup([{id:'a',label:'小白'},{id:'b',label:'小绿'}]);expect(editor.setPhotoTogether).not.toHaveBeenCalled();
@@ -81,6 +86,20 @@ async function edit(label:string,value:string){
  await act(async()=>{Object.getOwnPropertyDescriptor(prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));await new Promise(r=>setTimeout(r,10));});
  await act(async()=>{await new Promise(r=>setTimeout(r,10));});
 }
+it('keeps the Christmas paper independent from the cream paper across reload and rotation',async()=>{
+ await setup();await click('圣诞拍立得');
+ await edit('相纸主文案','雪夜的我们');await edit('相纸底部小字','');await edit('相纸字体','rounded');
+ await click('奶油拍立得');await edit('相纸主文案','午后的我们');
+ act(()=>root.unmount());root=createRoot(host);
+ const {editor}=await setup();await click('横屏取景');await click('圣诞拍立得');
+ const title=host.querySelector<HTMLInputElement>('[aria-label="相纸主文案"]')!;
+ expect(title.value).toBe('雪夜的我们');
+ expect(host.querySelector<HTMLInputElement>('[aria-label="相纸底部小字"]')!.value).toBe('');
+ expect(host.querySelector<HTMLSelectElement>('[aria-label="相纸字体"]')!.value).toBe('rounded');
+ expect(editor.setPhotoTogether).not.toHaveBeenCalled();
+ await click('恢复这款相纸的文字');expect(title.value).toBe('Merry Christmas');
+ expect(JSON.parse(localStorage.getItem(PHOTO_LETTERING_KEY)!)).toMatchObject({polaroid:{title:'午后的我们'}});
+});
 it('uses edited text in preview and export, remembers each paper, and permits a blank footer',async()=>{
  await setup();await click('奶油拍立得');
  await edit('相纸主文案','和你一起过万圣节 ♡');await edit('相纸底部小字','');await edit('相纸字体','handwritten');

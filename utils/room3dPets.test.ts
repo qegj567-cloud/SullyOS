@@ -1,19 +1,51 @@
 import {describe,it,expect} from 'vitest';
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import {Box3,Mesh,Vector3} from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import catalog from '../public/room3d/catalog.json';
 import {applyFurnitureColorPreset,setFurniturePrimaryColor,resetFurnitureColors,furniturePartColor} from '../apps/room3d/furniturePaint.js';
 import {createHome,validateHome} from '../apps/room3d/model.js';
 import {paintPanel} from '../apps/room3d/paintPanel.js';
 const pets=catalog.filter(a=>'petSpecies' in a);
 const read=(a:any)=>{const b=fs.readFileSync('public/room3d/'+a.url);return JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());};
-describe('nine solid-color pet assets',()=>{
+describe('solid-color pet assets',()=>{
+ it.each(['rabbit','mouse','fawn','dino','goldfish','star_slime'])('matches the %s model to its floor footprint, face and palette',async species=>{
+  const a=pets.find(p=>p.id==='pet_'+species)!;
+  expect(a.petSpecies).toBe(species);
+  const bytes=fs.readFileSync('public/room3d/'+a.url);
+  expect(createHash('sha256').update(bytes).digest('hex').slice(0,12)).toBe(a.revision);
+  const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
+  const bounds=new Box3().setFromObject(scene),size=bounds.getSize(new Vector3());
+  expect(size.toArray().map(v=>Number(v.toFixed(6)))).toEqual(a.size);
+  expect(bounds.min.y).toBeCloseTo(0,5);
+  const eyes=new Box3(),colors:Record<string,string>={};
+  scene.traverse(node=>{
+   if(!(node instanceof Mesh))return;
+   const material=node.material;
+   if(material.name==='pet-eyes')eyes.union(new Box3().setFromObject(node));
+   colors[material.name]='#'+material.color.getHexString();
+  });
+  expect(eyes.isEmpty()).toBe(false);
+  expect(eyes.getCenter(new Vector3()).x).toBeCloseTo(0,5);
+  expect(eyes.min.z).toBeGreaterThan(0);
+  expect(colors).toEqual(a.colorPresets![0].colors);
+  if(species==='mouse')expect(colors).toHaveProperty('pet-tail');
+  if(species==='rabbit')expect(size.y).toBeGreaterThan(size.x);
+  if(species==='fawn')expect(Object.keys(colors)).toEqual(expect.arrayContaining(['pet-antlers','pet-spots','pet-hooves']));
+  if(species==='dino')expect(colors).toHaveProperty('pet-spines');
+  if(species==='goldfish')expect(scene.getObjectByName('pet-tail')).toBeDefined();
+  if(species==='star_slime')expect(colors).toHaveProperty('pet-sprinkles');
+  const thumb=fs.readFileSync('public/room3d/thumbnails/'+a.id+'.png');
+  expect([thumb.readUInt32BE(16),thumb.readUInt32BE(20)]).toEqual([128,100]);
+ });
  it('ships a compact round hamster and a jellyfish without a mouth material',()=>{
   const hamster=pets.find(p=>p.id==='pet_hamster')!,jelly=pets.find(p=>p.id==='pet_jellyfish')!;
   expect(hamster.size[2]/hamster.size[0]).toBeLessThan(1);expect(hamster.size[1]/hamster.size[0]).toBeGreaterThan(.8);
   expect(read(jelly).materials.some((m:any)=>m.name==='pet-mouth')).toBe(false);expect(jelly.colorParts!.some(p=>p.material==='pet-mouth')).toBe(false);
  });
  it('ships each entire pet below 4000 triangles without images, UVs or vertex colors',()=>{
-  expect(pets).toHaveLength(9);
+  expect(pets).toHaveLength(15);
   for(const a of pets){
    const g=read(a),primitives=g.meshes.flatMap((m:any)=>m.primitives);
    expect(primitives.reduce((sum:number,p:any)=>sum+g.accessors[p.indices].count/3,0),a.id).toBeLessThan(4000);

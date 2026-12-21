@@ -16,7 +16,7 @@ const groups={
  decor:'suite_dressing_mirror suite_floor_mirror suite_window_spa suite_window_study suite_window_kitchen suite_window_living suite_window_bedroom suite_art_moon suite_art_botanical suite_art_abstract suite_wall_shelf suite_books_plant porthole open_book left_gallery back_gallery daisy_books wooden_window gaming_notepad gaming_phone_stand bedroom_brushes bedroom_perfume bedroom_brush_cup bedroom_rabbit bedroom_jelly bedroom_turtle bedroom_stationery bedroom_pillow_plush bedroom_alarm bedroom_mirror bedroom_scent',
  plants:'suite_plant_large suite_plant_small corner_plant wall_plant plant small_plant trailing_plant monstera daisy_vase dining_vase',
  textiles:'kitchen_ref_runner kitchen_ref_mat suite_rug_grid suite_rug_border rug bath_mat bath_folded_towels',
- pets:'pet_toy_ball pet_rest_mat show_cat_tree pet_bowls pet_bird pet_snake pet_slime pet_cat pet_dog pet_turtle pet_shark pet_hamster pet_jellyfish',outdoor:'',special:'show_spa_pool aquarium',
+ pets:'pet_toy_ball pet_rest_mat show_cat_tree pet_bowls pet_bird pet_snake pet_slime pet_cat pet_dog pet_turtle pet_shark pet_hamster pet_jellyfish pet_rabbit pet_mouse pet_fawn pet_dino pet_goldfish pet_star_slime',outdoor:'',special:'show_spa_pool aquarium',
 };
 export const USE_BY_ID=Object.fromEntries(Object.entries(groups).flatMap(([category,ids])=>ids.split(' ').filter(Boolean).map(id=>[id,category])));
 for(const [category,ids]of Object.entries({seating:'sofa table armchair',storage:'bookcase',decor:'fireplace wreath gifts tree window',textiles:'rug'}))for(const id of ids.split(' '))USE_BY_ID['christmas_'+id]=category;
