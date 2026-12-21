@@ -198,7 +198,7 @@ REVIEW_COMPONENT_ACTIONS = {"approve": 3, "mark": 3, "mark_modal": 5, "reject": 
 REVIEW_TIMEOUT = 60
 REVIEW_LOOKUP_MAX_ROWS = 8
 REVIEW_STATUS_LABELS = {"reviewed": "已通过", "revoked": "已撤销"}
-REVIEW_SUBMITS_PER_DAY = 3
+REVIEW_SUBMITS_PER_DAY = 6
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
 REVIEW_ZIP_MAX = 25 * 1024 * 1024
 REVIEW_REJECT_REASON_MAX = 500

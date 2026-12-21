@@ -716,10 +716,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         calls = await self.fire(self.submit_it(), fail={("POST", f"/channels/{REVIEW_CH}/messages"): 413})
         self.assertIn("加起来太大", self.final_text(calls))
         self.assertEqual(self.relay.submissions_today("5"), 0)  # 失败的都不算
-        for _ in range(3):
+        for _ in range(R.REVIEW_SUBMITS_PER_DAY):
             self.assertIn("已提交", self.final_text(await self.fire(self.submit_it())))
         seen = len(self.review_seen)
-        self.assertIn("最多送审 3 次", self.immediate_text(await self.fire(self.submit_it())))
+        self.assertIn(f"最多送审 {R.REVIEW_SUBMITS_PER_DAY} 次", self.immediate_text(await self.fire(self.submit_it())))
         self.assertEqual(len(self.review_seen), seen)
         self.assertIn("已提交", self.final_text(await self.fire(self.submit_it(user="6"))))  # 按人算
 
