@@ -7,6 +7,7 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {MeshBVH} from 'three-mesh-bvh';
 import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
+import * as packGLTF from '../apps/room3d/resourcePackGLTF';
 import {dressApprovedWardrobe} from '../apps/room3d/chibi/approvedClothing';
 import {approvedGarments,type ApprovedWardrobe} from '../apps/room3d/chibi/approvedWardrobe';
 import {planWardrobeChecks} from '../apps/room3d/chibi/wardrobeCheckPlan';
@@ -24,7 +25,7 @@ afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 it.skipIf(!ids.length)('checks the affected wardrobe combinations on the shipped rig',async()=>{
  vi.stubGlobal('self',globalThis);
  vi.stubGlobal('createImageBitmap',async()=>({width:1,height:1,close(){}}));
- vi.spyOn(GLTFLoader.prototype,'loadAsync').mockImplementation(async url=>{
+ vi.spyOn(packGLTF,'loadHomeGLTF').mockImplementation(async url=>{
   const bytes=readFileSync(`public/room3d/wardrobe/${String(url).split('/').pop()!.split('?')[0]}`);
   const length=bytes.readUInt32LE(12),json=JSON.parse(bytes.subarray(20,20+length).toString());
   for(const image of json.images??[])if(image.uri&&!image.uri.startsWith('data:'))image.uri=`data:${image.mimeType};base64,${readFileSync(`public/room3d/wardrobe/${image.uri}`).toString('base64')}`;
@@ -43,7 +44,7 @@ it.skipIf(!ids.length)('checks the affected wardrobe combinations on the shipped
   let outfit:Awaited<ReturnType<typeof dressApprovedWardrobe>>|undefined;
   const signatures=(meshes:T.SkinnedMesh[])=>meshes.map(m=>Object.fromEntries(['position','uv','skinIndex','skinWeight'].filter(k=>m.geometry.attributes[k]).map(k=>[k,digest(m.geometry.attributes[k].array)])));
   try{
-   outfit=await dressApprovedWardrobe(rig,items);
+   outfit=await dressApprovedWardrobe(rig,items,{},{},false);
    const baseline=signatures(outfit.meshes);outfit.dispose();
    outfit=await dressApprovedWardrobe(rig,items,{},{},true);
    const fitted=signatures(outfit.meshes);
@@ -98,7 +99,7 @@ it.skipIf(!ids.length)('checks the affected wardrobe combinations on the shipped
    if(outfit.layeringReport?.skippedMaterials)row.review.push('含跳过自动遮挡的材质，需检查透明/贴图开口');
    outfit.dispose();
    if(rig.mesh.geometry!==rig.baseGeometry)throw Error('脱衣后未恢复素体');
-   outfit=await dressApprovedWardrobe(rig,items);
+   outfit=await dressApprovedWardrobe(rig,items,{},{},false);
    if(JSON.stringify(signatures(outfit.meshes))!==JSON.stringify(baseline))throw Error('关闭整理后未恢复原始服装，或源缓存被修改');
   }catch(error){row.errors.push(error instanceof Error?error.message:String(error));}
   finally{outfit?.dispose();mixer.stopAllAction();mixer.uncacheRoot(root);rig.baseGeometry.dispose();material.dispose();rig.skeleton.dispose();}

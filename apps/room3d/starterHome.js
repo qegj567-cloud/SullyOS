@@ -1,5 +1,5 @@
 import {createHome,uid,clone} from './model.js';
-import {furnishShowroom,SHOWROOMS} from './showrooms.js';
+import {furnishShowroom,SHOWROOMS,showroomEntrance} from './showrooms.js';
 import {bathroomHome} from './bathroomLayout.js';
 import {applyRoomPalette,ROOM_PALETTES} from './roomPalettes.js';
 
@@ -36,6 +36,7 @@ export function defaultRoomLayout(home,room,catalog){
  if(SHOWROOMS[room.defaultTemplate?.kind]){
   const source={id:uid(),name:room.name,x:0,z:0,level:0,wall:room.wall,items:[]};
   furnishShowroom(source,room.defaultTemplate.kind,catalog,{compact:room.defaultTemplate.compact});
+  if(room.activityRoom)source.boundaries={front:showroomEntrance(room.defaultTemplate.kind)};
   return source;
  }
  if(ROOM_PALETTES[home.homePalette]){

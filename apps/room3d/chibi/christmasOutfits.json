@@ -1,0 +1,248 @@
+[
+  {
+    "id": "noel-letter",
+    "label": "姜饼来信",
+    "items": {
+      "bottom": "noel-mocha",
+      "top": "noel-waistcoat",
+      "outer": "noel-letter-coat",
+      "accessory": "noel-ribbon",
+      "headwear": "noel-holly-antlers",
+      "shoes": "school-loafers"
+    },
+    "collection": "christmas",
+    "clothes": {
+      "wardrobe": {
+        "bottom": "noel-mocha",
+        "top": "noel-waistcoat",
+        "outer": "noel-letter-coat",
+        "accessory": "noel-ribbon",
+        "headwear": "noel-holly-antlers",
+        "shoes": "school-loafers"
+      },
+      "wardrobeLayering": false,
+      "wardrobeFits": {
+        "noel-waistcoat": {
+          "hide": [
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        },
+        "noel-mocha": {
+          "hide": [
+            "hips",
+            "thighs",
+            "calves"
+          ]
+        }
+      },
+      "wardrobeColors": {
+        "school-loafers": {
+          "material-1": "#39282a"
+        }
+      }
+    }
+  },
+  {
+    "id": "noel-holly",
+    "label": "冬青铃语",
+    "items": {
+      "bottom": "noel-cranberry",
+      "top": "noel-meringue",
+      "outer": "noel-holly-coat",
+      "accessory": "noel-candy-bow",
+      "headwear": "noel-holly-antlers",
+      "shoes": "noel-holly-shoes",
+      "socks": "noel-holly-socks"
+    },
+    "collection": "christmas",
+    "clothes": {
+      "wardrobe": {
+        "bottom": "noel-cranberry",
+        "top": "noel-meringue",
+        "outer": "noel-holly-coat",
+        "accessory": "noel-candy-bow",
+        "headwear": "noel-holly-antlers",
+        "shoes": "noel-holly-shoes",
+        "socks": "noel-holly-socks"
+      },
+      "wardrobeLayering": false,
+      "wardrobeFits": {
+        "noel-meringue": {
+          "hide": [
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        },
+        "noel-cranberry": {
+          "hide": [
+            "hips"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "noel-parade",
+    "label": "雪夜仪仗 · 礼服",
+    "collection": "christmas",
+    "items": {
+      "top": "noel-parade-tunic",
+      "bottom": "noel-parade-tails",
+      "accessory": "noel-parade-cord",
+      "headwear": "noel-snow-cap",
+      "socks": "noel-guard-socks",
+      "shoes": "noel-ceremony-boots"
+    },
+    "clothes": {
+      "wardrobe": {
+        "top": "noel-parade-tunic",
+        "bottom": "noel-parade-tails",
+        "accessory": "noel-parade-cord",
+        "headwear": "noel-snow-cap",
+        "socks": "noel-guard-socks",
+        "shoes": "noel-ceremony-boots"
+      },
+      "wardrobeLayering": false,
+      "wardrobeFits": {
+        "noel-parade-tunic": {
+          "hide": [
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        },
+        "noel-parade-tails": {
+          "hide": [
+            "hips"
+          ],
+          "autoHide": false
+        }
+      }
+    }
+  },
+  {
+    "id": "noel-bridal",
+    "label": "圣夜玫瑰 · 花嫁",
+    "collection": "christmas",
+    "items": {
+      "top": "noel-bridal-bodice",
+      "bottom": "noel-bridal-skirt",
+      "outer": "noel-bridal-roses",
+      "accessory": "noel-bridal-star",
+      "headwear": "noel-bridal-tiara",
+      "socks": "noel-bridal-socks",
+      "shoes": "noel-bridal-boots"
+    },
+    "clothes": {
+      "wardrobe": {
+        "top": "noel-bridal-bodice",
+        "bottom": "noel-bridal-skirt",
+        "outer": "noel-bridal-roses",
+        "accessory": "noel-bridal-star",
+        "headwear": "noel-bridal-tiara",
+        "socks": "noel-bridal-socks",
+        "shoes": "noel-bridal-boots"
+      },
+      "wardrobeLayering": false,
+      "wardrobeFits": {
+        "noel-bridal-bodice": {
+          "hide": [
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        },
+        "noel-bridal-skirt": {
+          "hide": [
+            "hips"
+          ],
+          "autoHide": false
+        },
+        "noel-bridal-roses": {
+          "autoHide": false
+        }
+      }
+    }
+  },
+  {
+    "id": "noel-berry",
+    "label": "星愿莓心",
+    "collection": "christmas",
+    "items": {
+      "top": "noel-berry-coat",
+      "bottom": "noel-berry-skirt",
+      "accessory": "noel-berry-bow",
+      "outer": "noel-capelet",
+      "headwear": "noel-lace-bow",
+      "shoes": "noel-berry-shoes",
+      "socks": "noel-berry-socks"
+    },
+    "clothes": {
+      "wardrobe": {
+        "top": "noel-berry-coat",
+        "bottom": "noel-berry-skirt",
+        "accessory": "noel-berry-bow",
+        "outer": "noel-capelet",
+        "headwear": "noel-lace-bow",
+        "shoes": "noel-berry-shoes",
+        "socks": "noel-berry-socks"
+      },
+      "wardrobeLayering": false,
+      "wardrobeFits": {
+        "noel-berry-coat": {
+          "hide": [
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        },
+        "noel-berry-skirt": {
+          "hide": [
+            "hips"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "id": "christmas-deer",
+    "label": "可可小鹿",
+    "items": {
+      "onepiece": "christmas-deer",
+      "shoes": "school-loafers",
+      "headwear": "christmas-antlers"
+    },
+    "collection": "christmas",
+    "clothes": {
+      "wardrobe": {
+        "onepiece": "christmas-deer",
+        "shoes": "school-loafers",
+        "headwear": "christmas-antlers"
+      },
+      "wardrobeLayering": false,
+      "wardrobeColors": {
+        "school-loafers": {
+          "material-1": "#63402e"
+        }
+      },
+      "wardrobeFits": {
+        "school-loafers": {
+          "scale": 104
+        },
+        "christmas-deer": {
+          "hide": [
+            "thighs",
+            "calves",
+            "hips",
+            "upperArms",
+            "forearms",
+            "torso"
+          ]
+        }
+      }
+    }
+  }
+]

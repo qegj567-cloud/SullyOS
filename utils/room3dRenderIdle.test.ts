@@ -1,5 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
+import {createResidentSortBounds,detailedRooms} from '../apps/room3d/roomRendering.js';
+import {BoxGeometry,SkinnedMesh,Sphere} from 'three';
 import {idleResidentsKeepDrawing} from '../apps/room3d/renderQuality.js';
 
 const editor=readFileSync(new URL('../apps/room3d/editor.js',import.meta.url),'utf8');
@@ -30,14 +32,30 @@ describe('room idle drawing',()=>{
   expect(editor).toMatch(/renderer\.dispose\(\);[^;]*renderer\.forceContextLoss\(\);/);
   expect(editor).toContain('function renderScene(){if(destroyed)return;');
  });
- it('borrows sort bounds only for an unculled Homely body, never for photos or picking',()=>{
-  const prepare=editor.slice(editor.indexOf('function prepareHomelySort('),editor.indexOf('function renderScene('));
-  expect(prepare).toContain('if(!firstPerson||photoSession||!resident.visible)return;');
-  expect(prepare).toContain('mesh.frustumCulled||mesh.boundingSphere!==null');
-  expect(prepare).toContain('homelySortSphere.copy(mesh.geometry.boundingSphere)');
+ it('reuses sorting bounds for visible residents and preserves culling, picking and photos',()=>{
+  const bounds=createResidentSortBounds();
+  const create=(culled=false)=>{const mesh=new SkinnedMesh(new BoxGeometry());mesh.frustumCulled=culled;return {rig:{mesh}};};
+  const a=create(),b=create(),culled=create(true),posed=create(),exact=posed.rig.mesh.boundingSphere=new Sphere();
+  for(const actor of [a,b,culled,posed,a])bounds.prepare(actor);
+  expect(a.rig.mesh.boundingSphere).not.toBeNull();
+  expect(b.rig.mesh.boundingSphere).toBe(b.rig.mesh.geometry.boundingSphere);
+  expect(culled.rig.mesh.boundingSphere).toBeNull();
+  bounds.restore();
+  expect(posed.rig.mesh.boundingSphere).toBe(exact);
+  expect(a.rig.mesh.boundingSphere).toBeNull();
+  expect(b.rig.mesh.boundingSphere).toBeNull();
   const render=editor.slice(editor.indexOf('function renderScene('),editor.indexOf('const controls=new OrbitControls'));
-  expect(render).toMatch(/try\{[\s\S]*prepareHomelySort\(\)[\s\S]*homelyForeground\.capture[\s\S]*renderer\.render\(scene,camera\)[\s\S]*finally\{[\s\S]*if\(sortMesh\)sortMesh\.boundingSphere=null;/);
+  expect(render).toMatch(/try\{\s*if\(!photoSession\)\{[\s\S]*sortBounds.prepare\(visitor\)[\s\S]*homelyForeground\.capture[\s\S]*renderer\.render\(scene,camera\)[\s\S]*finally\{[\s\S]*sortBounds\.restore\(\)/);
   expect(editor).toContain('if(o.isSkinnedMesh)o.computeBoundingSphere()');
+ });
+ it('loads only visible detailed rooms and still follows occupants beyond the phone budget',()=>{
+  const visible=Array.from({length:6},(_,x)=>({id:String(x),x,z:0,level:0,items:[{id:'item'+x}],activityRoom:x===1?'christmas':undefined}));
+  const options={active:visible[0],overview:false,phone:true,budget:2,installed:new Set<string>(),location:{x:27.9,z:0,level:0},itemIds:['item4']};
+  expect([...detailedRooms(visible,options)]).toEqual(['0','3','4']);
+  expect([...detailedRooms(visible,{...options,overview:true})]).toEqual(['0']);
+  options.installed.add('christmas');
+  expect([...detailedRooms(visible,{...options,overview:true})]).toEqual(['0','1']);
+  expect([...detailedRooms(visible,{...options,phone:false})]).toEqual(['0','1','2','3','4']);
  });
  it('skips the hidden portrait rail before collecting avatar and pet data',()=>{
   expect(editor).toContain('portraitRail.hidden=firstPerson;');

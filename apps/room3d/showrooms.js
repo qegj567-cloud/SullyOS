@@ -6,9 +6,11 @@ import {furnishReferenceBedroom} from './bedroomReference.js';
 import {furnishGamingStudy} from './studyShowroom.js';
 import {furnishReferenceLiving} from './livingReference.js';
 import {furnishHalloween} from './halloweenShowroom.js';
+import {furnishChristmas} from './christmasShowroom.js';
 import {hasFixedRoomPalette} from './roomPalettes.js';
 // Whole furniture groups are editable after placement. No room-sized mesh.
 export const SHOWROOMS={
+ christmas:{name:'雪夜星铃',wall:'#ffe5cb',floor:'#e7b382',trim:'#405235',floorStyle:'christmas',wallStyle:'christmas',items:[],door:'walnut'},
  halloween:{name:'万圣节魔法小屋',wall:'#663977',floor:'#806044',trim:'#28222e',floorStyle:'wood',wallStyle:'halloween',items:[],door:'walnut'},
  study:{name:'黑绿电竞书房',wall:'#f0e8dc',floor:'#c4b29a',trim:'#393e33',floorStyle:'wood',wallStyle:'solid',items:[],door:'oak'},
  kitchen:{name:'现代黑白厨房',wall:'#f0f0ef',floor:'#e3e4e5',trim:'#34363a',floorStyle:'marble',wallStyle:'tile',door:'oak',},
@@ -34,6 +36,7 @@ export function furnishShowroom(room,key,catalog,{compact=false}={}){
  if(room.items.length)throw Error('样板房需要空房间，原有家具不会被覆盖');
  Object.assign(room,{name:template.name,wall:template.wall,trim:template.trim,floor:template.floor,floorStyle:template.floorStyle,wallStyle:template.wallStyle});
  if(key==='halloween')return furnishHalloween(room,catalog);
+ if(key==='christmas')return furnishChristmas(room,catalog);
  if(key==='bedroom'&&!compact)return furnishReferenceBedroom(room,catalog);
  if(key==='study')return furnishGamingStudy(room,catalog,{compact});
  if(key==='living'&&!compact)return furnishReferenceLiving(room,catalog);
@@ -47,6 +50,7 @@ export function furnishShowroom(room,key,catalog,{compact=false}={}){
  if(!findResidentSpot(room,catalog))throw Error('样板房没有给小人留出空间');
  return room;
 }
+export const showroomEntrance=key=>({kind:'wall_high',door:{kind:SHOWROOMS[key].door,at:0,width:2.2}});
 export function addShowroom(home,key,catalog,options={}){
  if(!SHOWROOMS[key])throw Error('找不到这套样板房');
  // Work on a copy: failed placement/capacity never leaves a partial room.
@@ -56,6 +60,6 @@ export function addShowroom(home,key,catalog,options={}){
  const room=addRoom(next,direction[0]);furnishShowroom(room,key,catalog,options);
  room.defaultTemplate={kind:key,compact:options.compact===true};
  // Give each room a clear front entry, without altering furnished neighbors.
- if(!next.rooms.some(r=>r.id!==room.id&&r.level===room.level&&r.x===room.x&&r.z===room.z+1))setBoundary(next,room.id,'front',{kind:'wall_high',door:{kind:SHOWROOMS[key].door,at:0,width:2.2}},catalog);
+ if(!next.rooms.some(r=>r.id!==room.id&&r.level===room.level&&r.x===room.x&&r.z===room.z+1))setBoundary(next,room.id,'front',showroomEntrance(key),catalog);
  Object.assign(home,next);return room;
 }

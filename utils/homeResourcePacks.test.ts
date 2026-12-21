@@ -12,6 +12,21 @@ const address=(path:string)=>`https://local.invalid/${path}?v=ignored`;
 beforeEach(async()=>{await Promise.all(resourcePacks.map(p=>removeResourcePack(p.id)));});
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('optional home resource packs',()=>{
+ it('shares one Christmas download between the annex and wardrobe',()=>{
+  const pack=resourcePacks.find(p=>p.id==='christmas')!;
+  expect(pack.name).toBe('圣诞素材包');
+  const paths=pack.files.map(f=>f.path);
+  expect(paths.filter(p=>p.startsWith('room3d/christmas_')&&p.endsWith('.glb'))).toHaveLength(10);
+  expect(paths.filter(p=>p.startsWith('room3d/wardrobe/')&&p.endsWith('.glb'))).toHaveLength(33);
+  expect(paths.filter(p=>p.endsWith('.png'))).toHaveLength(43);
+  for(const path of paths.filter(p=>p.endsWith('.glb'))){
+   const bytes=readFileSync('public/'+path);
+   const model=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+   expect(model.asset,path).toEqual({version:'2.0'});
+  }
+  const otherPaths=new Set(resourcePacks.filter(p=>p!==pack).flatMap(p=>p.files.map(f=>f.path)));
+  expect(paths.some(p=>otherPaths.has(p))).toBe(false);
+ });
  it('publishes exact hashes, sizes and all GLB dependencies, including subpath-safe relative URLs',()=>{
   expect(createHomeResourceManifest()).toEqual(resourcePacks);
   for(const pack of resourcePacks){

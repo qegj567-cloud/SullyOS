@@ -14,10 +14,10 @@ try{
  await page.waitForFunction(()=>window.__homeEditor,undefined,{timeout:90000});
  assert.ok((await page.evaluate(()=>window.__homeEditor.inspect())).phoneBudget);
  const before=await state();
- await page.locator('.h3-home-map [data-action="activity-room"]').click();
+ await page.locator('.h3-home-map [data-action="activity-room"][data-value="halloween"]').click();
  await page.getByRole('dialog').waitFor();await page.getByRole('button',{name:'取消',exact:true}).click();
  assert.deepEqual(await state(),before);assert.equal(requests.length,0);
- await page.locator('.h3-home-map [data-action="activity-room"]').click();
+ await page.locator('.h3-home-map [data-action="activity-room"][data-value="halloween"]').click();
  await page.getByRole('button',{name:'确定',exact:true}).click();
  await page.waitForFunction(()=>window.__homeEditor.getState().rooms.length===7,undefined,{timeout:60000});
  let added=await state(),annex=added.rooms.at(-1);assert.deepEqual(added.rooms.slice(0,6),before.rooms);
