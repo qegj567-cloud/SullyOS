@@ -9,7 +9,7 @@ import { processImage } from '../utils/file';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
-import { safeResponseJson, extractJson } from '../utils/safeApi';
+import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
 import { injectMemoryPalace, ingestDiaryToPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
@@ -565,7 +565,9 @@ Structure:
 
             if (!response.ok) throw new Error('API Error');
             const data = await safeResponseJson(response);
-            let content = data.choices[0].message.content.trim();
+            let content = extractContent(data);
+            // 空正文不能存成空白日记页，重写时会盖掉原来那一页
+            if (!content) throw new Error('模型未返回日记正文');
             content = content.replace(/```json/g, '').replace(/```/g, '').trim();
             
             // Claude 常返回未转义特殊字符（引号 / 反斜杠 / 换行）的 JSON，裸 JSON.parse 会炸。
@@ -688,7 +690,7 @@ ${charPart}
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
             // 半句总结不存：归档之后补不回来
             if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
-            let s = (data.choices?.[0]?.message?.content || '').trim();
+            let s = extractContent(data);
             s = s.replace(/^["'「『]|["'」』]$/g, '').trim();
             if (!s) throw new Error('归档总结为空');
             return s;

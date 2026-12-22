@@ -1,6 +1,7 @@
 
 import { CharacterProfile, NovelBook, NovelSegment, UserProfile } from '../types';
 import { ContextBuilder } from './context';
+import { readAssistantMessage } from './assistantThinking';
 import { safeResponseJson } from './safeApi';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 
@@ -226,9 +227,8 @@ export const generateWriterPersonaDeep = async (
         
         if (response.ok) {
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const content = data.choices?.[0]?.message?.content;
-            if (typeof content !== 'string' || !content.trim()) throw new Error('分析未返回有效内容，请重试');
-            const rawPersona = content.trim();
+            const rawPersona = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!rawPersona) throw new Error('分析未返回有效内容，请重试');
             
             const formattedPersona = `
 ### ${char.name} 的创作人格档案（AI深度分析）

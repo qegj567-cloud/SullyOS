@@ -708,8 +708,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 __sullyMeta: { appId: 'chat', appName: '消息', charId: char?.id, charName: char?.name, purpose: '语音字幕翻译' },
             } as RequestInit);
             if (!res.ok) throw new Error(`translate http ${res.status}`);
-            const data = await res.json();
-            return data?.choices?.[0]?.message?.content?.trim() || '';
+            return extractContent(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }));
         };
         try { return await attempt(); }
         catch { try { return await attempt(); } catch { return ''; } }

@@ -455,7 +455,7 @@ function splitInlineThinking(text2) {
 }
 function readAssistantThinking(message, override) {
   const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+  return [override?.trim() || parts.reasoning.trim(), message?.inline_thinking, splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
 // utils/outputLimit.ts

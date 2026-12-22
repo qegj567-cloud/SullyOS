@@ -1631,8 +1631,8 @@ const GroupChat: React.FC = () => {
                 const own = actions.filter(action => action.charId === member.id);
                 if (own.length) noteGroupVoiceTurn('director', own.some(action => hasVoiceMarkup(action.content)));
             }
-            if (actions.length === 0 && String(rawContent).trim()) {
-                console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
+            if (actions.length === 0 && (rawContent.trim() || data.choices?.[0]?.message?.inline_thinking)) {
+                console.warn('[GroupChat] Director 输出格式无法解析', { length: rawContent.length });
                 // 被截断导致的解析失败直接说原因，「请重试」没用
                 roundToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
             }

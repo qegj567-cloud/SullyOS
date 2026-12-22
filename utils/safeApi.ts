@@ -346,7 +346,7 @@ class SseAssembler {
             console.log(`🔎 [SSE] 本条流的 delta 字段: ${[...this.deltaKeys].join(', ')}${this.content ? '' : ' (且正文为空!)'}`);
         }
         // 合成兼容结构
-        return {
+        return normalizeAssistantCompletion({
             id: this.firstChunk?.id || 'sse-assembled',
             object: 'chat.completion',
             created: this.firstChunk?.created || Math.floor(Date.now() / 1000),
@@ -366,7 +366,7 @@ class SseAssembler {
                 finish_reason: this.finishReason,
             }],
             usage: this.usage || this.firstChunk?.usage,
-        };
+        });
     }
 }
 

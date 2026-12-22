@@ -1,4 +1,5 @@
 import type { TtsProvider } from '../types';
+import { splitInlineThinking } from './assistantThinking';
 import { stripEmotionTags } from './minimaxTts';
 import { extractAvatarPerformanceTimeline, type AvatarPerformanceCue, type AvatarPerformanceDirection } from './avatarPerformance';
 
@@ -49,22 +50,15 @@ export const parseCallAssistantMessage = (message: any, keepThinking = false): P
   const directContent = readContent(message?.content).trim();
   // 少数中转把完整最终回复错误地塞进 reasoning_content。content 为空时仍要让电话有台词，
   // 但不能把同一段既当思维链又当台词重复展示。
-  const raw = directContent || nativeReasoning;
-  const nativeChain = directContent ? nativeReasoning : '';
-  const inlineChains: string[] = [];
-  const closedThinkRe = /<(think|thinking|thought)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
-  let cleaned = raw.replace(closedThinkRe, (_whole: string, _tag: string, body: string) => {
-    if (body.trim()) inlineChains.push(body.trim());
-    return '';
-  });
-  cleaned = cleaned.replace(/<(?:think|thinking|thought)\b[^>]*>([\s\S]*)$/i, (_whole: string, body: string) => {
-    if (body.trim()) inlineChains.push(body.trim());
-    return '';
-  });
-  cleaned = cleaned.replace(/<\/?(?:think|thinking|thought)\b[^>]*>/gi, '');
+  // 正文只写了 <think> 的不算这种情况，那些字已经标明是思考。
+  const hasContent = !!directContent || !!message?.inline_thinking;
+  const raw = hasContent ? directContent : nativeReasoning;
+  const nativeChain = hasContent ? nativeReasoning : '';
+  const inline = splitInlineThinking(raw);
+  const cleaned = inline.content.replace(/<\/?(?:think|thinking|thought)\b[^>]*>/gi, '');
 
   const { text, cues } = extractAvatarPerformanceTimeline(cleaned);
-  const uniqueChains = [...new Set([nativeChain, ...inlineChains].map(item => item.trim()).filter(Boolean))];
+  const uniqueChains = [...new Set([nativeChain, message?.inline_thinking || '', inline.reasoning].map(item => item.trim()).filter(Boolean))];
   return {
     text,
     ...(keepThinking && uniqueChains.length ? { thinkingChain: uniqueChains.join('\n\n') } : {}),

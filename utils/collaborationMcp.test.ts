@@ -25,6 +25,11 @@ it('executes real mapped tools, returns linked results, and only exposes the fin
  const history=body(1).messages,result=history.find((m:any)=>m.role==='tool');expect(result.name).toBe(name());expect(result.tool_call_id).toBeTruthy();expect(result.content).toContain('README 内容来自工具');
  expect(delta.mock.calls).toEqual([['读到了 README。']]);expect(request.mock.calls[0][5]).toBeUndefined();expect(status).toHaveBeenCalledWith(expect.stringContaining('github'));
 });
+it('never sends the local inline_thinking field back to the API',async()=>{
+ const first:any=native(name());first.choices[0].message.inline_thinking='先查资料';
+ request.mockResolvedValueOnce(first).mockResolvedValueOnce(answer('读完了。'));
+ await turn();expect(JSON.stringify(body(1))).not.toMatch(/inline_thinking|先查资料/);
+});
 it('supports text compatibility mode without probing native tools first',async()=>{
  mcp.setMcpUseNativeTools(false);request.mockResolvedValueOnce(answer(`${name()}({"path":"README.md"})`)).mockResolvedValueOnce(answer('读取成功。'));
  await turn();expect(body(0).tools).toBeUndefined();expect(JSON.stringify(body(0))).toContain('MCP 兼容模式');expect(tool).toHaveBeenCalledOnce();expect(JSON.stringify(body(1))).toContain('README 内容来自工具');

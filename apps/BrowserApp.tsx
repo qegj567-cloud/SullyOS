@@ -3,6 +3,7 @@ import { ApiSecretInput } from '../components/settings/ApiInput';
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
+import { readAssistantMessage } from '../utils/assistantThinking';
 import { safeResponseJson } from '../utils/safeApi';
 import { parseSnippetHtml } from '../utils/searchSnippet';
 import { packageHas } from '../utils/iosPackage';
@@ -328,7 +329,8 @@ Generate realistic results linking to hypothetical URLs.`;
             if (!response.ok) throw new Error('网络请求失败');
             
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const raw = data.choices[0].message.content;
+            const raw = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!raw) throw new Error('模型未返回网页内容');
             
             // Parse Title and Content
             const parts = raw.split('\n');

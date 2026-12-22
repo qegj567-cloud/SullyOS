@@ -1,3 +1,4 @@
+import { splitInlineThinking } from './assistantThinking';
 import {isOutputLimitReason,readFinishReason} from './outputLimit';
 import {normalizeFriendFeedAction} from './friendFeedReplyFormat';
 import {extractAssistantText, parseEmotionEvalOutput} from './emotionApply';
@@ -33,6 +34,6 @@ export function readDedicatedFriendFeedResponse(data:any) {
     const choice = data?.choices?.[0];
     if (isOutputLimitReason(readFinishReason(data))) throw Error('API 截断了本轮回复，请检查模型输出上限或减少本轮内容');
     const raw = extractAssistantText(choice?.message);
-    const answer = raw.replace(/<(think|thinking|thought)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<(?:think|thinking|thought)\b[^>]*>[\s\S]*$/i, '');
+    const answer = splitInlineThinking(raw).content;
     return parseDedicatedFriendFeedAction(answer);
 }

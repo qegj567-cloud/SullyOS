@@ -1,3 +1,4 @@
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveDialogueApi } from '../characterApi';
 import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
@@ -5,7 +6,7 @@ import { DB } from '../db';
 import { flushLocalDocuments } from '../localDocuments';
 import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
-import { safeFetchJson } from '../safeApi';
+import { safeFetchJson, extractContent } from '../safeApi';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { getSARModuleById, readSARGachaState, type SARModuleDefinition } from './sarGacha';
 import { getVRApi, logVRApiCall } from './vrApi';
@@ -119,7 +120,7 @@ const cleanText = (value: unknown, max: number) => typeof value === 'string'
     : '';
 
 const parseJsonCandidates = (raw: string) => {
-    const withoutThinking = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const withoutThinking = splitInlineThinking(raw || '').content.trim();
     const candidates = [withoutThinking];
     const fenced = withoutThinking.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
     if (fenced) candidates.push(fenced.trim());
@@ -150,7 +151,7 @@ export type SARSimulationReply = {
 export const parseSARSimulationReply = (raw: string): SARSimulationReply | null => {
     // 正文用独立标签承载，避免长剧情里的引号和换行破坏整份 JSON。
     // 必须收齐外层与角色层；不补齐截断内容，也不把内部事实当正文。
-    const scene = (raw || '').replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim()
+    const scene = splitInlineThinking(raw || '').content.trim()
         .replace(/^```(?:xml|html|json)?\s*([\s\S]*?)\s*```$/i, '$1').trim();
     if (!/^[\[{]/.test(scene) && /<\/?(?:SAR_SCENE|worldNarration|character|directorState)\b/i.test(scene)) {
         const envelope = scene.match(/<SAR_SCENE\s*>([\s\S]*?)<\/SAR_SCENE\s*>/i)?.[1];
@@ -189,7 +190,7 @@ export const parseSARSimulationReply = (raw: string): SARSimulationReply | null 
             if (parsed && typeof parsed === 'object') return null;
         } catch { /* 尝试下一个候选 JSON */ }
     }
-    const withoutThinking = cleanText((raw || '').replace(/<think>[\s\S]*?<\/think>/gi, ''), 12000);
+    const withoutThinking = cleanText(splitInlineThinking(raw || '').content, 12000);
     // Broken structured output must never expose internal director records as prose.
     if (/^[\[{]|^```/.test(withoutThinking) || /"(?:directorState|worldNarration|character)"\s*:/.test(withoutThinking)) return null;
     return withoutThinking ? { worldNarration: '', character: withoutThinking } : null;
@@ -892,7 +893,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
         throw error;
     }
 
-    const raw = data?.choices?.[0]?.message?.content || '';
+    const raw = extractContent(data);
     const profile = parseSARIdentityProfile(raw);
     if (!profile) throw new Error('模型没有返回完整的异格身份卡，请重试');
     const now = Date.now();
@@ -929,7 +930,7 @@ const extractSARAssistantRaw = (data: any) => {
         : Array.isArray(content)
             ? content.map(part => typeof part === 'string' ? part : (part?.text || '')).join('')
             : '';
-    return text.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim();
+    return splitInlineThinking(text).content.trim();
 };
 
 const generatingRuns = new Set<string>();

@@ -1,3 +1,4 @@
+import { splitInlineThinking } from '../assistantThinking';
 import type { CharacterProfile, SARCharacterCabinetNoteMeta, UserProfile } from '../../types';
 import { getSARModules, type SARModuleDefinition } from './sarGacha';
 
@@ -87,7 +88,7 @@ const clean = (value: unknown, max: number) => typeof value === 'string'
     : '';
 
 const jsonCandidates = (raw: string) => {
-    const withoutThinking = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const withoutThinking = splitInlineThinking(raw).content.trim();
     const candidates = [withoutThinking];
     const fenced = withoutThinking.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
     if (fenced) candidates.unshift(fenced.trim());
@@ -114,7 +115,7 @@ export function parseSARCharacterCabinetOutput(raw: string): SARCharacterCabinet
             };
         } catch { /* 尝试下一个候选 */ }
     }
-    const fallback = clean(raw.replace(/<think>[\s\S]*?<\/think>/gi, ''), 5000);
+    const fallback = clean(splitInlineThinking(raw).content, 5000);
     return fallback ? {
         title: '一次没有按格式归档的实验',
         activity: '在 SAR 活动空间留下了一篇临时芯片随笔。',
