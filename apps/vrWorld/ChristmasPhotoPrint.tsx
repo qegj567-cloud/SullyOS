@@ -24,7 +24,7 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
             if (!blob || !blob.type.startsWith('image/')) return setMissing(true);
             url = URL.createObjectURL(blob);
             setPrint({url, blob});
-        })().catch(() => { if (active) setMissing(true); });
+        })().catch(error => { console.warn('[圣诞合照] 原图读取失败', error); if (active) setMissing(true); });
         return () => { active = false; if (url) URL.revokeObjectURL(url); };
     }, [image]);
     const exportPrint = async () => {
@@ -37,7 +37,8 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
             });
             trackChristmasFeature(result === 'cancelled' ? 'photo-cancel' : 'photo-export');
             setStatus(result === 'downloaded' ? '已开始下载' : result === 'shared' ? '已交给系统分享' : '已取消分享');
-        } catch {
+        } catch (error) {
+            console.warn('[圣诞合照] 导出失败', error);
             trackChristmasFeature('photo-export-failed');
             setStatus('导出失败，请再试一次。');
         } finally { setBusy(false); }

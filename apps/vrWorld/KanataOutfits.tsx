@@ -27,7 +27,7 @@ export function HolidayChibi({ actorId, img, name, className, style }: ChibiProp
         if (!holiday || assigned) return;
         let mounted = true;
         const assign = holiday === 'christmas' ? assignChristmasCostume : assignHalloweenCostume;
-        void mutateFishingMarket(s => assign(s, actorId, 'initial')).catch(() => { if (mounted) setError(true); });
+        void mutateFishingMarket(s => assign(s, actorId, 'initial')).catch(error => { console.warn('[彼方节日] 装扮分配失败', error); if (mounted) setError(true); });
         return () => { mounted = false; };
     }, [holiday, assigned, actorId]);
     const id = costumes?.[actorId];
@@ -62,7 +62,8 @@ export function ChristmasActions({ actorId, name, children, compact, disabled }:
                 return next;
             });
             if (changed) trackChristmasFeature(mode);
-        } catch {
+        } catch (error) {
+            console.warn('[彼方节日] 装扮保存失败', error);
             setError(true);
             trackChristmasFeature('outfit-failed');
         } finally { lock.current = false; setBusy(false); }

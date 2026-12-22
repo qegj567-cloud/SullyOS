@@ -119,6 +119,58 @@ describe('local documents', () => {
         expect((await open()).view.getItem(album)).toBe('ok');
     });
 
+    it('reports the original error with redacted key names, and keeps the reason after a later write succeeds', async () => {
+        const store = new LocalDocuments(localStorage), opts = options();
+        await store.initialize(opts);
+        const view = createSpaceStorage(store.storage(), 'default');
+        const full = new DOMException('full', 'QuotaExceededError');
+        const method = IDBObjectStore.prototype.put;
+        vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, row: any) {
+            if (row.value === 'bad') throw full;
+            return method.call(this, row);
+        });
+        view.setItem('like520_cc_draft_char_小明', 'bad');
+        view.setItem(theme, 'bad');
+        const wait = store.flush();
+        // 失败批次还没结束时又来一笔能成功的写入，等待方仍要拿到第一笔的原因。
+        view.setItem('chat_draft_one', 'ok');
+        await expect(wait).rejects.toMatchObject({ cause: full });
+        expect(opts.failure.mock.calls).toEqual([[full, ['like520_cc_draft_…（3 字符）', 'os_theme（3 字符）']]]);
+        expect(view.getItem('chat_draft_one')).toBe('ok');
+    });
+
+    it('reconnects and retries once when the connection died without a close event', async () => {
+        const store = new LocalDocuments(localStorage), opts = options();
+        await store.initialize(opts);
+        const view = createSpaceStorage(store.storage(), 'default');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const lost = new DOMException('Connection to Indexed Database server lost', 'UnknownError');
+        const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => { throw lost; });
+        view.setItem(theme, 'kept');
+        await store.flush();
+        expect((await open()).view.getItem(theme)).toBe('kept');
+        expect(opts.failure).not.toHaveBeenCalled();
+        expect(warn.mock.calls.some(args => args.includes(lost))).toBe(true);
+        // 两次都失败时，两次的原因都要留下。
+        transaction.mockImplementationOnce(() => { throw lost; })
+            .mockImplementationOnce(() => { throw new DOMException('closing', 'InvalidStateError'); });
+        view.setItem(theme, 'lost');
+        await expect(store.flush()).rejects.toThrow();
+        expect(String(opts.failure.mock.calls[0][0])).toMatch(/InvalidStateError: closing.*UnknownError: Connection to Indexed Database server lost/);
+        expect(view.getItem(theme)).toBe('kept');
+    });
+
+    it('reports a database that never answers instead of waiting forever, then can open again', async () => {
+        vi.useFakeTimers();
+        try {
+            vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => ({}) as IDBOpenDBRequest);
+            const waiting = expect(open()).rejects.toThrow('连接超时');
+            await vi.advanceTimersByTimeAsync(20_000);
+            await waiting;
+        } finally { vi.useRealTimers(); }
+        await expect(open()).resolves.toBeTruthy();
+    });
+
     it('updates only changed keys across sessions and keeps writes made during commit', async () => {
         const a = await open(), b = await open();
         a.view.setItem(theme, 'draft');

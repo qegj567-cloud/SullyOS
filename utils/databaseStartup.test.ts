@@ -23,8 +23,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Several promise hops sit between the readiness checks and the gated work.
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+// Several promise hops and the local document store's own open/read sit between the readiness checks and the gated work.
+const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 
 /** The readiness promise handed to DatabaseGuard, wherever the guard sits in the startup tree. */
 function guardReadiness(): Promise<unknown> {

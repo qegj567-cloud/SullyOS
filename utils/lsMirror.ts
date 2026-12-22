@@ -205,7 +205,8 @@ export async function healLocalStorageMirror(): Promise<string[]> {
 export async function snapshotLocalStorageMirror(): Promise<void> {
     // 旧市场可能只剩镜像。迁移失败时绝不能用不含它的新快照盖掉最后一份。
     if (usesMarketDatabase(localStorage)) {
-        try { await initializeMarketStore(); } catch { return; }
+        try { await initializeMarketStore(); }
+        catch (error) { console.warn('[lsMirror] 活动室存档没有载入，本次不更新镜像', error); return; }
     }
     if (mirrorReadFailed) {
         await healLocalStorageMirror();
