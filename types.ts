@@ -4321,6 +4321,14 @@ export interface MedPlan {
     carryForward?: boolean;    // 默认关。未打卡顺延，下一次间隔按实际记录日计算
     startDate?: string;        // YYYY-MM-DD（course 必填；也作为 interval 锚点）
     endDate?: string;          // YYYY-MM-DD（course 专用，含当天）
+    /** 到点提醒，没有就是关。时间用上面的 time（docs/life-reminders.md）。 */
+    reminder?: LifeReminderChoice;
+}
+
+/** 提醒由谁来说：'app' 是应用通知，其余是角色编号。text 是应用通知的正文，空着用默认文案。 */
+export interface LifeReminderChoice {
+    sender: 'app' | string;
+    text?: string;
 }
 
 /** 生活记录全局设置（单例 id='main'） */
@@ -4347,6 +4355,8 @@ export interface LifeRecordSettings {
     waterDailyGoalMl?: number;
     /** 快捷杯型列表（ml，默认 [200, 350]） */
     waterCupPresetsMl?: number[];
+    /** 饮水提醒：start 到 end 之间每隔一段响一次，喝够当天目标就不再响。 */
+    waterReminder?: LifeReminderChoice & { enabled: boolean; start: string; end: string; intervalMinutes: number };
     /** 早睡目标入睡时间（HH:MM，如 "23:30"） */
     sleepTargetBedtime?: string;
     /** 生活记录视觉主题 */

@@ -81,6 +81,7 @@
 - 连发上限只有在用户开口说话后才清零。
 - 到点晚了 60 分钟以上（cron 暂停过、服务停摆过）的那一次不补发：一次性任务作废，重复任务快进到下一次，force 也一样。推迟后的唤醒时刻离原定时刻超过 60 分钟，同样按过期处理；离开后消息和见面离开提醒的推迟是改期，不受这条限制。细节见 [频率与额度](./amsg2-pacing-limits.md#到点闸的顺序onbeforefire)。
 - 离开后消息到点必发，计入连发上限，一次离开只找一次。见面离开提醒本身不受连发和每日上限限制，但这一轮角色可以继续排未来的消息，排出来的子任务不继承豁免，照常计入硬上限。各自的理由见对应文档。
+- 用药和饮水提醒是用户定好的钟点，不受频率上限限制，也不消耗额度、不占任务名额。见 [`life-reminders.md`](./life-reminders.md)。
 
 ### 推送
 
@@ -159,6 +160,7 @@
 | 频率与额度 | [`amsg2-pacing-limits.md`](./amsg2-pacing-limits.md) | 改角色能排什么、各项上限、给角色看的「用户给你定的规矩」前 |
 | 离开后消息 | [`away-message.md`](./away-message.md) | 改「用户多久没说话角色就来找」前 |
 | 见面挂起与离开提醒 | [`date-leave-reminder.md`](./date-leave-reminder.md) | 改见面挂起恢复、离开提醒或它的云端任务前 |
+| 用药和饮水提醒 | [`life-reminders.md`](./life-reminders.md) | 改药盒或饮水的到点提醒、它的云端记录和任务前 |
 | API 凭据引用 | [`../plans/amsg2-llm-credentials-contract.md`](../plans/amsg2-llm-credentials-contract.md) | 改凭据上云，或排查「换 Key 后主动消息 401 / 不来了」前 |
 | 云端数据管理与角色删除 | [`../plans/amsg2-cloud-data-management-contract.md`](../plans/amsg2-cloud-data-management-contract.md) | 改云端清单、按项清理、删角色、停用与恢复前 |
 | 数据救援 | [`amsg2-rescue.md`](./amsg2-rescue.md) | 改 `/rescue` 导出、救援留痕、强制警告或把救援文件导回 App 前 |

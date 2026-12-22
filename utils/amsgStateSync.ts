@@ -34,6 +34,7 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { stampStateUpdatedAt } from './amsgStateClock';
 import { hasActiveAiTask } from './amsg2Tasks';
+import { hasLifeReminderForChar } from './lifeReminderMarks';
 import { AmsgChatPresence, CHAT_PRESENCE_HEARTBEAT_MS } from './amsgChatPresence';
 import {
   buildCharChatCredRow,
@@ -191,7 +192,7 @@ export const markAmsgStateDirty = (
   reason: AmsgDirtyReason = 'refresh',
 ) => {
   const config = snapshot.char.activeMsg2Config;
-  if (!config?.enabled || !hasActiveAiTask(config)) {
+  if (!config?.enabled || !(hasActiveAiTask(config) || hasLifeReminderForChar(snapshot.char.id))) {
     if (reason === 'invalidate') void invalidateCharCloudState(snapshot.char.id);
     return;
   }

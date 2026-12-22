@@ -290,6 +290,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 |---|---|---|
 | 角色快照 | 完整系统提示词：角色设定、世界书、用户资料（名字、简介）、群聊背景、生活记录摘要（经期、用药、记账、运动，允许角色感知药盒时含打包时的下次计划日和已启用的顺延规则）、Notion 和飞书日记标题、记忆召回、最近对话转写、作息、歌单、角色与设备时区 | `utils/activeMsgClient.ts:1127-1416`，`utils/lifeRecords.ts` 的 `buildMedSummary` |
 | 即时对话 | 本轮发给模型的完整消息，图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传（大图切成 2 MiB 一段）、只传云端还没有的，消息里换成令牌（带图总量超过 16 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
+| 用药和饮水提醒 | 用户打开提醒后上传：药名、剂量、频率、起止日、最近的打卡日期、当天饮水量与目标、通知文案（不含计划备注）；选角色提醒时，这些内容会进入发给模型的指令 | `utils/lifeReminders.ts`，`utils/lifeReminderCore.ts` |
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |
 | 工具配置 | 天气城市和 Key、热搜 Key、Notion Key 和库 id、飞书 app_id 和 app_secret、小红书 Cookie 与账号信息、自配 MCP 的地址和 token 与自定义请求头、代理地址 | `utils/amsgToolPack.ts:133-177`，`utils/mcpClient.ts:176-207` |
@@ -311,6 +312,7 @@ D1 表与保留（建表在上游包 `chunk-NRKDZY72.mjs:5094-5356`，清理在�
 | 后台任务输入 `amsg:job`、`amsg:cloud-gen` | 跑完即删，3 天兜底 |
 | 诊断 `amsg:diagnostic` | 7 天 |
 | 推送附件 | 30 天 |
+| 用药和饮水提醒 `amsg:life-reminder` | 无过期时间；关掉提醒时清空内容 |
 | 角色快照、全局配置（含工具配置）、推送订阅、模型凭据、`cloud_data_owners`、`worker_diagnostics` | 无过期时间 |
 
 用户内容所在的列都是密文；明文列只有时间、状态、角色 id、打码后的错误摘要和诊断计数。

@@ -94,6 +94,10 @@ import {
   supportsClientStateDelete,
 } from './amsgClientStateDelete';
 import { isTaskRefreshCurrent, pruneTaskRefreshMarks, rememberTaskRefresh } from './amsgTaskRefreshMarks';
+import {
+  LIFE_REMINDER_NAMESPACE, LIFE_REMINDER_NOTICE_TITLE,
+  lifeReminderTarget, type LifeReminderType,
+} from './lifeReminderCore';
 import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClock';
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
@@ -136,6 +140,8 @@ import {
 import { filterMcpServersForChar } from './mcpFireCore';
 import {
   AMSG_BACKGROUND_JOB_SUBTYPE,
+  AMSG_LIFE_REMINDER_META,
+  LIFE_REMINDER_SUBTYPE,
   classifyTaskRow,
   AMSG_JOB_ID_KEY,
   AMSG_JOB_NAMESPACE,
@@ -3698,6 +3704,12 @@ export const ActiveMsgClient = {
       away?: { delayMinutes: number; quietHours?: { start: number; end: number; zone?: 'char' } | null };
       /** 见面离开提醒（见 docs/date-leave-reminder.md）：同样不占任务名额。 */
       dateLeave?: { delayMinutes: number };
+      /**
+       * 用药或饮水提醒（见 docs/life-reminders.md）：不占任务名额，不进角色的任务清单。
+       * uuid 由调用方按提醒内容定，重复建是幂等的；时间按用户的设备时区推进。
+       * 同一个提醒的第二个钟点起传 packReady，不再重复上传角色上下文。
+       */
+      lifeReminder?: { id: string; uuid: string; tzId: string; packReady: boolean };
     };
     /** 编辑/续期时传旧任务 uuid：先取消它再新建（不传 = 纯新建）。 */
     replaceTaskUuid?: string;
@@ -3713,8 +3725,10 @@ export const ActiveMsgClient = {
     assertWriteCurrent();
     // 任务体不带订阅，worker 到点读用户级那一份——所以建任务前先把它登记上去。
     const nativeToken = globalConfig.pushMode === 'third-party' ? '' : readNativePushToken();
-    if (nativeToken) await this.registerNativePushToken(nativeToken);
-    else await this.registerPushSubscription();
+    if (!task.lifeReminder?.packReady) {
+      if (nativeToken) await this.registerNativePushToken(nativeToken);
+      else await this.registerPushSubscription();
+    }
 
     // 数量封顶：待触发任务（不含被替换的那个）排满就拒绝，让角色/用户先清。名额用户可调，
     // 用户和角色共用（见 amsgLimits 的 maxActiveTasks）。
@@ -3722,12 +3736,13 @@ export const ActiveMsgClient = {
     const pendingOthers = getPendingTasks(config, Date.now())
       .filter((t) => t.taskUuid !== replaceTaskUuid);
     // 离开后消息是用户开的系统任务，不跟角色抢名额；名额满时它也不能建不出来。
-    if (!task.away && !task.dateLeave && pendingOthers.length >= maxActiveTasks) {
+    if (!task.away && !task.dateLeave && !task.lifeReminder && pendingOthers.length >= maxActiveTasks) {
       throw new Error(`该角色已安排 ${maxActiveTasks} 次主动消息，已达上限（可在「主动频率」中调整），请先取消或合并已有的消息。`);
     }
 
     // 角色的时间参照系：任务行、fire_pack、worker 渲染全用这一个，解析 send_at 也一样。
-    const tzId = resolveCharTimeZone(char) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // 用药和饮水提醒跟着用户的钟走，角色在哪个时区都不影响。
+    const tzId = task.lifeReminder?.tzId ?? resolveCharTimeZone(char) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     // 裸墙钟在这里被折成绝对时刻。调用方要把这一份存进任务记录（见返回值 firstSendAt），
     // 别存自己手上那个墙钟串——角色写的是它那边的钟、面板填的是设备的钟，两种串长得一样，
     // 落盘后谁也认不出该按哪个时区读，本地一律 new Date() 按设备解析就会差一个时差。
@@ -3735,7 +3750,7 @@ export const ActiveMsgClient = {
     // AI 模式的 prompt 只有一条来源：firePack 上传 client_state，worker 到点现场填槽。
     // 任务体里不再冻结一份渲染好的 prompt——读不到 fire_pack 就直接报错，没有第二条路，
     // 留着那份快照只是白占请求体（完整角色卡 + 世界书）。
-    const firePack = task.mode === 'fixed'
+    const firePack = task.mode === 'fixed' || task.lifeReminder?.packReady
       ? null
       : await buildFirePack(char, userProfile, groups, realtimeConfig, undefined, { forCloud: true });
     // 任务身份：客户端自造 clientTaskId——远端 uuid 要创建成功后才有，而 metadata
@@ -3747,8 +3762,9 @@ export const ActiveMsgClient = {
       contactName: char.name,
       // 本地 base64 头像过不了 worker 的校验，不合格干脆不带这个字段（见 toRemoteAvatarUrl）。
       ...(remoteAvatarUrl ? { avatarUrl: remoteAvatarUrl } : {}),
+      ...(task.lifeReminder ? { uuid: task.lifeReminder.uuid } : {}),
       messageType: task.mode,
-      messageSubtype: 'chat',
+      messageSubtype: task.lifeReminder ? LIFE_REMINDER_SUBTYPE : 'chat',
       firstSendTime,
       recurrenceType: task.recurrenceType,
       // 角色的时间参照系（与 fire_pack 同一份）。daily / weekly 由 worker 按这个时区的
@@ -3772,6 +3788,7 @@ export const ActiveMsgClient = {
         ...(task.selfScheduled ? { amsgSelfScheduled: true } : {}),
         ...(task.away ? { [AMSG_AWAY_MESSAGE_META]: true, [AMSG_AWAY_DELAY_META]: task.away.delayMinutes, ...(task.away.quietHours ? { [AMSG_AWAY_QUIET_META]: task.away.quietHours } : {}) } : {}),
         ...(task.dateLeave ? { [AMSG_DATE_LEAVE_META]: true, [AMSG_DATE_LEAVE_DELAY_META]: task.dateLeave.delayMinutes } : {}),
+        ...(task.lifeReminder ? { [AMSG_LIFE_REMINDER_META]: task.lifeReminder.id } : {}),
       },
     };
 
@@ -3884,7 +3901,9 @@ export const ActiveMsgClient = {
       response = await postSchedule();
     }
 
-    if (!response?.success) {
+    // 提醒的 uuid 由内容决定：撞车就是这一条早就排好了。
+    const alreadyScheduled = !!task.lifeReminder && response?.error?.code === 'TASK_UUID_CONFLICT';
+    if (!response?.success && !alreadyScheduled) {
       throw new Error(formatAmsgServerError(response, '主动消息 2.0 任务创建失败。'));
     }
 
@@ -3902,12 +3921,73 @@ export const ActiveMsgClient = {
     }
 
     return {
-      ...(response.data as { uuid: string; status: string; nextSendAt?: string }),
+      ...(alreadyScheduled
+        ? { uuid: task.lifeReminder!.uuid, status: 'pending' }
+        : response.data as { uuid: string; status: string; nextSendAt?: string }),
       clientTaskId,
       replacedCancelFailed,
       // 解析好的绝对时刻（UTC ISO）。任务记录存这一份，字段口径才只有一种。
       firstSendAt: firstSendTime,
     };
+  },
+
+  /** 写提醒的云端记录（见 docs/life-reminders.md）。关掉的提醒写空壳。 */
+  async putLifeReminderRecords(records: Array<{ id: string; value: string }>): Promise<void> {
+    if (records.length === 0) return;
+    const client = await initializeClient(await ensureWorkerReady());
+    const updatedAt = stampStateUpdatedAt();
+    await putClientStateOrThrow(client, records.map(({ id, value }) => ({
+      namespace: LIFE_REMINDER_NAMESPACE, key: id, value, updatedAt,
+    })), '上传提醒');
+  },
+
+  /**
+   * 排一条由应用发通知的提醒。uuid 由提醒内容决定，已经排过时按成功处理。
+   *
+   * 不用上游的 fixed 任务：它到点不经过 fire hook，没法判断今天该不该响、是不是已经打卡。
+   */
+  async scheduleAppReminderTask(params: { id: string; uuid: string; type: LifeReminderType; firstSendTime: string; tzId: string }): Promise<void> {
+    const config = await ensureWorkerReady();
+    const client = await initializeClient(config);
+    const payload = {
+      uuid: params.uuid,
+      contactName: LIFE_REMINDER_NOTICE_TITLE,
+      messageType: 'auto',
+      messageSubtype: LIFE_REMINDER_SUBTYPE,
+      firstSendTime: params.firstSendTime,
+      recurrenceType: 'daily',
+      tzId: params.tzId,
+      metadata: {
+        charId: lifeReminderTarget(params.type),
+        source: 'active_msg_2',
+        amsgExpirePolicy: 'force',
+        [AMSG_LIFE_REMINDER_META]: params.id,
+      },
+      messages: [{ role: 'user', content: AMSG2_PLACEHOLDER_PROMPT }],
+      // 上游要求 auto 任务带齐模型三件套。这条在 onBeforeFire 就结束、从不调模型，
+      // 所以填占位值，不把用户的真实凭据放上去。
+      apiUrl: 'https://life-reminder.invalid', apiKey: 'unused', primaryModel: 'unused',
+    };
+    const response = (await sendEnvelope(client, async (gzip) => fetchWithAuthRaw('schedule-message', config, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
+      body: JSON.stringify(await encryptPayload(client, payload, { gzip })),
+    }, '创建提醒'))).body;
+    if (!response?.success && response?.error?.code !== 'TASK_UUID_CONFLICT') {
+      throw new Error(formatAmsgServerError(response, '提醒创建失败。'));
+    }
+  },
+
+  /** 这台 Worker 认不认识提醒任务；问不到是 unknown，不当成不支持。 */
+  async probeLifeReminderSupport(): Promise<BackgroundJobProbeOutcome> {
+    try {
+      const { status, body } = await readWorkerEndpoint('config-check', await ensureWorkerReady(), '提醒能力探测', { share: true });
+      if (status !== 200 || body?.success !== true) return 'unknown';
+      return body?.data?.lifeReminder === true ? 'supported' : 'unsupported';
+    } catch (error) {
+      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 提醒能力探测没发出去`, error);
+      return 'unknown';
+    }
   },
 
   /**
@@ -5152,7 +5232,7 @@ export const ActiveMsgClient = {
             failed += 1;
             continue;
           }
-        } else if (rowClass !== 'scheduled') continue;
+        } else if (rowClass !== 'scheduled' && remote.messageSubtype !== LIFE_REMINDER_SUBTYPE) continue;
         tasksByUuid.set(remote.uuid, { taskUuid: remote.uuid, mode: remote.messageType } as ActiveMsg2TaskRecord);
       }
       const tasks = [...tasksByUuid.values()];

@@ -56,6 +56,7 @@ import { getLastRealUserMessageAt } from '../utils/amsg2ExpireGuard';
 import { getLastAwayAnchorAt } from '../utils/awayMessageCore';
 import { syncCloudAwayTask } from '../utils/awayMessage';
 import { disarmDateLeaveReminder } from '../utils/dateLeaveReminder';
+import { hasLifeReminderForChar } from '../utils/lifeReminderMarks';
 import { getPendingTasks, hasActiveAiTask, isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { buildAmsg2NoticesText, buildAmsg2TaskContextText, collectAmsg2TaskContext, insertAmsg2TaskContextBlock } from '../utils/amsg2TaskContext';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -1490,7 +1491,7 @@ export const useChatAI = ({
             // 别在用户正聊时又弹主动消息。即时对话路径在上方已 return，天然不重复开 lease。
             // 只对已排程 AI 任务的角色开租约：其余角色没有 worker 消费，开了纯浪费还刷 warn。
             const amsg2Cfg = char.activeMsg2Config;
-            if (amsg2ScheduleEnabled && amsg2Cfg?.enabled && hasActiveAiTask(amsg2Cfg)) {
+            if (amsg2ScheduleEnabled && amsg2Cfg?.enabled && (hasActiveAiTask(amsg2Cfg) || hasLifeReminderForChar(char.id))) {
                 startAmsgChatPresence(char.id, getLastRealUserMessageAt(contextMsgs));
             }
 

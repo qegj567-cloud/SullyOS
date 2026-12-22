@@ -864,6 +864,8 @@ export interface AmsgSelfLogEntry {
    * 但不算「主动连发」——带这个标记的条目不会让 unansweredSends 加一。
    */
   reply?: boolean;
+  /** 用户设的用药或饮水提醒：同样列进自述块，不算「主动连发」（docs/life-reminders.md）。 */
+  reminder?: boolean;
 }
 
 export interface AmsgSelfLog {
@@ -1002,7 +1004,7 @@ export const appendSelfLogEntry = (log: AmsgSelfLog, entry: AmsgSelfLogEntry): A
   return {
     ...log,
     entries: [...kept, { ...entry, text }].slice(-SELF_LOG_MAX_ENTRIES),
-    unansweredSends: log.unansweredSends + (entry.reply || alreadyLogged ? 0 : 1),
+    unansweredSends: log.unansweredSends + (entry.reply || entry.reminder || alreadyLogged ? 0 : 1),
   };
 };
 

@@ -155,6 +155,9 @@ import { CHAT_GEN_EVENTS, setChatViewSnapshot, isEmbeddedChatVisible } from '../
 import { findAppLock, readAppLocks, readAppLockSettings, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
 import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
+import { LIFE_REMINDER_INPUTS_CHANGED, syncLifeReminders } from '../utils/lifeReminders';
+import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
 import { applyLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED, type LinkedArchiveDeletionDetail } from '../utils/memoryPalace/linkedArchiveDeletion';
 import {
@@ -2637,6 +2640,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const openHandler = async (e: Event) => {
           const { charId } = (e as CustomEvent).detail as { charId?: string };
           if (!charId || openingNotification) return;
+          const reminder = parseLifeReminderTarget(charId);
+          if (reminder) {
+              appShortcutLaunch.request({ appId: AppID.LifeRecord, entryId: reminder });
+              setActiveApp(AppID.LifeRecord);
+              return;
+          }
           openingNotification = true;
           try {
               const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
@@ -3322,6 +3331,39 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return () => { cancelled = true; };
   // 只在本次数据初始化完成时执行；后续新数据走已修复的统一双写入口。
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDataLoaded]);
+
+  // 用药和饮水提醒：打开页面、切回前台、计划或打卡变了，都把云端对齐一次；没变化时不发请求。
+  useEffect(() => {
+      if (!isDataLoaded) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const run = async (byUser: boolean) => {
+          const profile = userProfileRef.current;
+          if (!profile || document.visibilityState !== 'visible') return;
+          try {
+              await syncLifeReminders({
+                  characters: charactersRef.current, apiConfig: apiConfigRef.current, userProfile: profile,
+                  groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current,
+              });
+          } catch (error) {
+              console.warn('[LifeReminder] 提醒没有同步到云端，下次打开或切回前台时重试', error);
+              // 打卡没传上去顶多多响一次；提醒本身没排上，用户不知道就会一直等它响。
+              if (byUser && (error as { reminderMissing?: boolean })?.reminderMissing) {
+                  addToast('提醒设置未能同步至云端，暂不会按时提醒。请检查主动消息 2.0 的连接后重试', 'error');
+              }
+          }
+      };
+      // 新建计划、连续打卡会接连派发，合成一趟；间隔要短，记完就切走时也来得及发出去。
+      const onInputs = () => { clearTimeout(timer); timer = setTimeout(() => void run(true), 300); };
+      const onVisible = () => void run(false);
+      onVisible();
+      window.addEventListener(LIFE_REMINDER_INPUTS_CHANGED, onInputs);
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+          clearTimeout(timer);
+          window.removeEventListener(LIFE_REMINDER_INPUTS_CHANGED, onInputs);
+          document.removeEventListener('visibilitychange', onVisible);
+      };
   }, [isDataLoaded]);
 
   // 离开后消息（本地那条路）：打开页面和切回前台时，给超过等待时长没说话的角色补上

@@ -2000,6 +2000,7 @@ push endpoint）留在 toast 和 console 里，一个字都不进上报。
 **档案与生活记录**
 
 - 记录生活条目（`module`：`diet` / `exercise` / `water` / `sleep` / `period` / `med` / `expense` / `custom`）
+- 设置生活提醒（`type`：`med` / `water`；`sender`：`off` / `app` / `character`），打开、换发送方、关掉提醒各计一次，用来看两种提醒有没有人用、选应用通知还是角色。改时间和文案不计，不带药名、钟点、文案和角色
 - 保存跟练动作单（`mode`：`with_thumb` / `text_only`）
 - 完成原地跟练
 - 导入手环健康截图

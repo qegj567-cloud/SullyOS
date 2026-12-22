@@ -43,6 +43,7 @@ import WorkoutRoutineStudio from './WorkoutRoutineStudio';
 import RoutineIntervalPlayer from './RoutineIntervalPlayer';
 import { HydrationPanel, SleepPanel } from './HydrationSleepSection';
 import BandScreenshotImportSheet from './BandScreenshotImportSheet';
+import LifeReminderField from './LifeReminderField';
 import { AddCustomTabModal, CustomTrackerSheet } from './CustomTrackersPanel';
 import {
     BotanicalSprig,
@@ -1988,6 +1989,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             {p.carryForward === true && next && next > recordDate &&
                                                 <span className="ml-auto tabular-nums">下次 {fmtMD(next)}</span>}
                                         </label>
+                                        {p.enabled && <LifeReminderField type="med" idTail={`med:${p.id}`} label={`${p.name} ${p.time} 用药提醒`}
+                                            value={p.reminder} onChange={reminder => updateMedPlan({ ...p, reminder })} />}
                                     </div>
                                 ))}
 
