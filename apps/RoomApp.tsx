@@ -536,7 +536,10 @@ const RoomApp: React.FC = () => {
             }
             setAllCustomAssets(migrated);
         };
-        void loadAssets().catch(() => addToast('房间自定义素材读取失败，已保留原数据', 'error'));
+        void loadAssets().catch(error => {
+            console.warn('[Room] 自定义素材读取失败', error);
+            addToast('房间自定义素材读取失败，已保留原数据', 'error');
+        });
     }, []);
 
     // Helper: Get Virtual "Day" (Reset at 6 AM)

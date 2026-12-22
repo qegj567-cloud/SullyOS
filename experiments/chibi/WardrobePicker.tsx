@@ -25,7 +25,7 @@ export function WardrobePicker({parts,hair,onChange,onBegin,onEnd,layeringReport
    for(const pack of wardrobePacks(wardrobe)){
     if(!await confirmResourcePack(pack,signal)||signal?.aborted)return false;
    }
-  }catch{if(!signal?.aborted)setPackError('资源包暂时无法打开，请再点一次重试。');return false;}
+  }catch(error){if(!signal?.aborted){console.warn('[衣橱] 资源包打开失败',error);setPackError('资源包暂时无法打开，请再点一次重试。');}return false;}
   apply();return true;
  };
  const [slot,setSlot]=useState<WardrobeSlot | 'sets' | 'mine' | 'halloween' | 'christmas'>('sets'),items=cleanApprovedWardrobe(hair.wardrobe??approvedPresets.original.items);

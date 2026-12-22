@@ -100,3 +100,11 @@ it('彼方的新配置或已主动清空的记录优先，旧值不强行覆盖�
     expect(localStorage.getItem(oldApi)).toBe(JSON.stringify(config));
     expect(localStorage.getItem(oldLog)).toBe(JSON.stringify(log));
 });
+
+it('写入抛错时交出原始原因，旧值留着下次再迁', async () => {
+    localStorage.setItem(bank, assets);
+    const full = new DOMException('full', 'QuotaExceededError');
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => { throw full; });
+    await expect(migrateLegacyAssetDocuments()).rejects.toBe(full);
+    expect(localStorage.getItem(bank)).toBe(assets);
+});

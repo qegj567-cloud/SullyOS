@@ -172,7 +172,8 @@ const NovelApp: React.FC = () => {
                 addToast('设定已更新', 'success');
             }
             resetTempState();
-        } catch {
+        } catch (error) {
+            console.warn('[Novel] 书稿保存失败', error);
             if (revision === formRevision.current) {
                 setSaving(false);
                 addToast('书稿保存失败，请重试', 'error');
@@ -215,7 +216,8 @@ const NovelApp: React.FC = () => {
                 setCoverInputUrl('');
                 setTempCoverImage(base64);
                 trackEvent('上传书稿封面图');
-            } catch {
+            } catch (error) {
+                console.warn('[Novel] 封面图处理失败', error);
                 if (revision === formRevision.current) addToast('图片处理失败', 'error');
             } finally {
                 if (revision === formRevision.current) setProcessingCover(false);
