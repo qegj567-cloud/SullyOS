@@ -359,6 +359,7 @@
 - **作用域**：每条选择器都要以 `.sully-widget` 或 `.sully-widget-<部件>` 开头（`LAUNCHER_WIDGET_CSS_SCOPE_REGEX`），`@media` 里面和逗号后面的选择器同样检查。不能出现 `<script>`、`<style>`、`<html>`、`<iframe>` 字样，最长 1 MB。保存前还会做一次浏览器渲染检查。
 - **可用选择器**：`LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS`，种类和尺寸从内置种类表生成。编辑器里的「可用选择器」和制作提示词都用这份。组件格子 `.sully-widget` 带 `data-widget-kind` 和 `data-widget-size`；信息组件的卡片 `.sully-widget-card` 另带 `data-widget-look`（`paper` 纸感、`acnh` 动森、`glass` 毛玻璃、`reduced` 减弱模糊），跟着桌面外观变。时钟、日程、音乐、月历、照片这些组件没有部件类名，只能用 `.sully-widget[data-widget-kind="…"]` 加后代选择器定位。
 - **覆盖内联样式要加 `!important`**：内置组件的底色、边框大多写在内联样式里。
+- **选择元素**：编辑器上的「选择元素」可以在桌面上点选组件和部件，见 [`beauty-element-picker.md`](./beauty-element-picker.md)。系统样式的作用域也包含 `.sully-widget*`，两处写了同一项时按 `!important` 和选择器权重决定，见 [`system-style.md`](./system-style.md)。
 - **改不到模板组件**：模板的内容在隔离 iframe 里，只有外框 `.sully-widget-template` 能定位。模板的样式写在模板自己的 css 字段里。
 - **不联网**：不能用 `@import`、`image-set()`、`expression()`，不能出现 `javascript:`；`url()` 里只能放 `data:` 地址或 `#id` 片段，外链图片和字体都会被拒。检查在解开 CSS 转义、去掉注释之后做，和模板的 css 共用 `findUnsafeCss`。理由：样式插在主页面上，属性选择器配外链背景图能把元素属性里的文字逐字探测出去，而桌面组件的可访问名称这类属性可能带用户内容，所以这里不放行任何外链。这道闸只加在组件样式自己的校验里，共用的 `utils/scopedCss.ts` 不动：聊天、日程的自定义 CSS 也在用它，收紧会让用户已经写好的样式失效。
 - **不支持嵌套规则和 `&` 选择器**：按 CSS Nesting 规范，`.sully-widget{ :has(&){…} }` 等于 `:has(.sully-widget)`，能选中 html、body，作用域检查只看最外层的选择器管不住。每条规则单独写；`@media`、`@supports`、`@container`、`@layer` 里放普通规则仍然可以，`@keyframes` 里的关键帧块不受影响。

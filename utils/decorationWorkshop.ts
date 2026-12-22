@@ -8,6 +8,8 @@ import {MAX_DECORATION_CSS_LENGTH,type DecorationPreset} from './chatDecoration'
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import {validateScopedCss} from './scopedCss';
 import {BUBBLE_CSS_SCOPE,BUBBLE_CSS_HINT,BUBBLE_CSS_GUIDE,BUBBLE_HOOKS,VOICE_HOOKS} from './bubbleCss';
+import {LAUNCHER_WIDGET_CSS_SCOPE_REGEX} from './launcherWidgetCss';
+import {SYSTEM_SCOPE_REGEX} from './systemBeautyNames';
 import {WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT} from './chatWhitebox';
 
 export const DECORATION_WORKSHOPS=[['whitebox','白框'],['bubbles','气泡'],['avatar','头像框'],['background','聊天背景'],['psyche','心象'],['profile','角色名片'],['sound','提示音'],['collaboration','协同工作'],['date','见面界面'],['story','剧情界面'],['schedule','日程表'],['journal','交换日记']] as const;
@@ -53,8 +55,13 @@ const scopes={
  background:[/^\.sully-chat-(?:root|messages)\b/,'.sully-chat-root / .sully-chat-messages'],
  psyche:[/^\.sully-psyche[\w-]*\b/,'.sully-psyche*'],
 } as const;
+/** 能用「选择元素」、但不是装扮作品类别的编辑器。 */
+const appScopes={system:['系统',SYSTEM_SCOPE_REGEX],widgets:['组件',LAUNCHER_WIDGET_CSS_SCOPE_REGEX]} as const;
 /** 「选择元素」用同一份作用域判断能不能选，见 docs/beauty-element-picker.md。 */
-export const workshopScope=(category:keyof typeof scopes)=>({name:DECORATION_WORKSHOPS.find(([id])=>id===category)![1],test:(selector:string)=>scopes[category][0].test(selector)});
+export const workshopScope=(category:keyof typeof scopes|keyof typeof appScopes)=>{
+ const [name,scope]:readonly [string,Pick<RegExp,'test'>]=category==='system'||category==='widgets'?appScopes[category]:[DECORATION_WORKSHOPS.find(([id])=>id===category)![1],scopes[category][0]];
+ return {name,test:(selector:string)=>scope.test(selector)};
+};
 export function checkWorkshopCss(category:DecorationWorkshop,css:string){
  if(category==='collaboration'){const check=validateCollaborationCss(css);if(!check.isValid)throw Error(check.errors.slice(0,3).join('；'));return css;}
  if(category==='sound')return;

@@ -36,6 +36,7 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
+import { markSystemStylePending } from '../utils/systemStyleState';
 import { resetLayoutsForLegacyOrder, resolveDockApps, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
@@ -4416,6 +4417,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       if (typeof sanitizedPresetTheme.customFont === 'string' && sanitizedPresetTheme.customFont.startsWith('data:')) await DB.saveAsset('custom_font_data', sanitizedPresetTheme.customFont);
       else await DB.deleteAsset('custom_font_data');
+      // 预设带来的系统样式同样要在界面上确认过才算数，写坏了可以退回
+      markSystemStylePending(theme.systemCustomCss, sanitizedPresetTheme.systemCustomCss);
       // Apply theme
       setTheme(sanitizedPresetTheme);
       // 写 LS 前必须剥 data URI / blob: objectURL，否则 base64 壁纸撑爆 quota、blob: 重启即失效

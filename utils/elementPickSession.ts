@@ -5,11 +5,13 @@ import type {AppID} from '../types';
 import type {DecorationWorkshop} from './decorationWorkshop';
 import {trackElementPick,trackElementPickFailure} from './beautyAnalytics';
 
-export type PickEditor=Exclude<DecorationWorkshop,'sound'>;
+export type PickEditor=Exclude<DecorationWorkshop,'sound'>|'system'|'widgets';
 export interface PickOrigin {
   appId:AppID;
   characterId?:string;
   groupId?:string;
+  /** 同一个 App 里不止一处能出发时用来分辨是哪一处；各处在 usePickReopen 里认自己的。 */
+  place?:'widgets'|'schedule';
   /** 收起编辑器，露出可以选的界面。 */
   close:()=>void;
   onError:(message:string)=>void;
@@ -27,7 +29,7 @@ interface PickSession {
   selector?:string;
 }
 
-/** 能回得来的宿主才提供；没有提供的地方（见面、协同工作里的装扮页）不出现「选择元素」。 */
+/** 能回得来的宿主才提供；没有提供的地方（见面、协同工作、外观应用里的装扮页）不出现「选择元素」。 */
 export const ElementPickOrigin=createContext<PickOrigin|null>(null);
 
 // shortcut: 草稿只存在进程内存，刷新即丢；需要跨刷新时改为落盘
@@ -66,7 +68,7 @@ export const noteUnnamedPick=()=>{if(session)session.unnamed=true;};
 export const endElementPick=()=>setSession(null);
 
 const cameFrom=(origin:PickOrigin|null)=>!!session&&!!origin
-  &&session.origin.appId===origin.appId&&session.origin.characterId===origin.characterId&&session.origin.groupId===origin.groupId;
+  &&session.origin.appId===origin.appId&&session.origin.characterId===origin.characterId&&session.origin.groupId===origin.groupId&&session.origin.place===origin.place;
 const returningTo=(origin:PickOrigin|null)=>session?.phase==='returning'&&cameFrom(origin);
 
 /** 编辑器链路上每个有自己状态的组件各登记一份草稿；从拾取返回时的首次渲染拿到它，其余情况是 undefined。 */
@@ -89,9 +91,9 @@ export function usePickDraft<T>(key:string,capture:()=>T):T|undefined{
  * 宿主 App 用：选完回来且 ready 时重新打开编辑器。ready 不成立（角色还没切过去、聊天还锁着）会等到成立。
  * 返回值要拼进编辑器的 key：选的过程中用户可能自己又打开了装扮页，不换 key 就不会重新挂载、草稿也取不回来。
  */
-export function usePickReopen(appId:AppID,ready:(origin:PickOrigin)=>boolean,reopen:(origin:PickOrigin)=>void){
+export function usePickReopen(appId:AppID,ready:(origin:PickOrigin)=>boolean,reopen:(origin:PickOrigin)=>void,place?:PickOrigin['place']){
   const current=useElementPickSession();
-  const due=current?.phase==='returning'&&current.origin.appId===appId&&ready(current.origin)?current:null;
+  const due=current?.phase==='returning'&&current.origin.appId===appId&&current.origin.place===place&&ready(current.origin)?current:null;
   const latest=useRef(reopen);
   useLayoutEffect(()=>{latest.current=reopen;});
   const [round,setRound]=useState(0);

@@ -188,7 +188,9 @@ export function collectAppearance(
         // 桌面组件库（docs/launcher-widgets.md）：只数个数、报有没有，实例 id、模板名字和内容、CSS、角色 id、图片一概不碰
         桌面加的组件: bucketFewCount(addedWidgetCount(theme.launcherWidgetInstances)),
         桌面自制模板: bucketFewCount(Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0),
-        桌面组件样式: typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用',
+        // 系统样式只加固定后缀：这一组属性数已到上限，不另开一格
+        桌面组件样式: (typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用')
+            + (typeof theme.systemCustomCss === 'string' && theme.systemCustomCss.trim() ? '·系统样式' : ''),
         移除过默认组件: removedDefaultWidget(theme) ? '是' : '否',
         // ── 聊天外观 ──
         气泡主题: presetOrCustom(activeChar?.bubbleStyle, Object.keys(PRESET_THEMES)),

@@ -59,6 +59,7 @@ import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
 import { LauncherOverlayContext, isEventFromPortal } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import { createDragGhost, prefersReducedMotion, rectOffset, type DragGhost } from '../components/launcher/dragGhost';
 import { launcherCellMetrics } from '../utils/launcherWidgetGallery';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
@@ -280,7 +281,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
   // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
   // 组件页（board）上没有 App 图标，但能放 App 自带的组件，所以也读这份列表
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
+  const { apps: installedCustomApps, loaded: customAppsLoaded } = useInstalledCustomApps(!staticPreview);
   const openableCustomApps = useMemo(() => installedCustomApps.filter(canOpenCustomApp), [installedCustomApps]);
   const customApps = useMemo(() => openableCustomApps
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
@@ -832,6 +833,9 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       setGalleryOpen(true);
       trackEvent('打开桌面组件库');
   };
+  // 「选择元素」从组件样式出发，选完回来重新进整理模式并打开组件库。要等自定义 App 的列表读出来：
+  // 工作布局按当时看得见的条目取，早了的话它们不在里面，这次整理一保存位置就丢了
+  const pickRound = usePickReopen(AppID.Launcher, () => !staticPreview && customAppsLoaded, openGallery, 'widgets');
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       // 已经有一根手指在拖时忽略别的手指：覆盖掉 layoutPointer 会让前一个幽灵元素留在 body 上、原条目一直点不动
       if (layoutPointer.current?.active) return;
@@ -1444,7 +1448,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {/* 组件库和设置面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
       {(layoutEditing || settingsOpen) && (
           <div data-launcher-control>
-              {layoutEditing && <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />}
+              {layoutEditing && (
+                  <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Launcher, place: 'widgets', close: finishLayoutEditing, onError: message => addToast(message, 'error') }}>
+                      <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
+                  </ElementPickOrigin.Provider>
+              )}
               {settingsOpen && (
                   <WidgetInstanceSheet
                       name={settingsDef.name}

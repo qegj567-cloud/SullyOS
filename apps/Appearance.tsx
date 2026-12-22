@@ -34,6 +34,9 @@ import { hasBeautyReceiveRequest,hasBeautyLibraryRequest } from '../utils/beauty
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
+import { CARD_CLASS, ROW_CLASS, ROW_TITLE_CLASS } from '../components/os/fieldStyles';
+import { CaretRight } from '@phosphor-icons/react';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import OverflowRow from '../components/os/OverflowRow';
 import { FIELD_CLASS, FIELD_LABEL_CLASS } from '../components/os/fieldStyles';
 import { getReducedBlurPreference, setReducedBlurPreference, useReducedBlur } from '../utils/blurPolicy';
@@ -515,10 +518,17 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
     );
 };
 
+// 带着 postcss，点进来才加载
+const SystemStyleEditor = React.lazy(() => import('../components/appearance/SystemStyleEditor'));
+
 const Appearance: React.FC = () => {
   const { theme, updateTheme, closeApp, openApp, setCustomIcon, customIcons, addToast, appearancePresets, saveAppearancePreset, applyAppearancePreset, deleteAppearancePreset, renameAppearancePreset, exportAppearancePreset, importAppearancePreset, characters, activeCharacterId, updateCharacter } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
-  const [activeTab, setActiveTab] = useState<'theme' | 'icons' | 'presets' | 'sharing'>(() => (hasBeautyReceiveRequest()||hasBeautyLibraryRequest()) ? 'sharing' : 'theme');
+  const [activeTab, setActiveTab] = useState<'theme' | 'icons' | 'presets' | 'sharing' | 'system-style'>(() => (hasBeautyReceiveRequest()||hasBeautyLibraryRequest()) ? 'sharing' : 'theme');
+  // 外观装扮和系统样式是自带顶栏的整页，不显示这里的标题和标签行
+  const fullPage = activeTab === 'sharing' || activeTab === 'system-style';
+  // 「选择元素」从系统样式出发，选完回来重新打开那一页
+  const pickRound = usePickReopen(ShortcutAppID.Appearance, () => true, () => setActiveTab('system-style'));
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
   // 开关关着、减弱样式却已生效 = 浏览器或系统设置自动关掉了模糊，这时开关不改变画面。
   const reducedBlurAuto = useReducedBlur() && !reducedBlurOn;
@@ -922,7 +932,7 @@ const Appearance: React.FC = () => {
 
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col font-light">
-      {activeTab !== 'sharing' && <><div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+      {!fullPage && <><div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="flex items-center px-4 py-3">
           <div className="flex items-center gap-2 w-full">
               <button disabled={shareBusy} onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -946,9 +956,16 @@ const Appearance: React.FC = () => {
           <button onClick={() => { setActiveTab('presets'); trackEvent('切换外观定制标签页', { tab: 'presets' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'presets' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>外观预设</button>
       </fieldset></>}
 
-      <div className={activeTab === 'sharing' ? 'flex-1 overflow-y-auto min-h-0 no-scrollbar' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
+      <div className={fullPage ? 'flex-1 overflow-y-auto min-h-0 no-scrollbar' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
         {activeTab === 'theme' ? (
             <>
+                <section className={CARD_CLASS}>
+                    <button type="button" onClick={() => setActiveTab('system-style')} className={ROW_CLASS}>
+                        <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>系统样式</span></span>
+                        {!!theme.systemCustomCss?.trim() && <span className="shrink-0 text-xs text-slate-500">已启用</span>}
+                        <CaretRight size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
+                    </button>
+                </section>
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                     <h2 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">时光契约与桌面日历</h2>
                     <p className="text-xs text-slate-500 mb-4">统一应用到纪念日、待办事项和桌面日历。</p>
@@ -1845,6 +1862,10 @@ const Appearance: React.FC = () => {
 
         ) : activeTab === 'sharing' ? (
             <BeautyShareChannel presets={appearancePresets} onExport={exportAppearancePreset} onImport={importAppearancePreset} onBusyChange={setShareBusy} onBack={() => setActiveTab('theme')}/>
+        ) : activeTab === 'system-style' ? (
+            <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: ShortcutAppID.Appearance, close: closeApp, onError: message => addToast(message, 'error') }}>
+                <React.Suspense fallback={null}><SystemStyleEditor onBack={() => setActiveTab('theme')} /></React.Suspense>
+            </ElementPickOrigin.Provider>
         ) : null}
       </div>
       {confirmDialog}

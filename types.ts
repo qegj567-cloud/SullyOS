@@ -254,6 +254,8 @@ export interface OSTheme {
   launcherCustomWidgets?: LauncherCustomWidget[];
   /** 默认桌面组件的自定义 CSS，选择器限定在 .sully-widget 作用域内，见 utils/launcherWidgetCss.ts。 */
   launcherWidgetCss?: string;
+  /** 系统样式：桌面、底栏、状态栏、锁屏等系统界面的自定义 CSS，见 docs/system-style.md。 */
+  systemCustomCss?: string;
   /** 自定义透明图标是否保留原始轮廓并移除系统圆角底框。默认 false。 */
   preserveCustomIconOutlines?: boolean;
   /** 默认皮肤桌面「正在播放」音乐卡片改用浅色系样式（新安装默认 true）。 */

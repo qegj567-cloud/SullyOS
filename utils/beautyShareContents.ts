@@ -39,6 +39,7 @@ export function beautyShareContents(value: unknown):BeautyShareContent[] {
     const photos=photoConfigs({...pack.theme,homeWidgetPage:sanitizeHomeWidgetPage(pack.theme?.homeWidgetPage)}).length;
     if(templates.length)result.push({key:'templates',label:`自制组件模板（${templates.length} 个）：`+templates.map(item=>item.name||item.id).join('、')});
     if(typeof pack.theme?.launcherWidgetCss==='string'&&pack.theme.launcherWidgetCss.trim())result.push({key:'widgetCss',label:'组件样式'});
+    if(typeof pack.theme?.systemCustomCss==='string'&&pack.theme.systemCustomCss.trim())result.push({key:'systemCss',label:'系统样式'});
     if(photos)result.push({key:'photos',label:`照片组件里的照片（${photos} 张）`,optIn:true});
   }
   const css=parts.css||'';
@@ -83,6 +84,7 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
     // 不带模板时，用这些模板的组件连同它们的位置一起去掉，不留下画不出来的格子
     if(selection.templates===false){for(const item of templatesOf(pack.theme))Object.assign(pack.theme,removeCustomWidgetPatch(pack.theme,item.id));delete pack.theme.launcherCustomWidgets;}
     if(selection.widgetCss===false)delete pack.theme.launcherWidgetCss;
+    if(selection.systemCss===false)delete pack.theme.systemCustomCss;
     if(selection.desktop===false)for(const field of desktopFields)delete pack.theme[field];
     if(selection.layout===false){delete pack.chatLayout;for(const key of Object.keys(pack.theme))if(isLayout(key))delete pack.theme[key];}
     for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&selection[key]===false)delete pack.theme[field];
@@ -130,6 +132,7 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   if(off('bubbles'))keep('chatDefaultBubbleStyle');
   if(off('layout'))for(const key of Object.keys(local||{}))if(isLayout(key))keep(key);
   if(off('widgetCss'))keep('launcherWidgetCss');
+  if(off('systemCss'))keep('systemCustomCss');
   if(off('desktop'))for(const field of desktopFields)keep(field);
   else if(theme.launcherLayouts)theme.launcherLayouts=carryCustomAppEntries(theme.launcherLayouts,local?.launcherLayouts);
   // 旧预设不含特殊皮肤的快捷入口和组件页，沿用本机设置。

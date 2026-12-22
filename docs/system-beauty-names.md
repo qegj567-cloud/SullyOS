@@ -2,7 +2,7 @@
 
 桌面、底栏、状态栏、悬浮球、迷你播放器、锁屏、确认弹窗和群聊列表里的元素带稳定类名，供自定义 CSS 和「选择元素」定位。清单、中文说明和作用域在 `utils/systemBeautyNames.ts`，测试在 `utils/systemBeautyNames.test.ts`。
 
-聊天里的名称见 [`chat-decoration.md`](./chat-decoration.md)，组件样式见 [`launcher-widgets.md`](./launcher-widgets.md)，选择元素见 [`beauty-element-picker.md`](./beauty-element-picker.md)。
+用这些名称编写的「系统样式」见 [`system-style.md`](./system-style.md)，聊天里的名称见 [`chat-decoration.md`](./chat-decoration.md)，组件样式见 [`launcher-widgets.md`](./launcher-widgets.md)，选择元素见 [`beauty-element-picker.md`](./beauty-element-picker.md)。
 
 ## 规则
 
@@ -18,7 +18,7 @@
 |---|---|
 | `SYSTEM_SELECTOR_GROUPS` | 分组清单，每条是单个类名。桌面组件的 `.sully-widget*` 取自 `utils/launcherWidgetCss.ts` |
 | `describeSystemClass(className)` | 查中文说明，带不带点都可以，没登记的返回 `undefined` |
-| `SYSTEM_SCOPE_REGEX`、`SYSTEM_SCOPE_HINT` | 给 `validateScopedCss` 用。选择器必须以清单里的完整类名开头，后面可以接属性、伪类和后代 |
+| `SYSTEM_SCOPE_REGEX`、`SYSTEM_SCOPE_HINT` | 选择器必须以清单里的完整类名开头，后面可以接属性、伪类和后代；接反斜杠或非 ASCII 字符不算。它只管开头，校验系统样式用 `utils/systemCustomCss.ts` 的 `compileSystemCss` |
 
 作用域按完整名字匹配，不按前缀。`sully-statusbar-hidden` 和 `sully-statusbar-compact` 是挂在 `<html>` 上的状态类，按前缀放行的话，以它们开头的选择器会选中整个页面。`.sully-phone-shell` 和 `.sully-shell-content` 包着所有应用，出于同样的原因不登记。
 
@@ -170,6 +170,6 @@
 
 ## 选择元素
 
-以下名称平时设了 `pointer-events:none`，接入「选择元素」时需要加进 `TAP_THROUGH_NAMES` 才能点到：`sully-statusbar`（时间一侧除外）、`sully-launcher-dots`、`sully-launcher-dot`、`sully-launcher-sticker`、`sully-app-icon-image`、`sully-app-icon-badge`、`sully-mini-player-state`。`sully-launcher-glow` 铺满整个桌面，不适合放行。
+以下名称平时设了 `pointer-events:none`，已加进 `TAP_THROUGH_NAMES`，从系统样式出发选择时放行：`sully-statusbar`（时间一侧除外）、`sully-statusbar-model-badge`、`sully-launcher-dots`、`sully-launcher-dot`、`sully-launcher-sticker`、`sully-app-icon-image`、`sully-app-icon-badge`、`sully-mini-player-state`、`sully-mini-player-cover`。`sully-launcher-glow` 铺满整个桌面，不放行，只能手写。
 
 状态栏右侧的子元素从 `.sully-statusbar` 继承 `pointer-events:none`。锁屏是 `PhoneShell` 里单独的一套渲染，拾取器的挂点不在其中，锁屏里的名称只能手写。

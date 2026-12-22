@@ -3,6 +3,8 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { SYSTEM_SCOPE_HINT, SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
 import { PROFILE_SCOPE, PROFILE_SELECTORS, describeProfileClass } from './chatProfileAppearance';
+import { JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTORS, describeJournalClass } from './journalAppearance';
+import { SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CUSTOM_CSS_SELECTORS, describeScheduleClass } from './scheduleAppearance';
 import { WHITEBOX_SCOPE_REGEX, WHITEBOX_SELECTOR_GROUPS, describeChatClass } from './chatWhitebox';
 import { validateScopedCss } from './scopedCss';
 
@@ -10,6 +12,9 @@ const namesIn = (selectors: readonly string[]) => [...new Set(selectors.flatMap(
 const listed = namesIn(SYSTEM_SELECTOR_GROUPS.flatMap(group => [...group.selectors]));
 const chatNames = namesIn(WHITEBOX_SELECTOR_GROUPS.flatMap(group => [...group.selectors]));
 const profileNames = namesIn(PROFILE_SELECTORS);
+// 聊天里的日程修改回执归在聊天清单；is-inactive 是双页上的状态类，不单独使用
+const scheduleNames = namesIn(SCHEDULE_CUSTOM_CSS_SELECTORS).filter(name => !name.startsWith('sully-schedule-change'));
+const journalNames = namesIn(JOURNAL_CUSTOM_CSS_SELECTORS).filter(name => name !== 'is-inactive');
 
 /** 去掉注释后的源码；className 里的名字前面不会是点、连字符或单词字符。 */
 const sources = ['components', 'apps'].flatMap(dir => (readdirSync(dir, { recursive: true }) as string[])
@@ -53,7 +58,8 @@ describe('系统界面的稳定类名', () => {
     });
 
     it('说明互不相同，与聊天和角色名片的说明也不重复', () => {
-        const labels = [...listed.map(describeSystemClass), ...chatNames.map(describeChatClass), ...profileNames.map(describeProfileClass)];
+        const labels = [...listed.map(describeSystemClass), ...chatNames.map(describeChatClass), ...profileNames.map(describeProfileClass),
+            ...scheduleNames.map(describeScheduleClass), ...journalNames.map(describeJournalClass)];
         expect(labels.filter((label, index) => labels.indexOf(label) !== index)).toEqual([]);
     });
 
@@ -81,5 +87,21 @@ describe('角色名片的稳定类名', () => {
             expect(describeProfileClass(name), `${name} 缺中文说明`).toMatch(/[\u4e00-\u9fff]/);
             expect(`.${name}`).toMatch(PROFILE_SCOPE);
         }
+    });
+});
+
+describe('日程卡与交换日记的稳定类名', () => {
+    it('清单里的名字都有中文说明并能通过各自的作用域，说明里没有清单外的名字', () => {
+        for (const [names, describeClass, scope] of [[scheduleNames, describeScheduleClass, SCHEDULE_CSS_SCOPE_REGEX], [journalNames, describeJournalClass, JOURNAL_CSS_SCOPE_REGEX]] as const) for (const name of names) {
+            expect(describeClass(name), `${name} 缺中文说明`).toMatch(/[\u4e00-\u9fff]/);
+            expect(`.${name}`).toMatch(scope);
+        }
+        expect(describeJournalClass('rounded-2xl')).toBeUndefined();
+    });
+    it('源码里用到的名字都已登记', () => {
+        const ignored = ['sully-schedule-play', // 剧场按钮自带样式用的内部名字
+            'sully-journal-theme', 'sully-journal-appearance-editor', 'sully-journal-preview-rescue', 'sully-journal-saved-style-rescue']; // 主题类名的拼接前缀和三处救援界面的 id
+        const used = usedWith('sully-schedule|sully-journal').filter(name => !name.startsWith('sully-schedule-change'));
+        expect(used.filter(name => !scheduleNames.includes(name) && !journalNames.includes(name) && !ignored.includes(name))).toEqual([]);
     });
 });

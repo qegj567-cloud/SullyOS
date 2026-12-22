@@ -28,6 +28,8 @@ import { runCssRenderabilityCheck, validateScopedCss } from '../../utils/scopedC
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
 import { JournalThemeThumbnail } from './JournalThemeArtwork';
+import { ElementPickOrigin, usePickDraft, usePickReopen } from '../../utils/elementPickSession';
+import CssCodeEditor from '../chat/CssCodeEditor';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
 import OverflowRow from '../os/OverflowRow';
 
@@ -104,96 +106,24 @@ interface JournalAppearanceButtonProps {
     onCancelPreview: () => void;
 }
 
-const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
-    tone = 'light',
-    compact = false,
-    previewAppearance,
-    isPreviewing = false,
-    onStartPreview,
-    onCancelPreview,
-}) => {
+/** 样式面板。打开时才挂载，草稿以打开那一刻正在显示的样式为准。 */
+const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previewAppearance' | 'onStartPreview' | 'onCancelPreview'> & {
+    onClose: () => void;
+    onReset: () => Promise<void>;
+}> = ({ previewAppearance, onStartPreview, onCancelPreview, onClose, onReset }) => {
     const { theme, updateTheme, addToast,openApp } = useOS();
-    const [open, setOpen] = useState(false);
     const [copied, setCopied] = useState(false);
-    const appearanceButtonRef = useRef<HTMLButtonElement>(null);
-    const [savedStyleBlocksButton, setSavedStyleBlocksButton] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
+    const picked = usePickDraft('journal-appearance', (): JournalAppearance => draft);
     const [draft, setDraft] = useState<JournalAppearance>(() =>
-        normalizeAppearance(theme.journalAppearance)
+        picked ?? normalizeAppearance(previewAppearance || theme.journalAppearance)
     );
-    const hasSavedCustomCss = Boolean(theme.journalAppearance?.customCss?.trim());
 
     useEffect(() => {
-        if (open) setDraft(normalizeAppearance(previewAppearance || theme.journalAppearance));
-    }, [open, previewAppearance, theme.journalAppearance]);
-
-    useEffect(() => {
-        if (!open) return;
         const previous = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         return () => { document.body.style.overflow = previous; };
-    }, [open]);
-
-    // A saved skin can leave the button visible while an invisible overlay,
-    // zero-sized ancestor or pointer-events rule steals every tap. Test the
-    // actual hit target and expose a body-level reset only when the normal
-    // entrance is genuinely unreachable. The capture listener also catches a
-    // user's first failed tap if the skin changes after the initial check.
-    useEffect(() => {
-        if (!hasSavedCustomCss || isPreviewing) {
-            setSavedStyleBlocksButton(false);
-            return;
-        }
-
-        const detectBlockedButton = () => {
-            const button = appearanceButtonRef.current;
-            if (!button) return;
-            const rect = button.getBoundingClientRect();
-            const hasUsableRect = rect.width >= 24
-                && rect.height >= 24
-                && rect.right > 0
-                && rect.bottom > 0
-                && rect.left < window.innerWidth
-                && rect.top < window.innerHeight;
-            if (!hasUsableRect) {
-                setSavedStyleBlocksButton(true);
-                return;
-            }
-            const hit = document.elementFromPoint(
-                Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2)),
-                Math.min(window.innerHeight - 1, Math.max(0, rect.top + rect.height / 2)),
-            );
-            setSavedStyleBlocksButton(!hit || (hit !== button && !button.contains(hit)));
-        };
-
-        const handleCapturedPointer = (event: PointerEvent) => {
-            const button = appearanceButtonRef.current;
-            if (!button) return;
-            const rect = button.getBoundingClientRect();
-            const aimedAtButton = event.clientX >= rect.left
-                && event.clientX <= rect.right
-                && event.clientY >= rect.top
-                && event.clientY <= rect.bottom;
-            if (aimedAtButton && event.target instanceof Node && !button.contains(event.target)) {
-                setSavedStyleBlocksButton(true);
-            }
-        };
-
-        let secondFrame = 0;
-        const frame = window.requestAnimationFrame(() => {
-            secondFrame = window.requestAnimationFrame(detectBlockedButton);
-        });
-        const timer = window.setTimeout(detectBlockedButton, 400);
-        document.addEventListener('pointerdown', handleCapturedPointer, true);
-        window.addEventListener('resize', detectBlockedButton);
-        return () => {
-            window.cancelAnimationFrame(frame);
-            window.cancelAnimationFrame(secondFrame);
-            window.clearTimeout(timer);
-            document.removeEventListener('pointerdown', handleCapturedPointer, true);
-            window.removeEventListener('resize', detectBlockedButton);
-        };
-    }, [hasSavedCustomCss, isPreviewing]);
+    }, []);
 
     const validation = useMemo(
         () => validateScopedCss(
@@ -213,7 +143,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
         await updateTheme({ journalAppearance: { ...draft } });
         onCancelPreview();
         addToast('交换日记样式已保存', 'success');
-        setOpen(false);
+        onClose();
     };
 
     const startPreview = () => {
@@ -224,19 +154,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
         }
         onStartPreview({ ...draft });
         addToast('已进入日记本预览，可自由翻页；顶部救援条可随时撤销', 'info');
-        setOpen(false);
-    };
-
-    const reset = async () => {
-        await updateTheme({ journalAppearance: undefined });
-        onCancelPreview();
-        setDraft(normalizeAppearance());
-        addToast('已还原交换日记原版样式', 'success');
-        setOpen(false);
-    };
-
-    const closePanel = () => {
-        setOpen(false);
+        onClose();
     };
 
     const copyPrompt = async () => {
@@ -313,7 +231,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
         }
     };
 
-    const panel = open ? createPortal(
+    return createPortal(
         <>
         <style>{`
 #sully-journal-appearance-editor{
@@ -325,7 +243,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
             id="sully-journal-appearance-editor"
             className="fixed inset-0 z-[1950] flex items-end justify-center bg-black/45 backdrop-blur-sm"
             onMouseDown={event => {
-                if (event.target === event.currentTarget) closePanel();
+                if (event.target === event.currentTarget) onClose();
             }}
         >
             <div
@@ -336,10 +254,10 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-stone-200/80 bg-[#fbfaf8]/95 px-5 py-4 backdrop-blur">
                     <div>
                         <div className="text-[10px] font-bold uppercase tracking-[.22em] text-amber-600/70">Exchange diary skin</div>
-                        <h2 className="mt-0.5 text-base font-black">交换日记美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{setOpen(false);requestBeautyLibrary('journal');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
+                        <h2 className="mt-0.5 text-base font-black">交换日记美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{onClose();requestBeautyLibrary('journal');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
                     </div>
                     <button
-                        onClick={closePanel}
+                        onClick={onClose}
                         className="grid h-9 w-9 place-items-center rounded-full bg-stone-100 text-stone-500 active:scale-90"
                         aria-label="关闭交换日记样式设置"
                     >
@@ -431,9 +349,12 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                             </button>
                         </OverflowRow>
 
-                        <textarea
+                        <CssCodeEditor
+                            pick={{ editor: 'journal', field: 'journal-css' }}
+                            title="交换日记 CSS"
+                            validationErrors={validation.isValid ? undefined : validation.errors.slice(0, 1)}
                             value={draft.customCss || ''}
-                            onChange={event => setDraft(current => ({ ...current, customCss: event.target.value }))}
+                            onChange={customCss => setDraft(current => ({ ...current, customCss }))}
                             rows={12}
                             spellCheck={false}
                             className="w-full resize-y rounded-2xl border border-stone-200 bg-[#171513] p-4 font-mono text-[11px] leading-5 text-amber-100 outline-none focus:border-amber-500"
@@ -485,9 +406,104 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 </div>
             </div>
         </div>
+        {confirmReset && (
+            <BeautyConfirmDialog
+                title="恢复交换日记原版样式？"
+                confirm="恢复默认"
+                danger
+                onClose={() => setConfirmReset(false)}
+                onConfirm={onReset}
+            >
+                <p>将恢复为默认主题并清除自定义 CSS，当前未保存的样式修改也会丢弃。</p>
+            </BeautyConfirmDialog>
+        )}
         </>,
         document.body,
-    ) : null;
+    );
+};
+
+const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
+    tone = 'light',
+    compact = false,
+    previewAppearance,
+    isPreviewing = false,
+    onStartPreview,
+    onCancelPreview,
+}) => {
+    const { theme, updateTheme, addToast } = useOS();
+    const [open, setOpen] = useState(false);
+    const appearanceButtonRef = useRef<HTMLButtonElement>(null);
+    const [savedStyleBlocksButton, setSavedStyleBlocksButton] = useState(false);
+    const pickRound = usePickReopen(AppID.Journal, () => true, () => setOpen(true));
+    const hasSavedCustomCss = Boolean(theme.journalAppearance?.customCss?.trim());
+
+    // A saved skin can leave the button visible while an invisible overlay,
+    // zero-sized ancestor or pointer-events rule steals every tap. Test the
+    // actual hit target and expose a body-level reset only when the normal
+    // entrance is genuinely unreachable. The capture listener also catches a
+    // user's first failed tap if the skin changes after the initial check.
+    useEffect(() => {
+        if (!hasSavedCustomCss || isPreviewing) {
+            setSavedStyleBlocksButton(false);
+            return;
+        }
+
+        const detectBlockedButton = () => {
+            const button = appearanceButtonRef.current;
+            if (!button) return;
+            const rect = button.getBoundingClientRect();
+            const hasUsableRect = rect.width >= 24
+                && rect.height >= 24
+                && rect.right > 0
+                && rect.bottom > 0
+                && rect.left < window.innerWidth
+                && rect.top < window.innerHeight;
+            if (!hasUsableRect) {
+                setSavedStyleBlocksButton(true);
+                return;
+            }
+            const hit = document.elementFromPoint(
+                Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2)),
+                Math.min(window.innerHeight - 1, Math.max(0, rect.top + rect.height / 2)),
+            );
+            setSavedStyleBlocksButton(!hit || (hit !== button && !button.contains(hit)));
+        };
+
+        const handleCapturedPointer = (event: PointerEvent) => {
+            const button = appearanceButtonRef.current;
+            if (!button) return;
+            const rect = button.getBoundingClientRect();
+            const aimedAtButton = event.clientX >= rect.left
+                && event.clientX <= rect.right
+                && event.clientY >= rect.top
+                && event.clientY <= rect.bottom;
+            if (aimedAtButton && event.target instanceof Node && !button.contains(event.target)) {
+                setSavedStyleBlocksButton(true);
+            }
+        };
+
+        let secondFrame = 0;
+        const frame = window.requestAnimationFrame(() => {
+            secondFrame = window.requestAnimationFrame(detectBlockedButton);
+        });
+        const timer = window.setTimeout(detectBlockedButton, 400);
+        document.addEventListener('pointerdown', handleCapturedPointer, true);
+        window.addEventListener('resize', detectBlockedButton);
+        return () => {
+            window.cancelAnimationFrame(frame);
+            window.cancelAnimationFrame(secondFrame);
+            window.clearTimeout(timer);
+            document.removeEventListener('pointerdown', handleCapturedPointer, true);
+            window.removeEventListener('resize', detectBlockedButton);
+        };
+    }, [hasSavedCustomCss, isPreviewing]);
+
+    const reset = async () => {
+        await updateTheme({ journalAppearance: undefined });
+        onCancelPreview();
+        addToast('已还原交换日记原版样式', 'success');
+        setOpen(false);
+    };
 
     const previewRescue = isPreviewing && !open ? createPortal(
         <>
@@ -525,10 +541,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                     <button
                         type="button"
                         className="preview-edit"
-                        onClick={() => {
-                            setDraft(normalizeAppearance(previewAppearance || theme.journalAppearance));
-                            setOpen(true);
-                        }}
+                        onClick={() => setOpen(true)}
                     >
                         返回编辑
                     </button>
@@ -582,10 +595,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
             <button
                 ref={appearanceButtonRef}
                 type="button"
-                onClick={() => {
-                    setDraft(normalizeAppearance(previewAppearance || theme.journalAppearance));
-                    setOpen(true);
-                }}
+                onClick={() => setOpen(true)}
                 className={`sully-journal-appearance-button grid place-items-center rounded-full border transition-all active:scale-90 ${
                     compact ? 'h-8 w-8' : 'h-9 w-9'
                 } ${
@@ -598,20 +608,14 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
             >
                 <GearSix size={compact ? 15 : 17} weight="bold" />
             </button>
-            {panel}
+            {open && (
+                <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Journal, close: () => setOpen(false), onError: message => addToast(message, 'error') }}>
+                    <JournalAppearancePanel previewAppearance={previewAppearance} onStartPreview={onStartPreview} onCancelPreview={onCancelPreview}
+                        onClose={() => setOpen(false)} onReset={reset} />
+                </ElementPickOrigin.Provider>
+            )}
             {previewRescue}
             {savedStyleRescue}
-            {confirmReset && (
-                <BeautyConfirmDialog
-                    title="恢复交换日记原版样式？"
-                    confirm="恢复默认"
-                    danger
-                    onClose={() => setConfirmReset(false)}
-                    onConfirm={reset}
-                >
-                    <p>将恢复为默认主题并清除自定义 CSS，当前未保存的样式修改也会丢弃。</p>
-                </BeautyConfirmDialog>
-            )}
         </>
     );
 };

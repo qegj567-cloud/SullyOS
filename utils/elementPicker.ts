@@ -1,8 +1,16 @@
 // 「选择元素」的纯逻辑：从点到的 DOM 元素算出稳定名字、上下层、候选选择器和提示。不依赖 React，不改 DOM。
 // 用法、规则和取舍见 docs/beauty-element-picker.md。
+import {HIDDEN_APP_NAMES,INSTALLED_APPS} from '../constants';
 import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
-import {describeChatClass} from './chatWhitebox';
+import {describeProfileClass} from './chatProfileAppearance';
+import {CHAT_ACTIONS,describeChatClass} from './chatWhitebox';
 import {compactCssImages} from './cssImagePlaceholders';
+import {getInstalledCustomAppsSnapshot} from './customApps/installed';
+import {describeJournalClass} from './journalAppearance';
+import {CUSTOM_APP_ENTRY_PREFIX} from './launcherLayout';
+import {BUILTIN_WIDGET_KINDS} from './launcherWidgetKinds';
+import {describeScheduleClass} from './scheduleAppearance';
+import {describeSystemClass} from './systemBeautyNames';
 
 export interface PickCandidate {selector:string;label:string}
 /** 作用域检查沿用各编辑器自己的那一份，见 decorationWorkshop.ts 的 workshopScope。 */
@@ -44,6 +52,14 @@ const CHAT_NAMES:PickNameSource={
     :/^sully-chat-card(?:-|$)/.test(name)?1:2,
   narrow(element,name,label){
     const candidates:PickCandidate[]=[];
+    const button=/^sully-chat-(?:action(?:-icon|-label)?|badge-dot)$/.test(name)?element.closest('[data-chat-action]'):null;
+    const action=button?.getAttribute('data-chat-action')||'';
+    if(button&&Object.prototype.hasOwnProperty.call(CHAT_ACTIONS,action)){
+      const only=`仅「${CHAT_ACTIONS[action as keyof typeof CHAT_ACTIONS]}」按钮`;
+      candidates.push(button===element?{selector:`.${name}[data-chat-action="${action}"]`,label:only}
+        :{selector:`.sully-chat-root [data-chat-action="${action}"] .${name}`,label:`${only}的${label.replace(/^加号功能/,'')}`});
+      return {candidates};
+    }
     if(/^sully-(?:chat-card|html)(?:-|$)/.test(name)){
       const card=element.closest('[data-card-kind]');
       const kind=card?.getAttribute('data-card-kind')||'',variant=card?.getAttribute('data-card-variant')||'';
@@ -69,15 +85,58 @@ const CHAT_NAMES:PickNameSource={
     return {candidates};
   },
 };
-export const PICK_NAME_SOURCES:PickNameSource[]=[CHAT_NAMES];
+const appNameOf=(id:string)=>INSTALLED_APPS.find(app=>app.id===id)?.name??HIDDEN_APP_NAMES[id as keyof typeof HIDDEN_APP_NAMES]
+  ??(id.startsWith(CUSTOM_APP_ENTRY_PREFIX)?getInstalledCustomAppsSnapshot().apps.find(app=>app.id===id.slice(CUSTOM_APP_ENTRY_PREFIX.length))?.name:undefined)??id;
+/** 桌面组件的名字同时在系统清单里；单独成一项，好按组件种类收窄。 */
+const WIDGET_NAMES:PickNameSource={
+  describe:name=>/^sully-widget(?:-|$)/.test(name)?describeSystemClass(name):undefined,
+  rank:()=>3,// 组件外框同时带系统清单里的 launcher-widget-face，用组件自己的名字
+  narrow(element,name,label){
+    const widget=element.closest('.sully-widget'),kind=widget?.getAttribute('data-widget-kind')||'';
+    if(!widget||!Object.prototype.hasOwnProperty.call(BUILTIN_WIDGET_KINDS,kind))return {candidates:[]};
+    const only=`仅「${BUILTIN_WIDGET_KINDS[kind].name}」组件`,selector=`.sully-widget[data-widget-kind="${kind}"]`;
+    return {candidates:[widget===element?{selector,label:only}:{selector:`${selector} .${name}`,label:`${only}的${label.replace(/^组件/,'')}`}]};
+  },
+};
+const SYSTEM_NAMES:PickNameSource={
+  describe:name=>WIDGET_NAMES.describe(name)?undefined:describeSystemClass(name),
+  rank:name=>/^launcher-(?:editing|edit-item|drop-slot|dock-drop)$/.test(name)?0:2,
+  narrow(element,name,label){
+    const item=/^(?:sully-app-icon(?:-|$)|sully-dock-item$|launcher-cell-app$)/.test(name)?element.closest('[data-launcher-item]'):null,id=item?.getAttribute('data-launcher-item')||'';
+    // 组件条目（自带 App 名字的自定义 App 组件）不按应用收窄
+    if(!item||!/^[\w:.-]+$/.test(id)||id.startsWith('widget:'))return {candidates:[]};
+    const attribute=`[data-launcher-item="${id}"]`;
+    return {candidates:[{selector:item===element?`.${name}${attribute}`:`.launcher-desktop ${attribute} .${name}`,label:`仅「${appNameOf(id)}」的${label.replace(/^应用/,'')}`}]};
+  },
+};
+/** 只有清单和说明的来源。states 是和主名字写在同一元素上的状态类：不单独当名字，作为更窄的一条给出。 */
+const listNames=(describe:PickNameSource['describe'],states:RegExp):PickNameSource=>({
+  describe,rank:name=>states.test(name)?0:2,
+  narrow:(element,name)=>({candidates:[...element.classList].filter(other=>other!==name&&states.test(other)).flatMap(other=>{
+    const label=describe(other);
+    return label?[{selector:`.${other}`,label:`仅${label}`}]:[];
+  })}),
+});
+// 聊天里的日程修改回执归聊天清单，按消息收窄的写法在那边
+const SCHEDULE_NAMES=listNames(name=>/^sully-schedule-change/.test(name)?undefined:describeScheduleClass(name),/^sully-schedule-(?:card|widget|item-current)$/);
+const JOURNAL_NAMES=listNames(describeJournalClass,/^sully-journal-(?:select|calendar|write|designed|theme-(?!art)[a-z]+|tab-active|paper-(?:user|char)|spread-(?:user|char)|theme-art-[a-z]+)$/);
+const PROFILE_NAMES=listNames(describeProfileClass,/^chat-profile-(?:current)$/);
+export const PICK_NAME_SOURCES:PickNameSource[]=[CHAT_NAMES,PROFILE_NAMES,SCHEDULE_NAMES,JOURNAL_NAMES,WIDGET_NAMES,SYSTEM_NAMES];
 
-function nameOf(element:Element){
+const candidatesOf=(source:PickNameSource,element:Element,name:string,label:string)=>{
+  const {candidates:narrow,suffix}=source.narrow(element,name,label);
+  return {candidates:[{selector:`.${name}`,label:narrow.length?`所有${label}`:label},...narrow],suffix};
+};
+/** 传 scope 时先用出发的编辑器写得了的名字：同一元素可能带着两套清单里的类名。 */
+function nameOf(element:Element,scope?:PickScope){
   let best:{name:string;label:string;source:PickNameSource;score:number[]}|undefined;
   for(const name of element.classList)for(const source of PICK_NAME_SOURCES){
     const label=source.describe(name);
     if(!label)continue;
-    const score=[source.rank(name),name.split('-').length];
-    if(!best||score[0]>best.score[0]||(score[0]===best.score[0]&&score[1]>=best.score[1]))best={name,label,source,score};
+    const usable=!!scope&&candidatesOf(source,element,name,label).candidates.some(item=>scope.test(item.selector));
+    const score=[Number(usable),source.rank(name),name.split('-').length];
+    const at=best?score.findIndex((value,index)=>value!==best!.score[index]):0;
+    if(!best||at<0||score[at]>best.score[at])best={name,label,source,score};
   }
   return best;
 }
@@ -102,7 +161,11 @@ function rectHas(element:Element,{x,y}:{x:number;y:number}){
  * 登记过、但平时让点按穿过去的元素（贴在别的元素上面的装饰和时间）。选择状态下放行，否则怎么点都选不到。
  * 给这类元素登记新名字时一起加进来；有测试按源码核对。
  */
-export const TAP_THROUGH_NAMES=['sully-chat-avatar-frame','sully-chat-timestamp-slot','sully-chat-avatar-timestamp','sully-emoji-thumb','sully-chat-card-badge'];
+export const TAP_THROUGH_NAMES=['sully-chat-avatar-frame','sully-chat-timestamp-slot','sully-chat-avatar-timestamp','sully-emoji-thumb','sully-chat-card-badge',
+  'sully-statusbar','sully-launcher-dots','sully-launcher-dot','sully-launcher-sticker','sully-app-icon-image','sully-app-icon-badge',
+  'sully-mini-player-state','sully-mini-player-cover','sully-statusbar-model-badge'];
+/** 系统界面里的只在能写它们的编辑器里放行：状态栏盖在各应用顶栏上方，从白框出发时放行会挡住顶栏。 */
+export const tapThroughNames=(scope:PickScope)=>TAP_THROUGH_NAMES.filter(name=>!describeSystemClass(name)||scope.test(`.${name}`));
 /** 放行之后，被它们盖住的元素（头像框下面的头像图片）反而点不到了，由此取得。 */
 export function pickUnder(tapped:Element,{x,y}:{x:number;y:number}):Element|null{
   if(!TAP_THROUGH_NAMES.some(name=>tapped.classList.contains(name)))return null;
@@ -121,19 +184,19 @@ export function resolvePick(tapped:Element,scope:PickScope,point?:{x:number;y:nu
   // 选择状态下 iframe 不接收点按，点到的是它外面那层
   if(point&&[...tapped.querySelectorAll('iframe')].some(frame=>rectHas(frame,point)))notices.push('内嵌网页中的内容无法选择');
   const element=nearestNamed(tapped);
-  const found=element&&nameOf(element);
+  const found=element&&nameOf(element,scope);
   if(!element||!found)return {element:null,className:'',title:'',candidates:[],notices:[...notices,'此处暂无可用于美化的名称']};
   const {name,label,source}=found;
   const under=point&&pickUnder(tapped,point),underName=under&&nameOf(under);
   if(underName)notices.push(`再次点按可选择下方的「${underName.label}」`);
   // 点在按钮的图标上时，选中按钮就是用户要的，不用提示
   if(element!==tapped&&!tapped.closest('svg'))notices.push(`此元素没有独立名称，已选中所在的「${label}」`);
-  const {candidates:narrow,suffix}=source.narrow(element,name,label);
-  const candidates=[{selector:`.${name}`,label:narrow.length?`所有${label}`:label},...narrow].filter(item=>scope.test(item.selector)).slice(0,3);
+  const {candidates:all,suffix}=candidatesOf(source,element,name,label);
+  const candidates=all.filter(item=>scope.test(item.selector)).slice(0,3);
   if(!candidates.length)notices.push(`此元素不在${scope.name}样式的可用范围内`);
   const style=(element as HTMLElement).style;
   if(style&&(style.color||style.background||style.backgroundColor||style.backgroundImage))notices.push('此元素的颜色写在元素上，覆盖时需加 !important');
-  if((element.getRootNode() as Partial<ShadowRoot>).host)notices.push('此元素位于预览中，实际效果以聊天界面为准');
+  if((element.getRootNode() as Partial<ShadowRoot>).host)notices.push(`此元素位于预览中，实际效果以${source===SYSTEM_NAMES||source===WIDGET_NAMES?'桌面':'聊天界面'}为准`);
   return {element,className:name,title:suffix?`${label} · ${suffix}`:label,candidates,notices};
 }
 

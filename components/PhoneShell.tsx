@@ -172,6 +172,8 @@ import { findAppLock, useAppLocks } from '../utils/appLock';
 import GlobalMiniPlayer from './os/GlobalMiniPlayer';
 import NavigationBall from './os/NavigationBall';
 import ElementPickerSlot from './os/ElementPickerSlot';
+import SystemStyleSlot from './os/SystemStyleSlot';
+import { ScheduleAppearanceHost } from './schedule/ScheduleAppearanceButton';
 import PersonaSimIndicator from './os/PersonaSimIndicator';
 import DreamSimIndicator from './os/DreamSimIndicator';
 import CloudGenIndicator from './os/CloudGenIndicator';
@@ -953,7 +955,9 @@ const PhoneShell: React.FC = () => {
     const unreadChar = unreadCharId ? characters.find(c => c.id === unreadCharId) : null;
     const lockCharacter = characters.find(c => c.id === activeCharacterId) || characters[0] || null;
 
-        return (
+        // 系统样式放在锁屏外面：确认条的点按会沿 React 树冒泡，放在里面等于点了解锁
+        return (<>
+      <SystemStyleSlot />
       <div 
         onClick={() => {
             // Only ask once when permission is still undecided; don't keep poking blocked/denied browsers.
@@ -1039,7 +1043,7 @@ const PhoneShell: React.FC = () => {
           <span className="text-[10px] tracking-widest uppercase font-semibold">Tap to Unlock</span>
         </div>}
       </div>
-    );
+    </>);
   }
 
   const bgImageValue = getBgStyle(theme.wallpaper);
@@ -1131,6 +1135,7 @@ const PhoneShell: React.FC = () => {
 
   return (
     <div className="sully-phone-shell relative w-full h-full overflow-hidden bg-gradient-to-br from-pink-200 via-purple-200 to-indigo-200 text-slate-900 font-sans select-none overscroll-none">
+       <SystemStyleSlot />
        {/* Optimized Background Layer */}
        {/* 壁纸底层：进 App 时只柔和虚化/压暗作背景，不再做缩放「过场」——
           进 App 的过渡感统一交给 App 容器的淡入（见下方 animate-fade-in 包裹层）。
@@ -1237,6 +1242,7 @@ const PhoneShell: React.FC = () => {
           <GlobalMiniPlayer />
           <NavigationBall />
           <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
+          <ScheduleAppearanceHost />
           {petLayer}
           {isDataLoaded && !isLocked && (
             <OptionalOverlayBoundary>

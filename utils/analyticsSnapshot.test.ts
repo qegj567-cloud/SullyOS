@@ -609,6 +609,13 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         const dirty = collectAppearance({ launcherWidgetInstances: POISON.url, launcherCustomWidgets: POISON.url, launcherWidgetCss: 42 } as unknown as OSTheme, undefined);
         expectNoLeak(dirty);
         expect(dirty).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用' });
+        // 系统样式只在同一格后面加固定后缀，不出现内容
+        for (const [launcherWidgetCss, value] of [[undefined, '没用·系统样式'], [POISON.css, '用了·系统样式']]) {
+            const withSystem = collectAppearance({ launcherWidgetCss, systemCustomCss: POISON.css } as unknown as OSTheme, undefined);
+            expect(withSystem.桌面组件样式).toBe(value);
+            expectNoLeak(withSystem);
+        }
+        expect(collectAppearance({ systemCustomCss: 42 } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用');
     });
 
     it('没设过的项报默认值，不缺席也不报 undefined', () => {

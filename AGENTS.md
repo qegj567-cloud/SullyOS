@@ -66,6 +66,7 @@
 | **ChatApp 装扮、白框与深浅色对比度边界** | [`docs/chat-decoration.md`](./docs/chat-decoration.md) | 改 `.sully-chat-root` 挂载范围、消息时间位置/选择器、白框选择器、心象/装扮弹窗、深浅色表单控件或毛玻璃与减弱模糊前必读；弹窗与迷你应用挂载在 `.sully-chat-root` 外并带显式深字/浅底边界，深底 `<select>`／日期时间控件配 `[color-scheme:dark]` 与 `[&_option]`，白框用 `:not(:where(...))` 排除色板点/二维码白底/进度条/`qixi_event_card`/`like520_card`；「减弱模糊」开关只负责关掉毛玻璃、默认关，属于设备状态不随备份走 |
 | **系统界面的美化名称** | [`docs/system-beauty-names.md`](./docs/system-beauty-names.md) | 改桌面、应用图标、底栏、状态栏、悬浮球、迷你播放器、锁屏、确认弹窗或群聊列表的 DOM，或给系统界面新增可美化的类名前必读；已登记的类名不改名不删除，清单、中文说明和作用域在 `utils/systemBeautyNames.ts`，作用域按完整名字匹配、不按前缀，按应用区分图标用 `data-launcher-item` |
 | **美化选择元素** | [`docs/beauty-element-picker.md`](./docs/beauty-element-picker.md) | 改「选择元素」的浮条、高亮、选择器生成、草稿暂存与返回，给新的界面或编辑器开放选择，或新增全屏弹窗后核对能不能选中时必读；只输出登记过的类名和 data 属性，从哪个编辑器出发就只能选那个编辑器能写的，有模态弹窗时浮条挂进最上层弹窗，草稿只在内存里、按宿主恢复 |
+| **系统样式 · 桌面与系统界面的自定义 CSS** | [`docs/system-style.md`](./docs/system-style.md) | 改系统样式的校验、注入、确认条、守护样式、桌面自检、外观里的编辑页，或锁屏与确认弹窗的外层结构前必读；常驻在所有应用之上，按白名单校验并挂重新拼出的文本，挂载后再复核；写坏了有确认条、守护样式、桌面自检、设置里还原四层，新增桌面形态要登记根名字；没写系统样式时不加载、不注入 |
 | **API 配置交互设计** | [`docs/api-settings-design.md`](./docs/api-settings-design.md) | 修改预设、对话／识图表单或调用记录前必读；预设默认跟随更新，不新增引用同步概念 |
 | **角色默认对话 API** | [`docs/character-api.md`](./docs/character-api.md) | 改角色独立 API、API 预设分组或对话模型路由前必读；App 优先，单角色回复才使用角色默认，凭据整套选择 |
 | **全站 API 槽位、预设引用与自动保存** | [`docs/api-slots.md`](./docs/api-slots.md) | 改任何 API 配置面板、预设增删改、副 API 回退或流式升级前必读；统一复用 `ApiSlotEditor`，预设按 `presetId` 引用联动并保留内联快照兼容双通道，自动保存仅在完整合法或全空时提交 |

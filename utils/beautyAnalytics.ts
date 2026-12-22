@@ -23,9 +23,10 @@ export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
   if (stage === 'write') trackEvent('白框预设保存失败', {阶段: '写入收藏'});
 }
 const pickActions = {start: '开始选择美化元素', use: '使用所选美化元素', copy: '复制美化元素给 AI', cancel: '取消选择美化元素'} as const;
+const pickEditors = {whitebox: '白框', bubbles: '气泡', psyche: '心象', profile: '角色名片', schedule: '日程卡', journal: '交换日记', widgets: '组件样式', system: '系统样式'} as const;
 /** unnamed 只随使用和取消上报：这一次有没有点到过没有可用名称的元素，用来看名单还缺多少。 */
 export function trackElementPick(action: keyof typeof pickActions, editor: string, unnamed = false) {
-  const label = editor === 'whitebox' ? '白框' : editor === 'bubbles' ? '气泡' : editor === 'psyche' ? '心象' : null;
+  const label = Object.prototype.hasOwnProperty.call(pickEditors, editor) ? pickEditors[editor as keyof typeof pickEditors] : null;
   if (!label || !Object.prototype.hasOwnProperty.call(pickActions, action)) return;
   trackEvent(pickActions[action], action === 'use' || action === 'cancel' ? {编辑器: label, 遇到无名称元素: unnamed === true ? '是' : '否'} : {编辑器: label});
 }

@@ -545,6 +545,19 @@ const Settings: React.FC = () => {
     addToast(n ? `已还原 ${n} 处聊天白框美化` : '暂无需要还原的白框美化', n ? 'success' : 'info');
   };
 
+  // 只撤掉系统样式，不动壁纸、图标等其他外观。确认弹窗由守护样式保证可见（components/os/SystemStyleLayer.tsx）。
+  const resetSystemStyle = async () => {
+    const ok = await requestConfirm({
+      title: '还原系统样式？',
+      message: '将清除已保存的系统样式，桌面、底栏、状态栏、锁屏等界面恢复为默认外观。壁纸、图标与聊天美化不受影响。',
+      confirmText: '还原',
+    });
+    if (!ok) return;
+    trackEvent('使用外观急救', { 操作: '还原系统样式' });
+    await updateTheme({ systemCustomCss: undefined });
+    addToast('系统样式已还原', 'success');
+  };
+
   const handleJournalAppearanceEmergencyReset = async () => {
     const ok = await requestConfirm({
       title: '重置交换日记美化？',
@@ -2287,6 +2300,14 @@ const Settings: React.FC = () => {
                     onClick={() => void resetAllChromeCss()}
                     className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98]">
                     一键还原全部聊天白框美化（救援）
+                </button>
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+                <p className="text-xs text-slate-500 leading-relaxed">系统样式导致桌面、底栏、状态栏或锁屏显示异常时，可在此处清除，其他外观设置不受影响。</p>
+                <button type="button" disabled={!theme.systemCustomCss?.trim()}
+                    onClick={() => void resetSystemStyle()}
+                    className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98] disabled:bg-slate-100 disabled:text-slate-400">
+                    {theme.systemCustomCss?.trim() ? '还原系统样式' : '暂无系统样式'}
                 </button>
             </div>
             <div className="mt-4 border-t border-slate-100 pt-4">

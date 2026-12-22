@@ -135,6 +135,15 @@ it('applies everything by default, takes preset photos, and never deletes local 
  // 预设没带模板时本机的模板库也原样留着
  expect(mergeAppliedTheme({wallpaper:'w'},local()).launcherCustomWidgets).toHaveLength(2);
 });
+it('treats the system style like the widget style: listed, removable, and kept when unticked',()=>{
+ const theme={...desktopTheme(),systemCustomCss:'.sully-dock{color:red}'},pack={type:'sully_appearance_preset',version:1,name:'x',theme};
+ expect(beautyShareContents(pack)).toContainEqual({key:'systemCss',label:'系统样式'});
+ expect(beautyShareContents({...pack,theme:desktopTheme()}).map(item=>item.key)).not.toContain('systemCss');
+ expect(selectBeautyShareContents(pack,{systemCss:false}).theme.systemCustomCss).toBeUndefined();
+ const mine={...local(),systemCustomCss:'.sully-dock{color:blue}'};
+ expect(mergeAppliedTheme(theme,mine).systemCustomCss).toBe('.sully-dock{color:red}');
+ expect(mergeAppliedTheme(theme,mine,{systemCss:false}).systemCustomCss).toBe('.sully-dock{color:blue}');
+});
 it('keeps the local desktop, widget css and templates when they are unticked',()=>{
  const mine=local();
  const applied=mergeAppliedTheme(desktopTheme(),mine,{desktop:false,widgetCss:false,templates:false});

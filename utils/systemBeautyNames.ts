@@ -101,7 +101,8 @@ export const describeSystemClass = (className: string): string | undefined => {
 
 /**
  * 系统样式的选择器必须以清单里的某个类名开头，后面可以接属性、伪类和后代。
+ * 名字后面接反斜杠或非 ASCII 字符也不算：`.sully-statusbar\-hidden` 解开转义就是另一个类名。
  * 按完整名字匹配而不是按前缀：sully-statusbar-hidden / -compact 是挂在 <html> 上的状态类，以它们开头等于选中整个页面。
  */
-export const SYSTEM_SCOPE_REGEX = new RegExp(`^\\.(?:${classNamesOf(SYSTEM_SELECTOR_GROUPS.flatMap(group => [...group.selectors])).map(name => name.slice(1)).join('|')})(?![\\w-])`);
+export const SYSTEM_SCOPE_REGEX = new RegExp(`^\\.(?:${classNamesOf(SYSTEM_SELECTOR_GROUPS.flatMap(group => [...group.selectors])).map(name => name.slice(1)).join('|')})(?![\\w\\\\\\u0080-\\uFFFF-])`);
 export const SYSTEM_SCOPE_HINT = '系统界面可用类名（如 .launcher-desktop / .sully-app-icon / .sully-dock / .sully-statusbar）';

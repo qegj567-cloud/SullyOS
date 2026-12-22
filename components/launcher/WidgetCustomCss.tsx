@@ -7,8 +7,10 @@ import { CaretDown } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
+import { usePickDraft } from '../../utils/elementPickSession';
 import { runCssRenderabilityCheck } from '../../utils/scopedCss';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, LAUNCHER_WIDGET_CSS_SCOPE_HINT, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
+import CssCodeEditor from '../chat/CssCodeEditor';
 
 const storedCss = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -24,7 +26,8 @@ export function LauncherWidgetCssStyle(): JSX.Element | null {
 export function LauncherWidgetCssEditor() {
     const { theme, updateTheme, addToast } = useOS();
     const saved = storedCss(theme.launcherWidgetCss);
-    const [draft, setDraft] = useState(saved);
+    const picked = usePickDraft('widget-css', (): string => draft);
+    const [draft, setDraft] = useState(picked ?? saved);
     // 在 Modal 里，确认框要挂到 body 上（docs/destructive-confirmations.md）
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const validation = useMemo(() => validateLauncherWidgetCss(draft), [draft]);
@@ -63,9 +66,12 @@ export function LauncherWidgetCssEditor() {
                 不支持联网（外链图片、字体和 @import 均不可用，图片请用 data: 内嵌），也不支持嵌套规则。
                 自制模板组件的样式由模板自身的 css 决定，无法在此修改。也可在「协同工作」中选择「桌面组件样式」，由角色协助编写。
             </p>
-            <textarea
+            <CssCodeEditor
+                pick={{ editor: 'widgets', field: 'widget-css' }}
+                title="组件样式"
+                validationErrors={validation.isValid ? undefined : validation.errors.slice(0, 1)}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={setDraft}
                 rows={8}
                 spellCheck={false}
                 aria-label="组件样式 CSS"

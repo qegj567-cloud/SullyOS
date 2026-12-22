@@ -4,66 +4,21 @@ import { DotsSixVertical } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { trackElementPick } from '../../utils/beautyAnalytics';
 import { workshopScope } from '../../utils/decorationWorkshop';
-import { pickDown, pickForAi, pickUnder, pickUp, resolvePick, TAP_THROUGH_NAMES, type PickResult } from '../../utils/elementPicker';
-import { noteUnnamedPick, openModals, type PickEditor } from '../../utils/elementPickSession';
+import { pickDown, pickForAi, pickUnder, pickUp, resolvePick, tapThroughNames, type PickResult } from '../../utils/elementPicker';
+import { noteUnnamedPick, type PickEditor } from '../../utils/elementPickSession';
 import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
 import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
+import { OVERLAY_BAR_STYLE, useOverlayHost } from './overlayHost';
 
-/**
- * 「选择元素」的浮条、高亮框和信息面板。见 docs/beauty-element-picker.md。
- * 自己的界面在 Shadow DOM 里，宿主样式全部内联 !important：正在改的白框 CSS 再坏也藏不掉它。
- * 对应用的 DOM 只读，高亮框画在自己这一层，不往被选元素上写任何东西。
- */
-const HOST_STYLE = 'all:initial!important;position:fixed!important;inset:0!important;display:block!important;pointer-events:none!important;z-index:2147483647!important;';
-
-/**
- * 模态 <dialog> 会让自己以外的整个页面 inert，连顶层的 popover 也点不了，只有它的后代例外。
- * 所以有弹窗时把宿主搬进最上层的弹窗，关掉后再搬出来；宿主同时是 popover，位置按视口算，不受弹窗的 transform 和 overflow 影响。
- */
-function usePickerHost() {
-  const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
-  // 观察器回调里的错误到不了错误边界，转到渲染里抛
-  if (failure) throw failure.error;
-  useLayoutEffect(() => {
-    const element = document.createElement('div');
-    element.style.cssText = HOST_STYLE;
-    // 聊天的加号面板点到外面会收起，它把 role=dialog 里的点按当作面板内操作；有这个角色才能在面板开着时切到「选择」
-    element.setAttribute('role', 'dialog');
-    element.setAttribute('aria-label', '选择元素');
-    const popover = typeof element.showPopover === 'function';
-    if (popover) element.setAttribute('popover', 'manual');
-    element.attachShadow({ mode: 'open' });
-    // 自己的点按不能冒泡给所在的弹窗，很多弹窗点到就关
-    const swallow = (event: Event) => event.stopPropagation();
-    const kinds = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchmove', 'touchend', 'keydown', 'keyup', 'wheel'];
-    kinds.forEach(kind => element.addEventListener(kind, swallow));
-
-    let order: HTMLDialogElement[] = [];
-    const place = () => {
-      const opened = openModals();
-      // 打开顺序就是层叠顺序，DOM 顺序不是；新出现的排在最后
-      order = [...order.filter(dialog => opened.includes(dialog)), ...opened.filter(dialog => !order.includes(dialog))];
-      const parent = order[order.length - 1] ?? document.documentElement;
-      if (element.parentNode !== parent) parent.append(element);
-      if (popover && !element.matches(':popover-open')) element.showPopover();
-    };
-    try { place(); } catch (error) { element.remove(); /* 这里抛出后 React 不会执行清理 */ throw error; }
-    const observer = new MutationObserver(() => { try { place(); } catch (error) { setFailure({ error }); } });
-    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
-    setHost(element);
-    return () => { observer.disconnect(); element.remove(); };
-  }, []);
-  return host;
-}
-
+// 「选择元素」的浮条、高亮框和信息面板。见 docs/beauty-element-picker.md。
+// 对应用的 DOM 只读，高亮框画在自己这一层，不往被选元素上写任何东西。
 const BLOCKED = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend',
   'click', 'dblclick', 'auxclick', 'contextmenu', 'dragstart', 'selectstart'];
 const TAP_SLOP = 10;
 type Point = { x: number; y: number };
 
 /** 选择状态：在捕获阶段的最前面截住点按。只停止分发，不取消 touchstart / touchmove 的默认行为，原生滚动照常。 */
-function useTapCapture(host: HTMLElement | null, active: boolean, onTap: (target: Element, point: Point) => void) {
+function useTapCapture(host: HTMLElement | null, active: boolean, through: string[], onTap: (target: Element, point: Point) => void) {
   const latest = useRef(onTap);
   useLayoutEffect(() => { latest.current = onTap; });
   useEffect(() => {
@@ -72,7 +27,7 @@ function useTapCapture(host: HTMLElement | null, active: boolean, onTap: (target
     if (document.activeElement !== host) (document.activeElement as HTMLElement | null)?.blur?.();
     const style = document.createElement('style');
     // iframe 里的点按到不了外层页面，让它不接点按，才选得到它外面那层；长按时不弹系统预览、不选字
-    style.textContent = `iframe{pointer-events:none!important}${TAP_THROUGH_NAMES.map(name => `:root .${name}`).join()}{pointer-events:auto!important}`
+    style.textContent = `iframe{pointer-events:none!important}${through.map(name => `:root .${name}`).join()}{pointer-events:auto!important}`
       + '*{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}';
     document.head.append(style);
     let down: (Point & { id: number }) | null = null;
@@ -94,7 +49,7 @@ function useTapCapture(host: HTMLElement | null, active: boolean, onTap: (target
     };
     BLOCKED.forEach(type => window.addEventListener(type, handle, { capture: true, passive: type === 'touchstart' || type === 'touchmove' }));
     return () => { style.remove(); BLOCKED.forEach(type => window.removeEventListener(type, handle, true)); };
-  }, [host, active]);
+  }, [host, active, through]);
 }
 
 /** 高亮框逐帧跟随滚动和布局变化；元素离开页面时通知清掉。 */
@@ -120,22 +75,12 @@ function useHighlight(host: HTMLElement | null, element: Element | null, onGone:
 
 // 界面在 Shadow DOM 里，Tailwind 和 components/os 的 SegmentedControl 都进不来，所以样式和「浏览 / 选择」在这里自己写。
 // 高亮框用固定的蓝色加白边，不跟主题色：聊天常被改成和主题同色，跟着走就看不出框在哪里。
-const STYLE = `
-  * { box-sizing:border-box; }
-  .bar, .panel { position:absolute; pointer-events:auto; background:#fff; color:#1e293b; border:1px solid #e2e8f0; border-radius:16px;
-    box-shadow:0 6px 24px #0f172a33; font:14px/1.45 system-ui,sans-serif; color-scheme:light; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
-  /* 宽度不能随 left 收缩：居中和拖到右侧时可用宽度变小，按钮文字会被挤成竖排 */
-  .bar { display:flex; align-items:center; padding:4px; width:max-content; }
-  .bar.home { left:50%; transform:translateX(-50%); bottom:calc(var(--safe-bottom, 0px) + var(--keyboard-inset, 0px) + 96px); }
+const STYLE = `${OVERLAY_BAR_STYLE}
   .panel { left:8px; right:8px; margin:0 auto; max-width:480px; max-height:46%; overflow-y:auto; overscroll-behavior:contain; padding:8px 12px 0; }
   .panel > :last-child { padding-bottom:12px; }
   .panel.top { top:calc(var(--chrome-top, 0px) + 8px); }
   .panel.bottom { bottom:calc(var(--safe-bottom, 0px) + var(--keyboard-inset, 0px) + 8px); }
-  button { font:inherit; font-weight:600; min-height:44px; min-width:44px; padding:0 14px; border:0; border-radius:12px; background:#f1f5f9; color:#475569; touch-action:manipulation; cursor:pointer; }
-  button:disabled { opacity:.4; cursor:default; }
-  button:focus-visible { outline:2px solid var(--primary-text, #626e53); outline-offset:1px; }
-  .primary, .modes [aria-checked=true] { background:var(--primary-fill, #6c7a5c); color:var(--on-primary, #fff); }
-  .plain { background:transparent; }
+  .modes [aria-checked=true] { background:var(--primary-fill, #6c7a5c); color:var(--on-primary, #fff); }
   .grip { display:flex; align-items:center; justify-content:center; padding:0; background:transparent; color:#64748b; touch-action:none; cursor:grab; }
   .modes { display:flex; background:#f1f5f9; border-radius:12px; }
   .head { display:flex; justify-content:space-between; gap:8px; }
@@ -156,7 +101,7 @@ const STYLE = `
 
 export default function ElementPicker({ editor, onFinish }: { editor: PickEditor; onFinish: (selector?: string) => void }) {
   const scope = useMemo(() => workshopScope(editor), [editor]);
-  const host = usePickerHost();
+  const host = useOverlayHost('dialog', '选择元素');
   const [selecting, setSelecting] = useState(false);
   const [pick, setPick] = useState<(PickResult & { tapped: Element; point: Point; side: 'top' | 'bottom' }) | null>(null);
   const [choice, setChoice] = useState(0);
@@ -173,7 +118,8 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
     // 默认最窄的一条：只改点到的这一种，不会顺带改到其他卡片或另一方的消息
     setChoice(Math.max(0, result.candidates.length - 1)); setStatus('');
   };
-  useTapCapture(host, selecting, (tapped, point) => {
+  const through = useMemo(() => tapThroughNames(scope), [scope]);
+  useTapCapture(host, selecting, through, (tapped, point) => {
     // 再点同一处：换成被它盖住的那个，头像框下面的头像图片只有这样才选得到
     const target = (pick?.tapped === tapped && pickUnder(tapped, point)) || tapped;
     const result = resolvePick(target, scope, point);

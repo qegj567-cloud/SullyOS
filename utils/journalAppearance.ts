@@ -1,4 +1,4 @@
-import {validateScopedCss} from './scopedCss';
+import {classDescriber,validateScopedCss} from './scopedCss';
 import type { JournalAppearance, JournalAppearancePresetId } from '../types';
 
 export type JournalLayoutId = 'classic' | 'postal-archive' | 'celestial-album' | 'field-dossier' | 'memory-editor';
@@ -103,6 +103,28 @@ export const JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS = [
 
 export const JOURNAL_CUSTOM_CSS_SELECTORS = JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS
     .flatMap(group => [...group.selectors]);
+
+/** 交换日记各类名的中文说明，登记新类名时在这里补一条，漏了 systemBeautyNames.test.ts 会失败。 */
+export const describeJournalClass = classDescriber({
+    'sully-journal-root': '交换日记整体', 'sully-journal-select': '日记本选择页', 'sully-journal-calendar': '日记列表页', 'sully-journal-write': '日记书写页', 'sully-journal-designed': '使用内置主题的日记',
+    'sully-journal-theme-letterpress': '「邮局档案册」主题', 'sully-journal-theme-sakura': '「星夜角色相册」主题', 'sully-journal-theme-forest': '「野外观察手册」主题', 'sully-journal-theme-midnight': '「午夜记忆编辑器」主题',
+    'sully-journal-header': '日记顶栏', 'sully-journal-header-title': '日记顶栏标题', 'sully-journal-back': '日记返回键', 'sully-journal-appearance-button': '日记样式按钮', 'sully-journal-group-filter': '日记本分组筛选',
+    'sully-journal-notebook-grid': '日记本列表', 'sully-journal-notebook': '日记本', 'sully-journal-notebook-avatar': '日记本头像', 'sully-journal-notebook-name': '日记本角色名', 'sully-journal-notebook-label': '日记本标签',
+    'sully-journal-calendar-hero': '日记列表页头部', 'sully-journal-calendar-heading': '日记列表页标题区', 'sully-journal-calendar-kicker': '日记列表页标题上方小字', 'sully-journal-calendar-title': '日记列表页标题', 'sully-journal-calendar-list': '日记列表',
+    'sully-journal-new-entry': '新建日记按钮', 'sully-journal-entry': '日记条目', 'sully-journal-entry-accent': '日记条目装饰条', 'sully-journal-entry-date': '日记条目日期', 'sully-journal-entry-text': '日记条目正文', 'sully-journal-entry-year': '日记条目年份',
+    'sully-journal-entry-badges': '日记条目标记', 'sully-journal-empty': '暂无日记提示',
+    'sully-journal-editor-header': '书写页顶栏', 'sully-journal-editor-stage': '书写页内容区', 'sully-journal-spread': '日记双页', 'sully-journal-spread-page': '双页中的一页', 'sully-journal-spread-user': '双页中的用户页', 'sully-journal-spread-char': '双页中的角色页',
+    'sully-journal-paper': '日记纸张', 'sully-journal-paper-user': '用户的日记纸张', 'sully-journal-paper-char': '角色的日记纸张', 'sully-journal-page-content': '日记页内容', 'sully-journal-page-meta': '日记页眉', 'sully-journal-page-title': '日记页标题', 'sully-journal-page-date': '日记页日期',
+    'sully-journal-textarea': '日记输入区', 'sully-journal-sticker': '日记贴纸', 'sully-journal-texture': '日记纸纹',
+    'sully-journal-bottom-controls': '日记底部工具区', 'sully-journal-tabs': '日记页签栏', 'sully-journal-tab': '日记页签', 'sully-journal-tab-active': '当前日记页签', 'sully-journal-paper-picker': '日记纸张选择栏', 'sully-journal-paper-swatch': '日记纸张色块',
+    'sully-journal-sticker-button': '日记贴纸按钮', 'sully-journal-sticker-panel': '日记贴纸面板',
+    'sully-journal-theme-art': '日记主题装饰层', 'sully-journal-theme-art-letterpress': '「邮局档案册」装饰层', 'sully-journal-theme-art-sakura': '「星夜角色相册」装饰层', 'sully-journal-theme-art-forest': '「野外观察手册」装饰层', 'sully-journal-theme-art-midnight': '「午夜记忆编辑器」装饰层',
+    'sully-journal-theme-art-select': '选择页的装饰层', 'sully-journal-theme-art-calendar': '列表页的装饰层', 'sully-journal-theme-art-write': '书写页的装饰层',
+    'sully-journal-post-route': '航线装饰', 'sully-journal-post-plane': '飞机装饰', 'sully-journal-postmark': '邮戳装饰', 'sully-journal-envelope-corner': '信封角装饰', 'sully-journal-airmail-stripe': '航空信条纹',
+    'sully-journal-celestial-map': '星图装饰', 'sully-journal-orbits': '轨道装饰', 'sully-journal-constellation': '星座装饰', 'sully-journal-star-medallion': '星形徽章装饰', 'sully-journal-photo-corners': '相角装饰', 'sully-journal-satin-ribbon': '缎带装饰',
+    'sully-journal-botanical-sheet': '标本纸装饰', 'sully-journal-botanical-stem': '植物枝叶装饰', 'sully-journal-measure-lines': '刻度线装饰', 'sully-journal-specimen-arrow': '标本箭头装饰', 'sully-journal-field-rings': '活页环装饰', 'sully-journal-field-tabs': '索引标签装饰', 'sully-journal-specimen-seal': '标本印章装饰',
+    'sully-journal-memory-circuit': '电路装饰', 'sully-journal-window-chrome': '窗口边框装饰', 'sully-journal-inspector-ghost': '编辑框装饰', 'sully-journal-cursor-spark': '光标装饰',
+});
 
 const journalSelectorPrompt = JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS
     .map(group => `${group.label}：\n${group.selectors.join('、')}`)

@@ -5,7 +5,8 @@ import {validateScopedCss} from './scopedCss';
 import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
 import {workshopScope} from './decorationWorkshop';
-import {TAP_THROUGH_NAMES,compactElementHtml,describeCardKind,pickDown,pickForAi,pickUnder,pickUp,resolvePick} from './elementPicker';
+import {describeSystemClass} from './systemBeautyNames';
+import {TAP_THROUGH_NAMES,compactElementHtml,describeCardKind,pickDown,pickForAi,pickUnder,pickUp,resolvePick,tapThroughNames} from './elementPicker';
 
 const whitebox=workshopScope('whitebox'),bubbles=workshopScope('bubbles'),psyche=workshopScope('psyche');
 const at={x:0,y:0};
@@ -127,11 +128,14 @@ it('drops embedded pages and link parameters from the copied structure, and keep
 });
 it('lists every registered name whose element lets taps through',()=>{
   // 新增一个不接收点按的登记元素而不放行，用户怎么点都选不到它
-  const files=import.meta.glob('../components/**/*.tsx',{query:'?raw',import:'default',eager:true}) as Record<string,string>;
+  const files=import.meta.glob(['../components/**/*.tsx','../apps/**/*.tsx'],{query:'?raw',import:'default',eager:true}) as Record<string,string>;
   const found=new Set<string>();
   for(const source of Object.values(files))for(const [text] of source.matchAll(/className=(?:"[^"]*"|\{`[^`]*`\})/g))
-    if(/\bpointer-events-none\b/.test(text))for(const [name] of text.matchAll(/(?:sully|tc-chat|qixi-chat)-[\w-]+/g))if(describeChatClass(name))found.add(name);
+    if(/\bpointer-events-none\b/.test(text))for(const [name] of text.matchAll(/(?:sully|tc-chat|qixi-chat)-[\w-]+/g))if(describeChatClass(name)||describeSystemClass(name))found.add(name);
   found.delete('sully-chat-timestamp');// 与 sully-chat-avatar-timestamp 在同一个元素上，已放行
+  found.delete('sully-launcher-glow');// 铺满整个桌面，放行后点哪里都是它
+  found.delete('sully-floating-ball');// 只是定位用的外层，里面的球和面板各自接点按
+  for(const name of ['sully-launcher-dot','sully-launcher-sticker'])found.add(name);// 从上一层继承，或写在内联样式里
   expect([...found].sort()).toEqual([...TAP_THROUGH_NAMES].sort());
 });
 it('offers what a decoration covers when the same place is tapped again',()=>{
@@ -145,4 +149,48 @@ it('offers what a decoration covers when the same place is tapped again',()=>{
     expect(result.className).toBe('sully-chat-avatar-frame');
     expect(result.notices.join()).toContain('再次点按可选择下方的');
   }finally{delete (document as any).elementsFromPoint;}
+});
+
+const system=workshopScope('system'),widgets=workshopScope('widgets');
+const pickIn=(html:string,scope:typeof system)=>{document.body.innerHTML=html;return resolvePick(document.querySelector('#t')!,scope);};
+it('narrows an app icon to that app, on the desktop and in the dock',()=>{
+  const icon='<button class="sully-app-icon"><div class="sully-app-icon-tile"><i id="t" class="sully-app-icon-glyph"></i></div></button>';
+  const grid=pickIn(`<div class="launcher-desktop"><div data-launcher-item="chat" class="launcher-cell launcher-cell-app">${icon}</div></div>`,system);
+  expect(grid.candidates).toEqual([{selector:'.sully-app-icon-glyph',label:'所有应用图标图案'},{selector:'.launcher-desktop [data-launcher-item="chat"] .sully-app-icon-glyph',label:expect.stringMatching(/^仅「.+」的图标图案$/)}]);
+  expect(selectors(resolvePick(document.querySelector('.launcher-cell')!,system))).toEqual(['.launcher-cell-app','.launcher-cell-app[data-launcher-item="chat"]']);
+  // 角标是图标的兄弟，不在 .sully-app-icon 里面
+  const dock=pickIn(`<div class="launcher-desktop"><div data-launcher-item="chat" class="sully-dock-item">${icon.replace(' id="t"','')}<div id="t" class="sully-app-icon-badge">1</div></div></div>`,system);
+  expect(selectors(dock).pop()).toBe('.launcher-desktop [data-launcher-item="chat"] .sully-app-icon-badge');
+  for(const result of [grid,dock])for(const selector of selectors(result))if(result===dock)expect(document.querySelector(selector),selector).not.toBeNull();
+  // 没有登记的应用用标识，组件条目和奇怪的标识不按应用收窄
+  const at=(id:string)=>pickIn(`<div class="launcher-desktop"><div data-launcher-item='${id}'><span id="t" class="sully-app-icon-label"></span></div></div>`,system).candidates;
+  expect(at('capp:com.example').pop()).toEqual({selector:'.launcher-desktop [data-launcher-item="capp:com.example"] .sully-app-icon-label',label:'仅「capp:com.example」的名称'});
+  for(const id of ['widget:capp:x','a"] html'])expect(at(id)).toEqual([{selector:'.sully-app-icon-label',label:'应用名称'}]);
+});
+it('narrows a plus-panel button to that function',()=>{
+  mount('<button id="b" class="sully-chat-action" data-chat-action="transfer"><span id="l" class="sully-chat-action-label">转账</span></button>');
+  expect(resolvePick(document.querySelector('#b')!,whitebox).candidates).toEqual([{selector:'.sully-chat-action',label:'所有加号功能按钮'},{selector:'.sully-chat-action[data-chat-action="transfer"]',label:'仅「转账」按钮'}]);
+  expect(resolvePick(document.querySelector('#l')!,whitebox).candidates.pop()).toEqual({selector:'.sully-chat-root [data-chat-action="transfer"] .sully-chat-action-label',label:'仅「转账」按钮的名称'});
+});
+it('names a widget rather than its layout wrapper, and narrows to that kind',()=>{
+  const html='<div class="launcher-widget-face sully-widget" id="t" data-widget-kind="clock"><b class="sully-widget-title"></b></div>';
+  for(const scope of [system,widgets])expect(pickIn(html,scope)).toMatchObject({title:'桌面组件',candidates:[{selector:'.sully-widget',label:'所有桌面组件'},{selector:'.sully-widget[data-widget-kind="clock"]',label:expect.stringMatching(/^仅「.+」组件$/)}]});
+  expect(selectors(resolvePick(document.querySelector('.sully-widget-title')!,widgets)).pop()).toBe('.sully-widget[data-widget-kind="clock"] .sully-widget-title');
+  expect(pickIn('<div id="t" class="sully-dock"></div>',widgets)).toMatchObject({candidates:[],notices:['此元素不在组件样式的可用范围内']});
+});
+it('covers schedule, journal and profile names, each only from its own editor',()=>{
+  const schedule=workshopScope('schedule'),journal=workshopScope('journal'),profile=workshopScope('profile');
+  expect(selectors(pickIn('<div id="t" class="sully-schedule-item sully-schedule-item-current"></div>',schedule))).toEqual(['.sully-schedule-item','.sully-schedule-item-current']);
+  expect(selectors(pickIn('<div id="t" class="sully-journal-root sully-journal-select"></div>',journal))).toEqual(['.sully-journal-root','.sully-journal-select']);
+  expect(pickIn('<div id="t" class="chat-profile-name"></div>',profile)).toMatchObject({title:'名片角色名',candidates:[{selector:'.chat-profile-name'}]});
+  expect(resolvePick(document.querySelector('#t')!,whitebox).candidates).toEqual([]);
+  // 日程修改回执仍按聊天的写法收窄，白框的结果不变
+  mount(row('ai','<div id="c" class="sully-schedule-change-row"></div>'));
+  expect(selectors(resolvePick(document.querySelector('#c')!,whitebox))).toEqual(['.sully-schedule-change-row','.sully-chat-message-ai .sully-schedule-change-row']);
+});
+it('releases system overlays only for editors that can write them',()=>{
+  // 状态栏盖在聊天顶栏上方，从白框出发时放行会挡住顶栏
+  expect(tapThroughNames(whitebox)).not.toContain('sully-statusbar');
+  expect(tapThroughNames(whitebox)).toContain('sully-chat-avatar-frame');
+  expect(tapThroughNames(system)).toEqual(TAP_THROUGH_NAMES);
 });
