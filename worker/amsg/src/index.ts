@@ -1,3 +1,4 @@
+import { fallbackLifeReminder, fireLifeReminder, readLifeReminderId, type LifeReminderFire } from './lifeReminderFire';
 import { INSTANT_INPUT_NAMESPACE, INSTANT_INPUT_TTL_DAYS, parseInstantInputEnvelope, parseInstantInputRef } from './instantInput';
 import { installAnthropicFetch } from '../../../utils/anthropicApi';
 import { isMonthlyRecallEnabled, stripDisabledMonthlyRecall } from '../../../utils/monthlyRecall';
@@ -616,6 +617,8 @@ interface FireStash {
   /** 定时任务细分身份與多轮模型用量累加（供客户端写入「API 调用记录」）。 */
   away?: boolean;
   dateLeave?: boolean;
+  /** 用药或饮水提醒：不计入连发、每日次数和「连续没回」（docs/life-reminders.md）。 */
+  lifeReminder?: boolean;
   selfScheduled?: boolean;
   llmRounds?: number;
   llmRoundsWithUsage?: number;
@@ -1201,11 +1204,21 @@ export const amsgFireSettled = async (
     outboxed?: unknown;
     scratch: Record<string, unknown>;
     writeState: WriteState;
+    readState?: FireCtx['readState'];
   },
 ): Promise<void> => {
   if (await settleReproduction(info)) return;
   // 代跑任务：删输入、没送出成功结果的补一条失败结果（见 cloudGenFire.ts）。
   if (await settleCloudGenFire(info)) return;
+  // 轮到角色说的提醒没说成：生成失败且不再重试，或模型没写出内容。放在读 stash 之前，
+  // 角色的云端状态缺失时失败得更早，那时还没有 stash。
+  const lifeReminderId = readLifeReminderId(info.metadata);
+  if (lifeReminderId && info.outboxed !== true && !(info.sentCount ?? 0)
+      && ((info.status === 'failed' && info.willRetry === false) || (info.status === 'skipped' && info.skipReason === 'skip-push'))) {
+    await fallbackLifeReminder({
+      reminderId: lifeReminderId, readState: info.readState, emitResult: info.emitResult, reason: info.status,
+    });
+  }
   const stash = getFireStash(info.scratch);
   if (!stash) return;   // onBeforeFire 没走到挂 stash 那步（比如取 fire_pack 就失败了）
 
@@ -1245,7 +1258,7 @@ export const amsgFireSettled = async (
   // 判空没发的那几次同样花了钱。即时对话是正常聊天，两样都不记。
   if (!stash.instant && !stash.dailyCounted) {
     stash.dailyCounted = true;   // 认领掉，重复调用不会记两遍
-    const sent = delivered ? 1 : 0;
+    const sent = delivered && !stash.lifeReminder ? 1 : 0;
     const llmCalls = typeof info.llmCalls === 'number' && info.llmCalls > 0 ? info.llmCalls : 0;
     if (sent || llmCalls) {
       stash.dailySends = bumpDailySends(stash.dailySends, stash.dailyDay, {
@@ -1341,6 +1354,7 @@ export const amsgFireSettled = async (
       // 即时对话是在答用户刚说的话——列进自述块保持连续性，但不占「主动连发」的额度
       // （带这个标记的条目不会让 selfLog.unansweredSends 加一）。
       ...(stash.instant ? { reply: true } : {}),
+      ...(stash.lifeReminder ? { reminder: true } : {}),
     });
     // 整段只有副作用标签（正文为空）时 append 原样返回——没有话可记。
     if (next !== stash.selfLog) {
@@ -1349,7 +1363,7 @@ export const amsgFireSettled = async (
     }
     // 重复任务这一次真发出去了：「连续几次没回」的计数加一（用户开口时整份清零）。
     // 跟正文一起认领：texts 已经清掉，重复调用走不到这里。
-    if (!stash.instant && stash.recurring && stash.clientTaskId && !rerun) {
+    if (!stash.instant && !stash.lifeReminder && stash.recurring && stash.clientTaskId && !rerun) {
       stash.selfLog = bumpRecurringSend(stash.selfLog, stash.clientTaskId);
       stash.selfLogDirty = true;
     }
@@ -1433,7 +1447,7 @@ export const amsgStaleSkip = async (
   // 面板就会说谎——服务停摆几小时之后，用户会看到一条「上次主动消息没响、已被丢弃」，
   // 而那个角色根本没排过主动消息。onBeforeFire 里那条 kind-skip 分支躲开的就是这个，
   // 但它排在这个 hook 后面、看不到 kind，只能在这儿再挡一道。
-  const taskKind = readTaskKind(meta);
+  const taskKind = readTaskKind(meta) ?? (readLifeReminderId(meta) ? 'life-reminder' : null);
   if (taskKind) {
     console.log('[amsg:stale-skip] 后台任务过期跳过，不写 last_skip', {
       taskId: task?.id ?? null, kind: taskKind, action: info.action,
@@ -1597,7 +1611,7 @@ const countCommittedSelfSends = (stash: FireStash): number => {
     .filter((uuid) => stash.plannedSelfSendUuids.includes(uuid)).length;
   return countUnansweredSends(stash.selfLog)
     + stash.plannedSelfSends - refundedSends + stash.scheduledTasks.length
-    + (stash.instant ? 0 : 1);
+    + (stash.instant || stash.lifeReminder ? 0 : 1);
 };
 
 /**
@@ -2114,6 +2128,26 @@ export const amsgHooks = {
     // 而且它们要的 fire_pack / tool_pack 是聊天专用的云端状态，后台任务根本没传过，
     // 排在后面的话第一道硬失败门就会把它判死。凭据擦除（上面那句）刻意留在前面：
     // 不管什么种类的任务，metadata 上万一沾了副 API 凭据都得先摘掉。
+    // 用药和饮水提醒：不该响的、由应用发通知的在这里就结束，一个 token 都不花；
+    // 选了角色来说的接着往下走聊天主干，用这里现算的指令。
+    const lifeReminderId = readLifeReminderId(taskMeta);
+    let lifeReminder: Extract<LifeReminderFire, { done: false }> | null = null;
+    if (lifeReminderId) {
+      const occurrence = Date.parse(String(ctx.task.nextSendAt));
+      const fire = await fireLifeReminder({
+        reminderId: lifeReminderId,
+        taskUuid: ctx.task.uuid,
+        occurrenceMs: Number.isFinite(occurrence) ? occurrence : ctx.now.getTime(),
+        readState: ctx.readState,
+        emitResult: ctx.emitResult,
+      });
+      if (fire.done) {
+        console.log('[amsg:life-reminder]', { taskId: ctx.task.id, reason: fire.reason });
+        return { skip: true } as const;
+      }
+      lifeReminder = fire;
+    }
+
     const taskKind = readTaskKind(taskMeta);
     if (taskKind) {
       const handler = FIRE_KIND_HANDLERS[taskKind];
@@ -2436,6 +2470,10 @@ export const amsgHooks = {
       console.log('[amsg:schedule-off-skip]', {
         taskId: ctx.task.id, charId, selfScheduled, recurring, scheduleOff,
       });
+      if (lifeReminderId) {
+        await fallbackLifeReminder({ reminderId: lifeReminderId, readState: ctx.readState, emitResult: ctx.emitResult, reason: 'schedule-off' });
+        return { skip: true } as const;
+      }
       await recordSkip(ctx, charId, 'schedule-off', occurrenceMs, taskBrief);
       return { skip: true } as const;
     }
@@ -2471,7 +2509,7 @@ export const amsgHooks = {
     // 会平白差出一整次生成的时长。同一次触发重跑时，日志里那条就是它自己，不算。
     const occurrenceEntryId = `${clientTaskId || 'task'}@${occurrenceMs}`;
     const lastSelfSendAt = selfLog.entries
-      .filter((e) => !e.reply && e.id !== occurrenceEntryId)
+      .filter((e) => !e.reply && !e.reminder && e.id !== occurrenceEntryId)
       .map((e) => e.startedAt ?? e.at)
       .reduce<number | null>((latest, at) => (latest == null || at > latest ? at : latest), null);
     if (!instant && selfScheduled && limits.minSendGapMs > 0 && lastSelfSendAt != null
@@ -2485,7 +2523,8 @@ export const amsgHooks = {
 
     // 重复的消息连续几次没人回就先停（用户面板排的和角色排的都算）。跳过重复任务只是把
     // 排期推到下一次，不花 token；用户一开口计数清零，下一次照常发。
-    if (!instant && recurring && Number.isFinite(limits.recurringStopAfter)
+    // 用药和饮水提醒是用户定好的钟点，不受这一条和下面每日上限的限制。
+    if (!instant && !lifeReminder && recurring && Number.isFinite(limits.recurringStopAfter)
       && countRecurringSends(selfLog, clientTaskId) >= limits.recurringStopAfter) {
       console.log('[amsg:recurring-unanswered-skip]', {
         taskId: ctx.task.id, charId, sends: countRecurringSends(selfLog, clientTaskId),
@@ -2500,7 +2539,7 @@ export const amsgHooks = {
     const dailyDay = dayKeyInZone(nowMs, pack.userTzId);
     const dailySends = parseDailySends(charRows.find((r) => r.key === AMSG_DAILY_SENDS_KEY)?.value);
     const sentToday = sendsOnDay(dailySends, dailyDay);
-    if (!instant && !dateLeave && sentToday >= limits.dailySendCap) {
+    if (!instant && !dateLeave && !lifeReminder && sentToday >= limits.dailySendCap) {
       console.log('[amsg:daily-limit-skip]', {
         taskId: ctx.task.id, charId, day: dailyDay, sentToday, cap: limits.dailySendCap,
       });
@@ -2627,6 +2666,7 @@ export const amsgHooks = {
       away,
       dateLeave,
       selfScheduled,
+      lifeReminder: !!lifeReminder,
     };
     ctx.scratch.fire = stash;
 
@@ -2864,7 +2904,7 @@ export const amsgHooks = {
         showClock: toolPack.timeAwarenessEnabled,
         tzId: pack.tzId,
       })
-      : taskMeta.amsgTaskInstruction as string;
+      : lifeReminder?.instruction ?? taskMeta.amsgTaskInstruction as string;
     // 世界书概率条目每次到点现抽（与本地每轮都抽一致）；只在部分主动消息类型生效的条目，
     // 不是这一类就整块去掉（不耗随机数）。旧包没有 worldbookRolls 时模板原样。
     // 已经随之前某次 fire 发出去的回执整块去掉（客户端还没上线重新打包时也不再提）。
@@ -2884,8 +2924,9 @@ export const amsgHooks = {
       // 「此刻在做什么」里的钟点跟今日节日同一个开关：关掉时间感知的角色不该从日程块
       // 读到「23:00」——那正是这个开关要挡的东西。日程内容本身照给。
       includeClock: toolPack.timeAwarenessEnabled,
-      mustSpeak: away || dateLeave,
-      dateLeave,
+      mustSpeak: away || dateLeave || !!lifeReminder,
+      // 「突然想起对方」的口吻同样不适合到点提醒。
+      dateLeave: dateLeave || !!lifeReminder,
     }), userHoliday, pack.userBioLength) + mcpBlock + scheduleBlock + replyScopeBlock
       + (mcpTailReminder ? `\n\n${mcpTailReminder}` : '');
 
@@ -3190,7 +3231,8 @@ export const amsgHooks = {
       // ⑤ 没发出去也留痕：模型返回空/纯拒答、或者只做了副作用没说话时，上游把任务
       // 当成功消费，用户看到的就是「说好的消息凭空消失」。写一条 last_skip，面板能
       // 照实解释是哪种。best-effort，写不进去不影响 skip 本身。
-      await writeLastSkip(ctx.writeState, stash.charId, {
+      // 用药和饮水提醒不写：收尾时会改发应用通知，面板上再说「没响」就不对了。
+      if (!stash.lifeReminder) await writeLastSkip(ctx.writeState, stash.charId, {
         v: 1,
         taskUuid: stash.taskUuid,
         occurrenceMs: stash.occurrenceMs,
@@ -4137,6 +4179,9 @@ export default {
           // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
           // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
           cloudGen: true,
+          // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
+          // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
+          lifeReminder: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,

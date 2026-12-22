@@ -1088,7 +1088,13 @@ describe('buildFirePack 的时区参照系与模板（①）', () => {
     // 第 12 个位置参数是 promptOptions（见 chatPrompts.buildSystemPrompt 签名）。
     // 这个开关一次性关掉时间块 / 真实世界感知 / 日程 / 音乐 / 刚打完电话 / 群聊相对时间 /
     // 生活记录代记 / [schedule_message] 教学，清单见 ChatPrompts.PromptBuildOptions。
-    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true });
+    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true, firePackForCloud: false });
+  });
+
+  // 回归守卫：只有上云的包认「云端生成也带健康数据」开关，漏标的话关掉开关后云端照样带着健康摘要。
+  it('上云的包给 buildSystemPrompt 标明会传到 Worker', async () => {
+    await buildFirePack(baseChar(), user, [], undefined, { all: [], categories: [] }, { forCloud: true });
+    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true, firePackForCloud: true });
   });
 
   it('当前时间槽位保留：worker 到点现算填入（1.0 提示块的「现在是」也是槽位）', async () => {

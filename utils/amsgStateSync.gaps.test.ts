@@ -95,6 +95,11 @@ describe('备份导入后跟 amsg2 云端对账', () => {
     expect(tail).toMatch(/if \(owner && knownCharIds\.has\(owner\)\) continue;[\s\S]*?cancelTask\(/);
   });
 
+  it('应用自己发的用药和饮水提醒不当无主任务取消', () => {
+    const tail = importTail();
+    expect(tail).toMatch(/if \(parseLifeReminderTarget\(owner\)\) continue;[\s\S]*?cancelTask\(/);
+  });
+
   it('导入进来的角色刷云端快照 + 凭据走同一个入口上传', () => {
     const tail = importTail();
     expect(tail).toContain('syncAmsgToolConfigAndPrompts(');

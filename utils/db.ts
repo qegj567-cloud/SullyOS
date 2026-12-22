@@ -26,6 +26,7 @@ import { isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
 import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
 import { trackEvent } from './analytics';
+import { notifyLifeReminderInputs } from './lifeReminderEvents';
 import {
     deleteCharacterSafetySnapshots,
     deleteSpaceSafetySnapshots,
@@ -908,6 +909,9 @@ async function healAllCharactersOnReadFailure(db: IDBDatabase, spaceId: string, 
     if (healedCount > 0) trackEvent('自动恢复损坏角色档案', { 结果: '成功' });
     return characters;
 }
+
+// 只有用药和饮水记录会影响提醒，别的条目不必惊动那条链路。
+const isReminderRecord = (record: LifeRecord): boolean => record.module === 'med' || record.module === 'water';
 
 export const DB = {
   deleteDB: async (spaceId = SESSION_SPACE_ID): Promise<void> => {
@@ -3274,7 +3278,10 @@ export const DB = {
           const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
           const store = tx.objectStore(STORE_LIFE_RECORDS);
           for (const record of records) store.put(record);
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => {
+              if (records.some(isReminderRecord)) notifyLifeReminderInputs();
+              resolve();
+          };
           tx.onabort = () => reject(tx.error || new Error('生活记录保存失败'));
       });
   },
@@ -3298,7 +3305,10 @@ export const DB = {
               store.put(next);
               if (second) store.add(second);
           };
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => {
+              if (isReminderRecord(next)) notifyLifeReminderInputs();
+              resolve();
+          };
           tx.onabort = () => reject(tx.error || new Error('记录已变更，请重新打开核对'));
       });
   },
@@ -3335,7 +3345,7 @@ export const DB = {
       return new Promise((resolve, reject) => {
           const tx = db.transaction(STORE_LIFE_RECORDS, 'readwrite');
           tx.objectStore(STORE_LIFE_RECORDS).delete(id);
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
           tx.onabort = () => reject(tx.error || new Error('生活记录删除失败'));
       });
   },
@@ -3382,7 +3392,7 @@ export const DB = {
       return new Promise<void>((resolve, reject) => {
           const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
           tx.objectStore(STORE_MED_PLANS).put(plan);
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
           tx.onabort = () => reject(tx.error || new Error('保存失败'));
       });
   },
@@ -3392,7 +3402,7 @@ export const DB = {
       return new Promise<void>((resolve, reject) => {
           const tx = db.transaction(STORE_MED_PLANS, 'readwrite');
           tx.objectStore(STORE_MED_PLANS).delete(id);
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
           tx.onabort = () => reject(tx.error || new Error('保存失败'));
       });
   },
@@ -3420,7 +3430,7 @@ export const DB = {
               next = { ...req.result, ...patch, id: 'main' };
               store.put(next);
           };
-          tx.oncomplete = () => resolve(next);
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(next); };
           tx.onabort = () => reject(tx.error || new Error('设置保存失败'));
       });
   },
@@ -3430,7 +3440,7 @@ export const DB = {
       return new Promise<void>((resolve, reject) => {
           const tx = db.transaction(STORE_LIFE_SETTINGS, 'readwrite');
           tx.objectStore(STORE_LIFE_SETTINGS).put({ ...settings, id: 'main' });
-          tx.oncomplete = () => resolve();
+          tx.oncomplete = () => { notifyLifeReminderInputs(); resolve(); };
           tx.onabort = () => reject(tx.error || new Error('保存失败'));
       });
   },

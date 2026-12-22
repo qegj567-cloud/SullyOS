@@ -54,6 +54,17 @@ describe('iOS 安装包外壳', () => {
         expect(appDelegate).toContain('"WKFileUploadPanel-"');
     });
 
+    it('读取 Apple 健康的插件、能力和用途说明都在，只读不写', () => {
+        const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+        // 缺用途说明时一请求授权就闪退；缺能力时请求直接报错
+        expect(read('ios/App/App/Info.plist')).toContain('NSHealthShareUsageDescription');
+        expect(read('ios/App/App/Info.plist')).not.toContain('NSHealthUpdateUsageDescription');
+        expect(read('ios/App/App/App.entitlements')).toMatch(/com\.apple\.developer\.healthkit<\/key>\s*<true\/>/);
+        expect(read('ios/App/App/MainViewController.swift')).toContain('AppleHealthPlugin()');
+        expect(read('ios/App/App.xcodeproj/project.pbxproj')).toContain('AppleHealthPlugin.swift in Sources');
+        expect(read('ios/App/App/AppleHealthPlugin.swift')).toContain('requestAuthorization(toShare: nil');
+    });
+
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
         const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
         expect(isIOSStandaloneWebApp()).toBe(true);

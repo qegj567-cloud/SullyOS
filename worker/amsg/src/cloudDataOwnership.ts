@@ -1,3 +1,4 @@
+import { LIFE_REMINDER_NAMESPACE, parseLifeReminderTarget } from '../../../utils/lifeReminderCore';
 import { INSTANT_INPUT_NAMESPACE, parseInstantInputEnvelope } from './instantInput';
 import { diagnosticRunId, DIAGNOSTIC_NAMESPACE } from '../../../utils/amsgReproduction';
 import { parseToolPack } from '../../../utils/amsgToolPack';
@@ -67,7 +68,7 @@ export async function resolveSullyCloudOwnership(input: SullyCloudResourceInput)
       }
       return character(id, kind, label);
     }
-    if (input.namespace === 'amsg:global') {
+    if (input.namespace === 'amsg:global' || input.namespace === LIFE_REMINDER_NAMESPACE) {
       return { owner: null, kind: 'global-state' };
     }
     if (input.namespace === 'amsg:job' && input.key?.startsWith('plate:') && typeof input.value === 'string') {
@@ -94,6 +95,8 @@ export async function resolveSullyCloudOwnership(input: SullyCloudResourceInput)
     const metadata = record(payload.metadata);
     const id = text(metadata.charId) ?? text(payload.charId);
     if (!id) return null;
+    // 应用自己发的提醒借用了角色编号那一格，不属于任何角色。
+    if (parseLifeReminderTarget(id)) return { owner: null, kind: 'global-state' };
     const kind = input.type === 'outbox'
       ? text(payload.resultKind) || text(metadata.resultKind) ? 'job-result' : 'message-result'
       : text(metadata.amsgKind) ? 'background-job' : text(payload.messageSubtype) ?? 'scheduled-message';

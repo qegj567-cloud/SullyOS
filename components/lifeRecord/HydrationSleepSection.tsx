@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { LifeRecord, LifeRecordSettings } from '../../types';
+import { WaterReminderField } from './LifeReminderField';
 import {
     FourPointStar,
     LifeIcons,
@@ -131,6 +132,10 @@ export const HydrationPanel: React.FC<HydrationPanelProps> = ({
                     >
                         记一杯
                     </button>
+                </div>
+
+                <div className="pt-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
+                    <WaterReminderField settings={settings} onSaveSettings={onSaveSettings} />
                 </div>
             </OrnateTicketPlaque>
 
