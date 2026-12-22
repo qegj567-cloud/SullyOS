@@ -81,7 +81,7 @@ describe('错误与文案', () => {
         expect(fixed).not.toContain('私聊最大生成 Token');
         expect(fixed.length).toBeLessThan(outputLimitMessageFixed().length);
         expect(textErrorAdvice(short)?.title).toContain('输出上限（max_tokens）太小');
-        expect(textErrorAdvice(fixed)?.action).toContain('不能在设置里调');
+        expect(textErrorAdvice(fixed)?.action).toContain('无法在设置中调整');
     });
     it('提示条兜底：整段说明换成短提示（通用版、带不带数值的短版都认），前缀和其它文字原样', () => {
         expect(shortenOutputLimitText(`点评失败: ${createOutputLimitError().message}`)).toBe(`点评失败: ${outputLimitShortMessage()}`);

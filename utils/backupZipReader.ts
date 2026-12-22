@@ -51,7 +51,7 @@ const asCorrupted = (error: unknown, what: string): unknown => (
 const describeOpenError = (error: unknown): string => {
     const { message, reason } = (error ?? {}) as { message?: string; reason?: string };
     if (reason === 'appended data') return '文件末尾有超过 1MB 的多余数据';
-    if (message === ERR_EOCDR_NOT_FOUND) return '找不到压缩包目录（不是 zip 文件，或文件末尾有超过 1MB 的多余数据）';
+    if (message === ERR_EOCDR_NOT_FOUND) return '未找到压缩包目录（不是 zip 文件，或文件末尾有超过 1MB 的多余数据）';
     return '无法读取压缩包目录';
 };
 

@@ -71,7 +71,7 @@ export function consumeTaskTrace(kind: TaskTraceKind, storage: TraceStorage | un
     try { text = storage?.getItem(kind.key) ?? null; } catch { return null; }
     if (!text) return null;
     try { storage?.removeItem(kind.key); } catch { /* ignore */ }
-    let detail = '诊断信息读不出来了。';
+    let detail = '诊断信息无法读取。';
     try {
         const trace = JSON.parse(text);
         if (trace && typeof trace === 'object' && trace.version === 1) detail = kind.describe(trace);
@@ -112,12 +112,12 @@ export interface StepTrace {
     facts: Record<string, string | number>;
 }
 const STEP_KINDS = {
-    pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描只查看本机图片。可以重新打开空间管家扫描。' },
+    pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描仅查看本机图片。可重新打开空间管家扫描。' },
     pictureClean: { key: 'sullyos_notice_picture_clean_progress_v1', title: '上次图片清理中断', source: '空间管家', advice: '重新扫描，核对已处理的位置。已确认并完成的清理不会自动撤销。' },
-    singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出没有完成', source: '备份导出', advice: IS_IOS_PACKAGE ? '可能是导出途中 App 被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先重新打开 App。' : '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。' },
-    cloudUpload: { key: 'sullyos_notice_cloud_upload_progress_v1', title: '上次云端备份上传没有完成', source: '云端备份', advice: '可能是上传途中页面被系统关掉了，云端那份不完整的备份不会出现在恢复列表里。请把下方技术详情里的这条日志复制发给开发者，再上传一次。' },
-    cloudDownload: { key: 'sullyos_notice_cloud_download_progress_v1', title: '上次云端备份下载没有完成', source: '云端备份', advice: '可能是下载途中页面被系统关掉了，这时还没开始恢复，本机数据没动过。请把下方技术详情里的这条日志复制发给开发者，再下载一次。' },
-    optimize: { key: 'sullyos_notice_optimize_progress_v1', title: '上次一键优化没有完成', source: '存储优化', advice: '可能是优化途中页面被系统关掉了。已经改写的记录都是完整的，可以再点一次一键优化接着做。请把下方技术详情里的这条日志复制发给开发者。' },
+    singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出未完成', source: '备份导出', advice: IS_IOS_PACKAGE ? '导出过程中 App 可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；建议重新打开 App 后再次导出。' : '导出过程中页面可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；建议刷新页面后再次导出。' },
+    cloudUpload: { key: 'sullyos_notice_cloud_upload_progress_v1', title: '上次云端备份上传未完成', source: '云端备份', advice: '上传过程中页面可能被系统关闭，云端不完整的备份不会出现在恢复列表中。请复制下方技术详情中的日志并发送给开发者，然后重新上传。' },
+    cloudDownload: { key: 'sullyos_notice_cloud_download_progress_v1', title: '上次云端备份下载未完成', source: '云端备份', advice: '下载过程中页面可能被系统关闭，此时尚未开始恢复，本机数据未改动。请复制下方技术详情中的日志并发送给开发者，然后重新下载。' },
+    optimize: { key: 'sullyos_notice_optimize_progress_v1', title: '上次一键优化未完成', source: '存储优化', advice: '优化过程中页面可能被系统关闭。已改写的记录均完整，可再次点击一键优化继续。请复制下方技术详情中的日志并发送给开发者。' },
 } as const;
 export type StepTraceKindName = keyof typeof STEP_KINDS;
 

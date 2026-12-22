@@ -97,7 +97,7 @@ it('keeps the Christmas paper independent from the cream paper across reload and
  expect(host.querySelector<HTMLInputElement>('[aria-label="相纸底部小字"]')!.value).toBe('');
  expect(host.querySelector<HTMLSelectElement>('[aria-label="相纸字体"]')!.value).toBe('rounded');
  expect(editor.setPhotoTogether).not.toHaveBeenCalled();
- await click('恢复这款相纸的文字');expect(title.value).toBe('Merry Christmas');
+ await click('恢复此相纸的默认文字');expect(title.value).toBe('Merry Christmas');
  expect(JSON.parse(localStorage.getItem(PHOTO_LETTERING_KEY)!)).toMatchObject({polaroid:{title:'午后的我们'}});
 });
 it('uses edited text in preview and export, remembers each paper, and permits a blank footer',async()=>{
@@ -114,7 +114,7 @@ it('uses edited text in preview and export, remembers each paper, and permits a 
  expect(JSON.parse(localStorage.getItem(PHOTO_LETTERING_KEY)!)).toMatchObject({polaroid:{title:'和你一起过万圣节 ♡',footer:'',font:'handwritten'}});
  act(()=>root.unmount());root=createRoot(host);await setup();await click('奶油拍立得');
  expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('和你一起过万圣节 ♡');
- await click('恢复这款相纸的文字');expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('a little moment');
+ await click('恢复此相纸的默认文字');expect((host.querySelector('[aria-label="相纸主文案"]') as HTMLInputElement).value).toBe('a little moment');
 });
 it('waits for the chosen font before rendering the saved photo',async()=>{
  const {editor}=await setup();await click('奶油拍立得');

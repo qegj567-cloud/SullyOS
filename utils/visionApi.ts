@@ -144,7 +144,7 @@ export async function describeImageWithVisionApi(
     if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: MIN_FIXED_OUTPUT_TOKENS, fixed: true });
 
     const description = options?.prompt ? extractContent(data).trim() : cleanDescription(extractContent(data));
-    if (!description) throw new Error('识图 API 没有返回图片描述');
+    if (!description) throw new Error('识图 API 未返回图片描述');
     return description;
   })();
   if (options) return request;

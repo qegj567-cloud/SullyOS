@@ -32,7 +32,7 @@ export function resolveGroupVoiceText(content: string, apiConfig: APIConfig): {
 
 /**
  * 一轮生成结束后要自动合成的语音消息：这一轮新落的（id 大于开始时的最后一条）、成员发的、带语音标签，
- * 发言成员允许自动合成（群开了「语音」、成员私聊开着语音和「收到就自动播放」、TTS 配齐），
+ * 发言成员允许自动合成（群开了「语音」、成员私聊开着语音和「收到后自动播放」、TTS 配齐），
  * 还没有语音也没失败过。按消息顺序返回，播放也按这个顺序。
  */
 export function pickGroupAutoVoices(

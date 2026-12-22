@@ -1173,7 +1173,7 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
       clearSpy.mockRestore();
     }, 20000);
 
-    it('补落轮询：跳数用尽还没等到 → 报「最终没等到」+ 熄灯', async () => {
+    it('补落轮询：跳数用尽还没等到 → 报「未等到结果」+ 熄灯', async () => {
       const charId = 'char-emotion-late-timeout';
       await DB.saveCharacter({ id: charId, name: '超时角色' } as any);
       const ref = 'emotion_update:client-task-timeout';
@@ -1192,7 +1192,7 @@ describe('flushInboxToChat 落库时间戳（走真库）', () => {
 
       const failed = seen.find((e) => e.type === CHAT_GEN_EVENTS.emotionFailed && e.detail?.charId === charId);
       expect(failed).toBeTruthy();
-      expect(failed!.detail.reason).toContain('最终没等到');
+      expect(failed!.detail.reason).toContain('未等到云端情绪评估结果');
       expect(readSpy).toHaveBeenCalledTimes(3);
       readSpy.mockRestore();
     }, 20000);
@@ -2380,7 +2380,7 @@ describe('即时对话的待收记录（走真库）', () => {
     expect((globalThis as any).window.umami.track).not.toHaveBeenCalled();
   }, 20000);
 
-  it('云端那行已经没了、outbox 里也没有 → 销账 + 说明「回复没能取回」', async () => {
+  it('云端那行已经没了、outbox 里也没有 → 销账 + 说明「无法取回回复」', async () => {
     const charId = 'char-instant-gone';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
     setInstantChatPending(charId, 'uuid-gone', Date.now());
@@ -2392,14 +2392,14 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(getInstantChatPending(charId)).toBeNull();
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('回复没能取回');
+    expect(systemMsgs[0].content).toContain('无法取回回复');
   }, 20000);
 
   // gone 不都是「发成功后行被删」：模型空输出 / 纯拒答被 worker 判 skip-push 时，一次性
   // 行同样被上游当成功消费删掉，worker 在那一刻写过 chat_fail。gone 分支不读它的话，
   // 给用户的解释是「云端已处理但回复没能取回」——把「没生成出来」说成了「取不回」，
   // 用户以为是投递故障白重发，其实该知道的是模型这轮没说话。
-  it('行没了 + outbox 为空 + chat_fail 说是 skip → 照实说「模型这轮没有生成内容」', async () => {
+  it('行没了 + outbox 为空 + chat_fail 说是 skip → 照实说「模型本轮未生成内容」', async () => {
     const charId = 'char-instant-skip';
     await DB.saveCharacter({ id: charId, name: '即时角色' } as any);
     setInstantChatPending(charId, 'uuid-skip', Date.now());
@@ -2415,8 +2415,8 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(getInstantChatPending(charId)).toBeNull();
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('模型这轮没有生成内容');
-    expect(systemMsgs[0].content, '不许把「没生成」说成「取不回」').not.toContain('回复没能取回');
+    expect(systemMsgs[0].content).toContain('模型本轮未生成内容');
+    expect(systemMsgs[0].content, '不许把「没生成」说成「取不回」').not.toContain('无法取回回复');
   }, 20000);
 
   // 「不按时长宣判」只对云端还答得上话的等待成立。worker 被删（未知路由回 HTML 页）、
@@ -2450,10 +2450,10 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(cancel, '判死这一轮就得把远端那行也了结掉').toHaveBeenCalledWith('uuid-unreachable');
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('联系不上云端 worker');
+    expect(systemMsgs[0].content).toContain('无法连接云端 Worker');
     expect(systemMsgs[0].content, '要给用户指条能走的路').toContain('重新连接并验证');
     // 取消成功 = 那行真没了，不用再吓唬用户「回复可能还会来」
-    expect(systemMsgs[0].content).not.toContain('稍后可能还会送到');
+    expect(systemMsgs[0].content).not.toContain('稍后仍可能送达');
   }, 20000);
 
   // 会走到失联判定的典型场景（worker 被删、共享密钥被换），取消同样打不通。要求取消
@@ -2478,8 +2478,8 @@ describe('即时对话的待收记录（走真库）', () => {
     expect(getInstantChatPending(charId), '取消不掉也不能永远等下去').toBeNull();
     const systemMsgs = (await DB.getRecentMessagesByCharId(charId, 50)).filter((m) => m.role === 'system');
     expect(systemMsgs).toHaveLength(1);
-    expect(systemMsgs[0].content).toContain('联系不上云端 worker');
-    expect(systemMsgs[0].content, '取消没落地就得如实说').toContain('稍后可能还会送到');
+    expect(systemMsgs[0].content).toContain('无法连接云端 Worker');
+    expect(systemMsgs[0].content, '取消没落地就得如实说').toContain('稍后仍可能送达');
   }, 20000);
 
   // 断网的失败是这台设备的问题，攒不出「worker 失联」的结论——恢复网络后从头计。
@@ -2864,10 +2864,10 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 
     expect(getInstantChatPending(charId)).toBeNull();
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
     expect(note, '要落一条失败说明').toBeTruthy();
     // 与 60s 点名路径同一份翻译（describeInstantChatFailure），两条路对用户说同样的话
-    expect(String(note!.content)).toContain('模型这轮没有生成内容');
+    expect(String(note!.content)).toContain('模型本轮未生成内容');
   }, 20000);
 
   it('带 outputLimit → 说明是输出上限太小（新 worker 才带）', async () => {
@@ -2880,7 +2880,7 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     });
 
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
     expect(String(note!.content)).toContain('输出上限（max_tokens）太小');
     expect(String(note!.content)).not.toContain('。。');
   }, 20000);
@@ -2896,7 +2896,7 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 
     expect(getInstantChatPending(charId)?.uuid).toBe('uuid-new-round');
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    expect(msgs.some((m: any) => String(m.content ?? '').includes('即时对话没能完成'))).toBe(false);
+    expect(msgs.some((m: any) => String(m.content ?? '').includes('即时对话未完成'))).toBe(false);
   }, 20000);
 
   it('metadata 缺 taskUuid（不是即时对话的失败告知）→ 静默略过', async () => {
@@ -2927,8 +2927,8 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
     });
 
     const msgs = await DB.getRecentMessagesByCharId(charId, 10);
-    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话没能完成'));
-    expect(String(note!.content)).toContain('模型接口拒了这次请求');
+    const note = msgs.find((m: any) => m.role === 'system' && String(m.content).includes('即时对话未完成'));
+    expect(String(note!.content)).toContain('模型接口拒绝了本次请求');
     expect(String(note!.content)).toContain('invalid_api_key');
   }, 20000);
 });
@@ -2939,8 +2939,8 @@ describe('error push 到页面 → 当场收尾（handleInstantErrorPushMessage�
 describe('分片拼不起来时说的那句话（describeMultipartFailure）', () => {
   it('等超时 → 说没等齐，建议重开', () => {
     const text = describeMultipartFailure(MULTIPART_FAILURE_REASON.TTL_EXPIRED);
-    expect(text).toContain('没在时限内到齐');
-    expect(text).toContain('重开');
+    expect(text).toContain('未在时限内到齐');
+    expect(text).toContain('重新打开');
   });
 
   it('本机存储写不进去 → 指向存储空间，不叫人重开', () => {
@@ -2957,15 +2957,15 @@ describe('分片拼不起来时说的那句话（describeMultipartFailure）', (
       MULTIPART_FAILURE_REASON.DISABLED,
     ]) {
       const text = describeMultipartFailure(reason);
-      expect(text, reason).toContain('分片数据有问题');
-      expect(text, reason).not.toContain('重开');
+      expect(text, reason).toContain('分片数据异常');
+      expect(text, reason).not.toContain('重新打开');
     }
   });
 
   // 老 SW 不带 reason（字段是 2.4.0-next.4 加的），照样得给一句完整的话。
   it('没有 reason → 走通用文案，不出现 undefined', () => {
     const text = describeMultipartFailure(undefined);
-    expect(text).toContain('没接收完整');
+    expect(text).toContain('未接收完整');
     expect(text).not.toContain('undefined');
   });
 });

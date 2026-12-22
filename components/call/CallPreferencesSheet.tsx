@@ -54,7 +54,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
           <div>
             <div className={`text-[9px] font-semibold tracking-[0.28em] ${lightTheme ? 'text-[#262239]/45' : 'text-white/35'}`}>CALL PREFERENCES</div>
             <h2 id="call-preferences-title" className={`mt-1 text-lg font-semibold ${lightTheme ? 'text-[#262239]' : 'text-white/90'}`}>通话偏好</h2>
-            <p className={`mt-1 text-[11px] leading-5 ${lightTheme ? 'text-[#262239]/60' : 'text-white/40'}`}>只影响语音和视频通话，不改变聊天页的语音设置。</p>
+            <p className={`mt-1 text-[11px] leading-5 ${lightTheme ? 'text-[#262239]/60' : 'text-white/40'}`}>仅影响语音和视频通话，不改变聊天页的语音设置。</p>
           </div>
           <button
             type="button"
@@ -107,7 +107,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
           {incrementalVoice !== undefined && <label className="flex items-center gap-3 py-3">
             <span className="min-w-0 flex-1">
               <span className={`block text-[13px] font-medium ${lightTheme ? 'text-[#262239]/90' : 'text-white/85'}`}>边想边说</span>
-              <span className={`mt-0.5 block text-[10px] leading-4 ${lightTheme ? 'text-[#262239]/55' : 'text-white/38'}`}>写好一句就开始说。需要文字接口支持流式；高质量视频演出会先完成动作排练，再开始说话。</span>
+              <span className={`mt-0.5 block text-[10px] leading-4 ${lightTheme ? 'text-[#262239]/55' : 'text-white/38'}`}>每生成一句即开始播放。需要文字接口支持流式输出；高质量视频演出会先完成动作排练，再开始说话。</span>
             </span>
             <input type="checkbox" checked={incrementalVoice} onChange={event => onIncrementalChange?.(event.target.checked)} className="h-5 w-5" style={{ accentColor }} />
           </label>}
@@ -121,7 +121,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
             </span>
             <span className="min-w-0 flex-1">
               <span className={`block text-[13px] font-medium ${lightTheme ? 'text-[#262239]/90' : 'text-white/85'}`}>自动播放语音</span>
-              <span className={`mt-0.5 block text-[10px] leading-4 ${lightTheme ? 'text-[#262239]/55' : 'text-white/38'}`}>默认开启并沿用你的选择。关掉后，语音和视频通话都只在你点“播放语音”时才生成，避免额外消耗额度。</span>
+              <span className={`mt-0.5 block text-[10px] leading-4 ${lightTheme ? 'text-[#262239]/55' : 'text-white/38'}`}>默认开启并沿用你的选择。关闭后，语音和视频通话仅在点击“播放语音”时生成，避免额外消耗额度。</span>
             </span>
             <button
               type="button"
@@ -182,7 +182,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[13px] font-medium ${lightTheme ? 'text-[#262239]/90' : 'text-white/85'}`}>语音转文字（麦克风输入）</span>
                   <span className={`mt-0.5 block text-[10px] leading-4 ${lightTheme ? 'text-[#262239]/55' : 'text-white/38'}`}>
-                    选择你开口说话时走哪家识别，可与角色发声平台分开选；已填 Key 的平台才能切换。
+                    选择用于识别你语音的平台，可与角色发声平台不同；仅可切换至已填写 Key 的平台。
                   </span>
                 </span>
               </div>

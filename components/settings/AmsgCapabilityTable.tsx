@@ -5,9 +5,9 @@ import { CALLOUT_INFO_CLASS, CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CAR
 
 /** 开关不在 2.0 工作区里的能力，点了只说去哪开，不做跨 App 跳转。 */
 const ELSEWHERE: Partial<Record<AmsgCapabilityId, string>> = {
-  away: '按角色开：在和 TA 的聊天里点「＋」→「离开后消息」。',
-  date: '按角色开：在「见面」里点角色卡右上角的齿轮 →「离开提醒」。',
-  mcp: '在系统设置的「扩展连接 → MCP」里添加服务器并打开。',
+  away: '按角色开启：在与 TA 的聊天中点击「＋」→「离开后消息」。',
+  date: '按角色开启：在「见面」中点击角色卡右上角的齿轮 →「离开提醒」。',
+  mcp: '在系统设置的「扩展连接 → MCP」中添加服务器并开启。',
 };
 
 const STATE_TEXT: Record<AmsgCapabilityState, string> = { ok: '可用', bad: '不可用', off: '未开启', checking: '检测中' };

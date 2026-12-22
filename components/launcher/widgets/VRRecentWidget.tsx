@@ -23,10 +23,10 @@ const VRRecentWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
 
     if (!char || !recent) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <WidgetAvatar char={null} className="w-10 h-10 text-base" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -37,12 +37,12 @@ const VRRecentWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
     let body: React.ReactNode;
     let footer = '';
     if (recent.status === 'off') {
-        body = <WidgetPlaceholder className="!text-[12px]">没有开启彼方</WidgetPlaceholder>;
+        body = <WidgetPlaceholder className="!text-[12px]">未开启彼方</WidgetPlaceholder>;
     } else {
         const { card, running, mode, schedule } = recent;
         footer = mode === 'manual'
-            ? '等你邀请'
-            : schedule.failStreak > 0 ? `已连续 ${schedule.failStreak} 次没调通`
+            ? '等待邀请'
+            : schedule.failStreak > 0 ? `已连续 ${schedule.failStreak} 次调用失败`
                 : schedule.nextAt ? formatVRNextLogin(schedule.nextAt) : '';
         body = (
             <>
@@ -60,7 +60,7 @@ const VRRecentWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                         </span>
                         <span className={`sully-widget-text block text-[12px] leading-relaxed break-words ${wide ? 'line-clamp-2' : 'line-clamp-3'}`}>{card.activity}</span>
                     </>
-                ) : card === null && !running ? <WidgetPlaceholder className="!text-[12px]">还没去过彼方</WidgetPlaceholder> : null}
+                ) : card === null && !running ? <WidgetPlaceholder className="!text-[12px]">尚未去过彼方</WidgetPlaceholder> : null}
             </>
         );
     }

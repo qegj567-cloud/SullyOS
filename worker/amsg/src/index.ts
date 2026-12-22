@@ -1082,10 +1082,10 @@ export const configureInstantErrorPush = (deps: InstantErrorPushDeps | null): vo
 
 /** 通知横幅上那句话（简短人话）；聊天流里的详细说明由客户端 describeInstantChatFailure 出。 */
 const instantErrorNotificationBody = (reason: string, outputLimit?: boolean): string => {
-  if (reason === 'empty-generation') return outputLimit ? outputLimitPushMessage() : '模型这一轮没有生成内容，可以重新发一次。';
-  if (reason === 'side-effects-only') return '角色这一轮只做了动作，没有文字回复。';
-  if (reason === 'stale') return '这条消息在云端排队太久，已作废。可以重新发一次。';
-  return '这一轮云端生成失败了，点开查看原因，可以重新发一次。';
+  if (reason === 'empty-generation') return outputLimit ? outputLimitPushMessage() : '模型本轮未生成内容，可重新发送。';
+  if (reason === 'side-effects-only') return '角色本轮仅执行了动作，没有文字回复。';
+  if (reason === 'stale') return '此消息在云端排队过久，已作废，可重新发送。';
+  return '本轮云端生成失败，点击查看原因，可重新发送。';
 };
 
 /**
@@ -1149,7 +1149,7 @@ const sendInstantErrorPush = async (args: {
         ...(args.outputLimit ? { outputLimit: true } : {}),
       },
       notification: {
-        title: args.contactName ? `${args.contactName} 的回复没能生成` : '回复没能生成',
+        title: args.contactName ? `${args.contactName} 的回复生成失败` : '回复生成失败',
         body: instantErrorNotificationBody(args.reason, args.outputLimit),
         show: 'always',
         silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
@@ -1565,7 +1565,7 @@ const SCHEDULED_FIRE_TIMEOUT_WITH_EMOTION_MS = 240_000 + SCHEDULED_EMOTION_WAIT_
 const SCHEDULED_EMOTION_SAFETY_MS = 10_000;
 
 /** 旁路也用不上（任务行没有 clientTaskId）时给用户看的一句话（跟着 amsgEmotionDone 回去）。 */
-const EMOTION_EVAL_LATE_REASON = '情绪评估没赶上这条回复（副 API 太慢），这一轮先不更新';
+const EMOTION_EVAL_LATE_REASON = '情绪评估未能及时完成（副 API 响应过慢），本轮不更新情绪';
 
 /** 等评估结果，最多等 EMOTION_EVAL_RIDE_ALONG_MS；没赶上返回 null，回复照发。 */
 const raceEmotionEval = (
@@ -2118,7 +2118,7 @@ export const amsgHooks = {
     if (taskKind) {
       const handler = FIRE_KIND_HANDLERS[taskKind];
       if (!handler) {
-        throw fail(`不认识的任务种类 amsgKind=${taskKind}（worker 代码比前端旧，去设置页重新部署一次）`);
+        throw fail(`未知的任务种类 amsgKind=${taskKind}（Worker 版本比前端旧，请前往设置页重新部署）`);
       }
       let plan;
       try {
@@ -2256,7 +2256,7 @@ export const amsgHooks = {
       }
       const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
       if (missingBlobs.length > 0) {
-        throw fail('这一轮带的图片在云端已经不存在了（超过保留期被清理），重发一次即可', { missingBlobs: missingBlobs.length });
+        throw fail('本轮所带图片已超过云端保留期并被清理，请重新发送', { missingBlobs: missingBlobs.length });
       }
       instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
     }
@@ -2370,16 +2370,16 @@ export const amsgHooks = {
     const globalRows = await ctx.readState(AMSG_GLOBAL_NAMESPACE);
     const toolPackRow = charRows.find((r) => r.key === AMSG_TOOL_PACK_KEY);
     const toolConfigRow = globalRows.find((r) => r.key === AMSG_TOOL_CONFIG_KEY);
-    if (!toolPackRow) throw fail('云端没有这个角色的 tool_pack');
+    if (!toolPackRow) throw fail('云端没有该角色的 tool_pack');
     if (!toolConfigRow) throw fail('云端没有 tool_config');
 
     // 两份数据和 fire_pack 同批原子上传（activeMsgClient 的 putClientStateOrThrow），
     // 所以走到这里必然都在；和 fire_pack 一样先解压再解析（tool_pack 攒上几条月度总结
     // 就会被前端压缩）。解析不出来就是云端状态坏了，硬失败不降级。
     const toolPack = parseToolPack(await unpackOrFail('tool_pack', toolPackRow.value));
-    if (!toolPack) throw fail('tool_pack 解析失败（格式不对或数据损坏）');
+    if (!toolPack) throw fail('tool_pack 解析失败（格式有误或数据损坏）');
     const toolConfig = parseToolConfig(await unpackOrFail('tool_config', toolConfigRow.value));
-    if (!toolConfig) throw fail('tool_config 解析失败（格式不对或数据损坏）');
+    if (!toolConfig) throw fail('tool_config 解析失败（格式有误或数据损坏）');
 
     // 通用 MCP：提示词块 / tools 数组与凭据同源同拍（都来自这一行 tool_config），
     // 不存在「教了角色用、凭据却没到」的窗口。charIds 过滤与前台同语义。
@@ -3640,14 +3640,14 @@ const REQUIRED_ENV = [
     key: 'DB',
     label: 'D1 数据库绑定',
     // D1 绑定不在 Variables and Secrets 那一栏，指错地方比不指还费时间。
-    how: '在 Settings → Bindings 里加一条 D1 database，变量名填 DB',
+    how: '在 Settings → Bindings 中添加 D1 database，变量名填写 DB',
     isMissing: (env: Env) =>
       typeof (env.DB as { prepare?: unknown } | null | undefined)?.prepare !== 'function',
   },
   {
     key: 'AMSG_MASTER_KEY',
     label: 'AMSG_MASTER_KEY',
-    how: '在 Settings → Variables and Secrets 里加，类型选 Secret',
+    how: '在 Settings → Variables and Secrets 中添加，类型选择 Secret',
     isMissing: (env: Env) => !env.AMSG_MASTER_KEY?.trim(),
   },
 ] as const;
@@ -3671,7 +3671,7 @@ export const inspectWorkerEnv = (env: Env): WorkerEnvReport => {
   if (masterKey && !/^[0-9a-f]{64}$/i.test(masterKey)) {
     warnings.push({
       code: 'MASTER_KEY_FORMAT',
-      message: 'AMSG_MASTER_KEY 不是 64 位十六进制，可能是粘贴时少了几位。它必须和当初生成的那一串完全一致，换一串的话已存的任务就解不开了。',
+      message: 'AMSG_MASTER_KEY 不是 64 位十六进制，可能在粘贴时缺少了部分字符。该密钥必须与最初生成的完全一致，更换后已保存的任务将无法解密。',
     });
   }
   // VAPID 缺了不影响读写任务，但 scheduled() 每分钟会整轮 return，到点消息一条
@@ -3685,18 +3685,18 @@ export const inspectWorkerEnv = (env: Env): WorkerEnvReport => {
       // 保留既有诊断码，避免旧前端/排障脚本因为新增 FCM 通道而失配。
       code: 'VAPID_MISSING',
       message: fcmReady
-        ? 'Capacitor FCM 通道已配置，但 VAPID 没配齐：原生 App 可推送，浏览器/PWA Web Push 不可用。'
-        : 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY 没配齐，且没有完整 FCM 配置，到点消息不会推送出去。',
+        ? 'Capacitor FCM 通道已配置，但 VAPID 配置不完整：原生 App 可推送，浏览器/PWA Web Push 不可用。'
+        : 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY 配置不完整，且没有完整的 FCM 配置，定时消息无法推送。',
     });
   }
   if (fcmParts.some(Boolean) && !fcmReady) warnings.push({
     code: 'FCM_INCOMPLETE',
-    message: 'FCM 配置只填了一部分；需要同时设置 FCM_PROJECT_ID、FCM_SERVICE_ACCOUNT_EMAIL、FCM_SERVICE_ACCOUNT_PRIVATE_KEY。',
+    message: 'FCM 配置不完整；需同时设置 FCM_PROJECT_ID、FCM_SERVICE_ACCOUNT_EMAIL、FCM_SERVICE_ACCOUNT_PRIVATE_KEY。',
   });
   if (!env.AMSG_SERVER_TOKEN?.trim()) {
     warnings.push({
       code: 'SERVER_TOKEN_MISSING',
-      message: '没设 AMSG_SERVER_TOKEN，这个 Worker 地址对公网开放，知道地址的人都能读写你的任务。',
+      message: '未设置 AMSG_SERVER_TOKEN，此 Worker 地址对公网开放，任何知道地址的人均可读写你的任务。',
     });
   }
   const rescueToken = env.AMSG_RESCUE_TOKEN?.trim();
@@ -3704,11 +3704,11 @@ export const inspectWorkerEnv = (env: Env): WorkerEnvReport => {
     warnings.push(isRescueActive(env)
       ? {
         code: 'RESCUE_ACTIVE',
-        message: '救援模式开着（设了 AMSG_RESCUE_TOKEN）：凭口令可以导出全部云端数据，定时消息暂停投递。救完数据请立刻删掉这个变量。',
+        message: '救援模式已开启（已设置 AMSG_RESCUE_TOKEN）：凭口令可导出全部云端数据，定时消息暂停投递。导出数据后请立即删除此变量。',
       }
       : {
         code: 'RESCUE_TOKEN_TOO_SHORT',
-        message: 'AMSG_RESCUE_TOKEN 太短，救援页不会工作。要救数据就换一串至少 16 个字符的随机口令，不用就删掉它。',
+        message: 'AMSG_RESCUE_TOKEN 过短，救援页不可用。如需导出数据，请更换为至少 16 个字符的随机口令；如不使用，请删除此变量。',
       });
   }
 
@@ -3716,7 +3716,7 @@ export const inspectWorkerEnv = (env: Env): WorkerEnvReport => {
     ok: absent.length === 0,
     missing: absent.map((item) => item.key),
     message: absent.length
-      ? `Worker 配置不完整：${absent.map((item) => `缺 ${item.label}（${item.how}）`).join('；')}。`
+      ? `Worker 配置不完整：${absent.map((item) => `缺少 ${item.label}（${item.how}）`).join('；')}。`
       : 'Worker 配置齐全。',
     warnings,
   };
@@ -4178,7 +4178,7 @@ export default {
       if (typeof db?.prepare !== 'function') {
         return jsonWithCors(503, {
           success: false,
-          error: { code: 'WORKER_CONFIG_MISSING', message: '没绑 D1，记不下检查结果，先把 DB 绑上。' },
+          error: { code: 'WORKER_CONFIG_MISSING', message: '未绑定 D1，无法保存检查结果，请先绑定 DB。' },
         });
       }
       const check = runAutoUpdate(env, db, {
@@ -4367,7 +4367,7 @@ export default {
         if (typeof stored !== 'string' || !stored || typeof userId !== 'string' || !userId) {
           return jsonWithCors(404, {
             success: false,
-            error: { code: 'SUBSCRIPTION_NOT_FOUND', message: '云端还没有登记推送订阅，请先保存或登记推送配置。' },
+            error: { code: 'SUBSCRIPTION_NOT_FOUND', message: '云端尚未登记推送订阅，请先保存或登记推送配置。' },
           });
         }
         let subscription: unknown;
@@ -4383,10 +4383,10 @@ export default {
           messageId: `test_${Date.now()}`,
           timestamp: new Date().toISOString(),
           contactName: 'SullyOS 推送测试',
-          message: '如果你在手机通知栏看到这条消息，说明主动消息推送通道已经接通！',
+          message: '通知栏显示此消息，说明主动消息推送通道已接通。',
           notification: {
             title: 'SullyOS 推送测试',
-            body: '如果你在手机通知栏看到这条消息，说明主动消息推送通道已经接通！',
+            body: '通知栏显示此消息，说明主动消息推送通道已接通。',
             show: 'always',
             tag: 'sullyos-test-push',
             renotify: true,

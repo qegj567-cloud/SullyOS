@@ -156,7 +156,7 @@ export const ScheduleSquareWidget: React.FC<ScheduleSquareWidgetProps> = ({
 };
 
 /** 还没有今天的日程时，卡片下方说一句怎么才会有（开了「日程与情绪」的角色进私聊时自动生成） */
-const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进私聊就会生成';
+const NO_SCHEDULE_HINT = '开启「日程与情绪」后，进入私聊即可生成';
 
 interface ScheduleHomeWidgetProps {
     board?: boolean;
@@ -613,7 +613,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                     compact={true}
                 />
                 <div className="text-[10px] text-center opacity-40 mt-4 tracking-widest">
-                    TAP OUTSIDE TO CLOSE · 点空白处关闭
+                    TAP OUTSIDE TO CLOSE · 点击空白处关闭
                 </div>
             </div>
         </div>

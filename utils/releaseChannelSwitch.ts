@@ -54,9 +54,9 @@ export const joinCanary = async (beforeRedirect?: () => void | Promise<void>): P
   if (blocker) return { ok: false, message: blocker };
   if (context.amsg) {
     const result = await ActiveMsgClient.selfUpdateWorker('canary').catch((error: Error) => ({
-      ok: false as const, message: error?.message || '连不上 Worker。',
+      ok: false as const, message: error?.message || '无法连接 Worker。',
     }));
-    if (!result.ok) return { ok: false, message: `Worker 没能换成 canary 版本，这次没有加入：${result.message}` };
+    if (!result.ok) return { ok: false, message: `Worker 未能更换为 canary 版本，本次未加入：${result.message}` };
   }
   await beforeRedirect?.();
   goTo('canary');

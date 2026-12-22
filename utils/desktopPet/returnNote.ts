@@ -91,7 +91,7 @@ ${part==='note'?'用一句话捎回两只桌宠之间一件可爱的小事，已
         },0,90000,{appId:AppID.DesktopPet,appName:'随行桌宠',...(!self&&{charId:lead.id,charName:lead.name}),purpose:'旅行来信'});
         if(signal.aborted)return 'skipped';
         const choice=data?.choices?.[0];
-        if(choice?.finish_reason==='length')throw new LetterError('回复被截断，请调高输出上限后再试。');
+        if(choice?.finish_reason==='length')throw new LetterError('回复被截断，请调高输出上限后重试。');
         const draft=parseReturnNote(readAssistantMessage(choice?.message).content,part);
         let written=false;
         await changePets(state=>{

@@ -120,7 +120,7 @@ export function testCompanionStt(config: CompanionSttConfig, signal: AbortSignal
       if (error) reject(error); else resolve({ summary: '已收到最终识别文字', detail: text });
     };
     const cancel = () => finish(signal.reason ?? new DOMException('已取消', 'AbortError'));
-    const timer = setTimeout(() => finish(new Error('30 秒内未得到确认文字；请检查麦克风输入、权限或识别服务，再试一次')), 30_000);
+    const timer = setTimeout(() => finish(new Error('30 秒内未得到确认文字；请检查麦克风输入、权限或识别服务后重试')), 30_000);
     signal.addEventListener('abort', cancel, { once: true });
     publish();
     const callbacks: ListeningCallbacks = {

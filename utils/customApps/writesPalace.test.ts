@@ -89,7 +89,7 @@ describe('写进记忆宫殿', () => {
     const id = await write({ ...ok, content: `多${zw}行\n正文`, room: 'bedroom', importance: 10, mood: 'happy', tags: ['x'], pinnedUntil: 1, origin: 'extraction' });
     const request = confirmWrite.mock.calls[0][0];
     expect(request).toMatchObject({ characterId: 'c1', text: '多行\n正文' });
-    expect(WRITE_TARGET_RULES['memory.palace'].describe(request.purpose, '角色甲')).toBe('往「角色甲」的记忆宫殿里存一条记忆');
+    expect(WRITE_TARGET_RULES['memory.palace'].describe(request.purpose, '角色甲')).toBe('在「角色甲」的记忆宫殿中存入一条记忆');
     expect(confirmWrite.mock.invocationCallOrder[0]).toBeLessThan(getMemoryEmbeddings.mock.invocationCallOrder[0]);
     const [node] = await nodesOf();
     expect(node).toEqual({

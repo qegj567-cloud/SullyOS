@@ -93,7 +93,7 @@ export default function NavigationBallAppearanceSettings() {
       }
       save(action, action === '恢复默认' ? {} : { color: current.color, image: thumbnail });
     } catch {
-      setError('无法读取这张图片，请换一张 JPG、PNG 或 WebP 图片。');
+      setError('无法读取此图片，请更换为 JPG、PNG 或 WebP 图片。');
       trackBallAppearance(action, '处理失败');
     } finally { setBusy(false); }
   }
@@ -109,7 +109,7 @@ export default function NavigationBallAppearanceSettings() {
       <div className="flex flex-1 flex-wrap items-center gap-2">
         <label className={control + ' relative cursor-pointer focus-within:ring-2 focus-within:ring-slate-400'}>
           <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: preview ?? color ?? DEFAULT_COLOR }} />
-          改底色
+          更改底色
           <input type="color" aria-label="悬浮球底色" ref={colorInput} disabled={busy}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             value={preview ?? color ?? DEFAULT_COLOR} onChange={event => {
@@ -131,7 +131,7 @@ export default function NavigationBallAppearanceSettings() {
         if (file) void changeImage('传图', file);
         else trackBallAppearance('传图', '取消');
       }} />
-    <p className="mt-2 text-xs leading-relaxed text-slate-500">图片会居中裁成方形。样式仅保存在这台设备的当前用户下。</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-500">图片会居中裁剪为方形。样式仅保存在此设备的当前用户下。</p>
     {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
     {confirmDialog}
   </div>;

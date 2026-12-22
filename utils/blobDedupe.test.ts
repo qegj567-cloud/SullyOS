@@ -191,7 +191,7 @@ describe('入参体检（改错不可逆，一律拒绝）', () => {
         const ghost = `${BLOBREF_PREFIX}b_ghost`;
         await seedStore('characters', [{ id: 'c1', avatar: dup }]);
 
-        await expect(rewriteBlobRefs(new Map([[dup, ghost]]))).rejects.toThrow(/读不到 Blob/);
+        await expect(rewriteBlobRefs(new Map([[dup, ghost]]))).rejects.toThrow(/无法读取 Blob/);
         expect((await readRow('characters', 'c1')).avatar).toBe(dup);
     });
 });

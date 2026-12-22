@@ -238,7 +238,7 @@ export const StoryOutput: React.FC<{ content: string; onChoose?: (text: string) 
                 if (index !== aftermathIndex) return null;
                 const countText = [backstageGroups.length > 0 ? `${backstageGroups.length} 位人物` : '', debtGroups.length > 0 ? `${debtGroups.length} 笔余波` : ''].filter(Boolean).join(' · ');
                 return <details key={index} className='group border-y border-violet-200'>
-                    <summary className='list-none cursor-pointer py-3.5 flex items-center gap-3'><span className='w-8 h-8 rounded-full bg-violet-100 grid place-items-center text-violet-600'><Key size={15} weight='fill' /></span><span className='min-w-0 flex-1'><strong className='block text-xs text-slate-700'>幕后与余波</strong><span className={`block mt-0.5 text-[9px] ${hasTrueMonologue ? 'text-violet-600 font-bold' : 'text-slate-400'}`}>{countText || '本轮没有额外记录'}{hasTrueMonologue ? ' · 真话掉落' : ''}</span></span><CaretDown size={13} className='text-violet-500 transition-transform group-open:rotate-180' /></summary>
+                    <summary className='list-none cursor-pointer py-3.5 flex items-center gap-3'><span className='w-8 h-8 rounded-full bg-violet-100 grid place-items-center text-violet-600'><Key size={15} weight='fill' /></span><span className='min-w-0 flex-1'><strong className='block text-xs text-slate-700'>幕后与余波</strong><span className={`block mt-0.5 text-[9px] ${hasTrueMonologue ? 'text-violet-600 font-bold' : 'text-slate-400'}`}>{countText || '本轮暂无额外记录'}{hasTrueMonologue ? ' · 真话掉落' : ''}</span></span><CaretDown size={13} className='text-violet-500 transition-transform group-open:rotate-180' /></summary>
                     <div className='pb-4 pl-11'>
                         {backstageGroups.length > 0 && <section><div className='pb-2 text-[9px] tracking-[.16em] font-bold text-violet-500'>幕后暗格</div><div className='divide-y divide-violet-100'>{backstageGroups.map((group, groupIndex) => <div key={`${group.title}-${groupIndex}`} className='py-3 first:pt-1'><div className='text-[10px] font-bold text-slate-700'>{group.title || `人物 ${groupIndex + 1}`}</div><LabeledRows lines={group.lines} /></div>)}</div></section>}
                         {debtGroups.length > 0 && <section className={backstageGroups.length > 0 ? 'mt-3 pt-4 border-t border-amber-200' : ''}><div className='pb-2 text-[9px] tracking-[.16em] font-bold text-amber-600'>尚未到账</div><div className='divide-y divide-amber-100'>{debtGroups.map((group, groupIndex) => <div key={`${group.title}-${groupIndex}`} className='py-3 first:pt-1'><div className='flex items-start gap-2'><span className='mt-0.5 w-4 h-4 shrink-0 rounded-full bg-amber-100 text-amber-700 grid place-items-center text-[8px] font-bold'>{groupIndex + 1}</span><p className='text-[11px] leading-5 font-semibold text-slate-700'>{group.title || '未命名余波'}</p></div><div className='ml-6'><LabeledRows lines={group.lines} /></div></div>)}</div></section>}
@@ -436,7 +436,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 await loadMessages();
                 setEditingMessage(null);
                 setEditDraft('');
-                addToast(entry.writesToCharacterMemory ? '这一层和角色侧镜像记忆已同步修改' : '这一层已修改', 'success');
+                addToast(entry.writesToCharacterMemory ? '该楼层和角色侧镜像记忆已同步修改' : '该楼层已修改', 'success');
             } catch (error: any) {
                 addToast(`修改失败：${error?.message || error}`, 'error');
             }
@@ -454,7 +454,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 }
                 await loadMessages();
                 setDeletingMessage(null);
-                addToast(entry.writesToCharacterMemory ? '这一层和角色侧镜像记忆已同步删除' : '这一层已删除', 'success');
+                addToast(entry.writesToCharacterMemory ? '该楼层和角色侧镜像记忆已同步删除' : '该楼层已删除', 'success');
             } catch (error: any) {
                 addToast(`删除失败：${error?.message || error}`, 'error');
             }
@@ -485,7 +485,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const confirmDeleteFromMessage = useCallback(async (target: Message, tailFloorCount: number) => {
         if (sessionBusy) return;
         const ok = await requestConfirm({
-            title: `删除这层及之后共 ${tailFloorCount} 层？`,
+            title: `删除此楼层及之后共 ${tailFloorCount} 层？`,
             message: buildDeleteActiveTailConfirmMessage(entry, tailFloorCount),
             confirmText: '确认删除',
             variant: 'danger',
@@ -537,7 +537,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         if (sessionBusy) return;
         const ok = await requestConfirm({
             title: `恢复 ${orphanFloorCount} 层归档原文？`,
-            message: '这批原文没有关联的事件盒摘要，恢复为普通楼层后可正常参与续写、编辑或删除。',
+            message: '该批原文没有关联的事件盒摘要，恢复为普通楼层后可正常参与续写、编辑或删除。',
             confirmText: '恢复正文',
         });
         if (!ok) return;
@@ -632,7 +632,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         const reportedPromptTokens = Number(data?.usage?.prompt_tokens);
         if (Number.isFinite(reportedPromptTokens) && reportedPromptTokens > 0) onPromptTokens?.(reportedPromptTokens);
         const content = extractContent(data).trim();
-        if (!content) throw new Error(describeEmptyStoryCompletion(data));
+        if (!content) throw new Error(describeEmptyStoryCompletion(data), { cause: `finish_reason=${data?.choices?.[0]?.finish_reason ?? '无'}` });
         return content;
     }, [apiConfig, entry.omitSamplingParams, theaterCharMeta]);
 
@@ -747,7 +747,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 if (batch.length === 0) return null;
                 usedStrategy = latestEntry.archiveStrategy;
                 if (latestEntry.archiveStrategy === 'summary') {
-                    setMemoryStatus(`正在把 ${batch.length} 条正文压成事件盒……`);
+                    setMemoryStatus(`正在将 ${batch.length} 条正文总结为事件盒……`);
                     const summary = await generateStoryArchiveSummary(latestEntry.title, batch, apiConfig, theaterCharMeta);
                     return { strategy: 'summary', batch, summary };
                 }
@@ -759,16 +759,16 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 }
                 setMemoryStatus(`正在整理并存入「${latestEntry.title}」的专属剧情记忆……`);
                 const result = await processMessageRange(threadId, latestEntry.title, embedding, light, batch[0].id, batch[batch.length - 1].id, mask.name, setMemoryStatus);
-                if (result.error && result.stored === 0 && result.skipped === 0) throw new Error('这批正文没有生成可用的向量记忆');
+                if (result.error && result.stored === 0 && result.skipped === 0) throw new Error('该批正文未生成可用的向量记忆');
                 return { strategy: 'vector', batch };
             });
             if (!next) return null;
             await onEntryChange(next);
             await loadMessages();
-            addToast(usedStrategy === 'summary' ? '旧正文已收进事件盒' : '旧正文已存入本剧情专属记忆', 'success');
+            addToast(usedStrategy === 'summary' ? '旧正文已归入事件盒' : '旧正文已存入本剧情专属记忆', 'success');
             return next;
         } catch (error: any) {
-            console.error('[StoryTheater] archive failed', error);
+            console.error('[StoryTheater] archive failed', error, ...(typeof error?.cause === 'string' ? [error.cause] : []));
             addToast(`剧情归档失败：${error?.message || error}`, 'error');
             return null;
         } finally {
@@ -940,7 +940,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 ...(affinityInputs.length > 0 ? { theaterAffinityInputs: affinityInputs } : {}),
             };
             if (isReroll && rerollTarget) {
-                if (mirrorArchived(rerollTarget, promptEntry)) throw new Error('这条回复已进入记忆归档，请刷新后查看');
+                if (mirrorArchived(rerollTarget, promptEntry)) throw new Error('该回复已进入记忆归档，请刷新后查看');
                 await replaceStoryTheaterReply(rerollTarget, content, replyMetadata);
             } else {
                 await saveCentralAndMirrors('assistant', content, replyMetadata);
@@ -958,14 +958,15 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 return;
             }
             generation.finish(false);
-            console.error('[StoryTheater] send failed', error);
+            // 接口给的结束原因不进提示，只留在日志里
+            console.error('[StoryTheater] send failed', error, ...(typeof error?.cause === 'string' ? [error.cause] : []));
             const message = String(error?.message || error);
             const isOpaqueBrowserFailure = /load failed|failed to fetch|networkerror|network request failed/i.test(message);
             addToast(
                 isOpaqueBrowserFailure
-                    ? '剧情请求被上游/网关断开，浏览器读不到真实错误。若陪伴原版同 API 正常，可在剧情设置尝试“不发送高级采样参数”或“400 兼容模式”；请求差异已写入 Network 日志，请勿连续重发。'
+                    ? '剧情请求被上游/网关断开，浏览器无法读取真实错误。如同一 API 在其他聊天中正常，可在剧情设置中尝试“不发送高级采样参数”或“400 兼容模式”。请勿连续重发。'
                     : message.includes('API Error 400') && isStoryUserLastCompatibilityError(message) && !entry.forceUserLastMessage
-                    ? '剧情续写失败：API 400。若日志提示最后一条必须是 user，可在右上角设置开启“400 兼容模式”；更建议更换模型。'
+                    ? '剧情续写失败：接口返回 400。若提示最后一条消息必须来自用户，可在右上角设置开启“400 兼容模式”；更建议更换模型。'
                     : `剧情续写失败：${message}`,
                 'error',
             );
@@ -982,7 +983,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const confirmReroll = useCallback(async (target: Message) => {
         if (sendLock.current) return;
         const ok = await requestConfirm({
-            title: '换一种写法重写这一层？',
+            title: '换一种写法重写此楼层？',
             message: '将替换当前最新的剧情正文并重新生成，本次会重新发起一次 API 请求。',
             confirmText: '重新生成',
             variant: 'warning',
@@ -1047,7 +1048,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                                 ? '已作为正常记忆归档'
                                 : message.metadata?.theaterArchiveStrategy === 'vector'
                                     ? '已存入本剧情专属记忆'
-                                    : '已收进剧场事件盒';
+                                    : '已归入剧场事件盒';
                             const isExpanded = expandedArchivedIds.has(message.id);
                             return <details key={message.id} {...pressHandlersFor(message)} open={isExpanded} onToggle={event => setArchiveExpanded(message.id, event.currentTarget.open)} className='group border-y border-slate-200'>
                                 <summary data-story-archive-summary='' onClick={event => { if (suppressNextSummaryClickRef.current) { suppressNextSummaryClickRef.current = false; event.preventDefault(); } }} className='list-none cursor-pointer select-none [-webkit-touch-callout:none] py-3 flex items-center gap-3 text-slate-400 [&::-webkit-details-marker]:hidden'>
@@ -1063,7 +1064,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                                         ? <p className='text-sm leading-7 text-slate-600 whitespace-pre-wrap'>{message.content}</p>
                                         : <StoryOutput content={message.content} affinityInputs={affinityInputsFromMessage(message, actors)} />}
                                     <div className='mt-3 flex justify-end'>
-                                        <button type='button' disabled={sessionBusy} onClick={() => setMessageMenu(message)} className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-[10px] font-bold text-slate-500 disabled:opacity-40'>操作这一层</button>
+                                        <button type='button' disabled={sessionBusy} onClick={() => setMessageMenu(message)} className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-[10px] font-bold text-slate-500 disabled:opacity-40'>操作此楼层</button>
                                     </div>
                                 </div>}
                             </details>;
@@ -1088,7 +1089,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         <footer className='meeting-story-footer story-safe-footer shrink-0 px-4 pt-3 bg-stone-100/95 backdrop-blur border-t border-slate-200'>
             <div className='max-w-2xl mx-auto'>
                 {memoryStatus && <div className='mb-2 flex items-center gap-2 text-[10px] text-violet-600'><SpinnerGap size={13} className='animate-spin' />{memoryStatus}</div>}
-                {!sending && !memoryStatus && !input.trim() && pendingRetryInput && <div className='mb-2 text-[10px] text-violet-600'>上次续写可能中断了，点击推进即可继续</div>}
+                {!sending && !memoryStatus && !input.trim() && pendingRetryInput && <div className='mb-2 text-[10px] text-violet-600'>上次续写可能已中断，点击推进即可继续</div>}
                 {!sending && !memoryStatus && canWriteOpening && <div className='mb-2 text-[10px] text-violet-600'>准备好了，点击推进让故事写下第一幕</div>}
                 {affinityEnabled && <div className='meeting-story-note mb-2 overflow-hidden rounded-2xl border border-rose-200 bg-rose-50/70'>
                     <button type='button' aria-expanded={showAffinityInput} onClick={() => setShowAffinityInput(value => !value)} className='w-full px-3 py-2.5 flex items-center gap-2 text-left'>
@@ -1131,7 +1132,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             hasOverride={Boolean(entry.presetOverride)}
             onApply={async document => { await onEntryChange({ ...entry, presetOverride: document, updatedAt: Date.now() }); addToast('快捷预设已应用到本剧情', 'success'); }}
             onReset={async () => {
-                const ok = await requestConfirm({ title: '重新载入预设？', message: '本剧情保存的预设和快捷选项将替换为预设库里的当前版本。剧情记录会保留。', confirmText: '重新载入' });
+                const ok = await requestConfirm({ title: '重新载入预设？', message: '本剧情保存的预设和快捷选项将替换为预设库中的当前版本。剧情记录会保留。', confirmText: '重新载入' });
                 if (!ok) return false;
                 await onEntryChange({ ...entry, presetOverride: preset.builtIn ? preset.document : undefined, updatedAt: Date.now() });
                 addToast('已重新载入预设', 'info');
@@ -1145,16 +1146,16 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 <div className='flex items-start justify-between gap-4'><div><div className='text-[9px] tracking-[.18em] font-bold text-violet-500'>{messageMenu.role === 'user' ? '你的推进' : '剧场正文'}{menuActionState?.kind === 'latest_summary_box' ? ` · 事件盒 ${menuActionState.boxNumber}` : menuActionState?.kind === 'locked_archived' ? ` · ${menuActionState.title}` : ''}</div><p className='mt-1 max-w-[75vw] truncate text-xs text-slate-500'>{messageMenu.content.replace(/<[^>]+>/g, ' ').trim()}</p></div><button onClick={() => setMessageMenu(null)} className='w-8 h-8 rounded-full grid place-items-center text-slate-400'><X size={16} /></button></div>
                 {sessionBusy && <p className='mt-3 text-[10px] text-amber-700'>正在生成或整理剧情，请稍候再操作。</p>}
                 {menuActionState?.kind === 'active' && <div className='mt-5 divide-y divide-slate-200 border-y border-slate-200'>
-                    <button disabled={sessionBusy} onClick={() => { setEditingMessage(messageMenu); setEditDraft(messageMenu.content); setMessageMenu(null); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><PencilSimple size={17} className='text-violet-600 shrink-0' /><span><strong className='block text-xs text-slate-700'>编辑这一层</strong><span className='block mt-0.5 text-[9px] text-slate-400'>{entry.writesToCharacterMemory ? '同步修改每位角色的陪伴记录' : '仅修改当前剧情内容'}</span></span></button>
-                    <button disabled={sessionBusy} onClick={() => { setDeletingMessage(messageMenu); setMessageMenu(null); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-500 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除这一层</strong><span className='block mt-0.5 text-[9px] text-slate-400'>不会自动删除相邻的推进或正文</span></span></button>
-                    {menuActionState.canDeleteFromHere && <button disabled={sessionBusy} onClick={() => { const target = messageMenu; const count = menuActionState.tailFloorCount; setMessageMenu(null); void confirmDeleteFromMessage(target, count); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-600 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除这一层及之后全部（共 {menuActionState.tailFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>从这一层起往后回退，方便换个走向重新推进</span></span></button>}
+                    <button disabled={sessionBusy} onClick={() => { setEditingMessage(messageMenu); setEditDraft(messageMenu.content); setMessageMenu(null); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><PencilSimple size={17} className='text-violet-600 shrink-0' /><span><strong className='block text-xs text-slate-700'>编辑此楼层</strong><span className='block mt-0.5 text-[9px] text-slate-400'>{entry.writesToCharacterMemory ? '同步修改每位角色的陪伴记录' : '仅修改当前剧情内容'}</span></span></button>
+                    <button disabled={sessionBusy} onClick={() => { setDeletingMessage(messageMenu); setMessageMenu(null); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-500 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除此楼层</strong><span className='block mt-0.5 text-[9px] text-slate-400'>不会自动删除相邻的推进或正文</span></span></button>
+                    {menuActionState.canDeleteFromHere && <button disabled={sessionBusy} onClick={() => { const target = messageMenu; const count = menuActionState.tailFloorCount; setMessageMenu(null); void confirmDeleteFromMessage(target, count); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-600 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除此楼层及之后全部（共 {menuActionState.tailFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>从此楼层起往后回退，便于更换走向重新推进</span></span></button>}
                 </div>}
                 {menuActionState?.kind === 'latest_summary_box' && <div className='mt-5 divide-y divide-slate-200 border-y border-slate-200'>
                     <button disabled={sessionBusy} onClick={() => { const { archive, boxNumber, restorableFloorCount } = menuActionState; setMessageMenu(null); void confirmUnpackLatestBox(archive, boxNumber, restorableFloorCount); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Archive size={17} className='text-violet-600 shrink-0' /><span><strong className='block text-xs text-slate-700'>拆开事件盒 {menuActionState.boxNumber}</strong><span className='block mt-0.5 text-[9px] text-slate-400'>移除事件盒摘要，将 {menuActionState.restorableFloorCount} 层原文恢复为普通正文以便删改或重写</span></span></button>
-                    <button disabled={sessionBusy} onClick={() => { const { archive, boxNumber, tailFloorCount } = menuActionState; setMessageMenu(null); void confirmDeleteFromArchive(archive, boxNumber, tailFloorCount); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-600 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除事件盒 {menuActionState.boxNumber} 及之后全部（共 {menuActionState.tailFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>移除该事件盒摘要，并一并删除这批原文及后续楼层</span></span></button>
+                    <button disabled={sessionBusy} onClick={() => { const { archive, boxNumber, tailFloorCount } = menuActionState; setMessageMenu(null); void confirmDeleteFromArchive(archive, boxNumber, tailFloorCount); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Trash size={17} className='text-rose-600 shrink-0' /><span><strong className='block text-xs text-rose-600'>删除事件盒 {menuActionState.boxNumber} 及之后全部（共 {menuActionState.tailFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>移除该事件盒摘要，并一并删除该批原文及后续楼层</span></span></button>
                 </div>}
                 {menuActionState?.kind === 'trailing_orphan' && <div className='mt-5 divide-y divide-slate-200 border-y border-slate-200'>
-                    <button disabled={sessionBusy} onClick={() => { const count = menuActionState.orphanFloorCount; setMessageMenu(null); void confirmRestoreOrphans(count); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Archive size={17} className='text-violet-600 shrink-0' /><span><strong className='block text-xs text-slate-700'>恢复为普通楼层（共 {menuActionState.orphanFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>这批原文没有关联的事件盒摘要，恢复后可编辑或删除</span></span></button>
+                    <button disabled={sessionBusy} onClick={() => { const count = menuActionState.orphanFloorCount; setMessageMenu(null); void confirmRestoreOrphans(count); }} className='w-full py-4 flex items-center gap-3 text-left disabled:opacity-40'><Archive size={17} className='text-violet-600 shrink-0' /><span><strong className='block text-xs text-slate-700'>恢复为普通楼层（共 {menuActionState.orphanFloorCount} 层）</strong><span className='block mt-0.5 text-[9px] text-slate-400'>该批原文没有关联的事件盒摘要，恢复后可编辑或删除</span></span></button>
                 </div>}
                 {menuActionState?.kind === 'locked_archived' && <div className='mt-4 mb-2 rounded-2xl border border-slate-200 bg-white p-4'>
                     <div className='text-xs font-semibold text-slate-700'>{menuActionState.title}</div>
@@ -1166,15 +1167,15 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         </div>}
         {editingMessage && <div className='fixed inset-0 z-[75] flex items-end overflow-y-auto overscroll-contain bg-slate-900/30' onClick={() => !mutatingMessage && setEditingMessage(null)}>
             <div className='story-safe-sheet story-keyboard-sheet flex max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-stone-100 px-5 pt-5 shadow-2xl' onClick={event => event.stopPropagation()}>
-                <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.18em] font-bold text-violet-500'>编辑楼层</div><h2 className='mt-1 text-base font-semibold'>{editingMessage.role === 'user' ? '修改这次推进' : '修改这段正文'}</h2></div><button disabled={mutatingMessage} onClick={() => setEditingMessage(null)} className='w-9 h-9 rounded-full grid place-items-center text-slate-400 disabled:opacity-30'><X size={17} /></button></div>
+                <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.18em] font-bold text-violet-500'>编辑楼层</div><h2 className='mt-1 text-base font-semibold'>{editingMessage.role === 'user' ? '修改本次推进' : '修改此段正文'}</h2></div><button disabled={mutatingMessage} onClick={() => setEditingMessage(null)} className='w-9 h-9 rounded-full grid place-items-center text-slate-400 disabled:opacity-30'><X size={17} /></button></div>
                 {editingMessage.role === 'assistant' && <p className='mt-3 text-[9px] leading-4 text-amber-700'>正文中的成对标签用于显示折叠卡片；修改文字时请保留标签完整，删改标签可能导致折叠区变为普通文字。</p>}
                 <textarea autoFocus value={editDraft} onChange={event => setEditDraft(event.target.value)} className='mt-4 w-full min-h-48 max-h-[48vh] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-6 outline-none resize-y' />
-                <button disabled={mutatingMessage || !editDraft.trim()} onClick={() => void saveMessageEdit()} className='mt-3 w-full h-12 rounded-2xl bg-slate-900 text-white text-xs font-bold disabled:opacity-30'>{mutatingMessage ? '正在同步…' : '保存这一层'}</button>
+                <button disabled={mutatingMessage || !editDraft.trim()} onClick={() => void saveMessageEdit()} className='mt-3 w-full h-12 rounded-2xl bg-slate-900 text-white text-xs font-bold disabled:opacity-30'>{mutatingMessage ? '正在同步…' : '保存此楼层'}</button>
             </div>
         </div>}
         {deletingMessage && <div className='fixed inset-0 z-[75] flex items-end bg-slate-900/30' onClick={() => !mutatingMessage && setDeletingMessage(null)}>
             <div className='story-safe-sheet w-full rounded-t-3xl bg-stone-100 px-5 pt-5 shadow-2xl' onClick={event => event.stopPropagation()}>
-                <div className='text-[9px] tracking-[.18em] font-bold text-rose-500'>删除楼层</div><h2 className='mt-1 text-lg font-semibold'>只删除选中的这一层？</h2><p className='mt-3 text-[10px] leading-5 text-slate-500'>相邻楼层会保留。{entry.writesToCharacterMemory ? '尚未归档的角色陪伴记录会一并删除；已经整理进长期记忆的旧内容不受影响。' : '本剧情已生成的事件盒或归档记忆不受影响。'}</p>
+                <div className='text-[9px] tracking-[.18em] font-bold text-rose-500'>删除楼层</div><h2 className='mt-1 text-lg font-semibold'>仅删除选中的楼层？</h2><p className='mt-3 text-[10px] leading-5 text-slate-500'>相邻楼层会保留。{entry.writesToCharacterMemory ? '尚未归档的角色陪伴记录会一并删除；已经整理进长期记忆的旧内容不受影响。' : '本剧情已生成的事件盒或归档记忆不受影响。'}</p>
                 <div className='mt-5 grid grid-cols-2 gap-3'><button disabled={mutatingMessage} onClick={() => setDeletingMessage(null)} className='h-12 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-600 disabled:opacity-30'>取消</button><button disabled={mutatingMessage} onClick={() => void deleteStoryMessage()} className='h-12 rounded-2xl bg-rose-600 text-white text-xs font-bold disabled:opacity-30'>{mutatingMessage ? '正在删除…' : '确认删除'}</button></div>
             </div>
         </div>}

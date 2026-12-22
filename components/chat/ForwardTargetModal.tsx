@@ -38,7 +38,7 @@ export default function ForwardTargetModal({ isOpen, onClose, candidates, charac
                     </button>
                 ))}
                 {forwardChars.length === 0 && (
-                    <div className="text-center text-xs text-slate-400 py-8">{candidates.length === 0 ? '没有其他角色可以转发' : '该分组下没有角色'}</div>
+                    <div className="text-center text-xs text-slate-400 py-8">{candidates.length === 0 ? '暂无其他可转发的角色' : '该分组下暂无角色'}</div>
                 )}
             </div>
         </Modal>

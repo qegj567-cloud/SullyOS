@@ -35,7 +35,7 @@ describe('generated impression recovery', () => {
         expect(parseGeneratedImpression(completion(json)).personality_core.summary).toBe(summary);
     });
     it('does not mistake reasoning-only output for a final impression', () => {
-        expect(() => parseGeneratedImpression({ choices: [{ message: { content: '', reasoning_content: JSON.stringify(profile) } }] })).toThrow('没有返回印象正文');
+        expect(() => parseGeneratedImpression({ choices: [{ message: { content: '', reasoning_content: JSON.stringify(profile) } }] })).toThrow('未返回印象正文');
     });
     it('rejects token-limited and filtered responses even when the JSON looks usable', () => {
         expect(() => parseGeneratedImpression(completion(JSON.stringify(profile), 'length'))).toThrow('长度上限');

@@ -7,7 +7,7 @@ describe('本地生成提示条的名单', () => {
   it('MCP / 小红书服务器云端连不到这两档会弹提示条，且不说「会自动恢复」', () => {
     for (const reason of ['mcp-worker-unreachable', 'xhs-worker-unreachable']) {
       const notice = NOTICES[reason];
-      expect(notice?.title).toBe('这一轮在本地生成');
+      expect(notice?.title).toBe('本轮在本地生成');
       expect(notice?.hint).not.toMatch(/自动恢复/);
     }
     expect(NOTICES['mcp-worker-unreachable'].hint).toContain('MCP');

@@ -38,7 +38,7 @@ it('renders an empty space and remains stable when characters appear and disappe
     const host = document.createElement('div'), root = createRoot(host);
     try {
         await act(async () => root.render(React.createElement(Chat)));
-        expect(host.textContent).toContain('暂时没有可用的角色');
+        expect(host.textContent).toContain('暂无可用的角色');
         const entry = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '前往神经链接');
         expect(entry).toBeDefined();
         await act(async () => entry!.click());
@@ -50,7 +50,7 @@ it('renders an empty space and remains stable when characters appear and disappe
 
         state.characters = [];
         await act(async () => root.render(React.createElement(Chat)));
-        expect(host.textContent).toContain('暂时没有可用的角色');
+        expect(host.textContent).toContain('暂无可用的角色');
         await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '返回桌面')!.click());
         expect(state.close).toHaveBeenCalledOnce();
     } finally { await act(async () => root.unmount()); }

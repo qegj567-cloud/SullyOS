@@ -91,7 +91,7 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
     const initial = await readFriendFeed();
     // Only this user action may spend a request. Never drain an old backlog on a new comment.
     const jobs = (initial.replyJobs || []).filter(j => !j.done && j.postId === postId && (!triggerId || j.triggerId === triggerId)).slice(-1);
-    if (!jobs.length) throw new Error('评论已保存，但没有可参与接话的角色；请检查角色权重与真实内容阅读权限。');
+    if (!jobs.length) throw new Error('评论已保存，但暂无可参与接话的角色；请检查角色权重与真实内容阅读权限。');
     const errors: string[] = [];
     let commentCount = 0;
     for (const job of jobs) {
@@ -140,6 +140,6 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             }
         }
     }
-    if (errors.length) throw new Error(`评论已保存，接话失败：${[...new Set(errors)].join('；')}。没有自动重试或转交主 API。`);
+    if (errors.length) throw new Error(`评论已保存，接话失败：${[...new Set(errors)].join('；')}。未自动重试，也未转交主 API。`);
     return {commentCount};
 }

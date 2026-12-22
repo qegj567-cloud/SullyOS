@@ -23,7 +23,7 @@ export async function readVoiceJsonStream(
       : (() => { try { return formatUnknownError(JSON.parse(raw), ''); } catch { return raw.trim(); } })();
     throw new Error(`ElevenLabs (${response.status}): ${(detail || raw).slice(0, 300)}`);
   }
-  if (!response.body) throw new Error('当前环境没有返回音频流');
+  if (!response.body) throw new Error('当前环境未返回音频流');
   if (response.headers.get('content-type')?.startsWith('audio/')) {
     await response.body.cancel().catch(() => {});
     throw new Error('语音代理未返回时间戳数据，请更新 ElevenLabs 代理后重试');
@@ -134,7 +134,7 @@ export class PcmVoicePlayer {
   async resume(): Promise<void> {
     if (this.stopped) throw new DOMException('语音已停止', 'AbortError');
     await this.context.resume();
-    if (this.context.state !== 'running') throw new DOMException('请点播放以允许音频输出', 'NotAllowedError');
+    if (this.context.state !== 'running') throw new DOMException('请点击播放以允许音频输出', 'NotAllowedError');
   }
 
   push(bytes: Uint8Array): void {

@@ -212,7 +212,7 @@ async function consolidatePlates(
         console.warn(`🚪 [RoomPlate] LLM 整理调用失败: ${e?.message || e}`);
     }
     if (items.length === 0) {
-        if (llmConfig.deferPlateMaintenance) throw new Error('门牌整理没有返回有效内容，请稍后重试');
+        if (llmConfig.deferPlateMaintenance) throw new Error('门牌整理未返回有效内容，请稍后重试');
         console.warn(`🚪 [RoomPlate] LLM 未返回有效条目，门牌保持不动`);
         if (prioritySubmissions) {
             return withRescued(await fallbackMergeSubmissions(plates, prioritySubmissions, Date.now()));

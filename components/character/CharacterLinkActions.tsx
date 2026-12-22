@@ -75,7 +75,7 @@ export default function CharacterLinkActions({ onCreate }: { onCreate: () => voi
                         {section.characters.map(c => <label key={c.id} className="flex gap-3 items-center py-2 pl-4"><Checkbox disabled={busy} checked={selected.includes(c.id)} onChange={next => toggle([c.id], next)} /><TokenImg value={c.avatar} className="w-9 h-9 rounded-full object-cover" /><span>{c.name}</span></label>)}
                     </section>;
                 })}
-                {!loading && !error && !chars.length && <p className="text-sm text-slate-500">这个空间暂时没有可继承的角色。</p>}
+                {!loading && !error && !chars.length && <p className="text-sm text-slate-500">此空间暂无可继承的角色。</p>}
                 <label className="flex gap-2 text-sm"><Checkbox disabled={busy} checked={chat} onChange={setChat} />携带聊天记录</label>
                 <label className="flex gap-2 text-sm"><Checkbox disabled={busy} checked={memory} onChange={setMemory} />携带记忆（含记忆宫殿）</label>
                 <label className="flex gap-2 text-sm text-red-600"><Checkbox disabled={busy} checked={remove} onChange={setRemove} />同时删除来源用户下的角色</label>

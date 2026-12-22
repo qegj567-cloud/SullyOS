@@ -41,7 +41,7 @@ const XhsStockApp: React.FC = () => {
         if (!/^https?:\/\//i.test(url)) { addToast('URL必须以 http(s):// 开头', 'error'); return; }
 
         const tags = newTags.split(/[,，\s#]+/).map(t => t.trim()).filter(Boolean);
-        if (tags.length === 0) { addToast('至少填一个标签', 'error'); return; }
+        if (tags.length === 0) { addToast('请至少填写一个标签', 'error'); return; }
 
         const img: XhsStockImage = {
             id: `xhs_stock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -64,7 +64,7 @@ const XhsStockApp: React.FC = () => {
         setConfirmDialog({
             isOpen: true,
             title: '删除图片',
-            message: `确定删除这张图片吗？\n标签: ${img.tags.join(', ')}`,
+            message: `确定删除此图片吗？\n标签: ${img.tags.join(', ')}`,
             variant: 'danger',
             onConfirm: async () => {
                 await DB.deleteXhsStockImage(img.id);
@@ -174,8 +174,8 @@ const XhsStockApp: React.FC = () => {
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-14 h-14 opacity-40">
                         <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
                     </svg>
-                    <span className="text-sm">还没有囤图</span>
-                    <span className="text-xs text-slate-300">点右上角 + 添加图片</span>
+                    <span className="text-sm">暂无图片</span>
+                    <span className="text-xs text-slate-300">点击右上角 + 添加图片</span>
                 </div>
             ) : (
                 <div className="grid grid-cols-3 gap-1 p-1">

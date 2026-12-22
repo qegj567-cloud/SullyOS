@@ -556,7 +556,7 @@ const VRMAvatarCanvas: React.FC<VRMAvatarCanvasProps> = ({
         if (!vrm) {
           VRMUtils.deepDispose(gltf.scene);
           onLoadingChangeRef.current?.(false);
-          onErrorRef.current?.('这个文件是 glTF，但没有找到 VRM 人形数据。');
+          onErrorRef.current?.('此文件为 glTF 格式，但未找到 VRM 人形数据。');
           return;
         }
 

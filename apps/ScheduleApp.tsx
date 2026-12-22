@@ -142,7 +142,7 @@ export default function ScheduleApp() {
     }
     async function save(entry: SavedEntry, isEdit: boolean, onError?: (message: string) => void, original?: ContractEntry) {
         return persist(entry.type, isEdit ? 'update' : 'create', entry.record.id, async () => {
-            if (findContractConflict(entry.record, tasks, anniversaries)) throw new Error('这位角色在同一时刻已有约定，请调整时间');
+            if (findContractConflict(entry.record, tasks, anniversaries)) throw new Error('该角色在同一时刻已有约定，请调整时间');
             if (entry.type === 'task') await DB.saveContractTask(entry.record, original?.type === 'task' ? original.record : isEdit ? tasks.find(t => t.id === entry.record.id) : undefined);
             else await DB.saveAnniversary(entry.record, isEdit, original?.type === 'anniversary' ? original.record : undefined);
         }, onError);
@@ -154,7 +154,7 @@ export default function ScheduleApp() {
     }
 
     async function deleteNote(entry: SavedEntry) {
-        if (!await requestConfirm({title:'删除这段留言？',message:'对应的未归档私聊卡片也会删除。',confirmText:'删除',variant:'danger'})) return;
+        if (!await requestConfirm({title:'删除此留言？',message:'对应的未归档私聊卡片也会删除。',confirmText:'删除',variant:'danger'})) return;
         try {
             const saved = entry.type === 'task' ? await DB.saveTaskWitness(entry.record) : await DB.saveAnniversaryThought(entry.record);
             if (!saved) throw new Error('条目已变更，请重新打开');
@@ -169,7 +169,7 @@ export default function ScheduleApp() {
         const isTask = entry.type === 'task';
         const charId = isTask ? pactCharId(entry.record) : entry.record.charId;
         const source = characters.find(c => c.id === charId);
-        if (!source) { addToast(isTask ? '请先选择关联角色' : '请先为这条纪念日关联角色', 'error'); return; }
+        if (!source) { addToast(isTask ? '请先选择关联角色' : '请先为该纪念日关联角色', 'error'); return; }
         const capsule = isTask && resolveTaskPactKind(entry.record) === 'capsule';
         if (isTask && !entry.record.isCompleted) return;
         const api = resolveDialogueApi(apiConfig, source);
@@ -179,9 +179,9 @@ export default function ScheduleApp() {
         let finish: (() => void) | undefined;
         try {
             if (!isTask && entry.record.aiThought?.trim() && !await requestConfirm({
-                title: '让' + source.name + '再说一句？', message: '这会使用对话 API 额度。收到新留言后会替换原来那句。', confirmText: '再听一句', variant: 'danger',
+                title: '让' + source.name + '再说一句？', message: '将消耗对话 API 额度。收到新留言后会替换原有留言。', confirmText: '再听一句', variant: 'danger',
             })) return;
-            if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的这段见证。',confirmText:'重新写'})) return;
+            if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的原有见证。',confirmText:'重新写'})) return;
             finish = startContractActivity(source.name + (isTask ? '正在读你的完成记录…' : '正在为你写纪念日留言…'));
             setAIError(null);
             trackDiaryEvent(isTask ? '手动生成待办评价' : '手动生成纪念日留言');
@@ -315,7 +315,7 @@ export default function ScheduleApp() {
                     await updateTheme({timeContractPinnedCovers:pins});
                     trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'success'}); setMenu(null);
                 }
-                catch { trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'failed'}); addToast('封面选择未保存，请再试一次','error'); }
+                catch { trackDiaryEvent('选择分册封面',{mode:pins[scope] ? 'pinned' : 'auto',outcome:'failed'}); addToast('封面选择保存失败，请重试','error'); }
             }}>{theme.timeContractPinnedCovers?.[scope] === entry.record.id ? '取消置顶' : '设为封面'}</button>}
             <button aria-label={'编辑' + noun + ' ' + entry.record.title} autoFocus onClick={() => { setMenu(null); setEditor(entry); }}><PencilSimple size={17} />编辑</button>
             {android && !(entry.type === 'task' && entry.record.isCompleted) && <button aria-label={'为' + noun + ' ' + entry.record.title + ' 设置系统闹钟'} onClick={() => { setMenu(null); setAlarm({ title: entry.record.title, date: alarmDate, kind: entry.type }); }}><Bell size={17} />闹钟</button>}
@@ -492,7 +492,7 @@ export default function ScheduleApp() {
                                 </span>
                                 <span className="tc-chooser-arrow" aria-hidden="true">›</span>
                             </button>}
-                        </div> : <p className="tc-empty">没有找到匹配的角色。</p>}
+                        </div> : <p className="tc-empty">未找到匹配的角色。</p>}
                         {loadError && <p className="tc-error" role="alert">读取失败 <button onClick={notifyTimeContractChanged}>重新读取</button></p>}
                     </section>;
                 })() : extraPage === 'calendar' ? <div className="tc-calendar-spread"><TimeContractCalendar contentColor="currentColor" openApp={id => {

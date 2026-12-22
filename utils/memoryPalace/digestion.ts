@@ -1152,7 +1152,7 @@ ${memoryContext}
             console.log(`🎭 [PersonalityDetect] ${charName} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标：${pickedCandidate}`);
         } else {
             console.warn(`🎭 [PersonalityDetect] ${charName} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块。候选：${JSON.stringify(jsonCandidates)}，解析错误：${JSON.stringify(parseErrors)}`);
-            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${describeOutputLimit(data)}`);
+            throw new Error(`性格检测: 模型回复的格式不正确，未包含认知风格与反刍倾向的结果${describeOutputLimit(data)}`);
         }
 
         {

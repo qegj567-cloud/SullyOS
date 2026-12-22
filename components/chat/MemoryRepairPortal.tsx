@@ -123,7 +123,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 if (alive) setSnapshot(result);
             })
             .catch(error => {
-                if (alive) setNotice(error?.message || '没能打开这次召回留下的痕迹');
+                if (alive) setNotice(error?.message || '无法读取本次召回记录');
             })
             .finally(() => {
                 if (alive) setLoading(false);
@@ -159,7 +159,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     if (alive) setSearchResults(results);
                 })
                 .catch(error => {
-                    if (alive) setNotice(error?.message || '没有搜到这片记忆');
+                    if (alive) setNotice(error?.message || '记忆搜索失败');
                 })
                 .finally(() => {
                     if (alive) setSearching(false);
@@ -488,7 +488,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     <button className="w-full flex items-center justify-between gap-4 text-left" onClick={toggleSkipAnimation}>
                         <span>
                             <b className="block text-white/90 mb-1">跳过显影动画</b>
-                            <span className="text-white/45 text-xs">以后进入时直接看见召回痕迹</span>
+                            <span className="text-white/45 text-xs">后续进入时直接显示召回痕迹</span>
                         </span>
                         <span className={`w-10 h-6 rounded-full p-1 transition-colors ${skipAnimation ? 'bg-violet-400' : 'bg-white/15'}`}>
                             <span className={`block w-4 h-4 rounded-full bg-white transition-transform ${skipAnimation ? 'translate-x-4' : ''}`} />
@@ -567,15 +567,15 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                             <span>{formatRepairMemoryDate(item.node.createdAt)}</span>
                                             <span>·</span>
                                             <span>{getRoomLabel(item.node.room, user.name)}</span>
-                                            {item.recalled && <span>刚才用到了这条</span>}
-                                            {item.kind === 'archived' && <span>已合入总结 · 刚才没直接读</span>}
+                                            {item.recalled && <span>本轮已使用</span>}
+                                            {item.kind === 'archived' && <span>已合入总结 · 本轮未直接读取</span>}
                                         </div>
                                         <div className="memory-strip-copy">{item.node.content}</div>
                                     </button>
                                 ))}
                                 {!searching && searchResults.length === 0 && (
                                     <div className="memory-empty">
-                                        没有找到相近的记忆。可以少写几个字，或换一个日期、名字、地点试试。
+                                        未找到相近的记忆。请缩短关键词，或更换日期、名字、地点后重试。
                                     </div>
                                 )}
                             </>
@@ -614,7 +614,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                             <div className="memory-strip-kicker">
                                                 <span>事件盒</span><span>·</span>
                                                 <span>{boxDateLabel(group.nodes)}</span><span>·</span>
-                                                <span>刚才用到了其中 {group.recalledNodeIds.length} 条</span><span>·</span>
+                                                <span>本轮使用了其中 {group.recalledNodeIds.length} 条</span><span>·</span>
                                                 <span>共 {group.nodes.length} 条相关记录</span>
                                             </div>
                                             <div className="memory-strip-copy">「{group.box.name}」</div>
@@ -632,7 +632,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                         {!loading && !searchActive && (!snapshot?.receipt || allNodeCount === 0) && (
                             <div className="memory-empty">
                                 <Sparkle size={20} className="mx-auto mb-3 opacity-50" />
-                                这里没有可以修改的召回记忆。<br />
+                                暂无可修改的召回记忆。<br />
                                 刚才的问题可能来自模型理解或普通聊天上下文。
                             </div>
                         )}
@@ -669,12 +669,12 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                         ? '告诉我，刚才哪里不对劲？'
                                         : editorBox
                                             ? `事件盒「${editorBox.box.name}」`
-                                            : '修改这条记忆'}
+                                            : '修改此记忆'}
                                 </h2>
                                 {editorBox && (
                                     <p className="mt-2 text-xs leading-6 text-white/45">
-                                        这里列出了这件事的总括和全部 {editorBox.nodes.length} 条前后经过（按日期排列）。
-                                        任意一条都可以直接修改，保存后立即生效。
+                                        此处列出该事件的总结和全部 {editorBox.nodes.length} 条相关记录（按日期排列）。
+                                        每条均可直接修改，保存后立即生效。
                                     </p>
                                 )}
                             </div>
@@ -687,7 +687,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                             <div className="memory-dialogue">
                                 {(userMessage || assistantReply) && (
                                     <details className="mb-4 text-xs text-white/45">
-                                        <summary className="cursor-pointer select-none">查看刚才这一轮对话</summary>
+                                        <summary className="cursor-pointer select-none">查看本轮对话</summary>
                                         <div className="mt-3 pl-3 border-l border-white/10 space-y-2 leading-6">
                                             {userMessage && <p><b className="text-white/65">你：</b>{userMessage}</p>}
                                             {roundRows.length > 0 && <div><b className="text-white/65">{char.name}：</b><ul className="space-y-2 text-white/90">{roundRows.map(row => <Bubble key={row.id} row={row}/>)}</ul></div>}
@@ -718,7 +718,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                                     onClick={() => openSuspect(id)}
                                                     className="px-3 py-2 rounded-full bg-amber-200/10 border border-amber-100/15 text-xs text-amber-50"
                                                 >
-                                                    线索 {index + 1} · 去修改
+                                                    线索 {index + 1} · 修改
                                                 </button>
                                             ))}
                                         </div>
@@ -729,7 +729,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                         rows={4}
                                         value={concern}
                                         onChange={event => setConcern(event.target.value)}
-                                        placeholder="比如：ta 把旅行地点说错了；这件事其实发生在另一个人身上……"
+                                        placeholder="例如：旅行地点有误；该事件实际发生在另一个人身上……"
                                     />
                                     <button
                                         onClick={submitConcern}
@@ -740,7 +740,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                     </button>
                                 </div>
                                 <p className="mt-3 text-[11px] leading-5 text-white/35">
-                                    ？？？在这里只对照角色基础设定和上面列出的这几条记忆帮你排查，不会再去翻其它记忆或聊天记录。
+                                    ？？？仅对照角色基础设定和上方列出的记忆进行排查，不会读取其它记忆或聊天记录。
                                 </p>
                             </div>
                         ) : editorNode ? (
@@ -811,9 +811,9 @@ const NodeEditor: React.FC<{
                     <span>{formatRepairMemoryDate(item.node.createdAt)}</span>
                     <span>·</span>
                     <span>{getRoomLabel(item.node.room)}</span>
-                    {item.recalled && <span className="text-violet-200/75">刚才用到了这条</span>}
-                    {item.kind === 'archived' && <span className="text-white/35">已合入总结 · 刚才没直接读</span>}
-                    {!item.recalled && item.kind !== 'archived' && <span className="text-white/35">同事件顺带列出 · 刚才没直接读</span>}
+                    {item.recalled && <span className="text-violet-200/75">本轮已使用</span>}
+                    {item.kind === 'archived' && <span className="text-white/35">已合入总结 · 本轮未直接读取</span>}
+                    {!item.recalled && item.kind !== 'archived' && <span className="text-white/35">同事件关联记录 · 本轮未直接读取</span>}
                 </div>
                 {!editing && (
                     <button

@@ -80,7 +80,7 @@ describe('validateManifest', () => {
 
   it('api 过高', () => {
     expect(CUSTOM_APP_API_VERSION).toBe(3);
-    expect(errorOf({ ...validRaw(), api: 4 })).toBe('这个 App 需要更新版本的应用才能安装');
+    expect(errorOf({ ...validRaw(), api: 4 })).toBe('此 App 需要更新版本的应用才能安装');
   });
 
   it.each([0, 1.5, '1', undefined])('api 不是正整数：%s', api => {
@@ -97,17 +97,17 @@ describe('validateManifest', () => {
     const ok = validateManifest({ ...raw, requiredPermissions: ['user.profile', 'chat.read', 'chat.read'] });
     expect(ok.ok && ok.manifest.requiredPermissions).toEqual(['user.profile', 'chat.read']);
     expect(errorOf({ ...raw, requiredPermissions: 'characters' })).toContain('列表');
-    expect(errorOf({ ...raw, requiredPermissions: ['model'] })).toContain('不能标成必需');
+    expect(errorOf({ ...raw, requiredPermissions: ['model'] })).toContain('不能标记为必需');
     expect(errorOf({ ...raw, requiredPermissions: ['filesystem'] })).toContain('"filesystem"');
-    expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写进 permissions');
-    expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('挑角色');
-    expect(errorOf({ ...raw, permissions: ['calendar.read', 'model'], requiredPermissions: ['calendar.read'] })).toContain('挑角色');
+    expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写入 permissions');
+    expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('选择角色');
+    expect(errorOf({ ...raw, permissions: ['calendar.read', 'model'], requiredPermissions: ['calendar.read'] })).toContain('选择角色');
     const calendar = validateManifest({ ...raw, permissions: [...raw.permissions, 'calendar.read'], requiredPermissions: ['characters', 'calendar.read'] });
     expect(calendar.ok && calendar.manifest.requiredPermissions).toEqual(['characters', 'calendar.read']);
   });
 
   it('申请了 model 却没登记用途', () => {
-    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条调模型的用途');
+    expect(errorOf({ ...validRaw(), modelPurposes: [] })).toContain('至少一条调用模型的用途');
   });
 
   describe('用途的类型和权限', () => {
@@ -138,7 +138,7 @@ describe('validateManifest', () => {
       expect(validateManifest({ ...validRaw(), permissions: ['characters', 'vision'], modelPurposes: [vision] }).ok).toBe(true);
     });
 
-    it('vision、speech、images.pick 不能标成必需', () => {
+    it('vision、speech、images.pick 不能标记为必需', () => {
       expect(errorOf({ ...validRaw(), permissions: ['characters', 'vision'], requiredPermissions: ['vision'], modelPurposes: [vision] })).toContain('必需');
       expect(errorOf({ ...validRaw(), permissions: ['characters', 'speech'], requiredPermissions: ['speech'], modelPurposes: [speech] })).toContain('必需');
       expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'], requiredPermissions: ['images.pick'] })).toContain('必需');
@@ -148,7 +148,7 @@ describe('validateManifest', () => {
       expect(validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'images.pick'] }).ok).toBe(true);
     });
 
-    it('audio 是声明式的：申请了原样留在权限里，不用登记别的，不能标成必需', () => {
+    it('audio 是声明式的：申请了原样留在权限里，不用登记别的，不能标记为必需', () => {
       const result = validateManifest({ ...validRaw(), permissions: ['characters', 'model', 'audio'] });
       expect(result.ok && result.manifest.permissions).toEqual(['characters', 'model', 'audio']);
       expect(errorOf({ ...validRaw(), permissions: ['characters', 'model', 'audio'], requiredPermissions: ['audio'] })).toContain('必需');
@@ -156,7 +156,7 @@ describe('validateManifest', () => {
   });
 
   it('登记了用途却没申请 model', () => {
-    expect(errorOf({ ...validRaw(), permissions: ['characters'] })).toContain('没有申请');
+    expect(errorOf({ ...validRaw(), permissions: ['characters'] })).toContain('未申请');
   });
 
   it('用途 id 重复', () => {
@@ -199,10 +199,10 @@ describe('写入入口和图片地址', () => {
     expect(plain.ok && ('writePurposes' in plain.manifest || 'imageUrls' in plain.manifest)).toBe(false);
   });
 
-  it('write 权限和入口成对出现；write 不能标成必需', () => {
+  it('write 权限和入口成对出现；write 不能标记为必需', () => {
     expect(errorOf(writeRaw({ writePurposes: [] }))).toContain('至少一个入口');
-    expect(errorOf({ ...writeRaw(), permissions: ['characters', 'model'] })).toContain('没有申请写入');
-    expect(errorOf(writeRaw({ requiredPermissions: ['write'] }))).toContain('不能标成必需');
+    expect(errorOf({ ...writeRaw(), permissions: ['characters', 'model'] })).toContain('未申请写入');
+    expect(errorOf(writeRaw({ requiredPermissions: ['write'] }))).toContain('不能标记为必需');
   });
 
   it('target 只能是十个固定值；私聊必须写 as，别的目标不能写', () => {
@@ -214,7 +214,7 @@ describe('写入入口和图片地址', () => {
     }
     for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
       expect(validateManifest(one({ target })).ok).toBe(true);
-      expect(errorOf(one({ target, as: 'user' }))).toContain('不能写 as');
+      expect(errorOf(one({ target, as: 'user' }))).toContain('不能包含 as');
     }
     expect(errorOf(one({ target: 'memory.node' }))).toContain('target');
     expect(errorOf(one({ target: 'chat.text', as: 'user', trigger: 'always' }))).toContain('trigger');
@@ -237,7 +237,7 @@ describe('写入入口和图片地址', () => {
       expect(off.ok && 'openButton' in off.manifest.writePurposes![0]).toBe(false);
     }
     for (const target of ['worldbook.entry', 'worldbook.character', 'memory.daily', 'memory.palace', 'bank.transaction', 'life.record', 'calendar.anniversary', 'feed.post']) {
-      expect(errorOf(one({ target, openButton: true }))).toContain('不能写 openButton');
+      expect(errorOf(one({ target, openButton: true }))).toContain('不能包含 openButton');
     }
     expect(errorOf(one({ target: 'chat.text', as: 'user', openButton: 'yes' }))).toContain('openButton');
   });
@@ -290,10 +290,10 @@ describe('联网：requests 和 secrets', () => {
     expect(plain.ok && plain.manifest.requests![0]).toEqual({ id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/' });
   });
 
-  it('权限和 requests 互相要求；不能标成必需', () => {
+  it('权限和 requests 互相要求；不能标记为必需', () => {
     expect(errorOf(raw({ requests: [], secrets: [] }))).toContain('至少一条请求');
-    expect(errorOf(raw({ permissions: [] }))).toContain('没有申请联网');
-    expect(errorOf(raw({ requiredPermissions: ['network'] }))).toContain('不能标成必需');
+    expect(errorOf(raw({ permissions: [] }))).toContain('未申请联网');
+    expect(errorOf(raw({ requiredPermissions: ['network'] }))).toContain('不能标记为必需');
   });
 
   it('个数、id、label、method', () => {
@@ -362,14 +362,14 @@ describe('联网：requests 和 secrets', () => {
     const secrets = (value: unknown) => errorOf(raw({ secrets: value }));
     expect(secrets({})).toContain('列表');
     expect(secrets(['x'])).toContain('形式');
-    expect(secrets(Array.from({ length: 6 }, (_, i) => ({ ...secret, id: `s${i}` })))).toContain('最多登记 5 把');
+    expect(secrets(Array.from({ length: 6 }, (_, i) => ({ ...secret, id: `s${i}` })))).toContain('最多登记 5 个');
     expect(secrets([secret, secret])).toContain('重复');
     expect(secrets([{ ...secret, id: 'Weather' }])).toContain('id');
     expect(secrets([{ ...secret, label: '' }])).toContain('label');
     for (const host of ['https://api.example.com', 'api.example.com/x', 'api.example.com:443', 'a@api.example.com', '', 7]) expect(secrets([{ ...secret, host }]), String(host)).toContain('host');
-    expect(secrets(undefined)).toContain('没有登记');
+    expect(secrets(undefined)).toContain('未登记');
     expect(secrets([{ ...secret, host: 'evil.example.com' }])).toContain('绑定的主机是 evil.example.com');
-    expect(secrets([secret, { ...secret, id: 'unused' }])).toContain('没有任何请求用到');
+    expect(secrets([secret, { ...secret, id: 'unused' }])).toContain('未被任何请求使用');
     // 主机按解析后的写法比：大小写不同算同一个
     const upper = validateManifest(raw({ secrets: [{ ...secret, host: 'API.Example.com' }] }));
     expect(upper.ok && upper.manifest.secrets).toEqual([secret]);
@@ -432,7 +432,7 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     expect(validateManifest({ ...base, ...use, api: since }).ok).toBe(true);
     const error = errorOf({ ...base, ...use, api: since - 1 });
     expect(error).toContain('api');
-    expect(error).toContain(`写成 ${since}`);
+    expect(error).toContain(`写为 ${since}`);
     expect(error).toContain(name);
   });
 
@@ -476,9 +476,9 @@ describe('接口版本：从版本 2 起才有的东西', () => {
       expect(validateManifest(dirty), JSON.stringify(dirty)).toEqual(expected);
     });
     // 合法的新值照样要求写 2
-    expect(errorOf({ ...old, permissions: ['vision', 'write'], modelPurposes: [{ ...old.modelPurposes[0], kind: 'vision' }] })).toContain('写成 2');
-    expect(errorOf({ ...old, writePurposes: [{ ...old.writePurposes[0], openButton: true }] })).toContain('写成 2');
-    expect(errorOf({ ...old, ...fieldUse.widgets })).toContain('写成 2');
+    expect(errorOf({ ...old, permissions: ['vision', 'write'], modelPurposes: [{ ...old.modelPurposes[0], kind: 'vision' }] })).toContain('写为 2');
+    expect(errorOf({ ...old, writePurposes: [{ ...old.writePurposes[0], openButton: true }] })).toContain('写为 2');
+    expect(errorOf({ ...old, ...fieldUse.widgets })).toContain('写为 2');
     // api: 2 照新规则严格校验
     const strict = { ...old, api: 2 };
     expect(errorOf({ ...strict, modelPurposes: [{ ...old.modelPurposes[0], kind: 'text' }] })).toContain('kind');

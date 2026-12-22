@@ -333,7 +333,7 @@ export default function StickerLibrary({
                                     )}
                                     {!results.length && (
                                         <p className="st-empty">
-                                            {query ? '没有找到这个名字' : '这个分组还没有表情'}
+                                            {query ? '未找到该名称的表情' : '该分组暂无表情'}
                                             {!query && <button onClick={beginImport}>导入图片</button>}
                                         </p>
                                     )}
@@ -409,7 +409,7 @@ export default function StickerLibrary({
                                 </h2>
                                 <p>
                                     分给 TA
-                                    的表情名称会进入聊天上下文。组越多，留给聊天记录和设定的空间就越少。建议只分配常用组。
+                                    的表情名称会进入聊天上下文。分配的组越多，可用于聊天记录和设定的空间越少，建议仅分配常用组。
                                 </p>
                                 {groups.map((g) => (
                                     <label className="st-check" key={g.id}>
@@ -441,7 +441,7 @@ export default function StickerLibrary({
                                 <p>
                                     {api.visionApi?.enabled
                                         ? '独立识图 API 会把已发送的表情转成描述。'
-                                        : '已发送的表情将交给当前对话模型，请确认它支持图片。'}{' '}
+                                        : '已发送的表情将交给当前对话模型，请确认该模型支持图片。'}{' '}
                                     当前模型：{roleApi.model || '请先在设置中配置'}
                                     。开启会增加用量，图库里的其他图片不会发送。
                                 </p>
@@ -587,7 +587,7 @@ export default function StickerLibrary({
                                 {action === 'delete' && (
                                     <>
                                         <h2>删除选中的 {picked.length} 张表情？</h2>
-                                        <p>从表情库移除。已经发出的聊天图片会保留。</p>
+                                        <p>从表情库移除。已发送的聊天图片会保留。</p>
                                         <button
                                             className="st-danger"
                                             disabled={busy}

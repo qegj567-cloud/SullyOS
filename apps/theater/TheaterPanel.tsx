@@ -276,7 +276,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
 
     const runStaging = async () => {
         const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API，去「API」标签填一下', 'error'); return; }
+        if (!api) { addToast?.('未配置 API，请前往「API」标签填写', 'error'); return; }
         setBusy(mode === 'two-call' ? '演员们在读剧本（固定生成2段）…' : `${charCount} 位演员在各自读剧本…`);
         try {
             const result = await collectActorNotes(script, cast, mode, ctx, api);
@@ -286,13 +286,13 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
                 const act = !n.cooperative ? `对舞台剧《${script.title}》有点抵触，觉得：${n.note}` : n.lines ? `把自己在《${script.title}》里的戏份改成了自己的演法，觉得：${n.note}` : `读了舞台剧《${script.title}》，觉得：${n.note}`;
                 await DB.saveMessage({ charId: n.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${n.actorName}${act}`, metadata: { vrCard: true, room: 'theater', activity: act, behavior: n.lines } } as any);
             }
-        } catch (e: any) { addToast?.('编排失败：' + (e?.message || '检查网络/API'), 'error'); }
+        } catch (e: any) { addToast?.('编排失败：' + (e?.message || '请检查网络或 API'), 'error'); }
         finally { setBusy(''); }
     };
 
     const summonDirector = async () => {
         const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
+        if (!api) { addToast?.('未配置 API', 'error'); return; }
         setBusy('导演在整合最终本…');
         try {
             const d = await runDirector(script, cast, notes, ctx, api, userReq.trim() || undefined);
@@ -682,7 +682,7 @@ const LLMScriptModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: 
     const [brief, setBrief] = useState(''); const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [busy, setBusy] = useState(false);
     const gen = async () => {
         const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
+        if (!api) { addToast?.('未配置 API', 'error'); return; }
         setBusy(true);
         try { const p = await generateScript(brief.trim() || '自由发挥，写一出有意思的短剧', api, presetPrompt || undefined); const s: VRScript = { id: tid('scr'), title: p.title, logline: p.logline, roles: p.roles, body: p.body, authorId: 'llm', authorName: 'AI 编剧', source: 'llm', createdAt: Date.now() }; await DB.saveVRScript(s); addToast?.(`写好了《${s.title}》`, 'success'); setBrief(''); setPresetKey(''); setPresetPrompt(''); onSaved(); }
         catch (e: any) { addToast?.('代写失败：' + (e?.message || ''), 'error'); }
@@ -704,7 +704,7 @@ const PolishModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any
     const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [extra, setExtra] = useState(''); const [busy, setBusy] = useState(false);
     const run = async () => {
         const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('没配 API', 'error'); return; }
+        if (!api) { addToast?.('未配置 API', 'error'); return; }
         setBusy(true);
         try { const p = await polishScript(body, presetPrompt, extra, api); onPolished(p.body); }
         catch (e: any) { addToast?.('润色失败：' + (e?.message || ''), 'error'); }

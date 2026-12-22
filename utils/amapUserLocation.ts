@@ -7,7 +7,7 @@ const AMAP_FAILURE_HINTS = {
     key: '高德 Key 无效、过期或已删除，请重新复制有效的 Key。',
     platform: '高德 Key 类型不匹配，请申请「Web服务」Key，不能用「Web端 JS API」。',
     restricted: '高德 Key 的访问限制或签名设置阻止了查询，请到高德控制台检查。',
-    permission: '这个高德 Key 没有该接口的权限，请到高德控制台检查 Web服务权限。',
+    permission: '该高德 Key 没有此接口的权限，请到高德控制台检查 Web服务权限。',
     quota: '高德查询次数或频率已超限，请稍后重试，或到高德控制台检查额度。',
     empty: '高德没有返回可用地址，请稍后重试。',
     network: '高德地点查询失败，请检查网络后重试。',

@@ -10,7 +10,7 @@ it('requires source choice for legacy CSS and separates album from file input',a
  const host=document.createElement('div');const root=createRoot(host);const onCss=vi.fn(async()=>{});const click=async(label:string)=>act(async()=>{Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label)!.click();});
  try{await act(async()=>root.render(React.createElement(BeautyImportHub,{codePanel:React.createElement('p',null,'领取'),busy:false,onFile:()=>{},onCss})));
  await click('文件 / 图片');expect(host.querySelector('input[aria-label="装扮文件"]')?.getAttribute('accept')).toBe('*/*');expect(host.querySelector('input[aria-label="装扮相册图片"]')?.getAttribute('accept')).toBe('image/*');
- await click('直接 CSS');await act(async()=>Simulate.change(host.querySelector('textarea')!,{target:{value:'.sully-chat-root {color:red}'}} as any));await click('保存到装扮库');expect(onCss).not.toHaveBeenCalled();expect(host.textContent).toContain('请选择这份 CSS 是自制还是外部导入');
+ await click('直接 CSS');await act(async()=>Simulate.change(host.querySelector('textarea')!,{target:{value:'.sully-chat-root {color:red}'}} as any));await click('保存到装扮库');expect(onCss).not.toHaveBeenCalled();expect(host.textContent).toContain('请选择此 CSS 的来源：自制或外部导入');
  await act(async()=>Simulate.change(host.querySelectorAll('input[type=radio]')[1],{target:{checked:true}} as any));await click('保存到装扮库');expect(onCss).toHaveBeenCalledWith(expect.objectContaining({name:'导入的白框'}),expect.objectContaining({kind:'imported'}));
  }finally{await act(async()=>root.unmount());}
 });

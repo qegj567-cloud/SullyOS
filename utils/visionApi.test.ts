@@ -131,7 +131,7 @@ describe('vision output limit', () => {
       { headers: { 'content-type': 'application/json' } },
     )));
     const error = await describeImageWithVisionApi('data:image/jpeg;base64,BBBB', config).catch(e => e);
-    expect(error.message).toContain('输出上限（max_tokens）太小（这次是 4000）');
+    expect(error.message).toContain('输出上限（max_tokens）太小（本次为 4000）');
     expect(error.message).toContain('请向我们反馈');
   });
 });

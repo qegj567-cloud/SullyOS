@@ -107,7 +107,7 @@ export default function OctoberUpdatePopup({ onDone, preview = false }: {
         </div>
         <footer className="october-release-footer">
             <div className="october-release-progress"><span role="status">{page + 1} / 3 · {pages[page]}</span><span className="october-release-steps" aria-hidden="true">{pages.map((name, i) => <i key={name} className={page === i ? 'active' : ''}/>)}</span></div>
-            <div className="october-release-actions"><button type="button" disabled={page === 0} onClick={() => turnPage(page - 1)}><ArrowLeft size={16}/> 上一页</button><button type="button" className="october-release-primary" autoFocus onClick={() => page < 2 ? turnPage(page + 1) : finish(true)}>{page < 2 ? <>下一页 <ArrowRight size={18}/></> : '知道啦'}</button></div>
+            <div className="october-release-actions"><button type="button" disabled={page === 0} onClick={() => turnPage(page - 1)}><ArrowLeft size={16}/> 上一页</button><button type="button" className="october-release-primary" autoFocus onClick={() => page < 2 ? turnPage(page + 1) : finish(true)}>{page < 2 ? <>下一页 <ArrowRight size={18}/></> : '知道了'}</button></div>
         </footer>
     </dialog>;
 }

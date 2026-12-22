@@ -45,9 +45,9 @@ describe('reading appearance cloud handoff',()=>{
    await act(async()=>root.render(React.createElement(OSPreviewProvider,{value:os},React.createElement(BeautyShareChannel,{presets:[],onExport:os.exportAppearancePreset,onImport:os.importAppearancePreset,onBusyChange:()=>{},initialCategory:'story',initialMaker:'story'}))));
    await act(async()=>button('保存并投稿云端').click());
    await waitForUi(()=>!!host.querySelector('.beauty-preset-source')?.textContent?.includes('我的剧情界面'));
-   await waitForUi(()=>button('就是这份，继续')?.disabled===false);
-   expect(host.textContent).toContain('这一步只确认作品，还不会上传');
-   await act(async()=>button('就是这份，继续').click());
+   await waitForUi(()=>button('确认并继续')?.disabled===false);
+   expect(host.textContent).toContain('此步骤仅确认作品，不会上传');
+   await act(async()=>button('确认并继续').click());
    expect(host.querySelector('.beauty-confirmed-work')?.textContent).toContain('我的剧情界面');
    expect(host.textContent).toContain('署名与规范');
    expect(network).not.toHaveBeenCalled();

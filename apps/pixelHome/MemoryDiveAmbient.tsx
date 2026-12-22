@@ -128,7 +128,7 @@ const ErrorRetry: React.FC<{ message: string; onRetry?: () => void }> = ({ messa
     <div className="relative text-[12px] italic text-amber-200/80 text-center tracking-[0.15em]"
       style={{ textShadow: '0 0 10px rgba(251,191,36,0.35)' }}
     >
-      记忆像卡在薄雾里了
+      加载失败：记忆像卡在薄雾里了。
     </div>
 
     <button

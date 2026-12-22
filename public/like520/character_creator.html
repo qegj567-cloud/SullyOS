@@ -538,7 +538,7 @@
         <div class="layer layer-decor"        id="layer-decor"></div>
         <div class="stage-empty-hint" id="emptyHint">
           投币·开始定制 ♥<br>
-          <span style="font-size:11px; opacity:0.7;">从下方选个肤色开始～</span>
+          <span style="font-size:11px; opacity:0.7;">请从下方选择肤色</span>
         </div>
       </div>
     </div>
@@ -620,10 +620,10 @@
     <div class="cc-scroll">
       <div class="cc-hint">
         部件须是<b>透明背景 PNG</b>，与画布<b>同尺寸、同位置</b>叠层。
-        建议先<b>导出描线模板</b>，在它上面画好你的部件再传回来，就不会错位。
+        建议先<b>导出描线模板</b>，在模板上绘制部件后上传，可避免错位。
       </div>
 
-      <button class="pill-btn" id="btnTemplate" type="button" style="width:100%;">🩻 导出描线模板（半透明 body）</button>
+      <button class="pill-btn" id="btnTemplate" type="button" style="width:100%;">🩻 导出描线模板（半透明素体）</button>
 
       <div class="cc-field-label">类目</div>
       <div class="cc-chips" id="ccChips"></div>
@@ -631,14 +631,14 @@
       <div class="cc-field-label">部件图（透明 PNG）</div>
       <input type="file" id="ccFile" accept="image/png,image/webp,image/*" style="display:none">
       <button class="cc-drop" id="ccDrop" type="button"><span>点此选择透明 PNG</span></button>
-      <input class="cc-input" id="ccUrl" placeholder="或粘贴图片直链 URL（已传图床的，省本地空间）" style="margin-top:8px">
+      <input class="cc-input" id="ccUrl" placeholder="或粘贴图片直链 URL（图床图片不占用本地空间）" style="margin-top:8px">
 
       <div class="cc-field-label">名称</div>
       <input class="cc-input" id="ccName" placeholder="可留空，默认「自定义xx」">
 
       <label class="cc-check">
         <input type="checkbox" id="ccTintable">
-        <span>可换色 —— 仅当这张是单色线稿/可着色层时勾选；成品彩图请<b>别勾</b></span>
+        <span>可换色 —— 仅当图片为单色线稿/可着色层时勾选；成品彩图请<b>勿勾选</b></span>
       </label>
 
       <div id="ccListWrap"></div>
@@ -1545,7 +1545,7 @@ function renderPanel() {
   const optLabel = document.getElementById("optionsLabel");
   if (optLabel) {
     optLabel.textContent = isMulti
-      ? "款式（可多选，再点单件可换调色对象）"
+      ? "款式（可多选，再次点击单件可切换调色对象）"
       : "款式";
   }
 
@@ -2297,7 +2297,7 @@ function randomizeAll() {
   renderPanel();
   renderCharacter();
 }
-document.getElementById("btnRandom").onclick = () => { randomizeAll(); toast("✨ 随机搭配好啦"); };
+document.getElementById("btnRandom").onclick = () => { randomizeAll(); toast("✨ 已随机搭配"); };
 
 /* headless：随机一套 + 直接导出透明立绘并回传父框架，供「彼方·剧院」程序化 roll NPC 用
    （不弹导出弹窗、不需要用户交互）。 */
@@ -2348,7 +2348,7 @@ document.getElementById('btnRestoreSaved').onclick = () => {
 
 document.getElementById("btnSave").onclick = async () => {
   const any = Object.values(state.selected).some(v => Array.isArray(v) ? v.length > 0 : v !== null);
-  if (!any) { toast("先选几个配件再保存哦~"); return; }
+  if (!any) { toast("请先选择配件再保存"); return; }
   const btn = document.getElementById("btnSave");
   const origText = btn.innerHTML;
   // 立即反馈 loading（手机上 html2canvas 比较慢，不给反馈 user 会以为没响应）
@@ -2360,7 +2360,7 @@ document.getElementById("btnSave").onclick = async () => {
   try {
     await captureAndShow();
   } catch (err) {
-    toast("保存失败，再试一次?");
+    toast("保存失败，请重试");
     console.error(err);
   } finally {
     btn.disabled = false;
@@ -2557,7 +2557,7 @@ function renderCcList() {
   if (!keys.length) {
     const p = document.createElement('div');
     p.className = 'cc-cat-title'; p.style.marginTop = '12px';
-    p.textContent = '还没有自定义部件。';
+    p.textContent = '暂无自定义部件。';
     wrap.appendChild(p);
     return;
   }
@@ -2624,7 +2624,7 @@ function saveCustomPart() {
   // URL 优先（存远端直链）；否则用上传的文件 base64
   const url = document.getElementById('ccUrl').value.trim();
   const finalSrc = url || ccPendingSrc;
-  if (!finalSrc) { toast('先选一张透明 PNG，或粘贴图片 URL'); return; }
+  if (!finalSrc) { toast('请先选择一张透明 PNG，或粘贴图片 URL'); return; }
   const name = (document.getElementById('ccName').value || '').trim();
   const part = {
     id: ccCategory + '_cc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -2680,7 +2680,7 @@ function exportTracingTemplate() {
   const sel = skin && state.selected.skin;
   if (sel && skin) { const it = skin.items.find(x => x.id === sel); if (it) src = it.src; }
   if (!src && skin && skin.items[0]) src = skin.items[0].src;
-  if (!src) { toast('暂无 body 素材可用'); return; }
+  if (!src) { toast('暂无可用的素体素材'); return; }
   const img = new Image();
   img.onload = () => {
     const c = document.createElement('canvas');
@@ -2693,7 +2693,7 @@ function exportTracingTemplate() {
     a.href = c.toDataURL('image/png');
     a.download = '描线模板_body_' + Date.now() + '.png';
     a.click();
-    toast('模板已导出 ♥ 在上面画你的部件');
+    toast('模板已导出 ♥ 请在模板上绘制部件');
   };
   img.onerror = () => toast('导出失败');
   img.src = src;

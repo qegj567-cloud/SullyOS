@@ -56,17 +56,17 @@ const LeaveReminderSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
 
     return (
         <section className="date-feature">
-            <DateFeatureHeader title="离开提醒" description={`走开后没有继续找 ${char.name}，过一会儿 TA 会来私聊。`}
+            <DateFeatureHeader title="离开提醒" description={`离开见面后，如未继续联系 ${char.name}，TA 会在设定时长后发来私聊。`}
                 open={open} onExpand={() => setOpen(value => !value)} checked={enabled} onChange={enabled => save({ enabled, delayMinutes: delay })} switchLabel="切换离开提醒" />
             {open && <div className="date-feature__body space-y-4">
-                <p>见面聊到一半走开，如果没有回来或继续在私聊里找 {char.name}，过一会儿 TA 会在私聊里找你。</p>
+                <p>见面中途离开后，如未返回，也未在私聊中继续联系 {char.name}，TA 会在设定时长后通过私聊联系你。</p>
                 {enabled && (
                     <>
                         <div>
-                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>走开多久后</span><span>{delay} 分钟</span></div>
+                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>离开时长</span><span>{delay} 分钟</span></div>
                             <input
                                 type="range" min={DATE_LEAVE_MIN_MINUTES} max={DATE_LEAVE_MAX_MINUTES} step={1} value={delay}
-                                aria-label="走开多久后提醒"
+                                aria-label="离开多久后提醒"
                                 onChange={e => setDelay(parseInt(e.target.value, 10))}
                                 onPointerUp={commitDelay} onKeyUp={commitDelay} onBlur={commitDelay}
                                 className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary"
@@ -75,8 +75,8 @@ const LeaveReminderSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
                         {cloud !== null && (
                             <p className="text-[11px] text-slate-400 leading-relaxed">
                                 {cloud
-                                    ? `${char.name} 开着主动消息 2.0：切出 SullyOS 也会推送给你，不受主动频率里的上限拦。`
-                                    : `只在 SullyOS 开着时提醒，切出 SullyOS 或锁屏就不发了。开启主动消息 2.0 后切出去也能收到。`}
+                                    ? `${char.name} 已开启主动消息 2.0：切出 SullyOS 后仍会推送，不受主动频率上限限制。`
+                                    : `仅在 SullyOS 打开时提醒，切出 SullyOS 或锁屏后不会发送。开启主动消息 2.0 后，切出时也能收到。`}
                             </p>
                         )}
                     </>

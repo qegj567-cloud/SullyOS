@@ -22,18 +22,18 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
 
       <div className="px-6 pb-4 max-h-[55vh] overflow-y-auto no-scrollbar space-y-3">
         <p className="text-[13px] text-slate-600 leading-relaxed">
-          SullyOS·糯米机 会收集使用统计，用来看清哪些功能真的有人用、大家配置时卡在哪一步。
+          SullyOS·糯米机 会收集使用统计，用于了解各项功能的使用情况，以及配置过程中的常见障碍。
         </p>
         <p className="text-[13px] text-slate-600 leading-relaxed">
-          只数「哪个页面被打开了、哪个功能被用了一次」，各项设置开没开、选了哪一种，
-          以及记忆条数、角色数这类数字落在哪个区间。随请求一起记下的还有系统与设备类型、
-          屏幕尺寸、语言和国家级的地区。网页版另外会记这台设备打开页面花了多久。
+          仅统计页面打开与功能使用的次数、各项设置的开关状态与所选选项，
+          以及记忆条数、角色数等数字所在的区间。随请求一并记录的还有系统与设备类型、
+          屏幕尺寸、语言和国家级的地区。网页版还会记录此设备打开页面的耗时。
         </p>
         <p className="text-[13px] text-slate-600 leading-relaxed">
-          <strong className="text-slate-800">不碰你和角色的任何对话、记忆、设定</strong>，不碰你输入的任何文字，不碰 API 和 MCP 的配置内容。
+          <strong className="text-slate-800">不收集你和角色的任何对话、记忆、设定</strong>，不收集你输入的任何文字，也不收集 API 和 MCP 的配置内容。
         </p>
         <p className="text-[12px] text-slate-500 leading-relaxed">
-          之后随时可以在「设置 → 使用统计」里关掉，功能一点不受影响。
+          之后可随时在「设置 → 使用统计」中关闭，不影响任何功能。
         </p>
       </div>
 
@@ -42,7 +42,7 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
           onClick={() => onAnswer(true)}
           className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 active:scale-95 transition-transform text-sm"
         >
-          好的，参与统计
+          参与统计
         </button>
         <button
           onClick={() => onAnswer(false)}

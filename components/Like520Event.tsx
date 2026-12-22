@@ -283,7 +283,7 @@ export const CreatorIframe: React.FC<CreatorIframeProps> = ({ mode, charName, pr
                 const { id, categoryKey, name } = e.data.payload;
                 const target = extraItemsRef.current.find(x => x.id === id);
                 const resolvedName = (typeof name === 'string' && name.trim()) ? name.trim() : target?.name;
-                const partName = resolvedName ? `「${resolvedName}」` : '这个自定义部件';
+                const partName = resolvedName ? `「${resolvedName}」` : '此自定义部件';
                 void requestConfirmRef.current({
                     title: '删除自定义部件？',
                     message: `确定从素材库永久删除${partName}吗？删除后捏人器里将无法再选用。`,
@@ -3409,7 +3409,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
             if (mode === 'fresh') {
                 const ok = await requestConfirm({
                     title: '重新开始 520 特别活动？',
-                    message: '将清掉当前角色已保存的 520 记录，重新捏人并生成一段新的下午记忆。',
+                    message: '将清除当前角色已保存的 520 记录，重新捏人并生成一段新的下午记忆。',
                     confirmText: '确认重来',
                     variant: 'danger',
                 });
@@ -3448,7 +3448,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                             </button>
                             <button className="l520-choice-row" onClick={() => void pickMode('fresh')}>
                                 <span className="num">III</span>
-                                <span className="text">重 来 — 清掉记录，重新做一次</span>
+                                <span className="text">重 来 — 清除记录，重新开始</span>
                             </button>
                             <button
                                 onClick={onClose}

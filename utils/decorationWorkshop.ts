@@ -56,7 +56,7 @@ const scopes={
 export function checkWorkshopCss(category:DecorationWorkshop,css:string){
  if(category==='collaboration'){const check=validateCollaborationCss(css);if(!check.isValid)throw Error(check.errors.slice(0,3).join('；'));return css;}
  if(category==='sound')return;
- if(category==='whitebox'&&css.length>MAX_DECORATION_CSS_LENGTH)throw Error('白框 CSS 太长，请减少内嵌素材后再保存');
+ if(category==='whitebox'&&css.length>MAX_DECORATION_CSS_LENGTH)throw Error('白框 CSS 过长，请减少内嵌素材后再保存');
  // The old whitebox editor accepts arbitrary CSS. Stable hooks are authoring
  // guidance, not a new hard restriction on existing work. Other makers stay scoped.
  // Base64 bytes carry no CSS grammar. Keep the native syntax check from parsing

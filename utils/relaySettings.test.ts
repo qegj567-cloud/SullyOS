@@ -45,10 +45,10 @@ it('新用户全部默认关；第一次打开任意一项弹一次提醒，之�
   await render();
   expect([...host.querySelectorAll('[role="switch"]')].map(item => item.getAttribute('aria-checked'))).toEqual(Array(5).fill('false'));
   await flip('小红书');
-  expect(host.textContent).toContain('技术上看得到经过的全部内容');
+  expect(host.textContent).toContain('技术上可以看到经过的全部内容');
   expect(button('我已了解，打开')!.disabled).toBe(true);
   expect(store.config.relayFeatures).toBeUndefined();
-  await act(async () => { button('先不开')!.click(); });
+  await act(async () => { button('暂不打开')!.click(); });
   expect(store.config.relayConsentVersion).toBeUndefined();
   expect(toggle('小红书')!.getAttribute('aria-checked')).toBe('false');
 
@@ -56,7 +56,7 @@ it('新用户全部默认关；第一次打开任意一项弹一次提醒，之�
   expect(store.config).toMatchObject({ relayFeatures: { xhs: true }, relayConsentVersion: 1 });
   expect(store.config.useRelay).toBeUndefined();
   await flip('网易云音乐');
-  expect(host.textContent).not.toContain('技术上看得到经过的全部内容');
+  expect(host.textContent).not.toContain('技术上可以看到经过的全部内容');
   expect(store.config.relayFeatures).toEqual({ xhs: true, music: true });
   await flip('小红书');
   expect(store.config.relayFeatures).toEqual({ xhs: false, music: true });

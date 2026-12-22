@@ -98,7 +98,7 @@ export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBac
     };
 
     async function generate(onProgress?: (metadata: { percent: number }) => void): Promise<Blob | NativeBackupFile> {
-        if (started) throw new Error('这份备份已生成，不能重复压缩');
+        if (started) throw new Error('此备份已生成，不能重复压缩');
         started = true;
         try {
             const total = queuedBytes;
@@ -159,7 +159,7 @@ export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBac
         },
         /** 写原生文件时的收尾：文件已经在 Documents 里，交回路径和大小。 */
         async generateFile(onProgress?: (metadata: { percent: number }) => void): Promise<NativeBackupFile> {
-            if (!nativeFile) throw new Error('没有指定原生文件');
+            if (!nativeFile) throw new Error('未指定原生文件');
             return await generate(onProgress) as NativeBackupFile;
         },
     };

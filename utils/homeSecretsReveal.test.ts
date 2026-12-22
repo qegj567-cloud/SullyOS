@@ -60,7 +60,7 @@ it('ignores backdrop taps and native cancel/back actions without consuming a pap
 it('keeps a failed acknowledgement retryable without advancing or marking other papers', async () => {
     mocks.seen.mockRejectedValueOnce(new Error('storage')).mockResolvedValue(undefined);
     await render(); await click(); await click();
-    expect(host.textContent).toContain('阅读状态没能保存');
+    expect(host.textContent).toContain('阅读状态保存失败');
     expect(host.textContent).toContain('秘密1');
     expect(host.textContent).not.toContain('秘密2');
     await click();
@@ -90,7 +90,7 @@ it('late acknowledgements cannot close a new visit or leave it stuck saving', as
 
 it('a read failure can be explicitly dismissed, without writing read state', async () => {
     mocks.read.mockRejectedValue(new Error('storage'));
-    await render(); expect(host.textContent).toContain('秘密暂时没能读取');
+    await render(); expect(host.textContent).toContain('秘密读取失败');
     await click(); expect(host.textContent).toBe('');
     expect(mocks.seen).not.toHaveBeenCalled();
 });

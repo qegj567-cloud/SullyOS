@@ -618,12 +618,12 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       ];
       setHudContent({
         thought: compactCompanionHudText(getLastInnerState(character.id) || scheduleThought, '尚未记录心声'),
-        recentChat: compactCompanionHudText(latestAssistant?.content, '还没有聊天记录'),
+        recentChat: compactCompanionHudText(latestAssistant?.content, '暂无聊天记录'),
         schedule,
       });
     }).catch(() => {
       if (!cancelled) {
-        setHudContent({ thought: '', recentChat: '还没有聊天记录', schedule: null });
+        setHudContent({ thought: '', recentChat: '暂无聊天记录', schedule: null });
       }
     });
     return () => { cancelled = true; };
@@ -1119,7 +1119,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         if (activeCompanionSource === 'upload') {
           const extension = file.name.split('.').pop()?.toLowerCase();
           if (!['png', 'gif'].includes(extension || '') || !['image/png', 'image/gif'].includes(file.type)) {
-            throw new Error('图片衣橱只支持 PNG / GIF');
+            throw new Error('图片衣橱仅支持 PNG / GIF');
           }
           if (file.size > 20 * 1024 * 1024) throw new Error('图片超过 20 MB，请压缩后再导入');
           const imageRef = await putImageBlob(file);
@@ -1139,7 +1139,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         const currentModel = character.videoAvatar;
         if (!currentModel) throw new Error('请先设置一个动态模型');
         if (currentModel.format === 'live2d') {
-          if (!/\.zip$/i.test(file.name)) throw new Error('Live2D 衣橱只能继续导入 Live2D ZIP');
+          if (!/\.zip$/i.test(file.name)) throw new Error('Live2D 衣橱仅支持继续导入 Live2D ZIP');
           if (file.size > 200 * 1024 * 1024) throw new Error('Live2D ZIP 超过 200 MB');
           const model = await saveLive2DModelFromZip(file);
           const patch = storeCompanionModelOutfit(character, model);
@@ -1153,7 +1153,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           return;
         }
 
-        if (!/\.vrm$/i.test(file.name)) throw new Error('VRM 衣橱只能继续导入 VRM');
+        if (!/\.vrm$/i.test(file.name)) throw new Error('VRM 衣橱仅支持继续导入 VRM');
         if (file.size > 80 * 1024 * 1024) throw new Error('VRM 超过 80 MB，请降低纹理尺寸后再导入');
         const model = await saveAvatarModel(file);
         const patch = storeCompanionModelOutfit(character, model);
@@ -1280,7 +1280,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   const chooseBuiltinSullyQuality = (quality: BuiltinSullyLive2DQuality) => {
     if (!character || !builtinSullyAvatar || builtinSullyAvatar.builtinQuality === quality) return;
     updateCharacter(character.id, { videoAvatar: setBuiltinSullyLive2DQuality(builtinSullyAvatar, quality) });
-    addToast(quality === 'hd' ? 'Sully 已切到高清 4K；低端设备建议使用 2K' : 'Sully 已切回轻量 2K', quality === 'hd' ? 'info' : 'success');
+    addToast(quality === 'hd' ? 'Sully 已切换至高清 4K；低端设备建议使用 2K' : 'Sully 已切换回轻量 2K', quality === 'hd' ? 'info' : 'success');
   };
   const chooseImportedLive2DTextureQuality = (quality: 'balanced' | 'hd') => {
     if (!character?.videoAvatar || character.videoAvatar.format !== 'live2d' || character.videoAvatar.builtIn) return;
@@ -1295,8 +1295,8 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     setStageCurtainPhase('covered');
     addToast(
       quality === 'hd'
-        ? '模型已切到高清 4K；首次切换会建立独立运行缓存'
-        : '模型已切回默认轻量 2K；更省内存、更不易闪退',
+        ? '模型已切换至高清 4K；首次切换会建立独立运行缓存'
+        : '模型已切换回默认轻量 2K；内存占用更低、更不易闪退',
       quality === 'hd' ? 'info' : 'success',
     );
   };
@@ -1474,7 +1474,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     if (!preset) return;
     const ok = await requestConfirm({
       title: `删除开场预设「${preset.name}」？`,
-      message: '将删除这条已保存的开场预设，当前编辑器里的草稿内容仍会保留。',
+      message: '将删除此开场预设，当前编辑器中的草稿内容仍会保留。',
       confirmText: '确认删除',
       variant: 'danger',
     });
@@ -1494,7 +1494,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     if (!preset) return;
     const ok = await requestConfirm({
       title: `删除触摸预设「${preset.name}」？`,
-      message: '将删除这条已保存的触摸预设，当前反馈配置仍会保留。',
+      message: '将删除此触摸预设，当前反馈配置仍会保留。',
       confirmText: '确认删除',
       variant: 'danger',
     });
@@ -1723,7 +1723,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     const originalText = normalizeCompanionDialogue(startupLine, character.name);
     const translation = normalizeCompanionDialogue(startupTranslation, character.name);
     if (!originalText) {
-      addToast('先填写开场中文原文，再生成语音包', 'error');
+      addToast('请先填写开场中文原文，再生成语音包', 'error');
       return;
     }
     if (startupVoiceLanguage && !translation) {
@@ -1732,7 +1732,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     }
     const spokenText = translation || originalText;
     if (!characterHasVoice(character, apiConfig)) {
-      addToast('这个角色还没有配置可用音色，请先去语音设置配置', 'error');
+      addToast('该角色尚未配置可用音色，请先前往语音设置配置', 'error');
       return;
     }
     const requestToken = ++requestTokenRef.current;
@@ -1797,7 +1797,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       return;
     }
     if (touchGenerateVoice && !characterHasVoice(character, apiConfig)) {
-      addToast('这个角色还没有配置可用音色，先关闭语音勾选或去语音设置配置', 'error');
+      addToast('该角色尚未配置可用音色，请先取消勾选语音，或前往语音设置配置', 'error');
       return;
     }
     const requestToken = ++requestTokenRef.current;
@@ -1867,7 +1867,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       const voiceSummary = touchGenerateVoice ? ` · 本地语音 ${voiceGenerated}/${voiceTotal}` : '';
       addToast(`已保存新的触摸预设「${saved.preset.name}」${voiceSummary}`, 'success');
       if (voiceFailures) {
-        addToast(`${voiceFailures} 条语音未能保存，触摸时只演动作与台词，不会临时调用 TTS`, 'info');
+        addToast(`${voiceFailures} 条语音未能保存，触摸时仅播放动作与台词，不会临时调用 TTS`, 'info');
       }
     } catch (error: any) {
       if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
@@ -1984,7 +1984,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     if (!enabled || !reactions.length) {
       setLine(null);
       settleAfter(18);
-      addToast(`“${avatarTouchZoneLabel(hit.zone)}”还没有本地反馈，点右侧触摸设置生成一次即可`, 'info');
+      addToast(`“${avatarTouchZoneLabel(hit.zone)}”暂无本地反馈，请在右侧触摸设置中生成`, 'info');
       return;
     }
 
@@ -1997,7 +1997,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     if (!text) {
       setLine(null);
       settleAfter(18);
-      addToast('这条缓存台词为空，请在触摸设置中补生成反馈包', 'error');
+      addToast('该缓存台词为空，请在触摸设置中重新生成反馈包', 'error');
       return;
     }
 
@@ -2034,8 +2034,8 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       <div className="flex h-full w-full items-center justify-center px-8 text-center text-white/70">
         <div>
           <Sparkle size={28} className="mx-auto mb-3" />
-          <div className="text-sm">先创建并选择一个角色，再来使用触感陪伴桌面。</div>
-          <button onClick={() => openApp(AppID.Character)} className="mt-4 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs">去选择角色</button>
+          <div className="text-sm">请先创建并选择角色，再使用触感陪伴桌面。</div>
+          <button onClick={() => openApp(AppID.Character)} className="mt-4 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs">选择角色</button>
         </div>
       </div>
     );
@@ -2759,12 +2759,12 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               </button>
               <button onClick={() => openApp(AppID.Chat)} className="min-w-0 border-r border-white/10 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-chat">
                 <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Chat className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />最近聊天</span>
-                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.recentChat || '还没有聊天记录'}</span>
+                <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{hudContent.recentChat || '暂无聊天记录'}</span>
               </button>
               <button onClick={() => openApp(AppID.Schedule)} className="min-w-0 px-3 py-2 text-left active:bg-white/5 sm:px-4 sm:py-2.5" data-testid="companion-hud-schedule">
                 <span className="flex items-center gap-1 text-[8px] font-semibold tracking-[0.14em] sm:text-[9px]" style={{ color: uiTint }}><Icons.Schedule className="h-[11px] w-[11px] sm:h-[13px] sm:w-[13px]" />此刻日程</span>
                 <span className="mt-1 block h-8 overflow-hidden text-[9px] leading-4 text-white/80 sm:h-9 sm:text-[11px]" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                  {currentScheduleSlot ? `${currentScheduleSlot.emoji || '◌'} ${currentScheduleSlot.startTime} ${currentScheduleSlot.activity}` : '今天还没有日程'}
+                  {currentScheduleSlot ? `${currentScheduleSlot.emoji || '◌'} ${currentScheduleSlot.startTime} ${currentScheduleSlot.activity}` : '今日暂无日程'}
                 </span>
               </button>
             </div>
@@ -2849,7 +2849,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                   <h2 className="text-[15px] font-semibold tracking-wide text-white">触摸设置</h2>
                 </div>
                 <p className="mt-1 max-w-[24rem] text-[10px] leading-relaxed text-white/50">
-                  先选可触摸部位，再一次生成整包反馈。以后每次戳戳只轮播本地台词和动作，不会逐次调用 API。
+                  请先选择可触摸部位，再一次生成整包反馈。之后每次触摸仅轮播本地台词和动作，不会逐次调用 API。
                 </p>
               </div>
               <button
@@ -2922,7 +2922,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                   aria-label="选择开场预设"
                   className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
                 >
-                  <option value="">{startupPresets.length ? `选择已保存预设（${startupPresets.length}）` : '还没有开场预设'}</option>
+                  <option value="">{startupPresets.length ? `选择已保存预设（${startupPresets.length}）` : '暂无开场预设'}</option>
                   {startupPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
                 </select>
                 <button
@@ -2935,7 +2935,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 ><Trash size={14} /></button>
               </div>
               <p className="mt-3 text-[9px] leading-relaxed text-white/48">
-                中文原文、语音译文和动作都由你手动填写。每次刷新或重启后演一次；从 App 返回桌面不会重复播放。演出期间暂停随机转头。
+                中文原文、语音译文和动作均需手动填写。每次刷新或重启后播放一次；从 App 返回桌面不会重复播放。演出期间暂停随机转头。
               </p>
               <label className="mt-3 block text-[8px] tracking-[0.12em] text-white/48" htmlFor="companion-startup-line">
                 中文原文（界面显示）
@@ -2986,7 +2986,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                   setSelectedStartupPresetId('');
                   setStartupTranslation(event.target.value);
                 }}
-                placeholder={startupVoiceLanguage ? `手动填写 ${voiceLanguageLabel(startupVoiceLanguage)} 译文。` : '默认中文时可留空，将直接朗读上面的中文原文。'}
+                placeholder={startupVoiceLanguage ? `手动填写 ${voiceLanguageLabel(startupVoiceLanguage)} 译文。` : '默认中文时可留空，将直接朗读上方的中文原文。'}
                 className="mt-1 min-h-[64px] w-full resize-y border border-white/12 bg-black/15 px-3 py-2 text-[11px] leading-relaxed text-white outline-none placeholder:text-white/24 focus:border-white/30 disabled:opacity-45"
               />
 
@@ -3009,13 +3009,13 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               >
                 <Sparkle size={12} style={{ color: uiTint }} />
                 {startupActionGenerating
-                  ? '动作导演正在编排（只请求一次）…'
+                  ? '动作导演正在编排（仅请求一次）…'
                   : startupCuesMatchDraft
                     ? `重新编排动作 · 当前 ${startupPerformanceCues.length} 拍`
                     : '让动作导演按台词编排'}
               </button>
               <div className="mt-1 text-center text-[7px] leading-relaxed text-white/30">
-                一次 LLM 回复严格为每句话生成一个动作；失败不重试、不兜底。锁头只禁止头部转动，表情、手臂、身体与专属动作照常演出。
+                每次仅请求一次模型，为每句话生成一个动作；失败后不会重试，也不会使用替代动作。锁定头部仅禁止头部转动，表情、手臂、身体与专属动作照常演出。
               </div>
 
               {startupCuesMatchDraft && (
@@ -3098,7 +3098,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 className="mt-1 w-full border border-white/12 bg-black/15 px-3 py-2 text-[10px] text-white outline-none placeholder:text-white/24 disabled:opacity-45"
               />
               <div className="mt-1 text-[7px] leading-relaxed text-white/30">
-                保存始终新建一套，不会覆盖下拉菜单里的旧预设；已生成语音也随各自预设独立保留。
+                每次保存都会新建预设，不会覆盖下拉菜单中的已有预设；已生成的语音随各自预设独立保留。
               </div>
 
               <button
@@ -3117,7 +3117,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 {!touchVoiceAvailable
                   ? '角色尚未配置可用音色'
                   : startupVoiceMatchesDraft
-                    ? `已保存${savedStartup?.voiceGeneratedAt ? ` · ${new Date(savedStartup.voiceGeneratedAt).toLocaleString()}` : ''}，以后开场直接复用`
+                    ? `已保存${savedStartup?.voiceGeneratedAt ? ` · ${new Date(savedStartup.voiceGeneratedAt).toLocaleString()}` : ''}，后续开场直接复用`
                     : savedStartup?.voiceAssetId
                       ? '当前台词已变化；旧语音仍保存在本地，重新生成后才会播放'
                       : '生成一次后写入本地语音资产，刷新或重启不会重新调用 TTS'}
@@ -3258,7 +3258,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                   </label>
                 </div>
                 <div className="mt-2 text-[7px] leading-relaxed text-white/30">
-                  精调只修改当前这一句，不会清空动作编排。开场台词播放完之前头部固定正中；身体、手臂、表情和模型专属动作保持独立。
+                  精调仅修改当前句，不会清空动作编排。开场台词播放完之前头部固定正中；身体、手臂、表情和模型专属动作保持独立。
                 </div>
               </details>
 
@@ -3290,7 +3290,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 aria-label="选择触摸预设"
                 className="min-w-0 border border-white/12 bg-[#151021] px-3 py-2 text-[10px] text-white/82 [color-scheme:dark] [&>option]:bg-[#151021] [&>option]:text-white outline-none disabled:opacity-45"
               >
-                <option value="">{touchPresets.length ? `选择已保存预设（${touchPresets.length}）` : '还没有触摸预设'}</option>
+                <option value="">{touchPresets.length ? `选择已保存预设（${touchPresets.length}）` : '暂无触摸预设'}</option>
                 {touchPresets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
               </select>
               <button
@@ -3352,7 +3352,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               ))}
             </select>
             <div className="mt-1 text-[7px] leading-relaxed text-white/30">
-              反馈包会把中文原文与{touchVoiceLanguage ? ` ${voiceLanguageLabel(touchVoiceLanguage)} ` : '中文'}语音文本分开保存；界面显示原文，语音只朗读译文。
+              反馈包会将中文原文与{touchVoiceLanguage ? ` ${voiceLanguageLabel(touchVoiceLanguage)} ` : '中文'}语音文本分开保存；界面显示原文，语音仅朗读译文。
             </div>
 
             <button
@@ -3378,7 +3378,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                 <span className="mt-0.5 block text-[8px] leading-relaxed text-white/42">
                   {touchVoiceAvailable
                     ? '勾选后预先合成并保存在本地；触摸时不会临时调用 TTS'
-                    : `角色尚未配置可用音色，当前只生成${touchPackContentLabel}`}
+                    : `角色尚未配置可用音色，当前仅生成${touchPackContentLabel}`}
                 </span>
               </span>
               <span
@@ -3427,7 +3427,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
             <div className="mt-2 text-center text-[8px] tracking-wide text-white/30">
               {savedTouchSettings?.generatedAt
                 ? `上次生成 ${new Date(savedTouchSettings.generatedAt).toLocaleString()} · 台词 ${preparedReactionCount} 条 · 语音 ${preparedVoiceCount} 条`
-                : `${touchPackContentLabel}正常只请求一次；语音仅在勾选时批量预生成`}
+                : `${touchPackContentLabel}通常仅请求一次；语音仅在勾选时批量预生成`}
             </div>
           </section>
         </div>
@@ -3671,8 +3671,8 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                     </div>
                   ) : !character.videoAvatar ? (
                     <div className="rounded-2xl border border-dashed border-white/15 px-4 py-5 text-center">
-                      <div className="text-[11px] text-white/70">还没有可裁剪的视频角色</div>
-                      <button onClick={() => openApp(AppID.Call)} className="mt-2 rounded-full border border-white/15 px-3 py-1.5 text-[10px] text-white/55">去导入 VRM / Live2D</button>
+                      <div className="text-[11px] text-white/70">暂无可裁剪的视频角色</div>
+                      <button onClick={() => openApp(AppID.Call)} className="mt-2 rounded-full border border-white/15 px-3 py-1.5 text-[10px] text-white/55">导入 VRM / Live2D</button>
                     </div>
                   ) : (
                     <>
@@ -3681,7 +3681,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                           <div className="flex items-center justify-between">
                             <div>
                               <div className="text-[9px] font-semibold tracking-[0.16em] text-white/48">内置模型画质</div>
-                              <div className="mt-0.5 text-[8px] text-white/32">2K 默认更稳；4K 仅在高性能设备使用</div>
+                              <div className="mt-0.5 text-[8px] text-white/32">默认 2K，更稳定；4K 仅建议在高性能设备使用</div>
                             </div>
                             <span className="text-[8px] text-white/35">{builtinSullyAvatar.builtinQuality === 'hd' ? '≈85 MB' : '≈21 MB'}</span>
                           </div>
@@ -3707,7 +3707,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                         <div className="mb-3 rounded-2xl border border-white/10 bg-black/15 p-2.5" data-testid="companion-live2d-texture-quality-picker">
                           <div>
                             <div className="text-[9px] font-semibold tracking-[0.16em] text-white/48">运行纹理画质</div>
-                            <div className="mt-0.5 text-[8px] leading-relaxed text-white/32">默认 2K 更稳；4K 会占用更多内存，并单独建立运行缓存</div>
+                            <div className="mt-0.5 text-[8px] leading-relaxed text-white/32">默认 2K，更稳定；4K 会占用更多内存，并单独建立运行缓存</div>
                           </div>
                           <div className="mt-2 grid grid-cols-2 gap-1.5">
                             {([
@@ -3762,13 +3762,13 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                       </div>
                       {compositionFramingMode === 'face' && (
                         <div className="mb-3 border-l px-2.5 py-2 text-[8px] leading-relaxed text-white/48" style={{ borderColor: `${uiTint}88`, background: `${uiTint}0f` }}>
-                          把脸拖到画面中心并调整到理想大小。保存后，摸脸或 AI 使用「拉近」镜头只会落到这个位置，不再按全身比例猜。
+                          请将脸部拖至画面中心并调整至理想大小。保存后，触摸脸部或 AI 使用「拉近」镜头时将定位至此处，不再按全身比例估算。
                         </div>
                       )}
                       {compositionFramingMode === 'touch' && character.videoAvatar.format === 'live2d' && (
                         <div className="mb-3 rounded-2xl border border-white/10 bg-black/15 p-2.5" data-testid="companion-touch-region-editor-panel">
                           <div className="text-[8px] leading-relaxed text-white/55">
-                            先选部位，再在左侧模型上按住拖动，圈出椭圆区域。同一部位可画多个圈；圈会跟随这个模型，不受半身、全身或构图缩放影响。
+                            请先选择部位，再在左侧模型上按住拖动，圈出椭圆区域。同一部位可绘制多个圈；圈会跟随该模型，不受半身、全身或构图缩放影响。
                           </div>
                           <div className="mt-2 grid grid-cols-5 gap-1">
                             {([

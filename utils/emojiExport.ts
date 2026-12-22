@@ -22,7 +22,7 @@ export const packManifest = 'sully-stickers.json';
 
 /** Only locally sourced stickers contribute image files. Links travel as manifest entries. */
 export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', groups?: EmojiCategory[], signal = new AbortController().signal) {
-    if (!emojis.length) throw new Error('没有可下载的表情');
+    if (!emojis.length) throw new Error('暂无可下载的表情');
     const zip = createBackupArchive();
     const manifest: (({path:string} | {url:string}) & {name:string; group:string})[] = [];
     let hasLinks = false;

@@ -195,7 +195,7 @@ export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> =>
     // 结果可能刚好在路上：标失败之后它照样能落地（results.ts 不看这里的状态）。
     const error = status.state === 'completed'
       ? { code: status.lastError?.errorCode || 'generation-failed', message: status.lastError?.reason || '云端生成失败' }
-      : { code: 'lost', message: '云端任务已结束，但结果没有送回来' };
+      : { code: 'lost', message: '云端任务已结束，但未收到结果' };
     console.warn(`${HEADER} ${record.purpose} 跑了 ${Math.round((now - record.submittedAt) / 60_000)} 分钟没回来，标为失败`, record.jobId);
     const failed = markCloudGenJobFailed(record.jobId, error);
     if (failed) {

@@ -160,7 +160,7 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
                     </div>
                 )}
                 {searching && results.length === 0 && (
-                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">没有找到相关组件</p>
+                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">未找到相关组件</p>
                 )}
                 {results.length > 0 && (
                     <div style={{ marginInline: -SIDE }}>

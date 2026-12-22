@@ -70,7 +70,7 @@ describe('first-use memory guide', () => {
         await click('收起');
         const previous = JSON.stringify(mocked.os.memoryPalaceConfig);
         mocked.os.openApp.mockClear(); mocked.os.updateMemoryPalaceConfig.mockClear();
-        await click('直接跳过引导');
+        await click('跳过引导');
         expect(localStorage.getItem(GUIDE_KEY)).toBe('done');
         expect(document.querySelector('[aria-label="首次使用引导"]')).toBeNull();
         // 回到桌面，后面只在桌面弹的邀请才排得上。
@@ -94,7 +94,7 @@ describe('first-use memory guide', () => {
         expect(send.classList.contains('first-use-highlight')).toBe(true);
         expect(card.classList.contains('first-use-highlight')).toBe(false);
         expect(document.body.textContent).toContain('点击「发消息」进入聊天');
-        await click('直接跳过引导');
+        await click('跳过引导');
         expect(send.classList.contains('first-use-highlight')).toBe(false);
         expect(document.body.textContent).not.toContain('点击「发消息」进入聊天');
         card.remove(); send.remove();
@@ -123,7 +123,7 @@ describe('first-use memory guide', () => {
         await click('下一步'); expect(readGuideStep()).toBe(1);
         mocked.os.memoryPalaceConfig.embedding = { ...mocked.os.apiConfig, model: 'embedding' };
         await render(); await click('下一步'); expect(readGuideStep()).toBe(1);
-        await click('我想暂时只用主 API');
+        await click('暂时仅使用主 API');
         expect(mocked.os.memoryPalaceConfig.lightLLM).toEqual({ baseUrl: '', apiKey: '', model: '' });
         await render(); await click('下一步');
         await click('下一步'); expect(readGuideStep()).toBe(2);
@@ -138,7 +138,7 @@ describe('first-use memory guide', () => {
         mocked.os.apiConfig = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' };
         setGuideStep(1); await render();
         await click('暂时跳过向量记忆'); expect(readGuideStep()).toBe(1);
-        await click('我想暂时只用主 API'); await render();
+        await click('暂时仅使用主 API'); await render();
         await click('暂时跳过向量记忆');
         expect(readGuideStep()).toBe(3);
         expect(mocked.os.characters[0].autoArchiveEnabled).toBeUndefined();
@@ -157,7 +157,7 @@ describe('first-use memory guide', () => {
         mocked.os.memoryPalaceConfig.lightLLM = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' };
         setGuideStep(1); await render(); await click('暂时跳过向量记忆');
         await act(async () => setGuideStep(6));
-        expect(host.textContent).toContain('本次引导没有为你开启全自动记忆');
+        expect(host.textContent).toContain('本次引导未开启全自动记忆');
         expect(host.textContent).not.toContain('7/7');
         await click('完成引导'); expect(host.textContent).toBe('');
     });
@@ -172,14 +172,14 @@ describe('first-use memory guide', () => {
         await render();
         expect(readGuideStep()).toBe(4);
         expect(generate.classList.contains('first-use-highlight')).toBe(true);
-        await click('知道了，回桌面');
+        await click('知道了，返回桌面');
         expect(readGuideStep()).toBe(5);
         expect(mocked.os.openApp).toHaveBeenLastCalledWith(AppID.Launcher);
         await render();
         await click('下一步'); expect(readGuideStep()).toBe(5);
         mocked.os.activeApp = AppID.Chat; await render();
         expect(readGuideStep()).toBe(6);
-        expect(host.textContent).toContain('全自动用户大部分时候不需要操作');
+        expect(host.textContent).toContain('全自动用户通常无需操作');
         await click('完成引导');
         expect(host.textContent).toBe('');
         expect(mocked.os.openApp).toHaveBeenLastCalledWith(AppID.Launcher);

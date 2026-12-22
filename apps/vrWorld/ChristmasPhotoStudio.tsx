@@ -136,7 +136,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         }).catch(error => {
             if (controller.signal.aborted) return;
             console.warn('[圣诞合照] 背景加载失败', error);
-            setBackgroundError('背景没能加载，换个地点试试。');
+            setBackgroundError('背景加载失败，请更换取景地后重试。');
         });
         return () => controller.abort();
     }, [location, saved, retry]);
@@ -165,7 +165,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         })).then(() => { if (!signal.aborted) setReady(true); }).catch(error => {
             if (signal.aborted) return;
             console.warn('[圣诞合照] 形象或装扮加载失败', error);
-            setAssetError('有张形象或装扮没加载好。可以重试，或换个形象。');
+            setAssetError('部分形象或装扮加载失败，请重试或更换形象。');
         });
         return () => controller.abort();
     }, [required, retry, visible]);
@@ -182,7 +182,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         catch (error) {
             console.warn('[圣诞合照] 绘制失败', error);
             canvas.current.width = frame.w;
-            setAssetError('合照绘制失败，请重试或换一个取景地。');
+            setAssetError('合照绘制失败，请重试或更换取景地。');
         }
     }, [background, ready, people, location, view, visible, bodyKey]);
 
@@ -263,10 +263,10 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                     {tab === 'location' ? <>
                         <div className="k-photo-grid">{locations.map(l => <button key={l.id} aria-pressed={location.id === l.id}
                             onClick={() => { if (l.id !== location.id) {setBackground(undefined); setLocation(l);} select('background'); }}>{l.name}</button>)}</div>
-                        <p>{offline ? '正在使用这个房间的离线插画。' : '拖动小人或背景，双指或滚轮缩放背景。'}</p>
+                        <p>{offline ? '正在使用该房间的离线插画。' : '拖动小人或背景，双指或滚轮缩放背景。'}</p>
                     </> : tab === 'people' ? <>
                         <div className="k-photo-guest-title"><strong>{people.length} / {maxPeople} 人</strong>
-                            {characters.length > 6 && <input type="search" placeholder="找角色" aria-label="找角色" value={query} onChange={e => setQuery(e.target.value)}/>}
+                            {characters.length > 6 && <input type="search" placeholder="搜索角色" aria-label="搜索角色" value={query} onChange={e => setQuery(e.target.value)}/>}
                             <span>点选加入或移出</span></div>
                         <div className="k-photo-guests">{characters.filter(char => char.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(char => {
                             const added = poses.some(p => p.id === 'char:'+char.id), image = face(char).img;
@@ -280,7 +280,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                         <div className="k-photo-grid">{[...CHRISTMAS_COSTUMES, {id:null,name:'日常装扮'}].map(c => <button key={c.id || 'none'}
                             aria-pressed={current.costume===c.id} onClick={() => edit(current.id,{costume:c.id})}>{c.name}</button>)}</div>
                         {onEdit && (currentCharacter || selected === 'user') && <button className="k-photo-edit" onClick={() => onEdit(currentCharacter)}>
-                            {current.avatar ? '当前用雪人代替，去设置' : '编辑'}{selected === 'user'?'我的':current.name+'的'}彼方形象</button>}
+                            {current.avatar ? '当前以雪人代替，前往设置' : '编辑'}{selected === 'user'?'我的':current.name+'的'}彼方形象</button>}
                         <p>换装只用在这张照片里。</p>
                     </> : <p>点一下想换装的小人。</p>}
                 </div>

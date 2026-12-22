@@ -166,7 +166,7 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
     throw new Error('请用简短文字描述动作，可附参数 ID 和试滑结果');
   }
   const { selected, eligible } = selectParameters(options);
-  if (!selected.size) throw new Live2DMotionClarification('没有找到能确认用途和范围的可用参数。能补充参数 ID 和试滑时的变化方向吗？');
+  if (!selected.size) throw new Live2DMotionClarification('未找到能确认用途和范围的可用参数。请补充参数 ID 和试滑时的变化方向。');
   const prior = previous ? compactPreviousAction(previous, selected) : undefined;
   const api = resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig);
   if (!isRunnableLlmApi(api)) throw new Error('请先在设置中配置可用的副 API 或主对话 API');
@@ -192,13 +192,13 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
     const content = extractContent(response);
     const choice = response?.choices?.[0];
     if (!content.trim() || choice?.message?.refusal || ['length', 'content_filter', 'max_tokens'].includes(choice?.finish_reason)) {
-      throw new Error('模型没有给出完整动作，请缩短描述或稍后重试');
+      throw new Error('模型未返回完整动作，请缩短描述或稍后重试');
     }
     const result = extractJson(content, { allowTruncated: false, silent: true });
     const question = typeof result?.question === 'string' ? result.question.trim().replace(/\s+/g, ' ') : undefined;
     if (plain(question, 300)) throw new Live2DMotionClarification(question);
     try {
-      if (!result) throw new Error('模型没有返回完整的 JSON 动作方案');
+      if (!result) throw new Error('模型未返回完整的动作方案');
       return compileMotionPlan(result, selected);
     } catch (error) {
       if (repair || !(error instanceof Error)) throw error;

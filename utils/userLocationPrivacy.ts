@@ -33,23 +33,23 @@ export function isLocationFix(value: LocationFix): boolean {
 /** Do not silently drop broken circles: that could expose a formerly protected place. */
 export function validateUserLocationConfig(value: unknown): UserLocationConfig {
     const input = value as UserLocationConfig | undefined;
-    if (!input || typeof input.enabled !== 'boolean' || !Array.isArray(input.regions) || input.regions.length > MAX_PRIVACY_REGIONS) throw new Error('定位设置有问题，请重新保存隐藏地点');
+    if (!input || typeof input.enabled !== 'boolean' || !Array.isArray(input.regions) || input.regions.length > MAX_PRIVACY_REGIONS) throw new Error('定位设置有误，请重新保存隐藏地点');
     if (input.provider !== undefined && !['basic', 'amap', 'geoapify'].includes(input.provider)) throw new Error('请选择定位方式');
     if (input.amapKey !== undefined && typeof input.amapKey !== 'string') throw new Error('高德 Key 格式不正确');
     const amapKey = input.amapKey?.trim();
-    if (amapKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(amapKey)) throw new Error('高德 Key 格式不正确，请只粘贴 Key');
+    if (amapKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(amapKey)) throw new Error('高德 Key 格式不正确，请仅粘贴 Key');
     if (input.enabled && input.provider === 'amap' && !amapKey) throw new Error('使用高德定位前，请填写高德 Key');
     if (input.geoapifyKey !== undefined && typeof input.geoapifyKey !== 'string') throw new Error('Geoapify Key 格式不正确');
     const geoapifyKey = input.geoapifyKey?.trim();
-    if (geoapifyKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(geoapifyKey)) throw new Error('Geoapify Key 格式不正确，请只粘贴 Key');
+    if (geoapifyKey && !/^[a-zA-Z0-9_-]{1,128}$/.test(geoapifyKey)) throw new Error('Geoapify Key 格式不正确，请仅粘贴 Key');
     if (input.enabled && input.provider === 'geoapify' && !geoapifyKey) throw new Error('使用全球街道定位前，请填写 Geoapify Key');
-    if (input.characterIds !== undefined && (!Array.isArray(input.characterIds) || !input.characterIds.every(id => typeof id === 'string' && !!id.trim()))) throw new Error('定位可见角色设置有问题，请重新选择');
+    if (input.characterIds !== undefined && (!Array.isArray(input.characterIds) || !input.characterIds.every(id => typeof id === 'string' && !!id.trim()))) throw new Error('定位可见角色设置有误，请重新选择');
     const ids = new Set<string>();
     const regions = input.regions.map(region => {
         if (!region || typeof region.id !== 'string' || !region.id || ids.has(region.id)
             || typeof region.name !== 'string' || !region.name.trim() || region.name.trim().length > 30
             || !isLocationFix({ ...region, accuracy: 0 }) || !Number.isFinite(region.radiusKm)
-            || region.radiusKm < 0.1 || region.radiusKm > 100) throw new Error('请给每个隐藏地点起名字、填好位置，并设置隐藏 0.1–100 公里');
+            || region.radiusKm < 0.1 || region.radiusKm > 100) throw new Error('请为每个隐藏地点填写名称和位置，并将隐藏范围设为 0.1–100 公里');
         ids.add(region.id);
         return { id: region.id, name: region.name.trim(), latitude: region.latitude, longitude: region.longitude, radiusKm: region.radiusKm };
     });
@@ -70,7 +70,7 @@ export function locationDistanceMeters(a: Pick<LocationFix, 'latitude' | 'longit
 
 /** Include the accuracy circle at boundaries; ambiguity must hide the position. */
 export function matchUserPrivacyRegion(fix: LocationFix, regions: UserPrivacyRegion[]): { region: UserPrivacyRegion; uncertain: boolean } | undefined {
-    if (!isLocationFix(fix)) throw new Error('设备没有返回有效定位');
+    if (!isLocationFix(fix)) throw new Error('设备未返回有效定位');
     for (const region of regions) {
         const distance = locationDistanceMeters(fix, region);
         if (distance <= region.radiusKm * 1000 + fix.accuracy) return { region, uncertain: distance > region.radiusKm * 1000 };

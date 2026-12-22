@@ -30,7 +30,7 @@ export default function FriendFeedSettingsMenu({onPreferences, onApi, onSources,
             {preference('accounts')}
             {row('关注与身份关系', onRelations)}
             {preference('interaction', '接话 · 提示词')}
-            {preference('weights', '谁来发 · 发什么')}
+            {preference('weights', '发布角色 · 内容类型')}
         </div></section>
         <section><h2>内容与连接</h2><div className="ff-settings-menu">
             {row('哔哔 API 设置', onApi)}

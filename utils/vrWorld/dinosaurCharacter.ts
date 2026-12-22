@@ -48,7 +48,7 @@ export function applyGardenVisit(s:FishingMarketState,actor:MarketActor,plan:Gar
   else {
     if(g.revision!==snapshot.revision)throw new Error('箱庭刚有新变化，这次没有覆盖你的布置');const id=plan.toyId!;
     if(plan.action==='stage')next=appendGardenVisit(s,actor,id,{stage:{action:plan.stage||buildGardenActivities(activeGardenMap(s.dinosaurGarden!),gardenResidents(s))[id]?.action||'发呆',text:plan.words,byId:actor.id,byName:actor.name,at:now}},snapshot.toys[id],plan.words,now);
-    else if(plan.slotId){const cell=gridCell(plan.slotId);if(!cell)throw new Error('这个落点不存在');next=appendGardenVisit(s,actor,id,{pose:snapDinoPose({...cell,slotId:cell.id,rotation:g.toys[id].pose?.rotation||0})},snapshot.toys[id],plan.words,now);}
+    else if(plan.slotId){const cell=gridCell(plan.slotId);if(!cell)throw new Error('该落点不存在');next=appendGardenVisit(s,actor,id,{pose:snapDinoPose({...cell,slotId:cell.id,rotation:g.toys[id].pose?.rotation||0})},snapshot.toys[id],plan.words,now);}
     else {const toy=g.toys[id],anchor=gardenResidents(s).find(t=>t.catchId===plan.anchorId)?.pose||activeGardenMap(s.dinosaurGarden!).props.find(p=>p.id===plan.anchorId);
       if(!anchor||plan.anchorId===id||!toy?.pose)throw new Error('找不到可以靠近的对象');
       const pose=plan.movement==='near'?findGardenSpace(s,id,anchor):{...toy.pose};pose.rotation=Math.atan2(-(anchor.z-pose.z),anchor.x-pose.x);

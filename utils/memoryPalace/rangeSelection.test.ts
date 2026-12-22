@@ -10,7 +10,7 @@ import {
 describe('手动总结区间选择', () => {
     it('先选终点时保持显示“终点”，不会误标为起点', () => {
         expect(getRangeEndpointLabel(22, null, 22)).toBe('终点');
-        expect(getRangeSelectionHint(null, 22, 1)).toBe('已选终点，请再点起点');
+        expect(getRangeSelectionHint(null, 22, 1)).toBe('已选终点，请选择起点');
     });
 
     it('起终点反向选择时仍忠实显示用户指定的角色', () => {

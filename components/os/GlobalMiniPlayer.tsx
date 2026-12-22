@@ -427,7 +427,7 @@ const GlobalMiniPlayer: React.FC = () => {
             onClick={(e) => { e.stopPropagation(); setExpanded(false); }}
             className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform ml-0.5"
             aria-label="收起播放器"
-            title="收起成小球"
+            title="收起为小球"
           >
             <CaretDown size={14} weight="bold" />
           </button>
@@ -435,8 +435,8 @@ const GlobalMiniPlayer: React.FC = () => {
           <button
             onClick={(e) => { e.stopPropagation(); hide(); }}
             className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
-            aria-label="隐藏播放器（切到下一首时会再出现）"
-            title="隐藏（下一首会再出现）"
+            aria-label="隐藏播放器（切换到下一首时重新显示）"
+            title="隐藏（下一首时重新显示）"
           >
             <X size={14} weight="bold" />
           </button>

@@ -48,7 +48,7 @@ const BankTodayWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
                     <span className="sully-widget-value block truncate text-[17px] font-bold leading-tight tabular-nums" style={{ opacity: valueOpacity }}>{money(spent)}</span>
                     {budget > 0
                         ? <span className="sully-widget-meta block truncate text-[10.5px] font-semibold opacity-65 tabular-nums" style={{ opacity: valueOpacity }}>{remainingLabel} {money(Math.abs(remaining))}</span>
-                        : today && <WidgetPlaceholder className="!text-[10.5px] truncate">还没设日预算</WidgetPlaceholder>}
+                        : today && <WidgetPlaceholder className="!text-[10.5px] truncate">未设置日预算</WidgetPlaceholder>}
                 </span>
             </WidgetCard>
         );
@@ -59,9 +59,9 @@ const BankTodayWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticP
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col p-3.5">
                 <WidgetAppHeader app={AppID.Bank} title="今日预算" />
                 <span className="flex-1" />
-                <span className="sully-widget-label block text-[11px] font-semibold opacity-65">今天花了</span>
+                <span className="sully-widget-label block text-[11px] font-semibold opacity-65">今日支出</span>
                 <span className="sully-widget-value block mt-0.5 text-[26px] font-bold leading-tight tabular-nums truncate" style={{ opacity: valueOpacity }}>{money(spent)}</span>
-                {today && <WidgetPlaceholder className="mt-1">还没设日预算，去存钱罐设一个</WidgetPlaceholder>}
+                {today && <WidgetPlaceholder className="mt-1">未设置日预算，请前往存钱罐设置</WidgetPlaceholder>}
             </WidgetCard>
         );
     }

@@ -394,7 +394,7 @@ it('aborts a legacy migration when the backup file itself stops being readable, 
     const error = await importLegacyAsIndependentUser(data as any, zip, { onDamagedAsset }).catch(e => e);
     expect(error).toBeInstanceOf(DOMException);
     expect(error.name).toBe('NotReadableError');
-    expect(error.message).toContain('备份文件已经读不出来了');
+    expect(error.message).toContain('备份文件已无法读取');
     expect(onDamagedAsset).not.toHaveBeenCalled();
     expect(listUserSpaces()).toHaveLength(1);
 });

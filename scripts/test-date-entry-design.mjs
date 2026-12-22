@@ -59,7 +59,7 @@ try {
     await features.getByRole('button', { name: '收起行动选择', exact: true }).click();
     await features.getByRole('switch', { name: '切换离开提醒', exact: true }).click();
     await features.getByRole('button', { name: '展开离开提醒', exact: true }).click();
-    assert.equal(await page.getByLabel('走开多久后提醒').isVisible(), true);
+    assert.equal(await page.getByLabel('离开多久后提醒').isVisible(), true);
     await features.getByRole('switch', { name: '切换离开提醒', exact: true }).click();
     await features.getByRole('button', { name: '收起离开提醒', exact: true }).click();
     await features.getByRole('button', { name: '展开观测协议', exact: true }).click();

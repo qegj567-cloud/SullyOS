@@ -429,14 +429,14 @@ it.each([
             // 无视「从上一页之后接着读」的范围，每页都从头读起：翻页永远走不到头。
             return (openCursor as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [] : args);
         });
-        return '导出备份时读取「小明 · messages」的顺序出错：第 2 页没有接在上一页之后（已读 ' + 2 * messagePage + ' 条）。请刷新页面后重试';
+        return '导出备份时读取「小明 · messages」的顺序出错：第 2 页未接续上一页（已读 ' + 2 * messagePage + ' 条）。请刷新页面后重试';
     }],
     ['far more rows come back than the table had', (db: IDBDatabase) => {
         const count = IDBObjectStore.prototype.count;
         vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementation(function (this: IDBObjectStore, ...args: any[]) {
             return (count as any).apply(this, this.transaction.db === db && this.name === 'messages' ? [IDBKeyRange.only(-1)] : args);
         });
-        return '导出备份时读取「小明 · messages」没能结束：已读 ' + messagePage + ' 条，表里只有 0 条。请刷新页面后重试';
+        return '导出备份时读取「小明 · messages」未能结束：已读 ' + messagePage + ' 条，表中仅有 0 条。请刷新页面后重试';
     }],
 ] as const)('stops with a clear error when %s, cleaning up the temp file and the trace', async (_name, breakIt) => {
     temp.supported = true;

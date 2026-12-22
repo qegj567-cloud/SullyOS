@@ -67,7 +67,7 @@ function describeMissingFields(fields: PresetField[], draft: DialogueApiConfig):
   if (!fields.length) return null;
   const badUrl = fields.includes('url') && Boolean(normalizeApiBaseUrl(draft.baseUrl));
   const missing = fields.filter(field => !(field === 'url' && badUrl)).map(field => PRESET_FIELD_NAMES[field]);
-  const message = [missing.length ? `还缺：${missing.join('、')}` : '', badUrl ? 'API 地址需以 http:// 或 https:// 开头' : '']
+  const message = [missing.length ? `请填写${missing.join('、')}` : '', badUrl ? 'API 地址需以 http:// 或 https:// 开头' : '']
     .filter(Boolean).join('；');
   return { fields, message };
 }
@@ -234,7 +234,7 @@ export default function ApiPresetEditorModal({
     if (mode === 'edit' && !latestStateRef.current.copying && dirtyRef.current) {
       const outcome = flushEditCommit(undefined, true);
       if (outcome === 'incomplete') {
-        addToast('预设还有必填项未填完，未完成的修改未生效', 'info');
+        addToast('预设有必填项未填写，未完成的修改未生效', 'info');
       }
     }
     requestVersionRef.current += 1;
@@ -412,7 +412,7 @@ export default function ApiPresetEditorModal({
       ? `当前有 ${count} 处正在使用「${preset.name}」（${[
         ...usage!.currentSpaceLabels,
         ...(usage!.otherSpacesCount > 0 ? [`其他用户空间 ${usage!.otherSpacesCount} 处`] : []),
-      ].join('、')}）。删除后这些位置不会断网，会自动保留删除前的连接配置继续运行。`
+      ].join('、')}）。删除后，这些位置会保留删除前的连接配置并继续运行。`
       : `确定要删除预设「${preset.name}」吗？`;
     const confirmed = await requestConfirm({
       title: '删除预设',

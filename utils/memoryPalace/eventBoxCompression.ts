@@ -51,7 +51,7 @@ const VALID_ROOMS: MemoryRoom[] = [
 // Automatic compression and manual regeneration must never publish over each other.
 const compressingBoxes = new Set<string>();
 async function withEventBoxCompressionLock<T>(boxId: string, work: () => Promise<T>): Promise<T> {
-    const busy = () => new Error('这个事件盒正在整合，请等待本次完成后再试');
+    const busy = () => new Error('该事件盒正在整合，请在本次完成后重试');
     if (compressingBoxes.has(boxId)) throw busy();
     compressingBoxes.add(boxId);
     try {
@@ -536,7 +536,7 @@ async function regenerateEventBoxSummaryUnlocked(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<RegenerateEventBoxSummaryResult> {
     const box = await EventBoxDB.getById(boxId);
-    if (!box) throw new Error('这个事件盒已经不存在了');
+    if (!box) throw new Error('该事件盒已不存在');
 
     const sourceIds = [...new Set([
         ...box.archivedMemoryIds,
@@ -574,7 +574,7 @@ async function regenerateEventBoxSummaryUnlocked(
         }
     }
     if (!result) {
-        throw new Error('副 API 两次都没有返回干净的整合回忆，原内容已保留');
+        throw new Error('副 API 两次均未返回有效的整合回忆，原内容已保留');
     }
 
     const now = Date.now();
@@ -634,7 +634,7 @@ async function regenerateEventBoxSummaryUnlocked(
         } },
     );
     if (vectorized.stored !== 1 || !committed) {
-        throw new Error('整合回忆已生成，但语义向量没有成功写入，原内容已保留');
+        throw new Error('整合回忆已生成，但语义向量写入失败，原内容已保留');
     }
 
     const freshBox = committed.box;

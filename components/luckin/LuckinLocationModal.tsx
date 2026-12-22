@@ -39,7 +39,7 @@ const LuckinLocationModal: React.FC<{
             const r = await getCurrentPositionSmart(); // 原生走 Capacitor 插件(弹权限), 浏览器走 navigator
             setGeo({ lng: r.longitude, lat: r.latitude, acc: r.accuracy });
         } catch (e: any) {
-            setErr(e?.message || '定位失败, 直接选城市也行');
+            setErr(e?.message || '定位失败, 可直接选择城市');
         } finally {
             setLocating(false);
         }
@@ -47,7 +47,7 @@ const LuckinLocationModal: React.FC<{
 
     const submitManual = () => {
         const a = parseFloat(lng), b = parseFloat(lat);
-        if (!isFinite(a) || !isFinite(b)) { setErr('经纬度格式不对'); return; }
+        if (!isFinite(a) || !isFinite(b)) { setErr('经纬度格式有误'); return; }
         onPick(a, b, '自定义坐标');
     };
 
@@ -58,8 +58,8 @@ const LuckinLocationModal: React.FC<{
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🦌</span>
                         <div>
-                            <div className="text-[13px] font-bold text-white">瑞一杯 · 你在哪儿？</div>
-                            <div className="text-[9px] text-white/70">瑞幸按位置查门店, 选个城市让 ta 帮你点</div>
+                            <div className="text-[13px] font-bold text-white">瑞一杯 · 选择位置</div>
+                            <div className="text-[9px] text-white/70">瑞幸按位置查询门店, 选择城市后由 ta 为你点单</div>
                         </div>
                     </div>
                     <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white active:scale-90">✕</button>
@@ -68,8 +68,8 @@ const LuckinLocationModal: React.FC<{
                 <div className="flex-1 overflow-y-auto p-3 space-y-3">
                     <button onClick={useGeo} disabled={locating}
                         className="w-full p-3 rounded-xl bg-white border border-[#E6DFCF] text-[13px] font-bold text-[#0B1F3A] active:scale-[0.98] disabled:opacity-60">
-                        {locating ? '定位中…' : '📡 用我的定位'}
-                        <span className="block text-[10px] font-normal text-slate-400 mt-0.5">开了手机精确定位走 GPS, 梯子不影响; 关了会退回 IP 定位, 可能被梯子带偏</span>
+                        {locating ? '定位中…' : '📡 使用我的定位'}
+                        <span className="block text-[10px] font-normal text-slate-400 mt-0.5">开启手机精确定位时使用 GPS, 不受网络代理影响; 关闭时使用 IP 定位, 可能因网络代理出现偏差</span>
                     </button>
 
                     {err && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2">{err}</div>}
@@ -83,17 +83,17 @@ const LuckinLocationModal: React.FC<{
                                     {poor ? '⚠️ 定位精度较低' : '✅ 定位成功'} · 精度 ±{geo.acc >= 1000 ? `${accKm.toFixed(1)}km` : `${Math.round(geo.acc)}m`}
                                 </div>
                                 <div className="text-[10px] text-slate-500 font-mono mt-0.5">{geo.lat.toFixed(5)}, {geo.lng.toFixed(5)}</div>
-                                {poor && <div className="text-[10px] text-amber-700 mt-1 leading-snug">这多半是 IP 定位 (可能被梯子带偏)。要么开手机精确定位重试, 要么直接选下面城市。</div>}
+                                {poor && <div className="text-[10px] text-amber-700 mt-1 leading-snug">当前可能为 IP 定位 (可能因网络代理出现偏差)。请开启手机精确定位后重试, 或在下方选择城市。</div>}
                                 <button onClick={() => onPick(geo.lng, geo.lat, poor ? '我的定位(粗略)' : '我的定位')}
                                     className="mt-1.5 w-full py-1.5 bg-[#0B1F3A] text-white text-[12px] font-bold rounded-lg active:scale-95">
-                                    就用这个定位
+                                    使用此定位
                                 </button>
                             </div>
                         );
                     })()}
 
                     <div>
-                        <div className="text-[11px] font-bold text-[#0B1F3A]/60 mb-1.5">选城市</div>
+                        <div className="text-[11px] font-bold text-[#0B1F3A]/60 mb-1.5">选择城市</div>
                         <div className="grid grid-cols-2 gap-2">
                             {CITIES.map((c) => (
                                 <button key={c.name} onClick={() => onPick(c.lng, c.lat, c.name)}

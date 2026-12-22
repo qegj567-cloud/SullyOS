@@ -124,7 +124,7 @@ export function drawArtwork({template,category,apply}){
   function close(){
     if(busy)return;
     if(dirty&&pad.childElementCount&&back.dataset.rev!==String(rev)){
-      back.dataset.rev=String(rev);message.textContent='再点一次返回将放弃画稿';return;
+      back.dataset.rev=String(rev);message.textContent='再次点击返回将放弃画稿';return;
     }
     dialog.close();
   }

@@ -28,7 +28,7 @@ export async function replaceStoryTheaterReply(original: Message, content: strin
             request.onsuccess = () => {
                 const current = request.result as Message | undefined;
                 if (!current || current.content !== original.content) {
-                    failure = new Error('这条回复已被修改或删除，请刷新后重试');
+                    failure = new Error('该回复已被修改或删除，请刷新后重试');
                     transaction.abort();
                     return;
                 }

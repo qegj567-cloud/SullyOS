@@ -193,7 +193,7 @@ it('授权返回仍需手动开启，通知栏收回后刷新显示，桥只收�
     const focus=()=>act(async()=>{window.dispatchEvent(new Event('focus'));});
     try {
         await act(async()=>root.render(createElement(AndroidPetControl,{char,members:[char],size:94,loading:false})));
-        expect(host.textContent).toContain('去授权');
+        expect(host.textContent).toContain('前往授权');
         await click();
         expect(plugin.requestPermission).toHaveBeenCalledOnce();
         await focus();
@@ -230,7 +230,7 @@ it('放出前说明目录授权，放出后可以跳过，取消和失败不算�
     try {
         status.granted=false;
         await act(async()=>root.render(createElement(AndroidPetControl,{char,members:[char],size:94,loading:false})));
-        expect(host.textContent).toContain('去授权');
+        expect(host.textContent).toContain('前往授权');
         expect(host.textContent).toContain('截图后问我');
         expect(host.textContent).toContain('Screenshots');
         expect(button(choose)).toBeUndefined();
@@ -424,7 +424,7 @@ it('自己的桌宠只显示截图提醒适用范围，不弹目录引导',async
     try {
         await act(async()=>root.render(createElement(AndroidPetControl,{char:self,members:[self],size:94,loading:false})));
         await act(async()=>{host.querySelector('button')!.click();});
-        expect(host.textContent).toContain('自己的桌宠不能看图');
+        expect(host.textContent).toContain('自己的桌宠无法识图');
         expect(host.textContent).not.toContain('选择截图文件夹');
         expect(host.textContent).not.toContain('暂时跳过');
         expect(plugin.screenshots).not.toHaveBeenCalled();

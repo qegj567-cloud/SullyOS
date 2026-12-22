@@ -126,7 +126,7 @@ export async function assertBackupStillReadable(zip: ZipFileReader): Promise<voi
         else await zip.verify?.();
     } catch (error) {
         if (!(error instanceof BackupCorruptError)) throw error;
-        throw new DOMException('备份文件已经读不出来了（可能被系统收回或移走），恢复已中止，请重新选择备份文件再导入。', 'NotReadableError');
+        throw new DOMException('备份文件已无法读取（可能被系统收回或移走），恢复已中止，请重新选择备份文件再导入。', 'NotReadableError');
     }
 }
 
@@ -289,7 +289,7 @@ export async function writeV2Backup(
 
     const shardArrayField = async (field: string, arr: any[]) => {
         if (Object.prototype.hasOwnProperty.call(manifestStores, field)) {
-            throw new Error(`备份字段 ${field} 同时走了增量写入和普通写入，已中止以免生成重复分片。`);
+            throw new Error(`备份字段 ${field} 同时使用了增量写入和普通写入，已中止以免生成重复分片。`);
         }
         const writer = createV2ArrayFieldWriter(zip, field, { limits, onYield, onSerialized: options.onSerialized });
         await writer.append(arr);
@@ -418,13 +418,13 @@ async function openV2Backup(
     }
     if (!SUPPORTED_IMPORT_FORMAT_VERSIONS.includes(manifest.formatVersion)) {
         throw new Error(
-            `不支持的备份格式版本：${manifest.formatVersion}（本版本只能导入 formatVersion ` +
+            `不支持的备份格式版本：${manifest.formatVersion}（本版本仅能导入 formatVersion ` +
             `${SUPPORTED_IMPORT_FORMAT_VERSIONS.join(' / ')} 的备份），已中止导入（数据未改动）。`,
         );
     }
 
     const metaFile = zip.file('metadata.json');
-    if (!metaFile) throw new Error('损坏的备份包：有 manifest 但缺 metadata.json，已中止导入（数据未改动）。');
+    if (!metaFile) throw new Error('损坏的备份包：有 manifest 但缺少 metadata.json，已中止导入（数据未改动）。');
     let data: Record<string, any>;
     // 读取放在 try 外面：读文件失败、内存不足原样抛出，不改写成「备份损坏」。下面几处同理。
     const metaText = await metaFile.async('string');
@@ -453,7 +453,7 @@ async function openV2Backup(
             const name = shardFileName(field, p);
             const entry = zip.file(name);
             if (!entry) {
-                throw new Error(`损坏的备份包：manifest 声明了 ${name} 但 zip 里没有，已中止导入（数据未改动）。`);
+                throw new Error(`损坏的备份包：manifest 声明了 ${name}，但 zip 中缺少该文件，已中止导入（数据未改动）。`);
             }
             weight += entry.uncompressedSize ?? 0;
         }
@@ -488,7 +488,7 @@ async function openV2Backup(
         }
         if (total !== count) {
             throw new Error(
-                `损坏的备份包：${field} 实际拼出 ${total} 条、manifest 声明 ${count} 条，对不上，${aborted}`,
+                `损坏的备份包：${field} 实际拼出 ${total} 条、manifest 声明 ${count} 条，两者不一致，${aborted}`,
             );
         }
     }
@@ -509,7 +509,7 @@ async function openV2Backup(
         const idxFile = zip.file(VECTOR_INDEX_FILE);
         const binFile = zip.file(VECTOR_BIN_FILE);
         if (!idxFile || !binFile) {
-            throw new Error(`损坏的备份包：manifest 声明了向量但缺 index/bin 文件，${aborted}`);
+            throw new Error(`损坏的备份包：manifest 声明了向量，但缺少 index/bin 文件，${aborted}`);
         }
         let index: VectorIndexEntry[];
         const indexText = await idxFile.async('string');
@@ -534,7 +534,7 @@ async function openV2Backup(
                 throw new Error(`损坏的备份包：向量 ${e.memoryId} 的偏移/长度/维度非法，${aborted}`);
             }
             if (e.byteLength !== e.dimensions * 4) {
-                throw new Error(`损坏的备份包：向量 ${e.memoryId} 的字节数与维度对不上，${aborted}`);
+                throw new Error(`损坏的备份包：向量 ${e.memoryId} 的字节数与维度不符，${aborted}`);
             }
             if (e.byteOffset + e.byteLength > bin.byteLength) {
                 throw new Error(`损坏的备份包：向量 ${e.memoryId} 的字节区间越过 bin 末尾，${aborted}`);
@@ -601,7 +601,7 @@ async function openV2Backup(
         options.onShardProgress?.('memoryVectors', fields.length, fields.length + 1);
     }
 
-    aborted = '恢复已中断，请重新导入这份备份。';
+    aborted = '恢复已中断，请重新导入此备份。';
 
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {

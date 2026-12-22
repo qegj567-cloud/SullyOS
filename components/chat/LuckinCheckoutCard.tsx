@@ -95,7 +95,7 @@ const LuckinCheckoutCard: React.FC<{
 
     const pay = async () => {
         if (paying || order) return;
-        if (!productList().length) { setPayErr('购物车空了'); return; }
+        if (!productList().length) { setPayErr('购物车为空'); return; }
         setPaying(true); setPayErr(null);
         try {
             const a: any = { deptId, productList: productList() };

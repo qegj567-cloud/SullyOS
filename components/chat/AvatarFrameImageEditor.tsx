@@ -16,7 +16,7 @@ export default function AvatarFrameImageEditor({css, disabled, onChange, onBusy,
     const generate=(image:string,width:number,height:number,style=UPLOADED_AVATAR_FRAME_STYLE)=>targetAvatarFrameCss(uploadedAvatarFrameCss(image,width,height,style),target);
     const adjustable = frame && css === generate(frame.image, frame.width, frame.height, fit);
     return <>
-        <label>头像框给谁用<select aria-label="头像框给谁用" disabled={disabled} value={target} onChange={e=>{const next=e.target.value as AvatarFrameTarget;setTarget(next);onChange(targetAvatarFrameCss(css,next));}}>{AVATAR_FRAME_TARGETS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+        <label>头像框应用对象<select aria-label="头像框应用对象" disabled={disabled} value={target} onChange={e=>{const next=e.target.value as AvatarFrameTarget;setTarget(next);onChange(targetAvatarFrameCss(css,next));}}>{AVATAR_FRAME_TARGETS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <label>选择透明头像框图片<input type="file" accept="image/*" disabled={disabled} onChange={async event => {
             const file = event.target.files?.[0]; event.target.value = '';
             if (!file) return;

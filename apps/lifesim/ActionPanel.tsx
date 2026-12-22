@@ -177,7 +177,7 @@ const ActionPanel: React.FC<{
                                 ))}
                             </div>
 
-                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>性格（至少选1个）</p>
+                            <p style={{ fontSize: 10, fontWeight: 700, color: '#666' }}>性格（至少选择1个）</p>
                             <div className="flex flex-wrap gap-1">
                                 {NPC_PERSONALITY_OPTIONS.map(p => {
                                     const sel = personalities.includes(p);
@@ -216,7 +216,7 @@ const ActionPanel: React.FC<{
 
                             {showMissing && missingFields.length > 0 && (
                                 <p role="alert" style={{ fontSize: 10, color: '#c0504d', fontWeight: 700 }}>
-                                    还没填完：{missingFields.join('、')}
+                                    请补全：{missingFields.join('、')}
                                 </p>
                             )}
                             <button onClick={handleAdd}

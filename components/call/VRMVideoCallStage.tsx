@@ -412,7 +412,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       setModelError('');
       return;
     }
-    const missing = /文件已丢失|找不到 model3\.json|模型包内找不到/i.test(message);
+    const missing = /文件已丢失|未找到 model3\.json/i.test(message);
     setModelMissing(missing);
     // The first failure is commonly a stale Pixi texture left by the settings
     // preview. Recreate the renderer once with an isolated texture identity
@@ -578,10 +578,10 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
         <div className={`absolute inset-0 flex flex-col items-center px-8 text-center ${rolePlacement ? 'pointer-events-none justify-end pb-14 [&_button]:pointer-events-auto' : 'justify-center'}`}>
           {!rolePlacement && fallbackPortrait}
           {(modelMissing || modelError || onChooseModel) && <div className={`${companionMode ? 'mt-5' : 'mt-3'} text-sm font-medium text-white/85`}>
-            {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '给 ta 换上陪伴形象' : '给这个角色装上视频模型'}
+            {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '为 ta 设置陪伴形象' : '为该角色导入视频模型'}
           </div>}
           {onChooseModel && <p className="mt-1.5 max-w-[17rem] text-xs leading-relaxed text-white/45">
-            {modelError && !modelMissing ? '模型仍保存在本地，可以直接重新加载，不必重复导入。' : companionMode && !modelMissing ? '图片或 GIF 可以在「外观」中设置，也能沿用见面立绘。想使用动态模型，可以在这里导入。' : '支持 VRM 0.x / 1.0，以及 Cubism model3.json 文件夹或 ZIP。'}
+            {modelError && !modelMissing ? '模型仍保存在本地，可以直接重新加载，不必重复导入。' : companionMode && !modelMissing ? '图片或 GIF 可在「外观」中设置，也可沿用见面立绘。动态模型可在此处导入。' : '支持 VRM 0.x / 1.0，以及 Cubism model3.json 文件夹或 ZIP。'}
           </p>}
           {model?.format === 'live2d' && modelError && !modelMissing ? (
             <div className={`${companionMode ? 'mt-4' : 'mt-2.5'} flex items-center gap-2`}>
@@ -598,7 +598,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
               <button onClick={onChooseLive2DFolder} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[11px] font-medium text-white transition active:scale-95">
                 <FolderOpen size={15} weight="bold" /> L2D 整个文件夹
               </button>
-              <p className="col-span-full text-[9px] leading-relaxed text-white/35">文件夹导入要选择包含 model3.json 的整个文件夹，不要只点 model3.json。</p>
+              <p className="col-span-full text-[9px] leading-relaxed text-white/35">导入文件夹时，请选择包含 model3.json 的整个文件夹，请勿仅选择 model3.json。</p>
             </div>
           ) : onChooseModel && (
             <button onClick={onChooseModel} className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-medium text-white transition active:scale-95">
@@ -633,7 +633,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
           <div className="max-w-[19rem] px-5 text-center text-white/70">
             <span className="mx-auto mb-3 block h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-white/80" />
             <div className="text-xs leading-relaxed">{modelLoadingStage}</div>
-            <div className="mt-2 text-[9px] leading-relaxed text-white/35">大模型第一次读取会比较慢。看到这个提示时请继续等待，不要重复点击导入或退出通话。</div>
+            <div className="mt-2 text-[9px] leading-relaxed text-white/35">较大的模型首次读取需要较长时间，请耐心等待，请勿重复点击导入或退出通话。</div>
           </div>
         </div>
       )}
@@ -646,7 +646,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       {!companionMode && hasRenderableModel && !modelLoading && calibratingFace && (
         <div className="absolute inset-x-3 top-12 z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
           <div className="text-[10px] leading-relaxed text-amber-100/90">
-            {rolePlacement ? '用双指移动或缩放，把' : '拖动或缩放，把'}<b>脸</b>摆到画面中心，再保存锚点。
+            {rolePlacement ? '双指移动或缩放，将' : '拖动或缩放，将'}<b>脸</b>置于画面中心，再保存锚点。
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             <button onClick={() => endFaceCalibration(true)} className="rounded-full bg-amber-300/25 border border-amber-200/40 px-3 py-1 text-[10px] font-medium text-amber-50 active:scale-95">

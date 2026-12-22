@@ -197,7 +197,7 @@ const Gallery: React.FC = () => {
         setConfirmDialog({
             isOpen: true,
             title: '删除照片',
-            message: '确定要删除这张照片吗？',
+            message: '确定要删除此照片吗？',
             variant: 'danger',
             confirmText: '删除',
             onConfirm: async () => {
@@ -239,7 +239,7 @@ Style: Casual, conversational, strictly NO AI-assistant tone. React as if you re
 CRITICAL: Stay in character. If there's conversation context, your comment should naturally fit that context. Don't say anything that would be bizarre given what you two were just talking about.`;
 
             const photoUrl = await resolveRefToDataUrl(selectedImage.url);
-            if (!photoUrl) throw new Error('找不到这张照片的原图。');
+            if (!photoUrl) throw new Error('未找到此照片的原图。');
             const payload = {
                 model: apiConfig.model,
                 messages: [
@@ -298,7 +298,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 .filter((part): part is string => typeof part === 'string')
                 .map(part => splitInlineThinking(part).content.trim())
                 .find(Boolean);
-            if (!reviewText) throw new Error('模型没有返回点评正文，可以更换模型后重新生成。');
+            if (!reviewText) throw new Error('模型未返回点评正文，请更换模型后重新生成。');
 
             await DB.updateGalleryImageReview(selectedImage.id, reviewText);
 
@@ -347,7 +347,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             {images.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-300 gap-3 py-20">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-14 h-14 opacity-40"><path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                    <span className="text-sm">还没有照片</span>
+                    <span className="text-sm">暂无照片</span>
                 </div>
             ) : (
                 <div className="grid grid-cols-3 gap-1">

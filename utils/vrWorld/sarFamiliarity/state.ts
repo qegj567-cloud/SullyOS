@@ -156,7 +156,7 @@ export const advanceFamiliarity = async (npc: FamiliarityNpc, expected: Pick<Fam
             // An interrupted attempt grants nothing. Existing receipts also protect old saves.
             for(const nodeId of cursor.visitedNodes){
                 const appliedKey=`${scene.id}:${nodeId}`,visited=scene.nodes[nodeId];
-                if(!visited)throw new Error('这段对话的结算记录无法读取');
+                if(!visited)throw new Error('该对话的结算记录无法读取');
                 if(!state.applied.includes(appliedKey)){
                     for(const [i,reward] of (visited.rewards||[]).entries())next=grant(next,npc,{...cursor,nodeId},reward,`sar_story:${appliedKey}:${i}`,now);
                     state.applied.push(appliedKey);

@@ -536,8 +536,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const removeWidget = async (id: string) => {
       if (themeRef.current.launcherWidgetInstances?.[id]?.config?.image) {
           const confirmed = await requestConfirm({
-              title: '移除这个组件？',
-              message: '组件里放的图片会一起移除。',
+              title: '移除此组件？',
+              message: '组件中的图片将一并移除。',
               confirmText: '移除',
           });
           if (!confirmed) return;
@@ -554,7 +554,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       const next = resizeLayoutItem(currentEditLayout(), id, size, orientation);
       if (!next) {
           layoutEditTally.current.resizeBlocked = true;
-          addToast('这一页放不下这个尺寸', 'info');
+          addToast('当前页面空间不足，无法使用此尺寸', 'info');
           return;
       }
       // 工作布局只在整理期间有；整理之外从设置面板换尺寸直接落盘

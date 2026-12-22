@@ -21,6 +21,6 @@ export const remainingSARBuyback = (budgets: Record<string, SARBuybackBudget> | 
 export const creditSARWallet = (balance: number, amount: number) => {
     if (!Number.isSafeInteger(balance) || balance < 0 || !Number.isSafeInteger(amount) || amount < 0) throw new Error('钱包金额异常，请先备份');
     if (amount === 0) return balance;
-    if (balance + amount > SAR_WALLET_LIMIT) throw new Error(`钱包最多可存 ${SAR_WALLET_LIMIT.toLocaleString()} 鳞币，请先花一些再收款`);
+    if (balance + amount > SAR_WALLET_LIMIT) throw new Error(`钱包最多可存 ${SAR_WALLET_LIMIT.toLocaleString()} 鳞币，请先使用部分余额后再收款`);
     return balance + amount;
 };

@@ -265,7 +265,7 @@ export const toHttps = (url: string): string => {
 };
 
 /* ───────────── API ───────────── */
-export const NETEASE_UNAVAILABLE_MESSAGE = '这个版本没有网易云音源';
+export const NETEASE_UNAVAILABLE_MESSAGE = '此版本不提供网易云音源';
 
 // iOS 安装包不带网易云音源（非官方接口播放有版权的音乐，见 docs/ios-package.md）。
 // 网易云请求都从 musicApi 出去，在这里一并拦下，缓存里的旧结果也不拿出来用。

@@ -82,7 +82,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
         const target = customs.find(c => c.id === id);
         const label = (target?.label || '').trim();
         const ok = await requestConfirm({
-            title: label ? `删除自定义维度「${label}」？` : '删除这个自定义维度？',
+            title: label ? `删除自定义维度「${label}」？` : '删除此自定义维度？',
             message: '删除后该维度的显示标签与生成提示将一并清除。',
             confirmText: '确认删除',
             variant: 'danger',
@@ -128,7 +128,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
 
             {open && (
                 !enabled ? (
-                    <p className="px-4 pb-4 -mt-1 text-[11px] text-slate-400">先打开右上角开关，即可选择面板样式、自定义每格生成什么、追加观察维度。</p>
+                    <p className="px-4 pb-4 -mt-1 text-[11px] text-slate-400">打开右上角开关后，可选择面板样式、自定义各项生成内容并添加观察维度。</p>
                 ) : (
                 <div className="px-4 pb-4 space-y-4">
                     {/* ── 样式选择 ── */}
@@ -165,8 +165,8 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
 
                     {/* ── 每个维度的提示词与标签自定义 ── */}
                     <div>
-                        <h4 className="text-[11px] font-bold text-slate-500 mb-1">每个部分生成什么（自定义提示词）</h4>
-                        <p className="text-[10px] text-slate-400 mb-2.5 leading-snug">「显示标签」只改面板上的字样；「生成提示」决定这一格让 AI 写什么。留空即用默认。关掉的维度不会生成、面板上也不显示。</p>
+                        <h4 className="text-[11px] font-bold text-slate-500 mb-1">各部分生成内容（自定义提示词）</h4>
+                        <p className="text-[10px] text-slate-400 mb-2.5 leading-snug">「显示标签」仅修改面板上的文字；「生成提示」决定该项由 AI 生成的内容。留空则使用默认值。关闭的维度不会生成，也不会在面板上显示。</p>
                         <div className="space-y-2.5">
                             {OBSERVE_DIMENSIONS.map(dim => {
                                 const on = fields[dim.key]?.enabled !== false;
@@ -212,9 +212,9 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                                 className="text-[10px] font-bold text-primary px-2.5 py-1 rounded-full bg-primary/5 hover:bg-primary/10 disabled:opacity-40 active:scale-95 transition-all"
                             >+ 添加（{customs.length}/{MAX_CUSTOM}）</button>
                         </div>
-                        <p className="text-[10px] text-slate-400 mb-2.5 leading-snug">在四个默认维度之外，自己开观察项（如「穿着」「天气」「和你的距离」）。标签同时用于 AI 输出与面板显示。</p>
+                        <p className="text-[10px] text-slate-400 mb-2.5 leading-snug">在四个默认维度之外，可添加自定义观察项（如「穿着」「天气」「和你的距离」）。标签同时用于 AI 输出与面板显示。</p>
                         {customs.length === 0 ? (
-                            <div className="text-[11px] text-slate-300 text-center py-3 border border-dashed border-slate-200 rounded-xl">还没有自定义维度，点「+ 添加」开一格</div>
+                            <div className="text-[11px] text-slate-300 text-center py-3 border border-dashed border-slate-200 rounded-xl">暂无自定义维度，点击「+ 添加」新建</div>
                         ) : (
                             <div className="space-y-2.5">
                                 {customs.map(c => {
@@ -239,7 +239,7 @@ const ObserveSettings: React.FC<ObserveSettingsProps> = ({ char }) => {
                                                     value={customDraft[c.id]?.hint || ''}
                                                     onChange={e => setCustomDraft(d => ({ ...d, [c.id]: { ...d[c.id], hint: e.target.value } }))}
                                                     onBlur={() => commitCustom(c.id, 'hint')}
-                                                    placeholder="生成提示：这一格让 AI 写什么（留空给个通用默认）"
+                                                    placeholder="生成提示：该项由 AI 生成的内容（留空则使用通用默认值）"
                                                     rows={2}
                                                     className="w-full text-[12px] px-2.5 py-1.5 rounded-lg border border-slate-200 focus:border-primary focus:outline-none bg-white text-slate-800 placeholder:text-slate-400 leading-relaxed resize-none"
                                                 />

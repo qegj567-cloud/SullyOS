@@ -162,7 +162,7 @@ describe('代理自造的响应必须带 CORS 头', () => {
       const response = await handleRequest(new Request('https://proxy.deno.net/capabilities'));
       expect(response.status).toBe(502);
       expect(response.headers.get('access-control-allow-origin')).toBe('*');
-      expect((await response.json() as { error: string }).error).toContain('连不上');
+      expect((await response.json() as { error: string }).error).toContain('无法连接');
     } finally {
       vi.unstubAllGlobals();
       vi.stubGlobal('Deno', { env: { get: (): undefined => undefined }, serve: (): void => undefined });

@@ -408,14 +408,14 @@ const PhoneModal: React.FC<{
                                                                             {onEditContent && (
                                                                                 <button onClick={async () => {
                                                                                     const ok = await requestConfirm({
-                                                                                        title: `删除 ${c.from} 的这条评论？`,
+                                                                                        title: `删除 ${c.from} 的评论？`,
                                                                                         message: '删除后无法恢复。',
                                                                                         confirmText: '确认删除',
                                                                                         variant: 'danger',
                                                                                     });
                                                                                     if (ok) await onEditContent({ type: 'comment', key: f.key, idx: ci }, null);
                                                                                 }}
-                                                                                    className="shrink-0 mt-px text-slate-300 active:text-rose-500 active:scale-90 transition" title="删除这条评论">
+                                                                                    className="shrink-0 mt-px text-slate-300 active:text-rose-500 active:scale-90 transition" title="删除此评论">
                                                                                     <X size={11} weight="bold" />
                                                                                 </button>
                                                                             )}
@@ -461,7 +461,7 @@ const PhoneModal: React.FC<{
                                                         </button>
                                                     )}
                                                     <ThreadBubbles thread={shownThread} selfId={ownerId} members={members} npcs={world.npcs}
-                                                        onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: activeDm.id, msgId: m.id }, text: m.text, title: '编辑这条私信', canDelete: true }) : undefined} />
+                                                        onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: activeDm.id, msgId: m.id }, text: m.text, title: '编辑私信', canDelete: true }) : undefined} />
                                                 </div>
                                             );
                                         })()
@@ -509,7 +509,7 @@ const PhoneModal: React.FC<{
                                                     </button>
                                                 )}
                                                 <ThreadBubbles thread={shownGroup} selfId={ownerId} members={members} npcs={world.npcs} showNames
-                                                    onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: group.id, msgId: m.id }, text: m.text, title: '编辑这条群消息', canDelete: true }) : undefined} />
+                                                    onPick={onEditContent ? m => setEditing({ target: { type: 'msg', threadId: group.id, msgId: m.id }, text: m.text, title: '编辑群消息', canDelete: true }) : undefined} />
                                             </div>
                                         );
                                     })()
@@ -612,7 +612,7 @@ const WorldEditor: React.FC<{
     const [rolling, setRolling] = useState(false);
     const rollNpcs = async () => {
         const api = w.api?.baseUrl ? w.api : apiConfig;
-        if (!api?.baseUrl) { addToast('还没有可用的 API（先在设置里配一个，或给这个世界选个预设）', 'error'); return; }
+        if (!api?.baseUrl) { addToast('暂无可用的 API，请先在「设置」中配置，或为此世界选择预设', 'error'); return; }
         setRolling(true);
         trackEvent('用 AI roll 出 NPC');
         try {
@@ -650,12 +650,12 @@ const WorldEditor: React.FC<{
         if (!txt) return;
         const next = [txt, ...savedStyles.filter(s => s !== txt)].slice(0, 12);
         setSavedStyles(next); persistSavedStyles(next);
-        addToast('文风已收藏，下次创建世界能直接选', 'success');
+        addToast('文风已收藏，下次创建世界时可直接选用', 'success');
     };
     const removeSavedStyle = async (txt: string) => {
         const preview = txt.length > 24 ? `${txt.slice(0, 24)}…` : txt;
         const ok = await requestConfirm({
-            title: '删除这条收藏文风？',
+            title: '删除此收藏文风？',
             message: `「${preview}」将从常用文风中移除（不影响当前编辑区已填的文字）。`,
             confirmText: '确认删除',
             variant: 'danger',
@@ -769,7 +769,7 @@ const WorldEditor: React.FC<{
                                 onChange={e => upd({ simStartDate: { year: w.simStartDate?.year ?? new Date().getFullYear(), month: w.simStartDate?.month ?? 1, day: Math.min(31, Math.max(1, parseInt(e.target.value, 10) || 1)) } })} />
                             <span className="text-[12px] text-violet-600">日</span>
                         </div>
-                        <div className="text-[9.5px] text-violet-500 leading-snug">每 {SIM_CHAPTER_DAYS} 天（{SIM_CHAPTER_CLOCKS} 次观测/tick）自动结一卷：生成小说体总结 + 每个角色单方面视角，归档原文。不写入聊天与记忆。</div>
+                        <div className="text-[9.5px] text-violet-500 leading-snug">每 {SIM_CHAPTER_DAYS} 天（{SIM_CHAPTER_CLOCKS} 次观测）自动结一卷：生成小说体总结 + 每个角色单方面视角，归档原文。不写入聊天与记忆。</div>
                     </div>
                 )}
                 {(w.timeMode || 'real') === 'real' && (
@@ -789,8 +789,8 @@ const WorldEditor: React.FC<{
                             {COMMON_TIMEZONES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
                         </select>
                         <div className="text-[9.5px] text-sky-600 leading-snug">
-                            一个世界只有一把钟：设了之后，早/中/晚/凌晨的段判定、离线运转的触发时刻、以及注入给<b>每个成员</b>的「当前时间」都按这个时区走。
-                            它会<b>覆盖</b>成员在「神经链接」里各自设的自定义时区——同一个世界里的人不可能各活一个时区，不覆盖的话世界钟和角色的时间会互相打架。
+                            每个世界使用统一时间：设置后，早/中/晚/凌晨的时段判定、离线运转的触发时刻，以及<b>每个成员</b>的「当前时间」均以此时区为准。
+                            此设置会<b>覆盖</b>成员在「神经链接」中的自定义时区，以避免世界时间与角色时间冲突。
                         </div>
                     </div>
                 )}
@@ -831,10 +831,10 @@ const WorldEditor: React.FC<{
                             onChange={e => upd({ narrativeStyleCustom: e.target.value })}
                             placeholder="描述你想要的文风：比如「古早港风言情，对白多，画面感强，带一点宿命感」" />
                         <div className="flex items-center justify-between">
-                            <span className="text-[10px] text-stone-400">收藏后下次创建世界能直接选用</span>
+                            <span className="text-[10px] text-stone-400">收藏后，下次创建世界时可直接选用</span>
                             <button onClick={saveCurrentStyle} disabled={!(w.narrativeStyleCustom || '').trim()}
                                 className="text-[11px] px-2.5 py-1 rounded-lg bg-stone-900 text-white font-bold flex items-center gap-1 disabled:opacity-40 active:scale-95 transition-transform">
-                                <Heart size={11} weight="fill" />收藏这个文风</button>
+                                <Heart size={11} weight="fill" />收藏此文风</button>
                         </div>
                         {savedStyles.length > 0 && (
                             <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -879,9 +879,9 @@ const WorldEditor: React.FC<{
                         </button>
                     ))}
                 </div>
-                {characters.length === 0 && <div className="text-[11px] text-stone-400">还没有角色，先去「神经链接」创建</div>}
+                {characters.length === 0 && <div className="text-[11px] text-stone-400">暂无角色，请先前往「神经链接」创建</div>}
                 {characters.length > 0 && filterCharactersByGroup(characters, characterGroups, memberGroupId).length === 0 &&
-                    <div className="text-[11px] text-stone-400">该分组下没有角色</div>}
+                    <div className="text-[11px] text-stone-400">该分组下暂无角色</div>}
             </div>
 
             <div className={sectionCls}>
@@ -967,8 +967,8 @@ const WorldEditor: React.FC<{
                 <div className={sectionCls}>
                     <div className={labelCls}>记忆与聊天</div>
                     <div className="flex items-center justify-between gap-3">
-                        <span className="text-[12px] text-stone-700">把这个世界发生的事同步进和角色的聊天、记忆里</span>
-                        <Switch size="sm" checked={w.injectToChat !== false} onChange={next => upd({ injectToChat: next })} aria-label="同步进聊天和记忆" />
+                        <span className="text-[12px] text-stone-700">将此世界发生的事同步至与角色的聊天和记忆</span>
+                        <Switch size="sm" checked={w.injectToChat !== false} onChange={next => upd({ injectToChat: next })} aria-label="同步至聊天和记忆" />
                     </div>
                     <div className="text-[10px] text-stone-400 leading-snug">世界靠你主动「观测」推进一段（早/午/晚/凌晨四段时光流逝），需要的时候来点一下就行。</div>
                 </div>
@@ -976,13 +976,13 @@ const WorldEditor: React.FC<{
 
             {onDelete && (
                 <button onClick={onDelete} className="w-full py-2.5 rounded-2xl border border-red-200 bg-white/70 text-red-500 text-[12px] font-bold flex items-center justify-center gap-1.5">
-                    <Trash size={14} weight="bold" />删除这个世界（连同演绎历史）
+                    <Trash size={14} weight="bold" />删除此世界（包括演绎历史）
                 </button>
             )}
 
             {/* 用量提示：一次观测 ≈ 角色数 + 1 次 API（NPC 引擎 1 次 + 每个角色各 1 次） */}
             <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-800">
-                ⚠️ 每次「观测」大约会调用 <b>{Math.max(1, w.memberIds.length)}+1</b> 次 API（{w.memberIds.length} 个角色各 1 次 + NPC 世界引擎 1 次{w.timeMode === 'sim' ? '，每 20 天结卷再多 1 次' : ''}）。角色越多越费，请留意用量；建议在右上角 <b>齿轮</b> 给家园单独配一份<b>更轻量/便宜的 API</b>。
+                ⚠️ 每次「观测」约调用 <b>{Math.max(1, w.memberIds.length)}+1</b> 次 API（{w.memberIds.length} 个角色各 1 次 + NPC 世界引擎 1 次{w.timeMode === 'sim' ? '，每 20 天结卷时另加 1 次' : ''}）。角色越多，用量越高，请留意；建议在右上角 <b>齿轮</b> 中为家园单独配置<b>更轻量、低价的 API</b>。
             </div>
 
             {/* 渐变底色铺满整宽、跟编辑页的淡紫底接上；按钮本身仍限宽居中 */}
@@ -1305,7 +1305,7 @@ const WorldView: React.FC<{
             trackEvent('补发观测到聊天');
             addToast(`已把这段观测发到和 ${beat.charName} 的聊天里`, 'success');
         } catch {
-            addToast('发送失败，稍后再试', 'error');
+            addToast('发送失败，请稍后再试', 'error');
         }
     };
 
@@ -1473,11 +1473,11 @@ const WorldView: React.FC<{
                 <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-6" onClick={() => setPendingSeed(null)}>
                     <div className="w-full max-w-[300px] rounded-2xl bg-[#f6f2fb] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
                         <div className="px-4 pt-4 pb-3">
-                            <div className="text-[14px] font-black text-stone-800 flex items-center gap-1.5"><EyeSlash size={15} weight="fill" className="text-rose-400" />删除这个伏笔？</div>
+                            <div className="text-[14px] font-black text-stone-800 flex items-center gap-1.5"><EyeSlash size={15} weight="fill" className="text-rose-400" />删除此伏笔？</div>
                             <p className="text-[11.5px] text-stone-500 leading-relaxed mt-2">
                                 <span className="font-bold text-stone-700">{pendingSeed.charName}</span>：{pendingSeed.text.slice(0, 50)}{pendingSeed.text.length > 50 ? '…' : ''}
                             </p>
-                            <p className="text-[10px] text-stone-400 mt-1.5">删了就不会再爆发了，无法恢复。</p>
+                            <p className="text-[10px] text-stone-400 mt-1.5">删除后该伏笔不会再爆发，且无法恢复。</p>
                         </div>
                         <div className="flex border-t border-stone-200">
                             <button onClick={() => setPendingSeed(null)} className="flex-1 py-2.5 text-[13px] font-bold text-stone-500 active:bg-black/5">取消</button>
@@ -1951,7 +1951,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         if (!worldsLoaded || !launchWorldId || appliedLaunch.current) return;
         appliedLaunch.current = true;
         if (worlds.some(world => world.id === launchWorldId)) { setActiveId(launchWorldId); setView('world'); }
-        else addToast('这个家园世界已不存在，请重新设置悬浮球槽位', 'error');
+        else addToast('该家园世界已不存在，请重新设置悬浮球槽位', 'error');
         onLaunchConsumed?.();
     }, [worldsLoaded, worlds, launchWorldId, addToast, onLaunchConsumed]);
     // 内嵌进「小小窝」时：开始玩（进世界/编辑）就让外层隐去三栏，回列表恢复

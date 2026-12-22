@@ -68,13 +68,13 @@ it('本地预览需逐次确认，取消不发请求，确认后只存短评',as
         const click=(text:string)=>act(async()=>Array.from(dialog()!.querySelectorAll('button')).find(el=>el.textContent===text)!.click());
         expect(dialog()?.querySelector('img')?.src).toBe(image);
         expect(dialog()?.hasAttribute('data-pet-private')).toBe(true);
-        await click('仅发送这张');
+        await click('仅发送此图片');
         await click('取消');
         expect(dialog()).toBeNull();
         expect(comment).not.toHaveBeenCalled();
         await ui.emit({screenshot:'recent'});
         act(()=>{dialog()!.querySelector('img')!.dispatchEvent(new Event('load'));});
-        await click('仅发送这张');
+        await click('仅发送此图片');
         expect(comment).toHaveBeenCalledOnce();
         expect(vi.mocked(comment).mock.calls[0][4]).toMatchObject({image,screenshot:true});
         expect(mocks.capture).not.toHaveBeenCalled();
@@ -280,7 +280,7 @@ it('最近的截图不可用时留在本机手选，不传空图或当前页',as
         await ui.emit({screenshot:'recent'});
         const dialog=document.querySelector('.pet-screenshot');
         expect(dialog?.textContent).toContain('从手机选择');
-        expect(dialog?.textContent).not.toContain('仅发送这张');
+        expect(dialog?.textContent).not.toContain('仅发送此图片');
         expect(mocks.capture).not.toHaveBeenCalled();
         expect(comment).not.toHaveBeenCalled();
     }finally{ui.close();}

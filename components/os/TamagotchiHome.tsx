@@ -990,7 +990,7 @@ const TamagotchiHome: React.FC = () => {
                     return;
                 }
             }
-            addToast('没提取到明显的主色，试试选个方案', 'info');
+            addToast('未提取到明显的主色，请选择配色方案', 'info');
         } finally {
             setExtracting(false);
         }
@@ -1171,7 +1171,7 @@ const TamagotchiHome: React.FC = () => {
                                 className="flex-1 py-2 rounded-xl text-[10.5px] font-bold active:scale-95 transition-transform flex items-center justify-center gap-1.5"
                                 style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, color: PAL.grape, fontFamily: FONT_CN }}>
                                 <svg viewBox="0 0 24 24" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-                                {boardImg ? '换一张图' : '上传横图'}
+                                {boardImg ? '更换图片' : '上传横图'}
                             </button>
                             {boardImg && (
                                 <>

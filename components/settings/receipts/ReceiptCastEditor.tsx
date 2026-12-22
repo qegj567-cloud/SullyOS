@@ -75,15 +75,15 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
     }
     return <><div className="feeding-dialog-scroll receipt-editor">
         {step === 'members' ? <>
-            <p>谁来拍这张合影？可以选 1–5 位，按点选顺序站好。</p>
+            <p>请选择 1–5 位合影成员，按点选顺序排列。</p>
             <h3>我自己</h3>{memberButton(people[0])}
             <h3>我的角色</h3>
             {characters.length > 1 && <CharacterGroupFilterBar className="receipt-group-filter" characters={characters} groups={groups} value={group} onChange={setGroup} />}
             {characters.length > 5 && <input aria-label="搜索角色名" placeholder="搜索角色名" value={query} onChange={e => setQuery(e.target.value)} />}
             {people.filter(p => visible.has(p.id)).map(memberButton)}
-            {!visible.size && <p>{characters.length ? '这里没有符合条件的角色。' : '当前用户空间还没有角色，也可以给自己拍张单人照。'}</p>}
+            {!visible.size && <p>{characters.length ? '暂无符合条件的角色。' : '当前用户空间暂无角色，可以拍摄单人照。'}</p>}
         </> : <>
-            <p>{missing.length ? missing.map(p => p.name).join('、')+' 还没有合影形象，先捏一个就能入镜。' : '成员到齐了。挑好每个人的形象，就可以合影啦。'}</p>
+            <p>{missing.length ? missing.map(p => p.name).join('、')+' 暂无合影形象，请先创建。' : '请为每位成员选择合影形象。'}</p>
             {selected.map(p => <section className="receipt-look" key={p.id}>
                 <h3>{p.name}<small>{p.isUser ? '我' : '角色'}</small></h3>
                 <div className="receipt-look-options">
@@ -95,6 +95,6 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
             </section>)}
         </>}
     </div><footer>{step === 'members'
-        ? <button className="feeding-primary" disabled={!selected.length} onClick={() => setStep('looks')}>选好了，挑形象 · {selected.length}/5</button>
+        ? <button className="feeding-primary" disabled={!selected.length} onClick={() => setStep('looks')}>下一步：选择形象 · {selected.length}/5</button>
         : <button className="feeding-primary" disabled={!!missing.length || !selected.length} onClick={() => onApply(selected.map(p => ({ id:p.id, name:p.name, look:chosen(p)! })))}>加入小票合影</button>}</footer></>;
 }

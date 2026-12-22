@@ -342,7 +342,7 @@ export async function suggestStickerNames(
                 { type: 'image_url', image_url: { url: image } }
             );
         } catch {
-            errors.set(row.name, '无法读取这张原图，可以手动填写名称。');
+            errors.set(row.name, '无法读取此原图，可手动填写名称。');
         }
     }
     if (signal.aborted) throw new DOMException('已停止', 'AbortError');
@@ -362,7 +362,7 @@ export async function suggestStickerNames(
     );
     const payload = extractJson(extractContent(response), { silent: true });
     const entries: unknown = Array.isArray(payload) ? payload : payload?.items;
-    if (!Array.isArray(entries)) throw new Error('主 API 没有返回带编号的名称，请重试或手动填写。');
+    if (!Array.isArray(entries)) throw new Error('主 API 未返回带编号的名称，请重试或手动填写。');
     const seen = new Set<number>();
     for (const entry of entries) {
         const id = typeof entry?.id === 'string' && /^\d+$/.test(entry.id) ? Number(entry.id) : entry?.id;
@@ -377,7 +377,7 @@ export async function suggestStickerNames(
         if (name && !/[\r\n]/.test(name) && Array.from(name).length <= 12) names.set(original, name);
     }
     for (const original of sent.values()) {
-        if (!names.has(original)) errors.set(original, '没有收到可对应的短名，可以重试或手动填写。');
+        if (!names.has(original)) errors.set(original, '未收到对应的短名，可重试或手动填写。');
     }
     return { names, errors };
 }

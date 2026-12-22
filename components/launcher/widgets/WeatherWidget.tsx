@@ -49,7 +49,7 @@ const WeatherWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
     const { data, fetchedAt, stale, now } = weather.status === 'ready'
         ? weather
         : { data: previewWeather(sampleNow), fetchedAt: sampleNow, stale: false, now: sampleNow };
-    const hint = weather.status === 'off' ? '在实时感知里打开天气' : weather.status === 'loading' ? '正在获取天气…' : weather.status === 'empty' ? '暂时取不到天气' : '';
+    const hint = weather.status === 'off' ? '请在实时感知中开启天气' : weather.status === 'loading' ? '正在获取天气…' : weather.status === 'empty' ? '暂时无法获取天气' : '';
     /** 示例数据只当样式示意：整块调淡、读屏跳过，提示放在中间压暗的胶囊里，壁纸深浅都看得清 */
     const card = (body: React.ReactNode) => hint ? (
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={openSettings} className="flex flex-col p-3.5">

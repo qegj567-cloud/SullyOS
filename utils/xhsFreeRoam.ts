@@ -327,7 +327,7 @@ const handleViewDetail = async (mcpUrl: string,
     callbacks: FreeRoamCallbacks,
     canInteract: boolean,
 ): Promise<void> => {
-    callbacks.onStatus(`${char.name}在查看帖子「${noteTitle}」的详情...`);
+    callbacks.onStatus(`${char.name}正在查看帖子「${noteTitle}」的详情...`);
 
     // Find xsecToken from context notes
     const contextNote = contextNotes.find(n =>
@@ -366,8 +366,8 @@ const handleViewDetail = async (mcpUrl: string,
 
     // Let character react to detail + comments
     callbacks.onStatus(commentsUnavailable
-        ? `${char.name}看完了正文，评论区暂时读取失败`
-        : `${char.name}在看评论区...`);
+        ? `${char.name}已读完正文，评论区读取失败`
+        : `${char.name}正在浏览评论区...`);
     const reactionRaw = await callLlm(apiConfig,
         systemPrompt,
         buildDetailReactionPrompt(noteTitle, noteContent, comments, commentsUnavailable, canInteract),
@@ -408,9 +408,9 @@ const handleViewDetail = async (mcpUrl: string,
         // XHS 反爬: get-feed-detail 刚用过 xsec_token 打开笔记页，
         // 紧接着 post-comment 再次打开同一页面会被临时封锁("笔记不可访问")。
         // 等几秒让 xsec_token 冷却，避免触发反爬。
-        callbacks.onStatus(`${char.name}在思考回复...`);
+        callbacks.onStatus(`${char.name}正在思考回复...`);
         await new Promise(r => setTimeout(r, 5000));
-        callbacks.onStatus(`${char.name}在回复评论...`);
+        callbacks.onStatus(`${char.name}正在回复评论...`);
         const replyResult = await XhsMcpClient.replyComment(
             mcpUrl, noteId, xsecToken || '',
             reaction.wantToReply.reply,
@@ -437,9 +437,9 @@ const handleViewDetail = async (mcpUrl: string,
     // If character wants to leave a new comment on the note
     if (canInteract && reaction?.wantToComment?.comment) {
         // 同上: 避免 xsec_token 重复访问触发反爬
-        callbacks.onStatus(`${char.name}在想怎么评论...`);
+        callbacks.onStatus(`${char.name}正在构思评论...`);
         await new Promise(r => setTimeout(r, 5000));
-        callbacks.onStatus(`${char.name}在评论帖子...`);
+        callbacks.onStatus(`${char.name}正在评论帖子...`);
         const commentResult = await XhsMcpClient.comment(mcpUrl, noteId, reaction.wantToComment.comment, xsecToken);
 
         const commentRecord: XhsActivityRecord = {
@@ -503,7 +503,7 @@ export const XhsFreeRoamEngine = {
             const systemPrompt = (await buildFreeRoamSystemPrompt(recallChar, user, chatSummary, pastActivities));
 
             // 4. Character decides
-            callbacks.onStatus(`${char.name}在决定做什么...`);
+            callbacks.onStatus(`${char.name}正在决定活动内容...`);
             const decisionRaw = await callLlm(apiConfig, systemPrompt, buildDecisionPrompt());
             const decision = parseJson<LlmDecision>(decisionRaw);
 
@@ -598,8 +598,8 @@ export const XhsFreeRoamEngine = {
                 const keyword = decision.keyword || '';
 
                 callbacks.onStatus(isSearch
-                    ? `${char.name}在搜索: ${keyword}...`
-                    : `${char.name}在刷小红书首页...`
+                    ? `${char.name}正在搜索: ${keyword}...`
+                    : `${char.name}正在浏览小红书首页...`
                 );
 
                 const mcpResult: McpToolResult = isSearch
@@ -626,7 +626,7 @@ export const XhsFreeRoamEngine = {
                     console.log(`[FreeRoam] ${decision.action} 提取到 ${notes.length} 条笔记`);
 
                     // Let character react to what they saw (normalized notes have proper title/author)
-                    callbacks.onStatus(`${char.name}在看搜索结果...`);
+                    callbacks.onStatus(`${char.name}正在浏览搜索结果...`);
                     const reactionRaw = await callLlm(apiConfig, systemPrompt, buildReactionPrompt(notes));
                     const reaction = parseJson<LlmReaction>(reactionRaw);
 
@@ -646,7 +646,7 @@ export const XhsFreeRoamEngine = {
                         },
                         thinking: reaction?.thinking || decision.thinking,
                         result: 'success',
-                        resultMessage: `看了 ${notes.length} 条笔记${reaction?.savedTopics?.length ? `，保存了 ${reaction.savedTopics.length} 个话题` : ''}`,
+                        resultMessage: `浏览了 ${notes.length} 条笔记${reaction?.savedTopics?.length ? `，保存了 ${reaction.savedTopics.length} 个话题` : ''}`,
                     };
                     session.activities.push(browseRecord);
                     callbacks.onActivity(browseRecord);
@@ -666,7 +666,7 @@ export const XhsFreeRoamEngine = {
             else if (decision.action === 'check_profile') {
                 // 角色伪主页以独立的 owned-posts 表为准；真实账号主页只刷新已归属帖子的互动数据。
                 // 同一个真实账号可以被多个角色共用，绝不能把账号下全部笔记自动认领给当前角色。
-                callbacks.onStatus(`${char.name}在查看自己的主页...`);
+                callbacks.onStatus(`${char.name}正在查看自己的主页...`);
                 const loggedInUserId = realtimeConfig.xhsMcpConfig?.loggedInUserId;
                 const userXsecToken = realtimeConfig.xhsMcpConfig?.userXsecToken;
                 const allActivities = await DB.getXhsActivities(char.id);
@@ -746,7 +746,7 @@ export const XhsFreeRoamEngine = {
 
                 // Let character react if we found notes
                 if (notes.length > 0) {
-                    callbacks.onStatus(`${char.name}在看自己的帖子...`);
+                    callbacks.onStatus(`${char.name}正在查看自己的帖子...`);
                     const reactionRaw = await callLlm(apiConfig, systemPrompt, buildProfileReactionPrompt(
                         '这是按角色独立保存的个人主页；真实小红书账号可能与其他角色共用',
                         notes

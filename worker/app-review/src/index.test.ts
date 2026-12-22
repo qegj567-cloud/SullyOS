@@ -205,7 +205,7 @@ describe('通过审核', () => {
         f.serve(new TextEncoder().encode('not a zip'));
         const { res, value } = await f.approve();
         expect(res.status).toBe(422);
-        expect(value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+        expect(value.error).toBe('该文件不是 App 包，App 包应为 zip 文件');
         const zip = new JSZip();
         zip.file('manifest.json', JSON.stringify(manifest));
         f.serve(await zip.generateAsync({ type: 'uint8array' }) as Uint8Array<ArrayBuffer>);
@@ -334,7 +334,7 @@ describe('验包与帖子地址', () => {
         // 主机名单和包的校验同 approve
         expect((await f.admin('/admin/inspect', { attachmentUrl: 'https://evil.example/a.zip' })).res.status).toBe(400);
         f.serve(new TextEncoder().encode('not a zip'));
-        expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.error).toBe('这不是 App 包，App 包应该是一个 zip 文件');
+        expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value.error).toBe('该文件不是 App 包，App 包应为 zip 文件');
         f.serve(await zipOf('console.log(1);\nfunction broken() {\n好的，改完了！'));
         const broken = await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT });
         expect(broken.res.status).toBe(422);
@@ -710,7 +710,7 @@ describe('截图', () => {
             [[new TextEncoder().encode('<svg/>') as Uint8Array<ArrayBuffer>], '第 1 张截图不是 PNG、JPEG 或 WebP 图片'],
             [[new Uint8Array(0)], '第 1 张截图不是 PNG、JPEG 或 WebP 图片'],
             [[pngShot(1), image([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(5 * 1024 * 1024).fill(0)], 1)], '第 2 张截图超过 5 MB'],
-            [[1, 2, 3, 4, 5].map(pngShot), '截图最多 4 张，这次有 5 张'],
+            [[1, 2, 3, 4, 5].map(pngShot), '截图最多 4 张，本次有 5 张'],
         ];
         for (const [images, error] of cases) {
             f.served.clear();
@@ -778,7 +778,7 @@ describe('截图', () => {
 
         // 别人、没登记过的标识：404；参数不合规：400
         expect((await update(f, { authorId: '111111', screenshotUrls })).res.status).toBe(404);
-        expect((await update(f, { appId: 'none.app', screenshotUrls })).value.error).toBe('没有这个作者登记过的这个 App');
+        expect((await update(f, { appId: 'none.app', screenshotUrls })).value.error).toBe('未找到该作者登记的此 App');
         for (const body of [{ screenshotUrls: [] }, { screenshotUrls, apply: 'yes' }, { screenshotUrls, reviewerId: undefined }, { screenshotUrls, appId: 'Demo App' }]) {
             expect((await update(f, body)).res.status, JSON.stringify(body)).toBe(400);
         }
@@ -791,7 +791,7 @@ describe('截图', () => {
         await f.revoke(fingerprint);
         const revoked = await update(f, { screenshotUrls });
         expect(revoked.res.status).toBe(409);
-        expect(revoked.value.error).toBe('这个 App 最新的版本审核已撤销，不能更新截图');
+        expect(revoked.value.error).toBe('该 App 最新版本的审核已撤销，无法更新截图');
         expect((await f.call(`/screenshots/${hashes[0]}`)).status).toBe(404);
     });
 
@@ -924,7 +924,7 @@ describe('敏感内容标签', () => {
         expect((await f.catalog()).value.restrictedApps).toEqual([]);
         const revoked = await f.setFlags(fingerprint, []);
         expect(revoked.res.status).toBe(409);
-        expect(revoked.value.error).toBe('这个版本的审核已撤销，不能改标签');
+        expect(revoked.value.error).toBe('该版本的审核已撤销，无法修改标签');
     });
 
     it('set-flags 在「无标 ↔ 带标」之间改动时清掉帖子地址并带回，同一边里改帖子照旧', async () => {
@@ -1129,7 +1129,7 @@ describe('作者在帖子里改简介', () => {
         await f.revoke(fingerprint);
         const revoked = await edit(f, {});
         expect(revoked.res.status).toBe(409);
-        expect(revoked.value.error).toBe('这个 App 最新的版本审核已撤销，不能改简介');
+        expect(revoked.value.error).toBe('该 App 最新版本的审核已撤销，无法修改简介');
     });
 });
 

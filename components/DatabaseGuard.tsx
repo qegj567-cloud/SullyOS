@@ -19,7 +19,7 @@ const failureKind = (failure: DatabaseFailure) => isDuplicateIndex(failure) ? '�
   : isMissingFile(failure) ? '文件缺失'
   : failure.name === 'QuotaExceededError' || /full disk|disk full/i.test(failure.message) ? '空间不足'
   : failure.message.includes('连接超时') ? '打开超时'
-  : failure.message.includes('open blocked') ? '被占用'
+  : /被其他标签页占用|open blocked/.test(failure.message) ? '被占用'
   : '其他';
 
 export default function DatabaseGuard({ children, readiness }: { children: React.ReactNode; readiness?: Promise<void> }) {
@@ -60,16 +60,16 @@ export default function DatabaseGuard({ children, readiness }: { children: React
       <section aria-labelledby="database-loss-title">
         <span className="database-guard-label">SULLYOS · 本地存档</span>
         <h1 id="database-loss-title">本机数据已被清空</h1>
-        <p role="alert">{loss === 'reported' ? `${host}检测到本地数据库文件损坏并清空了它` : `这台设备上的本地数据库被${host}清空了`}，聊天、角色和记忆已不在本机。应用没有执行过重置。</p>
+        <p role="alert">{loss === 'reported' ? `${host}检测到本地数据库文件损坏并清空了它` : `此设备上的本地数据库已被${host}清空`}，聊天、角色和记忆已不在本机。应用没有执行过重置。</p>
         <ul>
           <li>有云端备份或备份文件：继续后在「设置 → 备份与恢复」恢复。</li>
-          <li>恢复之前不要上传新的云备份，空白存档会挤掉较早的备份。</li>
-          <li>用着主动消息 2.0：恢复备份或重新连接后端之前，先用<button type="button" className="database-guard-link" onClick={() => {
+          <li>恢复之前请勿上传新的云备份，空白存档会取代较早的备份。</li>
+          <li>正在使用主动消息 2.0：恢复备份或重新连接后端之前，请先通过<button type="button" className="database-guard-link" onClick={() => {
             trackEvent('打开救援模式指引', { 位置: '数据清空提示' });
             setReadingRescueGuide(true);
           }}>救援模式</button>导出云端保留的近期消息。</li>
-          {IS_IOS_PACKAGE && <li>「{AUTO_BACKUP_LOCATION_TEXT}」里保留着最近的整份备份。</li>}
-          <li>设备存储空间不足时容易再次发生，恢复前先腾出空间。</li>
+          {IS_IOS_PACKAGE && <li>「{AUTO_BACKUP_LOCATION_TEXT}」中保留了最近的完整备份。</li>}
+          <li>设备存储空间不足时容易再次发生，恢复前请先释放空间。</li>
         </ul>
         <div className="database-guard-actions">
           {/* 刷新而不是原地挂载：使用中才发现时，页面里的后台模块还带着清空前的状态。 */}
@@ -91,12 +91,12 @@ export default function DatabaseGuard({ children, readiness }: { children: React
       <span className="database-guard-label">SULLYOS · 本地存档</span>
       <h1 id="database-guard-title">暂时无法读取本地数据</h1>
       {/* iOS 包里数据在 App 自己的存储中，也没有网页更新可查（docs/ios-package.md），说法换成对 App 成立的。 */}
-      <p role="alert">{IS_IOS_PACKAGE ? '读取失败不代表数据已被清空。主界面已暂停加载，请先不要删除 App。' : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>
+      <p role="alert">{IS_IOS_PACKAGE ? '读取失败不代表数据已被清空。主界面已暂停加载，请勿删除 App。' : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>
       {duplicateIndex && <p>{IS_IOS_PACKAGE ? '系统报告数据库内部索引冲突。目前无法确认存档是否完整；删除 App 无法保留原存档。' : '浏览器报告数据库内部索引冲突。目前无法确认存档是否完整；清理网站数据无法保留原存档。'}</p>}
       {missingFile && <p>{IS_IOS_PACKAGE ? '系统' : '浏览器'}报告本地数据文件缺失，目前无法确认受损范围。可先在下方生成抢救备份，保存仍能读取的数据；已经丢失的文件无法保证恢复。</p>}
       <ul>
-        <li>{IS_IOS_PACKAGE ? '不要删除 App，也不要用空备份覆盖已有备份。' : '不要卸载应用、清除网站数据或用空备份覆盖已有备份。'}</li>
-        <li>{IS_IOS_PACKAGE ? '可从后台彻底关闭 App 后重新打开再试' : '可关闭同站点的其他标签页与桌面入口，再重试'}；持续失败请先导出抢救备份并反馈诊断。</li>
+        <li>{IS_IOS_PACKAGE ? '请勿删除 App，也请勿用空备份覆盖已有备份。' : '请勿卸载应用、清除网站数据或用空备份覆盖已有备份。'}</li>
+        <li>{IS_IOS_PACKAGE ? '可从后台彻底关闭 App 后重新打开' : '可关闭同站点的其他标签页与桌面入口，再重试'}；持续失败请先导出抢救备份并反馈诊断。</li>
       </ul>
       <div className="database-guard-actions">
         <button type="button" onClick={() => location.reload()}>重新读取</button>

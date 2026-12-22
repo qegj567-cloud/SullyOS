@@ -34,7 +34,7 @@ describe('剧情正常记忆归档原文入口', () => {
         expect(archivedBlock).toContain('<details key={message.id} {...pressHandlersFor(message)}');
         expect(archivedBlock).toContain("data-story-archive-summary=''");
         expect(archivedBlock).toContain('suppressNextSummaryClickRef.current');
-        expect(archivedBlock).toContain('操作这一层');
+        expect(archivedBlock).toContain('操作此楼层');
         expect(source).toContain("summary:not([data-story-archive-summary])");
         expect(source).toContain('runStoryAutoArchive(entry.id');
         expect(source).not.toContain('archives: [...entry.archives');
@@ -43,6 +43,6 @@ describe('剧情正常记忆归档原文入口', () => {
         expect(source).toContain("trackEvent('删除剧情后续楼层', { 起点: '事件盒', 结果: '成功' })");
         expect(source).toContain('拆开事件盒 {menuActionState.boxNumber}');
         expect(source).toContain('删除事件盒 {menuActionState.boxNumber} 及之后全部');
-        expect(source).toContain('删除这一层及之后全部');
+        expect(source).toContain('删除此楼层及之后全部');
     });
 });

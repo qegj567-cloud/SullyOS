@@ -140,7 +140,7 @@ export default function PetCloset({char,still,onClose,fromPhone=false}:Props){
                 petEvent(fromPhone?'悬浮打开衣柜':'打开随行衣柜');
             }
         }).catch(()=>{
-            if(!stopped){petEvent('衣柜读取失败');setLoadFailed(true);warn('暂时打不开本机衣柜');}
+            if(!stopped){petEvent('衣柜读取失败');setLoadFailed(true);warn('暂时无法打开本机衣柜');}
         });
         return ()=>{stopped=true;};
     },[char.id,raw,retry,fromPhone]);

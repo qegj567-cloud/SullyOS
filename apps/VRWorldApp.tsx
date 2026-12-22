@@ -508,7 +508,7 @@ const VRWorldApp: React.FC = () => {
         try {
             const novel = await DB.getVRNovel(novelId);
             if (generation !== readerLoadGeneration.current) return;
-            if (!novel) { addToast?.('这本书已不存在，请刷新书库', 'info'); return; }
+            if (!novel) { addToast?.('该书籍已不存在，请刷新书库', 'info'); return; }
             if (segIdx === undefined) setReaderNovel(novel);
             else setReaderJump({ novel, seg: segIdx });
         } catch {
@@ -779,7 +779,7 @@ const VRWorldApp: React.FC = () => {
                 );
             })()}
             <ConfirmDialog zIndex={500} open={showSarRewindConfirm} title="回档凯恩初次见面？"
-                message="会清除这段初见剧情的完成记录，让凯恩重新出现感叹号。更新公告和 NPC 显示偏好不会改变。"
+                message="将清除初见剧情的完成记录，凯恩会重新出现感叹号。更新公告和 NPC 显示偏好不会改变。"
                 confirmText="确认回档" onConfirm={rewindSarIntro} onCancel={() => setShowSarRewindConfirm(false)} />
             {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
             {readingPreferenceChar && (
@@ -1118,7 +1118,7 @@ const PendingLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void }>
 };
 
 // 信件编辑弹窗
-const LetterEditModal: React.FC<{ letter: VRLetter; onSave: (pen: string, content: string) => void; onCancel: () => void; title?: string }> = ({ letter, onSave, onCancel, title = '编辑这封信' }) => {
+const LetterEditModal: React.FC<{ letter: VRLetter; onSave: (pen: string, content: string) => void; onCancel: () => void; title?: string }> = ({ letter, onSave, onCancel, title = '编辑信件' }) => {
     const [pen, setPen] = useState(letter.pen);
     const [content, setContent] = useState(letter.content);
     return (
@@ -1153,13 +1153,13 @@ const IdentityModal: React.FC<{ onImport: (code: string) => void; onClose: () =>
             <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onClose}>
                 <div className="w-full max-w-[340px] rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                     <div className="text-[13px] font-semibold text-amber-100 mb-1" style={{ fontFamily: `'Noto Serif SC',serif` }}>邮局身份</div>
-                    <p className="text-[10px] text-white/45 leading-snug mb-2.5">这串「身份码」代表你在邮局的匿名身份。复制保存，换设备或清数据后导入，就能找回「我寄出的信」和它们的归属。</p>
+                    <p className="text-[10px] text-white/45 leading-snug mb-2.5">此「身份码」代表你在邮局的匿名身份。请复制保存，更换设备或清除数据后导入，可恢复「我寄出的信」及其归属。</p>
                     <label className="text-[10px] text-amber-200/60">我的身份码</label>
                     <div className="flex gap-1.5 mt-1 mb-3">
                         <div className="flex-1 rounded-lg bg-black/30 px-2.5 py-2 text-[10.5px] text-amber-50/80 break-all leading-snug" style={{ border: '1px solid rgba(220,190,120,.2)' }}>{code}</div>
                         <button onClick={copy} className="shrink-0 self-stretch px-3 rounded-lg text-[11px] font-semibold text-black" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{copied ? '已复制' : '复制'}</button>
                     </div>
-                    <label className="text-[10px] text-amber-200/60">导入身份码（换回旧身份）</label>
+                    <label className="text-[10px] text-amber-200/60">导入身份码（恢复旧身份）</label>
                     <input value={input} onChange={e => setInput(e.target.value)} placeholder="粘贴 sullypo.… 身份码" className="w-full mt-1 rounded-lg bg-black/25 px-3 py-2 text-[11.5px] text-amber-50 placeholder-white/25 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
                     <div className="flex gap-2 mt-3.5">
                         <button onClick={onClose} className="flex-1 rounded-full py-2 text-[12.5px] text-white/70" style={{ border: '1px solid rgba(255,255,255,.16)' }}>关闭</button>
@@ -1188,28 +1188,28 @@ const AdminModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     const [err, setErr] = useState('');
     const [confirmId, setConfirmId] = useState<string | null>(null);
     const load = async () => {
-        if (!token.trim()) { setErr('请先填入管理员 token'); return; }
+        if (!token.trim()) { setErr('请先填写管理员 token'); return; }
         setLoading(true); setErr('');
         try { setAdminToken(token); setLetters(await PostOffice.adminList(token.trim(), 200)); }
-        catch (e: any) { setErr(e?.message === 'unauthorized' ? 'token 不对' : ('拉取失败：' + (e?.message || '检查网络'))); setLetters(null); }
+        catch (e: any) { setErr(e?.message === 'unauthorized' ? 'token 有误' : ('拉取失败：' + (e?.message || '请检查网络'))); setLetters(null); }
         finally { setLoading(false); }
     };
     const del = async (id: string) => {
         try { await PostOffice.adminDelete(token.trim(), [id]); setLetters(ls => (ls || []).filter(l => l.id !== id)); setConfirmId(null); }
-        catch (e: any) { setErr('删除失败：' + (e?.message || '检查网络')); }
+        catch (e: any) { setErr('删除失败：' + (e?.message || '请检查网络')); }
     };
     return (
         <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onClose}>
             <div className="w-full max-w-[400px] max-h-[82vh] flex flex-col rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[13px] font-semibold text-amber-100 mb-1 shrink-0" style={{ fontFamily: `'Noto Serif SC',serif` }}>邮局后台</div>
-                <p className="text-[10px] text-white/45 leading-snug mb-2.5 shrink-0">用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b> 查看后端全部信件（按踩数、时间倒序，最多 200 条），可逐条删除。token 只存在本机。</p>
+                <p className="text-[10px] text-white/45 leading-snug mb-2.5 shrink-0">用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b> 查看后端全部信件（按踩数、时间倒序，最多 200 条），可逐条删除。token 仅保存在本机。</p>
                 <div className="flex gap-1.5 mb-3 shrink-0">
                     <ApiSecretInput value={token} onApply={next => setToken(next)} placeholder="ADMIN_TOKEN" className="flex-1 rounded-lg bg-black/25 px-3 py-2 text-[11.5px] text-amber-50 placeholder-white/25 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
                     <button onClick={load} disabled={loading} className="shrink-0 px-3.5 rounded-lg text-[11px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{loading ? '…' : (letters ? '刷新' : '拉取')}</button>
                 </div>
                 {err && <div className="text-[10.5px] text-red-300/80 mb-2 shrink-0">{err}</div>}
                 <div className="flex-1 overflow-y-auto vr-reader-scroll -mx-1 px-1 min-h-0">
-                    {letters && letters.length === 0 && <p className="text-[10.5px] text-white/35">后端目前没有信件。</p>}
+                    {letters && letters.length === 0 && <p className="text-[10.5px] text-white/35">后端暂无信件。</p>}
                     {(letters || []).map(l => (
                         <div key={l.id} className="rounded-lg p-2 mb-1.5 text-[11px]" style={{ background: 'rgba(255,255,255,.05)' }}>
                             <div className="flex items-center gap-1.5 mb-1">
@@ -1226,7 +1226,7 @@ const AdminModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                             </div>
                         </div>
                     ))}
-                    {!letters && !loading && <p className="text-[10.5px] text-white/30">填入 token 后点「拉取」。</p>}
+                    {!letters && !loading && <p className="text-[10.5px] text-white/30">填写 token 后点击「拉取」。</p>}
                 </div>
                 <button onClick={onClose} className="mt-3 rounded-full py-2 text-[12.5px] text-white/70 shrink-0" style={{ border: '1px solid rgba(255,255,255,.16)' }}>关闭</button>
             </div>
@@ -1629,11 +1629,11 @@ const WorldView: React.FC<{
                 </>
             )}
         </div>
-        <ConfirmDialog open={!!confirmDel} title="删除这条动态？" message={confirmDel ? (confirmDel.meta.room === 'library'
-                ? `${confirmDel.charName} 在图书馆的这条记录、聊天里的对应卡片及该轮书内批注将被一并移除。`
-                : `${confirmDel.charName} 在${getRoom(confirmDel.meta.room).name}的这条记录将被移除。`) : ''}
+        <ConfirmDialog open={!!confirmDel} title="删除此动态？" message={confirmDel ? (confirmDel.meta.room === 'library'
+                ? `${confirmDel.charName} 在图书馆的此条记录、聊天中的对应卡片及该轮书内批注将被一并移除。`
+                : `${confirmDel.charName} 在${getRoom(confirmDel.meta.room).name}的此条记录将被移除。`) : ''}
             onConfirm={() => { if (confirmDel) onDeleteFeed(confirmDel.msgId); setConfirmDel(null); }} onCancel={() => setConfirmDel(null)} />
-        <ConfirmDialog open={confirmBatch} title={`删除选中的 ${selectedIds.size} 条动态？`} message="动态即聊天里的同一条卡片消息，删除后聊天记录里的对应卡片及其中图书馆动态关联的批注也会一并移除。"
+        <ConfirmDialog open={confirmBatch} title={`删除选中的 ${selectedIds.size} 条动态？`} message="动态与聊天中的卡片为同一条消息，删除后聊天记录中的对应卡片及其中图书馆动态关联的批注也会一并移除。"
             onConfirm={() => { onDeleteFeedMany(Array.from(selectedIds)); setSelectedIds(new Set()); setConfirmBatch(false); }} onCancel={() => setConfirmBatch(false)} />
     </div>
     );
@@ -1747,13 +1747,13 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
         const selected = letterId === undefined ? outQueued : outQueued.filter(letter => letter.id === letterId);
         if (!selected.length) return;
         // A：正文超长就拦下，让用户先编辑精简，不静默截断
-        if (selected.some(letter => !letter.content.trim())) { addToast?.('所选信件里有空白正文，请长按编辑后再寄', 'error'); return; }
+        if (selected.some(letter => !letter.content.trim())) { addToast?.('所选信件中有正文为空的信件，请长按编辑后再寄出', 'error'); return; }
         const tooLong = selected.filter(l => charLen(l.content) > MAX_LETTER_CHARS);
-        if (tooLong.length) { addToast?.(`有 ${tooLong.length} 封超过 ${MAX_LETTER_CHARS} 字，请长按编辑精简后再寄`, 'error'); return; }
+        if (tooLong.length) { addToast?.(`有 ${tooLong.length} 封超过 ${MAX_LETTER_CHARS} 字，请长按编辑精简后再寄出`, 'error'); return; }
         // B：前端日额度（给后端减负），额度不够就只寄能寄的那几封，其余留队列
         const q = readQuota(PO_SEND_QUOTA);
         const remaining = Math.max(0, PO_SEND_QUOTA.limit - q.count);
-        if (remaining <= 0) { addToast?.(`寄信暂时到上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000} 小时），约 ${quotaResetHours(q.windowStart, PO_SEND_QUOTA.windowMs)} 小时后恢复`, 'info'); return; }
+        if (remaining <= 0) { addToast?.(`寄信已达上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000} 小时），约 ${quotaResetHours(q.windowStart, PO_SEND_QUOTA.windowMs)} 小时后恢复`, 'info'); return; }
         const batch = selected.slice(0, remaining);
         const heldBack = selected.length - batch.length;
         sendingLetters.current = true;
@@ -1766,12 +1766,12 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             await load();
             trackEvent(letterId === undefined ? '一键寄出漂流信' : '单封寄出漂流信');
             addToast?.(heldBack > 0
-                ? `已寄出 ${ids.length} 封，额度用完，还剩 ${heldBack} 封约 ${quotaResetHours(readQuota(PO_SEND_QUOTA).windowStart, PO_SEND_QUOTA.windowMs)} 小时后再寄`
+                ? `已寄出 ${ids.length} 封，额度已用完，剩余 ${heldBack} 封约 ${quotaResetHours(readQuota(PO_SEND_QUOTA).windowStart, PO_SEND_QUOTA.windowMs)} 小时后可寄出`
                 : `已寄出 ${ids.length} 封漂流信`, 'success');
         } catch (e: any) {
             const msg = /429|rate limit/i.test(e?.message || '')
                 ? '后端每 5 小时限 5 封，刚寄太猛被挡了，待会儿再寄剩下的（信都还在队列）'
-                : '寄出失败：' + (e?.message || '检查网络');
+                : '寄出失败：' + (e?.message || '请检查网络');
             addToast?.(msg, 'error');
         } finally { sendingLetters.current = false; setBusy(null); }
     };
@@ -1783,14 +1783,14 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             const fresh: VRLetter[] = remote.map(r => ({ id: genLocalId('lt'), box: 'inbox', pen: r.pen, content: r.content, createdAt: r.created_at, remoteLetterId: r.id, replyStatus: 'none', fetchedAt: Date.now(), likes: r.likes ?? 0, dislikes: r.dislikes ?? 0, views: r.views ?? 0, myVote: 0 }));
             await DB.saveVRLetters(fresh);
             await load(); addToast?.(remote.length ? `收到 ${remote.length} 封陌生来信` : '暂时没有新的来信', 'info');
-        } catch (e: any) { addToast?.('刷新失败：' + (e?.message || '检查网络'), 'error'); } finally { setBusy(null); }
+        } catch (e: any) { addToast?.('刷新失败：' + (e?.message || '请检查网络'), 'error'); } finally { setBusy(null); }
     };
     const sendReplies = async () => {
         if (replyQueued.length === 0) return;
         // 前端日额度：每天最多 PO_REPLY_QUOTA.limit 封回信，额度不足只发能发的，其余留队列
         const q = readQuota(PO_REPLY_QUOTA);
         const remaining = Math.max(0, PO_REPLY_QUOTA.limit - q.count);
-        if (remaining <= 0) { addToast?.(`今天已回满 ${PO_REPLY_QUOTA.limit} 封，约 ${quotaResetHours(q.windowStart, PO_REPLY_QUOTA.windowMs)} 小时后恢复`, 'info'); return; }
+        if (remaining <= 0) { addToast?.(`今日回信已达上限（${PO_REPLY_QUOTA.limit} 封），约 ${quotaResetHours(q.windowStart, PO_REPLY_QUOTA.windowMs)} 小时后恢复`, 'info'); return; }
         const batch = replyQueued.slice(0, remaining);
         const heldBack = replyQueued.length - batch.length;
         setBusy('reply');
@@ -1805,9 +1805,9 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             await load();
             trackEvent('一键发送待发的回信');
             addToast?.(heldBack > 0
-                ? `已发出 ${payload.length} 封回信，今日额度用完，还剩 ${heldBack} 封约 ${quotaResetHours(readQuota(PO_REPLY_QUOTA).windowStart, PO_REPLY_QUOTA.windowMs)} 小时后再发`
+                ? `已发出 ${payload.length} 封回信，今日额度已用完，剩余 ${heldBack} 封约 ${quotaResetHours(readQuota(PO_REPLY_QUOTA).windowStart, PO_REPLY_QUOTA.windowMs)} 小时后可发送`
                 : `已发出 ${payload.length} 封回信`, heldBack > 0 ? 'info' : 'success');
-        } catch (e: any) { addToast?.('发送失败：' + (e?.message || '检查网络'), 'error'); } finally { setBusy(null); }
+        } catch (e: any) { addToast?.('发送失败：' + (e?.message || '请检查网络'), 'error'); } finally { setBusy(null); }
     };
     const collectReplies = async () => {
         setBusy('collect');
@@ -1837,8 +1837,8 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             await load();
             addToast?.(updates.length
                 ? `收到回复（${newlyArchived ? `${newlyArchived} 封新留档` : '已更新'}${addedReplies ? ` · 新增 ${addedReplies} 条` : ''}），等角色去邮局读`
-                : '回复还没匹配到你的信', 'success');
-        } catch (e: any) { addToast?.('收取失败：' + (e?.message || '检查网络'), 'error'); } finally { setBusy(null); }
+                : '回复未匹配到你的信件', 'success');
+        } catch (e: any) { addToast?.('收取失败：' + (e?.message || '请检查网络'), 'error'); } finally { setBusy(null); }
     };
 
     const setUserNote = async (l: VRLetter, note: string) => {
@@ -1882,9 +1882,9 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
         try {
             const r = await PostOffice.vote(l.remoteLetterId, vote);
             trackEvent('给陌生来信点赞或举报', { vote: vote === 1 ? 'like' : vote === -1 ? 'report' : 'cancel' });
-            if (r.deleted) { await DB.deleteVRLetter(l.id); await load(); addToast?.('这封信被举报够数，已移除', 'info'); return; }
+            if (r.deleted) { await DB.deleteVRLetter(l.id); await load(); addToast?.('该信件举报次数已达上限，已移除', 'info'); return; }
             await DB.saveVRLetter({ ...l, likes: r.likes, dislikes: r.dislikes, myVote: vote }); await load();
-        } catch (e: any) { addToast?.('操作失败：' + (e?.message || '检查网络'), 'error'); }
+        } catch (e: any) { addToast?.('操作失败：' + (e?.message || '请检查网络'), 'error'); }
     };
     const onLike = (l: VRLetter) => void doVote(l, l.myVote === 1 ? 0 : 1);
     const onDislike = (l: VRLetter) => { if (l.myVote === -1) void doVote(l, 0); else setConfirmReport(l); };
@@ -1901,19 +1901,19 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
     // 导入身份码
     const doImport = (code: string) => {
         if (importIdentity(code)) { addToast?.('身份已导入', 'success'); setIdentityOpen(false); void load(); void loadStats(); }
-        else addToast?.('身份码无效（格式或校验位不对）', 'error');
+        else addToast?.('身份码无效（格式或校验位有误）', 'error');
     };
 
     // 作者停止传播：后端删（退出公共池、不再被陌生人抽到/回信），本地留档
     const stopDrift = async (l: VRLetter) => {
         if (!l.remoteId) { addToast?.('这封还没寄出', 'info'); return; }
         try { await PostOffice.release([l.remoteId]); await DB.saveVRLetter({ ...l, released: true }); await load(); addToast?.('已停止传播，本地仍留档', 'success'); }
-        catch (e: any) { addToast?.('操作失败：' + (e?.message || '检查网络'), 'error'); }
+        catch (e: any) { addToast?.('操作失败：' + (e?.message || '请检查网络'), 'error'); }
     };
     // 作者删除已寄出的信：后端删 + 本地删
     const deleteSent = async (l: VRLetter) => {
         try { if (l.remoteId && !l.released) await PostOffice.release([l.remoteId]); await DB.deleteVRLetter(l.id); await load(); addToast?.('已删除', 'success'); }
-        catch (e: any) { addToast?.('删除失败：' + (e?.message || '检查网络'), 'error'); }
+        catch (e: any) { addToast?.('删除失败：' + (e?.message || '请检查网络'), 'error'); }
     };
 
     // 「我寄出的信」的热度行（赞/踩/浏览/回信）；没数据就不显示
@@ -1982,7 +1982,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                                                 className="min-h-10 px-3 rounded-lg text-xs text-amber-200 bg-white/5 disabled:opacity-40"
                                                 onClick={() => void sendOutbox(l.id)}>只寄这封</button>
                                         </div>} />
-                                        <button onClick={() => void sendOutbox()} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'send' ? '寄出中…' : full ? `寄信已到上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000}h）` : `一键寄出（${outQueued.length}）`}</button>
+                                        <button onClick={() => void sendOutbox()} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'send' ? '寄出中…' : full ? `寄信已达上限（${PO_SEND_QUOTA.limit} 封/${PO_SEND_QUOTA.windowMs / 3600_000}h）` : `一键寄出（${outQueued.length}）`}</button>
                                     </>
                                 )}
                                 <button onClick={startCompose} className="w-full mt-1.5 rounded-full py-1.5 text-[11px] text-amber-100/90" style={{ border: '1px solid rgba(220,190,120,.3)' }}>自己写一封新漂流信</button>
@@ -2013,7 +2013,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                                                     className="w-full mt-1.5 rounded-md bg-black/20 px-2 py-1 text-[11px] text-white placeholder-white/30 outline-none" />
                                             </div>
                                         )} />
-                                        <button onClick={sendReplies} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'reply' ? '发送中…' : full ? `今日已回满 ${PO_REPLY_QUOTA.limit} 封` : `一键发送回信（${replyQueued.length}）`}</button>
+                                        <button onClick={sendReplies} disabled={!!busy || full} className="w-full mt-1 rounded-full py-2 text-[12px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{busy === 'reply' ? '发送中…' : full ? `今日回信已达上限（${PO_REPLY_QUOTA.limit} 封）` : `一键发送回信（${replyQueued.length}）`}</button>
                                     </>
                                 )}
                             </>
@@ -2091,23 +2091,23 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                     { label: '删除', danger: true, onClick: () => { setConfirmDel(menuFor); setMenuFor(null); } },
                 ]} onClose={() => setMenuFor(null)} />
             {editing && <LetterEditModal letter={editing} onSave={saveEdit} onCancel={() => setEditing(null)} />}
-            <ConfirmDialog open={!!confirmDel} title="删除这封信？"
+            <ConfirmDialog open={!!confirmDel} title="删除此信件？"
                 message={confirmDel ? (confirmDel.box === 'inbox'
-                    ? (confirmDel.replyStatus === 'queued' ? '这封陌生来信和你写好的回信都会被丢弃。' : '这封陌生来信将从本地删除。')
-                    : '这封还没寄出的漂流信将被丢弃。') : ''}
+                    ? (confirmDel.replyStatus === 'queued' ? '该陌生来信和已写好的回信都将被删除。' : '该陌生来信将从本地删除。')
+                    : '该漂流信尚未寄出，将被删除。') : ''}
                 onConfirm={() => { if (confirmDel) void del(confirmDel.id); setConfirmDel(null); }} onCancel={() => setConfirmDel(null)} />
 
             {/* 已寄出信的作者管理：停止传播 / 删除 */}
-            <ActionSheet open={!!sentMenu} title={sentMenu ? '管理这封已寄出的信' : ''}
+            <ActionSheet open={!!sentMenu} title={sentMenu ? '管理已寄出的信' : ''}
                 actions={[
                     ...(sentMenu && !sentMenu.released ? [{ label: '停止传播（退出公共池，本地留档）', onClick: () => { setConfirmStopDrift(sentMenu); setSentMenu(null); } }] : []),
-                    { label: '删除这封信（本地与后端都删）', danger: true, onClick: () => { setConfirmDelSent(sentMenu); setSentMenu(null); } },
+                    { label: '删除此信件（本地与后端均删除）', danger: true, onClick: () => { setConfirmDelSent(sentMenu); setSentMenu(null); } },
                 ]} onClose={() => setSentMenu(null)} />
             <ConfirmDialog zIndex={300} open={!!confirmStopDrift} title="退出公共池并停止漂流？"
-                message="退出后这封信会留在本地信匣，但无法再次投回公共池。" confirmText="停止传播"
+                message="退出后，该信件会保留在本地信匣，但无法再次投回公共池。" confirmText="停止传播"
                 onConfirm={() => { if (confirmStopDrift) void stopDrift(confirmStopDrift); setConfirmStopDrift(null); }}
                 onCancel={() => setConfirmStopDrift(null)} />
-            <ConfirmDialog open={!!confirmDelSent} title="删除这封信？" message="本地留档与公共池里的这封信都会被删除，相关回信也一并清除，不可恢复。"
+            <ConfirmDialog open={!!confirmDelSent} title="删除此信件？" message="本地留档与公共池中的该信件都会被删除，相关回信也一并清除，不可恢复。"
                 onConfirm={() => { if (confirmDelSent) void deleteSent(confirmDelSent); setConfirmDelSent(null); }} onCancel={() => setConfirmDelSent(null)} />
 
             {/* 来信长按菜单：指定角色回 / 亲自回 / 删除 */}
@@ -2124,16 +2124,16 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             {replyFor && <ReplyComposeModal letter={replyFor} defaultPen={userName} onSave={saveManualReply} onCancel={() => setReplyFor(null)} />}
 
             {/* 待发送回信：编辑 / 删除 */}
-            <ActionSheet open={!!replyMenu} title={replyMenu ? `这条待发送的回信（回 ${replyMenu.pen}）` : ''}
+            <ActionSheet open={!!replyMenu} title={replyMenu ? `待发送的回信（回复 ${replyMenu.pen}）` : ''}
                 actions={[
                     { label: '编辑回信', onClick: () => { setEditReplyFor(replyMenu); setReplyMenu(null); } },
-                    { label: '删除（连来信一起丢弃）', danger: true, onClick: () => { setConfirmDel(replyMenu); setReplyMenu(null); } },
+                    { label: '删除（来信一并删除）', danger: true, onClick: () => { setConfirmDel(replyMenu); setReplyMenu(null); } },
                 ]} onClose={() => setReplyMenu(null)} />
-            {editReplyFor && editReplyFor.reply && <ReplyComposeModal letter={editReplyFor} defaultPen={editReplyFor.reply.pen} initialContent={editReplyFor.reply.content} title="编辑这条回信" cta="保存" onSave={saveReplyEdit} onCancel={() => setEditReplyFor(null)} />}
+            {editReplyFor && editReplyFor.reply && <ReplyComposeModal letter={editReplyFor} defaultPen={editReplyFor.reply.pen} initialContent={editReplyFor.reply.content} title="编辑回信" cta="保存" onSave={saveReplyEdit} onCancel={() => setEditReplyFor(null)} />}
 
             {/* 投票=举报 二次确认 */}
-            <ConfirmDialog open={!!confirmReport} title="点踩 = 举报这封信？" confirmText="确认举报"
-                message="踩等于举报。一封信被 5 个不同设备举报会被自动删除，不可恢复。"
+            <ConfirmDialog open={!!confirmReport} title="点踩并举报此信件？" confirmText="确认举报"
+                message="点踩即举报。信件被 5 个不同设备举报后会自动删除，不可恢复。"
                 onConfirm={() => { if (confirmReport) void doVote(confirmReport, -1); setConfirmReport(null); }} onCancel={() => setConfirmReport(null)} />
             {/* 用户自己写新漂流信 */}
             {composeNew && <LetterEditModal letter={composeNew} title="写一封新漂流信" onSave={saveNewLetter} onCancel={() => setComposeNew(null)} />}
@@ -2188,20 +2188,20 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
     const [confirmLineKey, setConfirmLineKey] = useState<string | null>(null);
 
     const load = useCallback(async (tk: string) => {
-        if (!tk.trim()) { addToast?.('先填 ADMIN_TOKEN', 'error'); return; }
+        if (!tk.trim()) { addToast?.('请先填写 ADMIN_TOKEN', 'error'); return; }
         setBusy(true);
         try {
             setAdminToken(tk.trim());
             const r = await Signal.adminList(tk.trim());
             setPoems(r.poems); setLoaded(true);
         } catch (e: any) {
-            addToast?.(String(e?.message).includes('unauthorized') ? 'ADMIN_TOKEN 不对' : '拉取失败：' + (e?.message || ''), 'error');
+            addToast?.(String(e?.message).includes('unauthorized') ? 'ADMIN_TOKEN 有误' : '拉取失败：' + (e?.message || ''), 'error');
         } finally { setBusy(false); }
     }, [addToast]);
 
     const delPoem = async (id: string) => {
         setBusy(true);
-        try { await Signal.adminDelete(token.trim(), { poemId: id }); setPoems(ps => ps.filter(p => p.id !== id)); addToast?.('整首已删', 'success'); }
+        try { await Signal.adminDelete(token.trim(), { poemId: id }); setPoems(ps => ps.filter(p => p.id !== id)); addToast?.('已删除整首', 'success'); }
         catch { addToast?.('删除失败', 'error'); } finally { setBusy(false); setConfirmPoem(null); }
     };
     const delLine = async (poemId: string, seq: number) => {
@@ -2209,7 +2209,7 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
         try {
             await Signal.adminDelete(token.trim(), { poemId, seq });
             setPoems(ps => ps.map(p => p.id === poemId ? { ...p, lines: p.lines.filter(l => l.seq !== seq), lineCount: p.lineCount - 1 } : p));
-            addToast?.('该句已删', 'success');
+            addToast?.('已删除该句', 'success');
         } catch { addToast?.('删除失败', 'error'); } finally { setBusy(false); setConfirmLineKey(null); }
     };
 
@@ -2220,7 +2220,7 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                 <button onClick={onClose} className="ml-auto h-7 w-7 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"><X size={14} /></button>
             </div>
             <div className="px-3.5 py-2.5 border-b border-white/10 space-y-2">
-                <p className="text-[9.5px] text-white/45 leading-snug">活动已永久封存。用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b>（和漂流瓶后台同一个）维护存档：删整首 / 删单句。token 只存本机。</p>
+                <p className="text-[9.5px] text-white/45 leading-snug">活动已永久封存。用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b>（与漂流瓶后台相同）维护存档：删除整首 / 删除单句。token 仅保存在本机。</p>
                 <div className="flex gap-1.5">
                     <ApiSecretInput value={token} onApply={next => setToken(next)} placeholder="ADMIN_TOKEN"
                         className="flex-1 rounded-lg bg-black/25 px-3 py-2 text-[11.5px] text-amber-50 placeholder-white/25 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
@@ -2229,9 +2229,9 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
             </div>
             <div className="flex-1 overflow-y-auto vr-reader-scroll px-3 py-3 space-y-2.5">
                 {!loaded ? (
-                    <p className="text-[11px] text-white/35 text-center py-8">填 token 后点「拉取」。</p>
+                    <p className="text-[11px] text-white/35 text-center py-8">填写 token 后点击「拉取」。</p>
                 ) : poems.length === 0 ? (
-                    <p className="text-[11px] text-white/35 text-center py-8">后端还没有诗。</p>
+                    <p className="text-[11px] text-white/35 text-center py-8">后端暂无诗。</p>
                 ) : poems.map(p => (
                     <div key={p.id} className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
                         <div className="flex items-center gap-2 px-3 py-2 border-b border-white/8">
@@ -2239,11 +2239,11 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                             <span className="text-[8.5px] tabular-nums shrink-0" style={{ color: p.status === 'open' ? 'rgba(134,239,172,.7)' : 'rgba(165,180,252,.5)' }}>{p.status === 'open' ? `写作中 ${p.lineCount}/${p.targetLines}` : `已封存 ${p.lineCount}句`}</span>
                             {confirmPoem === p.id ? (
                                 <span className="ml-auto flex items-center gap-1 shrink-0">
-                                    <button onClick={() => delPoem(p.id)} disabled={busy} className="text-[10px] px-2 py-0.5 rounded-full text-white font-semibold" style={{ background: 'rgba(244,63,94,.85)' }}>确认删整首</button>
+                                    <button onClick={() => delPoem(p.id)} disabled={busy} className="text-[10px] px-2 py-0.5 rounded-full text-white font-semibold" style={{ background: 'rgba(244,63,94,.85)' }}>确认删除整首</button>
                                     <button onClick={() => setConfirmPoem(null)} className="text-[10px] px-2 py-0.5 rounded-full text-white/70 bg-white/10">取消</button>
                                 </span>
                             ) : (
-                                <button onClick={() => setConfirmPoem(p.id)} className="ml-auto text-[10px] px-2 py-0.5 rounded-full text-rose-200/90 bg-white/5 border border-rose-300/20 shrink-0">删整首</button>
+                                <button onClick={() => setConfirmPoem(p.id)} className="ml-auto text-[10px] px-2 py-0.5 rounded-full text-rose-200/90 bg-white/5 border border-rose-300/20 shrink-0">删除整首</button>
                             )}
                         </div>
                         <div className="px-3 py-2 space-y-1">
@@ -2261,7 +2261,7 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
                                             </span>
                                         ) : (
                                             <button onClick={() => setConfirmLineKey(lineKey)} disabled={busy}
-                                                className="shrink-0 text-rose-300/70 active:text-rose-400 px-1" title="删这一句" aria-label="删这一句"><Trash size={12} /></button>
+                                                className="shrink-0 text-rose-300/70 active:text-rose-400 px-1" title="删除此句" aria-label="删除此句"><Trash size={12} /></button>
                                         )}
                                     </div>
                                 );
@@ -3114,7 +3114,7 @@ const RoomScene: React.FC<{
                     { label: '编辑留言', onClick: () => { setEditingMessage(messageMenu); setMessageDraft(messageMenu?.content || ''); setMessageMenu(null); } },
                     { label: '删除留言', danger: true, onClick: () => { setDeletingMessage(messageMenu); setMessageMenu(null); } },
                 ]} />
-                <ConfirmDialog open={!!deletingMessage} title="删除这条留言？" message="只删除留言墙上的这条记录。" onCancel={() => { if (!savingMessage) setDeletingMessage(null); }} onConfirm={() => { if (deletingMessage) void changeMessage(deletingMessage, null); }} />
+                <ConfirmDialog open={!!deletingMessage} title="删除此留言？" message="仅删除留言墙上的此条记录。" onCancel={() => { if (!savingMessage) setDeletingMessage(null); }} onConfirm={() => { if (deletingMessage) void changeMessage(deletingMessage, null); }} />
                 {editingMessage && <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="编辑留言">
                     <div className="w-full max-w-md rounded-2xl bg-slate-900 p-4 text-white">
                         <h3>编辑留言</h3>
@@ -3286,7 +3286,7 @@ const UploadModal: React.FC<{
         const pdfFile = isPdfFile(f);
         const textFile = f.type.toLowerCase() === 'text/plain' || /\.(txt|text)$/i.test(f.name);
         if (!pdfFile && !textFile) {
-            onError('目前只支持 .txt 和 .pdf 文件');
+            onError('目前仅支持 .txt 和 .pdf 文件');
             if (fileRef.current) fileRef.current.value = '';
             return;
         }
@@ -3352,7 +3352,7 @@ const UploadModal: React.FC<{
 
     const handleSave = async () => {
         const content = fileInfo ? fileContentRef.current : pasteText;
-        if (!title.trim() || !content) { onError('书名和正文都要填'); return; }
+        if (!title.trim() || !content) { onError('请填写书名和正文'); return; }
         setBusy(true);
         setProgress(0);
         try {
@@ -3362,12 +3362,12 @@ const UploadModal: React.FC<{
                 author, summary,
                 onProgress: (r) => setProgress(Math.round(r * 100)),
             });
-            if (novel.segments.length === 0) { onError('正文是空的'); setBusy(false); return; }
+            if (novel.segments.length === 0) { onError('正文为空'); setBusy(false); return; }
             await onCommit({ ...novel, categoryId: categories.some(c => c.id === categoryId) ? categoryId : undefined });
             trackEvent('上架一本小说到书库');
         } catch (e) {
             console.error('[VRWorld] build novel failed', e);
-            onError('处理失败，文件可能太大或格式异常');
+            onError('处理失败，文件可能过大或格式异常');
             setBusy(false);
         }
     };
@@ -3399,7 +3399,7 @@ const UploadModal: React.FC<{
                         <p className="text-[10.5px] text-indigo-200/50 mt-1.5 leading-snug line-clamp-2">{fileInfo.preview}…</p>
                         {!busy && fileInfo.kind === 'text' && (
                             <div className="flex items-center gap-1.5 mt-2">
-                                <span className="text-[9.5px] text-indigo-300/55 shrink-0">乱码？换编码</span>
+                                <span className="text-[9.5px] text-indigo-300/55 shrink-0">更换编码</span>
                                 <select value={chosenEncoding} onChange={e => redecode(e.target.value)}
                                     className="flex-1 text-[10px] bg-[#1b2236] text-indigo-100 [color-scheme:dark] border border-indigo-300/25 rounded px-1.5 py-1 outline-none">
                                     <option value="auto" className="bg-[#1b2236] text-indigo-100">自动识别</option>
@@ -3415,7 +3415,7 @@ const UploadModal: React.FC<{
                 ) : (
                     <button onClick={() => fileRef.current?.click()}
                         className="w-full rounded-xl border border-dashed border-indigo-300/40 py-3 mb-3 text-[12.5px] text-indigo-100/90 flex items-center justify-center gap-2 active:bg-white/5">
-                        <UploadSimple size={16} weight="bold" /> 选择 .txt / .pdf 文件（大文件也 OK）
+                        <UploadSimple size={16} weight="bold" /> 选择 .txt / .pdf 文件（支持大文件）
                     </button>
                 )}
 
@@ -3423,10 +3423,10 @@ const UploadModal: React.FC<{
                     <input value={title} onChange={e => setTitle(e.target.value)} placeholder="书名（必填）" className={`${uploadFieldClass} text-[13px]`} />
                     <input value={author} onChange={e => setAuthor(e.target.value)} placeholder="作者（选填）" className={`${uploadFieldClass} text-[13px]`} />
                     <label className="block text-[11px] text-indigo-100">书籍分类<select aria-label="上架书籍分类" value={categoryId} onChange={e => setCategoryId(e.target.value)} disabled={busy} className={`${uploadFieldClass} mt-1 text-[13px]`}><option value="">未分类</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-                    <input value={summary} onChange={e => setSummary(e.target.value)} placeholder="一句话简介（选填，喂给角色当背景）" className={`${uploadFieldClass} text-[13px]`} />
+                    <input value={summary} onChange={e => setSummary(e.target.value)} placeholder="一句话简介（选填，供角色了解背景）" className={`${uploadFieldClass} text-[13px]`} />
                     {!fileInfo && (
                         <>
-                            <div className="text-[10px] text-indigo-300/50">或直接粘贴正文（小段文本用；大文件请走上面的文件选择）↓</div>
+                            <div className="text-[10px] text-indigo-300/50">或直接粘贴正文（适用于小段文本；大文件请使用上方的文件选择）↓</div>
                             <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} placeholder="粘贴正文…" rows={6}
                                 className={`${uploadFieldClass} text-[12.5px] leading-relaxed`} />
                         </>
@@ -3439,7 +3439,7 @@ const UploadModal: React.FC<{
                         <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                             <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, background: 'linear-gradient(90deg,#8b7bf0,#b06ad6)' }} />
                         </div>
-                        <div className="text-[11px] text-indigo-200/70 text-center mt-1.5">处理中… {progress}%（大文件需要点时间）</div>
+                        <div className="text-[11px] text-indigo-200/70 text-center mt-1.5">处理中… {progress}%（大文件耗时较长）</div>
                     </div>
                 ) : (
                     <button onClick={handleSave} disabled={!canSave}
@@ -3745,7 +3745,7 @@ const SettingsView: React.FC<{
     const go = (room?: VRRoomId, sarActivity?: VRSARActivity) => {
         if (!pickFor) return;
         if (room === 'library' && !readableNovels(novels, pickFor).length) {
-            addToast?.('当前阅读范围内还没有书，请先归入书籍或调整阅读偏好。', 'info');
+            addToast?.('当前阅读范围内暂无书籍，请先归入书籍或调整阅读偏好。', 'info');
             return;
         }
         if (sarActivity === 'garden') {
@@ -3789,13 +3789,13 @@ const SettingsView: React.FC<{
                 想让 TA 自己逛，再开启自动活动。每次实际活动会留下动态卡片；自动活动连着 {VR_FAIL_LIMIT} 次调不通模型会暂停。
                 {novelCount === 0 && <span className="text-amber-300/80"> 书库还空着，先去「书库」上传一本。</span>}
             </p>
-            {characters.length === 0 && <p className="text-[11px] text-indigo-300/50 py-4 text-center">还没有角色。</p>}
+            {characters.length === 0 && <p className="text-[11px] text-indigo-300/50 py-4 text-center">暂无角色。</p>}
             {/* 分组筛选（没建分组时不渲染）：深色底 */}
             <CharacterGroupFilterBar characters={characters} groups={characterGroups} dark
                 value={settingsGroupId} onChange={setSettingsGroupId} />
             {pageNavigation}
             {characters.length > 0 && groupedCharacters.length === 0 &&
-                <p className="text-[11px] text-indigo-300/50 py-4 text-center">该分组下没有角色</p>}
+                <p className="text-[11px] text-indigo-300/50 py-4 text-center">该分组下暂无角色</p>}
             {visibleCharacters.map(char => {
                 const st = char.vrState;
                 const enabled = !!st?.enabled;
@@ -3819,7 +3819,7 @@ const SettingsView: React.FC<{
                                         {automatic ? `每 ${formatActivityInterval(interval)}自动活动一次` : '仅手动活动 · 等你邀请'}
                                         {st?.sarModule && <span className="text-emerald-200/70"> · {st.sarModule.moduleTitle} {st.sarModule.phase === 'active' ? `${st.sarModule.remainingTurns}/${st.sarModule.totalTurns}` : `稳定 ${st.sarModule.afterglowTurns}/3`}</span>}
                                         {/* 后台失败本来一点声响都没有，攒到熔断前先让用户看见 */}
-                                        {automatic && failStreak > 0 && <span className="text-amber-300/80"> · 已连续 {failStreak} 次没调通</span>}
+                                        {automatic && failStreak > 0 && <span className="text-amber-300/80"> · 已连续 {failStreak} 次调用失败</span>}
                                     </div>
                                 ) : <div className="text-[10px] text-indigo-300/40">{chibi.isFallback ? '未设形象 · 未接入' : '未接入'}</div>}
                             </div>
@@ -3915,10 +3915,10 @@ const VRApiSettings: React.FC<{
             setSnapshot(text);
             try {
                 await navigator.clipboard.writeText(text);
-                addToast?.('排障快照已复制，可以直接粘给开发者', 'success');
+                addToast?.('排障快照已复制，可直接粘贴发送给开发者', 'success');
             } catch {
                 // 剪贴板被浏览器挡住也不算失败——下面把正文摊开，截图一样能用
-                addToast?.('快照已生成（这台设备不让自动复制，长按下面的文字选中即可）', 'info');
+                addToast?.('快照已生成（此设备不允许自动复制，请长按下方文字选中复制）', 'info');
             }
         } catch (e: any) {
             addToast?.(`收集失败: ${e?.message || e}`, 'error');
@@ -3942,7 +3942,7 @@ const VRApiSettings: React.FC<{
                         onChange?.(next ? (resolveEffectiveSlot(next) as APIConfig) : null);
                     }}
                     followButtonLabel="跟随角色与全局设置"
-                    helperText="彼方角色活动较频繁，可单独绑定便宜预设或填写独立接口；未配置时角色活动跟随『角色独立 API → 全局主 API』，系统任务使用全局主 API。"
+                    helperText="彼方角色活动较频繁，可单独绑定低价预设或填写独立接口；未配置时角色活动跟随『角色独立 API → 全局主 API』，系统任务使用全局主 API。"
                     meta={{ appId: 'vr_world', appName: '彼方' }}
                 />
             </div>
@@ -3955,7 +3955,7 @@ const VRApiSettings: React.FC<{
                     {log.length > 0 && <button onClick={() => setConfirmClearLog(true)} className="ml-auto text-[10px] text-white/40 hover:text-rose-300/80">清空</button>}
                 </div>
                 {log.length === 0 ? (
-                    <p className="text-[10.5px] text-white/35 py-2 text-center">还没有调用。角色每次登入彼方触发的模型调用都会记在这里，方便你对账。</p>
+                    <p className="text-[10.5px] text-white/35 py-2 text-center">暂无调用记录。角色每次登入彼方触发的模型调用都会记录在此，便于核对。</p>
                 ) : (
                     <div className="space-y-1">
                         {log.slice(0, 60).map((l, i) => {
@@ -3970,7 +3970,7 @@ const VRApiSettings: React.FC<{
                                         <>
                                             <span className="text-indigo-300/40 shrink-0">{l.room ? getRoom(l.room as VRRoomId).name : ''}</span>
                                             {/* 接入明明是关的却还是发了请求 —— 这就是「关不掉」的现场，标出来别让它混在红点里 */}
-                                            {l.charEnabled === false && <span className="text-rose-300/75 shrink-0">未接入却发了</span>}
+                                            {l.charEnabled === false && <span className="text-rose-300/75 shrink-0">未接入仍调用</span>}
                                             <span className="ml-auto text-white/30 shrink-0 tabular-nums">{(l.ms / 1000).toFixed(1)}s</span>
                                         </>
                                     )}
@@ -3990,8 +3990,8 @@ const VRApiSettings: React.FC<{
                     {snapshot && <button onClick={() => setSnapshot(null)} className="ml-auto text-[10px] text-white/40 hover:text-rose-300/80">收起</button>}
                 </div>
                 <p className="text-[10.5px] text-white/40 leading-relaxed mb-2">
-                    角色明明没接入却还在调用、或者设置改完过一阵又退回去 —— 遇到这类说不清的情况，点一下把当前状态收成一段文字发给开发者。
-                    里面只有开关、时间和用量，<b className="text-indigo-200/70">不含角色名字、聊天记录和 API key</b>。
+                    如遇角色未接入仍在调用、设置修改后又自行还原等难以说明的情况，可点击下方按钮，将当前状态生成文字并发送给开发者。
+                    其中仅包含开关、时间和用量，<b className="text-indigo-200/70">不含角色名字、聊天记录和 API key</b>。
                 </p>
                 <button onClick={exportSnapshot} disabled={collecting}
                     className="text-[11px] px-3 py-1.5 rounded-full font-semibold disabled:opacity-50"

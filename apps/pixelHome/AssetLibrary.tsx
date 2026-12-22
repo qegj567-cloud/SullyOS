@@ -245,7 +245,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
       {/* 选择提示 */}
       {isSelecting && (
         <div className="shrink-0 px-4 py-2 bg-amber-600/20 border-b border-amber-600/30 text-center">
-          <span className="text-xs text-amber-400 font-bold">点击素材来放置或替换</span>
+          <span className="text-xs text-amber-400 font-bold">点击素材以放置或替换</span>
         </div>
       )}
 

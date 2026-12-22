@@ -1003,7 +1003,7 @@ export function formatApiRequestCaptureTxt(capture: ApiRequestCapture): string {
         duplicateSummary.groups === 0
             ? '未发现完全相同的长文本被客户端重复发送。'
             : `发现 ${duplicateSummary.groups} 组完全相同的长文本；重复部分额外 ${fmt(duplicateSummary.extraChars)} 字符。`,
-        '说明：这里只能证明客户端实际发出了什么，无法检查中转站收到请求后的二次拼接。',
+        '说明：此处仅能证明客户端实际发出的内容，无法检查中转站收到请求后的二次拼接。',
         '',
         '===== 来源体积排行（按正文字符统计，不是 Token） =====',
         ...sourceRows,

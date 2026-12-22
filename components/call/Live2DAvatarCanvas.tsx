@@ -1758,7 +1758,7 @@ const Live2DAvatarCanvas: React.FC<Live2DAvatarCanvasProps> = ({
           // Pixi 的贴图加载失败原文只有一句 [Loader.load] Failed to load <url>，
           // 翻译成用户能行动的提示，同时保留前缀方便排查。
           const message = /\[Loader\.load\]/.test(rawMessage)
-            ? `贴图加载失败（${rawMessage.replace(/\s+/g, ' ').slice(0, 120)}…）。请点击重新加载再试；若仍失败，多半是贴图过大或格式异常，建议把纹理导出为 4096 以下的 PNG 后重新导入。`
+            ? `贴图加载失败（${rawMessage.replace(/\s+/g, ' ').slice(0, 120)}…）。请点击重新加载；若仍失败，可能是贴图过大或格式异常，建议将纹理导出为 4096 以下的 PNG 后重新导入。`
             : rawMessage;
           onErrorRef.current?.(message);
         }

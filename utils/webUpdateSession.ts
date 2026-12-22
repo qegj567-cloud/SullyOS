@@ -14,7 +14,7 @@ export function requestResourceCache(worker: ServiceWorker, type: string): Promi
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const close = () => { clearTimeout(timer); channel.port1.close(); channel.port2.close(); };
-    const timer = setTimeout(() => { close(); reject(new Error('缓存服务暂时没有响应，请稍后重试')); }, type === 'SULLY_CACHE_PREPARE' ? 120000 : 5000);
+    const timer = setTimeout(() => { close(); reject(new Error('缓存服务暂时无响应，请稍后重试')); }, type === 'SULLY_CACHE_PREPARE' ? 120000 : 5000);
     channel.port1.onmessage = event => {
       close();
       const data = event.data;
@@ -50,7 +50,7 @@ export function isNewerBuild(candidate: string, current: string): boolean {
   return time(candidate) > time(current);
 }
 
-export const UPDATE_READY_MESSAGE = '新版本已准备好，可以更新了';
+export const UPDATE_READY_MESSAGE = '新版本已准备好，可以更新';
 
 export function createWebUpdateSession(deps: Dependencies) {
   let state: UpdateState = { supported: false, available: false, dismissed: false, working: false, message: '', stats: null };
@@ -80,7 +80,7 @@ export function createWebUpdateSession(deps: Dependencies) {
     catch {
       clearTimeout(activationTimer);
       approvedWorker = null;
-      update({ working: false, message: '更新暂未接管，请重新检查更新后再试' });
+      update({ working: false, message: '更新暂未接管，请重新检查更新后重试' });
     }
   };
   // Only a release with a new version number interrupts the user, unless they asked in settings.
@@ -115,7 +115,7 @@ export function createWebUpdateSession(deps: Dependencies) {
       else if (stats.buildId === deps.buildId && !stats.offlineReady) {
         // A first installation becomes active before its offline shell exists: fetch it once in the background.
         if (!autoPrepared && !state.working) { autoPrepared = true; void prepareOffline(); }
-        else update({ message: '离线资源尚未准备完成，可在设置里重新下载' });
+        else update({ message: '离线资源尚未准备完成，可在设置中重新下载' });
       }
     } catch { /* Older push-only workers do not implement this protocol. */ }
   };
@@ -129,7 +129,7 @@ export function createWebUpdateSession(deps: Dependencies) {
         if (deps.container?.controller) void offer(worker);
         else update({ working: false });
       } else if (worker.state === 'redundant' && downloading) {
-        update({ working: false, message: '新版本下载未完成，当前版本可以继续使用；联网后再检查更新' });
+        update({ working: false, message: '新版本下载未完成，当前版本可以继续使用；请联网后重新检查更新' });
       }
       downloading = worker.state === 'installing';
     };
@@ -178,19 +178,19 @@ export function createWebUpdateSession(deps: Dependencies) {
       await inspect();
       if (manual) update({ working: false, message: state.available ? UPDATE_READY_MESSAGE : '当前已是最新版本' });
     } catch {
-      if (manual) update({ working: false, message: '暂时无法检查更新，联网后再试；已缓存的内容仍可使用' });
+      if (manual) update({ working: false, message: '暂时无法检查更新，请联网后重试；已缓存的内容仍可使用' });
     } finally { checking = false; }
   };
 
   const apply = async () => {
     if (!state.available || state.working) return;
-    if (blocked || !deps.canReload()) { update({ message: '请等当前回复、通话或数据操作完成后再更新' }); return; }
+    if (blocked || !deps.canReload()) { update({ message: '请在当前回复、通话或数据操作完成后再更新' }); return; }
     if (!registration?.waiting) {
       const controller = deps.container?.controller;
       const stats = controller ? await deps.request(controller, 'SULLY_CACHE_STATUS').catch(() => null) : null;
       if (stats && isNewerBuild(stats.buildId, deps.buildId)) {
         if (!blocked && deps.canReload()) deps.reload();
-        else update({ message: '请等当前回复、通话或数据操作完成后再更新' });
+        else update({ message: '请在当前回复、通话或数据操作完成后再更新' });
       }
       else { update({ available: false }); await check(); }
       return;

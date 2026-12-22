@@ -25,10 +25,10 @@ const ChatDaysWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
 
     if (!char) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex items-center justify-center gap-2 p-3 text-center">
                 <WidgetAvatar char={null} className="w-8 h-8 text-sm" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -51,7 +51,7 @@ const ChatDaysWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                 <WidgetAvatar char={char} className="w-9 h-9 text-sm" />
                 <span className="flex-1 min-w-0 flex flex-col gap-1">
                     <span className="sully-widget-title block text-[10.5px] font-semibold opacity-65 truncate">和 {char.name} 相识</span>
-                    {never ? <WidgetPlaceholder>还没有聊过</WidgetPlaceholder> : dayValue('text-[22px]')}
+                    {never ? <WidgetPlaceholder>暂无聊天</WidgetPlaceholder> : dayValue('text-[22px]')}
                 </span>
             </WidgetCard>
         );
@@ -62,7 +62,7 @@ const ChatDaysWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className="flex flex-col p-3.5">
             <WidgetAppHeader app={AppID.Chat} title={char.name} />
             <span className="sully-widget-label block mt-2 text-[11px] font-semibold opacity-65">相识</span>
-            {never ? <WidgetPlaceholder className="mt-1">还没有聊过，点一下打个招呼</WidgetPlaceholder> : dayValue('text-[38px]')}
+            {never ? <WidgetPlaceholder className="mt-1">暂无聊天，点击打招呼</WidgetPlaceholder> : dayValue('text-[38px]')}
             <span className="flex-1" />
             {!never && ([['聊了', stats ? `${stats.count} 条` : ''], ['开始于', since]] as const).map(([name, value]) => (
                 <span key={name} className="sully-widget-row flex items-baseline gap-2 min-w-0 py-1 border-t" style={{ borderColor: 'color-mix(in srgb, currentColor 14%, transparent)' }}>

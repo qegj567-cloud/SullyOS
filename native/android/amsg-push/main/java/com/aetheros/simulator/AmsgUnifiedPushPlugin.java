@@ -88,7 +88,7 @@ public class AmsgUnifiedPushPlugin extends Plugin {
         String distributor = UnifiedPush.getAckDistributor(getContext());
         if (distributor == null) {
             if (distributors.isEmpty()) {
-                call.reject("没有安装 UnifiedPush 服务；请先安装 ntfy");
+                call.reject("未安装 UnifiedPush 服务，请先安装 ntfy");
                 return;
             }
             // ntfy 是 SullyOS 推荐的无 GMS 通道；有多个 distributor 时优先它，

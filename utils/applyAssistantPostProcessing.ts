@@ -856,8 +856,8 @@ export async function applyAssistantPostProcessing(
                 // 剩下两种才是真没落地。两种原因分开讲：一种是标签认出来了但今天的表里
                 // 没有对得上的时段，一种是标签本身就没写对，用户能做的事不一样。
                 const failureNote = result.rejectedCount > 0
-                    ? '日程修改没有找到对得上的时段，已安全跳过'
-                    : '日程修改的格式没认出来，已安全跳过';
+                    ? '日程修改未找到匹配的时段，已跳过'
+                    : '日程修改的格式无法识别，已跳过';
                 if (notifyScheduleChangeFailed) notifyScheduleChangeFailed(failureNote);
                 else addToast(failureNote, 'info');
             }
@@ -1244,15 +1244,15 @@ export async function applyAssistantPostProcessing(
                 return r;
             }
             case 'xhs_browse': {
-                setXhsStatus('正在刷小红书...');
+                setXhsStatus('正在浏览小红书...');
                 const r = await runXhsBrowse(args, agenticCtx);
-                if (r.ok) addToast(`📕 ${char.name}刷了会儿小红书`, 'info');
+                if (r.ok) addToast(`📕 ${char.name}浏览了小红书`, 'info');
                 return r;
             }
             case 'xhs_my_profile': {
                 setXhsStatus('正在查看小红书主页...');
                 const r = await readOwnXhsProfile();
-                if (r.ok) addToast(`📕 ${char.name}看了看自己的小红书`, 'info');
+                if (r.ok) addToast(`📕 ${char.name}查看了自己的小红书主页`, 'info');
                 return r;
             }
             case 'xhs_detail': {
@@ -1436,7 +1436,7 @@ export async function applyAssistantPostProcessing(
                 charId: char.id,
                 role: 'system',
                 type: 'text',
-                content: `📔 ${char.name}想写日记，但日记服务没连上（未配置或已断开），这篇没写成`,
+                content: `📔 ${char.name}尝试写日记，但日记服务未连接（未配置或已断开），本篇未写入`,
             }));
             aiContent = aiContent.replace(diaryMatch[0], '').trim();
         }
@@ -1530,7 +1530,7 @@ export async function applyAssistantPostProcessing(
                 charId: char.id,
                 role: 'system',
                 type: 'text',
-                content: `📒 ${char.name}想写日记，但日记服务没连上（未配置或已断开），这篇没写成`,
+                content: `📒 ${char.name}尝试写日记，但日记服务未连接（未配置或已断开），本篇未写入`,
             }));
             aiContent = aiContent.replace(fsDiaryMatch[0], '').trim();
         }

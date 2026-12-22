@@ -121,7 +121,7 @@ ALTER TABLE apps ADD COLUMN content_flags TEXT NOT NULL DEFAULT '[]';
 | 链接安装与通用链接（`installLink.ts`） | `status === 'restricted'` 且 `!packageHas('restrictedCustomApps')` 时不下载包，直接抛 `CustomAppLinkError('platform-restricted', '此应用包含敏感内容，仅支持网页版与安卓版')` |
 | 安装写库守卫（`installed.ts`） | `installCustomApp` 在 iOS 端遇到 `status === 'restricted'` 时抛 `CustomAppInstallRefusedError('此应用包含敏感内容，仅支持网页版与安卓版')` |
 | 应用管理（`AppManagerApp.tsx`） | 带标应用 `source === 'file'`，沿用现有的未审包处理：列表里变淡、点不开；行上显示标签胶囊，看得出为什么打不开 |
-| 启动运行页守卫（`reviewSync.ts`、`CustomAppRunner.tsx`） | 兜底：名单在打开 App 的那一刻才变成带标时，应用管理还没来得及置灰。`CustomAppLaunchCheck` 在 `blocked: true` 时附带 `blockedReason?: 'unreviewed' | 'restricted'`；命中 `'restricted'` 时运行页显示「此应用包含敏感内容，仅支持网页版与安卓版」，普通未审包保持「此版本只能运行通过审核的应用」 |
+| 启动运行页守卫（`reviewSync.ts`、`CustomAppRunner.tsx`） | 兜底：名单在打开 App 的那一刻才变成带标时，应用管理还没来得及置灰。`CustomAppLaunchCheck` 在 `blocked: true` 时附带 `blockedReason?: 'unreviewed' | 'restricted'`；命中 `'restricted'` 时运行页显示「此应用包含敏感内容，仅支持网页版与安卓版」，普通未审包保持「此版本仅支持运行通过审核的应用」 |
 | 桌面图标与备份往返 | 带标应用在 iOS 端 `source === 'file'`，桌面不画图标，原格子坐标经 `mergeLayoutForSave` / `launcherOrderForSave` 原位保留；导回网页版拉到名单后恢复过审态与桌面位置，标签照常从名单现查 |
 
 ## 统计、文档与测试联动

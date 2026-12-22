@@ -4,7 +4,7 @@ import { annualAnniversaryDate, describeAnniversary } from './timeContract';
 import { resolveCharTimeZone } from './timezone';
 
 export const CONTRACT_APPOINTMENTS_CHANGED = 'sully-contract-appointments-changed';
-export const CONTRACT_CONFLICT_MESSAGE = '该角色在这个时间已有固定约定，请换一个时间。';
+export const CONTRACT_CONFLICT_MESSAGE = '该角色在此时间已有固定约定，请更换时间。';
 type RecordWithAppointment = Task | Anniversary;
 type Appointment = NonNullable<Task['appointment']>;
 type Clock = Pick<CharacterProfile, 'customTimezoneEnabled' | 'customTimezone'>;

@@ -396,7 +396,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
       try {
           const outcome = await disableCharacterAmsg2Schedule(targetChar);
           if (outcome.cleanupFailed) {
-              addToast('TA 在云端的聊天上下文没能清掉，可以稍后进主动消息 2.0 面板再关一次。', 'error');
+              addToast('TA 在云端的聊天上下文清除失败，请稍后前往主动消息 2.0 面板重新关闭。', 'error');
           }
           updateCharacter(targetId, prev => ({
               timeAwarenessEnabled: false,
@@ -716,7 +716,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           }
           addToast(`${dateStr} 已强制重新总结`, 'success');
       } catch (e: any) {
-          addToast(isOutputLimitError(e) ? `重总结失败。${outputLimitShortMessage(true)}` : `重总结失败: ${e.message || '未知错误'}`, 'error');
+          addToast(isOutputLimitError(e) ? `重新总结失败。${outputLimitShortMessage(true)}` : `重新总结失败: ${e.message || '未知错误'}`, 'error');
       }
   };
 
@@ -785,11 +785,11 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           const failedBatch = result.batches.find(batch => !batch.ok);
           if (failedBatch) {
               throw new Error(
-                  `第 ${failedBatch.index}/${failedBatch.total} 批未能无损清洗：${failedBatch.error || '完整性校验失败'}。本次没有写入任何记忆`,
+                  `第 ${failedBatch.index}/${failedBatch.total} 批未能无损清洗：${failedBatch.error || '完整性校验失败'}。本次未写入任何记忆`,
               );
           }
           if (result.memories.length === 0) {
-              throw new Error('没有整理出可导入的记忆');
+              throw new Error('未整理出可导入的记忆');
           }
 
           const pad2 = (value: number) => String(value).padStart(2, '0');
@@ -1114,7 +1114,7 @@ ${isInitialGeneration ? `
               return;
           }
           setCloudCleanupFailTarget(null);
-          addToast(result.cloudUnconfirmed ? '本地角色已删除，云端清理未确认，请到设置里的云端数据管理重试。' : result.cloudPending ? '角色已删除，云端清理已受理，可在设置里查看进度。' : '连接已断开', result.cloudUnconfirmed ? 'error' : 'success');
+          addToast(result.cloudUnconfirmed ? '本地角色已删除，云端清理未确认，请前往「设置」中的云端数据管理重试。' : result.cloudPending ? '角色已删除，云端清理已受理，可在「设置」中查看进度。' : '连接已断开', result.cloudUnconfirmed ? 'error' : 'success');
       } finally {
           setIsDeleting(false);
       }
@@ -1163,7 +1163,7 @@ ${isInitialGeneration ? `
       try {
           await resolveBlobRefsDeep(portableData);
       } catch {
-          addToast('导出失败：角色身上的图读取不出来', 'error');
+          addToast('导出失败：无法读取角色的图片', 'error');
           return;
       }
 
@@ -1343,7 +1343,7 @@ ${isInitialGeneration ? `
                                                            />
                                                        ))}
                                                        {section.chars.length === 0 && (
-                                                           <div className="text-xs text-primary-text px-3 pb-1">空分组——在角色「设定」页里指派</div>
+                                                           <div className="text-xs text-primary-text px-3 pb-1">分组暂无角色，请在角色「设定」页中指派</div>
                                                        )}
                                                    </div>
                                                )}
@@ -1528,7 +1528,7 @@ ${isInitialGeneration ? `
                            <div className="p-4 space-y-4">
                                <div>
                                    <label className="text-xs font-bold text-primary-text uppercase tracking-widest block">时间感知 & 时区</label>
-                                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">下面三个开关相互独立、可任意组合。改完即时生效（下一条回复起算）。</p>
+                                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">以下三个开关相互独立，可任意组合。修改后从下一条回复起生效。</p>
                                </div>
 
                                {/* 1. 聊天 · 时间感知强化 */}
@@ -1536,7 +1536,7 @@ ${isInitialGeneration ? `
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
                                            <p className="text-xs font-bold text-slate-700">聊天 · 时间感知强化</p>
-                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认开。开启后角色会知道现实时间和你们多久没聊；关掉后不再提供现实时间与消息时间戳，更适合架空剧情。</p>
+                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认开启。开启后，角色可获知现实时间以及距上次聊天的时长；关闭后不再提供现实时间与消息时间戳，更适合架空剧情。</p>
                                        </div>
                                        <Switch
                                            aria-label="聊天 · 时间感知强化"
@@ -1546,7 +1546,7 @@ ${isInitialGeneration ? `
                                    </div>
                                    {formData.timeAwarenessEnabled === false && formData.activeMsg2Config?.enabled === true && (
                                        <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
-                                           当前仍开着主动消息 2.0：后台定时与角色作息继续按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
+                                           主动消息 2.0 仍处于开启状态：后台定时与角色作息继续按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
                                        </p>
                                    )}
                                </div>
@@ -1556,7 +1556,7 @@ ${isInitialGeneration ? `
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
                                            <p className="text-xs font-bold text-slate-700">自定义时区</p>
-                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认关（跟随本机）。开启后角色活在自己的时区里，按所选时区过日子，也知道和你有时差——适合异国恋、角色身处异国。</p>
+                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认关闭（跟随本机）。开启后，角色按所选时区作息，并知晓与你的时差，适合异国恋或角色身处异国的设定。</p>
                                        </div>
                                        <Switch
                                            aria-label="自定义时区"
@@ -1583,7 +1583,7 @@ ${isInitialGeneration ? `
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
                                            <p className="text-xs font-bold text-slate-700">线下时间感知（约会）</p>
-                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认开。见面时剧情会跟着现实时间走。关掉后剧情脱离现实时间线，更适合纯架空。</p>
+                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认开启。见面时剧情跟随现实时间推进。关闭后剧情脱离现实时间线，更适合纯架空设定。</p>
                                        </div>
                                        <Switch
                                            aria-label="线下时间感知（约会）"
@@ -1601,7 +1601,7 @@ ${isInitialGeneration ? `
                            <div className="p-4 space-y-4">
                                <div>
                                    <label className="text-xs font-bold text-primary-text uppercase tracking-widest block">生活记录注入</label>
-                                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">把你在桌面「生活记录」App 里的饮食、饮水、睡眠、锻炼、待办、生理期、药盒与记账作为潜意识背景注入给该角色；你明确说出相关事实时，TA 还能帮你顺手记一笔（聊天里会出卡片，可确认 / 否决）。</p>
+                                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">将桌面「生活记录」App 中的饮食、饮水、睡眠、锻炼、待办、生理期、药盒与记账作为潜意识背景注入该角色；你明确提及相关事实时，TA 可代为记录（聊天中会显示卡片，可确认 / 否决）。</p>
                                </div>
 
                                {/* 总开关 */}
@@ -1609,7 +1609,7 @@ ${isInitialGeneration ? `
                                    <div className="flex items-center justify-between gap-3">
                                        <div className="min-w-0">
                                            <p className="text-xs font-bold text-slate-700">总开关</p>
-                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认关。关闭时不注入任何生活记录内容，连代记指令的用法都不会教给角色。</p>
+                                           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">默认关闭。关闭时不注入任何生活记录内容，也不向角色提供代记指令的用法。</p>
                                        </div>
                                         <Switch
                                             aria-label="生活记录注入总开关"
@@ -1654,7 +1654,7 @@ ${isInitialGeneration ? `
                                <div className="px-4 py-3 flex items-center justify-between gap-3">
                                    <div className="min-w-0">
                                        <p className="text-xs font-bold text-slate-700">允许 TA 上锁</p>
-                                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">可锁的范围在「设置 › 应用锁」里选。</p>
+                                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">可锁范围请在「设置 › 应用锁」中选择。</p>
                                    </div>
                                    <Switch
                                        aria-label="允许 TA 上锁"
@@ -1692,12 +1692,12 @@ ${isInitialGeneration ? `
                                        </button>
                                    </div>
                                </div>
-                               <p className="text-[11px] text-slate-500">已有 voice_id 可直接填，不依赖查询。聊天角色配置后，后续接 TTS 可直接读取。</p>
+                               <p className="text-[11px] text-slate-500">已有 voice_id 可直接填写，无需查询。配置后，语音合成将直接读取。</p>
 
                                <div className="border-t border-slate-100 pt-3 space-y-2">
                                    <div className="flex items-baseline justify-between gap-2">
                                        <span className={FIELD_LABEL_CLASS}>MiniMax 合成参数</span>
-                                       <span className="text-[11px] text-slate-500">老角色默认经典</span>
+                                       <span className="text-[11px] text-slate-500">旧角色默认使用经典参数</span>
                                    </div>
                                    <SegmentedControl aria-label="MiniMax 合成参数"
                                        value={formData.voiceProfile?.minimaxParamVersion === 'natural-v2' ? 'natural-v2' : 'legacy'}
@@ -1708,7 +1708,7 @@ ${isInitialGeneration ? `
                                        options={[{ value: 'legacy', label: '经典参数' }, { value: 'natural-v2', label: '新版自然参数' }]} />
                                    <p className={FIELD_HELP_CLASS}>
                                        {formData.voiceProfile?.minimaxParamVersion === 'natural-v2'
-                                           ? '对齐捏声音试听与聊天、见面、电话参数，保留模型原生韵律，不再自动给每个标点插停顿。'
+                                           ? '对齐捏声音试听与聊天、见面、电话参数，保留模型原生韵律，不再自动为每个标点插入停顿。'
                                            : '保留现有自动停顿、参数限幅和动态情感优先规则，历史效果不会改变。'}
                                    </p>
                                </div>
@@ -1756,7 +1756,7 @@ ${isInitialGeneration ? `
                                        className={FIELD_CLASS}
                                        placeholder="粘贴 reference_id 或整条 fish.audio 链接"
                                    />
-                                   <p className={FIELD_HELP_CLASS}>从 fish.audio 选好音色后，把那一页的链接（含 ?modelId=…）或 32 位 id 直接贴进来都行，会自动识别。设置里语音选「鱼声 Fish」后该角色就用它合成；与上面的 MiniMax voice_id 各存各的。</p>
+                                   <p className={FIELD_HELP_CLASS}>在 fish.audio 选择音色后，可直接粘贴该页面的链接（含 ?modelId=…）或 32 位 id，将自动识别。设置中的语音选择「鱼声 Fish」后，该角色将使用此音色合成；与上方的 MiniMax voice_id 分别保存。</p>
                                </div>
 
                                {/* ElevenLabs 音色：角色独立保存，设置页只负责 Key / 模型。 */}
@@ -1781,7 +1781,7 @@ ${isInitialGeneration ? `
                                        className={FIELD_CLASS}
                                        placeholder="粘贴 Voice ID 或 ElevenLabs 音色页面链接"
                                    />
-                                   <p className={FIELD_HELP_CLASS}>从 ElevenLabs Voices / Voice Library 复制 Voice ID；也可直接粘贴含 voiceId 的页面链接。设置里语音选 ElevenLabs 后使用，与 MiniMax、鱼声音色分别保存。</p>
+                                   <p className={FIELD_HELP_CLASS}>从 ElevenLabs Voices / Voice Library 复制 Voice ID；也可直接粘贴含 voiceId 的页面链接。设置中的语音选择 ElevenLabs 后生效，与 MiniMax、鱼声音色分别保存。</p>
                                </div>
 
                                {/* 语速：三家 TTS 共用 voiceProfile.speed */}
@@ -1804,8 +1804,8 @@ ${isInitialGeneration ? `
                                    />
                                    <p className={FIELD_HELP_CLASS}>
                                        {apiConfig.ttsProvider === 'elevenlabs' && isElevenLabsV4Model(apiConfig.elevenLabsModel)
-                                           ? '当前 ElevenLabs v4 不支持数值语速，这个值会保留给其他模型。v4 请用 [measured]、[Quick, light, playful pace] 等 Audio Tags 控制节奏。'
-                                           : '越小越慢、越像娓娓道来。1.0 正常；觉得“赶”就拉到 0.85–0.95。MiniMax、鱼声与支持语速参数的 ElevenLabs 模型共用该角色的语速。'}
+                                           ? '当前 ElevenLabs v4 不支持数值语速，此值将保留给其他模型。v4 请用 [measured]、[Quick, light, playful pace] 等 Audio Tags 控制节奏。'
+                                           : '数值越小，语速越慢；1.0 为正常语速。如语速偏快，可调至 0.85–0.95。MiniMax、鱼声与支持语速参数的 ElevenLabs 模型共用该角色的语速。'}
                                    </p>
                                </div>
 
@@ -1988,13 +1988,13 @@ ${isInitialGeneration ? `
        <Modal isOpen={showImportModal} title="记忆导入/清洗" onClose={() => setShowImportModal(false)} footer={<><button onClick={handleImportMemories} disabled={isProcessingMemory || importLengthInfo.overLimit} className={MODAL_PRIMARY_BUTTON_CLASS}>{isProcessingMemory && <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin opacity-70"></div>}{isProcessingMemory ? '处理中...' : importLengthInfo.overLimit ? '请先分批' : '开始执行'}</button></>}>
            <div className="space-y-3">
                <div className="text-xs text-slate-500 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                   适合从其它应用“搬家”。最多 5 万字，字数只在本地统计；AI 只整理时间与事件结构，不摘要、不合并、不省略原有细节。5 万字以内会自动分批，无需手动切。
+                   适用于从其他应用迁移记忆。最多 5 万字，字数仅在本地统计；AI 仅整理时间与事件结构，不摘要、不合并、不省略原有细节。5 万字以内将自动分批，无需手动拆分。
                </div>
                {importStatus && <div className="text-xs text-primary-text font-medium">{importStatus}</div>}
                <textarea
                    value={importText}
                    onChange={e => setImportText(e.target.value)}
-                   placeholder="在此粘贴从别处带来的记忆文本…"
+                   placeholder="在此粘贴需要导入的记忆文本…"
                    className={`${FIELD_CLASS} h-40 resize-none`}
                />
                {importLengthInfo.overLimit && (
@@ -2103,7 +2103,7 @@ ${isInitialGeneration ? `
             <div className="max-h-[50vh] overflow-y-auto no-scrollbar space-y-3 p-1">
                 {worldbooks.length === 0 ? (
                     <div className="text-center text-slate-500 text-xs py-8">
-                        还没有世界书，请去桌面【世界书】App 创建。
+                        暂无世界书，请前往桌面【世界书】App 创建。
                     </div>
                 ) : (
                     <>
@@ -2117,7 +2117,7 @@ ${isInitialGeneration ? `
                             // 搜索态：扁平结果列表
                             <div className="space-y-2">
                                 {wbModalSearchResults.books.length === 0 ? (
-                                    <div className="text-center text-slate-500 text-xs py-6">没有匹配的世界书。</div>
+                                    <div className="text-center text-slate-500 text-xs py-6">未找到匹配的世界书。</div>
                                 ) : (
                                     wbModalSearchResults.books.map(wb => {
                                         const isMounted = formData?.mountedWorldbooks?.some(m => m.id === wb.id);
@@ -2237,7 +2237,7 @@ ${isInitialGeneration ? `
                     <button onClick={handleAddGroup} className="px-4 py-2.5 bg-primary-fill text-on-primary hover:bg-primary-fill-focus text-sm font-bold rounded-2xl active:scale-95 transition-transform shrink-0">添加</button>
                 </div>
                 {characterGroups.length === 0 ? (
-                    <div className="text-center text-xs text-slate-500 py-6">还没有分组。建一个试试——角色列表和各处选角色的地方都会按组展示。</div>
+                    <div className="text-center text-xs text-slate-500 py-6">暂无分组。新建分组后，角色列表和各处的角色选择均按分组显示。</div>
                 ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto no-scrollbar">
                         {sortCharacterGroups(characterGroups).map(g => (
@@ -2253,7 +2253,7 @@ ${isInitialGeneration ? `
                                     onClick={async () => {
                                         const ok = await requestConfirm({
                                             title: `删除分组「${g.name}」？`,
-                                            message: '分组内的角色不会被删除，只会移回「未分组」。',
+                                            message: '分组内的角色不会被删除，仅移回「未分组」。',
                                             confirmText: '删除分组',
                                             variant: 'danger',
                                         });
@@ -2269,7 +2269,7 @@ ${isInitialGeneration ? `
                         ))}
                     </div>
                 )}
-                <p className="text-xs text-slate-500 leading-relaxed bg-slate-50 p-2.5 rounded-xl">删除分组不会删除角色，组内角色会回到「未分组」。给角色指派分组：进入角色的「设定」页。</p>
+                <p className="text-xs text-slate-500 leading-relaxed bg-slate-50 p-2.5 rounded-xl">删除分组不会删除角色，组内角色会回到「未分组」。如需为角色指派分组，请进入角色的「设定」页。</p>
             </div>
         </Modal>
 
@@ -2294,9 +2294,9 @@ ${isInitialGeneration ? `
             </div>}
         >
             <p className="text-sm text-slate-600 leading-relaxed py-2">
-                TA 的云端数据还没能确认清理（可能是断网或 Worker 没响应），本地角色暂时没有删除。<br/>
-                <span className="text-xs text-red-600 font-bold">选「仍然删除」的话，残留的任务之后可能仍会到点推送</span>
-                <span className="text-xs text-slate-500">——可以去设置 → 主动消息 2.0 → 云端数据管理继续检查。</span>
+                TA 的云端数据尚未确认清理（可能因断网或 Worker 无响应），本地角色暂未删除。<br/>
+                <span className="text-xs text-red-600 font-bold">若选择「仍然删除」，残留的任务之后仍可能按时推送</span>
+                <span className="text-xs text-slate-500">。可前往「设置 → 主动消息 2.0 → 云端数据管理」继续检查。</span>
             </p>
         </Modal>
 
@@ -2316,7 +2316,7 @@ ${isInitialGeneration ? `
                     onClick={confirmKeepAmsg2WithoutTimeAwareness}
                     disabled={isDisablingAmsgFromTimeAware}
                     className={MODAL_SECONDARY_BUTTON_CLASS}
-                >我知道自己在做什么，保留 2.0</button>
+                >我已了解影响，保留 2.0</button>
             </div>}
         >
             <div className="space-y-2.5 py-2 text-sm text-slate-600 leading-relaxed">

@@ -47,7 +47,7 @@ const FriendFeedLatestWidget: React.FC<LauncherWidgetProps> = ({ size, editing, 
             <WidgetCard kind={KIND} size={size} label="哔哔新动态" editing={editing} onClick={open}
                 className="flex flex-col gap-2 p-3.5">
                 {header}
-                {digest && <WidgetPlaceholder className="flex-1 flex items-center">还没有动态，去哔哔看看</WidgetPlaceholder>}
+                {digest && <WidgetPlaceholder className="flex-1 flex items-center">暂无动态，前往哔哔查看</WidgetPlaceholder>}
             </WidgetCard>
         );
     }

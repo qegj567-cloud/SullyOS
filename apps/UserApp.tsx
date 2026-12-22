@@ -75,7 +75,7 @@ const UserApp: React.FC = () => {
                             </div>
                         </div>
                         <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleAvatarChange} />
-                        <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认。专属头像与额外信息可在下面「在 TA 面前的我」中设置。</p>
+                        <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认头像。专属头像与额外信息可在下方「在 TA 面前的我」中设置。</p>
 
                         {/* Name field */}
                         <div className="mt-4">

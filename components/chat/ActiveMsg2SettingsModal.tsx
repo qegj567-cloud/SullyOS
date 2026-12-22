@@ -109,14 +109,14 @@ interface ActiveMsg2SettingsModalProps {
 }
 
 const MODE_OPTIONS = [
-  { id: 'fixed', label: '固定内容', desc: '到点直接发送你写好的内容，不经过 AI 生成。' },
+  { id: 'fixed', label: '固定内容', desc: '到点直接发送你填写的内容，不经过 AI 生成。' },
   { id: 'prompted', label: '指定话题', desc: '到点结合最新的聊天上下文和角色设定，围绕你指定的话题生成消息。' },
   { id: 'auto', label: '自由发挥', desc: '到点结合最新的聊天上下文、角色设定和当前时间，由 TA 自己决定聊什么。' },
 ] as const;
 
 const EXPIRE_POLICY_OPTIONS = [
-  { id: 'expire', label: '看情况', desc: 'ta 看着对话决定说不说' },
-  { id: 'force', label: '到点必发', desc: '闹钟型，照发' },
+  { id: 'expire', label: '由 TA 判断', desc: 'TA 根据对话决定是否发送' },
+  { id: 'force', label: '到点必发', desc: '到点直接发送' },
 ] as const;
 
 // 提示块里的小按钮：主操作一档；次要的用 INLINE_BUTTON_CLASS；行内取消用浅红。
@@ -168,15 +168,15 @@ export const describeFooterSubmit = (state: {
 /** 后台没连上时给的那一句提示；权限、订阅这些排障细节不放在普通界面上。 */
 const describeSetupHint = (pushStatus: Awaited<ReturnType<typeof ActiveMsgClient.getPushStatus>>): string => {
   const pushProblem = pushStatus.transport === 'third-party'
-    ? (pushStatus.hasSubscription ? '' : '第三方推送还没配置好。')
+    ? (pushStatus.hasSubscription ? '' : '第三方推送尚未配置完成。')
     : !pushStatus.supported
-      ? '当前浏览器收不到网页推送，可以在系统设置里改用第三方推送 App。'
+      ? '当前浏览器无法接收网页推送，可在系统设置中改用第三方推送 App。'
       : pushStatus.permission === 'denied'
-        ? '通知权限被拒绝了，需要在浏览器设置里重新允许。'
+        ? '通知权限已被拒绝，请在浏览器设置中重新允许。'
         : pushStatus.permission !== 'granted'
-          ? '还没开通知权限。'
-          : pushStatus.hasSubscription ? '' : '这台设备还没开启推送。';
-  return `还没连上主动消息后台，先到系统设置里完成「主动消息 2.0」的配置。${pushProblem}`;
+          ? '尚未开启通知权限。'
+          : pushStatus.hasSubscription ? '' : '此设备尚未开启推送。';
+  return `尚未连接主动消息后台，请先在系统设置中完成「主动消息 2.0」的配置。${pushProblem}`;
 };
 
 const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
@@ -507,14 +507,14 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     }
 
     if (failed.size) {
-      addToast(`主动频率已保存，但 TA 排的重复消息有 ${failed.size} 次没能取消，可以在任务列表里单独取消。`, 'error');
+      addToast(`主动频率已保存，但 TA 安排的重复消息有 ${failed.size} 次取消失败，可在任务列表中单独取消。`, 'error');
     } else if (!synced) {
-      addToast('主动频率已保存在本机，这次没同步到云端，下次同步时会自动带上。', 'error');
+      addToast('主动频率已保存在本机，本次未同步到云端，下次同步时将自动上传。', 'error');
     } else if (!globalReady && toCancel.length) {
-      addToast('主动频率已保存在本机；已排过的重复消息可在恢复全局连接后于列表中取消。', 'info');
+      addToast('主动频率已保存在本机；已安排的重复消息可在恢复全局连接后于列表中取消。', 'info');
     } else {
       addToast(toCancel.length
-        ? `主动频率已保存，TA 排过的 ${toCancel.length} 次重复消息已经取消。`
+        ? `主动频率已保存，TA 安排的 ${toCancel.length} 次重复消息已取消。`
         : '主动频率已保存。', 'info');
     }
     return true;
@@ -560,14 +560,14 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       addToast(
         globalPaused
           ? '全局总开关当前处于暂停状态，恢复总开关后再取消远端任务。'
-          : '请先去系统设置里完成“主动消息 2.0”的全局配置。',
+          : '请先在系统设置中完成“主动消息 2.0”的全局配置。',
         'info',
       );
       return;
     }
     if (!(await requestConfirm({
-      title: '取消这条主动消息排程？',
-      message: '取消后角色不会在原定时间发送这条消息。',
+      title: '取消此主动消息排程？',
+      message: '取消后角色不会在原定时间发送此消息。',
       confirmText: '确认取消',
     }))) return;
     // alreadyGone = 远端本来就没有这一条（一次性任务发完就删行）。这也是取消成功，
@@ -580,7 +580,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       console.warn('[ActiveMsg2Modal] 远端取消失败（保留记录待重试）', e);
       onSave((prev) => buildConfig(prev, (list) =>
         list.map((x) => x.taskUuid === t.taskUuid ? { ...x, lastError: '远端取消失败，可重试' } : x)));
-      addToast('任务取消失败（远端未确认），稍后重试。', 'error');
+      addToast('任务取消失败（远端未确认），请稍后重试。', 'error');
       // 排程有埋点、取消没有的话，任务生命周期只记了一半。三个结果各有各的含义：
       // failed = 远端照发但面板以为拦下了，是对账不平里最难受的一种。
       trackEvent('取消定时消息', { result: 'failed' });
@@ -598,7 +598,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       { lastSyncedAt: Date.now() },
     ));
     addToast(alreadyGone
-      ? '这条任务在远端已不存在（多半已经发过了），已从列表移除。'
+      ? '此任务在远端已不存在（可能已经发送），已从列表移除。'
       : '任务已取消。', 'info');
     trackEvent('取消定时消息', { result: alreadyGone ? '远端已不存在' : 'ok' });
   };
@@ -611,7 +611,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         instantChatEnabled: instantChatOn,
       });
       if (outcome.cleanupFailed) {
-        addToast('ta 在云端的聊天上下文没能清掉，可以稍后重开面板再关一次。', 'error');
+        addToast('清除 ta 的云端聊天上下文失败，可稍后重新打开面板并再次关闭。', 'error');
       }
       onSave((prev) => outcome.applyToConfig(prev, {
         instantChatEnabled: instantChatOn ? undefined : false,
@@ -640,10 +640,10 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
       if (!globalReady) {
         if (globalPaused) {
-          addToast('全局「主动消息 2.0」总开关当前已暂停，请先到系统设置里重新开启后再新建或修改任务。', 'info');
+          addToast('全局「主动消息 2.0」总开关当前已暂停，请先在系统设置中重新开启，再新建或修改任务。', 'info');
           return;
         }
-        throw new Error('请先去系统设置里完成“主动消息 2.0”的全局配置。');
+        throw new Error('请先在系统设置中完成“主动消息 2.0”的全局配置。');
       }
 
       // 时间框里的是用户桌上的钟，先折成绝对时刻再往下传。裸墙钟交出去的话，排程接口
@@ -720,7 +720,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
             char, config, apiConfig, tasks: otherAiTasks,
           });
           if (refresh.status === 'partial') {
-            addToast(`该角色排好的主动消息里，有 ${refresh.failed} 次的 API 凭据没刷新成功，稍后重新保存可重试。`, 'error');
+            addToast(`该角色已安排的主动消息中，有 ${refresh.failed} 次的 API 凭据刷新失败，可稍后重新保存以重试。`, 'error');
           }
         } catch (refreshError) {
           console.warn('[ActiveMsg2Modal] 刷新其余任务的 API 凭据失败', refreshError);
@@ -761,8 +761,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     && dailySends.day === dayKeyInZone(now, Intl.DateTimeFormat().resolvedOptions().timeZone)
     ? dailySends : null;
   const todayLine = todayCount && todayCount.sends > 0
-    ? `今天 TA 已主动找你 ${todayCount.sends} 次`
-      + (todayCount.llmCalls ? `，后台一共调用了 ${todayCount.llmCalls} 次 AI` : '')
+    ? `今天 TA 已主动联系你 ${todayCount.sends} 次`
+      + (todayCount.llmCalls ? `，后台共调用 ${todayCount.llmCalls} 次 AI` : '')
     : null;
   // 关掉「可以排重复的」时会一起取消的那几条（在那一页上提前说）。
   const selfRecurringTaskCount = tasks.filter((t) => t.source === 'character'
@@ -770,7 +770,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
   const hintInput = (
     <textarea
-      aria-label={mode === 'prompted' ? '这次想聊什么' : '补充灵感'}
+      aria-label={mode === 'prompted' ? '本次话题' : '补充灵感'}
       value={promptHint}
       onChange={(event) => setPromptHint(event.target.value)}
       placeholder={mode === 'prompted' ? '例如：问问我今天的考试怎么样' : '例如：今天下雨，想聊一点轻松的'}
@@ -817,7 +817,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           <div role="status" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
             <div className="font-bold">云端后台任务已被暂停</div>
             <p>
-              定时主动消息到点不会发，私聊云端生成不受影响。恢复后只补发晚到一小时以内的，更早的作废，重复任务跳到下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 后台管理 → 后台连接」恢复。
+              定时主动消息到点不会发送，私聊云端生成不受影响。恢复后仅补发延迟一小时以内的，更早的作废，重复任务顺延至下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 后台管理 → 后台连接」恢复。
             </p>
             <button
               type="button"
@@ -856,7 +856,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         </section>
         <div className={`${CARD_CAPTION_CLASS} !mt-2`}>
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>
-          {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」里开启。</p>}
+          {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」中开启。</p>}
           {!globalReady && setupHint ? <p>{setupHint}</p> : null}
           {!enabled && isAmsg2EnabledForChar(char) && <p>关闭尚未保存，请点击下方「确认关闭」。</p>}
         </div>
@@ -882,7 +882,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 onClick={confirmEnableWithoutTimeAwareness}
                 className={INLINE_BUTTON_CLASS}
               >
-                我知道自己在做什么，仍然开启
+                已了解影响，仍然开启
               </button>
             </div>
           </div>
@@ -914,7 +914,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   onClick={confirmEnableWithoutTimeAwareness}
                   className={INLINE_BUTTON_CLASS}
                 >
-                  我知道自己在做什么，继续使用
+                  已了解影响，继续使用
                 </button>
               </div>
             </div>
@@ -934,7 +934,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   这些到点会被跳过。不替用户删，说清楚两条路让用户自己选。 */}
               {selfRecurringTaskCount > 0 && !resolveAmsgLimits(saved).allowSelfRecurring ? (
                 <div className={`${ROW_SUB_CLASS} !text-orange-700`}>
-                  TA 之前排过 {selfRecurringTaskCount} 次重复消息，之后都不会再发了。想留着，就在「调整」里打开「允许每天／每周重复」；不要了，可以在下面的列表里取消。
+                  TA 之前安排过 {selfRecurringTaskCount} 次重复消息，之后不会再发送。如需保留，请在「调整」中开启「允许每天／每周重复」；如不需要，可在下方列表中取消。
                 </div>
               ) : null}
             </div>
@@ -1067,7 +1067,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 }}
               />
               <p className={FIELD_HELP_CLASS} aria-live="polite">
-                {mode === 'fixed' ? <>到点直接发送你写好的内容，<strong>不经过 AI 生成。</strong></> : MODE_OPTIONS.find(option => option.id === mode)?.desc}
+                {mode === 'fixed' ? <>到点直接发送你填写的内容，<strong>不经过 AI 生成。</strong></> : MODE_OPTIONS.find(option => option.id === mode)?.desc}
               </p>
             </div>
 
@@ -1090,7 +1090,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 onChange={setRecurrenceType}
               />
               <div className={FIELD_HELP_CLASS}>
-                2.0 标准版目前只支持：一次 / 每天 / 每周。30 分钟、1 小时、2 小时这类间隔暂时不支持。
+                2.0 标准版目前仅支持：一次 / 每天 / 每周。暂不支持 30 分钟、1 小时、2 小时等间隔。
               </div>
             </div>
 
@@ -1113,16 +1113,16 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 <textarea
                   value={userMessage}
                   onChange={(event) => setUserMessage(event.target.value)}
-                  placeholder="写下要发送的原文，TA 不会用 AI 改写"
+                  placeholder="请填写要发送的原文，内容不会经 AI 改写"
                   className={`${FIELD_CLASS} h-28 resize-none`}
                 />
               </div>
             ) : (
               <>
                 {mode === 'prompted' ? <div>
-                  <label className={FIELD_LABEL_CLASS}>这次想聊什么</label>
+                  <label className={FIELD_LABEL_CLASS}>本次话题</label>
                   {hintInput}
-                  <p className={FIELD_HELP_CLASS}>写话题或要求，具体消息由 AI 生成。</p>
+                  <p className={FIELD_HELP_CLASS}>请填写话题或要求，具体消息由 AI 生成。</p>
                 </div> : <details key={editingTaskUuid || 'new'} open={promptHint ? true : undefined} className="group border-t border-slate-100">
                   <summary className={COLLAPSE_ROW_CLASS}>补充灵感（可选）<CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" /></summary>
                   <p className="mx-1 mb-2 text-xs leading-relaxed text-slate-500">仅供参考，TA 仍可自行选择话题。</p>

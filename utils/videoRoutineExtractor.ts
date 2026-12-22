@@ -84,7 +84,7 @@ export function normalizeRoutinePayload(
     });
 
     if (moves.length === 0) {
-        throw new Error('未能从内容中整理出有效的跟练动作，请换一段更清晰的视频或补充文字说明');
+        throw new Error('未能从内容中整理出有效的跟练动作，请更换更清晰的视频或补充文字说明');
     }
 
     const totalDurationSec = moves.reduce((sum, m) => sum + m.durationSec, 0);
@@ -241,7 +241,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             sheets.push(canvas.toDataURL('image/jpeg', 0.76));
         }
 
-        opts.onStage?.('正在请 AI 拆解每个动作、时长与发力要领…');
+        opts.onStage?.('正在由 AI 拆解每个动作、时长与发力要领…');
         const prompt = `这是一段总时长 ${Math.round(duration)} 秒（${formatSecondsClock(duration)}）的运动跟练视频关键帧时间轴拼图（每格左下角为 mm:ss 时间戳）。
 ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名参考：${fallbackTitle}\n`}
 请将视频拆解为一份「无需再打开原视频，只看动作名与一句话要领就能原地跟做」的跟练动作清单：
@@ -273,7 +273,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
             timeoutMs: 90_000,
         });
         const parsed = extractLooseJson(raw);
-        if (!parsed) throw new Error('AI 返回的动作单格式无法解析，请重试一次');
+        if (!parsed) throw new Error('AI 返回的动作单格式无法解析，请重试');
         const { routine, moveTimestamps } = normalizeRoutinePayload(
             parsed,
             fallbackTitle,

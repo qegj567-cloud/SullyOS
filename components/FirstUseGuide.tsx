@@ -5,15 +5,15 @@ import { useOS } from '../context/OSContext';
 import { AppID } from '../types';
 import { GUIDE_SULLY_ID, hasGuideApi, hasGuideSecondaryApi, setGuideStep, setVectorGuideSkipped, useFirstUseGuideStep, useGuideUseMainApi, useVectorGuideSkipped } from '../utils/firstUseGuide';
 
-const titles = ['为了您的使用体验，请先配置 API 和向量记忆！', '配置向量记忆', '开启 Sully 的全自动记忆', '从神经链接进入聊天', '认识生成按钮', '试着从桌面回到聊天', '记忆会自动整理'];
+const titles = ['请先配置 API 和向量记忆', '配置向量记忆', '开启 Sully 的全自动记忆', '从神经链接进入聊天', '认识生成按钮', '从桌面回到聊天', '记忆会自动整理'];
 const descriptions = [
-    '先点「新建预设」，填写预设名称、服务商地址和 API Key，刷新模型列表后下拉选择聊天模型（也可手动输入），再点「创建并选用」。已有预设可直接点选，生效后点下一步。',
-    '向量模型负责按含义找回记忆，与聊天模型不同。不熟悉的话，按下方硅基流动预设选择模型、填写 Key 并保存；熟悉 Embedding 的用户也可以填写其他兼容的向量模型。',
+    '请先点击「新建预设」，填写预设名称、服务商地址和 API Key，刷新模型列表后下拉选择聊天模型（也可手动输入），再点击「创建并选用」。已有预设可直接选择，生效后点击「下一步」。',
+    '向量模型负责按含义检索记忆，与聊天模型不同。如不熟悉，可按下方硅基流动预设选择模型、填写 Key 并保存；熟悉 Embedding 的用户也可以填写其他兼容的向量模型。',
     '在 Sully 卡片上先开启「记忆宫殿」，再开启「全自动记忆」。之后达到整理条件时会自动归档和召回，无需每次手动操作。自动整理会使用 API，并按服务商规则计费。',
-    '点击 Sully，再点击角色详情右上角的「发消息」，就能进入 Sully 的聊天界面。神经链接也是日后查看和修改角色记忆的入口。',
-    '圈出的闪电按钮就是「生成」，默认在聊天页右上角。先在底部输入并发送文字，再用它让 Sully 回复；也可在输入设置中改为发送按钮代替生成。这里只认识位置，不需要点击：生成会调用 API，可能扣费。',
-    '已经回到桌面，请点击「聊天」App，再次进入对话。以后退出聊天后，也可以这样回来；聊天页左上角的返回按钮可以回到桌面。',
-    '以后可以在这里和 Sully 聊天，点「完成引导」回到桌面。配置向量记忆并开启全自动后，日常只管聊天，无需再主动整理。查看和更改记忆可到「神经链接」→ Sully →「记忆」或「门牌」；向量节点在「记忆宫殿」查看。原始记忆档案是文字记录，记忆宫殿负责按含义检索，两者不需要重复手动维护。',
+    '点击 Sully，再点击角色详情右上角的「发消息」，即可进入 Sully 的聊天界面。神经链接也是日后查看和修改角色记忆的入口。',
+    '圈出的闪电按钮为「生成」，默认位于聊天页右上角。在底部输入并发送文字后，点击该按钮由 Sully 回复；也可在输入设置中改为由发送按钮代替生成。此处仅需了解位置，无需点击：生成会调用 API，可能产生费用。',
+    '已回到桌面，请点击「聊天」App，再次进入对话。以后退出聊天后，可通过相同方式返回；聊天页左上角的返回按钮可回到桌面。',
+    '以后可在此处与 Sully 聊天，点击「完成引导」回到桌面。配置向量记忆并开启全自动后，日常聊天无需再主动整理记忆。查看和更改记忆可前往「神经链接」→ Sully →「记忆」或「门牌」；向量节点在「记忆宫殿」查看。原始记忆档案是文字记录，记忆宫殿负责按含义检索，两者不需要重复手动维护。',
 ];
 
 export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }) {
@@ -85,30 +85,30 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             let selector = '';
             if (step === 0) {
                 if (document.querySelector('[data-api-preset-editor]')) {
-                    selector = '[data-api-preset-editor] [data-api-field="base-url"]'; hint = '在新预设里填写服务商地址';
+                    selector = '[data-api-preset-editor] [data-api-field="base-url"]'; hint = '在新预设中填写服务商地址';
                 } else if (document.querySelector('[data-guide="api-create-preset"]')) {
                     selector = '[data-guide="api-create-preset"]'; hint = '点击新建预设，开始配置';
                 } else if (document.querySelector('[data-guide="api"] .api-preset-trigger')) {
                     selector = '[data-guide="api"] .api-preset-trigger'; hint = '选择预设，立即使用';
-                } else { selector = '[data-guide="api"] [data-api-field="base-url"]'; hint = '从这里填写主 API 地址'; }
+                } else { selector = '[data-guide="api"] [data-api-field="base-url"]'; hint = '在此填写主 API 地址'; }
             }
             if (step === 1) {
                 selector = secondaryReady ? '[data-guide="embedding"]' : '[data-guide="use-main-api"]';
-                hint = secondaryReady ? '配置向量记忆，或选择跳过' : '可点这里，暂时沿用主 API';
+                hint = secondaryReady ? '配置向量记忆，或选择跳过' : '可点击此处，暂时沿用主 API';
             }
-            if (step === 2) { selector = '[data-guide="sully-memory"]'; hint = '开启这两个记忆开关'; }
+            if (step === 2) { selector = '[data-guide="sully-memory"]'; hint = '开启两个记忆开关'; }
             if (step === 3) {
                 selector = document.querySelector('[data-guide="sully-message"]') ? '[data-guide="sully-message"]' : '[data-guide="sully-card"]';
                 hint = selector.includes('sully-message') ? '点击「发消息」进入聊天' : '点击 Sully，打开角色详情';
             }
-            if (step === 4) { selector = '[data-guide="generate"]'; hint = '生成按钮 · 认识位置即可'; }
+            if (step === 4) { selector = '[data-guide="generate"]'; hint = '生成按钮 · 了解位置即可'; }
             if (step === 5) { selector = '[data-launcher-item="chat"]'; hint = '点击「聊天」回到对话'; }
             let next = selector ? document.querySelector(selector) : null;
             if (step === 2 && next) {
                 const toggle = next.querySelector<HTMLInputElement>('input:not(:checked):not(:disabled)');
                 if (toggle) {
                     next = toggle.closest('label');
-                    hint = sully?.memoryPalaceEnabled ? '点击开启「全自动记忆」' : '先点击开启「记忆宫殿」';
+                    hint = sully?.memoryPalaceEnabled ? '点击开启「全自动记忆」' : '请先点击开启「记忆宫殿」';
                 }
             }
             if (next === current) { placeHint(); return; }
@@ -150,26 +150,26 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             {targetHint.below ? '↑ ' : '↓ '}{targetHint.text}
         </div>, document.body)}
         <div className="flex items-center justify-between gap-3">
-            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7} · {step === 6 && skippedVector ? '以后在这里聊天，记忆稍后配置' : titles[step]}</strong>
+            <strong className="text-sm">{skippedVector && step > 2 ? step : step + 1}/{skippedVector ? 6 : 7} · {step === 6 && skippedVector ? '以后可在此聊天，记忆可稍后配置' : titles[step]}</strong>
             <button className="text-xs shrink-0 text-primary" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
         <div className="flex justify-end mt-2">
-            <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">直接跳过引导</button>
+            <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">跳过引导</button>
         </div>
         {!collapsed && <>
             {targetHint?.inline && !ready && <p className="text-xs font-bold text-primary mt-2">→ {targetHint.text}</p>}
-            <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导没有为你开启全自动记忆。以后可以在这里和 Sully 聊天，点「完成引导」回到桌面；之后到「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可到「神经链接」。' : descriptions[step]}</p>
+            <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导未开启全自动记忆。以后可在此处与 Sully 聊天，点击「完成引导」回到桌面；之后可前往「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可前往「神经链接」。' : descriptions[step]}</p>
             {step === 1 && <>
-                <p className="text-xs leading-relaxed mt-2 text-amber-800">全自动记忆需要副 API 整理文字、Embedding API 检索记忆，两者缺一不可。副 API 可选择「我想暂时只用主 API」；向量记忆可暂时跳过。硅基流动需要先在<a className="underline" href="https://cloud.siliconflow.cn" target="_blank" rel="noreferrer">网页版完成实名认证</a>才能使用。</p>
+                <p className="text-xs leading-relaxed mt-2 text-amber-800">全自动记忆需要副 API 整理文字、Embedding API 检索记忆，两者缺一不可。副 API 可选择「暂时仅使用主 API」；向量记忆可暂时跳过。硅基流动需要先在<a className="underline" href="https://cloud.siliconflow.cn" target="_blank" rel="noreferrer">网页版完成实名认证</a>才能使用。</p>
             </>}
             {step === 6 && <div className="mt-3 space-y-3">{MEMORY_GUIDE_SECTIONS.map(([title, text]) => <section key={title}><strong className="text-xs">{title}</strong><p className="mt-1 text-xs leading-relaxed">{text}</p></section>)}</div>}
-            {step === 6 && <p className="text-xs leading-relaxed mt-2">聊天「＋」→ 设置里的「一键存进记忆宫殿」等是进阶手动工具。全自动用户大部分时候不需要操作，只有明确知道用途和影响时才使用。</p>}
+            {step === 6 && <p className="text-xs leading-relaxed mt-2">聊天「＋」→ 设置里的「一键存入记忆宫殿」等是进阶手动工具。全自动用户通常无需操作，请仅在明确了解用途和影响时使用。</p>}
             <div className="flex items-center gap-3 mt-3 text-xs">
                 {step > 0 && <button onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
                 <button onClick={() => navigate(step)} className="text-primary">回到本步页面</button>
-                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，回桌面' : '下一步'}</button>
+                <button disabled={!ready} onClick={() => { if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，返回桌面' : '下一步'}</button>
             </div>
-            {!ready && <p className="mt-2 text-[11px] text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点「回到本步页面」。' : '按上面的说明点击页面入口，即可继续引导。'}</p>}
+            {!ready && <p className="mt-2 text-[11px] text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点击「回到本步页面」。' : '请按上方说明点击页面入口，以继续引导。'}</p>}
         </>}
     </aside>;
 }

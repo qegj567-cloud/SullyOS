@@ -105,7 +105,7 @@ export const runCollaborationTurn = async ({
   userName,
   onStatus,
 }: RunCollaborationTurnInput): Promise<ParsedCollaborationReply> => {
-  if (!isCollaborationApiConfigured(profile)) throw new Error('请先配置这个协同模式使用的 API');
+  if (!isCollaborationApiConfigured(profile)) throw new Error('请先配置此协同模式使用的 API');
   const baseUrl = profile.baseUrl.trim().replace(/\/+$/, '');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (profile.apiKey.trim()) headers.Authorization = `Bearer ${profile.apiKey.trim()}`;
@@ -167,7 +167,7 @@ export const runCollaborationTurn = async ({
     :await request(requestBody);
   if(signal?.aborted)throw signal.reason??new DOMException('已停止协同','AbortError');
   const parsed = parseCollaborationReply(data);
-  if (!parsed.content) throw new Error('API 没有返回可用内容');
+  if (!parsed.content) throw new Error('API 未返回可用内容');
   if(mcpActive)onDelta?.(parsed.content);
   return parsed;
 };
@@ -198,7 +198,7 @@ export const summarizeCollaborationForMemory = async (input: {
   const { profile, characterId, characterName, userName, sessionTitle, messages, signal } = input;
   if (!isCollaborationApiConfigured(profile)) throw new Error('当前协同模式没有可用的总结 API');
   const transcript = collaborationMemoryTranscript(messages);
-  if (!transcript.trim()) throw new Error('这个窗口还没有可以总结的对话');
+  if (!transcript.trim()) throw new Error('此窗口暂无可总结的对话');
   const baseUrl = profile.baseUrl.trim().replace(/\/+$/, '');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (profile.apiKey.trim()) headers.Authorization = `Bearer ${profile.apiKey.trim()}`;
@@ -233,6 +233,6 @@ export const summarizeCollaborationForMemory = async (input: {
     .replace(/^[“”"'【]|[“”"'】]$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!summary) throw new Error('API 没有生成可用的记忆总结');
+  if (!summary) throw new Error('API 未生成可用的记忆总结');
   return summary.slice(0, 500);
 };

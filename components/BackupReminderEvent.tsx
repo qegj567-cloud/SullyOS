@@ -26,7 +26,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
     const interval = getBackupReminderState().intervalDays;
     // 顶部那句"多久没备份了"——从未备份 vs 已过 N 天，说人话。
     const gapLine = days == null
-        ? '你还没有导出过备份'
+        ? '你尚未导出过备份'
         : `距离上次备份已经过去 ${days} 天`;
 
     return (
@@ -43,7 +43,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                                 strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                     </div>
-                    <h2 className="text-xl font-extrabold text-white drop-shadow-sm">该备份啦</h2>
+                    <h2 className="text-xl font-extrabold text-white drop-shadow-sm">备份提醒</h2>
                     <p className="text-[12px] text-white/90 mt-1 font-medium">{gapLine}</p>
                 </div>
 
@@ -51,18 +51,18 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                 <div className="px-6 pt-5 pb-2 space-y-3">
                     <div className="bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-100 rounded-2xl p-4 space-y-2.5">
                         <p className="text-[13px] text-slate-700 leading-relaxed">
-                            <strong>到了您设定的备份时间。</strong>
+                            <strong>已到你设定的备份时间。</strong>
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                            糯米机的数据完全掌握在<strong className="text-rose-500">您自己手中</strong>——
-                            角色、聊天记录、记忆、设置全都只存在{IS_IOS_PACKAGE ? '这台设备上' : '这台设备的浏览器里'}，我们看不到、也帮不了你找回。
+                            糯米机的数据完全由<strong className="text-rose-500">你自己保管</strong>：
+                            角色、聊天记录、记忆、设置均仅保存在{IS_IOS_PACKAGE ? '此设备上' : '此设备的浏览器中'}，我们无法查看，也无法帮你找回。
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                            {IS_IOS_PACKAGE ? '一旦删除 App、换手机，或者遇到系统抽风，' : '一旦清理浏览器缓存、卸载重装、换手机，或者遇到系统抽风，'}
-                            <strong className="text-rose-500">没有备份就意味着这些全部丢失，无法恢复</strong>。
+                            {IS_IOS_PACKAGE ? '一旦删除 App、更换手机或系统出现异常，' : '一旦清理浏览器缓存、卸载重装、更换手机或系统出现异常，'}
+                            <strong className="text-rose-500">未备份的数据将全部丢失，无法恢复</strong>。
                         </p>
                         <p className="text-[12px] text-slate-500 leading-relaxed">
-                            请养成定期导出的习惯，把 ZIP 存到网盘 / 电脑 / 云备份，给自己留条后路 💛
+                            请定期导出备份，并将 ZIP 保存至网盘 / 电脑 / 云备份 💛
                         </p>
                     </div>
                     <p className="text-[10.5px] text-slate-400 text-center leading-relaxed">
@@ -82,7 +82,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                         onClick={onDismiss}
                         className="w-full py-2.5 text-slate-400 font-medium text-[12px] active:scale-95 transition-transform"
                     >
-                        知道了，稍后再说
+                        稍后处理
                     </button>
                 </div>
             </div>

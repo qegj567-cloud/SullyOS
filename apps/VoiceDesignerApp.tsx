@@ -128,7 +128,7 @@ const VoiceDesignerEditor: React.FC = () => {
   // ── Load voices ──
   const handleLoadVoices = async () => {
     const apiKey = resolveMiniMaxApiKey(apiConfig);
-    if (!apiKey) return addToast('请先在设置里配置 MiniMax API Key', 'error');
+    if (!apiKey) return addToast('请先在「设置」中配置 MiniMax API Key', 'error');
     setIsLoadingVoices(true);
     try {
       const result = await fetchMiniMaxVoices(apiKey, 'all');
@@ -246,7 +246,7 @@ const VoiceDesignerEditor: React.FC = () => {
   // ── Preview ──
   const handlePreview = async () => {
     const apiKey = resolveMiniMaxApiKey(apiConfig);
-    if (!apiKey) return addToast('请先在设置里配置 MiniMax API Key', 'error');
+    if (!apiKey) return addToast('请先在「设置」中配置 MiniMax API Key', 'error');
     const text = previewText.trim();
     if (!text) return addToast('请输入试听文本', 'error');
 
@@ -281,7 +281,7 @@ const VoiceDesignerEditor: React.FC = () => {
         }
 
         const audioRaw = data?.data?.audio;
-        if (!audioRaw || typeof audioRaw !== 'string') throw new Error('接口没有返回音频数据');
+        if (!audioRaw || typeof audioRaw !== 'string') throw new Error('接口未返回音频数据');
 
         if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
         let blob: Blob;
@@ -306,7 +306,7 @@ const VoiceDesignerEditor: React.FC = () => {
   // ── Bake voice: server synthesizes long audio with timber_weights → upload → clone ──
   const handleBakeVoice = async () => {
     const apiKey = resolveMiniMaxApiKey(apiConfig);
-    if (!apiKey) return addToast('请先在设置里配置 MiniMax API Key', 'error');
+    if (!apiKey) return addToast('请先在「设置」中配置 MiniMax API Key', 'error');
 
     const payload = buildPayload('');  // just to validate timber_weights
     if (!payload) return;
@@ -370,7 +370,7 @@ const VoiceDesignerEditor: React.FC = () => {
 
   // ── Apply to character ──
   const handleApply = () => {
-    if (!selectedChar) return addToast('没有选中角色', 'error');
+    if (!selectedChar) return addToast('请先选择角色', 'error');
     const validTimbers = timberWeights.filter(tw => tw.voice_id.trim());
     if (validTimbers.length === 0) return addToast('请至少添加一个音色', 'error');
 
@@ -408,7 +408,7 @@ const VoiceDesignerEditor: React.FC = () => {
     };
     updateCharacter(selectedChar.id, updatedProfile);
     trackEvent('把捏好的声音应用到角色');
-    addToast(`已将捏好的声音应用到「${selectedChar.name}」`, 'success');
+    addToast(`已将声音应用到「${selectedChar.name}」`, 'success');
   };
 
   const filteredVoices = useMemo(() => {
@@ -488,8 +488,8 @@ const VoiceDesignerEditor: React.FC = () => {
           </div>
           <p className="text-[10px] leading-relaxed text-slate-400">
             {minimaxParamVersion === 'natural-v2'
-              ? '试听与聊天、见面、电话统一参数；使用模型原生标点韵律，不再给每个标点自动硬塞停顿。'
-              : '完整保留原有参数、自动停顿和限幅规则，老角色默认继续使用这一档。'}
+              ? '试听与聊天、见面、电话统一参数；使用模型原生标点韵律，不再为每个标点自动插入停顿。'
+              : '完整保留原有参数、自动停顿和限幅规则，原有角色默认继续使用此参数。'}
           </p>
         </div>
 
@@ -507,17 +507,17 @@ const VoiceDesignerEditor: React.FC = () => {
                     </button>
                   )}
                   <button onClick={addTimberSlot} className="text-[10px] px-2 py-1 rounded bg-emerald-50 text-emerald-600 font-bold hover:bg-emerald-100 flex items-center gap-0.5">
-                    <Plus size={10} weight="bold" /> 加声线
+                    <Plus size={10} weight="bold" /> 添加声线
                   </button>
                 </div>
               </div>
-              <p className="text-[10px] text-slate-400">添加多个音色并调节权重来混合出独特声线。单个音色也可以，后续在「音色微调」里精调。</p>
+              <p className="text-[10px] text-slate-400">添加多个音色并调节权重，可混合出独特声线。也可仅使用单个音色，之后在「音色微调」中精调。</p>
             </div>
 
             <div className="flex items-start gap-1.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
               <Warning size={13} weight="fill" className="text-amber-500 shrink-0 mt-0.5" />
               <p className="text-[10px] text-amber-700 leading-relaxed">
-                建议<b>只融合同一种语言</b>的音色。比如想要韩语角色，就只挑韩语音色来融——混入其它语种的音色容易让角色说话<b>带口音</b>。融好后用上方多语种样例分别试听确认。
+                建议<b>仅融合同一种语言</b>的音色。例如韩语角色仅选择韩语音色，混入其他语种的音色容易使角色说话<b>带口音</b>。融合后请使用上方多语种样例分别试听确认。
               </p>
             </div>
 
@@ -536,7 +536,7 @@ const VoiceDesignerEditor: React.FC = () => {
                     value={tw.voice_id}
                     onChange={e => updateTimberVoiceId(index, e.target.value)}
                     className="flex-1 bg-slate-50 rounded-xl px-3 py-2 text-xs border border-slate-200 focus:border-violet-300 transition-colors"
-                    placeholder="输入 voice_id 或从库中选"
+                    placeholder="输入 voice_id 或从音色库选择"
                   />
                   {availableVoices.length > 0 && (
                     <button onClick={() => { setPickingForIndex(index); setShowVoicePicker(true); trackEvent('打开音色选择器'); }}
@@ -553,7 +553,7 @@ const VoiceDesignerEditor: React.FC = () => {
             {timberWeights.length === 0 && (
               <div className="text-center py-8 text-slate-300">
                 <SpeakerHigh size={40} className="mx-auto mb-2 opacity-30" />
-                <p className="text-xs">还没有声线，点击上方「加声线」开始</p>
+                <p className="text-xs">暂无声线，请点击上方「添加声线」</p>
               </div>
             )}
           </>
@@ -610,7 +610,7 @@ const VoiceDesignerEditor: React.FC = () => {
         <div className="bg-gradient-to-r from-violet-50 to-purple-50 rounded-2xl p-4 border border-violet-100 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-violet-700">试听预览</span>
-            <span className="text-[9px] text-violet-400">点语种切换样例</span>
+            <span className="text-[9px] text-violet-400">点击语种切换样例</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {PREVIEW_SAMPLES.map(s => (
@@ -641,7 +641,7 @@ const VoiceDesignerEditor: React.FC = () => {
           {audioUrl && timberWeights.filter(tw => tw.voice_id.trim()).length > 1 && (
             <div className="space-y-1.5">
               <p className="text-[10px] text-emerald-600/80 text-center">
-                <Check size={12} weight="bold" className="inline" /> 混合声线已就绪，直接点「应用」即可使用。通话时会实时混合，效果与试听一致。
+                <Check size={12} weight="bold" className="inline" /> 混合声线已就绪，点击「应用」即可使用。通话时会实时混合，效果与试听一致。
               </p>
               <details className="group">
                 <summary className="text-[10px] text-slate-400 text-center cursor-pointer hover:text-slate-500 select-none">
@@ -707,7 +707,7 @@ const VoiceDesignerEditor: React.FC = () => {
               ))}
               {filteredVoices.length === 0 && (
                 <div className="text-center py-8 text-slate-300 text-xs">
-                  {availableVoices.length === 0 ? '请先加载音色库' : '没有找到匹配的音色'}
+                  {availableVoices.length === 0 ? '请先加载音色库' : '未找到匹配的音色'}
                 </div>
               )}
             </div>

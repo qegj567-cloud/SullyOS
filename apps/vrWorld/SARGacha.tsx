@@ -276,7 +276,7 @@ export const SARGachaOverlay: React.FC<{
             const draw = await drawSARModuleWithPayment(pool,{requestId:newSARPurchaseId(),maxCost:isSARFreeDrawAvailable(pool,state)?0:SAR_EXTRA_DRAW_PRICE});
             applySnapshot(draw);setResult(draw.module);setFirstCopy(draw.firstCopy);
             setPhase('drawing');schedule(() => setPhase('capsule'), 1550);
-        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，没有扣款'); }
+        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，未扣款'); }
         finally { payingRef.current=false;setPaying(false); }
     };
 

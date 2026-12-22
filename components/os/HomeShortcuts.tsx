@@ -206,7 +206,7 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
         </span>
         {item.name}
       </button>)}
-      {!items.length && <p role="status">没有找到这个应用</p>}
+      {!items.length && <p role="status">未找到该应用</p>}
     </div>
     <footer><button type="button" disabled={saving || app.id === fallback.id} onClick={() => void choose(fallback.id)}>
       <ArrowCounterClockwise size={17}/>恢复默认 · {fallback.name}

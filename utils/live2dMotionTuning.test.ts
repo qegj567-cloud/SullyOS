@@ -90,7 +90,7 @@ describe('local Live2D motion tuning', () => {
     expect(() => editMotionTuning(original, { type: 'key', id: 'head', index: 0, value: 5 })).toThrow('默认姿势');
     expect(() => editMotionTuning(original, { type: 'key', id: 'head', index: 3, time: 3 })).toThrow('首尾');
     expect(() => editMotionTuning(original, { type: 'remove', id: 'head', index: 0 })).toThrow('首尾');
-    expect(() => editMotionTuning(original, { type: 'remove', id: 'eyes', index: 2 })).toThrow('没有形成动作');
+    expect(() => editMotionTuning(original, { type: 'remove', id: 'eyes', index: 2 })).toThrow('未形成动作');
     expect(() => editMotionTuning(original, { type: 'duration', duration: 301 })).toThrow('300 秒');
     expect(() => editMotionTuning(original, { type: 'key', id: 'missing', index: 1, value: 0 })).toThrow('轨道');
     expect(sampleMotionTuning(original, .5)[0].value).toBe(-4);

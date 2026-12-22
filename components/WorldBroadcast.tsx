@@ -47,7 +47,7 @@ const WorldBroadcast: React.FC = () => {
     if (!gen) return null;
     const pct = Math.round((gen.done / Math.max(1, gen.total)) * 100);
     const label = gen.chapter
-        ? `结第 ${gen.chapter} 卷总结中…`
+        ? `正在生成第 ${gen.chapter} 卷总结…`
         : gen.charName
             ? `正在演绎 ${gen.charName} · ${gen.done}/${gen.total}`
             : '世界引擎运转中…';

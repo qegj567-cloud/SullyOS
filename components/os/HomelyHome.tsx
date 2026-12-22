@@ -76,7 +76,7 @@ export default function HomelyHome({onEditor, covered=false}:{onEditor?:(editor:
         {drawer==='residents'&&character&&<button className="homely-resident-lock" aria-pressed={pinned} onClick={()=>void updateTheme({homelyLockedCharacterId:pinned?undefined:character.id})}>{pinned?<LockSimple size={22}/>:<LockSimpleOpen size={22}/>}<span><strong>{pinned?`已锁定 ${character.name}`:`锁定 ${character.name}`}</strong><small>{pinned?'去和别人聊天，回家仍然是 TA。':'锁定后，居家不随聊天对象切换。'}</small></span></button>}
         {drawer==='apps'&&<input className="homely-app-search" type="search" aria-label="搜索应用" placeholder="搜索应用" value={appSearch} onChange={e=>setAppSearch(e.target.value)}/>}
         <div className="homely-app-grid">{drawer==='apps' ? apps.map(app => <AppIcon key={app.id} app={app} contentColorOverride={homelyPalette(theme.homelyPalette).ink} onClick={() => {setDrawer(null);openApp(app.id);}} size="sm"/>) : characters.map(c => <button key={c.id} aria-pressed={c.id===character?.id} onClick={() => {if(pinned)void updateTheme({homelyLockedCharacterId:c.id});else setActiveCharacterId(c.id);setDrawer(null);}}><span className="homely-person-icon"><TokenImg value={c.avatar}/></span><span>{c.name}</span></button>)}</div>
-        {drawer==='apps'&&!apps.length&&<p className="homely-search-empty">没有找到这个应用</p>}
+        {drawer==='apps'&&!apps.length&&<p className="homely-search-empty">未找到该应用</p>}
         </>}
         {drawer==='residents'&&!characters.length&&<button onClick={() => openApp(AppID.Character)}>添加角色</button>}
       </section>

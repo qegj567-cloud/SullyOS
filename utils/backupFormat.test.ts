@@ -143,7 +143,7 @@ describe('backupFormat v2 往返', () => {
             zip,
             { messages: [{ id: 2 }] },
             { prewrittenStores: { messages: messagesMeta } },
-        )).rejects.toThrow(/同时走了增量写入和普通写入/);
+        )).rejects.toThrow(/同时使用了增量写入和普通写入/);
     });
 
     it('单条超软上限：该条独占一片（Finding 5），仍能完整往返', async () => {
@@ -305,7 +305,7 @@ describe('backupFormat v2 向量二进制旁路', () => {
         const payload = makeVectorPayload([{ memoryId: 'm1', charId: 'c1', values: [1, 2, 3, 4] }]);
         payload.index[0].dimensions = 5; // 谎称 5 维但只有 16 字节（4 维）
         const manifest = await writeV2Backup(zip, {}, { vectors: payload });
-        await expect(assembleV2Backup(zip, manifest)).rejects.toThrow(/维度对不上|中止导入/);
+        await expect(assembleV2Backup(zip, manifest)).rejects.toThrow(/维度不符|中止导入/);
     });
 
     it('向量条数与 manifest 不符 → abort', async () => {
@@ -443,7 +443,7 @@ describe('读文件失败、内存不足不改写成「备份损坏」', () => {
         const flaky = { file: (n: string) => (n === name ? { async: async (type: any) => (reads++ > 0 ? '{"not":"array"}' : zip.file(n)!.async(type)) } : zip.file(n)) };
         const data = await openLegacyBackup(flaky as any);
         const error = await readBackupField(data.messages).catch(e => e);
-        expect(error.message).toContain(`${name} 不是数组，恢复已中断，请重新导入这份备份`);
+        expect(error.message).toContain(`${name} 不是数组，恢复已中断，请重新导入此备份`);
         expect(error.message).not.toContain('数据未改动');
         // 同样的坏分片在校验阶段遇到时，库还没动。
         const early = { file: (n: string) => (n === name ? { async: async () => '{"not":"array"}' } : zip.file(n)) };

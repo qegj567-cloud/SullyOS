@@ -248,7 +248,7 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
       { name: 'title', type: '字符串', required: true, rule: '纪念日名字', example: '第一次见面', singleLine: true },
       { name: 'date', type: '字符串', required: true, rule: 'YYYY-MM-DD，过去和将来都可以', example: '2027-02-14' },
     ],
-    host: '编号，日期类型记成只记这一次',
+    host: '编号，日期类型记成「单次」',
     notes: ['纪念日是按角色存的。不能带约定：内容里出现 appointment 或 proposedAppointment 字段就抛 invalid_argument。'],
   },
   'feed.post': {
@@ -831,7 +831,7 @@ ${writeTables}
 ### 9.3 用户会看到什么
 
 - 每次写入前，宿主盖一个确认框：哪个 App、入口的 label、写到哪、以谁的名义，下面是内容原文（表里每个字段按「名称：值」列出）。用户点「允许」才写，点「拒绝」抛 denied。确认框不设超时，用户不点，这次调用就一直等着。
-- 没经过审核的 App 每次都问，文件导入的和让模型做的都算没审核。过审的 App 确认框上多一个「这个入口以后不再询问」，用户可以在应用管理里收回。
+- 没经过审核的 App 每次都问，文件导入的和让模型做的都算没审核。过审的 App 确认框上多一个「此入口不再询问」，用户可以在应用管理里收回。
 - HTML 卡片的确认框里还有：不联网的预览（登记的图片不加载，只列出地址）、消毒后的源码、角色读到的文字、去掉了几处不允许的内容。
 - 确认框上有「让 AI 判断」：用户可以先请自己的模型看一遍。判断期间确认框收成屏幕顶部的小胶囊，用户可以接着用 App，这次 write 也一直不返回，可能要很久；同一个 App 后面的确认都排在它后面。所以调用后显示「等待确认」，把触发按钮设成 disabled，别让界面卡在这一步。
 - 自动入口被拒绝后，这次打开期间同一个入口再调直接 denied；手动入口每次都会再问。App 关掉时没答的确认按拒绝处理。

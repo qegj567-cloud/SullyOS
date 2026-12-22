@@ -14,7 +14,7 @@ type ScanInput={
 };
 
 function checkField(field?:string){
-    if(field!==undefined&&!Object.hasOwn(corpusFields,field))throw Error('未找到这个台词场景。');
+    if(field!==undefined&&!Object.hasOwn(corpusFields,field))throw Error('未找到此台词场景。');
 }
 
 export function parsePack(raw:string,field?:string):Corpus{

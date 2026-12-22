@@ -97,7 +97,7 @@ async function openNativeFileSink(target: NativeBackupFileTarget) {
     let inflight: Promise<void> = Promise.resolve();
     let removed = false;
     const writeBlock = async () => {
-        if (removed) throw new Error('这次备份写入已中止');
+        if (removed) throw new Error('本次备份写入已中止');
         if (!used) return;
         const data = await bytesToBase64(block.subarray(0, used));
         used = 0;
@@ -250,9 +250,9 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         await native?.remove();
     };
     const assertOpen = () => {
-        if (state === 'busy') throw new Error('上一项还没写完，备份条目必须一项一项加入');
+        if (state === 'busy') throw new Error('上一项尚未写完，备份条目必须逐项加入');
         if (state === 'closed') throw new Error('备份已写完，不能继续添加文件');
-        if (state === 'failed') throw new Error('这次备份写入已失败，不能继续添加文件');
+        if (state === 'failed') throw new Error('本次备份写入已失败，不能继续添加文件');
     };
 
     return {
@@ -277,7 +277,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
                 await fail();
                 throw error;
             }
-            if (state !== 'busy') throw new Error('这次备份写入已中止');
+            if (state !== 'busy') throw new Error('本次备份写入已中止');
             state = 'open';
             entries++;
             onProgress?.({ entries, bytes: written });

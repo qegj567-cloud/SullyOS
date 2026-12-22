@@ -22,7 +22,7 @@ export interface WeiboFollowAccount {uid:string;name:string;description:string;a
 export interface WeiboProfile {uid:string;name:string;description:string;avatar?:string}
 export interface WeiboSyncResult {received:number;added:number;existing:number;hidden:number;posts?:FriendFeedSource[];nextCursor?:string|null}
 export function weiboSyncMessage(result:WeiboSyncResult) {
-    if(!result.received)return '微博本次返回 0 条动态，没有新增内容';
+    if(!result.received)return '微博本次返回 0 条动态，无新增内容';
     return `已读取 ${result.received} 条微博，新增 ${result.added} 条`
         +(result.existing?`，已有 ${result.existing} 条`:'')+(result.hidden?`，${result.hidden} 条此前已删除，未恢复`:'');
 }
@@ -60,7 +60,7 @@ export function parseWeiboUid(value:string) {
 }
 async function requestWeibo(proxy:string, payload:object, signal?:AbortSignal):Promise<WeiboResponse> {
     // 所有 /weibo 请求（扫码、同步、原评论）的唯一出口；iOS 安装包在这里拦下（docs/ios-package.md）。
-    if(!packageHas('weibo'))throw Error('这个版本不提供微博接入');
+    if(!packageHas('weibo'))throw Error('此版本不提供微博接入');
     const controller=new AbortController();let timedOut=false;
     const abort=()=>controller.abort(signal?.reason);
     if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
@@ -281,7 +281,7 @@ export async function syncWeibo(circleId:string,ownerId:string|'following',older
         const target=ownerId==='following'?feed.weiboStreams?.find(b=>b.circleId===circleId):feed.weiboBindings?.find(b=>b.ownerId===ownerId);
         if(!target?.enabled)throw Error('请先开启微博来源');
         const page='page' in target ? target.page : undefined, cursor='cursor' in target ? target.cursor : undefined;
-        if(older && !browse && (ownerId==='following'?cursor===null:page===null))throw Error('没有更早的微博可读取');
+        if(older && !browse && (ownerId==='following'?cursor===null:page===null))throw Error('暂无更早的微博可读取');
         const isOwned=(p:typeof feed.posts[number])=>p.circleId===circleId && p.synced && (ownerId==='following'?p.authorId.startsWith('weibo:'):p.authorId===ownerId);
         const limit=[25,50,100,200].includes(feed.syncLimit||0)?feed.syncLimit!:50;
         if(older && !browse && feed.posts.filter(isOwned).length>=limit)throw Error('已达到同步保留上限，可在首页「微博同步」提高上限后继续');

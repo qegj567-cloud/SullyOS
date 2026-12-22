@@ -463,7 +463,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
         console.warn('[DB] open blocked —— 另一个 tab 仍持有旧版本连接未关闭');
         if (dbPromise === promise) dbPromise = null;
         settled = true;
-        reject(new Error('IndexedDB open blocked —— 关闭其它标签页后重试'));
+        reject(new Error('本机数据库被其他标签页占用，请关闭其他标签页后重试'));
     };
 
     request.onupgradeneeded = (event) => {
@@ -992,7 +992,7 @@ export const DB = {
         updated = { ...character, ...patch };
         store.put(updated);
       };
-      tx.oncomplete = () => updated ? resolve() : reject(new Error('角色或模型已移除，无法保存这个动作'));
+      tx.oncomplete = () => updated ? resolve() : reject(new Error('角色或模型已移除，无法保存此动作'));
       tx.onerror = () => reject(tx.error || new Error('动作保存失败'));
       tx.onabort = () => reject(tx.error || new Error('动作保存中断'));
     });
@@ -1534,7 +1534,7 @@ export const DB = {
       read.onsuccess = () => {
         const character = read.result as CharacterProfile | undefined;
         const record = character?.phoneState?.records?.find(item => item.id === recordId);
-        if (!character || !record) { fail(new Error('角色或这条手机记录已不存在，无法同步')); return; }
+        if (!character || !record) { fail(new Error('角色或该手机记录已不存在，无法同步')); return; }
         const deliveryId = phoneEvidenceDeliveryId(record.id);
         const isLinkedCard = (message?: Message) => message && message.charId === charId && !message.groupId
           && message.type === 'phone_card' && (!message.metadata?.deliveryId || message.metadata.deliveryId === deliveryId);
@@ -3362,7 +3362,7 @@ export const DB = {
               if (replacement) store.add(replacement);
           };
           tx.oncomplete = () => resolve();
-          tx.onabort = () => reject(conflict ? new Error('这一天的记录刚刚有变动，请重新核对') : tx.error || new Error('经期更正未保存'));
+          tx.onabort = () => reject(conflict ? new Error('当天的记录已发生变动，请重新核对') : tx.error || new Error('经期更正未保存'));
       });
   },
 

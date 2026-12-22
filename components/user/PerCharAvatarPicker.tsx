@@ -134,7 +134,7 @@ const PerCharAvatarPicker: React.FC = () => {
             )}
 
             {filtered.length === 0 ? (
-                <div className="py-8 text-center text-[11px] text-slate-300">没有叫这个名字的角色</div>
+                <div className="py-8 text-center text-[11px] text-slate-300">未找到该名称的角色</div>
             ) : (
                 <div
                     onTouchStart={(e) => { swipeStartX.current = e.touches[0]?.clientX ?? null; }}
@@ -229,14 +229,14 @@ const PerCharAvatarPicker: React.FC = () => {
                                 <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary-fill px-3 py-2 text-[11px] font-bold text-on-primary active:scale-95 transition-transform">使用</button>
                             </div>
                             <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
-                                推荐链接：不占本地空间，备份更小更快；「纯文字备份」也只有链接能把图带走（本地上传的图会被剥掉）。
+                                推荐使用链接：不占用本地空间，备份更小更快；「纯文字备份」仅保留以链接设置的图片，不包含本地上传的图片。
                             </p>
                         </div>
 
                         <div className="flex gap-2">
                             <button onClick={() => uploadRef.current?.click()}
                                 className="flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-slate-600 active:scale-[0.98] transition-transform">
-                                本地上传（存进本机）
+                                本地上传（保存至本机）
                             </button>
                             {editingOverride && (
                                 <button

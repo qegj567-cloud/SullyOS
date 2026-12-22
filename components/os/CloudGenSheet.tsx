@@ -21,7 +21,7 @@ export const isPushDeliverable = (status: Pick<ActiveMsg2PushStatus, 'hasSubscri
 
 /** 说明页正文。只有这次会发通知、且这台设备收得到时，才说「会弹出消息通知」。 */
 export const cloudGenSheetCopy = (willNotify: boolean): string =>
-    `这次请求交给了你的主动消息 2.0 后台，在云端生成。现在可以暂时退出应用，生成不会中断。${willNotify ? '生成完毕会弹出消息通知。' : '生成完毕后，回到应用就能看到。'}`;
+    `本次请求已交由你的主动消息 2.0 后台在云端生成。现在可以暂时退出应用，生成不会中断。${willNotify ? '生成完毕会弹出消息通知。' : '生成完毕后，返回应用即可查看。'}`;
 
 // 「云端生成」小条点开后的说明页。PhoneShell 上只挂这一份，日程小条和人格模拟、梦境的胶囊都打开它。
 const CloudGenSheet: React.FC = () => {
@@ -69,7 +69,7 @@ const CloudGenSheet: React.FC = () => {
             </>}
         >
             <p className="text-sm leading-relaxed text-slate-700">{cloudGenSheetCopy(req.notify && pushOk === true)}</p>
-            <p className="mt-3 text-xs leading-relaxed text-slate-400">不再提醒后，可以在「主动消息 2.0 → 功能总览 → 云端生成」里恢复。</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">不再提醒后，可在「主动消息 2.0 → 功能总览 → 云端生成」中恢复。</p>
         </Modal>
     );
 };

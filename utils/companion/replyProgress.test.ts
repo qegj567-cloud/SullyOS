@@ -25,7 +25,7 @@ it('shows concurrent recall, actual full generation, queued playback and cancell
   await act(async () => trace.firstDelta('full'));
   expect(full()).toContain('已收到正文，正在生成');
   await act(async () => trace.end('full_request'));
-  expect(full()).toContain('已生成，等待 a 播完');
+  expect(full()).toContain('已生成，等待 a 播放完毕');
   await act(async () => controller.abort());
   expect(quick()).toContain('已打断'); expect(full()).toContain('已打断'); expect(host.textContent).not.toContain('正在生成');
   await act(async () => {

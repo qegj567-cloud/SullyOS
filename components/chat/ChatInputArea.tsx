@@ -1033,7 +1033,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                 >
                                     <span>
                                         <span className="block text-xs font-bold text-slate-400 tracking-wider uppercase">气泡样式 · 当前角色</span>
-                                        <span className="block mt-1 text-[10px] text-slate-400">{isBubbleSectionOpen ? '选择或管理当前角色的气泡' : '已折叠 · 点此展开'}</span>
+                                        <span className="block mt-1 text-[10px] text-slate-400">{isBubbleSectionOpen ? '选择或管理当前角色的气泡' : '已折叠 · 点击展开'}</span>
                                     </span>
                                     <span className={`text-slate-400 transition-transform ${isBubbleSectionOpen ? 'rotate-180' : ''}`} aria-hidden>⌄</span>
                                 </button>
@@ -1103,7 +1103,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             );
                                         })}
                                     {bubbleSearch.trim() && customThemes.every(t => !(t.name || '').toLowerCase().includes(bubbleSearch.trim().toLowerCase())) && (
-                                        <div className="text-[11px] text-slate-400 px-1 py-2">没有叫「{bubbleSearch.trim()}」的气泡～</div>
+                                        <div className="text-[11px] text-slate-400 px-1 py-2">未找到名为「{bubbleSearch.trim()}」的气泡</div>
                                     )}
                                 </div>
                                 </div>}

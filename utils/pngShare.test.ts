@@ -50,7 +50,7 @@ describe('PNG portable sharing', () => {
     });
     it('rejects a different resource kind before passing anything to a domain importer', async () => {
         const source = file(embedShareInPng(png, metadata('character'), encoder.encode('{}')));
-        await expect(readShareFile(source, 'chrome-css')).rejects.toThrow('这是一张角色卡分享图');
+        await expect(readShareFile(source, 'chrome-css')).rejects.toThrow('此图片为角色卡分享图');
     });
     it('explains plain images and renamed JPEGs instead of parsing them as content', async () => {
         expect(() => extractShareFromPng(png)).toThrow('没有可导入');

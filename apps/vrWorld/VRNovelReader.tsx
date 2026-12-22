@@ -306,8 +306,8 @@ export const VRNovelReader: React.FC<{
         setMenuAnnotation(null);
         const author = nameOf(target.authorId) || target.authorName;
         const confirmed = await requestConfirm({
-            title: `删除 ${author} 的这条批注？`,
-            message: '删除后书页里的这条批注会被移除；若对应动态卡片仍在，卡片上的这条批注摘要也会同步移除。',
+            title: `删除 ${author} 的批注？`,
+            message: '书页中的该批注将被移除；若对应动态卡片仍在，卡片上的批注摘要也会同步移除。',
             confirmText: '删除',
             cancelText: '取消',
             variant: 'danger',
@@ -476,7 +476,7 @@ export const VRNovelReader: React.FC<{
                             ))}
                         </div>
                     </div>
-                    <div className="text-[10px] leading-snug pt-0.5" style={{ color: theme.sub }}>书里的批注由角色阅读时留下；长按或点批注右侧「···」可编辑或删除（暂时还不能亲自新建批注）。</div>
+                    <div className="text-[10px] leading-snug pt-0.5" style={{ color: theme.sub }}>书中的批注由角色阅读时留下；长按或点击批注右侧「···」可编辑或删除（暂不支持自行新建批注）。</div>
                 </div>
             )}
 

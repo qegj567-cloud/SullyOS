@@ -216,7 +216,7 @@ const StatusBar: React.FC = () => {
           footer={
               <div className="w-full space-y-2">
                 <div role="status" className="text-xs text-slate-600">
-                  {copyState === 'copied' && '已复制全部日志，可以粘贴了。'}
+                  {copyState === 'copied' && '已复制全部日志。'}
                   {copyState === 'manual' && '自动复制失败，请选中下方文本手动复制。'}
                 </div>
                 {copyState === 'manual' && <textarea aria-label="手动复制全部日志" readOnly value={serializeSystemLogsExport(systemLogs)} onFocus={event => event.target.select()} className="w-full rounded-lg border p-2 text-xs" />}
@@ -253,12 +253,12 @@ const StatusBar: React.FC = () => {
           )}
           {hasNetworkFailure && (
               <details className="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">
-                  <summary className="font-bold cursor-pointer select-none">网络连接失败？按这个顺序自查</summary>
+                  <summary className="font-bold cursor-pointer select-none">网络连接失败？请按以下顺序自查</summary>
                   <ol className="mt-2 list-decimal pl-4 space-y-1">
                       {/* 通用清单里有浏览器扩展、新标签页、换浏览器几步，iOS 安装包里做不了 */}
-                      {(IS_IOS_PACKAGE ? NETWORK_SELF_CHECK_STEPS.filter(step => !/浏览器|标签页/.test(step)).concat('换手机热点或另一个 Wi-Fi 试一次，能定位到是「这台设备」还是「这个网络」') : NETWORK_SELF_CHECK_STEPS).map(step => <li key={step}>{step}</li>)}
+                      {(IS_IOS_PACKAGE ? NETWORK_SELF_CHECK_STEPS.filter(step => !/浏览器|标签页/.test(step)).concat('更换手机热点或其他 Wi-Fi 后重试，可判断问题来自「此设备」还是「当前网络」') : NETWORK_SELF_CHECK_STEPS).map(step => <li key={step}>{step}</li>)}
                   </ol>
-                  <div className="mt-2 opacity-80">日志里的「初判」和「连通性复检」两行已经替你缩小了范围，先看那两行再动手。</div>
+                  <div className="mt-2 opacity-80">日志中的「初判」和「连通性复检」两行已缩小问题范围，请先查看。</div>
               </details>
           )}
           <div className="h-64 bg-slate-900 rounded-xl p-3 overflow-y-auto font-mono text-[10px] space-y-2 no-scrollbar shadow-inner">

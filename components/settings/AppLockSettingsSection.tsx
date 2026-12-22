@@ -48,7 +48,7 @@ export default function AppLockSettingsSection() {
     const releaseAll = async () => {
         const ok = await requestConfirm({
             title: '解除全部应用锁？',
-            message: '所有角色设下的锁都会立刻解开，并在各自的聊天里留一条记录。',
+            message: '所有角色设置的锁将立即解除，并在各自的聊天中留下一条记录。',
             confirmText: '全部解除',
             variant: 'warning',
         });
@@ -59,17 +59,17 @@ export default function AppLockSettingsSection() {
             trackAppLockReleaseAll(lockCount, true);
         } catch {
             trackAppLockReleaseAll(lockCount, false);
-            addToast('锁已解除，但聊天记录没写进去', 'error');
+            addToast('锁已解除，但聊天记录写入失败', 'error');
         }
     };
 
     return (
         <div className="space-y-4">
-            <p className="text-xs text-slate-500 leading-relaxed">要先在角色资料页给具体角色打开「应用锁」，TA 才能锁下面勾选的内容。</p>
+            <p className="text-xs text-slate-500 leading-relaxed">请先在角色资料页为对应角色打开「应用锁」，TA 才能锁定下方勾选的内容。</p>
 
             <div className="space-y-2">
                 <div className="flex items-center justify-between gap-3">
-                    <div className="text-xs font-bold text-slate-500">可以被锁的 App</div>
+                    <div className="text-xs font-bold text-slate-500">可锁定的 App</div>
                     <div className="flex items-center text-xs text-slate-500">
                         <button type="button" disabled={selectedCount === lockableApps.length} onClick={() => save({ apps: lockableApps.map(app => app.id) })}
                             className="px-2 py-1.5 rounded-lg active:bg-slate-100 disabled:opacity-40">全选</button>
@@ -95,8 +95,8 @@ export default function AppLockSettingsSection() {
             <div className="border-t border-slate-100 pt-3 space-y-3">
                 <SwitchRow label="联系人聊天窗口" checked={settings.chat} onChange={chat => save({ chat })} />
                 <div className="pl-3 space-y-3">
-                    <SwitchRow label="同时拦电话" checked={settings.chatAlsoCall} disabled={!settings.chat} onChange={chatAlsoCall => save({ chatAlsoCall })} />
-                    <SwitchRow label="同时拦见面" checked={settings.chatAlsoDate} disabled={!settings.chat} onChange={chatAlsoDate => save({ chatAlsoDate })} />
+                    <SwitchRow label="同时锁定电话" checked={settings.chatAlsoCall} disabled={!settings.chat} onChange={chatAlsoCall => save({ chatAlsoCall })} />
+                    <SwitchRow label="同时锁定见面" checked={settings.chatAlsoDate} disabled={!settings.chat} onChange={chatAlsoDate => save({ chatAlsoDate })} />
                 </div>
             </div>
 
@@ -109,7 +109,7 @@ export default function AppLockSettingsSection() {
                                 {appLockTargetLabel(lock, { characters, apps: INSTALLED_APPS })}
                                 <span className="text-slate-500"> · {characters.find(c => c.id === lock.byCharId)?.name || '已删除的角色'}</span>
                             </span>
-                            <span className="shrink-0 text-xs text-slate-500 tabular-nums">还剩 {formatMinutesLeft(lock.until - now)}</span>
+                            <span className="shrink-0 text-xs text-slate-500 tabular-nums">剩余 {formatMinutesLeft(lock.until - now)}</span>
                         </div>
                     ))}
                 </div>

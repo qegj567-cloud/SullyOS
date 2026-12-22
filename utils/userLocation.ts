@@ -109,7 +109,7 @@ async function locate(signal: AbortSignal, deadline: number, force: boolean): Pr
         // Browser/provider errors can contain coordinates. Do not log or persist the raw error.
         const providerName = config.provider === 'amap' ? '高德' : config.provider === 'geoapify' ? 'Geoapify' : '地区';
         const failureHint = stage === 'device'
-            ? `${describeDevicePositionError(error)}还没有查询地图。`
+            ? `${describeDevicePositionError(error)}尚未查询地图。`
             : mapTimedOut ? `${providerName}地点查询超时，请检查网络后重试。`
             : error instanceof AmapLocationError || error instanceof GeoapifyLocationError ? error.message
             : `${providerName}地点查询未成功，请检查网络或稍后重试。`;

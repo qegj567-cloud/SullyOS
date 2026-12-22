@@ -124,7 +124,7 @@ export async function seedQuickVectorProject(lookName, baseProject=null, options
   const shelf=previewShelves.get(previewList) || await wardrobe();
   const looks=compatibleLooks(shelf,quickBody(baseProject,options));
   const item=lookName?looks.find(v=>v.name===lookName):looks[Math.floor(Math.random()*looks.length)];
-  if(!item)throw Error('当前素体没有这套穿搭');
+  if(!item)throw Error('当前素体没有该穿搭');
   return dressProject(shelf,item,baseProject,options);
 }
 

@@ -262,7 +262,7 @@ export const StoryAppearanceButton: React.FC<{ className?: string }> = ({ classN
                 aria-labelledby='story-appearance-title'
             >
                 <div className='shrink-0 flex items-start gap-4'>
-                    <div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Story appearance</div><h2 id='story-appearance-title' className='mt-1 text-lg font-semibold'>剧情放映厅外观</h2><p className='mt-1 text-[10px] leading-5 text-slate-500'>只影响剧情模式，普通聊天与记忆宫殿保持原样。</p></div>
+                    <div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Story appearance</div><h2 id='story-appearance-title' className='mt-1 text-lg font-semibold'>剧情放映厅外观</h2><p className='mt-1 text-[10px] leading-5 text-slate-500'>仅影响剧情模式，普通聊天与记忆宫殿保持原样。</p></div>
                     <button type='button' onClick={closePanel} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center' aria-label='关闭剧情外观'><X size={17} /></button>
                 </div>
                 <div className='mt-5 min-h-0 overflow-y-auto overscroll-contain border-t border-slate-200'><MeetingAppearanceControl surface='story' /><div hidden={meetingAppearance(theme.storyAppearance).id !== 'none'}>

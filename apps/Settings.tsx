@@ -517,7 +517,7 @@ const Settings: React.FC = () => {
   const handleAppearanceEmergencyReset = async () => {
     const ok = await requestConfirm({
       title: '还原为初始外观？',
-      message: '主题色、壁纸、字体、应用图标、桌面小组件和装饰贴纸会全部还原成最初始状态。已保存的外观预设不会被删除，随时还能切回去。',
+      message: '主题色、壁纸、字体、应用图标、桌面小组件和装饰贴纸将全部还原为初始状态。已保存的外观预设不会被删除。',
       confirmText: '还原',
     });
     if (!ok) return;
@@ -541,7 +541,7 @@ const Settings: React.FC = () => {
     (characters || []).forEach((c: any) => {
       if (c?.chromeCustomCss) { updateCharacter(c.id, { chromeCustomCss: '' } as any); n++; }
     });
-    addToast(n ? `已还原 ${n} 处聊天白框美化` : '没有需要还原的白框美化', n ? 'success' : 'info');
+    addToast(n ? `已还原 ${n} 处聊天白框美化` : '暂无需要还原的白框美化', n ? 'success' : 'info');
   };
 
   const handleJournalAppearanceEmergencyReset = async () => {
@@ -705,14 +705,14 @@ const Settings: React.FC = () => {
   const XHS_COOKIE_GUIDE = [
     '【获取小红书 cookie 教程】',
     '1. 用电脑浏览器(Chrome/Edge)登录实际分配给你的站点：www.xiaohongshu.com 或 www.rednote.com',
-    '2. 按 F12 打开开发者工具，切到「Network/网络」标签',
-    '3. 刷新页面，点列表最上面那条「explore」(document 类型，发给当前网站的主请求)',
-    '4. 右侧切到「Headers/标头」，往下滚到「Request Headers/请求标头」',
-    '5. 找到 cookie: 开头那一行(很长一串)',
-    '6. 复制它后面整段的值：可把 Request Headers 右边的「Raw」开关打开看纯文本更好选，或在值上右键 Copy value，或选中后 Ctrl+C',
-    '7. 确认这串里有 a1= 和 web_session= 两个字段(最关键)，粘到「小红书 Lite」的 cookie 框',
-    'Lite 会自动判断这串 Cookie 属于国内小红书还是全球 RedNote；不用自己补 gid、bRequestId 等会随站点变化的字段。',
-    '注意：别用 Console 的 document.cookie，拿不到 web_session(httpOnly)。cookie 数天~数周会过期，失效重复制即可。',
+    '2. 按 F12 打开开发者工具，切换至「Network/网络」标签',
+    '3. 刷新页面，点击列表最上方的「explore」(document 类型，发送至当前网站的主请求)',
+    '4. 右侧切换至「Headers/标头」，向下滚动至「Request Headers/请求标头」',
+    '5. 找到以 cookie: 开头的一行(内容较长)',
+    '6. 复制其后的完整内容：可打开 Request Headers 右侧的「Raw」开关以纯文本方式选取，或右键点击该值选择 Copy value，或选中后按 Ctrl+C',
+    '7. 确认内容中包含 a1= 和 web_session= 两个必需字段，粘贴至「小红书 Lite」的 cookie 输入框',
+    'Lite 会自动判断该 Cookie 属于国内小红书还是全球 RedNote，无需手动补充 gid、bRequestId 等随站点变化的字段。',
+    '注意：请勿使用 Console 的 document.cookie，该方式无法获取 web_session(httpOnly)。cookie 会在数天~数周后过期，失效后请重新复制。',
   ].join('\n');
   const _xhsCfgUrl = realtimeConfig.xhsMcpConfig?.serverUrl || '';
   // 部署模式与协议分开保存：本地 Skills 和云端 Lite 都是 /api，不能再凭路径判断。
@@ -1187,7 +1187,7 @@ const Settings: React.FC = () => {
     setVisionTestResult(null);
     setVisionStatusMsg(`已载入预设：${preset.name}`);
     setTimeout(() => setVisionStatusMsg(''), 2200);
-    addToast(`已把「${preset.name}」填入识图 API；保存后生效`, 'info');
+    addToast(`已将「${preset.name}」填入识图 API，保存后生效`, 'info');
   };
 
   const fetchVisionModels = async () => {
@@ -1351,7 +1351,7 @@ const Settings: React.FC = () => {
     setLocalTtsProvider(provider);
     updateApiConfig(buildOtherApiConfig({ ttsProvider: provider }));
     const providerLabel = provider === 'fishaudio' ? '鱼声 Fish' : provider === 'elevenlabs' ? 'ElevenLabs' : 'MiniMax';
-    addToast(`语音生成已切到 ${providerLabel}`, 'success');
+    addToast(`语音生成已切换至 ${providerLabel}`, 'success');
   };
 
   const selectSttProvider = (provider: SttProvider) => {
@@ -1362,7 +1362,7 @@ const Settings: React.FC = () => {
     }
     setLocalSttProvider(provider);
     updateApiConfig(buildOtherApiConfig({ sttProvider: provider }));
-    addToast(`语音转文字已切到 ${getSttProviderLabel(provider)}`, 'success');
+    addToast(`语音转文字已切换至 ${getSttProviderLabel(provider)}`, 'success');
   };
 
   // 选鱼声模型：立即落库（同上，连带草稿一起提交，避免被同步 effect 冲掉）。
@@ -1420,7 +1420,7 @@ const Settings: React.FC = () => {
           const validIds = (await DB.getAllCharacters()).map(c => c.id);
           const scan = await DB.cleanupEmojiResidue(validIds, { dryRun: true });
           if (scan.removedCategories.length === 0 && scan.fixedCategories.length === 0 && scan.removedEmojiCount === 0) {
-              addToast('很干净，没有发现表情包残留 ✨', 'success');
+              addToast('未发现表情包残留 ✨', 'success');
               return;
           }
           const lines = [
@@ -1432,7 +1432,7 @@ const Settings: React.FC = () => {
               title: '清理无主表情分类？',
               message: (
                   <div className="space-y-2">
-                      <p>扫描到以下残留（角色已删除但表情包还在）：</p>
+                      <p>扫描到以下残留（角色已删除，但表情包仍保留）：</p>
                       <div className="whitespace-pre-line text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5">{lines}</div>
                       <p className="text-xs text-red-600">此操作不可撤销。</p>
                   </div>
@@ -1460,11 +1460,11 @@ const Settings: React.FC = () => {
           const includesKeys = includesSettings && exportApiKeys;
           const includesBackend = includesSettings && exportBackendConnection;
           const msg = includesKeys && includesBackend
-              ? '该导出数据包含了明文密钥，以及主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
+              ? '该导出数据包含了明文密钥，以及主动消息 2.0 的后端连接（Worker 地址与主密钥）。获得此文件的人可以连接你的 Worker，请勿发送给任何人'
               : includesKeys
-              ? '该导出数据包含了明文密钥，请不要发送给任何人'
+              ? '该导出数据包含了明文密钥，请勿发送给任何人'
               : includesBackend
-              ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。拿到这个文件的人可以连上你那台 Worker，请不要发送给任何人'
+              ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。获得此文件的人可以连接你的 Worker，请勿发送给任何人'
               : includesSettings
               ? '该导出数据不含 API 密钥，但包含聊天记录等个人数据'
               : '该导出内容安全，可以用于分享';
@@ -1541,18 +1541,18 @@ const Settings: React.FC = () => {
   // 本地导入和云端恢复共用。备份里带着 Worker 后端连接时问一句：程序分不清这份文件是自己的
   // 还是别人的（换新设备时用户 id 本来就对不上），只有拿着文件的人知道，所以把话问出去。
   const confirmBackendRestore = (workerUrl: string) => requestConfirm({
-      title: '连上备份里的主动消息后端？',
+      title: '连接备份中的主动消息后端？',
       message: (
           <div className="space-y-2">
-              <p>这份备份里带着一个主动消息 2.0 的后端连接：</p>
+              <p>此备份包含主动消息 2.0 的后端连接：</p>
               <p className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700">{workerUrl}</p>
-              <p>如果这是你自己导出的备份，点「连上后端」。</p>
-              <p>如果是别人给你的，点「不连，仅导数据」——连上去的话，你的 API 密钥和聊天记录会被写进对方那台服务器。</p>
-              <p className="text-xs text-slate-500">（不连也不影响其它数据导入，之后可以在设置里手动填。）</p>
+              <p>如果此备份由你本人导出，请选择「连接后端」。</p>
+              <p>如果此备份由他人提供，请选择「仅导入数据」。连接后，你的 API 密钥和聊天记录会写入对方的服务器。</p>
+              <p className="text-xs text-slate-500">（不连接不影响其他数据导入，之后可在设置中手动填写。）</p>
           </div>
       ),
-      confirmText: '连上后端',
-      cancelText: '不连，仅导数据',
+      confirmText: '连接后端',
+      cancelText: '仅导入数据',
       variant: 'warning',
   });
 
@@ -1560,9 +1560,9 @@ const Settings: React.FC = () => {
       title: '恢复来自 canary 的备份？',
       message: (
           <div className="space-y-2">
-              <p>这份备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
+              <p>此备份导出自 <b>canary 测试通道</b>，而当前正在运行正式版。</p>
               <p>如果备份里包含尚未合并进正式版的新功能字段，恢复后这些新字段可能暂时不显示或被忽略；确认不兼容的实验改动会在写入前自动拦截。</p>
-              <p className="text-xs text-slate-500">确定继续在正式版恢复这份备份吗？</p>
+              <p className="text-xs text-slate-500">确定继续在正式版恢复此备份吗？</p>
           </div>
       ),
       confirmText: '继续恢复',
@@ -1574,7 +1574,7 @@ const Settings: React.FC = () => {
       title: '情绪 API 需要重新配置',
       message: (
           <div className="space-y-2">
-              <p>这份备份导出自旧版本，角色各自的情绪 API 恢复后不再生效。</p>
+              <p>此备份导出自旧版本，角色各自的情绪 API 恢复后不再生效。</p>
               <p>情绪 API 现为全局设置，恢复后可在聊天的日程面板里重新配置「情绪 / 意识流 API」；未配置时使用主对话 API。</p>
           </div>
       ),
@@ -1802,7 +1802,7 @@ const Settings: React.FC = () => {
       setFirecrawlKeyInput('');
       setFirecrawlUsage(null);
       setFirecrawlCheckResult(null);
-      addToast('已停用 Firecrawl，网页读取将继续使用原有兜底', 'info');
+      addToast('已停用 Firecrawl，网页读取将继续使用原有方式', 'info');
   };
 
   const handleCloudBackup = async (mode: 'text_only' | 'full') => {
@@ -1830,7 +1830,7 @@ const Settings: React.FC = () => {
 
   const handleCloudRestore = async (file: import('../types').CloudBackupFile) => {
       if (file.status === 'incomplete') {
-          addToast(file.statusMessage || '这个备份上传未完成，暂时不能恢复', 'error');
+          addToast(file.statusMessage || '此备份上传未完成，暂时无法恢复', 'error');
           return;
       }
       const ok = await requestConfirm({
@@ -1881,7 +1881,7 @@ const Settings: React.FC = () => {
   const declineGithubRelay = () => {
       setGhRelayAsk(false);
       trackEvent('测试并连接 GitHub', { result: '失败', failure_stage: 'relay_declined' });
-      setGhTestResult('✗ 没有开启中转，网页里的 GitHub 备份无法运行，保持关闭');
+      setGhTestResult('✗ 未开启中转，网页中的 GitHub 备份无法运行，保持关闭');
   };
 
   const connectGithub = async (useProxy: boolean) => {
@@ -1962,7 +1962,7 @@ const Settings: React.FC = () => {
       trackEvent('切换云端备份服务商', { to: 'webdav' });
       if (cloudBackupConfig.webdavUrl && cloudBackupConfig.username) {
           updateCloudBackupConfig({ provider: 'webdav' });
-          addToast('已切换回 WebDAV，旧备份依旧在', 'success');
+          addToast('已切换回 WebDAV，旧备份仍保留', 'success');
       } else {
           setShowCloudModal(true);
       }
@@ -2239,7 +2239,7 @@ const Settings: React.FC = () => {
                       </div>
                   )}
                   {/* 手机系统会挂起离开太久的页面并中止写库，恢复和导出都会因此失败 */}
-                  <div className="text-xs text-slate-500 text-center leading-relaxed">请停在这个页面，离开太久会被系统中断</div>
+                  <div className="text-xs text-slate-500 text-center leading-relaxed">请停留在此页面，离开时间过长会被系统中断</div>
               </div>}
           </div>
       )}
@@ -2259,7 +2259,7 @@ const Settings: React.FC = () => {
         {!floating && <NavigationBallSettings characters={characters} loadWorlds={() => DB.getWorlds()} />}
         {/* 外观救急入口统一放在设置顶部，无需进入已被错误 CSS 遮住的聊天或日记。 */}
         {(!entry || section === 'appearance') && <SettingsSection
-            title="外观急救"
+            title="外观恢复"
             badge={hasJournalAppearanceOverride
                 ? <span className="text-[11px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">日记美化已启用</span>
                 : undefined}
@@ -2270,7 +2270,7 @@ const Settings: React.FC = () => {
             }
         >
             <p className="text-xs text-slate-500 leading-relaxed">
-                如果交换日记的自定义 CSS 把返回键、设置键遮住或变得无法点击，可以从这里直接清除日记主题与 CSS，不影响日记内容。
+                如果交换日记的自定义 CSS 遮挡返回键、设置键或导致其无法点击，可在此处直接清除日记主题与 CSS，不影响日记内容。
             </p>
             <button
                 type="button"
@@ -2289,7 +2289,7 @@ const Settings: React.FC = () => {
                 </button>
             </div>
             <div className="mt-4 border-t border-slate-100 pt-4">
-                <p className="text-xs text-slate-500 leading-relaxed">在不同版本之间反复导入预设导致图标错乱时，把主题色、壁纸、字体、应用图标、桌面小组件、装饰贴纸全部还原成最初始状态。已保存的外观预设不会被删除。</p>
+                <p className="text-xs text-slate-500 leading-relaxed">在不同版本之间反复导入预设导致图标错乱时，可将主题色、壁纸、字体、应用图标、桌面小组件、装饰贴纸全部还原为初始状态。已保存的外观预设不会被删除。</p>
                 <button type="button" onClick={() => void handleAppearanceEmergencyReset()} disabled={resettingAppearance}
                     className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98] disabled:opacity-50">
                     {resettingAppearance ? '正在还原…' : '还原为初始外观'}
@@ -2314,7 +2314,7 @@ const Settings: React.FC = () => {
             {backupTab === 'local' ? <>
             {/* 自动备份目前只有 iOS 安装包有，见 docs/auto-backup.md */}
             {isAutoBackupSupported() && <AutoBackupSettings />}
-            {listUserSpaces().length > 1 && <fieldset className="mb-1"><legend className={FIELD_LABEL_CLASS}>先选择导出范围</legend><SegmentedControl aria-label="导出范围" value={exportUserScope} onChange={setExportUserScope} options={[{ value: 'current', label: '当前用户' }, { value: 'all', label: '所有用户' }]} /><p className={FIELD_HELP_CLASS}>再选择下面的导出样式。共享素材只打包一次。</p></fieldset>}
+            {listUserSpaces().length > 1 && <fieldset className="mb-1"><legend className={FIELD_LABEL_CLASS}>选择导出范围</legend><SegmentedControl aria-label="导出范围" value={exportUserScope} onChange={setExportUserScope} options={[{ value: 'current', label: '当前用户' }, { value: 'all', label: '所有用户' }]} /><p className={FIELD_HELP_CLASS}>再选择下方的导出样式。共享素材仅打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
             <div className="flex items-center gap-3 py-3">
@@ -2326,9 +2326,9 @@ const Settings: React.FC = () => {
                 <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-slate-700">导出文件包含主动消息 2.0 的后端连接</span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
-                        导出文件用于自己换机时打开，会带上后台地址、密钥和原用户身份。云端备份会自动包含这些信息。
-                        <span className="font-bold text-red-600">开着导出的备份不要分享给别人</span>
-                        ——拿到文件的人能连上你那台 Worker，也能解开里面的聊天记录。
+                        供本人更换设备时使用。开启此项后，导出文件将包含后台地址、密钥和原用户身份。云端备份会自动包含这些信息。
+                        <span className="font-bold text-red-600">包含此连接的备份请勿分享给他人</span>
+                        ，获得文件的人可以连接你的 Worker，并解密其中的聊天记录。
                     </span>
                 </span>
                 <Switch size="sm" className="mt-0.5" aria-label="导出文件包含主动消息 2.0 的后端连接" checked={exportBackendConnection}
@@ -2386,7 +2386,7 @@ const Settings: React.FC = () => {
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
                 • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{IS_IOS_PACKAGE ? '和角色搭配' : '、角色搭配和投稿更新绑定'}。纯文字备份不能完整恢复美化。<br/>
-                {!IS_IOS_PACKAGE && <>• <b>作者搬家</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
+                {!IS_IOS_PACKAGE && <>• <b>作者数据迁移</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
                 • <b>语音范围</b>: 整合/媒体备份仅包含已收藏语音，以及 Live2D 开机、触摸预设实际引用的语音；未收藏的聊天、通话等临时语音不会导出。<br/>
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
@@ -2395,7 +2395,7 @@ const Settings: React.FC = () => {
                 <div className="mb-2 flex items-center justify-between gap-3">
                     <div>
                         <h3 className="text-xs font-bold text-slate-700">视频模型 · 单独备份</h3>
-                        <p className="mt-0.5 text-xs text-slate-500">{listUserSpaces().length > 1 ? '也可单独备份当前用户的 VRM / Live2D' : 'VRM / Live2D 不再混进普通数据包'}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{listUserSpaces().length > 1 ? '也可单独备份当前用户的 VRM / Live2D' : 'VRM / Live2D 不包含在普通数据包中'}</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">
                         {avatarModelInventory
@@ -2479,7 +2479,7 @@ const Settings: React.FC = () => {
             {!cloudBackupConfig.enabled ? (
                 <div className="space-y-3 py-2">
                     <p className="text-[11px] text-slate-500 leading-relaxed text-center">
-                        把备份上传到你自己的云端，换设备、丢手机都不怕。<br/>
+                        将备份上传至你自己的云端，更换或遗失设备后仍可恢复。<br/>
                         大文件推荐 <b>GitHub</b>（自动分片上传）。
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -2498,7 +2498,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z" /></svg>
                             <span>WebDAV</span>
-                            <span className="text-[11px] text-slate-500 font-normal">日本/NAS · 需梯子</span>
+                            <span className="text-[11px] text-slate-500 font-normal">日本/NAS · 需网络代理工具</span>
                         </button>
                     </div>
                 </div>
@@ -2546,10 +2546,10 @@ const Settings: React.FC = () => {
                                 className="w-full py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-bold active:scale-95 transition-all flex items-center justify-center gap-2"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0022 12.017C22 6.484 17.522 2 12 2z" /></svg>
-                                <span>{cloudBackupConfig.githubToken ? '切换到 GitHub' : '试试 GitHub 备份（大文件自动分片）'}</span>
+                                <span>{cloudBackupConfig.githubToken ? '切换到 GitHub' : '使用 GitHub 备份（大文件自动分片）'}</span>
                             </button>
                             <p className="text-xs text-slate-500 text-center">
-                                你 WebDAV 上的旧备份不会被动，可随时切回。
+                                WebDAV 上的旧备份不受影响，可随时切回。
                             </p>
                         </>
                     ) : (
@@ -2635,9 +2635,9 @@ const Settings: React.FC = () => {
                     <span>{BACKUP_REMINDER_MAX_DAYS} 天</span>
                 </div>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                    超过这个天数没有导出，就会弹窗提醒一次。
+                    超过此天数未导出时，将弹窗提醒一次。
                     {backupDaysAgo == null
-                        ? ' 你还没有导出过备份，记得留一份哦。'
+                        ? ' 你尚未导出过备份。'
                         : ` 上次备份是在 ${backupDaysAgo} 天前。`}
                 </p>
             </div>
@@ -2646,7 +2646,7 @@ const Settings: React.FC = () => {
                 {isCleaningResidue ? '正在扫描…' : '一键清理表情包残留'}
             </button>
             <p className="text-xs text-slate-500 px-1 mb-4 leading-relaxed">
-                清理已删除角色遗留的「幽灵表情包」：专属分类的角色没了之后，单聊表情面板看不到它、群聊面板却还冒出来。先扫描列出结果，确认后才会删除。
+                清理已删除角色遗留的表情包：角色删除后，其专属分类不在单聊表情面板中显示，但仍会出现在群聊面板中。扫描后先列出结果，确认后才会删除。
             </p>
 
             <button onClick={() => setShowResetConfirm(true)} className="w-full py-3 bg-red-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2">
@@ -2708,16 +2708,16 @@ const Settings: React.FC = () => {
                         <span className={`ml-2 text-xs font-normal ${isVisionApiReady(apiConfig.visionApi) ? 'text-emerald-700' : 'text-slate-500'}`}>{isVisionApiReady(apiConfig.visionApi) ? '已接入' : '未接入'}</span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                        适合 DeepSeek 等不能直接看图的主模型。
+                        适用于 DeepSeek 等不支持识图的主模型。
                       </p>
                     </div>
                     <Switch aria-label="接入独立识图 API" checked={localVisionEnabled} onChange={() => handleToggleVisionApi()} />
                 </div>
 
                 <p className="text-xs text-slate-500 leading-relaxed border-t border-slate-100 pt-2.5">
-                  开启后，每张聊天图片只会先交给这里的视觉模型识别一次，并把结果写成
+                  开启后，每张聊天图片仅由此处的视觉模型识别一次，并将结果写为
                   <span className="font-semibold text-slate-600"> [图片：模型看到的内容] </span>
-                  再发给主 API；之后聊天和重 roll 都直接复用，不会重复识图扣费。关闭时完全沿用原来的图片发送逻辑。
+                  再发送至主 API；之后聊天和重新生成时直接复用，不会重复识图扣费。关闭时沿用原有的图片发送方式。
                 </p>
 
                 <div className={localVisionEnabled ? 'opacity-100' : 'opacity-60'}>
@@ -2760,7 +2760,7 @@ const Settings: React.FC = () => {
                       trackEvent('测试识图 API', { result: '成功' });
                       return `识图成功 — ${description.slice(0, 80)}`;
                     }}
-                    helperText="测试连接会发送一张内置小图，验证模型确实具备看图能力。"
+                    helperText="测试连接会发送一张内置图片，验证模型是否具备识图能力。"
                     meta={{ appId: 'settings', appName: '设置' }}
                   />
                 </div>
@@ -2801,7 +2801,7 @@ const Settings: React.FC = () => {
                         <div className="group">
                             <label className={FIELD_LABEL_CLASS}>鱼声 Fish Audio Key</label>
                             <ApiSecretInput name="fish-api-key" value={localFishKey} onApply={next => { setLocalFishKey(next); commitOtherApisNow({ fishAudioApiKey: next }); }} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className={`${FIELD_CLASS} font-mono`} />
-                            <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 拿 Key（<span className="text-amber-700 font-medium">需梯子</span>）。角色音色在「角色 → 语音」里填 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
+                            <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 获取 Key（<span className="text-amber-700 font-medium">需网络代理工具</span>）。角色音色在「角色 → 语音」中填写 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
                             <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>鱼声模型</label>
                             <SettingsSelect label="鱼声模型" value={localFishModel} onChange={selectFishModel} options={[
@@ -2813,8 +2813,8 @@ const Settings: React.FC = () => {
                             ]} />
                             <p className={FIELD_HELP_CLASS}>
                                 {localFishModel.endsWith('-free')
-                                    ? '免费版：和付费版同一个模型、$0，但首字延迟和并发稳定性不作保证，适合自用测试。选了立即生效。'
-                                    : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则用这里的全局默认）。'}
+                                    ? '免费版：与付费版使用同一模型，费用为 $0，但不保证首字延迟和并发稳定性，适合自用测试。选择后立即生效。'
+                                    : '切换立即生效。角色也可在「角色 → 语音」单独覆盖模型（留空则使用此处的全局默认）。'}
                             </p>
                             {isFishS3Model(localFishModel) && (
                                 <div className="mt-3 flex items-center justify-between gap-3 pl-1">
@@ -2853,13 +2853,13 @@ const Settings: React.FC = () => {
                             <div className="group">
                                 <label className={FIELD_LABEL_CLASS}>MiniMax Key (可选)</label>
                                 <ApiSecretInput name="minimax-api-secret" value={localMiniMaxKey} onApply={next => { setLocalMiniMaxKey(next); commitOtherApisNow({ minimaxApiKey: next }); }} placeholder="MiniMax API Secret（可留空）" className={`${FIELD_CLASS} font-mono`} />
-                                <p className={FIELD_HELP_CLASS}>填一次，MiniMax 听写、角色语音和同地区的同行官方视频接口都可使用。视频填了专用 Key 时优先用专用 Key。</p>
+                                <p className={FIELD_HELP_CLASS}>填写后，MiniMax 听写、角色语音和同地区的同行官方视频接口均可使用。视频已填写专用 Key 时，优先使用专用 Key。</p>
                             </div>
 
                             <div className="group">
                                 <label className={FIELD_LABEL_CLASS}>MiniMax Group ID (可选)</label>
                                 <ApiInput type="text" value={localMiniMaxGroupId} onChange={(e) => { setLocalMiniMaxGroupId(e.target.value); scheduleOtherApisAutoSave({ minimaxGroupId: e.target.value }); }} onBlur={() => commitOtherApisNow()} placeholder="group_id（部分账号/模型需要）" className={`${FIELD_CLASS} font-mono`} />
-                                <p className={FIELD_HELP_CLASS}>如控制台给了 group_id，请填这里；会透传到 TTS 请求体和代理日志。</p>
+                                <p className={FIELD_HELP_CLASS}>如控制台提供了 group_id，请在此处填写；该值会写入 TTS 请求体和代理日志。</p>
                             </div>
                             {renderVoicePrompt('minimax', 'MiniMax 语音提示词', '聊天和电话使用 MiniMax 时的语音表演指南。',
                                 localVoicePromptMinimax, setLocalVoicePromptMinimax, VOICE_ACTING_GUIDE)}
@@ -2935,7 +2935,7 @@ const Settings: React.FC = () => {
                 <div className="border-t border-slate-100 pt-4">
                     <div data-stt-settings className={SECTION_HEADING_CLASS}>语音转文字 · 通话麦克风</div>
                     <p className="mt-1 mb-1 text-xs leading-relaxed text-slate-500">
-                        MiniMax、鱼声、ElevenLabs 沿用上方同一平台的 Key，豆包在下面单独配置。通话麦克风和角色发声可以各用一家。
+                        MiniMax、鱼声、ElevenLabs 沿用上方同一平台的 Key，豆包在下方单独配置。通话麦克风和角色发声可使用不同平台。
                     </p>
                     <div className="divide-y divide-slate-100">
                         {STT_PROVIDER_OPTIONS.map((opt) => {
@@ -2997,22 +2997,22 @@ const Settings: React.FC = () => {
                             onClick={() => setShowAceStepGuide(v => !v)}
                             className="mb-1.5 text-xs font-semibold text-primary-text active:scale-95 transition-all flex items-center gap-1"
                         >
-                            {showAceStepGuide ? '收起' : '怎么拿？'}
+                            {showAceStepGuide ? '收起' : '如何获取'}
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={`w-3 h-3 transition-transform ${showAceStepGuide ? 'rotate-180' : ''}`}>
                                 <path fillRule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
                             </svg>
                         </button>
                     </div>
-                    <ApiSecretInput name="ace-step-api-token" value={localAceStepKey} onApply={next => { setLocalAceStepKey(next); commitOtherApisNow({ aceStepApiKey: next }); }} placeholder="r8_xxx（写歌 App 调 ACE-Step 出整首歌用）" className={`${FIELD_CLASS} font-mono`} />
-                    <p className={FIELD_HELP_CLASS}>填了之后，写歌 App 的歌词页可以一键调用 ACE-Step 生成真人声整首歌（约 ¥0.1/首）。生成时 Token、歌词与风格参数会通过网络 Worker 转发给 Replicate，项目不主动留存。</p>
+                    <ApiSecretInput name="ace-step-api-token" value={localAceStepKey} onApply={next => { setLocalAceStepKey(next); commitOtherApisNow({ aceStepApiKey: next }); }} placeholder="r8_xxx（用于写歌 App 通过 ACE-Step 生成整首歌曲）" className={`${FIELD_CLASS} font-mono`} />
+                    <p className={FIELD_HELP_CLASS}>填写后，写歌 App 的歌词页可一键调用 ACE-Step 生成真人声整首歌（约 ¥0.1/首）。生成时 Token、歌词与风格参数会通过网络 Worker 转发给 Replicate，项目不主动留存。</p>
 
                     {showAceStepGuide && (
                         <div className="mt-3 rounded-2xl overflow-hidden bg-slate-50 animate-slide-down">
                             <div className="px-4 pt-3.5 pb-2 flex items-center gap-2 border-b border-slate-200/60">
                                 <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center text-base">🎤</div>
                                 <div className="flex-1">
-                                    <div className="text-xs font-bold text-slate-700">2 步搞定 Replicate Token</div>
-                                    <div className="text-xs text-slate-500">让 ACE-Step 帮你把歌唱出来</div>
+                                    <div className="text-xs font-bold text-slate-700">两步获取 Replicate Token</div>
+                                    <div className="text-xs text-slate-500">用于 ACE-Step 生成歌曲</div>
                                 </div>
                             </div>
                             <div className="px-4 py-3 space-y-2.5">
@@ -3020,7 +3020,7 @@ const Settings: React.FC = () => {
                                     <span className="shrink-0 w-5 h-5 rounded-full bg-primary-fill text-on-primary text-[11px] font-bold flex items-center justify-center mt-0.5">1</span>
                                     <div className="flex-1 min-w-0">
                                         <div className="text-xs text-slate-700 font-medium">注册 Replicate 账号</div>
-                                        <p className="text-xs text-slate-500 leading-relaxed mt-0.5">用 GitHub 一键登录最快。无需邮箱验证。</p>
+                                        <p className="text-xs text-slate-500 leading-relaxed mt-0.5">推荐使用 GitHub 一键登录，无需邮箱验证。</p>
                                         <a
                                             href="https://replicate.com/signin"
                                             target="_blank"
@@ -3035,7 +3035,7 @@ const Settings: React.FC = () => {
                                     <span className="shrink-0 w-5 h-5 rounded-full bg-primary-fill text-on-primary text-[11px] font-bold flex items-center justify-center mt-0.5">2</span>
                                     <div className="flex-1 min-w-0">
                                         <div className="text-xs text-slate-700 font-medium">复制 API Token</div>
-                                        <p className="text-xs text-slate-500 leading-relaxed mt-0.5">登录后访问 Account → API Tokens，复制以 <span className="font-mono text-slate-700">r8_</span> 开头的那一串。</p>
+                                        <p className="text-xs text-slate-500 leading-relaxed mt-0.5">登录后访问 Account → API Tokens，复制以 <span className="font-mono text-slate-700">r8_</span> 开头的 Token。</p>
                                         <a
                                             href="https://replicate.com/account/api-tokens"
                                             target="_blank"
@@ -3049,7 +3049,7 @@ const Settings: React.FC = () => {
                                 <div className="mt-2 pt-2.5 border-t border-slate-200/60 flex gap-2 items-start">
                                     <span className="text-sm leading-none mt-0.5">💡</span>
                                     <p className="text-xs text-slate-500 leading-relaxed">
-                                        粘贴到上面输入框 → 点保存配置 → 进写歌 App 打开任意一首歌的预览页 → 底部「AI 出歌」即可。
+                                        粘贴至上方输入框 → 在写歌 App 中打开任意一首歌的预览页 → 点击底部「AI 生成歌曲」。
                                     </p>
                                 </div>
                             </div>
@@ -3081,7 +3081,7 @@ const Settings: React.FC = () => {
                 tabs={[{ id: 'realtime', label: '实时感知' }, { id: 'mcp', label: 'MCP' }]}>
             {extensionTab === 'realtime' ? <>
             <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-                让AI角色感知真实世界：天气、新闻热点、当前时间。角色可以根据天气关心你、聊聊最近的热点话题。
+                让AI角色感知真实世界：天气、新闻热点、当前时间。角色可以根据天气表达关心，或谈论近期热点话题。
             </p>
 
             {/* 图标和实时感知页里各项的线性图标保持一致；开启态统一用主题色 */}
@@ -3170,9 +3170,9 @@ const Settings: React.FC = () => {
                 </div>
 
                 <div className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2.5 mb-3 leading-relaxed">
-                    <b>一般无需修改这里。</b>默认地址负责静态网页环境中需要跨域转发的联网功能；
-                    GitHub 备份仍默认直连，只有你在备份设置中主动开启中转后才会使用 Worker。
-                    如果你部署了自己的 <b>worker/index.js</b>，可以在这里换成自己的实例。
+                    <b>一般无需修改。</b>默认地址负责静态网页环境中需要跨域转发的联网功能；
+                    GitHub 备份仍默认直连，仅在备份设置中手动开启中转后才会使用 Worker。
+                    如果你部署了自己的 <b>worker/index.js</b>，可在此处更换为自己的实例。
                 </div>
 
                 <div className="mb-3 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
@@ -3202,9 +3202,9 @@ const Settings: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-slate-500 px-1 mt-2 leading-relaxed">
-                    只填到域名（如 <b>{DEFAULT_PROXY_WORKER}</b>），不要带 /search、/webdav、/api 等路径。
-                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''} / 音乐 都会切到这里填的 Worker。
-                    （音乐播放器里还留了一个独立地址框，单独填了就以那个为准。）
+                    仅填写域名（如 <b>{DEFAULT_PROXY_WORKER}</b>），请勿包含 /search、/webdav、/api 等路径。
+                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''} / 音乐 均会使用此处填写的 Worker。
+                    （音乐播放器中另有独立的地址输入框，单独填写后以该地址为准。）
                 </p>
             </section>
         )}
@@ -3264,19 +3264,19 @@ const Settings: React.FC = () => {
                     }} />
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                    只数「哪个页面被打开了、哪个功能被用了一次」，以及记忆条数 / 角色数落在哪个区间。
-                    网页版另外会记你这台设备打开页面花了多久（浏览器自己测的毫秒数），安装包不记这一项。
-                    不碰你和角色的任何对话、记忆、设定，不碰你输入的任何文字，不碰 API 和 MCP 配置。
+                    仅统计页面打开和功能使用的次数，以及记忆条数 / 角色数所在的区间。
+                    网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。
+                    不收集你和角色的任何对话、记忆、设定，不收集你输入的任何文字，不收集 API 和 MCP 配置。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                    SullyOS·糯米机 的功能已经多到我们自己也扫不完，但「哪些真的有人用、大家配置时卡在哪一步」
-                    基本靠猜。留着这个开关开着能帮我们看清这些，好把精力放在有人用的地方。
-                    不想参与就关掉，功能一点不受影响。
+                    SullyOS·糯米机 的功能较多，统计数据用于了解哪些功能实际被使用、用户在配置时的哪一步遇到困难，
+                    以便优先改进常用的功能。
+                    关闭后不影响任何功能。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                    开了 Do Not Track 的话，不用动这个开关也会自动跳过。
-                    关掉之后当场就不再发，下次启动起也不会再连统计服务器。想自己核实的话，用网页版按 F12 打开 Network 面板，
-                    每一个请求装了什么都在{IS_IOS_PACKAGE ? '这台设备上' : '你自己的浏览器里'}；安装包发的是同一套事件。
+                    浏览器已开启 Do Not Track 时，无论此开关是否打开都不会统计。
+                    关闭后立即停止发送，下次启动起不再连接统计服务器。如需核实，可在网页版按 F12 打开 Network 面板，
+                    每个请求的内容均可在{IS_IOS_PACKAGE ? '此设备上' : '你自己的浏览器中'}查看；安装包发送的是同一套事件。
                 </p>
             </div>
         </SettingsSection>
@@ -3314,8 +3314,8 @@ const Settings: React.FC = () => {
           <div className="space-y-4 p-1">
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                   <p className="text-xs text-amber-800 leading-relaxed">
-                      <b>🪜 需要梯子</b><br/>
-                      InfiniCloud 是日本的服务，国内直连通常打不开注册页、也无法同步备份。<b>注册和之后每次同步都需要保持梯子开启</b>，否则会连接失败或超时。
+                      <b>🪜 需要网络代理工具</b><br/>
+                      InfiniCloud 是日本的服务，国内直连通常无法打开注册页，也无法同步备份。<b>注册和之后每次同步都需要保持网络代理工具开启</b>，否则会连接失败或超时。
                   </p>
               </div>
               <div className="bg-slate-50 rounded-xl p-3">
@@ -3330,7 +3330,7 @@ const Settings: React.FC = () => {
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                   <p className="text-xs text-amber-800 leading-relaxed">
                       <b>⚠️ Apps Password ≠ 登录密码</b><br/>
-                      <b>Apps Password</b> 是 <b>Apps</b> 页面里显示在 <b>WebDAV URL</b>、<b>Connection ID</b> <b>下方</b>的一串<b>可复制</b>的应用专用密码，往下滚就能看到。直接把它复制粘贴到上面的"密码"框即可，用账号登录密码会 401。
+                      <b>Apps Password</b> 是 <b>Apps</b> 页面里显示在 <b>WebDAV URL</b>、<b>Connection ID</b> <b>下方</b>的一串<b>可复制</b>的应用专用密码，向下滚动即可看到。请将其复制粘贴至上方的"密码"输入框，使用账号登录密码会返回 401 错误。
                   </p>
               </div>
               <div>
@@ -3373,26 +3373,26 @@ const Settings: React.FC = () => {
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                   <p className="text-[11px] text-slate-700 leading-relaxed">
                       <b>三步连接 GitHub：</b><br/>
-                      ① 点下面按钮跳到 GitHub 创建 Token<br/>
-                      ② 复制 token，回来粘到下面框里<br/>
-                      ③ 点 <b>测试并连接</b> — 我们会自动帮你建好私有仓库 <code className="bg-white px-1 rounded">{ghRepo || 'sully-backup'}</code>
+                      ① 点击下方按钮，前往 GitHub 创建 Token<br/>
+                      ② 复制 Token，返回并粘贴至下方输入框<br/>
+                      ③ 点击 <b>测试并连接</b> — 将自动创建私有仓库 <code className="bg-white px-1 rounded">{ghRepo || 'sully-backup'}</code>
                   </p>
                   <p className="text-xs text-slate-500 leading-relaxed border-t border-slate-200 pt-2">
-                      <b>连接成功不等于上传一定能通。</b> GitHub 网页、账号接口和 ZIP 附件上传分别使用
+                      <b>连接成功不代表上传一定成功。</b> GitHub 网页、账号接口和 ZIP 附件上传分别使用
                       <code className="mx-0.5 bg-white px-1 rounded">github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">api.github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>。
-                      {IS_IOS_PACKAGE ? '不同网络和梯子分流可能只接管其中一部分，所以会出现“别的能用但上传失败”或“开着梯子反而不通”。' : '不同网络、梯子分流和 iOS PWA 可能只接管其中一部分，所以会出现“网页能进但上传失败”或“开着梯子反而不通”。'}
+                      {IS_IOS_PACKAGE ? '不同网络和网络代理工具分流可能仅接管其中一部分，因此可能出现“其他功能正常但上传失败”或“开启网络代理工具后反而无法连接”。' : '不同网络、网络代理工具分流和 iOS PWA 可能仅接管其中一部分，因此可能出现“网页可以打开但上传失败”或“开启网络代理工具后反而无法连接”。'}
                   </p>
               </div>
 
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                   <p className="text-xs text-amber-800 leading-relaxed">
-                      <b>⚠️ 在 GitHub 那一页只改一处:</b><br/>
-                      把 <b>Expiration</b>(有效期)下拉框 <b>从 90天 改成 No expiration</b>（永不过期）。
-                      不改的话 90 天后 token 过期，备份会突然 401。<br/>
-                      其它都别动 —— Note 已经填好「Sully 备份」，<b>repo</b> 权限已经勾上了，
-                      直接拉到最底点绿色 <b>Generate token</b> 即可。
+                      <b>⚠️ 在 GitHub 页面仅需修改一处:</b><br/>
+                      将 <b>Expiration</b>(有效期)下拉框 <b>从 90天 改为 No expiration</b>（永不过期）。
+                      否则 Token 将在 90 天后过期，备份会因 401 错误失败。<br/>
+                      其他选项无需修改：Note 已填写「Sully 备份」，<b>repo</b> 权限已勾选，
+                      滚动至页面底部，点击绿色 <b>Generate token</b> 即可。
                   </p>
               </div>
 
@@ -3402,7 +3402,7 @@ const Settings: React.FC = () => {
                   onClick={() => trackEvent('跳去 GitHub 创建 Token')}
                   className="block w-full py-3 bg-slate-100 text-slate-600 rounded-xl text-xs font-bold text-center active:scale-95 transition-all"
               >
-                  ① 去 GitHub 创建 Token ↗
+                  ① 前往 GitHub 创建 Token ↗
               </a>
 
               <div>
@@ -3414,7 +3414,7 @@ const Settings: React.FC = () => {
                       className={`${FIELD_CLASS} font-mono`}
                   />
                   <p className={FIELD_HELP_CLASS}>
-                      Token 保存在本机配置中。GitHub 默认直连；在网页里备份和恢复都需要在下方高级选项开启应用内中转（GitHub 的附件服务器不允许网页直接上传和下载，和梯子无关）。中转本身也要你的网络连得上，开了仍然传不动时请开梯子再试。
+                      Token 保存在本机配置中。GitHub 默认直连；在网页中备份和恢复都需要在下方高级选项开启应用内中转（GitHub 的附件服务器不允许网页直接上传和下载，与网络代理工具无关）。中转本身也需要你的网络能够连接，开启后仍无法传输时，请开启网络代理工具后重试。
                       仅在你手动开启后，Token 才会随 GitHub 请求经过所选 Worker，项目不会主动留存。
                   </p>
               </div>
@@ -3434,7 +3434,7 @@ const Settings: React.FC = () => {
               {ghTestResult.startsWith('✓') && cloudBackupConfig.githubOwner && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5">
                       <p className="text-[11px] text-emerald-800 font-medium">
-                          🎉 备份会上传到这里:
+                          🎉 备份将上传至:
                       </p>
                       <a
                           href={`https://github.com/${cloudBackupConfig.githubOwner}/${cloudBackupConfig.githubRepo || 'sully-backup'}/releases`}
@@ -3444,7 +3444,7 @@ const Settings: React.FC = () => {
                           github.com/{cloudBackupConfig.githubOwner}/{cloudBackupConfig.githubRepo || 'sully-backup'}/releases ↗
                       </a>
                       <p className="text-xs text-emerald-700 leading-relaxed">
-                          每次备份会创建一个新的 release（带时间戳）。想看 / 删除旧备份就去这个网址。
+                          每次备份会创建一个新的 release（带时间戳）。如需查看 / 删除旧备份，请前往此网址。
                       </p>
                   </div>
               )}
@@ -3469,12 +3469,12 @@ const Settings: React.FC = () => {
                           <p className={FIELD_HELP_CLASS}>不存在会自动创建为私有仓库。</p>
                       </div>
                       <div className="flex items-center justify-between gap-3 text-[11px] text-slate-600">
-                          <span>应用内 Cloudflare 中转（与手机 / 电脑的梯子是两回事）</span>
+                          <span>应用内 Cloudflare 中转（与手机 / 电脑的网络代理工具无关）</span>
                           <Switch size="sm" aria-label="应用内 Cloudflare 中转" checked={ghUseProxy} onChange={next => handleGithubProxyToggle(next)} />
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
                           <b>{`当前线路：${IS_IOS_PACKAGE ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
-                          开关状态会立即保存，不必重新连接。系统梯子可能因{IS_IOS_PACKAGE ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而漏掉
+                          开关状态会立即保存，不必重新连接。系统网络代理工具可能因{IS_IOS_PACKAGE ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而遗漏
                           <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>；应用内中转是另一条独立线路，也可能被某些网络拦截。
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">
@@ -3497,10 +3497,10 @@ const Settings: React.FC = () => {
           }
       >
           <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
-              <p>在网页里，GitHub 备份要经过应用内的 Cloudflare 中转才能运行。GitHub 存放附件的服务器不允许网页直接上传和下载，和网络、梯子无关。</p>
+              <p>在网页中，GitHub 备份需经过应用内的 Cloudflare 中转才能运行。GitHub 存放附件的服务器不允许网页直接上传和下载，与网络、网络代理工具无关。</p>
               <p>开启后，Token 和备份文件会经过所选 Worker 转发，项目不会主动留存。</p>
-              <p>中转只是让网页能传，能不能传成功还要看你的网络连不连得上中转；传不动时请开梯子再试。</p>
-              <p className="text-xs text-slate-500">不开启的话，这个功能无法运行，将保持关闭。</p>
+              <p>中转仅用于让网页能够传输，能否成功仍取决于你的网络能否连接中转；无法传输时，请开启网络代理工具后重试。</p>
+              <p className="text-xs text-slate-500">如不开启，此功能无法运行，将保持关闭。</p>
           </div>
       </Modal>
 
@@ -3514,7 +3514,7 @@ const Settings: React.FC = () => {
                       <button onClick={handleOpenCloudRestore} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary hover:bg-primary-fill-focus text-[11px] font-bold">重新加载</button>
                   </div>
               ) : cloudBackupListState === 'ready' && cloudBackupFiles.length === 0 ? (
-                  <div className="text-center py-8"><p className="text-[11px] text-slate-500">云端还没有备份</p></div>
+                  <div className="text-center py-8"><p className="text-[11px] text-slate-500">云端暂无备份</p></div>
               ) : (
                   <>
                       <p className="text-xs text-slate-500 mb-2">选择要恢复的备份文件:</p>
@@ -3525,7 +3525,7 @@ const Settings: React.FC = () => {
                                       <p className="text-[11px] text-slate-700 font-medium truncate">{file.name}</p>
                                       <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold">上传未完成</span>
                                   </div>
-                                  <p className="text-xs text-amber-700 mt-1 leading-relaxed">{file.statusMessage || '附件不完整，不能恢复'}</p>
+                                  <p className="text-xs text-amber-700 mt-1 leading-relaxed">{file.statusMessage || '附件不完整，无法恢复'}</p>
                                   <div className="flex items-center justify-between gap-3 mt-2">
                                       <span className="text-xs text-slate-500">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
                                       {cloudBackupConfig.provider === 'github' && cloudBackupConfig.githubOwner && (
@@ -3534,7 +3534,7 @@ const Settings: React.FC = () => {
                                               target="_blank"
                                               rel="noopener noreferrer"
                                               className="text-xs text-amber-700 font-semibold hover:underline"
-                                          >去 GitHub 查看 ↗</a>
+                                          >前往 GitHub 查看 ↗</a>
                                       )}
                                   </div>
                               </div>
@@ -3665,20 +3665,20 @@ const Settings: React.FC = () => {
                               })}
                           </div>
                           {rtNewsPlatforms.length === 0 && (
-                              <p className="text-xs text-red-600">未选任何平台时会回落到 Brave / Hacker News。</p>
+                              <p className="text-xs text-red-600">未选择任何平台时，将使用 Brave / Hacker News。</p>
                           )}
                           <div className="border-t border-slate-200/50 pt-2 mt-1">
                               <button type="button" aria-expanded={rtBraveOpen} onClick={() => setRtBraveOpen(open => !open)} className="w-full text-left text-xs font-bold text-slate-500 select-none flex items-center gap-1.5">
                                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${rtBraveOpen ? 'rotate-180' : ''}`}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
-                                  Brave Search（回落源 · <span className="text-red-600">不建议配置</span>）
+                                  Brave Search（备用源 · <span className="text-red-600">不建议配置</span>）
                               </button>
                               {rtBraveOpen && <div className="mt-2 space-y-1.5">
                                   <p className="text-xs text-slate-500 leading-relaxed">
-                                      上面的中文热榜在国内场景比 Brave 好用一万倍，<b className="text-slate-700">基本不需要配这个</b>。
-                                      它只是热榜彻底拉不到时的英文回落，配了反而可能盖掉中文热点。除非你清楚自己在做什么，否则留空即可。
+                                      上方的中文热榜比 Brave 更适合国内场景，<b className="text-slate-700">通常无需配置此项</b>。
+                                      此项仅在热榜完全无法获取时作为英文备用源，配置后可能覆盖中文热点，建议留空。
                                   </p>
                                   <ApiSecretInput value={rtNewsApiKey} onApply={next => setRtNewsApiKey(next)} className={`${FIELD_CLASS} font-mono`} placeholder="（不建议）brave.com/search/api" />
-                                  <p className="text-xs text-slate-500">仅当中文热榜拉取失败时才启用；都不可用时再兜底 Hacker News（英文）。</p>
+                                  <p className="text-xs text-slate-500">仅在中文热榜获取失败时启用；均不可用时，使用 Hacker News（英文）。</p>
                               </div>}
                           </div>
                       </div>
@@ -3707,14 +3707,14 @@ const Settings: React.FC = () => {
                   </div>
 
                   <p className="text-xs text-amber-800 leading-relaxed">
-                      聊天里粘贴普通网页时，原有提取失败后会自动用 Firecrawl 读取动态页面；再失败仍会回落 Jina 与 Worker，不会因额度耗尽让分享失效。免费计划目前每月约 1,000 页。
+                      在聊天中粘贴普通网页时，如原有方式提取失败，会自动使用 Firecrawl 读取动态页面；仍失败时，使用 Jina 与 Worker 读取，额度耗尽不影响分享。免费计划目前每月约 1,000 页。
                   </p>
 
                   {!firecrawlKeyInput.trim() && (
                       <ol className="rounded-xl border border-amber-200/80 bg-white/70 px-3 py-2 text-xs text-amber-900 leading-relaxed space-y-1">
                           <li><b>1.</b> 点击“前往免费注册”，在 Firecrawl 注册或登录。</li>
                           <li><b>2.</b> 进入 API Keys，创建并复制一个以 <b>fc-</b> 开头的 Key。</li>
-                          <li><b>3.</b> 回到这里粘贴，点击“保存并检查额度”。</li>
+                          <li><b>3.</b> 返回此处粘贴，点击“保存并检查额度”。</li>
                       </ol>
                   )}
 
@@ -3795,11 +3795,11 @@ const Settings: React.FC = () => {
                               <label className={FIELD_LABEL_CLASS}>笔记数据库 ID（可选）</label>
                               <ApiInput type="text" value={rtNotionNotesDbId} onChange={e => setRtNotionNotesDbId(e.target.value)} className={`${FIELD_CLASS} font-mono`} placeholder="用户日常笔记的数据库ID" />
                               <p className="text-xs text-slate-500 leading-relaxed mt-1">
-                                  填写后角色可以偶尔看到你的笔记标题，温馨地提起你写的内容。留空则不启用。
+                                  填写后，角色会偶尔看到你的笔记标题，并提及你写的内容。留空则不启用。
                               </p>
                           </div>
                           <p className="text-xs text-slate-500 leading-relaxed">
-                               1. 在 <a href="https://www.notion.so/my-integrations" target="_blank" className="underline">Notion开发者</a> 创建Integration（新版 Token 以 ntn_ 开头，老版以 secret_ 开头，都能用）<br/>
+                               1. 在 <a href="https://www.notion.so/my-integrations" target="_blank" className="underline">Notion开发者</a> 创建Integration（新版 Token 以 ntn_ 开头，旧版以 secret_ 开头，均可使用）<br/>
                                2. 创建一个日记数据库，添加"Name"(标题)和"Date"(日期)属性<br/>
                                3. 在数据库右上角菜单中 Connect 你的 Integration<br/>
                                Token 保存在本机配置中；启用后，所选数据库的请求会由网络 Worker 转发，项目不主动留存日记内容。
@@ -3823,7 +3823,7 @@ const Settings: React.FC = () => {
                   {rtFeishuEnabled && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">
-                              Notion 的中国区替代方案，无需翻墙。使用飞书多维表格存储日记。
+                              Notion 的中国区替代方案，无需网络代理工具。使用飞书多维表格存储日记。
                           </p>
                           <div>
                               <label className={FIELD_LABEL_CLASS}>飞书 App ID</label>
@@ -3844,12 +3844,12 @@ const Settings: React.FC = () => {
                            <button onClick={testFeishuApi} className="w-full py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform">测试读取连接</button>
                           {renderRtTestStatus('feishu')}
                            <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
-                               测试不会新增记录，只验证凭据、读取权限和 Table ID。读取成功但写入提示 Forbidden，说明还缺新增记录权限。
+                               测试不会新增记录，仅验证凭据、读取权限和 Table ID。读取成功但写入提示 Forbidden，说明缺少新增记录权限。
                            </p>
                            <p className="text-xs text-slate-500 leading-relaxed">
                                 1. 在 <a href="https://open.feishu.cn/app" target="_blank" className="underline">飞书开放平台</a> 创建企业自建应用，获取 App ID 和 Secret<br/>
                                 2. 开通「查看、评论、编辑和管理多维表格」权限，创建并发布新版本，完成管理员审批<br/>
-                                3. 在目标多维表格的「添加文档应用」中加入该应用，并授予可编辑权限（开了高级权限时也要允许新增记录）<br/>
+                                3. 在目标多维表格的「添加文档应用」中加入该应用，并授予可编辑权限（已开启高级权限时，还需允许新增记录）<br/>
                                 4. 添加字段: 标题(文本)、内容(文本)、日期(日期)、心情(文本)、角色(文本)<br/>
                                 5. 从多维表格 URL 中获取 App Token 和 Table ID<br/>
                                 App Secret 保存在本机配置中；启用后，多维表格请求会由网络 Worker 转发，项目不主动留存表格内容。
@@ -3886,7 +3886,7 @@ const Settings: React.FC = () => {
                   {rtXhsMcpEnabled && rtXhsMode === 'lite' && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">
-                              免电脑、免扫码：粘贴一次小红书 / RedNote cookie，即可搜索、浏览、看详情及互动；国内小红书还支持发帖(带图)。地址已内置，无需填写。
+                              无需电脑或扫码：粘贴一次小红书 / RedNote cookie，即可搜索、浏览、查看详情及互动；国内小红书还支持发帖(带图)。地址已内置，无需填写。
                           </p>
                           <p className="text-xs text-amber-700 leading-relaxed bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">{XHS_RISK_TEXT}</p>
                           <div>
@@ -3936,7 +3936,7 @@ const Settings: React.FC = () => {
                               {rtXhsGuideOpen && (
                                   <div className="mt-1 bg-white/70 rounded-lg p-2 space-y-1.5">
                                       <pre className="text-xs text-slate-600 whitespace-pre-wrap font-sans leading-relaxed">{XHS_COOKIE_GUIDE}</pre>
-                                      <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(XHS_COOKIE_GUIDE); trackEvent('复制 cookie 教程文本', { result: 'copied' }); addToast('教程已复制，可粘贴去问别的 AI', 'success'); } catch { trackEvent('复制 cookie 教程文本', { result: 'clipboard-failed' }); addToast('复制失败，请长按手动选择', 'error'); } }} className="w-full py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded-lg active:scale-95 transition-transform">复制教程</button>
+                                      <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(XHS_COOKIE_GUIDE); trackEvent('复制 cookie 教程文本', { result: 'copied' }); addToast('教程已复制，可粘贴给其他 AI 咨询', 'success'); } catch { trackEvent('复制 cookie 教程文本', { result: 'clipboard-failed' }); addToast('复制失败，请长按手动选择', 'error'); } }} className="w-full py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded-lg active:scale-95 transition-transform">复制教程</button>
                                   </div>
                               )}
                           </div>
@@ -3957,7 +3957,7 @@ const Settings: React.FC = () => {
                   {rtXhsMcpEnabled && rtXhsMode === 'local' && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">
-                              供已有本地服务的用户继续使用。首次接入请选上方的小红书 Lite。
+                              供已有本地服务的用户继续使用。首次接入请选择上方的小红书 Lite。
                           </p>
                           <div>
                               <label className={FIELD_LABEL_CLASS}>服务器 URL</label>
@@ -3998,11 +3998,11 @@ const Settings: React.FC = () => {
                   {mcdEnabled && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">
-                              启用后，在聊天里点 + 号 → 第二页 → 麦当劳，发送"麦请求"激活，角色就能为你查菜单、查门店、点麦乐送/到店取餐/团餐、积分兑券、查活动。
+                              启用后，在聊天中点击 + 号 → 第二页 → 麦当劳，发送"麦请求"激活，角色即可为你查询菜单和门店、点麦乐送/到店取餐/团餐、积分兑券、查询活动。
                           </p>
                           <div>
                               <label className={FIELD_LABEL_CLASS}>MCP Token (个人)</label>
-                              <ApiSecretInput value={mcdToken} onApply={next => handleMcdTokenChange(next)} className={`${FIELD_CLASS} font-mono`} placeholder="去 open.mcd.cn/mcp 申请" />
+                              <ApiSecretInput value={mcdToken} onApply={next => handleMcdTokenChange(next)} className={`${FIELD_CLASS} font-mono`} placeholder="前往 open.mcd.cn/mcp 申请" />
                           </div>
                           <button onClick={testMcdApi} disabled={mcdTesting} className="w-full py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60">
                               {mcdTesting ? '测试中…' : '测试连接'}
@@ -4015,7 +4015,7 @@ const Settings: React.FC = () => {
                           <p className="text-xs text-slate-500 leading-relaxed">
                               1. 访问 <a href="https://open.mcd.cn/mcp" target="_blank" className="underline">open.mcd.cn/mcp</a> 用麦当劳账号登录申请 Token<br/>
                               2. Token 保存在本机配置中；使用点单功能时会随 MCP 请求由网络 Worker 转发，项目不主动留存<br/>
-                              3. 下单类操作涉及真实支付，角色会先复述清单等你确认再下单<br/>
+                              3. 下单类操作涉及真实支付，角色会先复述清单，待你确认后再下单<br/>
                               4. 仅中国大陆 (不含港澳台)
                           </p>
                       </div>
@@ -4036,11 +4036,11 @@ const Settings: React.FC = () => {
                   {luckinEnabled && (
                       <div className="space-y-2">
                           <p className="text-xs text-slate-500 leading-relaxed">
-                              启用后，在聊天里点 + 号 → 第二页 → 瑞一杯，发送"瑞一杯"激活，角色就能为你查门店、搜咖啡、选规格、下单到店自提、查取餐码。
+                              启用后，在聊天中点击 + 号 → 第二页 → 瑞一杯，发送"瑞一杯"激活，角色即可为你查询门店、搜索咖啡、选择规格、下单到店自提、查询取餐码。
                           </p>
                           <div>
                               <label className={FIELD_LABEL_CLASS}>MCP Token (个人)</label>
-                              <ApiSecretInput value={luckinToken} onApply={next => handleLuckinTokenChange(next)} className={`${FIELD_CLASS} font-mono`} placeholder="去 open.lkcoffee.com 登录后复制" />
+                              <ApiSecretInput value={luckinToken} onApply={next => handleLuckinTokenChange(next)} className={`${FIELD_CLASS} font-mono`} placeholder="前往 open.lkcoffee.com 登录后复制" />
                           </div>
                           <button onClick={testLuckinApi} disabled={luckinTesting} className="w-full py-2 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-60">
                               {luckinTesting ? '测试中…' : '测试连接'}
@@ -4053,7 +4053,7 @@ const Settings: React.FC = () => {
                           <p className="text-xs text-slate-500 leading-relaxed">
                               1. 访问 <a href="https://open.lkcoffee.com" target="_blank" className="underline">open.lkcoffee.com</a> 用瑞幸账号登录，复制 Token（有效期约 1 个月）<br/>
                               2. Token 保存在本机配置中；使用点单功能时会随 MCP 请求由网络 Worker 转发，项目不主动留存<br/>
-                              3. 下单类操作涉及真实支付，角色会先复述清单等你确认再下单<br/>
+                              3. 下单类操作涉及真实支付，角色会先复述清单，待你确认后再下单<br/>
                               4. 上游需经 Worker 代理 (/mcp/luckin)，请确保已部署最新 worker
                           </p>
                       </div>
@@ -4084,29 +4084,29 @@ const Settings: React.FC = () => {
               <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
                   <p className="font-bold text-slate-700">MCP 工具服务器</p>
                   <p>
-                      MCP（Model Context Protocol）是一套开放协议。接上资料库、联网搜索、笔记或智能家居后，
+                      MCP（Model Context Protocol）是一套开放协议。接入资料库、联网搜索、笔记或智能家居后，
                       Sully 可以在聊天中调用它们。MCP 配置不会覆盖角色设定、关系或记忆。
                   </p>
               </div>
               <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
-                  <p className="font-bold text-slate-700">🏠 为什么服务器要自己准备？</p>
+                  <p className="font-bold text-slate-700">🏠 为什么需要自行准备服务器？</p>
                   <p>
                       SullyOS·糯米机 的核心前端可以静态部署，也没有强制所有 MCP 流量经过项目方的中央代理。
-                      URL 和凭据默认留在本机，工具服务器需要你自己准备，三选一：
+                      URL 和凭据默认保存在本机，工具服务器需自行准备，可选择以下任一方式：
                   </p>
                   <p>
-                      ☁️ <b>用现成的云端 MCP 服务</b>：对方给你一个公网 https 地址（可能还有 Token），直接填进配置即可。<br/>
-                      🖥️ <b>跑在自己电脑上</b>：电脑上的浏览器直接填 <code className="bg-white/80 px-1 rounded">http://localhost:端口</code>；
-                      想在手机上也能用，再配个内网穿透（如 Cloudflare Tunnel）。<br/>
-                      🚀 <b>自己部署到云上</b>：VPS / Cloudflare / Zeabur 等，任何设备随时可用。
+                      ☁️ <b>使用现有的云端 MCP 服务</b>：由服务方提供公网 https 地址（可能还有 Token），填入配置即可。<br/>
+                      🖥️ <b>在自己的电脑上运行</b>：电脑上的浏览器直接填写 <code className="bg-white/80 px-1 rounded">http://localhost:端口</code>；
+                      如需在手机上使用，还需配置内网穿透（如 Cloudflare Tunnel）。<br/>
+                      🚀 <b>自行部署到云端</b>：VPS / Cloudflare / Zeabur 等，任何设备随时可用。
                   </p>
               </div>
               <div className="bg-amber-50/60 rounded-xl p-3 space-y-1.5">
                   <p className="font-bold text-amber-700">🚧 测试连接报「Failed to fetch」？</p>
                   <p>
-                      八成是浏览器的 CORS 跨域拦截（静态网页的另一个代价）。能改服务器就在服务器端配好 CORS；
-                      改不了就在配置里填「代理 URL」——本地跑一个小代理，或把仓库里的 Worker 代理部署到你自己的
-                      Cloudflare 账号，教程里都有现成步骤。
+                      通常是浏览器的 CORS 跨域限制所致。如可修改服务器，请在服务器端配置 CORS；
+                      如无法修改，请在配置中填写「代理 URL」：可在本地运行代理，或将仓库中的 Worker 代理部署至你自己的
+                      Cloudflare 账号，具体步骤见教程。
                   </p>
               </div>
               <div className="space-y-2">
@@ -4121,12 +4121,12 @@ const Settings: React.FC = () => {
                       type="button"
                       onClick={async () => {
                           const text = `请阅读这份教程，然后一步一步教我把 MCP 工具服务器接入 SullyOS·糯米机。先问清楚我想接什么工具、准备部署在哪（云端/本地电脑/本地+内网穿透），再给对应路线的步骤：\n${MCP_USER_GUIDE_URL}`;
-                          try { await navigator.clipboard.writeText(text); trackEvent('复制 MCP 部署指引给 AI', { result: 'copied' }); addToast('已复制，去粘贴给你的 AI 吧', 'success'); }
+                          try { await navigator.clipboard.writeText(text); trackEvent('复制 MCP 部署指引给 AI', { result: 'copied' }); addToast('已复制，请粘贴给你的 AI', 'success'); }
                           catch { trackEvent('复制 MCP 部署指引给 AI', { result: 'clipboard-failed' }); addToast('复制失败，请手动复制教程链接', 'error'); }
                       }}
                       className="w-full py-2.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-xl active:scale-95 transition-transform"
-                  >🤖 复制链接给你的 AI，让它带你部署</button>
-                  <p className="text-xs text-slate-500 text-center">教程是自包含的，任何 AI 助手读完都能带你走完全程。</p>
+                  >🤖 复制链接给你的 AI，由其协助部署</button>
+                  <p className="text-xs text-slate-500 text-center">教程内容完整，任何 AI 助手阅读后均可协助你完成部署。</p>
               </div>
           </div>
       </Modal>
@@ -4146,7 +4146,7 @@ const Settings: React.FC = () => {
                   这将<span className="text-red-600 font-bold">永久删除所有用户空间</span>的角色、聊天记录、共享素材和系统设置，且无法恢复！
               </p>
               <p className="text-center text-xs text-slate-500">
-                  主动消息 2.0 在云端存的定时任务、角色上下文和 API 凭据也会一起清掉。
+                  主动消息 2.0 保存在云端的定时任务、角色上下文和 API 凭据也会一并清除。
               </p>
           </div>
       </Modal>
@@ -4154,19 +4154,19 @@ const Settings: React.FC = () => {
       {/* 云端没清干净：本地还一个字节都没动，让用户决定 */}
       <Modal
           isOpen={!!resetCloudFailure}
-          title="云端还没清干净"
+          title="云端数据未完全清除"
           onClose={() => setResetCloudFailure(null)}
           footer={
               <button onClick={confirmResetAnyway} disabled={resetting} className={MODAL_DANGER_BUTTON_CLASS}>{resetting ? '清理中…' : '仍然重置'}</button>
           }
       >
           <div className="flex flex-col gap-3 py-2 text-sm text-slate-600">
-              <p>{resetCloudFailure?.detail}。本地数据一个字节都还没动，你可以检查一下网络和 Worker 连接再试一次。</p>
+              <p>{resetCloudFailure?.detail}。本地数据尚未改动，请检查网络和 Worker 连接后重试。</p>
               <p className="text-xs text-slate-500 break-all">
                   Worker 地址：{resetCloudFailure?.workerUrl}
               </p>
               <p className="text-xs text-red-600">
-                  仍然重置的话，本地会归零，而云端那些没清掉的定时任务还会到点运行、消耗你的 API 额度。重置之后本地不再保存连接信息，只能去 Cloudflare 后台手动删掉那个 D1 数据库。
+                  如仍然重置，本地数据将被清空，而云端未清除的定时任务仍会按时运行并消耗你的 API 额度。重置后本地不再保存连接信息，只能前往 Cloudflare 后台手动删除该 D1 数据库。
               </p>
           </div>
       </Modal>

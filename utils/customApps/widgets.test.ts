@@ -54,11 +54,11 @@ describe('manifest 里的组件', () => {
   });
 
   it('模板不合格整包拒装，报错写明是哪个组件', () => {
-    expect(errorOf([widget, { ...widget, id: 'evil', html: '<div onclick="x()">{{app.mood}}</div>' }])).toMatch(/^第 2 个桌面组件（evil）：html 里不能有 onclick/);
-    expect(errorOf([{ ...widget, html: '<img src="https://example.com/a.png">' }])).toMatch(/第 1 个桌面组件（today）：html 里 src 属性的地址/);
-    expect(errorOf([{ ...widget, css: '.a{background:url(https://x.test/a)}' }])).toMatch(/css 里 url/);
+    expect(errorOf([widget, { ...widget, id: 'evil', html: '<div onclick="x()">{{app.mood}}</div>' }])).toMatch(/^第 2 个桌面组件（evil）：html 中不允许使用 onclick/);
+    expect(errorOf([{ ...widget, html: '<img src="https://example.com/a.png">' }])).toMatch(/第 1 个桌面组件（today）：html 中 src 属性的地址/);
+    expect(errorOf([{ ...widget, css: '.a{background:url(https://x.test/a)}' }])).toMatch(/css 中的 url/);
     expect(errorOf([widget, widget])).toMatch(/重复/);
-    expect(errorOf('x')).toMatch(/要写成列表/);
+    expect(errorOf('x')).toMatch(/应为列表/);
   });
 
   it('数量、大小、文字位个数和长度有上限', () => {
@@ -74,8 +74,8 @@ describe('manifest 里的组件', () => {
   });
 
   it('文字位要登记，只能写在文字里；词表占位符和怎么解析说不清的写法都不收', () => {
-    expect(errorOf([{ ...widget, html: '<p>{{app.other}}</p>' }])).toMatch(/没有在 slots 里登记/);
-    expect(errorOf([{ ...widget, html: '<p>{{char.name}}</p>' }])).toMatch(/只能用 \{\{app\.名字\}\}/);
+    expect(errorOf([{ ...widget, html: '<p>{{app.other}}</p>' }])).toMatch(/未在 slots 中登记/);
+    expect(errorOf([{ ...widget, html: '<p>{{char.name}}</p>' }])).toMatch(/仅支持 \{\{app\.名字\}\}/);
     for (const html of [
       '<p title="{{app.mood}}">x</p>',
       '<p class={{app.mood}}>x</p>',
@@ -87,7 +87,7 @@ describe('manifest 里的组件', () => {
       '<p title="a>b {{app.mood}}">x</p>',
       '<div \'a> <i alt=\'>{{app.mood}}\'>',
     ]) {
-      expect(errorOf([{ ...widget, html }]), html).toMatch(/只能写在文字里/);
+      expect(errorOf([{ ...widget, html }]), html).toMatch(/仅可写在文字中/);
     }
     for (const html of ['<title>{{app.mood}}</title>', '<textarea>x</textarea>', '<svg><![CDATA[x]]></svg>', '<XMP>x</XMP>']) {
       expect(errorOf([{ ...widget, html }]), html).not.toBeNull();
@@ -95,7 +95,7 @@ describe('manifest 里的组件', () => {
     // 文字里的 < 后面隔着空白：浏览器也当文字
     expect(errorOf([{ ...widget, html: '<p>1 < {{app.mood}} > 0 {{app.note}}</p>' }])).toBeNull();
     // 紧挨着 < 或 & 的不收：文字位是空的时候会和后面的模板文字连上
-    expect(errorOf([{ ...widget, html: '<p><{{app.mood}}b>{{app.note}}</p>' }])).toMatch(/前面不能紧挨着 < 或 &/);
+    expect(errorOf([{ ...widget, html: '<p><{{app.mood}}b>{{app.note}}</p>' }])).toMatch(/前面不能紧接 < 或 &/);
   });
 });
 
@@ -378,7 +378,7 @@ describe('文字位改不了标签结构', () => {
         for (const body of [`${lead}{{app.x}}${tail}`, `${lead}{{app.x}}{{app.y}}${tail}`]) {
           const target = slotWidget(`<div>${body}</div>`);
           const result = checkCustomAppWidgets([target]);
-          if (result.ok || !result.error.includes('前面不能紧挨着')) continue;
+          if (result.ok || !result.error.includes('前面不能紧接')) continue;
           const plain = shape(target, { x: 'qqmarkx', y: 'qqmarky' });
           for (const x of values) {
             for (const y of ['', '<', 'a']) {

@@ -109,7 +109,7 @@ export function takeSignalWhisper(charId: string): string {
 
 async function call<T>(path: string, opts: RequestInit & { query?: Record<string, string> } = {}): Promise<T> {
     // iOS 安装包不带信号坠落处（docs/ios-package.md）：所有 /poem/* 请求在这里拦下，本机的句子归属记录原样保留。
-    if (!packageHas('signalPoetry')) throw new Error('这个版本不提供信号坠落处');
+    if (!packageHas('signalPoetry')) throw new Error('此版本不提供信号坠落处');
     const base = getPostOfficeBase();
     const qs = opts.query ? '?' + new URLSearchParams(opts.query).toString() : '';
     const res = await fetch(`${base}${path}${qs}`, {

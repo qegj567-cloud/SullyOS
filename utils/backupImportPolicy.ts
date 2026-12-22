@@ -89,7 +89,7 @@ export async function enforceCanaryBackupGate(
     const { fromCanary, canaryOnly } = detectCanaryBackupOrigin(source);
     if (!fromCanary) return;
     if (canaryOnly) {
-        throw new Error('这份备份来自包含不兼容数据改动的 canary 测试版，当前正式版无法安全导入；请先切换到 canary 通道，或等该改动合并进正式版后再恢复。');
+        throw new Error('此备份来自包含不兼容数据改动的 canary 测试版，当前正式版无法安全导入；请先切换到 canary 通道，或在该改动合并至正式版后再恢复。');
     }
     if (options?.confirmCanaryRestore) {
         const confirmed = await options.confirmCanaryRestore();
@@ -233,9 +233,9 @@ export function readImportMarkerReport(storage?: Pick<Storage, 'getItem'>): Task
     const failed = !!marker?.error;
     return {
         key: IMPORT_IN_PROGRESS_KEY, source: '备份恢复',
-        title: failed ? '上次备份恢复失败了' : '上次备份恢复没有完成',
-        advice: '数据可能只恢复了一半，请重新导入同一个备份文件。如果再次失败，请把下方技术详情里的这条日志复制发给开发者。',
-        detail: marker ? describeImportMarker(marker) : '诊断信息读不出来了。',
+        title: failed ? '上次备份恢复失败' : '上次备份恢复未完成',
+        advice: '数据可能仅恢复了一部分，请重新导入同一备份文件。如果再次失败，请复制下方技术详情中的日志并发送给开发者。',
+        detail: marker ? describeImportMarker(marker) : '诊断信息无法读取。',
     };
 }
 

@@ -36,7 +36,7 @@ const DEMO_CSS = `
 
 /** 引导第一屏的演示：App 被杀后台之后，TA 的消息照样弹到桌面上。纯 CSS 循环，不读任何数据。 */
 const AmsgIntroDemo: React.FC = () => (
-  <div className="amsg-demo" role="img" aria-label="演示：把 App 杀后台之后，手机仍然收到 TA 发来的通知">
+  <div className="amsg-demo" role="img" aria-label="演示：关闭 App 后，手机仍可收到 TA 发来的通知">
     <style>{DEMO_CSS}</style>
     <div className="amsg-demo-phone" aria-hidden="true">
       <div className="amsg-demo-screen">

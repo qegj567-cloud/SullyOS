@@ -77,7 +77,7 @@ export default function StickerPicker({ label, searchLabel, options, groups, val
                         <span>{item.name}</span>{item.detail && <small>{item.detail}</small>}{active && <Check aria-hidden="true" />}
                     </button>;
                 })}
-                {!matches.length && <p role="status">没有找到匹配项</p>}
+                {!matches.length && <p role="status">未找到匹配项</p>}
             </div>
             {pages > 1 && <div className="st-foot">
                 <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>上一页</button>

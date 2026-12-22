@@ -81,7 +81,7 @@ describe('fetchOpenMeteoWeather', () => {
 
     it('城市找不到时抛错', async () => {
         global.fetch = vi.fn().mockResolvedValue(jsonResponse({ results: [] }));
-        await expect(fetchOpenMeteoWeather('不存在的地方')).rejects.toThrow('找不到城市');
+        await expect(fetchOpenMeteoWeather('不存在的地方')).rejects.toThrow('未找到城市');
     });
 
     it('未知 WMO code 描述兜底为「未知」', async () => {

@@ -53,7 +53,7 @@ const CharacterFieldEditor = ({ config, onChange }: FieldEditorProps) => {
 /** 指定群聊：存在 config.groupId；选「第一个群」就去掉这个键。指定的群被删了，组件自动退回第一个群。 */
 const GroupFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     const { groups } = useOS();
-    if (!groups.length) return <p className="px-1 text-sm text-[#8a7a66]">还没有群聊</p>;
+    if (!groups.length) return <p className="px-1 text-sm text-[#8a7a66]">暂无群聊</p>;
     const selected = config.groupId && groups.some(g => g.id === config.groupId) ? config.groupId : null;
     return (
         <div className="space-y-1.5">
@@ -90,8 +90,8 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
     const picker = usePhotoPicker(token => latest.current.onChange({ ...latest.current.config, image: token }));
     const remove = async () => {
         const confirmed = await requestConfirm({
-            title: '移除这张图片？',
-            message: '移除这张独立配图后，组件会恢复默认显示。',
+            title: '移除此图片？',
+            message: '移除此独立配图后，组件将恢复默认显示。',
             confirmText: '移除',
         });
         if (!confirmed) return;
@@ -104,7 +104,7 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
             <span className="w-16 h-16 shrink-0 rounded-2xl overflow-hidden bg-[#f6f2ec] flex items-center justify-center">
                 {config.image
                     ? <TokenImg value={config.image} alt="当前图片" className="w-full h-full object-cover" />
-                    : <span className="text-[11px] text-[#8a7a66]">没有图</span>}
+                    : <span className="text-[11px] text-[#8a7a66]">暂无图片</span>}
             </span>
             <button type="button" onClick={picker.open} className={`${button} bg-[#4b4136] text-white`}>选择图片</button>
             {config.image && (

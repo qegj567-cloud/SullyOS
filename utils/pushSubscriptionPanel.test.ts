@@ -55,7 +55,7 @@ describe('通知状态按实际通道展示', () => {
     expect(mock.browser).not.toHaveBeenCalled();
     expect(mock.compare).toHaveBeenCalledWith(nativeReady.localEndpoint, expect.objectContaining({ endpoint: nativeReady.localEndpoint }));
     expect(host.textContent).toContain('已连接');
-    expect(host.textContent).toContain('已登记（就是这台设备）');
+    expect(host.textContent).toContain('已登记（此设备）');
     expect(host.querySelector('.text-red-700')).toBeNull();
     expect(host.textContent).not.toContain('重置订阅');
     await click('打开配置与通知测试');
@@ -67,7 +67,7 @@ describe('通知状态按实际通道展示', () => {
     mock.compare.mockReturnValue('missing');
     await render();
     expect(host.textContent).toContain('等待连接 ntfy');
-    expect(host.textContent).toContain('系统没有允许 App 显示通知');
+    expect(host.textContent).toContain('系统未允许 App 显示通知');
     expect(host.textContent).not.toContain('浏览器的站点设置');
     expect(host.textContent).not.toContain('已连接');
   });
@@ -75,7 +75,7 @@ describe('通知状态按实际通道展示', () => {
     mock.status.mockRejectedValueOnce(new Error('bridge unavailable'));
     await render();
     expect(host.textContent).toContain('暂时无法读取');
-    expect(host.textContent).not.toContain('没有登记');
+    expect(host.textContent).not.toContain('未登记');
     expect(host.textContent).not.toContain('已连接');
     await click('刷新');
     expect(host.textContent).toContain('已连接');
@@ -102,7 +102,7 @@ describe('通知状态按实际通道展示', () => {
   });
   it('补收为空不据此宣称推送连接正常', async () => {
     mock.catchUp.mockResolvedValue({ written: 0, scanned: 0, stale: 0 });
-    await render(); await click('找回没收到的消息');
+    await render(); await click('找回未收到的消息');
     expect(addToast).toHaveBeenCalledWith('云端暂时没有可补收的消息。', 'info');
   });
 });

@@ -46,7 +46,7 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     const scene=cursor?familiarityScene(cursor.sceneId):undefined,node=scene&&cursor?scene.nodes[cursor.nodeId]:undefined;
     const line=node?.lines[cursor?.line||0],lastLine=!!node&&(!node.lines.length||(cursor?.line||0)>=node.lines.length-1);
     const name=npc==='caian'?'凯恩':'艾文';
-    const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:'没有保存成功，请重试');}finally{lock.current=false;if(mounted.current)setBusy(false);}};
+    const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:'保存失败，请重试');}finally{lock.current=false;if(mounted.current)setBusy(false);}};
     const open=async()=>{
         if(sceneId){
             const current=readFishingMarketState(),past=familiarityProgress(current,npc).completed[sceneId],s=familiarityScene(sceneId);
@@ -132,7 +132,7 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
     let nextHint = '点击继续';
     if (!market) nextHint = error ? '未能打开' : '正在打开…';
     else if (finished) nextHint = sceneId ? '返回名册' : canSellFish ? '点击继续' : '返回活动室';
-    else if (waitingForEffect && lastSentence) nextHint = '先完成上方操作';
+    else if (waitingForEffect && lastSentence) nextHint = '请先完成上方操作';
     else if (finalLine) nextHint = sceneId ? (scene?.kind === 'event' || reviewEnabled ? '点击继续' : '返回名册') : '收好这段回忆';
     else if (lastSentence && visual && visual.kind !== 'confetti') nextHint = '收起并继续';
     else if (lastSentence && !node && !canSellFish) nextHint = '返回活动室';

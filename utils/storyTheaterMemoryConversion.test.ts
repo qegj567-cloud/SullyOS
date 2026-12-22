@@ -53,7 +53,7 @@ describe('story box → character memory',()=>{
  });
  it('keeps inputs retryable on empty extraction or embedding failure',async()=>{
   vi.mocked(extractMemoriesFromBuffer).mockResolvedValueOnce({memories:[],crossTimeLinks:[],eventBoxHints:[],unpinIds:[],corrections:[]});
-  await expect(call()).rejects.toThrow('没有提取');
+  await expect(call()).rejects.toThrow('未提取到');
   vi.mocked(getEmbeddings).mockRejectedValueOnce(new Error('embedding failed'));
   await expect(call()).rejects.toThrow('embedding failed');
   expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();

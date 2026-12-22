@@ -67,7 +67,7 @@ const WorldbookApp: React.FC = () => {
                 });
             }
         }
-        if (intent.resourceId && !target) addToast('这条世界书已不存在，请重新设置槽位', 'error');
+        if (intent.resourceId && !target) addToast('该世界书已不存在，请重新设置槽位', 'error');
     });
 
     const [categoryPages, setCategoryPages] = useState<Record<string, number>>({});
@@ -258,7 +258,7 @@ const WorldbookApp: React.FC = () => {
                     draft.saving = false;
                     trackEvent('世界书文档导入', { 格式: draft.format, 结果: '失败', 原因: '写入失败' });
                 }
-                addToast('词条保存失败，正文仍在编辑页，可以重试', 'error');
+                addToast('词条保存失败，正文仍在编辑页，请重试', 'error');
                 return;
             } finally {
                 setSavingEntry(false);
@@ -291,7 +291,7 @@ const WorldbookApp: React.FC = () => {
                 if (!content.trim()) {
                     importingDocument.current = null;
                     trackEvent('世界书文档导入', { 格式: format, 结果: '失败', 原因: '无正文' });
-                    addToast('这个文件没有可导入的文字', 'error');
+                    addToast('该文件中没有可导入的文字', 'error');
                     return;
                 }
                 handleCreate(content);
@@ -382,7 +382,7 @@ const WorldbookApp: React.FC = () => {
         const ok = await requestConfirm({
             title: packageName ? `删除世界书「${packageName}」？` : `删除选中的 ${ids.length} 条词条？`,
             message: packageName
-                ? `整本 ${ids.length} 条词条会一起删除，并从已挂载的角色中移除，无法撤销。`
+                ? `整本 ${ids.length} 条词条将一并删除，并从已挂载的角色中移除，无法撤销。`
                 : '会同时从已挂载的角色中移除，无法撤销。',
             confirmText: '删除',
             variant: 'danger',
@@ -404,12 +404,12 @@ const WorldbookApp: React.FC = () => {
         const name = groupEditor.name.trim();
         if (!name) { addToast('请填写世界书名称', 'error'); return; }
         if (name !== groupEditor.category && categoryNames.includes(name)) {
-            addToast('已有同名世界书，请换一个名称，避免意外合并', 'error'); return;
+            addToast('已有同名世界书，请更换名称，以免意外合并', 'error'); return;
         }
         const pkg = catalog.packages.find(item => item.category === groupEditor.category);
         const books = pkg?.books || [];
         if (groupEditor.mode === 'keyword' && books.some(book => !book.key?.length)) {
-            addToast('有词条尚未设置主要关键词，请先补齐；本次未修改', 'error'); return;
+            addToast('部分词条尚未设置主要关键词，请先补充；本次未作修改', 'error'); return;
         }
         const nextOuterGroup = normalizeWorldbookGroup(groupEditor.outerGroup);
         setSavingGroup(true);
@@ -465,7 +465,7 @@ const WorldbookApp: React.FC = () => {
             return;
         }
         if ((folderEditor.mode === 'create' || name !== folderEditor.previousName) && outerGroupNames.includes(name)) {
-            addToast('已有同名分组，请换一个名称', 'error');
+            addToast('已有同名分组，请更换名称', 'error');
             return;
         }
         if (folderEditor.selectedCategories.size === 0) {
@@ -779,7 +779,7 @@ const WorldbookApp: React.FC = () => {
                         <div className="bg-white rounded-[1.5rem] border border-slate-200/70 p-5 shadow-sm shadow-slate-200/40 space-y-4">
                             <div>
                                 <div className="text-[11px] font-bold tracking-[0.14em] text-primary uppercase">基础信息</div>
-                                <p className="text-[10px] text-slate-400 mt-1">用于识别、整理和挂载这条世界书词条。</p>
+                                <p className="text-[10px] text-slate-400 mt-1">用于识别、整理和挂载此世界书词条。</p>
                             </div>
                             <div>
                                 <label className="text-xs font-bold text-slate-500 mb-2 block">标题</label>
@@ -813,7 +813,7 @@ const WorldbookApp: React.FC = () => {
                                         {showCategoryPicker && (
                                             <div className="mt-1.5 max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2 flex flex-wrap gap-1.5 overscroll-contain">
                                                 {filteredCategorySuggestions.length === 0 ? (
-                                                    <span className="text-[10px] text-slate-400 px-1 py-0.5">没有匹配「{tempCategory.trim()}」的世界书，保存后将新建。</span>
+                                                    <span className="text-[10px] text-slate-400 px-1 py-0.5">未找到匹配「{tempCategory.trim()}」的世界书，保存后将新建。</span>
                                                 ) : (
                                                     filteredCategorySuggestions.map(cat => (
                                                         <button
@@ -830,7 +830,7 @@ const WorldbookApp: React.FC = () => {
                                         )}
                                     </div>
                                 )}
-                                <p className="text-[10px] text-slate-400 mt-1.5 px-1">填相同书名的词条会归进同一本世界书；输入文字可过滤上方候选。</p>
+                                <p className="text-[10px] text-slate-400 mt-1.5 px-1">书名相同的词条会归入同一本世界书；输入文字可过滤上方候选。</p>
                             </div>
                         </div>
 
@@ -858,8 +858,8 @@ const WorldbookApp: React.FC = () => {
                                 </div>
                                 <p className={`text-[10px] leading-relaxed mt-1 ${tempConstant ? 'text-slate-400' : 'text-primary'}`}>
                                     {tempConstant
-                                        ? '已关闭：不检查关键词，这条词条会始终生效。'
-                                        : '已打开：只有主要关键词命中时才生效；未填写关键词将无法保存。'}
+                                        ? '已关闭：不检查关键词，此词条始终生效。'
+                                        : '已开启：仅在主要关键词命中时生效；未填写关键词将无法保存。'}
                                 </p>
                             </div>
 
@@ -1004,14 +1004,14 @@ const WorldbookApp: React.FC = () => {
                                 </div>
                             </div>
                             <div className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 text-[10px] leading-relaxed text-primary">
-                                <span className="font-bold">「启用随机概率」关闭不代表词条没有激活。</span>
-                                关闭时会跳过随机判定：只要词条与所属世界书已启用且满足常驻／关键词条件，就会按 100% 通过；打开后，才会在条件满足时按上方百分比再次随机判断。
+                                <span className="font-bold">关闭「启用随机概率」不代表词条未激活。</span>
+                                关闭时跳过随机判定：词条与所属世界书已启用且满足常驻／关键词条件时，按 100% 通过；开启后，条件满足时再按上方百分比随机判定。
                             </div>
                         </div>
 
                         <div className="bg-white rounded-[1.5rem] border border-slate-200/70 p-5 shadow-sm shadow-slate-200/40">
                             <div className="text-[11px] font-bold tracking-[0.14em] text-primary uppercase">设定内容</div>
-                            <p className="text-[10px] text-slate-400 mt-1 mb-3">支持 Markdown；这里只填写实际需要注入模型的内容。</p>
+                            <p className="text-[10px] text-slate-400 mt-1 mb-3">支持 Markdown；仅填写实际需要注入模型的内容。</p>
                             <textarea
                                 value={tempContent}
                                 onChange={e => setTempContent(e.target.value)}
@@ -1084,8 +1084,8 @@ const WorldbookApp: React.FC = () => {
                 ) : (
                     <section className="wb-empty">
                         <Books size={72} weight="duotone" aria-hidden="true" />
-                        <h2 className="wb-title">还没有世界书</h2>
-                        <p>把地点、人物关系或世界规则写成词条，挂载到角色后，TA 就能在对话中用上这些设定。</p>
+                        <h2 className="wb-title">暂无世界书</h2>
+                        <p>将地点、人物关系或世界规则写成词条，挂载到角色后，TA 即可在对话中使用这些设定。</p>
                         {libraryActions}
                     </section>
                 )}
@@ -1093,7 +1093,7 @@ const WorldbookApp: React.FC = () => {
                     <summary><Info size={18} aria-hidden="true" />使用说明<CaretRight size={16} aria-hidden="true" /></summary>
                     <div>
                         <p><strong>挂载到角色</strong>在「神经链接」的角色编辑页打开「扩展设定」，挂载整本书或单条词条。世界书按条件提供补充设定，与角色记忆独立。</p>
-                        <p><strong>按组管理</strong>有书后可用「分组」归类，一次启停整组，也可以单独开关一本书。</p>
+                        <p><strong>按组管理</strong>可使用「分组」归类世界书，统一启停整组，也可单独开关某一本。</p>
                         <p><strong>随机概率</strong>关闭「启用随机概率」时，满足其他条件的词条会按 100% 通过。</p>
                     </div>
                 </details>
@@ -1211,7 +1211,7 @@ const WorldbookApp: React.FC = () => {
                         <WarningCircle size={28} weight="fill" />
                     </div>
                     <p className="text-center leading-6">
-                        请注意，如果导入的不是您的作品，请确定该世界书的作者允许该世界书用于免费小手机。
+                        请注意，如果导入的不是你的作品，请确认该世界书的作者允许将其用于免费小手机。
                     </p>
                     <p className="text-xs leading-5">糯米机或酒馆的世界书 JSON、糯米机世界书分享图会按原文件导入词条。</p>
                     <p className="text-xs leading-5">TXT、DOCX 每个文件读入一条正文。请在编辑页填写标题，设置所属世界书和触发规则后保存。</p>
@@ -1278,7 +1278,7 @@ const WorldbookApp: React.FC = () => {
                             </div>
                         </div>
                         <p className="text-xs leading-relaxed text-slate-400">
-                            分组用于把多本世界书归在一起一键全开或全关，组内也可以单独调整某一本世界书。取消勾选或解散分组只会退回「未分组」，不会删除任何内容。
+                            分组用于归类多本世界书并统一开关，组内也可单独调整某一本。取消勾选或解散分组仅会退回「未分组」，不会删除任何内容。
                         </p>
                     </div>
                 )}

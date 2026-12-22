@@ -1034,7 +1034,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (cancelled) return;
               if (migrated > 0) {
                   setSysOperation({ status: 'idle', message: '', progress: 0 });
-                  addToast(`已把 ${migrated} 条记忆向量压缩到紧凑格式，磁盘空间已释放`, 'success');
+                  addToast(`已将 ${migrated} 条记忆向量压缩为紧凑格式，磁盘空间已释放`, 'success');
               }
           } catch (e) {
               console.warn('[memory] vector migration scan failed', e);
@@ -2184,7 +2184,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
         if (consumeCanaryFallbackNotice()) {
             trackEvent('canary 自动退回');
-            setTimeout(() => addToast('canary 连续两次没能启动，已回到正式版', 'info'), 2500);
+            setTimeout(() => addToast('canary 连续两次启动失败，已恢复为正式版', 'info'), 2500);
         }
 
         // 清掉 Instant Push 留在本机的旧配置和缓存（含 Worker 令牌、API Key 副本），只跑一次。
@@ -2205,7 +2205,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const fresh = traceReports.filter(report => report.key !== IMPORT_IN_PROGRESS_KEY);
             if (fresh.length) setTimeout(() => addToast(fresh.length === 1
                 ? `${fresh[0].title}，诊断信息已记入系统调试终端，可以复制发给开发者`
-                : `上次有 ${fresh.length} 项任务没有完成，诊断信息已分别记入系统调试终端，可以复制发给开发者`, 'info'), 2500);
+                : `上次有 ${fresh.length} 项任务未完成，诊断信息已分别记入系统调试终端，可以复制发给开发者`, 'info'), 2500);
         }
 
         const loadedPresetsForInit = await loadSettings();
@@ -2388,7 +2388,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         // 旧版默认名和默认简介是英文实际值，会被当成人设发给模型；只改完全等于旧默认值的，用户写过的不动
         const loadedUser = dbUser ? upgradeLegacyDefaultUser(dbUser) : null;
         userProfileReadFailedRef.current = userProfileReadFailed;
-        if (userProfileReadFailed) addToast('用户资料读取失败，重新打开应用后再修改', 'error');
+        if (userProfileReadFailed) addToast('用户资料读取失败，请重新打开应用后再修改', 'error');
         if (loadedUser) {
             if (loadedUser !== dbUser) void DB.saveUserProfile(loadedUser);
             setUserProfile(loadedUser);
@@ -2443,7 +2443,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 if (localCount > 0 && remoteCount === null) {
                     setTimeout(() => addToast('远程向量数量暂时无法查询，可在记忆宫殿设置中测试连接。', 'info'), 3000);
                 } else if (remoteCount !== null && remoteCount < localCount) {
-                    setTimeout(() => addToast(`本地有 ${localCount} 条向量，远程仅 ${remoteCount} 条。建议去设置页同步到远程。`, 'info'), 3000);
+                    setTimeout(() => addToast(`本地有 ${localCount} 条向量，远程仅 ${remoteCount} 条。建议前往记忆宫殿设置同步至远程。`, 'info'), 3000);
                 }
             }
         } catch { /* 静默 */ }
@@ -2644,7 +2644,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (result === 'current') {
                   setActiveApp(AppID.Chat);
                   setActiveCharacterId(charId);
-              } else if (result === 'missing') addToast('这条通知的角色已不在本机', 'info');
+              } else if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
           } catch (error) {
               addToast(error instanceof Error ? error.message : '打开通知失败，请重试', 'error');
           } finally { openingNotification = false; }
@@ -2767,12 +2767,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const text = note
               ? `${who}：${note}`
               : kind === 'degraded'
-                  ? `${who}有一条消息没能正常处理，已按原文显示（表情、卡片这些可能不完整）`
+                  ? `${who}有一条消息未能正常处理，已按原文显示（表情、卡片等内容可能不完整）`
                   : kind === 'swallowed'
-                      ? `${who}有一条定时消息被跳过了：本地存储异常，判不出发出来会不会打断你们当前的对话`
+                      ? `${who}有一条定时消息已跳过：本地存储异常，无法判断发送后是否会打断当前对话`
                       : kind === 'schedule-missed'
-                          ? `${who}想改今天的日程但没能改上，日程表还是原来的安排`
-                          : `${who}有一条消息暂时没能显示，稍后会自动重试`;
+                          ? `${who}尝试修改今天的日程但未成功，日程表保持不变`
+                          : `${who}有一条消息暂时无法显示，稍后会自动重试`;
           addToast(text, 'error');
       };
 
@@ -2783,7 +2783,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const backfillStaleHandler = (e: Event) => {
           const { count } = ((e as CustomEvent).detail || {}) as { count?: number };
           if (!count) return;
-          addToast(`有 ${count} 条消息超过两天没能收到，已经拿不回来了`, 'error');
+          addToast(`有 ${count} 条消息超过两天未能接收，已无法恢复`, 'error');
       };
 
       // 记忆宫殿水位线触发的全局提示：聊天/见面/通话共用同一条消息流，
@@ -2925,7 +2925,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               void logVRApiCall({
                   ts: Date.now(), charId, charName: char?.name, ok: false, ms: 0,
                   kind: 'skipped', charEnabled: !!char?.vrState?.enabled,
-                  note: char?.vrState?.enabled ? '角色仅手动活动，已撤掉这条残留调度' : char ? '角色未接入彼方，已撤掉这条残留调度' : '角色已不存在，已撤掉这条残留调度',
+                  note: char?.vrState?.enabled ? '角色仅手动活动，已撤销此残留调度' : char ? '角色未接入彼方，已撤销此残留调度' : '角色已不存在，已撤销此残留调度',
               });
               return;
           }
@@ -2934,7 +2934,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告，用户手动点的才提示一句。
           const session = await import('../utils/vrWorld/runSession').catch(error => {
               console.warn('[VRWorld] 会话模块加载失败', error);
-              if (manual) addToast('彼方没能加载，请检查网络后重试', 'error');
+              if (manual) addToast('彼方加载失败，请检查网络后重试', 'error');
               return null;
           });
           if (!session) return;
@@ -2974,9 +2974,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           void logVRApiCall({
               ts: Date.now(), charId, charName: char.name, ok: false, ms: 0,
               kind: 'tripped',
-              note: `连续 ${streak} 次没能调通模型，已暂停 ${char.name} 的自主登入`,
+              note: `连续 ${streak} 次调用模型失败，已暂停 ${char.name} 的自主登入`,
           });
-          addToast(`${char.name} 连续 ${streak} 次没能调通模型，已暂停 ta 在彼方的自主登入`, 'error');
+          addToast(`${char.name} 连续 ${streak} 次调用模型失败，已暂停 ta 在彼方的自主登入`, 'error');
       };
       VRScheduler.onTrigger((charId: string, room?: string, letterId?: string, manual?: boolean, sarActivity?: VRSARActivity) => { void runVR(charId, room, letterId, manual, sarActivity); });
 
@@ -2992,7 +2992,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 引擎跑起来之后的报错照旧由各自的 catch 处理。
       const loadWorldEngine = (userInitiated: boolean) => import('../utils/worldHome/engine').catch(error => {
           console.warn('[WorldHome] 家园引擎加载失败', error);
-          if (userInitiated) addToast('家园没能加载，请检查网络后重试', 'error');
+          if (userInitiated) addToast('家园加载失败，请检查网络后重试', 'error');
           return null;
       });
 
@@ -3050,7 +3050,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (char) markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
                   addToast('重演已保存，剧情、私信、羁绊和伏笔已同步', 'success');
               } else {
-                  addToast(result.reason === 'not-latest' ? '已有新的观测，请刷新后重演最新一段' : result.reason === 'archived' ? '这一段已结卷归档，不能单独重演' : '重演未保存，原记录已保留，请重试', 'error');
+                  addToast(result.reason === 'not-latest' ? '已有新的观测，请刷新后重演最新一段' : result.reason === 'archived' ? '该段已结卷归档，无法单独重演' : '重演未保存，原记录已保留，请重试', 'error');
               }
           } catch (err) {
               console.error('[WorldHome] reroll error', err);
@@ -3491,7 +3491,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         if (savingShortcut) throw e;
         // quota 满时静默失败 = 用户这次看着正常、下次启动主题回初始。必须让用户知道。
         console.warn('[updateTheme] 主题写入失败', e);
-        addToast('主题没能保存到本地（存储空间可能已满），重启后可能会还原', 'error');
+        addToast('主题保存失败（本地存储空间可能已满），重启后可能会还原', 'error');
     }
   };
 
@@ -3911,7 +3911,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const cloudCleanup = await purgeCharCloudState(target);
             if (cloudCleanup.status === 'failed') {
               console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-              addToast('ta 在云端的聊天上下文没能清掉，可以去设置 → 主动消息 2.0 → 云端数据管理中检查', 'error');
+              addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
             }
           })();
         }
@@ -3924,17 +3924,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (localTaskUuids.length > 0) {
             const { failed } = await ActiveMsgClient.cancelAllTasksForChar(id, localTaskUuids);
             if (failed.size > 0) {
-              addToast(`ta 还有 ${failed.size} 个主动消息任务留在远端没取消掉，可能仍会到点推送——可以去设置 → 主动消息 2.0 → 云端数据管理中检查`, 'error');
+              addToast(`ta 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
             }
           }
           const cloudCleanup = await purgeCharCloudState(target);
           if (cloudCleanup.status === 'failed') {
             console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-            addToast('ta 在云端的聊天上下文没能清掉，可以去设置 → 主动消息 2.0 → 云端数据管理中检查', 'error');
+            addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
           }
         } catch (err) {
           console.warn('[deleteCharacter] 远端主动消息任务清理失败', err);
-          addToast('ta 的主动消息任务没能在远端取消，可能仍会到点推送，请检查 Worker 连接', 'error');
+          addToast('ta 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
         }
       })();
     }
@@ -4163,7 +4163,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const updateUserProfile = (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)): Promise<void> => {
        // 启动时没读到库里的资料，内存里是默认资料；这时合并写回会整份盖掉人设和专属头像，只能拒绝。
        if (userProfileReadFailedRef.current) {
-           return reportSaveFailure(Promise.reject(new Error('用户资料未读取成功，暂不能保存')), '用户资料读取失败，重新打开应用后再修改');
+           return reportSaveFailure(Promise.reject(new Error('用户资料读取失败，暂时无法保存')), '用户资料读取失败，请重新打开应用后再修改');
        }
        const saved = deferred<void>();
        setUserProfile(prev => {
@@ -4371,7 +4371,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       } catch (e) {
           // 静默跳过 = 预设这次看着已应用、下次启动却回初始主题。必须提示。
           console.warn('[applyAppearancePreset] localStorage 写入失败，已跳过', e);
-          addToast('主题没能保存到本地（存储空间可能已满），重启后可能会还原', 'error');
+          addToast('主题保存失败（本地存储空间可能已满），重启后可能会还原', 'error');
       }
       applyCustomFont(sanitizedPresetTheme.customFont);
       // Apply custom icons if present
@@ -6257,7 +6257,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       return { status: 'done' };
     } catch (e) {
       console.error(e);
-      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装来清空数据' : '重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };

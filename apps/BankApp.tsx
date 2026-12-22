@@ -207,7 +207,7 @@ export default function BankApp() {
         try {
             const amount = parseLedgerAmount(txAmount);
             if (amount === null || !txNote.trim()) {
-                addToast('请填写大于零的金额（最多两位小数）和内容哦', 'error');
+                addToast('请填写大于零的金额（最多两位小数）和内容', 'error');
                 return;
             }
 
@@ -254,7 +254,7 @@ export default function BankApp() {
         const tx = transactions.find((t) => t.id === id);
         if (!tx) return;
         const confirmed = await requestConfirm({
-            title: '删除这条账目？',
+            title: '删除此账目？',
             message: `确定删除「${tx.note || '未备注'}」（${state.config.currencySymbol}${tx.amount}）吗？删除后无法恢复。`,
             confirmText: '删除',
             variant: 'danger',
@@ -430,7 +430,7 @@ export default function BankApp() {
             );
             const rawReply = extractContent(result);
             if (typeof rawReply !== 'string' || !rawReply.trim()) {
-                throw new Error('没有收到留言正文，甜点币未扣除');
+                throw new Error('未收到留言正文，甜点币未扣除');
             }
             const newEntries = parseGuestbookResponse(rawReply, char);
             if (!alive.current) return;
@@ -596,7 +596,7 @@ export default function BankApp() {
                             onDeleteIssue={async (id) => {
                                 if (
                                     !(await confirmRemoval(
-                                        '删除这篇往期手记？',
+                                        '删除此往期手记？',
                                         '删除后将从往期值班手账中移除。',
                                     ))
                                 )
@@ -703,7 +703,7 @@ export default function BankApp() {
                                 trackEvent('打开新增心愿弹窗');
                             }}
                             onDeleteGoal={async (id) => {
-                                if (await confirmRemoval('删除存钱心愿？', '删除后无法恢复这只心愿罐。'))
+                                if (await confirmRemoval('删除存钱心愿？', '此心愿罐删除后无法恢复。'))
                                     await update((p) => ({
                                         ...p,
                                         goals: p.goals.filter((g) => g.id !== id),
@@ -793,7 +793,7 @@ export default function BankApp() {
                                 if (
                                     !(await confirmRemoval(
                                         '解雇店员？',
-                                        '档案会留在离职员工中，可随时复聘。',
+                                        '档案会保留在离职员工中，可随时复聘。',
                                     ))
                                 )
                                     return;
@@ -910,7 +910,7 @@ export default function BankApp() {
                             value={txNote}
                             onChange={(e) => setTxNote(e.target.value)}
                             className="w-full bg-[#FDF6E3] border-2 border-[#E8DCC8] rounded-2xl px-4 py-4 text-base font-medium text-[#5D4037] focus:border-[#FF7043] outline-none transition-colors"
-                            placeholder={txType === 'income' ? '收入来源（工资 / 奖金…）' : '买什么了？'}
+                            placeholder={txType === 'income' ? '收入来源（工资 / 奖金…）' : '支出内容'}
                         />
                     </div>
                 </div>

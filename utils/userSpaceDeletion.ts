@@ -24,7 +24,7 @@ function saveJournal(id: string, value: Deletion) {
 
 /** Requires the UI's two confirmations. Local data is retained until cloud retirement is accepted. */
 export async function deleteUserSpace(id: string, progress: (message: string) => void = () => {}) {
-    if (id === SESSION_SPACE_ID) throw new Error('请先切换到另一个用户，再删除这个用户');
+    if (id === SESSION_SPACE_ID) throw new Error('请先切换至其他用户，再删除该用户');
     if (!canCoordinateAssetDeletion()) throw new Error('此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
     const run = () => withSharedAssetLock('exclusive', async () => {
         const spaces = listUserSpaces();
@@ -111,7 +111,7 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
     });
     const journal = typeof navigator !== 'undefined' && navigator.locks?.request
         ? await navigator.locks.request(userSpaceSessionLock(id), { mode: 'exclusive', ifAvailable: true }, lock => {
-            if (!lock) throw new Error('这个用户还在其他页面打开，请先关闭那些页面再删除');
+            if (!lock) throw new Error('该用户仍在其他页面打开，请先关闭相关页面再删除');
             return run();
         }) : await run();
     // Each deletion takes its own reference lock, so never nest it inside the lease above.

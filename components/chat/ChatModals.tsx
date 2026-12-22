@@ -423,7 +423,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 <div className="min-w-0 flex-1">
                                     <div className="text-xs font-bold text-slate-700">智能语境</div>
                                     <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                                        更准确地承接上下文、跟随交流节奏，并持续关注正在展开的事情。对所有私聊生效；配了决策模型时由它辅助判断，可在决策模型里关闭。
+                                        更准确地承接上下文、跟随交流节奏，并持续关注正在展开的事情。对所有私聊生效；配置决策模型后由其辅助判断，可在决策模型中关闭。
                                     </p>
                                     <p className={`mt-1.5 text-[10px] font-bold ${contextSuiteAllEnabled ? 'text-primary' : 'text-slate-500'}`}>
                                         {contextSuiteAllEnabled
@@ -526,12 +526,12 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
                         {/* 记忆宫殿：一键向量化所有聊天记录 */}
                         {isMemoryPalaceEnabled && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-                            全自动记忆用户大部分时候无需操作下方的一键向量化等手动工具。日常聊天会按条件自动整理；这些不是常规必点按钮，仅在明确了解用途与影响时使用。查看和修改记忆可前往「神经链接」中的角色记忆页。
+                            全自动记忆用户大部分时候无需操作下方的一键向量化等手动工具。日常聊天会按条件自动整理；这些并非常规操作，仅在明确了解用途与影响时使用。查看和修改记忆可前往「神经链接」中的角色记忆页。
                         </p>}
                         {isMemoryPalaceEnabled && onForceVectorize && (
                             <div className="pt-2 border-t border-slate-100">
                                 <div className="mb-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                                    <SettingSwitchRow label="为我保留最近 10 条注入到上下文" checked={retainRecentForVectorize} onToggle={() => setRetainRecentForVectorize?.(!retainRecentForVectorize)} />
+                                    <SettingSwitchRow label="保留最近 10 条注入到上下文" checked={retainRecentForVectorize} onToggle={() => setRetainRecentForVectorize?.(!retainRecentForVectorize)} />
                                     <p className="mt-1 text-[10px] leading-relaxed text-slate-400">不开启则处理到当前最后一条，已处理原文不再直接发送给模型。</p>
                                 </div>
                                 <button
@@ -540,10 +540,10 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2 disabled:opacity-70"
                                 >
                                     {(vectorizePendingCount != null && vectorizePendingCount > 0)
-                                        ? `🏰 一键存进记忆宫殿 · 待处理 ${vectorizePendingCount} 条`
+                                        ? `🏰 一键存入记忆宫殿 · 待处理 ${vectorizePendingCount} 条`
                                         : (vectorizePendingCount === 0)
                                             ? '🏰 同步原文范围 · 当前无待处理'
-                                            : '🏰 一键把所有聊天存进记忆宫殿'}
+                                            : '🏰 一键将所有聊天存入记忆宫殿'}
                                 </button>
                                 <p className="text-[10px] text-slate-400 mt-2 text-center leading-relaxed">
                                     使用副 API 分批整理。正式开始前会再次说明影响，不会直接执行。
@@ -592,9 +592,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <p className="text-[10px] text-slate-400">角色主动发语音可在「神经链接 → 角色语音音色」中开关。</p>
                             {chatVoiceEnabled && (
                                 <div className="mt-3 pt-3 border-t border-slate-100">
-                                    <SettingSwitchRow label="收到就自动播放" checked={chatVoiceAutoPlay} onToggle={onToggleChatVoiceAutoPlay} small />
+                                    <SettingSwitchRow label="收到后自动播放" checked={chatVoiceAutoPlay} onToggle={onToggleChatVoiceAutoPlay} small />
                                     <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                                        开启后收到消息就合成语音并播放。关闭时语音条照常出现，点一下才合成并播放，不听就不消耗语音额度（也可以点「转文字」直接看内容）。
+                                        开启后，收到消息时自动合成语音并播放。关闭时仍显示语音条，点击后才合成并播放，未播放的语音不消耗语音额度（也可点击「转文字」直接查看内容）。
                                     </p>
                                 </div>
                             )}
@@ -655,7 +655,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
             <Modal
                 isOpen={modalType === 'memory-vectorize-confirm'}
-                title="确认存进记忆宫殿"
+                title="确认存入记忆宫殿"
                 onClose={() => { if (!isVectorizing) setModalType('chat-settings'); }}
                 footer={isVectorizing ? (
                     <div className="w-full py-3 rounded-2xl bg-slate-100 text-primary text-center text-sm font-bold flex items-center justify-center gap-2">
@@ -668,15 +668,15 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             >
                 <div className="space-y-3 text-sm text-slate-600 leading-relaxed">
                     <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4">
-                        <p className="font-bold text-emerald-800 mb-2">按下确认后：</p>
+                        <p className="font-bold text-emerald-800 mb-2">确认后：</p>
                         <ul className="space-y-1.5 text-xs text-emerald-900/80 list-disc pl-4">
                             <li>当前可处理的聊天内容会全部完成记忆整理。</li>
                             <li>{retainRecentForVectorize ? '最近 10 条原文继续注入聊天上下文。' : '已处理原文不再直接注入聊天上下文。'}</li>
                             <li>紫色水位线与橙色原文范围会同步，待处理统计从新水位重新开始。</li>
-                            <li className="font-bold text-red-600">该功能非常规使用功能，全自动模式下记忆宫殿会自己处理，如您确认确实需要使用该功能，请点击“确认开始”</li>
+                            <li className="font-bold text-red-600">此功能并非常规操作，全自动模式下记忆宫殿会自动处理；如确需使用，请点击“确认开始”</li>
                         </ul>
                     </div>
-                    <p className="text-[11px] text-slate-400">处理期间请保持应用打开，不要清空聊天。任何一批失败都不会移动水位线，可安全重试。</p>
+                    <p className="text-[11px] text-slate-400">处理期间请保持应用打开，请勿清空聊天。任何一批失败都不会移动水位线，可安全重试。</p>
                 </div>
             </Modal>
 
@@ -709,9 +709,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
             {/* Archive Settings Modal */}
             <Modal isOpen={modalType === 'archive-legacy-warning'} title="旧版记忆归档" onClose={() => setModalType('none')} footer={
-                <button type="button" onClick={() => setModalType('archive-settings')} className={MODAL_SECONDARY_BUTTON_CLASS}>我有必须使用的原因</button>
+                <button type="button" onClick={() => setModalType('archive-settings')} className={MODAL_SECONDARY_BUTTON_CLASS}>仍要使用</button>
             }>
-                <p className="text-sm leading-relaxed text-slate-600">您已启用记忆宫殿，该功能为旧版记忆系统，无需使用。</p>
+                <p className="text-sm leading-relaxed text-slate-600">你已启用记忆宫殿。此功能属于旧版记忆系统，无需使用。</p>
             </Modal>
 
             <Modal isOpen={modalType === 'archive-settings'} title="记忆归档设置" onClose={() => { if (!isSummarizing) setModalType('none'); }} footer={
@@ -729,25 +729,25 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             return (
                                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-[11px] text-emerald-800 leading-relaxed">
                                     ✅ <b>自动归档已开启</b>。记忆宫殿整理后，系统会按日期自动把聊天归档到"本月日度总结"。<br/>
-                                    自动归档走的是 <b>记忆宫殿内置风格</b>（保证向量检索质量稳定），
-                                    下方模板<b>只对这里的"开始归档"按钮生效</b>——你在这换风格不会影响自动归档。
+                                    自动归档采用 <b>记忆宫殿内置风格</b>（保证向量检索质量稳定），
+                                    下方模板<b>仅对此处的"开始归档"按钮生效</b>，在此更换风格不影响自动归档。
                                 </div>
                             );
                         }
                         if (palaceOn && !autoOn) {
                             return (
                                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed">
-                                    ⚠️ 记忆宫殿已开，但<b>自动归档没开</b>——记忆宫殿只在后台默默建记忆，不会写进月度总结。<br/>
-                                    想让它自动写 → 神经链接 → 角色 → 记忆宫殿开关下面的 <b>"📚 自动归档"</b>；
-                                    或者继续用下方按钮手动按当前选中的 <b>「{activeName}」</b> 风格跑。
+                                    ⚠️ 记忆宫殿已开启，但<b>自动归档未开启</b>：记忆宫殿仅在后台建立记忆，不会写入月度总结。<br/>
+                                    如需自动写入，请前往 神经链接 → 角色 → 记忆宫殿开关下方的 <b>"📚 自动归档"</b>；
+                                    或继续使用下方按钮，按当前选中的 <b>「{activeName}」</b> 风格手动归档。
                                 </div>
                             );
                         }
                         return (
                             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 leading-relaxed">
-                                📋 <b>纯手动模式</b>（没开记忆宫殿）。下方按钮会用选中的
+                                📋 <b>纯手动模式</b>（未开启记忆宫殿）。下方按钮会按选中的
                                 <b className="text-slate-900"> 「{activeName}」</b> 风格把聊天按天总结到"本月日度总结"。
-                                归档完会自动隐藏已总结的旧消息（保留最近一部分可见）。
+                                归档完成后会自动隐藏已总结的旧消息（最近一部分保持可见）。
                             </div>
                         );
                     })()}
@@ -810,7 +810,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                 footer={<button onClick={() => onSetHistoryStart(undefined)} className={MODAL_SECONDARY_BUTTON_CLASS}>清除用户断点</button>}
             >
                 <div className="space-y-2 max-h-[50vh] overflow-y-auto no-scrollbar p-1">
-                    <p className="text-xs text-slate-400 text-center mb-2"><b>短按</b>记录 = 设置用户断点（只能缩小范围） · <b>长按</b>普通消息 = 跳转查看原文。秘密小纸条在此查看，每张占一条上下文。</p>
+                    <p className="text-xs text-slate-400 text-center mb-2"><b>短按</b>记录 = 设置用户断点（仅可缩小范围） · <b>长按</b>普通消息 = 跳转查看原文。秘密小纸条在此查看，每张占一条上下文。</p>
                     <div className="grid gap-2 mb-2">
                         <div className="bg-violet-50 border border-violet-200 rounded-xl p-2.5 text-[11px] text-violet-800 leading-relaxed">
                             <b>紫色 · 记忆宫殿水位线</b>：此前消息已经处理，不会因调整上下文再次向量化。
@@ -871,7 +871,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 <div className="text-xs text-slate-400 text-center py-4">暂无历史消息</div>
                             )}
                             {query && filtered.length === 0 && (
-                                <div className="text-xs text-slate-400 text-center py-4">没有匹配的消息</div>
+                                <div className="text-xs text-slate-400 text-center py-4">未找到匹配的消息</div>
                             )}
                             {limited.length > HISTORY_PAGE_SIZE && (
                                 <div className="flex items-center justify-between px-1 py-1">
@@ -936,7 +936,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             <Modal isOpen={modalType === 'message-options'} title="消息操作" onClose={() => setModalType('none')}>
                 <div className="space-y-3">
                     {onCalibrateTurn && <button onClick={onCalibrateTurn} className="w-full py-3 bg-primary/10 text-primary font-medium rounded-2xl">对话校准</button>}
-                    {compactHome?<button className="w-full py-3 rounded-2xl bg-amber-50 text-amber-800" onClick={()=>{onToggleMessageFavorite?.();setModalType('none');}}>{messageFavorited?'取消收藏':'收藏这条消息'}</button>:<>
+                    {compactHome?<button className="w-full py-3 rounded-2xl bg-amber-50 text-amber-800" onClick={()=>{onToggleMessageFavorite?.();setModalType('none');}}>{messageFavorited?'取消收藏':'收藏此消息'}</button>:<>
                     <button onClick={onEnterSelectionMode} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
                         多选 / 批量删除
                     </button>
@@ -1000,7 +1000,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         selectedEmoji && <EmojiImage value={selectedEmoji.url} className="w-24 h-24 object-contain rounded-xl border" />
                     )}
                     <p className="text-center text-sm text-slate-500">
-                        {Array.isArray(selectedEmoji) ? `确定要删除这 ${selectedEmoji.length} 个表情包吗？` : "确定要删除这个表情包吗？"}
+                        {Array.isArray(selectedEmoji) ? `确定要删除选中的 ${selectedEmoji.length} 个表情包吗？` : "确定要删除此表情包吗？"}
                     </p>
                 </div>
             </Modal>
@@ -1149,7 +1149,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <p className="text-[10px] text-slate-500 leading-relaxed mt-0.5">
                                         {isScheduleFeatureEnabled
                                             ? '已开启：角色会有今日日程，并在聊天中带上当下情绪。'
-                                            : '已关闭：不调副 API，不生成日程，不注入情绪 buff。'}
+                                            : '已关闭：不调用副 API，不生成日程，不注入情绪 buff。'}
                                     </p>
                                 </div>
                                 <Switch

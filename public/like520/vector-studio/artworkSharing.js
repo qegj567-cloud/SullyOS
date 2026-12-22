@@ -44,7 +44,7 @@ export function setupArtworkSharing({get,apply,begin}){
       list.append(row({kind:'single',name:art.name,entries:[{key,art}]},slot?.text || '衣服'));
     }
     const hint=document.createElement('p');
-    hint.textContent=list.children.length?'只分享所选素材的名称、图层和位置。对方在「添加素材」选择「导入素材包」即可。':'先添加自制图片，再到这里分享整套或单件。';
+    hint.textContent=list.children.length?'仅分享所选素材的名称、图层和位置。对方可在「添加素材」中选择「导入素材包」。':'请先添加自制图片，再在此处分享整套或单件。';
     list.prepend(hint);
   }
   $('artworkPacks').ontoggle=refresh;

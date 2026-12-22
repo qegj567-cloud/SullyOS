@@ -59,7 +59,7 @@ it('启动没读到用户资料时拒绝整份写回', async () => {
     await act(async () => { await expect(blocked).rejects.toThrow(); });
     expect(save).not.toHaveBeenCalled();
     expect((await DB.getUserProfile())?.bio).toBe('人设');
-    expect(ref.toasts).toContain('用户资料读取失败，重新打开应用后再修改');
+    expect(ref.toasts).toContain('用户资料读取失败，请重新打开应用后再修改');
 });
 
 it('分组连续改名时最后一次也落库，删分组失败时分组保留', async () => {

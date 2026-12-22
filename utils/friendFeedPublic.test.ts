@@ -217,7 +217,7 @@ it('a second entry cannot start a concurrent refresh', async () => {
     const ready = new Promise<void>(resolve => {started = resolve;});
     vi.mocked(safeFetchJson).mockImplementation(async () => {started(); await waiting; return {choices: [{message: {content: '{"friendFeedAction":null}'}}]};});
     const first = refreshFriendFeed(user, api, undefined, undefined, () => 0); await ready;
-    await expect(refreshFriendFeed(user, api)).rejects.toThrow('请等这次刷新完成');
+    await expect(refreshFriendFeed(user, api)).rejects.toThrow('请等待本次刷新完成');
     release(); await first; expect(safeFetchJson).toHaveBeenCalledTimes(1);
 });
 
@@ -321,7 +321,7 @@ it('rejects off-target comments and new posts, and does not read real posts with
     response({kind:'comment',postId:other,comment:'不该串到这里'});
     await expect(refreshFriendFeed(user,api,undefined,undefined,()=>0,id)).rejects.toThrow('未发布');
     response({kind:'post',text:'不该新发动态'});
-    expect((await refreshFriendFeed(user,api,undefined,undefined,()=>0,id)).message).toBe('刷新完成，这次朋友们没有新回应（1 条不符合本轮要求，已略过）');
+    expect((await refreshFriendFeed(user,api,undefined,undefined,()=>0,id)).message).toBe('刷新完成，本次朋友们暂无新回应（1 条不符合本轮要求，已略过）');
     expect((await readFriendFeed()).posts).toHaveLength(2);
     await mutateFriendFeed(f=>{f.posts[0].authorKind='external';f.posts[0].source={platform:'weibo',accountId:'123456',externalId:'111111',url:'https://weibo.com/123456/111111',author:'外部',text:'真实材料',fetchedAt:Date.now(),publishedAt:Date.now(),truncated:false};});
     vi.mocked(safeFetchJson).mockClear();await refreshFriendFeed(user,api,undefined,undefined,()=>0,id);expect(safeFetchJson).not.toHaveBeenCalled();

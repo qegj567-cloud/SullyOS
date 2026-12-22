@@ -60,7 +60,7 @@ export function createCompanionRequests(context: CompanionRequestContext) {
         { onResponseHeaders: info => trace?.responseHeaders(phase, info), onFirstDelta: () => trace?.firstDelta(phase) });
       signal.throwIfAborted();
       const text = extractContent(data).trim();
-      if (!extractAvatarPerformance(text).text.trim()) throw new Error('模型没有返回可朗读的正文');
+      if (!extractAvatarPerformance(text).text.trim()) throw new Error('模型未返回可朗读的正文');
       if (isTruncatedCompletionAtOutputLimit(data)) context.onOutputTruncated?.();
       trace?.response(phase, text); trace?.end(`${phase}_request`);
       return text;

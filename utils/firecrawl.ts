@@ -157,7 +157,7 @@ export const scrapeWebpageWithFirecrawl = async (
   );
   const data = body.data || {};
   const markdown = String(data.markdown || '').trim();
-  if (!markdown) throw new FirecrawlApiError('Firecrawl 没有提取到正文');
+  if (!markdown) throw new FirecrawlApiError('Firecrawl 未提取到正文');
   const metadata = data.metadata || {};
   return {
     markdown,

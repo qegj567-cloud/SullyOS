@@ -34,9 +34,9 @@ const VRMusicRoomWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
                     </span>
                     <span className="flex-1" />
                     {playing.vibe && <span className="sully-widget-text block text-[11.5px] leading-snug opacity-80 line-clamp-2 break-words">{playing.vibe}</span>}
-                    {playing.by && <span className="sully-widget-label block text-[10.5px] font-semibold truncate" style={{ color: accent }}>{playing.by} 点的</span>}
+                    {playing.by && <span className="sully-widget-label block text-[10.5px] font-semibold truncate" style={{ color: accent }}>{playing.by} 点播</span>}
                 </>
-            ) : playing === null ? <WidgetPlaceholder className="!text-[12px]">现在没在放歌</WidgetPlaceholder> : null}
+            ) : playing === null ? <WidgetPlaceholder className="!text-[12px]">当前未播放歌曲</WidgetPlaceholder> : null}
         </WidgetCard>
     );
 };

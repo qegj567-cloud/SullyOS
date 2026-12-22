@@ -42,7 +42,7 @@ export default function AnniversaryChoices({ events, children }: { events: Anniv
             </div>
         )}
         {rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(children)}
-        {!rows.length && searchable && <small className="tc-choice-empty block py-3 text-center text-xs text-[#8a7a66]">没有匹配的纪念日</small>}
+        {!rows.length && searchable && <small className="tc-choice-empty block py-3 text-center text-xs text-[#8a7a66]">暂无匹配的纪念日</small>}
         <ContractPager page={current} count={rows.length} onPage={setPage} />
     </>;
 }

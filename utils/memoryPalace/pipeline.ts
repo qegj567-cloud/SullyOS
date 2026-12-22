@@ -1742,7 +1742,7 @@ async function loadCharacterWaterline(
  *
  * 切勿用"id > hwm"裸过滤——那会把当前热区也算进未同步，
  * 导致 UI 显示的"未同步条数"远大于 pipeline 实际能处理的量
- * （表现：弹窗说有几百条未同步，点立即追平却跑不出新 hwm）。
+ * （表现：弹窗说有几百条未同步，点「立即同步历史消息」却跑不出新 hwm）。
  */
 export async function getMemoryPalaceUnprocessedBufferCount(
     charId: string,
@@ -2462,7 +2462,7 @@ export async function importExternalMemoryText(
                 archiveFragments: [],
                 links: 0,
                 batches: extraction.batches,
-                error: `第 ${failedBatch.index}/${failedBatch.total} 批未能无损清洗：${failedBatch.error || '完整性校验失败'}。本次没有写入任何记忆`,
+                error: `第 ${failedBatch.index}/${failedBatch.total} 批未能无损清洗：${failedBatch.error || '完整性校验失败'}。本次未写入任何记忆`,
             };
         }
         if (extraction.memories.length === 0) {
@@ -2517,7 +2517,7 @@ export async function importExternalMemoryText(
         // 与全自动总结水位线共用同一个桥接器：同一批 MemoryNode 按日期组成
         // mood='palace' 的 MemoryFragment，交给 UI 合并进当前角色的神经链接档案。
         // 外部导入没有聊天 Message ID，因此这里只双写记忆，不推进/伪造聊天水位线。
-        onProgress?.(`搬家完成：新增 ${vectorResult.stored} 条向量记忆`);
+        onProgress?.(`导入完成：新增 ${vectorResult.stored} 条向量记忆`);
 
         return {
             stored: vectorResult.stored,

@@ -21,7 +21,7 @@ import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
 function CatalogReport({code}:{code:string}){
   const [notice,setNotice]=useState('');
   const copy=async(label:string,text:string)=>{try{await navigator.clipboard.writeText(text);setNotice('已复制'+label);}catch{setNotice('复制失败，请长按文字手动复制');}};
-  return <details className="catalog-report"><summary>举报这个作品</summary>
+  return <details className="catalog-report"><summary>举报此作品</summary>
     <p>作品涉及侵权、盗用或不当内容时，请发邮件说明情况，并附上作品标识。</p>
     <p>联系邮箱：<span className="catalog-report-value">{BEAUTY_REPORT_EMAIL}</span><button type="button" onClick={()=>void copy('邮箱',BEAUTY_REPORT_EMAIL)}>复制</button></p>
     <p>作品标识：<span className="catalog-report-value">{code}</span><button type="button" onClick={()=>void copy('作品标识',code)}>复制</button></p>
@@ -95,7 +95,7 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
       <div className="wardrobe-list-caption"><h3>发现装扮</h3><span>{filtered.length} 款 <button disabled={loading} onClick={()=>{setPage(0);setAttempt(v=>v+1);}}>刷新目录</button> <button onClick={()=>{setEntries(v=>shuffleCatalog(v));setPage(0);}}>换一批</button></span></div>
       {loading?<p role="status">正在打开装扮库…</p>:error?<div role="alert"><p>{error}</p><button onClick={()=>setAttempt(v=>v+1)}>重试</button></div>:<>
         <div className="wardrobe-grid">{filtered.slice(current*12,current*12+12).map(entry=><article className="wardrobe-item" key={entry.code}><button className="wardrobe-tile" aria-label={'预览 '+entry.metadata.name} onClick={()=>setSelected(entry)}><div className="wardrobe-cover"><img loading="lazy" decoding="async" src={BEAUTY_CATALOG_URL+'/'+entry.cover} alt={entry.metadata.name} onError={e=>{e.currentTarget.style.visibility='hidden';}}/></div><strong>{entry.metadata.name}</strong><span className="wardrobe-credit">{entry.metadata.credit}</span></button></article>)}</div>
-        {!filtered.length&&<div className="wardrobe-empty"><span>✧</span><h3>{needle?'没有找到这款装扮':'这里还在慢慢添新装'}</h3><p>{needle?'换个作品名或作者试试。':'作者同意公开、审核通过的作品会出现在这里。'}</p></div>}
+        {!filtered.length&&<div className="wardrobe-empty"><span>✧</span><h3>{needle?'未找到相关装扮':'暂无公开装扮'}</h3><p>{needle?'请尝试其他作品名或作者。':'经作者同意公开且审核通过的作品将显示在此处。'}</p></div>}
         {pages>1&&<nav className="wardrobe-pagination" aria-label="装扮库分页"><button disabled={current===0} onClick={()=>{setPage(current-1);pageTop.current?.scrollIntoView({block:'start'});}}>上一页</button><span>{current+1} / {pages}</span><button disabled={current+1===pages} onClick={()=>{setPage(current+1);pageTop.current?.scrollIntoView({block:'start'});}}>下一页</button></nav>}
       </>}
     </div>

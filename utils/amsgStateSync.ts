@@ -977,9 +977,9 @@ export const wipeAmsgCloudDataForReset = async (): Promise<AmsgResetCloudWipe> =
   });
 
   const reasons: string[] = [];
-  if (!result.tasks.listed) reasons.push('读不到云端任务清单');
-  else if (result.tasks.failed > 0) reasons.push(`${result.tasks.failed} 个定时任务没取消掉`);
-  if (result.stateDeleted === null) reasons.push('角色上下文没清掉');
+  if (!result.tasks.listed) reasons.push('无法读取云端任务清单');
+  else if (result.tasks.failed > 0) reasons.push(`${result.tasks.failed} 个定时任务取消失败`);
+  if (result.stateDeleted === null) reasons.push('角色上下文清除失败');
   if (reasons.length === 0) return { status: 'cleared' };
   return { status: 'failed', workerUrl, detail: reasons.join('、') };
 };

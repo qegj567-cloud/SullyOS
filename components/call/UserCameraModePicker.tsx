@@ -22,9 +22,9 @@ const MODES: Array<{
   description: string;
 }> = [
   { id: 'off', index: '0', title: '关闭', tag: 'DEFAULT', description: '不打开摄像头，也不添加任何视觉上下文' },
-  { id: 'fake', index: '1', title: '假摄像头', tag: 'STILL', description: '放一张自己的图片，只让通话截图更好看' },
-  { id: 'emotion', index: '2', title: '本地情绪', tag: 'LOCAL', description: '本机识别表情，只提交一小段情绪文字' },
-  { id: 'snapshot', index: '3', title: '每轮快照', tag: 'VISION', description: '发送时取一帧；记录只保留最近 3 轮，旧图显示 [图片]' },
+  { id: 'fake', index: '1', title: '虚拟摄像头', tag: 'STILL', description: '使用自己的图片，仅用于通话画面和截图' },
+  { id: 'emotion', index: '2', title: '本地情绪', tag: 'LOCAL', description: '本机识别表情，仅提交一小段情绪文字' },
+  { id: 'snapshot', index: '3', title: '每轮快照', tag: 'VISION', description: '发送时截取一帧；记录仅保留最近 3 轮，旧图显示 [图片]' },
 ];
 
 const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
@@ -71,7 +71,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
             </div>
             <button type="button" onClick={onClose} disabled={busy} className="rounded-full border border-current/10 px-3 py-1.5 text-[11px] opacity-55 transition active:scale-95">完成</button>
           </div>
-          <p className="mt-2 text-[11px] leading-5 opacity-48">模式默认关闭；假摄像头静态图绝不会发送。只有你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
+          <p className="mt-2 text-[11px] leading-5 opacity-48">默认关闭；虚拟摄像头的静态图片不会发送。仅你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
         </div>
 
         <div className="border-y border-current/10">
@@ -97,10 +97,10 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
                     <span className="text-[14px] font-medium">{option.title}</span>
                     <span className="text-[8px] tracking-[0.18em] opacity-35">{option.tag}</span>
                   </span>
-                  <span className="mt-0.5 block text-[10px] leading-4 opacity-48">{fakeNeedsImage ? '先选择一张本机图片，再作为你的静态画面' : option.description}</span>
+                  <span className="mt-0.5 block text-[10px] leading-4 opacity-48">{fakeNeedsImage ? '请先选择一张本机图片作为静态画面' : option.description}</span>
                 </span>
                 <span className="min-w-[3rem] text-right text-[10px] font-medium" style={{ color: active ? accentColor : undefined, opacity: active ? 1 : 0.34 }}>
-                  {busy && option.id !== 'off' ? '准备中' : active ? '使用中' : fakeNeedsImage ? '选图片' : '选择'}
+                  {busy && option.id !== 'off' ? '准备中' : active ? '使用中' : fakeNeedsImage ? '选择图片' : '选择'}
                 </span>
               </button>
             );

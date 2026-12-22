@@ -265,7 +265,7 @@ class BadRequest extends Error {}
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function discordId(value: unknown): string {
-    if (typeof value !== 'string' || !DISCORD_ID.test(value)) throw new BadRequest('Discord ID 只能是数字');
+    if (typeof value !== 'string' || !DISCORD_ID.test(value)) throw new BadRequest('Discord ID 仅支持数字');
     return value;
 }
 
@@ -273,7 +273,7 @@ function attachmentUrl(value: unknown): string {
     let url: URL;
     try { url = new URL(typeof value === 'string' ? value : ''); } catch { throw new BadRequest('附件地址不合规'); }
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !ATTACHMENT_HOSTS.has(url.hostname)) {
-        throw new BadRequest('附件地址只能是 Discord 的附件');
+        throw new BadRequest('附件地址仅支持 Discord 附件');
     }
     return url.toString();
 }
@@ -282,8 +282,8 @@ function attachmentUrl(value: unknown): string {
 function revokeReason(value: unknown): string {
     if (typeof value !== 'string') throw new BadRequest('缺少撤销原因');
     const reason = value.replace(BIDI_CONTROLS, '').trim();
-    if (reason.length < 1 || reason.length > REVOKE_REASON_MAX_LENGTH) throw new BadRequest(`撤销原因要 1～${REVOKE_REASON_MAX_LENGTH} 字`);
-    if (REASON_FORBIDDEN.test(reason)) throw new BadRequest('撤销原因里有控制字符');
+    if (reason.length < 1 || reason.length > REVOKE_REASON_MAX_LENGTH) throw new BadRequest(`撤销原因需为 1～${REVOKE_REASON_MAX_LENGTH} 字`);
+    if (REASON_FORBIDDEN.test(reason)) throw new BadRequest('撤销原因中含有控制字符');
     return reason;
 }
 
@@ -294,8 +294,8 @@ function descriptionOf(value: unknown): string {
     if (typeof value !== 'string') throw new BadRequest('缺少简介');
     const text = value.replace(BIDI_CONTROLS, '').trim();
     const length = [...text].length;
-    if (length < 1 || length > DESCRIPTION_MAX_LENGTH) throw new BadRequest(`简介要 1～${DESCRIPTION_MAX_LENGTH} 字`);
-    if (REASON_FORBIDDEN.test(text)) throw new BadRequest('简介里有控制字符');
+    if (length < 1 || length > DESCRIPTION_MAX_LENGTH) throw new BadRequest(`简介需为 1～${DESCRIPTION_MAX_LENGTH} 字`);
+    if (REASON_FORBIDDEN.test(text)) throw new BadRequest('简介中含有控制字符');
     return text;
 }
 
@@ -310,7 +310,7 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
 function contentFlagsOf(value: unknown): CustomAppContentFlag[] {
     const known: readonly unknown[] = CUSTOM_APP_CONTENT_FLAGS;
     if (!Array.isArray(value) || value.some(flag => !known.includes(flag))) {
-        throw new BadRequest(`contentFlags 应是数组，代号只能是 ${CUSTOM_APP_CONTENT_FLAGS.join('、')}`);
+        throw new BadRequest(`contentFlags 应是数组，代号仅支持 ${CUSTOM_APP_CONTENT_FLAGS.join('、')}`);
     }
     return normalizeCustomAppContentFlags(value)!;
 }
@@ -407,7 +407,7 @@ function screenshotUrls(value: unknown): string[] {
 
 /** 逐张下载并按文件头核对格式（不看扩展名和对方给的 content-type）。不合规时返回要回给机器人的响应，报错写明第几张。 */
 async function fetchScreenshots(urls: string[], deps: Deps): Promise<Screenshot[] | Response> {
-    if (urls.length > SCREENSHOT_MAX_COUNT) return json(422, { error: `截图最多 ${SCREENSHOT_MAX_COUNT} 张，这次有 ${urls.length} 张` });
+    if (urls.length > SCREENSHOT_MAX_COUNT) return json(422, { error: `截图最多 ${SCREENSHOT_MAX_COUNT} 张，本次有 ${urls.length} 张` });
     const shots: Screenshot[] = [];
     for (const [index, url] of urls.entries()) {
         const what = `第 ${index + 1} 张截图`;
@@ -525,7 +525,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const clearedPostUrl = crossed ? previous!.post_url : null;
     // 同一个包登记的作者以先来的为准：别人拿到 zip 抢先或跟着送审，不能把作者换成自己，再替原作者同意展示
     if (previous?.author_discord_id && authorId && authorId !== previous.author_discord_id) {
-        return json(409, { error: '这个包已登记在另一位作者名下' });
+        return json(409, { error: '该 App 包已登记在另一位作者名下' });
     }
     // 和下面 upsert 的 COALESCE 同一口径
     const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
@@ -546,7 +546,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         await storeScreenshots(env, shots);
     } catch {
         await discard();
-        return json(500, { error: '存包失败，请重试' });
+        return json(500, { error: 'App 包保存失败，请重试' });
     }
     const now = Date.now();
     let replaced: string[] = [];
@@ -620,7 +620,7 @@ async function handleRevoke(request: Request, env: Env): Promise<Response> {
 
     const row = await env.DB.prepare('SELECT app_id, name, version, description, author_discord_id, post_url FROM apps WHERE fingerprint = ?').bind(fingerprint)
         .first<{ app_id: string; name: string; version: string; description: string; author_discord_id: string | null; post_url: string | null }>();
-    if (!row) return json(404, { error: '这个指纹没有登记过' });
+    if (!row) return json(404, { error: '该指纹未登记' });
 
     // 先改登记再删包：/packages 先看登记，删包失败时旧对象也不会再被发出去，重新撤销一次就能删掉
     await env.DB.batch([
@@ -632,7 +632,7 @@ async function handleRevoke(request: Request, env: Env): Promise<Response> {
     try {
         await env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]);
     } catch {
-        return json(502, { error: '已撤销，但托管的包没删掉，请再撤销一次' });
+        return json(502, { error: '已撤销，但托管的 App 包删除失败，请再次撤销' });
     }
     return json(200, {
         fingerprint,
@@ -700,7 +700,7 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
         SELECT name, status FROM apps WHERE app_id = ? AND author_discord_id = ?
         ORDER BY approved_at DESC, fingerprint LIMIT 1
     `).bind(appId, authorId).first<{ name: string; status: string }>();
-    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
+    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
     await env.DB.batch([
         body.public
             ? env.DB.prepare('INSERT INTO app_consents (app_id, author_discord_id, consented_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
@@ -718,7 +718,7 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
     const { appId, authorId } = ownerOf(body);
     if (typeof body.autoPublish !== 'boolean') throw new BadRequest('autoPublish 应是 true 或 false');
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
+    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
     await env.DB.prepare(body.autoPublish
         ? 'INSERT INTO app_auto_publish (app_id, author_discord_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
         : 'DELETE FROM app_auto_publish WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId).run();
@@ -766,7 +766,7 @@ async function handleSetPost(request: Request, env: Env): Promise<Response> {
     if (typeof body.postUrl !== 'string' || !POST_URL.test(body.postUrl)) throw new BadRequest('帖子地址应是 https://discord.com/channels/ 开头的链接');
     const postUrl = body.postUrl;
     const row = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
-    if (!row) return json(404, { error: '这个指纹没有登记过' });
+    if (!row) return json(404, { error: '该指纹未登记' });
     await env.DB.prepare('UPDATE apps SET post_url = ? WHERE fingerprint = ?').bind(postUrl, fingerprint).run();
     return json(200, { fingerprint, postUrl, status: row.status });
 }
@@ -784,8 +784,8 @@ async function handleSetFlags(request: Request, env: Env): Promise<Response> {
 
     const row = await env.DB.prepare('SELECT app_id, name, version, status, content_flags, author_discord_id, post_url FROM apps WHERE fingerprint = ?')
         .bind(fingerprint).first<{ app_id: string; name: string; version: string; status: string; content_flags: string; author_discord_id: string | null; post_url: string | null }>();
-    if (!row) return json(404, { error: '这个指纹没有登记过' });
-    if (row.status !== 'reviewed') return json(409, { error: '这个版本的审核已撤销，不能改标签' });
+    if (!row) return json(404, { error: '该指纹未登记' });
+    if (row.status !== 'reviewed') return json(409, { error: '该版本的审核已撤销，无法修改标签' });
 
     const crossed = crossesFlagBoundary(row.content_flags, flags);
     const clearedPostUrl = crossed ? row.post_url : null;
@@ -829,8 +829,8 @@ const latestVersion = (env: Env, appId: string, authorId: string) => env.DB.prep
 /** 改截图、简介的前提：这个人登记过这个标识（别人改不了），最新版本没被撤销。不满足时返回要回给机器人的响应。 */
 async function editableVersion(env: Env, appId: string, authorId: string, what: string): Promise<LatestVersion | Response> {
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { error: '没有这个作者登记过的这个 App' });
-    if (latest.status !== 'reviewed') return json(409, { error: `这个 App 最新的版本审核已撤销，不能${what}` });
+    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
+    if (latest.status !== 'reviewed') return json(409, { error: `该 App 最新版本的审核已撤销，无法${what}` });
     return latest;
 }
 
@@ -864,7 +864,7 @@ async function handleScreenshots(request: Request, env: Env, deps: Deps): Promis
     const body = await readJson(request);
     const { appId, authorId } = ownerOf(body);
     const urls = screenshotUrls(body.screenshotUrls);
-    if (urls.length === 0) throw new BadRequest('至少要一张截图');
+    if (urls.length === 0) throw new BadRequest('至少需要一张截图');
     if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
     if (body.apply) discordId(body.reviewerId);
 
@@ -879,7 +879,7 @@ async function handleScreenshots(request: Request, env: Env, deps: Deps): Promis
         await storeScreenshots(env, shots);
     } catch {
         await pruneScreenshots(env, shots.map(shot => shot.sha256)).catch(() => undefined);
-        return json(500, { error: '存截图失败，请重试' });
+        return json(500, { error: '截图保存失败，请重试' });
     }
     let results: Awaited<ReturnType<Database['batch']>>;
     try {
@@ -903,7 +903,7 @@ async function handleDescription(request: Request, env: Env): Promise<Response> 
     if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
     if (body.apply) discordId(body.reviewerId);
 
-    const latest = await editableVersion(env, appId, authorId, '改简介');
+    const latest = await editableVersion(env, appId, authorId, '修改简介');
     if (latest instanceof Response) return latest;
     if (!body.apply) return json(200, { appId, name: latest.name, description: latest.description });
 
@@ -932,7 +932,7 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
     const { results: versions } = await env.DB.prepare(`
         SELECT fingerprint, name, post_url FROM apps WHERE app_id = ? AND author_discord_id = ? ORDER BY approved_at DESC, fingerprint
     `).bind(appId, authorId).all<{ fingerprint: string; name: string; post_url: string | null }>();
-    if (versions.length === 0) return json(404, { error: '没有这个作者登记过的这个 App' });
+    if (versions.length === 0) return json(404, { error: '未找到该作者登记的此 App' });
 
     const owned = (query: string) => env.DB.prepare(query).bind(appId, authorId);
     const [updated, removedShots] = await env.DB.batch([
@@ -1026,7 +1026,7 @@ const SUBMISSION_COLUMNS = 'kind, app_id AS appId, name, version, notes, decisio
 /** 可空的短文字：名字、版本、更新内容。都是作者写的，只当文本存。 */
 function optionalText(value: unknown, maxLength: number): string | null {
     if (value === undefined || value === null || value === '') return null;
-    if (typeof value !== 'string' || [...value].length > maxLength) throw new BadRequest('送审记录里的文字不合规');
+    if (typeof value !== 'string' || [...value].length > maxLength) throw new BadRequest('送审记录中的文字不合规');
     return value;
 }
 

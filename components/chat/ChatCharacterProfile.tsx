@@ -153,7 +153,7 @@ export default function ChatCharacterProfile({ character, schedule, initialTab =
                                 {slot.location && <p>{slot.location}</p>}{slot.description && <p>{slot.description}</p>}
                             </div>
                             {onPlayTheater && <ScheduleTheaterButton slot={slot} future={i > current} onPlay={() => onPlayTheater(i)} />}
-                        </li>)}</ol> : <p className="chat-profile-empty">{scheduleOn ? '今天还没有日程。' : '日程未开启。'}</p>}
+                        </li>)}</ol> : <p className="chat-profile-empty">{scheduleOn ? '今日暂无日程。' : '日程未开启。'}</p>}
                     </section>}
                 </>}
             </div>

@@ -57,15 +57,15 @@ const CallUpdateAnnouncement: React.FC<CallUpdateAnnouncementProps> = ({
         <div className="flex gap-3 py-3">
           <Phone className="mt-0.5 shrink-0" size={17} weight="fill" style={{ color: accentColor }} />
           <div>
-            <div className="text-xs font-medium text-white/85">可以设置谁先开口</div>
-            <div className="mt-0.5 text-[10px] leading-4 text-white/38">你可以选对方先说，也可以选自己先说。设置在左下角。</div>
+            <div className="text-xs font-medium text-white/85">可设置由谁先开口</div>
+            <div className="mt-0.5 text-[10px] leading-4 text-white/38">可选择由对方或自己先说，设置位于左下角。</div>
           </div>
         </div>
         <div className="flex gap-3 py-3">
           <SpeakerHigh className="mt-0.5 shrink-0" size={17} weight="fill" style={{ color: accentColor }} />
           <div>
             <div className="text-xs font-medium text-white/85">语音与视频共用自动播放偏好</div>
-            <div className="mt-0.5 text-[10px] leading-4 text-white/38">默认开启，并沿用你已经保存的选择；关掉后两种通话都不会提前生成语音。</div>
+            <div className="mt-0.5 text-[10px] leading-4 text-white/38">默认开启，并沿用已保存的选择；关闭后两种通话均不会提前生成语音。</div>
           </div>
         </div>
         <div className="flex gap-3 py-3">
@@ -83,7 +83,7 @@ const CallUpdateAnnouncement: React.FC<CallUpdateAnnouncementProps> = ({
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-medium text-white transition active:scale-[.98]"
         style={{ background: accentColor, boxShadow: `0 0 22px ${accentColor}40` }}
       >
-        <Gear size={16} weight="fill" /> 去设置
+        <Gear size={16} weight="fill" /> 前往设置
       </button>
       <button type="button" onClick={onDismiss} className="mt-2 w-full py-1.5 text-[11px] text-white/35 transition active:opacity-60">知道了</button>
     </section>

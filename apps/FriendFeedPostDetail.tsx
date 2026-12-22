@@ -36,7 +36,7 @@ export default function FriendFeedPostDetail({post,characters,user,onComment,onP
         };
         read();document.addEventListener('visibilitychange',read);return()=>document.removeEventListener('visibilitychange',read);
     },[post?.comments,expanded,onReadVisible]);
-    if(!post)return <p className="friend-feed-empty">这条动态已删除或已隐藏。</p>;
+    if(!post)return <p className="friend-feed-empty">该动态已删除或已隐藏。</p>;
     const author=characters.find(c=>c.id===post.authorId);
     const name=post.accountId&&post.accountId!=='main'?post.authorName:post.authorId==='user'?user.name||'我':author?.name||post.authorName;
     const renderComment=(c:FriendComment,level:1|2|3=1)=><article className="ff-detail-comment" key={c.id} data-comment-id={c.id} data-level={level} tabIndex={-1} data-highlighted={focusComment?.id===c.id||undefined}>
@@ -62,11 +62,11 @@ export default function FriendFeedPostDetail({post,characters,user,onComment,onP
             {onShare&&<button className="ff-share-post" onClick={onShare}><ShareNetwork size={17}/>分享给角色</button>}
         </article>
         <section className="ff-detail-discussion" aria-label="动态评论区"><header><h2>{post.source?'本地讨论':'评论'} <small>{post.comments.length}</small></h2>
-            <button aria-label="刷新评论区" title="抽一位角色回应，使用一次 API；也可在顶部下拉刷新" disabled={busy} onClick={onRefresh}><ArrowClockwise size={19} className={busy?'friend-feed-spinner':''}/></button></header>
+            <button aria-label="刷新评论区" title="抽取一位角色回应，使用一次 API；也可在顶部下拉刷新" disabled={busy} onClick={onRefresh}><ArrowClockwise size={19} className={busy?'friend-feed-spinner':''}/></button></header>
             {post.source&&<p className="ff-discussion-hint">哔哔内的讨论，不会发布到原平台。</p>}
             {status&&<p role="status" className="ff-discussion-hint">{status}</p>}
             {replying&&<p role="status">朋友们正在接话…</p>}
-            {!post.comments.length&&<p className="ff-comments-empty">还没有评论，留句话吧。</p>}
+            {!post.comments.length&&<p className="ff-comments-empty">暂无评论。</p>}
             {threads.map(({root,replies})=><div className="ff-comment-thread" key={root.id}>
                 {renderComment(root)}{!!replies.length&&<div className="ff-thread-replies" aria-label={`${root.authorName}的评论下的回复`}>
                     {(expanded.has(root.id)?replies:replies.slice(0,3)).map(c=>renderComment(c,c.localReply?.id===root.id?2:3))}

@@ -450,43 +450,43 @@ export const describeLastSkip = (skip: AmsgLastSkip, formatTime: (ms: number) =>
   const when = formatTime(skip.occurrenceMs);
   switch (skip.reason) {
     case 'declined':
-      return `${when} 那次主动消息没发——ta 到点看了看你们的对话，觉得这会儿不用再说了。`;
+      return `${when} 的主动消息未发送：ta 查看对话后，认为此时无需再发。`;
     case 'empty-generation':
-      if (skip.outputLimit === true) return `${when} 那次主动消息没发出来——${outputLimitMessage()}`;
-      return `${when} 那次主动消息没发出来——ta 到点想了想，这次没写出要说的话。`;
+      if (skip.outputLimit === true) return `${when} 的主动消息未发送：${outputLimitMessage()}`;
+      return `${when} 的主动消息未发送：ta 本次未生成可发送的内容。`;
     case 'side-effects-only':
-      return `${when} 那次主动消息没发出来——ta 到点只顾着做事，一句话都没说，就没打扰你。`;
+      return `${when} 的主动消息未发送：ta 本次仅执行了操作，没有生成文字内容。`;
     case 'stale': {
       // 循环任务只是跳过了攒下的这几次，下一次照常响；一次性任务是真的没了。
       // 两句话分开说，不然用户会以为每日提醒已经死了。
-      const times = skip.skippedCount && skip.skippedCount > 1 ? `连着 ${skip.skippedCount} 次` : '那次';
+      const times = skip.skippedCount && skip.skippedCount > 1 ? `起连续 ${skip.skippedCount} 次` : '的';
       if (skip.staleAction === 'fast_forwarded') {
-        const next = skip.nextSendAtMs ? `，下一次 ${formatTime(skip.nextSendAtMs)} 照常` : '，下一次照常';
-        return `${when} 起${times}主动消息没发——中间服务中断过，过期的就不补了${next}。`;
+        const next = skip.nextSendAtMs ? `，下一次 ${formatTime(skip.nextSendAtMs)} 照常发送` : '，下一次照常发送';
+        return `${when} ${times}主动消息未发送：服务曾中断，过期消息不再补发${next}。`;
       }
-      return `${when} 那次主动消息没发——到点时已经过去太久（服务中断过），过期的话就不补发了。`;
+      return `${when} 的主动消息未发送：服务曾中断，恢复时已过去太久，不再补发。`;
     }
     case 'unanswered-limit':
       // 照 stale 那支的口径说实话：被闸拦下的那一次是**跳过**，不是排队等着补发。
       // 上游把跳过当成功消费——一次性任务的行当场就删了，循环任务只是快进到下一次。
       // 写成「等你回复后恢复」的话，用户会一直等一条永远不会来的消息。
-      return `${when} 那次主动消息没发——你没回的这段时间 ta 连着找你的次数已到你设的连发上限，`
-        + `跳过的这次不会补发；等你回话之后，ta 自己排的后续才会重新开始发。`;
+      return `${when} 的主动消息未发送：在你未回复期间，ta 连续主动联系的次数已达到你设置的连发上限，`
+        + `此次不会补发；你回复后，ta 自行安排的后续消息才会继续发送。`;
     case 'schedule-off':
       // 两种来由共用这一句：关了主动消息 2.0（这时你自己排的也不发），或者 ta 自己排了
       // 重复的消息、而你没让 ta 排。
-      return `${when} 那次主动消息没发——这类消息你已经关掉了（关了主动消息 2.0，或者没让 ta 排重复的），就不发了。`;
+      return `${when} 的主动消息未发送：此类消息已关闭（主动消息 2.0 已关闭，或未允许 ta 安排重复消息）。`;
     case 'min-gap':
-      return `${when} 那次主动消息没发——离 ta 上一条主动消息太近，没隔够你设的间隔，跳过的这次不会补发。`;
+      return `${when} 的主动消息未发送：与 ta 上一条主动消息的间隔小于你设置的最短间隔，此次不会补发。`;
     case 'recurring-unanswered':
       // 跟上面几条不一样：这条会自己回来，得说清楚，不然用户以为每天的问候被删了。
-      return `${when} 那条重复消息这次没发——你已经连续几次没回它了，先停一停；你回一句话，它就照常恢复。`;
+      return `${when} 的重复消息未发送：你已连续多次未回复，该消息暂停发送；你回复后将自动恢复。`;
     case 'daily-limit':
-      return `${when} 那次主动消息没发——今天 ta 主动找你的次数已经到了你设的每日上限，跳过的这次不会补发，明天重新计数。`;
+      return `${when} 的主动消息未发送：ta 今天主动联系的次数已达到你设置的每日上限，此次不会补发，明天重新计数。`;
     case 'chat-overlap':
-      return `${when} 那次主动消息没发——ta 写好的时候你们正好聊上了，那句话没看到你刚说的，就没发出去。`;
+      return `${when} 的主动消息未发送：生成期间你已开始聊天，该内容未参考你的最新消息，因此取消发送。`;
     case 'in-person':
-      return `${when} 那次主动消息没发——当时你们正在见面，人就在面前，就没再发消息；这次不会补发。`;
+      return `${when} 的主动消息未发送：当时你们正在见面，此次不会补发。`;
   }
 };
 
@@ -1229,14 +1229,14 @@ export { AMSG_INSTANT_CHAT_SUBTYPE } from './amsgTaskKinds';
 export const describeFirePackVersion = (value: string): string => {
   let v: unknown;
   try { v = JSON.parse(value)?.v; } catch { return '不是合法 JSON（数据损坏）'; }
-  if (v === FIRE_PACK_VERSION) return '版本号对得上，是别的字段不合格式（数据损坏）';
+  if (v === FIRE_PACK_VERSION) return '版本号一致，但其他字段格式有误（数据损坏）';
   if (typeof v === 'number' && v < FIRE_PACK_VERSION) {
-    return `包是 v${v}、worker 要 v${FIRE_PACK_VERSION} —— 前端比 worker 旧，打开一次网页让它重新上传`;
+    return `数据版本为 v${v}，Worker 需要 v${FIRE_PACK_VERSION}：应用版本低于 Worker，请打开一次应用以重新上传数据`;
   }
   if (typeof v === 'number') {
-    return `包是 v${v}、worker 只认 v${FIRE_PACK_VERSION} —— worker bundle 是旧的，去「设置 → 主动消息 2.0」点一下「更新 Worker」`;
+    return `数据版本为 v${v}，Worker 仅支持 v${FIRE_PACK_VERSION}：Worker 版本过旧，请前往「设置 → 主动消息 2.0」点击「更新 Worker」`;
   }
-  return '包里没有版本号（数据损坏）';
+  return '数据中没有版本号（数据损坏）';
 };
 
 /**

@@ -77,7 +77,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
         // 空白的一行直接删；写过内容的照删除规范先确认
         if ((npc.name.trim() || npc.persona.trim()) && !(await requestConfirm({
             title: `删除群友「${npc.name.trim() || '未命名'}」？`,
-            message: 'TA 不再在群里发言，已经发过的消息保留。',
+            message: 'TA 将不再在群内发言，已发送的消息会保留。',
             confirmText: '删除',
         }))) return;
         patch(npc.id, { removedAt: Date.now() });
@@ -86,7 +86,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
     const generate = async () => {
         const api = resolveGlobalMainApi(apiConfig);
         if (!isRunnableLlmApi(api)) {
-            addToast('请先在设置里填好 API', 'error');
+            addToast('请先在设置中填写 API', 'error');
             return;
         }
         const want = Math.min(count, remaining);
@@ -122,14 +122,14 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                 trackEvent('生成群友', { mode, result: 'empty' });
                 // 被截断导致解析不出来时直接说原因，「请重试」没用
                 addToast(parsed.length
-                    ? '生成的群友都和现有的人重名了，换个方向再试试'
-                    : isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '没有生成出群友，请重试', 'info');
+                    ? '生成的群友均与现有成员重名，请更换方向后重试'
+                    : isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '未能生成群友，请重试', 'info');
                 return;
             }
             onChange(prev => [...prev, ...fresh.map(item => createGroupNpc(item.name, item.persona))]);
             trackEvent('生成群友', { mode, result: 'ok' });
             const duplicated = parsed.filter(item => taken.has(item.name)).length;
-            if (duplicated) addToast(`跳过了 ${duplicated} 位重名的群友`, 'info');
+            if (duplicated) addToast(`已跳过 ${duplicated} 位重名的群友`, 'info');
         } catch (error: any) {
             // 编辑器已经关掉：这次生成作废，不提示也不计数
             if (controller.signal.aborted) return;
@@ -157,7 +157,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                                         {npc.avatar ? <TokenImg value={npc.avatar} alt="" className="h-full w-full object-cover" /> : avatar.letter}
                                     </button>
                                     {npc.avatar && (
-                                        <button type="button" aria-label="换回首字头像" onClick={() => patch(npc.id, { avatar: undefined })}
+                                        <button type="button" aria-label="恢复首字头像" onClick={() => patch(npc.id, { avatar: undefined })}
                                             className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-slate-500 text-white">
                                             <X size={9} weight="bold" />
                                         </button>

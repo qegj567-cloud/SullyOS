@@ -25,7 +25,7 @@ const BatteryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} className={`flex flex-col gap-1.5 ${compact ? 'justify-center px-3.5' : 'p-3.5'}`}>
                 {header}
-                <WidgetPlaceholder>这台设备读不到电量</WidgetPlaceholder>
+                <WidgetPlaceholder>此设备无法读取电量</WidgetPlaceholder>
             </WidgetCard>
         );
     }

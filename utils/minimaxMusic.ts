@@ -190,8 +190,8 @@ export async function synthesizeSongMinimax(
 ): Promise<MinimaxMusicResult> {
   const { signal, onStatus } = options;
   const apiKey = resolveMiniMaxApiKey(apiConfig);
-  if (!apiKey) throw new Error('请先在「设置」里填 MiniMax API Key');
-  if (!input.prompt && !input.lyrics) throw new Error('风格描述和歌词至少需要一个');
+  if (!apiKey) throw new Error('请先在「设置」中填写 MiniMax API Key');
+  if (!input.prompt && !input.lyrics) throw new Error('请至少填写风格描述或歌词');
 
   const cacheKey = hashMinimaxMusicInputs(input);
   if (!options.forceRegenerate) {
@@ -252,7 +252,7 @@ export async function synthesizeSongMinimax(
   const audio = data?.data?.audio;
   if (!audio) {
     console.error('[MiniMax music] no audio in response:', JSON.stringify(data).slice(0, 500));
-    throw new Error('MiniMax 没返回音频数据');
+    throw new Error('MiniMax 未返回音频数据');
   }
 
   onStatus?.('downloading');
@@ -264,7 +264,7 @@ export async function synthesizeSongMinimax(
   } else if (typeof audio === 'string') {
     blob = convertHexAudioToBlob(audio);
   } else {
-    throw new Error('MiniMax 返回的 audio 字段格式异常');
+    throw new Error('MiniMax 返回的音频数据格式异常');
   }
 
   saveCached(cacheKey, blob, mimeType).catch(() => { /* ignore */ });

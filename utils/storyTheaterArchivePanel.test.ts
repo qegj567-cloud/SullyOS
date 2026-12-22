@@ -60,11 +60,11 @@ it('regenerates one box without selection or a memory date, disables actions whi
  expect(host.textContent).toContain('已重新整理的剧情正文');expect(host.textContent).toContain('第二幕一起回家');expect(regenerateButton.disabled).toBe(false);
 });
 it('retains summary after a failed regeneration, and exposes empty boxes for recovery',async()=>{
- entry.archives[1].summary='';vi.mocked(regenerateStoryArchiveSummary).mockRejectedValueOnce(new Error('模型没有返回事件盒正文'));
+ entry.archives[1].summary='';vi.mocked(regenerateStoryArchiveSummary).mockRejectedValueOnce(new Error('模型未返回事件盒正文'));
  mount();expect(host.querySelector('[aria-label="重新总结事件盒 2"]')).not.toBeNull();
  await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="重新总结事件盒 1"]')!.click());
  await act(async()=>confirmButton('重新总结').click());
- expect(host.querySelector('[role="alert"]')!.textContent).toContain('没有返回事件盒正文');expect(host.textContent).toContain('雨夜等待的完整摘要');
+ expect(host.querySelector('[role="alert"]')!.textContent).toContain('未返回事件盒正文');expect(host.textContent).toContain('雨夜等待的完整摘要');
  expect(host.querySelector<HTMLButtonElement>('[aria-label="重新总结事件盒 1"]')!.disabled).toBe(false);
 });
 it('exposes unpack only on the latest summary box, respects confirmation cancel, and tracks only confirmed unpacks',async()=>{
@@ -96,5 +96,5 @@ it('hides unpack and explains why when a vector archive batch follows the last s
  entry.archives.push({id:'vec',strategy:'vector',fromMessageId:10,toMessageId:14,messageCount:5,createdAt:3});
  mount();
  expect(host.querySelector('[aria-label="拆开事件盒 2"]')).toBeNull();
- expect(host.textContent).toContain('后面还有一批独立向量归档');
+ expect(host.textContent).toContain('其后还有一批独立向量归档');
 });

@@ -49,7 +49,7 @@ export async function observeCompanionVideo(clip: CompanionVideoClip, api: Compa
   }, 0, 45_000, { appId: 'companion', appName: '同行', charId, charName, purpose: '视频片段理解' });
   signal.throwIfAborted();
   const text = extractContent(response).trim();
-  if (!text) throw new Error('视频理解没有返回描述');
+  if (!text) throw new Error('视频理解未返回描述');
   const parsed = parseVideoObservation(text, duration);
   const observation: CompanionObservation = { text: parsed.text, from: clip.from, to: clip.to };
   onVideo?.({ ...observation });

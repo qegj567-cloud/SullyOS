@@ -344,13 +344,13 @@ export default function Stage({state: saved}: {state: PetState}) {
             };
             const cancelled=()=>{
                 if(controller.signal.reason?.name==='TimeoutError' && canNotify())
-                    shotContext.current.os.addToast('桌宠识图超时，这次没收到回复','error');
+                    shotContext.current.os.addToast('桌宠识图超时，未收到回复','error');
                 clearReading();
             };
             controller.signal.addEventListener('abort',cancelled,{once:true});
             void sharePetScreenshot(id,{ticket,photo:action.photo},()=>shotContext.current,controller.signal).then(reply=>{
                 if(!controller.signal.aborted && canNotify())shotContext.current.os.addToast(
-                    reply?'桌宠已回复，可到私聊查看':'桌宠没收到回复，请检查对话和识图设置',reply?'success':'error');
+                    reply?'桌宠已回复，可到私聊查看':'桌宠未收到回复，请检查对话和识图设置',reply?'success':'error');
             }).finally(()=>{
                 controller.signal.removeEventListener('abort',cancelled);
                 clearReading();
@@ -960,7 +960,7 @@ export default function Stage({state: saved}: {state: PetState}) {
         }catch(error){
             if(!valid()){petEvent('页面已变');return;}
             petEvent('请求失败');
-            if(!automatic)os.addToast(error instanceof Error?error.message:'没收到角色短评','error');
+            if(!automatic)os.addToast(error instanceof Error?error.message:'未收到角色短评','error');
         }finally{
             document.removeEventListener('visibilitychange',onHidden);
             if(autoController.current===controller)autoController.current=null;

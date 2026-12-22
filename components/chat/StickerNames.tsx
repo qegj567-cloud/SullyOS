@@ -43,7 +43,7 @@ export default function StickerNames({
         const controller = new AbortController();
         active.current = controller;
         setBusy(true);
-        setProgress('正在为 ' + remaining.length + ' 张表情一起起名…');
+        setProgress('正在为 ' + remaining.length + ' 张表情生成名称…');
         let outcome: '完成' | '部分完成' | '失败' | '停止' = '失败';
         try {
             // 分批发：全选几百张一次塞进同一个请求会把请求体撑到上百 MB，iOS 会直接杀掉网页进程。
@@ -151,8 +151,8 @@ export default function StickerNames({
                 <h2>看图起名</h2>
             </header>
             <p>
-                将选中的 {items.length} 张表情一起发给主 API「{api.model || '尚未配置'}」，按图片内容起 2～5
-                个字的名字。你可以直接整批保存，也可以先改几个。
+                将选中的 {items.length} 张表情一并发送至主 API「{api.model || '尚未配置'}」，按图片内容起 2～5
+                个字的名称。可直接整批保存，也可修改后保存。
             </p>
             {!api.baseUrl || !api.model ? (
                 <p>请先在设置中配置支持多图输入的主 API。</p>

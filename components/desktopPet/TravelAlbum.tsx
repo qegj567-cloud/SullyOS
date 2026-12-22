@@ -82,7 +82,7 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
     writer.current=ctl;
     try{
         const approved=await requestConfirm({title:action+'？',confirmText:action,variant:'info',
-            message:(isSelfPet(lead.id)?'自己的桌宠带队，对话 API 只读取行程和保留的文字，不读取私聊。':
+            message:(isSelfPet(lead.id)?'自己的桌宠带队，对话 API 仅读取行程和保留的文字，不读取私聊。':
                 '对话 API 会结合'+lead.name+'的角色设定、可见私聊、记忆、行程和保留的文字，用桌宠的口吻写信。')+
                 (card.c.length>1?'同游伙伴共用这张卡。':'')+
                 (rewrite?'写好后替换原文'+(part==='story'?'及手记中收录的这段见闻':'')+'，已分享的内容不变。':'')});

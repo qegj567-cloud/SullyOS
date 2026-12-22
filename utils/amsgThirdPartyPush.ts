@@ -39,7 +39,7 @@ export const THIRD_PARTY_PUSH_PROVIDERS: readonly ThirdPartyPushProviderMeta[] =
         tokenLabel: 'SPT (Simple Push Token)',
         tokenPlaceholder: '例如：SPT_xxxxxxxxxxxxxxxxxxxxxxxx',
         supportsCustomServer: false,
-        helpText: '支持 iOS、安卓各家系统级推送与纯血鸿蒙（HarmonyOS NEXT），个人免费且无需科学上网。在 WxPusher App 或公众号获取 SPT_ 开头的极简推送 Token 填入即可。',
+        helpText: '支持 iOS、安卓各家系统级推送与纯血鸿蒙（HarmonyOS NEXT），个人免费且无需网络代理工具。在 WxPusher App 或公众号获取 SPT_ 开头的极简推送 Token 填入即可。',
     },
     {
         id: 'bark',
@@ -50,7 +50,7 @@ export const THIRD_PARTY_PUSH_PROVIDERS: readonly ThirdPartyPushProviderMeta[] =
         tokenPlaceholder: '例如：AbCdEfGh123456 或 https://api.day.app/AbCdEfGh123456/',
         supportsCustomServer: true,
         defaultServerOrigin: DEFAULT_BARK_SERVER_ORIGIN,
-        helpText: '专为 iOS 打造（走苹果 APNs），支持在锁屏通知横幅上直接显示角色头像（需角色头像为公开 http/https 链接）。直接粘贴 Bark 首页复制的链接或 Device Key 即可。',
+        helpText: '专为 iOS 打造（通过苹果 APNs 推送），支持在锁屏通知横幅上直接显示角色头像（需角色头像为公开 http/https 链接）。直接粘贴 Bark 首页复制的链接或 Device Key 即可。',
     },
     {
         id: 'meow',
@@ -61,7 +61,7 @@ export const THIRD_PARTY_PUSH_PROVIDERS: readonly ThirdPartyPushProviderMeta[] =
         tokenPlaceholder: '例如：my_nickname 或 https://api.chuckfang.com/my_nickname/',
         supportsCustomServer: true,
         defaultServerOrigin: DEFAULT_MEOW_SERVER_ORIGIN,
-        helpText: '针对纯血鸿蒙（HarmonyOS NEXT）用户的备用推送通道，打开 MeoW App 设置好昵称后填入即可。',
+        helpText: '针对纯血鸿蒙（HarmonyOS NEXT）用户的备用推送通道，在 MeoW App 中设置昵称后填入即可。',
     },
 ] as const;
 

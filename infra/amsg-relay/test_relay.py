@@ -354,9 +354,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         h = self.relay.handle_command
         self.assertIsNone(h({"type": 2, "guild_id": GUILD, "data": {"name": "判断有误"}}))  # 别的进程的命令不回
         self.assertIn("已验证", h(self.command("中转令牌", roles=())))
-        self.assertIn("只能在", h(self.command("中转令牌", guild="999")))
+        self.assertIn("仅可在", h(self.command("中转令牌", guild="999")))
         self.issue(user="7")
-        self.assertIn("只有管理员", h(self.command("中转吊销", options=[{"name": "用户", "value": "7"}])))
+        self.assertIn("仅管理员", h(self.command("中转吊销", options=[{"name": "用户", "value": "7"}])))
         h(self.command("中转吊销", roles=(ROLE, ADMIN_ROLE),
                        options=[{"name": "用户", "value": "7"}, {"name": "禁止重新领取", "value": True}]))
         self.assertIn("停用", h(self.command("中转令牌", user="7")))
@@ -366,9 +366,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_panel_buttons_act_like_commands(self):
         h = self.relay.handle_command
-        self.assertIn("只有管理员", h(self.command("中转面板")))
+        self.assertIn("仅管理员", h(self.command("中转面板")))
         # 服务器管理员权限不算数，只认「中转管理」身份组
-        self.assertIn("只有管理员", h(self.command("中转面板", permissions=str(1 << 3))))
+        self.assertIn("仅管理员", h(self.command("中转面板", permissions=str(1 << 3))))
         panel = h(self.command("中转面板", roles=(ROLE, ADMIN_ROLE)))
         ids = [b["custom_id"] for row in panel["components"] for b in row["components"]]
         self.assertEqual(set(ids), set(R.BUTTON_ACTIONS))
@@ -388,7 +388,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_overall_stats_admin_only_and_counts_distinct_users(self):
         h = self.relay.handle_command
-        self.assertIn("只有管理员", h(self.command("中转统计")))
+        self.assertIn("仅管理员", h(self.command("中转统计")))
         self.issue(user="1")
         self.issue(user="2")
         self.relay.record_usage("1", 100, 200)
@@ -742,7 +742,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("包里缺 manifest\\.json", self.final_text(await self.fire(self.submit_it())))
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         calls = await self.fire(self.submit_it(), fail={("POST", f"/channels/{REVIEW_CH}/messages"): 413})
-        self.assertIn("加起来太大", self.final_text(calls))
+        self.assertIn("总大小过大", self.final_text(calls))
         self.assertEqual(self.sent_today("5"), 0)  # 失败的都不算
         for _ in range(R.REVIEW_SUBMITS_PER_DAY):
             self.assertIn("已提交", self.final_text(await self.fire(self.submit_it())))
@@ -756,7 +756,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         calls = await self.fire(self.submit_it())
         self.assertIn(f"https://friedsully.com/?install-app={FP}", self.final_text(calls))
         self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "status": "revoked"})
-        self.assertIn("撤销过", self.final_text(await self.fire(self.submit_it())))
+        self.assertIn("曾被撤销", self.final_text(await self.fire(self.submit_it())))
         self.assertFalse(any(c[1] == f"/channels/{REVIEW_CH}/messages" for c in calls))
         self.assertEqual(self.sent_today("5"), 0)
 
@@ -772,7 +772,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         flagged = [line for line in lines if "作者不同" in line]
         self.assertEqual(len(flagged), 1)
         self.assertIn("<@77>", flagged[0])
-        self.assertIn("可能是冒用", lines[2])  # 历史只列几条，冒用提醒放在开头
+        self.assertIn("可能为冒用", lines[2])  # 历史只列几条，冒用提醒放在开头
 
     @staticmethod
     def zip_with(manifest, code=b"x" * 2048):
@@ -800,7 +800,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
              "postUrl": f"https://discord.com/channels/{GUILD}/777"} for i, c in zip(range(9, 4, -1), "cdef0")]})
         text = self.review_upload_text(await self.fire(self.submit_it(notes="修了排版\n\n加了 [链接](https://x.test)")))
         self.assertTrue(text.startswith("## 送审 · 日记"))
-        for part in ("接口 v2", "代码 2.0 KB", "角色资料（必需）、调模型、写入", "- 写日记 · 手动", "- 看图 · 识图 · **自动**",
+        for part in ("接口 v2", "代码 2.0 KB", "角色资料（必需）、调用模型、写入", "- 写日记 · 手动", "- 看图 · 识图 · **自动**",
                      "→ 私聊消息，以角色名义 · **自动** · 带打开按钮", "`https://img.test/a.png`", "- 今日",
                      "> 修了排版\n> 加了", "### 历史版本", "[论坛帖子](https://discord.com/channels/"):
             self.assertIn(part, text)
@@ -843,7 +843,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
         self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
         self.assertIn("**联网目标**　`api.test`", text)
-        self.assertIn("明细没列出", text)
+        self.assertIn("其余明细未列出", text)
 
     async def test_submit_message_flags_own_menu_anchor(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
@@ -859,8 +859,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
         text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
         self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
-        self.assertIn("明细没列出", text)
-        self.assertIn("没附，沿用已有截图", text)  # 截掉的是明细，截图和历史还在
+        self.assertIn("其余明细未列出", text)
+        self.assertIn("未附，沿用已有截图", text)  # 截掉的是明细，截图和历史还在
 
     async def test_notes_from_submission_go_into_forum_follow_up(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
@@ -898,7 +898,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             for it in (self.submit_it(), self.button_it("approve"), self.button_it("reject"), self.modal_it("x"),
                        self.publish_it(), self.revoke_it(), self.lookup_it(), self.revoke_author_it(),
                        self.show_it(), self.consent_it()):
-                self.assertIn("还没配置", self.immediate_text(await self.fire(it)), attr)
+                self.assertIn("尚未配置", self.immediate_text(await self.fire(it)), attr)
             self.assertIn("```", self.relay.handle_command(self.command("中转令牌")))
             setattr(self.relay, attr, saved)
         self.assertEqual(self.review_seen, [])
@@ -925,9 +925,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已通过", self.final_text(calls))
         # 第二个审核人再点「通过」或提交「退回」：已经处理过，不再调审核 Worker
         seen = len(self.review_seen)
-        self.assertIn("已经有人处理", self.final_text(await self.fire(self.button_it("approve", user="2"))))
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("reject", user="2"))))
-        self.assertIn("已经有人处理", self.final_text(await self.fire(self.modal_it("晚了", user="2"))))
+        self.assertIn("已被处理", self.final_text(await self.fire(self.button_it("approve", user="2"))))
+        self.assertIn("已被处理", self.immediate_text(await self.fire(self.button_it("reject", user="2"))))
+        self.assertIn("已被处理", self.final_text(await self.fire(self.modal_it("晚了", user="2"))))
         self.assertEqual(len(self.review_seen), seen)
 
     async def test_approve_without_forum_has_no_publish_button(self):
@@ -942,15 +942,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         calls = await self.fire(self.button_it("approve"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertEqual(self.button_ids(dm[2])[1], "app_review:consent:off:app.diary")
-        self.assertIn("之前同意过", dm[2]["content"])
+        self.assertIn("已同意此 App 在应用内展示", dm[2]["content"])
 
     async def test_approve_dm_blocked_noted_in_review_channel(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         calls = await self.fire(self.button_it("approve"), fail={("POST", "/channels/dm1/messages"): 403})
         note = next(c for c in calls if c[:2] == ("POST", f"/channels/{REVIEW_CH}/messages"))
-        self.assertIn("私聊没发出去", note[2]["content"])
+        self.assertIn("私聊发送失败", note[2]["content"])
         self.assertEqual(note[2]["message_reference"]["message_id"], "rm1")
-        self.assertIn("私聊没发出去", self.final_text(calls))
+        self.assertIn("私聊发送失败", self.final_text(calls))
 
     async def test_approve_failure_releases_claim(self):
         self.review_routes["/admin/approve"] = (422, {"error": "manifest 里的 id 不合规"})
@@ -969,8 +969,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((text_input["custom_id"], text_input["required"], text_input["max_length"]), ("note", True, 500))
         self.assertEqual(self.review_seen, [])  # 只弹窗，不认领、不调审核 Worker
         # 空附言、不认识的「通过」动作：不认领
-        self.assertIn("没收到附言", self.immediate_text(await self.fire(self.note_modal_it("  "))))
-        self.assertIn("没收到附言", self.immediate_text(await self.fire(self.note_modal_it("好", target="reject"))))
+        self.assertIn("未收到附言", self.immediate_text(await self.fire(self.note_modal_it("  "))))
+        self.assertIn("未收到附言", self.immediate_text(await self.fire(self.note_modal_it("好", target="reject"))))
         self.assertEqual(self.review_seen, [])
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         calls = await self.fire(self.note_modal_it("下个版本把设置页挪到首页 @everyone"))
@@ -981,7 +981,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("审核人附言：下个版本把设置页挪到首页", dm[2]["content"])
         self.assertIn(f"/?install-app={FP}", dm[2]["content"])
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("note:approve", user="2"))))
+        self.assertIn("已被处理", self.immediate_text(await self.fire(self.button_it("note:approve", user="2"))))
 
     async def test_long_note_keeps_install_link_in_review_message(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
@@ -1024,20 +1024,20 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.subs["rm1"] = self.sub()
         calls = await self.fire(self.modal_it("缺少隐私说明"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
-        self.assertIn("没有通过", dm[2]["content"])
+        self.assertIn("未通过审核", dm[2]["content"])
         self.assertIn("缺少隐私说明", dm[2]["content"])
         self.assertIn("日记", dm[2]["content"])
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
         self.assertIn("已退回", edit[2]["content"])
         self.assertEqual(edit[2]["components"], [])
         self.assertEqual(self.review_seen, [])  # 退回只记处理结果，不动登记
-        self.assertIn("已经有人处理", self.final_text(await self.fire(self.button_it("approve"))))
+        self.assertIn("已被处理", self.final_text(await self.fire(self.button_it("approve"))))
 
     async def test_publish_only_by_author_and_not_when_revoked_or_posted(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
         self.assertIn("作者本人", self.final_text(await self.fire(self.publish_it(user="9"))))
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row(status="revoked")]})
-        self.assertIn("不能发布", self.final_text(await self.fire(self.publish_it())))
+        self.assertIn("无法发布", self.final_text(await self.fire(self.publish_it())))
         url = f"https://discord.com/channels/{GUILD}/777"
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row(post=url)]})
         calls = await self.fire(self.publish_it())
@@ -1101,9 +1101,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("有暗门", dm[2]["content"])
         self.assertIn("已撤销", self.final_text(calls))
         calls = await self.fire(self.revoke_it(), fail={("POST", "/channels/dm1/messages"): 403})
-        self.assertIn("私聊作者没发出去", self.final_text(calls))
-        self.review_routes["/admin/revoke"] = (404, {"error": "这个指纹没有登记过"})
-        self.assertIn("没找到这个指纹", self.final_text(await self.fire(self.revoke_it())))
+        self.assertIn("私聊作者失败", self.final_text(calls))
+        self.review_routes["/admin/revoke"] = (404, {"error": "该指纹未登记"})
+        self.assertIn("未找到此指纹", self.final_text(await self.fire(self.revoke_it())))
 
     async def test_publish_keeps_consent_button(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
@@ -1125,10 +1125,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("id", edit[2]["components"][0]["components"][0])
         self.assertIn("浏览页里展示", self.final_text(calls))
         # 不是作者：审核 Worker 回 404，按钮不动
-        self.review_routes["/admin/set-consent"] = (404, {"error": "没有这个作者登记过的这个 App"})
+        self.review_routes["/admin/set-consent"] = (404, {"error": "未找到该作者登记的此 App"})
         calls = await self.fire(self.consent_it(mode="off", user="9"))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "9", "public": False})
-        self.assertIn("只有作者本人", self.final_text(calls))
+        self.assertIn("仅作者本人", self.final_text(calls))
         self.assertFalse(any(c[0] == "PATCH" and c[1].startswith("/channels/dm1/") for c in calls))
 
     async def test_show_command_for_authors_without_role(self):
@@ -1159,7 +1159,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_manage_lists_apps_then_opens_one(self):
         self.my_apps()
-        self.assertIn("还没有过审的 App", (await self.view(self.manage_it()))["content"])
+        self.assertIn("暂无过审的 App", (await self.view(self.manage_it()))["content"])
         other = {**self.lookup_row(FP_OLD), "appId": "app.other", "name": "闹钟"}
         diary = self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777")
         self.my_apps(other, diary)
@@ -1216,8 +1216,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-2]["json"], {"appId": "app.diary", "authorId": "5", "autoPublish": True})
         self.assertIn("已开启自动发布", shown["content"])
         self.assertIn("app_review:manage_auto:off:app.diary", self.button_ids(shown))
-        self.review_routes["/admin/set-auto-publish"] = (404, {"error": "没有这个作者登记过的这个 App"})
-        self.assertIn("没有完成", (await self.view(self.manage_it("manage_auto:on:app.diary", user="6")))["content"])
+        self.review_routes["/admin/set-auto-publish"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.assertIn("操作未完成", (await self.view(self.manage_it("manage_auto:on:app.diary", user="6")))["content"])
         self.review_routes["/admin/set-consent"] = (200, {"name": "日记", "public": False, "listed": False})
         self.assertIn("不再在应用内展示", (await self.view(self.manage_it("manage_consent:off:app.diary")))["content"])
         self.review_routes["/admin/set-post"] = (200, {})
@@ -1246,7 +1246,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(self.relay, "publish_job", side_effect=asyncio.TimeoutError):
             calls = await self.fire(self.button_it("approve"))
         dm = next(c[2] for c in calls if c[1] == "/channels/dm1/messages")
-        self.assertIn("没能确认", dm["content"])
+        self.assertIn("无法确认", dm["content"])
         self.assertIn(f"app_review:publish:{FP}", self.button_ids(dm))
         self.assertIn("✅ 已通过", self.final_text(calls))
         self.assertEqual(self.relay.publishing, set())
@@ -1293,10 +1293,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
         self.review_routes["/admin/revoke-author"] = (200, {"count": 0, "revoked": [], "cleanupFailed": False})
         calls = await self.fire(self.revoke_author_it())
-        self.assertIn("没有还在过审状态", self.final_text(calls))
+        self.assertIn("没有处于过审状态", self.final_text(calls))
         self.assertFalse(any(c[1] == "/channels/dm1/messages" for c in calls))
-        self.review_routes["/admin/revoke-author"] = (400, {"error": "撤销原因要 1～500 字"})
-        self.assertIn("撤销原因要", self.final_text(await self.fire(self.revoke_author_it())))
+        self.review_routes["/admin/revoke-author"] = (400, {"error": "撤销原因需为 1～500 字"})
+        self.assertIn("撤销原因需为", self.final_text(await self.fire(self.revoke_author_it())))
 
     async def test_lookup_lists_versions(self):
         revoked = {**self.lookup_row(), "status": "revoked", "revokeReason": "@here 有暗门", "revokedAt": 1765929600000}
@@ -1319,14 +1319,14 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             return web.json_response({"results": []})
         self.review_routes["/admin/lookup"] = slow
         with mock.patch.object(R, "REVIEW_TIMEOUT", 0.2):
-            self.assertIn("连不上审核服务", self.final_text(await self.fire(self.lookup_it())))
+            self.assertIn("无法连接审核服务", self.final_text(await self.fire(self.lookup_it())))
         with socket.socket() as s:  # 找一个没人监听的端口
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.relay.app_review_url = f"http://127.0.0.1:{port}"
-        self.assertIn("连不上审核服务", self.final_text(await self.fire(self.button_it("approve"))))
+        self.assertIn("无法连接审核服务", self.final_text(await self.fire(self.button_it("approve"))))
         self.assertEqual((self.subs, self.relay.deciding), ({}, set()))  # 没记成已处理，还能再点
-        self.assertIn("连不上审核服务", self.final_text(await self.fire(self.submit_it())))
+        self.assertIn("无法连接审核服务", self.final_text(await self.fire(self.submit_it())))
         self.assertEqual(self.sent_today("5"), 0)
 
     def panel_button_it(self, user="5"):
@@ -1355,9 +1355,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"最多送审 {R.REVIEW_SUBMITS_PER_DAY} 次", panel[2]["content"])
         self.assertNotIn("flags", panel[2])  # 频道里的公开消息
         self.assertEqual(panel[2]["components"][0]["components"][0]["custom_id"], "app_review:submit")
-        self.assertIn("面板已发", self.final_text(calls))
+        self.assertIn("面板已发送", self.final_text(calls))
         calls = await self.fire(it, fail={("POST", "/channels/700/messages"): 403})
-        self.assertIn("发不了消息", self.final_text(calls))
+        self.assertIn("无法在此频道发送消息", self.final_text(calls))
 
     async def test_panel_button_opens_file_upload_modal(self):
         calls = await self.fire(self.panel_button_it())
@@ -1401,7 +1401,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_panel_not_configured(self):
         self.relay.app_review_channel_id = ""
         for it in (self.panel_button_it(), self.panel_modal_it(), self.admin_it("应用面板", [])):
-            self.assertIn("还没配置", self.immediate_text(await self.fire(it)))
+            self.assertIn("尚未配置", self.immediate_text(await self.fire(it)))
         self.assertEqual(self.review_seen, [])
 
     async def test_unknown_interactions_get_no_reply(self):
@@ -1458,8 +1458,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/a.png", f"{self.cdn}/b.png"])
 
     async def test_shots_command_posts_for_review_and_records_app_id(self):
-        self.review_routes["/admin/screenshots"] = (404, {"error": "没有这个作者登记过的这个 App"})
-        self.assertIn("没有这个作者登记过", self.final_text(await self.fire(self.shots_it())))
+        self.review_routes["/admin/screenshots"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.assertIn("未找到该作者登记", self.final_text(await self.fire(self.shots_it())))
         self.review_routes["/admin/screenshots"] = (200, {"appId": "app.diary", "name": "日记", "count": 2})
         calls = await self.fire(self.shots_it(shots=("one.png", "two.png")))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "apply": False,
@@ -1494,7 +1494,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/one.png"])
 
     async def test_shots_ok_applies_and_updates_forum_post(self):
-        self.assertIn("记录丢了", self.final_text(await self.fire(self.shots_ok_it())))
+        self.assertIn("记录已丢失", self.final_text(await self.fire(self.shots_ok_it())))
         self.subs["rm2"] = self.sub("screenshots")
         self.assertIn("应用审核", self.immediate_text(await self.fire(self.shots_ok_it(roles=(ROLE,)))))
         self.review_routes["/admin/screenshots"] = (200, {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"),
@@ -1515,13 +1515,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("截图更新", dm[2]["content"])
         self.assertIn("论坛帖子也已更新", dm[2]["content"])
         self.assertIn("已通过", self.final_text(calls))
-        self.assertIn("已经有人处理", self.final_text(await self.fire(self.shots_ok_it(user="2"))))
+        self.assertIn("已被处理", self.final_text(await self.fire(self.shots_ok_it(user="2"))))
 
     async def test_reject_screenshot_update_dm_names_it(self):
         self.subs["rm1"] = self.sub("screenshots")
         calls = await self.fire(self.modal_it("截图里有别人的隐私"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
-        self.assertIn("**日记** 的截图更新 没有通过审核", dm[2]["content"])
+        self.assertIn("**日记** 的截图更新 未通过审核", dm[2]["content"])
 
     async def test_publish_carries_current_screenshots(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "screenshots": [SHOT_HASH]}]})
@@ -1578,7 +1578,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                                                       "clearedPostUrl": post})
         calls = await self.fire(self.mark_modal_it(["adult"]))
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
-        self.assertIn(f"手动删除旧频道里的帖子：{post}", edit[2]["content"])
+        self.assertIn(f"手动删除旧频道中的帖子：{post}", edit[2]["content"])
         self.assertIn(post, self.final_text(calls))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("在新频道重新发布", dm[2]["content"])
@@ -1611,11 +1611,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("iOS 测试版不可安装", dm[2]["content"])
         self.assertEqual(self.button_ids(dm[2]), [f"app_review:publish:{FP}", "app_review:consent:on:app.diary"])
         self.assertIn("成人 / 暴露", self.final_text(calls))
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("mark", user="2"))))
+        self.assertIn("已被处理", self.immediate_text(await self.fire(self.button_it("mark", user="2"))))
         # 只勾了不认识的：不认领
         self.subs.clear()
         seen = len(self.review_seen)
-        self.assertIn("没收到标签", self.immediate_text(await self.fire(self.mark_modal_it(["bogus"]))))
+        self.assertIn("未收到标签", self.immediate_text(await self.fire(self.mark_modal_it(["bogus"]))))
         self.assertEqual(len(self.review_seen), seen)
 
     async def test_flagged_approve_without_mature_forum_has_no_publish_button(self):
@@ -1633,7 +1633,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_flags_command_without_switches_changes_nothing(self):
         text = self.immediate_text(await self.fire(self.flags_it()))
-        self.assertIn("至少给一个开关", text)
+        self.assertIn("至少填写一个开关", text)
         self.assertEqual(self.review_seen, [])
 
     async def test_flags_command_only_changes_given_switches_and_edits_post(self):
@@ -1699,7 +1699,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_flags_command_revoked_or_unknown(self):
         self.review_routes["/admin/lookup"] = (200, {"results": []})
-        self.assertIn("没找到这个指纹", self.final_text(await self.fire(self.flags_it(adult=True))))
+        self.assertIn("未找到此指纹", self.final_text(await self.fire(self.flags_it(adult=True))))
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row(status="revoked")]})
         self.review_routes["/admin/set-flags"] = (409, {"error": "已撤销"})
         self.assertIn("已被撤销", self.final_text(await self.fire(self.flags_it(adult=True))))
@@ -1721,7 +1721,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.relay.app_market_mature_forum_id = ""
         self.flagged_publish_lookup(["adult"])
         calls = await self.fire(self.publish_it())
-        self.assertIn("敏感内容论坛频道还没配置", self.final_text(calls))
+        self.assertIn("敏感内容论坛频道尚未配置", self.final_text(calls))
         self.assertFalse(any("/threads" in c[1] for c in calls))
         self.assertFalse(any(s["path"] == "/admin/set-post" for s in self.review_seen))
 
@@ -1736,13 +1736,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         old = [c for c in calls if c[1].startswith("/channels/777/")]
         self.assertEqual([c[:2] for c in old], [("PATCH", "/channels/777/messages/777"), ("POST", "/channels/777/messages")])
         self.assertIn("0\\.9", old[0][2]["content"])  # 旧帖首楼还是旧版本的介绍
-        self.assertIn(f"版本 1\\.0\\.0 被标记为成人内容，指路：{new_url}", old[0][2]["content"])
-        self.assertEqual(old[1][2]["content"], f"版本 1\\.0\\.0 被标记为成人内容，指路：{new_url}")
+        self.assertIn(f"版本 1\\.0\\.0 被标记为成人内容，帖子地址：{new_url}", old[0][2]["content"])
+        self.assertEqual(old[1][2]["content"], f"版本 1\\.0\\.0 被标记为成人内容，帖子地址：{new_url}")
         thread = next(c for c in calls if c[1] == f"/channels/{MATURE}/threads")
-        self.assertIn(f"版本 0\\.9 没有敏感内容标记，指路：{old_url}", thread[2]["message"]["content"])
-        self.assertNotIn("指路没发出去", self.final_text(calls))
+        self.assertIn(f"版本 0\\.9 没有敏感内容标记，帖子地址：{old_url}", thread[2]["message"]["content"])
+        self.assertNotIn("未能在旧帖中发送新帖地址", self.final_text(calls))
         calls = await self.fire(self.publish_it(), fail={("POST", "/channels/777/messages"): 403})
-        self.assertIn("指路没发出去", self.final_text(calls))
+        self.assertIn("未能在旧帖中发送新帖地址", self.final_text(calls))
         self.assertIn("/th7", self.final_text(calls))  # 指路失败不影响发帖
         # 旧帖就在年龄限制频道里：接着发
         self.thread_parents = {"777": MATURE}
@@ -1750,7 +1750,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(c[:2] == ("POST", "/channels/777/messages") for c in calls))
         first = next(c for c in calls if c[:2] == ("PATCH", "/channels/777/messages/777"))
         self.assertIn("内容提示", first[2]["content"])
-        self.assertNotIn("指路", first[2]["content"])  # 续的就是这个帖子，不指向自己
+        self.assertNotIn("帖子地址", first[2]["content"])  # 续的就是这个帖子，不指向自己
         self.assertFalse(any("/threads" in c[1] for c in calls))
 
     async def test_shots_ok_keeps_content_notice_on_first_post(self):
@@ -1770,7 +1770,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             fingerprint=FP_OLD, version="0.9", post=f"https://discord.com/channels/{GUILD}/666")]})
         self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
         first = next(c for c in await self.fire(self.shots_ok_it()) if c[:2] == ("PATCH", "/channels/777/messages/777"))
-        self.assertIn(f"版本 0\\.9 没有敏感内容标记，指路：https://discord.com/channels/{GUILD}/666",
+        self.assertIn(f"版本 0\\.9 没有敏感内容标记，帖子地址：https://discord.com/channels/{GUILD}/666",
                       json.loads(first[3]["payload_json"])["content"])
 
     async def test_lookup_shows_flags(self):
@@ -1804,8 +1804,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(s["path"] == "/admin/delete-app" for s in self.review_seen))  # 只是问，不删
 
     async def test_delete_confirm_revokes_and_replaces_first_posts(self):
-        self.review_routes["/admin/delete-app"] = (404, {"error": "没有这个作者登记过的这个 App"})
-        self.assertIn("只有作者本人能删除", self.final_text(await self.fire(self.delete_button_it(user="6"))))
+        self.review_routes["/admin/delete-app"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.assertIn("仅作者本人可删除", self.final_text(await self.fire(self.delete_button_it(user="6"))))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "6"})
         self.review_routes["/admin/delete-app"] = (200, {
             "appId": "app.diary", "name": "日记", "count": 2, "cleanupFailed": False,
@@ -1818,11 +1818,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c[2] for c in calls if c[1] == "/channels/666"], [{"archived": False}, {"archived": True}])
         text = self.final_text(calls)
         self.assertIn("已删除 **日记**", text)
-        self.assertNotIn("没改成", text)
+        self.assertNotIn("更新失败", text)
         # 改不成的帖子在回复里说，按钮还能再点
         calls = await self.fire(self.delete_button_it(), fail={("PATCH", "/channels/777/messages/777"): 500})
-        self.assertIn("有 1 个论坛帖子的首楼没改成", self.final_text(calls))
-        self.assertIn("不对", self.final_text(await self.fire(self.delete_button_it(app_id="Bad App"))))
+        self.assertIn("有 1 个论坛帖子的首楼更新失败", self.final_text(calls))
+        self.assertIn("有误", self.final_text(await self.fire(self.delete_button_it(app_id="Bad App"))))
 
     async def test_desc_command_opens_modal_and_submits_for_review(self):
         modal = (await self.fire(self.thread_it(2, {"name": "应用简介", "type": 1})))[0][2]
@@ -1867,7 +1867,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("**日记** 的简介更新 已通过审核", dm[2]["content"])
         self.assertIn("论坛帖子也已更新", dm[2]["content"])
-        self.assertIn("已经有人处理", self.final_text(await self.fire(it)))
+        self.assertIn("已被处理", self.final_text(await self.fire(it)))
 
     async def test_refresh_skips_thread_whose_newest_version_is_revoked(self):
         self.subs["rm3"] = self.sub("description", notes="新简介")
@@ -1890,10 +1890,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已提交审核", self.final_text(await self.fire(it)))
         self.assertEqual(self.review_seen[-1]["json"]["appId"], "app.diary")
         self.review_routes["/admin/lookup"] = (200, {"results": []})
-        self.assertIn("填上 App 标识", self.final_text(await self.fire(it)))
+        self.assertIn("请填写 App 标识", self.final_text(await self.fire(it)))
         self.review_routes["/admin/lookup"] = (200, {"results": [
             self.lookup_row(author="6", post=f"https://discord.com/channels/{GUILD}/777")]})
-        self.assertEqual(self.final_text(await self.fire(it)), "只有这个 App 的作者本人能用。")
+        self.assertEqual(self.final_text(await self.fire(it)), "仅此 App 的作者本人可使用。")
 
 
     async def test_new_version_supersedes_pending_submission(self):
@@ -1908,15 +1908,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/{old_id}"))
         self.assertEqual(edit[2]["components"], [])
         self.assertTrue(edit[2]["content"].startswith("**送审** 作者 <@5>"))
-        self.assertIn(f"**已失效** · 作者送了新版本：https://discord.com/channels/{GUILD}/{REVIEW_CH}/{new_id}", edit[2]["content"])
-        self.assertIn("之前还没审完的 1 个版本已作废", self.final_text(calls))
+        self.assertIn(f"**已失效** · 作者已送审新版本：https://discord.com/channels/{GUILD}/{REVIEW_CH}/{new_id}", edit[2]["content"])
+        self.assertIn("之前尚未审核完成的 1 个版本已作废", self.final_text(calls))
         decisions = {k: v["decision"] for k, v in self.subs.items()}
         self.assertEqual((decisions[old_id], decisions["x1"], decisions["x2"], decisions[new_id]),
                          ("superseded", None, None, None))
         # 旧的那条上残留的按钮点了只会说已处理
         it = self.button_it("approve")
         it["message"] = {**self.review_msg(), "id": old_id}
-        self.assertIn("已经有人处理", self.final_text(await self.fire(it)))
+        self.assertIn("已被处理", self.final_text(await self.fire(it)))
 
     async def test_same_submission_is_handled_by_one_reviewer_at_a_time(self):
         async def slow(req):
@@ -1932,7 +1932,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             await self.fire(self.submit_it())  # 正在通过的那条不会被新版本顶掉
             return second
         first, second = await asyncio.gather(self.fire(self.button_it("approve")), later())
-        self.assertIn("已经有人处理", self.immediate_text([c for c in second if (c[2] or {}).get("type") == 4]))
+        self.assertIn("已被处理", self.immediate_text([c for c in second if (c[2] or {}).get("type") == 4]))
         self.assertEqual(self.subs["rm1"]["decision"], "approved")
 
     async def test_unrecorded_submission_is_withdrawn(self):
@@ -1943,7 +1943,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             return (500, {"error": "存储出错"}) if path.endswith("/add") else await real(method, path, **kw)
         with mock.patch.object(self.relay, "call_review", side_effect=call):
             calls = await self.fire(self.submit_it())
-        self.assertIn("没有提交成功", self.final_text(calls))
+        self.assertIn("本次提交失败", self.final_text(calls))
         self.assertTrue(any(c[0] == "DELETE" and c[1].startswith(f"/channels/{REVIEW_CH}/messages/") for c in calls))
 
 

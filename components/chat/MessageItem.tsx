@@ -675,7 +675,7 @@ const LifeRecordCard: React.FC<{
                 ) : reviewStatus === 'rejected' ? (
                     <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold px-1">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" strokeWidth={2.5} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
-                        已否决（记录已撤销，TA 下次会知道弄错了）
+                        已否决（记录已撤销，TA 下次会得知记录有误）
                     </div>
                 ) : canResolve ? (
                     <div className="mt-2.5 flex gap-2">
@@ -738,7 +738,7 @@ const TransferCard: React.FC<{
                 </div>
                 <div className="min-w-0">
                     <div className={`sully-chat-transfer-status text-xs font-semibold ${accepted ? 'text-emerald-700' : 'text-slate-600'}`}>
-                        {actor}{accepted ? '已收款' : '退回了转账'}
+                        {actor}{accepted ? '已收款' : '已退回转账'}
                     </div>
                     {amount !== undefined && (
                         <div className="sully-chat-transfer-amount text-[10px] text-slate-400">¥ {amount}</div>
@@ -2173,7 +2173,7 @@ const MessageItem = React.memo(({
                         onPointerDown={e => { if (!selectionMode) e.stopPropagation(); }}
                         onContextMenu={e => { if (!selectionMode) e.stopPropagation(); }}
                         style={{WebkitTouchCallout:'default'}}>
-                        {noteUrl ? '点击查看原帖 · 长按此处复制链接' : '这张卡片缺少有效链接，可按标题搜索原帖'}
+                        {noteUrl ? '点击查看原帖 · 长按此处复制链接' : '此卡片缺少有效链接，可按标题搜索原帖'}
                     </div>
                 </div>
             </a>
@@ -2250,7 +2250,7 @@ const MessageItem = React.memo(({
                     ) : excerpt ? (
                         <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed mt-1.5">{excerpt}</p>
                     ) : (
-                        <p className="text-[11px] text-slate-300 mt-1.5">未能提取到正文预览，点开看原网页</p>
+                        <p className="text-[11px] text-slate-300 mt-1.5">未能提取正文预览，点击查看原网页</p>
                     )}
                 </div>
             </div>
@@ -2263,9 +2263,9 @@ const MessageItem = React.memo(({
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张漂亮的"刷卡"占位
         // 真实可交互内容只在小程序界面里展示, 主聊天里点小程序按钮回到那个界面看。
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromMcdMiniApp) {
-            const label = kind === 'proposal' ? '推荐了几样'
-                : kind === 'cart' ? '想下单的购物车'
-                : kind === 'candidate' ? '问问意见'
+            const label = kind === 'proposal' ? '推荐商品'
+                : kind === 'cart' ? '待下单购物车'
+                : kind === 'candidate' ? '征求意见'
                 : '麦当劳卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.mcdProposal?.items)
                 ? `${meta.mcdProposal.items.length} 件: ${meta.mcdProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.mcdProposal.items.length > 3 ? '…' : ''}`
@@ -2287,7 +2287,7 @@ const MessageItem = React.memo(({
                         {summary || '在麦当劳小程序里查看完整内容'}
                     </div>
                     <div className="px-3 pb-2 text-[9px] text-yellow-700/60 italic">
-                        💳 已记录在麦记录里
+                        💳 已保存到麦记录
                     </div>
                 </div>
             );
@@ -2314,9 +2314,9 @@ const MessageItem = React.memo(({
         const kind = meta.luckinCardKind;
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张"刷卡"占位
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromLuckinMiniApp) {
-            const label = kind === 'proposal' ? '推荐了几样'
-                : kind === 'cart' ? '想下单的购物车'
-                : kind === 'candidate' ? '问问意见'
+            const label = kind === 'proposal' ? '推荐商品'
+                : kind === 'cart' ? '待下单购物车'
+                : kind === 'candidate' ? '征求意见'
                 : '瑞幸卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.luckinProposal?.items)
                 ? `${meta.luckinProposal.items.length} 件: ${meta.luckinProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.luckinProposal.items.length > 3 ? '…' : ''}`
@@ -2338,7 +2338,7 @@ const MessageItem = React.memo(({
                         {summary || '在瑞幸小程序里查看完整内容'}
                     </div>
                     <div className="px-3 pb-2 text-[9px] text-blue-700/60 italic">
-                        💳 已记录在瑞幸记录里
+                        💳 已保存到瑞幸记录
                     </div>
                 </div>
             );
@@ -2714,7 +2714,7 @@ const MessageItem = React.memo(({
                                 >{l?.text || ''}</p>
                             </div>
                         )) : (
-                            <p className="text-[11px] text-white/40 italic">（这段窥视没有内容）</p>
+                            <p className="text-[11px] text-white/40 italic">（暂无窥视内容）</p>
                         )}
                     </div>
                     {/* 页脚 */}

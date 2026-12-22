@@ -34,7 +34,7 @@ export { WaterlineChangedError };
 export async function calibrateWaterline(charId: string, previous: number, messages: Message[]) {
     const { lockMemoryForTurnRevision } = await import('./pipeline');
     const release = lockMemoryForTurnRevision(charId);
-    if (!release) throw new WaterlineBusyError('这个角色正在整理记忆，请等整理结束再校准。');
+    if (!release) throw new WaterlineBusyError('该角色正在整理记忆，请在整理结束后校准。');
     try {
         await commitWaterlineCalibration(charId, { previous, messages });
     } finally {

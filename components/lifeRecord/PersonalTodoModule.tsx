@@ -298,7 +298,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     <TodoList key={day} tasks={dayTasks} render={row} />
                 ) : (
                     <p className="py-3 text-center text-xs" style={{ color: FADE }}>
-                        当天暂无排期，点右上角「＋ 新建待办」添加吧
+                        当天暂无排期，点击右上角「＋ 新建待办」添加
                     </p>
                 )}
             </div>

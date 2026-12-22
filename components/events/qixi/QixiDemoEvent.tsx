@@ -1053,7 +1053,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     }, [finishToChat]);
 
     const visibleActions = useMemo(() => {
-        if (apiConfirmationOpen) return ['确认 API 配置并开始', '先不开始'];
+        if (apiConfirmationOpen) return ['确认 API 配置并开始', '暂不开始'];
         if (game.stage === 'cover') {
             if (sessionMode === 'replay') return ['重看上一次梦境'];
             return savedAtOpen.current ? ['进入梦境', '继续上次探索'] : ['进入梦境'];
@@ -1384,13 +1384,13 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             <section>
                 <div className="q7-api-confirm__orbit" aria-hidden="true"><i /><i /><b>✦</b></div>
                 <small>BEFORE GENERATION · 生成前确认</small>
-                <h2 id="q7-api-confirm-title">检查一下 API 配置</h2>
+                <h2 id="q7-api-confirm-title">检查 API 配置</h2>
                 <div className="q7-api-confirm__count"><strong>{QIXI_MODEL_API_CALL_COUNT}</strong><span>次模型 API</span></div>
                 <p>本次旅程共会调用 {QIXI_MODEL_API_CALL_COUNT} 次模型 API，请确认当前 API 配置与额度合适。</p>
-                <p className="q7-api-confirm__note">确认后才会开始整理记忆；取消不会发起任何一次生成调用。</p>
+                <p className="q7-api-confirm__note">确认后开始整理记忆；取消则不会发起生成调用。</p>
                 <div className="q7-api-confirm__actions">
-                    <button type="button" data-qixi-action="confirm-api-and-start" onClick={confirmApiAndStart}>配置没问题，开始</button>
-                    <button type="button" data-qixi-action="cancel-api-confirmation" className="is-quiet" onClick={() => setApiConfirmationOpen(false)}>先不开始</button>
+                    <button type="button" data-qixi-action="confirm-api-and-start" onClick={confirmApiAndStart}>确认并开始</button>
+                    <button type="button" data-qixi-action="cancel-api-confirmation" className="is-quiet" onClick={() => setApiConfirmationOpen(false)}>暂不开始</button>
                 </div>
             </section>
         </div>
@@ -1404,11 +1404,11 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
                 <div className="q7-generation-error__veil" />
                 <section>
                     <small>{generationError.part.toUpperCase()} · GENERATION STOPPED</small>
-                    <h2>这一段没有生成成功</h2>
+                    <h2>此段生成失败</h2>
                     <p>{generationError.message}</p>
-                    <p>系统没有自动重试，也没有用固定文案冒充生成结果。</p>
-                    <button type="button" data-qixi-action={`retry-${generationError.part}`} onClick={() => void retryGeneration()}>重新生成这一部分</button>
-                    <button type="button" className="is-quiet" onClick={onClose}>先退出活动</button>
+                    <p>系统未自动重试，也未使用预设文案代替。</p>
+                    <button type="button" data-qixi-action={`retry-${generationError.part}`} onClick={() => void retryGeneration()}>重新生成此部分</button>
+                    <button type="button" className="is-quiet" onClick={onClose}>退出活动</button>
                 </section>
             </div>}
             {game.stage === 'cover' && renderCover()}

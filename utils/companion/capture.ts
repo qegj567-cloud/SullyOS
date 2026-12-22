@@ -79,7 +79,7 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
       settled = true; cleanup();
       const blob = new Blob(parts, { type: mime.split(';')[0] });
       parts.length = 0;
-      if (!blob.size) { reject(new CompanionRecordingError('empty', '浏览器录制结果为 0 字节，本段未发送；可重试视频理解或换摄像头后重开')); return; }
+      if (!blob.size) { reject(new CompanionRecordingError('empty', '浏览器录制结果为 0 字节，本段未发送；可重试视频理解，或更换摄像头后重新开启')); return; }
       resolve({ blob, from, to: to ?? Date.now() });
     };
     try {

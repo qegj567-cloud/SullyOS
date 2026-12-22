@@ -146,7 +146,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         } catch (err: any) {
             // 即使识图未配置或报错，也把照片留在输入框方便点「直接记下」不白拍
             if (attachment) setPhoto(attachment);
-            addToast(err?.message || 'AI 识图未完成，已为你保留照片，可直接点「直接记下」', 'error');
+            addToast(err?.message || 'AI 识图未完成，照片已保留，可点击「直接记下」保存', 'error');
         } finally {
             setAiBusy(false);
         }
@@ -170,7 +170,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
     const handleDirectSave = async () => {
         if (!mealText.trim() && !photo) {
-            addToast('写一句吃了什么，或点上方「拍餐食直记 / 扫条码」吧', 'error');
+            addToast('请填写餐食内容，或使用上方「拍餐食」「扫条码」', 'error');
             return;
         }
         setIsSaving(true);
@@ -186,7 +186,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 photo,
             );
             resetForm();
-            addToast('已记下这一餐', 'success');
+            addToast('已记录此餐', 'success');
         } catch (err: any) {
             addToast(err?.message || '餐食保存失败，可重试', 'error');
         } finally {
@@ -196,7 +196,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
     const handleAiSave = async () => {
         if (!mealText.trim() && !photo) {
-            addToast('请先写一句餐食或附图，也可直接点「拍餐食 AI 直记」', 'error');
+            addToast('请先填写餐食内容或附图，也可使用「拍餐食」', 'error');
             return;
         }
         setAiBusy(true);
@@ -218,7 +218,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             resetForm();
             addToast('AI 已估算并记入饮食手札', 'success');
         } catch (err: any) {
-            addToast(err?.message || 'AI 估算未完成，可直接点「直接记下」保存文字', 'error');
+            addToast(err?.message || 'AI 估算未完成，可点击「直接记下」保存文字', 'error');
         } finally {
             setAiBusy(false);
         }
@@ -238,7 +238,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         const name = (rec.payload?.text || '').trim();
         if (!name) return;
         if (presets.some(p => p.name === name)) {
-            addToast('已在「常吃清单」里啦', 'info');
+            addToast('已在「常吃清单」中', 'info');
             return;
         }
         const next: MealPreset[] = [
@@ -281,7 +281,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             onClick={() => setShowMetricConfig(v => !v)}
                             className="px-2.5 py-1 rounded-xl text-[10.5px] font-bold lf-btn-brass"
                         >
-                            {visibleMetrics.length === 0 ? '纯手账模式 ▾' : `只看 ${visibleMetrics.length} 项指标 ▾`}
+                            {visibleMetrics.length === 0 ? '纯手账模式 ▾' : `仅看 ${visibleMetrics.length} 项指标 ▾`}
                         </button>
                     }
                 />
@@ -289,7 +289,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                     {visibleMetrics.length === 0 ? (
                         <span className="text-[11px] italic" style={{ color: 'var(--lf-muted)' }}>
-                            已开启「零数字纯手账模式」——只记三餐风味，不显示任何热量与克重。
+                            已开启「零数字纯手账模式」——仅记录三餐风味，不显示任何热量与克重。
                         </span>
                     ) : (
                         totals.map(t => (
@@ -311,7 +311,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 {showMetricConfig && (
                     <div className="mt-3 pt-2.5 space-y-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
                         <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
-                            只勾选你在意的指标；未勾选的在卡片、扫码结果与角色潜意识里一律隐藏：
+                            请勾选需要关注的指标；未勾选的指标在卡片、扫码结果与角色潜意识中均会隐藏：
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                             <button
@@ -433,7 +433,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             value={mealText}
                             onChange={e => setMealText(e.target.value)}
                             aria-label="餐食内容"
-                            placeholder="或者随手写一句（如：全麦贝果 + 水煮蛋 + 冰美式）"
+                            placeholder="或直接填写（如：全麦贝果 + 水煮蛋 + 冰美式）"
                             className="lf-ruled-input flex-1 min-w-0"
                         />
                         <button
@@ -466,7 +466,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                 className="text-[10px] underline underline-offset-2"
                                 style={{ color: 'var(--lf-muted)' }}
                             >
-                                {showManualInputs ? '收起手填数值 ▴' : '想自己手填营养数值？展开 ▾'}
+                                {showManualInputs ? '收起营养数值 ▴' : '手动填写营养数值 ▾'}
                             </button>
                             {showManualInputs && (
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">

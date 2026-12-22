@@ -458,7 +458,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     const generateValentineMessage = async (cId: string) => {
 
         const c = characters.find(ch => ch.id === cId);
-        if (!c) { setErrorMsg('找不到角色'); setPhase('error'); return; }
+        if (!c) { setErrorMsg('未找到角色'); setPhase('error'); return; }
 
         if (!apiConfig.baseUrl || !apiConfig.apiKey) {
             setErrorMsg('API 未配置');
@@ -1198,7 +1198,7 @@ const SpecialEventCardImpl: React.FC<EventCardProps> = ({
                     </p>
 
                     {characters.length === 0 ? (
-                        <div className="text-center text-xs text-white/70 py-3">还没有角色</div>
+                        <div className="text-center text-xs text-white/70 py-3">暂无角色</div>
                     ) : (
                         <div className="max-h-64 overflow-y-auto -mx-1 px-1">
                             <div className="grid grid-cols-3 gap-3">
@@ -1426,7 +1426,7 @@ export const SpecialMomentsApp: React.FC = () => {
             openApp(AppID.Chat);
         } catch (error) {
             console.error('[Qixi] return to chat failed:', error);
-            addToast('七夕消息保存失败，请再试一次', 'error');
+            addToast('七夕消息保存失败，请重试', 'error');
             throw error;
         }
     };

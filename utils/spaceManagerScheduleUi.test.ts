@@ -76,10 +76,10 @@ it('跨日沿用的日程封面按角色收起，全选不选中整组，查看�
         const scroll = host.querySelector<HTMLElement>('.sp-scroll')!;
         scroll.scrollTo = scroll.parentElement!.scrollTo = vi.fn();
         await act(async () => group!.click());
-        expect(host.querySelector('[role="dialog"]')?.textContent).toContain('这 2 天共用一份图片文件');
+        expect(host.querySelector('[role="dialog"]')?.textContent).toContain('2 天的日程共用一份图片文件');
         await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
         expect(host.querySelector('[role="dialog"]')).toBeTruthy();
-        await act(async () => button(/查看这张图的\s*4\s*个使用位置/).click());
+        await act(async () => button(/查看此图片的\s*4\s*个使用位置/).click());
         expect(tiles()).toHaveLength(4);
         expect(host.querySelectorAll('.sp-check[aria-pressed="true"]')).toHaveLength(0);
         const day = (date: string) => tiles().find(t => t.textContent?.includes(date))

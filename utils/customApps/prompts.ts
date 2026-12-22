@@ -95,7 +95,7 @@ export interface CustomAppPromptsSnapshot {
 }
 
 /** 自动触发的次数用完时提示里的说法。 */
-const AUTO_LIMIT_TEXT: Record<CustomAppModelKind, string> = { chat: '自动调模型', vision: '自动识图', speech: '自动合成语音' };
+const AUTO_LIMIT_TEXT: Record<CustomAppModelKind, string> = { chat: '自动调用模型', vision: '自动识图', speech: '自动合成语音' };
 
 /** 请求结束后指示再亮这么久，一闪而过的调用也看得见。 */
 const MODEL_INDICATOR_LINGER_MS = 3_000;
@@ -306,7 +306,7 @@ export function createCustomAppPromptUi(
     confirmNetworkHost: (host) => ask({ kind: 'network-host', host }),
     confirmNetworkRequest: (request) => ask({ kind: 'network-request', ...request }),
     confirmOverLimit: (limit, modelKind) => ask({ kind: 'over-limit', limit, modelKind }),
-    notifyAutoLimit: (modelKind) => notify(`「${app.name}」今天${AUTO_LIMIT_TEXT[modelKind]}的次数用完了`),
+    notifyAutoLimit: (modelKind) => notify(`「${app.name}」今天${AUTO_LIMIT_TEXT[modelKind]}的次数已用完`),
     setModelBusy: (next) => { if (!disposed) setBusy(next); },
     dispose() {
       disposed = true;

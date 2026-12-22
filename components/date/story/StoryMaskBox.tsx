@@ -49,7 +49,7 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
                 <section>
                     <div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Who are you</div>
                     <h2 className='mt-1 text-2xl font-serif font-semibold'>这一条故事里，你是谁？</h2>
-                    <p className='mt-2 text-[11px] leading-5 text-slate-500'>箱中身份只改变本剧情里由你执笔的人物，不会修改你的档案或神经链接。</p>
+                    <p className='mt-2 text-[11px] leading-5 text-slate-500'>箱中身份仅改变本剧情中由你执笔的人物，不会修改你的档案或神经链接。</p>
                     {locked && <div className='mt-4 py-3 border-y border-amber-200 text-[11px] text-amber-700'>剧情已经开始，当前身份不可更换。</div>}
                 </section>
 
@@ -70,7 +70,7 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
 
                 <section className='mt-8 pt-6 border-t border-slate-200'>
                     <div className='flex items-center justify-between'><div><h3 className='text-xs font-bold text-slate-500'>原创人物</h3><p className='mt-1 text-[10px] text-slate-400'>可跨剧情重复使用。</p></div><span className='text-[9px] text-slate-400'>{masks.length} 张</span></div>
-                    {masks.length === 0 ? <button onClick={() => setDraft(createStoryTheaterMaskDraft())} className='mt-4 w-full py-8 border-y border-dashed border-slate-300 text-xs text-slate-400'>还没有原创身份，点这里新建</button> : <div className='mt-3 divide-y divide-slate-200'>{masks.map(mask => <button key={mask.id} onClick={() => { onSelect({ type: 'custom', id: mask.id }); setDraft({ ...mask }); }} className='w-full py-3 flex items-center gap-3 text-left'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-11 h-11 rounded-full object-cover' /> : <span className='w-11 h-11 rounded-full bg-violet-100 text-violet-500 grid place-items-center font-serif font-bold'>{mask.name.slice(0, 1)}</span>}<span className='min-w-0 flex-1'><strong className='block text-xs truncate'>{mask.name}</strong><span className='block mt-1 text-[9px] text-slate-400 truncate'>{mask.description || '尚未填写人物简介'}</span></span>{selected.type === 'custom' && selected.id === mask.id && <span className='text-[9px] font-bold text-violet-600'>当前使用</span>}</button>)}</div>}
+                    {masks.length === 0 ? <button onClick={() => setDraft(createStoryTheaterMaskDraft())} className='mt-4 w-full py-8 border-y border-dashed border-slate-300 text-xs text-slate-400'>暂无原创身份，点击新建</button> : <div className='mt-3 divide-y divide-slate-200'>{masks.map(mask => <button key={mask.id} onClick={() => { onSelect({ type: 'custom', id: mask.id }); setDraft({ ...mask }); }} className='w-full py-3 flex items-center gap-3 text-left'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-11 h-11 rounded-full object-cover' /> : <span className='w-11 h-11 rounded-full bg-violet-100 text-violet-500 grid place-items-center font-serif font-bold'>{mask.name.slice(0, 1)}</span>}<span className='min-w-0 flex-1'><strong className='block text-xs truncate'>{mask.name}</strong><span className='block mt-1 text-[9px] text-slate-400 truncate'>{mask.description || '尚未填写人物简介'}</span></span>{selected.type === 'custom' && selected.id === mask.id && <span className='text-[9px] font-bold text-violet-600'>当前使用</span>}</button>)}</div>}
                 </section>
 
                 {draft && <section className='mt-8 pt-6 border-t border-slate-200'>

@@ -37,9 +37,9 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
         ],
     },
     {
-        id: 'proactive', label: '角色主动找你', subs: [
+        id: 'proactive', label: '角色主动联系', subs: [
             { id: 'proactive.scheduled', label: '定时主动消息' },
-            { id: 'proactive.self', label: '角色自己约的下一条' },
+            { id: 'proactive.self', label: '角色自行安排的消息' },
             { id: 'proactive.away', label: '离开后消息' },
             { id: 'proactive.dateLeave', label: '见面离开提醒' },
         ],

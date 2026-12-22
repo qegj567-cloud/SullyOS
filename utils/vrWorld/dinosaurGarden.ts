@@ -74,11 +74,11 @@ export function editDino(s:FishingMarketState,actor:MarketActor,id:string,patch:
   return record({...s,dinosaurGarden:{...g,toys:{...g.toys,[id]:next}}},{...actorFields(actor),kind,toyId:id,toyName:next.name,speciesId:toy.speciesId,summary,words:patch.stage?next.stage.text:undefined},now);
 }
 export function gardenComment(s:FishingMarketState,actor:MarketActor,id:string|undefined,words:string,now=Date.now()):FishingMarketState {
-  const g=garden(s),toy=id?g.toys[id]:undefined;if(id&&!toy)throw new Error('这只恐龙的记录不存在');if(!trim(words,240))throw new Error('先写一句话');
+  const g=garden(s),toy=id?g.toys[id]:undefined;if(id&&!toy)throw new Error('该恐龙的记录不存在');if(!trim(words,240))throw new Error('先写一句话');
   return record(s,{...actorFields(actor),kind:'comment',toyId:id,toyName:toy?.name,speciesId:toy?.speciesId,summary:`${actor.name}给${toy?'「'+toy.name+'」':'箱庭'}留了一张便签。`,words:trim(words,240)},now);
 }
 export function setGardenMap(s:FishingMarketState,mapId:string) {
-  const g=garden(s);if(!g.maps.some(m=>m.id===mapId))throw new Error('这张地图还不存在');
+  const g=garden(s);if(!g.maps.some(m=>m.id===mapId))throw new Error('此地图不存在');
   return {...s,dinosaurGarden:{...g,activeMapId:mapId}};
 }
 export function setGardenVisits(s:FishingMarketState,enabled:boolean,actor:MarketActor,now=Date.now()) {

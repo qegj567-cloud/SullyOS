@@ -118,7 +118,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                         // 删整份印象档案走统一确认框；单个印象标签的删除仍是单击直达（见 docs/destructive-confirmations.md 第三节）。
                         const ok = await requestConfirm({
                             title: '删除印象档案？',
-                            message: '这份深度分析报告将被彻底删除，删除后可以重新生成。',
+                            message: '此深度分析报告将被彻底删除，删除后可以重新生成。',
                             confirmText: '删除',
                         });
                         if (ok) onDelete?.();

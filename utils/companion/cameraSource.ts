@@ -16,7 +16,7 @@ export function companionCameraError(error: unknown): string | CameraSourceHint 
   const { name = '', message = '' } = error && typeof error === 'object' ? error as { name?: string; message?: string } : {};
   if (name === 'NotAllowedError' || name === 'SecurityError') return '未获得摄像头权限，请在浏览器地址栏允许此站使用相机后重试。';
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return { message: '没有找到所选摄像头。请连接设备，再打开', setting: 'camera' };
+    return { message: '未找到所选摄像头。请连接设备，再打开', setting: 'camera' };
   }
   if (name === 'NotReadableError' || name === 'TrackStartError' || /device in use|could not start video source|failed to allocate videosource/i.test(message)) {
     return { message: '摄像头可能被占用或驱动尚未就绪。请打开', setting: 'camera', suggestVts: true };

@@ -114,7 +114,7 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
         trackEvent('AI 识别 Live2D 触摸部位', { 结果: '已识别' });
       } else {
         if (!effectiveGroups.length) setDraftGroups([]);
-        setReport(effectiveGroups.length ? '这次没识别出分组，已保留原来的分组。' : '这些名称看不出部位，可以在「待分组」里勾选后一起改。');
+        setReport(effectiveGroups.length ? '本次未识别出分组，已保留原有分组。' : '无法根据名称判断部位，可在「待分组」中勾选后批量修改。');
         trackEvent('AI 识别 Live2D 触摸部位', { 结果: '无匹配' });
       }
     } catch (error) {
@@ -172,7 +172,7 @@ export function Live2DTouchCalibrationPanel({ calibration: c }: { calibration: C
       </div>
       <Live2DCalibrationParts c={c} options={partOptions} probeLabel={probeLabel} />
       {c.mode === 'draw' && <>
-        <label className="live2d-calibration__field">要圈的部位<select aria-label="要圈的部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
+        <label className="live2d-calibration__field">圈选部位<select aria-label="圈选部位" value={c.drawPart} onChange={e => c.setDrawPart(e.target.value as AvatarTouchPart)}>{partOptions}</select></label>
         <p className="live2d-calibration__hint">在模型上拖出一个椭圆。手画区域优先，重叠时取较小的圈。</p>
         {c.regions.map((region, index) => <div className="live2d-calibration__region" key={region.id}>
           <span>{index + 1} · {avatarTouchPartLabel(region.part ?? partForTouchZone(region.zone))}</span>

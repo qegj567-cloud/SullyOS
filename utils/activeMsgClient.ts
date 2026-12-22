@@ -263,7 +263,7 @@ const createClient = (config: Pick<ActiveMsg2GlobalConfig, 'userId' | 'workerUrl
       http: true,
       gzip: async (bytes) => {
         const packed = await compressWithLazyFflate(bytes);
-        if (!packed) throw new Error('备用压缩没加载出来');
+        if (!packed) throw new Error('备用压缩组件加载失败');
         return packed;
       },
     },
@@ -401,7 +401,7 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
   try {
     config = await ensureWorkerReady();
   } catch (error: any) {
-    return { reachable: false, reason: error?.message || '还没填 Worker 地址。', failureKind: readAmsgFailKind(error) };
+    return { reachable: false, reason: error?.message || '尚未填写 Worker 地址。', failureKind: readAmsgFailKind(error) };
   }
 
   try {
@@ -418,7 +418,7 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
     if (status === 401 || status === 403) {
       return {
         reachable: false,
-        reason: `Worker 拒绝了这次请求（HTTP ${status}），多半是共享密钥两边对不上。`,
+        reason: `Worker 拒绝了本次请求（HTTP ${status}），通常是两边的共享密钥不一致。`,
         failureKind: '鉴权失败',
       };
     }
@@ -426,12 +426,12 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
     return {
       reachable: false,
       unsupported: true,
-      reason: 'Worker 上跑的代码还没有体检端点。点一下上面的「更新 Worker」，之后再来看。',
+      reason: 'Worker 运行的代码尚不支持体检。请点击上方的「更新 Worker」，更新后重新检查。',
       failureKind: '端点不存在',
     };
   } catch (error: any) {
     // fetchWithAuthRaw 抛出来的已经是人话了（见 amsgDiagnostics 的 describeAmsgFetchFailure）。
-    return { reachable: false, reason: error?.message || '连不上 Worker。', failureKind: readAmsgFailKind(error) };
+    return { reachable: false, reason: error?.message || '无法连接 Worker。', failureKind: readAmsgFailKind(error) };
   }
 };
 
@@ -447,7 +447,7 @@ export const fetchWorkerTickReport = async (): Promise<AmsgTickReportResult> => 
   try {
     config = await ensureWorkerReady();
   } catch (error: any) {
-    return { ok: false, reason: error?.message || '还没填 Worker 地址。' };
+    return { ok: false, reason: error?.message || '尚未填写 Worker 地址。' };
   }
 
   try {
@@ -458,17 +458,17 @@ export const fetchWorkerTickReport = async (): Promise<AmsgTickReportResult> => 
     if (report) return { ok: true, report };
 
     if (status === 401 || status === 403) {
-      return { ok: false, reason: `Worker 拒绝了读定时任务细账的请求（HTTP ${status}），多半是共享密钥两边对不上。` };
+      return { ok: false, reason: `Worker 拒绝了读取定时任务明细的请求（HTTP ${status}），通常是两边的共享密钥不一致。` };
     }
     // 端点在、但查的时候自己出了错（读库失败之类）：这跟「代码太旧」是两回事，原话带上。
     if (status >= 500) {
       const message = formatAmsgServerError(body, '');
-      return { ok: false, reason: `Worker 查定时任务细账时出错了（HTTP ${status}）${message ? `：${message}` : '。'}` };
+      return { ok: false, reason: `Worker 查询定时任务明细时出错（HTTP ${status}）${message ? `：${message}` : '。'}` };
     }
     // 404，或者 200 但形状对不上：这台 Worker 上还没有这个端点。
-    return { ok: false, reason: '没拿到每条任务的细账（Worker 上的代码可能还不是最新，点上面的「更新 Worker」）。' };
+    return { ok: false, reason: '未取得各条任务的明细（Worker 上的代码可能不是最新版本，请点击上方的「更新 Worker」）。' };
   } catch (error: any) {
-    return { ok: false, reason: error?.message || '连不上 Worker。' };
+    return { ok: false, reason: error?.message || '无法连接 Worker。' };
   }
 };
 
@@ -566,7 +566,7 @@ const ensureGlobalReady = async (): Promise<ActiveMsg2GlobalConfig> => {
 const ensureWorkerReady = async (options?: { allowWhenDisabled?: boolean }) => {
   const config = await ensureGlobalReady();
   if (!config.workerUrl.trim()) {
-    throw withFailKind(new Error('请先在系统设置里填写「主动消息 2.0」的 Worker 地址。'), '地址没填');
+    throw withFailKind(new Error('请先在系统设置中填写「主动消息 2.0」的 Worker 地址。'), '地址没填');
   }
   if (!options?.allowWhenDisabled && !isAmsg2GloballyEnabled(config)) {
     throw createAmsgGlobalDisabledError();
@@ -1666,8 +1666,8 @@ export const toFirePackChatMessages = (
       : 0;
     if (totalBytes - protectedImageBytes <= budgetBytes) {
       throw new Error(
-        `即时对话发不出去：这一轮要带的图片太大（约 ${mb(totalBytes)} MB，上限 ${mb(budgetBytes)} MB）。`
-        + '删掉图片、或者换一张小一点的再发。',
+        `即时对话无法发送：本轮携带的图片过大（约 ${mb(totalBytes)} MB，上限 ${mb(budgetBytes)} MB）。`
+        + '请删除图片，或更换较小的图片后重新发送。',
       );
     }
     throw contextTooLargeError(totalBytes, budgetBytes);
@@ -1676,8 +1676,8 @@ export const toFirePackChatMessages = (
 };
 
 const contextTooLargeError = (bytes: number, budgetBytes: number) => new Error(
-  `即时对话发不出去：这一轮上下文太大（约 ${formatMegabytes(bytes)} MB，即时对话单轮上限 ${formatMegabytes(budgetBytes)} MB）。`
-  + '精简一下上下文（比如角色设定、世界书或携带的历史条数），或先关掉即时对话走本地生成。',
+  `即时对话无法发送：本轮上下文过大（约 ${formatMegabytes(bytes)} MB，即时对话单轮上限 ${formatMegabytes(budgetBytes)} MB）。`
+  + '请精简上下文（例如角色设定、世界书或携带的历史条数），或先关闭即时对话，改用本地生成。',
 );
 
 /**
@@ -1771,8 +1771,8 @@ const formatAmsgErrorDetails = (details: unknown, topLevel?: Record<string, unkn
  */
 const STORED_DATA_UNDECRYPTABLE_CODE = 'STORED_DATA_UNDECRYPTABLE';
 const STORED_DATA_UNDECRYPTABLE_HINT =
-  '云端数据是用另一把 Master Key 加密的，Worker 现在这把解不开（多半是重新部署时换了密钥）。'
-  + '找得回原来的密钥就填回 Worker；找不回的话，去「后台管理 → 数据管理」点「清空云端数据」，再点「重新连接并验证」';
+  '云端数据使用另一个 Master Key 加密，Worker 当前的密钥无法解密（通常是重新部署时更换了密钥）。'
+  + '如能找回原密钥，请重新填写到 Worker；如无法找回，请在「后台管理 → 数据管理」点击「清空云端数据」，再点击「重新连接并验证」';
 
 const formatAmsgErrorCause = (cause: unknown): string => {
   if (typeof cause === 'string') return cause.trim();
@@ -1847,7 +1847,7 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
     : '';
   const upstreamWithRejected = [
     upstream,
-    upstreamRejectedList ? `被拒条目: ${upstreamRejectedList}` : '',
+    upstreamRejectedList ? `被拒绝的条目: ${upstreamRejectedList}` : '',
   ].filter(Boolean).join('；');
 
   // Worker 内部真正抛出来的那句（`D1_ERROR: no such table …` 之类）。上游只回一句写死的
@@ -1857,16 +1857,16 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   const dedupedUpstreamLog = upstreamLog && !upstreamWithRejected.includes(upstreamLog) ? upstreamLog : '';
   const detail = [outerHead, upstreamWithRejected, dedupedUpstreamLog].filter(Boolean).join('：');
   if (status === 401 || code === 'INVALID_CLIENT_TOKEN') {
-    return '即时对话没发出去：共享密钥和 Worker 上的对不上，去「主动消息 2.0」设置里核对一下。';
+    return '即时对话发送失败：共享密钥与 Worker 上的不一致，请在「主动消息 2.0」设置中核对。';
   }
   if (status === 405 || status === 404) {
-    return '即时对话没发出去：Worker 上还没有这个端点，去「设置 → 主动消息 2.0」点一下「更新 Worker」。';
+    return '即时对话发送失败：Worker 版本过旧，尚不支持此功能，请在「设置 → 主动消息 2.0」点击「更新 Worker」。';
   }
   if (status === 503) {
     if (code === 'INSTANT_CHAT_WORKER_OUTDATED' && outerMessage) {
-      return outerMessage.startsWith('即时对话') ? outerMessage : `即时对话没发出去：${outerMessage}`;
+      return outerMessage.startsWith('即时对话') ? outerMessage : `即时对话发送失败：${outerMessage}`;
     }
-    return `即时对话没发出去：Worker 的环境变量没配齐（设置页点「重新连接并验证」能看到缺什么）${detail ? `：${detail}` : '。'}`;
+    return `即时对话发送失败：Worker 的环境变量配置不完整（在设置页点击「重新连接并验证」可查看缺少的项目）${detail ? `：${detail}` : '。'}`;
   }
   // 任务正文超过存储的单行上限（amsg-server 2.6.0-next.21 起在建任务时就回 400，
   // 以前要一路走到落库才撞上 D1 的 `string or blob too big`）。上游把两个数放在
@@ -1883,32 +1883,32 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
     const sizes = Number.isFinite(bytes) && Number.isFinite(maxBytes)
       ? `（约 ${formatMegabytes(bytes)} MB，上限 ${formatMegabytes(maxBytes)} MB）`
       : '';
-    return `即时对话没发出去：这一轮的任务内容超过了云端单条任务的上限${sizes}。`
-      + '精简一下角色设定 / 世界书 / 携带的历史条数，或先关掉即时对话走本地生成。';
+    return `即时对话发送失败：本轮任务内容超过云端单条任务的上限${sizes}。`
+      + '请精简角色设定 / 世界书 / 携带的历史条数，或先关闭即时对话，改用本地生成。';
   }
   // 上游打回「时间必须在未来」：firstSendTime 是设备的钟加提前量算出来的，被打回
   // 说明提前量在路上被吃光了——要么整包状态上传得太慢，要么设备时钟本身偏慢。
   // 这两种用户能做的事是一样的：重试，或去检查自动对时。别让它掉进下面那句
   // 光秃秃的 HTTP 400。
   if (body?.error?.upstream?.error?.code === 'INVALID_TIMESTAMP') {
-    return '即时对话没发出去：没赶上服务端的时间校验——网络太慢，或设备时钟偏慢。'
-      + '重试一次通常就好；每次都这样的话，检查一下设备的「自动设置时间」开没开。';
+    return '即时对话发送失败：未通过服务端的时间校验，可能是网络过慢或设备时钟偏慢。'
+      + '通常重试即可恢复；如每次都出现，请检查设备是否已开启「自动设置时间」。';
   }
   // 走到这里说明连自愈那一轮（读回云端时间戳对齐再发一次）都没盖上去：要么云端状态
   // 读不回来，要么真的有另一台设备/另一个标签页在同时写同一个角色。
   // 补传过一轮，云端还说缺：多半是补传那几张又被清掉了（另一台设备点了清空云端数据之类）。
   if (code === 'CHAT_BLOBS_MISSING') {
-    return '即时对话没发出去：图片补传之后云端仍然说缺图，重发一次试试。';
+    return '即时对话发送失败：图片补传后云端仍提示缺少图片，请重新发送。';
   }
   if (code === 'STATE_VALUES_REQUIRED') {
-    return '即时对话没发出去：带上完整内容之后云端仍然说缺，重发一次试试。';
+    return '即时对话发送失败：携带完整内容后云端仍提示内容缺失，请重新发送。';
   }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
-    return '即时对话没发出去：云端那份状态比这台设备的新，对齐之后重发也没能盖上去。'
-      + '另一台设备或另一个标签页开着同一个角色的话，先关掉再发；只有这一台的话，'
-      + '检查一下设备的「自动设置时间」开没开。';
+    return '即时对话发送失败：云端状态比此设备的更新，对齐后重发仍无法覆盖。'
+      + '如另一台设备或另一个标签页正打开同一角色，请先将其关闭后重新发送；如仅使用此设备，'
+      + '请检查设备是否已开启「自动设置时间」。';
   }
-  return `即时对话没发出去（HTTP ${status}${code ? ` / ${code}` : ''}）${detail ? `：${detail}` : '。'}`;
+  return `即时对话发送失败（HTTP ${status}${code ? ` / ${code}` : ''}）${detail ? `：${detail}` : '。'}`;
 };
 
 /**
@@ -2103,7 +2103,7 @@ const uploadChatBlob = async (
     }
     if (status === 503) {
       if (busyRetries >= CHAT_BLOB_BUSY_BACKOFF_MS.length) {
-        throw new Error('即时对话没发出去：云端这会儿处理不过来（免费套餐的计算额度暂时用完了），过一会儿再发一次。');
+        throw new Error('即时对话发送失败：云端暂时无法处理（免费套餐的计算额度暂时用完），请稍后重新发送。');
       }
       await waitUnlessAborted(CHAT_BLOB_BUSY_BACKOFF_MS[busyRetries++], signal);
       continue;
@@ -2139,7 +2139,7 @@ const uploadMissingChatBlobs = async (
   const keys = Array.isArray(missing) ? missing.filter((key): key is string => typeof key === 'string') : [];
   const unknown = keys.filter((key) => !blobs.has(key));
   if (keys.length === 0 || unknown.length > 0) {
-    throw new Error('即时对话没发出去：云端要补传的图片跟这一轮带的对不上，重发一次试试。');
+    throw new Error('即时对话发送失败：云端要求补传的图片与本轮携带的图片不一致，请重新发送。');
   }
   for (const key of keys) {
     signal?.throwIfAborted();
@@ -2201,7 +2201,7 @@ export const clearNamespaceValuesOrThrow = async (
   // 之后没有任何一条路会把它补回来，而 worker 到点读不到它就整条任务硬失败。
   // 这个函数目前只服务「删角色」（每角色一个 namespace），加道护栏免得将来被顺手复用。
   if (namespace === AMSG_GLOBAL_NAMESPACE) {
-    throw new Error('全局云端状态不能按 namespace 清空（tool_config 清掉就没人补了）。');
+    throw new Error('全局云端状态不能按 namespace 清空（tool_config 清空后无法自动补传）。');
   }
   const response = await client.getClientState(namespace);
   if (!response?.success) {
@@ -2298,7 +2298,7 @@ const sweepSidechannelShells = async (client: ReiClient, charIds: string[]): Pro
  * 欠着的那段时间里，云端的 fire_pack 是 POST /instant-chat 带上去的那一份，比常规的包
  * 多一段 chat —— worker 到点全靠它拿这一轮的对话。常规重建的包没有 chat 段，覆盖上去
  * worker 只会硬失败（「fire_pack 里没有 chat 段」），重试梯子上每一跳都是同一个错，
- * 用户最后拿到一句「即时对话没能完成」，话还得自己重发一遍。
+ * 用户最后拿到一句「即时对话未完成」，话还得自己重发一遍。
  *
  * 所以凡是会写 fire_pack 的路径，写之前都得先问一次这里：批量同步（amsgStateSync 的
  * 挂起段）和排程（scheduleCharacterTask）共用这一把尺，别各写各的。
@@ -2426,7 +2426,7 @@ const requirePushReady = async (): Promise<ActiveMsg2GlobalConfig> => {
   let permission = Notification.permission;
   if (permission !== 'granted') permission = await Notification.requestPermission();
   if (permission !== 'granted') {
-    throw withFailKind(new Error('通知权限未授予，没法重建推送订阅。'), '权限被拒');
+    throw withFailKind(new Error('通知权限未授予，无法重建推送订阅。'), '权限被拒');
   }
 
   await KeepAlive.init();
@@ -2461,7 +2461,7 @@ const fetchWorkerVapidKey = async (client: ReiClient): Promise<string> => {
     throw normalizeActiveMsgApiError(error, '获取 Worker VAPID 公钥');
   }
   if (!vapidPublicKey) {
-    throw withFailKind(new Error('Worker 没返回 VAPID 公钥，请确认已配置 VAPID 并部署了最新 worker。'), 'worker没配VAPID');
+    throw withFailKind(new Error('Worker 未返回 VAPID 公钥，请确认已配置 VAPID 并部署了最新 Worker。'), 'worker没配VAPID');
   }
   return vapidPublicKey;
 };
@@ -2517,7 +2517,7 @@ const putPushSubscriptionOrThrow = async (
   subscription: Parameters<ReiClient['putPushSubscription']>[0],
 ): Promise<void> => {
   const response = await client.putPushSubscription(subscription);
-  if (!response?.success) throw new Error(formatAmsgServerError(response, 'Worker 没有收下推送订阅。'));
+  if (!response?.success) throw new Error(formatAmsgServerError(response, 'Worker 未接受推送订阅。'));
 };
 
 /** 重置的公共尾段：拿 worker 的 VAPID → 重新订阅 → 覆盖登记回 worker。 */
@@ -2924,7 +2924,7 @@ export const ActiveMsgClient = {
           transport: 'apns',
           localEndpoint,
           detail: permission === 'denied'
-            ? '系统没有允许这个 App 发送通知，请到 iPhone 的「设置 → 通知」里打开。'
+            ? '系统未允许此 App 发送通知，请在 iPhone 的「设置 → 通知」中开启。'
             : !workerConfigured ? '请先填写 Worker 地址。' : undefined,
         };
       } catch (error) {
@@ -2934,7 +2934,7 @@ export const ActiveMsgClient = {
           hasSubscription: false,
           vapidConfigured: workerConfigured,
           transport: 'apns',
-          detail: `系统推送暂时读不到状态：${(error as Error)?.message || error}`,
+          detail: `暂时无法读取系统推送状态：${(error as Error)?.message || error}`,
         };
       }
     }
@@ -3099,7 +3099,7 @@ export const ActiveMsgClient = {
       '发送测试通知',
     );
     if (status === 404 && body?.error?.code !== 'SUBSCRIPTION_NOT_FOUND') {
-      throw new Error('当前 Worker 版本还不支持一键测试推送，请先在上方点击「更新 Worker」或复制最新 Worker 代码部署。');
+      throw new Error('当前 Worker 版本尚不支持一键测试推送，请先在上方点击「更新 Worker」或复制最新 Worker 代码部署。');
     }
     if (!body?.success) {
       throw new Error(formatAmsgServerError(body, `测试通知发送失败 (HTTP ${status})`));
@@ -3465,7 +3465,7 @@ export const ActiveMsgClient = {
     // 换了 Master Key 时任务全是这种，按旧判断会叫用户去重新部署，越部署越乱。
     const readable = tasks.filter((t) => !t?.error);
     if (readable.length > 0 && readable.every((t) => t?.charId == null)) {
-      throw new Error('worker 版本过旧：任务列表没有 charId 投影，无法按角色对账，请去「设置 → 主动消息 2.0」点一下「更新 Worker」。');
+      throw new Error('Worker 版本过旧：任务列表缺少角色标识，无法按角色核对，请在「设置 → 主动消息 2.0」点击「更新 Worker」。');
     }
     return tasks
       .filter((t) => t?.charId === charId && typeof t?.uuid === 'string')
@@ -3642,7 +3642,7 @@ export const ActiveMsgClient = {
     }
     if (failed > 0) {
       const detail = lastError instanceof Error ? lastError.message : String(lastError);
-      throw new Error(`云端消息账本销账失败（${failed}/${ids.length} 条没销掉）：${detail}`);
+      throw new Error(`云端消息账本销账失败（${failed}/${ids.length} 条未销账）：${detail}`);
     }
   },
 
@@ -3723,7 +3723,7 @@ export const ActiveMsgClient = {
       .filter((t) => t.taskUuid !== replaceTaskUuid);
     // 离开后消息是用户开的系统任务，不跟角色抢名额；名额满时它也不能建不出来。
     if (!task.away && !task.dateLeave && pendingOthers.length >= maxActiveTasks) {
-      throw new Error(`该角色已经排好了 ${maxActiveTasks} 次主动消息，到上限了（上限在「主动频率」里调），请先取消或合并已有的。`);
+      throw new Error(`该角色已安排 ${maxActiveTasks} 次主动消息，已达上限（可在「主动频率」中调整），请先取消或合并已有的消息。`);
     }
 
     // 角色的时间参照系：任务行、fire_pack、worker 渲染全用这一个，解析 send_at 也一样。
@@ -4036,7 +4036,7 @@ export const ActiveMsgClient = {
     assertWriteCurrent();
 
     if (!await isLlmCredentialsReady()) {
-      throw new Error('这台 Worker 还不支持凭据存表，后台任务跑不了（去「设置 → 主动消息 2.0」点一下「更新 Worker」）。');
+      throw new Error('该 Worker 尚不支持保存凭据，后台任务无法运行（请在「设置 → 主动消息 2.0」点击「更新 Worker」）。');
     }
 
     const now = stampStateUpdatedAt();
@@ -4176,7 +4176,7 @@ export const ActiveMsgClient = {
     const { char, chatMessages, api, userProfile, groups, realtimeConfig } = params;
     await requireAnthropicWorker([api.baseUrl, params.emotionEval?.api?.baseUrl || '']);
     if (!api.baseUrl?.trim() || !api.apiKey?.trim() || !api.model?.trim()) {
-      throw new Error('即时对话没发出去：聊天 API 地址、密钥或模型没配齐。');
+      throw new Error('即时对话发送失败：聊天 API 地址、密钥或模型未配置完整。');
     }
     const globalConfig = await ensureWorkerReady();
     const client = await initializeClient(globalConfig);
@@ -4537,7 +4537,7 @@ export const ActiveMsgClient = {
       });
     }
     throw Object.assign(
-      new Error(formatAmsgErrorObject(outcome?.error) || formatAmsgServerError(response, '工具配置写入未确认，稍后重试。')),
+      new Error(formatAmsgErrorObject(outcome?.error) || formatAmsgServerError(response, '工具配置写入未确认，请稍后重试。')),
       { code: 'TOOL_CONFIG_SYNC_UNCONFIRMED' },
     );
   },
@@ -4702,7 +4702,7 @@ export const ActiveMsgClient = {
     const client = await initializeClient(config);
     const features = await this.getCapabilities().then((c) => c?.features ?? null).catch(() => null);
     if (!features?.includes('client-state-namespaces')) {
-      throw new Error('这台 Worker 还没有「列出云端命名空间」的能力，更新 Worker 之后清单会更全。');
+      throw new Error('该 Worker 尚不支持列出云端命名空间，更新 Worker 后清单会更完整。');
     }
     const response = await fetchWithAuth('client-state/namespaces', config, {
       method: 'GET',
@@ -4857,7 +4857,7 @@ export const ActiveMsgClient = {
       return {
         ok: false,
         supported: false,
-        message: '这台 Worker 还是旧版本，没有自更新能力。先按原来的办法更新一次，之后就能在这儿点了。',
+        message: '该 Worker 仍为旧版本，不支持自动更新。请先按原有方式更新一次，之后即可在此处更新。',
       };
     }
     if (status === 200 && body?.success === true) {
@@ -4874,14 +4874,14 @@ export const ActiveMsgClient = {
       return {
         ok: true,
         supported: true,
-        message: typeof data.message === 'string' ? data.message : '已经更新到最新版本。',
+        message: typeof data.message === 'string' ? data.message : '已更新到最新版本。',
         bundleHash: typeof data.bundleHash === 'string' ? data.bundleHash : undefined,
       };
     }
     return {
       ok: false,
       supported: true,
-      message: explainCfTokenRejection(formatAmsgServerError(body, `更新没成功（HTTP ${status}）。`)),
+      message: explainCfTokenRejection(formatAmsgServerError(body, `更新失败（HTTP ${status}）。`)),
       code: typeof body?.error?.code === 'string' ? body.error.code : undefined,
     };
   },
@@ -4959,7 +4959,7 @@ export const ActiveMsgClient = {
       return {
         ok: false,
         code: 'NOT_FOUND',
-        message: '这台 Worker 还是旧版本，没有暂停后台任务的能力。先点「更新 Worker」，之后就能在这儿点了。',
+        message: '该 Worker 仍为旧版本，不支持暂停后台任务。请先点击「更新 Worker」，之后即可在此处操作。',
       };
     }
     if (status === 200 && body?.success === true) {
@@ -4976,13 +4976,13 @@ export const ActiveMsgClient = {
       return {
         ok: true,
         message: enabled
-          ? '后台任务已恢复。晚到一小时以内的消息会从下一分钟起陆续补发，更早的已作废。'
-          : '后台任务已暂停，到点的消息不会发。恢复后只补发晚到一小时以内的。',
+          ? '后台任务已恢复。延迟一小时以内的消息将从下一分钟起陆续补发，更早的已作废。'
+          : '后台任务已暂停，到点的消息不会发送。恢复后仅补发延迟一小时以内的。',
       };
     }
     return {
       ok: false,
-      message: explainCfTokenRejection(formatAmsgServerError(body, `${enabled ? '恢复' : '暂停'}没成功（HTTP ${status}）。`)),
+      message: explainCfTokenRejection(formatAmsgServerError(body, `${enabled ? '恢复' : '暂停'}失败（HTTP ${status}）。`)),
       code: typeof body?.error?.code === 'string' ? body.error.code : undefined,
     };
   },

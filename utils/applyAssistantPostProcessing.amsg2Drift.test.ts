@@ -107,8 +107,8 @@ describe('打包之后配置被关掉', () => {
         const msgs = await DB.getMessagesByCharId(charId, true);
         const note = msgs.find(m => m.role === 'system');
         // 修复前: 标签被静默剥掉, 用户只看到角色说"我想写下来"然后什么都没发生
-        expect(note?.content).toContain('想写日记');
-        expect(note?.content).toContain('没写成');
+        expect(note?.content).toContain('尝试写日记');
+        expect(note?.content).toContain('未写入');
         expect(msgs.some(m => m.type === 'text' && m.content.includes('今天的事我想写下来'))).toBe(true);
     });
 

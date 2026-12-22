@@ -40,10 +40,10 @@ export function ChristmasPhotoPrint({ image, collected = false }: {image: string
         } catch (error) {
             console.warn('[圣诞合照] 导出失败', error);
             trackChristmasFeature('photo-export-failed');
-            setStatus('导出失败，请再试一次。');
+            setStatus('导出失败，请重试。');
         } finally { setBusy(false); }
     };
-    if (missing) return <p role="alert">暂时找不到合照原图，请恢复对应的媒体备份。</p>;
+    if (missing) return <p role="alert">未找到合照原图，请恢复对应的媒体备份。</p>;
     return <div className="kanata-photo-print">
         {print && <img src={print.url} alt="彼方圣诞特快合照" onError={() => setMissing(true)}/>}
         <button type="button" disabled={!print || busy} className="kanata-photo-download" onClick={exportPrint}>

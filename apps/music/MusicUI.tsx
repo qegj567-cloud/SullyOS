@@ -138,7 +138,7 @@ export const SearchBar: React.FC<{
       <input
         className="flex-1 bg-transparent outline-none text-sm placeholder:italic"
         style={{ color: C.text }}
-        placeholder="搜一首想听的歌..."
+        placeholder="搜索想听的歌曲..."
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') onSearch(); }}
@@ -329,7 +329,7 @@ const TogetherHeader: React.FC<{
       {onKick && main && (
         <button
           onClick={(e) => { e.stopPropagation(); onKick(main.id); }}
-          aria-label={`结束和 ${main.name} 的一起听`}
+          aria-label={`结束与 ${main.name} 一起听`}
           className="absolute top-1 right-1.5 p-0.5 rounded-full transition-colors"
           style={{ color: C.primary, background: 'rgba(255,255,255,0.5)' }}
           title="结束一起听"

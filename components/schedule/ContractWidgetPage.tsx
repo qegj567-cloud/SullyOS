@@ -15,7 +15,7 @@ function CardAppearance({config,onSave}: {config:Readonly<Record<string,string>>
     const {requestConfirm,confirmDialog} = useConfirmDialog();
     async function patch(value:Record<string,string>) {
         try { await onSave({...config,...value}); }
-        catch { addToast('小卡设置未能保存，请重试','error'); }
+        catch { addToast('小卡设置保存失败，请重试','error'); }
     }
     const picker = usePhotoPicker(image=>void patch({image}));
     const isClassic = config.style === 'classic';
@@ -61,7 +61,7 @@ export default function ContractWidgetPage({ events }: { events: Anniversary[] }
     const [saving, setSaving] = useState(false);
 
     return <section className="tc-widget-page"><h2 className="tc-section">桌面上的纪念日</h2>
-        {!cards.length && <p className="tc-empty">长按桌面进入整理模式，在组件库添加「纪念日」后，就能在这里选择要显示的日子。</p>}
+        {!cards.length && <p className="tc-empty">长按桌面进入整理模式，在组件库添加「纪念日」后，可在此选择要显示的日子。</p>}
         {cards.map((id,index) => {
             const config = theme.launcherWidgetInstances?.[id]?.config ?? {};
             const current = config.anniversaryId || '';
@@ -76,7 +76,7 @@ export default function ContractWidgetPage({ events }: { events: Anniversary[] }
                     await saveCard(id,next);
                     setOpened(null);
                     trackDiaryEvent('选择纪念日小卡内容',{ mode:value ? 'pinned' : 'auto' });
-                } catch { addToast('小卡设置未能保存，请再试一次','error'); }
+                } catch { addToast('小卡设置保存失败，请重试','error'); }
                 finally { setSaving(false); }
             }
             const boundEvent = current ? events.find(e => e.id === current) : undefined;

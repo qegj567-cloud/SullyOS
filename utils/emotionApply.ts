@@ -394,7 +394,7 @@ export async function applyEmotionEvalRaw(
                 try {await landHomeSecrets(charData.id, {}, requestId, rawText);} catch { /* Failure is announced below. */ }
             }
             console.warn('🎭 [Emotion] Could not parse eval output (all repairs + salvage failed):', (rawText || '').slice(0, 300));
-            announceEmotionFailed(charData, '评估模型的输出不是可解析的 JSON（模型掉格式，可换个评估模型试试）');
+            announceEmotionFailed(charData, '评估模型的输出格式有误，无法解析，可更换评估模型后重试');
             return null;
         }
         if (result.salvaged) {
@@ -459,7 +459,7 @@ export async function applyEmotionEvalRaw(
         return innerStateOut;
     } catch (e: any) {
         console.warn('🎭 [Emotion] applyEmotionEvalRaw failed:', e?.message);
-        announceEmotionFailed(charData, `评估结果落库失败：${e?.message || '未知错误'}`);
+        announceEmotionFailed(charData, `评估结果保存失败：${e?.message || '未知错误'}`);
         return null;
     }
 }

@@ -57,7 +57,7 @@ export async function vectorizeAndStore(
     // 1. 批量向量化
     const vectors = await getMemoryEmbeddings(nodes, embeddingConfig);
     if (vectors.length !== nodes.length || vectors.some(vector => !vector.length || !Array.from(vector).every(Number.isFinite))) {
-        throw new Error('Embedding 返回的向量不完整或无效，本次没有写入记忆');
+        throw new Error('Embedding 返回的向量不完整或无效，本次未写入记忆');
     }
 
     // 2. 加载已有向量用于去重（EventBox summary / 迁移等场景跳过）
@@ -142,7 +142,7 @@ export async function updateStoredMemoryNode(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<UpdateStoredMemoryNodeResult> {
     const existing = await MemoryNodeDB.getById(nodeId);
-    if (!existing) throw new Error('这条记忆已经不存在了');
+    if (!existing) throw new Error('该记忆已不存在');
 
     const updated: MemoryNode = { ...existing, ...updates, id: existing.id, charId: existing.charId };
     if (!updated.content.trim()) throw new Error('记忆内容不能为空');
@@ -181,7 +181,7 @@ export async function updateStoredMemoryNode(
                     patch: { ...updates, id: existing.id, charId: existing.charId, embedded: true },
                 }]);
                 saved = written[0];
-                if (!saved) throw new Error('这条记忆已经不存在了');
+                if (!saved) throw new Error('该记忆已不存在');
             },
         },
     );

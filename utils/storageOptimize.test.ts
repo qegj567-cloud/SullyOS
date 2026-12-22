@@ -131,7 +131,7 @@ describe('一键优化读取大记录', () => {
         const text = describeOptimizeResult(result);
         expect(text).toContain('1 条本地记录');
         expect(text).toContain('跳过合并');
-        expect(text).not.toMatch(/private-note|IndexedDB|已是最省/);
+        expect(text).not.toMatch(/private-note|IndexedDB|暂无可优化的内容/);
         const retry = await optimizeResourceStorage();
         expect(retry).toMatchObject({ unreadableRows: 0, converted: 1 });
     });
@@ -197,7 +197,7 @@ describe('一键优化的中断留痕', () => {
         await stuck;
         // 停在写回壁纸这一行时去读，等同于此刻页面没了。
         const report = consumeTaskTrace(TRACE)!;
-        expect(report.title).toBe('上次一键优化没有完成');
+        expect(report.title).toBe('上次一键优化未完成');
         expect(report.detail).toMatch(/^停在：系统外观\n进度：1 项 \/ \d+ 项$/m);
         resume();
         await optimizing.finally(() => spy.mockRestore());
@@ -1477,7 +1477,7 @@ describe('孤儿图片回收（一键优化的第一步）', () => {
         await DB.saveAsset('wallpaper', TINY_PNG);
         pretendPages('this-page', 'another-tab');
         const r = await optimizeResourceStorage();
-        expect(r.orphanGcSkipped).toMatch(/别的标签页/);
+        expect(r.orphanGcSkipped).toMatch(/其他标签页或窗口仍处于打开状态/);
         expect(orphanGcOutcomeLabel(r)).toBe('没执行');
         expect(r.converted).toBe(1);
         expect(await alive('img_orphan_old')).toBe(true);
@@ -1488,7 +1488,7 @@ describe('孤儿图片回收（一键优化的第一步）', () => {
         await DB.saveAsset('wallpaper', TINY_PNG);
         pretendPages();
         const r = await optimizeResourceStorage();
-        expect(r.orphanGcSkipped).toMatch(/没法确认/);
+        expect(r.orphanGcSkipped).toMatch(/无法确认/);
         expect(r.converted).toBe(1);
         expect(await alive('img_orphan_old')).toBe(true);
     });
@@ -1497,7 +1497,7 @@ describe('孤儿图片回收（一键优化的第一步）', () => {
         await put('img_orphan_old', TINY_JPEG);
         await put('img_orphan_old_2', TINY_GIF);
         const totals: number[] = [];
-        await optimizeResourceStorage(p => { if (p.label === '清理没人用的图片') totals.push(p.total); });
+        await optimizeResourceStorage(p => { if (p.label === '清理未使用的图片') totals.push(p.total); });
         expect(totals).toEqual([0, 2]);
     });
 
@@ -1513,7 +1513,7 @@ describe('孤儿图片回收（一键优化的第一步）', () => {
         });
         try {
             const r = await optimizeResourceStorage();
-            expect(r.orphanGcSkipped).toMatch(/一张都没删/);
+            expect(r.orphanGcSkipped).toMatch(/未删除任何图片/);
             expect(r.converted).toBe(1);
             expect(await alive('img_orphan_old')).toBe(true);
         } finally {

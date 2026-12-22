@@ -106,7 +106,7 @@ export const cloudGenHandler: FireKindHandler = {
     const finishReason = readFinishReason(ctx.llmResponse) ?? null;
 
     if (typeof ctx.storeAttachment !== 'function' || typeof ctx.emitResult !== 'function') {
-      throw new Error('CLOUD_GEN_UNSUPPORTED: 这台 Worker 没有附件或结果箱，请更新 Worker');
+      throw new Error('CLOUD_GEN_UNSUPPORTED: 此 Worker 没有附件或结果箱，请更新 Worker');
     }
     // 结果一律走附件：人格模拟一份就超过推送上限，只留一条路，不按大小分支。
     const attachment = await ctx.storeAttachment(
@@ -148,7 +148,7 @@ const errorCodeOf = (info: CloudGenSettleInfo): string => {
 };
 
 const errorMessageOf = (info: CloudGenSettleInfo): string => {
-  if (info.status === 'skipped') return '云端没找到这次的输入（已过期或已撤销）';
+  if (info.status === 'skipped') return '云端未找到本次输入（已过期或已撤销）';
   const error = info.error;
   if (error instanceof Error) return error.message;
   return typeof error === 'string' && error ? error : '云端生成失败';

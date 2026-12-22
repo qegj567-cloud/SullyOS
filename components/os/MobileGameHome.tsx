@@ -369,7 +369,7 @@ const MobileGameHome: React.FC = () => {
                                 })}
                             </div>
                             <p className="text-[8.5px] leading-relaxed mt-2 text-center" style={{ color: PAL.lilac, fontFamily: FONT_CN }}>
-                                暗色方案夜里超好看 ✦ 亮色会透出你的壁纸
+                                暗色方案适合夜间使用 ✦ 亮色方案会透出壁纸
                             </p>
                         </div>
                     </>

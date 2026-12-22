@@ -343,7 +343,7 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         const promptText = usableTemplate(templatePack) ?? usableTemplate(instant) ?? instantSystem ?? '';
         const parsed = promptText ? parseRescuePrompt(promptText) : null;
 
-        const name = src.toolPack?.charName || parsed?.name || src.labels[0] || '救回的角色';
+        const name = src.toolPack?.charName || parsed?.name || src.labels[0] || '恢复的角色';
         if (!parsed) withoutPrompt.push(name);
         if (parsed?.userName && !userName) userName = parsed.userName;
         if (parsed?.userBio && !userBio) userBio = parsed.userBio;
@@ -375,7 +375,7 @@ export const rescueExportToBackup = (file: AnyRecord, nowMs = Date.now()): { bac
         if (parsed?.worldbookText) {
             const book: Worldbook = {
                 id: `rescue-wb-${charId}`,
-                title: `${name} · 救回的世界书`,
+                title: `${name} · 恢复的世界书`,
                 content: parsed.worldbookText,
                 category: '救援恢复',
                 constant: true,

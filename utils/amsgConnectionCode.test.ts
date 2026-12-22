@@ -33,7 +33,7 @@ describe('portable AMSG connection', () => {
   });
   it('rejects expired credentials and misleading successful HTML/JSON responses', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 401 })).mockResolvedValueOnce(Response.json({ success: true })));
-    await expect(verifyAmsgConnection(connection)).rejects.toThrow('没有接受');
+    await expect(verifyAmsgConnection(connection)).rejects.toThrow('后台拒绝了此连接码');
     await expect(verifyAmsgConnection(connection)).rejects.toThrow('无法验证');
   });
 });

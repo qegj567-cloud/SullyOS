@@ -83,9 +83,9 @@ describe('群友头像', () => {
         await act(async () => root.unmount());
     });
 
-    it('有头像时可以换回首字头像', async () => {
+    it('有头像时可以恢复首字头像', async () => {
         await render([{ ...npc, avatar: 'blobref:b_npc' }]);
-        await act(async () => (host.querySelector('[aria-label="换回首字头像"]') as HTMLButtonElement).click());
+        await act(async () => (host.querySelector('[aria-label="恢复首字头像"]') as HTMLButtonElement).click());
         expect(applied().avatar).toBeUndefined();
         await act(async () => root.unmount());
     });

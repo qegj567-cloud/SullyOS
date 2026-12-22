@@ -747,7 +747,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         try {
             await resolveBlobRefsDeep(portable);
         } catch {
-            addToast('导出失败：图片读取不出来', 'error');
+            addToast('导出失败：无法读取图片', 'error');
             return;
         }
 
@@ -906,7 +906,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         let savedTheme=draft;
         try{
             const origin=existing?await readDecorationOrigin('bubble-'+editingTheme.id):{kind:'self' as const};
-            if(!canEditDecoration(origin)){addToast('作者禁止二改，这份作品已锁定编辑','error');return;}
+            if(!canEditDecoration(origin)){addToast('作者禁止二改，此作品已锁定编辑','error');return;}
             if(origin.kind==='imported')savedTheme={...draft,id:'custom-'+crypto.randomUUID()};
             await addCustomTheme(savedTheme);await writeDecorationOrigin('bubble-'+savedTheme.id,remixOrigin(origin));
             setEditingTheme(savedTheme);
@@ -1336,11 +1336,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             </div>
                         ))}
                         </div>
-                        {visibleSavedThemes.length === 0 && <div className="py-4 text-center text-[10px] text-slate-400">没有找到「{themeLibrarySearch.trim()}」</div>}
+                        {visibleSavedThemes.length === 0 && <div className="py-4 text-center text-[10px] text-slate-400">未找到「{themeLibrarySearch.trim()}」</div>}
                     </div>
                 ) : (
                     <div className="mt-3 rounded-2xl border border-dashed border-slate-200 px-3 py-2.5 text-[11px] text-slate-400">
-                        还没有作品。完成设计并保存后，会陈列在这里。
+                        暂无作品。完成设计并保存后，会显示在此处。
                     </div>
                 ))}
             </section>}
@@ -1571,7 +1571,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     if (!cssHasEmbeddedImages) cssExpandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd];
                                     updateTheme(prev => ({ ...prev, customCss: e.target.value }));
                                 }}
-                                placeholder="/* 在这里输入 CSS 代码 */"
+                                placeholder="/* 在此输入 CSS 代码 */"
                                 className="flex-1 min-h-[160px] w-full bg-slate-800 text-slate-300 font-mono text-xs p-4 rounded-xl resize-none shadow-inner focus:ring-2 focus:ring-indigo-500 outline-none leading-relaxed"
                                 spellCheck={false}
                             />
@@ -1582,7 +1582,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 onChange={(next) => updateTheme(prev => ({ ...prev, customCss: next }))}
                                 onClose={closeCssExpanded}
                                 title="气泡 CSS"
-                                placeholder="/* 在这里输入 CSS 代码 */"
+                                placeholder="/* 在此输入 CSS 代码 */"
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
                                 initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
@@ -1747,7 +1747,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             {/* Border Radius */}
                             <div className="space-y-3">
                                 <div>
-                                    <div className="flex justify-between mb-2"><label className="text-[10px] font-bold text-slate-400 uppercase">四角一起调</label><span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">{activeStyle.borderRadius}px</span></div>
+                                    <div className="flex justify-between mb-2"><label className="text-[10px] font-bold text-slate-400 uppercase">统一调整四角</label><span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">{activeStyle.borderRadius}px</span></div>
                                     <input type="range" min="0" max="36" value={activeStyle.borderRadius} onChange={(e) => updateAllCornerRadii(parseInt(e.target.value))} className="w-full h-1.5 bg-slate-200 rounded-full appearance-none cursor-pointer accent-primary" />
                                 </div>
                                 <details className="rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -1786,7 +1786,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                             return <button key={mode} type="button" onClick={() => updateStyle('tailMode', mode)} className={`rounded-xl border py-2 text-[10px] font-semibold transition ${selected ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 bg-white text-slate-500'}`}>{label}</button>;
                                         })}
                                     </div>
-                                    <p className="mt-1.5 text-[9px] leading-relaxed text-slate-400">适用于用 ::before / ::after 画出的 CSS 尾巴；“仅组末”就是 iMessage 那种连续消息只在最后一条保留尾巴。</p>
+                                    <p className="mt-1.5 text-[9px] leading-relaxed text-slate-400">适用于使用 ::before / ::after 绘制的 CSS 尾巴；“仅组末”与 iMessage 相同，连续消息仅在最后一条保留尾巴。</p>
                                 </div>
                             </div>
 
@@ -1826,7 +1826,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path d="M7 4a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0V4Z" /><path d="M5.5 9.643a.75.75 0 0 0-1.5 0V10c0 3.06 2.29 5.585 5.25 5.954V17.5h-1.5a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5h-1.5v-1.546A6.001 6.001 0 0 0 16 10v-.357a.75.75 0 0 0-1.5 0V10a4.5 4.5 0 0 1-9 0v-.357Z" /></svg>
                                     语音条样式
                                 </h3>
-                                <p className="mb-3 text-[9px] leading-relaxed text-slate-400">你和角色共用这套语音条样式。可在「自定义 CSS」里用 .sully-voice-bar 调整尺寸、圆角和布局。</p>
+                                <p className="mb-3 text-[9px] leading-relaxed text-slate-400">你和角色共用此语音条样式。可在「自定义 CSS」中使用 .sully-voice-bar 调整尺寸、圆角和布局。</p>
                                 <div className="sully-bubble-ai mb-4 rounded-2xl bg-slate-50 p-2">
                                     <button
                                         type="button"
@@ -2027,7 +2027,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             {pendingDeleteTheme && (
                 <div className="absolute inset-0 z-[999] bg-black/40 flex items-center justify-center px-6">
                     <div className="w-full max-w-sm bg-white text-slate-800 rounded-3xl p-5 shadow-2xl">
-                        <div className="text-base font-bold text-slate-700">删除这套气泡？</div>
+                        <div className="text-base font-bold text-slate-700">删除此气泡？</div>
                         <p className="mt-2 text-sm text-slate-500">「{pendingDeleteTheme.name}」将从气泡库中移除，正在使用它的角色会回落到默认气泡。此操作无法撤销，删除前可先导出备份。</p>
                         <div className="mt-5 flex gap-3">
                             <button onClick={() => setPendingDeleteTheme(null)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">取消</button>
@@ -2044,7 +2044,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <div className="text-base font-bold text-slate-700">可读性评分极低</div>
                         <p className="mt-2 text-sm text-slate-500">当前文字与背景的对比度过低，可能导致聊天内容难以辨认。仍要保存此样式吗？</p>
                         <div className="mt-5 flex gap-3">
-                            <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">再调整一下</button>
+                            <button onClick={() => setShowLowContrastConfirm(false)} className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold">继续调整</button>
                             <button onClick={() => { setShowLowContrastConfirm(false); saveTheme({ exitAfterSave: pendingSaveExit, contrastConfirmed: true }); }} className="flex-1 py-2.5 rounded-2xl bg-amber-500 text-white font-bold">仍然保存</button>
                         </div>
                     </div>
@@ -2059,13 +2059,13 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         onClick={e => e.stopPropagation()}
                     >
                         <div className="px-5 pt-5 pb-3 border-b border-slate-100 shrink-0">
-                            <div className="text-base font-bold text-slate-700">✅ 已存进气泡库 · 给谁穿上？</div>
+                            <div className="text-base font-bold text-slate-700">✅ 已保存到气泡库 · 选择应用角色</div>
                             <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
-                                勾选角色，「{editingTheme.name}」就会用在 ta 的聊天里；取消勾选则换回默认气泡。
-                                想全局生效就点「全选」。之后也能随时在 <b>聊天 → 顶栏会话面板 → 气泡样式</b> 里切换。
+                                勾选角色后，「{editingTheme.name}」将应用于其聊天；取消勾选则恢复默认气泡。
+                                如需全局生效，请点击「全选」。之后也可随时在 <b>聊天 → 顶栏会话面板 → 气泡样式</b> 中切换。
                             </p>
                             <p className="mt-1 text-[10px] text-slate-400 leading-relaxed">
-                                气泡主题会盖过「外观 → 聊天界面」的可视化设置；但角色手写的「白框」自定义 CSS 优先级更高，撞上时以 CSS 为准。
+                                气泡主题会覆盖「外观 → 聊天界面」的可视化设置；但角色的「白框」自定义 CSS 优先级更高，冲突时以 CSS 为准。
                             </p>
                             <div className="mt-2.5 flex items-center gap-2">
                                 <button
@@ -2102,7 +2102,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                         <div className="flex-1 min-w-0">
                                             <div className="text-[13px] font-bold text-slate-700 truncate">{c.name}</div>
                                             <div className="text-[10px] text-slate-400 truncate">
-                                                {usingThis ? '正在用这套气泡' : (currentBubble && currentBubble !== 'default' ? '在用其他气泡' : '默认气泡')}
+                                                {usingThis ? '正在使用此气泡' : (currentBubble && currentBubble !== 'default' ? '正在使用其他气泡' : '默认气泡')}
                                             </div>
                                         </div>
                                         <div className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${checked ? 'bg-indigo-500 border-indigo-500' : 'border-slate-300'}`}>

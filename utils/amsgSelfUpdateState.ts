@@ -49,14 +49,15 @@ export const findCfTokenRejection = (text: string): string | null =>
   /\d+: invalid (access|api) token/i.exec(text)?.[0] ?? null;
 
 export const cfTokenRejectedMessage = (detail: string, hasAccountId: boolean): string =>
-  `Cloudflare 不认这枚 CF_API_TOKEN（${detail}），多半已经过期或被删了。` +
-  '去 Cloudflare 新建一枚（只给 Workers Scripts 权限，Read 和 Edit 都勾），替换 Worker 里的 CF_API_TOKEN。' +
-  (hasAccountId ? '' : '如果它是 cfat_ 开头的账号令牌，换成普通 API Token，或者给 Worker 加一条 CF_ACCOUNT_ID。');
+  `Cloudflare 未通过 CF_API_TOKEN 验证（${detail}），该 Token 可能已过期或被删除。` +
+  '请在 Cloudflare 新建 API Token（仅授予 Workers Scripts 的 Read 和 Edit 权限），并替换 Worker 中的 CF_API_TOKEN。' +
+  (hasAccountId ? '' : '如使用以 cfat_ 开头的账号令牌，请更换为普通 API Token，或为 Worker 添加 CF_ACCOUNT_ID。');
 
 /** token 失效的 Worker 更新不了，会一直报旧提示，所以界面这边按原话再换一次。 */
 export const explainCfTokenRejection = (message: string): string => {
   const rejected = findCfTokenRejection(message);
-  if (!rejected || message.startsWith('Cloudflare 不认')) return message;
+  // 「Cloudflare 不认」是旧版 Worker 的说法，尚未更新的 Worker 仍会返回
+  if (!rejected || /^Cloudflare (?:未通过|不认)/.test(message)) return message;
   return cfTokenRejectedMessage(rejected, message.includes('CF_ACCOUNT_ID 指定'));
 };
 
@@ -104,15 +105,15 @@ const describeAgo = (iso: string, nowMs: number): string => {
 export const describeAmsgSelfUpdate = (report: AmsgSelfUpdateReport | null, nowMs = Date.now()): string | null => {
   if (!report?.supported) return null;
   const state = report.state;
-  if (!state) return '自动更新已开启：后端会自己定期检查新代码，打开 App 时也会顺手看一眼。还没检查过。';
+  if (!state) return '自动更新已开启：后端会定期检查新版本，打开 App 时也会检查。尚未进行过检查。';
   const checked = `上次检查 ${describeAgo(state.lastCheckAt, nowMs)}`;
   if (state.lastOutcome === 'failed') {
     const error = state.lastError;
-    return `自动更新已开启。${checked}，没成功${error ? `（${error.code}：${explainCfTokenRejection(error.message)}）` : ''}，到点会再试。`;
+    return `自动更新已开启。${checked}，更新失败${error ? `（${error.code}：${explainCfTokenRejection(error.message)}）` : ''}，稍后自动重试。`;
   }
   if (state.lastOutcome === 'updated') {
-    return `自动更新已开启。${checked}，换上了新代码${state.lastUpdatedAt ? `（${describeAgo(state.lastUpdatedAt, nowMs)}）` : ''}。`;
+    return `自动更新已开启。${checked}，已更新至新版本${state.lastUpdatedAt ? `（${describeAgo(state.lastUpdatedAt, nowMs)}）` : ''}。`;
   }
-  const updated = state.lastUpdatedAt ? `上次换代码是 ${describeAgo(state.lastUpdatedAt, nowMs)}。` : '';
-  return `自动更新已开启。${checked}，已经是最新。${updated}`;
+  const updated = state.lastUpdatedAt ? `上次更新：${describeAgo(state.lastUpdatedAt, nowMs)}。` : '';
+  return `自动更新已开启。${checked}，已是最新版本。${updated}`;
 };

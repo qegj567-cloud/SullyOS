@@ -50,14 +50,14 @@ it('distinguishes room/3D/world, loads worlds only when chosen and allows list-o
   await act(async () => (host.querySelector('[aria-label="返回选择上一级"]') as HTMLButtonElement).click());
   await click('家园'); expect(loadWorlds).toHaveBeenCalledOnce();
   await click('海边的家'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'world', targetName: '海边的家' });
-  await click('只打开家园列表'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.Room, roomTab: 'worldHome' });
+  await click('仅打开家园列表'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.Room, roomTab: 'worldHome' });
 });
 it('shows world read failure and retries without changing a slot', async () => {
   const onSelect = vi.fn(), loadWorlds = vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([]);
   await act(async () => root.render(React.createElement(NavigationSlotPicker, { slot: 0, characters: [], loadWorlds, onSelect, onClose: vi.fn() })));
   await search('小小窝'); await click('小小窝'); await click('家园');
   expect(host.textContent).toContain('读取失败'); expect(onSelect).not.toHaveBeenCalled();
-  await click('重试'); expect(loadWorlds).toHaveBeenCalledTimes(2); expect(host.textContent).toContain('还没有家园世界');
+  await click('重试'); expect(loadWorlds).toHaveBeenCalledTimes(2); expect(host.textContent).toContain('暂无家园世界');
 });
 
 it('exposes other App sections, then characters, and returns without accidentally saving', async () => {
@@ -80,7 +80,7 @@ it('offers actual saved content by stable ID and preserves root-only selection',
   await search('群聊'); await click('群聊');
   expect(host.textContent).toContain('2 个内容');
   await click('星星组'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.GroupChat, resourceId: 'g2', targetName: '星星组' });
-  await click('只打开群聊列表'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.GroupChat });
+  await click('仅打开群聊列表'); expect(onSelect.mock.lastCall?.[0]).toEqual({ appId: AppID.GroupChat });
 });
 
 const press = async (target: Element, key: string, extra: KeyboardEventInit = {}) => act(async () => {

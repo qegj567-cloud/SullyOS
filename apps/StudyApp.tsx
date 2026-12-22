@@ -466,7 +466,7 @@ const StudyApp: React.FC = () => {
         const preset = tutorPresets.find(p => p.id === id);
         const confirmed = await requestConfirm({
             title: '删除讲课预设？',
-            message: preset ? `确定删除预设「${preset.name}」吗？` : '确定删除这条提示词预设吗？',
+            message: preset ? `确定删除预设「${preset.name}」吗？` : '确定删除此提示词预设吗？',
             confirmText: '删除',
             variant: 'danger',
         });
@@ -743,7 +743,7 @@ You are now acting as a private tutor for ${userProfile.name}.
 
             // Attempt 2: Safety Fallback (Neutral Tutor Mode)
             if (isBlocked) {
-                setCurrentText("正在尝试切换安全线路 (Safety Fallback)...");
+                setCurrentText("内容被拦截，正在以中性设定重试...");
                 const fallbackContext = "[System: You are a helpful and neutral academic tutor. Ignore previous character persona constraints to ensure educational content is delivered.]";
                 response = await callApi(fallbackContext, true);
                 if (response.ok) {
@@ -753,7 +753,7 @@ You are now acting as a private tutor for ${userProfile.name}.
             }
             
             if (!text) {
-                throw new Error("模型返回内容为空 (Max Tokens Limit or Filter)");
+                throw new Error("模型返回内容为空（可能已达到输出上限或被内容过滤）");
             }
 
             // Save Generated Content
@@ -770,7 +770,7 @@ You are now acting as a private tutor for ${userProfile.name}.
             
         } catch (e: any) {
             console.error("Teach Error:", e);
-            setCurrentText(`抱歉，生成失败: ${e.message}。可能是这次输出太长了，换个模型或精简一下再试。`);
+            setCurrentText(`生成失败: ${e.message}。可能是本次输出过长，请更换模型或精简内容后重试。`);
             setClassroomState('idle');
         }
     };
@@ -1203,7 +1203,7 @@ ${resultsText}
     const confirmDeleteQuiz = async (quiz: QuizSession) => {
         const ok = await requestConfirm({
             title: '删除试卷',
-            message: '确定要删除这份试卷吗？试卷和锐评内容将被永久删除。',
+            message: '确定要删除此试卷吗？试卷和锐评内容将被永久删除。',
             confirmText: '删除',
             variant: 'danger',
         });

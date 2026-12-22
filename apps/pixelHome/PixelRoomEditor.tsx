@@ -486,8 +486,8 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
     const target = furniture.find(f => f.slotId === slotId);
     const assetName = target?.assetId ? assets.find(a => a.id === target.assetId)?.name : '';
     const ok = await requestConfirm({
-      title: assetName ? `删除「${assetName}」？` : '删除这件家具？',
-      message: '将从当前房间移除这件自由放置的家具（仓库里的原素材会保留）。',
+      title: assetName ? `删除「${assetName}」？` : '删除此家具？',
+      message: '将从当前房间移除此自由放置的家具（仓库中的原素材会保留）。',
       confirmText: '确认删除',
       variant: 'danger',
     });
@@ -964,7 +964,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
                   backgroundSize: `${texturePreview.tileSize}px ${texturePreview.tileSize}px`, backgroundRepeat: 'repeat',
                   imageRendering: 'pixelated' as any,
                 }} />
-                <span className="text-[9px] text-slate-400">原图直接用</span>
+                <span className="text-[9px] text-slate-400">使用原图</span>
               </div>
             </div>
             <div className="flex gap-1">
@@ -974,7 +974,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
               </button>
               <button onClick={() => setTextureUseOriginal(true)}
                 className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${textureUseOriginal ? 'bg-emerald-500 text-white' : 'bg-slate-600 text-slate-300'}`}>
-                直接用原图
+                使用原图
               </button>
             </div>
             {/* 平铺 vs 拉伸 */}

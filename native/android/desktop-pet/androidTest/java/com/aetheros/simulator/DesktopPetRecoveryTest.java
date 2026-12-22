@@ -310,7 +310,7 @@ public class DesktopPetRecoveryTest {
                     member(session,"consent").setLong(session,SystemClock.elapsedRealtime()-151_000);
                     invoke(runningService(),"timeOutPhoto");
                     DesktopPetService.finishScreenshot("test-session","expired","late");
-                    assertNotNull(menuText(popup(pet),"识图超时，这次没收到回复"));
+                    assertNotNull(menuText(popup(pet),"识图超时，未收到回复"));
                     invoke(pet,"dismissPopup");
                     confirmed(pet,"hidden");
                     DesktopPetService.setForeground(true);
@@ -388,7 +388,7 @@ public class DesktopPetRecoveryTest {
                 assertTrue(pet.performLongClick());
                 assertTrue(menuText(popup(pet),"点心铺").performClick());
                 assertTrue(menuText(popup(pet),"口袋饼干 · 免费").performClick());
-                assertNotNull(menuText(popup(pet),"点心还在送，只会喂一次。"));
+                assertNotNull(menuText(popup(pet),"正在投喂点心，不会重复投喂。"));
                 JSONObject claim = DesktopPetService.claim("test-session","test-ticket");
                 assertEquals("feed",claim.optString("kind"));
                 assertTrue(claim.optLong("expiresAt")>System.currentTimeMillis());

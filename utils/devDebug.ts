@@ -33,7 +33,7 @@ export const DEV_DEBUG_CAPTURE_CATEGORIES: DevDebugCaptureCategoryMeta[] = [
     {
         key: 'lifecycle',
         title: '前后台',
-        detail: '页面前后台 / 焦点 / 网络状态变化（visibilitychange、focus/blur、pagehide/pageshow、online/offline、freeze/resume），用来跟 api 类对时间线，判断请求失败是不是切后台导致的。',
+        detail: '页面前后台 / 焦点 / 网络状态变化（visibilitychange、focus/blur、pagehide/pageshow、online/offline、freeze/resume），用于与 api 类对照时间线，判断请求失败是否由切换后台导致。',
     },
     {
         key: 'memory-palace',
@@ -624,7 +624,7 @@ export function formatDevDebugLog(category?: DevDebugCaptureCategory): string {
             commit: typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : 'unknown',
         },
         ...(hasCollapsed
-            ? { note: '部分条目抓取时已折叠 messages 聊天历史（整组替换成一句计数）；想要完整内容请先在面板开「记录完整内容」再复现。' }
+            ? { note: '部分条目抓取时已折叠 messages 聊天历史（整组替换成一句计数）；如需完整内容，请先在面板中开启「记录完整内容」再复现。' }
             : {}),
         entries,
     }, null, 2);

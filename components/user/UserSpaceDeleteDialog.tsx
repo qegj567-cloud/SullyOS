@@ -24,7 +24,7 @@ export default function UserSpaceDeleteDialog({ space, onClose, onDeleted }: {
             <p className="text-xs font-medium text-red-500">删除用户 · {stage} / 2</p>
             <h2 id="delete-user-title" className="text-lg font-bold break-words">{stage === 1 ? '删除' : '最后确认：删除'}「{space.name}」？</h2>
             <div id="delete-user-description" className="text-sm text-slate-600 leading-relaxed space-y-2">
-                {stage === 1 ? <><p>这个用户的角色、聊天、记忆、桌面和各 App 存档都会清空。</p><p>其他用户和共用设置会保留。其他用户还在使用的素材也会保留。</p></>
+                {stage === 1 ? <><p>此用户的角色、聊天、记忆、桌面和各 App 存档都会清空。</p><p>其他用户和共用设置会保留。其他用户还在使用的素材也会保留。</p></>
                     : <><p className="text-red-600 font-medium">删除后无法撤销。请确认已导出需要保留的内容。</p><p>此用户角色的主动消息会停用，关联的云端数据也会清理。已导出的备份不会被删除。</p><p>若清理中断，请回到这里继续删除；已经停用的角色不会自动恢复。</p></>}
             </div>
             {error && <p role="alert" className="text-xs text-red-600">{error}</p>}

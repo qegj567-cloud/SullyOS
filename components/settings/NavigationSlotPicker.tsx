@@ -133,8 +133,8 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
         else onSelect({ appId, entryId: mode.id });
       },
     }));
-    if (isWorld) return worlds.map(world => ({ id: world.id, name: world.name, detail: '进入这个家园世界', icon: 'WorldHome', onChoose: () => onSelect({ appId, roomTab, worldId: world.id, targetName: world.name }) }));
-    if (isResource) return (resources[appId] || []).map(item => ({ id: item.id, name: item.name, icon: appIcon, detail: `打开${modeName || appName}中的这项内容`, onChoose: () => onSelect({ ...destination(), resourceId: item.id, targetName: item.name }) }));
+    if (isWorld) return worlds.map(world => ({ id: world.id, name: world.name, detail: '进入此家园世界', icon: 'WorldHome', onChoose: () => onSelect({ appId, roomTab, worldId: world.id, targetName: world.name }) }));
+    if (isResource) return (resources[appId] || []).map(item => ({ id: item.id, name: item.name, icon: appIcon, detail: `打开${modeName || appName}中的此项内容`, onChoose: () => onSelect({ ...destination(), resourceId: item.id, targetName: item.name }) }));
     return characters.map(character => ({ id: character.id, name: character.name, avatar: character.avatar || undefined,
       detail: appId === AppID.Chat ? '进入与 ta 的聊天' : `打开 ta 的${modeName || appName}`,
       onChoose: () => onSelect({ appId, roomTab, ...(entryId ? { entryId } : {}), characterId: character.id, targetName: character.name }) }));
@@ -159,11 +159,11 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
         <input ref={search} type="search" enterKeyHint="done" onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); dismissSearch(); } }} value={query} aria-label="搜索快捷入口" placeholder={stage === 'apps' ? '搜索 App 名称' : isWorld ? '搜索世界名称' : stage === 'modes' ? '搜索分区' : isResource ? '搜索内容名称' : '搜索角色名称'} onChange={event => setQuery(event.target.value)} />
         {query && <button type="button" aria-label="清空搜索" onClick={() => { setQuery(''); search.current?.focus(); }}><X size={16} /></button>}
       </label>
-      {appId && <button type="button" className="navigation-picker-main-entry" onClick={() => onSelect(entry?.target === 'characters' ? { appId } : destination())}>{isAppMode && entry ? `使用「${entry.name}」面板` : `只打开${entry?.target === 'characters' ? appName : modeName || appName}${stage === 'modes' || entry?.target === 'characters' ? '首页' : '列表'}`}<CaretRight size={16} /></button>}
+      {appId && <button type="button" className="navigation-picker-main-entry" onClick={() => onSelect(entry?.target === 'characters' ? { appId } : destination())}>{isAppMode && entry ? `使用「${entry.name}」面板` : `仅打开${entry?.target === 'characters' ? appName : modeName || appName}${stage === 'modes' || entry?.target === 'characters' ? '首页' : '列表'}`}<CaretRight size={16} /></button>}
       <p className="navigation-picker-count" role="status">{worldStatus === 'loading' && isWorld ? '正在读取世界列表…' : `${filtered.length} 个${stage === 'apps' ? 'App' : stage === 'modes' ? '分区' : isWorld ? '世界' : isResource ? '内容' : '角色'}`}</p>
       {isWorld && worldStatus === 'error' ? <div className="navigation-picker-empty">读取失败，未更改槽位。<button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></div>
         : filtered.length ? <OptionList key={`${stage}:${deferredQuery}`} options={filtered} />
-        : <div className="navigation-picker-empty">{query ? '没有匹配结果，试试其他关键词' : isWorld ? '还没有家园世界，可以先打开列表创建' : isResource ? '暂无内容，可以先打开 App 添加' : '暂无可选角色'}</div>}
+        : <div className="navigation-picker-empty">{query ? '未找到匹配结果，请更换关键词' : isWorld ? '暂无家园世界，请先打开列表创建' : isResource ? '暂无内容，请先打开 App 添加' : '暂无可选角色'}</div>}
       <footer><button type="button" onClick={() => onSelect(null)}>清空槽位</button></footer>
     </div>
   </div>;

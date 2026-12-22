@@ -617,7 +617,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
         const c = characters.find(ch => ch.id === cId);
         if (!c || !apiConfig) {
-            setErrorMsg('找不到角色或 API 未配置');
+            setErrorMsg('未找到角色，或 API 未配置');
             setPhase('select');
             return;
         }
@@ -1388,7 +1388,7 @@ ${answerSummary}
                     items: [...currentItems, newItem],
                 },
             });
-            addToast(`已发送到 ${char.name} 的小屋！`, 'success');
+            addToast(`已发送至 ${char.name} 的小屋！`, 'success');
         } catch {
             addToast('发送失败', 'error');
         } finally {
@@ -1923,7 +1923,7 @@ ${answerSummary}
                             {isSendingToRoom
                                 ? '正在装修中…'
                                 : exportedBase64
-                                    ? `发送到 ${char?.name || ''} 的小屋`
+                                    ? `发送至 ${char?.name || ''} 的小屋`
                                     : '请先下载以生成文件'}
                         </button>
                         <button

@@ -102,7 +102,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const messages = (await resolveChatMessagesForUpload(input.messages)) as CloudGenMessage[];
   const request = buildCloudGenRequestParams(input.api.model, input.params);
   const notifyCopy = switches.notify
-    ? (input.notifyCopy ?? { title: char.name, body: `${CLOUD_GEN_PURPOSE_META[purpose].label}生成好了` })
+    ? (input.notifyCopy ?? { title: char.name, body: `${CLOUD_GEN_PURPOSE_META[purpose].label}已生成` })
     : null;
   const jobId = crypto.randomUUID();
   const uuid = crypto.randomUUID();

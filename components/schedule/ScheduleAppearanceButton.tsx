@@ -180,7 +180,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                 <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#fbfafc]/95 backdrop-blur border-b border-slate-200/70">
                     <div>
                         <div className="text-[10px] font-bold tracking-[.2em] uppercase text-violet-400">Schedule skin</div>
-                        <h2 className="text-base font-black mt-0.5">日程卡片美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{setOpen(false);requestBeautyLibrary('schedule');openApp(AppID.Appearance);}}>到外观 App 收藏与分享 ›</button>
+                        <h2 className="text-base font-black mt-0.5">日程卡片美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{setOpen(false);requestBeautyLibrary('schedule');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
                     </div>
                     <button
                         className="w-9 h-9 rounded-full grid place-items-center bg-slate-100 text-slate-500"
@@ -195,7 +195,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                     <section>
                         <div className="mb-3">
                             <h3 className="text-sm font-bold">配色</h3>
-                            <p className="text-[11px] text-slate-400 mt-1">桌面、房间和聊天里的日程卡会一起变化。</p>
+                            <p className="text-[11px] text-slate-400 mt-1">桌面、房间和聊天中的日程卡会同步变化。</p>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5">
                             {SCHEDULE_CARD_PRESETS.map(preset => {
@@ -241,8 +241,8 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                     {(draft.preset || 'original') !== 'original' && (
                         <label className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 cursor-pointer">
                             <span>
-                                <span className="block text-sm font-bold">桌面上用毛玻璃底</span>
-                                <span className="block text-[11px] text-slate-400 mt-1">桌面小组件透出壁纸、文字跟随桌面字色；点开后和房间、聊天里仍用这套配色。</span>
+                                <span className="block text-sm font-bold">桌面使用毛玻璃底</span>
+                                <span className="block text-[11px] text-slate-400 mt-1">桌面小组件透出壁纸，文字跟随桌面字色；点开后以及在房间、聊天中仍使用此配色。</span>
                             </span>
                             <input
                                 type="checkbox"
@@ -294,7 +294,7 @@ const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = f
                         <div className="flex items-start justify-between gap-3 mb-3">
                             <div>
                                 <h3 className="text-sm font-bold">自定义 CSS</h3>
-                                <p className="text-[11px] text-slate-400 mt-1">类似白框美化，只作用于日程卡。</p>
+                                <p className="text-[11px] text-slate-400 mt-1">与白框美化类似，仅作用于日程卡。</p>
                             </div>
                             <button
                                 onClick={copyPrompt}

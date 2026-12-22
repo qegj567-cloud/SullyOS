@@ -40,14 +40,14 @@ async function complete(
     }, 0, 90_000, meta);
     checkCancelled(signal);
     const reply = extractContent(data);
-    if (!reply) throw new Error('模型没有返回游戏答案');
+    if (!reply) throw new Error('模型未返回游戏答案');
     return reply;
 }
 
 export function createGroupGameModel({ group, characters, user, apiConfig }: GameContext) {
     function getMember(id: string) {
         const member = group.members.includes(id) && characters.find(char => char.id === id);
-        if (!member) throw new Error('这位角色不在当前群聊中');
+        if (!member) throw new Error('该角色不在当前群聊中');
         return member;
     }
 
@@ -76,7 +76,7 @@ export function createGroupGameModel({ group, characters, user, apiConfig }: Gam
             checkCancelled(signal);
             const member = getMember(memberId);
             const api = resolveVisionApiEndpoint(apiConfig.visionApi);
-            if (!api) throw new Error('角色猜图需要先在设置中配置并开启独立识图 API');
+            if (!api) throw new Error('角色猜图需先在设置中配置并开启独立识图 API');
             if (!/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(png)) {
                 throw new Error('未能读取画布的 PNG 图片');
             }

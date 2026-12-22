@@ -51,7 +51,7 @@ export async function embedBeautyCaptureImages(root: HTMLElement, signal?: Abort
           ? '封面图片解码或绘制失败，请检查图片格式和尺寸后重试'
           : url.protocol === 'http:' || url.protocol === 'https:'
             ? `封面图片加载失败（${url.host}），可能是图床跨域限制或网络问题。请更换可跨域访问的图片，或稍后重试`
-            : '封面本地图片读取失败，请重新打开预览后重试；若仍失败，请重新导入这张图片';
+            : '封面本地图片读取失败，请重新打开预览后重试；若仍失败，请重新导入该图片';
         throw Error(`${reason}；不会提交缺图封面。`);
       } finally {
         clearTimeout(timer);

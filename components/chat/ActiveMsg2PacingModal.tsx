@@ -131,7 +131,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
     >
       <div className="space-y-4">
         <p className={`${CARD_CAPTION_CLASS} !mt-0`}>
-          这里管的是 TA 主动来找你的消息。你们正常聊天时 TA 的回复不算在内。
+          以下设置仅针对 TA 主动发来的消息，不包含正常聊天中 TA 的回复。
         </p>
 
         <section className={cardClass} aria-label="联系频率">
@@ -140,7 +140,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
             stacked={!fullPage}
             label="未回复时主动联系"
             hint="一次联系可包含多条消息；你回复后重新计数。达到上限后，TA 自己安排的后续联系会跳过、不补发；你手动安排的不受此项限制。"
-            warning={maxUnanswered === '0' ? '选了不限，你不回的时候 TA 可以一直接着找你，每一次都要消耗 API 额度。' : null}
+            warning={maxUnanswered === '0' ? '选择不限后，你未回复时 TA 可持续联系你，每次均会消耗 API 额度。' : null}
           >
             <select value={maxUnanswered} onChange={(e) => setMaxUnanswered(e.target.value)} className={selectClass}>
               <option value="">默认（{DEFAULT_MAX_UNANSWERED_SENDS} 次）</option>
@@ -152,7 +152,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           <Field
             stacked={!fullPage}
             label="两次联系至少间隔"
-            hint="只管 TA 自己排的，免得接连不断地刷屏。"
+            hint="仅限制 TA 自己安排的联系，避免连续刷屏。"
           >
             <select value={minGap} onChange={(e) => setMinGap(e.target.value)} className={selectClass}>
               <option value="">默认（{describeMinutes(DEFAULT_MIN_SEND_GAP_MINUTES)}）</option>
@@ -164,7 +164,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           <Field
             stacked={!fullPage}
             label="每天最多联系"
-            hint="你手动排的也算在内（写好固定内容的那种不算）。到了上限，当天剩下的会跳过、不补发，第二天重新数。"
+            hint="包含你手动安排的消息（固定内容除外）。达到上限后，当天剩余的会跳过、不补发，次日重新计数。"
           >
             <select value={dailyCap} onChange={(e) => setDailyCap(e.target.value)} className={selectClass}>
               <option value="">不限（默认）</option>
@@ -175,19 +175,19 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
           <Field
             stacked={!fullPage}
             label="重复消息未回暂停"
-            hint="对每天、每周重复的消息生效，你手动排的也算（写好固定内容的那种不算）。停下以后，你回一句话它就会恢复。"
+            hint="对每天、每周重复的消息生效，包含你手动安排的消息（固定内容除外）。暂停后，你回复任意消息即可恢复。"
           >
             <select value={recurringStop} onChange={(e) => setRecurringStop(e.target.value)} className={selectClass}>
               <option value="">默认（{DEFAULT_RECURRING_STOP_AFTER} 次）</option>
               {range(1, 10).map((n) => <option key={n} value={String(n)}>{n} 次</option>)}
-              <option value="0">不停</option>
+              <option value="0">不暂停</option>
             </select>
           </Field>
 
           <Field
             stacked={!fullPage}
             label="最多同时安排"
-            hint="你和 TA 排的共用这些名额，每天、每周重复的只算一次。"
+            hint="你和 TA 安排的消息共用此名额，每天、每周重复的仅计一次。"
           >
             <select value={maxTasks} onChange={(e) => setMaxTasks(e.target.value)} className={selectClass}>
               <option value="">默认（{DEFAULT_MAX_ACTIVE_TASKS} 次）</option>
@@ -198,7 +198,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
 
         <section className={cardClass} aria-label="TA 的排程权限">
           <div className="py-3">
-            <h4 className={CARD_TITLE_CLASS}>TA 自己能排什么</h4>
+            <h4 className={CARD_TITLE_CLASS}>TA 可安排的消息</h4>
             <p className={ROW_SUB_CLASS}>仅限制 TA 自己安排的消息。</p>
           </div>
 
@@ -207,10 +207,10 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
               <span className={`${ROW_TITLE_CLASS} min-w-0`}>允许每天／每周重复</span>
               <Switch size="sm" aria-label="允许每天／每周重复" checked={allowRecurring} onChange={next => setAllowRecurring(next)} />
             </div>
-            <p className={ROW_SUB_CLASS}>关闭时，TA 只能安排一次性的消息。</p>
+            <p className={ROW_SUB_CLASS}>关闭时，TA 仅可安排一次性的消息。</p>
               {willCancelRecurring ? (
                 <p className={WARNING_CLASS}>
-                  TA 排过 {selfRecurringTaskCount} 次重复消息，保存后会一起取消。
+                  TA 已安排 {selfRecurringTaskCount} 次重复消息，保存后将一并取消。
                 </p>
               ) : null}
           </div>
@@ -220,7 +220,7 @@ const ActiveMsg2PacingModal: React.FC<ActiveMsg2PacingModalProps> = ({
               <span className={`${ROW_TITLE_CLASS} min-w-0`}>允许到点必发</span>
               <Switch size="sm" aria-label="允许到点必发" checked={allowForce} onChange={next => setAllowForce(next)} />
             </div>
-            <p className={ROW_SUB_CLASS}>开启后，约好的消息到点照发；关闭时，TA 会结合聊天决定是否开口。</p>
+            <p className={ROW_SUB_CLASS}>开启后，约定的消息到点必定发送；关闭时，TA 会结合聊天决定是否开口。</p>
           </div>
         </section>
       </div>

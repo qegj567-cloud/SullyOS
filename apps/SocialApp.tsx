@@ -339,13 +339,13 @@ const SocialApp: React.FC = () => {
             // 按库算，不按列表算：列表可能还没读完，少算了就会在下次刷新时不经确认删掉
             count = selectSparkPostsToPrune(await DB.getSocialPosts(), next, Date.now(), socialProfile.name).length;
         } catch {
-            addToast('读取帖子失败，设置没有改', 'error');
+            addToast('读取帖子失败，设置未更改', 'error');
             return;
         }
         if (count > 0) {
             const ok = await requestConfirm({
                 title: `删除 ${count} 条帖子？`,
-                message: `改成「最多留 ${sparkMaxPostsLabel(next.maxPosts)} · 保存 ${next.keepDays ? sparkKeepDaysLabel(next.keepDays) : '不限时'}」后，会马上删掉 ${count} 条较早的帖子和它们下面的评论，删了找不回来。收藏的和你自己发的不删。`,
+                message: `改为「最多保留 ${sparkMaxPostsLabel(next.maxPosts)} · 保存 ${next.keepDays ? sparkKeepDaysLabel(next.keepDays) : '不限时'}」后，将立即删除 ${count} 条较早的帖子及其评论，删除后无法恢复。收藏的帖子和你发布的帖子不会删除。`,
                 confirmText: '删除',
                 variant: 'danger',
             });
@@ -462,7 +462,7 @@ const SocialApp: React.FC = () => {
             const newPosts = await refreshSparkFeed({
                 apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app', signal: controller.signal,
             });
-            if (newPosts) addToast('首页已刷新: 冲浪模式开启', 'success');
+            if (newPosts) addToast('首页已刷新', 'success');
         } catch (e: any) {
             addToast('刷新失败: ' + e.message, 'error');
         } finally {
@@ -705,7 +705,7 @@ ${buildSparkCommentHistory(post)}
 
     const handleDeletePost = async (postId: string) => {
         const ok = await requestConfirm({
-            title: '删除这条帖子？',
+            title: '删除此帖子？',
             message: '帖子及所有评论删除后不可恢复。',
             confirmText: '删除',
             variant: 'danger',
@@ -1002,9 +1002,9 @@ ${buildSparkCommentHistory(post)}
                     {retention && (
                         <div className="space-y-2 pt-3 border-t border-slate-100">
                             <div className="text-sm font-bold text-slate-700">帖子保留</div>
-                            {renderRetentionRow('最多留', SPARK_MAX_POSTS_OPTIONS, retention.maxPosts, sparkMaxPostsLabel, maxPosts => void changeRetention({ ...retention, maxPosts }))}
-                            {renderRetentionRow('保存多久', SPARK_KEEP_DAYS_OPTIONS, retention.keepDays, sparkKeepDaysLabel, keepDays => void changeRetention({ ...retention, keepDays }))}
-                            <p className="text-[10px] text-slate-400">每次刷新后清理较早的帖子，两条哪条先到按哪条。收藏的和你自己发的不删，也不占条数。</p>
+                            {renderRetentionRow('最多保留', SPARK_MAX_POSTS_OPTIONS, retention.maxPosts, sparkMaxPostsLabel, maxPosts => void changeRetention({ ...retention, maxPosts }))}
+                            {renderRetentionRow('保存时长', SPARK_KEEP_DAYS_OPTIONS, retention.keepDays, sparkKeepDaysLabel, keepDays => void changeRetention({ ...retention, keepDays }))}
+                            <p className="text-[10px] text-slate-400">每次刷新后清理较早的帖子，满足任一条件即清理。收藏的帖子和你发布的帖子不会清理，也不计入条数。</p>
                         </div>
                     )}
                 </div>
@@ -1101,7 +1101,7 @@ ${buildSparkCommentHistory(post)}
                             <div className="flex items-center justify-center py-3">
                                 {isRefreshing ? (
                                     <div className="text-center text-xs text-[#ff2442] font-bold animate-pulse flex items-center gap-2">
-                                        <div className="w-4 h-4 border-2 border-[#ff2442] border-t-transparent rounded-full animate-spin"></div> 正在获取新鲜事...
+                                        <div className="w-4 h-4 border-2 border-[#ff2442] border-t-transparent rounded-full animate-spin"></div> 正在获取新动态...
                                     </div>
                                 ) : (
                                     <button onClick={handleRefresh} className="px-6 py-2 bg-white/80 backdrop-blur-md rounded-full text-xs font-bold text-slate-500 shadow-sm border border-white hover:text-[#ff2442] active:scale-95 transition-all">
@@ -1186,7 +1186,7 @@ ${buildSparkCommentHistory(post)}
                                 ) : (
                                     socialProfile.bio?.trim()
                                         ? <p className="text-sm text-slate-600 mt-3 leading-relaxed font-light">{socialProfile.bio}</p>
-                                        : <p className="text-sm text-slate-400 mt-3">还没有简介</p>
+                                        : <p className="text-sm text-slate-400 mt-3">暂无简介</p>
                                 )}
 
                                 <div className="flex gap-6 mt-5 bg-white/40 p-4 rounded-2xl border border-white/50 shadow-sm">

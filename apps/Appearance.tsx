@@ -425,7 +425,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                         <div className="text-3xl mb-2 opacity-40">
                             <Sparkle size={48} weight="fill" className="mx-auto text-slate-300" />
                         </div>
-                        <p className="text-xs text-slate-500">还没有外观预设</p>
+                        <p className="text-xs text-slate-500">暂无外观预设</p>
                         <p className="text-xs text-slate-500 mt-1">保存当前外观或导入预设文件开始使用</p>
                     </div>
                 ) : (
@@ -476,7 +476,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
                                             onClick={async () => {
                                                 const ok = await requestConfirm({
                                                     title: '删除外观预设',
-                                                    message: `删除「${preset.name}」后无法恢复，当前正在用的外观不受影响。`,
+                                                    message: `删除「${preset.name}」后无法恢复，当前使用的外观不受影响。`,
                                                     confirmText: '删除',
                                                 });
                                                 if (ok) onDelete(preset.id);
@@ -579,7 +579,7 @@ const Appearance: React.FC = () => {
           return;
       }
       if (source === 'date' && !hasDatePortraits(appearanceCharacter)) {
-          addToast('这个角色还没有见面立绘，请先去见面模式添加', 'info');
+          addToast('该角色暂无见面立绘，请先前往见面模式添加', 'info');
           openApp(AppID.Date);
           return;
       }
@@ -643,7 +643,7 @@ const Appearance: React.FC = () => {
           },
       });
       trackEvent('切换桌面见面立绘衣服');
-      addToast('桌面衣服已切换，见面模式的选择不会被改动', 'success');
+      addToast('桌面服装已切换，见面模式的选择保持不变', 'success');
   };
 
   const removeCompanionUpload = async () => {
@@ -727,7 +727,7 @@ const Appearance: React.FC = () => {
 
   const removeDecoration = useCallback(async (id: string) => {
     const ok = await requestConfirm({
-      title: '删除这个装饰贴纸？',
+      title: '删除此装饰贴纸？',
       message: '将从桌面移除该装饰贴纸。',
       confirmText: '确认删除',
       variant: 'danger',
@@ -1005,8 +1005,8 @@ const Appearance: React.FC = () => {
                                 <div className="text-xs font-bold text-slate-700">减弱模糊</div>
                                 <div className="mt-0.5 text-xs leading-relaxed text-slate-500">
                                     {reducedBlurAuto
-                                        ? '浏览器或系统设置已经自动关掉了毛玻璃效果，这个开关开不开都一样。'
-                                        : '关掉毛玻璃效果，换成纯色底。滚动更顺，也更省电。默认关闭。'}
+                                        ? '浏览器或系统设置已自动关闭毛玻璃效果，此开关不影响当前显示。'
+                                        : '关闭毛玻璃效果，改用纯色背景。滚动更流畅，也更省电。默认关闭。'}
                                 </div>
                             </div>
                             <Switch
@@ -1067,7 +1067,7 @@ const Appearance: React.FC = () => {
                         <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
                             <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-700">聊天界面跟随森间手记</div>
-                                <div className="text-xs text-slate-500 mt-0.5 leading-snug">关掉后，聊天 App 保持原来的样式</div>
+                                <div className="text-xs text-slate-500 mt-0.5 leading-snug">关闭后，聊天 App 保持原有样式</div>
                             </div>
                             <Switch
                                 checked={theme.acnhChatSync !== false}
@@ -1126,7 +1126,7 @@ const Appearance: React.FC = () => {
                                 <div className="mb-2 flex items-center justify-between">
                                     <div>
                                         <div className="text-[11px] font-bold text-slate-600">桌面衣橱</div>
-                                        <div className="mt-0.5 text-xs text-slate-500">独立选择，不会改掉见面模式正在穿的衣服</div>
+                                        <div className="mt-0.5 text-xs text-slate-500">独立选择，不影响见面模式当前的服装</div>
                                     </div>
                                     <button type="button" onClick={() => openApp(AppID.Date)} className="text-xs font-semibold text-primary-text">补立绘表情 →</button>
                                 </div>
@@ -1303,9 +1303,9 @@ const Appearance: React.FC = () => {
                     <h2 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-4">状态栏</h2>
                     <div className="grid grid-cols-3 gap-2">
                         {([
-                            { id: 'standard', label: '安全显示', hint: '额外留一行', icon: '◫' },
+                            { id: 'standard', label: '安全显示', hint: '额外保留一行', icon: '◫' },
                             { id: 'compact', label: '紧凑显示', hint: '保留时间并上移', icon: '⌃' },
-                            { id: 'hidden', label: '隐藏时间', hint: '只留安全区', icon: '—' },
+                            { id: 'hidden', label: '隐藏时间', hint: '仅保留安全区', icon: '—' },
                         ] as Array<{ id: StatusBarMode; label: string; hint: string; icon: string }>).map(option => {
                             const active = resolveStatusBarMode(theme.statusBarMode, theme.hideStatusBar) === option.id;
                             return (
@@ -1324,7 +1324,7 @@ const Appearance: React.FC = () => {
                         })}
                     </div>
                     <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                        有刘海或灵动岛优先用“紧凑显示”：时间、电量进入顶部安全区，按钮仍从遮挡区下方开始；若系统已显示时间，可选“隐藏时间”。
+                        有刘海或灵动岛的设备建议选择“紧凑显示”：时间、电量进入顶部安全区，按钮仍从遮挡区下方开始；若系统已显示时间，可选“隐藏时间”。
                     </p>
                 </section>
 
@@ -1781,7 +1781,7 @@ const Appearance: React.FC = () => {
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-slate-700">保留透明图标原轮廓</div>
-                    <div className="text-xs text-slate-500 mt-0.5 leading-snug">开启后按图片原轮廓完整显示，不套系统圆角底框；默认关闭。</div>
+                    <div className="text-xs text-slate-500 mt-0.5 leading-snug">开启后按图片原轮廓完整显示，不添加系统圆角底框；默认关闭。</div>
                   </div>
                   <Switch
                     checked={!!theme.preserveCustomIconOutlines}

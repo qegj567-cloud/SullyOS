@@ -53,7 +53,7 @@ try{
  const group=title=>panel.locator('details').filter({has:page.locator('summary').filter({hasText:title})});
  await group('头部与在线状态').locator('summary').click();await group('头部与在线状态').getByRole('button',{name:'圆点在线',exact:true}).click();
  assert.equal((await state()).char.chatAppearance.chatStatusStyle,'dot');assert.equal((await state()).theme.chatStatusStyle,undefined);
- await group('气泡与头像').locator('summary').click();await group('气泡与头像').getByRole('button',{name:'每条都显示 每条消息都带头像',exact:true}).click();
+ await group('气泡与头像').locator('summary').click();await group('气泡与头像').getByRole('button',{name:'每条都显示 每条消息都显示头像',exact:true}).click();
  assert.equal((await state()).char.chatAppearance.chatAvatarMode,'every_message');
  await group('表情包与输入栏').locator('summary').click();await group('表情包与输入栏').getByRole('button',{name:'大 160px · 旧版',exact:true}).click();assert.equal((await state()).char.chatAppearance.chatEmojiSize,'large');
  await panel.getByRole('checkbox',{name:/单独调整布局/}).uncheck();assert.equal((await state()).char.chatAppearance.chatEmojiSize,'large');assert.equal((await state()).char.chatFineTune.enabled,false);

@@ -155,15 +155,15 @@ export const handleRequest = async (request: Request): Promise<Response> => {
         revision: PROXY_REVISION,
         upstream: isConfigured(upstream) ? upstream : null,
         hint: isConfigured(upstream)
-          ? '这一层活着。把当前 deno.net 地址填进 SullyOS 的主动消息设置即可。'
-          : '还没填上游地址：改脚本里的 UPSTREAM 常量，或加一个 AMSG_UPSTREAM 环境变量。',
+          ? '代理运行正常。请将当前 deno.net 地址填写至 SullyOS 的主动消息设置。'
+          : '尚未填写上游地址：请修改脚本中的 UPSTREAM 常量，或添加 AMSG_UPSTREAM 环境变量。',
       },
       isConfigured(upstream) ? 200 : 503,
     );
   }
 
   if (!isConfigured(upstream)) {
-    return json({ error: `代理没配上游地址，打开 ${HEALTH_PATH} 看说明。` }, 503);
+    return json({ error: `代理未配置上游地址，说明见 ${HEALTH_PATH}。` }, 503);
   }
 
   try {
@@ -173,7 +173,7 @@ export const handleRequest = async (request: Request): Promise<Response> => {
     // 别让前端只拿到一个没有上下文的 500。
     return json(
       {
-        error: '连不上 Cloudflare worker',
+        error: '无法连接 Cloudflare Worker',
         upstream,
         detail: error instanceof Error ? error.message : String(error),
       },

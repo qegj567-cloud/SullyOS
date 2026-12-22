@@ -14,7 +14,7 @@ const MAX_TOTAL_KEYS = 512;
 
 export function compileMotionPlan(raw: unknown, parameters: Map<string, AuthoringParameter>): AuthoredAction {
   if (!isObject(raw) || typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 80 || /[\p{Cc}\p{Cf}<>]|(?:https?:\/\/|blobref:|data:|file:)/iu.test(raw.name)) {
-    throw new Error('模型没有返回有效的动作名称，请重试');
+    throw new Error('模型未返回有效的动作名称，请重试');
   }
   const { duration, loop, tracks } = raw;
   if (!finite(duration) || duration <= 0 || duration > 300 || typeof loop !== 'boolean') throw new Error('动作时长须在 0 到 300 秒之间，并注明是否循环');
@@ -66,10 +66,10 @@ export function compileMotionPlan(raw: unknown, parameters: Map<string, Authorin
       previousTime = time;
       lastValue = value;
     }
-    if (!varying) throw new Error('轨道全程保持同一个值，没有形成动作');
+    if (!varying) throw new Error('轨道全程保持同一个值，未形成动作');
     if (loop) {
       const velocityTolerance = Math.max(1e-7, Math.max(Math.abs(firstVelocity), Math.abs(lastVelocity)) * 0.05);
-      if (firstValue !== lastValue || Math.abs(firstVelocity - lastVelocity) > velocityTolerance) throw new Error('循环首尾的值或速度没有衔接，请在接缝两侧安排短暂停留或相同速度');
+      if (firstValue !== lastValue || Math.abs(firstVelocity - lastVelocity) > velocityTolerance) throw new Error('循环首尾的值或速度未衔接，请在接缝两侧安排短暂停留或相同速度');
     } else if (firstValue !== parameter.defaultValue || lastValue !== parameter.defaultValue) {
       throw new Error('单次动作应从模型默认姿势出发并在结束时回正');
     }
@@ -86,7 +86,7 @@ export function compileMotionPlan(raw: unknown, parameters: Map<string, Authorin
 }
 
 export function compactPreviousAction(previous: AuthoredAction, parameters: Map<string, AuthoringParameter>): MotionPlan {
-  const unavailable = () => new Error('上一版动作和这只模型的参数不匹配，无法修订。请重新制作动作');
+  const unavailable = () => new Error('上一版动作与此模型的参数不匹配，无法修订。请重新制作动作');
   const { motion } = previous;
   if (motion?.Version !== 3 || !motion.Meta || !finite(motion.Meta.Duration) || motion.Meta.Duration <= 0 || !Array.isArray(motion.Curves) || motion.Curves.length > MAX_TRACKS) throw unavailable();
   const duration = motion.Meta.Duration;

@@ -142,7 +142,7 @@ const PixelCharEditor: React.FC<Props> = ({ initial, target = 'char', targetLabe
       const dataUri = await processImage(file, { maxWidth: 256, quality: 0.92 });
       setConfig(prev => ({ ...prev, customSprite: dataUri }));
     } catch (e: any) {
-      setUploadError(e?.message || '图片处理失败，请换一张试试');
+      setUploadError(e?.message || '图片处理失败，请更换图片后重试');
     }
   }, []);
 

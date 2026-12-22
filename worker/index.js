@@ -2664,7 +2664,7 @@ const XHSLite = (() => {
     const resolved = await resolvePlatform(cookie, requestedPlatform);
     if (!resolved.platform) {
       return {
-        error: '这串 cookie 在 xiaohongshu.com 和 rednote.com 两套后端都没有通过登录校验。请从当前实际登录的网站重新复制完整请求 Cookie。',
+        error: '该 Cookie 在 xiaohongshu.com 和 rednote.com 均未通过登录校验，请从当前实际登录的网站重新复制完整的请求 Cookie。',
         checked_platforms: resolved.login?.checked_platforms || ['xhs', 'rednote'],
       };
     }
@@ -2682,7 +2682,7 @@ const XHSLite = (() => {
       }); break;
       case 'xhs-experimental-comments':
         result = platform === 'rednote'
-          ? { error: 'Spider v3 评论实验目前只支持 xiaohongshu.com 国内后端。' }
+          ? { error: 'Spider v3 评论实验目前仅支持 xiaohongshu.com 国内后端。' }
           : await experimentalComments(cookie, body);
         break;
       case 'post-comment': result = await postComment(cookie, body.feed_id, body.content, { xsecToken: body.xsec_token, platform }); break;
@@ -4552,8 +4552,8 @@ export default {
     if (url.pathname.startsWith('/netease/')) {
       if (!NETEASE_UPSTREAMS || NETEASE_UPSTREAMS.length === 0) {
         return jsonResponse({
-          error: "Worker 里 NETEASE_UPSTREAMS 还没配置",
-          hint: "把 api-enhanced 部署到 Vercel/Deno Deploy, 拿到 URL 后改 worker/index.js 开头的 NETEASE_UPSTREAMS 数组, 然后重新部署 Worker"
+          error: "Worker 尚未配置 NETEASE_UPSTREAMS",
+          hint: "请将 api-enhanced 部署到 Vercel/Deno Deploy, 取得 URL 后修改 worker/index.js 开头的 NETEASE_UPSTREAMS 数组, 然后重新部署 Worker"
         }, { status: 500, origin });
       }
 

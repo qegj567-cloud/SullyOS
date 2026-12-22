@@ -227,7 +227,7 @@ const GroupChat: React.FC = () => {
         setActiveGroup(target ? (pendingFocusRef.current !== null ? { ...target } : target) : null); setView(target ? 'chat' : 'list');
         setModalType('none'); setShowPanel('none'); setReplyTarget(null);
         if (activeGroup?.id !== target?.id) setMessages([]);
-        if (intent.resourceId && !target) addToast('这个群聊已不存在，请重新设置槽位', 'error');
+        if (intent.resourceId && !target) addToast('该群聊已不存在，请重新设置槽位', 'error');
     });
     const [messages, setMessages] = useState<Message[]>([]);
     const [totalMsgCount, setTotalMsgCount] = useState(0);
@@ -391,7 +391,7 @@ const GroupChat: React.FC = () => {
         setVisibleCount(count);
         setMessages(msgs);
         setTotalMsgCount(totalCount);
-        if (index < 0) { addToast('这条记录已不在群聊里', 'info'); return; }
+        if (index < 0) { addToast('该记录已不在群聊中', 'info'); return; }
         setFlashMsgId(messageId);
         requestAnimationFrame(() => requestAnimationFrame(() => {
             pendingMediaAutoScrollIdRef.current = null;
@@ -554,7 +554,7 @@ const GroupChat: React.FC = () => {
         if (!selectedMessage) return;
         const targetId = selectedMessage.id;
         if (!(await requestConfirm({
-            title: '删除这条群消息？',
+            title: '删除此群消息？',
             message: '删除后不可恢复。',
             confirmText: '删除',
         }))) return;
@@ -833,7 +833,7 @@ const GroupChat: React.FC = () => {
         const targetGroup = groups.find(g => g.id === id);
         if (!(await requestConfirm({
             title: `解散群聊「${targetGroup?.name || ''}」？`,
-            message: '群消息、群记忆以及成员私聊里关联的话题盒卡片都会被永久清除。',
+            message: '群消息、群记忆以及成员私聊中关联的话题盒卡片都会被永久清除。',
             confirmText: '解散群聊',
         }))) return;
         // 清理旧版本可能留下的群记忆副本，以及公共话题盒投递到成员私聊的卡片。
@@ -1008,10 +1008,10 @@ const GroupChat: React.FC = () => {
         if (packetTab === 'lucky') {
             const shares = parseInt(packetShares, 10);
             if (!Number.isFinite(shares) || shares < 1) { addToast('份数至少 1 份', 'error'); return; }
-            if (total / shares < 0.01) { addToast('每份至少 0.01，份数太多啦', 'error'); return; }
+            if (total / shares < 0.01) { addToast('每份至少 0.01，份数过多', 'error'); return; }
             meta = makePacketMeta({ packetType: 'lucky', totalAmount: total, shares, note: packetNote, now: Date.now() });
         } else {
-            if (!packetTargetId) { addToast('选一位成员作为专属红包对象', 'error'); return; }
+            if (!packetTargetId) { addToast('请选择一位成员作为专属红包对象', 'error'); return; }
             meta = makePacketMeta({ packetType: 'direct', totalAmount: total, targetId: packetTargetId, note: packetNote, now: Date.now() });
         }
         handleSendMessage('[红包]', 'transfer', meta);
@@ -1046,10 +1046,10 @@ const GroupChat: React.FC = () => {
         if (!outcome.ok) {
             const reasonText: Record<string, string> = {
                 expired: '红包已过期',
-                already_claimed: '你已经抢过这个红包了',
-                sold_out: '手慢了，红包已被领完',
-                not_target: '这个红包不是发给你的',
-                not_pending: '红包已经被处理过了',
+                already_claimed: '你已领取过该红包',
+                sold_out: '红包已被领完',
+                not_target: '该红包并非发给你',
+                not_pending: '红包已被处理',
             };
             addToast(reasonText[outcome.reason] || '操作失败', 'info');
         } else {
@@ -1346,7 +1346,7 @@ const GroupChat: React.FC = () => {
                 if (force) addToast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条会保留原文；热区以前暂无可整理记录`, 'info');
                 return false;
             }
-            setGroupPalaceStatus(`正在把 ${batchPlan.messages.length} 条旧群聊整理成公共话题盒…`);
+            setGroupPalaceStatus(`正在将 ${batchPlan.messages.length} 条旧群聊整理为公共话题盒…`);
             setSummaryProgress(`正在整理 ${batchPlan.messages.length} 条旧群聊…`);
             const prompt = buildGroupTopicPrompt(groupForArchive, batchPlan.messages, charactersRef.current, userProfile.name);
             const response = await fetch(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -1431,8 +1431,8 @@ const GroupChat: React.FC = () => {
     const deleteTopicBox = async (boxId: string) => {
         if (!activeGroup) return;
         if (!(await requestConfirm({
-            title: '删除这个公共话题盒？',
-            message: '成员私聊里同步的话题盒卡片也会一并移除。',
+            title: '删除此公共话题盒？',
+            message: '成员私聊中同步的话题盒卡片也会一并移除。',
             confirmText: '删除',
         }))) return;
         const nextBoxes = (activeGroup.topicBoxes || []).filter(box => box.id !== boxId);
@@ -1494,7 +1494,7 @@ const GroupChat: React.FC = () => {
         const mainApi = resolveGlobalMainApi(apiConfig);
         // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
         if (!isRunnableLlmApi(mainApi)) {
-            roundToast('请先在设置里填好 API', 'error');
+            roundToast('请先在设置中填写 API', 'error');
             return;
         }
 
@@ -1685,7 +1685,7 @@ const GroupChat: React.FC = () => {
         const roundToast = roundToastFor(group);
         // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
         if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
-            roundToast('请先在设置里填好 API', 'error');
+            roundToast('请先在设置中填写 API', 'error');
             return;
         }
 
@@ -1915,7 +1915,7 @@ const GroupChat: React.FC = () => {
                     console.warn('[GroupChat] 群聊编排失败:', e);
                     lastError = e;
                     explicitNotices.push(roundFailureTone(e) === 'explicit'
-                        ? joinRoundNotices([`群聊编排失败：${describeRoundError(e)}`, '这一轮按各自想说的直接发出'])
+                        ? joinRoundNotices([`群聊编排失败：${describeRoundError(e)}`, '本轮已按各自内容直接发出'])
                         : '');
                     if (roundFailureTone(e) !== 'explicit') softOrchestration = true;
                 }
@@ -2608,27 +2608,27 @@ const GroupChat: React.FC = () => {
                                     className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'director' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
                                 >
                                     <div className="text-xs font-bold text-slate-700">导演模式（默认）</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">一次 API 调用生成整轮群聊。快、省 token，但角色偶尔可能串号。</p>
+                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">一次 API 调用生成整轮群聊。速度快、节省 token，但角色偶尔可能串号。</p>
                                 </div>
                                 <div
                                     onClick={() => { setTempReplyMode('roundRobin'); trackEvent('切换群聊回复生成模式', { mode: 'roundRobin' }); }}
                                     className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
                                 >
                                     <div className="text-xs font-bold text-slate-700">轮询模式</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员各自决定说不说、说什么，再排成真实的群聊先后。更真实、彻底防串号，但更慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
+                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员各自决定是否发言及发言内容，再编排为自然的群聊顺序。更真实，且可避免串号，但速度较慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
                                 </div>
                             </div>
                             <div className="flex items-center justify-between mt-3">
                                 <div className="flex-1 pr-3">
                                     <div className="text-xs font-bold text-slate-700">心象</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊里的心象开关</p>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊中的心象开关</p>
                                 </div>
                                 <Switch size="sm" checked={tempPsycheEnabled} onChange={next => { setTempPsycheEnabled(next); trackGroupPsycheToggle(next); }} aria-label="心象" />
                             </div>
                             <div className="flex items-center justify-between mt-3">
                                 <div className="flex-1 pr-3">
                                     <div className="text-xs font-bold text-slate-700">译文</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊里的消息翻译</p>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊中的消息翻译</p>
                                 </div>
                                 <Switch size="sm" checked={tempTranslationEnabled} onChange={next => { setTempTranslationEnabled(next); trackGroupTranslationToggle(next); }} aria-label="译文" />
                             </div>
@@ -2641,7 +2641,7 @@ const GroupChat: React.FC = () => {
                             </div>
                         </ChatSettingsSection>
 
-                        <ChatSettingsSection title="群友" summary={(() => { const count = tempNpcs.filter(npc => !npc.removedAt && npc.name.trim()).length; return count ? `${count} 位` : '没有群友'; })()}>
+                        <ChatSettingsSection title="群友" summary={(() => { const count = tempNpcs.filter(npc => !npc.removedAt && npc.name.trim()).length; return count ? `${count} 位` : '暂无群友'; })()}>
                             <GroupNpcEditor npcs={tempNpcs} onChange={setTempNpcs} groupName={tempGroupName || activeGroup?.name || ''}
                                 members={characters.filter(c => activeGroup?.members.includes(c.id))} />
                         </ChatSettingsSection>
@@ -2676,7 +2676,7 @@ const GroupChat: React.FC = () => {
                                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">AI 上下文条数 ({contextLimit})</label>
                                 <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
                                 <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">角色每次发言时参考多少条群聊历史。越多越连贯，但越慢、越费 token。</p>
+                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">角色每次发言时参考多少条群聊历史。条数越多越连贯，但速度越慢、消耗的 token 越多。</p>
                             </div>
 
                             <div>
@@ -2700,7 +2700,7 @@ const GroupChat: React.FC = () => {
                             <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
                                 {([
                                     { id: 'auto' as const, title: '自动整理', desc: '满100条自动成盒' },
-                                    { id: 'manual' as const, title: '手动整理', desc: '只在点击时成盒' },
+                                    { id: 'manual' as const, title: '手动整理', desc: '仅在点击时成盒' },
                                 ]).map(option => {
                                     const active = (activeGroup?.topicArchiveMode || 'auto') === option.id;
                                     return (
@@ -2720,7 +2720,7 @@ const GroupChat: React.FC = () => {
                                 <p className="text-[11px] font-bold text-primary">一份总结，全群共同记住</p>
                                 <p className="text-[10px] leading-5 text-slate-500">
                                     最近 {GROUP_TOPIC_HOT_ZONE} 条始终保留原文；更早的记录累计 {GROUP_TOPIC_BUFFER_THRESHOLD} 条后{(activeGroup?.topicArchiveMode || 'auto') === 'auto' ? '自动整理' : '等待你手动整理'}成公共话题盒。
-                                    盒子只属于本群，同时会作为卡片送到每位成员私聊，之后可被各自的私聊上下文与归档正常理解。
+                                    话题盒仅属于本群，同时会作为卡片发送至每位成员的私聊，之后可被各自的私聊上下文与归档正常理解。
                                 </p>
                                 <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[10px]">
                                     <span className="text-slate-500">热区以前待整理</span>
@@ -2775,7 +2775,7 @@ const GroupChat: React.FC = () => {
                                     );
                                 })}
                                 {(activeGroup?.topicBoxes?.length || 0) === 0 && (
-                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">聊天还在近期热区里。内容足够多后，会自动出现第一只公共话题盒。</div>
+                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">当前聊天仍在近期热区内。内容达到一定数量后，将自动生成首个公共话题盒。</div>
                                 )}
                             </div>
                         </ChatSettingsSection>
@@ -2872,12 +2872,12 @@ const GroupChat: React.FC = () => {
 
                     {packetTab === 'lucky' ? (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">份数（大家抢，随机金额）</label>
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">份数（随机金额）</label>
                             <input type="text" inputMode="numeric" value={packetShares} onChange={e => setPacketShares(e.target.value.replace(/\D/g, ''))} className="w-full px-5 py-3 bg-slate-100 rounded-2xl text-lg font-bold outline-none text-slate-800" />
                         </div>
                     ) : (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">发给谁（只有 TA 能收）</label>
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">接收人（仅 TA 可领取）</label>
                             <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto pr-1">
                                 {(activeGroup?.members || []).map(mid => {
                                     const c = characters.find(ch => ch.id === mid);
@@ -2893,7 +2893,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     )}
 
-                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，可不填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300" />
+                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，选填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300" />
                 </div>
             </Modal>
 
@@ -2902,7 +2902,7 @@ const GroupChat: React.FC = () => {
                 {(() => {
                     const pMsg = messages.find(m => m.id === selectedPacketId);
                     const meta = pMsg?.metadata as GroupPacketMeta | undefined;
-                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6">这个红包的数据不见了</div>;
+                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6">该红包的数据已丢失</div>;
                     const status = effectivePacketStatus(meta, Date.now());
                     const senderName = pMsg.role === 'user' ? userProfile.name : nameOf(pMsg.charId);
                     const userClaimed = meta.claims.some(c => c.claimantId === 'user');
@@ -2987,7 +2987,7 @@ const GroupChat: React.FC = () => {
                                 </div>
                             </header>
                             {!decorationCollapsed && <>
-                            <p className="chat-decoration-summary">{tab === 'chrome-layout' ? '布局跟随全局默认，未单独调整布局的私聊也会一起变。' : '只对本群生效，叠加在全局设置之上。'}</p>
+                            <p className="chat-decoration-summary">{tab === 'chrome-layout' ? '布局跟随全局默认，未单独调整布局的私聊也会随之改变。' : '仅对本群生效，叠加在全局设置之上。'}</p>
                             <nav className="chat-decoration-tabs" aria-label="装扮分类">
                                 <button type="button" aria-pressed={tab === 'chrome-layout'} onClick={() => setModalType('chrome-layout')}>布局</button>
                                 <button type="button" aria-pressed={tab === 'chrome-sound'} onClick={() => setModalType('chrome-sound')}>声音</button>
@@ -3045,8 +3045,8 @@ const GroupChat: React.FC = () => {
                         <p>群聊积累到一定数量后，较旧内容会被压缩成群成员共享的话题盒，并进入各成员的私聊背景。因此旧话题可能在之后再次被提起。</p>
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">在哪里整理？</div>
-                        <p>打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点「立即整理当前可归档内容」就会为本群整理一次，摘要卡送到各成员的私聊。</p>
+                        <div className="font-bold text-slate-800 mb-1">如何整理？</div>
+                        <p>打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点击「立即整理当前可归档内容」即可为本群整理一次，摘要卡将发送至各成员的私聊。</p>
                     </div>
                     <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500">
                         模型看到一段记录，不代表必须马上回应；是否主动提起仍会受当前话题和角色性格影响。

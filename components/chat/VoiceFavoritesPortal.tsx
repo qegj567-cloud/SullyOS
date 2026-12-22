@@ -266,7 +266,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         stopPlayback();
         const blob = await getVoiceFavoriteBlob(item.id);
         if (!blob) {
-            setAudioError('这条收藏的音频文件缺失，请回到来源重新收藏。');
+            setAudioError('该收藏的音频文件缺失，请返回来源重新收藏。');
             return;
         }
         const url = URL.createObjectURL(blob);
@@ -284,13 +284,13 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             setPlayingId(item.id);
         } catch {
             stopPlayback();
-            setAudioError('浏览器阻止了播放，请再点一次。');
+            setAudioError('浏览器阻止了播放，请再次点击。');
         }
     };
 
     const confirmUnfavorite = () => requestConfirm({
-        title: '取消收藏这条内容？',
-        message: '取消后如果原消息已删除或来自通话/见面，收藏里保留的快照与音频将无法找回。',
+        title: '取消收藏此内容？',
+        message: '取消后如果原消息已删除或来自通话/见面，收藏中保留的快照与音频将无法恢复。',
         confirmText: '取消收藏',
     });
 
@@ -340,7 +340,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <ol className="mt-3 space-y-3">
                             {item.conversation.map(entry => <li key={entry.messageId} className={`rounded-xl p-3 ${entry.role === 'user' ? 'ml-4 bg-violet-50' : 'mr-4 bg-slate-100'}`}>
                                 <div className="text-[10px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
-                                {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在这份备份中</p>)
+                                {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在此备份中</p>)
                                     : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{plainChatText(entry.content) || '（无文字内容）'}</p>}
                             </li>)}
                         </ol>
@@ -389,7 +389,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         setAudioError(null);
         try {
             const blob = await getVoiceFavoriteBlob(item.id);
-            if (!blob?.size) throw new Error('这条收藏的音频文件缺失，请回到来源重新收藏。');
+            if (!blob?.size) throw new Error('该收藏的音频文件缺失，请返回来源重新收藏。');
             const mime = blob.type.split(';')[0].toLowerCase();
             const ext = ({ 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/x-wav': 'wav',
                 'audio/wave': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/wav': 'wav', 'audio/aac': 'aac', 'audio/flac': 'flac' } as Record<string, string>)[mime] ?? 'audio';
@@ -470,8 +470,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const emptyText = activeTab === 'chat'
         ? '长按消息可单条收藏，也可进入多选，将一段对话合并收藏。'
         : activeTab === 'voice'
-            ? '在聊天、通话或见面里长按语音，就能收藏到这里。'
-            : '在聊天或相册里收藏图片；这里只保存引用，不复制图片。';
+            ? '在聊天、通话或见面中长按语音，即可收藏到此处。'
+            : '在聊天或相册中收藏图片；此处仅保存引用，不复制图片。';
 
     const portal = (
         <div className="favorites-root">
@@ -576,8 +576,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <div className="h-full min-h-64 grid place-items-center text-center px-8">
                             <div>
                                 {searchActive ? <MagnifyingGlass size={34} className="mx-auto text-slate-300" /> : tab === 'chat' ? <ChatCircleDots size={34} className="mx-auto text-slate-300" /> : tab === 'voice' ? <Waveform size={34} className="mx-auto text-slate-300" /> : <Image size={34} className="mx-auto text-slate-300" />}
-                                <p className="mt-4 break-words text-sm font-bold text-slate-500">{searchActive ? `没有找到“${searchQuery.trim()}”` : `这里还没有${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
-                                <p className="mt-1.5 text-xs leading-5 text-slate-400">{owner || (activeTab === 'voice' && voiceFilter !== 'all') ? '试试切换角色或放宽筛选条件。' : searchActive ? '试试缩短关键词，或换一个更具体的词。' : emptyText}</p>
+                                <p className="mt-4 break-words text-sm font-bold text-slate-500">{searchActive ? `未找到“${searchQuery.trim()}”` : `暂无${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
+                                <p className="mt-1.5 text-xs leading-5 text-slate-400">{owner || (activeTab === 'voice' && voiceFilter !== 'all') ? '请切换角色或放宽筛选条件。' : searchActive ? '请缩短关键词，或更换为更具体的词。' : emptyText}</p>
                             </div>
                         </div>
                     ) : activeTab === 'image' ? renderImages() : visibleItems.map(item =>

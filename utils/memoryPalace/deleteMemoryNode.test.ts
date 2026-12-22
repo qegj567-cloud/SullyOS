@@ -147,7 +147,7 @@ describe('runMemoryTransaction', () => {
         await expect(runMemoryTransaction(['memory_nodes'], async tx => {
             tx.objectStore('memory_nodes').put(makeNode('split-first', 'split-char'));
             await new Promise(resolve => setTimeout(resolve, 10));
-        })).rejects.toThrow('没有在同一笔里完成');
+        })).rejects.toThrow('未在同一次操作中完成');
     });
 
     it('aborts when the body throws synchronously', async () => {

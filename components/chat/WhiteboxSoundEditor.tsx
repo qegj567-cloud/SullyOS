@@ -100,7 +100,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
         if (!file) return;
         if (!file.type.startsWith('audio/')) { addToast('请选择音频文件（mp3 / wav / ogg 等）。', 'error'); return; }
         if (file.size > MAX_UPLOAD_BYTES) {
-            addToast(`音频太大（${Math.round(file.size / 1024)}KB）。绑定到进阶样式分享时会进分享码，请用 ≤ ${MAX_UPLOAD_BYTES / 1024}KB 的短提示音，或改用「音频 URL」。`, 'error');
+            addToast(`音频过大（${Math.round(file.size / 1024)}KB）。绑定到进阶样式分享时会写入分享码，请用 ≤ ${MAX_UPLOAD_BYTES / 1024}KB 的短提示音，或改用「音频 URL」。`, 'error');
             return;
         }
         setBusy(true);
@@ -111,7 +111,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
             onChangeSound(next);
             playWhiteboxSound(next);
         } catch {
-            addToast('读取音频失败，请换个文件重试。', 'error');
+            addToast('读取音频失败，请更换文件后重试。', 'error');
         } finally {
             setBusy(false);
         }
@@ -134,7 +134,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
     const handleShareExport = async () => {
         if (!sound) return;
         const ok = await copyText(encodeSoundShare(sound));
-        if (ok) addToast('已复制提示音分享码，发给别人粘贴导入即可（不含界面样式）。', 'success');
+        if (ok) addToast('已复制提示音分享码，他人粘贴后即可导入（不含界面样式）。', 'success');
         else addToast('复制失败，请重试。', 'error');
     };
     const handleShareImport = () => setImportDraft('');
@@ -160,12 +160,12 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
     return (
         <div className="space-y-4">
             <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-700">
-                {hint ?? <>🔔 提示音只在 <b>ta 新发的消息成为最新一条</b> 时响一次；你自己发消息、翻旧记录都不会响。</>}
+                {hint ?? <>🔔 提示音仅在 <b>ta 新发的消息成为最新一条</b> 时响一次；自己发送消息或查看旧记录时不会响。</>}
             </div>
 
             {/* 内置音效 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置音效 <span className="font-normal text-slate-400">· 点一下试听并选用</span></div>
+                <div className="mb-2 text-[11px] font-bold text-slate-500">内置音效 <span className="font-normal text-slate-400">· 点击试听并选用</span></div>
                 <div className="flex flex-wrap gap-1.5">
                     {Object.entries(BUILTIN_SOUNDS).map(([key, s]) => (
                         <button key={key} onClick={() => pickBuiltin(key)} className={chipCls(isBuiltin && src === key)}>
@@ -258,8 +258,8 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                             <span className="block text-[12px] font-bold text-slate-700">绑定到进阶样式一起分享</span>
                             <span className="block text-[10px] leading-snug text-slate-400">
                                 {bound
-                                    ? '已绑定：分享这套样式时会带上提示音（上传的音频会进分享码，可能变大）。'
-                                    : '未绑定：样式分享码保持轻量、只含皮肤；提示音用下方分享码单独传。'}
+                                    ? '已绑定：分享此样式时会附带提示音（上传的音频会写入分享码，体积可能增大）。'
+                                    : '未绑定：样式分享码仅含界面样式，体积较小；提示音可通过下方分享码单独分享。'}
                             </span>
                         </span>
                         <Switch size="sm" checked={bound} onChange={next => onChangeBound?.(next)} aria-label="绑定到进阶样式一起分享" />

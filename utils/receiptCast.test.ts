@@ -28,8 +28,8 @@ it('keeps selected roles across groups and requires a portrait for every member'
         click(button('二组'));
         for (const n of [1,2,3,4]) click(person('演员'+n));
         expect(person('演员5').disabled).toBe(true);
-        click(button('选好了'));
-        expect(host.textContent).toContain('演员0 还没有合影形象');
+        click(button('下一步：选择形象'));
+        expect(host.textContent).toContain('演员0 暂无合影形象');
         expect(button('加入小票合影').disabled).toBe(true);
         expect(host.querySelectorAll('.receipt-look')).toHaveLength(5);
         expect(host.textContent).toContain('小小窝');

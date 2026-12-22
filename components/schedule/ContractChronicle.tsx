@@ -42,7 +42,7 @@ export default function ContractChronicle({tasks, renderTask, focusId, onFocused
                 return <React.Fragment key={t.id}>{heading && <h3 className="tc-chronicle-month">{next.slice(0,4)} 年 {Number(next.slice(5))} 月</h3>}
                     <div className="tc-chronicle-entry"><small>已履约 · {date.slice(5).replace('-', '.')}</small>{renderTask(t)}</div></React.Fragment>;
             })}
-            {!filtered.length && <p className="tc-empty">{tasks.length ? '没有匹配的约定' : '完成的约定会收在这里'}</p>}
+            {!filtered.length && <p className="tc-empty">{tasks.length ? '暂无匹配的约定' : '完成的约定会收在这里'}</p>}
             <ContractPager page={current} count={filtered.length} onPage={setPage} />
         </div>
     </section>;

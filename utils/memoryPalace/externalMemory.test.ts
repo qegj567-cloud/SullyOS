@@ -95,7 +95,10 @@ describe('外部记忆搬家', () => {
             valence: 0,
             arousal: 0,
             tags: [],
-        }])).toThrow(/room/);
+        }])).toThrow(expect.objectContaining({
+            message: '第 1 条的内容、房间、重要性等字段格式有误',
+            cause: expect.stringContaining('room'),
+        }));
         expect(() => assertExternalMemorySchema([{
             date: null,
             content: '正文',
@@ -103,7 +106,10 @@ describe('外部记忆搬家', () => {
             importance: 7,
             mood: 'neutral',
             tags: [],
-        }])).toThrow(/valence/);
+        }])).toThrow(expect.objectContaining({
+            message: '第 1 条的内容、房间、重要性等字段格式有误',
+            cause: expect.stringContaining('valence'),
+        }));
     });
 
     it('清洗结果保留完整 content，并按日期与房间生成可向量化节点', () => {

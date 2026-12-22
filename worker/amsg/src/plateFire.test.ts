@@ -158,7 +158,7 @@ describe('后台任务分派：聊天那几道门一道都不该拦它', () => {
       jobValue: await packStateValue(JSON.stringify(jobInput())),
       metadata: { [AMSG_TASK_KIND_KEY]: 'something-new' },
     });
-    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/不认识的任务种类.*重新部署/s);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/未知的任务种类.*重新部署/s);
   });
 
   it('没标 kind 的任务照旧走聊天主干（存量任务一条都不受影响）', async () => {
@@ -316,7 +316,7 @@ describe('门牌整理 handler', () => {
     'kind=%s 走「不认识的任务种类」，不是一句无关的报错',
     async (kind) => {
       const { ctx } = makeCtx({ metadata: { [AMSG_TASK_KIND_KEY]: kind } });
-      await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/不认识的任务种类/);
+      await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/未知的任务种类/);
     },
   );
 

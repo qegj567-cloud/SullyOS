@@ -57,7 +57,7 @@ export interface AmsgCapabilityInput {
 
 const LABELS: Record<AmsgCapabilityId, string> = {
   worker: '后台连接',
-  push: '这台设备的通知',
+  push: '此设备的通知',
   schedule: '定时主动消息',
   instant: '私聊云端生成',
   cloudGen: '云端生成（日程 / 人格模拟 / 梦境）',
@@ -78,11 +78,11 @@ export function buildAmsgCapabilityRows(input: AmsgCapabilityInput): AmsgCapabil
 
   const workerRow = input.worker === 'checking' ? row('worker', 'checking', '正在检测')
     : input.worker === 'ok' ? row('worker', 'ok')
-      : row('worker', 'bad', input.worker === 'outdated' ? '后台版本过旧，需要更新' : '这一刻连不上后台', 'worker');
+      : row('worker', 'bad', input.worker === 'outdated' ? '后台版本过旧，需要更新' : '当前无法连接后台', 'worker');
   const pushRow = input.push === 'checking' ? row('push', 'checking', '正在检测')
     : input.push === 'ok' ? row('push', 'ok')
-      : input.push === 'none' ? row('push', 'off', '还没开通知')
-        : row('push', 'bad', '暂时查不到通知状态', 'push');
+      : input.push === 'none' ? row('push', 'off', '未开启通知')
+        : row('push', 'bad', '暂时无法查询通知状态', 'push');
 
   /**
    * 依赖后台的能力：没开 → 探测中 → 后台坏 → 通知坏 → 后台任务被暂停 → 能用。
@@ -92,14 +92,14 @@ export function buildAmsgCapabilityRows(input: AmsgCapabilityInput): AmsgCapabil
   const dependent = (id: AmsgCapabilityId, count: number, opts: { offNote: string; okNote: string; needsPush?: boolean; needsCron?: boolean }) => {
     if (count <= 0) return row(id, 'off', opts.offNote);
     if (input.worker === 'checking' || (opts.needsPush && input.push === 'checking')) return row(id, 'checking', '正在检测');
-    if (input.worker !== 'ok') return row(id, 'bad', input.worker === 'outdated' ? '后台版本过旧' : '后台连不上', 'worker');
-    if (opts.needsPush && input.push !== 'ok') return row(id, 'bad', '通知没开，消息送不到', 'push');
+    if (input.worker !== 'ok') return row(id, 'bad', input.worker === 'outdated' ? '后台版本过旧' : '无法连接后台', 'worker');
+    if (opts.needsPush && input.push !== 'ok') return row(id, 'bad', '通知未开启，消息无法送达', 'push');
     if (opts.needsCron && input.cronPaused) return row(id, 'bad', '后台任务已暂停', 'cron');
     return row(id, 'ok', opts.okNote);
   };
-  const characters = (count: number) => `${count} 位角色已开`;
+  const characters = (count: number) => `${count} 位角色已开启`;
 
-  const scheduled = { offNote: '还没有角色开启', needsPush: true, needsCron: true };
+  const scheduled = { offNote: '暂无角色开启', needsPush: true, needsCron: true };
   let instant = dependent('instant', input.instantOn ? 1 : 0, { offNote: '开关未打开', okNote: '', needsPush: true });
   if (instant.state === 'ok' && input.instantBlocked) instant = row('instant', 'bad', input.instantBlocked, 'worker');
 
@@ -109,17 +109,17 @@ export function buildAmsgCapabilityRows(input: AmsgCapabilityInput): AmsgCapabil
    */
   const cloudGenOn = CLOUD_GEN_PURPOSES.filter(purpose => input.cloudGenOn.includes(purpose));
   let cloudGen = dependent('cloudGen', cloudGenOn.length, {
-    offNote: '都在本机生成',
-    okNote: cloudGenOn.length === CLOUD_GEN_PURPOSES.length ? '' : `已开：${cloudGenOn.map(purpose => CLOUD_GEN_PURPOSE_META[purpose].label).join(' / ')}`,
+    offNote: '均在本机生成',
+    okNote: cloudGenOn.length === CLOUD_GEN_PURPOSES.length ? '' : `已开启：${cloudGenOn.map(purpose => CLOUD_GEN_PURPOSE_META[purpose].label).join(' / ')}`,
     needsPush: input.cloudGenNotify,
   });
   // 后台本身没问题时再看它认不认识代跑：不认识的话什么都交不上去，比通知没开更要紧。
   const workerFine = cloudGen.state === 'ok' || cloudGen.cause === 'push';
   if (workerFine && input.cloudGenSupport !== 'supported') {
     cloudGen = input.cloudGenSupport === 'checking' ? row('cloudGen', 'checking', '正在检测')
-      : row('cloudGen', 'bad', input.cloudGenSupport === 'unsupported' ? '后台版本还不支持，需要更新' : '暂时查不到后台是否支持', 'worker');
+      : row('cloudGen', 'bad', input.cloudGenSupport === 'unsupported' ? '后台版本暂不支持，需要更新' : '暂时无法确认后台是否支持', 'worker');
   } else if (cloudGen.cause === 'push') {
-    cloudGen = { ...cloudGen, note: '通知没开，完成时不会弹通知' };
+    cloudGen = { ...cloudGen, note: '通知未开启，完成时不会发送通知' };
   }
 
   return [
@@ -130,6 +130,6 @@ export function buildAmsgCapabilityRows(input: AmsgCapabilityInput): AmsgCapabil
     cloudGen,
     dependent('away', input.awayChars, { ...scheduled, okNote: characters(input.awayChars) }),
     dependent('date', input.dateChars, { ...scheduled, okNote: characters(input.dateChars) }),
-    dependent('mcp', input.mcpServers, { offNote: '还没有可上云的服务器', okNote: `${input.mcpServers} 台服务器` }),
+    dependent('mcp', input.mcpServers, { offNote: '暂无可上云的服务器', okNote: `${input.mcpServers} 台服务器` }),
   ];
 }

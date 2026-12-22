@@ -39,9 +39,9 @@ const CAMERA_OPTIONS: Array<{
   data: string;
 }> = [
   { id: 'off', index: '0', title: '不打开', detail: '默认与最私密的选择', data: '不采集 · 不注入' },
-  { id: 'fake', index: '1', title: '静态机位', detail: '放一张图，只用于通话画面和截图', data: '图片不发送' },
+  { id: 'fake', index: '1', title: '虚拟摄像头', detail: '使用一张图片，仅用于通话画面和截图', data: '图片不发送' },
   { id: 'emotion', index: '2', title: '本地情绪', detail: '本机识别表情，用文字轻量矫正回复', data: '仅注入情绪文字' },
-  { id: 'snapshot', index: '3', title: '每轮快照', detail: '点击发送时截一帧；本地记录只保留最近 3 轮', data: '旧图显示 [图片]' },
+  { id: 'snapshot', index: '3', title: '每轮快照', detail: '点击发送时截取一帧；本地记录仅保留最近 3 轮', data: '旧图显示 [图片]' },
 ];
 
 type AvatarOptionsProps = Pick<CallSetupGuideProps,
@@ -108,7 +108,7 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
           <>
             <button type="button" onClick={onChooseModelFile} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left active:bg-current/[.035]" style={{ borderColor: line }}>
               <FileZip size={18} style={{ color: accentColor }} />
-              <span><span className="block text-[13px] font-medium">模型文件</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>Live2D ZIP 或 VRM；.vroid 会提示先导出</span></span>
+              <span><span className="block text-[13px] font-medium">模型文件</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>Live2D ZIP 或 VRM；.vroid 需先导出为 VRM</span></span>
               <ArrowRight size={14} style={{ color: muted }} />
             </button>
             <button type="button" onClick={onChooseLive2DFolder} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left active:bg-current/[.035]" style={{ borderColor: line }}>
@@ -119,7 +119,7 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
             {modelFormat === 'live2d' && onConfigureLive2D && (
               <button type="button" onClick={onConfigureLive2D} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-3.5 text-left active:bg-current/[.035]">
                 <Gear size={18} style={{ color: accentColor }} />
-                <span><span className="block text-[13px] font-medium">校准构图、动作与真·衣橱</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>预览保持常驻，动作与参数在悬浮设置窗里调整</span></span>
+                <span><span className="block text-[13px] font-medium">校准构图、动作与真·衣橱</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>预览保持常驻，动作与参数在悬浮设置窗中调整</span></span>
                 <ArrowRight size={14} style={{ color: muted }} />
               </button>
             )}
@@ -133,7 +133,7 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
         ) : (
           <button type="button" onClick={onManageDatePortraits} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-4 text-left active:bg-current/[.035]">
             <ImageSquare size={18} style={{ color: accentColor }} />
-            <span><span className="block text-[13px] font-medium">{hasDatePortraits ? '管理见面立绘表情' : '添加见面立绘'}</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>沿用见面模式的服装与表情；AI 只按通话情绪切同套表情</span></span>
+            <span><span className="block text-[13px] font-medium">{hasDatePortraits ? '管理见面立绘表情' : '添加见面立绘'}</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>沿用见面模式的服装与表情；AI 仅按通话情绪切换同套表情</span></span>
             <ArrowRight size={14} style={{ color: muted }} />
           </button>
         )}
@@ -212,12 +212,12 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
             <div>
               <div className="text-[9px] font-semibold tracking-[0.28em]" style={{ color: muted }}>VIDEO LINK / PREPARATION</div>
               <h2 id="call-setup-guide-title" className="mt-1.5 text-[23px] font-semibold leading-none">
-                {step === 'model' ? '选择对方的视频形象。' : '你要怎样入镜？'}
+                {step === 'model' ? '选择对方的视频形象。' : '选择你的入镜方式。'}
               </h2>
               <p className="mt-2 text-[11px] leading-5" style={{ color: muted }}>
                 {step === 'model'
-                  ? `动态模型、静态图片和见面立绘都在这里切换，桌面与视频通话共用同一选择。`
-                  : '选择只对本次通话生效；下次打开仍从关闭开始。'}
+                  ? `动态模型、静态图片和见面立绘均可在此切换，桌面与视频通话共用同一选择。`
+                  : '选择仅对本次通话生效，下次打开时恢复为关闭。'}
               </p>
             </div>
             <button type="button" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border active:scale-90" style={{ borderColor: line }} aria-label="关闭">
@@ -266,12 +266,12 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                       <span className="block text-[13px] font-medium">{option.title}</span>
                       <span className="mt-0.5 block text-[10px] leading-4" style={{ color: muted }}>{option.detail}</span>
                     </span>
-                    <span className="text-right text-[9px] font-medium tracking-[.08em]" style={{ color: active ? accentColor : muted }}>{needsImage ? '选图片' : option.data}</span>
+                    <span className="text-right text-[9px] font-medium tracking-[.08em]" style={{ color: active ? accentColor : muted }}>{needsImage ? '选择图片' : option.data}</span>
                   </button>
                 );
               })}
               <p className="border-t px-5 py-3 text-[10px] leading-5" style={{ borderColor: line, color: muted }}>
-                本地情绪只注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。静态机位永远不随消息发送。
+                本地情绪仅注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。虚拟摄像头不会随消息发送。
               </p>
             </section>
           )}
@@ -292,7 +292,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
             className="keep-white flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-semibold text-white transition active:scale-[.98] disabled:opacity-40"
             style={{ background: `linear-gradient(100deg, ${accentColor}c8, ${accentColor})`, boxShadow: `0 10px 28px ${accentColor}2f` }}
           >
-            {step === 'model' ? '下一步：设置我的镜头' : fakeImageMissing ? '先选择静态图片' : '按这个方案接通'} <ArrowRight size={15} weight="bold" />
+            {step === 'model' ? '下一步：设置我的镜头' : fakeImageMissing ? '请先选择静态图片' : '按此方案接通'} <ArrowRight size={15} weight="bold" />
           </button>
         </footer>
       </div>

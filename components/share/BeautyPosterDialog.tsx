@@ -31,7 +31,7 @@ function BeautyPosterDialog({ code, close }: { code: string; close: () => void }
     setBusy(true); setError('');
     try {
       const current = await beautyRequest<BeautyShare>(`/shares/${code}`);
-      if (current.revision !== share.revision) throw Error('作者刚刚发布了新版本，请关闭后重新生成预览图');
+      if (current.revision !== share.revision) throw Error('作者已发布新版本，请关闭后重新生成预览图');
       const canvas = await preview.current.capture();
       const blob = await beautyPoster(canvas, share);
       await shareOrDownloadBlob({ blob, fileName: `${safeShareFileName(share.metadata.name)}-${code}.png`, shareTitle: share.metadata.name });

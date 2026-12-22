@@ -38,7 +38,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             const result = await parseCreatorPsd(await f.arrayBuffer());
             setPsdParts(result.parts);
             setPsdWarnings(result.warnings);
-            if (!result.parts.length) addToast('没解析出部件，看看「命名规则」里的结构要求', 'error');
+            if (!result.parts.length) addToast('未解析出部件，请查看「命名规则」中的结构要求', 'error');
         } catch (err) {
             addToast('PSD 解析失败：' + String((err as Error)?.message || err), 'error');
         } finally {
@@ -52,8 +52,8 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 
     const savePsdParts = async () => {
         const ready = psdParts.filter(p => p.categoryKey);
-        if (!ready.length) { addToast('先给每个部件选好类目', 'error'); return; }
-        if (ready.length < psdParts.length) { addToast('还有部件没选类目', 'error'); return; }
+        if (!ready.length) { addToast('请先为每个部件选择类目', 'error'); return; }
+        if (ready.length < psdParts.length) { addToast('部分部件未选择类目', 'error'); return; }
         setBusy(true);
         try {
             for (const p of ready) {
@@ -70,7 +70,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
             }
             setPsdParts([]); setPsdWarnings([]);
             await load();
-            addToast(`已加入 ${ready.length} 个部件，进捏人器就能用啦`, 'success');
+            addToast(`已加入 ${ready.length} 个部件，可在捏人器中使用`, 'success');
         } catch (e) {
             addToast('保存失败：' + String((e as Error)?.message || e), 'error');
         } finally {
@@ -81,7 +81,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
     const removePart = async (part: CustomCreatorPart) => {
         const ok = await requestConfirm({
             title: `删除自定义部件「${part.name}」？`,
-            message: '删除后该部件将从捏人器里移除，此操作不可撤销。',
+            message: '删除后该部件将从捏人器中移除，此操作不可撤销。',
             confirmText: '确认删除',
             variant: 'danger',
         });
@@ -111,17 +111,17 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 <div className="rounded-2xl p-3.5 border border-white/10 space-y-2.5" style={{ background: 'rgba(255,255,255,0.04)' }}>
                     <div className="text-[13px] font-bold text-white flex items-center gap-1.5">
                         <FileArrowUp size={15} weight="bold" className="text-amber-300" />
-                        上传 PSD，批量加自定义部件
+                        上传 PSD，批量添加自定义部件
                     </div>
 
                     <button onClick={() => setShowRules(v => !v)} className="text-[11px] font-bold text-amber-200/90 flex items-center gap-1 active:opacity-70">
-                        {showRules ? '▾' : '▸'} PSD 怎么做（命名规则）
+                        {showRules ? '▾' : '▸'} PSD 制作说明（命名规则）
                     </button>
                     {showRules && (
                         <div className="text-[11px] text-indigo-100/60 leading-relaxed space-y-2 rounded-xl bg-black/25 p-2.5 border border-white/10">
-                            <div><b className="text-white/85">① 结构</b>：顶层<b>图层组 = 一个类目</b>，<b>组内每个图层 = 一个部件</b>。例：<code>眼睛</code> 组里放「杏眼」「圆眼」各一层 → 两个部件。</div>
+                            <div><b className="text-white/85">① 结构</b>：顶层<b>图层组 = 一个类目</b>，<b>组内每个图层 = 一个部件</b>。例：<code>眼睛</code> 组中放置「杏眼」「圆眼」各一层 → 两个部件。</div>
                             <div>
-                                <b className="text-white/85">② 组名 = 类目</b>（中英文都认）：
+                                <b className="text-white/85">② 组名 = 类目</b>（支持中英文）：
                                 <div className="flex flex-wrap gap-1 mt-1">
                                     {CC_CATEGORIES.map(c => (
                                         <span key={c.key} className="px-1.5 py-0.5 rounded bg-white/8 text-white/75">{c.label}<span className="text-white/35"> / {c.key}</span></span>
@@ -129,8 +129,8 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                                 </div>
                             </div>
                             <div><b className="text-white/85">③ 图层名 = 部件名</b>；换色标记 <code>#色</code> / <code>#原色</code>（头发+眼睛默认可换色）。</div>
-                            <div><b className="text-white/85">④ 显示 / 隐藏</b>：要导入的图层保持<b>显示</b>，隐藏图层会跳过；不透明度拉满。</div>
-                            <div><b className="text-white/85">⑤ 画布</b> 472×472 正方形。识别不出类目也没关系，下面能手动选。</div>
+                            <div><b className="text-white/85">④ 显示 / 隐藏</b>：要导入的图层保持<b>显示</b>，隐藏图层会跳过；不透明度设为 100%。</div>
+                            <div><b className="text-white/85">⑤ 画布</b> 472×472 正方形。无法识别类目时，可在下方手动选择。</div>
                         </div>
                     )}
 
@@ -183,7 +183,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                 <div className="space-y-2">
                     <div className="text-[12px] font-bold text-indigo-100/85 px-0.5">我的自定义部件{parts.length > 0 ? ` · ${parts.length}` : ''}</div>
                     {parts.length === 0 ? (
-                        <p className="text-[11px] text-indigo-300/45 py-3 text-center">还没有自定义部件。传个 PSD 试试～</p>
+                        <p className="text-[11px] text-indigo-300/45 py-3 text-center">暂无自定义部件，可上传 PSD 添加。</p>
                     ) : (
                         Object.keys(grouped).map(key => (
                             <div key={key}>
@@ -202,7 +202,7 @@ const CreatorPartsUploader: React.FC<{ onClose: () => void }> = ({ onClose }) =>
                         ))
                     )}
                     <p className="text-[11px] text-indigo-300/45 leading-relaxed px-0.5 pt-1">
-                        自定义部件会出现在<b className="text-indigo-200/70">捏人器</b>里对应类目下（只你自己可见）。加/删后重新进捏人器即可看到。
+                        自定义部件会出现在<b className="text-indigo-200/70">捏人器</b>中对应类目下（仅自己可见）。添加或删除后，重新进入捏人器即可看到。
                     </p>
                 </div>
             </div>

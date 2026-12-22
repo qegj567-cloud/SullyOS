@@ -531,7 +531,7 @@ const EndCard: React.FC<{
                     </button>
                     <button onClick={onSendToChat}
                         className="flex-1 py-2.5 text-white text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-md" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
-                        发送到聊天
+                        发送至聊天
                     </button>
                 </div>
             </div>
@@ -1047,7 +1047,7 @@ const GuidebookApp: React.FC = () => {
     const handleSendToChat = async () => {
         if (!session?.endCard || sendingToChat.current) return;
         if (!selectedChar || selectedChar.id !== session.charId) {
-            addToast('这份存档的角色已不存在，无法发送到聊天', 'error');
+            addToast('该存档的角色已不存在，无法发送至聊天', 'error');
             return;
         }
         sendingToChat.current = true;
@@ -1074,7 +1074,7 @@ const GuidebookApp: React.FC = () => {
                 metadata: { scoreCard: cardData },
             });
             trackEvent('把结算卡发到聊天');
-            addToast('已发送到聊天', 'success');
+            addToast('已发送至聊天', 'success');
             setShowEndCard(false);
         } catch (e: any) { addToast('发送失败: ' + e.message, 'error'); }
         finally { sendingToChat.current = false; }
@@ -1270,7 +1270,7 @@ const GuidebookApp: React.FC = () => {
                     {characters.length === 0 && (
                         <div className="text-center py-16 px-6">
                             <div className="text-[10px] tracking-[0.3em] mb-2" style={{ fontFamily: 'Georgia, serif', color: 'rgba(180,165,170,0.3)' }}>NO CHARACTERS FOUND</div>
-                            <div className="text-xs" style={{ color: 'rgba(160,145,150,0.5)' }}>还没有角色，先去创建一个吧</div>
+                            <div className="text-xs" style={{ color: 'rgba(160,145,150,0.5)' }}>暂无角色，请先创建角色</div>
                         </div>
                     )}
 
@@ -1342,7 +1342,7 @@ const GuidebookApp: React.FC = () => {
                     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
                         <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setDeleteSessionId(null)} />
                         <Card className="relative p-5 max-w-xs w-full space-y-3">
-                            <div className="font-bold text-sm text-center" style={{ color: '#5a4a50' }}>删除这条记录？</div>
+                            <div className="font-bold text-sm text-center" style={{ color: '#5a4a50' }}>删除此记录？</div>
                             <div className="flex gap-2">
                                 <button onClick={() => setDeleteSessionId(null)} className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>取消</button>
                                 <button onClick={() => handleDeleteSession(deleteSessionId)} className="flex-1 py-2.5 bg-red-400 text-white text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm">删除</button>
@@ -1757,10 +1757,10 @@ const GuidebookApp: React.FC = () => {
             {isReplay && (
                 <div className="shrink-0 p-3 space-y-2" style={{ background: 'linear-gradient(0deg, rgba(236,230,233,0.9) 0%, transparent 100%)' }}>
                     {session?.endCard && (
-                        <button onClick={() => selectedChar ? setShowEndCard(true) : addToast('这份存档的角色已不存在，无法发送到聊天', 'error')}
+                        <button onClick={() => selectedChar ? setShowEndCard(true) : addToast('该存档的角色已不存在，无法发送至聊天', 'error')}
                             className="w-full py-2.5 text-white text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm"
                             style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
-                            查看结算 · 发送到聊天
+                            查看结算 · 发送至聊天
                         </button>
                     )}
                     <button onClick={backToLobby}
@@ -1934,7 +1934,7 @@ const GuidebookApp: React.FC = () => {
                             onClick={() => void handleRegenerateFrom(contextMenuRound)}
                             className="w-full py-3.5 text-sm font-bold transition-colors" style={{ color: '#5a4a50' }}
                         >
-                            从这里重新生成
+                            从此回合重新生成
                         </button>
                         <div className="h-px" style={{ background: 'rgba(200,185,190,0.2)' }} />
                         <button

@@ -28,9 +28,9 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
    },0,0,{appName:'彼方',purpose:'布告板路人来访'});
    check();
    responseText=JSON.stringify({content:data.choices?.[0]?.message?.content ?? null,finish_reason:data.choices?.[0]?.finish_reason ?? null,usage:data.usage ?? null},null,2);
-   if(isOutputLimitReason(readFinishReason(data))) throw Error('路人回复被输出长度限制截断，这轮没有写入便笺。请提高 API 输出上限后重试。');
+   if(isOutputLimitReason(readFinishReason(data))) throw Error('路人回复被输出长度限制截断，本轮未写入便笺。请提高 API 输出上限后重试。');
    const content=extractContent(data);
-   if(!content.trim())throw Error('模型没有返回路人发言，这轮没有写入便笺。');
+   if(!content.trim())throw Error('模型未返回路人发言，本轮未写入便笺。');
    const actions=parseMarketNPCs(content,snapshot);
    await mutateFishingMarket(current=>{check();result=applyMarketNPCs(current,snapshot,actions);return result.state;});
    await logVRApiCall({ts:start,room:'sar',charName:'布告板路人（整轮）',model:api.model,baseUrl,ok:true,ms:Date.now()-start});

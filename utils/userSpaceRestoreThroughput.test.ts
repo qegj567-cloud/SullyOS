@@ -152,7 +152,7 @@ it('keeps valid pictures around a corrupt one, but aborts when the source itself
     const onBeforeWrite = vi.fn(), onDamagedAsset = vi.fn();
     const unreadable = { file: (path: string) => path === 'manifest.json'
         ? { async: async () => { throw new BackupCorruptError('source'); } } : zip.file(path) };
-    await expect(importUserSpaces(unreadable, false, { onBeforeWrite, onDamagedAsset })).rejects.toThrow('文件已经读不出来');
+    await expect(importUserSpaces(unreadable, false, { onBeforeWrite, onDamagedAsset })).rejects.toThrow('文件已无法读取');
     expect(onBeforeWrite).not.toHaveBeenCalled();
     expect(onDamagedAsset).not.toHaveBeenCalled();
     await importUserSpaces(zip, false, { onDamagedAsset });
