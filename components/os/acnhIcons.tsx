@@ -227,7 +227,7 @@ export const AcnhActionTile: React.FC<{ kind: string }> = ({ kind }) => {
   const a = ACTION_TILES[kind];
   if (!a) return null;
   return (
-    <div className="w-14 h-14 flex items-center justify-center overflow-hidden" style={{ background: a.color, borderRadius: '30%' }}>
+    <div className="sully-chat-action-icon w-14 h-14 flex items-center justify-center overflow-hidden" style={{ background: a.color, borderRadius: '30%' }}>
       <div className="w-[66%] h-[66%]">{draw(a.bbox, a.glyph)}</div>
     </div>
   );

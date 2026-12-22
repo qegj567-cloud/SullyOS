@@ -2086,16 +2086,16 @@ const GroupChat: React.FC = () => {
 
     if (view === 'list') {
         return (
-            <div className="h-full w-full bg-slate-50 flex flex-col font-light">
+            <div className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
                 <ChatRuntimeStyle />
                 {/* 顶部让位用 chrome-top（安全区 + SullyOS 状态栏），透明 + backdrop-blur，下方列表透出+模糊，避免 header 白 bg 在刘海下铺一条突兀白带 */}
-                <div className="shrink-0 z-10 sticky top-0">
-                    <div className={reducedBlur ? 'bg-white/95' : 'bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
-                    <div className={`${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
-                        <BackButton onClick={closeApp} className="text-slate-600" />
-                    <span className="font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
+                <div className="sully-group-list-header shrink-0 z-10 sticky top-0">
+                    <div className={reducedBlur ? 'sully-group-list-header-top bg-white/95' : 'sully-group-list-header-top bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
+                    <div className={`sully-group-list-header-row ${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
+                        <BackButton onClick={closeApp} className="sully-group-list-back text-slate-600" />
+                    <span className="sully-group-list-title font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
-                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
+                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="sully-group-list-create p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     </button>
                     </div>
@@ -2103,9 +2103,9 @@ const GroupChat: React.FC = () => {
 
                 <div className="p-4 space-y-3 overflow-y-auto">
                     {groups.map(g => (
-                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
+                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="sully-group-list-item bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
                             {/* Group Avatar Logic */}
-                            <div className="w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
+                            <div className="sully-group-list-avatar w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
                                 {g.avatar ? (
                                     <TokenImg value={g.avatar} className="w-full h-full object-cover" />
                                 ) : (
@@ -2118,8 +2118,8 @@ const GroupChat: React.FC = () => {
                                 )}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <div className="font-bold text-slate-700 truncate text-base">{g.name}</div>
-                                <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                                <div className="sully-group-list-name font-bold text-slate-700 truncate text-base">{g.name}</div>
+                                <div className="sully-group-list-desc text-xs text-slate-400 mt-1 flex items-center gap-1">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="M7 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM14.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1.615 16.428a1.224 1.224 0 0 1-.569-1.175 6.002 6.002 0 0 1 11.908 0c.058.467-.172.92-.57 1.174A9.953 9.953 0 0 1 7 18a9.953 9.953 0 0 1-5.385-1.572ZM14.5 16h-.106c.07-.297.088-.611.048-.933a7.47 7.47 0 0 0-1.588-3.755 4.502 4.502 0 0 1 5.874 2.636.818.818 0 0 1-.36.98A7.465 7.465 0 0 1 14.5 16Z" /></svg>
                                     {g.members.length} 成员
                                 </div>
@@ -2128,7 +2128,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     ))}
                     {groups.length === 0 && (
-                        <div className="text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
+                        <div className="sully-group-list-empty text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
                             <UsersThree size={36} className="opacity-50" />
                             暂无群聊，点击右上角创建
                         </div>
@@ -2507,60 +2507,60 @@ const GroupChat: React.FC = () => {
                 acnh={acnh}
                 actionsContent={
                     <div role="group" aria-label="群聊功能面板" className="p-4 grid grid-cols-4 gap-x-2 gap-y-5">
-                        <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
+                        <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
                                 <ImageIcon className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">相册</span>
+                            <span className="sully-chat-action-label text-xs font-bold">相册</span>
                         </button>
 
-                        <button onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
+                        <button data-chat-action="red-packet" onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
                                 <Money className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">红包</span>
+                            <span className="sully-chat-action-label text-xs font-bold">红包</span>
                         </button>
 
-                        <button onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <span className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
-                            <span className="text-xs font-bold">小游戏</span>
+                        <button data-chat-action="games" onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <span className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
+                            <span className="sully-chat-action-label text-xs font-bold">小游戏</span>
                         </button>
 
-                        <button onClick={openGroupSettings} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
+                        <button data-chat-action="settings" onClick={openGroupSettings} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
                                 <GearSix className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">群设置</span>
+                            <span className="sully-chat-action-label text-xs font-bold">群设置</span>
                         </button>
 
-                        <button
+                        <button data-chat-action="reroll"
                             onClick={() => { if (canReroll) { setShowPanel('none'); handleReroll(); } }}
                             disabled={!canReroll}
-                            className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
+                            className={`sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
                                 <ArrowsClockwise className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">重新生成</span>
+                            <span className="sully-chat-action-label text-xs font-bold">重新生成</span>
                         </button>
 
                         {/* 和私聊一样只留一个「聊天装扮」入口，白框和提示音是面板里的两个分类 */}
-                        <button onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
+                        <button data-chat-action="decoration" onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
                                 <PaintBrush className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天装扮</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天装扮</span>
                         </button>
 
-                        <button onClick={() => handlePanelAction('export-chat')} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
+                        <button data-chat-action="records" onClick={() => handlePanelAction('export-chat')} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
                                 <BookOpenText className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天记录管理</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天记录管理</span>
                         </button>
 
                         {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
-                        <button
+                        <button data-chat-action="html"
                             onClick={() => {
                                 if (!activeGroup) return;
                                 const next = !activeGroup.htmlModeEnabled;
@@ -2570,13 +2570,13 @@ const GroupChat: React.FC = () => {
                                 trackEvent('开启群聊 HTML 模式', { state: next ? 'on' : 'off' });
                             }}
                             onContextMenu={(e) => { e.preventDefault(); setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
-                            className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
+                            className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
                                 <Code className="w-6 h-6" weight="bold" />
                                 {activeGroup?.htmlModeEnabled && <span className="sully-chat-badge-dot absolute -top-1 -right-1 w-3 h-3 rounded-full bg-fuchsia-500 border-2 border-white" />}
                             </div>
-                            <span className="text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
+                            <span className="sully-chat-action-label text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
                         </button>
                     </div>
 

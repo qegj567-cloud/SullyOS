@@ -5,6 +5,9 @@ export const PSYCHE_SELECTOR_GROUPS = [{
   selectors: ['.sully-psyche', '.sully-psyche-card', '.sully-psyche-title', '.sully-psyche-subtitle', '.sully-psyche-status', '.sully-psyche-preview', '.sully-psyche-body',
     '.sully-psyche-parallel', '.sully-psyche-parallel-pair', '.sully-psyche-parallel-original', '.sully-psyche-parallel-translation',
     '.sully-psyche-translation-tools', '.sully-psyche-view-switch', '.sully-psyche-translation-error'],
+}, {
+  label: '心象操作键与操作菜单（菜单是独立弹窗，选择器前不加卡片）',
+  selectors: ['.sully-psyche-actions-button', '.sully-psyche-actions', '.sully-psyche-actions-title', '.sully-psyche-actions-item', '.sully-psyche-actions-cancel'],
 }] as const;
 
 
@@ -35,6 +38,13 @@ export const CHAT_CARD_PARTS = {
   icon:'卡片图标', avatar:'卡片头像', cover:'卡片封面图片', note:'卡片补充说明', source:'卡片来源标记', action:'卡片按钮',
 } as const;
 
+/** 「＋」面板功能按钮上 data-chat-action 的取值与对应功能，私聊和群聊共用。源码里的取值由 chatWhitebox.test.ts 核对。 */
+export const CHAT_ACTIONS = {
+  collaboration:'协同工作', meetup:'见面', transfer:'转账', 'red-packet':'红包', poke:'戳一戳', image:'相册', games:'小游戏', settings:'设置', reroll:'重新生成',
+  schedule:'日程与情绪', 'away-message':'离开后消息', 'active-message':'主动消息', mcd:'麦当劳', luckin:'瑞一杯', html:'HTML 模式', thinking:'展示思考',
+  decoration:'聊天装扮', archive:'记忆归档', 'memory-link':'对话校准', favorites:'收藏', records:'聊天记录管理', voice:'发语音',
+} as const;
+
 export const WHITEBOX_SELECTOR_GROUPS = [
   ...PSYCHE_SELECTOR_GROUPS,
   {label:'引用的外框、姓名与原文', selectors:replySelectors},
@@ -54,10 +64,10 @@ export const WHITEBOX_SELECTOR_GROUPS = [
   },
   {
     label: '输入与功能面板',
-    selectors: ['.sully-chat-inputbar', '.sully-chat-composer', '.sully-chat-input-wrap', '.sully-chat-voice-button', '.sully-chat-emoji-button', '.sully-chat-textarea', '.sully-chat-actions-button', '.sully-chat-send-button', '.sully-chat-emoji-suggestions', '.sully-chat-auto-reply', '.sully-chat-panel', '.sully-chat-panel button', '.sully-chat-action-page', '.sully-chat-action-voice',
+    selectors: ['.sully-chat-inputbar', '.sully-chat-composer', '.sully-chat-input-wrap', '.sully-chat-voice-button', '.sully-chat-emoji-button', '.sully-chat-textarea', '.sully-chat-actions-button', '.sully-chat-send-button', '.sully-chat-emoji-suggestions', '.sully-chat-auto-reply', '.sully-chat-panel', '.sully-chat-panel button', '.sully-chat-action-page', '.sully-chat-action', '.sully-chat-action-icon', '.sully-chat-action-label', '.sully-chat-action-voice',
       '.sully-chat-page-dot', '.sully-chat-badge-dot', '.sully-chat-emoji-categories', '.sully-emoji-thumb',
       '.sully-chat-bubble-search', '.sully-chat-bubble-chip', '.sully-chat-bubble-pill', '.sully-chat-bubble-danger', '.sully-chat-swatch-dot',
-      '.sully-chat-switch-title', '.sully-chat-switch-item', '.sully-chat-switch-name', '.sully-chat-switch-description'],
+      '.sully-chat-switch-title', '.sully-chat-switch-item', '.sully-chat-switch-avatar', '.sully-chat-switch-badge', '.sully-chat-switch-name', '.sully-chat-switch-description'],
   },
   {
     label: '消息布局',
@@ -107,9 +117,9 @@ const CHAT_CLASS_LABELS: Record<string,string> = {
   'sully-chat-extra-action':'顶栏附加按钮', 'sully-chat-selection-bar':'多选栏', 'sully-chat-selection-cancel':'多选取消键', 'sully-chat-selection-count':'多选数量',
   'sully-chat-inputbar':'底部输入栏', 'sully-chat-composer':'输入框与按键行', 'sully-chat-input-wrap':'输入框外框', 'sully-chat-textarea':'输入框文字区', 'sully-chat-voice-button':'语音键',
   'sully-chat-emoji-button':'表情键', 'sully-chat-actions-button':'加号键', 'sully-chat-send-button':'发送键', 'sully-chat-emoji-suggestions':'表情联想', 'sully-chat-auto-reply':'自动回复倒计时',
-  'sully-chat-panel':'功能面板', 'sully-chat-action-page':'加号功能页', 'sully-chat-action-voice':'发语音按钮', 'sully-chat-page-dot':'分页圆点', 'sully-chat-badge-dot':'状态圆点',
+  'sully-chat-panel':'功能面板', 'sully-chat-action-page':'加号功能页', 'sully-chat-action':'加号功能按钮', 'sully-chat-action-icon':'加号功能图标', 'sully-chat-action-label':'加号功能名称', 'sully-chat-action-voice':'发语音按钮', 'sully-chat-page-dot':'分页圆点', 'sully-chat-badge-dot':'状态圆点',
   'sully-chat-emoji-categories':'表情分类栏', 'sully-emoji-thumb':'表情缩略图', 'sully-chat-bubble-search':'气泡搜索框', 'sully-chat-bubble-chip':'内置气泡选项', 'sully-chat-bubble-pill':'自制气泡选项',
-  'sully-chat-bubble-danger':'气泡删除确认键', 'sully-chat-swatch-dot':'气泡色点', 'sully-chat-switch-title':'切换会话标题', 'sully-chat-switch-item':'会话条目', 'sully-chat-switch-name':'会话名字', 'sully-chat-switch-description':'会话简介',
+  'sully-chat-bubble-danger':'气泡删除确认键', 'sully-chat-swatch-dot':'气泡色点', 'sully-chat-switch-title':'切换会话标题', 'sully-chat-switch-item':'会话条目', 'sully-chat-switch-avatar':'会话头像', 'sully-chat-switch-badge':'会话未读角标', 'sully-chat-switch-name':'会话名字', 'sully-chat-switch-description':'会话简介',
   'sully-chat-message':'消息行', 'sully-chat-message-user':'用户消息行', 'sully-chat-message-ai':'角色消息行', 'sully-chat-message-group-first':'每轮首条消息', 'sully-chat-message-group-last':'每轮末条消息',
   'sully-chat-message-module':'HTML／音乐卡片消息行', 'sully-chat-message-content':'消息内容列', 'sully-chat-message-sender':'发言人名', 'sully-chat-message-avatar-slot':'消息头像所在区域', 'sully-chat-message-avatar':'消息头像',
   'sully-chat-message-avatar-img':'消息头像图片', 'sully-chat-turn-avatar-slot':'每轮上方头像所在区域', 'sully-chat-turn-avatar':'每轮上方头像', 'sully-chat-avatar-wrap':'头像与头像框整体', 'sully-chat-avatar-frame':'头像框贴图',
@@ -123,6 +133,7 @@ const CHAT_CLASS_LABELS: Record<string,string> = {
   'sully-psyche':'心象整体', 'sully-psyche-card':'心象卡面', 'sully-psyche-title':'心象标题', 'sully-psyche-subtitle':'心象副标题', 'sully-psyche-status':'心象状态', 'sully-psyche-preview':'心象速览', 'sully-psyche-body':'心象正文',
   'sully-psyche-parallel':'心象双语对照', 'sully-psyche-parallel-pair':'心象对照段落', 'sully-psyche-parallel-original':'心象对照原文', 'sully-psyche-parallel-translation':'心象对照译文',
   'sully-psyche-translation-tools':'心象翻译栏', 'sully-psyche-view-switch':'心象译文切换', 'sully-psyche-translation-error':'心象翻译报错',
+  'sully-psyche-actions-button':'心象操作键', 'sully-psyche-actions':'心象操作菜单', 'sully-psyche-actions-title':'心象操作菜单标题', 'sully-psyche-actions-item':'心象操作菜单选项', 'sully-psyche-actions-cancel':'心象操作菜单取消键',
   'sully-chat-card':'卡片整体', 'sully-chat-card-surface':'卡片外壳', 'sully-chat-card-content':'卡片全部内容', 'sully-chat-card-face':'卡片底板', 'sully-chat-card-media':'卡片封面区域', 'sully-chat-card-banner':'卡片横幅',
   'sully-chat-contract-card':'契约票根整体', 'sully-chat-call-card':'通话回忆卡', 'sully-chat-packet':'群红包', 'sully-chat-meter-fill':'进度条', 'sully-chat-qr-surface':'二维码底板',
   'tc-chat-ticket':'契约票根底板', 'tc-chat-ticket-head':'契约票根头部', 'tc-chat-ticket-brand':'契约票根品牌名', 'tc-chat-ticket-badge':'契约票根状态标签', 'tc-chat-ticket-title':'契约票根标题',
@@ -160,7 +171,7 @@ HTML 卡片的内容处于沙盒 iframe，只能调整外层和尺寸，下方�
 `;
 export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 .sully-chat-header 是 position:relative，头像、名字、状态、闪电和 token 可在其中重新布局；顶栏头像 .sully-chat-avatar 是 img，不能在它上面做伪元素。顶栏挂饰需要溢出时设 overflow:visible。
-.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
+.sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。＋菜单每个功能按钮为 .sully-chat-action，内含 .sully-chat-action-icon 与 .sully-chat-action-label；指定某个功能时写 .sully-chat-action[data-chat-action="transfer"]，可取 ${Object.entries(CHAT_ACTIONS).map(([id,label])=>`${id} ${label}`).join('、')}。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
 每轮头像在上方时，显示默认隐藏的 .sully-chat-turn-avatar-slot、隐藏 .sully-chat-message-avatar，给 .sully-chat-message-group-first 留出顶部空间，并清零 .sully-chat-message-content 的左右 margin。已有头像贴图 .sully-chat-avatar-frame 可隐藏以免重叠。
 云端即时对话那轮最后一条气泡下方的工具记录胶囊为 .sully-chat-tool-trace，位于气泡列内、时间之上；「布局 → 显示工具调用」可关掉。
 自定义 App 写进私聊的消息下方的「打开」按钮为 .sully-chat-app-open，位于气泡列内、卡片之外。

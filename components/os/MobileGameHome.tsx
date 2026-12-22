@@ -305,7 +305,7 @@ const MobileGameHome: React.FC = () => {
 
     const overlayOpen = drawerOpen || mgPaletteOpen;
     return (
-        <div className="h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}
+        <div className="sully-launcher-mobilegame h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}
             data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
             {/* 方案底色层：亮色透明（透出壁纸），暗色铺深烟渐变 */}
             <div className="absolute inset-0 pointer-events-none" style={{ background: 'var(--mg-bg)' }} />

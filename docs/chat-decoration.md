@@ -169,9 +169,17 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 | 消息下方 | `.sully-chat-send-progress`、`.sully-chat-output-limit-note`、`.sully-chat-output-limit-hint` |
 | 表情面板 | `.sully-chat-emoji-categories`、`.sully-emoji-thumb` |
 | 加号里的换气泡 | `.sully-chat-bubble-search`、`-bubble-chip`、`-bubble-pill`、`-bubble-danger`、`.sully-chat-swatch-dot` |
-| 切换会话 | `.sully-chat-switch-title`、`-switch-item`、`-switch-name`、`-switch-description` |
+| 加号里的功能按钮 | `.sully-chat-action`（带 `data-chat-action`）、`.sully-chat-action-icon`、`.sully-chat-action-label` |
+| 切换会话 | `.sully-chat-switch-title`、`-switch-item`、`-switch-avatar`、`-switch-badge`、`-switch-name`、`-switch-description` |
 | 圆点 | `.sully-chat-page-dot`、`.sully-chat-badge-dot` |
-| 心象 | `.sully-psyche-subtitle`、`-status`、`-parallel`、`-parallel-pair`、`-parallel-original`、`-parallel-translation`、`-translation-tools`、`-view-switch`、`-translation-error` |
+| 心象 | `.sully-psyche-subtitle`、`-status`、`-parallel`、`-parallel-pair`、`-parallel-original`、`-parallel-translation`、`-translation-tools`、`-view-switch`、`-translation-error`、`-actions-button` |
+| 心象操作菜单 | `.sully-psyche-actions`、`-actions-title`、`-actions-item`、`-actions-cancel` |
+
+加号功能按钮的 `data-chat-action` 标明是哪个功能，取值登记在 `utils/chatWhitebox.ts` 的 `CHAT_ACTIONS`，私聊和群聊共用，例如 `.sully-chat-action[data-chat-action="transfer"]`。「发语音」另带 `.sully-chat-action-voice`。
+
+心象操作菜单挂在 `body` 下的弹窗里，选择器写 `.sully-psyche-actions-item`，前面不加 `.sully-chat-root` 或 `.sully-psyche`。
+
+角色名片的类名以 `.chat-profile-` 开头，清单 `PROFILE_SELECTORS` 和中文说明 `describeProfileClass` 在 `utils/chatProfileAppearance.ts`，内部的栏目按钮、角色名、单条情绪和日程条目都有各自的名称。群聊列表、桌面、状态栏等聊天以外的界面见 [`system-beauty-names.md`](./system-beauty-names.md)。
 
 #### 卡片内部部件
 

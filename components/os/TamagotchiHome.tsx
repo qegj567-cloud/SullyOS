@@ -1060,7 +1060,7 @@ const TamagotchiHome: React.FC = () => {
 
     const overlayOpen = drawerOpen || paletteOpen || scrollOpen || phoneOpen || theater;
     return (
-        <div className="h-full w-full relative z-10 overflow-hidden select-none"
+        <div className="sully-launcher-tamagotchi h-full w-full relative z-10 overflow-hidden select-none"
             data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}
             style={{ ...rootVars, color: PAL.ink, fontFamily: FONT_CN }}>
             {/* 本皮肤专用 keyframes（只碰 transform/opacity） */}

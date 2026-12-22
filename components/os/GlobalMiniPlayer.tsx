@@ -316,7 +316,7 @@ const GlobalMiniPlayer: React.FC = () => {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onContextMenu={(e) => e.preventDefault()}
-          className="pointer-events-auto relative w-10 h-10 rounded-full overflow-hidden active:scale-95 transition-transform touch-none select-none"
+          className="sully-mini-player-ball pointer-events-auto relative w-10 h-10 rounded-full overflow-hidden active:scale-95 transition-transform touch-none select-none"
           style={{
             boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
             border: '1px solid rgba(255,255,255,0.25)',
@@ -329,12 +329,12 @@ const GlobalMiniPlayer: React.FC = () => {
               value={current.albumPic}
               alt=""
               draggable={false}
-              className="w-full h-full object-cover pointer-events-none"
+              className="sully-mini-player-cover w-full h-full object-cover pointer-events-none"
             />
-          ) : <CoverFallback className="w-full h-full" />}
+          ) : <CoverFallback className="sully-mini-player-cover w-full h-full" />}
           {/* 播放/暂停小指示 */}
           <div
-            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+            className="sully-mini-player-state absolute inset-0 flex items-center justify-center pointer-events-none"
             style={{ background: 'rgba(0,0,0,0.25)' }}
           >
             {playing
@@ -344,7 +344,7 @@ const GlobalMiniPlayer: React.FC = () => {
           {/* 进度细条 */}
           <div className="absolute left-0 bottom-0 w-full h-[2px] bg-white/20 pointer-events-none">
             <div
-              className="h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
+              className="sully-mini-player-progress h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -363,7 +363,7 @@ const GlobalMiniPlayer: React.FC = () => {
       style={{ bottom: expandedBottom != null ? expandedBottom : 12 }}
     >
       <div
-        className="pointer-events-auto flex items-center gap-2.5 rounded-2xl pl-1.5 pr-2.5 py-2 relative overflow-hidden animate-fade-in"
+        className="sully-mini-player-panel pointer-events-auto flex items-center gap-2.5 rounded-2xl pl-1.5 pr-2.5 py-2 relative overflow-hidden animate-fade-in"
         style={{
           background: 'rgba(20, 24, 35, 0.65)',
           backdropFilter: 'blur(24px) saturate(1.6)',
@@ -378,7 +378,7 @@ const GlobalMiniPlayer: React.FC = () => {
           onPointerMove={onExpandedHandleMove}
           onPointerUp={onExpandedHandleUp}
           onPointerCancel={onExpandedHandleUp}
-          className="shrink-0 flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none select-none"
+          className="sully-mini-player-handle shrink-0 flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none select-none"
           style={{ alignSelf: 'stretch' }}
           aria-label="拖动调整位置（点击收起）"
           title="上下拖动 · 点击收起"
@@ -390,42 +390,46 @@ const GlobalMiniPlayer: React.FC = () => {
           <TokenImg
             value={current.albumPic}
             alt=""
-            className="w-9 h-9 rounded-lg object-cover shrink-0"
+            className="sully-mini-player-cover w-9 h-9 rounded-lg object-cover shrink-0"
             style={{ border: '1px solid rgba(255,255,255,0.2)' }}
           />
-        ) : <CoverFallback className="w-9 h-9 rounded-lg shrink-0" />}
+        ) : <CoverFallback className="sully-mini-player-cover w-9 h-9 rounded-lg shrink-0" />}
 
         {/* 文字 */}
         <div className="flex-1 min-w-0 text-left">
-          <div className="text-[11px] font-medium truncate text-white">{current.name}</div>
-          <div className="text-[9px] truncate text-white/60">{current.artists}</div>
+          <div className="sully-mini-player-title text-[11px] font-medium truncate text-white">{current.name}</div>
+          <div className="sully-mini-player-subtitle text-[9px] truncate text-white/60">{current.artists}</div>
         </div>
 
         {/* 控制 */}
         <div className="flex items-center gap-0.5 shrink-0">
           <button
             onClick={(e) => { e.stopPropagation(); prevSong(); }}
-            className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
+            data-mini-player-action="prev"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipBack size={14} weight="fill" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-            className="p-1.5 rounded-full text-white active:scale-95 transition-transform"
+            data-mini-player-action="play"
+            className="sully-mini-player-action p-1.5 rounded-full text-white active:scale-95 transition-transform"
             style={{ background: 'rgba(255,255,255,0.15)' }}
           >
             {playing ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); nextSong(); }}
-            className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
+            data-mini-player-action="next"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipForward size={14} weight="fill" />
           </button>
           {/* 折叠按钮 */}
           <button
             onClick={(e) => { e.stopPropagation(); setExpanded(false); }}
-            className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform ml-0.5"
+            data-mini-player-action="collapse"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/70 active:scale-95 transition-transform ml-0.5"
             aria-label="收起播放器"
             title="收起为小球"
           >
@@ -434,7 +438,8 @@ const GlobalMiniPlayer: React.FC = () => {
           {/* 隐藏按钮 */}
           <button
             onClick={(e) => { e.stopPropagation(); hide(); }}
-            className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
+            data-mini-player-action="hide"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
             aria-label="隐藏播放器（切换到下一首时重新显示）"
             title="隐藏（下一首时重新显示）"
           >
@@ -443,7 +448,7 @@ const GlobalMiniPlayer: React.FC = () => {
         </div>
 
         {/* 底部细进度条 */}
-        <div className="absolute left-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
+        <div className="sully-mini-player-progress absolute left-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
           style={{ width: `${pct}%` }} />
       </div>
     </div>

@@ -2135,7 +2135,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
 
   const overlayOpen = editing || touchSettingsOpen || appStarOpen || wardrobeOpen || scheduleViewerOpen;
   return (
-    <div className="relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}
+    <div className="sully-launcher-companion relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}
       data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
       <style>{`
         [data-companion-frame] [data-home-shortcut] {position:relative; min-width:0}

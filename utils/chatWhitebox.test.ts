@@ -10,7 +10,7 @@ import LuckinCard from '../components/chat/LuckinCard';
 import McdCard from '../components/chat/McdCard';
 import PetChatCard from '../components/desktopPet/PetChatCard';
 import StickerDeliveryCard from '../components/desktopPet/StickerDeliveryCard';
-import {CHAT_CARD_KINDS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
+import {CHAT_ACTIONS,CHAT_CARD_KINDS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
 import {validateScopedCss} from './scopedCss';
 import {validateDecoration,decorationPatches} from './chatDecoration';
 import {resolvePsycheAppearance} from './psycheAppearance';
@@ -82,6 +82,18 @@ describe('stable class names',()=>{
  it('lists every stable class used in components and apps',()=>{
   expect([...used].filter(name=>!listed.has(name)&&!Object.hasOwn(UNLISTED,name))).toEqual([]);
   for(const name of Object.keys(UNLISTED))expect(used.has(name),`${name} 已不在源码里，请移除例外`).toBe(true);
+ });
+ it('marks every plus-panel button with a listed action, icon and label',()=>{
+  const found=['components/chat/ChatInputArea.tsx','apps/GroupChat.tsx'].flatMap(file=>{
+   const source=readFileSync(file,'utf8');
+   const ids=[...source.matchAll(/data-chat-action="([\w-]+)"/g)].map(match=>match[1]);
+   expect(source.match(/[`"]sully-chat-action(?: |\$)/g),file).toHaveLength(ids.length);
+   expect(source.match(/"sully-chat-action-label /g),file).toHaveLength(ids.length);
+   expect(source.match(/[`"]sully-chat-action-icon /g),file).toHaveLength(ids.length);
+   return ids;
+  });
+  expect([...new Set(found)].sort()).toEqual(Object.keys(CHAT_ACTIONS).sort());
+  for(const id of Object.keys(CHAT_ACTIONS))expect(WHITEBOX_AI_PROMPT).toContain(id);
  });
  it('names the parts inside every sample card, so no card needs nth-child',()=>{
   const chat=document.createElement('div');
