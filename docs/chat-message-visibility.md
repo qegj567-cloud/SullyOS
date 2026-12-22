@@ -39,3 +39,15 @@
 # 回复被截断的说明不是正文
 
 气泡下「达到输出上限（max_tokens），回复被截断」那行小字来自 `metadata.outputLimitTruncated`，只在渲染时画出来。发给模型的历史、记忆提取、复制、语音和导出读的都是 `content`，所以这行字不会进模型上下文，也不会被角色当成自己说过的话。规则见 `docs/api-call-log.md`「达到输出上限、回复被截断」。
+
+## 没有字的气泡
+
+模型会单独写一行 `*(sighs)*`、`>`、`` `[pause]` `` 或零宽空格，清洗和排版之后一个字都不剩。「画出来还有没有字」只有一条规则：`hasVisibleBubbleText`（`utils/sanitize.ts`）。私聊落库、群聊拆泡、流式预览、对话校准、Worker 分段和气泡显示都用它，只在其中一处加规则会存下一条、画出一个空壳。
+
+- 没有字的行不落库，挂在它身上的心象和引用顺延到下一条。语音条算有内容。双语哪一侧没有字就只留另一侧（`bilingualBubbleContent`）。
+- 整轮画不出一个字（`isBlankReply`）时补一句「嗯...」，本地在 `applyAssistantPostProcessing`，云端在 `worker/amsg/src/agentic.ts`。工具轮里已经说过话的不补。
+- 早先存下的空行不画气泡；上面挂着心象的，心象卡照常显示。
+- 用户自己发的消息不删语气标记，也不隐藏；排版后没有字的（如 `*`）显示原文。
+- 语气标记按整词认（`isVoiceCuePhrase`，`utils/voiceCues.ts`）：括号里全是语气词和修饰词，或是以声音动作开头、结尾的小写英文短语（`sighs in relief`）才删；带人称或否定的（`don't make me laugh`）保留。按「包含」匹配会把 `(Microsoft Office)` 里的 soft 当成标记。普通正文的圆括号只删声音动作，`(tired)` 这类情绪词可能是括注，保留。
+
+改 `components/chat/renderChatText.tsx` 的排版规则时要核对 `hasVisibleBubbleText`，回归在 `utils/blankBubble.test.ts`。

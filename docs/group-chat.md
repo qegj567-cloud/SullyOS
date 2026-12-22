@@ -153,7 +153,7 @@
 
 气泡主题（`activeTheme`：用户消息传群设置选的主题，成员消息传该成员的私聊主题或群默认主题）、头像与头像框、组首组末类名、三种时间位置与日期分隔、模块居中、多选圈、长按菜单、右滑引用、引用块、表情、图片（`onMediaLoad` 贴底、最新一张立即解码）、HTML 卡片、系统消息版式，都由 MessageItem 画。长按回调把消息交回群聊，菜单仍是群聊自己的那一套。
 
-文字气泡走 MessageItem 的 `stripJunk` 和 `renderContent`：`**粗体**`、引用标记残留、漏出来的动作标签都会处理。群聊自己的标记在落库前已经剥掉（`[[SKIP]]` 在 `stripSkipMarker`，`[[PRIVATE:]]`、`[[SEND_EMOJI:]]`、`[[QUOTE:]]` 在 `dispatchMemberActions`），白框提示音指令只存在于 CSS 里，跟消息正文无关。导演模式 JSON 解析失败时的兜底在 `parseDirectorActions`，显示层不再另做处理。
+文字气泡走 `cleanBubbleText`（`utils/sanitize.ts`）和 `renderContent`：`**粗体**`、引用标记残留、漏出来的动作标签都会处理。群聊自己的标记在落库前已经剥掉（`[[SKIP]]` 在 `stripSkipMarker`，`[[PRIVATE:]]`、`[[SEND_EMOJI:]]`、`[[QUOTE:]]` 在 `dispatchMemberActions`），白框提示音指令只存在于 CSS 里，跟消息正文无关。导演模式 JSON 解析失败时的兜底在 `parseDirectorActions`，显示层不再另做处理。
 
 ### 私聊专属、群聊不启用的部分
 

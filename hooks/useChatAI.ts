@@ -2492,6 +2492,7 @@ export const useChatAI = ({
                 sarModuleSurface: assistantSurfaceMeta,
                 // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
                 markOutputLimitTruncation: true,
+                leadInShown: amsg2LeadIns.length > 0 || displayedMcpLeadIns.size > 0,
             }));
             replyRun.markCompleted();
             if (stickerDelivery && replyRun.hasAssistantMessage) {

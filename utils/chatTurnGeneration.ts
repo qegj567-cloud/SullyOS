@@ -6,6 +6,7 @@ import { loadCharacterContextRange } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
+import { bilingualBubbleContent } from './sanitize';
 import { ChatParser } from './chatParser';
 import { extractHtmlBlocks } from './htmlPrompt';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
@@ -45,7 +46,8 @@ function renderDraft(raw: string, settings: Settings, users: Message[]): DraftBu
         if (translated) {
             const pair = translated.slice(1).map(s => ChatParser.sanitize(s.trim()));
             if (pair.some(s => !s)) throw new Error('候选译文缺少原文或译文，请重试。');
-            push({ type: 'text', content: pair.join('\n%%BILINGUAL%%\n') });
+            const content = bilingualBubbleContent(pair[0], pair[1]);
+            if (content) push({ type: 'text', content });
             continue;
         }
         for (const part of ChatParser.splitResponse(segment)) {

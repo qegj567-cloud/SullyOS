@@ -40,6 +40,13 @@ const build: PushBuildInput = {
 };
 
 describe('processLLMRound — 纯文本 finish', () => {
+  it('整轮画不出字：补一句「嗯...」，不算空生成；真的没说话才 skip-push', () => {
+    const cueOnly = processLLMRound(createFireSessionState(), '*(sighs)*', build);
+    expect(cueOnly.decision).toBe('finish');
+    if (cueOnly.decision === 'finish') expect(cueOnly.pushPayloads.map((p) => p.message)).toEqual(['嗯...']);
+    expect(processLLMRound(createFireSessionState(), '[[拥抱]]', build).decision).toBe('skip-push');
+  });
+
   it('按换行分段成多条 scheduled push，业务字段形状与 v1 一致 + notification banner', () => {
     const state = createFireSessionState();
     const decision = processLLMRound(state, '想你了。\n快回消息！', build);

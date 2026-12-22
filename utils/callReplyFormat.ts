@@ -1,3 +1,5 @@
+import type { TtsProvider } from '../types';
+import { stripEmotionTags } from './minimaxTts';
 import { extractAvatarPerformanceTimeline, type AvatarPerformanceCue, type AvatarPerformanceDirection } from './avatarPerformance';
 
 export interface ParsedCallReply {
@@ -8,6 +10,14 @@ export interface ParsedCallReply {
   /** 完整演出时间轴：正文中穿插的所有指令，按位置比例调度。 */
   performanceCues?: AvatarPerformanceCue[];
 }
+
+/**
+ * [happy] / [sad] 这类情绪标签：MiniMax 会念出来，删掉；鱼声和 ElevenLabs 靠它演，留给各自的合成清洗，
+ * 只把全角【】换成它们认的半角。
+ */
+export const prepareCallEmotionTags = (raw: string, provider: TtsProvider): string => provider === 'minimax'
+  ? stripEmotionTags(raw)
+  : raw.replace(/【\s*([a-z]+)\s*】/gi, '[$1]');
 
 export const stripCallTextFormatting = (raw: string): string => (raw || '')
   .replace(/```(?:[a-z0-9_-]+)?\s*/gi, '')

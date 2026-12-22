@@ -25,8 +25,8 @@ const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFi
 import { Message, ChatTheme, type OSTheme } from '../../types';
 import { phoneFieldToText } from '../../utils/phoneEvidence';
 import { tryParseLifeSimResetCard } from '../../utils/lifeSimChatCard';
-import { VALID_INTERJECTION_TAGS, cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
-import { stripFishCuesForDisplay } from '../../utils/fishAudioTts';
+import { cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
+import { stripFishCuesForDisplay } from '../../utils/voiceCues';
 import { formatStatCount } from '../../utils/videoParser';
 import { buildXhsNoteLink } from '../../utils/xhsNoteLink';
 import { trackEvent } from '../../utils/analytics';
@@ -36,7 +36,7 @@ import { isReducedBlurActive } from '../../utils/blurPolicy';
 import { isImageValue } from '../../utils/blobRef';
 import { ChatTokenImg, useChatMediaUrl } from './chatMedia';
 import { buildReplySnapshotContent } from '../../utils/applyAssistantPostProcessing';
-import { stripLeakedSourceTags } from '../../utils/sanitize';
+import { cleanBubbleText, hasVisibleBubbleText, hasVisibleCharacter } from '../../utils/sanitize';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
@@ -3380,38 +3380,6 @@ const MessageItem = React.memo(({
             : {}),
     };
 
-    // Robust content cleanup: strip legacy markers, separators, bilingual tags, stray formatting
-    const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(s)
-        .replace(/%%TRANS%%[\s\S]*/gi, '')           // legacy translation marker
-        .replace(/%%BILINGUAL%%/gi, '\n')            // raw bilingual marker → newline
-        // stray bilingual XML tags — 容错版：全角括号/斜杠、标签内空格、简繁、少写 `>` 的截断形态
-        // (如 `</译文`) 都吃掉。掉格式消息已经按破标签落过库，显示端不容错就会原样漏给用户。
-        .replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, '')
-        .replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, '')  // residual double-bracket quotes (incl. typos & Chinese)
-        .replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, '')     // residual single-bracket quotes (incl. typos & Chinese)
-        .replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, '')  // imitated history render [xx引用了xx说的「…」，并回复了 ↓]
-        .replace(/\[回复\s*[""\u201C][^""\u201D]*?[""\u201D](?:\.{0,3})\]\s*[：:]?\s*/g, '')  // [回复 "content"]: format
-        // Residual action/system tags that may have leaked through
-        .replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, '')
-        .replace(/\[schedule_message[^\]]*\]/g, '')
-        .replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, '')  // strip <语音 ...>...</语音> voice tags (tolerate emotion attr / spaced close)
-        .replace(/<[语語]音[^>]*>[\s\S]*$/g, '')             // 未闭合开标签 (历史坏数据): 标签到末尾都是语音内容, 不当正文显示
-        .replace(/<\/\s*[语語]音\s*>/g, '')                  // 孤儿闭合标签 (历史坏数据): 剥标签留正文
-        .replace(/<字幕>([\s\S]*?)<\/字幕>/g, '$1')          // <字幕>: 剥标签留中文 (字幕就是气泡里该显示的文字)
-        .replace(/<\/?字幕>/g, '')                           // 落单字幕标签兜底
-        .replace(/^\s*---\s*$/gm, '')                // standalone --- lines
-        .replace(/``+/g, '')                          // empty/stray backtick pairs
-        .replace(/(^|\s)`(\s|$)/gm, '$1$2')         // lone backticks at boundaries
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')    // markdown links → just text
-        // TTS-only markup (<#秒#> 停顿、(sighs) 动作词) must never show in the bubble
-        .replace(/<#\s*[\d.]+\s*#>/g, '')
-        .replace(/\(([^)]{1,40})\)/g, (m, inner: string) =>
-            VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? '' : m)
-        .replace(/[ \t]{2,}/g, ' ')
-        .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
-        .replace(/\n{3,}/g, '\n\n')                  // collapse excess newlines
-        .trim());   // ⚠️ 末尾再洗一遍鱼声情绪 cue（[excited]/[pause]/(laughs) 等），避免漏到气泡/翻译里
-
     const sarSurfaceText = typeof m.metadata?.sarModuleSurface?.surface === 'string'
         ? m.metadata.sarModuleSurface.surface.trim()
         : '';
@@ -3429,15 +3397,24 @@ const MessageItem = React.memo(({
     const replyPreview = m.replyTo
         ? (isImageValue(m.replyTo.content)
             ? buildReplySnapshotContent({ content: m.replyTo.content })
-            : stripJunk(m.replyTo.content))
+            : cleanBubbleText(m.replyTo.content) || m.replyTo.content)
         : '';
 
     // Parse %%BILINGUAL%% for bilingual display (langA = "选" language, langB = "译" language)
     const userVoice = isUser && m.type === 'text' && (m.metadata?.userVoice === 'recorded' || m.metadata?.userVoice === 'typed');
     const bilingualIdx = userVoice ? -1 : rawContent.toLowerCase().indexOf('%%bilingual%%');
     const hasBilingual = bilingualIdx !== -1;
-    const langAContent = hasBilingual ? stripJunk(rawContent.substring(0, bilingualIdx)) : stripJunk(rawContent);
-    const langBContent = hasBilingual ? stripJunk(rawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
+    // 判空和落库用同一条规则（docs/chat-message-visibility.md「没有字的气泡」）。用户自己发的不删也不隐藏。
+    const visibleText = (raw: string) => {
+        const cleaned = cleanBubbleText(raw, { keepVoiceCues: isUser });
+        return hasVisibleBubbleText(cleaned, { keepVoiceCues: isUser }) ? cleaned : '';
+    };
+    const langAText = visibleText(hasBilingual ? rawContent.substring(0, bilingualIdx) : rawContent);
+    const langBText = hasBilingual ? visibleText(rawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
+    const showUserRaw = isUser && !langAText && !userVoice && hasVisibleCharacter(rawContent);
+    // 原文没有字时直接显示译文，不出切换按钮。
+    const langAContent = showUserRaw ? rawContent.trim() : langAText || langBText;
+    const langBContent = langAText ? langBText : '';
 
     // Display: 默认点击切换；可选“直接展开”时，上方原文 + 下方译文同时显示。
     const showExpandedTranslation = Boolean(translationEnabled && translationExpanded && hasBilingual && langBContent);
@@ -3473,7 +3450,8 @@ const MessageItem = React.memo(({
         : cleanVoiceText(voiceData?.originalText);
     const hasVoiceContent = voiceData?.url || voiceLoading || hasVoiceTag;
     // Don't render empty bubbles (e.g. messages that were just "---"), unless voice data exists or pending
-    if (!displayContent && !hasVoiceContent) return null;
+    // 旧消息里心象挂在这种空行上的，只画心象卡。
+    if (!displayContent && !hasVoiceContent) return thinkingChainNode ? commonLayout(null) : null;
 
     // Voice-only messages (no display text, only voice bar): skip bubble styling
     const isVoiceOnlyMsg = !displayContent && hasVoiceContent && (!isUser || userVoice) && m.type === 'text';
@@ -3526,7 +3504,7 @@ const MessageItem = React.memo(({
             {displayContent && !isForeignVoiceMsg && (
             <ChatTranslationText className="relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
                 subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined} subtitleScope={subtitleScope}>
-                {renderContent(displayContent)}
+                {showUserRaw ? displayContent : renderContent(displayContent)}
                 {showExpandedTranslation && translationStyle !== 'subtitle' && (
                     <div className="mt-2.5 pt-2 border-t border-current/15">
                         <div className="mb-1 text-[9px] font-bold tracking-[0.16em] opacity-40 select-none">翻译</div>
