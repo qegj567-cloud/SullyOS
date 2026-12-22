@@ -6201,8 +6201,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       for (const task of remoteTasks) {
                           if (typeof task?.uuid !== 'string') continue;
                           const owner = typeof task?.charId === 'string' ? task.charId : '';
+                          if (owner && knownCharIds.has(owner)) continue;
                           // 应用自己发的提醒不属于任何角色，由生活记录按导入后的设置重新对齐。
-                          if (owner && (knownCharIds.has(owner) || parseLifeReminderTarget(owner))) continue;
+                          if (parseLifeReminderTarget(owner)) continue;
                           if (owner) orphanCharIds.add(owner);
                           // 「导入即放弃旧数据」：这条任务的主人在新档里已经不存在了（连主人是谁
                           // 都没投影出来的同理），它正属于该一起放弃的部分，取消就是对的。
