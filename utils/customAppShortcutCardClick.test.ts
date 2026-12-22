@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 点快捷方式卡片上的「打开」：每次都打开 App，使用统计里同一张卡片只计一次（docs/analytics.md「自定义 App」）。
+// 点快捷方式卡片：「打开」每次都打开 App，使用统计里同一张卡片只计一次（docs/analytics.md「自定义 App」）；很长的参数点一下展开、再点收起。
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -24,5 +24,26 @@ it('反复点同一张卡片每次都打开，只计一次；上报里没有 App
     for (let i = 0; i < 2; i += 1) act(() => host.querySelector('button')!.click());
     expect(openCustomApp).toHaveBeenCalledTimes(2);
     expect(trackEvent.mock.calls).toEqual([['打开自定义 App 快捷方式卡片', { 场合: '群聊', 来源: '文件' }]]);
+    act(() => root.unmount());
+});
+
+it('很长的参数默认收起，点一下展开、再点收起，各展各的；短的不能点；多选时点不动', () => {
+    vi.spyOn(installed, 'useInstalledCustomApps').mockReturnValue({ loaded: true, apps: [] });
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    const long = '字'.repeat(200);
+    const data = { appId: 'com.a', shortcutId: 'x', args: { a: long, b: long, c: '短' }, appName: 'A', shortcutLabel: 'X' };
+    const draw = (selectionMode: boolean) => act(() => root.render(React.createElement(AppShortcutCard, { data, messageId: 8, scene: 'chat.private', initiatorId: null, selectionMode })));
+    const toggles = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')];
+    const state = () => toggles().map(el => [el.getAttribute('aria-expanded'), !!el.querySelector('.line-clamp-3'), el.textContent === long]);
+    draw(false);
+    expect(state()).toEqual([['false', true, true], ['false', true, true]]);
+    act(() => toggles()[0].click());
+    expect(state()).toEqual([['true', false, true], ['false', true, true]]);
+    act(() => toggles()[0].click());
+    expect(state()[0]).toEqual(['false', true, true]);
+    draw(true);
+    act(() => toggles()[0].click());
+    expect(state()[0]).toEqual(['false', true, true]);
     act(() => root.unmount());
 });

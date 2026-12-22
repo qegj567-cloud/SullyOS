@@ -34,7 +34,7 @@ vi.mock('../../components/chat/AppShortcutCard', async importOriginal => {
 const APP_ID = 'com.example.mood';
 const GROUP = 'g-shortcut';
 const tag = (mood: string) => `[[APP:${APP_ID}:log-mood|mood=${mood}]]`;
-const contextText = (mood: string) => `[发起了应用「心情日记」的快捷方式「记录心情」，mood：${mood}]`;
+const contextText = (mood: string) => `[发起了应用「心情日记」的快捷方式「记录心情」，心情：${mood}]`;
 const shortcut = (id: string, label: string, scenes: string[]) => ({ id, label, description: '提到心情时记一条', scenes, params: [{ name: 'mood', label: '心情' }] });
 const app: InstalledCustomApp = {
     id: APP_ID, code: '', icon: '', source: 'reviewed', installedAt: 1, updatedAt: 1, disabled: false,
@@ -90,6 +90,16 @@ describe('提示词', () => {
         const orchestrator = { groupName: '群', userName: '小明', members: [], emojiContextStr: '无', npcs: [] };
         expect(buildOrchestratorSystemPrompt({ ...orchestrator, shortcutPrompt: buildGroupShortcutPrompt(shortcuts, 'orchestrator') })).toContain('你只能替群友发起');
         expect(buildOrchestratorTail({ groupGap: '', memberStates: [], drafts: [], appStatus: status })).toContain('通用状态');
+    });
+
+    // 并行草稿彼此看不到，不先等的话每个人都替用户发起一遍，参数差一个字就去不掉重
+    it('写草稿的成员没被点名就先等，写法和群聊的等待标记一致；一次演全员和编排的说明里没有', async () => {
+        const { shortcuts } = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: GROUP });
+        const member = buildGroupShortcutPrompt(shortcuts, 'member');
+        expect(member).toContain('彼此看不到');
+        expect(member).toContain('用户没有点名找你时，先不要写标签');
+        expect(parseMemberDraft({ charId: 'a', name: '阿一', letter: 'A' }, { skipped: false, content: member.match(/\[\[WAIT[^\]]*\]\]/)![0] })).toMatchObject({ kind: 'wait' });
+        for (const request of ['director', 'orchestrator'] as const) expect(buildGroupShortcutPrompt(shortcuts, request)).not.toMatch(/WAIT|彼此看不到/);
     });
 
     // 组件里的接线没有能直接跑的入口，按源码钉住，做法同 messageRender.test.ts

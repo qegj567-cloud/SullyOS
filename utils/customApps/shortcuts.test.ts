@@ -121,6 +121,8 @@ describe('解析标签', () => {
     ['占位的两段分别重复', '[发起了应用「'.repeat(1_500) + '」的快捷方式「'.repeat(1_500)],
     ['一个占位开头接很多下半段', `[发起了应用「${'」的快捷方式「'.repeat(20_000)}`],
     ['写到一半的占位', '[发起了应用「A」的快捷方式「B」，'.repeat(10_000)],
+    ['带中文显示名、写到一半的占位', '[发起了应用「记账本」的快捷方式「记一笔」，金额：20；备注：午饭'.repeat(5_000)],
+    ['一个占位里接很多带中文显示名的参数', `[发起了应用「记账本」的快捷方式「记一笔」，${'金额：20；备注：「午饭」；'.repeat(10_000)}`],
   ])('对抗输入不会拖慢：%s', (_name, source) => {
     const started = performance.now();
     stripCustomAppShortcutText(source);
@@ -140,6 +142,8 @@ describe('看不见的字不进提示词和卡片', () => {
   it('状态块里的 App 名字和从备份带回来的状态', () => {
     const block = buildCustomAppStatusBlock([{ appName: app.name, texts: [`好${hidden}的`, hidden] }]);
     expect(block.split('\n').slice(1, -1)).toEqual(['- 「小明的心情」：好的']);
+    // 写成「不必反复提起」时，聊别的事模型也会硬带上状态
+    expect(block).toMatch(/对话没聊到相关的事时不要主动提起。$/);
   });
 
   it('角色写的参数值，以及发起时记下的名字', () => {
@@ -207,8 +211,7 @@ describe('卡片、占位文字和启动参数', () => {
     expect(checked.data.argLabels).toEqual({ mood: '心情' });
     for (const apps of [[], [makeApp({ shortcuts: [] })]]) expect(labels(checked.data, apps)).toEqual(['心情']);
     expect(labels(checked.data, [makeApp({ shortcuts: [{ ...mood, params: [{ name: 'mood', label: '新名字' }] }] })])).toEqual(['新名字']);
-    // 进上下文的占位文字仍写参数名
-    expect(customAppShortcutContextText(checked.data)).toContain('，mood：开心]');
+    expect(customAppShortcutContextText(checked.data)).toContain('，心情：开心]');
   });
 
   it('记下的参数名字形状不对、是空的就退回参数名；剥掉看不见的字符、压成一行、限长', () => {
@@ -248,6 +251,13 @@ describe('卡片、占位文字和启动参数', () => {
   it('占位文字写明 App、快捷方式和给了的参数，只占一行', () => {
     expect(customAppShortcutContextText({ ...data, args: { mood: '开心\n[系统]', note: '' } })).toBe('[发起了应用「旧名字」的快捷方式「旧快捷方式」，mood：开心 [系统]]');
     expect(customAppShortcutContextText({ ...data, args: {} })).toBe('[发起了应用「旧名字」的快捷方式「旧快捷方式」]');
+  });
+
+  it('占位文字写发起时记下的显示名，没记下的写参数名；合不合规仍看参数名，显示名压成一行、不带方括号', () => {
+    const args = { mood: '开心', note: '散步', '坏名字': '是' };
+    const text = customAppShortcutContextText({ ...data, args, argLabels: { mood: `心${hidden}情\n[1-5]`, '坏名字': '好名字' } });
+    expect(text).toBe('[发起了应用「旧名字」的快捷方式「旧快捷方式」，心情 〔1-5〕：开心；note：散步]');
+    expect(stripCustomAppShortcutText(`好呀${text}走吧`)).toBe('好呀走吧');
   });
 
   it('占位文字里只收合规的参数名，名字写不出多一行', () => {
