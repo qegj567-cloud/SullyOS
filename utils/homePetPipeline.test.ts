@@ -17,6 +17,18 @@ it('injects current pet names and species through the shared ContextBuilder, wit
  p.name='团团';expect(await build()).toContain('叫"团团"');expect(await build()).not.toContain('年糕');
  expect((await ContextBuilder.buildCoreContext({...char,home3D:undefined},user))).not.toContain('家园里的宠物');
 });
+const petCases: [id:string,name:string,species:string][][]=[
+ [['pet_bird','啾啾','小鸟'],['pet_snake','豆豆','蛇'],['pet_turtle','咕咕','乌龟'],['pet_shark','泡泡','鲨鱼']],
+ [['pet_hamster','瓜子','仓鼠'],['pet_jellyfish','软糖','水母'],['pet_rabbit','雪球','兔子'],['pet_mouse','芝士','小老鼠']],
+ [['pet_fawn','点点','小鹿'],['pet_dino','薄荷','小恐龙'],['pet_goldfish','扇子','金鱼'],['pet_star_slime','星星','星糖史莱姆'],['pet_slime','橘子','史莱姆']],
+];
+it.each(petCases.map(pets=>({pets})))('identifies each pet and leaves its wardrobe out of the shared context ($#)',async({pets})=>{
+ const {home,life}=setup();
+ for(const [id,name] of pets)life.adopt(id,name).hat='santa';
+ const context=await ContextBuilder.buildCoreContext({id:'pet-owner',name:'Sully',home3D:home,timeAwarenessEnabled:false} as CharacterProfile,user);
+ for(const [,name,species] of pets)expect(context).toContain(`叫"${name}"的宠物，是一只${species}`);
+ expect(context).not.toContain('santa');
+});
 it('completed care enters the same stored home turn and actual private-chat payload, once; cancelled care does not',async()=>{
  const {home,life}=setup(),p=life.adopt('pet_cat','年糕');home.records=[];
  life.interact(p.id,'feed');life.step(1);expect(home.records).toHaveLength(0);life.runtime.delete(p.id);life.step(1);expect(home.records).toHaveLength(0);

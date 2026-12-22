@@ -7,20 +7,22 @@ import {wallFinishPanels,floorFinishBounds} from './finishes.js';
 import {windowOpenings,subtractOpenings} from './windowOpenings.js';
 
 // The arched opening is part of the movable window, so its view moves with it.
-export function addChristmasWindowSky(root){
+export function addChristmasWindowSky(root,night={value:1}){
  const shape=new T.Shape();shape.moveTo(-1.5,.2);shape.lineTo(1.5,.2);
  shape.absellipse(0,1.82,1.5,.91,0,Math.PI,false);shape.closePath();
  const geometry=new T.ShapeGeometry(shape),material=new T.MeshBasicMaterial();
  geometry.userData.owned=true;material.userData.owned=true;
  material.onBeforeCompile=shader=>{
   shader.vertexShader='varying vec2 vPane;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvPane=position.xy;');
-  shader.fragmentShader='varying vec2 vPane;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.uniforms.winterNight=night;
+  shader.fragmentShader='uniform float winterNight;\nvarying vec2 vPane;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    vec3 dusk=mix(vec3(.51,.38,.64),vec3(.102,.146,.395),smoothstep(.28,1.4,vPane.y));
    dusk=mix(dusk,vec3(.024,.040,.159),smoothstep(1.28,2.64,vPane.y));
    vec2 cell=floor(vPane*4.6),sub=fract(vPane*4.6);
    vec3 rnd=fract(sin(vec3(dot(cell,vec2(23.79,3.51)),dot(cell,vec2(4.12,83.5)),dot(cell,vec2(7.4,15.81))))*3127.1);
    float snow=1.-smoothstep(.022,.076,length(sub-.19-.62*rnd.xy));
-   diffuseColor.rgb=dusk+vec3(.6,.61,.66)*snow*step(.406,rnd.z);`);
+   vec3 day=mix(vec3(.625,.75,.936),vec3(.078,.39,.78),smoothstep(.17,2.43,vPane.y));
+   diffuseColor.rgb=mix(day,dusk,winterNight)+mix(vec3(.24),vec3(.6,.61,.66),winterNight)*snow*step(.406,rnd.z);`);
  };
  const sky=new T.Mesh(geometry,material);sky.position.z=-.209;root.add(sky);
 }
@@ -29,8 +31,8 @@ export function addChristmasWindowSky(root){
 // textures, per-tile meshes, or animation. Coordinates are measured in room units.
 export function createRoomFinishes(){
  const materials=new Map(),used=new Set();
- function material(kind,style,color,trim='#624336'){
-  const key=[kind,style,color,trim].join('/');used.add(key);if(materials.has(key))return materials.get(key);
+ function material(kind,style,color,trim='#624336',lighting){
+  const key=[kind,style,color,trim].join('/')+(lighting?'/hearth':'');used.add(key);if(materials.has(key))return materials.get(key);
   // The floor is already above the shell. Depth bias here can pull it in front
   // of thin rugs; only wallpaper needs an offset from its supporting wall.
   const m=new T.MeshStandardMaterial({color,roughness:kind==='floor'&&style==='marble'?.52:.93,polygonOffset:kind==='wall',polygonOffsetFactor:-2,polygonOffsetUnits:-2});m.name=key;
@@ -82,6 +84,7 @@ export function createRoomFinishes(){
    shader.uniforms.finishTrim={value:new T.Color(trim)};
    shader.fragmentShader='uniform vec3 finishTrim;\nvarying vec2 vFinishUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>\nfloat shade=0.;${formula}\ndiffuseColor.rgb=mix(diffuseColor.rgb,shade>=0.?vec3(1.):vec3(0.),abs(shade));`);
   };m.customProgramCacheKey=()=>kind+'/'+style;}
+  lighting?.decorate(m);
   materials.set(key,m);return m;
  }
  function mesh(g,mat,roomId){g.userData.owned=true;const m=new T.Mesh(g,mat);m.userData.roomId=roomId;m.receiveShadow=true;return m;}
@@ -92,12 +95,12 @@ export function createRoomFinishes(){
   else shape.lineTo(p.hi,p.bottom);
   shape.lineTo(p.hi,p.top);shape.closePath();return new T.ShapeGeometry(shape);
  }
- function add(room,home,catalog,wallView){
+ function add(room,home,catalog,wallView,lighting){
   const root=new T.Group();root.name='room-finishes';
   if(room.floorStyle&&room.floorStyle!=='original'){
    const [x,z,X,Z]=floorFinishBounds,g=new T.PlaneGeometry(X-x,Z-z),uv=g.attributes.uv;
    for(let i=0;i<uv.count;i++)uv.setXY(i,x+uv.getX(i)*(X-x),z+uv.getY(i)*(Z-z));
-   const floor=mesh(g,material('floor',room.floorStyle,room.floor||'#dfc7ad'),room.id);floor.rotation.x=-Math.PI/2;floor.position.y=.16;root.add(floor);
+   const floor=mesh(g,material('floor',room.floorStyle,room.floor||'#dfc7ad',undefined,lighting),room.id);floor.rotation.x=-Math.PI/2;floor.position.y=.16;root.add(floor);
   }
   for(const p of wallFinishPanels(home,room,catalog)){
    const holes=windowOpenings(room,p.edge,catalog).map(o=>({...o,bottom:o.bottom-.15,top:o.top-.15}));
@@ -107,7 +110,7 @@ export function createRoomFinishes(){
    // same along-wall coordinates when flipped, so arch openings stay aligned.
    for(let i=0;i<pos.count;i++){const along=pos.getX(i),y=pos.getY(i);uv.setXY(i,along,y);pos.setX(i,along*flip);}
    if(flip<0){const idx=g.index;for(let i=0;i<idx.count;i+=3){const v=idx.getX(i);idx.setX(i,idx.getX(i+2));idx.setX(i+2,v);}g.computeVertexNormals();}
-   const wall=mesh(g,material('wall',room.wallStyle||'solid',room.wall,room.trim),room.id);
+   const wall=mesh(g,material('wall',room.wallStyle||'solid',room.wall,room.trim,lighting),room.id);
    wall.rotation.y=e.axis==='z'?(inward>0?0:Math.PI):(inward>0?Math.PI/2:-Math.PI/2);
    if(e.axis==='x'){wall.position.x=e.at+inward*.112;}else wall.position.z=e.at+inward*.112;
    wall.position.y=.15;wall.userData.boundaryEdge=p.edge;if(p.itemId)wall.userData.itemId=p.itemId;
@@ -132,7 +135,7 @@ export function createRoomFinishes(){
      else add(x,2.4,.16,4.55,cap);
     }
     add((p.lo+p.hi)/2,4.6,p.hi-p.lo,.18,cap);
-    const trim=christmas?material('trim','two-tone','#ffffff'):material('trim','solid',room.trim||'#624336');
+    const trim=christmas?material('trim','two-tone','#ffffff',undefined,lighting):material('trim','solid',room.trim||'#624336',undefined,lighting);
     if(christmas)trim.vertexColors=true;
     const joined=mergeGeometries(pieces);pieces.forEach(g=>g.dispose());
     frame.add(mesh(joined,trim,room.id));

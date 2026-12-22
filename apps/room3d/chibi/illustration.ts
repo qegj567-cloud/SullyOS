@@ -13,16 +13,18 @@ const originals = new WeakMap<T.MeshStandardMaterial, {
 }>();
 type RoomLightUniforms = {roomShadeTint:{value:T.Color};roomSunTint:{value:T.Color};roomBrightness:{value:number};roomSunContrast:{value:number};roomShadeSoftness?:{value:number}};
 const roomTints = new WeakMap<T.MeshStandardMaterial, {value:T.Color}>();
-const roomLights = new WeakMap<T.MeshStandardMaterial, {enabled:{value:number}; uniforms:RoomLightUniforms}>();
+type RoomAccent = (shader:Parameters<T.Material['onBeforeCompile']>[0], face:boolean, hair:boolean)=>void;
+type RoomLighting = {enabled:{value:number}; uniforms:RoomLightUniforms; accent?:RoomAccent};
+const roomLights = new WeakMap<T.MeshStandardMaterial, RoomLighting>();
 
-export function setCharacterRoomLighting(root:T.Object3D,uniforms:RoomLightUniforms){
+export function setCharacterRoomLighting(root:T.Object3D,uniforms:RoomLightUniforms,accent?:RoomAccent){
  root.traverse(object=>{
   if(!(object instanceof T.Mesh))return;
   object.receiveShadow=true;
   for(const material of Array.isArray(object.material)?object.material:[object.material]){
    if(!(material instanceof T.MeshStandardMaterial))continue;
-   const room=roomLights.get(material);if(!room||room.uniforms===uniforms)continue;
-   room.enabled.value=1;room.uniforms=uniforms;material.needsUpdate=true;
+   const room=roomLights.get(material);if(!room||(room.uniforms===uniforms&&room.accent===accent))continue;
+   room.enabled.value=1;room.uniforms=uniforms;room.accent=accent;material.needsUpdate=true;
   }
  });
 }
@@ -65,7 +67,7 @@ export function setCharacterIllustration(root:T.Object3D, enabled=true, style=ge
         const hair=!!material.userData.illustrationHair || /hair/.test(object.name);
         originals.set(material,{...saved,style});
         const roomTint=roomTints.get(material)??{value:new T.Color('#ffffff')};roomTints.set(material,roomTint);
-        const room=roomLights.get(material)??{enabled:{value:0},uniforms:{roomShadeTint:{value:new T.Color('#ffffff')},roomSunTint:{value:new T.Color('#ffffff')},roomBrightness:{value:1},roomSunContrast:{value:0}}};roomLights.set(material,room);
+        const room:RoomLighting=roomLights.get(material)??{enabled:{value:0},uniforms:{roomShadeTint:{value:new T.Color('#ffffff')},roomSunTint:{value:new T.Color('#ffffff')},roomBrightness:{value:1},roomSunContrast:{value:0}}};roomLights.set(material,room);
         material.toneMapped = false;
         material.onBeforeCompile = (shader,renderer) => {
           saved.compile.call(material,shader,renderer);
@@ -130,8 +132,9 @@ export function setCharacterIllustration(root:T.Object3D, enabled=true, style=ge
             vec3 outgoingLight = inkColor + (1.-clamp(inkColor,0.,1.))*inkRim*inkLitTint;
             `,
           );
+          room.accent?.(shader,face,hair);
         };
-        material.customProgramCacheKey = () => cacheKey + '-character-illustration-v5-' + style + '-' + face + '-' + hair;
+        material.customProgramCacheKey = () => cacheKey + '-character-illustration-v5-' + style + '-' + face + '-' + hair + (room.accent?'-accent':'');
       }
       material.userData.characterIllustration = enabled;
       material.needsUpdate = true;
