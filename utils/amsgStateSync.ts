@@ -237,14 +237,14 @@ export const markAmsgStateDirtyForAll = (scope: {
   userProfile: UserProfile;
   groups: GroupProfile[];
   realtimeConfig: RealtimeConfig;
-}) => {
+}, reason: AmsgDirtyReason = 'refresh') => {
   for (const char of scope.characters) {
     markAmsgStateDirty({
       char,
       userProfile: scope.userProfile,
       groups: scope.groups,
       realtimeConfig: scope.realtimeConfig,
-    });
+    }, reason);
   }
 };
 

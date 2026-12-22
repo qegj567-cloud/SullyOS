@@ -36,6 +36,7 @@ import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState 
 import { readBackupPreferences } from './backupPreferences';
 
 import { IS_IOS_PACKAGE } from './iosPackage';
+import { readAppleHealthSettings } from './appleHealth';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
@@ -147,6 +148,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             用药提醒: { 已开启计划数: medPlans.filter(plan => plan.enabled && plan.reminder).length },
             饮水提醒: waterReminder?.enabled ? { 开启: true, 开始: waterReminder.start, 结束: waterReminder.end, 间隔分钟: waterReminder.intervalMinutes, 发送方: waterReminder.sender === 'app' ? '应用通知' : '角色' } : { 开启: false },
         },
+        // 生活记录 → 锻炼 / 睡眠 → Apple 健康。只有 iOS 安装包有；只说开没开，不带任何健康数据。
+        ...(IS_IOS_PACKAGE ? { Apple健康: (() => { const health = readAppleHealthSettings(); return { 读取: health.connected, 发给角色: health.shareWithCharacters, 云端生成也带: health.shareInCloud }; })() } : {}),
         悬浮球设置入口: readFloatingSettingsUsage(),
         悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
