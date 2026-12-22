@@ -1,0 +1,136 @@
+.sully-chat-card[data-card-variant="christmas_event_card"] {
+    --sully-card-background: transparent !important;
+    --sully-card-border: 0 solid transparent !important;
+    --sully-card-shadow: none !important;
+    --sully-card-radius: 0 !important;
+}
+
+.sully-chat-card[data-card-variant="christmas_event_card"] > .sully-chat-card-surface {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+
+.xmas-chat-card {
+    position: relative;
+    width: min(304px, 78vw);
+    border-radius: 16px;
+    overflow: hidden;
+    background: linear-gradient(175deg, #0d1524 0%, #142033 56%, #1a2434 100%);
+    color: #f2ece1;
+    border: 1px solid rgba(218, 229, 245, 0.22);
+    box-shadow: 0 12px 28px rgba(7, 11, 20, 0.36);
+    font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    text-align: left;
+}
+
+.xmas-chat-card__pane {
+    display: block;
+    width: 100%;
+    height: 92px;
+    background: radial-gradient(ellipse at 50% 88%, rgba(247, 204, 134, 0.16), transparent 68%);
+}
+
+.xmas-chat-card__body {
+    padding: 12px 16px 14px;
+}
+
+.xmas-chat-card__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.xmas-chat-card__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #f6efe2;
+}
+
+.xmas-chat-card__date {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 11px;
+    color: #aebed6;
+    font-variant-numeric: tabular-nums;
+}
+
+.xmas-chat-card__frost-exchange {
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: rgba(226, 236, 250, 0.07);
+    border: 1px solid rgba(226, 236, 250, 0.14);
+}
+
+.xmas-chat-card__trace {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.xmas-chat-card__who {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 10.5px;
+    color: #b7c7de;
+    letter-spacing: 0.03em;
+}
+
+.xmas-chat-card__line {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #f3ece0;
+}
+
+.xmas-chat-card__divider {
+    height: 1px;
+    margin: 8px 0;
+    background: rgba(222, 233, 248, 0.12);
+}
+
+.xmas-chat-card__echo-word {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #f8d99b;
+}
+
+.xmas-chat-card__echo-sub {
+    margin: 2px 0 0;
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #d2ddec;
+}
+
+.xmas-chat-card__keepsakes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.xmas-chat-card__keepsakes > span {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(246, 214, 156, 0.11);
+    border: 1px solid rgba(246, 214, 156, 0.24);
+    color: #ebd6b0;
+}
+
+.xmas-chat-card__footer {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(216, 228, 245, 0.11);
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 10.5px;
+    color: #9fb1cc;
+}

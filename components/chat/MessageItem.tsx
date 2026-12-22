@@ -47,6 +47,7 @@ import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import LuckinCard from './LuckinCard';
 import LuckinCheckoutCard from './LuckinCheckoutCard';
 import QixiEventCardView from './QixiEventCard';
+import ChristmasEventCardView from './ChristmasEventCard';
 
 import {SERIF, resolveThinkingChainStyle, type ThinkingChainStyleId, type ThinkingChainStyleSpec} from '../../utils/psycheAppearance';
 export {THINKING_CHAIN_PRESETS,resolveThinkingChainStyle} from '../../utils/psycheAppearance';
@@ -3044,6 +3045,10 @@ const MessageItem = React.memo(({
 
         if (scoreData?.type === 'qixi_event_card') {
             return commonLayout(<QixiEventCardView card={scoreData} timestamp={m.timestamp} interactionProps={interactionProps} />);
+        }
+
+        if (scoreData?.type === 'christmas_event_card') {
+            return commonLayout(<ChristmasEventCardView card={scoreData} timestamp={m.timestamp} interactionProps={interactionProps} />);
         }
 
         // Guidebook End Card

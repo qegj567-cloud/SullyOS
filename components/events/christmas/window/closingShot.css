@@ -1,0 +1,45 @@
+.wn-root .pv-screen,.wn-root[data-stage=credits],.wn-root[data-stage=blessing]{background:#000}
+.pv-screen,.pv-picture,.pv-night,.pv-back,.pv-snow,.pv-hold,.pv-plate :is(img,canvas){position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.pv-picture{background:#10274a;opacity:0;isolation:isolate}
+.pv-back{object-fit:cover;filter:blur(27px) brightness(1.28) saturate(.86);transform:scale(1.2);opacity:.65}
+.pv-plate{position:absolute;mask-image:linear-gradient(to right,transparent,#000 7% 93%,transparent),linear-gradient(transparent,#000 8% 91%,transparent);mask-composite:intersect;-webkit-mask-composite:source-in}
+.pv-screen .pv-plate .wn-flurry{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.pv-night{background:linear-gradient(180deg,#060f28 0%,#0b1b3ae8 15%,#0c224a9a 28%,#1024530d 44%,transparent 64%,#0c204560 77%,#081632ed 95%,#050a17 100%),radial-gradient(ellipse farthest-side at 50% 55%,transparent 55%,#162e584d)}
+.pv-picture::after{content:"";position:absolute;inset:0;pointer-events:none;border-block:clamp(14px,4.4dvh,60px) solid black}
+.pv-snow i{position:absolute;top:-4%;height:3px;width:3px;opacity:.83;background:#fff9e7;border-radius:100%;box-shadow:0 0 5px 2px #fffaca99;animation:pv-fall linear infinite}
+.pv-snow i:nth-child(3n){width:6px;height:6px;filter:blur(1.5px);opacity:.55}
+.pv-snow i:nth-child(4n){opacity:.4}
+@keyframes pv-fall{0%{transform:translate(-1vw,0)}45%{transform:translate(2vw,49dvh)}100%{transform:translate(-1vw,108dvh)}}
+.pv-screen[data-held=true] *{animation-play-state:paused!important}
+.pv-voice{position:absolute;top:clamp(46px,10dvh,132px);left:50%;transform:translateX(-50%);width:min(89vw,32em);font-size:clamp(17px,min(4.65vw,2.65dvh),27px);line-height:1.97;letter-spacing:.065em;color:#fffcf3;text-wrap:balance;text-shadow:0 1px 6px #0009,0 1px 22px #11213e;font-weight:500}
+.pv-voice bdi{font:italic .89em/1.5 Georgia,"STSong",serif;letter-spacing:.1em;color:#ffe6aa;display:flex;align-items:center;justify-content:center;gap:1em;margin:0 auto .65em;overflow-wrap:anywhere}
+.pv-voice bdi::before,.pv-voice bdi::after{content:"";width:3.3em;height:1px;background:linear-gradient(to right,transparent,#ffda93)}
+.pv-voice bdi::after{transform:rotate(180deg)}
+.pv-voice[data-cue="2"] p{color:#fff3d4}
+.pv-hold{display:block;cursor:default;z-index:2}
+.pv-bar,.pv-transport{display:flex;gap:1.4em;align-items:center;justify-content:center;position:absolute;inset:auto 0 max(19px,env(safe-area-inset-bottom));z-index:5;color:#fff2d3;font-size:15px}
+.pv-bar button,.wn-root .pv-transport button{min-height:46px;padding:4px 8px;text-shadow:0 1px 6px #000}
+.pv-bar{background:#050d20e8}
+.pv-bar button:nth-child(2){color:#ffdd95}
+.wn-root .wn-film{inset:0;background:#000;position:absolute;overflow:hidden}
+.wn-root .wn-film>div{inset:100% 0 auto;padding:0 25px;animation-name:pv-titles}
+.wn-root .wn-film>div h1{margin:0 0 17px;font-weight:400}
+.wn-root .wn-film>div h2{margin-block:20vh 33vh;font-size:1.34em;letter-spacing:.19em;color:#fff9e6}
+.wn-root .wn-film p{margin:2.65em auto;font-size:clamp(17px,2.25dvh,24px);max-width:28em}
+.wn-root .wn-film small{margin-bottom:.4em;color:#d4bc90}
+@keyframes pv-titles{to{transform:translateY(calc(-100% - 100dvh))}}
+.wn-root .pv-transport{justify-content:flex-end;right:max(13px,env(safe-area-inset-right));opacity:0;transition:opacity .4s}
+.wn-root .pv-transport[data-show=true],.wn-root .pv-transport:focus-within{opacity:1}
+.wn-root .pv-transport:not([data-show=true]):not(:focus-within) button{pointer-events:none}
+.wn-root .wn-film .pv-transport .wn-go{position:static;color:#eddbc0;background:none;font-size:14px}
+@media(max-height:470px){
+    .pv-voice{top:8dvh;line-height:1.6;font-size:clamp(14px,4.5dvh,17px);width:min(89vw,40em)}
+    .pv-voice bdi{margin-bottom:.15em}
+}
+@media(prefers-reduced-motion:reduce){
+    .pv-snow{display:none}
+    .wn-root .wn-film{overflow:auto}
+    .wn-root .wn-film>div{position:static;padding-top:50px}
+    .wn-root .pv-transport{position:fixed;opacity:1;background:#000e}
+    .wn-root .wn-film .pv-transport button{pointer-events:auto!important}
+}

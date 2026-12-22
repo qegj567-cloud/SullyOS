@@ -1,0 +1,89 @@
+import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../types';
+import { places, parseShop, type Place, type StoreText } from '../../components/events/christmas/fifth/catalog';
+import { isDrawing, type Drawing } from '../../components/events/christmas/fifth/marks';
+import {validFaces,type Faces} from './fifthFaces';
+import { exchangeOf, readLetter, readMidnight, replies, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
+
+const stages = ['ticket','street','cafe','unwrap','letter','draw','count','black','return','fireworks','album'] as const;
+export type Stage = typeof stages[number];
+export type Night = {
+    id: string; lane: string; stage: Stage;
+    online:boolean; memory:boolean; stopped:boolean; attempted:number[]; failed:number[];
+    plan?: Picks;
+    opening?:string; greeting?:string; exchanged?:boolean; giftReply?:string; banter?:string[];
+    chats?:Partial<Record<Place,Exchange>>;
+    jokes?:Partial<Record<Place,Retort>>;
+    faces?:Faces;
+    visited: Place[]; items: Partial<Record<Place,string>>; shops: Partial<Record<Place,StoreText>>;
+    gift:string; ornament:string; parcel?:Letter; midnight?:Midnight; drawing:Drawing;
+    sent?:boolean;
+};
+export type Album = { version:1; active?:Night; past:Night[] };
+
+// 记录本身已经按用户空间、角色分开。迁入独立用户时角色 id 会变，不能将它混入身份键。
+// 按 UTF-16 码元逐个处理，玩家昵称只差一个 emoji 的后半个码元也能分开。
+export function fifthLaneOf(char: CharacterProfile, user: UserProfile): string {
+    const persona = char.userPersona;
+    const identity = JSON.stringify([user.name, persona?.name, persona?.appearance, persona?.supplement]);
+    let a = 773, b = 851;
+    for (let i = 0; i < identity.length; ++i) {
+        const unit = identity.charCodeAt(i);
+        a = Math.imul(a ^ unit, 16777619);
+        b = Math.imul(b ^ unit, 65599);
+    }
+    return 'f' + (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
+}
+
+export const makeNight = (lane:string,online:boolean,memory:boolean):Night => ({
+    id:globalThis.crypto?.randomUUID?.() || 'f'+Date.now()+Math.random().toString(36).slice(2),
+    lane,stage:'ticket',online,memory:online && memory,stopped:false,attempted:[],failed:[],
+    visited:[],items:{},shops:{},gift:'',ornament:'星星',drawing:[],
+});
+const text = (s:unknown,len:number) => typeof s==='string' && s.length<=len;
+const slots = (a:unknown) => Array.isArray(a) && a.length<=6 && new Set(a).size===a.length &&
+    a.every(n=>Number.isInteger(n) && n>=1 && n<=6);
+function validNight(t:Night,lane:string):boolean {
+    if (!t || t.lane !== lane || !t.id || !text(t.id,80)) return false;
+    const stage = stages.indexOf(t.stage);
+    // 拆礼物、落笔时允许后台仍在写信或准备午夜旁白。进入下一幕后这两份成稿必须已就绪。
+    return stage >= 0
+        && (stage < stages.indexOf('letter') && t.parcel == null || !!readLetter(t.parcel))
+        && (stage < stages.indexOf('count') && t.midnight == null || !!readMidnight(t.midnight))
+        && [t.online,t.memory,t.stopped].every(x=>typeof x==='boolean') && (!t.memory||t.online)
+        && (t.sent === undefined || typeof t.sent === 'boolean')
+        && (t.exchanged === undefined || typeof t.exchanged === 'boolean') && validFaces(t.faces)
+        && [t.opening,t.greeting,t.giftReply].every(x=>x===undefined||text(x,400))
+        && (t.banter===undefined || Array.isArray(t.banter)&&t.banter.length<=5&&t.banter.every(x=>text(x,90)))
+        && (t.chats===undefined || !!t.chats && typeof t.chats==='object' && !Array.isArray(t.chats)
+            && Object.entries(t.chats).every(([k,v])=>places.includes(k as Place)&&exchangeOf(v)))
+        && (t.jokes===undefined || !!t.jokes && typeof t.jokes==='object' && !Array.isArray(t.jokes)
+            && Object.entries(t.jokes).every(([k,v])=>places.includes(k as Place)&&replies.includes(v)))
+        && slots(t.attempted) && slots(t.failed) && t.failed.every(n=>t.attempted.includes(n))
+        && (t.plan == null || sections.every(k=> Array.isArray(t.plan![k]) && t.plan![k].length<=6 &&
+            t.plan![k].every(x=>text(x,30) && /^[0-9a-z]+$/.test(x))))
+        && Array.isArray(t.visited) && t.visited.length<=5 && new Set(t.visited).size===t.visited.length
+        && !!t.shops && typeof t.shops==='object' && !Array.isArray(t.shops)
+        && !!t.items && typeof t.items==='object' && !Array.isArray(t.items)
+        && t.visited.every(p=>places.includes(p) && !!t.shops[p] && text(t.items[p],240))
+        && Object.keys(t.items).every(k=>t.visited.includes(k as Place))
+        && Object.keys(t.shops).every(k=>places.includes(k as Place) && !!parseShop(k as Place,t.shops[k as Place]))
+        && text(t.gift,90) && text(t.ornament,20) && isDrawing(t.drawing);
+}
+
+export function readAlbum(record:SpecialMomentRecord|undefined,lane:string):Album {
+    const a = record?.customData?.fifth?.[lane] as Album|undefined;
+    if(a?.version!==1)return {version:1,past:[]};
+    return {version:1,active:a.active && a.active.stage!=='album' && validNight(a.active,lane)?a.active:undefined,
+        past:Array.isArray(a.past)?a.past.filter(t=>validNight(t,lane)&&t.stage==='album').slice(0,4):[]};
+}
+export function saveAlbum(record:SpecialMomentRecord|undefined,lane:string,book:Album):SpecialMomentRecord {
+    const original=record??{content:'',timestamp:Date.now(),customData:{completed:false}};
+    const fifth={...original.customData?.fifth};
+    if(!book.active && !book.past.length) delete fifth[lane];
+    else fifth[lane]=book;
+    return {...original,customData:{...original.customData,fifth}};
+}
+export function finishNight(a:Album,t:Night):Album {
+    const done:Night={...t,stage:'album',plan:undefined};
+    return {version:1,past:[done,...a.past.filter(p=>p.id!==t.id)].slice(0,4)};
+}

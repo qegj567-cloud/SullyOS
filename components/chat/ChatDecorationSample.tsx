@@ -28,6 +28,7 @@ import inputIconCss from './chatInputIcon.css?inline';
 import cardCss from './ChatCardSurface.css?inline';
 import contractCardCss from './ContractCardMessage.css?inline';
 import qixiCss from './QixiEventCard.css?inline';
+import christmasCss from './ChristmasEventCard.css?inline';
 import sarCss from '../sar/sar-speech.css?inline';
 import {formatAmsgToolTrace} from '../../utils/amsgToolTrace';
 
@@ -104,7 +105,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
   <ChatInputArea onToggleVoice={noop} input="" setInput={noop} isTyping={false} selectionMode={false} showPanel={state.panel?"actions":"none"} previewActionsPage={state.actionsPage} setShowPanel={noop} onSend={noop} onDeleteSelected={noop} selectedCount={0} emojis={[]} onPanelAction={noop} onImageSelect={noop} isSummarizing={false} onReroll={noop} canReroll={false} inputStyle={l.chatInputStyle} sendButtonStyle={l.chatSendButtonStyle} chromeStyle={l.chatChromeStyle}/>
  </main>);
  const background=p.background?.image?`url(${JSON.stringify(p.background.image)}) center/cover`:'#f4f2f5';
- return {markup,css:`${baseCss}\n${cardCss}\n${contractCardCss}\n${qixiCss}\n${sarCss}\n${noticeCompatCss}
+ return {markup,css:`${baseCss}\n${cardCss}\n${contractCardCss}\n${qixiCss}\n${christmasCss}\n${sarCss}\n${noticeCompatCss}
  ${inputIconCss}
  .beauty-preview-body{width:360px;height:600px;font:14px/1.6 system-ui;--app-font:system-ui;--safe-top:0px;--chrome-top:0px;--safe-bottom:0px;--primary-hue:265;--primary-sat:30%;--primary-lightness:60%;--primary-fill:#8467ad;--primary-fill-focus:#6f5298;--on-primary:#ffffff;--primary-text:#7757a2;}
  .sample-chat{height:600px;display:flex;flex-direction:column;background:${background};overflow:hidden;position:relative;color:#38323e}

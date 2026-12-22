@@ -1,0 +1,209 @@
+import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
+import type {APIConfig,CharacterProfile} from '../../types';
+import {setApiRequestCaptureArmed} from '../apiCallLog';
+import {makeWindowCard,tryParseChristmasEventChatCard} from '../christmasChatCard';
+import {NightWriter} from './fifthWriter';
+import {makeNight,type Night} from './fifthBook';
+import {allocate,readMidnight} from './fifthScript';
+import {places,sampleShop,type Place} from '../../components/events/christmas/fifth/catalog';
+import {localLetter,localMidnight} from '../../components/events/christmas/fifth/keepsakes';
+
+const memories=['册封电饭锅','拍照时忍笑','雨伞的方向','铅笔和奖杯','演最后一句','倒车请注意'];
+const actor:CharacterProfile={
+    id:'test-fifth',name:'虚构角色甲',avatar:'',description:'性格具体',systemPrompt:'只说短句，偶尔冷幽默。',
+    memories:[{id:'disabled',date:'2026-02-02',summary:'小眼睛关闭的日记'}],
+    refinedMemories:Object.fromEntries(memories.map((s,i)=>['2026-0'+(i+1),'两个人一起提过'+s+'。'])),
+    memoryPalaceInjection:'别的场景注入的旧回忆',
+    mountedWorldbooks:[{id:'enabled',title:'说话风格',content:'一律自称本喵',constant:true},
+        {id:'other',title:'私聊',content:'私聊专属其他场景',constant:true,scenes:['chat']}],
+};
+const globalApi={apiKey:'test-credential',baseUrl:'https://example.invalid/v1',model:'fake-api'} as APIConfig;
+const request=vi.fn<typeof fetch>();
+const payload=(n:number)=>JSON.parse(String(request.mock.calls[n][1]?.body));
+const planned={shop:['m1'],portrait:['m2'],cinema:['m3'],awards:['m4'],theatre:['m5'],letter:['m6']};
+const results={
+    ...Object.fromEntries(places.map(k=>[k,sampleShop(k,true)])),
+    opening:'这张票折坏了。',greeting:'闻到栗子的香味了吗？',giftReply:'这可怎么办，我有点舍不得拆了。',banter:['雾又来了。'],
+    shop:{...sampleShop('shop',true),whisper:'谁在笑？',tease:'是你。',comeback:'好吧。',side:'是他。',playAlong:'逮到了。',outside:'我听见了。'},
+    present:'小窗',reaction:'收下',letter:'七月那场雨。',narration:['只有你们知道的梗。','先别说。'],wake:'看那边！',wish:'圣诞快乐！'
+};
+const response=(r:unknown)=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(r)}}]}),
+    {headers:{'content-type':'application/json'}});
+function game(memory=true,confirm=async(_id:string,_slot:number)=>true,char=actor){
+    let t:Night={...makeNight('test-identity',true,memory),stage:'street'};
+    const update=(patch:Partial<Night>)=>{t={...t,...patch};};
+    const report=vi.fn(),fallback=vi.fn();
+    const writer=new NightWriter({char,user:{name:'虚构用户乙',bio:'私密身份补充',avatar:''},globalApi,confirm},
+        {current:()=>t,update,report,fallback});
+    return {writer,update,get:()=>t,report,fallback};
+}
+beforeEach(()=>{
+    vi.stubGlobal('fetch',request);
+    request.mockReset().mockImplementation(async()=>response(results));
+});
+afterEach(()=>{vi.unstubAllGlobals();setApiRequestCaptureArmed(false);});
+const idle=async(g:ReturnType<typeof game>)=>vi.waitFor(()=>expect(g.report).toHaveBeenLastCalledWith(''));
+describe('第五分钟 · 全街分配与请求边界',()=>{
+    it('带回的路线能列出五家店，保留旧约会的三项上限',()=>{
+        const route=(title:string)=>tryParseChristmasEventChatCard(makeWindowCard('one','甲','乙',places,['看烟花',title]));
+        expect(route('第五分钟')?.dateChoices).toEqual(places);
+        expect(route('旧版')?.dateChoices).toEqual(places.slice(0,3));
+    });
+    it('开场与百货优先，后四店分两批，与信件并行，每份只拿自己的记忆，私信与窗边各自隔离',async()=>{
+        request.mockImplementationOnce(async()=>response(planned));
+        const g=game();
+        g.writer.enter();g.writer.enter();
+        await idle(g);
+        expect(g.get().attempted).toEqual([1,2,3,5,4]);
+        expect(g.get().failed).toEqual([]);
+        expect(Object.keys(g.get().shops)).toEqual(places);
+        expect(g.get().opening).toBe(results.opening);
+        expect(g.get().greeting).toBe(results.greeting);
+        expect(g.get().chats?.shop?.comeback).toBe(results.shop.comeback);
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        const sent=(n:number)=>JSON.stringify(payload(n).messages);
+        for(const m of memories)expect(sent(0)).toContain(m);
+        expect(sent(1)).toContain('一律自称本喵');
+        expect(sent(1)).toContain('冷幽默');
+        for(let i=1;i<=4;i++){
+            memories.forEach((s,j)=>expect(sent(i).includes(s)).toBe(i===[1,2,2,4,4,3][j]));
+        }
+        g.report.mockClear();
+        g.update({stage:'unwrap',visited:['shop'],items:{shop:'电饭锅小票'},gift:'礼物专用关键词'});
+        g.writer.enter();await idle(g);
+        expect(request).toHaveBeenCalledTimes(6);
+        expect(sent(3)).toContain('倒车请注意');
+        expect(sent(3)).not.toContain('礼物专用关键词');
+        expect(sent(3)).not.toContain('册封电饭锅');
+        expect(sent(5)).toContain('电饭锅小票');
+        expect(sent(5)).toContain('礼物专用关键词');
+        expect(g.get().giftReply).toBe(results.giftReply);
+        expect(g.get().banter).toEqual(results.banter);
+        expect(sent(5)).not.toContain(results.letter);
+        expect(sent(5)).not.toContain(sampleShop('cinema',true).title);
+        expect(g.get().midnight?.wish).toBe(results.wish);
+        for(let i=0;i<6;i++){
+            expect(sent(i)).not.toMatch(/小眼睛关闭的日记|别的场景注入的旧回忆|私聊专属其他场景|私密身份补充|test-identity/);
+            expect((request.mock.calls[i]?.[1] as any).__sullyMeta).toMatchObject({appId:'special-moments',charId:'test-fifth'});
+        }
+        g.writer.enter();await Promise.resolve();
+        expect(request).toHaveBeenCalledTimes(6);
+    });
+    it('见面套装只发送情绪名，合并并发返回的台词表情，过滤空句后序号仍然对齐',async()=>{
+        const char={...actor,sprites:{normal:'base-sprite-url',angry:'base-angry'},activeSkinSetId:'coat',
+            dateSkinSets:[{id:'coat',name:'大衣',sprites:{normal:'blobref:test-face1',窃笑:'blobref:test-face2',chibi:'blobref:test-face3'}}]};
+        const g=game(false,async()=>true,char);
+        request.mockImplementation(async()=>response({...results,
+            shop:{...results.shop,comeback:'[窃笑]好吧。'},opening:'[normal]约你。',reaction:'[窃笑]我挑的。',greeting:'[窃笑]来啦！',
+            giftReply:'[normal]给我的？',wake:'[normal]快看！',banter:['[normal]','[窃笑]起雾啦！'],wish:'[窃笑]圣诞快乐！'}));
+        g.writer.enter();await idle(g);
+        g.report.mockClear();g.update({stage:'unwrap'});g.writer.enter();await idle(g);
+        expect(g.get().faces).toMatchObject({opening:'normal',greeting:'窃笑','shop.comeback':'窃笑',reaction:'窃笑',
+            giftReply:'normal',wake:'normal',wish:'窃笑',banter0:'窃笑'});
+        expect(g.get().chats?.shop?.comeback).toBe('好吧。');
+        expect(g.get().banter).toEqual(['起雾啦！']);
+        expect(g.get().midnight?.wake).toBe('快看！');
+        for(let i=0;i<5;i++){
+            const prompt=JSON.stringify(payload(i).messages);
+            expect(prompt).toContain('窃笑');
+            expect(prompt).not.toMatch(/blobref:|base-sprite-url|base-angry/);
+        }
+    });
+    it('未勾选不调选材，直接回咖啡馆跳过所有店',async()=>{
+        const g=game(false);g.update({stage:'unwrap'});g.writer.enter();await idle(g);
+        expect(g.get().attempted).toEqual([6,5]);
+        expect(JSON.stringify(request.mock.calls)).not.toContain('倒车请注意');
+    });
+    it('确认写库失败或调试捕获开启时不请求，停止后迟到的确认也不能发起请求',async()=>{
+        const stopped=game(false,async()=>false);
+        stopped.writer.enter();await idle(stopped);
+        expect(stopped.get().stopped).toBe(true);
+        setApiRequestCaptureArmed(true);
+        const blocked=game(false);
+        blocked.writer.enter();await idle(blocked);
+        setApiRequestCaptureArmed(false);
+        const g=game(false);
+        g.writer.enter();g.writer.stop();
+        await Promise.resolve();
+        expect(request).not.toHaveBeenCalled();
+    });
+    it('整批断线或单店损坏仅回落对应店，不重试扣费；继续时跳过已尝试的批次',async()=>{
+        request.mockRejectedValueOnce(Error('offline')).mockImplementationOnce(async()=>response({...results,cinema:{}}));
+        const g=game(false);g.writer.enter();await idle(g);
+        expect(g.get().failed).toEqual([2,3]);
+        expect(request).toHaveBeenCalledTimes(4);
+        expect(g.get().shops.shop).toEqual(sampleShop('shop',false));
+        expect(g.get().shops.cinema).toEqual(sampleShop('cinema',false));
+        expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
+        const resumed=game(false);
+        resumed.update(g.get());resumed.writer.enter();await idle(resumed);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('第二家被输出上限截断时保留第一家，遇到被拦截输出则丢弃整批',async()=>{
+        const stage=(finish_reason:string,content:string)=>new Response(JSON.stringify({choices:[{message:{content},finish_reason}]}),{headers:{'content-type':'application/json'}});
+        request.mockImplementationOnce(async()=>response(results))
+            .mockImplementationOnce(async()=>stage('length','{"portrait":'+JSON.stringify(sampleShop('portrait',true))+',"cinema":{"title":"半截'))
+            .mockImplementationOnce(async()=>response(results))
+            .mockImplementationOnce(async()=>stage('content_filter',JSON.stringify(results)));
+        const g=game(false);g.writer.enter();await idle(g);
+        expect(g.get().shops.portrait).toEqual(sampleShop('portrait',true));
+        for(const p of ['cinema','awards','theatre'] as const)expect(g.get().shops[p]).toEqual(sampleShop(p,false));
+        expect(g.get().failed).toEqual([3,4]);
+    });
+    it('研究所还没写好时信可以先到，选店与进出咖啡馆不会重发或覆盖本地店',async()=>{
+        let unblock!:(res:Response)=>void;
+        const stalled=new Promise<Response>(r=>{unblock=r});
+        request.mockImplementationOnce(async()=>response(results)).mockImplementationOnce(()=>stalled);
+        const g=game(false);
+        g.writer.enter();
+        await vi.waitFor(()=>expect(g.get().parcel?.letter).toBe(results.letter));
+        expect(g.get().attempted).toEqual([2,3,5]);
+        expect(g.get().shops.portrait).toBeUndefined();
+        const local=sampleShop('portrait',false);
+        g.update({shops:{...g.get().shops,portrait:local},stage:'cafe'});
+        g.writer.enter();g.update({stage:'street'});g.writer.enter();
+        expect(g.get().attempted).toEqual([2,3,5]);
+        unblock(response(results));
+        await idle(g);
+        expect(g.get().attempted).toEqual([2,3,5,4]);
+        expect(g.get().shops.portrait).toEqual(local);
+        expect(g.get().shops.cinema).toEqual(sampleShop('cinema',true));
+    });
+    it('停止时两条后台请求一起终止，晚回来的正文不能写入',async()=>{
+        const wait=new Promise<Response>(()=>{});
+        request.mockImplementationOnce(async()=>response(results)).mockImplementation(()=>wait);
+        const g=game(false);g.writer.enter();
+        await vi.waitFor(()=>expect(request).toHaveBeenCalledTimes(3));
+        g.writer.stop();
+        expect(request.mock.calls.slice(1).every(([,o])=>o?.signal?.aborted)).toBe(true);
+        expect(g.get().parcel).toBeUndefined();
+        expect(Object.keys(g.get().shops)).toEqual(['shop']);
+    });
+    it('跳过明确弃用的素材，忽略伪造编号，跨店与信不重复',()=>{
+        const candidates=memories.map((text,i)=>({id:'m'+(i+1),month:'2026-0'+(i+1),rank:1,text}));
+        const picks=allocate(candidates,{...planned,skip:['m1'],portrait:['m1','m2'],theatre:['m3','m9','m5']});
+        const used=Object.values(picks).flat();
+        expect(used).not.toContain('m1');expect(used).not.toContain('m9');
+        expect(used.length).toBe(new Set(used).size);
+        expect(picks.letter).toEqual(['m6']);
+        expect(Object.values(allocate(candidates)).every(x=>x.length===1)).toBe(true);
+    });
+    it('旁白没有年度报表，未进店时也不会讲摄政王；本地剧本不冒充过去',()=>{
+        expect(readMidnight({...results,narration:['今年你们聊过300天。','你好']})).toBeUndefined();
+        const t=makeNight('a',false,false);
+        expect(localMidnight(t,true).narration.join('')).not.toContain('摄政王');
+        expect(localLetter(t,'甲','乙',false).letter).not.toContain('小满');
+        for(const key of places as Place[]) {
+            expect(localMidnight({...t,visited:[key]},true).narration.length).toBe(3);
+        }
+    });
+    it('月结和宫殿里同一件事只出现一次，选材断线也会给不同时期留位置',()=>{
+        const months=Array.from({length:12},(_,i)=>({
+            month:'2026-'+String(i+1).padStart(2,'0'),id:'m'+i,rank:1,text:'两人互相画了'+['松鼠','信封','万花筒','金鱼','汽水','口琴','山茶','瓷碗','橘猫','精灵','地图','灯笼'][i],
+        }));
+        const picks=Object.values(allocate([...months,{...months[0],id:'repeat',text:'那天，两人互相画了松鼠。'}]));
+        expect(picks.flat().filter(s=>s==='repeat'||s==='m0')).toHaveLength(1);
+        const seasons=new Set(picks.map(s=>Math.floor(Number(s[0].slice(1))/3)));
+        expect(seasons.size).toBe(4);
+    });
+});

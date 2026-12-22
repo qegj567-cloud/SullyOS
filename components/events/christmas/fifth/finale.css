@@ -1,0 +1,284 @@
+.fv5-scene {
+    --fv5-ink: #fff0cd;
+    --fv5-type: Georgia, "Songti SC", "STSong", "SimSun", serif;
+    position: absolute;
+    inset: 0;
+    color: #f6f4ed;
+    background: #061020;
+    isolation: isolate;
+    overflow: hidden;
+    font: 15px/1.6 var(--fv5-type);
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    container-type: size;
+}
+.fv5-scene *, .fv5-scene { box-sizing: border-box }
+.fv5-scene button {
+    color: inherit;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    min-height: 44px;
+    padding: 0 10px;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.fv5-scene button:focus-visible { outline: 1px solid #ffda9f; outline-offset: -2px }
+.fv5-scene button:active { color: #ffc686 }
+.fv5-scene button:disabled { cursor: default; opacity: .52 }
+.fv5-panorama { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation }
+/* Legacy negative and square glass each match their lift-off positions. */
+.fv5-glass {
+    position: absolute; left: 50%; top: 45%; translate: -50% -50%;
+    width: min(88cqw, 40.5cqh); height: min(117.333cqw, 54cqh);
+    pointer-events: none;
+}
+.fv5-glass.fv5-square { width: min(88cqw,54cqh); height: min(88cqw,54cqh) }
+.fv5-print { display: block; width: 100%; height: auto }
+.fv5-cups { position: absolute; bottom: max(11%, calc(95px + env(safe-area-inset-bottom))); left: 50%; translate: -50% 0; width: min(100%, 55cqh); pointer-events: none; overflow: visible }
+.fv5-steam { opacity: .45; filter: blur(1.8px); animation: fv5-steam 3.8s infinite ease-in-out alternate }
+.fv5-head {
+    position: absolute; inset: max(8px, env(safe-area-inset-top)) 10px auto;
+    display: flex; align-items: center; justify-content: space-between;
+    font: 20px/1 Georgia, serif; letter-spacing: .1em;
+    color: var(--fv5-ink); text-shadow: 0 2px 5px #030819, 0 0 12px #0a0b19;
+}
+.fv5-head button { width: 44px; display: grid; place-items: center }
+.fv5-head span { translate: 0 clamp(0px, 7.2cqh - 28px - env(safe-area-inset-top), 36px) }
+.fv5-head svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; width: 23px }
+.fv5-foot {
+    position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center;
+    background: linear-gradient(transparent, #0a0c19b8 29%, #090f1d 82%);
+    padding: 12px 10px max(13px, env(safe-area-inset-bottom));
+    gap: 4px;
+}
+.fv5-actions { display: flex; align-items: center; justify-content: center; max-width: 100% }
+.fv5-scene button.fv5-main {
+    min-width: min(240px, 68%); padding: 0 24px; border: 1px solid #ffedc4; border-radius: 100px;
+    color: #362919; background: #f1d6a9; font-weight: 600; letter-spacing: .13em;
+    box-shadow: 0 2px 20px #ffbf6926;
+}
+.fv5-scene button.fv5-main:active { background: #fff0c7 }
+.fv5-wake {
+    position: absolute; inset: 0; margin: 0; display: grid; place-items: center;
+    font-size: clamp(16px, 5cqw, 23px); padding: 0 10%; text-wrap: balance;
+    background: #09152766; color: var(--fv5-ink); text-shadow: 0 2px 8px #090f1d; overflow-wrap: anywhere;
+    animation: fv5-light .75s both;
+}
+.fv5-wake span span { display: inline-block; max-width: 100% }
+/* Write into the arch, above the drawing. Keep the two cups and all strokes visible. */
+.fv5-count {
+    position: absolute; inset: 0; pointer-events: none; color: var(--fv5-ink);
+    background: radial-gradient(ellipse 62% 22% at 50% 16%, #5e405c55, transparent),
+        linear-gradient(0deg, #0d1224 0%, transparent 17%);
+}
+.fv5-digit {
+    position: absolute; top: 15cqh; left: 50%; translate: -50% -50%;
+    width: min(75cqw, 36cqh); aspect-ratio: 3;
+}
+.fv5-digit span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.fv5-digit svg { display: block; width: 100%; overflow: visible }
+.fv5-figures { filter: drop-shadow(0 0 4px #ffb766cc) drop-shadow(0 0 11px #ffc37388) }
+.fv5-figures path { stroke-dasharray: 1; animation: fv5-write .44s ease-out both }
+.fv5-figures path:nth-child(2) { animation-delay: .09s }
+.fv5-tail { transition: stroke-dashoffset .77s ease-in-out; opacity: .85 }
+.fv5-count:is([data-number="5"], [data-number="1"]) :is(.fv5-tail, .fv5-comet) { transition-duration: .52s }
+.fv5-comet {
+    transition: offset-distance .77s ease-in-out; offset-anchor: 0 0; offset-rotate: 0deg;
+    filter: drop-shadow(0 0 5px currentColor);
+}
+.fv5-starlet { filter: drop-shadow(0 0 7px #ffb749); animation: fv5-light .24s .4s both }
+.fv5-count p {
+    position: absolute; bottom: max(5.5cqh, calc(10px + env(safe-area-inset-bottom))); left: 5%; width: 90%;
+    font-size: clamp(13px, 3.85cqw, 18px); letter-spacing: .08em; line-height: 1.7; text-wrap: balance;
+    overflow-wrap: anywhere; text-shadow: 0 0 8px #eba56677; animation: fv5-light .78s ease-out both;
+}
+.fv5-scene[data-phase="black"] {
+    background: #000; display: grid; overflow: auto; overscroll-behavior: contain; color: #f6f5f3;
+}
+.fv5-scene button.fv5-page {
+    position: absolute; inset: 0; width: 100%; height: 100%; padding: max(24px, 8cqh) 9% max(54px, 10cqh);
+    display: flex; flex-direction: column; white-space: pre-line; overflow-y: auto; overflow-wrap: anywhere;
+    text-wrap: pretty; font-size: clamp(17px, 4.75cqw, 22px); line-height: 2.05;
+}
+.fv5-page span {
+    flex-shrink: 0; display: block; max-width: min(22em,100%); margin: auto; animation: fv5-light 1s .12s both;
+}
+.fv5-page small {
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin: 20px auto -28px;
+    font-size: 12px; letter-spacing: .16em; color: #c2b8af; animation: fv5-light .6s .88s both;
+}
+.fv5-page small:after, .fv5-page small:before {
+    content: ''; width: 4px; height: 4px; rotate: 45deg; background: #ceb48a; box-shadow: 0 0 7px #ffda98;
+}
+.fv5-page span.fv5-tap { animation: fv5-knock .52s both }
+.fv5-scene button.fv5-page:disabled { opacity: 1 }
+/* Only the question brings back a little starlight. The narration stays on solid black. */
+.fv5-question {
+    margin: auto; width: 100%; padding: max(18px, env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom));
+    background: radial-gradient(ellipse 65% 46% at 50% 63%, #211d36b3, transparent),
+        radial-gradient(ellipse 39% 18% at 50% 14%, #43253850, transparent);
+}
+.fv5-night-star { display: block; margin: 0 auto 1.8cqh; width: min(90px, 11cqh); filter: drop-shadow(0 0 6px #ffb25e99); animation: fv5-light .74s both }
+.fv5-question p {
+    font-size: clamp(16px, 5cqw, 21px); line-height: 1.95; margin: 0 5% 4cqh; letter-spacing: .05em;
+    color: #fff5e9; text-shadow: 0 0 12px #ffdfae4d; animation: fv5-light .85s both; overflow-wrap: anywhere;
+}
+.fv5-choices { display: grid; gap: clamp(7px, 1.5cqh, 14px); margin: auto; width: min(87%, 368px) }
+.fv5-choices button {
+    --cut: polygon(0 50%, 15px 0, calc(100% - 15px) 0, 100% 50%, calc(100% - 15px) 100%, 15px 100%);
+    --edge: linear-gradient(100deg,#ffe1b0,#b7a19a66 25%,#d2c9ee7a 52%,#b7a19a66 75%,#ffe1b0);
+    display: grid; position: relative; min-height: clamp(44px, 6.35cqh, 58px); padding: 1px; clip-path: var(--cut);
+    color: #fff4e8; background: var(--edge); animation: fv5-choice .62s cubic-bezier(.19,.68,.32,1) both;
+    font-size: clamp(14px, 3.85cqw, 16px); letter-spacing: .025em;
+}
+.fv5-choices button span {
+    display: grid; place-items: center; padding: 8px 30px; clip-path: var(--cut);
+    background: linear-gradient(103deg, #493a42, #191a2b 27%, #252038 55%, #17182a 78%, #413644);
+}
+.fv5-choices button:before, .fv5-choices button:after {
+    position: absolute; z-index: 1; content: ''; width: 6px; height: 6px; translate: 0 -50%; top: 50%;
+    rotate: 45deg; background: #ffd99b; box-shadow: 0 0 9px #f7b870;
+}
+.fv5-choices button:before { left: 17px }
+.fv5-choices button:after { right: 17px }
+.fv5-choices button:is(:hover,:focus-visible,:active) { background: #ffdb9f; color: #ffebbf; text-shadow: 0 0 6px #ffdf8e70 }
+.fv5-choices button:is(:hover,:focus-visible,:active) span { background: linear-gradient(97deg,#60434b,#40344a,#60434b) }
+.fv5-choices button:active span { background: #674c51 }
+@container (height < 610px) {
+    .fv5-question p { line-height: 1.65; margin-bottom: 3cqh }
+    .fv5-night-star { width: 56px }
+}
+.fv5-last { gap: 15px; padding-top: 38px; padding-bottom: max(24px, env(safe-area-inset-bottom)); animation: fv5-light .9s 2s both }
+.fv5-last p {
+    margin: 0; color: #fff2d9; font-size: clamp(17px, 4.9cqw, 22px); line-height: 1.85; max-width: min(86%, 24em);
+    max-height: 35cqh; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; text-wrap: balance;
+    text-shadow: 0 2px 5px #030c1a; user-select: text; -webkit-user-select: text;
+}
+.fv5-actions { gap: 12px; animation: fv5-light .8s 3.4s both }
+.fv5-actions button { white-space: nowrap }
+.fv5-actions button.fv5-main { min-width: 0 }
+.fv5-stay { animation: none; background: transparent; padding: 0 0 max(10px, env(safe-area-inset-bottom)) }
+.fv5-stay .fv5-actions { animation: none; font-size: 14px; color: #ffedc8 }
+@container (height < 670px) {
+    .fv5-foot { gap: 0; padding-top: 4px; padding-bottom: max(6px, env(safe-area-inset-bottom)) }
+    .fv5-last { gap: 6px; padding-top: 20px }
+}
+@container (height < 480px) {
+    .fv5-cups { display: none }
+}
+/* The frosted plate is painted once and uncovered by hand. No animated sky
+   behind it until the countdown. Keep the same glass size when swapping tools. */
+.fv5-scene[data-phase="draw"] {
+    background: radial-gradient(ellipse at 48% 39%, #304b78 0%, #192e50 51%, #0c192e 96%);
+}
+.fv5-scene[data-phase="draw"] .fv5-head {
+    inset: max(4px, env(safe-area-inset-top)) 14px auto; border-bottom: 1px solid #fbd79b38;
+}
+.fv5-scene[data-phase="draw"] .fv5-head span { translate: 0 0; color: #ffda96 }
+.fv5-duet {
+    position: absolute; inset: calc(54px + env(safe-area-inset-top)) 0 0;
+    display: flex; overflow-y: auto; overscroll-behavior: contain;
+    padding: 8px 16px max(14px, env(safe-area-inset-bottom));
+}
+.fv5-studio {
+    width: min(100%, 465px); margin: auto; display: flex; flex-direction: column; align-items: stretch; gap: 13px;
+}
+.fv5-lines h2 {
+    font: 600 clamp(18px,5.3cqw,23px)/1.4 var(--fv5-type); letter-spacing: .1em;
+    color: #fff0d5; margin: 0 0 13px;
+}
+.fv5-lines h2::before, .fv5-lines h2::after { content: "✦"; font-size: 12px; color: #edc488; padding: 0 14px; vertical-align: middle }
+.fv5-quote { border-left: 2px solid #efcd93a3; background: linear-gradient(90deg,#c2d9ff12,transparent); padding: 5px 13px 8px; text-align: left }
+.fv5-quote small { font-size: 12px; color: #f9d79d; letter-spacing: .09em }
+.fv5-quote p {
+    font-size: clamp(15px,4cqw,17px); line-height: 1.72; min-height: 3.44em;
+    color: #fff4db; margin: 2px 0 0; overflow-wrap: anywhere; animation: fv5-light .32s both;
+}
+.fv5-easel {
+    width: min(100%, 52cqh); aspect-ratio: 1; margin: 6px auto 0; position: relative; isolation: isolate;
+    box-shadow: 0 8px 45px #020c2566, 0 0 60px #9ab3ff22; border-radius: 13%;
+}
+.fv5-easel canvas { display: block; position: absolute; width: 100%; height: 100%; inset: 0; border-radius: 13%; touch-action: none }
+.fv5-easel canvas[data-act="glass"] { cursor: crosshair }
+.fv5-easel canvas[data-act="glass"]:focus-visible { outline: 2px dashed #f6dca0; outline-offset: 2px }
+.fv5-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none }
+.fv5-easel i {
+    position: absolute; left: 0; right: 0; bottom: 18%; padding: 12px; letter-spacing: .12em;
+    background: radial-gradient(ellipse,#eff8ffb8 0%,transparent 62%);
+    font-style: normal; color: #132950; font-weight: 600; pointer-events: none;
+}
+.fv5-glass-msg {
+    position: absolute; bottom: 7%; left: 7%; width: 86%; color: #ffebc4; background: #0e244be3;
+    font-size: 13px; line-height: 1.65; padding: 5px 8px; border-radius: 6px; pointer-events: none;
+}
+.fv5-glass-msg:empty { display: none }
+.fv5-finger, .fv5-aim {
+    position: absolute; translate: -50% -50%; pointer-events: none;
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid #ffeec4;
+    background: #fff3b874; box-shadow: inset 0 0 7px #fff3e5,0 0 18px #ffcf89;
+}
+.fv5-finger::after { content: "✦"; position: absolute; inset: -3px; font-size: 17px; color: #fff; text-shadow: 0 0 5px #7b541c }
+.fv5-aim { background: none; border: 2px dashed #203557; box-shadow: none }
+.fv5-rail, .fv5-duet-options, .fv5-palette { display: flex; align-items: center; gap: 4px; justify-content: center }
+.fv5-rail { justify-content: flex-start; border-bottom: 1px solid #f3d29535; margin-bottom: 4px }
+.fv5-pencils button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0;
+    font-size: 14px; padding: 4px 8px; color: #e3edff; border-radius: 7px; white-space: nowrap;
+}
+.fv5-pencils button:hover { background: #b9d8fa12 }
+.fv5-pencils button[data-act="auto"] { margin-left: auto; color: #f0d59e }
+.fv5-pencils button[data-act="auto"]::before { content: "▶"; font-size: .72em }
+.fv5-pencils button[data-act="auto"][aria-pressed=true]::before { content: "Ⅱ"; font-size: .85em }
+.fv5-pencils button[data-act="complete"] { color: #ffdc96 }
+.fv5-pencils button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
+.fv5-duet-options button, .fv5-palette button { flex: 1 1 auto; min-width: 0; padding-inline: 3px }
+.fv5-duet-options button { color: #f2dec1; background: #eab3550e; border: 1px solid #e4c69233 }
+.fv5-palette { background: #09192c6b; border-radius: 7px }
+.fv5-palette button[aria-pressed=true] { color: #ffe7aa; background: #f0bc631f; box-shadow: inset 0 0 0 1px #ffe3a846 }
+.fv5-palette i { display: block; width: 16px; height: 16px; border-radius: 50%; background: currentColor }
+.fv5-palette [aria-pressed=true] i { outline: 1px solid currentColor; outline-offset: 4px }
+.fv5-palette input { flex: 1 1 auto; min-width: 0; border: 1px solid #ffdeb445; border-radius: 4px; background: #0a1931; padding: 6px 9px; color: #fff0d7; font-size: 16px }
+.fv5-palette button[data-act="clear-confirm"] { color: #ffbcae }
+.fv5-duet[data-tray=motifs] .fv5-palette { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); max-height: 126px; overflow-y: auto; overscroll-behavior: contain }
+.fv5-palette button[data-motif] { flex-direction: column; gap: 1px; min-height: 57px; font-size: 13px }
+.fv5-palette button[data-motif] svg { width: 29px; height: 29px; stroke-width: 4 }
+.fv5-studio button[data-act=count] {
+    font-weight: bold; letter-spacing: .1em; background: linear-gradient(145deg,#ffebc1,#edc790);
+    border: 1px solid #ffdd9f; color: #392818; box-shadow: inset 0 0 0 3px #6437110d,0 5px 14px #0a122469;
+    border-radius: 10px; min-height: 47px;
+}
+@container (height < 735px) {
+    .fv5-studio { gap: 8px }
+    .fv5-easel { width: min(100%, max(238px, 100cqh - 375px)) }
+    .fv5-lines h2 { margin-bottom: 6px }
+}
+@container (height < 635px) {
+    .fv5-lines h2 { display: none }
+    .fv5-lines .fv5-quote { padding: 2px 7px; font-size: 14px }
+    .fv5-lines .fv5-quote p { font-size: 14px; line-height: 1.5; min-height: 3em }
+    .fv5-easel { width: min(100%, max(230px, 100cqh - 324px)) }
+    .fv5-studio { gap: 6px }
+}
+@container (width < 375px) {
+    .fv5-pencils button { padding-inline: 4px; font-size: 13px }
+    .fv5-palette button svg { display: none }
+    .fv5-palette button[data-motif] svg { display: block }
+}
+@keyframes fv5-steam { from { transform: translateY(3px); opacity: .2 } to { transform: translateY(-4px); opacity: .55 } }
+@keyframes fv5-write { from { stroke-dashoffset: 1; opacity: .15 } to { stroke-dashoffset: 0; opacity: 1 } }
+/* Hide hit areas and tab stops until the text has started appearing. */
+@keyframes fv5-choice {
+    0% { visibility: hidden; pointer-events: none; opacity: 0; transform: translateY(16px) }
+    20% { visibility: hidden; pointer-events: none; opacity: .18 }
+    21% { visibility: visible; pointer-events: auto }
+    100% { visibility: visible; opacity: 1; transform: none }
+}
+@keyframes fv5-light { from { opacity: 0; pointer-events: none } to { opacity: 1; pointer-events: auto } }
+@keyframes fv5-knock { 0% { transform: scale(.95) } 25% { transform: scale(1.04) } }
+@media (prefers-reduced-motion: reduce) {
+    .fv5-scene * { animation: none !important; transition: none !important }
+}
