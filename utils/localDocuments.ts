@@ -1,4 +1,4 @@
-import { isLocalDocumentKey, isObsoleteMusicCacheKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
+import { isLocalDocumentKey, isObsoleteMusicCacheKey, localDocumentLabel, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 
 /** One record per physical space key. Keep the original string, even if its JSON is damaged. */
 export const LOCAL_DOCUMENT_DB = 'SullyOS_LocalDocuments';
@@ -11,10 +11,13 @@ type Options = {
     prefix: string;
     mirrored: ReadonlySet<string>;
     change: (key: string, oldValue: Value, newValue: Value) => void;
-    failure: (error: unknown) => void;
+    /** unsaved 是没写进去的键和长度；不传表示只是没读到其他页面的改动，没有内容丢失。 */
+    failure: (error: unknown, unsaved?: string[]) => void;
 };
 const SHARED = '*';
 const DEFAULT = 'default';
+const OPEN_TIMEOUT_MS = 20_000;
+const brief = (error: any) => `${error?.name ?? 'Error'}: ${error?.message ?? error}`;
 const range = (scope: string) => IDBKeyRange.bound([scope], [scope, []]);
 const transactionDone = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -34,23 +37,56 @@ export class LocalDocuments {
     private dirty = new Map<string, Value>();
     private writing?: Promise<void>;
     private failure?: Error;
+    private lastFailure?: Error;
     private failureVersion = 0;
     private ready = false;
     private scheduled = false;
     constructor(private native: Storage) {}
 
     private open() {
-        if (!this.connection) this.connection = new Promise<IDBDatabase>((resolve, reject) => {
+        if (this.connection) return this.connection;
+        // 旧连接的回调可能晚到，只清自己那一条，不误清重连后的新连接。
+        const forget = () => { if (this.connection === connection) this.connection = undefined; };
+        const connection = new Promise<IDBDatabase>((resolve, reject) => {
             const req = indexedDB.open(LOCAL_DOCUMENT_DB, 1);
+            let expired = false;
+            // 启动要等这个库。浏览器一直不回应时要报出来，否则页面会停在空白处，也没有任何记录。
+            const timer = setTimeout(() => {
+                expired = true;
+                forget();
+                reject(new Error('本机设置库连接超时，请关闭其他糯米机页面后重试；无需清理数据'));
+            }, OPEN_TIMEOUT_MS);
             req.onupgradeneeded = () => req.result.createObjectStore(TABLE, { keyPath: ['scope', 'key'] });
-            req.onerror = () => { this.connection = undefined; reject(req.error); };
+            req.onerror = () => { clearTimeout(timer); forget(); reject(req.error); };
             req.onsuccess = () => {
+                clearTimeout(timer);
                 const db = req.result;
-                db.onversionchange = db.onclose = () => { this.connection = undefined; db.close(); };
+                if (expired) { db.close(); return; }
+                db.onversionchange = db.onclose = () => { forget(); db.close(); };
                 resolve(db);
             };
         });
-        return this.connection;
+        this.connection = connection;
+        return connection;
+    }
+
+    /** 连接可能被系统掐断而没有通知（iOS 切后台后常见），重连再写一次。整批覆盖写，重复执行结果相同。 */
+    private async commit(batch: Map<string, Value>) {
+        const used = this.connection;
+        try {
+            return await this.write(batch);
+        } catch (first) {
+            // 空间不足时重试没有意义；还没连上过说明是打开失败，不必再等一轮超时。
+            if (!used || (first as { name?: string } | null)?.name === 'QuotaExceededError') throw first;
+            console.warn('[LocalDocuments] 第一次没有写进去，重新连接后再试', first);
+            if (this.connection === used) this.connection = undefined;
+            void used.then(db => db.close(), () => { /* 没打开成功，无需关闭 */ });
+            try {
+                await this.write(batch);
+            } catch (second) {
+                throw new Error(`${brief(second)}（重连之前：${brief(first)}）`, { cause: second });
+            }
+        }
     }
 
     private parts(key: string) {
@@ -140,7 +176,7 @@ export class LocalDocuments {
         this.failure = undefined;
         const batch = new Map(this.dirty);
         this.writing = this.commit(batch).catch(error => {
-            this.failure = new Error('本次更改未能保存到 IndexedDB，原数据已保留。请先备份并检查可用空间。', { cause: error });
+            this.failure = this.lastFailure = new Error('本次更改未能保存到 IndexedDB，原数据已保留。请先备份并检查可用空间。', { cause: error });
             this.failureVersion++;
             const reverted: [string, Value, Value][] = [];
             for (const [key, value] of batch) {
@@ -148,7 +184,8 @@ export class LocalDocuments {
                 this.dirty.delete(key);
                 reverted.push([key, value, this.get(key)]);
             }
-            this.options?.failure(this.failure);
+            this.options?.failure(error, Array.from(batch, ([key, value]) =>
+                `${localDocumentLabel(this.parts(key).name)}（${value === null ? '删除' : value.length + ' 字符'}）`));
             for (const event of reverted) this.options?.change(...event);
         }).finally(() => {
             this.writing = undefined;
@@ -156,7 +193,7 @@ export class LocalDocuments {
         });
     }
 
-    private async commit(batch: Map<string, Value>) {
+    private async write(batch: Map<string, Value>) {
         const db = await this.open();
         const tx = db.transaction(TABLE, 'readwrite');
         const done = transactionDone(tx);
@@ -189,7 +226,8 @@ export class LocalDocuments {
         this.startWrite();
         while (this.writing) await this.writing;
         if (this.failure || version !== this.failureVersion) {
-            const error = this.failure ?? new Error('本次更改未能保存到 IndexedDB，原数据已保留。');
+            // 失败之后又有别的写入成功时 failure 已被清空，仍要把当时的原因交给等待方。
+            const error = this.failure ?? this.lastFailure;
             this.failure = undefined;
             throw error;
         }

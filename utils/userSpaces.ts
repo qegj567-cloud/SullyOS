@@ -188,7 +188,14 @@ export function prepareSpaceDocuments(mirroredKeys: readonly string[], rescue = 
                 key, oldValue, newValue, storageArea: nativeLocalStorage,
             }));
         },
-        failure() {
+        failure(error, unsaved) {
+            if (!unsaved) {
+                console.warn('[LocalDocuments] 没读到其他页面的设置改动，本页继续使用现有的值', error);
+                return;
+            }
+            // 提示条只说「没保存」，原因和涉及的键名进「查看报错」，否则远端用户报上来没有任何线索。
+            const where = typeof document === 'undefined' ? '' : document.visibilityState === 'hidden' ? '（页面在后台）' : '（页面在前台）';
+            console.error(`[LocalDocuments] 本机数据没有保存${where}：${unsaved.join('、')}`, error);
             if (typeof window !== 'undefined') window.dispatchEvent(new Event(LOCAL_WRITE_ERROR));
         },
     }, rescue);

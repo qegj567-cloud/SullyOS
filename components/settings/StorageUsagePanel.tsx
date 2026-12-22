@@ -13,6 +13,7 @@ import {
     requestPersistentStorage,
     computeStorageBreakdown,
     formatBytes,
+    isUsageEstimateInflated,
     type StorageOverview,
     type StorageBreakdown,
     type BreakdownProgress,
@@ -297,6 +298,11 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由浏览器估算`
                             : '浏览器没给出上限 · 数字由浏览器估算'}
             </p>
+            {isUsageEstimateInflated(usage, breakdown?.totalBytes ?? null) && (
+                <p role="status" className="-mt-1.5 mb-3 text-xs leading-relaxed text-amber-700">
+                    当前数据估算可能不准确，完全退出应用后重新进入可重新计算。
+                </p>
+            )}
 
             {/* ── 持久化许可；iOS 包里网页内核永远拿不到这个许可，换成自动备份的状态（docs/auto-backup.md） ── */}
             {isAutoBackupSupported() ? <AutoBackupStatusRow /> : (

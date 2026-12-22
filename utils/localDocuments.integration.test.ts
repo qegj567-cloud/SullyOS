@@ -80,3 +80,15 @@ it.each(['full', 'text_only'] as const)('%s 真实迁入、跨面具导出、删
     expect(native.getItem(prefix + second)).toBeNull();
     expect(native.getItem(key)).toBeNull();
 });
+
+it('写入失败时把原因和键名记进报错日志，不带内容', async () => {
+    await start();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const full = new DOMException('空间不足', 'QuotaExceededError');
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw full; });
+    localStorage.setItem(second, '没发出去的话');
+    await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+    expect(logged.mock.calls).toEqual([['[LocalDocuments] 本机数据没有保存：chat_draft_…（6 字符）', full]]);
+    const { describeConsoleErrorArgs } = await import('./networkFailureDiagnosis');
+    expect(describeConsoleErrorArgs(logged.mock.calls[0]).message).toMatch(/chat_draft_….*空间不足/);
+});
