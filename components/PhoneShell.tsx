@@ -1,5 +1,6 @@
 import RecalledSoundNotice from './os/RecalledSoundNotice';
 import UsageReminder from './os/UsageReminder';
+import ProviderConsentCard from './os/ProviderConsentCard';
 import FirstUseGuide from './FirstUseGuide';
 import DeploymentNotice from './os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
@@ -1262,6 +1263,7 @@ const PhoneShell: React.FC = () => {
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
        {IS_IOS_PACKAGE && <UsageReminder />}
+       {IS_IOS_PACKAGE && <ProviderConsentCard />}
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}

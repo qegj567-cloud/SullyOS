@@ -19,6 +19,7 @@ import { isAnthropicEndpoint, readLlmResponseText, type LlmRequestInit, type Llm
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
+import { hasProviderConsent } from './providerConsent';
 
 const log = makeDebugLogger('api', 'SafeAPI');
 
@@ -736,7 +737,8 @@ export async function safeFetchJson(
                 continue;
             }
 
-            if (isChatCompletionUrl(urlStr) && !isOutputLimitError(e)) {
+            // iOS 包：这家服务商还没同意（被拒绝，或确认卡没答复时调用方先超时了），请求没有发出去，不算一次失败的调用
+            if (isChatCompletionUrl(urlStr) && !isOutputLimitError(e) && hasProviderConsent(urlStr)) {
                 const failDurationMs = Date.now() - attemptStartedAt;
                 const failStatus = Number(e?.httpStatus) || (e?.__sullyUpstreamStreamError ? 502 : lastStatus);
                 appendDevDebugApiLog({

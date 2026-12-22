@@ -39,6 +39,7 @@ import {
   settleCloudApiCall,
 } from './apiCallLog';
 import { announceEmotionDone } from './chatGenEvents';
+import { isProviderConsentDeclined } from './providerConsent';
 import { dispatchAmsgResult } from './amsgResults';
 import { DB } from './db';
 import type { AmsgEmotionEvalSpec } from '../worker/amsg/src/emotionEval';
@@ -717,33 +718,37 @@ export const sendInstantChatTurn = async (params: {
       await ActiveMsgClient.cancelTask(requestedUuid).catch(() => {});
       throw error;
     }
-    // 只报失败、只有事件名（跟送达端那几条同一条口径）：失败原因里带着 HTTP 状态和
-    // 上游报文，不进上报。用户侧同一时刻已经有明确的报错提示，这里只记「发生过」。
-    trackEvent('即时对话发送失败');
-    noteInstantChatRound();
-    noteInstantChatFailure();
-    // 没交上去的这一轮同样进记录：界面上那句报错关掉就没了，而日志里留得住——
-    // 交不上去往往跟这次要发的东西有多大有关，输入构成就在这条记录里。
-    recordCloudApiCall({
-      id: `cloud-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      route: 'cloud-instant-chat',
-      baseUrl: params.api.baseUrl,
-      model: params.api.model,
-      messages: params.chatMessages,
-      meta: logMeta,
-      sendFailed: true,
-    });
-    if (params.emotionEval) {
-      const evalApi = params.emotionEval.api ?? params.api;
+    // 用户没同意这家服务商：没有东西发出去过，不是发送失败。不报失败事件，轮数（分母）和失败轮数都不计，
+    // 也不进「API 调用记录」，与本机直发被拦下时一致。
+    if (!isProviderConsentDeclined(error)) {
+      // 只报失败、只有事件名（跟送达端那几条同一条口径）：失败原因里带着 HTTP 状态和
+      // 上游报文，不进上报。用户侧同一时刻已经有明确的报错提示，这里只记「发生过」。
+      trackEvent('即时对话发送失败');
+      noteInstantChatRound();
+      noteInstantChatFailure();
+      // 没交上去的这一轮同样进记录：界面上那句报错关掉就没了，而日志里留得住——
+      // 交不上去往往跟这次要发的东西有多大有关，输入构成就在这条记录里。
       recordCloudApiCall({
-        id: `cloud-emotion-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        route: 'cloud-emotion-eval',
-        baseUrl: evalApi.baseUrl,
-        model: evalApi.model,
-        messages: [...params.chatMessages, { role: 'user', content: params.emotionEval.prompt }],
-        meta: emotionLogMeta,
+        id: `cloud-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        route: 'cloud-instant-chat',
+        baseUrl: params.api.baseUrl,
+        model: params.api.model,
+        messages: params.chatMessages,
+        meta: logMeta,
         sendFailed: true,
       });
+      if (params.emotionEval) {
+        const evalApi = params.emotionEval.api ?? params.api;
+        recordCloudApiCall({
+          id: `cloud-emotion-send-failed-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          route: 'cloud-emotion-eval',
+          baseUrl: evalApi.baseUrl,
+          model: evalApi.model,
+          messages: [...params.chatMessages, { role: 'user', content: params.emotionEval.prompt }],
+          meta: emotionLogMeta,
+          sendFailed: true,
+        });
+      }
     }
     const formattedErr = formatUnknownError(error, '即时对话发送失败');
     appendInstantTraceEntry({

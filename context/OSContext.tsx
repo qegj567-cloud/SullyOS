@@ -184,6 +184,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { formatBytes } from '../utils/format';
 import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
+import { mentionsProviderConsentDeclined, sendsContentToProvider, waitForProviderConsent } from '../utils/providerConsentGate';
 
 import { initLocalStorageMirror, snapshotLocalStorageMirror } from '../utils/lsMirror';
 import { collectSingleDocuments, filterBackupMirror, restoreLocalDocuments, MUSIC_DOCUMENT_KEYS } from '../utils/localDocumentBackup';
@@ -1353,18 +1354,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
           // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
           if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);
-          const fetchStartedAt = Date.now();
-          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
-          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
-          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
-          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
           // Bare fetch calls do not carry explicit metadata. Snapshot the active
           // App now; reading the ambient value after a long response would label
           // the request as whichever App the user navigated to in the meantime.
           const routesAtStart = errorRoutes.current;
           const ambientMetaAtStart = getApiCallAmbientContext();
           const explicitMetaAtStart = (config as any)?.__sullyMeta;
-          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
           const callerAtStart = captureCallerHint();
           const rawHandlesFailure = (config as RequestInit & {
               __sullyHandlesFailure?: boolean | ((info: { status?: number }) => boolean);
@@ -1382,6 +1377,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
           const requestComparisonKey = `${method} ${urlStr}`;
+
+          // 发送前同意（docs/in-use-notices.md）：iOS 包里，内容发给一家模型服务商之前先征得用户同意。
+          // 放在改写请求体、「本次发送统计」和调用记录之前，没同意的请求不留下任何痕迹。
+          if (IS_IOS_PACKAGE && sendsContentToProvider(urlStr, method)) {
+              await waitForProviderConsent(urlStr, (config as RequestInit | undefined)?.signal
+                  ?? (typeof Request !== 'undefined' && resource instanceof Request ? resource.signal : undefined));
+          }
+
+          // 等用户答复的时间不算进请求耗时，所以从这里开始计时
+          const fetchStartedAt = Date.now();
+          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
+          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
+          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
+          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
+          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
 
           // 采样参数兼容层（详见 utils/samplingParamCompat.ts）：
           // 某些模型废弃了 temperature/top_p/top_k，带上直接 400。这里在所有 /chat/completions
@@ -1790,6 +1800,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   console.info(...args);
                   return;
               }
+              // 用户没同意向模型服务商发送内容，不是故障：各调用点照常记日志，在这里改成 warn，不进「查看报错」
+              if (mentionsProviderConsentDeclined(msg)) {
+                  console.warn(...args);
+                  return;
+              }
               originalConsoleError(...args);
               // detail 只有真拿到堆栈才用堆栈，否则回退完整 msg（stacks 为空串时）。
               if (msg.includes('Warning:')) return;
@@ -1873,6 +1888,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
           const rawMsg = formatUnknownError(reason, '');
           if (!rawMsg || /^aborted$/i.test(rawMsg)) return;
+          if (mentionsProviderConsentDeclined(rawMsg)) {
+              event.preventDefault();
+              console.warn(rawMsg);
+              return;
+          }
           const safeRawMsg = redactRelayTokensInText(rawMsg);
           const stacks = typeof (reason as Error | undefined)?.stack === 'string' ? (reason as Error).stack : undefined;
           const ambient = getApiCallAmbientContext();
@@ -4258,6 +4278,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       write.catch(error => { throw markSaveFailure(error, message); });
   // 只读 ref 和 store 的 setter，引用保持不变。
   const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
+      // 用户没同意向模型服务商发送内容：照常说明这次为什么没做成，不附接口排查建议，也不进「查看报错」
+      if (mentionsProviderConsentDeclined(details)) {
+          setErrorDialog({ title, details });
+          return;
+      }
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
           || (/^API Error\b/i.test(details)

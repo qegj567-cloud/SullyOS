@@ -41,6 +41,7 @@ import { shareOrDownloadBlob } from '../utils/shareExport';
 import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
+import { ProviderConsentList } from '../components/os/ProviderConsentCard';
 import '../components/settings/realtimeSettings.css';
 import SettingsDetailPage from '../components/settings/SettingsDetailPage';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
@@ -3239,6 +3240,18 @@ const Settings: React.FC = () => {
                     setUsageReminderEnabled(next);
                 }} />
             </div>
+        </SettingsSection>}
+
+        {/* 发送前同意只在 iOS 安装包里生效，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
+            title="模型服务商"
+            icon={
+                <div className="p-2 bg-slate-100 rounded-xl text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" /></svg>
+                </div>
+            }
+        >
+            <ProviderConsentList addToast={addToast} />
         </SettingsSection>}
 
         {/* ───────── 使用统计 ─────────

@@ -25,6 +25,7 @@ import {
   cloudGenJobKey,
 } from '../amsgCloudGenJob';
 import { buildCharGenCredRow } from '../amsgLlmCredentials';
+import { ensureProviderConsent } from '../providerConsent';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../samplingParamCompat';
 import { trackCloudGenOutcome } from './analytics';
 import {
@@ -87,6 +88,13 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   if (!input.messages.length || !input.messages.every(isTextMessage)) {
     console.warn(`${HEADER} ${purpose} 的消息里有非纯文本内容，这次在本机生成`);
     return local('unsupported-content');
+  }
+
+  // 未同意这家服务商就不交，消息和凭据都不上传；和没配齐一样是用户的选择，不进埋点。
+  // 排在在飞判断前面，等待答复期间别处交出去的那份才看得见。
+  if (!await ensureProviderConsent(credRow.value.apiUrl)) {
+    console.warn(`${HEADER} ${purpose} 未同意该服务商，不交云端`);
+    return local('no-credentials');
   }
 
   // 躺太久的先收掉，再判在飞：不然一份早就没了的会一直挡着。

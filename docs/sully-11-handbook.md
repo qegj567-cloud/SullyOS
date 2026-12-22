@@ -1218,8 +1218,8 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
-能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
+能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
 核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### 大陆连接优化（中转）
@@ -1301,6 +1301,9 @@ canary 打不开 → 连续两次没启动成功会自动回到正式版，并�
 
 ### 连续使用提醒
 只有 iOS 安装包有这一项，网页版和安卓包的设置里没有。设置 →「使用提醒」→「连续使用提醒」，默认开启。应用在前台连续使用每满 2 小时弹一次「已连续使用 2 小时，建议适当休息。」，点「知道了」关掉，回到原来的界面。切到别的应用、锁屏或关掉满 15 分钟算休息过，重新计时；不足 15 分钟的离开既不计时也不清零。计时只在内存里，刷新或重开应用从零算。关掉开关就不再弹，重新打开后从零算起。开关按用户空间保存，随个人备份。设置摘要里的「连续使用提醒」就是当前开关状态。
+
+### 向模型服务商发送前的同意
+只有 iOS 安装包有这一项。第一次把内容发给某家模型服务商（对话与识图、记忆的向量化和重排、决策模型）之前，会弹出确认卡「向模型服务商发送内容」，写明发送的内容和目标域名，点「同意」后才发出；每家只问一次，换一家重新问。点「不同意」时这一次不发送，提示「未同意向 xxx 发送内容，可在设置中更改」，这次打开期间不再询问，重开应用后再发送时会再问。设置 →「模型服务商」列出已同意的服务商和同意日期，点「撤回」后不再向这家发送；拒绝或撤回过的显示「未同意」，点「同意」即可恢复。开着主动消息 2.0 时，撤回（或拒绝一家已用于主动消息的服务商）会把云端存的模型凭据整套删除，仍然同意的服务商会自动重新上传；以前建的、自带凭据的云端任务不受影响，要在主动消息的任务列表里取消；提示云端凭据未能删除时，到主动消息设置的「数据管理」里点「清空云端数据」。同意记录只存在本机，不随备份走。
 
 ### 应用锁：让角色锁住 App 或聊天窗口
 想让角色帮忙管住自己（比如到点不许再玩彼方）→ 先在神经链接 → 角色详情「设定」→「应用锁」打开「允许 TA 上锁」，再到设置 →「应用锁」→「可锁定的 App」勾选允许被锁的 App。想让角色能锁和某个联系人的聊天窗口，打开「联系人聊天窗口」，需要时再开「同时锁定电话」「同时锁定见面」。两边都要设：角色开关没开，或名单什么都没勾，角色都锁不了。之后在私聊里（包括家园手机里的私聊）跟角色说「帮我把彼方锁 45 分钟」，锁上后聊天里会出现一条「XX 锁了『彼方』45 分钟」的系统提示。时长最长 24 小时，到点自动解开；角色也可以提前解开自己上的锁。只开「允许 TA 上锁」时，角色只在你开口要求时才锁；开了「允许 TA 主动上锁」，TA 可以自己决定什么时候锁。网页版、安卓包和 iOS 安装包都有。
