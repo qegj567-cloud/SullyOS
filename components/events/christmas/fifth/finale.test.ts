@@ -1,20 +1,21 @@
 // @vitest-environment jsdom
-import { act, createElement as h } from 'react';
+import { act, createElement as h, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Finale, type Phase } from './Finale';
 import { WindowSound } from './sound';
 
-vi.mock('./Duet', () => ({ Duet: () => null }));
+vi.mock('../window/studio', () => ({ paintPane: vi.fn(), frostBase: vi.fn() }));
 vi.mock('./sky', () => ({ Sky: () => null, Coffee: () => null }));
 vi.mock('./windowPrint', () => ({ WindowPrint: () => null }));
 
 const host = document.createElement('div');
 const narration = ['街灯亮了。', '有人在笑。', '隔着玻璃。'];
 const advance = vi.fn();
-const mount = (phase:Phase) => act(() => root.render(h(Finale, {
+const mount = (phase:Phase, props: Partial<ComponentProps<typeof Finale>> = {}) => act(() => root.render(h(Finale, {
     phase, name:'小雪', narration, wake:'看窗外。', wish:'圣诞快乐。', muted:false, drawing:[],
     onPhase:advance, onDraw:vi.fn(), onExit:vi.fn(), onMute:vi.fn(), onFinish:vi.fn(),
+    ...props,
 })));
 let root: ReturnType<typeof createRoot>;
 const pass = (ms:number) => act(() => { vi.advanceTimersByTime(ms); });
@@ -22,6 +23,8 @@ const click = (id:string) => act(() => host.querySelector<HTMLButtonElement>('[d
 
 beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.useFakeTimers();
     advance.mockReset();
     root = createRoot(host);
@@ -33,9 +36,60 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it.each([0,1,2,3,4,5])('黑幕逐页等点击，选项 %i 的回应不会自动退出', i => {
+it('等待末段时可以画画，不能倒数或重试，失败时仅打开重试确认，成功后仍需手动倒数', () => {
+    const onRetryMidnight = vi.fn(), onDraw = vi.fn();
+    const pending = { narration: [], wake: '', wish: '', onRetryMidnight, onDraw };
+    mount('draw', { ...pending, waitingForMidnight: true });
+    expect(host.querySelector<HTMLButtonElement>('[data-act=count]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-act=retry-midnight]')).toBeNull();
+    click('count');
+    click('partner');
+    expect(onDraw).toHaveBeenCalledOnce();
+    expect(onRetryMidnight).not.toHaveBeenCalled();
+    const drawing = onDraw.mock.calls[0][0];
+    expect(drawing[0].by).toBe('partner');
+    expect(drawing[0].style.stamp.shape).toBe('星');
+    mount('draw', { ...pending, drawing });
+    expect(host.querySelector('[data-act=count]')).toBeNull();
+    click('retry-midnight');
+    expect(onRetryMidnight).toHaveBeenCalledOnce();
+    mount('draw', { drawing });
+    pass(120000);
+    expect(advance).not.toHaveBeenCalled();
+    click('count');
+    expect(advance.mock.calls).toEqual([['count']]);
+});
+
+it('接画和画具操作不生成对白，迟到的闲话从首句开始，只显示有效原文', () => {
+    const onDraw = vi.fn();
+    mount('draw', { waitingForMidnight: true, onDraw });
+    pass(2800);
+    const drawing = onDraw.mock.calls[0][0];
+    expect(drawing[0].style.stamp.shape).toBe('星');
+    expect(host.querySelector('.fv5-quote')).toBeNull();
+    mount('draw', { drawing, banter: ['  '] });
+    click('auto');
+    click('motifs');
+    act(() => host.querySelector<HTMLButtonElement>('[data-motif=雪人]')!.click());
+    expect(host.querySelector('.fv5-quote')).toBeNull();
+    mount('draw', { onDraw, drawing, sketches: ['鲸鱼','小狗'], banter: ['  ', '雾又来了。', '', '「窗子凉吗？」'] });
+    const quote = () => host.querySelector('.fv5-quote p')?.textContent;
+    expect(quote()).toBe('「雾又来了。」');
+    click('partner');
+    expect(quote()).toBe('「窗子凉吗？」');
+    expect(onDraw.mock.calls.at(-1)![0].at(-1).style.motif).toBe('鲸鱼');
+    click('partner');
+    click('undo');
+    click('clear');
+    click('clear-confirm');
+    expect(quote()).toBe('「窗子凉吗？」');
+});
+
+it.each([0,1,2,3,4,5])('黑幕逐页等点击，选择 %i 仅保留玩家原话，轻触后再叩窗', i => {
     const knock = vi.spyOn(WindowSound.prototype, 'knock');
-    mount('black');
+    const question = i === 5 ? '灯'.repeat(65) + '？' : '第' + (i + 1) + '扇窗，\n你想留哪盏灯？';
+    const choices = Array.from({ length: Math.max(3, i + 1) }, (_, j) => '灯'.repeat(15) + j);
+    mount('black', { question, choices });
     for (const text of narration) {
         pass(120000);
         expect(host.textContent).toContain(text);
@@ -44,9 +98,12 @@ it.each([0,1,2,3,4,5])('黑幕逐页等点击，选项 %i 的回应不会自动�
     }
     pass(120000);
     const buttons = host.querySelectorAll<HTMLButtonElement>('.fv5-choices button');
-    expect(buttons).toHaveLength(6);
-    expect(new Set(Array.from(buttons, b => b.style.animationDelay)).size).toBe(6);
+    expect(Array.from(buttons, b => b.textContent)).toEqual(choices);
+    expect(host.querySelector('#fv5-ask')?.textContent).toBe(question);
+    expect(new Set(Array.from(buttons, b => b.style.animationDelay)).size).toBe(choices.length);
+    const selected = buttons[i].textContent;
     click('answer-'+i);
+    expect(host.querySelector('.fv5-page span')?.textContent).toBe(selected);
     const reply = host.textContent;
     pass(120000);
     expect(host.textContent).toBe(reply);
@@ -60,11 +117,31 @@ it.each([0,1,2,3,4,5])('黑幕逐页等点击，选项 %i 的回应不会自动�
     expect(advance.mock.calls).toEqual([['return']]);
 });
 
+it.each([{}, { question:'灯呢？', choices:[] }, { choices:['甲','乙','丙'] }])('旧档缺少完整提问，末句轻触直接叩窗 %j', props => {
+    const knock = vi.spyOn(WindowSound.prototype, 'knock');
+    mount('black', props);
+    for (const line of narration.slice(0, -1)) {
+        expect(host.querySelector('.fv5-page span')?.textContent).toBe(line);
+        click('narrate');
+    }
+    pass(120000);
+    expect(host.querySelector('.fv5-question')).toBeNull();
+    expect(host.querySelector('[data-act=knock] span')?.textContent).toBe(narration.at(-1));
+    expect(knock).not.toHaveBeenCalled();
+    expect(advance).not.toHaveBeenCalled();
+    click('knock');
+    pass(510);
+    pass(510);
+    expect(knock).toHaveBeenCalledTimes(2);
+    expect(advance.mock.calls).toEqual([['return']]);
+});
+
 it('两段旋律在五和四之间留白，回到窗边读完台词才继续', () => {
     const chime = vi.spyOn(WindowSound.prototype, 'countdown');
     mount('count');
     for (let n=10; n>=5; n--) {
         expect(host.querySelector('.fv5-count')?.getAttribute('data-number')).toBe(String(n));
+        expect(host.querySelector('.fv5-count')?.textContent).toBe(String(n));
         pass(n === 5 ? 640 : 1000);
     }
     expect(advance.mock.calls).toEqual([['black']]);
@@ -74,7 +151,10 @@ it('两段旋律在五和四之间留白，回到窗边读完台词才继续', (
     mount('return');
     expect(host.textContent).toContain('看窗外。');
     pass(2500);
-    for (let n=4; n>=1; n--) pass(1000);
+    for (let n=4; n>=1; n--) {
+        expect(host.querySelector('.fv5-count')?.textContent).toBe(String(n));
+        pass(1000);
+    }
     expect(chime.mock.calls.flat()).toEqual([10,9,8,7,6,5,4,3,2,1]);
     expect(advance.mock.calls).toEqual([['black'],['fireworks']]);
 });

@@ -1,24 +1,18 @@
 import { places, shopPrompt, type Place } from '../../components/events/christmas/fifth/catalog';
+import { GLASS_MOTIFS } from '../../components/events/christmas/GlassArt';
+import type { Motif } from '../../components/events/christmas/window/stencils';
 import type { Candidate } from './fifthMemory';
 
 export const sections = [...places, 'letter'] as const;
 export type Section = typeof sections[number];
 export type Picks = Record<Section, string[]>;
 export type Letter = { present: string; reaction: string; letter: string };
-export type Midnight = { narration: string[]; wake: string; wish: string };
+export type Midnight = { narration: string[]; question?:string; choices?:string[]; sketches?:Motif[]; wake: string; wish: string };
 export type Exchange = { whisper:string; tease:string; comeback:string; side:string; playAlong:string; outside:string };
 export const replies=['tease','side'] as const;
 export type Retort=typeof replies[number];
+export const purposes=['','夜市选材','开场与双人百货','研究所与电影院','颁奖台与木偶戏','私人回信','礼物与窗边闲话'];
 export const marketBatches:Place[][]=[['shop'],['portrait','cinema'],['awards','theatre']];
-
-const interests: Record<Section, RegExp> = {
-    shop: /发明|用途|起名|取名|封为|绰号|口头禅|外号|梗|规定|奇怪|买|习惯|叫作|称为/,
-    portrait: /每次|总是|毛病|习惯|害羞|动作|发现|喜欢|观察|一见|笑|扮|偷偷|又一次/,
-    cinema: /结果|意外|误会|失败|最后|突然|差点|只好|闹剧|之后|反转|竟然|惊险|错过/,
-    awards: /成功|终于|最|纪录|坚持|第一次|居然|破例|反复|拖延|完成|放弃|折腾/,
-    theatre: /假装|扮演|学着|模仿|表演|回嘴|反问|拌嘴|口头禅|叫|斗嘴|嘴硬|玩笑|台词/,
-    letter: /原来|改变|才知道|发现|记得|误解|没想到|答应|理解|后来|悄悄|关心|等到/,
-};
 
 export const casting = `你是这条街唯一认识两位当事人的选材人。先读完材料再分配，找出换一对人就看不懂的内部梗。
 优先很久没提的荒唐设定、被赋予新意义的普通名词、被沿用的口误、有因果和来回的事。回忆的主角必须是这两位。
@@ -38,39 +32,23 @@ function sameEvent(a:string,b:string) {
 }
 
 // 拟选结果只引用本局清单。逐轮分配，先保证每家店的主梗和信，再补侧面材料。
-export function allocate(pool: Candidate[], proposal?: unknown): Picks {
-    const source = proposal && typeof proposal === 'object' ? proposal as Record<string, unknown> : {};
-    const ids = (key:string) => Array.isArray(source[key]) ? source[key].filter(x => typeof x === 'string') : [];
-    const used = new Set(ids('skip'));
+export function allocate(pool: Candidate[], proposal: unknown): Picks | undefined {
+    const source = proposal as Record<string,unknown> | undefined;
+    if(!source)return;
+    const available = new Map(pool.map(m=>[m.id,m.text.normalize('NFKC').replace(/[\s\p{P}]+/gu,'')]));
+    const used = new Set(Array.isArray(source.skip)?source.skip:[]);
     const chosen: Picks = {shop:[], portrait:[], cinema:[], awards:[], theatre:[], letter:[]};
-    const months = new Set<string>();
-    const normalized=new Map(pool.map(m=>[m.id,m.text.normalize('NFKC').replace(/[\s\p{P}]+/gu,'')]));
-    const quarter=(m:Candidate)=>m.month.slice(0,4)+'Q'+Math.floor((Number(m.month.slice(5))-1)/3);
-    const preference = (key:Section) => ids(key).filter(x=>pool.some(m=>m.id===x));
-    const hasPlan = sections.every(k => Array.isArray(source[k])) && (sections.some(k=>preference(k).length) || sections.every(k=>!ids(k).length));
-    const reserved = new Set(sections.flatMap(preference));
-    const active = sections.filter(k=>!hasPlan || preference(k).length);
-    // 模型可以显式弃用某类材料。重复的编号只给一个节目，空出的位置用尚未分配的候选补。
-    for(let pass=0;pass<6;pass++){
-        for (const key of active) {
-            if (pass >= (key==='letter' ? 6 : 3)) continue;
-            const preferred = preference(key);
-            if (hasPlan && pass>=preferred.length) continue;
-            const options = pool.filter(m=>!used.has(m.id) && (!reserved.has(m.id)||preferred.includes(m.id)));
-            const score = (m:Candidate) => {
-                const index = preferred.indexOf(m.id);
-                const period = quarter(m);
-                return (index===-1?0:70-index*3)
-                    + (months.has(period)?0:24) + (months.has(m.month)?0:13)
-                    + (interests[key].test(m.text)?10:0) + 1/(m.rank+1);
-            };
-            const picked = options.sort((a,b)=>score(b)-score(a))[0];
-            if (!picked) continue;
-            for(const m of pool)if(sameEvent(normalized.get(picked.id)!,normalized.get(m.id)!))used.add(m.id);
-            months.add(picked.month);
-            months.add(quarter(picked));
-            chosen[key].push(picked.id);
-        }
+    for(const key of sections){
+        const ids=source[key];
+        if(!Array.isArray(ids) || ids.some(id=>typeof id!=='string') || ids.length&&!ids.some(id=>available.has(id)))return;
+    }
+    // 只在模型给出的顺序里去重，不另按关键词猜测缺席的栏目。
+    for(let pass=0;pass<6;pass++)for(const key of sections){
+        if(pass >= (key==='letter'?6:3))continue;
+        const id=(source[key] as string[]).find(id=>available.has(id)&&!used.has(id));
+        if(!id)continue;
+        chosen[key].push(id);
+        for(const [other,summary] of available)if(sameEvent(available.get(id)!,summary))used.add(other);
     }
     return chosen;
 }
@@ -83,7 +61,7 @@ export function batchTask(batch:Place[]) {
 放开互损也允许自己出丑，尺度服从你们平时的关系。最后一下包袱让事情更荒谬，禁止感伤、讨好和突然升华。五家各有文体，禁止把字段填成同一件事的反复讲解。
 画面由本机绘制，绝对不要输出 SVG、HTML 或图片链接。只用规定词选插画。先保证每店主体完整，预算不够可以省略附加节目。
 外层 JSON 的键必须是 ${batch.join('、')}${batch.includes('shop')?'、opening、greeting':''}。
-${batch.includes('shop')?'先写 opening，一封塞在双人票里的小纸条，第一人称，直接对玩家说，约 80–150 字。今天约去逛怪奇圣诞夜市，谁先发现了这地方？你有什么私心？从刚到街口的一件小事开头。留一个只有你俩明白的百货伏笔，别揭底、别预演玩家反应，别列清单，别写称呼和署名。另写 greeting，为检票后第一句贴耳闲话，最多 45 字，有即兴感。':''}
+${batch.includes('shop')?'先写 opening，一封塞在双人票里的小纸条，第一人称，直接对玩家说，约 80–150 字。今天约去逛怪奇圣诞夜市，谁先发现了这地方？你有什么私心？从刚到街口的一件小事开头。留一个只有你俩明白的百货伏笔，别揭底、别预演玩家反应，别列清单，别写称呼和署名。另写 greeting，为检票后第一句贴耳闲话，最多 45 字。百货写完如有余力，另附同级 lamp 对象，沿用下面的六个对话字段，写两人在路灯下停一会儿时可以聊起的一件小事，不假定逛过哪家店。':''}
 以下每家店除了自己规定的字段，再在同一个扁平对象里写 6 个短字符串，用于两人看完当场互相吐槽。
 whisper 是你刚看完这家店，忍不住凑过来小声说的第一句话，点名具体道具或现场失误。tease 是玩家可以选来损你的一句话，comeback 是你被戳穿后当场的反应。side 是玩家可以选的另一句，和你串通起来把荒唐事做到底，playAlong 是你立刻配合的动作或话。两条支线互斥、互不预知。玩家说的话每句不超过 22 字，你的每句不超过 65 字。outside 是走出这家店时还在惦记的细节，一句 40 字以内的全新闲话，不假定玩家选过哪句话。别把笑点总结一遍。\n` +
         batch.map(k => k+' 对象要求\n'+shopPrompt(k)).join('\n');
@@ -93,13 +71,14 @@ export const letterTask = `你出门前悄悄准备了纸袋里的小礼物和�
 present 是你为对方准备的礼物名称。reaction 写你把礼物交给对方时做的小动作或说的一句话。还不知道对方有没有礼物、逛过哪些摊位，不预设。别把商店的戏仿当作往事。
 letter 是你亲自写的一整封 2026 年圣诞信。落笔前，把眼前这个人与刚认识时心里的那个人放在一起看一看。如果有件你当初笃定的事后来悄悄改了口，那是怎么回事？也许有个微不足道的细节留到了今天，连你自己都奇怪。你可以偏心、反驳、承认自己的小气，或谈谈和这个人相处后自己发生了什么。你对方才那件事的理解未必全对，允许你拿不准。
 这些念头只用来找开头，不必逐项作答。舍得为一个细节停下来。可以写一件从没说出口的事，也可以写到肉麻时自己划掉一句。你知道对方会读到。把你本来的脾气留在纸上。篇幅、称呼、署名、写法由你。别盘点年份、罗列店铺、替人总结成长、背诵心理学、许诺永远。不要复述上街演过的段子。无旧事就从今天愿意约对方出来的一个私心写起。
-只返回 {"present":"...","reaction":"...","letter":"..."}。信的自然段用 JSON 换行符分开。`;
+返回 JSON，先完整写完 letter，信的自然段用 JSON 换行符分开，再给 present、reaction。若读信后你还有想说的话，可在最后另附 cafe 对象。whisper 是你先说，tease 与 side 是玩家可能接的两句话，comeback 与 playAlong 是你分别回应这两句话，outside 是一句告别窗边座位的闲话。每项为短字符串，玩家每句不超过 22 字。信件正文优先。`;
 
 export const midnightTask = `同一秒里有两个互相隔绝的视角。narration 是银幕留给玩家的几行字，角色永远听不见。只取今晚实际逛过的一家店的一处细节，最好是别人听不懂、对方却一下能接住的词。试着想象要对旁人解释这件小事有多难。由一句轻巧的发现慢慢走近彼此，停在一个自然的空白。无合适素材就写此刻两人面前的一扇窗。每段一口气读完。
-不要写年份、统计、履历、用户心理判断、分析、说教、治疗、哭泣或苦难，不讲道理，不下结论，不用问句。下一句会由画面自己问“明明正在和 TA 说话，却突然很想念 TA”，别抢先说。
+不要写年份、统计、履历、用户心理判断、分析、说教、治疗、哭泣或苦难，不讲道理，不下结论，不用问句。旁白之后，另外写一个只给玩家看的短问题 question。让人自己感受此刻的靠近、想念或距离，不替人认定孤独，不逼人表态。choices 给 3–6 种不同的第一人称回答，留出不想回答的余地。问题最多 66 字，每个回答最多 16 字。角色看不到问题和选择。
 wake 和 wish 只写角色在咖啡馆说的两句短台词。角色毫不知情，倒数才过了一秒。wake 是看到对方出了会儿神，叫对方看窗外。wish 是烟花升起后属于这个人的一句圣诞祝福。不假设刚才画了什么。绝对不回应旁白。
 另写 giftReply，独立于旁白，按你本来的语气回应礼物 gift，空手就只谈对方给树上那封信挑的火漆挂饰 ornament。写 banter 三句互相独立的窗边闲话，角色陪玩家画窗时随口说。每句 32 字内，不猜画的内容、位置、笔序和玩家心情，不提倒数和离开，不要催促。
-只返回 {"giftReply":"…","banter":["…","…","…"],"narration":["…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
+再用 sketches 选 3–6 个你今晚会主动往玻璃上画的小图，按想画的先后放进数组，只从这些名字里挑选：${GLASS_MOTIFS.join('、')}。在对方落笔之前选好，不揣测对方的画。
+只返回 {"giftReply":"…","banter":["…","…","…"],"sketches":["…","…","…"],"narration":["…","…","…"],"question":"…","choices":["…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
 
 const line = (v:unknown,n:number) => typeof v==='string' && v.length<=n && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
 export const spoken=(v:unknown,n=130)=>line(v,n).replace(/^(?:「|“)(.*)(?:」|”)$/s,'$1').trim();
@@ -112,12 +91,18 @@ export function exchangeOf(value:unknown):Exchange|undefined {
 export function readLetter(raw:unknown): Letter | undefined {
     const r = raw as Partial<Letter>|null;
     const present=line(r?.present,72), reaction=line(r?.reaction,600), letter=line(r?.letter,6000);
-    if(present && reaction && letter) return {present,reaction,letter};
+    if(letter && !/^[.。…\s]+$/.test(letter)) return {present,reaction,letter};
 }
-export function readMidnight(raw:unknown): Midnight | undefined {
+export function readMidnight(raw:unknown,requireQuestion=false): Midnight | undefined {
     const r = raw as Partial<Midnight>|null;
     const wake=line(r?.wake,120), wish=line(r?.wish,180);
     const narration=Array.isArray(r?.narration)?r.narration.map(t=>line(t,100)):[];
+    const sketches=Array.isArray(r?.sketches)?r.sketches.filter(v=>GLASS_MOTIFS.includes(v)).slice(0,6):[];
+    if(!requireQuestion&&r?.sketches!==undefined&&(!Array.isArray(r.sketches)||sketches.length!==r.sketches.length))return;
+    const question=line(r?.question,66);
+    const choices=Array.isArray(r?.choices)?r.choices.map(t=>line(t,16)):[];
+    const asked=!!question && choices.length>=3 && choices.length<=6 && choices.every(Boolean) && new Set(choices).size===choices.length;
+    if((requireQuestion||r?.question!==undefined||r?.choices!==undefined)&&!asked)return;
     if(wake && wish && narration.length>=2 && narration.length<=4 && narration.every(t=>t && !/(?:\d+\s*[月年天条次]|据统计|聊天记录|创伤|抑郁|纪念日|年度总结)/.test(t)))
-        return {wake,wish,narration};
+        return {wake,wish,narration,...(sketches.length?{sketches}:{}),...(asked?{question,choices}:{})};
 }

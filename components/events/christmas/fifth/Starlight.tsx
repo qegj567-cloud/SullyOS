@@ -28,11 +28,8 @@ function Tail({progress, right}: {progress:number; right:boolean}) {
     </g>;
 }
 
-export function Starlight({n, name}: {n:number; name:string}) {
+export function Starlight({n}: {n:number}) {
     const progress = (11-n)/10;
-    const companion = Array.from(name).length > 8 ? '身边的人' : name;
-    const caption = n > 7 ? '街上的人都仰着头，等第一朵烟花。'
-        : n >= 5 ? '玻璃的倒影里，'+companion+'在看你。' : '这一次，两个声音落在了一起。';
     return <div className="fv5-count" data-number={n}>
         <div className="fv5-digit" aria-live="polite" aria-atomic="true">
             <span>{n}</span>
@@ -48,6 +45,5 @@ export function Starlight({n, name}: {n:number; name:string}) {
                 </g>
             </svg>
         </div>
-        <p key={caption}>{caption}</p>
     </div>;
 }

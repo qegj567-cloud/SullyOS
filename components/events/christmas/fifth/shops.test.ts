@@ -2,11 +2,12 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { motifs, parseShop, places, sampleShop, shopPrompt, type Place } from './catalog';
+import { motifs, parseShop, places, shopPrompt, type Place } from './catalog';
+import { sampleShop } from './fifthSamples.testdata';
 import { Shops } from './Shops';
 
 describe('圣诞街店铺成稿', () => {
-    it.each(places)('%s 的试玩和离线剧本符合各自的生成合同', place => {
+    it.each(places)('%s 的两组测试稿符合各自的生成合同', place => {
         const fields = Object.keys(JSON.parse(shopPrompt(place).split('\n').at(-1)!));
         const offline = sampleShop(place, false);
         for (const text of [offline, sampleShop(place, true)]) {
@@ -35,6 +36,47 @@ describe('圣诞街店铺成稿', () => {
 
 describe('圣诞街互动', () => {
     afterEach(() => vi.unstubAllGlobals());
+    it.each(places)('%s 主体缺失时不补写、不能领取纪念品，仍可退回收藏', place => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        const el = document.createElement('div');
+        const root = createRoot(el);
+        const onExit = vi.fn(), onDone = vi.fn();
+        try {
+            const text = { ...sampleShop(place, true), title: '' };
+            act(() => root.render(createElement(Shops, { place, text, name:'苏利', user:'小满', album:true, onDone, onExit })));
+            expect(el.textContent).toContain('暂时无法展示');
+            expect(el.textContent).not.toContain(sampleShop(place, false).title);
+            expect(el.querySelector('[data-act="shop-done"]')).toBeNull();
+            act(() => el.querySelector<HTMLButtonElement>('[data-act="shop-back"]')!.click());
+            expect(onExit).toHaveBeenCalledOnce();
+            expect(onDone).not.toHaveBeenCalled();
+        } finally {
+            act(() => root.unmount());
+        }
+    });
+    it('无扩展的旧稿可直接游玩，不补写缺失章节或开放空白入口', () => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+        const el = document.createElement('div');
+        const root = createRoot(el);
+        const missing = {
+            portrait: ['trial-0','trial-1','note'],
+            cinema: ['outtake','alt','commentary','foley'],
+            awards: ['inspect','backstage'],
+            theatre: ['prop','aside','heckle','finale'],
+        };
+        try {
+            for (const place of Object.keys(missing) as (keyof typeof missing)[]) {
+                const sample = sampleShop(place, true);
+                const text = Object.fromEntries(Object.entries(sample).slice(0, -6));
+                act(() => root.render(createElement(Shops, { place, text, name:'苏利', user:'小满', onDone:vi.fn(), onExit:vi.fn() })));
+                expect(el.textContent).toContain(sample.title);
+                for (const key of missing[place]) expect(el.querySelector('[data-act="' + place + '-' + key + '"]')).toBeNull();
+                expect(el.querySelector('[data-act="shop-done"]')).not.toBeNull();
+            }
+        } finally {
+            act(() => root.unmount());
+        }
+    });
     it('回看时损坏的附加节目不阻断合法的原剧本', () => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         const el = document.createElement('div');

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motifs, parseShop, placeNames, sampleShop, type Place, type StoreText } from './catalog';
+import { motifs, parseShop, placeNames, type Place, type StoreText } from './catalog';
 import './shops.css';
 import { FieldStudy, Movie, Flask } from './ShopArt';
 import { Ceremony, Theatre } from './StageShops';
@@ -90,10 +90,10 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
                     {experiments.map((result,i) => result && <button key={i} type="button" data-act={'portrait-trial-'+i}
                         aria-pressed={test === i} onClick={() => perform(i)}>
                         <Flask second={!!i} active={test===i}/>
-                        <b>{i ? '乙' : '甲'}</b>{[s.baitA,s.baitB][i] || '密封样本'}
+                        <b>{i ? '乙' : '甲'}</b>{[s.baitA,s.baitB][i]}
                     </button>)}
                 </div>
-                {test !== undefined && <p key={test} className="fs-jot" role="status">{experiments[test]}</p>}
+                {test !== undefined && experiments[test] && <p key={test} className="fs-jot" role="status">{experiments[test]}</p>}
             </div>}
             {s.footnote && <Aside id="portrait-note" title="把涂黑的脚注对着灯看">{s.footnote}</Aside>}
             <h3>附录　/　学术危机</h3><p>{s.crisis}</p>
@@ -115,7 +115,7 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
     const [track, tune] = useState('');
     const [alt, replace] = useState(false);
     const art = useArt('cinema',s.art);
-    const alternate = alt && cut === 2;
+    const alternate = alt && cut === 2 && !!s.endingB;
     return <>
         <div className="fs-screen">
             <small>{s.genre}</small>
@@ -126,7 +126,7 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
                     <Movie shot={cut} kind={art.index} alt={alternate}/>
                     <span>{cut===2 ? '再放一遍' : '放映下一格'}　▶</span>
                 </button>
-                <p key={cut + '-' + alt} aria-live="polite">{[s.first, s.second, alt ? s.endingB : s.third][cut]}</p>
+                <p key={cut + '-' + alternate} aria-live="polite">{[s.first, s.second, alternate ? s.endingB : s.third][cut]}</p>
             </div>
             <div className="fs-select" role="group" aria-label="放映并选择带走的胶片">
                 {['开场', '高潮', '结局'].map((item, i) => <button type="button" key={item}
@@ -141,7 +141,7 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
                         type="button" data-act={'cinema-'+key} aria-pressed={track === key}
                         onClick={() => tune(track === key ? '' : key)}><i aria-hidden />{label}</button>)}
                 </div>
-                {track && <p key={track} role="status">{s[track]}</p>}
+                {track && s[track] && <p key={track} role="status">{s[track]}</p>}
             </div>}
             {s.outtake && <Aside id="cinema-outtake" title="从剪辑台上捡到一截废片">
                 <p>{s.outtake}</p>{s.cutReason && <><small>删掉这场戏的理由</small><p>{s.cutReason}</p></>}
@@ -149,14 +149,14 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
         </div>
         <div className="fs-review">
             <h3>首映夜短评</h3>
-            <small>前排 04 座　★☆☆☆☆</small>
+            <small>观众短评</small>
             <p>{s.critic}</p>
             <blockquote>
-                <small>{s.alias}　★★★★★</small><p>{s.defense}</p>
+                <small>{s.alias}</small><p>{s.defense}</p>
                 <button type="button" className="fs-link" data-act="cinema-expose" aria-expanded={exposed}
                     onClick={() => expose(!exposed)}>{exposed ? '收起争论 ↑' : '展开楼中楼 · 2 条回复 ↓'}</button>
                 {exposed && <div role="status">
-                    <small>后排 17 座</small><p>{s.expose}</p>
+                    <small>观众回复</small><p>{s.expose}</p>
                     <small>{name}　·　导演本人</small><p>{s.rebuttal}</p>
                 </div>}
             </blockquote>
@@ -170,13 +170,14 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
 export function Shops({ place, text, onExit, album, ...props }: Props) {
     const Store = { shop: Bazaar, portrait: Institute, cinema: Cinema, awards: Ceremony, theatre: Theatre }[place];
     // Imported archives may have the valid base script plus untrusted optional extensions.
-    const script = React.useMemo(() => parseShop(place,text) ?? sampleShop(place,false),[place,text]);
+    const script = React.useMemo(() => parseShop(place,text),[place,text]);
     return <section className={album?'fifth-store fs-replay':'fifth-store'} data-store={place} aria-label={placeNames[place]}>
         <div className="fs-top">
             <button type="button" data-act="shop-exit" onClick={onExit}>‹ {album?'回收藏':'回街上'}</button>
             <strong>{placeNames[place]}</strong>
         </div>
-        <Store {...props} text={script} />
+        {script ? <Store {...props} text={script} /> :
+            <div className="fs-unavailable" role="status">店铺内容缺失或格式异常，暂时无法展示。</div>}
         {album&&<button type="button" className="fs-take" data-act="shop-back" onClick={onExit}>回到收藏</button>}
     </section>;
 }

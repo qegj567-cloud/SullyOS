@@ -32,6 +32,7 @@
     font:600 15px/1.45 var(--ofs-serif); letter-spacing:.08em;
 }
 .fifth-store .fs-top button { margin-left:-7px; letter-spacing:normal; font-weight:500; }
+.fifth-store .fs-unavailable { padding:28px 5%; text-align:center; }
 .fifth-store .fs-take,.fifth-store .fs-control {
     background:var(--ofs-accent); color:var(--ofs-paper); margin:16px 5% 2px;
     font:700 16px/1.6 var(--ofs-serif); border-radius:30px; min-height:49px; width:90%; letter-spacing:.04em;

@@ -91,11 +91,6 @@
     filter: drop-shadow(0 0 5px currentColor);
 }
 .fv5-starlet { filter: drop-shadow(0 0 7px #ffb749); animation: fv5-light .24s .4s both }
-.fv5-count p {
-    position: absolute; bottom: max(5.5cqh, calc(10px + env(safe-area-inset-bottom))); left: 5%; width: 90%;
-    font-size: clamp(13px, 3.85cqw, 18px); letter-spacing: .08em; line-height: 1.7; text-wrap: balance;
-    overflow-wrap: anywhere; text-shadow: 0 0 8px #eba56677; animation: fv5-light .78s ease-out both;
-}
 .fv5-scene[data-phase="black"] {
     background: #000; display: grid; overflow: auto; overscroll-behavior: contain; color: #f6f5f3;
 }
@@ -118,13 +113,14 @@
 .fv5-scene button.fv5-page:disabled { opacity: 1 }
 /* Only the question brings back a little starlight. The narration stays on solid black. */
 .fv5-question {
-    margin: auto; width: 100%; padding: max(18px, env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom));
+    margin: auto; width: 100%; min-width: 0; padding: max(18px, env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom));
     background: radial-gradient(ellipse 65% 46% at 50% 63%, #211d36b3, transparent),
         radial-gradient(ellipse 39% 18% at 50% 14%, #43253850, transparent);
 }
 .fv5-night-star { display: block; margin: 0 auto 1.8cqh; width: min(90px, 11cqh); filter: drop-shadow(0 0 6px #ffb25e99); animation: fv5-light .74s both }
 .fv5-question p {
     font-size: clamp(16px, 5cqw, 21px); line-height: 1.95; margin: 0 5% 4cqh; letter-spacing: .05em;
+    white-space: pre-line; text-wrap: balance;
     color: #fff5e9; text-shadow: 0 0 12px #ffdfae4d; animation: fv5-light .85s both; overflow-wrap: anywhere;
 }
 .fv5-choices { display: grid; gap: clamp(7px, 1.5cqh, 14px); margin: auto; width: min(87%, 368px) }
@@ -137,6 +133,7 @@
 }
 .fv5-choices button span {
     display: grid; place-items: center; padding: 8px 30px; clip-path: var(--cut);
+    overflow-wrap: anywhere; text-wrap: balance;
     background: linear-gradient(103deg, #493a42, #191a2b 27%, #252038 55%, #17182a 78%, #413644);
 }
 .fv5-choices button:before, .fv5-choices button:after {
@@ -192,9 +189,9 @@
     color: #fff0d5; margin: 0 0 13px;
 }
 .fv5-lines h2::before, .fv5-lines h2::after { content: "✦"; font-size: 12px; color: #edc488; padding: 0 14px; vertical-align: middle }
-.fv5-quote { border-left: 2px solid #efcd93a3; background: linear-gradient(90deg,#c2d9ff12,transparent); padding: 5px 13px 8px; text-align: left }
-.fv5-quote small { font-size: 12px; color: #f9d79d; letter-spacing: .09em }
-.fv5-quote p {
+:is(.fv5-quote,.fv5-guide) { border-left: 2px solid #efcd93a3; background: linear-gradient(90deg,#c2d9ff12,transparent); padding: 5px 13px 8px; text-align: left }
+:is(.fv5-quote,.fv5-guide) small { font-size: 12px; color: #f9d79d; letter-spacing: .09em }
+:is(.fv5-quote,.fv5-guide) p {
     font-size: clamp(15px,4cqw,17px); line-height: 1.72; min-height: 3.44em;
     color: #fff4db; margin: 2px 0 0; overflow-wrap: anywhere; animation: fv5-light .32s both;
 }
@@ -246,7 +243,7 @@
 .fv5-duet[data-tray=motifs] .fv5-palette { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); max-height: 126px; overflow-y: auto; overscroll-behavior: contain }
 .fv5-palette button[data-motif] { flex-direction: column; gap: 1px; min-height: 57px; font-size: 13px }
 .fv5-palette button[data-motif] svg { width: 29px; height: 29px; stroke-width: 4 }
-.fv5-studio button[data-act=count] {
+.fv5-studio button:is([data-act=count],[data-act=retry-midnight]) {
     font-weight: bold; letter-spacing: .1em; background: linear-gradient(145deg,#ffebc1,#edc790);
     border: 1px solid #ffdd9f; color: #392818; box-shadow: inset 0 0 0 3px #6437110d,0 5px 14px #0a122469;
     border-radius: 10px; min-height: 47px;
@@ -258,8 +255,8 @@
 }
 @container (height < 635px) {
     .fv5-lines h2 { display: none }
-    .fv5-lines .fv5-quote { padding: 2px 7px; font-size: 14px }
-    .fv5-lines .fv5-quote p { font-size: 14px; line-height: 1.5; min-height: 3em }
+    .fv5-lines :is(.fv5-quote,.fv5-guide) { padding: 2px 7px; font-size: 14px }
+    .fv5-lines :is(.fv5-quote,.fv5-guide) p { font-size: 14px; line-height: 1.5; min-height: 3em }
     .fv5-easel { width: min(100%, max(230px, 100cqh - 324px)) }
     .fv5-studio { gap: 6px }
 }

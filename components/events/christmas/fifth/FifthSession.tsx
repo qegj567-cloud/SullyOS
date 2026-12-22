@@ -5,20 +5,20 @@ import {makeWindowCard} from '../../../../utils/christmasChatCard';
 import {NightWriter,readyForNight,type WriterInput} from '../../../../utils/christmas2026/fifthWriter';
 import {finishNight,makeNight,readAlbum,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
-import {localLetter,localMidnight,printLetter} from './keepsakes';
-import {places,placeNames,sampleShop,type Place} from './catalog';
+import {printLetter} from './keepsakes';
+import {places,placeNames,type Place} from './catalog';
 import {Shops} from './Shops';
 import type {Draft} from './Bazaar';
-import {marketBatches} from '../../../../utils/christmas2026/fifthScript';
+import {marketBatches,purposes} from '../../../../utils/christmas2026/fifthScript';
 import {Company,Banter,AsideLine,Portrait} from './CompanyScene';
 import {dateCast} from '../../../../utils/christmas2026/fifthFaces';
-import {Market,Pause,Garland,LightNotice,chatter,type SouvenirLight} from './MarketCompany';
+import {Market,Pause,Garland,LightNotice,type SouvenirLight} from './MarketCompany';
 import {Finale,WindowPrint,type Phase} from './Finale';
 import {Plane,Tree,Village,House,Trim} from './Town';
 import './fifth.css';
 
 type Props=WriterInput & {
-    lane:string; record?:SpecialMomentRecord; demo?:boolean;
+    lane:string; record?:SpecialMomentRecord; preview?:()=>Night;
     onSave:(book:Album)=>void;
     onReturn?:(data:{card:ReturnType<typeof makeWindowCard>;message:string})=>Promise<void>;
     onClose:()=>void; onPrior?:()=>void;
@@ -26,10 +26,11 @@ type Props=WriterInput & {
 const hours:Record<string,string>={ticket:'23:55',album:'00:00'};
 const phases:Phase[]=['draw','count','black','return','fireworks'];
 const ornaments=['星星','雪花','爱心','月亮'];
-type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'wait'|null;
+type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
 
 export function FifthSession(props:Props) {
-    const {demo=false,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
+    const {preview,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
+    const demo=!!preview;
     const name=char.name||'TA',me=user.name||'我';
     const [album,view]=useState(()=>readAlbum(record,lane));
     const book=useRef(album);
@@ -38,6 +39,7 @@ export function FifthSession(props:Props) {
     const [replay,screen]=useState<Phase>();
     const [reread,unfold]=useState(false);
     const [panel,popup]=useState<Panel>(null);
+    const [retrySlot,selectRetry]=useState(0);
     const [selected,pick]=useState<Place>();
     const [glow,illuminate]=useState<SouvenirLight>();
     const [last,passed]=useState<Place>();
@@ -91,35 +93,32 @@ export function FifthSession(props:Props) {
     function stop(){
         cut();patch({stopped:true});popup(null);
         trackEvent('停止圣诞约会生成');
-        notify('后续使用本地剧情。');
+        notify('生成已停止，已写好的内容会保留。可回首页重新授权继续。');
     }
-    function start(model:boolean,saved?:Night){
+    function start(saved?:Night){
+        if(!preview && (!ready || saved && (!saved.modelOnly||!saved.online)))return;
         cut();
-        const next=saved?{...saved,stopped:saved.stopped||(!model&&saved.online)}:makeNight(lane,model,memory);
+        const next=saved?{...saved,stopped:false}:preview?.()||makeNight(lane,true,memory);
         music.unlock();music.triggerKeepsakeGlow(0);
         wrap(next.gift);popup(null);
         persist({...book.current,active:next});play(true);
-        trackEvent('进入圣诞约会',{模式:model?'角色生成':'离线约会',进度:saved?'继续':'新局'});
-        if(model&&ready&&!next.stopped && ['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
+        if(preview)return;
+        trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'});
+        if(['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
             writer.current=new NightWriter(props,{
                 current:()=>book.current.active,update:patch,report,
-                fallback:()=>{
-                    trackEvent('圣诞约会生成回落');
-                    notify('有一段没能生成，已用本地剧情接上。');
+                failed:slot=>{
+                    trackEvent('圣诞约会生成失败');
+                    notify(slot===0?'原来的候选回忆已不可用，请回首页重新开始。':slot?purposes[slot]+'没有写完。可以在双人票里重试。':'进度未确认或请求受阻。生成已停止，请检查存储或调试抓取。');
                 },
             });
             writer.current.enter();
         }
     }
-    function enter(p:Place,local=false){
+    function enter(p:Place){
         illuminate(undefined);
-        const night=book.current.active;
         music.triggerKeepsakeGlow(places.indexOf(p));
-        if(!page&&night&&!night.shops[p]){
-            if(local||!writer.current||night.stopped||night.attempted.includes(2+marketBatches.findIndex(batch=>batch.includes(p)))&&!pending)
-                patch({shops:{...night.shops,[p]:sampleShop(p,demo)}});
-            else writer.current.enter();
-        }
+        if(!page&&!book.current.active?.shops[p])writer.current?.enter();
         pick(p);
     }
     function collect(p:Place,souvenir:string){
@@ -154,22 +153,21 @@ export function FifthSession(props:Props) {
     }
     function give(){
         if(!t||t.stage!=='cafe')return;
-        const sent={...t,gift:gift.trim()};
-        const parcel=t.parcel||((!writer.current||t.stopped||t.failed.includes(5))?localLetter(sent,name,me,demo):undefined);
-        patch({stage:'unwrap',exchanged:true,gift:sent.gift,parcel});
+        patch({stage:'unwrap',exchanged:true,gift:gift.trim()});
         writer.current?.enter();music.triggerPrayerEcho();
     }
     function read(){
-        if(!t)return;
-        patch({stage:'letter',parcel:t.parcel||localLetter(t,name,me,demo)});
+        if(!t?.parcel)return;
+        patch({stage:'letter'});
         music.triggerKeepsakeGlow(1);
     }
     function advance(p:Phase){
         if(page){screen(p);return;}
         if(!t)return;
         if(p==='count'){
+            if(!t.midnight)return;
             cut();
-            patch({stage:p,midnight:t.midnight||localMidnight(t,demo)});
+            patch({stage:p});
         }else patch({stage:p});
     }
     function finish(){
@@ -200,7 +198,24 @@ export function FifthSession(props:Props) {
     }
     const btn=(id:string,title:string,action:()=>void,style='solid')=><button type="button" data-act={id} className={'fv-btn fv-'+style} onClick={action}>{title}</button>;
     const current=album.active;
-    const note=<p className="fv-note">角色对话 API 每局最多 6 次，按服务商计费。开场后会在后台准备所有摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选吐槽不另调用。自制商品、剧场自填词、窗画与黑幕选择留在本机。</p>;
+    const missing=(slot:number)=>!!online&&!!writer.current?.missing(slot);
+    function askRetry(slot:number){
+        selectRetry(slot);
+        popup('retry');
+    }
+    function retry(){
+        popup(null);
+        if(writer.current?.retry(retrySlot))trackEvent('重试圣诞约会生成');
+        else notify('当前还有内容在生成，请稍后再试。');
+    }
+    function waitFor(n:Night,slot:number){
+        if(n.stopped)return <>{btn('resume-home','回首页重新授权',home,'light')}</>;
+        const blocked=missing(1)?1:slot;
+        if(missing(blocked))return <>{btn('retry-'+blocked,'重试 · '+purposes[blocked],()=>askRetry(blocked),'light')}</>;
+        return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
+    }
+    const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
+    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 6 次请求，手动重试另计，按服务商计费。开场后会在后台准备所有摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选吐槽不另调用。自制商品、剧场自填词、窗画与黑幕选择留在本机。</p>;
     const authorization=<p className="fv-note">同意后，本局会将当前角色的共同回忆片段交给对话模型选材。来源为已开启的记忆宫殿、月度总结与可读日记。可随时撤回并清除本局，已发出的请求无法收回。</p>;
     const cover=<div className="fv-cover">
         <Trim/>
@@ -209,10 +224,10 @@ export function FifthSession(props:Props) {
         <div className="fv-year">THE FIFTH MINUTE　·　2026</div>
         <Plane/>
         <div className="fv-cover-actions">
-            <p>{current?'你的双人票还在。':'「'+me+'，出来一下。就五分钟。」'}</p>
-            <small>{demo?'苏利 × 小满　 /　 虚构记忆试玩':name+'　寄来一封圣诞邀请'}</small>
-            {current?btn('resume','继续上次的约会',()=>current.online&&!current.stopped&&ready?popup('saved'):start(false,current)):
-                btn('start','拆开邀请函',()=>demo?start(false):popup('new'))}
+            <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
+            <small>{me+'　×　'+name+(demo?'　/　设计预览':'')}</small>
+            {current?btn('resume','继续上次的约会',()=>demo?start(current):popup('saved')):
+                btn('start','拆开邀请函',()=>demo?start():popup('new'))}
             <div className="fv-links">
                 {current&&btn('new','重新开始',()=>popup('replace'),'link')}
                 {current?.memory&&btn('unshare','撤回回忆授权',()=>popup('revoke'),'link')}
@@ -226,12 +241,17 @@ export function FifthSession(props:Props) {
     function modal(){
         if(!panel)return null;
         let body:React.ReactNode;
-        if(panel==='saved'&&current)body=<><h2>回到怪奇圣诞夜市</h2>{note}{current.memory&&authorization}
-            {btn('resume-online','同意继续调用模型',()=>start(true,current))}
-            {btn('resume-local','仅离线继续',()=>start(false,current),'light')}
+        if(panel==='retry'&&t?.stopped)body=<><h2>生成已停止</h2><p>回首页后可确认继续，再重试未完成的部分。</p>{btn('home','保存并回到首页',home)}</>;
+        else if(panel==='retry')body=<><h2>重试 · {purposes[retrySlot]}</h2>
+            <p>将向对话模型额外发出 1 次请求，可能产生费用。写好的内容会保留。{retrySlot===1?'选材成功后会继续本局尚未开始的生成。':''}</p>
+            {btn('confirm-retry','确认重试一次',retry)}</>;
+        else if(panel==='saved'&&current)body=<><h2>回到怪奇圣诞夜市</h2>
+            {!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
+                {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{note}{current.memory&&authorization}
+                {btn('resume-online','同意继续调用模型',()=>start(current))}</>:setup}
             {current.memory&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
         else if(panel==='replace')body=<><h2>换一张双人票？</h2><p>重新开始会覆盖这场未完成的约会，收藏过的场次不受影响。</p>
-            {btn('replace','确认重新开始',()=>demo?start(false):popup('new'))}</>;
+            {btn('replace','确认重新开始',()=>demo?start():popup('new'))}</>;
         else if(panel==='delete'||panel==='revoke'){
             const all=panel==='delete';
             body=<><h2>{all?'删除第五分钟记录？':'撤回回忆授权？'}</h2>
@@ -241,16 +261,17 @@ export function FifthSession(props:Props) {
             {ready?<>{note}
                 <label className="fv-check"><input type="checkbox" checked={memory} onChange={e=>permit(e.target.checked)}/> 允许本局用共同回忆编排夜市</label>
                 {authorization}
-                {btn('online',memory?'同意并用回忆出发':'同意调用模型 · 不读取回忆',()=>start(true))}
-            </>:<p>未配置对话模型，仍可离线游玩。</p>}
-            {btn('offline','离线游玩 · 使用本地剧本',()=>start(false),'light')}</>;
+                {btn('online',memory?'同意并用回忆出发':'同意调用模型 · 不读取回忆',()=>start())}
+            </>:setup}</>;
         else body=<><h2>{t?'这张双人票':'收藏的圣诞夜'}</h2>
-            {t?<>{online&&<><p>本局已预留 {t.attempted.length} / 6 次调用。{pending?'正在'+pending+'。':''}</p>
+            {t?<>{online&&<><p>已预留 {t.attempted.length} / 6 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
+                {purposes.map((title,slot)=>missing(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
                 {btn('stop','停止后续生成',stop,'light')}</>}
+                {t.stopped&&<p>生成已停止。回首页同意继续后，可重试未完成的部分。</p>}
                 {t.memory&&!page&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
-                <>{album.past.map((a,i)=><React.Fragment key={a.id}>{btn('past-'+i,'第 '+(album.past.length-i)+' 封 · '+a.parcel?.present,()=>{open(a);popup(null);},'light')}</React.Fragment>)}
-                <p className="fv-note">保留最近四场。记录只属于当前身份和角色。</p>
+                <>{album.past.map((a,i)=><React.Fragment key={a.id}>{btn('past-'+i,'第 '+(album.past.length-i)+' 封 · '+(a.parcel?.present||'圣诞信')+(a.modelOnly||demo?'':' · 旧版'),()=>{open(a);popup(null);},'light')}</React.Fragment>)}
+                <p className="fv-note">保留最近四场。旧版记录可能含预写内容。</p>
                 {btn('delete','删除第五分钟记录',()=>popup('delete'),'link')}</>}
         </>;
         return <div className="fv-veil"><div role="dialog" aria-modal="true" className="fv-modal">{body}{btn('dismiss','返回',()=>popup(null),'link')}</div></div>;
@@ -258,29 +279,25 @@ export function FifthSession(props:Props) {
     function contents(n:Night) {
         if(selected){
             const p=selected;
-            if(!shop)return <section className="fv-center"><House place={p}/><h2>{placeNames[p]}</h2><p>{pending?'正在'+pending+'…':'这家店还没亮灯。'}</p>
-                {btn('quick','不等了，使用本地剧本',()=>enter(p,true),'light')}{btn('street','先回街上',()=>pick(undefined),'link')}</section>;
+            if(!shop)return <section className="fv-center"><House place={p}/><h2>{placeNames[p]}</h2>{waitFor(n,2+marketBatches.findIndex(b=>b.includes(p)))}
+                {btn('street','先回街上',()=>pick(undefined),'link')}</section>;
             return <Shops key={p} place={p} text={shop} name={name} user={me} onDone={s=>collect(p,s)} onExit={()=>leaveShop(p)}
                 album={!!page} handmade={handmade} onList={list}
-                company={<Banter place={p} pair={pair} chat={chatter(n,p,demo)} chosen={n.jokes?.[p]} reply={r=>{
+                company={n.chats?.[p]&&<Banter place={p} pair={pair} chat={n.chats[p]} chosen={n.jokes?.[p]} reply={r=>{
                     if(!page)patch({jokes:{...n.jokes,[p]:r}});
                 }}/>}/>;
         }
         const back=btn('wander','回夜市逛逛',wander,'link');
-        if(resting)return <Pause pair={pair}/>;
+        if(resting)return <Pause pair={pair} chat={n.lamp} onBack={wander}/>;
         if(n.stage==='ticket'||ticket){
-            const waiting=online&&pending&&!n.shops.shop&&!n.opening;
-            const opening=n.opening||(demo?
-                '我在买烤栗子，找零的时候，老板给了我两张票。说是拐进去有个怪奇圣诞夜市，什么都卖。\n\n你猜我在第一家橱窗里看见谁了？\n\n算了。先答应我，今晚就算有什么东西喊你爱卿，也千万别跪。':
-                waiting?'票背的墨水还是湿的。有人靠着街口的邮筒，正偷偷往下写……':
-                '卖烤栗子的人把这两张票塞给我，说拐过去有个怪奇圣诞夜市。他们百货店的橱窗里，有两样东西眼熟得很。\n\n陪我去看看？我有点担心，咱俩被人明码标价了。');
+            const waiting=online&&!n.opening;
             return <section className="fv-center">
                 <div className="fv-ticket">
                     <Portrait line="opening" mini/>
                     <div className="fv-kicker">CHRISTMAS EVE　·　12 / 24</div>
                     <h2>夜市双人票</h2><span className="fv-seal">✦<br/>双人</span>
-                    <p>{me}，</p><p aria-live="polite">{opening}</p>
-                    <div className="fv-sign">—— {name}</div>
+                    {n.opening?<><p>{me}，</p><p aria-live="polite">{n.opening}</p>
+                        <div className="fv-sign">—— {name}</div></>:waitFor(n,2)}
                     <div className="fv-stub"><b>23:55</b><span>平安夜<br/>雪街入口</span><i/></div>
                 </div>{btn('street',ticket?'把票揣好':waiting?'先去街上等你':'走，去逛夜市',()=>{wander();music.triggerCandleHarmony();})}
             </section>;
@@ -289,7 +306,7 @@ export function FifthSession(props:Props) {
             rest={()=>{illuminate(undefined);rest(true);}} ticket={()=>{illuminate(undefined);showTicket(true);}}/>;
         if(n.stage==='cafe')return <section className="fv-center">
             <div className="fv-kicker">THE CORNER CAFÉ</div><h2>临窗的位子</h2><Tree ornament={n.ornament}/>
-            <AsideLine pair={pair} mood="happy">树顶那颗星归我。最下面那封信，留给你盖个火漆印？</AsideLine>
+            <p>选一枚火漆挂饰</p>
             <div className="fv-charms">{ornaments.map(s=><button key={s} aria-pressed={n.ornament===s} onClick={()=>{patch({ornament:s});music.triggerKeepsakeGlow(2);}}>{s}</button>)}</div>
             <label className="fv-gift">放在树下的礼物　·　选填
                 <input value={gift} maxLength={80} onChange={e=>wrap(e.target.value)} placeholder="一件东西，或者一句话"/>
@@ -300,11 +317,11 @@ export function FifthSession(props:Props) {
         </section>;
         if(n.stage==='unwrap')return <section className="fv-center">
             <div className="fv-kicker">A LITTLE SOMETHING</div>
-            <h2>{letter?.present||'信封还没封口'}</h2>
+            <h2>{letter?.present||(letter?'给我的信':'私人回信')}</h2>
             <div className="fv-envelope" aria-hidden><i>✦</i></div>
             {n.giftReply&&<AsideLine pair={pair} line="giftReply" mood="happy">{n.giftReply}</AsideLine>}
-            <AsideLine pair={pair} line="reaction" mood="shy">{letter?.reaction||(pending?'「最后一句。我保证，真的是最后一句。」':'纸袋里藏着一封信。')}</AsideLine>
-            {btn('read',letter?'拆开给我的信':pending?'不等了，读本地信':'读本地信',read,letter||!pending?'solid':'light')}
+            {letter?.reaction&&<AsideLine pair={pair} line="reaction" mood="shy">{letter.reaction}</AsideLine>}
+            {letter?btn('read','拆开给我的信',read):waitFor(n,5)}
             {n.drawing.length>0&&btn('continue-draw','回窗边接着画',()=>advance('draw'),'light')}
             {back}
         </section>;
@@ -312,12 +329,7 @@ export function FifthSession(props:Props) {
             <article><div className="fv-kicker">CHRISTMAS　 /　 2026</div>
                 <p>{letter?.letter}</p><div className="fv-sign">✦　雪街邮局　·　平安夜</div></article>
             {btn('print','保存信纸长图',download,'light')}
-            {!reread&&<Banter pair={pair} chat={{
-                whisper:demo?'你往右推到底了吗？我刚才差点忍不住，想替它配音。':'我刚刚在心里跟着你读了一遍。读到一半，把自己的名字念错了。',
-                tease:demo?'请注意，请注意。':'哪有人写完了还在旁边偷看的？',
-                comeback:demo?'倒车。……小点声，后面那桌已经往前挪了两次椅子了。':'我看的是你。字我早就背下来了。',
-                side:'把手借我一下。',playAlong:'给。剩下那只手也先放这儿，你随时拿。',outside:'',
-            }} reply={()=>{}}/>}
+            {!reread&&n.cafe&&<Banter pair={pair} chat={n.cafe} reply={()=>{}}/>}
             {reread?btn('album','回到收藏',()=>unfold(false)):btn('draw','收好信，一起去画窗',()=>advance('draw'))}
             {!reread&&back}
         </section>;
@@ -334,10 +346,13 @@ export function FifthSession(props:Props) {
         </section>;
     }
     const clock=t&&(hours[scene]||'平安夜');
-    const midnight=t?.midnight || (t?localMidnight(t,demo):undefined);
+    const midnight=t?.midnight;
+    const blocked=missing(1)?1:6;
     return <Company.Provider value={pair}><div className="fv-root" data-scene={scene} data-paper={!phase&&!shop&&scene!=='idle'&&scene!=='street'}>
         <div className="fv-frame">
-            {!!t&&phase&&midnight?<Finale name={name} banter={t.banter} {...midnight} phase={phase} drawing={t.drawing}
+            {!!t&&phase&&(midnight||phase==='draw')?<Finale name={name} banter={t.banter} {...(midnight||{narration:[],wake:'',wish:''})}
+                waitingForMidnight={!midnight&&!missing(blocked)&&!t.stopped}
+                onRetryMidnight={!midnight&&(t.stopped||missing(blocked))?()=>askRetry(blocked):undefined} phase={phase} drawing={t.drawing}
                 onDraw={drawing=>patch({drawing})} onPhase={advance} muted={music.muted} onMute={music.toggleMute}
                 onExit={page?()=>screen(undefined):phase==='draw'?()=>patch({stage:'unwrap',exchanged:true}):home} onFinish={finish}/>:
             <>

@@ -3,7 +3,7 @@ import type {Place} from '../../components/events/christmas/fifth/catalog';
 
 export const lines=['opening','greeting','reaction','giftReply','wake','wish','banter0','banter1','banter2','banter3','banter4'] as const;
 export const quips=['whisper','comeback','playAlong','outside'] as const;
-export type FaceLine=typeof lines[number]|`${Place}.${typeof quips[number]}`;
+export type FaceLine=typeof lines[number]|`${Place|'cafe'|'lamp'}.${typeof quips[number]}`;
 export type Faces=Partial<Record<FaceLine,string>>;
 export type Cast={name:string;avatar:string;sprites:Record<string,string>;pose?:CharacterProfile['spriteConfig'];demo:boolean};
 const standard=['normal','default','happy','angry','sad','shy'];
@@ -28,8 +28,8 @@ export function chooseFace(cast:Cast,wanted:string,unavailable:string[]=[]){
 export function faceKeys(cast:Cast){return Object.keys(cast.sprites).filter(safeKey).slice(0,32);}
 export function facePrompt(keys:string[],slot:number){
     if(!keys.length||slot<2)return '';
-    const targets=slot===2?'opening、greeting 和 shop 的 whisper、comeback、playAlong、outside':
-        slot<5?'每店的 whisper、comeback、playAlong、outside':slot===5?'reaction':'giftReply、banter 的每句、wake 和 wish';
+    const targets=slot===2?'opening、greeting 和 shop、lamp 的 whisper、comeback、playAlong、outside':
+        slot<5?'每店的 whisper、comeback、playAlong、outside':slot===5?'reaction 和 cafe 的 whisper、comeback、playAlong':'giftReply、banter 的每句、wake 和 wish';
     return '\n本次可用的见面立绘情绪名只有 '+JSON.stringify(keys)+'。为角色说的 '+targets+' 各选一个能演出此刻神情的名称，在对应字符串开头放英文方括号标签，例如“['+keys[0]+']台词”。随语气变化，允许嘴硬和表情不一致。其他字段，特别是玩家选项、信件正文和旁白不加标签。';
 }
 export function voiceTrack(keys:string[],faces:Faces){
@@ -44,6 +44,6 @@ export function voiceTrack(keys:string[],faces:Faces){
 }
 export function validFaces(x:unknown){
     return x==null||typeof x==='object'&&!Array.isArray(x)&&Object.entries(x).every(([line,k])=>
-        ((lines as readonly string[]).includes(line)||/^(shop|portrait|cinema|awards|theatre)\.(whisper|comeback|playAlong|outside)$/.test(line))
+        ((lines as readonly string[]).includes(line)||/^(shop|portrait|cinema|awards|theatre|cafe|lamp)\.(whisper|comeback|playAlong|outside)$/.test(line))
         &&typeof k==='string'&&safeKey(k));
 }

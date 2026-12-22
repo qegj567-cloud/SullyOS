@@ -18,12 +18,13 @@ const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 describe('圣诞特别时光的统计边界', () => {
     const read = (file: string) => readFileSync(path.resolve(__dirname, '../components/events/christmas', file), 'utf8');
     const calls = (file: string) => (read(file).match(/trackEvent\([^)]*\)/g) ?? []).map(call => call.replace(/\s/g, '')).sort();
-    const actions = ['停止圣诞约会生成', '圣诞约会生成回落', '完成圣诞约会', '圣诞约会带回私聊', '导出圣诞约会记录']
+    const actions = ['停止圣诞约会生成', '完成圣诞约会', '圣诞约会带回私聊', '导出圣诞约会记录']
         .map(name => "trackEvent('" + name + "')");
 
-    it('第五分钟只报固定的出发方式和进度，私人回答、画作和接话不进统计', () => {
+    it('第五分钟仅以角色生成出发，失败和重试只计次数，私人回答、画作和接话不进统计', () => {
         expect(calls('fifth/FifthSession.tsx')).toEqual([
-            "trackEvent('进入圣诞约会',{模式:model?'角色生成':'离线约会',进度:saved?'继续':'新局'})",
+            "trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'})",
+            "trackEvent('圣诞约会生成失败')", "trackEvent('重试圣诞约会生成')",
             "trackEvent('删除圣诞约会记录')", ...actions,
         ].sort());
         for (const file of ['Finale.tsx', 'Duet.tsx', 'Shops.tsx', 'StageShops.tsx', 'CompanyScene.tsx', 'MarketCompany.tsx', 'Bazaar.tsx', 'keepsakes.ts']) {
@@ -32,12 +33,13 @@ describe('圣诞特别时光的统计边界', () => {
     });
 
     it('旧约会不附带路线、礼物、选项或结局', () => {
+        const legacyActions = [...actions, "trackEvent('圣诞约会生成回落')"];
         expect(calls('window/WindowSession.tsx')).toEqual([
             "trackEvent('进入圣诞约会',{模式:asModel?'角色生成':'离线约会',进度:saved?'继续':'新局'})",
-            "trackEvent('删除圣诞约会记录')", ...actions,
+            "trackEvent('删除圣诞约会记录')", ...legacyActions,
         ].sort());
         expect(calls('ChristmasDateSession.tsx')).toEqual([
-            "trackEvent('进入圣诞约会',{模式:online?'角色生成':'离线约会',进度:held?'继续':'新局'})", ...actions,
+            "trackEvent('进入圣诞约会',{模式:online?'角色生成':'离线约会',进度:held?'继续':'新局'})", ...legacyActions,
         ].sort());
     });
 

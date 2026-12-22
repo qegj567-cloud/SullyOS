@@ -6,20 +6,20 @@ import { extractJson, safeResponseJson } from '../safeApi';
 import { fetchLlm } from '../anthropicApi';
 import { readAssistantMessage } from '../assistantThinking';
 import { collectCandidates, shortList, type Candidate } from './fifthMemory';
-import { allocate, batchTask, casting, exchangeOf, letterTask, marketBatches, midnightTask, readLetter, readMidnight, rules, spoken, type Section } from './fifthScript';
-import { parseShop, sampleShop } from '../../components/events/christmas/fifth/catalog';
+import { allocate, purposes, batchTask, casting, exchangeOf, letterTask, marketBatches, midnightTask, readLetter, readMidnight, rules, spoken, type Section } from './fifthScript';
+import { parseShop, type Place } from '../../components/events/christmas/fifth/catalog';
 import type { Night } from './fifthBook';
 import {dateCast,faceKeys,facePrompt,quips,voiceTrack,type Faces,type FaceLine} from './fifthFaces';
 
 export type WriterInput = {
     char:CharacterProfile; user:UserProfile; globalApi:APIConfig;
-    confirm:(id:string,slot:number)=>Promise<boolean>;
+    confirm:(id:string,slot:number,retryCount:number)=>Promise<boolean>;
 };
 export type WriterHost = {
     current:()=>Night|undefined;
     update:(changes:Partial<Night>)=>void;
     report:(message:string)=>void;
-    fallback:()=>void;
+    failed:(slot?:number)=>void;
 };
 export function readyForNight(char:CharacterProfile,globalApi:APIConfig) {
     try {
@@ -37,7 +37,6 @@ function localKey(run:string,m:Candidate) {
     }
     return (a>>>0).toString(36)+'z'+(b>>>0).toString(36);
 }
-const purposes=['','夜市选材','开场与双人百货','研究所与电影院','颁奖台与木偶戏','私人回信','礼物与窗边闲话'];
 const budgets=[0,2400,5800,7400,7400,5600,2400];
 
 // 一次两店，第二家被截断时保住已写完的字段。不补写半句，也不尝试拼接信和旁白。
@@ -113,10 +112,10 @@ export class NightWriter {
         for(const ac of this.active.values())ac.abort();
         this.pool=[];
     }
-    private halt(){
+    private halt(noCandidates=false){
         if(!this.live)return;
         this.host.update({stopped:true});
-        this.host.fallback();
+        this.host.failed(noCandidates?0:undefined);
         this.stop();
         this.host.report('');
     }
@@ -125,47 +124,77 @@ export class NightWriter {
         const now=[...this.active.keys()].map(s=>purposes[s]);
         this.host.report(now.join('、')||(this.preparing?'挑选共同回忆':''));
     }
+    // 中断的格子也算一次尝试。只有玩家再次确认后，才可单独重发。
+    missing(slot:number){
+        const t=this.live;
+        if(!t || !t.attempted.includes(slot) || this.active.has(slot))return false;
+        if(slot===1)return t.memory&&!t.plan;
+        if(slot===2)return !t.opening||!t.shops.shop;
+        if(slot===5)return !t.parcel;
+        if(slot===6)return !t.midnight;
+        return marketBatches[slot-2]?.some(p=>!t.shops[p])??false;
+    }
+    retry(slot:number){
+        const t=this.live;
+        if(!t||!this.ready||this.preparing||this.active.size>=2||!this.missing(slot))return false;
+        if(slot===1){
+            this.ready=false;
+            this.begin(t,true);
+        }else{
+            if(this.missing(1))return false;
+            this.launch(t,slot,true);
+        }
+        return true;
+    }
     enter(){
         if(this.closed||this.preparing)return;
         this.runId ||= this.host.current()?.id || '';
         const t=this.live;
         if(!t)return;
         if(this.ready){this.pump();return;}
+        this.begin(t,false);
+    }
+    private begin(t:Night,retry:boolean){
         this.preparing=true;
-        void this.prepare(t).then(()=>{
+        void this.prepare(t,retry).then(()=>{
             this.preparing=false;
             this.ready=true;
             this.pump();
         }).catch(()=>this.halt());
     }
-    private async prepare(t:Night){
+    private async prepare(t:Night,retry:boolean){
         if(!t.memory)return;
         this.report();
-        const candidates=shortList(await collectCandidates(this.input.char));
-        if(!this.live||!candidates.length)return;
+        const candidates=this.pool.length?this.pool:shortList(await collectCandidates(this.input.char));
+        if(!this.live)return;
+        if(!candidates.length){
+            if(t.attempted.includes(1)&&!t.plan)this.halt(true);
+            return;
+        }
         this.pool=candidates;
-        if(t.plan)return;
-        const choice=await this.call(1,casting,{candidates});
+        if(t.plan||(!retry&&t.attempted.includes(1)))return;
+        const choice=await this.call(1,casting,{candidates},retry);
         if(!this.live)return;
         const plan=allocate(candidates,choice);
+        if(!plan){this.fail(1);return;}
         const keys=new Map(candidates.map(m=>[m.id,localKey(t.id,m)]));
         for(const k of Object.keys(plan) as Section[])plan[k]=plan[k].map(id=>keys.get(id)!);
         this.host.update({plan});
-        if(!choice||!Object.keys(plan).every(k=>Array.isArray(choice[k])))this.fail(1);
+    }
+    private launch(t:Night,slot:number,retry=false){
+        const job=slot<=4?this.batch(slot,retry):slot===5?this.letter(t,retry):this.window(t,retry);
+        void job.then(()=>this.pump()).catch(()=>this.halt());
     }
     private pump(){
         const t=this.live;
         if(!t)return;
+        if(this.missing(1)){this.report();return;}
         const free=(s:number)=>!this.active.has(s)&&!t.attempted.includes(s);
         const visiting=['ticket','street','cafe'].includes(t.stage);
         const atWindow=['unwrap','letter','draw'].includes(t.stage);
-        const launch=(s:number)=>{
-            const job=s<=4?this.batch(s):s===5?this.letter(t):this.window(t);
-            void job.then(()=>this.pump()).catch(()=>this.halt());
-        };
         // 预约调用时 active 即同步占位。多次进出街道不会并发预约同一格。
-        if(this.active.has(2))return;
-        if(visiting&&free(2)&&!t.shops.shop){launch(2);return;}
+        if(this.active.has(2)){this.report();return;}
+        if(visiting&&free(2)&&!t.shops.shop){if(this.active.size<2)this.launch(t,2);return;}
         const queue:number[]=[];
         if((atWindow||t.exchanged)&&!t.midnight&&free(6))queue.push(6);
         if(visiting&&!this.active.has(3)&&!this.active.has(4)){
@@ -173,17 +202,18 @@ export class NightWriter {
             if(next)queue.push(next);
         }
         if(!t.parcel&&free(5)&&(visiting||atWindow))queue.push(5);
-        for(const slot of queue)if(this.active.size<2)launch(slot);
+        for(const slot of queue)if(this.active.size<2)this.launch(t,slot);
         this.report();
     }
-    private async call(slot:number,task:string,data:unknown) {
+    private async call(slot:number,task:string,data:unknown,retry:boolean) {
         const t=this.live;
-        if(!t || t.attempted.includes(slot)||this.active.has(slot))return;
+        if(!t || t.attempted.includes(slot)!==retry||this.active.has(slot))return;
         const ac=new AbortController();
         this.active.set(slot,ac);
         this.report();
-        this.host.update({attempted:[...t.attempted,slot]});
-        if(!await this.input.confirm(t.id,slot)||isApiRequestCaptureArmed()||!this.live){
+        const retryCount=(t.retryCount||0)+(retry?1:0);
+        this.host.update(retry?{retryCount,failed:t.failed.filter(s=>s!==slot)}:{attempted:[...t.attempted,slot]});
+        if(!await this.input.confirm(t.id,slot,retryCount)||isApiRequestCaptureArmed()||!this.live){
             throw Error('unsaved');
         }
         const timer=setTimeout(()=>ac.abort(),120000);
@@ -202,70 +232,77 @@ export class NightWriter {
         const t=this.live;
         if(!t || t.failed.includes(slot))return;
         this.host.update({failed:[...t.failed,slot]});
-        this.host.fallback();
+        this.host.failed(slot);
     }
     private picks(t:Night,key:Section){
         return this.pool.filter(m=>t.plan?.[key].includes(localKey(t.id,m))).map(m=>({month:m.month,text:m.text}));
     }
-    private async batch(slot:number){
+    private dialogue(raw:unknown,place:Place|'lamp'|'cafe',voice:ReturnType<typeof voiceTrack>){
+        if(!raw||typeof raw!=='object')return;
+        const fields=raw as Record<string,unknown>;
+        return exchangeOf({...fields,...Object.fromEntries(quips.map(k=>[k,voice(fields[k],`${place}.${k}`)]))});
+    }
+    private async batch(slot:number,retry:boolean){
         const t=this.live!;
         const batch=marketBatches[slot-2].filter(p=>!t.shops[p]);
         const material=Object.fromEntries(batch.map(k=>[k,this.picks(t,k)]));
-        const result=await this.call(slot,batchTask(batch),{material});
+        // 如果只有邀请函缺失，保留成品，避免重复请求整个百货。
+        const task=batch.length?batchTask(batch):'只写给玩家的夜市双人票邀请函 opening（80–150 字）和入场时的第一句闲话 greeting。沿用现有百货的设定。仅返回这两个字符串组成的 JSON 对象。';
+        const result=await this.call(slot,task,batch.length?{material}:{shop:t.shops.shop?.title},retry);
         const now=this.live;
         if(!now)return;
         const shops={...now.shops},chats={...now.chats},faces={...now.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
         let failed=false;
         for(const p of batch){
-            if(shops[p])continue; // 进店前选了本地剧本，阅读途中不替换
+            if(shops[p])continue;
             const raw=result?.[p]??(batch.length===1?result:undefined);
             const parsed=parseShop(p,raw);
             if(parsed){
                 shops[p]=parsed;
-                const fields=raw as Record<string,unknown>;
-                const pair=exchangeOf({...fields,...Object.fromEntries(quips.map(k=>[k,voice(fields[k],`${p}.${k}`)]))});
+                const pair=this.dialogue(raw,p,voice);
                 if(pair)chats[p]=pair;
             }else{
                 failed=true;
-                shops[p]=sampleShop(p,false);
             }
         }
         const invite=slot===2?{
-            opening:spoken(voice(result?.opening,'opening'),380)||undefined,
-            greeting:spoken(voice(result?.greeting,'greeting'),110)||undefined,
+            opening:now.opening||spoken(voice(result?.opening,'opening'),380)||undefined,
+            lamp:now.lamp||this.dialogue(result?.lamp,'lamp',voice),
+            greeting:now.greeting||spoken(voice(result?.greeting,'greeting'),110)||undefined,
         }:{};
         this.host.update({shops,chats,faces,...invite});
-        if(failed)this.fail(slot);
+        if(failed || slot===2&&!invite.opening)this.fail(slot);
     }
-    private async letter(t:Night){
-        const raw=await this.call(5,letterTask,{material:this.picks(t,'letter')});
+    private async letter(t:Night,retry:boolean){
+        const raw=await this.call(5,letterTask,{material:this.picks(t,'letter')},retry);
         if(!this.live)return;
         const faces={...this.live.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
         const parcel=readLetter({...raw,reaction:voice(raw?.reaction,'reaction')});
-        if(parcel&&!this.live.parcel)this.host.update({parcel,faces});
+        if(parcel&&!this.live.parcel)this.host.update({parcel,faces,cafe:this.dialogue(raw?.cafe,'cafe',voice)});
         if(!parcel)this.fail(5);
     }
-    private async window(t:Night){
+    private async window(t:Night,retry:boolean){
         const cue={shop:'origin',portrait:'find',cinema:'first',awards:'entry',theatre:'scene'};
         // 店内的手写台词、捏造的商品、画作和黑幕回答不在载荷里。
         const onStreet=t.visited.map(key=>({key,title:t.shops[key]?.title,
             scene:t.shops[key]?.[cue[key]],kept:t.items[key]}));
-        const raw=await this.call(6,midnightTask,{onStreet,gift:t.gift,ornament:t.ornament});
+        const raw=await this.call(6,midnightTask,{onStreet,gift:t.gift,ornament:t.ornament},retry);
         if(!this.live)return;
         const faces:Faces={...this.live.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
-        const midnight=readMidnight({...raw,wake:voice(raw?.wake,'wake'),wish:voice(raw?.wish,'wish')});
+        const midnight=readMidnight({...raw,wake:voice(raw?.wake,'wake'),wish:voice(raw?.wish,'wish')},true);
         const banter:string[]=[];
-        if(Array.isArray(raw?.banter))for(const x of raw.banter.slice(0,5)){
+        if(!this.live.banter?.length&&Array.isArray(raw?.banter))for(const x of raw.banter.slice(0,5)){
             const key=('banter'+banter.length) as FaceLine;
             const line=spoken(voice(x,key),90);
             if(line)banter.push(line);
             else delete faces[key];
         }
-        this.host.update({giftReply:spoken(voice(raw?.giftReply,'giftReply'),260)||undefined,banter,faces,midnight:midnight||this.live.midnight});
+        const current=this.live;
+        const giftReply=current.giftReply||spoken(voice(raw?.giftReply,'giftReply'),260)||undefined;
+        this.host.update({giftReply,banter:current.banter?.length?current.banter:banter,faces,midnight});
         if(!midnight)this.fail(6);
-        this.pool=[];
     }
 }

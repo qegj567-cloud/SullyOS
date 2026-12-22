@@ -31,7 +31,7 @@ export function Ceremony({ text: s, name, user, onDone, company }: Performance) 
                     </div>}
                 </div>)}
             {s.appealNote && <Aside id="awards-inspect" title="请主持人当众查票">{s.appealNote}</Aside>}
-            <h3>评委席突然有人站了起来</h3>
+            <h3>评委意见</h3>
             <p>{s.objection}</p>
             <p className="fs-excuse"><strong>{name}　</strong>{s.excuse}</p>
             <button type="button" className="fs-envelope" data-act="awards-open" aria-expanded={open}
@@ -74,12 +74,12 @@ export function Theatre({ text: s, name, user, onDone, company }: Performance) {
             <p>{s.scene}</p>
         </div>
         <div className="fs-dialogue">
-            {s.backstory && <Aside id="theatre-prop" title={'拆开道具　' + (s.prop || '看看机关')}>{s.backstory}</Aside>}
+            {s.backstory && <Aside id="theatre-prop" title={s.prop ? '拆开道具　' + s.prop : '拆开道具'}>{s.backstory}</Aside>}
             <h3>{name} 正在模仿 {user}</h3>
             <Line cat>{s.mimic}</Line><Line>{s.retort}</Line><Line cat>{s.encore}</Line>
             {s.aside && <Aside id="theatre-aside" title="拽一拽暗线，偷听演员心声">{s.aside}</Aside>}
             <button type="button" className="fs-control" data-act="theatre-object" aria-expanded={protested}
-                onClick={() => object(!protested)}>{protested ? '再听一遍原版' : '你放屁，我根本不这样'}</button>
+                onClick={() => object(!protested)}>{protested ? '再听一遍原版' : '提出抗议，让演员重演'}</button>
             {protested && <div role="status"><Line surprised>{s.protest}</Line><Line cat>{s.revised}</Line></div>}
             <button type="button" data-act="theatre-swap" className="fs-control" aria-expanded={taken}
                 onClick={() => grab(!taken)}>{taken ? '把纸偶还给演员' : '抢过纸偶，演回去'}</button>

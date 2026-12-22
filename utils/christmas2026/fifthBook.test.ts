@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../types';
 import type { ChristmasReturnPayload } from '../../components/events/christmas/ChristmasVigilEvent';
-import { places, sampleShop } from '../../components/events/christmas/fifth/catalog';
+import { places } from '../../components/events/christmas/fifth/catalog';
+import { sampleShop } from '../../components/events/christmas/fifth/fifthSamples.testdata';
 import { addCompanion, point, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
 import { createChristmasEventChatCard } from '../christmasChatCard';
 import { openBackupZip } from '../backupZipReader';
@@ -24,7 +25,7 @@ function fixture() {
     const drawing: Drawing = [{ by: 'me', paths: [[point(.01, .75), point(.4, .3), point(.66, .84)]] }];
     drawing.push(addCompanion(drawing, 340, 420, role.name));
     const active: Night = {
-        ...makeNight(lane, true, true), stage: 'draw', stopped: true, attempted: [1, 2, 3, 4, 5, 6], failed: [3],
+        ...makeNight(lane, true, true), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4, 5, 6], failed: [3],
         plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: ['p3z4'] },
         visited: [...places], items: Object.fromEntries(places.map(k => [k, sampleShop(k, true).title])),
         shops: Object.fromEntries(places.map(k => [k, sampleShop(k, true)])),
@@ -33,7 +34,7 @@ function fixture() {
         jokes:{shop:'side'},faces:{greeting:'happy','shop.playAlong':'眨眼',wish:'shy'},
         gift: '纸折的树', ornament: '铃铛', drawing,
         parcel: { present: '小银铃', reaction: '把树放这里吧。', letter: '云朵，\n今年冬天，我还记得那只纸船。' },
-        midnight: { narration: ['灯光映在窗上。', '有一颗星星。'], wake: '看外面。', wish: '圣诞快乐。' },
+        midnight: { narration: ['灯光映在窗上。', '有一颗星星。'], question:'月亮远吗？',choices:['远','很近','不清楚'],wake: '看外面。', wish: '圣诞快乐。' },
     };
     let album = empty;
     for (let n = 1; n <= 5; ++n) album = finishNight(album, { ...active, id: 'night-' + n, sent: n === 4 });

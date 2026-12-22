@@ -27,6 +27,7 @@
 .fm-remark .fm-aside p{font-size:14px;line-height:1.55}
 .fm-remark .fm-mini img{margin-bottom:0;max-height:100%}
 .fm-alley{display:grid;grid-template-columns:1fr 1fr;gap:6px 12%;margin:auto;position:relative;isolation:isolate;max-width:min(100%,490px,57vh);min-width:min(100%,320px);padding:0 1.9% 22px}
+.fm-wire+.fm-alley{margin-top:76px}
 .fm-trail{position:absolute;left:36%;width:28%;height:100%;z-index:-1;pointer-events:none}
 .fm-alley button{position:relative;display:flex;align-items:center;flex-direction:column;min-width:0;gap:1px}
 .fm-alley button:nth-child(odd){top:20px}
@@ -87,7 +88,7 @@
 .fm-at-lamp .fm-avatar img{width:36%;align-self:center}
 .fm-at-lamp .fm-reply{top:13%;right:0}
 .fm-quiet{background:#193941eb;border-radius:16px;padding:5px 0 15px;box-shadow:0 -1px #d4b398;text-shadow:none}
-.fm-quiet .fm-dialogue-answers button[data-act=idle-next]{color:#ffdfb0;text-align:center;background:none;padding:5px}
+.fm-idle .fm-walk{position:relative;min-height:44px;margin-top:12px;padding:9px 25px;border-radius:24px;background:#fff0cb;color:#643b43;font:15px/1.4 var(--fm-round)}
 @media(max-height:720px){.fm-remark .fm-mini{height:80px}.fm-remark .fm-aside{min-height:84px}.fm-wire{height:50px}.fm-market h2{font-size:23px}.fm-alley{gap:2px 14%}}
 @media(prefers-reduced-motion:reduce){.fm-flying{display:none}}
 .fv-scroll>.fifth-store{animation:fm-open-door .46s cubic-bezier(.3,.9,.28,1) both}

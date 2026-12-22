@@ -13,8 +13,9 @@ import { point, pointLimit, recordMark, restoreSheet, strokeLimit, type Drawing,
 import type { WindowSound } from './sound';
 
 type Props = {
-    name: string; banter?: string[]; drawing: Drawing; onDraw: (d: Drawing) => void;
+    name: string; banter?: string[]; sketches?: Motif[]; drawing: Drawing; onDraw: (d: Drawing) => void;
     reduced: boolean; paused: boolean; sound: WindowSound; count: () => void;
+    waitingForMidnight?: boolean; onRetryMidnight?: () => void;
 };
 type Tool = 'mist' | 'pen' | 'erase' | 'stamp' | 'text';
 type Tray = 'kit' | 'pen' | 'stamp' | 'text' | 'motifs' | 'clear';
@@ -27,24 +28,6 @@ const palette: [Tool, string, string][] = [
     ['text','题字','M4 7V4H20V7M12 4V20M8 20H16'],
 ];
 const suggestions: Motif[] = ['雪人','圣诞树','小屋','牵手猫','纸飞机','月亮','热可可','流星','铃铛','姜饼人','小鹿','雪花','礼盒','爱心','垂耳兔','企鹅'];
-const comments: Partial<Record<Motif, string>> = {
-    雪人: '帽子买大了。它还能看见路吗？',
-    圣诞树: '这棵树上最矮的那根枝，留给你挂东西。',
-    月亮: '月亮画弯一点。这样刚好能坐下两个人。',
-    小鹿: '这么小的鹿，能拉动一颗糖吗？',
-    小屋: '我画的这扇窗，正对着咱们这扇窗。',
-    牵手猫: '嘘。它们俩好像也在约会。',
-    流星: '停在这儿多好。愿望可以慢慢想。',
-    热可可: '这杯是你的。我在底下藏了块巧克力。',
-    纸飞机: '要是在这里起飞，能不能飞到对面那盏灯？',
-    铃铛: '你贴近一点听。我来给它配音。叮！',
-    姜饼人: '少一颗扣子。嗯……刚刚有点饿。',
-    雪花: '今天只有这一片，进了屋子也不会化。',
-    礼盒: '先别拆。里面的惊喜还没画好。',
-    爱心: '歪了吗？我歪着头看了一下，挺正的。',
-    垂耳兔: '耳朵可以当围巾，好方便啊。',
-    企鹅: '冰面太滑，它刚刚一路滑到这里。',
-};
 const bounds = { left: .025, right: .975, top: .025, bottom: .975 };
 const lastPoint = (e: InkEvent, t: number) => {
     for (let i = e.paths.length - 1; i >= 0; i--) {
@@ -68,7 +51,8 @@ function Edge() {
 
 // Keep the cached glass and all animations outside React's render loop.
 // Only completed actions enter the save. The reply animates on top of that snapshot.
-export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, count }: Props) {
+export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused, sound, count,
+    waitingForMidnight, onRetryMidnight }: Props) {
     const surface = useRef<HTMLCanvasElement>(null);
     const background = useRef<HTMLCanvasElement>(null);
     const tip = useRef<HTMLSpanElement>(null);
@@ -77,7 +61,11 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
     const [redo, store] = useState<Mark[]>([]);
     const [auto, enable] = useState(true);
     const [pending, wait] = useState(!drawing.length);
-    const [line, say] = useState('');
+    // Drawing may start before the dialogue arrives. Preserve each line's portrait index.
+    const [voice, setVoice] = useState(0);
+    const lines = (banter ?? []).flatMap((text, i) => typeof text === 'string' && text.trim()
+        ? [{ text: text.trim(), face: ('banter' + i) as FaceLine }] : []);
+    const line = lines[Math.min(voice, lines.length - 1)];
     const [tray, show] = useState<Tray>();
     const [tool, select] = useState<Tool>('mist');
     const [ink, tint] = useState<Color>(inks[0]);
@@ -147,17 +135,23 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
         }
         change([...drawing, recordMark(event)], [...sheet, event]);
         wait(!reply && event.kind !== 'erase' && !event.stamp?.right);
-        if (!reply) say(event.stamp?.right ? '刚好合上了！' : '');
+        if (reply && voice + 1 < lines.length) setVoice(voice + 1);
     }
-    function answer(chosen?: Motif, first = false) {
+    function answer(chosen?: Motif, first = false, manual = false) {
         if (full || gesture.current || moving) return;
         const mine = openStamp(sheet, 'partner');
         if ((!mine || chosen) && !first && coverage(sheet) > .43) {
             wait(false);
-            warn('窗上快画满了。补点雾，再留一小块给我吧。');
+            warn('窗上快画满了，用「补雾」腾出一点空位。');
             return;
         }
-        const motif = chosen || suggestions[partners % suggestions.length];
+        const index = sheet.filter(e => e.by === 'partner' && e.kind === 'asset').length;
+        const motif = chosen || (sketches?.length ? sketches[index % sketches.length] : undefined);
+        // The shared ink helper can invent a motif. Here only join a half stamp or draw a chosen motif.
+        if (!first && !mine?.stamp && !motif) {
+            if (manual) show('motifs');
+            return;
+        }
         // A direct request for a particular object takes priority over a pending
         // half stamp. Preserve its occupied space when finding a place to draw.
         const placement = chosen && mine ? sheet.map(e => e.stamp ? { ...e, stamp: undefined } : e) : sheet;
@@ -168,10 +162,6 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
             // A coloured illustration stays legible against the lit roofs.
             if (chosen || partners % 2 || e.paths[0].points[0].y > .52) delete e.mist;
         }
-        const aside = banter?.[1 + sheet.filter(m => m.kind === 'asset').length];
-        say(first ? '我画左边。右边这一半，留给你。' :
-            e.stamp ? '对一下这里……好，两边接上了。' :
-            (!chosen && aside) || comments[motif] || '这块空着的地方，刚好够我画一笔。');
         sound.pencil(true);
         commit(e, true);
     }
@@ -185,7 +175,7 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
             }
         }, !drawing.length ? 2800 : sheet.at(-1)?.stamp ? 620 : 1420);
         return () => window.clearTimeout(id);
-    }, [auto, paused, pending, moving, writing, tray, drawing, banter]);
+    }, [auto, paused, pending, moving, writing, tray, drawing, banter, sketches]);
     function stopReply() {
         play.current = undefined;
         move(false);
@@ -278,18 +268,13 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
                 <span>擦掉两个人的画？</span>
                 {button('clear-cancel', '取消', () => show(undefined))}
                 {button('clear-confirm', '擦掉', () => {
-                    stopReply(); store([]); say('刚才那块又起雾了。'); useTool('mist'); change([]);
+                    stopReply(); store([]); useTool('mist'); change([]);
                 })}
             </>;
             default: return null;
         }
     }
-    const caption = line || (!drawing.length ? banter?.[0] || '哈一口气……一人一半好不好？'
-        : tool === 'erase' ? '我帮你挡着风。这里很快就会重新起雾。'
-        : auto ? ['让我看看……', '我想挨着你这一笔画。', '哎，刚刚有一滴水偷偷跑下去了。', '我的手指还没暖过来呢。'][partners % 4]
-            : '我把这边也留给你。');
     const activeTool = palette.find(([id]) => id === tool)!;
-    const voice = banter?.indexOf(caption) ?? -1;
     return <section className="fv5-duet" data-tray={tray || 'closed'} data-tool={tool} data-speaking={moving}
         onKeyDown={e => { if (e.key === 'Escape' && tray && !e.nativeEvent.isComposing) {
             e.stopPropagation(); e.preventDefault(); show(undefined);
@@ -297,10 +282,15 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
         <div className="fv5-studio">
             <div className="fv5-lines">
                 <h2>一起画一张窗画</h2>
-                <div className="fv5-quote" aria-live="polite">
-                    <Portrait line={voice>=0?('banter'+voice) as FaceLine:undefined} mini mood={moving?'happy':'normal'}/>
-                    <small>{short} {moving ? '轻轻划过窗面' : '· 窗边'}</small>
-                    <p key={caption}>{/^「/.test(caption) ? caption : '「' + caption + '」'}</p>
+                <div className={line ? 'fv5-quote' : 'fv5-guide'} aria-live="polite">
+                    {line ? <>
+                        <Portrait line={line.face} mini mood={moving?'happy':'normal'}/>
+                        <small>{short}</small>
+                        <p key={line.face}>{/^「/.test(line.text) ? line.text : '「' + line.text + '」'}</p>
+                    </> : <>
+                        <small>画具提示</small>
+                        <p>图章能盖半颗星或半颗心。「点一幅画」里还有 {suggestions.length} 种图案。</p>
+                    </>}
                 </div>
             </div>
             <div className="fv5-easel">
@@ -335,7 +325,7 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
                         <path d={tray || tool === 'mist' ? palette[1][2] : activeTool[2]}/></svg>{tray ? '收起' : '画具'}</>,
                         () => show(tray ? undefined : 'kit'), false, !!tray)}
                     {button('undo', '撤回', () => {
-                        stopReply(); store([...redo, drawing.at(-1)!]); say('没关系，咱们再试试。');
+                        stopReply(); store([...redo, drawing.at(-1)!]);
                         change(drawing.slice(0, -1), sheet.slice(0, -1));
                     }, !drawing.length)}
                     {!!redo.length && button('redo', '重做', () => {
@@ -345,7 +335,6 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
                     {button('auto', auto ? '暂停接画' : '继续接画', () => {
                         if (auto) stopReply();
                         else wait(!drawing.length || drawing.at(-1)?.by === 'me');
-                        say(auto ? '我往旁边挪一点。想看你画。' : '我的手指还热着呢。');
                         enable(!auto);
                     }, false, auto)}
                 </div>
@@ -355,11 +344,13 @@ export function Duet({ name, banter, drawing, onDraw, reduced, paused, sound, co
                         const e = joinStamp(sheet).at(-1)!;
                         commit(e); sound.pencil(true);
                     }, moving || full)}
-                    {button('partner', moving ? short + ' 正在画' : '换你来画', () => answer(), moving || full)}
+                    {button('partner', moving ? '接画中…' : '换你来画', () => answer(undefined, !drawing.length && !sketches?.length, true), moving || full)}
                     {button('motifs', '点一幅画', () => show('motifs'), moving || full)}
                 </div>}
             </div>
-            {button('count', '一起倒数', count, tray === 'clear')}
+            {waitingForMidnight ? button('count', '正在准备倒数…', count, true)
+                : onRetryMidnight ? button('retry-midnight', '倒数准备失败，点此重试', onRetryMidnight, tray === 'clear')
+                : button('count', '一起倒数', count, tray === 'clear')}
         </div>
     </section>;
 }

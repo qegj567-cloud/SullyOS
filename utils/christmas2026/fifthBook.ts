@@ -9,6 +9,8 @@ export type Stage = typeof stages[number];
 export type Night = {
     id: string; lane: string; stage: Stage;
     online:boolean; memory:boolean; stopped:boolean; attempted:number[]; failed:number[];
+    modelOnly?:true; retryCount?:number;
+    lamp?:Exchange; cafe?:Exchange;
     plan?: Picks;
     opening?:string; greeting?:string; exchanged?:boolean; giftReply?:string; banter?:string[];
     chats?:Partial<Record<Place,Exchange>>;
@@ -36,7 +38,7 @@ export function fifthLaneOf(char: CharacterProfile, user: UserProfile): string {
 
 export const makeNight = (lane:string,online:boolean,memory:boolean):Night => ({
     id:globalThis.crypto?.randomUUID?.() || 'f'+Date.now()+Math.random().toString(36).slice(2),
-    lane,stage:'ticket',online,memory:online && memory,stopped:false,attempted:[],failed:[],
+    lane,stage:'ticket',online,modelOnly:online || undefined,memory:online && memory,stopped:false,attempted:[],failed:[],
     visited:[],items:{},shops:{},gift:'',ornament:'星星',drawing:[],
 });
 const text = (s:unknown,len:number) => typeof s==='string' && s.length<=len;
@@ -50,6 +52,10 @@ function validNight(t:Night,lane:string):boolean {
         && (stage < stages.indexOf('letter') && t.parcel == null || !!readLetter(t.parcel))
         && (stage < stages.indexOf('count') && t.midnight == null || !!readMidnight(t.midnight))
         && [t.online,t.memory,t.stopped].every(x=>typeof x==='boolean') && (!t.memory||t.online)
+        && (t.modelOnly===undefined || t.modelOnly===true && t.online)
+        && (t.retryCount===undefined || Number.isSafeInteger(t.retryCount)&&t.retryCount>=0)
+        && [t.lamp,t.cafe].every(x=>x===undefined||!!exchangeOf(x))
+        && (!t.parcel || text(t.parcel.present,72)&&text(t.parcel.reaction,600))
         && (t.sent === undefined || typeof t.sent === 'boolean')
         && (t.exchanged === undefined || typeof t.exchanged === 'boolean') && validFaces(t.faces)
         && [t.opening,t.greeting,t.giftReply].every(x=>x===undefined||text(x,400))

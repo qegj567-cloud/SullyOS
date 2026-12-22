@@ -1598,12 +1598,12 @@ export const SpecialMomentsApp: React.FC = () => {
                     specialMomentRecords:{...prev.specialMomentRecords,
                         [CHRISTMAS_RECORD_KEY]:saveAlbum(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY],lane,book)},
                 }))}
-                confirm={async(id,slot)=>{
+                confirm={async(id,slot,retryCount)=>{
                     for (const delay of [40,140,400,1200]){
                         await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
                         const stored=await DB.getCharacter(christmasCharId);
                         const game=stored?.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData?.fifth?.[lane]?.active;
-                        if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot))return true;
+                        if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot) && (game.retryCount||0)>=retryCount)return true;
                     }
                     return false;
                 }}

@@ -40,9 +40,28 @@ export function Portrait({line,mood='normal',mini=false}:{line?:FaceLine;mood?:s
 }
 
 export function AsideLine({pair,children,line,mood}:{pair:Pair;children:React.ReactNode;line?:FaceLine;mood?:string}){
+    if(children==null||typeof children==='string'&&!children.trim())return null;
     return <div className="fm-aside"><Portrait line={line} mood={mood} mini/>
         <div><strong>{pair.name}</strong><p>{children}</p></div>
     </div>;
+}
+
+const replyCue=(key?:Retort)=>key==='tease'?'comeback':key==='side'?'playAlong':'whisper';
+export function DialogueLines({pair,chat,current,pick,lamp}:{
+    pair:Pair;chat:Exchange;current?:Retort;pick:(key?:Retort)=>void;lamp?:boolean;
+}){
+    const cue=replyCue(current);
+    return <>
+        <div className="fm-dialogue-line">
+            <strong>{pair.name}</strong>
+            <p aria-live="polite" key={cue}>{chat[cue]}</p>
+        </div>
+        <div className="fm-dialogue-answers">
+            {current!=='tease'&&<button type="button" data-act={lamp?'idle-ask':'tease'} onClick={()=>pick('tease')}>{chat.tease}</button>}
+            {current!=='side'&&<button type="button" data-act={lamp?'idle-side':'side'} onClick={()=>pick('side')}>{chat.side}</button>}
+            {current&&<button type="button" data-act="rewind-line" onClick={()=>pick()}>再听一遍</button>}
+        </div>
+    </>;
 }
 
 type Dialogue={pair:Pair;chat:Exchange;chosen?:Retort;reply:(r:Retort)=>void;place?:Door};
@@ -54,22 +73,14 @@ export function Banter({pair,chat,chosen,reply,place='cafe'}:Dialogue){
         if(key)reply(key);
         window.requestAnimationFrame?.(()=>area.current?.scrollIntoView?.({block:'nearest'}));
     };
-    const cue=current==='tease'?'comeback':current==='side'?'playAlong':'whisper';
-    const line=place==='cafe'?undefined:`${place}.${cue}` as FaceLine;
+    const cue=replyCue(current);
+    const line=`${place}.${cue}` as FaceLine;
     return <aside className="fm-dialogue" data-dialogue={place} ref={area}>
         <div className="fm-setting">
             <Vista place={place}/>
             <Portrait line={line} mood={current==='tease'?(pair.demo?'盯':'shy'):current?'happy':'normal'}/>
             {current&&<div className="fm-reply" key={current}>{chat[current]}</div>}
         </div>
-        <div className="fm-dialogue-line">
-            <strong>{pair.name}</strong>
-            <p aria-live="polite" key={cue}>{chat[cue]}</p>
-        </div>
-        <div className="fm-dialogue-answers">
-            {current!=='tease'&&<button type="button" data-act="tease" onClick={()=>pick('tease')}>{chat.tease}</button>}
-            {current!=='side'&&<button type="button" data-act="side" onClick={()=>pick('side')}>{chat.side}</button>}
-            {current&&<button type="button" data-act="rewind-line" onClick={()=>pick()}>再听一遍</button>}
-        </div>
+        <DialogueLines pair={pair} chat={chat} current={current} pick={pick}/>
     </aside>;
 }

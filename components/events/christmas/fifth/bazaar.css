@@ -27,6 +27,7 @@
 }
 .fifth-store .bz-pair,.fifth-store .bz-tools { display:flex; justify-content:space-between; align-items:flex-start; gap:5%; }
 .fifth-store .bz-pair>button { flex:1; min-width:0; padding:0; color:#6e412b; }
+.fifth-store .bz-pair>button:only-child { max-width:50%; margin-inline:auto; }
 .fifth-store .bz-stand { display:block; position:relative; }
 .fifth-store .bz-stand .bz-toy { width:81%; margin:0 auto -2%; position:relative; z-index:1; }
 .fifth-store .bz-window .bz-label {
@@ -57,6 +58,7 @@
     color:#693d2f; background:#fff6df; box-shadow:0 4px #d59473;
 }
 .fifth-store .bz-tools button[aria-pressed="true"] { background:#ffdf90; box-shadow:0 3px #c88860; }
+.fifth-store .bz-action:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; transform:none; }
 .fifth-store .bz-paper .fs-control { color:#843441; background:#ffe1dc; box-shadow:0 4px #f9b0b5; margin:10px 0; }
 .fifth-store .bz-action { width:100%; margin:9px 0 15px; color:#443921; background:#c7d799; box-shadow:0 4px #909f64; }
 .fifth-store .bz-action[aria-expanded="true"] { background:#ecf0cb; }
