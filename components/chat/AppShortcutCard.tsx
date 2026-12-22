@@ -1,6 +1,6 @@
 // 角色发起自定义 App 快捷方式的卡片，私聊和群聊共用。设计见 docs/custom-apps.md「供角色使用」。
 // App 的名字、快捷方式名和参数都来自作者或角色，只当纯文字放进节点。
-import React from 'react';
+import React, { useState } from 'react';
 import { useOptionalOS } from '../../context/OSContext';
 import { trackCustomAppShortcutOpened } from '../../utils/customAppAnalytics';
 import { useInstalledCustomApps } from '../../utils/customApps/installed';
@@ -17,6 +17,21 @@ interface AppShortcutCardProps {
     initiatorId: string | null;
     selectionMode?: boolean;
 }
+
+// shortcut: 按字数判断要不要能展开，不量实际行数；白框会把卡片收窄，取窄卡片上三行也放得下的字数，略长的可能点了没有变化。
+const EXPANDABLE_LENGTH = 20;
+
+/** 参数的值默认最多三行，长的点一下展开、再点收起。 */
+const ArgValue: React.FC<{ value: string; disabled: boolean }> = ({ value, disabled }) => {
+    const [expanded, setExpanded] = useState(false);
+    const text = <span className={`${expanded ? 'block' : 'line-clamp-3'} whitespace-pre-wrap [overflow-wrap:anywhere]`}>{value}</span>;
+    if (value.length <= EXPANDABLE_LENGTH && !value.includes('\n')) return <span className="min-w-0 flex-1">{text}</span>;
+    return (
+        <button type="button" aria-expanded={expanded} disabled={disabled} className="min-w-0 flex-1 text-left" onClick={(event) => { event.stopPropagation(); setExpanded(!expanded); }}>
+            {text}
+        </button>
+    );
+};
 
 const AppShortcutCard: React.FC<AppShortcutCardProps> = ({ data, messageId, scene, initiatorId, selectionMode = false }) => {
     // 装扮预览在没有 OSContext 的静态渲染里画卡片
@@ -45,15 +60,16 @@ const AppShortcutCard: React.FC<AppShortcutCardProps> = ({ data, messageId, scen
                         {view.args.map(({ name, label, value }) => (
                             <div key={name} className="flex gap-2">
                                 <span className="max-w-[40%] shrink-0 truncate text-slate-500">{label}</span>
-                                <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</span>
+                                <ArgValue value={value} disabled={selectionMode} />
                             </div>
                         ))}
                     </div>
                 )}
+                {/* 白框会清掉按钮的底色、淡化边框颜色，但不改描边和透明度：靠这两样看出是按钮、能不能点。描边跟文字同色，默认卡面上白字按钮的描边看不见 */}
                 <button
                     type="button"
                     disabled={!view.canOpen || selectionMode}
-                    className={`mt-3 block w-full truncate rounded-xl px-3 py-2 text-[12px] font-semibold ${unavailable ? 'bg-slate-100 text-slate-500' : 'bg-primary-fill text-on-primary active:bg-primary-fill-focus'}`}
+                    className={`mt-3 block w-full truncate rounded-xl px-3 py-2 text-[12px] font-semibold ring-1 ring-current ${unavailable ? 'opacity-50 bg-slate-100 text-slate-500' : 'bg-primary-fill text-on-primary active:bg-primary-fill-focus'}`}
                     onClick={(event) => {
                         event.stopPropagation();
                         const launch = customAppShortcutLaunch(data, apps, scene, initiatorId);

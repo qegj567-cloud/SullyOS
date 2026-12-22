@@ -30,7 +30,7 @@ vi.mock('./safeApi', async importOriginal => ({ ...await importOriginal<typeof i
 const APP_ID = 'com.example.mood';
 const CHAR_ID = 'shortcut-char';
 const TAG = `[[APP:${APP_ID}:log-mood|mood=开心|note=散步]]`;
-const CONTEXT_TEXT = '[发起了应用「心情日记」的快捷方式「记录心情」，mood：开心；note：散步]';
+const CONTEXT_TEXT = '[发起了应用「心情日记」的快捷方式「记录心情」，心情：开心；备注：散步]';
 const DATA = { appId: APP_ID, shortcutId: 'log-mood', args: { mood: '开心', note: '散步' }, argLabels: { mood: '心情', note: '备注' }, appName: '心情日记', shortcutLabel: '记录心情' };
 const app: InstalledCustomApp = {
     id: APP_ID, code: '', icon: '', source: 'reviewed', installedAt: 1, updatedAt: 1, disabled: false,
@@ -263,7 +263,7 @@ function render(msg: Message, selectionMode = false): string {
 describe('卡片', () => {
     const button = (markup: string) => markup.slice(markup.indexOf('<button'), markup.indexOf('</button>'));
     const disabled = (markup: string) => button(markup).includes('disabled=""');
-    const dimmed = (markup: string) => button(markup).includes('bg-slate-100');
+    const dimmed = (markup: string) => button(markup).includes('opacity-50');
     const withApps = (patch: Partial<InstalledCustomApp> | null, loaded = true) => {
         const [summary] = installed.getInstalledCustomAppsSnapshot().apps;
         vi.spyOn(installed, 'useInstalledCustomApps').mockReturnValue({ apps: patch && loaded ? [{ ...summary, ...patch } as installed.CustomAppSummary] : [], loaded });
@@ -287,6 +287,13 @@ describe('卡片', () => {
         withApps({}, false);
         const markup = render(card());
         expect([disabled(markup), dimmed(markup)]).toEqual([true, false]);
+    });
+
+    it('白框会清掉按钮的底色和边框颜色：能不能点都有一圈描边，不可用时另外变淡', () => {
+        withApps({});
+        expect(button(render(card()))).toMatch(/ring-1 ring-current/);
+        withApps(null);
+        expect(button(render(card()))).toMatch(/ring-1 ring-current opacity-50/);
     });
 
     it('多选时点不了；数据形状坏了整条不画', () => {

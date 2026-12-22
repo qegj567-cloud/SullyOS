@@ -240,12 +240,16 @@ export function customAppShortcutCardView(raw: unknown, apps: readonly CustomApp
   };
 }
 
-/** 进模型上下文的一行占位文字，前面没有主语，群聊里由调用方按那一条的发言者拼。数据的形状不对时是一句通用的，参数名不合规的整项丢掉。 */
+// 占位文字以第一个 ] 收尾（见 stripCustomAppShortcutText），作者写的名称里的方括号换掉
+const withoutBrackets = (text: string): string => text.replaceAll('[', '〔').replaceAll(']', '〕');
+
+/** 进模型上下文的一行占位文字，前面没有主语，群聊里由调用方按那一条的发言者拼。参数写发起时记下的显示名，没记下的写参数名。数据的形状不对时是一句通用的，参数名不合规的整项丢掉。 */
 export function customAppShortcutContextText(raw: unknown): string {
   const data = readCardData(raw);
   if (!data) return '[发起了一个应用快捷方式]';
-  const args = Object.entries(data.args).filter(([name, value]) => value && PARAM_NAME_PATTERN.test(name)).map(([name, value]) => `${name}：${value.replace(/\s+/g, ' ')}`).join('；');
-  return `[发起了应用「${data.appName}」的快捷方式「${data.shortcutLabel}」${args ? `，${args}` : ''}]`;
+  const args = Object.entries(data.args).filter(([name, value]) => value && PARAM_NAME_PATTERN.test(name))
+    .map(([name, value]) => `${withoutBrackets(data.argLabels?.[name] ?? name)}：${value.replace(/\s+/g, ' ')}`).join('；');
+  return `[发起了应用「${data.appName}」的快捷方式「${withoutBrackets(data.shortcutLabel)}」${args ? `，${args}` : ''}]`;
 }
 
 /**
