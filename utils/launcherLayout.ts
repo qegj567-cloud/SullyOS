@@ -503,6 +503,34 @@ export function moveAppFromDock(
     };
 }
 
+/** 拖动途中预演时画什么。slot 是在底栏里的先后，-1 是正被拖出底栏；gap 是给拖进来的 App 留的空位，-1 是没有。 */
+export type DragPreview = { layout: LauncherLayout; dock: { id: string; slot: number }[]; gap: number };
+
+/**
+ * 把「现在松手会变成的样子」换成拖动途中画的样子：其他条目让到新位置，手里那一项留在原处（桌面上它是隐藏的）。
+ * 两边都保持 base 里的先后，新来的排在末尾：手指按着的元素一旦被移出或挪动 DOM，触屏会丢掉这次拖动。
+ */
+export function dragPreview(
+    base: LauncherLayout,
+    baseDock: readonly string[],
+    id: string,
+    next: { layout: LauncherLayout; dock: readonly string[] },
+): DragPreview {
+    const moved = new Map(next.layout.items.map(item => [item.id, item]));
+    const known = new Set(base.items.map(item => item.id));
+    return {
+        layout: { items: [
+            ...base.items.flatMap(item => item.id === id ? [item] : moved.get(item.id) ?? []),
+            ...next.layout.items.filter(item => item.id !== id && !known.has(item.id)),
+        ] },
+        dock: [
+            ...baseDock.filter(other => other === id || next.dock.includes(other)),
+            ...next.dock.filter(other => other !== id && !baseDock.includes(other)),
+        ].map(other => ({ id: other, slot: next.dock.indexOf(other) })),
+        gap: baseDock.includes(id) ? -1 : next.dock.indexOf(id),
+    };
+}
+
 /** 写进存储的条目形状：组件尺寸等于这个方向的默认尺寸时不写 w / h，调默认大小不需要迁移存量数据。 */
 function storedForm(item: LauncherLayoutItem, orientation: LauncherOrientation, kinds: LauncherWidgetKindTable): LauncherLayoutItem {
     const base = positioned({ id: item.id }, item.page, item.col, item.row);
