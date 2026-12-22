@@ -396,19 +396,19 @@ describe('identifyNetworkRequestSource（多来源精确识别）', () => {
         }).source).toBe('装扮 · 美化分享码服务');
 
         expect(identifyNetworkRequestSource({
-            url: 'https://report.yukine.cc/report',
+            url: 'https://report.atsully.to0v0.com/report',
             method: 'POST',
             endpoints: baseEndpoints,
         })).toMatchObject({ source: '应用管理 · 自定义 App 举报', via: 'direct' });
 
         expect(identifyNetworkRequestSource({
-            url: 'https://app-review.yukine.cc/list',
+            url: 'https://apps.atsully.to0v0.com/list',
             method: 'GET',
             endpoints: baseEndpoints,
         })).toMatchObject({ source: '应用管理 · 自定义 App 审核名单', via: 'direct' });
 
         expect(identifyNetworkRequestSource({
-            url: `https://app-review.yukine.cc/packages/${'a'.repeat(64)}.zip`,
+            url: `https://apps.atsully.to0v0.com/packages/${'a'.repeat(64)}.zip`,
             method: 'GET',
             endpoints: baseEndpoints,
         })).toMatchObject({ source: '应用管理 · 用链接安装过审 App', via: 'direct', operation: 'GET /packages/…' });

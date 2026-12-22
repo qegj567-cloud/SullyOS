@@ -25,8 +25,8 @@
 | `noir2.cc.cd` | 旧后端，已失去控制 | 认领旧诗句 | 用户点认领 | 由彼方服务端代发设备 id | 旧数据原样留着 | 同上 |
 | `amsg-relay.friedsully.com` | 官方 | 主动消息中转、一键部署中转；点单、小红书、网易云、搜索与笔记发往主代理的请求 | 用户主动开启，每类一个开关 | 经过的全部明文，含 API Key、后端密钥、点单 token、平台 Cookie、搜索词和笔记内容 | 按 Discord 账号记每日流量，90 天 | 保留（仅官方包）；小红书、网易云两类不带 |
 | `apns-relay.friedsully.com` | 官方 | iOS 包的系统通知转交 APNs | 用户在 iOS 包里开了系统推送，用户自己的 Worker 发推送时 | 设备令牌、加密后的通知（角色名与正文）、发送时间 | 不落库、不写日志；限流计数在 Cloudflare 边缘短暂保存 | 只有 iOS 包用 |
-| `report.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 举报，转进维护者的 Discord 私密频道 | 用户拒绝一次写入后点「举报」，或在应用管理里点「举报」，再点发送 | App 的标识、名字、版本、来源、代码指纹；被拒写入的入口、目标、身份、触发方式；用户填的原因；应用版本。勾选了才带：被拒的内容原文、App 的安装包（`app.js` 和 `manifest.json`） | Worker 不落库、不写日志；限速计数在 Cloudflare 边缘短暂保存；举报内容留在 Discord | 保留，转发点放行 iOS 包的来源 |
-| `app-review.yukine.cc` | 官方（单独的 Cloudflare 账号） | 自定义 App 的审核名单、浏览页的目录、图标和截图、过审包的下载 | 打开应用管理、进安装页、打开某个自定义 App 时拉名单；打开「浏览 App」时拉目录和图标，点进详情时取截图；用户用链接或浏览页安装时下载那一个包 | 拉名单、目录不带任何参数；取图标、下载包时地址里是那个包的指纹 | 不写日志；库里只有过审的包、图标、审核登记和作者的展示同意，没有使用者的记录 | 保留 |
+| `report.atsully.to0v0.com` | 官方（单独的 Cloudflare 账号） | 自定义 App 举报，转进维护者的 Discord 私密频道 | 用户拒绝一次写入后点「举报」，或在应用管理里点「举报」，再点发送 | App 的标识、名字、版本、来源、代码指纹；被拒写入的入口、目标、身份、触发方式；用户填的原因；应用版本。勾选了才带：被拒的内容原文、App 的安装包（`app.js` 和 `manifest.json`） | Worker 不落库、不写日志；限速计数在 Cloudflare 边缘短暂保存；举报内容留在 Discord | 保留，转发点放行 iOS 包的来源 |
+| `apps.atsully.to0v0.com` | 官方（单独的 Cloudflare 账号） | 自定义 App 的审核名单、浏览页的目录、图标和截图、过审包的下载 | 打开应用管理、进安装页、打开某个自定义 App 时拉名单；打开「浏览 App」时拉目录和图标，点进详情时取截图；用户用链接或浏览页安装时下载那一个包 | 拉名单、目录不带任何参数；取图标、下载包时地址里是那个包的指纹 | 不写日志；库里只有过审的包、图标、审核登记和作者的展示同意，没有使用者的记录 | 保留 |
 | `stats.friedsully.com` | 官方 | 使用统计 | 默认开，先看告知弹窗 | 页面路径、事件枚举、屏幕、语言、UA、截断后的 IP | 服务器 35 天，网盘归档 12 个月 | 保留，直发 |
 | 静态站托管（Cloudflare、GitHub Pages 等） | 官方 | 加载网页 | 打开网页版 | 平台的普通访问记录 | 平台侧 | 安装包从本机读页面 |
 | `api/*` serverless | 仅 Vercel 类部署 | 语音合成与识别 | 该部署形态下用语音 | 用户 Key、文本、录音 | 函数日志里有部分文本 | 不适用 |
@@ -191,9 +191,9 @@ iOS 包：保留，只有官方包能用。`utils/deploymentSource.ts` 按包名
 - 不写数据库，`wrangler.toml` 显式关闭 Workers Logs（请求地址里就是设备令牌）。每个设备令牌每分钟最多 30 条，计数由 Cloudflare 的限流绑定在边缘保存。
 - 返回给用户 Worker 的报错只有苹果的原因代码，不带令牌。
 
-### 自定义 App 举报 `report.yukine.cc`
+### 自定义 App 举报 `report.atsully.to0v0.com`
 
-部署在单独的 Cloudflare 账号上，用自定义域名 `report.yukine.cc`（`*.workers.dev` 在大陆网络下连不上），不在 `friedsully.com` 那个账号里。代码 `worker/app-report/`，客户端 `utils/customApps/report.ts`。它只做一件事：收举报、限速、转给维护者 Discord 私密频道的 webhook。
+部署在单独的 Cloudflare 账号上，用自定义域名 `report.atsully.to0v0.com`（`*.workers.dev` 在大陆网络下连不上；`report.yukine.cc` 指向同一个 Worker，供旧版使用，最后一个写着旧地址的 TestFlight 包过期后可以撤掉），不在 `friedsully.com` 那个账号里。代码 `worker/app-report/`，客户端 `utils/customApps/report.ts`。它只做一件事：收举报、限速、转给维护者 Discord 私密频道的 webhook。
 
 - 触发：用户在自定义 App 的写入确认上点了拒绝，顶部出「已拒绝 · 举报」的胶囊，点「举报」打开举报面板；或在应用管理里这个 App 的详情页点「举报」。面板列出会发出去的内容，用户点「发送」才发。
 - 带了什么：App 的标识、名字、版本、来源（文件导入或已审核）、代码的 SHA-256 指纹；从拒绝进来时，再带被拒写入的入口 id 与文案、目标、以谁的名义、触发方式；用户填的原因（选填，最多 500 字）；应用版本与构建标签。不带用户名、角色名、设备信息。
@@ -206,7 +206,7 @@ iOS 包：保留，只有官方包能用。`utils/deploymentSource.ts` 按包名
 
 iOS 包：保留。重新签名的包来源相同，转发点分不出来，靠限速兜底。
 
-### 自定义 App 审核 `app-review.yukine.cc`
+### 自定义 App 审核 `apps.atsully.to0v0.com`
 
 和举报转发点在同一个 Cloudflare 账号上，另开的一个 Worker，代码 `worker/app-review/`，客户端 `utils/customApps/review.ts`、`reviewList.ts`。它存审核登记、过审的包和包里的图标，对外有四个公开的读取接口；写入只能由审核机器人带管理令牌调用。设计见 [`custom-apps.md`](./custom-apps.md) 的「审核」。
 
@@ -436,7 +436,7 @@ Service Worker 刷新缓存时会重新请求上面白名单里的字体和素�
 - 旧彼方后端 `noir2.cc.cd` 现在由谁控制、留着哪些数据、会不会记录彼方服务端发过去的设备 id。
 - 旧的 `worker/post-office` 独立部署是否仍在运行（模板里日志是开的）。
 - `beauty-library.friedsully.com` 的 CDN 缓存实际时长。
-- `report.yukine.cc` 线上代码与日志设置是否与仓库一致（没有部署流水线）；Discord 对 webhook 消息和附件的保存期限。
+- `report.atsully.to0v0.com` 线上代码与日志设置是否与仓库一致（没有部署流水线）；Discord 对 webhook 消息和附件的保存期限。
 - `sullyos.app` 域名的归属（推送服务会看到这个占位联系地址）。
 - 第三方服务各自的日志与留存：apizero、jina、rnote、Firecrawl、wttr.in、Open-Meteo、`news.orz.ai`、`date.nager.at`、jsDelivr、`sharkpan.xyz`、Bark、WxPusher、MeoW、各推送服务、各地图与语音服务商。
 - iOS 真机上推送能力检测的实际结果，以及各模型服务商在 WKWebView 里会不会因跨域限制连不上。

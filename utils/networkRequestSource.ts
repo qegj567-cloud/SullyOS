@@ -1077,7 +1077,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     }
 
     // 自定义 App 举报转发点（utils/customApps/report.ts，worker/app-report）
-    if (hostLower === 'report.yukine.cc') {
+    if (hostLower === 'report.atsully.to0v0.com') {
         return {
             source: '应用管理 · 自定义 App 举报',
             category: 'other',
@@ -1089,7 +1089,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     }
 
     // 自定义 App 审核名单（utils/customApps/reviewList.ts）和过审包下载（utils/customApps/installLink.ts），worker/app-review
-    if (hostLower === 'app-review.yukine.cc') {
+    if (hostLower === 'apps.atsully.to0v0.com') {
         if (pathname.startsWith('/packages/')) {
             return {
                 source: '应用管理 · 用链接安装过审 App',

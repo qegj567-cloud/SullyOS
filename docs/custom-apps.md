@@ -723,7 +723,7 @@ App 以角色名义写进私聊的消息也是角色发言，但它不是模型�
 
 ### 审核后端
 
-`worker/app-review/`，和举报 Worker 在同一个 Cloudflare 账号上，单独的一个 Worker（域名 `app-review.yukine.cc`）。不和美化分享共用，也不并进举报 Worker：举报那个不存任何东西，这个要存登记和包。
+`worker/app-review/`，和举报 Worker 在同一个 Cloudflare 账号上，单独的一个 Worker（域名 `apps.atsully.to0v0.com`；`app-review.yukine.cc` 指向同一个 Worker，供旧版使用，最后一个写着旧地址的 TestFlight 包过期后可以撤掉）。这个账号上的 SullyOS 服务统一放在 `*.atsully.to0v0.com` 下。不和美化分享共用，也不并进举报 Worker：举报那个不存任何东西，这个要存登记和包。
 
 - **登记表**（D1）一行一个审过的包，主键是指纹：App 标识、名字、版本、作者署名、简介、代码指纹、状态（过审 / 已撤销）、敏感内容标签（JSON 数组，无标是 `[]`）、撤销原因、作者和审核人的 Discord ID、论坛帖子地址、时间。举报里带的是代码指纹，按它能查出对应哪个过审版本。
 - **过审的包**原样存在私有的 R2 桶里，只能经 Worker 下载：Worker 先看登记，被撤销的回 410。撤销时删掉存着的包，登记留着。

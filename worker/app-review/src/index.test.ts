@@ -97,7 +97,7 @@ function fixture(options: { token?: string } = {}) {
     });
     const serveResponse = (make: () => Response) => { attachment = make; };
 
-    const call = (path: string, init: RequestInit = {}) => handleRequest(new Request(`https://app-review.yukine.cc${path}`, init), env, { fetch });
+    const call = (path: string, init: RequestInit = {}) => handleRequest(new Request(`https://apps.atsully.to0v0.com${path}`, init), env, { fetch });
     const admin = async (path: string, body?: unknown, token: string | null = TOKEN) => {
         const headers: Record<string, string> = { 'content-type': 'application/json' };
         if (token !== null) headers.authorization = `Bearer ${token}`;

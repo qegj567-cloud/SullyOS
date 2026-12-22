@@ -4,7 +4,7 @@
 import type { CustomAppPackage } from './types';
 
 /** 审核 Worker 的地址。自部署可用构建环境变量覆盖。 */
-export const CUSTOM_APP_REVIEW_URL: string = ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_APP_REVIEW_URL || 'https://app-review.yukine.cc').replace(/\/$/, '');
+export const CUSTOM_APP_REVIEW_URL: string = ((import.meta as { env?: Record<string, string | undefined> }).env?.VITE_APP_REVIEW_URL || 'https://apps.atsully.to0v0.com').replace(/\/$/, '');
 
 /** 指纹是 64 位小写十六进制。 */
 export const FINGERPRINT_PATTERN = /^[0-9a-f]{64}$/;

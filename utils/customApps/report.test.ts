@@ -110,7 +110,7 @@ describe('发送结果', () => {
   });
 
   it('地址是举报转发点的 /report', () => {
-    expect(CUSTOM_APP_REPORT_URL).toBe('https://report.yukine.cc/report');
+    expect(CUSTOM_APP_REPORT_URL).toBe('https://report.atsully.to0v0.com/report');
   });
 });
 

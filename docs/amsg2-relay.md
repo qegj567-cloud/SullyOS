@@ -174,7 +174,7 @@
    ```bash
    next=null
    while :; do
-     r=$(curl -s -X POST https://app-review.yukine.cc/admin/backfill-icons \
+     r=$(curl -s -X POST https://apps.atsully.to0v0.com/admin/backfill-icons \
           -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' -d "{\"after\":$next}")
      echo "$r"; next=$(echo "$r" | jq '.next'); [ "$next" = null ] && break
    done
