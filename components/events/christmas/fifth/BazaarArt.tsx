@@ -224,16 +224,12 @@ export function Parcel({ skin, peer }: { skin:Skin; peer:boolean }) {
     </div>;
 }
 
-export function Badge({ icon }: { icon:'chat'|'make'|'book'|'use'|'trial'|'star'|'stamp'|'bow' }) {
+export function Badge({ icon }: { icon:'chat'|'book'|'use'|'trial'|'star'|'stamp'|'bow' }) {
     return <svg aria-hidden className="bz-badge" viewBox="0 0 36 36" strokeLinecap="round" strokeLinejoin="round">
         {icon === 'chat' && <>
             <path fill={rose} d="M3 13Q2 5 15 4q13-1 14 9t-10 10L9 29l1-6Q3 22 3 13"/>
             <path d="M10 14h12" stroke={milk} strokeWidth="4" strokeDasharray=".1 5.7"/>
             <Star x={26} y={25} size={.85}/>
-        </>}
-        {icon === 'make' && <>
-            <path fill={gold} d="M5 14h25v17H5z"/><path d="M3 13h29v6H3z" fill="#ffc880"/>
-            <path d="M15 13h6v18h-6z" fill={rose}/><Bow x={18} y={13} scale={.51}/>
         </>}
         {icon === 'book' && <>
             <path fill={leaf} d="M5 7q0-3 4-3h21v27H9q-4 0-4-4Z"/>

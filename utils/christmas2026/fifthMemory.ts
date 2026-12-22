@@ -5,12 +5,13 @@ import { memoryContentWithDates, relativeTimeEnabled } from '../memoryPalace/rel
 import type { EventBox, MemoryNode } from '../memoryPalace/types';
 import { safeWindowText } from './windowScript';
 
-/** id 只在本次选材里有效。rank 是同月名次，从 1 开始，不是访问次数。 */
-export type Candidate = { id: string; month: string; text: string; rank: number };
+/** rank 是同月顺位。detail 只随同一个事件入选，不另发编号或占用另一个名额。 */
+export type Candidate = { id: string; month: string; text: string; rank: number; detail?: string };
 
 const YEAR = '2026';
 const PER_MONTH = 20;
 const MAX_TEXT = 180;
+const MAX_DETAIL = 120;
 
 // 沿用窗边活动对联系方式、医疗、账号及指令文本的拦截。即使有授权，
 // 也不把创伤、他人隐私、角色的心理推演或尚未发生的愿望当作店里的趣事。
@@ -23,7 +24,7 @@ function safeExcerpt(raw: unknown): string {
     return safeWindowText(text, MAX_TEXT);
 }
 
-// 长摘要取完整短句，避免在否定、转折处截断。一个事件盒只选一段。
+// 长摘要取完整短句，避免在否定、转折处截断。一个事件盒只选一个主事件。
 function eventText(raw: string): string {
     if (raw.length <= MAX_TEXT) return safeExcerpt(raw);
     const parts = raw.split(/(?<=[。！？；])|\n+/).map(safeExcerpt).filter(Boolean);
@@ -44,7 +45,7 @@ function eventMonth(node: MemoryNode): string {
 }
 
 function privateEvent(node: MemoryNode) {
-    return !node.groupId && !node.groupName && !node.legacyCsy?.deprecated
+    return !node.groupId && !node.groupName && !node.legacyCsy?.deprecated && node.mood !== 'story'
         && !node.sourceId && node.origin !== 'digestion' && (node.origin !== 'system' || node.isBoxSummary)
         && node.room !== 'attic' && node.room !== 'windowsill';
 }
@@ -52,7 +53,7 @@ function privateEvent(node: MemoryNode) {
 // 摘要的 createdAt 是压缩日。只从原节点核对归属与事件日期，绝不展开已归档正文。
 // 跨月时保留范围，按事件开始月入选一次，不能把整件事都说成发生在该月。
 function summaryPeriod(node: MemoryNode, box: EventBox, nodes: Map<string, MemoryNode>) {
-    if (box.summaryNodeId !== node.id || !box.archivedMemoryIds?.length) return;
+    if (box.summaryNodeId !== node.id || !Array.isArray(box.archivedMemoryIds) || !box.archivedMemoryIds.length) return;
     const months: string[] = [];
     for (const id of box.archivedMemoryIds) {
         const source = nodes.get(id);
@@ -67,7 +68,55 @@ function summaryPeriod(node: MemoryNode, box: EventBox, nodes: Map<string, Memor
     return { month: first, prefix: first === last ? '' : `（跨月 ${label(first)} 至 ${label(last)}，具体月份不详）` };
 }
 
-type Add = (month: string, text: string) => boolean;
+const fingerprint = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+
+function liveMember(node: MemoryNode, box: EventBox) {
+    return !node.archived && !node.isBoxSummary && node.eventBoxId === box.id && node.id !== box.summaryNodeId
+        && Array.isArray(box.liveMemoryIds) && box.liveMemoryIds.includes(node.id)
+        && (box.archivedMemoryIds == null || Array.isArray(box.archivedMemoryIds) && !box.archivedMemoryIds.includes(node.id));
+}
+
+// 只凭“我们一起”一类共同用词接不上具体场景。
+const genericPair = /^(?:我们|你们|他们|她们|两人|两个|个人|一起|一块|用户|角色|自己|后来|然后|当时|还是|这次|对方|一个|今天|那天|终于|因为|所以)$/;
+
+// 熟悉的事件带回一处小事。优先取同月、双向核对的低频活节点。
+// 盒子压缩后，长摘要本身也可能有未入选的相关句子。绝不读取归档正文。
+function boxDetail(node: MemoryNode, box: EventBox, nodes: Map<string, MemoryNode>, month: string, text: string, annotate: boolean) {
+    if (!Number.isSafeInteger(node.accessCount) || node.accessCount < 3
+        || !Array.isArray(box.liveMemoryIds) || !Array.isArray(box.archivedMemoryIds)) return;
+    const anchor = fingerprint(text);
+    let best: string | undefined;
+    let overlap = 0;
+    function consider(extra: string) {
+        const key = fingerprint(extra);
+        if (key.length < 8 || extra.length > MAX_DETAIL || anchor.includes(key) || key.includes(anchor)) return;
+        // 偏好与主事件有共同用词、又至少半数词组是新内容的细节。无合适片段就留空。
+        let shared = 0, specific = 0;
+        for (let i = 1; i < key.length; i++) {
+            const pair = key.slice(i - 1, i + 1);
+            if (!anchor.includes(pair)) continue;
+            shared++;
+            if (!genericPair.test(pair)) specific++;
+        }
+        if (specific > overlap && shared * 2 <= key.length - 1) {
+            best = extra;
+            overlap = specific;
+        }
+    }
+    for (const id of box.liveMemoryIds) {
+        const other = nodes.get(id);
+        if (!other || other === node || !liveMember(other, box) || !privateEvent(other) || eventMonth(other) !== month
+            || !(other.accessCount === 0 || other.accessCount === 1) || typeof other.content !== 'string') continue;
+        consider(safeExcerpt(memoryContentWithDates(other, annotate)));
+    }
+    if (!best && node.isBoxSummary && node.content.length > MAX_TEXT) {
+        for (const part of node.content.split(/(?<=[。！？；])|\n+/)) consider(safeExcerpt(part));
+    }
+    return best;
+}
+
+type Excerpt = Pick<Candidate, 'text' | 'detail'>;
+type Add = (month: string, text: string) => Excerpt | undefined;
 
 async function collectPalace(charId: string, add: Add) {
     const { MemoryNodeDB, EventBoxDB } = await import('../memoryPalace/db');
@@ -88,32 +137,36 @@ async function collectPalace(charId: string, add: Add) {
     for (const node of ranked) {
         const box = node.eventBoxId ? boxes.get(node.eventBoxId) : undefined;
         if (node.eventBoxId && (!box || seenBoxes.has(box.id))) continue;
-        if (box && !node.isBoxSummary && !box.liveMemoryIds?.includes(node.id)) continue;
+        if (box && !node.isBoxSummary && !liveMember(node, box)) continue;
         const period = node.isBoxSummary
             ? box && summaryPeriod(node, box, nodes)
             : { month: eventMonth(node), prefix: '' };
         if (!period?.month) continue;
         const text = eventText(memoryContentWithDates(node, annotate));
-        if (text && add(period.month, period.prefix + text) && box) seenBoxes.add(box.id);
+        const item = text && add(period.month, period.prefix + text);
+        if (item && box) {
+            seenBoxes.add(box.id);
+            const detail = boxDetail(node, box, nodes, period.month, text, annotate);
+            if (detail) item.detail = detail;
+        }
     }
 }
-
-const fingerprint = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
 
 /** 调用方先获得本局授权。仅在当前空间的角色数据中取材，不读取聊天原文或跨场景召回缓存。 */
 export async function collectCandidates(char: CharacterProfile): Promise<Candidate[]> {
     if (!char?.id) return [];
-    const months = new Map<string, string[]>();
+    const months = new Map<string, Excerpt[]>();
     const seen = new Set<string>();
     const add: Add = (month, text) => {
         const bucket = months.get(month) || [];
-        if (!month || !text || bucket.length >= PER_MONTH || text.length > MAX_TEXT) return false;
+        if (!month || !text || bucket.length >= PER_MONTH || text.length > MAX_TEXT) return;
         const key = fingerprint(text);
-        if (!key || seen.has(key)) return false;
+        if (!key || seen.has(key)) return;
         seen.add(key);
-        bucket.push(text);
+        const item = { text };
+        bucket.push(item);
         months.set(month, bucket);
-        return true;
+        return item;
     };
     if (char.memoryPalaceEnabled === true) {
         try { await collectPalace(char.id, add); }
@@ -136,20 +189,28 @@ export async function collectCandidates(char: CharacterProfile): Promise<Candida
     }
     for (const { date, summary } of monthly) supplement(monthOf(date), summary);
     let id = 0;
-    return [...months.keys()].sort().flatMap(month => months.get(month)!.map((text, i) =>
-        ({ id: 'm' + ++id, month, text, rank: i + 1 })));
+    return [...months.keys()].sort().flatMap(month => months.get(month)!.map(({ text, detail }, i) => {
+        const item: Candidate = { id: 'm' + ++id, month, text, rank: i + 1 };
+        const key = detail && fingerprint(detail);
+        if (key && !seen.has(key)) {
+            seen.add(key);
+            item.detail = detail;
+        }
+        return item;
+    }));
 }
 
 /** 先让有材料的各月都出场一次，再轮到第二条。旧年仅带相识早期的少量参照。 */
 export function shortList(candidates: Candidate[], charBudget = 9000): Candidate[] {
     if (!Number.isFinite(charBudget) || charBudget <= 2) return [];
     const months = new Map<string, Candidate[]>();
-    for (const { id, month, text, rank } of candidates) {
+    for (const { id, month, text, rank, detail } of candidates) {
         const clean = safeExcerpt(text);
         if (!clean || monthOf(month) !== month || !month || !/^m\d+$/.test(id)
             || !Number.isInteger(rank) || rank < 1 || rank > PER_MONTH) continue;
         const bucket = months.get(month) || [];
-        bucket.push({ id, month, text: clean, rank });
+        const extra = safeExcerpt(detail);
+        bucket.push({ id, month, text: clean, rank, ...(extra && extra.length <= MAX_DETAIL ? { detail: extra } : {}) });
         months.set(month, bucket);
     }
     const keys = [...months.keys()].sort();
@@ -161,9 +222,12 @@ export function shortList(candidates: Candidate[], charBudget = 9000): Candidate
     const phrases=new Set<string>();
     const grams=new Map<Candidate,string[]>();
     for(const group of months.values())for(const item of group){
-        const text=fingerprint(item.text);
         const parts=new Set<string>();
-        for(let i=0;i+3<=text.length;i++)parts.add(text.slice(i,i+3));
+        for(const raw of [item.text, item.detail]){
+            if (!raw) continue;
+            const text=fingerprint(raw);
+            for(let i=0;i+3<=text.length;i++)parts.add(text.slice(i,i+3));
+        }
         grams.set(item,[...parts]);
     }
     const score=(item:Candidate)=>{
@@ -172,7 +236,7 @@ export function shortList(candidates: Candidate[], charBudget = 9000): Candidate
         return item.rank+8*overlap*overlap;
     };
     const selected: Candidate[] = [];
-    let remaining = charBudget - 2; // JSON 数组括号，字段名、转义和逗号都计入预算。
+    let remaining = Math.min(9000, charBudget) - 2; // JSON 数组括号，字段名、转义和逗号都计入预算。
     for (let i = 0; i < PER_MONTH; i++) {
         for (const key of order) {
             if (current.length && !key.startsWith(YEAR) && i >= 2) continue;

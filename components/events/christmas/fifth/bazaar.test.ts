@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Bazaar } from './Bazaar';
 import { bazaarFields, skinKeys } from './bazaarScript';
-import { parseShop, type StoreText } from './catalog';
+import { parseShop, shopPrompt, type StoreText } from './catalog';
 import { sampleShop } from './fifthSamples.testdata';
 
-const demo = sampleShop('shop', true);
-const old = Object.fromEntries(Object.entries(demo).filter(([key]) => !(key in bazaarFields)));
+const demo: StoreText = { ...sampleShop('shop', true), shell: 'press', peerShell: 'clock' };
+const old = Object.fromEntries(Object.entries(demo).filter(([key]) => !(key in bazaarFields) && key !== 'shell' && key !== 'peerShell'));
 
 function open(text: StoreText = demo) {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -21,12 +21,7 @@ function open(text: StoreText = demo) {
     function click(...keys: string[]) {
         for (const id of keys) act(() => get(id).click());
     }
-    function fill(id: string, value: string) {
-        const input = get(id);
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
-        act(() => { input.dispatchEvent(new Event('input', { bubbles: true })); });
-    }
-    return { el, onDone, get, click, fill, close: () => act(() => root.unmount()) };
+    return { el, onDone, get, click, close: () => act(() => root.unmount()) };
 }
 
 describe('百货的两件限量款', () => {
@@ -72,7 +67,7 @@ describe('百货的两件限量款', () => {
         } finally { close(); }
     });
 
-    it('两款分别试用、申诉。互评、当面对质、退不同货各有回音', () => {
+    it.each(['a', 'b'])('两款分别试用、申诉。当面对质退 %s 后收起选择，保留回执', side => {
         const { el, get, click, close, onDone } = open();
         try {
             click('test', 'appeal');
@@ -90,30 +85,32 @@ describe('百货的两件限量款', () => {
             expect(el.textContent).toContain(demo.roastA);
             expect(el.textContent).toContain(demo.roastB);
             expect(el.textContent).not.toContain(demo.comebackA);
-            click('rebut', 'vote-a');
+            click('rebut', 'vote-' + side);
             expect(el.textContent).toContain(demo.comebackA);
             expect(el.textContent).toContain(demo.comebackB);
-            expect(el.textContent).toContain(demo.verdictA);
-            expect(el.querySelector('.bz-parcel [data-skin]')?.getAttribute('data-skin')).toBe(demo.shell);
-            click('vote-b');
-            expect(el.textContent).not.toContain(demo.verdictA);
-            expect(el.textContent).toContain(demo.verdictB);
-            expect(el.querySelector('.bz-parcel [data-skin]')?.getAttribute('data-skin')).toBe(demo.peerShell);
+            expect(get('vote-a')).toBeNull();
+            expect(get('vote-b')).toBeNull();
+            click('mine', 'duel');
+            expect(el.textContent).not.toContain(side === 'a' ? demo.verdictB : demo.verdictA);
+            expect(el.textContent).toContain(side === 'a' ? demo.verdictA : demo.verdictB);
+            expect(el.querySelector('.bz-parcel [data-skin]')?.getAttribute('data-skin')).toBe(side === 'a' ? demo.shell : demo.peerShell);
             expect(get('done').previousElementSibling?.id).toBe('chat');
             click('done');
-            expect(onDone).toHaveBeenCalledWith(demo.title + ' × ' + demo.peerTitle + ' · 已申诉 · 退回B款');
+            expect(onDone).toHaveBeenCalledWith(demo.title + ' × ' + demo.peerTitle + ' · 已申诉 · 退回' + side.toUpperCase() + '款');
         } finally { close(); }
     });
 
-    it('重新称重仍使用当前款的外壳和价格，保留试用与申诉进度', () => {
+    it('没有手作或重复称重，换款自动展示当前款的外壳和价格', () => {
         const { el, get, click, close, onDone } = open();
         try {
             for (const key of ['mine','peer']) {
                 const skin = key === 'mine' ? demo.shell : demo.peerShell;
                 const price = key === 'mine' ? demo.price : demo.peerPrice;
-                click(key, 'test', 'appeal', 'weigh');
-                expect(get('weigh').querySelector('[data-skin]')?.getAttribute('data-skin')).toBe(skin);
-                expect(get('weigh').textContent).toContain(price);
+                click(key, 'test', 'appeal');
+                for (const id of ['design', 'weigh', 'original', 'list']) expect(get(id)).toBeNull();
+                expect(el.querySelector('input,textarea,.bz-skins')).toBeNull();
+                expect(el.querySelector('.bz-price [data-skin]')?.getAttribute('data-skin')).toBe(skin);
+                expect(el.querySelector('.bz-price')?.textContent).toContain(price);
                 expect(el.querySelector('.bz-test [data-skin]')?.getAttribute('data-skin')).toBe(skin);
                 expect(get('appeal').getAttribute('aria-expanded')).toBe('true');
             }
@@ -121,52 +118,31 @@ describe('百货的两件限量款', () => {
         } finally { close(); }
     });
 
-    it('六种外壳都能上架署名手作。空白不代写，换回原装后还能找回手作版', () => {
-        const { el, get, click, fill, close } = open();
-        const drawings = new Set<string>();
-        try {
-            click('design');
-            fill('name', '  ');
-            click('list');
-            expect(get('list').hasAttribute('disabled')).toBe(true);
-            for (const shell of skinKeys) {
-                click('design', 'skin-' + shell);
-                fill('name', '手作' + shell);
-                click('list');
-                drawings.add(get('peer').querySelector('svg')!.innerHTML);
-                expect(el.querySelector('h1')!.textContent).toBe('手作' + shell);
-                expect(el.querySelector('.bz-paper p')).toBeNull();
-                for (const id of ['test', 'weigh', 'appeal', 'duel', 'next']) expect(get(id)).toBeNull();
-            }
-            expect(drawings.size).toBe(skinKeys.length);
-            const handMade = el.querySelector('h1')!.textContent;
-            click('original');
-            expect(el.querySelector('h1')!.textContent).toBe(demo.peerTitle);
-            expect(get('duel')).not.toBeNull();
-            click('original');
-            expect(el.querySelector('h1')!.textContent).toBe(handMade);
-            expect(get('duel')).toBeNull();
-        } finally { close(); }
+    it('不再索要插画代号，旧票根的六种外壳仍按原样展示', () => {
+        expect(shopPrompt('shop')).not.toMatch(/shell|peerShell|手写|包装代号/);
+        for (const shell of skinKeys) {
+            const entry = parseShop('shop', { ...demo, shell })!;
+            const { get, close } = open(entry);
+            try {
+                expect(get('mine').querySelector('[data-skin]')?.getAttribute('data-skin')).toBe(shell);
+            } finally { close(); }
+        }
     });
 
-    it('即使旧票根没有第二件也能上架手作，只显示玩家填写的内容，不能借用互评或伪造原装款', () => {
+    it('新商品在本机按文案匹配，缺提示时同一对商品每次重看仍有各自的包装', () => {
         vi.stubGlobal('fetch', vi.fn());
-        const text = { ...old };
-        const { el, get, fill, click, close, onDone } = open(text);
-        try {
-            click('design', 'skin-tin');
-            fill('name', '私藏的醋罐头');
-            fill('pitch', '私藏一年');
-            fill('fault', '私藏的大牙酸掉了 <b>1</b>');
-            click('list', 'mine', 'next');
-            for (const id of ['test', 'appeal', 'original', 'duel', 'next']) expect(get(id)).toBeNull();
-            for (const word of ['私藏的醋罐头', '私藏一年', '私藏的大牙酸掉了 <b>1</b>']) expect(el.textContent).toContain(word);
-            expect(el.querySelector('.bz-paper p b')).toBeNull();
-            expect(el.textContent).not.toContain(demo.roastA);
-            click('done');
-            expect(onDone).toHaveBeenCalledWith(demo.title + ' × 自制款');
-            expect(fetch).not.toHaveBeenCalled();
-            expect(text).toEqual(old);
-        } finally { close(); }
+        function pair(title: string, peerTitle: string) {
+            const { el, close } = open({ ...old, title, pitch: '有货', peerTitle, peerPitch: '有货' });
+            try {
+                return Array.from(el.querySelectorAll('.bz-pair [data-skin]'), svg => svg.getAttribute('data-skin'));
+            } finally { close(); }
+        }
+        expect(pair('私藏的醋罐头', '半夜广播')).toEqual(['tin', 'radio']);
+        expect(pair('起床服务', '临时通行证')).toEqual(['clock', 'press']);
+        expect(pair('盲盒', '雪花寄存')).toEqual(['box', 'jar']);
+        const unseen = pair('无题', '未定');
+        expect(new Set(unseen).size).toBe(2);
+        expect(pair('无题', '未定')).toEqual(unseen);
+        expect(fetch).not.toHaveBeenCalled();
     });
 });

@@ -19,16 +19,6 @@
 .fifth-store:is([data-store=awards],[data-store=theatre]) :is(.fs-control,.fs-take) {
     border-radius:22px; box-shadow:0 3px 0 var(--ofs-line); min-height:46px;
 }
-.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-palette {
-    display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin:0 5% 15px; text-align:center;
-}
-.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-palette button {
-    min-height:41px; padding:4px 2px; min-width:40px; flex:1; background:#fffdf4;
-    box-shadow:0 2px 0 var(--ofs-line); color:var(--ofs-accent); font-size:14px; border-radius:25px;
-}
-.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-palette button[aria-pressed=true] {
-    background:var(--ofs-accent); color:#fffdf4;
-}
 .fifth-store:is([data-store=awards],[data-store=theatre]) .fs-aside {
     background:#fffefa; padding:0 14px; border:none; border-radius:16px; margin:14px 0; box-shadow:0 2px 0 var(--ofs-line);
 }
@@ -105,11 +95,8 @@
 }
 .fifth-store[data-store=theatre] .ft-show { max-width:none; width:100%; border-radius:14px; }
 .fifth-store[data-store=theatre] .fs-stage .ft-show { border-radius:0; }
-.fifth-store[data-store=theatre] .fs-stage .fs-palette {
-    background:var(--ofs-paper); margin:0; padding:17px 5% 14px;
-}
 .fifth-store[data-store=theatre] .fs-stage > p {
-    text-align:left; margin:0; padding:5px 5% 0; background:var(--ofs-paper);
+    text-align:left; margin:0; padding:18px 5% 0; background:var(--ofs-paper);
 }
 .fifth-store[data-store=theatre] .fs-dialogue { padding:0 5%; }
 .fifth-store[data-store=theatre] .ft-line { display:flex; align-items:flex-start; gap:9px; margin:13px 0; }
@@ -119,27 +106,17 @@
 .fifth-store[data-store=theatre] .ft-line p {
     background:#fffefa; padding:12px 15px; border-radius:4px 18px 18px 18px; margin:0;
 }
-.fifth-store[data-store=theatre] .ft-line.fs-player { flex-direction:row-reverse; }
-.fifth-store[data-store=theatre] .ft-line.fs-player p { background:#ffd7cf; border-radius:18px 4px 18px 18px; }
-.fifth-store[data-store=theatre] .ft-line.fs-player svg { background:#ffdd9c; }
-.fifth-store[data-store=theatre] [data-act=theatre-swap],
-.fifth-store[data-store=theatre] [data-act=theatre-play] { background:#b22e4b; color:#fff9e5; border:none; }
+.fifth-store[data-store=theatre] .ft-line.ft-right { flex-direction:row-reverse; }
+.fifth-store[data-store=theatre] .ft-line.ft-right p { background:#ffd7cf; border-radius:18px 4px 18px 18px; }
+.fifth-store[data-store=theatre] .ft-line.ft-right svg { background:#ffdd9c; }
+.fifth-store[data-store=theatre] [data-act=theatre-swap] { background:#b22e4b; color:#fff9e5; border:none; }
 .fifth-store[data-store=theatre] .fs-script {
     padding:1px 13px 7px; background:#ffe2d1; border-radius:22px; margin:14px 0; animation:ft-rise .4s ease;
 }
 .fifth-store[data-store=theatre] .fs-script h3 { margin:14px auto; }
-.fifth-store[data-store=theatre] .fs-script .fs-player p { background:#fff7e5; }
-.fifth-store[data-store=theatre] .fs-script .fs-player svg { animation:ft-mark .38s ease; }
-.fifth-store[data-store=theatre] .fs-script label { font-size:13px; font-weight:600; }
-.fifth-store[data-store=theatre] .fs-script textarea {
-    appearance:none; background:#fffdf4; border:1px dashed #d77975; border-radius:14px; color:#793443;
-    display:block; font-weight:400; font-family:inherit; font-size:16px; line-height:1.7;
-    margin:6px 0 0; padding:10px 13px; width:100%; resize:vertical;
-}
-.fifth-store[data-store=theatre] .fs-script textarea::placeholder { color:#965565; }
+.fifth-store[data-store=theatre] .fs-script .ft-right p { background:#fff7e5; }
+.fifth-store[data-store=theatre] .fs-script .ft-line svg { animation:ft-mark .38s ease; }
 .fifth-store[data-store=theatre] .fs-script em { display:block; font-style:normal; margin:4px 0 10px; }
-.fifth-store[data-store=theatre] .fs-script [role=status] p { white-space:pre-wrap; }
-.fifth-store[data-store=theatre] .fs-script [role=status] svg { animation:ft-mark .38s ease; }
 
 .ft-present { animation:ft-present .62s cubic-bezier(.34,.4,.28,1) both; }
 .ft-spark { animation:ft-spark 2.4s infinite ease-in-out; transform-box:fill-box; transform-origin:center; }

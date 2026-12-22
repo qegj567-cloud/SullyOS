@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Finale, type Phase } from './Finale';
 import { WindowSound } from './sound';
+import { Company } from './CompanyScene';
 
 vi.mock('../window/studio', () => ({ paintPane: vi.fn(), frostBase: vi.fn() }));
 vi.mock('./sky', () => ({ Sky: () => null, Coffee: () => null }));
@@ -43,46 +44,41 @@ it('等待末段时可以画画，不能倒数或重试，失败时仅打开重�
     expect(host.querySelector<HTMLButtonElement>('[data-act=count]')?.disabled).toBe(true);
     expect(host.querySelector('[data-act=retry-midnight]')).toBeNull();
     click('count');
-    click('partner');
-    expect(onDraw).toHaveBeenCalledOnce();
+    pass(6000);
+    expect(onDraw).not.toHaveBeenCalled();
     expect(onRetryMidnight).not.toHaveBeenCalled();
-    const drawing = onDraw.mock.calls[0][0];
-    expect(drawing[0].by).toBe('partner');
-    expect(drawing[0].style.stamp.shape).toBe('星');
-    mount('draw', { ...pending, drawing });
+    mount('draw', { ...pending, drawing: [] });
     expect(host.querySelector('[data-act=count]')).toBeNull();
     click('retry-midnight');
     expect(onRetryMidnight).toHaveBeenCalledOnce();
-    mount('draw', { drawing });
+    mount('draw', { drawing: [] });
     pass(120000);
     expect(advance).not.toHaveBeenCalled();
     click('count');
     expect(advance.mock.calls).toEqual([['count']]);
 });
 
-it('接画和画具操作不生成对白，迟到的闲话从首句开始，只显示有效原文', () => {
+it('等待选图时不自动画图章，闲话保留原文，随角色自己的画更新', () => {
     const onDraw = vi.fn();
     mount('draw', { waitingForMidnight: true, onDraw });
-    pass(2800);
-    const drawing = onDraw.mock.calls[0][0];
-    expect(drawing[0].style.stamp.shape).toBe('星');
+    pass(5000);
+    expect(onDraw).not.toHaveBeenCalled();
     expect(host.querySelector('.fv5-quote')).toBeNull();
-    mount('draw', { drawing, banter: ['  '] });
-    click('auto');
-    click('motifs');
-    act(() => host.querySelector<HTMLButtonElement>('[data-motif=雪人]')!.click());
-    expect(host.querySelector('.fv5-quote')).toBeNull();
-    mount('draw', { onDraw, drawing, sketches: ['鲸鱼','小狗'], banter: ['  ', '雾又来了。', '', '「窗子凉吗？」'] });
+    const props = { onDraw, sketches: ['鲸鱼','小狗'] as ('鲸鱼'|'小狗')[], banter: ['  ', '雾又来了。', '', '「窗子凉吗？」'] };
+    mount('draw', props);
     const quote = () => host.querySelector('.fv5-quote p')?.textContent;
     expect(quote()).toBe('「雾又来了。」');
-    click('partner');
+    pass(1800);
+    const drawing = onDraw.mock.calls[0][0];
+    expect(drawing[0].style.motif).toBe('鲸鱼');
+    mount('draw', { ...props, drawing });
+    pass(4000);
+    const second = onDraw.mock.calls[1][0];
+    expect(second[1].style.motif).toBe('小狗');
+    mount('draw', { ...props, drawing: second });
     expect(quote()).toBe('「窗子凉吗？」');
-    expect(onDraw.mock.calls.at(-1)![0].at(-1).style.motif).toBe('鲸鱼');
-    click('partner');
-    click('undo');
-    click('clear');
-    click('clear-confirm');
-    expect(quote()).toBe('「窗子凉吗？」');
+    pass(60000);
+    expect(onDraw).toHaveBeenCalledTimes(2);
 });
 
 it.each([0,1,2,3,4,5])('黑幕逐页等点击，选择 %i 仅保留玩家原话，轻触后再叩窗', i => {
@@ -134,6 +130,20 @@ it.each([{}, { question:'灯呢？', choices:[] }, { choices:['甲','乙','丙']
     pass(510);
     expect(knock).toHaveBeenCalledTimes(2);
     expect(advance.mock.calls).toEqual([['return']]);
+});
+
+it('复明后只留台词，旧档有抬头表情也不出现立绘或姓名，数到四时淡出', () => {
+    const pair={name:'小雪',avatar:'',sprites:{happy:'joy.png'},faces:{wake:'happy'},demo:false};
+    act(()=>root.render(h(Company.Provider,{value:pair},h(Finale,{
+        phase:'return', name:'小雪',narration,wake:'看窗外。',wish:'圣诞快乐。',muted:true,drawing:[],
+        onPhase:advance,onDraw:vi.fn(),onExit:vi.fn(),onMute:vi.fn(),onFinish:vi.fn(),
+    }))));
+    expect(host.querySelector('.fv5-wake[role=status]')?.textContent).toBe('看窗外。');
+    expect(host.querySelector('.fm-actor,.fm-aside,.fv5-call,img')).toBeNull();
+    expect(host.textContent).not.toContain('小雪');
+    pass(3650);
+    expect(host.querySelector('.fv5-wake')).toBeNull();
+    expect(host.querySelector('.fv5-count')?.textContent).toBe('4');
 });
 
 it('和声跨过多个数字，五时整屏渐暗，复明后留出台词阅读时间再接四', () => {

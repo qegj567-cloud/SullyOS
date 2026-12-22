@@ -7,6 +7,21 @@ export const placeNames: Record<Place, string> = {
 };
 export type StoreText = Record<string, string>;
 
+// 旧票根沿用已有的画。新成稿按标题、场景、正文顺序找第一个图案，
+// 没有命中也用成稿本身选图，同一场在收藏里重看时不会换图。
+export function illustrationIndex(copy: string, patterns: readonly RegExp[], legacy = -1): number {
+    if (legacy >= 0 && legacy < patterns.length) return legacy;
+    let index = -1, first = Infinity;
+    patterns.forEach((rule, i) => {
+        const at = copy.search(rule);
+        if (at >= 0 && at < first) { first = at; index = i; }
+    });
+    if (index >= 0) return index;
+    let hash = 0;
+    for (const c of copy) hash = (Math.imul(hash, 31) + c.codePointAt(0)!) >>> 0;
+    return patterns.length ? hash % patterns.length : 0;
+}
+
 // One object per storefront. The caller owns the outer batch, character voice and authorized material.
 const briefs = {
     shop: {
@@ -52,7 +67,7 @@ const briefs = {
             title:'剧名，14字内', scene:'舞台提示，交代眼下的事和台上的物件',
             mimic:'第一只偶，你演玩家，直接给台词', retort:'第二只偶，你演自己，接下去', encore:'第一只偶的下一句，局面有变化',
             protest:'观众质疑模仿时，演员如何回应', revised:'第一只偶重演，用另一种理解演出差别',
-            swap:'交给玩家模仿你的提词，听得出你的想法', caught:'纸偶换手时你的反应，不猜玩家填的字',
+            swap:'纸偶换手后模仿你说的一句，听得出你的想法', caught:'纸偶刚换手时你的反应，给下一句模仿留个话头',
             curtain:'落幕前留给观众的最后一个动作或声音',
         },
     },
@@ -64,7 +79,6 @@ export const motifs = {
     awards: ['星芒','雪晶','月牙','爱心'],
     theatre: ['红剧场','深海','星空','森林'],
 };
-type Booth = keyof typeof motifs;
 const sides = {
     portrait: {
         baitA:'实验甲的器材，10字内', baitB:'实验乙的器材，10字内',
@@ -89,10 +103,10 @@ export function shopPrompt(place: Place): string {
     const {pitch, fields} = briefs[place];
     return [
         '【' + place + ' · ' + placeNames[place] + '】' + pitch,
-        place === 'shop' ? bazaarPrompt : 'art 仅供本机选插画，故事不受图案限制。附加节目可以任意顺序打开，各自要有独立看头。',
+        place === 'shop' ? bazaarPrompt : '附加节目可以任意顺序打开，各自要有独立看头。',
         '该店的字段都在同一个扁平对象里，值为成稿字符串。优先写齐主体 ' + Object.keys(fields).join('、') + ' 和同行对话。篇幅足够再展开可选节目，给值得读的部分多留些篇幅。',
         JSON.stringify(place === 'shop' ? { ...fields, ...bazaarFields } :
-            { ...fields, ...sides[place], art: '仅选一个原词，' + motifs[place].join('、') }),
+            { ...fields, ...sides[place] }),
     ].join('\n');
 }
 

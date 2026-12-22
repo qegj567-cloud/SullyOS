@@ -3,7 +3,9 @@ import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../t
 import type { ChristmasReturnPayload } from '../../components/events/christmas/ChristmasVigilEvent';
 import { places } from '../../components/events/christmas/fifth/catalog';
 import { sampleShop } from '../../components/events/christmas/fifth/fifthSamples.testdata';
-import { addCompanion, point, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
+import { addCompanion, point, recordMark, restoreSheet, strokeLimit, type Drawing } from '../../components/events/christmas/fifth/marks';
+import { handSketch } from '../../components/events/christmas/fifth/handArt';
+import { squareBounds } from '../../components/events/christmas/window/glassView';
 import { createChristmasEventChatCard } from '../christmasChatCard';
 import { openBackupZip } from '../backupZipReader';
 import { stripSensitiveCardFields } from '../characterCard';
@@ -24,8 +26,9 @@ const empty: Album = { version: 1, past: [] };
 function fixture() {
     const drawing: Drawing = [{ by: 'me', paths: [[point(.01, .75), point(.4, .3), point(.66, .84)]] }];
     drawing.push(addCompanion(drawing, 340, 420, role.name));
+    drawing.push(recordMark(handSketch(restoreSheet(drawing), '垂耳兔', 340, squareBounds)));
     const active: Night = {
-        ...makeNight(lane, true, true), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4, 5, 6], failed: [3],
+        ...makeNight(lane, true, true), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3],
         plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: Array.from({length:12}, (_,i)=>'p3z'+i) },
         visited: [...places], items: Object.fromEntries(places.map(k => [k, sampleShop(k, true).title])),
         shops: Object.fromEntries(places.map(k => [k, sampleShop(k, true)])),
@@ -107,6 +110,7 @@ describe('第五分钟 · 角色存档与回看', () => {
         for (const patch of [
             { lane: another }, { id: '' }, { stage: 'album' }, { stage: 'unknown' }, { online: false, memory: true },
             { attempted: [0, 7] }, { attempted: [1, 1] }, { attempted: [1], failed: [3] }, { failed: [3, 3] },
+            { schedule: 5 }, { attempted:[1,2,3,5] }, { schedule:4, modelOnly:undefined },
             { plan: { ...active.plan, letter: Array.from({length:13}, (_,i)=>'p3z'+i) } },
             { plan: { ...active.plan, letter: ['未脱敏的回忆'] } }, { visited: ['shop', 'shop'] }, { items: {} },
             { sent: 'false' }, { shops: [] }, { items: [] }, { shops: {} },

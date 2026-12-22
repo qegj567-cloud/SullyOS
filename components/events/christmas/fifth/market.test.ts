@@ -26,19 +26,22 @@ afterEach(()=>{
     act(()=>root.unmount());
     vi.useRealTimers();vi.unstubAllGlobals();
 });
-it('两种接话分别选用自定义和常规立绘，坏图回到同套其他立绘',()=>{
+it.each(['tease','side'] as const)('店里选 %s 后只留角色的接话与相应表情，坏图回到同套其他立绘',choice=>{
     const reply=vi.fn();
     act(()=>root.render(h(Company.Provider,{value:pair},h(Banter,{place:'shop',pair,chat,reply}))));
     expect(mood()).toBe('normal');
-    act(()=>host.querySelector<HTMLButtonElement>('[data-act=tease]')!.click());
-    expect(mood()).toBe('窃笑');
-    expect(host.textContent).toContain(chat.comeback);
+    act(()=>host.querySelector<HTMLButtonElement>('[data-act='+choice+']')!.click());
+    expect(mood()).toBe(choice==='tease'?'窃笑':'happy');
+    expect(host.textContent).toBe(pair.name+(choice==='tease'?chat.comeback:chat.playAlong));
+    expect(host.querySelector('button,.fm-reply')).toBeNull();
     act(()=>host.querySelector('img')!.dispatchEvent(new Event('error')));
     expect(mood()).toBe('normal');
-    act(()=>host.querySelector<HTMLButtonElement>('[data-act=side]')!.click());
-    expect(mood()).toBe('happy');
-    expect(host.textContent).toContain(chat.playAlong);
-    expect(reply.mock.calls).toEqual([['tease'],['side']]);
+    expect(reply.mock.calls).toEqual([[choice]]);
+});
+it('回到有接话记录的店时仍只显示角色的回答',()=>{
+    act(()=>root.render(h(Banter,{pair,chat,place:'shop',chosen:'side',reply:vi.fn()})));
+    expect(host.textContent).toBe(pair.name+chat.playAlong);
+    expect(host.querySelector('button,.fm-reply')).toBeNull();
 });
 it.each([false,true])('夜市只显示对应场景的来稿，台词缺失仍能进店和休息（试玩 %s）',demo=>{
     const t=makeNight('lane',true,false);
@@ -65,18 +68,14 @@ it('路灯下没有来稿时保留立绘和返回，不显示空对话或本地�
     act(()=>host.querySelector<HTMLButtonElement>('[data-act=idle-next]')!.click());
     expect(onBack).toHaveBeenCalledOnce();
 });
-it('路灯下两种接话与重听使用本局对应来稿',()=>{
+it.each(['idle-ask','idle-side'])('路灯下选 %s 后不重复玩家话语也不留另一个选项',choice=>{
     act(()=>root.render(h(Pause,{pair,chat,onBack:vi.fn()})));
     const line=()=>host.querySelector('.fm-dialogue-line p')?.textContent;
     expect(line()).toBe(chat.whisper);
-    act(()=>host.querySelector<HTMLButtonElement>('[data-act=idle-ask]')!.click());
-    expect(host.querySelector('.fm-reply')?.textContent).toBe(chat.tease);
-    expect(line()).toBe(chat.comeback);
-    act(()=>host.querySelector<HTMLButtonElement>('[data-act=idle-side]')!.click());
-    expect(host.querySelector('.fm-reply')?.textContent).toBe(chat.side);
-    expect(line()).toBe(chat.playAlong);
-    act(()=>host.querySelector<HTMLButtonElement>('[data-act=rewind-line]')!.click());
-    expect(line()).toBe(chat.whisper);
+    act(()=>host.querySelector<HTMLButtonElement>('[data-act='+choice+']')!.click());
+    expect(line()).toBe(choice==='idle-ask'?chat.comeback:chat.playAlong);
+    expect(host.querySelector('.fm-reply,.fm-quiet button')).toBeNull();
+    expect(host.querySelector('[data-act=idle-next]')).not.toBeNull();
 });
 it('本地立绘令牌丢失、头像不可用时仍能显示对话',async()=>{
     vi.useFakeTimers();

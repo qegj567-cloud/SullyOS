@@ -1,5 +1,5 @@
 /** A still winter valley. Paint once to the glass-sized backing canvas on each resize. */
-export function paintWinterScene(ctx: CanvasRenderingContext2D, W: number, H: number): void {
+export function paintWinterScene(ctx: CanvasRenderingContext2D, W: number, H: number, { spruces = true } = {}): void {
     if (W < 1 || H < 1) return;
     ctx.save();
     const unit = Math.min(W / 390, H / 540);
@@ -202,14 +202,16 @@ export function paintWinterScene(ctx: CanvasRenderingContext2D, W: number, H: nu
             if(i%7===0) stroke(x+dx,ey,x+dx*.45,sy+(ey-sy)*.45,'#bccaeaaf',.95);
         }
     };
-    spruce(w*.85,base+48,.337*h);
-    spruce(w*.117,base+31,.196*h);
-    for (let i=0;i<29;i++) {
-        const t=random(), x=w*.85+Math.sin(t*23)*t*30, y=base+42-.337*h+t*.264*h;
-        light(x,y,8,'#ffd89c63');
-        dot(x,y,range(.45,1.43),'#ffe7af');
+    if (spruces) {
+        spruce(w*.85,base+48,.337*h);
+        spruce(w*.117,base+31,.196*h);
+        for (let i=0;i<29;i++) {
+            const t=random(), x=w*.85+Math.sin(t*23)*t*30, y=base+42-.337*h+t*.264*h;
+            light(x,y,8,'#ffd89c63');
+            dot(x,y,range(.45,1.43),'#ffe7af');
+        }
+        star(.85*w,base+46-.337*h,7,'#ffeec6');
     }
-    star(.85*w,base+46-.337*h,7,'#ffeec6');
 
     // Near loggia, with a wide uninterrupted central view on narrow displays.
     const half=Math.min(w*.464,h*.54), spring=h*.249, archH=h*.238;

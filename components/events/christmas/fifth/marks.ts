@@ -62,34 +62,25 @@ export function point(x: number, y: number): XY {
 
 export const fingerWidth = (side: number) => clamp(12 / side, .003, .18);
 
-// A new sketch uses the same fingertip as freehand writing. Ease off on small
-// details so eyes and loops don't merge. Store the actual sweep, never restyle
-// an existing drawing on load, undo or print.
-export function fingerSketch(event: InkEvent, side: number): InkEvent {
-    const stamp = event.stamp;
-    const width = stamp?.right ? event.width : Math.min(fingerWidth(side), stamp ? .03 : event.width * 1.4);
-    const phase = event.layer * 2.4;
-    function sweep(points: Pt[]): Pt[] {
-        if (stamp) return points; // Both halves must meet exactly, including older stamps.
-        const path: Pt[] = [];
-        // One gentle drift across the whole shape keeps shared endpoints joined.
-        // Sample long straight edges too, keeping the timing of each pen lift.
-        points.forEach((p, i) => {
-            const a = points[i - 1] ?? p;
-            const steps = Math.max(1, Math.ceil(dist(a, p) / .025));
-            for (let j = 1; j <= steps; j++) {
-                const x = a.x + (p.x - a.x) * j / steps;
-                const y = a.y + (p.y - a.y) * j / steps;
-                path.push({
-                    ...point(x + width * .22 * Math.sin(phase + 19 * x + 32 * y),
-                        y + width * .22 * Math.cos(phase + 28 * x - 18 * y)),
-                    t: Math.round(a.t + (p.t - a.t) * j / steps),
-                });
-            }
-        });
-        return path;
-    }
-    return { ...event, mist: true, width, paths: event.paths.map(p => ({ color: inks[0], points: sweep(p.points) })) };
+// Actor drawings can follow the stroke being undone. Leave them in place
+// and detach a legacy half stamp if it pointed at that stroke.
+export function undoMine(drawing: Drawing): Drawing {
+    const last = drawing.map(mark => mark.by).lastIndexOf('me');
+    if (last < 0) return drawing;
+    return drawing.filter((_, i) => i !== last).map((mark, i) =>
+        i >= last && mark.style?.stamp && mark.style.targets.length
+            ? { ...mark, style: { ...mark.style, targets: [] } } : mark);
+}
+
+// Sketchbook v1 records pen lifts, not timestamps. Use the editor's replay
+// cadence, including a short lift for dots such as eyes.
+export function sketchTimeline(paths: XY[][], duration = 2200): Pt[][] {
+    let length = 0;
+    const timed = paths.map(line => line.map((p, i) => {
+        length += i === 0 ? .12 : dist(p, line[i - 1]);
+        return { ...p, t: length };
+    }));
+    return timed.map(line => line.map(p => ({ ...p, t: Math.round(p.t / length * duration) })));
 }
 
 // Prefer empty glass near the player's last line over stamping in a fixed corner.

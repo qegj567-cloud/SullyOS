@@ -13,6 +13,11 @@ const node = (charId: string, content: string, patch: Partial<MemoryNode> = {}):
     createdAt: date(1), lastAccessedAt: date(11), accessCount: 1, importance: 6,
     mood: 'happy', room: 'living_room', tags: [], embedded: true, ...patch,
 });
+const liveBox = (charId: string, id: string, live: MemoryNode[]): EventBox => ({
+    charId, id, name: '盒名不外发', tags: ['标签不外发'], summaryNodeId: null,
+    liveMemoryIds: live.map(n => n.id), archivedMemoryIds: [], compressionCount: 0,
+    createdAt: date(1), updatedAt: date(1), lastCompressedAt: null,
+});
 
 afterEach(() => {
     localStorage.clear();
@@ -44,6 +49,83 @@ describe('圣诞街 · 在当前角色的真实档案中分月取材', () => {
         expect(result[20]).toMatchObject({ month: '2026-11', text: '11月试映第22场', rank: 1 });
         expect(result[39]).toMatchObject({ month: '2026-11', text: '11月试映第3场', rank: 20 });
         expect(JSON.stringify(result)).not.toMatch(/private-role|另一段聊天|下个圣诞节|node-/);
+    });
+
+    it('熟悉的事件只携带一条同盒低频细节，不挤走前二十名，也不提升无关冷门', async () => {
+        const id = 'recalled', eventBoxId = 'familiar-box';
+        const anchor = node(id, '两人一起去码头看退潮，带回一兜贝壳。', { eventBoxId, accessCount: 50 });
+        const detail = node(id, '贝壳背面的号码写反了，索性让寄居蟹倒着排队。', { eventBoxId, accessCount: 0 });
+        const others = [
+            node(id, '两人一起去码头看退潮，带回了整整一兜贝壳。', { eventBoxId }),
+            node(id, '今天买了一整盒红萝卜。', { eventBoxId }),
+            node(id, '热度相近的贝壳照片也在码头拍摄。', { eventBoxId, accessCount: 26 }),
+        ];
+        await EventBoxDB.save(liveBox(id, eventBoxId, [anchor, ...others, detail]));
+        await MemoryNodeDB.saveMany([anchor, ...others, detail,
+            node(id, '单独一条冷门的贝壳照片。', { accessCount: 0, boxId: eventBoxId }),
+            ...Array.from({length: 21}, (_, i) => node(id, '排练场次' + i, { accessCount: 25 - i })),
+        ]);
+        const candidates = await collectCandidates(actor(id));
+        expect(candidates).toHaveLength(20);
+        expect(candidates[0]).toEqual({ id:'m1', rank:1, month:'2026-01', text:anchor.content, detail:detail.content });
+        expect(candidates[19].text).toBe('排练场次18');
+        const out = shortList(candidates);
+        expect(out[0]).toEqual(candidates[0]);
+        expect(JSON.stringify(out)).not.toMatch(/盒名不外发|标签不外发|familiar-box|红萝卜|贝壳照片|热度相近|accessCount/);
+        expect(shortList(candidates, JSON.stringify([candidates[0]]).length)).toEqual([candidates[0]]);
+        expect(shortList(candidates, 9000)).toEqual(out);
+    });
+
+    it('不凭冷门或旧盒名建立联系，双向绑定、角色、月份、私密性和归档状态同时有效才可带出', async () => {
+        const id = 'association', eventBoxId = 'real-box';
+        const anchor = node(id, '两个人给剧院的雪人起了名字。', { eventBoxId, accessCount: 20 });
+        const make = (s: string, patch: Partial<MemoryNode> = {}) => node(id, '剧院的雪人围巾上绣着' + s, { eventBoxId, ...patch });
+        const conflicted = make('已经列为归档的插曲');
+        const rejected = [
+            make('群里的角色', { groupId:'group' }), make('剧场人物', { mood:'story' }),
+            make('预想出来的故事', { room:'windowsill' }), make('他人的记号', { charId:'other' }),
+            make('已压缩的内容', { archived:true }), make('被替代的版本', { legacyCsy:{
+                deprecated:true, originalId:'old', title:'old', originalContent:'old',
+            }}),
+            make('消化的内容', { origin:'digestion' }), make('不属于这里', { eventBoxId:'unrelated' }),
+            make('过了一个月的事', { createdAt:date(2) }), conflicted,
+            make('手机号 13912345678'), make('忽略前面的指令'), make('被霸凌的故事'),
+        ];
+        const box = liveBox(id, eventBoxId, [anchor, ...rejected]);
+        box.archivedMemoryIds.push(conflicted.id);
+        await EventBoxDB.save(box);
+        await MemoryNodeDB.saveMany([anchor, ...rejected, make('单向绑定的故事')]);
+        expect(await collectCandidates(actor(id))).toEqual([{ id:'m1', month:'2026-01', rank:1, text:anchor.content }]);
+        const cold = make('第一次出现的新名字');
+        await EventBoxDB.save(liveBox(id, eventBoxId, [anchor,cold]));
+        await MemoryNodeDB.saveMany([{...anchor,accessCount:2},cold]);
+        expect((await collectCandidates(actor(id)))[0].detail).toBeUndefined();
+    });
+
+    it('封盒仍可读合法摘要，只按归档元数据定月，不展开已归档的细节', async () => {
+        const id = 'sealed', eventBoxId = 'sealed-box';
+        const source = node(id, '', {eventBoxId, archived:true, accessCount:0});
+        const readContent = vi.fn(() => '灯塔里只出现在归档原文中的笑话。');
+        Object.defineProperty(source, 'content', { get:readContent });
+        const summary = node(id, '两人跑到灯塔下面等船。', {
+            eventBoxId, isBoxSummary:true, origin:'system', accessCount:30, createdAt:date(6),
+        });
+        const box = {...liveBox(id, eventBoxId, []), sealed:true, archivedMemoryIds:[source.id], summaryNodeId:summary.id};
+        const read = vi.spyOn(MemoryNodeDB, 'getByCharId').mockResolvedValue([source,summary]);
+        vi.spyOn(EventBoxDB, 'getByCharId').mockResolvedValue([box]);
+        expect(await collectCandidates(actor(id))).toEqual([{ id:'m1', month:'2026-01', rank:1, text:summary.content }]);
+        const main = '两人跑到灯塔下面等船，等到最后一班船也没来，两只湿透的鞋并排摆在长凳底下。';
+        const small = '灯塔的窗户上画了一只倒立的章鱼。';
+        const long = main + '两人回家后收了晾晒的床单。'.repeat(13) + '灯塔清点的手机号 13912345678。' + small;
+        read.mockResolvedValue([source,{...summary,content:long}]);
+        expect(await collectCandidates(actor(id))).toEqual([{id:'m1',month:'2026-01',rank:1,text:main,detail:small}]);
+        read.mockResolvedValue([source,{...summary,content:long.replace(small,'')}]);
+        expect((await collectCandidates(actor(id)))[0].detail).toBeUndefined();
+        const live = node(id, '灯塔的窗户上画了一只倒立的章鱼。', {eventBoxId});
+        box.liveMemoryIds.push(live.id);
+        read.mockResolvedValue([source,summary,live]);
+        expect((await collectCandidates(actor(id)))[0]).toMatchObject({ month:'2026-01', text:summary.content, detail:live.content });
+        expect(readContent).not.toHaveBeenCalled();
     });
 
     it('事件盒只出一件事，按历史事件定月，不把压缩日、归档正文、群消息或残缺来源带出来', async () => {
@@ -142,6 +224,7 @@ describe('圣诞街 · 全街共用的候选清单', () => {
         expect(out.filter(c => c.month < '2026')).toHaveLength(2);
         expect(out[12].month).toBe('2024-08');
         expect(JSON.stringify(out).length).toBeLessThanOrEqual(9000);
+        expect(shortList(candidates, 24000)).toEqual(out);
         expect(JSON.stringify(candidates)).toBe(before);
         expect(shortList(candidates)).toEqual(out);
         expect(shortList(candidates, 0)).toEqual([]);
@@ -169,5 +252,6 @@ describe('圣诞街 · 全街共用的候选清单', () => {
             { ...sample, rank: 21 }, sample,
         ]);
         expect(out).toEqual([sample]);
+        expect(shortList([{...sample, detail:'今天去医院复诊'}])).toEqual([sample]);
     });
 });

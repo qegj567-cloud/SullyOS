@@ -3,10 +3,11 @@ import type {APIConfig,CharacterProfile} from '../../types';
 import {setApiRequestCaptureArmed} from '../apiCallLog';
 import {makeWindowCard,tryParseChristmasEventChatCard} from '../christmasChatCard';
 import {NightWriter} from './fifthWriter';
-import {makeNight,type Night} from './fifthBook';
-import {allocate,readMidnight,readLetter} from './fifthScript';
+import * as memorySource from './fifthMemory';
+import {makeNight,readAlbum,saveAlbum,type Night} from './fifthBook';
+import {allocate,exchangeOf,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
-import {sampleShop} from '../../components/events/christmas/fifth/fifthSamples.testdata';
+import {sampleChats,sampleShop} from '../../components/events/christmas/fifth/fifthSamples.testdata';
 
 const memories=['册封电饭锅','拍照时忍笑','雨伞的方向','铅笔和奖杯','演最后一句','倒车请注意'];
 const actor:CharacterProfile={
@@ -20,8 +21,10 @@ const actor:CharacterProfile={
 const globalApi={apiKey:'test-credential',baseUrl:'https://example.invalid/v1',model:'fake-api'} as APIConfig;
 const request=vi.fn<typeof fetch>();
 const payload=(n:number)=>JSON.parse(String(request.mock.calls[n][1]?.body));
+const dataAt=(n:number)=>JSON.parse(payload(n).messages.at(-1).content);
 const planned={shop:['m1'],portrait:['m2'],cinema:['m3'],awards:['m4'],theatre:['m5'],letter:['m6']};
 const results={
+    plan:planned,
     ...Object.fromEntries(places.map(k=>[k,sampleShop(k,true)])),
     opening:'这张票折坏了。',greeting:'闻到栗子的香味了吗？',giftReply:'这可怎么办，我有点舍不得拆了。',banter:['雾又来了。'],
     shop:{...sampleShop('shop',true),whisper:'谁在笑？',tease:'是你。',comeback:'好吧。',side:'是他。',playAlong:'逮到了。',outside:'我听见了。'},
@@ -37,11 +40,16 @@ function game(memory=true,confirm=async(_id:string,_slot:number)=>true,char=acto
         {current:()=>t,update,report,failed});
     return {writer,update,get:()=>t,report,failed};
 }
+function oldTicket(memory=true){
+    const g=game(memory);
+    g.update({schedule:undefined});
+    return g;
+}
 beforeEach(()=>{
     vi.stubGlobal('fetch',request);
     request.mockReset().mockImplementation(async()=>response(results));
 });
-afterEach(()=>{vi.unstubAllGlobals();setApiRequestCaptureArmed(false);});
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();setApiRequestCaptureArmed(false);});
 const idle=async(g:ReturnType<typeof game>)=>vi.waitFor(()=>expect(g.report).toHaveBeenLastCalledWith(''));
 describe('第五分钟 · 全街分配与请求边界',()=>{
     it('带回的路线能列出五家店，保留旧约会的三项上限',()=>{
@@ -49,9 +57,120 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(route('第五分钟')?.dateChoices).toEqual(places);
         expect(route('旧版')?.dateChoices).toEqual(places.slice(0,3));
     });
-    it('开场与百货优先，后四店分两批，与信件并行，每份只拿自己的记忆，私信与窗边各自隔离',async()=>{
-        request.mockImplementationOnce(async()=>response(planned));
+    it('只开传统记忆也能用四次写完全程，三家店和信各收自己的材料，交换时才发送礼物',async()=>{
         const g=game();
+        g.writer.enter();g.writer.enter();await idle(g);
+        expect(g.get().attempted).toEqual([1,2,3]);
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(g.get().failed).toEqual([]);
+        expect(Object.keys(g.get().shops)).toEqual(places);
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        expect(g.get().midnight).toBeUndefined();
+        expect(dataAt(0).candidates.map((v:{text:string})=>v.text)).toEqual(memories.map(s=>'两个人一起提过'+s+'。'));
+        const opening=JSON.stringify(payload(0).messages);
+        expect(opening).toContain('plan、opening、greeting、shop、portrait、lamp');
+        expect(opening).not.toContain('cinema 对象要求');
+        expect(opening).toContain('冷幽默');
+        expect(opening).toContain('一律自称本喵');
+        expect(Object.keys(dataAt(1).material)).toEqual(['cinema','awards','theatre']);
+        expect(dataAt(2).material).toEqual([{month:'2026-06',text:'两个人一起提过倒车请注意。'}]);
+        for(const [i,m] of memories.entries()){
+            expect(JSON.stringify(dataAt(1)).includes(m)).toBe(i>=2&&i<5);
+            expect(JSON.stringify(dataAt(2)).includes(m)).toBe(i===5);
+        }
+        expect(JSON.stringify(g.get().plan)).not.toContain(memories[0]);
+        expect(JSON.stringify(request.mock.calls)).not.toMatch(/小眼睛关闭的日记|别的场景注入的旧回忆|私聊专属其他场景|私密身份补充|test-identity/);
+        g.report.mockClear();
+        g.update({stage:'unwrap',exchanged:true,visited:['shop'],items:{shop:'电饭锅小票'},gift:'礼物专用关键词'});
+        g.writer.enter();g.writer.enter();await idle(g);
+        expect(request).toHaveBeenCalledTimes(4);
+        expect(g.get().attempted).toEqual([1,2,3,4]);
+        expect(g.get().midnight?.wish).toBe(results.wish);
+        expect(dataAt(3).gift).toBe('礼物专用关键词');
+        expect(dataAt(3).onStreet[0].kept).toBe('电饭锅小票');
+        expect(JSON.stringify(dataAt(3))).not.toMatch(/candidates|material|七月那场雨|倒车请注意/);
+        expect(request.mock.calls.map(([,opts])=>(opts as any).__sullyMeta.purpose)).toEqual([
+            '第五分钟·开场与百货、研究所','第五分钟·电影院、颁奖台与木偶戏','第五分钟·私人回信','第五分钟·礼物与窗边闲话',
+        ]);
+    });
+    it('选材与百货写完后截断，后台照常写信，重试只发研究所的选材',async()=>{
+        const content=JSON.stringify({plan:planned,opening:results.opening,shop:results.shop}).slice(0,-1)+',"portrait":{"title":"半截';
+        request.mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[
+            {finish_reason:'length',message:{content}},
+        ]}),{headers:{'content-type':'application/json'}}));
+        const g=game();
+        g.writer.enter();await idle(g);
+        expect(g.get().failed).toEqual([1]);
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        expect(g.get().shops.portrait).toBeUndefined();
+        const first=g.get().shops.shop;
+        expect(first).toEqual(sampleShop('shop',true));
+        const resumed=game();
+        resumed.update(g.get());resumed.writer.enter();await idle(resumed);
+        expect(request).toHaveBeenCalledTimes(3);
+        resumed.report.mockClear();
+        expect(resumed.writer.retry(1)).toBe(true);await idle(resumed);
+        expect(dataAt(3)).toEqual({material:{portrait:[{month:'2026-02',text:'两个人一起提过拍照时忍笑。'}]}});
+        expect(resumed.get().shops.shop).toBe(first);
+        expect(resumed.get().shops.portrait).toEqual(sampleShop('portrait',true));
+        expect(resumed.get().failed).toEqual([]);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('只丢了选材时保留开场和两家店，手动重试只需选材',async()=>{
+        request.mockImplementationOnce(async()=>response({...results,plan:{shop:['m1']}}))
+            .mockImplementationOnce(async()=>response(planned));
+        const g=game();
+        g.writer.enter();await idle(g);
+        const first=g.get().shops.shop;
+        expect(first).toBeDefined();
+        expect(g.get().attempted).toEqual([1]);
+        expect(g.get().failed).toEqual([1]);
+        g.report.mockClear();
+        expect(g.writer.retry(1)).toBe(true);await idle(g);
+        expect(JSON.stringify(payload(1).messages)).not.toContain('shop 对象要求');
+        expect(g.get().shops.shop).toBe(first);
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        expect(g.get().failed).toEqual([]);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('授权但没有可读材料时不要求选材，不阻断写信或续玩',async()=>{
+        const empty={...actor,refinedMemories:{}};
+        const g=game(true,async()=>true,empty);
+        g.writer.enter();await idle(g);
+        expect(dataAt(0)).toEqual({material:{shop:[],portrait:[]}});
+        expect(dataAt(2)).toEqual({material:[]});
+        expect(g.get().failed).toEqual([]);
+        const h=game(true,async()=>true,empty);
+        h.update({...g.get(),stage:'unwrap'});h.writer.enter();await idle(h);
+        expect(h.get().stopped).toBe(false);
+        expect(h.get().midnight?.wake).toBe(results.wake);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('同盒细节只交给选中主事件的栏目，恢复时不能换入新内容',async()=>{
+        const main={id:'m1',month:'2026-01',rank:1,text:'在码头看潮。'};
+        const detail='把贝壳编了号。';
+        const read=vi.spyOn(memorySource,'collectCandidates').mockResolvedValue([{...main,detail}]);
+        const plan={shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:['m1']};
+        request.mockImplementationOnce(async()=>response({...results,plan}));
+        const g=game();g.writer.enter();await idle(g);
+        expect(dataAt(0).candidates[0].detail).toBe(detail);
+        expect(JSON.stringify(dataAt(1))).not.toContain(detail);
+        expect(dataAt(2).material).toEqual([{month:main.month,text:main.text,detail}]);
+        expect(JSON.stringify(g.get())).not.toContain(detail);
+        read.mockResolvedValue([{...main,detail:'在码头放风筝。'}]);
+        const h=game();h.update({...g.get(),attempted:[1,2],parcel:undefined});h.writer.enter();await idle(h);
+        expect(dataAt(3)).toEqual({material:[]});
+        read.mockResolvedValue([main]);
+        request.mockImplementationOnce(async()=>response(plan));
+        const old=oldTicket();old.writer.enter();await idle(old);
+        read.mockResolvedValue([{...main,detail}]);
+        const restored=game();restored.update({...old.get(),attempted:[1,2,3,4],parcel:undefined});
+        restored.writer.enter();await idle(restored);
+        expect(dataAt(9)).toEqual({material:[{month:main.month,text:main.text}]});
+    });
+    it('旧票仍先选材，按原来的六个编号恢复，私信与窗边各自隔离',async()=>{
+        request.mockImplementationOnce(async()=>response(planned));
+        const g=oldTicket();
         g.writer.enter();g.writer.enter();
         await idle(g);
         expect(g.get().attempted).toEqual([1,2,3,5,4]);
@@ -90,10 +209,10 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         g.writer.enter();await Promise.resolve();
         expect(request).toHaveBeenCalledTimes(6);
     });
-    it('书信先留素材，跨店去重，实际发送和恢复进度都遵守角色选定的顺序',async()=>{
+    it('旧票书信先留素材，跨店去重，实际发送和恢复进度都遵守角色选定的顺序',async()=>{
         const plan={...planned,letter:['m6','m1'],shop:['m1','m4','m3'],cinema:[],awards:[]};
         request.mockImplementationOnce(async()=>response(plan));
-        const g=game();
+        const g=oldTicket();
         g.writer.enter();await idle(g);
         const material=(n:number)=>JSON.parse(payload(n).messages.at(-1).content).material;
         expect(material(1).shop.map((v:{month:string})=>v.month)).toEqual(['2026-04','2026-03']);
@@ -109,12 +228,37 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         const g=game(false);
         g.writer.enter();await idle(g);
         const sent=(n:number)=>JSON.stringify(payload(n).messages);
-        for(const n of [0,1,3]){
+        for(const n of [0,1]){
             expect(sent(n)).toContain('发明新梗');
+            expect(sent(n)).toContain('听到 tease 才说 comeback');
+            expect(sent(n)).toContain('听到 side 才说 playAlong');
+            expect(sent(n)).not.toMatch(/只用指定代号选插画|你每句 65 字以内/);
             expect(sent(n)).not.toContain('这封信是你自己想写的');
         }
         expect(sent(2)).toContain('这封信是你自己想写的');
         expect(sent(2)).not.toContain('发明新梗');
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(JSON.stringify(request.mock.calls)).not.toMatch(/倒车请注意|candidates/);
+    });
+    it('同行对话随各批次写入，长接话与旧短句都可回读，不会把试玩稿发给模型',async()=>{
+        const {lamp,cafe,...chats}=sampleChats;
+        const long={...chats.shop,comeback:'甲'.repeat(165),playAlong:'乙'.repeat(165)};
+        const shops=Object.fromEntries(places.map(p=>[p,{...sampleShop(p,true),...chats[p]}]));
+        request.mockImplementation(async()=>response({...results,...shops,lamp,cafe,
+            shop:{...shops.shop,...long,comeback:'[happy]'+long.comeback}}));
+        const g=game(false,async()=>true,{...actor,sprites:{happy:'happy.png'}});
+        g.writer.enter();await idle(g);
+        expect(request).toHaveBeenCalledTimes(3);
+        expect(JSON.stringify(request.mock.calls)).not.toContain(lamp.whisper);
+        expect(g.get().faces?.['shop.comeback']).toBe('happy');
+        const lane=g.get().lane;
+        const active=readAlbum(saveAlbum(undefined,lane,{version:1,active:g.get(),past:[]}),lane).active;
+        expect(active?.chats).toEqual({...chats,shop:long});
+        expect(active?.lamp).toEqual(lamp);
+        expect(active?.cafe).toEqual(cafe);
+        expect(exchangeOf(results.shop)?.comeback).toBe('好吧。');
+        expect(exchangeOf({...long,comeback:'甲'.repeat(201)})).toBeUndefined();
+        expect(exchangeOf({...long,playAlong:''})).toBeUndefined();
     });
     it('见面套装只发送情绪名，合并并发返回的台词表情，过滤空句后序号仍然对齐',async()=>{
         const char={...actor,sprites:{normal:'base-sprite-url',angry:'base-angry'},activeSkinSetId:'coat',
@@ -130,7 +274,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(g.get().chats?.shop?.comeback).toBe('好吧。');
         expect(g.get().banter).toEqual(['起雾啦！']);
         expect(g.get().midnight?.wake).toBe('快看！');
-        for(let i=0;i<5;i++){
+        for(let i=0;i<4;i++){
             const prompt=JSON.stringify(payload(i).messages);
             expect(prompt).toContain('窃笑');
             expect(prompt).not.toMatch(/blobref:|base-sprite-url|base-angry/);
@@ -138,7 +282,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
     });
     it('未勾选不调选材，直接回咖啡馆跳过所有店',async()=>{
         const g=game(false);g.update({stage:'unwrap'});g.writer.enter();await idle(g);
-        expect(g.get().attempted).toEqual([6,5]);
+        expect(g.get().attempted).toEqual([4,3]);
         expect(JSON.stringify(request.mock.calls)).not.toContain('倒车请注意');
     });
     it('确认写库失败或调试捕获开启时不请求，停止后迟到的确认也不能发起请求',async()=>{
@@ -157,14 +301,14 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
     it('整批断线或单店损坏不填本地稿，不重试扣费；继续时跳过已尝试的批次',async()=>{
         request.mockRejectedValueOnce(Error('offline')).mockImplementationOnce(async()=>response({...results,cinema:{}}));
         const g=game(false);g.writer.enter();await idle(g);
-        expect(g.get().failed).toEqual([2,3]);
-        expect(request).toHaveBeenCalledTimes(4);
+        expect(g.get().failed).toEqual([1,2]);
+        expect(request).toHaveBeenCalledTimes(3);
         expect(g.get().shops.shop).toBeUndefined();
         expect(g.get().shops.cinema).toBeUndefined();
         expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
         const resumed=game(false);
         resumed.update(g.get());resumed.writer.enter();await idle(resumed);
-        expect(request).toHaveBeenCalledTimes(4);
+        expect(request).toHaveBeenCalledTimes(3);
     });
     it('第二家被输出上限截断时保留第一家，遇到被拦截输出则丢弃整批',async()=>{
         const stage=(finish_reason:string,content:string)=>new Response(JSON.stringify({choices:[{message:{content},finish_reason}]}),{headers:{'content-type':'application/json'}});
@@ -172,7 +316,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
             .mockImplementationOnce(async()=>stage('length','{"portrait":'+JSON.stringify(sampleShop('portrait',true))+',"cinema":{"title":"半截'))
             .mockImplementationOnce(async()=>response(results))
             .mockImplementationOnce(async()=>stage('content_filter',JSON.stringify(results)));
-        const g=game(false);g.writer.enter();await idle(g);
+        const g=oldTicket(false);g.writer.enter();await idle(g);
         expect(g.get().shops.portrait).toEqual(sampleShop('portrait',true));
         for(const p of ['cinema','awards','theatre'] as const)expect(g.get().shops[p]).toBeUndefined();
         expect(g.get().failed).toEqual([3,4]);
@@ -185,30 +329,30 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
             {finish_reason:'length',message:{content}},
         ]}),{headers:{'content-type':'application/json'}}));
         const g=game(false);
-        g.update({stage:'unwrap',attempted:[6]});
+        g.update({stage:'unwrap',attempted:[4]});
         g.writer.enter();await idle(g);
         expect(g.get().parcel?.letter).toBe(complete?'写到这里，还是想说。':undefined);
-        expect(g.get().failed).toEqual(complete?[]:[5]);
+        expect(g.get().failed).toEqual(complete?[]:[3]);
         expect(request).toHaveBeenCalledTimes(1);
     });
-    it('研究所还没写好时信可以先到，选店与进出咖啡馆不会重发或覆盖已有店',async()=>{
+    it('电影院还没写好时信可以先到，选店与进出咖啡馆不会重发或覆盖已有店',async()=>{
         let unblock!:(res:Response)=>void;
         const stalled=new Promise<Response>(r=>{unblock=r});
         request.mockImplementationOnce(async()=>response(results)).mockImplementationOnce(()=>stalled);
         const g=game(false);
         g.writer.enter();
         await vi.waitFor(()=>expect(g.get().parcel?.letter).toBe(results.letter));
-        expect(g.get().attempted).toEqual([2,3,5]);
-        expect(g.get().shops.portrait).toBeUndefined();
-        const local={...sampleShop('portrait',true),title:'已经读过的标题'};
-        g.update({shops:{...g.get().shops,portrait:local},stage:'cafe'});
+        expect(g.get().attempted).toEqual([1,2,3]);
+        expect(g.get().shops.cinema).toBeUndefined();
+        const local={...sampleShop('cinema',true),title:'已经读过的标题'};
+        g.update({shops:{...g.get().shops,cinema:local},stage:'cafe'});
         g.writer.enter();g.update({stage:'street'});g.writer.enter();
-        expect(g.get().attempted).toEqual([2,3,5]);
+        expect(g.get().attempted).toEqual([1,2,3]);
         unblock(response(results));
         await idle(g);
-        expect(g.get().attempted).toEqual([2,3,5,4]);
-        expect(g.get().shops.portrait).toEqual(local);
-        expect(g.get().shops.cinema).toEqual(sampleShop('cinema',true));
+        expect(g.get().attempted).toEqual([1,2,3]);
+        expect(g.get().shops.cinema).toEqual(local);
+        expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
     });
     it('停止时两条后台请求一起终止，晚回来的正文不能写入',async()=>{
         const wait=new Promise<Response>(()=>{});
@@ -218,7 +362,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         g.writer.stop();
         expect(request.mock.calls.slice(1).every(([,o])=>o?.signal?.aborted)).toBe(true);
         expect(g.get().parcel).toBeUndefined();
-        expect(Object.keys(g.get().shops)).toEqual(['shop']);
+        expect(Object.keys(g.get().shops)).toEqual(['shop','portrait']);
     });
     it('跳过明确弃用的素材，忽略伪造编号，跨店与信不重复',()=>{
         const candidates=memories.map((text,i)=>({id:'m'+(i+1),month:'2026-0'+(i+1),rank:1,text}));
@@ -243,7 +387,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(readMidnight({...results,choices:['a','a','b']},true)).toBeUndefined();
     });
     it('选材失败暂停后续。刷新不重扣，确认重试后再开街',async()=>{
-        request.mockImplementationOnce(async()=>response({})).mockImplementationOnce(async()=>response(planned));
+        request.mockImplementationOnce(async()=>response({})).mockImplementationOnce(async()=>response(results));
         const g=game();
         g.writer.enter();await idle(g);
         expect(g.get().attempted).toEqual([1]);
@@ -253,38 +397,38 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         h.report.mockClear();expect(h.writer.retry(1)).toBe(true);
         expect(h.writer.retry(1)).toBe(false);
         await idle(h);
-        expect(h.get().attempted).toEqual([1,2,3,5,4]);
+        expect(h.get().attempted).toEqual([1,2,3]);
         expect(h.get().failed).toEqual([]);
         expect(h.get().retryCount).toBe(1);
-        expect(request).toHaveBeenCalledTimes(6);
+        expect(request).toHaveBeenCalledTimes(4);
     });
     it('重试只发缺失的店，不改变相邻店或已读台词',async()=>{
         request.mockImplementationOnce(async()=>response(results)).mockImplementationOnce(async()=>response({...results,cinema:null}));
         const g=game(false);g.writer.enter();await idle(g);
-        const first=g.get().shops.portrait;
-        expect(g.writer.missing(3)).toBe(true);
+        const first=g.get().shops.awards;
+        expect(g.writer.missing(2)).toBe(true);
+        expect(g.writer.retry(1)).toBe(false);
+        g.report.mockClear();expect(g.writer.retry(2)).toBe(true);
         expect(g.writer.retry(2)).toBe(false);
-        g.report.mockClear();expect(g.writer.retry(3)).toBe(true);
-        expect(g.writer.retry(3)).toBe(false);
         await idle(g);
-        expect(g.get().shops.portrait).toBe(first);
+        expect(g.get().shops.awards).toBe(first);
         expect(g.get().shops.cinema).toEqual(sampleShop('cinema',true));
         expect(g.get().failed).toEqual([]);
-        expect(request).toHaveBeenCalledTimes(5);
-        expect(JSON.parse(payload(4).messages.at(-1).content).material).toEqual({cinema:[]});
+        expect(request).toHaveBeenCalledTimes(4);
+        expect(JSON.parse(payload(3).messages.at(-1).content).material).toEqual({cinema:[]});
     });
     it('信和窗边失败后没有任何替身，重试只生成选中的部分，重试确认未落库不发请求',async()=>{
         const confirm=vi.fn(async(_id:string,_slot:number)=>true);
         request.mockRejectedValueOnce(Error('断线')).mockImplementationOnce(async()=>response({present:'无信'}));
         const g=game(false,confirm);g.update({stage:'unwrap'});g.writer.enter();await idle(g);
         expect(g.get().parcel).toBeUndefined();expect(g.get().midnight).toBeUndefined();
-        expect(g.writer.missing(5)).toBe(true);expect(g.writer.missing(6)).toBe(true);
-        g.report.mockClear();g.writer.retry(5);await idle(g);
+        expect(g.writer.missing(3)).toBe(true);expect(g.writer.missing(4)).toBe(true);
+        g.report.mockClear();g.writer.retry(3);await idle(g);
         expect(g.get().parcel?.letter).toBe(results.letter);
         expect(g.get().midnight).toBeUndefined();
-        expect(confirm).toHaveBeenLastCalledWith(g.get().id,5,1);
-        confirm.mockResolvedValueOnce(false);g.report.mockClear();g.writer.retry(6);await idle(g);
-        expect(confirm).toHaveBeenLastCalledWith(g.get().id,6,2);
+        expect(confirm).toHaveBeenLastCalledWith(g.get().id,3,1);
+        confirm.mockResolvedValueOnce(false);g.report.mockClear();g.writer.retry(4);await idle(g);
+        expect(confirm).toHaveBeenLastCalledWith(g.get().id,4,2);
         expect(g.get().stopped).toBe(true);
         expect(request).toHaveBeenCalledTimes(3);
     });

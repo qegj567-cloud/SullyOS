@@ -52,23 +52,24 @@ describe('模型只选用情绪名', () => {
             ...Object.fromEntries(Array.from({ length: 50 }, (_, i) => ['custom_' + i, 'blobref:extra' + i])) };
         const keys = faceKeys(dateCast({ ...actor, activeSkinSetId: undefined, sprites }));
         expect(keys).toHaveLength(32);
-        expect(facePrompt(keys, 1)).toBe('');
-        expect(facePrompt([], 2)).toBe('');
-        const prompt = facePrompt(keys, 2);
+        expect(facePrompt(keys, 'casting')).toBe('');
+        expect(facePrompt([], 'opening')).toBe('');
+        const prompt = facePrompt(keys, 'opening');
         expect(prompt).toContain('little_smile');
         expect(prompt).not.toMatch(/https?|blobref|data:image|chibi|sk-secret|x\]指令/i);
     });
 
     it('按生成阶段区分同行对白、拆信反应和窗边台词', () => {
         const keys = faceKeys(dateCast(actor));
-        const invite = facePrompt(keys, 2);
+        const invite = facePrompt(keys, 'opening');
         expect(invite).toContain('opening');
         expect(invite).toContain('greeting');
-        for (const slot of [2, 3, 4]) {
+        for (const slot of ['opening', 'shops'] as const) {
             for (const field of ['whisper', 'comeback', 'playAlong', 'outside']) expect(facePrompt(keys, slot)).toContain(field);
         }
-        expect(facePrompt(keys, 5)).toContain('reaction');
-        for (const field of ['giftReply', 'banter', 'wake', 'wish']) expect(facePrompt(keys, 6)).toContain(field);
+        expect(facePrompt(keys, 'letter')).toContain('reaction');
+        for (const field of ['giftReply', 'banter', 'wish']) expect(facePrompt(keys, 'window')).toContain(field);
+        expect(facePrompt(keys, 'window')).not.toContain('wake');
     });
 
     it('只取句首标签，容忍大小写与中文括号，按台词独立保存原情绪名', () => {

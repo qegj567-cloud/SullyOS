@@ -9,7 +9,7 @@ export type Stage = typeof stages[number];
 export type Night = {
     id: string; lane: string; stage: Stage;
     online:boolean; memory:boolean; stopped:boolean; attempted:number[]; failed:number[];
-    modelOnly?:true; retryCount?:number;
+    modelOnly?:true; schedule?:4; retryCount?:number;
     lamp?:Exchange; cafe?:Exchange;
     plan?: Picks;
     opening?:string; greeting?:string; exchanged?:boolean; giftReply?:string; banter?:string[];
@@ -36,14 +36,16 @@ export function fifthLaneOf(char: CharacterProfile, user: UserProfile): string {
     return 'f' + (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
 }
 
+// Draw the seal once per ticket. Reading an existing night always keeps its seal.
+const seals = ['星星','雪花','爱心','月亮'];
 export const makeNight = (lane:string,online:boolean,memory:boolean):Night => ({
     id:globalThis.crypto?.randomUUID?.() || 'f'+Date.now()+Math.random().toString(36).slice(2),
-    lane,stage:'ticket',online,modelOnly:online || undefined,memory:online && memory,stopped:false,attempted:[],failed:[],
-    visited:[],items:{},shops:{},gift:'',ornament:'星星',drawing:[],
+    lane,stage:'ticket',online,modelOnly:online || undefined,schedule:online?4:undefined,memory:online && memory,stopped:false,attempted:[],failed:[],
+    visited:[],items:{},shops:{},gift:'',ornament:seals[Math.floor(Math.random()*seals.length)],drawing:[],
 });
 const text = (s:unknown,len:number) => typeof s==='string' && s.length<=len;
-const slots = (a:unknown) => Array.isArray(a) && a.length<=6 && new Set(a).size===a.length &&
-    a.every(n=>Number.isInteger(n) && n>=1 && n<=6);
+const slots = (a:unknown,limit:number) => Array.isArray(a) && a.length<=limit && new Set(a).size===a.length &&
+    a.every(n=>Number.isInteger(n) && n>=1 && n<=limit);
 function validNight(t:Night,lane:string):boolean {
     if (!t || t.lane !== lane || !t.id || !text(t.id,80)) return false;
     const stage = stages.indexOf(t.stage);
@@ -53,6 +55,7 @@ function validNight(t:Night,lane:string):boolean {
         && (stage < stages.indexOf('count') && t.midnight == null || !!readMidnight(t.midnight))
         && [t.online,t.memory,t.stopped].every(x=>typeof x==='boolean') && (!t.memory||t.online)
         && (t.modelOnly===undefined || t.modelOnly===true && t.online)
+        && (t.schedule===undefined || t.schedule===4 && t.modelOnly===true)
         && (t.retryCount===undefined || Number.isSafeInteger(t.retryCount)&&t.retryCount>=0)
         && [t.lamp,t.cafe].every(x=>x===undefined||!!exchangeOf(x))
         && (!t.parcel || text(t.parcel.present,72)&&text(t.parcel.reaction,600))
@@ -64,7 +67,7 @@ function validNight(t:Night,lane:string):boolean {
             && Object.entries(t.chats).every(([k,v])=>places.includes(k as Place)&&exchangeOf(v)))
         && (t.jokes===undefined || !!t.jokes && typeof t.jokes==='object' && !Array.isArray(t.jokes)
             && Object.entries(t.jokes).every(([k,v])=>places.includes(k as Place)&&replies.includes(v)))
-        && slots(t.attempted) && slots(t.failed) && t.failed.every(n=>t.attempted.includes(n))
+        && slots(t.attempted,t.schedule??6) && slots(t.failed,t.schedule??6) && t.failed.every(n=>t.attempted.includes(n))
         && (t.plan == null || sections.every(k=> Array.isArray(t.plan![k]) && t.plan![k].length<=(k==='letter'?letterPickLimit:6) &&
             t.plan![k].every(x=>text(x,30) && /^[0-9a-z]+$/.test(x))))
         && Array.isArray(t.visited) && t.visited.length<=5 && new Set(t.visited).size===t.visited.length

@@ -36,7 +36,6 @@ export function Pause({pair,chat,onBack}:{pair:Pair;chat?:Exchange;onBack:()=>vo
         <div className="fm-light">✦　路灯下　✦</div>
         <div className="fm-at-lamp">
             <Portrait line={current==='side'?'lamp.playAlong':current?'lamp.comeback':'lamp.whisper'} mood={!chat||!current?'normal':current==='side'?'happy':'shy'}/>
-            {chat&&current&&<div className="fm-reply" key={current}>{chat[current]}</div>}
         </div>
         {chat&&<div className="fm-quiet">
             <DialogueLines pair={pair} chat={chat} current={current} pick={choose} lamp/>

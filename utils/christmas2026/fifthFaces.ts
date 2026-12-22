@@ -26,10 +26,10 @@ export function chooseFace(cast:Cast,wanted:string,unavailable:string[]=[]){
     return key?{key,src:cast.sprites[key]}:undefined;
 }
 export function faceKeys(cast:Cast){return Object.keys(cast.sprites).filter(safeKey).slice(0,32);}
-export function facePrompt(keys:string[],slot:number){
-    if(!keys.length||slot<2)return '';
-    const targets=slot===2?'opening、greeting 和 shop、lamp 的 whisper、comeback、playAlong、outside':
-        slot<5?'每店的 whisper、comeback、playAlong、outside':slot===5?'reaction 和 cafe 的 whisper、comeback、playAlong':'giftReply、banter 的每句、wake 和 wish';
+export function facePrompt(keys:string[],part:'casting'|'opening'|'shops'|'letter'|'window'){
+    if(!keys.length||part==='casting')return '';
+    const targets=part==='opening'?'opening、greeting 和每店、lamp 的 whisper、comeback、playAlong、outside':
+        part==='shops'?'每店的 whisper、comeback、playAlong、outside':part==='letter'?'reaction 和 cafe 的 whisper、comeback、playAlong':'giftReply、banter 的每句和 wish';
     return '\n本次可用的见面立绘情绪名只有 '+JSON.stringify(keys)+'。为角色说的 '+targets+' 各选一个能演出此刻神情的名称，在对应字符串开头放英文方括号标签，例如“['+keys[0]+']台词”。随语气变化，允许嘴硬和表情不一致。其他字段，特别是玩家选项、信件正文和旁白不加标签。';
 }
 export function voiceTrack(keys:string[],faces:Faces){

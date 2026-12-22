@@ -1,6 +1,6 @@
 import { room, squareBounds, type Bounds } from './glassView';
 import { asset, clamp, dist, half, illustrate, inks, knownMotif, norm,
-    type Color, type Half, type Pt, type Trace, type XY } from './stencils';
+    type Color, type Half, type Motif, type Pt, type Trace, type XY } from './stencils';
 
 export type Hand = 'me'|'partner';
 export type ReplayChoice = Hand|'all';
@@ -237,7 +237,8 @@ export function writeText(s:Sheet, value:string, p:XY,at=endOf(s),bounds=squareB
 
 // Look for a clear square near the last real endpoint. Only a deliberately
 // selected half stamp can be paired. Free strokes carry no semantic label.
-export function vacant(s:Sheet, prefer:XY={x:.5,y:.46}, desired=.34,bounds:Bounds=squareBounds) {
+export function vacant(s:Sheet, prefer:XY={x:.5,y:.46}, desired=.34,bounds:Bounds=squareBounds,
+    penalty?:(slot:XY & {size:number})=>number) {
     const grid=mask(s), stride=resolution+1;
     const prefix=new Uint16Array(stride*stride);
     for(let y=1;y<=resolution;y++) for(let x=1;x<=resolution;x++) {
@@ -254,7 +255,7 @@ export function vacant(s:Sheet, prefer:XY={x:.5,y:.46}, desired=.34,bounds:Bound
             const n=prefix[(y+r)*stride+x+r]-prefix[(y-r)*stride+x+r]-
                 prefix[(y+r)*stride+x-r]+prefix[(y-r)*stride+x-r];
             const p={x:x/resolution,y:y/resolution,size};
-            const cost=n*4+dist(p,prefer)+(desired-size)*1.6;
+            const cost=n*4+dist(p,prefer)+(desired-size)*1.6+(penalty?.(p)??0);
             if(cost<score) {score=cost;best=p;}
         }
     }
@@ -293,6 +294,9 @@ export function joinStamp(s:Sheet,at=endOf(s)):Sheet {
     const mate=openStamp(s,'me');
     return mate?.stamp?stamp(s,mate.stamp.shape,mate.stamp.center,'me',at,mate):s;
 }
+export function partnerMotif(s:Sheet,motif:Motif,at:number,paths:Trace[],width:number):InkEvent {
+    return {...make(s,'asset','partner',at,paths,width),mist:true,motif};
+}
 export function companion(s:Sheet,motif?:string,at=endOf(s),bounds=squareBounds):Sheet {
     const mate=openStamp(s,'partner');
     if (mate?.stamp) return stamp(s,mate.stamp.shape,mate.stamp.center,'partner',at,mate);
@@ -305,10 +309,7 @@ export function companion(s:Sheet,motif?:string,at=endOf(s),bounds=squareBounds)
     const art=asset(selected);
     const slot=vacant(s,last || {x:.48,y:.44},.40,bounds);
     const size=clamp(slot.size,Math.min(art.scale[0],room(bounds)*.35),art.scale[1]);
-    const event=make(s,'asset','partner',at,illustrate(selected,slot,size),clamp(.041*size,.005,.014));
-    event.mist=true;
-    event.motif=selected;
-    return [...s,event];
+    return [...s,partnerMotif(s,selected,at,illustrate(selected,slot,size),clamp(.041*size,.005,.014))];
 }
 
 export function single(s:Sheet,who:Hand) {

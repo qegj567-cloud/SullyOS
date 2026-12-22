@@ -30,6 +30,8 @@
 .fv5-scene button:active { color: #ffc686 }
 .fv5-scene button:disabled { cursor: default; opacity: .52 }
 .fv5-panorama { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation }
+.fv5-fir { position: absolute; right: max(8%, 50% - 48cqh); bottom: 22.5%; width: min(29%, 21cqh); overflow: visible; pointer-events: none }
+.fv5-distant { right: auto; left: max(7%, 50% - 48cqh); width: min(18%, 13cqh); bottom: 23.5% }
 /* Legacy negative and square glass each match their lift-off positions. */
 .fv5-glass {
     position: absolute; left: 50%; top: 45%; translate: -50% -50%;
@@ -63,17 +65,18 @@
 }
 .fv5-scene button.fv5-main:active { background: #fff0c7 }
 .fv5-wake {
-    position: absolute; inset: 0; margin: 0; display: grid; place-items: center;
-    font-size: clamp(16px, 5cqw, 23px); padding: 0 10%; text-wrap: balance;
-    background: #09152766; color: var(--fv5-ink); text-shadow: 0 2px 8px #090f1d; overflow-wrap: anywhere;
-animation: fv5-farewell .38s ease-in both;
+    position: absolute; left: 50%; top: 38%; translate: -50% -50%; margin: 0;
+    width: min(80%, 22em); text-wrap: balance; overflow-wrap: anywhere;
+    font: 500 clamp(17px,5cqw,23px)/1.8 var(--fv5-type); letter-spacing: .08em;
+    color: #fff6de; text-shadow: 0 1px 5px #061326, 0 0 12px #061326;
+    animation: fv5-farewell .38s ease-in both;
 }
-.fv5-wake > span {
-    display: block; padding: 12px 18px; max-width: 100%; border-radius: 15px;
-    background: #0b1632b8; box-shadow: 0 4px 28px #0b163236;
+.fv5-scene[data-phase=return] .fv5-glass { transition: opacity .6s ease-out }
+.fv5-scene:has(.fv5-wake) .fv5-glass { opacity: .24 }
+@container (height < 450px) {
+    .fv5-wake { top: 42%; font-size: 16px; line-height: 1.5; width: 85% }
 }
-.fv5-wake span span { display: inline-block; max-width: 100% }
-/* One sheet of black above both canvases, the ink, cups, portrait and controls. */
+/* One sheet of black above both canvases, the ink, cups, words and controls. */
 .fv5-curtain {
     position: absolute; inset: 0; z-index: 3; pointer-events: none; background: #000;
     animation: fv5-nightfall ease-in-out both;
@@ -168,103 +171,61 @@ animation: fv5-farewell .38s ease-in both;
 @container (height < 480px) {
     .fv5-cups { display: none }
 }
-/* The frosted plate is painted once and uncovered by hand. No animated sky
-   behind it until the countdown. Keep the same glass size when swapping tools. */
-.fv5-scene[data-phase="draw"] {
-    background: radial-gradient(ellipse at 48% 39%, #304b78 0%, #192e50 51%, #0c192e 96%);
+/* The glass fills the phone, including the space behind the dialogue. Both
+   canvases use the same crop as glassView so a fingertip always lands under the pointer. */
+.fv-root[data-scene=draw] { padding-top: 0 }
+.fv-root[data-scene=draw] .fv-frame { max-width: none }
+.fv5-scene[data-phase=draw] { --top: var(--chrome-top, env(safe-area-inset-top, 0px)) }
+.fv5-scene[data-phase=draw] .fv5-head {
+    inset: calc(6px + var(--top)) 10px auto; pointer-events: none; color: #ffefd5;
+    text-shadow: 0 1px 4px #192543; font-size: 18px;
 }
-.fv5-scene[data-phase="draw"] .fv5-head {
-    inset: 4px 14px auto; border-bottom: 1px solid #fbd79b38;
+.fv5-scene[data-phase=draw] .fv5-head button { pointer-events: auto; color: #fff7e5 }
+.fv5-scene[data-phase=draw] .fv5-head span { translate: none }
+.fv5-duet, .fv5-easel, .fv5-easel canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.fv5-easel { overflow: hidden }
+.fv5-easel canvas { display: block; object-fit: cover; touch-action: none }
+.fv5-easel canvas[data-act=glass] { cursor: crosshair }
+.fv5-easel canvas[data-act=glass]:focus-visible { outline: 2px dashed #fff4ca; outline-offset: -4px }
+.fv5-easel::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, #10254dba, #142d557a calc(73px + var(--top)), transparent calc(206px + var(--top))),
+        linear-gradient(to top, #0b2244b5, transparent 125px);
 }
-.fv5-scene[data-phase="draw"] .fv5-head span { translate: 0 0; color: #ffda96 }
-.fv5-duet {
-    position: absolute; inset: 54px 0 0;
-    display: flex; overflow-y: auto; overscroll-behavior: contain;
-    padding: 8px 16px max(14px, env(safe-area-inset-bottom));
+.fv5-quote {
+    position: absolute; top: calc(54px + var(--top)); left: max(16px,env(safe-area-inset-left));
+    width: min(400px, 100% - 36px); min-height: 72px; display: flex; align-items: center; gap: 10px;
+    pointer-events: none; color: #fffaf1; text-shadow: 0 1px 4px #11264f, 0 0 14px #14284e;
+    text-align: left; animation: fv5-murmur 7.8s both;
 }
-.fv5-studio {
-    width: min(100%, 465px); margin: auto; display: flex; flex-direction: column; align-items: stretch; gap: 13px;
+.fv5-quote .fm-mini { width: 63px; height: 79px; flex: none }
+.fv5-quote small { color: #ffe2a2; font: 700 14px/1.5 var(--fm-round); letter-spacing: .06em }
+.fv5-quote p { font-size: clamp(15px, 4cqw, 17px); line-height: 1.55; margin: 1px 0 0; overflow-wrap: anywhere }
+.fv5-hint, .fv5-limit {
+    position: absolute; bottom: max(16%, 85px); width: 100%; left: 0; pointer-events: none;
+    color: #193563; text-shadow: 0 0 8px #fff, 0 0 24px #fff; letter-spacing: .14em; font-style: normal;
 }
-.fv5-lines h2 {
-    font: 600 clamp(18px,5.3cqw,23px)/1.4 var(--fv5-type); letter-spacing: .1em;
-    color: #fff0d5; margin: 0 0 13px;
-}
-.fv5-lines h2::before, .fv5-lines h2::after { content: "✦"; font-size: 12px; color: #edc488; padding: 0 14px; vertical-align: middle }
-:is(.fv5-quote,.fv5-guide) { border-left: 2px solid #efcd93a3; background: linear-gradient(90deg,#c2d9ff12,transparent); padding: 5px 13px 8px; text-align: left }
-:is(.fv5-quote,.fv5-guide) small { font-size: 12px; color: #f9d79d; letter-spacing: .09em }
-:is(.fv5-quote,.fv5-guide) p {
-    font-size: clamp(15px,4cqw,17px); line-height: 1.72; min-height: 3.44em;
-    color: #fff4db; margin: 2px 0 0; overflow-wrap: anywhere; animation: fv5-light .32s both;
-}
-.fv5-easel {
-    width: min(100%, 52cqh); aspect-ratio: 1; margin: 6px auto 0; position: relative; isolation: isolate;
-    box-shadow: 0 8px 45px #020c2566, 0 0 60px #9ab3ff22; border-radius: 13%;
-}
-.fv5-easel canvas { display: block; position: absolute; width: 100%; height: 100%; inset: 0; border-radius: 13%; touch-action: none }
-.fv5-easel canvas[data-act="glass"] { cursor: crosshair }
-.fv5-easel canvas[data-act="glass"]:focus-visible { outline: 2px dashed #f6dca0; outline-offset: 2px }
-.fv5-edge { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none }
-.fv5-easel i {
-    position: absolute; left: 0; right: 0; bottom: 18%; padding: 12px; letter-spacing: .12em;
-    background: radial-gradient(ellipse,#eff8ffb8 0%,transparent 62%);
-    font-style: normal; color: #132950; font-weight: 600; pointer-events: none;
-}
-.fv5-glass-msg {
-    position: absolute; bottom: 7%; left: 7%; width: 86%; color: #ffebc4; background: #0e244be3;
-    font-size: 13px; line-height: 1.65; padding: 5px 8px; border-radius: 6px; pointer-events: none;
-}
-.fv5-glass-msg:empty { display: none }
+.fv5-hint { animation: fv5-murmur 5s both }
+.fv5-duet[data-writing=true] .fv5-hint { display: none }
+@keyframes fv5-murmur { 0%,100% { opacity: 0 } 12%,75% { opacity: 1 } }
 .fv5-finger, .fv5-aim {
-    position: absolute; translate: -50% -50%; pointer-events: none;
-    width: 22px; height: 22px; border-radius: 50%; border: 1px solid #ffeec4;
-    background: #fff3b874; box-shadow: inset 0 0 7px #fff3e5,0 0 18px #ffcf89;
+    position: absolute; z-index: 1; translate: -50% -50%; pointer-events: none; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff4ce; box-shadow: 0 0 6px #fff7dc, 0 0 20px 5px #ffdb9e99;
 }
-.fv5-finger::after { content: "✦"; position: absolute; inset: -3px; font-size: 17px; color: #fff; text-shadow: 0 0 5px #7b541c }
 .fv5-aim { background: none; border: 2px dashed #203557; box-shadow: none }
-.fv5-rail, .fv5-duet-options, .fv5-palette { display: flex; align-items: center; gap: 4px; justify-content: center }
-.fv5-rail { justify-content: flex-start; border-bottom: 1px solid #f3d29535; margin-bottom: 4px }
-.fv5-pencils button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0;
-    font-size: 14px; padding: 4px 8px; color: #e3edff; border-radius: 7px; white-space: nowrap;
+.fv5-duet button {
+    position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); color: #fff8eb;
+    display: inline-flex; gap: 10px; align-items: center; text-shadow: 0 1px 5px #0e224b;
 }
-.fv5-pencils button:hover { background: #b9d8fa12 }
-.fv5-pencils button[data-act="auto"] { margin-left: auto; color: #f0d59e }
-.fv5-pencils button[data-act="auto"]::before { content: "▶"; font-size: .72em }
-.fv5-pencils button[data-act="auto"][aria-pressed=true]::before { content: "Ⅱ"; font-size: .85em }
-.fv5-pencils button[data-act="complete"] { color: #ffdc96 }
-.fv5-pencils button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
-.fv5-duet-options button, .fv5-palette button { flex: 1 1 auto; min-width: 0; padding-inline: 3px }
-.fv5-duet-options button { color: #f2dec1; background: #eab3550e; border: 1px solid #e4c69233 }
-.fv5-palette { background: #09192c6b; border-radius: 7px }
-.fv5-palette button[aria-pressed=true] { color: #ffe7aa; background: #f0bc631f; box-shadow: inset 0 0 0 1px #ffe3a846 }
-.fv5-palette i { display: block; width: 16px; height: 16px; border-radius: 50%; background: currentColor }
-.fv5-palette [aria-pressed=true] i { outline: 1px solid currentColor; outline-offset: 4px }
-.fv5-palette input { flex: 1 1 auto; min-width: 0; border: 1px solid #ffdeb445; border-radius: 4px; background: #0a1931; padding: 6px 9px; color: #fff0d7; font-size: 16px }
-.fv5-palette button[data-act="clear-confirm"] { color: #ffbcae }
-.fv5-duet[data-tray=motifs] .fv5-palette { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); max-height: 126px; overflow-y: auto; overscroll-behavior: contain }
-.fv5-palette button[data-motif] { flex-direction: column; gap: 1px; min-height: 57px; font-size: 13px }
-.fv5-palette button[data-motif] svg { width: 29px; height: 29px; stroke-width: 4 }
-.fv5-studio button:is([data-act=count],[data-act=retry-midnight]) {
-    font-weight: bold; letter-spacing: .1em; background: linear-gradient(145deg,#ffebc1,#edc790);
-    border: 1px solid #ffdd9f; color: #392818; box-shadow: inset 0 0 0 3px #6437110d,0 5px 14px #0a122469;
-    border-radius: 10px; min-height: 47px;
-}
-@container (height < 735px) {
-    .fv5-studio { gap: 8px }
-    .fv5-easel { width: min(100%, max(238px, 100cqh - 375px)) }
-    .fv5-lines h2 { margin-bottom: 6px }
-}
-@container (height < 635px) {
-    .fv5-lines h2 { display: none }
-    .fv5-lines :is(.fv5-quote,.fv5-guide) { padding: 2px 7px; font-size: 14px }
-    .fv5-lines :is(.fv5-quote,.fv5-guide) p { font-size: 14px; line-height: 1.5; min-height: 3em }
-    .fv5-easel { width: min(100%, max(230px, 100cqh - 324px)) }
-    .fv5-studio { gap: 6px }
-}
-@container (width < 375px) {
-    .fv5-pencils button { padding-inline: 4px; font-size: 13px }
-    .fv5-palette button svg { display: none }
-    .fv5-palette button[data-motif] svg { display: block }
+.fv5-duet [data-act=undo] { left: max(12px,env(safe-area-inset-left)) }
+.fv5-duet [data-act=undo] svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.fv5-duet .fv5-midnight { right: max(14px,env(safe-area-inset-right)); letter-spacing: .13em; font-weight: 600; font-size: 16px }
+.fv5-midnight svg { width: 17px; fill: #ffe297; filter: drop-shadow(0 0 7px #ffc95b) }
+@container (height < 500px) {
+    .fv5-quote { width: min(48%,390px); top: calc(44px + var(--top)); min-height: 0 }
+    .fv5-quote .fm-mini { width: 43px; height: 58px }
+    .fv5-quote p { font-size: 14px }
+    .fv5-hint { bottom: 64px }
 }
 @keyframes fv5-steam { from { transform: translateY(3px); opacity: .2 } to { transform: translateY(-4px); opacity: .55 } }
 @keyframes fv5-write { from { stroke-dashoffset: 1; opacity: .15 } to { stroke-dashoffset: 0; opacity: 1 } }

@@ -29,60 +29,64 @@ function Lamp({ x,y,s }: { x:number; y:number; s:number }) {
     </g>;
 }
 
-function Critter({ kind, singing }: { kind:number; singing:boolean }) {
-    const fur = ['#fff7e4','#f8aa6c','#dba47b','#f8f4ff'][kind];
-    return <g className="fs-animal" key={kind+'-'+singing}>
-        <ellipse cy="36" rx="47" ry="36" fill={fur}/>
-        {[-1,1].map(side => <g key={side} transform={'scale('+side+' 1)'}>
-            <ellipse cx="28" cy="62" rx="20" ry="11" fill={fur}/>
-            <g className="fs-ears">
-                {kind === 0 ? <>
-                    <path d="M12 -32C7 -106 60 -123 50 -67Q47 -47 35 -28" fill={fur}/>
-                    <path d="M23 -40C30 -105 58 -111 32 -36" fill="#ffb9b6"/>
-                </> : kind === 1 ? <>
-                    <path d="M25 -34C43 -70 52 -77 57 -67Q65 -43 48 -5" fill="#cc653f"/>
-                    <path d="M32 -33Q59 -91 46 -11" fill="#ffc9a0"/>
-                </> : kind === 2 ? <>
-                    <circle cx="40" cy="-39" r="21" fill={fur}/><circle cx="40" cy="-39" r="12" fill="#f3b39e"/>
-                </> : <path d="M18 -35 Q39 -44 50 -59Q61 -41 53 -18" fill={fur}/>}
-            </g>
-        </g>)}
-        <path d="M-56 4C-59 -33 -34 -52 0 -52C35 -52 58 -30 57 0C56 24 36 33 1 34Q-53 33 -56 4" fill={fur}/>
-        {kind === 1 && <path d="M-55 -10Q-24 -12 0 8Q24 -11 56 -10Q63 28 0 33Q-60 30 -55 -10" fill="#fff0d0"/>}
-        {kind === 2 && <ellipse cy="6" rx="21" ry="14" fill="#f9d2a8"/>}
-        {kind === 3 && <>
-            <circle cx="-22" cy="-7" r="22" fill="#ffdf95"/><circle cx="22" cy="-7" r="22" fill="#ffdf95"/>
-            <path d="M-10 -45L0 -38L11 -45 M-7 -33L0 -30L7 -33" stroke="#b5a2bc" strokeWidth="4.6" fill="none" strokeLinecap="round"/>
-        </>}
-        {[-1,1].map(side => <g key={side} transform={'scale('+side+' 1)'}>
-            <ellipse cx="34" cy="6" rx="10" ry="5.5" fill="#ff9c9a"/>
-            {singing ? <path d="M16 -6Q21 -15 28 -6" stroke={cocoa} strokeWidth="4" strokeLinecap="round" fill="none"/> :
-                <g className="fs-eyelid">
-                    <ellipse cx="22" cy="-7" rx={kind === 3 ? 8 : 4} ry={kind===3 ? 9 : 5} fill={cocoa}/>
-                    <circle cx="23" cy="-9" r={kind===3 ? 2 : 1.3} fill={ivory}/>
-                </g>}
-        </g>)}
-        <path d="M-5 0C-8 -5 7 -5 5 0L1 4Q0 6 -5 0" fill={kind===3?'#d49039':cocoa}/>
-        {singing ? <ellipse cy="10" rx="5" ry="5.5" fill="#a04c49"/> :
-            <path d="M-8 7Q-4 11 0 6Q4 11 8 7" stroke={cocoa} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" fill="none"/>}
-        <path d="M-38 27Q-6 34 39 27" stroke={berry} fill="none" strokeWidth="15" strokeLinecap="round"/>
-        <path d="M18 31Q25 52 50 55" stroke={berry} fill="none" strokeWidth="14" strokeLinecap="round"/>
-        <path d="M-24 25L-26 35 M-5 27L-6 38 M31 24L33 34 M36 44L30 54" stroke={ivory} fill="none" strokeWidth="4.2" strokeLinecap="round"/>
-        <Spark x={18} y={32} size={.68} color={butter}/>
+// The institute found a little winter creature with petal fins and a sprouting berry.
+function Critter({ singing }: { singing:boolean }) {
+    const custard = '#ffdc94', cream = '#fff6dc', tawny = '#ed965c', pink = '#f9817e';
+    return <g className="fs-animal">
+        <g fill={tawny}>
+            <path d="M-27 51C-47 54-46 72-34 69Q-27 74-22 68Q-12 70-14 59"/>
+            <path d="M14 54C12 72 20 73 26 68Q32 73 38 68C49 68 41 51 29 51"/>
+        </g>
+        <path d="M-32 14C-57 45-35 62-7 62Q41 65 44 43Q46 25 35 14" fill={custard}/>
+        <path d="M-28 53C-19 15 20 26 29 55Q13 68-22 60" fill={cream}/>
+        <path d="M-28 30C-32 53-61 58-52 41Q-61 41-56 32Q-54 26-40 19M29 28C30 54 58 59 52 42Q64 43 54 29L38 19" fill="#ffc777"/>
+        <g transform="rotate(-5)">
+            {[-1,1].map(side => <g key={side} transform={'scale('+side+' 1)'}>
+                <g className="fs-ears">
+                    <path d="M27-28C44-55 73-67 78-56Q82-47 69-36C91-43 93-20 68-16C87-7 68 7 42-4" fill="#ffac88"/>
+                    <path d="M39-24Q61-51 69-49Q70-43 55-31Q71-36 76-30Q75-25 59-22Q71-17 66-13Q61-9 44-13" fill={pink}/>
+                    <path d="M41-20L58-37M47-17L63-23" stroke={cream} strokeWidth="2.6" strokeLinecap="round"/>
+                    <circle cx="72" cy="-53" r="3" fill={cream}/><circle cx="81" cy="-28" r="2.6" fill={cream}/>
+                </g>
+            </g>)}
+            <path d="M-3-48Q-7-67 3-76" stroke="#548777" strokeWidth="4" fill="none" strokeLinecap="round"/>
+            <path d="M-4-59Q-33-58-32-78Q-11-81-4-59M-4-56Q1-74 24-66Q21-49-4-56" fill="#558b71"/>
+            <path d="M-5-60L-23-73M1-58L16-63" stroke="#a4cd8b" strokeWidth="2.5" fill="none" strokeLinecap="round"/>
+            <circle cx="8" cy="-81" r="10" fill={berry}/><circle cx="5" cy="-85" r="3" fill="#ffd7be"/>
+            <path d="M-51-17Q-43-50-14-50Q-16-58-7-55L0-51Q12-61 11-51Q46-48 52-17C63 12 48 31 1 31C-39 31-63 15-51-17" fill={custard}/>
+            <path d="M-47-2C-44-28-17-38-3-26Q0-23 5-27C25-43 58-13 46 9Q36 28 0 26Q-47 28-47-2" fill={cream}/>
+            <path d="M-14-40L-12-36M-3-43L-2-37M9-41L8-37" stroke="#faad62" strokeWidth="3.8" strokeLinecap="round"/>
+            {[-1,1].map(side => <g key={side} transform={'scale('+side+' 1)'}>
+                <ellipse cx="31" cy="6" rx="10" ry="6.2" fill="#ffae99"/>
+                <path d="M27 5L26 7M32 5L31 7" stroke="#fff0ca" strokeWidth="1.8" strokeLinecap="round"/>
+                {singing ? <path d="M13-4Q18-14 25-5" stroke={cocoa} strokeWidth="3.8" strokeLinecap="round" fill="none"/> :
+                    <g className="fs-eyelid">
+                        <ellipse cx="19" cy="-7" rx="5.2" ry="6.7" fill="#593d43"/>
+                        <circle cx="18" cy="-10" r="1.9" fill="#fff"/>
+                    </g>}
+            </g>)}
+            {singing ? <><ellipse cy="5" rx="5.5" ry="7" fill="#913d47"/><ellipse cy="8" rx="4.4" ry="3.2" fill={pink}/></> :
+                <path d="M-7 1Q-4 7 0 1Q4 7 7 1" stroke={cocoa} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" fill="none"/>}
+        </g>
+        <path d="M19 25Q35 43 64 36L67 50Q45 62 16 36" fill="#be4357"/>
+        <path d="M58 39L60 51M65 38L68 48" stroke="#ffc5a7" strokeWidth="3.5" strokeLinecap="round"/>
+        <path d="M-38 25Q4 37 37 20" stroke="#dc5063" fill="none" strokeWidth="13.5" strokeLinecap="round"/>
+        <path d="M-33 23L-35 30M-20 26L-21 33M-6 27L-7 35M8 26L9 34M32 20L35 27" stroke="#ffab91" fill="none" strokeWidth="4.4" strokeLinecap="round"/>
+        <Spark x={20} y={28} size={.84} color="#ffe293"/>
     </g>;
 }
 
-function Clearing({ kind, view }: { kind:number; view:number }) {
+function Clearing({ view }: { view:number }) {
     return <>
         <path d="M0 48C79 -20 123 63 200 21Q292 -11 360 30V207H0" fill="#bde6d5"/>
         <path d="M0 140Q120 30 198 96T360 67V211H0" fill="#a0d1bf"/>
         <Snowberries x={103} y={150} scale={-.6}/>
-        <Snowberries x={318} y={158} scale={-1.13}/>
+        <Snowberries x={337} y={158} scale={-1.07}/>
         <Snowberries x={33} y={154} scale={1.14}/>
         <path d="M0 149Q65 130 139 153T360 139V220H0" fill="#f7f8e9"/>
         <path d="M0 194Q144 202 228 183T360 175V220H0" fill="#e8f1da"/>
         <ellipse cx="183" cy="184" rx="68" ry="9" fill="#cee2c9"/>
-        <g transform="translate(182 118)"><Critter kind={kind} singing={view===2}/></g>
+        <g transform="translate(180 118)"><Critter singing={view===2}/></g>
         <g transform="translate(75 160)">
             <path d="M-8 -20Q-12 -3 -7 2Q-2 6 7 2Q9 -3 7 -20" fill="#e9c799"/>
             <path d="M-20 -15C-27 -17 -13 -39 0 -39C16 -39 26 -15 19 -14Q0 -10 -20 -15" fill={berry}/>
@@ -98,24 +102,26 @@ function Clearing({ kind, view }: { kind:number; view:number }) {
                 <circle cx="-6" cy="-22" r="2.5"/><circle cy="-25" r="2.5"/><circle cx="6" cy="-22" r="2.5"/>
             </g>
         </g>
-        <g fill="#ce5b6c" transform="translate(260 80)rotate(12)" className={view===2?'fs-song':''}>
-            <path d="M-1 9V-15Q11 -22 18 -19V4H14V-11L3 -8V9" />
-            <ellipse cx="-4" cy="10" rx="7" ry="5"/><ellipse cx="12" cy="5" rx="7" ry="5"/>
+        <g transform="translate(275 57)rotate(12)">
+            <g fill="#ce5b6c" className={view===2?'fs-song':''}>
+                <path d="M-1 9V-15Q11 -22 18 -19V4H14V-11L3 -8V9" />
+                <ellipse cx="-4" cy="10" rx="7" ry="5"/><ellipse cx="12" cy="5" rx="7" ry="5"/>
+            </g>
         </g>
-        {[[87,41],[298,28],[12,73],[235,21],[101,184],[328,155],[54,186],[101,96],[262,178],[336,43],[130,29]].map(([x,y],i) =>
+        {[[87,41],[298,28],[12,73],[235,21],[101,184],[328,155],[54,186],[75,96],[248,178],[336,43],[130,29]].map(([x,y],i) =>
             i%3 ? <circle key={x+'-'+y} cx={x} cy={y} r={i%2?2.5:4} fill="#fff9ef"/> :
                 <Spark key={x+'-'+y} x={x} y={y} size={.7} color="#f7b95c"/>)}
     </>;
 }
 
 // A real magnifying lens: the clipped duplicate is drawn about the local focus point.
-export function FieldStudy({ view, kind, lens }: { view:number; kind:number; lens?:[number,number] }) {
+export function FieldStudy({ view, lens }: { view:number; lens?:[number,number] }) {
     const uid = useId().replace(/:/g,'');
-    const [x,y] = lens || [[74,135],[182,116],[255,78]][view];
+    const [x,y] = lens || [[74,135],[180,114],[280,55]][view];
     const angle = x > 232 ? 38 : -40;
     return <svg viewBox="0 0 360 216" aria-hidden="true">
         <defs><clipPath id={uid+'-zoom'}><circle cx={x} cy={y} r="39"/></clipPath></defs>
-        <g id={uid+'-specimen'}><Clearing kind={kind} view={view}/></g>
+        <g id={uid+'-specimen'}><Clearing view={view}/></g>
         <g clipPath={'url(#'+uid+'-zoom)'}>
             <use href={'#'+uid+'-specimen'} transform={'translate('+x+' '+y+')scale(1.38)translate('+-x+' '+-y+')'}/>
         </g>

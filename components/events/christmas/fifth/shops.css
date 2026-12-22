@@ -24,7 +24,7 @@
     border:0; background:transparent; color:inherit; padding:8px 9px; min-height:44px; border-radius:18px;
     display:block; text-align:center; width:auto; box-shadow:none; transition:background-color .2s, transform .2s;
 }
-.fifth-store button:focus-visible,.fifth-store textarea:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.fifth-store button:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 .fifth-store button:active { transform:translateY(1px); }
 .fifth-store .fs-top {
     position:sticky; top:0; z-index:2; background:var(--ofs-paper);
@@ -43,10 +43,6 @@
 .fifth-store .fs-select button[aria-pressed=true] { background:var(--ofs-accent); color:var(--ofs-paper); font-weight:700; }
 .fifth-store .fs-stamp { font:700 16px/1.6 var(--ofs-serif); color:#a34148; margin:14px auto; border:3px double currentColor; border-radius:9px; padding:7px; display:block; text-align:center; animation:ofsStamp .35s both; }
 .fifth-store [role="status"] { animation:ofsOpen .32s both; }
-.fifth-store .fs-palette { display:flex; align-items:center; gap:2px; margin:11px 0 12px; flex-wrap:wrap; color:var(--ofs-accent); }
-.fifth-store .fs-palette small { font-size:12px; margin-right:4px; letter-spacing:normal; }
-.fifth-store .fs-palette button { flex:1; padding:4px 1px; min-width:43px; min-height:40px; font-size:13px; }
-.fifth-store .fs-palette button[aria-pressed=true] { font-weight:700; background:var(--ofs-accent); color:var(--ofs-paper); border-radius:20px; }
 .fifth-store .fs-aside { text-align:left; background:var(--ofs-fill); margin:11px 0; border-radius:20px; }
 .fifth-store .fs-aside > button {
     padding:12px 15px; text-align:left; font-size:15px; font-weight:600; display:flex;
@@ -73,8 +69,8 @@
 .fifth-store .fs-woods svg { width:100%; max-width:none; pointer-events:none; }
 .fifth-store .fs-study .fs-observe { margin:0 -5.555% 16px; padding:3px 5px 12px; font-size:12px; letter-spacing:.08em; background:#e8f1da; border-radius:0 0 50% 50%; }
 .fifth-store .fs-animal { transform-origin:0 65px; animation:ofsRise .48s both; }
-.fifth-store .fs-ears { transform-origin:32px -33px; animation:ofsRock 3.2s infinite ease-in-out; }
-.fifth-store .fs-eyelid { transform-origin:20px -7px; animation:ofsBlink 4.8s infinite; }
+.fifth-store .fs-ears { transform-origin:36px -14px; animation:ofsRock 3.2s infinite ease-in-out; }
+.fifth-store .fs-eyelid { transform-box:fill-box; transform-origin:center; animation:ofsBlink 4.8s infinite; }
 .fifth-store .fs-song { transform-box:fill-box; transform-origin:center; animation:ofsDance .86s infinite alternate ease-in-out; }
 .fifth-store .fs-study dl { display:grid; grid-template-columns:max-content 1fr max-content 1fr; gap:5px; align-items:center; font-size:13px; padding:10px 2px; margin:9px 0; border-block:2px dotted #a2c9b5; }
 .fifth-store .fs-study dt { color:#427567; }
@@ -108,7 +104,7 @@
 .fifth-store .fs-project { width:100%; padding:0; }
 .fifth-store .fs-project svg { max-width:none; pointer-events:none; }
 .fifth-store .fs-project > span {
-    position:absolute; top:77%; left:52%; width:34%; padding:6px 0;
+    position:absolute; top:82%; left:52%; width:34%; transform:translateY(-50%);
     font:700 clamp(12px,3.9cqw,17px)/1.5 var(--ofs-serif); color:#ffdb9e;
 }
 .fifth-store .fs-project:active .fs-spool { animation-duration:.6s; }
@@ -122,7 +118,6 @@
     background:radial-gradient(ellipse 4px 3px,#eab6a8 98%,transparent) 0 0/16px 6px;
 }
 .fifth-store .fs-reel p:after { top:auto; bottom:7px; }
-.fifth-store .fs-screen .fs-select button { font:600 14px/1.4 var(--ofs-serif); }
 .fifth-store .fs-screen .fs-control { color:#652a48; background:#fcb7bf; }
 .fifth-store .fs-screen .fs-control[aria-pressed=true] { color:#532540; background:#ffdda1; }
 .fifth-store .fs-review { padding:0 5% 6px; }

@@ -6,7 +6,7 @@ import { WindowPrint } from './windowPrint';
 import { Coffee, Sky } from './sky';
 import { WindowSound } from './sound';
 import { Starlight } from './Starlight';
-import { AsideLine, Company, Portrait } from './CompanyScene';
+import { AsideLine, Company } from './CompanyScene';
 import './finale.css';
 
 export { isDrawing, type Drawing } from './marks';
@@ -94,10 +94,7 @@ function Countdown({ second, wake, onPhase, sound, muted, paused }: Pick<Props, 
     }, [n, sound, muted]);
     return <>
         {n ? <Starlight n={n} duration={delay}/> :
-            <div className="fv5-wake" style={{ animationDelay: (delay - 380) + 'ms' }}>
-                <Portrait line="wake" mood="normal"/><span>{wake.split(/([，。！？])/).map((part, i, parts) =>
-                    i % 2 ? null : <span key={i}>{part}{parts[i + 1]}</span>)}</span>
-            </div>}
+            <p className="fv5-wake" role="status" style={{ animationDelay: (delay - 380) + 'ms' }}>{wake}</p>}
         {(n === 5 || n === 0) && <div className="fv5-curtain" aria-hidden="true"
             style={{ animationDuration: (n ? nightfall : dawn) + 'ms' }}/>}
     </>;

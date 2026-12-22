@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { paintWinterScene } from '../winterScene';
 import { makeFireworks } from './fireworks';
+import { Fir } from './Postcard';
 import { hasMistPane, type Drawing } from './marks';
 
 export function fitCanvas(canvas: HTMLCanvasElement) {
@@ -14,7 +15,7 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
 }
 
 function lightWindow(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    paintWinterScene(ctx, w, h);
+    paintWinterScene(ctx, w, h, { spruces: false });
     const shade = ctx.createLinearGradient(0, 0, 0, h);
     shade.addColorStop(0, '#030d20a6');
     shade.addColorStop(.35, '#071e39aa');
@@ -136,6 +137,14 @@ export function Sky({ show, reduced, drawing, boom, paused }: Props) {
     }, [show, reduced, paused]);
     return <>
         <canvas className="fv5-panorama" ref={backdrop} aria-hidden="true"/>
+        <svg className="fv5-fir fv5-distant" viewBox="-106 -252 212 262" aria-hidden="true">
+            <ellipse cy="-1" rx="92" ry="7" fill="#09213c" opacity=".6"/>
+            <Fir sky="midnight" lights={false}/>
+        </svg>
+        <svg className="fv5-fir" viewBox="-101 -274 202 282" aria-hidden="true">
+            <ellipse cy="-1" rx="86" ry="7" fill="#09213c" opacity=".65"/>
+            <Fir sky="midnight"/>
+        </svg>
         <canvas className="fv5-panorama" ref={sky} aria-hidden="true"
             onPointerDown={e => {
                 if (!show || reduced || !e.isPrimary) return;

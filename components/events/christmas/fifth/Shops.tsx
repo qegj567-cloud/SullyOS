@@ -1,34 +1,21 @@
 import React, { useState } from 'react';
-import { motifs, parseShop, placeNames, type Place, type StoreText } from './catalog';
+import { illustrationIndex, motifs, parseShop, placeNames, type Place, type StoreText } from './catalog';
 import './shops.css';
 import { FieldStudy, Movie, Flask } from './ShopArt';
 import { Ceremony, Theatre } from './StageShops';
-import { Bazaar, type Draft } from './Bazaar';
+import { Bazaar } from './Bazaar';
 
 export type Performance = {
     text: StoreText; name: string; user: string;
     onDone: (souvenir: string) => void;
     company?: React.ReactNode;
 };
-type Props = Performance & { place: Place; onExit: () => void; handmade?: Draft; onList?:(draft:Draft)=>void; album?:boolean };
+type Props = Performance & { place: Place; onExit: () => void; album?:boolean };
 
 export function Take({ onDone, souvenir, label }: Pick<Performance, 'onDone'> & { souvenir: string; label: string }) {
     return <button type="button" className="fs-take" data-act="shop-done" onClick={() => onDone(souvenir)}>
         {label}，出门逛逛<span aria-hidden="true"> ↗</span>
     </button>;
-}
-
-// The model only picks a starting motif. Every guest gets the entire workshop.
-export function useArt(place: keyof typeof motifs, initial?: string) {
-    const options = motifs[place];
-    const [index, set] = useState(() => Math.max(0, options.indexOf(initial || '')));
-    const label = { portrait:'换个原型', cinema:'换场景', awards:'换奖徽', theatre:'换布景' }[place];
-    const picker = <div className="fs-palette" role="group" aria-label={label}>
-        <small>{label}</small>
-        {options.map((option, i) => <button type="button" key={option} data-act={place + '-art-' + i}
-            aria-pressed={index === i} onClick={() => set(i)}>{option}</button>)}
-    </div>;
-    return { index, picker, motif: options[index] };
 }
 
 export function Aside({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -47,7 +34,6 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
     const [test, perform] = useState<number>();
     const [lens, focus] = useState<[number,number]>();
     const tracking = React.useRef<number>();
-    const art = useArt('portrait',s.art);
     const experiments = [s.experimentA,s.experimentB];
     function view(index:number) { observe(index); focus(undefined); }
     function inspect(event:React.PointerEvent<HTMLButtonElement>) {
@@ -73,7 +59,7 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
                 onPointerUp={event => { inspect(event); tracking.current=undefined; }}
                 onLostPointerCapture={() => { tracking.current=undefined; }}
                 onClick={event => { if (event.detail===0) view((page+1)%3); }}>
-                <FieldStudy view={page} kind={art.index} lens={lens}/>
+                <FieldStudy view={page} lens={lens}/>
             </button>
             <small className="fs-observe">移动放大镜，看看林子里的小动静</small>
             <div className="fs-select" role="group" aria-label="翻阅观察笔记">
@@ -81,7 +67,6 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
                     <button type="button" key={item} aria-pressed={i === page} data-act={'portrait-' + i} onClick={() => view(i)}>{item}</button>)}
             </div>
             <p className="fs-note" key={page} aria-live="polite">{[s.habitat, s.behavior, s.call][page]}</p>
-            {art.picker}
             <dl><dt>观察对象</dt><dd>{user}</dd><dt>研究员</dt><dd>{name}</dd></dl>
             <p>{s.find}</p>
             {experiments.some(Boolean) && <div className="fs-lab">
@@ -105,7 +90,7 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
             </div>}
         </div>
         {company}
-        <Take label="夹好图鉴页" souvenir={s.title + (challenged ? '的调查通报' : '的观察图鉴') + ' · ' + art.motif + '版'} onDone={onDone} />
+        <Take label="夹好图鉴页" souvenir={s.title + (challenged ? '的调查通报' : '的观察图鉴')} onDone={onDone} />
     </>;
 }
 
@@ -114,7 +99,10 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
     const [exposed, expose] = useState(false);
     const [track, tune] = useState('');
     const [alt, replace] = useState(false);
-    const art = useArt('cinema',s.art);
+    const kind = illustrationIndex([s.title,s.genre,s.tagline,s.first,s.second,s.third].join(' '), [
+        /伞|雨|水洼|淋湿/, /末班|电车|火车|公交|列车|车站|车厢|站台|地铁/,
+        /宇宙|星际|星球|飞船|太空|星系|银河|航天|火箭|科幻/, /雪|冬天|寒冬|结冰|圣诞/,
+    ], motifs.cinema.indexOf(s.art));
     const alternate = alt && cut === 2 && !!s.endingB;
     return <>
         <div className="fs-screen">
@@ -122,19 +110,16 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
             <h1>{s.title}</h1>
             <p>{s.tagline}</p>
             <div className="fs-reel">
-                <button className="fs-project" type="button" data-act="cinema-project" onClick={() => splice((cut+1)%3)}>
-                    <Movie shot={cut} kind={art.index} alt={alternate}/>
-                    <span>{cut===2 ? '再放一遍' : '放映下一格'}　▶</span>
+                <button className="fs-project" type="button" data-act="cinema-project"
+                    onClick={() => { splice((cut+1)%3); replace(false); }}>
+                    <Movie shot={cut} kind={kind} alt={alternate}/>
+                    <span><small>{['01　开场','02　高潮','03　结局'][cut]}</small>
+                        {cut===2 ? '再放一遍' : '放映下一格'}　▶</span>
                 </button>
                 <p key={cut + '-' + alternate} aria-live="polite">{[s.first, s.second, alternate ? s.endingB : s.third][cut]}</p>
             </div>
-            <div className="fs-select" role="group" aria-label="放映并选择带走的胶片">
-                {['开场', '高潮', '结局'].map((item, i) => <button type="button" key={item}
-                    aria-pressed={i === cut} data-act={'cinema-' + i} onClick={() => splice(i)}>0{i + 1}　{item}</button>)}
-            </div>
-            {art.picker}
-            {s.endingB && <button type="button" className="fs-control" data-act="cinema-alt" aria-pressed={!!alternate}
-                onClick={() => { replace(!alternate); splice(2); }}>{alternate ? '放回原版结尾' : '接上另一卷结尾 ↝'}</button>}
+            {cut===2 && s.endingB && <button type="button" className="fs-control" data-act="cinema-alt" aria-pressed={alternate}
+                onClick={() => replace(!alternate)}>{alternate ? '放回原版结尾' : '接上另一卷结尾 ↝'}</button>}
             {(s.commentary || s.foley) && <div className="fs-tracks">
                 <div role="group" aria-label="幕后声轨文字稿">
                     {[['commentary','导演解说'],['foley','拟音师手记']].map(([key,label]) => s[key] && <button key={key}
@@ -163,7 +148,7 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
         </div>
         {company}
         <Take label={alternate ? '剪下另一版结尾' : '剪下第 ' + (cut + 1) + ' 格胶片'}
-            souvenir={'《' + s.title + '》' + (alternate ? '另一版结尾' : '第' + (cut + 1) + '格胶片') + ' · ' + art.motif + '版'} onDone={onDone} />
+            souvenir={'《' + s.title + '》' + (alternate ? '另一版结尾' : '第' + (cut + 1) + '格胶片')} onDone={onDone} />
     </>;
 }
 

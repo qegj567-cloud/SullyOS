@@ -6,9 +6,6 @@
 .fm-city svg{width:100%;height:100%}
 .fm-city:before{content:'';position:absolute;inset:0 0 60%;background:linear-gradient(#495282,transparent);z-index:1}
 .fm-alley button[data-coffee=true] .fv-house .fm-window{fill:#ffd17d}
-.fm-dialogue .fm-setting .fm-actor[data-mood="盯"]{justify-content:flex-end;right:-16%;translate:0 0}
-.fm-setting .fm-actor[data-mood="盯"]+.fm-reply{left:3%;right:auto;border-radius:15px 15px 15px 3px;max-width:39%}
-.fm-dialogue .fm-setting .fm-actor[data-mood="盯"] img{max-width:80%}
 .fm-city:after{content:'';position:absolute;inset:auto -10% -50px;height:126px;border-radius:48% 55% 0 0;background:#fff6e8;transform:rotate(-2deg)}
 .fm-market h2{font:700 clamp(24px,7.4vw,32px)/1.33 var(--fm-round);color:#fff8dc;letter-spacing:.13em;text-indent:.13em;text-shadow:0 2px #7c496d}
 .fm-wire{width:100%;max-width:510px;margin:0 auto;display:flex;justify-content:space-evenly;position:relative;height:59px;isolation:isolate}
@@ -86,7 +83,6 @@
 .fm-at-lamp{width:100%;flex:1;position:relative;min-height:28vh}
 .fm-at-lamp .fm-actor{position:absolute;inset:5% 0 -3%;align-items:flex-end}
 .fm-at-lamp .fm-avatar img{width:36%;align-self:center}
-.fm-at-lamp .fm-reply{top:13%;right:0}
 .fm-quiet{background:#193941eb;border-radius:16px;padding:5px 0 15px;box-shadow:0 -1px #d4b398;text-shadow:none}
 .fm-idle .fm-walk{position:relative;min-height:44px;margin-top:12px;padding:9px 25px;border-radius:24px;background:#fff0cb;color:#643b43;font:15px/1.4 var(--fm-round)}
 @media(max-height:720px){.fm-remark .fm-mini{height:80px}.fm-remark .fm-aside{min-height:84px}.fm-wire{height:50px}.fm-market h2{font-size:23px}.fm-alley{gap:2px 14%}}

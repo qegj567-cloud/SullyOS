@@ -1,5 +1,6 @@
 import React,{useId} from 'react';
 import type {Place} from './catalog';
+import { Postcard } from './Postcard';
 
 export type Door=Place|'cafe';
 const ivory='#fff6df',snow='#fffaf1',rose='#e85b70',butter='#ffbc61';
@@ -28,66 +29,6 @@ function SnowPine({x,y,s,v}:{x:number;y:number;s:number;v:number}){
     </g>;
 }
 
-function Mailbox({x,y,s}:{x:number;y:number;s:number}){
-    return <g transform={`translate(${x} ${y}) scale(${s})`}>
-        <path d="M-11 0V-43H11V0Z" fill="#db4e58"/>
-        <path d="M5-41H11V-1H5Z" fill="#b73f51"/>
-        <rect x="-14" y="-5" width="28" height="6" rx="2" fill="#974858"/>
-        <path d="M-14-42Q-15-55 0-55Q14-55 14-42L15-39H-15Z" fill="#bd3d4c"/>
-        <path d="M-13-47Q-8-60 6-55L13-48L6-49L1-46Q-5-50-13-47" fill={snow}/>
-        <rect x="-9" y="-35" width="17" height="4" rx="1.5" fill="#6b3a41"/>
-        <rect x="-7" y="-25" width="13" height="10" rx="1" fill={ivory}/>
-        <path d="M-5-22H4M-5-19H1" stroke="#bf7952" strokeWidth="1.5"/>
-    </g>;
-}
-
-// 把一封信的封盖当成一层枝叶。最下方的信封留出一个蜡封位置，给玩家选挂饰。
-function PostFir({x,y,s,ornament}:{x:number;y:number;s:number;ornament?:string}){
-    return <g transform={`translate(${x} ${y}) scale(${s})`}>
-        <path d="M-12-42H12L9 0H-9Z" fill="#90524a"/>
-        <path d="M-7-39H0V0H-6Z" fill="#c78760"/>
-        <path d="M-72-23L-45-69L0-111L41-78L74-27Z" fill="#377b71"/>
-        <path d="M-72-23L0-80L74-27L4-17Z" fill="#539584"/>
-        <path d="M-72-23L-41-67L2-47ZM74-27L41-78L2-47Z" fill="#76afa0"/>
-        <path d="M-54-76L-26-117L28-123L61-71L2-43Z" fill="#235e60"/>
-        <path d="M-61-75L-27-119L28-125L61-77L1-49Z" fill="#70a881"/>
-        <path d="M-61-75L0-92L1-49Z" fill="#94bb89"/>
-        <path d="M1-49L0-92L61-77Z" fill="#579676"/>
-        <path d="M-49-107L0-163L47-108L-3-84Z" fill="#42847b"/>
-        <path d="M-49-107L0-163L1-115L-3-84Z" fill="#8fba94"/>
-        <path d="M-49-107L1-115L47-108L-3-84Z" fill="#b4ca8c"/>
-        <path d="M-61-75L1-49L61-77M-49-107L-3-84L47-108" fill="none" stroke="#fff0c3" strokeWidth="1.8" strokeLinejoin="round"/>
-        <path d="M-36-122L0-163L33-124L11-132L5-127L-5-135Z" fill={snow}/>
-        <path d="M-42-38L-38-33M34-38L30-33M-10-107L-13-103M16-76L12-73" stroke="#ffe9a9" strokeWidth="3.5" strokeLinecap="round"/>
-        <circle cx="-3" cy="-85" r="6.3" fill="#b54d51"/><circle cx="-3" cy="-86" r="4.6" fill="#fb9867"/>
-        <g transform="translate(0 -154)">
-            <path d="M0-22L7-8L22-6L11 5L14 20L0 13L-14 20L-11 5L-22-6L-7-8Z" fill="#d98136" stroke="#d98136" strokeWidth="1.5" strokeLinejoin="round"/>
-            <path d="M0-22L7-8L22-6L11 4L14 18L0 11L-14 18L-11 4L-22-6L-7-8Z" fill="#ffcc52" stroke="#ffcf60" strokeWidth="1.5" strokeLinejoin="round"/>
-            <path d="M0-22V1L-7-8ZM-22-6L0 1L-11 4Z" fill="#fff2ab"/>
-            <path d="M0 1L22-6L11 4ZM0 1L14 18L0 11ZM0 1L-14 18L-11 4Z" fill="#f5a436"/>
-            <path d="M0 1L7-8L22-6ZM0 1V11L-14 18Z" fill="#ffe885"/>
-            <path d="M27-18Q28-13 31-13Q28-12 27-8Q26-12 23-13Q26-13 27-18M-26 4L-25 7L-23 8L-25 9L-26 12L-27 9L-29 8L-27 7Z" fill="#ffda76"/>
-        </g>
-        {[[-38,-81,-11],[36,-91,14],[-45,-50,-8],[46,-44,10]].map(([dx,dy,a],i)=>
-            <g key={i} transform={`translate(${dx} ${dy})`}>
-                <path d="M0-12V0" stroke="#fff1bc" strokeWidth="1.3"/>
-                <g transform={`rotate(${a})`}>
-                    <rect x="-10" y="-5" width="20" height="13" rx="1.7" fill={i===0||i===3?'#ffad94':'#fff0bd'}/>
-                    <path d="M-9-4L0 3L9-4" fill={snow} stroke="#d16a56" strokeWidth="1.1"/><circle cy="3" r="1.5" fill="#ad3d4a"/>
-                </g>
-            </g>)}
-        <g transform="translate(1 -48)">
-            <g key={ornament} className={ornament?'fm-medal':undefined}>
-                <circle r={ornament?17:10} fill="#b84650"/>
-                <circle cy="-1" r={ornament?14:7.5} fill={ornament?'#fff4d3':'#f08369'}/>
-                {!ornament?<path d="M-4-1L4-5L0 4L-1 0Z" fill={ivory}/>:
-                    ornament==='爱心'?<Heart x={0} y={0} r={1.05}/>:ornament==='月亮'?<path d="M3-11A10 10 0 1 0 10 4Q-7 5 3-11" fill="#eda046"/>:
-                    ornament==='雪花'?series(6).map(i=><path key={i} transform={`rotate(${60*i})`} d="M0 0V-10M-3-8L0-5L3-8" stroke="#579992" fill="none" strokeWidth="2.1" strokeLinecap="round"/>):
-                    <Star x={0} y={-1} r={8.6}/>}
-            </g>
-        </g>
-    </g>;
-}
 function Parcel({x,y,s=1,fill=rose,tape=ivory}:{x:number;y:number;s?:number;fill?:string;tape?:string}){
     return <g transform={`translate(${x} ${y}) scale(${s})`}>
         <rect x="-14" y="-22" width="28" height="23" rx="3" fill={fill}/>
@@ -246,18 +187,6 @@ export function House({place}:{place:Door}){
     </svg>;
 }
 
-export function Tree({ornament}:{ornament:string}){
-    return <svg className="fv-tree" viewBox="0 0 300 192" aria-hidden>
-        <ellipse cx="150" cy="174" rx="118" ry="14" fill="#e8d5cd"/>
-        <SnowPine x={52} y={163} s={.69} v={2}/>
-        <SnowPine x={251} y={158} s={.86} v={0}/>
-        <Mailbox x={76} y={172} s={1.09}/>
-        <PostFir x={151} y={177} s={.97} ornament={ornament}/>
-        <Parcel x={48} y={177} s={.68} fill="#c94d61"/><Parcel x={102} y={177} s={1.1} fill="#f9b35c"/>
-        <Parcel x={201} y={176} s={1.26} tape="#ffc5ba"/>
-        <Bunny x={235} y={164} s={1.5}/>
-    </svg>;
-}
 
 // 明信片分为远山、村落和前景。保留中间的雪地给立绘落脚。
 const ink={
@@ -268,7 +197,7 @@ const ink={
     theatre:['#43225b','#ed90aa','#95557c','#643959','#ffd8ca'],
     cafe:['#465385','#f8acaa','#887096','#574567','#ffead5'],
 };
-export function Vista({place='cafe',cover=false}:{place?:Door;cover?:boolean}){
+export function Vista({place='cafe'}:{place?:Door}){
     const [night,sunset,hill,town,ground]=ink[place];
     const id='fm'+useId().replace(/:/g,'');
     return <svg className="fm-vista" viewBox="0 0 480 330" preserveAspectRatio="xMidYMid slice" aria-hidden>
@@ -308,20 +237,6 @@ export function Vista({place='cafe',cover=false}:{place?:Door;cover?:boolean}){
             <path d="M0 12Q250 118 480 0" stroke={ivory} strokeWidth="2" fill="none"/>
             {series(16).map(i=><Star key={i} x={i*32} y={19+201*i/15*(1-i/15)-i*.8} r={i%2?4:9} color={i%3?'#fff1be':'#ff9e96'}/>)}
         </>}
-        {cover&&<>
-            <ellipse cx="236" cy="296" rx="143" ry="12" fill="#eadad6"/>
-            <PostFir x={233} y={299} s={1.46}/>
-            <Mailbox x={111} y={293} s={1.74}/>
-            <Parcel x={156} y={298} s={1.22}/><Parcel x={188} y={300} s={.78} fill={butter}/>
-            <Parcel x={286} y={298} s={1.25} fill="#ffb1b7" tape="#ce3e55"/>
-            <Bunny x={346} y={281} s={2.08}/>
-            <g className="fv-fold">
-                <path d="M27 105Q132 139 114 76C102 39 70 73 101 81Q153 96 161 51" stroke="#fff1cc" fill="none" strokeWidth="2" strokeDasharray="3 6" strokeLinecap="round"/>
-                <path d="M120 40L206 10L158 54Z" fill={snow}/><path d="M158 54L206 10L162 79Z" fill="#f3a595"/>
-                <path d="M162 79L206 10L176 60Z" fill="#c06c66"/><path d="M162 52L206 10L191 69Z" fill="#ffdcc2"/>
-                <Heart x={184} y={51} r={.65}/>
-            </g>
-        </>}
     </svg>;
 }
 
@@ -332,7 +247,7 @@ export function Village(){
     </div>;
 }
 export function Plane(){
-    return <div className="fv-plane"><Vista cover/><span className="fm-postmark">SULLY<br/>12.24</span></div>;
+    return <div className="fv-plane"><Postcard/><span className="fm-postmark">SULLY<br/>12.24</span></div>;
 }
 export function Trim(){
     return <svg className="fm-trim" viewBox="0 0 420 65" aria-hidden>

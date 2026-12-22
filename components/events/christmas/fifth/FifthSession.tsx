@@ -8,15 +8,15 @@ import {useChristmasSoundscape} from '../ChristmasSoundscape';
 import {printLetter} from './keepsakes';
 import {places,placeNames,type Place} from './catalog';
 import {Shops} from './Shops';
-import type {Draft} from './Bazaar';
-import {marketBatches,purposes} from '../../../../utils/christmas2026/fifthScript';
+import {scheduleFor} from '../../../../utils/christmas2026/fifthScript';
 import {Company,Banter,AsideLine,Portrait} from './CompanyScene';
 import {FifthPresence} from './FifthPresence';
 import {useLocalBackHandler} from '../../../../hooks/useLocalBackHandler';
 import {dateCast} from '../../../../utils/christmas2026/fifthFaces';
 import {Market,Pause,Garland,LightNotice,type SouvenirLight} from './MarketCompany';
 import {Finale,WindowPrint,type Phase} from './Finale';
-import {Plane,Tree,Village,House,Trim} from './Town';
+import {Plane,Village,House,Trim} from './Town';
+import {Postcard} from './Postcard';
 import './fifth.css';
 
 type Props=WriterInput & {
@@ -27,7 +27,6 @@ type Props=WriterInput & {
 };
 const hours:Record<string,string>={ticket:'23:55',album:'00:00'};
 const phases:Phase[]=['draw','count','black','return','fireworks'];
-const ornaments=['星星','雪花','爱心','月亮'];
 type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
 
 export function FifthSession(props:Props) {
@@ -47,7 +46,6 @@ export function FifthSession(props:Props) {
     const [selected,pick]=useState<Place>();
     const [glow,illuminate]=useState<SouvenirLight>();
     const [last,passed]=useState<Place>();
-    const [handmade,list]=useState<Draft>();
     const [resting,rest]=useState(false);
     const [ticket,showTicket]=useState(false);
     const [memory,permit]=useState(false);
@@ -111,7 +109,7 @@ export function FifthSession(props:Props) {
     }
     function cut(){writer.current?.stop();writer.current=undefined;report('');}
     function home(){
-        cut();illuminate(undefined);play(false);rest(false);showTicket(false);passed(undefined);list(undefined);open(undefined);pick(undefined);unfold(false);screen(undefined);popup(null);permit(false);
+        cut();illuminate(undefined);play(false);rest(false);showTicket(false);passed(undefined);open(undefined);pick(undefined);unfold(false);screen(undefined);popup(null);permit(false);
     }
     function stop(){
         cut();patch({stopped:true});popup(null);
@@ -132,7 +130,7 @@ export function FifthSession(props:Props) {
                 current:()=>book.current.active,update:patch,report,
                 failed:slot=>{
                     trackEvent('圣诞约会生成失败');
-                    notify(slot===0?'原来的候选回忆已不可用，请回首页重新开始。':slot?purposes[slot]+'没有写完。可以在双人票里重试。':'进度未确认或请求受阻。生成已停止，请检查存储或调试抓取。');
+                    notify(slot===0?'原来的候选回忆已不可用，请回首页重新开始。':slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里重试。':'进度未确认或请求受阻。生成已停止，请检查存储或调试抓取。');
                 },
             });
             writer.current.enter();
@@ -221,7 +219,10 @@ export function FifthSession(props:Props) {
     }
     const btn=(id:string,title:string,action:()=>void,style='solid')=><button type="button" data-act={id} className={'fv-btn fv-'+style} onClick={action}>{title}</button>;
     const current=album.active;
+    const schedule=scheduleFor(panel==='saved'?current:t);
+    const {purposes}=schedule;
     const missing=(slot:number)=>!!online&&!!writer.current?.missing(slot);
+    const needsPlan=t?.memory&&!t.plan&&missing(1);
     function askRetry(slot:number){
         selectRetry(slot);
         popup('retry');
@@ -233,13 +234,13 @@ export function FifthSession(props:Props) {
     }
     function waitFor(n:Night,slot:number){
         if(n.stopped)return <>{btn('resume-home','回首页重新授权',home,'light')}</>;
-        const blocked=missing(1)?1:slot;
+        const blocked=needsPlan?1:slot;
         if(missing(blocked))return <>{btn('retry-'+blocked,'重试 · '+purposes[blocked],()=>askRetry(blocked),'light')}</>;
         return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
     }
     const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
-    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 6 次请求，手动重试另计，按服务商计费。开场后会在后台准备所有摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选吐槽不另调用。自制商品、剧场自填词、窗画与黑幕选择留在本机。</p>;
-    const authorization=<p className="fv-note">同意后，本局会将当前角色的共同回忆片段交给对话模型选材。来源为已开启的记忆宫殿、月度总结与可读日记。可随时撤回并清除本局，已发出的请求无法收回。</p>;
+    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 {schedule.window} 次请求，手动重试另计，按服务商计费。开场后会在后台准备其余摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选接话不另调用。接话选择、窗画和黑幕回答留在本机。</p>;
+    const authorization=<p className="fv-note">同意后，本局会将当前角色的共同回忆片段交给对话模型选材。可以使用可读日记和月度总结。若已开启记忆宫殿，也会选取宫殿记忆和同一事件盒里的相关细节。可随时撤回并清除本局，已发出的请求无法收回。</p>;
     const cover=<div className="fv-cover">
         <Trim/>
         <div className="fv-emblem">SULLY　·　CHRISTMAS EVE</div>
@@ -266,7 +267,7 @@ export function FifthSession(props:Props) {
         let body:React.ReactNode;
         if(panel==='retry'&&t?.stopped)body=<><h2>生成已停止</h2><p>回首页后可确认继续，再重试未完成的部分。</p>{btn('home','保存并回到首页',home)}</>;
         else if(panel==='retry')body=<><h2>重试 · {purposes[retrySlot]}</h2>
-            <p>将向对话模型额外发出 1 次请求，可能产生费用。写好的内容会保留。{retrySlot===1?'选材成功后会继续本局尚未开始的生成。':''}</p>
+            <p>将向对话模型额外发出 1 次请求，可能产生费用。写好的内容会保留。{retrySlot===1&&needsPlan?'选材成功后会继续本局尚未开始的生成。':''}</p>
             {btn('confirm-retry','确认重试一次',retry)}</>;
         else if(panel==='saved'&&current)body=<><h2>回到怪奇圣诞夜市</h2>
             {!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
@@ -287,7 +288,7 @@ export function FifthSession(props:Props) {
                 {btn('online',memory?'同意并用回忆出发':'同意调用模型 · 不读取回忆',()=>start())}
             </>:setup}</>;
         else body=<><h2>{t?'这张双人票':'收藏的圣诞夜'}</h2>
-            {t?<>{online&&<><p>已预留 {t.attempted.length} / 6 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
+            {t?<>{online&&<><p>已预留 {t.attempted.length} / {schedule.window} 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
                 {purposes.map((title,slot)=>missing(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
                 {loading&&leave&&btn('leave','暂离，继续生成',()=>{popup(null);leave();})}
                 {btn('stop','停止后续生成',stop,'light')}</>}
@@ -303,10 +304,10 @@ export function FifthSession(props:Props) {
     function contents(n:Night) {
         if(selected){
             const p=selected;
-            if(!shop)return <section className="fv-center"><House place={p}/><h2>{placeNames[p]}</h2>{waitFor(n,2+marketBatches.findIndex(b=>b.includes(p)))}
+            if(!shop)return <section className="fv-center"><House place={p}/><h2>{placeNames[p]}</h2>{waitFor(n,schedule.first+schedule.batches.findIndex(b=>b.includes(p)))}
                 {btn('street','先回街上',()=>pick(undefined),'link')}</section>;
             return <Shops key={p} place={p} text={shop} name={name} user={me} onDone={s=>collect(p,s)} onExit={()=>leaveShop(p)}
-                album={!!page} handmade={handmade} onList={list}
+                album={!!page}
                 company={n.chats?.[p]&&<Banter place={p} pair={pair} chat={n.chats[p]} chosen={n.jokes?.[p]} reply={r=>{
                     if(!page)patch({jokes:{...n.jokes,[p]:r}});
                 }}/>}/>;
@@ -321,7 +322,7 @@ export function FifthSession(props:Props) {
                     <div className="fv-kicker">CHRISTMAS EVE　·　12 / 24</div>
                     <h2>夜市双人票</h2><span className="fv-seal">✦<br/>双人</span>
                     {n.opening?<><p>{me}，</p><p aria-live="polite">{n.opening}</p>
-                        <div className="fv-sign">—— {name}</div></>:waitFor(n,2)}
+                        <div className="fv-sign">—— {name}</div></>:waitFor(n,schedule.first)}
                     <div className="fv-stub"><b>23:55</b><span>平安夜<br/>雪街入口</span><i/></div>
                 </div>{btn('street',ticket?'把票揣好':waiting?'先去街上等你':'走，去逛夜市',()=>{wander();music.triggerCandleHarmony();})}
             </section>;
@@ -329,13 +330,11 @@ export function FifthSession(props:Props) {
         if(n.stage==='street')return <Market pair={pair} t={n} last={last} glow={glow} visit={p=>p==='cafe'?cafe():enter(p)}
             rest={()=>{illuminate(undefined);rest(true);}} ticket={()=>{illuminate(undefined);showTicket(true);}}/>;
         if(n.stage==='cafe')return <section className="fv-center">
-            <div className="fv-kicker">THE CORNER CAFÉ</div><h2>临窗的位子</h2><Tree ornament={n.ornament}/>
-            <p>选一枚火漆挂饰</p>
-            <div className="fv-charms">{ornaments.map(s=><button key={s} aria-pressed={n.ornament===s} onClick={()=>{patch({ornament:s});music.triggerKeepsakeGlow(2);}}>{s}</button>)}</div>
+            <div className="fv-kicker">THE CORNER CAFÉ</div><h2>临窗的位子</h2><Postcard ornament={n.ornament}/>
             <label className="fv-gift">放在树下的礼物　·　选填
                 <input value={gift} maxLength={80} onChange={e=>wrap(e.target.value)} placeholder="一件东西，或者一句话"/>
             </label>
-            {online&&<small>继续会将火漆挂饰和礼物文字交给模型。</small>}
+            {online&&<small>继续会将{n.ornament}火漆挂饰和礼物文字交给模型。</small>}
             {btn('give',gift.trim()?'系上缎带，交换礼物':'看看树下的纸袋',give)}
             {back}
         </section>;
@@ -345,7 +344,7 @@ export function FifthSession(props:Props) {
             <div className="fv-envelope" aria-hidden><i>✦</i></div>
             {n.giftReply&&<AsideLine pair={pair} line="giftReply" mood="happy">{n.giftReply}</AsideLine>}
             {letter?.reaction&&<AsideLine pair={pair} line="reaction" mood="shy">{letter.reaction}</AsideLine>}
-            {letter?btn('read','拆开给我的信',read):waitFor(n,5)}
+            {letter?btn('read','拆开给我的信',read):waitFor(n,schedule.letter)}
             {n.drawing.length>0&&btn('continue-draw','回窗边接着画',()=>advance('draw'),'light')}
             {back}
         </section>;
@@ -359,7 +358,7 @@ export function FifthSession(props:Props) {
         </section>;
         if(n.stage==='album')return <section className="fv-center">
             <div className="fv-kicker">DECEMBER 25　·　00:00</div><h2>第五分钟</h2>
-            {n.drawing.length?<div className="fv-kept"><WindowPrint drawing={n.drawing}/></div>:<Tree ornament={n.ornament}/>}
+            {n.drawing.length?<div className="fv-kept"><WindowPrint drawing={n.drawing}/></div>:<Postcard ornament={n.ornament}/>}
             <Garland visited={n.visited}/><p>{n.midnight?.wish}</p>
             {btn('reread','重读圣诞信',()=>unfold(true))}
             {btn('rewatch','再看一次烟花',()=>screen('fireworks'),'light')}
@@ -371,7 +370,7 @@ export function FifthSession(props:Props) {
     }
     const clock=t&&(hours[scene]||'平安夜');
     const midnight=t?.midnight;
-    const blocked=missing(1)?1:6;
+    const blocked=needsPlan?1:schedule.window;
     return <Company.Provider value={pair}><div className="fv-root" data-statusbar-tone={foreground?'light':undefined} data-scene={scene} data-paper={!phase&&!shop&&scene!=='idle'&&scene!=='street'}>
         <div className="fv-frame">
             {!!t&&phase&&(midnight||phase==='draw')?foreground&&<Finale name={name} banter={t.banter} {...(midnight||{narration:[],wake:'',wish:''})}
