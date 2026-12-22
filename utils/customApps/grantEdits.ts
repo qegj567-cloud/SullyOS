@@ -15,8 +15,8 @@ export function parseWriteNoAsk(key: string): { purposeId: string; characterId?:
 }
 
 /**
- * 收回一个角色：挑选、读聊天、读取记忆、读纪念日几处一起去掉，它名下写入的「不再询问」和语音合成的「不再提醒」也一起去掉。
- * 后两样不连带收回的话，同一个角色以后再被挑上，写入、朗读会直接跳过确认。
+ * 收回一个角色：挑选、读聊天、读取记忆、读纪念日几处一起去掉，它名下写入的「不再询问」、语音合成的「不再提醒」和「供角色使用」的开关也一起去掉。
+ * 后几样不连带收回的话，同一个角色以后再被挑上，写入、朗读会直接跳过确认，它的私聊也会不经用户打开就带上这个 App。
  */
 export function revokeCustomAppCharacter(grants: CustomAppGrants, characterId: string): CustomAppGrants {
   const without = (list: string[] | undefined) => list?.filter((id) => id !== characterId);
@@ -28,8 +28,22 @@ export function revokeCustomAppCharacter(grants: CustomAppGrants, characterId: s
     calendarRead: without(grants.calendarRead),
     ...(grants.writeNoAsk ? { writeNoAsk: grants.writeNoAsk.filter((key) => parseWriteNoAsk(key).characterId !== characterId) } : {}),
     ...(grants.mediaNoAsk ? { mediaNoAsk: grants.mediaNoAsk.filter((key) => parseWriteNoAsk(key).characterId !== characterId) } : {}),
+    ...(grants.shortcutCharacters ? { shortcutCharacters: without(grants.shortcutCharacters) } : {}),
   };
 }
+
+const toggled = (list: string[] | undefined, id: string, on: boolean): string[] => {
+  const rest = (list ?? []).filter((item) => item !== id);
+  return on ? [...rest, id] : rest;
+};
+
+/** 「供角色使用」里一个角色的私聊的开关。 */
+export const setCustomAppShortcutCharacter = (grants: CustomAppGrants, characterId: string, on: boolean): CustomAppGrants =>
+  ({ ...grants, shortcutCharacters: toggled(grants.shortcutCharacters, characterId, on) });
+
+/** 「供角色使用」里一个群的开关。 */
+export const setCustomAppShortcutGroup = (grants: CustomAppGrants, groupId: string, on: boolean): CustomAppGrants =>
+  ({ ...grants, shortcutGroups: toggled(grants.shortcutGroups, groupId, on) });
 
 /** 收回一项写入的「不再询问」。 */
 export const revokeCustomAppWriteNoAsk = (grants: CustomAppGrants, key: string): CustomAppGrants =>

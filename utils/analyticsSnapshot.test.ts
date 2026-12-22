@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const ios = vi.hoisted(() => ({ on: false }));
 vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
-const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown> }>, loaded: false } }));
+const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
 it('陪伴快照只报固定选项，场景正文与私人预设名称不会外发', () => {
     const char = { id: 'c', dateActionChoicesEnabled: true, dateEntryBackground: 'https://PRIVATE_ENTRY', dateStyleConfig: { style: 'PRIVATE_STYLE', tone: 'PRIVATE_TONE', pov: 'PRIVATE_POV', sceneSeed: 'PRIVATE_SCENE', extra: 'PRIVATE_EXTRA' },
@@ -1102,11 +1102,11 @@ it('关了调模型逐次询问的自定义 App 只报档位，安装列表没�
         installedApps.snapshot = {
             loaded: true,
             apps: [
-                { grants: { modelNoAsk: true, characters: [POISON.myName] } },
-                { grants: { modelNoAsk: POISON.token } },
-                { grants: {} },
-                { grants: { modelNoAsk: true } },
-            ],
+                { modelNoAsk: true, characters: [POISON.myName] },
+                { modelNoAsk: POISON.token },
+                {},
+                { modelNoAsk: true },
+            ].map((grants) => ({ grants, permissions: [], shortcuts: [] })),
         };
         const flags = collectFeatureFlags(poisonedSources());
         expect(flags.调模型不询问的App数).toBe('2-3');
@@ -1117,6 +1117,27 @@ it('关了调模型逐次询问的自定义 App 只报档位，安装列表没�
         expect(collectFeatureFlags(poisonedSources()).调模型不询问的App数).toBe('0');
     } finally {
         ios.on = false;
+        installedApps.snapshot = { apps: [], loaded: false };
+    }
+});
+
+it('「供角色使用」打开了没有接在自定义 App 个数后面，只报固定的几种，不带角色、群和快捷方式', () => {
+    const value = (loaded: boolean, ...apps: { grants?: Record<string, unknown>; permissions?: string[]; shortcuts?: unknown[] }[]) => {
+        installedApps.snapshot = { loaded, apps: apps.map((app) => ({ grants: {}, permissions: [], shortcuts: [], ...app })) };
+        const flags = collectFeatureFlags(poisonedSources({ customAppCount: 3 }));
+        expectNoLeak(flags);
+        return flags.自定义App数;
+    };
+    const shortcuts = [{ id: POISON.key, label: POISON.myName }];
+    const shortcutCharacters = [POISON.dbId], shortcutGroups = [POISON.token];
+    try {
+        expect(value(false, { shortcuts, grants: { shortcutCharacters } })).toBe('2-3');
+        expect(value(true, {})).toBe('2-3');
+        expect(value(true, { shortcuts, grants: { shortcutCharacters: [] } })).toBe('2-3·供角色没开');
+        expect(value(true, { permissions: ['status'], grants: { shortcutGroups } })).toBe('2-3·供角色群聊');
+        expect(value(true, {}, { shortcuts, grants: { shortcutCharacters } })).toBe('2-3·供角色私聊');
+        expect(value(true, { shortcuts, grants: { shortcutCharacters } }, { shortcuts, grants: { shortcutGroups } })).toBe('2-3·供角色都开');
+    } finally {
         installedApps.snapshot = { apps: [], loaded: false };
     }
 });

@@ -1,9 +1,10 @@
 // 自定义 App 的 `sully.storage`：主应用收到 App 的 storage.* 调用后只经过这里。
 // 调用方是不可信的 App 代码，method 和每个参数都要检查；错误用稳定的英文短码，App 开发者按它判断。
 // 桌面组件的数据（widget.set / widget.get）也存在这里：hostApi.ts 先按 manifest 校验好，再交给这里写，
-// 和 App 的数据共用配额、限频和这一行的记账。设计见 docs/custom-apps.md「数据」「桌面组件」。
+// 和 App 的数据共用配额、限频和这一行的记账。给角色看的状态（status.set）同样。设计见 docs/custom-apps.md「数据」「桌面组件」「供角色使用」。
 
 import { DB } from '../db';
+import { announceCustomAppStatusChanged } from './installed';
 import { HOST_METHODS } from './protocol';
 import {
   STORAGE_KEY_MAX_LENGTH,
@@ -11,12 +12,16 @@ import {
   STORAGE_WRITE_WINDOW_MS,
   STORAGE_WRITES_PER_WINDOW,
 } from './limits';
+import { CUSTOM_APP_STATUS_DATA_KEY, editCustomAppStatus, parseCustomAppStatus } from './shortcutText';
 import { customAppWidgetDataKey, isCustomAppWidgetDataKey } from './widgets';
 
 const encoder = new TextEncoder();
 const utf8Bytes = (text: string) => encoder.encode(text).length;
 
-const WRITE_METHODS = new Set<string>(['storage.set', 'storage.remove', 'storage.clear', 'widget.set']);
+const WRITE_METHODS = new Set<string>(['storage.set', 'storage.remove', 'storage.clear', 'widget.set', 'status.set']);
+
+/** 宿主记在这个 App 名下的几行：组件数据和给角色看的状态。 */
+const isHostDataKey = (key: string) => isCustomAppWidgetDataKey(key) || key === CUSTOM_APP_STATUS_DATA_KEY;
 
 export function createCustomAppStorage(appId: string, quotaBytes: number) {
   // 第一次用到时从库里算一次，之后随写入在内存里增减。调用排队串行执行，记账不会被并发写乱。
@@ -26,9 +31,9 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
 
   const currentUsage = async () => (used ??= await DB.getCustomAppDataUsage(appId));
 
-  // 组件数据的键归宿主，App 自己的存储碰不到
+  // 组件数据和状态的键归宿主，App 自己的存储碰不到
   const checkKey = (key: unknown): string => {
-    if (typeof key !== 'string' || !key || key.length > STORAGE_KEY_MAX_LENGTH || isCustomAppWidgetDataKey(key)) throw new Error('invalid_key');
+    if (typeof key !== 'string' || !key || key.length > STORAGE_KEY_MAX_LENGTH || isHostDataKey(key)) throw new Error('invalid_key');
     return key;
   };
 
@@ -61,6 +66,14 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
     used = after;
   };
 
+  const remove = async (key: string) => {
+    const before = await currentUsage();
+    const previous = await DB.getCustomAppData(appId, key);
+    if (!previous) return;
+    await DB.deleteCustomAppData(appId, key);
+    used = before - previous.size;
+  };
+
   const run = async (method: string, args: unknown[]): Promise<unknown> => {
     const [rawKey, value] = args;
     switch (method) {
@@ -69,21 +82,16 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
       case 'storage.set':
         await write(checkKey(rawKey), value);
         return undefined;
-      case 'storage.remove': {
-        const key = checkKey(rawKey);
-        const before = await currentUsage();
-        const previous = await DB.getCustomAppData(appId, key);
-        if (!previous) return undefined;
-        await DB.deleteCustomAppData(appId, key);
-        used = before - previous.size;
+      case 'storage.remove':
+        await remove(checkKey(rawKey));
         return undefined;
-      }
       case 'storage.keys':
-        return (await DB.listCustomAppDataKeys(appId)).filter((key) => !isCustomAppWidgetDataKey(key));
-      // 清空也清掉组件数据：它们是这个 App 的数据，用户在应用管理里清空时同样一起删
+        return (await DB.listCustomAppDataKeys(appId)).filter((key) => !isHostDataKey(key));
+      // 清空也清掉组件数据和状态：它们是这个 App 的数据，用户在应用管理里清空时同样一起删
       case 'storage.clear':
         await DB.clearCustomAppData(appId);
         used = 0;
+        announceCustomAppStatusChanged(appId);
         return undefined;
       case 'storage.usage':
         return { used: await currentUsage(), quota: quotaBytes };
@@ -93,6 +101,16 @@ export function createCustomAppStorage(appId: string, quotaBytes: number) {
         return undefined;
       case 'widget.get':
         return read(customAppWidgetDataKey(String(rawKey)));
+      // 文字和角色由 hostApi.ts 校验过。第二个参数是角色标识，不给就是通用的那一段；空串是清除，一段都不剩时整行删掉
+      case 'status.set': {
+        const stored = await read(CUSTOM_APP_STATUS_DATA_KEY);
+        const next = editCustomAppStatus(parseCustomAppStatus(stored), String(rawKey), typeof value === 'string' ? value : undefined);
+        if (next) await write(CUSTOM_APP_STATUS_DATA_KEY, next);
+        else await remove(CUSTOM_APP_STATUS_DATA_KEY);
+        // 不少 App 每次打开都把同一段再写一遍，没变就不必重传云端快照
+        if (JSON.stringify(next) !== JSON.stringify(stored)) announceCustomAppStatusChanged(appId);
+        return undefined;
+      }
       default:
         throw new Error('unknown_method');
     }

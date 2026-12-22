@@ -45,6 +45,8 @@ export interface CustomAppSummary {
   requests: NonNullable<CustomAppManifest['requests']>;
   /** 登记的密钥，filled 是用户填过没有。值不进摘要。 */
   secrets: (CustomAppNetworkSecret & { filled: boolean })[];
+  /** 供聊天里的角色发起的快捷方式；没登记就是空数组。 */
+  shortcuts: NonNullable<CustomAppManifest['shortcuts']>;
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
@@ -96,6 +98,7 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   widgets: app.manifest.widgets ?? [],
   requests: app.manifest.requests ?? [],
   secrets: (app.manifest.secrets ?? []).map((secret) => ({ ...secret, filled: !!app.secretValues?.[customAppSecretKey(secret)] })),
+  shortcuts: app.manifest.shortcuts ?? [],
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
   modelLimits: app.modelLimits ?? {},
@@ -108,9 +111,28 @@ let snapshot: InstalledCustomAppsSnapshot = { apps: [], loaded: false };
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * 私聊提示词里的快捷方式清单或状态可能变了时发，detail 是开着开关的角色标识。
+ * 主动消息的云端快照里烤着这两段，utils/amsgStateSync.ts 听到后重传（docs/custom-apps.md「供角色使用」）。
+ */
+export const CUSTOM_APP_PROMPT_CHANGED_EVENT = 'custom-app-prompt-changed';
+
+function announcePromptChanged(apps: CustomAppSummary[]) {
+  const characterIds = [...new Set(apps.flatMap((app) => app.grants.shortcutCharacters ?? []))];
+  if (characterIds.length && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<string[]>(CUSTOM_APP_PROMPT_CHANGED_EVENT, { detail: characterIds }));
+  }
+}
+
+/** 这个 App 写着的状态变了。 */
+export const announceCustomAppStatusChanged = (id: string) => announcePromptChanged(snapshot.apps.filter((app) => app.id === id));
+
 function publish(apps: CustomAppSummary[]) {
+  const before = snapshot;
   snapshot = { apps: [...apps].sort(byInstalledAt), loaded: true };
   for (const listener of listeners) listener();
+  // 改动前后的两份都算：关掉开关、卸载时只有改动前的那份还写着是哪些角色。第一次读库不算变化。
+  if (before.loaded) announcePromptChanged([...before.apps, ...snapshot.apps].filter((app) => !(before.apps.includes(app) && snapshot.apps.includes(app))));
 }
 
 /** 读库一次；失败时清掉，下一个订阅者或动作再试。 */
@@ -316,7 +338,10 @@ export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelL
 export const setCustomAppFullscreen = (id: string, fullscreen: boolean): Promise<void> => updateInstalled(id, (app) => ({ ...app, fullscreen }));
 
 /** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
-export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);
+export async function clearCustomAppData(id: string): Promise<void> {
+  await DB.clearCustomAppData(id);
+  announceCustomAppStatusChanged(id);
+}
 
 export interface CustomAppReviewResult {
   app: InstalledCustomApp;

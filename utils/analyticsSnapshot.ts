@@ -792,9 +792,22 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 自定义 App ──
         // 只报个数的档位，装了哪些 App 是隐私。
-        自定义App数: bucketFewCount(src.customAppCount),
+        自定义App数: bucketFewCount(src.customAppCount) + customAppChatUseSuffix(),
         ...customAppNoAskFlag(),
     };
+}
+
+/**
+ * 「供角色使用」打开了没有，接在自定义 App 个数后面，不另占一格。
+ * 装着的 App 都用不上这个功能，或者安装列表还没读出来时不接；后一种这份快照里也没有「调模型不询问的App数」。
+ */
+function customAppChatUseSuffix(): string {
+    const { apps, loaded } = getInstalledCustomAppsSnapshot();
+    const usable = loaded ? apps.filter((app) => app.shortcuts.length > 0 || app.permissions.includes('status')) : [];
+    if (!usable.length) return '';
+    const inPrivate = usable.some((app) => (app.grants.shortcutCharacters?.length ?? 0) > 0);
+    const inGroup = usable.some((app) => (app.grants.shortcutGroups?.length ?? 0) > 0);
+    return inPrivate ? (inGroup ? '·供角色都开' : '·供角色私聊') : inGroup ? '·供角色群聊' : '·供角色没开';
 }
 
 /**

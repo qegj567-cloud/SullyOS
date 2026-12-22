@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CUSTOM_APP_API_VERSION } from './limits';
 import { API_VERSION_FEATURES, validateManifest } from './manifest';
-import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_SHORTCUT_SCENES, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { WORLDBOOK_SCENE_CATEGORIES } from '../worldbookScenes';
 import { validateCustomWidget } from '../launcherWidgetTemplate';
 
 const validRaw = () => ({
@@ -79,8 +80,8 @@ describe('validateManifest', () => {
   });
 
   it('api 过高', () => {
-    expect(CUSTOM_APP_API_VERSION).toBe(3);
-    expect(errorOf({ ...validRaw(), api: 4 })).toBe('此 App 需要更新版本的应用才能安装');
+    expect(CUSTOM_APP_API_VERSION).toBe(4);
+    expect(errorOf({ ...validRaw(), api: 5 })).toBe('此 App 需要更新版本的应用才能安装');
   });
 
   it.each([0, 1.5, '1', undefined])('api 不是正整数：%s', api => {
@@ -386,6 +387,92 @@ describe('联网：requests 和 secrets', () => {
   });
 });
 
+describe('快捷方式', () => {
+  const shortcut = {
+    id: 'log-mood', label: '记录心情', description: '用户提到当下的心情时，替用户记一条',
+    scenes: ['chat.private', 'group.groupChat'], params: [{ name: 'mood', label: '心情' }, { name: 'note', label: '备注' }],
+  };
+  const raw = (patch: Record<string, unknown> = {}) => ({
+    id: 'com.example.mood', name: '小明的心情', version: '1.0.0', author: '小明', api: 4, permissions: ['characters', 'status'], shortcuts: [shortcut], ...patch,
+  });
+  const one = (patch: Record<string, unknown>) => raw({ shortcuts: [{ ...shortcut, ...patch }] });
+  const shortcutsOf = (input: unknown) => {
+    const result = validateManifest(input);
+    if (!result.ok) throw new Error(result.error);
+    return result.manifest.shortcuts;
+  };
+
+  it('合规的原样通过，表外字段丢掉；没有参数、没登记时都不带对应的字段', () => {
+    expect(shortcutsOf(one({ extra: 1, params: [{ ...shortcut.params[0], extra: 1 }, shortcut.params[1]] }))).toEqual([shortcut]);
+    const { params: _params, ...bare } = shortcut;
+    expect(shortcutsOf(one({ params: [] }))).toEqual([bare]);
+    for (const shortcuts of [[], undefined]) {
+      const result = validateManifest(raw({ shortcuts }));
+      expect(result.ok && result.manifest).not.toHaveProperty('shortcuts');
+    }
+  });
+
+  it('个数、id、名称、说明', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ ...shortcut, id: `s${i}` }));
+    expect(shortcutsOf(raw({ shortcuts: many(8) }))).toHaveLength(8);
+    expect(errorOf(raw({ shortcuts: many(9) }))).toContain('最多登记 8 个');
+    expect(errorOf(raw({ shortcuts: [shortcut, shortcut] }))).toContain('重复');
+    expect(errorOf(raw({ shortcuts: {} }))).toContain('列表');
+    expect(errorOf(raw({ shortcuts: ['x'] }))).toContain('形式');
+    expect(errorOf(one({ id: 'Bad_ID' }))).toContain('id');
+    expect(errorOf(one({ label: '字'.repeat(41) }))).toContain('label');
+    expect(errorOf(one({ label: '一\n二' }))).toContain('换行');
+    expect(shortcutsOf(one({ description: '字'.repeat(100) }))).toHaveLength(1);
+    for (const description of ['字'.repeat(101), '', undefined, '一\n二']) expect(errorOf(one({ description }))).toContain('description');
+  });
+
+  it('名称、说明和参数的说明里有看不见的标签字符：报错；别的字段照旧不查', () => {
+    for (const hidden of ['\u{E0000}', '\u{E0041}', '\u{E007F}']) {
+      for (const patch of [{ label: `记录${hidden}心情` }, { description: `记一条${hidden}` }, { params: [{ name: 'mood', label: `心${hidden}情` }] }]) {
+        expect(errorOf(one(patch))).toContain('不可见字符');
+      }
+      expect(validateManifest(raw({ name: `心${hidden}情` })).ok).toBe(true);
+    }
+  });
+
+  it('场合：非空、只收私聊和群聊、不重复；编号和世界书启用场景一致', () => {
+    for (const scenes of [[], undefined, 'chat.private']) expect(errorOf(one({ scenes }))).toContain('scenes');
+    for (const scene of ['chat', 'offline.date', 1]) expect(errorOf(one({ scenes: [scene] }))).toContain('仅可填写');
+    expect(errorOf(one({ scenes: ['chat.private', 'chat.private'] }))).toContain('重复');
+    const known = WORLDBOOK_SCENE_CATEGORIES.flatMap((category) => category.subs.map((sub) => sub.id as string));
+    for (const scene of CUSTOM_APP_SHORTCUT_SCENES) expect(known).toContain(scene);
+  });
+
+  it('参数：最多 4 个，名字的写法和占位名一样、不重名', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `p${i}`, label: '参数' }));
+    expect(shortcutsOf(one({ params: many(4) }))![0].params).toHaveLength(4);
+    expect(errorOf(one({ params: many(5) }))).toContain('最多 4 个');
+    expect(errorOf(one({ params: 'x' }))).toContain('列表');
+    expect(errorOf(one({ params: [null] }))).toContain('形式');
+    expect(errorOf(one({ params: [many(1)[0], many(1)[0]] }))).toContain('重复');
+    for (const name of ['', '1a', 'a-b', '名字', 'a'.repeat(33), undefined]) expect(errorOf(one({ params: [{ name, label: '参数' }] }))).toContain('name');
+    expect(errorOf(one({ params: [{ name: 'a', label: '' }] }))).toContain('label');
+  });
+
+  it('用于私聊的要同时申请 characters，只用于群聊的不用；status 不能标为必需', () => {
+    expect(errorOf(raw({ permissions: [] }))).toContain('characters');
+    expect(shortcutsOf({ ...one({ scenes: ['group.groupChat'] }), permissions: [] })).toHaveLength(1);
+    expect(errorOf(raw({ requiredPermissions: ['status'] }))).toContain('不能标记为必需');
+  });
+
+  it('低版本包里同名的杂字段当表外字段丢掉，结果和没写一样；合法的要求写 4', () => {
+    const old = { id: 'com.example.old', name: '旧包', version: '1', author: '小明', description: '', permissions: [], requiredPermissions: [], modelPurposes: [] };
+    for (const api of [1, 2, 3]) {
+      // 最后一个只差没申请 characters
+      for (const shortcuts of ['x', 1, null, {}, [{}], ['log'], [{ id: 'log', label: '记一条' }], Array(20).fill(shortcut), [shortcut]]) {
+        expect(validateManifest({ ...old, api, shortcuts })).toEqual({ ok: true, manifest: { ...old, api } });
+      }
+      expect(errorOf({ ...raw(), permissions: ['characters'], api })).toContain('写为 4');
+    }
+    expect(errorOf({ ...old, api: 4, shortcuts: 'x' })).toContain('shortcuts');
+  });
+});
+
 describe('接口版本：从版本 2 起才有的东西', () => {
   // 版本 1 的全部权限和写入目标，定死在这里。之后新加的权限、目标没登记进 API_VERSION_FEATURES 的话，下面会挂。
   const V1_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'];
@@ -399,6 +486,7 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     'images.pick': { permissions: ['images.pick'] },
     audio: { permissions: ['audio'] },
     network: { permissions: ['network'], requests: [{ id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }], secrets: [{ id: 'key', label: 'Key', host: 'api.example.com' }] },
+    status: { permissions: ['status'] },
   };
   const targetUse = (target: string) => ({
     permissions: target === 'memory.palace' ? ['memory.recall', 'write'] : ['write'],
@@ -411,9 +499,10 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     widgets: { widgets: [{ id: 'today', name: '今天', sizes: ['2x2'], html: '<p>{{app.mood}}</p>', css: '', slots: { mood: '还没记' } }] },
     requests: permissionUse.network,
     secrets: permissionUse.network,
+    shortcuts: { shortcuts: [{ id: 'log', label: '记一条', description: '替用户记一条', scenes: ['group.groupChat'] }] },
   };
 
-  const sinceOf = (name: string) => (['权限 network', 'requests', 'secrets'].includes(name) ? 3 : 2);
+  const sinceOf = (name: string) => (['权限 status', 'shortcuts'].includes(name) ? 4 : ['权限 network', 'requests', 'secrets'].includes(name) ? 3 : 2);
   const cases: [string, Record<string, unknown>][] = [
     ...CUSTOM_APP_PERMISSIONS.filter((permission) => !V1_PERMISSIONS.includes(permission)).map((permission): [string, Record<string, unknown>] => [`权限 ${permission}`, permissionUse[permission]]),
     ...CUSTOM_APP_WRITE_TARGETS.filter((target) => !V1_WRITE_TARGETS.includes(target)).map((target): [string, Record<string, unknown>] => [`写入目标 ${target}`, targetUse(target)]),

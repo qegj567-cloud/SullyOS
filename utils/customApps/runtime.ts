@@ -550,6 +550,10 @@ const sully = Object.freeze({
   network: Object.freeze({
     request: (requestId: string, values?: unknown) => callHost('network.request', values === undefined ? [requestId] : [requestId, values]),
   }),
+  // 原样带上给了几个参数：写了第二个参数却是 undefined 的，宿主按参数有误拒掉，不会当成写给所有人的那段
+  status: Object.freeze({
+    set: (...args: unknown[]) => callHost('status.set', args),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

@@ -1023,6 +1023,8 @@ describe('启动参数', () => {
     const card = setup({ permissions: [], launch: { source: 'card', writeId: 'w9' } });
     await expect(card.call('launch')).resolves.toEqual({ source: 'card', writeId: 'w9' });
     await expect(card.call('launch', ['伪造'])).resolves.toEqual({ source: 'card', writeId: 'w9' });
+    const shortcut = { source: 'shortcut' as const, shortcutId: 'log', args: { mood: '困', note: '' }, scene: 'group.groupChat' as const, character: null };
+    await expect(setup({ permissions: [], launch: shortcut }).call('launch')).resolves.toEqual(shortcut);
   });
 });
 
@@ -1351,5 +1353,35 @@ describe('App 自带的声音', () => {
     const ctx = setup();
     ctx.dispose();
     expect(ctx.audio.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('给角色看的状态', () => {
+  const reviewed = (overrides: Parameters<typeof setup>[0] = {}) => setup({ permissions: ['characters', 'status'], source: 'reviewed', grants: { characters: ['c1'] }, ...overrides });
+
+  it('通用的和专属的都交给存储，看不见的字符剥掉，不弹确认', async () => {
+    const ctx = reviewed();
+    await expect(ctx.call('status.set', [' 今天\u200b已\u{E0041}\u{E007F}打卡\u202e '])).resolves.toBeUndefined();
+    expect(ctx.storage.call).toHaveBeenLastCalledWith('status.set', ['今天已打卡']);
+    await ctx.call('status.set', ['只给你', 'c1']);
+    expect(ctx.storage.call).toHaveBeenLastCalledWith('status.set', ['只给你', 'c1']);
+    await ctx.call('status.set', ['']);
+    expect(ctx.storage.call).toHaveBeenLastCalledWith('status.set', ['']);
+    expect(ctx.ui.confirmGrant).not.toHaveBeenCalled();
+  });
+
+  it('按顺序拒：没申请、没过审、参数不对、角色没挑过、太长', async () => {
+    const long = '字'.repeat(201);
+    await expect(setup({ permissions: ['characters'] }).call('status.set', [1])).rejects.toThrow('permission_not_declared');
+    await expect(reviewed({ source: 'file' }).call('status.set', [1])).rejects.toThrow('not_reviewed');
+    const ctx = reviewed();
+    await expect(ctx.call('status.set', [])).rejects.toThrow('invalid_argument');
+    await expect(ctx.call('status.set', [{}, 'c1'])).rejects.toThrow('invalid_argument');
+    // 角色写成了 undefined、null：不能当成写给所有人的
+    for (const character of [undefined, null, '', 1]) await expect(ctx.call('status.set', ['只给你', character])).rejects.toThrow('invalid_argument');
+    await expect(ctx.call('status.set', [long, 'c2'])).rejects.toThrow('character_not_granted');
+    await expect(ctx.call('status.set', [long])).rejects.toThrow('value_too_large');
+    expect(ctx.storage.call).not.toHaveBeenCalled();
+    await ctx.call('status.set', ['😀'.repeat(200)]);
   });
 });

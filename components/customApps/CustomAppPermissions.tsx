@@ -1,7 +1,7 @@
 // 自定义 App 申请的权限，用大白话列出来。安装页、应用管理的详情页共用；以后的授权页也读这份文案。
-// 用途、请求和密钥的 label，图片和请求的地址都来自不可信的包，只当文本显示。
+// 用途、请求、密钥和快捷方式的文字，图片和请求的地址都来自不可信的包，只当文本显示。
 import React from 'react';
-import { MODEL_KIND_PERMISSION, modelPurposeKind, type CustomAppManifest, type CustomAppModelPurpose, type CustomAppPermission, type CustomAppWritePurpose, type CustomAppWriteTarget } from '../../utils/customApps/types';
+import { MODEL_KIND_PERMISSION, modelPurposeKind, type CustomAppManifest, type CustomAppModelPurpose, type CustomAppPermission, type CustomAppShortcut, type CustomAppShortcutScene, type CustomAppWritePurpose, type CustomAppWriteTarget } from '../../utils/customApps/types';
 
 export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   characters: '读取你选择的角色的名字、头像、设定和挂载的世界书',
@@ -16,6 +16,7 @@ export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   audio: '播放声音',
   write: '将内容写入你的数据',
   network: '联网，向其登记的地址发送数据',
+  status: '向角色展示状态',
 };
 
 /** 列在某项权限下面的调模型用途：对话、识图、语音合成各列在自己的权限下，类型由所在的那一项看出来。 */
@@ -44,8 +45,29 @@ export const customAppWriteTargetText = (purpose: Pick<CustomAppWritePurpose, 't
 
 export const CUSTOM_APP_TRIGGER_TEXT = { user: '手动', auto: '自动' } as const;
 
-const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls' | 'requests' | 'secrets'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [], requests = [], secrets = [] }) => {
-  if (!permissions.length) return <p className="text-sm text-slate-600">仅使用自身的存储</p>;
+export const CUSTOM_APP_SCENE_TEXT: Record<CustomAppShortcutScene, string> = { 'chat.private': '私聊', 'group.groupChat': '群聊' };
+
+/** 清单里快捷方式这一项的说法。它不对应哪项权限，另占一行。 */
+export const CUSTOM_APP_SHORTCUTS_TEXT = '向角色提供快捷方式';
+
+/** 逐个列出快捷方式。名字、说明和参数的名字都会进官方聊天的提示词，所以全部列出来。 */
+export const CustomAppShortcutList: React.FC<{ shortcuts: readonly CustomAppShortcut[] }> = ({ shortcuts }) => (
+  <ul className="space-y-1">
+    {shortcuts.map(({ id, label, description, scenes, params = [] }) => (
+      <li key={id} className="text-xs text-slate-500">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 break-words">{label}</span>
+          <span className="shrink-0 text-slate-400">{scenes.map((scene) => CUSTOM_APP_SCENE_TEXT[scene]).join('、')}</span>
+        </span>
+        <span className="block break-words text-slate-400">{description}</span>
+        {params.length > 0 && <span className="block break-words text-slate-400">参数：{params.map((param) => param.label).join('、')}</span>}
+      </li>
+    ))}
+  </ul>
+);
+
+const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls' | 'requests' | 'secrets' | 'shortcuts'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [], requests = [], secrets = [], shortcuts = [] }) => {
+  if (!permissions.length && !shortcuts.length) return <p className="text-sm text-slate-600">仅使用自身的存储</p>;
   return (
     <ul className="space-y-2">
       {permissions.map((permission) => (
@@ -113,6 +135,15 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
           )}
         </li>
       ))}
+      {shortcuts.length > 0 && (
+        <li className="text-sm text-slate-700">
+          <span className="flex gap-2">
+            <span className="text-slate-300">•</span>
+            <span className="min-w-0 flex-1">{CUSTOM_APP_SHORTCUTS_TEXT}</span>
+          </span>
+          <div className="mt-1.5 ml-4"><CustomAppShortcutList shortcuts={shortcuts} /></div>
+        </li>
+      )}
     </ul>
   );
 };

@@ -73,6 +73,12 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     expect(app).not.toHaveProperty('fingerprint');
   });
 
+  it('「供角色使用」的开关跟着按角色的授权保留，形状不对的去掉', () => {
+    const grantsOf = (grants: unknown) => sanitizeRestoredCustomApps([row({ grants })]).apps[0].grants;
+    expect(grantsOf({ characters: ['c1'], shortcutCharacters: ['c1', 7], shortcutGroups: ['g1'] })).toEqual({ characters: ['c1'], shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
+    expect(grantsOf({ shortcutCharacters: 'c1', shortcutGroups: { g1: true } })).toEqual({});
+  });
+
   it('同意过连接的主机不带回来：它只能在确认框里点', () => {
     const [app] = sanitizeRestoredCustomApps([row({ grants: { characters: ['c1'], networkHosts: ['api.example.com'] } })]).apps;
     expect(app.grants).toEqual({ characters: ['c1'] });

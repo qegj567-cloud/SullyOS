@@ -2,7 +2,7 @@
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
 export const CUSTOM_APP_PERMISSIONS = [
-  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write', 'network',
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write', 'network', 'status',
 ] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 
@@ -51,7 +51,28 @@ export type CustomAppLaunch =
   /** 从私聊里 App 写的消息下面的「打开」按钮打开。writeId 是写这条消息时 sully.write 返回的编号。 */
   | { source: 'card'; writeId: string }
   /** 点桌面上这个 App 的组件打开。widgetId 是 manifest 里登记的组件 id。 */
-  | { source: 'widget'; widgetId: string };
+  | { source: 'widget'; widgetId: string }
+  /**
+   * 点聊天里角色发起的快捷方式卡片打开。args 是登记过的参数名 → 文字，角色没给的是空串；内容是角色写的，对 App 是不可信输入。
+   * character 是发起的角色，只在它是挑给这个 App 的角色时给，否则（包括群友）是 null。
+   */
+  | { source: 'shortcut'; shortcutId: string; args: Record<string, string>; scene: CustomAppShortcutScene; character: string | null };
+
+/** 快捷方式能支持的场合，编号沿用世界书启用场景（utils/worldbookScenes.ts）。加场合要登记进接口版本。 */
+export const CUSTOM_APP_SHORTCUT_SCENES = ['chat.private', 'group.groupChat'] as const;
+export type CustomAppShortcutScene = (typeof CUSTOM_APP_SHORTCUT_SCENES)[number];
+
+/** 包里登记的一个快捷方式：聊天里的角色能发起，用户点开卡片后由 App 接手。见 docs/custom-apps.md「供角色使用」。 */
+export interface CustomAppShortcut {
+  id: string;
+  /** 卡片和提示词里显示的固定名字。 */
+  label: string;
+  /** 给角色看的一句说明。 */
+  description: string;
+  scenes: CustomAppShortcutScene[];
+  /** 没有参数时不带这个字段。 */
+  params?: { name: string; label: string }[];
+}
 
 /**
  * 包里登记的一个桌面组件：一份模板组件（字段同 types.ts 的 LauncherCustomWidget，不带 open），
@@ -115,6 +136,8 @@ export interface CustomAppManifest {
   requests?: CustomAppNetworkRequest[];
   /** 联网请求用到的密钥。没登记就不带这个字段。 */
   secrets?: CustomAppNetworkSecret[];
+  /** 供聊天里的角色发起的快捷方式。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  shortcuts?: CustomAppShortcut[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
@@ -151,6 +174,10 @@ export interface CustomAppGrants {
   mediaNoAsk?: string[];
   /** 用户同意过连接的主机，只有过审的 App 才有。恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。 */
   networkHosts?: string[];
+  /** 「供角色使用」打开了的私聊，记角色标识。角色还在 characters 里才算数。 */
+  shortcutCharacters?: string[];
+  /** 「供角色使用」打开了的群聊，记群标识。 */
+  shortcutGroups?: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */

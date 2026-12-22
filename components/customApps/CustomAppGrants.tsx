@@ -1,26 +1,28 @@
-// 应用管理详情页里的几块：已经给出的授权（逐项收回）、调模型的询问方式和次数上限、识图和语音合成的次数上限、召回记忆和自动写入的每日上限、联网用的密钥。
-// 设计见 docs/custom-apps.md「应用管理」「调模型」「识图与语音合成」「写入」。
+// 应用管理详情页里的几块：已经给出的授权（逐项收回）、供聊天里的角色使用的开关和状态、调模型的询问方式和次数上限、识图和语音合成的次数上限、召回记忆和自动写入的每日上限、联网用的密钥。
+// 设计见 docs/custom-apps.md「应用管理」「供角色使用」「调模型」「识图与语音合成」「写入」。
 // 收回是可逆的，不弹确认；关掉「每次询问」是长期授权、会花钱，要先确认；删掉的密钥找不回来，也先确认。
 // 密钥的值不回显，这里只知道填没填。
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { setCustomAppGrants, setCustomAppModelLimits, setCustomAppSecret, type CustomAppSummary } from '../../utils/customApps/installed';
-import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppNetworkHost, revokeCustomAppWriteNoAsk, stepsWithCurrent } from '../../utils/customApps/grantEdits';
+import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppNetworkHost, revokeCustomAppWriteNoAsk, setCustomAppShortcutCharacter, setCustomAppShortcutGroup, stepsWithCurrent } from '../../utils/customApps/grantEdits';
+import { clearCustomAppStatus, readCustomAppStatus, type CustomAppStatus } from '../../utils/customApps/shortcuts';
 import { getCustomAppModelUsage } from '../../utils/customApps/modelUsage';
 import {
   MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS, MODEL_KIND_LIMITS,
   WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS,
 } from '../../utils/customApps/limits';
-import { CUSTOM_APP_MODEL_KINDS, modelPurposeKind, type CustomAppGrants as Grants, type CustomAppModelKind, type CustomAppModelLimits } from '../../utils/customApps/types';
+import { CUSTOM_APP_MODEL_KINDS, modelPurposeKind, type CustomAppGrants as Grants, type CustomAppModelKind, type CustomAppModelLimits, type CustomAppShortcutScene } from '../../utils/customApps/types';
 import { MODEL_KIND_TEXT } from './CustomAppModelPill';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
-import { FIELD_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
+import { FIELD_CLASS, FIELD_HELP_CLASS, SECTION_HEADING_CLASS } from '../os/fieldStyles';
 import { ApiInput } from '../settings/ApiInput';
 import SettingsSelect from '../settings/SettingsSelect';
 import { trackCustomAppAutoWriteLimit, trackCustomAppWriteNoAskRevoked } from '../../utils/customAppAnalytics';
+import { CUSTOM_APP_SCENE_TEXT } from './CustomAppPermissions';
 import { CharacterAvatar } from './CustomAppPromptLayer';
 
 const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read'] as const;
@@ -120,6 +122,100 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+};
+
+/** 「供角色使用」的一组开关：一个角色的私聊或一个群一行。 */
+const ChatSwitches: React.FC<{ scene: CustomAppShortcutScene; items: readonly { id: string; name: string; avatar?: string }[]; empty: string; on: readonly string[]; onChange(id: string, next: boolean): void }> = ({ scene, items, empty, on, onChange }) => (
+  <div>
+    <h3 className={SECTION_HEADING_CLASS}>{CUSTOM_APP_SCENE_TEXT[scene]}</h3>
+    {items.length === 0 ? <p className="mt-2 text-sm text-slate-400">{empty}</p> : (
+      <ul className="mt-2 space-y-3">
+        {items.map(({ id, name, avatar }) => (
+          <li key={id} className="flex items-center gap-3">
+            <CharacterAvatar name={name} avatar={avatar} className="w-9 h-9 rounded-full text-sm" />
+            <span className="min-w-0 flex-1 truncate text-sm text-slate-700">{name}</span>
+            <Switch aria-label={`${CUSTOM_APP_SCENE_TEXT[scene]} ${name}`} checked={on.includes(id)} onChange={(next) => onChange(id, next)} />
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+);
+
+/** 供聊天里的角色使用：在哪些聊天打开、包里登记的快捷方式、App 现在写着的状态。快捷方式和状态的文字都来自 App，只当纯文字显示。 */
+const ChatUseCard: React.FC<Props> = ({ app, run }) => {
+  const { characters, groups } = useOS();
+  const { id: appId, grants, permissions, shortcuts } = app;
+  const hasStatus = permissions.includes('status');
+  // null：还在读；'failed'：没读出来
+  const [status, setStatus] = useState<CustomAppStatus | null | 'failed'>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    readCustomAppStatus(appId).then((next) => { if (alive) setStatus(next); }, (error) => {
+      console.warn(`[customApps] 读取状态失败，应用 ${appId}`, error);
+      if (alive) setStatus('failed');
+    });
+    return () => { alive = false; };
+  }, [appId, version]);
+
+  const save = (next: Grants) => void run(() => setCustomAppGrants(appId, next), FAILURE);
+  const supports = (scene: CustomAppShortcutScene) => hasStatus || shortcuts.some((shortcut) => shortcut.scenes.includes(scene));
+  // 只有过审的 App 的状态进提示词（shortcuts.ts 的 readCustomAppStatusBlock）；变回未审或更新后不再申请的，旧状态照样列出来让人清
+  const statusShown = app.source === 'reviewed' && hasStatus;
+  const texts: { text: string; audience: string; characterId?: string }[] = status === null || status === 'failed' ? [] : [
+    ...(status.all ? [{ text: status.all, audience: '全部' }] : []),
+    ...Object.entries(status.characters).map(([characterId, text]) => ({ text, characterId, audience: characters.find((item) => item.id === characterId)?.name ?? '已删除的角色' })),
+  ];
+
+  return (
+    <section className={`${card} space-y-4`}>
+      <h2 className="text-xs font-bold text-slate-500">供角色使用</h2>
+      {/* 没申请选择角色的 App 挑不到角色，私聊用不上 */}
+      {permissions.includes('characters') && supports('chat.private') && (
+        <ChatSwitches
+          scene="chat.private"
+          items={characters.filter((item) => grants.characters?.includes(item.id))}
+          empty="暂无已选择的角色"
+          on={grants.shortcutCharacters ?? []}
+          onChange={(id, next) => save(setCustomAppShortcutCharacter(grants, id, next))}
+        />
+      )}
+      {supports('group.groupChat') && (
+        <ChatSwitches
+          scene="group.groupChat"
+          items={groups}
+          empty="暂无群聊"
+          on={grants.shortcutGroups ?? []}
+          onChange={(id, next) => save(setCustomAppShortcutGroup(grants, id, next))}
+        />
+      )}
+      {(hasStatus || texts.length > 0) && (
+        <div>
+          <h3 className={`mb-2 ${SECTION_HEADING_CLASS}`}>状态</h3>
+          {status === null ? <p className="text-sm text-slate-400">…</p> : status === 'failed' ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-slate-400">读取失败</p>
+              <button onClick={() => setVersion((n) => n + 1)} className={revokeButton}>重试</button>
+            </div>
+          ) : texts.length === 0 ? <p className="text-sm text-slate-400">暂无状态</p> : (
+            <ul className="space-y-3">
+              {texts.map(({ text, audience, characterId }) => (
+                <li key={characterId ?? ''} className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{text}</p>
+                    <p className="mt-0.5 break-words text-xs text-slate-400">{audience}{!statusShown && ' · 不向角色展示'}</p>
+                  </div>
+                  {/* 不确认：App 下次打开会重新写 */}
+                  <button onClick={() => void run(() => clearCustomAppStatus(app, characterId), '清除失败，请稍后再试').then(() => setVersion((n) => n + 1))} className={revokeButton}>清除</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   );
@@ -289,7 +385,7 @@ const SecretsCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
 
 /** 申请了对应权限才出现；一块都不用显示时什么都不画。 */
 const CustomAppGrants: React.FC<Props> = (props) => {
-  const { permissions, grants, writePurposes, modelPurposes, secrets } = props.app;
+  const { permissions, grants, writePurposes, modelPurposes, secrets, shortcuts } = props.app;
   // 只申请了写入、识图、语音合成或联网的 App 没有读取类授权可列，但过审的可能留下「不再询问」「不再提醒」和允许连接的主机
   const hasGrants = READ_PERMISSIONS.some((permission) => permissions.includes(permission))
     || (grants.writeNoAsk?.length ?? 0) > 0 || (grants.mediaNoAsk?.length ?? 0) > 0 || (grants.networkHosts?.length ?? 0) > 0;
@@ -298,6 +394,7 @@ const CustomAppGrants: React.FC<Props> = (props) => {
   return (
     <>
       {hasGrants && <GrantsCard {...props} />}
+      {(shortcuts.length > 0 || permissions.includes('status')) && <ChatUseCard {...props} />}
       {permissions.includes('memory.recall') && <RecallCard {...props} />}
       {kinds.map((kind) => <ModelCard key={kind} {...props} kind={kind} />)}
       {permissions.includes('write') && writePurposes.some((purpose) => purpose.trigger === 'auto') && <WriteCard {...props} />}

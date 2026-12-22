@@ -18,6 +18,7 @@ import {
   CUSTOM_APP_NETWORK_EXAMPLE,
   CUSTOM_APP_SAMPLE,
   CUSTOM_APP_SAMPLE_CARD,
+  CUSTOM_APP_SHORTCUT_EXAMPLE,
   CUSTOM_APP_WIDGET_EXAMPLE,
   CUSTOM_APP_WRITE_EXAMPLE,
   HOST_ERROR_HELP,
@@ -46,6 +47,10 @@ import {
   PACKAGE_MAX_BYTES,
   PROMPT_TIMEOUT_MS,
   RENDER_MAX_NODES,
+  SHORTCUT_ARG_MAX_LENGTH,
+  SHORTCUT_DESCRIPTION_MAX_LENGTH,
+  SHORTCUT_PARAMS_MAX,
+  SHORTCUTS_MAX,
   STORAGE_DEFAULT_QUOTA_BYTES,
   STORAGE_VALUE_MAX_BYTES,
   STORAGE_WRITES_PER_WINDOW,
@@ -67,7 +72,7 @@ import { validateManifest } from './manifest';
 import { PACKAGE_ICON_NAMES, readCustomAppPackage } from './package';
 import { HOST_ERROR_CODES, HOST_METHODS } from './protocol';
 import { EVENTS, HTML_TAGS, INPUT_TYPES, SVG_TAGS } from './renderer';
-import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_SHORTCUT_SCENES, CUSTOM_APP_WRITE_TARGETS } from './types';
 import { sanitizeAppHtml } from './writeHtml';
 import { WRITE_TARGET_RULES } from './writeTargets';
 import { CUSTOM_APP_AUDIO_FORMATS } from './audioData';
@@ -126,14 +131,20 @@ describe('开发文档覆盖全部接口和名单', () => {
       `每分钟最多 ${NETWORK_PER_MINUTE} 次、每天 ${NETWORK_PER_DAY} 次，失败的也算`,
       `最多等 ${NETWORK_TIMEOUT_MS / 1000} 秒，响应不超过 ${NETWORK_RESPONSE_MAX_BYTES / MB} MB`,
       `填完不超过 ${NETWORK_HEADER_VALUE_MAX_LENGTH} 字；全部填值不超过 ${NETWORK_VALUES_MAX_BYTES / 1024} KB、最多套 ${NETWORK_VALUES_MAX_DEPTH} 层，填完的 body 不超过 ${NETWORK_BODY_MAX_BYTES / 1024} KB`,
+      `shortcuts：最多 ${SHORTCUTS_MAX} 个`,
+      `单行，最多 ${SHORTCUT_DESCRIPTION_MAX_LENGTH} 字`,
+      `params：可选，最多 ${SHORTCUT_PARAMS_MAX} 个`,
+      `每个最多 ${SHORTCUT_ARG_MAX_LENGTH} 字，超出的截掉`,
+      `{ source: 'shortcut', shortcutId, args, scene, character }`,
+      ...CUSTOM_APP_SHORTCUT_SCENES,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件、自绘菜单入口和联网，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 9900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(9900);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件、自绘菜单入口、联网、快捷方式和给角色看的状态，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 10700 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(10700);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
@@ -152,6 +163,14 @@ describe('文档里的联网示例', () => {
     const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_NETWORK_EXAMPLE });
     expect(result).toMatchObject({ ok: true, manifest: CUSTOM_APP_NETWORK_EXAMPLE });
     expect(doc).toContain(JSON.stringify(CUSTOM_APP_NETWORK_EXAMPLE));
+  });
+});
+
+describe('文档里的快捷方式示例', () => {
+  it('接在完整示例的 manifest 上能通过校验、原样不变，文档里原样写着它', () => {
+    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_SHORTCUT_EXAMPLE });
+    expect(result).toMatchObject({ ok: true, manifest: CUSTOM_APP_SHORTCUT_EXAMPLE });
+    expect(doc).toContain(JSON.stringify(CUSTOM_APP_SHORTCUT_EXAMPLE));
   });
 });
 
@@ -212,6 +231,22 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     expect(accepts({ requests: [{ id: 'r', label: '查', method: 'GET', url: origin }] })).toBe(false);
     expect(accepts({ permissions: ['model', 'network'], requiredPermissions: ['network'], requests: [{ id: 'r', label: '查', method: 'GET', url: origin }] })).toBe(false);
     expect(requests([{}], [{ id: 'k', label: 'Key', host: 'api.example.com' }])).toBe(false);
+  });
+
+  it('快捷方式的个数、长度，私聊场合要同时申请 characters', () => {
+    const [base] = CUSTOM_APP_SHORTCUT_EXAMPLE.shortcuts;
+    const shortcuts = (items: Record<string, unknown>[], permissions = ['model', 'characters']) =>
+      accepts({ permissions, shortcuts: items.map((item, i) => ({ ...base, id: `s${i}`, ...item })) });
+    const limit = (length: number, passes: (length: number) => boolean) => expect([passes(length), passes(length + 1)]).toEqual([true, false]);
+    const params = (count: number, label = '参数') => ({ params: Array.from({ length: count }, (_, i) => ({ name: `p${i}`, label })) });
+    limit(SHORTCUTS_MAX, (n) => shortcuts(Array(n).fill({})));
+    limit(SHORTCUT_DESCRIPTION_MAX_LENGTH, (n) => shortcuts([{ description: text(n) }]));
+    limit(SHORTCUT_PARAMS_MAX, (n) => shortcuts([params(n)]));
+    limit(MANIFEST_RULES.labelMax, (n) => shortcuts([{ label: text(n) }]));
+    limit(MANIFEST_RULES.labelMax, (n) => shortcuts([params(1, text(n))]));
+    expect(shortcuts([{ scenes: [] }])).toBe(false);
+    expect(shortcuts([{}], ['model'])).toBe(false);
+    expect(shortcuts([{ scenes: ['group.groupChat'] }], ['model'])).toBe(true);
   });
 
   it('写入入口的 target、as、trigger 和图片地址按文档的规矩校验', () => {

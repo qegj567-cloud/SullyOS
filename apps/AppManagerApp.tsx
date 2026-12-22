@@ -136,7 +136,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>所需权限</h2>
-          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} />
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} shortcuts={manifest.shortcuts} />
         </section>
         {!!manifest.widgets?.length && (
           <section className={card}>
@@ -183,7 +183,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     .map((mb) => ({ value: String(mb), label: `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB` }));
 
   const run = async (action: () => Promise<void>, failure: string) => {
-    try { await action(); return true; } catch { addToast(failure, 'error'); return false; }
+    try { await action(); return true; } catch (error) { console.warn(`[customApps] ${failure}，应用 ${app.id}`, error); addToast(failure, 'error'); return false; }
   };
 
   const iconInputRef = useRef<HTMLInputElement>(null);
@@ -331,7 +331,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} requests={app.requests} secrets={app.secrets} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} requests={app.requests} secrets={app.secrets} shortcuts={app.shortcuts} />
       </section>
       {app.widgets.length > 0 && (
         <section className={card}>
@@ -340,7 +340,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         </section>
       )}
 
-      <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
+      {/* 换 key：清空数据会连状态一起删，「供角色使用」里列的要重新读 */}
+      <CustomAppGrants key={usageVersion} app={app} run={run} requestConfirm={requestConfirm} />
       {/* 申请了写入或者有写入记录才显示，由它自己判断 */}
       <CustomAppWriteLog app={app} requestConfirm={requestConfirm} />
 

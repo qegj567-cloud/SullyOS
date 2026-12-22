@@ -67,7 +67,7 @@ describe('已安装列表', () => {
   it('从文件更新：给过的授权整份清空，调模型的上限和全屏保留', async () => {
     const id = freshId();
     await installCustomApp(pkg(id));
-    await setCustomAppGrants(id, { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true });
+    await setCustomAppGrants(id, { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true, shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
     await setCustomAppModelLimits(id, { autoPerDay: 10 });
     await setCustomAppFullscreen(id, true);
     expect(summaryOf(id)).toMatchObject({ grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 10 } });
@@ -76,6 +76,15 @@ describe('已安装列表', () => {
     expect(await DB.getCustomApp(id)).toMatchObject({ fullscreen: true });
     expect((await DB.getCustomApp(id))!.grants).toBeUndefined();
     expect(summaryOf(id)).toMatchObject({ grants: {}, modelLimits: { autoPerDay: 10 } });
+  });
+
+  it('摘要带上快捷方式，没登记是空数组', async () => {
+    const id = freshId();
+    const shortcuts = [{ id: 'log', label: '记一条', description: '替用户记一条', scenes: ['group.groupChat' as const] }];
+    await installCustomApp(pkg(id));
+    expect(summaryOf(id)!.shortcuts).toEqual([]);
+    await installCustomApp({ ...pkg(id), manifest: { ...pkg(id).manifest, api: 4, shortcuts } });
+    expect(summaryOf(id)!.shortcuts).toEqual(shortcuts);
   });
 
   it('密钥：摘要里只有填没填；能改能删；更新后只留 id 和主机都没变的', async () => {

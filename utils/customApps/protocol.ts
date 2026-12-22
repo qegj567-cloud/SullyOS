@@ -90,7 +90,7 @@ export const HOST_METHODS = [
   'memory.recall', 'memory.daily', 'memory.monthly', 'worldbook.list', 'worldbook.mine', 'calendar.anniversaries',
   'model.generate', 'write', 'launch', 'navigate.chat',
   'images.pick', 'vision.describe', 'speech.speak', 'speech.stop', 'audio.play', 'audio.stop',
-  'widget.set', 'widget.get', 'network.request',
+  'widget.set', 'widget.get', 'network.request', 'status.set',
 ] as const;
 export type HostMethod = (typeof HOST_METHODS)[number];
 
@@ -142,7 +142,7 @@ export const HOST_ERROR_CODES = [
   /** 写进记忆宫殿的内容和已有记忆太像，被去重跳过，什么都没写。 */
   'duplicate',
   // 联网
-  /** 没过审的 App 不能联网。 */
+  /** 没过审的 App 不能联网，也不能写状态。 */
   'not_reviewed',
   /** 连不上、超时、被跨域拦、对方要跳转，或者响应太大。 */
   'network_failed',

@@ -2,7 +2,7 @@
  * 自定义 App 的统计：装了哪些 App 是隐私，App 的标识、名字、作者、版本一个字都不能出门，
  * 属性只可能是白名单里的字面量（docs/analytics.md「加新埋点的规矩」）。
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const trackEvent = vi.hoisted(() => vi.fn());
 vi.mock('./analytics', async (orig) => ({ ...(await orig<object>()), trackEvent }));
@@ -31,7 +31,11 @@ import {
     trackCustomAppReviewSourceChanged,
     trackCustomAppRevokeNoticeAnswer,
     trackCustomAppRevokeNoticeShown,
+    trackCustomAppShortcutOpened,
 } from './customAppAnalytics';
+import { replyAbortError } from './chatReplyCancellation';
+import * as installed from './customApps/installed';
+import { saveCustomAppShortcutCards, type CustomAppChat } from './customApps/shortcuts';
 import { createCustomAppHost } from './customApps/hostApi';
 import { createCustomAppPromptUi, answerCustomAppPrompt, getCustomAppPromptsSnapshot, startCustomAppWriteJudge } from './customApps/prompts';
 import { WRITE_AUTO_PER_DAY_STEPS } from './customApps/limits';
@@ -557,5 +561,76 @@ describe('自定义 App 统计', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('供角色使用', () => {
+    const EVIL = 'EVIL-小明的秘密';
+    const app = (patch: object = {}) => ({
+        id: 'evil.app', name: EVIL, source: 'reviewed', disabled: false, permissions: ['characters'],
+        shortcuts: [{ id: 'evil-both', label: EVIL, description: EVIL, scenes: ['chat.private', 'group.groupChat'], params: [{ name: 'mood', label: EVIL }] },
+            { id: 'evil-private', label: EVIL, description: EVIL, scenes: ['chat.private'] }],
+        grants: { characters: ['evil-char'], shortcutCharacters: ['evil-char'], shortcutGroups: ['evil-group'] }, ...patch,
+    }) as unknown as installed.CustomAppSummary;
+    const priv: CustomAppChat = { scene: 'chat.private', characterId: 'evil-char' };
+    const group: CustomAppChat = { scene: 'group.groupChat', groupId: 'evil-group' };
+    const call = (shortcutId = 'evil-both', mood = EVIL, appId = 'evil.app') => ({ appId, shortcutId, args: { mood } });
+    const NAME = '角色发起自定义 App 快捷方式';
+    const dropped = (原因: string, 场合 = '私聊') => [NAME, { 场合, 经由: '本地回复', 结果: '没落卡片', 原因 }];
+
+    beforeEach(() => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(installed, 'loadInstalledCustomApps').mockResolvedValue([app(), app({ id: 'evil.off', disabled: true }), app({ id: 'evil.raw', source: 'file' })]);
+    });
+    afterEach(() => {
+        expect(JSON.stringify(trackEvent.mock.calls)).not.toMatch(/evil|小明/i);
+        vi.restoreAllMocks();
+    });
+
+    it('落下的卡片报场合、经由和过没过审；同一轮重复的不报', async () => {
+        const save = vi.fn(async () => undefined);
+        await saveCustomAppShortcutCards({ calls: [call(), call()], malformed: 0 }, priv, save, new Set(), true);
+        await saveCustomAppShortcutCards({ calls: [call('evil-both', EVIL, 'evil.raw')], malformed: 0 }, group, save);
+        expect(trackEvent.mock.calls).toEqual([
+            [NAME, { 场合: '私聊', 经由: '云端下发', 结果: '落下卡片', 来源: '过审' }],
+            [NAME, { 场合: '群聊', 经由: '本地回复', 结果: '落下卡片', 来源: '文件' }],
+        ]);
+    });
+
+    it('没落成的每次带一个固定原因', async () => {
+        const save = vi.fn(async () => undefined);
+        await saveCustomAppShortcutCards({ calls: [call('evil-both', EVIL, 'evil.none'), call('evil-both', EVIL, 'evil.off'), call('evil-gone')], malformed: 2 }, priv, save);
+        await saveCustomAppShortcutCards({ calls: [call('evil-private')], malformed: 0 }, group, save);
+        await saveCustomAppShortcutCards({ calls: [call()], malformed: 0 }, { scene: 'chat.private', characterId: 'evil-other' }, save);
+        expect(save).not.toHaveBeenCalled();
+        expect(trackEvent.mock.calls).toEqual([
+            dropped('标签写坏'), dropped('标签写坏'), dropped('没有安装'), dropped('停用或打不开'), dropped('快捷方式不存在'),
+            dropped('不支持此场合', '群聊'), dropped('没开开关'),
+        ]);
+    });
+
+    it('超出一轮上限、列表读取失败、写库失败各有原因；用户停止回复不算', async () => {
+        const save = vi.fn(async () => undefined);
+        await saveCustomAppShortcutCards({ calls: ['一', '二', '三', '四', '五', '六'].map((mood) => call('evil-both', mood)), malformed: 0 }, priv, save);
+        expect(trackEvent.mock.calls.slice(4)).toEqual([dropped('超出一轮上限'), dropped('超出一轮上限')]);
+
+        trackEvent.mockClear();
+        vi.mocked(installed.loadInstalledCustomApps).mockRejectedValueOnce(new Error(EVIL));
+        await saveCustomAppShortcutCards({ calls: [call(), call('evil-private')], malformed: 0 }, priv, save);
+        await expect(saveCustomAppShortcutCards({ calls: [call()], malformed: 0 }, priv, async () => { throw new Error(EVIL); })).rejects.toThrow(EVIL);
+        await expect(saveCustomAppShortcutCards({ calls: [call()], malformed: 0 }, priv, async () => { throw replyAbortError(); })).rejects.toThrow();
+        expect(trackEvent.mock.calls).toEqual([dropped('应用列表读取失败'), dropped('应用列表读取失败'), dropped('写库失败')]);
+    });
+
+    it('点「打开」报场合和过没过审，同一张卡片每次会话只报一次，认不出的值报其他', () => {
+        trackCustomAppShortcutOpened(1, 'chat.private', 'reviewed');
+        trackCustomAppShortcutOpened(1, 'chat.private', 'reviewed');
+        trackCustomAppShortcutOpened(2, 'group.groupChat', 'file');
+        trackCustomAppShortcutOpened(3, 'evil-scene', EVIL);
+        expect(trackEvent.mock.calls).toEqual([
+            ['打开自定义 App 快捷方式卡片', { 场合: '私聊', 来源: '过审' }],
+            ['打开自定义 App 快捷方式卡片', { 场合: '群聊', 来源: '文件' }],
+            ['打开自定义 App 快捷方式卡片', { 场合: '其他', 来源: '其他' }],
+        ]);
     });
 });
