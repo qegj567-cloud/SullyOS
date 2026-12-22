@@ -56,6 +56,7 @@ import {SHOWROOMS,addShowroom,applyShowroomStyle} from './showrooms.js';
 import {activityTheme,activityThemes,furniturePack} from './activityThemes.js';
 import {christmasMotions,isChristmasMotion} from './chibi/christmasMotions';
 import {applyChristmasMaterial} from './christmasShowroom.js';
+import {createChristmasLighting} from './christmasLighting.js';
 import {addActivityRoom} from './activityRooms.js';
 import {ROOM_PALETTES,applyRoomPalette,hasFixedRoomPalette} from './roomPalettes.js';
 import {exportRoomLayout,parseRoomLayout,applyRoomLayout} from './roomSharing.js';
@@ -231,8 +232,17 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  let outlinedObjects=[];
  const lightBudget=()=>roomLightBudget(quality,touch||phone,overview);
  function invalidateRoomShadows(){key.shadow.needsUpdate=true;windowDaylight.invalidate();renderer.shadowMap.needsUpdate=true;}
- const residentLightPhases=new WeakMap();
- function syncResidentLight(v){if(v&&residentLightPhases.get(v.root)!==lightPhase){setCharacterRoomLighting(v.root,lightUniforms);setCharacterRoomTint(v.root,ROOM_LIGHT_PHASES[lightPhase].character);residentLightPhases.set(v.root,lightPhase);}}
+ let residentLightPhases=new WeakMap(),christmasLight=null;
+ function prepareChristmasLighting(room){
+  const enabled=!overview&&furnitureStyle==='retro'&&[room.fixedPalette,room.activityRoom,room.defaultTemplate?.kind].includes('christmas');
+  if(enabled!==!!christmasLight){
+   christmasLight?.dispose();
+   christmasLight=enabled?createChristmasLighting(scene,lightUniforms):null;
+   residentLightPhases=new WeakMap();
+  }
+  christmasLight?.begin();
+ }
+ function syncResidentLight(v){if(v&&residentLightPhases.get(v.root)!==lightPhase){setCharacterRoomLighting(v.root,lightUniforms,christmasLight?.character);setCharacterRoomTint(v.root,ROOM_LIGHT_PHASES[lightPhase].character);residentLightPhases.set(v.root,lightPhase);}}
  function updateResidentFaces(){
   clearTimeout(faceTimer);faceTimer=0;
   const animateEyes=!edit&&!overview&&!reducedMotion,clock=manual?elapsed:performance.now()/1000;
@@ -261,6 +271,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
      restoreForeground=homelyForeground.capture(homelyAttention.close,visitor?.getHeadWorldPosition?.());
     }else homelyForeground?.hide();
    }
+   christmasLight?.update(resident,finishEnabled&&quality!=='eco');
    if(furnitureStyle==='retro'&&furnitureOutlineEnabled&&lightBudget().outline)furnitureHalo.render(outlinedObjects);
    else renderer.render(scene,camera);
    if(finishEnabled)roomFinish.render(lightPhase);
@@ -1267,6 +1278,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  function neededAssets({visible,detailed}=roomPlan()){
   const ids=new Set();
+  for(const pet of state.petLife?.pets??[])if(!templates.has(pet.assetId))ids.add(pet.assetId);
   for(const room of visible)if(detailed.has(room.id))for(const item of room.items)if(!item.stored&&!templates.has(item.assetId))ids.add(item.assetId);
   return [...ids];
  }
@@ -1313,7 +1325,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  const selectedOwner=()=>state.rooms.find(r=>r.items.some(i=>i.id===selected));
  const item=()=>{const owner=selectedOwner(),i=owner?.items.find(i=>i.id===selected);if(!i)return;const [x,z]=roomOffset(owner,current()),result={...i,x:i.x+x,z:i.z+z};return rotationPreview?.id===i.id?{...result,...rotationPreview}:result;};
  const placementRoom=()=>layoutRoom(state,current(),catalog);
- function objectPose(obj,i){const room=state.rooms.find(r=>r.id===obj.userData.roomId),[x,z]=roomOffset(room,current());obj.position.set(i.x-x,i.y,i.z-z);obj.rotation.y=i.rotation*Math.PI/180;}
+ function objectPose(obj,i){const room=state.rooms.find(r=>r.id===obj.userData.roomId),[x,z]=roomOffset(room,current());obj.position.set(i.x-x,i.y,i.z-z);obj.rotation.y=i.rotation*Math.PI/180;christmasLight?.invalidate();}
  const assetIndex=new Map();const asset=id=>assetIndex.get(id);
  function notify(text,bad=false){message=text;error=bad;renderUI()}
  function persist(){
@@ -1346,7 +1358,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   const before=clone(state),selectionBefore=selected,panelBefore=panel,rotationBefore=rotationPreview;stopWalking();message='';error=false;
   try{mutator();const budgetError=phone&&!templateUpgrade&&phoneBudgetError(before,state,catalog);if(budgetError)throw Error(budgetError);if(!templateUpgrade){const spaceError=furnishingSpaceError(before,state,catalog,{headWidth,...visitor?.navigation});if(spaceError)throw Error(spaceError);}let unmounted=0;for(const r of state.rooms)for(const i of r.items){const a=asset(i.assetId);if(a?.surface==='wall'&&!i.stored&&wallPlacementError(i,a,r,catalog)){i.stored=true;unmounted++;}}if(unmounted)message='墙面变化，失去承托的挂墙物件已收纳，可撤销';if(restoreLife){restoreSavedLife();restoredLifeSnapshots.add(before);}undo.push(before);if(undo.length>40)undo.shift();redo=[];persist();rebuild();renderUI();return true;}catch(e){state=before;if(restoreLife&&restoredLifeSnapshots.has(before))restoreSavedLife();selected=selectionBefore;panel=panelBefore;rotationPreview=rotationBefore;rebuild();notify(e.message,true);return false;}
  }
- function applyColor(root,color,wall=false,id='',materialColors={}){
+ function applyColor(root,color,wall=false,id='',materialColors={},lighting){
   root.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];
    o.castShadow=asset(id)?.surface!=='rug'&&mats.every(m=>!m.transparent)&&!((asset(id)?.daylight||id==='wooden_window')&&mats.every(isWindowPane));o.receiveShadow=true;
    o.material=mats.map(m=>{
@@ -1354,12 +1366,12 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
     const paint=wall?((m.name==='cream'&&o.userData.wallPart!=='floor')?color.wall:colors.has(m.name)?color.trim:color.floor&&['wood','woodLight','cream'].includes(m.name)&&o.userData.wallPart==='floor'?color.floor:''):materialColors[m.name]||(color&&primary.includes(m.name)?color:'');
     const retro=furnitureStyle==='retro'&&!wall&&!asset(id)?.building&&asset(id)?.materialStyle!=='pbr';
     const sky=(id==='wooden_window'||asset(id)?.daylight===true)&&['glass','window-blue'].includes(m.name);
-    const key=m.uuid+'/'+paint+'/'+retro+'/'+(sky?o.geometry.uuid:'');usedMaterials.add(key);let c=materialCache.get(key);
-    if(!c){c=m.clone();if(retro)applyRetroFurniture(c,lightUniforms);if(paint)c.color.set(paint);if(id.startsWith('christmas_'))applyChristmasMaterial(c,id);if(asset(id)?.rugPattern)applyRugPattern(c,o.geometry,asset(id).rugPattern);if(sky)applyWindowSky(c,o.geometry,lightUniforms);if(c.transparent)c.depthWrite=false;materialCache.set(key,c)}
+    const key=m.uuid+'/'+paint+'/'+retro+'/'+(sky?o.geometry.uuid:'')+(lighting?'/hearth':'');usedMaterials.add(key);let c=materialCache.get(key);
+    if(!c){c=m.clone();if(retro)applyRetroFurniture(c,lightUniforms);if(paint)c.color.set(paint);if(id.startsWith('christmas_'))applyChristmasMaterial(c,id);if(asset(id)?.rugPattern)applyRugPattern(c,o.geometry,asset(id).rugPattern);if(sky)applyWindowSky(c,o.geometry,lightUniforms);lighting?.decorate(c,id);if(c.transparent)c.depthWrite=false;materialCache.set(key,c)}
     return c});if(o.material.length===1)o.material=o.material[0];
   });
  }
- function instance(id,color,wall,materialColors){const template=templates.get(id);if(!template)throw Error('缺少家具模型：'+id);const obj=template.clone(true);applyColor(obj,color,wall,id,materialColors);if(id==='christmas_window')addChristmasWindowSky(obj);obj.traverse(o=>{if(o.isMesh&&o!==obj&&!o.userData.animated&&!o.userData.gamingRole){o.updateMatrix();o.matrixAutoUpdate=false;}});return obj}
+ function instance(id,color,wall,materialColors,lighting){const template=templates.get(id);if(!template)throw Error('缺少家具模型：'+id);const obj=template.clone(true);applyColor(obj,color,wall,id,materialColors,lighting);if(id==='christmas_window')addChristmasWindowSky(obj,lightUniforms.skyNight);obj.traverse(o=>{if(o.isMesh&&o!==obj&&!o.userData.animated&&!o.userData.gamingRole){o.updateMatrix();o.matrixAutoUpdate=false;}});return obj}
  function clearContent(){bathroomEffects.clear();gamingEffects.clear();kitchenEffects.clear();clearOutline();content.traverse(o=>{if(o.isMesh){if(o.geometry.userData.owned)o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m.userData.owned)m.dispose()}});content.clear();objects=[];outlinedObjects=[];animated=[]}
  function syncInteriorPresentation(){
   const active=!!onMenu&&!edit&&!overview&&!roomWide&&wallView!=='dollhouse';
@@ -1397,10 +1409,12 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(key.shadow.mapSize.x!==shadowSize){key.shadow.map?.dispose();key.shadow.mapPass?.dispose();key.shadow.map=null;key.shadow.mapPass=null;key.shadow.mapSize.set(shadowSize,shadowSize);}
   clearContent();interiorBases=[];interiorBackdrop.update(current(),wallView,finishes.extendedFloor(current()));usedMaterials.clear();dirty=true;key.castShadow=lightBudget().keyShadow;key.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const active=current();
   const {visible,detailed}=plan;visibleRoomIds=new Set(visible.map(r=>r.id));doors=[];detailedRoomIds=detailed;
+  prepareChristmasLighting(active);
   for(const r of visible){
+   const lighting=r===active?christmasLight:null;
    const room=new THREE.Group();room.userData.roomId=r.id;
    const [dx,dz]=displayOffset(r,active);room.position.set(dx,overview?(r.level-active.level)*5.08:0,dz);
-   const shell=detailed.has(r.id)?instance('shell',{wall:r.wall,trim:r.trim||'',floor:r.floor||''},true):distantShell(r.floor||'#dfc7ad');shell.userData.roomId=r.id;if(detailed.has(r.id))shell.scale.set(ROOM_SCALE,1,ROOM_SCALE);room.add(shell);
+   const shell=detailed.has(r.id)?instance('shell',{wall:r.wall,trim:r.trim||'',floor:r.floor||''},true,undefined,lighting):distantShell(r.floor||'#dfc7ad');shell.userData.roomId=r.id;if(detailed.has(r.id))shell.scale.set(ROOM_SCALE,1,ROOM_SCALE);room.add(shell);
    interiorBases.push(shell);
    shell.traverse(o=>{if(o.userData.wallPart&&o.userData.wallPart!=='floor')o.visible=false;if(r.floorStyle&&r.floorStyle!=='original'&&o.isMesh&&o.userData.wallPart==='floor'&&(Array.isArray(o.material)?o.material:[o.material]).some(m=>m.name==='woodLight'))o.visible=false;});
    for(const [edge,e] of Object.entries(ROOM_EDGES)){
@@ -1411,7 +1425,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
      segments=segments.flatMap(s=>s.hi<=extra.lo||s.lo>=extra.hi?[s]:[{...s,hi:Math.min(s.hi,extra.lo)},{...s,lo:Math.max(s.lo,extra.hi)}].filter(s=>s.hi>s.lo));segments.push(extra);
     }
     for(const segment of segments.filter(s=>!s.itemId||other&&!visibleRoomIds.has(other.id)&&other.items.some(i=>i.id===s.itemId))){
-     const replacement=instance(segment.kind,{wall:r.wall,trim:r.trim||'',floor:''},true);
+     const replacement=instance(segment.kind,{wall:r.wall,trim:r.trim||'',floor:''},true,undefined,lighting);
      const holes=segment.kind==='wall_high'?windowOpenings(r,edge,catalog):[];
      if(holes.length){
       const scale=(segment.hi-segment.lo)/BUILDING_LENGTH,mid=(segment.lo+segment.hi)/2;
@@ -1428,7 +1442,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
     if(d){
      const doorway=createDoor(d,r.wall,r.trim,boundary(r,edge).kind==='wall_high',ribbonDoorTemplate);doorway.position.set(e.axis==='x'?e.at:d.at,.15,e.axis==='z'?e.at:d.at);doorway.rotation.y=e.rotation*Math.PI/180;doorway.userData.roomId=r.id;doorway.userData.boundaryEdge=edge;doorway.visible=wallVisible(effectiveWallView(),edge,internal);room.add(doorway);doors.push(doorway);
      if(boundary(r,edge).kind==='wall_high'&&d.kind!=='arch'){
-      const header=instance('wall_high',{wall:r.wall,trim:r.trim||'',floor:''},true);header.position.copy(doorway.position);header.position.y=2.5;header.rotation.copy(doorway.rotation);header.scale.set(d.width/BUILDING_LENGTH,2.3/4.65,1);header.userData.roomId=r.id;header.userData.boundaryEdge=edge;header.visible=doorway.visible;room.add(header);
+      const header=instance('wall_high',{wall:r.wall,trim:r.trim||'',floor:''},true,undefined,lighting);header.position.copy(doorway.position);header.position.y=2.5;header.rotation.copy(doorway.rotation);header.scale.set(d.width/BUILDING_LENGTH,2.3/4.65,1);header.userData.roomId=r.id;header.userData.boundaryEdge=edge;header.visible=doorway.visible;room.add(header);
      }
      if(!other){
       const apron=new THREE.Mesh(new THREE.BoxGeometry(e.axis==='z'?d.width+.7:2.2,.12,e.axis==='z'?2.2:d.width+.7),new THREE.MeshStandardMaterial({color:r.floor||'#dfc7ad',roughness:1}));apron.geometry.userData.owned=true;apron.material.userData.owned=true;apron.position.copy(doorway.position);apron.position[e.axis]+=Math.sign(e.at)*1.1;apron.position.y=.09;apron.userData.roomId=r.id;room.add(apron);
@@ -1438,14 +1452,14 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(detailed.has(r.id))for(const i of r.items){if(i.stored)continue;const a=asset(i.assetId),edge=buildingEdge(i);
     // Edge segments are rendered once as part of the shared physical boundary.
 
-    const obj=instance(i.assetId,i.color,false,i.materialColors);obj.position.set(i.x,i.y,i.z);obj.rotation.y=i.rotation*Math.PI/180;if(a.building)obj.scale.x=buildingScale(i);obj.userData.itemId=i.id;obj.userData.roomId=r.id;
+    const obj=instance(i.assetId,i.color,false,i.materialColors,lighting);obj.position.set(i.x,i.y,i.z);obj.rotation.y=i.rotation*Math.PI/180;if(a.building)obj.scale.x=buildingScale(i);obj.userData.itemId=i.id;obj.userData.roomId=r.id;
     if(a.building)obj.userData.boundaryEdge=edge;
     if(a.building)obj.visible=edge?wallVisible(effectiveWallView(),edge,!!neighbor(state,r,edge)):wallView!=='hidden';
     if(['wall','back','left'].includes(a.surface)){const side=Math.abs(i.x)>ROOM_HALF.x-.7?(i.x>0?'right':'left'):Math.abs(i.z)>ROOM_HALF.z-.65?(i.z>0?'front':'back'):null;obj.userData.boundaryEdge=side;obj.visible=side?wallVisible(effectiveWallView(),side,!!neighbor(state,r,side)):wallView!=='hidden';}
-    room.add(obj);objects.push(obj);
+    room.add(obj);objects.push(obj);lighting?.track(obj,i.assetId);
     obj.traverse(o=>{if(o.userData.animated)animated.push({o,y:o.position.y,phase:o.userData.phase||0,speed:o.userData.floatSpeed||.6,amplitude:o.userData.floatAmplitude||.02});});
    }
-   const surfaces=finishes.add(r,state,catalog,effectiveWallView());surfaces.traverse(o=>{if(o.isMesh&&o.material?.name?.startsWith('floor/'))interiorBases.push(o);});room.add(surfaces);content.add(room);
+   const surfaces=finishes.add(r,state,catalog,effectiveWallView(),lighting);surfaces.traverse(o=>{if(o.isMesh&&o.material?.name?.startsWith('floor/'))interiorBases.push(o);});room.add(surfaces);content.add(room);
   }
   windowDaylight.update(windowDaylightSources(state,active,catalog,detailed),{quality,touch:touch||phone,overview});
   // A room with a window has one sun direction. The frontal fill must not
@@ -2135,7 +2149,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  document.addEventListener('visibilitychange',()=>{if(document.hidden){petSystem?.life.save();clearTimeout(faceTimer);faceTimer=0;cancelAnimationFrame(frame);frame=0}else{if(refreshRoomLighting())renderUI();dirty=true;lastTick=performance.now();wake()}scheduleRoomLighting();},{signal:abort.signal});
  const unsubscribeCharacterStyle=subscribeCharacterStyle(()=>{dirty=true;wake();for(const button of ui.querySelectorAll('[data-action="character-style"]'))button.setAttribute('aria-pressed',String(button.dataset.value===getCharacterStyle()));});
- function dispose(){unsubscribeResourcePacks();releasePackImages();unsubscribeCharacterStyle();photoRenderer?.dispose();photoRenderer=null;photoListeners.clear();homelyForeground?.dispose();homelyForeground=null;parkedMealEffects?.dispose();parkedMealEffects=null;userSpeech=null;cancelCompanionAction();petSystem?.dispose();petSystem=null;interiorBackdrop.dispose();clearTimeout(tapTimer);lampGlow.dispose();walkFeedback.dispose();clearTimeout(faceTimer);faceTimer=0;clearTimeout(lightTimer);lightTimer=0;if(destroyed&&!kit)return;stopSocial();for(const e of [...socialEntries])removeSocialResident(e.id);gamingEffects.clear();clearComparison();visitor?.dispose();visitor=null;watering.dispose();mat.geometry.dispose();mat.material.dispose();kitchenEffects.dispose();kitchenWork.dispose();bathroomEffects.dispose();finishes.dispose();windowDaylight.dispose();resident.clear();destroyed=true;abort.abort(homeDisposalReason());observer.disconnect();cancelAnimationFrame(frame);controls.dispose();clearContent();for(const m of materialCache.values())m.dispose();materialCache.clear();kit?.scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose()}}});distantGeometry.dispose();for(const m of distantMaterials.values())m.dispose();distantMaterials.clear();key.shadow.dispose();grid.geometry.dispose();grid.material.dispose();footprint.geometry.dispose();footprint.material.dispose();for(const material of outlineMaterials)material.dispose();ground.geometry.dispose();ground.material.dispose();selection.geometry.dispose();selection.material.dispose();furnitureHalo.dispose();roomFinish.dispose();renderer.dispose();
+ function dispose(){unsubscribeResourcePacks();releasePackImages();unsubscribeCharacterStyle();photoRenderer?.dispose();photoRenderer=null;photoListeners.clear();homelyForeground?.dispose();homelyForeground=null;parkedMealEffects?.dispose();parkedMealEffects=null;userSpeech=null;cancelCompanionAction();petSystem?.dispose();petSystem=null;interiorBackdrop.dispose();clearTimeout(tapTimer);lampGlow.dispose();christmasLight?.dispose();walkFeedback.dispose();clearTimeout(faceTimer);faceTimer=0;clearTimeout(lightTimer);lightTimer=0;if(destroyed&&!kit)return;stopSocial();for(const e of [...socialEntries])removeSocialResident(e.id);gamingEffects.clear();clearComparison();visitor?.dispose();visitor=null;watering.dispose();mat.geometry.dispose();mat.material.dispose();kitchenEffects.dispose();kitchenWork.dispose();bathroomEffects.dispose();finishes.dispose();windowDaylight.dispose();resident.clear();destroyed=true;abort.abort(homeDisposalReason());observer.disconnect();cancelAnimationFrame(frame);controls.dispose();clearContent();for(const m of materialCache.values())m.dispose();materialCache.clear();kit?.scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose()}}});distantGeometry.dispose();for(const m of distantMaterials.values())m.dispose();distantMaterials.clear();key.shadow.dispose();grid.geometry.dispose();grid.material.dispose();footprint.geometry.dispose();footprint.material.dispose();for(const material of outlineMaterials)material.dispose();ground.geometry.dispose();ground.material.dispose();selection.geometry.dispose();selection.material.dispose();furnitureHalo.dispose();roomFinish.dispose();renderer.dispose();
   // 浏览器对同时存活的 WebGL 上下文有数量上限，每次退出都当场还回去，不等垃圾回收；下次进入会新建 renderer 和 canvas。
   renderer.forceContextLoss();host.innerHTML='';host.classList.remove('home3d');}
  signal?.addEventListener('abort',dispose,{once:true});
@@ -2157,10 +2171,10 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(!destroyed){signal?.removeEventListener('abort',dispose);dispose();onBack();}
    return;
   }
-  await Promise.all([...new Set([...current().items.filter(i=>!i.stored).map(i=>i.assetId),...catalog.filter(a=>a.petSpecies).map(a=>a.id)])].filter(id=>!templates.has(id)).map(ensureAsset));
+  await Promise.all([...new Set([...current().items.filter(i=>!i.stored).map(i=>i.assetId),...(state.petLife?.pets??[]).map(p=>p.assetId)])].filter(id=>!templates.has(id)).map(ensureAsset));
   if(destroyed)return {dispose};
   for(const a of catalog)thumbs.set(a.id,new URL('thumbnails/'+a.id+'.png'+(a.revision?'?v='+encodeURIComponent(a.revision):''),assetBase).href);
-  petSystem=mountPetSystem({host,scene,getHour:()=>nowInTimeZone(timeZone).getHours(),showEntry:!onMenu,onEvent:event=>{const record=petHomeRecord(event,state,residentPortraits.user?.label||'用户');if(record){journal.push(record);persist();}},contactBridge:beginPetContact,beforeOpen:closeInteraction,home:()=>state,catalog,templates,changed:(rebuildScene=false)=>{persist();if(rebuildScene){rebuild();renderUI();}},invalidate:()=>{dirty=true;wake();},context:()=>({paused:suspended||document.hidden,edit,overview,reducedMotion}),actors:()=>{const entries=[...(visitor&&resident.visible?[{id:activeResidentId(),group:resident}]:[]),...socialEntries.filter(e=>e.group.visible)];return entries.map(e=>({id:e.id,roomId:current().id,x:e.group.position.x,z:e.group.position.z,busy:!!walking||!!socialRuntime?.active||!!kitchenTask||!!visitorActivity||!!visitorSeat}));}});
+  petSystem=mountPetSystem({host,scene,ensureAsset,getHour:()=>nowInTimeZone(timeZone).getHours(),showEntry:!onMenu,onEvent:event=>{const record=petHomeRecord(event,state,residentPortraits.user?.label||'用户');if(record){journal.push(record);persist();}},contactBridge:beginPetContact,beforeOpen:closeInteraction,home:()=>state,catalog,templates,changed:(rebuildScene=false)=>{persist();if(rebuildScene){rebuild();renderUI();}},invalidate:()=>{dirty=true;wake();},context:()=>({paused:suspended||document.hidden,edit,overview,reducedMotion}),actors:()=>{const entries=[...(visitor&&resident.visible?[{id:activeResidentId(),group:resident}]:[]),...socialEntries.filter(e=>e.group.visible)];return entries.map(e=>({id:e.id,roomId:current().id,x:e.group.position.x,z:e.group.position.z,busy:!!walking||!!socialRuntime?.active||!!kitchenTask||!!visitorActivity||!!visitorSeat}));}});
   if(!incoming||JSON.stringify(incoming)!==JSON.stringify(state))persist();
   host.querySelector('.h3-loading').remove();rebuild();renderUI();tick();
   if(thumbnailExport){

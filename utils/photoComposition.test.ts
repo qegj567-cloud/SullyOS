@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
-import {expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {composePhoto,photoCaptureAspect,photoWindows} from '../apps/room3d/photoComposition';
 import {photoFrames,type PhotoFrame} from '../apps/room3d/photoFrame';
 import {PHOTO_LETTERING_KEY,readPhotoLettering} from '../apps/room3d/photoLettering';
+beforeEach(()=>{vi.stubGlobal('Path2D',class {constructor(readonly d:string){}});});
+afterEach(()=>vi.unstubAllGlobals());
 it.each(Object.keys(photoFrames) as PhotoFrame[])('%s keeps its framing and all photo windows inside the exported paper',format=>{
  const source=document.createElement('canvas'),output=document.createElement('canvas');
- const ctx={fillRect:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),scale:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),bezierCurveTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),fillText:vi.fn(),measureText:vi.fn(()=>({width:100}))};
+ const ctx={rotate:vi.fn(),stroke:vi.fn(),arc:vi.fn(),setLineDash:vi.fn(),fillRect:vi.fn(),drawImage:vi.fn(),save:vi.fn(),restore:vi.fn(),translate:vi.fn(),scale:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),bezierCurveTo:vi.fn(),closePath:vi.fn(),fill:vi.fn(),fillText:vi.fn(),measureText:vi.fn(()=>({width:100}))};
  vi.spyOn(output,'getContext').mockReturnValue(ctx as any);
  for(const quality of ['preview','export'] as const){composePhoto(source,output,format,quality);expect(output.width/output.height).toBeCloseTo(photoFrames[format].aspect,2);}
  for(const r of photoWindows(format)){expect(r.x+r.w).toBeLessThanOrEqual(1);expect(r.y+r.h).toBeLessThanOrEqual(1);expect(photoFrames[format].aspect*r.w/r.h).toBeCloseTo(photoCaptureAspect(format),5);}
  expect(Math.max(output.width,output.height)).toBe(2560);
  expect(ctx.drawImage).toHaveBeenCalledTimes(photoWindows(format).length*2);
+ if(format==='christmas'){
+  expect(photoWindows(format)).toEqual(photoWindows('polaroid'));
+  expect(ctx.drawImage).toHaveBeenLastCalledWith(source,123,123,1802,1802);
+  expect(ctx.stroke).toHaveBeenCalled();
+  expect(ctx.restore.mock.calls).toHaveLength(ctx.save.mock.calls.length);
+ }
 });
 it('fits long custom captions within decorations and follows the uploaded system font',()=>{
  const source=document.createElement('canvas'),output=document.createElement('canvas'),draws:Array<{font:string;text:string;width:number}>=[];

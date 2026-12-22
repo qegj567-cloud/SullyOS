@@ -106,7 +106,7 @@ export function createPetLife({home,catalog,changed=()=>{},random=Math.random,ac
   if(r.kind==='sleep'&&r.itemId)p.memory.favoriteSpot=r.itemId;
   p.memory.recentAction=r.kind;
   if(r.source==='local'&&r.actorId&&r.actorId!=='user')event(p,(r.kind==='play'?'和'+r.actorName+'玩了一会儿':'被'+r.actorName+'轻轻摸了摸'),'local',r.actorName);
-  else if(r.manual||r.kind==='eat')event(p,({carry:'被你轻轻放回地面',pet:'被你摸了摸',feed:'吃了你给的零食',play:r.manual?'和你玩了一会儿':'玩了一会儿',approach:'蹦跳着来到你身边',rest:'安心休息了一会儿',eat:'在食盆吃了一餐'})[r.kind]||PET_ACTIONS[r.kind],r.manual?'user':'local');
+  else if(r.manual||r.kind==='eat')event(p,({carry:'被你轻轻放回地面',pet:'被你摸了摸',feed:'吃了你给的零食',play:r.manual?'和你玩了一会儿':'玩了一会儿',approach:p.assetId==='pet_goldfish'?'摇着尾巴游到你身边':'蹦跳着来到你身边',rest:'安心休息了一会儿',eat:'在食盆吃了一餐'})[r.kind]||PET_ACTIONS[r.kind],r.manual?'user':'local');
   r.result={needs:Object.fromEntries(Object.keys(PET_NEEDS).map(k=>[k,Math.max(0,p.needs[k]-before[k])])),bond:Math.max(0,(p.relations.user||0)-bond)};
   if(effect)save();
  }
