@@ -3,6 +3,8 @@
 // 设计见 docs/group-chat.md「流式预览」。
 import { computeStreamPreviewBubbles } from '../streamPreview';
 import { extractStreamingDirectorActions } from './parse';
+import { stripCustomAppShortcutText } from '../customApps/shortcutText';
+import { stripShortcutsInPrivate } from './appShortcuts';
 
 export interface GroupPreviewBubble {
     charId: string;
@@ -10,11 +12,12 @@ export interface GroupPreviewBubble {
 }
 
 /**
- * 去掉群聊动作标记再交给私聊的预览过滤：已闭合的 [[...]]（悄悄话、表情、引用、红包）整段拿掉，
+ * 去掉群聊动作标记再交给私聊的预览过滤：已闭合的 [[...]]（悄悄话、表情、引用、红包、应用快捷方式）整段拿掉，
  * 还没闭合的从标记处截断。悄悄话可以跨行，只靠私聊按行过滤的话，第二行起会被当成群里的话显示出来。
  */
 function maskGroupActions(text: string): string {
-    const masked = text.replace(/\[\[[\s\S]*?\]\]/g, '');
+    // 快捷方式标签按自己的规矩先去掉：漏写收口的只占一行，不能拿后面别的 ]] 当结尾
+    const masked = stripCustomAppShortcutText(stripShortcutsInPrivate(text)).replace(/\[\[[\s\S]*?\]\]/g, '');
     const open = masked.indexOf('[[');
     return open < 0 ? masked : masked.slice(0, open);
 }
