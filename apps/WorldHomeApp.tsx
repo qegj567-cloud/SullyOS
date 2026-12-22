@@ -29,7 +29,7 @@ import { worldTimeLabel, worldTzLabel, isNightWorld, houseOf, NARRATIVE_STYLES, 
 import { COMMON_TIMEZONES } from '../utils/timezone';
 import { SIM_CHAPTER_DAYS, SIM_CHAPTER_CLOCKS } from '../utils/worldHome/chapters';
 import { dmThreadsOf, groupThreadOf } from '../utils/worldHome/threads';
-import { safeFetchJson } from '../utils/safeApi';
+import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { WORLD_API_KEY, WORLD_CUSTOM_STYLE_KEY } from '../utils/worldHome/localBackup';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { trackEvent } from '../utils/analytics';
@@ -632,7 +632,7 @@ const WorldEditor: React.FC<{
                     temperature: 0.95, stream: false,
                 }),
             }, 2, 0, { appName: '家园', purpose: `roll NPC · ${w.name || '新世界'}` });
-            const rolled = parseRolledNpcs(data.choices?.[0]?.message?.content || '', w.npcs.map(n => n.name));
+            const rolled = parseRolledNpcs(extractContent(data), w.npcs.map(n => n.name));
             if (rolled.length === 0) { addToast('这次没 roll 出新的，再试一次？', 'error'); return; }
             upd({ npcs: [...w.npcs, ...rolled.map(n => ({ id: genId('npc'), name: n.name, persona: n.persona, emoji: n.emoji }))] });
             addToast(`roll 到 ${rolled.length} 个 NPC，可以再改`, 'success');

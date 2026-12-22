@@ -32,10 +32,11 @@ function clampModelLimits(raw: Record<string, unknown>): CustomAppModelLimits {
 /**
  * 只留认得的字段：名单只收文字数组，用户资料只收布尔值。
  * 调模型的逐次询问只能在应用管理里关、写入的不再询问、识图和语音合成的不再提醒、同意过连接的主机只能在确认框里点，备份里的这几项证明不了是本机用户给的，不带过来。
+ * 「供角色使用」的两份开关照按角色的授权保留：恢复后的 App 先记成未审，状态不会进提示词，带进去的只有安装页上看得到的固定文字。
  */
 function cleanGrants(raw: Record<string, unknown>): CustomAppGrants {
   const grants: CustomAppGrants = {};
-  for (const key of ['characters', 'chatRead', 'memoryRecall', 'calendarRead'] as const) {
+  for (const key of ['characters', 'chatRead', 'memoryRecall', 'calendarRead', 'shortcutCharacters', 'shortcutGroups'] as const) {
     const list = raw[key];
     if (Array.isArray(list)) grants[key] = list.filter((item): item is string => typeof item === 'string');
   }

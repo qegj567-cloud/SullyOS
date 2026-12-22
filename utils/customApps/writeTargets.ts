@@ -7,13 +7,8 @@ import type { CustomAppWritePurpose, CustomAppWriteTarget } from './types';
 import { parseLedgerAmount } from '../bankLedger';
 import { FRIEND_POST_TEXT_LIMIT } from '../friendFeedLimits';
 import { getLocalDateKey, isRecordableLifeDate, parseLocalDateKey } from '../localDate';
+import { stripInvisibleChars } from './shortcutText';
 import { sanitizeAppHtml } from './writeHtml';
-
-// 零宽空格类、改变文字方向的字符、除换行和制表符以外的控制字符。不剥掉的话确认框里看到的和写进去的对不上。
-// 零宽连接符和零宽非连接符（U+200D、U+200C）留着：组合表情和波斯语等文字靠它们拼字。
-const INVISIBLE_CHARS = /[\u180e\u200b\u2060-\u2064\ufeff\p{Bidi_Control}]|(?![\n\t])\p{Cc}/gu;
-
-export const stripInvisibleChars = (text: string): string => text.replace(INVISIBLE_CHARS, '');
 
 /** 读一个必填的文字字段：剥掉看不见的字符之后不能是空的。 */
 const readText = (value: unknown): string => {

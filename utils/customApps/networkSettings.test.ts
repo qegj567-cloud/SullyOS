@@ -63,7 +63,7 @@ it('权限清单逐条列出请求的方法和地址模板、每把密钥发往�
 it('详情页：收回主机；密钥能填能改，框里不带旧值；删除要先确认', async () => {
   const requestConfirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
   const app = {
-    id: 'test.net', name: '小明的天气', permissions: ['network'], modelPurposes: [], writePurposes: [], modelLimits: {},
+    id: 'test.net', name: '小明的天气', permissions: ['network'], modelPurposes: [], writePurposes: [], shortcuts: [], modelLimits: {},
     grants: { networkHosts: ['api.example.com', 'b.example.com'] },
     secrets: [{ ...secret, filled: true }, { id: 'two', label: '第二把', host: 'b.example.com', filled: false }],
   } as unknown as CustomAppSummary;

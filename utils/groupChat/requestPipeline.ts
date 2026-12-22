@@ -213,11 +213,11 @@ ${timeline || '(暂无互动记录)'}
 `;
 }
 
-/** 尾段：所有每轮都会变的内容合成一条，放在群历史之后，按成员标名字。 */
-export function buildGroupVolatileTail(groupGap: string, memberSections: string[]): string {
+/** 尾段：所有每轮都会变的内容合成一条，放在群历史之后，按成员标名字。appStatus 是自定义 App 的状态，不属于哪位成员。 */
+export function buildGroupVolatileTail(groupGap: string, memberSections: string[], appStatus = ''): string {
     return `### 【本轮实时状态】
 （每轮更新。按名字对号入座：每一节只属于标题里的那位成员。）
-${groupGap ? `- 群聊时间流逝感知: ${groupGap}\n` : ''}
+${groupGap ? `- 群聊时间流逝感知: ${groupGap}\n` : ''}${appStatus ? `\n${appStatus}\n` : ''}
 ${memberSections.join('\n')}`;
 }
 
@@ -273,7 +273,7 @@ export function buildGroupRerollPrompt(
 ): string {
     const draft = originals.map(row => {
         const type = row.type || 'text';
-        const bubble = ['text', 'emoji', 'html_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
+        const bubble = ['text', 'emoji', 'html_card', 'app_shortcut_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
         return `${opts.nameOf(row)}：${bubble}`;
     });
     return [

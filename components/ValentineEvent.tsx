@@ -15,7 +15,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { AppID, CharacterProfile, SpecialMomentRecord } from '../types';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
@@ -536,7 +536,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
             if (!response.ok) throw new Error(`API 错误: ${response.status}`);
             const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
+            const content = extractContent(data);
             if (!content) throw new Error('AI 返回为空');
 
             hydrateSessionFromContent(content);

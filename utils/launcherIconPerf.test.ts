@@ -8,10 +8,12 @@ import * as os from '../context/OSContext';
 import { setReducedBlurPreference } from './blurPolicy';
 import { handleLocalBack } from './localBackHandlers';
 import { trackEvent } from './analytics';
+import { stepSpring } from '../components/launcher/dragGhost';
 
 const stub = vi.hoisted(() => ({
     platform: 'web', customApps: true,
     getCustomApps: vi.fn(async () => []),
+    installed: null as null | { apps: unknown[] },
     icon: vi.fn((value?: string) => value),
     preload: vi.fn(),
 }));
@@ -22,6 +24,10 @@ vi.mock('../context/OSContext', async () => {
 });
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => stub.platform, isNativePlatform: () => stub.platform !== 'web' } }));
 vi.mock('./db', () => ({ DB: { getCustomApps: stub.getCustomApps } }));
+vi.mock('./customApps/installed', async original => {
+    const real = await original<typeof import('./customApps/installed')>();
+    return { ...real, useInstalledCustomApps: (enabled?: boolean) => stub.installed ?? real.useInstalledCustomApps(enabled) };
+});
 vi.mock('./iosPackage', () => ({ packageHas: () => stub.customApps, IS_IOS_PACKAGE: false }));
 vi.mock('./blobRef', () => ({ useBlobRefUrl: stub.icon }));
 vi.mock('./devDebug', () => ({ isDevDebugAvailable: () => false, subscribeDevDebugAvailability: () => {} }));
@@ -68,6 +74,7 @@ beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     stub.platform = 'web';
     stub.customApps = true;
+    stub.installed = null;
     host = document.createElement('div');
     root = createRoot(host);
 });
@@ -312,10 +319,10 @@ it.each([
     expect(openApp.mock.calls).toEqual([[AppID.SpaceManager]]);
 });
 
-it('Android 长按拖动时移动副本且不加载 App，松手移除副本并退出整理', async () => {
+it('Android 长按拖动时副本跟手且不加载 App，松手落稳后换回真条目并退出整理', async () => {
     stub.platform = 'android';
     const { openApp } = await render();
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     const surface = host.querySelector<HTMLElement>('.launcher-desktop')!;
     surface.setPointerCapture = vi.fn();
     const icon = button(AppID.SpaceManager);
@@ -323,17 +330,46 @@ it('Android 长按拖动时移动副本且不加载 App，松手移除副本并�
     act(() => vi.advanceTimersByTime(550));
     const ghost = document.querySelector<HTMLElement>('.launcher-drag-ghost')!;
     expect(surface.classList.contains('launcher-editing')).toBe(true);
+    const item = icon.parentElement!;
     const left = ghost.style.left;
+    expect(item.style.visibility).toBe('hidden');
     fire(icon, 'pointermove', 124);
     expect(ghost.style.left).toBe(left);
-    expect(ghost.style.transform).toContain('translate3d(24px, 0px, 0)');
+    act(() => vi.advanceTimersByTime(400));
+    expect(parseFloat(ghost.style.transform.slice('translate3d('.length))).toBeCloseTo(24, 0);
     fire(icon, 'pointerup', 124);
     // 松手后跟着的那次 click 不打开被拖的 App
     fire(icon, 'click', 124);
+    // 副本飞向落点期间真条目不能露出来，否则会看到两个
+    act(() => vi.advanceTimersByTime(32));
+    expect(document.querySelector('.launcher-drag-ghost')).toBe(ghost);
+    expect(item.style.visibility).toBe('hidden');
+    act(() => vi.advanceTimersByTime(1100));
     expect(document.querySelector('.launcher-drag-ghost')).toBeNull();
+    expect(item.style.visibility).toBe('');
     expect(surface.classList.contains('launcher-editing')).toBe(false);
     expect(openApp).not.toHaveBeenCalled();
     expect(stub.preload).not.toHaveBeenCalled();
+});
+
+it('自定义 App 在底栏里显示自己的图标，没有图标时显示名字首字', async () => {
+    const icon = 'data:image/png;base64,iVBORw0KGgo=';
+    const app = { source: 'unreviewed', disabled: false, fingerprint: 'x', widgets: [] };
+    stub.installed = { apps: [{ ...app, id: 'demo.a', name: '账本', icon }, { ...app, id: 'demo.b', name: '日历', icon: '' }] };
+    await render({ theme: { launcherDockOrder: ['capp:demo.a', 'capp:demo.b'] } });
+    const dockItem = (id: string) => host.querySelector(`[data-launcher-kind="dock"][data-launcher-item="${id}"]`)!;
+    expect(dockItem('capp:demo.a').querySelector('img')?.getAttribute('src')).toBe(icon);
+    expect(dockItem('capp:demo.b').querySelector('button > div')?.textContent).toBe('日');
+});
+
+it('拖动弹簧在不同刷新率下走得一样，最后停在目标上', () => {
+    const run = (fps: number, frames: number) => {
+        const spring = { at: 0, velocity: 0 };
+        for (let i = 0; i < frames; i++) stepSpring(spring, 100, { response: 0.38, damping: 0.82 }, 1 / fps);
+        return spring.at;
+    };
+    expect(Math.abs(run(60, 6) - run(120, 12))).toBeLessThan(2);
+    expect(run(60, 90)).toBeCloseTo(100, 1);
 });
 
 it('触屏保留分页位置，只挂当前和相邻页，键盘遍历能进入全部页面', async () => {

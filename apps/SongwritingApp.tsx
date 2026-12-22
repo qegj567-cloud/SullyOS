@@ -19,7 +19,7 @@ import {
     type LyricStyleCategory,
 } from '../utils/songPrompts';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
-import { safeResponseJson, extractJson } from '../utils/safeApi';
+import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 import { DB } from '../utils/db';
 import { putImageBlob, useBlobRefUrl, resolveRefToDataUrl } from '../utils/blobRef';
@@ -535,7 +535,8 @@ const SongwritingApp: React.FC = () => {
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
 
-                const rawContent = data.choices[0].message.content.trim();
+                const rawContent = extractContent(data);
+                if (!rawContent) throw new Error('模型未返回正文');
                 const parsed = extractJson(rawContent);
 
                 const newComments: SongComment[] = [];
@@ -920,7 +921,7 @@ const SongwritingApp: React.FC = () => {
                 } as RequestInit);
                 if (!response.ok) throw new Error(`API Error: ${response.status}`);
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                const raw = data.choices?.[0]?.message?.content?.trim() || '';
+                const raw = extractContent(data);
                 generated = extractGeneratedLyricLine(raw);
             }
             if (!generated) throw new Error(`${collaborator.name} 连续两次未返回完整歌词，已拦截异常内容，请重试`);
@@ -996,7 +997,7 @@ const SongwritingApp: React.FC = () => {
 
             if (response.ok) {
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                setCompletionReview(data.choices[0].message.content.trim());
+                setCompletionReview(extractContent(data) || '(评价生成失败，但不影响保存)');
             } else {
                 setCompletionReview('(评价生成失败，但不影响保存)');
             }

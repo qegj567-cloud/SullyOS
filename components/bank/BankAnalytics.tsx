@@ -2,7 +2,7 @@ import { ForkKnife, Bus, ShoppingBag, GameController, Receipt, Pill, Books, Pack
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { BankTransaction, SavingsGoal, APIConfig } from '../../types';
-import { safeResponseJson } from '../../utils/safeApi';
+import { safeResponseJson, extractContent } from '../../utils/safeApi';
 import { getLocalDateKey } from '../../utils/localDate';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { formatMoney, roundMoney, sumMoney } from '../../utils/format';
@@ -146,7 +146,7 @@ ${txList}
 
             if (res.ok) {
                 const data = await safeResponseJson(res);
-                let jsonStr = data.choices[0].message.content.replace(/```json/g, '').replace(/```/g, '').trim();
+                let jsonStr = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
                 const result = JSON.parse(jsonStr);
 
                 // Map categories to transaction IDs

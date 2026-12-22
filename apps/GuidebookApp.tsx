@@ -4,7 +4,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
 import { CharacterProfile, GuidebookSession, GuidebookRound, GuidebookOption } from '../types';
-import { extractJson } from '../utils/safeApi';
+import { extractContent, extractJson, safeResponseJson } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
     buildOpeningPrompt,
@@ -56,12 +56,7 @@ async function callAPI(
         __sullyMeta: { appId: 'guidebook', appName: '攻略本', ...meta },
     } as RequestInit);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const text = await response.text();
-    let json: any;
-    try { json = JSON.parse(text); } catch {
-        json = JSON.parse(text.replace(/^data: /, '').trim());
-    }
-    return json?.choices?.[0]?.message?.content?.trim() || '';
+    return extractContent(await safeResponseJson(response, undefined, { fixedOutputLimit: true }));
 }
 
 // --- Helper: Fetch the shared character context range as text ---

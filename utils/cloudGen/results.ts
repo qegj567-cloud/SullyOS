@@ -7,6 +7,7 @@
  */
 
 import { cloudApiCallLogId, settleCloudApiCall } from '../apiCallLog';
+import { normalizeAssistantCompletion } from '../assistantThinking';
 import { parseCloudGenOutput, parseCloudGenResult, type CloudGenUsage } from '../amsgCloudGenJob';
 import type { AmsgResultContext } from '../amsgResults';
 import { trackCloudGenOutcome } from './analytics';
@@ -44,7 +45,7 @@ const settleLog = (jobId: string, ok: boolean, usage?: CloudGenUsage) => settleC
 export const toCloudGenResponse = (
   output: { content: string; reasoning: string; finishReason: string | null },
   usage?: CloudGenUsage,
-): CloudGenResponse => ({
+): CloudGenResponse => normalizeAssistantCompletion({
   choices: [{
     message: { role: 'assistant', content: output.content, ...(output.reasoning ? { reasoning_content: output.reasoning } : {}) },
     finish_reason: output.finishReason,

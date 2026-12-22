@@ -27,6 +27,8 @@ vi.mock('./chatContextRange', async (importOriginal) => ({
 
 import { buildEmotionEvalPrompt, buildFirePack } from './activeMsgClient';
 import { ChatPrompts } from './chatPrompts';
+import { buildChatRequestPayload } from './chatRequestPayload';
+import * as customAppShortcuts from './customApps/shortcuts';
 import { DB } from './db';
 
 const NOW = Date.parse('2026-11-20T12:00:00Z');
@@ -272,5 +274,41 @@ describe('fire_pack 的应用内锁', () => {
     const built = await pack(baseChar({ appLockEnabled: true }));
     expect(built.template).not.toContain('ACTION:LOCK');
     expect(built).not.toHaveProperty('appLocks');
+  });
+});
+
+describe('自定义 App 供角色使用：快捷方式清单和状态与私聊同一份', () => {
+  const SHORTCUTS = '### 应用快捷方式\nSHORTCUT_BLOCK';
+  const STATUS = '【应用状态】\nSTATUS_BLOCK';
+
+  it('按这个角色的私聊取，清单接在角色设定里，状态在末段的实时读数后面', async () => {
+    const load = vi.spyOn(customAppShortcuts, 'loadCustomAppChatPrompt').mockResolvedValue({ shortcuts: SHORTCUTS, status: STATUS });
+    const { template } = await pack(baseChar());
+    expect(load).toHaveBeenCalledWith({ scene: 'chat.private', characterId: 'char-p' });
+    const at = (text: string) => { expect(template).toContain(text); return template.indexOf(text); };
+    expect(at('【角色系统设定】')).toBeLessThan(at(SHORTCUTS));
+    expect(at(SHORTCUTS)).toBeLessThan(at('【最近对话上下文】'));
+    expect(at('【当前时刻补充】')).toBeLessThan(at(STATUS));
+    expect(at(STATUS)).toBeLessThan(at('【本次任务】'));
+
+    // 私聊（含即时对话）拿到的是同样两段文字
+    const { fullMessages } = await buildChatRequestPayload({
+      scene: 'chat.private', char: baseChar(), userProfile: user, groups: [], emojis: [], categories: [], historyMsgs: [], contextLimit: 20, timelyByWorker: true,
+    });
+    const chat = fullMessages.map((message) => String(message.content)).join('\n');
+    expect(chat).toContain(SHORTCUTS);
+    expect(chat).toContain(STATUS);
+  });
+
+  it('两样都没有时模板一个字不多；没人渲染的占位模板不去读', async () => {
+    const load = vi.spyOn(customAppShortcuts, 'loadCustomAppChatPrompt').mockResolvedValue({ shortcuts: '', status: '' });
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const without = (await pack(baseChar())).template;
+    load.mockResolvedValue({ shortcuts: SHORTCUTS, status: STATUS });
+    const withBoth = (await pack(baseChar())).template;
+    expect(withBoth.replace(`\n\n${SHORTCUTS}\n`, '').replace(`\n\n${STATUS}`, '')).toBe(without);
+    load.mockClear();
+    await buildFirePack(baseChar(), user, [], undefined, undefined, { templateStub: true });
+    expect(load).not.toHaveBeenCalled();
   });
 });

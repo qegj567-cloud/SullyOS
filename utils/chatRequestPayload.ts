@@ -40,6 +40,7 @@ import { loadCollaborationFileCabinetBlock } from '../features/collaboration/cha
 import { buildSARUserSurfaceRequest, selectSARUserSurfaceTargets } from './vrWorld/sarUserSurface';
 import { getSARModuleRuntimePlan } from './vrWorld/sarModuleRuntime';
 import type { WorldbookSceneId } from './worldbookScenes';
+import { loadCustomAppChatPrompt } from './customApps/shortcuts';
 
 export { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
 
@@ -481,6 +482,15 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         if (block) {
             systemPrompt += block;
         }
+    }
+
+    // ── 9e. 自定义 App 供角色使用（docs/custom-apps.md「供角色使用」） ──
+    // 只给私聊：别的调用方（协同、家园、同行、桌宠、彼方、哔哔、QQ 桥）的回复不解析快捷方式标签。
+    // 清单几轮不变进稳定段，状态进易变尾段。即时对话的 Worker 不补这两块，所以不看 timelyByWorker。
+    if (input.scene === 'chat.private' && !input.appPrompt) {
+        const { shortcuts, status } = await loadCustomAppChatPrompt({ scene: 'chat.private', characterId: char.id });
+        if (shortcuts) systemPrompt += `\n\n${shortcuts}\n`;
+        if (status) volatileTail += `\n\n${status}\n`;
     }
 
     // ── 10. recency 钢印归位 + 组装 fullMessages ─────────

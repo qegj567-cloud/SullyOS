@@ -131,11 +131,13 @@ CONTENT_FLAGS = {"adult": "成人 / 暴露", "gore": "血腥 / 猎奇", "sensiti
 # /应用标记 的开关名 → 标签代号
 FLAG_OPTIONS = {"成人暴露": "adult", "血腥猎奇": "gore", "其他敏感": "sensitive"}
 FLAGGED_PLATFORMS = "仅网页版与安卓版可用，iOS 测试版不可安装"
-# 审核消息里列权限和写入目标用的短名，代号与 utils/customApps/types.ts 的 CUSTOM_APP_PERMISSIONS、
-# CUSTOM_APP_WRITE_TARGETS 对应；不认得的代号原样显示
+# 审核消息里列权限、快捷方式的场合和写入目标用的短名，代号与 utils/customApps/types.ts 的 CUSTOM_APP_PERMISSIONS、
+# CUSTOM_APP_SHORTCUT_SCENES、CUSTOM_APP_WRITE_TARGETS 对应；不认得的代号原样显示
 PERMISSION_LABELS = {"characters": "角色资料", "user.profile": "用户资料", "chat.read": "读取聊天", "memory.recall": "读取记忆",
                      "calendar.read": "读取纪念日", "model": "调用模型", "vision": "识图", "speech": "语音合成",
-                     "images.pick": "选图", "audio": "播放声音", "write": "写入", "network": "联网"}
+                     "images.pick": "选图", "audio": "播放声音", "write": "写入", "network": "联网",
+                     "status": "向角色展示状态"}
+SHORTCUT_SCENE_LABELS = {"chat.private": "私聊", "group.groupChat": "群聊"}
 WRITE_TARGET_LABELS = {"chat.text": "私聊消息", "chat.html": "私聊卡片", "worldbook.entry": "世界书条目",
                        "worldbook.character": "绑定角色的世界书条目", "memory.daily": "日度记忆",
                        "memory.palace": "记忆宫殿", "bank.transaction": "银行收支", "life.record": "生活记录",
@@ -224,6 +226,8 @@ REVIEW_HISTORY_ROWS = 3
 REVIEW_DETAIL_ROWS = 8
 # 联网请求这一段最多占多少字：地址和请求体很长，不设上限会把整条消息挤满，超长时整段被去掉、一条都看不到
 REVIEW_NETWORK_MAX = 800
+# 快捷方式这一段最多占多少字，原因同上
+REVIEW_SHORTCUTS_MAX = 600
 # 单条请求里地址、请求体各最多显示几个字
 REVIEW_URL_MAX, REVIEW_BODY_MAX = 200, 200
 # 展示截图：每组最多 4 张、单张最多 5 MiB。扩展名只用来提前挡明显不对的，真正的格式由审核 Worker 按文件头判断
@@ -404,6 +408,16 @@ def manifest_details(manifest: dict) -> list:
             lines.append(f"-# 另有 {len(rows) - REVIEW_DETAIL_ROWS} 条")
         return lines
 
+    def fitted(title, rows, render, limit):
+        lines = [title]
+        for i, r in enumerate(rows):
+            line = render(r)
+            if i and len("\n".join([*lines, line])) > limit:
+                lines.append(f"-# 另有 {len(rows) - i} 条未列出，请查看附件中的包")
+                break
+            lines.append(line)
+        return "\n".join(lines)
+
     def trigger(row):
         return "**自动**" if row.get("trigger") == "auto" else "手动"
 
@@ -426,17 +440,21 @@ def manifest_details(manifest: dict) -> list:
             if r.get("body") is not None:
                 line += f"\n  - 请求体 {md_clip(json.dumps(r['body'], ensure_ascii=False), REVIEW_BODY_MAX)}"
             return line
-        lines = ["**联网请求**"]
-        for i, r in enumerate(requests):
-            line = request_line(r)
-            if i and len("\n".join([*lines, line])) > REVIEW_NETWORK_MAX:
-                lines.append(f"-# 另有 {len(requests) - i} 条未列出，请查看附件中的包")
-                break
-            lines.append(line)
-        sections.append("\n".join(lines))
+        sections.append(fitted("**联网请求**", requests, request_line, REVIEW_NETWORK_MAX))
     keys = items("secrets")
     if keys:
         sections.append("\n".join(["**密钥**", *capped(keys, lambda r: f"- {md_text(r.get('label'), 40)} → {md_clip(r.get('host'), 100)}")]))
+    # 接口版本 4 之前没有这个字段，旧包里的同名内容不起作用、形状也没校验过，不列
+    api = manifest.get("api")
+    shortcuts = items("shortcuts") if isinstance(api, int) and api >= 4 else []
+    if shortcuts:
+        # 名称、说明和参数名称会原样进官方聊天的提示词，审核人要逐字看到；用行内代码显示，看不见的字符写成转义
+        def shortcut_line(r):
+            scenes = "、".join(SHORTCUT_SCENE_LABELS.get(s, md_text(s, 30)) for s in r.get("scenes") or [] if isinstance(s, str))
+            line = f"- {md_clip(r.get('label'), 40)} · {scenes}\n  - 说明 {md_clip(r.get('description'), 100)}"
+            params = [str(p.get("label") or "") for p in r.get("params") or [] if isinstance(p, dict)]
+            return line + (f"\n  - 参数 {md_clip('、'.join(params), REVIEW_BODY_MAX)}" if params else "")
+        sections.append(fitted("**供角色使用的快捷方式**", shortcuts, shortcut_line, REVIEW_SHORTCUTS_MAX))
     model = items("modelPurposes")
     if model:
         kinds = {"vision": "识图 · ", "speech": "语音合成 · "}
@@ -1510,9 +1528,7 @@ class Relay:
                         summary: dict | None = None) -> str:
         """审核频道里的送审消息，给审核人读：标题、概况、简介、更新内容、manifest 明细、截图、历史版本。
         太长时从后往前去掉明细，整条不超过 REVIEW_TEXT_MAX。"""
-        # 指纹只留前 12 位，够对上是哪一版；完整的在通过后接上的安装链接里
-        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}",
-                f"指纹 {md_code(str(info.get('fingerprint') or '')[:12])}"]
+        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}"]
         if info.get("author"):
             meta.append(f"署名 {md_text(info['author'], 40)}")
         if summary:
@@ -1523,6 +1539,8 @@ class Relay:
         # 别人用过这个标识：可能是冒用。历史只列最近几个，所以整体先提醒一句
         if any(str(row.get("authorId")) != author_id for row in same):
             head.append("⚠️ **注意：此标识下有他人登记过的版本，可能为冒用，见历史版本。**")
+        # 完整指纹单独放代码块：撤销、标记、查询都要填它，代码块可以整段复制
+        head.append(f"```\n{info.get('fingerprint') or ''}\n```")
         if info.get("description"):
             head.append(quote_lines(info["description"], 300, 1))
         if notes:
@@ -2402,6 +2420,12 @@ class Relay:
         if result.get("authorId"):
             sent = await self.send_dm(str(result["authorId"]), review_message(notice, public=True))
             lines.append("已私聊作者。" if sent else "私聊作者失败（对方可能已关闭私信）。")
+        # 命令的回复只有执行的人看得到，在审核频道留一条，其他审核人才知道
+        status, _ = await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note",
+                                       json=review_message(f"{notice}\n审核人：{mention(reviewer_id)}\n"
+                                                           f"指纹：{md_code(fingerprint)}", public=True))
+        if status >= 300:
+            lines.append("审核频道里的说明发送失败。")
         return "\n".join(lines)
 
     async def revoke_author_job(self, reviewer_id: str, author_id: str, reason: str) -> str:

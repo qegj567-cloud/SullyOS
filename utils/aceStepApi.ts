@@ -18,6 +18,7 @@ import { DB } from './db';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { extractContent } from './safeApi';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from './outputLimit';
 
 // ── Endpoint config ──
@@ -338,7 +339,7 @@ ${trimmed ? '⚠️ 再次提醒: 用户 hint 里写明的具体音乐元素 (vo
   }
   const data = await res.json();
   if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: 8000, fixed: true });
-  const raw: string = data?.choices?.[0]?.message?.content || '';
+  const raw = extractContent(data);
   if (!raw) throw new Error('LLM 未返回内容');
 
   // 清理：剥掉常见的引号/markdown/解释前缀

@@ -4,6 +4,7 @@ import { Icons, INSTALLED_APPS } from '../../constants';
 import { AppID, CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
+import { chatPreviewText } from '../../utils/chatPreviewText';
 import AppIcon from './AppIcon';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
@@ -241,9 +242,7 @@ const MobileGameHome: React.FC = () => {
             const interactionMessages = msgs.filter(m => m.role !== 'system');
             setStat({ msgCount: interactionMessages.length, firstTs: interactionMessages[0]?.timestamp || 0 });
             if (visible.length > 0) {
-                const last = visible[visible.length - 1];
-                const clean = last.content.replace(/\[.*?\]/g, '').trim();
-                setLastMessage(clean || (last.type === 'image' ? '[图片]' : '[消息]'));
+                setLastMessage(chatPreviewText(visible[visible.length - 1]));
             } else {
                 setLastMessage(target.description || '');
             }

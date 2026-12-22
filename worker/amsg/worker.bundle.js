@@ -455,7 +455,7 @@ function splitInlineThinking(text2) {
 }
 function readAssistantThinking(message, override) {
   const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+  return [override?.trim() || parts.reasoning.trim(), message?.inline_thinking, splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
 // utils/outputLimit.ts
@@ -13341,6 +13341,267 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
+// utils/customApps/limits.ts
+var MB = 1024 * 1024;
+var PACKAGE_MAX_BYTES = 20 * MB;
+var PACKAGE_CODE_MAX_BYTES = 20 * MB;
+var PACKAGE_ICON_MAX_BYTES = 1 * MB;
+var PACKAGE_MANIFEST_MAX_BYTES = 64 * 1024;
+var STORAGE_DEFAULT_QUOTA_BYTES = 20 * MB;
+var STORAGE_QUOTA_MIN_BYTES = 1 * MB;
+var STORAGE_QUOTA_MAX_BYTES = 200 * MB;
+var STORAGE_VALUE_MAX_BYTES = 4 * MB;
+var RENDER_MAX_STRING_LENGTH = 8 * MB;
+var VISION_IMAGE_MAX_LENGTH = 5 * MB;
+var AUDIO_DATA_MAX_LENGTH = 2 * MB;
+var WIDGET_TEMPLATE_MAX_BYTES = 12 * 1024;
+var NETWORK_RESPONSE_MAX_BYTES = 1 * MB;
+var NETWORK_VALUES_MAX_BYTES = 64 * 1024;
+var NETWORK_BODY_MAX_BYTES = 256 * 1024;
+
+// utils/customApps/shortcutText.ts
+var TAG_PATTERN = /\[\[APP:(?:((?:(?!\[\[|\]).)*)\]\]|(?:(?!\[\[).)*?\]\]|(?:(?!\[\[|\]).)*\]?)/g;
+var TARGET_PATTERN = /^\s*([a-z0-9][a-z0-9.-]{2,63})\s*:\s*([a-z0-9-]{1,32})\s*$/;
+function parseCustomAppShortcutTags(source) {
+  if (!source.includes("[[APP:")) return { text: source, calls: [], malformed: 0 };
+  const calls = [];
+  let malformed = 0;
+  const marked = source.replace(TAG_PATTERN, (_tag, body) => {
+    const [target, ...pairs] = (body ?? "").split("|");
+    const match = TARGET_PATTERN.exec(target);
+    if (match) {
+      calls.push({
+        appId: match[1],
+        shortcutId: match[2],
+        args: Object.fromEntries(pairs.flatMap((pair) => {
+          const at = pair.indexOf("=");
+          return at < 0 ? [] : [[pair.slice(0, at).trim(), pair.slice(at + 1).trim()]];
+        }))
+      });
+    } else malformed += 1;
+    return "\0";
+  });
+  const text2 = marked.split("\n").filter((line) => !line.includes("\0") || line.replaceAll("\0", "").trim()).join("\n").replaceAll("\0", "");
+  return { text: text2, calls, malformed };
+}
+var ECHOED_CONTEXT_PATTERN = /\[发起了应用「(?:(?!\[发起了应用「)[^「\n])*」的快捷方式「(?:(?!\[发起了应用「)[^\]\n])*\]/g;
+var stripCustomAppShortcutText = (source) => parseCustomAppShortcutTags(source).text.replace(ECHOED_CONTEXT_PATTERN, "");
+
+// utils/voiceCues.ts
+var VALID_INTERJECTION_TAGS = /* @__PURE__ */ new Set([
+  "chuckle",
+  "laughs",
+  "sighs",
+  "coughs",
+  "clear-throat",
+  "groans",
+  "breath",
+  "pant",
+  "inhale",
+  "exhale",
+  "gasps",
+  "sniffs",
+  "snorts",
+  "lip-smacking",
+  "humming",
+  "hissing",
+  "emm"
+]);
+var FISH_SCOPED_TAG_RE = /<\/?(?:whisper|emphasis|soft|fast|slow|stress|forceful)>/gi;
+var FISH_SUPPORTED_CUES = /* @__PURE__ */ new Set([
+  // 情感语调
+  "angry",
+  "sad",
+  "embarrassed",
+  "emphasis",
+  "whispering",
+  "soft",
+  "breathy",
+  "excited",
+  // 音效
+  "laughing",
+  "chuckling",
+  "moaning",
+  "clear throat",
+  "sobbing",
+  "crying loudly",
+  "sighing",
+  "panting",
+  "groaning",
+  "crowd laughing",
+  "background laughter",
+  "audience laughing",
+  // 停顿
+  "pause",
+  "long pause"
+]);
+var FISH_CUE_SYNONYMS = {
+  // 停顿（含 MiniMax/旧版写法）
+  "break": "pause",
+  "short pause": "pause",
+  "long-break": "long pause",
+  "longbreak": "long pause",
+  "long break": "long pause",
+  // 正面情绪 → 官方正面只有 excited
+  happy: "excited",
+  joyful: "excited",
+  delighted: "excited",
+  cheerful: "excited",
+  glad: "excited",
+  smug: "excited",
+  proud: "excited",
+  gleeful: "excited",
+  playful: "excited",
+  teasing: "excited",
+  confident: "excited",
+  surprised: "excited",
+  amazed: "excited",
+  curious: "excited",
+  hopeful: "excited",
+  enthusiastic: "excited",
+  eager: "excited",
+  // 生气/烦躁
+  annoyed: "angry",
+  irritated: "angry",
+  frustrated: "angry",
+  mad: "angry",
+  furious: "angry",
+  grumpy: "angry",
+  // 难过/失落/撒娇示弱
+  unhappy: "sad",
+  disappointed: "sad",
+  hurt: "sad",
+  depressed: "sad",
+  pleading: "sad",
+  sulking: "sad",
+  lonely: "sad",
+  regretful: "sad",
+  // 害羞/尴尬
+  shy: "embarrassed",
+  bashful: "embarrassed",
+  awkward: "embarrassed",
+  flustered: "embarrassed",
+  // 轻柔/温柔/疲惫/平静 → soft
+  "soft tone": "soft",
+  gentle: "soft",
+  tender: "soft",
+  warm: "soft",
+  calm: "soft",
+  soothing: "soft",
+  tired: "soft",
+  sleepy: "soft",
+  relaxed: "soft",
+  sincere: "soft",
+  // 气声/紧张/害怕 → breathy
+  nervous: "breathy",
+  anxious: "breathy",
+  scared: "breathy",
+  fearful: "breathy",
+  worried: "breathy",
+  timid: "breathy",
+  // 悄悄话
+  whisper: "whispering",
+  hushed: "whispering",
+  murmuring: "whispering",
+  // 强调
+  emphatic: "emphasis",
+  stressing: "emphasis",
+  // 音效
+  laugh: "laughing",
+  laughs: "laughing",
+  giggle: "chuckling",
+  giggling: "chuckling",
+  giggles: "chuckling",
+  chuckle: "chuckling",
+  chuckles: "chuckling",
+  sigh: "sighing",
+  sighs: "sighing",
+  sob: "sobbing",
+  sobs: "sobbing",
+  crying: "crying loudly",
+  cry: "crying loudly",
+  groan: "groaning",
+  groans: "groaning",
+  pant: "panting",
+  pants: "panting",
+  gasp: "panting",
+  gasps: "panting",
+  gasping: "panting",
+  "out of breath": "panting",
+  moan: "moaning",
+  moans: "moaning",
+  "clears throat": "clear throat",
+  ahem: "clear throat",
+  cough: "clear throat",
+  coughs: "clear throat"
+};
+var SOUND_CUES = /* @__PURE__ */ new Set([
+  "whispering",
+  "laughing",
+  "chuckling",
+  "moaning",
+  "clear throat",
+  "sobbing",
+  "crying loudly",
+  "sighing",
+  "panting",
+  "groaning",
+  "crowd laughing",
+  "background laughter",
+  "audience laughing",
+  "pause",
+  "long pause"
+]);
+var CUE_MODIFIERS = /* @__PURE__ */ new Set([
+  "a",
+  "and",
+  "then",
+  "very",
+  "so",
+  "little",
+  "bit",
+  "slightly",
+  "small",
+  "light",
+  "lightly",
+  "faint",
+  "faintly",
+  "quiet",
+  "quietly",
+  "gently",
+  "deep",
+  "deeply",
+  "heavy",
+  "heavily",
+  "long"
+]);
+var SPEECH_WORDS = /* @__PURE__ */ new Set(["i", "im", "you", "we", "it", "me", "my", "your", "our", "the", "to", "not", "no", "dont", "for", "just", "is", "was"]);
+var isActionWord = (word) => /^(?:sigh|laugh|chuckl|giggl|gasp|groan|moan|sob|cough|exhal|inhal|sniff|snort|whisper|paus)(?:e|s|es|ed|ing)?$/.test(word);
+var lookupCue = (key) => FISH_SUPPORTED_CUES.has(key) ? key : FISH_CUE_SYNONYMS[key] || "";
+var lookupCueWord = (word) => {
+  const direct = lookupCue(word);
+  if (direct) return direct;
+  for (const suffix of ["s", "d", "es", "ed", "ly", "ing"]) {
+    if (!word.endsWith(suffix)) continue;
+    const canon = lookupCue(word.slice(0, -suffix.length));
+    if (canon) return canon;
+  }
+  return "";
+};
+var isVoiceCuePhrase = (inner, soundsOnly = false) => {
+  const key = inner.trim().toLowerCase().replace(/\s+/g, " ");
+  const counts = (canon) => !!canon && (!soundsOnly || SOUND_CUES.has(canon));
+  if (counts(lookupCue(key))) return true;
+  const words = key.split(/[\s,-]+/).filter(Boolean);
+  const canons = words.map(lookupCueWord);
+  if (words.every((word, i) => !!canons[i] || CUE_MODIFIERS.has(word)) && canons.some(counts)) return true;
+  return /^[a-z][a-z0-9 ,-]*$/.test(inner.trim()) && words.length <= 5 && !words.some((word) => SPEECH_WORDS.has(word)) && [words[0], words[1], words[words.length - 1]].some((word) => !!word && isActionWord(word));
+};
+var stripFishCuesForDisplay = (text2, opts) => {
+  if (!text2) return "";
+  return text2.replace(FISH_SCOPED_TAG_RE, "").replace(/\[([^\[\]]{1,80})\]/g, (m, inner) => isVoiceCuePhrase(inner) || opts?.englishDirections && /^[a-z][a-zA-Z ,.'’-]*$/.test(inner.trim()) ? "" : m).replace(/\(([^)]{1,40})\)/g, (m, inner) => isVoiceCuePhrase(inner, !opts?.englishDirections) ? "" : m).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([，。！？、；：,.!?…])/g, "$1").replace(/[ \t]*\n[ \t]*/g, "\n").trim();
+};
+
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
@@ -13437,7 +13698,10 @@ var stripLeakedSourceTags = (t) => t.replace(
 var stripTimestamps = (t) => t.replace(/\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*/g, "").replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*/gm, "").replace(/（[上下]午\d{1,2}[：:]\d{2}）/g, "").replace(/\(\d{1,2}:\d{2}\s*[AP]M\)/gi, "");
 var stripChineseDate = (t) => t.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}.*?\]/g, "");
 var stripRoleNamePrefix = (t) => t.replace(/^[\w一-龥]+:\s*/, "");
-var stripBusinessTagsForBubble = (t) => extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text.replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "");
+var stripBusinessTagsForBubble = (t) => (
+  // 快捷方式标签 `[[APP:...]]` 连没收口的一起剥：执行在 applyAssistantPostProcessing 里已经取走，走到这里的都是残留
+  stripCustomAppShortcutText(extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "")
+);
 var stripBusinessTagsForNotification = (t) => stripBusinessTagsForBubble(t).replace(/\[\[(?:READ_NOTE|XHS_[A-Z_]+|LIFE|NEWS_CARD)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[XHS_[A-Z_]+\]\]/g, "");
 var stripAllDoubleBracketTags = (t) => t.replace(/\[\[[\s\S]*?\]\]/g, "");
 var stripQuotes = (t) => t.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
@@ -13594,6 +13858,49 @@ function sanitizeForNotification(text2) {
   result = collapseWhitespace(result);
   return result;
 }
+function sanitizeForBubble(text2, options) {
+  let result = text2;
+  result = stripLiteralBackslashN(result);
+  result = normalizeVoiceTags(result);
+  result = normalizeTranslationTags(result);
+  result = stripLeakedSourceTags(result);
+  result = stripTimestamps(result);
+  result = stripSystemLogLeak(result);
+  result = stripMarkdownHeaders(result);
+  result = stripBusinessTagsForBubble(result);
+  if (!options?.keepCitations) {
+    result = stripQuotes(result);
+  }
+  result = stripBackticks(result);
+  result = result.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  result = stripMarkdownBold(result);
+  result = stripMarkdownDividers(result);
+  result = stripLegacyTrans(result);
+  result = deduplicateVoiceText(result);
+  result = collapseWhitespace(result);
+  return result;
+}
+function cleanBubbleText(text2, options) {
+  let result = stripLeakedSourceTags(stripCustomAppShortcutText(text2)).replace(/%%TRANS%%[\s\S]*/gi, "").replace(/%%BILINGUAL%%/gi, "\n").replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, "");
+  result = stripQuotes(result).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "").replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, "").replace(/<[语語]音[^>]*>[\s\S]*$/g, "").replace(/<\/\s*[语語]音\s*>/g, "").replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "").replace(/^\s*---\s*$/gm, "").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  if (!options?.keepVoiceCues) {
+    result = result.replace(/<#\s*[\d.]+\s*#>/g, "").replace(/\(([^)]{1,40})\)/g, (m, inner) => VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? "" : m);
+  }
+  result = result.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([，。！？、；：,.!?…])/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
+  return options?.keepVoiceCues ? result : stripFishCuesForDisplay(result);
+}
+var hasVisibleCharacter = (text2) => /[^\s\p{Cf}\p{Cc}\uFE0F\u3164\u2800]/u.test(text2);
+function hasVisibleBubbleText(text2, options) {
+  if (/<[语語]音[^>]*>/.test(text2)) return true;
+  const visible = cleanBubbleText(text2, options).replace(/^\s*>/gm, "").replace(/^\s*#{1,6}(?:\s+|$)/gm, "").replace(/``+/g, "").replace(/`([^`]+)`/g, (_m, code) => code.trim() ? "x" : "").replace(/\*/g, "");
+  return hasVisibleCharacter(visible);
+}
+var isBlankReply = (text2) => {
+  if (text2.includes("[[SEND_EMOJI")) return false;
+  const body = stripAllDoubleBracketTags(stripRoleNamePrefix(stripChineseDate(sanitizeForBubble(text2)))).trim();
+  return !!body && !hasVisibleBubbleText(body);
+};
+var BLANK_REPLY_FALLBACK = "\u55EF...";
 function sanitizeIntoSegments(text2) {
   let cleaned = stripLiteralBackslashN(text2);
   cleaned = stripThinkBlocks(cleaned);
@@ -13656,6 +13963,11 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
     const soloMatch = rawChunk.trim().match(SOLO_RE);
     if (soloMatch) {
       const blk = atomBlocks[Number(soloMatch[1])];
+      if (blk && /^\s*<翻译>/.test(blk.raw) && !hasVisibleBubbleText(blk.sanitized)) {
+        const translated = (blk.raw.match(/<译文>([\s\S]*?)<\/译文>/)?.[1] ?? "").trim();
+        if (hasVisibleBubbleText(translated)) segments.push({ raw: blk.raw, sanitized: translated });
+        continue;
+      }
       if (blk) segments.push({ raw: blk.raw, sanitized: blk.sanitized });
       continue;
     }
@@ -13680,7 +13992,7 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
 `;
         continue;
       }
-      if (!stripAllDoubleBracketTags(sanitized).trim()) continue;
+      if (!stripAllDoubleBracketTags(sanitized).trim() || !hasVisibleBubbleText(stripAllDoubleBracketTags(rawText))) continue;
       segments.push({
         raw: pendingQuoteRaw ? `${pendingQuoteRaw}${rawText}` : rawText,
         sanitized
@@ -14176,9 +14488,10 @@ function classifyLLMOutput(text2) {
   const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
   text2 = visits.text;
+  const shortcuts = parseCustomAppShortcutTags(text2);
   const toolCalls = [];
   for (const spec of DATA_TAGS) {
-    const matches = Array.from(text2.matchAll(spec.re));
+    const matches = Array.from(shortcuts.text.matchAll(spec.re));
     for (const m of matches) {
       const args = spec.toArgs(m);
       if (!args) continue;
@@ -14202,7 +14515,9 @@ function classifyLLMOutput(text2) {
   const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
   directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
   directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
-  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(visits.text);
+  directives.push(...shortcuts.calls.map((call) => ({ type: "app_shortcut", ...call })));
+  if (shortcuts.malformed > 0) console.warn(`[classifier] \u53BB\u6389\u4E86 ${shortcuts.malformed} \u4E2A\u5199\u574F\u7684\u5FEB\u6377\u65B9\u5F0F\u6807\u7B7E`);
+  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(shortcuts.text);
   for (const ev of transferEvents) {
     if (ev.kind === "send") {
       const amount = parseTransferAmount(ev.amount);
@@ -15620,6 +15935,9 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
   const finishMeta = directives.length > 0 ? { directives, ...xhsSession ? { xhsSession } : {} } : void 0;
   const declined = fullText.includes(AMSG_SILENT_MARK);
   const segments = declined ? [] : sanitizeIntoSegments(cleanedText);
+  if (!declined && segments.length === 0 && isBlankReply(cleanedText)) {
+    segments.push({ raw: BLANK_REPLY_FALLBACK, sanitized: BLANK_REPLY_FALLBACK });
+  }
   if (segments.length === 0) {
     const scheduleChanges = directives.filter((d) => d.type === "change_schedule").map((d) => ({ startTime: d.time, activity: d.activity }));
     return {
@@ -15679,7 +15997,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-20";
+var AMSG_BUNDLE_VERSION = "2026-12-22.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

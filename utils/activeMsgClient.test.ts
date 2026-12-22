@@ -98,7 +98,8 @@ const clientWith = (impl: any) => ({ putClientState: impl, getKnownServerFeature
 
 // 假时钟：重试退避是真的 setTimeout（400ms + 1200ms），实测跑满 4s。
 // 用 advanceTimersByTimeAsync 把等待推掉，测的还是同一段逻辑。
-beforeEach(() => { vi.useFakeTimers(); });
+// 假定时器下 fake-indexeddb 不会回调：buildFirePack 读已装自定义 App 这一步直接给空列表。
+beforeEach(() => { vi.useFakeTimers(); vi.spyOn(DB, 'getCustomApps').mockResolvedValue([]); });
 afterEach(() => { vi.useRealTimers(); });
 
 /** 起 promise + 把退避时钟推完，返回 promise 供断言。 */

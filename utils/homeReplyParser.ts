@@ -1,3 +1,4 @@
+import { splitInlineThinking } from './assistantThinking';
 import type {HomeScene} from '../apps/room3d/types';
 
 export interface HomeReply {text:string;silent?:boolean;actionId?:string;actionIds?:string[]}
@@ -16,7 +17,7 @@ function decode(source:string):unknown {
 }
 
 export function parseHomeReply(raw:string,scene:HomeScene,onAction?:(info:{requested:string|number|null;selected:string|null})=>void):HomeReply {
- const text=raw.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think\s*>|$)/gi,'').trim();
+ const text=splitInlineThinking(raw).content.trim();
  if(!text)throw Error('回复为空，请重试');
  const body=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
  let value:any;

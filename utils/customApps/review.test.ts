@@ -42,6 +42,14 @@ describe('customAppFingerprint', () => {
     expect(await customAppFingerprint({ manifest: noisy, code, icon: '' })).toBe(await customAppFingerprint({ manifest: clean, code, icon: '' }));
   });
 
+  it('旧包里带着版本 4 才有的同名 shortcuts、但值不合法：指纹和不带时一样', async () => {
+    for (const shortcuts of ['x', {}, [{ id: 'log' }], []]) {
+      const result = validateManifest({ ...oldManifest, shortcuts });
+      if (!result.ok) throw new Error(result.error);
+      expect(await customAppFingerprint({ manifest: result.manifest, code, icon: '' })).toBe(GOLDEN);
+    }
+  });
+
   it('manifest、代码、图标任何一样变了指纹都变', async () => {
     const base = { manifest: validated(), code, icon: '' };
     const variants = [

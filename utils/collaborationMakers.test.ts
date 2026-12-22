@@ -9,7 +9,7 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
-import { CUSTOM_APP_SAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
+import { CUSTOM_APP_SAMPLE, CUSTOM_APP_SHORTCUT_EXAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
 import { validateManifest } from './customApps/manifest';
 import { buildCollaborationModelMessages } from '../features/collaboration/context';
 import {
@@ -460,6 +460,17 @@ describe('custom-app maker (App 制作)', () => {
     const [rejected] = parseInstallableArtifactBlocks(block(JSON.stringify(bad), 'var a = 1;')).artifacts;
     expect(validateInstallableArtifact(rejected)[0]).toContain('第 1 个桌面组件（today）');
     expect(() => installableToCustomAppPackage(rejected)).toThrow('仅可写在文字中');
+  });
+
+  it('带快捷方式的 App：提示词里的示例能走完校验和安装；预览列出名称、说明、场合和参数，按文字显示', () => {
+    expect(prompt).toContain(JSON.stringify(CUSTOM_APP_SHORTCUT_EXAMPLE));
+    const [shortcut] = CUSTOM_APP_SHORTCUT_EXAMPLE.shortcuts;
+    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_SHORTCUT_EXAMPLE, shortcuts: [{ ...shortcut, label: '记录<b>心情</b>', description: '记<i>一条</i>', params: [{ name: 'mood', label: '<u>心情</u>' }] }] };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    for (const text of ['向角色提供快捷方式', '记录&lt;b&gt;心情&lt;/b&gt;', '私聊、群聊', '记&lt;i&gt;一条&lt;/i&gt;', '参数：&lt;u&gt;心情&lt;/u&gt;']) expect(doc).toContain(text);
+    expect(installableToCustomAppPackage(artifact).manifest.shortcuts).toEqual(manifest.shortcuts);
   });
 
   it('联网的 App：预览列出每条请求的方法和地址、每把密钥发往哪里，文案按文字显示', () => {

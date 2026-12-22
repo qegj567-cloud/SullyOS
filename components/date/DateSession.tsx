@@ -345,7 +345,9 @@ const DateSession: React.FC<DateSessionProps> = ({
     }, [streamingVoice.state, apiConfig.ttsProvider]);
     const voiceEnabled = !!char.dateVoiceEnabled;
     const voiceLang = char.dateVoiceLang || '';
-    const preserveAudioTags = apiConfig.ttsProvider === 'elevenlabs' && isElevenLabsV4Model(apiConfig.elevenLabsModel);
+    // 鱼声的标签由 cleanTextForTtsFish 按模型收敛，这里删掉就到不了合成
+    const preserveAudioTags = apiConfig.ttsProvider === 'fishaudio'
+        || (apiConfig.ttsProvider === 'elevenlabs' && isElevenLabsV4Model(apiConfig.elevenLabsModel));
     // Bridges the current line's VOICE emotion ([v:xxx], 跟立绘情绪分开) to the GAL
     // voice effect (which keys off currentText only). undefined = 不传情绪，自然朗读。
     // A ref so it doesn't churn the effect's deps.
@@ -398,7 +400,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                 return cached;
             }
             if (!canSynthesizeSpeech(char, apiConfig)) return null;
-            const ttsText = cleanTextForTtsProvider(text, apiConfig);
+            const ttsText = cleanTextForTtsProvider(text, apiConfig, char);
             if (!ttsText || ttsText.length < 2) return null;
             if (apiConfig.ttsProvider === 'elevenlabs') {
                 if (generation !== dateVoiceGenerationRef.current) return null;

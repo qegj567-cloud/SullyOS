@@ -996,9 +996,9 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | App 写记忆宫殿 | 聊天里的打开按钮 | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件 | App 联网 | App 能连哪里 | 收回主机 | App 的密钥 | 联网代理 | 代理 URL | 代理密钥 | 部署代理
-能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次询问、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框（含世界书条目挂给角色、存进记忆宫殿）、私聊里 App 消息下的「打开」按钮、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠、安装页和详情页列出 App 带的桌面组件、过审 App 的联网确认、查看 App 登记的联网地址、收回允许连接的主机、填改删 App 的密钥、联网代理与一键部署（网页版）
-核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | App 写记忆宫殿 | 聊天里的打开按钮 | 供角色使用 | App 的快捷方式 | App 的状态 | 角色在聊天里用 App | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件 | App 联网 | App 能连哪里 | 收回主机 | App 的密钥 | 联网代理 | 代理 URL | 代理密钥 | 部署代理
+能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次询问、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框（含世界书条目挂给角色、存进记忆宫殿）、私聊里 App 消息下的「打开」按钮、「供角色使用」（角色在私聊和群聊里发起 App 的快捷方式、读到 App 的状态）、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠、安装页和详情页列出 App 带的桌面组件、过审 App 的联网确认、查看 App 登记的联网地址、收回允许连接的主机、填改删 App 的密钥、联网代理与一键部署（网页版）
+核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[供角色使用的规则](../utils/customApps/shortcuts.ts)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「所需权限」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、app.js 有语法错误、超过 20 MB），照提示找做包的人改。提示「此 App 需要更新版本的应用才能安装」是包用到了这个版本还没有的功能，先更新 SullyOS（iOS 安装包等新版本）再装。
@@ -1127,6 +1127,15 @@ App 想往你和角色的私聊里发消息或卡片、加世界书条目（有�
 - App 被卸载、停用，或者 iOS 安装包里它不是过审的 App，按钮就不显示；消息本身还在。
 - 按钮是系统画的，不算消息内容：复制、转发、导出、发给模型时都不带它。多选消息时它暂时隐藏。
 - App 里也可能有按钮把你带到某个角色的私聊：只有你点了才会跳，跳过去这个 App 就关了，只能去你挑给它的角色。
+
+### 让角色在聊天里用 App（快捷方式和状态）
+应用管理点进某个 App →「供角色使用」。只有登记了快捷方式、或者申请了「向角色展示状态」的 App 才有这一块，做不做由 App 的作者决定。
+- 「私聊」列着你挑给这个 App 的角色，「群聊」列着你的群，每个一个开关，默认全关。App 不支持的场合不列。「私聊」里显示「暂无已选择的角色」，先打开 App 挑一个角色再回来。
+- 打开后，这个聊天里的角色知道 App 有哪些快捷方式，用得上时可以发起：聊天里出现一张卡片，你点「打开」，App 带着角色填的内容打开；不点就什么都不发生。角色不会马上知道结果，App 要把结果写回私聊时照常弹写入确认框。
+- App 登记的快捷方式列在同一页上面的「申请的权限」里（安装页是「所需权限」）：名字、支持的场合、说明和参数，这些字开着开关时会发给角色。
+- 「状态」是 App 写给角色看的一小段话，下面写着给谁看：「全部」是所有开了开关的聊天都读得到，写着角色名字的只有那个角色的私聊读得到。只有经过审核的 App 的状态会给角色看，写着「不向角色展示」的不会发给角色。状态停在 App 最后一次写的样子，App 关着时不会变；不想给角色看就点「清除」，App 下次打开可能会再写。
+- 开着会让这些聊天每次多带一点内容，多花一点额度。不想要了关掉开关就行。
+- 收回一个角色时，它的开关跟着关掉；更新 App 后全部关掉，要重新开。App 停用、或者这台设备上打不开时，开关开着也不起作用，已经发出来的卡片还在，但「打开」点不了。
 
 ### 让 AI 帮忙看一眼要写的内容
 看不懂弹窗里的内容（比如一大段卡片源码），点弹窗里的「让 AI 判断」：弹窗收成屏幕顶部的小胶囊，你可以接着用 App；判断完弹窗自己回来，上面多一块「AI 判断，仅供参考」，最后一行是「看起来正常」「有可疑之处」「建议拒绝」之一。放不放行还是你自己点。
@@ -1455,9 +1464,9 @@ iOS 安装包里没有网易云音源，这一节的搜歌、网易云账号、�
 
 ### 整理桌面：移动图标和组件
 在默认或动森桌面，长按任意一个图标或组件（时钟、角色卡、日程、音乐、照片、日历都行），约半秒后进入整理模式，左上角出现加号、右上角出现「完成」，手里这一项已经可以拖了；长按桌面空白或卡片旁露出的壁纸也能进入，手里不会带起卡片。之后按住任意一项一下就能拖，直接左右划是翻页。整理期间点图标不会打开 App，点组件打开它的设置；点右上角的「完成」退出。长按一项后直接拖走的，放下就自动退出整理；想连续摆好几个，就长按桌面空白进入，或者长按一项后先松手，再一个个拖，最后点「完成」。
-拖到空位就放在那里，可以留空格。拖到一块大小刚好装得下、而且只压住完整图标或组件的地方，两边对调，比如图标换图标、时钟换一整块 8 个图标。拖动时目标位置显示虚线框，变红就是放不下，松手会弹回原位。
+拖到空位就放在那里，可以留空格。拖到一块大小刚好装得下、而且只压住完整图标或组件的地方，两边对调，比如图标换图标、时钟换一整块 8 个图标。拖动时目标位置显示虚线框，变红就是放不下，松手会弹回原位。在一个位置上停一下，要对调的图标或组件会先滑开给你看效果，移走就滑回去，松手才算数。
 要换页，可以先左右划到那一页再拖，也可以拖着停在屏幕左边缘或右边缘一会儿，桌面会翻页；最后一页后面多出一页空白页，放进去就开了新的一页。点「完成」时空出来的页会自动去掉。
-底栏最多放 4 个 App，在整理模式里可以和桌面互相拖：桌面上的图标拖进底栏，底栏没满就插进去，满了就拖到底栏某个图标上和它对调，换下来的回到桌面原来的位置；底栏的图标拖到桌面空位就放在那里，拖到桌面某个图标上就两边对调。底栏可以少于 4 个，全拖空也行。自定义 App 也能放进底栏，组件不行。底栏里的图标互相拖可以换顺序。
+底栏最多放 4 个 App，在整理模式里可以和桌面互相拖：桌面上的图标拖进底栏，底栏没满就插进去，满了就和离得最近的那个底栏图标对调，换下来的回到桌面原来的位置；底栏的图标拖到桌面空位就放在那里，拖到桌面某个图标上就两边对调。底栏可以少于 4 个，全拖空也行。自定义 App 也能放进底栏，组件不行。底栏里的图标互相拖可以换顺序。
 竖屏和横屏的桌面各存一份。横屏没整理过时，按竖屏的顺序自动排开；在横屏下整理过一次后，横屏单独保存，两边互不影响。应用外观预设前会列出预设里的内容，「桌面布局与组件」默认勾着，应用后桌面排布和组件换成预设里的；不想动自己的桌面就取消这一项。
 
 ### 添加、删除组件，换尺寸和指定角色

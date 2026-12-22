@@ -14,7 +14,7 @@ import type {
 import { DB } from '../db';
 import { getVRApi } from './vrApi';
 import { buildChatRequestPayload } from '../chatRequestPayload';
-import { safeFetchJson } from '../safeApi';
+import { extractContent, safeFetchJson } from '../safeApi';
 import type { ApiCallMeta } from '../apiCallLog';
 import { STAGE_BUBBLE_MAX } from './constants';
 import {
@@ -45,8 +45,7 @@ async function chat(
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
         body: JSON.stringify({ model: api.model, messages, temperature, stream: false }),
     }, 2, 0, { appId: 'vrworld', appName: '彼方', purpose: '夜间剧场', ...meta });
-    const c: string = data.choices?.[0]?.message?.content || '';
-    return c.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    return extractContent(data);
 }
 
 /** 角色无关上下文（UI 注入一次）。 */

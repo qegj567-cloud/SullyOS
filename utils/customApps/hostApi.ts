@@ -17,6 +17,7 @@ import {
   NETWORK_PER_DAY,
   NETWORK_PER_MINUTE,
   SPEECH_TEXT_MAX_LENGTH,
+  STATUS_TEXT_MAX_LENGTH,
   USER_TAP_WINDOW_MS,
   VISION_IMAGE_MAX_LENGTH,
   VISION_PROMPT_MAX_LENGTH,
@@ -24,6 +25,7 @@ import {
 } from './limits';
 import { HostApiError, type HostErrorCode } from './protocol';
 import { readCustomAppAudio, type CustomAppAudioData } from './audioData';
+import { stripInvisibleChars } from './shortcutText';
 import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
 import {
   buildNetworkRequest, customAppSecretKey, networkHost, networkSecretIds, networkValueNames, previewNetworkRequest, readNetworkValues,
@@ -1055,6 +1057,18 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       case 'widget.get': {
         const widget = registeredWidget(args[0]);
         return customAppWidgetText(widget, await storage.call('widget.get', [widget.id]));
+      }
+      // 状态会进官方聊天的提示词、用户不逐条看，所以只有过审的 App 能写。不弹确认，和 storage.set 共用配额和限频
+      case 'status.set': {
+        requirePermission('status');
+        if (options.source !== 'reviewed') throw new HostApiError('not_reviewed');
+        if (typeof args[0] !== 'string') throw invalid();
+        // 给了第二个参数就是写给某个角色的，值不对就拒，不能落到所有人都读得到的那一段
+        const characterId = args.length > 1 ? requirePickedCharacter(args[1]) : undefined;
+        const text = stripInvisibleChars(args[0]).trim();
+        if ([...text].length > STATUS_TEXT_MAX_LENGTH) throw new HostApiError('value_too_large');
+        await storage.call('status.set', characterId === undefined ? [text] : [text, characterId]);
+        return undefined;
       }
       case 'network.request':
         return requestNetwork(args[0], args[1]);

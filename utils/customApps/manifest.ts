@@ -1,9 +1,10 @@
 // manifest.json 的校验。规则见 docs/custom-apps.md「App 包」。
-import { CUSTOM_APP_API_VERSION } from './limits';
+import { CUSTOM_APP_API_VERSION, SHORTCUT_DESCRIPTION_MAX_LENGTH, SHORTCUT_PARAM_LABEL_MAX_LENGTH, SHORTCUT_PARAMS_MAX, SHORTCUTS_MAX } from './limits';
 import { isPublicNetworkHost, networkHost, networkSecretIds, networkTemplates, parseNetworkTemplate } from './network';
 import {
   CUSTOM_APP_MODEL_KINDS,
   CUSTOM_APP_PERMISSIONS,
+  CUSTOM_APP_SHORTCUT_SCENES,
   CUSTOM_APP_WRITE_TARGETS,
   MODEL_KIND_PERMISSION,
   modelPurposeKind,
@@ -12,6 +13,8 @@ import {
   type CustomAppNetworkRequest,
   type CustomAppNetworkSecret,
   type CustomAppPermission,
+  type CustomAppShortcut,
+  type CustomAppShortcutScene,
   type CustomAppWidget,
   type CustomAppWritePurpose,
 } from './types';
@@ -21,6 +24,8 @@ export type ManifestValidation = { ok: true; manifest: CustomAppManifest } | { o
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,63}$/;
 const PURPOSE_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
+/** 快捷方式的参数名，和联网请求的占位名同一套写法（network.ts）。 */
+export const PARAM_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 const MAX_MODEL_PURPOSES = 10;
 const MAX_WRITE_PURPOSES = 10;
 // 「这次请求了第几张图」本身能带出信息，登记得越多带得越多，所以设上限。
@@ -43,6 +48,8 @@ const IMAGE_URL_PATTERN = /^https:\/\/[^\s\p{Cc}\p{Cf}]+$/u;
 const CHAT_TARGETS: readonly string[] = ['chat.text', 'chat.html'];
 // 安装页和授权胶囊原样显示这些文字：换行、控制字符和改变文字方向的字符都能伪造版面。
 const LAYOUT_BREAKING_CHARS = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
+// Unicode 标签字符：界面上什么都看不见，模型却读得出来，能在审核和用户都看不到的地方夹带文字。
+const TAG_CHARS = /[\u{E0000}-\u{E007F}]/u;
 
 /**
  * 从某个接口版本起才有的权限、写入目标和 manifest 字段。包的 api 低于登记的版本却用到了，校验报错。
@@ -56,7 +63,7 @@ export const API_VERSION_FEATURES: {
   writeTargets: Partial<Record<CustomAppWritePurpose['target'], number>>;
   fields: readonly { name: string; since: number; used: (manifest: CustomAppManifest) => boolean }[];
 } = {
-  permissions: { 'calendar.read': 2, vision: 2, speech: 2, 'images.pick': 2, audio: 2, network: 3 },
+  permissions: { 'calendar.read': 2, vision: 2, speech: 2, 'images.pick': 2, audio: 2, network: 3, status: 4 },
   writeTargets: { 'worldbook.character': 2, 'memory.palace': 2 },
   fields: [
     { name: 'modelPurposes 的 kind', since: 2, used: (manifest) => manifest.modelPurposes.some((purpose) => purpose.kind !== undefined) },
@@ -64,6 +71,7 @@ export const API_VERSION_FEATURES: {
     { name: 'widgets', since: 2, used: (manifest) => (manifest.widgets ?? []).length > 0 },
     { name: 'requests', since: 3, used: (manifest) => (manifest.requests ?? []).length > 0 },
     { name: 'secrets', since: 3, used: (manifest) => (manifest.secrets ?? []).length > 0 },
+    { name: 'shortcuts', since: 4, used: (manifest) => (manifest.shortcuts ?? []).length > 0 },
   ],
 };
 
@@ -131,6 +139,8 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
     if (item === 'audio') throw new ManifestError('播放声音（audio）不能标记为必需的权限');
     // 联网要先看密钥、目标和填的值，启动前没有可问的
     if (item === 'network') throw new ManifestError('联网（network）不能标记为必需的权限');
+    // 写状态申请了就能用，没有启动前可问的授权
+    if (item === 'status') throw new ManifestError('向角色展示状态（status）不能标记为必需的权限');
     required.add(item as CustomAppPermission);
   }
   // 聊天、记忆和纪念日是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
@@ -337,6 +347,62 @@ function readSecrets(value: unknown, requests: CustomAppNetworkRequest[]): Custo
   return [...secrets.values()];
 }
 
+/** 快捷方式里会进官方聊天提示词的文字：单行，不能带看不见的标签字符。其他字段不查，查了会改变旧包的校验结果。 */
+function readPromptText(value: unknown, label: string, max: number): string {
+  const text = readText(value, label, 1, max, true);
+  if (TAG_CHARS.test(text)) throw new ManifestError(`${label}中不能包含不可见字符`);
+  return text;
+}
+
+function readShortcutParams(value: unknown, at: string): NonNullable<CustomAppShortcut['params']> {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError(`${at}的参数（params）应为列表`);
+  if (value.length > SHORTCUT_PARAMS_MAX) throw new ManifestError(`${at}的参数（params）最多 ${SHORTCUT_PARAMS_MAX} 个`);
+  const seen = new Set<string>();
+  return value.map((item: unknown, index) => {
+    const paramAt = `${at}的第 ${index + 1} 个参数`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${paramAt}应写成 { name, label } 的形式`);
+    const { name, label } = item as Record<string, unknown>;
+    if (typeof name !== 'string' || !PARAM_NAME_PATTERN.test(name)) throw new ManifestError(`${paramAt}的 name 须以字母开头，仅含字母、数字和下划线，最长 32 位`);
+    if (seen.has(name)) throw new ManifestError(`${at}的参数名「${name}」重复`);
+    seen.add(name);
+    return { name, label: readPromptText(label, `${paramAt}的说明（label）`, SHORTCUT_PARAM_LABEL_MAX_LENGTH) };
+  });
+}
+
+function readShortcuts(value: unknown, permissions: CustomAppPermission[]): CustomAppShortcut[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError('快捷方式（shortcuts）应为列表');
+  if (value.length > SHORTCUTS_MAX) throw new ManifestError(`快捷方式（shortcuts）最多登记 ${SHORTCUTS_MAX} 个`);
+  const seenIds = new Set<string>();
+  const shortcuts = value.map((item: unknown, index): CustomAppShortcut => {
+    const at = `第 ${index + 1} 个快捷方式`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}应写成 { id, label, description, scenes } 的形式`);
+    const { id, label, description, scenes, params: rawParams } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 仅可使用 1–32 位小写字母、数字和横线`);
+    if (seenIds.has(id)) throw new ManifestError(`快捷方式 id「${id}」重复`);
+    seenIds.add(id);
+    if (!Array.isArray(scenes) || scenes.length === 0) throw new ManifestError(`${at}的场合（scenes）应为列表，且至少填写一项`);
+    for (const scene of scenes) {
+      if (!(CUSTOM_APP_SHORTCUT_SCENES as readonly unknown[]).includes(scene)) throw new ManifestError(`${at}的场合（scenes）仅可填写 ${CUSTOM_APP_SHORTCUT_SCENES.join('、')}：${quote(scene)}`);
+    }
+    if (new Set(scenes).size !== scenes.length) throw new ManifestError(`${at}的场合（scenes）中有重复项`);
+    const params = readShortcutParams(rawParams, at);
+    return {
+      id,
+      label: readPromptText(label, `${at}的名称（label）`, 40),
+      description: readPromptText(description, `${at}的说明（description）`, SHORTCUT_DESCRIPTION_MAX_LENGTH),
+      scenes: [...scenes] as CustomAppShortcutScene[],
+      ...(params.length ? { params } : {}),
+    };
+  });
+  // 私聊里的开关按挑过的角色给
+  if (!permissions.includes('characters') && shortcuts.some((shortcut) => shortcut.scenes.includes('chat.private'))) {
+    throw new ManifestError('登记了用于私聊（chat.private）的快捷方式，须同时申请选择角色（characters）权限');
+  }
+  return shortcuts;
+}
+
 function buildManifest(raw: unknown): CustomAppManifest {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ManifestError('manifest.json 的内容应为对象');
   const source = raw as Record<string, unknown>;
@@ -390,6 +456,14 @@ function buildManifest(raw: unknown): CustomAppManifest {
   if (wantsNetwork && requests.length === 0) throw new ManifestError('申请了联网（network）权限，须在 requests 中登记至少一条请求');
   if (!wantsNetwork && requests.length > 0) throw new ManifestError('登记了联网请求，但未申请联网（network）权限');
   const secrets = readsNetwork ? readSecrets(source.secrets, requests) : [];
+  let shortcuts: CustomAppShortcut[];
+  try {
+    shortcuts = readShortcuts(source.shortcuts, permissions);
+  } catch (error) {
+    // 旧版本的包：不合格的 shortcuts 当表外字段丢掉
+    if (!(error instanceof ManifestError) || fieldStrict('shortcuts', api)) throw error;
+    shortcuts = [];
+  }
   const manifest: CustomAppManifest = {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
     // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样
@@ -398,6 +472,7 @@ function buildManifest(raw: unknown): CustomAppManifest {
     ...(widgets.length ? { widgets } : {}),
     ...(requests.length ? { requests } : {}),
     ...(secrets.length ? { secrets } : {}),
+    ...(shortcuts.length ? { shortcuts } : {}),
   };
   checkApiVersionFeatures(manifest);
   return manifest;

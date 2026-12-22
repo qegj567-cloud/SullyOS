@@ -32,15 +32,41 @@ export function readAssistantMessage(message: any): {content: string; reasoning:
     return {content:parts.content,reasoning:[...new Set(reasoning)].join('\n\n')};
 }
 
-/** Preserve separate signed fields (e.g. anthropic_content) while normalizing readable channels. */
+/** Closed or unfinished thinking blocks at the very start of the reply; anything later is left alone. */
+function splitLeadingThinking(text: string): {content: string; reasoning: string} {
+    let content = text;
+    const blocks: string[] = [];
+    let open: RegExpExecArray | null;
+    while ((open = /^\s*<(think|thinking|thought)(?:\s[^>]*)?>/i.exec(content))) {
+        const body = content.slice(open[0].length);
+        const close = new RegExp(`<\\/\\s*${open[1]}\\s*>`,'i').exec(body);
+        const block = (close ? body.slice(0,close.index) : body).trim();
+        if (block) blocks.push(block);
+        content = close ? body.slice(close.index + close[0].length).trimStart() : '';
+    }
+    return {content,reasoning:blocks.join('\n\n')};
+}
+
+/**
+ * Preserve separate signed fields (e.g. anthropic_content) while normalizing readable channels.
+ *
+ * 混在正文开头的 <think> 块挪到 message.inline_thinking，读正文的地方不用各自再剥。
+ * 只认开头：这一层还不知道正文是散文、JSON 还是代码，正文中间的 <think> 可能是用户要的内容，
+ * 由知道格式的调用方用 extractContent / splitInlineThinking 处理。
+ * 单放一个字段，不并进 reasoning_content：工具轮会把 reasoning_content 原样发回给模型，
+ * 电话和协同工作在正文为空时会拿它当回答。
+ */
 export function normalizeAssistantCompletion(data: any): any {
     if (!Array.isArray(data?.choices)) return data;
     return {...data,choices:data.choices.map((choice: any) => {
         if (!choice?.message) return choice;
         const message = choice.message;
         const parts = readAssistantMessage(message);
+        const inline = splitLeadingThinking(parts.content);
+        const changed = message.content != null && inline.content !== message.content;
         return {...choice,message:{...message,
-            ...(message.content != null && typeof message.content !== 'string' ? {content:parts.content} : {}),
+            ...(changed ? {content:inline.content} : {}),
+            ...(inline.reasoning ? {inline_thinking:inline.reasoning} : {}),
             ...(parts.reasoning ? {reasoning_content:parts.reasoning} : {}),
         }};
     })};
@@ -68,6 +94,6 @@ export function splitInlineThinking(text: string): {content: string; reasoning: 
 
 export function readAssistantThinking(message: any, override?: string): string {
     const parts = readAssistantMessage(message);
-    return [override?.trim() || parts.reasoning.trim(),splitInlineThinking(parts.content).reasoning]
+    return [override?.trim() || parts.reasoning.trim(),message?.inline_thinking,splitInlineThinking(parts.content).reasoning]
         .filter(Boolean).join('\n\n');
 }

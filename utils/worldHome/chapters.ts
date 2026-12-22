@@ -12,8 +12,9 @@
  * 成本：一卷 = 1 次额外 LLM 调用（不是 N 次），用最便宜的方式拿到全员视角。
  */
 
+import { splitInlineThinking } from '../assistantThinking';
 import type { APIConfig, CharacterProfile, WorldProfile, WorldEpisode, WorldChapter, WorldCharBeat } from '../../types';
-import { safeFetchJson } from '../safeApi';
+import { safeFetchJson, extractContent } from '../safeApi';
 import { extractJson, SEGMENTS_PER_DAY } from './prompts';
 
 /** 一天四段（早/中/晚/凌晨，见 prompts.SEGMENTS_PER_DAY），20 天结一卷。 */
@@ -101,7 +102,7 @@ export function parseChapterSummary(raw: string, members: CharacterProfile[]): {
     perspectives: { charId: string; charName: string; text: string }[];
 } {
     const j = extractJson(raw);
-    const fallback = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?|```/g, '').trim();
+    const fallback = splitInlineThinking(raw || '').content.replace(/```(?:json)?|```/g, '').trim();
     const byName = new Map(members.map(m => [m.name, m]));
     const perspectives: { charId: string; charName: string; text: string }[] = [];
     if (j && Array.isArray(j.perspectives)) {
@@ -151,7 +152,7 @@ export async function summarizeChapter(args: {
                 temperature: 0.8, stream: false,
             }),
         }, 2, 0, { appName: '家园', purpose: `结卷总结 · ${world.name} 第${index}卷` });
-        const parsed = parseChapterSummary(data.choices?.[0]?.message?.content || '', members);
+        const parsed = parseChapterSummary(extractContent(data), members);
         // 每个角色这一卷「最后一天」的 beat：取窗口内 round 最大的那条 episode 里各自的 beat
         const lastEp = episodes.slice().sort((a, b) => b.round - a.round)[0];
         const lastDayBeats = lastEp?.beats || [];

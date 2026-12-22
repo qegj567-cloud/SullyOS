@@ -7,6 +7,7 @@ import { resolveMiniMaxApiKey } from './minimaxApiKey';
 import { minimaxFetch } from './minimaxEndpoint';
 import { hashTtsParams, getCachedTts, saveCachedTts } from './ttsCache';
 import { normalizeVoiceTags } from './sanitize';
+import { VALID_INTERJECTION_TAGS } from './voiceCues';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
@@ -48,11 +49,7 @@ export const normalizeMiniMaxLanguageBoost = (languageBoost?: string): string | 
 };
 
 // MiniMax 支持的语气标签 — 这些在 TTS 中会被正确演绎，必须保留
-export const VALID_INTERJECTION_TAGS = new Set([
-  'chuckle', 'laughs', 'sighs', 'coughs', 'clear-throat', 'groans',
-  'breath', 'pant', 'inhale', 'exhale', 'gasps', 'sniffs', 'snorts',
-  'lip-smacking', 'humming', 'hissing', 'emm',
-]);
+export { VALID_INTERJECTION_TAGS };
 
 // MiniMax voice_setting.emotion 合法取值（整条一个值）。其余/未知一律丢弃不传。
 export const VALID_EMOTIONS = new Set([
@@ -111,7 +108,7 @@ export const stripEmotionTags = (text: string): string => (text || '').replace(E
  */
 export const cleanVoiceMarkupForDisplay = (text?: string | null): string => {
   if (!text) return '';
-  return text
+  return stripEmotionTags(text)
     .replace(/<#\s*[\d.]+\s*#>/g, '')                 // 停顿标记 <#0.4#>
     .replace(/\(([^)]{1,40})\)/g, (m, inner: string) =>
       VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? '' : m) // 动作词，仅删白名单

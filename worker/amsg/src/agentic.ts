@@ -28,7 +28,7 @@ import {
   type McpFireServer,
   type McpResolvedToolCore,
 } from '../../../utils/mcpFireCore';
-import { sanitizeIntoSegments } from '../../../utils/sanitize';
+import { BLANK_REPLY_FALLBACK, isBlankReply, sanitizeIntoSegments } from '../../../utils/sanitize';
 import { AMSG_SILENT_MARK } from '../../../utils/amsgFirePack';
 import {
   AMSG_FIRE_SCHEDULE_TOOL,
@@ -541,6 +541,10 @@ export function processLLMRound(
   // 不发，标记旁边多写的话是它在解释自己为什么不说，不是要发给对方的。
   const declined = fullText.includes(AMSG_SILENT_MARK);
   const segments = declined ? [] : sanitizeIntoSegments(cleanedText);
+  // 整轮画不出一个字（`*(sighs)*`）：和本地生成一样补一句，不算空生成。
+  if (!declined && segments.length === 0 && isBlankReply(cleanedText)) {
+    segments.push({ raw: BLANK_REPLY_FALLBACK, sanitized: BLANK_REPLY_FALLBACK });
+  }
 
   if (segments.length === 0) {
     // 没有正文就整条不发，这轮有没有副作用都一样。

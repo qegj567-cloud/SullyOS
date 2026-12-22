@@ -301,6 +301,45 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
     };
 }
 
+// ---- 供角色使用（docs/custom-apps.md「供角色使用」）----
+
+const CHAT_SCENE: Record<string, string> = { 'chat.private': '私聊', 'group.groupChat': '群聊' };
+
+// 发起没落成卡片的原因，键是 shortcuts.ts 给的代号。
+const SHORTCUT_DROP = {
+    malformed: '标签写坏',
+    'list-failed': '应用列表读取失败',
+    'not-installed': '没有安装',
+    'cannot-open': '停用或打不开',
+    'unknown-shortcut': '快捷方式不存在',
+    'scene-unsupported': '不支持此场合',
+    'switched-off': '没开开关',
+    'over-limit': '超出一轮上限',
+    'save-failed': '写库失败',
+} as const;
+export type CustomAppShortcutDrop = keyof typeof SHORTCUT_DROP;
+
+/** 角色每发起一次报一个结局。source 是落下卡片的 App 过没过审，没落成的给 dropped。同一轮里重复的发起不报。 */
+export function trackCustomAppShortcutCall(scene: unknown, fromCloud: boolean, outcome: { source: unknown } | { dropped: CustomAppShortcutDrop }): void {
+    trackEvent('角色发起自定义 App 快捷方式', {
+        场合: lookup(CHAT_SCENE, scene, '其他'),
+        经由: fromCloud === true ? '云端下发' : '本地回复',
+        ...('dropped' in outcome
+            ? { 结果: '没落卡片', 原因: lookup(SHORTCUT_DROP, outcome.dropped, '其他') }
+            : { 结果: '落下卡片', 来源: lookup(APP_SOURCE, outcome.source, '其他') }),
+    });
+}
+
+// 这次会话里点开过的卡片，只在内存里，编号不上报。
+const openedShortcutCards = new Set<number>();
+
+/** 用户点了卡片上的「打开」。同一张卡片每次会话只报一次，反复点不会把点开的比例撑大。 */
+export function trackCustomAppShortcutOpened(messageId: number, scene: unknown, source: unknown): void {
+    if (openedShortcutCards.has(messageId)) return;
+    openedShortcutCards.add(messageId);
+    trackEvent('打开自定义 App 快捷方式卡片', { 场合: lookup(CHAT_SCENE, scene, '其他'), 来源: lookup(APP_SOURCE, source, '其他') });
+}
+
 // ---- 写入记录、不再询问、自动写入上限（应用管理）----
 
 /** 应用管理详情页里这个 App 有写入记录、列表读出来了。每次进详情页报一次。 */

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { AppID, CharacterProfile, RoomItem, DailySchedule, ScheduleSlot } from '../../types';
 import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
+import { chatPreviewText } from '../../utils/chatPreviewText';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleInjection';
 import { generateSlotTheater } from '../../utils/theaterGenerator';
@@ -913,20 +914,19 @@ const TamagotchiHome: React.FC = () => {
             if (cancelled) return;
             const visible = msgs.filter(isChatPreviewMessage);
             const lines = visible
-                .filter(m => m.role === 'assistant')
-                .map(m => m.content.replace(/\[.*?\]/g, '').trim())
-                .filter(t => t.length > 0)
+                .filter(m => m.role === 'assistant' && (!m.type || m.type === 'text') && typeof m.content === 'string' && m.content.trim())
                 .slice(-30)
                 .reverse()
+                .map(chatPreviewText)
+                .filter(t => t !== '[消息]') // 只有语气标记的消息没有台词可说
                 .map(t => t.length > 42 ? t.slice(0, 42) + '…' : t);
             const recent = visible
                 .filter(m => (m.role === 'user' || m.role === 'assistant') && (!m.type || m.type === 'text') && typeof m.content === 'string' && m.content.trim())
                 .slice(-3)
-                .map(m => ({
-                    id: m.id,
-                    mine: m.role === 'user',
-                    text: m.content.length > 56 ? m.content.slice(0, 56) + '…' : m.content,
-                }));
+                .map(m => {
+                    const text = chatPreviewText(m);
+                    return { id: m.id, mine: m.role === 'user', text: text.length > 56 ? text.slice(0, 56) + '…' : text };
+                });
             setStat({ msgCount: msgs.filter(m => m.role !== 'system').length, pokeLines: lines, recent });
         }).catch(() => {});
         return () => { cancelled = true; };

@@ -398,7 +398,8 @@ export async function evaluateEmotionBackground(
 
         // content 可能是分块数组 / 空 content + reasoning_content (个别 Claude 兼容代理), 统一走兜底提取
         if (signal?.aborted) return null;
-        const raw = extractAssistantText(data.choices?.[0]?.message);
+        // 评估模型漏写闭合标签时 JSON 会整段落在思考里，仍交给解析器尝试，与云端评估一致。
+        const raw = extractAssistantText(data.choices?.[0]?.message) || data.choices?.[0]?.message?.inline_thinking;
         if (!raw) {
             console.warn('🎭 [Emotion] Empty eval response:', JSON.stringify({
                 finish_reason: data.choices?.[0]?.finish_reason,
@@ -2492,6 +2493,7 @@ export const useChatAI = ({
                 sarModuleSurface: assistantSurfaceMeta,
                 // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
                 markOutputLimitTruncation: true,
+                leadInShown: amsg2LeadIns.length > 0 || displayedMcpLeadIns.size > 0,
             }));
             replyRun.markCompleted();
             if (stickerDelivery && replyRun.hasAssistantMessage) {

@@ -66,6 +66,7 @@ import {
 } from '../../utils/avatarTouchVoice';
 import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
+import { chatPreviewText } from '../../utils/chatPreviewText';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleFeature';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
@@ -613,12 +614,13 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     ]).then(([recent, schedule]) => {
       if (cancelled) return;
       const latestAssistant = recent.messages[0];
+      const recentChat = latestAssistant ? chatPreviewText(latestAssistant).replace(/\s+/g, ' ') : '';
       const scheduleThought = schedule?.flowNarrative?.[
         getFlowNarrativeKey(getScheduleWallClock(character).getHours())
       ];
       setHudContent({
         thought: compactCompanionHudText(getLastInnerState(character.id) || scheduleThought, '尚未记录心声'),
-        recentChat: compactCompanionHudText(latestAssistant?.content, '暂无聊天记录'),
+        recentChat: recentChat.length > 54 ? `${recentChat.slice(0, 54)}…` : recentChat || '暂无聊天记录',
         schedule,
       });
     }).catch(() => {

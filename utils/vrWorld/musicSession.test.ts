@@ -12,7 +12,7 @@ vi.mock('../db', () => ({ DB: {
 } }));
 vi.mock('../chatContextRange', () => ({ loadCharacterContextMessages: async () => [] }));
 vi.mock('../chatRequestPayload', () => ({ buildChatRequestPayload: async () => ({ systemPrompt: '', cleanedApiMessages: [] }) }));
-vi.mock('../safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('../safeApi', async original => ({ ...await original<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
 vi.mock('../memoryPalace/autoArchive', () => ({ processNewMessagesWithAutoArchive: vi.fn() }));
 vi.mock('./vrApi', () => ({ getVRApi: async () => null, logVRApiCall: vi.fn() }));
 

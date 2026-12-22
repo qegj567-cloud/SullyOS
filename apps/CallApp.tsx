@@ -58,7 +58,7 @@ import CallPreferencesSheet from '../components/call/CallPreferencesSheet';
 import { getLive2DAIActions, prewarmLive2DModelSource, upgradeLive2DAutoPermissions, type Live2DAvatarConfig } from '../utils/live2dModelStore';
 import { preloadLive2DRuntime } from '../utils/live2dCore';
 import { buildThinkingChainPrompt, getThinkingChainSettings } from '../utils/thinkingChainPrompt';
-import { parseCallAssistantMessage, stripCallTextFormatting, type ParsedCallReply } from '../utils/callReplyFormat';
+import { parseCallAssistantMessage, prepareCallEmotionTags, stripCallTextFormatting, type ParsedCallReply } from '../utils/callReplyFormat';
 import { runCallMemoryPalacePostFlow } from '../utils/memoryPalace/callPostFlow';
 import {
   buildAvatarPerformancePrompt,
@@ -229,7 +229,7 @@ const CallSnapshotImage: React.FC<{ imageRef?: string; expired?: boolean; compac
 const summarizeKeepsakeLine = (transcript: CallBubble[], charName: string) => {
   const assistantLine = [...transcript].reverse().find(item => item.role === 'assistant' && item.text.trim());
   if (!assistantLine) return `这通电话我会悄悄收藏，下次也记得来找我。 —— ${charName}`;
-  const normalized = assistantLine.text.replace(/\s+/g, ' ').trim();
+  const normalized = stripEmotionTags(cleanCurrentVoiceMarkupForDisplay(assistantLine.text)).replace(/\s+/g, ' ').trim();
   const cutAt = normalized.search(/[。！？!?]/);
   const sentence = cutAt >= 0 ? normalized.slice(0, cutAt + 1) : normalized.slice(0, 42);
   const polished = sentence.length > 48 ? `${sentence.slice(0, 48)}…` : sentence;
@@ -237,7 +237,7 @@ const summarizeKeepsakeLine = (transcript: CallBubble[], charName: string) => {
 };
 // Emotion the AI may declare at the very START of a call reply, e.g. "[happy] 喂？".
 // Only a leading tag is APPLIED (conservative — avoids surprise mid-utterance tone
-// swings); any other [emotion] tags are stripped without effect by stripEmotionTags.
+// swings); the rest are handled per provider by prepareCallEmotionTags.
 const LEADING_EMOTION_RE = /^\s*[\[【]\s*(happy|sad|angry|fearful|disgusted|surprised|calm|fluent)\s*[\]】]\s*/i;
 const extractLeadingEmotion = (raw: string): string | undefined => {
   const m = (raw || '').match(LEADING_EMOTION_RE);
@@ -245,8 +245,7 @@ const extractLeadingEmotion = (raw: string): string | undefined => {
 };
 const sanitizeAssistantOutput = (raw: string) => {
   if (!raw) return '';
-  // Strip ALL [emotion]/【emotion】 tags (any position) so they're never shown or read.
-  return stripCallTextFormatting(stripEmotionTags(raw)
+  return stripCallTextFormatting(prepareCallEmotionTags(raw, getTtsProvider())
     .replace(/^\s*(?:\[\s*通话\s*\]\s*)+/gim, '')
     .replace(/^\s*(?:\[\s*(?:聊天|约会)\s*\]\s*)+/gim, '')
     .replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*/gm, '')
@@ -382,7 +381,8 @@ const renderAssistantLine = (text: string, accent = '#8b5cf6') => {
   // 朗读用的停顿标记 <#0.4#> 不显示出来
   let trimmed = text.replace(/<#[\d.]+#>/g, '').trim();
   // 鱼声的 inline cue（[whispering]/[break] 等）是演出指令，不该显示给用户。
-  trimmed = cleanCurrentVoiceMarkupForDisplay(trimmed);
+  // 情绪标签不分服务商都不显示：换过服务商的旧通话记录里也可能留着。
+  trimmed = stripEmotionTags(cleanCurrentVoiceMarkupForDisplay(trimmed));
   // 按 中文舞台指示（…）、英文语气词标签 (sighs)、换行 切分，前两者作为特殊元素渲染
   const parts = trimmed.split(SOUND_TAG_SPLIT_RE).filter(Boolean);
   return parts.map((part, idx) => {
@@ -2185,9 +2185,9 @@ ${sentencePlan}`;
       if (!blob) throw new Error('暂时无法获取该语音的音频文件');
 
       const parsed = extractVoiceTag(target.bubble.text);
-      const originalText = stripCallTextFormatting(parsed.display).trim()
+      const originalText = stripCallTextFormatting(stripTtsMarkupForDisplay(parsed.display, apiConfig)).trim()
         || stripTtsMarkupForDisplay(parsed.voiceText, apiConfig)
-        || stripCallTextFormatting(target.bubble.text).trim();
+        || stripCallTextFormatting(stripTtsMarkupForDisplay(target.bubble.text, apiConfig)).trim();
       const spokenText = stripTtsMarkupForDisplay(parsed.voiceText, apiConfig) || originalText;
       await saveVoiceFavorite({
         source: 'call',
@@ -3433,7 +3433,7 @@ ${sentencePlan}`;
           favorited={voiceFavoriteSaved}
           busy={voiceFavoriteBusy}
           title="通话语音"
-          preview={voiceFavoriteTarget ? (stripCallTextFormatting(extractVoiceTag(voiceFavoriteTarget.bubble.text).display) || stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).voiceText, apiConfig)) : ''}
+          preview={voiceFavoriteTarget ? (stripCallTextFormatting(stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).display, apiConfig)) || stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).voiceText, apiConfig)) : ''}
           onToggle={() => void toggleCallVoiceFavorite()}
           onClose={() => { if (!voiceFavoriteBusy) setVoiceFavoriteTarget(null); }}
         />
@@ -4079,7 +4079,7 @@ ${sentencePlan}`;
         favorited={voiceFavoriteSaved}
         busy={voiceFavoriteBusy}
         title="通话语音"
-        preview={voiceFavoriteTarget ? (stripCallTextFormatting(extractVoiceTag(voiceFavoriteTarget.bubble.text).display) || stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).voiceText, apiConfig)) : ''}
+        preview={voiceFavoriteTarget ? (stripCallTextFormatting(stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).display, apiConfig)) || stripTtsMarkupForDisplay(extractVoiceTag(voiceFavoriteTarget.bubble.text).voiceText, apiConfig)) : ''}
         onToggle={() => void toggleCallVoiceFavorite()}
         onClose={() => { if (!voiceFavoriteBusy) setVoiceFavoriteTarget(null); }}
       />

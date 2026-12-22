@@ -8,7 +8,7 @@ const MB = 1024 * 1024;
  * 当前宿主支持的接口版本；包的 `api` 高于它就拒装。
  * 哪些权限、字段和写入目标从哪个版本起才有，登记在 manifest.ts 的 API_VERSION_FEATURES。
  */
-export const CUSTOM_APP_API_VERSION = 3;
+export const CUSTOM_APP_API_VERSION = 4;
 
 // ---- 包 ----
 /** zip 文件上限，与美化包一致。 */
@@ -143,6 +143,20 @@ export const WIDGET_TEMPLATE_MAX_BYTES = 12 * 1024;
 export const WIDGET_SLOTS_MAX = 16;
 /** 文字位的默认文字和 App 给的每个值的字数上限。 */
 export const WIDGET_TEXT_MAX_LENGTH = 200;
+
+// ---- 供角色使用 ----
+/** 一个包最多登记几个快捷方式。 */
+export const SHORTCUTS_MAX = 8;
+export const SHORTCUT_DESCRIPTION_MAX_LENGTH = 100;
+/** 单个快捷方式最多几个参数，以及角色给的每个参数值的字数上限（超出的截断）。 */
+export const SHORTCUT_PARAMS_MAX = 4;
+export const SHORTCUT_ARG_MAX_LENGTH = 200;
+/** 参数显示名（params 的 label）的字数上限。 */
+export const SHORTCUT_PARAM_LABEL_MAX_LENGTH = 40;
+/** 角色一轮回复最多落几张快捷方式卡片，和生活记录代记同一个数，防止模型连着写十几个。 */
+export const SHORTCUT_CARDS_PER_TURN = 4;
+/** 每一段状态的字数上限。一两句话放不下成段的诱导，见 docs/custom-apps.md「供角色使用」。 */
+export const STATUS_TEXT_MAX_LENGTH = 200;
 
 // ---- 写入 ----
 /** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */

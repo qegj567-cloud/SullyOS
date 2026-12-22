@@ -63,6 +63,8 @@ import {
     saveMessageContentFavorite,
 } from '../utils/contentFavorites';
 import { DEFAULT_MEMBER_TIMELINE_CAP } from '../utils/groupChat/timeline';
+import { buildGroupShortcutPrompt } from '../utils/groupChat/appShortcuts';
+import { loadCustomAppChatPrompt } from '../utils/customApps/shortcuts';
 import { buildEmojiContextStr, buildGroupHistoryBlock, buildDirectorInstruction, buildDirectorOutputFormatPrompt, buildDirectorPsychePrompt, buildRoundRobinInstruction } from '../utils/groupChat/prompts';
 import { noteGroupTranslationTurn, noteGroupVoiceTurn, trackGroupTranslationToggle, trackGroupVoiceToggle } from '../utils/groupChat/outputAnalytics';
 import { hasBilingualMarkup, hasVoiceMarkup } from '../utils/groupChat/voice';
@@ -626,6 +628,7 @@ const GroupChat: React.FC = () => {
         if (selectedMsgs.length === 0) return;
         const previewLines = selectedMsgs.slice(0, 4).map(m => {
             const text = m.type === 'text' ? plainChatText(m.content).slice(0, 30)
+                : m.type === 'app_shortcut_card' ? m.content.slice(0, 30)
                 : `[${m.type === 'image' ? '图片' : m.type === 'emoji' ? '表情' : m.type === 'transfer' ? '红包' : '卡片'}]`;
             return `${senderNameOf(m)}: ${text}`;
         });
@@ -1558,7 +1561,9 @@ const GroupChat: React.FC = () => {
                     ...(voice ? { voiceLang: member.chatVoiceLang || '' } : {}),
                 }] : [];
             }), voiceMembers.length ? voiceActingGuide() : '');
-            const prompt = `${context}\n\n${buildDirectorInstruction({ ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputFormatPrompt ? `\n\n${outputFormatPrompt}` : ''}\n`;
+            // 自定义 App 供角色使用：清单进稳定段，状态进尾段（docs/group-chat.md「应用快捷方式」）
+            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: activeGroup.id });
+            const prompt = `${context}\n\n${buildDirectorInstruction({ ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputFormatPrompt ? `\n\n${outputFormatPrompt}` : ''}${buildGroupShortcutPrompt(appPrompt.shortcuts, 'director')}\n`;
 
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
@@ -1578,7 +1583,7 @@ const GroupChat: React.FC = () => {
                             user: userProfile,
                             systemPrompt: prompt,
                             history,
-                            volatileTail: buildGroupVolatileTail(groupGap, memberSections),
+                            volatileTail: buildGroupVolatileTail(groupGap, memberSections, appPrompt.status),
                             rerollPrompt: rerollOriginals?.length
                                 ? buildGroupRerollPrompt(rerollOriginals, { mode: 'director', nameOf: speakerNameOf })
                                 : undefined,
@@ -1631,8 +1636,8 @@ const GroupChat: React.FC = () => {
                 const own = actions.filter(action => action.charId === member.id);
                 if (own.length) noteGroupVoiceTurn('director', own.some(action => hasVoiceMarkup(action.content)));
             }
-            if (actions.length === 0 && String(rawContent).trim()) {
-                console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
+            if (actions.length === 0 && (rawContent.trim() || data.choices?.[0]?.message?.inline_thinking)) {
+                console.warn('[GroupChat] Director 输出格式无法解析', { length: rawContent.length });
                 // 被截断导致的解析失败直接说原因，「请重试」没用
                 roundToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
             }
@@ -1729,6 +1734,8 @@ const GroupChat: React.FC = () => {
                 appName: '群聊',
                 purpose: '识图',
             });
+            // 自定义 App 供角色使用：一轮只读一次，草稿、点名和编排（有群友时）用同一份（docs/group-chat.md「应用快捷方式」）
+            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id });
             if (abort.signal.aborted) return;
 
             type MemberContext = {
@@ -1761,8 +1768,8 @@ const GroupChat: React.FC = () => {
                     ? buildChatOutputStylePrompt({ charName: member.name, userName: userProfile.name, translationConfig }).prompt
                     : '';
                 const voicePrompt = isGroupVoiceActive(group, member) ? buildChatVoicePrompt(member) : '';
-                const systemPrompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}\n`;
-                return { member, dialogueApi, psycheActive, translationActive: !!translationConfig, systemPrompt, volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile]), history };
+                const systemPrompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}${buildGroupShortcutPrompt(appPrompt.shortcuts, 'member')}\n`;
+                return { member, dialogueApi, psycheActive, translationActive: !!translationConfig, systemPrompt, volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile], appPrompt.status), history };
             };
             // 草稿和点名共用同一份系统提示与尾段：点名不再召回、不再调决策模型，稳定段逐字相同还能命中前缀缓存
             const requestMember = (ctx: MemberContext, extra: { rerollPrompt?: string; followUp?: string; purpose: string }) => {
@@ -1883,12 +1890,14 @@ const GroupChat: React.FC = () => {
                                     // 群友只能用没限定角色的表情分类
                                     emojiContextStr: buildEmojiContextStr(emojis, categories, []),
                                     mixedClock: !!historyClock.note,
+                                    shortcutPrompt: npcs.length ? buildGroupShortcutPrompt(appPrompt.shortcuts, 'orchestrator') : '',
                                 }),
                                 history: history.messages || [],
                                 tail: buildOrchestratorTail({
                                     groupGap: historyClock.hideTimestamps ? '' : describeGroupChatGap(lastMsg?.timestamp, Date.now()),
                                     memberStates,
                                     drafts,
+                                    appStatus: npcs.length ? appPrompt.status : '',
                                 }),
                                 rerollPrompt: rerollOriginals?.length ? buildOrchestratorRerollPrompt(rerollOriginals, speakerNameOf) : undefined,
                             }),
@@ -1956,6 +1965,7 @@ const GroupChat: React.FC = () => {
             // 4) 按序播放：整轮排好才开始落库，照常带打字延迟
             stats.npcSpoke = timeline.some(line => line.speaker === 'npc');
             stats.posted = timeline.length > 0;
+            const seenShortcuts = new Set<string>();
             for (const action of timelineToActions(timeline, drafts, truncatedIds)) {
                 if (abort.signal.aborted) break;
                 await dispatchMemberActions([{ charId: action.charId, content: action.content, ...(action.psyche ? { psyche: action.psyche } : {}) }], {
@@ -1973,6 +1983,7 @@ const GroupChat: React.FC = () => {
                     htmlMode: !!group.htmlModeEnabled,
                     instant: false,
                     outputLimitTruncated: !!action.truncated,
+                    seenShortcuts,
                 });
             }
         } catch (e: any) {
