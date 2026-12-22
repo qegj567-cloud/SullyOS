@@ -32,6 +32,20 @@ it('陪伴快照只报固定选项，场景正文与私人预设名称不会外�
     expect(collectCharSettings([{ ...char, dateLeaveReminder: { enabled: 'PRIVATE_FLAG' } } as unknown as CharacterProfile], 'c').见面离开提醒).toBe('都没开');
     expect(collectCharSettings([{ ...char, dateActionChoicesEnabled: 'PRIVATE_FLAG' } as unknown as CharacterProfile], 'c').见面体验配置).toBe('预设与场景');
 });
+it('生活记录注入在 iOS 包里带上 Apple 健康的四态，存着别的内容也只报写死的字面量', () => {
+    const chars = [{ id: 'c', lifeRecordEnabled: true } as unknown as CharacterProfile];
+    localStorage.setItem('sullyos_apple_health_v1', JSON.stringify({ connected: true, shareWithCharacters: 'PRIVATE', steps: 4321, note: 'PRIVATE' }));
+    try {
+        expect(collectCharSettings(chars, 'c').生活记录注入).toBe('有人开');
+        ios.on = true;
+        const snapshot = collectCharSettings(chars, 'c');
+        expect(snapshot.生活记录注入).toBe('有人开·健康仅显示');
+        expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE|4321/);
+    } finally {
+        ios.on = false;
+        localStorage.removeItem('sullyos_apple_health_v1');
+    }
+});
 import type { APIConfig, CharacterProfile, CloudBackupConfig, OSTheme, RealtimeConfig } from '../types';
 import {
     amsg2Stage,

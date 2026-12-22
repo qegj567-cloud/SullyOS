@@ -9,5 +9,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NativePushPlugin())
         bridge?.registerPluginInstance(NativeHapticsPlugin())
         bridge?.registerPluginInstance(AutoBackupPlugin())
+        bridge?.registerPluginInstance(AppleHealthPlugin())
     }
 }

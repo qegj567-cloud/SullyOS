@@ -28,6 +28,7 @@ import { DIET_METRIC_DEFS, normalizeVisibleDietMetrics, type ParsedBandSummary }
 import { getMoveThumbs } from '../../utils/videoRoutineExtractor';
 import { isPersonalTodo, notifyTimeContractChanged, todoCoversDate } from '../../utils/timeContract';
 import { getLocalDateKey, isRecordableLifeDate } from '../../utils/localDate';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
 import { markAmsgStateDirtyForAll } from '../../utils/amsgStateSync';
@@ -42,6 +43,7 @@ import DietModuleCard from './DietModuleCard';
 import WorkoutRoutineStudio from './WorkoutRoutineStudio';
 import RoutineIntervalPlayer from './RoutineIntervalPlayer';
 import { HydrationPanel, SleepPanel } from './HydrationSleepSection';
+import { AppleHealthCard, useAppleHealth } from './AppleHealthSection';
 import BandScreenshotImportSheet from './BandScreenshotImportSheet';
 import { AddCustomTabModal, CustomTrackerSheet } from './CustomTrackersPanel';
 import {
@@ -271,6 +273,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const recordMonthLabel = recordDate.slice(0, 7) === today.slice(0, 7)
         ? '本月累计'
         : `${parseInt(recordDate.slice(0, 4), 10)}年${parseInt(recordDate.slice(5, 7), 10)}月累计`;
+
+    const appleHealth = useAppleHealth(recordDate);
 
     const dirty = () => markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
     const readRecords = async () => setRecords((await DB.getAllLifeRecords()).sort((a, b) => b.timestamp - a.timestamp));
@@ -1463,6 +1467,12 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 </div>
                             )}
 
+                            {/* 没连接时不占「今日」的位置，入口在锻炼和睡眠分册 */}
+                            {appleHealth.connected && !(hiddenModules.includes('exercise') && hiddenModules.includes('sleep')) && (
+                                <AppleHealthCard health={appleHealth} dateLabel={recordDateLabel}
+                                    show={{ sleep: !hiddenModules.includes('sleep'), activity: !hiddenModules.includes('exercise') }} />
+                            )}
+
                             {/* 若用户通过「＋」自建了便签页，独立展示一行快捷入口 */}
                             {customTrackers.length > 0 && (
                                 <OrnateFanCard className="space-y-2">
@@ -1556,6 +1566,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     {/* ═════════ 分册 2：锻炼与图文跟练动作本 ═════════ */}
                     {tab === 'exercise' && visibleModules.includes('exercise') && (
                         <div className="space-y-3.5">
+                            {IS_IOS_PACKAGE && <AppleHealthCard health={appleHealth} dateLabel={recordDateLabel} show={{ activity: true }} />}
+
                             <WorkoutRoutineStudio
                                 routines={routines}
                                 apiConfig={apiConfig}
@@ -1766,7 +1778,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                     )}
 
                     {/* ═════════ 分册 6：睡眠与夜休 ═════════ */}
-                    {tab === 'sleep' && visibleModules.includes('sleep') && (
+                    {tab === 'sleep' && visibleModules.includes('sleep') && (<>
+                        {IS_IOS_PACKAGE && <AppleHealthCard health={appleHealth} dateLabel={recordDateLabel} show={{ sleep: true }} />}
                         <SleepPanel
                             dateLabel={recordDateLabel}
                             records={daySleep}
@@ -1780,7 +1793,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                             onDeleteRecord={removeRecord}
                             onOpenBandImport={() => setShowBandSheet(true)}
                         />
-                    )}
+                    </>)}
 
                     {/* ═════════ 分册 7：生理期 ═════════ */}
                     {tab === 'period' && visibleModules.includes('period') && (
@@ -2461,6 +2474,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                 />
             )}
 
+            {appleHealth.dialogs}
             {confirmDialog}
         </div>
     );

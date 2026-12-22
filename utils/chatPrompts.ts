@@ -32,6 +32,7 @@ import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './tt
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
+import { buildAppleHealthInjection } from './appleHealth';
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { getCharNameById } from './charNameRegistry';
@@ -250,6 +251,7 @@ export const detectChatModeTransition = (messages: readonly Message[]): ChatMode
  * | 「你刚刚和对方结束了一通电话 / 见面」 | 打包时刚挂电话，到点可能是第二天凌晨 | 不补 |
  * | 「用户此刻也在《彼方》里」 | 说的是用户当下挂在哪个房间，人下线几小时后角色还在说「看你小人挂在听歌房」 | 不补（worker 够不着用户此刻的彼方状态） |
  * | 群聊背景的「约 X 分钟前」 | 打包时的「刚才」到点变成昨天 | 保留绝对时间戳 |
+ * | Apple 健康摘要里的「昨晚」「今天到目前为止」 | 到点时早就不是那一天了 | 不补（摘要保留，改写绝对日期加读取时间） |
  * | 生活记录的代记工具说明 | 后台没有用户新说的话，记下来的一定是重复或臆造 | 不补（摘要数据仍保留） |
  * | `[schedule_message]` 教学 | 排的是浏览器里的本地定时消息，App 关着没人派发 | worker 追加自己的排程工具说明 |
  * | 协同功能里「系统另给已有文件标题」那句 | 文件柜清单只在私聊请求里拼，模板里没有，留着这句角色会编文件或说没有 | 不补 |
@@ -279,6 +281,8 @@ export interface PromptBuildOptions {
      */
     scene?: import('./worldbookScenes').WorldbookSceneId;
     forFirePack?: boolean;
+    /** 与 forFirePack 同用：这份模板会传到用户自己的 Worker。本机当场渲染的模板不传。 */
+    firePackForCloud?: boolean;
     /** Device-only foreground lookup; cloud templates never carry a location snapshot. */
     includeUserLocation?: boolean;
     /** 主 API 从完整数据库历史识别出的「刚从哪种模式回到 ChatApp」。 */
@@ -675,8 +679,12 @@ ${groupLogStr}\n`;
                 console.error('Failed to inject life record context:', e);
                 return '';
             });
+        // 7b. Apple 健康摘要（只有 iOS 安装包有）。交给用户 Worker 的提示词另受「云端生成也带」开关管。
+        const appleHealthPromise = buildAppleHealthInjection(char, userProfile.name, {
+            forFirePack, toCloud: timelyByWorker || (forFirePack && promptOptions?.firePackForCloud === true),
+        });
 
-        const [realtimeText, schedule, groupContextText, notionDiaryText, feishuDiaryText, notionNotesText, lifeRecordText, userLocationText] =
+        const [realtimeText, schedule, groupContextText, notionDiaryText, feishuDiaryText, notionNotesText, lifeRecordText, userLocationText, appleHealthText] =
             await Promise.all([
                 timed('realtime', realtimePromise),
                 timed('schedule', schedulePromise),
@@ -686,6 +694,7 @@ ${groupLogStr}\n`;
                 timed('notionNotes', notionNotesPromise),
                 timed('lifeRecord', lifeRecordPromise),
                 timed('userLocation', userLocationPromise),
+                timed('appleHealth', appleHealthPromise),
             ]);
 
         // ── 拼接：易变的进 volatileState，稳定的进 baseSystemPrompt ──
@@ -761,7 +770,9 @@ ${groupLogStr}\n`;
         }
 
         // 群聊背景带时间戳、随群消息实时滚动 → 易变；日记标题/生活记录变化很慢 → 稳定。
+        // Apple 健康的步数和读取时间每轮都变，同样进易变段。
         volatileState += groupContextText;
+        volatileState += appleHealthText;
         baseSystemPrompt += notionDiaryText;
         baseSystemPrompt += feishuDiaryText;
         baseSystemPrompt += notionNotesText;

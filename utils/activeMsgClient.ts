@@ -1364,7 +1364,7 @@ export const buildFirePack = async (
     undefined,
     // 模板是现在打好、到点才渲染的，凡是「打包这一刻」的状态都不烤进去。
     // 具体拿掉哪些块、到点由谁补，见 ChatPrompts.PromptBuildOptions 上的表。
-    { forFirePack: true },
+    { forFirePack: true, firePackForCloud: opts?.forCloud === true },
   );
   const outputStyle = buildChatOutputStylePrompt({
     charName: char.name,
