@@ -7,6 +7,7 @@ import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLo
 import { retireCloudCharacter } from './amsgCloudRetirement';
 import { ActiveMsgStore } from './activeMsgStore';
 import { clearEmojiOriginals } from './emojiOriginals';
+import { LIFE_REMINDER_MARKS_KEY, parseLifeReminderMarks } from './lifeReminderMarks';
 import { deleteSpaceSafetySnapshots } from './characterSafetySnapshots';
 
 type Deletion = {
@@ -81,6 +82,12 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
             if (result.status === 'unsupported') throw new Error('请先更新主动消息 Worker，再继续删除。本地存档已保留。');
             if (result.status === 'accepted') journal.cloudPending ||= !result.completed;
             retired.push(character.id); saveJournal(id, journal);
+        }
+        const reminderMarks = parseLifeReminderMarks(readSpaceLocal(id)[LIFE_REMINDER_MARKS_KEY]);
+        if (Object.keys(reminderMarks.reminders).length > 0) {
+            progress('正在关闭用药和饮水提醒…');
+            const { retireLifeReminders } = await import('./lifeReminders');
+            await retireLifeReminders(reminderMarks);
         }
         // The configured remote memory table is shared: delete only exact character owners.
         const remote = JSON.parse(rawSpaceStorage?.getItem('os_remote_vector_config') || 'null');

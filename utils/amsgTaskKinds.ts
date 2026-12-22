@@ -43,6 +43,11 @@ export const readTaskKind = (metadata: Record<string, unknown> | null | undefine
  */
 export const AMSG_BACKGROUND_JOB_SUBTYPE = 'job';
 
+/** 用药和饮水提醒：任务 metadata 上标提醒编号的键，两种发送方的任务都带（见 docs/life-reminders.md）。 */
+export const AMSG_LIFE_REMINDER_META = 'amsgLifeReminder';
+/** 提醒任务行的 `messageSubtype`：不进主动消息清单，也不占名额。 */
+export const LIFE_REMINDER_SUBTYPE = 'life-reminder';
+
 /** 即时对话任务行的 `messageSubtype`（客户端 sendInstantChat 排程时写）。 */
 export const AMSG_INSTANT_CHAT_SUBTYPE = 'instant-chat';
 
@@ -57,7 +62,7 @@ export const isInstantChatTask = (metadata: Record<string, unknown> | undefined 
 
 /**
  * - `instant-chat`：用户正等着的一轮即时对话回复
- * - `background-job`：不说话的后台活儿
+ * - `background-job`：不说话的后台活儿，以及用药和饮水提醒（用户在生活记录里管，见 docs/life-reminders.md）
  * - `scheduled`：用户在面板排的、角色自己排的定时主动消息
  *
  * 只有 `scheduled` 进任务清单、算进角色的额度，也只有它能被角色和「取消全部」取消。
@@ -78,12 +83,12 @@ export const classifyTaskRow = (row: {
   const { metadata } = row;
   if (metadata) {
     if (isInstantChatTask(metadata)) return 'instant-chat';
-    if (readTaskKind(metadata)) return 'background-job';
+    if (readTaskKind(metadata) || metadata[AMSG_LIFE_REMINDER_META]) return 'background-job';
     // worker 2026-11-06.3 之前，即时对话里自排的任务继承了 'instant-chat'，靠自排标记认回来。
     if (metadata.amsgSelfScheduled === true) return 'scheduled';
   }
   if (row.messageSubtype === AMSG_INSTANT_CHAT_SUBTYPE) return 'instant-chat';
-  if (row.messageSubtype === AMSG_BACKGROUND_JOB_SUBTYPE) return 'background-job';
+  if (row.messageSubtype === AMSG_BACKGROUND_JOB_SUBTYPE || row.messageSubtype === LIFE_REMINDER_SUBTYPE) return 'background-job';
   return 'scheduled';
 };
 

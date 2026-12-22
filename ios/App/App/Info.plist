@@ -26,6 +26,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>用于在聊天里拍照发给角色，以及在通话中打开摄像头，让角色看到你的画面或表情。</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>用于在「生活记录」中显示你的睡眠、步数、活动消耗和体能训练。仅在你另行同意后，这些数据的摘要才会发送给你配置的模型服务商，供角色了解你的健康状态。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用于在你开启「真实定位」后将所在城市或街道提供给角色，以及在点单时查找附近门店。</string>
 	<key>NSMicrophoneUsageDescription</key>

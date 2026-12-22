@@ -36,6 +36,7 @@ import { throwIfAborted } from '../utils/abortSignal';
 import { extractDateActionChoices, type DateActionChoice } from '../utils/dateActionChoices';
 import { markAmsgStateDirty, startAmsgChatPresence, stopAmsgChatPresence } from '../utils/amsgStateSync';
 import { hasActiveAiTask } from '../utils/amsg2Tasks';
+import { hasLifeReminderForChar } from '../utils/lifeReminderMarks';
 import { collectInPersonNotices } from '../utils/amsg2TaskContext';
 import { ActiveMsgStore } from '../utils/activeMsgStore';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled } from '../utils/amsgGlobalGate';
@@ -238,7 +239,7 @@ const DateApp: React.FC = () => {
         };
     }, []);
     const inPersonLeaseCharId = pageVisible && amsgGlobalEnabled && (mode === 'peek' || mode === 'session')
-        && char?.activeMsg2Config?.enabled && hasActiveAiTask(char.activeMsg2Config)
+        && char?.activeMsg2Config?.enabled && (hasActiveAiTask(char.activeMsg2Config) || hasLifeReminderForChar(char.id))
         ? char.id : undefined;
     useEffect(() => {
         if (!inPersonLeaseCharId) return;

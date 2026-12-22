@@ -60,6 +60,7 @@ import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { IS_IOS_PACKAGE } from './iosPackage';
+import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
@@ -313,7 +314,8 @@ export function collectCharSettings(
         角色级聊天装扮: anyOn(x => x.chatFineTune?.enabled),
         日常聊天协同: anyOn(x => x.chatCollaborationEnabled),
         自定义时区: anyOn(x => x.customTimezoneEnabled),
-        生活记录注入: anyOn(x => x.lifeRecordEnabled),
+        // iOS 安装包接上 Apple 健康的四态并在同一格（`有人开·健康仅显示`），不另占快照的格子。
+        生活记录注入: anyOn(x => x.lifeRecordEnabled) + (IS_IOS_PACKAGE ? `·${appleHealthUsage()}` : ''),
         // 叫「角色小红书」而不是「小红书」：功能启用那条里已经有一个「小红书」，问的是
         // 全局桥接配没配、开没开。同名不同义会在查询侧混成一个 key，两条事件的数字叠在
         // 一起，谁也说不清看到的是哪个。角色级的加「角色」前缀，跟角色提示音一个路子。

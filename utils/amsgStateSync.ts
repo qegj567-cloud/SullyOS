@@ -34,6 +34,7 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { stampStateUpdatedAt } from './amsgStateClock';
 import { hasActiveAiTask } from './amsg2Tasks';
+import { expireLifeReminderMarks, hasLifeReminderForChar } from './lifeReminderMarks';
 import { AmsgChatPresence, CHAT_PRESENCE_HEARTBEAT_MS } from './amsgChatPresence';
 import {
   buildCharChatCredRow,
@@ -194,7 +195,7 @@ export const markAmsgStateDirty = (
   reason: AmsgDirtyReason = 'refresh',
 ) => {
   const config = snapshot.char.activeMsg2Config;
-  if (!config?.enabled || !hasActiveAiTask(config)) {
+  if (!config?.enabled || !(hasActiveAiTask(config) || hasLifeReminderForChar(snapshot.char.id))) {
     if (reason === 'invalidate') void invalidateCharCloudState(snapshot.char.id);
     return;
   }
@@ -239,14 +240,14 @@ export const markAmsgStateDirtyForAll = (scope: {
   userProfile: UserProfile;
   groups: GroupProfile[];
   realtimeConfig: RealtimeConfig;
-}) => {
+}, reason: AmsgDirtyReason = 'refresh') => {
   for (const char of scope.characters) {
     markAmsgStateDirty({
       char,
       userProfile: scope.userProfile,
       groups: scope.groups,
       realtimeConfig: scope.realtimeConfig,
-    });
+    }, reason);
   }
 };
 
@@ -953,6 +954,7 @@ export const wipeAmsgCloudData = async (
 ): Promise<AmsgCloudWipeResult> => {
   // 先收任务：清空过程中就不会再有任务到点触发，跑到一半的状态不至于被现场读走。
   const tasks = await cancelAllRemoteAmsgTasks();
+  expireLifeReminderMarks();
 
   let stateDeleted: number | null = null;
   let toolConfigRestored = false;

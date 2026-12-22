@@ -151,6 +151,9 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 if (copy.awayMessage) copy.awayMessage = { ...copy.awayMessage, enabled: false };
                 if (copy.dateLeaveReminder) copy.dateLeaveReminder = { ...copy.dateLeaveReminder, enabled: false };
             }
+            // 两份存档可能连着同一台 Worker，照搬会让同一件事响两次；迁入后由用户重新打开。
+            if (store === 'med_plans') delete copy.reminder;
+            if (store === 'life_record_settings' && copy.waterReminder) copy.waterReminder = { ...copy.waterReminder, enabled: false, sender: 'app' };
             if (store === 'assets' && row.id === 'ls_mirror_v1') {
                 // The mirror can repopulate localStorage at startup. Filter it just like live settings.
                 let mirror = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;

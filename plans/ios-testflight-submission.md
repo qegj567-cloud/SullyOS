@@ -51,9 +51,12 @@ Distribution: this beta is shared through a public TestFlight link posted in our
 
 Diagnostics: Settings > 关于 (About) > 调试工具 (Debug Tools) opens a diagnostics panel for troubleshooting (logs and connection switches). It stays open only for the current session.
 
+Apple Health (HealthKit, read-only, optional): the app reads sleep, steps, active energy and workouts so users can review them in 生活记录 (Life Record), and so their companion character can encourage better rest and exercise. To try it: open 生活记录 > 锻炼 (Exercise) or 睡眠 (Sleep) and tap 连接 (Connect) on the Apple 健康 (Apple Health) row. Health data is read on demand and is never written to HealthKit, saved in the app's local storage or backups, stored in iCloud, sent to us, or used for advertising or analytics.
+Sharing with a character is off by default. If the user turns on 发给角色 (Share with characters) in the card's 设置 (Settings), a separate consent dialog states which data is sent and names the recipient: the AI model provider the user configured. Only a short text summary for the day is sent, never raw samples. If the user also runs their own backend for scheduled messages, the summary is stored there too, with its own switch. Users can turn sharing off at any time.
+
 Ordering mini apps (McDonald's, Luckin Coffee): these connect to each brand's official open platform with a token the user applies for. Purchases are physical goods.
 
 Notifications: scheduled character messages are sent through the user's own self-hosted backend and delivered with Apple Push Notification service. This needs the user's own backend and cannot be shown in Demo Mode. Notification permission is requested only when the user turns on or uses a feature that needs it.
 ```
 
-审核备注上限 4000 字节，上面这段约 2.2 KB。
+审核备注上限 4000 字节，上面这段约 3.3 KB。
