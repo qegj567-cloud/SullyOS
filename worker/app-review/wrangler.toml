@@ -25,6 +25,10 @@ routes = [{ pattern = "app-review.yukine.cc", custom_domain = true }]
 [observability]
 enabled = false
 
+# 每天清一次到期的送审记录（北京时间凌晨 4 点）
+[triggers]
+crons = ["0 20 * * *"]
+
 [vars]
 SITE_URL = "https://friedsully.com"
 

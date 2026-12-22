@@ -3,7 +3,7 @@ import type { DatabaseSync as SQLiteDatabase } from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
-import { handleRequest, type Database, type Env, type PackageBucket, type Statement } from './index';
+import { handleRequest, pruneSubmissions, type Database, type Env, type PackageBucket, type Statement } from './index';
 import { readCustomAppPackage } from '../../../utils/customApps/package';
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
 import { customAppFingerprint, parseCustomAppReviewList } from '../../../utils/customApps/review';
@@ -45,7 +45,7 @@ afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.restoreAllMo
 function fixture(options: { token?: string } = {}) {
     const db = new DatabaseSync(':memory:');
     databases.push(db);
-    for (const name of ['0001_init.sql', '0002_catalog.sql', '0003_screenshots.sql', '0004_content_flags.sql', '0005_descriptions.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+    for (const name of ['0001_init.sql', '0002_catalog.sql', '0003_screenshots.sql', '0004_content_flags.sql', '0005_descriptions.sql', '0006_auto_publish.sql', '0007_submissions.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
     const prepared: string[] = [];
     const statement = (query: string): Statement => {
         let args: unknown[] = [];
@@ -222,7 +222,7 @@ describe('通过审核', () => {
         const expected = await customAppFingerprint(await readCustomAppPackage(new Blob([zip])));
         expect(value).toEqual({
             fingerprint: expected, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
-            authorId: AUTHOR, postUrl: null, clearedPostUrl: null, public: false, installUrl: `https://friedsully.com/?install-app=${expected}`, already: false,
+            authorId: AUTHOR, postUrl: null, clearedPostUrl: null, public: false, autoPublish: false, installUrl: `https://friedsully.com/?install-app=${expected}`, already: false,
             contentFlags: [], screenshots: [],
         });
         expect(f.fetch.mock.calls[0][0]).toBe(ATTACHMENT);
@@ -1027,6 +1027,93 @@ describe('作者在帖子里改简介', () => {
         await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0', description: '第二版' }));
         expect((await f.catalog()).value.apps[0].description).toBe('第二版');
         expect(f.db.prepare('SELECT COUNT(*) AS n FROM app_descriptions').get()).toEqual({ n: 0 });
+    });
+
+    it('按作者列 App：每个只回最新版本，别人的和作者自己删掉的不列，审核人撤销的照列', async () => {
+        const f = fixture();
+        await f.approveZip(await zipOf());
+        const latest = await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }));
+        const other = await f.approveZip(await zipOf('console.log(3)', { id: 'other.app' }));
+        await f.approveZip(await zipOf('console.log(4)', { version: '9.0.0' }), { authorId: '111111' });
+        const mine = async () => ((await f.admin(`/admin/lookup?author=${AUTHOR}`)).value.results as Array<Record<string, unknown>>)
+            .map(row => [row.appId, row.fingerprint, row.status]);
+        expect(await mine()).toEqual([['other.app', other, 'reviewed'], ['demo.app', latest, 'reviewed']]);
+        await f.revoke(latest);
+        await f.admin('/admin/delete-app', { appId: 'other.app', authorId: AUTHOR });
+        expect(await mine()).toEqual([['demo.app', latest, 'revoked']]);
+        expect((await f.admin("/admin/lookup?author=1' OR 1")).res.status).toBe(400);
+    });
+
+    it('送审记录：按北京时间算当天的包，新包顶掉没审的旧包，结果只认第一次，更新内容随查询带回，到期清理', async () => {
+        const f = fixture();
+        const add = (messageId: string, body: Record<string, unknown> = {}) => f.admin('/admin/submissions/add',
+            { messageId, authorId: AUTHOR, appId: 'demo.app', kind: 'package', name: '小工具', version: '1.0.0', ...body });
+        const decide = (messageId: string, decision = 'approved') => f.admin('/admin/submissions/decide', { messageId, decision });
+        const state = async (query: string) => (await f.admin(`/admin/submissions?${query}`)).value;
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-12-21T15:59:00Z')); // 北京时间 23:59
+            await add('1');
+            vi.setSystemTime(new Date('2026-12-21T16:01:00Z')); // 过了零点
+            expect((await state(`author=${AUTHOR}`)).today).toBe(0);
+            await add('2', { authorId: '111111' });
+            await add('3', { appId: 'other.app' });
+            await add('4', { kind: 'screenshots' });
+            await add('5', { kind: 'description', notes: '新简介' });
+            const fingerprint = await customAppFingerprint(await readCustomAppPackage(new Blob([await zipOf()])));
+            // 1 正在被处理，不顶；6 顶不掉它；7 才顶掉 1 和 6
+            expect((await add('6', { fingerprint, notes: '修了闪退', keep: ['1'] })).value).toEqual({ superseded: [] });
+            expect(((await add('7')).value.superseded as string[]).sort()).toEqual(['1', '6']);
+            expect((await state(`author=${AUTHOR}`)).today).toBe(3); // 3、6、7，截图和简介不算
+            expect((await state('message=5')).submission).toMatchObject({ kind: 'description', appId: 'demo.app', notes: '新简介', decision: null });
+            expect((await state('message=404')).submission).toBeNull();
+
+            expect((await decide('6')).value.claimed).toBe(false); // 已经失效
+            expect((await decide('7', 'rejected')).value).toMatchObject({ claimed: true, submission: { name: '小工具' } });
+            expect((await decide('7')).value).toEqual({ claimed: false, submission: null });
+            expect((await decide('99')).value.claimed).toBe(true); // 没有记录的也能认领
+
+            await add('8', { fingerprint, notes: '修了闪退' });
+            f.serve(await zipOf());
+            await f.approve();
+            const notes = async () => ((await f.admin(`/admin/lookup?q=${fingerprint}`)).value.results as Array<Record<string, unknown>>)[0].updateNotes;
+            expect(await notes()).toBeNull();
+            await decide('8');
+            expect(await notes()).toBe('修了闪退');
+
+            vi.setSystemTime(new Date('2027-04-01T00:00:00Z'));
+            await pruneSubmissions(f.env);
+            const left = f.db.prepare('SELECT message_id AS id FROM submissions ORDER BY id').all() as Array<{ id: string }>;
+            expect(left.map(row => row.id)).toEqual(['2', '3', '4', '5']);
+        } finally { vi.useRealTimers(); }
+        for (const body of [{ kind: 'x' }, { authorId: 'a' }, { appId: 'A' }, { fingerprint: 'x' }, { notes: 'x'.repeat(501) }]) {
+            expect((await add('10', body)).res.status, JSON.stringify(body)).toBe(400);
+        }
+        expect((await decide('10', 'superseded')).res.status).toBe(400);
+        expect((await f.admin('/admin/submissions?message=1', undefined, 'wrong')).res.status).toBe(401);
+    });
+
+    it('自动发布按 App + 作者记：新版本跟着算，别人改不了，作者删除 App 时清掉', async () => {
+        const f = fixture();
+        const set = (autoPublish: unknown, authorId = AUTHOR) => f.admin('/admin/set-auto-publish', { appId: 'demo.app', authorId, autoPublish });
+        expect((await set(true)).res.status).toBe(404); // 还没有过审的版本
+        const fingerprint = await f.approveZip(await zipOf());
+        const shown = async () => ((await f.admin(`/admin/lookup?q=${fingerprint}`)).value.results as Array<Record<string, unknown>>)[0].autoPublish;
+        expect(await shown()).toBe(0);
+        expect((await set(true, '111111')).res.status).toBe(404);
+        expect((await set('on')).res.status).toBe(400);
+        await set(true);
+        expect((await set(true)).value).toEqual({ appId: 'demo.app', name: '小工具', autoPublish: true });
+        expect(await shown()).toBe(1);
+        f.serve(await zipOf('console.log(2)', { version: '1.1.0' }));
+        expect((await f.approve()).value.autoPublish).toBe(true);
+        f.serve(await zipOf('console.log(3)', { version: '1.2.0' }));
+        expect((await f.approve({ authorId: '111111' })).value.autoPublish).toBe(false);
+        await set(false);
+        expect(await shown()).toBe(0);
+        await set(true);
+        await f.admin('/admin/delete-app', { appId: 'demo.app', authorId: AUTHOR });
+        expect(f.db.prepare('SELECT COUNT(*) AS n FROM app_auto_publish').get()).toEqual({ n: 0 });
     });
 
     it('只认自己登记过的、最新没撤销的；简介为空、超长、带控制字符 400', async () => {
