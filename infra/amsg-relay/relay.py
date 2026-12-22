@@ -174,6 +174,7 @@ REVIEW_COMMANDS = [
          {"type": 3, "name": "标识", "description": "App 的标识（manifest.json 里的 id）", "required": True},
          {"type": 5, "name": "展示", "description": "打开为展示，关闭为不展示", "required": True},
      ]},
+    {**_GUILD_ONLY, "name": "应用管理", "description": "查看和管理自己过审的 App：改简介、换截图、展示、自动发布、删除"},
     {**_ADMIN, "name": "应用标记", "description": "（审核）修改某个过审版本的敏感内容标签", "options": [
          {"type": 3, "name": "指纹", "description": "要修改的版本的指纹", "required": True},
          *({"type": 5, "name": n, "description": f"{CONTENT_FLAGS[code]}：开为加上，关为去掉，不填保持不变",
@@ -193,10 +194,14 @@ REVIEW_COMPONENT_ACTIONS = {"approve": 3, "mark": 3, "mark_modal": 5, "reject": 
                             "note": 3, "note_modal": 5,
                             "consent": 3,
                             "submit": 3, "submit_modal": 5, "shots": 3, "shots_modal": 5, "shots_ok": 3,
-                            "desc_modal": 5, "desc_ok": 3, "delete": 3}
+                            "desc_modal": 5, "desc_ok": 3, "delete": 3,
+                            "manage": 3, "manage_pick": 3, "manage_desc": 3, "manage_shots": 3, "manage_consent": 3,
+                            "manage_auto": 3, "manage_publish": 3, "manage_delete": 3}
 # 审核 Worker 要先下载附件再校验，比 Discord 的 3 秒长得多，所以先回延迟应答
 REVIEW_TIMEOUT = 60
 REVIEW_LOOKUP_MAX_ROWS = 8
+# 管理面板最多列几个 App：Discord 下拉框的上限，审核 Worker 按作者查时也只回这么多
+REVIEW_MANAGE_MAX = 25
 REVIEW_STATUS_LABELS = {"reviewed": "已通过", "revoked": "已撤销"}
 REVIEW_SUBMITS_PER_DAY = 6
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
@@ -237,7 +242,7 @@ REVIEW_PANEL_TEXT = (
     "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为。功能完成度不在审核范围内。\n"
     "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
     f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在浏览页和论坛帖子里。"
-    "之后更换截图点击「更新截图」，同样需要审核，不占送审次数。\n"
+    "\n- 点击「管理我的 App」可以改简介、换截图、设置应用内展示和自动发布。简介和截图同样需要审核，不占送审次数。\n"
     f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升）。\n"
     "- 更新版本需重新送审。上一版还没审完就送新版的，上一版自动作废，以新版为准。"
 )
@@ -483,7 +488,9 @@ class Relay:
         self.app_market_forum_id = app_market_forum_id
         self.app_market_mature_forum_id = app_market_mature_forum_id
         self.app_site_url = (app_site_url or DEFAULT_APP_SITE_URL).rstrip("/")
+        self.deciding: set[str] = set()     # 正在通过或退回的送审消息，一条同时只处理一个
         self.submitting: set[str] = set()   # 正在送审的作者，一人同时只办一件
+        self.desc_prefill: dict[str, tuple[str, str]] = {}  # 作者 → 管理面板里正看着的 App 和它的简介，弹窗预填用
         self.publishing: set[str] = set()   # 正在发布到论坛的指纹，挡连点
         self.followups: set[asyncio.Task] = set()  # 命令回复之后在后台发的通知，留引用免得被回收
         self.upstream_scheme = upstream_scheme
@@ -506,17 +513,7 @@ class Relay:
                 user_id TEXT NOT NULL, day TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL,
                 requests INTEGER NOT NULL, PRIMARY KEY(user_id, day));
             CREATE TABLE IF NOT EXISTS banned(user_id TEXT PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS app_submissions(
-                message_id TEXT PRIMARY KEY, author_id TEXT, day TEXT, name TEXT, version TEXT, decision TEXT,
-                app_id TEXT);
         """)
-        # 之前建的库没有后加的列，补上。app_id 只有截图更新、简介更新的记录才填（简介更新的新简介记在 notes）；
-        # fingerprint、notes 是送审的指纹和作者写的更新内容，发布到论坛时按指纹取回更新内容；
-        # package_app_id 是送审包的标识，同一个作者再送这个 App 的新版本时按它找还没审的旧送审
-        columns = {r[1] for r in self.db.execute("PRAGMA table_info(app_submissions)")}
-        for column in ("app_id", "fingerprint", "notes", "package_app_id"):
-            if column not in columns:
-                self.db.execute(f"ALTER TABLE app_submissions ADD COLUMN {column} TEXT")
         # 当天其他联网功能的总流量，放内存里免得每个请求都扫表；重启时从表里接着算
         self.proxy_day = today().isoformat()
         self.proxy_bytes = self.db.execute(
@@ -657,9 +654,6 @@ class Relay:
                         ((t - timedelta(days=TOKEN_IDLE_DAYS)).isoformat(),))
         for table in ("usage", "proxy_usage"):
             self.db.execute(f"DELETE FROM {table} WHERE day<?", ((t - timedelta(days=USAGE_KEEP_DAYS - 1)).isoformat(),))
-        # 没处理的送审一直留着：审核人隔多久点按钮都要认得出来
-        self.db.execute("DELETE FROM app_submissions WHERE decision IS NOT NULL AND day<?",
-                        ((t - timedelta(days=USAGE_KEEP_DAYS - 1)).isoformat(),))
 
     async def recheck_member(self, user_id: str):
         """每个账号每天最多查一次：退群或没了「已验证」身份组就作废令牌。查询失败不动令牌，下次再查。"""
@@ -1055,6 +1049,9 @@ class Relay:
                 return (await self.set_consent(member["user"]["id"], app_id, bool(options.get("展示"))))[0]
             await self.run_deferred(it, job, "/admin/set-consent")
             return True
+        if action in ("应用管理", "manage") or action.startswith("manage_"):  # 作者自己用，不要身份组
+            await self.review_manage(it, member, action, arg)
+            return True
         if action == "submit":  # 面板上的按钮：额度已满就不弹窗
             await self.review_submit_open(it, member)
             return True
@@ -1067,7 +1064,7 @@ class Relay:
             await self.review_shots_open(it, member)
             return True
         if action == "shots_modal":
-            app_id = next((c.get("value") for c in self.modal_fields(data) if c.get("custom_id") == "app_id"), "")
+            app_id = arg or next((c.get("value") for c in self.modal_fields(data) if c.get("custom_id") == "app_id"), "")
             await self.review_shots(it, member, app_id, self.modal_attachments(data, "screenshots"))
             return True
         if action == "应用简介":
@@ -1075,7 +1072,7 @@ class Relay:
             return True
         if action == "desc_modal":
             text = next((c.get("value") for c in self.modal_fields(data) if c.get("custom_id") == "description"), "")
-            await self.review_desc(it, member, text)
+            await self.review_desc(it, member, text, arg)
             return True
         if action == "应用删除":
             await self.run_deferred(it, lambda: self.delete_prompt(it.get("channel_id"), member["user"]["id"]),
@@ -1134,10 +1131,11 @@ class Relay:
                 log.warning("interaction callback failed: %s", r.status)
             return r.status < 300
 
-    async def run_deferred(self, it: dict, job, what: str) -> bool:
+    async def run_deferred(self, it: dict, job, what: str, update: bool = False) -> bool:
         """先回只有本人可见的延迟应答，跑完 job 再把那条改成 job 返回的话（要带按钮时 job 返回整条消息）。
+        update 为 True 时改按钮所在的那条消息，不另发一条。
         应答没送到就不跑 job、返回 False：用户看不到结果，也就不该动审核库。"""
-        if not await self.interaction_callback(it, {"type": 5, "data": {"flags": 64}}):
+        if not await self.interaction_callback(it, {"type": 6} if update else {"type": 5, "data": {"flags": 64}}):
             return False
         try:
             text = await job()
@@ -1194,46 +1192,74 @@ class Relay:
             return f"没有完成：{md_text(error, 500)}"
         return f"审核服务出错（HTTP {status}），稍后再试。"
 
-    def submissions_today(self, user_id: str) -> int:
-        """今天送审了几个包。截图更新、简介更新（带 app_id 的记录）不占次数。"""
-        return self.db.execute("SELECT COUNT(*) FROM app_submissions WHERE author_id=? AND day=? AND app_id IS NULL",
-                               (user_id, today().isoformat())).fetchone()[0]
+    # 送审记录存在审核 Worker，中转不落盘。正在处理的只在内存里挡：审核都从这一个进程走
 
-    def claim_submission(self, message_id: str, decision: str) -> bool:
-        """认领一条送审：同一条只有第一个认领的人生效。单线程事件循环里这两句之间不会插进别的认领，
-        所以两个审核人同时点「通过」「退回」，后到的会看到已处理。库里没有这条（库丢过）也照样能认领。"""
-        self.db.execute("INSERT OR IGNORE INTO app_submissions(message_id) VALUES(?)", (message_id,))
-        return self.db.execute("UPDATE app_submissions SET decision=? WHERE message_id=? AND decision IS NULL",
-                               (decision, message_id)).rowcount == 1
+    async def submission_state(self, **params) -> dict | None:
+        """message：这条送审的记录；author：这个人今天送了几个包。查不到（审核服务出错）返回 None。"""
+        status, result = await self.call_review("GET", "/admin/submissions", params=params)
+        return result if status == 200 and isinstance(result, dict) else None
 
-    def release_submission(self, message_id: str):
-        self.db.execute("UPDATE app_submissions SET decision=NULL WHERE message_id=?", (message_id,))
+    async def peek_submissions(self, **params) -> dict:
+        """弹窗之前先看一眼，省得填完才被拒。Discord 只等 3 秒，来不及就照样弹，提交时还会再查。"""
+        try:
+            return await asyncio.wait_for(self.submission_state(**params), 1.5) or {}
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            return {}
 
-    def submission_label(self, message_id: str) -> str:
-        row = self.db.execute("SELECT name, version, app_id, notes FROM app_submissions WHERE message_id=?",
-                              (message_id,)).fetchone()
-        if not row or not row[0]:
+    async def add_submission(self, message_id: str, author_id: str, kind: str, app_id: str, name: str,
+                             **fields) -> list | None:
+        """记一条已经转到审核频道的送审，返回被它顶掉的旧送审的消息 ID；没记上返回 None。"""
+        try:
+            status, result = await self.call_review("POST", "/admin/submissions/add", json={
+                "messageId": message_id, "authorId": author_id, "kind": kind, "appId": app_id, "name": name,
+                "keep": list(self.deciding), **fields})
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            status, result = 0, None
+        if status == 200 and isinstance(result, dict):
+            return result.get("superseded") or []
+        # 没有记录的消息审核人点了也对不上，撤掉，让作者重新提交
+        await self.bot_api("DELETE", f"/channels/{self.app_review_channel_id}/messages/{message_id}", "review undo")
+        return None
+
+    async def decide_approved(self, message_id: str):
+        """审核 Worker 已经生效之后记下「已通过」。没记上不影响结果：按钮随后就从审核消息上去掉了。"""
+        try:
+            await self.call_review("POST", "/admin/submissions/decide",
+                                   json={"messageId": message_id, "decision": "approved"})
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            log.warning("submission decide failed: %s", type(e).__name__)
+
+    async def run_decision(self, it: dict, job, what: str):
+        """通过、退回共用：同一条送审同时只处理一个，后到的收到提示；处理完的由 job 按记录认出来。"""
+        message_id = it["message"]["id"]
+        if message_id in self.deciding:
+            await self.reply(it, review_message(self.DECIDED))
+            return
+        self.deciding.add(message_id)
+        try:
+            await self.run_deferred(it, job, what)
+        finally:
+            self.deciding.discard(message_id)
+
+    DECIDED = "这条送审已经有人处理了。"
+    STATE_FAILED = "查不到送审记录（审核服务出错），稍后再试。"
+
+    @staticmethod
+    def submission_label(row: dict | None) -> str:
+        if not row or not row.get("name"):
             return "App"
-        if row[2]:  # 只有截图更新、简介更新的记录带 app_id，简介更新的新简介记在 notes
-            return f"**{md_text(row[0])}** 的{'简介更新' if row[3] else '截图更新'}"
-        return f"**{md_text(row[0])}** {md_text(row[1], 40)}"
+        name, what = f"**{md_text(row['name'])}**", {"screenshots": "截图更新", "description": "简介更新"}.get(row.get("kind"))
+        return f"{name} 的{what}" if what else f"{name} {md_text(row.get('version'), 40)}"
 
     # ----- 作者送审 -----
 
-    def submit_blocked(self, user_id: str, counted: bool = True) -> str | None:
-        """counted 为 False 的（更新截图、改简介）只查同一人同时只办一件，不查每天的次数。"""
-        if user_id in self.submitting:
-            return "你上一次送审还在处理，等它结束再送。"
-        # 只有成功转到审核频道的才写进 app_submissions，失败的自然不计数
-        if counted and self.submissions_today(user_id) >= REVIEW_SUBMITS_PER_DAY:
-            return f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升），明天再来。"
-        return None
+    SUBMITTING = "你上一次送审还在处理，等它结束再送。"
+    QUOTA_FULL = f"每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升），明天再来。"
 
-    async def run_submission(self, it: dict, user_id: str, job, what: str, counted: bool = True):
-        """送审、更新截图、改简介共用：同一人同时只办一件；送审另查每天的次数。"""
-        blocked = self.submit_blocked(user_id, counted)
-        if blocked:
-            await self.reply(it, review_message(blocked))
+    async def run_submission(self, it: dict, user_id: str, job, what: str):
+        """送审、更新截图、改简介共用：同一人同时只办一件。"""
+        if user_id in self.submitting:
+            await self.reply(it, review_message(self.SUBMITTING))
             return
         self.submitting.add(user_id)
         try:
@@ -1267,7 +1293,9 @@ class Relay:
                 for v in c.get("values") or []]
 
     async def review_submit_open(self, it: dict, member: dict):
-        blocked = self.submit_blocked(member["user"]["id"])
+        user_id = member["user"]["id"]
+        blocked = self.SUBMITTING if user_id in self.submitting else (
+            self.QUOTA_FULL if (await self.peek_submissions(author=user_id)).get("today", 0) >= REVIEW_SUBMITS_PER_DAY else "")
         if blocked:
             await self.reply(it, review_message(blocked))
             return
@@ -1308,7 +1336,7 @@ class Relay:
         status, result = await self.bot_api("POST", f"/channels/{channel_id}/messages", "panel", json=review_message(
             REVIEW_PANEL_TEXT, public=True, components=[{"type": 1, "components": [
                 {"type": 2, "style": 1, "label": "送审", "custom_id": f"{REVIEW_PREFIX}submit"},
-                {"type": 2, "style": 2, "label": "更新截图", "custom_id": f"{REVIEW_PREFIX}shots"}]}]))
+                {"type": 2, "style": 2, "label": "管理我的 App", "custom_id": f"{REVIEW_PREFIX}manage"}]}]))
         if status == 403 or (isinstance(result, dict) and result.get("code") in (50001, 50013)):
             return "机器人在这个频道发不了消息。请在频道权限里给机器人「查看频道」和「发送消息」。"
         if status >= 300:
@@ -1385,6 +1413,12 @@ class Relay:
         return sent["id"], None
 
     async def submit_job(self, user_id: str, attachment: dict, shots: list, notes: str = "") -> str:
+        state = await self.submission_state(author=user_id)
+        if state is None:
+            return self.STATE_FAILED
+        # 只有成功转到审核频道的才有记录，失败的自然不计数
+        if state.get("today", 0) >= REVIEW_SUBMITS_PER_DAY:
+            return self.QUOTA_FULL
         body = {"attachmentUrl": attachment["url"]}
         if shots:
             body["screenshotUrls"] = [a["url"] for a in shots]
@@ -1410,25 +1444,21 @@ class Relay:
         if error:
             return error
         app_id = str(info.get("appId") or "")
-        self.db.execute("INSERT OR REPLACE INTO app_submissions(message_id, author_id, day, name, version, fingerprint, "
-                        "notes, package_app_id) VALUES(?,?,?,?,?,?,?,?)",
-                        (message_id, user_id, today().isoformat(), str(info.get("name") or ""),
-                         str(info.get("version") or ""), fingerprint, notes or None, app_id or None))
-        superseded = await self.supersede_pending(user_id, app_id, message_id) if app_id else 0
+        old = await self.add_submission(message_id, user_id, "package", app_id, str(info.get("name") or ""),
+                                        version=str(info.get("version") or ""), fingerprint=fingerprint, notes=notes)
+        if old is None:
+            return self.NOT_RECORDED
+        superseded = await self.mark_superseded(old, message_id)
         return ("已提交审核，结果会私聊通知你。请保持允许这个服务器的成员私信你。"
                 + (f"\n你之前还没审完的 {superseded} 个版本已作废，以这次为准。" if superseded else ""))
 
-    async def supersede_pending(self, user_id: str, app_id: str, new_message_id: str) -> int:
-        """同一个作者又送了这个 App 的新版本：之前还没审的送审标成失效，审核消息上的按钮去掉，指向新的那条。
-        按认领来标，审核人恰好正在点「通过」的那条不动。返回作废了几条。"""
-        rows = self.db.execute("SELECT message_id FROM app_submissions WHERE author_id=? AND package_app_id=? "
-                               "AND decision IS NULL AND message_id!=?", (user_id, app_id, new_message_id)).fetchall()
+    NOT_RECORDED = "审核服务出错，这次没有提交成功，稍后再试。"
+
+    async def mark_superseded(self, message_ids: list, new_message_id: str) -> int:
+        """同一个作者又送了这个 App 的新版本：审核 Worker 已把没审完的旧送审标成失效，
+        这里去掉旧消息上的按钮，指向新的那条。返回作废了几条。"""
         link = f"https://discord.com/channels/{self.guild_id}/{self.app_review_channel_id}/{new_message_id}"
-        count = 0
-        for (message_id,) in rows:
-            if not self.claim_submission(message_id, "superseded"):
-                continue
-            count += 1
+        for message_id in message_ids:
             path = f"/channels/{self.app_review_channel_id}/messages/{message_id}"
             status, old = await self.bot_api("GET", path, "review fetch")
             content = old.get("content") if status < 300 and isinstance(old, dict) else None
@@ -1437,7 +1467,7 @@ class Relay:
                                       public=True, components=[])
                        if isinstance(content, str) else {"components": []})
             await self.bot_api("PATCH", path, "review supersede", json=payload)
-        return count
+        return len(message_ids)
 
     def submission_text(self, author_id: str, info: dict, shots: int, notes: str = "",
                         summary: dict | None = None) -> str:
@@ -1498,16 +1528,17 @@ class Relay:
 
     # ----- 作者更新截图 -----
 
-    async def review_shots_open(self, it: dict, member: dict):
-        blocked = self.submit_blocked(member["user"]["id"], counted=False)
-        if blocked:
-            await self.reply(it, review_message(blocked))
+    async def review_shots_open(self, it: dict, member: dict, app_id: str = ""):
+        """app_id 从管理面板来时已知，不再让作者填。"""
+        if member["user"]["id"] in self.submitting:
+            await self.reply(it, review_message(self.SUBMITTING))
             return
         await self.interaction_callback(it, {"type": 9, "data": {
-            "custom_id": f"{REVIEW_PREFIX}shots_modal", "title": "更新 App 截图",
-            "components": [{"type": 18, "label": "App 标识", "description": "manifest.json 里的 id",
-                            "component": {"type": 4, "custom_id": "app_id", "style": 1, "required": True,
-                                          "min_length": 3, "max_length": 64}},
+            "custom_id": f"{REVIEW_PREFIX}shots_modal" + (f":{app_id}" if app_id else ""), "title": "更新 App 截图",
+            "components": [*([] if app_id else [
+                               {"type": 18, "label": "App 标识", "description": "manifest.json 里的 id",
+                                "component": {"type": 4, "custom_id": "app_id", "style": 1, "required": True,
+                                              "min_length": 3, "max_length": 64}}]),
                            {"type": 18, "label": "截图", "description": "每张不超过 5 MB；整组替换原有截图",
                             "component": {"type": 19, "custom_id": "screenshots", "min_values": 1,
                                           "max_values": REVIEW_SHOTS_MAX, "required": True,
@@ -1526,7 +1557,7 @@ class Relay:
             await self.reply(it, review_message(problem))
             return
         await self.run_submission(it, user_id, lambda: self.shots_job(user_id, app_id, shots, it.get("channel_id")),
-                                  "/admin/screenshots", counted=False)
+                                  "/admin/screenshots")
 
     NOT_APP_THREAD = "这里不是过审 App 的论坛帖子。请在自己 App 的帖子里用。"
 
@@ -1565,38 +1596,41 @@ class Relay:
             "shots_ok", user_id, shot_files, "截图加起来太大，机器人传不到审核频道。少附几张再试。")
         if error:
             return error
-        self.db.execute("INSERT OR REPLACE INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                        "VALUES(?,?,?,?,?,?)", (message_id, user_id, today().isoformat(), name, "", app_id))
+        if await self.add_submission(message_id, user_id, "screenshots", app_id, name) is None:
+            return self.NOT_RECORDED
         return "截图已提交审核，结果会私聊通知你。请保持允许这个服务器的成员私信你。"
 
     # ----- 作者改简介 -----
 
-    async def review_desc_open(self, it: dict, member: dict):
-        """/应用简介：先弹窗收新简介（可以换行）。是不是自己 App 的帖子等提交时再查：弹窗要在 3 秒内回。"""
-        blocked = self.submit_blocked(member["user"]["id"], counted=False)
-        if blocked:
-            await self.reply(it, review_message(blocked))
+    async def review_desc_open(self, it: dict, member: dict, app_id: str = ""):
+        """/应用简介 和管理面板：先弹窗收新简介（可以换行）。是不是自己的 App 等提交时再查：弹窗要在 3 秒内回，
+        所以预填的原简介也用打开面板时留下的那份，没有就不预填。"""
+        if member["user"]["id"] in self.submitting:
+            await self.reply(it, review_message(self.SUBMITTING))
             return
+        seen_app, current = self.desc_prefill.get(member["user"]["id"], ("", ""))
+        prefill = {"value": current[:REVIEW_DESCRIPTION_MAX]} if app_id and seen_app == app_id and current else {}
         await self.interaction_callback(it, {"type": 9, "data": {
-            "custom_id": f"{REVIEW_PREFIX}desc_modal", "title": "修改 App 简介",
+            "custom_id": f"{REVIEW_PREFIX}desc_modal" + (f":{app_id}" if app_id else ""), "title": "修改 App 简介",
             "components": [{"type": 18, "label": "新的简介", "description": "审核通过后替换论坛帖子首楼和浏览页里的简介",
                             "component": {"type": 4, "custom_id": "description", "style": 2, "required": True,
-                                          "max_length": REVIEW_DESCRIPTION_MAX}}]}})
+                                          "max_length": REVIEW_DESCRIPTION_MAX, **prefill}}]}})
 
-    async def review_desc(self, it: dict, member: dict, text):
+    async def review_desc(self, it: dict, member: dict, text, app_id: str = ""):
         user_id = member["user"]["id"]
         text = str(text or "").strip()
         if not text:
             await self.reply(it, review_message("简介不能是空的。"))
             return
-        await self.run_submission(it, user_id, lambda: self.desc_job(user_id, text, it.get("channel_id")),
-                                  "/admin/description", counted=False)
+        await self.run_submission(it, user_id, lambda: self.desc_job(user_id, text, it.get("channel_id"), app_id),
+                                  "/admin/description")
 
-    async def desc_job(self, user_id: str, text: str, channel_id) -> str:
-        row, error = await self.thread_app(channel_id, user_id)
-        if error:
-            return error
-        app_id = str(row.get("appId"))
+    async def desc_job(self, user_id: str, text: str, channel_id, app_id: str = "") -> str:
+        if not app_id:
+            row, error = await self.thread_app(channel_id, user_id)
+            if error:
+                return error
+            app_id = str(row.get("appId"))
         # apply=false 只核对归属和简介，回现在生效的简介给审核人对照；审核人点「通过」时再 apply
         status, info = await self.call_review("POST", "/admin/description", json={
             "appId": app_id, "authorId": user_id, "description": text, "apply": False})
@@ -1612,16 +1646,15 @@ class Relay:
         if error:
             return error
         # 新简介记在 notes 上，审核人点「通过」时按它生效；没有 fingerprint，发布到论坛取更新内容时不会取到它
-        self.db.execute("INSERT OR REPLACE INTO app_submissions(message_id, author_id, day, name, version, app_id, "
-                        "notes) VALUES(?,?,?,?,?,?,?)",
-                        (message_id, user_id, today().isoformat(), name, "", app_id, text))
+        if await self.add_submission(message_id, user_id, "description", app_id, name, notes=text) is None:
+            return self.NOT_RECORDED
         return "新简介已提交审核，结果会私聊通知你。请保持允许这个服务器的成员私信你。"
 
     # ----- 作者删除 App -----
 
-    async def delete_prompt(self, channel_id, user_id: str) -> str | dict:
-        """/应用删除：先确认是作者本人的帖子，再给一个「确认删除」按钮，点了才删。"""
-        row, error = await self.thread_app(channel_id, user_id)
+    async def delete_prompt(self, channel_id, user_id: str, app_id: str = "") -> str | dict:
+        """/应用删除（按帖子找）和管理面板（按标识找）：先确认是作者本人的 App，再给一个「确认删除」按钮，点了才删。"""
+        row, error = await (self.author_app(user_id, app_id) if app_id else self.thread_app(channel_id, user_id))
         if error:
             return error
         return review_message(
@@ -1679,10 +1712,10 @@ class Relay:
 
     async def already_decided(self, it: dict) -> bool:
         """弹窗之前先看这条送审是不是已经有人处理了，是的话回一句。"""
-        row = self.db.execute("SELECT decision FROM app_submissions WHERE message_id=?",
-                              (it.get("message", {}).get("id"),)).fetchone()
-        if row and row[0]:
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
+        message_id = it.get("message", {}).get("id")
+        state = await self.peek_submissions(message=message_id) if message_id else {}
+        if (state.get("submission") or {}).get("decision"):
+            await self.reply(it, review_message(self.DECIDED))
             return True
         return False
 
@@ -1695,9 +1728,6 @@ class Relay:
         if not attachment:
             await self.reply(it, review_message("这条消息上没有 .zip 附件。"))
             return
-        if not self.claim_submission(message["id"], "approved"):
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
-            return
 
         body = {"attachmentUrl": attachment["url"], "reviewerId": reviewer_id, "authorId": author_id}
         shot_urls = message_shot_urls(message)
@@ -1707,14 +1737,16 @@ class Relay:
             body["contentFlags"] = flags
 
         async def job():
-            try:
-                status, result = await self.call_review("POST", "/admin/approve", json=body)
-            except Exception:
-                self.release_submission(message["id"])  # 结果未知，放开让人重试；approve 本身幂等
-                raise
+            state = await self.submission_state(message=message["id"])
+            if state is None:
+                return self.STATE_FAILED
+            if (state.get("submission") or {}).get("decision"):
+                return self.DECIDED
+            # 生效之后才记「已通过」：失败或没回音时这条还能再点，approve 本身幂等
+            status, result = await self.call_review("POST", "/admin/approve", json=body)
             if status != 200 or not isinstance(result, dict):
-                self.release_submission(message["id"])
                 return self.review_error(status, result)
+            await self.decide_approved(message["id"])
             fingerprint = result.get("fingerprint")
             url = self.install_url(fingerprint)
             title = f"**{md_text(result.get('name'))}** {md_text(result.get('version'), 40)}"
@@ -1733,6 +1765,18 @@ class Relay:
                                    f"审核人 {mention(reviewer_id)}\n{flag_line}安装链接：{url}"
                                    + (f"\n{moved_reviewer}" if cleared else "") + note_review,
                                    public=True, components=[]))
+            # 作者开了自动发布的，过审后直接发。同一个包换论坛频道的（cleared）要先等审核人删旧帖，仍由作者手动发
+            publish_dm = publish_reply = ""
+            if publish and not cleared and not result.get("postUrl"):
+                if result.get("autoPublish"):
+                    outcome, posted = await self.publish_now(author_id, fingerprint)
+                    publish_dm = f"\n自动发布：{outcome}"
+                    publish_reply = ("已按作者的设置自动发布到论坛。" if posted
+                                     else "自动发布到论坛没有成功，已在私聊里告诉作者。")
+                    if posted:
+                        publish = None
+                else:
+                    publish_dm = "\n想让之后过审的新版本自动发布到论坛，可以用 /应用管理 打开。"
             # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
             public = bool(result.get("public"))
             buttons = [b for b in (publish, consent_button(str(result.get("appId")), public)) if b]
@@ -1741,26 +1785,25 @@ class Relay:
                             "随时可以用 /应用展示 关掉。发布到论坛不算同意展示。")
             sent = await self.send_dm(author_id, review_message(
                 f"✅ 你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
-                f"{consent_note}" + (f"\n{moved_author}" if cleared else ""),
+                f"{consent_note}{publish_dm}" + (f"\n{moved_author}" if cleared else ""),
                 public=True, components=[{"type": 1, "components": buttons}]))
             reply = f"✅ 已通过 {title}。" + (f"内容标签：{flags_text(saved_flags)}。" if saved_flags else "")
             if flags and saved_flags != flags:
                 reply += "审核服务登记的标签和所选的不一致，用 /应用查询 核对后再用 /应用标记 改正。"
             if cleared:
                 reply += f"\n{moved_reviewer}"
+            reply += publish_reply
             if sent:
                 return reply
             await self.notify_dm_failed(message["id"], author_id, title)
             return reply + "私聊没发出去，已在审核频道注明。"
 
-        if not await self.run_deferred(it, job, "/admin/approve"):
-            self.release_submission(message["id"])
+        await self.run_decision(it, job, "/admin/approve")
 
     async def review_owned_ok(self, it: dict, reviewer_id: str, author_id: str, kind: str, note: str = ""):
         """作者单独提交的截图更新（kind="shots"）、简介更新（kind="desc"）上的「通过」：让审核 Worker 生效，
         再重拼这个 App 论坛帖子的首楼。"""
         message = it.get("message", {})
-        row = self.db.execute("SELECT app_id, notes FROM app_submissions WHERE message_id=?", (message.get("id"),)).fetchone()
         if kind == "shots":
             what, noun = "截图更新", "截图"
             shot_urls = message_shot_urls(message)
@@ -1770,24 +1813,25 @@ class Relay:
             path, body = "/admin/screenshots", {"screenshotUrls": shot_urls}
         else:
             what, noun = "简介更新", "简介"
-            path, body = "/admin/description", {"description": row[1] if row else None}
-        if not row or not row[0] or not (kind == "shots" or row[1]):
-            await self.reply(it, review_message(f"这条{what}的记录丢了，不知道是哪个 App。请让作者重新提交。"))
-            return
-        if not self.claim_submission(message["id"], "approved"):
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
-            return
+            path, body = "/admin/description", {}
 
         async def job():
-            try:
-                status, result = await self.call_review("POST", path, json={
-                    "appId": row[0], "authorId": author_id, **body, "apply": True, "reviewerId": reviewer_id})
-            except Exception:
-                self.release_submission(message["id"])  # 结果未知，放开让人重试；整组替换本身幂等
-                raise
+            state = await self.submission_state(message=message["id"])
+            if state is None:
+                return self.STATE_FAILED
+            row = state.get("submission") or {}
+            if row.get("decision"):
+                return self.DECIDED
+            if not row.get("appId") or not (kind == "shots" or row.get("notes")):
+                return f"这条{what}的记录丢了，不知道是哪个 App。请让作者重新提交。"
+            if kind == "desc":
+                body["description"] = row["notes"]
+            # 生效之后才记「已通过」：失败或没回音时这条还能再点，整组替换本身幂等
+            status, result = await self.call_review("POST", path, json={
+                "appId": row["appId"], "authorId": author_id, **body, "apply": True, "reviewerId": reviewer_id})
             if status != 200 or not isinstance(result, dict):
-                self.release_submission(message["id"])
                 return self.review_error(status, result)
+            await self.decide_approved(message["id"])
             title = f"**{md_text(result.get('name'))}** 的{what}"
             note_review, note_dm = note_lines(note)
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
@@ -1809,8 +1853,7 @@ class Relay:
             await self.notify_dm_failed(message["id"], author_id, title)
             return reply + "私聊没发出去，已在审核频道注明。"
 
-        if not await self.run_deferred(it, job, path):
-            self.release_submission(message["id"])
+        await self.run_decision(it, job, path)
 
     async def edit_first_post(self, thread_id: str, payload: dict, files: list | None = None) -> int:
         """改论坛帖子首楼（首楼的消息 ID 就是帖子 ID），返回状态码。帖子归档了 Discord 不让改消息（50083），
@@ -1873,14 +1916,16 @@ class Relay:
         if not message.get("id") or not reason:
             await self.reply(it, review_message("没收到退回原因，再点一次「退回」。"))
             return
-        if not self.claim_submission(message["id"], "rejected"):
-            await self.reply(it, review_message("这条送审已经有人处理了。"))
-            return
         reason_text = md_text(reason, REVIEW_REJECT_REASON_MAX)
 
         async def job():
-            # 退回不调审核 Worker：没登记过的包不用撤
-            title = self.submission_label(message["id"])
+            status, result = await self.call_review("POST", "/admin/submissions/decide",
+                                                    json={"messageId": message["id"], "decision": "rejected"})
+            if status != 200 or not isinstance(result, dict):
+                return self.review_error(status, result)
+            if not result.get("claimed"):
+                return self.DECIDED
+            title = self.submission_label(result.get("submission"))
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(
                                    f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n❌ **已退回** · 审核人 {mention(reviewer_id)}\n"
@@ -1891,8 +1936,7 @@ class Relay:
             await self.notify_dm_failed(message["id"], author_id, title)
             return "❌ 已退回，但私聊没发出去，已在审核频道注明。"
 
-        if not await self.run_deferred(it, job, "reject"):
-            self.release_submission(message["id"])
+        await self.run_decision(it, job, "reject")
 
     # ----- 作者发布到论坛 -----
 
@@ -1973,10 +2017,9 @@ class Relay:
         if not forum_id:
             return "敏感内容论坛频道还没配置，暂时不能发布。" if flags else "论坛还没配置，暂时不能发布。"
         # 作者送审时写的更新内容（审核人在送审消息里看过）接在帖子后面。
-        # shortcut: 只存在中转本机的库里，送审记录被清理（90 天）后再发布就不带了；以后浏览页也要显示时改存进审核 Worker
-        notes = self.db.execute("SELECT notes FROM app_submissions WHERE fingerprint=? AND decision='approved' "
-                                "AND notes IS NOT NULL ORDER BY rowid DESC LIMIT 1", (fingerprint,)).fetchone()
-        notes_block = f"\n\n**更新内容**\n{quote_lines(notes[0], REVIEW_NOTES_MAX)}" if notes else ""
+        # shortcut: 取自送审记录，记录被清理（90 天）后再发布就不带了；以后浏览页也要显示时改存进登记表
+        notes = row.get("updateNotes")
+        notes_block = f"\n\n**更新内容**\n{quote_lines(notes, REVIEW_NOTES_MAX)}" if notes else ""
         # 首楼带上当前生效的截图；取不到不耽误发帖，编辑首楼时就不动原有的图
         shots = await self.stored_shots(row.get("screenshots"))
         # 同一个作者、同一个标识的旧版本发过帖子，就在那个帖子里接着发；别人用同一个标识不能续别人的帖
@@ -2056,6 +2099,138 @@ class Relay:
             # shortcut: 帖子已发但没登记上，再点会再开一帖；出现了再加「按标题找已有帖子」的补救
             return f"帖子已经发出：{post_url}\n但登记失败（{self.review_error(status, result)}），请把这条转告审核人。"
         return f"已发布到论坛：{post_url}{pointer_note}"
+
+    # ----- 作者管理自己的 App -----
+
+    async def review_manage(self, it: dict, member: dict, action: str, arg: str):
+        """/应用管理 和它回的那条只有本人可见的消息。arg 是 App 标识，开关类的是 on|off:标识。
+        能管哪些 App 每次都按点的人向审核 Worker 查，按钮里的标识不作数。"""
+        user_id = member["user"]["id"]
+        if action in ("应用管理", "manage"):
+            await self.run_deferred(it, lambda: self.manage_view(user_id, channel_id=it.get("channel_id")), "manage")
+        elif action == "manage_desc":
+            await self.review_desc_open(it, member, arg)
+        elif action == "manage_shots":
+            await self.review_shots_open(it, member, arg)
+        elif action == "manage_delete":
+            await self.run_deferred(it, lambda: self.delete_prompt(None, user_id, arg), "manage")
+        else:
+            async def job():
+                app_id, notice = arg, ""
+                if action == "manage_pick":
+                    app_id = (it["data"].get("values") or [""])[0]
+                elif action == "manage_consent":
+                    mode, _, app_id = arg.partition(":")
+                    notice = (await self.set_consent(user_id, app_id, mode == "on"))[0]
+                elif action == "manage_auto":
+                    mode, _, app_id = arg.partition(":")
+                    notice = await self.set_auto_publish(user_id, app_id, mode == "on")
+                else:
+                    row, error = await self.author_app(user_id, app_id)
+                    if error:
+                        return error
+                    notice = (await self.publish_now(user_id, str(row.get("fingerprint"))))[0]
+                return await self.manage_view(user_id, app_id, notice=notice)
+            await self.run_deferred(it, job, "manage", update=True)
+
+    async def author_app(self, user_id: str, app_id: str) -> tuple[dict | None, str]:
+        """这个人名下这个标识的最新版本；(None, 要回的话) 是没有或查不到。"""
+        rows = await self.lookup_rows(user_id, "author")
+        if rows is None:
+            return None, "查不到审核登记（审核服务出错），稍后再试。"
+        row = next((r for r in rows if r.get("appId") == app_id), None)
+        return (row, "") if row else (None, "没找到你名下的这个 App，可能已经删除。重新用一次 /应用管理。")
+
+    async def manage_view(self, user_id: str, app_id: str = "", channel_id=None, notice: str = "") -> str | dict:
+        """没指定 App 时：在自己 App 的帖子里、或名下只有一个，直接进那个 App；否则先列出全部让人选。"""
+        rows = await self.lookup_rows(user_id, "author")
+        if rows is None:
+            return (notice + "\n" if notice else "") + "查不到审核登记（审核服务出错），稍后再试。"
+        if not rows:
+            return "你还没有过审的 App。用 /应用送审 提交一个，通过后就能在这里管理。"
+        if app_id:
+            row = next((r for r in rows if r.get("appId") == app_id), None)
+        else:
+            row = next((r for r in rows if channel_id and thread_id_of(r.get("postUrl")) == str(channel_id)),
+                       rows[0] if len(rows) == 1 else None)
+
+        def status_of(r):
+            return REVIEW_STATUS_LABELS.get(r.get("status"), "")
+
+        def button(label, action, style=2, disabled=False):
+            return {"type": 2, "style": style, "label": label, "custom_id": REVIEW_PREFIX + action, "disabled": disabled}
+
+        components = []
+        if len(rows) > 1:
+            components.append({"type": 1, "components": [{
+                "type": 3, "custom_id": f"{REVIEW_PREFIX}manage_pick", "placeholder": "选择要管理的 App",
+                "options": [{"label": str(r.get("name") or r.get("appId"))[:100], "value": r["appId"],
+                             "description": f"{r.get('version')} · {status_of(r)}"[:100], "default": r is row}
+                            for r in rows[:REVIEW_MANAGE_MAX]]}]})
+        if not row:
+            lines = [f"**我的 App**（{len(rows)} 个）" if len(rows) < REVIEW_MANAGE_MAX
+                     else f"**我的 App**（只列最近过审的 {REVIEW_MANAGE_MAX} 个）"]
+            lines += [f"- **{md_text(r.get('name'))}** {md_text(r.get('version'), 40)} · {status_of(r)}" for r in rows]
+            return review_message("\n".join(lines), components=components)
+
+        app_id = str(row["appId"])
+        live = row.get("status") == "reviewed"
+        flags = normalize_flags(row.get("contentFlags"))
+        public, auto = bool(row.get("publicListing")), bool(row.get("autoPublish"))
+        posted = thread_id_of(row.get("postUrl"))
+        self.desc_prefill[user_id] = (app_id, str(row.get("description") or ""))
+        lines = [notice + "\n"] if notice else []
+        lines += [f"**{md_text(row.get('name'))}** {md_text(row.get('version'), 40)} · {status_of(row)}",
+                  f"标识：{md_text(app_id)}"]
+        if not live:
+            lines.append(f"撤销原因：{md_text(row.get('revokeReason'), 300)}\n最新版本已撤销，重新送审通过后才能改简介、换截图和发布。")
+        if flags:
+            lines.append(f"内容标签：{flags_text(flags)}")
+        lines += [f"截图：{len(row.get('screenshots') or [])} 张",
+                  f"应用内展示：{'开' if public else '关'}",
+                  f"过审后自动发布到论坛：{'开' if auto else '关'}",
+                  f"论坛：{row['postUrl'] if posted else '这个版本还没发布'}",
+                  f"简介：\n{quote_lines(row.get('description') or '（无）', REVIEW_DESCRIPTION_MAX)}"]
+        components += [
+            {"type": 1, "components": [button("改简介", f"manage_desc:{app_id}", disabled=not live),
+                                       button("换截图", f"manage_shots:{app_id}", disabled=not live),
+                                       button("送审新版本", "submit")]},
+            {"type": 1, "components": [
+                button("关闭应用内展示" if public else "开启应用内展示", f"manage_consent:{'off' if public else 'on'}:{app_id}"),
+                button("关闭自动发布" if auto else "开启自动发布", f"manage_auto:{'off' if auto else 'on'}:{app_id}"),
+                button("发布到论坛", f"manage_publish:{app_id}", 1,
+                       disabled=not live or bool(posted) or not self.market_forum(flags))]},
+            {"type": 1, "components": [button("删除 App", f"manage_delete:{app_id}", 4)]}]
+        return review_message("\n".join(lines), components=components)
+
+    # ----- 过审后自动发布到论坛 -----
+
+    async def set_auto_publish(self, user_id: str, app_id: str, on: bool) -> str:
+        """设置存在审核 Worker，按「App 标识 + 作者」记；别人改会回 404。"""
+        status, result = await self.call_review("POST", "/admin/set-auto-publish",
+                                                json={"appId": app_id, "authorId": user_id, "autoPublish": on})
+        if status != 200 or not isinstance(result, dict):
+            return self.review_error(status, result)
+        name = f"**{md_text(result.get('name'))}**"
+        if on:
+            return f"{name} 已开启自动发布，之后的新版本通过审核就会发到论坛。已经过审的版本不会补发。"
+        return f"{name} 已关闭自动发布。"
+
+    async def publish_now(self, author_id: str, fingerprint: str) -> tuple[str, bool]:
+        """返回 (写进私聊的结果, 帖子是否已经发出)。过审后自动发布和管理面板共用。
+        出错不能往外抛：自动发布时审核已经通过了，通知作者那一步还要走完。"""
+        if fingerprint in self.publishing:
+            return "这个版本正在发布。", False
+        self.publishing.add(fingerprint)
+        try:
+            text = await self.publish_job({}, author_id, fingerprint)  # 不传 interaction：那条不是带「发布到论坛」的私聊，不能去改
+        except Exception as e:
+            log.warning("publish failed: %s", type(e).__name__)
+            return "没能确认有没有发出去。先看一眼论坛，没有的话再点下面的「发布到论坛」。", False
+        finally:
+            self.publishing.discard(fingerprint)
+        # 回复里带帖子地址就是已经发出（包括发出后登记失败），这时不能再给按钮，会多开一帖
+        return text, self.thread_url("") in text
 
     # ----- 作者同意在应用内展示 -----
 
