@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import {afterEach,expect,it} from 'vitest';
-import {CHAT_CARD_KINDS,WHITEBOX_SCOPE_HINT,WHITEBOX_SCOPE_REGEX} from './chatWhitebox';
+import {describeChatClass,CHAT_CARD_KINDS,WHITEBOX_SCOPE_HINT,WHITEBOX_SCOPE_REGEX} from './chatWhitebox';
 import {validateScopedCss} from './scopedCss';
 import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
 import {workshopScope} from './decorationWorkshop';
-import {compactElementHtml,describeCardKind,pickDown,pickForAi,pickUp,resolvePick} from './elementPicker';
+import {TAP_THROUGH_NAMES,compactElementHtml,describeCardKind,pickDown,pickForAi,pickUnder,pickUp,resolvePick} from './elementPicker';
 
 const whitebox=workshopScope('whitebox'),bubbles=workshopScope('bubbles'),psyche=workshopScope('psyche');
 const at={x:0,y:0};
@@ -109,4 +109,40 @@ it('copies the structure for AI with images, icons and long text folded',()=>{
   const text=pickForAi(resolvePick(bubble,bubbles),bubbles);
   expect(text).toContain('用户气泡：.sully-bubble-user');
   expect(text).toContain('```html');
+});
+it('drops embedded pages and link parameters from the copied structure, and keeps class names whole',()=>{
+  const long='很长的说明'.repeat(20),names='sully-chat-card-content '+'w-full '.repeat(20)+'overflow-hidden';
+  document.body.innerHTML='<div class="'+names+'" title="'+long+'"><iframe srcdoc="'+'正文'.repeat(15000)+'"></iframe>'
+    +'<a href="https://example.com/a?token=SECRET1#SECRET2">链接</a><img src="https://example.com/b.png?sig=SECRET3" alt="'+long+'">'
+    +'<i style="color:red;background:url(\'https://example.com/c.png?key=SECRET4\')"></i><b class="sully-chat-card-footer">末尾</b></div>';
+  const html=compactElementHtml(document.body.firstElementChild!);
+  expect(html).not.toMatch(/srcdoc|正文|SECRET|\?/);
+  expect(html).not.toContain(long);
+  expect(html).toContain('href="https://example.com/a"');
+  expect(html).toContain('src="https://example.com/b.png"');
+  expect(html).toContain('color:red');
+  expect(html).toContain(names);
+  expect(html).toContain('sully-chat-card-footer');
+  expect(html).not.toContain('其余结构已省略');
+});
+it('lists every registered name whose element lets taps through',()=>{
+  // 新增一个不接收点按的登记元素而不放行，用户怎么点都选不到它
+  const files=import.meta.glob('../components/**/*.tsx',{query:'?raw',import:'default',eager:true}) as Record<string,string>;
+  const found=new Set<string>();
+  for(const source of Object.values(files))for(const [text] of source.matchAll(/className=(?:"[^"]*"|\{`[^`]*`\})/g))
+    if(/\bpointer-events-none\b/.test(text))for(const [name] of text.matchAll(/(?:sully|tc-chat|qixi-chat)-[\w-]+/g))if(describeChatClass(name))found.add(name);
+  found.delete('sully-chat-timestamp');// 与 sully-chat-avatar-timestamp 在同一个元素上，已放行
+  expect([...found].sort()).toEqual([...TAP_THROUGH_NAMES].sort());
+});
+it('offers what a decoration covers when the same place is tapped again',()=>{
+  document.body.innerHTML='<div class="sully-chat-message-user"><div class="sully-chat-avatar-wrap"><img class="sully-chat-message-avatar-img"><img class="sully-chat-avatar-frame"></div></div>';
+  const [image,frame]=document.querySelectorAll('img'),wrap=image.parentElement!;
+  (document as any).elementsFromPoint=()=>[frame,image,wrap,document.body];
+  try{
+    expect(pickUnder(frame,{x:1,y:1})).toBe(image);
+    expect(pickUnder(image,{x:1,y:1})).toBeNull();
+    const result=resolvePick(frame,workshopScope('whitebox'),{x:1,y:1});
+    expect(result.className).toBe('sully-chat-avatar-frame');
+    expect(result.notices.join()).toContain('再次点按可选择下方的');
+  }finally{delete (document as any).elementsFromPoint;}
 });

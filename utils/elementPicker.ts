@@ -33,7 +33,7 @@ const CARD_KIND_LABELS:Record<string,string>={score_card:'成绩与纪念',call_
 const PET_CARD_LABELS=new Map([['pet_sticker_pack','桌宠表情'],['pet_postcard','桌宠旅行'],['pet_view_card','桌宠观察']]);
 export function describeCardKind(kind:string,variant=''):string|undefined{
   const name=(kind==='score_card'&&(CHAT_PREVIEW_SCENES.find(scene=>scene.id!=='all'&&variant&&scene.messages.some(message=>message.metadata?.scoreCard?.type===variant))?.label||PET_CARD_LABELS.get(variant)))
-    ||CARD_KIND_LABELS[kind]||CHAT_PREVIEW_SCENES.find(scene=>scene.id===kind)?.label.split(' · ')[0];
+    ||(Object.prototype.hasOwnProperty.call(CARD_KIND_LABELS,kind)?CARD_KIND_LABELS[kind]:undefined)||CHAT_PREVIEW_SCENES.find(scene=>scene.id===kind)?.label.split(' · ')[0];
   return name&&(name.endsWith('卡片')?name:`${name}卡片`);
 }
 
@@ -49,10 +49,11 @@ const CHAT_NAMES:PickNameSource={
       const kind=card?.getAttribute('data-card-kind')||'',variant=card?.getAttribute('data-card-variant')||'';
       const kindLabel=describeCardKind(kind);
       if(card&&kindLabel){
+        const only=(where:string)=>`仅${/^\w/.test(where)?' ':''}${where}`;
         const add=(attributes:string,where:string)=>candidates.push(card===element
-          ?{selector:`.${name}${attributes}`,label:`仅${where}`}
+          ?{selector:`.${name}${attributes}`,label:only(where)}
           // 不写死 .sully-chat-card：契约票根和通话回忆卡的外层没有这个类名
-          :{selector:`.sully-chat-root ${attributes} .${name}`,label:`仅${where}的${label.replace(/^卡片/,'')}`});
+          :{selector:`.sully-chat-root ${attributes} .${name}`,label:`${only(where)}的${label.replace(/^卡片/,'')}`});
         add(`[data-card-kind="${kind}"]`,kindLabel);
         const variantLabel=kind==='score_card'&&/^[\w-]+$/.test(variant)?describeCardKind(kind,variant):undefined;
         if(variantLabel&&variantLabel!==kindLabel)add(`[data-card-kind="${kind}"][data-card-variant="${variant}"]`,variantLabel);
@@ -97,6 +98,22 @@ function rectHas(element:Element,{x,y}:{x:number;y:number}){
   return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;
 }
 
+/**
+ * 登记过、但平时让点按穿过去的元素（贴在别的元素上面的装饰和时间）。选择状态下放行，否则怎么点都选不到。
+ * 给这类元素登记新名字时一起加进来；有测试按源码核对。
+ */
+export const TAP_THROUGH_NAMES=['sully-chat-avatar-frame','sully-chat-timestamp-slot','sully-chat-avatar-timestamp','sully-emoji-thumb','sully-chat-card-badge'];
+/** 放行之后，被它们盖住的元素（头像框下面的头像图片）反而点不到了，由此取得。 */
+export function pickUnder(tapped:Element,{x,y}:{x:number;y:number}):Element|null{
+  if(!TAP_THROUGH_NAMES.some(name=>tapped.classList.contains(name)))return null;
+  const parent=pickUp(tapped);
+  for(const node of (tapped.getRootNode() as Partial<Document>).elementsFromPoint?.(x,y)??[]){
+    const named=nearestNamed(node);
+    if(named&&!named.contains(tapped)&&pickUp(named)===parent)return named;
+  }
+  return null;
+}
+
 /** tapped 是点到的元素（或上下层切换后的元素）；point 只在点按时传，用来认出点在内嵌网页上。 */
 export function resolvePick(tapped:Element,scope:PickScope,point?:{x:number;y:number}):PickResult{
   const notices:string[]=[];
@@ -107,7 +124,10 @@ export function resolvePick(tapped:Element,scope:PickScope,point?:{x:number;y:nu
   const found=element&&nameOf(element);
   if(!element||!found)return {element:null,className:'',title:'',candidates:[],notices:[...notices,'此处暂无可用于美化的名称']};
   const {name,label,source}=found;
-  if(element!==tapped)notices.push(`此元素没有独立名称，已选中所在的「${label}」`);
+  const under=point&&pickUnder(tapped,point),underName=under&&nameOf(under);
+  if(underName)notices.push(`再次点按可选择下方的「${underName.label}」`);
+  // 点在按钮的图标上时，选中按钮就是用户要的，不用提示
+  if(element!==tapped&&!tapped.closest('svg'))notices.push(`此元素没有独立名称，已选中所在的「${label}」`);
   const {candidates:narrow,suffix}=source.narrow(element,name,label);
   const candidates=[{selector:`.${name}`,label:narrow.length?`所有${label}`:label},...narrow].filter(item=>scope.test(item.selector)).slice(0,3);
   if(!candidates.length)notices.push(`此元素不在${scope.name}样式的可用范围内`);
@@ -118,11 +138,18 @@ export function resolvePick(tapped:Element,scope:PickScope,point?:{x:number;y:nu
 }
 
 const MAX_HTML=20000,MAX_TEXT=40;
-/** 给 AI 看的结构：保留标签、类名和内联样式，折叠图片数据、图标路径和长文字。 */
+const stripUrl=(url:string)=>/^(?:data|blobref):/i.test(url)?url:url.replace(/[?#].*$/s,'');
+/** 给 AI 看的结构：保留标签、类名和内联样式，折叠图片数据、图标路径、内嵌网页和长文字，链接只留地址本身（参数里可能有令牌）。 */
 export function compactElementHtml(element:Element):string{
   const copy=element.cloneNode(true) as Element;
   copy.querySelectorAll('style,script').forEach(node=>node.remove());
   copy.querySelectorAll('svg').forEach(node=>node.replaceChildren());
+  for(const node of [copy,...copy.querySelectorAll('*')])for(const {name,value} of [...node.attributes]){
+    if(name==='srcdoc')node.removeAttribute(name);
+    else if(/^(?:href|src|srcset|poster|action|data|xlink:href)$/.test(name))node.setAttribute(name,name==='srcset'?'…':stripUrl(value));
+    else if(name==='style')node.setAttribute(name,value.replace(/url\((["']?)(.*?)\1\)/gi,(_,quote,url)=>`url(${quote}${stripUrl(url)}${quote})`));
+    else if(name!=='class'&&value.length>MAX_TEXT)node.setAttribute(name,`${value.slice(0,MAX_TEXT)}…`);
+  }
   const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
   while(walker.nextNode()){
     const text=walker.currentNode.nodeValue||'';

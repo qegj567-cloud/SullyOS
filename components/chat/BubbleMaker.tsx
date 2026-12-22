@@ -686,7 +686,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         setPendingDiscardAction(() => action);
     };
 
-    const startPick = useElementPick({
+    const pickElement = useElementPick({
         editor: 'bubbles', field: 'bubble-css', value: editingTheme.customCss || '', textarea: cssTextareaRef,
         onChange: css => updateTheme(prev => ({ ...prev, customCss: css })),
         expand: inserted => setCssExpandState({ open: true, focusSearch: false, afterPick: inserted }),
@@ -1554,10 +1554,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <div className="flex items-center justify-between gap-2 -mb-3">
                                 <span className="text-[11px] font-bold text-slate-500">气泡 CSS 代码</span>
                                 <div className="flex items-center gap-1.5">
-                                    {startPick && <button
+                                    {pickElement && <button
                                         type="button"
-                                        onClick={() => startPick(false)}
-                                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                        disabled={pickElement.loading}
+                                        onClick={() => pickElement.start(false)}
+                                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
                                     >
                                         <CursorClick size={14} aria-hidden="true" />
                                         <span>选择元素</span>
@@ -1608,7 +1609,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
                                 initialSelection={cssExpandState.afterPick ? 'last-rule' : cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
-                                onPickElement={startPick && (() => startPick(true))}
+                                pickElement={pickElement}
                                 validationErrors={cssValidation.isValid ? undefined : [cssErrorSummary, ...cssErrors]}
                             />
 

@@ -79,11 +79,25 @@ it('preselects the narrowest candidate',async()=>{
   await render(whitebox());await start();
   await press(picker(),'选择');await tap(document.querySelector('#song')!);
   const choices=[...picker().querySelectorAll('.choices button')];
-  expect(choices.map(item=>item.getAttribute('aria-checked'))).toEqual(['false','true']);
+  expect(choices.map(item=>item.getAttribute('aria-checked'))).toEqual(['true','false']);
   await press(picker(),'使用');
   expect(area('追加 CSS').value).toBe('.sully-chat-root [data-card-kind="music_card"] .sully-chat-card-title {\n  \n}');
   expect(vi.mocked(trackEvent).mock.calls.map(([name])=>name)).toEqual(['开始选择美化元素','使用所选美化元素']);
 });
+it('puts the caret inside the new block even when a frame fires before the text updates',async()=>{
+  vi.stubGlobal('requestAnimationFrame',(run:FrameRequestCallback)=>{if(!overlay())run(0);return 0;});
+  await render(whitebox());
+  await type(area('白框 CSS'),'.a{color:red}');
+  await act(async()=>document.querySelector<HTMLButtonElement>('.css-code-pick-btn')!.click());
+  await vi.waitFor(()=>expect(overlay()?.shadowRoot?.textContent).toContain('浏览'));
+  await press(picker(),'选择');
+  await tap(document.querySelector('#name')!);
+  await press(picker(),'使用');
+  const target=area('白框 CSS');
+  expect(document.activeElement).toBe(target);
+  expect(target.value.slice(target.selectionStart)).toBe('\n}');
+});
+
 it('back clears the selection first, then cancels without touching the draft',async()=>{
   await render(whitebox());
   await type(area('白框 CSS'),'.a{}');
@@ -94,17 +108,66 @@ it('back clears the selection first, then cancels without touching the draft',as
   expect(picker().textContent).not.toContain('顶栏名字');
   await act(async()=>{handleLocalBack();});await settle();
   expect(overlay()).toBeNull();
-  expect(vi.mocked(trackEvent).mock.calls).toEqual([['开始选择美化元素',{编辑器:'白框'}],['取消选择美化元素',{编辑器:'白框'}]]);
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([['开始选择美化元素',{编辑器:'白框'}],['取消选择美化元素',{编辑器:'白框',遇到无名称元素:'否'}]]);
   expect(area('白框 CSS').value).toBe('.a{}');
 });
-it('still restores the draft when the user reopened the editor while picking',async()=>{
+it('ends the pick and restores the draft once when the user reopens the editor by hand',async()=>{
   await render(whitebox());
   await type(area('白框 CSS'),'.draft{}');
   await start();
-  await act(async()=>document.querySelector<HTMLElement>('#reopen')!.click());
-  expect(area('白框 CSS').value).toBe('');
-  await press(picker(),'取消');
+  await act(async()=>document.querySelector<HTMLElement>('#reopen')!.click());await settle();
+  expect(overlay()).toBeNull();
   expect(area('白框 CSS').value).toBe('.draft{}');
+  expect(vi.mocked(trackEvent).mock.calls.map(([name])=>name)).toEqual(['开始选择美化元素','取消选择美化元素']);
+  // 之后的修改不会再被出发时的草稿盖掉
+  await type(area('白框 CSS'),'.draft{color:red}');await settle();
+  expect(area('白框 CSS').value).toBe('.draft{color:red}');
+});
+it('does not start when the editor was closed while the picker was loading',async()=>{
+  await render(whitebox());
+  await act(async()=>{document.querySelector<HTMLButtonElement>('.css-code-pick-btn')!.click();root.render(React.createElement('div'));});
+  await settle();
+  expect(overlay()).toBeNull();
+  expect(trackEvent).not.toHaveBeenCalled();
+  // 之后再打开同类作品，不会被塞进规则或别人的草稿
+  await render(whitebox());
+  expect(area('白框 CSS').value).toBe('');
+});
+it('falls back to cancelling when the picker itself throws, and keeps the reason',async()=>{
+  const error=vi.spyOn(console,'error').mockImplementation(()=>{});
+  await render(whitebox());
+  await type(area('白框 CSS'),'.draft{}');
+  (HTMLElement.prototype as any).showPopover=()=>{throw new Error('popover broken');};
+  try{await act(async()=>document.querySelector<HTMLButtonElement>('.css-code-pick-btn')!.click());await settle();await settle();}
+  finally{delete (HTMLElement.prototype as any).showPopover;}
+  expect(error.mock.calls.some(([text,reason])=>text==='[ElementPick] 拾取器出错，已回到编辑器'&&reason?.message==='popover broken')).toBe(true);
+  expect(overlay()).toBeNull();
+  expect(area('白框 CSS').value).toBe('.draft{}');
+  expect(document.querySelector('.css-code-pick-btn')).not.toBeNull();
+  expect(vi.mocked(trackEvent).mock.calls.map(([name])=>name)).toEqual(['开始选择美化元素','取消选择美化元素']);
+  error.mockRestore();
+});
+it('closes modal dialogs through their own handler before going back to the editor',async()=>{
+  const matches=vi.spyOn(HTMLDialogElement.prototype,'matches').mockImplementation(function(this:HTMLDialogElement,selector){return selector===':modal'&&this.open;});
+  await render(whitebox());await start();
+  const own=document.body.appendChild(document.createElement('dialog')),plain=document.body.appendChild(document.createElement('dialog'));
+  const onCancel=vi.fn((event:Event)=>{event.preventDefault();own.removeAttribute('open');});own.addEventListener('cancel',onCancel);
+  plain.close=vi.fn(()=>plain.removeAttribute('open'));
+  await act(async()=>{own.setAttribute('open','');plain.setAttribute('open','');});
+  await press(picker(),'取消');
+  expect(onCancel).toHaveBeenCalledTimes(1);expect(plain.close).toHaveBeenCalledTimes(1);
+  expect([own.open,plain.open]).toEqual([false,false]);
+  matches.mockRestore();
+});
+it('drops the focus and lets covered decorations take taps only while selecting',async()=>{
+  await render(whitebox());await start();
+  const input=document.body.appendChild(document.createElement('input'));input.focus();
+  await press(picker(),'选择');
+  expect(document.activeElement).not.toBe(input);
+  const rules=()=>[...document.head.querySelectorAll('style')].map(style=>style.textContent).join();
+  expect(rules()).toContain(':root .sully-chat-avatar-frame');
+  await press(picker(),'浏览');
+  expect(rules()).not.toContain('sully-chat-avatar-frame');
 });
 it('restores the bubble maker with its tab, dirty state and undo history',async()=>{
   await render(React.createElement(BubbleMaker,{embedded:true,initialTheme:makeWorkshopPreset('bubbles').parts.bubbles,onClose:()=>{},onSaveTheme:async()=>{}}));
@@ -119,6 +182,24 @@ it('restores the bubble maker with its tab, dirty state and undo history',async(
   await tap(document.querySelector('#bubble')!);
   await press(picker(),'使用');
   expect(css().value).toBe('.sully-bubble-ai{color:red}\n\n.sully-bubble-user {\n  \n}');
+  expect(css().selectionStart).toBe(css().value.length-2);
+  await press(document,'撤销');
+  expect(css().value).toBe('.sully-bubble-ai{color:red}');
+  // 出发前的历史也在：一直撤销能回到最初的空白（严格模式会把同一步记两次，所以不数次数）
+  const undo=()=>[...document.querySelectorAll('button')].find(item=>item.textContent==='撤销')!;
+  while(!undo().disabled)await press(document,'撤销');
+  expect(css().value).toBe('');
+});
+it('reopens the psyche maker above the outfit page it was opened from',async()=>{
+  await render(React.createElement(DecorationDraftEditor,{preset:{...makeWorkshopPreset('whitebox'),parts:{}},origin:{kind:'self'},theme:{} as any,sources:[],onOpenWorkshop:()=>{},onClose:()=>{},onSaved:()=>{}}));
+  await act(async()=>document.querySelector<HTMLElement>('.decoration-side-toggle')!.click());
+  await act(async()=>[...document.querySelectorAll<HTMLElement>('.decoration-draft button')].find(item=>item.textContent?.endsWith('心象'))!.click());
+  await press(document,'编辑并另存当前心象');
+  await type(area('心象 CSS'),'.p{}');
+  await start();await press(picker(),'取消');
+  expect(area('心象 CSS').value).toBe('.p{}');
+  // 都挂在 body 下，后面的盖住前面的
+  expect([...document.querySelectorAll('.decoration-draft')].map(item=>item.getAttribute('aria-label'))).toEqual(['我的搭配','心象制作器']);
 });
 it('works from the group whitebox editor and reopens the enlarged window it started from',async()=>{
   const Group=()=>{const [css,setCss]=React.useState('.g{}');return React.createElement(ChromeCssEditor,{value:css,onChange:setCss});};
@@ -150,6 +231,7 @@ it('says so when the starting chat was deleted instead of silently dropping the 
   await press(picker(),'取消');
   expect(os.addToast).toHaveBeenCalledWith('原聊天已删除，无法返回编辑器','error');
   expect(warn).toHaveBeenCalled();warn.mockRestore();
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([['开始选择美化元素',{编辑器:'白框'}],['美化元素选择失败',{原因:'原聊天已删除'}]]);
 });
 it('hides the button where no host can bring the editor back',async()=>{
   await act(async()=>root.render(React.createElement(CssCodeEditor,{value:'',onChange:()=>{},pick:{editor:'whitebox',field:'x'}})));

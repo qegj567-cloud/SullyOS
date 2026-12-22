@@ -23,9 +23,14 @@ export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
   if (stage === 'write') trackEvent('白框预设保存失败', {阶段: '写入收藏'});
 }
 const pickActions = {start: '开始选择美化元素', use: '使用所选美化元素', copy: '复制美化元素给 AI', cancel: '取消选择美化元素'} as const;
-export function trackElementPick(action: keyof typeof pickActions, editor: string) {
+/** unnamed 只随使用和取消上报：这一次有没有点到过没有可用名称的元素，用来看名单还缺多少。 */
+export function trackElementPick(action: keyof typeof pickActions, editor: string, unnamed = false) {
   const label = editor === 'whitebox' ? '白框' : editor === 'bubbles' ? '气泡' : editor === 'psyche' ? '心象' : null;
-  if (label && Object.prototype.hasOwnProperty.call(pickActions, action)) trackEvent(pickActions[action], {编辑器: label});
+  if (!label || !Object.prototype.hasOwnProperty.call(pickActions, action)) return;
+  trackEvent(pickActions[action], action === 'use' || action === 'cancel' ? {编辑器: label, 遇到无名称元素: unnamed === true ? '是' : '否'} : {编辑器: label});
+}
+export function trackElementPickFailure(reason: 'load' | 'deleted') {
+  if (reason === 'load' || reason === 'deleted') trackEvent('美化元素选择失败', {原因: reason === 'load' ? '加载失败' : '原聊天已删除'});
 }
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');

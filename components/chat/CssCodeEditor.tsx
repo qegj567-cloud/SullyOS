@@ -32,7 +32,7 @@ export interface CssCodeExpandModalProps {
     /** 'last-rule'：放进末尾刚插好的规则块里（从「选择元素」回来时用）。 */
     initialSelection?: [number, number] | 'last-rule' | null;
     validationErrors?: string[];
-    onPickElement?: () => void;
+    pickElement?: { start: (expanded: boolean) => void; loading: boolean };
 }
 
 function measureTextareaOffsetTop(textarea: HTMLTextAreaElement, text: string, start: number, end: number): number | null {
@@ -120,7 +120,7 @@ export function CssCodeExpandModal({
     focusSearchOnOpen = false,
     initialSelection = null,
     validationErrors,
-    onPickElement,
+    pickElement,
 }: CssCodeExpandModalProps) {
     const compact = useMemo(() => compactCssImages(value), [value]);
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -321,7 +321,7 @@ export function CssCodeExpandModal({
                         <h2>{title}</h2>
                         <small>{lineCount > 0 ? `共 ${lineCount} 行 · ${compact.text.length} 字` : '暂无代码'}</small>
                     </div>
-                    {onPickElement && <button type="button" className="css-code-dialog-close css-code-pick-btn" disabled={disabled} onClick={onPickElement}>
+                    {pickElement && <button type="button" className="css-code-dialog-close css-code-pick-btn" disabled={disabled || pickElement.loading} onClick={() => pickElement.start(true)}>
                         <CursorClick size={16} aria-hidden="true" />
                         <span>选择元素</span>
                     </button>}
@@ -493,7 +493,7 @@ export default function CssCodeEditor({
 
     const modalTitle = title || (typeof props['aria-label'] === 'string' && props['aria-label']) || 'CSS 代码';
 
-    const startPick = useElementPick({
+    const pickElement = useElementPick({
         editor: pick?.editor, field: pick?.field ?? '', value, onChange, textarea: inlineRef,
         expand: inserted => setExpandState({ open: true, focusSearch: false, afterPick: inserted }),
     });
@@ -516,7 +516,7 @@ export default function CssCodeEditor({
             <div className="css-code-toolbar">
                 {lineCount > 0 && <span className="css-code-meta">共 {lineCount} 行</span>}
                 <div className="css-code-toolbar-actions">
-                    {startPick && <button type="button" className="css-code-toolbar-btn css-code-pick-btn" disabled={props.disabled} onClick={() => startPick(false)}>
+                    {pickElement && <button type="button" className="css-code-toolbar-btn css-code-pick-btn" disabled={props.disabled || pickElement.loading} onClick={() => pickElement.start(false)}>
                         <CursorClick size={14} aria-hidden="true" />
                         <span>选择元素</span>
                     </button>}
@@ -590,7 +590,7 @@ export default function CssCodeEditor({
                 focusSearchOnOpen={expandState.focusSearch}
                 initialSelection={expandState.afterPick ? 'last-rule' : selectionRef.current}
                 validationErrors={validationErrors}
-                onPickElement={startPick && (() => startPick(true))}
+                pickElement={pickElement}
             />
         </div>
     );

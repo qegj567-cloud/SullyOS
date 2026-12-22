@@ -241,7 +241,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const [previewOpen,setPreviewOpen]=useState(false);
     const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean; afterPick?: boolean }>({ open: false, focusSearch: false });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
-    const startPick = useElementPick({
+    const pickElement = useElementPick({
         editor: 'whitebox', field: 'chrome-css', value, onChange, textarea: textareaRef,
         expand: inserted => setExpandState({ open: true, focusSearch: false, afterPick: inserted }),
     });
@@ -479,10 +479,11 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手动修改 / 粘贴</span></span>
                     <div className="flex flex-wrap items-center gap-1">
-                        {startPick && <button
+                        {pickElement && <button
                             type="button"
-                            onClick={() => startPick(false)}
-                            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                            disabled={pickElement.loading}
+                            onClick={() => pickElement.start(false)}
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
                         >
                             <CursorClick size={14} aria-hidden="true" />
                             <span>选择元素</span>
@@ -541,7 +542,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     tone="dark"
                     focusSearchOnOpen={expandState.focusSearch}
                     initialSelection={expandState.afterPick ? 'last-rule' : hasEmbeddedImages ? null : expandSelectionRef.current}
-                    onPickElement={startPick && (() => startPick(true))}
+                    pickElement={pickElement}
                 />
             </div>
         </div>

@@ -16,7 +16,7 @@ import {SCHEDULE_CARD_PRESETS} from '../../utils/scheduleAppearance';
 import {embeddedWhiteboxParts,mergeWhiteboxSelection,withdrawWhiteboxParts,type WhiteboxPart} from '../../utils/whiteboxParts';
 import {keepBubbleFrames} from '../../utils/bubbleAvatarFrames';
 import {parseWhiteboxSound,stripWhiteboxSoundDirective} from '../../utils/whiteboxSound';
-import React,{useMemo,useState} from 'react';
+import React,{useLayoutEffect,useMemo,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {type DecorationPreset,LAYOUT_DEFAULTS,validateDecoration} from '../../utils/chatDecoration';
 import {canEditDecoration,canUpdateDecorationOriginal,remixOrigin,readDecorationOrigin,saveLibraryDecoration,saveLibraryDecorationWithList,type LibraryDecoration,deleteLibraryDecoration,combineDecorationOrigins,type DecorationOrigin} from '../../utils/decorationLibrary';
@@ -53,7 +53,9 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
  const [sideOpen,setSideOpen]=useState(false);const [saveOpen,setSaveOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false);
  const [personalAvatar,setPersonalAvatar]=useState<ChatAvatarChoice|undefined>(picked?.personalAvatar);
- const [editCurrentPsyche,setEditCurrentPsyche]=useState(picked?.editCurrentPsyche??false);
+ const [editCurrentPsyche,setEditCurrentPsyche]=useState(false);
+ // 两层都挂在 body 下、按先后叠放。同一次渲染里恢复的话内层先进 DOM，会被这一层盖住，所以等这一层挂好再打开
+ useLayoutEffect(()=>{if(picked?.editCurrentPsyche)setEditCurrentPsyche(true);},[]);
  const [category,setCategory]=useState<Shelf>(maker||'whitebox');
  const [shelf,setShelf]=useState<Shelf|null>(picked?.shelf??null);
  const [query,setQuery]=useState('');const [page,setPage]=useState(0);
