@@ -33,6 +33,8 @@ export const LOCAL_SECRET_KEYS: Readonly<Record<string, SecretRule>> = {
     os_remote_vector_config: /^supabaseAnonKey$/,
     os_cloud_backup_config: /^(?:password|githubToken)$/,
     push_vapid_v1: /^vapidPrivateKey$/,
+    // 自定义 App 的联网代理：{ url, key }
+    sullyos_custom_app_proxy_v1: /^key$/,
     'aetheros.mcp.servers': /^(?:token|proxyKey|customHeaders\.value)$/,
     sully_music_cfg_v1: /^cookie$/,
     [USER_LOCATION_STORAGE_KEY]: /^(?:amapKey|geoapifyKey)$/,
@@ -75,6 +77,8 @@ export const STORE_SECRETS: Readonly<Record<string, { rows?: readonly string[]; 
     vr_settings: { rows: ['api'], fields: API_KEY },
     assets: { rows: ['friend_feed_api', 'desktop_pet_api'], fields: API_KEY },
     collab_settings: { fields: API_KEY },
+    // 用户给自定义 App 填的密钥，键是「密钥 id|主机」
+    custom_apps: { fields: /^secretValues\./ },
 };
 
 const LS_MIRROR_ID = 'ls_mirror_v1';

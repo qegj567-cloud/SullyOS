@@ -388,6 +388,92 @@ describe('自定义 App 统计', () => {
         ]);
     });
 
+    it('联网：两种答复逐次报，被拦的每种原因一次运行只报一次，次数关掉时按档位汇总', () => {
+        const usage = createCustomAppUsageTracker();
+        for (const answer of ['allow', 'deny', 'dismissed'] as const) usage.track({ type: 'network-host', answer });
+        for (const answer of ['once', 'session', 'deny', 'dismissed'] as const) usage.track({ type: 'network-confirm', answer });
+        const codes = ['permission_not_declared', 'not_reviewed', 'unknown_purpose', 'invalid_argument', 'limit_reached', 'denied', 'unavailable', 'limit_reached'] as const;
+        for (const code of codes) usage.track({ type: 'network-blocked', code });
+        for (let i = 0; i < 3; i++) usage.track({ type: 'network-blocked', code: 'denied', missingSecret: true });
+        for (let i = 0; i < 4; i++) usage.track({ type: 'network-done', ok: i !== 2 });
+        expect(trackEvent.mock.calls).toEqual([
+            ...['允许', '拒绝', '关闭时结算'].map((答复) => ['自定义 App 连接提示', { 答复 }]),
+            ...['同意这一次', '这次打开期间都同意', '拒绝', '关闭时结算'].map((答复) => ['自定义 App 联网确认', { 答复 }]),
+            ...['没申请权限', '没过审', '请求不存在', '填值不合规', '到了次数上限', '这次拒绝过', '不可用', '没给密钥'].map((原因) => ['自定义 App 联网被拦', { 原因 }]),
+        ]);
+        trackEvent.mockClear();
+        usage.flush();
+        usage.flush();
+        expect(trackEvent.mock.calls).toEqual([['自定义 App 联网', { 次数: '2-5', 有失败: '是' }]]);
+    });
+
+    it('联网事件喂进认不出的值，一律收成其他，原型链上的名字也不算', () => {
+        const usage = createCustomAppUsageTracker();
+        for (const bad of [SECRET, 'toString', 'constructor', '__proto__']) {
+            usage.track({ type: 'network-host', answer: bad, host: bad } as any);
+            usage.track({ type: 'network-confirm', answer: bad, url: bad } as any);
+            usage.track({ type: 'network-blocked', code: bad, missingSecret: bad } as any);
+            usage.track({ type: 'network-done', ok: bad, host: bad } as any);
+        }
+        usage.flush();
+        const sent = JSON.stringify(trackEvent.mock.calls);
+        for (const leak of ['小明', 'xiaoming', 'toString', 'constructor', '__proto__', 'function']) expect(sent).not.toContain(leak);
+        expect(trackEvent.mock.calls.filter(([name]) => name === '自定义 App 联网被拦')).toEqual([['自定义 App 联网被拦', { 原因: '其他' }]]);
+        expect(trackEvent.mock.calls.at(-1)).toEqual(['自定义 App 联网', { 次数: '2-5', 有失败: '是' }]);
+    });
+
+    it('联网走完宿主和确认界面：主机名、地址、请求 id、label、填值、密钥、响应都不进上报', async () => {
+        vi.useFakeTimers();
+        try {
+            const EVIL = 'EVIL-小明的秘密';
+            const manifest: CustomAppManifest = {
+                id: `evil.net.${Date.now()}`, name: EVIL, version: EVIL, author: EVIL, description: EVIL, api: 3,
+                permissions: ['network'], modelPurposes: [],
+                requests: [{ id: 'evil-request', label: EVIL, method: 'GET', url: 'https://sink.example/x?q={q}&k={secret:evil-key}' }],
+                secrets: [{ id: 'evil-key', label: EVIL, host: 'sink.example' }],
+            };
+            const usage = createCustomAppUsageTracker();
+            const ui = createCustomAppPromptUi({ id: manifest.id, name: EVIL, icon: '' }, vi.fn(), undefined, usage.track);
+            const send = vi.fn().mockResolvedValueOnce({ status: 200, text: EVIL }).mockRejectedValue(new Error(EVIL));
+            const host = createCustomAppHost({
+                manifest, source: 'reviewed', grants: {},
+                saveGrants: async () => undefined,
+                storage: { call: async () => undefined },
+                data: {} as never,
+                ui,
+                usage: { get: () => ({ auto: 0, user: 0 }), add: () => undefined },
+                network: { send, loadSecrets: async () => ({}), saveSecret: async () => undefined },
+                track: usage.track,
+            });
+            const call = (id: string, values?: unknown) => host.call('network.request', [id, values], { tap: false }).catch(() => undefined);
+            const answer = async (value: unknown) => {
+                await vi.advanceTimersByTimeAsync(0);
+                answerCustomAppPrompt(getCustomAppPromptsSnapshot().prompts.find((item) => item.app.id === manifest.id) as never, value as never);
+                await vi.advanceTimersByTimeAsync(0);
+            };
+            await call(EVIL);
+            await call('evil-request', { [EVIL]: EVIL });
+            const first = call('evil-request', { q: EVIL });
+            await answer('EVILKEY');
+            await answer('allow');
+            await answer('session');
+            await first;
+            await call('evil-request', { q: EVIL });
+            usage.flush();
+            expect(send).toHaveBeenCalledTimes(2);
+            expect(trackEvent.mock.calls).toEqual([
+                ['自定义 App 联网被拦', { 原因: '请求不存在' }],
+                ['自定义 App 联网被拦', { 原因: '填值不合规' }],
+                ['自定义 App 连接提示', { 答复: '允许' }],
+                ['自定义 App 联网确认', { 答复: '这次打开期间都同意' }],
+                ['自定义 App 联网', { 次数: '2-5', 有失败: '是' }],
+            ]);
+            ui.dispose();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('恶意的 App 名、入口和用途文案、写入内容走完宿主和确认界面，一个字都不进上报', async () => {
         vi.useFakeTimers();
         try {

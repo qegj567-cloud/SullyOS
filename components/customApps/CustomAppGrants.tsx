@@ -1,11 +1,13 @@
-// 应用管理详情页里的几块：已经给出的授权（逐项收回）、调模型的询问方式和次数上限、识图和语音合成的次数上限、召回记忆和自动写入的每日上限。
+// 应用管理详情页里的几块：已经给出的授权（逐项收回）、调模型的询问方式和次数上限、识图和语音合成的次数上限、召回记忆和自动写入的每日上限、联网用的密钥。
 // 设计见 docs/custom-apps.md「应用管理」「调模型」「识图与语音合成」「写入」。
-// 收回是可逆的，不弹确认；关掉「每次都先问我」是长期授权、会花钱，要先确认。
-import React from 'react';
+// 收回是可逆的，不弹确认；关掉「每次都先问我」是长期授权、会花钱，要先确认；删掉的密钥找不回来，也先确认。
+// 密钥的值不回显，这里只知道填没填。
+import React, { useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
-import { setCustomAppGrants, setCustomAppModelLimits, type CustomAppSummary } from '../../utils/customApps/installed';
-import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppWriteNoAsk, stepsWithCurrent } from '../../utils/customApps/grantEdits';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { setCustomAppGrants, setCustomAppModelLimits, setCustomAppSecret, type CustomAppSummary } from '../../utils/customApps/installed';
+import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppNetworkHost, revokeCustomAppWriteNoAsk, stepsWithCurrent } from '../../utils/customApps/grantEdits';
 import { getCustomAppModelUsage } from '../../utils/customApps/modelUsage';
 import {
   MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS, MODEL_KIND_LIMITS,
@@ -13,7 +15,10 @@ import {
 } from '../../utils/customApps/limits';
 import { CUSTOM_APP_MODEL_KINDS, modelPurposeKind, type CustomAppGrants as Grants, type CustomAppModelKind, type CustomAppModelLimits } from '../../utils/customApps/types';
 import { MODEL_KIND_TEXT } from './CustomAppModelPill';
+import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
+import { FIELD_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
+import { ApiInput } from '../settings/ApiInput';
 import SettingsSelect from '../settings/SettingsSelect';
 import { trackCustomAppAutoWriteLimit, trackCustomAppWriteNoAskRevoked } from '../../utils/customAppAnalytics';
 import { CharacterAvatar } from './CustomAppPromptLayer';
@@ -40,12 +45,13 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
   const characterIds = grantedCharacterIds(grants);
   const writeNoAsk = grants.writeNoAsk ?? [];
   const mediaNoAsk = grants.mediaNoAsk ?? [];
+  const networkHosts = grants.networkHosts ?? [];
   const characterName = (id: string | undefined) => (id === undefined ? '' : characters.find((item) => item.id === id)?.name ?? '已删除的角色');
 
   return (
     <section className={card}>
       <h2 className={sectionTitle}>已给出的授权</h2>
-      {!grants.userProfile && characterIds.length === 0 && writeNoAsk.length === 0 && mediaNoAsk.length === 0 ? (
+      {!grants.userProfile && characterIds.length === 0 && writeNoAsk.length === 0 && mediaNoAsk.length === 0 && networkHosts.length === 0 ? (
         <p className="text-sm text-slate-400">还没有给过任何授权</p>
       ) : (
         <ul className="space-y-3">
@@ -104,6 +110,15 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               </li>
             );
           })}
+          {networkHosts.map((host) => (
+            <li key={`host:${host}`} className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="break-all text-sm text-slate-700">{host}</p>
+                <p className="mt-0.5 text-xs text-slate-400">允许连接</p>
+              </div>
+              <button onClick={() => save(revokeCustomAppNetworkHost(grants, host))} className={revokeButton}>收回</button>
+            </li>
+          ))}
         </ul>
       )}
     </section>
@@ -213,12 +228,71 @@ const WriteCard: React.FC<Props> = ({ app, run }) => (
   </section>
 );
 
+/** 包里登记的每把密钥一行：填、改、删。label 来自包，发往哪里由宿主照登记的主机写。 */
+const SecretsCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
+  const [editing, setEditing] = useState<{ secret: CustomAppSummary['secrets'][number]; value: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const close = () => setEditing(null);
+  useLocalBackHandler(() => { close(); return true; }, 40, !!editing);
+
+  const save = async () => {
+    if (!editing?.value.trim() || saving) return;
+    setSaving(true);
+    if (await run(() => setCustomAppSecret(app.id, editing.secret.id, editing.value), FAILURE)) close();
+    setSaving(false);
+  };
+  const remove = async (secret: CustomAppSummary['secrets'][number]) => {
+    if (!(await requestConfirm({ title: '删除此密钥？', message: `「${secret.label}」删除后无法恢复。`, confirmText: '删除' }))) return;
+    await run(() => setCustomAppSecret(app.id, secret.id, ''), FAILURE);
+  };
+
+  return (
+    <section className={card}>
+      <h2 className={sectionTitle}>密钥</h2>
+      <ul className="space-y-3">
+        {app.secrets.map((secret) => (
+          <li key={secret.id} className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm text-slate-700">{secret.label}</p>
+              <p className="mt-0.5 break-all text-xs text-slate-400">{secret.host} · {secret.filled ? '已填' : '未填'}</p>
+            </div>
+            <button onClick={() => setEditing({ secret, value: '' })} className={revokeButton}>{secret.filled ? '修改' : '填写'}</button>
+            {secret.filled && <button onClick={() => void remove(secret)} className="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 active:scale-95 transition-transform">删除</button>}
+          </li>
+        ))}
+      </ul>
+      <Modal
+        isOpen={!!editing}
+        title={editing?.secret.filled ? '修改密钥' : '填写密钥'}
+        onClose={close}
+        footer={<button onClick={() => void save()} disabled={saving || !editing?.value.trim()} className={MODAL_PRIMARY_BUTTON_CLASS}>保存</button>}
+      >
+        {editing && (
+          <>
+            <p className="mb-2 break-words text-sm text-slate-700">{editing.secret.label}</p>
+            <ApiInput
+              type="password"
+              autoFocus
+              aria-label={editing.secret.label}
+              value={editing.value}
+              onChange={(event) => setEditing({ ...editing, value: event.target.value })}
+              onKeyDown={(event) => { if (event.key === 'Enter') void save(); }}
+              className={FIELD_CLASS}
+            />
+            <p className={`${FIELD_HELP_CLASS} break-all`}>仅发送至 {editing.secret.host}</p>
+          </>
+        )}
+      </Modal>
+    </section>
+  );
+};
+
 /** 申请了对应权限才出现；一块都不用显示时什么都不画。 */
 const CustomAppGrants: React.FC<Props> = (props) => {
-  const { permissions, grants, writePurposes, modelPurposes } = props.app;
-  // 只申请了写入、识图或语音合成的 App 没有读取类授权可列，但过审的可能留下「不再询问」「不再提醒」
+  const { permissions, grants, writePurposes, modelPurposes, secrets } = props.app;
+  // 只申请了写入、识图、语音合成或联网的 App 没有读取类授权可列，但过审的可能留下「不再询问」「不再提醒」和允许连接的主机
   const hasGrants = READ_PERMISSIONS.some((permission) => permissions.includes(permission))
-    || (grants.writeNoAsk?.length ?? 0) > 0 || (grants.mediaNoAsk?.length ?? 0) > 0;
+    || (grants.writeNoAsk?.length ?? 0) > 0 || (grants.mediaNoAsk?.length ?? 0) > 0 || (grants.networkHosts?.length ?? 0) > 0;
   // 登记了哪种类型的用途才画哪一块（manifest 校验保证用途和权限一一对应）
   const kinds = CUSTOM_APP_MODEL_KINDS.filter((kind) => modelPurposes.some((purpose) => modelPurposeKind(purpose) === kind));
   return (
@@ -227,6 +301,7 @@ const CustomAppGrants: React.FC<Props> = (props) => {
       {permissions.includes('memory.recall') && <RecallCard {...props} />}
       {kinds.map((kind) => <ModelCard key={kind} {...props} kind={kind} />)}
       {permissions.includes('write') && writePurposes.some((purpose) => purpose.trigger === 'auto') && <WriteCard {...props} />}
+      {secrets.length > 0 && <SecretsCard {...props} />}
     </>
   );
 };

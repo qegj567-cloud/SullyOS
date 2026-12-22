@@ -1,4 +1,4 @@
-// 自定义 App 等用户答复的确认：挑角色、选图片、授权、调模型（对话、识图、语音合成）、写入、碰到保险上限，以及写入确认上的「让 AI 判断」。
+// 自定义 App 等用户答复的确认：挑角色、选图片、授权、调模型（对话、识图、语音合成）、写入、联网、碰到保险上限，以及写入确认上的「让 AI 判断」。
 // 拒绝一次写入后顶部出一颗「已拒绝 · 举报」的小胶囊，点了打开举报面板（utils/customApps/report.ts）。
 // 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。
 //
@@ -7,9 +7,10 @@
 import { useSyncExternalStore } from 'react';
 import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
+import type { CustomAppNetworkPreview } from './network';
 import { ModelOutputTruncatedError } from './protocol';
 import type { RejectedCustomAppWrite } from './report';
-import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppPickedImage } from './types';
+import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppNetworkSecret, CustomAppPickedImage } from './types';
 
 export type CustomAppPrompt =
   /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。 */
@@ -20,18 +21,27 @@ export type CustomAppPrompt =
   /** sully.images.pick() 的选图弹窗：用户在这里点「选择图片」才拉起系统的文件选择器。 */
   | { kind: 'image' }
   | ({ kind: 'write' } & CustomAppWriteConfirm)
+  /** 联网缺密钥，请用户填。 */
+  | { kind: 'network-secret'; secret: CustomAppNetworkSecret }
+  /** 第一次连这个主机。 */
+  | { kind: 'network-host'; host: string }
+  /** 带填值的联网请求，preview 里的密钥已经盖住。 */
+  | { kind: 'network-request'; label: string; preview: CustomAppNetworkPreview }
   | { kind: 'over-limit'; limit: 'rate' | 'daily'; modelKind: CustomAppModelKind };
 
-/** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入单记一个值，只为统计上和用户拒绝分开。 */
+/** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入和联网单记一个值，只为统计上和用户拒绝分开。 */
 interface PromptAnswers {
   pick: string | null;
   image: CustomAppPickedImage | null;
   grant: boolean;
   model: 'once' | 'session' | 'always' | 'deny' | 'timeout';
   write: 'allow' | 'always' | 'deny' | 'dismissed';
+  'network-secret': string | null;
+  'network-host': 'allow' | 'deny' | 'dismissed';
+  'network-request': 'once' | 'session' | 'deny' | 'dismissed';
   'over-limit': boolean;
 }
-const DISMISSED: PromptAnswers = { pick: null, image: null, grant: false, model: 'deny', write: 'dismissed', 'over-limit': false };
+const DISMISSED: PromptAnswers = { pick: null, image: null, grant: false, model: 'deny', write: 'dismissed', 'network-secret': null, 'network-host': 'dismissed', 'network-request': 'dismissed', 'over-limit': false };
 
 /** 发起确认的 App。名字和图标来自不可信的包，界面上只当文本显示、图标只进 <img src>。 */
 export interface CustomAppPromptOwner {
@@ -225,7 +235,7 @@ export function setCustomAppWriteJudgeExpanded(pending: PendingCustomAppPrompt, 
 }
 
 /** 返回键在盖住 App 的确认框上的答复：取消 / 拒绝。 */
-const BACK_ANSWERS = { pick: null, image: null, grant: false, write: 'deny', 'over-limit': false } as const;
+const BACK_ANSWERS = { pick: null, image: null, grant: false, write: 'deny', 'network-secret': null, 'network-host': 'deny', 'network-request': 'deny', 'over-limit': false } as const;
 
 /** 确认框上按了返回键：判断中（这时确认框是展开着的）是收起、判断照常跑，其余等于取消 / 拒绝。 */
 export function backCustomAppPrompt(pending: PendingCustomAppPrompt): void {
@@ -292,6 +302,9 @@ export function createCustomAppPromptUi(
     confirmGrant: (request, required) => ask({ kind: 'grant', request, required }),
     confirmModel: (request) => ask({ kind: 'model', ...request }),
     confirmWrite: (request) => ask({ kind: 'write', ...request }),
+    askNetworkSecret: (secret) => ask({ kind: 'network-secret', secret }),
+    confirmNetworkHost: (host) => ask({ kind: 'network-host', host }),
+    confirmNetworkRequest: (request) => ask({ kind: 'network-request', ...request }),
     confirmOverLimit: (limit, modelKind) => ask({ kind: 'over-limit', limit, modelKind }),
     notifyAutoLimit: (modelKind) => notify(`「${app.name}」今天${AUTO_LIMIT_TEXT[modelKind]}的次数用完了`),
     setModelBusy: (next) => { if (!disposed) setBusy(next); },

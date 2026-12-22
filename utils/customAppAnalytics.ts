@@ -153,7 +153,24 @@ const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', l
 
 const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
-/** 一次运行里调了几次模型。自动触发默认每天 25 次，所以 25 单独切一档。 */
+// ---- 联网（docs/custom-apps.md「联网」）----
+
+const NETWORK_HOST_ANSWER: Record<string, string> = { allow: '允许', deny: '拒绝', dismissed: '关闭时结算' };
+
+const NETWORK_CONFIRM_ANSWER: Record<string, string> = { once: '同意这一次', session: '这次打开期间都同意', deny: '拒绝', dismissed: '关闭时结算' };
+
+// 请求没发出去的原因，按宿主回给 App 的短码重新取字面量。
+const NETWORK_BLOCKED: Record<string, string> = {
+    permission_not_declared: '没申请权限',
+    not_reviewed: '没过审',
+    unknown_purpose: '请求不存在',
+    invalid_argument: '填值不合规',
+    limit_reached: '到了次数上限',
+    denied: '这次拒绝过',
+    unavailable: '不可用',
+};
+
+/** 一次运行里调了几次模型、联网几次。自动触发默认每天 25 次，所以 25 单独切一档。 */
 function bucketRunCalls(count: number): string {
     if (count <= 0) return '0';
     if (count === 1) return '1';
@@ -165,12 +182,15 @@ function bucketRunCalls(count: number): string {
 /**
  * 一次运行的统计：运行页给每次运行造一个，track 交给宿主接口和确认界面，App 关掉时调 flush。
  * 挑角色、授权、调模型确认、写入的结局、让 AI 判断是用户亲手点的或每笔都绑着点按和每日上限，逐次报；
+ * 联网的目标提示和带填值确认的答复同样逐次报：都是用户亲手点的，拒绝过这次运行不再问。
  * 被拦下的每种原因一次运行只报一次（App 可能在循环里反复撞上限）；
- * 调完的请求一天能有几百次，逐次报会攒出时间线，只在 flush 时报一条本次运行的汇总，一次都没调过就不报。
+ * 调完的模型请求和联网请求一天能有几百次，逐次报会攒出时间线，只在 flush 时报一条本次运行的汇总，一次都没调过就不报。
  */
 export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent): void; flush(): void } {
     const reportedBlocks = new Set<string>();
     const reportedWriteBlocks = new Set<string>();
+    const reportedNetworkBlocks = new Set<string>();
+    let network = { calls: 0, failed: false };
     // 按调用类型分开攒：对话、识图、语音合成各报各的汇总
     const runs = new Map<string, { userCalls: number; autoCalls: number; failed: boolean }>();
     return {
@@ -240,6 +260,24 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                 case 'write-judged-answer':
                     trackEvent('自定义 App 判断后答复', { 判断: event.judge === 'done' ? '完成' : '失败', 答复: event.allowed === true ? '允许' : '拒绝' });
                     return;
+                case 'network-host':
+                    trackEvent('自定义 App 连接提示', { 答复: lookup(NETWORK_HOST_ANSWER, event.answer, '其他') });
+                    return;
+                case 'network-confirm':
+                    trackEvent('自定义 App 联网确认', { 答复: lookup(NETWORK_CONFIRM_ANSWER, event.answer, '其他') });
+                    return;
+                case 'network-blocked': {
+                    // 用户没给密钥时 code 也是 denied，和「拒绝过不再问」分开
+                    const reason = event.missingSecret === true ? '没给密钥' : lookup(NETWORK_BLOCKED, event.code, '其他');
+                    if (reportedNetworkBlocks.has(reason)) return;
+                    reportedNetworkBlocks.add(reason);
+                    trackEvent('自定义 App 联网被拦', { 原因: reason });
+                    return;
+                }
+                case 'network-done':
+                    network.calls += 1;
+                    if (event.ok !== true) network.failed = true;
+                    return;
                 case 'report-pill':
                     trackEvent('弹出自定义 App 举报胶囊');
                     return;
@@ -255,8 +293,10 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                     类型: kind,
                 });
             }
+            if (network.calls > 0) trackEvent('自定义 App 联网', { 次数: bucketRunCalls(network.calls), 有失败: network.failed ? '是' : '否' });
             // 报过就清空，重复调 flush 不会把同一批再报一遍。
             runs.clear();
+            network = { calls: 0, failed: false };
         },
     };
 }

@@ -27,7 +27,7 @@ export const AMSG_SCRIPT_NAME = 'sullyos-amsg';
 export const AMSG_D1_NAME = 'sullyos-amsg';
 
 /** 上传时的模块名，同时是 metadata.main_module，两处必须一致。 */
-const MAIN_MODULE = 'worker.bundle.js';
+export const MAIN_MODULE = 'worker.bundle.js';
 
 const BUNDLE_BASE = 'https://raw.githubusercontent.com/Tosd0/sullyos-workers/main/amsg';
 const BUNDLE_URL = `${BUNDLE_BASE}/${MAIN_MODULE}`;
@@ -446,7 +446,7 @@ const describeRelayErrorHeader = (code: string | null): string => {
   return '大陆中转暂不可用';
 };
 
-async function cfApi<T = unknown>(
+export async function cfApi<T = unknown>(
   token: string,
   apiPath: string,
   init: { method?: string; body?: FormData | string; contentType?: string } = {},
@@ -674,7 +674,7 @@ export async function verifyToken(
  * GET /accounts 是用户级端点，返回这人名下所有账号，跟 token 授权了哪个无关，
  * 所以不能直接拿第一个用。挨个问「这个账号下能不能列 Worker」，能列的才算数。
  */
-async function findUsableAccounts(token: string, relay?: ProvisionRelayOptions): Promise<CfResponse<CfAccount[]>> {
+export async function findUsableAccounts(token: string, relay?: ProvisionRelayOptions): Promise<CfResponse<CfAccount[]>> {
   const listed = await cfApi<CfListEnvelope<CfAccount>>(token, '/accounts?per_page=50', {}, relay);
   if (!listed.ok) return { ...listed, body: null } as CfResponse<CfAccount[]>;
   const all = listed.body?.result ?? [];

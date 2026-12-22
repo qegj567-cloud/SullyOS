@@ -40,6 +40,7 @@ import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
+import { activeCustomAppProxy } from './customApps/networkProxy';
 
 /** 设置摘要里的自动备份。 */
 function autoBackupHelpSummary() {
@@ -81,7 +82,7 @@ function launcherWidgetSummary(source: OSTheme) {
 }
 
 /**
- * 应用管理里的自定义 App。只给个数：装了哪些 App、名字、授权给了哪些角色都不进答疑。
+ * 应用管理里的自定义 App。只给个数和联网代理配没配：装了哪些 App、名字、授权给了哪些角色、代理的地址和密钥都不进答疑。
  * 只读已经在内存里的安装列表，不为答疑整表读包（包里的代码一个就能有 20 MB）。
  */
 function customAppSummary() {
@@ -91,6 +92,8 @@ function customAppSummary() {
         已安装数: installed.apps.length,
         停用数: installed.apps.filter(app => app.disabled).length,
         关了调模型逐次询问的数: installed.apps.filter(app => app.grants.modelNoAsk === true).length,
+        // 只有网页版用得上，安装包里没有这个设置
+        ...(Capacitor.isNativePlatform() ? {} : { 联网代理已配置: !!activeCustomAppProxy() }),
     };
 }
 

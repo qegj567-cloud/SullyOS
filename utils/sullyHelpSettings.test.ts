@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readHelpDeskSettings } from './sullyHelpSettings';
 import { NAV_APPEARANCE_KEY } from './floatingSettings';
+import { CUSTOM_APP_PROXY_KEY } from './customApps/networkProxy';
 
 vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
@@ -79,8 +80,18 @@ it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给�
         ],
     };
     const result = await readHelpDeskSettings(base);
-    expect((result as Record<string, unknown>).自定义App).toEqual({ 已安装数: 3, 停用数: 1, 关了调模型逐次询问的数: 1 });
+    expect((result as Record<string, unknown>).自定义App).toEqual({ 已安装数: 3, 停用数: 1, 关了调模型逐次询问的数: 1, 联网代理已配置: false });
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
+});
+
+it('联网代理只说配没配，地址和密钥不带', async () => {
+    installed.snapshot = { apps: [], loaded: true };
+    localStorage.setItem(CUSTOM_APP_PROXY_KEY, JSON.stringify({ url: 'https://PRIVATE.workers.dev', key: 'PRIVATE_KEY' }));
+    try {
+        const result = await readHelpDeskSettings(base);
+        expect((result as Record<string, unknown>).自定义App).toMatchObject({ 联网代理已配置: true });
+        expect(JSON.stringify(result)).not.toContain('PRIVATE');
+    } finally { localStorage.removeItem(CUSTOM_APP_PROXY_KEY); }
 });
 
 it('安装列表还没载入时说明不可判断，iOS 安装包也给这一项', async () => {

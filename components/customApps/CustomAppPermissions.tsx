@@ -1,5 +1,5 @@
 // 自定义 App 申请的权限，用大白话列出来。安装页、应用管理的详情页共用；以后的授权页也读这份文案。
-// 用途的 label 和图片地址来自不可信的包，只当文本显示。
+// 用途、请求和密钥的 label，图片和请求的地址都来自不可信的包，只当文本显示。
 import React from 'react';
 import { MODEL_KIND_PERMISSION, modelPurposeKind, type CustomAppManifest, type CustomAppModelPurpose, type CustomAppPermission, type CustomAppWritePurpose, type CustomAppWriteTarget } from '../../utils/customApps/types';
 
@@ -15,6 +15,7 @@ export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
   'images.pick': '请你选取图片交给它，每次都由你亲手选',
   audio: '播放声音',
   write: '把内容写进你的数据',
+  network: '联网，向其登记的地址发送数据',
 };
 
 /** 列在某项权限下面的调模型用途：对话、识图、语音合成各列在自己的权限下，类型由所在的那一项看出来。 */
@@ -43,7 +44,7 @@ export const customAppWriteTargetText = (purpose: Pick<CustomAppWritePurpose, 't
 
 export const CUSTOM_APP_TRIGGER_TEXT = { user: '手动', auto: '自动' } as const;
 
-const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [] }) => {
+const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls' | 'requests' | 'secrets'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [], requests = [], secrets = [] }) => {
   if (!permissions.length) return <p className="text-sm text-slate-600">只使用它自己的存储</p>;
   return (
     <ul className="space-y-2">
@@ -84,6 +85,29 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
               <p>卡片里的外部图片</p>
               <ul className="mt-0.5 space-y-0.5">
                 {imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-400">{url}</li>)}
+              </ul>
+            </div>
+          )}
+          {permission === 'network' && requests.length > 0 && (
+            <ul className="mt-1.5 ml-4 space-y-1">
+              {requests.map((request) => (
+                <li key={request.id} className="text-xs text-slate-500">
+                  <span className="block break-words">{request.label}</span>
+                  <span className="block break-all font-mono text-[11px] text-slate-400">{request.method} {request.url}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {permission === 'network' && secrets.length > 0 && (
+            <div className="mt-1.5 ml-4 text-xs text-slate-500">
+              <p>需填写的密钥</p>
+              <ul className="mt-0.5 space-y-1">
+                {secrets.map((secret) => (
+                  <li key={secret.id}>
+                    <span className="block break-words">{secret.label}</span>
+                    <span className="block break-all text-slate-400">发送至 {secret.host}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           )}

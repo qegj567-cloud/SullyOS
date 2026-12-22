@@ -547,6 +547,9 @@ const sully = Object.freeze({
     set: (widgetId: string, values: unknown) => callHost('widget.set', [widgetId, values]),
     get: (widgetId: string) => callHost('widget.get', [widgetId]),
   }),
+  network: Object.freeze({
+    request: (requestId: string, values?: unknown) => callHost('network.request', values === undefined ? [requestId] : [requestId, values]),
+  }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });
 

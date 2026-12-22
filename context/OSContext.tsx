@@ -96,6 +96,7 @@ import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetc
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
+import { CUSTOM_APP_NETWORK_META } from '../utils/customApps/networkSend';
 import { SUPPORT_RECEIPT_LOOKUP, SUPPORT_RECEIPT_NAMES } from '../utils/supportReceiptEndpoint';
 import { exportUserLocationSettings } from '../utils/userLocationBackup';
 import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBodyToStream, assembleUpgradedResponse } from '../utils/streamUpgrade';
@@ -1345,6 +1346,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (isUserLocationLookupUrl(urlStr)) return originalFetch(...args);
           // The receipt body contains both lookup factors. Keep the request direct and out of diagnostics.
           if (urlStr === SUPPORT_RECEIPT_LOOKUP || urlStr.startsWith(SUPPORT_RECEIPT_NAMES + '?')) return originalFetch(...args);
+          // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
+          // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
+          if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);
           const fetchStartedAt = Date.now();
           // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
           // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见

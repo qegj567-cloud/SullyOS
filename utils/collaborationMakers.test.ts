@@ -446,7 +446,7 @@ describe('custom-app maker (App 制作)', () => {
   it('the widget example in the prompt goes through block → validation → preview → installable package; a bad template is refused', () => {
     // 模型看到的就是这份示例
     expect(prompt).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
-    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
+    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, api: 2, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
     const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
@@ -460,6 +460,21 @@ describe('custom-app maker (App 制作)', () => {
     const [rejected] = parseInstallableArtifactBlocks(block(JSON.stringify(bad), 'var a = 1;')).artifacts;
     expect(validateInstallableArtifact(rejected)[0]).toContain('第 1 个桌面组件（today）');
     expect(() => installableToCustomAppPackage(rejected)).toThrow('只能写在文字里');
+  });
+
+  it('联网的 App：预览列出每条请求的方法和地址、每把密钥发往哪里，文案按文字显示', () => {
+    const manifest = {
+      ...CUSTOM_APP_SAMPLE.manifest, api: 3, permissions: [...CUSTOM_APP_SAMPLE.manifest.permissions, 'network'],
+      requests: [{ id: 'today', label: '查<b>天气</b>', method: 'GET', url: 'https://api.example.com/v1?city={city}&key={secret:api-key}' }],
+      secrets: [{ id: 'api-key', label: '天气服务的 Key', host: 'api.example.com' }],
+    };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    expect(doc).toContain('查&lt;b&gt;天气&lt;/b&gt;');
+    expect(doc).toContain('GET https://api.example.com/v1?city={city}&amp;key={secret:api-key}');
+    expect(doc).toContain('天气服务的 Key');
+    expect(doc).toContain('发送至 api.example.com');
   });
 
   it('a write entry the validator rejects never reaches the installer', () => {

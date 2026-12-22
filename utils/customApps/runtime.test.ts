@@ -273,6 +273,14 @@ describe('sully.model.generate 的流式结果', () => {
   });
 });
 
+describe('sully.network.request', () => {
+  it('请求 id 和填的值原样发出；没给填值就只发 id', () => {
+    void sully.network.request('ping');
+    void sully.network.request('send', { to: '小明' });
+    expect(ofType('call').map((call) => [call.method, call.args])).toEqual([['network.request', ['ping']], ['network.request', ['send', { to: '小明' }]]]);
+  });
+});
+
 describe('sully.launch 与 sully.navigate.chat', () => {
   it('按名单里的 method 发出', () => {
     void sully.launch();
@@ -309,5 +317,6 @@ declare const sully: {
   };
   model: { generate(request: unknown, options?: { onText?: (delta: string) => void }): Promise<unknown> };
   launch(): Promise<unknown>;
+  network: { request(id: string, values?: unknown): Promise<unknown> };
   navigate: { chat(characterId: string): Promise<unknown> };
 };

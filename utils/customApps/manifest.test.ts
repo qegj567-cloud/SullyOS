@@ -79,8 +79,8 @@ describe('validateManifest', () => {
   });
 
   it('api 过高', () => {
-    expect(CUSTOM_APP_API_VERSION).toBe(2);
-    expect(errorOf({ ...validRaw(), api: 3 })).toBe('这个 App 需要更新版本的应用才能安装');
+    expect(CUSTOM_APP_API_VERSION).toBe(3);
+    expect(errorOf({ ...validRaw(), api: 4 })).toBe('这个 App 需要更新版本的应用才能安装');
   });
 
   it.each([0, 1.5, '1', undefined])('api 不是正整数：%s', api => {
@@ -88,7 +88,7 @@ describe('validateManifest', () => {
   });
 
   it('不认识的权限直接判不合规', () => {
-    expect(errorOf({ ...validRaw(), permissions: ['characters', 'network'] })).toContain('"network"');
+    expect(errorOf({ ...validRaw(), permissions: ['characters', 'filesystem'] })).toContain('"filesystem"');
     expect(errorOf({ ...validRaw(), permissions: 'characters' })).toContain('列表');
   });
 
@@ -98,7 +98,7 @@ describe('validateManifest', () => {
     expect(ok.ok && ok.manifest.requiredPermissions).toEqual(['user.profile', 'chat.read']);
     expect(errorOf({ ...raw, requiredPermissions: 'characters' })).toContain('列表');
     expect(errorOf({ ...raw, requiredPermissions: ['model'] })).toContain('不能标成必需');
-    expect(errorOf({ ...raw, requiredPermissions: ['network'] })).toContain('"network"');
+    expect(errorOf({ ...raw, requiredPermissions: ['filesystem'] })).toContain('"filesystem"');
     expect(errorOf({ ...raw, permissions: ['user.profile', 'model'], requiredPermissions: ['characters'] })).toContain('先写进 permissions');
     expect(errorOf({ ...raw, permissions: ['chat.read', 'model'], requiredPermissions: ['chat.read'] })).toContain('挑角色');
     expect(errorOf({ ...raw, permissions: ['calendar.read', 'model'], requiredPermissions: ['calendar.read'] })).toContain('挑角色');
@@ -271,6 +271,121 @@ describe('写入入口和图片地址', () => {
   });
 });
 
+describe('联网：requests 和 secrets', () => {
+  const request = { id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/v1/{city}?key={secret:weather}' };
+  const secret = { id: 'weather', label: '天气服务的 Key', host: 'api.example.com' };
+  const raw = (patch: Record<string, unknown> = {}) => ({
+    id: 'com.example.net', name: '小明的天气', version: '1.0.0', author: '小明', api: 3, permissions: ['network'], requests: [request], secrets: [secret], ...patch,
+  });
+  const one = (patch: Record<string, unknown>) => raw({ requests: [{ id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/', ...patch }], secrets: undefined });
+  const post = (patch: Record<string, unknown>) => one({ method: 'POST', ...patch });
+
+  it('合规的原样通过，表外字段丢掉；没有请求头和请求体就不带这两个字段', () => {
+    const full = { id: 'save', label: '存一条', method: 'POST', url: 'https://api.example.com/n', headers: { Authorization: 'Bearer {secret:weather}' }, body: { text: '{text}', list: [1, null, '前缀{text}'] } };
+    const result = validateManifest(raw({ requests: [{ ...request, extra: 1 }, full] }));
+    expect(result.ok && result.manifest.requests).toEqual([request, full]);
+    expect(result.ok && result.manifest.secrets).toEqual([secret]);
+    const plain = validateManifest(one({ headers: {} }));
+    expect(plain.ok && plain.manifest).not.toHaveProperty('secrets');
+    expect(plain.ok && plain.manifest.requests![0]).toEqual({ id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/' });
+  });
+
+  it('权限和 requests 互相要求；不能标成必需', () => {
+    expect(errorOf(raw({ requests: [], secrets: [] }))).toContain('至少一条请求');
+    expect(errorOf(raw({ permissions: [] }))).toContain('没有申请联网');
+    expect(errorOf(raw({ requiredPermissions: ['network'] }))).toContain('不能标成必需');
+  });
+
+  it('个数、id、label、method', () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `r${i}`, label: '查', method: 'GET', url: 'https://api.example.com/' }));
+    expect(validateManifest(raw({ requests: many(10), secrets: undefined })).ok).toBe(true);
+    expect(errorOf(raw({ requests: many(11), secrets: undefined }))).toContain('最多登记 10 条');
+    expect(errorOf(raw({ requests: [many(1)[0], many(1)[0]], secrets: undefined }))).toContain('重复');
+    expect(errorOf(raw({ requests: {} }))).toContain('列表');
+    expect(errorOf(raw({ requests: ['x'] }))).toContain('形式');
+    expect(errorOf(one({ id: 'Bad_ID' }))).toContain('id');
+    expect(errorOf(one({ label: '字'.repeat(41) }))).toContain('label');
+    expect(errorOf(one({ label: '一\n二' }))).toContain('换行');
+    for (const method of ['get', 'PUT', undefined]) expect(errorOf(one({ method }))).toContain('method');
+  });
+
+  it.each([
+    'http://api.example.com/', '//api.example.com/', 'https://api.example.com/a b', 'HTTPS://api.example.com/', 'https:///api.example.com/', 42,
+    `https://api.example.com/${String.fromCharCode(0x202e)}`, `https://api.example.com/${'a'.repeat(500)}`,
+    // 域名部分的占位、账号密码、端口占位、用百分号藏字符
+    'https://{host}/', 'https://{sub}.example.com/', 'https://api.example.com:{port}/', 'https://{x}@api.example.com/', 'https://user:pass@api.example.com/',
+    'https://a@api.example.com/', 'https://%61pi.example.com/', 'https://api.example.com/#{x}', 'https://api.example.com:8443/', 'https://api.example.com:443/a',
+  ])('地址不合规：%s', (url) => {
+    expect(errorOf(one({ url }))).toMatch(/地址|域名/);
+  });
+
+  it.each([
+    'localhost', 'localhost:8080', 'intranet', '127.0.0.1', '10.0.0.8:3000', '0x7f.1', '2130706433', '[::1]', '[2001:db8::1]',
+    'nas.local', 'api.internal', 'router.lan', 'foo.localhost', 'NAS.LOCAL', 'nas.local.', 'api.example.com.',
+  ])('主机不能是 IP、localhost 或内网域名：%s', (host) => {
+    expect(errorOf(one({ url: `https://${host}/x` }))).toMatch(/主机|域名/);
+  });
+
+  it('请求头：形状、个数、名字、禁用的几个（不分大小写）、值单行且最长 300 字', () => {
+    expect(errorOf(one({ headers: [] }))).toContain('headers');
+    const many = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`X-H${i}`, '1']));
+    expect(validateManifest(one({ headers: many(10) })).ok).toBe(true);
+    expect(errorOf(one({ headers: many(11) }))).toContain('最多 10 个');
+    for (const name of ['', 'X A', 'X:A', '名字', 'X-{a}']) expect(errorOf(one({ headers: { [name]: '1' } })), name).toContain('名字不合规');
+    for (const name of ['Host', 'cookie', 'Origin', 'REFERER', 'Content-Length', 'connection', 'Transfer-Encoding', 'upgrade', 'X-Proxy-Key', 'X-MCP-Forward-Headers', 'x-proxy-redirect']) {
+      expect(errorOf(one({ headers: { [name]: '1' } })), name).toContain('不能登记');
+    }
+    expect(errorOf(one({ headers: { 'X-A': '1', 'x-a': '2' } }))).toContain('重复');
+    expect(errorOf(one({ headers: { 'X-A': 'a\r\nX-B: 1' } }))).toContain('换行');
+    expect(errorOf(one({ headers: { 'X-A': 1 } }))).toContain('文字');
+    expect(errorOf(one({ headers: { 'X-A': 'a'.repeat(301) } }))).toContain('300');
+  });
+
+  it('请求体：只有 POST 能带，要是对象或列表，不超过 8 KB，占位不能写在键名里', () => {
+    expect(errorOf(one({ body: {} }))).toContain('GET');
+    for (const body of [null, 'x', 1]) expect(errorOf(post({ body }))).toContain('JSON');
+    expect(validateManifest(post({ body: [] })).ok).toBe(true);
+    expect(errorOf(post({ body: { a: '字'.repeat(3000) } }))).toContain('8 KB');
+    expect(errorOf(post({ body: { a: [{ '{key}': 1 }] } }))).toContain('键名');
+  });
+
+  it('花括号不成对、占位名不合规都报错，不管写在哪', () => {
+    for (const bad of ['{', '}', '{}', '{ a }', '{1a}', '{a-b}', '{{a}}', '{a}}', `{${'a'.repeat(33)}}`, '{secret:}', '{secret:A_B}', '{Secret:weather}']) {
+      expect(errorOf(one({ url: `https://api.example.com/${bad.replace(/ /g, '')}x${bad.includes(' ') ? '{' : ''}` })), bad).toContain('花括号');
+      expect(errorOf(one({ headers: { 'X-A': bad } })), bad).toContain('花括号');
+      expect(errorOf(post({ body: { a: [bad] } })), bad).toContain('花括号');
+    }
+    expect(validateManifest(one({ url: `https://api.example.com/{${'a'.repeat(32)}}` })).ok).toBe(true);
+  });
+
+  it('密钥：个数、id、label、host 的写法；引用的要登记过、主机要对得上、登记了要用到', () => {
+    const secrets = (value: unknown) => errorOf(raw({ secrets: value }));
+    expect(secrets({})).toContain('列表');
+    expect(secrets(['x'])).toContain('形式');
+    expect(secrets(Array.from({ length: 6 }, (_, i) => ({ ...secret, id: `s${i}` })))).toContain('最多登记 5 把');
+    expect(secrets([secret, secret])).toContain('重复');
+    expect(secrets([{ ...secret, id: 'Weather' }])).toContain('id');
+    expect(secrets([{ ...secret, label: '' }])).toContain('label');
+    for (const host of ['https://api.example.com', 'api.example.com/x', 'api.example.com:443', 'a@api.example.com', '', 7]) expect(secrets([{ ...secret, host }]), String(host)).toContain('host');
+    expect(secrets(undefined)).toContain('没有登记');
+    expect(secrets([{ ...secret, host: 'evil.example.com' }])).toContain('绑定的主机是 evil.example.com');
+    expect(secrets([secret, { ...secret, id: 'unused' }])).toContain('没有任何请求用到');
+    // 主机按解析后的写法比：大小写不同算同一个
+    const upper = validateManifest(raw({ secrets: [{ ...secret, host: 'API.Example.com' }] }));
+    expect(upper.ok && upper.manifest.secrets).toEqual([secret]);
+  });
+
+  it('低版本包里没申请联网：同名的字段不管写成什么都当表外字段丢掉，结果和没写一样', () => {
+    const old = { id: 'com.example.old', name: '旧包', version: '1', author: '小明', description: '', permissions: [], requiredPermissions: [], modelPurposes: [] };
+    for (const api of [1, 2]) {
+      for (const [requests, secrets] of [['x', 1], [[{}], {}], [[request], [secret]], [null, null], [Array(20).fill(request), []]]) {
+        expect(validateManifest({ ...old, api, requests, secrets })).toEqual({ ok: true, manifest: { ...old, api } });
+      }
+    }
+    expect(errorOf({ ...old, api: 3, requests: 'x' })).toContain('requests');
+  });
+});
+
 describe('接口版本：从版本 2 起才有的东西', () => {
   // 版本 1 的全部权限和写入目标，定死在这里。之后新加的权限、目标没登记进 API_VERSION_FEATURES 的话，下面会挂。
   const V1_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'model', 'write'];
@@ -283,6 +398,7 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     speech: { permissions: ['speech'], modelPurposes: [{ id: 'read', label: '朗读', trigger: 'user', kind: 'speech' }] },
     'images.pick': { permissions: ['images.pick'] },
     audio: { permissions: ['audio'] },
+    network: { permissions: ['network'], requests: [{ id: 'ask', label: '查天气', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }], secrets: [{ id: 'key', label: 'Key', host: 'api.example.com' }] },
   };
   const targetUse = (target: string) => ({
     permissions: target === 'memory.palace' ? ['memory.recall', 'write'] : ['write'],
@@ -293,26 +409,30 @@ describe('接口版本：从版本 2 起才有的东西', () => {
     'modelPurposes 的 kind': permissionUse.vision,
     'writePurposes 的 openButton': { permissions: ['write'], writePurposes: [{ id: 'w', label: '写', target: 'chat.text', as: 'character', trigger: 'user', openButton: true }] },
     widgets: { widgets: [{ id: 'today', name: '今天', sizes: ['2x2'], html: '<p>{{app.mood}}</p>', css: '', slots: { mood: '还没记' } }] },
+    requests: permissionUse.network,
+    secrets: permissionUse.network,
   };
 
+  const sinceOf = (name: string) => (['权限 network', 'requests', 'secrets'].includes(name) ? 3 : 2);
   const cases: [string, Record<string, unknown>][] = [
     ...CUSTOM_APP_PERMISSIONS.filter((permission) => !V1_PERMISSIONS.includes(permission)).map((permission): [string, Record<string, unknown>] => [`权限 ${permission}`, permissionUse[permission]]),
     ...CUSTOM_APP_WRITE_TARGETS.filter((target) => !V1_WRITE_TARGETS.includes(target)).map((target): [string, Record<string, unknown>] => [`写入目标 ${target}`, targetUse(target)]),
     ...API_VERSION_FEATURES.fields.map((field): [string, Record<string, unknown>] => [field.name, fieldUse[field.name]]),
   ];
 
-  it('新权限、新目标都登记了版本 2，登记表里的每一项都有用例', () => {
+  it('新权限、新目标都登记了版本，登记表里的每一项都有用例', () => {
     expect(cases.length).toBeGreaterThan(0);
     for (const [name, use] of cases) expect(use, name).toBeDefined();
-    for (const permission of CUSTOM_APP_PERMISSIONS) expect(API_VERSION_FEATURES.permissions[permission], permission).toBe(V1_PERMISSIONS.includes(permission) ? undefined : 2);
+    for (const permission of CUSTOM_APP_PERMISSIONS) expect(API_VERSION_FEATURES.permissions[permission], permission).toBe(V1_PERMISSIONS.includes(permission) ? undefined : sinceOf(`权限 ${permission}`));
     for (const target of CUSTOM_APP_WRITE_TARGETS) expect(API_VERSION_FEATURES.writeTargets[target], target).toBe(V1_WRITE_TARGETS.includes(target) ? undefined : 2);
   });
 
-  it.each(cases)('api: 1 用了%s就拒，写 2 通过', (name, use) => {
-    expect(validateManifest({ ...base, ...use, api: 2 }).ok).toBe(true);
-    const error = errorOf({ ...base, ...use, api: 1 });
+  it.each(cases)('版本写低了用了%s就拒，写到要求的版本通过', (name, use) => {
+    const since = sinceOf(name);
+    expect(validateManifest({ ...base, ...use, api: since }).ok).toBe(true);
+    const error = errorOf({ ...base, ...use, api: since - 1 });
     expect(error).toContain('api');
-    expect(error).toContain('写成 2');
+    expect(error).toContain(`写成 ${since}`);
     expect(error).toContain(name);
   });
 

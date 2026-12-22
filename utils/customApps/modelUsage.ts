@@ -1,5 +1,5 @@
-// 每个自定义 App 今天调了多少次模型（对话、识图、语音合成分开记）、单独召回了多少次记忆、自动写入了多少次的本机计数。
-// 规则见 docs/custom-apps.md「调模型」「召回记忆的次数」「写入」。
+// 每个自定义 App 今天调了多少次模型（对话、识图、语音合成分开记）、单独召回了多少次记忆、自动写入了多少次、联网了多少次的本机计数。
+// 规则见 docs/custom-apps.md「调模型」「召回记忆的次数」「写入」「联网」。
 //
 // 记在 localStorage：要跨启动保留（否则重开一次 App 就清零），又不值得为它每次调用重写一遍带着整份代码的那一行。
 // 它是这台设备上今天花了多少的记录：sullyos_notice_ 前缀让各用户空间共用（同一个 App 在几个空间里合用一份，
@@ -11,7 +11,7 @@ export const CUSTOM_APP_MODEL_USAGE_KEY = 'sullyos_notice_custom_app_model_usage
 
 type Counts = CustomAppUsageCounts;
 /** 对话的两个数一直有；其余没有过就不存。 */
-const OPTIONAL_COUNTS = ['recall', 'autoWrite', 'visionAuto', 'visionUser', 'speechAuto', 'speechUser'] as const;
+const OPTIONAL_COUNTS = ['recall', 'autoWrite', 'visionAuto', 'visionUser', 'speechAuto', 'speechUser', 'network'] as const;
 interface Stored { day: string; apps: Record<string, Counts> }
 
 const today = () => {
