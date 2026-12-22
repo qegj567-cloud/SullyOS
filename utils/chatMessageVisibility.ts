@@ -5,6 +5,8 @@ export const chatPreviewText = (message: Pick<Message, 'type' | 'content'>): str
     if (message.type === 'image') return '[图片]';
     if (message.type === 'emoji') return '[表情]';
     if (message.type === 'friend_feed_share_card') return '[分享好友圈帖子]';
+    // 正文整句就是一个方括号，走下面会被剥空
+    if (message.type === 'app_shortcut_card') return message.content;
     if (/^(blobref:|data:image\/|blob:)/i.test(message.content)) return '[图片]';
     // 双语消息只预览原文，分隔标记和译文留给私聊页解析。
     return message.content.split('%%BILINGUAL%%')[0].replace(/\[.*?\]/g, '').trim() || '[消息]';

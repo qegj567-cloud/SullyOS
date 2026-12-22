@@ -100,6 +100,7 @@ const messageTypeLabel = (type?: string): string => ({
     music_card: '音乐卡片',
     webpage_card: '网页卡片',
     life_card: '生活记录',
+    app_shortcut_card: '应用快捷方式',
 }[type || ''] || '聊天消息');
 
 const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMessage, inline=false }) => {

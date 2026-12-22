@@ -71,6 +71,7 @@ import { trackAppLockResults } from './appLockAnalytics';
 import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
+import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, type CustomAppShortcutTags } from './customApps/shortcuts';
 import { buildDuplicateToolMessage, buildToolResultMessage, neverRan, toolCallFingerprint, type ToolCallRecord } from './agenticToolFeedback';
 import { TOOL_ROUND_PLACEHOLDER } from './amsg2ToolLoop';
 // 标签识别、轮数上限、去重阈值和收尾提示直接用云端工具循环那几份（都是不带浏览器依赖的叶子），
@@ -353,6 +354,8 @@ export type PostProcessDirective =
     // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
     | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
     | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+    // 自定义 App 的快捷方式。Worker 不核对，拼回标签后和本地回复走同一套核对、去重、落卡片。
+    | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
     | { type: 'schedule_message'; time: string; text: string }
     // song 是主动消息 2.0 的定时路径后补的「角色说的是哪首歌」（见 chatParser 的
     // FrozenMusicSong）；标签里只有歌单名带不动它，所以单独走 directive 字段。
@@ -419,6 +422,9 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'app_lock':
                 parts.push(formatAppLockTag({ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note }));
+                break;
+            case 'app_shortcut':
+                parts.push(`[[APP:${[`${d.appId}:${d.shortcutId}`, ...Object.entries(d.args).map(([name, value]) => `${name}=${value}`)].join('|')}]]`);
                 break;
             case 'app_unlock':
                 parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
@@ -877,13 +883,22 @@ export async function applyAssistantPostProcessing(
         }
         return parsed.text;
     }
+    // 自定义 App 的快捷方式标签：每一轮正文一粗洗完就取走，日记、重复副作用重建正文这些扫描都碰不到它；
+    // 等这一轮的副作用阶段再核对、落卡片。纯副作用，不回连；后面几轮复述同一次发起时不再落第二张。
+    let shortcutTags: Pick<CustomAppShortcutTags, 'calls' | 'malformed'> = { calls: [], malformed: 0 };
+    const seenShortcutCalls = new Set<string>();
+    const detachShortcuts = (text: string): string => {
+        const parsed = parseCustomAppShortcutTags(text);
+        shortcutTags = parsed;
+        return parsed.text;
+    };
     rawAiContent = detachContracts(replayedTagPrefix + splitInlineThinking(rawAiContent).content);
     rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, rawAiContent,
         (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
     rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
     let aiContent = rawAiContent;
-    aiContent = normalizeAiContent(aiContent);
+    aiContent = detachShortcuts(normalizeAiContent(aiContent));
     aiContent = stripDisabledMonthlyRecall(aiContent, char);
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
     aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
@@ -1826,6 +1841,15 @@ export async function applyAssistantPostProcessing(
         contractTags = [];
         aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
 
+        // 自定义 App 快捷方式的卡片，和上面的副作用一样排在这一轮的气泡前面。
+        await replyStep(async () => saveCustomAppShortcutCards(
+            shortcutTags,
+            { scene: 'chat.private', characterId: char.id },
+            card => persistMessage({ ...card, charId: char.id, role: 'assistant', metadata: { ...(mcdInheritMeta || {}), ...card.metadata } }),
+            seenShortcutCalls,
+            !!skipSecondPassLLM, // 云端回复才带，同 trackAppLockResults 的 fromCloud
+        ));
+
         // ─── Step 4: thinking chain（这一轮的思考链挂在这一轮的第一条气泡上）───
         let pendingThinkingChain: string | null = roundThinkingChain;
         const mergeAssistantMeta = (base: any): any => {
@@ -1976,6 +2000,7 @@ export async function applyAssistantPostProcessing(
                 const openDiaryAt = findOpenDiaryStart(aiContent);
                 if (openDiaryAt >= 0) traceDroppedDiary('duplicate-limit', aiContent.length - openDiaryAt);
                 aiContent = dropRepeatedSideEffects(completeDiaries.join('\n'));
+                shortcutTags = { calls: [], malformed: 0 };
             }
             await replyStep(async () => processRoundText(roundThinkingChain, true));
             break;
@@ -2023,7 +2048,7 @@ export async function applyAssistantPostProcessing(
         }
         updateTokenUsage(roundData, historyMsgCount, calls.map(c => c.function.name).join('+'));
         const roundContent = roundData.choices?.[0]?.message?.content || '';
-        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent)))));
+        aiContent = detachShortcuts(normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent))))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
         aiContent = stripDisabledMonthlyRecall(aiContent, char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {

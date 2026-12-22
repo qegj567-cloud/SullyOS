@@ -1,5 +1,6 @@
 import type { Emoji, EmojiCategory } from '../../types';
 import { normalizeAssistantActionFormatting } from '../../utils/assistantActionFormat';
+import { stripCustomAppShortcutText } from '../../utils/customApps/shortcutText';
 import { parseVoiceOutput, type ParsedVoiceOutput } from '../../utils/minimaxTts';
 
 export interface CollaborationRichOutput {
@@ -8,7 +9,7 @@ export interface CollaborationRichOutput {
   voice?: ParsedVoiceOutput;
 }
 
-const stripUnsupportedCollaborationActions = (source: string): string => source
+const stripUnsupportedCollaborationActions = (source: string): string => stripCustomAppShortcutText(source)
   .replace(/\[\[(?:ACTION|RECALL|SEARCH|QUOTE|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|LIFE|MCD|LUCKIN|XHS|SCHEDULE)[\s\S]*?\]\]/gi, '')
   .replace(/\[schedule_message[^\]]*\]/gi, '')
   .replace(/\[html\][\s\S]*?\[\/html\]/gi, '')

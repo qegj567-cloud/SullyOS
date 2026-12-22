@@ -12,6 +12,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ChatSendProgress from './ChatSendProgress';
 import OutputLimitNote from './OutputLimitNote';
 import CustomAppChatOpenButton from '../customApps/CustomAppChatOpenButton';
+import AppShortcutCard from './AppShortcutCard';
+import { stripCustomAppShortcutText } from '../../utils/customApps/shortcutText';
+import { customAppShortcutCardView } from '../../utils/customApps/shortcuts';
 import { isCustomAppMessage } from '../../utils/customApps/chatMessage';
 import { outputLimitTruncatedHint } from '../../utils/outputLimit';
 import ChatAvatarTimestamp, { AVATAR_TIMESTAMP_HEIGHT, ChatDayDivider } from './ChatAvatarTimestamp';
@@ -3249,6 +3252,12 @@ const MessageItem = React.memo(({
         return <LifeRecordCard m={m} charName={charName} commonLayout={commonLayout} selectionMode={selectionMode} onResolveLifeRecord={onResolveLifeRecord} />;
     }
 
+    if (m.type === 'app_shortcut_card') {
+        // 数据可能来自别人的备份，形状不对整条不画，不留一个只有头像的空行
+        if (!customAppShortcutCardView(m.metadata?.appShortcut, [])) return null;
+        return commonLayout(<AppShortcutCard data={m.metadata?.appShortcut} messageId={m.id} scene={m.groupId ? 'group.groupChat' : 'chat.private'} initiatorId={m.charId} selectionMode={selectionMode} />);
+    }
+
     if (m.type === 'collaboration_file') {
         const fileName = String(m.metadata?.fileName || m.content || '未命名文件');
         const mimeType = String(m.metadata?.mimeType || 'application/octet-stream');
@@ -3381,7 +3390,7 @@ const MessageItem = React.memo(({
     };
 
     // Robust content cleanup: strip legacy markers, separators, bilingual tags, stray formatting
-    const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(s)
+    const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(stripCustomAppShortcutText(s))
         .replace(/%%TRANS%%[\s\S]*/gi, '')           // legacy translation marker
         .replace(/%%BILINGUAL%%/gi, '\n')            // raw bilingual marker → newline
         // stray bilingual XML tags — 容错版：全角括号/斜杠、标签内空格、简繁、少写 `>` 的截断形态
