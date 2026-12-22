@@ -13341,6 +13341,52 @@ function extractFriendFeedReplyTags(raw, namespace = "FRIEND_FEED_REPLY") {
   return { text: text2 + raw.slice(cursor), actions };
 }
 
+// utils/customApps/limits.ts
+var MB = 1024 * 1024;
+var PACKAGE_MAX_BYTES = 20 * MB;
+var PACKAGE_CODE_MAX_BYTES = 20 * MB;
+var PACKAGE_ICON_MAX_BYTES = 1 * MB;
+var PACKAGE_MANIFEST_MAX_BYTES = 64 * 1024;
+var STORAGE_DEFAULT_QUOTA_BYTES = 20 * MB;
+var STORAGE_QUOTA_MIN_BYTES = 1 * MB;
+var STORAGE_QUOTA_MAX_BYTES = 200 * MB;
+var STORAGE_VALUE_MAX_BYTES = 4 * MB;
+var RENDER_MAX_STRING_LENGTH = 8 * MB;
+var VISION_IMAGE_MAX_LENGTH = 5 * MB;
+var AUDIO_DATA_MAX_LENGTH = 2 * MB;
+var WIDGET_TEMPLATE_MAX_BYTES = 12 * 1024;
+var NETWORK_RESPONSE_MAX_BYTES = 1 * MB;
+var NETWORK_VALUES_MAX_BYTES = 64 * 1024;
+var NETWORK_BODY_MAX_BYTES = 256 * 1024;
+
+// utils/customApps/shortcutText.ts
+var TAG_PATTERN = /\[\[APP:(?:((?:(?!\[\[|\]).)*)\]\]|(?:(?!\[\[).)*?\]\]|(?:(?!\[\[|\]).)*\]?)/g;
+var TARGET_PATTERN = /^\s*([a-z0-9][a-z0-9.-]{2,63})\s*:\s*([a-z0-9-]{1,32})\s*$/;
+function parseCustomAppShortcutTags(source) {
+  if (!source.includes("[[APP:")) return { text: source, calls: [], malformed: 0 };
+  const calls = [];
+  let malformed = 0;
+  const marked = source.replace(TAG_PATTERN, (_tag, body) => {
+    const [target, ...pairs] = (body ?? "").split("|");
+    const match = TARGET_PATTERN.exec(target);
+    if (match) {
+      calls.push({
+        appId: match[1],
+        shortcutId: match[2],
+        args: Object.fromEntries(pairs.flatMap((pair) => {
+          const at = pair.indexOf("=");
+          return at < 0 ? [] : [[pair.slice(0, at).trim(), pair.slice(at + 1).trim()]];
+        }))
+      });
+    } else malformed += 1;
+    return "\0";
+  });
+  const text2 = marked.split("\n").filter((line) => !line.includes("\0") || line.replaceAll("\0", "").trim()).join("\n").replaceAll("\0", "");
+  return { text: text2, calls, malformed };
+}
+var ECHOED_CONTEXT_PATTERN = /\[发起了应用「(?:(?!\[发起了应用「)[^「\n])*」的快捷方式「(?:(?!\[发起了应用「)[^\]\n])*\]/g;
+var stripCustomAppShortcutText = (source) => parseCustomAppShortcutTags(source).text.replace(ECHOED_CONTEXT_PATTERN, "");
+
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
@@ -13437,7 +13483,10 @@ var stripLeakedSourceTags = (t) => t.replace(
 var stripTimestamps = (t) => t.replace(/\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*/g, "").replace(/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*/gm, "").replace(/（[上下]午\d{1,2}[：:]\d{2}）/g, "").replace(/\(\d{1,2}:\d{2}\s*[AP]M\)/gi, "");
 var stripChineseDate = (t) => t.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}.*?\]/g, "");
 var stripRoleNamePrefix = (t) => t.replace(/^[\w一-龥]+:\s*/, "");
-var stripBusinessTagsForBubble = (t) => extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text.replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "");
+var stripBusinessTagsForBubble = (t) => (
+  // 快捷方式标签 `[[APP:...]]` 连没收口的一起剥：执行在 applyAssistantPostProcessing 里已经取走，走到这里的都是残留
+  stripCustomAppShortcutText(extractFriendFeedReplyTags(extractFriendFeedReplyTags(t).text, "HOME_VISIT_REPLY").text).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END|MUSIC_ACTION)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[\s*[记記][录錄]\s*[:：][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "")
+);
 var stripBusinessTagsForNotification = (t) => stripBusinessTagsForBubble(t).replace(/\[\[(?:READ_NOTE|XHS_[A-Z_]+|LIFE|NEWS_CARD)[:\s][\s\S]*?\]\]/g, "").replace(/\[\[XHS_[A-Z_]+\]\]/g, "");
 var stripAllDoubleBracketTags = (t) => t.replace(/\[\[[\s\S]*?\]\]/g, "");
 var stripQuotes = (t) => t.replace(/\[\[(?:QU[OA]TE|引用)[：:][\s\S]*?\]\]/g, "").replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, "").replace(/\[回复\s*[""“][^""”]*?[""”](?:\.{0,3})\]\s*[：:]?\s*/g, "").replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, "");
@@ -14176,9 +14225,10 @@ function classifyLLMOutput(text2) {
   const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text, "HOME_VISIT_REPLY");
   text2 = visits.text;
+  const shortcuts = parseCustomAppShortcutTags(text2);
   const toolCalls = [];
   for (const spec of DATA_TAGS) {
-    const matches = Array.from(text2.matchAll(spec.re));
+    const matches = Array.from(shortcuts.text.matchAll(spec.re));
     for (const m of matches) {
       const args = spec.toArgs(m);
       if (!args) continue;
@@ -14202,7 +14252,9 @@ function classifyLLMOutput(text2) {
   const directives = social.actions.map((action) => ({ type: "friend_feed_reply", action }));
   directives.push(...contracts.actions.map((action) => ({ type: "contract", fields: action.fields })));
   directives.push(...visits.actions.map((action) => ({ type: "home_visit_reply", action })));
-  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(visits.text);
+  directives.push(...shortcuts.calls.map((call) => ({ type: "app_shortcut", ...call })));
+  if (shortcuts.malformed > 0) console.warn(`[classifier] \u53BB\u6389\u4E86 ${shortcuts.malformed} \u4E2A\u5199\u574F\u7684\u5FEB\u6377\u65B9\u5F0F\u6807\u7B7E`);
+  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(shortcuts.text);
   for (const ev of transferEvents) {
     if (ev.kind === "send") {
       const amount = parseTransferAmount(ev.amount);
@@ -15679,7 +15731,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-20";
+var AMSG_BUNDLE_VERSION = "2026-12-22.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

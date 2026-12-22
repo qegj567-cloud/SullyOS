@@ -222,6 +222,35 @@ describe('processLLMRound — 应用内锁挂在最后一条 push', () => {
   });
 });
 
+describe('processLLMRound — 自定义 App 的快捷方式', () => {
+  const TAG = '[[APP:com.example.mood:log-mood|mood=开心]]';
+  const directive = { type: 'app_shortcut', appId: 'com.example.mood', shortcutId: 'log-mood', args: { mood: '开心' } };
+
+  it('不回连，一轮收尾，指令挂在最后一条 push', () => {
+    const decision = processLLMRound(createFireSessionState(), `记下了。\n${TAG}\n晚安。`, build);
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect(decision.pushPayloads.map((p) => p.message)).toEqual(['记下了。', '晚安。']);
+    expect((decision.pushPayloads[0].metadata as any).directives).toBeUndefined();
+    expect((decision.pushPayloads[1].metadata as any).directives).toEqual([directive]);
+  });
+
+  it('只写了标签：不发推送，指令交给 sideEffects 走动作结果', () => {
+    expect(processLLMRound(createFireSessionState(), TAG, build)).toMatchObject({
+      decision: 'skip-push', reason: 'side-effects-only', sideEffects: { directives: [directive] },
+    });
+  });
+
+  it('后一轮复述前一轮写过的发起，只留一次', () => {
+    const state = createFireSessionState();
+    expect(processLLMRound(state, `我想想。\n${TAG}\n[[RECALL: 2026-06]]`, build, null, null, 0).decision).toBe('tool-request');
+    const decision = processLLMRound(state, `想起来了。\n${TAG}`, build, null, null, 1);
+    expect(decision.decision).toBe('finish');
+    if (decision.decision !== 'finish') return;
+    expect((decision.pushPayloads.at(-1)!.metadata as any).directives).toEqual([directive]);
+  });
+});
+
 describe('processLLMRound — 无正文边界', () => {
   // 空正文的 push 连 banner body 都是空的：用户锁屏收到一条只有标题的空横幅、未读 +1、
   // 点进去 0 气泡。所以没正文就整条不发，副作用一起放弃，两种成因分开记进 last_skip。

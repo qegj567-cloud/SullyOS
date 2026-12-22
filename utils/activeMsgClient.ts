@@ -98,6 +98,7 @@ import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClo
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
 import { getAppLockPromptContext } from './appLockPromptContext';
+import { loadCustomAppChatPrompt } from './customApps/shortcuts';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
 import {
@@ -1325,6 +1326,10 @@ export const buildFirePack = async (
   const appLock = templateStub ? null : getAppLockPromptContext(char, Date.now());
   const appLockTeaching = appLock?.teaching ?? '';
   const appLocks: AmsgFirePack['appLocks'] = appLock?.locks ?? undefined;
+  // 自定义 App 供角色使用：和私聊取同一份，清单接在角色设定后面，状态放末段的实时读数里。
+  // App 没有后台，状态只在它打开时才变，变了会打脏重传（见 amsgStateSync），所以两段都在打包时烤好。
+  const appChat = templateStub ? { shortcuts: '', status: '' }
+    : await loadCustomAppChatPrompt({ scene: 'chat.private', characterId: char.id });
   const legacyHint = buildLegacyStyleProactiveHint(userProfile.name || '对方', timeAware);
   // 前台每轮都注入的时差说明（「你身处 X 时区……对方可能在不同时区」）。它是静态文案、
   // 不随时间变，所以打包时就烤进模板；到点由 AMSG_SLOT_USER_CLOCK 补上「对方那边现在
@@ -1412,7 +1417,7 @@ export const buildFirePack = async (
     ...(recallHint ? [recallHint] : []),
     '',
     '【角色系统设定】',
-    systemPrompt + appLockTeaching + outputStyle.prompt,
+    systemPrompt + appLockTeaching + (appChat.shortcuts && `\n\n${appChat.shortcuts}\n`) + outputStyle.prompt,
     `（注意：上面角色设定里的情绪、印象等状态是最近一次聊天时的快照。${timeAware ? '此刻的时间、你正在做什么' : '你此刻正在做什么'}，以下方「当前时刻补充」为准。）`,
     '',
     '【最近对话上下文】',
@@ -1436,7 +1441,7 @@ export const buildFirePack = async (
     // 没有待触发任务时 worker 填空串，这一行连带消失。
     // 最后是「外面的世界此刻什么样」（节日 / 天气 / 热搜）：跟时间同属「此刻的读数」，
     // 一样由 worker 到点现拉现填，拉不到就整段消失。
-    `${timeAware ? AMSG_SLOT_TIME_SINCE_USER : ''}${AMSG_SLOT_TASK_LIST}${noticesBlock ? `\n\n${noticesBlock}` : ''}${AMSG_SLOT_REALTIME_WORLD}`,
+    `${timeAware ? AMSG_SLOT_TIME_SINCE_USER : ''}${AMSG_SLOT_TASK_LIST}${noticesBlock ? `\n\n${noticesBlock}` : ''}${AMSG_SLOT_REALTIME_WORLD}${appChat.status && `\n\n${appChat.status}`}`,
     '',
     legacyHint,
     '',

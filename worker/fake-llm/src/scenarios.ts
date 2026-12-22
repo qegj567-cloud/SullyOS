@@ -175,6 +175,11 @@ export const SIDE_EFFECT_TAGS: Record<string, { describe: string; line: (ctx: Ct
     quote: { describe: '引用用户的话', line: ctx => `[[QUOTE: ${userWords(ctx.lastUser) || '你好'}]]\n我在回你这句。` },
     // utils/friendFeedReplyFormat.ts extractFriendFeedReplyTags
     'friend-feed': { describe: '哔哔（好友圈）评论', line: friendFeedTag },
+    // utils/customApps/shortcuts.ts buildCustomAppShortcutBlock：照抄清单里列出的第一个标签，参数的「值」原样留着；没有清单时用占位，App 核对不过、只记一条警告
+    'app-shortcut': {
+        describe: '发起自定义 App 的快捷方式', taughtBy: '### 应用快捷方式',
+        line: ctx => `我帮你点开这个。\n${ctx.requestText.match(/标签：(\[\[APP:[^\]]+\]\])/)?.[1] ?? '[[APP:com.example.fake:open]]'}`,
+    },
 };
 
 /** 回连标签：会让 App 再请求一轮模型，下一轮由 isFollowUpRound 认出来给收尾正文。 */

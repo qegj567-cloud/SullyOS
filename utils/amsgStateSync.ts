@@ -49,6 +49,7 @@ import { trackEvent } from './analytics';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
+import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
 
 /** 失败重试的退避起点，逐次翻倍（30s → 60s → 120s）。 */
@@ -144,7 +145,8 @@ const persistDirtyMark = (charId: string) => {
  * 只清「内存里已经不脏」的：上传期间同角色又被打脏的话，新标记不能被这批的收尾抹掉。
  */
 const prunePersistedMarks = (batch: AmsgSyncSnapshot[]) => {
-  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id)));
+  // 自定义 App 冷却里又变过的同样不清：那次改动还没进快照，底账是它唯一的记录。
+  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id) && !customAppPromptCooling.get(id)));
   if (settled.size === 0) return;
   writePendingCharIds(readPendingCharIds().filter((id) => !settled.has(id)));
 };
@@ -154,9 +156,10 @@ const bindLifecycleListener = () => {
   lifecycleBound = true;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      if (dirty.size > 0) {
-        void flushAmsgState('hidden');
-      }
+      // 冷却里又变过的先打脏（读一次库），再和已经脏的并成一次请求；没有的话当场冲刷
+      const settling = settleCustomAppPromptChanges();
+      if (settling) void settling.then(() => { if (dirty.size > 0) void flushAmsgState('hidden'); });
+      else if (dirty.size > 0) void flushAmsgState('hidden');
       if (credScheduleTimer != null) {
         clearTimeout(credScheduleTimer);
         credScheduleTimer = null;
@@ -247,27 +250,71 @@ export const markAmsgStateDirtyForAll = (scope: {
   }
 };
 
-/**
- * 应用内锁或可锁名单变了。它们存在 localStorage、不经 updateCharacter，得自己打脏：fire_pack 里
- * 烤着跟名单走的教学和锁的原始数据，不刷的话角色到点看到的还是旧锁（docs/app-lock.md）。
- * 只动开了 appLockEnabled 的角色，没开的包里本来就没有这两样。角色开关本身走 updateCharacter，那里已经打脏。
- */
-const onAppLocksChanged = async () => {
+/** 存在角色之外、不经 updateCharacter 的内容变了，给烤着它的那些角色打脏。 */
+const markStoredCharactersDirty = async (what: string, isAffected: (char: CharacterProfile) => boolean) => {
   try {
     const [characters, userProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile(), DB.getGroups()]);
     if (!userProfile) return;
-    const targets = characters.filter((char) => char.appLockEnabled === true);
+    const targets = characters.filter(isAffected);
     if (targets.length === 0) return;
     // 不在 React 里，同推送路径从本机设置读实时配置：缺了它重打的模板会少掉工具说明。
     const { loadRealtimeConfigFromLocalStorage } = await import('./activeMsgRuntime');
     const realtimeConfig = loadRealtimeConfigFromLocalStorage();
     for (const char of targets) markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
   } catch (error) {
-    console.warn(`${HEADER} 应用内锁变化后没能给云端快照打脏`, error);
+    console.warn(`${HEADER} ${what}变化后没能给云端快照打脏`, error);
   }
 };
-// 只听本页的写入，不听 storage 事件：写锁的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
-if (typeof window !== 'undefined') window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+
+/**
+ * 应用内锁或可锁名单变了。它们存在 localStorage：fire_pack 里烤着跟名单走的教学和锁的原始数据，
+ * 不刷的话角色到点看到的还是旧锁（docs/app-lock.md）。
+ * 只动开了 appLockEnabled 的角色，没开的包里本来就没有这两样。角色开关本身走 updateCharacter，那里已经打脏。
+ */
+const onAppLocksChanged = () => markStoredCharactersDirty('应用内锁', (char) => char.appLockEnabled === true);
+
+/** 自定义 App 的状态变化引起的重传，同一个角色至少隔这么久。 */
+export const CUSTOM_APP_PROMPT_COOLDOWN_MS = 30_000;
+/** 冷却中的角色 → 冷却期间又变过没有。 */
+const customAppPromptCooling = new Map<string, boolean>();
+
+/**
+ * 自定义 App 供角色使用的清单或状态变了（docs/custom-apps.md「供角色使用」），fire_pack 里烤着这两段。
+ * 第一次变化马上打脏，之后隔一段再传最后的样子：计时类 App 可能每秒改一次状态，
+ * 而每次重传都要重打整份快照、重跑一次记忆召回。
+ */
+const onCustomAppPromptChanged = (characterIds: string[]) => {
+  bindLifecycleListener();
+  const due = new Set<string>();
+  for (const id of characterIds) {
+    if (customAppPromptCooling.has(id)) {
+      customAppPromptCooling.set(id, true);
+      // 冷却里的改动只在内存里等着；先记进底账，这期间整个应用被关掉的话，下次启动照底账补传
+      persistDirtyMark(id);
+      continue;
+    }
+    customAppPromptCooling.set(id, false);
+    due.add(id);
+    setTimeout(() => {
+      const changedAgain = customAppPromptCooling.get(id);
+      customAppPromptCooling.delete(id);
+      if (changedAgain) onCustomAppPromptChanged([id]);
+    }, CUSTOM_APP_PROMPT_COOLDOWN_MS);
+  }
+  if (due.size > 0) void markCustomAppPromptDirty(due);
+};
+const markCustomAppPromptDirty = (ids: ReadonlySet<string>) => markStoredCharactersDirty('自定义 App 的快捷方式或状态', (char) => ids.has(char.id));
+/** 切到后台时不等冷却：后台页面的定时器会被冻结，角色到点会带着旧状态说话。没有要补的返回 null；打脏失败不会抛。 */
+const settleCustomAppPromptChanges = (): Promise<void> | null => {
+  const ids = new Set([...customAppPromptCooling].filter(([, changedAgain]) => changedAgain).map(([id]) => id));
+  ids.forEach((id) => customAppPromptCooling.set(id, false));
+  return ids.size > 0 ? markCustomAppPromptDirty(ids) : null;
+};
+// 只听本页的写入，不听 storage 事件：改动的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
+if (typeof window !== 'undefined') {
+  window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+  window.addEventListener(CUSTOM_APP_PROMPT_CHANGED_EVENT, (event) => onCustomAppPromptChanged((event as CustomEvent<string[]>).detail));
+}
 
 /**
  * 把没传上去的快照放回待传队列。
