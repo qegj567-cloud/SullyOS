@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppWriteNoAsk, stepsWithCurrent } from './grantEdits';
+import { editCustomAppSecret, grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppNetworkHost, revokeCustomAppWriteNoAsk, stepsWithCurrent } from './grantEdits';
 import {
   MEMORY_RECALL_PER_DAY_DEFAULT, MEMORY_RECALL_PER_DAY_STEPS, MODEL_KIND_LIMITS, WRITE_AUTO_PER_DAY_DEFAULT, WRITE_AUTO_PER_DAY_STEPS,
 } from './limits';
@@ -32,6 +32,20 @@ describe('自定义 App 授权的收回', () => {
     expect(revokeCustomAppWriteNoAsk({ writeNoAsk: ['say|a', 'note'], modelNoAsk: true }, 'say|a')).toEqual({ writeNoAsk: ['note'], modelNoAsk: true });
     expect(parseWriteNoAsk('say|a|b')).toEqual({ purposeId: 'say', characterId: 'a|b' });
     expect(parseWriteNoAsk('note')).toEqual({ purposeId: 'note' });
+  });
+
+  it('同意过连接的主机可以逐个收回；收回角色时不动它们', () => {
+    expect(revokeCustomAppNetworkHost({ networkHosts: ['a.example.com', 'b.example.com'], userProfile: true }, 'a.example.com')).toEqual({ networkHosts: ['b.example.com'], userProfile: true });
+    expect(revokeCustomAppCharacter({ characters: ['a'], networkHosts: ['a.example.com'] }, 'a').networkHosts).toEqual(['a.example.com']);
+  });
+
+  it('密钥逐把改、删，别的不动，传进来的那份不改', () => {
+    const secret = { id: 'key', label: 'Key', host: 'a.example.com' };
+    const values = { 'key|a.example.com': 'old', 'other|a.example.com': 'x' };
+    expect(editCustomAppSecret(undefined, secret, ' v ')).toEqual({ 'key|a.example.com': 'v' });
+    expect(editCustomAppSecret(values, secret, 'new')).toEqual({ 'key|a.example.com': 'new', 'other|a.example.com': 'x' });
+    expect(editCustomAppSecret(values, secret, '  ')).toEqual({ 'other|a.example.com': 'x' });
+    expect(values['key|a.example.com']).toBe('old');
   });
 
   it('只挂在读聊天或记忆里的角色也列得出来', () => {

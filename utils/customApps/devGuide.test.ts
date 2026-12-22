@@ -15,6 +15,7 @@ import {
   CUSTOM_APP_DEV_GUIDE,
   CUSTOM_APP_DEV_GUIDE_DOWNLOAD,
   CUSTOM_APP_DEV_GUIDE_RULES,
+  CUSTOM_APP_NETWORK_EXAMPLE,
   CUSTOM_APP_SAMPLE,
   CUSTOM_APP_SAMPLE_CARD,
   CUSTOM_APP_WIDGET_EXAMPLE,
@@ -27,11 +28,20 @@ import {
   AUDIO_DATA_MAX_LENGTH,
   AUDIO_MAX_CHANNELS,
   CHAT_RECENT_MAX,
+  CUSTOM_APP_API_VERSION,
   HEARTBEAT_TIMEOUT_MS,
   MODEL_AUTO_PER_DAY_DEFAULT,
   MODEL_INPUT_MAX_LENGTH,
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
+  NETWORK_BODY_MAX_BYTES,
+  NETWORK_HEADER_VALUE_MAX_LENGTH,
+  NETWORK_PER_DAY,
+  NETWORK_PER_MINUTE,
+  NETWORK_RESPONSE_MAX_BYTES,
+  NETWORK_TIMEOUT_MS,
+  NETWORK_VALUES_MAX_BYTES,
+  NETWORK_VALUES_MAX_DEPTH,
   PACKAGE_ICON_MAX_BYTES,
   PACKAGE_MAX_BYTES,
   PROMPT_TIMEOUT_MS,
@@ -113,14 +123,17 @@ describe('开发文档覆盖全部接口和名单', () => {
       `最多 ${WIDGET_SLOTS_MAX} 个`,
       `最多 ${WIDGET_TEXT_MAX_LENGTH} 字的字符串`,
       `{ source: 'widget', widgetId }`,
+      `每分钟最多 ${NETWORK_PER_MINUTE} 次、每天 ${NETWORK_PER_DAY} 次，失败的也算`,
+      `最多等 ${NETWORK_TIMEOUT_MS / 1000} 秒，响应不超过 ${NETWORK_RESPONSE_MAX_BYTES / MB} MB`,
+      `填完不超过 ${NETWORK_HEADER_VALUE_MAX_LENGTH} 字；全部填值不超过 ${NETWORK_VALUES_MAX_BYTES / 1024} KB、最多套 ${NETWORK_VALUES_MAX_DEPTH} 层，填完的 body 不超过 ${NETWORK_BODY_MAX_BYTES / 1024} KB`,
     ]) {
       expect(doc).toContain(text);
     }
   });
 
-  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件和自绘菜单入口，上限随之放宽；再涨就该考虑把示例挪出提示词
-  it('正文不超过 9000 个汉字，不提内部实现，不出现三个连续的反引号', () => {
-    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(9000);
+  // 写入一节带了十张字段表和卡片规矩，后来又加了流式、启动参数、跳转，选图、识图、语音合成和声音（含格式名单），以及桌面组件、自绘菜单入口和联网，上限随之放宽；再涨就该考虑把示例挪出提示词
+  it('正文不超过 9900 个汉字，不提内部实现，不出现三个连续的反引号', () => {
+    expect(bodyWithoutSample.match(/\p{Script=Han}/gu)!.length).toBeLessThanOrEqual(9900);
     expect(doc).not.toMatch(/Remote DOM|渲染器|内容策略/);
     expect(doc).not.toContain('```');
   });
@@ -128,14 +141,22 @@ describe('开发文档覆盖全部接口和名单', () => {
 
 describe('文档里的组件示例', () => {
   it('接在完整示例的 manifest 上能通过校验，文档里原样写着它', () => {
-    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] });
+    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, api: 2, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] });
     expect(result.ok && result.manifest.widgets).toEqual([CUSTOM_APP_WIDGET_EXAMPLE]);
     expect(doc).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
   });
 });
 
+describe('文档里的联网示例', () => {
+  it('接在完整示例的 manifest 上能通过校验、原样不变，文档里原样写着它', () => {
+    const result = validateManifest({ ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_NETWORK_EXAMPLE });
+    expect(result).toMatchObject({ ok: true, manifest: CUSTOM_APP_NETWORK_EXAMPLE });
+    expect(doc).toContain(JSON.stringify(CUSTOM_APP_NETWORK_EXAMPLE));
+  });
+});
+
 describe('文档里写的 manifest 规矩和校验一致', () => {
-  const base = { ...CUSTOM_APP_SAMPLE.manifest };
+  const base = { ...CUSTOM_APP_SAMPLE.manifest, api: CUSTOM_APP_API_VERSION };
   const accepts = (patch: Record<string, unknown>) => validateManifest({ ...base, ...patch }).ok;
   const text = (length: number) => '字'.repeat(length);
   const purposes = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `p${i}`, label: '用途', trigger: 'user' }));
@@ -163,6 +184,34 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
     expect(write(entries(1), urls(R.imageUrlsMax)) && !write(entries(1), urls(R.imageUrlsMax + 1))).toBe(true);
     const longUrl = (length: number) => `https://example.com/${'a'.repeat(length - 'https://example.com/'.length)}`;
     expect(write(entries(1), [longUrl(R.imageUrlMaxLength)]) && !write(entries(1), [longUrl(R.imageUrlMaxLength + 1)])).toBe(true);
+  });
+
+  it('联网请求和密钥的个数、长度，占位能放在哪', () => {
+    const R = MANIFEST_RULES;
+    const origin = 'https://api.example.com/';
+    const list = <T>(count: number, item: (index: number) => T) => Array.from({ length: count }, (_, i) => item(i));
+    const requests = (items: Record<string, unknown>[], secrets?: unknown[]) =>
+      accepts({ permissions: ['model', 'network'], requests: items.map((item, i) => ({ id: `r${i}`, label: '查', method: 'POST', url: origin, ...item })), ...(secrets ? { secrets } : {}) });
+    /** 刚好 length 个能过，多一个就不行。 */
+    const limit = (length: number, passes: (length: number) => boolean) => expect([passes(length), passes(length + 1)]).toEqual([true, false]);
+    limit(R.requestsMax, (n) => requests(list(n, () => ({}))));
+    limit(R.requestUrlMaxLength, (n) => requests([{ url: origin + 'a'.repeat(n - origin.length) }]));
+    limit(R.requestHeadersMax, (n) => requests([{ headers: Object.fromEntries(list(n, (i) => [`X-${i}`, 'a'])) }]));
+    limit(R.requestHeaderMaxLength, (n) => requests([{ headers: { 'X-A': 'a'.repeat(n) } }]));
+    limit(R.requestBodyMaxKb * 1024, (n) => requests([{ body: ['a'.repeat(n - 4)] }]));
+    limit(R.secretsMax, (n) => requests([{ url: origin + list(n, (i) => `{secret:k${i}}`).join('/') }], list(n, (i) => ({ id: `k${i}`, label: 'Key', host: 'api.example.com' }))));
+    // 占位只在路径、查询、请求头的值和 body 的字符串值里；域名、body 的键名不行，别的花括号也不行
+    expect(requests([{ url: `${origin}{a}?q={b}`, headers: { 'X-A': '{c}' }, body: { d: 'x{d}' } }])).toBe(true);
+    for (const bad of [{ url: 'https://{host}.example.com/' }, { body: { '{key}': 1 } }, { url: `${origin}{1a}` }, { body: ['{'] }]) expect(requests([bad]), JSON.stringify(bad)).toBe(false);
+    // GET 不能带 body；IP、localhost、内网域名、# 和由浏览器定的请求头不收
+    for (const bad of [{ method: 'GET', body: {} }, { url: 'https://10.0.0.1/' }, { url: 'https://localhost/' }, { url: 'https://nas.local/' }, { url: `${origin}#a` }, { url: 'http://api.example.com/' }, { headers: { Cookie: 'a' } }]) {
+      expect(requests([bad]), JSON.stringify(bad)).toBe(false);
+    }
+    // 申请了 network 就要登记请求，反过来也一样；不能标成必需；登记的密钥要用到
+    expect(accepts({ permissions: ['model', 'network'] })).toBe(false);
+    expect(accepts({ requests: [{ id: 'r', label: '查', method: 'GET', url: origin }] })).toBe(false);
+    expect(accepts({ permissions: ['model', 'network'], requiredPermissions: ['network'], requests: [{ id: 'r', label: '查', method: 'GET', url: origin }] })).toBe(false);
+    expect(requests([{}], [{ id: 'k', label: 'Key', host: 'api.example.com' }])).toBe(false);
   });
 
   it('写入入口的 target、as、trigger 和图片地址按文档的规矩校验', () => {
@@ -206,6 +255,11 @@ describe('文档里写的 manifest 规矩和校验一致', () => {
 });
 
 describe('完整示例', () => {
+  it('示例和写入示例的 api 填的是实际需要的最低版本：写高了旧版本的应用会拒装', () => {
+    expect(CUSTOM_APP_SAMPLE.manifest.api).toBe(1);
+    expect(CUSTOM_APP_WRITE_EXAMPLE.manifest.api).toBe(1);
+  });
+
   it('manifest 能通过校验，校验后原样不变', () => {
     const result = validateManifest(CUSTOM_APP_SAMPLE.manifest);
     expect(result).toEqual({ ok: true, manifest: { ...CUSTOM_APP_SAMPLE.manifest, requiredPermissions: [] } });
@@ -305,6 +359,18 @@ describe('写入一节', () => {
   it('制作器的提示词里带着写入一节', () => {
     expect(CUSTOM_APP_DEV_GUIDE_RULES).toContain(section);
   });
+});
+
+it('联网接口会抛的每个短码都写在它的「会抛」那一行', () => {
+  const section = doc.slice(doc.indexOf('联网（network）：'));
+  const throwsLine = section.split('\n').find((line) => line.startsWith('- 会抛：'))!;
+  const source = fs.readFileSync(path.resolve(__dirname, 'hostApi.ts'), 'utf8');
+  const branch = source.slice(source.indexOf('const askNetwork = async'), source.indexOf('const autoWriteLimitReached'));
+  const codes = new Set([...branch.matchAll(/networkBlocked\('([a-z_]+)'\)/g)].map((match) => match[1]).concat('network_failed'));
+  // 没申请权限在第 6 节开头统一写过；unavailable 只在宿主没接上发送时出现，运行页总是接着的
+  for (const code of ['permission_not_declared', 'unavailable']) codes.delete(code);
+  expect(codes.size).toBeGreaterThan(5);
+  for (const code of codes) expect(throwsLine, code).toContain(code);
 });
 
 describe('HTML 卡片的规矩和真的消毒器一致', () => {

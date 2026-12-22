@@ -54,7 +54,7 @@ const documents = new Set([
     'space_selection:os_realtime_config', 'space_selection:os_user_location_privacy_v1',
     'check_phone_api', 'study_api_config', 'world_home_api', 'push_vapid_v1',
     'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
-    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'browser_brave_key',
+    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'browser_brave_key',
     'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1', 'sully_video_parse_key_v1',
     'sully:tikhub:key:v1', 'qqBridge:wsUrl', 'qqBridge:token', 'qqBridge:whitelist',
     'os_xhs_spider_v3_session', 'sullyos_dev_fake_llm_v1',

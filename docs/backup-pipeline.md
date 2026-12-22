@@ -292,8 +292,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
     - 媒体备份只带每个 App 的 `id` 和图标，恢复时补到本机已装、`id` 相同的 App 上，其余字段不动，本机没装的忽略，不新建。数据表不进媒体包。这样「文字包 + 媒体包」先后恢复时图标能补回来，恢复一个旧的媒体包也不会把 App 的代码和数据回滚。单用户媒体包用 `customAppIcons` 字段，多用户走 `spaceMediaRow` 和 `MEDIA_MERGE_STORES`。
     - 多用户格式和旧格式迁入时，这几张表除图标外原样进出，不经通用打包、恢复检查、还原和迁入改编号，写入记录的编号按上一条单独改（`userSpaceBackup.ts` 的 `OPAQUE_STORE_ASSET_FIELDS`）。图标有两个字段：显示用的 `icon`，和用户换过图标时包里原图标的留底 `packageIcon`，两个都按图标处理，媒体包里成对带着。通用打包会拆开改写像 JSON 的字符串，恢复检查会把 `{"__spaceDate": …}` 这类对象当成备份标记，App 存一条这样的数据就能让整份备份恢复失败。
     - 单用户格式登记在 `OSContext.tsx` 的 `allStores`、仅媒体清单（只有 `custom_apps`）、`backupArrayFieldByStore`、`noImageStores`（只登记数据表，包那张表要处理图标），`db.ts` 的 `importFullData`，以及 `legacyIndependentUserImport.ts` 的 `tableFields`。
-    - 授权记录（`grants`）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
-    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）不带过来，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
+    - 授权记录（`grants`）、用户给 App 填的联网密钥（`secretValues`，键是「密钥 id|主机」）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出；联网密钥是凭据，按下文「API 密钥」处理。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
+    - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）、识图和语音合成的「不再提醒」（`mediaNoAsk`）、同意过连接的主机（`networkHosts`）不带过来，联网密钥只留登记里 id 和主机都对得上的，空着的位置也留着等填回，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
     - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts`、`utils/customApps/restoredApps.test.ts` 钉住。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置**：多用户格式把每个空间自己的设置键和各空间共用的设置键全部带上，只排除 `privateLocalExcluded` 登记的键：设备状态（推送令牌、时钟水位、进度标记等）和隐私（定位等）。仅媒体模式只带外观相关的几个前缀。凭据按「带走后端连接」和「带走 API 密钥」两个偏好处理，见「API 密钥」。`userSpaceExportStreaming.test.ts` 钉住：没登记的新键进包，排除名单里的键不进。下面逐条记着排除或特殊处理的键：
@@ -334,8 +334,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 
 **登记表。** 哪些地方算密钥，全部登记在 `utils/backupSecrets.ts`，导出和恢复都只认这一份：
 
-- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、音乐登录 cookie、定位的高德/Geoapify Key）。
-- 数据库表（`STORE_SECRETS`）：角色（独立对话 API、情绪 API、向量化、彼方 API）、家园世界、模拟人生、彼方设置的 `api` 行、`assets` 的 `friend_feed_api` 和 `desktop_pet_api` 行、协同工作的设置。
+- 本地设置键（`LOCAL_SECRET_KEYS`，加上按名字规律的 `*_api_config`、`*_api_key`）：要么整个值都是密钥（Brave、Firecrawl、TikHub、解析 Key、瑞幸/麦当劳 token、邮局管理 token、美化作者身份和登录会话、主动消息 2.0 待上传的凭据和凭据指纹），要么按字段名去掉其中几项（各处 API 配置和预设里以 `apiKey` 结尾的字段、实时感知的天气/热点/Notion/飞书/小红书凭据、远程向量的 anon key、云备份的密码和 GitHub token、VAPID 私钥、MCP 服务器的 token/代理 key/自定义请求头的值、自定义 App 联网代理 `sullyos_custom_app_proxy_v1` 的 `key`、音乐登录 cookie、定位的高德/Geoapify Key）。
+- 数据库表（`STORE_SECRETS`）：角色（独立对话 API、情绪 API、向量化、彼方 API）、家园世界、模拟人生、彼方设置的 `api` 行、`assets` 的 `friend_feed_api` 和 `desktop_pet_api` 行、协同工作的设置、自定义 App（`custom_apps`）的 `secretValues`。
 - 单用户格式里按字段名存的设置（`apiConfig`、`realtimeConfig`、`*Local` 等）映射回上面的本地设置键，用同一条规则。
 
 规则按「字段名路径」匹配（数组下标不算），找不到的字段不猜。不按字段名在全库里搜，是因为恢复时要按位置把本机的值填回去，猜出来的位置填不回。`backupSecrets.test.ts` 扫代码里读写本地设置的键名，名字像密钥却没登记、又不是设备状态的会挂；新加存密钥的地方要在登记表里加一行。
@@ -358,6 +358,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 - 定位设置开着高德或 Geoapify 时 Key 是必填的，去掉 Key 的设置恢复时校验不过、整份恢复会失败。这种情况整份定位设置不带（隐藏地点也一起不带），恢复时本机的定位设置原样保留；定位没开或用基础定位时只去掉 Key。
 - 美化作者身份没有密码就不成立，整份不带。
 - 绑定了预设的槽位里存着预设指纹（`presetFp`，由地址、密钥、模型算出的 32 位摘要，不可逆），导出时原样保留。恢复到原设备时密钥填回，指纹对得上；恢复到没有密钥的新设备时，用户在预设里重填密钥后，这些槽位不会自动跟着更新，要逐个重填或重新选预设。
+- 自定义 App 的联网代理设置 `sullyos_custom_app_proxy_v1`（`{ url, key }`）是各用户空间共用的普通设置，跟着备份走，不排除；关掉「导出文件包含 API 密钥」时只去掉 `key`，地址照带。单用户格式走 `sullyos_` 开头的键那一条，不用另外登记。
 - 没覆盖的：自定义 App 自己存的数据（`custom_app_data`，内容由 App 决定，猜不到哪些是密钥），角色安全快照库 `SullyOS_CharacterSafety`（不进普通备份）。
 
 `backupSecrets.test.ts` 钉住：两种格式关掉开关导出后整份文件里找不到登记过的密钥、其余设置照常；恢复到有密钥的设备全部保留、到空设备留空、带密钥的备份照旧覆盖、迁入为独立用户不带本机密钥。

@@ -12,7 +12,8 @@ import { createCustomAppHostData, type CustomAppHostState } from '../../utils/cu
 import { createCustomAppPromptUi } from '../../utils/customApps/prompts';
 import { customAppModelUsage } from '../../utils/customApps/modelUsage';
 import { createCustomAppAudio } from '../../utils/customApps/hostAudio';
-import { getInstalledCustomAppsSnapshot, setCustomAppGrants } from '../../utils/customApps/installed';
+import { getInstalledCustomAppsSnapshot, readCustomAppSecrets, setCustomAppGrants, setCustomAppSecret } from '../../utils/customApps/installed';
+import { sendCustomAppRequest } from '../../utils/customApps/networkSend';
 import { STORAGE_DEFAULT_QUOTA_BYTES } from '../../utils/customApps/limits';
 import type { CustomAppLaunch, InstalledCustomApp } from '../../utils/customApps/types';
 import { useOpenCharacterChat } from '../launcher/widgetData';
@@ -86,6 +87,11 @@ const CustomAppSandbox: React.FC<Props> = ({ app, launch, onStopped, onLog, onRe
       usage: customAppModelUsage(app.id),
       // 朗读和 App 自带的声音由宿主播；App 关掉时 host.dispose 全部停掉
       audio: createCustomAppAudio(),
+      network: {
+        send: sendCustomAppRequest,
+        loadSecrets: () => readCustomAppSecrets(app.id),
+        saveSecret: (secretId, value) => setCustomAppSecret(app.id, secretId, value),
+      },
       track: tracker.track,
       launch,
       openChat: (characterId) => openChat.current(characterId),

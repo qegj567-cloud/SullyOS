@@ -61,12 +61,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.seen = []
 
         self.review_seen = []
+        self.subs = {}  # 假的审核 Worker 里的送审记录：消息 ID → 一行
         self.review_routes = {}  # 接口路径 → (状态码, JSON) 或 async 函数(req)
 
         async def fake_worker(req):
             if req.path.startswith("/review/"):  # 假的审核 Worker
                 body = await req.json() if req.method == "POST" else None
                 path = req.path[len("/review"):]
+                if path.startswith("/admin/submissions"):  # 送审记录：真的存起来，不进 review_seen
+                    return web.json_response(self.submissions_api(path, dict(req.query), body))
                 self.review_seen.append({"path": path, "query": dict(req.query), "json": body,
                                          "auth": req.headers.get("Authorization")})
                 route = self.review_routes[path]
@@ -135,6 +138,31 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         await self.up_runner.cleanup()
         await self.relay.close()
         self.tmp.cleanup()
+
+    def submissions_api(self, path, query, body):
+        """和 worker/app-review 的 /admin/submissions* 同样的行为。"""
+        if path == "/admin/submissions":
+            return {"submission": self.subs.get(query.get("message")), "today": self.sent_today(query.get("author"))}
+        mid = body["messageId"]
+        if path.endswith("/decide"):
+            row = self.subs.setdefault(mid, self.sub(author=None, name=None))
+            claimed = row["decision"] is None
+            row["decision"] = row["decision"] or body["decision"]
+            return {"claimed": claimed, "submission": row if claimed else None}
+        old = [k for k, v in self.subs.items() if body["kind"] == v["kind"] == "package" and v["decision"] is None
+               and (v["authorId"], v["appId"]) == (body["authorId"], body["appId"]) and k not in body["keep"]]
+        for k in old:
+            self.subs[k]["decision"] = "superseded"
+        self.subs[mid] = {"version": None, "notes": None, "decision": None, **body}
+        return {"superseded": old}
+
+    @staticmethod
+    def sub(kind="package", author="5", app_id="app.diary", name="日记", version="1.0.0", notes=None):
+        return {"kind": kind, "authorId": author, "appId": app_id, "name": name, "version": version, "notes": notes,
+                "decision": None}
+
+    def sent_today(self, author):
+        return sum(v["authorId"] == author and v["kind"] == "package" for v in self.subs.values())
 
     def command(self, name, user="1", roles=(ROLE,), permissions="0", options=None, guild=GUILD):
         return {"type": 2, "guild_id": guild, "data": {"name": name, "options": options or []},
@@ -715,11 +743,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         calls = await self.fire(self.submit_it(), fail={("POST", f"/channels/{REVIEW_CH}/messages"): 413})
         self.assertIn("加起来太大", self.final_text(calls))
-        self.assertEqual(self.relay.submissions_today("5"), 0)  # 失败的都不算
-        for _ in range(3):
+        self.assertEqual(self.sent_today("5"), 0)  # 失败的都不算
+        for _ in range(R.REVIEW_SUBMITS_PER_DAY):
             self.assertIn("已提交", self.final_text(await self.fire(self.submit_it())))
         seen = len(self.review_seen)
-        self.assertIn("最多送审 3 次", self.immediate_text(await self.fire(self.submit_it())))
+        self.assertIn(f"最多送审 {R.REVIEW_SUBMITS_PER_DAY} 次", self.final_text(await self.fire(self.submit_it())))
         self.assertEqual(len(self.review_seen), seen)
         self.assertIn("已提交", self.final_text(await self.fire(self.submit_it(user="6"))))  # 按人算
 
@@ -730,7 +758,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "status": "revoked"})
         self.assertIn("撤销过", self.final_text(await self.fire(self.submit_it())))
         self.assertFalse(any(c[1] == f"/channels/{REVIEW_CH}/messages" for c in calls))
-        self.assertEqual(self.relay.submissions_today("5"), 0)
+        self.assertEqual(self.sent_today("5"), 0)
 
     async def test_submit_flags_other_author_using_same_app_id(self):
         self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "sameApp": [
@@ -785,6 +813,38 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(FP, text)
         self.assertIn(f"指纹 `{FP[:12]}`", text)
 
+    async def test_submit_message_lists_network_requests_and_secrets(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        self.zip_body = self.zip_with({"api": 3, "permissions": ["network"], "requests": [
+            {"id": "now", "label": "查天气 @everyone", "method": "GET", "url": "https://api.test/{city}?k={secret:key}"},
+            {"id": "save", "label": "保存", "method": "POST", "url": "https://api.test/notes",
+             "headers": {"Authorization": "Bearer {secret:key}"}, "body": {"text": "{text}\u202e`"}}],
+            "secrets": [{"id": "key", "label": "天气的 Key", "host": "api.test"}]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        for part in ("**权限**　联网\n**联网目标**　`api.test`", "GET `https://api.test/{city}?k={secret:key}`", "POST `https://api.test/notes`",
+                     "请求头 `Authorization: Bearer {secret:key}`", "请求体 `{\"text\": \"{text}\\u202e'\"}`", "- 天气的 Key → `api.test`"):
+            self.assertIn(part, text)
+        self.assertNotIn("@everyone", text.replace("\\@everyone", ""))
+
+    async def test_submit_message_clips_long_network_requests(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
+            {"id": f"r{i}", "label": "很长", "method": "POST", "url": f"https://api.test/{i}/" + "p" * 480,
+             "body": {"text": "长" * 2000}} for i in range(10)]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("https://api.test/0/", text)
+        self.assertIn("（已截断）", text)
+        self.assertRegex(text, r"另有 \d+ 条未列出")
+        # 简介和更新内容占满时，请求明细列不下，目标主机还在
+        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
+            {"id": f"r{i}", "label": "查", "method": "GET", "url": f"https://api.test/{i}/" + "p" * 100} for i in range(10)]})
+        self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
+        text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("**联网目标**　`api.test`", text)
+        self.assertIn("明细没列出", text)
+
     async def test_submit_message_flags_own_menu_anchor(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         self.zip_body = self.zip_with({"permissions": []}, code=b"x" * 2048)
@@ -805,12 +865,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_notes_from_submission_go_into_forum_follow_up(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         await self.fire(self.submit_it(notes="新增夜间模式"))
-        self.assertEqual(self.relay.db.execute("SELECT fingerprint, notes FROM app_submissions").fetchone(),
-                         (FP, "新增夜间模式"))
-        self.relay.db.execute("UPDATE app_submissions SET decision='approved'")
+        row = next(iter(self.subs.values()))
+        self.assertEqual((row["fingerprint"], row["notes"]), (FP, "新增夜间模式"))
 
         async def lookup(req):
-            rows = [self.lookup_row()]
+            rows = [{**self.lookup_row(), "updateNotes": "新增夜间模式"}]
             if req.query["q"] != FP:
                 rows.append(self.lookup_row(fingerprint=FP_OLD, post=f"https://discord.com/channels/{GUILD}/777",
                                             version="0.9"))
@@ -830,7 +889,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             it["member"]["permissions"] = str(1 << 3)  # 服务器管理员权限不算
             self.assertIn("应用审核", self.immediate_text(await self.fire(it)))
         self.assertEqual(self.review_seen, [])
-        self.assertIsNone(self.relay.db.execute("SELECT decision FROM app_submissions").fetchone())
+        self.assertEqual(self.subs, {})
 
     async def test_not_configured_blocks_review_but_not_relay(self):
         for attr in ("app_review_url", "app_review_token", "app_review_role_id", "app_review_channel_id"):
@@ -866,9 +925,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已通过", self.final_text(calls))
         # 第二个审核人再点「通过」或提交「退回」：已经处理过，不再调审核 Worker
         seen = len(self.review_seen)
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("approve", user="2"))))
+        self.assertIn("已经有人处理", self.final_text(await self.fire(self.button_it("approve", user="2"))))
         self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("reject", user="2"))))
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.modal_it("晚了", user="2"))))
+        self.assertIn("已经有人处理", self.final_text(await self.fire(self.modal_it("晚了", user="2"))))
         self.assertEqual(len(self.review_seen), seen)
 
     async def test_approve_without_forum_has_no_publish_button(self):
@@ -938,9 +997,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         calls = await self.fire(self.mark_modal_it(["adult"], note="封面图请换一张"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("审核人附言：封面图请换一张", dm[2]["content"])
-        self.relay.db.execute("UPDATE app_submissions SET decision=NULL")
-        self.relay.db.execute("INSERT OR REPLACE INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                              "VALUES('rm1', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.subs["rm1"] = self.sub("screenshots")
         self.review_routes["/admin/screenshots"] = (200, {**self.lookup_row(), "screenshots": [SHOT_HASH]})
         self.review_routes[f"/screenshots/{SHOT_HASH}"] = self.screenshot_route
         self.review_routes["/admin/lookup"] = (200, {"results": []})
@@ -964,8 +1021,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         text_input = modal["data"]["components"][0]["component"]
         self.assertEqual((text_input["type"], text_input["style"], text_input["max_length"]), (4, 2, 500))
         self.assertTrue(text_input["required"])
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version) "
-                              "VALUES('rm1', '5', '2026-12-16', '日记', '1.0.0')")
+        self.subs["rm1"] = self.sub()
         calls = await self.fire(self.modal_it("缺少隐私说明"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("没有通过", dm[2]["content"])
@@ -974,8 +1030,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
         self.assertIn("已退回", edit[2]["content"])
         self.assertEqual(edit[2]["components"], [])
-        self.assertEqual(self.review_seen, [])  # 退回不调审核 Worker
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("approve"))))
+        self.assertEqual(self.review_seen, [])  # 退回只记处理结果，不动登记
+        self.assertIn("已经有人处理", self.final_text(await self.fire(self.button_it("approve"))))
 
     async def test_publish_only_by_author_and_not_when_revoked_or_posted(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
@@ -1087,6 +1143,123 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                                                           "listed": False})
         self.assertIn("目前不会展示", self.final_text(await self.fire(self.show_it())))
 
+    def manage_it(self, action=None, user="5", values=None, channel="700"):
+        """action 为空是 /应用管理 命令，否则是面板上的按钮、下拉框。"""
+        data = ({"custom_id": f"app_review:{action}", "component_type": 3 if values else 2, "values": values or []}
+                if action else {"name": "应用管理", "type": 1})
+        it = self.base_it(3 if action else 2, data, user=user, roles=())
+        it["channel_id"] = channel
+        return it
+
+    async def view(self, it):
+        return next(c[2] for c in await self.fire(it) if c[1].endswith("/messages/@original"))
+
+    def my_apps(self, *rows):
+        self.review_routes["/admin/lookup"] = (200, {"results": list(rows)})
+
+    async def test_manage_lists_apps_then_opens_one(self):
+        self.my_apps()
+        self.assertIn("还没有过审的 App", (await self.view(self.manage_it()))["content"])
+        other = {**self.lookup_row(FP_OLD), "appId": "app.other", "name": "闹钟"}
+        diary = self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777")
+        self.my_apps(other, diary)
+        listed = await self.view(self.manage_it())
+        self.assertEqual(self.review_seen[-1]["query"], {"author": "5"})
+        self.assertEqual(self.button_ids(listed), ["app_review:manage_pick"])
+        self.assertEqual([o["value"] for o in listed["components"][0]["components"][0]["options"]],
+                         ["app.other", "app.diary"])
+        calls = await self.fire(self.manage_it("manage_pick", values=["app.diary"]))
+        self.assertEqual(calls[0][2], {"type": 6})  # 改原来那条，不另发
+        detail = next(c[2] for c in calls if c[1].endswith("/messages/@original"))
+        self.assertIn("**日记**", detail["content"])
+        self.assertIn("> 写日记", detail["content"])
+        self.assertIn("app_review:manage_desc:app.diary", self.button_ids(detail))
+        publish = next(b for row in detail["components"] for b in row["components"] if "manage_publish" in b["custom_id"])
+        self.assertTrue(publish["disabled"])  # 已经发布过
+        # 在自己 App 的帖子里直接进那个 App；名下只有一个时也是
+        self.assertIn("app_review:manage_desc:app.diary", self.button_ids(await self.view(self.manage_it(channel="777"))))
+        self.my_apps(other)
+        self.assertNotIn("app_review:manage_pick", self.button_ids(await self.view(self.manage_it())))
+
+    async def test_manage_revoked_app_cannot_be_edited(self):
+        self.my_apps(self.lookup_row(status="revoked"))
+        buttons = {b["custom_id"].split(":")[1]: b["disabled"]
+                   for row in (await self.view(self.manage_it()))["components"] for b in row["components"]}
+        self.assertTrue(buttons["manage_desc"] and buttons["manage_shots"] and buttons["manage_publish"])
+        self.assertFalse(buttons["manage_delete"] or buttons["submit"])
+
+    async def test_manage_edits_prefill_and_need_no_app_id(self):
+        self.my_apps(self.lookup_row())
+        await self.view(self.manage_it())
+        modal = (await self.fire(self.manage_it("manage_desc:app.diary")))[0][2]["data"]
+        self.assertEqual(modal["custom_id"], "app_review:desc_modal:app.diary")
+        self.assertEqual(modal["components"][0]["component"]["value"], "写日记")
+        self.review_routes["/admin/description"] = (200, {"appId": "app.diary", "name": "日记", "description": "写日记"})
+        it = self.base_it(5, {"custom_id": modal["custom_id"], "components": [
+            {"type": 18, "component": {"type": 4, "custom_id": "description", "value": "新简介"}}]}, user="5", roles=())
+        self.assertIn("已提交审核", self.final_text(await self.fire(it)))
+        self.assertEqual(self.review_seen[-1]["json"]["appId"], "app.diary")
+        modal = (await self.fire(self.manage_it("manage_shots:app.diary")))[0][2]["data"]
+        self.assertEqual([c["component"]["custom_id"] for c in modal["components"]], ["screenshots"])
+        self.review_routes["/admin/screenshots"] = (200, {"appId": "app.diary", "name": "日记", "count": 1})
+        _, resolved = self.shot_options(("one.png",))
+        it = self.base_it(5, {"custom_id": modal["custom_id"], "components": [
+            {"type": 18, "component": {"type": 19, "custom_id": "screenshots", "values": ["sh1"]}}],
+            "resolved": {"attachments": resolved}}, user="5", roles=())
+        self.assertIn("已提交审核", self.final_text(await self.fire(it)))
+        self.assertEqual(self.review_seen[-1]["json"]["appId"], "app.diary")
+
+    async def test_manage_switches_publish_and_delete(self):
+        self.my_apps({**self.lookup_row(), "autoPublish": 1})
+        self.review_routes["/admin/set-auto-publish"] = (200, {"appId": "app.diary", "name": "日记", "autoPublish": True})
+        shown = await self.view(self.manage_it("manage_auto:on:app.diary"))
+        self.assertEqual(self.review_seen[-2]["json"], {"appId": "app.diary", "authorId": "5", "autoPublish": True})
+        self.assertIn("已开启自动发布", shown["content"])
+        self.assertIn("app_review:manage_auto:off:app.diary", self.button_ids(shown))
+        self.review_routes["/admin/set-auto-publish"] = (404, {"error": "没有这个作者登记过的这个 App"})
+        self.assertIn("没有完成", (await self.view(self.manage_it("manage_auto:on:app.diary", user="6")))["content"])
+        self.review_routes["/admin/set-consent"] = (200, {"name": "日记", "public": False, "listed": False})
+        self.assertIn("不再在应用内展示", (await self.view(self.manage_it("manage_consent:off:app.diary")))["content"])
+        self.review_routes["/admin/set-post"] = (200, {})
+        self.assertIn("/th9", (await self.view(self.manage_it("manage_publish:app.diary")))["content"])
+        prompt = await self.view(self.manage_it("manage_delete:app.diary"))
+        self.assertEqual(self.button_ids(prompt), ["app_review:delete:app.diary"])
+
+    async def test_approve_auto_publishes_when_author_enabled_it(self):
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "autoPublish": True})
+        self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
+        self.review_routes["/admin/set-post"] = (200, {})
+        calls = await self.fire(self.button_it("approve"))
+        self.assertEqual(sum(c[1] == f"/channels/{FORUM}/threads" for c in calls), 1)
+        post_url = f"https://discord.com/channels/{GUILD}/th9"
+        self.assertEqual(self.review_seen[-1]["json"], {"fingerprint": FP, "postUrl": post_url})
+        dm = next(c[2] for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn(post_url, dm["content"])
+        self.assertEqual(self.button_ids(dm), ["app_review:consent:on:app.diary"])
+        self.assertIn("自动发布到论坛", self.final_text(calls))
+        # 审核消息只改一次，没被当成私聊再改
+        self.assertEqual(sum(c[1] == f"/channels/{REVIEW_CH}/messages/rm1" for c in calls), 1)
+
+    async def test_auto_publish_failure_still_notifies_author_with_button(self):
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "autoPublish": True})
+        self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
+        with mock.patch.object(self.relay, "publish_job", side_effect=asyncio.TimeoutError):
+            calls = await self.fire(self.button_it("approve"))
+        dm = next(c[2] for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn("没能确认", dm["content"])
+        self.assertIn(f"app_review:publish:{FP}", self.button_ids(dm))
+        self.assertIn("✅ 已通过", self.final_text(calls))
+        self.assertEqual(self.relay.publishing, set())
+
+    async def test_auto_publish_skipped_when_old_post_must_be_removed_first(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})
+        self.review_routes["/admin/approve"] = (200, {
+            **self.APPROVE_OK, "autoPublish": True, "clearedPostUrl": f"https://discord.com/channels/{GUILD}/777"})
+        calls = await self.fire(self.button_it("approve"))
+        self.assertFalse(any(c[1] == f"/channels/{FORUM}/threads" for c in calls))
+        dm = next(c[2] for c in calls if c[1] == "/channels/dm1/messages")
+        self.assertIn(f"app_review:publish:{FP}", self.button_ids(dm))
+
     async def test_revoke_author_replies_then_notifies_in_background(self):
         thread = f"https://discord.com/channels/{GUILD}/777"
         rows = [{"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "postUrl": thread},
@@ -1152,10 +1325,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             port = s.getsockname()[1]
         self.relay.app_review_url = f"http://127.0.0.1:{port}"
         self.assertIn("连不上审核服务", self.final_text(await self.fire(self.button_it("approve"))))
-        self.assertIsNone(self.relay.db.execute(
-            "SELECT decision FROM app_submissions WHERE message_id='rm1'").fetchone()[0])  # 认领放开了
+        self.assertEqual((self.subs, self.relay.deciding), ({}, set()))  # 没记成已处理，还能再点
         self.assertIn("连不上审核服务", self.final_text(await self.fire(self.submit_it())))
-        self.assertEqual(self.relay.submissions_today("5"), 0)
+        self.assertEqual(self.sent_today("5"), 0)
 
     def panel_button_it(self, user="5"):
         it = self.base_it(3, {"custom_id": "app_review:submit", "component_type": 2}, user=user, roles=())
@@ -1203,7 +1375,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_panel_modal_submits_like_slash_command(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         slash = await self.fire(self.submit_it(notes="修了排版"))
-        self.relay.db.execute("UPDATE app_submissions SET decision='rejected'")  # 免得第二次把第一次作废，两次回复不同
+        next(iter(self.subs.values()))["decision"] = "rejected"  # 免得第二次把第一次作废，两次回复不同
         modal = await self.fire(self.panel_modal_it(notes="修了排版"))
         self.assertEqual(self.review_seen[-1]["json"], {"attachmentUrl": f"{self.cdn}/Diary.zip"})
         self.assertEqual(self.review_seen[-1], self.review_seen[-2])
@@ -1213,18 +1385,17 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             return c[3]["payload_json"], c[3]["files[0]"]
         self.assertEqual(upload(modal), upload(slash))
         self.assertEqual(self.final_text(modal), self.final_text(slash))
-        self.assertEqual(self.relay.submissions_today("5"), 2)
+        self.assertEqual(self.sent_today("5"), 2)
 
     async def test_panel_modal_rejects_non_zip_and_full_quota_skips_modal(self):
         self.assertIn(".zip", self.immediate_text(await self.fire(self.panel_modal_it(filename="app.rar"))))
         self.assertEqual(self.review_seen, [])  # file_types 只是客户端过滤，服务端照样拦
         for i in range(R.REVIEW_SUBMITS_PER_DAY):
-            self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day) VALUES(?, '5', ?)",
-                                  (f"old{i}", R.today().isoformat()))
+            self.subs[f"old{i}"] = self.sub()
         calls = await self.fire(self.panel_button_it())
         self.assertIn("最多送审", self.immediate_text(calls))  # 不弹窗，直接提示
         self.assertEqual(calls[0][2]["type"], 4)
-        self.assertIn("最多送审", self.immediate_text(await self.fire(self.panel_modal_it())))
+        self.assertIn("最多送审", self.final_text(await self.fire(self.panel_modal_it())))
         self.assertEqual(self.review_seen, [])
 
     async def test_panel_not_configured(self):
@@ -1301,9 +1472,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([a["filename"] for a in payload["attachments"]], ["shot-1.png", "shot-2.png"])
         self.assertEqual(upload[3]["files[0]"], PNG_BYTES)
         self.assertIn("已提交审核", self.final_text(calls))
-        self.assertEqual(self.relay.db.execute("SELECT app_id, name FROM app_submissions").fetchall(),
-                         [("app.diary", "日记")])
-        self.assertEqual(self.relay.submissions_today("5"), 0)  # 不占送审次数
+        self.assertEqual([(v["kind"], v["appId"], v["name"]) for v in self.subs.values()],
+                         [("screenshots", "app.diary", "日记")])
+        self.assertEqual(self.sent_today("5"), 0)  # 不占送审次数
 
     async def test_panel_shots_button_opens_modal_and_modal_submits(self):
         it = self.panel_button_it()
@@ -1323,9 +1494,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/one.png"])
 
     async def test_shots_ok_applies_and_updates_forum_post(self):
-        self.assertIn("记录丢了", self.immediate_text(await self.fire(self.shots_ok_it())))
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                              "VALUES('rm2', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.assertIn("记录丢了", self.final_text(await self.fire(self.shots_ok_it())))
+        self.subs["rm2"] = self.sub("screenshots")
         self.assertIn("应用审核", self.immediate_text(await self.fire(self.shots_ok_it(roles=(ROLE,)))))
         self.review_routes["/admin/screenshots"] = (200, {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"),
                                                           "screenshots": [SHOT_HASH]})
@@ -1345,11 +1515,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("截图更新", dm[2]["content"])
         self.assertIn("论坛帖子也已更新", dm[2]["content"])
         self.assertIn("已通过", self.final_text(calls))
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.shots_ok_it(user="2"))))
+        self.assertIn("已经有人处理", self.final_text(await self.fire(self.shots_ok_it(user="2"))))
 
     async def test_reject_screenshot_update_dm_names_it(self):
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                              "VALUES('rm1', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.subs["rm1"] = self.sub("screenshots")
         calls = await self.fire(self.modal_it("截图里有别人的隐私"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("**日记** 的截图更新 没有通过审核", dm[2]["content"])
@@ -1384,20 +1553,6 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_lookup_shows_screenshot_count(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [{**self.lookup_row(), "screenshots": [SHOT_HASH] * 3}]})
         self.assertIn("截图 3 张", self.final_text(await self.fire(self.lookup_it())))
-
-    async def test_old_database_gets_app_id_column(self):
-        path = os.path.join(self.tmp.name, "old.db")
-        import sqlite3
-        db = sqlite3.connect(path)
-        db.execute("CREATE TABLE app_submissions(message_id TEXT PRIMARY KEY, author_id TEXT, day TEXT, name TEXT, "
-                   "version TEXT, decision TEXT)")
-        db.execute("INSERT INTO app_submissions(message_id, name) VALUES('x', '日记')")
-        db.commit()
-        db.close()
-        relay = R.Relay(path, guild_id=GUILD, verified_role_ids=ROLE, admin_role_id=ADMIN_ROLE)
-        self.assertEqual(relay.submission_label("x"), "**日记** ")
-        relay.db.close()
-
 
     # ---------- 敏感内容标签 ----------
 
@@ -1458,7 +1613,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("成人 / 暴露", self.final_text(calls))
         self.assertIn("已经有人处理", self.immediate_text(await self.fire(self.button_it("mark", user="2"))))
         # 只勾了不认识的：不认领
-        self.relay.db.execute("DELETE FROM app_submissions")
+        self.subs.clear()
         seen = len(self.review_seen)
         self.assertIn("没收到标签", self.immediate_text(await self.fire(self.mark_modal_it(["bogus"]))))
         self.assertEqual(len(self.review_seen), seen)
@@ -1599,8 +1754,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("/threads" in c[1] for c in calls))
 
     async def test_shots_ok_keeps_content_notice_on_first_post(self):
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                              "VALUES('rm2', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.subs["rm2"] = self.sub("screenshots")
         self.review_routes["/admin/screenshots"] = (200, {
             **self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "screenshots": [SHOT_HASH],
             "contentFlags": ["sensitive"]})
@@ -1609,8 +1763,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("内容提示：其他敏感内容", json.loads(first[3]["payload_json"])["content"])
 
     async def test_shots_ok_keeps_pointer_to_other_forum(self):
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id) "
-                              "VALUES('rm2', '5', '2026-12-16', '日记', '', 'app.diary')")
+        self.subs["rm2"] = self.sub("screenshots")
         row = {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "contentFlags": ["adult"]}
         self.review_routes["/admin/screenshots"] = (200, {**row, "screenshots": [SHOT_HASH]})
         self.review_routes["/admin/lookup"] = (200, {"results": [row, self.lookup_row(
@@ -1691,13 +1844,12 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.button_ids(upload[2]), ["app_review:desc_ok:5", "app_review:note:desc_ok:5",
                                                       "app_review:reject:5"])
         self.assertIn("已提交审核", self.final_text(calls))
-        self.assertEqual(self.relay.db.execute("SELECT app_id, notes FROM app_submissions").fetchall(),
-                         [("app.diary", "新简介\n第二行")])
-        self.assertEqual(self.relay.submissions_today("5"), 0)  # 不占送审次数
+        self.assertEqual([(v["kind"], v["appId"], v["notes"]) for v in self.subs.values()],
+                         [("description", "app.diary", "新简介\n第二行")])
+        self.assertEqual(self.sent_today("5"), 0)  # 不占送审次数
 
     async def test_desc_ok_applies_and_rewrites_every_thread_text_only(self):
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id, notes) "
-                              "VALUES('rm3', '5', '2026-12-18', '日记', '', 'app.diary', '新简介')")
+        self.subs["rm3"] = self.sub("description", notes="新简介")
         row = {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "description": "新简介"}
         self.review_routes["/admin/description"] = (200, {**row, "screenshots": [SHOT_HASH]})
         self.review_routes["/admin/lookup"] = (200, {"results": [row, {**self.lookup_row(
@@ -1715,11 +1867,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("**日记** 的简介更新 已通过审核", dm[2]["content"])
         self.assertIn("论坛帖子也已更新", dm[2]["content"])
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(it)))
+        self.assertIn("已经有人处理", self.final_text(await self.fire(it)))
 
     async def test_refresh_skips_thread_whose_newest_version_is_revoked(self):
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, app_id, notes) "
-                              "VALUES('rm3', '5', '2026-12-18', '日记', '', 'app.diary', '新简介')")
+        self.subs["rm3"] = self.sub("description", notes="新简介")
         row = self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777")
         self.review_routes["/admin/description"] = (200, row)
         self.review_routes["/admin/lookup"] = (200, {"results": [row, self.lookup_row(
@@ -1748,26 +1899,52 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_new_version_supersedes_pending_submission(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         await self.fire(self.submit_it())
-        old_id = self.relay.db.execute("SELECT message_id FROM app_submissions").fetchone()[0]
+        old_id = next(iter(self.subs))
         # 别人的、别的 App 的、已经处理过的都不碰
-        self.relay.db.execute("INSERT INTO app_submissions(message_id, author_id, day, name, version, package_app_id) "
-                              "VALUES('x1', '6', '2026-12-18', '日记', '1.0', 'app.diary'), "
-                              "('x2', '5', '2026-12-18', '别的', '1.0', 'app.other')")
+        self.subs.update(x1=self.sub(author="6"), x2=self.sub(app_id="app.other"))
         self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "fingerprint": FP_OLD, "version": "1.1.0"})
         calls = await self.fire(self.submit_it())
-        new_id = self.relay.db.execute("SELECT message_id FROM app_submissions WHERE fingerprint=?", (FP_OLD,)).fetchone()[0]
+        new_id = next(k for k, v in self.subs.items() if v.get("fingerprint") == FP_OLD)
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/{old_id}"))
         self.assertEqual(edit[2]["components"], [])
         self.assertTrue(edit[2]["content"].startswith("**送审** 作者 <@5>"))
         self.assertIn(f"**已失效** · 作者送了新版本：https://discord.com/channels/{GUILD}/{REVIEW_CH}/{new_id}", edit[2]["content"])
         self.assertIn("之前还没审完的 1 个版本已作废", self.final_text(calls))
-        decisions = dict(self.relay.db.execute("SELECT message_id, decision FROM app_submissions").fetchall())
+        decisions = {k: v["decision"] for k, v in self.subs.items()}
         self.assertEqual((decisions[old_id], decisions["x1"], decisions["x2"], decisions[new_id]),
                          ("superseded", None, None, None))
         # 旧的那条上残留的按钮点了只会说已处理
         it = self.button_it("approve")
         it["message"] = {**self.review_msg(), "id": old_id}
-        self.assertIn("已经有人处理", self.immediate_text(await self.fire(it)))
+        self.assertIn("已经有人处理", self.final_text(await self.fire(it)))
+
+    async def test_same_submission_is_handled_by_one_reviewer_at_a_time(self):
+        async def slow(req):
+            await asyncio.sleep(0.5)
+            return web.json_response(self.APPROVE_OK)
+        self.review_routes["/admin/approve"] = slow
+        self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "version": "1.1.0"})
+        self.subs["rm1"] = self.sub()
+
+        async def later():
+            await asyncio.sleep(0.05)
+            second = await self.fire(self.modal_it("晚了", user="2"))
+            await self.fire(self.submit_it())  # 正在通过的那条不会被新版本顶掉
+            return second
+        first, second = await asyncio.gather(self.fire(self.button_it("approve")), later())
+        self.assertIn("已经有人处理", self.immediate_text([c for c in second if (c[2] or {}).get("type") == 4]))
+        self.assertEqual(self.subs["rm1"]["decision"], "approved")
+
+    async def test_unrecorded_submission_is_withdrawn(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        real = self.relay.call_review
+
+        async def call(method, path, **kw):
+            return (500, {"error": "存储出错"}) if path.endswith("/add") else await real(method, path, **kw)
+        with mock.patch.object(self.relay, "call_review", side_effect=call):
+            calls = await self.fire(self.submit_it())
+        self.assertIn("没有提交成功", self.final_text(calls))
+        self.assertTrue(any(c[0] == "DELETE" and c[1].startswith(f"/channels/{REVIEW_CH}/messages/") for c in calls))
 
 
 if __name__ == "__main__":

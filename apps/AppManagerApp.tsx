@@ -5,7 +5,8 @@
 // iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
 // 敏感标签不存进已装记录，显示时拿指纹对本机存的名单现查。iOS 包里带标的记作未审，同样变淡、打不开，行上显示标签而不是「未经审核」。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
+import { Capacitor } from '@capacitor/core';
+import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -48,6 +49,7 @@ import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { CustomAppInstallRefusedError, canOpenCustomApp, reviewSourceOf } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
+import CustomAppNetworkProxy from '../components/customApps/CustomAppNetworkProxy';
 import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
 import type { CustomAppCatalogEntry } from '../utils/customApps/catalog';
@@ -59,7 +61,8 @@ type Page = { kind: 'list' }
   | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin }
   | { kind: 'detail'; id: string }
   // 浏览 App；selected 是正在看的那一个
-  | { kind: 'catalog'; selected?: CustomAppCatalogEntry };
+  | { kind: 'catalog'; selected?: CustomAppCatalogEntry }
+  | { kind: 'proxy' };
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
@@ -133,7 +136,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
         <Description text={manifest.description} />
         <section className={card}>
           <h2 className={sectionTitle}>它会用到</h2>
-          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} />
+          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} />
         </section>
         {!!manifest.widgets?.length && (
           <section className={card}>
@@ -328,7 +331,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} requests={app.requests} secrets={app.secrets} />
       </section>
       {app.widgets.length > 0 && (
         <section className={card}>
@@ -473,6 +476,7 @@ const AppManagerApp: React.FC = () => {
   const title = page.kind === 'install' ? '安装 App'
     : page.kind === 'detail' ? (detailApp?.name ?? '应用详情')
     : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
+    : page.kind === 'proxy' ? '联网代理'
     : '应用管理';
 
   const renderList = () => {
@@ -511,6 +515,13 @@ const AppManagerApp: React.FC = () => {
             </button>
           );
         })}
+        {/* 安装包走原生请求，不受浏览器跨域限制，用不上代理 */}
+        {!Capacitor.isNativePlatform() && (
+          <button onClick={() => setPage({ kind: 'proxy' })} className={rowButton}>
+            <span className="flex items-center gap-2 font-semibold"><GlobeHemisphereWest size={18} className="text-primary" /> 联网代理</span>
+            <CaretRight size={16} className="text-slate-400" />
+          </button>
+        )}
       </div>
       <div className="shrink-0 px-6 py-3 text-center">
         {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
@@ -550,6 +561,7 @@ const AppManagerApp: React.FC = () => {
         />
       );
     }
+    if (page.kind === 'proxy') return <CustomAppNetworkProxy />;
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
       return loaded

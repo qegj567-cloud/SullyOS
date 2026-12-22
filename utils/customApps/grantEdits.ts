@@ -1,7 +1,8 @@
 // 应用管理里「已给出的授权」一块用到的纯函数：列出给过哪些角色、收回授权、档位选项。
 // 写入的「不再询问」按「入口 id|角色 id」记（不分角色的目标只记入口 id），见 hostApi.ts 的写入分支；
 // 识图、语音合成的「不再提醒」同样的写法（语音合成带角色，识图只记用途 id）。
-import type { CustomAppGrants } from './types';
+import { customAppSecretKey } from './network';
+import type { CustomAppGrants, CustomAppNetworkSecret } from './types';
 
 /** 给过任何一项按角色授权的角色。取几处的并集：哪怕只剩某一处还挂着，也要显示出来让用户收得回。 */
 export const grantedCharacterIds = (grants: CustomAppGrants): string[] =>
@@ -37,6 +38,17 @@ export const revokeCustomAppWriteNoAsk = (grants: CustomAppGrants, key: string):
 /** 收回一项识图或语音合成的「不再提醒」。 */
 export const revokeCustomAppMediaNoAsk = (grants: CustomAppGrants, key: string): CustomAppGrants =>
   ({ ...grants, mediaNoAsk: grants.mediaNoAsk?.filter((item) => item !== key) });
+
+/** 收回一个同意过连接的主机，下次再连重新问。 */
+export const revokeCustomAppNetworkHost = (grants: CustomAppGrants, host: string): CustomAppGrants =>
+  ({ ...grants, networkHosts: grants.networkHosts?.filter((item) => item !== host) });
+
+/** 改一把密钥；给空的就是删掉。返回新的一份，别的密钥不动。 */
+export function editCustomAppSecret(values: Record<string, string> | undefined, secret: CustomAppNetworkSecret, value: string): Record<string, string> {
+  const { [customAppSecretKey(secret)]: _old, ...rest } = values ?? {};
+  const text = value.trim();
+  return text ? { ...rest, [customAppSecretKey(secret)]: text } : rest;
+}
 
 /** 档位加上当前值，去重后从小到大。当前值可能是以前存下的、不在档位里的数。 */
 export const stepsWithCurrent = (steps: number[], current: number): number[] =>

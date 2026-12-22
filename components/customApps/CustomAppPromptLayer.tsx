@@ -1,11 +1,11 @@
-// 盖在运行页隔离框上的确认：挑角色、选图片、授权、写入、碰到调模型的保险上限。调模型的确认是顶部胶囊，不在这里。
+// 盖在运行页隔离框上的确认：挑角色、选图片、授权、写入、联网、碰到调模型的保险上限。调模型的确认是顶部胶囊，不在这里。
 // 选图弹窗里点「选择图片」才拉起系统的文件选择器：拉起它的是宿主页面里的一次真实点按，各平台都放行；这一步也就是用户的逐次同意。
 // 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。画在主应用这一层，App 够不着。
 // App 的名字和图标来自不可信的包：名字单独放在头部一行、截断显示，不拼进问句里，免得超长名字伪装成界面文字。
 // 写入确认在「让 AI 判断」期间收成顶部胶囊（画在 CustomAppModelPill），这里不画、不拦返回键，App 照常能用。
 // 点胶囊展开后确认框回来，判断照常跑：原来放结论的地方显示等待，返回键和「收起」都是收回胶囊，直接答复才中止判断。
 // 用户点了「已拒绝 · 举报」胶囊后，举报面板也画在这一层；App 关掉时随运行页一起收掉。
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
@@ -16,6 +16,7 @@ import type { CustomAppModelKind } from '../../utils/customApps/types';
 import type { CustomAppGrantRequest } from '../../utils/customApps/hostApi';
 import { WRITE_TARGET_RULES } from '../../utils/customApps/writeTargets';
 import Checkbox from '../os/Checkbox';
+import { FIELD_CLASS } from '../os/fieldStyles';
 import TokenImg from '../os/TokenImg';
 import CustomAppHtmlPreview from './CustomAppHtmlPreview';
 import CustomAppIcon, { customAppInitial } from './CustomAppIcon';
@@ -27,7 +28,7 @@ export const CharacterAvatar: React.FC<{ name: string; avatar?: string; classNam
   : <div className={`${className} bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0`}>{customAppInitial(name)}</div>;
 
 type PromptOf<K extends CustomAppPrompt['kind']> = PendingCustomAppPrompt & { prompt: { kind: K } };
-type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'over-limit'>;
+type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'network-secret' | 'network-host' | 'network-request' | 'over-limit'>;
 
 const button = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform';
 const secondary = `${button} bg-slate-100 text-slate-600`;
@@ -36,14 +37,27 @@ const primary = `${button} bg-primary-fill text-on-primary`;
 /** 碰到保险上限时的问句里，各调用类型的说法。 */
 const OVER_LIMIT_ACTION: Record<CustomAppModelKind, string> = { chat: '调了很多次模型', vision: '识图了很多次', speech: '合成了很多次语音' };
 const OVER_LIMIT_WHEN = { rate: '一分钟内', daily: '今天已经' } as const;
+export const NETWORK_ALLOW_DELAY_MS = 500;
 
 const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = ({ appId, unreviewed }) => {
   const { characters } = useOS();
   const { prompts, reportWrite } = useCustomAppPrompts();
   const current = prompts.find((item): item is LayerPrompt => item.app.id === appId && item.prompt.kind !== 'model');
-  // 写入确认里「这个入口以后不再询问」的勾选。换了一个确认就回到不勾。
+  // 写入确认里「这个入口以后不再询问」、联网确认里「这次打开期间都同意」的勾选。换了一个确认就回到不勾。
   const [noAsk, setNoAsk] = useState<{ id: number; checked: boolean }>({ id: 0, checked: false });
   const noAskChecked = noAsk.id === current?.id && noAsk.checked;
+  // 联网缺密钥时用户填的值，只在这里待到点「确定」
+  const [secret, setSecret] = useState<{ id: number; value: string }>({ id: 0, value: '' });
+  const secretText = secret.id === current?.id ? secret.value : '';
+  // 联网的「允许」在弹窗出现半秒后才能点：App 可以诱导用户连点，再让弹窗正好出现在落点上
+  const [armedId, setArmedId] = useState(0);
+  const currentId = current?.id;
+  useEffect(() => {
+    if (currentId === undefined) return;
+    const timer = setTimeout(() => setArmedId(currentId), NETWORK_ALLOW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [currentId]);
+  const armed = armedId === currentId;
   // 选图：系统选择器由隐藏的文件框拉起；选好后在宿主这边重新编码，期间按钮不可点
   const fileInput = useRef<HTMLInputElement>(null);
   const [imageState, setImageState] = useState<{ id: number; state: 'working' | 'failed' }>({ id: 0, state: 'failed' });
@@ -210,6 +224,75 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
       <>
         <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
         <button onClick={() => answer(noAskChecked ? 'always' : 'allow')} className={primary}>允许</button>
+      </>
+    );
+  } else if (prompt.kind === 'network-secret') {
+    const answer = (value: string | null) => {
+      setSecret({ id: 0, value: '' });
+      answerCustomAppPrompt(current as PromptOf<'network-secret'>, value);
+    };
+    // 「仅发送至哪」「由谁保管」由宿主按登记的主机写，发送前也按它核对
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800 break-words">{prompt.secret.label}</p>
+        <p className="mt-1 text-xs text-slate-500 break-all">仅发送至 {prompt.secret.host}</p>
+        <p className="mt-0.5 text-xs text-slate-500">由糯米机保管，此应用无法读取</p>
+        <input
+          type="password"
+          autoComplete="off"
+          // 焦点留在 App 的输入框里的话，用户粘贴的密钥会贴给 App
+          autoFocus
+          aria-label={prompt.secret.label}
+          value={secretText}
+          onChange={(event) => setSecret({ id: current.id, value: event.target.value })}
+          onKeyDown={(event) => { if (event.key === 'Enter' && secretText.trim()) answer(secretText); }}
+          className={`${FIELD_CLASS} mt-3`}
+        />
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answer(null)} className={secondary}>取消</button>
+        <button onClick={() => answer(secretText)} disabled={!secretText.trim()} className={`${primary} disabled:opacity-50`}>确定</button>
+      </>
+    );
+  } else if (prompt.kind === 'network-host') {
+    const answer = (result: 'allow' | 'deny') => answerCustomAppPrompt(current as PromptOf<'network-host'>, result);
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800 break-all">请求连接 {prompt.host}</p>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 break-words">
+          此应用会将数据发送至 {prompt.host}。数据送达后的处理由对方决定，糯米机无法控制。请确认你信任此应用的作者，并留意发送内容中不含敏感信息。
+        </p>
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
+        <button onClick={() => answer('allow')} disabled={!armed} className={`${primary} disabled:opacity-50`}>允许</button>
+      </>
+    );
+  } else if (prompt.kind === 'network-request') {
+    const answer = (result: 'once' | 'session' | 'deny') => answerCustomAppPrompt(current as PromptOf<'network-request'>, result);
+    const { method, url, headers, body: requestBody } = prompt.preview;
+    // 填好值的整条请求，原样当文字显示；地址和请求头里不会有换行，App 给的值伪造不出另一行
+    const lines = [`${method} ${url}`, ...headers.map(([name, value]) => `${name}: ${value}`)].join('\n');
+    body = (
+      <>
+        <p className="text-base font-bold text-slate-800 break-words">{prompt.label}</p>
+        <pre className="mt-3 max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-all rounded-xl bg-slate-50 p-3 font-mono text-xs text-slate-700 select-text">{requestBody === undefined ? lines : `${lines}\n\n${requestBody}`}</pre>
+        <Checkbox
+          checked={noAskChecked}
+          onChange={(checked) => setNoAsk({ id: current.id, checked })}
+          label={<span className="text-xs text-slate-600">这次打开期间都同意</span>}
+          className="mt-3"
+        />
+      </>
+    );
+    actions = (
+      <>
+        <button onClick={() => answer('deny')} className={secondary}>拒绝</button>
+        <button onClick={() => answer(noAskChecked ? 'session' : 'once')} disabled={!armed} className={`${primary} disabled:opacity-50`}>允许</button>
       </>
     );
   } else {

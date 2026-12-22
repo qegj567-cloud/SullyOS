@@ -8,7 +8,7 @@ import { LEGAL_CONTACT_EMAIL } from '../legalConsent';
 import { PACKAGE_MANIFEST_MAX_BYTES } from './limits';
 import type { CustomAppWritePurpose, CustomAppWriteTarget, InstalledCustomApp } from './types';
 
-export const CUSTOM_APP_REPORT_URL = `${(import.meta.env.VITE_APP_REPORT_URL || 'https://report.yukine.cc').replace(/\/$/, '')}/report`;
+export const CUSTOM_APP_REPORT_URL = `${(import.meta.env.VITE_APP_REPORT_URL || 'https://report.atsully.to0v0.com').replace(/\/$/, '')}/report`;
 export const CUSTOM_APP_REPORT_EMAIL = LEGAL_CONTACT_EMAIL;
 /** 每个附件的上限，和 worker/app-report 的 ATTACHMENT_MAX_BYTES 是同一个数。 */
 export const REPORT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;

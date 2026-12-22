@@ -10,7 +10,9 @@ import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
 import { CUSTOM_APP_RESTRICTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
 import { fetchCustomAppReviewList, readStoredCustomAppReviewList } from './reviewList';
-import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
+import { editCustomAppSecret } from './grantEdits';
+import { customAppSecretKey, keepCustomAppSecrets } from './network';
+import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppNetworkSecret, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
   id: string;
@@ -39,6 +41,10 @@ export interface CustomAppSummary {
   imageUrls: NonNullable<CustomAppManifest['imageUrls']>;
   /** 包自带的桌面组件（连同模板）；没登记就是空数组。模板每个不超过十几 KB，留在摘要里给桌面和组件库用。 */
   widgets: NonNullable<CustomAppManifest['widgets']>;
+  /** 登记的联网请求；没登记就是空数组。 */
+  requests: NonNullable<CustomAppManifest['requests']>;
+  /** 登记的密钥，filled 是用户填过没有。值不进摘要。 */
+  secrets: (CustomAppNetworkSecret & { filled: boolean })[];
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
@@ -88,6 +94,8 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   writePurposes: app.manifest.writePurposes ?? [],
   imageUrls: app.manifest.imageUrls ?? [],
   widgets: app.manifest.widgets ?? [],
+  requests: app.manifest.requests ?? [],
+  secrets: (app.manifest.secrets ?? []).map((secret) => ({ ...secret, filled: !!app.secretValues?.[customAppSecretKey(secret)] })),
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
   modelLimits: app.modelLimits ?? {},
@@ -193,15 +201,15 @@ export function reviewSourceOf(fingerprint: string, list: CustomAppReviewList | 
   return status === 'reviewed' || (status === 'restricted' && packageHas('restrictedCustomApps')) ? 'reviewed' : 'file';
 }
 
-/** 写入的「不再询问」和识图、语音合成的「不再提醒」只有过审的 App 才认；App 不是过审的就不留这两项，以后重新过审也不恢复。 */
-const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
-  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...rest } = grants;
+/** 写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机只有过审的 App 才认；App 不是过审的就不留这几项，以后重新过审也不恢复。 */
+const withoutReviewedGrants = (grants: CustomAppGrants): CustomAppGrants => {
+  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, networkHosts: _droppedHosts, ...rest } = grants;
   return rest;
 };
 
 /**
  * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
- * 只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
+ * 填过的密钥留下 id 和主机都没变的。只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
  * 过没过审按这个包的指纹对本机存的名单定，不由调用方说了算（docs/custom-apps.md「审核」）。
  * iOS 包只装过审的包，装不了时抛出的报错可以直接给用户看。
  */
@@ -223,6 +231,7 @@ export async function installCustomApp(pkg: CustomAppPackage): Promise<Installed
   const id = pkg.manifest.id;
   const existing = await DB.getCustomApp(id);
   const now = Date.now();
+  const secretValues = keepCustomAppSecrets(existing?.secretValues, pkg.manifest.secrets);
   const app: InstalledCustomApp = {
     id,
     manifest: pkg.manifest,
@@ -236,6 +245,7 @@ export async function installCustomApp(pkg: CustomAppPackage): Promise<Installed
     ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
     ...(existing?.modelLimits !== undefined ? { modelLimits: existing.modelLimits } : {}),
     ...(existing?.fullscreen ? { fullscreen: true } : {}),
+    ...(secretValues ? { secretValues } : {}),
     // 用户换过图标的继续显示他选的那张，新包的图标只换掉留底。
     ...(existing?.packageIcon !== undefined ? { icon: existing.icon, packageIcon: pkg.icon } : {}),
   };
@@ -285,10 +295,20 @@ export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
 
 /**
  * 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。
- * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」不写回去。
+ * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」和同意过连接的主机不写回去。
  */
 export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> =>
-  updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutWriteNoAsk(grants) }));
+  updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutReviewedGrants(grants) }));
+
+/** 用户给这个 App 填的密钥，只给宿主发请求用，不能交给界面以外的任何地方。 */
+export const readCustomAppSecrets = async (id: string): Promise<Record<string, string>> => (await DB.getCustomApp(id))?.secretValues ?? {};
+
+/** 改一把密钥，给空的就是删掉。包里没登记这把就什么都不做。 */
+export const setCustomAppSecret = (id: string, secretId: string, value: string): Promise<void> =>
+  updateInstalled(id, (app) => {
+    const secret = app.manifest.secrets?.find((item) => item.id === secretId);
+    return secret ? { ...app, secretValues: editCustomAppSecret(app.secretValues, secret, value) } : app;
+  });
 
 export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelLimits): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, modelLimits }));
@@ -311,7 +331,7 @@ let reviewQueue: Promise<unknown> = Promise.resolve();
 
 /**
  * 拿包的指纹对名单，把结果记进 source（docs/custom-apps.md「审核」）。没算过指纹的顺手算好存下。
- * 降回未审时写入的「不再询问」和识图、语音合成的「不再提醒」整份作废。这个 App 已经不在了返回 null。
+ * 降回未审时写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机整份作废。这个 App 已经不在了返回 null。
  */
 export function applyCustomAppReview(id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> {
   const run = async (): Promise<CustomAppReviewResult | null> => {
@@ -326,7 +346,7 @@ export function applyCustomAppReview(id: string, list: CustomAppReviewList | nul
       ...app,
       fingerprint,
       source,
-      ...(source === 'file' && app.grants ? { grants: withoutWriteNoAsk(app.grants) } : {}),
+      ...(source === 'file' && app.grants ? { grants: withoutReviewedGrants(app.grants) } : {}),
     };
     await DB.saveCustomApp(next);
     replaceInList(next);

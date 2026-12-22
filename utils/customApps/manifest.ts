@@ -1,5 +1,6 @@
 // manifest.json 的校验。规则见 docs/custom-apps.md「App 包」。
 import { CUSTOM_APP_API_VERSION } from './limits';
+import { isPublicNetworkHost, networkHost, networkSecretIds, networkTemplates, parseNetworkTemplate } from './network';
 import {
   CUSTOM_APP_MODEL_KINDS,
   CUSTOM_APP_PERMISSIONS,
@@ -8,6 +9,8 @@ import {
   modelPurposeKind,
   type CustomAppManifest,
   type CustomAppModelPurpose,
+  type CustomAppNetworkRequest,
+  type CustomAppNetworkSecret,
   type CustomAppPermission,
   type CustomAppWidget,
   type CustomAppWritePurpose,
@@ -23,6 +26,17 @@ const MAX_WRITE_PURPOSES = 10;
 // 「这次请求了第几张图」本身能带出信息，登记得越多带得越多，所以设上限。
 const MAX_IMAGE_URLS = 16;
 const IMAGE_URL_MAX_LENGTH = 300;
+const MAX_REQUESTS = 10;
+const REQUEST_URL_MAX_LENGTH = 500;
+const MAX_REQUEST_HEADERS = 10;
+const REQUEST_HEADER_MAX_LENGTH = 300;
+const REQUEST_BODY_MAX_BYTES = 8 * 1024;
+const MAX_SECRETS = 5;
+const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+/** 由浏览器、连接本身或联网代理决定的请求头，包里不能登记。 */
+const BANNED_HEADERS = new Set([
+  'host', 'cookie', 'origin', 'referer', 'content-length', 'connection', 'transfer-encoding', 'upgrade', 'x-proxy-key', 'x-mcp-forward-headers', 'x-proxy-redirect',
+]);
 // 完整的 https 地址，不含空白、控制字符和零宽、改变文字方向这类格式字符：地址原样进 HTML，也原样列在安装页上。
 const IMAGE_URL_PATTERN = /^https:\/\/[^\s\p{Cc}\p{Cf}]+$/u;
 /** 私聊的两种目标要写明消息算谁说的。 */
@@ -42,12 +56,14 @@ export const API_VERSION_FEATURES: {
   writeTargets: Partial<Record<CustomAppWritePurpose['target'], number>>;
   fields: readonly { name: string; since: number; used: (manifest: CustomAppManifest) => boolean }[];
 } = {
-  permissions: { 'calendar.read': 2, vision: 2, speech: 2, 'images.pick': 2, audio: 2 },
+  permissions: { 'calendar.read': 2, vision: 2, speech: 2, 'images.pick': 2, audio: 2, network: 3 },
   writeTargets: { 'worldbook.character': 2, 'memory.palace': 2 },
   fields: [
     { name: 'modelPurposes 的 kind', since: 2, used: (manifest) => manifest.modelPurposes.some((purpose) => purpose.kind !== undefined) },
     { name: 'writePurposes 的 openButton', since: 2, used: (manifest) => (manifest.writePurposes ?? []).some((purpose) => purpose.openButton) },
     { name: 'widgets', since: 2, used: (manifest) => (manifest.widgets ?? []).length > 0 },
+    { name: 'requests', since: 3, used: (manifest) => (manifest.requests ?? []).length > 0 },
+    { name: 'secrets', since: 3, used: (manifest) => (manifest.secrets ?? []).length > 0 },
   ],
 };
 
@@ -113,6 +129,8 @@ function readRequiredPermissions(value: unknown, permissions: CustomAppPermissio
     if (item === 'images.pick') throw new ManifestError('选取图片（images.pick）不能标成必需的权限');
     // 播放声音是声明式的：申请了就能用，没有启动前可问的授权
     if (item === 'audio') throw new ManifestError('播放声音（audio）不能标成必需的权限');
+    // 联网要先看密钥、目标和填的值，启动前没有可问的
+    if (item === 'network') throw new ManifestError('联网（network）不能标成必需的权限');
     required.add(item as CustomAppPermission);
   }
   // 聊天、记忆和纪念日是按角色给的，标成必需的意思是「挑角色时连它一起给」，所以得有挑角色这一项
@@ -209,6 +227,116 @@ function readWidgets(value: unknown): CustomAppWidget[] {
   return widgets.widgets;
 }
 
+/** 报错里对第几条请求的叫法。 */
+const requestAt = (index: number) => `第 ${index + 1} 条联网请求`;
+
+function readRequestUrl(url: unknown, at: string): string {
+  if (typeof url !== 'string' || !IMAGE_URL_PATTERN.test(url)) throw new ManifestError(`${at}的地址（url）只收 https:// 开头、不含空白的完整地址：${quote(url)}`);
+  if (url.length > REQUEST_URL_MAX_LENGTH) throw new ManifestError(`${at}的地址（url）最长 ${REQUEST_URL_MAX_LENGTH} 个字符`);
+  // # 后面的部分不会发给对方；反斜杠会被浏览器当成斜杠。留着都会让看的人误会
+  if (/[#\\]/.test(url)) throw new ManifestError(`${at}的地址（url）里不能有 # 和反斜杠`);
+  const host = networkHost(url);
+  if (host === null) throw new ManifestError(`${at}的域名要写死，不能有占位或账号密码：${quote(url)}`);
+  if (!isPublicNetworkHost(host)) throw new ManifestError(`${at}的主机要是带点的域名，不能是 IP、localhost 或内网域名：${quote(host)}`);
+  // 同意连接和密钥都只按主机名记，带端口的话同一个主机名下能指到另一个服务
+  if (/^https:\/\/[^/?#\\]*:/.test(url)) throw new ManifestError(`${at}的地址（url）不能带端口：${quote(url)}`);
+  return url;
+}
+
+function readRequestHeaders(value: unknown, at: string): Record<string, string> {
+  if (value === undefined) return {};
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ManifestError(`${at}的 headers 要写成 { 名字: 值 } 的形式`);
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > MAX_REQUEST_HEADERS) throw new ManifestError(`${at}的 headers 最多 ${MAX_REQUEST_HEADERS} 个`);
+  const seen = new Set<string>();
+  return Object.fromEntries(entries.map(([name, text]) => {
+    const lower = name.toLowerCase();
+    if (!HEADER_NAME_PATTERN.test(name)) throw new ManifestError(`${at}的请求头名字不合规：${quote(name)}`);
+    if (BANNED_HEADERS.has(lower)) throw new ManifestError(`${at}不能登记请求头 ${name}`);
+    if (seen.has(lower)) throw new ManifestError(`${at}的请求头 ${name} 重复了`);
+    seen.add(lower);
+    const template = readText(text, `${at}的请求头 ${name} 的值`, 0, REQUEST_HEADER_MAX_LENGTH, true);
+    // 请求头装不下中文这类字符，浏览器在发的时候才报错
+    if (/[^\t\x20-\x7e\x80-\xff]/.test(template)) throw new ManifestError(`${at}的请求头 ${name} 的值只能用英文、数字和符号：${quote(template)}`);
+    return [name, template];
+  }));
+}
+
+const hasBracedKey = (node: unknown): boolean => {
+  if (typeof node !== 'object' || node === null) return false;
+  return Object.entries(node).some(([key, child]) => /[{}]/.test(key) || hasBracedKey(child));
+};
+
+function readRequestBody(value: unknown, method: unknown, at: string): CustomAppNetworkRequest['body'] {
+  if (value === undefined) return undefined;
+  if (method !== 'POST') throw new ManifestError(`${at}是 GET，不能带 body`);
+  if (typeof value !== 'object' || value === null) throw new ManifestError(`${at}的 body 要写成 JSON 对象或列表`);
+  const text = JSON.stringify(value);
+  if (new TextEncoder().encode(text).length > REQUEST_BODY_MAX_BYTES) throw new ManifestError(`${at}的 body 最大 ${REQUEST_BODY_MAX_BYTES / 1024} KB`);
+  const body = JSON.parse(text) as CustomAppNetworkRequest['body'];
+  if (hasBracedKey(body)) throw new ManifestError(`${at}的 body 里，占位只能写在值里，不能写在键名里`);
+  return body;
+}
+
+function readRequests(value: unknown): CustomAppNetworkRequest[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ManifestError('联网请求（requests）要写成列表');
+  if (value.length > MAX_REQUESTS) throw new ManifestError(`联网请求（requests）最多登记 ${MAX_REQUESTS} 条`);
+  const seenIds = new Set<string>();
+  return value.map((item: unknown, index) => {
+    const at = requestAt(index);
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, method, url } 的形式`);
+    const { id, label, method, url, headers: rawHeaders, body: rawBody } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
+    if (seenIds.has(id)) throw new ManifestError(`联网请求 id「${id}」重复了`);
+    seenIds.add(id);
+    if (method !== 'GET' && method !== 'POST') throw new ManifestError(`${at}的 method 只能填 GET 或 POST`);
+    const headers = readRequestHeaders(rawHeaders, at);
+    const body = readRequestBody(rawBody, method, at);
+    const request: CustomAppNetworkRequest = {
+      id,
+      label: readText(label, `${at}的说明（label）`, 1, 40, true),
+      method,
+      url: readRequestUrl(url, at),
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(body !== undefined ? { body } : {}),
+    };
+    if (networkTemplates(request).some((template) => !parseNetworkTemplate(template))) {
+      throw new ManifestError(`${at}里的花括号只能成对写成 {名字} 或 {secret:密钥id}，名字以字母开头，用字母、数字和下划线，最长 32 位`);
+    }
+    return request;
+  });
+}
+
+function readSecrets(value: unknown, requests: CustomAppNetworkRequest[]): CustomAppNetworkSecret[] {
+  if (value !== undefined && !Array.isArray(value)) throw new ManifestError('密钥（secrets）要写成列表');
+  const list: unknown[] = value ?? [];
+  if (list.length > MAX_SECRETS) throw new ManifestError(`密钥（secrets）最多登记 ${MAX_SECRETS} 把`);
+  const secrets = new Map<string, CustomAppNetworkSecret>();
+  list.forEach((item, index) => {
+    const at = `第 ${index + 1} 把密钥`;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new ManifestError(`${at}要写成 { id, label, host } 的形式`);
+    const { id, label, host: rawHost } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !PURPOSE_ID_PATTERN.test(id)) throw new ManifestError(`${at}的 id 只能用 1–32 位小写字母、数字和横线`);
+    if (secrets.has(id)) throw new ManifestError(`密钥 id「${id}」重复了`);
+    const host = typeof rawHost === 'string' && /^[^\s/?#\\:]+$/.test(rawHost) ? networkHost(`https://${rawHost}`) : null;
+    if (host === null) throw new ManifestError(`${at}的 host 只能填主机名：${quote(rawHost)}`);
+    secrets.set(id, { id, label: readText(label, `${at}的说明（label）`, 1, 40, true), host });
+  });
+  const used = new Set<string>();
+  requests.forEach((request, index) => {
+    const host = networkHost(request.url);
+    for (const id of networkSecretIds(request)) {
+      const secret = secrets.get(id);
+      if (!secret) throw new ManifestError(`${requestAt(index)}用到的密钥「${id}」没有登记`);
+      if (secret.host !== host) throw new ManifestError(`密钥「${id}」绑定的主机是 ${secret.host}，不能用在发往 ${host} 的${requestAt(index)}里`);
+      used.add(id);
+    }
+  });
+  for (const id of secrets.keys()) if (!used.has(id)) throw new ManifestError(`登记的密钥「${id}」没有任何请求用到`);
+  return [...secrets.values()];
+}
+
 function buildManifest(raw: unknown): CustomAppManifest {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ManifestError('manifest.json 的内容要是一个对象');
   const source = raw as Record<string, unknown>;
@@ -255,12 +383,21 @@ function buildManifest(raw: unknown): CustomAppManifest {
     if (!(error instanceof ManifestError) || fieldStrict('widgets', api)) throw error;
     widgets = [];
   }
+  // 没申请联网的旧版本包：同名的字段当表外字段丢掉
+  const wantsNetwork = permissions.includes('network');
+  const readsNetwork = wantsNetwork || fieldStrict('requests', api);
+  const requests = readsNetwork ? readRequests(source.requests) : [];
+  if (wantsNetwork && requests.length === 0) throw new ManifestError('申请了联网（network）权限，就要在 requests 里登记至少一条请求');
+  if (!wantsNetwork && requests.length > 0) throw new ManifestError('登记了联网请求，却没有申请联网（network）权限');
+  const secrets = readsNetwork ? readSecrets(source.secrets, requests) : [];
   const manifest: CustomAppManifest = {
     id: source.id, name, version, author, description, api, permissions, requiredPermissions, modelPurposes,
     // 旧包没有这几项，没登记就不带这个字段，存下来的 manifest 和指纹和以前一样
     ...(writePurposes.length ? { writePurposes } : {}),
     ...(imageUrls.length ? { imageUrls } : {}),
     ...(widgets.length ? { widgets } : {}),
+    ...(requests.length ? { requests } : {}),
+    ...(secrets.length ? { secrets } : {}),
   };
   checkApiVersionFeatures(manifest);
   return manifest;

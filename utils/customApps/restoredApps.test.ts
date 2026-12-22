@@ -73,6 +73,23 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     expect(app).not.toHaveProperty('fingerprint');
   });
 
+  it('同意过连接的主机不带回来：它只能在确认框里点', () => {
+    const [app] = sanitizeRestoredCustomApps([row({ grants: { characters: ['c1'], networkHosts: ['api.example.com'] } })]).apps;
+    expect(app.grants).toEqual({ characters: ['c1'] });
+  });
+
+  it('密钥只留 id 和主机都登记着的；空着的位置也留，等着填回本机的；没登记密钥的包不带这一份', () => {
+    const net = {
+      ...manifest, api: 3, permissions: ['network'], modelPurposes: [],
+      requests: [{ id: 'now', label: '查', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }], secrets: [{ id: 'key', label: 'Key', host: 'api.example.com' }],
+    };
+    const restore = (secretValues: unknown, source: unknown = net) => sanitizeRestoredCustomApps([row({ manifest: source, secretValues })]).apps[0].secretValues;
+    expect(restore({ 'key|api.example.com': 'a', 'key|evil.example.com': 'b', extra: 'c' })).toEqual({ 'key|api.example.com': 'a' });
+    expect(restore({ 'key|api.example.com': '' })).toEqual({ 'key|api.example.com': '' });
+    expect(restore(undefined)).toEqual({});
+    expect(restore({ 'key|api.example.com': 'a' }, manifest)).toBeUndefined();
+  });
+
   it('类型不对的留底图标和开关不留下', () => {
     const { apps } = sanitizeRestoredCustomApps([row({ packageIcon: 7, disabled: 'no', fullscreen: 1 })]);
     expect(apps[0]).toEqual(row({ disabled: false }));
@@ -149,10 +166,11 @@ describe('媒体包补图标', () => {
   });
 
   it('包里的图标变了：指纹作废、记回未审、写入的不再询问和识图语音的不再提醒作废', () => {
-    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', grants: { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['look'] } }), { icon: 'data:image/png;base64,NEW' });
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', grants: { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['look'], networkHosts: ['api.example.com'] } }), { icon: 'data:image/png;base64,NEW' });
     expect(merged).toMatchObject({ icon: 'data:image/png;base64,NEW', source: 'file', grants: { characters: ['c1'] } });
     expect(merged).not.toHaveProperty('fingerprint');
     expect(merged.grants).not.toHaveProperty('writeNoAsk');
     expect(merged.grants).not.toHaveProperty('mediaNoAsk');
+    expect(merged.grants).not.toHaveProperty('networkHosts');
   });
 });

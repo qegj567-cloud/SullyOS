@@ -36,6 +36,7 @@ const localSettings = (): Record<string, string> => ({
         id: 'm1', name: '工具', url: 'https://mcp.example', enabled: true, token: secret('mcp'),
         customHeaders: [{ name: 'X-Key', value: secret('header') }], proxyKey: secret('proxy'),
     }]),
+    sullyos_custom_app_proxy_v1: JSON.stringify({ url: 'https://sullyos-proxy.example.workers.dev', key: secret('app-proxy') }),
     os_cloud_backup_config: JSON.stringify({ provider: 'github', username: 'me', password: secret('dav'), githubToken: secret('github') }),
     push_vapid_v1: JSON.stringify({ vapidPublicKey: 'public-part', vapidPrivateKey: secret('vapid') }),
     browser_brave_key: secret('brave'),
@@ -60,6 +61,16 @@ const dbRows = () => ({
     vr_settings: [{ id: 'api', config: { baseUrl: 'https://vrset.example', model: 'vs', apiKey: secret('vrset') } }],
     worlds: [{ id: 'w1', name: '世界', api: { baseUrl: 'https://world.example', model: 'wm', apiKey: secret('world') } }],
     life_sim: [{ id: 'main', independentApiConfig: { baseUrl: 'https://sim.example', model: 'sm', apiKey: secret('sim') } }],
+    // 自定义 App 的密钥：键是「密钥 id|主机」
+    custom_apps: [{
+        id: 'demo.weather', source: 'file', installedAt: 1, updatedAt: 1, disabled: false, code: 'sully.launch();', icon: '',
+        manifest: {
+            id: 'demo.weather', name: '天气', version: '1', author: '小明', description: '', api: 3, permissions: ['network'], requiredPermissions: [], modelPurposes: [],
+            requests: [{ id: 'now', label: '查天气', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }],
+            secrets: [{ id: 'key', label: '天气服务的 Key', host: 'api.example.com' }],
+        },
+        secretValues: { 'key|api.example.com': secret('app-secret') },
+    }],
 });
 const collabSettings = () => ({
     id: 'main', updatedAt: 1,
@@ -223,7 +234,8 @@ describe('单用户格式', () => {
         const mirror = stripStoreRow('assets', { id: 'ls_mirror_v1', data: { savedAt: 1, data: { os_api_config: local.os_api_config, browser_brave_key: secret('brave'), os_theme: '{}' } } });
         const all = JSON.stringify([backupData, rows, mirror]);
         expect(all).not.toContain(MARK);
-        expect(scanPlaintextSecrets(JSON.parse(all))).toEqual([]);
+        // 扫描把「author」也当成凭据字段名，自定义 App 的 manifest 里有它
+        expect(scanPlaintextSecrets(JSON.parse(all)).filter(hit => !hit.path.endsWith('.author'))).toEqual([]);
         expect(backupData.beautyAuthorLocal).toBeUndefined();
         expect(backupData.browserConfig).toEqual({ braveKey: '', useRealSearch: true });
         expect(backupData.luckinLocal).toEqual({ 'aetheros.luckin.mcpEnabled': '1' });
@@ -253,6 +265,7 @@ describe('单用户格式', () => {
             worlds: dbRows().worlds.map(row => stripStoreRow('worlds', row)),
             vrSettings: dbRows().vr_settings.map(row => stripStoreRow('vr_settings', row)),
             assets: dbRows().assets.map(row => stripStoreRow('assets', row)),
+            customApps: dbRows().custom_apps.map(row => stripStoreRow('custom_apps', row)),
         } as any);
         await commitSpaceRows(target.collab, { settings: [stripStoreRow('collab_settings', collabSettings())] });
         await commitSpaceRows(target.db, { life_sim: dbRows().life_sim.map(row => stripStoreRow('life_sim', row)) });
@@ -270,7 +283,7 @@ describe('登记表', () => {
     it('已知存密钥的本地设置键都登记了', () => {
         const known = [
             'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'vr_world_api', 'os_memory_palace_config',
-            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers',
+            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers', 'sullyos_custom_app_proxy_v1',
             'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1',
             'sully:tikhub:key:v1', 'sully_video_parse_key_v1', 'vr_po_admin_token', 'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
             'sully-beauty-author-identity-v1', 'sully-beauty-author-session-v1', 'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints',
@@ -282,7 +295,7 @@ describe('登记表', () => {
     });
 
     it('已知存密钥的表都登记了', () => {
-        expect(Object.keys(STORE_SECRETS).sort()).toEqual(['assets', 'characters', 'collab_settings', 'life_sim', 'vr_settings', 'worlds']);
+        expect(Object.keys(STORE_SECRETS).sort()).toEqual(['assets', 'characters', 'collab_settings', 'custom_apps', 'life_sim', 'vr_settings', 'worlds']);
     });
 
     it('代码里名字像密钥的本地设置键，要么登记了，要么是不进备份的设备状态', () => {

@@ -583,6 +583,18 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
         };
     }
 
+    // 自定义 App 的联网请求（utils/customApps/networkSend.ts 的 CUSTOM_APP_NETWORK_META）。目标由 App 登记、哪都可能，只能靠显式归属认；
+    // 连了哪个主机等于装了哪个 App，不写进来源、动作和上游。
+    if (input.explicitMeta?.appId === 'custom_app_network') {
+        return {
+            source: '自定义 App · 联网',
+            category: 'other',
+            via: parsed.searchParams.has('target') ? 'mcp-proxy' : 'direct',
+            operation: method,
+            impactHint: '仅影响这个自定义 App 自己的联网功能，不影响聊天和存档。',
+        };
+    }
+
     const hostLower = parsed.hostname.toLowerCase();
     const originLower = parsed.origin.toLowerCase();
     const hrefLower = parsed.href.toLowerCase();
@@ -1077,7 +1089,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     }
 
     // 自定义 App 举报转发点（utils/customApps/report.ts，worker/app-report）
-    if (hostLower === 'report.yukine.cc') {
+    if (hostLower === 'report.atsully.to0v0.com') {
         return {
             source: '应用管理 · 自定义 App 举报',
             category: 'other',
@@ -1089,7 +1101,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
     }
 
     // 自定义 App 审核名单（utils/customApps/reviewList.ts）和过审包下载（utils/customApps/installLink.ts），worker/app-review
-    if (hostLower === 'app-review.yukine.cc') {
+    if (hostLower === 'apps.atsully.to0v0.com') {
         if (pathname.startsWith('/packages/')) {
             return {
                 source: '应用管理 · 用链接安装过审 App',

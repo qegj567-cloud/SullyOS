@@ -2,7 +2,7 @@
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
 export const CUSTOM_APP_PERMISSIONS = [
-  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write',
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write', 'network',
 ] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 
@@ -67,6 +67,29 @@ export interface CustomAppWidget {
   slots?: Record<string, string>;
 }
 
+/**
+ * 包里登记的一条联网请求。地址、方法和请求体格式登记死在包里，运行时 App 只能选第几条、给占位填值。
+ * 占位：填值写 `{名字}`，密钥写 `{secret:密钥id}`；url 里只能出现在路径和查询里。解析和填值在 network.ts。
+ */
+export interface CustomAppNetworkRequest {
+  id: string;
+  /** 确认框上显示的固定文案。 */
+  label: string;
+  method: 'GET' | 'POST';
+  url: string;
+  headers?: Record<string, string>;
+  /** JSON 模板，占位只在字符串叶子里。只有 POST 能带。 */
+  body?: unknown[] | Record<string, unknown>;
+}
+
+/** 包里登记的一把密钥。值由用户填、宿主代管，只会填进发往 host 的请求。 */
+export interface CustomAppNetworkSecret {
+  id: string;
+  label: string;
+  /** 主机名，小写。 */
+  host: string;
+}
+
 export interface CustomAppManifest {
   id: string;
   name: string;
@@ -88,6 +111,10 @@ export interface CustomAppManifest {
   imageUrls?: string[];
   /** 包自带的桌面组件。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
   widgets?: CustomAppWidget[];
+  /** 联网请求，申请了 network 才有。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  requests?: CustomAppNetworkRequest[];
+  /** 联网请求用到的密钥。没登记就不带这个字段。 */
+  secrets?: CustomAppNetworkSecret[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
@@ -122,6 +149,8 @@ export interface CustomAppGrants {
    * 恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。
    */
   mediaNoAsk?: string[];
+  /** 用户同意过连接的主机，只有过审的 App 才有。恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。 */
+  networkHosts?: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -211,6 +240,11 @@ export interface InstalledCustomApp extends CustomAppPackage {
   packageIcon?: string;
   grants?: CustomAppGrants;
   modelLimits?: CustomAppModelLimits;
+  /**
+   * 用户给这个 App 填的密钥，键是「密钥 id|主机」（network.ts 的 customAppSecretKey），空串算没填。App 读不到。
+   * 键里带着主机：包更新、恢复备份后同一个 id 改绑了别的主机，旧值就对不上，不会被发过去。
+   */
+  secretValues?: Record<string, string>;
   /** 用户在运行页选了全屏，下次打开照旧。 */
   fullscreen?: boolean;
 }

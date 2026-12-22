@@ -1,6 +1,7 @@
 // 恢复备份、迁入为独立用户时，custom_apps 的每一行入库前都过这一遍。设计见 docs/custom-apps.md「数据」。
 // 备份文件可能是别人给的，行里写的授权、次数上限和来源都只是文件里的字，不能当作本机用户在安装页和应用管理里给过的。
 import { validateManifest } from './manifest';
+import { keepCustomAppSecrets } from './network';
 import {
   MEMORY_RECALL_PER_DAY_STEPS,
   MODEL_KIND_LIMITS,
@@ -30,7 +31,7 @@ function clampModelLimits(raw: Record<string, unknown>): CustomAppModelLimits {
 
 /**
  * 只留认得的字段：名单只收文字数组，用户资料只收布尔值。
- * 调模型的逐次询问只能在应用管理里关、写入的不再询问和识图、语音合成的不再提醒只能在确认框里点，备份里的这几项证明不了是本机用户给的，不带过来。
+ * 调模型的逐次询问只能在应用管理里关、写入的不再询问、识图和语音合成的不再提醒、同意过连接的主机只能在确认框里点，备份里的这几项证明不了是本机用户给的，不带过来。
  */
 function cleanGrants(raw: Record<string, unknown>): CustomAppGrants {
   const grants: CustomAppGrants = {};
@@ -52,12 +53,14 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
   for (const row of rows) {
     if (!isRecord(row) || typeof row.id !== 'string') continue;
     // fingerprint 不往下带：文件里写的指纹可以随便填，留着就能让一个没审过的包冒充过审的那个
-    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, fingerprint: _forged, ...rest } = row;
+    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, secretValues, fingerprint: _forged, ...rest } = row;
     const checked = validateManifest(row.manifest);
     if (!checked.ok || checked.manifest.id !== row.id || typeof row.code !== 'string' || typeof row.icon !== 'string') {
       droppedIds.add(row.id);
       continue;
     }
+    // 对得上登记的才留；空着的位置也留，不含密钥的备份恢复完要按位置把本机的填回来（utils/backupSecrets.ts）
+    const secrets = keepCustomAppSecrets(secretValues, checked.manifest.secrets);
     apps.push({
       ...(rest as unknown as InstalledCustomApp),
       manifest: checked.manifest,
@@ -69,6 +72,7 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
       source: 'file',
       ...(isRecord(grants) ? { grants: cleanGrants(grants) } : {}),
       ...(isRecord(modelLimits) ? { modelLimits: clampModelLimits(modelLimits) } : {}),
+      ...(secrets ? { secretValues: secrets } : {}),
       ...(typeof storageQuotaBytes === 'number' ? { storageQuotaBytes: clampCustomAppQuota(storageQuotaBytes) } : {}),
     });
   }
@@ -77,13 +81,13 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
 
 /**
  * 媒体包给本机已装的 App 补图标。图标算在包的指纹里：包里的图标（packageIcon ?? icon）变了，存着的指纹和核对结果都不作数，
- * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」和识图、语音合成的「不再提醒」跟着作废；没变的（补的是自己那张图）原样留着。
+ * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机跟着作废；没变的（补的是自己那张图）原样留着。
  */
 export function mergeRestoredCustomAppIcon(existing: InstalledCustomApp, media: { icon: string; packageIcon?: unknown }): InstalledCustomApp {
   const next: InstalledCustomApp = { ...existing, icon: media.icon, ...(typeof media.packageIcon === 'string' ? { packageIcon: media.packageIcon } : {}) };
   if ((next.packageIcon ?? next.icon) === (existing.packageIcon ?? existing.icon)) return next;
   const { fingerprint: _stale, grants, ...rest } = next;
-  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...keptGrants } = grants ?? {};
+  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, networkHosts: _droppedHosts, ...keptGrants } = grants ?? {};
   return { ...rest, source: 'file', ...(grants ? { grants: keptGrants } : {}) };
 }
 

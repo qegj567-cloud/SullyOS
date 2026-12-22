@@ -14,6 +14,8 @@ import {
   MODEL_INPUT_MAX_LENGTH,
   MODEL_KIND_LIMITS,
   MODEL_MAX_MESSAGES,
+  NETWORK_PER_DAY,
+  NETWORK_PER_MINUTE,
   SPEECH_TEXT_MAX_LENGTH,
   USER_TAP_WINDOW_MS,
   VISION_IMAGE_MAX_LENGTH,
@@ -23,6 +25,10 @@ import {
 import { HostApiError, type HostErrorCode } from './protocol';
 import { readCustomAppAudio, type CustomAppAudioData } from './audioData';
 import { WRITE_TARGET_RULES, type CustomAppWriteCard } from './writeTargets';
+import {
+  buildNetworkRequest, customAppSecretKey, networkHost, networkSecretIds, networkValueNames, previewNetworkRequest, readNetworkValues,
+  type CustomAppNetworkCall, type CustomAppNetworkPreview,
+} from './network';
 import { modelPurposeKind } from './types';
 import { cleanCustomAppWidgetValues, customAppWidgetText } from './widgets';
 import type {
@@ -34,6 +40,7 @@ import type {
   CustomAppModelKind,
   CustomAppModelLimits,
   CustomAppModelPurpose,
+  CustomAppNetworkSecret,
   CustomAppPickedImage,
   CustomAppOwnWorldbookEntry,
   CustomAppPermission,
@@ -128,6 +135,15 @@ export interface CustomAppHostAudio {
   dispose(): void;
 }
 
+/** 联网用到的宿主能力：发请求（networkSend.ts），读写用户填的密钥（installed.ts）。 */
+export interface CustomAppHostNetwork {
+  /** 失败一律抛 network_failed。App 被关掉时中止。 */
+  send(call: CustomAppNetworkCall, signal: AbortSignal): Promise<{ status: number; text: string }>;
+  /** 用户给这个 App 填过的密钥，键是 customAppSecretKey。 */
+  loadSecrets(): Promise<Record<string, string>>;
+  saveSecret(secretId: string, value: string): Promise<void>;
+}
+
 /** 用户放行之后交给数据层的一次写入。目标和身份只来自入口，fields 是宿主校验、剥过看不见字符的内容。 */
 export interface CustomAppWriteRequest {
   purpose: CustomAppWritePurpose;
@@ -184,6 +200,12 @@ export interface CustomAppHostUi {
    * dismissed：App 关掉时还没答，和拒绝同样处理，只在统计上分开。
    */
   confirmWrite(request: CustomAppWriteConfirm): Promise<'allow' | 'always' | 'deny' | 'dismissed'>;
+  /** 联网缺密钥时请用户填。用户取消返回 null。 */
+  askNetworkSecret(secret: CustomAppNetworkSecret): Promise<string | null>;
+  /** 第一次连某个主机前的目标提示。dismissed：App 关掉时还没答，和拒绝同样处理，只在统计上分开。 */
+  confirmNetworkHost(host: string): Promise<'allow' | 'deny' | 'dismissed'>;
+  /** 带填值的请求每次发之前的确认。session：这次打开期间同一条请求不再问。 */
+  confirmNetworkRequest(request: { label: string; preview: CustomAppNetworkPreview }): Promise<'once' | 'session' | 'deny' | 'dismissed'>;
   /** 用户触发的调用碰到保险上限，问用户要不要继续。 */
   confirmOverLimit(kind: 'rate' | 'daily', modelKind: CustomAppModelKind): Promise<boolean>;
   /** 自动触发的次数今天用完了。每种调用类型一次运行里只会调一次。 */
@@ -194,9 +216,9 @@ export interface CustomAppHostUi {
 
 /**
  * 每日计数的几个数。auto、user 是对话的自动和用户触发；识图、语音合成另记两对；
- * recall 是单独调召回记忆的次数，autoWrite 是自动触发的写入次数。除了对话的两个，没有过就没有这一项。
+ * recall 是单独调召回记忆的次数，autoWrite 是自动触发的写入次数，network 是联网次数。除了对话的两个，没有过就没有这一项。
  */
-export type CustomAppUsageKey = 'auto' | 'user' | 'recall' | 'autoWrite' | 'visionAuto' | 'visionUser' | 'speechAuto' | 'speechUser';
+export type CustomAppUsageKey = 'auto' | 'user' | 'recall' | 'autoWrite' | 'visionAuto' | 'visionUser' | 'speechAuto' | 'speechUser' | 'network';
 export type CustomAppUsageCounts = { auto: number; user: number } & Partial<Record<Exclude<CustomAppUsageKey, 'auto' | 'user'>, number>>;
 
 /** 今天已经调了多少次，跨启动保留。 */
@@ -240,7 +262,14 @@ export type CustomAppHostEvent =
   /** 判断过的写入确认被用户答复。judge 是最后一次判断的结果。 */
   | { type: 'write-judged-answer'; judge: 'done' | 'failed'; allowed: boolean }
   /** 拒绝写入后顶部出了「已拒绝 · 举报」胶囊。 */
-  | { type: 'report-pill' };
+  | { type: 'report-pill' }
+  /** 联网的目标提示和带填值确认被答复。不带主机、地址和请求 id。 */
+  | { type: 'network-host'; answer: 'allow' | 'deny' | 'dismissed' }
+  | { type: 'network-confirm'; answer: 'once' | 'session' | 'deny' | 'dismissed' }
+  /** 联网请求没发出去就被拦下。code 为 denied 是这次运行里拒绝过、不再问；missingSecret：用户没给密钥。 */
+  | { type: 'network-blocked'; code: HostErrorCode; missingSecret?: true }
+  /** 联网请求发出去之后的结局，HTTP 状态不看，有响应就算 ok。 */
+  | { type: 'network-done'; ok: boolean };
 
 export interface CustomAppHostOptions {
   manifest: CustomAppManifest;
@@ -256,6 +285,8 @@ export interface CustomAppHostOptions {
   /** 宿主的播放。不给就放不出声音：朗读和 App 自带的声音报 unavailable。 */
   audio?: CustomAppHostAudio;
   usage: CustomAppModelUsage;
+  /** 联网。不给就报 unavailable。 */
+  network?: CustomAppHostNetwork;
   track?: (event: CustomAppHostEvent) => void;
   now?: () => number;
   /** 这次是怎么打开的，sully.launch() 原样给 App。只由宿主填；不给就是从桌面或应用管理打开。 */
@@ -331,6 +362,13 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   let recentRecalls: number[] = [];
   // 用户在保险上限的提示里点了继续，今天再多给这么多次；只记在这次运行里。
   const userDailyExtra: Record<CustomAppModelKind, number> = { chat: 0, vision: 0, speech: 0 };
+
+  // 联网不和对话、识图、语音合成共用「同一时间一个请求」，可以并发；App 关掉时一起中止
+  const networkAbort = new AbortController();
+  // 「这次打开期间都同意」的请求 id
+  const networkApprovedThisRun = new Set<string>();
+  let recentNetwork: number[] = [];
+  let secretValues: Record<string, string> | undefined;
 
   const requirePermission = (permission: CustomAppPermission) => {
     if (!manifest.permissions.includes(permission)) throw new HostApiError('permission_not_declared');
@@ -675,6 +713,119 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     return requireAudio().play(sound, { volume, loop });
   };
 
+  const networkBlocked = (code: HostErrorCode, extra: { missingSecret?: true } = {}) => {
+    track({ type: 'network-blocked', code, ...extra });
+    return new HostApiError(code);
+  };
+
+  let networkPrompts: Promise<unknown> = Promise.resolve();
+  /**
+   * 联网的三种弹窗共用一条队：同一时刻只挂一个，轮到时先看前面那个的答复是不是已经够用（settled）。
+   * 被拒绝过的同一项（key）这次运行里不再弹，下次打开再问。ask 返回用户有没有放行。
+   */
+  const askNetwork = async (key: string, settled: () => boolean, ask: () => Promise<boolean>): Promise<void> => {
+    const turn = async () => {
+      if (settled()) return;
+      if (deniedThisRun.has(key)) throw networkBlocked('denied');
+      if (await ask()) return;
+      deniedThisRun.add(key);
+      throw new HostApiError('denied');
+    };
+    if (settled()) return;
+    const mine = networkPrompts.then(turn, turn);
+    networkPrompts = mine.catch(() => undefined);
+    await mine;
+  };
+
+  /**
+   * 联网。地址、方法和格式只来自包里登记的请求，App 只选第几条、给占位填值；请求由宿主发，不要求点按。
+   * 顺序：权限 → 过审 → 请求 → 填值 → 密钥 → 目标主机 → 带填值的确认 → 次数上限 → 发送。前面的失败不触发后面的弹窗。
+   */
+  const requestNetwork = async (requestId: unknown, rawValues: unknown) => {
+    if (!manifest.permissions.includes('network')) throw networkBlocked('permission_not_declared');
+    if (options.source !== 'reviewed') throw networkBlocked('not_reviewed');
+    const request = manifest.requests?.find((item) => item.id === requestId);
+    if (!request) throw networkBlocked('unknown_purpose');
+    // 这次运行里拒绝过的，不再花力气核对填值、排确认框
+    if (deniedThisRun.has(`network-request|${request.id}`)) throw networkBlocked('denied');
+    let values: Record<string, unknown>;
+    let preview: CustomAppNetworkPreview;
+    try {
+      values = readNetworkValues(request, rawValues);
+      preview = previewNetworkRequest(request, values);
+    } catch (error) {
+      // 填值不合规抛的是 HostApiError；别的是宿主自己的错，留下原因
+      if (!(error instanceof HostApiError)) console.warn('[custom-app network] 核对填值时出错', error);
+      throw networkBlocked('invalid_argument');
+    }
+    const { network } = options;
+    if (!network) throw networkBlocked('unavailable');
+    const host = networkHost(request.url)!;
+    const limitReached = () => {
+      recentNetwork = recentNetwork.filter((time) => time > now() - 60_000);
+      return recentNetwork.length >= NETWORK_PER_MINUTE || (usage.get().network ?? 0) >= NETWORK_PER_DAY;
+    };
+    // 已经到上限的不弹窗：让用户点完「允许」再失败等于白问。发之前还会再查一次
+    if (limitReached()) throw networkBlocked('limit_reached');
+
+    const needed = networkSecretIds(request);
+    if (needed.length && !secretValues) {
+      const loaded = await network.loadSecrets();
+      secretValues ??= loaded;
+    }
+    for (const secret of (manifest.secrets ?? []).filter((item) => needed.includes(item.id))) {
+      const key = customAppSecretKey(secret);
+      await askNetwork(`network-secret|${secret.id}`, () => !!secretValues![key], async () => {
+        const value = (await ui.askNetworkSecret(secret))?.trim();
+        if (!value) {
+          track({ type: 'network-blocked', code: 'denied', missingSecret: true });
+          return false;
+        }
+        // 和授权排同一条队写库：两边都是整行读改写，同时写会互相盖掉
+        saving = saving.catch(() => undefined).then(() => network.saveSecret(secret.id, value));
+        try {
+          await saving;
+        } catch (error) {
+          console.error('[custom-app network] 保存密钥失败', error);
+          throw error;
+        }
+        secretValues = { ...secretValues, [key]: value };
+        return true;
+      });
+    }
+    await askNetwork(`network-host|${host}`, () => !!grants.networkHosts?.includes(host), async () => {
+      const answer = await ui.confirmNetworkHost(host);
+      track({ type: 'network-host', answer });
+      if (answer !== 'allow') return false;
+      await updateGrants((current) => ({ ...current, networkHosts: withItem(current.networkHosts, host) }));
+      return true;
+    });
+    if (networkValueNames(request).length) {
+      await askNetwork(`network-request|${request.id}`, () => networkApprovedThisRun.has(request.id), async () => {
+        const answer = await ui.confirmNetworkRequest({ label: request.label, preview });
+        track({ type: 'network-confirm', answer });
+        if (answer === 'session') networkApprovedThisRun.add(request.id);
+        return answer === 'once' || answer === 'session';
+      });
+    }
+
+    const call = buildNetworkRequest(request, values, secretValues ?? {});
+    if (limitReached()) throw networkBlocked('limit_reached');
+    recentNetwork.push(now());
+    usage.add('network');
+    try {
+      const { status, text } = await network.send(call, networkAbort.signal);
+      track({ type: 'network-done', ok: true });
+      // 对方把密钥原样写回响应的话，App 就读到了：把这次用到的密钥在响应里盖掉。变过形的（比如 base64）盖不住，靠审核
+      const used = needed.map((id) => secretValues?.[customAppSecretKey({ id, host })]).filter((value): value is string => !!value && value.length >= 8);
+      const hidden = used.flatMap((value) => [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]).reduce((result, value) => result.split(value).join('••••'), text);
+      return { status, text: hidden };
+    } catch (error) {
+      track({ type: 'network-done', ok: false });
+      throw error;
+    }
+  };
+
   const autoWriteLimitReached = () => (usage.get().autoWrite ?? 0) >= (options.modelLimits?.autoWritePerDay ?? WRITE_AUTO_PER_DAY_DEFAULT);
 
   /**
@@ -905,6 +1056,8 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
         const widget = registeredWidget(args[0]);
         return customAppWidgetText(widget, await storage.call('widget.get', [widget.id]));
       }
+      case 'network.request':
+        return requestNetwork(args[0], args[1]);
       default:
         throw new HostApiError('unknown_method');
     }
@@ -917,9 +1070,10 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       return Promise.resolve().then(() => run(method, Array.isArray(args) ? args : [], context));
     },
     ensureRequired,
-    /** App 被关掉：还在跑的模型请求中止掉，没人等它的结果了；宿主在播的声音全部停掉。 */
+    /** App 被关掉：还在跑的模型请求和联网请求中止掉，没人等它们的结果了；宿主在播的声音全部停掉。 */
     dispose() {
       abortModel?.abort();
+      networkAbort.abort();
       audio?.dispose();
     },
   };

@@ -315,7 +315,7 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 
 **④ 自定义 App 举报：自用不用改，二次发布要换**
 
-用户举报自定义 App 时，举报发给作者的转发点 `report.yukine.cc`（部署入口 [`worker/app-report/`](./worker/app-report/)），限速后转进维护者的 Discord 私密频道，说明见 [出站数据流](docs/data-flows.md#自定义-app-举报-reportyukinecc)。前端地址常量是 `utils/customApps/report.ts` 的 `CUSTOM_APP_REPORT_URL`，构建时设环境变量 `VITE_APP_REPORT_URL`（填转发点的根地址，`/report` 由代码拼上）就能换走；不设或留空都用作者的默认地址，没有关掉举报的开关。作者的转发点只收官方网页版和安卓包的请求，部署在别的域名上时举报发不出去，面板改给可复制的文字和联系邮箱，这个邮箱是 `utils/legalConsent.ts` 的 `LEGAL_CONTACT_EMAIL`，也是作者的。
+用户举报自定义 App 时，举报发给作者的转发点 `report.atsully.to0v0.com`（部署入口 [`worker/app-report/`](./worker/app-report/)），限速后转进维护者的 Discord 私密频道，说明见 [出站数据流](docs/data-flows.md#自定义-app-举报-reportatsullyto0v0com)。前端地址常量是 `utils/customApps/report.ts` 的 `CUSTOM_APP_REPORT_URL`，构建时设环境变量 `VITE_APP_REPORT_URL`（填转发点的根地址，`/report` 由代码拼上）就能换走；不设或留空都用作者的默认地址，没有关掉举报的开关。作者的转发点只收官方网页版和安卓包的请求，部署在别的域名上时举报发不出去，面板改给可复制的文字和联系邮箱，这个邮箱是 `utils/legalConsent.ts` 的 `LEGAL_CONTACT_EMAIL`，也是作者的。
 
 **要把二改版本提供给他人使用，请换成你自己部署的 `worker/app-report/`**：改 `wrangler.toml` 里的域名和 `src/index.ts` 里放行的来源，`wrangler secret put DISCORD_WEBHOOK_URL` 填你自己的 webhook，再用 `VITE_APP_REPORT_URL` 指过去；联系邮箱也换成你自己的。不想要举报的话，得自己把举报入口从代码里拿掉。
 
