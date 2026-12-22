@@ -224,7 +224,8 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         try {
             await updateNovel(activeBook.id, book => ({ segments: edit(book.segments) }));
             return true;
-        } catch {
+        } catch (error) {
+            console.warn('[Novel] 正文保存失败', error);
             addToast('正文保存失败，请重试', 'error');
             return false;
         }

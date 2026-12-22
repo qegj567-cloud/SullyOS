@@ -133,7 +133,11 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
             setOffline(bg instanceof HTMLCanvasElement);
             setView(initialView(location.id, backgroundSize(bg)));
             setBackground(bg);
-        }).catch(() => { if (!controller.signal.aborted) setBackgroundError('背景没能加载，换个地点试试。'); });
+        }).catch(error => {
+            if (controller.signal.aborted) return;
+            console.warn('[圣诞合照] 背景加载失败', error);
+            setBackgroundError('背景没能加载，换个地点试试。');
+        });
         return () => controller.abort();
     }, [location, saved, retry]);
 
@@ -158,8 +162,10 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                 const image = await loadPhotoArt(src === 'dino' ? dinoSrc : src, signal);
                 if (!signal.aborted) images.set(src, image);
             } catch (e) { if (!optional) throw e; }
-        })).then(() => { if (!signal.aborted) setReady(true); }).catch(() => {
-            if (!signal.aborted) setAssetError('有张形象或装扮没加载好。可以重试，或换个形象。');
+        })).then(() => { if (!signal.aborted) setReady(true); }).catch(error => {
+            if (signal.aborted) return;
+            console.warn('[圣诞合照] 形象或装扮加载失败', error);
+            setAssetError('有张形象或装扮没加载好。可以重试，或换个形象。');
         });
         return () => controller.abort();
     }, [required, retry, visible]);
@@ -173,7 +179,8 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         const images = cache.current;
         if (!images.has('dino') || bodyKey.some(({src, optional}) => !optional && !images.has(src))) return;
         try { drawPhoto(ctx, background, view, people, images, images.get('dino')!); }
-        catch {
+        catch (error) {
+            console.warn('[圣诞合照] 绘制失败', error);
             canvas.current.width = frame.w;
             setAssetError('合照绘制失败，请重试或换一个取景地。');
         }
@@ -190,7 +197,8 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                 posed.current = true;
                 setPrint(await capturePhoto(canvas.current));
             }
-        } catch {
+        } catch (error) {
+            console.warn(save ? '[圣诞合照] 收录失败' : '[圣诞合照] 拍照失败', error);
             if (save) trackChristmasFeature('photo-failed');
             setError(save ? '收录失败，请检查本机空间后重试。' : '拍照失败，请重新拍摄。');
         } finally { setBusy(false); locked.current = false; }

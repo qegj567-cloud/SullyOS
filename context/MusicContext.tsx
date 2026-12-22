@@ -177,11 +177,12 @@ export const loadMusicHooks = (): PostProcessMusicHooks | null => __musicHooks;
 
 const loadState = () => {
   let album: Song[];
-  try { album = readMusicAlbum(); } catch { album = []; }
+  try { album = readMusicAlbum(); } catch (error) { console.warn('[Music] 专辑读取失败', error); album = []; }
   try {
     const state = readMusicQueue(album);
     return { ...(packageHas('neteaseMusic') ? state : withoutNeteaseSongs(state)), album, unreadable: false };
-  } catch {
+  } catch (error) {
+    console.warn('[Music] 播放队列读取失败', error);
     // 出错的原串留给备份抢救，不能让切歌或页面初始化用空队列覆盖。
     return { queue: [] as Song[], idx: -1, album, unreadable: true };
   }
@@ -526,7 +527,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem(LS_CFG_KEY, JSON.stringify(next));
       await flushLocalDocuments();
       return true;
-    } catch {
+    } catch (error) {
+      console.warn('[Music] 音乐设置保存失败', error);
       setCfgState(loadCfg());
       toast('音乐设置未能保存，请先备份后重试。', 'error');
       return false;
@@ -579,7 +581,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       await changeMusicAlbum(songOrId, select);
       reloadLibrary();
       return true;
-    } catch {
+    } catch (error) {
+      console.warn('[Music] 专辑保存失败', error);
       reloadLibrary();
       return false;
     }
@@ -629,7 +632,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     storedQueue.current = { ...stored, queue, idx };
-    void saveState(queue, idx, localAlbumSongs).catch(() => {
+    void saveState(queue, idx, localAlbumSongs).catch(error => {
+      console.warn('[Music] 播放队列保存失败', error);
       toast('播放队列未能保存，重新打开时可能恢复到上次的进度。', 'error');
     });
   }, [queue, idx, localAlbumSongs, toast]);

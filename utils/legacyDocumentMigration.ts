@@ -37,7 +37,7 @@ export async function copyMissingLegacyRows(table: 'assets' | 'vr_settings', ite
                         if (matches(check.result)) verified.push(item);
                         else tx.abort();
                     };
-                } catch { tx.abort(); }
+                } catch (error) { tx.abort(); reject(error); } // 主动 abort 后 tx.error 为空，原因要在这里交出去
             };
         }
     });

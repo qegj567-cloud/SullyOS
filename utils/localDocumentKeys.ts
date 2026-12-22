@@ -31,11 +31,10 @@ const cachedDocuments = new Set([
     'amsg2_native_apns_avatars_v1', // 只记录已同步到本机通知扩展的头像指纹
 ]);
 
+const cachedPrefixes = ['sullyos.devDebug.log.v1.', 'user_holidays_v1_', 'ace-step:version:'];
+
 function isCachedDocument(key: string): boolean {
-    return cachedDocuments.has(key)
-        || key.startsWith('sullyos.devDebug.log.v1.')
-        || key.startsWith('user_holidays_v1_')
-        || key.startsWith('ace-step:version:');
+    return cachedDocuments.has(key) || cachedPrefixes.some(prefix => key.startsWith(prefix));
 }
 
 /** 各种导出和恢复共用。数据库打不开时也要能记下启动诊断，因此这几类诊断单独留在浏览器。 */
@@ -104,4 +103,11 @@ const documentPrefixes = [
  */
 export function isLocalDocumentKey(key: string): boolean {
     return documents.has(key) || isCachedDocument(key) || documentPrefixes.some(prefix => key.startsWith(prefix));
+}
+
+/** 写进报错日志的键名。前缀后面可能是角色名或编号，日志会发给别人看，所以只留登记过的部分。 */
+export function localDocumentLabel(key: string): string {
+    if (documents.has(key) || cachedDocuments.has(key)) return key;
+    const prefix = [...documentPrefixes, ...cachedPrefixes].find(item => key.startsWith(item));
+    return prefix ? prefix + '…' : '未登记的键';
 }

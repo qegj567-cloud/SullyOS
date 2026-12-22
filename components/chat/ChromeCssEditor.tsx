@@ -257,7 +257,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     useEffect(() => {
         let alive = true;
         migrateLegacyWhiteboxPresets(DB).then((list) => { if (alive) setCustom(list); })
-            .catch(() => { if (alive) addToast('白框收藏读取失败，原数据已保留', 'error'); });
+            .catch(error => {
+                console.warn('[ChromeCss] 白框收藏读取失败', error);
+                if (alive) addToast('白框收藏读取失败，原数据已保留', 'error');
+            });
         return () => { alive = false; };
     }, []);
 

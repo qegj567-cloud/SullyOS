@@ -119,7 +119,8 @@ export function KanataHolidayDialogue(props: Props) {
             if (scene.end === 'withdraw') return onClose();
             if (gift !== 'received') track('gift');
             setReward(gift);
-        } catch {
+        } catch (error) {
+            console.warn('[彼方节日] 对话进度保存失败', error);
             lock.current = false;
             if (christmas && (christmasPhase() !== phase || !sarNpcContentEnabled())) return onClose();
             if (christmas) trackChristmasFeature('failed');
