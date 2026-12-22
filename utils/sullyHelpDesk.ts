@@ -227,7 +227,7 @@ export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typ
         } catch (error) {
             if (turns.directImages && (isVisionInputUnsupportedError(error) || /不支持.{0,8}(图片|图像|视觉)|无法(识别|读取)图片|invalid image|image.{0,16}(format|too large)/i.test(String(error)))) {
                 const rawReason = formatUnknownError(error, '').slice(0, 140);
-                throw new HelpImageError(`当前对话 API 未能读取这张图${rawReason ? `（${rawReason}）` : ''}。可以换支持图片的主模型，或到${helpVisionSettings}，保存后点闪电重试。也可以贴出报错文字。`);
+                throw new HelpImageError(`当前对话 API 无法读取此图片${rawReason ? `（${rawReason}）` : ''}。请更换支持图片的主模型，或前往${helpVisionSettings}，保存后点击闪电重试；也可粘贴报错文字。`);
             }
             throw error;
         }
@@ -242,6 +242,6 @@ export async function askSullyHelpDesk(api: APIConfig, knowledge: ReturnType<typ
     if (/\[\[查手册/.test(reply)) {
         return `这一步我翻了手册也拿不准。要是卡在糯米机的内置功能，可以到 ${feedbackForum} 搜搜同样的情况。没找到的话，就在这个区发帖问，还没弄清是不是 Bug 也可以。你可以写「11 号建议我来问」，再写卡在哪儿、试过什么。\n\n${joinDiscord}`;
     }
-    if (!reply) throw new Error('模型没有返回答复正文，请点闪电重试。');
+    if (!reply) throw new Error('模型未返回答复正文，请点击闪电重试。');
     return reply;
 }

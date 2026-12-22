@@ -38,12 +38,12 @@ it('turns through three themes without closing or marking read, and can go back'
     expect(host.querySelector('a')).toBeNull();
 });
 it('acknowledges the last page once without a destination event',()=>{
-    const {done}=setup();click('下一页');click('下一页');click('知道啦');click('知道啦');
+    const {done}=setup();click('下一页');click('下一页');click('知道了');click('知道了');
     expect(done).toHaveBeenCalledOnce();expect(localStorage.getItem(OCTOBER_UPDATE_KEY)).toBe('1');
     expect(trackEvent).toHaveBeenLastCalledWith('查看更新说明',{版本:OCTOBER_CHANGELOG});expect(trackEvent).toHaveBeenCalledTimes(2);
 });
 it('preview neither writes a receipt nor sends analytics',()=>{
-    const {done}=setup(true);click('下一页');click('下一页');click('知道啦');expect(done).toHaveBeenCalledOnce();expect(trackEvent).not.toHaveBeenCalled();expect(localStorage.getItem(OCTOBER_UPDATE_KEY)).toBeNull();
+    const {done}=setup(true);click('下一页');click('下一页');click('知道了');expect(done).toHaveBeenCalledOnce();expect(trackEvent).not.toHaveBeenCalled();expect(localStorage.getItem(OCTOBER_UPDATE_KEY)).toBeNull();
 });
 it('global back turns to the previous page before closing the introduction',()=>{
     const {done}=setup();click('下一页');click('下一页');

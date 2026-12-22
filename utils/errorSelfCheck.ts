@@ -52,7 +52,7 @@ export function matchErrorRoute(destinations: string[], candidates: Candidate[],
     return tentative;
 }
 function advice(title: string, action: string): ErrorAdvice { return {title, action}; }
-const builtIn = (feature: string) => advice('这次没取到' + feature, '可以先在实时感知里关闭' + feature + '。超过 12 小时仍有问题，请反馈给糯米机作者。');
+const builtIn = (feature: string) => advice('未能获取' + feature, '可先在实时感知中关闭' + feature + '。超过 12 小时仍有问题，请反馈给糯米机作者。');
 
 const MEDIA_ERROR_LABELS: Record<number, string> = {
     1: '音频加载被中止 (MEDIA_ERR_ABORTED)',
@@ -274,38 +274,38 @@ export function errorDetails(error: unknown): string {
 
 export function textErrorAdvice(message: string, detail = '', isIosPackage = false): ErrorAdvice | undefined {
     const text = message + '\n' + detail;
-    if (/损坏的备份包/.test(text)) return advice('这份备份文件损坏了', '请换一份备份，或者重新导出、重新下载后再导入。');
+    if (/损坏的备份包/.test(text)) return advice('此备份文件已损坏', '请更换备份文件，或重新导出、重新下载后再导入。');
     // iOS 把页面挂起后会中止进行中的写库事务，中止时不带原因（真机实测：恢复途中切走约一分钟）
     if (/^(导入失败|云端恢复失败)$/.test(message) && /IndexedDB transaction aborted/.test(detail)) {
-        return advice('恢复被系统打断了', '通常是恢复途中离开这个页面太久，系统中断了写入，数据只恢复了一部分。请重新恢复一次，过程中保持亮屏、不要切走。');
+        return advice('恢复被系统中断', '通常是恢复过程中离开此页面过久，系统中断了写入，数据仅恢复了一部分。请重新恢复，过程中保持屏幕亮起并停留在此页面。');
     }
     if (/backing store|indexeddb\.open/i.test(text)) {
         return isIosPackage
-            ? advice('系统暂时打不开本地数据', '请先不要删除 App，重启设备后再打开糯米机。')
-            : advice('浏览器暂时打不开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
+            ? advice('系统暂时无法打开本地数据', '请勿删除 App，重启设备后再打开糯米机。')
+            : advice('浏览器暂时无法打开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
     }
     if (/Failed to fetch weather:/i.test(message)) {
-        if (/OpenWeatherMap[^\n]*?HTTP 401/.test(text)) return advice('这次没取到天气', '请检查天气设置里的 OpenWeatherMap Key。');
-        if (/找不到城市|请先填写城市/.test(text)) return advice('这次没找到天气城市', '请检查天气设置里的城市名称。');
+        if (/OpenWeatherMap[^\n]*?HTTP 401/.test(text)) return advice('未能获取天气', '请检查天气设置里的 OpenWeatherMap Key。');
+        if (/(?:未找到|找不到)城市|请先填写城市/.test(text)) return advice('未找到天气城市', '请检查天气设置里的城市名称。');
         return builtIn('天气');
     }
     if (message.includes('[hot_news] 所有新闻源均未返回内容')) return builtIn('新闻');
-    if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 没有返回可用的回复', '请重试一次，持续出现请联系这套 API 的服务商。');
+    if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 未返回可用的回复', '请重试；如持续出现，请联系该 API 的服务商。');
     if (/\[记忆宫殿·硅基流动\]/.test(message)) return siliconAdvice(Number(text.match(/Embedding API error (\d+)/)?.[1]), text);
-    const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '这次生成';
+    const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '本次生成';
     // 两条都对着输出上限：额度不够时原样重试大概率还是一样，要先调上限或思考量
     // 剧情见面等功能有自己的「最大输出」，所以不只点名一处设置
-    const raiseLimit = '请调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后再试。';
+    const raiseLimit = '请调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后重试。';
     if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
         // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
         const fixed = text.includes(OUTPUT_LIMIT_FIXED_MARKER);
-        return advice(feature + '没完成，输出上限（max_tokens）太小', '带思考的模型会先把额度用在思考上，正文一个字都没写出来。'
+        return advice(feature + '未完成，输出上限（max_tokens）太小', '带思考的模型会先将额度用于思考，本次未输出任何正文。'
             + (fixed
-                ? '这项功能的上限不能在设置里调，可以先调低或关闭思考；仍然出现，请向我们反馈。'
-                : '可以调低或关闭思考，或调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调过仍然出现，请向我们反馈。'));
+                ? '此功能的上限无法在设置中调整，可先调低或关闭思考；如仍出现，请向我们反馈。'
+                : '可调低或关闭思考，或调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调整后如仍出现，请向我们反馈。'));
     }
-    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '多半是输出上限（max_tokens）不够，直接重试未必有用。' + raiseLimit);
-    if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '没完成，模型回复的格式不对', '请重新生成一次，反复出现可以换个模型。');
+    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '未完成，模型回复被截断', '很可能是输出上限（max_tokens）不足，直接重试未必有效。' + raiseLimit);
+    if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '未完成，模型回复的格式有误', '请重新生成；如反复出现，可更换模型。');
 }
 
 function readHeaderSafe(headers: HeadersInit | undefined, name: string): string | undefined {
@@ -357,19 +357,19 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     // A gateway can wrap a file host's 403 in its own 500. Never echo the URL or request body.
     if (status >= 500 && status < 600 && /failed to download file,?\s*status code:\s*403\b/i.test(body)) {
         const hint = meta?.purpose === '聊天回复'
-            ? '请检查本轮和历史消息里的外链图片。若开启了表情看图，可先到「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」再试。'
+            ? '请检查本轮和历史消息中的外链图片。若开启了表情看图，可先前往「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」后重试。'
             : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
         return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
     }
-    const action = status===401 ? '请检查这套 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查这套 API 的余额或额度。' : status===429 ? '请求太频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试，仍连不上请联系这套 API 的服务商。' : '请重试一次，持续出现请联系这套 API 的服务商。';
+    const action = status===401 ? '请检查该 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查该 API 的余额或额度。' : status===429 ? '请求过于频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试；如仍无法连接，请联系该 API 的服务商。' : '请重试；如持续出现，请联系该 API 的服务商。';
     return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
 }
 export function siliconAdvice(status: number, body: string) {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'
-        : status===401 ? '请检查记忆宫殿里填写的硅基流动 Key。'
-        : '请确认硅基流动账号已实名认证且余额充足，再试一次。超过 12 小时仍有问题，请反馈给糯米机作者。';
-    return advice('记忆宫殿没能调用硅基流动', action);
+        : status===401 ? '请检查记忆宫殿中填写的硅基流动 Key。'
+        : '请确认硅基流动账号已实名认证且余额充足，然后重试。超过 12 小时仍有问题，请反馈给糯米机作者。';
+    return advice('记忆宫殿调用硅基流动失败', action);
 }
 export function selfCheck(log: SystemLog, isIosPackage = false) {
-    return log.advice ?? textErrorAdvice(log.message, log.detail, isIosPackage) ?? advice(log.type === 'network' ? '这次请求没成功' : '这次操作遇到了问题', '请再试一次。反复出现时，请复制技术详情反馈给糯米机作者。');
+    return log.advice ?? textErrorAdvice(log.message, log.detail, isIosPackage) ?? advice(log.type === 'network' ? '请求失败' : '操作时发生错误', '请重试。反复出现时，请复制技术详情反馈给糯米机作者。');
 }

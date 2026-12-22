@@ -49,7 +49,7 @@ describe('ChatApp 已归档空范围的发送保护', () => {
             expect(JSON.stringify(char)).toBe(profileBefore);
             const after = await DB.getMessagesByCharId(char.id, true);
             expect(after.filter(m => m.role !== 'system')).toEqual(history);
-            expect(after.at(-1)?.content).toContain('请再发一条消息');
+            expect(after.at(-1)?.content).toContain('请再发送一条消息');
         } finally { act(() => root.unmount()); }
     });
 });

@@ -30,7 +30,7 @@ it('keeps cents in category total and budget remaining instead of rounding to wh
 it('shows an always-visible delete button for each ledger row', async () => {
     const deleted: string[] = [];
     await act(async () => root.render(React.createElement(BankAnalytics, {transactions: txs, goals: [], currency: '¥', onDeleteTx: (id: string) => deleted.push(id)})));
-    const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="删除这笔记录"]')];
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="删除此记录"]')];
     expect(buttons).toHaveLength(2);
     for (const b of buttons) expect(b.className).not.toContain('opacity-0');
     await act(async () => buttons[0].click());

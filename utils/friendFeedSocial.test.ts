@@ -159,7 +159,7 @@ it('reports failure once, closes the attempt and never silently retries or falls
     const id = await ownPost();
     await commentOnFriendPost(id, user.name, '留一杯', 'user-1', () => 0);
     vi.mocked(safeFetchJson).mockRejectedValue(new Error('offline'));
-    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('没有自动重试或转交主 API');
+    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('未自动重试，也未转交主 API');
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done && !j.lease)).toBe(true);
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ it('reports failure once, closes the attempt and never silently retries or falls
     expect(body).toMatchObject({model:'bibi',stream:false,max_tokens:8000});
     expect(JSON.stringify(body.messages)).toContain(`整份 JSON 的请求上限为 ${body.max_tokens} tokens`);
     vi.mocked(safeFetchJson).mockResolvedValue({choices: [{message: {content: '{"friendFeedAction":null}'}}]});
-    await expect(runImmediateFriendReplies(id, user, api)).rejects.toThrow('没有可参与接话');
+    await expect(runImmediateFriendReplies(id, user, api)).rejects.toThrow('暂无可参与接话');
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done)).toBe(true);
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);

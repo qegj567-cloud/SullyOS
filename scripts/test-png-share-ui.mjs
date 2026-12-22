@@ -152,7 +152,7 @@ try {
     await cssInput.setInputFiles(`${out}/css.png`);
     assert.equal(await page.getByLabel('CSS 内容').textContent(), '.chat-chrome { color: #887799; } /* 中文 🌙 */');
     const dialogMessage = page.waitForEvent('dialog'); await cssInput.setInputFiles(`${out}/paper.png`);
-    const alert = await dialogMessage; assert.match(alert.message(), /这是一张角色卡分享图/); await alert.accept();
+    const alert = await dialogMessage; assert.match(alert.message(), /此图片为角色卡分享图/); await alert.accept();
     assert.equal(await page.getByLabel('CSS 内容').textContent(), '.chat-chrome { color: #887799; } /* 中文 🌙 */');
     // Actual role-card importer, fresh browser IndexedDB, no production credentials or storage.
     await page.goto(`${base}/test/fixtures/png-share.html?app=character`);

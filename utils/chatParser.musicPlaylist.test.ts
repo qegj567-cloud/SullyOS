@@ -26,14 +26,14 @@ describe('MUSIC_ACTION 收歌单被拒', () => {
         const { out, cards, toasts } = await run('[[MUSIC_ACTION:add|深夜]]', localSong, { refused: 'local-file' });
         expect(out).toBe('好听');
         expect(cards).toEqual([]);
-        expect(toasts).toEqual(['阿一 想收进歌单，但本地导入的歌不能加入角色歌单']);
+        expect(toasts).toEqual(['阿一 想将歌曲加入歌单，但本地导入的歌曲无法加入角色歌单']);
     });
 
     it('一起听 + 收歌：卡片只剩一起听', async () => {
         const { cards, toasts } = await run('[[MUSIC_ACTION:join_and_add]]', localSong, { refused: 'local-file' });
         expect(cards.map(c => c.metadata?.intent)).toEqual(['join']);
         expect(cards[0].metadata?.addedToPlaylistTitle).toBeUndefined();
-        expect(toasts).toEqual(['阿一 和你一起听', '阿一 想收进歌单，但本地导入的歌不能加入角色歌单']);
+        expect(toasts).toEqual(['阿一 和你一起听', '阿一 想将歌曲加入歌单，但本地导入的歌曲无法加入角色歌单']);
     });
 
     it('别的原因没加成也不说加了', async () => {

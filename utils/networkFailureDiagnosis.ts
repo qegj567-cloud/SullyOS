@@ -213,36 +213,36 @@ export const classifyFetchFailure = (ctx: FetchFailureContext): FetchFailureKind
 /** 每种分类给一句「现在能确定什么」+ 一行「可能是什么」。 */
 const VERDICTS: Record<FetchFailureKind, { verdict: string; causes: string }> = {
     aborted: {
-        verdict: '请求被主动取消（页面/组件卸载了，或调用方自己撤了）。',
-        causes: '中途切走了页面 · 手动点了停止',
+        verdict: '请求被主动取消（页面/组件已卸载，或由调用方撤销）。',
+        causes: '中途离开了页面 · 手动点击了停止',
     },
     timeout: {
         verdict: '请求超时：在截止时间前未完成。仅凭超时无法判断是连接、上游处理还是响应传输阶段。',
-        causes: '代理/梯子接下了连接但上游是黑洞 · 这个域名没走代理、直连被拦截丢包 · 解析到的 IP 不可达 · 对方服务器无响应',
+        causes: '网络代理工具已接受连接但上游无响应 · 该域名未走代理、直连被拦截丢包 · 解析到的 IP 不可达 · 对方服务器无响应',
     },
     'stream-interrupted': {
         verdict: '已收到服务端响应头，但在读取响应正文或流式传输途中连接断开（DNS、跨域头和初始握手均已通过）。',
-        causes: '上游生成耗时过长被网关/中转空闲掐断 · 流式传输中途网络或代理抖动 · 请求期间切后台/锁屏被系统中断连接 · 上游提前关闭了流',
+        causes: '上游生成耗时过长，被网关/中转因空闲断开 · 流式传输中途网络或代理抖动 · 请求期间切换至后台/锁屏，被系统中断连接 · 上游提前关闭了流',
     },
     offline: {
-        verdict: '浏览器自己报告当前离线，请求根本没发出去。',
-        causes: '网络断了 · 梯子刚切换/掉线 · 设备进了飞行模式',
+        verdict: '浏览器报告当前离线，请求未发出。',
+        causes: '网络已断开 · 网络代理工具刚切换或已断开 · 设备处于飞行模式',
     },
     'mixed-content': {
-        verdict: 'https 页面去打 http 地址，被浏览器的混合内容策略直接拦下，请求没有发出去。',
-        causes: '地址少了 s（http:// 应为 https://） · 自建服务没配证书',
+        verdict: 'https 页面请求 http 地址，被浏览器的混合内容策略拦截，请求未发出。',
+        causes: '地址缺少 s（http:// 应为 https://） · 自建服务未配置证书',
     },
     'bad-url': {
-        verdict: '这个地址本身不是合法 URL，请求没有发出去。',
-        causes: '地址填错/少了 https:// · 复制时带进了空格或中文引号',
+        verdict: '该地址不是合法 URL，请求未发出。',
+        causes: '地址填写有误/缺少 https:// · 复制时混入了空格或中文引号',
     },
     blocked: {
         verdict: '浏览器没有向页面提供可读取的响应；可能是连接失败，也可能已收到响应但被 CORS 拦截，暂时无法确定。',
-        causes: '梯子/代理把这个域名的连接掐了 · DNS 解析不到 · 浏览器扩展（广告拦截/隐私盾/脚本管理器）屏蔽了 · 对方返回的是一张不带 CORS 头的页面（限流、人机验证、网关报错）',
+        causes: '网络代理工具断开了该域名的连接 · DNS 无法解析 · 被浏览器扩展（广告拦截/隐私盾/脚本管理器）屏蔽 · 对方返回了不带 CORS 头的页面（限流、人机验证、网关报错）',
     },
     unknown: {
         verdict: '请求失败，且不符合已知的几种失败形态。',
-        causes: '看下面的错误原文',
+        causes: '请查看下方的错误原文',
     },
 };
 
@@ -250,16 +250,16 @@ const VERDICTS: Record<FetchFailureKind, { verdict: string; causes: string }> = 
 const IOS_PACKAGE_VERDICTS: Partial<Record<FetchFailureKind, { verdict: string; causes: string }>> = {
     // 写成纯字面量：顶层展开 VERDICTS 会让 esbuild 摇不掉这两张表，把它们打进 amsg Worker
     offline: {
-        verdict: '系统报告当前离线，请求根本没发出去。',
-        causes: '网络断了 · 梯子刚切换/掉线 · 设备进了飞行模式',
+        verdict: '系统报告当前离线，请求未发出。',
+        causes: '网络已断开 · 网络代理工具刚切换或已断开 · 设备处于飞行模式',
     },
     'mixed-content': {
-        verdict: 'https 页面去打 http 地址，被系统的混合内容策略直接拦下，请求没有发出去。',
-        causes: '地址少了 s（http:// 应为 https://） · 自建服务没配证书',
+        verdict: 'https 页面请求 http 地址，被系统的混合内容策略拦截，请求未发出。',
+        causes: '地址缺少 s（http:// 应为 https://） · 自建服务未配置证书',
     },
     blocked: {
         verdict: '系统没有向应用提供可读取的响应；可能是连接失败，也可能已收到响应但被 CORS 拦截，暂时无法确定。',
-        causes: '梯子/代理把这个域名的连接掐了 · DNS 解析不到 · 对方返回的是一张不带 CORS 头的页面（限流、人机验证、网关报错）',
+        causes: '网络代理工具断开了该域名的连接 · DNS 无法解析 · 对方返回了不带 CORS 头的页面（限流、人机验证、网关报错）',
     },
 };
 
@@ -300,7 +300,7 @@ export const formatFetchFailureHeadline = (ctx: FetchFailureContext): string => 
         unknown: '请求异常',
     };
     const dur = typeof ctx.durationMs === 'number' ? ` · ${ctx.durationMs}ms` : '';
-    const bgTag = ctx.backgroundedDuringRequest && kind !== 'aborted' ? ' · 期间切过后台' : '';
+    const bgTag = ctx.backgroundedDuringRequest && kind !== 'aborted' ? ' · 期间曾切换至后台' : '';
     const rawMsg = redactRelayTokensInText(message || 'Fetch Failed');
     return `${method} ${compactTarget} ${kindLabel[kind]}: ${rawMsg}${dur}${bgTag}`;
 };
@@ -334,7 +334,7 @@ export const readResourceTimingHint = (
     const entry = entries
         .filter(item => typeof item?.startTime === 'number' && item.startTime >= startedAt)
         .pop();
-    if (!entry) return `Resource Timing: 没有这条请求的记录；无法据此判断连接是否建立，或响应是否被${opts.isIosPackage ? '系统' : '浏览器'}隐藏。`;
+    if (!entry) return `Resource Timing: 未找到此请求的记录；无法据此判断连接是否建立，或响应是否被${opts.isIosPackage ? '系统' : '浏览器'}隐藏。`;
     // 跨域资源拿不到 Timing-Allow-Origin 授权时，规范要求把 responseStatus、transferSize、
     // 各阶段时间戳统统置 0。这时候「transferSize=0」的意思是「没授权看」，不是「一个字节都
     // 没传」——照字面读会得出跟事实相反的结论，所以这些字段整个不印，改成一句说明。
@@ -351,9 +351,9 @@ export const readResourceTimingHint = (
     if (typeof entry.duration === 'number') parts.push(`duration=${Math.round(entry.duration)}ms`);
     let note = '';
     if (timingAllowed && typeof entry.responseStatus === 'number' && entry.responseStatus > 0) {
-        note = ` → 对方其实回了 HTTP ${entry.responseStatus}，是响应被 CORS 拦掉的，不是网络不通`;
+        note = ` → 对方实际已返回 HTTP ${entry.responseStatus}，是响应被 CORS 拦截，并非网络不通`;
     } else if (!timingAllowed) {
-        note = '（对方没给 Timing-Allow-Origin，状态码和字节数看不到，只有耗时可信）';
+        note = '（对方未提供 Timing-Allow-Origin，无法查看状态码和字节数，仅耗时可信）';
     }
     return `Resource Timing: ${parts.join(', ') || '有记录'}${note}`;
 };
@@ -368,7 +368,7 @@ export const readStallHint = (durationMs?: number, kind?: FetchFailureKind, isIo
         return `耗时线索: ${(durationMs / 1000).toFixed(1)}s 后失败，可能涉及代理/连接等待、上游处理或传输中断；也可能是较晚返回的响应被 CORS 拦截，不能仅凭耗时确定失败阶段。`;
     }
     if (durationMs <= 300) {
-        return `耗时线索: ${Math.round(durationMs)}ms 就失败，${isIosPackage ? '可能是快速的 CORS 拒绝或 DNS/代理失败' : '可能是快速的 CORS 拒绝、DNS/代理失败或扩展拦截'}；不能仅凭耗时认定请求未发出。`;
+        return `耗时线索: ${Math.round(durationMs)}ms 后失败，${isIosPackage ? '可能是快速的 CORS 拒绝或 DNS/代理失败' : '可能是快速的 CORS 拒绝、DNS/代理失败或扩展拦截'}；不能仅凭耗时认定请求未发出。`;
     }
     return '';
 };
@@ -436,7 +436,7 @@ export const buildFetchFailureDetail = (
         const visRange = (ctx.visibilityAtStart || ctx.visibilityAtEnd)
             ? `（发起时${formatVisibilityLabel(ctx.visibilityAtStart)} → 结束时${formatVisibilityLabel(ctx.visibilityAtEnd)}）`
             : '';
-        lines.push(`页面状态: 请求期间进入过后台/锁屏${visRange} → ${ios ? '系统常会在应用进入后台时' : '移动端浏览器（尤其 iOS Safari/PWA）常会在后台'}挂起或掐断进行中的网络连接`);
+        lines.push(`页面状态: 请求期间进入过后台/锁屏${visRange} → ${ios ? '系统常会在应用进入后台时' : '移动端浏览器（尤其 iOS Safari/PWA）常会在后台'}挂起或中断进行中的网络连接`);
     } else if (ctx.visibilityAtStart || ctx.visibilityAtEnd) {
         lines.push(`页面状态: 全程前台 (${ctx.visibilityAtStart || 'visible'} → ${ctx.visibilityAtEnd || 'visible'})`);
     }
@@ -486,15 +486,15 @@ export const buildFetchFailureDetail = (
     if (hasRecentSameRequestSuccess && recentSuccess) {
         const ageSeconds = Math.max(1, Math.round(successAgeMs / 1000));
         lines.push(`同接口对照: ${ageSeconds} 秒前，同一个 ${method} 已成功返回 HTTP ${recentSuccess.status}`);
-        lines.push('初判: 同一接口刚刚成功过，基本排除域名整体不可达、DNS 错误或代理把整个域名拦掉；这是当前请求/响应特有的失败。');
+        lines.push('初判: 同一接口刚刚成功过，基本排除域名整体不可达、DNS 错误或代理拦截整个域名；此失败为当前请求/响应所特有。');
         if (purpose === '剧情见面生成') {
-            lines.push('更可能原因: 剧情上下文或请求体更大 · 服务商不接受末条 assistant 预填充或额外参数 · 上游生成/流式传输中途断开 · 上游错误页漏了 CORS 响应头');
+            lines.push('更可能原因: 剧情上下文或请求体更大 · 服务商不接受末条 assistant 预填充或额外参数 · 上游生成/流式传输中途断开 · 上游错误页缺少 CORS 响应头');
         } else {
-            lines.push('更可能原因: 当前请求体或响应与刚才成功的请求不同 · 上游限流或临时故障 · 生成/传输中途断开 · 上游错误页漏了 CORS 响应头');
+            lines.push('更可能原因: 当前请求体或响应与刚才成功的请求不同 · 上游限流或临时故障 · 生成/传输中途断开 · 上游错误页缺少 CORS 响应头');
         }
     } else if (kind === 'blocked' && wasBackgrounded) {
-        lines.push(`初判: 请求期间页面进入过后台或锁屏，${ios ? '系统' : '移动端浏览器'}大概率直接挂起并切断了这条连接；其次才是代理/跨域问题。`);
-        lines.push(`可能原因: 切后台/锁屏导致${ios ? '系统' : '浏览器'}中断连接（优先保持前台重试一次） · ${verdicts.blocked.causes}`);
+        lines.push(`初判: 请求期间页面进入过后台或锁屏，${ios ? '系统' : '移动端浏览器'}很可能直接挂起并切断了此连接；其次才是代理/跨域问题。`);
+        lines.push(`可能原因: 切换至后台/锁屏导致${ios ? '系统' : '浏览器'}中断连接（优先保持前台重试一次） · ${verdicts.blocked.causes}`);
     } else {
         lines.push(`初判: ${verdicts[kind].verdict}`);
         lines.push(`可能原因: ${verdicts[kind].causes}`);
@@ -570,14 +570,14 @@ export const describeReachabilityProbe = (verdict: ReachabilityVerdict, host: st
     const who = host || '该域名';
     switch (verdict) {
         case 'reachable':
-            return `连通性复检: no-cors 直连 ${who} 成功 → 只能确认这个域名当前可达，不能确认原文件或接口可用；原 ${method.toUpperCase()} 可能被网关关闭、链接失效，或因响应缺少 CORS 头而被${isIosPackage ? '系统' : '浏览器'}拦截。`
-                + (method.toUpperCase() === 'POST' ? '上游若已开始生成，即使页面显示失败也可能计费；请先核对服务商日志，不要连续重发。' : '资源加载失败不等于生成失败；请检查原资源链接的有效期及响应头。');
+            return `连通性复检: no-cors 直连 ${who} 成功 → 仅能确认该域名当前可达，无法确认原文件或接口可用；原 ${method.toUpperCase()} 可能被网关关闭、链接失效，或因响应缺少 CORS 头而被${isIosPackage ? '系统' : '浏览器'}拦截。`
+                + (method.toUpperCase() === 'POST' ? '上游若已开始生成，即使页面显示失败也可能计费；请先核对服务商日志，请勿连续重发。' : '资源加载失败不等于生成失败；请检查原资源链接的有效期及响应头。');
         case 'unreachable':
-            return `连通性复检: no-cors 直连 ${who} 同样失败 → 这台设备到 ${who} 是真的连不上。按顺序查：梯子的分流规则（把该域名放进代理）、DNS、${isIosPackage ? '' : '浏览器扩展（广告拦截/隐私盾）、'}系统或路由器防火墙。`;
+            return `连通性复检: no-cors 直连 ${who} 同样失败 → 此设备确实无法连接 ${who}。请依次检查：网络代理工具的分流规则（将该域名加入代理）、DNS、${isIosPackage ? '' : '浏览器扩展（广告拦截/隐私盾）、'}系统或路由器防火墙。`;
         case 'timeout':
-            return `连通性复检: no-cors 直连 ${who} 超时（连接挂住不返回）→ 多半是代理/网关把连接吞了，或对方正被限速。优先换一个梯子节点再试。`;
+            return `连通性复检: no-cors 直连 ${who} 超时（连接未返回）→ 很可能是代理/网关未转发连接，或对方正被限速。建议优先更换网络代理工具的节点后重试。`;
         case 'cooldown':
-            return `连通性复检: 30 秒内已对 ${who} 检测过，结论看这条之前那一条日志（同一次故障刷出来的多条，复检结果是一样的）。`;
+            return `连通性复检: 30 秒内已对 ${who} 检测过，结论请查看此前的一条日志（同一次故障产生多条日志，复检结果相同）。`;
         default:
             return '';
     }
@@ -585,11 +585,11 @@ export const describeReachabilityProbe = (verdict: ReachabilityVerdict, host: st
 
 /** 给调试终端用的通用自查清单——网络类错误一律先照这个走一遍。 */
 export const NETWORK_SELF_CHECK_STEPS: string[] = [
-    '换一个梯子节点，或先关掉梯子直连试一次——两种都失败才说明不是线路问题',
-    '把浏览器扩展（广告拦截、隐私盾、脚本管理器）全禁掉再试，或换用无痕窗口',
-    '在新标签页直接打开日志里那个 URL：能出 JSON 说明网络通，是页面这边的跨域被拦；打不开就是线路/DNS 的事',
-    '换一个浏览器或换手机热点各试一次，能定位到是「这台设备」还是「这个网络」',
-    '如果只有部分功能报错，去设置里看对应的服务地址是不是填错了（少 https://、多空格、多结尾斜杠）',
+    '更换网络代理工具的节点，或先关闭网络代理工具直连重试；两种方式均失败，才能排除线路问题',
+    '禁用全部浏览器扩展（广告拦截、隐私盾、脚本管理器）后重试，或改用无痕窗口',
+    '在新标签页直接打开日志中的 URL：能显示 JSON 说明网络通畅，是页面的跨域请求被拦截；无法打开则为线路/DNS 问题',
+    '更换浏览器、改用手机热点各重试一次，可判断问题在于设备还是当前网络',
+    '如果仅部分功能报错，请在设置中检查对应的服务地址是否有误（缺少 https://、多余的空格或结尾斜杠）',
 ];
 
 /**
@@ -606,11 +606,11 @@ export const shouldShowNetworkSelfCheck = (logs: SystemLog[]): boolean => logs.s
 
 const RELAY_ERROR_DESCRIPTIONS: Record<string, string> = {
     unofficial_client: '当前来源不是官方网址或官方签名 APK，官方中转拒绝放行（403）',
-    invalid_token: '中转令牌无效、超过 30 天未用或已在群里重置，请重新复制粘贴令牌（401）',
+    invalid_token: '中转令牌无效、超过 30 天未使用或已在群内重置，请重新复制粘贴令牌（401）',
     not_relayable: '请求目标或接口路径不在主动消息 2.0 中转白名单内',
     rate_limited: '触发中转请求频率限制，请稍后重试（429）',
     quota_exceeded: '今日经中转流量已超过单账号 1 GB 上限（429）',
-    upstream_unreachable: '中转服务器连不上你的 Cloudflare Worker，请检查 Worker 地址是否正确（502）',
+    upstream_unreachable: '中转服务器无法连接你的 Cloudflare Worker，请检查 Worker 地址是否正确（502）',
 };
 
 /**
@@ -959,7 +959,7 @@ export const buildFetchFailureSystemLog = (input: BuildFetchFailureSystemLogInpu
 
     // A caller cancellation is not evidence of a provider/network failure.
     const resolvedAdvice = kind === 'aborted'
-        ? { title: `${identity.source} · 请求已取消`, action: '这次请求由应用主动停止（例如打断、切换页面或同轮其它步骤失败）。请查看当前功能状态及同一时刻的原始错误；这条记录本身不能说明网络或 Key 有问题。' }
+        ? { title: `${identity.source} · 请求已取消`, action: '该请求由应用主动停止（例如打断、切换页面或同轮其它步骤失败）。请查看当前功能状态及同一时刻的原始错误；此记录本身不能说明网络或 Key 有问题。' }
         : input.advice ?? buildIdentityErrorAdvice({
         identity,
         failureKind: kind,

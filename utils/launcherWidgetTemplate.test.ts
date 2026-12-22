@@ -246,7 +246,7 @@ describe('validateCustomWidget', () => {
 
     it('css 里不支持占位符', () => {
         const error = errorOf(withCss('.a::after{content:"{{char.name}}"}'));
-        expect(error).toContain('css 里不能用占位符');
+        expect(error).toContain('css 中不支持占位符');
         expect(error).toContain('{{char.name}}');
     });
 });

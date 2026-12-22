@@ -67,7 +67,7 @@ export type ExportTraceWriter = ReturnType<typeof createExportTrace>;
 const MODE_LABELS: Record<string, string> = { full: '整合备份', text_only: '纯文字备份', media_only: '媒体与美化素材' };
 const SCOPE_LABELS: Record<string, string> = { current: '当前用户', all: '所有用户' };
 
-const largest = (t: ExportTraceTable) => t.maxRowBytes ? `约 ${formatTraceBytes(t.maxRowBytes)}${t.maxRowKey !== undefined ? `（编号 ${t.maxRowKey}）` : ''}` : '还没读到';
+const largest = (t: ExportTraceTable) => t.maxRowBytes ? `约 ${formatTraceBytes(t.maxRowBytes)}${t.maxRowKey !== undefined ? `（编号 ${t.maxRowKey}）` : ''}` : '尚未读取';
 const tableName = (t: ExportTraceTable) => `${t.space} · ${t.store}`;
 
 export function describeExportTrace(trace: ExportTrace): string {
@@ -77,18 +77,18 @@ export function describeExportTrace(trace: ExportTrace): string {
     else if (current) {
         lines.push(`停在：${tableName(current)}（${trace.stage === 'pack' ? `正在打包第 ${current.pages} 页` : `正在读取第 ${current.pages + 1} 页`}）`);
         lines.push(`已读 / 总条数：${current.rowsRead} / ${current.total}`);
-        lines.push(`当前这一页：${current.pages ? `约 ${formatTraceBytes(current.pageBytes)}` : '还没读出'}`);
-        lines.push(`这张表最大的一条：${largest(current)}`);
-    } else lines.push('停在：还没开始读表');
+        lines.push(`当前页：${current.pages ? `约 ${formatTraceBytes(current.pageBytes)}` : '尚未读出'}`);
+        lines.push(`该表最大的一条：${largest(current)}`);
+    } else lines.push('停在：尚未开始读表');
     if (previous) lines.push(`前一张表：${tableName(previous)}，已读 ${previous.rowsRead} / ${previous.total} 条，共 ${previous.pages} 页，最大的一条${largest(previous)}`);
-    lines.push(`已写出：${formatTraceBytes(trace.writtenBytes)}（${trace.onDisk ? '写在磁盘上' : '写在内存里'}）`);
+    lines.push(`已写出：${formatTraceBytes(trace.writtenBytes)}（${trace.onDisk ? '写入磁盘' : '写入内存'}）`);
     lines.push(`导出样式：${MODE_LABELS[trace.mode] ?? trace.mode} · ${SCOPE_LABELS[trace.scope] ?? trace.scope}`);
     return [...lines, ...traceFooter(trace)].join('\n');
 }
 
 export const EXPORT_TRACE_KIND: TaskTraceKind<ExportTrace> = {
-    key: EXPORT_TRACE_KEY, title: '上次备份导出没有完成', source: '备份导出',
-    advice: IS_IOS_PACKAGE ? '可能是导出途中 App 被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先重新打开 App。' : '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。',
+    key: EXPORT_TRACE_KEY, title: '上次备份导出未完成', source: '备份导出',
+    advice: IS_IOS_PACKAGE ? '导出过程中 App 可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；重新导出前，建议先重新打开 App。' : '导出过程中页面可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；重新导出前，建议先刷新页面。',
     describe: describeExportTrace,
 };
 

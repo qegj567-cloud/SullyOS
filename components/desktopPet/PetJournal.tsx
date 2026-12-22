@@ -139,7 +139,7 @@ export function PetJournal({characters,entries,owner,cards,readOnly,filter,onFil
                                             <span>{e.appLabel}{origin && ' · '+origin}</span>
                                         </div>}
                                     </div>
-                                    {i===0 && deletable && <button type="button" aria-label="删除" title="删除这条手记" onClick={()=>onRemove(e.id)}>
+                                    {i===0 && deletable && <button type="button" aria-label="删除" title="删除此手记" onClick={()=>onRemove(e.id)}>
                                         <Trash size={16} weight="duotone"/>
                                     </button>}
                                 </div>

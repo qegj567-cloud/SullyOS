@@ -76,7 +76,7 @@ const PwaAppIconEditor: React.FC = () => {
       return;
     }
     if (trimmed.length > 2048) {
-      addToast('链接太长，最多 2048 个字符', 'error');
+      addToast('链接过长，最多 2048 个字符', 'error');
       return;
     }
 
@@ -263,10 +263,10 @@ const PwaAppIconEditor: React.FC = () => {
               <strong>功能更新不需要重装。</strong>安卓 Chrome 安装的 PWA 默认图标通常会自动更新，但可能延迟；iPhone / iPad 主屏图标通常需重新添加。自定义上传或切换图标不保证同步到已安装的 App。
             </p>
             <p className="text-slate-600 font-medium">
-              卸载或重新添加可能影响本地数据，尤其是 iOS 的独立存储。不要为换图标直接删 App。
+              卸载或重新添加可能影响本地数据，尤其是 iOS 的独立存储。请勿为更换图标直接删除 App。
             </p>
             <p className="text-red-600 font-bold">
-              如需重新添加，请先到设置导出完整备份，确认文件已保存，再操作并导入。
+              如需重新添加，请先前往「设置」导出完整备份，确认文件已保存后再操作并导入。
             </p>
           </div>
         </div>

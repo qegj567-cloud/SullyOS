@@ -201,7 +201,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {formatClock(wallClock)}
                         </span>
                         <span className="text-[10px] font-bold opacity-40">
-                            {charTzName ? `${charName}那边` : '现在'}
+                            {charTzName ? `${charName}当地` : '现在'}
                         </span>
                     </div>
                 </div>
@@ -479,10 +479,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                 if (i !== null && onDelete) {
                                     const targetSlot = schedule.slots[i];
                                     const confirmed = await requestConfirm({
-                                        title: '删除这条日程？',
+                                        title: '删除此日程？',
                                         message: targetSlot
                                             ? `确定删除「${targetSlot.startTime} · ${targetSlot.activity}」吗？`
-                                            : '确定删除这条日程安排吗？',
+                                            : '确定删除此日程安排吗？',
                                         confirmText: '删除',
                                         variant: 'danger',
                                     });

@@ -113,7 +113,7 @@ it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、�
   expect(face().querySelector('img')?.draggable).toBe(false);
   const saved = { color: '#ffffff', image: 'data:image/webp;base64,QUJD' };
   expect(readNavigationBallAppearance()).toEqual(saved);
-  await click(byText('悬浮球复位抢救'));
+  await click(byText('恢复悬浮球默认位置'));
   await click(host.querySelector('[role=switch]')!);
   await click(host.querySelector('[role=switch]')!);
   expect(face().querySelector('img')?.getAttribute('src')).toBe(saved.image);
@@ -241,7 +241,7 @@ it('rescues a displaced ball immediately, closes its menu and preserves enabled 
   const slotsBefore = localStorage.getItem('sully_navigation_ball_slots_v1');
   await click(host.querySelector('.navigation-ball-toggle')!); expect(host.querySelector('.navigation-ball-panel')).not.toBeNull();
   await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球设置')!);
-  await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球复位抢救')!);
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复悬浮球默认位置')!);
   expect(wrapper.style.left).toBe('264px'); expect(wrapper.style.top).toBe('460px');
   expect(host.querySelector('.navigation-ball-panel')).toBeNull(); expect(localStorage.getItem('sully_navigation_ball_position_v1')).toBeNull();
   expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('1'); expect(localStorage.getItem('sully_navigation_ball_slots_v1')).toBe(slotsBefore);
@@ -249,6 +249,6 @@ it('rescues a displaced ball immediately, closes its menu and preserves enabled 
   await act(async () => resetNavigationBallPosition()); expect(wrapper.style.left).toBe('264px');
   remove.mockRestore();
   await act(async () => setNavigationBallEnabled(false));
-  await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球复位抢救')!);
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复悬浮球默认位置')!);
   expect(host.querySelector('.navigation-ball')).toBeNull(); expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('0');
 });

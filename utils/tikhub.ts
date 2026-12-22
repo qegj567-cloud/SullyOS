@@ -14,7 +14,7 @@ export function parseTikHubLink(input: string): TikHubLink {
     if (links.length !== 1) throw new Error('请粘贴一条 X 或小红书帖子链接');
     let url: URL;
     try {url = new URL(links[0]);} catch {throw new Error('帖子链接格式不正确');}
-    if (url.username || url.password || url.port) throw new Error('不支持这个帖子链接');
+    if (url.username || url.password || url.port) throw new Error('不支持此帖子链接');
     const host = url.hostname.toLowerCase();
     if (['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com'].includes(host)) {
         const id = url.pathname.match(/^\/(?:[^/]+\/status|i\/web\/status|i\/status)\/(\d{5,25})(?:\/(?:photo|video)\/\d+)?\/?$/)?.[1];
@@ -50,7 +50,7 @@ export function normalizeTikHubPost(payload: unknown, link: TikHubLink): FriendF
             if (!/quoted|retweeted|comment|replies|user|author/i.test(key) && (object(value) || Array.isArray(value))) queue.push(value);
         }
     }
-    if (!found) throw new Error('没有读到帖子正文；帖子可能已删除、不可见，或上游返回格式已变化');
+    if (!found) throw new Error('未获取到帖子正文；帖子可能已删除、不可见，或上游返回格式已变化');
     const id = String(link.platform === 'x' ? found.rest_id || found.id_str || found.tweet_id : found.note_id || found.id);
     const user = found.core?.user_results?.result?.legacy || found.core?.user_results?.result?.core || found.user || found.author || {};
     const author = user.name || user.nickname || user.nick_name || user.screen_name || found.core?.user_results?.result?.core?.name || found.author_name;

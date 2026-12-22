@@ -42,7 +42,7 @@ describe('startStepTrace', () => {
         // 闪退：没有调用 clear()。
         const kind = STEP_TRACE_KINDS.find(k => k.key === keyOf('cloud_upload'))!;
         const report = consumeTaskTrace(kind)!;
-        expect(report.title).toBe('上次云端备份上传没有完成');
+        expect(report.title).toBe('上次云端备份上传未完成');
         expect(report.detail.split('\n')).toEqual(expect.arrayContaining([
             '停在：上传第 2 / 3 片', '进度：8.0 MB / 12.0 MB', '云端：GitHub', '备份大小：12.0 MB', '构建：build-test',
         ]));
@@ -69,7 +69,7 @@ describe('collectStartupTraceReports', () => {
 
         const reports = collectStartupTraceReports();
         expect(reports.map(r => r.title)).toEqual([
-            '上次备份导出没有完成', '上次备份导出没有完成', '上次云端备份下载没有完成', '上次一键优化没有完成', '上次备份恢复没有完成',
+            '上次备份导出未完成', '上次备份导出未完成', '上次云端备份下载未完成', '上次一键优化未完成', '上次备份恢复未完成',
         ]);
         expect(reports[0].detail).toContain('停在：小明 · messages（正在读取第 1 页）');
         expect(reports[1].detail).toContain('停在：打包第 3 / 40 张表 · messages\n进度：500 条');
@@ -87,7 +87,7 @@ describe('collectStartupTraceReports', () => {
         localStorage.setItem('chat_bg', 'blue');
         expect(collectStartupTraceReports()).toEqual([]);
         localStorage.setItem(keyOf('cloud_download'), '{broken');
-        expect(collectStartupTraceReports()).toEqual([expect.objectContaining({ title: '上次云端备份下载没有完成', detail: '诊断信息读不出来了。' })]);
+        expect(collectStartupTraceReports()).toEqual([expect.objectContaining({ title: '上次云端备份下载未完成', detail: '诊断信息无法读取。' })]);
         expect(localStorage.getItem('chat_bg')).toBe('blue');
     });
 });

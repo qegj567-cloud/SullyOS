@@ -179,13 +179,13 @@ const SESSION_LOCK_PREFIX = userSpaceSessionLock('');
  */
 async function otherPagesOpen(): Promise<string | null> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (typeof locks?.query !== 'function') return '这个浏览器没法确认有没有别的标签页开着，为了不误删图片，这一步不做';
+    if (typeof locks?.query !== 'function') return '此浏览器无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     const { held = [], pending = [] } = await locks.query();
     const sessions = [...held, ...pending].filter(lock => lock.name?.startsWith(SESSION_LOCK_PREFIX));
     const pages = new Set(sessions.map(lock => lock.clientId));
-    if (pages.size > 1) return '还开着别的标签页或窗口，关掉它们后再点一次才会清理';
+    if (pages.size > 1) return '有其他标签页或窗口仍处于打开状态，请关闭后重新清理';
     // 拿不到页面标识就没法把两个页面分开数，同样算确认不了
-    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return '没法确认有没有别的标签页开着，为了不误删图片，这一步不做';
+    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return '无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     return null;
 }
 

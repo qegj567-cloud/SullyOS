@@ -160,7 +160,7 @@ export async function writeCalendarRecord(db: IDBDatabase, name: 'tasks' | 'anni
                 const finished = previous && 'isCompleted' in previous && !previous.isCompleted && record.isCompleted;
                 const action = !previous ? 'created' : finished && kind === 'habit' ? 'habit_completed'
                     : finished && kind === 'appointment' ? 'appointment_done' : finished && kind === 'capsule' ? 'capsule_opened' : undefined;
-                if (action === 'capsule_opened' && (!record.deadline || record.deadline.slice(0,10) > getLocalDateKey())) throw new Error('还没有到解锁日');
+                if (action === 'capsule_opened' && (!record.deadline || record.deadline.slice(0,10) > getLocalDateKey())) throw new Error('尚未到解锁日');
                 if (action === 'created' && record.createdBy === 'char') {
                     tx.addEventListener('complete', () => trackDiaryEvent('角色发起时光契约', { outcome: 'success' }));
                 }

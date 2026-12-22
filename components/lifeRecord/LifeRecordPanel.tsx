@@ -343,7 +343,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         if (m === 'todo') setShortcutTodo(false);
         await saveSettings({ hiddenModules: next });
         setHideCandidate(null);
-        addToast(m === 'todo' ? '已收起待办便签' : '已收起该便签，不再注入给任何角色', 'success');
+        addToast(m === 'todo' ? '已收起待办便签' : '已收起该便签，不再向任何角色注入', 'success');
     };
 
     const restoreModule = async (m: BuiltinModule) => {
@@ -397,21 +397,21 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         trackDiaryEvent('编辑生活条目', { action, outcome: 'success' });
         setEditing(null);
         dirty();
-        addToast(second ? '已分别记下两餐' : '修改已保存', 'success');
+        addToast(second ? '已分别记录两餐' : '修改已保存', 'success');
     };
 
     const removeRecord = async (rec: LifeRecord) => {
         const label = rec.module === 'med'
-            ? (rec.payload?.name || '这条用药记录')
+            ? (rec.payload?.name || '用药记录')
             : rec.module === 'diet'
-                ? (rec.payload?.text || '这餐饮食记录')
+                ? (rec.payload?.text || '餐食记录')
                 : rec.module === 'exercise'
-                    ? `${fmtCN(rec.date)} · ${rec.payload?.activity || '这条锻炼记录'}`
+                    ? `${fmtCN(rec.date)} · ${rec.payload?.activity || '锻炼记录'}`
                     : rec.module === 'custom'
                         ? `${rec.payload?.name || '自定义记录'}（${rec.payload?.value ?? '已打卡'}）`
-                        : '这条记录';
+                        : '此记录';
         const confirmed = await requestConfirm({
-            title: '删除这条记录？',
+            title: '删除此记录？',
             message: `确定删除「${label}」吗？`,
             confirmText: '删除',
             variant: 'danger',
@@ -563,7 +563,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         if (periodBusy.current || !isRecordableLifeDate(date)) return;
         const existing = dayBoundaries(date);
         if (append && existing.some(r => r.kind === kind)) {
-            addToast('当天已记过这个节点，可以点「更正生理期记录」修改', 'info');
+            addToast('当天已有此节点的记录，可点击「更正生理期记录」修改', 'info');
             return;
         }
         const label = kind === 'start' ? '开始' : kind === 'end' ? '结束' : '清除';
@@ -571,7 +571,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         try {
             const previousStart = kind === 'end' && effectiveRecords.some(r => r.module === 'period' && r.kind === 'start'
                 && (r.date < date || (append && r.date === date)));
-            const endNote = kind === 'end' && !previousStart ? '此前没有开始记录，只会保存结束日期。' : '';
+            const endNote = kind === 'end' && !previousStart ? '此前没有开始记录，仅保存结束日期。' : '';
             const ok = await requestConfirm({
                 title: kind === 'clear' ? '清除当日生理期记录？' : '确认生理期日期',
                 message: kind === 'clear' ? `清除 ${date} 的生理期开始和结束记录？`
@@ -663,7 +663,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
 
     const handleAddPlan = async () => {
         if (!planTime || !planStart || (planKind === 'course' && !planEnd)) { addToast('请补全计划日期和时间', 'error'); return; }
-        if (!planName.trim()) { addToast('先填写药名或保健品名哦', 'error'); return; }
+        if (!planName.trim()) { addToast('请先填写药名或保健品名', 'error'); return; }
         if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
         const saved = await updateMedPlan({
             ...editingPlan,
@@ -854,7 +854,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     if (!loaded) {
         return (
             <div className="py-16 text-center text-xs" style={{ color: 'var(--lf-muted)' }}>
-                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败 · 点此重试</button> : '✦ 正在翻开手账页… ✦'}
+                {loadFailed ? <button type="button" onClick={loadDiary}>生活记录读取失败 · 点击重试</button> : '✦ 正在翻开手账页… ✦'}
             </div>
         );
     }
@@ -1811,7 +1811,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 ) : (
                                     <>
                                         <div className="text-[15px] font-bold" style={{ color: 'var(--lf-ink)' }}>尚无周期记录</div>
-                                        <div className="text-xs mt-1" style={{ color: 'var(--lf-muted)' }}>来了轻点下方按钮即可；以前的日子也可补记</div>
+                                        <div className="text-xs mt-1" style={{ color: 'var(--lf-muted)' }}>经期开始时轻点下方按钮；以往日期也可补记</div>
                                     </>
                                 )}
 
@@ -1881,7 +1881,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                     <p className="text-xs text-center py-3" style={{ color: 'var(--lf-muted)' }}>
                                         {plans.filter(p => p.enabled).length === 0
                                             ? '药盒还是空的，可在下方添加常服维生素或短期药方'
-                                            : `${recordDateLabel}没有待打卡的计划`}
+                                            : `${recordDateLabel}暂无待打卡的计划`}
                                     </p>
                                 ) : (
                                     <div className="space-y-2">
@@ -1964,7 +1964,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             type="button"
                                             onClick={async () => {
                                                 const confirmed = await requestConfirm({
-                                                    title: '移除这项用药计划？',
+                                                    title: '移除此用药计划？',
                                                     message: `确定从药盒移除「${p.name}」吗？已打卡历史会保留。`,
                                                     confirmText: '移除',
                                                     variant: 'danger',
@@ -2148,7 +2148,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                     type="button"
                                                     onClick={async () => {
                                                         const confirmed = await requestConfirm({
-                                                            title: '删除这条账目？',
+                                                            title: '删除此账目？',
                                                             message: `确定删除「${t.note || '未备注'}」（${currency}${formatMoney(t.amount)}）吗？`,
                                                             confirmText: '删除',
                                                             variant: 'danger',
@@ -2158,7 +2158,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                                         await readTransactions(); dirty();
                                                         addToast('账目已删除', 'success');
                                                     }}
-                                                    aria-label="删除这条账目"
+                                                    aria-label="删除此账目"
                                                     className="px-1 opacity-60 hover:opacity-100"
                                                     style={{ color: 'var(--lf-muted)' }}
                                                 >
@@ -2180,7 +2180,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                 <div className="flex items-center justify-center gap-2" style={{ color: 'var(--lf-rose)' }}>
                     <BotanicalSprig />
                     <span className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>
-                        点便签栏「＋」可自建任意日常页签 · 长按便签可收起
+                        轻点便签栏「＋」可自建任意日常页签 · 长按便签可收起
                     </span>
                     <BotanicalSprig flip />
                 </div>
@@ -2219,7 +2219,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                             <h3 className="text-sm font-bold" style={{ color: 'var(--lf-ink)' }}>{fmtCN(periodBackfillDay)}</h3>
                             <p className="text-xs mt-0.5" style={{ color: 'var(--lf-muted)' }}>当前记录 · {editingBoundaries.length ? editingBoundaries.map(r => r.kind === 'start' ? '开始' : '结束').join('、') : '未记录'}</p>
                         </div>
-                        <label className="block text-xs">要更正的日期 <input type="date" max={today} value={periodBackfillDay}
+                        <label className="block text-xs">更正日期 <input type="date" max={today} value={periodBackfillDay}
                             onChange={e => { if (isRecordableLifeDate(e.target.value)) setPeriodBackfillDay(e.target.value); }} /></label>
                         <div className="space-y-2">
                             <button
@@ -2282,7 +2282,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                 onClick={() => setHideCandidate(null)}
                                 className="flex-1 py-2 text-xs font-bold lf-btn-brass"
                             >
-                                先留着
+                                取消
                             </button>
                             <button
                                 type="button"

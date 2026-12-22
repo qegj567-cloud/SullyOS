@@ -50,10 +50,10 @@ it.each(['cancel', 'disabled', 'success', 'skip', 'failed', 'slow-config'])('exi
     await act(async () => vi.advanceTimersByTimeAsync(1500));
     if (scenario === 'skip' || scenario === 'success' || scenario === 'slow-config') {
         expect(status.textContent).toContain(scenario === 'slow-config' ? '正在准备' : 'Worker');
-        expect(button('先回正式版')).toBeUndefined();
+        expect(button('先返回正式版')).toBeUndefined();
         expect(replace).not.toHaveBeenCalled();
         await act(async () => vi.advanceTimersByTimeAsync(8000));
-        if (scenario !== 'success') await click(button('先回正式版')!);
+        if (scenario !== 'success') await click(button('先返回正式版')!);
         await act(async () => finish());
     }
     expect(status.textContent).toContain('正在打开正式版');

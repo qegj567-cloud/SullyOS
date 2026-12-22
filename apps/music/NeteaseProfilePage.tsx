@@ -110,7 +110,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
           </span>
         </div>
         <div className="text-[10px] truncate mt-0.5" style={{ color: C.muted }}>
-          {songs.length} 首 · 你和 char 共同创作
+          {songs.length} 首 · 你与角色共同创作
         </div>
       </div>
       <div className="text-[10px] shrink-0" style={{ color: C.sakura }}>
@@ -325,7 +325,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     } catch (e: any) {
       if (String(e.message).includes('重复')) {
         setSignedIn(true);
-        toastRef.current('今天已经签过了', 'info');
+        toastRef.current('今日已签到', 'info');
       } else {
         toastRef.current(`签到失败：${e.message}`, 'error');
       }
@@ -532,7 +532,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                     duration: (s.dt || s.duration || 0) / 1000,
                     fee: s.fee ?? 0,
                   }));
-                  if (!songs.length) { addToast('还没有每日推荐', 'info'); return; }
+                  if (!songs.length) { addToast('暂无每日推荐', 'info'); return; }
                   playSong(songs[0], { replaceQueue: songs, startIdx: 0 });
                   onOpenPlayer();
                   trackEvent('播放每日推荐');
@@ -597,7 +597,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                     key={ch.id}
                     onClick={() => onVisitChar(ch.id)}
                     className="shrink-0 text-center group"
-                    title={initialized ? `拜访 ${ch.name} 的音乐角落` : `${ch.name} 还没开启音乐角落`}
+                    title={initialized ? `拜访 ${ch.name} 的音乐角落` : `${ch.name} 尚未开启音乐角落`}
                   >
                     <div className="relative w-14 h-14 mx-auto">
                       {isImage ? (
@@ -692,7 +692,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
               />
             )}
             {playlists.length === 0 && !loading && localAlbumSongs.length === 0 && (
-              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>还没有歌单</div>
+              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>暂无歌单</div>
             )}
             {playlists.map(pl => (
               <div key={pl.id} className="rounded-2xl shizuku-glass overflow-hidden">
@@ -744,7 +744,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         {tab === 'record' && (
           <div className="px-3 mt-3 space-y-1">
             {records.length === 0 && !loading && (
-              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>最近一周还没有播放记录</div>
+              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>最近一周暂无播放记录</div>
             )}
             {records.map((r, i) => (
               <button key={r.song.id + '-' + i}
@@ -775,7 +775,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         {tab === 'cloud' && (
           <div className="px-3 mt-3 space-y-1">
             {cloud.length === 0 && !loading && (
-              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>云盘里还没有歌曲</div>
+              <div className="text-center text-[11px] py-10" style={{ color: C.faint }}>云盘中暂无歌曲</div>
             )}
             {cloud.map((s, i) => (
               <button key={s.id + '-' + i}

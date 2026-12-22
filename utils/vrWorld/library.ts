@@ -18,7 +18,7 @@ export function editLibrary(categories: VRLibraryCategory[], novels: VRWorldNove
     if (edit.kind === 'create' || edit.kind === 'rename') {
         const name = normalizeCategoryName(edit.name);
         if (!name) throw Error('请填写分类名称');
-        if (categories.some(c => c.id !== edit.id && c.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw Error('已经有同名分类了');
+        if (categories.some(c => c.id !== edit.id && c.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw Error('已有同名分类');
         if (edit.kind === 'create') {
             if (categories.some(c => c.id === edit.id)) throw Error('分类已经存在');
             next = [...categories, { id: edit.id, name }];

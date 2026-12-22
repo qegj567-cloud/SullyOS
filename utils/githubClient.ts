@@ -131,20 +131,20 @@ export const describeGithubUploadTransportFailure = (
     if (shouldUseGithubProxy(config)) {
         let workerHost = getProxyWorkerUrl();
         try { workerHost = new URL(workerHost).host; } catch { /* keep the configured URL */ }
-        return `${prefix}。当前走应用内 Cloudflare 中转（${workerHost}），说明这台设备到中转、`
-            + '中转到 GitHub、或大文件传输中的某一段未打通。能打开 github.com、Token 测试通过或开着梯子，'
-            + '都不能证明这条上传线路可用。中转能不能连上取决于本机网络：没开梯子的话，请先开梯子再试；'
-            + '开着仍然失败，请到「自定义网络代理 (Worker)」检查或更换 Worker'
-            + (isNative() ? '，也可关闭中转改试直连。' : '。');
+        return `${prefix}。当前使用应用内 Cloudflare 中转（${workerHost}），说明此设备到中转、`
+            + '中转到 GitHub，或大文件传输中的某一段未连通。能打开 github.com、Token 测试通过或已开启网络代理工具，'
+            + '均不能证明此上传线路可用。能否连接中转取决于本机网络：如未开启网络代理工具，请开启后重试；'
+            + '开启后仍然失败，请前往「自定义网络代理 (Worker)」检查或更换 Worker'
+            + (isNative() ? '，也可关闭中转，改用直连。' : '。');
     }
     // uploads.github.com 不回应浏览器的 CORS 预检，网页直连上传必然失败；原生壳走系统网络栈，直连失败才是线路问题
     if (!isNative()) {
-        return `${prefix}。网页里不能直连 GitHub 的附件上传域名 uploads.github.com：它不允许网页访问，`
-            + '能打开 github.com、api.github.com 测试通过或开着梯子都一样。请到「GitHub 备份 → 高级选项」'
+        return `${prefix}。网页中无法直连 GitHub 的附件上传域名 uploads.github.com：该域名不允许网页访问，`
+            + '与能否打开 github.com、api.github.com 测试是否通过、是否开启网络代理工具无关。请前往「GitHub 备份 → 高级选项」'
             + '开启“应用内 Cloudflare 中转”后重试。';
     }
     return `${prefix}。当前正在直连 GitHub 附件域名 uploads.github.com；它与 github.com、api.github.com 是不同线路。`
-        + '能打开 GitHub、Token 测试通过或开着梯子，都不代表附件域名已被代理接管；请到「GitHub 备份 → 高级选项」'
+        + '能打开 GitHub、Token 测试通过或已开启网络代理工具，均不代表附件域名已由代理接管；请前往「GitHub 备份 → 高级选项」'
         + '开启“应用内 Cloudflare 中转”后重试。';
 };
 
@@ -413,7 +413,7 @@ export const ensureRepo = async (config: CloudBackupConfig): Promise<{ ok: boole
             }),
         });
         if (create.status === 201) return { ok: true, message: '已自动创建私有仓库' };
-        if (create.status === 422) return { ok: false, message: `仓库名 "${repo}" 已被占用，请换一个` };
+        if (create.status === 422) return { ok: false, message: `仓库名 "${repo}" 已被占用，请更换名称` };
         if (create.status === 403) return { ok: false, message: '权限不足，Token 需要 repo 范围' };
         return { ok: false, message: `创建仓库失败 (${create.status})` };
     } catch (e: any) {
@@ -580,7 +580,7 @@ const listReleaseAssets = async (
         assets.push(...current);
         if (current.length < 100) return assets;
     }
-    throw new Error('这个 GitHub Release 的附件过多，无法安全完成备份。');
+    throw new Error('该 GitHub Release 的附件过多，无法安全完成备份。');
 };
 
 const deleteReleaseAsset = async (
@@ -736,7 +736,7 @@ export const uploadBackup = async (
         }
         const release = await releaseRes.json();
         releaseId = Number(release.id);
-        if (!releaseId) throw new Error('GitHub 没有返回有效的 Release 标识。');
+        if (!releaseId) throw new Error('GitHub 未返回有效的 Release 标识。');
 
         onProgress?.(5);
         const totalParts = Math.max(1, Math.ceil(blob.size / MAX_PART_SIZE));
@@ -1046,13 +1046,13 @@ export const downloadBackup = async (
         throw new Error('GitHub 配置不完整，请先重新测试并连接账号。');
     }
     if (file.status === 'incomplete') {
-        throw new Error(file.statusMessage || '这个 GitHub 备份上传未完成，不能恢复。');
+        throw new Error(file.statusMessage || '该 GitHub 备份上传未完成，无法恢复。');
     }
 
     const [, idsStr] = file.href.split(':');
     const assetIds = (idsStr || '').split(',').map(s => Number(s)).filter(n => n > 0);
     if (assetIds.length === 0) {
-        throw new Error('这个备份缺少有效的 GitHub 附件标识，请刷新备份列表后重试。');
+        throw new Error('该备份缺少有效的 GitHub 附件标识，请刷新备份列表后重试。');
     }
 
     const trace = startStepTrace('cloudDownload', { 云端: 'GitHub', 备份大小: formatTraceBytes(Number(file.size) || 0), 分片数: assetIds.length });
@@ -1091,8 +1091,8 @@ export const downloadBackup = async (
         ) {
             throw new Error(
                 // 附件下载会被重定向到 release-assets.githubusercontent.com，那边不带 CORS 头，网页直连必然读不到
-                '网页里不能直接下载 GitHub 的备份附件：GitHub 存放附件的服务器不允许网页读取，开着梯子也一样。'
-                + '请到「云端备份 → GitHub → 高级选项」手动开启应用内 Cloudflare 中转后重试；应用不会自动开启。',
+                '网页中无法直接下载 GitHub 的备份附件：GitHub 存放附件的服务器不允许网页读取，与是否开启网络代理工具无关。'
+                + '请前往「云端备份 → GitHub → 高级选项」手动开启应用内 Cloudflare 中转后重试；应用不会自动开启。',
             );
         }
         // 中转只解决「网页不能直连」，本机到中转这一段照样可能不通
@@ -1101,9 +1101,9 @@ export const downloadBackup = async (
             && (error instanceof TypeError || /failed to fetch/i.test(String(error?.message || '')))
         ) {
             throw new Error(
-                '经应用内 Cloudflare 中转下载 GitHub 备份失败：这台设备没连上中转，或者传输中途断了。'
-                + '中转能不能连上取决于本机网络：没开梯子的话，请先开梯子再试；'
-                + '开着仍然失败，请到「自定义网络代理 (Worker)」检查或更换 Worker。',
+                '经应用内 Cloudflare 中转下载 GitHub 备份失败：此设备未连接到中转，或传输中途断开。'
+                + '能否连接中转取决于本机网络：如未开启网络代理工具，请开启后重试；'
+                + '开启后仍然失败，请前往「自定义网络代理 (Worker)」检查或更换 Worker。',
             );
         }
         if (error instanceof Error) throw error;

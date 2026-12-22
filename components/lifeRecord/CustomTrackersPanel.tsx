@@ -55,11 +55,11 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
     const handleSubmit = async () => {
         const trimmed = name.trim();
         if (!trimmed) {
-            addToast('请先给这张便签起个名字哦', 'error');
+            addToast('请先填写便签名称', 'error');
             return;
         }
         if (existingTrackers.some(t => t.name === trimmed)) {
-            addToast(`已经有「${trimmed}」便签啦`, 'info');
+            addToast(`已有「${trimmed}」便签`, 'info');
             return;
         }
         const parsedChoices = choicesRaw
@@ -99,7 +99,7 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
                     <div className="flex items-center gap-1.5">
                         <FourPointStar size={9} color="var(--lf-chip-active-bg)" />
                         <h3 className="text-[15px] font-bold" style={{ color: 'var(--lf-ink)' }}>
-                            添加一张新便签
+                            添加新便签
                         </h3>
                     </div>
                     <button type="button" onClick={onClose} className="text-xs px-2 py-0.5" style={{ color: 'var(--lf-muted)' }}>
@@ -271,7 +271,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                             onClick={() => void onDeleteTracker()}
                             className="text-[11px] px-1.5 py-0.5"
                             style={{ color: 'var(--lf-faint)' }}
-                            title="移除这张自定义便签"
+                            title="移除此自定义便签"
                         >
                             移除便签
                         </button>
@@ -325,7 +325,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                             onClick={async () => {
                                 const n = parseFloat(numInput);
                                 if (!Number.isFinite(n)) {
-                                    addToast('请输入有效数字哦', 'error');
+                                    addToast('请输入有效数字', 'error');
                                     return;
                                 }
                                 await onLogValue(n);

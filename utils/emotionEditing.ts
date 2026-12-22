@@ -23,7 +23,7 @@ export async function editCharacterEmotion(charId: string, original: CharacterBu
             const character = get.result as CharacterProfile | undefined;
             const current = character?.activeBuffs?.find(buff => buff.id === original.id);
             if (!character || !current || JSON.stringify(current) !== JSON.stringify(original)) {
-                failure = new Error('这条情绪已更新或删除，请重新长按后操作。'); tx.abort(); return;
+                failure = new Error('此情绪已更新或删除，请重新长按后操作。'); tx.abort(); return;
             }
             const buffs = (character.activeBuffs || []).flatMap(buff => {
                 if (buff.id !== original.id) return [buff];

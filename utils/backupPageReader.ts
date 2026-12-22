@@ -107,7 +107,7 @@ export async function forEachSnapshotPage(scan: BackupStoreScan, table: string,
     await visit(page.rows, index, page);
 }
 
-const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如果还是这样，请把这条信息发给开发者。' : '请刷新页面后重试；如果还是这样，请把这条信息发给开发者。';
+const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如仍出现此问题，请将此信息发送给开发者。' : '请刷新页面后重试；如仍出现此问题，请将此信息发送给开发者。';
 
 /**
  * 逐页读整张表，上一页处理完（含异步写盘）才开下一页的事务。
@@ -125,10 +125,10 @@ export async function forEachStorePage(db: IDBDatabase, table: string, visit: (r
         read += page.rows.length;
         const label = guard?.label ?? table;
         if (after !== undefined && page.firstKey !== undefined && indexedDB.cmp(page.firstKey, after) <= 0) {
-            throw new Error(`导出备份时读取「${label}」的顺序出错：第 ${index + 1} 页没有接在上一页之后（已读 ${read} 条）。${RETRY_HINT}`);
+            throw new Error(`导出备份时读取「${label}」的顺序出错：第 ${index + 1} 页未接续上一页（已读 ${read} 条）。${RETRY_HINT}`);
         }
         if (guard && read > guard.total * 2 + 1000) {
-            throw new Error(`导出备份时读取「${label}」没能结束：已读 ${read} 条，表里只有 ${guard.total} 条。${RETRY_HINT}`);
+            throw new Error(`导出备份时读取「${label}」未能结束：已读 ${read} 条，表中仅有 ${guard.total} 条。${RETRY_HINT}`);
         }
         await visit(page.rows, index, page);
         if (page.done) return;

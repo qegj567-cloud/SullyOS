@@ -562,22 +562,22 @@ const WATERLINE_PRESET_COPY: Record<MemoryPalaceWaterlinePreset, { label: string
     online: {
         label: '线上为主',
         short: '默认',
-        description: '主要在私聊里慢慢聊，保留更长的连续原文，整理节奏更从容。',
+        description: '适合以私聊为主的使用方式，保留更长的连续原文，整理频率较低。',
     },
     balanced: {
         label: '综合',
         short: '均衡',
-        description: '私聊、见面和剧情都会用，在上下文长度与沉淀速度之间取平衡。',
+        description: '适合同时使用私聊、见面和剧情，在上下文长度与整理速度之间取得平衡。',
     },
     offline: {
         label: '见面/剧情为主',
         short: '更快',
-        description: '经常使用见面或剧情陪伴，更快沉淀；副 API 会更频繁地被调用。',
+        description: '适合经常使用见面或剧情，整理更快；副 API 的调用也更频繁。',
     },
     custom: {
         label: '自定义',
         short: '微调',
-        description: '自己决定保留多少条原文、积累多少条后开始整理。',
+        description: '自行设定保留的原文条数与开始整理的条数。',
     },
 };
 
@@ -632,15 +632,15 @@ const MemoryWaterlineEditor: React.FC<{
                     <span style={{ minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#9d174d' }}>聊天记忆整理节奏</span>
                         <span style={{ display: 'block', marginTop: 2, fontSize: 10, color: '#9ca3af' }}>
-                            {WATERLINE_PRESET_COPY[resolved.preset].label} · AI 直接读最近 {resolved.hotZoneSize} 条 · 每攒 {resolved.bufferThreshold} 条整理
+                            {WATERLINE_PRESET_COPY[resolved.preset].label} · AI 直接读取最近 {resolved.hotZoneSize} 条 · 每满 {resolved.bufferThreshold} 条整理
                         </span>
                     </span>
                     <span style={{ color: '#be185d', fontSize: 14, transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>⌄</span>
                 </button>
                 <button
                     type="button"
-                    aria-label="水位线是什么"
-                    title="水位线是什么"
+                    aria-label="水位线说明"
+                    title="水位线说明"
                     onClick={e => { e.stopPropagation(); setShowHelp(open => !open); }}
                     style={{
                         width: 22, height: 22, flexShrink: 0, borderRadius: '50%',
@@ -662,19 +662,19 @@ const MemoryWaterlineEditor: React.FC<{
                     }}
                     onClick={e => e.stopPropagation()}
                 >
-                    <div style={{ fontSize: 11, fontWeight: 900, color: '#9d174d', marginBottom: 6 }}>聊天会按时间排在同一条线上</div>
+                    <div style={{ fontSize: 11, fontWeight: 900, color: '#9d174d', marginBottom: 6 }}>聊天按时间顺序排列在同一条时间线上</div>
                     <div style={{ padding: '7px 8px', borderRadius: 9, background: '#faf5ff', color: '#6d28d9', fontWeight: 800, textAlign: 'center' }}>
                         较旧　已向量化整理　｜水位线｜　等待整理　·　最近原文　较新
                     </div>
-                    <div style={{ marginTop: 7 }}><b style={{ color: '#7c3aed' }}>水位线前（较旧的一侧）</b>：聊天已经经过向量化，被整理进记忆宫殿。原记录仍在数据库里，没有删除；AI 平时不再整段重读，需要时会从记忆宫殿召回。</div>
+                    <div style={{ marginTop: 7 }}><b style={{ color: '#7c3aed' }}>水位线前（较旧的一侧）</b>：聊天已经经过向量化，被整理进记忆宫殿。原记录仍保存在数据库中，不会删除；AI 平时不再重读整段内容，需要时从记忆宫殿召回。</div>
                     <div style={{ marginTop: 4 }}><b style={{ color: '#7c3aed' }}>水位线后（较新的一侧）</b>：聊天暂时保留为原文，包括正在等待整理的内容，以及 AI 每次直接读取的最近原文。</div>
-                    <div style={{ marginTop: 4 }}>等待区攒够设定条数后，整批消息都会用于提取记忆。保存成功后，从这批末尾的下一条继续整理。</div>
+                    <div style={{ marginTop: 4 }}>等待区达到设定条数后，整批消息都会用于提取记忆。保存成功后，从该批末尾的下一条继续整理。</div>
                     <div style={{ marginTop: 6, padding: '7px 8px', borderRadius: 9, background: '#faf5ff', color: '#6d28d9' }}>
-                        例如 50 / 20：AI 每次直接读最近 50 条；在这 50 条之外又攒够 20 条等待内容时，约 17 条会被向量化、进入水位线前，约 3 条留下衔接。一问一答通常约 2 条消息。
+                        例如 50 / 20：AI 每次直接读取最近 50 条；在这 50 条之外积累满 20 条等待内容时，约 17 条会被向量化并进入水位线前，约 3 条保留用于衔接。一问一答通常约 2 条消息。
                     </div>
                     <div style={{ marginTop: 7, padding: '7px 8px', borderRadius: 9, background: '#fff1f7', color: '#9d174d' }}>
-                        <b>见面、剧情里的内容也会被整理吗？会。</b><br />
-                        私聊、见面、通话、剧情、主动消息、小屋、彼方，只要其中有可读内容并进入这个角色的上下文时间线，就都会排进这里，之后跨过同一条水位线进入记忆宫殿。不是只有私聊会整理，也不是每个入口各算一条线。
+                        <b>见面、剧情中的内容同样会被整理。</b><br />
+                        私聊、见面、通话、剧情、主动消息、小屋、彼方中，凡有可读内容并进入该角色上下文时间线的，都会排入此处，之后跨过同一条水位线进入记忆宫殿。所有入口共用一条水位线。
                     </div>
                 </div>
             )}
@@ -706,7 +706,7 @@ const MemoryWaterlineEditor: React.FC<{
                                     <span style={{ display: 'block', fontSize: 10, fontWeight: 800 }}>{WATERLINE_PRESET_COPY[preset].label}</span>
                                     <span style={{ display: 'block', marginTop: 2, fontSize: 9, opacity: 0.72 }}>
                                         {presetNumbers
-                                            ? `最近 ${presetNumbers.hotZoneSize} · 攒 ${presetNumbers.bufferThreshold}`
+                                            ? `最近 ${presetNumbers.hotZoneSize} · 每满 ${presetNumbers.bufferThreshold}`
                                             : WATERLINE_PRESET_COPY[preset].short}
                                     </span>
                                 </button>
@@ -721,7 +721,7 @@ const MemoryWaterlineEditor: React.FC<{
                     {resolved.preset === 'custom' && (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 6, alignItems: 'end', marginTop: 8 }}>
                             <label style={{ minWidth: 0 }}>
-                                <span style={{ display: 'block', fontSize: 9, color: '#9ca3af', marginBottom: 3 }}>AI 直接读最近原文（20–500）</span>
+                                <span style={{ display: 'block', fontSize: 9, color: '#9ca3af', marginBottom: 3 }}>AI 直接读取的原文条数（20–500）</span>
                                 <input
                                     type="number"
                                     min={MIN_MEMORY_HOT_ZONE_SIZE}
@@ -733,7 +733,7 @@ const MemoryWaterlineEditor: React.FC<{
                                 />
                             </label>
                             <label style={{ minWidth: 0 }}>
-                                <span style={{ display: 'block', fontSize: 9, color: '#9ca3af', marginBottom: 3 }}>攒够多少条开始整理（10–200）</span>
+                                <span style={{ display: 'block', fontSize: 9, color: '#9ca3af', marginBottom: 3 }}>开始整理的条数（10–200）</span>
                                 <input
                                     type="number"
                                     min={MIN_MEMORY_BUFFER_THRESHOLD}
@@ -924,17 +924,17 @@ export default function MemoryPalaceApp() {
                 onProgress: (done, total) => setBootstrapStatus(`正在整理第 ${done}/${total} 批历史记忆…（请留在本页）`),
             });
             if (result.totalLines === 0) {
-                setBootstrapStatus('记忆宫殿里还没有可立牌的历史');
+                setBootstrapStatus('记忆宫殿中暂无可整理到门牌的历史记忆');
             } else if (result.complete) {
                 markPlateBootstrapDone(char.id);
                 clearBootstrapResume(char.id);
-                setBootstrapStatus(`[ok]历史全部整理完（共 ${result.neededBatches} 批），更新 ${result.updated.length} 块门牌——去神经链接「门牌」页看看`);
+                setBootstrapStatus(`[ok]历史记忆已全部整理（共 ${result.neededBatches} 批），更新 ${result.updated.length} 块门牌，可前往神经链接「门牌」页查看`);
             } else {
                 setBootstrapResume(char.id, result.nextBatch);
-                setBootstrapStatus(`[ok]本次整理了 ${result.batches} 批（总进度 ${result.nextBatch}/${result.neededBatches}），更新 ${result.updated.length} 块门牌。再按一次继续`);
+                setBootstrapStatus(`[ok]本次整理了 ${result.batches} 批（总进度 ${result.nextBatch}/${result.neededBatches}），更新 ${result.updated.length} 块门牌。再次点击可继续`);
             }
         } catch (err: any) {
-            setBootstrapStatus(`[err]整理失败：${err?.message || err}（可再按一次重试，已整理的部分不会重复计入）`);
+            setBootstrapStatus(`[err]整理失败：${err?.message || err}（请重试，已整理的部分不会重复计入）`);
         } finally {
             setBootstrapping(false);
         }
@@ -983,7 +983,7 @@ export default function MemoryPalaceApp() {
     const [autoArchiveSyncProgress, setAutoArchiveSyncProgress] = useState('');
     const [waterlineEditorCharId, setWaterlineEditorCharId] = useState<string | null>(null);
 
-    // 全自动记忆追平确认弹窗（替代原生 confirm）
+    // 全自动记忆的历史消息同步确认弹窗（替代原生 confirm）
     const [autoArchiveConfirm, setAutoArchiveConfirm] = useState<{
         charId: string;
         charName: string;
@@ -1284,7 +1284,7 @@ export default function MemoryPalaceApp() {
         if (!editingAnticipation) return;
         const confirmed = await requestConfirm({
             title: '删除窗台期盼？',
-            message: '确定删除这条窗台期盼吗？删除后不会自动恢复。',
+            message: '确定删除此窗台期盼吗？删除后不会自动恢复。',
             confirmText: '删除',
             variant: 'danger',
         });
@@ -1363,7 +1363,7 @@ export default function MemoryPalaceApp() {
             setAllBoxes(boxes);
             loadStats();
         } catch (e: any) {
-            addToast(`复活失败：${e?.message || e}`, 'error');
+            addToast(`恢复失败：${e?.message || e}`, 'error');
         }
     };
 
@@ -1484,7 +1484,7 @@ export default function MemoryPalaceApp() {
             title: '一键移出近期片段？',
             message: (
                 <span className="whitespace-pre-line">
-                    {`把「${box.name || '未命名'}」里的 ${liveCount} 条近期片段全部移出？\n\n这些记忆不会被删除，只是脱离当前事件盒、变回普通独立记忆。整合回忆和已合入总结的旧片段保持不动。`}
+                    {`将「${box.name || '未命名'}」中的 ${liveCount} 条近期片段全部移出？\n\n这些记忆不会被删除，仅脱离当前事件盒，恢复为普通独立记忆。整合回忆和已合入总结的旧片段保持不变。`}
                 </span>
             ),
             confirmText: '全部移出',
@@ -1729,11 +1729,11 @@ export default function MemoryPalaceApp() {
         const model = normalizeApiModel(draft.model) || 'BAAI/bge-m3';
         const dimensions = draft.dimensions || 1024;
         if (!baseUrl) {
-            setEmbAutoSaveHint('还缺：BASE URL（填好后自动保存）');
+            setEmbAutoSaveHint('请填写 BASE URL（填写后自动保存）');
             return;
         }
         if (!apiKey) {
-            setEmbAutoSaveHint('还缺：API KEY（填好后自动保存）');
+            setEmbAutoSaveHint('请填写 API KEY（填写后自动保存）');
             return;
         }
         embDirtyRef.current = false;
@@ -1784,7 +1784,7 @@ export default function MemoryPalaceApp() {
         const prev = memoryPalaceConfig.rerank;
 
         if ((!baseUrl || !apiKey) && !options.allowIncompleteWhenToggle && draft.enabled) {
-            setRrAutoSaveHint(!baseUrl ? '还缺：BASE URL（填好后自动保存）' : '还缺：API KEY（填好后自动保存）');
+            setRrAutoSaveHint(!baseUrl ? '请填写 BASE URL（填写后自动保存）' : '请填写 API KEY（填写后自动保存）');
             return;
         }
 
@@ -1905,7 +1905,7 @@ export default function MemoryPalaceApp() {
         }
     };
 
-    // 切换"全自动记忆"（原 autoArchive）开关：复用原 Character.tsx 中的追平逻辑
+    // 切换"全自动记忆"（原 autoArchive）开关：复用原 Character.tsx 中的历史消息同步逻辑
     const handleToggleAutoArchiveFromPicker = async (charId: string, on: boolean): Promise<void> => {
         trackEvent('开启全自动记忆', { enabled: on ? 'on' : 'off' });
         const target = characters.find(c => c.id === charId);
@@ -1922,7 +1922,7 @@ export default function MemoryPalaceApp() {
         }
 
         if (!(target as any).memoryPalaceEnabled) {
-            addToast('请先启用记忆宫殿再打开全自动记忆', 'error');
+            addToast('请先启用记忆宫殿，再开启全自动记忆', 'error');
             return;
         }
         const mpEmb = memoryPalaceConfig?.embedding;
@@ -1944,9 +1944,9 @@ export default function MemoryPalaceApp() {
             contextUserStartMessageId: undefined,
         } as any);
 
-        // 统计未同步消息数并决定是否立即追平历史
+        // 统计未同步消息数并决定是否立即同步历史消息
         // 口径必须和 pipeline 的缓冲区定义一致：排除该角色档位指定的热区，
-        // 否则会把"永远不会被处理"的热区也算成未同步，欺骗用户去点立即追平。
+        // 否则会把"永远不会被处理"的热区也算成未同步，欺骗用户去点「立即同步历史消息」。
         const { getMemoryPalaceUnprocessedBufferCount } = await import('../utils/memoryPalace/pipeline');
         const unprocessedCount = await getMemoryPalaceUnprocessedBufferCount(charId);
 
@@ -1986,7 +1986,7 @@ export default function MemoryPalaceApp() {
         } else if (slower) {
             addToast('已调慢：旧水位不会倒退，原文窗口会随新对话逐渐变长', 'success');
         } else {
-            addToast('已保存这个角色的记忆处理节奏', 'success');
+            addToast('已保存该角色的记忆处理节奏', 'success');
         }
     };
 
@@ -2013,7 +2013,7 @@ export default function MemoryPalaceApp() {
         saveCharacterWaterline(target, makeCustomMemoryPalaceWaterline(hotZoneSize, bufferThreshold));
     };
 
-    // 全自动记忆：用户点「立即追平」后跑的循环逻辑
+    // 全自动记忆：用户点「立即同步历史消息」后跑的循环逻辑
     const runAutoArchiveCatchUp = async (params: {
         charId: string;
         charName: string;
@@ -2055,7 +2055,7 @@ export default function MemoryPalaceApp() {
                 // 软跳过：缓冲区没到阈值 / 热区还没被挤出 / 已有任务在跑 —— 不是 palace 失败
                 if (result?.skipReason) {
                     if (result.skipReason !== 'lock') {
-                        addToast('当前聊天不足以触发总结，请保持这个状态聊天~', 'info');
+                        addToast('当前聊天不足以触发总结，请继续聊天', 'info');
                     }
                     break;
                 }
@@ -2067,16 +2067,16 @@ export default function MemoryPalaceApp() {
 
                 const newHwm = getMemoryPalaceHighWaterMark(charId);
                 if (newHwm <= curHwm) {
-                    addToast('追平中断：记忆宫殿处理失败，请检查副 API 配置', 'error');
+                    addToast('同步中断：记忆宫殿处理失败，请检查副 API 配置', 'error');
                     break;
                 }
                 totalProcessed += result?.processedMessages || 0;
             }
 
             updateCharacter(charId, { memories: accumulatedMemories, hideBeforeMessageId: latestHideBefore } as any);
-            addToast(`历史追平完成，处理了 ${totalProcessed} 条消息`, 'success');
+            addToast(`历史消息同步完成，处理了 ${totalProcessed} 条消息`, 'success');
         } catch (e: any) {
-            addToast(`追平失败：${e?.message || '未知错误'}（开关保持开启，后续会按常规进度处理）`, 'error');
+            addToast(`同步失败：${e?.message || '未知错误'}（开关保持开启，后续会按常规进度处理）`, 'error');
         } finally {
             setAutoArchiveSyncingId(null);
             setAutoArchiveSyncProgress('');
@@ -2097,11 +2097,11 @@ export default function MemoryPalaceApp() {
             return;
         }
         if (!cleanUrl) {
-            setRvAutoSaveHint('还缺：PROJECT URL（填好后自动保存）');
+            setRvAutoSaveHint('请填写 PROJECT URL（填写后自动保存）');
             return;
         }
         if (!cleanKey) {
-            setRvAutoSaveHint('还缺：ANON / PUBLIC KEY（填好后自动保存）');
+            setRvAutoSaveHint('请填写 ANON / PUBLIC KEY（填写后自动保存）');
             return;
         }
         rvDirtyRef.current = false;
@@ -2119,7 +2119,7 @@ export default function MemoryPalaceApp() {
             supabaseAnonKey: cleanKey,
             initialized,
         });
-        setRvAutoSaveHint(initialized ? '已自动保存' : '已自动保存（点下方测试连接验证后生效）');
+        setRvAutoSaveHint(initialized ? '已自动保存' : '已自动保存（点击下方测试连接，验证后生效）');
     };
 
     const scheduleRemoteVectorSave = (draft: { url: string; key: string }, immediate = false) => {
@@ -2245,7 +2245,7 @@ export default function MemoryPalaceApp() {
     const runRangeSummary = async () => {
         if (!char || rangeRunning) return;
         if (rangeStartId == null || rangeEndId == null) {
-            addToast('请先点选起点和终点', 'info');
+            addToast('请先选择起点和终点', 'info');
             return;
         }
         const emb = memoryPalaceConfig.embedding;
@@ -2277,7 +2277,7 @@ export default function MemoryPalaceApp() {
             } else if (r.error === 'empty') {
                 setRangeResult('[err]选定区间没有可处理的消息');
             } else if (r.error === 'no_memories') {
-                setRangeResult('[warn]这段对话没有提取出新记忆（可能内容太碎，或都已存在于记忆里）');
+                setRangeResult('[warn]该段对话未提取到新记忆（可能内容过于零散，或记忆已存在）');
             } else if (r.error) {
                 setRangeResult(`[err]总结失败：${r.error}`);
             } else {
@@ -2309,7 +2309,7 @@ export default function MemoryPalaceApp() {
 
         const oldMemories = char.memories || [];
         if (oldMemories.length === 0) {
-            setMigrationResult('没有旧记忆可以迁移');
+            setMigrationResult('暂无可迁移的旧记忆');
             return;
         }
 
@@ -2370,7 +2370,7 @@ export default function MemoryPalaceApp() {
                 (stage) => setDigestResult(stage), // 审视→回填续传→整理门牌, 逐阶段刷给用户看
             );
             if (!result) {
-                setDigestResult('没有需要消化的内容');
+                setDigestResult('暂无需要消化的内容');
             } else {
                 // 自我领悟的归宿已改为 self_room 门牌（digestion 内部提交），
                 // 不再追加 char.selfInsights；这里只做结果摘要展示
@@ -2391,7 +2391,7 @@ export default function MemoryPalaceApp() {
                 // 门牌整理是交给云端跑的（页面关着也能跑完），交出去就返回，门牌得过几分钟
                 // 才动。手动消化时用户刚盯着「正在整理门牌…」一路看到这里，不说这一句的话
                 // 他看到的就是整理阶段一闪而过、门牌纹丝不动，跟没跑过一模一样。
-                if (result.plateCloudPending) parts.push('门牌整理在云端跑，结果晚几分钟落地');
+                if (result.plateCloudPending) parts.push('门牌整理正在云端进行，结果将在几分钟后更新');
                 setDigestResult(parts.length > 0 ? `[ok]${parts.join('，')}` : '没有变化');
             }
             loadStats();
@@ -2533,7 +2533,7 @@ export default function MemoryPalaceApp() {
         if (!firstConfirmed) return;
         const secondConfirmed = await requestConfirm({
             title: '再次确认清空',
-            message: '再次确认：真的要清空？此操作不可撤销。',
+            message: '确定要清空吗？此操作不可撤销。',
             confirmText: '确定清空',
             variant: 'danger',
         });
@@ -2562,7 +2562,7 @@ export default function MemoryPalaceApp() {
             }
             const breakdown = parts.length > 0 ? `（${parts.join('、')}）` : '';
             const remoteNote = !result.remoteAttempted
-                ? '；云端未清'
+                ? '；云端未清空'
                 : (result.remoteError ? `；⚠️ 云端向量清空失败（${result.remoteError}）` : `；云端向量 ${result.remote} 行`);
             const msg = `${result.remoteError ? '[err]' : ''}本地已清空${breakdown}；高水位 ${result.highWatermarks} 条${remoteNote}`;
             setWipeResult(msg);
@@ -2588,7 +2588,7 @@ export default function MemoryPalaceApp() {
             const c = data.characters[0]?.counts;
             const nodeCount = c?.nodes ?? 0;
             if (nodeCount === 0) {
-                setExportResult('[warn]当前角色还没有记忆宫殿节点，没什么可导出的');
+                setExportResult('[warn]当前角色暂无记忆宫殿节点，无可导出的内容');
                 return;
             }
             // 导出前明文密钥体检 + 二次确认（记忆宫殿正常不含密钥 → 提示「安全，可分享」）。
@@ -2624,7 +2624,7 @@ export default function MemoryPalaceApp() {
             const text = await fileObj.text();
             const data = JSON.parse(text);
             if (!isMemoryPalaceExportFile(data)) {
-                setImportResult('[err]这不是 SullyOS·糯米机 记忆宫殿导出文件');
+                setImportResult('[err]该文件不是 SullyOS·糯米机 记忆宫殿导出文件');
                 return;
             }
             const totalNodes = data.characters.reduce((s, c) => s + (c.nodes?.length || 0), 0);
@@ -2633,7 +2633,7 @@ export default function MemoryPalaceApp() {
                 title: `导入 ${totalNodes} 条记忆？`,
                 message: (
                     <span className="whitespace-pre-line">
-                        {`即将把文件里的 ${totalNodes} 条记忆合并进【${char.name}】的记忆宫殿。\n\n· 不会覆盖现有记忆，是追加合并（重复导入会得到多份副本）。\n${hadVectors ? '· 文件含向量，将一并导入。' : '· 文件不含向量，导入后这些记忆需重建向量才能被语义检索。'}`}
+                        {`即将把文件中的 ${totalNodes} 条记忆合并至【${char.name}】的记忆宫殿。\n\n· 不会覆盖现有记忆，仅追加合并（重复导入会产生多份副本）。\n${hadVectors ? '· 文件含向量，将一并导入。' : '· 文件不含向量，导入后这些记忆需重建向量才能被语义检索。'}`}
                     </span>
                 ),
                 confirmText: '导入合并',
@@ -2647,7 +2647,7 @@ export default function MemoryPalaceApp() {
             const platePart = result.roomPlateEntries > 0 ? `、${result.roomPlateEntries} 条门牌认知` : '';
             setImportResult(
                 `[ok]已导入 ${result.nodes} 条记忆、${result.eventBoxes} 个事件盒、${result.anticipations} 个期盼${vecPart}${platePart}`
-                + (hadVectors ? '' : '（无向量，建议到「全局设置」重建向量后再用语义检索）')
+                + (hadVectors ? '' : '（无向量，建议前往「全局设置」重建向量后再使用语义检索）')
             );
             await loadStats();
         } catch (err: any) {
@@ -2662,7 +2662,7 @@ export default function MemoryPalaceApp() {
         if (!char || externalImporting) return;
         const text = externalMemoryText.trim();
         if (!text) {
-            setExternalImportResult('[err]请先粘贴要搬家的记忆文本');
+            setExternalImportResult('[err]请先粘贴待导入的记忆文本');
             return;
         }
         if (externalLengthInfo.overLimit) {
@@ -2683,7 +2683,7 @@ export default function MemoryPalaceApp() {
         const target = { id: char.id, name: char.name };
         setExternalImporting(true);
         setExternalImportResult(null);
-        setExternalImportProgress('准备搬家：只整理时间和结构，不压缩内容…');
+        setExternalImportProgress('准备导入：仅整理时间和结构，不压缩内容…');
         try {
             const {
                 importExternalMemoryText,
@@ -2699,16 +2699,16 @@ export default function MemoryPalaceApp() {
                 stage => setExternalImportProgress(stage),
             );
             if (result.error === 'lock') {
-                setExternalImportResult('[err]这个角色已有其它记忆任务正在运行，请稍后再试');
+                setExternalImportResult('[err]该角色已有其它记忆任务正在运行，请稍后再试');
             } else if (result.error === 'no_memories') {
-                setExternalImportResult('[warn]没有整理出可导入的记忆，请检查原文或副 API 返回');
+                setExternalImportResult('[warn]未整理出可导入的记忆，请检查原文或副 API 的返回内容');
             } else if (result.error) {
-                setExternalImportResult(`[err]搬家失败：${result.error}`);
+                setExternalImportResult(`[err]导入失败：${result.error}`);
             } else {
                 // 与全自动总结水位线共用同一个桥接器：把本次真正写入向量库的
                 // 同一批节点按日期合并进角色 memories。外部导入没有消息 ID，
                 // 因此只双写记忆，不推进 hideBeforeMessageId / 聊天水位线。
-                setExternalImportProgress(`正在把同一批记忆同步到【${target.name}】的神经链接档案…`);
+                setExternalImportProgress(`正在将同一批记忆同步至【${target.name}】的神经链接档案…`);
                 const latestMemories = characters.find(c => c.id === target.id)?.memories || [];
                 const mergedMemories = mergePalaceFragmentsIntoMemories(
                     latestMemories,
@@ -2716,14 +2716,14 @@ export default function MemoryPalaceApp() {
                 );
                 updateCharacter(target.id, { memories: mergedMemories });
                 setExternalImportResult(
-                    `[ok]已放入【${target.name}】：${result.stored} 条向量记忆；同一批内容已同步到神经链接档案`
+                    `[ok]已导入至【${target.name}】：${result.stored} 条向量记忆；同一批内容已同步至神经链接档案`
                     + (result.skipped ? `，${result.skipped} 条重复内容已跳过` : ''),
                 );
                 setExternalMemoryText('');
                 await loadStats();
             }
         } catch (error: any) {
-            setExternalImportResult(`[err]搬家失败：${error?.message || error}`);
+            setExternalImportResult(`[err]导入失败：${error?.message || error}`);
         } finally {
             setExternalImporting(false);
             setExternalImportProgress('');
@@ -2899,7 +2899,7 @@ export default function MemoryPalaceApp() {
                             position: 'relative', zIndex: 1,
                         }}
                     >
-                        还没有角色——去神经链接创建一个吧
+                        暂无角色，请前往神经链接创建
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, position: 'relative', zIndex: 1 }}>
@@ -3120,8 +3120,8 @@ export default function MemoryPalaceApp() {
                                                             }}
                                                         >
                                                             {syncing
-                                                                ? autoArchiveSyncProgress || '追平中...'
-                                                                : '自动归档 · 推水位线 · 隐藏已总结'}
+                                                                ? autoArchiveSyncProgress || '同步中…'
+                                                                : '自动归档 · 推进水位线 · 隐藏已总结'}
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3186,7 +3186,7 @@ export default function MemoryPalaceApp() {
                     </div>
                 )}
 
-                {/* 全自动记忆追平确认弹窗（替代原生 confirm） */}
+                {/* 全自动记忆的历史消息同步确认弹窗（替代原生 confirm） */}
                 {autoArchiveConfirm && (
                     <div
                         style={{
@@ -3241,7 +3241,7 @@ export default function MemoryPalaceApp() {
                                     全自动记忆已开启
                                 </div>
                                 <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 4, opacity: 0.85 }}>
-                                    {autoArchiveConfirm.charName} · 历史消息追平
+                                    {autoArchiveConfirm.charName} · 历史消息同步
                                 </div>
                             </div>
 
@@ -3284,7 +3284,7 @@ export default function MemoryPalaceApp() {
 
                                 {/* 说明 */}
                                 <div style={{ fontSize: 11, color: '#64748b', lineHeight: 1.7, padding: '4px 2px' }}>
-                                    追平会把过往未同步的消息分批交给副 API 处理、自动归档并推进水位线。
+                                    同步时，过往未处理的消息会分批交由副 API 处理，自动归档并推进水位线。
                                 </div>
                             </div>
 
@@ -3318,7 +3318,7 @@ export default function MemoryPalaceApp() {
                                     }}
                                 >
                                     <Icon name="bolt" size={14} />
-                                    立即追平历史
+                                    立即同步历史消息
                                 </button>
                                 <button
                                     onClick={() => {
@@ -3333,7 +3333,7 @@ export default function MemoryPalaceApp() {
                                         color: '#7c3aed', fontSize: 13, fontWeight: 600,
                                     }}
                                 >
-                                    稍后按所选档位慢慢处理
+                                    稍后按所选档位逐步处理
                                 </button>
                             </div>
                         </div>
@@ -3576,7 +3576,7 @@ export default function MemoryPalaceApp() {
                         相对时间补注
                     </label>
                     <p style={{ fontSize: 12, lineHeight: 1.7, margin: '8px 0 0', color: '#6b7280' }}>
-                        默认关闭。开启后，活节点正文和角色召回会显示“昨天〔具体日期〕”。紫色括号由系统生成，修改措辞会自动重算；直接写具体日期就不再补注。
+                        默认关闭。开启后，活节点正文和角色召回会显示“昨天〔具体日期〕”。紫色括号由系统生成，修改措辞后自动重算；直接写具体日期则不再补注。
                         上周按参照日前七天左右标注。封盒摘要不补注；没有可靠来源日期的旧记忆不补注，可自行在原文中写明日期。关闭后隐藏全部补注，保留原文，不重新向量化。
                     </p>
                 </div>}
@@ -3592,9 +3592,9 @@ export default function MemoryPalaceApp() {
                     </div>
                     记忆宫殿的后台处理（话题切分、记忆提取、关联分析、认知消化）使用下方配置的「副 API」，
                     模型的理解和整理能力会影响记忆质量。<br/>
-                    <b>建议选择比主 API 更便宜、同时能可靠处理记忆的模型</b>，不必只追求最低价格。日常整理按你设置的节奏触发，并不是每条消息都整理一次。<br/>
+                    <b>建议选择比主 API 更便宜、同时能可靠处理记忆的模型</b>，不必只追求最低价格。日常整理按所设节奏触发，并非每条消息都整理。<br/>
                     <span style={{ fontSize: 11, color: '#b91c1c' }}>
-                        注：「导入旧记忆」是一次性大批量操作，调用次数会明显多于日常，单独见那里的提示。
+                        注：「导入旧记忆」是一次性大批量操作，调用次数会明显多于日常，详见该处提示。
                     </span>
                 </div>}
 
@@ -3611,7 +3611,7 @@ export default function MemoryPalaceApp() {
                         onCommit={(next) => updateMemoryPalaceConfig({ lightLLM: next ?? { baseUrl: '', apiKey: '', model: '' } })}
                         followButtonLabel="清空并回退主 API"
                         globalScopeNotice="全局共用 · 所有角色的记忆整理共用此配置"
-                        helperText="留空时自动回退使用全局主对话 API（会消耗主 API 额度）；想节省主 API 额度可绑定或填写便宜的对话模型。"
+                        helperText="留空时自动回退使用全局主对话 API（会消耗主 API 额度）；如需节省主 API 额度，可绑定或填写价格较低的对话模型。"
                         meta={{ appId: 'memory_palace', appName: '记忆宫殿' }}
                     />
                 </div>
@@ -3626,8 +3626,8 @@ export default function MemoryPalaceApp() {
                         <span style={{ fontSize: 10, fontWeight: 600, color: '#8b5cf6' }}>自动保存</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 16, lineHeight: 1.6 }}>
-                        新手可使用硅基流动（SiliconFlow），请先在网页版完成实名认证才能使用。
-                        下方选择向量模型并填入 API Key 后自动保存生效。熟悉 Embedding 的用户也可配置其他兼容向量模型；不要填聊天模型。
+                        首次使用可选择硅基流动（SiliconFlow），需先在网页版完成实名认证。
+                        下方选择向量模型并填入 API Key 后自动保存生效。熟悉 Embedding 的用户也可配置其他兼容向量模型；请勿填写聊天模型。
                         <br/>
                         <span style={{ color: '#a16207', fontWeight: 600 }}>
                             注意：Embedding 用的是 <code>/embeddings</code> 端点，和主 API 不通用，因此
@@ -3695,8 +3695,8 @@ export default function MemoryPalaceApp() {
                                         <span>重要：</span>
                                     </span>
                                     当前已有 <b>{totalCount}</b> 条记忆使用 <b>{memoryPalaceConfig.embedding.model.split('/').pop()}</b> 模型生成。
-                                    更换模型后系统会自动重新生成所有向量（需要一点时间和 API 额度），
-                                    <b>建议选定后就不要再换了</b>。如果不确定，选「推荐」就好。
+                                    更换模型后系统会自动重新生成所有向量（需要一定时间和 API 额度），
+                                    <b>建议选定后不再更换</b>。如不确定，请选择「推荐」。
                                 </div>
                             )}
 
@@ -3864,8 +3864,8 @@ export default function MemoryPalaceApp() {
                         background: '#eff6ff', border: '1px solid #bfdbfe',
                         fontSize: 11, color: '#1e3a8a', lineHeight: 1.7,
                     }}>
-                        <div style={{ fontWeight: 700, marginBottom: 4 }}>rerank 是干啥的？</div>
-                        开了之后能让跟你这句话最相关的记忆更准地被翻出来；可选增强，不开也不影响（修改后自动保存）。
+                        <div style={{ fontWeight: 700, marginBottom: 4 }}>Rerank 的作用</div>
+                        启用后，可更准确地召回与当前对话最相关的记忆；可选增强，不启用也不影响使用（修改后自动保存）。
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
@@ -3910,7 +3910,7 @@ export default function MemoryPalaceApp() {
                                 cursor: (!normalizeApiBaseUrl(embUrl || memoryPalaceConfig.embedding.baseUrl) || !normalizeApiCredential(embKey || memoryPalaceConfig.embedding.apiKey)) ? 'not-allowed' : 'pointer',
                                 textAlign: 'left',
                             }}
-                            title="把上面 Embedding 的 baseUrl 和 API Key 直接复制到 rerank（同一服务商通常可以复用）"
+                            title="将上方 Embedding 的 baseUrl 和 API Key 复制到 Rerank（同一服务商通常可复用）"
                         >
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                 <Icon name="document" size={13} />
@@ -4023,7 +4023,7 @@ export default function MemoryPalaceApp() {
                                 className={inputClass}
                             />
                             <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4, paddingLeft: 4 }}>
-                                去重后追加到主 15 条记忆后面。默认 5，一般 3-10 合适。
+                                去重后追加至主 15 条记忆之后。默认 5，建议 3-10。
                             </div>
                         </div>
                     </div>
@@ -4054,7 +4054,7 @@ export default function MemoryPalaceApp() {
                                 if (results.length > 0) {
                                     setRrTestResult(`[ok]成功！返回 ${results.length} 条，top1 index=${results[0].index} score=${results[0].relevance_score.toFixed(3)}`);
                                 } else {
-                                    setRrTestResult(`[warn]API 接通了但返回空数组，检查模型名是否正确`);
+                                    setRrTestResult(`[warn]API 已连接但返回空结果，请检查模型名是否正确`);
                                 }
                             } catch (err: any) {
                                 setRrTestResult(`[err]失败：${err.message}`);
@@ -4115,16 +4115,16 @@ export default function MemoryPalaceApp() {
                         background: '#fffbeb', border: '1px solid #fde68a',
                         fontSize: 11, color: '#78350f', lineHeight: 1.7,
                     }}>
-                        <div style={{ fontWeight: 700, marginBottom: 4 }}>什么时候考虑搞这个？</div>
-                        当你觉得<b>向量搜索变卡</b>的时候（一般要到 2–3 万条记忆以上才会有感觉）。
-                        万条以内本地完全跑得动，<b>不用折腾</b>。
+                        <div style={{ fontWeight: 700, marginBottom: 4 }}>何时需要远程存储</div>
+                        当<b>向量搜索明显变慢</b>时可考虑启用（一般在 2–3 万条记忆以上才会出现）。
+                        万条以内本地性能足够，<b>无需启用</b>。
                         <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', display: 'flex', alignItems: 'flex-start', gap: 5 }}>
                             <span style={{ flexShrink: 0, marginTop: 2 }}><Icon name="warning" size={12} /></span>
                             <div>
-                                <b>开了远程 ≠ 数据万事大吉。</b>
-                                目前是双写模式（本地也会存一份，不是挪到云上），
+                                <b>启用远程存储不等于数据已备份。</b>
+                                目前为双写模式（本地同时保留一份，并非迁移至云端），
                                 Supabase 免费版也不保证永久可用。
-                                <b>该导出备份还是要导出备份</b>，别指望一开了就高枕无忧。
+                                <b>仍请定期导出备份</b>。
                             </div>
                         </div>
                     </div>
@@ -4148,7 +4148,7 @@ export default function MemoryPalaceApp() {
                         <b>首次创建项目：</b><br/>
                         1. 注册 Supabase（GitHub 一键登录，见上方教程）<br/>
                         2. 在 Supabase SQL Editor 里运行下方初始化 SQL<br/>
-                        3. 填入 Project URL 和 anon key，点测试连接
+                        3. 填入 Project URL 和 anon key，点击测试连接
                         <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer"
                             style={{
                                 marginTop: 8, display: 'inline-block', padding: '6px 12px', borderRadius: 8,
@@ -4182,7 +4182,7 @@ export default function MemoryPalaceApp() {
                                 overflow: 'auto', maxHeight: 200, lineHeight: 1.6, whiteSpace: 'pre-wrap',
                             }}>{INIT_SQL}</pre>
                         )}
-                        <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>已配置的项目由 SullyOS 自动适配。首次建库可复制这份 SQL，默认向量维度为 1024。</div>
+                        <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>已配置的项目由 SullyOS 自动适配。首次建库可复制此 SQL，默认向量维度为 1024。</div>
                     </div>
 
                     {/* Project URL & anon key */}
@@ -4364,7 +4364,7 @@ export default function MemoryPalaceApp() {
                     </summary>
                     <div style={{ marginTop: 8, background: '#f0fdfa', borderRadius: 12, padding: 14, border: '1px solid #99f6e4' }}>
                         <div style={{ fontSize: 11, color: '#115e59', lineHeight: 1.65, marginBottom: 12 }}>
-                            设置这个角色愿意在多大程度上跟随用户当下的说话步伐。0% 表示该维度完全保持自己，100% 也只会在安全范围内适应，不会改写角色人格。
+                            设置该角色在多大程度上跟随用户当前的说话步伐。0% 表示该维度完全保持自身风格，100% 也仅在安全范围内适应，不会改写角色人格。
                         </div>
                         {([
                             ['length', '回复长度'],
@@ -4404,7 +4404,7 @@ export default function MemoryPalaceApp() {
                             恢复温和默认值
                         </button>
                         <div style={{ fontSize: 10, color: '#0f766e', lineHeight: 1.55, marginTop: 10 }}>
-                            这里只影响 ChatApp 回复。角色回复不会被拿来反向训练这些数值，其他 App 的写作人格也不会变化。
+                            仅影响 ChatApp 回复。角色回复不会用于反向调整这些数值，其他 App 的写作人格也不会变化。
                         </div>
                     </div>
                 </details>
@@ -4416,9 +4416,9 @@ export default function MemoryPalaceApp() {
                         <span>手动总结与向量化</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        像翻聊天记录一样圈出一段对话（自己点<b>起点</b>和<b>终点</b>，支持模糊搜索），单独走一次总结 + 向量化。
-                        这是给「连续总结失败、不确定向量化成没成」的<b>保底手段</b>——
-                        它<b>完全不碰水位线</b>，和全自动记忆互不干扰，重复总结同一段也不会刷出重复记忆（已开启去重）。
+                        从聊天记录中选择一段对话（手动指定<b>起点</b>和<b>终点</b>，支持模糊搜索），单独执行一次总结 + 向量化。
+                        适用于连续总结失败、不确定向量化是否成功的情况，是一种<b>保底手段</b>。
+                        该操作<b>不会改动水位线</b>，与全自动记忆互不干扰，重复总结同一段也不会产生重复记忆（已开启去重）。
                     </div>
 
                     {rangeResult && (
@@ -4444,7 +4444,7 @@ export default function MemoryPalaceApp() {
 
                 {!isGlobal && char && <div style={{ marginTop: 16 }}>
                     <button type="button" onClick={() => setShowHistoryCleanup(true)} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-700">清理指定范围 / 保留最近 N 条</button>
-                    <p className="mt-2 text-center text-xs text-slate-500">不需要副 API。永久删除前会有两次确认。</p>
+                    <p className="mt-2 text-center text-xs text-slate-500">无需副 API。永久删除前需确认两次。</p>
                     {showHistoryCleanup && <ChatHistoryCleanupModal key={char.id} character={char} onClose={() => setShowHistoryCleanup(false)} onDeleted={() => {
                         trackEvent('清空聊天记录');
                         // 同 Chat.tsx：用户删的正是云端那份快照里存着的对话原文，不能让它
@@ -4498,7 +4498,7 @@ export default function MemoryPalaceApp() {
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点一条消息，再选「设为起点 / 终点」</div>
+                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
                                     {/* 模糊搜索 */}
                                     <div style={{ marginTop: 10, position: 'relative' }}>
@@ -4527,7 +4527,7 @@ export default function MemoryPalaceApp() {
                                     )}
                                     {!rangeLoading && shown.length === 0 && (
                                         <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 12, padding: 24 }}>
-                                            {rangeQuery ? '没有匹配的消息' : '没有聊天记录'}
+                                            {rangeQuery ? '未找到匹配的消息' : '暂无聊天记录'}
                                         </div>
                                     )}
                                     {!rangeLoading && (rangeHasOlder || rangeHasNewer) && (
@@ -4745,7 +4745,7 @@ export default function MemoryPalaceApp() {
                                 })}
                                 {rangeResultData.memories.length === 0 && (
                                     <div style={{ textAlign: 'center', fontSize: 12, color: '#94a3b8', padding: 16 }}>
-                                        本次没提取到新记忆{rangeResultData.skipped > 0 ? '（这段对话的记忆此前已存在）' : ''}
+                                        本次未提取到新记忆{rangeResultData.skipped > 0 ? '（该段对话的记忆此前已存在）' : ''}
                                     </div>
                                 )}
                             </div>
@@ -4775,7 +4775,7 @@ export default function MemoryPalaceApp() {
                         <span>导入旧记忆</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#78716c', marginBottom: 12, lineHeight: 1.6 }}>
-                        按月将旧的日度记忆 ({char.memories?.length || 0} 条) 送给 LLM，
+                        按月将旧的日度记忆 ({char.memories?.length || 0} 条) 发送给 LLM，
                         以 {char.name} 的第一人称视角重新提取为记忆节点。可选择具体月份，不选则全部导入。旧数据不会被删除。
                     </div>
 
@@ -4787,19 +4787,19 @@ export default function MemoryPalaceApp() {
                     }}>
                         <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
                             <Icon name="money" size={12} />
-                            <span>开销提示（请先看完再开跑）</span>
+                            <span>开销提示（开始前请阅读）</span>
                         </div>
                         <div>
-                            <b>1.</b> 每个分块（如"1 月上旬"）会调副 API 1-2 次 → <b>每个月最多 3-12 次</b>。强烈建议用<b>按次数计费的便宜 API</b>，别拿包月的高级模型来烧。
+                            <b>1.</b> 每个分块（如"1 月上旬"）会调用副 API 1-2 次 → <b>每个月最多 3-12 次</b>。强烈建议使用<b>按次数计费的低价 API</b>，请勿使用包月的高级模型。
                         </div>
                         <div>
-                            <b>2.</b> 这里用的是<b>本页配置的副 API</b>（不是聊天主 API），动手前确认一下你配的是哪个模型。
+                            <b>2.</b> 此处使用<b>本页配置的副 API</b>（并非聊天主 API），开始前请确认所配置的模型。
                         </div>
                         <div>
-                            <b>3.</b> 建议<b>先勾一个分块跑一次</b>，看完账单再决定要不要全量导。
+                            <b>3.</b> 建议<b>先选择一个分块试运行</b>，查看账单后再决定是否全部导入。
                         </div>
                         <div>
-                            <b>4.</b> 这里是<b>把历史记忆一口气重转成宫殿节点</b>，所以开销会有点吓人。日常聊天的自动归档不会这样。
+                            <b>4.</b> 此操作会<b>将历史记忆一次性重新转换为宫殿节点</b>，因此开销较高。日常聊天的自动归档不会产生同等开销。
                         </div>
                     </div>
 
@@ -4807,7 +4807,7 @@ export default function MemoryPalaceApp() {
                     {availableChunks.length > 0 && (
                         <div style={{ marginBottom: 12 }}>
                             <div style={{ fontSize: 11, fontWeight: 600, color: '#92400e', marginBottom: 6 }}>
-                                选择分块（不选 = 全部）· 每月拆为上旬/中旬/下旬，可单独选择避免重跑
+                                选择分块（不选 = 全部）· 每月拆为上旬/中旬/下旬，可单独选择，避免重复运行
                             </div>
                             {availableMonths.map(month => {
                                 const monthChunks = availableChunks.filter(c => c.key.startsWith(month));
@@ -4890,7 +4890,7 @@ export default function MemoryPalaceApp() {
                         onClick={async () => {
                             const confirmed = await requestConfirm({
                                 title: '清除已迁移数据？',
-                                message: '确定清除所有从旧版总结迁移过来的记忆吗？（平时聊天产生的记忆不受影响）',
+                                message: '确定清除所有从旧版总结迁移的记忆吗？（日常聊天产生的记忆不受影响）',
                                 confirmText: '清除',
                                 variant: 'danger',
                             });
@@ -4925,7 +4925,7 @@ export default function MemoryPalaceApp() {
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
                         TA 会回想最近的经历、困惑和期盼，把新的认识写进房间门牌。
-                        记忆整理按消息条数计算，认知消化每 {AUTO_DIGEST_ROUNDS} 轮对话自动触发。一次回复分成多个气泡也只算一轮。手动消化开始时，轮数归零。
+                        记忆整理按消息条数计算，认知消化每 {AUTO_DIGEST_ROUNDS} 轮对话自动触发。一次回复分成多个气泡时仅计为一轮。手动消化开始时，轮数归零。
                         {memoryPalaceConfig.manualMaintenance
                             ? <div style={{ color: '#92400e' }}>低频维护已开启，自动消化暂停。</div>
                             : !hasEmbeddingConfig && <div style={{ color: '#92400e' }}>自动消化需要先配置 Embedding API。</div>}
@@ -4994,7 +4994,7 @@ export default function MemoryPalaceApp() {
                         <div style={{ marginTop: 10 }}>
                             {digestReports.length === 0 && (
                                 <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: '12px 0' }}>
-                                    还没有消化记录——触发一次消化后这里会记下它做了什么
+                                    暂无消化记录，触发消化后将在此显示处理内容
                                 </div>
                             )}
                             {digestReports.map(report => {
@@ -5028,7 +5028,7 @@ export default function MemoryPalaceApp() {
                                         {expanded && (
                                             <div style={{ marginTop: 4 }} onClick={e => e.stopPropagation()}>
                                                 {examinedCount === 0 && outcomeCount === 0 && submitCount === 0 && (
-                                                    <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>这次没有待消化的内容{report.plateUpdated.length > 0 ? '，但整理了门牌' : ''}</div>
+                                                    <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>本次没有待消化的内容{report.plateUpdated.length > 0 ? '，但整理了门牌' : ''}</div>
                                                 )}
                                                 {report.examined.map(sec => renderSection(sec, '#0ea5e9'))}
                                                 {report.outcomes.map(sec => renderSection(sec, '#16a34a'))}
@@ -5040,12 +5040,12 @@ export default function MemoryPalaceApp() {
                                                 )}
                                                 {report.plateCloudPending && (
                                                     <div style={{ fontSize: 10, color: '#8b5cf6', marginTop: 6 }}>
-                                                        门牌整理已交给云端跑，结果晚几分钟落地
+                                                        门牌整理已交由云端处理，结果将在几分钟后更新
                                                     </div>
                                                 )}
                                                 {submitCount > 0 && report.plateUpdated.length === 0 && !report.plateCloudPending && (
                                                     <div style={{ fontSize: 10, color: '#f59e0b', marginTop: 6 }}>
-                                                        ⚠️ 本次提交的候选未合并进门牌（整理未跑成或未被采纳）
+                                                        ⚠️ 本次提交的候选未合并进门牌（整理未完成或未被采纳）
                                                     </div>
                                                 )}
                                             </div>
@@ -5064,7 +5064,7 @@ export default function MemoryPalaceApp() {
                         <span>导出 / 导入记忆</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        把 <b>{char.name}</b> 记忆宫殿里的全部记忆导出成 JSON：含每条记忆的正文、房间、重要性、情绪、标签、时间，
+                        将 <b>{char.name}</b> 记忆宫殿中的全部记忆导出为 JSON：含每条记忆的正文、房间、重要性、情绪、标签、时间，
                         以及事件盒（整合回忆）、窗台期盼和房间门牌（常驻认知）。
                     </div>
 
@@ -5083,7 +5083,7 @@ export default function MemoryPalaceApp() {
                             <b>同时导出向量</b>（推荐）<br/>
                             <span style={{ color: '#64748b' }}>
                                 继续用<b>同一个 embedding 模型</b>时向量可直接复用，免重新向量化、检索结果一致；
-                                换模型则无效。取消勾选只导文本结构，文件更小。
+                                更换模型则无效。取消勾选则仅导出文本结构，文件更小。
                             </span>
                         </span>
                     </label>
@@ -5117,13 +5117,13 @@ export default function MemoryPalaceApp() {
                     {/* 外部文本搬家：原文清洗后直接向量化、分房间并建链 */}
                     <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #dbeafe' }}>
                         <div style={{ fontSize: 12, fontWeight: 700, color: '#1e40af', marginBottom: 6 }}>
-                            从其它地方搬入原始记忆
+                            导入外部原始记忆
                         </div>
                         <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 10, lineHeight: 1.65 }}>
-                            最多 5 万字，字数完全在本地统计。AI 只整理时间与事件结构，<b>不摘要、不合并、不省略细节</b>；
-                            随后直接生成向量、分配宫殿房间，并把<b>同一批内容</b>同步进
+                            最多 5 万字，字数完全在本地统计。AI 仅整理时间与事件结构，<b>不摘要、不合并、不省略细节</b>；
+                            随后直接生成向量、分配宫殿房间，并将<b>同一批内容</b>同步至
                             <b>【{char?.name || '当前角色'}】的神经链接记忆档案</b>。
-                            5 万字以内会自动按自然段分批，不需要手动切。
+                            5 万字以内会自动按自然段分批，无需手动拆分。
                         </div>
                         <textarea
                             value={externalMemoryText}
@@ -5180,12 +5180,12 @@ export default function MemoryPalaceApp() {
                                 导入前常见疑问
                             </summary>
                             <div style={{ marginTop: 8, lineHeight: 1.75 }}>
-                                <div><b>会导给谁？</b> 只导入当前选中的【{char?.name || '当前角色'}】，不会串到其他角色。</div>
-                                <div><b>会覆盖旧记忆吗？</b> 不会；只追加新节点，相似内容会在向量阶段去重。</div>
-                                <div><b>会压缩原文吗？</b> 不会；只整理时间、事件边界和第一人称视角，长事件宁可拆多条也不省略。</div>
-                                <div><b>会写到哪里？</b> 同一次清洗结果会双写：一份进记忆宫殿向量库，一份按日期合并进神经链接的角色记忆档案。</div>
-                                <div><b>和全自动水位线有什么不同？</b> 双写方式相同；但外部文本没有聊天消息 ID，所以不会推进水位线，也不会隐藏聊天记录。</div>
-                                <div><b>会调用什么？</b> 先用副 API 清洗和分房间，再用 Embedding API 生成向量；宫殿内部仍会建立记忆关联。</div>
+                                <div><b>会导入哪个角色？</b> 仅导入当前选中的【{char?.name || '当前角色'}】，不会影响其他角色。</div>
+                                <div><b>会覆盖旧记忆吗？</b> 不会；仅追加新节点，相似内容会在向量阶段去重。</div>
+                                <div><b>会压缩原文吗？</b> 不会；仅整理时间、事件边界和第一人称视角，长事件会拆分为多条，不会省略。</div>
+                                <div><b>会写入何处？</b> 同一次清洗结果会双写：一份写入记忆宫殿向量库，一份按日期合并至神经链接的角色记忆档案。</div>
+                                <div><b>与全自动水位线有何不同？</b> 双写方式相同；但外部文本没有聊天消息 ID，所以不会推进水位线，也不会隐藏聊天记录。</div>
+                                <div><b>会调用什么？</b> 先使用副 API 清洗并分配房间，再使用 Embedding API 生成向量；宫殿内部仍会建立记忆关联。</div>
                                 <div><b>超过 5 万字怎么办？</b> 页面会在本地计算并建议批数；超限内容不会上传或调用 API。</div>
                                 <div><b>中途失败怎么办？</b> 清洗阶段任一批格式不完整或疑似删减，整次都不会入库，输入框会保留原文；系统会先自动重试一次。</div>
                             </div>
@@ -5550,7 +5550,7 @@ export default function MemoryPalaceApp() {
                         <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8 }}>
                             {globalSearchResults.length > 0
                                 ? `找到 ${globalSearchResults.length} 条记忆`
-                                : '没有找到匹配的记忆'}
+                                : '未找到匹配的记忆'}
                         </div>
                         {globalSearchResults.map(node => {
                             const color = ROOM_COLORS[node.room];
@@ -5702,7 +5702,7 @@ export default function MemoryPalaceApp() {
                         >
                             <div style={{ fontSize: 16, fontWeight: 700, color: '#1f2937' }}>修改窗台期盼</div>
                             <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 3, marginBottom: 12 }}>
-                                只修改便利贴正文；状态与创建时间保持不变
+                                仅修改便利贴正文；状态与创建时间保持不变
                             </div>
                             <textarea
                                 autoFocus
@@ -5946,7 +5946,7 @@ export default function MemoryPalaceApp() {
 
                 {sorted.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#9ca3af', padding: 40, fontSize: 13 }}>
-                        这里还没有整理好的记忆
+                        暂无已整理的记忆
                     </div>
                 ) : (
                     sorted.map((node: MemoryNode) => (
@@ -6019,7 +6019,7 @@ export default function MemoryPalaceApp() {
 
                 {allBoxes.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#9ca3af', padding: 40, fontSize: 13 }}>
-                        还没有事件盒 —— 对话中出现关联事件或手动绑定关联时会自动创建
+                        暂无事件盒，对话中出现关联事件或手动绑定关联时会自动创建
                     </div>
                 ) : (
                     allBoxes.map(box => {
@@ -6081,8 +6081,8 @@ export default function MemoryPalaceApp() {
                                 {editingBoxId === box.id && (
                                     <div style={{ padding: '0 12px 12px', borderTop: '1px solid #e0e7ff' }}>
                                         <div style={{ fontSize: 10, color: '#6b7280', margin: '10px 0 8px', lineHeight: 1.5 }}>
-                                            盒名和标签仅用于召回时的展示抬头，不参与检索打分（改它不影响召回哪些记忆）。
-                                            注意：盒子之后再次压缩时，副 API 可能重新生成盒名/标签覆盖你的修改，不满意再改一次即可。
+                                            盒名和标签仅用于召回时的展示抬头，不参与检索打分（修改不影响召回结果）。
+                                            注意：事件盒再次压缩时，副 API 可能重新生成盒名/标签并覆盖你的修改，届时可再次编辑。
                                         </div>
                                         <label style={{ fontSize: 11, fontWeight: 600, color: '#4338ca' }}>盒名</label>
                                         <input
@@ -6206,7 +6206,7 @@ export default function MemoryPalaceApp() {
                                                             border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c',
                                                             cursor: 'pointer',
                                                         }}
-                                                        title="把这些近期片段移出盒子，变回独立记忆（记忆不删）"
+                                                        title="将这些近期片段移出事件盒，恢复为独立记忆（不删除记忆）"
                                                     >
                                                         一键移出近期片段
                                                     </button>
@@ -6259,7 +6259,7 @@ export default function MemoryPalaceApp() {
                                                         </div>
                                                         <button
                                                             onClick={(e) => { e.stopPropagation(); handleReviveArchived(box, n); }}
-                                                            title="把这条已合入总结的旧记忆重新设为近期片段，让它单独生效。"
+                                                            title="将此已合入总结的旧记忆重新设为近期片段，使其单独生效。"
                                                             style={{
                                                                 position: 'absolute', top: 6, right: 6,
                                                                 fontSize: 10, padding: '3px 8px', borderRadius: 6,
@@ -6328,7 +6328,7 @@ export default function MemoryPalaceApp() {
 
                 {roomNodes.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#9ca3af', padding: 40, fontSize: 13 }}>
-                        这个房间还是空的
+                        该房间暂无记忆
                     </div>
                 ) : (
                     roomNodes.map((node: MemoryNode) => (
@@ -6626,7 +6626,7 @@ export default function MemoryPalaceApp() {
                                         })}
                                         {linkSearchQuery.trim().length >= 2 && linkSearchResults.length === 0 && (
                                             <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: 8 }}>
-                                                没有找到匹配的记忆
+                                                未找到匹配的记忆
                                             </div>
                                         )}
                                     </div>
@@ -6696,7 +6696,7 @@ export default function MemoryPalaceApp() {
                                                         // 遗留 causal link 删除
                                                         const confirmed = await requestConfirm({
                                                             title: '解除早期关联？',
-                                                            message: '确定解除这条早期关联吗？（不会删除记忆本身）',
+                                                            message: '确定解除此早期关联吗？（不会删除记忆本身）',
                                                             confirmText: '解除',
                                                             variant: 'warning',
                                                         });
@@ -6705,11 +6705,11 @@ export default function MemoryPalaceApp() {
                                                             setLinkedMemories(prev => prev.filter(l => l.id !== id));
                                                         }
                                                     } else if (isSummary) {
-                                                        addToast('整合回忆是事件盒的压缩产物，不能单独解除；若要重建请删除事件盒所有成员。', 'info');
+                                                        addToast('整合回忆是事件盒的压缩产物，无法单独解除；如需重建，请删除事件盒的所有成员。', 'info');
                                                     } else {
                                                         const confirmed = await requestConfirm({
                                                             title: '移出事件盒？',
-                                                            message: '确定把这条记忆移出事件盒吗？（记忆本身不删，会变回普通独立记忆）',
+                                                            message: '确定将此记忆移出事件盒吗？（不会删除记忆本身，将恢复为普通独立记忆）',
                                                             confirmText: '移出',
                                                             variant: 'warning',
                                                         });
@@ -6742,8 +6742,8 @@ export default function MemoryPalaceApp() {
                             <button
                                 onClick={async () => {
                                     const confirmed = await requestConfirm({
-                                        title: '删除这条记忆？',
-                                        message: '确定删除这条记忆吗？（删除后无法恢复）',
+                                        title: '删除此记忆？',
+                                        message: '确定删除此记忆吗？（删除后无法恢复）',
                                         confirmText: '删除',
                                         variant: 'danger',
                                     });
@@ -6763,7 +6763,7 @@ export default function MemoryPalaceApp() {
                                 {deleting ? '删除中...' : (
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                         <Icon name="trash" size={13} />
-                                        <span>删除这条记忆</span>
+                                        <span>删除此记忆</span>
                                     </span>
                                 )}
                             </button>

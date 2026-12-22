@@ -71,7 +71,7 @@ export async function loadRevisionTurn(charId: string): Promise<Message[]> {
         readTail(tx.objectStore('messages'), charId, rows => {
             if (!rows.length) { reject(new Error('当前对话末尾没有可校准的角色回复。')); return; }
             checkWaterline(tx.objectStore('assets'), charId, rows[0].id, archived => {
-                if (archived) reject(new Error('这轮回复已归档。可以在记忆修补里核对已整理的内容。'));
+                if (archived) reject(new Error('本轮回复已归档，可在记忆修补中核对已整理的内容。'));
                 else resolve(rows);
             });
         });
@@ -86,7 +86,7 @@ export async function acceptRevision(preview: TurnPreview): Promise<number[]> {
     const db = await openDB();
     const { lockMemoryForTurnRevision } = await import('./memoryPalace/pipeline');
     const release = lockMemoryForTurnRevision(charId);
-    if (!release) throw new Error('这位角色正在整理记忆，请在整理完成后重试。');
+    if (!release) throw new Error('该角色正在整理记忆，请在整理完成后重试。');
     try {
         return await commitTurn(db, preview);
     } finally { release(); }

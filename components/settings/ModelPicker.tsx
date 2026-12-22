@@ -84,7 +84,7 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                             <div className="text-center text-slate-500 py-8 text-xs [overflow-wrap:anywhere]">
                                 {availableModels.length === 0
                                     ? '列表为空，可手动输入或点击"刷新模型列表"拉取'
-                                    : `没有匹配 "${modelFilter}" 的模型`}
+                                    : `未找到匹配 "${modelFilter}" 的模型`}
                             </div>
                         )}
                     </div>

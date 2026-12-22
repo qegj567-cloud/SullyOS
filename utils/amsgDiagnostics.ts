@@ -140,21 +140,21 @@ export const describeAmsgFetchFailure = (
     }
     return {
       kind: '打到网页了',
-      message: `主动消息 2.0 的${phase}请求没有打到 Worker${where}，而是拿到了一个网页。请确认设置里填的是你部署好的 amsg Worker 地址，不是某个网页地址。`,
+      message: `主动消息 2.0 的${phase}请求未到达 Worker${where}，返回的是一个网页。请确认设置中填写的是你部署的 amsg Worker 地址，而不是网页地址。`,
     };
   }
 
   if (looksLikeTimeoutError(raw, name)) {
     return {
       kind: '网络失败',
-      message: `主动消息 2.0 的${phase}请求等太久，超时了${where}。多半是当前网络到 Cloudflare 很慢或中途被掐断，稍后重试即可；一直这样的话，换个网络，或者照设置面板里 Worker 地址下面的「直连教程」配一下。\n到点的主动消息推送不走这条路，不受影响。`,
+      message: `主动消息 2.0 的${phase}请求超时${where}。通常是当前网络到 Cloudflare 较慢或中途被中断，请稍后重试；如持续出现，请更换网络，或参照设置面板中 Worker 地址下方的「直连教程」进行配置。\n到点的主动消息推送不经过此连接，不受影响。`,
     };
   }
 
   if (looksLikeOfflineError(raw, name)) {
     return {
       kind: '网络失败',
-      message: `连不上你的 Worker${where}，${phase}没能完成。\n这一步是这台设备直接去连 Cloudflare，常见原因有三个：\n· 当前网络到 Cloudflare 不通：换个网络，或者照设置面板里 Worker 地址下面的「直连教程」配一下\n· Worker 地址填错了\n· Worker 已经被删掉了\n到点的主动消息推送是 Cloudflare 直接发给设备的，不走这条路，所以照常收得到。`,
+      message: `无法连接你的 Worker${where}，${phase}未能完成。\n此步骤由此设备直接连接 Cloudflare，常见原因有三个：\n· 当前网络无法连接 Cloudflare：请更换网络，或参照设置面板中 Worker 地址下方的「直连教程」进行配置\n· Worker 地址有误\n· Worker 已被删除\n到点的主动消息推送由 Cloudflare 直接发送至设备，不经过此连接，仍可正常接收。`,
     };
   }
 
@@ -347,9 +347,9 @@ export interface AmsgDiagnosticsInput {
 const defaultFormatTime = (atMs: number): string => new Date(atMs).toLocaleString();
 
 /** 「重置订阅」在哪儿、点了会发生什么。几处文案共用一句，别各写各的。 */
-export const PUSH_RESET_HINT = '去设置页的「推送订阅状态」点「重置订阅」重建一条——它会退订、重订、再覆盖登记回 Worker，点一次就够。';
+export const PUSH_RESET_HINT = '请在「主动消息 2.0 → 通知与设备」点击「重置订阅」重新创建订阅。该操作会退订、重新订阅并覆盖 Worker 上的登记，点击一次即可。';
 
-const WORKER_TOO_OLD_HINT = '这台 Worker 上跑的后端还不查「推送有没有真的送出去」，所以「到点了但一条都不来」这种坏法它看不出来。点上面的「更新 Worker」换成新版就能查了。';
+const WORKER_TOO_OLD_HINT = '该 Worker 运行的后端版本尚不检查「推送是否实际送出」，因此无法发现「到点后收不到任何消息」这类故障。请点击上方的「更新 Worker」，更新到新版后即可检查。';
 
 export interface AmsgPushDeliveryVerdict {
   level: 'bad' | 'warn';
@@ -378,12 +378,12 @@ export const judgePushDeliveryFailure = (
   // 但也绝不能给绿灯——它恰恰是唯一能拆穿「全绿但一条不来」的那一项。
   if (!probe.probed) {
     const what = probe.reason === 'unsupported'
-      ? '这次没查「推送有没有真的送出去」'
-      : '「推送有没有真的送出去」这一项没查成（后端读不到任务的失败记录）';
+      ? '本次未检查「推送是否实际送出」'
+      : '「推送是否实际送出」检查失败（后端无法读取任务的失败记录）';
     return {
       level: 'warn',
       what,
-      detail: probe.reason === 'unsupported' ? WORKER_TOO_OLD_HINT : `${what}。到点却收不到消息的话，${PUSH_RESET_HINT}`,
+      detail: probe.reason === 'unsupported' ? WORKER_TOO_OLD_HINT : `${what}。如到点后未收到消息，${PUSH_RESET_HINT}`,
     };
   }
 
@@ -391,29 +391,29 @@ export const judgePushDeliveryFailure = (
   if (!gone) return null;
 
   const when = formatTime(gone.atMs);
-  const what = `${when} 那次推送被推送服务退回来了，理由是「这条订阅已经失效」（${gone.status}）`;
+  const what = `${when} 的推送被推送服务退回，原因是「该订阅已失效」（${gone.status}）`;
 
   // 登记时刻问不到就没法分辨新旧账。报 warn 不报红：重置过订阅的人不该被一条
   // 永远消不掉的红灯追着跑，但也不能给绿灯——那正是这条要拆穿的假象。
   if (registeredAtMs == null) {
-    const uncertain = '这次问不到 Worker 上那行订阅是什么时候登记的，没法确认它是不是重置之前的旧账';
+    const uncertain = '本次无法获取 Worker 上该订阅的登记时间，不能确认这是否为重置之前的记录';
     return {
       level: 'warn',
       what: `${what}。${uncertain}`,
-      detail: `${what}。${uncertain}；最近没重置过的话，${PUSH_RESET_HINT}`,
+      detail: `${what}。${uncertain}；如近期未重置过订阅，${PUSH_RESET_HINT}`,
     };
   }
 
   // 那之后订阅换过一条了：这笔是上一条订阅的旧账，服务端只在失败时写、成功不会清。
   if (gone.atMs <= registeredAtMs) return null;
 
-  const stillBroken = `${what}，而 Worker 上登记的还是它——到点的消息全都推不出去`;
+  const stillBroken = `${what}，而 Worker 上登记的仍是该订阅，到点的消息均无法推送`;
   return { level: 'bad', what: stillBroken, detail: `${stillBroken}。${PUSH_RESET_HINT}` };
 };
 
-const DB_MISSING_HINT = 'Worker 没有绑定 D1 数据库。多半是部署第一步填完 Database ID 之后没点那个「Add」就直接 Deploy 了。回 Cloudflare 的 Settings → Bindings 加一条 D1 database，变量名填大写的 DB。';
-const MASTER_KEY_MISSING_HINT = 'Worker 上没有 AMSG_MASTER_KEY。去 Settings → Variables and secrets 添加，类型一定要选 Secret——选成 Text 的话下次部署就会消失。';
-const SCHEMA_STALE_HINT = '换过 Worker 版本后，已经存在的表不会自己长出新列，定时任务每分钟都会因为读不到它们而挂掉（界面上一切正常，就是一条都不发）。点上面的「重新连接并验证」补一次。';
+const DB_MISSING_HINT = 'Worker 未绑定 D1 数据库。通常是部署第一步填写 Database ID 后，未点击「Add」就直接 Deploy 所致。请在 Cloudflare 的 Settings → Bindings 中添加一条 D1 database，变量名填写大写的 DB。';
+const MASTER_KEY_MISSING_HINT = 'Worker 上未配置 AMSG_MASTER_KEY。请前往 Settings → Variables and secrets 添加，类型必须选择 Secret；如选择 Text，下次部署时会丢失。';
+const SCHEMA_STALE_HINT = '更换 Worker 版本后，已有的表不会自动增加新列，定时任务每分钟都会因无法读取这些列而失败（界面显示正常，但不会发送任何消息）。请点击上方的「重新连接并验证」补全。';
 
 /**
  * 表结构没查成时，各档分别该跟用户说什么。
@@ -422,10 +422,10 @@ const SCHEMA_STALE_HINT = '换过 Worker 版本后，已经存在的表不会自
  * 原因躺在 Cloudflare 日志里，用户看不到，隔着屏幕也问不出来，只能一路猜。
  */
 const SCHEMA_PROBE_HINTS: Record<AmsgSchemaProbeError, string> = {
-  denied: '查表结构时被数据库挡了一道：Cloudflare 在库里放了一张自己的内部表，不让 Worker 读，自查就断在那儿了。表齐没齐这次没查出来，但主动消息的收发不受影响。等后端更新到修好这处的版本就会自己恢复。',
-  unsupported: '这台 Worker 上跑的后端代码还没有「查自己表结构」这个本事，齐没齐问不出来。点上面的「更新 Worker」换成新版就能查了。',
-  timeout: '查表结构时数据库没在时限内回话，这次没查出来。多半是 D1 刚被唤醒（隔几小时的头一次请求常这样），过一会儿再体检一次通常就好了。',
-  other: '这台 Worker 查不了自己的表结构，齐没齐不知道。要是主动消息到点不响，先点一次上面的「重新连接并验证」把表补齐。',
+  denied: '查询表结构时被数据库拒绝：数据库中有一张 Cloudflare 的内部表，不允许 Worker 读取，自查因此中断。本次无法确认数据表是否完整，但主动消息的收发不受影响。后端更新到已修复此问题的版本后会自动恢复。',
+  unsupported: '该 Worker 运行的后端代码尚不支持查询自身的表结构，无法确认数据表是否完整。请点击上方的「更新 Worker」，更新到新版后即可查询。',
+  timeout: '查询表结构时数据库未在时限内响应，本次未得出结果。通常是 D1 刚被唤醒所致（间隔数小时后的首次请求较常出现），稍后重新检查通常即可恢复。',
+  other: '该 Worker 无法查询自身的表结构，不能确认数据表是否完整。如主动消息到点未发送，请先点击上方的「重新连接并验证」补全数据表。',
 };
 
 // ─── 「定时任务」那一行：/debug 的两个数 + /tick-report 的逐条细账 ───
@@ -448,10 +448,10 @@ const RECENT_FAILURE_MS = 60 * MINUTE_MS;
 const FAILURE_LOOKBACK_MS = 24 * 60 * MINUTE_MS;
 
 /** 没有细账可看时的那句笼统说法。两种坏法都点到，让人至少知道去哪儿看日志。 */
-const TICK_STALLED_GENERIC_HINT = '定时触发器可能没在跑，或者每分钟那一跳在报错——去 Cloudflare 的 Workers → 你的 Worker → Observability 看日志。';
+const TICK_STALLED_GENERIC_HINT = '定时触发器可能未运行，或每分钟的定时处理正在报错。请前往 Cloudflare 的 Workers → 你的 Worker → Observability 查看日志。';
 
 /** 任务一直没人来领、Worker 又什么报错都没留下时，最可能的原因和该去哪儿看。 */
-const TICK_TRIGGER_MISSING_HINT = '多半是定时触发器没在跑：去 Cloudflare 的 Workers → 你的 Worker → Settings → Trigger events 看看有没有 * * * * *，再到 Observability 看日志。';
+const TICK_TRIGGER_MISSING_HINT = '很可能是定时触发器未运行：请前往 Cloudflare 的 Workers → 你的 Worker → Settings → Trigger events 查看是否存在 * * * * *，再到 Observability 查看日志。';
 
 const parseIsoMs = (iso: string | null | undefined): number | null => {
   if (!iso) return null;
@@ -499,46 +499,46 @@ const describeTickTask = (task: AmsgTickReportTask, ctx: TickTaskContext): AmsgD
   const lateMinutes = nextSendMs === null ? null : minutesBetween(nextSendMs, nowMs);
   const parts: string[] = [
     lateMinutes === null
-      ? `${owner}：${task.nextSendAt} 该发。`
-      : `${owner}：${formatIso(task.nextSendAt)} 该发，${lateMinutes < 1 ? '刚到点' : `已经晚了 ${lateMinutes} 分钟`}。`,
+      ? `${owner}：原定 ${task.nextSendAt} 发送。`
+      : `${owner}：原定 ${formatIso(task.nextSendAt)} 发送，${lateMinutes < 1 ? '刚到点' : `已延迟 ${lateMinutes} 分钟`}。`,
   ];
 
   const lastErrorLine = task.lastError
-    ? `上一次失败：${endSentence(describeTaskFailureCause(task.lastError))}`
+    ? `上次失败：${endSentence(describeTaskFailureCause(task.lastError))}`
     : '';
   const startedMs = parseIsoMs(task.lastStartedAt);
 
   if (task.state === 'retry-wait') {
-    const failed = task.retryCount > 0 ? `已经失败 ${task.retryCount} 次` : '失败过';
-    const retryAt = task.retryAfter ? `${formatIso(task.retryAfter)} 再试` : '等一会儿再试';
+    const failed = task.retryCount > 0 ? `已失败 ${task.retryCount} 次` : '曾经失败';
+    const retryAt = task.retryAfter ? `将于 ${formatIso(task.retryAfter)} 重试` : '稍后重试';
     parts.push(`${failed}，${retryAt}。`, lastErrorLine);
   } else if (task.state === 'sending') {
     if (task.lateStart && startedMs !== null) {
       // 「可以开跑」取到点时刻和重试时刻里更晚的那个：重试期间到点时刻是不往后推的。
       const readySinceMs = Math.max(nextSendMs ?? -Infinity, parseIsoMs(task.retryAfter) ?? -Infinity);
-      const gap = Number.isFinite(readySinceMs) ? `到点 ${minutesBetween(readySinceMs, startedMs)} 分钟后` : '到点好一阵之后';
-      parts.push(`正在发，但这次是${gap}才开始的，前面那段时间没留下任何记录：可能之前开跑过、半路被 Cloudflare 掐掉了，也可能那几分钟定时触发器没在跑。`);
+      const gap = Number.isFinite(readySinceMs) ? `到点 ${minutesBetween(readySinceMs, startedMs)} 分钟后` : '到点较长时间后';
+      parts.push(`正在发送，但本次在${gap}才开始，此前的时段没有留下任何记录：可能此前已开始执行、中途被 Cloudflare 终止，也可能该时段定时触发器未运行。`);
     } else {
       const agoMinutes = startedMs === null ? null : minutesBetween(startedMs, nowMs);
-      parts.push(agoMinutes === null ? '正在发。' : agoMinutes < 1 ? '正在发（刚开始）。' : `正在发（${agoMinutes} 分钟前开始的）。`);
+      parts.push(agoMinutes === null ? '正在发送。' : agoMinutes < 1 ? '正在发送（刚开始）。' : `正在发送（${agoMinutes} 分钟前开始）。`);
     }
     parts.push(lastErrorLine);
   } else if (task.unfinishedAttempt) {
     const when = task.lastStartedAt ? `${formatIso(task.lastStartedAt)} ` : '';
-    parts.push(`${when}开始发过，但没发完，也没留下失败原因。多半是跑到一半被 Cloudflare 掐掉了（比如 CPU 时间或运行时长超限），原话只在 Cloudflare 的 Workers → 你的 Worker → Observability 日志里。`);
+    parts.push(`${when}曾开始发送，但未发送完成，也未留下失败原因。通常是执行中途被 Cloudflare 终止（例如 CPU 时间或运行时长超限），原始报错仅可在 Cloudflare 的 Workers → 你的 Worker → Observability 日志中查看。`);
     // 行上的失败记录早于这次开跑，说的是再往前那一次。
-    if (task.lastError) parts.push(`再往前那次失败：${endSentence(describeTaskFailureCause(task.lastError))}`);
+    if (task.lastError) parts.push(`更早一次失败：${endSentence(describeTaskFailureCause(task.lastError))}`);
   } else if (task.queuedBehind) {
-    parts.push('同一个角色的另一条任务正在发，这条在排队。', lastErrorLine);
+    parts.push('同一角色的另一条任务正在发送，此任务在排队。', lastErrorLine);
   } else if (task.stuck) {
-    parts.push(lastErrorLine ? `${lastErrorLine}之后到了重试时间，也一直没开始发。` : '到点后一直没开始发。');
+    parts.push(lastErrorLine ? `${lastErrorLine}到达重试时间后仍未开始发送。` : '到点后始终未开始发送。');
     parts.push(ctx.cronPaused
-      ? '后台任务暂停着。恢复后晚到一小时以内的会补发，更早的作废。'
+      ? '后台任务已暂停。恢复后延迟一小时以内的会补发，更早的作废。'
       : ctx.tickFailureOngoing
-        ? '原因见下面那条整轮报错。'
-        : `Worker ${lastErrorLine ? '那之后' : ''}没留下任何报错，${TICK_TRIGGER_MISSING_HINT}`);
+        ? '原因见下方的整轮报错。'
+        : `Worker ${lastErrorLine ? '此后' : ''}未留下任何报错，${TICK_TRIGGER_MISSING_HINT}`);
   } else {
-    parts.push(lastErrorLine ? `${lastErrorLine}马上会再试一次。` : '马上就会发。');
+    parts.push(lastErrorLine ? `${lastErrorLine}即将重试。` : '即将发送。');
   }
 
   const raw = task.lastError && task.lastError.reason !== 'stale' ? task.lastError.reason : undefined;
@@ -547,18 +547,18 @@ const describeTickTask = (task: AmsgTickReportTask, ctx: TickTaskContext): AmsgD
 
 /** 整轮报错挂在哪一步。键是 Worker 记下的阶段代号（见 amsgTickReport 的 AmsgTickFailureRecord.stage）。 */
 const TICK_STAGE_TEXT: Record<string, string> = {
-  config: '读配置那一步',
-  tick: '整轮处理任务那一步',
-  [CLOUD_CLEANUP_STAGE]: '清理云端数据那一步',
-  claim_failed: '给任务占位写库那一步',
-  retry_update_failed: '记失败原因写库那一步',
-  stale_update_failed: '处理过期任务写库那一步',
+  config: '读取配置阶段',
+  tick: '整轮任务处理阶段',
+  [CLOUD_CLEANUP_STAGE]: '清理云端数据阶段',
+  claim_failed: '任务占位写库阶段',
+  retry_update_failed: '记录失败原因写库阶段',
+  stale_update_failed: '处理过期任务写库阶段',
 };
 
 const describeTickStage = (stage: string): string => {
   // 发完之后的收尾有好几种（删行、推进排期……），代号都是这个前缀加后缀。
-  if (stage.startsWith('post_send_cleanup_failed')) return '发完之后写库那一步';
-  return TICK_STAGE_TEXT[stage] || `「${stage}」那一步`;
+  if (stage.startsWith('post_send_cleanup_failed')) return '发送完成后写库阶段';
+  return TICK_STAGE_TEXT[stage] || `「${stage}」阶段`;
 };
 
 /** 认得出来的整轮报错，顺带说一句该怎么办。认不出来的只给原文，不瞎猜。 */
@@ -566,13 +566,13 @@ const describeTickFailureRemedy = (failure: AmsgTickFailureRecord): string => {
   const limitText = describeD1LimitCode(failure.code);
   if (limitText) return limitText;
   if (/no such (column|table)/i.test(failure.message)) {
-    return '表结构跟现在的代码对不上，点上面的「重新连接并验证」补一次。';
+    return '表结构与当前代码不一致，请点击上方的「重新连接并验证」补全。';
   }
   if (failure.name === 'VapidNotConfigured') {
-    return 'Worker 上没配推送凭据（VAPID），去 Settings → Variables and secrets 补上。';
+    return 'Worker 上未配置推送凭据（VAPID），请前往 Settings → Variables and secrets 补充。';
   }
   if (/timed? ?out/i.test(`${failure.name} ${failure.message}`)) {
-    return '数据库这一下没响应，偶尔一次没关系，一直这样再来看。';
+    return '数据库本次未响应，偶尔出现可忽略，如持续出现请进一步排查。';
   }
   return '';
 };
@@ -580,9 +580,9 @@ const describeTickFailureRemedy = (failure: AmsgTickFailureRecord): string => {
 const describeTickFailure = (failure: AmsgTickFailureRecord, formatIso: (iso: string) => string): AmsgDiagnosticItem => {
   const stage = describeTickStage(failure.stage);
   const head = failure.count > 1
-    ? `Worker 每分钟那一跳${failure.ongoing ? '一直在' : '之前'}报错：${formatIso(failure.firstAt)} 到 ${formatIso(failure.lastAt)} 连着 ${failure.count} 次，卡在${stage}。`
-    : `Worker 每分钟那一跳${failure.ongoing ? '刚刚' : '之前'}报了一次错（${formatIso(failure.lastAt)}），卡在${stage}。`;
-  const delivery = failure.stage === CLOUD_CLEANUP_STAGE ? '消息照常投递，不受它影响。' : '';
+    ? `Worker 每分钟的定时处理${failure.ongoing ? '持续' : '此前'}报错：${formatIso(failure.firstAt)} 到 ${formatIso(failure.lastAt)} 连续 ${failure.count} 次，出错位置为${stage}。`
+    : `Worker 每分钟的定时处理${failure.ongoing ? '刚刚' : '此前'}报错一次（${formatIso(failure.lastAt)}），出错位置为${stage}。`;
+  const delivery = failure.stage === CLOUD_CLEANUP_STAGE ? '消息正常投递，不受此影响。' : '';
   return {
     text: `${head}${delivery}${describeTickFailureRemedy(failure)}`,
     raw: `${failure.name}: ${failure.message}${failure.code ? ` (${failure.code})` : ''}`,
@@ -595,9 +595,9 @@ const describeRecentFailure = (failure: AmsgTickReportFailure, formatIso: (iso: 
   // 「哪一次」比「什么时候记的」更贴用户想知道的事，跟任务卡片那行同一个取法。
   const when = failure.error.occurrence || failure.error.at;
   const outcome = failure.outcome === 'skipped'
-    ? '没发出去，这次跳过了，下次到点照常'
-    : '没发出去，不会再补发了';
-  const head = when ? `${owner}：${formatIso(when)} 那次${outcome}。` : `${owner}：最近有一次${outcome}。`;
+    ? '发送失败，本次已跳过，下次到点正常发送'
+    : '发送失败，不再补发';
+  const head = when ? `${owner}：${formatIso(when)} 的消息${outcome}。` : `${owner}：最近有一次${outcome}。`;
   const raw = failure.error.reason !== 'stale' ? failure.error.reason : undefined;
   return {
     text: `${head}原因：${endSentence(describeTaskFailureCause(failure.error))}`,
@@ -610,13 +610,13 @@ const summarizeFailingTasks = (tasks: AmsgTickReportTask[], truncatedNote: strin
   const retrying = tasks.filter((task) => task.state === 'retry-wait' || task.lastError).length;
   const late = tasks.filter((task) => task.lateStart).length;
   const what = retrying && late
-    ? `有 ${retrying} 条任务在失败重试，${late} 条这次开始发得比平时晚`
+    ? `有 ${retrying} 条任务正在失败重试，${late} 条本次开始发送的时间晚于平时`
     : retrying
-      ? `有 ${retrying} 条任务在失败重试`
+      ? `有 ${retrying} 条任务正在失败重试`
       : late
-        ? `有 ${late} 条任务这次开始发得比平时晚`
-        : '有任务到点没按时发出去';
-  return `${what}，逐条情况在下面${truncatedNote}。`;
+        ? `有 ${late} 条任务本次开始发送的时间晚于平时`
+        : '有任务到点未按时发送';
+  return `${what}，各条情况见下方${truncatedNote}。`;
 };
 
 /**
@@ -645,7 +645,7 @@ const buildTickRow = (debugReport: AmsgDebugReport, input: AmsgDiagnosticsInput)
     ? (tickReport?.truncated ? Math.max(storageOverdue, listedTasks.length) : listedTasks.length)
     : storageOverdue;
   const truncatedNote = tickReport?.truncated && listedTasks.length
-    ? `（太多了，只列了前 ${listedTasks.length} 条）`
+    ? `（数量过多，仅列出前 ${listedTasks.length} 条）`
     : '';
   const cronPaused = Boolean(input.cronPaused);
   const pausedWithTasks = cronPaused && ((storage.pendingTasks ?? 0) > 0 || storageOverdue > 0 || listedTasks.length > 0);
@@ -683,31 +683,31 @@ const buildTickRow = (debugReport: AmsgDebugReport, input: AmsgDiagnosticsInput)
   const lateText = stalledMinutes === null ? '' : ` ${stalledMinutes} 分钟`;
   const detail = pausedWithTasks
     ? (storageOverdue || listedTasks.length
-      ? `后台任务暂停中，有 ${overdue} 条任务到点了没发。恢复后晚到一小时以内的会补发，更早的作废。`
-      : `后台任务暂停中，${storage.pendingTasks ?? 0} 条待发任务到点也不会发。恢复后晚到一小时以内的会补发，更早的作废。`)
+      ? `后台任务暂停中，有 ${overdue} 条任务到点未发送。恢复后延迟一小时以内的会补发，更早的作废。`
+      : `后台任务暂停中，${storage.pendingTasks ?? 0} 条待发任务到点不会发送。恢复后延迟一小时以内的会补发，更早的作废。`)
     : tickBlocked
       ? (overdue
-        ? `Worker 每分钟那一跳在报错，有 ${overdue} 条任务到点还没发出去。报错原话和逐条情况在下面。`
-        : 'Worker 每分钟那一跳在报错，原话在下面。')
+        ? `Worker 每分钟的定时处理正在报错，有 ${overdue} 条任务到点仍未发送。原始报错和各条情况见下方。`
+        : 'Worker 每分钟的定时处理正在报错，原始报错见下方。')
       : tick === 'stalled'
         ? (listedTasks.length
-          ? `有 ${overdue} 条任务到点还没发出去，逐条情况在下面${truncatedNote}。`
-          : `有 ${storageOverdue} 条任务到点${lateText}还没发出去。${TICK_STALLED_GENERIC_HINT}`)
+          ? `有 ${overdue} 条任务到点仍未发送，各条情况见下方${truncatedNote}。`
+          : `有 ${storageOverdue} 条任务到点${lateText}仍未发送。${TICK_STALLED_GENERIC_HINT}`)
         : tick === 'failing'
           ? (listedTasks.length
             ? summarizeFailingTasks(listedTasks, truncatedNote)
-            : `有 ${storageOverdue} 条任务到点${lateText}还没发出去。Worker 在处理，但中间失败过，或者开始得比平时晚。`)
+            : `有 ${storageOverdue} 条任务到点${lateText}仍未发送。Worker 正在处理，但中途失败过，或开始时间晚于平时。`)
           : cleanupFailing
-            ? 'Worker 清理云端数据那一步在报错，消息照常投递。原话在下面。'
+            ? 'Worker 清理云端数据时报错，消息正常投递。原始报错见下方。'
             : tickFailureRecent
-              ? 'Worker 每分钟那一跳前一阵报过错，现在没再报。'
+              ? 'Worker 每分钟的定时处理此前曾报错，目前未再报错。'
               : hourFailures.size > 0
-                ? `最近一小时有 ${hourFailures.size} 次到点没发出去，原因在下面。`
+                ? `最近一小时有 ${hourFailures.size} 次到点发送失败，原因见下方。`
                 : tick === 'healthy'
-                  ? `${storage.pendingTasks ?? 0} 条待发任务，都在按时处理。`
+                  ? `${storage.pendingTasks ?? 0} 条待发任务，均在按时处理。`
                   : tick === 'idle'
-                    ? '现在没有待发任务。'
-                    : '手上没有待发任务，暂时看不出定时器在不在跑。';
+                    ? '暂无待发任务。'
+                    : '暂无待发任务，暂时无法判断定时触发器是否在运行。';
 
   const items: AmsgDiagnosticItem[] = [];
   if (reportFailedReason && (level === 'bad' || level === 'warn')) {
@@ -746,7 +746,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
 
   if (!probe.reachable) {
     const unknownRest = (key: string, label: string): AmsgDiagnosticRow => ({
-      key, label, level: 'unknown', detail: '连上 Worker 之后才能查。',
+      key, label, level: 'unknown', detail: '连接 Worker 后方可检查。',
     });
     return [
       {
@@ -759,7 +759,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
       unknownRest('masterKey', '主密钥'),
       unknownRest('schema', '数据表'),
       unknownRest('pushCredential', '推送凭据'),
-      unknownRest('pushDevice', '这台设备'),
+      unknownRest('pushDevice', '此设备'),
       unknownRest('tick', '定时任务'),
     ];
   }
@@ -771,7 +771,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
     key: 'reachable',
     label: 'Worker 可达',
     level: 'ok',
-    detail: probe.report.server?.version ? `后端版本 ${probe.report.server.version}` : '连得上。',
+    detail: probe.report.server?.version ? `后端版本 ${probe.report.server.version}` : '连接正常。',
   });
 
   const dbMissing = config.missing.includes('DB');
@@ -798,8 +798,8 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
       label: '数据表',
       level: dbMissing ? 'unknown' : 'bad',
       detail: dbMissing
-        ? '先把 D1 绑上再看这一项。'
-        : `连得上 Worker，但读不了它的数据库${storage.error ? `（${storage.error}）` : ''}。`,
+        ? '请先绑定 D1，再检查此项。'
+        : `可连接 Worker，但无法读取其数据库${storage.error ? `（${storage.error}）` : ''}。`,
     });
   } else if (storage.schemaReady === null) {
     // Worker 连得上、库也读得到，但它比对不出表结构（比如那句查询本身被拒了）。
@@ -824,12 +824,12 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
       label: '数据表',
       level: schemaBad || emptyDatabase ? 'bad' : 'ok',
       detail: emptyDatabase
-        ? '库里还一张表都没有。点上面的「重新连接并验证」建一次。'
+        ? '数据库中尚无任何表。请点击上方的「重新连接并验证」创建。'
         : missingTables.length
-          ? `缺表：${missingTables.join('、')}。点上面的「重新连接并验证」会自动建好（可能要点两次）。`
+          ? `缺少数据表：${missingTables.join('、')}。请点击上方的「重新连接并验证」自动创建（可能需要点击两次）。`
           : missingColumns.length
-            ? `表结构是旧的，缺列：${missingColumns.join('、')}。${SCHEMA_STALE_HINT}`
-            : '表和列都齐了。',
+            ? `表结构版本过旧，缺少列：${missingColumns.join('、')}。${SCHEMA_STALE_HINT}`
+            : '数据表和列均完整。',
     });
   }
 
@@ -842,7 +842,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
     // 这是最难自己查出来的一种坏法：任务建得成、界面全绿，到点一条都推不出去。
     detail: isThirdPartyPush
       ? (vapidWarning ? '当前使用第三方推送 App，无需配置 VAPID 密钥。' : '使用第三方推送 App（VAPID 也已配置）。')
-      : (vapidWarning ? vapidWarning.message : 'VAPID 已配齐。'),
+      : (vapidWarning ? vapidWarning.message : 'VAPID 配置完整。'),
   });
 
   const remoteRegistered = storage.pushSubscriptionRegistered === true;
@@ -854,21 +854,21 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
     : null;
   rows.push({
     key: 'pushDevice',
-    label: '这台设备',
+    label: '此设备',
     level: !localPushSubscribed ? 'bad' : !remoteRegistered ? 'bad' : deliveryVerdict?.level || 'ok',
     detail: isThirdPartyPush
       ? !localPushSubscribed
-        ? '还没填写有效的第三方推送 Token，请在上方填写并点击「保存并登记推送」。'
+        ? '尚未填写有效的第三方推送 Token，请在上方填写并点击「保存并登记推送」。'
         : !remoteRegistered
-          ? '第三方推送 Token 已填写，但还没登记到 Worker——请点击「保存并登记推送」。'
+          ? '第三方推送 Token 已填写，但尚未登记到 Worker，请点击「保存并登记推送」。'
           : deliveryVerdict?.detail
             || '第三方推送通道已登记到 Worker。可点击「发送测试通知」确认手机能否收到横幅。'
       : !localPushSubscribed
-        ? '这台设备还没订阅推送，点下面的「开启通知与推送」。'
+        ? '此设备尚未订阅推送，请点击下方的「开启通知与推送」。'
         : !remoteRegistered
-          ? '浏览器订阅好了，但 Worker 上没有登记收件设备——到点的消息发不出去。点下面的「开启通知与推送」补登记一次。'
+          ? '浏览器已订阅，但 Worker 上未登记收件设备，到点的消息无法发送。请点击下方的「开启通知与推送」补充登记。'
           : deliveryVerdict?.detail
-            || '浏览器已订阅，Worker 上也登记了收件设备，最近一次推送也没被退回来。换设备或换浏览器之后要在新的那台上再点一次「开启通知与推送」。',
+            || '浏览器已订阅，Worker 上已登记收件设备，最近一次推送未被退回。更换设备或浏览器后，需在新设备上再次点击「开启通知与推送」。',
   });
 
   rows.push(buildTickRow(probe.report, input));
@@ -928,7 +928,7 @@ export const resolveInstantChatBlocker = (input: InstantChatGateInput): InstantC
 
 /** 每道门对应的那句话（设置页开关下面的黄字）。 */
 export const INSTANT_CHAT_BLOCKER_HINTS: Record<InstantChatBlocker, string> = {
-  '没连上Worker': '先在上面把 Worker 连上。',
-  '没开推送': '先开启通知与推送：回复是靠推送送回来的，没有权限就变成发得出、收不到。',
-  'Worker太旧': 'Worker 上跑的代码还起不了这条路（缺起跳器，或者还是旧版）。点上面的「更新 Worker」，更新完这里会自己恢复。开着也不会走云端——那台 Worker 上是发一条挂一条，这段时间聊天先在本地生成。',
+  '没连上Worker': '请先在上方连接 Worker。',
+  '没开推送': '请先开启通知与推送：回复通过推送送回，没有权限时消息可以发出，但无法收到回复。',
+  'Worker太旧': 'Worker 运行的代码尚不支持云端生成（缺少启动组件，或仍为旧版）。请点击上方的「更新 Worker」，更新完成后此处会自动恢复。在此之前即使开启也不会使用云端，聊天将在本机生成。',
 };

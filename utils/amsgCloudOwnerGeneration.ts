@@ -64,7 +64,7 @@ export function captureCloudWriteCheck(characterIds: string[]): () => void {
   const captured = characterIds.map(id => [id, writeEpochs.get(id) ?? 0] as const);
   return () => {
     if (captured.some(([id, epoch]) => (writeEpochs.get(id) ?? 0) !== epoch)) {
-      throw new Error('角色的云端使用状态已发生变化，请重新发起这次操作。');
+      throw new Error('角色的云端使用状态已发生变化，请重新发起本次操作。');
     }
   };
 }

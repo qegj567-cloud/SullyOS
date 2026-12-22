@@ -114,7 +114,7 @@ export function setupArtworkImport({onApply,template,onResult}){
     for(const button of modes)button.setAttribute('aria-pressed',String(button.dataset.artworkKind===kind));
     single.hidden=kind!=='single';
     set.hidden=preview.hidden=base.hidden=!single.hidden;
-    $('artworkHint').textContent=single.hidden?'隐藏底稿，按原画布逐层导出。整套和单件都能用。':singleHint;
+    $('artworkHint').textContent=single.hidden?'隐藏底稿，按原画布逐层导出。整套和单件均适用。':singleHint;
     if(single.hidden){
       $('artworkSetTitle').textContent=kind==='hair'?'发型名称':'套装名称';
       title.value=draft().name;

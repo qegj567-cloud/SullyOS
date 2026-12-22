@@ -1191,7 +1191,7 @@ $('toggleTransform').onclick=()=>{if(contourMode)$('toggleContour').click();};
 $('toggleContour').onclick=()=>{contourMode=!contourMode;handlesVisible=true;contourInspector();renderStage();};
 $('addContourPoint').onclick=()=>{
   addingPointTo=addingPointTo?'':contourContext();
-  if(addingPointTo)message('点轮廓边缘加点，按住可直接拖动');
+  if(addingPointTo)message('点击轮廓边缘可添加控制点，按住可直接拖动');
   handlesVisible=true;contourInspector();renderStage();
 };
 $('deleteContourPoint').onclick=()=>{
@@ -1212,7 +1212,7 @@ $('deleteContourPoint').onclick=()=>{
 function insertContourAt(key,point){
   if(isHair(category)){
     const {parts,reflected}=hairSymmetry(),changes=addPins(parts,point,reflected);
-    if(!changes){message('这里已有控制点，或没有足够的空位');return -1;}
+    if(!changes){message('此处已有控制点，或空位不足');return -1;}
     const index=pointsFor(key).length;
     writePins(changes);
     addingPointTo='';
@@ -1231,7 +1231,7 @@ function insertContourAt(key,point){
     const nodes=editableNodes(target,editsFor(selection(),k),k);
     const node=nearestContour(target,nodes,coords);
     if(nodes.length>=maxContourNodes || nodes.some(p=>p.ring===node.ring && Math.min(Math.abs(p.at-node.at),1-Math.abs(p.at-node.at))<.0001)){
-      message('这里已有控制点，请稍微移开一点');return -1;
+      message('此处已有控制点，请稍微移开');return -1;
     }
     changes.push([k,[...nodes,{...node,id:'n'+serial}]]);
   }
@@ -1349,10 +1349,10 @@ function inspector() {
       if(visible.indeterminate)visible.checked=false;
     }
     visible.onchange=()=>{setEdit('visible',visible.checked);if(isHair(category))updateHairControls();renderStage();};
-    label.append(visible,white?' 显示眼白（跟随眼珠）':' 显示这片');$('pieceOptions').append(label);
+    label.append(visible,white?' 显示眼白（跟随眼珠）':' 显示此片');$('pieceOptions').append(label);
   }
   if(isHair(category) && isExtra(piece)){
-    const remove=document.createElement('button');remove.textContent='移除这片';
+    const remove=document.createElement('button');remove.textContent='移除此片';
     remove.onclick=()=>{remember();detach(project.edits[selection()],piece);delete project.edits[selection()][piece];piece=hairGroup;renderPanel();renderStage();};
     $('pieceOptions').append(remove);
   }
@@ -1465,7 +1465,7 @@ function bodyOptions() {
   });
   label.append(input);row.append(label);
   if(currentEdit().bodyPng){
-    const back=document.createElement('button');back.textContent='用内置身体';
+    const back=document.createElement('button');back.textContent='使用内置身体';
     back.onclick=()=>{remember();delete currentEdit().bodyPng;delete currentEdit().outfit;inspector();renderStage();};row.append(back);
   }
   $('bodyOptions').append(row);
@@ -2994,7 +2994,7 @@ function requestArtworkDeletion(key,index,onDeleted){
   const art=clothing?uploadedGarments(project.figure).find(g=>g.id===index):shelf?.items[index];
   if(!art)return;
   const message='从当前作品删除「'+art.name+'」？'+
-    (clothing?'在穿的同款和副本也会取下，衣柜收藏不受影响。':'')+'可以撤销。';
+    (clothing?'穿着中的同款和副本也会取下，衣柜收藏不受影响。':'')+'可以撤销。';
   confirmArtworkDeletion('删除自制素材？',message,()=>{
     remember();
     if(clothing)project.figure=deleteUploadedGarment(project.figure,index);
@@ -3079,7 +3079,7 @@ function installArtworkBatch({kind,name,entries}){
   const first=layers[0].key;
   if(first.startsWith('cloth:')){
     const garments=layers.map(({key,art})=>mountedGarment(key,art,toWorld));
-    if(garments.some(({meta})=>!Array.from($('artworkType').options).some(opt=>opt.value==='cloth:'+meta.group)))throw Error('当前素体不支持这件衣物，请先换回普通素体');
+    if(garments.some(({meta})=>!Array.from($('artworkType').options).some(opt=>opt.value==='cloth:'+meta.group)))throw Error('当前素体不支持该衣物，请先换回普通素体');
     focusArtwork('clothes');
     if(single){
       const {meta,texture,id}=garments[0];
@@ -3371,13 +3371,13 @@ $('deleteFigureLayer').onclick=()=>{
 $('hairShine').onchange=()=>setHairLight($('hairShine').checked);
 function updateScope(){
   const shape=selection() && shapeFor(selection(),piece);
-  const part=figureMode() && (customBody() || category==='clothes')?'单件':multiMode?'所选发片':placementPeer(selection(),piece)?'这对':category==='eyes'?(eyeStep==='place'?'整眼':steps[eyeStep]):piece===hairGroup?'整组':isHair(category) && selection() && mirroredHair(selection(),piece)?'镜像片':labels[shape?.kind || piece] || '选中片';
+  const part=figureMode() && (customBody() || category==='clothes')?'单件':multiMode?'所选发片':placementPeer(selection(),piece)?'当前一对':category==='eyes'?(eyeStep==='place'?'整眼':steps[eyeStep]):piece===hairGroup?'整组':isHair(category) && selection() && mirroredHair(selection(),piece)?'镜像片':labels[shape?.kind || piece] || '选中片';
   for(const btn of $('scope').children){
     btn.hidden=unavailableClothingView(btn.dataset.scope) || ((category==='hairshine' || category==='eyes' && stepHidden(eyeStep)) && ['part','piece'].includes(btn.dataset.scope))
       || (editingLegs() && (btn.dataset.scope==='part' || (btn.dataset.scope==='piece' && !project.figure?.clothes?.legwear))) || ((bodyOverview() || category==='eyes' && overview()) && btn.dataset.scope==='piece');
     btn.setAttribute('aria-pressed',String(btn.dataset.scope===(interactive?'play':scope)));
     if(btn.dataset.scope==='play')continue;
-    if(btn.dataset.scope!=='all')btn.querySelector('span').textContent='只看'+(btn.dataset.scope==='part'?categories[category]:part);
+    if(btn.dataset.scope!=='all')btn.querySelector('span').textContent='仅看'+(btn.dataset.scope==='part'?categories[category]:part);
   }
   $('petJump').hidden=!interactive;
   const outline=$('hairOutline'),group=outlineGroup();
@@ -3555,7 +3555,7 @@ try {
       }
       try{load(raw);}catch(error){
         draftKey='';
-        studioLoadError(error?.code==='missing-artwork'?'缺少自制贴图，请先恢复对应的媒体备份。':'无法读取这份造型。');
+        studioLoadError(error?.code==='missing-artwork'?'缺少自制贴图，请先恢复对应的媒体备份。':'无法读取该造型。');
         return;
       }
       $('status').style.removeProperty('pointer-events');

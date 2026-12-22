@@ -37,7 +37,7 @@ export default function FriendFeedWeiboHome({circleId,mode,theme,user,cache,scro
             cache.current=next;setBatch(next);
             setStatus(!result.posts.length?'微博本次返回 0 条动态':!more&&old&&!fresh?'已刷新，微博本次未返回新的内容':`已读取 ${result.posts.length} 条微博`);
             if(!more&&scroller.current)scroller.current.scrollTop=0;
-        }catch(e){if(!abort.signal.aborted){setError((e instanceof Error?e.message:'微博首页读取失败')+'；可以重试，已读取内容保留');setStatus('');}}
+        }catch(e){if(!abort.signal.aborted){setError((e instanceof Error?e.message:'微博首页读取失败')+'；请重试，已读取的内容已保留');setStatus('');}}
         finally{if(controller.current===abort){running.current=false;setBusy(false);}}
     };
     useEffect(()=>{

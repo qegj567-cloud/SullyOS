@@ -128,7 +128,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
         zoomQueue.current = zoomQueue.current.catch(() => {}).then(async () => {
             if (cameraTrack.readyState !== 'live' || currentCameraTrack.current !== cameraTrack) return;
             try { await applyCameraZoom(cameraTrack, value); if(currentCameraTrack.current === cameraTrack) setZoom(current => ({ ...current, value })); }
-            catch { if(currentCameraTrack.current === cameraTrack) setError('这个镜头无法调整变焦，请切换镜头或重试。'); }
+            catch { if(currentCameraTrack.current === cameraTrack) setError('当前镜头无法调整变焦，请切换镜头或重试。'); }
         });
     };
 
@@ -317,7 +317,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
             ctx.drawImage(image, 0, 0, source.width, source.height);
             addImage(source, item.name, decoration); setSourcePicker(false);
             trackCamera(uploaded ? 'upload' : decoration ? 'decoration' : 'stickers');
-        } catch { if (alive.current) setError('无法读取图片，请换一张浏览器支持的图片重试；远程图片需要允许跨域读取。'); }
+        } catch { if (alive.current) setError('无法读取图片，请更换为浏览器支持的图片后重试；远程图片需要允许跨域读取。'); }
         finally { if (localUrl) URL.revokeObjectURL(localUrl); if (alive.current) setLoadingSticker(false); }
     };
     const uploadSticker = async (file?: File) => {

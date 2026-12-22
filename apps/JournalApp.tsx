@@ -261,7 +261,7 @@ const JournalApp: React.FC = () => {
             message: (
                 <>
                     <img src={sticker.url} alt="" className="block w-16 h-16 object-contain rounded-lg bg-slate-100 border mb-2" />
-                    确定要删除这个贴纸素材吗？已经贴进日记的不受影响。
+                    确定要删除此贴纸素材吗？已用于日记的贴纸不受影响。
                 </>
             ),
             confirmText: '删除',
@@ -482,7 +482,7 @@ const JournalApp: React.FC = () => {
             if (!confirmed) return;
         }
         setIsThinking(true);
-        addToast(isRewrite ? `正在请 ${selectedChar.name} 重新写这篇日记…` : `正在请 ${selectedChar.name} 写交换日记…`, 'info');
+        addToast(isRewrite ? `正在请 ${selectedChar.name} 重新撰写日记…` : `正在请 ${selectedChar.name} 写交换日记…`, 'info');
         trackEvent(isRewrite ? '重新生成角色日记' : '邀请角色交换日记');
 
         try {
@@ -606,7 +606,7 @@ Structure:
                 setActiveTab('char');
             }
             if (stillOnSameChar) await loadDiaries(selectedChar.id);
-            addToast(isRewrite ? '角色日记已重新写好 · 已同步到聊天' : '对方已回复 · 已同步到聊天', 'success');
+            addToast(isRewrite ? '角色日记已重新生成 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
 
         } catch (e: any) {
             addToast(`${isRewrite ? '重新写日记' : '交换日记'}失败: ${e.message}`, 'error');
@@ -887,22 +887,22 @@ ${charPart}
         // 宫殿状态文案
         let palaceStatus: { tone: 'on' | 'off' | 'warn' | 'fail'; title: string; detail: string } = { tone: 'off', title: '', detail: '' };
         if (!p) {
-            palaceStatus = { tone: 'fail', title: '记忆宫殿 · 写入失败', detail: '记忆宫殿这次没能写入，但日记已经成功存进神经链接。' };
+            palaceStatus = { tone: 'fail', title: '记忆宫殿 · 写入失败', detail: '本次未能写入记忆宫殿，日记已存入神经链接。' };
         } else if (p.status === 'palace_disabled') {
-            palaceStatus = { tone: 'off', title: '记忆宫殿 · 未开启', detail: `${archiveResult.charName} 没开启记忆宫殿，这次按基础方式存进了神经链接。想让日记记得更细，去角色设置打开"记忆宫殿"开关再归档。` };
+            palaceStatus = { tone: 'off', title: '记忆宫殿 · 未开启', detail: `${archiveResult.charName} 未开启记忆宫殿，本次已按基础方式存入神经链接。如需更详细的记忆，请在角色设置中开启"记忆宫殿"后再归档。` };
         } else if (p.status === 'lightllm_missing') {
-            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 未配置', detail: '记忆宫殿的后台模型还没配置，去设置里填一下就能用完整功能；这次先按基础方式存进了神经链接。' };
+            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 未配置', detail: '记忆宫殿的后台模型尚未配置，本次已按基础方式存入神经链接。如需完整功能，请前往「设置」配置。' };
         } else if (p.status === 'embedding_missing') {
-            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 嵌入模型未配置', detail: '嵌入模型还没配置；这次先按基础方式存进了神经链接，去设置补上就能用完整功能。' };
+            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 嵌入模型未配置', detail: '嵌入模型尚未配置，本次已按基础方式存入神经链接。如需完整功能，请前往「设置」配置。' };
         } else if (p.status === 'empty_input') {
-            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 内容为空', detail: '日记两页都没有正文, 没东西可入宫。' };
+            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 内容为空', detail: '日记两页均无正文，没有可写入的内容。' };
         } else if (p.status === 'extracted_none') {
-            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 没提取出内容', detail: '读完这篇日记后没找到值得单独记的内容；日记本身已经存进神经链接了。' };
+            palaceStatus = { tone: 'warn', title: '记忆宫殿 · 副 API 未提取到内容', detail: '此日记中未找到需要单独记录的内容，日记本身已存入神经链接。' };
         } else {
             palaceStatus = {
                 tone: 'on',
-                title: `记忆宫殿 · 入了 ${p.stored} 条${p.skipped > 0 ? ` (另有 ${p.skipped} 条命中已有记忆去重)` : ''}`,
-                detail: '这篇日记被整理成下面这几条记忆，之后聊到相关内容时角色会想起来；日期按日记当天记。',
+                title: `记忆宫殿 · 已写入 ${p.stored} 条${p.skipped > 0 ? ` (另有 ${p.skipped} 条与已有记忆重复)` : ''}`,
+                detail: '此日记已整理为以下记忆，之后聊到相关内容时角色会回想起来；日期按日记当天记录。',
             };
         }
 
@@ -918,12 +918,12 @@ ${charPart}
                     {/* 顶部一行: 数据流向示意 */}
                     {archiveResult.summaryOrigin === 'palace_bullets' ? (
                         <div className="rounded-xl bg-gradient-to-r from-emerald-50 to-purple-50 border border-emerald-200/60 px-3 py-2 text-[11px] text-slate-600">
-                            ✓ 这次归档同时进了 <b className="text-emerald-700">神经链接</b> 和 <b className="text-purple-700">记忆宫殿</b>,
-                            两边拿的是 <b>同一组提取出来的内容</b> —— 这次提取出的几条记忆会一并存进神经链接。
+                            ✓ 本次归档已同时写入 <b className="text-emerald-700">神经链接</b> 和 <b className="text-purple-700">记忆宫殿</b>,
+                            两处使用 <b>同一组提取内容</b> —— 本次提取的记忆会一并存入神经链接。
                         </div>
                     ) : (
                         <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 text-[11px] text-slate-600">
-                            这次归档只进了 <b className="text-emerald-700">神经链接</b>, 用主 API 生成的散文式总结。原因看下面"记忆宫殿"那块。
+                            本次归档仅写入 <b className="text-emerald-700">神经链接</b>, 内容为主 API 生成的散文式总结。原因见下方"记忆宫殿"部分。
                         </div>
                     )}
 
@@ -932,15 +932,14 @@ ${charPart}
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10px] font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
                             <span className="text-[10px] text-emerald-600/70">写入 1 条 · 日期 {archiveResult.date}</span>
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">mood={archiveResult.summaryOrigin === 'palace_bullets' ? 'diary_palace' : 'diary'}</span>
                         </div>
                         <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: archiveResult.summaryOrigin === 'palace_bullets' ? 'inherit' : 'ui-serif, Georgia, serif' }}>
                             {archiveResult.summary}
                         </p>
                         <p className="text-[10px] text-emerald-700/70">
-                            ↑ 这条会出现在「{archiveResult.charName}」的本月详细记录里, 自动跟聊天上下文一起送进 LLM。
+                            ↑ 此条会显示在「{archiveResult.charName}」的本月详细记录中, 并随聊天上下文自动发送给模型。
                             {archiveResult.summaryOrigin === 'palace_bullets'
-                                ? ' 每个 bullet 都对应下面记忆宫殿里的一个节点。'
+                                ? ' 每个要点对应下方记忆宫殿中的一个节点。'
                                 : ''}
                         </p>
                     </div>
@@ -1122,7 +1121,7 @@ ${charPart}
                             </div>
                         )}
                         {currentEntry?.isArchived && (
-                            <div className="px-3 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 flex items-center gap-1.5" title="该日记已归档进神经链接">
+                            <div className="px-3 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 flex items-center gap-1.5" title="该日记已归档至神经链接">
                                 <Archive size={11} weight="fill" />
                                 已归档
                             </div>
@@ -1134,7 +1133,7 @@ ${charPart}
                                 onClick={() => handleArchiveDiary(currentEntry)}
                                 disabled={archivingId === currentEntry.id}
                                 className={`px-3 py-1.5 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 ${archivingId === currentEntry.id ? 'bg-amber-700/60 text-amber-200 cursor-wait' : 'bg-amber-500 text-white hover:bg-amber-400 active:scale-95'}`}
-                                title={'把这篇老日记归档进神经链接' + (selectedChar?.memoryPalaceEnabled ? ' / 记忆宫殿' : '')}
+                                title={'将此旧日记归档至神经链接' + (selectedChar?.memoryPalaceEnabled ? ' / 记忆宫殿' : '')}
                             >
                                 {archivingId === currentEntry.id ? (
                                     <>

@@ -68,7 +68,7 @@ import {
 const DateApp: React.FC = () => {
     const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    // 联系人被锁、设置里勾了「同时拦见面」时只拦新开的见面：挂起恢复的那一场直接进 session，不经过 entry。
+    // 联系人被锁、设置里勾了「同时锁定见面」时只拦新开的见面：挂起恢复的那一场直接进 session，不经过 entry。
     const appLocks = useAppLocks();
     const dateLockFor = (charId: string) => readAppLockSettings().chatAlsoDate ? findAppLock(appLocks, 'chat', charId, Date.now()) : null;
     // 遮罩页盖在选人页上，不切角色、不进 entry：到期或返回后回到选人页，要重新点一次，走完整的开场初始化。
@@ -809,8 +809,8 @@ const DateApp: React.FC = () => {
     const handleHistoryDelete = async (msg: Message) => {
         setHistoryMenuMsg(null);
         const ok = await requestConfirm({
-            title: '删除这条见面记录？',
-            message: '删除后无法恢复，对应对话片段也会从见面记录里移除。',
+            title: '删除此见面记录？',
+            message: '删除后无法恢复，对应对话片段也会从见面记录中移除。',
             confirmText: '确认删除',
             variant: 'danger',
         });
@@ -1017,7 +1017,7 @@ const DateApp: React.FC = () => {
                 {selectChars.length === 0 ? (
                     <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-3" style={{ color: 'rgba(150,120,190,0.7)' }}>
                         <Sparkle size={40} weight="light" />
-                        <span className="text-xs tracking-wider">{characters.length ? '该分组下没有角色' : '还没有可见面的角色'}</span>
+                        <span className="text-xs tracking-wider">{characters.length ? '该分组下暂无角色' : '暂无可见面的角色'}</span>
                     </div>
                 ) : (
                     <div ref={pagerRef} onScroll={onPagerScroll}
@@ -1143,7 +1143,7 @@ const DateApp: React.FC = () => {
                     <span className="text-xs text-slate-400">{historyBusy ? '正在读取记录…' : `${visibleGroups.length} 组 · 点击日期展开正文`}</span>
                 </div>
                 <div className="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
-                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : '这个范围暂无见面记录'}</span></div> : visibleGroups.map((group) => (
+                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : '此范围暂无见面记录'}</span></div> : visibleGroups.map((group) => (
                         <div key={group.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
                             <div className="bg-slate-50 px-4 py-3 border-b border-slate-100 flex gap-3 justify-between items-center">
                                 <button className="min-w-0 flex-1 text-left" aria-expanded={expandedHistory.has(group.id)} onClick={() => setExpandedHistory(old => { const next = new Set(old); next.has(group.id) ? next.delete(group.id) : next.add(group.id); return next; })}>
@@ -1244,12 +1244,12 @@ const DateApp: React.FC = () => {
                         if (choice !== 'direct') return startPeek(char, choice);
                         setPeekStatus(''); setMode('session'); trackEvent('走过去开始见面会话', { 开场: '直接见面' });
                     }} />
-                <Modal isOpen={showEntryNotice} title="选择这次见面的开场方式" onClose={dismissEntryNotice}>
+                <Modal isOpen={showEntryNotice} title="选择本次见面的开场方式" onClose={dismissEntryNotice}>
                     <div className="space-y-4 text-sm leading-6 text-slate-600">
                         <p><strong className="block text-slate-800">靠近 TA · 你主动走过去</strong>先生成一段开场，看看 TA 此刻在做什么，再由你走过去与 TA 互动。</p>
                         <p><strong className="block text-slate-800">让 TA 靠近 · TA 主动来见你</strong>由角色结合上下文，以合理的方式来到你面前并开场，接下来由你回应。</p>
-                        <p><strong className="block text-slate-800">直接见面 · 不生成开场白</strong>直接进入对话，你可以输入内容，也可以点“继续”让 TA 先回应。</p>
-                        <p className="text-xs text-slate-400">先点选票券，再点“确认进入”。三种方式都会参考已有上下文，只是开场方式不同，不会清空之前的互动。</p>
+                        <p><strong className="block text-slate-800">直接见面 · 不生成开场白</strong>直接进入对话，你可以输入内容，也可以点击“继续”让 TA 先回应。</p>
+                        <p className="text-xs text-slate-400">请先选择票券，再点击“确认进入”。三种方式都会参考已有上下文，只是开场方式不同，不会清空之前的互动。</p>
                     </div>
                 </Modal>
             </div>

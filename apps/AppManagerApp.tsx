@@ -132,10 +132,10 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
           </p>
         )}
         <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed && flags.length === 0} flags={flags} />
-        {!reviewed && <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>}
+        {!reviewed && <p className="px-1 text-xs text-slate-500">此 App 未经审核。</p>}
         <Description text={manifest.description} />
         <section className={card}>
-          <h2 className={sectionTitle}>它会用到</h2>
+          <h2 className={sectionTitle}>所需权限</h2>
           <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} />
         </section>
         {!!manifest.widgets?.length && (
@@ -195,17 +195,17 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
       trackCustomAppIconChanged(false);
     } catch (error) {
-      addToast(error instanceof Error && error.message ? error.message : '图标没换成，请稍后再试', 'error');
+      addToast(error instanceof Error && error.message ? error.message : '图标更换失败，请稍后再试', 'error');
     }
   };
   const resetIcon = async () => {
-    if (await run(() => resetCustomAppIcon(app.id), '没改成功，请稍后再试')) trackCustomAppIconChanged(true);
+    if (await run(() => resetCustomAppIcon(app.id), '修改失败，请稍后再试')) trackCustomAppIconChanged(true);
   };
 
   const clearData = async () => {
     const confirmed = await requestConfirm({
       title: `清空「${app.name}」的数据？`,
-      message: '它存的东西会全部删掉，找不回来。App 本身留着。',
+      message: '将删除该 App 存储的全部数据，删除后无法恢复。App 本身保留。',
       confirmText: '清空',
     });
     if (!confirmed) return;
@@ -254,8 +254,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     const confirmed = await requestConfirm({
       title: `卸载「${app.name}」？`,
       message: pendingWrites > 0
-        ? `会连它的全部数据一起删除，找不回来。还有 ${pendingWrites} 笔写入没撤销，卸载后写入记录一并删除，写进去的内容留着。`
-        : '会连它的全部数据一起删除，找不回来。',
+        ? `App 及其全部数据将一并删除，无法恢复。还有 ${pendingWrites} 笔写入未撤销，卸载后写入记录一并删除，已写入的内容保留。`
+        : 'App 及其全部数据将一并删除，无法恢复。',
       confirmText: '卸载',
     });
     if (!confirmed) return;
@@ -302,7 +302,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
           <p className="flex justify-between text-slate-500"><span>App 本身</span><span>{formatBytes(app.codeBytes + app.icon.length)}</span></p>
         </div>
         {usage !== null && usage > app.storageQuotaBytes && (
-          <p className="mt-2 text-xs text-red-500">已超出配额，App 暂时存不进新数据</p>
+          <p className="mt-2 text-xs text-red-500">已超出配额，App 暂时无法存储新数据</p>
         )}
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="shrink-0 text-sm text-slate-700">配额</span>
@@ -311,7 +311,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
               label="存储配额"
               value={String(quotaMb)}
               options={quotaOptions}
-              onChange={(value) => void run(() => setCustomAppQuota(app.id, Number(value) * MB), '没改成功，请稍后再试')}
+              onChange={(value) => void run(() => setCustomAppQuota(app.id, Number(value) * MB), '修改失败，请稍后再试')}
             />
           </div>
         </div>
@@ -320,12 +320,12 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <section className={`${card} flex items-center justify-between gap-3`}>
         <div>
           <p className="text-sm text-slate-700">停用</p>
-          <p className="mt-0.5 text-xs text-slate-400">停用后打不开，桌面图标不显示</p>
+          <p className="mt-0.5 text-xs text-slate-400">停用后无法打开，桌面图标不显示</p>
         </div>
         <Switch
           aria-label="停用"
           checked={app.disabled}
-          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '没改成功，请稍后再试')}
+          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '修改失败，请稍后再试')}
         />
       </section>
 
@@ -492,9 +492,9 @@ const AppManagerApp: React.FC = () => {
           <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>
         ) : apps.length === 0 ? (
           <div className="py-20 px-6 text-center">
-            <p className="text-sm text-slate-500">还没有装 App</p>
+            <p className="text-sm text-slate-500">暂无已安装的 App</p>
             <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-              {allowUnreviewed ? '别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。' : '别人做好的小应用是一条安装链接，拿到后从右上角装到桌面上。'}
+              {allowUnreviewed ? '他人制作的小应用以 .zip 文件或安装链接的形式分享，可从右上角安装到桌面。' : '他人制作的小应用以安装链接的形式分享，可从右上角安装到桌面。'}
             </p>
           </div>
         ) : apps.map((app) => {
@@ -527,8 +527,8 @@ const AppManagerApp: React.FC = () => {
         {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
         <p className="text-[11px] leading-relaxed text-slate-400">
           {allowUnreviewed
-            ? '未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'
-            : '未经审核的 App 不能打开。App 读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'}
+            ? '未经审核的 App 不能联网，读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'
+            : '未经审核的 App 不能打开。App 读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'}
         </p>
       </div>
     </>
@@ -565,7 +565,7 @@ const AppManagerApp: React.FC = () => {
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
       return loaded
-        ? <p className="flex-1 pt-20 text-center text-sm text-slate-400">找不到这个 App，它可能已经被卸载了。</p>
+        ? <p className="flex-1 pt-20 text-center text-sm text-slate-400">未找到此 App，可能已被卸载。</p>
         : <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>;
     }
     return renderList();

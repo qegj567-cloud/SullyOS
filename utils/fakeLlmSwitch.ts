@@ -66,8 +66,8 @@ export function switchToFakeLlm(
     storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
 ): void {
     const baseUrl = normalizeApiBaseUrl(url);
-    if (!/^https?:\/\//i.test(baseUrl)) throw new Error('假模型地址要以 http:// 或 https:// 开头');
-    if (!model.startsWith(FAKE_LLM_MODEL_PREFIX)) throw new Error('先选一个场景');
+    if (!/^https?:\/\//i.test(baseUrl)) throw new Error('假模型地址需以 http:// 或 https:// 开头');
+    if (!model.startsWith(FAKE_LLM_MODEL_PREFIX)) throw new Error('请先选择场景');
     const state = readFakeLlmState(storage);
     // 已经在假模型上、只是换场景：留着第一次的备份。再备份一次就把假配置当成「原来的」了。
     const backup = isOnFakeLlm(current) && state.backup
@@ -95,7 +95,7 @@ export function restoreFromFakeLlm(
 /** 从假模型的 /models 拉场景列表；baseUrl 跟 App 拉模型列表一样直接拼 /models。 */
 export async function fetchFakeLlmScenarios(url: string): Promise<string[]> {
     const res = await fetch(`${normalizeApiBaseUrl(url)}/models`, { headers: { Authorization: `Bearer ${FAKE_LLM_API_KEY}` } });
-    if (!res.ok) throw new Error(`拉场景失败：HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`获取场景失败：HTTP ${res.status}`);
     const data = await res.json();
     const ids = Array.isArray(data?.data) ? data.data.map((m: any) => m?.id).filter((id: unknown) => typeof id === 'string') : [];
     return ids.filter((id: string) => id.startsWith(FAKE_LLM_MODEL_PREFIX));

@@ -168,7 +168,7 @@ function UnlockedNavigationBall() {
   return <>{enabled && !pickerOpen && !panel && <DraggableNavigationBall onBack={handleBack} onHome={closeApp}
     onApi={() => openSettingsPanel('api')} characters={characters}
     onShortcut={shortcut => launchNavigationShortcut(shortcut, { characters, openApp, setActiveCharacterId, openSettingsPanel,
-      onMissingTarget: () => { addToast('这个角色已不存在，请重新设置槽位', 'error'); openSettingsPanel('navigation'); } })}
+      onMissingTarget: () => { addToast('该角色已不存在，请重新设置槽位', 'error'); openSettingsPanel('navigation'); } })}
     onConfigure={() => openSettingsPanel('navigation')} />}
     {panel && <LocalBackLayerOffset.Provider value={1000}>
       <FloatingSettingsPanel entry={panel} close={close} open={openSettingsPanel} />

@@ -31,10 +31,10 @@ const RoomTodoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
 
     if (!char) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <WidgetAvatar char={null} className="w-10 h-10 text-base" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -42,7 +42,7 @@ const RoomTodoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
     const done = items?.filter(item => item.done).length || 0;
     const open = () => openCharApp(char.id, AppID.Room);
     const list = items === null
-        ? <WidgetPlaceholder>TA 今天还没列待办</WidgetPlaceholder>
+        ? <WidgetPlaceholder>TA 今天暂无待办</WidgetPlaceholder>
         : items && <span className="flex-1 min-w-0 min-h-0 flex flex-col justify-center gap-1.5">{items.slice(0, 4).map((item, index) => <TodoRow key={index} item={item} accent={accent} />)}</span>;
     const progress = items && <span className="sully-widget-value shrink-0 text-[11px] font-bold tabular-nums opacity-65">{done}/{items.length}</span>;
 

@@ -451,7 +451,7 @@ async function handleSchedule(args: Record<string, any>, deps: Amsg2ToolDeps): P
   // 回话里的时间用折好的绝对时刻按角色时区渲染。拿 args.send_at 原串渲染会折两次
   // （先被 new Date 按设备解析，再换算到角色时区），角色刚排完就把时间说错。
   return `${head}将在 ${formatTaskTime(result.firstSendAt, charTz)} 开始生成${recurrenceDesc}。`
-    + `模式：${describeTaskMode(record)}，策略：${describeExpirePolicy(expirePolicy)}。`;
+    + `模式：${describeTaskMode(record)}，策略：${describeExpirePolicy(expirePolicy, 'character')}。`;
 }
 
 /** 按 task_id 参数（或"只有一个就选它"）解出目标任务；解不出返回给 LLM 的提示文案。 */
@@ -525,7 +525,7 @@ async function handleList(deps: Amsg2ToolDeps): Promise<string> {
     // 否则角色查到一条每天的任务显示的是好几天前，会当成已经过去的。
     const state = describeTaskProgress(t, null, now);
     return `- [${shortTaskId(t.taskUuid)}] ${formatTaskTime(currentOccurrenceMs(t, now) ?? t.firstSendTime, charTz)} ${describeRecurrence(t.recurrenceType)}`
-      + ` · ${describeTaskMode(t)} · ${describeExpirePolicy(t.expirePolicy)} · ${state}`
+      + ` · ${describeTaskMode(t)} · ${describeExpirePolicy(t.expirePolicy, 'character')} · ${state}`
       + `${t.lastError ? ` · ⚠ ${t.lastError}` : ''}`;
   });
   return `当前角色的任务列表：\n${lines.join('\n')}`;

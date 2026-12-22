@@ -158,9 +158,9 @@ it('completing and editing a completed task retain metadata and call no model; c
 it('edits a legacy anniversary, preserves its message, and supports month/day-only annual entries', async () => {
     m.events[0].aiThought = '以前的留言';
     await mount(); await click('纪念日'); await openRowMenu(); await click('编辑纪念日 纪念日测试');
-    await click('从这天开始数'); await fill('纪念日日期', '2020-09-12'); await click('保存纪念日');
+    await click('累计天数'); await fill('纪念日日期', '2020-09-12'); await click('保存纪念日');
     expect(m.events[0]).toMatchObject({ id: 'event', kind: 'elapsed', date: '2020-09-12', aiThought: '以前的留言' });
-    await click('新建纪念日'); await fill('纪念日名称', '生日'); await click('每年这一天');
+    await click('新建纪念日'); await fill('纪念日名称', '生日'); await click('每年重复');
     expect(host.querySelector('[aria-label=月份]')).toBeTruthy();
     await click('保存纪念日');
     expect(m.events[1]).toMatchObject({ kind: 'annual', title: '生日', date: '2000-' + getLocalDateKey().slice(5) });

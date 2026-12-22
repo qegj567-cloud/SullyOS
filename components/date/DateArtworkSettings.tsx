@@ -103,18 +103,18 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
     const addEmotion = () => {
         const key = emotionName.trim().toLowerCase().replace(/\s+/g, '_');
         if (!/^[a-z][a-z0-9_-]*$/.test(key) || key === 'chibi' || key === 'default') { addToast('请用英文字母命名情绪，可含数字、下划线或短横线', 'error'); return; }
-        if (keys.includes(key)) { addToast('这个情绪已在列表中', 'error'); return; }
+        if (keys.includes(key)) { addToast('该情绪已在列表中', 'error'); return; }
         updateCharacter(char.id, previous => ({ customDateSprites: [...(previous.customDateSprites || []), key] }));
         setEmotionName('');
         chooseImage({ kind: 'sprite', key, skinId: editingId });
     };
     const deleteSkin = async () => {
-        if (!skin || !await requestConfirm({ title: `删除皮肤「${skin.name}」？`, message: '这套皮肤的立绘配置会移除，其他皮肤保留。', confirmText: '确认删除', variant: 'danger' })) return;
+        if (!skin || !await requestConfirm({ title: `删除皮肤「${skin.name}」？`, message: '将移除该皮肤的立绘配置，其他皮肤保留。', confirmText: '确认删除', variant: 'danger' })) return;
         updateCharacter(char.id, previous => ({ dateSkinSets: previous.dateSkinSets?.filter(item => item.id !== skin.id),
             ...(previous.activeSkinSetId === skin.id ? { activeSkinSetId: undefined } : {}) }));
     };
     const deleteEmotion = async (key: string) => {
-        if (!await requestConfirm({ title: `删除情绪「${key}」？`, message: '默认立绘和所有皮肤中的这个情绪配置都会移除，无法恢复。', confirmText: '确认删除', variant: 'danger' })) return;
+        if (!await requestConfirm({ title: `删除情绪「${key}」？`, message: '将移除默认立绘和所有皮肤中的该情绪配置，无法恢复。', confirmText: '确认删除', variant: 'danger' })) return;
         updateCharacter(char.id, previous => {
             const without = (values: Record<string, string> = {}) => { const next = { ...values }; delete next[key]; return next; };
             return { customDateSprites: previous.customDateSprites?.filter(value => value !== key), sprites: without(previous.sprites),
@@ -172,7 +172,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                         </div>
                     </div>}
                 </div>
-                {skin && <div className="flex justify-end"><button type="button" className="min-h-11 px-3 text-xs text-slate-500" onClick={() => void deleteSkin()}>删除这套皮肤</button></div>}
+                {skin && <div className="flex justify-end"><button type="button" className="min-h-11 px-3 text-xs text-slate-500" onClick={() => void deleteSkin()}>删除此皮肤</button></div>}
                 {artOpen && <div className="grid grid-cols-3 gap-3">
                     {keys.map(key => <div key={key} className="min-w-0">
                         <button type="button" aria-label={`设置${spriteLabels[key] || key}立绘`} onClick={() => chooseImage({ kind: 'sprite', key, skinId: editingId })} className="w-full aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
@@ -201,8 +201,8 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => fileInput.current?.click()}>{busy ? '正在上传…' : '从本地选择'}</button>
                 <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={() => setUrlMode(true)}>使用图片链接</button>
                 {target?.kind === 'sprite' && sprites[target.key] && <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={async () => {
-                    if (await requestConfirm({ title: '清空这张立绘？', message: '将移除当前套装里这个表情的图片。', confirmText: '清空立绘', variant: 'danger' })) saveImage(target, '');
-                }}>清空这张立绘</button>}
+                    if (await requestConfirm({ title: '清空此立绘？', message: '将移除当前套装中该表情的图片。', confirmText: '清空立绘', variant: 'danger' })) saveImage(target, '');
+                }}>清空此立绘</button>}
                 {target?.kind === 'background' && char.dateBackground && <button type="button" className={`${secondary} w-full`} disabled={busy} onClick={async () => {
                     if (await requestConfirm({ title: '恢复默认背景？', message: '将移除当前角色的见面场景背景。', confirmText: '恢复默认' })) saveImage(target, '');
                 }}>恢复默认背景</button>}

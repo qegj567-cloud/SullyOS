@@ -532,10 +532,10 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                 </div>
                 <span>
                     {layerFilter === 'period'
-                        ? '点过去日期可补记经期'
+                        ? '点击过去日期可补记经期'
                         : activeCharacterCount > 0
                             ? `${activeCharacterCount} 位角色感知中`
-                            : '点任意日期查阅'}
+                            : '点击任意日期查阅'}
                 </span>
             </div>
         </section>

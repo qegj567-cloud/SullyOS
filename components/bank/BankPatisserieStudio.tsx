@@ -274,7 +274,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
         if (
             !(await onRequestConfirm({
                 title: '解锁进阶食材包？',
-                message: '花 ' + cost + ' 甜点币解锁本品类的全部进阶食材。',
+                message: '消耗 ' + cost + ' 甜点币解锁本品类的全部进阶食材。',
                 confirmText: '解锁',
             }))
         )

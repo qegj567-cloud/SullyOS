@@ -116,9 +116,9 @@ export function mountPetSystem({host,scene,home,catalog,templates,ensureAsset,ac
   const data=new FormData(form),traits=data.getAll('trait'),id=data.get('asset');
   const active=()=>!disposed&&!overlay.hidden&&overlay.contains(form);
   try{
-   if(traits.length>2)throw Error('性格最多选两种');
+   if(traits.length>2)throw Error('性格最多选择两种');
    if(life.data.pets.length>=PET_CAPACITY)throw Error(`家园最多养 ${PET_CAPACITY} 只宠物`);
-   if(!asset(id)?.petSpecies)throw Error('找不到宠物素材');
+   if(!asset(id)?.petSpecies)throw Error('未找到宠物素材');
    if(!templates.has(id)){
     const original=button.innerHTML;
     form.querySelector('[role="alert"]')?.remove();

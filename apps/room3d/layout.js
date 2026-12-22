@@ -11,7 +11,7 @@ export function layoutRoom(home,anchor,catalog){
  return {...anchor,items,floorCells,obstacles};
 }
 export function moveInHome(home,anchor,id,patch,catalog){
- const owner=home.rooms.find(r=>r.items.some(i=>i.id===id));if(!owner)throw Error('找不到家具');
+ const owner=home.rooms.find(r=>r.items.some(i=>i.id===id));if(!owner)throw Error('未找到家具');
  const a=catalog.find(a=>a.id===owner.items.find(i=>i.id===id).assetId),[ox,oz]=roomOffset(owner,anchor);
  if(a.building||['back','left','wall','ceiling'].includes(a.surface)){
   moveFurniture(owner,id,{...patch,...(patch.x!=null?{x:patch.x-ox}:{}),...(patch.z!=null?{z:patch.z-oz}:{})},catalog);return;

@@ -173,7 +173,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             <div className="mb-3 rounded-2xl border border-primary/10 bg-primary/5 px-4 py-3">
                 <div className="flex items-start justify-between gap-2">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        只保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动丢弃。记录在{IS_IOS_PACKAGE ? '这台设备上' : '你本地浏览器'}，不上传。
+                        仅保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动删除。记录保存在{IS_IOS_PACKAGE ? '此设备上' : '你的本地浏览器中'}，不上传。
                     </p>
                     <button
                         onClick={() => setShowHelp(v => !v)}
@@ -200,41 +200,41 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
 
             {showHelp && (
                 <div className="mb-3 rounded-2xl bg-amber-50/70 border border-amber-200/60 px-4 py-3 text-xs text-slate-600 leading-relaxed space-y-2">
-                    <p className="font-bold text-amber-700">「实际后端」是什么——仅供参考，不是测谎仪</p>
+                    <p className="font-bold text-amber-700">「实际后端」说明（仅供参考）</p>
                     <p>
-                        它是<span className="font-semibold">对面在回复里自己报的模型名字</span>。注意：这个名字是对面自己填的，可以是真的，也可以是假的。
+                        它是<span className="font-semibold">接口在响应中自报的模型名称</span>。该名称由对方填写，不保证真实。
                     </p>
                     <p className="font-semibold">三种情况：</p>
                     <p>
-                        <span className="font-semibold text-amber-700">🟡 琥珀色 + ⚠️</span>：报的名字和你要的对不上。
-                        <span className="font-semibold">有可能</span>被换了便宜模型，但也可能只是站子标签没写整齐——别只凭这一行去定罪。
+                        <span className="font-semibold text-amber-700">🟡 琥珀色 + ⚠️</span>：自报名称与请求的模型不一致。
+                        <span className="font-semibold">有可能</span>被替换为低价模型，也可能只是服务商的标签格式不统一，请勿仅凭此项判断。
                     </p>
                     <p>
-                        <span className="font-semibold">⚪ 灰色</span>：名字基本一致，只是格式不同（比如少了 [渠道]、(按次)、gcli- 这类标签前缀）。正常。
+                        <span className="font-semibold">⚪ 灰色</span>：名称基本一致，仅格式不同（例如缺少 [渠道]、(按次)、gcli- 等标签前缀），属于正常情况。
                     </p>
                     <p>
-                        <span className="font-semibold">🫥 没有这一行</span>：最常见的情况。要么对面把你请求的名字<span className="font-semibold">原样抄了回来</span>（等于什么都没说），要么干脆没报。
-                        <span className="font-semibold">不代表有问题，也不代表没问题——就是从这条线索看不出来。</span>
+                        <span className="font-semibold">🫥 没有这一行</span>：最常见的情况。接口将请求的名称<span className="font-semibold">原样返回</span>（不提供有效信息），或未返回名称。
+                        <span className="font-semibold">无法据此判断是否存在问题。</span>
                     </p>
                     <p>
-                        想判断有没有被偷偷换模型，要几个信号<span className="font-semibold">一起看</span>：token 数是否突然对不上（比如平时 4 万这次 1.5 万）、速度是否突变、角色是否突然变笨/掉格式。只有一个信号异常时，先观望，多攒几轮再说。
+                        判断模型是否被替换，需<span className="font-semibold">综合多项信号</span>：Token 数是否突然异常（例如平时 4 万、本次 1.5 万）、速度是否突变、角色的回复质量是否突然下降或格式错乱。仅一项异常时，建议继续观察几轮。
                     </p>
                     <div className="pt-2 border-t border-amber-200/60 space-y-2">
-                        <p className="font-bold text-slate-700">带「云端」的那些是什么</p>
+                        <p className="font-bold text-slate-700">带「云端」标记的记录</p>
                         <p>
-                            开了主动消息 2.0 之后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、后台门牌整理与主动消息诊断测试</span>都由你自己那台 Worker 在云端发起——发完就能关页面，跑完后结果与用量一并带回这里。这类调用有几处跟本地直连不同：
+                            开启主动消息 2.0 后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、后台门牌整理与主动消息诊断测试</span>均由你自己的 Worker 在云端发起。发送后即可关闭页面，完成后结果与用量会一并同步至此处。此类调用与本地直连有以下不同：
                         </p>
                         <p>
-                            <span className="font-semibold">「生成中」</span>：本地提交的任务云端已经收下，结果还没回来。收到结果才会变成成功。
+                            <span className="font-semibold">「生成中」</span>：云端已接收任务，尚未返回结果。收到结果后才会变为成功。
                         </p>
                         <p>
-                            <span className="font-semibold">即时对话逐次记录</span>：聊天回复、查记忆后回复、主动消息排程后回复分别显示，每条只计算那次模型请求。缓存用量与实际后端按 API 返回显示；云端暂不提供单次耗时。
+                            <span className="font-semibold">即时对话逐次记录</span>：聊天回复、查记忆后回复、主动消息排程后回复分别显示，每条仅计算对应的一次模型请求。缓存用量与实际后端按 API 返回显示；云端暂不提供单次耗时。
                         </p>
                         <p>
                             <span className="font-semibold text-amber-700">「用量不完整」</span>：部分请求没有返回用量，或旧版 Worker 只回传了末次请求，已知数字不能当作完整账单。旧记录没有逐次明细，不能事后拆分。
                         </p>
                         <p>
-                            <span className="font-semibold">「已顶替」</span>：这条还没等到回复你就又发了一句，云端把两句合成一次回。这一轮不再单独等回复了。
+                            <span className="font-semibold">「已顶替」</span>：收到回复前你又发送了消息，云端将两条合并为一次回复，本轮不再单独等待回复。
                         </p>
                     </div>
                 </div>
@@ -252,7 +252,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             ) : summary.count === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                     暂无调用记录。<br />
-                    <span className="text-xs">{IS_IOS_PACKAGE ? '和角色聊几句，这里就会有数据了。' : '和角色聊几句、让它刷下小红书，这里就会有数据了。'}</span>
+                    <span className="text-xs">{IS_IOS_PACKAGE ? '与角色聊天后，此处会显示记录。' : '与角色聊天或让角色浏览小红书后，此处会显示记录。'}</span>
                 </div>
             ) : (
                 <>
@@ -321,7 +321,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                     {hasBreakdown && <button type="button" className="api-log-detail-button"
                                         onClick={() => setDetailEntry(e)}>查看输入构成<CaretRight size={12} weight="bold" aria-hidden="true" /></button>}
                                 </div>
-                                {e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-600">达到输出上限（max_tokens），没有写出正文</p>}
+                                {e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-600">达到输出上限（max_tokens），未生成正文</p>}
                                 {e.outputTruncated && !e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">{outputLimitTruncatedNote()}</p>}
                                 {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
                                 {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">未收到本次请求的 Token 用量</p>}
@@ -361,7 +361,7 @@ function InputBreakdownDialog({ entry, onClose }: { entry: ApiCallLogEntry; onCl
             <div className="api-log-breakdown-body">
                 <p className="text-xs text-slate-500 break-words">{entry.presetName} · {entry.purpose || '模型调用'}</p>
                 <p className="text-xs text-slate-500 mt-2 break-all">请求模型：{entry.model}<br />后端自报：{entry.backendModel || '未返回'}</p>
-                {entry.route === 'cloud-instant-chat' && <p className="text-xs text-slate-500 mt-3 leading-relaxed">这里统计的是本地交给云端的内容；云端发送前可能补充当前时间、天气等信息，实际输入可能更多。</p>}
+                {entry.route === 'cloud-instant-chat' && <p className="text-xs text-slate-500 mt-3 leading-relaxed">此处统计本地提交至云端的内容；云端发送前可能补充当前时间、天气等信息，实际输入可能更多。</p>}
                 <PromptBreakdownView blocks={entry.promptBreakdown || []} promptTokens={entry.promptTokens} />
             </div>
         </section>
@@ -550,7 +550,7 @@ const OneShotCapturePanel: React.FC<{
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">一次后自动关闭</span>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                        开启后，完整记录下一次发给 LLM 的内容，用来查是哪段记忆、提示词或历史撑大了上下文。
+                        开启后，完整记录下一次发送给 LLM 的内容，用于排查哪段记忆、提示词或历史占用上下文较多。
                     </p>
                 </div>
                 <Switch checked={armed} onChange={() => onToggle()} aria-label="本次发送统计" className="mt-0.5" />
@@ -566,7 +566,7 @@ const OneShotCapturePanel: React.FC<{
                     </span>
                 </div>
                 {armed && capture && (
-                    <p className="mt-1 pl-4 text-[11px] text-slate-500">下面是上一次结果；下一次调用会覆盖它。</p>
+                    <p className="mt-1 pl-4 text-[11px] text-slate-500">下方为上一次结果，下一次调用会将其覆盖。</p>
                 )}
 
                 {capture && (
@@ -614,8 +614,8 @@ const OneShotCapturePanel: React.FC<{
                         )}
 
                         <p className="mt-2 text-xs leading-relaxed text-amber-700">
-                            内容仅保存在本机，可能含聊天和记忆隐私。发给别人排查前请先检查。
-                            {capture.binaryPlaceholders > 0 && ` ${capture.binaryPlaceholders} 个图片/音频二进制只保留了类型和原始长度。`}
+                            内容仅保存在本机，可能含聊天和记忆隐私。发送给他人排查前请先检查。
+                            {capture.binaryPlaceholders > 0 && ` ${capture.binaryPlaceholders} 个图片/音频二进制仅保留类型和原始长度。`}
                         </p>
 
                         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -642,7 +642,7 @@ const OneShotCapturePanel: React.FC<{
                                     <span className="text-[11px] text-slate-500">仅比较动态内容 · 非 Token</span>
                                 </div>
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                                    这里关注会随聊天变化的历史、记忆和场景；固定基础指令已单独收起，不参与占比。
+                                    此处仅统计随聊天变化的历史、记忆和场景；固定基础指令已单独收起，不参与占比。
                                 </p>
                                 <div className="mt-2.5 space-y-2.5">
                                     {sourceStats.map(item => (

@@ -207,7 +207,7 @@ export function Live2DMotionTuningPanel({ timeline, time, playing, dirty, error,
         <span><span className="motion-tune__key-label">关键</span>帧 <b>{index + 1}</b><span className="motion-tune__muted"> / {track.keys.length}</span></span>
         <button type="button" className="motion-tune__icon" aria-label="下一关键帧" title="下一关键帧" disabled={!next} onClick={() => select(index + 1)}><CaretRight size={15} /></button>
         <span className="motion-tune__spacer" />
-        <button type="button" className="motion-tune__icon" aria-label="添加关键帧" title="在相邻两帧之间加一帧" disabled={track.keys.length >= 96 || totalFrames >= 512} onClick={() => {
+        <button type="button" className="motion-tune__icon" aria-label="添加关键帧" title="在相邻两帧之间添加一帧" disabled={track.keys.length >= 96 || totalFrames >= 512} onClick={() => {
           const middle = (frame.time + (next ?? previous).time) / 2;
           edit({ type: 'insert', id: track.id, time: middle }, middle);
         }}><Plus size={16} /></button>

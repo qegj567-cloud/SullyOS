@@ -70,7 +70,7 @@ public class CompanionVideoPlugin extends Plugin {
                 job.output = File.createTempFile(FILE_PREFIX, ".mp4", dir);
                 try (FileOutputStream file = new FileOutputStream(job.input)) { file.write(bytes); }
                 job.start();
-            } catch (Exception error) { job.finish(null, "手机未能转换这段 WebM，本段未发送"); }
+            } catch (Exception error) { job.finish(null, "手机未能转换此段 WebM，本段未发送"); }
         });
     }
 

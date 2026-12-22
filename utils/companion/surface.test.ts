@@ -122,7 +122,7 @@ it('keeps a disconnected explicit source selected and never falls back to the ph
   await click('开启镜头');
   expect(media.getUserMedia).toHaveBeenCalledOnce();
   expect(media.getUserMedia.mock.calls[0][0].video.deviceId).toEqual({ exact: 'vts' });
-  expect(host.textContent).toContain('没有找到所选摄像头');
+  expect(host.textContent).toContain('未找到所选摄像头');
 });
 
 it('releases a late old camera after changing source without replacing the new virtual preview', async () => {
@@ -189,7 +189,7 @@ it('offers character setup when empty and keeps first-run services behind the ex
     ...props, initialView: undefined, characters, characterGroups: [{ id: 'g', name: '朋友' }], navigateSetup,
   })));
   await render([]);
-  await click('去神经链接添加角色'); expect(navigateSetup).toHaveBeenCalledWith('character');
+  await click('前往神经链接添加角色'); expect(navigateSetup).toHaveBeenCalledWith('character');
   await render([props.characters[0], { id: 'second', name: '第二位', groupId: 'g' }]);
   await click('朋友1');
   expect([...host.querySelectorAll('.companion-partner-name')].map(node => node.textContent)).toEqual(['第二位']);
@@ -561,7 +561,7 @@ it('opens the setup guide without generating, and stops a live turn before navig
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'A');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click('发送'); await click('同行设置'); await click('连接与服务'); await click('视频理解'); await click('去配置识图 API');
+  await click('发送'); await click('同行设置'); await click('连接与服务'); await click('视频理解'); await click('前往配置识图 API');
   expect(signal?.aborted).toBe(true);
   expect(navigateSetup).toHaveBeenCalledWith('vision', 'c');
   await act(async () => later.resolve('旧轮的答案'));

@@ -400,7 +400,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('data-testid="companion-startup-precision"');
     expect(source).toContain('data-testid="companion-startup-cue-editor"');
     expect(source).toContain('startupEditorPerformance');
-    expect(source).toContain('精调只修改当前这一句，不会清空动作编排');
+    expect(source).toContain('精调仅修改当前句，不会清空动作编排');
     expect(source).toContain('data-testid="companion-generate-startup-performance"');
     expect(source).toContain('data-testid="companion-save-startup"');
     expect(source).not.toContain('requestCompanionStartupDraft');

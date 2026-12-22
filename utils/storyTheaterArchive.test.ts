@@ -46,7 +46,7 @@ describe('story summary final channel', () => {
         expect(parseStoryArchiveSummary(completion('<thinking>计划</thinking>回家途中他们约定下周再见。'))).toBe('回家途中他们约定下周再见。');
         expect(parseStoryArchiveSummary(completion([{ type: 'thinking', text: '计划' }, { type: 'text', text: '正文' }]))).toBe('正文');
         for (const content of ['', null, '<think>只有推理</think>', '<thought>未闭合推理', [{ type: 'reasoning', text: '只有推理' }]]) {
-            expect(() => parseStoryArchiveSummary(completion(content))).toThrow('没有返回事件盒正文');
+            expect(() => parseStoryArchiveSummary(completion(content))).toThrow('未返回事件盒正文');
         }
     });
     it('rejects incomplete, filtered and recognizable untagged reasoning instead of overwriting summaries', () => {
@@ -150,7 +150,7 @@ describe('manual story archive', () => {
   const rows = await DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
   expect(rows).toHaveLength(4); expect(rows.every(row => row.metadata.theaterArchived)).toBe(true);
   expect(await DB.getAllCharacters()).toEqual(before);
-  await expect(archiveStoryManually(result, api)).rejects.toThrow('没有待总结');
+  await expect(archiveStoryManually(result, api)).rejects.toThrow('暂无待总结');
  });
  it('leaves text unarchived on model failure and permits retry', async () => {
   await addPending('assistant', '完整的一段');
@@ -281,7 +281,7 @@ describe('unpacking latest story archive and rewinding floors', () => {
   expect(byId.get(box2First)?.metadata?.theaterPromptTokens).toBe(128);
   expect(byId.get(box2Last)?.metadata?.theaterArchived).toBeUndefined();
 
-  await expect(regenerateStoryArchiveSummary(entry.id, 'box-2', api)).rejects.toThrow('找不到剧情事件盒');
+  await expect(regenerateStoryArchiveSummary(entry.id, 'box-2', api)).rejects.toThrow('未找到剧情事件盒');
  });
 
  it('blocks unpacking an earlier summary box when a vector archive batch follows it', async () => {

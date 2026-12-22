@@ -53,12 +53,12 @@ function tripError(result:{reason?:string;detail?:string}) {
     switch (result.reason) {
         case 'busy': return '角色正在进行另一项活动。';
         case 'no-api': return '请先配置角色或彼方 API。';
-        case 'empty': return '模型没有返回可用的正文。';
+        case 'empty': return '模型未返回可用的正文。';
         case 'truncated': return '模型回复被截断，请检查 API 输出上限。';
         case 'fishing-format': return '回复缺少有效的鱼获去向或反应。';
-        case 'market-format': return '回复没有给出完整的布告板动作。';
+        case 'market-format': return '回复未给出完整的布告板动作。';
         case 'fishing-settlement': return result.detail || '鱼获结算未完成。';
-        default: return '这次活动未完成，请查看彼方调用记录。';
+        default: return '本次活动未完成，请查看彼方调用记录。';
     }
 }
 export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiConfig,characters,userProfile,realtimeConfig,addToast,onClose,onOpenGarden,onCharacterTrip}) => {
@@ -432,10 +432,10 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
             {activePost.status==='open'&&<><label className="block fish-note mt-5">{'kind' in activePost&&activePost.kind==='favor'?'写下你的回应':'留句话'}<textarea aria-label="回复或交付内容" className="fish-input mt-1" rows={3} value={postText} maxLength={240} placeholder="说点什么……" onChange={e=>setPostText(e.target.value)}/></label>
                 {needsSpecimen&&<div className="mt-3">
                     <label className="block fish-note">选择交付的藏品<select aria-label="选择交付的藏品" className="fish-input mt-1" value={fulfillmentCatchId} onChange={e=>setFulfillmentCatchId(e.target.value)}>
-                        <option value="">请选择具体哪一件</option>
+                        <option value="">请选择具体藏品</option>
                         {fulfillmentCatches.map((c,i)=><option key={c.id} value={c.id}>{specimenLabel(marketCatchSnapshot(state,c))} · 第 {i+1} 件</option>)}
                     </select></label>
-                    <p className="fish-note mt-1">{fulfillmentCatches.length?'交付后，这件藏品归对方，你收到出价的鳞币。':'没有可交付的同种藏品；已挂板、孵化中或等待角色处理的藏品不能交付。'}</p>
+                    <p className="fish-note mt-1">{fulfillmentCatches.length?'交付后，这件藏品归对方，你收到出价的鳞币。':'暂无可交付的同种藏品；已挂板、孵化中或等待角色处理的藏品不能交付。'}</p>
                 </div>}
                 <div className="board-detail-actions">
                 {ownerId(activePost)!=='user'&&<button disabled={busy||!!needsSpecimen&&!fulfillmentCatches.some(c=>c.id===fulfillmentCatchId)} className="fish-action primary" onClick={()=>void act(s=>'price' in activePost?buyListing(s,activePost.id,user):fulfillRequest(s,activePost.id,user,postText,Date.now(),fulfillmentCatchId))}>{activePost.encounter?('price' in activePost?(activePost.price?`支付 ${activePost.price} 鳞币，参与`:'去看看'):activePost.offer?`接下这份活 · 酬谢 ${activePost.offer} 鳞币`:'接受邀请'):'price' in activePost?`支付 ${activePost.price} 鳞币，买下`:activePost.kind==='tip'?`赠予 ${activePost.offer} 鳞币`:activePost.kind==='favor'?(isFreeNote(activePost)?'提交回应并完成':`提交并领取 ${activePost.offer} 鳞币`):`交付并领取 ${activePost.offer} 鳞币`}</button>}

@@ -100,8 +100,8 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
         <div className="tg-tools">
             <div className="tg-lines" role="group" aria-label="图鉴线路">{['全部',...sheetNames].map((label,i)=>
                 <button key={i} aria-current={sheet===i-1?'true':undefined} onClick={()=>{firstPage();setSheet(i-1);}}>{label}</button>)}</div>
-            <div className="tg-search"><label><MagnifyingGlass weight="bold"/><input type="search" aria-label="搜地标或纪念品" placeholder="搜地标或纪念品" value={query} onChange={e=>{firstPage();search(e.target.value);}}/></label>
-                <label><input type="checkbox" checked={missing} onChange={e=>{firstPage();onlyMissing(e.target.checked);}}/>只看未集齐</label>
+            <div className="tg-search"><label><MagnifyingGlass weight="bold"/><input type="search" aria-label="搜索地标或纪念品" placeholder="搜索地标或纪念品" value={query} onChange={e=>{firstPage();search(e.target.value);}}/></label>
+                <label><input type="checkbox" checked={missing} onChange={e=>{firstPage();onlyMissing(e.target.checked);}}/>仅看未集齐</label>
             </div>
         </div>
         {results.map(l=><article key={l.id} className="tg-stop" data-station={l.s} data-blank={!marks.has(printId(l.s,0))&&!marks.has(printId(l.s,1))}>

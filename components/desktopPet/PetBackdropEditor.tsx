@@ -89,7 +89,7 @@ export default function PetBackdropEditor({initial, save, close}: Props) {
         img.onerror = () => {
             if (!active) return;
             setLoading(false);
-            setError('图片无法打开，请换一张 JPG 或 PNG。');
+            setError('图片无法打开，请更换为 JPG 或 PNG 图片。');
         };
         img.src = url;
         return () => {

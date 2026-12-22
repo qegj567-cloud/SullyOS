@@ -94,7 +94,7 @@ const NovelApp: React.FC = () => {
         else {
             const target = novels.find(book => book.id === intent.resourceId);
             setActiveBookId(target?.id ?? null); setTargetCharId(null); setView(target ? 'write' : 'shelf');
-            if (intent.resourceId && !target) addToast('这份书稿已不存在，请重新设置槽位', 'error');
+            if (intent.resourceId && !target) addToast('此书稿已不存在，请重新设置槽位', 'error');
         }
     });
 
@@ -191,7 +191,7 @@ const NovelApp: React.FC = () => {
 
     const handleDeleteBook = async (id: string) => {
         const confirmed = await requestConfirm({
-            title: '删除这本书稿？',
+            title: '删除此书稿？',
             message: '删除后无法恢复。',
             confirmText: '删除',
             variant: 'danger',
@@ -373,7 +373,7 @@ const NovelApp: React.FC = () => {
                             </div>
                         );
                     })}
-                    {novels.length === 0 && <div className="col-span-2 flex flex-col items-center justify-center h-64 gap-3"><PenNib size={48} className="text-slate-300" /><span className="text-sm text-slate-500">还没有书稿</span><span className="text-xs text-slate-400">和角色轮流执笔，一起写一本小说</span></div>}
+                    {novels.length === 0 && <div className="col-span-2 flex flex-col items-center justify-center h-64 gap-3"><PenNib size={48} className="text-slate-300" /><span className="text-sm text-slate-500">暂无书稿</span><span className="text-xs text-slate-400">和角色轮流执笔，一起写一本小说</span></div>}
                 </div>
             </div>
         );

@@ -90,7 +90,7 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('shouldKeepNativeCallAudio');
     expect(source).not.toContain('<audio');
     expect(preferenceSheetSource).toContain('不改变聊天页的语音设置');
-    expect(preferenceSheetSource).toContain('语音和视频通话都只在你点“播放语音”时才生成');
+    expect(preferenceSheetSource).toContain('语音和视频通话仅在点击“播放语音”时生成');
   });
 
   it('opens call preferences directly from the existing entry without an update notice', () => {
@@ -200,7 +200,7 @@ describe('CallApp runtime references', () => {
       expect(source).toContain(`id: '${size}'`);
     }
     expect(source).toContain("const [userCameraMode, setUserCameraMode] = useState<UserCameraMode>('off')");
-    expect(source).toContain('这张图只用于画面，不会发送给角色');
+    expect(source).toContain('此图片仅用于画面，不会发送给角色');
     expect(source).toContain("userCameraStreamRef.current?.getTracks().forEach(track => track.stop())");
   });
 
@@ -233,9 +233,9 @@ describe('CallApp runtime references', () => {
     expect(guideSource).toContain("['upload', '静态图片']");
     expect(guideSource).toContain("['date', '见面立绘']");
     expect(guideSource).toContain('校准构图、动作与真·衣橱');
-    expect(guideSource).toContain('下次打开仍从关闭开始');
-    expect(guideSource).toContain('本地情绪只注入');
-    expect(guideSource).toContain('静态机位永远不随消息发送');
+    expect(guideSource).toContain('下次打开时恢复为关闭');
+    expect(guideSource).toContain('本地情绪仅注入');
+    expect(guideSource).toContain('虚拟摄像头不会随消息发送');
     expect(stageSource).toContain('testId="video-call-static-portrait-stage"');
     expect(stageSource).toContain('staticAvatarActive ? `static-${staticAvatarSource}`');
   });
@@ -264,7 +264,7 @@ describe('CallApp runtime references', () => {
 
     expect(source).toContain('setPendingVRoidImport({ file, characterId: character.id, projectFile: false })');
     expect(source).toContain('const confirmVRoidImport = async () =>');
-    expect(warningSource).toContain('并不是本次版本的开发重点');
+    expect(warningSource).toContain('并非本次版本的开发重点');
     expect(warningSource).toContain('可能存在各种 Bug');
   });
 });

@@ -252,7 +252,7 @@ describe('失败路径', () => {
   it('canvas context 拿不到 → reject，并回收 objectURL', async () => {
     ctxAvailable = false;
 
-    await expect(toSquarePngDataUrl(blob(), 180)).rejects.toThrow('Canvas context');
+    await expect(toSquarePngDataUrl(blob(), 180)).rejects.toThrow('Canvas 上下文');
     expect(revokedObjectUrls).toEqual(createdObjectUrls);
   });
 });

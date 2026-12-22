@@ -167,7 +167,7 @@ const MusicApp: React.FC = () => {
       setResults(songs);
       if (!songs.length) {
         const hint = r?.msg || r?.message || (r?.code != null ? `code=${r.code}` : '') || '无数据';
-        addToast(`没找到: ${hint}`, 'info');
+        addToast(`未找到: ${hint}`, 'info');
       }
     } catch (e: any) {
       addToast(`搜索失败：${e.message}`, 'error');
@@ -243,7 +243,7 @@ const MusicApp: React.FC = () => {
               <Sparkle size={8} className="absolute -bottom-2 -left-2" color={C.lavender} delay={1.5} />
             </div>
             <div className="text-xs italic" style={{ color: C.muted, fontFamily: `'Georgia', serif` }}>
-              搜一首想听的歌吧
+              搜索想听的歌曲
             </div>
           </div>
         )}
@@ -337,7 +337,7 @@ const MusicApp: React.FC = () => {
               }}
             >
               <Sparkle size={9} color={C.sakura} delay={0} />
-              <span>新版本即将到来 · {regeneratingStatus || '处理中'}</span>
+              <span>正在生成新版本 · {regeneratingStatus || '处理中'}</span>
               <Sparkle size={9} color={C.lavender} delay={0.5} />
             </div>
           )}
@@ -503,7 +503,7 @@ const MusicApp: React.FC = () => {
               <span className="flex items-center gap-1.5"><Sparkle size={6} color={C.glow} delay={0} /> 服务地址</span>
               {!followsCentral && (
                 <button onClick={() => setDraft({ workerUrl: '' })}
-                  className="text-[9px] underline" style={{ color: C.muted }}>改回跟随中心</button>
+                  className="text-[9px] underline" style={{ color: C.muted }}>改为跟随网络代理</button>
               )}
             </div>
             <input className="w-full rounded-xl px-3 py-2 outline-none text-xs shizuku-glass" value={cfg.workerUrl}
@@ -512,7 +512,7 @@ const MusicApp: React.FC = () => {
             <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
               {followsCentral
                 ? <>跟随「设置 → 网络代理」：{effectiveWorkerUrl}</>
-                : <>只在音乐里用这个地址，「设置 → 网络代理」改了也不跟</>}
+                : <>此地址仅用于音乐，不随「设置 → 网络代理」更改</>}
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
@@ -547,7 +547,7 @@ const MusicApp: React.FC = () => {
               />
             )}
             <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
-              也可以在「我的」页面里扫码 / 手机号登录，自动填入 cookie
+              也可在「我的」页面扫码或使用手机号登录，自动填入 Cookie
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
@@ -579,7 +579,7 @@ const MusicApp: React.FC = () => {
                 setDiagLines(null);
                 const lines: string[] = [];
                 const ck = normalizeCookie(cfg.cookie);
-                lines.push(`Worker: ${effectiveWorkerUrl}${followsCentral ? '（跟随中心）' : '（音乐单独设的）'}`);
+                lines.push(`Worker: ${effectiveWorkerUrl}${followsCentral ? '（跟随网络代理）' : '（音乐单独设置）'}`);
                 lines.push(`Cookie: ${ck ? `已填 (${ck.length} 字符)` : '(未填)'}`);
                 try {
                   const res = await fetch(`${effectiveWorkerUrl}/netease/search`, {
@@ -764,7 +764,7 @@ const MusicApp: React.FC = () => {
                   重置为均匀分布
                 </button>
                 <p className="text-[10px] flex-1 text-right" style={{ color: C.muted }}>
-                  播放时点 ⊙ 把当前时间设给那一句
+                  播放时点击 ⊙，将当前时间设为该句的时间
                 </p>
               </div>
             </div>
@@ -772,7 +772,7 @@ const MusicApp: React.FC = () => {
             {/* Lyric list with tap-to-set */}
             <div className="flex-1 overflow-y-auto px-3 pb-6 shizuku-scrollbar relative z-10 pt-1">
               {lyric.length === 0 ? (
-                <div className="text-center text-[11px] py-12" style={{ color: C.faint }}>没有歌词可对轴</div>
+                <div className="text-center text-[11px] py-12" style={{ color: C.faint }}>暂无可对轴的歌词</div>
               ) : (
                 <div className="space-y-1.5">
                   {lyric.map((l, i) => {
@@ -798,7 +798,7 @@ const MusicApp: React.FC = () => {
                             border: `1px solid ${C.primary}30`,
                             color: C.primary,
                           }}
-                          title="把这一句设到当前播放时间"
+                          title="将此句的时间设为当前播放时间"
                         >
                           ⊙
                         </button>

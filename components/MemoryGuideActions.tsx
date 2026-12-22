@@ -22,9 +22,9 @@ export function MainApiMemoryChoice() {
                 lightLLM: { baseUrl: '', apiKey: '', model: '' },
             });
             setGuideUseMainApi(true);
-        }}>我想暂时只用主 API</button>
+        }}>暂时仅使用主 API</button>
         {followingMain && <span className="ml-2 text-[11px] font-semibold text-emerald-700">已确认跟随主 API</span>}
-        <p className="mt-1">保持副 API 留空，自动跟随设置中的主 API 整理记忆（后续主 API 换 Key 或换模型也会自动同步，消耗主 API 额度；之后也可随时换成便宜模型）。</p>
+        <p className="mt-1">保持副 API 留空，自动跟随设置中的主 API 整理记忆（后续主 API 换 Key 或换模型也会自动同步，消耗主 API 额度；之后也可随时更换为价格较低的模型）。</p>
     </div>;
 }
 

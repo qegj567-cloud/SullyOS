@@ -66,7 +66,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
    });
    if(!ok||running.current)return;
   }
-  running.current=true;setBusy(true);setRegeneratingId(id);setError('');setStatus('正在从这个事件盒的原文重新总结…');
+  running.current=true;setBusy(true);setRegeneratingId(id);setError('');setStatus('正在从该事件盒的原文重新总结…');
   try{
    const updated=await regenerateStoryArchiveSummary(entry.id,id,apiConfig);
    onUpdated(updated);setStatus('事件盒已重新总结，续写将使用新摘要。');addToast('事件盒已重新总结','success');
@@ -105,11 +105,11 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
   </div></header>
   <main className='story-page-scroll flex-1 overflow-y-auto px-5 py-6'><div className='max-w-2xl mx-auto space-y-5'>
    <section className='pb-5 border-b border-slate-200'><Archive size={30} className='text-violet-500'/><h2 className='mt-3 font-semibold'>查看事件盒，转为角色记忆</h2>
-    <p className='mt-2 text-xs leading-6 text-slate-500'>这些摘要帮助本剧情接着写。总结有误时，可用主 API 从该盒原文重新总结；想回退重推最近一段时，可将最新的事件盒拆开还原为普通正文。也可以勾选导出，或转为角色记忆。</p>
+    <p className='mt-2 text-xs leading-6 text-slate-500'>这些摘要用于本剧情的续写。总结有误时，可用主 API 从该盒原文重新总结；如需回退并重新推进最近一段，可将最新的事件盒拆开，还原为普通正文。也可勾选导出，或转为角色记忆。</p>
    </section>
-   {!boxes.length?<p className='text-sm leading-7 text-slate-500'>这条剧情还没有事件盒摘要。虚构剧场选择「事件盒」归档后，达到设置的归档条数才会生成；独立向量记忆请从剧情的向量入口查看。已有原文可在剧情页展开或导出。</p>:<>
+   {!boxes.length?<p className='text-sm leading-7 text-slate-500'>该剧情暂无事件盒摘要。虚构剧场选择「事件盒」归档后，达到设置的归档条数才会生成；独立向量记忆请从剧情的向量入口查看。已有原文可在剧情页展开或导出。</p>:<>
     <label className='block text-xs font-semibold'>接收记忆的角色<select aria-label='接收记忆的角色' disabled={busy} value={charId} onChange={e=>{setCharId(e.target.value);setSelected([]);setError('');setStatus('');}} className='mt-2 w-full p-3 rounded-xl bg-white border border-slate-200'>{actors.map(actor=><option key={actor.id} value={actor.id}>{actor.name}</option>)}</select></label>
-    <p className='text-xs leading-6 text-slate-500'>{char?.memoryPalaceEnabled?'已开启记忆宫殿：自动提炼整理后写入记忆宫殿，同时关联到神经链接。':'未开启记忆宫殿：自动提炼整理后写入神经链接记忆。'}记忆会保留「剧情经历」的说明。请填写希望这段记忆归属的日期；跨多日的盒子暂统一归到所填日期。</p>
+    <p className='text-xs leading-6 text-slate-500'>{char?.memoryPalaceEnabled?'已开启记忆宫殿：自动提炼整理后写入记忆宫殿，同时关联到神经链接。':'未开启记忆宫殿：自动提炼整理后写入神经链接记忆。'}记忆会保留「剧情经历」的说明。请填写该记忆归属的日期；跨多日的事件盒暂统一归入所填日期。</p>
     <p className='text-[11px] leading-5 text-slate-500'>转化不会改变剧情模式、原文时间或聊天的记忆整理进度。每个事件盒对同一角色只转化一次；之前转化的记忆不会随删除剧情一起删除。</p>
     <div className='flex items-center justify-between gap-2'><span className='text-xs text-slate-500'>共 {boxes.length} 个 · 选中 {selected.length} 个</span><button disabled={busy} onClick={()=>setSelected(selected.length?[]:boxes.map(b=>b.id))} className='text-xs text-violet-700 disabled:opacity-30'>{selected.length?'取消全选':'全选'}</button><button disabled={busy||!available.length} onClick={()=>setSelected(available.map(b=>b.id))} className='text-xs text-violet-700 disabled:opacity-30'>选择未转化</button></div>
     <div className='divide-y divide-slate-200'>{boxes.map((box,index)=>{
@@ -125,8 +125,8 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
         <button disabled={busy} onClick={()=>void regenerate(box.id)} aria-label={`重新总结事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-violet-200 text-violet-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{regeneratingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<ArrowClockwise size={15}/>} {regeneratingId===box.id?'正在重新总结…':'重新总结'}</button>
         {canUnpack&&<button disabled={busy} onClick={()=>void unpack(box.id)} aria-label={`拆开事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white text-slate-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{unpackingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<Archive size={15}/>} {unpackingId===box.id?'正在拆开…':'拆开事件盒'}</button>}
        </div>
-       {blockedByVector&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>后面还有一批独立向量归档，拆开会让时间线中间空一段，当前无法拆开。</p>}
-       {!!Object.keys(box.memoryConversions||{}).length&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>只更新本剧情的摘要；已转为角色记忆的内容需到神经链接或记忆宫殿单独修改。</p>}
+       {blockedByVector&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>其后还有一批独立向量归档，拆开会导致时间线出现空缺，当前无法拆开。</p>}
+       {!!Object.keys(box.memoryConversions||{}).length&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>仅更新本剧情的摘要；已转为角色记忆的内容需到神经链接或记忆宫殿单独修改。</p>}
       </div>
       {checked&&!receipt&&<label className='block ml-6 text-xs text-slate-600'>记忆日期<input type='date' aria-label={`事件盒 ${index+1} 记忆日期`} required disabled={busy} value={dates[box.id]??''} onChange={e=>setDates(current=>({...current,[box.id]:e.target.value}))} className='block mt-2 p-3 max-w-full rounded-xl border border-slate-200 bg-white'/></label>}
      </section>;

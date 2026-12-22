@@ -67,13 +67,13 @@ export default function EmojiHealthDialog({ emojis, onClose, onRemove, onRefresh
                 {!!report.unknown.length && <details>
                     <summary className="font-medium text-slate-800">待重试（{report.unknown.length}）</summary>
                     <p className="mt-1 break-words">{report.unknown.map(e => e.name).join('、')}</p>
-                    <p className="mt-1 text-xs">网络、权限或图床响应暂时无法确认，稍后可以再排查。</p>
+                    <p className="mt-1 text-xs">网络、权限或图床响应暂时无法确认，可稍后重新排查。</p>
                 </details>}
                 {!!report.usable.length && <details>
                     <summary className="font-medium text-slate-800">可用（{report.usable.length}）</summary>
                     <p className="mt-1 break-words">{report.usable.map(e => e.name).join('、')}</p>
                 </details>}
-                {confirming && <p className="text-red-600">将复查这 {problemCount} 张表情，从当前用户的表情库移除仍然打不开的条目。</p>}
+                {confirming && <p className="text-red-600">将复查这 {problemCount} 张表情，并从当前用户的表情库中移除仍无法打开的条目。</p>}
                 {error && <p role="alert" className="text-red-600">{error}</p>}
             </>}
         </div>

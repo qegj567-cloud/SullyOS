@@ -31,7 +31,7 @@ export default function EmojiExportDialog({ emojis, title = '表情包', groups,
         finally { setSharing(false); }
     };
     return createPortal(<Modal isOpen title="导出表情" onClose={onClose} footer={<button disabled={!file || sharing} onClick={share} className={MODAL_PRIMARY_BUTTON_CLASS}>{sharing ? '正在分享…' : '分享 / 保存文件'}</button>}>
-        <p className="text-sm text-slate-600">{file ? [emojis.length > links && `${emojis.length - links} 张本地表情随文件导出`, links > 0 && `${links} 条图床表情只导出链接`].filter(Boolean).join('，') + '。' : error ? '文件准备失败，请关闭后重试。' : '正在准备导出文件…'}</p>
+        <p className="text-sm text-slate-600">{file ? [emojis.length > links && `${emojis.length - links} 张本地表情随文件导出`, links > 0 && `${links} 条图床表情仅导出链接`].filter(Boolean).join('，') + '。' : error ? '文件准备失败，请关闭后重试。' : '正在准备导出文件…'}</p>
         {error && <p role="alert" className="mt-3 text-sm text-red-500">{error}</p>}
     </Modal>, document.body);
 }

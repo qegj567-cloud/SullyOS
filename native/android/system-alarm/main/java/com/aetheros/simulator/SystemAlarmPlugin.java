@@ -42,7 +42,7 @@ public class SystemAlarmPlugin extends Plugin {
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, false);
         // No EXTRA_DAYS: a calendar date cannot safely be converted to a recurring weekday.
         if (intent.resolveActivity(getContext().getPackageManager()) == null) {
-            call.reject("没有可接收创建闹钟请求的时钟应用", "NO_CLOCK_APP");
+            call.reject("未找到可接收创建闹钟请求的时钟应用", "NO_CLOCK_APP");
             return;
         }
         if (getActivity() == null) {

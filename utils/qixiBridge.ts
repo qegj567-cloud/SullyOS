@@ -187,5 +187,5 @@ export async function prepareQixiBridge(
 ): Promise<QixiBridgeBundle> {
     if (memoryBundle.bridge) return normalizeQixiBridgeBundle(memoryBundle.bridge, memoryBundle, user.name);
     if (memoryBundle.source === 'fallback') return createQixiBridgeFallback(memoryBundle, user.name);
-    throw new Error('Part 2 缺少随 Part 1 后半段生成的记忆鹊，请重新生成 Part 1。');
+    throw new Error('缺少上一阶段生成的记忆鹊，请重新生成上一阶段的内容。');
 }

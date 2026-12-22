@@ -44,13 +44,13 @@ function SinglePart({ c, options }: { c: Calibration; options: React.ReactNode }
     <ElementSearch label="搜索模型部件" value={list.query} change={list.search} />
     <label className="live2d-calibration__field">模型部件
       <select aria-label="模型部件" value={selected?.id || ''} onChange={e => c.selectElement(e.target.value)}>
-        <option value="">{list.count ? '选择部件' : '没有匹配的部件'}</option>
+        <option value="">{list.count ? '选择部件' : '未找到匹配的部件'}</option>
         {visible.map(item => <option key={item.id} value={item.id}>{item.name || item.id}{item.parentName && item.parentName !== item.name ? ' · ' + item.parentName : ''}</option>)}
       </select>
     </label>
     <Pager label="模型部件分页" page={list.page} count={list.count} change={list.setPage} />
-    {selected && <label className="live2d-calibration__field">这个部件算作
-      <select aria-label="这个部件算作" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
+    {selected && <label className="live2d-calibration__field">此部件归类为
+      <select aria-label="此部件归类为" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
         <option value="">跟随模型默认识别</option>{options}
       </select>
     </label>}
@@ -75,7 +75,7 @@ function GroupMembers({ members, checked, toggle }: {
       <input type="checkbox" aria-label={'选择成员 ' + item.id} aria-description={item.name} checked={checked.has(item.id)} onChange={e => toggle([item.id], e.target.checked)} />
       <span>{item.name || item.id}<small>{[item.parentName, item.id].filter(Boolean).join(' · ')}</small></span>
     </label>)}
-    {!list.count && <p className="live2d-calibration__hint">没有匹配的成员</p>}
+    {!list.count && <p className="live2d-calibration__hint">未找到匹配的成员</p>}
     <Pager label="组内成员分页" page={list.page} count={list.count} change={list.setPage} />
   </div>;
 }
@@ -133,7 +133,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
       {(confirmRegroup || !c.classified) && <p className="live2d-calibration__hint">{confirmRegroup ? '重新发送部件及上级名称，替换分组并保留手动分配。' : '仅发送部件及上级名称'}</p>}
       {(applied || c.report) && <p role="status">{applied || c.report}</p>}
     </div>
-    {c.probe !== undefined && <p role="status">{c.probe === null ? '这里没有点到模型。' : `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}`}</p>}
+    {c.probe !== undefined && <p role="status">{c.probe === null ? '点击位置不在模型上。' : `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}`}</p>}
     {singleOpen && <SinglePart c={c} options={options} />}
     {groups.length > 0 && <div className="live2d-calibration__groups" aria-label="部件分组" role="group">
       {selected.length > 0 && <div className="live2d-calibration__batch">

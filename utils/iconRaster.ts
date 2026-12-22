@@ -38,7 +38,7 @@ export function toSquarePngDataUrl(src: Blob | string, size: number): Promise<st
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Canvas context 拿不到');
+        if (!ctx) throw new Error('无法获取 Canvas 上下文');
 
         ctx.clearRect(0, 0, size, size);
         drawCover(ctx, img, size);

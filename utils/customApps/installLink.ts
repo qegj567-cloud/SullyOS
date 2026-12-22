@@ -43,8 +43,8 @@ export class CustomAppLinkError extends Error {
 
 const MESSAGES: Record<CustomAppLinkFailure, string> = {
   'list-unavailable': '审核名单获取失败，请稍后再试',
-  revoked: '这个 App 的审核已撤销',
-  'not-listed': '不是过审的 App',
+  revoked: '此 App 的审核已撤销',
+  'not-listed': '此 App 未通过审核',
   'platform-restricted': CUSTOM_APP_RESTRICTED_MESSAGE,
   'download-failed': '下载失败，请稍后再试',
   mismatch: '下载的包与链接不符',

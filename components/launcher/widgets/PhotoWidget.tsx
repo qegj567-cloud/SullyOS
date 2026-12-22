@@ -41,7 +41,7 @@ export function usePhotoPicker(onPicked: (token: string) => void) {
             const token = await savePhotoWidgetImage(file);
             onPickedRef.current(token);
         } catch (err) {
-            addToast(err instanceof Error && err.message ? err.message : '图片没能读取，换一张试试', 'error');
+            addToast(err instanceof Error && err.message ? err.message : '图片读取失败，请更换图片', 'error');
         } finally { setReading(false); }
     };
     return {
@@ -59,16 +59,16 @@ const PhotoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, sta
     return (
         <>
             {image ? (
-                <WidgetCard kind={KIND} size={size} label="照片，点一下换图或调整" editing={editing} onClick={staticPreview ? undefined : onSettings}>
+                <WidgetCard kind={KIND} size={size} label="照片，点击更换或调整" editing={editing} onClick={staticPreview ? undefined : onSettings}>
                     <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" draggable={false} />
                 </WidgetCard>
             ) : (
-                <WidgetCard kind={KIND} size={size} label="选一张照片" editing={editing}
+                <WidgetCard kind={KIND} size={size} label="选择照片" editing={editing}
                     onClick={staticPreview ? undefined : picker.open}
                     className="flex flex-col items-center justify-center gap-1">
                     {editing && <span aria-hidden="true" className="absolute inset-1.5 rounded-[inherit] border border-dashed border-current opacity-30" />}
                     <ImageSquare aria-hidden="true" size={size.h > 1 ? 26 : 19} weight="regular" />
-                    <WidgetPlaceholder className="text-center whitespace-nowrap">选照片</WidgetPlaceholder>
+                    <WidgetPlaceholder className="text-center whitespace-nowrap">选择照片</WidgetPlaceholder>
                 </WidgetCard>
             )}
             {!staticPreview && picker.input}

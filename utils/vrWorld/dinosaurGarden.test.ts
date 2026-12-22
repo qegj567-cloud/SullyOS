@@ -93,7 +93,7 @@ it('map props are independent and malformed storage is not overwritten',async()=
   let s=create(),before=activeGardenMap(s.dinosaurGarden!).props;s=setGardenMap(s,'coast');s=editGardenProp(s,user,{id:activeGardenMap(s.dinosaurGarden!).props[0].id,remove:true});
   expect(s.dinosaurGarden!.maps.find(m=>m.id==='grassland')!.props).toEqual(before);saveFishingMarketState(s);
   const raw=JSON.stringify({...s,dinosaurGarden:{...s.dinosaurGarden,toys:{bad:{pose:'broken'}}}});localStorage.setItem('vr_fishing_market_v1',raw);
-  await expect(mutateFishingMarket(s=>ensureDinosaurGarden(s,user))).rejects.toThrow('没有覆盖');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(raw);
+  await expect(mutateFishingMarket(s=>ensureDinosaurGarden(s,user))).rejects.toThrow('未覆盖');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(raw);
   saveFishingMarketState(s);await expect(mutateFishingMarket(s=>setGardenMap(s,'volcano'))).resolves.toMatchObject({dinosaurGarden:{activeMapId:'volcano'}});
 });
 it('backs up maps, individual paints, immutable notes and event history in the existing market backup',()=>{

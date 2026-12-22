@@ -113,9 +113,9 @@ describe('iOS 包：安装只认这次新拉到的名单', () => {
         localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list([fingerprint])));
 
         serveList(list([]));
-        await expect(installCustomApp(p)).rejects.toThrow('此版本只能安装通过审核的应用');
+        await expect(installCustomApp(p)).rejects.toThrow('此版本仅支持安装通过审核的应用');
         serveList(list([], { [fingerprint]: '有问题' }));
-        await expect(installCustomApp(p)).rejects.toThrow('此版本只能安装通过审核的应用');
+        await expect(installCustomApp(p)).rejects.toThrow('此版本仅支持安装通过审核的应用');
         serveList(null);
         await expect(installCustomApp(p)).rejects.toThrow('审核名单获取失败');
         expect(await DB.getCustomApp('test.ios-gate-new')).toBeUndefined();
@@ -217,7 +217,7 @@ describe('iOS 包：带敏感标签的过审包全链路不收', () => {
 
     it('运行页按原因选提示', () => {
         const runner = readFileSync(path.resolve(__dirname, '../apps/CustomAppRunner.tsx'), 'utf8');
-        expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'");
+        expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本仅支持运行通过审核的应用'");
     });
 
     it('浏览页：带标的不列，也没有展开行', () => {
@@ -235,7 +235,7 @@ describe('iOS 包：没有「App 制作」', () => {
         expect(COLLABORATION_MAKERS.map(maker => maker.kind)).not.toContain('custom-app');
         expect(COLLABORATION_MAKER_MAP['custom-app']).toBeDefined();
         const artifact = { kind: 'custom-app' as const, title: '小明的记账本', payload: { manifest: pkg('test.ios-gate-collab', '1.0.0').manifest, code: 'sully.storage.get("k");' } };
-        expect(validateInstallableArtifact(artifact)).toEqual(['此版本只能安装通过审核的应用']);
+        expect(validateInstallableArtifact(artifact)).toEqual(['此版本仅支持安装通过审核的应用']);
         expect(buildInstallablePreviewDocument(artifact)).toContain('小明的记账本');
     });
 });

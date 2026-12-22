@@ -203,7 +203,7 @@ const SongwritingApp: React.FC = () => {
         if (intent.entryId === 'create') { setTempCollaboratorId(intent.characterId || ''); setView('create'); return; }
         const target = songs.find(song => song.id === intent.resourceId);
         setActiveSong(target || null); setLineDrafts({}); setWorkMode('notebook'); setView(target ? 'write' : 'shelf');
-        if (intent.resourceId && !target) addToast('这份乐谱已不存在，请重新设置槽位', 'error');
+        if (intent.resourceId && !target) addToast('该乐谱已不存在，请重新设置槽位', 'error');
     });
     const [partnerGroupId, setPartnerGroupId] = useState(GROUP_FILTER_ALL); // 创作伙伴页的分组筛选
     const [tempCoverStyle, setTempCoverStyle] = useState(COVER_STYLES[0]?.id || 'dawn-blush');
@@ -381,12 +381,12 @@ const SongwritingApp: React.FC = () => {
 
     /** Step 1 → step 2: validate basics, then jump to partner-pick view. */
     const handleGoPartner = () => {
-        if (!tempTitle.trim()) { addToast('请给歌曲起个名字', 'error'); return; }
+        if (!tempTitle.trim()) { addToast('请填写歌名', 'error'); return; }
         setView('partner');
     };
 
     const handleCreate = () => {
-        if (!tempTitle.trim()) { addToast('请给歌曲起个名字', 'error'); return; }
+        if (!tempTitle.trim()) { addToast('请填写歌名', 'error'); return; }
         if (!tempCollaboratorId) { addToast('请选择一个角色作为创作伙伴', 'error'); return; }
 
         const newSong: SongSheet = {
@@ -434,7 +434,7 @@ const SongwritingApp: React.FC = () => {
 
     const handleDeleteSong = async (id: string) => {
         const confirmed = await requestConfirm({
-            title: '删除这首歌？',
+            title: '删除此歌曲？',
             message: '删除后无法恢复。',
             confirmText: '删除',
             variant: 'danger',
@@ -705,8 +705,8 @@ const SongwritingApp: React.FC = () => {
     const handleDeleteFeedback = async (groupId: string) => {
         if (!activeSong) return;
         const confirmed = await requestConfirm({
-            title: '删除这条讨论消息？',
-            message: '确定删除这条创作讨论吗？删除后无法恢复。',
+            title: '删除此讨论消息？',
+            message: '确定删除此创作讨论吗？删除后无法恢复。',
             confirmText: '删除',
             variant: 'danger',
         });
@@ -836,7 +836,7 @@ const SongwritingApp: React.FC = () => {
 
         if (!activeSong || !collaborator || generatingSlotIndex !== null) return;
         if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            addToast('请先在设置里配置 AI 模型。', 'error');
+            addToast('请先在「设置」中配置 AI 模型。', 'error');
             return;
         }
         const existingLine = (lineDrafts[slot.index] ?? lineAtSlot(activeSong, slot.index)?.content ?? '').trim();
@@ -923,7 +923,7 @@ const SongwritingApp: React.FC = () => {
                 const raw = data.choices?.[0]?.message?.content?.trim() || '';
                 generated = extractGeneratedLyricLine(raw);
             }
-            if (!generated) throw new Error(`${collaborator.name} 连续两次没有返回完整歌词，已拦截异常内容，请再试一次`);
+            if (!generated) throw new Error(`${collaborator.name} 连续两次未返回完整歌词，已拦截异常内容，请重试`);
             await saveNotebookLine(slot, generated, collaborator.id);
             addToast(existing ? `第 ${slot.index + 1} 句已刷新` : `第 ${slot.index + 1} 句已生成`, 'success');
         } catch (error: any) {
@@ -957,7 +957,7 @@ const SongwritingApp: React.FC = () => {
     const handleComplete = async () => {
 
         if (!activeSong || !collaborator) return;
-        if (activeSong.lines.filter(l => !l.isDraft).length === 0) { addToast('歌曲还没有任何歌词', 'error'); return; }
+        if (activeSong.lines.filter(l => !l.isDraft).length === 0) { addToast('歌曲暂无歌词', 'error'); return; }
 
         setIsCompleting(true);
         setShowPreviewModal(true);
@@ -1186,19 +1186,19 @@ const SongwritingApp: React.FC = () => {
         // Provider-specific key check
         if (providerArg === 'ace-step') {
             if (!apiConfig.aceStepApiKey?.trim()) {
-                addToast('请先在「设置」里填 Replicate API Token', 'error');
+                addToast('请先在「设置」中填写 Replicate API Token', 'error');
                 return;
             }
         } else {
             if (!apiConfig.minimaxApiKey && !apiConfig.apiKey) {
-                addToast('请先在「设置」里填 MiniMax API Key', 'error');
+                addToast('请先在「设置」中填写 MiniMax API Key', 'error');
                 return;
             }
         }
 
         // Cooldown gate — protects sfworker / MiniMax RPM
         if (cooldownSecsLeft > 0) {
-            addToast(`冷却中，再等 ${cooldownSecsLeft}s`, 'info');
+            addToast(`冷却中，请等待 ${cooldownSecsLeft}s`, 'info');
             return;
         }
 
@@ -1231,7 +1231,7 @@ const SongwritingApp: React.FC = () => {
             processing: '生成中…',
             downloading: '下载音频…',
             done: '完成',
-            cached: '用上次生成的版本',
+            cached: '使用上次生成的版本',
         };
 
         try {
@@ -1298,7 +1298,7 @@ const SongwritingApp: React.FC = () => {
             const updated = { ...activeSong, audio: audioMeta, musicProvider: providerArg };
             setActiveSong(updated);
             await updateSong(activeSong.id, { audio: audioMeta, musicProvider: providerArg });
-            addToast(cached ? '已命中之前生成的版本' : '出歌完成！', 'success');
+            addToast(cached ? '已使用之前生成的版本' : '歌曲生成完成！', 'success');
 
             // ── 默认 like 点亮 ── 一生成出来就自动加入「一起写的歌」相册，
             // 用 char 头像作默认封面。用户依然可以点 ❤︎ 改封面 / 移除 / 去音乐 App 听。
@@ -1331,7 +1331,7 @@ const SongwritingApp: React.FC = () => {
             // 不用手动操作。
             if (wasInAlbumBefore && currentMusicSong?.id === localId) {
                 playSong(localSong, { alsoSetQueue: false });
-                addToast('音乐 App 已切到新版本', 'info');
+                addToast('音乐 App 已切换至新版本', 'info');
             }
         } catch (err: any) {
             if (err?.name === 'AbortError') {
@@ -1340,7 +1340,7 @@ const SongwritingApp: React.FC = () => {
                 console.error('[Music] generate failed', err);
                 const msg = err?.message || String(err);
                 setAudioError(msg);
-                addToast(`出歌失败: ${msg.slice(0, 60)}`, 'error');
+                addToast(`歌曲生成失败：${msg.slice(0, 60)}`, 'error');
             }
         } finally {
             setIsGeneratingAudio(false);
@@ -1407,7 +1407,7 @@ const SongwritingApp: React.FC = () => {
     const handleConfirmAndGenerate = async () => {
         if (!activeSong) return;
         if (cooldownSecsLeft > 0) {
-            addToast(`冷却中，再等 ${cooldownSecsLeft}s`, 'info');
+            addToast(`冷却中，请等待 ${cooldownSecsLeft}s`, 'info');
             return;
         }
         const tags = promptDraft.trim();
@@ -1426,7 +1426,7 @@ const SongwritingApp: React.FC = () => {
     const handleAiWritePrompt = async () => {
         if (!activeSong) return;
         if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            addToast('请先在设置里配置 AI 模型。', 'error');
+            addToast('请先在「设置」中配置 AI 模型。', 'error');
             return;
         }
         setIsAiWritingPrompt(true);
@@ -1548,7 +1548,7 @@ const SongwritingApp: React.FC = () => {
      *  (user previously removed) it re-adds. */
     const handleSendToMusicApp = async () => {
         if (!activeSong || !activeSong.audio) {
-            addToast('歌还没生成出来', 'info');
+            addToast('歌曲尚未生成', 'info');
             return;
         }
         // Prefer the user's artwork when this song already has one.
@@ -1573,7 +1573,7 @@ const SongwritingApp: React.FC = () => {
             setActiveSong(updated);
             await updateSong(updated.id, { coverImage });
             setCoverMode('upload');
-            addToast('封面已放进歌词本', 'success');
+            addToast('封面已保存至歌词本', 'success');
         } catch {
             addToast('封面保存失败', 'error');
         }
@@ -1729,7 +1729,7 @@ const SongwritingApp: React.FC = () => {
                         <div className="flex flex-col items-center justify-center py-20 text-center px-8">
                             <div className="w-20 h-[2px] bg-stone-300/60 mb-8" />
                             <p className="text-base text-stone-500 leading-8" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>
-                                还没有写过歌
+                                暂无歌曲
                             </p>
                             <p className="text-xs text-stone-400 mt-3 leading-6">
                                 点击右上角的 +，开始第一本歌词手帖
@@ -1982,7 +1982,7 @@ const SongwritingApp: React.FC = () => {
                             <span className="text-[9px] tracking-[0.24em]" style={{ color: MusicC.faint, fontFamily: 'Georgia, serif' }}>CO-WRITING</span>
                         </div>
                         <p className="text-[10px] pl-1" style={{ color: MusicC.muted }}>
-                            决定合作角色怎么写和怎么审歌词，与上面的音乐曲风可以自由混搭
+                            决定合作角色写词和审词的方式，可与上方的音乐曲风自由搭配
                         </p>
                         <div
                             className="grid grid-cols-4 p-1 rounded-xl gap-1"
@@ -2092,7 +2092,7 @@ const SongwritingApp: React.FC = () => {
                             <label className="text-[11px] font-bold" style={{ color: MusicC.primary }}>歌词结构</label>
                             <span className="text-[9px] tracking-[0.3em]" style={{ color: MusicC.faint, fontFamily: 'Georgia, serif' }}>LYRIC STRUCTURE</span>
                         </div>
-                        <p className="text-[10px] pl-1" style={{ color: MusicC.muted }}>选一个结构作为歌词骨架，之后可自由调整</p>
+                        <p className="text-[10px] pl-1" style={{ color: MusicC.muted }}>选择一个结构作为歌词骨架，之后可自由调整</p>
                         <div className="grid grid-cols-2 gap-2">
                             {LYRIC_TEMPLATES.map(t => {
                                 const active = tempTemplate === t.id;
@@ -2146,7 +2146,7 @@ const SongwritingApp: React.FC = () => {
                                     </span>
                                 </div>
                                 <div className="text-[10px] leading-snug" style={{ color: MusicC.muted }}>
-                                    自己决定段落、句数与每句字数
+                                    自定义段落、句数与每句字数
                                 </div>
                             </button>
                         </div>
@@ -2203,7 +2203,7 @@ const SongwritingApp: React.FC = () => {
                                     className="w-full flex items-center justify-center gap-1.5 py-2 text-[10px] rounded-xl"
                                     style={{ color: MusicC.primary, border: `1px dashed ${MusicC.faint}70` }}
                                 >
-                                    <Plus size={12} /> 添加一个段落
+                                    <Plus size={12} /> 添加段落
                                 </button>
                             </div>
                         )}
@@ -2326,13 +2326,13 @@ const SongwritingApp: React.FC = () => {
                         })}
                         {characters.length === 0 && (
                             <div className="rounded-2xl p-5 text-center" style={{ background: 'rgba(255,255,255,0.6)', border: `1px dashed ${MusicC.faint}80` }}>
-                                <p className="text-[12px]" style={{ color: MusicC.muted }}>还没有可选角色 — 先去创建一个</p>
+                                <p className="text-[12px]" style={{ color: MusicC.muted }}>暂无可选角色，请先创建角色</p>
                             </div>
                         )}
                         {/* 有角色但当前分组筛后为空 */}
                         {characters.length > 0 && partnerChars.length === 0 && (
                             <div className="rounded-2xl p-5 text-center" style={{ background: 'rgba(255,255,255,0.6)', border: `1px dashed ${MusicC.faint}80` }}>
-                                <p className="text-[12px]" style={{ color: MusicC.muted }}>该分组下没有角色</p>
+                                <p className="text-[12px]" style={{ color: MusicC.muted }}>该分组下暂无角色</p>
                             </div>
                         )}
                     </div>
@@ -2753,7 +2753,7 @@ const SongwritingApp: React.FC = () => {
                                         ) : (
                                             <>
                                                 <span style={{ fontSize: 13 }}>✦</span>
-                                                AI 出歌 · 让它唱出来
+                                                AI 生成歌曲
                                                 <span style={{ fontSize: 13 }}>✦</span>
                                             </>
                                         )}
@@ -2777,7 +2777,7 @@ const SongwritingApp: React.FC = () => {
                 {/* Share Modal */}
                 <Modal isOpen={showShareModal} title="分享乐谱" onClose={() => setShowShareModal(false)}>
                     <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-                        <p className="text-xs text-stone-500 mb-3">选择一个角色，把乐谱卡片发送到聊天</p>
+                        <p className="text-xs text-stone-500 mb-3">选择一个角色，将乐谱卡片发送至聊天</p>
                         {/* 分组筛选（没建分组时不渲染），白底 Modal 走浅色 */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups}
                             value={shareGroupId} onChange={setShareGroupId} className="mb-2" />
@@ -2791,7 +2791,7 @@ const SongwritingApp: React.FC = () => {
                 </Modal>
 
                 {/* ─── 封面确认 Modal — 喜欢按钮 → 跳转音乐 App 之间的中间步骤 ─── */}
-                <Modal isOpen={showCoverConfirm} title="给这首歌选个封面" onClose={() => setShowCoverConfirm(false)}>
+                <Modal isOpen={showCoverConfirm} title="选择歌曲封面" onClose={() => setShowCoverConfirm(false)}>
                     <div className="space-y-4">
                         {/* 封面大预览 */}
                         <div className="flex items-center justify-center">
@@ -2916,7 +2916,7 @@ const SongwritingApp: React.FC = () => {
                                 className="w-full text-[10px] py-1.5 underline underline-offset-4"
                                 style={{ color: MusicC.muted }}
                             >
-                                换一张图片
+                                更换图片
                             </button>
                         )}
 
@@ -2958,7 +2958,7 @@ const SongwritingApp: React.FC = () => {
                                     fontFamily: 'Georgia, serif',
                                 }}
                             >
-                                ❤︎ {isLikedToMusic ? '保存并去听' : '加入并去听'}
+                                ❤︎ {isLikedToMusic ? '保存并播放' : '加入并播放'}
                             </button>
                         </div>
                     </div>
@@ -3015,11 +3015,11 @@ const SongwritingApp: React.FC = () => {
                         <div className="space-y-2">
                             <div className="flex items-center gap-2 pl-1">
                                 <Sparkle size={8} color={MusicC.accent} delay={0.2} />
-                                <label className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: MusicC.primary }}>选生成器</label>
+                                <label className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: MusicC.primary }}>选择生成器</label>
                             </div>
                             {(() => {
                                 const opts: { id: MusicProvider; title: string; sub: string; available: boolean; needs: string }[] = [
-                                    { id: 'minimax-free', title: 'MiniMax 免费', sub: '不花钱 · 完整长歌', available: hasMiniMaxKey, needs: 'MiniMax Key' },
+                                    { id: 'minimax-free', title: 'MiniMax 免费', sub: '免费 · 完整长歌', available: hasMiniMaxKey, needs: 'MiniMax Key' },
                                     { id: 'minimax-paid', title: 'MiniMax 付费', sub: 'Token Plan · 完整长歌', available: hasMiniMaxKey, needs: 'MiniMax Key' },
                                     { id: 'ace-step',     title: 'ACE-Step',       sub: '~$0.015 · 完整长歌', available: hasReplicateKey, needs: 'Replicate Token' },
                                 ];
@@ -3066,10 +3066,10 @@ const SongwritingApp: React.FC = () => {
                             })()}
                             <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 {provider === 'ace-step'
-                                    ? '完整长歌（最长 4 分钟）— 自费走 Replicate，约 ¥0.1-0.3/首'
+                                    ? '完整长歌（最长 4 分钟）— 通过 Replicate 付费生成，约 ¥0.1-0.3/首'
                                     : provider === 'minimax-paid'
-                                        ? '完整长歌（最长 4-6 分钟）— 出歌更快、不易排队'
-                                        : '完整长歌（最长 4-6 分钟）— 完全免费 · 用你已填的 MiniMax Key'}
+                                        ? '完整长歌（最长 4-6 分钟）— 生成更快、不易排队'
+                                        : '完整长歌（最长 4-6 分钟）— 完全免费 · 使用已填写的 MiniMax Key'}
                             </p>
                         </div>
 
@@ -3078,7 +3078,7 @@ const SongwritingApp: React.FC = () => {
                             <div className="flex items-center gap-2 pl-1">
                                 <span className="font-bold italic" style={{ fontFamily: 'Georgia, serif', color: MusicC.accent, fontSize: 15, letterSpacing: '0.05em' }}>I</span>
                                 <CrossStar size={7} color={MusicC.glow} delay={0} />
-                                <label className="text-[10px] font-bold uppercase tracking-[0.25em]" style={{ color: MusicC.primary }}>快速选声线</label>
+                                <label className="text-[10px] font-bold uppercase tracking-[0.25em]" style={{ color: MusicC.primary }}>快速选择声线</label>
                                 <div className="flex-1 h-px" style={{ background: `linear-gradient(to right, ${MusicC.glow}55, transparent)` }} />
                             </div>
                             <div className="grid grid-cols-3 gap-1.5">
@@ -3192,7 +3192,7 @@ const SongwritingApp: React.FC = () => {
                             <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 {provider === 'ace-step'
                                     ? '逗号分隔的英文 tag。常用 vocal 类：female/male vocal、breathy/husky/sweet；风格：pop/rock/jazz/lo-fi；情绪：dreamy/upbeat/melancholy。'
-                                    : '逗号分隔的中文描述（MiniMax 中文模型，自然中文最好用）。例：女声 / 气声 / 慵懒哼唱 / 爵士 / 钢琴 / 黑胶噪点 / 60bpm / e 小调。'}
+                                    : '逗号分隔的中文描述（MiniMax 中文模型，推荐使用自然中文）。例：女声 / 气声 / 慵懒哼唱 / 爵士 / 钢琴 / 黑胶噪点 / 60bpm / e 小调。'}
                             </p>
                         </div>
 
@@ -3208,8 +3208,8 @@ const SongwritingApp: React.FC = () => {
                             <Sparkle size={9} color={MusicC.accent} delay={0} />
                             <span>
                                 {provider === 'ace-step'
-                                    ? '约 30-60s 出歌 · ~¥0.1-0.3/首'
-                                    : '约 30-60s 出歌 · 免费完整长歌'}
+                                    ? '约 30-60s 生成 · ~¥0.1-0.3/首'
+                                    : '约 30-60s 生成 · 免费完整长歌'}
                             </span>
                         </div>
 
@@ -3542,7 +3542,7 @@ const SongwritingApp: React.FC = () => {
                                                     className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-45"
                                                     style={{ color: paper.ink, border: `1px solid ${paper.rule}`, background: 'rgba(255,255,255,.24)' }}
                                                     title={line ? `让 ${collaborator?.name || 'C'} 重写第 ${slot.index + 1} 句` : `让 ${collaborator?.name || 'C'} 生成第 ${slot.index + 1} 句`}
-                                                    aria-label={line ? '刷新这一句' : '生成这一句'}
+                                                    aria-label={line ? '刷新此句' : '生成此句'}
                                                 >
                                                     {isGenerating
                                                         ? <ArrowsClockwise size={14} className="animate-spin" />

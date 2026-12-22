@@ -11,7 +11,7 @@ export const ROOM_SHORTCUT_MODES = [
   { id: 'home3D', name: '拜访 3D', detail: '进入角色的 3D 家园（测试版）' },
 ] as const;
 type Entry = { id: string; name: string; detail: string; parent?: string; target?: 'characters' | 'resources' };
-const pages = (...items: [string, string, Entry['target']?][]): Entry[] => items.map(([id, name, target]) => ({ id, name, detail: target === 'characters' ? '继续选择角色' : target === 'resources' ? '继续选择具体内容' : '直接打开这个页面', target }));
+const pages = (...items: [string, string, Entry['target']?][]): Entry[] => items.map(([id, name, target]) => ({ id, name, detail: target === 'characters' ? '继续选择角色' : target === 'resources' ? '继续选择具体内容' : '直接打开此页面', target }));
 /** Only destinations with a matching App receiver belong here. No App modules are imported.
  * iOS 包不带的页面（docs/ios-package.md）不列出；已保存的这类快捷入口退回到所在 App 的首页。 */
 export const APP_SHORTCUT_ENTRIES: Partial<Record<AppID, Entry[]>> = {

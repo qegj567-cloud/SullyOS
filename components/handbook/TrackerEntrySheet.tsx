@@ -205,7 +205,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                             : <div className="w-16 h-16 flex items-center justify-center text-2xl" style={{ color: PAPER_TONES.inkFaint }}>📷</div>
                         }
                         <span className="text-[12px]" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
-                            {v ? '换一张' : '点这里拍/选'}
+                            {v ? '换一张' : '拍摄或选择照片'}
                         </span>
                     </label>
                 );
@@ -283,7 +283,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                         <button
                             onClick={async () => {
                                 const confirmed = await requestConfirm({
-                                    title: '删除这天的打卡？',
+                                    title: '删除当天的打卡？',
                                     message: `确定要删除 ${date}「${tracker.name}」的打卡记录吗？`,
                                     confirmText: '删除',
                                     variant: 'danger',

@@ -43,7 +43,7 @@ describe('桌面组件自定义 CSS 校验', () => {
 
     it('拒绝标签字样、超长内容和非文本', () => {
         expect(validateLauncherWidgetCss('.sully-widget{}</style><script>alert(1)</script>').isValid).toBe(false);
-        expect(validateLauncherWidgetCss(`.sully-widget{content:"${'a'.repeat(1024 * 1024)}"}`).errors[0]).toContain('太长');
+        expect(validateLauncherWidgetCss(`.sully-widget{content:"${'a'.repeat(1024 * 1024)}"}`).errors[0]).toContain('过长');
         expect(validateLauncherWidgetCss(42).isValid).toBe(false);
     });
 

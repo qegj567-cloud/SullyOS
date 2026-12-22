@@ -303,7 +303,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 void logVRApiCall({
                     ts: Date.now(), charId: char.id, charName: char.name, ok: false, ms: 0,
                     kind: 'throttled', charEnabled: !!char.vrState?.enabled,
-                    note: `距上次登入才 ${Math.round(since / 1000)} 秒，不到下限 ${Math.round(minGap / 60000)} 分钟，已拦下（累计 ${times} 次）`,
+                    note: `距上次登入仅 ${Math.round(since / 1000)} 秒，低于下限 ${Math.round(minGap / 60000)} 分钟，已拦截（累计 ${times} 次）`,
                 });
             }
             return { ok: false, reason: 'too-soon' };

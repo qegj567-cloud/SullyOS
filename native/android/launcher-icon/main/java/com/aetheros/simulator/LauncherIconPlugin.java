@@ -51,7 +51,7 @@ public class LauncherIconPlugin extends Plugin {
     public synchronized void setIcon(PluginCall call) {
         String icon = call.getString("icon");
         if (!"jellyfish".equals(icon) && !"classic".equals(icon)) {
-            call.reject("只支持水母或经典图标", "INVALID_ICON");
+            call.reject("仅支持水母或经典图标", "INVALID_ICON");
             return;
         }
         try {

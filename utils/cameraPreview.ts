@@ -124,9 +124,9 @@ export function createCameraPreview(options: Options) {
         attachedVideo = video;
         video.srcObject = result;
         options.track?.(tracks[0]);
-        startupTimer = later(() => recover('相机没有返回画面，请重试或从相册选择。'), 10000);
+        startupTimer = later(() => recover('相机未返回画面，请重试或从相册选择。'), 10000);
         if (tracks.some(track => track.muted)) muted();
-        void video.play().then(ready, () => fail('相机预览未能播放，请点重试；仍失败可从相册选择。'));
+        void video.play().then(ready, () => fail('相机预览未能播放，请点击重试；仍失败可从相册选择。'));
       }, error => {
         if (!current()) return;
         const name = error?.name;
@@ -134,7 +134,7 @@ export function createCameraPreview(options: Options) {
           recover('摄像头暂时不可用，请关闭其他使用相机的页面或应用后重试。'); return;
         }
         fail(name === 'NotAllowedError' ? '未获得相机权限，请在浏览器设置中允许访问相机后重试。'
-          : name === 'NotFoundError' ? '没有找到可用摄像头。'
+          : name === 'NotFoundError' ? '未找到可用摄像头。'
           : error instanceof Error ? error.message : '无法打开相机，请重试。');
       });
     };

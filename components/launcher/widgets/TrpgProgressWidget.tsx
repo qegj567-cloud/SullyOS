@@ -26,7 +26,7 @@ const TrpgProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stat
             <WidgetCard kind={KIND} size={size} label="冒险进度" editing={editing} onClick={open}
                 className="flex flex-col gap-2 p-3.5">
                 <WidgetAppHeader app={AppID.Game} title="冒险进度" />
-                {view === null && <WidgetPlaceholder className="flex-1 flex items-center">还没有开过局，去 TRPG 开一局</WidgetPlaceholder>}
+                {view === null && <WidgetPlaceholder className="flex-1 flex items-center">暂无跑团记录，请前往 TRPG 创建</WidgetPlaceholder>}
             </WidgetCard>
         );
     }

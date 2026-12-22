@@ -552,13 +552,13 @@ Generate realistic results linking to hypothetical URLs.`;
                         />
                         <p className="text-[10px] text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
                             <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站{packageHas('xiaohongshu') ? '、小红书' : ''}）。<br/>
-                            但页面由 AI 重新排版呈现，可能和原网站不一样。
+                            但页面由 AI 重新排版呈现，可能与原网站不同。
                         </p>
                     </div>
                     <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                         <div className="flex-1">
                             <span className="text-sm font-bold text-slate-700 block">启用真实搜索</span>
-                            <span className="text-[10px] text-slate-400 block">搜真实网络内容；搜不到时改由 AI 模拟生成。</span>
+                            <span className="text-[10px] text-slate-400 block">搜索真实网络内容；无结果时改由 AI 模拟生成。</span>
                         </div>
                         <Switch checked={useRealSearch} onChange={setUseRealSearch} aria-label="启用真实搜索" />
                     </div>

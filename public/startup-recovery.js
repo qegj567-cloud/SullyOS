@@ -176,7 +176,7 @@
     }
     function fail() {
       if (!active) return;
-      stopped(); message('更新尚未完成。请保留网站数据，联网后点「检查更新并重试」。仍未恢复时，请关闭其他同站页面再试。');
+      stopped(); message('更新尚未完成。请保留网站数据，联网后点击「检查更新并重试」。仍未恢复时，请关闭其他同站页面再试。');
     }
     function changed() {
       if (!active || !approved || navigator.serviceWorker.controller !== approved) return;
@@ -187,7 +187,7 @@
       if (preparing || !active) return;
       if (!worker) { fail(); return; }
       preparing = worker;
-      message(automatic ? '正在确认新版启动资源是否完整，请保留网站数据…' : '正在校验并补齐启动资源，完成后重新打开；已下好的文件会保留…');
+      message(automatic ? '正在确认新版启动资源是否完整，请保留网站数据…' : '正在校验并补齐启动资源，完成后重新打开；已下载的文件会保留…');
       try {
         channel = new MessageChannel();
         channel.port1.onmessage = function (event) {

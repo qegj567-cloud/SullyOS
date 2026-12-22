@@ -4,17 +4,17 @@ import React from 'react';
 import { MODEL_KIND_PERMISSION, modelPurposeKind, type CustomAppManifest, type CustomAppModelPurpose, type CustomAppPermission, type CustomAppWritePurpose, type CustomAppWriteTarget } from '../../utils/customApps/types';
 
 export const CUSTOM_APP_PERMISSION_TEXT: Record<CustomAppPermission, string> = {
-  characters: '读取你亲手挑选的角色的名字、头像、设定和挂载的世界书',
+  characters: '读取你选择的角色的名字、头像、设定和挂载的世界书',
   'user.profile': '读取你的名字和人设',
   'chat.read': '读取你允许的角色的最近聊天',
   'memory.recall': '读取你允许的角色的记忆',
   'calendar.read': '读取你允许的角色的纪念日',
-  model: '用你配置的 API 调模型，会消耗额度',
-  vision: '用你配置的识图 API 识图，会消耗额度',
-  speech: '用角色的音色语音合成并朗读，会消耗额度',
-  'images.pick': '请你选取图片交给它，每次都由你亲手选',
+  model: '使用你配置的 API 调用模型，会消耗额度',
+  vision: '使用你配置的识图 API 识图，会消耗额度',
+  speech: '使用角色的音色合成语音并朗读，会消耗额度',
+  'images.pick': '使用你选取的图片，每次均由你手动选择',
   audio: '播放声音',
-  write: '把内容写进你的数据',
+  write: '将内容写入你的数据',
   network: '联网，向其登记的地址发送数据',
 };
 
@@ -27,7 +27,7 @@ const WRITE_TARGET_TEXT: Record<CustomAppWriteTarget, string> = {
   'chat.text': '私聊里的文字消息',
   'chat.html': '私聊里的卡片',
   'worldbook.entry': '世界书条目',
-  'worldbook.character': '世界书条目，挂给角色',
+  'worldbook.character': '世界书条目，挂载至角色',
   'memory.daily': '角色的日度记忆',
   'memory.palace': '角色的记忆宫殿',
   'bank.transaction': '银行收支',
@@ -45,7 +45,7 @@ export const customAppWriteTargetText = (purpose: Pick<CustomAppWritePurpose, 't
 export const CUSTOM_APP_TRIGGER_TEXT = { user: '手动', auto: '自动' } as const;
 
 const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 'requiredPermissions' | 'modelPurposes' | 'writePurposes' | 'imageUrls' | 'requests' | 'secrets'>> = ({ permissions, requiredPermissions = [], modelPurposes, writePurposes = [], imageUrls = [], requests = [], secrets = [] }) => {
-  if (!permissions.length) return <p className="text-sm text-slate-600">只使用它自己的存储</p>;
+  if (!permissions.length) return <p className="text-sm text-slate-600">仅使用自身的存储</p>;
   return (
     <ul className="space-y-2">
       {permissions.map((permission) => (

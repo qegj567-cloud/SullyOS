@@ -55,7 +55,7 @@ const CharCreatorDevApp: React.FC = () => {
     };
 
     const save = async () => {
-        if (!src) { addToast?.('先选一张图', 'error'); return; }
+        if (!src) { addToast?.('请先选择图片', 'error'); return; }
         const part: CustomCreatorPart = {
             id: `${categoryKey}_cc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
             categoryKey,
@@ -90,11 +90,11 @@ const CharCreatorDevApp: React.FC = () => {
     // 内置素材随包发给所有用户，而不是每台设备各存 base64 / 把 base64 塞进 HTML 撑大体积。
     const [exporting, setExporting] = useState(false);
     const downloadPack = async (items: BuiltinPackItem[], hint: string) => {
-        if (!items.length) { addToast?.('没有可导出的部件', 'error'); return; }
+        if (!items.length) { addToast?.('暂无可导出的部件', 'error'); return; }
         setExporting(true);
         try {
             const { blob, plan } = await buildBuiltinPartsPackZip(items);
-            if (!plan.manifest.length) { addToast?.('没有可导出的部件（都缺类目）', 'error'); return; }
+            if (!plan.manifest.length) { addToast?.('暂无可导出的部件（均缺少类目）', 'error'); return; }
             const result = await shareOrDownloadBlob({
                 blob,
                 fileName: `creator_builtin_parts_${hint}_${Date.now()}.zip`,
@@ -124,7 +124,7 @@ const CharCreatorDevApp: React.FC = () => {
             const result = await parseCreatorPsd(await f.arrayBuffer());
             setPsdParts(result.parts);
             setPsdWarnings(result.warnings);
-            if (!result.parts.length) addToast?.('没解析出部件，检查图层组结构', 'error');
+            if (!result.parts.length) addToast?.('未解析出部件，请检查图层组结构', 'error');
         } catch (err) {
             console.error('[CharCreatorDev] PSD 解析失败', err);
             addToast?.('PSD 解析失败：' + String((err as Error)?.message || err), 'error');
@@ -140,7 +140,7 @@ const CharCreatorDevApp: React.FC = () => {
 
     const savePsdParts = async () => {
         const ready = psdParts.filter(p => p.categoryKey);
-        if (ready.length < psdParts.length) { addToast?.('还有部件没选类目', 'error'); return; }
+        if (ready.length < psdParts.length) { addToast?.('有部件未选择类目', 'error'); return; }
         for (const p of ready) {
             const part: CustomCreatorPart = {
                 id: `${p.categoryKey}_cc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -181,8 +181,8 @@ const CharCreatorDevApp: React.FC = () => {
                 <div className="rounded-xl p-3 border border-amber-400/30 bg-amber-400/10 flex gap-2">
                     <Warning size={16} weight="fill" className="text-amber-300 mt-0.5 shrink-0" />
                     <div className="text-[10.5px] text-amber-100/90 leading-relaxed">
-                        部件须是<b>透明背景 PNG</b>，且与捏人器画布<b>同尺寸、同锚点</b>（整幅图按位置叠层），否则会错位。
-                        新部件会注入到「特别时光」和「彼方」的捏人器里——<b>下次打开捏人器</b>时生效。
+                        部件须为<b>透明背景 PNG</b>，且与捏人器画布<b>同尺寸、同锚点</b>（整幅图按位置叠层），否则会错位。
+                        新部件将添加到「特别时光」和「彼方」的捏人器，<b>下次打开捏人器</b>时生效。
                     </div>
                 </div>
 
@@ -194,7 +194,7 @@ const CharCreatorDevApp: React.FC = () => {
                     </div>
                     <button onClick={() => setShowRules(v => !v)}
                         className="text-[10.5px] font-bold text-amber-200/90 flex items-center gap-1 active:opacity-70">
-                        {showRules ? '▾' : '▸'} PSD 命名规则（给创作者看）
+                        {showRules ? '▾' : '▸'} PSD 命名规则（面向创作者）
                     </button>
                     {showRules && (
                         <div className="text-[10px] text-white/55 leading-relaxed space-y-2 rounded-lg bg-black/25 p-2.5 border border-white/10">
@@ -203,7 +203,7 @@ const CharCreatorDevApp: React.FC = () => {
                                 例：<code>眼睛</code> 组里放 <code>杏眼</code> / <code>圆眼</code> / <code>狐狸眼</code> 各一层 → 拆成三个眼睛部件。
                             </div>
                             <div>
-                                <b className="text-white/85">② 组名 = 类目</b>（下面任一名字都认，中文英文都行）：
+                                <b className="text-white/85">② 组名 = 类目</b>（以下任一名称均可识别，中英文皆可）：
                                 <div className="flex flex-wrap gap-1 mt-1">
                                     {CC_CATEGORIES.map(c => (
                                         <span key={c.key} className="px-1.5 py-0.5 rounded bg-white/8 text-white/75">
@@ -212,11 +212,11 @@ const CharCreatorDevApp: React.FC = () => {
                                     ))}
                                 </div>
                             </div>
-                            <div><b className="text-white/85">③ 图层名 = 部件显示名</b>，随便起（杏眼、云朵刘海…）。</div>
+                            <div><b className="text-white/85">③ 图层名 = 部件显示名</b>，可自由命名（杏眼、云朵刘海…）。</div>
                             <div><b className="text-white/85">④ 换色</b>：名字加 <code>#色</code> 强制可换色、<code>#原色</code> 强制不可换色；不写时<b>头发四类 + 眼睛默认可换色</b>，其余默认不可。</div>
-                            <div><b className="text-white/85">⑤ 显示 / 隐藏</b>：要导入的图层<b>保持显示</b>（小眼睛打开）；<b>隐藏的图层会被跳过</b>——正好用来藏草稿/参考层。图层不透明度记得拉满 100%。</div>
-                            <div><b className="text-white/85">⑥ 画布</b>：<b>472×472</b> 正方形（过大会自动缩，只要锚点/构图对齐即可）。</div>
-                            <div className="text-white/40">认不出类目也没关系，导进来后每个部件可在下面手动选类目。</div>
+                            <div><b className="text-white/85">⑤ 显示 / 隐藏</b>：要导入的图层<b>保持显示</b>（图层眼睛图标开启）；<b>隐藏的图层会被跳过</b>，可用于存放草稿或参考层。请将图层不透明度设为 100%。</div>
+                            <div><b className="text-white/85">⑥ 画布</b>：<b>472×472</b> 正方形（过大时自动缩小，锚点与构图对齐即可）。</div>
+                            <div className="text-white/40">未识别出类目的部件，可在导入后于下方手动选择类目。</div>
                         </div>
                     )}
                     <input ref={psdRef} type="file" accept=".psd" className="hidden" onChange={e => void onPsdFile(e.target.files?.[0])} />
@@ -301,7 +301,7 @@ const CharCreatorDevApp: React.FC = () => {
                         className="w-full rounded-lg bg-white/8 px-3 py-2 text-[13px] text-white placeholder-white/40 outline-none" />
                     <label className="flex items-center gap-2 text-[12px] text-white/80">
                         <input type="checkbox" checked={tintable} onChange={e => setTintable(e.target.checked)} className="accent-amber-400 w-4 h-4" />
-                        可换色（tintable）—— 仅当这张图是单色线稿/可着色层时勾选
+                        可换色（tintable）—— 仅当图片为单色线稿或可着色层时勾选
                     </label>
                     <button onClick={save} disabled={!src}
                         className="w-full rounded-xl py-2.5 text-[13px] font-bold text-black disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#fbbf24,#f59e0b)' }}>
@@ -317,7 +317,7 @@ const CharCreatorDevApp: React.FC = () => {
                     </button>
                 )}
                 {parts.length === 0 ? (
-                    <p className="text-[11px] text-white/40 py-4 text-center">还没有自定义部件。</p>
+                    <p className="text-[11px] text-white/40 py-4 text-center">暂无自定义部件。</p>
                 ) : (
                     <div className="space-y-3">
                         {Object.keys(grouped).map(key => (

@@ -81,7 +81,7 @@ export function CustomWidgetManager() {
         try {
             parsed = JSON.parse(source);
         } catch {
-            setError('这段内容不是合法的 JSON。请粘贴完整的模板，从 { 开始到 } 结束。');
+            setError('内容不是有效的 JSON。请粘贴从 { 到 } 的完整模板。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '不是JSON' });
             return;
         }
@@ -96,7 +96,7 @@ export function CustomWidgetManager() {
         const listOf = (current: typeof theme) => (Array.isArray(current.launcherCustomWidgets) ? current.launcherCustomWidgets : []);
         if (listOf(theme).some(item => item?.id === widget.id) && !(await requestConfirm({
             title: '替换同名模板？',
-            message: `已经有一个 id 为「${widget.id}」的模板。替换后，桌面上已经放着的这个组件会跟着变成新模板。`,
+            message: `已存在 id 为「${widget.id}」的模板。替换后，桌面上使用该模板的组件将同步更新。`,
             confirmText: '替换',
             variant: 'warning',
         }))) {
@@ -110,7 +110,7 @@ export function CustomWidgetManager() {
                 launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
             });
         } catch {
-            setError('模板没能保存，请稍后再试一次。');
+            setError('模板保存失败，请稍后再试。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '保存失败' });
             return;
         }
@@ -126,7 +126,7 @@ export function CustomWidgetManager() {
         try {
             content = await file.text();
         } catch {
-            setError('读不了这个文件，请换一个 .json 文件，或者把内容直接粘贴进来。');
+            setError('无法读取此文件，请更换 .json 文件，或直接粘贴内容。');
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' });
             return;
         }
@@ -149,7 +149,7 @@ export function CustomWidgetManager() {
     const remove = async (widget: LauncherCustomWidget) => {
         if (!(await requestConfirm({
             title: `删除「${widget.name || widget.id}」？`,
-            message: '模板会从组件库里删除，桌面上用这个模板的组件也会一起移除。',
+            message: '模板将从组件库中删除，桌面上使用该模板的组件也将一并移除。',
             confirmText: '删除',
         }))) return;
         await osRef.current.updateTheme(removeCustomWidgetPatch(osRef.current.theme, widget.id));
@@ -171,10 +171,10 @@ export function CustomWidgetManager() {
                                 <div className="flex items-center gap-2">
                                     <span className="flex-1 min-w-0">
                                         <span className="block text-sm font-semibold text-[#4b4136] truncate">{widget.name || widget.id}</span>
-                                        <span className="block text-[10px] text-[#8a7a66] truncate">{sizes || '没有可用尺寸'}</span>
+                                        <span className="block text-[10px] text-[#8a7a66] truncate">{sizes || '无可用尺寸'}</span>
                                         {!validation.ok && (
                                             <span className="block text-[10px] leading-4 text-rose-600">
-                                                <span className="font-bold">有问题</span>：{firstSentence(validation.error)}
+                                                <span className="font-bold">模板有误</span>：{firstSentence(validation.error)}
                                             </span>
                                         )}
                                     </span>
@@ -208,7 +208,7 @@ export function CustomWidgetManager() {
             />
             {error && <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{error}</div>}
             <div className="flex gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#4b4136]">选文件</button>
+                <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#4b4136]">选择文件</button>
                 <button type="button" disabled={!text.trim()} onClick={() => void importText(text)} className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40">导入模板</button>
                 <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={event => void importFile(event.target.files?.[0])} />
             </div>
@@ -216,11 +216,11 @@ export function CustomWidgetManager() {
             {imported && (
                 <div className="space-y-2">
                     <CustomWidgetPreview widget={imported} />
-                    <p className="text-[11px] leading-5 text-[#6b5d4d]">「{imported.name}」已导入。在上面的「自制」分组里点尺寸加到桌面。</p>
+                    <p className="text-[11px] leading-5 text-[#6b5d4d]">「{imported.name}」已导入。在上方「自制」分组中选择尺寸，即可添加到桌面。</p>
                 </div>
             )}
 
-            <p className="text-[11px] leading-5 text-[#8a7a66]">也可以在「协同工作」里选「桌面组件」制作器，让角色帮忙写一个模板。</p>
+            <p className="text-[11px] leading-5 text-[#8a7a66]">也可在「协同工作」中选择「桌面组件」制作器，由角色协助编写模板。</p>
             {confirmDialog}
         </div>
     );

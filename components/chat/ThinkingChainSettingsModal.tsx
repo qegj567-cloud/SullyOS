@@ -92,7 +92,7 @@ const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, characte
                         </select>
                     </div>
                     <p className="thinking-setting-hint">{value.scope === 'character'
-                        ? '只编辑这个角色的提示词。切回「所有角色」即可跟随共用设置。'
+                        ? '仅编辑此角色的提示词。切回「所有角色」即可跟随共用设置。'
                         : '修改会用于当前用户空间中所有跟随共用设置的角色。'}</p>
                 </section>
                 <section>
@@ -106,7 +106,7 @@ const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, characte
                     </div>
                     <p className="thinking-setting-hint">{value.mode === 'replace'
                         ? '只使用你填写的心象提示词。留空时不发送心象提示词。'
-                        : '把下方内容加在默认心象提示词之后。留空沿用默认。'}</p>
+                        : '将下方内容追加到默认心象提示词之后。留空则沿用默认。'}</p>
                     <textarea aria-label="自定义心象提示词" value={draftPrompt} onChange={event => setDraftPrompt(event.target.value)} onBlur={commitPrompt}
                         placeholder="比如：请用中文概括思考，多写一些感官细节…" />
                 </section>
@@ -115,12 +115,12 @@ const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, characte
                     <p>「心象」展示模型或渠道返回的思考文字。有些模型只提供摘要，不代表完整的内部思考，也不保证每轮都有。</p>
                     <p>这些文字可能是分析、规划或自言自语，语气不一定像角色台词。被识别为心象的文字与聊天正文分开保存，不作为普通聊天记录传给下一轮。</p>
                     <p>关闭显示不等于关闭模型推理，也不保证减少思考用量。卡片风格在「个性装扮 → 心象」调整。</p>
-                    <h4>开了却没有卡片？</h4>
-                    <p>模型或渠道可能没有返回可显示的文字，摘要也可能比实际推理短。同一模型在别处有、这里没有时，可向渠道确认是否分别返回思考和正文。</p>
-                    <h4>思考一直是英文？</h4>
-                    <p>语言由模型和渠道决定，自定义提示词不保证有效。长按心象可选择「复制全文」或「翻译成中文」；翻译只处理这一条心象，保留原文，不改聊天正文。</p>
+                    <h4>已开启但未显示卡片？</h4>
+                    <p>模型或渠道可能没有返回可显示的文字，摘要也可能比实际推理短。同一模型在其他平台有、此处没有时，可向渠道确认是否分别返回思考和正文。</p>
+                    <h4>思考内容始终为英文？</h4>
+                    <p>语言由模型和渠道决定，自定义提示词不保证有效。长按心象可选择「复制全文」或「翻译成中文」；翻译仅处理该条心象，保留原文，不修改聊天正文。</p>
                     <h4>思考出现在聊天气泡里？</h4>
-                    <p>先更新页面，再试一次新回复。如仍出现，请反馈完整模型名、是否流式，以及渠道是否将思考混入正文。无需清空历史；关闭心象无法可靠隐藏没有标记的正文。</p>
+                    <p>请先更新页面，再重新发起一次回复。如仍出现，请反馈完整模型名、是否流式，以及渠道是否将思考混入正文。无需清空历史；关闭心象无法可靠隐藏没有标记的正文。</p>
                 </details>
             </div>
         </div>

@@ -64,15 +64,15 @@ describe('describeAmsgFetchFailure — 把 fetch 异常翻成人话', () => {
     );
 
     expect(kind).toBe('网络失败');
-    // 域名：不说打的是哪儿，用户没法判断是自己网络的问题还是地址填错了。
+    // 域名：不说打的是哪儿，用户没法判断是自己网络的问题还是地址有误。
     expect(message).toContain('amsg.example.workers.dev');
-    expect(message).toContain('连不上');
+    expect(message).toContain('无法连接');
     // 三条自查线索都要在，缺一条就会有人往错的方向翻。
     expect(message).toContain('直连教程');
-    expect(message).toContain('地址填错');
+    expect(message).toContain('地址有误');
     // 最要紧的一句：别让用户以为主动消息整个废了。
     expect(message).toContain('推送');
-    expect(message).toMatch(/不走这条路|不受影响/);
+    expect(message).toMatch(/不经过此连接|不受影响/);
     // 光秃秃的英文原文不该是用户看到的全部。
     expect(message).not.toBe('Failed to fetch');
   });
@@ -87,7 +87,7 @@ describe('describeAmsgFetchFailure — 把 fetch 异常翻成人话', () => {
 
     for (const result of [safari, firefox]) {
       expect(result.kind).toBe('网络失败');
-      expect(result.message).toContain('连不上');
+      expect(result.message).toContain('无法连接');
     }
   });
 
@@ -144,7 +144,7 @@ describe('describeAmsgFetchFailure — 把 fetch 异常翻成人话', () => {
     );
     expect(badHeader.kind).toBe('其他');
     expect(badHeader.message).toContain('Invalid value');
-    expect(badHeader.message).not.toContain('连不上');
+    expect(badHeader.message).not.toContain('无法连接');
   });
 
   it('认不出来的异常保留原文，不吞成一句「网络错误」', () => {
@@ -233,12 +233,12 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
 
   it('连不上时其余各项是 unknown，不假装绿', () => {
     const rows = buildAmsgDiagnosticRows({
-      probe: { reachable: false, reason: '连不上你的 Worker（amsg.example.workers.dev）。' },
+      probe: { reachable: false, reason: '无法连接你的 Worker（amsg.example.workers.dev）。' },
       localPushSubscribed: true,
     });
 
     expect(rowOf(rows, 'reachable').level).toBe('bad');
-    expect(rowOf(rows, 'reachable').detail).toContain('连不上');
+    expect(rowOf(rows, 'reachable').detail).toContain('无法连接');
     expect(rows.filter((row) => row.key !== 'reachable').every((row) => row.level === 'unknown')).toBe(true);
     expect(rows.some((row) => row.level === 'ok')).toBe(false);
   });
@@ -313,7 +313,7 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
     expect(schema.level).toBe('unknown');
     expect(schema.level).not.toBe('ok');
     // 过去这一档说的就是这句——它正是那个假绿灯。
-    expect(schema.detail).not.toContain('表和列都齐了');
+    expect(schema.detail).not.toContain('数据表和列均完整');
     // 整块体检的基调也不能是「一切正常」。
     expect(summarizeAmsgDiagnostics(rows)).not.toBe('ok');
   });
@@ -353,7 +353,7 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
     // 后端太旧：指向「更新 Worker」，不是「重新连接」。
     expect(rowFor('unsupported').detail).toContain('更新 Worker');
     // 库刚醒：再体检一次就好，不用改任何东西。
-    expect(rowFor('timeout').detail).toContain('过一会儿');
+    expect(rowFor('timeout').detail).toContain('稍后重新检查');
     // 老 worker 不报这一项 → 退回原来那句笼统的，不能变成空字符串。
     expect(rowFor(undefined).detail).toContain('重新连接并验证');
     expect(rowFor(undefined).detail.length).toBeGreaterThan(10);
@@ -393,7 +393,7 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
 
     const schema = rowOf(rows, 'schema');
     expect(schema.level).toBe('bad');
-    expect(schema.detail).not.toContain('表和列都齐了');
+    expect(schema.detail).not.toContain('数据表和列均完整');
     expect(schema.detail).toContain('重新连接并验证');
   });
 
@@ -485,7 +485,7 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
     expect(device.detail).toContain('开启通知与推送');
   });
 
-  it('这台设备根本没订阅时也报红，而不是看云端脸色', () => {
+  it('此设备根本没订阅时也报红，而不是看云端脸色', () => {
     const rows = buildAmsgDiagnosticRows({
       probe: { reachable: true, report: healthyReport() },
       localPushSubscribed: false,
@@ -509,7 +509,7 @@ describe('buildAmsgDiagnosticRows — 红绿判定', () => {
     registeredAtMs: REGISTERED_AT,
   });
 
-  it('登记状态全对，但上一次推送被判订阅失效 → 这台设备报红并指向「重置订阅」', () => {
+  it('登记状态全对，但上一次推送被判订阅失效 → 此设备报红并指向「重置订阅」', () => {
     const rows = buildAmsgDiagnosticRows({
       probe: { reachable: true, report: withDelivery(goneAt('2026-08-10T05:06:00.000Z')) },
       localPushSubscribed: true,
@@ -651,7 +651,7 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
   const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
   /** 只留时分，断言里好认。 */
   const hhmm = (atMs: number) => new Date(atMs).toISOString().slice(11, 16);
-  const TRIGGER_BROKEN_TEXT = '定时触发器可能没在跑';
+  const TRIGGER_BROKEN_TEXT = '定时触发器可能未运行';
 
   const LLM_REASON = 'AI API error: 404 Not Found. Request URL: https://api.example.com/v1/chat/completions\n'
     + '  — The model `gpt-4o-typo` does not exist. (provider code: model_not_found)';
@@ -716,10 +716,10 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     expect(row.detail).not.toContain(TRIGGER_BROKEN_TEXT);
     expect(row.detail).toContain('失败重试');
     expect(row.items?.[0].text).toContain('小明');
-    expect(row.items?.[0].text).toContain('晚了 42 分钟');
-    expect(row.items?.[0].text).toContain('已经失败 2 次');
-    expect(row.items?.[0].text).toContain('06:05 再试');
-    expect(row.items?.[0].text).toContain('模型接口拒了这次请求');
+    expect(row.items?.[0].text).toContain('已延迟 42 分钟');
+    expect(row.items?.[0].text).toContain('已失败 2 次');
+    expect(row.items?.[0].text).toContain('06:05 重试');
+    expect(row.items?.[0].text).toContain('模型接口拒绝了本次请求');
     expect(row.items?.[0].text).toContain('gpt-4o-typo');
     expect(row.items?.some((item) => item.text.includes(TRIGGER_BROKEN_TEXT))).toBe(false);
     // 原文一个字都不截：状态码和 Request URL 那半句只有在这儿才看得到。
@@ -767,16 +767,16 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     });
 
     expect(row.level).toBe('bad');
-    expect(row.detail).toContain('每分钟那一跳在报错');
-    const item = row.items?.find((entry) => entry.text.includes('每分钟那一跳'));
-    expect(item?.text).toContain('连着 30 次');
-    expect(item?.text).toContain('整轮处理任务那一步');
+    expect(row.detail).toContain('每分钟的定时处理正在报错');
+    const item = row.items?.find((entry) => entry.text.includes('每分钟的定时处理'));
+    expect(item?.text).toContain('连续 30 次');
+    expect(item?.text).toContain('整轮任务处理阶段');
     expect(item?.text).toContain('重新连接并验证');
     expect(item?.raw).toContain('no such column: lease_until');
     expect(item?.raw).toContain('D1_ERROR');
   });
 
-  it('只有清理云端数据那一步在报错 → 提醒但不报红，说明消息照常投递', () => {
+  it('只有清理云端数据阶段在报错 → 提醒但不报红，说明消息照常投递', () => {
     const row = tickRow('healthy', {
       tickReport: {
         ok: true,
@@ -797,10 +797,10 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
 
     expect(row.level).toBe('warn');
     expect(row.detail).toContain('清理云端数据');
-    expect(row.detail).toContain('消息照常投递');
-    const item = row.items?.find((entry) => entry.text.includes('每分钟那一跳'));
-    expect(item?.text).toContain('清理云端数据那一步');
-    expect(item?.text).toContain('消息照常投递');
+    expect(row.detail).toContain('消息正常投递');
+    const item = row.items?.find((entry) => entry.text.includes('每分钟的定时处理'));
+    expect(item?.text).toContain('清理云端数据阶段');
+    expect(item?.text).toContain('消息正常投递');
     expect(item?.raw).toContain('no such table: cloud_cleanup_work');
   });
 
@@ -819,19 +819,19 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
 
     const vapid = failureRow({ name: 'VapidNotConfigured', message: 'VAPID keys missing' }).items?.[0];
     expect(vapid?.text).toContain('VAPID');
-    expect(vapid?.text).toContain('读配置那一步');
+    expect(vapid?.text).toContain('读取配置阶段');
 
     const timeout = failureRow({ stage: 'claim_failed', message: 'D1 query timed out', code: 'D1_TIMEOUT' }).items?.[0];
-    expect(timeout?.text).toContain('没响应');
-    expect(timeout?.text).toContain('给任务占位写库那一步');
+    expect(timeout?.text).toContain('未响应');
+    expect(timeout?.text).toContain('任务占位写库阶段');
     expect(timeout?.raw).toBe('Error: D1 query timed out (D1_TIMEOUT)');
 
     const storageFull = failureRow({ message: 'D1_ERROR: Exceeded maximum DB size', code: 'D1_STORAGE_FULL' }).items?.[0];
-    expect(storageFull?.text).toContain('云端数据库满了');
+    expect(storageFull?.text).toContain('云端数据库已满');
     expect(storageFull?.raw).toBe('Error: D1_ERROR: Exceeded maximum DB size (D1_STORAGE_FULL)');
 
     const cleanup = failureRow({ stage: 'post_send_cleanup_failed_advance' }).items?.[0];
-    expect(cleanup?.text).toContain('发完之后写库那一步');
+    expect(cleanup?.text).toContain('发送完成后写库阶段');
   });
 
   it('整轮报错已经停了：一小时内报 warn，更早的不提级', () => {
@@ -848,7 +848,7 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     });
 
     expect(stopped(20).level).toBe('warn');
-    expect(stopped(20).items?.[0].text).toContain('之前报错');
+    expect(stopped(20).items?.[0].text).toContain('此前报错');
     expect(stopped(180).level).toBe('ok');
   });
 
@@ -863,8 +863,8 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     });
 
     expect(row.level).toBe('bad');
-    expect(row.items?.[0].text).toContain('掐掉');
-    expect(row.items?.[0].text).toContain('05:30 开始发过');
+    expect(row.items?.[0].text).toContain('被 Cloudflare 终止');
+    expect(row.items?.[0].text).toContain('05:30 曾开始发送');
     expect(row.items?.[0].text).toContain('Observability');
     expect(row.items?.[0].raw).toBeUndefined();
   });
@@ -873,8 +873,8 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     const stuck = reportTask({ stuck: true });
     const noFailure = tickRow('stalled', { tickReport: { ok: true, report: tickReport({ tasks: [stuck] }) } });
     expect(noFailure.level).toBe('bad');
-    expect(noFailure.detail).toContain('有 1 条任务到点还没发出去');
-    expect(noFailure.items?.[0].text).toContain('一直没开始发');
+    expect(noFailure.detail).toContain('有 1 条任务到点仍未发送');
+    expect(noFailure.items?.[0].text).toContain('始终未开始发送');
     expect(noFailure.items?.[0].text).toContain('Trigger events');
 
     const withFailure = tickRow('stalled', {
@@ -889,10 +889,10 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
         }),
       },
     });
-    expect(withFailure.items?.[0].text).toContain('原因见下面');
+    expect(withFailure.items?.[0].text).toContain('原因见下方');
     expect(withFailure.items?.[0].text).not.toContain('Trigger events');
-    // 任务在前，整轮报错跟在后面——「见下面」才对得上。
-    expect(withFailure.items?.[1].text).toContain('每分钟那一跳');
+    // 任务在前，整轮报错跟在后面——「见下方」才对得上。
+    expect(withFailure.items?.[1].text).toContain('每分钟的定时处理');
   });
 
   it('排队、正在发、开跑晚了，各说各的', () => {
@@ -905,10 +905,10 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     });
     const row = tickRow('failing', { tickReport: { ok: true, report } });
 
-    expect(row.items?.[0].text).toContain('正在发（2 分钟前开始的）');
+    expect(row.items?.[0].text).toContain('正在发送（2 分钟前开始）');
     expect(row.items?.[1].text).toContain('排队');
-    expect(row.items?.[2].text).toContain('到点 32 分钟后才开始的');
-    expect(row.detail).toContain('开始发得比平时晚');
+    expect(row.items?.[2].text).toContain('到点 32 分钟后才开始');
+    expect(row.detail).toContain('开始发送的时间晚于平时');
   });
 
   it('称呼：后台任务、即时回复、拿不到名字的各有说法', () => {
@@ -925,7 +925,7 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
     expect(texts[2].startsWith('某个角色：')).toBe(true);
   });
 
-  it('最近一小时彻底没发出去的 → warn 并逐条列出；过期跳过的不给原文', () => {
+  it('最近一小时彻底发送失败的 → warn 并逐条列出；过期跳过的不给原文', () => {
     const row = tickRow('healthy', {
       tickReport: {
         ok: true,
@@ -946,11 +946,11 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
 
     expect(row.level).toBe('warn');
     expect(row.detail).toContain('最近一小时有 2 次');
-    expect(row.items?.[0].text).toContain('05:48 那次没发出去，不会再补发了');
+    expect(row.items?.[0].text).toContain('05:48 的消息发送失败，不再补发');
     expect(row.items?.[0].text).toContain('API 凭据');
     expect(row.items?.[0].raw).toBe('CREDENTIAL_MISSING: 凭据 cred-1 不存在');
-    expect(row.items?.[1].text).toContain('这次跳过了，下次到点照常');
-    expect(row.items?.[1].text).toContain('过期太久');
+    expect(row.items?.[1].text).toContain('本次已跳过，下次到点正常发送');
+    expect(row.items?.[1].text).toContain('过期过久');
     expect(row.items?.[1].raw).toBeUndefined();
   });
 
@@ -982,7 +982,7 @@ describe('buildAmsgDiagnosticRows — 定时任务的逐条细账', () => {
   });
 
   it('细账没拉到 → 照旧给笼统的那句（带积压条数和 Observability），原因挂在下面', () => {
-    const reason = '没拿到每条任务的细账（Worker 上的代码可能还不是最新，点上面的「更新 Worker」）。';
+    const reason = '未取得各条任务的明细（Worker 上的代码可能不是最新版本，请点击上方的「更新 Worker」）。';
     const row = tickRow('stalled', { tickReport: { ok: false, reason } }, { overdueTasks: 3, pendingTasks: 3 });
 
     expect(row.level).toBe('bad');

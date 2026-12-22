@@ -36,11 +36,11 @@ describe('复现创建与报告的失败边界', () => {
       if (patch.status === 'scheduled') throw new DOMException('storage full', 'QuotaExceededError');
       await update(runId, patch);
     });
-    await expect(startReproduction(api, 'background')).rejects.toThrow('云端可能已经接单');
+    await expect(startReproduction(api, 'background')).rejects.toThrow('云端可能已接收任务');
     const run = (await store.listDiagnosticRuns())[0];
     expect(run.status).toBe('uncertain');
     expect(run.taskUuid).toBe(run.runId);
-    await expect(startReproduction(api, 'background')).rejects.toThrow('还有一轮');
+    await expect(startReproduction(api, 'background')).rejects.toThrow('仍有一轮');
   });
   it('云端日志不可用时仍导出本机证据，排除凭据和普通聊天', async () => {
     const runId = crypto.randomUUID();

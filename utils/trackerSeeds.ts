@@ -37,7 +37,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         icon: '🌸',
         color: '#fbb8c8',
         cellRenderField: 'rating',
-        blurb: '今天的心情打几分,顺手记一句',
+        blurb: '为当天的心情评分,并附一句话',
         schema: [
             f('rating', '心情', 'rating', {
                 required: true, min: 1, max: 5,
@@ -70,7 +70,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
                     { value: 'end',    label: '结束',  emoji: '🍃' },
                 ],
             }),
-            f('cramp', '不舒服?', 'boolean'),
+            f('cramp', '是否不适', 'boolean'),
             f('note', '备注', 'text'),
         ],
     },
@@ -80,10 +80,10 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         icon: '🍰',
         color: '#f5e295',
         cellRenderField: 'meal',
-        blurb: '随手拍 + 一句话,不计算热量',
+        blurb: '照片 + 一句话,不计算热量',
         schema: [
             f('photo', '照片', 'photo'),
-            f('meal', '吃了啥', 'text', { required: true, placeholder: '一句话就好' }),
+            f('meal', '吃了什么', 'text', { required: true, placeholder: '一句话描述' }),
         ],
     },
     {
@@ -92,7 +92,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         icon: '💧',
         color: '#b9d3e0',
         cellRenderField: 'cups',
-        blurb: '今天喝了几杯水',
+        blurb: '记录当天饮水杯数',
         schema: [
             f('cups', '杯数', 'number', { required: true, unit: '杯', min: 0, max: 20 }),
         ],
@@ -103,10 +103,10 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         icon: '🪶',
         color: '#bfe1cf',
         cellRenderField: 'kg',
-        blurb: '记一下今天的数字,后续画折线',
+        blurb: '记录当天的数值,用于后续绘制折线',
         schema: [
             f('kg', '体重', 'number', { required: true, unit: 'kg', min: 0, max: 999 }),
-            f('note', '备注', 'text', { placeholder: '一句话说说?' }),
+            f('note', '备注', 'text', { placeholder: '一句话备注' }),
         ],
     },
     {
@@ -117,7 +117,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         cellRenderField: 'has',
         blurb: '通用症状打卡,可改名换字段',
         schema: [
-            f('has', '有不舒服?', 'boolean', { required: true }),
+            f('has', '是否不适', 'boolean', { required: true }),
             f('what', '哪里', 'text', { placeholder: '头痛 / 肚子痛 / ……' }),
             f('severity', '严重程度', 'rating', {
                 min: 1, max: 5,

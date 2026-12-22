@@ -48,7 +48,7 @@ const StoryQuickPresetPanel: React.FC<Props> = ({ document, hasOverride, onApply
                         const selected = option.id ? activeId === option.id : !activeId;
                         return <button key={option.id || 'default'} onClick={() => choose(option.id)} className='w-full py-3.5 flex items-center gap-3 text-left'><span className={`w-5 h-5 rounded-full border grid place-items-center ${selected ? 'bg-violet-600 border-violet-600 text-white' : 'border-slate-300 text-transparent'}`}><Check size={12} weight='bold' /></span><span className='text-xs font-semibold'>{option.label}</span></button>;
                     })}</div>
-                </> : <div className='py-12 text-center text-xs text-slate-400'>这个预设没有可用于默认版的选项</div>}
+                </> : <div className='py-12 text-center text-xs text-slate-400'>该预设没有可用于默认版的选项</div>}
             </main>
 
             <footer className='story-safe-sheet shrink-0 px-5 pt-3 border-t border-slate-200'>

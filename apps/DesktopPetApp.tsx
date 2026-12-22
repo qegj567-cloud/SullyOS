@@ -394,7 +394,7 @@ export default function DesktopPetApp() {
                 if(entry.lines[0].text!==text)entry.lines.push({charId:c.id,charName:c.name,text});
             });
         } catch {
-            os.addToast('这段见闻没能保存，原手记已保留', 'info');
+            os.addToast('见闻保存失败，原手记已保留', 'info');
         } finally {
             setBusy(false);
         }
@@ -406,8 +406,8 @@ export default function DesktopPetApp() {
         if(!targets.size)return;
         const shared=entries.some(e=>targets.has(e.id)&&!personalEntry(e,e.lines[0]?.charId));
         if(!await requestConfirm({
-            title:id?'删除这条手记？':'清空所有伙伴的手记？',
-            message:shared?'这会同时移除相关伙伴的共同记录，删除后无法恢复。':'删除后无法恢复。',
+            title:id?'删除此手记？':'清空所有伙伴的手记？',
+            message:shared?'相关伙伴的共同记录将同时移除，删除后无法恢复。':'删除后无法恢复。',
             confirmText:'删除',
         }))return;
         change(s=>{
@@ -707,7 +707,7 @@ export default function DesktopPetApp() {
                         <StickerWorkshop key={char.id} char={char} paper standalone openStudio={()=>{closeMore();setStudio(char.id);}}/>
                     </Suspense>
                     : <div className="pet-sticker-start">
-                        <p>先为{char.name}保存造型就能导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
+                        <p>请先为{char.name}保存造型，之后可导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
                         <button type="button" onClick={()=>{closeMore();setStudio(char.id);}}>去造型室</button>
                     </div>}
             </TideSheet>}
@@ -729,7 +729,7 @@ export default function DesktopPetApp() {
                             <button type="button" data-on={!still} aria-pressed={!still} disabled={switchingLook}
                                 onClick={()=>void switchLook(char.id,false)}>动态造型</button>
                         </div>
-                        <p className="pet-look-hint">只切换桌宠显示。造型室和表情工坊仍使用动态造型。</p>
+                        <p className="pet-look-hint">仅切换桌宠显示，造型室和表情工坊仍使用动态造型。</p>
                     </>}
                     <div className="pet-tide-segments" role="group" aria-label="星汐舞台">
                         {(['day','night'] as const).map(t=><button type="button" key={t} data-on={(state.tide||'day')===t}

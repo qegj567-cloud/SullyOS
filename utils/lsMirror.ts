@@ -1,7 +1,7 @@
 /**
  * 关键 localStorage 键的 IndexedDB 镜像（防浏览器"清 localStorage 但留 IndexedDB"式驱逐）。
  *
- * 背景：有用户遇到「主题回初始 + 梦境盲盒收藏册清空 + 小窝『更新这一天』点了没反应」
+ * 背景：有用户遇到「主题回初始 + 梦境盲盒收藏册清空 + 小窝『更新今日房间』点了没反应」
  * 三连——三个症状对应的持久化恰好全在 localStorage（os_theme / os_dream_collection /
  * os_api_config），而角色、聊天记录（IndexedDB）完好。部分移动端浏览器/系统清理工具
  * 会只清 WebView 的 localStorage 而留下 IndexedDB，重新导入云备份后一切恢复也与此吻合。

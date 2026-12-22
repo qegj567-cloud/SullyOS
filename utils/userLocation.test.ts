@@ -118,11 +118,11 @@ describe('device location privacy boundary', () => {
         saveUserLocationConfig({...config,provider:'geoapify',geoapifyKey:'test-geo-key',regions:[{...region,...outside}]});expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
         resolve(new Response(JSON.stringify({results:[{city:'SHOULD-NOT-APPEAR'}]})));expect(await request).toBe('');
     });
-    it.each([[1, '没有定位权限'], [2, '设备没有取得坐标'], [3, '设备定位超时']])('explains device failure %s without querying a provider or sending diagnostics to the role', async (code, hint) => {
+    it.each([[1, '没有定位权限'], [2, '设备未取得坐标'], [3, '设备定位超时']])('explains device failure %s without querying a provider or sending diagnostics to the role', async (code, hint) => {
         vi.mocked(getCurrentPositionSmart).mockRejectedValueOnce(Object.assign(new Error('SECRET-COORDINATES-AND-KEY'), { code }));
         const preview = await getUserLocationPreview('小雨');
         expect(preview.failureHint).toContain(hint);
-        expect(preview.failureHint).toContain('还没有查询地图');
+        expect(preview.failureHint).toContain('尚未查询地图');
         expect(preview.failureHint).not.toContain('SECRET');
         expect(preview.context).toContain('定位未知');
         expect(preview.context).not.toContain(hint); expect(preview.context).not.toContain('SECRET');

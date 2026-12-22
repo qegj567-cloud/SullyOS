@@ -100,7 +100,7 @@ export function resolveLifeAiEndpoint(apiConfig: APIConfig, needsVision: boolean
     const apiKey = (dialogue?.apiKey ?? apiConfig.apiKey ?? '').trim();
     if (!baseUrl || !model || (!apiKey && !isLocalEndpoint(baseUrl))) {
         throw new Error(needsVision
-            ? '请先在「设置 → API 配置」填写识图 API 或支持看图的主对话模型'
+            ? '请先在「设置 → API 配置」填写识图 API 或支持识图的主对话模型'
             : '请先在「设置 → API 配置」配置可用的对话模型');
     }
     return {
@@ -219,7 +219,7 @@ export async function parseMealWithAi(opts: {
     const desc = (opts.text || '').trim();
     const hasImage = Boolean(opts.imageUrl);
     if (!desc && !hasImage) {
-        throw new Error('请先输入吃了什么，或选一张餐食照片');
+        throw new Error('请先输入饮食内容，或选择一张餐食照片');
     }
     const prompt = `你是一位温和、务实的日常饮食记录助手。请根据${hasImage ? '图片' : ''}${desc && hasImage ? '与' : ''}${desc ? '文字描述' : ''}识别这顿饭的内容，并粗略估算常见营养素（按常规一人份合理估算，不苛求精确克重）。
 ${desc ? `用户描述：${desc}\n` : ''}
@@ -311,7 +311,7 @@ ${opts.nameHint ? `用户提示品名：${opts.nameHint}\n` : ''}${opts.barcodeH
         imageUrls: [opts.imageUrl],
     });
     const parsed = extractLooseJson<Record<string, any>>(raw);
-    if (!parsed) throw new Error('未能看清包装营养成分表，请靠近营养表重拍或使用一键拍餐食估算');
+    if (!parsed) throw new Error('未能识别包装营养成分表，请靠近营养表重新拍摄，或拍摄餐食进行估算');
 
     const rawMetrics = (parsed.metrics && typeof parsed.metrics === 'object') ? { ...parsed.metrics } : {};
     const kcalDirect = Number(parsed.energyKcal ?? rawMetrics.kcal);

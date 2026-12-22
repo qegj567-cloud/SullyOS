@@ -42,12 +42,12 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
       if (blocked) throw new Error('请先填写自己的跨域地址');
       if (!draft.model) throw new Error('请填写支持视频输入的模型 ID');
       save(draft);
-      setKey(''); setClearKey(false); setMessage({ text: '已保存。回到同行，在「视频理解」选择这个服务即可使用。', ok: true });
+      setKey(''); setClearKey(false); setMessage({ text: '已保存。回到同行，在「视频理解」选择此服务即可使用。', ok: true });
     } catch (error) { setMessage({ text: error instanceof Error ? error.message : '保存失败', ok: false }); }
   }}>
-    {blocked && <p className={FIELD_HELP_CLASS} role="note">这个官方入口需要自行配置跨域地址。开镜头时仅在本机预览。</p>}
+    {blocked && <p className={FIELD_HELP_CLASS} role="note">此官方入口需要自行配置跨域地址。开启镜头时仅在本机预览。</p>}
     {!blocked && provider === 'doubao' && <p className={FIELD_HELP_CLASS}>使用普通方舟 Key，费用单独计算。</p>}
-    {provider === 'custom' && <p className={FIELD_HELP_CLASS}>视频和专用 Key 会发送到你填写的地址。</p>}
+    {provider === 'custom' && <p className={FIELD_HELP_CLASS}>视频和专用 Key 会发送至你填写的地址。</p>}
     <div className="api-field-row">
       <span>Key</span>
       <div className="min-w-0">
@@ -65,10 +65,10 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
         <p className={`${FIELD_HELP_CLASS} break-words`}>{companionVideoRouteLabel(draft)}</p>
       </div>
     </details>
-    <p className={FIELD_HELP_CLASS}>开镜头后，每段约 8 秒的视频会直发所选地址。</p>
+    <p className={FIELD_HELP_CLASS}>开启镜头后，每段约 8 秒的视频会直接发送至所选地址。</p>
     <button type="submit" disabled={blocked} className={MODAL_PRIMARY_BUTTON_CLASS}>保存视频 API</button>
     {message && <p className="api-connection-status" data-api-test-tone={message.ok ? 'success' : 'error'} role="status">{message.text}</p>}
-    <CompanionApiTest look="system" label="测试视频 API" successLabel="已收到回复" description="发送红圆变蓝方的样片，核对模型能否说对画面。可能消耗少量额度。" config={testConfig ?? draft}
+    <CompanionApiTest look="system" label="测试视频 API" successLabel="已收到回复" description="发送红圆变蓝方的样片，核对模型能否正确描述画面。可能消耗少量额度。" config={testConfig ?? draft}
       disabled={blocked || !testConfig || !draft.baseUrl || !draft.model} begin={begin} run={(signal, progress) => officialMiniMax
         ? testMiniMaxReferenceVideo(testConfig ?? draft, signal, progress) : testCompanionVideo(testConfig ?? draft, signal, progress)}/>
     <details className="group border-t border-slate-100">
@@ -102,7 +102,7 @@ export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onB
       <span>服务商</span>
       <SettingsSelect label="视频服务商" value={provider} onChange={next => setProvider(next as CompanionVideoProvider)} options={providers}/>
     </div>
-    {provider === 'doubao' && <p className={FIELD_HELP_CLASS}><strong>已买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
+    {provider === 'doubao' && <p className={FIELD_HELP_CLASS}><strong>已购买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
     <VideoApiFields key={provider} config={videoProfile(api, provider)} domesticMiniMaxKey={domesticMiniMaxVideoKey(api)}
       overseasKey={api.minimaxRegion === 'overseas' ? api.minimaxApiKey || '' : ''} begin={begin} save={saveVideoApi}/>
   </div>;

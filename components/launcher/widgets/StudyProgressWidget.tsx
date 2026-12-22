@@ -29,7 +29,7 @@ const StudyProgressWidget: React.FC<LauncherWidgetProps> = ({ size, editing, sta
             <WidgetCard kind={KIND} size={size} label="学习进度" editing={editing} onClick={open}
                 className={`flex flex-col ${compact ? 'justify-center gap-1 px-3.5' : 'gap-2 p-3.5'}`}>
                 <WidgetAppHeader app={AppID.Study} />
-                {view === null && <WidgetPlaceholder>还没有课程{compact ? '' : '，去自习室导入一本书'}</WidgetPlaceholder>}
+                {view === null && <WidgetPlaceholder>暂无课程{compact ? '' : '，请前往自习室导入书籍'}</WidgetPlaceholder>}
             </WidgetCard>
         );
     }

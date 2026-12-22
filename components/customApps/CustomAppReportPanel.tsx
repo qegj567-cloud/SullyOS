@@ -124,7 +124,7 @@ const CustomAppReportPanel: React.FC<{ appId: string; write?: RejectedCustomAppW
   } else if (phase === 'failed' || phase === 'rate-limited') {
     body = (
       <>
-        <p className="text-base font-bold text-slate-800">{phase === 'rate-limited' ? '发送太频繁' : '没发出去'}</p>
+        <p className="text-base font-bold text-slate-800">{phase === 'rate-limited' ? '发送过于频繁' : '发送失败'}</p>
         <p className="mt-1 text-xs text-slate-500 select-text">联系邮箱：{CUSTOM_APP_REPORT_EMAIL}</p>
         <pre className="mt-3 max-h-[30vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 font-sans text-xs text-slate-700 select-text">
           {customAppReportText(loaded.prepared, choices)}
@@ -149,13 +149,13 @@ const CustomAppReportPanel: React.FC<{ appId: string; write?: RejectedCustomAppW
     body = (
       <>
         <p className="text-base font-bold text-slate-800">举报</p>
-        <p className="mt-3 text-xs font-bold text-slate-500">发给维护者的内容</p>
+        <p className="mt-3 text-xs font-bold text-slate-500">发送给维护者的内容</p>
         <dl className="mt-1.5 space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
           <Row label="标识"><span className="font-mono">{meta.app.id}</span></Row>
           <Row label="版本">{meta.app.version}</Row>
           <Row label="来源">{meta.app.source === 'file' ? '未经审核' : '已审核'}</Row>
           <Row label="指纹"><span className="font-mono break-all">{meta.app.codeSha256}</span></Row>
-          {meta.write && <Row label="被拒的写入">{meta.write.label} · {REPORT_TARGET_TEXT[meta.write.target]}</Row>}
+          {meta.write && <Row label="被拒绝的写入">{meta.write.label} · {REPORT_TARGET_TEXT[meta.write.target]}</Row>}
           <Row label="应用版本">{meta.client.version}</Row>
         </dl>
         <textarea
@@ -173,7 +173,7 @@ const CustomAppReportPanel: React.FC<{ appId: string; write?: RejectedCustomAppW
               checked={attachContent && contentFits}
               onChange={setAttachContent}
               disabled={sending || !contentFits}
-              label={<span className="text-xs text-slate-600">{contentFits ? '附上这次被拒绝的内容' : '被拒绝的内容过大，无法附上'}</span>}
+              label={<span className="text-xs text-slate-600">{contentFits ? '附上本次被拒绝的内容' : '被拒绝的内容过大，无法附上'}</span>}
             />
           )}
           {/* 安装包是代码和 manifest 两个文件；代码超过附件上限时只带 manifest，代码只发指纹 */}
@@ -181,7 +181,7 @@ const CustomAppReportPanel: React.FC<{ appId: string; write?: RejectedCustomAppW
             checked={attachPackage}
             onChange={setAttachPackage}
             disabled={sending}
-            label={<span className="text-xs text-slate-600">{packageFits ? '附上安装包（app.js 和 manifest.json）' : '附上 manifest.json（app.js 过大，只发送指纹）'}</span>}
+            label={<span className="text-xs text-slate-600">{packageFits ? '附上安装包（app.js 和 manifest.json）' : '附上 manifest.json（app.js 过大，仅发送指纹）'}</span>}
           />
         </div>
       </>

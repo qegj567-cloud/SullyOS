@@ -591,7 +591,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             category: 'other',
             via: parsed.searchParams.has('target') ? 'mcp-proxy' : 'direct',
             operation: method,
-            impactHint: '仅影响这个自定义 App 自己的联网功能，不影响聊天和存档。',
+            impactHint: '仅影响该自定义 App 的联网功能，不影响聊天和存档。',
         };
     }
 
@@ -651,7 +651,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: workerHost
                 ? `主动消息 2.0 → 大陆中转 → Worker (${workerHost})`
                 : '主动消息 2.0 → 大陆中转',
-            impactHint: `${input.isIosPackage ? '应用' : '浏览器'}经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过这条连接。`,
+            impactHint: `${input.isIosPackage ? '应用' : '浏览器'}经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过此连接。`,
         };
     }
 
@@ -731,7 +731,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             operation: `文本向量化 (/embeddings)${batchNote}`,
             configSource: '记忆宫殿 → 向量化 (Embedding) API',
             model: bodyHints.model,
-            impactHint: '仅影响记忆宫殿的向量编码/检索（发送消息前召回记忆或后台归档时会调用），与主动消息推送订阅及对话主 API 不是同一个接口；请去「记忆宫殿 → 设置」检查 Embedding 地址与网络。',
+            impactHint: '仅影响记忆宫殿的向量编码/检索（发送消息前召回记忆或后台归档时会调用），与主动消息推送订阅及对话主 API 不是同一个接口；请前往「记忆宫殿 → 设置」检查 Embedding 地址与网络。',
         };
     }
 
@@ -755,7 +755,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             operation: '封闭题判断 (/decisions)',
             configSource: '设置 → API 配置 → 决策模型',
             model: bodyHints.model,
-            impactHint: '决策模型失败时，用到它的地方（如自习室填空题批改）照原来的规则判断，不影响主对话 API 和主动消息推送。',
+            impactHint: '决策模型失败时，使用该模型的功能（如自习室填空题批改）按原有规则判断，不影响主对话 API 和主动消息推送。',
         };
     }
 
@@ -1096,7 +1096,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             via: 'direct',
             operation: `${method} ${pathname}`,
             configSource: `举报转发点 (${parsed.host})`,
-            impactHint: '仅影响举报能否发出；发不出去时举报面板会给出可复制的文字和联系邮箱，不影响 App 本身和存档。',
+            impactHint: '仅影响举报能否发送；发送失败时举报面板会提供可复制的文字和联系邮箱，不影响 App 本身和存档。',
         };
     }
 
@@ -1110,7 +1110,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
                 // 指纹认得出装的是哪个 App，不进诊断记录
                 operation: `${method} /packages/…`,
                 configSource: `过审包托管 (${parsed.host})`,
-                impactHint: '仅影响用链接安装；下载不到时安装弹窗会写明，可以改用 App 包文件安装，不影响已装的 App 和存档。',
+                impactHint: '仅影响用链接安装；下载失败时安装弹窗会说明，可以改用 App 包文件安装，不影响已安装的 App 和存档。',
             };
         }
         return {
@@ -1119,7 +1119,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             via: 'direct',
             operation: `${method} ${pathname}`,
             configSource: `审核名单 (${parsed.host})`,
-            impactHint: '仅影响自定义 App 的审核标记能否更新；拉不到时沿用本机上次拉到的名单，不影响 App 本身和存档。',
+            impactHint: '仅影响自定义 App 的审核标记能否更新；获取失败时沿用本机上次获取的名单，不影响 App 本身和存档。',
         };
     }
 
@@ -1285,7 +1285,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             category: 'audio',
             via: 'direct',
             operation: `${method} ${parsed.host}${pathname}`,
-            impactHint: '音频文件本身加载失败（直链过期、CDN 跨域限制或网络被拦），不等于上游文本生成失败。',
+            impactHint: '音频文件本身加载失败（直链过期、CDN 跨域限制或网络被拦截），不等于上游文本生成失败。',
         };
     }
 
@@ -1492,7 +1492,7 @@ export const buildIdentityErrorAdvice = (input: {
     if (failureKind === 'aborted') return undefined;
     if (backgroundedDuringRequest && failureKind === 'blocked') {
         return {
-            title: `${identity.source} 在切后台期间中断`,
+            title: `${identity.source} 在切换至后台期间中断`,
             action: input.isIosPackage
                 ? '系统在应用进入后台或锁屏时会切断进行中的请求，请保持应用在前台重试一次。'
                 : '移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。',

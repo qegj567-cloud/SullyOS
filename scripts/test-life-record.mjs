@@ -189,7 +189,7 @@ try {
     await run.click();
     await page.getByText('本周 2/7 次',{exact:true}).waitFor();
     await button('识图导入 ›').click();
-    await page.getByText('没有截图？直接手动填步数与消耗').click();
+    await page.getByText('没有截图？可手动填写步数与消耗').click();
     await page.getByPlaceholder('如 320').fill('240');
     assert(await page.getByRole('checkbox',{name:/计入周目标/}).isChecked());
     await button('确认记入生活手札').click();

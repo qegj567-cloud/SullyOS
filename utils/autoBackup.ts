@@ -55,7 +55,7 @@ export const isAutoBackupRunning = (): boolean => running !== null;
 
 /** 中止正在跑的那次（用户开始了手动导出、导入这类操作）。没在跑就什么都不做。 */
 export function abortAutoBackup(): void {
-    controller?.abort(new DOMException('有别的备份或恢复操作开始了，自动备份让路', 'AbortError'));
+    controller?.abort(new DOMException('其他备份或恢复操作已开始，自动备份已中止', 'AbortError'));
 }
 
 /** 改设置。设置界面和首次设置弹窗共用。 */

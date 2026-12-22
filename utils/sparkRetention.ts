@@ -1,5 +1,5 @@
 /**
- * Spark 帖子保留：「最多留几条」和「保存多久」两条规则，哪条先到按哪条清。
+ * Spark 帖子保留：「最多保留」和「保存时长」两条规则，哪条先到按哪条清。
  * 只在两个时机清：每次刷新推荐流存完新帖之后（utils/sparkRefresh.ts），以及用户在 Spark 里把设置改严、确认之后。
  * 取舍见 docs/spark-retention.md。
  *
@@ -84,7 +84,7 @@ export function isKeptSparkPost(post: SocialPost, userName?: string): boolean {
 }
 
 /**
- * 按保留设置挑出要删的帖子 id。收藏的和自己发的不删，也不占「最多留」的名额：
+ * 按保留设置挑出要删的帖子 id。收藏的和自己发的不删，也不占「最多保留」的名额：
  * 名额只算可删的帖子，否则收藏多的人每次刷新都会把新帖删光。
  */
 export function selectSparkPostsToPrune(posts: SocialPost[], retention: SparkRetention, now: number, userName?: string): string[] {

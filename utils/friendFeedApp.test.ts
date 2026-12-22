@@ -493,11 +493,11 @@ it.each(['island','moments','insta','journal','weibo','twitter'] as const)('lets
 });
 it('keeps the separate NPC prompt as a settings draft until saved',async()=>{
     const host=await render(React.createElement(FriendFeedApp));await click(host,'哔哔设置');await click(host,'互动方式');
-    const textarea=[...host.querySelectorAll('textarea')].find(t=>t.closest('label')?.textContent?.includes('路人怎么说话'))!;
+    const textarea=[...host.querySelectorAll('textarea')].find(t=>t.closest('label')?.textContent?.includes('路人的说话方式'))!;
     const old=textarea.value;
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'只聊公开的烘焙细节');textarea.dispatchEvent(new Event('input',{bubbles:true}));});
     await click(host,'取消');await click(host,'互动方式');
-    const again=[...host.querySelectorAll('textarea')].find(t=>t.closest('label')?.textContent?.includes('路人怎么说话'))!;
+    const again=[...host.querySelectorAll('textarea')].find(t=>t.closest('label')?.textContent?.includes('路人的说话方式'))!;
     expect(again.value).toBe(old);
     await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(again,'只聊公开的烘焙细节');again.dispatchEvent(new Event('input',{bubbles:true}));});
     await click(host,'保存设置');expect((await readFriendFeed()).settings?.npcPrompt).toBe('只聊公开的烘焙细节');
@@ -620,7 +620,7 @@ it('shares a post to the selected character, keeps the full snapshot and returns
     const circle=await saveFriendCircle({name:'分享预览',description:'',memberIds:m.chars.map(c=>c.id)});
     const id=await publishFriendPost(circle,'小雨','一条想分享的日常');
     const host=await render(React.createElement(FriendFeedApp));await click(host,'评论');await click(host,'分享给角色');
-    expect(host.textContent).toContain('最近 10 条');await click(host,'小绿');await click(host,'发送到私聊');
+    expect(host.textContent).toContain('最近 10 条');await click(host,'小绿');await click(host,'发送至私聊');
     expect(host.textContent).toContain('已分享到 小绿 的私聊');
     const msg=(await DB.getMessagesByCharId(m.chars[1].id,true)).find(m=>m.type==='friend_feed_share_card');
     expect(msg?.metadata?.friendFeedShare.postId).toBe(id);expect(refreshFriendFeed).not.toHaveBeenCalled();expect(runImmediateFriendReplies).not.toHaveBeenCalled();
@@ -763,7 +763,7 @@ it('always starts immediate replies and retains their saved comment when the API
     expect(host.textContent).not.toContain('搭主 API 便车');
     await click(host,'返回上一级');
     await click(host, '哔哔设置');
-    await click(host,'互动方式');expect(host.textContent).toContain('立即调用一次对话 API'); expect(host.textContent).toContain('让路人也来串场');
+    await click(host,'互动方式');expect(host.textContent).toContain('立即调用一次对话 API'); expect(host.textContent).toContain('允许路人参与互动');
 });
 
 it('hides paid import controls while keeping imported sources readable and old keys removable', async () => {
@@ -792,7 +792,7 @@ it('mixes bound Weibo and local posts chronologically and filters the same entri
     expect([...host.querySelectorAll('.ff-classic-text')].map(p=>p.textContent)).toEqual(['本地新日常','微博里的咖啡']);
     expect(host.querySelector('.ff-classic-post.is-real .friend-feed-source-hint')?.textContent).toContain('来自真实微博');
     await click(host,'小白');expect(host.textContent).toContain('微博里的咖啡');expect(host.textContent).not.toContain('本地新日常');
-    await click(host,'主页设置');expect(host.textContent).toContain('RP 角色自己发过');expect(host.querySelector<HTMLSelectElement>('[aria-label="微博主页绑定对象"]')?.value).toBe(m.chars[0].id);
+    await click(host,'主页设置');expect(host.textContent).toContain('RP 角色自己发布');expect(host.querySelector<HTMLSelectElement>('[aria-label="微博主页绑定对象"]')?.value).toBe(m.chars[0].id);
     await act(async()=>{expect(handleLocalBack()).toBe(true);});
     await act(async()=>{expect(handleLocalBack()).toBe(true);});expect(host.textContent).toContain('本地新日常');
     await click(host,'我的主页');expect(host.textContent).toContain('本地新日常');expect(host.textContent).not.toContain('微博里的咖啡');

@@ -20,7 +20,7 @@ const button=(name:string)=>Array.from(node.querySelectorAll('button')).find(b=>
 it('uses actual native selection, has two choices and no upload/reinstall instructions',async()=>{
     mocks.get.mockResolvedValue({icon:'classic'}); await mount();
     expect(button('经典').getAttribute('aria-pressed')).toBe('true'); expect(node.querySelector('input[type=file]')).toBeNull();
-    expect(node.textContent).toContain('不需要卸载'); expect(mocks.set).not.toHaveBeenCalled();
+    expect(node.textContent).toContain('无需卸载'); expect(mocks.set).not.toHaveBeenCalled();
 });
 it('updates selection only after native success and prevents double submission',async()=>{
     let resolve!:(value:any)=>void; mocks.set.mockReturnValue(new Promise(r=>resolve=r)); await mount();

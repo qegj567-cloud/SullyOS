@@ -22,8 +22,8 @@ try {
         localStorage.setItem('os_theme', JSON.stringify({ hue: 123, chatChromeCustomCss: '.sully-chat-inputbar { color: red; }', journalAppearance: { preset: 'original', customCss: '.journal { color: red; }' } }));
     });
     await page.reload();
-    await page.getByRole('button', { name: /^外观急救/ }).click();
-    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: '外观急救', exact: true }) });
+    await page.getByRole('button', { name: /^外观恢复/ }).click();
+    const section = page.locator('section').filter({ has: page.getByRole('heading', { name: '外观恢复', exact: true }) });
     assert.equal(await page.locator('section').first().innerText(), await section.innerText(), 'rescue stays first');
     const before = await read();
     const chrome = button('一键还原全部聊天白框美化（救援）');
@@ -47,7 +47,7 @@ try {
     await button('QA 外观').click(); await button('外观预设').click();
     assert.equal(await button('还原为初始外观').count(), 0);
     await button('聊天界面').click(); assert.equal(await chrome.count(), 0);
-    await button('QA 设置').click(); await page.getByRole('button', { name: /^外观急救/ }).click();
+    await button('QA 设置').click(); await page.getByRole('button', { name: /^外观恢复/ }).click();
     await page.setViewportSize({ width: 320, height: 740 });
     await page.screenshot({ path: 'output/appearance-rescue/settings-320.png' });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

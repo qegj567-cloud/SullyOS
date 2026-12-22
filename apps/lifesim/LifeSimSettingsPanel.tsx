@@ -87,7 +87,7 @@ const LifeSimSettingsPanel: React.FC<{
                 <div className="overflow-y-auto overflow-x-hidden no-scrollbar flex-1" style={{ padding: 10 }}>
                     <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 10 }}>
                         <p style={{ fontSize: 10, color: '#6a6181', lineHeight: 1.6 }}>
-                            这里可以分别控制这局 LifeSim 允许哪些角色参与，以及是否给 LifeSim 单独指定一套 API（所有改动自动保存）。
+                            可在此设置本局 LifeSim 的参与角色，以及是否为 LifeSim 单独指定一套 API（所有改动自动保存）。
                         </p>
                     </div>
 
@@ -153,7 +153,7 @@ const LifeSimSettingsPanel: React.FC<{
                             value={useIndependent ? independentApi : undefined}
                             onCommit={(next) => onSaveApiSettings(next)}
                             followButtonLabel="恢复跟随全局主 API"
-                            helperText="未配置时使用全局主对话 API；绑定预设或填写后自动保存进当前存档。"
+                            helperText="未配置时使用全局主对话 API；绑定预设或填写后自动保存至当前存档。"
                             meta={{ appId: 'lifesim', appName: '模拟人生' }}
                         />
                     </div>

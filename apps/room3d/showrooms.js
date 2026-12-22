@@ -27,12 +27,12 @@ const DECOR={
 };
 Object.assign(SHOWROOMS.study,{door:'oak'});Object.assign(SHOWROOMS.kitchen,{door:'oak'});Object.assign(SHOWROOMS.living,{door:'walnut',wallStyle:'framed'});Object.assign(SHOWROOMS.bedroom,{door:'walnut',wallStyle:'framed'});
 export function applyShowroomStyle(room,key){
- const t=SHOWROOMS[key];if(!t)throw Error('找不到这套房间配色');
+ const t=SHOWROOMS[key];if(!t)throw Error('未找到该房间配色');
  if(hasFixedRoomPalette(room))return;
  for(const part of ['wall','trim','floor','floorStyle','wallStyle'])room[part]=t[part];
 }
 export function furnishShowroom(room,key,catalog,{compact=false}={}){
- const template=SHOWROOMS[key];if(!template)throw Error('找不到这套样板房');
+ const template=SHOWROOMS[key];if(!template)throw Error('未找到该样板房');
  if(room.items.length)throw Error('样板房需要空房间，原有家具不会被覆盖');
  Object.assign(room,{name:template.name,wall:template.wall,trim:template.trim,floor:template.floor,floorStyle:template.floorStyle,wallStyle:template.wallStyle});
  if(key==='halloween')return furnishHalloween(room,catalog);
@@ -47,12 +47,12 @@ export function furnishShowroom(room,key,catalog,{compact=false}={}){
  if(['study','living','bedroom'].includes(key))put({id:uid(),assetId:key==='living'?'suite_rug_grid':'suite_rug_border',x:0,y:.15,z:.35,rotation:0,color:null,stored:false});
  for(const i of room.items)if(['show_bed','show_living_sofa'].includes(i.assetId))i.materialColors={'pillow-left':'#82917d','pillow-right':key==='living'?'#bcb28c':'#d9c5b7'};
  if(key==='kitchen')for(const i of room.items)if(KITCHEN_MATERIAL_COLORS[i.assetId])i.materialColors={...KITCHEN_MATERIAL_COLORS[i.assetId]};
- if(!findResidentSpot(room,catalog))throw Error('样板房没有给小人留出空间');
+ if(!findResidentSpot(room,catalog))throw Error('样板房未给小人留出空间');
  return room;
 }
 export const showroomEntrance=key=>({kind:'wall_high',door:{kind:SHOWROOMS[key].door,at:0,width:2.2}});
 export function addShowroom(home,key,catalog,options={}){
- if(!SHOWROOMS[key])throw Error('找不到这套样板房');
+ if(!SHOWROOMS[key])throw Error('未找到该样板房');
  // Work on a copy: failed placement/capacity never leaves a partial room.
  const next=clone(home),anchor=next.rooms.find(r=>r.id===next.activeRoomId);
  const direction=[['right',1,0],['front',0,1],['left',-1,0],['back',0,-1]].find(([,dx,dz])=>!next.rooms.some(r=>r.level===anchor.level&&r.x===anchor.x+dx&&r.z===anchor.z+dz)&&(anchor.level===0||next.rooms.some(r=>r.level===anchor.level-1&&r.x===anchor.x+dx&&r.z===anchor.z+dz)));

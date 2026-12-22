@@ -199,8 +199,8 @@ describe('糯米机原生剧情预设边界', () => {
     });
 
     it('拒绝其它应用的 prompt/completion JSON', () => {
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('只接受糯米机剧情预设');
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('只接受糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('仅支持糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('仅支持糯米机剧情预设');
     });
 
     it('内置小剧场对外只使用“你”和“角色”的称呼', () => {

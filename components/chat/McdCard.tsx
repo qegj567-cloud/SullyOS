@@ -155,7 +155,7 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                             <button
                                 type="button"
                                 onClick={onCandidate}
-                                title="问问角色这个怎么样"
+                                title="询问角色对此商品的看法"
                                 className="px-1.5 py-0.5 rounded-md bg-white border border-yellow-300 text-yellow-700 text-[10px] font-bold active:scale-95 transition-transform"
                             >💭 问 ta</button>
                         )}
@@ -369,7 +369,7 @@ const CartCard: React.FC<{ items: McdCartItem[] }> = ({ items }) => {
     const totalCount = items.reduce((s, c) => s + c.qty, 0);
     return (
         <div className="space-y-2">
-            <div className="text-[10px] text-yellow-700/80 font-bold uppercase">🛒 想要下单的内容</div>
+            <div className="text-[10px] text-yellow-700/80 font-bold uppercase">🛒 待下单商品</div>
             <div className="bg-white/80 rounded-lg overflow-hidden border border-yellow-200">
                 {items.map((it, i) => (
                     <div key={i} className="flex items-center gap-2 p-2 border-b border-yellow-50 last:border-b-0">
@@ -463,7 +463,7 @@ const MealDetailCard: React.FC<{ data: any }> = ({ data }) => {
             </div>
             {rounds.length === 0 ? (
                 <div className="text-[10px] text-slate-500 bg-slate-50/80 rounded-lg p-2 leading-relaxed">
-                    上游对此 code 没返回 round 结构 (可能本身就是单品, 也可能 code 对不上预期套餐)。下单时若已确认 code 正确, 顶层 code 直接放进 calculate-price.items 即可。
+                    未返回套餐组成，此商品可能为单品，或商品编码有误。
                 </div>
             ) : (
                 rounds.map((r: any, i: number) => (
@@ -485,7 +485,7 @@ const MealDetailCard: React.FC<{ data: any }> = ({ data }) => {
                 ))
             )}
             <div className="text-[9px] text-slate-400 italic leading-snug">
-                v1.0.3 不支持更换套餐内单品, 下单直接用顶层 code 即可。
+                暂不支持更换套餐内的单品。
             </div>
         </div>
     );
@@ -536,7 +536,7 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
                     <div className={`font-bold text-[12px] ${ok ? 'text-blue-700' : 'text-red-600'}`}>{msg}</div>
                     {ok && (
                         <div className="text-[10px] text-blue-600/80 mt-1 leading-relaxed">
-                            麦当劳没返回内容。常见原因: 该门店此时段不营业 / 不支持当前模式 / 参数不对 / 服务临时抖动。可以换个门店或让角色重试。
+                            麦当劳未返回内容。常见原因: 该门店此时段不营业 / 不支持当前模式 / 参数有误 / 服务暂时不稳定。可更换门店或让角色重试。
                         </div>
                     )}
                     {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && ` · trace: ${traceId.slice(0, 8)}…`}</div>}
@@ -548,9 +548,9 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
 
 const EmptyResultNotice: React.FC<{ toolName: string }> = ({ toolName }) => (
     <div className="rounded-lg border p-3 bg-slate-50/70 border-slate-200">
-        <div className="text-[12px] font-bold text-slate-600">这个工具这次没返回可展示的数据</div>
+        <div className="text-[12px] font-bold text-slate-600">该工具本次未返回可展示的数据</div>
         <div className="text-[10px] text-slate-500 mt-1 leading-relaxed">
-            {toolName} 返回了空列表。常见原因：门店/时段不支持、参数组合不匹配、或服务端临时无可用结果。可以换门店或调整参数重试。
+            {toolName} 返回了空列表。常见原因：门店/时段不支持、参数组合不匹配、或服务端临时无可用结果。可更换门店或调整参数后重试。
         </div>
     </div>
 );
@@ -610,7 +610,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
     return (
         <div className="bg-white/70 rounded-lg border-2 border-dashed border-orange-300">
             <div className="px-2 pt-2 pb-1.5 flex items-center gap-1.5">
-                <span className="text-[9px] px-1.5 py-0.5 bg-orange-100 text-orange-700 rounded-full font-bold">⚠️ 这条点单信息读取失败</span>
+                <span className="text-[9px] px-1.5 py-0.5 bg-orange-100 text-orange-700 rounded-full font-bold">⚠️ 该点单信息读取失败</span>
                 <span className="text-[10px] text-slate-400 font-mono truncate">{toolName}</span>
             </div>
             <div className="px-2 pb-1.5 space-y-0.5 text-[10px] text-slate-600 font-mono leading-snug">
@@ -666,7 +666,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                     <span className="text-lg">💭</span>
                     <div className="flex-1 min-w-0">
                         <div className="text-[11px] font-bold text-yellow-900">麦当劳</div>
-                        <div className="text-[9px] text-yellow-900/70">想问问你的意见</div>
+                        <div className="text-[9px] text-yellow-900/70">征求意见</div>
                     </div>
                 </div>
                 <div className="p-3 flex items-center gap-2">
@@ -735,7 +735,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                         <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap">{error}</div>
                         {args && Object.keys(args).length > 0 && (
                             <details className="bg-red-50/60 border border-red-200 rounded-lg">
-                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型这次传的参数</summary>
+                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型本次传入的参数</summary>
                                 <pre className="text-[10px] text-slate-700 px-2 pb-2 overflow-auto max-h-48 leading-tight whitespace-pre-wrap break-all font-mono">{(() => { try { return JSON.stringify(args, null, 2); } catch { return String(args); } })()}</pre>
                             </details>
                         )}

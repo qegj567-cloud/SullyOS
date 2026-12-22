@@ -463,7 +463,7 @@ describe('SystemLog 组装与关键排障守卫', () => {
         expect(log.detail).toContain('与主动消息推送订阅及对话主 API 不是同一个接口');
     });
 
-    it('请求期间切过后台/锁屏时，主动点明移动端后台断连线索', () => {
+    it('请求期间曾切换至后台/锁屏时，主动点明移动端后台断连线索', () => {
         const { log } = buildFetchFailureSystemLog({
             url: 'https://open.selart.cc/v1/chat/completions',
             method: 'POST',
@@ -482,7 +482,7 @@ describe('SystemLog 组装与关键排障守卫', () => {
             perf: { getEntriesByName: () => [] },
         });
 
-        expect(log.message).toContain('期间切过后台');
+        expect(log.message).toContain('期间曾切换至后台');
         expect(log.context?.backgroundedDuringRequest).toBe(true);
         expect(log.context?.attributionMode).toBe('explicit');
         expect(log.detail).toContain('请求期间进入过后台/锁屏');
@@ -514,7 +514,7 @@ describe('SystemLog 组装与关键排障守卫', () => {
         expect(log.message).toContain('流式读取中断(HTTP 200)');
         expect(log.detail).toContain('已于 680ms 收到 HTTP 200 响应头');
         expect(log.detail).toContain('DNS、跨域头和初始握手均已通过');
-        expect(log.detail).not.toContain('DNS 解析不到');
+        expect(log.detail).not.toContain('DNS 无法解析');
     });
 
     it('HTTP 状态错误精确提取服务商报错与中转错误码，且放过 WebDAV 404 等正常探测', () => {

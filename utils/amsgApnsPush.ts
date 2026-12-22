@@ -9,7 +9,7 @@ const DEVICE_TOKEN = /^[0-9a-f]{64,200}$/;
 /** 苹果给的设备令牌（大小写都可能）拼成转发点上的订阅地址。格式不对直接抛，免得 Worker 把它当普通网页推送、发出完整负载。 */
 export const buildApnsRelayEndpoint = (deviceToken: string): string => {
   const token = deviceToken.trim().toLowerCase();
-  if (!DEVICE_TOKEN.test(token)) throw new Error('APNs 设备令牌格式不对');
+  if (!DEVICE_TOKEN.test(token)) throw new Error('APNs 设备令牌格式有误');
   return `${APNS_RELAY_ORIGIN}/apns/v1/${token}`;
 };
 

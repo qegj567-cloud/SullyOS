@@ -14,7 +14,7 @@ export function validatePersonaScriptResponse(data: any): SimScript {
         throw new Error('演出生成被模型安全策略中止');
     }
     const { content, script: parsed } = parsePersonaScriptApiResponse(data);
-    if (!content) throw new Error('模型没有返回演出正文');
+    if (!content) throw new Error('模型未返回演出正文');
     if (!parsed) {
         console.warn('[persona] script parse failed', { finishReason, contentLength: content.length });
         throw new Error(`演出格式无法解析（模型返回 ${content.length} 字）`);

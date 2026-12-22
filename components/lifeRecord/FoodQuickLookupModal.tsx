@@ -128,7 +128,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         const cached = settings?.barcodeFoodCache?.[code];
         if (cached) {
             applyFoundItem(cached);
-            addToast('已命中本机条码记忆，0 秒同步', 'success');
+            addToast('已从本机条码记录同步', 'success');
             return;
         }
 
@@ -146,7 +146,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
             }
         } catch (err: any) {
             setNotFoundCode(code);
-            addToast(err?.message || '公开条码库暂时无法连接，可直接拍包装背面营养成分表识读', 'info');
+            addToast(err?.message || '公开条码库暂时无法连接，可拍摄包装背面的营养成分表进行识读', 'info');
         } finally {
             setBusyMsg(null);
         }
@@ -182,7 +182,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
             }, 380);
         } catch {
             stopCamera();
-            addToast('无法调起摄像头权限，可改点「拍条码或营养表照片」', 'info');
+            addToast('无法获取摄像头权限，可改用「拍包装 / 营养表」', 'info');
         }
     };
 
@@ -201,7 +201,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                 if (cached) {
                     applyFoundItem(cached);
                     setBusyMsg(null);
-                    addToast(`扫码命中缓存：${cached.name}`, 'success');
+                    addToast(`已从本机记录读取：${cached.name}`, 'success');
                     return;
                 }
                 const offHit = await lookupOpenFoodFacts(localCode).catch(() => null);
@@ -240,7 +240,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
             }
             addToast(`已识读营养表：${item.name}${finalCode ? '（已记住该条码）' : ''}`, 'success');
         } catch (err: any) {
-            addToast(err?.message || '包装照片识读未成功，请靠近营养表重试', 'error');
+            addToast(err?.message || '包装照片识读失败，请靠近营养表重试', 'error');
         } finally {
             setBusyMsg(null);
         }
@@ -358,7 +358,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                     {tab === 'barcode' ? (
                         <>
                             <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
-                                支持中国 690–699 及全球商品条码检索（开源 Open Food Facts 公开库）。若遇未收录的新款国货零食，直接拍背面<strong>「营养成分表」</strong>即可自动把千焦 (kJ) 换算为 kcal 并永久记住该条码。
+                                支持中国 690–699 及全球商品条码检索（开源 Open Food Facts 公开库）。若遇未收录的新款国货零食，拍摄背面<strong>「营养成分表」</strong>即可自动将千焦 (kJ) 换算为 kcal，并永久保存该条码。
                             </p>
 
                             {/* 扫码与拍包装双入口 */}
@@ -433,14 +433,14 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                         公开库暂未收录条码 {notFoundCode}
                                     </div>
                                     <div className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
-                                        {describeBarcodeRegion(notFoundCode)}部分新款零食尚未被社区录入。点下方拍一下包装背面的<strong>营养成分表</strong>，AI 会自动把千焦折算好并绑定到这个条码，以后再扫直接秒出！
+                                        {describeBarcodeRegion(notFoundCode)}部分新款零食尚未被社区录入。请点击下方按钮，拍摄包装背面的<strong>营养成分表</strong>，AI 会自动换算千焦并绑定至此条码，再次扫描时可直接显示。
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => labelFileRef.current?.click()}
                                         className="w-full py-2 rounded-xl text-xs font-bold lf-btn-primary"
                                     >
-                                        拍背面「营养成分表」自动提取并绑定条码
+                                        拍摄背面「营养成分表」，自动提取并绑定条码
                                     </button>
                                 </OrnateFanCard>
                             )}
@@ -534,7 +534,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                             {!matchedItem && cachedList.length > 0 && (
                                 <div className="pt-1 space-y-1.5">
                                     <div className="text-[10px] font-bold tracking-[0.12em]" style={{ color: 'var(--lf-faint)' }}>
-                                        最近扫过的常购商品（点按即取）
+                                        最近扫描的常购商品（点按选用）
                                     </div>
                                     <div className="space-y-1">
                                         {cachedList.map(it => (
@@ -564,7 +564,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 <input
                                     value={searchQuery}
                                     onChange={e => setSearchQuery(e.target.value)}
-                                    placeholder="搜常见食物（如：茶叶蛋、豆浆、螺蛳粉、双吉、生椰拿铁…）"
+                                    placeholder="搜索常见食物（如：茶叶蛋、豆浆、螺蛳粉、双吉、生椰拿铁…）"
                                     className="lf-ruled-input flex-1 min-w-0"
                                 />
                             </div>
@@ -661,7 +661,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 })}
                                 {quickFoods.length === 0 && (
                                     <div className="py-6 text-center text-xs italic" style={{ color: 'var(--lf-faint)' }}>
-                                        没有搜到同名常见食物，可回上一层直接写名字点「AI 估算」
+                                        未找到同名常见食物，可返回上一层填写名称并使用「AI 估算」
                                     </div>
                                 )}
                             </div>

@@ -516,7 +516,7 @@ const resizeLive2DTextureBlob = async (
       image.decoding = 'async';
       await new Promise<void>((resolve, reject) => {
         image.onload = () => resolve();
-        image.onerror = () => reject(new Error('浏览器无法解码这张贴图'));
+        image.onerror = () => reject(new Error('浏览器无法解码该贴图'));
         image.src = objectUrl;
       });
       source = image;
@@ -601,7 +601,7 @@ export const extractStreamingLive2DRuntimeArchive = async (
   try {
     const normalizedModelPath = normalizePath(modelPath);
     const modelEntry = opened.entries.find(entry => normalizePath(entry.filename) === normalizedModelPath);
-    if (!modelEntry) throw new Error('模型包内找不到 model3.json，请重新导入。');
+    if (!modelEntry) throw new Error('模型包内未找到 model3.json，请重新导入。');
     const modelBlob = await extractStreamingZipEntry(modelEntry);
     let settings: Model3Json;
     try {
@@ -766,8 +766,8 @@ export const pruneUnavailableLive2DReferences = (
 const parsePackage = async (entries: PackageEntry[]): Promise<ParsedPackage> => {
   const byPath = new Map(entries.map(entry => [normalizePath(entry.path), entry.blob]));
   const modelPaths = [...byPath.keys()].filter(path => path.toLowerCase().endsWith('.model3.json'));
-  if (!modelPaths.length) throw new Error('没有找到 *.model3.json；请选择完整的 Live2D Cubism 3/4/5 模型文件夹或 ZIP。');
-  if (modelPaths.length > 1) throw new Error(`包里发现 ${modelPaths.length} 个 model3.json，请一次只导入一个 Live2D 模型。`);
+  if (!modelPaths.length) throw new Error('未找到 *.model3.json；请选择完整的 Live2D Cubism 3/4/5 模型文件夹或 ZIP。');
+  if (modelPaths.length > 1) throw new Error(`模型包中包含 ${modelPaths.length} 个 model3.json，每次仅可导入一个 Live2D 模型。`);
 
   const modelPath = modelPaths[0];
   let model: Model3Json;
@@ -1076,7 +1076,7 @@ export const saveLive2DModelFromFiles = async (
   onProgress?: Live2DImportProgress,
 ): Promise<Live2DAvatarConfig> => {
   const sourceFiles = files.filter(file => file.size > 0 && !/(^|\/)\.DS_Store$/i.test(fileRelativePath(file)));
-  if (!sourceFiles.length) throw new Error('选择的文件夹是空的。');
+  if (!sourceFiles.length) throw new Error('选择的文件夹为空。');
   const entries = sourceFiles.map(file => ({ path: normalizePath(fileRelativePath(file)), blob: file }));
   onProgress?.(`正在扫描 ${entries.length} 个文件和 VTube Studio 热键…`);
   const parsed = await parsePackage(entries);
@@ -1111,10 +1111,10 @@ export const saveLive2DModelFromZip = async (
 ): Promise<Live2DAvatarConfig> => {
   let opened: OpenStreamingZip;
   try {
-    onProgress?.(`正在流式读取 ${file.name}，不会把整个压缩包复制进内存…`);
+    onProgress?.(`正在流式读取 ${file.name}，不会将整个压缩包载入内存…`);
     opened = await openStreamingLive2DZip(file);
   } catch {
-    throw new Error('ZIP 无法读取；请确认它没有加密且内容没有损坏。');
+    throw new Error('ZIP 无法读取；请确认文件未加密且内容未损坏。');
   }
   try {
     onProgress?.('正在读取 model3、动作配置与 VTube Studio 热键…');
@@ -1510,7 +1510,7 @@ export const prewarmLive2DModelSource = async (
   const { runtimePackage } = packageResult;
   const manifestStartedAt = nowMs();
   const settingsBlob = runtimePackage.entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内找不到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Error('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const textureRefs = settings.FileReferences?.Textures || [];
   const manifestMs = nowMs() - manifestStartedAt;
@@ -1584,7 +1584,7 @@ export const loadLive2DModelSource = async (
   const entries = runtimePackage.entries;
   const manifestStartedAt = nowMs();
   const settingsBlob = entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内找不到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Error('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const refs = settings.FileReferences;
   if (!refs) throw new Error('model3.json 缺少 FileReferences。');

@@ -14,7 +14,7 @@ if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
 export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
 export function assertUserSpaceAvailable(id: string) {
-    if (isUserSpaceDeleting(id)) throw new Error('这个用户正在删除，请在用户空间中继续完成删除');
+    if (isUserSpaceDeleting(id)) throw new Error('该用户正在删除，请在用户空间中继续完成删除');
 }
 /** An explicitly imported full backup may restore a deleted ID, never a half-finished deletion. */
 export function prepareUserSpaceRestore(id: string, apply = false) {

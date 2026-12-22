@@ -241,7 +241,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
             const blob=await postcardPNG(source);
             const result=await shareOrDownloadBlob({blob,fileName:art!.title+'.png',shareTitle:'旅行明信片'});
             if(result!=='cancelled'){petEvent('导出明信片');notify(result==='shared'?'明信片已分享':'明信片已下载');}
-        }catch{notify('明信片导出失败，请再试一次');}finally{save(false);}
+        }catch{notify('明信片导出失败，请重试');}finally{save(false);}
     }
     if(preview)return <div className="sail-picture" data-ready={ready}>
         <div ref={host}/>{(failed||!art)&&<p role="status">这张明信片暂时无法绘制</p>}

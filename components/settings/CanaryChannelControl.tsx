@@ -103,7 +103,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
     const leave = async () => {
         const confirmed = await requestConfirm({
             title: '回到正式版',
-            message: '会切回正式版并刷新页面。开着主动消息 2.0 的话，Worker 也会一起换回正式版。',
+            message: '将切换回正式版并刷新页面。如已开启主动消息 2.0，Worker 也会一并切换回正式版。',
             confirmText: '回到正式版',
             variant: 'info',
         });
@@ -121,7 +121,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             setLeaveStage(null);
             setBusy(false);
             skipWait.current = null;
-            setNote('没能打开正式版，请再点一次「正式版」。');
+            setNote('无法打开正式版，请再次点击「正式版」。');
         }
     };
 
@@ -133,7 +133,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             if (blocker) { setNote(blocker); return; }
             const confirmed = await requestConfirm({
                 title: '加入 canary',
-                message: 'canary 类似测试版。通常情况下加入不会导致数据损坏，但仍然推荐勤备份。此版本能给我们对新功能的开发带来更宝贵的真实测试反馈。开着主动消息 2.0 的话，Worker 会先换成 canary 版本。',
+                message: 'canary 类似测试版。通常情况下加入不会导致数据损坏，但仍建议经常备份。此版本的真实使用反馈有助于新功能的开发。如已开启主动消息 2.0，Worker 会先切换至 canary 版本。',
                 confirmText: '加入',
                 variant: 'warning',
                 confirmDelaySeconds: 3,
@@ -202,13 +202,13 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
             )}
             <div role="status" aria-live="polite" aria-atomic="true" className="max-w-xs text-center text-sm text-slate-700 dark:text-slate-200">
                 {leaveStage && <>
-                    {leaveStage === 'worker' ? '正在等主动消息 2.0 的 Worker 切回正式版…'
-                        : leaveStage === 'opening' ? '正在打开正式版…' : '正在准备切回正式版…'}
-                    {waiting && slow && <p>你可以继续等，也可以先回正式版，稍后再检查后台。</p>}
+                    {leaveStage === 'worker' ? '正在等待主动消息 2.0 的 Worker 切换回正式版…'
+                        : leaveStage === 'opening' ? '正在打开正式版…' : '正在准备切换回正式版…'}
+                    {waiting && slow && <p>可以继续等待，也可以先返回正式版，稍后再检查后台。</p>}
                 </>}
                 {note}
             </div>
-            {waiting && slow && <button type="button" className="min-h-12 rounded-lg px-4 text-sm font-medium underline" onClick={() => skipWait.current?.abort()}>先回正式版</button>}
+            {waiting && slow && <button type="button" className="min-h-12 rounded-lg px-4 text-sm font-medium underline" onClick={() => skipWait.current?.abort()}>先返回正式版</button>}
             {glowing && <CanaryJoinGlow />}
             {leaveStage && <CanaryLeaveFlight />}
             {confirmDialog}

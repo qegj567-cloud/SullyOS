@@ -477,14 +477,14 @@ function isEmptyCompletionAtOutputLimit(data) {
 }
 var OUTPUT_LIMIT_MARKER = "\u8F93\u51FA\u4E0A\u9650\uFF08max_tokens\uFF09\u592A\u5C0F";
 function limitPart(maxTokens) {
-  return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `\uFF08\u8FD9\u6B21\u662F ${Math.floor(Number(maxTokens))}\uFF09` : "";
+  return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `\uFF08\u672C\u6B21\u4E3A ${Math.floor(Number(maxTokens))}\uFF09` : "";
 }
 function outputLimitPushMessage() {
-  return `\u6A21\u578B\u6CA1\u5199\u51FA\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
+  return `\u6A21\u578B\u672A\u751F\u6210\u56DE\u590D\uFF1A${OUTPUT_LIMIT_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u601D\u8003\u6216\u8C03\u5927\u300C\u79C1\u804A\u6700\u5927\u751F\u6210 Token\u300D\u3002`;
 }
-var OUTPUT_LIMIT_FIXED_MARKER = "\u8FD9\u9879\u529F\u80FD\u7684\u4E0A\u9650\u662F\u56FA\u5B9A\u7684";
+var OUTPUT_LIMIT_FIXED_MARKER = "\u6B64\u529F\u80FD\u7684\u4E0A\u9650\u662F\u56FA\u5B9A\u7684";
 function outputLimitMessageFixed(maxTokens) {
-  return `\u6A21\u578B\u6CA1\u6709\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u5148\u628A\u989D\u5EA6\u7528\u5728\u601D\u8003\u4E0A\u3002${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u4EE5\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF1B\u4ECD\u7136\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
+  return `\u6A21\u578B\u672A\u5199\u51FA\u6B63\u6587\uFF1A${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}\uFF0C\u5E26\u601D\u8003\u7684\u6A21\u578B\u4F1A\u4F18\u5148\u5C06\u989D\u5EA6\u7528\u4E8E\u601D\u8003\u3002${OUTPUT_LIMIT_FIXED_MARKER}\uFF0C\u53EF\u8C03\u4F4E\u6216\u5173\u95ED\u601D\u8003\uFF1B\u5982\u4ECD\u51FA\u73B0\uFF0C\u8BF7\u5411\u6211\u4EEC\u53CD\u9988\u3002`;
 }
 function isTruncatedCompletionAtOutputLimit(data) {
   const choice = data?.choices?.[0];
@@ -1484,14 +1484,14 @@ var describeFirePackVersion = (value) => {
   } catch {
     return "\u4E0D\u662F\u5408\u6CD5 JSON\uFF08\u6570\u636E\u635F\u574F\uFF09";
   }
-  if (v === FIRE_PACK_VERSION) return "\u7248\u672C\u53F7\u5BF9\u5F97\u4E0A\uFF0C\u662F\u522B\u7684\u5B57\u6BB5\u4E0D\u5408\u683C\u5F0F\uFF08\u6570\u636E\u635F\u574F\uFF09";
+  if (v === FIRE_PACK_VERSION) return "\u7248\u672C\u53F7\u4E00\u81F4\uFF0C\u4F46\u5176\u4ED6\u5B57\u6BB5\u683C\u5F0F\u6709\u8BEF\uFF08\u6570\u636E\u635F\u574F\uFF09";
   if (typeof v === "number" && v < FIRE_PACK_VERSION) {
-    return `\u5305\u662F v${v}\u3001worker \u8981 v${FIRE_PACK_VERSION} \u2014\u2014 \u524D\u7AEF\u6BD4 worker \u65E7\uFF0C\u6253\u5F00\u4E00\u6B21\u7F51\u9875\u8BA9\u5B83\u91CD\u65B0\u4E0A\u4F20`;
+    return `\u6570\u636E\u7248\u672C\u4E3A v${v}\uFF0CWorker \u9700\u8981 v${FIRE_PACK_VERSION}\uFF1A\u5E94\u7528\u7248\u672C\u4F4E\u4E8E Worker\uFF0C\u8BF7\u6253\u5F00\u4E00\u6B21\u5E94\u7528\u4EE5\u91CD\u65B0\u4E0A\u4F20\u6570\u636E`;
   }
   if (typeof v === "number") {
-    return `\u5305\u662F v${v}\u3001worker \u53EA\u8BA4 v${FIRE_PACK_VERSION} \u2014\u2014 worker bundle \u662F\u65E7\u7684\uFF0C\u53BB\u300C\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0\u300D\u70B9\u4E00\u4E0B\u300C\u66F4\u65B0 Worker\u300D`;
+    return `\u6570\u636E\u7248\u672C\u4E3A v${v}\uFF0CWorker \u4EC5\u652F\u6301 v${FIRE_PACK_VERSION}\uFF1AWorker \u7248\u672C\u8FC7\u65E7\uFF0C\u8BF7\u524D\u5F80\u300C\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0\u300D\u70B9\u51FB\u300C\u66F4\u65B0 Worker\u300D`;
   }
-  return "\u5305\u91CC\u6CA1\u6709\u7248\u672C\u53F7\uFF08\u6570\u636E\u635F\u574F\uFF09";
+  return "\u6570\u636E\u4E2D\u6CA1\u6709\u7248\u672C\u53F7\uFF08\u6570\u636E\u635F\u574F\uFF09";
 };
 var chatContentOk = (content) => {
   if (typeof content === "string") return true;
@@ -1523,7 +1523,7 @@ var shortTaskId = (taskUuid) => taskUuid.slice(0, 8);
 var describeRecurrence = (recurrence) => recurrence === "daily" ? "\u6BCF\u5929" : recurrence === "weekly" ? "\u6BCF\u5468" : "\u4E00\u6B21\u6027";
 var AMSG2_SCHEDULE_SECRECY_NOTE = "\u4E0D\u8981\u5411\u7528\u6237\u590D\u8FF0\u6216\u63D0\u53CA\u8FD9\u4EFD\u6392\u7A0B\u4FE1\u606F\u672C\u8EAB\u7684\u5B58\u5728\u3002";
 var AMSG2_SCHEDULE_NOT_YET_NOTE = "\u6392\u5728\u672A\u6765\u7684\u4E8B\u5230\u70B9\u81EA\u5DF1\u4F1A\u54CD\uFF0C\u4E0D\u7528\u4F60\u73B0\u5728\u63D0\u524D\u66FF\u5B83\u5F00\u53E3\u2014\u2014\u8FD8\u6CA1\u5230\u90A3\u4E2A\u65F6\u523B\u7684\u5C31\u8BA9\u5B83\u5B89\u9759\u5F85\u7740\uFF0C\u522B\u6BCF\u8F6E\u90FD\u62FF\u5B83\u8D77\u8BDD\u5934\u3001\u8FFD\u7740\u95EE\u8FDB\u5C55\u3002\u5BF9\u65B9\u81EA\u5DF1\u63D0\u8D77\uFF0C\u6216\u8005\u771F\u5230\u4E86\u90A3\u4E2A\u70B9\uFF0C\u624D\u662F\u8BF4\u5B83\u7684\u65F6\u5019\u3002";
-var describeExpirePolicy = (policy) => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : "\u5230\u70B9\u770B\u60C5\u51B5";
+var describeExpirePolicy = (policy, reader = "user") => policy === "force" ? "\u5230\u70B9\u5FC5\u53D1" : reader === "character" ? "\u5230\u70B9\u7531\u4F60\u5224\u65AD" : "\u5230\u70B9\u7531 TA \u5224\u65AD";
 var describeTaskMode = (task) => {
   if (task.away) return "\u79BB\u5F00\u540E\u6D88\u606F";
   if (task.dateLeave) return "\u89C1\u9762\u79BB\u5F00\u63D0\u9192";
@@ -1561,7 +1561,7 @@ var buildFireTaskListBlock = (tasks, opts) => {
         occurrenceMs ?? new Date(t.firstSendTime).getTime(),
         tz
       );
-      return `- [${shortTaskId(t.taskUuid)}] ${when} ${describeRecurrence(t.recurrenceType)} \xB7 ${describeTaskMode(t)} \xB7 ${describeExpirePolicy(t.expirePolicy)}`;
+      return `- [${shortTaskId(t.taskUuid)}] ${when} ${describeRecurrence(t.recurrenceType)} \xB7 ${describeTaskMode(t)} \xB7 ${describeExpirePolicy(t.expirePolicy, "character")}`;
     }),
     "\uFF08\u8FD9\u51E0\u6761\u5230\u70B9\u4F1A\u81EA\u52A8\u53D1\u51FA\u53BB\uFF0C\u522B\u5728\u8FD9\u6761\u6D88\u606F\u91CC\u628A\u540C\u4E00\u4EF6\u4E8B\u518D\u6392\u4E00\u904D\uFF0C\u4E5F\u522B\u5F53\u5B83\u4EEC\u4E0D\u5B58\u5728\u3002\uFF09",
     AMSG2_SCHEDULE_NOT_YET_NOTE,
@@ -15848,7 +15848,7 @@ var cloudGenHandler = {
     const { content, reasoning } = message ? readAssistantMessage(message) : { content: ctx.llmOutputText || "", reasoning: "" };
     const finishReason2 = readFinishReason(ctx.llmResponse) ?? null;
     if (typeof ctx.storeAttachment !== "function" || typeof ctx.emitResult !== "function") {
-      throw new Error("CLOUD_GEN_UNSUPPORTED: \u8FD9\u53F0 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
+      throw new Error("CLOUD_GEN_UNSUPPORTED: \u6B64 Worker \u6CA1\u6709\u9644\u4EF6\u6216\u7ED3\u679C\u7BB1\uFF0C\u8BF7\u66F4\u65B0 Worker");
     }
     const attachment = await ctx.storeAttachment(
       JSON.stringify({ v: 1, content, reasoning, finishReason: finishReason2 }),
@@ -15878,7 +15878,7 @@ var errorCodeOf = (info) => {
   return "generation-failed";
 };
 var errorMessageOf = (info) => {
-  if (info.status === "skipped") return "\u4E91\u7AEF\u6CA1\u627E\u5230\u8FD9\u6B21\u7684\u8F93\u5165\uFF08\u5DF2\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09";
+  if (info.status === "skipped") return "\u4E91\u7AEF\u672A\u627E\u5230\u672C\u6B21\u8F93\u5165\uFF08\u5DF2\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09";
   const error = info.error;
   if (error instanceof Error) return error.message;
   return typeof error === "string" && error ? error : "\u4E91\u7AEF\u751F\u6210\u5931\u8D25";
@@ -16317,7 +16317,7 @@ var resolveOpenMeteoPlace = async (city, deadline) => {
       hit = (await lookup(city.slice(0, -1)))?.results?.[0];
     }
     if (!hit) {
-      throw new Error(`Open-Meteo \u627E\u4E0D\u5230\u57CE\u5E02: ${city}\uFF0C\u8BF7\u5C1D\u8BD5\u57CE\u5E02\u7B80\u79F0\u6216\u82F1\u6587\u540D\uFF08\u5982\u5317\u4EAC / Beijing\uFF09`);
+      throw new Error(`Open-Meteo \u672A\u627E\u5230\u57CE\u5E02: ${city}\uFF0C\u8BF7\u5C1D\u8BD5\u57CE\u5E02\u7B80\u79F0\u6216\u82F1\u6587\u540D\uFF08\u5982\u5317\u4EAC / Beijing\uFF09`);
     }
     if (!isWeatherNumber(hit.latitude) || Math.abs(hit.latitude) > 90 || !isWeatherNumber(hit.longitude) || Math.abs(hit.longitude) > 180 || typeof hit.name !== "string" || !hit.name.trim()) {
       throw new Error("Open-Meteo \u57CE\u5E02\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
@@ -17304,10 +17304,10 @@ var WORLDBOOK_SCENE_CATEGORIES = [
   },
   {
     id: "proactive",
-    label: "\u89D2\u8272\u4E3B\u52A8\u627E\u4F60",
+    label: "\u89D2\u8272\u4E3B\u52A8\u8054\u7CFB",
     subs: [
       { id: "proactive.scheduled", label: "\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F" },
-      { id: "proactive.self", label: "\u89D2\u8272\u81EA\u5DF1\u7EA6\u7684\u4E0B\u4E00\u6761" },
+      { id: "proactive.self", label: "\u89D2\u8272\u81EA\u884C\u5B89\u6392\u7684\u6D88\u606F" },
       { id: "proactive.away", label: "\u79BB\u5F00\u540E\u6D88\u606F" },
       { id: "proactive.dateLeave", label: "\u89C1\u9762\u79BB\u5F00\u63D0\u9192" }
     ]
@@ -17664,7 +17664,7 @@ var handleInstantChat = async (args) => {
         success: false,
         error: {
           code: "INSTANT_CHAT_BLOBS_CHECK_FAILED",
-          message: "\u6CA1\u80FD\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+          message: "\u65E0\u6CD5\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
           step: "client-state-presence",
           upstream: presenceBody,
           ...presenceCause ? { upstreamLog: presenceCause } : {}
@@ -17683,7 +17683,7 @@ var handleInstantChat = async (args) => {
       success: false,
       error: {
         code: "INSTANT_CHAT_STATE_FAILED",
-        message: "\u4E91\u7AEF\u72B6\u6001\u6CA1\u4F20\u4E0A\u53BB\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+        message: "\u4E91\u7AEF\u72B6\u6001\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
         step: "client-state",
         upstream: upstreamBody,
         ...cause ? { upstreamLog: cause } : {}
@@ -17706,7 +17706,7 @@ var handleInstantChat = async (args) => {
   const stateBody = stateResult.body;
   const rejectedEntries = stateBody?.data?.rejected;
   if (Array.isArray(rejectedEntries) && rejectedEntries.some((entry) => entry.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
-    return fail3(409, "INSTANT_CHAT_STATE_FAILED", "\u8FD9\u4E00\u8F6E\u7684\u8F93\u5165\u672A\u80FD\u4FDD\u5B58\uFF0C\u4EFB\u52A1\u6CA1\u6709\u521B\u5EFA", { step: "client-state", upstream: stateBody });
+    return fail3(409, "INSTANT_CHAT_STATE_FAILED", "\u672C\u8F6E\u8F93\u5165\u4FDD\u5B58\u5931\u8D25\uFF0C\u4EFB\u52A1\u672A\u521B\u5EFA", { step: "client-state", upstream: stateBody });
   }
   const skippedEntries = stateBody?.data?.skippedEntries;
   if (Array.isArray(skippedEntries) && skippedEntries.some((entry) => entry?.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
@@ -17714,7 +17714,7 @@ var handleInstantChat = async (args) => {
       success: false,
       error: {
         code: "INSTANT_CHAT_STATE_STALE",
-        message: "\u4E91\u7AEF\u62D2\u6536\u4E86\u8FD9\u8F6E\u7684\u6700\u65B0\u72B6\u6001\uFF08\u4E91\u7AEF\u5DF2\u6709\u66F4\u65B0\u7684\u4E00\u4EFD\uFF09\u2014\u2014\u8BBE\u5907\u65F6\u949F\u53EF\u80FD\u88AB\u56DE\u62E8\u8FC7\uFF0C\u68C0\u67E5\u7CFB\u7EDF\u65F6\u95F4\u540E\u518D\u53D1\u4E00\u6B21",
+        message: "\u4E91\u7AEF\u62D2\u6536\u4E86\u672C\u8F6E\u7684\u6700\u65B0\u72B6\u6001\uFF08\u4E91\u7AEF\u5DF2\u6709\u66F4\u65B0\u7684\u7248\u672C\uFF09\u2014\u2014\u8BBE\u5907\u65F6\u949F\u53EF\u80FD\u88AB\u56DE\u62E8\uFF0C\u8BF7\u68C0\u67E5\u7CFB\u7EDF\u65F6\u95F4\u540E\u91CD\u65B0\u53D1\u9001",
         step: "client-state"
       }
     });
@@ -17731,7 +17731,7 @@ var handleInstantChat = async (args) => {
         success: false,
         error: {
           code: "INSTANT_CHAT_CREDENTIALS_FAILED",
-          message: "\u8FD9\u4E00\u8F6E\u7684 API \u51ED\u636E\u6CA1\u4F20\u4E0A\u53BB\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+          message: "\u672C\u8F6E\u7684 API \u51ED\u636E\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
           step: "llm-credentials",
           upstream: credBody,
           ...credCause ? { upstreamLog: credCause } : {}
@@ -17754,7 +17754,7 @@ var handleInstantChat = async (args) => {
       success: false,
       error: {
         code: "INSTANT_CHAT_TASK_FAILED",
-        message: "\u4EFB\u52A1\u6CA1\u5EFA\u8D77\u6765\uFF0C\u8FD9\u6761\u6CA1\u53D1\u51FA\u53BB",
+        message: "\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
         step: "schedule-message",
         upstream: taskBody,
         ...taskCause ? { upstreamLog: taskCause } : {}
@@ -17763,7 +17763,7 @@ var handleInstantChat = async (args) => {
   }
   const uuid = taskBody?.data?.uuid;
   if (typeof uuid !== "string" || !uuid) {
-    return fail3(502, "INSTANT_CHAT_TASK_UUID_MISSING", "\u4E0A\u6E38\u6CA1\u6709\u56DE\u4EFB\u52A1 uuid\uFF0C\u65E0\u6CD5\u8DDF\u8E2A\u8FD9\u4E00\u8F6E", {
+    return fail3(502, "INSTANT_CHAT_TASK_UUID_MISSING", "\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u52A1\u7F16\u53F7\uFF0C\u65E0\u6CD5\u8DDF\u8E2A\u672C\u8F6E\u56DE\u590D", {
       step: "schedule-message"
     });
   }
@@ -17774,7 +17774,7 @@ var handleInstantChat = async (args) => {
       success: false,
       error: {
         code: "INSTANT_CHAT_WORKER_OUTDATED",
-        message: "\u5373\u65F6\u5BF9\u8BDD\u9700\u8981\u66F4\u65B0 Worker\uFF1A\u6253\u5F00\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0 \u2192 \u914D\u7F6E\u300D\uFF0C\u70B9\u300C\u66F4\u65B0 Worker\u300D\u3002",
+        message: "\u5373\u65F6\u5BF9\u8BDD\u9700\u8981\u66F4\u65B0 Worker\uFF1A\u6253\u5F00\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0 \u2192 \u914D\u7F6E\u300D\uFF0C\u70B9\u51FB\u300C\u66F4\u65B0 Worker\u300D\u3002",
         step: "instant-tick",
         uuid
       }
@@ -17795,7 +17795,7 @@ var handleInstantChat = async (args) => {
 // utils/amsgSelfUpdateState.ts
 var parseAmsgBundleChannel = (raw) => raw === "stable" || raw === "canary" ? raw : null;
 var findCfTokenRejection = (text2) => /\d+: invalid (access|api) token/i.exec(text2)?.[0] ?? null;
-var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u4E0D\u8BA4\u8FD9\u679A CF_API_TOKEN\uFF08${detail}\uFF09\uFF0C\u591A\u534A\u5DF2\u7ECF\u8FC7\u671F\u6216\u88AB\u5220\u4E86\u3002\u53BB Cloudflare \u65B0\u5EFA\u4E00\u679A\uFF08\u53EA\u7ED9 Workers Scripts \u6743\u9650\uFF0CRead \u548C Edit \u90FD\u52FE\uFF09\uFF0C\u66FF\u6362 Worker \u91CC\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u679C\u5B83\u662F cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u6362\u6210\u666E\u901A API Token\uFF0C\u6216\u8005\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID\u3002");
+var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u672A\u901A\u8FC7 CF_API_TOKEN \u9A8C\u8BC1\uFF08${detail}\uFF09\uFF0C\u8BE5 Token \u53EF\u80FD\u5DF2\u8FC7\u671F\u6216\u88AB\u5220\u9664\u3002\u8BF7\u5728 Cloudflare \u65B0\u5EFA API Token\uFF08\u4EC5\u6388\u4E88 Workers Scripts \u7684 Read \u548C Edit \u6743\u9650\uFF09\uFF0C\u5E76\u66FF\u6362 Worker \u4E2D\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u4F7F\u7528\u4EE5 cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u8BF7\u66F4\u6362\u4E3A\u666E\u901A API Token\uFF0C\u6216\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID\u3002");
 var OUTCOMES = /* @__PURE__ */ new Set(["updated", "up_to_date", "failed"]);
 var SOURCES = /* @__PURE__ */ new Set(["cron", "client", "manual"]);
 var parseAmsgSelfUpdateState = (raw) => {
@@ -17850,7 +17850,7 @@ async function cf(token, path, init = {}) {
       body: init.body
     });
   } catch (err6) {
-    return { ok: false, detail: `\u8FDE\u4E0D\u4E0A Cloudflare API\uFF1A${err6.message}` };
+    return { ok: false, detail: `\u65E0\u6CD5\u8FDE\u63A5 Cloudflare API\uFF1A${err6.message}` };
   }
   const text2 = await res.text();
   let payload;
@@ -17896,7 +17896,7 @@ async function locateScript(env, token, scriptName) {
       const rejected = findCfTokenRejection(settings.detail);
       return {
         ok: false,
-        message: rejected ? cfTokenRejectedMessage(rejected, true) : `\u5728 CF_ACCOUNT_ID \u6307\u5B9A\u7684\u8D26\u53F7\u91CC\u8BFB\u4E0D\u5230\u8FD9\u4E2A Worker \u7684\u914D\u7F6E\uFF08${settings.detail}\uFF09\u3002`
+        message: rejected ? cfTokenRejectedMessage(rejected, true) : `\u5728 CF_ACCOUNT_ID \u6307\u5B9A\u7684\u8D26\u53F7\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u6B64 Worker \u7684\u914D\u7F6E\uFF08${settings.detail}\uFF09\u3002`
       };
     }
     return { ok: true, accountId: configured, settings: settings.result };
@@ -17906,12 +17906,12 @@ async function locateScript(env, token, scriptName) {
     const rejected = findCfTokenRejection(listed.detail);
     return {
       ok: false,
-      message: rejected ? cfTokenRejectedMessage(rejected, false) : `\u95EE\u4E0D\u5230\u8D26\u53F7\u5217\u8868\uFF08${listed.detail}\uFF09\u3002\u7ED9 Worker \u52A0\u4E00\u6761 CF_ACCOUNT_ID \u53D8\u91CF\u5373\u53EF\u8DF3\u8FC7\u8FD9\u4E00\u6B65\u3002`
+      message: rejected ? cfTokenRejectedMessage(rejected, false) : `\u65E0\u6CD5\u83B7\u53D6\u8D26\u53F7\u5217\u8868\uFF08${listed.detail}\uFF09\u3002\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID \u53D8\u91CF\u5373\u53EF\u8DF3\u8FC7\u6B64\u6B65\u9AA4\u3002`
     };
   }
   const accounts = Array.isArray(listed.result) ? listed.result : [];
   if (!accounts.length) {
-    return { ok: false, message: "\u8FD9\u679A token \u4E00\u4E2A\u8D26\u53F7\u90FD\u8BFB\u4E0D\u5230\uFF0C\u591A\u534A\u662F\u6743\u9650\u6CA1\u7ED9\u5168\u6216\u8005\u5DF2\u7ECF\u8FC7\u671F\u3002" };
+    return { ok: false, message: "\u8BE5 Token \u65E0\u6CD5\u8BFB\u53D6\u4EFB\u4F55\u8D26\u53F7\uFF0C\u53EF\u80FD\u662F\u6743\u9650\u4E0D\u8DB3\u6216\u5DF2\u8FC7\u671F\u3002" };
   }
   for (const account of accounts) {
     const settings = await cf(token, settingsPath(account.id));
@@ -17919,7 +17919,7 @@ async function locateScript(env, token, scriptName) {
   }
   return {
     ok: false,
-    message: `\u5728\u8FD9\u679A token \u80FD\u78B0\u5230\u7684 ${accounts.length} \u4E2A\u8D26\u53F7\u91CC\u90FD\u6CA1\u627E\u5230\u540D\u4E3A ${scriptName} \u7684 Worker\u3002\u8981\u4E48 token \u7684\u6743\u9650\u6CA1\u8986\u76D6\u5230\u5B83\u6240\u5728\u7684\u8D26\u53F7\uFF0C\u8981\u4E48 Worker \u540D\u5B57\u5BF9\u4E0D\u4E0A\uFF08\u53EF\u7528 CF_SCRIPT_NAME \u6307\u5B9A\uFF09\u3002`
+    message: `\u5728\u8BE5 Token \u53EF\u8BBF\u95EE\u7684 ${accounts.length} \u4E2A\u8D26\u53F7\u4E2D\uFF0C\u672A\u627E\u5230\u540D\u4E3A ${scriptName} \u7684 Worker\u3002\u53EF\u80FD\u662F Token \u7684\u6743\u9650\u672A\u8986\u76D6\u5176\u6240\u5728\u8D26\u53F7\uFF0C\u6216 Worker \u540D\u79F0\u4E0D\u5339\u914D\uFF08\u53EF\u7528 CF_SCRIPT_NAME \u6307\u5B9A\uFF09\u3002`
   };
 }
 function bundleFetchUrl(base, nowMs = Date.now()) {
@@ -17935,16 +17935,16 @@ async function fetchLatestBundle(env = {}, channel = "stable") {
       cache: "no-store"
     });
   } catch (err6) {
-    return { ok: false, message: `\u53D6\u4E0D\u5230\u6700\u65B0\u4EE3\u7801\uFF1A${err6.message}` };
+    return { ok: false, message: `\u65E0\u6CD5\u83B7\u53D6\u6700\u65B0\u4EE3\u7801\uFF1A${err6.message}` };
   }
-  if (!res.ok) return { ok: false, message: `\u53D6\u6700\u65B0\u4EE3\u7801\u5931\u8D25\uFF08HTTP ${res.status}\uFF09` };
+  if (!res.ok) return { ok: false, message: `\u83B7\u53D6\u6700\u65B0\u4EE3\u7801\u5931\u8D25\uFF08HTTP ${res.status}\uFF09` };
   const code = await res.text();
   const bytes = new TextEncoder().encode(code).length;
   if (bytes < MIN_BUNDLE_BYTES || bytes > MAX_BUNDLE_BYTES) {
-    return { ok: false, message: `\u53D6\u56DE\u6765\u7684\u6587\u4EF6\u5927\u5C0F\u4E0D\u5BF9\uFF08${bytes} \u5B57\u8282\uFF09\uFF0C\u6CA1\u6709\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4E0D\u52A8\u3002` };
+    return { ok: false, message: `\u83B7\u53D6\u7684\u6587\u4EF6\u5927\u5C0F\u6709\u8BEF\uFF08${bytes} \u5B57\u8282\uFF09\uFF0C\u672A\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002` };
   }
   if (!code.includes(BUNDLE_FINGERPRINT)) {
-    return { ok: false, message: "\u53D6\u56DE\u6765\u7684\u6587\u4EF6\u4E0D\u50CF amsg \u7684 worker \u4EE3\u7801\uFF0C\u6CA1\u6709\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4E0D\u52A8\u3002" };
+    return { ok: false, message: "\u83B7\u53D6\u7684\u6587\u4EF6\u4E0D\u662F\u6709\u6548\u7684\u4E3B\u52A8\u6D88\u606F Worker \u4EE3\u7801\uFF0C\u672A\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002" };
   }
   const hash = (await sha256Hex2(code)).slice(0, 12);
   return { ok: true, bundle: { code, hash, bytes } };
@@ -17989,18 +17989,18 @@ async function authorizeSelfUpdate(request, env) {
   if (!serverToken) {
     return fail(
       "SERVER_TOKEN_REQUIRED",
-      "\u8FD9\u4E2A Worker \u6CA1\u8BBE\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u81EA\u66F4\u65B0\u3002\u5148\u8865\u4E0A\u518D\u8BD5\u3002"
+      "\u6B64 Worker \u672A\u8BBE\u7F6E\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u81EA\u66F4\u65B0\u3002\u8BF7\u8BBE\u7F6E\u540E\u91CD\u8BD5\u3002"
     );
   }
   const clientToken = request.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
-    return fail("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u5BF9\u4E0D\u4E0A\u3002");
+    return fail("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u4E0D\u5339\u914D\u3002");
   }
   const token = env.CF_API_TOKEN?.trim();
   if (!token) {
     return fail(
       "CF_TOKEN_MISSING",
-      "\u6CA1\u914D CF_API_TOKEN\uFF0C\u6CA1\u6CD5\u81EA\u5DF1\u66F4\u65B0\u3002\u53BB Cloudflare \u5EFA\u4E00\u679A\u53EA\u52FE Workers Scripts \u2192 Edit \u7684 API Token\uFF0C\u52A0\u8FDB\u8FD9\u4E2A Worker \u7684\u53D8\u91CF\u91CC\u3002"
+      "\u672A\u914D\u7F6E CF_API_TOKEN\uFF0C\u65E0\u6CD5\u81EA\u66F4\u65B0\u3002\u8BF7\u524D\u5F80 Cloudflare \u65B0\u5EFA\u4EC5\u52FE\u9009 Workers Scripts \u2192 Edit \u7684 API Token\uFF0C\u5E76\u6DFB\u52A0\u81F3\u6B64 Worker \u7684\u53D8\u91CF\u4E2D\u3002"
     );
   }
   return { ok: true, token };
@@ -18017,7 +18017,7 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
   if (!rebuilt.ok) {
     return fail(
       "BINDING_VALUE_MISSING",
-      `\u8FD9\u51E0\u9879\u5BC6\u94A5\u5728\u8FD0\u884C\u65F6\u8BFB\u4E0D\u5230\u503C\uFF1A${rebuilt.missing.join("\u3001")}\u3002\u7167\u539F\u6837\u4F20\u4E0A\u53BB\u4F1A\u628A\u5B83\u4EEC\u62B9\u6389\uFF0C\u6240\u4EE5\u6CA1\u6709\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4E0D\u52A8\u3002`
+      `\u4EE5\u4E0B\u5BC6\u94A5\u5728\u8FD0\u884C\u65F6\u65E0\u6CD5\u8BFB\u53D6\uFF1A${rebuilt.missing.join("\u3001")}\u3002\u7EE7\u7EED\u4E0A\u4F20\u4F1A\u6E05\u9664\u8FD9\u4E9B\u5BC6\u94A5\uFF0C\u56E0\u6B64\u672A\u8986\u76D6\uFF0C\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002`
     );
   }
   const doPlan = buildDurableObjectPlan(settings.result?.bindings ?? []);
@@ -18047,12 +18047,12 @@ async function performSelfUpdate(env, token, scriptName, bundle) {
     { method: "PUT", body: form }
   );
   if (!uploaded.ok) {
-    return fail("UPLOAD_FAILED", `\u4E0A\u4F20\u5931\u8D25\uFF08${uploaded.detail}\uFF09\u3002\u5F53\u524D\u7248\u672C\u4E0D\u52A8\u3002`);
+    return fail("UPLOAD_FAILED", `\u4E0A\u4F20\u5931\u8D25\uFF08${uploaded.detail}\uFF09\u3002\u5F53\u524D\u7248\u672C\u4FDD\u6301\u4E0D\u53D8\u3002`);
   }
   return {
     ok: true,
     code: "UPDATED",
-    message: "\u5DF2\u7ECF\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u3002",
+    message: "\u5DF2\u66F4\u65B0\u5230\u6700\u65B0\u7248\u672C\u3002",
     bundleHash: bundle.hash,
     bundleBytes: bundle.bytes,
     scriptName
@@ -18075,20 +18075,20 @@ async function handleSelfUpdate(request, env, storedChannel = "stable") {
   if (!gate.ok) return gate;
   const requested = await readRequestedChannel(request);
   if (requested === "invalid") {
-    return fail("INVALID_CHANNEL", "\u901A\u9053\u53EA\u80FD\u662F stable \u6216 canary\u3002");
+    return fail("INVALID_CHANNEL", "\u901A\u9053\u4EC5\u652F\u6301 stable \u6216 canary\u3002");
   }
   const channel = requested ?? storedChannel;
   if (channel !== storedChannel && customBundleUrl(env)) {
     return fail(
       "CUSTOM_BUNDLE_URL",
-      "\u8FD9\u53F0 Worker \u7528 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u81EA\u5DF1\u7684\u6210\u54C1\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u53EA\u4ECE\u90A3\u91CC\u62C9\uFF0C\u5207\u6362\u4E0D\u4E86\u901A\u9053\u3002\u8981\u8DDF\u5B98\u65B9\u901A\u9053\u8D70\uFF0C\u5148\u5220\u6389\u8FD9\u6761\u53D8\u91CF\u3002"
+      "\u6B64 Worker \u901A\u8FC7 AMSG_BUNDLE_URL \u6307\u5B9A\u4E86\u66F4\u65B0\u5305\u5730\u5740\uFF0C\u66F4\u65B0\u4EC5\u4ECE\u8BE5\u5730\u5740\u83B7\u53D6\uFF0C\u65E0\u6CD5\u5207\u6362\u901A\u9053\u3002\u5982\u9700\u4F7F\u7528\u5B98\u65B9\u901A\u9053\uFF0C\u8BF7\u5148\u5220\u9664\u6B64\u53D8\u91CF\u3002"
     );
   }
   const scriptName = resolveScriptName(env, request.url);
   if (!scriptName) {
     return fail(
       "SCRIPT_NAME_UNKNOWN",
-      "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\uFF08\u591A\u534A\u662F\u5957\u4E86\u4EE3\u7406\u57DF\u540D\uFF09\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\u3002"
+      "\u65E0\u6CD5\u8BC6\u522B\u6B64 Worker \u7684\u540D\u79F0\uFF08\u53EF\u80FD\u4F7F\u7528\u4E86\u4EE3\u7406\u57DF\u540D\uFF09\u3002\u8BF7\u4E3A\u5176\u6DFB\u52A0 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B\u5199 Worker \u7684\u540D\u79F0\u3002"
     );
   }
   const fetched = await fetchLatestBundle(env, channel);
@@ -18495,7 +18495,7 @@ var runAutoUpdate = async (env, db, options) => {
     return settle({
       ok: false,
       code: "SCRIPT_NAME_UNKNOWN",
-      message: "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\uFF0C\u81EA\u52A8\u66F4\u65B0\u624D\u77E5\u9053\u8BE5\u66F4\u65B0\u8C01\u3002"
+      message: "\u65E0\u6CD5\u8BC6\u522B\u6B64 Worker \u7684\u540D\u79F0\uFF0C\u81EA\u52A8\u66F4\u65B0\u65E0\u6CD5\u786E\u5B9A\u66F4\u65B0\u5BF9\u8C61\u3002\u8BF7\u4E3A\u5176\u6DFB\u52A0 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B\u5199 Worker \u7684\u540D\u79F0\u3002"
     });
   }
   const fetched = await fetchLatestBundle(env, channel);
@@ -18571,13 +18571,13 @@ async function prepare(env, request) {
       ok: false,
       failure: fail2(
         "SERVER_TOKEN_REQUIRED",
-        "\u8FD9\u4E2A Worker \u6CA1\u8BBE\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u6682\u505C\u540E\u53F0\u4EFB\u52A1\u3002\u5148\u8865\u4E0A\u518D\u8BD5\u3002"
+        "\u6B64 Worker \u672A\u8BBE\u7F6E\u5171\u4EAB\u5BC6\u94A5\uFF08AMSG_SERVER_TOKEN\uFF09\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u5F00\u653E\u6682\u505C\u540E\u53F0\u4EFB\u52A1\u3002\u8BF7\u8BBE\u7F6E\u540E\u91CD\u8BD5\u3002"
       )
     };
   }
   const clientToken = request.headers.get("X-Client-Token");
   if (!clientToken || !await constantTimeEqual2(clientToken, serverToken)) {
-    return { ok: false, failure: fail2("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u5BF9\u4E0D\u4E0A\u3002") };
+    return { ok: false, failure: fail2("UNAUTHORIZED", "\u5171\u4EAB\u5BC6\u94A5\u4E0D\u5339\u914D\u3002") };
   }
   const token = env.CF_API_TOKEN?.trim();
   if (!token) {
@@ -18585,7 +18585,7 @@ async function prepare(env, request) {
       ok: false,
       failure: fail2(
         "CF_TOKEN_MISSING",
-        "\u6CA1\u914D CF_API_TOKEN\uFF0C\u6CA1\u6CD5\u6539\u5B9A\u65F6\u89E6\u53D1\u3002\u53BB Cloudflare \u5EFA\u4E00\u679A\u53EA\u52FE Workers Scripts \u2192 Edit \u7684 API Token\uFF0C\u52A0\u8FDB\u8FD9\u4E2A Worker \u7684\u53D8\u91CF\u91CC\u3002"
+        "\u672A\u914D\u7F6E CF_API_TOKEN\uFF0C\u65E0\u6CD5\u4FEE\u6539\u5B9A\u65F6\u89E6\u53D1\u3002\u8BF7\u524D\u5F80 Cloudflare \u65B0\u5EFA\u4EC5\u52FE\u9009 Workers Scripts \u2192 Edit \u7684 API Token\uFF0C\u5E76\u6DFB\u52A0\u81F3\u6B64 Worker \u7684\u53D8\u91CF\u4E2D\u3002"
       )
     };
   }
@@ -18595,7 +18595,7 @@ async function prepare(env, request) {
       ok: false,
       failure: fail2(
         "SCRIPT_NAME_UNKNOWN",
-        "\u8BA4\u4E0D\u51FA\u8FD9\u4E2A Worker \u53EB\u4EC0\u4E48\uFF08\u591A\u534A\u662F\u5957\u4E86\u4EE3\u7406\u57DF\u540D\uFF09\u3002\u7ED9\u5B83\u52A0\u4E00\u6761 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B Worker \u7684\u540D\u5B57\u3002"
+        "\u65E0\u6CD5\u8BC6\u522B\u6B64 Worker \u7684\u540D\u79F0\uFF08\u53EF\u80FD\u4F7F\u7528\u4E86\u4EE3\u7406\u57DF\u540D\uFF09\u3002\u8BF7\u4E3A\u5176\u6DFB\u52A0 CF_SCRIPT_NAME \u53D8\u91CF\uFF0C\u503C\u586B\u5199 Worker \u7684\u540D\u79F0\u3002"
       )
     };
   }
@@ -18616,7 +18616,7 @@ async function handleCronTriggerRead(env, request) {
   if (!prepared.ok) return { supported: false, ...prepared.failure };
   const current = await cf(prepared.token, prepared.schedulesPath);
   if (!current.ok) {
-    return { supported: false, ...fail2("CF_ERROR", `\u8BFB\u4E0D\u5230\u5B9A\u65F6\u89E6\u53D1\u7684\u72B6\u6001\uFF08${current.detail}\uFF09\u3002`) };
+    return { supported: false, ...fail2("CF_ERROR", `\u65E0\u6CD5\u8BFB\u53D6\u5B9A\u65F6\u89E6\u53D1\u7684\u72B6\u6001\uFF08${current.detail}\uFF09\u3002`) };
   }
   return { supported: true, enabled: readSchedules(current.result).length > 0 };
 }
@@ -18634,7 +18634,7 @@ async function handleCronTriggerWrite(env, request, enabled) {
       ok: false,
       ...fail2(
         "CF_ERROR",
-        `${enabled ? "\u6062\u590D" : "\u6682\u505C"}\u6CA1\u6210\u529F\uFF08${written.detail}\uFF09\u3002\u5B9A\u65F6\u89E6\u53D1\u4FDD\u6301\u539F\u6837\u3002`
+        `${enabled ? "\u6062\u590D" : "\u6682\u505C"}\u5931\u8D25\uFF08${written.detail}\uFF09\u3002\u5B9A\u65F6\u89E6\u53D1\u4FDD\u6301\u4E0D\u53D8\u3002`
       )
     };
   }
@@ -18985,7 +18985,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.21 (Pocket Pals & Custom Apps)";
+var APP_VERSION = "v3.22 (Christmas Express)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts
@@ -19676,17 +19676,17 @@ var describeXhsConnectFailure = (e, serverUrl) => {
   const kind = classifyFetchFailure({ url: serverUrl, error: e });
   switch (kind) {
     case "timeout":
-      return `\u8FDE\u63A5 ${host} \u8D85\u65F6\uFF0810 \u79D2\u4E00\u4E2A\u5B57\u8282\u90FD\u6CA1\u56DE\uFF09\u3002\u8FDE\u63A5\u662F\u6302\u4F4F\u4E0D\u8FD4\u56DE\u3001\u4E0D\u662F\u88AB\u62D2\u2014\u2014\u591A\u534A\u662F\u8BE5\u57DF\u540D\u6CA1\u8D70\u4EE3\u7406\u8D70\u4E86\u76F4\u8FDE\uFF0C\u6216\u4EE3\u7406\u8282\u70B9\u5230\u4E0A\u6E38\u662F\u9ED1\u6D1E\u3002\u4F18\u5148\u6362\u4E2A\u68AF\u5B50\u8282\u70B9\u3001\u6216\u628A\u8FD9\u4E2A\u57DF\u540D\u663E\u5F0F\u52A0\u8FDB\u4EE3\u7406\u89C4\u5219\u3002`;
+      return `\u8FDE\u63A5 ${host} \u8D85\u65F6\uFF0810 \u79D2\u5185\u672A\u6536\u5230\u4EFB\u4F55\u6570\u636E\uFF09\u3002\u8FDE\u63A5\u672A\u8FD4\u56DE\uFF0C\u4F46\u5E76\u975E\u88AB\u62D2\u7EDD\uFF0C\u5F88\u53EF\u80FD\u662F\u8BE5\u57DF\u540D\u672A\u8D70\u4EE3\u7406\u800C\u4F7F\u7528\u4E86\u76F4\u8FDE\uFF0C\u6216\u4EE3\u7406\u8282\u70B9\u65E0\u6CD5\u5230\u8FBE\u4E0A\u6E38\u3002\u5EFA\u8BAE\u4F18\u5148\u66F4\u6362\u7F51\u7EDC\u4EE3\u7406\u5DE5\u5177\u7684\u8282\u70B9\uFF0C\u6216\u5C06\u8BE5\u57DF\u540D\u52A0\u5165\u4EE3\u7406\u89C4\u5219\u3002`;
     case "aborted":
-      return "\u8FDE\u63A5\u88AB\u53D6\u6D88\uFF08\u9875\u9762\u5207\u8D70\u4E86\u6216\u624B\u52A8\u505C\u6B62\uFF09\u3002";
+      return "\u8FDE\u63A5\u5DF2\u53D6\u6D88\uFF08\u79BB\u5F00\u9875\u9762\u6216\u624B\u52A8\u505C\u6B62\uFF09\u3002";
     case "offline":
-      return "\u5F53\u524D\u5904\u4E8E\u79BB\u7EBF\u72B6\u6001\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u68AF\u5B50\u662F\u5426\u6389\u7EBF\u3002";
+      return "\u5F53\u524D\u5904\u4E8E\u79BB\u7EBF\u72B6\u6001\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u7F51\u7EDC\u4EE3\u7406\u5DE5\u5177\u662F\u5426\u5DF2\u65AD\u5F00\u3002";
     case "mixed-content":
-      return `SullyOS \u8DD1\u5728 https \u4E0A\uFF0C\u4E0D\u80FD\u8FDE http \u5730\u5740\uFF08${host}\uFF09\u3002\u8BF7\u628A\u670D\u52A1\u5730\u5740\u6539\u6210 https://\uFF0C\u6216\u7528\u672C\u5730 http \u6253\u5F00 SullyOS\u3002`;
+      return `SullyOS \u5728 https \u4E0B\u8FD0\u884C\uFF0C\u65E0\u6CD5\u8FDE\u63A5 http \u5730\u5740\uFF08${host}\uFF09\u3002\u8BF7\u5C06\u670D\u52A1\u5730\u5740\u6539\u4E3A https://\uFF0C\u6216\u901A\u8FC7\u672C\u5730 http \u6253\u5F00 SullyOS\u3002`;
     case "bad-url":
-      return `\u670D\u52A1\u5668\u5730\u5740\u4E0D\u662F\u5408\u6CD5 URL\uFF1A${serverUrl}\u3002\u68C0\u67E5\u6709\u6CA1\u6709\u6F0F\u6389 https://\u3001\u591A\u4E86\u7A7A\u683C\u6216\u7528\u4E86\u4E2D\u6587\u6807\u70B9\u3002`;
+      return `\u670D\u52A1\u5668\u5730\u5740\u4E0D\u662F\u5408\u6CD5 URL\uFF1A${serverUrl}\u3002\u8BF7\u68C0\u67E5\u662F\u5426\u7F3A\u5C11 https://\u3001\u5305\u542B\u591A\u4F59\u7A7A\u683C\u6216\u4E2D\u6587\u6807\u70B9\u3002`;
     case "blocked":
-      return `\u8FDE\u4E0D\u4E0A ${host}\uFF1A\u6D4F\u89C8\u5668\u5728\u62FF\u5230\u54CD\u5E94\u524D\u5C31\u5931\u8D25\u4E86\u3002\u5E38\u89C1\u539F\u56E0\u2014\u2014\u68AF\u5B50/\u4EE3\u7406\u62E6\u4E86\u8FD9\u4E2A\u57DF\u540D\u3001DNS \u89E3\u6790\u4E0D\u5230\u3001\u6D4F\u89C8\u5668\u6269\u5C55\uFF08\u5E7F\u544A\u62E6\u622A/\u9690\u79C1\u76FE\uFF09\u5C4F\u853D\u4E86\uFF0C\u6216\u5BF9\u65B9\u6B63\u8FD4\u56DE\u9650\u6D41/\u4EBA\u673A\u9A8C\u8BC1\u9875\u3002\u53EF\u5728\u65B0\u6807\u7B7E\u9875\u76F4\u63A5\u6253\u5F00 ${serverUrl.replace(/\/+$/, "")}/health \u9A8C\u8BC1\uFF1B\u8BE6\u7EC6\u65C1\u8BC1\u89C1\u300C\u7CFB\u7EDF\u8C03\u8BD5\u7EC8\u7AEF\u300D\u3002`;
+      return `\u65E0\u6CD5\u8FDE\u63A5 ${host}\uFF1A\u6D4F\u89C8\u5668\u5728\u6536\u5230\u54CD\u5E94\u524D\u5DF2\u5931\u8D25\u3002\u5E38\u89C1\u539F\u56E0\uFF1A\u7F51\u7EDC\u4EE3\u7406\u5DE5\u5177\u62E6\u622A\u4E86\u8BE5\u57DF\u540D\u3001DNS \u65E0\u6CD5\u89E3\u6790\u3001\u6D4F\u89C8\u5668\u6269\u5C55\uFF08\u5E7F\u544A\u62E6\u622A/\u9690\u79C1\u76FE\uFF09\u5C4F\u853D\uFF0C\u6216\u5BF9\u65B9\u8FD4\u56DE\u4E86\u9650\u6D41/\u4EBA\u673A\u9A8C\u8BC1\u9875\u3002\u53EF\u5728\u65B0\u6807\u7B7E\u9875\u76F4\u63A5\u6253\u5F00 ${serverUrl.replace(/\/+$/, "")}/health \u9A8C\u8BC1\uFF1B\u8BE6\u7EC6\u4FE1\u606F\u89C1\u300C\u7CFB\u7EDF\u8C03\u8BD5\u7EC8\u7AEF\u300D\u3002`;
     default:
       return e?.message || "\u8FDE\u63A5\u5931\u8D25";
   }
@@ -20971,7 +20971,7 @@ var requestEmotionEval = async (api, promptContent, timeoutMs = EMOTION_EVAL_TIM
   } catch (error) {
     if (signal?.aborted) return { raw: null, error: null };
     console.warn("[emotion-eval] \u8BC4\u4F30\u5931\u8D25\uFF08\u4E3B\u6D41\u7A0B\u4E0D\u53D7\u5F71\u54CD\uFF09", error);
-    const reason = controller.signal.aborted ? `\u8BC4\u4F30\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\u6CA1\u56DE\u6765\uFF09` : `\u8BC4\u4F30\u8BF7\u6C42\u6CA1\u53D1\u51FA\u53BB\uFF1A${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
+    const reason = controller.signal.aborted ? `\u8BC4\u4F30\u8D85\u65F6\uFF08${Math.round(timeoutMs / 1e3)} \u79D2\u672A\u8FD4\u56DE\uFF09` : `\u8BC4\u4F30\u8BF7\u6C42\u53D1\u9001\u5931\u8D25\uFF1A${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
     return { raw: null, error: reason };
   } finally {
     clearTimeout(timer);
@@ -21631,7 +21631,7 @@ var checkRescueToken = async (request, db, token, nowMs) => {
       ok: false,
       status: 429,
       code: "RESCUE_LOCKED",
-      message: `\u53E3\u4EE4\u9519\u8BEF\u6B21\u6570\u592A\u591A\uFF0C\u5DF2\u9501\u5B9A\u3002\u8BF7 ${Math.ceil(lockedMs / 6e4)} \u5206\u949F\u540E\u518D\u8BD5\u3002`
+      message: `\u53E3\u4EE4\u9519\u8BEF\u6B21\u6570\u8FC7\u591A\uFF0C\u5DF2\u9501\u5B9A\u3002\u8BF7 ${Math.ceil(lockedMs / 6e4)} \u5206\u949F\u540E\u518D\u8BD5\u3002`
     };
   }
   const provided = request.headers.get("X-Rescue-Token")?.trim() ?? "";
@@ -21642,7 +21642,7 @@ var checkRescueToken = async (request, db, token, nowMs) => {
   const recent = [...failures.filter((at) => nowMs - at < RESCUE_LOCKOUT_WINDOW_MS), nowMs].slice(-RESCUE_LOCKOUT_FAILURES);
   await writeFailures(db, recent, nowMs);
   await patchEpisode(db, nowMs, { increments: ["failedAttempts"] });
-  return { ok: false, status: 401, code: "RESCUE_TOKEN_INVALID", message: "\u6551\u63F4\u53E3\u4EE4\u4E0D\u5BF9\u3002" };
+  return { ok: false, status: 401, code: "RESCUE_TOKEN_INVALID", message: "\u6551\u63F4\u53E3\u4EE4\u6709\u8BEF\u3002" };
 };
 var base64UrlEncode = (text2) => {
   const bytes = new TextEncoder().encode(text2);
@@ -21753,7 +21753,7 @@ var buildRescueManifest = async (db, nowMs) => {
 };
 var readClientStateItem = async (db, keyOf, userId, namespace, key) => {
   const root = await db.prepare("SELECT value, updated_at FROM client_state WHERE user_id = ? AND namespace = ? AND key = ?").bind(userId, namespace, key).first();
-  if (!root) return { ok: false, status: 404, code: "RESCUE_ITEM_GONE", message: "\u8FD9\u4E00\u6761\u5DF2\u7ECF\u4E0D\u5728\u5E93\u91CC\u4E86\u3002" };
+  if (!root) return { ok: false, status: 404, code: "RESCUE_ITEM_GONE", message: "\u8BE5\u6761\u76EE\u5DF2\u4E0D\u5B58\u5728\u3002" };
   const base = { source: "client_state", userId, namespace, key, updatedAt: root.updated_at };
   const userKey = await keyOf(userId);
   let sources = [root.value];
@@ -21807,17 +21807,17 @@ var readRescueItem = async (db, masterKey, id) => {
       parts = null;
     }
     if (!Array.isArray(parts) || parts.length !== 3 || !parts.every((part) => typeof part === "string")) {
-      return { ok: false, status: 400, code: "RESCUE_ITEM_INVALID", message: "\u6761\u76EE\u7F16\u53F7\u4E0D\u5BF9\u3002" };
+      return { ok: false, status: 400, code: "RESCUE_ITEM_INVALID", message: "\u6761\u76EE\u7F16\u53F7\u6709\u8BEF\u3002" };
     }
     return readClientStateItem(db, keyOf, parts[0], parts[1], parts[2]);
   }
   const match = /^t:([a-z_]+):(\d+)$/.exec(id);
   if (match && Object.prototype.hasOwnProperty.call(EXPORT_TABLES, match[1])) {
     const tables = await listTables(db);
-    if (!tables.has(match[1])) return { ok: false, status: 404, code: "RESCUE_ITEM_GONE", message: "\u8FD9\u5F20\u8868\u4E0D\u5728\u5E93\u91CC\u3002" };
+    if (!tables.has(match[1])) return { ok: false, status: 404, code: "RESCUE_ITEM_GONE", message: "\u8BE5\u6570\u636E\u8868\u4E0D\u5B58\u5728\u3002" };
     return readTablePage(db, keyOf, match[1], Number(match[2]));
   }
-  return { ok: false, status: 400, code: "RESCUE_ITEM_INVALID", message: "\u6761\u76EE\u7F16\u53F7\u4E0D\u5BF9\u3002" };
+  return { ok: false, status: 400, code: "RESCUE_ITEM_INVALID", message: "\u6761\u76EE\u7F16\u53F7\u6709\u8BEF\u3002" };
 };
 var RESCUE_SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -21842,12 +21842,12 @@ var handleRescueRequest = async (request, env, deps, route) => {
     return new Response("Not Found", { status: 404, headers: RESCUE_SECURITY_HEADERS });
   }
   if (tokenState.state === "too-short") {
-    return route === "page" ? rescuePage(`AMSG_RESCUE_TOKEN \u592A\u77ED\u4E86\uFF08\u73B0\u5728 ${tokenState.length} \u4E2A\u5B57\u7B26\uFF09\uFF0C\u81F3\u5C11\u8981 ${AMSG_RESCUE_TOKEN_MIN_LENGTH} \u4E2A\u3002\u4E3A\u4E86\u9632\u6B62\u53E3\u4EE4\u88AB\u731C\u4E2D\uFF0C\u6551\u63F4\u9875\u4E0D\u4F1A\u5DE5\u4F5C\u3002\u53BB Cloudflare \u9762\u677F\u628A\u5B83\u6362\u6210\u4E00\u4E32\u66F4\u957F\u7684\u968F\u673A\u5B57\u7B26\u3002`) : rescueError(403, "RESCUE_TOKEN_TOO_SHORT", `AMSG_RESCUE_TOKEN \u81F3\u5C11\u8981 ${AMSG_RESCUE_TOKEN_MIN_LENGTH} \u4E2A\u5B57\u7B26\u3002`);
+    return route === "page" ? rescuePage(`AMSG_RESCUE_TOKEN \u8FC7\u77ED\uFF08\u5F53\u524D ${tokenState.length} \u4E2A\u5B57\u7B26\uFF09\uFF0C\u81F3\u5C11\u9700\u8981 ${AMSG_RESCUE_TOKEN_MIN_LENGTH} \u4E2A\u3002\u4E3A\u9632\u6B62\u53E3\u4EE4\u88AB\u731C\u4E2D\uFF0C\u6551\u63F4\u9875\u4E0D\u53EF\u7528\u3002\u8BF7\u524D\u5F80 Cloudflare \u9762\u677F\u66F4\u6362\u4E3A\u66F4\u957F\u7684\u968F\u673A\u5B57\u7B26\u3002`) : rescueError(403, "RESCUE_TOKEN_TOO_SHORT", `AMSG_RESCUE_TOKEN \u81F3\u5C11\u9700\u8981 ${AMSG_RESCUE_TOKEN_MIN_LENGTH} \u4E2A\u5B57\u7B26\u3002`);
   }
   const db = dbOf(env);
   const masterKey = env.AMSG_MASTER_KEY?.trim();
   if (!db || !masterKey) {
-    const message = "\u8FD9\u53F0 Worker \u6CA1\u7ED1 D1 \u6570\u636E\u5E93\u6216\u6CA1\u6709 AMSG_MASTER_KEY\uFF0C\u6CA1\u6709\u53EF\u4EE5\u6551\u56DE\u7684\u6570\u636E\u3002";
+    const message = "\u6B64 Worker \u672A\u7ED1\u5B9A D1 \u6570\u636E\u5E93\u6216\u672A\u8BBE\u7F6E AMSG_MASTER_KEY\uFF0C\u6CA1\u6709\u53EF\u6062\u590D\u7684\u6570\u636E\u3002";
     return route === "page" ? rescuePage(message) : rescueError(503, "RESCUE_NOTHING_TO_EXPORT", message);
   }
   let episode;
@@ -21858,7 +21858,7 @@ var handleRescueRequest = async (request, env, deps, route) => {
     episode = null;
   }
   if (!episode) {
-    const message = "\u6551\u63F4\u8BB0\u5F55\u5199\u4E0D\u8FDB\u6570\u636E\u5E93\uFF0C\u4E3A\u4E86\u5B89\u5168\u6682\u4E0D\u5BFC\u51FA\u3002\u7A0D\u540E\u518D\u8BD5\uFF0C\u6216\u8005\u68C0\u67E5 D1 \u662F\u5426\u6B63\u5E38\u3002";
+    const message = "\u6551\u63F4\u8BB0\u5F55\u65E0\u6CD5\u5199\u5165\u6570\u636E\u5E93\uFF0C\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u6682\u4E0D\u5BFC\u51FA\u3002\u8BF7\u7A0D\u540E\u518D\u8BD5\uFF0C\u6216\u68C0\u67E5 D1 \u662F\u5426\u6B63\u5E38\u3002";
     return route === "page" ? rescuePage(message) : rescueError(503, "RESCUE_AUDIT_UNAVAILABLE", message);
   }
   if (route === "page") {
@@ -21893,7 +21893,7 @@ var rescuePage = (blockedMessage) => {
   const nonce = randomNonce();
   const blocked = blockedMessage ? `<p class="blocked">${escapeHtml(blockedMessage)}</p>` : "";
   const form = blockedMessage ? "" : `
-  <label for="token">\u6551\u63F4\u53E3\u4EE4\uFF08\u5C31\u662F\u4F60\u586B\u8FDB AMSG_RESCUE_TOKEN \u7684\u90A3\u4E32\uFF09</label>
+  <label for="token">\u6551\u63F4\u53E3\u4EE4\uFF08\u5373 AMSG_RESCUE_TOKEN \u7684\u503C\uFF09</label>
   <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button id="start" type="button">\u5F00\u59CB\u5BFC\u51FA</button>
   <p id="status" class="status"></p>
@@ -21908,9 +21908,9 @@ var rescuePage = (blockedMessage) => {
 <style nonce="${nonce}">${RESCUE_PAGE_STYLE}</style></head>
 <body><main>
   <h1>\u4E3B\u52A8\u6D88\u606F \xB7 \u6570\u636E\u6551\u63F4</h1>
-  <p class="warn">\u8FD9\u4E2A\u9875\u9762\u80FD\u5BFC\u51FA\u8FD9\u53F0 Worker \u91CC\u7684<strong>\u5168\u90E8\u4E91\u7AEF\u6570\u636E\uFF0C\u5305\u62EC API Key \u548C\u5DE5\u5177\u51ED\u636E</strong>\u3002\u5BFC\u51FA\u5B8C\u6210\u540E\uFF0C\u8BF7\u7ACB\u523B\u56DE Cloudflare \u9762\u677F\u5220\u6389 AMSG_RESCUE_TOKEN\uFF0C\u5E76\u59A5\u5584\u4FDD\u7BA1\u4E0B\u8F7D\u7684\u6587\u4EF6\u3002</p>
-  <p class="note">\u80FD\u6551\u56DE\u7684\u53EA\u6709\u4E3B\u52A8\u6D88\u606F 2.0 \u540C\u6B65\u5230\u4E91\u7AEF\u7684\u5185\u5BB9\uFF1A\u6BCF\u4E2A\u89D2\u8272\u7684\u540D\u5B57\u3001\u65E5\u8BB0\u3001\u4E91\u7AEF\u51ED\u636E\u548C\u89D2\u8272\u53D1\u8FC7\u7684\u6D88\u606F\uFF1B\u5F00\u7740\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\u6216\u6302\u7740\u6392\u7A0B\u7684\u89D2\u8272\uFF0C\u8FD8\u6709\u6700\u540E\u4E00\u6B21\u540C\u6B65\u65F6\u7684\u63D0\u793A\u8BCD\u5FEB\u7167\uFF08\u89D2\u8272\u5361\u3001\u4E16\u754C\u4E66\u3001\u6708\u5EA6\u603B\u7ED3\u3001\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD\uFF09\u3002\u5B8C\u6574\u804A\u5929\u8BB0\u5F55\u3001\u56FE\u7247\u548C\u5176\u4ED6 App \u7684\u6570\u636E\u4E0D\u5728\u4E91\u7AEF\uFF0C\u6551\u4E0D\u56DE\u6765\u3002</p>
-  <p class="note">\u4E0B\u8F7D\u7684\u6587\u4EF6\u53EF\u4EE5\u76F4\u63A5\u5BFC\u56DE SullyOS\uFF1A\u8BBE\u7F6E \u2192 \u5907\u4EFD\u4E0E\u6062\u590D \u2192 \u300C\u4ECE\u5176\u4ED6\u7F51\u5740 / App \u8FC1\u5165\u72EC\u7ACB\u7528\u6237\u300D\uFF0C\u4F1A\u65B0\u5EFA\u4E00\u4E2A\u7528\u6237\uFF0C\u4E0D\u78B0\u73B0\u6709\u6570\u636E\u3002</p>
+  <p class="warn">\u6B64\u9875\u9762\u53EF\u5BFC\u51FA\u8BE5 Worker \u4E2D\u7684<strong>\u5168\u90E8\u4E91\u7AEF\u6570\u636E\uFF0C\u5305\u62EC API Key \u548C\u5DE5\u5177\u51ED\u636E</strong>\u3002\u5BFC\u51FA\u5B8C\u6210\u540E\uFF0C\u8BF7\u7ACB\u5373\u524D\u5F80 Cloudflare \u9762\u677F\u5220\u9664 AMSG_RESCUE_TOKEN\uFF0C\u5E76\u59A5\u5584\u4FDD\u7BA1\u4E0B\u8F7D\u7684\u6587\u4EF6\u3002</p>
+  <p class="note">\u4EC5\u53EF\u6062\u590D\u4E3B\u52A8\u6D88\u606F 2.0 \u540C\u6B65\u5230\u4E91\u7AEF\u7684\u5185\u5BB9\uFF1A\u6BCF\u4E2A\u89D2\u8272\u7684\u540D\u79F0\u3001\u65E5\u8BB0\u3001\u4E91\u7AEF\u51ED\u636E\u548C\u89D2\u8272\u53D1\u9001\u8FC7\u7684\u6D88\u606F\uFF1B\u5DF2\u5F00\u542F\u5B9A\u65F6\u4E3B\u52A8\u6D88\u606F\u6216\u5B58\u5728\u6392\u7A0B\u7684\u89D2\u8272\uFF0C\u8FD8\u5305\u62EC\u6700\u540E\u4E00\u6B21\u540C\u6B65\u65F6\u7684\u63D0\u793A\u8BCD\u5FEB\u7167\uFF08\u89D2\u8272\u5361\u3001\u4E16\u754C\u4E66\u3001\u6708\u5EA6\u603B\u7ED3\u3001\u6700\u8FD1\u4E00\u6BB5\u5BF9\u8BDD\uFF09\u3002\u5B8C\u6574\u804A\u5929\u8BB0\u5F55\u3001\u56FE\u7247\u548C\u5176\u4ED6 App \u7684\u6570\u636E\u4E0D\u5728\u4E91\u7AEF\uFF0C\u65E0\u6CD5\u6062\u590D\u3002</p>
+  <p class="note">\u4E0B\u8F7D\u7684\u6587\u4EF6\u53EF\u76F4\u63A5\u5BFC\u5165 SullyOS\uFF1A\u8BBE\u7F6E \u2192 \u5907\u4EFD\u4E0E\u6062\u590D \u2192 \u300C\u4ECE\u5176\u4ED6\u7F51\u5740 / App \u8FC1\u5165\u72EC\u7ACB\u7528\u6237\u300D\uFF0C\u5C06\u65B0\u5EFA\u4E00\u4E2A\u7528\u6237\uFF0C\u4E0D\u5F71\u54CD\u73B0\u6709\u6570\u636E\u3002</p>
   ${blocked}${form}
 </main>${script}</body></html>`;
   return new Response(html, {
@@ -22012,11 +22012,11 @@ var RESCUE_PAGE_SCRIPT = `
   }
   $('start').onclick = function(){
     token = $('token').value.trim();
-    if (!token) { $('status').textContent = '\u5148\u586B\u6551\u63F4\u53E3\u4EE4\u3002'; return; }
+    if (!token) { $('status').textContent = '\u8BF7\u5148\u586B\u5199\u6551\u63F4\u53E3\u4EE4\u3002'; return; }
     var button = $('start'); button.disabled = true;
     $('download').textContent = ''; $('chars').textContent = '';
     var out = { format: 'sullyos-amsg-rescue', version: 1, exportedAt: new Date().toISOString(), worker: location.host,
-      notice: '\u8FD9\u4EFD\u6587\u4EF6\u542B API Key \u548C\u5DE5\u5177\u51ED\u636E\uFF0C\u8BF7\u59A5\u5584\u4FDD\u7BA1\uFF0C\u4E0D\u8981\u53D1\u7ED9\u522B\u4EBA\u3002', users: {}, errors: [] };
+      notice: '\u6B64\u6587\u4EF6\u542B API Key \u548C\u5DE5\u5177\u51ED\u636E\uFF0C\u8BF7\u59A5\u5584\u4FDD\u7BA1\uFF0C\u8BF7\u52FF\u53D1\u9001\u7ED9\u4ED6\u4EBA\u3002', users: {}, errors: [] };
     $('status').textContent = '\u6B63\u5728\u8BFB\u53D6\u6E05\u5355\u2026';
     call('/manifest').then(function(manifest){
       var items = manifest.items || []; var done = 0;
@@ -22048,7 +22048,7 @@ var RESCUE_PAGE_SCRIPT = `
         link.download = 'sullyos-amsg-rescue-' + new Date().toISOString().slice(0, 10) + '.json';
         link.textContent = '\u4E0B\u8F7D\u5BFC\u51FA\u6587\u4EF6\uFF08JSON\uFF09';
         $('download').appendChild(link);
-        $('status').textContent = '\u5BFC\u51FA\u5B8C\u6210\uFF0C\u5171 ' + items.length + ' \u9879' + (out.errors.length ? '\uFF0C\u5176\u4E2D ' + out.errors.length + ' \u9879\u6CA1\u80FD\u5B8C\u6574\u8BFB\u51FA\uFF08\u8BE6\u89C1\u6587\u4EF6\u91CC\u7684 errors\uFF09' : '') + '\u3002\\n\u4E0B\u8F7D\u540E\u8BF7\u56DE Cloudflare \u9762\u677F\u5220\u6389 AMSG_RESCUE_TOKEN\u3002';
+        $('status').textContent = '\u5BFC\u51FA\u5B8C\u6210\uFF0C\u5171 ' + items.length + ' \u9879' + (out.errors.length ? '\uFF0C\u5176\u4E2D ' + out.errors.length + ' \u9879\u672A\u80FD\u5B8C\u6574\u8BFB\u53D6\uFF08\u8BE6\u89C1\u6587\u4EF6\u4E2D\u7684 errors\uFF09' : '') + '\u3002\\n\u4E0B\u8F7D\u540E\u8BF7\u524D\u5F80 Cloudflare \u9762\u677F\u5220\u9664 AMSG_RESCUE_TOKEN\u3002';
         renderChars(out);
         link.click();
       });
@@ -22259,10 +22259,10 @@ var configureInstantErrorPush = (deps) => {
   instantErrorPushDeps = deps;
 };
 var instantErrorNotificationBody = (reason, outputLimit) => {
-  if (reason === "empty-generation") return outputLimit ? outputLimitPushMessage() : "\u6A21\u578B\u8FD9\u4E00\u8F6E\u6CA1\u6709\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
-  if (reason === "side-effects-only") return "\u89D2\u8272\u8FD9\u4E00\u8F6E\u53EA\u505A\u4E86\u52A8\u4F5C\uFF0C\u6CA1\u6709\u6587\u5B57\u56DE\u590D\u3002";
-  if (reason === "stale") return "\u8FD9\u6761\u6D88\u606F\u5728\u4E91\u7AEF\u6392\u961F\u592A\u4E45\uFF0C\u5DF2\u4F5C\u5E9F\u3002\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
-  return "\u8FD9\u4E00\u8F6E\u4E91\u7AEF\u751F\u6210\u5931\u8D25\u4E86\uFF0C\u70B9\u5F00\u67E5\u770B\u539F\u56E0\uFF0C\u53EF\u4EE5\u91CD\u65B0\u53D1\u4E00\u6B21\u3002";
+  if (reason === "empty-generation") return outputLimit ? outputLimitPushMessage() : "\u6A21\u578B\u672C\u8F6E\u672A\u751F\u6210\u5185\u5BB9\uFF0C\u53EF\u91CD\u65B0\u53D1\u9001\u3002";
+  if (reason === "side-effects-only") return "\u89D2\u8272\u672C\u8F6E\u4EC5\u6267\u884C\u4E86\u52A8\u4F5C\uFF0C\u6CA1\u6709\u6587\u5B57\u56DE\u590D\u3002";
+  if (reason === "stale") return "\u6B64\u6D88\u606F\u5728\u4E91\u7AEF\u6392\u961F\u8FC7\u4E45\uFF0C\u5DF2\u4F5C\u5E9F\uFF0C\u53EF\u91CD\u65B0\u53D1\u9001\u3002";
+  return "\u672C\u8F6E\u4E91\u7AEF\u751F\u6210\u5931\u8D25\uFF0C\u70B9\u51FB\u67E5\u770B\u539F\u56E0\uFF0C\u53EF\u91CD\u65B0\u53D1\u9001\u3002";
 };
 var sendInstantErrorPush = async (args) => {
   const deps = instantErrorPushDeps;
@@ -22296,7 +22296,7 @@ var sendInstantErrorPush = async (args) => {
         ...args.outputLimit ? { outputLimit: true } : {}
       },
       notification: {
-        title: args.contactName ? `${args.contactName} \u7684\u56DE\u590D\u6CA1\u80FD\u751F\u6210` : "\u56DE\u590D\u6CA1\u80FD\u751F\u6210",
+        title: args.contactName ? `${args.contactName} \u7684\u56DE\u590D\u751F\u6210\u5931\u8D25` : "\u56DE\u590D\u751F\u6210\u5931\u8D25",
         body: instantErrorNotificationBody(args.reason, args.outputLimit),
         show: "always",
         silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
@@ -22533,7 +22533,7 @@ var condenseToolTrace = (calls) => {
 var SCHEDULED_EMOTION_WAIT_MS = 6e4;
 var SCHEDULED_FIRE_TIMEOUT_WITH_EMOTION_MS = 24e4 + SCHEDULED_EMOTION_WAIT_MS;
 var SCHEDULED_EMOTION_SAFETY_MS = 1e4;
-var EMOTION_EVAL_LATE_REASON = "\u60C5\u7EEA\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9\u6761\u56DE\u590D\uFF08\u526F API \u592A\u6162\uFF09\uFF0C\u8FD9\u4E00\u8F6E\u5148\u4E0D\u66F4\u65B0";
+var EMOTION_EVAL_LATE_REASON = "\u60C5\u7EEA\u8BC4\u4F30\u672A\u80FD\u53CA\u65F6\u5B8C\u6210\uFF08\u526F API \u54CD\u5E94\u8FC7\u6162\uFF09\uFF0C\u672C\u8F6E\u4E0D\u66F4\u65B0\u60C5\u7EEA";
 var raceEmotionEval = (promise, lateNote = "\u8BC4\u4F30\u6CA1\u8D76\u4E0A\u8FD9\u6761\u56DE\u590D\uFF0C\u5148\u628A\u8BDD\u53D1\u51FA\u53BB\uFF08\u8FD9\u4E00\u8F6E\u4E0D\u66F4\u65B0\u60C5\u7EEA\uFF09", waitMs = EMOTION_EVAL_RIDE_ALONG_MS) => {
   let timer;
   const late = new Promise((resolve) => {
@@ -22884,7 +22884,7 @@ var amsgHooks = {
     if (taskKind) {
       const handler = FIRE_KIND_HANDLERS[taskKind];
       if (!handler) {
-        throw fail3(`\u4E0D\u8BA4\u8BC6\u7684\u4EFB\u52A1\u79CD\u7C7B amsgKind=${taskKind}\uFF08worker \u4EE3\u7801\u6BD4\u524D\u7AEF\u65E7\uFF0C\u53BB\u8BBE\u7F6E\u9875\u91CD\u65B0\u90E8\u7F72\u4E00\u6B21\uFF09`);
+        throw fail3(`\u672A\u77E5\u7684\u4EFB\u52A1\u79CD\u7C7B amsgKind=${taskKind}\uFF08Worker \u7248\u672C\u6BD4\u524D\u7AEF\u65E7\uFF0C\u8BF7\u524D\u5F80\u8BBE\u7F6E\u9875\u91CD\u65B0\u90E8\u7F72\uFF09`);
       }
       let plan;
       try {
@@ -22975,7 +22975,7 @@ var amsgHooks = {
       }
       const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
       if (missingBlobs.length > 0) {
-        throw fail3("\u8FD9\u4E00\u8F6E\u5E26\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u7ECF\u4E0D\u5B58\u5728\u4E86\uFF08\u8D85\u8FC7\u4FDD\u7559\u671F\u88AB\u6E05\u7406\uFF09\uFF0C\u91CD\u53D1\u4E00\u6B21\u5373\u53EF", { missingBlobs: missingBlobs.length });
+        throw fail3("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u65B0\u53D1\u9001", { missingBlobs: missingBlobs.length });
       }
       instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
     }
@@ -23042,12 +23042,12 @@ var amsgHooks = {
     const globalRows = await ctx.readState(AMSG_GLOBAL_NAMESPACE);
     const toolPackRow = charRows.find((r) => r.key === AMSG_TOOL_PACK_KEY);
     const toolConfigRow = globalRows.find((r) => r.key === AMSG_TOOL_CONFIG_KEY);
-    if (!toolPackRow) throw fail3("\u4E91\u7AEF\u6CA1\u6709\u8FD9\u4E2A\u89D2\u8272\u7684 tool_pack");
+    if (!toolPackRow) throw fail3("\u4E91\u7AEF\u6CA1\u6709\u8BE5\u89D2\u8272\u7684 tool_pack");
     if (!toolConfigRow) throw fail3("\u4E91\u7AEF\u6CA1\u6709 tool_config");
     const toolPack = parseToolPack(await unpackOrFail("tool_pack", toolPackRow.value));
-    if (!toolPack) throw fail3("tool_pack \u89E3\u6790\u5931\u8D25\uFF08\u683C\u5F0F\u4E0D\u5BF9\u6216\u6570\u636E\u635F\u574F\uFF09");
+    if (!toolPack) throw fail3("tool_pack \u89E3\u6790\u5931\u8D25\uFF08\u683C\u5F0F\u6709\u8BEF\u6216\u6570\u636E\u635F\u574F\uFF09");
     const toolConfig = parseToolConfig(await unpackOrFail("tool_config", toolConfigRow.value));
-    if (!toolConfig) throw fail3("tool_config \u89E3\u6790\u5931\u8D25\uFF08\u683C\u5F0F\u4E0D\u5BF9\u6216\u6570\u636E\u635F\u574F\uFF09");
+    if (!toolConfig) throw fail3("tool_config \u89E3\u6790\u5931\u8D25\uFF08\u683C\u5F0F\u6709\u8BEF\u6216\u6570\u636E\u635F\u574F\uFF09");
     const mcpServers = filterMcpServersForChar(toolConfig.mcpServers, charId);
     const mcpResolve = mcpServers.length ? buildMcpNameMap(mcpServers, { maxNameLen: MCP_FIRE_NAME_BUDGET }) : null;
     const mcpNative = toolConfig.mcpUseNativeTools !== false;
@@ -23955,13 +23955,13 @@ var REQUIRED_ENV = [
     key: "DB",
     label: "D1 \u6570\u636E\u5E93\u7ED1\u5B9A",
     // D1 绑定不在 Variables and Secrets 那一栏，指错地方比不指还费时间。
-    how: "\u5728 Settings \u2192 Bindings \u91CC\u52A0\u4E00\u6761 D1 database\uFF0C\u53D8\u91CF\u540D\u586B DB",
+    how: "\u5728 Settings \u2192 Bindings \u4E2D\u6DFB\u52A0 D1 database\uFF0C\u53D8\u91CF\u540D\u586B\u5199 DB",
     isMissing: (env) => typeof env.DB?.prepare !== "function"
   },
   {
     key: "AMSG_MASTER_KEY",
     label: "AMSG_MASTER_KEY",
-    how: "\u5728 Settings \u2192 Variables and Secrets \u91CC\u52A0\uFF0C\u7C7B\u578B\u9009 Secret",
+    how: "\u5728 Settings \u2192 Variables and Secrets \u4E2D\u6DFB\u52A0\uFF0C\u7C7B\u578B\u9009\u62E9 Secret",
     isMissing: (env) => !env.AMSG_MASTER_KEY?.trim()
   }
 ];
@@ -23972,7 +23972,7 @@ var inspectWorkerEnv = (env) => {
   if (masterKey && !/^[0-9a-f]{64}$/i.test(masterKey)) {
     warnings.push({
       code: "MASTER_KEY_FORMAT",
-      message: "AMSG_MASTER_KEY \u4E0D\u662F 64 \u4F4D\u5341\u516D\u8FDB\u5236\uFF0C\u53EF\u80FD\u662F\u7C98\u8D34\u65F6\u5C11\u4E86\u51E0\u4F4D\u3002\u5B83\u5FC5\u987B\u548C\u5F53\u521D\u751F\u6210\u7684\u90A3\u4E00\u4E32\u5B8C\u5168\u4E00\u81F4\uFF0C\u6362\u4E00\u4E32\u7684\u8BDD\u5DF2\u5B58\u7684\u4EFB\u52A1\u5C31\u89E3\u4E0D\u5F00\u4E86\u3002"
+      message: "AMSG_MASTER_KEY \u4E0D\u662F 64 \u4F4D\u5341\u516D\u8FDB\u5236\uFF0C\u53EF\u80FD\u5728\u7C98\u8D34\u65F6\u7F3A\u5C11\u4E86\u90E8\u5206\u5B57\u7B26\u3002\u8BE5\u5BC6\u94A5\u5FC5\u987B\u4E0E\u6700\u521D\u751F\u6210\u7684\u5B8C\u5168\u4E00\u81F4\uFF0C\u66F4\u6362\u540E\u5DF2\u4FDD\u5B58\u7684\u4EFB\u52A1\u5C06\u65E0\u6CD5\u89E3\u5BC6\u3002"
     });
   }
   const vapidReady = Boolean(env.VAPID_PUBLIC_KEY?.trim() && env.VAPID_PRIVATE_KEY?.trim());
@@ -23982,33 +23982,33 @@ var inspectWorkerEnv = (env) => {
     warnings.push({
       // 保留既有诊断码，避免旧前端/排障脚本因为新增 FCM 通道而失配。
       code: "VAPID_MISSING",
-      message: fcmReady ? "Capacitor FCM \u901A\u9053\u5DF2\u914D\u7F6E\uFF0C\u4F46 VAPID \u6CA1\u914D\u9F50\uFF1A\u539F\u751F App \u53EF\u63A8\u9001\uFF0C\u6D4F\u89C8\u5668/PWA Web Push \u4E0D\u53EF\u7528\u3002" : "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY \u6CA1\u914D\u9F50\uFF0C\u4E14\u6CA1\u6709\u5B8C\u6574 FCM \u914D\u7F6E\uFF0C\u5230\u70B9\u6D88\u606F\u4E0D\u4F1A\u63A8\u9001\u51FA\u53BB\u3002"
+      message: fcmReady ? "Capacitor FCM \u901A\u9053\u5DF2\u914D\u7F6E\uFF0C\u4F46 VAPID \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF1A\u539F\u751F App \u53EF\u63A8\u9001\uFF0C\u6D4F\u89C8\u5668/PWA Web Push \u4E0D\u53EF\u7528\u3002" : "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF0C\u4E14\u6CA1\u6709\u5B8C\u6574\u7684 FCM \u914D\u7F6E\uFF0C\u5B9A\u65F6\u6D88\u606F\u65E0\u6CD5\u63A8\u9001\u3002"
     });
   }
   if (fcmParts.some(Boolean) && !fcmReady) warnings.push({
     code: "FCM_INCOMPLETE",
-    message: "FCM \u914D\u7F6E\u53EA\u586B\u4E86\u4E00\u90E8\u5206\uFF1B\u9700\u8981\u540C\u65F6\u8BBE\u7F6E FCM_PROJECT_ID\u3001FCM_SERVICE_ACCOUNT_EMAIL\u3001FCM_SERVICE_ACCOUNT_PRIVATE_KEY\u3002"
+    message: "FCM \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF1B\u9700\u540C\u65F6\u8BBE\u7F6E FCM_PROJECT_ID\u3001FCM_SERVICE_ACCOUNT_EMAIL\u3001FCM_SERVICE_ACCOUNT_PRIVATE_KEY\u3002"
   });
   if (!env.AMSG_SERVER_TOKEN?.trim()) {
     warnings.push({
       code: "SERVER_TOKEN_MISSING",
-      message: "\u6CA1\u8BBE AMSG_SERVER_TOKEN\uFF0C\u8FD9\u4E2A Worker \u5730\u5740\u5BF9\u516C\u7F51\u5F00\u653E\uFF0C\u77E5\u9053\u5730\u5740\u7684\u4EBA\u90FD\u80FD\u8BFB\u5199\u4F60\u7684\u4EFB\u52A1\u3002"
+      message: "\u672A\u8BBE\u7F6E AMSG_SERVER_TOKEN\uFF0C\u6B64 Worker \u5730\u5740\u5BF9\u516C\u7F51\u5F00\u653E\uFF0C\u4EFB\u4F55\u77E5\u9053\u5730\u5740\u7684\u4EBA\u5747\u53EF\u8BFB\u5199\u4F60\u7684\u4EFB\u52A1\u3002"
     });
   }
   const rescueToken = env.AMSG_RESCUE_TOKEN?.trim();
   if (rescueToken) {
     warnings.push(isRescueActive(env) ? {
       code: "RESCUE_ACTIVE",
-      message: "\u6551\u63F4\u6A21\u5F0F\u5F00\u7740\uFF08\u8BBE\u4E86 AMSG_RESCUE_TOKEN\uFF09\uFF1A\u51ED\u53E3\u4EE4\u53EF\u4EE5\u5BFC\u51FA\u5168\u90E8\u4E91\u7AEF\u6570\u636E\uFF0C\u5B9A\u65F6\u6D88\u606F\u6682\u505C\u6295\u9012\u3002\u6551\u5B8C\u6570\u636E\u8BF7\u7ACB\u523B\u5220\u6389\u8FD9\u4E2A\u53D8\u91CF\u3002"
+      message: "\u6551\u63F4\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF08\u5DF2\u8BBE\u7F6E AMSG_RESCUE_TOKEN\uFF09\uFF1A\u51ED\u53E3\u4EE4\u53EF\u5BFC\u51FA\u5168\u90E8\u4E91\u7AEF\u6570\u636E\uFF0C\u5B9A\u65F6\u6D88\u606F\u6682\u505C\u6295\u9012\u3002\u5BFC\u51FA\u6570\u636E\u540E\u8BF7\u7ACB\u5373\u5220\u9664\u6B64\u53D8\u91CF\u3002"
     } : {
       code: "RESCUE_TOKEN_TOO_SHORT",
-      message: "AMSG_RESCUE_TOKEN \u592A\u77ED\uFF0C\u6551\u63F4\u9875\u4E0D\u4F1A\u5DE5\u4F5C\u3002\u8981\u6551\u6570\u636E\u5C31\u6362\u4E00\u4E32\u81F3\u5C11 16 \u4E2A\u5B57\u7B26\u7684\u968F\u673A\u53E3\u4EE4\uFF0C\u4E0D\u7528\u5C31\u5220\u6389\u5B83\u3002"
+      message: "AMSG_RESCUE_TOKEN \u8FC7\u77ED\uFF0C\u6551\u63F4\u9875\u4E0D\u53EF\u7528\u3002\u5982\u9700\u5BFC\u51FA\u6570\u636E\uFF0C\u8BF7\u66F4\u6362\u4E3A\u81F3\u5C11 16 \u4E2A\u5B57\u7B26\u7684\u968F\u673A\u53E3\u4EE4\uFF1B\u5982\u4E0D\u4F7F\u7528\uFF0C\u8BF7\u5220\u9664\u6B64\u53D8\u91CF\u3002"
     });
   }
   return {
     ok: absent.length === 0,
     missing: absent.map((item) => item.key),
-    message: absent.length ? `Worker \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF1A${absent.map((item) => `\u7F3A ${item.label}\uFF08${item.how}\uFF09`).join("\uFF1B")}\u3002` : "Worker \u914D\u7F6E\u9F50\u5168\u3002",
+    message: absent.length ? `Worker \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF1A${absent.map((item) => `\u7F3A\u5C11 ${item.label}\uFF08${item.how}\uFF09`).join("\uFF1B")}\u3002` : "Worker \u914D\u7F6E\u9F50\u5168\u3002",
     warnings
   };
 };
@@ -24227,7 +24227,7 @@ var src_default = {
       if (typeof db?.prepare !== "function") {
         return jsonWithCors(503, {
           success: false,
-          error: { code: "WORKER_CONFIG_MISSING", message: "\u6CA1\u7ED1 D1\uFF0C\u8BB0\u4E0D\u4E0B\u68C0\u67E5\u7ED3\u679C\uFF0C\u5148\u628A DB \u7ED1\u4E0A\u3002" }
+          error: { code: "WORKER_CONFIG_MISSING", message: "\u672A\u7ED1\u5B9A D1\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u68C0\u67E5\u7ED3\u679C\uFF0C\u8BF7\u5148\u7ED1\u5B9A DB\u3002" }
         });
       }
       const check = runAutoUpdate(env, db, {
@@ -24390,7 +24390,7 @@ var src_default = {
         if (typeof stored !== "string" || !stored || typeof userId !== "string" || !userId) {
           return jsonWithCors(404, {
             success: false,
-            error: { code: "SUBSCRIPTION_NOT_FOUND", message: "\u4E91\u7AEF\u8FD8\u6CA1\u6709\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u4FDD\u5B58\u6216\u767B\u8BB0\u63A8\u9001\u914D\u7F6E\u3002" }
+            error: { code: "SUBSCRIPTION_NOT_FOUND", message: "\u4E91\u7AEF\u5C1A\u672A\u767B\u8BB0\u63A8\u9001\u8BA2\u9605\uFF0C\u8BF7\u5148\u4FDD\u5B58\u6216\u767B\u8BB0\u63A8\u9001\u914D\u7F6E\u3002" }
           });
         }
         let subscription;
@@ -24406,10 +24406,10 @@ var src_default = {
           messageId: `test_${Date.now()}`,
           timestamp: (/* @__PURE__ */ new Date()).toISOString(),
           contactName: "SullyOS \u63A8\u9001\u6D4B\u8BD5",
-          message: "\u5982\u679C\u4F60\u5728\u624B\u673A\u901A\u77E5\u680F\u770B\u5230\u8FD9\u6761\u6D88\u606F\uFF0C\u8BF4\u660E\u4E3B\u52A8\u6D88\u606F\u63A8\u9001\u901A\u9053\u5DF2\u7ECF\u63A5\u901A\uFF01",
+          message: "\u901A\u77E5\u680F\u663E\u793A\u6B64\u6D88\u606F\uFF0C\u8BF4\u660E\u4E3B\u52A8\u6D88\u606F\u63A8\u9001\u901A\u9053\u5DF2\u63A5\u901A\u3002",
           notification: {
             title: "SullyOS \u63A8\u9001\u6D4B\u8BD5",
-            body: "\u5982\u679C\u4F60\u5728\u624B\u673A\u901A\u77E5\u680F\u770B\u5230\u8FD9\u6761\u6D88\u606F\uFF0C\u8BF4\u660E\u4E3B\u52A8\u6D88\u606F\u63A8\u9001\u901A\u9053\u5DF2\u7ECF\u63A5\u901A\uFF01",
+            body: "\u901A\u77E5\u680F\u663E\u793A\u6B64\u6D88\u606F\uFF0C\u8BF4\u660E\u4E3B\u52A8\u6D88\u606F\u63A8\u9001\u901A\u9053\u5DF2\u63A5\u901A\u3002",
             show: "always",
             tag: "sullyos-test-push",
             renotify: true

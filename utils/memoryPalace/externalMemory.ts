@@ -159,7 +159,7 @@ export function parseCompleteExternalMemoryReply(raw: string): any[] {
     // A complete fenced array is still complete JSON. Never salvage partial objects.
     const cleaned = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1').trim();
     if (!cleaned.startsWith('[') || !cleaned.endsWith(']')) {
-        throw new Error('模型没有返回完整 JSON 数组');
+        throw new Error('模型未返回完整 JSON 数组');
     }
     let parsed: unknown;
     try {
@@ -223,33 +223,36 @@ function parseExternalDate(value: unknown): number | null {
 /** 确认模型不只是“能解析”，而是每一项都严格符合搬家契约。 */
 export function assertExternalMemorySchema(parsed: any[]): void {
     parsed.forEach((item, index) => {
-        const label = `第 ${index + 1} 条`;
+        // 界面只说第几条有问题，具体哪个字段放进 cause，由调用处写进日志
+        const invalid = (detail: string) => new Error(
+            `第 ${index + 1} 条的内容、房间、重要性等字段格式有误`, { cause: detail },
+        );
         if (!item || typeof item !== 'object' || Array.isArray(item)) {
-            throw new Error(`${label}不是 JSON 对象`);
+            throw invalid('不是 JSON 对象');
         }
         if (typeof item.content !== 'string' || !item.content.trim()) {
-            throw new Error(`${label}缺少有效 content`);
+            throw invalid('缺少有效 content');
         }
         if (item.date !== null && (typeof item.date !== 'string' || parseExternalDate(item.date) === null)) {
-            throw new Error(`${label}的 date 格式无效`);
+            throw invalid('date 格式无效');
         }
         if (!VALID_ROOMS.includes(item.room as MemoryRoom)) {
-            throw new Error(`${label}的 room 不在允许范围内`);
+            throw invalid('room 不在允许范围内');
         }
         if (typeof item.importance !== 'number' || item.importance < 1 || item.importance > 10) {
-            throw new Error(`${label}的 importance 必须是 1-10 的数字`);
+            throw invalid('importance 必须是 1-10 的数字');
         }
         if (typeof item.mood !== 'string' || !VALID_MOODS.has(item.mood)) {
-            throw new Error(`${label}的 mood 不在允许范围内`);
+            throw invalid('mood 不在允许范围内');
         }
         if (typeof item.valence !== 'number' || item.valence < -1 || item.valence > 1) {
-            throw new Error(`${label}的 valence 必须是 -1 到 1 的数字`);
+            throw invalid('valence 必须是 -1 到 1 的数字');
         }
         if (typeof item.arousal !== 'number' || item.arousal < -1 || item.arousal > 1) {
-            throw new Error(`${label}的 arousal 必须是 -1 到 1 的数字`);
+            throw invalid('arousal 必须是 -1 到 1 的数字');
         }
         if (!Array.isArray(item.tags) || item.tags.some((tag: unknown) => typeof tag !== 'string')) {
-            throw new Error(`${label}的 tags 必须是字符串数组`);
+            throw invalid('tags 必须是字符串数组');
         }
     });
 }
@@ -312,7 +315,7 @@ export async function extractExternalMemoryText(
     const importedAt = Date.now();
 
     for (let index = 0; index < chunks.length; index++) {
-        onProgress?.(`正在清洗第 ${index + 1}/${chunks.length} 批（只整理时间，不压缩内容）…`);
+        onProgress?.(`正在清洗第 ${index + 1}/${chunks.length} 批（仅整理时间，不压缩内容）…`);
         let lastError: unknown;
         let completed = false;
         for (let attempt = 0; attempt < 2 && !completed; attempt++) {
@@ -365,6 +368,7 @@ export async function extractExternalMemoryText(
                 completed = true;
             } catch (error) {
                 lastError = error;
+                console.warn(`🏰 [ExternalImport] 第 ${index + 1}/${chunks.length} 批第 ${attempt + 1} 次清洗未通过`, error, (error as Error)?.cause ?? '');
                 // A timeout/network failure may still be generating upstream; do not bill twice.
                 if (!receivedResponse) break;
             }

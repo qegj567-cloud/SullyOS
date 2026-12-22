@@ -83,7 +83,7 @@ export function missingBackupAssetFiles(items: readonly BackupMissingAsset[]): A
         ['diagnostics/missing-assets.json', JSON.stringify({ version: 1, items }, null, 2)],
         ['缺失素材清单.txt', [
             missingBackupAssetsSummary(items),
-            '原存档与素材引用未修改。缺失的文件无法从这份备份还原，可从原图或较早的完整备份补回。',
+            '原存档与素材引用未修改。缺失的文件无法从此备份还原，可从原图或较早的完整备份补回。',
             ...items.map(item => `\n素材：${item.id}${item.reason === 'damaged' ? '（文件损坏）' : ''}\n${item.locations.length ? item.locations.map(location => `  ${location}`).join('\n') : '  此导出路径未记录具体位置'}${item.moreLocations ? '\n  另有其他引用（最多列出五处）' : ''}`),
         ].join('\n')],
     ];

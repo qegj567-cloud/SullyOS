@@ -3444,7 +3444,7 @@ export interface CharacterProfile {
    */
   contextRangeMode?: 'adaptive' | 'manual';
   /**
-   * 用户主动点「一键存进记忆宫殿」后，让原文范围继续跟随记忆水位线。
+   * 用户主动点「一键存入记忆宫殿」后，让原文范围继续跟随记忆水位线。
    * 与全自动归档开关独立；未使用该按钮的旧角色保持 undefined，不改变既有行为。
    */
   contextFollowsMemoryPalaceHwm?: boolean;
@@ -3624,7 +3624,7 @@ export interface CharacterProfile {
   /**
    * 是否启用"palace 提取后自动同步归档"：开启后每次 buffer 处理成功都会把新记忆按日期
    * 合成 YAML MemoryFragment 追加到 char.memories，并推 hideBeforeMessageId 自动隐藏
-   * 已处理的聊天。默认 false（opt-in）——首次启用建议让用户做一次 force 追平历史。
+   * 已处理的聊天。默认 false（opt-in）——首次启用建议让用户做一次 force 历史消息同步。
    */
   autoArchiveEnabled?: boolean;
   /**

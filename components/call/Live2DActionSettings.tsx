@@ -245,7 +245,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
   const cancelDraft = async () => {
     if (savingParameterRef.current) return;
-    if (await requestConfirm({ title: '放弃这个动作的编辑？', message: '已保存的动作仍在模型动作库中。', confirmText: '放弃编辑', cancelText: '继续编辑' })) setCustomDraft(null);
+    if (await requestConfirm({ title: '放弃编辑此动作？', message: '已保存的动作仍在模型动作库中。', confirmText: '放弃编辑', cancelText: '继续编辑' })) setCustomDraft(null);
   };
   const openAuthor = (action?: Live2DAction) => { tuning.close(); author.open(action); };
   const leaveTuning = async () => {
@@ -258,17 +258,17 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
   };
   const returnToActions = async () => {
     if (author.saving) return;
-    if (author.dirty && !await requestConfirm({ title: '放弃本次动作编辑？', message: '这次未保存的描述和动作版本会丢失。', confirmText: '放弃编辑', cancelText: '继续编辑', variant: 'danger' })) return;
+    if (author.dirty && !await requestConfirm({ title: '放弃本次动作编辑？', message: '本次未保存的描述和动作版本将丢失。', confirmText: '放弃编辑', cancelText: '继续编辑', variant: 'danger' })) return;
     author.close(); setPreviewAction(null);
   };
   const saveAuthored = () => author.save(onSaveAction, () => requestConfirm({
-    title: '保存当前试播版本？', message: '输入框里的修改要求还没有应用。', confirmText: '保存当前版本', cancelText: '继续编辑',
+    title: '保存当前试播版本？', message: '输入框中的修改要求尚未应用。', confirmText: '保存当前版本', cancelText: '继续编辑',
   }), action => {
     setActions(current => withDraftAction(action, current));
     setPreviewAction(null);
   });
   const removeAuthored = async (action: Live2DAction) => {
-    if (!await requestConfirm({ title: '删除这个动作？', message: `保存并完成后，将从此模型的动作库移除「${action.name}」。`, confirmText: '删除动作', cancelText: '取消', variant: 'danger' })) return;
+    if (!await requestConfirm({ title: '删除此动作？', message: `保存并完成后，将从此模型的动作库移除「${action.name}」。`, confirmText: '删除动作', cancelText: '取消', variant: 'danger' })) return;
     setActions(current => current.filter(item => item.id !== action.id));
     if (previewAction?.id === action.id) setPreviewAction(null);
   };
@@ -342,7 +342,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       {setupMode === 'import' && !calibratingTouch && !author.draft && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-fuchsia-100"><TShirt size={15} weight="fill" /> 哪些按键会切换服装？</div>
-          <p className="mt-1 text-[9px] leading-relaxed text-white/48">先点左侧播放确认效果，再勾选「加入衣橱」。服装动作会强制设为仅手动，AI 永远看不到也不能私自替换。</p>
+          <p className="mt-1 text-[9px] leading-relaxed text-white/48">请先点击左侧播放按钮确认效果，再勾选「加入衣橱」。服装动作固定为仅手动，AI 无法查看或替换。</p>
         </div>
       )}
 
@@ -475,7 +475,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           onClick={() => openCustomDraft()}
           disabled={!modelParameters.length}
           className="shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] text-emerald-200 disabled:opacity-35"
-          title={modelParameters.length ? '像 VTube Studio 那样自建一组参数动作' : '等模型加载完成后可用'}
+          title={modelParameters.length ? '自建一组参数动作，与 VTube Studio 类似' : '模型加载完成后可用'}
         >
           <Plus size={10} weight="bold" /> 参数动作
         </button>
@@ -495,7 +495,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 no-scrollbar">
         {!actions.length ? (
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-8 text-center text-sm text-white/45">
-            model3.json 没有声明 Motions 或 Expressions；基础眼神、呼吸和口型仍可使用。
+            model3.json 未声明 Motions 或 Expressions；基础眼神、呼吸和口型仍可使用。
           </div>
         ) : (
           <div className="space-y-2">
@@ -556,7 +556,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                     onClick={() => { setActiveWardrobeActionId(action.id); setPreviewAction(null); }}
                     className={`mt-1.5 flex w-full items-center justify-between border px-3 py-2 text-left text-[10px] ${activeWardrobeActionId === action.id ? 'border-emerald-300/35 bg-emerald-300/15 text-emerald-100' : 'border-white/8 bg-black/15 text-white/42'}`}
                   >
-                    <span>导入完成后默认穿这套</span>
+                    <span>导入完成后默认使用此服装</span>
                     <span>{activeWardrobeActionId === action.id ? '当前默认' : '设为默认'}</span>
                   </button>
                 )}
@@ -593,7 +593,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   value={customDraft.name}
                   onChange={event => setCustomDraft(current => current ? { ...current, name: event.target.value } : current)}
                   aria-label="动作名称"
-                  placeholder="给动作起名，例如：坏笑眨眼"
+                  placeholder="动作名称，例如：坏笑眨眼"
                   className="mt-1 w-full border-0 bg-transparent p-0 text-base font-semibold text-white outline-none placeholder:text-white/25"
                 />
               </div>
@@ -621,7 +621,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           <div className="min-h-0 flex-1 overflow-y-auto px-4 no-scrollbar">
             {!customDraft.params.length ? (
               <div className="flex h-full min-h-32 flex-col items-center justify-center text-center">
-                <div className="text-sm font-medium text-white/70">这个动作还没有变化</div>
+                <div className="text-sm font-medium text-white/70">此动作暂无变化</div>
                 <div className="mt-1 max-w-64 text-[10px] leading-relaxed text-white/35">添加一个参数，角色会立即停在目标姿势供你观察。</div>
                 <button
                   onClick={addDraftParam}
@@ -750,7 +750,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                 disabled={!modelParameters.length}
                 className="my-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/12 py-2.5 text-[10px] text-white/45 disabled:opacity-35"
               >
-                <Plus size={11} weight="bold" /> 再添加一个部位
+                <Plus size={11} weight="bold" /> 继续添加部位
               </button>
             )}
           </div>
@@ -769,7 +769,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               className="flex-1 rounded-2xl py-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-35"
               style={{ background: `linear-gradient(90deg, ${accentColor}aa, ${accentColor})` }}
             >
-              {savingParameter ? '正在保存…' : '保存这个动作'}
+              {savingParameter ? '正在保存…' : '保存此动作'}
             </button>
           </div>
         </fieldset>

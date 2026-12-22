@@ -108,7 +108,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
                     else setLabel('录音已结束，松开发送');
                 },
                 onError: fail,
-                onEnd() { if (take.current === current && !current.transcript && !current.sending) fail('没有识别到说话声，请重试。', '无文本'); },
+                onEnd() { if (take.current === current && !current.transcript && !current.sending) fail('未识别到语音，请重试。', '无文本'); },
             });
             current.session = session;
             if (take.current !== current) session.cancel?.();

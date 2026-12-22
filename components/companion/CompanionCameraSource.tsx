@@ -48,8 +48,8 @@ export function CompanionCameraSource({ selected, active, change, selectRef }: {
     </div>
     {problem && <p role="status">{problem}</p>}
     <details><summary>使用 VTS / OBS 虚拟摄像头</summary>
-      <p>先在 VTS 开启 Activate Virtual Webcam，或在 OBS 点击「启动虚拟摄像机」，然后刷新设备，选择 VTubeStudioCam 或 OBS Virtual Camera，再点「开启镜头」。切换来源会关闭当前镜头并停止本轮回复。</p>
-      <p>列表不全或没有设备名称时，先在浏览器地址栏允许此站使用相机，再刷新设备；新装虚拟摄像头后可能需要重启浏览器。本次选择仅在当前页面保留。</p>
+      <p>请先在 VTS 开启 Activate Virtual Webcam，或在 OBS 点击「启动虚拟摄像机」，然后刷新设备，选择 VTubeStudioCam 或 OBS Virtual Camera，再点击「开启镜头」。切换来源会关闭当前镜头并停止本轮回复。</p>
+      <p>列表不全或没有设备名称时，请先在浏览器地址栏允许此站使用相机，再刷新设备；新装虚拟摄像头后可能需要重启浏览器。本次选择仅在当前页面保留。</p>
     </details>
   </div>;
 }

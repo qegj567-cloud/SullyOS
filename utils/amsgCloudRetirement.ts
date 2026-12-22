@@ -67,7 +67,7 @@ export async function retireCloudCharacter(character: Character, expectedConnect
       const history = await session.listOperations();
       const previous = history.operations.find(item => item.planId === attempt!.plan!.id);
       if (previous) {
-        if (previous.status === 'pending' || previous.status === 'running') throw new Error('上次请求已在云端留下记录，清理仍待确认，请到云端数据管理查看。');
+        if (previous.status === 'pending' || previous.status === 'running') throw new Error('上次请求已在云端留下记录，清理仍待确认，请前往云端数据管理查看。');
         operation = previous;
       }
       else {

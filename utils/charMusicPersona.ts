@@ -229,7 +229,7 @@ export const CharMusicPersona = {
         const now = Date.now();
 
         if (!apiConfig.baseUrl || !apiConfig.model) {
-            throw new Error('未配置 API（baseUrl 或 model 为空）');
+            throw new Error('未配置 API（地址或模型为空）');
         }
 
         const { sys, usr } = (await buildPersonaPrompt(char, userProfile));
@@ -281,13 +281,13 @@ export const CharMusicPersona = {
 
         // 关键字段一律不许"找补" —— 没艺人就等于没品味，直接报错让用户重试
         if (artists.length === 0) {
-            throw new Error('LLM 没返回可用的艺人字段（大概率是 JSON 格式错了）');
+            throw new Error('LLM 未返回可用的艺人信息，可能是返回格式有误');
         }
         if (genres.length === 0) {
-            throw new Error('LLM 没返回曲风标签');
+            throw new Error('LLM 未返回曲风标签');
         }
         if (playlists.length === 0) {
-            throw new Error('LLM 没返回歌单概念');
+            throw new Error('LLM 未返回歌单概念');
         }
 
         return {

@@ -50,14 +50,14 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
     {(expanded || floating) && <div id={contentId}>
     <div className="flex items-center justify-between gap-4">
       <div><h3 className="text-xs font-medium text-slate-600">开启快捷导航悬浮球</h3>
-        <p className="mt-2 text-xs leading-relaxed text-slate-500">拖动调整位置，点开可返回、回桌面或打开快捷入口。</p></div>
+        <p className="mt-2 text-xs leading-relaxed text-slate-500">拖动可调整位置，点击展开后可返回、回到桌面或打开快捷入口。</p></div>
       <Switch aria-label="开启快捷导航悬浮球" checked={enabled} onChange={setNavigationBallEnabled} />
     </div>
     <NavigationBallAppearanceSettings />
     <div className="mt-4 border-t border-slate-100 pt-4">
       <button type="button" onClick={() => { resetNavigationBallPosition(); setPositionReset(true); trackEvent('点悬浮球复位抢救'); }}
-        className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">悬浮球复位抢救</button>
-      <p className="mt-2 text-xs leading-relaxed text-slate-500" role="status">{positionReset ? '位置已复位，开关和快捷入口均已保留。' : '找不到悬浮球或位置不顺手时，可恢复默认位置。快捷入口会保留。'}</p>
+        className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-200">恢复悬浮球默认位置</button>
+      <p className="mt-2 text-xs leading-relaxed text-slate-500" role="status">{positionReset ? '位置已复位，开关和快捷入口均已保留。' : '无法找到悬浮球或位置不便操作时，可恢复默认位置。快捷入口会保留。'}</p>
     </div>
     {enabled && <div className="mt-5 border-t border-slate-100 pt-4">
       <p className="mb-3 text-xs text-slate-500">自定义 App 槽位 · 仅保存在本机</p>

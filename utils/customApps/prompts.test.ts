@@ -89,7 +89,7 @@ describe('自定义 App 的确认', () => {
     const ui = createCustomAppPromptUi(app, notify);
     ui.notifyAutoLimit('chat');
     ui.notifyAutoLimit('speech');
-    expect(notify.mock.calls).toEqual([['「测试」今天自动调模型的次数用完了'], ['「测试」今天自动合成语音的次数用完了']]);
+    expect(notify.mock.calls).toEqual([['「测试」今天自动调用模型的次数已用完'], ['「测试」今天自动合成语音的次数已用完']]);
     ui.dispose();
   });
 

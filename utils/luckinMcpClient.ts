@@ -514,7 +514,7 @@ export const testLuckinConnection = async (signal?: AbortSignal): Promise<{ ok: 
             return { ok: false, message: `握手成功，但拉取工具清单失败: ${lastToolsListError}` };
         }
         if (!tools.length) return { ok: true, message: '已连接, 但工具清单为空 (可能服务侧未挂载工具)', tools };
-        return { ok: true, message: `已连接, 拿到 ${tools.length} 个工具`, tools };
+        return { ok: true, message: `已连接, 获取到 ${tools.length} 个工具`, tools };
     } catch (e: any) {
         signal?.throwIfAborted();
         return { ok: false, message: formatUnknownError(e, '连接失败') };

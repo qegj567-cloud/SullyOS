@@ -89,7 +89,7 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
                 <Switch size="sm" checked={allOriginal} disabled={busy} onChange={next => setOriginals(files.map(() => next))} />发送原图
                 {multiple && originalCount > 0 && !allOriginal && <span className="text-xs text-slate-500 tabular-nums">{originalCount}/{files.length}</span>}
             </label>
-            <p className="text-xs text-slate-500">{multiple ? '默认压缩后发送。点图片可逐张选择原图。' : '默认压缩后发送，原图保留文件原始画质。'}</p>
+            <p className="text-xs text-slate-500">{multiple ? '默认压缩后发送。点击图片可逐张选择原图。' : '默认压缩后发送，原图保留文件原始画质。'}</p>
             <div className="flex gap-3"><button disabled={busy} onClick={onClose} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy} className="flex-1 py-2 rounded-xl bg-primary-fill hover:bg-primary-fill-focus text-on-primary" onClick={async () => {
                 setBusy(true);
                 let skip = false;

@@ -170,11 +170,11 @@ export function createSocialScene(residents:SocialResident[],options:{canInterac
   get active(){return !!session;},
   async start(action:SocialAction,a:string,b?:string){
    const checkRelation=()=>{if(options.canInteract&&!options.canInteract(action,a,b))throw Error('这两位未设置浪漫关系，不能执行亲密动作');};checkRelation();
-   const entry=socialActions[action];if(!entry)throw Error('这个动作没有被选中');
+   const entry=socialActions[action];if(!entry)throw Error('不支持该动作');
    if(!states.has(a)||entry.participants===2&&(!b||!states.has(b)||a===b))throw Error('请选择两位不同的居民');
    if(isChristmasMotion(action)&&(pinned||!states.get(a)!.visitor.rig))throw Error('圣诞动作需要站立的修长体型');
    if(isSeasonalSocial(action)&&pinned)throw Error('这段互动需要两个人先站起来');
-   if(isPrincessCarry(action)&&!states.get(a)!.visitor.rig)throw Error('公主抱需要二号素体');
+   if(isPrincessCarry(action)&&!states.get(a)!.visitor.rig)throw Error('公主抱需要修长体型');
    const token=++generation;restore();loading=true;
    try{
     const christmas=isChristmasMotion(action)?await import('./christmasMotionPose'):undefined;

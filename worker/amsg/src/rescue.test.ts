@@ -118,7 +118,7 @@ const rescueCall = (path: string, token: string | null, body?: unknown) =>
   });
 
 describe('救援模式', () => {
-  it('没设口令时 /rescue 不存在，config-check 报「关着、没有记录」', async () => {
+  it('没设口令时 /rescue 不存在，config-check 报「关着、暂无记录」', async () => {
     await setup();
     expect((await fetch(`${baseUrl}/rescue`)).status).toBe(404);
     expect((await rescueCall('manifest', rescueToken)).status).toBe(404);
@@ -251,7 +251,7 @@ describe('救援模式', () => {
     env.AMSG_RESCUE_TOKEN = 'short';
     const page = await fetch(`${baseUrl}/rescue`);
     expect(page.status).toBe(503);
-    expect(await page.text()).toContain('太短');
+    expect(await page.text()).toContain('过短');
     expect((await rescueCall('manifest', 'short')).status).toBe(403);
     expect(await configCheck()).toEqual({ active: false, episode: null });
     expect(externalRequests.length).toBe(0);

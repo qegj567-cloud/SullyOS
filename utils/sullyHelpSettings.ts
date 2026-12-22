@@ -193,7 +193,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         // 设置 → 应用锁。「角色说锁了却没锁上」先看名单空不空、有几个角色开了开关。
         应用锁: {
             可被锁的App数: appLockSettings.apps.length, 联系人聊天窗口: appLockSettings.chat,
-            同时拦电话: appLockSettings.chatAlsoCall, 同时拦见面: appLockSettings.chatAlsoDate,
+            同时锁定电话: appLockSettings.chatAlsoCall, 同时锁定见面: appLockSettings.chatAlsoDate,
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },

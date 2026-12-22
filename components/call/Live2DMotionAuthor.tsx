@@ -159,11 +159,11 @@ export function Live2DMotionAuthorPanel({ author, ready, loading, canPlay, back,
       <label className="live2d-author__field">
         <span id={fieldLabel}>{draft.clarification ? '补充说明' : hasVersion ? '修改要求' : '动作描述'}</span>
         <textarea aria-labelledby={fieldLabel} value={draft.text} rows={2} disabled={busy || saving}
-          placeholder={draft.clarification ? '直接回答上面的问题' : hasVersion ? '例如：点头再轻一点，最后停半拍' : '例如：先看向我，再慢慢点一下头'}
+          placeholder={draft.clarification ? '请回答上方的问题' : hasVersion ? '例如：点头再轻一点，最后停半拍' : '例如：先看向我，再慢慢点一下头'}
           onChange={event => author.changeText(event.target.value)} />
       </label>
       {(problem || tuningError) && <p role="alert">{problem || tuningError}</p>}
-      {!ready && <p role="status">{loading ? '正在等模型准备好…' : '这个模型没有提供可编排的参数。'}</p>}
+      {!ready && <p role="status">{loading ? '正在等待模型就绪…' : '此模型未提供可编排的参数。'}</p>}
       {busy && <p role="status">{hasVersion ? '正在修改动作…' : '正在生成动作…'}</p>}
       <div className="live2d-author__actions">
         {busy ? <button type="button" onClick={author.cancel}>取消生成</button> :

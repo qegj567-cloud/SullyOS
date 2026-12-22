@@ -65,8 +65,8 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         if(control.current||saving)return;
         let existing:Corpus;
         try{existing=collect(draft);}catch(e){fail((e as Error).message);return;}
-        if((field?existing[field]:count)&&!await requestConfirm({title:field?'改写这一项？':self?'重新生成整包？':'重新扫描角色？',
-            message:'将生成新的预览稿。点「保存语料包」后才会替换已保存的内容。',confirmText:'生成预览',variant:'info'}))return;
+        if((field?existing[field]:count)&&!await requestConfirm({title:field?'改写此项？':self?'重新生成整包？':'重新扫描角色？',
+            message:'将生成新的预览稿。点击「保存语料包」后才会替换已保存的内容。',confirmText:'生成预览',variant:'info'}))return;
         const request=new AbortController();control.current=request;
         fail('');status('');setPhase('reading');petEvent(field?'语料改写':'语料扫描');
         try{
@@ -81,7 +81,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
             if(!request.signal.aborted){
                 petEvent('语料生成失败');
                 const text=(e as Error).message||'';
-                fail(/^(请先|语料不完整|模型输出被截断)/.test(text)?text:'生成没完成，原稿已保留。请检查模型配置与网络。');
+                fail(/^(请先|语料不完整|模型输出被截断)/.test(text)?text:'生成未完成，原稿已保留。请检查模型配置与网络。');
             }
         }finally{if(control.current===request){control.current=null;setPhase(null);}}
     }
@@ -118,8 +118,8 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         select(next);setTake(0);remember.current[groups.findIndex(([,items])=>items.some(k=>k===next))]=next;
         if(!phase)status('');
     }
-    const scanTip=self?'生成时只将所选场景、定制要求、桌宠经历和原稿交给对话 API，不读取私聊。保存后可离线使用。':
-        '生成会将角色设定、记忆、可见私聊、桌宠经历和原稿交给对话 API。保存后可离线使用。';
+    const scanTip=self?'生成时仅将所选场景、定制要求、桌宠经历和原稿发送至对话 API，不读取私聊。保存后可离线使用。':
+        '生成时会将角色设定、记忆、可见私聊、桌宠经历和原稿发送至对话 API。保存后可离线使用。';
     return <dialog ref={dialog} data-pet-private data-pet-theme={theme} data-tide={state.tide || 'day'} className="pet-voice" aria-label="桌宠语料工坊" onCancel={e=>{e.preventDefault();void leave();}}>
         <header className="pv-top">
             <button onClick={()=>minimize(true)} aria-label="收起"><Minus weight="bold"/></button>
@@ -157,7 +157,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
                 </div>
                 <div className="pv-sheet">
                     <textarea key={key} rows={3} aria-label="场景台词" value={draft[key]||''} disabled={busy} maxLength={lineLimit(key)*12+6}
-                        placeholder={memoryField(key)?'例如，还记得那次的{名称}。':'一句一行，留空使用默认台词'}
+                        placeholder={memoryField(key)?'例如，还记得那次的{名称}。':'每行一句，留空使用默认台词'}
                         onChange={e=>{
                             const {value,selectionStart}=e.currentTarget;
                             setDraft({...draft,[key]:value});
@@ -167,7 +167,7 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
                         }}/>
                     <div>
                         <small>{lines.length} / 6 句 · 每句 {lineLimit(key)} 字</small>
-                        <button disabled={busy} aria-label="用 API 改写这一项" onClick={()=>void scan(key)}><MagicWand weight="duotone"/>改写这项</button>
+                        <button disabled={busy} aria-label="用 API 改写此项" onClick={()=>void scan(key)}><MagicWand weight="duotone"/>改写此项</button>
                     </div>
                 </div>
                 {memoryField(key)&&<p>每句保留「{'{名称}'}」，试读时用{example}代入。</p>}

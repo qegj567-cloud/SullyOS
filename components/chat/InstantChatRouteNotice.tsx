@@ -24,28 +24,28 @@ import { AMSG_INSTANT_CHAT_ROUTE_EVENT, type InstantChatRouteDetail } from '../.
 
 export const NOTICES: Record<string, { title: string; hint: string }> = {
     'worker-outdated': {
-        title: '这一轮在本地生成',
-        hint: '云端 Worker 版本较旧，暂不支持即时对话，请去设置里更新一下',
+        title: '本轮在本地生成',
+        hint: '云端 Worker 版本较旧，暂不支持即时对话，请前往设置更新',
     },
     'worker-unreachable': {
-        title: '这一轮在本地生成',
-        hint: '一时连不上云端，网络恢复后会自动恢复',
+        title: '本轮在本地生成',
+        hint: '暂时无法连接云端，网络恢复后会自动恢复',
     },
     'sar-module-worker-outdated': {
-        title: '这一轮在本地生成',
-        hint: 'SAR 模块生效中，云端那台 Worker 还是旧版本，去设置里更新一下',
+        title: '本轮在本地生成',
+        hint: 'SAR 模块生效中，云端 Worker 仍为旧版本，请前往设置更新',
     },
     'sar-module-worker-unverified': {
-        title: '这一轮在本地生成',
+        title: '本轮在本地生成',
         hint: 'SAR 模块生效中，正在确认云端 Worker 版本，确认后会自动恢复',
     },
     'mcp-worker-unreachable': {
-        title: '这一轮在本地生成',
-        hint: '云端连不到你的 MCP 服务器，服务器能从公网访问后云端才用得上',
+        title: '本轮在本地生成',
+        hint: '云端无法连接你的 MCP 服务器，服务器可从公网访问后，云端才能使用',
     },
     'xhs-worker-unreachable': {
-        title: '这一轮在本地生成',
-        hint: '云端连不到你的小红书服务器，服务器能从公网访问后云端才用得上',
+        title: '本轮在本地生成',
+        hint: '云端无法连接你的小红书服务器，服务器可从公网访问后，云端才能使用',
     },
 };
 

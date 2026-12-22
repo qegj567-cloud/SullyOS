@@ -60,10 +60,10 @@ it('彼方会话模块没加载到：自动登入只记警告，手动的提示�
 
     await act(async () => { await triggers.vr!(charId); });
     expect(lazyLoadLogs(warn)).toHaveLength(1);
-    expect(ref.toasts).not.toContain('彼方没能加载，请检查网络后重试');
+    expect(ref.toasts).not.toContain('彼方加载失败，请检查网络后重试');
 
     await act(async () => { await triggers.vr!(charId, undefined, undefined, true); });
-    expect(ref.toasts).toContain('彼方没能加载，请检查网络后重试');
+    expect(ref.toasts).toContain('彼方加载失败，请检查网络后重试');
     expect(lazyLoadLogs(error)).toHaveLength(0);
 }, 20000);
 
@@ -75,10 +75,10 @@ it('家园引擎没加载到：离线 tick 只记警告，观测和重演提示�
 
     await act(async () => { await triggers.world!('w1', 'tick'); });
     expect(lazyLoadLogs(warn)).toHaveLength(1);
-    expect(ref.toasts).not.toContain('家园没能加载，请检查网络后重试');
+    expect(ref.toasts).not.toContain('家园加载失败，请检查网络后重试');
 
     await act(async () => { await triggers.world!('w1', 'observe'); });
-    expect(ref.toasts).toContain('家园没能加载，请检查网络后重试');
+    expect(ref.toasts).toContain('家园加载失败，请检查网络后重试');
 
     await act(async () => {
         window.dispatchEvent(new CustomEvent('world-reroll-request', { detail: { worldId: 'w1', charId: 'c1' } }));

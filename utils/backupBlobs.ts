@@ -120,7 +120,7 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
         }
         const file = zip.file(blobEntryPath(e.id));
         if (!file) {
-            throw new Error(`损坏的备份包：索引声明了 blobs/${e.id} 但 zip 里没有，已中止导入（数据未改动）。`);
+            throw new Error(`损坏的备份包：索引声明了 blobs/${e.id}，但 zip 中缺少该文件，已中止导入（数据未改动）。`);
         }
         if (file.uncompressedSize !== undefined && file.uncompressedSize !== e.size) {
             throw new Error(`损坏的备份包：blobs/${e.id} 大小与索引不符，已中止导入（数据未改动）。`);

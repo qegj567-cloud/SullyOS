@@ -44,7 +44,7 @@ public final class DesktopPetPhotoActivity extends Activity {
             }
             startActivityForResult(picker(false), PICK);
         } catch (RuntimeException unavailable) {
-            complete(null, "打不开系统选图，请稍后重试");
+            complete(null, "无法打开系统选图，请稍后重试");
         }
     }
 
@@ -63,7 +63,7 @@ public final class DesktopPetPhotoActivity extends Activity {
         decoding = true;
         CompletableFuture.supplyAsync(() -> DesktopPetScreenshots.pickedImage(getContentResolver(), uri, () -> decoding))
                 .thenAccept(image -> runOnUiThread(() -> {
-                    if (decoding) complete(image, image == null ? "这张图读不到了，请换张不超过 32 MB 的本地图片" : null);
+                    if (decoding) complete(image, image == null ? "无法读取此图片，请更换不超过 32 MB 的本地图片" : null);
                 }));
     }
 

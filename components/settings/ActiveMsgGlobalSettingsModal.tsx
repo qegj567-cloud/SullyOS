@@ -255,8 +255,8 @@ let instantChatGateReported = false;
 const DIAGNOSTIC_STYLES: Record<AmsgDiagnosticLevel, { dot: string; text: string; word: string }> = {
   ok: { dot: 'bg-emerald-500', text: 'text-emerald-700', word: '正常' },
   warn: { dot: 'bg-amber-500', text: 'text-amber-700', word: '注意' },
-  bad: { dot: 'bg-red-500', text: 'text-red-600', word: '有问题' },
-  unknown: { dot: 'bg-slate-300', text: 'text-slate-500', word: '查不到' },
+  bad: { dot: 'bg-red-500', text: 'text-red-600', word: '异常' },
+  unknown: { dot: 'bg-slate-300', text: 'text-slate-500', word: '无法确认' },
 };
 
 /** 刚生成的密钥明文：输入框是 password 型，只能在这一处让用户看见并复制。 */
@@ -292,7 +292,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
 };
 
 /** 引导的四步（介绍页是第 0 屏，不算在里面）。 */
-const GUIDE_STEPS = ['装后端', '开通知', '云端生成', '给角色开启'];
+const GUIDE_STEPS = ['部署后端', '开启通知', '云端生成', '角色设置'];
 /**
  * 首次部署时「装后端」拆成的小步：每屏只让用户做一件事。进度条把这几步和后面三步连起来数。
  * 重走向导和重新部署不走这几步（连接已有、Token 已知），仍按四大步显示。
@@ -312,7 +312,7 @@ interface ActiveMsgGlobalSettingsModalProps {
   addToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   /** 「清空云端数据」清完要立刻把工具凭据补传回去，所以这里需要当前这份配置。 */
   realtimeConfig: RealtimeConfig;
-  /** 由 Settings 注入：点「去推送凭据面板」时打开顶层 PushVapidSettingsModal */
+  /** 由 Settings 注入：点「前往推送凭据面板」时打开顶层 PushVapidSettingsModal */
   onOpenVapid?: () => void;
   /** 打开「云端数据」清点页（跟 onOpenVapid 一样，由设置页负责渲染那个面板）。 */
   onOpenCloudData?: () => void;
@@ -369,7 +369,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     initialDestinationChosen.current = true;
     if (!(config.initializedAt && config.workerUrl?.trim())) onSelectWorkspace?.('config');
   }, [isOpen, config, workspaceSection, onSelectWorkspace]);
-  /** 「曾使用过或正在使用」：先是「你手上有什么？」选择页，选了哪一行再进对应子页。 */
+  /** 「曾使用过或正在使用」：先是「选择恢复方式」选择页，选了哪一行再进对应子页。 */
   const [existingSetup, setExistingSetup] = useState(false);
   const [existingPage, setExistingPage] = useState<'code' | 'backup' | 'token' | 'manual' | null>(null);
   const openExistingSetup = (page: typeof existingPage = null) => { setExistingSetup(true); setExistingPage(page); };
@@ -475,7 +475,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (origin?.tab) setFeatureTab(origin.tab);
     setReconfigure(null); reconfigureOrigin.current = null;
   };
-  /** 「重走设置向导」：保留后台，从连接验证开始逐步检查；不删数据。 */
+  /** 「重新运行设置向导」：保留后台，从连接验证开始逐步检查；不删数据。 */
   const startReviewGuide = () => {
     reconfigureOrigin.current = { view, step: guideStep };
     setReconfigure('review'); setVerifiedConnection(null); setDeploySubStep(0); setGuideStep(1); setView('guide');
@@ -492,7 +492,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   };
   const backWithinSettings = () => {
     if (provisioning || loading) return true;
-    // 子页 → 「你手上有什么？」 → 原来的页面。
+    // 子页 → 「选择恢复方式」 → 原来的页面。
     if (existingSetup) {
       if (existingPage) setExistingPage(null);
       else setExistingSetup(false);
@@ -756,9 +756,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       title: '清空 Worker 地址？',
       message: (
         <div className="space-y-2">
-          <p>清空 Worker 地址之后，那台 Worker 上已经排好的定时任务不会被取消——它们仍会按时触发、照常推送，只是这边管不到了。</p>
+          <p>清空 Worker 地址之后，该 Worker 上已安排的定时任务不会被取消，仍会按时触发并推送，但无法再从此处管理。</p>
           <p className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700">{previousUrl}</p>
-          <p>想连任务一起停掉的话，请先打开「云端数据管理」把要停的任务清掉，再回来清空地址。</p>
+          <p>如需一并停止任务，请先打开「云端数据管理」清理相应任务，再返回清空地址。</p>
         </div>
       ),
       confirmText: '仍然清空',
@@ -767,7 +767,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     });
     if (!ok) return false;
     rememberDetachedWorker(previousUrl);
-    addToast('地址已清空，云端那份没动。想清的话把地址填回来，到「云端数据管理」里清理。', 'info');
+    addToast('地址已清空，云端数据未改动。如需清理，请重新填写地址，并在「云端数据管理」中操作。', 'info');
     return true;
   };
 
@@ -920,7 +920,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     try {
       await ActiveMsgClient.sendTestPush();
       setTestPushResult('sent');
-      addToast('测试通知已发出，请看手机通知栏是否收到！', 'success');
+      addToast('测试通知已发出，请查看手机通知栏是否收到！', 'success');
     } catch (error: any) {
       setTestPushResult('failed');
       addToast(error?.message || '发送测试通知失败。', 'error');
@@ -961,7 +961,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const handleOneClickDeploy = async (accountId?: string, resetExistingDatabase = false, replacement = replacementPlan, tokenInput = cfToken) => {
     const token = tokenInput.trim();
     if (!token) {
-      addToast('先把 Cloudflare API Token 填进来。', 'error');
+      addToast('请先填写 Cloudflare API Token。', 'error');
       return;
     }
 
@@ -1076,26 +1076,26 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 别在这儿说「装好了」就完事：地址还要几十秒才在各个边缘节点上生效，而上面那句
       // patchConfig 一落地，一键部署那张卡片就因为「地址已填」收起来了——进度条跟着消失，
       // 看上去像是全部办妥。用户于是去点「连接并启用」，撞上还没生效的地址。
-      addToast(`后端装好了：${result.workerUrl}。地址还要几十秒才生效，等它自己连上就行。`, 'success');
+      addToast(`后端已部署：${result.workerUrl}。地址需几十秒后生效，届时将自动连接。`, 'success');
       trackEvent('一键部署 2.0 后端', { result: '成功' });
 
       // 刚建好的 workers.dev 地址要等一会儿才解析得到，等它活过来再建表。
       setProvisionStep('等待 Worker 启动…');
       const ready = await waitForWorkerReady(resolveWorkerFetchBase(result.workerUrl, config?.useRelay, config?.relayToken));
       if (!ready) {
-        addToast('Worker 装好了，但地址还没生效。过一两分钟点一下「连接并启用」即可。', 'info');
+        addToast('Worker 已部署，但地址尚未生效。请在一两分钟后点击「连接并启用」。', 'info');
         return;
       }
-      setProvisionStep('正在建表…');
+      setProvisionStep('正在创建数据表…');
       const { warnings } = await ActiveMsgClient.connect();
       if (wasDisabled) onReenabledAfterConnect?.();
       await refresh();
       setVerifiedConnection({ workerUrl: result.workerUrl, serverToken: secrets.AMSG_SERVER_TOKEN || '' });
       warnings.forEach((warning) => addToast(warning.message, 'info'));
-      addToast('已连接成功，主动消息 2.0 可以用了。', 'success');
+      addToast('连接成功，主动消息 2.0 已可使用。', 'success');
     } catch (error: any) {
       // 报错原文只进界面，不进上报（可能带地址、账号 id）。
-      setProvisionError(error?.message || '部署过程中出错了。');
+      setProvisionError(error?.message || '部署过程中发生错误。');
       trackEvent('一键部署 2.0 后端', { result: '失败' });
     } finally {
       setProvisioning(false);
@@ -1119,7 +1119,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
   const handleConnect = async () => {
     if (!config?.workerUrl.trim()) {
-      addToast('先把你部署的 Worker 地址填进来。', 'error');
+      addToast('请先填写你部署的 Worker 地址。', 'error');
       return;
     }
 
@@ -1143,7 +1143,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       setVerifiedConnection({ workerUrl: config.workerUrl, serverToken: config.serverToken || '' });
       // 从「手动部署」页连上的：引导停在第 0 步，不收起的话会掉进介绍页。
       if (existingSetup && existingPage === 'manual') { setExistingSetup(false); setView('panel'); }
-      addToast('已连接成功，主动消息 2.0 可以用了。', 'success');
+      addToast('连接成功，主动消息 2.0 已可使用。', 'success');
       // 连上了但有一块是哑的（最典型是 VAPID 没配齐：任务建得成、到点一条都推不出去，
       // 而界面上没有任何异常）。这类问题用户自己发现不了，连接这一刻不说就没人说了。
       warnings.forEach((warning) => addToast(warning.message, 'info'));
@@ -1154,7 +1154,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       trackEvent('连接并启用主动消息 2.0', { result: 'ok' });
     } catch (error: any) {
       // 用户自己点的取消不算失败，也不进统计：取消的人多半是网差，混进失败会冲淡真正的故障分布。
-      if (controller.signal.aborted) addToast('已取消连接，本机还是原来的连接状态。', 'info');
+      if (controller.signal.aborted) addToast('已取消连接，本机连接状态未改变。', 'info');
       else {
         addToast(error?.message || '连接失败。', 'error');
         trackEvent('连接并启用主动消息 2.0', { result: readAmsgFailKind(error) });
@@ -1216,7 +1216,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           await refresh();
         } catch (error: any) {
           addToast(
-            `后端已更新，但紧接着的验证没过：${error?.message || '未知原因'}。手动点一下「重新连接并验证」。`,
+            `后端已更新，但随后的验证未通过：${error?.message || '未知原因'}。请手动点击「重新连接并验证」。`,
             'error',
           );
         }
@@ -1275,8 +1275,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     const ok = await requestConfirm({
       title: '清空云端数据？',
       message: <>
-        <p>会删掉云端的定时任务（含角色自己排的）、角色上下文、工具凭据、API 凭据登记和推送登记。后台连接和密钥保留，本机的角色和聊天不受影响。</p>
-        <p className="mt-2">任务要重新排。其他连着这个后台的设备要重新开启通知。</p>
+        <p>将删除云端的定时任务（含角色自己安排的）、角色上下文、工具凭据、API 凭据登记和推送登记。后台连接和密钥保留，本机的角色和聊天不受影响。</p>
+        <p className="mt-2">任务需重新安排。其他连接此后台的设备需重新开启通知。</p>
       </>,
       confirmText: '清空',
       variant: 'danger',
@@ -1290,23 +1290,23 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       // 没清干净的逐条说明：这个按钮多半是在云端已经出问题时点的，含糊一句「部分失败」没法照着做。
       const problems: string[] = [];
       if (!result.tasks.listed) {
-        problems.push('任务清单读不出来（换过 Master Key 时旧任务解不开就会这样），这些任务到点会失败，Worker 会在 7 天后自动清掉');
+        problems.push('任务清单无法读取（更换过 Master Key 后旧任务无法解密时会出现此情况），这些任务到点会失败，Worker 将在 7 天后自动清除');
       } else if (result.tasks.failed > 0) {
-        problems.push(`${result.tasks.failed} 个任务没取消成功，可到角色的主动消息面板逐个处理`);
+        problems.push(`${result.tasks.failed} 个任务取消失败，可在角色的主动消息面板逐个处理`);
       }
       if (result.stateDeleted === null) {
-        problems.push('角色上下文没能删掉');
+        problems.push('角色上下文删除失败');
       } else if (!result.toolConfigRestored) {
-        problems.push('工具凭据没能补传，请到「实时感知」重新保存一次配置');
+        problems.push('工具凭据重新上传失败，请前往「实时感知」重新保存一次配置');
       }
       if (result.llmCredentialsDeleted === null) {
-        problems.push('API 凭据登记没能删掉（Worker 版本较旧时本来就没有这一项）');
+        problems.push('API 凭据登记删除失败（Worker 版本较旧时不包含此项）');
       }
       if (result.push === 'failed') {
-        problems.push('推送登记没能收拾好，请到「通知设置」重置订阅');
+        problems.push('推送登记处理失败，请前往「通知设置」重置订阅');
       }
       if (problems.length > 0) {
-        addToast(`云端数据没能全部清干净：${problems.join('；')}。`, 'error');
+        addToast(`云端数据未能全部清空：${problems.join('；')}。`, 'error');
       } else {
         const done = [`任务 ${result.tasks.total} 个`, `上下文 ${result.stateDeleted} 条`, `API 凭据 ${result.llmCredentialsDeleted} 行`];
         if (result.push === 'reregistered') done.push('推送已重新登记');
@@ -1325,7 +1325,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (!cronState) return;
     if (cronState.kind === 'token-missing') {
       // 钥匙还没装，先把补装那一块露出来；装好之后再点就能真的暂停了。
-      addToast(cronState.message || '这台 Worker 还没配 CF_API_TOKEN，先在下面补一把钥匙。', 'info');
+      addToast(cronState.message || '该 Worker 尚未配置 CF_API_TOKEN，请先在下方补充更新所需的密钥。', 'info');
       setAttachOpen(true);
       return;
     }
@@ -1342,11 +1342,11 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const handleAttachUpdateKey = async (accountId?: string) => {
     const token = attachToken.trim();
     if (!token) {
-      addToast('先把 Cloudflare API Token 填进来。', 'error');
+      addToast('请先填写 Cloudflare API Token。', 'error');
       return;
     }
     if (!config?.workerUrl.trim()) {
-      addToast('先把 Worker 地址填好。', 'error');
+      addToast('请先填写 Worker 地址。', 'error');
       return;
     }
 
@@ -1381,12 +1381,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       setAttachToken('');
       setAttachAccounts(null);
       setAttachNeedsScriptName(false);
-      addToast('钥匙装好了，现在可以点上面的「更新 Worker」了。', 'success');
+      addToast('密钥已写入，现在可以点击上方的「更新 Worker」。', 'success');
       trackEvent('补装后端更新能力', { result: '成功' });
       // 钥匙一到位，暂停后台任务那个按钮也能用了，重新问一次它的状态。
       void ActiveMsgClient.getCronTriggerState().then(applyCronTriggerState);
     } catch (error: any) {
-      setAttachError(error?.message || '装钥匙时出错了。');
+      setAttachError(error?.message || '密钥写入失败。');
       trackEvent('补装后端更新能力', { result: '失败' });
     } finally {
       setAttaching(false);
@@ -1397,7 +1397,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const handleCopyWorkerBundle = async () => {
     try {
       await ActiveMsgClient.copyWorkerBundleToClipboard();
-      addToast('Worker 代码已复制，去 CF 后台的 Edit code 里粘贴覆盖。', 'success');
+      addToast('Worker 代码已复制，请在 CF 后台的 Edit code 中粘贴覆盖。', 'success');
       trackEvent('复制 2.0 Worker 代码', { result: 'ok' });
     } catch (error: any) {
       addToast(`复制失败（${error?.message || error}）。也可以从仓库 worker/amsg/worker.bundle.js 获取。`, 'error');
@@ -1428,8 +1428,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       await navigator.clipboard.writeText(text);
       addToast(
         copyWholeEnvLine
-          ? `已复制 ${envName} 整行，粘进 Worker 的 Variables 会自动填好名字和值。`
-          : `已复制 ${envName} 的值（不含变量名），直接粘进 Cloudflare 的值那一栏。`,
+          ? `已复制 ${envName} 整行，粘贴到 Worker 的 Variables 后会自动填入名称和值。`
+          : `已复制 ${envName} 的值（不含变量名），请直接粘贴到 Cloudflare 的值一栏。`,
         'success',
       );
     } catch {
@@ -1448,7 +1448,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     await ActiveMsgStore.saveGlobalConfig({ masterKey });
     // Worker 对非 64 位 hex 也照跑（见 inspectWorkerEnv），所以这里只提醒不拦。
     if (masterKey && !/^[0-9a-f]{64}$/i.test(masterKey)) {
-      addToast('已保存，但它不是 64 位十六进制。请确认和 Worker 上的 AMSG_MASTER_KEY 一字不差。', 'info');
+      addToast('已保存，但内容不是 64 位十六进制。请确认与 Worker 上的 AMSG_MASTER_KEY 完全一致。', 'info');
     }
   };
 
@@ -1456,7 +1456,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (config?.masterKey) {
       const ok = await requestConfirm({
         title: '重新生成主密钥？',
-        message: '会覆盖本机存的那份主密钥。新的那把要同步填到 Cloudflare Worker 的 AMSG_MASTER_KEY；Worker 换成新的之后，用旧主密钥加密的云端任务和数据都解不开。',
+        message: '将覆盖本机保存的主密钥。新密钥需同步填写到 Cloudflare Worker 的 AMSG_MASTER_KEY；Worker 更换为新密钥后，使用旧主密钥加密的云端任务和数据将无法解密。',
         confirmText: '确认重新生成',
         variant: 'warning',
       });
@@ -1595,7 +1595,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       workerSupportsInstantChat: instantChatSupported,
     });
   const instantChatBlockedReason = globallyPaused
-    ? '总开关已暂停，当前聊天在本机生成；恢复总开关后回到云端生成。'
+    ? '总开关已暂停，当前聊天在本机生成；恢复总开关后将恢复云端生成。'
     : isConnected && checkingPush
       ? '正在检查推送状态…'
       : isConnected && pushCheckError
@@ -1615,7 +1615,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <span className={CARD_TITLE_CLASS}>体检</span>
                 {diagnosticRows.length ? (
                   <span className={`text-xs font-bold ${DIAGNOSTIC_STYLES[diagnosticLevel].text}`}>
-                    {diagnosticLevel === 'ok' ? '都正常' : diagnosticLevel === 'bad' ? '有问题' : diagnosticLevel === 'warn' ? '有提醒' : '查不全'}
+                    {diagnosticLevel === 'ok' ? '全部正常' : diagnosticLevel === 'bad' ? '存在异常' : diagnosticLevel === 'warn' ? '有提醒' : '检查不完整'}
                   </span>
                 ) : null}
               </span>
@@ -1671,9 +1671,9 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               </div>
             ) : (
               <p className="border-t border-slate-100 py-3 text-xs leading-[18px] text-slate-500">
-                {checkingPush ? '正在检查这台设备的推送状态…'
+                {checkingPush ? '正在检查此设备的推送状态…'
                   : pushCheckError ? '推送状态暂时无法确认，请先重试推送检查。'
-                  : diagnosing ? '正在问 Worker…' : '还没有结果，点右上角检查一次。'}
+                  : diagnosing ? '正在查询 Worker…' : '暂无结果，请点击右上角重新检查。'}
               </p>
             )}
           </section>
@@ -1695,7 +1695,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           {provisionAccounts?.length ? (
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-slate-600">这枚 Token 能用在多个账号上，装到哪个？</p>
+              <p className="text-xs font-bold text-slate-600">该 Token 可用于多个账号，请选择目标账号</p>
               {provisionAccounts.map((account) => (
                 <button
                   key={account.id}
@@ -1712,16 +1712,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           {needsSubdomain ? (
             <div>
-              <p className={FIELD_LABEL_CLASS}>给这个账号起一个 workers.dev 子域名</p>
+              <p className={FIELD_LABEL_CLASS}>为该账号设置 workers.dev 子域名</p>
               <ApiInput
                 type="text"
                 value={desiredSubdomain}
                 onChange={(e) => setDesiredSubdomain(e.target.value)}
-                placeholder="例如 my-name（全 Cloudflare 唯一）"
+                placeholder="例如 my-name（须全局唯一）"
                 className={FIELD_CLASS}
               />
               <p className={FIELD_HELP_CLASS}>
-                这个名字定了就是这个账号所有 Worker 共用的，之后不好改。
+                该账号下所有 Worker 共用此子域名，设定后不便更改。
               </p>
             </div>
           ) : null}
@@ -1746,7 +1746,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={async () => {
                 const ok = await requestConfirm({
                   title: '清空旧数据库并继续部署？',
-                  message: '旧数据库里的数据会全部清掉（已排的主动消息、云端保存的角色状态和凭据），清了找不回来。',
+                  message: '旧数据库中的数据将全部清除（已安排的主动消息、云端保存的角色状态和凭据），清除后无法恢复。',
                   confirmText: '清空并部署',
                   variant: 'danger',
                 });
@@ -1762,8 +1762,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           <details className="amsg-disclosure amsg-details">
             <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
             <p className="text-xs leading-relaxed text-slate-500">
-              Token 和部署时新生成的后端密钥会经项目的网络代理转发一次，部署完存进<strong>你自己的</strong> Worker，以后更新后端也用它。
-              介意的话可以改用手动部署。
+              Token 和部署时新生成的后端密钥会经项目的网络代理转发一次，部署完成后存入<strong>你自己的</strong> Worker，之后更新后端也使用该 Token。
+              如不接受，可改用手动部署。
             </p>
           </details>
         </div>
@@ -1813,8 +1813,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             ) : (
               <p className="text-xs text-slate-500">
                 {copyWholeEnvLine
-                  ? <>复制出来是 <code className="font-mono">变量名=值</code> 整行，粘进 CF 的 Variables 会自动分好两栏。</>
-                  : <>复制出来只有值本身，直接粘进 CF 里那一项的值那一栏。</>}
+                  ? <>复制的内容为 <code className="font-mono">变量名=值</code> 整行，粘贴到 CF 的 Variables 后会自动分为两栏。</>
+                  : <>复制的内容仅为值本身，请直接粘贴到 CF 中对应项的值一栏。</>}
               </p>
             )}
           </div>
@@ -1828,19 +1828,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   onClick={onOpenVapid}
                   className={INLINE_BUTTON_CLASS}
                 >
-                  去推送凭据面板
+                  前往推送凭据面板
                 </button>
               ) : null}
             </div>
             <p className="text-xs text-slate-500">
-              必须和「推送凭据 (VAPID)」面板里的是<strong>同一对</strong>。
+              必须与「推送凭据 (VAPID)」面板中的是<strong>同一对</strong>。
             </p>
           </div>
 
           <div className="space-y-1 border-t border-slate-100 pt-3">
             <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
             <p className="text-xs text-slate-500">
-              值 = 下面「共享密钥」（点「展开」才出现）填的那串，两边一致即可；不配则端点全开。
+              值为下方「共享密钥」（点击「展开」后显示）中填写的内容，两边一致即可；不配置则端点全部开放。
             </p>
           </div>
         </div>
@@ -1871,14 +1871,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <span className="min-w-0 flex-1">
           <span className={ROW_TITLE_CLASS}>大陆连接优化</span>
           <span className={ROW_SUB_CLASS}>
-            大陆网络连不上 Worker 时打开，请求经维护者的中转服务器转给你的 Worker。
+            大陆网络无法连接 Worker 时开启，请求将经维护者的中转服务器转发至你的 Worker。
           </span>
           {relayDeployment === 'other' ? (
             <RelayUnofficialNotice />
           ) : null}
           {relayAllowed && config.useRelay && config.workerUrl?.trim() && !canRelayWorkerUrl(config.workerUrl) ? (
             <span className="mt-1 block text-xs leading-[18px] text-orange-700">
-              中转只支持 https 域名地址，不能是 IP，也不能带端口或路径。现在这个地址会直接连。
+              中转仅支持 https 域名地址，不能是 IP，也不能包含端口或路径。当前地址将直接连接。
             </span>
           ) : null}
         </span>
@@ -1907,8 +1907,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {workerOutdated ? (
             <div className="py-4">
               <div className={CALLOUT_WARNING_CLASS}>
-                Worker 上跑的还是旧版代码。
-                点下方的<strong>「更新 Worker」</strong>就能换上新版，已有数据和任务不受影响。
+                Worker 运行的仍是旧版代码。
+                点击下方的<strong>「更新 Worker」</strong>即可更新到新版，已有数据和任务不受影响。
               </div>
             </div>
           ) : null}
@@ -1931,7 +1931,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => trackEvent('打开 2.0 部署外链', { target: '直连教程' })}
               className="mt-2 mx-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"
             >
-              <span>这个地址连不上？看直连教程</span>
+              <span>此地址无法连接？查看直连教程</span>
               <ArrowUpRight size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
             </a>
           </div>
@@ -1950,20 +1950,20 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setServerTokenOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>共享密钥 · {config.serverToken ? '已填好' : '未填'}</span>
+              <span>共享密钥 · {config.serverToken ? '已填写' : '未填写'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{serverTokenOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${serverTokenOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {serverTokenOpen ? (
               <>
                 <div className="space-y-2 pb-4">
                 <p className="text-xs leading-[18px] text-slate-500 mx-1">
-                  一键部署已经自动填好，不用动。改了的话要和 Worker 上的 AMSG_SERVER_TOKEN 保持一致，否则会连不上。
+                  一键部署已自动填写，无需修改。如需修改，请与 Worker 上的 AMSG_SERVER_TOKEN 保持一致，否则无法连接。
                 </p>
                 <div className="flex gap-2">
                   <ApiSecretInput
                     value={config.serverToken || ''}
                     onApply={next => patchConfig({ serverToken: next })}
-                    placeholder="worker 配了 AMSG_SERVER_TOKEN 才需要填"
+                    placeholder="仅在 Worker 配置了 AMSG_SERVER_TOKEN 时需要填写"
                     className={`${FIELD_CLASS} flex-1`}
                   />
                   <button
@@ -1994,14 +1994,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setMasterKeyOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>主密钥 · {config.masterKey ? '已填好' : '未填'}</span>
+              <span>主密钥 · {config.masterKey ? '已填写' : '未填写'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{masterKeyOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${masterKeyOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {masterKeyOpen ? (
               <>
                 <div className="space-y-2 pb-4">
                 <p className="text-xs leading-[18px] text-slate-500 mx-1">
-                  手动部署时填 Worker 上 AMSG_MASTER_KEY 的那一串，必须一字不差。不填也能连接，只是连接码不会带上它，以后改用一键部署重装也会被拦下。
+                  手动部署时填写 Worker 上的 AMSG_MASTER_KEY，必须完全一致。不填写也可连接，但连接码不会包含主密钥，之后改用一键部署重新安装时也会被拦截。
                 </p>
                 <div className="flex gap-2">
                   <ApiSecretInput
@@ -2070,19 +2070,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               </button>
               {workerVersion?.state === 'outdated' ? (
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
-                  你这台 Worker 上跑的是
+                  你的 Worker 当前运行的是
                   {workerVersion.deployed ? <code className="font-mono"> {workerVersion.deployed} </code> : '更早的版本'}
                   。
                 </p>
               ) : workerVersion?.state === 'ahead' ? (
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
-                  后端已经是更新的
+                  后端已是较新版本
                   <code className="font-mono"> {workerVersion.deployed} </code>
-                  {IS_IOS_PACKAGE ? '，这个 App 还是旧版（' : '，这个页面还是旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后就能用上新版。' : '），刷新页面就能用上新版 App。'}
+                  {IS_IOS_PACKAGE ? '，此 App 仍为旧版（' : '，当前页面仍为旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后即可使用新版。' : '），刷新页面即可使用新版 App。'}
                 </p>
               ) : workerVersion?.state === 'current' ? (
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
-                  后端已经是最新版（<code className="font-mono">{workerVersion.expected}</code>）。
+                  后端已是最新版（<code className="font-mono">{workerVersion.expected}</code>）。
                 </p>
               ) : null}
               {/*
@@ -2111,17 +2111,17 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     {loading ? '处理中...' : '恢复后台任务'}
                   </button>
                   <p className="mx-1 text-xs leading-[18px] text-slate-500">
-                    后台任务已暂停，到点的主动消息、离开后消息和见面提醒都不发。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。
+                    后台任务已暂停，到点的主动消息、离开后消息和见面提醒均不发送。恢复后仅补发延迟一小时以内的，更早的作废，每天或每周重复的顺延至下一次。
                   </p>
                 </>
               ) : null}
 
               {attachOpen ? (
                 <div className="border-t border-slate-100 pt-4 space-y-2.5">
-                  <p className="text-sm font-semibold text-slate-700">给这台后端补一把更新用的钥匙</p>
+                  <p className="text-sm font-semibold text-slate-700">为该后端补充更新所需的密钥</p>
                   <p className="text-xs leading-[18px] text-slate-500">
-                    建一枚只有 <strong>Workers Scripts</strong> 权限（Read 和 Edit 都勾）的 Cloudflare API Token
-                    粘进来。
+                    请创建仅含 <strong>Workers Scripts</strong> 权限（勾选 Read 和 Edit）的 Cloudflare API Token
+                    并粘贴到下方。
                   </p>
                   <a
                     href={CF_TOKEN_URL}
@@ -2130,7 +2130,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
                     className="inline-flex items-center gap-1 text-xs font-bold text-primary-text"
                   >
-                    去 Cloudflare 建 Token<ArrowUpRight size={14} aria-hidden="true" />
+                    前往 Cloudflare 创建 Token<ArrowUpRight size={14} aria-hidden="true" />
                   </a>
                   <ApiSecretInput
                     value={attachToken}
@@ -2144,14 +2144,14 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                       type="text"
                       value={attachScriptName}
                       onChange={(e) => setAttachScriptName(e.target.value)}
-                      placeholder="这台 Worker 在 Cloudflare 上的名字"
+                      placeholder="该 Worker 在 Cloudflare 上的名称"
                       className={FIELD_CLASS}
                     />
                   ) : null}
 
                   {attachAccounts?.length ? (
                     <div className="space-y-1.5">
-                      <p className="text-xs font-bold text-slate-600">多个账号下都有同名 Worker，选一个：</p>
+                      <p className="text-xs font-bold text-slate-600">多个账号下存在同名 Worker，请选择：</p>
                       {attachAccounts.map((account) => (
                         <button
                           key={account.id}
@@ -2172,7 +2172,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     onClick={() => void handleAttachUpdateKey()}
                     className={MODAL_PRIMARY_BUTTON_CLASS}
                   >
-                    {attaching ? '装钥匙中…' : '装上钥匙'}
+                    {attaching ? '写入中…' : '写入密钥'}
                   </button>
 
                   {attachError ? (
@@ -2182,7 +2182,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   <details className="amsg-disclosure amsg-details">
                     <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
                     <p className="text-xs leading-relaxed text-slate-500">
-                      Token 写进去之后就留在你自己的 Worker 里。
+                      Token 写入后仅保存在你自己的 Worker 中。
                     </p>
                   </details>
                 </div>
@@ -2376,23 +2376,23 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <div className={`${CARD_CLASS} space-y-3 py-4`}>
               {nativeApp ? (
                 <p className="text-xs leading-relaxed text-slate-500">
-                  保持 ntfy 在后台运行，并允许本 App 发送通知。换设备后，在这里重新连接通知，接收位置会切换到这台设备。
+                  保持 ntfy 在后台运行，并允许本 App 发送通知。更换设备后，请在此重新连接通知，接收位置将切换到此设备。
                 </p>
               ) : IS_IOS_PACKAGE ? (
                 <>
                   <p className="text-xs leading-relaxed text-slate-500">
-                    换了手机，在新手机上点一次「开启通知与推送」，之后通知只发到新手机。
+                    更换手机后，请在新手机上点击「开启通知与推送」，之后通知仅发送至新手机。
                   </p>
                   <details className="amsg-disclosure amsg-details">
                     <summary>数据去向<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
                     <p className="text-xs leading-relaxed text-slate-500">
-                      通知经苹果推送服务送到这台 iPhone，转发服务器和苹果只经手加密后的内容。
+                      通知经苹果推送服务送达此 iPhone，转发服务器和苹果仅经手加密后的内容。
                     </p>
                   </details>
                 </>
               ) : (
                 <p className="text-xs leading-relaxed text-slate-500">
-                  换了设备或浏览器，在新设备上点一次「开启通知与推送」，会覆盖原来的订阅，之后通知只发到新设备。
+                  更换设备或浏览器后，请在新设备上点击「开启通知与推送」，新订阅会覆盖原有订阅，之后通知仅发送至新设备。
                 </p>
               )}
               {pushStatus?.needsDistributor ? (
@@ -2458,20 +2458,20 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <summary>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
         <div className="space-y-2.5 pb-3 text-xs leading-relaxed text-slate-500">
           <p>
-            云端生成不是秒回。内容照样由你配的模型现写，要等多久、花多少 API 费用都和平时一样，变的只是<strong>在哪儿写</strong>。
+            云端生成并非即时回复。内容仍由你配置的模型生成，等待时间与 API 费用均与平时相同，区别仅在于<strong>生成位置</strong>。
           </p>
           <div className="border-t border-slate-100 divide-y divide-slate-100">
             <div className="py-2.5">
               <p className="font-bold text-slate-600">本机生成</p>
-              <p>在这台设备的页面里写。写完之前页面得一直开着，切到后台、锁屏，或者 App 被杀后台，这次生成就断了。</p>
+              <p>在此设备的页面中生成。生成完成前页面需保持打开，切到后台、锁屏或 App 被关闭都会中断本次生成。</p>
             </div>
             <div className="py-2.5">
               <p className="font-bold text-primary-text">云端生成</p>
-              <p>在你的云端后端里写，写好了送回这台设备。交出去之后就算把 App 杀后台也没关系，回来时内容已经在那儿了。</p>
+              <p>在你的云端后端中生成，完成后送回此设备。请求提交后关闭 App 也不受影响，返回时即可看到内容。</p>
             </div>
           </div>
           <p>
-            私聊开着时没有逐字吐出，生成期间显示「正在输入…」；云端明确报错才会提示重发，只要还在生成或重试就一直等（LLM 慢不算失败）。
+            私聊开启云端生成后不逐字显示，生成期间显示「正在输入…」；仅在云端明确报错时提示重发，生成或重试期间会持续等待（LLM 响应慢不视为失败）。
           </p>
         </div>
       </details>
@@ -2498,7 +2498,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
                 <p className="pb-4 text-xs leading-[18px] text-slate-500">
                   发布的 Worker 代码默认 CORS 全开
-                  （<code className="font-mono">origin: '*'</code>），想收紧就把它改成自己站点的域名再部署。
+                  （<code className="font-mono">origin: '*'</code>），如需限制来源，请改为自己站点的域名后再部署。
                 </p>
               </details>
             </>
@@ -2540,18 +2540,18 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgIntroDemo />
       <h4 className="text-base font-bold text-slate-800 text-center">App 关着，TA 也能来找你</h4>
       <p className="text-xs leading-relaxed text-slate-500">
-        平时角色只能在你开着页面的时候说话，App 一被杀后台就什么都收不到了。主动消息 2.0 给你装一个一直醒着的云端小后台：到了时间，它替角色把话写好，再用通知送到你手机上。
+        通常情况下，角色仅能在页面打开时发送消息，App 关闭后便无法收到。主动消息 2.0 会为你部署一个持续运行的云端后台：到达设定时间后，由它生成角色的消息，并通过通知发送到你的手机。
       </p>
       <ul className="bg-primary/5 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600">
-        <li><strong>TA 自己约时间来找你</strong>，你也可以替 TA 定好每天几点发。</li>
-        <li><strong>你很久没说话时</strong>，TA 的「离开后消息」能直接推到手机上。</li>
-        <li><strong>聊天也能交给云端</strong>：发完消息就算把 App 杀后台，回复写好了也会推给你。</li>
+        <li><strong>TA 会自行安排时间联系你</strong>，你也可以为 TA 设定每天的发送时间。</li>
+        <li><strong>你长时间未发消息时</strong>，TA 的「离开后消息」可直接推送到手机。</li>
+        <li><strong>聊天也可由云端生成</strong>：发送消息后即使关闭 App，回复生成后也会推送给你。</li>
       </ul>
       {/* 数据会进用户自己的 Worker 这件事，要在动手装之前就说，不能等装完才在折叠区里看到。 */}
       <div className="space-y-1.5 text-xs leading-relaxed text-slate-500">
-        <p><strong className="text-slate-700">要准备：</strong>一个 Cloudflare 账号（免费版就能用），两三分钟。</p>
+        <p><strong className="text-slate-700">所需准备：</strong>一个 Cloudflare 账号（免费版即可），用时两三分钟。</p>
         <p>
-          <strong className="text-slate-700">要知道：</strong>消息内容、提示词和 API Key 会存进这个后台和它的数据库。后台装在你自己的账号里，数据不存进项目方的服务器；一键部署和后台调用搜索等工具时，请求默认经项目的网络代理转发。不接受的话就不要开。
+          <strong className="text-slate-700">数据说明：</strong>消息内容、提示词和 API Key 会存入此后台及其数据库。后台部署在你自己的账号中，数据不会存入项目方的服务器；一键部署和后台调用搜索等工具时，请求默认经项目的网络代理转发。如不接受，请勿开启。
         </p>
       </div>
       <button
@@ -2559,7 +2559,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         onClick={() => setView('panel')}
         className="w-full min-h-[44px] text-center text-xs font-semibold text-slate-500"
       >
-        跳过引导，直接看全部设置
+        跳过引导，直接查看全部设置
       </button>
     </>
   ) : inDeployQuestion && deploySubStep === 1 ? (
@@ -2576,7 +2576,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   ) : inDeployQuestion && deploySubStep === 2 ? (
     <>
-      {stepHeader('有没有 Cloudflare 账号？')}
+      {stepHeader('是否已有 Cloudflare 账号？')}
       <SegmentedControl
         aria-label="Cloudflare 账号"
         options={[{ value: 'yes', label: '有' }, { value: 'no', label: '没有' }]}
@@ -2585,7 +2585,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       />
       {accountAnswer === 'no' && <div className="space-y-2">
         <a href={CF_SIGNUP_URL} target="_blank" rel="noreferrer" className={MODAL_PRIMARY_BUTTON_CLASS}>注册 Cloudflare<ArrowUpRight size={16} aria-hidden="true" /></a>
-        <p className={tutorialTextClass}>免费版就够用。注册好后回到这里，点「下一步」。</p>
+        <p className={tutorialTextClass}>免费版即可满足需要。注册完成后返回此处，点击「下一步」。</p>
       </div>}
     </>
   ) : inDeployQuestion ? (
@@ -2598,32 +2598,32 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
         className={MODAL_PRIMARY_BUTTON_CLASS}
       >
-        去 Cloudflare 建 Token<ArrowUpRight size={16} aria-hidden="true" />
+        前往 Cloudflare 创建 Token<ArrowUpRight size={16} aria-hidden="true" />
       </a>
       <ol className={`${tutorialTextClass} space-y-2 list-decimal list-outside pl-4`}>
-        <li>点 <strong>Create Token</strong> → Policies 里点 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，账号保持 All accounts。</li>
-        <li>在搜索框里依次搜出下面三项勾上：
+        <li>点击 <strong>Create Token</strong> → 在 Policies 中点击 <strong>Start from scratch</strong> → <strong>Start with an Account policy</strong>，账号保持 All accounts。</li>
+        <li>在搜索框中依次搜索并勾选以下三项：
           <ul className="mt-1 space-y-0.5 list-disc list-outside pl-4">
-            <li><code className="font-mono">Workers Scripts</code> : Read 和 Edit 都勾</li>
-            <li><code className="font-mono">D1</code> : Read 和 Edit 都勾</li>
-            <li><code className="font-mono">Account Settings</code> : 只勾 Read</li>
+            <li><code className="font-mono">Workers Scripts</code> : 勾选 Read 和 Edit</li>
+            <li><code className="font-mono">D1</code> : 勾选 Read 和 Edit</li>
+            <li><code className="font-mono">Account Settings</code> : 仅勾选 Read</li>
           </ul>
         </li>
-        <li>有效期和 IP 限制不用动，点 <strong>Continue to summary</strong>，确认列出这五项后点 <strong>Create Token</strong>，复制那串（只显示一次）。</li>
+        <li>有效期和 IP 限制无需修改，点击 <strong>Continue to summary</strong>，确认列出以上五项后点击 <strong>Create Token</strong>，并复制生成的 Token（仅显示一次）。</li>
       </ol>
       {tokenTutorialLink}
     </>
   ) : guideStep === 1 ? (
     <>
       {deploySubStep > 0 ? stepHeader('粘贴 Token，开始部署') : stepHeader(
-        replacementNotice ? '等待旧任务结束' : reconfigure === 'review' ? '先确认后台连接' : '装一个你自己的后端',
+        replacementNotice ? '等待旧任务结束' : reconfigure === 'review' ? '确认后台连接' : '部署你自己的后端',
         replacementNotice ? '进度已保存，新后台暂不接收任务。' : reconfigure === 'review' ? '检查地址并重新验证，再依次确认通知、云端生成和角色设置。' : '',
       )}
       {isConnected && reconfigure !== 'review' && !replacementPlan ? (
         <div className={CARD_CLASS}>
           <div className={ROW_CLASS}>
             <span className="min-w-0 flex-1">
-              <span className={ROW_TITLE_CLASS}>后端已经连上了</span>
+              <span className={ROW_TITLE_CLASS}>后端已连接</span>
               <span className={`${ROW_SUB_CLASS} font-mono break-all`}>{config.workerUrl}</span>
             </span>
           </div>
@@ -2634,7 +2634,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {/* 地址和密钥那几栏只在一键部署已经把地址填好、正在等它生效时出现（重走向导时就是现有地址）。 */}
           {!replacementPlan && config.workerUrl?.trim() ? (
             <><div className={CARD_CLASS}>{workerBody}</div>
-              {reconfigure === 'review' && <div className={CARD_CLASS}><AmsgNavRow disabled={loading || provisioning} onClick={() => openExistingSetup()} title="改用连接码或备份接回" /></div>}
+              {reconfigure === 'review' && <div className={CARD_CLASS}><AmsgNavRow disabled={loading || provisioning} onClick={() => openExistingSetup()} title="改用连接码或备份恢复连接" /></div>}
             </>
           ) : <>
             {/* 首次部署在第一小步问过网络环境，中转开关在那里；重新部署时就地留一份。 */}
@@ -2645,7 +2645,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setView('panel')}
               className="w-full min-h-[44px] text-center text-xs font-semibold text-slate-500"
             >
-              已经有后端地址？去全部设置里填
+              已有后端地址？前往全部设置填写
             </button>}
           </>}
         </>
@@ -2654,10 +2654,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   ) : guideStep === 2 ? (
     <>
       {stepHeader(
-        '让消息能送到手机上',
+        '让消息送达手机',
         nativeApp ? '连接 ntfy，并在手机系统弹窗中允许 App 发送通知。'
-          : IS_IOS_PACKAGE ? '点下面的按钮，系统问要不要允许通知时选「允许」。'
-            : '点下面的按钮，浏览器问要不要允许通知时选「允许」。',
+          : IS_IOS_PACKAGE ? '请点击下方按钮，并在系统询问是否允许通知时选择「允许」。'
+            : '请点击下方按钮，并在浏览器询问是否允许通知时选择「允许」。',
       )}
       {cardHeader(pushTitle, pushStatusText, pushStatusClass)}
       <div className="space-y-4">{pushBody}</div>
@@ -2673,13 +2673,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       {/* 全局配好只是「能用」，角色那边的开关不开的话一条都不会来——引导在前一步就结束的话，
           用户会以为装坏了。所以单独占一屏，不跟别的内容挤在一起。 */}
       {stepHeader(
-        '在每个角色那里单独打开',
-        '没开的角色不会来找你。',
+        '为每个角色单独开启',
+        '未开启的角色不会主动联系你。',
       )}
       <ol className="bg-primary/5 rounded-2xl p-4 space-y-2 text-xs leading-relaxed text-slate-600 list-decimal list-outside pl-8">
         <li>回到和 TA 的聊天。</li>
-        <li>点输入框旁边的<strong>「+」</strong>，打开功能菜单。</li>
-        <li>找到<strong>「主动消息 2.0」</strong>，把<strong>「启用主动消息 2.0」</strong>的开关打开。</li>
+        <li>点击输入框旁边的<strong>「+」</strong>，打开功能菜单。</li>
+        <li>找到<strong>「主动消息 2.0」</strong>，开启<strong>「启用主动消息 2.0」</strong>开关。</li>
       </ol>
       {workspaceSection ? (
         <p className="text-xs leading-relaxed text-slate-500">完成后也可以在「功能总览」中进入各角色的配置页。</p>
@@ -2715,7 +2715,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               {globallyEnabled
                 ? '暂停后会立即停止本机所有 Worker 请求、后台同步与云端生成，同时尽力暂停云端定时触发，连接与角色配置原样保留。'
-                : '当前已暂停全部 Worker / 中转请求，聊天在本机直接生成。想恢复云端主动消息或修改远端配置时打开即可。'}
+                : '当前已暂停全部 Worker / 中转请求，聊天在本机直接生成。如需恢复云端主动消息或修改远端配置，请开启此开关。'}
             </p>
           </div>
           <Switch
@@ -2729,7 +2729,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   const panelContent = (
     <>
       {globalSwitchCard}
-      {!globallyPaused && cronPaused && <p className="text-xs leading-relaxed text-amber-700">后台任务已暂停，到点的消息不会发。恢复后只补发晚到一小时以内的。</p>}
+      {!globallyPaused && cronPaused && <p className="text-xs leading-relaxed text-amber-700">后台任务已暂停，到点的消息不会发送。恢复后仅补发延迟一小时以内的。</p>}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         <span className={isConnected ? 'text-slate-500' : 'text-amber-700'}>后端{globallyPaused ? '已暂停' : isConnected ? '已连接' : '未连接'}</span>
         <span className={pushStatusClass}>通知{pushStatusText}</span>
@@ -2742,16 +2742,16 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {tab.id === 'push' && <><h3>{pushTitle}</h3>{pushBody}</>}
           {tab.id === 'instant' && <><div className="flex flex-wrap items-center justify-between gap-2"><h3>云端生成（防杀后台）</h3><span className={`text-xs ${instantStatusClass}`}>{instantStatusText}</span></div>{instantBody}</>}
           {tab.id === 'diagnostics' && (diagnosticsCard || <p className="text-xs text-slate-500 leading-relaxed">连接后端后，可以在这里检查运行状态。</p>)}
-          {tab.id === 'privacy' && <><h3>数据存在哪儿</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
-            <p>开了 2.0 以后，主动消息内容、提示词、相关配置，都会进入你自己部署的 Worker 及其 D1 数据库。</p>
-            <p>这是你自己的 Worker、你自己的库，数据不存进项目方的服务器。不过一键部署、后台调用搜索 / Notion / 飞书{IS_IOS_PACKAGE ? '' : ' / 小红书'}工具时，请求默认经项目的网络代理转发；开了「大陆连接优化」，发给 Worker 的请求还会经过官方中转。只要数据进库，能碰到这台 Worker / 数据库的人（也就是你自己）就能看到这些内容。</p>
-            <p>如果你不接受把私密提示词、API Key 放进自己部署的服务，就不要开 2.0。</p>
+          {tab.id === 'privacy' && <><h3>数据存储位置</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
+            <p>开启 2.0 后，主动消息内容、提示词和相关配置都会进入你自己部署的 Worker 及其 D1 数据库。</p>
+            <p>Worker 和数据库均属于你自己，数据不会存入项目方的服务器。但一键部署、后台调用搜索 / Notion / 飞书{IS_IOS_PACKAGE ? '' : ' / 小红书'}工具时，请求默认经项目的网络代理转发；开启「大陆连接优化」后，发送至 Worker 的请求还会经过官方中转。数据入库后，能够访问该 Worker / 数据库的人（即你自己）可以看到这些内容。</p>
+            <p>如不接受将私密提示词、API Key 存入自己部署的服务，请勿开启 2.0。</p>
           </div></>}
           {tab.id === 'advanced' && <><h3>高级信息与云端管理</h3><div className={CARD_CLASS}>{advancedBody}</div></>}
         </div>}
       </div>)}
-      <p className="text-xs leading-relaxed text-slate-500">主动消息按角色单独开：在和 TA 的聊天里点「+」→「主动消息 2.0」。</p>
-      <button type="button" onClick={() => { setGuideStep(0); setView('guide'); }} className="w-full py-2 text-left text-xs font-semibold text-slate-500">这个功能是做什么的？重看介绍</button>
+      <p className="text-xs leading-relaxed text-slate-500">主动消息需按角色单独开启：在与 TA 的聊天中点击「+」→「主动消息 2.0」。</p>
+      <button type="button" onClick={() => { setGuideStep(0); setView('guide'); }} className="w-full py-2 text-left text-xs font-semibold text-slate-500">重新查看功能介绍</button>
     </>
   );
 
@@ -2775,19 +2775,19 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {subpageHead('重新部署后台')}
         <AmsgConnectionTransfer key="reconfigure-backend" config={config} onApply={handleRestoreConnection} receive intent="redeploy" initialScriptName={replacementHint?.scriptName} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
       </> : existingSetup && existingPage === 'code' ? <>
-        {subpageHead('原设备还在')}
+        {subpageHead('原设备仍可使用')}
         <AmsgConnectionTransfer key="existing-code" part="code" config={config} onApply={handleRestoreConnection} receive active={isOpen && !covered && connectionVisible} />
         {relayToggle}
       </> : existingSetup && existingPage === 'backup' ? <>
         {subpageHead('有带后台连接的备份')}
-        <p className="amsg-caption">导出备份时要勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。</p>
+        <p className="amsg-caption">导出备份时需勾选「包含主动消息 2.0 的后端连接」，恢复时同意恢复连接。</p>
         {onRestoreBackup && <button type="button" className={MODAL_PRIMARY_BUTTON_CLASS} onClick={onRestoreBackup}>从备份恢复</button>}
       </> : existingSetup && existingPage === 'token' ? <>
         {subpageHead('用 Cloudflare Token 重新部署')}
         {/* Cloudflare 不返回已存的密钥，只有 Token 时接不回原身份，找到后台后能做的只有换全部密钥重新部署。 */}
         <div className="space-y-2">
-          <p className="amsg-caption">只有 Token 拿不回原来的密钥，找到后台后会换全部密钥和新数据库重新部署。有连接码或备份的话，返回上一步选对应的项。</p>
-          <p className="amsg-caption">忘了 Token：在 Cloudflare 的 API Tokens 页，对原来那枚点 Roll，粘贴新生成的那串。</p>
+          <p className="amsg-caption">仅凭 Token 无法取回原有密钥，找到后台后将更换全部密钥并使用新数据库重新部署。如有连接码或备份，请返回上一步选择对应选项。</p>
+          <p className="amsg-caption">忘记 Token：在 Cloudflare 的 API Tokens 页对原 Token 点击 Roll，然后粘贴新生成的 Token。</p>
         </div>
         <AmsgConnectionTransfer key="existing-token" part="token" intent="redeploy" config={config} onApply={handleRestoreConnection} receive initialToken={cfToken} discoveryRequest={discoveryRequest} onDiscoveryStarted={() => setDiscoveryRequest(null)} onRedeploy={handleRedeploy} active={isOpen && !covered && connectionVisible} />
         {relayToggle}
@@ -2798,22 +2798,22 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <div className={CARD_CLASS}>{workerBody}</div>
       </> : existingSetup ? <>
         {/* 每一行只对应一种手上有的东西，选了再进对应的子页。 */}
-        {subpageHead('你手上有什么？')}
-        <section className={`amsg-existing-options ${CARD_CLASS}`} aria-label="你手上有什么">
-          <AmsgNavRow onClick={() => setExistingPage('code')} title="原设备还在" sub="在原设备生成连接码，粘贴到这里" />
+        {subpageHead('选择恢复方式')}
+        <section className={`amsg-existing-options ${CARD_CLASS}`} aria-label="选择恢复方式">
+          <AmsgNavRow onClick={() => setExistingPage('code')} title="原设备仍可使用" sub="在原设备生成连接码，并粘贴到此处" />
           <AmsgNavRow onClick={() => setExistingPage('backup')} title="有带后台连接的备份" sub="从个人备份恢复后台连接" />
-          <AmsgNavRow onClick={() => setExistingPage('token')} title="记得或能重置 Cloudflare Token" sub="能登录 Cloudflare 账号即可，找到原来的后台后换全部密钥重新部署" />
+          <AmsgNavRow onClick={() => setExistingPage('token')} title="记得或能重置 Cloudflare Token" sub="能登录 Cloudflare 账号即可，找到原后台后更换全部密钥并重新部署" />
           {/* 手动部署的后台也算「装过」：没有连接码、只有地址和共享密钥时从这里填。 */}
-          {!keepsConnectedView && <AmsgNavRow onClick={() => { setExistingPage('manual'); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }} title="手动部署，有地址和共享密钥" sub="填 Worker 地址连接" />}
+          {!keepsConnectedView && <AmsgNavRow onClick={() => { setExistingPage('manual'); trackEvent('展开 2.0 部署指引', { mode: '直接填地址' }); }} title="手动部署，有地址和共享密钥" sub="填写 Worker 地址连接" />}
         </section>
       </> : !keepsConnectedView && guideStep === 0 ? <>
         {/* 只问一件事：装没装过。接回、填地址、接不回时的重新部署都在「装过」那边。 */}
         <div>
           <div className={`amsg-start-options ${CARD_CLASS}`}>
-            <AmsgNavRow onClick={startFirstDeploy} title={<>第一次用：一键部署<em className="amsg-option-badge">推荐</em></>} sub="准备一枚 Cloudflare Token，后台自动装好" />
-            <AmsgNavRow onClick={() => openExistingSetup()} title="曾使用过或正在使用" sub="接回原来的后台，或用 Cloudflare Token 重新部署" />
+            <AmsgNavRow onClick={startFirstDeploy} title={<>首次使用：一键部署<em className="amsg-option-badge">推荐</em></>} sub="准备 Cloudflare Token，后台将自动部署" />
+            <AmsgNavRow onClick={() => openExistingSetup()} title="曾使用过或正在使用" sub="连接原有后台，或使用 Cloudflare Token 重新部署" />
           </div>
-          <p className={CARD_CAPTION_CLASS}>后台装在你自己的 Cloudflare 账号里，会保存主动消息要用的上下文和 API Key。</p>
+          <p className={CARD_CAPTION_CLASS}>后台部署在你自己的 Cloudflare 账号中，会保存主动消息所需的上下文和 API Key。</p>
         </div>
       </> : view === 'guide' ? guideContent : <>
         {diagnosticsCard}
@@ -2826,10 +2826,10 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </div>
           <div className="border-t border-slate-100">{workerBody}</div>
         </section>
-        {/* 「这台设备的通知」和「重走设置向导」都是跳去别处的入口，排在同一张卡片里。 */}
+        {/* 「此设备的通知」和「重新运行设置向导」都是跳去别处的入口，排在同一张卡片里。 */}
         <div className={CARD_CLASS}>
-          <AmsgNavRow onClick={onOpenPushStatus} title="这台设备的通知" sub={pushStatusText} meta={<span className={CARD_META_CLASS}>查看</span>} />
-          {keepsConnectedView && !reconfigure && <AmsgNavRow disabled={loading || provisioning} onClick={startReviewGuide} title="重走设置向导" sub="逐步检查连接、通知和功能开关，不删数据" />}
+          <AmsgNavRow onClick={onOpenPushStatus} title="此设备的通知" sub={pushStatusText} meta={<span className={CARD_META_CLASS}>查看</span>} />
+          {keepsConnectedView && !reconfigure && <AmsgNavRow disabled={loading || provisioning} onClick={startReviewGuide} title="重新运行设置向导" sub="逐步检查连接、通知和功能开关，不会删除数据" />}
         </div>
       </>}
     </div>;
@@ -2837,12 +2837,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   // 别再散到别的分区；就近修复的入口（通知页的重置订阅、后台连接里的恢复后台任务）可以另留一份。
   const dataContent = <AmsgConnectionGate connected={isConnected} onConnect={() => setFeatureTab('connection')}>
     <section className={CARD_CLASS} aria-label="数据与重置">
-        {onOpenPushStatus && <AmsgNavRow onClick={onOpenPushStatus} title="重置推送订阅" sub="只重建这台设备的通知通道" />}
+        {onOpenPushStatus && <AmsgNavRow onClick={onOpenPushStatus} title="重置推送订阅" sub="仅重建此设备的通知通道" />}
         {cronState && <AmsgNavRow disabled={loading} onClick={() => { if (cronState.kind === 'token-missing') setFeatureTab('connection'); handleCronTriggerClick(); }}
-          title={cronPausedNow ? '恢复后台任务' : '暂停后台任务'} sub={cronPausedNow ? '已暂停，恢复后只补发晚到一小时以内的' : '到点的主动消息先不发，随时可以恢复'} />}
+          title={cronPausedNow ? '恢复后台任务' : '暂停后台任务'} sub={cronPausedNow ? '已暂停，恢复后仅补发延迟一小时以内的' : '到点的主动消息暂不发送，可随时恢复'} />}
         {onOpenCloudData && <AmsgNavRow onClick={onOpenCloudData} title="按项清理云端数据" sub="查看云端保存的任务、上下文和凭据，勾选删除" />}
-        <AmsgNavRow danger disabled={loading || provisioning} onClick={() => void handleWipeCloudData()} title="清空云端数据" sub="全部删掉，后台连接和密钥保留" />
-        <AmsgNavRow danger disabled={loading || provisioning} onClick={() => { reconfigureOrigin.current = { view, step: guideStep, tab: 'cloud' }; setReconfigure('backend'); setFeatureTab('connection'); }} title="重新部署后台" sub="换全部密钥和新数据库，旧任务不接续，其他设备要重新连接" />
+        <AmsgNavRow danger disabled={loading || provisioning} onClick={() => void handleWipeCloudData()} title="清空云端数据" sub="全部删除，后台连接和密钥保留" />
+        <AmsgNavRow danger disabled={loading || provisioning} onClick={() => { reconfigureOrigin.current = { view, step: guideStep, tab: 'cloud' }; setReconfigure('backend'); setFeatureTab('connection'); }} title="重新部署后台" sub="更换全部密钥和数据库，旧任务不再接续，其他设备需重新连接" />
     </section>
   </AmsgConnectionGate>;
   const migrationContent = <div className="amsg-section-body">
@@ -2851,13 +2851,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <details className={`amsg-details amsg-backup-note ${CARD_CLASS}`} aria-label="数据与备份说明">
         <summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>数据与备份说明<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary>
         <div className="space-y-4 pb-4">
-          <section className="space-y-3"><h5>数据在你自己的账号里</h5><p>主动消息的上下文、提示词与 API Key 会进入你部署的 Worker 及其 D1 数据库。项目不额外接入中心消息服务器。</p></section>
-          <section className="space-y-3"><h5>个人换机备份</h5><p>个人云端备份会自动带上 2.0 的地址、密钥、原用户身份和设置。使用文件换机时，在「备份与恢复」勾选「导出文件包含主动消息 2.0 的后端连接」。恢复时同意恢复连接，再为新设备开启通知。</p><p>只转移后台连接，可在本页生成连接码。连接码不包含角色和聊天记录。</p></section>
+          <section className="space-y-3"><h5>数据保存在你自己的账号中</h5><p>主动消息的上下文、提示词与 API Key 会进入你部署的 Worker 及其 D1 数据库。项目不额外接入中心消息服务器。</p></section>
+          <section className="space-y-3"><h5>个人换机备份</h5><p>个人云端备份会自动带上 2.0 的地址、密钥、原用户身份和设置。使用文件换机时，在「备份与恢复」勾选「导出文件包含主动消息 2.0 的后端连接」。恢复时同意恢复连接，再为新设备开启通知。</p><p>如仅需转移后台连接，可在本页生成连接码。连接码不包含角色和聊天记录。</p></section>
           <section className="space-y-3"><p>「迁入独立用户」保留目的地后台，不接续来源任务。</p></section>
         </div>
       </details>
       {/* 安全提醒，不收进折叠：拿到连接码或带连接的备份就能访问后台。 */}
-      <p className={CARD_CAPTION_CLASS}>连接码和包含后端连接的备份，都能用于访问你的后台，请仅保存在自己的设备上。分享给别人的备份请不要勾选后端连接。</p>
+      <p className={CARD_CAPTION_CLASS}>连接码和包含后端连接的备份，都能用于访问你的后台，请仅保存在自己的设备上。分享给他人的备份请勿勾选后端连接。</p>
       </div>
     </div>;
   const workspaceContent = <>
@@ -2866,7 +2866,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
         <AmsgOverview connected={isConnected} active={isOpen && !covered && workspaceSection === 'overview'} enabled={globallyEnabled} cronEnabled={cronState ? cronState.kind === 'token-missing' || cronState.enabled : null} instantEnabled={instantChatOn} busy={loading || provisioning} instantBlockedReason={instantChatBlockedReason}
           cloudGen={config.cloudGen} onChangeCloudGen={(purpose, patch) => void handleCloudGenChange(purpose, patch)}
-          worker={capabilityWorker} push={capabilityPush} instantCapabilityBlocked={instantChatBlocker === 'Worker太旧' ? '后台版本还不支持，需要更新' : ''} onOpenPush={() => onSelectWorkspace?.('push')}
+          worker={capabilityWorker} push={capabilityPush} instantCapabilityBlocked={instantChatBlocker === 'Worker太旧' ? '后台版本暂不支持，需要更新' : ''} onOpenPush={() => onSelectWorkspace?.('push')}
           characters={characters} characterGroups={characterGroups} onConfigureCharacter={isConnected ? onConfigureCharacter : undefined} onToggleEnabled={() => void handleToggleMasterSwitch()} onToggleInstant={() => void handleToggleInstantChat()}
           onToggleCron={() => {
             // 缺钥匙时补钥匙的表单在维护页，带用户过去。
@@ -2881,7 +2881,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
       <div className="amsg-notification-controls space-y-4">{pushBody}</div>
       {workspaceSection === 'push' && <PushSubscriptionPanel workspace active={!covered && isConnected} addToast={addToast} testResult={testPushResult}>
-        <details className="amsg-faq amsg-details border-t border-slate-100"><summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div className="space-y-1 pb-4 text-xs leading-[18px] text-slate-500"><h5 className="pt-1 text-[13px] font-semibold text-slate-600">显示已连接，为什么没弹通知？</h5><p>先点「发送测试通知」并查看手机通知栏。连接状态只说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5 className="pt-3 text-[13px] font-semibold text-slate-600">换设备后，旧设备还会收到吗？</h5><p>同一个身份只登记一个接收位置，后登记的设备会替换之前的。需要切回来时，在原设备重新连接通知即可。</p></div></details>
+        <details className="amsg-faq amsg-details border-t border-slate-100"><summary className={`${COLLAPSE_ROW_CLASS} min-h-[56px] text-sm text-slate-700`}>常见问题<AmsgIcon name="chevron" className="amsg-details-chevron ml-auto" /></summary><div className="space-y-1 pb-4 text-xs leading-[18px] text-slate-500"><h5 className="pt-1 text-[13px] font-semibold text-slate-600">显示已连接，但未收到通知？</h5><p>请先点击「发送测试通知」并查看手机通知栏。连接状态仅说明配置情况，系统权限、后台运行限制和网络也会影响通知显示。</p><h5 className="pt-3 text-[13px] font-semibold text-slate-600">更换设备后，旧设备是否仍会收到通知？</h5><p>同一身份仅登记一个接收位置，后登记的设备会替换之前的设备。如需切换回来，请在原设备重新连接通知。</p></div></details>
       </PushSubscriptionPanel>}
       </AmsgConnectionGate>
       </AmsgVisitedPanel>
@@ -2894,7 +2894,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {tab.id === 'connection' && connectionContent}
         {tab.id === 'migration' && migrationContent}
         {tab.id === 'cloud' && dataContent}
-        {tab.id === 'advanced' && <div><p className="mx-1 mb-2 text-xs leading-[18px] text-slate-500">只有手动部署或排查网页推送时才需要打开。</p><div className={CARD_CLASS}><AmsgNavRow onClick={onOpenVapid} title="推送凭据（VAPID）" />{advancedBody}</div></div>}
+        {tab.id === 'advanced' && <div><p className="mx-1 mb-2 text-xs leading-[18px] text-slate-500">仅在手动部署或排查网页推送时需要打开。</p><div className={CARD_CLASS}><AmsgNavRow onClick={onOpenVapid} title="推送凭据（VAPID）" />{advancedBody}</div></div>}
         </AmsgVisitedPanel>
       </div>)}
       </AmsgVisitedPanel>
@@ -2942,8 +2942,8 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           >
             {guideStep === 0 ? '开始配置'
               : inDeployQuestion ? '下一步'
-              : guideStep === 1 ? (canContinueConnection ? '下一步' : reconfigure === 'review' ? '验证后继续' : '装好后继续')
-              : guideStep === 2 ? (pushStatus?.hasSubscription ? '下一步' : '先跳过')
+              : guideStep === 1 ? (canContinueConnection ? '下一步' : reconfigure === 'review' ? '验证后继续' : '部署后继续')
+              : guideStep === 2 ? (pushStatus?.hasSubscription ? '下一步' : '暂时跳过')
               : guideStep === 3 ? '下一步'
               : '完成'}
           </button>
@@ -2967,7 +2967,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     <ConfirmDialog
       isOpen={pauseConfirmOpen}
       title="暂停后台任务"
-      message="暂停后，到点的主动消息、离开后消息和见面提醒都不发，云端生成照常。恢复后只补发晚到一小时以内的，更早的作废，每天或每周重复的跳到下一次。"
+      message="暂停后，到点的主动消息、离开后消息和见面提醒均不发送，云端生成不受影响。恢复后仅补发延迟一小时以内的，更早的作废，每天或每周重复的顺延至下一次。"
       confirmText="暂停"
       variant="warning"
       onConfirm={() => void applyCronTrigger(false)}

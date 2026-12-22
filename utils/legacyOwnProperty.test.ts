@@ -26,6 +26,6 @@ it('旧内核缺少 Object.hasOwn 时，回复上下文、美化与备份仍可�
     expect(localStorage.getItem('sully-beauty-author-notice-v1')).toBeNull();
     importHome3DLocal({ 'sully-home3d-light-mode': 'auto' });
     expect(localStorage.getItem('sully-home3d-light-mode')).toBe('auto');
-    expect(describeD1LimitCode('D1_STORAGE_FULL')).toContain('云端数据库满了');
+    expect(describeD1LimitCode('D1_STORAGE_FULL')).toContain('云端数据库已满');
     expect(describeD1LimitCode('constructor')).toBe('');
 });

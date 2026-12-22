@@ -93,7 +93,7 @@ export function PetSettings({state, change}: {state: PetState; change: (update: 
                     className="pet-inline-search"
                 />
                 <div className="pet-mute-grid">
-                    {!visibleApps.length && <p className="pet-hint" role="status">没找到匹配的应用</p>}
+                    {!visibleApps.length && <p className="pet-hint" role="status">未找到匹配的应用</p>}
                     {visibleApps.map(a => (
                         <label className={'pet-mute-item' + (state.muted.includes(a.id) ? ' is-muted' : '')} key={a.id}>
                             <span>{a.name}</span>

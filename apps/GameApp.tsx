@@ -998,7 +998,7 @@ ${logText}
         }
 
         if (lastUserIndex === -1) {
-            addToast('没有可以重新推演的内容。', 'info');
+            addToast('暂无可重新推演的内容。', 'info');
             return;
         }
 
@@ -1215,7 +1215,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
     const requestDeleteGame = async (id: string) => {
         if (!await requestConfirm({
             title: '删除存档？',
-            message: '这个存档的剧情记录和进度会一起删除，无法恢复。',
+            message: '此存档的剧情记录和进度将一并删除，无法恢复。',
             confirmText: '删除',
             variant: 'danger',
         })) return;
@@ -1403,13 +1403,13 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                     {/* 世界观设定 */}
                     <div>
                         <label className="text-[11px] font-bold text-white/40 uppercase tracking-wider block mb-2">世界观设定 (Lore)</label>
-                        <textarea value={newWorld} onChange={e => setNewWorld(e.target.value)} className="w-full h-36 bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-sm leading-relaxed text-white placeholder-white/25 focus:border-purple-400/60 focus:bg-white/10 outline-none resize-none transition-all" placeholder="描述你的世界... 没思路的话，用下方 AI 帮你生成" />
+                        <textarea value={newWorld} onChange={e => setNewWorld(e.target.value)} className="w-full h-36 bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-sm leading-relaxed text-white placeholder-white/25 focus:border-purple-400/60 focus:bg-white/10 outline-none resize-none transition-all" placeholder="描述你的世界... 也可使用下方的 AI 生成" />
 
                         {/* AI 世界观生成面板 */}
                         <div className="mt-3 rounded-2xl p-4 bg-gradient-to-br from-purple-500/10 to-pink-500/5 border border-purple-400/20 backdrop-blur-sm">
                             <div className="flex items-center gap-2 mb-3">
                                 <span className="w-1 h-3.5 rounded-full bg-gradient-to-b from-purple-400 to-pink-400"></span>
-                                <span className="text-xs font-bold text-purple-200">没思路？让 AI 帮你写</span>
+                                <span className="text-xs font-bold text-purple-200">AI 辅助编写</span>
                             </div>
 
                             {/* 风格选择 */}
@@ -1428,7 +1428,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                 value={worldIdea}
                                 onChange={e => setWorldIdea(e.target.value)}
                                 className="w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white placeholder-white/25 focus:border-purple-400/60 outline-none transition-all mb-3"
-                                placeholder="再补充点想法？(可选，如：主角是失忆的赏金猎人)"
+                                placeholder="补充想法 (可选，如：主角是失忆的赏金猎人)"
                             />
 
                             <button
@@ -1491,21 +1491,21 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                         className={`rounded-xl p-2.5 text-left border transition-all active:scale-95 ${newArchiveMode === 'auto' ? 'border-purple-400 bg-purple-500/15' : 'border-white/10 bg-white/5'}`}
                                     >
                                         <div className="text-xs font-bold">自动归档</div>
-                                        <div className="text-[9px] text-white/40 mt-0.5 leading-snug">满20条总结，并同步进角色聊天</div>
+                                        <div className="text-[9px] text-white/40 mt-0.5 leading-snug">满20条总结，并同步到角色聊天</div>
                                     </button>
                                     <button
                                         onClick={() => setNewArchiveMode('manual')}
                                         className={`rounded-xl p-2.5 text-left border transition-all active:scale-95 ${newArchiveMode === 'manual' ? 'border-purple-400 bg-purple-500/15' : 'border-white/10 bg-white/5'}`}
                                     >
                                         <div className="text-xs font-bold">手动归档</div>
-                                        <div className="text-[9px] text-white/40 mt-0.5 leading-snug">满20条总结，但不进角色聊天</div>
+                                        <div className="text-[9px] text-white/40 mt-0.5 leading-snug">满20条总结，不同步到角色聊天</div>
                                     </button>
                                 </div>
                                 {showArchiveHelp && (
                                     <div className="mt-2.5 text-[10px] text-white/50 leading-relaxed bg-black/30 rounded-xl p-3 space-y-1.5 border border-white/10">
                                         <p>两种模式都会<b className="text-white/70">每满 20 条剧情自动总结一次</b>，总结会一直保留在游戏的前情提要里，GM 也会一直记得。区别只在于：</p>
                                         <p><b className="text-purple-300">自动归档</b>：每次总结会<b className="text-white/70">立即同步到参与角色的聊天 App</b>（角色会"记得"和你跑过团）。</p>
-                                        <p><b className="text-purple-300">手动归档</b>：自动总结<b className="text-white/70">不会</b>打扰角色的聊天，只有你在菜单里点「归档记忆并退出」时，才把整段经历送进角色聊天。</p>
+                                        <p><b className="text-purple-300">手动归档</b>：自动总结<b className="text-white/70">不会</b>同步到角色的聊天，仅当你在菜单中点击「归档记忆并退出」时，才会将整段经历同步到角色聊天。</p>
                                     </div>
                                 )}
                             </div>
@@ -1519,13 +1519,13 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                             {selectedPlayers.size > 0 && <span className="text-purple-300 normal-case font-mono">已选 {selectedPlayers.size} 人</span>}
                         </label>
                         {characters.length === 0 ? (
-                            <p className="text-xs text-white/30 py-4 text-center bg-white/5 rounded-xl border border-white/10">还没有角色，先去创建角色吧</p>
+                            <p className="text-xs text-white/30 py-4 text-center bg-white/5 rounded-xl border border-white/10">暂无角色，请先创建角色</p>
                         ) : (
                             <>
                             {/* 分组筛选（没建分组时不渲染）：只影响可选项的显示，不影响已勾选队友 */}
                             <CharacterGroupFilterBar characters={characters} groups={characterGroups} dark value={playerGroupId} onChange={setPlayerGroupId} className="mb-2.5" />
                             {playerChars.length === 0 ? (
-                                <p className="text-xs text-white/30 py-4 text-center bg-white/5 rounded-xl border border-white/10">该分组下没有角色</p>
+                                <p className="text-xs text-white/30 py-4 text-center bg-white/5 rounded-xl border border-white/10">该分组暂无角色</p>
                             ) : (
                             <div className="grid grid-cols-4 gap-3">
                                 {playerChars.map(c => {

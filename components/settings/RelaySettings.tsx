@@ -47,20 +47,20 @@ export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => vo
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      title="打开大陆连接优化前请读完"
+      title="打开大陆连接优化前请阅读"
       message={(
         // 共用弹窗的正文默认是小号浅灰字；这份提醒要逐条读完，字号、颜色都提一档，重点加粗
         <ul className="list-disc pl-5 space-y-2.5 text-left text-[15px] leading-relaxed font-medium text-slate-700">
-          <li>打开的功能，请求会先到<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转给你的 Worker 或官方网络代理。</li>
-          <li>中转要在中间解开加密，<strong className="font-bold text-slate-900">技术上看得到经过的全部内容</strong>：主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接，以及 Notion、飞书的密钥和笔记。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会把你的 IP 转出去。</li>
-          <li>要先在 SullyOS 的 Discord 群里，用<strong className="font-bold text-slate-900">已验证的账号</strong>发 /中转令牌 领一个令牌。中转<strong className="font-bold text-slate-900">只按账号、按天记流量和请求次数</strong>，保存 90 天，你随时能查。令牌 30 天不用会失效，也可以随时重领。</li>
-          <li>这是<strong className="font-bold text-slate-900">维护者自费搭的</strong>，不保证一直能用，但会尽力维护。每一项都能单独关掉，关掉就恢复直连。</li>
+          <li>已打开的功能，请求会先发送至<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转发至你的 Worker 或官方网络代理。</li>
+          <li>中转过程需要解密，<strong className="font-bold text-slate-900">技术上可以看到经过的全部内容</strong>：主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接，以及 Notion、飞书的密钥和笔记。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会转发你的 IP。</li>
+          <li>需先在 SullyOS 的 Discord 群中，使用<strong className="font-bold text-slate-900">已验证的账号</strong>发送 /中转令牌 领取令牌。中转<strong className="font-bold text-slate-900">仅按账号、按天记录流量和请求次数</strong>，保存 90 天，可随时查询。令牌 30 天未使用会失效，可随时重新领取。</li>
+          <li>中转由<strong className="font-bold text-slate-900">维护者自费搭建</strong>，不保证一直可用，但会尽力维护。每一项均可单独关闭，关闭后恢复直连。</li>
           <li className="text-red-600 marker:text-red-600"><strong className="font-bold">中转只允许正常使用这些功能。恶意滥用会被禁止使用中转，严重的会被移出社区！</strong></li>
-          <li>介意的话请别打开。</li>
+          <li>如介意，请勿打开。</li>
         </ul>
       )}
       confirmText="我已了解，打开"
-      cancelText="先不开"
+      cancelText="暂不打开"
       variant="warning"
       confirmDelaySeconds={5}
       onConfirm={() => { trackRelayConsent(true); onConfirm(); }}
@@ -99,20 +99,20 @@ export const RelayTokenField: React.FC<{
       <ApiSecretInput
         value={token || ''}
         onApply={next => onApply(next.trim())}
-        placeholder="Discord 群里发 /中转令牌 领取"
+        placeholder="在 Discord 群中发送 /中转令牌 领取"
         className={`${FIELD_CLASS} font-mono`}
       />
       {!ready ? (
-        <span className={`${WARNING_CLASS} mt-1.5 mx-1`}>填好令牌后才会走中转，现在仍是直连</span>
+        <span className={`${WARNING_CLASS} mt-1.5 mx-1`}>填写令牌后才会使用中转，当前仍为直连</span>
       ) : usage?.kind === 'ok' ? (
         <span className={`block ${FIELD_HELP_CLASS}`}>
           近 30 天：{usageText(usage.last30)}
           {showProxyUsage && usage.proxy ? <><br />其他功能：{usageText(usage.proxy)}</> : null}
         </span>
       ) : usage?.kind === 'invalid-token' ? (
-        <span className={`${WARNING_CLASS} mt-1.5 mx-1`}>令牌无效或已过期，请在群里重新发 /中转令牌</span>
+        <span className={`${WARNING_CLASS} mt-1.5 mx-1`}>令牌无效或已过期，请在群中重新发送 /中转令牌</span>
       ) : usage?.kind === 'error' ? (
-        <span className={`block ${FIELD_HELP_CLASS}`}>暂时查不到用量</span>
+        <span className={`block ${FIELD_HELP_CLASS}`}>暂时无法查询用量</span>
       ) : null}
     </div>
   );
@@ -160,7 +160,7 @@ export default function RelaySettingsSection() {
 
   return <>
     <div className="space-y-4">
-      <p className="text-xs leading-[18px] text-slate-500">大陆网络连不上或经常断时打开，请求经维护者的中转服务器转发。</p>
+      <p className="text-xs leading-[18px] text-slate-500">适用于大陆网络无法连接或经常中断的情况，请求经维护者的中转服务器转发。</p>
       {deployment === 'other' ? <RelayUnofficialNotice /> : null}
       <div>
         {rows.map(row => (
@@ -182,7 +182,7 @@ export default function RelaySettingsSection() {
         ))}
       </div>
       {allowed && isCustomProxyWorker() && rows.some(row => row.id !== 'amsg2' && isOn(row.id)) ? (
-        <span className={WARNING_CLASS}>你填了自定义网络代理，除主动消息 2.0 外的几项会直接连你自己的代理，不走中转。</span>
+        <span className={WARNING_CLASS}>已填写自定义网络代理，除主动消息 2.0 外的各项会直接连接你自己的代理，不经过中转。</span>
       ) : null}
       {anyOn ? (
         <RelayTokenField

@@ -83,7 +83,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
         </div>
         <div className="api-preset-results" key={`${query ?? ''}:${group}`}>
           {filtered.map(preset => <div key={preset.id} className="api-preset-row">{children(preset, close)}</div>)}
-          {!filtered.length && <p className="api-preset-empty" role="status">没有匹配的预设</p>}
+          {!filtered.length && <p className="api-preset-empty" role="status">未找到匹配的预设</p>}
         </div>
       </div>
     </dialog>}

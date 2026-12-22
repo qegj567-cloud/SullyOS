@@ -72,7 +72,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
                     <span className="date-style-option__literature">{style.title.split(' · ').slice(1).join(' · ')}</span>
                     <span className="date-style-option__description">{DESCRIPTIONS[style.id]}</span>
                 </button>)}
-                {styles.length === 0 && <p role="status" className="date-style-empty">没有匹配的文风，试试其他关键词。</p>}
+                {styles.length === 0 && <p role="status" className="date-style-empty">未找到匹配的文风，请尝试其他关键词。</p>}
             </div>
             <p className="date-style-footer">选择即应用，角色设定与人称保持不变。</p>
         </div>

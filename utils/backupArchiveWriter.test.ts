@@ -137,7 +137,7 @@ describe('条目顺序加入', () => {
         second.onFirstPull = () => { persistedWhenSecondStarted = temp.persisted; };
 
         const adding = writer.add('a.bin', first, { compression: 'STORE' });
-        await expect(writer.add('b.bin', second, { compression: 'STORE' })).rejects.toThrow('一项一项');
+        await expect(writer.add('b.bin', second, { compression: 'STORE' })).rejects.toThrow('逐项加入');
         await adding;
         const afterFirst = temp.persisted;
         await writer.add('b.bin', second, { compression: 'STORE' });

@@ -1044,7 +1044,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                             )}
                         </button>
                         <div className="relative">
-                        {showInputGuide && <span id={inputGuideId} role="status" className="date-input-hint">点这里展开输入框</span>}
+                        {showInputGuide && <span id={inputGuideId} role="status" className="date-input-hint">点击此处展开输入框</span>}
                         <button
                             disabled={isTyping}
                             onClick={(e) => { e.stopPropagation(); if (inputVisible) { setShowInputBox(false); setChoicesOpen(false); } else setShowInputBox(true); setShowMenu(false); setShowVoiceLangPicker(false); }}
@@ -1498,7 +1498,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                         setModalType('none');
                         if (!target) return;
                         const ok = await requestConfirm({
-                            title: '删除这条见面记录？',
+                            title: '删除此见面记录？',
                             message: '删除后无法恢复。',
                             confirmText: '确认删除',
                             variant: 'danger',

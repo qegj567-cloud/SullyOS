@@ -9,8 +9,8 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
     return <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
         <p className="font-bold">{restore ? damagedBackupAssetsSummary(items, total) : missingBackupAssetsSummary(items)}</p>
         <p className="mt-2 leading-relaxed">{restore
-            ? '这几份文件在备份里本身就已损坏，不是这次恢复弄坏的。如果有更早的完整备份，可以从那里找回这些图片。'
-            : '原存档未修改。缺失文件无法从这份备份恢复，请保留原图或较早的完整备份。'}</p>
+            ? '这些文件在备份中已损坏，与本次恢复无关。如有更早的完整备份，可从中找回这些图片。'
+            : '原存档未修改。缺失文件无法从此备份恢复，请保留原图或较早的完整备份。'}</p>
         <details className="mt-2">
             <summary className="cursor-pointer">{restore ? '查看跳过的素材' : '查看缺失素材及位置'}</summary>
             <ul className="mt-2 max-h-64 overflow-y-auto space-y-3 break-words">

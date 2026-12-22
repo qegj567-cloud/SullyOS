@@ -266,7 +266,7 @@ export const SARModuleShopOverlay: React.FC<{
         payingRef.current=true;setPaying(true);setPaymentError('');
         try { const result=await buySARModuleWithPayment(module.id,{requestId:newSARPurchaseId(),maxCost:shownPrice});
             acceptCommerce(result);setReceipt({title:module.title,count:result.shop.inventory[module.id]||1});
-        }catch(cause){setPaymentError(cause instanceof Error?cause.message:'购买未完成，没有扣款');try { acceptCommerce(readSARCommerceView()); } catch { /* Keep the original transaction error. */ }}
+        }catch(cause){setPaymentError(cause instanceof Error?cause.message:'购买未完成，未扣款');try { acceptCommerce(readSARCommerceView()); } catch { /* Keep the original transaction error. */ }}
         finally{payingRef.current=false;setPaying(false);}
     };
 
@@ -499,7 +499,7 @@ export const SARModuleShopOverlay: React.FC<{
                                     <>
                                         <Check size={24} weight="bold" color="#a9e2d9" />
                                         <h3>装载完成</h3>
-                                        <p>「{installing.title}」已交给 {installTarget?.name}。<br />接下来 10 次成功互动中，只有外显表达会被模块改写。</p>
+                                        <p>「{installing.title}」已交给 {installTarget?.name}。<br />接下来 10 次成功互动中，仅外显表达会被模块改写。</p>
                                         {reverseInstall && (
                                             <div className="sar-module-reverse">
                                                 <b>{reverseInstall.charName} 趁机靠近了你。</b><br />
@@ -543,7 +543,7 @@ export const SARModuleShopOverlay: React.FC<{
                                                 ))}
                                             </div>
                                         ) : (
-                                            <div className="sar-module-install__empty">没有可装载的对象。<br />请先在彼方接入设置中开启至少一名角色。</div>
+                                            <div className="sar-module-install__empty">暂无可装载的对象。<br />请先在彼方接入设置中开启至少一名角色。</div>
                                         )}
                                         <div className="sar-module-install__actions">
                                             <button type="button" onClick={closeInstall}>取消</button>
@@ -570,7 +570,7 @@ export const SARModuleShopOverlay: React.FC<{
                                                     spellCheck={false}
                                                     autoFocus
                                                 />
-                                                <small>只作为本次模块的字面匹配值，不会改写角色真实意图或长期记忆。</small>
+                                                <small>仅作为本次模块的字面匹配值，不会改写角色真实意图或长期记忆。</small>
                                             </label>
                                         )}
                                         {installTarget?.vrState?.sarModule && <p className="sar-module-install__warning">该角色已有「{installTarget.vrState.sarModule.moduleTitle}」。继续将封存旧模块状态并替换。</p>}

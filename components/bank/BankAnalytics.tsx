@@ -73,7 +73,7 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
         setExportBusy(true); setExportError('');
         try {
         const rows = scope === 'all' ? await DB.getAllTransactions() : filteredTx;
-        if (!rows.length) { setExportError('这个范围暂无记录'); return; }
+        if (!rows.length) { setExportError('该范围暂无记录'); return; }
         await shareOrDownloadFile({
             content: formatLedgerCsv(rows, tx => CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)]?.label || '其他'),
             fileName: `记账记录_${scope === 'all' ? '全部' : viewMode === 'month' ? selectedMonth : viewMode}_${today}.csv`,
@@ -350,9 +350,9 @@ ${txList}
                         <div className="text-center py-12">
                             <div className="mb-3 opacity-40"><Tray className="w-16 h-16 mx-auto" weight="duotone" /></div>
                             <div className="text-sm text-[var(--ink)]">
-                                这个范围暂无收支记录
+                                该范围暂无收支记录
                             </div>
-                            <div className="text-xs text-[var(--ink)] mt-1">点击右上角开始记账吧！</div>
+                            <div className="text-xs text-[var(--ink)] mt-1">点击右上角开始记账</div>
                         </div>
                     ) : (
                         <div className="space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
@@ -376,7 +376,7 @@ ${txList}
 
                                         <button
                                             onClick={() => onDeleteTx(tx.id)}
-                                            aria-label="删除这笔记录"
+                                            aria-label="删除此记录"
                                             className="absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
                                         >
                                             ×

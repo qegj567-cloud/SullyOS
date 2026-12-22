@@ -71,8 +71,8 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
 - 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 iOS 包里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次没有正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
-  - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本只能安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
-  - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本只能运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
+  - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本仅支持安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
+  - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本仅支持运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
   - 带敏感内容标签的版本：本机记成未审（`reviewSourceOf`），安装和运行因此走上面两道闸，拦下时的文案换成「此应用包含敏感内容，仅支持网页版与安卓版」；链接安装在下载之前就拦（`installLink.ts`）；浏览页滤掉带标条目（`CustomAppCatalog.tsx`）。
   - 桌面只画过审的 App 的图标，没过审的格子按「数据往返无损」原样写回。
   - 「能不能打开」是同一道判断 `canOpenCustomApp`（`utils/customApps/installed.ts`）：停用的打不开，iOS 包里没过审（含带敏感内容标签）的也打不开。除了桌面图标和运行页，它还管着：私聊里 App 消息下的「打开」按钮不画（`customAppOpenButton`）；已经在桌面上的这个 App 的组件原位显示「应用不可用」占位（停用的显示「应用已停用」，`customAppWidgetState`）；整理模式的组件库不列它的组件（`customAppWidgetKinds` 的 `openable`）；应用管理里它的「打开」不可用。

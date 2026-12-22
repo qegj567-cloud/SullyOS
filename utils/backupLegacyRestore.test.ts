@@ -248,7 +248,7 @@ describe('按文件头认格式', () => {
         const file = new File([JSON.stringify(sampleData(PNG_DATA_URL, 'json'))], 'backup.zip');
         expect(await detectBackupFileKind(file)).toBe('zip');
         const storage = markerStorage();
-        await expect(restoreLazily(file, storage)).rejects.toThrow(/损坏的备份包：找不到压缩包目录（不是 zip 文件/);
+        await expect(restoreLazily(file, storage)).rejects.toThrow(/损坏的备份包：未找到压缩包目录（不是 zip 文件/);
         expect(await dumpDb()).toEqual(liveData);
         expect(storage.values.size).toBe(0);
     });
@@ -618,7 +618,7 @@ describe('文件失效不当成图片损坏', () => {
         const error = await restoreFrom(zip, () => openLegacyBackup(zip, withVoice(zip)), markerStorage(), {}, damaged).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(damaged).toEqual([]);
         expect(await getBlobForRef(token!)).toBeNull();
         expect(await dumpDb()).toEqual(liveData);
@@ -633,7 +633,7 @@ describe('文件失效不当成图片损坏', () => {
         const error = await restoreFrom(zip, () => openLegacyBackup(zip, withVoice(zip)), markerStorage(), {}, damaged).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(damaged).toEqual([]);
     });
 });
@@ -668,7 +668,7 @@ describe('损坏的包在写库前被拒绝', () => {
     it.each(['v2', 'v3'] as const)('%s 缺分片：拒绝，数据库不变，不留标记', async generation => {
         const { bytes } = await buildPackage(generation, zip => { zip.remove('stores/messages.001.json'); });
         const storage = markerStorage();
-        await expect(restoreLazily(bytes, storage)).rejects.toThrow('manifest 声明了 stores/messages.001.json 但 zip 里没有');
+        await expect(restoreLazily(bytes, storage)).rejects.toThrow('manifest 声明了 stores/messages.001.json，但 zip 中缺少该文件');
         await expectUntouched(storage);
     });
 

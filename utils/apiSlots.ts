@@ -164,14 +164,14 @@ export function validateApiSlotDraft(draft: Partial<DialogueApiConfig> | null | 
     : llmApiType({ baseUrl: String(draft?.baseUrl ?? '') });
   const rawBaseUrl = normalizeApiBaseUrl(draft?.baseUrl);
   if (!rawBaseUrl) {
-    return { kind: 'incomplete', reason: 'missing_url', message: '还缺：API 地址' };
+    return { kind: 'incomplete', reason: 'missing_url', message: '请填写 API 地址' };
   }
   if (!isValidHttpApiUrl(rawBaseUrl)) {
     return { kind: 'incomplete', reason: 'invalid_url', message: 'API 地址需以 http:// 或 https:// 开头' };
   }
   const model = normalizeApiModel(draft?.model);
   if (!model) {
-    return { kind: 'incomplete', reason: 'missing_model', message: '还缺：模型名称' };
+    return { kind: 'incomplete', reason: 'missing_model', message: '请填写模型名称' };
   }
   const normalized = normalizeDialogueSlot({
     baseUrl: rawBaseUrl,

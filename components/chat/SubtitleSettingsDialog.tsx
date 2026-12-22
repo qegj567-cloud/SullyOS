@@ -29,7 +29,7 @@ function SaveChangesPrompt({ busy, error, onSave, onDiscard, onCancel }: {
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel(); }}
         onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>
         <h3 id={titleId}>保存字幕修改？</h3>
-        <p id={descriptionId}>{busy ? '字体正在导入，完成后即可保存。' : '还有未保存的修改。'}</p>
+        <p id={descriptionId}>{busy ? '字体正在导入，完成后即可保存。' : '有未保存的修改。'}</p>
         {error && <p role="alert" className="subtitle-font-error">{error}</p>}
         <button type="button" className="subtitle-save-action" disabled={busy} onClick={onSave}>保存并返回</button>
         <button type="button" onClick={onDiscard}>不保存并返回</button>
@@ -116,7 +116,7 @@ export default function SubtitleSettingsDialog({ value, onChange, onClose, appea
                     </div>
                 </ChatSubtitleLayer>
             </div>
-            <p className="subtitle-settings-caption">只调整这位角色的译文显示</p>
+            <p className="subtitle-settings-caption">仅调整该角色的译文显示</p>
             <div className="subtitle-settings-controls">
                 <label className="subtitle-settings-size"><span>字号 <output>{draft.fontSize}</output></span>
                     <input aria-label="字幕字号" type="range" min="12" max="28" step="1" value={draft.fontSize}
@@ -134,7 +134,7 @@ export default function SubtitleSettingsDialog({ value, onChange, onClose, appea
                     else setDraft({ ...draft, font: selected as ChatSubtitleSettings['font'] });
                 }}>
                     {Object.entries(SUBTITLE_FONTS).map(([id, font]) => <option key={id} value={id}>{font.label}</option>)}
-                    {((appearanceFontId && fonts.some(font => font.id === appearanceFontId)) || appearanceFont) && <option value="appearance-current">外观里正在使用的字体</option>}
+                    {((appearanceFontId && fonts.some(font => font.id === appearanceFontId)) || appearanceFont) && <option value="appearance-current">外观中正在使用的字体</option>}
                     {appearanceFonts.length > 0 && <optgroup label="外观预设字体">{appearanceFonts.map((font, index) => <option key={index} value={'appearance-preset-' + index}>{font.name}</option>)}</optgroup>}
                     {fonts.length > 0 && <optgroup label="已导入字体">{fonts.map(font => <option key={font.id} value={font.id}>{font.name}</option>)}</optgroup>}
                     {draft.font === 'custom' && !fonts.some(font => font.id === draft.fontId) && <option value={draft.fontId}>已选字体（文件未找到）</option>}

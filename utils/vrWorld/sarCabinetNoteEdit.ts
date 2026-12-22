@@ -21,7 +21,7 @@ export async function rewriteCabinetNote(actor: CharacterProfile, user: UserProf
         body: JSON.stringify({ model: api.model, messages, temperature: api.temperature ?? 0.9, stream: false }),
     }, 0, 0, { appId: 'vrworld', appName: '彼方', charId: actor.id, charName: actor.name, purpose: '重写芯片随笔' });
     const text = extractContent(data);
-    if (!text) throw new Error('模型没有返回随笔正文，请重试。');
+    if (!text) throw new Error('模型未返回随笔正文，请重试。');
     return text;
 }
 

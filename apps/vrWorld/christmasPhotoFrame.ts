@@ -34,7 +34,7 @@ export function sources(people: Person[]) {
 
 export async function loadPhotoArt(value: string, signal: AbortSignal): Promise<HTMLImageElement> {
     const blob = isBlobRef(value) ? await getBlobForRef(value) : null;
-    if (isBlobRef(value) && !blob) throw new Error('形象图片还没有恢复。');
+    if (isBlobRef(value) && !blob) throw new Error('形象图片尚未恢复。');
     const url = blob ? URL.createObjectURL(blob) : value;
     try {
         signal.throwIfAborted();

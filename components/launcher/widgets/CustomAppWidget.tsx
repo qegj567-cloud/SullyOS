@@ -108,7 +108,7 @@ const CustomAppWidget: React.FC<LauncherWidgetProps> = ({ id, size, editing, sta
     }
     if (!app || !widget) {
         return editing
-            ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>这个组件有问题，无法显示</div>
+            ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>此组件存在问题，无法显示</div>
             : null;
     }
 

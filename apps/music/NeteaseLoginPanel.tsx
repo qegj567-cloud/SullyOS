@@ -61,7 +61,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
             const m = cookie.match(/MUSIC_U=([^;]+)/i);
             const musicU = m ? m[1] : '';
             if (!musicU) {
-              addToast('登录信息没拿全，请重试。', 'error');
+              addToast('登录信息不完整，请重试。', 'error');
               return;
             }
             onLoggedIn(`MUSIC_U=${musicU}`);
@@ -113,7 +113,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   }, [phone, cfg, addToast]);
 
   const doLogin = useCallback(async () => {
-    if (!phone || !captcha) { addToast('手机号和验证码都要填', 'error'); return; }
+    if (!phone || !captcha) { addToast('请填写手机号和验证码', 'error'); return; }
     setLoggingIn(true);
     try {
       const r = await musicApi.loginCellphone(cfg, phone, captcha);
@@ -125,7 +125,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
       const m = cookie.match(/MUSIC_U=([^;]+)/i);
       const musicU = m ? m[1] : '';
       if (!musicU) {
-        addToast('登录信息没拿全，请重试。', 'error');
+        addToast('登录信息不完整，请重试。', 'error');
         return;
       }
       trackEvent('用手机号验证码登录网易云');
@@ -144,7 +144,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   const statusText: Record<string, string> = {
     idle: '准备中...', waiting: '请用网易云 App 扫描上方二维码',
     scanned: '已扫描，请在手机上确认', expired: '二维码已过期，请刷新',
-    failed: '二维码没有拿到，检查网络后重试',
+    failed: '二维码获取失败，请检查网络后重试',
     done: '登录中...',
   };
 
@@ -254,7 +254,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               <span className="relative z-10">{loggingIn ? '登录中...' : '登录'}</span>
             </button>
             <div className="text-[9px] text-center italic" style={{ color: C.faint }}>
-              账号密码登录走同一个接口，把密码填在验证码位置也可以（少数老账号）
+              少数旧账号支持密码登录，可在验证码处填写密码
             </div>
           </div>
         )}

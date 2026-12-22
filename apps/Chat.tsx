@@ -889,7 +889,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const speaker = msg.role === 'user' ? '我' : (char?.name || '角色');
             const fname = `${speaker.replace(/[\\/:*?"<>|]/g, '_')}_语音_${msg.id}.${blob?.type === 'audio/wav' ? 'wav' : 'mp3'}`;
             if (!blob) {
-                addToast('这条还没有可下载的语音', 'error');
+                addToast('该消息暂无可下载的语音', 'error');
                 return;
             }
             const result = await shareOrDownloadBlob({ blob, fileName: fname, shareTitle: `${speaker}的语音` });
@@ -924,7 +924,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 try { blob = await fetchBlobForShare(current.url, 'audio/mpeg'); } catch { /* handled below */ }
             }
             if (!blob) {
-                addToast('暂时拿不到这条语音的音频文件，无法收藏', 'error');
+                addToast('暂时无法获取该语音的音频文件，收藏失败', 'error');
                 return;
             }
             await saveVoiceFavorite({
@@ -940,7 +940,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             });
             setChatFavoriteKeys(prev => new Set(prev).add(sourceKey));
             setVoiceDataMap(prev => ({ ...prev, [msg.id]: { ...prev[msg.id], favorite: true } }));
-            addToast('已收藏语音，可在“收藏”里查看', 'success');
+            addToast('已收藏语音，可在“收藏”中查看', 'success');
             trackEvent('收藏语音条');
         } catch (e) {
             console.warn('[Chat] favorite voice failed', e);
@@ -986,7 +986,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const inInstantWindow = Date.now() < instantVoiceScanUntilRef.current;
         if (!typingJustEnded && !inInstantWindow) return;
         if (!char.chatVoiceEnabled) return;
-        // 关着「收到就自动播放」就别提前合成（理由见 shouldAutoGenerateVoice）：
+        // 关着「收到后自动播放」就别提前合成（理由见 shouldAutoGenerateVoice）：
         // 空语音条照常出现，用户点了才合成、合成完直接播。
         if (!shouldAutoGenerateVoice({ autoPlayEnabled: char.chatVoiceAutoPlay })) return;
         if (!characterHasVoice(char, apiConfig)) return;
@@ -1610,7 +1610,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!customContent && type === 'text' && text === MCD_ACTIVATE_TRIGGER) {
             setInput(''); localStorage.removeItem(draftKey);
             if (!isMcdConfigured()) {
-                addToast('请先到设置 → 麦当劳 启用并填入 MCP Token', 'info');
+                addToast('请先前往设置 → 麦当劳，启用并填写 MCP Token', 'info');
                 return;
             }
             setMcdAppOpen(true);
@@ -1700,7 +1700,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 addToast('图片已保存至相册', 'info');
             } catch (err) {
                 console.warn('[Chat] 图片存相册失败，消息照常发送', err);
-                addToast('图片没能存进相册，消息照常发送', 'error');
+                addToast('图片保存至相册失败，消息仍会正常发送', 'error');
             }
         }
 
@@ -1763,11 +1763,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                     url: sourceLink?.url || fetched.url, xsecSource: sourceLink?.xsecSource || fetched.xsecSource };
                             } else if (!result.success) {
                                 // 基础卡仍然可以发送，只提示详情读取失败，避免误以为整次分享失败。
-                                addToast(`小红书正文读取失败，已发送基础卡片。请尝试开启/关闭科学上网、切换 Wi‑Fi/流量，或检查 Lite 配置。${result.error ? `（${result.error}）` : ''}`, 'info');
+                                addToast(`小红书正文读取失败，已发送基础卡片。请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量，或检查 Lite 配置。${result.error ? `（${result.error}）` : ''}`, 'info');
                             }
                         } catch (e) {
                             console.warn('XHS link fetch via MCP failed (已用文案兜底):', e);
-                            addToast('小红书正文读取失败，已发送基础卡片。请尝试开启/关闭科学上网、切换 Wi‑Fi/流量，或检查 Lite 配置。', 'info');
+                            addToast('小红书正文读取失败，已发送基础卡片。请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量，或检查 Lite 配置。', 'info');
                         }
                     }
 
@@ -1788,7 +1788,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     }
                     xhsCardCreated = true;
                 } else {
-                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启/关闭科学上网、切换 Wi‑Fi/流量，并检查网络代理与小红书 Lite 配置。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
+                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量，并检查网络代理与小红书 Lite 配置。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
                 }
             }
 
@@ -1813,7 +1813,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         webpage = await extractWebpageContent(sharedUrl);
                     } catch (e: any) {
                         console.warn('Webpage fetch failed:', e);
-                        addToast(`网页抓取失败：${e?.message || '可能被这个站点拦截了，换个链接或稍后再试。'}`, 'error');
+                        addToast(`网页抓取失败：${e?.message || '可能被该站点拦截，请更换链接或稍后再试。'}`, 'error');
                     }
                 }
                 if (webpage) {
@@ -1890,7 +1890,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         resolvingLifeCards.current.add(msg.id);
         try {
             if (action === 'rejected' && !(await requestConfirm({
-                title: '否决这条代记记录？',
+                title: '否决此代记记录？',
                 message: '否决后对应的账本流水也会一并删除，无法恢复。',
                 confirmText: '确认否决',
             }))) return;
@@ -1919,7 +1919,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [char, addToast, characters, userProfile, groups, realtimeConfig, requestConfirm]);
 
-    // 顶栏 ⚡ 手动触发（也是「发完后自动生成」到点时调的那一下）。
+    // 顶栏 ⚡ 手动触发（也是「发送后自动生成回复」到点时调的那一下）。
     const handleManualTrigger = () => {
         autoReply.cancel();
         if (isTyping || instantChatPending) {
@@ -2069,7 +2069,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             case 'emotion': setModalType('schedule'); break; // 情绪已并入日程，打开同一 modal
             case 'schedule': setModalType('schedule'); break;
             case 'mcd-not-configured':
-                addToast('请先到设置 → 麦当劳 启用并填入 MCP Token', 'info');
+                addToast('请先前往设置 → 麦当劳，启用并填写 MCP Token', 'info');
                 break;
             case 'mcd-request':
                 setMcdAppOpen(true);
@@ -2079,7 +2079,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 handleSendText(MCD_DEACTIVATE_TRIGGER, 'text', { mcdDeactivate: true });
                 break;
             case 'luckin-not-configured':
-                addToast('请先到设置 → 瑞幸 启用并填入 MCP Token', 'info');
+                addToast('请先前往设置 → 瑞幸，启用并填写 MCP Token', 'info');
                 break;
             case 'luckin-request':
                 activateLuckin();
@@ -2127,7 +2127,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const luckinConfiguredFlag = useMemo(() => isLuckinConfigured(), [showPanel, luckinActivated]);
 
     const activateLuckin = useCallback(() => {
-        if (!isLuckinConfigured()) { addToast('请先到设置 → 瑞幸 启用并填入 MCP Token', 'info'); return; }
+        if (!isLuckinConfigured()) { addToast('请先前往设置 → 瑞幸，启用并填写 MCP Token', 'info'); return; }
         setShowPanel('none');
         setShowLuckinLoc(true); // 先选定位 (GPS 常抓到机房位置, 让用户选城市)
     }, [addToast]);
@@ -2839,8 +2839,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             );
 
             if (charIdAtStart !== activeCharIdRef.current) return;
-            if (!pipelineResult) throw new Error('记忆处理没有完成，请检查副 API 与网络');
-            if (pipelineResult.skipReason === 'lock') throw new Error('这个角色已有记忆任务在运行，请稍后再试');
+            if (!pipelineResult) throw new Error('记忆处理未完成，请检查副 API 与网络');
+            if (pipelineResult.skipReason === 'lock') throw new Error('该角色已有记忆任务正在运行，请稍后再试');
             const failedBatches = pipelineResult.batches.filter(batch => !batch.ok);
             if (failedBatches.length > 0) {
                 throw new Error(`第 ${failedBatches.map(batch => batch.index).join('、')} 批处理失败，水位线未移动`);
@@ -2959,7 +2959,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (targetIndex < 0) {
             visibleCountRef.current = LOAD_BATCH_SIZE;
             setVisibleCount(LOAD_BATCH_SIZE);
-            addToast('这条记录当前未显示在聊天界面中', 'info');
+            addToast('该记录当前未显示在聊天界面中', 'info');
             await reloadMessages(LOAD_BATCH_SIZE);
             return;
         }
@@ -3029,7 +3029,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleOpenFavoriteMessage = (charId: string, messageId: number, groupId?: string) => {
         setFavoritesOpen(false);
         if (groupId) {
-            if (homePhone) { addToast('这条收藏来自群聊，可在正式聊天里查看原对话', 'info'); return; }
+            if (homePhone) { addToast('该收藏来自群聊，可在正式聊天中查看原对话', 'info'); return; }
             appShortcutLaunch.request({ appId: AppID.GroupChat, resourceId: groupId, messageId });
             openApp(AppID.GroupChat);
             return;
@@ -3038,7 +3038,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             void handleJumpToMessageInChat(messageId);
             return;
         }
-        if(homePhone){addToast('这条收藏来自另一位角色，可在正式聊天里查看原对话','info');return;}
+        if(homePhone){addToast('该收藏来自另一位角色，可在正式聊天中查看原对话','info');return;}
         pendingFavoriteJumpRef.current = { charId, messageId };
         setActiveCharacterId(charId);
     };
@@ -3213,7 +3213,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     ? `（已隐藏 ${hiddenCount} 条旧消息，保留最近 ${reservedCount} 条可见）`
                     : '';
                 if (processedCount < total) {
-                    addToast(`归档完成：${processedCount}/${total} 天成功（部分失败，下次再点会补上）${hitOutputLimit ? `。${outputLimitShortMessage(true)}` : ''}`, 'info');
+                    addToast(`归档完成：${processedCount}/${total} 天成功（部分失败，再次归档时将补全）${hitOutputLimit ? `。${outputLimitShortMessage(true)}` : ''}`, 'info');
                 } else {
                     addToast(`归档完成：成功归档 ${processedCount} 天${hideStr}`, 'success');
                 }
@@ -3250,7 +3250,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!selectedMessage) return;
         const deletedId = selectedMessage.id;
         if (!(await requestConfirm({
-            title: '删除这条消息？',
+            title: '删除此消息？',
             message: '删除后不可恢复，关联的合成语音也会一并清除。',
             confirmText: '删除',
         }))) return;
@@ -3552,7 +3552,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const assetId = String(msg.metadata?.collaborationAssetId || '');
         const fileName = String(msg.metadata?.fileName || '协同文件');
         if (!assetId) {
-            addToast('这条文件消息缺少原始文件引用', 'error');
+            addToast('该文件消息缺少原始文件引用', 'error');
             return;
         }
         const isInstallable = msg.metadata?.collaborationAttachmentKind === 'installable'
@@ -3637,7 +3637,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const embedding = memoryPalaceConfig.embedding;
             const effectiveLlm = resolveAuxiliaryApi(memoryPalaceConfig.lightLLM, apiConfig, apiPresets);
             if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model || !isRunnableLlmApi(effectiveLlm)) {
-                throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或对话/副 LLM API 还没有配置完整');
+                throw new Error('角色已开启记忆宫殿，但宫殿的向量 API 或对话/副 LLM API 尚未配置完整');
             }
             const lightLLM = {
                 baseUrl: effectiveLlm.baseUrl,
@@ -3655,10 +3655,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 userProfile.name,
             );
             if (imported.error && imported.error !== 'no_memories') {
-                throw new Error(`记忆宫殿没有存好：${imported.error}`);
+                throw new Error(`记忆宫殿保存失败：${imported.error}`);
             }
             if (imported.stored === 0 && imported.skipped === 0) {
-                throw new Error('记忆宫殿没有提取出可保存的经历');
+                throw new Error('记忆宫殿未提取到可保存的经历');
             }
             const palaceFragment: { id: string; date: string; summary: string; mood: string } = {
                 id: fragmentId,
@@ -3671,7 +3671,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     ? current.memories
                     : mergePalaceFragmentsIntoMemories(current.memories || [], [palaceFragment]),
             }));
-            return `已把这次协作的一条总结同时存入 ${char.name} 的记忆宫殿和神经链接`;
+            return `已将本次协作的一条总结同时存入 ${char.name} 的记忆宫殿和神经链接`;
         }
 
         const archiveFragment: MemoryFragment = {
@@ -3685,7 +3685,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 ? current.memories
                 : [...(current.memories || []), archiveFragment],
         }));
-        return `已把这次协作的一条总结存入 ${char.name} 的神经链接`;
+        return `已将本次协作的一条总结存入 ${char.name} 的神经链接`;
     }, [apiConfig, apiPresets, char, memoryPalaceConfig.embedding, memoryPalaceConfig.lightLLM, updateCharacter, userProfile.name]);
 
     const handleCollaborationInstall = useCallback(async (
@@ -3700,7 +3700,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             await addCustomTheme(nextTheme);
             if (targetCharacterId) await updateCharacter(targetCharacterId, { bubbleStyle: nextTheme.id });
             const target = characters.find(item => item.id === targetCharacterId);
-            return target ? `气泡主题已保存，并给 ${target.name} 穿上` : '气泡主题已保存到聊天装扮的气泡分类';
+            return target ? `气泡主题已保存，并应用给 ${target.name}` : '气泡主题已保存到聊天装扮的气泡分类';
         }
 
         if (artifact.kind === 'whitebox-css') {
@@ -3737,7 +3737,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             await updateTheme({
                 launcherCustomWidgets: exists ? list.map(item => (item?.id === widget.id ? widget : item)) : [...list, widget],
             });
-            return `「${widget.name}」已${exists ? '替换组件库里的同名模板' : '加入组件库'}，整理桌面时点「组件」添加`;
+            return `「${widget.name}」已${exists ? '替换组件库中的同名模板' : '加入组件库'}，整理桌面时点「组件」添加`;
         }
 
         if (artifact.kind === 'launcher-widget-css') {
@@ -3773,7 +3773,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
 
         // 新加的作品种类要在上面自己开分支，不能落进世界书安装
-        if (artifact.kind !== 'worldbook') throw new Error('这种作品暂时不能安装');
+        if (artifact.kind !== 'worldbook') throw new Error('暂不支持安装此类作品');
         const books = installableToWorldbooks(artifact).map((book, _idx, all) => ({
             ...book,
             ...(all[0]?.category ? resolveWorldbookCategoryMeta(worldbooks, all[0].category) : {}),
@@ -3974,8 +3974,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         return (
             <div className="flex flex-col items-center justify-center h-full bg-[#f1f5f9] text-center px-8 gap-3">
                 <div className="text-4xl">💤</div>
-                <div className="text-slate-600 text-sm font-medium">暂时没有可用的角色</div>
-                <div className="text-slate-400 text-xs leading-relaxed">当前用户空间还没有角色，可以前往神经链接创建、导入或继承角色。</div>
+                <div className="text-slate-600 text-sm font-medium">暂无可用的角色</div>
+                <div className="text-slate-400 text-xs leading-relaxed">当前用户空间暂无角色，可前往神经链接创建、导入或继承角色。</div>
                 <button onClick={() => openApp(AppID.Character)} className="mt-2 px-4 py-2 rounded-full bg-slate-800 text-white text-xs">前往神经链接</button>
                 <button onClick={homePhone?.onBack ?? closeApp} className="px-4 py-2 text-slate-500 text-xs">{homePhone ? '返回' : '返回桌面'}</button>
             </div>
@@ -4217,7 +4217,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 onClick={() => extendHistoryWindow('older')}
                                 className="sully-chat-history-load sully-chat-history-older px-3 py-1.5 bg-white/60 backdrop-blur-sm rounded-full text-[11px] text-slate-500 shadow-sm border border-white hover:bg-white transition-colors"
                             >
-                                向上滑继续看更早消息
+                                向上滑动查看更早消息
                             </button>
                         ) : (
                             <span className="text-[11px] text-slate-400">已到最早一条消息</span>
@@ -4280,7 +4280,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 onClick={() => extendHistoryWindow('newer')}
                                 className="sully-chat-history-load sully-chat-history-newer px-3 py-1.5 bg-white/60 backdrop-blur-sm rounded-full text-[11px] text-slate-500 shadow-sm border border-white hover:bg-white transition-colors"
                             >
-                                向下滑继续看较新消息
+                                向下滑动查看较新消息
                             </button>
                         ) : (
                             <span className="text-[11px] text-slate-400">已到当前最新消息</span>
@@ -4405,7 +4405,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         <div className="flex items-center gap-1.5">
                             <button
                               onClick={() => setShowLuckinHelp(true)}
-                              title="瑞一杯怎么用"
+                              title="瑞一杯使用说明"
                               className="w-5 h-5 flex items-center justify-center bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95"
                             >
                               ?
@@ -4623,7 +4623,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {emojiExport && <EmojiExportDialog {...emojiExport} groups={categories} onClose={() => setEmojiExport(null)} />}
             <ConfirmDialog isOpen={linkCardQuestion !== null}
                 title={linkCardQuestion === 'xhsCards' ? '小红书链接解析' : '分享链接解析'}
-                message="检测到分享链接，要关闭自动转卡片吗？关闭后，本条及之后的链接会按原文发送，方便角色用你配置的 MCP 读取。保留卡片也会带上原链接。两类解析可在加号 → 设置中分别调整。"
+                message="检测到分享链接，是否关闭自动转卡片？关闭后，本条及之后的链接将按原文发送，便于角色通过你配置的 MCP 读取。保留卡片时也会附带原链接。两类解析可在加号 → 设置中分别调整。"
                 confirmText="关闭，发送原文" cancelText="保留卡片"
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}

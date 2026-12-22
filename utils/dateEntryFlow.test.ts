@@ -179,20 +179,20 @@ it('明确离开时停止未返回的生成，保留已发消息，下一场不�
 it('首次到达三个选项才展示说明，确认后重新打开也不再提示', async () => {
     localStorage.removeItem('sully-date-entry-guide-v1');
     await act(async () => root.render(React.createElement(DateApp)));
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     await clickText('测试角色');
-    expect(container.textContent).toContain('选择这次见面的开场方式');
+    expect(container.textContent).toContain('选择本次见面的开场方式');
     expect(container.textContent).toContain('你主动走过去');
     expect(container.textContent).toContain('TA 主动来见你');
     expect(container.textContent).toContain('直接见面 · 不生成开场白');
     await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!.click(); });
     expect(localStorage.getItem('sully-date-entry-guide-v1')).toBe('seen');
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     await act(async () => root.unmount());
     root = createRoot(container);
     await act(async () => root.render(React.createElement(DateApp)));
     await clickText('测试角色');
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     expect(mocks.fetch).not.toHaveBeenCalled();
 });
 

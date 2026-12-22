@@ -70,7 +70,7 @@ export default function DateExperiencePicker({ char, value, presets = [], onChan
             <DatePresetPicker label="选择陪伴体验" presets={presets} onSelect={applyPreset} placeholder="选择已保存的预设…" dark={dark} />
         </details>}
         {onSaveDefault && <div className="space-y-2 border-t border-current/10 pt-3">
-            <p className="text-[11px] opacity-60 leading-relaxed">场景、氛围、文风和细节深挖只用于这一场，也可存为角色默认。</p>
+            <p className="text-[11px] opacity-60 leading-relaxed">场景、氛围、文风和细节深挖仅用于本场，也可存为角色默认。</p>
             <div className="flex flex-wrap gap-3 text-xs">
                 {onReset && <button type="button" disabled={saving} onClick={() => { setConfirmDefault(false); onReset(); }} className="min-h-10 underline underline-offset-4">恢复角色默认</button>}
                 <button type="button" disabled={saving} className="min-h-10 underline underline-offset-4 disabled:opacity-40" onClick={async () => {

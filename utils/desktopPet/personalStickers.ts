@@ -19,7 +19,7 @@ function personalFolder(groups:EmojiCategory[]):EmojiCategory {
 export async function installPersonalStickers(samples:readonly {label:string;pose:string;blob:Blob}[],
     project:Blob,signal:AbortSignal){
     signal.throwIfAborted();
-    if(!project.size||!samples.length)throw Error('请先选好表情');
+    if(!project.size||!samples.length)throw Error('请先选择表情');
     const groups=await DB.getEmojiCategories();
     const group=personalFolder(groups);
     let newGroup=!groups.some(g=>g.id===group.id);

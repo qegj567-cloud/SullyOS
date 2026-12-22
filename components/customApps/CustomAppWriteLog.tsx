@@ -59,10 +59,10 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
   const undo = async (record: CustomAppWriteRecord) => {
     const loss = WRITE_UNDO_LOSSES[record.target];
     const confirmed = await requestConfirm({
-      title: '撤销这笔写入？',
+      title: '撤销此写入？',
       message: (
         <>
-          会删掉它写进去的 {record.effects.length} 条内容。
+          将删除已写入的 {record.effects.length} 条内容。
           {loss && <span className="mt-2 block">{loss}</span>}
         </>
       ),
@@ -122,7 +122,7 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
             </button>
           )}
         </div>
-        {leftover > 0 && record.undoneAt === undefined && <p className="mt-1 text-xs text-red-500">还有 {leftover} 条没删掉</p>}
+        {leftover > 0 && record.undoneAt === undefined && <p className="mt-1 text-xs text-red-500">还有 {leftover} 条未删除</p>}
         <p
           className={`mt-2 whitespace-pre-wrap break-words rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 ${
             open ? 'max-h-72 overflow-y-auto' : 'line-clamp-2'
@@ -146,11 +146,11 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
         <p className="text-sm text-slate-400">…</p>
       ) : records === 'failed' ? (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-slate-400">没读出来</p>
+          <p className="text-sm text-slate-400">读取失败</p>
           <button onClick={() => setVersion((n) => n + 1)} className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 active:scale-95 transition-transform">重试</button>
         </div>
       ) : records.length === 0 ? (
-        <p className="text-sm text-slate-400">还没有写入记录</p>
+        <p className="text-sm text-slate-400">暂无写入记录</p>
       ) : (
         <>
           <ul className="space-y-3">{records.slice(0, shown).map(renderRecord)}</ul>

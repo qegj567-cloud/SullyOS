@@ -305,13 +305,13 @@ const QQBridge: React.FC = () => {
         <section className="bg-gradient-to-br from-sky-50 to-indigo-50 rounded-3xl p-5 border border-sky-100/80">
           <div className="flex items-center gap-2 mb-2">
             <div className="p-2 bg-sky-100 rounded-xl text-sky-600"><Plugs weight="bold" className="w-4 h-4" /></div>
-            <h2 className="text-sm font-semibold text-slate-700 tracking-wider">怎么用</h2>
+            <h2 className="text-sm font-semibold text-slate-700 tracking-wider">使用方法</h2>
           </div>
           <ol className="text-[11px] leading-5 text-slate-600 list-decimal pl-5 space-y-1">
-            <li>在自己的小号上跑 NapCat（OneBot v11，反向 WebSocket 关掉，用「正向 WS」）。</li>
-            <li>把 NapCat 的正向 WS 地址（默认 <code className="bg-white px-1 rounded">ws://127.0.0.1:3001</code>）填到下面。</li>
-            <li>挑一个角色作为回复方，开关一打开就生效。</li>
-            <li>页面要保持打开：回复由这个页面调用模型生成，关掉页面角色就不会回了。</li>
+            <li>使用自己的 QQ 小号运行 NapCat（OneBot v11，关闭反向 WebSocket，启用「正向 WS」）。</li>
+            <li>将 NapCat 的正向 WS 地址（默认 <code className="bg-white px-1 rounded">ws://127.0.0.1:3001</code>）填写至下方。</li>
+            <li>选择一个角色作为回复方，打开开关后立即生效。</li>
+            <li>请保持页面打开：回复由此页面调用模型生成，关闭页面后角色将停止回复。</li>
           </ol>
         </section>
 
@@ -335,7 +335,7 @@ const QQBridge: React.FC = () => {
           </label>
 
           <label className="block">
-            <div className="text-[11px] text-slate-500 mb-1">Access Token（可选，NapCat 没设可留空）</div>
+            <div className="text-[11px] text-slate-500 mb-1">Access Token（可选，NapCat 未设置时可留空）</div>
             <ApiSecretInput
               value={token}
               onApply={next => setToken(next)}
@@ -346,7 +346,7 @@ const QQBridge: React.FC = () => {
           </label>
 
           <label className="block">
-            <div className="text-[11px] text-slate-500 mb-1">QQ 白名单（多个用空格/逗号分隔，留空 = 任何人都能聊）</div>
+            <div className="text-[11px] text-slate-500 mb-1">QQ 白名单（多个用空格/逗号分隔，留空 = 不限制）</div>
             <ApiInput
               type="text"
               value={whitelist}
@@ -364,7 +364,7 @@ const QQBridge: React.FC = () => {
           </div>
 
           {characters.length === 0 ? (
-            <div className="text-xs text-slate-500">还没有角色，请先去「神经链接」创建一个。</div>
+            <div className="text-xs text-slate-500">暂无角色，请先前往「神经链接」创建。</div>
           ) : (
             <>
             {/* 分组筛选（没建分组时不渲染）：只影响显示，已选角色不受影响 */}
@@ -404,8 +404,8 @@ const QQBridge: React.FC = () => {
               <div className="text-sm font-semibold text-slate-700">桥接开关</div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {enabled
-                  ? '已启用 — 收到的 QQ 私聊会走当前角色的完整上下文。'
-                  : '关闭中 — 打开后会立刻连接 NapCat。'}
+                  ? '已启用 — 收到的 QQ 私聊将使用当前角色的完整上下文。'
+                  : '已关闭 — 打开后将立即连接 NapCat。'}
               </div>
               <div className="text-[10px] text-slate-400 mt-1">
                 收到 {stats.received} 条 · 已回复 {stats.sent} 条

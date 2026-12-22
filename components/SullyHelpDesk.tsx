@@ -81,7 +81,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
             }
             setReady(true);
             setError('');
-        }).catch(() => { if (current) setError('本机客服记录暂时打不开。'); });
+        }).catch(() => { if (current) setError('本机客服记录暂时无法打开。'); });
         const refresh = () => {
             if (!working.current) void loadHelpHistory().then(saved => { if (current && !working.current) setRows(saved); }).catch(() => {});
         };
@@ -193,7 +193,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
             if (alive.current) { setRows(updated); activate({ ...active, lastActive: Date.now() }); }
         } catch (cause) {
             if (alive.current && !controller.signal.aborted) {
-                setError(cause instanceof Error ? cause.message : '这次没完成，请再试一次。');
+                setError(cause instanceof Error ? cause.message : '本次未完成，请重试。');
                 setImageFailed(cause instanceof HelpImageError);
             }
         } finally {
@@ -221,7 +221,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
     const welcome = <div className={'s11-welcome' + (topic ? ' s11-topic' : '') + (thread.length ? ' s11-compact' : '')} aria-label="当前咨询">
         <div><span>{topic ? 'Sully-11 · 当前正在咨询' : thread.length ? 'Sully-11 · 当前咨询' : '糯米机答疑'}</span>
             <h2>{topic ? helpTopicLabel(topic.title) : thread.length ? '自动找入口' : 'Sully-11'}</h2>
-            {!thread.length && <p>{topic ? '想问「' + topic.areas.slice(0, 2).map(a => a.label).join('」或「') + '」？也可以直接说你卡在哪一步。' : <>卡在哪一步啦？<br />你说，我去翻手册。</>}</p>}
+            {!thread.length && <p>{topic ? '想问「' + topic.areas.slice(0, 2).map(a => a.label).join('」或「') + '」？也可以直接说你卡在哪一步。' : <>卡在哪一步啦？<br />我可以帮忙翻手册。</>}</p>}
         </div><img src={SULLY_HELP_DESK_AVATAR} alt="戴墨镜的 11 号黑猫" />
     </div>;
 
@@ -239,22 +239,22 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         {panel ? <div className="s11-scroll s11-sheet">
             <h2>{panel === 'catalog' ? '功能目录' : '最近咨询'}</h2>
             {panel === 'catalog' ? <>
-                <label className="s11-search"><MagnifyingGlass /><input aria-label="搜索功能目录" value={filter} onChange={e => setFilter(e.target.value)} placeholder="搜 App、开关或玩法" /></label>
+                <label className="s11-search"><MagnifyingGlass /><input aria-label="搜索功能目录" value={filter} onChange={e => setFilter(e.target.value)} placeholder="搜索 App、开关或玩法" /></label>
                 {filter.trim() ? <p>全部目录中找到 {catalogMatches.length} 个主题</p> : <div className="s11-tabs" role="group" aria-label="目录分类">{(Object.keys(categories) as (keyof typeof categories)[]).map(k =>
                     <button key={k} aria-pressed={category === k} onClick={() => { setCategory(k); setFilter(''); }}>{categories[k]}</button>)}</div>}
                 <button className="s11-row" onClick={() => choose(automaticScope)}><Compass /><span>说不准，帮我找入口</span><CaretRight /></button>
                 {catalogMatches.map(page => <button className="s11-catalog-row" key={page.title} onClick={() => choose({ category: page.category, topic: page.title })}>
                     <span><strong>{helpTopicLabel(page.title)}</strong><small>{page.areas.map(a => a.label).join(' · ')}</small></span><em>{page.areas.length} 区</em><CaretRight />
                 </button>)}
-                {!catalogMatches.length && <p>目录里没找到这个词，可以选「帮我找入口」直接问。</p>}
+                {!catalogMatches.length && <p>目录中未找到该词，可选择「帮我找入口」直接提问。</p>}
             </> : <>
-                <p>20 分钟没有互动或开启新咨询后归档。点开记录可以续聊，11 号只读这段咨询最近 {HELP_HISTORY_LIMIT} 条。</p>
+                <p>20 分钟没有互动或开启新咨询后归档。点开记录可以续聊，11 号仅读取该段咨询最近 {HELP_HISTORY_LIMIT} 条。</p>
                 {historyThreads.map(row => <button key={row.id} className="s11-catalog-row" onClick={() => {
                     activate({ id: recordConsultation(row), lastActive: Date.now() }); setDraft(''); setAttachment(undefined); choose(row.scope, row.characterId);
                 }}>
                     <span><strong>{helpTopicLabel(row.scope.topic)}{row.scope.category !== 'community' && ' · ' + (row.characterId ? (os.characters.find(c => c.id === row.characterId)?.name ?? '原角色已移除') : '所有角色')}</strong><small>{recordConsultation(row) === session.id ? '进行中' : '已归档'}{row.sentAt ? ' · ' + new Date(row.sentAt).toLocaleString() : ''}</small><small>{(row.content || row.attachment?.name || '').slice(0, 60)}</small></span><CaretRight />
                 </button>)}
-                {!historyThreads.length && <p>发出第一条问题后，可以在这里接着聊。</p>}
+                {!historyThreads.length && <p>发送第一个问题后，可在此继续咨询。</p>}
             </>}
         </div> : <>
             {thread.length > 0 && welcome}
@@ -294,8 +294,8 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                         </select>}
                     </div>
                     <p>{char ? `查看共用设置和「${char.name}」的角色设置，如记忆宫殿。`
-                        : charId ? '原角色已不在当前空间，本次只能查看共用设置。'
-                        : '只查看所有角色共用的设置，如主 API、自动回复。'}</p>
+                        : charId ? '原角色已不在当前空间，本次仅可查看共用设置。'
+                        : '仅查看所有角色共用的设置，如主 API、自动回复。'}</p>
                 </div>}
                 <div className="s11-meta">
                     <div className="s11-tools"><button type="button" disabled={busy || !ready} onClick={() => fileInput.current?.click()}><Paperclip />附件</button>
@@ -312,8 +312,8 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                     <button className="s11-generate" type="button" aria-label="生成回复" title="让 11 号回复已发送的消息" disabled={busy || !ready || !configured || last?.role !== 'user'} onClick={() => void run(true)}><Lightning weight="fill" /></button>
                 </div>
                 <p className="s11-disclosure">{!configured ? '生成前请在设置中配置对话 API' : last?.role === 'user'
-                    ? '点闪电回复时，你的 API 会收到相关对话、附件、手册和' + (scope.category === 'community' ? '社区规则。' : '设置摘要。')
-                    : '点闪电让 11 号回复'}{(pendingImages || attachment?.kind === 'image') && (os.apiConfig.visionApi?.enabled ? ' 图片由独立识图 API 读取。' : ' 图片需要支持识图的对话模型。')}</p>
+                    ? '点击闪电回复时，你的 API 会收到相关对话、附件、手册和' + (scope.category === 'community' ? '社区规则。' : '设置摘要。')
+                    : '点击闪电，由 11 号回复'}{(pendingImages || attachment?.kind === 'image') && (os.apiConfig.visionApi?.enabled ? ' 图片由独立识图 API 读取。' : ' 图片需要支持识图的对话模型。')}</p>
             </form>
         </>}
     </section>;

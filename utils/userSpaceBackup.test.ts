@@ -803,7 +803,7 @@ describe('space backup and asset ownership', () => {
         const error = await importUserSpaces(zip, false, { onBeforeWrite, onDamagedAsset }).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(onDamagedAsset).not.toHaveBeenCalled();
         expect(onBeforeWrite).not.toHaveBeenCalled();
         expect((await DB.getCharacter('c'))?.name).toBe('live');

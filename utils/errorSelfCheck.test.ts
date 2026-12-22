@@ -19,7 +19,7 @@ it('identifies a unique preset by model and does not invent a preset when co-hos
 });
 it('distinguishes truncated replies, malformed model text, HTML responses and exhausted weather sources',()=>{
     expect(textErrorAdvice('记忆提取输出被截断')?.title).toContain('截断');
-    expect(textErrorAdvice('记忆提取未返回有效 JSON')?.title).toContain('格式不对');
+    expect(textErrorAdvice('记忆提取未返回有效 JSON')?.title).toContain('格式有误');
     expect(textErrorAdvice('API返回了HTML而非JSON')?.action).toContain('服务商');
     expect(textErrorAdvice('Failed to fetch weather:')?.action).toContain('12 小时');
 });
@@ -67,8 +67,8 @@ it('keeps the error message in front of a Safari-style stack and names a corrupt
     const chrome=new Error('boom');
     expect(errorDetails(chrome)).toBe(chrome.stack);
     expect(errorDetails('纯文本')).toBe('纯文本');
-    expect(textErrorAdvice('导入失败',errorDetails(safari))?.title).toBe('这份备份文件损坏了');
-    expect(textErrorAdvice('云端恢复失败','恢复失败: IndexedDB transaction aborted')?.action).toContain('不要切走');
+    expect(textErrorAdvice('导入失败',errorDetails(safari))?.title).toBe('此备份文件已损坏');
+    expect(textErrorAdvice('云端恢复失败','恢复失败: IndexedDB transaction aborted')?.action).toContain('停留在此页面');
     expect(textErrorAdvice('保存失败','IndexedDB transaction aborted')).toBeUndefined();
 });
 
@@ -130,7 +130,7 @@ it('formats non-Error objects, DOM events, MediaError, FastAPI arrays and Error.
 // iOS 安装包里没有浏览器，打不开本地数据时不能叫人去「保留浏览器数据」。
 it('iOS 安装包里的本地数据报错不提浏览器', () => {
     const ios = textErrorAdvice('Internal error opening backing store for indexedDB.open.', '', true);
-    expect(ios?.title).toBe('系统暂时打不开本地数据');
+    expect(ios?.title).toBe('系统暂时无法打开本地数据');
     expect(`${ios?.title}${ios?.action}`).not.toMatch(/浏览器|扩展|无痕/);
     const viaSelfCheck = selfCheck({ id: 'x', timestamp: 0, type: 'error', source: 'App', message: 'indexedDB.open failed', detail: '' } as any, true);
     expect(`${viaSelfCheck.title}${viaSelfCheck.action}`).not.toMatch(/浏览器/);
@@ -143,7 +143,7 @@ it('达到输出上限没写出正文时，建议调大最大生成 Token 或调
     expect(hit?.title).toContain('输出上限（max_tokens）太小');
     expect(hit?.action).toContain('私聊最大生成 Token');
     expect(hit?.action).toContain('向我们反馈');
-    expect(textErrorAdvice('没有生成正文：模型在写出正文前已用完输出额度')?.title).toContain('输出上限');
+    expect(textErrorAdvice('未生成正文：模型在写出正文前已用完输出额度')?.title).toContain('输出上限');
     const fixed = textErrorAdvice(outputLimitMessageFixed(4000));
     expect(fixed?.action).toContain('向我们反馈');
     expect(fixed?.action).not.toContain('私聊最大生成 Token');

@@ -35,7 +35,7 @@ export function ChatLocationPin({charId}: {charId: string}) {
         {snapshot?.kind === 'place' && snapshot.attribution && <small>Geoapify · © OpenStreetMap contributors</small>}
         <LocationPinPreference />
         <button disabled={busy} onClick={async () => { setBusy(true); try { setManual(await refreshChatLocation(charId) ?? null); } catch { setManual(null); } finally { setBusy(false); } }}>重新获取定位</button>
-        {manual && manual.kind !== 'unavailable' && <p>下轮回复将使用这次位置。</p>}
+        {manual && manual.kind !== 'unavailable' && <p>下轮回复将使用本次位置。</p>}
         <button className="block w-full py-2" onClick={() => setOpen(false)}>关闭</button>
     </div></div>, document.body)}</>;
 }

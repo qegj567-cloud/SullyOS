@@ -116,7 +116,7 @@ const VersionInfo: React.FC = () => {
             showHint('🔧 调试面板已解锁（刷新即关闭）', 2600);
             return;
         }
-        if (remaining <= 2) showHint(`还差 ${remaining} 下…`, TAP_RESET_MS);
+        if (remaining <= 2) showHint(`再点击 ${remaining} 次…`, TAP_RESET_MS);
         // 间隔超过 TAP_RESET_MS 没继续点就重置计数。
         tapTimerRef.current = window.setTimeout(() => { tapCountRef.current = 0; }, TAP_RESET_MS);
     };

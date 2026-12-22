@@ -113,7 +113,7 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
                     if(!targetCharId) return; 
                     const confirmed = await requestConfirm({
                         title: '重新生成风格',
-                        message: '确定要重新分析该角色的写作人格吗？这将消耗一定量的 Token。',
+                        message: '确定要重新分析该角色的写作人格吗？此操作将消耗一定量的 Token。',
                         variant: 'info',
                         confirmText: '重新生成',
                     });
@@ -342,7 +342,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             const last = newSegments[newSegments.length - 1];
             if (last.authorId !== 'user') { newSegments.pop(); deletedCount++; } else { break; }
         }
-        if (deletedCount === 0) { addToast('没有可重随的 AI 内容', 'info'); return; }
+        if (deletedCount === 0) { addToast('暂无可重随的 AI 内容', 'info'); return; }
         const confirmed = await requestConfirm({
             title: '重新生成最后一段？',
             message: `将删除末尾的 ${deletedCount} 段 AI 内容，并让 ${selectedChar.name} 重新生成。`,
@@ -375,7 +375,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
 
     const handleDeleteSegment = async (id: string) => {
         const confirmed = await requestConfirm({
-            title: '删除这个段落？',
+            title: '删除此段落？',
             message: '删除后无法恢复。',
             confirmText: '删除',
             variant: 'danger',
@@ -401,7 +401,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             const chapterText = currentChapterSegs.map(s => s.content).join('\n\n');
 
             if (!chapterText.trim()) {
-                setSummaryContent('本章似乎还没有足够的内容来生成总结。');
+                setSummaryContent('本章内容不足，无法生成总结。');
                 setIsGeneratingSummary(false);
                 return;
             }
@@ -661,7 +661,7 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Modals */}
-            <Modal isOpen={!!menuSegment} title="这一段" onClose={() => setMenuSegment(null)}>
+            <Modal isOpen={!!menuSegment} title="段落操作" onClose={() => setMenuSegment(null)}>
                 <div className="space-y-2">
                     <button
                         onClick={() => { const seg = menuSegment; setMenuSegment(null); if (seg) handleEditSegment(seg); }}

@@ -95,7 +95,7 @@ export async function rememberFontDataUrl(dataUrl: string, name: string): Promis
     const font: FontFile = { id: '', name: name.trim().slice(0, 100) || '导入字体', mime: match[1], base64: match[2] };
     const bytes = asBytes(font);
     // Validate before saving: a renamed image/invalid font must not replace the working selection.
-    if (typeof FontFace !== 'undefined') await new FontFace('SullyFontImportCheck', bytes).load().catch(() => { throw new Error('这份文件无法作为字体加载，请换一个字体文件'); });
+    if (typeof FontFace !== 'undefined') await new FontFace('SullyFontImportCheck', bytes).load().catch(() => { throw new Error('该文件无法作为字体加载，请更换字体文件'); });
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
     font.id = PREFIX + hash;
     return enqueue(async () => {

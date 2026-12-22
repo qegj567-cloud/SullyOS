@@ -1,6 +1,6 @@
 // 应用管理详情页里的几块：已经给出的授权（逐项收回）、调模型的询问方式和次数上限、识图和语音合成的次数上限、召回记忆和自动写入的每日上限、联网用的密钥。
 // 设计见 docs/custom-apps.md「应用管理」「调模型」「识图与语音合成」「写入」。
-// 收回是可逆的，不弹确认；关掉「每次都先问我」是长期授权、会花钱，要先确认；删掉的密钥找不回来，也先确认。
+// 收回是可逆的，不弹确认；关掉「每次询问」是长期授权、会花钱，要先确认；删掉的密钥找不回来，也先确认。
 // 密钥的值不回显，这里只知道填没填。
 import React, { useState } from 'react';
 import { useOS } from '../../context/OSContext';
@@ -36,7 +36,7 @@ interface Props {
   requestConfirm(options: ConfirmRequestOptions): Promise<boolean>;
 }
 
-const FAILURE = '没改成功，请稍后再试';
+const FAILURE = '修改失败，请稍后再试';
 
 const GrantsCard: React.FC<Props> = ({ app, run }) => {
   const { characters } = useOS();
@@ -50,9 +50,9 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
 
   return (
     <section className={card}>
-      <h2 className={sectionTitle}>已给出的授权</h2>
+      <h2 className={sectionTitle}>已授予的权限</h2>
       {!grants.userProfile && characterIds.length === 0 && writeNoAsk.length === 0 && mediaNoAsk.length === 0 && networkHosts.length === 0 ? (
-        <p className="text-sm text-slate-400">还没有给过任何授权</p>
+        <p className="text-sm text-slate-400">暂无授权</p>
       ) : (
         <ul className="space-y-3">
           {grants.userProfile && (
@@ -71,7 +71,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
                 <CharacterAvatar name={name} avatar={character?.avatar} className={`w-9 h-9 rounded-full text-sm ${character ? '' : 'opacity-50'}`} />
                 <div className="min-w-0 flex-1">
                   <p className={`truncate text-sm ${character ? 'text-slate-700' : 'text-slate-400'}`}>{name}</p>
-                  {extras.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-400">还能读{extras.join('、')}</p>}
+                  {extras.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-400">另可读取{extras.join('、')}</p>}
                 </div>
                 <button onClick={() => save(revokeCustomAppCharacter(grants, id))} className={revokeButton}>收回</button>
               </li>
@@ -171,9 +171,9 @@ const USAGE_OF: Record<CustomAppModelKind, (used: ReturnType<typeof getCustomApp
   vision: (used) => ({ auto: used.visionAuto ?? 0, user: used.visionUser ?? 0 }),
   speech: (used) => ({ auto: used.speechAuto ?? 0, user: used.speechUser ?? 0 }),
 };
-const KIND_TITLE: Record<CustomAppModelKind, string> = { chat: '调模型', vision: MODEL_KIND_TEXT.vision, speech: MODEL_KIND_TEXT.speech };
+const KIND_TITLE: Record<CustomAppModelKind, string> = { chat: '调用模型', vision: MODEL_KIND_TEXT.vision, speech: MODEL_KIND_TEXT.speech };
 
-/** 一种调用类型的一块：三个次数上限；对话那块顶上多一个「每次都先问我」。 */
+/** 一种调用类型的一块：三个次数上限；对话那块顶上多一个「每次询问」。 */
 const ModelCard: React.FC<Props & { kind: CustomAppModelKind }> = ({ app, run, requestConfirm, kind }) => {
   const askEachTime = !app.grants.modelNoAsk;
   const used = USAGE_OF[kind](getCustomAppModelUsage(app.id));
@@ -183,7 +183,7 @@ const ModelCard: React.FC<Props & { kind: CustomAppModelKind }> = ({ app, run, r
   const setAsk = async (next: boolean) => {
     if (!next && !(await requestConfirm({
       title: '不再逐次询问？',
-      message: `之后「${app.name}」调模型不再问你，会直接消耗你的 API 额度。`,
+      message: `「${app.name}」调用模型时将不再询问，直接消耗你的 API 额度。`,
       confirmText: '不再询问',
       variant: 'warning',
     }))) return;
@@ -199,10 +199,10 @@ const ModelCard: React.FC<Props & { kind: CustomAppModelKind }> = ({ app, run, r
       {kind === 'chat' && (
         <div>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-slate-700">每次都先问我</span>
-            <Switch aria-label="每次都先问我" checked={askEachTime} onChange={(next) => void setAsk(next)} />
+            <span className="text-sm text-slate-700">每次询问</span>
+            <Switch aria-label="每次询问" checked={askEachTime} onChange={(next) => void setAsk(next)} />
           </div>
-          {!askEachTime && <p className="mt-1 text-xs text-amber-600">它调模型不会再问你，会直接消耗你的 API 额度</p>}
+          {!askEachTime && <p className="mt-1 text-xs text-amber-600">调用模型时不再询问，直接消耗你的 API 额度</p>}
         </div>
       )}
       {limitRow('自动每天最多', used.auto, limits.auto)}

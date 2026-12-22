@@ -214,12 +214,12 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                             </div>
                         </div>
                         <p className="text-[10.5px] text-slate-400 mb-2 leading-relaxed">
-                            在上面选好的风格基础上，再用 CSS 精修心象卡片。可用类名：
+                            在上方所选风格的基础上，使用 CSS 进一步调整心象卡片。可用类名：
                             <code className="text-indigo-400">.sully-psyche-card</code>（卡片）、
                             <code className="text-indigo-400">.sully-psyche-title</code>（标题）、
                             <code className="text-indigo-400">.sully-psyche-preview</code>（折叠首句）、
                             <code className="text-indigo-400">.sully-psyche-body</code>（展开正文）。
-                            想覆盖风格自带的颜色时记得加 <code className="text-indigo-400">!important</code>。
+                            如需覆盖风格自带的颜色，请添加 <code className="text-indigo-400">!important</code>。
                         </p>
                         <textarea
                             value={draftCss}
@@ -247,7 +247,7 @@ return <div className="space-y-5">                    {/* 2. 卡片风格 */}
                                 {cssValidation.errors.slice(0, 3).map((err, i) => (
                                     <div key={i} className="text-[9.5px] text-red-400 leading-relaxed">{err}</div>
                                 ))}
-                                <div className="text-[9px] text-slate-400">有错误时不会保存，修好后自动生效。</div>
+                                <div className="text-[9px] text-slate-400">存在错误时不会保存，修正后自动生效。</div>
                             </div>
                         )}
                         <div className="mt-1.5 flex items-center gap-2">

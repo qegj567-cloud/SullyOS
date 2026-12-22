@@ -91,7 +91,7 @@ function AmsgCharacterList({ characters, groups, active, onConfigure }: {
     </div>}
     {visible.map(character => <CharacterRow key={character.id} id={character.id} name={character.name} scheduleEnabled={isAmsg2EnabledForChar(character)}
         instantDisabled={character.activeMsg2Config?.instantChatEnabled === false} descriptionId={`${prefix}-${character.id}`} onConfigure={onConfigure} />)}
-    {!visible.length && <p className="border-t border-slate-100 py-6 text-center text-[13px] text-slate-500">{characters.length ? '没有符合条件的角色。' : '当前用户还没有角色，添加后就能在这里分别配置。'}</p>}
+    {!visible.length && <p className="border-t border-slate-100 py-6 text-center text-[13px] text-slate-500">{characters.length ? '没有符合条件的角色。' : '当前用户暂无角色，添加后可在此分别配置。'}</p>}
     {pageCount > 1 && <nav className="flex items-center justify-end gap-1 border-t border-slate-100 py-1.5" aria-label="角色分页">
       <button type="button" className={pageButtonClass} disabled={searching || currentPage === 0} onClick={() => goToPage(currentPage - 1)} aria-label="上一页角色"><CaretLeft size={16} aria-hidden="true" /></button>
       <label><span className="sr-only">角色页码</span><select aria-label="角色页码" className="min-h-[44px] max-w-[150px] bg-transparent px-1.5 text-xs text-slate-500" disabled={searching} value={currentPage} onChange={event => goToPage(Number(event.target.value))}>

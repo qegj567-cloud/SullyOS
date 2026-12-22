@@ -70,7 +70,7 @@ export function useStreamingVoice(owner: string | undefined) {
     try {
       // Called immediately by click handlers, before the first network await, for mobile audio unlock.
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => settle(new DOMException('请点播放以允许音频输出', 'NotAllowedError')), 3000);
+        const timeout = setTimeout(() => settle(new DOMException('请点击播放以允许音频输出', 'NotAllowedError')), 3000);
         const onAbort = () => settle(new DOMException('语音已停止', 'AbortError'));
         const settle = (error?: unknown) => { clearTimeout(timeout); abort.signal.removeEventListener('abort', onAbort); error ? reject(error) : resolve(); };
         abort.signal.addEventListener('abort', onAbort, { once: true });

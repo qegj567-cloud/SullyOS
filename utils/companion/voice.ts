@@ -7,7 +7,7 @@ import { resolveTtsProvider } from '../ttsProvider';
 import { primeVoiceAudio, stopVoiceAudio } from '../voicePlayback';
 
 const blocked = (error: unknown) => (error as {name?: string} | null)?.name === 'NotAllowedError';
-const blockedMessage = '浏览器未允许播放，请检查当前页面的音频播放权限后再试';
+const blockedMessage = '浏览器未允许播放，请检查当前页面的音频播放权限后重试';
 
 // As in phone calls, a suspended audio context may never finish resuming.
 // Don't start a paid stream until the output is ready.

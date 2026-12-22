@@ -560,7 +560,7 @@ export const parseStoryTheaterPreset = (rawText: string, sourceFileName: string,
     let data: Record<string, any>;
     try { data = JSON.parse(rawText); } catch { throw new Error('不是有效的 JSON 预设'); }
     const fileBase = sourceFileName.replace(/\.json$/i, '').trim() || '导入预设';
-    if (data.schema !== 'sullyos.story-preset') throw new Error('只接受糯米机剧情预设（schema: sullyos.story-preset）');
+    if (data.schema !== 'sullyos.story-preset') throw new Error('仅支持糯米机剧情预设');
     const document = normalizeDocument(data, fileBase);
     return { id: makeStoryTheaterId(), name: document.name, sourceFileName, format: 'sullyos-story-preset', document, createdAt: now, updatedAt: now };
 };
@@ -1474,18 +1474,18 @@ export const isStoryUserLastCompatibilityError = (message: string): boolean => (
     || /(?:最后|末尾)[^\n]{0,40}(?:消息|角色)[^\n]{0,40}user/i.test(message)
 );
 
-/** 200 但正文为空时把 finish_reason 带出来，区分截断、内容过滤和代理空包。 */
+/** 200 但正文为空时按 finish_reason 区分截断、内容过滤和代理空包；前两种不把字段原文给用户看，由调用方写进日志。 */
 export const describeEmptyStoryCompletion = (data: unknown): string => {
     const record = data as Record<string, any> | null;
     const choice = record?.choices?.[0];
     const finishReason = String(choice?.finish_reason || choice?.finishReason || '').trim();
     const providerDetail = storyApiDetail(record?.error) || storyApiDetail(record?.message);
-    if (providerDetail) return `没有生成正文：${providerDetail.slice(0, 500)}`;
+    if (providerDetail) return `未生成正文：${providerDetail.slice(0, 500)}`;
     if (isOutputLimitReason(finishReason)) {
-        return '没有生成正文：模型在写出正文前已用完输出额度（finish_reason=length）。请提高“最大输出”，或降低模型思考量后重试';
+        return '未生成正文：模型在写出正文前已用完输出额度。请提高“最大输出”，或降低模型思考量后重试';
     }
-    if (finishReason === 'content_filter') return '没有生成正文：上游内容过滤拦截了本次回复（finish_reason=content_filter）';
-    return `没有生成正文${finishReason ? `（finish_reason=${finishReason}）` : '：上游返回了空内容'}，请重试`;
+    if (finishReason === 'content_filter') return '未生成正文：接口的内容过滤拦截了本次回复';
+    return `未生成正文${finishReason ? `（finish_reason=${finishReason}）` : '：上游返回了空内容'}，请重试`;
 };
 
 /** 仅表示设定中的剧情时间，禁止写入 Message.timestamp 或用于现实互动间隔。 */

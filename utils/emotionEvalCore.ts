@@ -191,8 +191,8 @@ export const requestEmotionEval = async (
     // 异常消息同样过打码：fetch 异常一般不含请求头，但 URL 解析类错误会回显传入的
     // 地址，用户把 key 拼在 baseUrl 里时不打码就漏了。
     const reason = controller.signal.aborted
-      ? `评估超时（${Math.round(timeoutMs / 1000)} 秒没回来）`
-      : `评估请求没发出去：${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
+      ? `评估超时（${Math.round(timeoutMs / 1000)} 秒未返回）`
+      : `评估请求发送失败：${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
     return { raw: null, error: reason };
   } finally {
     clearTimeout(timer);

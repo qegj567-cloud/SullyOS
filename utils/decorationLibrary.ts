@@ -67,7 +67,7 @@ async function readLibrary():Promise<LibraryDecoration[]>{
 }
 export const readLibraryDecorations=()=>serialized(readLibrary);
 export const deleteLibraryDecoration=(id:string)=>serialized(async()=>{
- const list=await readLibrary();if(!list.some(item=>item._libraryId===id))throw Error('这份装扮已不存在');
+ const list=await readLibrary();if(!list.some(item=>item._libraryId===id))throw Error('该装扮已不存在');
  await DB.saveAsset(DECORATION_STORE,JSON.stringify(list.filter(item=>item._libraryId!==id)));
 });
 export const saveLibraryDecorationWithList=(preset:DecorationPreset,origin:DecorationOrigin,replaceKey?:string,collection?:'outfit')=>serialized(async()=>{

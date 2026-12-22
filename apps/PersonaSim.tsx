@@ -462,7 +462,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     </div>
 
                     {/* ① 选方向（点一下填进下方，可继续编辑） */}
-                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">① 选个大方向</div>
+                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">① 选择方向</div>
                     <div className="grid grid-cols-2 gap-2 mb-5">
                         {(mode === 'daily' ? DAILY : EVENTS).map(s => {
                             const active = theme.trim() === s;
@@ -479,9 +479,9 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     </div>
 
                     {/* ② 补细节（与方向合并，二者不再二选一） */}
-                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">② 补点细节 · 也可直接自己写</div>
+                    <div className="text-[10px] uppercase tracking-wider text-white/40 mb-2 px-1">② 补充细节 · 也可直接填写</div>
                     <textarea value={theme} onChange={e => setTheme(e.target.value)}
-                        placeholder="选个方向后在这里补充具体情境，或直接写你想看的。例如：放学后的傍晚 · 下了雨，TA 没带伞，在便利店门口等一个不一定会来的人。"
+                        placeholder="选择方向后可在此补充具体情境，或直接填写想看的内容。例如：放学后的傍晚 · 下了雨，TA 没带伞，在便利店门口等一个不一定会来的人。"
                         className="w-full h-24 bg-white/[0.05] border border-white/[0.08] rounded-2xl px-3.5 py-3 text-[12.5px] text-white placeholder-white/25 outline-none resize-none leading-relaxed mb-4 no-scrollbar" />
 
                     <button onClick={() => requestStart(mode, theme)} disabled={!theme.trim()}
@@ -551,7 +551,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                             : <><PaperPlaneTilt size={15} weight="fill" /> 作为回忆发送给 TA</>}
                     </button>
                     <p className="text-[10px] text-white/30 mt-2 max-w-[280px] leading-relaxed">
-                        会以一张卡片发到聊天里，TA 将把这段经历当成真实记忆。
+                        将以卡片形式发送到聊天中，TA 会将此经历视为真实记忆。
                     </p>
 
                     <div className="flex gap-3 mt-6">
@@ -1066,7 +1066,7 @@ export const LifeLog: React.FC<{
                 {logs.length === 0 && (
                     <div className="flex flex-col items-center justify-center h-64 text-white/30 gap-3">
                         <ClockCounterClockwise size={42} weight="light" />
-                        <span className="text-xs">还没有体验记录</span>
+                        <span className="text-xs">暂无体验记录</span>
                     </div>
                 )}
                 {logs.map(log => (

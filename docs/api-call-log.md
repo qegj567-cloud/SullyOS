@@ -23,7 +23,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
    - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔
 
-自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
+自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调用模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 
 自定义 App 识图（[`custom-apps.md`](./custom-apps.md)「识图与语音合成」）走用户的独立识图 API，经 `describeImageWithVisionApi` 发出（`utils/customApps/hostData.ts` 的 `describeImage`），显式传 `meta`：`appId` / `appName` 同上，`purpose` 同样是「自定义 App · 用途名」，不带 `charId` / `charName`。识图的输出上限写死（`MIN_FIXED_OUTPUT_TOKENS`），达到上限没写出正文时由识图入口按写死的上限抛错，App 收到 `output_limit`。自定义 App 的语音合成不进这份记录，和下文「不纳入此面板的接口」里的语音合成同一口径。
 
@@ -124,16 +124,16 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 
 **记忆归档**：消息 App 的单日记忆归档、神经链接的单日强制归档和批量总结、交换日记的归档总结，上限都写死。按天循环的两处一天失败不连累别的天：撞上限的那天（没写出正文，或写了半句被截断）不存，算作失败，结束时的提示在原来那句后面接上 `outputLimitShortMessage(true)`。半句摘要不存，是因为存成记忆之后不会再补，比没存更糟；没存的那天下次归档会再总结。单日强制归档和交换日记归档被截断时直接报 `outputLimitIncompleteMessage(true)`，原来那条记忆保持不动。
 
-**调用记录**：`recordApiCall` 从响应里认出这类请求（整包 JSON 读 `response`，流式读原文），记成失败并带 `outputLimit: true`；列表上显示「失败」和一行「达到输出上限（max_tokens），没有写出正文」，每日失败次数也算它。`safeFetchJson` 和全局 fetch 拦截器各记一笔、按 id 合并，两笔从同一份响应得出同样结论；合并后 `ok` 若被另一笔写回 `true`，界面和每日统计以 `outputLimit` 为准。
+**调用记录**：`recordApiCall` 从响应里认出这类请求（整包 JSON 读 `response`，流式读原文），记成失败并带 `outputLimit: true`；列表上显示「失败」和一行「达到输出上限（max_tokens），未生成正文」，每日失败次数也算它。`safeFetchJson` 和全局 fetch 拦截器各记一笔、按 id 合并，两笔从同一份响应得出同样结论；合并后 `ok` 若被另一笔写回 `true`，界面和每日统计以 `outputLimit` 为准。
 
 **云端生成**：主动消息 2.0 的 Worker 走同一套判断（`utils/outputLimit.ts` 是纯函数文件，打进 Worker bundle）。
 
-- 定时主动消息、离开后消息、见面离开提醒、即时对话：生成完没有能发的正文时 reason 记 `empty-generation`，最后一轮的结束原因是上限就另带 `outputLimit: true`（`last_skip`、即时对话的 `chat_fail` 和失败推送的 metadata）。reason 不另起新值，旧客户端照旧显示原来那句。新客户端把面板那句（`describeLastSkip`）换成 `outputLimitMessage`；即时对话聊天里那条说明（`describeInstantChatFailure`）用短提示去掉开头的「模型没写出回复：」，落成「[即时对话没能完成：输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」。可以重新发一次。]」；失败推送的横幅由 Worker 写，用短句 `outputLimitPushMessage`。模型选择不说（`declined`）、正常结束的空回复不带这个字段，文案不变。给角色看的「当时没写出要说的话」回执不变：那句进提示词，原因是用户这边的设置。
+- 定时主动消息、离开后消息、见面离开提醒、即时对话：生成完没有能发的正文时 reason 记 `empty-generation`，最后一轮的结束原因是上限就另带 `outputLimit: true`（`last_skip`、即时对话的 `chat_fail` 和失败推送的 metadata）。reason 不另起新值，旧客户端照旧显示原来那句。新客户端把面板那句（`describeLastSkip`）换成 `outputLimitMessage`；即时对话聊天里那条说明（`describeInstantChatFailure`）用短提示去掉开头的「模型未生成回复：」，落成「[即时对话未完成：输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」。可以重新发一次。]」；失败推送的横幅由 Worker 写，用短句 `outputLimitPushMessage`。模型选择不说（`declined`）、正常结束的空回复不带这个字段，文案不变。给角色看的「当时没写出要说的话」回执不变：那句进提示词，原因是用户这边的设置。
 - 新旧版本两两搭配都能用：旧 Worker 不带字段，新客户端照旧显示原来那句；旧客户端忽略字段，只有失败推送的横幅是新 Worker 写的那句。上线顺序照总纲，Worker 先于前端（用户的 Worker 跟着 master 自动更新，bundle 版本 `2026-12-16` 起带这些字段）。
 - 云端代跑（日程、人格模拟、梦境）把结束原因原样带回，本机按同一个函数判断，两条路报同一句。
 - 情绪评估（`utils/emotionEvalCore.ts`，本机路径另有 `useChatAI` 那份）：上限写死 8000，达到上限且没有正文时不拿 `reasoning_content` 兜底（那是一段没写完的思考），按失败报短版 `outputLimitMessageFixed`。其余情况的兜底照旧。
 
-**查看报错的自检**：消息里带「输出上限（max_tokens）太小」或「用完输出额度」的，自检归成「输出上限太小」，建议调低、关闭思考或调大这项功能用的最大输出（多数是「私聊最大生成 Token」），调过仍然出现请反馈；短版文案（按「这项功能的上限是固定的」认出）只建议调低思考并反馈。通用的「回复被截断」也指向调上限，不再只说重新生成。
+**查看报错的自检**：消息里带「输出上限（max_tokens）太小」或「用完输出额度」的，自检归成「输出上限太小」，建议调低、关闭思考或调大这项功能用的最大输出（多数是「私聊最大生成 Token」），调过仍然出现请反馈；短版文案（按「此功能的上限是固定的」认出）只建议调低思考并反馈。通用的「回复被截断」也指向调上限，不再只说重新生成。
 
 ## 达到输出上限、回复被截断
 

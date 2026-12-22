@@ -31,7 +31,7 @@ export function parseHomeReply(raw:string,scene:HomeScene,onAction?:(info:{reque
   }
   if(objects.length===1&&start<0){try{value=decode(objects[0]);}catch{/* Reject malformed structured output below. */}}
   if(value===undefined){
-   if(objects.length||start>=0||/^[\[{]|```|["'](?:text|actionId)["']\s*:/.test(body))throw Error('回复没有完整生成，请重试');
+   if(objects.length||start>=0||/^[\[{]|```|["'](?:text|actionId)["']\s*:/.test(body))throw Error('回复未完整生成，请重试');
    onAction?.({requested:null,selected:null});
    return {text:body.slice(0,8000)};
   }

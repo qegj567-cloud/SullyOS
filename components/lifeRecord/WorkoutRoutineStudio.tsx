@@ -112,7 +112,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
         const curCount = draftMoves[idx]?.thumbRefs.length || 0;
         const remain = MAX_MOVE_THUMBS - curCount;
         if (remain <= 0) {
-            addToast(`每组动作最多配 ${MAX_MOVE_THUMBS} 张图哦`, 'info');
+            addToast(`每组动作最多可配 ${MAX_MOVE_THUMBS} 张图`, 'info');
             return;
         }
 
@@ -160,7 +160,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
         const existing = getMoveThumbs(move);
         const remain = MAX_MOVE_THUMBS - existing.length;
         if (remain <= 0) {
-            addToast(`每组动作最多配 ${MAX_MOVE_THUMBS} 张图哦`, 'info');
+            addToast(`每组动作最多可配 ${MAX_MOVE_THUMBS} 张图`, 'info');
             return;
         }
 
@@ -299,7 +299,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             setShowAiHelper(false);
             addToast(`已生成 ${parsed.moves.length} 组动作草稿，可为任意动作配 0～4 张图后保存`, 'success');
         } catch (err: any) {
-            addToast(err?.message || 'AI 整理未成功，可直接手动填写', 'error');
+            addToast(err?.message || 'AI 整理失败，可手动填写', 'error');
         } finally {
             setBusyStage(null);
         }
@@ -332,7 +332,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             setShowAiHelper(false);
             addToast(`已填入 ${parsed.moves.length} 组动作草稿，可继续补充配图后保存`, 'success');
         } catch (err: any) {
-            addToast(err?.message || '视频拆解未成功，建议直接图文编排或粘贴简介文字', 'error');
+            addToast(err?.message || '视频拆解失败，建议使用图文编排或粘贴简介文字', 'error');
         } finally {
             setBusyStage(null);
         }
@@ -371,7 +371,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                             onClick={() => setShowAiHelper(v => !v)}
                             className="px-2.5 py-1 text-[10.5px] font-bold lf-btn-brass bg-white"
                         >
-                            {showAiHelper ? '收起 AI 辅助 ▴' : '✦ AI 从文字/视频填草稿 ▾'}
+                            {showAiHelper ? '收起 AI 辅助 ▴' : '✦ AI 从文字/视频生成草稿 ▾'}
                         </button>
                     </div>
 
@@ -398,7 +398,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                     <textarea
                                         value={rawText}
                                         onChange={e => setRawText(e.target.value)}
-                                        placeholder="粘贴训练清单（如：天鹅臂45秒、扩胸40秒、休息15秒…），自动拆入下方列表后再自由配图"
+                                        placeholder="粘贴训练清单（如：天鹅臂45秒、扩胸40秒、休息15秒…），自动拆分至下方列表后可自由配图"
                                         className="w-full h-16 p-2.5 rounded-xl text-xs outline-none resize-none"
                                         style={{ background: 'var(--lf-card-alt)', color: 'var(--lf-ink)', border: '1px solid var(--lf-rule)' }}
                                     />
@@ -408,7 +408,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                         onClick={handleAiTextToDraft}
                                         className="w-full py-1.5 text-xs font-bold lf-btn-primary disabled:opacity-50"
                                     >
-                                        {busyStage || '整理进下方动作列表'}
+                                        {busyStage || '整理至下方动作列表'}
                                     </button>
                                 </div>
                             ) : (
@@ -419,7 +419,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                             checked={saveVideoThumbs}
                                             onChange={e => setSaveVideoThumbs(e.target.checked)}
                                         />
-                                        <span>自动截取初始姿势图（原视频不落库，生成后可继续补满 4 张步骤图）</span>
+                                        <span>自动截取初始姿势图（不保存原视频，生成后可继续补充至 4 张步骤图）</span>
                                     </label>
                                     <button
                                         type="button"
@@ -560,7 +560,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                             onClick={() => setDraftMoves(list => [...list, { id: `dm-${Date.now()}-r`, name: '组间休息', sec: '15', cue: '深呼吸放松', isRest: true, thumbRefs: [] }])}
                             className="py-2 text-xs font-bold lf-btn-brass bg-white"
                         >
-                            + 插休息15s
+                            + 插入休息15s
                         </button>
                         <button
                             type="button"
@@ -577,7 +577,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             {routines.length === 0 ? (
                 <div className="py-5 px-3 text-center rounded-2xl" style={{ background: 'var(--lf-card-alt)', border: '1px dashed var(--lf-rule-strong)' }}>
                     <p className="text-xs" style={{ color: 'var(--lf-muted)' }}>
-                        还没有跟练动作单，点右上角「+ 新建动作单」，每组动作可配 0～4 张步骤图。
+                        暂无跟练动作单，可点击右上角「+ 新建动作单」添加，每组动作可配 0～4 张步骤图。
                     </p>
                 </div>
             ) : (

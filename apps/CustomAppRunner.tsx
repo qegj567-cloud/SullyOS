@@ -24,10 +24,10 @@ import { trackCustomAppFullscreen, trackCustomAppStopped } from '../utils/custom
 
 const LOG_LIMIT = 200;
 const STOP_REASON_TEXT: Record<CustomAppStopReason, string> = {
-  'node-limit': '页面上的元素太多了',
-  'message-rate': '它发消息太频繁了',
-  'worker-error': '启动失败了，可以在右上角菜单的运行日志里看报错',
-  'unresponsive': '它太久没有响应',
+  'node-limit': '页面元素过多',
+  'message-rate': '发送消息过于频繁',
+  'worker-error': '启动失败，可在右上角菜单的运行日志中查看报错',
+  'unresponsive': '长时间没有响应',
 };
 
 interface LogLine extends CustomAppLogEntry { time: number }
@@ -165,7 +165,7 @@ const CustomAppRunner: React.FC = () => {
   if (blocked && app && !app.disabled) {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
-        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
+        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本仅支持运行通过审核的应用'}</p>
         <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
@@ -177,7 +177,7 @@ const CustomAppRunner: React.FC = () => {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
         <p className="text-sm text-slate-600">
-          {app === null ? '找不到这个 App，它可能已经被卸载了。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
+          {app === null ? '未找到此 App，可能已被卸载。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
         </p>
         <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
@@ -243,7 +243,7 @@ const CustomAppRunner: React.FC = () => {
         <CustomAppPromptLayer appId={app.id} unreviewed={unreviewed} />
         {stopReason && (
           <Notice
-            title={`「${name}」停止运行了`}
+            title={`「${name}」已停止运行`}
             detail={STOP_REASON_TEXT[stopReason]}
             extra={stopReason === 'worker-error' && (
               <button onClick={() => setPanel('logs')} className="mt-3 text-sm font-bold text-slate-700 underline underline-offset-2">
@@ -316,7 +316,7 @@ const CustomAppRunner: React.FC = () => {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto p-3 select-text">
             {logsRef.current.length === 0 ? (
-              <p className="pt-10 text-center text-sm text-slate-400">还没有日志</p>
+              <p className="pt-10 text-center text-sm text-slate-400">暂无日志</p>
             ) : (
               logsRef.current.map((line, index) => (
                 <div key={index} className="flex gap-2 border-b border-slate-100 py-1.5 font-mono text-[11px] leading-relaxed">

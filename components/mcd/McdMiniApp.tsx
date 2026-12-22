@@ -84,7 +84,7 @@ const Spinner: React.FC<{ label?: string }> = ({ label }) => (
 
 const ErrorBox: React.FC<{ msg: string; onRetry?: () => void }> = ({ msg, onRetry }) => (
     <div className="m-3 p-3 rounded-xl bg-red-50 border border-red-200 text-[12px] text-red-700 leading-relaxed">
-        <div className="font-bold mb-1">😣 出错了</div>
+        <div className="font-bold mb-1">😣 发生错误</div>
         <div className="mb-2 whitespace-pre-wrap break-all">{msg}</div>
         {onRetry && (
             <button onClick={onRetry} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[11px] font-bold active:scale-95">重试</button>
@@ -96,8 +96,8 @@ const ErrorBox: React.FC<{ msg: string; onRetry?: () => void }> = ({ msg, onRetr
 
 const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
     <div className="px-4 py-6 space-y-3">
-        <div className="text-[20px] font-bold text-yellow-900 text-center mb-1">🍟 想怎么吃？</div>
-        <div className="text-[12px] text-yellow-800/70 text-center mb-4">麦当劳官方 MCP · 点完会让 ta 给点意见</div>
+        <div className="text-[20px] font-bold text-yellow-900 text-center mb-1">🍟 选择用餐方式</div>
+        <div className="text-[12px] text-yellow-800/70 text-center mb-4">麦当劳官方 MCP · 选好后 ta 会给出建议</div>
         <button
             onClick={() => onPick(2)}
             className="w-full p-4 rounded-2xl bg-gradient-to-br from-yellow-300 to-amber-300 border-2 border-yellow-400 active:scale-[0.98] transition-transform text-left"
@@ -106,7 +106,7 @@ const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
                 <span className="text-3xl">🛵</span>
                 <div className="flex-1">
                     <div className="text-[15px] font-bold text-yellow-900">麦乐送外卖</div>
-                    <div className="text-[11px] text-yellow-800/70 mt-0.5">从已存的收货地址里选一个</div>
+                    <div className="text-[11px] text-yellow-800/70 mt-0.5">从已保存的收货地址中选择</div>
                 </div>
                 <span className="text-yellow-700 text-xl">›</span>
             </div>
@@ -119,7 +119,7 @@ const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
                 <span className="text-3xl">🏪</span>
                 <div className="flex-1">
                     <div className="text-[15px] font-bold text-yellow-900">到店取餐 / 堂食</div>
-                    <div className="text-[11px] text-yellow-800/70 mt-0.5">从收藏门店里选, 或附近搜索</div>
+                    <div className="text-[11px] text-yellow-800/70 mt-0.5">从收藏门店中选择, 或搜索附近门店</div>
                 </div>
                 <span className="text-yellow-700 text-xl">›</span>
             </div>
@@ -150,13 +150,13 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
             if (orderType === 2) {
                 // 麦乐送 (beType=2)
                 const r = await callMcdTool('delivery-query-addresses', { beType: 2 });
-                if (!r.success) throw new Error(r.error || '拉取地址失败');
+                if (!r.success) throw new Error(r.error || '获取地址失败');
                 const list = (r.data?.addresses || r.data || []) as AddressItem[];
                 setAddresses(Array.isArray(list) ? list : []);
             } else {
                 // 到店: 先查收藏门店 (searchType=1)
                 const r = await callMcdTool('query-nearby-stores', { searchType: 1, beType: 1 });
-                if (!r.success) throw new Error(r.error || '拉取门店失败');
+                if (!r.success) throw new Error(r.error || '获取门店失败');
                 const list = (Array.isArray(r.data) ? r.data : (r.data?.stores || r.data?.list || [])) as StoreItem[];
                 setStores(list || []);
             }
@@ -185,7 +185,7 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
         setDsLoading(true); setDsErr(null); setDeliveryStores([]);
         try {
             const r = await callMcdTool('delivery-query-stores', { addressId: addr.addressId, beType: 2 });
-            if (!r.success) throw new Error(r.error || '拉取可配送门店失败');
+            if (!r.success) throw new Error(r.error || '获取可配送门店失败');
             const list = (Array.isArray(r.data) ? r.data : (r.data?.stores || r.data?.list || [])) as StoreItem[];
             const arr = (list || []).filter((s: StoreItem) => s?.storeCode);
             setDeliveryStores(arr);
@@ -200,7 +200,7 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
 
     useEffect(() => { reload(); /* eslint-disable-next-line */ }, [orderType]);
 
-    if (loading) return <Spinner label={orderType === 2 ? '正在拉取你的收货地址...' : '正在拉取收藏门店...'} />;
+    if (loading) return <Spinner label={orderType === 2 ? '正在获取你的收货地址...' : '正在获取收藏门店...'} />;
     if (err) return <ErrorBox msg={err} onRetry={reload} />;
 
     // 外送二级页: 已选地址 → 展示该地址可配送门店列表
@@ -209,15 +209,15 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
             <div className="px-3 py-3 space-y-2">
                 <div className="flex items-center justify-between mb-1">
                     <button onClick={() => { setPickedAddr(null); setDeliveryStores([]); setDsErr(null); }} className="text-[12px] text-yellow-700 active:scale-95">‹ 换地址</button>
-                    <div className="text-[13px] font-bold text-yellow-900">选配送门店</div>
+                    <div className="text-[13px] font-bold text-yellow-900">选择配送门店</div>
                     <div className="w-12" />
                 </div>
                 <div className="text-[11px] text-slate-500 px-1 line-clamp-2">📍 {pickedAddr.fullAddress}</div>
-                {dsLoading ? <Spinner label="正在查可配送门店..." />
+                {dsLoading ? <Spinner label="正在查询可配送门店..." />
                 : dsErr ? <ErrorBox msg={dsErr} onRetry={() => loadDeliveryStores(pickedAddr)} />
                 : deliveryStores.length === 0 ? (
                     <div className="text-center py-8 text-[12px] text-slate-500 leading-relaxed">
-                        这个地址附近暂时没有可配送的门店。<br />换个地址试试。
+                        该地址附近暂无可配送的门店。<br />请更换地址后重试。
                     </div>
                 ) : deliveryStores.map((s: StoreItem) => (
                     <button
@@ -242,13 +242,13 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
         <div className="px-3 py-3 space-y-2">
             <div className="flex items-center justify-between mb-1">
                 <button onClick={onBack} className="text-[12px] text-yellow-700 active:scale-95">‹ 换模式</button>
-                <div className="text-[13px] font-bold text-yellow-900">{orderType === 2 ? '选收货地址' : '选门店'}</div>
+                <div className="text-[13px] font-bold text-yellow-900">{orderType === 2 ? '选择收货地址' : '选择门店'}</div>
                 <div className="w-12" />
             </div>
             {orderType === 2 ? (
                 addresses.length === 0 ? (
                     <div className="text-center py-8 text-[12px] text-slate-500">
-                        还没有收货地址。请先在麦当劳 App 里添加。
+                        暂无收货地址。请先在麦当劳 App 中添加。
                     </div>
                 ) : addresses.map((a: AddressItem) => (
                     <button
@@ -272,7 +272,7 @@ const AddressStep: React.FC<{ orderType: 1 | 2; onPick: (ctx: OrderContext) => v
             ) : (
                 stores.length === 0 ? (
                     <div className="text-center py-8 text-[12px] text-slate-500 leading-relaxed">
-                        没找到收藏门店。<br />请先在麦当劳 App 里收藏一家。
+                        未找到收藏门店。<br />请先在麦当劳 App 中收藏门店。
                     </div>
                 ) : stores.map((s: StoreItem) => (
                     <button
@@ -335,7 +335,7 @@ const MenuStep: React.FC<{
             if (ctx.beType) args.beType = ctx.beType;
             if (ctx.orderType === 2 && ctx.beCode) args.beCode = ctx.beCode;
             const r = await callMcdTool('query-meals', args);
-            if (!r.success) throw new Error(r.error || '拉取菜单失败');
+            if (!r.success) throw new Error(r.error || '获取菜单失败');
             const d = r.data || {};
             setData(d);
             onMenuLoaded?.(d);
@@ -359,7 +359,7 @@ const MenuStep: React.FC<{
         return s + (isFinite(p) ? p * l.qty : 0);
     }, 0);
 
-    if (loading) return <Spinner label="正在拉取菜单..." />;
+    if (loading) return <Spinner label="正在获取菜单..." />;
     if (err) return <ErrorBox msg={err} onRetry={reload} />;
 
     return (
@@ -392,7 +392,7 @@ const MenuStep: React.FC<{
                 {/* 右侧商品网格 */}
                 <div className="flex-1 overflow-y-auto mcd-scroll p-2 space-y-2">
                     {items.length === 0
-                        ? <div className="text-center py-8 text-[11px] text-slate-400">这个分类下没找到可售商品</div>
+                        ? <div className="text-center py-8 text-[11px] text-slate-400">该分类下暂无可售商品</div>
                         : items.map((it: any) => {
                             const inCart = cart.get(it.code);
                             const q = inCart?.qty || 0;
@@ -487,7 +487,7 @@ const CouponPicker: React.FC<{
             if (beType) args.beType = beType;
             if (orderType === 2 && beCode) args.beCode = beCode;
             const r = await callMcdTool('query-store-coupons', args);
-            if (!r.success) throw new Error(r.error || '拉取优惠券失败');
+            if (!r.success) throw new Error(r.error || '获取优惠券失败');
             const list = Array.isArray(r.data) ? r.data : (r.data?.coupons || r.data?.list || []);
             setCoupons(list || []);
         } catch (e: any) {
@@ -502,7 +502,7 @@ const CouponPicker: React.FC<{
         setAutoBinding(true); setAutoBindMsg(null);
         try {
             const r = await callMcdTool('auto-bind-coupons', {});
-            if (!r.success) throw new Error(r.error || '一键领券失败');
+            if (!r.success) throw new Error(r.error || '一键领取优惠券失败');
             // r.data 是 markdown 文本, 解析"成功 X 张/失败 Y 张"出来给个 toast
             const txt = typeof r.data === 'string' ? r.data : (r.rawText || '');
             const okMatch = txt.match(/成功[^0-9]*(\d+)/);
@@ -510,8 +510,8 @@ const CouponPicker: React.FC<{
             const successCount = okMatch ? parseInt(okMatch[1], 10) : 0;
             const failCount = failMatch ? parseInt(failMatch[1], 10) : 0;
             setAutoBindMsg(successCount > 0
-                ? `🎉 领到 ${successCount} 张${failCount > 0 ? ` (${failCount} 张失败)` : ''}`
-                : '没有可领的麦麦省券了');
+                ? `🎉 已领取 ${successCount} 张${failCount > 0 ? ` (${failCount} 张失败)` : ''}`
+                : '暂无可领取的麦麦省券');
             await reload();
         } catch (e: any) {
             setAutoBindMsg(`领取失败: ${e?.message || e}`);
@@ -532,14 +532,14 @@ const CouponPicker: React.FC<{
             >
                 <div className="flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-r from-yellow-400 to-amber-400 rounded-t-2xl shrink-0">
                     <div className="min-w-0">
-                        <div className="text-[13px] font-bold text-yellow-900">🎟️ 选优惠券</div>
+                        <div className="text-[13px] font-bold text-yellow-900">🎟️ 选择优惠券</div>
                         <div className="text-[10px] text-yellow-900/70">{coupons.length} 张可用 · 已选 {selected.size}</div>
                     </div>
                     <button
                         onClick={handleAutoBind}
                         disabled={autoBinding}
                         className="shrink-0 px-2.5 py-1.5 bg-white/80 rounded-full text-[10px] font-bold text-yellow-800 active:scale-95 disabled:opacity-50"
-                    >{autoBinding ? '🎁 领中...' : '🎁 一键领麦麦省券'}</button>
+                    >{autoBinding ? '🎁 领取中...' : '🎁 一键领取麦麦省券'}</button>
                     <button onClick={onClose} className="shrink-0 w-8 h-8 rounded-full bg-white/40 flex items-center justify-center text-yellow-900 active:scale-90">✕</button>
                 </div>
                 {autoBindMsg && (
@@ -548,10 +548,10 @@ const CouponPicker: React.FC<{
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto mcd-scroll p-3 space-y-2 min-h-0">
-                    {loading ? <Spinner label="拉取门店可用券..." />
+                    {loading ? <Spinner label="正在获取门店可用优惠券..." />
                     : err ? <ErrorBox msg={err} onRetry={reload} />
                     : coupons.length === 0 ? (
-                        <div className="text-center py-8 text-[12px] text-slate-500">这个门店当前没有可用的优惠券</div>
+                        <div className="text-center py-8 text-[12px] text-slate-500">该门店当前暂无可用优惠券</div>
                     ) : coupons.map((c: CouponEntry, i: number) => {
                         const isOn = selected.has(c.couponId);
                         const products = c.products || [];
@@ -736,7 +736,7 @@ const ReviewStep: React.FC<{
                     <span className="text-xl">🎟️</span>
                     <div className="flex-1 min-w-0 text-left">
                         {selectedCoupons.size === 0
-                            ? <div className="text-[12px] text-slate-600">看看有什么券可以用</div>
+                            ? <div className="text-[12px] text-slate-600">查看可用优惠券</div>
                             : (
                                 <div className="text-[11px] text-yellow-800 font-bold truncate">
                                     已选 {selectedCoupons.size} 张: {(Array.from(selectedCoupons.values()) as CouponEntry[]).map((c: CouponEntry) => c.title || '券').join(' / ')}
@@ -794,7 +794,7 @@ const ReviewStep: React.FC<{
                     onClick={handleOrder}
                     disabled={lines.length === 0 || priceLoading || !!priceErr || orderLoading}
                     className="px-5 py-2.5 bg-yellow-600 text-white text-[13px] font-bold rounded-xl shadow active:scale-95 disabled:opacity-40 disabled:active:scale-100"
-                >{orderLoading ? '下单中...' : '敲定 →'}</button>
+                >{orderLoading ? '下单中...' : '确认下单 →'}</button>
             </div>
             {couponPickerOpen && (
                 <CouponPicker
@@ -920,7 +920,7 @@ const ProposalCard: React.FC<{
     return (
         <div className="bg-gradient-to-br from-yellow-50 to-amber-50 border border-yellow-300 rounded-2xl overflow-hidden">
             <div className="px-2.5 py-1.5 bg-yellow-200/60 border-b border-yellow-300/60 flex items-center justify-between">
-                <span className="text-[10px] font-bold text-yellow-900">📋 这些怎么样？</span>
+                <span className="text-[10px] font-bold text-yellow-900">📋 推荐商品</span>
                 <button onClick={handleAll} className="text-[10px] px-2 py-0.5 bg-yellow-500 text-white rounded-full font-bold active:scale-95">全部加</button>
             </div>
             {payload.overall_note && (
@@ -996,7 +996,7 @@ const InAppChat: React.FC<{
                 <div className="flex-1 min-w-0 text-left">
                     {!expanded && lastChar
                         ? <div className="text-[11px] text-slate-700 truncate"><span className="text-yellow-700 font-bold">{charName}: </span>{lastChar.content}</div>
-                        : <div className="text-[11px] font-bold text-yellow-900">跟 {charName} 一起选 · {expanded ? '点这里收起' : '点这里展开聊'}</div>}
+                        : <div className="text-[11px] font-bold text-yellow-900">与 {charName} 一起选 · {expanded ? '点击收起' : '点击展开聊天'}</div>}
                 </div>
                 <span className="text-yellow-700 text-xs shrink-0">{expanded ? '▼' : '▲'}</span>
             </button>
@@ -1288,8 +1288,8 @@ const McdMiniApp: React.FC<McdMiniAppProps> = ({ open, onClose, char, userProfil
             <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" data-statusbar-tone="light" onClick={onClose}>
                 <div className="bg-white text-slate-800 rounded-2xl p-6 max-w-sm w-full text-center" onClick={(e: any) => e.stopPropagation()}>
                     <div className="text-3xl mb-2">🍔</div>
-                    <div className="font-bold text-slate-800 mb-2">麦当劳还没开启</div>
-                    <div className="text-[12px] text-slate-500 mb-4 leading-relaxed">请到设置 → 麦当劳填入 MCP token 并开启功能</div>
+                    <div className="font-bold text-slate-800 mb-2">麦当劳尚未开启</div>
+                    <div className="text-[12px] text-slate-500 mb-4 leading-relaxed">请前往设置 → 麦当劳填写 MCP Token 并开启功能</div>
                     <button onClick={onClose} className="px-4 py-2 bg-yellow-500 text-white rounded-lg text-[12px] font-bold">知道了</button>
                 </div>
             </div>

@@ -61,7 +61,7 @@ const toPlaylistSong = (s: Song): CharPlaylistSong => ({
 
 function MusicBio({ bio }: { bio?: string }) {
   const [expanded, setExpanded] = useState(false);
-  if (!bio) return <p className="text-[10px] mt-0.5" style={{ color: C.muted }}>还没写音乐简介</p>;
+  if (!bio) return <p className="text-[10px] mt-0.5" style={{ color: C.muted }}>暂无音乐简介</p>;
   return <button type="button" aria-label={expanded ? '收起音乐简介' : '展开音乐简介'} aria-expanded={expanded}
     className="flex items-start gap-1 w-full py-1 text-left text-[11px]" style={{ color: C.muted }}
     onClick={() => { if (!expanded) trackEvent('展开角色音乐简介'); setExpanded(!expanded); }}>
@@ -189,7 +189,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
     if (!char || initializing) return;
     const ok = await requestConfirm({
       title: '重新生成音乐人格？',
-      message: `清空 ${char.name} 现有的音乐人格，重新让 LLM 生成？（歌单里已填的歌也会丢失）`,
+      message: `将清空 ${char.name} 现有的音乐人格，并由 LLM 重新生成。歌单中已填入的歌曲也会丢失。`,
       confirmText: '重新生成',
       variant: 'warning',
     });
@@ -275,7 +275,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
       // 去重 + 去空
       const uniqKeywords = Array.from(new Set(keywords.map(k => k.trim()).filter(Boolean)));
       if (uniqKeywords.length === 0) {
-        addToast('还没有足够的品味数据，先初始化一下吧', 'info');
+        addToast('品味数据不足，请先初始化', 'info');
         return;
       }
 
@@ -303,7 +303,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
       }
 
       if (picked.length === 0) {
-        addToast('没搜到合适的歌', 'error');
+        addToast('未搜索到合适的歌曲', 'error');
         return;
       }
       const updatedPl: CharPlaylist = {
@@ -341,7 +341,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
       <div className="flex flex-col h-full relative" style={{ background: C.bg }}>
         <MizuHeader title="拜访" onBack={onBack} />
         <div className="flex-1 flex items-center justify-center text-sm" style={{ color: C.muted }}>
-          找不到这个角色。
+          未找到该角色。
         </div>
         {confirmDialog}
       </div>

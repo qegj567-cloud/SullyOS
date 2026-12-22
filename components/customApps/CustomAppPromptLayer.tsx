@@ -35,15 +35,15 @@ const secondary = `${button} bg-slate-100 text-slate-600`;
 const primary = `${button} bg-primary-fill text-on-primary`;
 
 /** 碰到保险上限时的问句里，各调用类型的说法。 */
-const OVER_LIMIT_ACTION: Record<CustomAppModelKind, string> = { chat: '调了很多次模型', vision: '识图了很多次', speech: '合成了很多次语音' };
-const OVER_LIMIT_WHEN = { rate: '一分钟内', daily: '今天已经' } as const;
+const OVER_LIMIT_ACTION: Record<CustomAppModelKind, string> = { chat: '多次调用模型', vision: '多次识图', speech: '多次合成语音' };
+const OVER_LIMIT_WHEN = { rate: '一分钟内', daily: '今天已' } as const;
 export const NETWORK_ALLOW_DELAY_MS = 500;
 
 const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = ({ appId, unreviewed }) => {
   const { characters } = useOS();
   const { prompts, reportWrite } = useCustomAppPrompts();
   const current = prompts.find((item): item is LayerPrompt => item.app.id === appId && item.prompt.kind !== 'model');
-  // 写入确认里「这个入口以后不再询问」、联网确认里「这次打开期间都同意」的勾选。换了一个确认就回到不勾。
+  // 写入确认里「此入口不再询问」、联网确认里「这次打开期间都同意」的勾选。换了一个确认就回到不勾。
   const [noAsk, setNoAsk] = useState<{ id: number; checked: boolean }>({ id: 0, checked: false });
   const noAskChecked = noAsk.id === current?.id && noAsk.checked;
   // 联网缺密钥时用户填的值，只在这里待到点「确定」
@@ -85,12 +85,12 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
   const { app, prompt } = current;
   const characterName = (id: string) => characters.find((item) => item.id === id)?.name ?? '已删除的角色';
   const grantText = (request: CustomAppGrantRequest) => request.permission === 'user.profile'
-    ? '想读取你的名字和人设'
+    ? '请求读取你的名字和人设'
     : request.permission === 'chat.read'
-      ? `想读取你和「${characterName(request.characterId)}」最近的聊天`
+      ? `请求读取你和「${characterName(request.characterId)}」最近的聊天`
       : request.permission === 'memory.recall'
-        ? `想读取「${characterName(request.characterId)}」的记忆`
-        : `想读取「${characterName(request.characterId)}」的纪念日`;
+        ? `请求读取「${characterName(request.characterId)}」的记忆`
+        : `请求读取「${characterName(request.characterId)}」的纪念日`;
   const BUNDLE_TEXT = { 'chat.read': '最近的聊天', 'memory.recall': '记忆', 'calendar.read': '纪念日' } as const;
   /** 甲、乙和丙 */
   const listText = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join('、')}和${items[items.length - 1]}` : items.join(''));
@@ -101,13 +101,13 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     const answer = (id: string | null) => answerCustomAppPrompt(current as PromptOf<'pick'>, id);
     body = (
       <>
-        <p className="text-base font-bold text-slate-800">想要一个角色</p>
+        <p className="text-base font-bold text-slate-800">请求选择角色</p>
         <p className="mt-1 text-xs text-slate-500">
-          选中的角色的名字、头像、设定和挂载的世界书{prompt.bundle.length > 0 && `，连同${listText(prompt.bundle.map((item) => BUNDLE_TEXT[item]))}，`}会交给它
+          选中的角色的名字、头像、设定和挂载的世界书{prompt.bundle.length > 0 && `，连同${listText(prompt.bundle.map((item) => BUNDLE_TEXT[item]))}，`}将提供给此应用
         </p>
         <div className="mt-3 max-h-[45vh] overflow-y-auto -mx-1 space-y-1">
           {characters.length === 0
-            ? <p className="py-6 text-center text-sm text-slate-400">还没有角色</p>
+            ? <p className="py-6 text-center text-sm text-slate-400">暂无角色</p>
             : characters.map((character) => (
               <button
                 key={character.id}
@@ -137,8 +137,8 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     };
     body = (
       <>
-        <p className="text-base font-bold text-slate-800">想让你选一张图片</p>
-        {imageFailed && <p className="mt-1 text-xs text-amber-700">这张图片用不了，换一张试试</p>}
+        <p className="text-base font-bold text-slate-800">请求选择图片</p>
+        {imageFailed && <p className="mt-1 text-xs text-amber-700">此图片无法使用，请更换图片</p>}
         <input ref={fileInput} type="file" accept="image/*" className="hidden" onChange={onFile} />
       </>
     );
@@ -179,7 +179,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
         {/* 模型的回答原样当文字显示，不渲染 */}
         {current.judge?.state === 'done' && (
           <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3">
-            <p className="text-[11px] font-bold text-primary">AI 的看法，仅供参考</p>
+            <p className="text-[11px] font-bold text-primary">AI 判断，仅供参考</p>
             <pre className="mt-1 max-h-[22vh] overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-slate-700 select-text">{writeJudgeDisplayText(current.judge.text)}</pre>
           </div>
         )}
@@ -206,7 +206,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
           <Checkbox
             checked={noAskChecked}
             onChange={(checked) => setNoAsk({ id: current.id, checked })}
-            label={<span className="text-xs text-slate-600">这个入口以后不再询问</span>}
+            label={<span className="text-xs text-slate-600">此入口不再询问</span>}
             className="mt-3"
           />
         )}
@@ -299,13 +299,13 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
     const answer = (go: boolean) => answerCustomAppPrompt(current as PromptOf<'over-limit'>, go);
     body = (
       <>
-        <p className="text-base font-bold text-slate-800">{OVER_LIMIT_WHEN[prompt.limit]}{OVER_LIMIT_ACTION[prompt.modelKind]}，要继续吗？</p>
-        <p className="mt-1 text-xs text-slate-500">继续的话会接着消耗你的 API 额度</p>
+        <p className="text-base font-bold text-slate-800">{OVER_LIMIT_WHEN[prompt.limit]}{OVER_LIMIT_ACTION[prompt.modelKind]}，是否继续？</p>
+        <p className="mt-1 text-xs text-slate-500">继续将消耗你的 API 额度</p>
       </>
     );
     actions = (
       <>
-        <button onClick={() => answer(false)} className={secondary}>停下</button>
+        <button onClick={() => answer(false)} className={secondary}>停止</button>
         <button onClick={() => answer(true)} className={primary}>继续</button>
       </>
     );

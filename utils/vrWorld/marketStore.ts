@@ -65,7 +65,7 @@ function listenForChanges() {
 
 function checkedRaw(raw: unknown): Raw {
     if (raw === null || typeof raw === 'string') return raw;
-    throw new Error('彼方存档格式异常，请先备份；没有覆盖原存档。');
+    throw new Error('彼方存档格式异常，请先备份；未覆盖原存档。');
 }
 
 function storageError(error: unknown) {

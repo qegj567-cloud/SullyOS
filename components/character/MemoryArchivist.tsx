@@ -173,7 +173,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
         const hasPalaceLink = memories.some(memory => selectedIds.has(memory.id) && memory.palaceMemoryId);
         const ok = await requestConfirm({
             title: '删除记忆',
-            message: <>确定删除选中的 {selectedIds.size} 条记忆吗？此操作不可恢复。{hasPalaceLink && <span className="block mt-1">这里只删除神经链接的档案记录，关联的宫殿记忆仍保留。</span>}</>,
+            message: <>确定删除选中的 {selectedIds.size} 条记忆吗？此操作不可恢复。{hasPalaceLink && <span className="block mt-1">仅删除神经链接的档案记录，关联的宫殿记忆仍保留。</span>}</>,
             confirmText: '删除',
         });
         if (!ok) return;
@@ -209,7 +209,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
         const { year, month } = editingCore;
         const ok = await requestConfirm({
             title: '删除核心记忆',
-            message: '确定要删除该月的核心记忆吗？删除后会丢失该月给角色用的核心记忆摘要。',
+            message: '确定要删除该月的核心记忆吗？删除后，角色将无法使用该月的核心记忆摘要。',
             confirmText: '删除',
         });
         if (!ok) return;
@@ -221,8 +221,8 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
     if (Object.keys(tree).length === 0) return (
         <div className="text-center py-12 bg-gradient-to-b from-white to-primary/5 rounded-3xl border border-dashed border-primary/30">
             <Archive size={28} weight="duotone" className="mx-auto text-primary/50 mb-3" />
-            <p className="text-sm text-slate-500">还没有记忆档案</p>
-            <p className="text-xs text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">聊天记录归档后会按年月出现在这里，也可以用上方的「批量总结」手动整理。</p>
+            <p className="text-sm text-slate-500">暂无记忆档案</p>
+            <p className="text-xs text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">聊天记录归档后将按年月显示于此，也可使用上方的「批量总结」手动整理。</p>
         </div>
     );
 
@@ -262,7 +262,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                     : (refinedMemories?.[monthKey] ? '仅月度核心' : '无日度记录')}
                             </span>
                         </div>
-                        <button aria-label={`${isActive ? '关闭' : '开启'} ${monthKey} 的详细记忆`} aria-pressed={isActive} title="开启后，每次聊天都会带上该月全部详细记忆" onClick={(e) => { e.stopPropagation(); onToggleActiveMonth(viewState.selectedYear!, month); }} className={`absolute -top-2 -right-2 p-1.5 rounded-full shadow-md z-10 transition-colors ${isActive ? 'bg-primary-fill text-on-primary' : 'bg-white text-slate-400 border border-slate-100'}`}>
+                        <button aria-label={`${isActive ? '关闭' : '开启'} ${monthKey} 的详细记忆`} aria-pressed={isActive} title="开启后，每次聊天均会附带该月全部详细记忆" onClick={(e) => { e.stopPropagation(); onToggleActiveMonth(viewState.selectedYear!, month); }} className={`absolute -top-2 -right-2 p-1.5 rounded-full shadow-md z-10 transition-colors ${isActive ? 'bg-primary-fill text-on-primary' : 'bg-white text-slate-400 border border-slate-100'}`}>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /><path fillRule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 0 1 0-1.113ZM17.25 12a5.25 5.25 0 1 1-10.5 0 5.25 5.25 0 0 1 10.5 0Z" clipRule="evenodd" /></svg>
                         </button>
                     </div>
@@ -294,7 +294,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                              <button
                                  onClick={triggerRefine}
                                  disabled={isRefining || rawMemories.length === 0}
-                                 title={rawMemories.length === 0 ? '没有日度记录，无法重新精炼' : undefined}
+                                 title={rawMemories.length === 0 ? '暂无日度记录，无法重新精炼' : undefined}
                                  className="text-xs bg-white text-primary-text px-3 py-1 rounded-full border border-primary/30 shadow-sm hover:bg-primary-fill hover:text-on-primary transition-colors flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
                              >
                                  {isRefining ? '...' : (refinedContent ? '重新精炼' : '生成')}
@@ -332,7 +332,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                     )}
                     {rawMemories.length === 0 && refinedContent && (
                         <p className="mt-2 text-xs leading-relaxed text-primary-text">
-                            本月没有日度记录，但这条月度核心记忆仍会发送给角色。长按上方内容可编辑或删除。
+                            本月暂无日度记录，但此月度核心记忆仍会发送给角色。长按上方内容可编辑或删除。
                         </p>
                     )}
                 </div>
@@ -348,7 +348,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                 <div className="mt-2 pl-2">
                     {rawMemories.length === 0 && (
                         <div className="rounded-xl border border-dashed border-slate-200 bg-white/40 px-4 py-6 text-center text-xs text-slate-500">
-                            本月没有日度记录
+                            本月暂无日度记录
                         </div>
                     )}
                     {Object.entries(groupedByDay).map(([date, dayMemories]) => (
@@ -465,8 +465,8 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
             >
                 <div className="space-y-3">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        即将从原始聊天重新总结 <b className="text-slate-700">{forcePickerDate}</b> 这一天。
-                        此操作忽略隐藏起点，直接读当天全部原始消息。选择你想用的提示词风格：
+                        即将从原始聊天重新总结 <b className="text-slate-700">{forcePickerDate}</b> 的内容。
+                        此操作忽略隐藏起点，直接读取当天全部原始消息。请选择提示词风格：
                     </p>
                     <div className="space-y-1.5 max-h-[40vh] overflow-y-auto">
                         {(forceArchiveTemplates || []).map(p => (

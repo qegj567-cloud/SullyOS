@@ -61,7 +61,7 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
         if(!valid()){close();return;}
         setLoading(false);
         if(!isPetScreenshot(data)){
-            setError('没读到这张图。请选一张 32 MB 以内的 PNG、JPEG 或 WebP 截图。');
+            setError('无法读取此图片。请选择 32 MB 以内的 PNG、JPEG 或 WebP 截图。');
             return;
         }
         setReady(false);
@@ -97,7 +97,7 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
         controller.current=undefined;
         setSending(false);
         if(text)setReply(text);
-        else setError('没有收到短评。请检查桌宠对话和识图设置，再选一张图试试。');
+        else setError('未收到短评。请检查桌宠对话和识图设置，然后重新选择图片。');
     };
 
     if(isSelfPet(char.id))return null;
@@ -115,18 +115,18 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
         {reply?<p className="pet-screenshot-reply">{reply}</p>:sending?<p role="status">已发送。取消等待不会撤回已发出的请求。</p>:<>
             {loading?<p role="status">正在本机准备图片…</p>:image?
                 <img src={image} alt="本次分享的截图预览" onLoad={()=>setReady(true)}
-                    onError={()=>{setImage('');setError('无法显示这张图，请重新选择。');}}/>:
-                <button type="button" className="pet-screenshot-pick" onClick={choose}>＋ 从手机选择一张截图</button>}
+                    onError={()=>{setImage('');setError('无法显示此图片，请重新选择。');}}/>:
+                <button type="button" className="pet-screenshot-pick" onClick={choose}>＋ 从手机选择截图</button>}
             {error&&<p role="alert">{error}</p>}
-            <p>{vision?'识图 API 会收到这张图，对话 API 会收到画面描述和角色私聊上下文。':'对话 API 会收到这张图和角色私聊上下文。'}
-                确认后仅发送这一次，可能产生费用。请先遮住密码、验证码等隐私。</p>
-            <p>短评会保存在私聊和桌宠手记中。糯米机不会保存这张图。</p>
+            <p>{vision?'识图 API 会收到此图片，对话 API 会收到画面描述和角色私聊上下文。':'对话 API 会收到此图片和角色私聊上下文。'}
+                确认后仅发送一次，可能产生费用。请先遮住密码、验证码等隐私。</p>
+            <p>短评会保存在私聊和桌宠手记中。糯米机不会保存此图片。</p>
         </>}
         <div className="pet-screenshot-actions">
             <button type="button" onClick={close}>{reply?'关闭':sending?'取消等待':'取消'}</button>
             {reply?<button type="button" className="pet-screenshot-allow" onClick={onChat}>去私聊</button>:image&&<>
-                <button type="button" onClick={choose}>换一张</button>
-                <button type="button" className="pet-screenshot-allow" disabled={busy||!ready} onClick={()=>void send()}>仅发送这张</button>
+                <button type="button" onClick={choose}>更换图片</button>
+                <button type="button" className="pet-screenshot-allow" disabled={busy||!ready} onClick={()=>void send()}>仅发送此图片</button>
             </>}
         </div>
     </dialog>,document.body);

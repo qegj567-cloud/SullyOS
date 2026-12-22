@@ -116,9 +116,9 @@ const IdentityCardView: React.FC<{
             <SARIdentityDetails card={card} />
             <p className="sarc-card-limit">一次故事最多五十次互动。你可以探索、陪伴，也可以只过眼前的生活。</p>
             <button type="button" className="sarc-card-another" onClick={onAssemble}>再铸一张异格</button>
-            <button type="button" className="sarc-card-another" disabled={deleting} onClick={() => setConfirmDelete(true)}>{card.deletionPending ? '重试删除档案' : '删除这张档案'}</button>
+            <button type="button" className="sarc-card-another" disabled={deleting} onClick={() => setConfirmDelete(true)}>{card.deletionPending ? '重试删除档案' : '删除此档案'}</button>
             {confirmDelete && <div className="sarc-delete-backdrop"><section role="alertdialog" aria-modal="true" aria-label="删除异格档案" className="sarc-delete-dialog">
-                <h3>删除「{card.profile.title}」？</h3><p>这张身份卡和它的全部故事记录会一并删除，无法撤销。原角色、私聊及收藏的模块不受影响。</p>
+                <h3>删除「{card.profile.title}」？</h3><p>此身份卡及其全部故事记录将一并删除，无法撤销。原角色、私聊及收藏的模块不受影响。</p>
                 <button type="button" className="sarc-card-another" disabled={deleting} onClick={() => setConfirmDelete(false)}>取消</button>
                 <button type="button" className="sarc-card-another" disabled={deleting} onClick={async () => { setDeleting(true); try { await onDelete(); } finally { setDeleting(false); } }}>{deleting ? '正在删除…' : '确认删除档案'}</button>
             </section></div>}
@@ -197,8 +197,8 @@ const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: Ch
         if ((!remove && !actor) || busy || request.current) return;
         const confirmed = remove
             ? await requestConfirm({
-                title: '删除这篇随笔？',
-                message: '将一并删除这篇随笔和聊天里对应的彼方活动卡，无法恢复。',
+                title: '删除此随笔？',
+                message: '此随笔和聊天中对应的彼方活动卡将一并删除，无法恢复。',
                 confirmText: '确认删除',
                 variant: 'danger',
             })
@@ -316,7 +316,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
                 });
                 if (alive && request === revision) setCharacterNotes(notes.sort((a, b) => b.createdAt - a.createdAt));
             } catch {
-                if (alive && request === revision) setNotesError('读取出了点问题，可以再试一次。已有记录不会因此被删除。');
+                if (alive && request === revision) setNotesError('读取失败，请重试。已有记录不会因此被删除。');
             } finally { if (alive && request === revision) setNotesLoading(false); }
         };
         const refresh = () => { void loadNotes(); };

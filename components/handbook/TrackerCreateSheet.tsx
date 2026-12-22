@@ -391,7 +391,7 @@ const CustomBuilder: React.FC<{
                 type="text"
                 value={fieldLabel}
                 onChange={e => setFieldLabel(e.target.value)}
-                placeholder={`字段标签(留空就用"${name || '名字'}")`}
+                placeholder={`字段标签(留空则使用"${name || '名字'}")`}
                 className="w-full outline-none rounded-lg px-3 py-2"
                 style={{
                     ...SERIF_STACK,

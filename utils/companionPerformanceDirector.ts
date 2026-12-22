@@ -116,9 +116,9 @@ ${sentencePlan}`;
     modelActions.map(action => action.id),
     sentences.length,
   );
-  if (!cues?.length) throw new Error('动作导演这次没有返回可用动作；未保存，也不会重试');
+  if (!cues?.length) throw new Error('动作导演未返回可用动作；结果未保存，也不会重试');
   if (!isCompleteAvatarPerformanceCuePack(cues, sentences.length)) {
-    throw new Error('动作导演必须为每句话返回起始动作、中段保持时长和收尾动作；这次结果未保存，也不会重试');
+    throw new Error('动作导演必须为每句话返回起始动作、中段保持时长和收尾动作；本次结果未保存，也不会重试');
   }
   return alignCompanionPerformanceCuesToSentences(cues, spokenText);
 };

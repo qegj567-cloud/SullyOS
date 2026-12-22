@@ -45,7 +45,7 @@ export function LauncherWidgetCssEditor() {
     const clear = async () => {
         if (saved.trim() && !(await requestConfirm({
             title: '清空组件样式？',
-            message: '已保存的组件样式会被删除，桌面组件回到默认外观。',
+            message: '已保存的组件样式将被删除，桌面组件恢复为默认外观。',
             confirmText: '清空',
         }))) return;
         setDraft('');
@@ -59,9 +59,9 @@ export function LauncherWidgetCssEditor() {
     return (
         <div className="space-y-2">
             <p className="text-[11px] leading-5 text-[#8a7a66]">
-                给内置组件写 CSS，选择器要以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/`/g, '')} 开头，覆盖组件自带的样式时加 !important。
-                不能联网（外链图片、字体和 @import 都不行，图片用 data: 内嵌），也不支持把规则套在规则里写。
-                自制模板组件的样式写在模板自己的 css 里，这里改不到。也可以在「协同工作」里选「桌面组件样式」让角色帮忙写。
+                为内置组件编写 CSS，选择器需以 {LAUNCHER_WIDGET_CSS_SCOPE_HINT.replace(/`/g, '')} 开头，覆盖组件自带样式时请添加 !important。
+                不支持联网（外链图片、字体和 @import 均不可用，图片请用 data: 内嵌），也不支持嵌套规则。
+                自制模板组件的样式由模板自身的 css 决定，无法在此修改。也可在「协同工作」中选择「桌面组件样式」，由角色协助编写。
             </p>
             <textarea
                 value={draft}

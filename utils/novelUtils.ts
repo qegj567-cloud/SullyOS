@@ -243,7 +243,7 @@ ${rawPersona}
             try {
                 await updateCharacter(char.id, { writerPersona: formattedPersona, writerPersonaGeneratedAt: Date.now() });
             } catch (error) {
-                throw new Error('风格分析好了，但没能保存，请重试', { cause: error });
+                throw new Error('风格分析已完成，但保存失败，请重试', { cause: error });
             }
             
             return formattedPersona;

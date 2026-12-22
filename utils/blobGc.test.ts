@@ -351,7 +351,7 @@ describe('只有这一个页面开着才回收', () => {
     it('还有别的标签页拿着会话锁：整轮不做，说清原因', async () => {
         await DB.putBlobAsset('img_orphan_dead', tinyBlob());
         pretendPages('this-page', 'another-tab');
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/别的标签页/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/其他标签页/);
         expect(await DB.getBlobAsset('img_orphan_dead')).not.toBeNull();
     });
 
@@ -361,18 +361,18 @@ describe('只有这一个页面开着才回收', () => {
             held: [{ name: 'sully-user-space-session:default', mode: 'shared', clientId: 'this-page' }],
             pending: [{ name: 'sully-user-space-session:u_other', mode: 'shared', clientId: 'another-tab' }],
         });
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/别的标签页/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/其他标签页/);
         expect(await DB.getBlobAsset('img_orphan_dead')).not.toBeNull();
     });
 
     it('确认不了（浏览器不给查，或者连自己都没数到）：同样不做', async () => {
         await DB.putBlobAsset('img_orphan_dead', tinyBlob());
         pretendPages();
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/没法确认/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/无法确认/);
         vi.spyOn(navigator.locks, 'query').mockRestore();
         Object.defineProperty(navigator.locks, 'query', { value: undefined, configurable: true });
         try {
-            await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/没法确认/);
+            await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/无法确认/);
         } finally {
             delete (navigator.locks as any).query;
         }

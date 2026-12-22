@@ -93,7 +93,7 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
                     <span className="contract-entry-date shrink-0">{entry.date.slice(5).replace('-', '/')}</span>
                     <span className="min-w-0"><span className="block text-sm font-medium break-words">{entry.title}</span><span className="block text-[10px] mt-1 opacity-70">{entry.kind === 'anniversary' ? '纪念日' : entry.personal ? '待办' : '约定'}{characters.find(c => c.id === entry.characterId)?.name ? ` · ${characters.find(c => c.id === entry.characterId)?.name}` : ''}</span></span>
                 </button>)}
-                {!visibleEntries.length && <p className="text-xs opacity-70 py-5 text-center">{selectedDate ? '这一天没有安排' : '这个月没有安排'}</p>}
+                {!visibleEntries.length && <p className="text-xs opacity-70 py-5 text-center">{selectedDate ? '当天暂无安排' : '本月暂无安排'}</p>}
             </div>
             {pageCount > 1 && <div className="flex items-center justify-between text-xs shrink-0 pt-2"><button disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>上一页</button><span>{safePage + 1}/{pageCount}</span><button disabled={safePage + 1 >= pageCount} onClick={() => setPage(safePage + 1)}>下一页</button></div>}
             {[false,true].map(personal=>{

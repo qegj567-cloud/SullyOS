@@ -116,7 +116,7 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
                         className="w-full py-1 text-[11px] underline underline-offset-2"
                         style={{ color: 'var(--lf-muted)' }}
                     >
-                        没有截图？直接手动填步数与消耗
+                        没有截图？可手动填写步数与消耗
                     </button>
                 )}
 

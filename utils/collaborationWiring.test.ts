@@ -134,7 +134,7 @@ describe('collaboration sidecar wiring', () => {
       expect(appearanceSource).toContain(`id: '${id}'`);
       expect(themeSource).toContain(`collab-ui-${id}`);
     }
-    expect(windowSource).toContain('只改变这个工作窗口，不影响 ChatApp 和角色数据');
+    expect(windowSource).toContain('仅作用于此工作窗口，不影响 ChatApp 和角色数据');
     for (const brand of ['ChatGPT', 'Claude', 'Gemini', 'Kimi', 'DeepSeek']) {
       expect(windowSource).not.toContain(brand);
     }
@@ -150,7 +150,7 @@ describe('collaboration sidecar wiring', () => {
     expect(types).toContain("CollaborationAvatarStyle = 'circle' | 'rounded' | 'portrait'");
     expect(windowSource).toContain('头像显示');
     expect(windowSource).toContain('跟随风格');
-    expect(windowSource).toContain('只角色');
+    expect(windowSource).toContain('仅角色');
     expect(windowSource).toContain('半身卡面');
     expect(windowSource).toContain('collab-avatar-${avatarMode}');
     expect(windowSource).toContain('界面内不会显示第三方品牌 Logo');
@@ -261,10 +261,10 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('useCollaborationLongPress');
     expect(windowSource).toContain('onLongPress={openMessageActions}');
     expect(windowSource).toContain("secondaryLabel: canEdit && canCopy ? '复制内容'");
-    expect(windowSource).toContain("destructiveLabel: message.role === 'user' ? '删除这一轮'");
+    expect(windowSource).toContain("destructiveLabel: message.role === 'user' ? '删除本轮'");
     expect(windowSource).toContain('保存并重新生成');
     expect(windowSource).toContain('await CollaborationStore.saveMessage(updatedMessage)');
-    expect(windowSource).toContain("message.role === 'user' ? '删除这一轮协同？'");
+    expect(windowSource).toContain("message.role === 'user' ? '删除本轮协同？'");
     expect(windowSource).toContain("tone: 'danger'");
     expect(windowSource).toContain('while (deleteEnd < messages.length');
     expect(windowSource).toContain('text-slate-700 active:bg-slate-100');
@@ -285,7 +285,7 @@ describe('collaboration sidecar wiring', () => {
   it('asks before archive memory writes and dual-writes when memory palace is enabled', () => {
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
     const chat = read('apps/Chat.tsx');
-    expect(windowSource).toContain('要不要把这次一起做的事整理进');
+    expect(windowSource).toContain('是否将本次协同内容整理至');
     expect(windowSource).toContain('summarizeCollaborationForMemory');
     expect(windowSource).toContain('memoryArchivedAt');
     expect(chat).toContain('handleCollaborationArchiveToMemory');
@@ -308,7 +308,7 @@ describe('collaboration sidecar wiring', () => {
     expect(prompts).toContain('if (char.chatCollaborationEnabled)');
     expect(prompts).toContain('不要在这里假装制作');
     expect(windowSourceForDailyMode()).toContain('日常聊天感知');
-    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，也不能在那里干活');
+    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，普通聊天中也无法进行制作');
   });
 
   it('uses the same iOS safe-top contract as ChatApp for every collaboration header', () => {

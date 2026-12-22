@@ -106,7 +106,7 @@ export async function runMemoryTransaction(
         tx.oncomplete = () => {
             if (failure) reject(failure);
             // body 还没跑完事务就提交了：它中途等了事务之外的东西（网络、定时器、另一个事务），之后的写入进不了这一笔
-            else if (!settled) reject(new Error('记忆写入没有在同一笔里完成'));
+            else if (!settled) reject(new Error('记忆写入未在同一次操作中完成'));
             else resolve();
         };
         // 没等结果的写入失败时，还在等的读请求先收到中止错误；事务自己记的才是起因

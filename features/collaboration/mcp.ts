@@ -63,7 +63,7 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    onStatus?.('正在整理 MCP 结果…');data=await send();
    if(done){
     const remaining=normalizeToolCallsForCompat(data.choices?.[0]?.message?.tool_calls);
-    if(remaining.length||extractTextFakedMcpCalls(parseCollaborationReply(data).content,toolbox.resolve).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮尚未完成的结果不会冒充成功。');
+    if(remaining.length||extractTextFakedMcpCalls(parseCollaborationReply(data).content,toolbox.resolve).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮未完成的结果不会标记为成功。');
     return data;
    }
   }

@@ -100,7 +100,7 @@ public class AmsgUnifiedPushService extends PushService {
     static synchronized void handleNewEndpoint(Context context, PushEndpoint endpoint) {
         PublicKeySet keys = endpoint.getPubKeySet();
         if (keys == null) {
-            preferences(context).edit().putString(KEY_LAST_ERROR, "Distributor 没有返回 Web Push 加密密钥").apply();
+            preferences(context).edit().putString(KEY_LAST_ERROR, "推送分发应用未返回 Web Push 加密密钥").apply();
             AmsgUnifiedPushPlugin.emitRegistrationChanged();
             return;
         }

@@ -284,8 +284,8 @@ const choices = {
         { value: 'large', label: '大' },
     ],
     avatarMode: [
-        { value: 'grouped', label: '连续共用', desc: '一串消息只露一次头像' },
-        { value: 'every_message', label: '每条都显示', desc: '每条消息都带头像' },
+        { value: 'grouped', label: '连续共用', desc: '连续消息仅显示一次头像' },
+        { value: 'every_message', label: '每条都显示', desc: '每条消息都显示头像' },
     ],
     spacing: [
         { value: 'compact', label: '紧凑' },
@@ -355,7 +355,7 @@ export default function ChatLayoutSettings({theme,updateTheme}:{theme:OSTheme;up
     const showToolTrace = theme.chatHideToolTrace !== true;
 
 return <div><details className="chat-decoration-layout-group"><summary>内置布局</summary><div>
-                    <p className="mb-3 text-[10px] text-slate-400">一键换整套聊天壳（含头像、气泡、间距与细节微调），切预设会先清掉微调残留。</p>
+                    <p className="mb-3 text-[10px] text-slate-400">一键更换整套聊天壳（含头像、气泡、间距与细节微调），切换预设时会先清除已有微调。</p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {presets.map((preset) => (
                             <button
@@ -389,7 +389,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0 pr-3">
                         <div className="text-[11px] font-bold text-slate-700">显示情绪栏</div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">角色名下方的情绪 buff 胶囊；关掉后顶栏更干净（位置/样式也可在「进阶」里用 .sully-chat-buffs 调）。</div>
+                        <div className="mt-0.5 text-[10px] text-slate-400">角色名下方的情绪 buff 胶囊；关闭后顶栏更简洁（位置/样式也可在「进阶」中通过 .sully-chat-buffs 调整）。</div>
                     </div>
                     <button
                         onClick={() => updateTheme({ chatHideHeaderBuffs: showHeaderBuffs })}
@@ -416,7 +416,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 </div>
                 <div className="mt-4">
                     <ChoiceGroup title="时间戳" items={choices.timestamp} value={showTimestamp} onPick={(value) => updateTheme({ chatShowTimestamp: value as OSTheme['chatShowTimestamp'], chatTimestampLayoutManual: true })} />
-                    <p className="mt-1.5 text-[10px] text-slate-400">白框隐藏了时间？点「始终显示」即可恢复显示，不影响头像和引用美化。</p>
+                    <p className="mt-1.5 text-[10px] text-slate-400">如白框隐藏了时间，点击「始终显示」即可恢复显示，不影响头像和引用美化。</p>
                 </div>
                 <div className="mt-4">
                     <ChoiceGroup title="时间位置" items={choices.timestampPosition} value={timestampPosition} onPick={(value) => updateTheme({ chatTimestampPosition: value as OSTheme['chatTimestampPosition'], ...(showTimestamp !== 'never' ? { chatTimestampLayoutManual: true } : {}) })} />
@@ -425,7 +425,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0 pr-3">
                         <div className="text-[11px] font-bold text-slate-700">显示工具调用</div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">云端回复时角色搜过网页、翻过记忆或排过消息，会在那轮最后一条气泡下标出来（样式可用 .sully-chat-tool-trace 调）。</div>
+                        <div className="mt-0.5 text-[10px] text-slate-400">云端回复时，如角色搜索过网页、查阅过记忆或安排过消息，会在该轮最后一条气泡下方标注（样式可通过 .sully-chat-tool-trace 调整）。</div>
                     </div>
                     <button
                         onClick={() => updateTheme({ chatHideToolTrace: showToolTrace })}
@@ -440,7 +440,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
 <details className="chat-decoration-layout-group" open><summary>细节微调</summary><div><ChatFineTunePanel value={theme} onChange={updateTheme}/><button className="chat-decoration-link" onClick={()=>updateTheme({...FINE_TUNE_DEFAULTS})}>微调恢复默认</button></div></details>
 <details className="chat-decoration-layout-group"><summary>表情包与输入栏</summary><div>
                     <ChoiceGroup title="表情包大小" items={choices.emojiSize} value={theme.chatEmojiSize || 'small'} onPick={(value) => updateTheme({ chatEmojiSize: value as OSTheme['chatEmojiSize'] })} />
-                    <p className="mt-2 text-[10px] text-slate-400">调整当前范围内的表情包图片尺寸；全局默认也会用于群聊。用自定义 CSS 调过尺寸的美化会继续覆盖这里的设置。</p>
+                    <p className="mt-2 text-[10px] text-slate-400">调整当前范围内的表情包图片尺寸；全局默认也会用于群聊。通过自定义 CSS 调整过尺寸的美化会继续覆盖此处的设置。</p>
                     <div className="mt-4">
                         <ChoiceGroup title="输入栏风格" items={choices.input} value={inputStyle} onPick={(value) => updateTheme({ chatInputStyle: value as OSTheme['chatInputStyle'] })} />
                     </div>

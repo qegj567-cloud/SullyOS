@@ -439,7 +439,7 @@ describe('private chat input controls', () => {
     it('offers the menu-only voice setting in private chat and keeps it across a group settings save', () => {
         const olderGroupDraft = loadChatInputPreferences();
         act(() => root.render(React.createElement(ChatInputSettings, { value: olderGroupDraft, onChange: saveChatInputPreferences })));
-        const selector = '[role="switch"][aria-label="语音键只放在＋里"]';
+        const selector = '[role="switch"][aria-label="语音键仅在「＋」中显示"]';
         act(() => container.querySelector<HTMLButtonElement>(selector)!.click());
         expect(loadChatInputPreferences().voiceInMenuOnly).toBe(true);
         act(() => root.render(React.createElement(ChatInputSettings, { value: olderGroupDraft, scope: 'group', onChange: vi.fn() })));

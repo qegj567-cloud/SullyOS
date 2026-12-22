@@ -180,7 +180,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         if (replyRunning.current) return;
         replyRunning.current = true; setReplying(postId); setError('');
         try {const result = await runImmediateFriendReplies(postId, userProfile, apiConfig, realtimeConfig, triggerId);
-            if(alive.current)setRefreshStatus(result.commentCount ? '新回复已送达' : '这次没有人接话');}
+            if(alive.current)setRefreshStatus(result.commentCount ? '新回复已送达' : '本次无人接话');}
         catch (e) {if (alive.current) setError(e instanceof Error ? e.message : '接话失败，可稍后重试');}
         finally {replyRunning.current = false; if (alive.current) setReplying('');}
     };
@@ -309,15 +309,15 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         try {
             if (panel.kind === 'settings') await saveFriendFeedSettings(settingsDraft);
             else if (panel.kind === 'post') {
-                if(!selectedUserAccount)throw new Error('这个发言账号已停用，请重新选择');
+                if(!selectedUserAccount)throw new Error('该发言账号已停用，请重新选择');
                 const images=[];
                 for(const blob of draftImages){const url=await putImageBlob(blob);images.push({url,thumbnail:url});}
                 await publishFriendPost(panel.circleId, userProfile.name || '我', body, undefined, images, speakingAccount);
                 if(alive.current)setDraftImages([]);
             }
             else if (panel.kind === 'comment') {
-                if (replyRunning.current) throw new Error('上一条评论正在接话，请等完成后再发送');
-                if(!selectedUserAccount)throw new Error('这个发言账号已停用，请重新选择');
+                if (replyRunning.current) throw new Error('上一条评论正在接话，请在完成后发送');
+                if(!selectedUserAccount)throw new Error('该发言账号已停用，请重新选择');
                 const triggerId = await commentOnFriendPost(panel.postId, userProfile.name || '我', body, undefined, Math.random, panel.replyTarget, speakingAccount);
                 void runReplies(panel.postId, triggerId);
             }
@@ -336,9 +336,9 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         catch (e) {if (alive.current) setError(e instanceof Error ? e.message : '删除失败，请重试');}
         finally {saving.current = false; if (alive.current) setBusy(false);}
     };
-    const removePost = (postId: string) => void confirmDelete('删除动态', '这条动态和下面的评论会一起删除。', () => deleteFriendPost(postId));
+    const removePost = (postId: string) => void confirmDelete('删除动态', '此动态及其评论将一并删除。', () => deleteFriendPost(postId));
     const removeComment = (postId: string, comment: {id: string; text: string; authorName: string}) => void confirmDelete('删除评论',
-        <>删除 {comment.authorName} 的这条评论？其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
+        <>删除 {comment.authorName} 的此条评论？其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
         () => deleteFriendComment(postId, comment.id, comment.text));
     const commentPost=panel?.kind==='comment'?feed.posts.find(p=>p.id===panel.postId):undefined;
     const replyTarget=panel?.kind==='comment'?panel.replyTarget:undefined;
@@ -397,8 +397,8 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                     <button type="button" onClick={()=>open({kind:'weibo-home'})}><span>打开微博首页</span><CaretRight size={16}/></button>
                     <button type="button" onClick={()=>open({kind:'following'})}><span>查看微博关注名单与主页</span><CaretRight size={16}/></button>
                 </div>
-                <section className="ff-settings-section"><h2>主页绑定</h2><p>额外同步指定账号发过的微博。首页关注流不需要逐个绑定。</p>
-                    <label className="ff-setting-field">绑定到谁的主页<select aria-label="微博主页绑定对象" value={weiboBindingOwner} onChange={e=>setWeiboBindingOwner(e.target.value)}><option value="user">我的主页</option>{characters.filter(c=>circle.memberIds.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+                <section className="ff-settings-section"><h2>主页绑定</h2><p>额外同步指定账号发布的微博。首页关注流无需逐个绑定。</p>
+                    <label className="ff-setting-field">绑定对象<select aria-label="微博主页绑定对象" value={weiboBindingOwner} onChange={e=>setWeiboBindingOwner(e.target.value)}><option value="user">我的主页</option>{characters.filter(c=>circle.memberIds.includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
                     <FriendFeedProfileControls key={weiboBindingOwner} feed={feed} ownerId={weiboBindingOwner} circleId={circle.id} characters={characters} groups={characterGroups} onConnect={()=>open({kind:'weibo'})}/>
                 </section>
                 <section className="ff-settings-section"><h2>真实内容与阅读权限</h2><FriendFeedPreferences section="content" value={settings} onChange={next=>void saveRealContent(next)} disabled={busy} embedded={embedded}/><p className="ff-setting-status">开关修改后立即保存。</p></section>
@@ -443,7 +443,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 {weiboInPackage&&profileOwner==='user'&&profileAccount==='main'&&<FriendFeedMyWeibo feed={feed} circleId={circle.id} scroller={scroller} onSettings={()=>open({kind:'sources'})}/>}
                 {weiboInPackage&&!profileId&&<nav className="ff-weibo-home-entry"><button className="ff-setting-link" onClick={()=>open({kind:'weibo-home'})}>微博首页 <span>›</span></button></nav>}
                 {weiboInPackage&&!social&&<nav className="ff-source-filter" aria-label="动态来源显示筛选" title="仅筛选页面显示，不改变角色阅读范围">{([['all','全部'],['weibo','真实微博'],['local','本地动态']] as const).map(([value,label])=><button key={value} type="button" aria-pressed={sourceFilter===value} onClick={()=>{setSourceFilter(value);setLimit(5);}}>{label}</button>)}</nav>}
-                {!posts.length && <div className="friend-feed-empty friend-feed-empty-small"><ChatCircle size={35} weight="light"/><h2>{sourceFilter==='weibo'?'还没有读取到微博':social&&postFilter==='photos'?'还没有图文动态':'第一条日常，留给你'}</h2><p>{sourceFilter==='weibo'?(profileOwner==='user'?'连接后会自动读取我的微博，也可以点「刷新我的微博」重试。':'在「微博与真实内容」连接账号并同步微博。'):weiboInPackage?'发一条动态，或同步微博。':'发一条动态。'}</p></div>}
+                {!posts.length && <div className="friend-feed-empty friend-feed-empty-small"><ChatCircle size={35} weight="light"/><h2>{sourceFilter==='weibo'?'暂无微博':social&&postFilter==='photos'?'暂无图文动态':'第一条日常，留给你'}</h2><p>{sourceFilter==='weibo'?(profileOwner==='user'?'连接后会自动读取我的微博，也可点击「刷新我的微博」重试。':'在「微博与真实内容」连接账号并同步微博。'):weiboInPackage?'发一条动态，或同步微博。':'发一条动态。'}</p></div>}
                 {!!posts.length&&theme==='island' && <div className="friend-feed-list-heading"><span>最近的日常</span><span>{posts.length} 条动态</span></div>}
                 <div className="friend-feed-posts">{posts.slice(0, limit).map(post => social ? <SocialPost key={post.id} theme={theme} post={post} user={displayUser} characters={displayCharacters}
                     onProfile={(id,accountId)=>{if(!openRealProfile(id))setProfileId(accountProfile(id,accountId));}} onComment={()=>open({kind:'detail',postId:post.id})} onDelete={()=>removePost(post.id)}>

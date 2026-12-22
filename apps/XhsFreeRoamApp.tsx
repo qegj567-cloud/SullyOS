@@ -144,12 +144,12 @@ const XhsFreeRoamApp: React.FC = () => {
                 setStatus(`活动结束: ${session.summary || '完成'}`);
                 setIsRunning(false);
                 loadActivities();
-                addToast(`${char.name}的自由活动结束了`, 'success');
+                addToast(`${char.name}的自由活动已结束`, 'success');
             },
             onError: (err) => {
                 setStatus(`出错: ${err}`);
                 setIsRunning(false);
-                addToast(`自由活动出错: ${err}`, 'error');
+                addToast(`自由活动失败: ${err}`, 'error');
             },
         };
 
@@ -290,7 +290,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     <h1 className="text-base font-bold text-slate-800 ml-1">自由活动</h1>
                 </div>
                 <div className="flex-1 flex items-center justify-center">
-                    <p className="text-sm text-slate-400">还没有角色，请先创建角色</p>
+                    <p className="text-sm text-slate-400">暂无角色，请先创建角色</p>
                 </div>
             </div>
         );
@@ -397,7 +397,7 @@ const XhsFreeRoamApp: React.FC = () => {
                             setConfirmDialog({
                                 isOpen: true,
                                 title: '删除此条记录',
-                                message: `确定删除这条${ACTION_LABELS[a.actionType] || '活动'}记录吗？`,
+                                message: `确定删除此${ACTION_LABELS[a.actionType] || '活动'}记录吗？`,
                                 variant: 'danger',
                                 onConfirm: async () => {
                                     await DB.deleteXhsActivity(a.id);
@@ -435,7 +435,7 @@ const XhsFreeRoamApp: React.FC = () => {
                         <button onClick={() => setShowOwnedPost(null)} className="text-xs text-slate-400 px-2 py-1 active:text-slate-700">关闭</button>
                     </div>
 
-                    <p className="text-sm text-slate-600 leading-7 whitespace-pre-wrap mt-5">{post.body || '（没有正文）'}</p>
+                    <p className="text-sm text-slate-600 leading-7 whitespace-pre-wrap mt-5">{post.body || '（无正文）'}</p>
 
                     {post.tags && post.tags.length > 0 && (
                         <div className="flex flex-wrap gap-2 mt-4">
@@ -480,8 +480,8 @@ const XhsFreeRoamApp: React.FC = () => {
                     <div className="overflow-y-auto min-h-0">
                         {claimCandidates.length === 0 ? (
                             <div className="px-6 py-14 text-center">
-                                <p className="text-sm font-medium text-slate-500">没有可认领的帖子</p>
-                                <p className="text-[11px] text-slate-400 mt-1">账号帖子可能已经归属其他角色，或主页暂时没有笔记。</p>
+                                <p className="text-sm font-medium text-slate-500">暂无可认领的帖子</p>
+                                <p className="text-[11px] text-slate-400 mt-1">账号帖子可能已归属其他角色，或主页暂无笔记。</p>
                             </div>
                         ) : claimCandidates.map(note => (
                             <div key={note.noteId} className="px-5 py-4 border-b border-slate-100 flex items-start gap-4">
@@ -581,7 +581,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     </div>
 
                     <p className="text-[11px] text-slate-500 leading-relaxed mt-4 border-l-2 border-rose-200 pl-3">
-                        真实账号可以与其他角色共用；这里只收{char?.name || '该角色'}亲自发布的笔记。清除活动记录不会删除主页归属。
+                        真实账号可以与其他角色共用；此处仅收录{char?.name || '该角色'}亲自发布的笔记。清除活动记录不会删除主页归属。
                     </p>
                     <button
                         onClick={handleLoadClaimCandidates}
@@ -601,8 +601,8 @@ const XhsFreeRoamApp: React.FC = () => {
                 {ownedPosts.length === 0 ? (
                     <div className="px-6 py-14 text-center">
                         <PencilSimple size={36} weight="thin" className="text-slate-300 mx-auto" />
-                        <p className="text-sm font-medium text-slate-500 mt-3">还没有发布过笔记</p>
-                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">下一次成功发帖后，笔记会自动出现在这里。</p>
+                        <p className="text-sm font-medium text-slate-500 mt-3">暂无已发布的笔记</p>
+                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">成功发帖后，笔记会自动显示在此处。</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-px bg-slate-100 border-y border-slate-100">
@@ -635,22 +635,22 @@ const XhsFreeRoamApp: React.FC = () => {
                 <div className="flex flex-col items-center px-2 py-8 space-y-4">
                     <div className="text-center opacity-60">
                         <Book size={48} weight="fill" className="text-rose-400" />
-                        <p className="text-sm text-slate-500 font-medium mt-2">{char?.name || '角色'}还没有自由活动记录</p>
+                        <p className="text-sm text-slate-500 font-medium mt-2">{char?.name || '角色'}暂无自由活动记录</p>
                     </div>
 
                     <div className="w-full bg-white/80 rounded-2xl border border-slate-100 p-4 space-y-3">
                         <p className="text-xs font-bold text-slate-600">自由活动是什么？</p>
                         <p className="text-[11px] text-slate-500 leading-relaxed">
-                            让{char?.name || '角色'}自主使用小红书 — 就像一个真实的人在刷手机。
-                            TA会根据自己的性格和最近的聊天内容，决定要做什么。
+                            让{char?.name || '角色'}自主使用小红书，如同真实用户在浏览手机。
+                            TA会根据自己的性格和最近的聊天内容决定活动内容。
                         </p>
                         <div className="space-y-1.5">
                             <p className="text-[10px] font-bold text-slate-400">TA可能会：</p>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {[
                                     { code: '270d', text: '发一条笔记' },
-                                    { code: '1f50d', text: '搜感兴趣的话题' },
-                                    { code: '1f4f1', text: '刷首页看看热门' },
+                                    { code: '1f50d', text: '搜索感兴趣的话题' },
+                                    { code: '1f4f1', text: '浏览首页热门内容' },
                                     { code: '1f3e0', text: '查看自己的主页' },
                                     { code: '1f4ac', text: '回复自己帖子的评论' },
                                     { code: '1f634', text: '或者什么都不做' },
@@ -664,7 +664,7 @@ const XhsFreeRoamApp: React.FC = () => {
                         </div>
                         <div className="bg-rose-50 rounded-xl p-2.5">
                             <p className="text-[10px] text-rose-400 leading-relaxed">
-                                活动结束后，{char?.name || '角色'}会记住看到的内容。下次聊天时，TA可能会主动跟你分享在小红书上看到的有趣东西。
+                                活动结束后，{char?.name || '角色'}会记住看到的内容。下次聊天时，TA可能会主动与你分享在小红书上看到的有趣内容。
                             </p>
                         </div>
                     </div>
@@ -800,12 +800,12 @@ const XhsFreeRoamApp: React.FC = () => {
                     ) : (
                         <span className="flex items-center justify-center gap-2">
                             <Book size={18} weight="fill" />
-                            {char ? `${char.name}，去自由活动吧！` : '请先选择角色'}
+                            {char ? `让${char.name}开始自由活动` : '请先选择角色'}
                         </span>
                     )}
                 </button>
                 <p className="text-[9px] text-amber-400/80 text-center mt-2 leading-relaxed">
-                    角色可能会给无关用户评论，对真人造成困扰，请及时检查并清理不当评论
+                    角色可能会评论无关用户的帖子，对真人造成困扰，请及时检查并清理不当评论
                 </p>
             </div>
 

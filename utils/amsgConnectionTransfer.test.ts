@@ -56,10 +56,10 @@ it('a transfer sub-page leaves through its own back button; system back still cl
   await preview();
   await act(async () => root.render(React.createElement(AmsgConnectionTransfer, { config: { ...original, initializedAt: 1 }, onApply: apply })));
   // 子页里只有自己的返回，选项列表收起；点这颗返回直接回到选项，不逐层收起预览。
-  expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('给新设备一份连接码'))).toBe(false);
+  expect([...host.querySelectorAll('button')].some(button => button.textContent?.startsWith('为新设备生成连接码'))).toBe(false);
   await act(async () => (host.querySelector('.amsg-subpage-head button') as HTMLButtonElement).click());
   expect(host.querySelector('.amsg-transfer-form')).toBeNull();
-  const send = [...host.querySelectorAll('button')].find(button => button.textContent?.startsWith('给新设备一份连接码'))!;
+  const send = [...host.querySelectorAll('button')].find(button => button.textContent?.startsWith('为新设备生成连接码'))!;
   await act(async () => send.click());
   expect(host.textContent).toContain('生成连接码');
   await act(async () => { expect(handleLocalBack()).toBe(true); });
@@ -71,20 +71,20 @@ it('preview performs no network or configuration writes; explicit connect valida
   await preview();
   expect(verifyAmsgConnection).not.toHaveBeenCalled(); expect(apply).not.toHaveBeenCalled();
   expect(host.textContent).toContain('替换原设备的通知接收位置');
-  await click('验证并连接这台设备');
+  await click('验证并连接此设备');
   expect(verifyAmsgConnection).toHaveBeenCalledWith(expect.objectContaining(original), { useRelay: undefined, relayToken: undefined });
   expect(apply).toHaveBeenCalledWith(expect.objectContaining(original));
   expect(apply.mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(verifyAmsgConnection).mock.invocationCallOrder[0]);
-  expect(host.textContent).toContain('已接回原后台');
+  expect(host.textContent).toContain('已恢复与原后台的连接');
 });
 it('incorrect credentials preserve the device connection and leave a useful retry path', async () => {
-  vi.mocked(verifyAmsgConnection).mockRejectedValue(new Error('后台没有接受这份连接码'));
-  await preview(); await click('验证并连接这台设备');
-  expect(apply).not.toHaveBeenCalled(); expect(host.textContent).toContain('后台没有接受');
+  vi.mocked(verifyAmsgConnection).mockRejectedValue(new Error('后台拒绝了此连接码'));
+  await preview(); await click('验证并连接此设备');
+  expect(apply).not.toHaveBeenCalled(); expect(host.textContent).toContain('后台拒绝了');
   expect(host.querySelector('textarea')?.value).toContain('SULLY-AMSG2:');
 });
 it('editing a custom domain to an invalid intermediate value does not crash or contact that address', async () => {
-  await preview(); await fill('input[type="url"]', 'https://'); await click('验证并连接这台设备');
+  await preview(); await fill('input[type="url"]', 'https://'); await click('验证并连接此设备');
   expect(verifyAmsgConnection).not.toHaveBeenCalled(); expect(apply).not.toHaveBeenCalled();
   expect(host.textContent).toContain('后台地址无效');
 });
@@ -94,10 +94,10 @@ it('token discovery leaves credentials and subscriptions untouched and explains 
   expect(discoverAmsgBackends).toHaveBeenCalledWith('fixture-cf-token', 'sullyos-amsg');
   expect(host.querySelector('[data-api-secret]')).toBeNull();
   expect(host.textContent).toContain('找到 1 个已有后台');
-  await click('用连接码接回');
+  await click('用连接码恢复连接');
   expect(host.querySelector('textarea')).not.toBeNull();
   await click('返回查找结果');
-  await click('换个 Token 或重新查找');
+  await click('更换 Token 或重新查找');
   expect(readApiSecret(host.querySelector<HTMLInputElement>('[data-api-secret]')!)).toBe('fixture-cf-token');
   expect(apply).not.toHaveBeenCalled(); expect(verifyAmsgConnection).not.toHaveBeenCalled();
 });

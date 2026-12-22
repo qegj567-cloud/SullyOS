@@ -47,7 +47,7 @@ export default function ContractCover({ record, today, person, user, pair, onCha
             if (current !== version.current) return;
             await onChangeCoverImage(record, token);
             trackDiaryEvent('保存纪念日封面', { outcome:'success' });
-        } catch { trackDiaryEvent('保存纪念日封面', { outcome:'failed' }); onError('照片未能保存，请再试一次'); }
+        } catch { trackDiaryEvent('保存纪念日封面', { outcome:'failed' }); onError('照片保存失败，请重试'); }
         finally { if (current === version.current) setBusy(false); }
     }
     const info = describeAnniversary(record, today);
@@ -72,9 +72,9 @@ export default function ContractCover({ record, today, person, user, pair, onCha
                                 <b>{mmdd}</b>
                             </span>
                         </div>}
-                        <button className="tc-photo-pick" disabled={busy} aria-label={photo ? '更换照片' : '选一张照片'} title={photo ? '更换照片' : '选一张照片'} onClick={() => picker.current?.click()}>
+                        <button className="tc-photo-pick" disabled={busy} aria-label={photo ? '更换照片' : '选择照片'} title={photo ? '更换照片' : '选择照片'} onClick={() => picker.current?.click()}>
                             <Camera size={14} weight="regular" />
-                            {!photo && <span>{busy ? '保存中…' : '放一张照片'}</span>}
+                            {!photo && <span>{busy ? '保存中…' : '添加照片'}</span>}
                         </button>
                     </div>
                 </div>

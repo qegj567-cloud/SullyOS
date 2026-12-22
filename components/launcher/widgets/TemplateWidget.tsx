@@ -33,7 +33,7 @@ const TemplateWidget: React.FC<LauncherWidgetProps> = ({ id, size, config, editi
     if (!widget) {
         // 整理模式下给个占位，用户才看得到这一格、能把它删掉；模板本身去「管理自制模板」里删
         return editing
-            ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>这个模板有问题，无法显示</div>
+            ? <div className="launcher-widget-placeholder" style={{ color: contentColor }}>模板有误，无法显示</div>
             : null;
     }
 

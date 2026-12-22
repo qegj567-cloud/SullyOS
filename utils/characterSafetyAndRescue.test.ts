@@ -390,7 +390,7 @@ describe('抢救移植的只读与错误边界', () => {
     await resetAllCharacterSafetySnapshots();
     const stop = simulateMissingExternalFiles([{ storeName: 'characters', brokenKey: 'c' }], largeValueError);
     try {
-      await expect(exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true })).rejects.toThrow('没有读到可抢救的原始记录');
+      await expect(exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true })).rejects.toThrow('未读取到可抢救的原始记录');
     } finally { stop(); }
   });
 

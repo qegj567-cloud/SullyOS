@@ -42,7 +42,7 @@ export function SARCharacterPicker({ characters, groups = [], selectedId, onSele
                 {counts?.has(char.id) && <b>{counts.get(char.id)}</b>}</span>
             <strong>{char.name}</strong>
         </button>)}</div>
-        {!shown.length && <p className="sar-character-picker-empty">没有找到角色</p>}
+        {!shown.length && <p className="sar-character-picker-empty">未找到角色</p>}
         <SARPageNav page={shownPage} pages={pages} onChange={setPage} label="角色"/>
     </section>;
 }

@@ -284,7 +284,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       await session.current?.flushHistory();
       destination();
     }
-    catch { setOutingActive(true); setError('同行对话尚未保存。请检查本机存储，再点一次结束同行重试。'); }
+    catch { setOutingActive(true); setError('同行对话尚未保存。请检查本机存储，然后再次点击「结束同行」重试。'); }
   };
 
   useEffect(() => holdCompanionPresence(charId), [charId]);
@@ -536,8 +536,8 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     try { rerollNoticeSeen.current ||= localStorage.getItem(key) === 'seen'; } catch { /* use session state */ }
     if (!rerollNoticeSeen.current) {
       setConfirmingReroll(true);
-      const accepted = await requestConfirm({ title: '重新生成这条回复？', confirmText: '重新生成', variant: 'info',
-        message: '角色会重新读取当前聊天记录、记忆和已经解析的镜头。刚到的画面也可能影响回答。新回复会替换上一条正式回复及其本轮语音。' });
+      const accepted = await requestConfirm({ title: '重新生成此回复？', confirmText: '重新生成', variant: 'info',
+        message: '角色会重新读取当前聊天记录、记忆和已经解析的镜头。最新画面也可能影响回答。新回复会替换上一条正式回复及其本轮语音。' });
       setConfirmingReroll(false);
       if (!accepted || !mounted.current) return;
       rerollNoticeSeen.current = true;
@@ -599,14 +599,14 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         {error && <div className="companion-error" role="alert">
           <span>{typeof error === 'string' ? error : error.setting === 'camera' ? <>
             {error.message}{cameraSettingLink('摄像头来源')}选择设备。
-            {error.suggestVts && <>用 VTS 时，先开启虚拟输出，再选{cameraSettingLink('VTubeStudioCam')}。</>}
+            {error.suggestVts && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
           </> : <>{error.message} <button type="button" className="companion-error-action" onClick={() => error.setting === 'stt' ? openSettings('stt', speechProvider) : openService('dialogue')}>{error.setting === 'stt' ? '语音识别设置' : '对话模型设置'}</button></>}</span>
           <button type="button" className="companion-error-close" aria-label="关闭提示" onClick={() => setError('')}>×</button>
         </div>}
         {partial && <div className="companion-partial">{partial}</div>}
         {pendingInput && <div className="companion-pending" role="status" aria-label="下一轮待发送"><strong>下一轮待发送</strong> {pendingInput}</div>}
         {composerOpen && <form data-call-composer onSubmit={event => { event.preventDefault(); send(); }}>
-          <input aria-label="对同行伙伴说" placeholder={listening ? '正在听，也可以打字…' : '说点什么…'} value={input} onChange={event => {
+          <input aria-label="对同行伙伴说" placeholder={listening ? '正在聆听，也可输入文字…' : '输入内容…'} value={input} onChange={event => {
             draftSpeechAt.current = undefined; draftText.current = event.target.value; draftTones.current = []; setInput(event.target.value);
           }}/>
           <button type="button" aria-label="收起输入框" onClick={() => { appendDictation(interim.current); stopMic(); setComposerOpen(false); }}>×</button>
@@ -621,7 +621,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       </footer>
     </div>
     {foreground && introOpen && !service && <CompanionDialog title="开始同行" toolDetail close={dismissIntro}>
-      <p>想让角色看街景、听你说话，可以在这里选配。</p>
+      <p>如需角色查看画面、聆听语音，可在此配置。</p>
       {serviceLinks}
       <button type="button" className="companion-primary" onClick={dismissIntro}>进入同行</button>
     </CompanionDialog>}
@@ -633,7 +633,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         <section aria-label="回复方式" className="companion-reply-options">
           <h3>回复方式</h3>
           <div className="companion-tool-row"><Timer size={22} aria-hidden="true"/>
-            <span className="companion-tool-copy"><strong>自动续聊</strong><small>角色说完后，安静多久再接着聊</small></span>
+            <span className="companion-tool-copy"><strong>自动续聊</strong><small>角色说完后，间隔多久自动继续对话</small></span>
             <CallChoice label="自动续聊" value={String(idleSeconds)} options={[{ value: '0', label: '关闭' }, { value: '30', label: '30 秒' }, { value: '60', label: '1 分钟' }]} onChange={value => {
               const next = Number(value);
               if (next !== 0 && next !== 30 && next !== 60) return;
@@ -657,7 +657,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         </section>
         <section aria-label="交谈偏好" className="companion-call-preferences">
             <label className="companion-tool-row"><Waveform size={22} aria-hidden="true"/>
-              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '点发送时打断当前回复' : '点发送后排到下一轮'}</small></span>
+              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '发送时打断当前回复' : '发送后排入下一轮'}</small></span>
               <input aria-label="插话打断" aria-describedby="companion-interrupt-hint" className="companion-switch" type="checkbox" checked={bargeIn} onChange={event => {
                 if (saveBargeIn) saveBargeIn(event.target.checked); else setLocalBargeIn(event.target.checked);
               }}/>
@@ -731,12 +731,12 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       </>}
       {settings === 'services' && serviceLinks}
       {settings === 'quick' && <section className="companion-quick-help">
-        <p>想让角色快点接上你的话，可以开启即时接话。角色只带上精简人设、已有的画面描述和本次同行最近 20 条对话，先回应眼前这一句。长台词取节选，你刚说的话会完整保留。</p>
-        <p>接话跳过记忆召回。正式回复同时准备完整上下文，稍后接着聊。</p>
+        <p>开启即时接话后，角色会更快回应。接话仅使用精简人设、已有的画面描述和本次同行最近 20 条对话，先回应当前这句话。长台词取节选，你刚说的话会完整保留。</p>
+        <p>接话会跳过记忆召回。正式回复同时准备完整上下文，随后继续对话。</p>
         <dl><dt>你</dt><dd>这个好好看。</dd>
           <dt>即时接话</dt><dd>是好看！你戴上给我瞧瞧？</dd>
           <dt>正式回复</dt><dd>我想起来了，它跟你上次买的那条围巾是一个绿。配在一起，应该刚刚好。</dd></dl>
-        <p>这是测试功能。每次回应你的发言可能多用一次对话 API。提示词短一些，实际要等多久仍取决于模型。</p>
+        <p>此功能处于测试阶段。每次回应你的发言可能多调用一次对话 API。提示词较短，但实际等待时间仍取决于模型。</p>
         <div className="companion-option"><span>接话模型</span><CallChoice label="接话模型" value={config.companionQuickApi?.presetId || (config.companionQuickApi ? 'snapshot' : '')}
           options={[{ value: '', label: '跟随正式回复' }, ...(config.companionQuickApi && !quickPresets.some(p => p.id === config.companionQuickApi?.presetId)
             ? [{ value: config.companionQuickApi.presetId || 'snapshot', label: config.companionQuickApi.model }] : []),

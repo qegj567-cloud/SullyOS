@@ -221,7 +221,7 @@
 - **落库**：`splitGroupTextChunks` 先修写歪的语音标签（`normalizeVoiceTags`），`<语音>`（连同紧跟的 `<字幕>`）整块是一个气泡（`chunkText` 的原子块保护），并照私聊清洗。消息存成和私聊一样的 `type: 'text'` 带语音标签；音频存在 `assets` 表的 `voice_msg_<消息 id>`（`DB.saveMessageVoiceIfCurrent`），和私聊同一条路。
 - **合成**：在 [`hooks/useGroupVoice.ts`](../hooks/useGroupVoice.ts)。走私聊同一个 `synthesizeSpeechDetailed`（`utils/ttsRouter.ts`）和该成员自己的音色、语种、情绪，转文字面板的对照优先用 `<字幕>`。整段合成，不接私聊的流式语音（见上面差异表）。合成失败弹「语音生成失败」，留一条空语音条，点了重试；自动那条路不再重试同一条，同私聊。TTS 没配齐的成员不给播放回调，空语音条点了展开文字。模型给没开语音的成员写了语音标签时照常落成语音条，该成员 TTS 配齐时点了能合成，不自动合成。
 - **回填**：进群、翻页时，带语音标签、还没有音频的消息每条每次停留最多查一次库（`pickVoiceHydrationTargets`，再筛带语音标签的，其余不查）；新合成的语音写库成功后从「查过没有」的记账里拿掉，并直接更新界面，见 [`performance.md`](./performance.md) 的语音回填一行。
-- **自动播放**：跟每位成员自己的「收到就自动播放」。开着的，一轮生成结束（含中途停止，同私聊打字结束时补扫）后，这一轮新落的语音按消息顺序合成并排队（`GroupVoiceQueue`、`pickGroupAutoVoices`，`utils/groupChat/voice.ts`），合成可以同时开始，播放一条完了再下一条；没开的不提前合成，点了才合成并直接播（`shouldAutoGenerateVoice`）。用户手点任一条、切群或离开页面时，排队作废。
+- **自动播放**：跟每位成员自己的「收到后自动播放」。开着的，一轮生成结束（含中途停止，同私聊打字结束时补扫）后，这一轮新落的语音按消息顺序合成并排队（`GroupVoiceQueue`、`pickGroupAutoVoices`，`utils/groupChat/voice.ts`），合成可以同时开始，播放一条完了再下一条；没开的不提前合成，点了才合成并直接播（`shouldAutoGenerateVoice`）。用户手点任一条、切群或离开页面时，排队作废。
 - **重新生成与删除**：`DB.deleteMessages` 连音频一起删，界面上的播放地址同时释放（`discardVoice`），正在播的停掉，同私聊。
 - **不接的入口**：长按「转换语音」、语音收藏和下载要用私聊的弹窗与状态（`ChatModals`），群聊长按菜单是自己的一套，没有这几项，不留点了没反应的按钮。群聊原有的「选择消息配音」（`DialogueVoicePanel`）照旧。
 - **流式预览**：和私聊一样，语音块不预览，落库后整条出现。

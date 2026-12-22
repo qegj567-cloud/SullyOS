@@ -222,7 +222,7 @@ it('损坏原串可抢救，不允许当作新档覆盖；明确清空后旧镜�
     const { mutateFishingMarket } = await import('./fishingMarket');
     localStorage.setItem(legacy, '{broken');
     await store.initializeMarketStore();
-    await expect(mutateFishingMarket(s => s)).rejects.toThrow('没有覆盖');
+    await expect(mutateFishingMarket(s => s)).rejects.toThrow('未覆盖');
     expect(await store.readMarketRaw()).toBe('{broken');
     await store.updateMarketRaw(() => null);
     seedMirror(raw);

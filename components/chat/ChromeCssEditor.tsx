@@ -340,7 +340,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const importPresetCode = (code: string) => {
         let incoming: Preset[] = [];
         try { incoming = decodePresets(code); } catch { addToast('导出码无法识别，请确认完整粘贴。', 'error'); return; }
-        if (!incoming.length) { addToast('没解析到有效预设。', 'error'); return; }
+        if (!incoming.length) { addToast('未解析到有效预设。', 'error'); return; }
         void commitCustom(applyWhiteboxPresets(custom, incoming))
             .then(() => addToast(`已导入 ${incoming.length} 套预设。`, 'success'))
             .catch(error => addToast(error?.message || '白框收藏导入失败', 'error'));
@@ -375,7 +375,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         await (onSelectPreset ?? onChange)(pendingApply.code);
                     }}
                 >
-                    <p>{onSelectPreset?'将使用这套白框的样式。未设置的气泡、头像位置和时间戳会恢复默认。':'当前编辑器里的白框 CSS 将被这套预设替换。'}</p>
+                    <p>{onSelectPreset?'将使用此白框的样式。未设置的气泡、头像位置和时间戳会恢复默认。':'当前编辑器中的白框 CSS 将被此预设替换。'}</p>
                 </BeautyConfirmDialog>
             )}
             {confirmClearOpen && (
@@ -398,14 +398,14 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 className="flex w-full items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-left transition-all hover:bg-primary/10 active:scale-[0.99]">
                 <span className="text-lg leading-none">{copied ? '✓' : '🪄'}</span>
                 <span className="min-w-0">
-                    <span className="block text-[12px] font-bold text-primary">{copied ? '已复制！丢给任意 AI 即可' : '让 AI 帮你写一套'}</span>
-                    <span className="block text-[10px] leading-snug text-slate-500">复制提示词 → 发给任何 AI，说出你想要的风格，把它给的 CSS 粘回来</span>
+                    <span className="block text-[12px] font-bold text-primary">{copied ? '已复制，可发送给任意 AI' : '让 AI 编写样式'}</span>
+                    <span className="block text-[10px] leading-snug text-slate-500">复制提示词 → 发送给任意 AI 并说明想要的风格 → 将生成的 CSS 粘贴到下方</span>
                 </span>
             </button>
 
             {/* 内置风格：缩略色块卡片 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置风格 <span className="font-normal text-slate-400">· 点一下套用</span></div>
+                <div className="mb-2 text-[11px] font-bold text-slate-500">内置风格 <span className="font-normal text-slate-400">· 点击套用</span></div>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((p) => (
                         <button key={p.name} onClick={() => applyPreset(p.name, p.code)} title={p.name} className={cardCls}>
@@ -447,9 +447,9 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         </div>
                     ))}
                     {/* 保存当前为预设 */}
-                    <button onClick={handleSavePreset} disabled={!value.trim()} title={value.trim() ? '把当前 CSS 存为预设' : '先写点 CSS'}
+                    <button onClick={handleSavePreset} disabled={!value.trim()} title={value.trim() ? '把当前 CSS 存为预设' : '请先编写 CSS'}
                         className={`flex h-14 w-[78px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed text-[10px] font-bold transition-all active:scale-95 ${value.trim() ? 'border-primary/40 text-primary hover:bg-primary/5' : 'border-slate-200 text-slate-300'}`}>
-                        <span className="text-lg leading-none">＋</span>存当前
+                        <span className="text-lg leading-none">＋</span>保存当前
                     </button>
                 </div>
                 {inlineInput && (
@@ -471,7 +471,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* CSS 代码区 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手改 / 粘贴</span></span>
+                    <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手动修改 / 粘贴</span></span>
                     <div className="flex flex-wrap items-center gap-1">
                         <button
                             type="button"
@@ -505,7 +505,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         if (!hasEmbeddedImages) expandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd];
                         onChange(e.target.value);
                     }}
-                    placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
+                    placeholder={'/* 点击上方任一样式，或在此编写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     spellCheck={false}
                     rows={8}
                     className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none focus:border-primary/50 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -522,7 +522,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     onChange={onChange}
                     onClose={closeExpanded}
                     title="白框 CSS"
-                    placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
+                    placeholder={'/* 点击上方任一样式，或在此编写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     tone="dark"
                     focusSearchOnOpen={expandState.focusSearch}
                     initialSelection={hasEmbeddedImages ? null : expandSelectionRef.current}

@@ -349,7 +349,7 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
             </div>
           </div>
           <div className="text-[9px] text-slate-500 leading-relaxed space-y-0.5">
-            <div>新导入的图片自动用这里的默认值；每张下面可单独改。</div>
+            <div>新导入的图片自动使用此处的默认值；每张图片下方可单独修改。</div>
             {importItems.length > 0 && (
               <div className="flex flex-wrap gap-x-2 gap-y-0.5">
                 <button onClick={() => applyCategoryToAll(importCategory)}

@@ -856,7 +856,7 @@ describe('ctx.spokenAt — 日程改动按说出口那一刻判', () => {
         );
 
         expect(notifyScheduleChangeFailed).toHaveBeenCalledTimes(1);
-        expect(notifyScheduleChangeFailed.mock.calls[0][0]).toContain('没有找到对得上的时段');
+        expect(notifyScheduleChangeFailed.mock.calls[0][0]).toContain('未找到匹配的时段');
     });
 });
 

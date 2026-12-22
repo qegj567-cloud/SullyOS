@@ -68,7 +68,7 @@ export interface RemoteAdminLetter { id: string; pen: string; content: string; l
 
 async function call<T>(path: string, opts: RequestInit & { query?: Record<string, string> } = {}): Promise<T> {
     // iOS 安装包不带漂流瓶（docs/ios-package.md）：所有邮局请求在这里拦下，导入的身份与信件原样留在本机。
-    if (!packageHas('postOffice')) throw new Error('这个版本不提供彼方邮局');
+    if (!packageHas('postOffice')) throw new Error('此版本不提供彼方邮局');
     const base = getPostOfficeBase();
     const qs = opts.query ? '?' + new URLSearchParams(opts.query).toString() : '';
     const res = await fetch(`${base}${path}${qs}`, {

@@ -190,10 +190,10 @@ const CustomAppCatalog: React.FC<Props> = ({ installed, selected, onSelect, onPa
           </div>
         )
       ) : plain.length === 0 && sensitive.length === 0 ? (
-        <p className="py-20 text-center text-sm text-slate-500">还没有 App</p>
+        <p className="py-20 text-center text-sm text-slate-500">暂无 App</p>
       ) : plain.length === 0 && !showSensitive ? (
         <div className="py-20 text-center">
-          <p className="text-sm text-slate-500">只有敏感内容</p>
+          <p className="text-sm text-slate-500">仅有敏感内容</p>
           <div className="mt-3">{sensitiveToggle}</div>
         </div>
       ) : (

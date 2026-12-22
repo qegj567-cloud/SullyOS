@@ -255,7 +255,7 @@ export const ChatParser = {
                     for (const requestedTitle of fileDirectives.requestedTitles) {
                         const file = resolveCollaborationFileByTitle(files, requestedTitle);
                         if (!file) {
-                            addToast(`文件柜里找不到《${requestedTitle}》，已跳过发送`, 'error');
+                            addToast(`文件柜中未找到《${requestedTitle}》，已跳过发送`, 'error');
                             continue;
                         }
                         await replyStep(async () => persist({
@@ -447,7 +447,7 @@ export const ChatParser = {
                         'info'
                     );
                 }
-                if (refusedLocalFile) addToast(`${charName} 想收进歌单，但本地导入的歌不能加入角色歌单`, 'info');
+                if (refusedLocalFile) addToast(`${charName} 想将歌曲加入歌单，但本地导入的歌曲无法加入角色歌单`, 'info');
             } else {
                 // 两头都空：推送里没冻歌（比如那一刻角色的日程不在听歌的时段，或者是本地
                 // 聊天路径），用户此刻也没在放歌。剩下的选择只有跳过 —— 但静默跳过的结果是
@@ -537,7 +537,7 @@ export const ChatParser = {
                 const stamp = contractTimestamp(date, when[2], charTz || timeZone);
                 const local = deviceContractMinute(stamp);
                 if (!local || stamp <= Date.now()) {
-                    addToast('这项约定的时间无效或已过，未加入日历', 'info');
+                    addToast('该约定的时间无效或已过，未加入日历', 'info');
                     continue;
                 }
                 // 设备时区回拨时同一分钟出现两次。固定约定取第一次，第二次不能悄悄提前一小时。

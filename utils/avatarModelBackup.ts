@@ -82,7 +82,7 @@ const isVideoAvatarConfig = (value: unknown): value is VideoAvatarConfig => {
 
 const readManifest = async (zip: JSZip): Promise<AvatarModelBackupManifest> => {
   const entry = zip.file('manifest.json');
-  if (!entry) throw new Error('这不是 Sully 模型备份：缺少 manifest.json。');
+  if (!entry) throw new Error('该文件不是 Sully 模型备份：缺少 manifest.json。');
 
   let value: unknown;
   try {
@@ -93,7 +93,7 @@ const readManifest = async (zip: JSZip): Promise<AvatarModelBackupManifest> => {
 
   const manifest = value as Partial<AvatarModelBackupManifest>;
   if (manifest.format !== AVATAR_MODEL_BACKUP_FORMAT) {
-    throw new Error('这不是 Sully 模型备份，请在上方“导入普通备份”中选择它。');
+    throw new Error('该文件不是 Sully 模型备份，请在上方“导入普通备份”中选择此文件。');
   }
   if (manifest.version !== AVATAR_MODEL_BACKUP_VERSION) {
     throw new Error(`不支持的模型备份版本：${String(manifest.version ?? '未知')}。`);

@@ -225,7 +225,7 @@ export async function installCustomApp(pkg: CustomAppPackage): Promise<Installed
     list = await fetchCustomAppReviewList();
     if (!list) throw new CustomAppInstallRefusedError('审核名单获取失败，请稍后再试');
     if (customAppReviewStatus(fingerprint, list) === 'restricted' && !packageHas('restrictedCustomApps')) throw new CustomAppInstallRefusedError(CUSTOM_APP_RESTRICTED_MESSAGE);
-    if (reviewSourceOf(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本只能安装通过审核的应用');
+    if (reviewSourceOf(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本仅支持安装通过审核的应用');
   }
   await ensureLoaded();
   const id = pkg.manifest.id;
@@ -279,7 +279,7 @@ const USER_ICON_MAX_LENGTH = Math.ceil(PACKAGE_ICON_MAX_BYTES / 3) * 4 + 64;
 /** 用户给 App 换图标。只收内嵌图片，和包里的图标一样只会进 <img src>。包里原来的图标在第一次换时留底。 */
 export async function setCustomAppIcon(id: string, icon: string): Promise<void> {
   if (!icon.startsWith('data:image/')) throw new Error('请选择图片文件');
-  if (icon.length > USER_ICON_MAX_LENGTH) throw new Error('图片太大，换一张小一点的');
+  if (icon.length > USER_ICON_MAX_LENGTH) throw new Error('图片过大，请选择较小的图片');
   await updateInstalled(id, (app) => ({ ...app, icon, packageIcon: app.packageIcon ?? app.icon }));
 }
 

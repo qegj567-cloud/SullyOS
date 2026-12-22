@@ -21,7 +21,7 @@ export function PhotoActions({editor,actors,refresh,compact=false,onPreview,onEx
   {kind==='pair'&&actors.length<2&&<p role="status">当前只有一位居民入镜，请让两个人都在同一房间、形象加载完成后重新进入拍照。</p>}
   <input className="photo-search" aria-label="搜索拍照动作" placeholder="搜索动作" value={query} onChange={e=>setQuery(e.target.value)}/>
   <div className="photo-action-grid">{results.map(e=><button key={e.id} aria-pressed={selected===e.id} disabled={!a||(e.participants===2&&(!b||a===b))} onClick={()=>void apply(e.id,e.defaultTime??(e.kind==='pose'?0:Math.min(1,e.duration)),true)}>{e.thumbnail&&<img loading="lazy" src={`${import.meta.env.BASE_URL}room3d/motions/photo/${e.thumbnail}`} alt="源姿势示意"/>}<span>{e.label}</span></button>)}</div>
-  {!results.length&&<p>没有匹配动作</p>}
+  {!results.length&&<p>未找到匹配的动作</p>}
   </div>
   {entry&&<label className="photo-slider">{entry.kind==='pose'?'静态定格':'动作时刻'}<input aria-label="动作时刻" type="range" disabled={entry.kind==='pose'||busy} min={0} max={Math.max(.1,entry.duration)} step={.05} value={time} onChange={e=>void apply(entry.id,Number(e.target.value))}/><output>{time.toFixed(2)}</output></label>}
   {busy&&<p role="status">加载动作…</p>}{error&&<p role="alert">{error}</p>}

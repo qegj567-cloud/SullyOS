@@ -428,7 +428,7 @@ export const startLateEmotionPoll = (
       settleLateCloudEmotionEvalLog(opts?.taskUuid, false);
       announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
         charId, charName,
-        reason: '云端情绪评估最终没等到（副 API 太慢或报错），这一轮不更新',
+        reason: '未等到云端情绪评估结果（副 API 过慢或报错），本轮不更新',
       });
       announceEmotionDone(charId);
       return;
@@ -486,14 +486,14 @@ export const handleInstantErrorPushMessage = async (data: unknown): Promise<void
  */
 export const describeMultipartFailure = (reason: unknown): string => {
   if (reason === MULTIPART_FAILURE_REASON.TTL_EXPIRED) {
-    return '有一条消息没接收完整（分片没在时限内到齐），重开一下试试';
+    return '有一条消息未接收完整（分片未在时限内到齐），请重新打开后重试';
   }
   if (reason === MULTIPART_FAILURE_REASON.STORAGE_FAILED) {
-    return '有一条消息没接收完整：本机存储写不进去，清点空间后重试';
+    return '有一条消息未接收完整：本机存储无法写入，请清理空间后重试';
   }
   // 剩下的都是「发送端和接收端对不上」这一类，用户自己做不了什么，但要照实说，
   // 别让他以为重开就能好。
-  return '有一条消息没接收完整（分片数据有问题），可以让对方重发一次';
+  return '有一条消息未接收完整（分片数据异常），可让对方重新发送';
 };
 
 /**
@@ -877,7 +877,7 @@ const processInboxMessageWithPostProcessing = async (
       settleLateCloudEmotionEvalLog(message.taskUuid, false);
       announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
         charId: message.charId, charName: message.charName || '',
-        reason: '云端情绪评估晚投但缺少引用键（worker 可能有 bug），这一轮不更新',
+        reason: '云端情绪评估延迟送达但缺少引用键（可能为 Worker 程序错误），本轮不更新',
       });
       announceEmotionDone(message.charId);
     }
@@ -891,7 +891,7 @@ const processInboxMessageWithPostProcessing = async (
       charId: message.charId, charName: message.charName || '',
       reason: typeof workerReason === 'string' && workerReason
         ? `云端情绪评估失败——${workerReason}`
-        : '云端情绪评估无输出（副 API 报错或模型没返回内容，可查 worker 日志）',
+        : '云端情绪评估无输出（副 API 报错或模型未返回内容，可查看 Worker 日志）',
     });
   }
   if (emotionDone || emotionUpdateRaw) {
@@ -1762,7 +1762,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
             charId: message.charId, charName: '',
             reason: typeof workerReason === 'string' && workerReason
               ? `云端评估失败——${workerReason}`
-              : '云端情绪评估无输出（副 API 报错或模型没返回内容，可查 worker 日志）',
+              : '云端情绪评估无输出（副 API 报错或模型未返回内容，可查看 Worker 日志）',
           });
         }
         // 无论成功与否都通知 useChatAI 熄灭 "情绪更新中" 徽章 (buff 已落 / 或这轮没结果).
@@ -1925,7 +1925,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
               settleLateCloudEmotionEvalLog(message.taskUuid, false);
               announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
                 charId: message.charId, charName: message.charName || '',
-                reason: '云端情绪评估晚投但缺少引用键（worker 可能有 bug），这一轮不更新',
+                reason: '云端情绪评估延迟送达但缺少引用键（可能为 Worker 程序错误），本轮不更新',
               });
               announceEmotionDone(message.charId);
             }
@@ -2815,9 +2815,9 @@ export const runInstantChatStatusCheck = async (): Promise<void> => {
       }
 
       await failInstantChatPending(pending.charId, pending.uuid,
-        `联系不上云端 worker（连续 ${count} 次状态查询失败：${lastError.slice(0, 120)}）。`
-        + 'worker 可能已被删除或共享密钥已变，去「设置 → 主动消息 2.0」重新连接并验证'
-        + (taskCancelled ? '' : '；云端那条任务也没能取消，它要是自己跑完了，这一轮的回复稍后可能还会送到'));
+        `无法连接云端 Worker（连续 ${count} 次状态查询失败：${lastError.slice(0, 120)}）。`
+        + 'Worker 可能已被删除或共享密钥已变更，请在「设置 → 主动消息 2.0」重新连接并验证'
+        + (taskCancelled ? '' : '；云端任务取消失败，如该任务自行完成，本轮回复稍后仍可能送达'));
       continue;
     }
     instantStatusCheckFailures.delete(pending.uuid);
@@ -2850,7 +2850,7 @@ export const runInstantChatStatusCheck = async (): Promise<void> => {
         ...(typeof status.lastError?.pushStatus === 'number' ? { pushStatus: status.lastError.pushStatus } : {}),
         ...(reason ? { reason: redactRelayTokensInText(reason).slice(0, 200) } : {}),
       });
-      await failInstantChatPending(pending.charId, pending.uuid, reason ?? '生成失败（云端没记下原因）');
+      await failInstantChatPending(pending.charId, pending.uuid, reason ?? '生成失败（云端未记录原因）');
     } else {
       // 「取不回」的结论 = 行没了 **且账本读到了、里面确实没有这一轮**。账本这一步
       // 没读成（null）的话，结论就建立在一次失败的网络读上——等下一跳再问，

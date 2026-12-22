@@ -24,7 +24,7 @@ const HotNewsWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
         <WidgetCard kind={KIND} size={size} editing={editing} onClick={() => openApp(AppID.HotNews)} className="flex flex-col gap-1 p-3.5">
             <WidgetAppHeader app={AppID.HotNews} title="热点榜"
                 right={news && <span className="sully-widget-time shrink-0 text-[10px] font-medium opacity-60 tabular-nums">{updatedAgoText(news.fetchedAt)}</span>} />
-            {news === null && <WidgetPlaceholder>还没抓到过热点，点开看看</WidgetPlaceholder>}
+            {news === null && <WidgetPlaceholder>暂无热点，点击查看</WidgetPlaceholder>}
             {news && (
                 <span className="flex-1 min-h-0 flex flex-col justify-around">
                     {news.rows.map((row, index) => (

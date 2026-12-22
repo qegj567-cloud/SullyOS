@@ -609,7 +609,7 @@ const RoomApp: React.FC = () => {
             addToast('已恢复今日房间状态', 'info');
         } else {
             // 不在进门时阻塞生成——直接进屋（否则用户要干等很久才进得来）。
-            // 今天的房间内容交给用户进屋后点「更新这一天」再生成；
+            // 今天的房间内容交给用户进屋后点「更新今日房间」再生成；
             // 这里只把聊天期间可能已生成的 todo / 随笔 / 日程读出来填上。
             const existingTodo = await DB.getRoomTodo(c.id, today);
             const existingNotes = await DB.getRoomNotes(c.id);
@@ -629,7 +629,7 @@ const RoomApp: React.FC = () => {
         }
     };
 
-    // 「更新这一天」：进屋后由用户主动触发今日房间生成（首次生成无需二次确认）
+    // 「更新今日房间」：进屋后由用户主动触发今日房间生成（首次生成无需二次确认）
     const handleGenerateToday = () => {
         if (char) initializeRoomState(char, items, true);
         trackEvent('生成今天的房间');
@@ -751,10 +751,10 @@ const RoomApp: React.FC = () => {
 
     const initializeRoomState = async (c: CharacterProfile, currentItems: RoomItem[], force: boolean = false) => {
 
-        // 不能静默 return：API 配置缺失时「更新这一天」会变成点了毫无反应的死按钮
+        // 不能静默 return：API 配置缺失时「更新今日房间」会变成点了毫无反应的死按钮
         // （用户现场：localStorage 被清 → os_api_config 丢失 → 此处静默退出）。
         if (!apiConfig?.baseUrl || !apiConfig?.apiKey) {
-            addToast('请先在设置里配置 API（生成今日房间需要调用模型）', 'error');
+            addToast('请先在「设置」中配置 API（生成今日房间需要调用模型）', 'error');
             return;
         }
 
@@ -1033,7 +1033,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
         if (!todaysTodo) return;
         const item = todaysTodo.items[index];
         const ok = await requestConfirm({
-            title: '删除这条今日计划？',
+            title: '删除此计划？',
             message: item ? `「${item.text}」将被移除。` : '该条计划将被移除。',
             confirmText: '确认删除',
             variant: 'danger',
@@ -1049,10 +1049,10 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     const handleDeleteNote = async (id: string) => {
         const note = notebookEntries.find(n => n.id === id);
         const ok = await requestConfirm({
-            title: '删除这页私密记事？',
+            title: '删除此页私密记事？',
             message: note?.relatedMessageId
                 ? '将同时清除关联的对话记录，彻底粉碎后无法恢复。'
-                : '彻底粉碎后这页记事将无法恢复。',
+                : '彻底粉碎后此页记事将无法恢复。',
             confirmText: '确认删除',
             variant: 'danger',
         });
@@ -1435,7 +1435,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
         addToast(
             failed
                 ? `已导入 ${imported.length} 件素材，${failed} 件失败`
-                : `已批量导入 ${imported.length} 件素材，在「家具超市 · 自定义」里摆放`,
+                : `已批量导入 ${imported.length} 件素材，可在「家具超市 · 自定义」中摆放`,
             failed ? 'info' : 'success'
         );
         trackEvent('批量导入家具素材');
@@ -1450,7 +1450,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
         if (!file) return;
         try {
             const data = JSON.parse(await readShareText(file, 'room'));
-            if (!data || !Array.isArray(data.items)) throw new Error('缺少 items，不是有效的小屋样板房文件');
+            if (!data || !Array.isArray(data.items)) throw new Error('文件缺少物品数据，不是有效的小屋样板房文件');
             setPendingImport(data);
         } catch (err: any) {
             addToast(`无法读取小屋文件: ${err?.message || err}`, 'error');
@@ -1882,9 +1882,9 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         {/* 角色网格 */}
                         <div className="relative z-10 flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-4">
                             {characters.length === 0 ? (
-                                <div className={`text-center text-[12px] py-16 ${th.empty}`}>还没有角色，先去「神经链接」创建一个吧。</div>
+                                <div className={`text-center text-[12px] py-16 ${th.empty}`}>暂无角色，请先前往「神经链接」创建。</div>
                             ) : visitChars.length === 0 ? (
-                                <div className={`text-center text-[12px] py-16 ${th.empty}`}>该分组下没有角色</div>
+                                <div className={`text-center text-[12px] py-16 ${th.empty}`}>该分组下暂无角色</div>
                             ) : (
                                 <div className="grid grid-cols-2 gap-4">
                                     {visitChars.map((c, i) => {
@@ -1972,7 +1972,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     // Sully Check
     const isSully = char?.id === 'preset-sully-v2' || char?.name === 'Sully';
 
-    // 今天的房间是否已生成（lastRoomDate 命中今日即视为已生成）——决定是否提示「更新这一天」
+    // 今天的房间是否已生成（lastRoomDate 命中今日即视为已生成）——决定是否提示「更新今日房间」
     const todayGenerated = !!char && char.lastRoomDate === getVirtualDay(char);
     const todoPanelStatus = getRoomTodoPanelStatus({ hasTodo: !!todaysTodo, generating: isInitializing, failed: todoGenFailed, dayGenerated: todayGenerated });
 
@@ -2003,7 +2003,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     return (
         <div className="h-full w-full bg-[#f8fafc] flex flex-col relative overflow-hidden font-sans select-none">
 
-            {/* 「更新这一天」时一趟把整个房间生成出来（按次计费，所以一趟读完，之后逛屋不再等待）。
+            {/* 「更新今日房间」时一趟把整个房间生成出来（按次计费，所以一趟读完，之后逛屋不再等待）。
                 慢是必然的，这里用小字向用户解释清楚为什么。进门本身不再触发它。 */}
             {isInitializing && (
                 <div className="absolute inset-0 z-[500] bg-white flex flex-col items-center justify-center animate-fade-in px-10 text-center">
@@ -2143,7 +2143,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                         {item.done && <svg className="w-3 h-3 text-white" viewBox="0 0 20 20" fill="currentColor"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/></svg>}
                                     </div>
                                     <span onClick={() => handleToggleTodo(idx)} className={`text-sm leading-relaxed transition-all flex-1 cursor-pointer ${item.done ? 'text-slate-300 line-through decoration-slate-300' : 'text-slate-700 font-medium'}`}>{item.text}</span>
-                                    <button onClick={() => void handleDeleteTodo(idx)} aria-label="删除这条计划" className="text-slate-300 hover:text-red-400 px-1 transition-colors">×</button>
+                                    <button onClick={() => void handleDeleteTodo(idx)} aria-label="删除此计划" className="text-slate-300 hover:text-red-400 px-1 transition-colors">×</button>
                                 </li>
                             ))}</ul> : todoPanelStatus === 'generating' ? (
                                 <div className="text-center py-10 text-slate-400 text-xs">生成中…</div>
@@ -2152,7 +2152,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     <p className="text-xs text-slate-400">{todoPanelStatus === 'failed' ? '这次没生成出今日计划' : '今天的计划还没生成'}</p>
                                     {/* 今天的房间已生成过时，重试会覆盖物品反应和问候，走「强制刷新」那道确认 */}
                                     <button onClick={() => { setShowSidebar(false); if (todayGenerated) setShowRefreshConfirm(true); else handleGenerateToday(); }} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary text-xs font-bold active:scale-95 transition-transform">
-                                        {todoPanelStatus === 'failed' ? '重新生成' : '更新这一天'}
+                                        {todoPanelStatus === 'failed' ? '重新生成' : '更新今日房间'}
                                     </button>
                                 </div>
                             )}
@@ -2217,7 +2217,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             </button>
                         </>
                     )}
-                    {/* REFRESH BUTTON — 仅在今天已生成时露出（未生成时走下方「更新这一天」横幅） */}
+                    {/* REFRESH BUTTON — 仅在今天已生成时露出（未生成时走下方「更新今日房间」横幅） */}
                     {mode === 'view' && todayGenerated && (
                         <button onClick={() => setShowRefreshConfirm(true)} className="p-2 bg-white/90 rounded-full shadow-md text-slate-500 hover:text-primary active:scale-90 transition-transform" title="强制刷新今日">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
@@ -2230,7 +2230,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             {/* Observation Card (Bottom) */}
             {observationText && mode === 'view' && <div className="absolute left-4 right-4 bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="text-slate-400 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
 
-            {/* 「更新这一天」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
+            {/* 「更新今日房间」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
             {mode === 'view' && !todayGenerated && !isInitializing && !observationText && (
                 <div className="absolute left-4 right-4 bg-white p-4 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up flex items-center gap-3" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     <div className="w-10 h-10 rounded-xl bg-primary-light flex items-center justify-center shrink-0">
@@ -2241,7 +2241,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         <p className="text-[11px] text-slate-400 leading-snug mt-0.5">物品反应、今日计划与随笔会在这一次里生成，需要一点时间。</p>
                     </div>
                     <button onClick={handleGenerateToday} className="shrink-0 px-4 py-2.5 rounded-xl bg-primary-fill text-on-primary text-xs font-bold shadow-md active:scale-95 transition-transform">
-                        更新这一天
+                        更新今日房间
                     </button>
                 </div>
             )}
@@ -2378,7 +2378,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         <div className="grid grid-cols-2 gap-3">
                             {BUILTIN_ROOM_TEMPLATES.map(template => renderTemplateButton(template, openBuiltInRoomTemplate, sampleRoomLoadingId === template.id ? '读取中...' : '打开导入'))}
                         </div>
-                        <p className="text-[9px] text-slate-400 leading-relaxed mt-2">打开后可选择替换当前小屋，或只把样板房物品合并进来。</p>
+                        <p className="text-[9px] text-slate-400 leading-relaxed mt-2">打开后可选择替换当前小屋，或仅合并样板房物品。</p>
                     </div>
                     {Object.entries(displayLibrary).map(([category, assets]) => (
                         assets && assets.length > 0 && (
@@ -2452,7 +2452,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                 <button onClick={() => setEditItemType('furniture')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'furniture' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>家具</button>
                                 <button onClick={() => setEditItemType('rug')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'rug' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>地毯</button>
                             </div>
-                            <p className="text-[9px] text-slate-400 mt-1">类型改动只影响之后新摆放的物品，已摆好的不受影响。</p>
+                            <p className="text-[9px] text-slate-400 mt-1">类型改动仅影响之后新摆放的物品，已摆放的不受影响。</p>
                         </div>
                         <div>
                             <label className="text-[10px] font-bold text-slate-400 block mb-1">分类</label>
@@ -2513,7 +2513,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     <div>
                         <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">物品描述</label>
                         <input value={customItemDescription} onChange={e => setCustomItemDescription(e.target.value)} placeholder="例如: 一个很软的沙发，坐上去就陷进去了。" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-purple-500" />
-                        <p className="text-[9px] text-slate-400 mt-1">这段描述会告诉 AI 这是什么，以及如何互动。</p>
+                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此描述了解物品及其互动方式。</p>
                     </div>
                 </div>
             </Modal>
@@ -2584,8 +2584,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         <textarea value={exportDescription} onChange={e => setExportDescription(e.target.value)} rows={3} placeholder="介绍一下这套样板房：风格、亮点、适合谁住…" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 resize-none" />
                     </div>
                     <div className="bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5 text-[10px] text-emerald-700 leading-relaxed">
-                        导出内容：名称、描述、墙面/地板配置，以及 {items.length} 件物品各自的图像与相对摆放位置（x/y 为房间百分比坐标，任何屏幕都能原样复原）。
-                        <br />图床链接原样保留；本机上传的图会转成 base64 内嵌进 JSON，文件自包含、可直接分享。
+                        导出内容：名称、描述、墙面/地板配置，以及 {items.length} 件物品各自的图像与相对摆放位置（x/y 为房间百分比坐标，任意屏幕均可原样还原）。
+                        <br />图床链接原样保留；本机上传的图片会内嵌至文件中，可直接分享。
                     </div>
                 </div>
             </Modal>
@@ -2597,7 +2597,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 onClose={() => !isImportingRoom && setPendingImport(null)}
                 footer={
                     <div className="flex gap-2 w-full">
-                        <button onClick={() => applyRoomImport('merge')} disabled={isImportingRoom} className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1`}>合并进当前小屋</button>
+                        <button onClick={() => applyRoomImport('merge')} disabled={isImportingRoom} className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1`}>合并至当前小屋</button>
                         <button onClick={() => applyRoomImport('replace')} disabled={isImportingRoom} className="flex-1 py-3 bg-sky-500 text-white font-bold rounded-2xl text-xs disabled:opacity-50">{isImportingRoom ? '导入中...' : '替换当前小屋'}</button>
                     </div>
                 }
@@ -2612,8 +2612,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             <p className="text-[10px] text-slate-400 mt-1.5">共 {pendingImport.items.length} 件物品{pendingImport.room?.wallImage || pendingImport.room?.floorImage ? ' · 含墙面/地板' : ''}</p>
                         </div>
                         <div className="bg-sky-50 border border-sky-100 rounded-xl px-3 py-2.5 text-[10px] text-sky-700 leading-relaxed">
-                            <b>替换</b>：清掉现有家具，按样板房原样复原（含墙面/地板）。
-                            <br /><b>合并</b>：保留现有布局，把样板房的物品追加进来（不动背景）。
+                            <b>替换</b>：清除现有家具，按样板房原样还原（含墙面/地板）。
+                            <br /><b>合并</b>：保留现有布局，追加样板房的物品（背景不变）。
                             <br />物品改动可用装修模式左上角的「撤销」恢复。
                         </div>
                     </div>

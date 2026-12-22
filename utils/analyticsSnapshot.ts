@@ -787,7 +787,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         应用锁: appLockStage(src.characters),
 
         // ── Spark ──
-        // 「最多留」和「保存多久」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
+        // 「最多保留」和「保存时长」压成一格（如「300条 一直留」），省一格属性宽度；没定过默认值报「未设定」。
         Spark帖子保留: sparkRetentionSnapshotValue(),
 
         // ── 自定义 App ──

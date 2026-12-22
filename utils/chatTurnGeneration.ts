@@ -107,15 +107,15 @@ ${prompt}
     signal.throwIfAborted();
     if (isOutputLimitReason(readFinishReason(response))) throw new Error('候选回复被截断，请提高输出上限后重试。');
     const content = splitInlineThinking(extractContent(response)).content.trim();
-    if (!content) throw new Error('模型没有返回正文，请重试。');
+    if (!content) throw new Error('模型未返回正文，请重试。');
     let bubbles: DraftBubble[];
     if (mode === 'format') {
         const result = extractJson(content);
-        if (!Array.isArray(result?.edits)) throw new Error('没有收到有效的修复结果，请重试。');
+        if (!Array.isArray(result?.edits)) throw new Error('未收到有效的修复结果，请重试。');
         const edits = new Map<number, string>();
         for (const item of result.edits) {
             if (!item || !Number.isInteger(item.index) || item.index < 0 || item.index >= originals.length
-                || typeof item.replacement !== 'string' || edits.has(item.index)) throw new Error('修复结果没有对应到原气泡，请重试。');
+                || typeof item.replacement !== 'string' || edits.has(item.index)) throw new Error('修复结果未能对应原气泡，请重试。');
             edits.set(item.index, item.replacement);
         }
         bubbles = originals.flatMap((row, i) => {
@@ -135,7 +135,7 @@ ${prompt}
         if (reply.assistantSurface && plan.character) {
             const surfaces = renderDraft(reply.assistantSurface, settings, history).filter(bubble => bubble.type === 'text');
             const spoken = bubbles.filter(bubble => bubble.type === 'text');
-            if (spoken.length !== surfaces.length) throw new Error('候选回复的外显与正文气泡没有对齐，请重试。');
+            if (spoken.length !== surfaces.length) throw new Error('候选回复的外显与正文气泡未对齐，请重试。');
             spoken.forEach((bubble, i) => {
                 bubble.metadata = { ...bubble.metadata, sarModuleSurface: createSARModuleSurfaceMeta(plan.character!, surfaces[i].content) };
             });

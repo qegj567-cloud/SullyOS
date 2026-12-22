@@ -627,7 +627,7 @@ export const useChatAI = ({
     ) => {
         if (isTyping || !char) return;
         const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
-        if (!effectiveApi.baseUrl) { addToast('请先在设置里填好 API', 'error'); return; }
+        if (!effectiveApi.baseUrl) { addToast('请先在设置中填写 API', 'error'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
         const musicSnapshot = loadMusicPlaybackSnapshot();
@@ -936,11 +936,12 @@ export const useChatAI = ({
                     // sendInstantChatTurn 没发出去同一口径：明确落系统消息 + 弹错，这一轮不发起
                     // 本地生成，用户稍后重发即可。**绝不静默退回本地生成**。收尾交给 finally
                     // （熄 isTyping / 停 KeepAlive），和那条失败路径同一段。
-                    const reason = '即时对话暂时出了点问题：本地配置这一刻读不出来（可能是存储正忙）。这条没有发出去，稍等几秒重新发一次就好。';
+                    const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
+                    const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
                     await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
                     setMessages(await replyStep(readRefreshTail));
-                    if (showError) showError('即时对话发送失败', reason);
+                    if (showError) showError('即时对话发送失败', detail);
                     else addToast(reason, 'error');
                     return;
                 }
@@ -1140,7 +1141,7 @@ export const useChatAI = ({
                         // 静默熄灯, 用户只看到「情绪永远不更新」—— 给一条可操作的提示。
                         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
                             charId: charIdAtArm, charName: charNameAtArm,
-                            reason: '云端情绪评估超时无回音——worker 可能是旧版（不支持情绪评估），请去「设置 → 主动消息 2.0」点一下「更新 Worker」后重试',
+                            reason: '云端情绪评估超时未响应，Worker 可能是旧版本（不支持情绪评估），请前往「设置 → 主动消息 2.0」点击「更新 Worker」后重试',
                         });
                     }, delayMs));
                 };
@@ -2545,7 +2546,7 @@ export const useChatAI = ({
             if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
                 await DB.saveMessage({
                     charId: char.id, role: 'system', type: 'text',
-                    content: `[瑞一杯失败] ${errMsg}\n\n大概率是你当前聊天用的「模型/中转」不支持函数调用(function calling / tools)——瑞一杯靠角色自己调工具点单, 模型不支持就会直接报 400。\n解决: 换一个支持 tools 的模型/中转 (如官方 OpenAI / Claude / 多数主流中转)。${IS_IOS_PACKAGE ? '' : '\n另外确认: APK 是全新存储, 你的聊天 API 配置(密钥/地址/模型)在 APK 里填好了吗?'}`,
+                    content: `[瑞一杯失败] ${errMsg}\n\n当前聊天使用的模型或中转可能不支持函数调用（function calling / tools）。瑞一杯需由角色调用工具点单，模型不支持时会返回 400。\n请更换为支持 tools 的模型或中转（如官方 OpenAI / Claude / 多数主流中转）。${IS_IOS_PACKAGE ? '' : '\n另请确认：APK 使用独立存储，需在 APK 内重新填写聊天 API 配置（密钥、地址、模型）。'}`,
                 });
             } else {
                 // 输出上限：上面已经弹出报错自检给完整说明，聊天里只留一句原因和去处，同一段话不出现两遍
