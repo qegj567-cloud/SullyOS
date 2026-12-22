@@ -809,9 +809,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         history = [line for line in text.splitlines() if line.startswith("- 0\\.")]
         self.assertEqual(len(history), 3)  # 只列最近三个
         self.assertIn("另有 2 个更早的版本", text)
-        self.assertNotIn("c" * 64, text)  # 历史版本不列指纹，这次的只留前几位
-        self.assertNotIn(FP, text)
-        self.assertIn(f"指纹 `{FP[:12]}`", text)
+        self.assertNotIn("c" * 64, text)  # 历史版本不列指纹
+        self.assertIn(f"```\n{FP}\n```", text)  # 这次的写全，单独成块方便复制
 
     async def test_submit_message_lists_network_requests_and_secrets(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
@@ -1100,8 +1099,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertIn("有暗门", dm[2]["content"])
         self.assertIn("已撤销", self.final_text(calls))
-        calls = await self.fire(self.revoke_it(), fail={("POST", "/channels/dm1/messages"): 403})
+        report = next(c for c in calls if c[:2] == ("POST", f"/channels/{REVIEW_CH}/messages"))
+        for part in ("日记", "已被撤销", "有暗门", "<@1>", FP):
+            self.assertIn(part, report[2]["content"])
+        calls = await self.fire(self.revoke_it(), fail={("POST", "/channels/dm1/messages"): 403,
+                                                        ("POST", f"/channels/{REVIEW_CH}/messages"): 403})
         self.assertIn("私聊作者失败", self.final_text(calls))
+        self.assertIn("审核频道里的说明发送失败", self.final_text(calls))
         self.review_routes["/admin/revoke"] = (404, {"error": "该指纹未登记"})
         self.assertIn("未找到此指纹", self.final_text(await self.fire(self.revoke_it())))
 

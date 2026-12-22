@@ -1510,9 +1510,7 @@ class Relay:
                         summary: dict | None = None) -> str:
         """审核频道里的送审消息，给审核人读：标题、概况、简介、更新内容、manifest 明细、截图、历史版本。
         太长时从后往前去掉明细，整条不超过 REVIEW_TEXT_MAX。"""
-        # 指纹只留前 12 位，够对上是哪一版；完整的在通过后接上的安装链接里
-        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}",
-                f"指纹 {md_code(str(info.get('fingerprint') or '')[:12])}"]
+        meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}"]
         if info.get("author"):
             meta.append(f"署名 {md_text(info['author'], 40)}")
         if summary:
@@ -1523,6 +1521,8 @@ class Relay:
         # 别人用过这个标识：可能是冒用。历史只列最近几个，所以整体先提醒一句
         if any(str(row.get("authorId")) != author_id for row in same):
             head.append("⚠️ **注意：此标识下有他人登记过的版本，可能为冒用，见历史版本。**")
+        # 完整指纹单独放代码块：撤销、标记、查询都要填它，代码块可以整段复制
+        head.append(f"```\n{info.get('fingerprint') or ''}\n```")
         if info.get("description"):
             head.append(quote_lines(info["description"], 300, 1))
         if notes:
@@ -2402,6 +2402,12 @@ class Relay:
         if result.get("authorId"):
             sent = await self.send_dm(str(result["authorId"]), review_message(notice, public=True))
             lines.append("已私聊作者。" if sent else "私聊作者失败（对方可能已关闭私信）。")
+        # 命令的回复只有执行的人看得到，在审核频道留一条，其他审核人才知道
+        status, _ = await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note",
+                                       json=review_message(f"{notice}\n审核人：{mention(reviewer_id)}\n"
+                                                           f"指纹：{md_code(fingerprint)}", public=True))
+        if status >= 300:
+            lines.append("审核频道里的说明发送失败。")
         return "\n".join(lines)
 
     async def revoke_author_job(self, reviewer_id: str, author_id: str, reason: str) -> str:
