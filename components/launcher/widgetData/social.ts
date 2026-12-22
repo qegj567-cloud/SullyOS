@@ -8,7 +8,7 @@ import { useOS } from '../../../context/OSContext';
 import { DB } from '../../../utils/db';
 import { AnticipationDB } from '../../../utils/memoryPalace/db';
 import type { Anticipation } from '../../../utils/memoryPalace/types';
-import { chatPreviewText } from '../../../utils/chatMessageVisibility';
+import { chatPreviewText } from '../../../utils/chatPreviewText';
 import { launchNavigationShortcut } from '../../../utils/navigationShortcutLaunch';
 import type { NavigationShortcut } from '../../../utils/navigationShortcuts';
 import { readFirstPrivateMessageAt, readLatestMessageBySource } from '../../../utils/launcherWidgetReads/social';

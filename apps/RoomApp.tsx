@@ -14,7 +14,7 @@ import { sampleImageTopTone, type StatusBarTone } from '../utils/statusBarTonePr
 import TokenImg from '../components/os/TokenImg';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { safeResponseJson, extractJson } from '../utils/safeApi';
+import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
 import { Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
 import { FURNITURE_ICONS } from '../utils/furnitureIcons';
 const Home3DView = React.lazy(() => import('./room3d/Home3DSetupEntry'));
@@ -708,7 +708,7 @@ const RoomApp: React.FC = () => {
 
             if (response.ok) {
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                const rawContent = data.choices?.[0]?.message?.content || '';
+                const rawContent = extractContent(data);
 
                 // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
                 // ——模型常常直接回一句「你好呀～」而不裹 JSON，这本身就是完美的欢迎语，
@@ -890,7 +890,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
 
             if (response.ok) {
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                let content = data.choices?.[0]?.message?.content || "";
+                const content = extractContent(data);
                 
                 // CRITICAL FIX: Empty content check triggers fallback
                 if (!content) {

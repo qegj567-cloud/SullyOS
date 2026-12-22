@@ -343,7 +343,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       const { apiConfig } = getState();
       if (!canSynthesizeSpeech(char, apiConfig)) throw new HostApiError('unavailable');
       // 和聊天语音条一样按服务商清洗（各家认的语气标签不同），语种用角色私聊的语音设置
-      const spoken = cleanTextForTtsProvider(text, apiConfig);
+      const spoken = cleanTextForTtsProvider(text, apiConfig, char);
       if (!spoken.trim()) throw new HostApiError('invalid_argument');
       try {
         return await synthesizeSpeech(spoken, char, apiConfig, {

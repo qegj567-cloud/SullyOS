@@ -639,10 +639,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         if ((sarMode === 'fishing' || sarMode === 'market') && isOutputLimitReason(readFinishReason(data))) {
             return {ok:false,room:'sar',reason:'truncated'};
         }
-        const content = choice?.message?.content;
-        // Only a final answer can authorize a transaction. Never use hidden reasoning here.
-        let aiContent = typeof content === 'string' ? content : extractContent({choices:[{message:{content}}]});
-        aiContent = aiContent.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        // Only a final answer can authorize a transaction. extractContent never returns hidden reasoning.
+        let aiContent = extractContent(data);
         const titleProposal = extractKanataTitle(aiContent, sarMode === 'fishing' || sarMode === 'garden' || (sarMode === 'market' && !/<ACTION>/i.test(aiContent)));
         aiContent = titleProposal.content;
         if (!aiContent.trim()) return { ok: false, room: room.id, reason: 'empty' };

@@ -3,7 +3,7 @@ import { DB } from './db';
 import { safeFetchJson } from './safeApi';
 import { buildSARArchiveMarkdown, deleteSARIdentityCard, loadSARSimulationMessages, parseSARSimulationReply, readSARSimulationState, runSARSimulationTurn, startSARSimulationRun, SAR_SIMULATION_STORAGE_KEY } from './vrWorld/sarSimulation';
 import { findSARPendingReply, replaceSARSimulationReply, replaceSARSimulationUserMessage, resolveSARReplyRetry } from './vrWorld/sarSimulationEdits';
-vi.mock('./safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('./safeApi', async original => ({ ...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
 vi.mock('./vrWorld/vrApi', () => ({ getVRApi: async () => null, logVRApiCall: vi.fn() }));
 let serial=0;
 async function seed(completed=false) {

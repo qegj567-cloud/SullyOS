@@ -28,9 +28,17 @@
 
 默认开：这是鱼声官方给 S3 的写法，效果有问题能尽早在真实使用里暴露。S3 到底有多听话还没人在实机上听过（固定标签模式当初就是靠耳朵实测才收紧的），所以留了开关，并带一条切换埋点 `切换鱼声S3表演指引`，看有多少人主动关掉；分母是冷启动快照「当前功能启用」里的「鱼声S3表演指引」（`没用鱼声` / `非S3` / `开` / `关`）。
 
+## 标签怎么到合成
+
+`cleanTextForTtsFish` 之前的步骤不能删标签：
+
+- 收不收敛按角色实际用的模型判断，`cleanTextForTtsProvider` 要传角色，否则角色单独用 S3 时会先按全局模型收敛一遍。
+- 通话正文里的 `[sad]`、`[angry]` 等情绪标签只在 MiniMax 下删（`prepareCallEmotionTags`），鱼声和 ElevenLabs 靠它们演。
+- 见面的台词引号里写的标签保留到合成；行首的立绘标签和 `[v:xxx]` 不朗读。
+
 ## 显示清洗
 
 - `stripFishMarkupForDisplay`（电话、同行字幕）：删掉所有 80 字符以内的方括号指示和成对标签。
-- `stripFishCuesForDisplay`（聊天气泡）：只删认得出的指示，普通气泡里的 `[doge]` 这类表情代码保留。口播文字那一处多传 `englishDirections`，凡是小写英文开头的方括号短语都当指示删掉，S3 的自由描述也就不会露给用户看。
+- `stripFishCuesForDisplay`（聊天气泡，`utils/voiceCues.ts`）：只删认得出的指示，普通气泡里的 `[doge]` 这类表情代码和 `(Microsoft Office)` 这类括注保留。显示按整词认标记，合成按「包含」认：显示认错会删掉正文，合成认不出会丢掉语气。口播文字那一处多传 `englishDirections`，凡是小写英文开头的方括号短语都当指示删掉，S3 的自由描述也就不会露给用户看。
 
-回归测试在 `utils/fishAudioTts.s3.test.ts`。
+回归测试在 `utils/fishAudioTts.s3.test.ts`、`utils/fishTagDelivery.test.ts`。

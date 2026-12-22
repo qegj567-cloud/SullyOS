@@ -7,7 +7,7 @@ import { CharacterProfile, PhoneContact, UserProfile, ConvTopic, PhoneEvidence }
 import { ContextBuilder, type CharacterContextInput, type ContextMessage } from './context';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { DB } from './db';
-import { safeResponseJson } from './safeApi';
+import { safeResponseJson, extractContent } from './safeApi';
 import { phoneTranscriptToText } from './phoneTranscript';
 import type { ApiCallMeta } from './apiCallLog';
 
@@ -251,7 +251,7 @@ async function chatCompletion(api: MiniApiConfig,
     } as RequestInit);
     if (!res.ok) throw new Error(`LLM ${res.status}`);
     const data = await safeResponseJson(res);
-    return (data?.choices?.[0]?.message?.content || '').trim();
+    return extractContent(data);
 }
 
 /** 取某角色的有效原文范围（自适应 / 手动），压成纯文本 */

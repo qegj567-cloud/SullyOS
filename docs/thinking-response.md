@@ -11,6 +11,18 @@
 
 非流式响应统一成字符串正文及 `reasoning_content`，保留独立的 `anthropic_content`、`anthropic_thinking` 和 `reasoning_details` 字段；Anthropic 原生工具续答仍使用原转换器保存的签名块。SSE 可见摘要按增量拼接，不把加密签名解释为文字。
 
+### 在哪一层去掉
+
+公共请求层（`safeResponseJson`、`safeFetchJson`，以及云端代跑结果拼回响应时）用 `normalizeAssistantCompletion` 把正文**开头**的 `<think>` 块挪到 `message.inline_thinking`，读正文的地方不用各自处理。
+
+- 只认开头：这一层不知道正文是散文、JSON 还是代码，正文中间的 `<think>` 可能就是用户要的内容（例如让模型写提示词）。直接把正文给用户看的调用点用 `extractContent`，它会去掉全部思考块。
+- 单独放一个字段，不并进 `reasoning_content`：工具轮会把 `reasoning_content` 原样发回给模型；电话和协同工作在正文为空时会把它当作放错字段的回答，正文里明确标成思考的内容不能走这条兼容。
+- 心象用 `readAssistantThinking` 读，三处来源（独立字段、`inline_thinking`、正文里剩下的块）合在一起。
+
+讲义、网页、小说这类长文可能本来就在介绍这些标签，用 `extractContent` 会把没闭合的 `<think>` 之后全部截掉，改用 `readAssistantMessage(message).content`：开头的思考已由公共层去掉，其余原样保留。
+
+其他新增调用点取正文用 `extractContent`，需要对字符串处理时用 `splitInlineThinking`，不另写正则。自己发请求的地方用 `safeResponseJson` 读响应。电话和协同工作之外，不拿 `reasoning_content` 补空正文。`utils/thinkingStripUnified.test.ts` 会扫描源码检查这两条。
+
 `extractContent` 不再用思考代替空正文。Worker 也不使用 SDK 的思考回退值覆盖明确为空的回答。云端心象仍只回传最终回复轮，且只挂第一条推送，长内容沿用旁路存储。
 
 ## 用户侧边界

@@ -1,3 +1,4 @@
+import { splitInlineThinking } from '../assistantThinking';
 import { socialReadingClock } from '../timezone';
 /**
  * 「彼方」prompt 构造与输出解析。
@@ -675,8 +676,7 @@ export function parseSignalOutput(raw: string, mode: 'append' | 'start', cap: nu
 
     if (lines.length === 0) {
         // 兜底：剥掉所有已知标签与 <think>，取前 1~2 非空行
-        const cleaned = raw
-            .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        const cleaned = splitInlineThinking(raw).content
             .replace(/<动态>[\s\S]*?<\/动态>/g, '')
             .replace(/<标题>[\s\S]*?<\/标题>/g, '')
             .replace(/<主题>[\s\S]*?<\/主题>/g, '')

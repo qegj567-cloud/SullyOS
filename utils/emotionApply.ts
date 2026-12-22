@@ -1,3 +1,4 @@
+import { splitInlineThinking } from './assistantThinking';
 import { DB } from './db';
 import {parseHomeEmotion} from './homeEmotion';
 import type { CharacterProfile, CharacterBuff } from '../types';
@@ -297,7 +298,8 @@ const salvageFields = (repairedRaw: string): EmotionEvalResult | null => {
  * 转义字符串内裸引号 → 去尾逗号 → 补全截断. 全灭后走字段级正则抢救. 实在没有 → null.
  */
 export function parseEmotionEvalOutput(rawText: string): EmotionEvalResult | null {
-    const raw = (rawText || '').trim();
+    // 思考里常先打一份 JSON 草稿，不能抢在正式结果前面；整段都在思考标签里时才退回原文。
+    const raw = splitInlineThinking(rawText || '').content.trim() || (rawText || '').trim();
     if (!raw) return null;
 
     const candidates: string[] = [];
@@ -367,6 +369,8 @@ export function extractAssistantText(message: any): string {
             .join('\n');
         if (joined.trim()) return joined;
     }
+    // 正文只写了 <think> 的不算「答案放错字段」，思考字段里的草稿不能当成结果。
+    if (message.inline_thinking) return '';
     const r = message.reasoning_content;
     if (typeof r === 'string' && r.trim()) return r;
     return '';

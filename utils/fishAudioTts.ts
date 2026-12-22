@@ -22,6 +22,9 @@ import type { TtsResult, TtsSynthesisOptions } from './minimaxTts';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { FISH_CUE_SYNONYMS, FISH_SCOPED_TAG_RE, FISH_SUPPORTED_CUES, isVoiceCuePhrase } from './voiceCues';
+
+export { stripFishCuesForDisplay } from './voiceCues';
 
 const FISH_PROXY_PATH = '/api/fishaudio/tts';
 const FISH_UPSTREAM = 'https://api.fish.audio/v1/tts';
@@ -147,63 +150,12 @@ export const fishS3DirectionsActive = (apiConfig: APIConfig, char?: CharacterPro
 export const getFishVoiceActingGuide = (): string =>
   getFishS3Directions() ? FISH_S3_VOICE_ACTING_GUIDE : FISH_VOICE_ACTING_GUIDE;
 
-// S3 / Drama 3 的成对标签，只改包住的几个字。S2 不认会念出来，所以非 S3 模式合成前删掉标签、留下文字。
-const FISH_SCOPED_TAG_RE = /<\/?(?:whisper|emphasis|soft|fast|slow|stress|forceful)>/gi;
-
 // 鱼声方括号 cue：单层 [..]（区别于系统标记 [[..]]），内容 1–40 字符。
 const FISH_BRACKET_CUE_RE = /\[[^\[\]]{1,80}\]/g;
 
-// ⚠️ Fish 实际可靠生效的标签就这一小撮（来自 app UI 调色板）。其它自然语言标签
-// （[smug]/[teasing]/[curious]… 这种）S2.1 大多弱响应甚至忽略 → 听起来像没打标签、平。
-// 所以一律把 cue 归一到这个支持集，映射不到的丢弃。
-const FISH_SUPPORTED_CUES = new Set([
-  // 情感语调
-  'angry', 'sad', 'embarrassed', 'emphasis', 'whispering', 'soft', 'breathy', 'excited',
-  // 音效
-  'laughing', 'chuckling', 'moaning', 'clear throat', 'sobbing', 'crying loudly',
-  'sighing', 'panting', 'groaning', 'crowd laughing', 'background laughter', 'audience laughing',
-  // 停顿
-  'pause', 'long pause',
-]);
-
-// 把模型可能写出的各种 cue（同义词 / MiniMax 习惯 / 自造词 / 圆括号声音标签）映射到支持集。
-const FISH_CUE_SYNONYMS: Record<string, string> = {
-  // 停顿（含 MiniMax/旧版写法）
-  'break': 'pause', 'short pause': 'pause',
-  'long-break': 'long pause', 'longbreak': 'long pause', 'long break': 'long pause',
-  // 正面情绪 → 官方正面只有 excited
-  happy: 'excited', joyful: 'excited', delighted: 'excited', cheerful: 'excited', glad: 'excited',
-  smug: 'excited', proud: 'excited', gleeful: 'excited', playful: 'excited', teasing: 'excited',
-  confident: 'excited', surprised: 'excited', amazed: 'excited', curious: 'excited', hopeful: 'excited',
-  enthusiastic: 'excited', eager: 'excited',
-  // 生气/烦躁
-  annoyed: 'angry', irritated: 'angry', frustrated: 'angry', mad: 'angry', furious: 'angry', grumpy: 'angry',
-  // 难过/失落/撒娇示弱
-  unhappy: 'sad', disappointed: 'sad', hurt: 'sad', depressed: 'sad', pleading: 'sad', sulking: 'sad', lonely: 'sad', regretful: 'sad',
-  // 害羞/尴尬
-  shy: 'embarrassed', bashful: 'embarrassed', awkward: 'embarrassed', flustered: 'embarrassed',
-  // 轻柔/温柔/疲惫/平静 → soft
-  'soft tone': 'soft', gentle: 'soft', tender: 'soft', warm: 'soft', calm: 'soft', soothing: 'soft',
-  tired: 'soft', sleepy: 'soft', relaxed: 'soft', sincere: 'soft',
-  // 气声/紧张/害怕 → breathy
-  nervous: 'breathy', anxious: 'breathy', scared: 'breathy', fearful: 'breathy', worried: 'breathy', timid: 'breathy',
-  // 悄悄话
-  whisper: 'whispering', hushed: 'whispering', murmuring: 'whispering',
-  // 强调
-  emphatic: 'emphasis', stressing: 'emphasis',
-  // 音效
-  laugh: 'laughing', laughs: 'laughing',
-  giggle: 'chuckling', giggling: 'chuckling', giggles: 'chuckling', chuckle: 'chuckling', chuckles: 'chuckling',
-  sigh: 'sighing', sighs: 'sighing',
-  sob: 'sobbing', sobs: 'sobbing', crying: 'crying loudly', cry: 'crying loudly',
-  groan: 'groaning', groans: 'groaning',
-  pant: 'panting', pants: 'panting', gasp: 'panting', gasps: 'panting', gasping: 'panting', 'out of breath': 'panting',
-  moan: 'moaning', moans: 'moaning',
-  'clears throat': 'clear throat', ahem: 'clear throat', cough: 'clear throat', coughs: 'clear throat',
-};
-
 /**
  * 把任意 cue 文本归一到 Fish 支持的标签。映射不到返回 ''（应丢弃）。
+ * 只用于合成，宁可多认：认不出的标签会被丢掉、语气就没了。显示清洗用 voiceCues 的 isVoiceCuePhrase。
  * 顺序：精确支持集 → 精确同义词 → 自然语言短语包含匹配（"very excited"→excited、
  * "gentle and warm"→soft、"laughing nervously"→laughing）。
  */
@@ -302,31 +254,10 @@ export const stripFishMarkupForDisplay = (text?: string | null): string => {
     .replace(FISH_SCOPED_TAG_RE, '')
     .replace(FISH_BRACKET_CUE_RE, '')
     // 圆括号里若是声音标签（(laughs)/(sighs) 等映射得到支持 cue）→ 演出指令，删；否则是正常括注，保留
-    .replace(/\(([^)]{1,40})\)/g, (m, inner: string) => (normalizeFishCue(inner) ? '' : m))
+    .replace(/\(([^)]{1,40})\)/g, (m, inner: string) => (isVoiceCuePhrase(inner) ? '' : m))
     .replace(/<#\s*[\d.]+\s*#>/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
-    .trim();
-};
-
-/**
- * 精准版显示清洗：只删「被识别为 cue 的」方括号/圆括号（[excited]/[pause]/[smug]/(laughs) 等
- * —— 凡 normalizeFishCue 认得的都算），普通括注（[重要]/[TODO]/(顺便) 等）原样保留。
- * 因为只删可识别的 cue 词，可**安全地无差别用于任意显示文本**（聊天气泡 / 转文字 / 翻译），
- * 不挑服务商，也不会误伤用户自己打的括号内容。
- */
-export const stripFishCuesForDisplay = (text?: string | null, opts?: { englishDirections?: boolean }): string => {
-  if (!text) return '';
-  return text
-    .replace(FISH_SCOPED_TAG_RE, '')
-    // englishDirections：口播文字里小写英文开头的方括号短语都是表演指示（S3 的自由描述、ElevenLabs 的音频标签）。
-    // 只给口播文字用：普通气泡里 [doge] 这类表情代码也是小写英文，不能删。
-    .replace(/\[([^\[\]]{1,80})\]/g, (m, inner: string) =>
-      (normalizeFishCue(inner) || (opts?.englishDirections && /^[a-z][a-zA-Z ,.'’-]*$/.test(inner.trim())) ? '' : m))
-    .replace(/\(([^)]{1,40})\)/g, (m, inner: string) => (normalizeFishCue(inner) ? '' : m))
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
-    .replace(/[ \t]*\n[ \t]*/g, '\n')
     .trim();
 };
 

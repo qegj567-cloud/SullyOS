@@ -33,7 +33,9 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    const textCalls=nativeCalls.length?[]:extractTextFakedMcpCalls(text,toolbox.resolve).slice(0,1);
    if(!nativeCalls.length&&!textCalls.length)return data;
    const conversation=[...current.messages];
-   if(nativeCalls.length)conversation.push({...message,role:'assistant',content:message.content||'',tool_calls:nativeCalls});
+   // inline_thinking 是本地字段，不发给接口。
+   const {inline_thinking:_inline,...wireMessage}=message??{};
+   if(nativeCalls.length)conversation.push({...wireMessage,role:'assistant',content:message.content||'',tool_calls:nativeCalls});
    else conversation.push({role:'assistant',content:text});
    const signatures=new Set<string>();let progressed=false;
    const execute=async(name:string,raw:unknown)=>{

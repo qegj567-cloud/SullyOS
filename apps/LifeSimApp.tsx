@@ -27,7 +27,7 @@ import { createLifeSimResetCardData } from '../utils/lifeSimChatCard';
 import { buildFallbackLifeSimSessionSummary, buildLifeSimSessionSummaryPrompt } from '../utils/lifeSimSessionSummary';
 import { getLifeSimToneEmoji } from '../utils/lifeSimTone';
 // Offline simulation removed — random events didn't match the theme
-import { extractJson, safeFetchJson } from '../utils/safeApi';
+import { extractJson, safeFetchJson, extractContent } from '../utils/safeApi';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { DB } from '../utils/db';
@@ -101,7 +101,7 @@ async function callCharAI(
                 },
                 2, 0, { appName: '都市人生', purpose: '剧情生成' }
             );
-            return data?.choices?.[0]?.message?.content?.trim() || '';
+            return extractContent(data);
         } catch (e: any) {
             const isNetwork = e?.name === 'AbortError' || e?.message?.includes('fetch') || e?.message?.includes('network') || e?.message?.includes('aborted');
             lastError = e;

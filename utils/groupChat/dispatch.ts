@@ -17,7 +17,7 @@ import { normalizeAssistantEmojiFormatting } from '../assistantActionFormat';
 import { extractHtmlBlocks } from '../htmlPrompt';
 import { resolveEmojiForSend } from '../applyAssistantPostProcessing';
 import { ChatParser } from '../chatParser';
-import { normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
+import { bilingualBubbleContent, hasVisibleBubbleText, normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
 import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, stripCustomAppShortcutText } from '../customApps/shortcuts';
 import { stripShortcutsInPrivate } from './appShortcuts';
 
@@ -263,7 +263,7 @@ const VOICE_MARKUP = /<[语語]音[^>]*>/;
  * - 写歪的 <翻译> / <语音> 标签先自愈（normalizeTranslationTags / normalizeVoiceTags），配不成对的剥掉标签留正文；
  * - 每个 <翻译><原文>A</原文><译文>B</译文></翻译> 是一条 `A\n%%BILINGUAL%%\nB`，两侧各自 sanitize；
  * - <语音>…</语音>(<字幕>…</字幕>) 整块是一个气泡（chunkText 的原子块保护），并照私聊 sanitize；
- * - 其余行原样一行一个气泡，和以前一样不 sanitize（粗体等交给 MessageItem 显示时处理）。
+ * - 其余行原样一行一个气泡，不 sanitize（粗体等交给 MessageItem 显示时处理）；画出来没有字的行不要。
  */
 export function splitGroupTextChunks(text: string): string[] {
     const normalized = normalizeTranslationTags(normalizeVoiceTags(text));
@@ -271,7 +271,7 @@ export function splitGroupTextChunks(text: string): string[] {
     const addPlain = (segment: string) => {
         for (const chunk of ChatParser.chunkText(segment)) {
             const content = VOICE_MARKUP.test(chunk) ? ChatParser.sanitize(chunk) : chunk;
-            if (content) chunks.push(content);
+            if (hasVisibleBubbleText(content)) chunks.push(content);
         }
     };
     let last = 0;
@@ -279,7 +279,8 @@ export function splitGroupTextChunks(text: string): string[] {
         addPlain(normalized.slice(last, match.index));
         const original = ChatParser.sanitize(match[1].trim());
         const translated = ChatParser.sanitize(match[2].trim());
-        if (original || translated) chunks.push(original && translated ? `${original}\n%%BILINGUAL%%\n${translated}` : (original || translated));
+        const pair = bilingualBubbleContent(original, translated);
+        if (pair) chunks.push(pair);
         last = match.index! + match[0].length;
     }
     addPlain(normalized.slice(last));

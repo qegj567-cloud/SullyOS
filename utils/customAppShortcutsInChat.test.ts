@@ -7,7 +7,7 @@ import MessageItem from '../components/chat/MessageItem';
 import AppShortcutCard from '../components/chat/AppShortcutCard';
 import { applyAssistantPostProcessing, type PostProcessCtx } from './applyAssistantPostProcessing';
 import { createReplyRun } from './chatReplyCancellation';
-import { chatPreviewText } from './chatMessageVisibility';
+import { chatPreviewText } from './chatPreviewText';
 import { ChatParser } from './chatParser';
 import { ChatPrompts } from './chatPrompts';
 import { buildChatRequestPayload, type BuildChatPayloadInput } from './chatRequestPayload';

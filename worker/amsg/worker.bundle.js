@@ -455,7 +455,7 @@ function splitInlineThinking(text2) {
 }
 function readAssistantThinking(message, override) {
   const parts = readAssistantMessage(message);
-  return [override?.trim() || parts.reasoning.trim(), splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
+  return [override?.trim() || parts.reasoning.trim(), message?.inline_thinking, splitInlineThinking(parts.content).reasoning].filter(Boolean).join("\n\n");
 }
 
 // utils/outputLimit.ts
@@ -13387,6 +13387,221 @@ function parseCustomAppShortcutTags(source) {
 var ECHOED_CONTEXT_PATTERN = /\[发起了应用「(?:(?!\[发起了应用「)[^「\n])*」的快捷方式「(?:(?!\[发起了应用「)[^\]\n])*\]/g;
 var stripCustomAppShortcutText = (source) => parseCustomAppShortcutTags(source).text.replace(ECHOED_CONTEXT_PATTERN, "");
 
+// utils/voiceCues.ts
+var VALID_INTERJECTION_TAGS = /* @__PURE__ */ new Set([
+  "chuckle",
+  "laughs",
+  "sighs",
+  "coughs",
+  "clear-throat",
+  "groans",
+  "breath",
+  "pant",
+  "inhale",
+  "exhale",
+  "gasps",
+  "sniffs",
+  "snorts",
+  "lip-smacking",
+  "humming",
+  "hissing",
+  "emm"
+]);
+var FISH_SCOPED_TAG_RE = /<\/?(?:whisper|emphasis|soft|fast|slow|stress|forceful)>/gi;
+var FISH_SUPPORTED_CUES = /* @__PURE__ */ new Set([
+  // 情感语调
+  "angry",
+  "sad",
+  "embarrassed",
+  "emphasis",
+  "whispering",
+  "soft",
+  "breathy",
+  "excited",
+  // 音效
+  "laughing",
+  "chuckling",
+  "moaning",
+  "clear throat",
+  "sobbing",
+  "crying loudly",
+  "sighing",
+  "panting",
+  "groaning",
+  "crowd laughing",
+  "background laughter",
+  "audience laughing",
+  // 停顿
+  "pause",
+  "long pause"
+]);
+var FISH_CUE_SYNONYMS = {
+  // 停顿（含 MiniMax/旧版写法）
+  "break": "pause",
+  "short pause": "pause",
+  "long-break": "long pause",
+  "longbreak": "long pause",
+  "long break": "long pause",
+  // 正面情绪 → 官方正面只有 excited
+  happy: "excited",
+  joyful: "excited",
+  delighted: "excited",
+  cheerful: "excited",
+  glad: "excited",
+  smug: "excited",
+  proud: "excited",
+  gleeful: "excited",
+  playful: "excited",
+  teasing: "excited",
+  confident: "excited",
+  surprised: "excited",
+  amazed: "excited",
+  curious: "excited",
+  hopeful: "excited",
+  enthusiastic: "excited",
+  eager: "excited",
+  // 生气/烦躁
+  annoyed: "angry",
+  irritated: "angry",
+  frustrated: "angry",
+  mad: "angry",
+  furious: "angry",
+  grumpy: "angry",
+  // 难过/失落/撒娇示弱
+  unhappy: "sad",
+  disappointed: "sad",
+  hurt: "sad",
+  depressed: "sad",
+  pleading: "sad",
+  sulking: "sad",
+  lonely: "sad",
+  regretful: "sad",
+  // 害羞/尴尬
+  shy: "embarrassed",
+  bashful: "embarrassed",
+  awkward: "embarrassed",
+  flustered: "embarrassed",
+  // 轻柔/温柔/疲惫/平静 → soft
+  "soft tone": "soft",
+  gentle: "soft",
+  tender: "soft",
+  warm: "soft",
+  calm: "soft",
+  soothing: "soft",
+  tired: "soft",
+  sleepy: "soft",
+  relaxed: "soft",
+  sincere: "soft",
+  // 气声/紧张/害怕 → breathy
+  nervous: "breathy",
+  anxious: "breathy",
+  scared: "breathy",
+  fearful: "breathy",
+  worried: "breathy",
+  timid: "breathy",
+  // 悄悄话
+  whisper: "whispering",
+  hushed: "whispering",
+  murmuring: "whispering",
+  // 强调
+  emphatic: "emphasis",
+  stressing: "emphasis",
+  // 音效
+  laugh: "laughing",
+  laughs: "laughing",
+  giggle: "chuckling",
+  giggling: "chuckling",
+  giggles: "chuckling",
+  chuckle: "chuckling",
+  chuckles: "chuckling",
+  sigh: "sighing",
+  sighs: "sighing",
+  sob: "sobbing",
+  sobs: "sobbing",
+  crying: "crying loudly",
+  cry: "crying loudly",
+  groan: "groaning",
+  groans: "groaning",
+  pant: "panting",
+  pants: "panting",
+  gasp: "panting",
+  gasps: "panting",
+  gasping: "panting",
+  "out of breath": "panting",
+  moan: "moaning",
+  moans: "moaning",
+  "clears throat": "clear throat",
+  ahem: "clear throat",
+  cough: "clear throat",
+  coughs: "clear throat"
+};
+var SOUND_CUES = /* @__PURE__ */ new Set([
+  "whispering",
+  "laughing",
+  "chuckling",
+  "moaning",
+  "clear throat",
+  "sobbing",
+  "crying loudly",
+  "sighing",
+  "panting",
+  "groaning",
+  "crowd laughing",
+  "background laughter",
+  "audience laughing",
+  "pause",
+  "long pause"
+]);
+var CUE_MODIFIERS = /* @__PURE__ */ new Set([
+  "a",
+  "and",
+  "then",
+  "very",
+  "so",
+  "little",
+  "bit",
+  "slightly",
+  "small",
+  "light",
+  "lightly",
+  "faint",
+  "faintly",
+  "quiet",
+  "quietly",
+  "gently",
+  "deep",
+  "deeply",
+  "heavy",
+  "heavily",
+  "long"
+]);
+var SPEECH_WORDS = /* @__PURE__ */ new Set(["i", "im", "you", "we", "it", "me", "my", "your", "our", "the", "to", "not", "no", "dont", "for", "just", "is", "was"]);
+var isActionWord = (word) => /^(?:sigh|laugh|chuckl|giggl|gasp|groan|moan|sob|cough|exhal|inhal|sniff|snort|whisper|paus)(?:e|s|es|ed|ing)?$/.test(word);
+var lookupCue = (key) => FISH_SUPPORTED_CUES.has(key) ? key : FISH_CUE_SYNONYMS[key] || "";
+var lookupCueWord = (word) => {
+  const direct = lookupCue(word);
+  if (direct) return direct;
+  for (const suffix of ["s", "d", "es", "ed", "ly", "ing"]) {
+    if (!word.endsWith(suffix)) continue;
+    const canon = lookupCue(word.slice(0, -suffix.length));
+    if (canon) return canon;
+  }
+  return "";
+};
+var isVoiceCuePhrase = (inner, soundsOnly = false) => {
+  const key = inner.trim().toLowerCase().replace(/\s+/g, " ");
+  const counts = (canon) => !!canon && (!soundsOnly || SOUND_CUES.has(canon));
+  if (counts(lookupCue(key))) return true;
+  const words = key.split(/[\s,-]+/).filter(Boolean);
+  const canons = words.map(lookupCueWord);
+  if (words.every((word, i) => !!canons[i] || CUE_MODIFIERS.has(word)) && canons.some(counts)) return true;
+  return /^[a-z][a-z0-9 ,-]*$/.test(inner.trim()) && words.length <= 5 && !words.some((word) => SPEECH_WORDS.has(word)) && [words[0], words[1], words[words.length - 1]].some((word) => !!word && isActionWord(word));
+};
+var stripFishCuesForDisplay = (text2, opts) => {
+  if (!text2) return "";
+  return text2.replace(FISH_SCOPED_TAG_RE, "").replace(/\[([^\[\]]{1,80})\]/g, (m, inner) => isVoiceCuePhrase(inner) || opts?.englishDirections && /^[a-z][a-zA-Z ,.'’-]*$/.test(inner.trim()) ? "" : m).replace(/\(([^)]{1,40})\)/g, (m, inner) => isVoiceCuePhrase(inner, !opts?.englishDirections) ? "" : m).replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([，。！？、；：,.!?…])/g, "$1").replace(/[ \t]*\n[ \t]*/g, "\n").trim();
+};
+
 // node_modules/.pnpm/@rei-standard+amsg-instant@0.12.0/node_modules/@rei-standard/amsg-instant/dist/index.mjs
 var MAX_REQUEST_BODY_BYTES = 32 * 1024 * 1024;
 var WEB_PUSH_MAX_BODY_BYTES2 = 4096;
@@ -13643,6 +13858,49 @@ function sanitizeForNotification(text2) {
   result = collapseWhitespace(result);
   return result;
 }
+function sanitizeForBubble(text2, options) {
+  let result = text2;
+  result = stripLiteralBackslashN(result);
+  result = normalizeVoiceTags(result);
+  result = normalizeTranslationTags(result);
+  result = stripLeakedSourceTags(result);
+  result = stripTimestamps(result);
+  result = stripSystemLogLeak(result);
+  result = stripMarkdownHeaders(result);
+  result = stripBusinessTagsForBubble(result);
+  if (!options?.keepCitations) {
+    result = stripQuotes(result);
+  }
+  result = stripBackticks(result);
+  result = result.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  result = stripMarkdownBold(result);
+  result = stripMarkdownDividers(result);
+  result = stripLegacyTrans(result);
+  result = deduplicateVoiceText(result);
+  result = collapseWhitespace(result);
+  return result;
+}
+function cleanBubbleText(text2, options) {
+  let result = stripLeakedSourceTags(stripCustomAppShortcutText(text2)).replace(/%%TRANS%%[\s\S]*/gi, "").replace(/%%BILINGUAL%%/gi, "\n").replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, "");
+  result = stripQuotes(result).replace(/\[\[(?:ACTION|RECALL|SEARCH|DIARY|READ_DIARY|FS_DIARY|FS_READ_DIARY|SEND_EMOJI|DIARY_START|DIARY_END|FS_DIARY_START|FS_DIARY_END)[:\s][\s\S]*?\]\]/g, "").replace(/\[schedule_message[^\]]*\]/g, "").replace(/<[语語]音[^>]*>[\s\S]*?<\/\s*[语語]音\s*>/g, "").replace(/<[语語]音[^>]*>[\s\S]*$/g, "").replace(/<\/\s*[语語]音\s*>/g, "").replace(/<字幕>([\s\S]*?)<\/字幕>/g, "$1").replace(/<\/?字幕>/g, "").replace(/^\s*---\s*$/gm, "").replace(/``+/g, "").replace(/(^|\s)`(\s|$)/gm, "$1$2").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+  if (!options?.keepVoiceCues) {
+    result = result.replace(/<#\s*[\d.]+\s*#>/g, "").replace(/\(([^)]{1,40})\)/g, (m, inner) => VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? "" : m);
+  }
+  result = result.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([，。！？、；：,.!?…])/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
+  return options?.keepVoiceCues ? result : stripFishCuesForDisplay(result);
+}
+var hasVisibleCharacter = (text2) => /[^\s\p{Cf}\p{Cc}\uFE0F\u3164\u2800]/u.test(text2);
+function hasVisibleBubbleText(text2, options) {
+  if (/<[语語]音[^>]*>/.test(text2)) return true;
+  const visible = cleanBubbleText(text2, options).replace(/^\s*>/gm, "").replace(/^\s*#{1,6}(?:\s+|$)/gm, "").replace(/``+/g, "").replace(/`([^`]+)`/g, (_m, code) => code.trim() ? "x" : "").replace(/\*/g, "");
+  return hasVisibleCharacter(visible);
+}
+var isBlankReply = (text2) => {
+  if (text2.includes("[[SEND_EMOJI")) return false;
+  const body = stripAllDoubleBracketTags(stripRoleNamePrefix(stripChineseDate(sanitizeForBubble(text2)))).trim();
+  return !!body && !hasVisibleBubbleText(body);
+};
+var BLANK_REPLY_FALLBACK = "\u55EF...";
 function sanitizeIntoSegments(text2) {
   let cleaned = stripLiteralBackslashN(text2);
   cleaned = stripThinkBlocks(cleaned);
@@ -13705,6 +13963,11 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
     const soloMatch = rawChunk.trim().match(SOLO_RE);
     if (soloMatch) {
       const blk = atomBlocks[Number(soloMatch[1])];
+      if (blk && /^\s*<翻译>/.test(blk.raw) && !hasVisibleBubbleText(blk.sanitized)) {
+        const translated = (blk.raw.match(/<译文>([\s\S]*?)<\/译文>/)?.[1] ?? "").trim();
+        if (hasVisibleBubbleText(translated)) segments.push({ raw: blk.raw, sanitized: translated });
+        continue;
+      }
       if (blk) segments.push({ raw: blk.raw, sanitized: blk.sanitized });
       continue;
     }
@@ -13729,7 +13992,7 @@ ${ATOM_MARKER}B${idx}${ATOM_MARKER}
 `;
         continue;
       }
-      if (!stripAllDoubleBracketTags(sanitized).trim()) continue;
+      if (!stripAllDoubleBracketTags(sanitized).trim() || !hasVisibleBubbleText(stripAllDoubleBracketTags(rawText))) continue;
       segments.push({
         raw: pendingQuoteRaw ? `${pendingQuoteRaw}${rawText}` : rawText,
         sanitized
@@ -15672,6 +15935,9 @@ function processLLMRound(state, llmOutputText, build, mcp, schedule, iteration, 
   const finishMeta = directives.length > 0 ? { directives, ...xhsSession ? { xhsSession } : {} } : void 0;
   const declined = fullText.includes(AMSG_SILENT_MARK);
   const segments = declined ? [] : sanitizeIntoSegments(cleanedText);
+  if (!declined && segments.length === 0 && isBlankReply(cleanedText)) {
+    segments.push({ raw: BLANK_REPLY_FALLBACK, sanitized: BLANK_REPLY_FALLBACK });
+  }
   if (segments.length === 0) {
     const scheduleChanges = directives.filter((d) => d.type === "change_schedule").map((d) => ({ startTime: d.time, activity: d.activity }));
     return {

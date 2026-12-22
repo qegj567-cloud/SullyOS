@@ -9,6 +9,7 @@
  * 工具循环本体在 hooks/useChatAI.ts（对标 luckinChat 循环）。
  */
 
+import { splitInlineThinking } from './assistantThinking';
 import { getEnabledMcpServers, type McpServerConfig, type McpToolDef } from './mcpClient';
 import { buildMcpNameMap, MCP_TAIL_REMINDER, type FakedMcpCall as FakedMcpCallCore, type McpResolvedToolCore } from './mcpFireCore';
 
@@ -115,9 +116,7 @@ ${lines.join('\n')}
  * 复刻的历史外壳和思考标签；不能把“用户发送了表情包”反向变成角色消息。
  */
 export const sanitizeMcpLeadInText = (raw: string): string => {
-    let cleaned = raw || '';
-    cleaned = cleaned.replace(/<(think|thinking|thought)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
-    cleaned = cleaned.replace(/<(?:think|thinking|thought)\b[^>]*>[\s\S]*$/gi, '');
+    let cleaned = splitInlineThinking(raw || '').content;
     cleaned = cleaned.replace(/<\/?(?:think|thinking|thought)\b[^>]*>/gi, '');
     cleaned = cleaned.replace(/\[(?:你|User|用户|System)\s*发送了表情包[:：]\s*.*?\]/gi, '');
     cleaned = cleaned.replace(/\[\d{4}[-/年]\d{1,2}[-/月]\d{1,2}[^\]]*\]/g, '');

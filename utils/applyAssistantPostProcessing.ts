@@ -63,7 +63,7 @@ import { markAmsgStateDirty } from './amsgStateSync';
 import { announceScheduleChanges, applyAssistantScheduleChanges } from './scheduleChange';
 import { isBlobRef } from './blobRef';
 import { consumeSARChatSurfaceChunk, type SARModuleSurfaceMeta } from './vrWorld/sarModuleRuntime';
-import { stripLeakedSourceTags } from './sanitize';
+import { BLANK_REPLY_FALLBACK, bilingualBubbleContent, isBlankReply, stripLeakedSourceTags } from './sanitize';
 import { INSTALLED_APPS } from '../constants';
 import { listLockableApps, type AppLockExecResult } from './appLock';
 import { applyAppLockDirectives } from './appLockActions';
@@ -163,11 +163,8 @@ export const splitSARChatSurfaceBubbles = (raw: string): string[] => {
         const stripEmoji = (value: string) => value.replace(/\[\[SEND_EMOJI:\s*.*?\]\]/g, '').trim();
         const original = ChatParser.sanitize(stripEmoji(match[1]));
         const translated = ChatParser.sanitize(stripEmoji(match[2]));
-        if (original || translated) {
-            chunks.push(original && translated
-                ? `${original}\n%%BILINGUAL%%\n${translated}`
-                : (original || translated));
-        }
+        const pair = bilingualBubbleContent(original, translated);
+        if (pair) chunks.push(pair);
         lastIndex = match.index + match[0].length;
     }
 
@@ -640,6 +637,8 @@ export interface PostProcessCtx {
      * 本地私聊传；离开后消息只在最后一段传（截断点只在最后一段）。
      */
     markOutputLimitTruncation?: boolean;
+    /** 调用方在工具轮里已经把开场白落库了：这一轮说过话，最后没字也不补「嗯...」。 */
+    leadInShown?: boolean;
     /**
      * 调用方已经知道这段正文来自一次被截断的输出（手上没有原始响应时用）：云端生成的消息由 Worker 判定后
      * 随最后一条推送带回，离开后消息的后几段拿不到首轮响应。为 true 且这一轮没有回连换掉输出时，
@@ -1030,7 +1029,7 @@ export async function applyAssistantPostProcessing(
                     if (!cleaned || !ChatParser.hasDisplayContent(cleaned)) continue;
                     const chunks = ChatParser.chunkText(cleaned);
                     for (const chunk of chunks) {
-                        if (!chunk) continue;
+                        if (!ChatParser.hasDisplayContent(chunk)) continue;
                         const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                         await replyStep(async () => typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000)));
                         await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, chunk) } as any));
@@ -1053,10 +1052,8 @@ export async function applyAssistantPostProcessing(
                     s.replace(/\[\[SEND_EMOJI:\s*(.*?)\]\]/g, (_m, n) => { inlineEmojis.push(String(n).trim()); return ''; });
                 const originalText = ChatParser.sanitize(stripInlineEmoji(tagMatch[1]).trim());
                 const translatedText = ChatParser.sanitize(stripInlineEmoji(tagMatch[2]).trim());
-                if (originalText || translatedText) {
-                    const biContent = originalText && translatedText
-                        ? `${originalText}\n%%BILINGUAL%%\n${translatedText}`
-                        : (originalText || translatedText);
+                const biContent = bilingualBubbleContent(originalText, translatedText);
+                if (biContent) {
                     const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                     await replyStep(async () => typingPause(Math.min(Math.max(biContent.length * 30, 400), 2000)));
                     await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: biContent, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, biContent) } as any));
@@ -1138,7 +1135,7 @@ export async function applyAssistantPostProcessing(
     // 首轮的仿卡片文本在 Step 1 就抽走了，交给第一轮展示时落卡。
     let pendingMimickedShares = mimickedXhsShares.shares;
     /** 这次回复里有没有哪一轮展示过正文（整个循环都没话时才补一句）。 */
-    let spokeAny = false;
+    let spokeAny = ctx.leadInShown === true;
     /** 真正执行过工具、回连过模型的轮数。 */
     let toolRounds = 0;
 
@@ -1860,6 +1857,7 @@ export async function applyAssistantPostProcessing(
         };
 
         // ─── Step 5: HTML 卡片 ───
+        let htmlCardShown = false;
         if ((char as any).htmlModeEnabled && /\[html\]/i.test(aiContent)) {
             const { blocks, cleanedContent } = extractHtmlBlocks(aiContent);
             for (const blk of blocks) {
@@ -1875,6 +1873,7 @@ export async function applyAssistantPostProcessing(
                             ...(mcdInheritMeta || {}),
                         }),
                     } as any));
+                    htmlCardShown = true;
                     setMessages(await replyStep(readRefreshTail));
                     await replyStep(async () => new Promise(r => setTimeout(r, 300)));
                 } catch (e) {
@@ -1895,7 +1894,9 @@ export async function applyAssistantPostProcessing(
         const sanitizedBody = ChatParser.sanitize(aiContent, { keepCitations: true })
             .replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, '')
             .trim();
-        if (sanitizedBody) {
+        // 画出来没有字的正文（`*(sighs)*`）落不成气泡，当作没说话。
+        const blankReply = isBlankReply(sanitizedBody);
+        if (sanitizedBody && !blankReply) {
             await replyStep(async () => renderAndPersist(aiContent, pendingThinkingChain));
             spokeAny = true;
         } else if (isLastRound && (skipSecondPassLLM
@@ -1903,8 +1904,9 @@ export async function applyAssistantPostProcessing(
             ? !!(recallMatch || searchMatch || readDiaryMatch || fsReadDiaryMatch)
             // 本地：回连过模型、整个循环却一句话都没说，至少补一句，避免整轮静默。
             // 只是最后一轮没补话时，前几轮的正文就是输出，不算空回复。
-            : toolRounds > 0 && !spokeAny)) {
-            await replyStep(async () => renderAndPersist('嗯...', pendingThinkingChain));
+            // 云端整轮没有字时由 worker 补（agentic.ts），这里一条推送只是其中一段，不补。
+            : (toolRounds > 0 || (blankReply && !htmlCardShown)) && !spokeAny)) {
+            await replyStep(async () => renderAndPersist(BLANK_REPLY_FALLBACK, pendingThinkingChain));
         } else {
             setMessages(await replyStep(readRefreshTail));
         }

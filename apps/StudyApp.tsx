@@ -9,7 +9,8 @@ import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { isBlankApiSlot, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { pickDialogueApi } from '../utils/characterApi';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
-import { safeResponseJson, extractJson } from '../utils/safeApi';
+import { readAssistantMessage, readAssistantThinking } from '../utils/assistantThinking';
+import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { Notepad, Check, X, CheckCircle, XCircle, Hand } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -580,7 +581,7 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
 
         if (!response.ok) throw new Error('API Error');
         const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-        const content = data.choices[0].message.content.replace(/```json/g, '').replace(/```/g, '').trim();
+        const content = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
         // 同 generateQuiz：走 extractJson 的多层容错，避免 Claude 未转义字符导致的 parse error。
         const json = extractJson(content);
         if (!json || !Array.isArray(json.chapters)) {
@@ -730,8 +731,9 @@ You are now acting as a private tutor for ${userProfile.name}.
             if (response.ok) {
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 
-                // ROBUST EXTRACTION: Try content, then reasoning_content
-                text = data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || "";
+                text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+                // 只有思考、没写正文不是被拦截，换设定重试多半还是空的，不再多发一次请求。
+                if (!text && readAssistantThinking(data.choices?.[0]?.message)) throw new Error('模型仅返回了思考过程，未返回正文');
                 
                 if (!text || data.choices?.[0]?.finish_reason === 'content_filter') {
                     console.warn("Content blocked by filter or empty response.");
@@ -748,7 +750,7 @@ You are now acting as a private tutor for ${userProfile.name}.
                 response = await callApi(fallbackContext, true);
                 if (response.ok) {
                     const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                    text = data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || "（内容仍被拦截，请尝试更换模型或缩短文本）";
+                    text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
                 }
             }
             
@@ -851,7 +853,7 @@ Answer the question based on the source material. Be helpful and encouraging (in
             } as RequestInit);
             
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const text = data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || "（无回答）";
+            const text = readAssistantMessage(data.choices?.[0]?.message).content.trim() || "（无回答）";
             
             setCurrentText(text);
             setChatHistory(prev => [...prev, { role: 'assistant', content: text }]);
@@ -913,7 +915,8 @@ Note: Use "我" (I) to refer to yourself.
                     purpose: '结课辅导日记',
                 },
             } as RequestInit).then(res => safeResponseJson(res)).then(data => {
-                const mem = data.choices[0].message.content;
+                const mem = extractContent(data);
+                if (!mem) return;
                 const newMem = { id: `mem-${Date.now()}`, date: new Date().toLocaleDateString(), summary: `[教学] ${mem}`, mood: 'proud' };
                 warnOnSaveFailure(updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] }), '[Study] 结课日记写入角色记忆失败');
             }).catch(() => {});
@@ -1051,7 +1054,7 @@ ${chunkText.substring(0, 10000)}
 
             if (!response.ok) throw new Error(`API Error: ${response.status}`);
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const content = (data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || '').replace(/```json/g, '').replace(/```/g, '').trim();
+            const content = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
             // Claude 常返回未转义特殊字符（引号 / 反斜杠 / 换行）的 JSON，裸 JSON.parse 会在
             // line 12 附近炸。走 extractJson 的多层容错（去围栏 / 补尾逗号 / 转义内层引号 / 修复截断）。
             const json = extractJson(content);
@@ -1166,7 +1169,7 @@ ${resultsText}
 
             if (!response.ok) throw new Error(`API Error: ${response.status}`);
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const reviewText = data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || '（批改失败，但分数已记录）';
+            const reviewText = readAssistantMessage(data.choices?.[0]?.message).content.trim() || '（批改失败，但分数已记录）';
 
             const gradedSession: QuizSession = {
                 ...quizSession,
@@ -1283,7 +1286,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
             if (!response.ok) throw new Error(`API Error: ${response.status}`);
             const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const answerText = data.choices?.[0]?.message?.content || data.choices?.[0]?.message?.reasoning_content || '（回答失败）';
+            const answerText = readAssistantMessage(data.choices?.[0]?.message).content.trim() || '（回答失败）';
 
             const note: QuizQuestionNote = { question: userQ, answer: answerText, timestamp: Date.now() };
 

@@ -1,3 +1,5 @@
+import { splitInlineThinking } from '../../utils/assistantThinking';
+
 export interface ParsedCollaborationReply {
   content: string;
   thinkingChain?: string;
@@ -54,20 +56,13 @@ export const parseCollaborationReply = (data: any): ParsedCollaborationReply => 
     separated.thinking,
     readText(message.reasoning_content ?? message.reasoning ?? message.thinking ?? ''),
   ].map(item => item.trim()).filter(Boolean).join('\n\n');
-  const raw = directContent || nativeReasoning;
-  const nativeChain = directContent ? nativeReasoning : '';
-  const inlineChains: string[] = [];
-  const closedThinkRe = /<(think|thinking|thought)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi;
-  let content = raw.replace(closedThinkRe, (_whole: string, _tag: string, body: string) => {
-    if (body.trim()) inlineChains.push(body.trim());
-    return '';
-  });
-  content = content.replace(/<(?:think|thinking|thought)\b[^>]*>([\s\S]*)$/i, (_whole: string, body: string) => {
-    if (body.trim()) inlineChains.push(body.trim());
-    return '';
-  });
-  content = content.replace(/<\/?(?:think|thinking|thought)\b[^>]*>/gi, '').trim();
-  const uniqueChains = [...new Set([nativeChain, ...inlineChains].map(item => item.trim()).filter(Boolean))];
+  // 正文只写了 <think> 的不算「答案放错字段」，那些字已经标明是思考。
+  const hasContent = !!directContent || !!message.inline_thinking;
+  const raw = hasContent ? directContent : nativeReasoning;
+  const nativeChain = hasContent ? nativeReasoning : '';
+  const inline = splitInlineThinking(raw);
+  const content = inline.content.replace(/<\/?(?:think|thinking|thought)\b[^>]*>/gi, '').trim();
+  const uniqueChains = [...new Set([nativeChain, message.inline_thinking || '', inline.reasoning].map(item => item.trim()).filter(Boolean))];
   return {
     content,
     ...(uniqueChains.length ? { thinkingChain: uniqueChains.join('\n\n') } : {}),

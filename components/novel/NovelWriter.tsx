@@ -11,6 +11,7 @@ import Modal from '../os/Modal';
 import BackButton from '../os/BackButton';
 import { useConfirmDialog, type ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useOS } from '../../context/OSContext';
+import { readAssistantMessage } from '../../utils/assistantThinking';
 import { safeResponseJson } from '../../utils/safeApi';
 import { DB, type NovelUpdate } from '../../utils/db';
 import { PencilSimple } from '@phosphor-icons/react';
@@ -284,7 +285,8 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
                 const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
                 if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
 
-                let content = data.choices[0].message.content.trim();
+                let content = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+                if (!content) throw new Error('模型未返回正文');
                 const originalRaw = content; 
                 content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '');
                 const jsonMatch = content.match(/\{[\s\S]*\}/);
@@ -444,7 +446,7 @@ ${chapterText.substring(0, 200000)}
 
             if (response.ok) {
                 const data = await safeResponseJson(response);
-                setSummaryContent(data.choices[0].message.content);
+                setSummaryContent(readAssistantMessage(data.choices?.[0]?.message).content.trim() || '生成失败，请重试。');
             } else { setSummaryContent('生成失败，请重试。'); }
         } catch (e: any) { setSummaryContent(`错误: ${e.message}`); } finally { setIsGeneratingSummary(false); }
     };

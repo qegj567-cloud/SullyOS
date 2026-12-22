@@ -16,7 +16,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { CharacterProfile } from '../types';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { shareOrDownloadBlob } from '../utils/shareExport';
@@ -711,7 +711,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
             if (!response.ok) throw new Error(`API 错误: ${response.status}`);
             const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
+            const content = extractContent(data);
             if (!content) throw new Error('AI 返回为空');
 
             const parsed = extractJSON(content) as WhiteDayQuizData;
@@ -847,7 +847,7 @@ ${answerSummary}
 
             if (!response.ok) throw new Error(`API 错误: ${response.status}`);
             const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
+            const content = extractContent(data);
             if (!content) throw new Error('AI 返回为空');
 
             const parsed = extractJSON(content) as WhiteDayReviewData;
@@ -965,7 +965,7 @@ ${answerSummary}
 
             if (!response.ok) throw new Error(`API 错误: ${response.status}`);
             const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
+            const content = extractContent(data);
             if (!content) throw new Error('AI 返回为空');
 
             // 解析情绪行
@@ -1331,8 +1331,7 @@ ${answerSummary}
                         },
                     } as RequestInit);
                     if (resp.ok) {
-                        const data = await resp.json();
-                        const text = data.choices?.[0]?.message?.content?.trim() || '';
+                        const text = extractContent(await safeResponseJson(resp));
                         const jsonMatch = text.match(/\{[\s\S]*?\}/);
                         if (jsonMatch) {
                             const parsed = JSON.parse(jsonMatch[0]);

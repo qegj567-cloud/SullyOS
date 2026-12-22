@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DB } from './db';
-import { isChatPreviewMessage, isVisibleChatMessage, chatPreviewText } from './chatMessageVisibility';
+import { isChatPreviewMessage, isVisibleChatMessage } from './chatMessageVisibility';
+import { chatPreviewText } from './chatPreviewText';
 import type { Message } from '../types';
 
 const message = (overrides: Partial<Message> = {}): Message => ({
@@ -27,6 +28,13 @@ describe('私聊与桌面预览的消息范围', () => {
     });
     it('双语消息只预览原文，不露出分隔标记和译文', () => {
         expect(chatPreviewText(message({ content: '週末は空いてる？%%BILINGUAL%%周末有空吗？' }))).toBe('週末は空いてる？');
+    });
+    it('预览去掉语气标记，正文里的方括号和用户写的括号照原样显示', () => {
+        expect(chatPreviewText(message({ content: '(sighs) 好吧' }))).toBe('好吧');
+        expect(chatPreviewText(message({ content: '[重要] 记得带伞' }))).toBe('[重要] 记得带伞');
+        expect(chatPreviewText(message({ role: 'user', content: '(sighs) 好累' }))).toBe('(sighs) 好累');
+        expect(chatPreviewText(message({ content: '<语音>晚安<#0.4#>呀</语音>' }))).toBe('[语音] 晚安呀');
+        expect(chatPreviewText(message({ content: '(sighs)' }))).toBe('[消息]');
     });
     it.each(['date', 'call', 'home', 'story_theater_memory'])('%s 正文不出现在私聊和桌面消息卡', source => {
         const row = message({ metadata: { source } });
