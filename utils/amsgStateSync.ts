@@ -49,6 +49,7 @@ import { readStoredMainApi, readStoredMemoryLightLlm, resolveGlobalMainApi } fro
 import { trackEvent } from './analytics';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
+import { defaultUserProfile } from './defaultProfiles';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
 import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
@@ -254,8 +255,8 @@ export const markAmsgStateDirtyForAll = (scope: {
 /** 存在角色之外、不经 updateCharacter 的内容变了，给烤着它的那些角色打脏。 */
 const markStoredCharactersDirty = async (what: string, isAffected: (char: CharacterProfile) => boolean) => {
   try {
-    const [characters, userProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile(), DB.getGroups()]);
-    if (!userProfile) return;
+    // 从没保存过资料的用户库里没有这一行，和应用里别处一样用默认资料；直接退出的话这类用户的快照永远不重传
+    const [characters, userProfile = defaultUserProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile().then((profile) => profile ?? undefined), DB.getGroups()]);
     const targets = characters.filter(isAffected);
     if (targets.length === 0) return;
     // 不在 React 里，同推送路径从本机设置读实时配置：缺了它重打的模板会少掉工具说明。
