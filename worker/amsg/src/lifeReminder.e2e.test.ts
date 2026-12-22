@@ -13,8 +13,8 @@ import worker from './index';
 import { ActiveMsgClient } from '../../../utils/activeMsgClient';
 import { ActiveMsgStore } from '../../../utils/activeMsgStore';
 import { DB } from '../../../utils/db';
-import { syncLifeReminders, type LifeReminderDeps } from '../../../utils/lifeReminders';
-import { LIFE_REMINDER_MARKS_KEY, readLifeReminderMarks, writeLifeReminderMarks } from '../../../utils/lifeReminderMarks';
+import { retireLifeReminders, syncLifeReminders, type LifeReminderDeps } from '../../../utils/lifeReminders';
+import { LIFE_REMINDER_MARKS_KEY, expireLifeReminderMarks, isLifeReminderScheduled, readLifeReminderMarks, writeLifeReminderMarks } from '../../../utils/lifeReminderMarks';
 import { getLocalDateKey } from '../../../utils/localDate';
 import type { MedPlan } from '../../../types';
 
@@ -67,10 +67,14 @@ const boot = async () => {
     VAPID_EMAIL: 'mailto:reminder@example.com', VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey,
   };
   const seen = { pushes: 0, model: 0, requests: 0, prompts: [] as string[] };
-  const world = { modelDown: false };
+  const world = { modelDown: false, pushDown: false };
   vi.stubGlobal('fetch', async (input: any, init?: any) => {
     const request = input instanceof Request ? input : new Request(input, init);
-    if (request.url.startsWith('https://push.test/')) { seen.pushes += 1; return new Response(null, { status: 201 }); }
+    if (request.url.startsWith('https://push.test/')) {
+      if (world.pushDown) return new Response(null, { status: 503 });
+      seen.pushes += 1;
+      return new Response(null, { status: 201 });
+    }
     if (request.url.startsWith(baseUrl)) { seen.requests += 1; return (worker as any).fetch(request, env, { waitUntil: () => {} }); }
     if (/life-reminder\.invalid|llm\.test/.test(request.url)) {
       seen.model += 1;
@@ -97,7 +101,7 @@ const boot = async () => {
     keys: { p256dh: receiver.getPublicKey().toString('base64url'), auth: nodeCrypto.randomBytes(16).toString('base64url') },
   });
   // 浏览器订阅推送那一步在 node 里做不了，云端已经登记好了一份。
-  vi.spyOn(ActiveMsgClient, 'registerPushSubscription').mockResolvedValue();
+  vi.spyOn(ActiveMsgClient, 'registerPushTarget').mockResolvedValue();
 
   const tick = async (time: number) => {
     vi.setSystemTime(time);
@@ -201,7 +205,7 @@ it('Worker 不支持提醒时抛错并标明提醒没排上，不留下排过的
   const med = plan();
   await DB.saveMedPlan(med);
   vi.spyOn(ActiveMsgClient, 'probeLifeReminderSupport').mockResolvedValue('unsupported');
-  await expect(syncLifeReminders(deps)).rejects.toMatchObject({ reminderMissing: true });
+  await expect(syncLifeReminders(deps)).rejects.toMatchObject({ missing: true });
   expect(world.tasks()).toHaveLength(0);
   expect(readLifeReminderMarks().reminders).toEqual({});
   await DB.deleteMedPlan(med.id);
@@ -244,4 +248,97 @@ it('角色来说：同一套钟点只传一次角色上下文，到点现算指�
   expect(await world.tick(at(13))).toBe(1);
   expect(world.seen.model).toBe(2);
   await DB.patchLifeRecordSettings({ waterReminder: undefined });
+});
+
+it('改时间改到一半断网：旧时间照常响；用户改回去后也会重新对齐', async () => {
+  const world = await boot();
+  const med = plan();
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(deps);
+  const id = Object.keys(readLifeReminderMarks().reminders)[0];
+
+  await DB.saveMedPlan({ ...med, time: '09:30' });
+  const down = vi.spyOn(ActiveMsgClient, 'scheduleAppReminderTask').mockRejectedValue(new Error('断网'));
+  await expect(syncLifeReminders(deps)).rejects.toMatchObject({ missing: true });
+  expect(isLifeReminderScheduled(id)).toBe(false);
+  expect(await world.tick(at(8))).toBe(1);
+
+  // 记录已经写上去、还没来得及写本机就被关掉，再改回原来的时间。
+  down.mockRestore();
+  const cancel = vi.spyOn(ActiveMsgClient, 'putLifeReminderRecords');
+  cancel.mockImplementationOnce(async (records) => {
+    cancel.mockRestore();
+    await ActiveMsgClient.putLifeReminderRecords(records);
+    throw new Error('页面被关掉');
+  });
+  await expect(syncLifeReminders(deps)).rejects.toBeTruthy();
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(deps);
+  expect(isLifeReminderScheduled(id)).toBe(true);
+  expect(world.tasks()).toHaveLength(1);
+  expect(await world.tick(at(8, 0, 11))).toBe(1);
+  expect(await world.tick(at(9, 30, 11))).toBe(0);
+  await DB.deleteMedPlan(med.id);
+});
+
+it('选的角色排不了时由应用通知顶上，不挡住其他提醒，也不会每次都重写云端', async () => {
+  const world = await boot();
+  const char = { id: 'char-no-api', name: '小满', activeMsg2Config: { enabled: true, tasks: [] } } as any;
+  const withChar = { ...deps, characters: [char] };
+  vi.spyOn(ActiveMsgClient, 'scheduleCharacterTask').mockRejectedValue(new Error('缺少可用的 API'));
+  const first = plan({ reminder: { sender: char.id } });
+  const second = plan({ time: '09:00' });
+  await DB.saveMedPlan(first);
+  await DB.saveMedPlan(second);
+  await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ missing: false, fallback: true });
+  const writes = vi.spyOn(ActiveMsgClient, 'putLifeReminderRecords');
+  await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ fallback: true });
+  expect(writes).not.toHaveBeenCalled();
+  expect(await world.tick(at(8))).toBe(1);
+  expect(await world.tick(at(9))).toBe(1);
+  await DB.deleteMedPlan(first.id);
+  await DB.deleteMedPlan(second.id);
+});
+
+it('关掉角色的 2.0 不会取消提醒任务；云端被清空后标记过期，下次核对就补回来', async () => {
+  const world = await boot();
+  const med = plan({ time: '20:00' });
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(deps);
+  const [task] = world.tasks();
+  vi.spyOn(ActiveMsgClient, 'listRemoteTasksForChar').mockResolvedValue([{ uuid: task.uuid, messageSubtype: 'life-reminder', messageType: 'auto' } as any]);
+  expect((await ActiveMsgClient.cancelAllTasksForChar('any', [])).targets).toEqual([]);
+  expect(world.tasks()).toHaveLength(1);
+
+  await ActiveMsgClient.cancelTask(task.uuid);
+  expireLifeReminderMarks();
+  await syncLifeReminders(deps);
+  expect(world.tasks()).toHaveLength(1);
+  await DB.deleteMedPlan(med.id);
+});
+
+it('推送服务临时故障时重试，恢复后补上，只弹一次', async () => {
+  const world = await boot();
+  const med = plan();
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(deps);
+  world.world.pushDown = true;
+  expect(await world.tick(at(8))).toBe(0);
+  world.world.pushDown = false;
+  let pushes = 0;
+  for (let minute = 1; minute <= 10; minute += 1) pushes += await world.tick(at(8, minute));
+  expect(pushes).toBe(1);
+  expect(world.tasks()[0].next_send_at).toBe(new Date(2026, 11, 11, 8).toISOString());
+  await DB.deleteMedPlan(med.id);
+});
+
+it('总开关关着也能停掉要删除的用户空间的提醒', async () => {
+  const world = await boot();
+  const med = plan();
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(deps);
+  await ActiveMsgStore.saveGlobalConfig({ enabled: false });
+  await retireLifeReminders(readLifeReminderMarks());
+  expect(world.tasks()).toHaveLength(0);
+  await DB.deleteMedPlan(med.id);
 });

@@ -98,6 +98,7 @@ import {
   LIFE_REMINDER_NAMESPACE, LIFE_REMINDER_NOTICE_TITLE,
   lifeReminderTarget, type LifeReminderType,
 } from './lifeReminderCore';
+import { expireLifeReminderMarks } from './lifeReminderMarks';
 import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClock';
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
@@ -3093,6 +3094,14 @@ export const ActiveMsgClient = {
     }
   },
 
+  /** 排任务之前登记推送目标：有原生 token 的包用 token，其余走网页订阅。 */
+  async registerPushTarget(): Promise<void> {
+    const config = await ensureWorkerReady();
+    const nativeToken = config.pushMode === 'third-party' ? '' : readNativePushToken();
+    if (nativeToken) await this.registerNativePushToken(nativeToken);
+    else await this.registerPushSubscription();
+  },
+
   async sendTestPush(): Promise<{ sent: boolean }> {
     const config = await ensureWorkerReady();
     // amsg-shared Web Push waits up to 30s. Leave room for that upstream result,
@@ -3665,6 +3674,9 @@ export const ActiveMsgClient = {
    * 定时任务，是用户此刻正等着的一轮聊天。角色的 2.0 开关管的是定时主动消息，连它一起掐掉的话 worker 那一跳永远不会跑，
    * 用户等到的是一句「云端已处理这条消息，但回复没能取回」，还得自己把话重发一遍。
    * 退回本地清单的那条路天然不含即时对话（本地任务记录里从来没有它）。
+   *
+   * 用药和饮水提醒也不在范围内：它们归生活记录管，关掉角色的 2.0 之后仍要响。留着的任务到点
+   * 由 Worker 改发应用通知，下次核对时换成应用自己的任务（见 docs/life-reminders.md）。
    */
   async cancelAllTasksForChar(
     charId: string,
@@ -3673,7 +3685,7 @@ export const ActiveMsgClient = {
     let targets: string[];
     try {
       targets = (await this.listRemoteTasksForChar(charId))
-        .filter((task) => classifyTaskRow(task) !== 'instant-chat')
+        .filter((task) => classifyTaskRow(task) !== 'instant-chat' && task.messageSubtype !== LIFE_REMINDER_SUBTYPE)
         .map((task) => task.uuid);
     } catch {
       targets = localTaskUuids;
@@ -3724,11 +3736,7 @@ export const ActiveMsgClient = {
     const client = await initializeClient(globalConfig);
     assertWriteCurrent();
     // 任务体不带订阅，worker 到点读用户级那一份——所以建任务前先把它登记上去。
-    const nativeToken = globalConfig.pushMode === 'third-party' ? '' : readNativePushToken();
-    if (!task.lifeReminder?.packReady) {
-      if (nativeToken) await this.registerNativePushToken(nativeToken);
-      else await this.registerPushSubscription();
-    }
+    if (!task.lifeReminder?.packReady) await this.registerPushTarget();
 
     // 数量封顶：待触发任务（不含被替换的那个）排满就拒绝，让角色/用户先清。名额用户可调，
     // 用户和角色共用（见 amsgLimits 的 maxActiveTasks）。
@@ -3932,9 +3940,9 @@ export const ActiveMsgClient = {
   },
 
   /** 写提醒的云端记录（见 docs/life-reminders.md）。关掉的提醒写空壳。 */
-  async putLifeReminderRecords(records: Array<{ id: string; value: string }>): Promise<void> {
+  async putLifeReminderRecords(records: Array<{ id: string; value: string }>, options?: { allowWhenDisabled?: boolean }): Promise<void> {
     if (records.length === 0) return;
-    const client = await initializeClient(await ensureWorkerReady());
+    const client = await initializeClient(await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled }));
     const updatedAt = stampStateUpdatedAt();
     await putClientStateOrThrow(client, records.map(({ id, value }) => ({
       namespace: LIFE_REMINDER_NAMESPACE, key: id, value, updatedAt,
@@ -5083,10 +5091,12 @@ export const ActiveMsgClient = {
         if (state.owner.type === 'character') (await import('./amsgStateSync')).discardAmsgPendingState(state.owner.id);
         rememberCloudOwnerGeneration(config, state.owner, state.generation);
         forgetAllCredIds();
+        expireLifeReminderMarks();
         invalidateClientCache();
       },
       onCleanupStarted: async operation => {
         forgetAllCredIds();
+        expireLifeReminderMarks();
         if (operation.mode === 'retire-owner' && operation.owner?.type === 'character') {
           invalidateCloudOwnerWrites(operation.owner);
           (await import('./amsgStateSync')).discardAmsgPendingState(operation.owner.id);

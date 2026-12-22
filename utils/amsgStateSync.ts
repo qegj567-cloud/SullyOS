@@ -34,7 +34,7 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { stampStateUpdatedAt } from './amsgStateClock';
 import { hasActiveAiTask } from './amsg2Tasks';
-import { hasLifeReminderForChar } from './lifeReminderMarks';
+import { expireLifeReminderMarks, hasLifeReminderForChar } from './lifeReminderMarks';
 import { AmsgChatPresence, CHAT_PRESENCE_HEARTBEAT_MS } from './amsgChatPresence';
 import {
   buildCharChatCredRow,
@@ -907,6 +907,7 @@ export const wipeAmsgCloudData = async (
 ): Promise<AmsgCloudWipeResult> => {
   // 先收任务：清空过程中就不会再有任务到点触发，跑到一半的状态不至于被现场读走。
   const tasks = await cancelAllRemoteAmsgTasks();
+  expireLifeReminderMarks();
 
   let stateDeleted: number | null = null;
   let toolConfigRestored = false;

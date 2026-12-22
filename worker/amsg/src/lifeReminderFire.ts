@@ -17,7 +17,7 @@ import {
 } from '../../../utils/lifeReminderCore';
 
 type ReadState = (namespace: string, options?: { key: string }) => Promise<Array<{ key: string; value: string }>>;
-type EmitResult = (payload: Record<string, unknown>) => Promise<unknown>;
+type EmitResult = (payload: Record<string, unknown>) => Promise<{ pushed: boolean }>;
 
 export const readLifeReminderId = (metadata: Record<string, unknown> | null | undefined): string | null => {
   const id = metadata?.[AMSG_LIFE_REMINDER_META];
@@ -29,10 +29,13 @@ const loadRecord = async (readState: ReadState, id: string): Promise<LifeReminde
   return parseLifeReminderRecord(rows.find(row => row.key === id)?.value);
 };
 
-/** 同一次触发重跑时 messageId 由上游按任务和触发时刻定，不会弹两次。 */
-const emitNotice = async (emitResult: EmitResult | undefined, record: LifeReminderRecord): Promise<void> => {
+/**
+ * 返回通知有没有真的推出去。上游推送失败时不抛错，只回 pushed: false。
+ * 同一次触发重跑时 messageId 由上游按任务和触发时刻定，补收端只会见到一条。
+ */
+const emitNotice = async (emitResult: EmitResult | undefined, record: LifeReminderRecord): Promise<boolean> => {
   if (!emitResult) throw new Error('这台 Worker 不支持发送应用通知，请更新 Worker');
-  await emitResult({
+  const { pushed } = await emitResult({
     resultKind: LIFE_REMINDER_RESULT_KIND,
     charId: lifeReminderTarget(record.type),
     metadata: { charId: lifeReminderTarget(record.type) },
@@ -44,6 +47,7 @@ const emitNotice = async (emitResult: EmitResult | undefined, record: LifeRemind
       renotify: true,
     },
   });
+  return pushed;
 };
 
 export type LifeReminderFire =
@@ -64,7 +68,8 @@ export const fireLifeReminder = async (args: {
   const verdict = evaluateLifeReminder(record, dayKeyInZone(args.occurrenceMs, record.tzId));
   if (!verdict.due) return { done: true, reason: verdict.reason };
   if (record.sender !== 'app') return { done: false, instruction: verdict.instruction, record };
-  await emitNotice(args.emitResult, record);
+  // 没推出去就抛错，交给上游按 2、4、6 分钟重试：当成发过的话，这一次就悄悄没了。
+  if (!await emitNotice(args.emitResult, record)) throw new Error('应用通知没有推送出去，稍后重试');
   return { done: true, reason: 'notified' };
 };
 
@@ -79,7 +84,10 @@ export const fallbackLifeReminder = async (args: {
     const record = args.readState ? await loadRecord(args.readState, args.reminderId) : null;
     if (!record) return;
     console.warn('[amsg:life-reminder] 角色没有说成，改发应用通知', { reminder: record.type, reason: args.reason });
-    await emitNotice(args.emitResult, record);
+    // 这里已经是收尾，没有下一次重试，当场多试一次。
+    if (!await emitNotice(args.emitResult, record) && !await emitNotice(args.emitResult, record)) {
+      console.warn('[amsg:life-reminder] 应用通知没有推送出去', { reminder: record.type });
+    }
   } catch (error) {
     console.warn('[amsg:life-reminder] 应用通知没发出去', error);
   }

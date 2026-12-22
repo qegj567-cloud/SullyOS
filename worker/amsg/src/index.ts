@@ -3231,7 +3231,8 @@ export const amsgHooks = {
       // ⑤ 没发出去也留痕：模型返回空/纯拒答、或者只做了副作用没说话时，上游把任务
       // 当成功消费，用户看到的就是「说好的消息凭空消失」。写一条 last_skip，面板能
       // 照实解释是哪种。best-effort，写不进去不影响 skip 本身。
-      await writeLastSkip(ctx.writeState, stash.charId, {
+      // 用药和饮水提醒不写：收尾时会改发应用通知，面板上再说「没响」就不对了。
+      if (!stash.lifeReminder) await writeLastSkip(ctx.writeState, stash.charId, {
         v: 1,
         taskUuid: stash.taskUuid,
         occurrenceMs: stash.occurrenceMs,

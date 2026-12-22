@@ -7,9 +7,10 @@
 export const LIFE_REMINDER_MARKS_KEY = 'amsg2_life_reminders_v1';
 
 export interface LifeReminderMark {
-  /** 上次写上去的云端记录原文，一样就不重传。 */
+  /** 上次写上去的云端记录原文，一样就不重传。空串表示正在改、或上次没改完，下次一定重写。 */
   value: string;
   sender: string;
+  /** 云端可能还在的任务，没改完时新旧都算，好在改完后取消掉。 */
   taskUuids: string[];
 }
 export interface LifeReminderMarks {
@@ -50,7 +51,13 @@ export const subscribeLifeReminderMarks = (listener: () => void): (() => void) =
 };
 
 /** 界面用：这个提醒有没有在云端排上。 */
-export const isLifeReminderScheduled = (id: string): boolean => !!readLifeReminderMarks().reminders[id];
+export const isLifeReminderScheduled = (id: string): boolean => !!readLifeReminderMarks().reminders[id]?.value;
+
+/** 别的流程动过云端（清空、恢复、停用角色）之后调用：下次核对时整套重写。 */
+export const expireLifeReminderMarks = (): void => {
+  const marks = readLifeReminderMarks();
+  if (Object.keys(marks.reminders).length > 0) writeLifeReminderMarks({ ...marks, checkedAt: 0 });
+};
 
 /** 这个角色有没有负责提醒。有的话聊完要把最新上下文传上去，到点才接得上话。 */
 export const hasLifeReminderForChar = (charId: string): boolean =>

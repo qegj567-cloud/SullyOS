@@ -74,6 +74,19 @@ describe('应用通知', () => {
   });
 });
 
+it('推送没发出去时抛错重试；兜底那一次当场多试一回', async () => {
+  const { ctx, emitResult } = setup();
+  emitResult.mockResolvedValue({ messageId: 'm1', pushed: false });
+  await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow('没有推送出去');
+  const second = setup({ value: JSON.stringify(record({ sender: CHAR_ID })) });
+  second.emitResult.mockResolvedValueOnce({ messageId: 'm1', pushed: false });
+  await amsgFireSettled({
+    status: 'failed', willRetry: false, metadata: second.metadata, readState: second.readState, writeState: second.writeState,
+    emitResult: second.emitResult, scratch: {},
+  } as any);
+  expect(second.emitResult).toHaveBeenCalledTimes(2);
+});
+
 describe('角色来说', () => {
   const value = JSON.stringify(record({ sender: CHAR_ID }));
   const strict = [
@@ -105,6 +118,16 @@ describe('角色来说', () => {
     expect(log.recurringSends).toEqual({ 'client-1': 9 });
     const daily = writes.filter(w => w.key === AMSG_DAILY_SENDS_KEY).at(-1);
     expect(JSON.parse(daily!.value!)).toMatchObject({ sends: 5, llmCalls: 6 });
+  });
+  it('模型没写出内容时，不在主动消息面板写「没响」', async () => {
+    const { ctx, writes, metadata, writeState } = setup({ value });
+    await amsgHooks.onBeforeFire(ctx);
+    const decision = await amsgHooks.onLLMOutput({
+      sessionId: 's', taskId: 7, taskUuid: 'task-1', llmResponse: {}, llmOutputText: '', contactName: 'Nyah',
+      metadata: { ...metadata, amsgMode: 'auto' }, scratch: ctx.scratch, writeState,
+    } as any) as any;
+    expect(decision.decision).toBe('skip-push');
+    expect(writes.some(w => w.key === AMSG_LAST_SKIP_KEY)).toBe(false);
   });
   it('角色关了 2.0 时改由应用通知，不写主动消息的跳过原因', async () => {
     const { ctx, emitResult, writes } = setup({ value, enabled: false });

@@ -346,7 +346,7 @@ var loadRecord = async (readState, id) => {
 };
 var emitNotice = async (emitResult, record2) => {
   if (!emitResult) throw new Error("\u8FD9\u53F0 Worker \u4E0D\u652F\u6301\u53D1\u9001\u5E94\u7528\u901A\u77E5\uFF0C\u8BF7\u66F4\u65B0 Worker");
-  await emitResult({
+  const { pushed } = await emitResult({
     resultKind: LIFE_REMINDER_RESULT_KIND,
     charId: lifeReminderTarget(record2.type),
     metadata: { charId: lifeReminderTarget(record2.type) },
@@ -358,6 +358,7 @@ var emitNotice = async (emitResult, record2) => {
       renotify: true
     }
   });
+  return pushed;
 };
 var fireLifeReminder = async (args) => {
   const record2 = await loadRecord(args.readState, args.reminderId);
@@ -366,7 +367,7 @@ var fireLifeReminder = async (args) => {
   const verdict = evaluateLifeReminder(record2, dayKeyInZone(args.occurrenceMs, record2.tzId));
   if (!verdict.due) return { done: true, reason: verdict.reason };
   if (record2.sender !== "app") return { done: false, instruction: verdict.instruction, record: record2 };
-  await emitNotice(args.emitResult, record2);
+  if (!await emitNotice(args.emitResult, record2)) throw new Error("\u5E94\u7528\u901A\u77E5\u6CA1\u6709\u63A8\u9001\u51FA\u53BB\uFF0C\u7A0D\u540E\u91CD\u8BD5");
   return { done: true, reason: "notified" };
 };
 var fallbackLifeReminder = async (args) => {
@@ -374,7 +375,9 @@ var fallbackLifeReminder = async (args) => {
     const record2 = args.readState ? await loadRecord(args.readState, args.reminderId) : null;
     if (!record2) return;
     console.warn("[amsg:life-reminder] \u89D2\u8272\u6CA1\u6709\u8BF4\u6210\uFF0C\u6539\u53D1\u5E94\u7528\u901A\u77E5", { reminder: record2.type, reason: args.reason });
-    await emitNotice(args.emitResult, record2);
+    if (!await emitNotice(args.emitResult, record2) && !await emitNotice(args.emitResult, record2)) {
+      console.warn("[amsg:life-reminder] \u5E94\u7528\u901A\u77E5\u6CA1\u6709\u63A8\u9001\u51FA\u53BB", { reminder: record2.type });
+    }
   } catch (error) {
     console.warn("[amsg:life-reminder] \u5E94\u7528\u901A\u77E5\u6CA1\u53D1\u51FA\u53BB", error);
   }
@@ -23872,7 +23875,7 @@ ${mcpTailReminder}` : "");
           });
         }
       }
-      await writeLastSkip(ctx.writeState, stash.charId, {
+      if (!stash.lifeReminder) await writeLastSkip(ctx.writeState, stash.charId, {
         v: 1,
         taskUuid: stash.taskUuid,
         occurrenceMs: stash.occurrenceMs,

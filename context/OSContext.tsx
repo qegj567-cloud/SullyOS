@@ -155,9 +155,10 @@ import { CHAT_GEN_EVENTS, setChatViewSnapshot, isEmbeddedChatVisible } from '../
 import { findAppLock, readAppLocks, readAppLockSettings, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
 import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
-import { LIFE_REMINDER_INPUTS_CHANGED, syncLifeReminders } from '../utils/lifeReminders';
+import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import { isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
 import { applyLinkedArchiveDeletion, LINKED_ARCHIVE_DELETED, type LinkedArchiveDeletionDetail } from '../utils/memoryPalace/linkedArchiveDeletion';
 import {
@@ -3334,6 +3335,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, [isDataLoaded]);
 
   // 用药和饮水提醒：打开页面、切回前台、计划或打卡变了，都把云端对齐一次；没变化时不发请求。
+  // 角色被删除或关掉 2.0 时也要马上对齐：由 TA 负责的提醒得换成应用通知。
+  const reminderSenders = characters.filter(isAmsg2EnabledForChar).map(c => c.id).join('|');
   useEffect(() => {
       if (!isDataLoaded) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -3346,9 +3349,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current,
               });
           } catch (error) {
-              console.warn('[LifeReminder] 提醒没有同步到云端，下次打开或切回前台时重试', error);
+              console.warn('[LifeReminder] 提醒没有完全同步到云端，下次打开或切回前台时重试', error);
+              if (!byUser || !(error instanceof LifeReminderSyncError)) return;
               // 打卡没传上去顶多多响一次；提醒本身没排上，用户不知道就会一直等它响。
-              if (byUser && (error as { reminderMissing?: boolean })?.reminderMissing) {
+              if (error.fallback) addToast('所选角色暂时无法提醒，已改由应用通知', 'info');
+              if (error.missing) {
                   addToast('提醒设置未能同步至云端，暂不会按时提醒。请检查主动消息 2.0 的连接后重试', 'error');
               }
           }
@@ -3364,7 +3369,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener(LIFE_REMINDER_INPUTS_CHANGED, onInputs);
           document.removeEventListener('visibilitychange', onVisible);
       };
-  }, [isDataLoaded]);
+  }, [isDataLoaded, reminderSenders]);
 
   // 离开后消息（本地那条路）：打开页面和切回前台时，给超过等待时长没说话的角色补上
   // 离开期间的消息。云端那条路在 useChatAI 每轮开场维护，见 utils/awayMessage.ts。
@@ -6196,7 +6201,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       for (const task of remoteTasks) {
                           if (typeof task?.uuid !== 'string') continue;
                           const owner = typeof task?.charId === 'string' ? task.charId : '';
-                          if (owner && knownCharIds.has(owner)) continue;
+                          // 应用自己发的提醒不属于任何角色，由生活记录按导入后的设置重新对齐。
+                          if (owner && (knownCharIds.has(owner) || parseLifeReminderTarget(owner))) continue;
                           if (owner) orphanCharIds.add(owner);
                           // 「导入即放弃旧数据」：这条任务的主人在新档里已经不存在了（连主人是谁
                           // 都没投影出来的同理），它正属于该一起放弃的部分，取消就是对的。

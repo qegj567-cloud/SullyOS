@@ -4,7 +4,7 @@
  * 提醒由药盒计划、生活记录设置和打卡记录推导，这几样一变就重算一次。云端记录和任务编号都由内容
  * 决定，重复写是幂等的；本机记着上次写成什么样，没变就不发请求。
  */
-import type { APIConfig, ActiveMsg2GlobalConfig, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
+import type { APIConfig, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
 import { ActiveMsgClient } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
@@ -13,7 +13,7 @@ import { DB } from './db';
 import {
   LIFE_REMINDER_OFF_VALUE, buildLifeReminderDrafts, type LifeReminderDraft, type LifeReminderRecord,
 } from './lifeReminderCore';
-import { readLifeReminderMarks, writeLifeReminderMarks, type LifeReminderMarks } from './lifeReminderMarks';
+import { readLifeReminderMarks, writeLifeReminderMarks, type LifeReminderMark, type LifeReminderMarks } from './lifeReminderMarks';
 import { getLocalDateKey } from './localDate';
 import { SESSION_SPACE_ID } from './userSpaces';
 
@@ -71,20 +71,22 @@ const buildDesired = async (deps: LifeReminderDeps, tzId: string): Promise<Desir
       return char && isAmsg2EnabledForChar(char) ? sender : 'app';
     },
   });
-  return Promise.all(drafts.map(async draft => {
-    const { times, ...facts } = draft;
-    const taskUuids = await Promise.all(times.map(time => lifeReminderTaskUuid([draft.id, time, draft.sender, tzId])));
-    const record: LifeReminderRecord = { ...facts, taskUuids, tzId };
-    return { draft, record, value: JSON.stringify(record) };
-  }));
+  return Promise.all(drafts.map(draft => buildItem(draft, tzId)));
 };
 
-const scheduleOne = async (deps: LifeReminderDeps, { draft, record }: Desired, missing: Set<string>, tzId: string) => {
+const buildItem = async (draft: LifeReminderDraft, tzId: string): Promise<Desired> => {
+  const { times, ...facts } = draft;
+  const taskUuids = await Promise.all(times.map(time => lifeReminderTaskUuid([draft.id, time, draft.sender, tzId])));
+  const record: LifeReminderRecord = { ...facts, taskUuids, tzId };
+  return { draft, record, value: JSON.stringify(record) };
+};
+
+const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Desired, tzId: string, known: string[]) => {
   const char = deps.characters.find(c => c.id === draft.sender);
   let packReady = false;
   for (const [index, time] of draft.times.entries()) {
     const uuid = record.taskUuids[index];
-    if (!missing.has(uuid)) continue;
+    if (known.includes(uuid)) continue;
     if (char?.activeMsg2Config) {
       await ActiveMsgClient.scheduleCharacterTask({
         char,
@@ -96,12 +98,53 @@ const scheduleOne = async (deps: LifeReminderDeps, { draft, record }: Desired, m
         userProfile: deps.userProfile, groups: deps.groups, realtimeConfig: deps.realtimeConfig, apiConfig: deps.apiConfig,
       });
     } else {
-      if (!packReady) await ActiveMsgClient.registerPushSubscription();
+      if (!packReady) await ActiveMsgClient.registerPushTarget();
       await ActiveMsgClient.scheduleAppReminderTask({ id: draft.id, uuid, type: draft.type, firstSendTime: nextOccurrence(time), tzId });
     }
     packReady = true;
   }
 };
+
+const union = (...lists: string[][]): string[] => [...new Set(lists.flat())];
+
+/** 写一条本机记录，其余提醒的原样保留。 */
+const patchMark = (id: string, mark: LifeReminderMark | null): void => {
+  const marks = readLifeReminderMarks();
+  const { [id]: _previous, ...rest } = marks.reminders;
+  writeLifeReminderMarks({ ...marks, reminders: mark ? { ...rest, [id]: mark } : rest });
+};
+
+/**
+ * 把一个提醒对齐到云端：先排新任务，再写记录，最后取消旧任务。
+ *
+ * 到点以记录为准，记录写成功之前旧提醒照常响，新任务因为不在记录里会自己跳过，所以停在任何
+ * 一步都不会变成「新旧都不响」。动手之前先把本机记录的 value 置空：中途断网或页面被关掉后，
+ * 即使用户又改回了原来的设置，下次也一定会重写，不会误判成没有变化。
+ */
+const applyOne = async (deps: LifeReminderDeps, item: Desired, tzId: string, trusted: LifeReminderMark | undefined) => {
+  const { id, sender, taskUuids } = item.record;
+  const touched = union(readLifeReminderMarks().reminders[id]?.taskUuids ?? [], taskUuids);
+  patchMark(id, { value: '', sender, taskUuids: touched });
+  await scheduleTasks(deps, item, tzId, trusted?.value ? trusted.taskUuids : []);
+  await ActiveMsgClient.putLifeReminderRecords([{ id, value: item.value }]);
+  await cancelAll(touched.filter(uuid => !taskUuids.includes(uuid)));
+  patchMark(id, { value: item.value, sender, taskUuids });
+};
+
+const removeOne = async (id: string, mark: LifeReminderMark) => {
+  patchMark(id, { ...mark, value: '' });
+  await ActiveMsgClient.putLifeReminderRecords([{ id, value: LIFE_REMINDER_OFF_VALUE }]);
+  await cancelAll(mark.taskUuids);
+  patchMark(id, null);
+};
+
+/** missing：有提醒没排上；fallback：选的角色排不了，已改由应用通知。界面按这两样决定要不要告诉用户。 */
+export class LifeReminderSyncError extends Error {
+  constructor(message: string, readonly missing: boolean, readonly fallback: boolean, cause: unknown) {
+    super(message, { cause });
+    this.name = 'LifeReminderSyncError';
+  }
+}
 
 const runSync = async (deps: LifeReminderDeps): Promise<void> => {
   const config = await ActiveMsgStore.getGlobalConfig();
@@ -113,65 +156,77 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
   if (desired.length === 0 && Object.keys(marks.reminders).length === 0) return;
 
   const recheck = marks.workerUrl !== config.workerUrl || Date.now() - marks.checkedAt > RECHECK_MS;
-  const known = recheck ? {} : marks.reminders;
+  const trusted = recheck ? {} : marks.reminders;
   const wanted = new Set(desired.map(item => item.record.id));
-  const changed = desired.filter(item => known[item.record.id]?.value !== item.value);
+  const changed = desired.filter(item => trusted[item.record.id]?.value !== item.value);
   const removed = Object.keys(marks.reminders).filter(id => !wanted.has(id));
   if (changed.length === 0 && removed.length === 0) return;
 
-  try {
-    await applyChanges({ deps, config, tzId, marks, known, changed, removed, recheck });
-  } catch (error) {
-    // 钟点或发送方变了却没排上，和只是打卡进度没传上去，对用户是两回事，标出来由调用方决定要不要说。
-    const reminderMissing = changed.some(item => item.record.taskUuids.some(uuid => !marks.reminders[item.record.id]?.taskUuids.includes(uuid)));
-    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { reminderMissing });
-  }
-};
+  /** 钟点或发送方变了却没排上，和只是打卡进度没传上去，对用户是两回事。 */
+  const isMissing = (item: Desired) => {
+    const mark = marks.reminders[item.record.id];
+    return !mark?.value || item.record.taskUuids.some(uuid => !mark.taskUuids.includes(uuid));
+  };
 
-const applyChanges = async (plan: {
-  deps: LifeReminderDeps;
-  config: ActiveMsg2GlobalConfig;
-  tzId: string;
-  marks: LifeReminderMarks;
-  known: LifeReminderMarks['reminders'];
-  changed: Desired[];
-  removed: string[];
-  recheck: boolean;
-}): Promise<void> => {
-  const { deps, config, tzId, known, changed, removed, recheck } = plan;
-  let marks = plan.marks;
   if (changed.length > 0) {
     const support = await ActiveMsgClient.probeLifeReminderSupport();
-    if (support !== 'supported') throw new Error(support === 'unsupported' ? 'Worker 版本过旧，不支持提醒' : '无法确认 Worker 是否支持提醒');
+    if (support !== 'supported') {
+      const reason = support === 'unsupported' ? 'Worker 版本过旧，不支持提醒' : '无法确认 Worker 是否支持提醒';
+      throw new LifeReminderSyncError(reason, changed.some(isMissing), false, support);
+    }
   }
 
-  // 先写记录：到点以记录为准，写成功的那一刻旧任务就不会再响，之后的取消只是清理。
-  await ActiveMsgClient.putLifeReminderRecords([
-    ...changed.map(item => ({ id: item.record.id, value: item.value })),
-    ...removed.map(id => ({ id, value: LIFE_REMINDER_OFF_VALUE })),
-  ]);
+  // 一个提醒出问题不能挡住其余的，逐个做完再把第一个错误抛出去。
+  let missing = false;
+  let fallback = false;
+  /** 有没有哪一项停在了半路；角色换成应用通知的算处理完了。 */
+  let incomplete = false;
+  let firstError: unknown;
   for (const item of changed) {
-    const { id, sender, taskUuids } = item.record;
-    const before = known[id]?.taskUuids ?? [];
-    await scheduleOne(deps, item, new Set(taskUuids.filter(uuid => !before.includes(uuid))), tzId);
-    await cancelAll((marks.reminders[id]?.taskUuids ?? []).filter(uuid => !taskUuids.includes(uuid)));
-    marks = { ...marks, reminders: { ...marks.reminders, [id]: { value: item.value, sender, taskUuids } } };
-    writeLifeReminderMarks(marks);
+    const id = item.record.id;
+    try {
+      await applyOne(deps, item, tzId, trusted[id]);
+    } catch (error) {
+      firstError ??= error;
+      if (item.draft.sender === 'app') { incomplete = true; missing ||= isMissing(item); continue; }
+      try {
+        // 角色这条建不起来（没有可用的 API、上下文打包失败等）：先由应用通知顶上，下次再试角色。
+        // 任务编号含发送方，要重算。
+        const stand = await buildItem({ ...item.draft, sender: 'app' }, tzId);
+        // 上次就是应用通知顶着、内容也没变：云端不用再写，只把本机记录恢复成写完的样子。
+        if (trusted[id]?.value === stand.value) patchMark(id, { ...readLifeReminderMarks().reminders[id], value: stand.value, sender: 'app' });
+        else await applyOne(deps, stand, tzId, trusted[id]?.sender === 'app' ? trusted[id] : undefined);
+        fallback = true;
+      } catch (fallbackError) {
+        console.warn('[LifeReminder] 改用应用通知也没有排上', fallbackError);
+        incomplete = true;
+        missing ||= isMissing(item);
+      }
+    }
   }
   for (const id of removed) {
-    await cancelAll(marks.reminders[id].taskUuids);
-    const { [id]: _gone, ...rest } = marks.reminders;
-    marks = { ...marks, reminders: rest };
-    writeLifeReminderMarks(marks);
+    try {
+      await removeOne(id, marks.reminders[id]);
+    } catch (error) {
+      incomplete = true;
+      firstError ??= error;
+    }
   }
-  writeLifeReminderMarks({ ...marks, workerUrl: config.workerUrl || '', ...(recheck ? { checkedAt: Date.now() } : {}) });
+  if (!incomplete) {
+    writeLifeReminderMarks({
+      ...readLifeReminderMarks(), workerUrl: config.workerUrl || '', checkedAt: recheck ? Date.now() : marks.checkedAt,
+    });
+  }
+  if (firstError) {
+    throw new LifeReminderSyncError(firstError instanceof Error ? firstError.message : String(firstError), missing, fallback, firstError);
+  }
 };
 
 /** 取消失败只留日志：云端记录已经不认这些任务，到点会直接跳过。 */
-const cancelAll = async (uuids: string[]): Promise<void> => {
+const cancelAll = async (uuids: string[], options?: { allowWhenDisabled?: boolean }): Promise<void> => {
   for (const uuid of uuids) {
     try {
-      await ActiveMsgClient.cancelTask(uuid);
+      await ActiveMsgClient.cancelTask(uuid, options);
     } catch (error) {
       console.warn('[LifeReminder] 旧任务没有取消掉，到点会自动跳过', error);
     }
@@ -186,12 +241,22 @@ export const syncLifeReminders = (deps: LifeReminderDeps): Promise<void> => {
   return run;
 };
 
-/** 删除用户空间时停掉它的提醒。云端记录没关掉就抛错，由调用方中止删除。 */
+/**
+ * 删除用户空间时停掉它的提醒。云端没关掉就抛错，由调用方中止删除，否则提醒会一直响、再也没有
+ * 地方能关。总开关关着时（多半是后台已经弃用）只尽力而为，不拦删除，与角色的云端清理同一口径。
+ */
 export const retireLifeReminders = async (marks: LifeReminderMarks): Promise<void> => {
   const ids = Object.keys(marks.reminders);
   if (ids.length === 0) return;
   const config = await ActiveMsgStore.getGlobalConfig();
   if (!config.workerUrl?.trim() || config.workerUrl !== marks.workerUrl) return;
-  await ActiveMsgClient.putLifeReminderRecords(ids.map(id => ({ id, value: LIFE_REMINDER_OFF_VALUE })));
-  await cancelAll(Object.values(marks.reminders).flatMap(mark => mark.taskUuids));
+  const options = { allowWhenDisabled: true };
+  try {
+    await ActiveMsgClient.putLifeReminderRecords(ids.map(id => ({ id, value: LIFE_REMINDER_OFF_VALUE })), options);
+  } catch (error) {
+    if (isAmsg2WorkerActive(config)) throw error;
+    console.warn('[LifeReminder] 总开关已关闭，且云端提醒没有关掉', error);
+    return;
+  }
+  await cancelAll(Object.values(marks.reminders).flatMap(mark => mark.taskUuids), options);
 };
