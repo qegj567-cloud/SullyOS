@@ -626,6 +626,14 @@ export function calibrateBreakdown(breakdown: StorageBreakdown, actualBytes: num
     };
 }
 
+/**
+ * 浏览器报的总量比明细合计多出 1 GB 以上，多半是账面虚高：Safari 每写一次备份临时文件，就按写完后的
+ * 整个文件大小再记一笔，删掉也不回落，进程重启才按实际重算（见 docs/backup-pipeline.md「平台事实」）。
+ */
+export function isUsageEstimateInflated(usageBytes: number | null, breakdownBytes: number | null): boolean {
+    return usageBytes != null && breakdownBytes != null && usageBytes - breakdownBytes > 1024 ** 3;
+}
+
 // ─── 字节数格式化 ──────────────────────────────────────────────
 
 /** 给界面用的人话大小。null / 负数一律回「—」，不要显示 0 B 骗人。 */

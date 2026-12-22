@@ -48,17 +48,30 @@ async function write(list: PendingDiary[]) {
     await flushLocalDocuments();
 }
 
-/** 预写: 真正发请求前先落盘. 返回 id, 写成功后用 removePendingDiary(id) 删掉. */
-export async function enqueuePendingDiary(entry: Omit<PendingDiary, 'id' | 'createdAt' | 'restored'>): Promise<string> {
+/**
+ * 预写: 真正发请求前先落盘. 返回 id, 写成功后用 removePendingDiary(id) 删掉.
+ * 没存进去返回 null, 不抛错: 队列只是补打用的保险, 不能因为它挡住角色这条回复. 此时没有补打的机会, 调用方要当场就写.
+ */
+export async function enqueuePendingDiary(entry: Omit<PendingDiary, 'id' | 'createdAt' | 'restored'>): Promise<string | null> {
     const id = `${entry.charId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const list = read(true);
-    list.push({ ...entry, id, createdAt: Date.now() });
-    await write(list);
-    return id;
+    try {
+        const list = read(true);
+        list.push({ ...entry, id, createdAt: Date.now() });
+        await write(list);
+        return id;
+    } catch (e) {
+        console.warn('[pendingDiary] 待写日记没有存进队列, 改为当场写入:', e);
+        return null;
+    }
 }
 
-export function removePendingDiary(id: string): Promise<void> {
-    return write(read(true).filter((e) => e.id !== id));
+const removeEntry = async (id: string) => write(read(true).filter((e) => e.id !== id));
+
+/** 日记已经写成或被明确拒绝后清掉队列里那条. 清不掉只记 warn, 不影响已经写成的日记和回复. */
+export async function removePendingDiary(id: string | null): Promise<void> {
+    if (!id) return;
+    try { await removeEntry(id); }
+    catch (e) { console.warn('[pendingDiary] 待写日记没有从队列清掉, 回前台时可能重复写一次:', id, e); }
 }
 
 export function hasPendingDiaries(): boolean {
@@ -93,12 +106,12 @@ export async function drainPendingDiaries(
                     { title: entry.title, content: entry.content, mood: entry.mood || undefined, characterName: entry.charName },
                 );
                 if (r.success) {
-                    await removePendingDiary(entry.id);
+                    await removeEntry(entry.id);
                     await DB.saveMessage({ charId: entry.charId, role: 'system', type: 'text', content: `📔 ${entry.charName}写了一篇日记「${entry.title}」` } as any);
                     onSaved?.(entry.charId);
                 } else {
                     console.error('[pendingDiary] notion 拒绝, 丢弃:', r.message);
-                    await removePendingDiary(entry.id);
+                    await removeEntry(entry.id);
                 }
             } else {
                 if (!realtimeConfig?.feishuEnabled || !realtimeConfig?.feishuAppId || !realtimeConfig?.feishuAppSecret || !realtimeConfig?.feishuBaseId || !realtimeConfig?.feishuTableId) {
@@ -112,12 +125,12 @@ export async function drainPendingDiaries(
                     { title: entry.title, content: entry.content, mood: entry.mood || undefined, characterName: entry.charName },
                 );
                 if (r.success) {
-                    await removePendingDiary(entry.id);
+                    await removeEntry(entry.id);
                     await DB.saveMessage({ charId: entry.charId, role: 'system', type: 'text', content: `📒 ${entry.charName}写了一篇日记「${entry.title}」(飞书)` } as any);
                     onSaved?.(entry.charId);
                 } else {
                     console.error('[pendingDiary] 飞书拒绝, 丢弃:', r.message);
-                    await removePendingDiary(entry.id);
+                    await removeEntry(entry.id);
                 }
             }
         } catch (e) {

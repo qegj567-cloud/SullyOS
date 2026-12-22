@@ -4197,7 +4197,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 整段的输出上限说明换成一句短的：提示条停三秒读不完，完整说明在「查看报错」
   const addToast = useCallback((rawMessage: string, type: Toast['type'] = 'info') => { const message = shortenOutputLimitText(rawMessage); const id = Date.now().toString(); setToasts(prev => [...prev, { id, message, type }]); setTimeout(() => { setToasts(prev => prev.filter(t => t.id !== id)); }, 3000); }, [setToasts]);
   useEffect(() => {
-      const warn = () => addToast('部分本地数据保存失败，请先备份并检查存储空间。', 'error');
+      const warn = () => addToast('部分本地数据保存失败，请先备份。原因见「查看报错」。', 'error');
       window.addEventListener(LOCAL_WRITE_ERROR, warn);
       return () => window.removeEventListener(LOCAL_WRITE_ERROR, warn);
   }, [addToast]);

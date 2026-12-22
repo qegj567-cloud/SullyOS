@@ -26,7 +26,7 @@ export function useUpdateDialog(onDone: () => void, onShown?: () => void) {
         try {
             node?.showModal();
             if (!node?.open) { abort(); return; }
-        } catch { abort(); return; }
+        } catch (error) { console.warn('[更新弹窗] 打开失败，先进桌面', error); abort(); return; }
         node.addEventListener('close', closed);
         if (!shown.current) {
             shown.current = true;
