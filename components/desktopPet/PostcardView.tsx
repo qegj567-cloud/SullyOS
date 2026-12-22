@@ -151,7 +151,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
         let cancel=()=>{};
         const {x,y,w,h}=picture;
         const viewBox=layout==='card'?fullCard:[x,y,w,h].join(' ');
-        const paper=node('svg',{viewBox,role:'img','aria-label':art.title});
+        const paper=node('svg',{viewBox,class:'sully-chat-card-cover',role:'img','aria-label':art.title});
         container.replaceChildren(paper);
         const names=members.map(c=>c.name||'昔日旅伴');
         const draw=async()=>{
@@ -208,6 +208,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
                     const source=printSource(paper);
                     const thumb=await paintCard(source,thumbWidth,()=>live);
                     if(!thumb||!live)return;
+                    thumb.className='sully-chat-card-cover';
                     thumb.setAttribute('role','img');
                     thumb.setAttribute('aria-label',art.title);
                     thumb.style.cssText='width:100%;height:auto;display:block';
@@ -257,7 +258,7 @@ export default function PostcardView({card,characters:roster,album,preview,notif
         if(!art)return chatFallback;
         // Keep the drawing host mounted so an updated portrait can recover after a failed draw.
         return <>{failed&&chatFallback}
-        <article className="pet-postcard" data-card={key} hidden={failed}>
+        <article className="pet-postcard sully-chat-card-body" data-card={key} hidden={failed}>
             <div ref={host} className="sully-chat-card-media"/>
             <button type="button" className="pet-postcard-open" aria-haspopup="dialog"
                 aria-label={'查看明信片 · '+art.title} disabled={!ready}

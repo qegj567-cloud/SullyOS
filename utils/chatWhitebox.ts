@@ -25,19 +25,24 @@ export const BUBBLE_SELECTOR_GROUPS = [
   },
 ] as const;
 
-/** 各种消息卡片共用的内部部件，类名是 sully-chat-card-<部件>，靠外壳的 data-card-kind 区分是哪种卡片。部件本身不带样式。 */
+/**
+ * 各种消息卡片共用的内部部件，类名是 sully-chat-card-<部件>，靠卡片整体的 data-card-kind 区分是哪种卡片。部件本身不带样式。
+ * 每个部件该标在哪种信息上，见 docs/chat-decoration.md「卡片内部部件」。
+ */
 export const CHAT_CARD_PARTS = {
-  header:'卡片头部', body:'卡片正文区', footer:'卡片底部', label:'卡片栏目名', title:'卡片标题', subtitle:'卡片副标题',
+  header:'卡片头部', body:'卡片中部', footer:'卡片底部', label:'卡片栏目名', title:'卡片标题', subtitle:'卡片副标题',
   desc:'卡片描述', quote:'卡片引文', item:'卡片条目', time:'卡片时间', value:'卡片数值', price:'卡片价格', badge:'卡片角标',
-  icon:'卡片图标', avatar:'卡片内头像', cover:'卡片封面图片', note:'卡片补充说明', source:'卡片来源', action:'卡片操作',
+  icon:'卡片图标', avatar:'卡片头像', cover:'卡片封面图片', note:'卡片补充说明', source:'卡片来源标记', action:'卡片按钮',
 } as const;
 
 export const WHITEBOX_SELECTOR_GROUPS = [
   ...PSYCHE_SELECTOR_GROUPS,
   {label:'引用的外框、姓名与原文', selectors:replySelectors},
-  {label:'App 卡片外壳、卡面与封面',selectors:['.sully-chat-card','.sully-chat-card-surface','.sully-chat-card-content','.sully-chat-card-face','.sully-chat-card-media','.sully-chat-card-banner','.sully-chat-contract-card','.sully-chat-call-card','.sully-chat-packet','.sully-chat-meter-fill','.sully-chat-qr-surface']},
+  {label:'App 卡片整体、外壳、底板与封面区域',selectors:['.sully-chat-card','.sully-chat-card-surface','.sully-chat-card-content','.sully-chat-card-face','.sully-chat-card-media','.sully-chat-card-banner','.sully-chat-contract-card','.sully-chat-call-card','.sully-chat-packet','.sully-chat-meter-fill','.sully-chat-qr-surface']},
   {label:'App 卡片内部部件',selectors:Object.keys(CHAT_CARD_PARTS).map(part=>`.sully-chat-card-${part}`)},
-  {label:'HTML 卡片外层与源码栏',selectors:['.sully-html-wrap','.sully-html-source-bar','.sully-html-source-toggle','.sully-html-copy-button']},
+  {label:'契约票根内部',selectors:['.tc-chat-ticket',...['head','brand','badge','title','meta','seal','note','foot'].map(part=>`.tc-chat-ticket-${part}`)]},
+  {label:'七夕卡内部',selectors:['.qixi-chat-card',...['body','eyebrow','title','en','summary','pair','stats','nodes','footer','orbit','moon'].map(part=>`.qixi-chat-card__${part}`)]},
+  {label:'HTML 与音乐卡片共用的外层、HTML 卡片源码栏',selectors:['.sully-html-wrap','.sully-html-source-bar','.sully-html-source-toggle','.sully-html-copy-button']},
   {
     label: '整屏与顶栏',
     selectors: [
@@ -100,50 +105,58 @@ const CHAT_CLASS_LABELS: Record<string,string> = {
   'sully-chat-avatar':'顶栏头像', 'sully-chat-identity':'顶栏角色信息', 'sully-chat-info':'顶栏文字区', 'sully-chat-name':'顶栏名字', 'sully-chat-status':'顶栏状态行',
   'sully-chat-online-status':'在线状态', 'sully-chat-custom-status':'自定义状态', 'sully-chat-buffs':'情绪栏', 'sully-chat-token':'Token 用量', 'sully-chat-trigger':'生成按钮',
   'sully-chat-extra-action':'顶栏附加按钮', 'sully-chat-selection-bar':'多选栏', 'sully-chat-selection-cancel':'多选取消键', 'sully-chat-selection-count':'多选数量',
-  'sully-chat-inputbar':'输入栏', 'sully-chat-composer':'输入行', 'sully-chat-input-wrap':'输入框外框', 'sully-chat-textarea':'输入框', 'sully-chat-voice-button':'语音键',
+  'sully-chat-inputbar':'底部输入栏', 'sully-chat-composer':'输入框与按键行', 'sully-chat-input-wrap':'输入框外框', 'sully-chat-textarea':'输入框文字区', 'sully-chat-voice-button':'语音键',
   'sully-chat-emoji-button':'表情键', 'sully-chat-actions-button':'加号键', 'sully-chat-send-button':'发送键', 'sully-chat-emoji-suggestions':'表情联想', 'sully-chat-auto-reply':'自动回复倒计时',
   'sully-chat-panel':'功能面板', 'sully-chat-action-page':'加号功能页', 'sully-chat-action-voice':'发语音按钮', 'sully-chat-page-dot':'分页圆点', 'sully-chat-badge-dot':'状态圆点',
   'sully-chat-emoji-categories':'表情分类栏', 'sully-emoji-thumb':'表情缩略图', 'sully-chat-bubble-search':'气泡搜索框', 'sully-chat-bubble-chip':'内置气泡选项', 'sully-chat-bubble-pill':'自制气泡选项',
   'sully-chat-bubble-danger':'气泡删除确认键', 'sully-chat-swatch-dot':'气泡色点', 'sully-chat-switch-title':'切换会话标题', 'sully-chat-switch-item':'会话条目', 'sully-chat-switch-name':'会话名字', 'sully-chat-switch-description':'会话简介',
   'sully-chat-message':'消息行', 'sully-chat-message-user':'用户消息行', 'sully-chat-message-ai':'角色消息行', 'sully-chat-message-group-first':'每轮首条消息', 'sully-chat-message-group-last':'每轮末条消息',
-  'sully-chat-message-module':'模块卡片消息行', 'sully-chat-message-content':'消息内容列', 'sully-chat-message-sender':'发言人名', 'sully-chat-message-avatar-slot':'消息头像位', 'sully-chat-message-avatar':'消息头像',
-  'sully-chat-message-avatar-img':'消息头像图片', 'sully-chat-turn-avatar-slot':'上方头像位', 'sully-chat-turn-avatar':'上方头像', 'sully-chat-avatar-wrap':'头像外框', 'sully-chat-avatar-frame':'头像框贴图',
-  'sully-chat-time-divider':'居中时间行', 'sully-chat-day-divider':'日期分隔', 'sully-chat-timestamp-slot':'气泡下方时间位', 'sully-chat-timestamp':'消息时间', 'sully-chat-avatar-timestamp':'头像下方时间',
-  'sully-chat-tool-trace':'工具记录', 'sully-chat-app-open':'应用打开按钮', 'sully-chat-psyche-row':'心象独立行', 'sully-chat-send-progress':'发送进度', 'sully-chat-output-limit-note':'回复截断提示', 'sully-chat-output-limit-hint':'回复截断说明',
-  'sully-chat-system':'系统消息行', 'sully-chat-system-notice':'系统提示', 'sully-chat-interaction':'互动消息行', 'sully-chat-poke':'戳一戳', 'sully-chat-history-load':'加载历史按钮', 'sully-chat-history-older':'加载较早消息', 'sully-chat-history-newer':'加载较新消息',
+  'sully-chat-message-module':'HTML／音乐卡片消息行', 'sully-chat-message-content':'消息内容列', 'sully-chat-message-sender':'发言人名', 'sully-chat-message-avatar-slot':'消息头像所在区域', 'sully-chat-message-avatar':'消息头像',
+  'sully-chat-message-avatar-img':'消息头像图片', 'sully-chat-turn-avatar-slot':'每轮上方头像所在区域', 'sully-chat-turn-avatar':'每轮上方头像', 'sully-chat-avatar-wrap':'头像与头像框整体', 'sully-chat-avatar-frame':'头像框贴图',
+  'sully-chat-time-divider':'居中时间行', 'sully-chat-day-divider':'日期分隔', 'sully-chat-timestamp-slot':'气泡下方时间区域', 'sully-chat-timestamp':'消息时间', 'sully-chat-avatar-timestamp':'头像下方时间',
+  'sully-chat-tool-trace':'工具记录', 'sully-chat-app-open':'应用打开按钮', 'sully-chat-psyche-row':'心象独立行', 'sully-chat-send-progress':'发送进度', 'sully-chat-output-limit-note':'回复截断提示条', 'sully-chat-output-limit-hint':'回复截断的处理建议',
+  'sully-chat-system':'系统消息整行', 'sully-chat-system-notice':'系统提示条', 'sully-chat-interaction':'戳一戳整行', 'sully-chat-poke':'戳一戳提示条', 'sully-chat-history-load':'加载历史按钮', 'sully-chat-history-older':'加载较早消息', 'sully-chat-history-newer':'加载较新消息',
   'sully-chat-reply':'引用块', 'sully-chat-reply-name':'引用对象', 'sully-chat-reply-text':'引用原文',
   'sully-bubble-user':'用户气泡', 'sully-bubble-ai':'角色气泡', 'sully-bubble-group-first':'每轮首个气泡', 'sully-bubble-group-last':'每轮末个气泡', 'sully-bubble-tail-visible':'带尾巴的气泡', 'sully-bubble-tail-hidden':'无尾巴的气泡', 'sully-emoji-msg':'表情包消息',
   'sully-voice-bar':'语音条', 'sully-voice-bar-shell':'语音条外层', 'sully-voice-bar-button':'语音播放键', 'sully-voice-bar-toggle':'语音文字开关', 'sully-voice-bar-loading':'语音加载状态', 'sully-voice-bar-placeholder':'未生成的语音条',
-  'sully-voice-bar-transcript':'语音文字', 'sully-voice-bar-wave':'语音波形', 'sully-voice-bar-wave-segment':'语音波形线条',
-  'sully-psyche':'心象', 'sully-psyche-card':'心象卡面', 'sully-psyche-title':'心象标题', 'sully-psyche-subtitle':'心象副标题', 'sully-psyche-status':'心象状态', 'sully-psyche-preview':'心象速览', 'sully-psyche-body':'心象正文',
+  'sully-voice-bar-transcript':'语音文字', 'sully-voice-bar-wave':'语音波形区域', 'sully-voice-bar-wave-segment':'语音波形单根线条',
+  'sully-psyche':'心象整体', 'sully-psyche-card':'心象卡面', 'sully-psyche-title':'心象标题', 'sully-psyche-subtitle':'心象副标题', 'sully-psyche-status':'心象状态', 'sully-psyche-preview':'心象速览', 'sully-psyche-body':'心象正文',
   'sully-psyche-parallel':'心象双语对照', 'sully-psyche-parallel-pair':'心象对照段落', 'sully-psyche-parallel-original':'心象对照原文', 'sully-psyche-parallel-translation':'心象对照译文',
   'sully-psyche-translation-tools':'心象翻译栏', 'sully-psyche-view-switch':'心象译文切换', 'sully-psyche-translation-error':'心象翻译报错',
-  'sully-chat-card':'卡片', 'sully-chat-card-surface':'卡片外壳', 'sully-chat-card-content':'卡片内容区', 'sully-chat-card-face':'卡面', 'sully-chat-card-media':'卡片封面', 'sully-chat-card-banner':'卡片横幅',
-  'sully-chat-contract-card':'时光契约票根', 'sully-chat-call-card':'通话回忆卡', 'sully-chat-packet':'群红包', 'sully-chat-meter-fill':'进度条', 'sully-chat-qr-surface':'二维码底板',
-  'sully-html-wrap':'模块卡片外层', 'sully-html-source-bar':'HTML 源码栏', 'sully-html-source-toggle':'HTML 源码展开键', 'sully-html-copy-button':'HTML 源码复制键',
+  'sully-chat-card':'卡片整体', 'sully-chat-card-surface':'卡片外壳', 'sully-chat-card-content':'卡片全部内容', 'sully-chat-card-face':'卡片底板', 'sully-chat-card-media':'卡片封面区域', 'sully-chat-card-banner':'卡片横幅',
+  'sully-chat-contract-card':'契约票根整体', 'sully-chat-call-card':'通话回忆卡', 'sully-chat-packet':'群红包', 'sully-chat-meter-fill':'进度条', 'sully-chat-qr-surface':'二维码底板',
+  'tc-chat-ticket':'契约票根底板', 'tc-chat-ticket-head':'契约票根头部', 'tc-chat-ticket-brand':'契约票根品牌名', 'tc-chat-ticket-badge':'契约票根状态标签', 'tc-chat-ticket-title':'契约票根标题',
+  'tc-chat-ticket-meta':'契约票根类型与日期', 'tc-chat-ticket-seal':'契约票根封蜡栏', 'tc-chat-ticket-note':'契约票根留言', 'tc-chat-ticket-foot':'契约票根底部',
+  'qixi-chat-card':'七夕卡底板', 'qixi-chat-card__body':'七夕卡全部内容', 'qixi-chat-card__eyebrow':'七夕卡栏目名', 'qixi-chat-card__title':'七夕卡标题', 'qixi-chat-card__en':'七夕卡英文副标题',
+  'qixi-chat-card__summary':'七夕卡回忆区', 'qixi-chat-card__pair':'七夕卡双方名字', 'qixi-chat-card__stats':'七夕卡经历统计', 'qixi-chat-card__nodes':'七夕卡鹊桥节点', 'qixi-chat-card__footer':'七夕卡底部',
+  'qixi-chat-card__orbit':'七夕卡轨道装饰', 'qixi-chat-card__moon':'七夕卡月亮装饰',
+  'sully-html-wrap':'HTML／音乐卡片外层', 'sully-html-source-bar':'HTML 源码栏', 'sully-html-source-toggle':'HTML 源码展开键', 'sully-html-copy-button':'HTML 源码复制键',
   'sully-chat-transfer-card':'转账卡', 'sully-chat-transfer-receipt':'转账回执', 'sully-chat-transfer-header':'转账标题行', 'sully-chat-transfer-icon':'转账图标', 'sully-chat-transfer-brand':'转账品牌名', 'sully-chat-transfer-watermark':'转账水印',
   'sully-chat-transfer-amount':'转账金额', 'sully-chat-transfer-note':'转账留言', 'sully-chat-transfer-recipient':'转账收款方', 'sully-chat-transfer-status':'转账状态', 'sully-chat-transfer-overlay':'转账详情遮罩', 'sully-chat-transfer-dialog':'转账详情',
   'sully-chat-transfer-detail-header':'转账详情头部', 'sully-chat-transfer-detail-body':'转账详情正文', 'sully-chat-transfer-detail-actions':'转账详情操作区', 'sully-chat-transfer-detail-amount':'转账详情金额', 'sully-chat-transfer-detail-note':'转账详情留言',
   'sully-chat-transfer-compose':'发起转账', 'sully-chat-transfer-accept':'转账接收键', 'sully-chat-transfer-return':'转账退回键',
-  'sully-collaboration-file':'文件附件', 'sully-collaboration-file-icon':'文件图标', 'sully-collaboration-file-meta':'文件信息', 'sully-collaboration-file-name':'文件名', 'sully-collaboration-file-detail':'文件类型与大小', 'sully-collaboration-file-action':'文件打开图标',
+  'sully-collaboration-file':'文件附件', 'sully-collaboration-file-icon':'文件图标', 'sully-collaboration-file-meta':'文件文字区', 'sully-collaboration-file-name':'文件名', 'sully-collaboration-file-detail':'文件类型与大小', 'sully-collaboration-file-action':'文件打开图标',
   'sully-schedule-change':'日程修改回执', 'sully-schedule-change-head':'日程回执头部', 'sully-schedule-change-mark':'日程回执勾选标记', 'sully-schedule-change-kicker':'日程回执标题', 'sully-schedule-change-count':'日程修改数量', 'sully-schedule-change-list':'日程修改列表',
   'sully-schedule-change-row':'日程修改条目', 'sully-schedule-change-time':'日程修改时间', 'sully-schedule-change-before':'修改前的日程', 'sully-schedule-change-arrow':'日程修改箭头', 'sully-schedule-change-after':'修改后的日程', 'sully-schedule-change-shine':'日程回执光效',
 };
 
 /** 按类名查中文说明，带不带开头的点都可以；没有登记的类名返回 undefined。 */
-export const describeChatClass = (className:string):string|undefined => CHAT_CLASS_LABELS[className.replace(/^\./,'')];
+export const describeChatClass = (className:string):string|undefined => {
+  const name=className.replace(/^\./,'');
+  return Object.prototype.hasOwnProperty.call(CHAT_CLASS_LABELS,name)?CHAT_CLASS_LABELS[name]:undefined;
+};
 
-export const WHITEBOX_SCOPE_REGEX=/^(?:\.sully-chat(?:\b|-)|\.sully-bubble(?:\b|-)|\.sully-voice-bar(?:\b|-)|\.sully-emoji-(?:msg|thumb)\b|\.sully-html(?:\b|-)|\.sully-collaboration-file(?:\b|-)|\.sully-schedule-change(?:\b|-)|\.sully-psyche(?:\b|-))/;
-export const WHITEBOX_SCOPE_HINT='.sully-chat-* / .sully-bubble-* / .sully-voice-bar* / .sully-psyche* / .sully-emoji-msg / .sully-emoji-thumb / .sully-html* / .sully-collaboration-file* / .sully-schedule-change*';
+export const WHITEBOX_SCOPE_REGEX=/^(?:\.sully-chat(?:\b|-)|\.sully-bubble(?:\b|-)|\.sully-voice-bar(?:\b|-)|\.sully-emoji-(?:msg|thumb)\b|\.sully-html(?:\b|-)|\.sully-collaboration-file(?:\b|-)|\.sully-schedule-change(?:\b|-)|\.sully-psyche(?:\b|-)|\.(?:tc-chat-ticket|qixi-chat-card)(?![a-z\d]))/;
+export const WHITEBOX_SCOPE_HINT='.sully-chat-* / .sully-bubble-* / .sully-voice-bar* / .sully-psyche* / .sully-emoji-msg / .sully-emoji-thumb / .sully-html* / .sully-collaboration-file* / .sully-schedule-change* / .tc-chat-ticket* / .qixi-chat-card*';
 export const CHAT_CARD_KINDS = ['social_card','chat_forward','xhs_card','score_card','music_card','mcd_card','luckin_card','html_card','news_card','vr_card','trpg_card','novel_card','world_card','sim_card','phone_card','webpage_card','theater_card','room_card','life_card','contract_card','group_topic_card','app_shortcut_card','friend_feed_card','friend_feed_share_card','sully_help_card','call_card','transfer','collaboration_file'] as const;
 export const WHITEBOX_OPTIONAL_CARD_REFERENCE = `【可选 App 卡片接口参考：只在用户要求时输出对应 CSS】
 data-card-kind 可取：${CHAT_CARD_KINDS.join('、')}。例如 .sully-chat-card[data-card-kind="music_card"]。data-role 区分 user/assistant/system。
-score_card 的 data-card-variant 包括 quiz_card、guidebook_card、whiteday_card、like520_card、qixi_event_card、diary_card、lifesim_reset_card；日记和结算也可能由 system 发送。
-卡片内部的文字和图片用部件类名定位，写成 .sully-chat-card[data-card-kind="music_card"] .sully-chat-card-title。部件名在各种卡片间通用：${Object.entries(CHAT_CARD_PARTS).map(([part,label])=>`-${part} ${label.replace(/^卡片内?/,'')}`).join('、')}。每种卡片只带有自己用到的部件；同一部件出现多次时，用 .sully-chat-card-header / -body / -item / -footer 限定位置。部件上常有内联颜色，覆盖时使用 !important。
-通话回忆使用独立的 .sully-chat-call-card[data-card-kind="call_card"]，不带 .sully-chat-card 外壳，内部部件名相同。群红包卡面为 .sully-chat-packet，外壳的 data-card-kind 是 transfer。
-时光契约票根使用独立的 .sully-chat-contract-card[data-card-kind="contract_card"]，保留所选信笺主题。
-统一外壳 .sully-chat-card-surface，内容区 .sully-chat-card-content；在指定卡片上声明 --sully-card-background、--sully-card-color、--sully-card-border、--sully-card-radius、--sully-card-shadow 可调整外壳，内部背景需要按内容区另行覆盖。不要在根节点声明这些变量而无意重画所有卡片。
-HTML 卡片的内容处于沙盒 iframe，只能调整外壳和尺寸，下方的源码栏为 .sully-html-source-bar。正式文件附件保留文件名、类型与打开入口。日程回执使用 .sully-schedule-change*，系统提示与互动使用 .sully-chat-system / .sully-chat-interaction。
+score_card 的 data-card-variant 包括 quiz_card、guidebook_card、whiteday_card、like520_card、qixi_event_card、diary_card、lifesim_reset_card，以及桌宠发来的 pet_sticker_pack、pet_postcard、pet_view_card；日记和结算也可能由 system 发送。
+卡片内部的文字和图片用部件类名定位，写成 .sully-chat-card[data-card-kind="music_card"] .sully-chat-card-title。部件名在各种卡片间通用：${Object.entries(CHAT_CARD_PARTS).map(([part,label])=>`-${part} ${label.replace(/^卡片/,'')}`).join('、')}。部件含义固定：品牌名、栏目名和数值前的名称用 -label，主文字用 -title，标题下的一行、作者或说话人用 -subtitle，状态短词和标签用 -badge，图片本身或无图时的占位用 -cover。每种卡片只带有自己用到的部件；同一部件出现多次时，用 .sully-chat-card-header / -body / -item / -footer 限定位置。部件上常有内联颜色，覆盖时使用 !important。
+通话回忆使用独立的 .sully-chat-call-card[data-card-kind="call_card"]，外面没有 .sully-chat-card，内部部件名相同。群红包的底板为 .sully-chat-packet，卡片整体的 data-card-kind 是 transfer。
+时光契约票根使用独立的 .sully-chat-contract-card[data-card-kind="contract_card"]，保留所选信笺主题；内部类名以 .tc-chat-ticket- 开头。七夕卡（data-card-variant="qixi_event_card"）的内部类名以 .qixi-chat-card__ 开头。
+卡片从外到内为：整体 .sully-chat-card、外壳 .sully-chat-card-surface、全部内容 .sully-chat-card-content、绘制底色的底板 .sully-chat-card-face。在指定卡片上声明 --sully-card-background、--sully-card-color、--sully-card-border、--sully-card-radius、--sully-card-shadow 可调整外壳，内部背景需要在 .sully-chat-card-content 内另行覆盖。不要在根节点声明这些变量而无意重画所有卡片。
+HTML 卡片的内容处于沙盒 iframe，只能调整外层和尺寸，下方的源码栏为 .sully-html-source-bar。.sully-html-wrap 与 .sully-chat-message-module 由 HTML 卡片和音乐卡片共用；仅调整 HTML 卡片时使用 .sully-chat-card[data-card-kind="html_card"]。正式文件附件保留文件名、类型与打开入口。日程回执使用 .sully-schedule-change*，系统提示与互动使用 .sully-chat-system / .sully-chat-interaction。
 `;
 export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 .sully-chat-header 是 position:relative，头像、名字、状态、闪电和 token 可在其中重新布局；顶栏头像 .sully-chat-avatar 是 img，不能在它上面做伪元素。顶栏挂饰需要溢出时设 overflow:visible。

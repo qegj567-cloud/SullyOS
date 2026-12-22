@@ -152,8 +152,8 @@ const LuckinCheckoutCard: React.FC<{
                 <div className="bg-white/80 rounded-lg overflow-hidden border border-[#EFE9DC]">
                     {lines.map((l) => (
                         <div key={l.skuCode} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
-                            <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
-                                {l.image ? <img src={l.image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg">{luckinItemEmoji(l.name)}</span>}
+                            <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
+                                {l.image ? <img src={l.image} alt="" className="w-full h-full object-cover sully-chat-card-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg sully-chat-card-cover">{luckinItemEmoji(l.name)}</span>}
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{l.name}</div>
@@ -175,16 +175,16 @@ const LuckinCheckoutCard: React.FC<{
 
                 {/* 费用 */}
                 <div className="space-y-1 text-[12px] text-slate-700">
-                    {original != null && <div className="flex justify-between text-[10px] text-slate-400 sully-chat-card-note"><span>商品总价（面价）</span><span>{fmtMoney(original)}</span></div>}
-                    {privilege != null && Number(privilege) > 0 && <div className="flex justify-between text-emerald-600 sully-chat-card-note"><span>已优惠</span><span>-{fmtMoney(privilege)}</span></div>}
-                    {Array.isArray(preview?.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F] sully-chat-card-note"><span>已自动用券</span><span>{preview.couponCodeList.length} 张</span></div>}
+                    {original != null && <div className="flex justify-between text-[10px] text-slate-400"><span className="sully-chat-card-label">商品总价（面价）</span><span className="sully-chat-card-price">{fmtMoney(original)}</span></div>}
+                    {privilege != null && Number(privilege) > 0 && <div className="flex justify-between text-emerald-600"><span className="sully-chat-card-label">已优惠</span><span className="sully-chat-card-price">-{fmtMoney(privilege)}</span></div>}
+                    {Array.isArray(preview?.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F]"><span className="sully-chat-card-label">已自动用券</span><span className="sully-chat-card-value">{preview.couponCodeList.length} 张</span></div>}
                     <div className="flex justify-between border-t border-[#EFE9DC] pt-1 sully-chat-card-footer">
-                        <span className="text-slate-500">{calcing ? '算价中…' : '实付'}</span>
+                        <span className="text-slate-500 sully-chat-card-label">{calcing ? '算价中…' : '实付'}</span>
                         <span className="font-bold text-[15px] text-[#0B1F3A] sully-chat-card-price">{calcing ? '…' : fmtMoney(finalPrice != null ? finalPrice : localTotal)}</span>
                     </div>
                 </div>
 
-                {payErr && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2 leading-relaxed whitespace-pre-wrap break-all sully-chat-card-desc">{payErr}</div>}
+                {payErr && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2 leading-relaxed whitespace-pre-wrap break-all sully-chat-card-note">{payErr}</div>}
 
                 {/* 支付 / 二维码 */}
                 {order ? (

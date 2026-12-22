@@ -126,11 +126,11 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
     const q = qty || 0;
     return (
         <div className="flex gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
-            <div className="w-14 h-14 rounded-lg bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
+            <div className="w-14 h-14 rounded-lg bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
                 {image ? (
-                    <img src={image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
+                    <img src={image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
                 ) : (
-                    <span className="text-2xl">{luckinItemEmoji(name)}</span>
+                    <span className="text-2xl sully-chat-card-cover">{luckinItemEmoji(name)}</span>
                 )}
             </div>
             <div className="flex-1 min-w-0">
@@ -206,13 +206,13 @@ const OrderSummary: React.FC<{ data: any }> = ({ data }) => {
             )}
             {total != null && (
                 <div className="flex items-center justify-between border-t border-[#ECE6D8]/70 pt-1.5 sully-chat-card-footer">
-                    <span className="text-[11px] text-slate-600">合计</span>
+                    <span className="text-[11px] text-slate-600 sully-chat-card-label">合计</span>
                     <span className="text-[14px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(total)}</span>
                 </div>
             )}
             {takeCode && takeCode !== '生成中' && (
                 <div className="flex items-center justify-between bg-[#FAF7F0] rounded-lg px-2 py-1.5 border border-[#EFE9DC]">
-                    <span className="text-[11px] text-slate-600">取餐码</span>
+                    <span className="text-[11px] text-slate-600 sully-chat-card-label">取餐码</span>
                     <span className="text-[15px] font-black tracking-widest text-[#B8860B] sully-chat-card-value">{takeCode}</span>
                 </div>
             )}
@@ -382,8 +382,8 @@ const CartCard: React.FC<{ items: LuckinCartItem[] }> = ({ items }) => {
             <div className="bg-white/80 rounded-lg overflow-hidden border border-[#E6DFCF]">
                 {items.map((it, i) => (
                     <div key={i} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
-                        <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
-                            {it.image ? <img src={it.image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg">{luckinItemEmoji(it.name)}</span>}
+                        <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
+                            {it.image ? <img src={it.image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg sully-chat-card-cover">{luckinItemEmoji(it.name)}</span>}
                         </div>
                         <div className="flex-1 min-w-0">
                             <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{it.name}</div>
@@ -423,8 +423,8 @@ const SingleProductCard: React.FC<{ data: any }> = ({ data }) => {
         <div className="space-y-2">
             <div className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">已选规格</div>
             <div className="flex gap-2 bg-white/80 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
-                <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
-                    {image ? <img src={image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-xl">{luckinItemEmoji(name)}</span>}
+                <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
+                    {image ? <img src={image} alt="" className="w-full h-full object-cover sully-chat-card-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-xl sully-chat-card-cover">{luckinItemEmoji(name)}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
                     <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{name}</div>
@@ -441,7 +441,7 @@ const SingleProductCard: React.FC<{ data: any }> = ({ data }) => {
             {attrs.map((g: any, gi: number) => (
                 Array.isArray(g?.productSubAttrs) && g.productSubAttrs.length > 1 ? (
                     <div key={gi} className="text-[10px] text-slate-500 sully-chat-card-desc">
-                        <span className="text-slate-400">{g.attributeName}：</span>
+                        <span className="text-slate-400 sully-chat-card-label">{g.attributeName}：</span>
                         {g.productSubAttrs.map((s: any) => s?.attributeName).filter(Boolean).join(' / ')}
                     </div>
                 ) : null
@@ -662,8 +662,8 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                 <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
                     <span className="text-lg sully-chat-card-icon">🛒</span>
                     <div className="flex-1 min-w-0">
-                        <div className="text-[11px] font-bold text-white sully-chat-card-title">瑞幸咖啡</div>
-                        <div className="text-[9px] text-white/70 sully-chat-card-subtitle">想要下单</div>
+                        <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                        <div className="text-[9px] text-white/70 sully-chat-card-title">想要下单</div>
                     </div>
                 </div>
                 <div className="p-3 sully-chat-card-body"><CartCard items={cartItems} /></div>
@@ -676,15 +676,15 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                 <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
                     <span className="text-lg sully-chat-card-icon">💭</span>
                     <div className="flex-1 min-w-0">
-                        <div className="text-[11px] font-bold text-white sully-chat-card-title">瑞幸咖啡</div>
-                        <div className="text-[9px] text-white/70 sully-chat-card-subtitle">征求意见</div>
+                        <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                        <div className="text-[9px] text-white/70 sully-chat-card-title">征求意见</div>
                     </div>
                 </div>
                 <div className="p-3 flex items-center gap-2 sully-chat-card-body">
-                    <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
+                    <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
                         {candidateItem.image
-                            ? <img src={candidateItem.image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
-                            : <span className="text-xl">{luckinItemEmoji(candidateItem.name)}</span>}
+                            ? <img src={candidateItem.image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
+                            : <span className="text-xl sully-chat-card-cover">{luckinItemEmoji(candidateItem.name)}</span>}
                     </div>
                     <div className="flex-1 min-w-0">
                         <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{candidateItem.name}</div>
@@ -728,8 +728,8 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
             <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
                 <span className="text-lg sully-chat-card-icon">🦌</span>
                 <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-bold text-white sully-chat-card-title">瑞幸咖啡</div>
-                    <div className="text-[9px] text-white/70 font-mono truncate sully-chat-card-subtitle">{toolName}</div>
+                    <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                    <div className="text-[9px] text-white/70 font-mono truncate sully-chat-card-title">{toolName}</div>
                 </div>
                 {isError ? (
                     <span className="text-[9px] px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full font-bold sully-chat-card-badge">失败</span>
@@ -741,7 +741,7 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
             <div className="p-3 space-y-2 sully-chat-card-body">
                 {isError ? (
                     <>
-                        <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap sully-chat-card-desc">{error}</div>
+                        <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap sully-chat-card-note">{error}</div>
                         {args && Object.keys(args).length > 0 && (
                             <details className="bg-red-50/60 border border-red-200 rounded-lg">
                                 <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型本次传入的参数</summary>

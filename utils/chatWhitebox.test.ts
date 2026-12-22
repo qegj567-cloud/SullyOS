@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import {readdirSync,readFileSync} from 'node:fs';
+import ts from 'typescript';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {describe,it,expect,vi} from 'vitest';
 import {CHAT_PREVIEW_SCENES,CHAT_TYPE_SAMPLES} from './chatPreviewFixtures';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
-import {CHAT_CARD_KINDS,CHAT_CARD_PARTS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
+import LuckinCard from '../components/chat/LuckinCard';
+import McdCard from '../components/chat/McdCard';
+import PetChatCard from '../components/desktopPet/PetChatCard';
+import StickerDeliveryCard from '../components/desktopPet/StickerDeliveryCard';
+import {CHAT_CARD_KINDS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
 import {validateScopedCss} from './scopedCss';
 import {validateDecoration,decorationPatches} from './chatDecoration';
 import {resolvePsycheAppearance} from './psycheAppearance';
@@ -11,13 +18,58 @@ import type {CharacterProfile,OSTheme} from '../types';
 
 const preset={format:'sullyos-chat-decoration',version:1,name:'完整白框',parts:{css:'.sully-psyche-card{color:rebeccapurple!important}',psyche:{styleId:'whisper',customCss:''}}};
 const listed=new Set(WHITEBOX_SELECTOR_GROUPS.flatMap(group=>[...group.selectors]).flatMap(selector=>selector.match(/\.[\w-]+/g)||[]).map(name=>name.slice(1)));
-/** 源码里写进 className 的稳定类名；前面带点的是样式或注释里的选择器，不算。 */
-const classesIn=(dir:string)=>new Set((readdirSync(dir,{recursive:true}) as string[]).filter(file=>file.endsWith('.tsx'))
- .flatMap(file=>[...readFileSync(`${dir}/${file}`,'utf8').matchAll(/(?:^|[^\w.-])(sully-[a-z-]*[a-z])(?![\w-])/g)].map(match=>match[1])));
+// 稳定类名的前缀。契约票根和七夕卡沿用自己的前缀，双下划线属于名字的一部分
+const STABLE_NAME=/(?:^|[^\w.-])((?:sully-(?:chat|bubble|voice-bar|psyche|html|emoji|collaboration-file|schedule-change)|tc-chat-ticket|qixi-chat-card)(?:[-_][a-z_-]*[a-z])?)(?![\w-])/g;
+/** 源码里写进 className 的稳定类名。先去掉注释，只在注释里提到的不算；前面带点的是样式里的选择器，也不算。 */
+const used=new Set(['components','apps'].flatMap(dir=>(readdirSync(dir,{recursive:true}) as string[]).filter(file=>file.endsWith('.tsx')).flatMap(file=>{
+ const source=readFileSync(`${dir}/${file}`,'utf8');
+ if(!source.match(STABLE_NAME))return [];
+ const {outputText}=ts.transpileModule(source,{compilerOptions:{removeComments:true,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ESNext}});
+ return [...outputText.matchAll(STABLE_NAME)].map(match=>match[1]);
+})));
+/** 源码里有、但不推荐给作者的名字。 */
+const UNLISTED:Record<string,string>={
+ 'sully-emoji-suggestions':'sully-chat-emoji-suggestions 的旧别名，保留给已发布的美化',
+};
+
+/** 每种样例卡片必须带的部件；带点的是专属类名。少一个就等于用户点不到那处文字。 */
+const CARD_MUST_HAVE:Record<string,string>={
+ friend_feed_share_card:'header subtitle desc value body label item note',
+ friend_feed_card:'header icon title action desc item label',
+ collaboration_file:'badge footer .sully-collaboration-file-name',
+ social_card:'title body avatar subtitle desc footer source',
+ chat_forward:'header icon title body item footer note action',
+ xhs_card:'label body title desc avatar subtitle value footer source action',
+ score_card:'icon title body note desc footer',
+ music_card:'header avatar icon label desc cover body title subtitle footer source',
+ mcd_card:'header icon label title desc footer',
+ luckin_card:'header icon label title desc footer',
+ news_card:'header label time source body title desc footer note',
+ vr_card:'header icon label title time body desc quote footer note source',
+ trpg_card:'header icon label title body item subtitle footer note source',
+ novel_card:'header icon label title body item desc footer note source',
+ world_card:'header icon label title time body subtitle desc badge quote footer note source',
+ sim_card:'header icon label title time body badge desc subtitle footer note source',
+ phone_card:'header icon label title time body desc footer note source',
+ webpage_card:'body source title note',
+ theater_card:'header icon label title time body item desc footer note badge',
+ room_card:'header icon label time body desc',
+ life_card:'body header icon title subtitle footer',
+ group_topic_card:'header icon label title body desc footer note value',
+ app_shortcut_card:'body header icon title subtitle item label value action',
+ quiz_card:'value note body title subtitle footer',
+ guidebook_card:'header avatar label title value body quote item desc footer source',
+ whiteday_card:'header avatar label title value badge body quote footer source',
+ like520_card:'cover title footer time subtitle action badge',
+ lifesim_reset_card:'header avatar label title body subtitle desc note value footer source',
+ diary_card:'header avatar label title time item subtitle desc footer note source',
+ call_card:'header avatar title subtitle quote',
+ contract_card:'.tc-chat-ticket-title .tc-chat-ticket-brand .tc-chat-ticket-badge .tc-chat-ticket-meta .tc-chat-ticket-foot',
+ qixi_event_card:'.qixi-chat-card__title .qixi-chat-card__eyebrow .qixi-chat-card__summary .qixi-chat-card__footer',
+};
 
 describe('stable class names',()=>{
  it('finds every listed class in the source, with a Chinese label and an accepted scope',()=>{
-  const used=new Set([...classesIn('components'),...classesIn('apps')]);
   for(const name of listed){
    expect(used.has(name),`${name} 在 components/ 和 apps/ 里找不到`).toBe(true);
    expect(describeChatClass(name),`${name} 缺中文说明`).toMatch(/[\u4e00-\u9fff]/);
@@ -27,9 +79,9 @@ describe('stable class names',()=>{
   expect(describeChatClass('.sully-chat-card-title')).toBe('卡片标题');
   expect(describeChatClass('rounded-2xl')).toBeUndefined();
  });
- it('lists every stable class used by the chat components',()=>{
-  const missing=[...classesIn('components/chat')].filter(name=>/^sully-(?:chat|bubble|voice-bar|psyche|html|collaboration-file|schedule-change)(?:-|$)/.test(name)&&!listed.has(name));
-  expect(missing).toEqual([]);
+ it('lists every stable class used in components and apps',()=>{
+  expect([...used].filter(name=>!listed.has(name)&&!Object.hasOwn(UNLISTED,name))).toEqual([]);
+  for(const name of Object.keys(UNLISTED))expect(used.has(name),`${name} 已不在源码里，请移除例外`).toBe(true);
  });
  it('names the parts inside every sample card, so no card needs nth-child',()=>{
   const chat=document.createElement('div');
@@ -39,14 +91,50 @@ describe('stable class names',()=>{
   expect(part('music_card','subtitle')).toBe('示例歌手');
   expect(part('music_card','source')).toBe('Shizuku Music');
   expect(part('call_card','title')).toContain('通了电话');
-  const parts=Object.keys(CHAT_CARD_PARTS).map(name=>`.sully-chat-card-${name}`).join();
+  const seen=new Set<string>();
   for(const card of chat.querySelectorAll<HTMLElement>('[data-card-kind]')){
-   const {cardKind,cardVariant}=card.dataset;
-   expect(CHAT_CARD_KINDS).toContain(cardKind);
-   // 转账、契约、七夕有自己的整套类名，HTML 卡片内容在 iframe 里
-   if(['transfer','contract_card','html_card'].includes(cardKind!)||cardVariant==='qixi_event_card')continue;
-   expect(card.querySelector(parts),cardVariant||cardKind).not.toBeNull();
+   const kind=card.dataset.cardKind!,variant=card.dataset.cardVariant!;
+   expect(CHAT_CARD_KINDS).toContain(kind);
+   // 转账有自己的整套类名，HTML 卡片内容在 iframe 里
+   if(['transfer','html_card'].includes(kind))continue;
+   const key=kind==='score_card'&&variant?variant:kind;
+   seen.add(key);
+   expect(CARD_MUST_HAVE[key],`${key} 缺必有部件表`).toBeTruthy();
+   for(const part of CARD_MUST_HAVE[key].split(' ')){
+    expect(card.querySelector(part.startsWith('.')?part:`.sully-chat-card-${part}`),`${key} 缺 ${part}`).not.toBeNull();
+   }
   }
+  expect([...seen].sort()).toEqual(Object.keys(CARD_MUST_HAVE).sort());
+ });
+ it('uses the same part for the same information on compact and full order cards',()=>{
+  const card=(node:React.ReactElement)=>{const host=document.createElement('div');host.innerHTML=renderToStaticMarkup(node);return (name:string)=>[...host.querySelectorAll(`.sully-chat-card-${name}`)];};
+  const texts=(nodes:Element[])=>nodes.map(node=>node.textContent);
+  for(const [Card,brand] of [[LuckinCard,'瑞幸咖啡'],[McdCard,'麦当劳']] as const){
+   const cart=card(React.createElement(Card,{toolName:'cart',kind:'cart',cartItems:[{name:'有图',image:'https://example.com/a.png',price:9,qty:1},{name:'无图',qty:2}]}));
+   expect(texts(cart('label'))[0]).toBe(brand);
+   expect(texts(cart('title'))).toEqual(['想要下单','有图','无图']);
+   expect(cart('cover').map(node=>node.tagName)).toEqual(['IMG','SPAN']);
+   const order=card(React.createElement(Card,{toolName:'order',kind:'order',result:{orderId:'1',total:20,takeMealCodeInfo:{code:'88'}}}));
+   expect(texts(order('label'))).toEqual([brand,'订单','合计',...(Card===LuckinCard?['取餐码']:[])]);
+   expect(texts(order('price'))).toEqual(['¥20.00']);
+  }
+ });
+ it('names the cards sent by the desktop pet',()=>{
+  const sticker=renderToStaticMarkup(React.createElement(StickerDeliveryCard,{card:{type:'pet_sticker_pack',packId:'1',charName:'示例角色',projectRef:'',sully:false,items:[{pose:'a',label:'a',hash:'a',url:'blobref:a'}]}}));
+  for(const part of ['header','icon','title','badge','body','cover','footer','subtitle','value','note'])expect(sticker,part).toContain(`sully-chat-card-${part}`);
+  const view=renderToStaticMarkup(React.createElement(PetChatCard,{data:{type:'pet_view_card',title:'标题',text:'正文'}}));
+  for(const part of ['body','label','title','desc'])expect(view,part).toContain(`sully-chat-card-${part}`);
+ });
+ it('gives every label its own wording and ignores names from the prototype',()=>{
+  const labels=[...listed].map(name=>describeChatClass(name));
+  expect(labels.filter((label,index)=>labels.indexOf(label)!==index)).toEqual([]);
+  for(const name of ['constructor','toString','__proto__'])expect(describeChatClass(name)).toBeUndefined();
+ });
+ it('accepts ticket and qixi names in the strict scope, with or without the chat root',()=>{
+  for(const selector of ['.sully-chat-root .tc-chat-ticket-title','.tc-chat-ticket','.tc-chat-ticket-title','.sully-chat-root .qixi-chat-card__title','.qixi-chat-card__title']){
+   expect(validateScopedCss(`${selector}{color:red}`,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT).errors,selector).toEqual([]);
+  }
+  expect('.tc-chat-ticketing').not.toMatch(WHITEBOX_SCOPE_REGEX);
  });
 });
 describe('complete whitebox contract',()=>{

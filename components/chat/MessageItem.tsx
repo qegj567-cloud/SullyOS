@@ -954,13 +954,13 @@ const Like520ChatCard: React.FC<{ data: any }> = ({ data }) => {
                     fontWeight: 600,
                 }}>
                     <span className="sully-chat-card-time">{dateStr}</span>
-                    <span className="sully-chat-card-source" style={{ fontFamily: '"Cormorant Garamond", serif', fontStyle: 'italic', fontWeight: 400, letterSpacing: 1, fontSize: 10 }}>
+                    <span className="sully-chat-card-subtitle" style={{ fontFamily: '"Cormorant Garamond", serif', fontStyle: 'italic', fontWeight: 400, letterSpacing: 1, fontSize: 10 }}>
                         — {data.charName}
                     </span>
                 </div>
 
                 {/* 暗示有信 */}
-                <div className="sully-chat-card-note" style={{
+                <div className="sully-chat-card-action" style={{
                     marginTop: 6,
                     textAlign: 'center',
                     fontFamily: '"Cormorant Garamond", "Noto Serif SC", serif',
@@ -1136,7 +1136,7 @@ const LifeSimResetCardView: React.FC<{ card: any }> = ({ card }) => {
             >
                 <div className="flex items-center justify-between text-[9px] font-bold mb-2 sully-chat-card-subtitle" style={{ color: '#8f7968', fontFamily: 'monospace' }}>
                     <span>{parsed.charName}</span>
-                    <span>主线 {parsed.mainPlotCount}</span>
+                    <span className="sully-chat-card-value">主线 {parsed.mainPlotCount}</span>
                 </div>
                 <div
                     className="px-3 py-2.5"
@@ -1154,8 +1154,8 @@ const LifeSimResetCardView: React.FC<{ card: any }> = ({ card }) => {
 
                 <div className="mt-3 retro-inset px-2.5 py-2 sully-chat-card-note" style={{ borderRadius: 2 }}>
                     <div className="flex items-center justify-between text-[9px] font-bold" style={{ color: '#8f7968', fontFamily: 'monospace' }}>
-                        <span>参与者 {parsed.participantNames.length}</span>
-                        <span>回合 {parsed.turnCount}</span>
+                        <span className="sully-chat-card-value">参与者 {parsed.participantNames.length}</span>
+                        <span className="sully-chat-card-value">回合 {parsed.turnCount}</span>
                     </div>
                     <div className="mt-1 text-[9px] leading-relaxed" style={{ color: '#9b8677' }}>
                         {parsed.participantNames.join('、') || '无参与角色'}
@@ -1665,7 +1665,7 @@ const MessageItem = React.memo(({
                                 {/* Body */}
                                 <div className="px-4 py-3 space-y-2.5 sully-chat-card-body">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-[9px] font-bold shrink-0 sully-chat-card-note" style={{ color: '#9b8a8e' }}>好感度</span>
+                                        <span className="text-[9px] font-bold shrink-0 sully-chat-card-label" style={{ color: '#9b8a8e' }}>好感度</span>
                                         <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(230,220,225,0.6)' }}>
                                             <div className="sully-chat-meter-fill h-full rounded-full" style={{ width: `${Math.min(Math.max((scoreData.finalAffinity + 100) / 200 * 100, 2), 100)}%`, background: isPositive ? 'linear-gradient(90deg, #c9b1bd, #b8909a)' : 'linear-gradient(90deg, #c8a0a8, #b87880)' }} />
                                         </div>
@@ -1676,12 +1676,12 @@ const MessageItem = React.memo(({
                                     )}
                                     {scoreData.charNewInsight && (
                                         <div className="rounded-xl px-3 py-2 sully-chat-card-item" style={{ background: 'linear-gradient(135deg, rgba(215,230,248,0.6), rgba(200,220,245,0.45))', border: '1px solid rgba(150,185,225,0.35)' }}>
-                                            <div className="text-[9px] font-bold mb-1 sully-chat-card-subtitle" style={{ color: '#4a6a92' }}>◆ 这局游戏让我发现的你</div>
+                                            <div className="text-[9px] font-bold mb-1 sully-chat-card-label" style={{ color: '#4a6a92' }}>◆ 这局游戏让我发现的你</div>
                                             <div className="text-xs leading-relaxed italic sully-chat-card-desc" style={{ color: '#2a4a68' }}>{scoreData.charNewInsight}</div>
                                         </div>
                                     )}
                                     <div className="flex items-center justify-between pt-1 sully-chat-card-footer" style={{ borderTop: '1px solid rgba(200,185,190,0.15)' }}>
-                                        <span className="text-[9px] sully-chat-card-note" style={{ color: '#c0b0b5' }}>{scoreData.rounds} 回合</span>
+                                        <span className="text-[9px] sully-chat-card-value" style={{ color: '#c0b0b5' }}>{scoreData.rounds} 回合</span>
                                         <span className="text-[9px] font-bold sully-chat-card-source" style={{ color: '#9b8a8e' }}>攻略本 ♥</span>
                                     </div>
                                 </div>
@@ -2064,7 +2064,7 @@ const MessageItem = React.memo(({
                                 img.style.display = 'none';
                                 if (container.querySelector('.music-cover-fallback')) return;
                                 const fallback = document.createElement('div');
-                                fallback.className = 'music-cover-fallback w-full h-full flex items-center justify-center';
+                                fallback.className = 'music-cover-fallback w-full h-full flex items-center justify-center sully-chat-card-cover';
                                 fallback.style.background = 'linear-gradient(135deg, #8b7ab8 0%, #6b95c7 100%)';
                                 fallback.innerHTML = `<div style="color:rgba(255,255,255,0.9);font-size:24px;">♪</div>`;
                                 container.appendChild(fallback);
@@ -2134,7 +2134,7 @@ const MessageItem = React.memo(({
                                 // 避免重复插入占位
                                 if (container.querySelector('.xhs-cover-fallback')) return;
                                 const fallback = document.createElement('div');
-                                fallback.className = 'xhs-cover-fallback w-full h-full bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center';
+                                fallback.className = 'xhs-cover-fallback w-full h-full bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center sully-chat-card-cover';
                                 fallback.innerHTML = `<div class="text-center"><div class="mb-1"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d5.png" alt="" class="w-6 h-6 mx-auto" /></div><div class="text-[10px] text-red-300 font-medium">${note.title ? '封面加载失败' : '小红书笔记'}</div></div>`;
                                 container.appendChild(fallback);
                             }}
@@ -2405,9 +2405,9 @@ const MessageItem = React.memo(({
                             <p className="text-[11px] leading-[1.65] text-stone-600 sully-chat-card-desc">{activity}</p>
                             <details className="group mt-2 border-t border-dashed border-stone-400/50 pt-2 [&_summary]:list-none [&::-webkit-details-marker]:hidden">
                                 <summary className="cursor-pointer select-none text-[9px] font-bold text-teal-800/70 sully-chat-card-action">展开完整事故与 TA 的随笔 <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
-                                <div className="mt-2 space-y-2.5 sully-chat-card-item">
-                                    <div><div className="text-[8px] tracking-[0.14em] text-stone-400">事情经过</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-600">{sarNote.story}</p></div>
-                                    <div className="border-t border-stone-300/70 pt-2"><div className="text-[8px] tracking-[0.14em] text-rose-800/55">柜中随笔</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-700" style={{ fontFamily: "'Noto Serif SC',serif" }}>{sarNote.notes}</p></div>
+                                <div className="mt-2 space-y-2.5">
+                                    <div className="sully-chat-card-item"><div className="text-[8px] tracking-[0.14em] text-stone-400 sully-chat-card-label">事情经过</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-600 sully-chat-card-desc">{sarNote.story}</p></div>
+                                    <div className="border-t border-stone-300/70 pt-2 sully-chat-card-item"><div className="text-[8px] tracking-[0.14em] text-rose-800/55 sully-chat-card-label">柜中随笔</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-700 sully-chat-card-desc" style={{ fontFamily: "'Noto Serif SC',serif" }}>{sarNote.notes}</p></div>
                                 </div>
                             </details>
                         </div>
@@ -2460,7 +2460,7 @@ const MessageItem = React.memo(({
                         {Array.isArray(md.boardPosts) && md.boardPosts.length > 0 && (
                             <div className="mt-2 space-y-1">
                                 {md.boardPosts.map((p: any, i: number) => (
-                                    <div key={i} className="text-[11px] leading-snug text-indigo-100/90 pl-2 border-l-2 border-indigo-300/50 sully-chat-card-item">
+                                    <div key={i} className="text-[11px] leading-snug text-indigo-100/90 pl-2 border-l-2 border-indigo-300/50 sully-chat-card-quote">
                                         {p?.replyToName && <span className="text-indigo-300/70">回 {p.replyToName}：</span>}{p?.content}
                                     </div>
                                 ))}
@@ -2722,7 +2722,7 @@ const MessageItem = React.memo(({
                     {/* 页脚 */}
                     <div className="relative px-3 py-1.5 border-t flex items-center justify-between sully-chat-card-footer" style={{ borderColor: `hsla(${HUE},55%,55%,0.2)` }}>
                         <span className="text-[9px] italic text-white/40 sully-chat-card-note">你偷看了 TA 的这一刻</span>
-                        <span className="text-[9px] font-bold tracking-wide sully-chat-card-source" style={{ color: exposed ? accent : 'rgba(255,255,255,0.4)' }}>
+                        <span className="text-[9px] font-bold tracking-wide sully-chat-card-badge" style={{ color: exposed ? accent : 'rgba(255,255,255,0.4)' }}>
                             {exposed ? 'TA 已察觉' : 'TA 不知情'}
                         </span>
                     </div>
@@ -2861,7 +2861,7 @@ const MessageItem = React.memo(({
                                 </div>
                             );
                         })}
-                        {excerpt.length > 6 && <div className="text-[10px] text-purple-300/60 text-center pt-0.5 sully-chat-card-value">…共 {excerpt.length} 条剧情</div>}
+                        {excerpt.length > 6 && <div className="text-[10px] text-purple-300/60 text-center pt-0.5 sully-chat-card-note">…共 {excerpt.length} 条剧情</div>}
                     </div>
                     {/* 页脚 */}
                     <div className="px-3.5 py-2 border-t border-white/10 flex items-center justify-between sully-chat-card-footer">
@@ -2901,11 +2901,11 @@ const MessageItem = React.memo(({
                         {chapters.length === 0 && <p className="text-[12px] text-amber-800/60 italic font-serif sully-chat-card-desc">一段手稿</p>}
                         {chapters.slice(0, 3).map((c, i) => (
                             <div key={i} className="text-[12px] leading-relaxed text-amber-950/85 sully-chat-card-item">
-                                <span className="text-amber-700 font-semibold font-serif mr-1 sully-chat-card-subtitle">第{c.index ?? '?'}章</span>
+                                <span className="text-amber-700 font-semibold font-serif mr-1 sully-chat-card-title">第{c.index ?? '?'}章</span>
                                 <span className="border-l-2 border-amber-600/25 pl-2 block mt-0.5 line-clamp-3 font-serif sully-chat-card-desc">{(c.summary || '').trim()}</span>
                             </div>
                         ))}
-                        {chapters.length > 3 && <div className="text-[10px] text-amber-700/50 text-center pt-0.5 sully-chat-card-value">…共 {chapters.length} 章归档</div>}
+                        {chapters.length > 3 && <div className="text-[10px] text-amber-700/50 text-center pt-0.5 sully-chat-card-note">…共 {chapters.length} 章归档</div>}
                     </div>
                     {/* 页脚 */}
                     <div className="px-3.5 py-2 border-t border-amber-900/10 flex items-center justify-between sully-chat-card-footer">
@@ -2970,7 +2970,7 @@ const MessageItem = React.memo(({
                         <span className="text-[9px] text-stone-500 italic sully-chat-card-note">{charName || 'Ta'} 转给你看</span>
                         {url
                             ? <span className="text-[10px] text-red-700 font-bold tracking-wide sully-chat-card-action">查看原文 ›</span>
-                            : <span className="text-[9px] text-stone-400">热点速读</span>}
+                            : <span className="text-[9px] text-stone-400 sully-chat-card-source">热点速读</span>}
                     </div>
                 </div>
             </div>
@@ -3074,7 +3074,7 @@ const MessageItem = React.memo(({
                     <div className="px-4 py-3 space-y-2.5 sully-chat-card-body">
                         {/* Affinity bar */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[9px] font-bold shrink-0 sully-chat-card-note" style={{ color: '#9b8a8e' }}>好感度</span>
+                            <span className="text-[9px] font-bold shrink-0 sully-chat-card-label" style={{ color: '#9b8a8e' }}>好感度</span>
                             <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(230,220,225,0.6)' }}>
                                 <div className="sully-chat-meter-fill h-full rounded-full transition-all" style={{ width: `${Math.min(Math.max((scoreData.finalAffinity + 100) / 200 * 100, 2), 100)}%`, background: isPositive ? 'linear-gradient(90deg, #c9b1bd, #b8909a)' : 'linear-gradient(90deg, #c8a0a8, #b87880)' }} />
                             </div>
@@ -3091,7 +3091,7 @@ const MessageItem = React.memo(({
                         {/* New Insight (the juicy part) */}
                         {scoreData.charNewInsight && (
                             <div className="rounded-xl px-3 py-2 sully-chat-card-item" style={{ background: 'linear-gradient(135deg, rgba(215,230,248,0.6), rgba(200,220,245,0.45))', border: '1px solid rgba(150,185,225,0.35)' }}>
-                                <div className="text-[9px] font-bold mb-1 flex items-center gap-1 sully-chat-card-subtitle" style={{ color: '#4a6a92' }}>
+                                <div className="text-[9px] font-bold mb-1 flex items-center gap-1 sully-chat-card-label" style={{ color: '#4a6a92' }}>
                                     <span>◆</span> 这局游戏让我发现的你
                                 </div>
                                 <div className="text-xs leading-relaxed italic sully-chat-card-desc" style={{ color: '#2a4a68' }}>
@@ -3102,7 +3102,7 @@ const MessageItem = React.memo(({
 
                         {/* Rounds info */}
                         <div className="flex items-center justify-between pt-1 sully-chat-card-footer" style={{ borderTop: '1px solid rgba(200,185,190,0.15)' }}>
-                            <span className="text-[9px] sully-chat-card-note" style={{ color: '#c0b0b5' }}>{scoreData.rounds} 回合</span>
+                            <span className="text-[9px] sully-chat-card-value" style={{ color: '#c0b0b5' }}>{scoreData.rounds} 回合</span>
                             <span className="text-[9px] font-bold sully-chat-card-source" style={{ color: '#9b8a8e' }}>攻略本 ♥</span>
                         </div>
                     </div>
@@ -3143,7 +3143,7 @@ const MessageItem = React.memo(({
                                     {q.isCorrect ? '✓' : '✗'}
                                 </span>
                                 <div className="flex-1 min-w-0">
-                                    <p className="text-[11px] font-medium leading-tight sully-chat-card-subtitle" style={{ color: '#4a3520' }}>{q.question}</p>
+                                    <p className="text-[11px] font-medium leading-tight sully-chat-card-title" style={{ color: '#4a3520' }}>{q.question}</p>
                                     <p className="text-[10px] mt-0.5 sully-chat-card-desc" style={{ color: q.isCorrect ? '#6b7280' : '#dc2626' }}>
                                         你选：{q.userAnswer}
                                     </p>
