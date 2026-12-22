@@ -10,7 +10,10 @@ import {places,placeNames,type Place} from './catalog';
 import {Shops} from './Shops';
 import type {Draft} from './Bazaar';
 import {marketBatches,purposes} from '../../../../utils/christmas2026/fifthScript';
-import {Company,Banter,AsideLine,Portrait} from './CompanyScene';
+import {Company,Banter,Portrait} from './CompanyScene';
+import {FifthPresence} from './FifthPresence';
+import {VoiceCard} from './VoiceCard';
+import {useLocalBackHandler} from '../../../../hooks/useLocalBackHandler';
 import {dateCast} from '../../../../utils/christmas2026/fifthFaces';
 import {Market,Pause,Garland,LightNotice,type SouvenirLight} from './MarketCompany';
 import {Finale,WindowPrint,type Phase} from './Finale';
@@ -30,6 +33,8 @@ type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
 
 export function FifthSession(props:Props) {
     const {preview,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
+    const {foreground,report:reportTrip,leave}=React.useContext(FifthPresence);
+    const wasAway=useRef(false);
     const demo=!!preview;
     const name=char.name||'TA',me=user.name||'我';
     const [album,view]=useState(()=>readAlbum(record,lane));
@@ -63,7 +68,7 @@ export function FifthSession(props:Props) {
     const ready=!demo && readyForNight(char,globalApi);
     const online=t?.online && !t.stopped;
     const phase=replay || (t && phases.includes(t.stage as Phase)?t.stage as Phase:undefined);
-    const music=useChristmasSoundscape(!!t&&(!phase||phase==='fireworks'));
+    const music=useChristmasSoundscape(foreground&&!!t&&(!phase||phase==='fireworks'));
     const scoreStarted=useRef(false);
     useEffect(()=>{
         if(phase!=='fireworks'){scoreStarted.current=false;return;}
@@ -74,7 +79,26 @@ export function FifthSession(props:Props) {
     const shop=selected && t?.shops[selected];
     const letter=t?.parcel;
     const scene=phase || (resting?'idle':ticket?'ticket':reread?'letter':selected || t?.stage || 'home');
-    useEffect(()=>()=>writer.current?.stop(),[]);
+    // Switching apps preserves this component and the exact writer that owns the reservation.
+    // A real unmount (dismiss, role removal, space change or lock) still tears it down.
+    React.useLayoutEffect(()=>()=>{writer.current?.stop(); reportTrip?.('idle');},[reportTrip]);
+    const loading=!!t&&!!online&&!!pending&&!page;
+    const unfinished=!!t&&(t.stopped||t.failed.length>0||t.attempted.some(slot=>writer.current?.missing(slot)));
+    React.useLayoutEffect(()=>{
+        if(!reportTrip)return;
+        const away=!foreground&&!!t&&!page;
+        if(away!==wasAway.current){
+            if(away)trackEvent('暂离圣诞约会');
+            else if(foreground)trackEvent('返回圣诞约会');
+            wasAway.current=away;
+        }
+        reportTrip(loading?'loading':away?(unfinished?'failed':'ready'):'idle');
+    },[foreground,reportTrip,loading,unfinished,!!t,!!page]);
+    useLocalBackHandler(()=>{
+        if(panel){popup(null);return true;}
+        if(!loading||!leave)return false;
+        leave();return true;
+    },30,foreground&&!!t&&(!!panel||loading));
     useEffect(()=>{
         if(!notice)return;
         const handle=window.setTimeout(()=>notify(''),3800);
@@ -266,6 +290,7 @@ export function FifthSession(props:Props) {
         else body=<><h2>{t?'这张双人票':'收藏的圣诞夜'}</h2>
             {t?<>{online&&<><p>已预留 {t.attempted.length} / 6 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
                 {purposes.map((title,slot)=>missing(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
+                {loading&&leave&&btn('leave','暂离，继续生成',()=>{popup(null);leave();})}
                 {btn('stop','停止后续生成',stop,'light')}</>}
                 {t.stopped&&<p>生成已停止。回首页同意继续后，可重试未完成的部分。</p>}
                 {t.memory&&!page&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}
@@ -319,8 +344,10 @@ export function FifthSession(props:Props) {
             <div className="fv-kicker">A LITTLE SOMETHING</div>
             <h2>{letter?.present||(letter?'给我的信':'私人回信')}</h2>
             <div className="fv-envelope" aria-hidden><i>✦</i></div>
-            {n.giftReply&&<AsideLine pair={pair} line="giftReply" mood="happy">{n.giftReply}</AsideLine>}
-            {letter?.reaction&&<AsideLine pair={pair} line="reaction" mood="shy">{letter.reaction}</AsideLine>}
+            <VoiceCard pair={pair} place="cafe" lines={[
+                {line:'reaction',mood:'shy',text:letter?.reaction||''},
+                {line:'giftReply',mood:'happy',text:n.giftReply||''},
+            ]}/>
             {letter?btn('read','拆开给我的信',read):waitFor(n,5)}
             {n.drawing.length>0&&btn('continue-draw','回窗边接着画',()=>advance('draw'),'light')}
             {back}
@@ -348,9 +375,9 @@ export function FifthSession(props:Props) {
     const clock=t&&(hours[scene]||'平安夜');
     const midnight=t?.midnight;
     const blocked=missing(1)?1:6;
-    return <Company.Provider value={pair}><div className="fv-root" data-scene={scene} data-paper={!phase&&!shop&&scene!=='idle'&&scene!=='street'}>
+    return <Company.Provider value={pair}><div className="fv-root" data-statusbar-tone={foreground?'light':undefined} data-scene={scene} data-paper={!phase&&!shop&&scene!=='idle'&&scene!=='street'}>
         <div className="fv-frame">
-            {!!t&&phase&&(midnight||phase==='draw')?<Finale name={name} banter={t.banter} {...(midnight||{narration:[],wake:'',wish:''})}
+            {!!t&&phase&&(midnight||phase==='draw')?foreground&&<Finale name={name} banter={t.banter} {...(midnight||{narration:[],wake:'',wish:''})}
                 waitingForMidnight={!midnight&&!missing(blocked)&&!t.stopped}
                 onRetryMidnight={!midnight&&(t.stopped||missing(blocked))?()=>askRetry(blocked):undefined} phase={phase} drawing={t.drawing}
                 onDraw={drawing=>patch({drawing})} onPhase={advance} muted={music.muted} onMute={music.toggleMute}

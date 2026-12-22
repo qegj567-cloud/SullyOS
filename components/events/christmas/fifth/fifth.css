@@ -1,6 +1,6 @@
 @font-face{font-family:FifthRound;src:url("../../../../assets/fonts/subtitle-rounded-bold.woff2") format("woff2");font-display:swap;font-weight:700}
 .fv-root {
-    position:absolute;inset:0;isolation:isolate;overflow:hidden;z-index:40;color:#fff4dc;background:#262338;
+    position:absolute;inset:0;box-sizing:border-box;padding-top:var(--chrome-top,env(safe-area-inset-top,0px));isolation:isolate;overflow:hidden;z-index:40;color:#fff4dc;background:#262338;
     --fm-round:FifthRound,"Arial Rounded MT Bold","Microsoft YaHei",sans-serif;
     --ivory:#ffe4ab;--serif:Georgia,"Songti SC",STSong,"SimSun",serif;color-scheme:dark;
     font:15px/1.7 -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;

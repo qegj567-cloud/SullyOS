@@ -41,13 +41,13 @@
 .fv5-cups { position: absolute; bottom: max(11%, calc(95px + env(safe-area-inset-bottom))); left: 50%; translate: -50% 0; width: min(100%, 55cqh); pointer-events: none; overflow: visible }
 .fv5-steam { opacity: .45; filter: blur(1.8px); animation: fv5-steam 3.8s infinite ease-in-out alternate }
 .fv5-head {
-    position: absolute; inset: max(8px, env(safe-area-inset-top)) 10px auto;
+    position: absolute; inset: 8px 10px auto;
     display: flex; align-items: center; justify-content: space-between;
     font: 20px/1 Georgia, serif; letter-spacing: .1em;
     color: var(--fv5-ink); text-shadow: 0 2px 5px #030819, 0 0 12px #0a0b19;
 }
 .fv5-head button { width: 44px; display: grid; place-items: center }
-.fv5-head span { translate: 0 clamp(0px, 7.2cqh - 28px - env(safe-area-inset-top), 36px) }
+.fv5-head span { translate: 0 clamp(0px, 7.2cqh - 28px, 36px) }
 .fv5-head svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; width: 23px }
 .fv5-foot {
     position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center;
@@ -113,7 +113,7 @@
 .fv5-scene button.fv5-page:disabled { opacity: 1 }
 /* Only the question brings back a little starlight. The narration stays on solid black. */
 .fv5-question {
-    margin: auto; width: 100%; min-width: 0; padding: max(18px, env(safe-area-inset-top)) 0 max(18px, env(safe-area-inset-bottom));
+    margin: auto; width: 100%; min-width: 0; padding: 18px 0 max(18px, env(safe-area-inset-bottom));
     background: radial-gradient(ellipse 65% 46% at 50% 63%, #211d36b3, transparent),
         radial-gradient(ellipse 39% 18% at 50% 14%, #43253850, transparent);
 }
@@ -173,11 +173,11 @@
     background: radial-gradient(ellipse at 48% 39%, #304b78 0%, #192e50 51%, #0c192e 96%);
 }
 .fv5-scene[data-phase="draw"] .fv5-head {
-    inset: max(4px, env(safe-area-inset-top)) 14px auto; border-bottom: 1px solid #fbd79b38;
+    inset: 4px 14px auto; border-bottom: 1px solid #fbd79b38;
 }
 .fv5-scene[data-phase="draw"] .fv5-head span { translate: 0 0; color: #ffda96 }
 .fv5-duet {
-    position: absolute; inset: calc(54px + env(safe-area-inset-top)) 0 0;
+    position: absolute; inset: 54px 0 0;
     display: flex; overflow-y: auto; overscroll-behavior: contain;
     padding: 8px 16px max(14px, env(safe-area-inset-bottom));
 }

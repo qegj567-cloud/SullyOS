@@ -97,3 +97,11 @@
 .fm-market[data-festival=true] .fm-alley button:not([data-coffee=true]) .fm-window{animation:fm-welcome 1.85s both}
 @keyframes fm-welcome{0%,48%{fill:#926c83;filter:none}68%{fill:#fffae1;filter:drop-shadow(0 0 10px #ffb225)}100%{fill:#fff4a0;filter:drop-shadow(0 0 5px #ffad50)}}
 .fv-root[data-scene=street] .fv-nav{position:relative;z-index:1}
+.fv-root .fm-voice-card{display:flex;align-items:center;gap:6px;width:100%;max-width:430px;min-height:90px;position:relative;text-align:left;margin:0 auto;padding:0 4px}
+.fm-voice-card .fm-mini{flex:none;width:23%;height:102px;align-items:flex-start;overflow:hidden;border-radius:35% 35% 25% 25%;mask-image:linear-gradient(black 80%,transparent);filter:drop-shadow(0 2px 0 #fff6e7)}
+.fm-voice-card .fm-mini img{width:100%;max-height:none;object-fit:contain;object-position:center top}
+.fm-voice-card .fm-voice-bubble{min-width:0;flex:1;position:relative;background:#fff9eb;color:#5f3a3c;border-radius:20px 20px 20px 5px;box-shadow:0 3px #e3c8b4;padding:9px 27px 11px 16px;line-height:1.6;font-size:14px}
+.fm-voice-bubble>strong{display:block;font:700 14px/1.6 var(--fm-round);color:#aa4053;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.fm-voice-bubble>span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.fm-voice-bubble>i{position:absolute;right:8px;bottom:8px;color:#af384c;font:700 14px/1 var(--fm-round)}
+.fm-voice-card:active .fm-voice-bubble{translate:0 2px;box-shadow:0 1px #e3c8b4}

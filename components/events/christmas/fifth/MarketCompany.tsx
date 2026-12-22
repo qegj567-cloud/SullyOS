@@ -1,7 +1,8 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import type {Night} from '../../../../utils/christmas2026/fifthBook';
 import type {Exchange,Retort} from '../../../../utils/christmas2026/fifthScript';
-import {AsideLine,DialogueLines,Portrait,type Pair} from './CompanyScene';
+import {VoiceCard} from './VoiceCard';
+import {DialogueLines,Portrait,type Pair} from './CompanyScene';
 import type {Place} from './catalog';
 import {House,Vista,Charm,type Door} from './Town';
 import {placeNames,places} from './catalog';
@@ -86,7 +87,7 @@ export function Market({pair,t,last,glow,visit,rest,ticket}:{pair:Pair;t:Night;l
         <div className="fm-city"><Vista place="cafe"/></div>
         <header><h2>怪奇圣诞夜市</h2></header>
         <Garland visited={t.visited} glow={glow}/>
-        {quote&&<div className="fm-remark"><AsideLine pair={pair} line={last?`${last}.outside`:'greeting'} mood={last?'happy':'normal'}>{quote}</AsideLine></div>}
+        {quote&&<div className="fm-remark"><VoiceCard pair={pair} place={last||'cafe'} lines={[{line:last?`${last}.outside`:'greeting',mood:last?'happy':'normal',text:quote}]}/></div>}
         <div className="fm-alley">
             <svg className="fm-trail" aria-hidden viewBox="0 0 100 600" preserveAspectRatio="none">
                 <path d="M38 608C91 520 11 464 47 411S80 309 42 246S38 128 48 114Q72 69 50-4" strokeLinecap="round" fill="none" stroke="#f4dfd7" strokeWidth="33"/>

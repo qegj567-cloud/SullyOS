@@ -32,6 +32,17 @@
     font:600 15px/1.45 var(--ofs-serif); letter-spacing:.08em;
 }
 .fifth-store .fs-top button { margin-left:-7px; letter-spacing:normal; font-weight:500; }
+.fifth-store .fs-top>[data-act=shop-exit] { flex:none; white-space:nowrap; }
+.fifth-store .fs-top>strong { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.fifth-store .fs-top .fm-talk-open { max-width:46%; }
+.fifth-store[data-store=portrait] .fs-top .fm-talk-open:before { background:#266657; }
+.fifth-store:is([data-store=cinema],[data-store=theatre]) .fs-top .fm-talk-open { color:#702f4a; }
+.fifth-store:is([data-store=cinema],[data-store=theatre]) .fs-top .fm-talk-open:before { background:#ffdfad; }
+.fifth-store:is([data-store=cinema],[data-store=theatre]) .fs-top .fm-talk-open svg { fill:#ffdfad; }
+@container (max-width:370px) {
+    .fifth-store .fs-top:has(.fm-talk-open) { gap:4px; padding-inline:3.5%; font-size:13px; }
+    .fifth-store .fs-top:has(.fm-talk-open) .fm-talk-open { padding-inline:8px; font-size:13px; }
+}
 .fifth-store .fs-unavailable { padding:28px 5%; text-align:center; }
 .fifth-store .fs-take,.fifth-store .fs-control {
     background:var(--ofs-accent); color:var(--ofs-paper); margin:16px 5% 2px;

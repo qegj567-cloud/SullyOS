@@ -42,6 +42,7 @@ import { CHRISTMAS_BUNDLE_STORAGE_PREFIX } from '../utils/christmas2026/prompts'
 import type { ChristmasJourney } from '../utils/christmas2026/journey';
 import { WindowSession } from './events/christmas/window/WindowSession';
 import { FifthSession } from './events/christmas/fifth/FifthSession';
+import { FifthPresence } from './events/christmas/fifth/FifthPresence';
 import { fifthLaneOf, saveAlbum } from '../utils/christmas2026/fifthBook';
 import { laneOf, saveBook } from './events/christmas/window/trip';
 import { SESSION_SPACE_ID } from '../utils/userSpaces';
@@ -1309,6 +1310,7 @@ const THEME_VALENTINE: EventCardTheme = {
 // 特别时光 App（桌面第三页降级入口）
 // ============================================================
 export const SpecialMomentsApp: React.FC = () => {
+    const { foreground } = React.useContext(FifthPresence);
     const { closeApp, openApp, characters, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile, groups, realtimeConfig } = useOS();
     const [showSession, setShowSession] = useState(false);
     const [selectedCharId, setSelectedCharId] = useState<string>('');
@@ -1440,7 +1442,7 @@ export const SpecialMomentsApp: React.FC = () => {
     useLocalBackHandler(() => {
         closeChristmas();
         return true;
-    }, 20, showChristmasSession || !!christmasChoiceCharId);
+    }, 20, foreground && (showChristmasSession || !!christmasChoiceCharId));
 
     const handleChristmasDeleteRecord = async (cId: string) => {
         try {

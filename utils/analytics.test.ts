@@ -21,9 +21,10 @@ describe('圣诞特别时光的统计边界', () => {
     const actions = ['停止圣诞约会生成', '完成圣诞约会', '圣诞约会带回私聊', '导出圣诞约会记录']
         .map(name => "trackEvent('" + name + "')");
 
-    it('第五分钟仅以角色生成出发，失败和重试只计次数，私人回答、画作和接话不进统计', () => {
+    it('第五分钟仅以角色生成出发，暂离、返回、失败和重试只计次数，私人回答、画作和接话不进统计', () => {
         expect(calls('fifth/FifthSession.tsx')).toEqual([
             "trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'})",
+            "trackEvent('暂离圣诞约会')", "trackEvent('返回圣诞约会')",
             "trackEvent('圣诞约会生成失败')", "trackEvent('重试圣诞约会生成')",
             "trackEvent('删除圣诞约会记录')", ...actions,
         ].sort());
