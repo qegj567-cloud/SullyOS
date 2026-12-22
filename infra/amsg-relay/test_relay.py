@@ -844,6 +844,26 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("**联网目标**　`api.test`", text)
         self.assertIn("其余明细未列出", text)
 
+    async def test_submit_message_lists_shortcuts(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        shortcut = {"id": "log", "label": "记录心情", "description": "替用户记一条 @everyone\u200b", "scenes": ["chat.private", "group.groupChat"],
+                    "params": [{"name": "mood", "label": "心情"}, {"name": "note", "label": "备注"}]}
+        self.zip_body = self.zip_with({"api": 4, "permissions": ["characters", "status"], "shortcuts": [shortcut]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        for part in ("角色资料、向角色展示状态", "**供角色使用的快捷方式**\n- `记录心情` · 私聊、群聊",
+                     "说明 `替用户记一条 @everyone\\u200b`", "参数 `心情、备注`"):
+            self.assertIn(part, text)
+        # 旧版本的包里同名的杂字段不列，也不能让送审出错
+        self.zip_body = self.zip_with({"api": 3, "permissions": [], "shortcuts": [{"label": "杂字段", "scenes": 5, "params": 1}]})
+        self.assertNotIn("杂字段", self.review_upload_text(await self.fire(self.submit_it())))
+        # 登记得很长时只截断，不整段去掉
+        self.zip_body = self.zip_with({"api": 4, "permissions": ["characters"], "shortcuts": [
+            {**shortcut, "description": "长" * 100, "params": [{"name": f"p{i}", "label": "参" * 40} for i in range(4)]} for _ in range(8)]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("长" * 100, text)
+        self.assertRegex(text, r"另有 \d+ 条未列出")
+
     async def test_submit_message_flags_own_menu_anchor(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         self.zip_body = self.zip_with({"permissions": []}, code=b"x" * 2048)
