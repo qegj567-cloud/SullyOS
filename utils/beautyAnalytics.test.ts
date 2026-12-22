@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
+import {trackBeauty, trackElementPick, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -39,5 +39,17 @@ it('counts only whitebox save attempts and fixed failure stages', () => {
   trackWhiteboxSave('PRIVATE CSS' as never);
   expect(vi.mocked(trackEvent).mock.calls).toEqual([
     ['尝试保存白框预设'], ['白框预设保存失败', {阶段: '检查草稿'}], ['白框预设保存失败', {阶段: '写入收藏'}],
+  ]);
+});
+
+it('counts element picking by editor only, never the selector or HTML', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackElementPick('start', 'whitebox'); trackElementPick('use', 'bubbles'); trackElementPick('copy', 'psyche'); trackElementPick('cancel', 'whitebox');
+  for (const poison of ['.sully-chat-card-title', '<div>PRIVATE</div>', '__proto__']) {
+    trackElementPick('use', poison); trackElementPick('cancel', poison); trackElementPick(poison as never, 'whitebox');
+  }
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([
+    ['开始选择美化元素', {编辑器: '白框'}], ['使用所选美化元素', {编辑器: '气泡'}], ['复制美化元素给 AI', {编辑器: '心象'}],
+    ['取消选择美化元素', {编辑器: '白框'}],
   ]);
 });

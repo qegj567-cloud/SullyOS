@@ -171,6 +171,7 @@ import AppLockScreen from './os/AppLockScreen';
 import { findAppLock, useAppLocks } from '../utils/appLock';
 import GlobalMiniPlayer from './os/GlobalMiniPlayer';
 import NavigationBall from './os/NavigationBall';
+import ElementPickerSlot from './os/ElementPickerSlot';
 import PersonaSimIndicator from './os/PersonaSimIndicator';
 import DreamSimIndicator from './os/DreamSimIndicator';
 import CloudGenIndicator from './os/CloudGenIndicator';
@@ -1235,6 +1236,7 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />
           <NavigationBall />
+          <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
           {petLayer}
           {isDataLoaded && !isLocked && (
             <OptionalOverlayBoundary>

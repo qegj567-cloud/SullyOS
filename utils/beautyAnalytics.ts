@@ -22,6 +22,11 @@ export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
   if (stage === 'validation') trackEvent('白框预设保存失败', {阶段: '检查草稿'});
   if (stage === 'write') trackEvent('白框预设保存失败', {阶段: '写入收藏'});
 }
+const pickActions = {start: '开始选择美化元素', use: '使用所选美化元素', copy: '复制美化元素给 AI', cancel: '取消选择美化元素'} as const;
+export function trackElementPick(action: keyof typeof pickActions, editor: string) {
+  const label = editor === 'whitebox' ? '白框' : editor === 'bubbles' ? '气泡' : editor === 'psyche' ? '心象' : null;
+  if (label && Object.prototype.hasOwnProperty.call(pickActions, action)) trackEvent(pickActions[action], {编辑器: label});
+}
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');
   if (action === 'success' || action === 'failure') {

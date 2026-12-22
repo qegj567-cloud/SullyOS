@@ -61,6 +61,7 @@ import {DECORATION_WORKSHOPS,workshopCss,makeWorkshopPreset,projectWorkshopPrese
 import {combineDecorationOrigins,writeDecorationOrigin as writeOrigin} from '../../utils/decorationLibrary';
 import './BeautyCatalog.css';
 import {packageHas} from '../../utils/iosPackage';
+import {usePickDraft} from '../../utils/elementPickSession';
 import OverflowRow from '../os/OverflowRow';
 const BeautyCatalog=lazy(()=>import('./BeautyCatalog'));
 const BubbleMaker=lazy(()=>import('../chat/BubbleMaker'));
@@ -84,20 +85,22 @@ interface Props {
   onTrial?: (trial: ChatDecorationTrial) => void; trialActive?: boolean;
   initialMaker?: DecorationWorkshop; initialCategory?: BeautyCategory;
 }
+type OpenDraft={preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;originalEntryId?:string;maker?:DecorationWorkshop};
 export default function BeautyShareChannel({ presets, onExport, onImport, onBusyChange, onBack, targetCharacterId, onCustomize, onApplied, onCollaborationApplied, createDraft, onOpenWorkshop, initialMaker, initialCategory, onTrial, trialActive }: Props) {
   const { characters, activeCharacterId, theme, updateTheme, customIcons, setCustomIcon, deleteAppearancePreset, removeCustomTheme, replaceAppearancePreset, customThemes=[], applyAppearancePreset, addCustomTheme, updateCharacter, setActiveCharacterId, openApp, closeApp } = useOS();
   const libraryContext=targetCharacterId||initialCategory==='date'||initialCategory==='story'||initialCategory==='collaboration'?'chat':'appearance';
   const updateHints=useBeautyUpdateHints();
+  const picked=usePickDraft('beauty-library',():{category:BeautyCategory;target:string;draft:OpenDraft|null}=>({category,target,draft}));
   const trackedOpen=useRef(false);
-  useEffect(()=>{if(!trackedOpen.current){trackedOpen.current=true;trackBeauty('library',libraryContext==='chat'?'chat':'appearance');if(initialMaker)trackBeauty('maker',initialMaker);}},[]);
+  useEffect(()=>{if(!picked&&!trackedOpen.current){trackedOpen.current=true;trackBeauty('library',libraryContext==='chat'?'chat':'appearance');if(initialMaker)trackBeauty('maker',initialMaker);}},[]);
   const firstGuideActive=useFirstUseGuideStep()!==null;
-  const [guideStep,setGuideStep]=useState<number|null>(()=>!initialMaker&&targetCharacterId&&needsDecorationGuide()?0:null);
+  const [guideStep,setGuideStep]=useState<number|null>(()=>!picked&&!initialMaker&&targetCharacterId&&needsDecorationGuide()?0:null);
   const endGuide=()=>{finishDecorationGuide();setGuideStep(null);};
   const [saveCurrent,setSaveCurrent]=useState<{preset:DecorationPreset;key:string}|null>(null);
   const [received, setReceived] = useState<{ kind: 'appearance'; id: string; name: string } | { kind: 'chat-decoration'; preset: DecorationPreset; name: string; builtinSilverHalo?: boolean } | null>(null);
   // 「是否立即应用」是手写的全屏弹窗，打开时同样要压住悬浮球
   useModalOpenMarker(!!received);
-  const [target, setTarget] = useState(targetCharacterId || activeCharacterId || characters[0]?.id || '');
+  const [target, setTarget] = useState(picked?.target || targetCharacterId || activeCharacterId || characters[0]?.id || '');
   const targetCharacter = characters.find(character => character.id === target);
   const [collaborationAppearance,setCollaborationAppearance]=useState<CollaborationAppearance>();
   useEffect(()=>{let alive=true;CollaborationStore.loadSettings().then(value=>{if(alive)setCollaborationAppearance(validateCollaborationAppearance(value));}).catch(()=>{});return()=>{alive=false;};},[]);
@@ -111,7 +114,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   const [applyAll,setApplyAll]=useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState('');
-  const [category, setCategory] = useState<BeautyCategory>(()=>initialCategory||initialMaker|| (targetCharacterId?'all':readBeautyLibraryRequest()||'all'));
+  const [category, setCategory] = useState<BeautyCategory>(()=>picked?.category||initialCategory||initialMaker|| (targetCharacterId?'all':readBeautyLibraryRequest()||'all'));
   const [searchOpen, setSearchOpen] = useState(false);
   const [chosenShareMethod,setShareMethod]=useState<'file'|'image'|'code'>('file');
   // iOS 包不带美化投稿（原因见 docs/ios-package.md）：码分享这一种方式不存在，选到它也按文件分享处理。
@@ -186,7 +189,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   const [deleteEntry,setDeleteEntry]=useState<WardrobeEntry|null>(null);
   const [updateEntry,setUpdateEntry]=useState<{entry:WardrobeEntry;share:BeautyShare;previous:string}|null>(null);
   const [desktopEdit,setDesktopEdit]=useState<{entry:WardrobeEntry;name:string;origin:DecorationOrigin;useCurrent:boolean}|null>(null);
-  const [draft,setDraft]=useState<{preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;originalEntryId?:string;maker?:DecorationWorkshop}|null>(()=>initialMaker?{preset:makeWorkshopPreset(initialMaker),origin:{kind:'self'},maker:initialMaker}:null);
+  const [draft,setDraft]=useState<OpenDraft|null>(()=>picked?picked.draft:initialMaker?{preset:makeWorkshopPreset(initialMaker),origin:{kind:'self'},maker:initialMaker}:null);
   const openMaker=(kind:DecorationWorkshop)=>{trackBeauty('maker',kind);setDraft({preset:makeWorkshopPreset(kind),origin:{kind:'self'},maker:kind});};
   const refreshSaved=async()=>setSaved(await readLibraryDecorations());
   const editEntry=async(entry:WardrobeEntry)=>{

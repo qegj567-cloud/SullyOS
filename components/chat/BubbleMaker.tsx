@@ -6,7 +6,7 @@ import { avatarDecorationImageStyle } from '../../utils/anniversaryGifts';
 
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowsOutSimple, CursorClick, MagnifyingGlass } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
@@ -22,6 +22,7 @@ import Switch from '../os/Switch';
 import SegmentedControl from '../os/SegmentedControl';
 import OverflowRow from '../os/OverflowRow';
 import { CssCodeExpandModal } from './CssCodeEditor';
+import { useElementPick, usePickDraft } from '../../utils/elementPickSession';
 
 const cloneTheme = (theme: ChatTheme): ChatTheme => {
     if (typeof structuredClone === 'function') {
@@ -506,30 +507,37 @@ const PREVIEW_SCENES: PreviewScene[] = [
 ];
 
 interface ThemeMakerProps { embedded?:boolean; initialTheme?:ChatTheme; onClose?:()=>void; onSaveTheme?:(theme:ChatTheme)=>Promise<void> }
+/** 去选元素期间留存的编辑状态。 */
+interface PickedDraft {
+    editingTheme: ChatTheme; lastSavedTheme: ChatTheme; isDirty: boolean; undoStack: ChatTheme[]; redoStack: ChatTheme[];
+    userFollowAi: boolean; lastUsableCss: string; previewSceneId: string; toolSection: 'base' | 'sticker' | 'avatar';
+}
 const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onClose,onSaveTheme}) => {
     const { closeApp:closeOSApp, addCustomTheme, removeCustomTheme, addToast, characters, updateCharacter, customThemes } = useOS();
     const closeApp=onClose||closeOSApp;
+    // 去选元素时整个制作器会卸载，回来从这份草稿恢复，撤销记录也在里面
+    const picked = usePickDraft('bubble-maker', (): PickedDraft => ({ editingTheme, lastSavedTheme, isDirty, undoStack, redoStack, userFollowAi, lastUsableCss, previewSceneId, toolSection }));
     const [initialThemeId] = useState(() => `theme-${Date.now()}`);
-    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId });
-    const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>('user');
-    const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>('base'); 
-    const [previewSceneId, setPreviewSceneId] = useState(PREVIEW_SCENES[0].id);
+    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>(picked ? 'css' : 'user');
+    const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>(picked?.toolSection ?? 'base'); 
+    const [previewSceneId, setPreviewSceneId] = useState(picked?.previewSceneId ?? PREVIEW_SCENES[0].id);
     const [showPreviewBgImage, setShowPreviewBgImage] = useState(true);
     const [isPreviewDark, setIsPreviewDark] = useState(false);
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-    const [userFollowAi, setUserFollowAi] = useState(false);
-    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
-    const [isDirty, setIsDirty] = useState(false);
+    const [userFollowAi, setUserFollowAi] = useState(picked?.userFollowAi ?? false);
+    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [isDirty, setIsDirty] = useState(picked?.isDirty ?? false);
     const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
     const [pendingDeleteTheme, setPendingDeleteTheme] = useState<ChatTheme | null>(null);
     const [showLowContrastConfirm, setShowLowContrastConfirm] = useState(false);
     const [pendingSaveExit, setPendingSaveExit] = useState(false);
     const [isAppliedToPreview, setIsAppliedToPreview] = useState(false);
-    const [undoStack, setUndoStack] = useState<ChatTheme[]>([]);
-    const [redoStack, setRedoStack] = useState<ChatTheme[]>([]);
+    const [undoStack, setUndoStack] = useState<ChatTheme[]>(picked?.undoStack ?? []);
+    const [redoStack, setRedoStack] = useState<ChatTheme[]>(picked?.redoStack ?? []);
     const [previewCompareMode, setPreviewCompareMode] = useState<'single' | 'split' | 'toggle'>('single');
     const [previewToggleTarget, setPreviewToggleTarget] = useState<'A' | 'B'>('A');
-    const [lastUsableCss, setLastUsableCss] = useState('');
+    const [lastUsableCss, setLastUsableCss] = useState(picked?.lastUsableCss ?? '');
     const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
     const [editorPanelOpen, setEditorPanelOpen] = useState(true);
     const [editorBubblePos, setEditorBubblePos] = useState<{ x: number; y: number } | null>(null);
@@ -541,7 +549,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const [assetUrlDraft, setAssetUrlDraft] = useState<Record<'bg' | 'deco' | 'avatarDeco', string>>({ bg: '', deco: '', avatarDeco: '' });
     const [isThemeLibraryOpen, setIsThemeLibraryOpen] = useState(false);
     const [themeLibrarySearch, setThemeLibrarySearch] = useState('');
-    const [cssExpandState, setCssExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const [cssExpandState, setCssExpandState] = useState<{ open: boolean; focusSearch: boolean; afterPick?: boolean }>({ open: false, focusSearch: false });
     const cssExpandTriggerRef = useRef<HTMLButtonElement | null>(null);
     const cssExpandSelectionRef = useRef<[number, number] | null>(null);
     const cssHasEmbeddedImages = (editingTheme.customCss || '').includes('data:image/');
@@ -677,6 +685,12 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         if (!isDirty) { action(); return; }
         setPendingDiscardAction(() => action);
     };
+
+    const startPick = useElementPick({
+        editor: 'bubbles', field: 'bubble-css', value: editingTheme.customCss || '', textarea: cssTextareaRef,
+        onChange: css => updateTheme(prev => ({ ...prev, customCss: css })),
+        expand: inserted => setCssExpandState({ open: true, focusSearch: false, afterPick: inserted }),
+    });
 
     const requestTabSwitch = (target: 'user' | 'ai' | 'css') => {
         if (target === activeTab) return;
@@ -1540,6 +1554,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <div className="flex items-center justify-between gap-2 -mb-3">
                                 <span className="text-[11px] font-bold text-slate-500">气泡 CSS 代码</span>
                                 <div className="flex items-center gap-1.5">
+                                    {startPick && <button
+                                        type="button"
+                                        onClick={() => startPick(false)}
+                                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                    >
+                                        <CursorClick size={14} aria-hidden="true" />
+                                        <span>选择元素</span>
+                                    </button>}
                                     <button
                                         type="button"
                                         onClick={(e) => openCssExpanded(true, e.currentTarget)}
@@ -1585,7 +1607,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 placeholder="/* 在此输入 CSS 代码 */"
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
-                                initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
+                                initialSelection={cssExpandState.afterPick ? 'last-rule' : cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
+                                onPickElement={startPick && (() => startPick(true))}
                                 validationErrors={cssValidation.isValid ? undefined : [cssErrorSummary, ...cssErrors]}
                             />
 

@@ -4,7 +4,7 @@ import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import {WHITEBOX_AI_PROMPT as AI_PROMPT} from '../../utils/chatWhitebox';
 import {portableCssImages} from '../../utils/cssImageAssets';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowsOutSimple, CursorClick, MagnifyingGlass } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
 import { applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from '../../utils/legacyWhiteboxPresets';
 import { useOS } from '../../context/OSContext';
@@ -12,6 +12,7 @@ import { shareOrDownloadFile } from '../../utils/shareExport';
 import { readShareText } from '../../utils/pngShare';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import { CssCodeExpandModal } from './CssCodeEditor';
+import { useElementPick } from '../../utils/elementPickSession';
 
 // 聊天「白框」自定义 CSS 编辑器（Appearance 全局默认 与 单角色定制 共用）。
 // 选择器钩子覆盖顶栏、输入栏、整屏背景与普通消息布局；完整清单见下方 AI_PROMPT。
@@ -238,7 +239,12 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     // 起名和粘贴导出码用就地展开的一行输入框，不用原生 prompt（iOS 全屏 PWA 里会打断操作、也不跟主题）
     const [inlineInput, setInlineInput] = useState<null | { kind: 'save' | 'import'; text: string }>(null);
     const [previewOpen,setPreviewOpen]=useState(false);
-    const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean; afterPick?: boolean }>({ open: false, focusSearch: false });
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const startPick = useElementPick({
+        editor: 'whitebox', field: 'chrome-css', value, onChange, textarea: textareaRef,
+        expand: inserted => setExpandState({ open: true, focusSearch: false, afterPick: inserted }),
+    });
     const expandTriggerRef = useRef<HTMLButtonElement | null>(null);
     const expandSelectionRef = useRef<[number, number] | null>(null);
     const hasEmbeddedImages = value.includes('data:image/');
@@ -473,6 +479,14 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手动修改 / 粘贴</span></span>
                     <div className="flex flex-wrap items-center gap-1">
+                        {startPick && <button
+                            type="button"
+                            onClick={() => startPick(false)}
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                            <CursorClick size={14} aria-hidden="true" />
+                            <span>选择元素</span>
+                        </button>}
                         <button
                             type="button"
                             onClick={(e) => openExpanded(true, e.currentTarget)}
@@ -497,6 +511,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     </div>
                 </div>
                 <textarea
+                    ref={textareaRef}
                     value={value}
                     onSelect={(e) => {
                         if (!hasEmbeddedImages) expandSelectionRef.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
@@ -525,7 +540,8 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     placeholder={'/* 点击上方任一样式，或在此编写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     tone="dark"
                     focusSearchOnOpen={expandState.focusSearch}
-                    initialSelection={hasEmbeddedImages ? null : expandSelectionRef.current}
+                    initialSelection={expandState.afterPick ? 'last-rule' : hasEmbeddedImages ? null : expandSelectionRef.current}
+                    onPickElement={startPick && (() => startPick(true))}
                 />
             </div>
         </div>

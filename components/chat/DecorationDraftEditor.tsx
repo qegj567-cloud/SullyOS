@@ -6,6 +6,7 @@ import Switch from '../os/Switch';
 import {MEETING_APPEARANCES} from '../../utils/meetingAppearance';
 import {PROFILE_SELECTORS} from '../../utils/chatProfileAppearance';
 import CssCodeEditor from './CssCodeEditor';
+import {usePickDraft} from '../../utils/elementPickSession';
 import AvatarFrameImageEditor from './AvatarFrameImageEditor';
 import {trackBeauty,trackWhiteboxSave} from '../../utils/beautyAnalytics';
 import OutfitCollection from './OutfitCollection';
@@ -36,23 +37,28 @@ const shelves=DECORATION_WORKSHOPS;
 interface Props {getUsage?:WardrobeUsageReader;outfits?:WardrobeEntry[];onOutfitsChange?:()=>Promise<void>;preset:DecorationPreset;origin:DecorationOrigin;initialOrigins?:Record<string,DecorationOrigin>;originalKey?:string;theme:OSTheme;sources:WardrobeEntry[];onOpenWorkshop:()=>void;onClose:()=>void;onSaved:(preset:LibraryDecoration,list:LibraryDecoration[])=>void;onShareSaved?:(id:string)=>Promise<void>;maker?:Shelf;characterName?:string;onApply?:(preset:DecorationPreset,origin:DecorationOrigin)=>void|Promise<void>
  onPersonalAvatarChange?:(choice:ChatAvatarChoice)=>void;
 }
+/** 去选元素期间留存的编辑状态。 */
+interface PickedDraft {draft:DecorationPreset;extraCss:string;origins:Record<string,DecorationOrigin>;labels:Partial<Record<Shelf,string>>;avatarSideLabels:{user?:string;ai?:string};personalAvatar?:ChatAvatarChoice;editCurrentPsyche:boolean;shelf:Shelf|null;update:boolean;loadedOutfit:{id:string;canUpdate:boolean}|null;updateOutfit:boolean}
 export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChange,preset,origin,initialOrigins,originalKey,theme,sources,onOpenWorkshop,onClose,onSaved,onShareSaved,maker,characterName,onApply,onPersonalAvatarChange}:Props){
- const [draft,setDraft]=useState(()=>structuredClone(preset));
- const [extraCss,setExtraCss]=useState('');
- const [origins,setOrigins]=useState<Record<string,DecorationOrigin>>(()=>initialOrigins!==undefined?{...initialOrigins}:Object.fromEntries(Object.keys(preset.parts).map(key=>[key,origin])));
- const [labels,setLabels]=useState<Partial<Record<Shelf,string>>>({});
+ // 去选元素时编辑器会卸载，回来从这份草稿恢复；「我的搭配」里再打开心象制作器时两层各存各的
+ const pickKey='draft-editor:'+(maker||'outfit');
+ const picked=usePickDraft(pickKey,():PickedDraft=>({draft,extraCss,origins,labels,avatarSideLabels,personalAvatar,editCurrentPsyche,shelf,update,loadedOutfit,updateOutfit}));
+ const [draft,setDraft]=useState(()=>picked?.draft??structuredClone(preset));
+ const [extraCss,setExtraCss]=useState(picked?.extraCss??'');
+ const [origins,setOrigins]=useState<Record<string,DecorationOrigin>>(()=>picked?.origins??(initialOrigins!==undefined?{...initialOrigins}:Object.fromEntries(Object.keys(preset.parts).map(key=>[key,origin]))));
+ const [labels,setLabels]=useState<Partial<Record<Shelf,string>>>(picked?.labels??{});
  const [avatarShelfTarget,setAvatarShelfTarget]=useState<AvatarFrameTarget>('both');
- const [avatarSideLabels,setAvatarSideLabels]=useState<{user?:string;ai?:string}>({});
+ const [avatarSideLabels,setAvatarSideLabels]=useState<{user?:string;ai?:string}>(picked?.avatarSideLabels??{});
  const [outfitOpen,setOutfitOpen]=useState(false);const [deleteOutfit,setDeleteOutfit]=useState<WardrobeEntry|null>(null);
  const [sideOpen,setSideOpen]=useState(false);const [saveOpen,setSaveOpen]=useState(false);
  const [layoutOpen,setLayoutOpen]=useState(false);
- const [personalAvatar,setPersonalAvatar]=useState<ChatAvatarChoice>();
- const [editCurrentPsyche,setEditCurrentPsyche]=useState(false);
+ const [personalAvatar,setPersonalAvatar]=useState<ChatAvatarChoice|undefined>(picked?.personalAvatar);
+ const [editCurrentPsyche,setEditCurrentPsyche]=useState(picked?.editCurrentPsyche??false);
  const [category,setCategory]=useState<Shelf>(maker||'whitebox');
- const [shelf,setShelf]=useState<Shelf|null>(null);
+ const [shelf,setShelf]=useState<Shelf|null>(picked?.shelf??null);
  const [query,setQuery]=useState('');const [page,setPage]=useState(0);
  const canOverwriteOriginal=Boolean(originalKey&&canUpdateDecorationOriginal(origin));
- const [update,setUpdate]=useState(canOverwriteOriginal);const [loadedOutfit,setLoadedOutfit]=useState<{id:string;canUpdate:boolean}|null>(null);const [updateOutfit,setUpdateOutfit]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
+ const [update,setUpdate]=useState(picked?.update??canOverwriteOriginal);const [loadedOutfit,setLoadedOutfit]=useState<{id:string;canUpdate:boolean}|null>(picked?.loadedOutfit??null);const [updateOutfit,setUpdateOutfit]=useState(picked?.updateOutfit??true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const combinedOrigin=useMemo(()=>combineDecorationOrigins(Object.values(origins)),[origins]);
  useLocalBackHandler(()=>{
    if(busy)return true;
@@ -252,8 +258,8 @@ export default function DecorationDraftEditor({getUsage,outfits=[],onOutfitsChan
       {category==='avatar'&&<AvatarFrameImageEditor css={categoryCss} disabled={busy} onChange={setCategoryCss} onBusy={setBusy} onError={setError}/>}
       {category==='background'&&<label>选择壁纸<input type="file" accept="image/*" disabled={busy} onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>12*1024*1024)throw Error('请选择 12 MB 以内的图片');const {blobToDataUrl}=await import('../../utils/blobRef');const image=await blobToDataUrl(file);setDraft(old=>({...old,parts:{...old.parts,background:{image,style:old.parts.background?.style||'plain'}}}));}catch(e){setError(e instanceof Error?e.message:'图片读取失败');}}}/></label>}
       {category==='profile'&&<details><summary>名片选择器</summary><code style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{PROFILE_SELECTORS.join('\n')}</code></details>}
-      <CssCodeEditor disabled={busy} aria-label={`${shelves.find(([id])=>id===category)?.[1]} CSS`} spellCheck={false} value={categoryCss} onChange={setCategoryCss} placeholder={category==='psyche'?'.sully-psyche-card { }':category==='background'?'.sully-chat-root { background: #f5f5f5; }':'在此编写或粘贴 CSS'}/>
-      {category==='whitebox'&&<div className="decoration-extra-css"><span className="decoration-extra-css-title">追加 CSS</span><CssCodeEditor disabled={busy} aria-label="追加 CSS" spellCheck={false} value={extraCss} onChange={setExtraCss}/></div>}
+      <CssCodeEditor pick={category==='whitebox'||category==='psyche'?{editor:category,field:pickKey+':css'}:undefined} disabled={busy} aria-label={`${shelves.find(([id])=>id===category)?.[1]} CSS`} spellCheck={false} value={categoryCss} onChange={setCategoryCss} placeholder={category==='psyche'?'.sully-psyche-card { }':category==='background'?'.sully-chat-root { background: #f5f5f5; }':'在此编写或粘贴 CSS'}/>
+      {category==='whitebox'&&<div className="decoration-extra-css"><span className="decoration-extra-css-title">追加 CSS</span><CssCodeEditor pick={{editor:'whitebox',field:pickKey+':extra'}} disabled={busy} aria-label="追加 CSS" spellCheck={false} value={extraCss} onChange={setExtraCss}/></div>}
      </>}
     </details>
    </div>}

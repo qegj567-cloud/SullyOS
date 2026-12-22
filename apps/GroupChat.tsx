@@ -162,6 +162,7 @@ import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
 import ChromeCssEditor from '../components/chat/ChromeCssEditor';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
 import { WhiteboxSound, parseWhiteboxSound, upsertWhiteboxSound, stripWhiteboxSoundDirective, unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { buildHtmlPrompt } from '../utils/htmlPrompt';
@@ -312,6 +313,11 @@ const GroupChat: React.FC = () => {
     const [profileMemberId, setProfileMemberId] = useState<string | null>(null);
     const [profileSchedule, setProfileSchedule] = useState<DailySchedule | null>(null);
     const [decorationCollapsed, setDecorationCollapsed] = useState(false);
+    // 「选择元素」从群聊白框出发，选完回到同一个群的白框页
+    const pickRound = usePickReopen(ShortcutAppID.GroupChat, origin => groups.some(group => group.id === origin.groupId), origin => {
+        if (activeGroup?.id !== origin.groupId) { setActiveGroup(groups.find(group => group.id === origin.groupId)!); setMessages([]); }
+        setView('chat'); setShowPanel('none'); setDecorationCollapsed(false); setModalType('chrome-css');
+    });
     const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
     const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
     useEffect(() => { setVoiceDialogueLines(null); }, [activeGroup?.id, view]);
@@ -3009,7 +3015,9 @@ const GroupChat: React.FC = () => {
                                     <h3>界面与头像</h3>
                                     <ChatLayoutSettings theme={osTheme} updateTheme={patch => { void updateTheme(patch); }} />
                                 </>) : tab === 'chrome-css' ? (
-                                    <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: ShortcutAppID.GroupChat, groupId: activeGroup.id, close: () => setModalType('none'), onError: message => addToast(message, 'error') }}>
+                                        <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    </ElementPickOrigin.Provider>
                                 ) : (
                                     <WhiteboxSoundEditor
                                         sound={curSound}

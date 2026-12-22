@@ -61,6 +61,10 @@
     outline-offset: 2px;
 }
 
+.css-code-editor .css-code-pick-btn {
+    min-height: 44px;
+}
+
 .css-code-editor textarea {
     margin-top: 0;
 }
@@ -211,6 +215,14 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+}
+
+.css-code-dialog-close.css-code-pick-btn {
+    min-height: 44px;
+    margin-left: auto;
+    border: 1px solid var(--css-border);
+    background: transparent;
+    color: var(--css-ink);
 }
 
 .css-code-dialog-close:focus-visible {

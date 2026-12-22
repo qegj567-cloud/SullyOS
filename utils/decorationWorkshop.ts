@@ -53,6 +53,8 @@ const scopes={
  background:[/^\.sully-chat-(?:root|messages)\b/,'.sully-chat-root / .sully-chat-messages'],
  psyche:[/^\.sully-psyche[\w-]*\b/,'.sully-psyche*'],
 } as const;
+/** 「选择元素」用同一份作用域判断能不能选，见 docs/beauty-element-picker.md。 */
+export const workshopScope=(category:keyof typeof scopes)=>({name:DECORATION_WORKSHOPS.find(([id])=>id===category)![1],test:(selector:string)=>scopes[category][0].test(selector)});
 export function checkWorkshopCss(category:DecorationWorkshop,css:string){
  if(category==='collaboration'){const check=validateCollaborationCss(css);if(!check.isValid)throw Error(check.errors.slice(0,3).join('；'));return css;}
  if(category==='sound')return;

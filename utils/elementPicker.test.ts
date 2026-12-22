@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import {afterEach,expect,it} from 'vitest';
+import {CHAT_CARD_KINDS,WHITEBOX_SCOPE_HINT,WHITEBOX_SCOPE_REGEX} from './chatWhitebox';
+import {validateScopedCss} from './scopedCss';
+import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
+import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
+import {workshopScope} from './decorationWorkshop';
+import {compactElementHtml,describeCardKind,pickDown,pickForAi,pickUp,resolvePick} from './elementPicker';
+
+const whitebox=workshopScope('whitebox'),bubbles=workshopScope('bubbles'),psyche=workshopScope('psyche');
+const at={x:0,y:0};
+const mount=(html:string)=>{document.body.innerHTML=`<div class="sully-chat-root">${html}</div>`;return document.body;};
+const row=(who:'user'|'ai',inner:string)=>`<div class="sully-chat-message sully-chat-message-${who} sully-chat-message-group-last"><div class="sully-chat-message-content">${inner}</div></div>`;
+const musicCard=row('ai',`<div class="sully-chat-card" data-card-kind="music_card" data-card-variant=""><div class="sully-chat-card-surface"><div class="sully-chat-card-content">
+  <div class="sully-chat-card-face w-60"><div class="sully-chat-card-body p-2"><div id="song" class="truncate text-sm sully-chat-card-title" style="color:#fff"><span id="inner">晚风来信</span></div></div></div></div></div></div>`);
+const selectors=(result:ReturnType<typeof resolvePick>)=>result.candidates.map(item=>item.selector);
+afterEach(()=>{document.body.innerHTML='';});
+
+it('names the song title on a music card, from every card down to this kind only',()=>{
+  const song=mount(musicCard).querySelector('#song')!;
+  const result=resolvePick(song,whitebox);
+  expect(result.title).toBe('卡片标题 · 音乐卡片');
+  expect(result.candidates).toEqual([
+    {selector:'.sully-chat-card-title',label:'所有卡片标题'},
+    {selector:'.sully-chat-root [data-card-kind="music_card"] .sully-chat-card-title',label:'仅音乐卡片的标题'},
+  ]);
+  expect(result.notices).toEqual(['此元素的颜色写在元素上，覆盖时需加 !important']);
+});
+it('climbs to the nearest named ancestor and says so, never using utility classes',()=>{
+  const result=resolvePick(mount(musicCard).querySelector('#inner')!,whitebox);
+  expect(result.element?.id).toBe('song');
+  expect(result.notices[0]).toBe('此元素没有独立名称，已选中所在的「卡片标题」');
+  for(const selector of selectors(result))expect(selector).not.toMatch(/truncate|text-sm|nth-child/);
+});
+it('narrows by side in messages, and prefers the side-specific class over modifiers',()=>{
+  mount(row('user','<img id="avatar" class="sully-chat-message-avatar-img"><div id="bubble" class="sully-bubble-user sully-bubble-group-last sully-bubble-tail-visible">在</div>'));
+  expect(selectors(resolvePick(document.querySelector('#avatar')!,whitebox))).toEqual(['.sully-chat-message-avatar-img','.sully-chat-message-user .sully-chat-message-avatar-img']);
+  for(const scope of [whitebox,bubbles])expect(resolvePick(document.querySelector('#bubble')!,scope)).toMatchObject({title:'用户气泡',candidates:[{selector:'.sully-bubble-user',label:'用户气泡'}],notices:[]});
+  expect(resolvePick(document.querySelector('.sully-chat-message')!,whitebox).className).toBe('sully-chat-message-user');
+});
+it('picks the more specific name when an element carries several',()=>{
+  mount('<div id="a" class="sully-chat-card-face sully-collaboration-file"></div><div id="b" class="sully-chat-avatar-timestamp sully-chat-timestamp"></div><div id="c" class="sully-voice-bar sully-voice-bar-loading"></div><div id="d" class="sully-chat-packet sully-chat-card-face"></div>');
+  expect([...'abcd'].map(id=>resolvePick(document.getElementById(id)!,whitebox).className)).toEqual(['sully-collaboration-file','sully-chat-avatar-timestamp','sully-voice-bar-loading','sully-chat-packet']);
+});
+it('only offers what the starting editor can write',()=>{
+  mount('<div class="sully-chat-header"><b id="name" class="sully-chat-name">小明</b></div>'+row('ai','<div class="sully-bubble-ai"><div id="reply" class="sully-chat-reply">引用</div></div><div id="mind" class="sully-psyche-title">心象</div>'));
+  const pick=(id:string,scope:typeof bubbles)=>resolvePick(document.getElementById(id)!,scope);
+  expect(pick('name',bubbles)).toMatchObject({title:'顶栏名字',candidates:[],notices:['此元素不在气泡样式的可用范围内']});
+  expect(pick('name',whitebox).candidates).toHaveLength(1);
+  // 单独的引用类名超出气泡范围，限定在气泡里才行
+  expect(selectors(pick('reply',bubbles))).toEqual(['.sully-bubble-ai .sully-chat-reply']);
+  expect(selectors(pick('mind',psyche))).toEqual(['.sully-psyche-title']);
+  expect(pick('reply',psyche).candidates).toEqual([]);
+});
+it('explains places without a name, embedded pages and canvases',()=>{
+  document.body.innerHTML='<div id="icon" class="flex"><canvas></canvas></div>';
+  expect(resolvePick(document.querySelector('canvas')!,whitebox)).toMatchObject({element:null,candidates:[],notices:['画布中的内容无法选择','此处暂无可用于美化的名称']});
+  mount(row('ai','<div class="sully-chat-card" data-card-kind="html_card"><div class="sully-html-wrap"><iframe></iframe></div></div>'));
+  const wrap=document.querySelector('.sully-html-wrap')!;
+  expect(resolvePick(wrap,whitebox,at).notices).toEqual(['内嵌网页中的内容无法选择']);
+  expect(resolvePick(wrap,whitebox).notices).toEqual([]);
+});
+it('steps between named layers and comes back to the tapped one',()=>{
+  mount(musicCard);
+  const song=document.querySelector('#song')!,body=pickUp(song)!;
+  expect(body.classList.contains('sully-chat-card-body')).toBe(true);
+  expect(pickDown(body,song,at)).toBe(song);
+  expect(pickDown(song,song,at)).toBeNull();
+  expect(pickUp(document.querySelector('.sully-chat-root')!)).toBeNull();
+});
+it('resolves names inside a preview shadow root and points at the real chat',()=>{
+  const host=document.body.appendChild(document.createElement('div'));
+  host.attachShadow({mode:'open'}).innerHTML='<div class="sully-chat-header"></div>';
+  expect(resolvePick(host.shadowRoot!.firstElementChild!,whitebox).notices).toEqual(['此元素位于预览中，实际效果以聊天界面为准']);
+});
+it('labels every card kind and every selector of the sample chat passes the strict scope check',()=>{
+  for(const kind of CHAT_CARD_KINDS)expect(describeCardKind(kind),kind).toMatch(/卡片$/);
+  expect(describeCardKind('score_card','quiz_card')).toBe('答题报告卡片');
+  expect(describeCardKind('score_card','pet_postcard')).toBe('桌宠旅行卡片');
+  expect(CHAT_PREVIEW_SCENES.length).toBeGreaterThan(0);
+  const chat=document.createElement('div');
+  chat.innerHTML=renderChatDecorationSample({format:'sullyos-chat-decoration',version:1,name:'示例',parts:{css:''}},'all').markup;
+  const used=new Set([...chat.querySelectorAll('[class]')].flatMap(node=>selectors(resolvePick(node,whitebox))));
+  expect(used.size).toBeGreaterThan(60);
+  for(const selector of used){
+    expect(validateScopedCss(`${selector}{color:red}`,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT).errors,selector).toEqual([]);
+    expect(chat.querySelector(selector.replace(/^\.sully-chat-root /,'')),selector).not.toBeNull();
+  }
+});
+it('recognizes the ticket, qixi and desktop pet cards',()=>{
+  mount(row('user','<div class="sully-chat-contract-card" data-card-kind="contract_card"><button class="tc-chat-ticket"><strong id="ticket" class="tc-chat-ticket-title">约定</strong></button></div>')
+    +row('ai','<div class="sully-chat-card" data-card-kind="score_card" data-card-variant="qixi_event_card"><div class="qixi-chat-card"><div id="qixi" class="qixi-chat-card__title">七夕</div></div></div>')
+    +row('ai','<div class="sully-chat-card" data-card-kind="score_card" data-card-variant="pet_sticker_pack"><article class="sully-chat-card-face"><strong id="pet" class="sully-chat-card-title">专属表情</strong></article></div>'));
+  const pick=(id:string)=>resolvePick(document.getElementById(id)!,whitebox);
+  expect(pick('ticket')).toMatchObject({title:'契约票根标题',notices:[]});
+  expect(selectors(pick('ticket'))).toEqual(['.tc-chat-ticket-title','.sully-chat-message-user .tc-chat-ticket-title']);
+  expect(pick('qixi').title).toBe('七夕卡标题');
+  expect(selectors(pick('qixi'))[0]).toBe('.qixi-chat-card__title');
+  expect(pick('pet').title).toBe('卡片标题 · 桌宠表情卡片');
+  expect(selectors(pick('pet')).pop()).toBe('.sully-chat-root [data-card-kind="score_card"][data-card-variant="pet_sticker_pack"] .sully-chat-card-title');
+});
+it('copies the structure for AI with images, icons and long text folded',()=>{
+  mount(row('user',`<div class="sully-bubble-user"><img src="data:image/png;base64,${'A'.repeat(5000)}"><svg><path d="M0 0"/></svg>${'长'.repeat(200)}</div>`));
+  const bubble=document.querySelector('.sully-bubble-user')!,html=compactElementHtml(bubble);
+  expect(html).toContain('sully-embedded-image-1');
+  expect(html).not.toMatch(/AAAA|<path/);
+  expect(html.length).toBeLessThan(300);
+  expect(bubble.querySelector('path')).not.toBeNull();
+  const text=pickForAi(resolvePick(bubble,bubbles),bubbles);
+  expect(text).toContain('用户气泡：.sully-bubble-user');
+  expect(text).toContain('```html');
+});
