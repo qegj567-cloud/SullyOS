@@ -813,6 +813,38 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(FP, text)
         self.assertIn(f"指纹 `{FP[:12]}`", text)
 
+    async def test_submit_message_lists_network_requests_and_secrets(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        self.zip_body = self.zip_with({"api": 3, "permissions": ["network"], "requests": [
+            {"id": "now", "label": "查天气 @everyone", "method": "GET", "url": "https://api.test/{city}?k={secret:key}"},
+            {"id": "save", "label": "保存", "method": "POST", "url": "https://api.test/notes",
+             "headers": {"Authorization": "Bearer {secret:key}"}, "body": {"text": "{text}\u202e`"}}],
+            "secrets": [{"id": "key", "label": "天气的 Key", "host": "api.test"}]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        for part in ("**权限**　联网\n**联网目标**　`api.test`", "GET `https://api.test/{city}?k={secret:key}`", "POST `https://api.test/notes`",
+                     "请求头 `Authorization: Bearer {secret:key}`", "请求体 `{\"text\": \"{text}\\u202e'\"}`", "- 天气的 Key → `api.test`"):
+            self.assertIn(part, text)
+        self.assertNotIn("@everyone", text.replace("\\@everyone", ""))
+
+    async def test_submit_message_clips_long_network_requests(self):
+        self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
+        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
+            {"id": f"r{i}", "label": "很长", "method": "POST", "url": f"https://api.test/{i}/" + "p" * 480,
+             "body": {"text": "长" * 2000}} for i in range(10)]})
+        text = self.review_upload_text(await self.fire(self.submit_it()))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("https://api.test/0/", text)
+        self.assertIn("（已截断）", text)
+        self.assertRegex(text, r"另有 \d+ 条未列出")
+        # 简介和更新内容占满时，请求明细列不下，目标主机还在
+        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
+            {"id": f"r{i}", "label": "查", "method": "GET", "url": f"https://api.test/{i}/" + "p" * 100} for i in range(10)]})
+        self.review_routes["/admin/inspect"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
+        text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
+        self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
+        self.assertIn("**联网目标**　`api.test`", text)
+        self.assertIn("明细没列出", text)
+
     async def test_submit_message_flags_own_menu_anchor(self):
         self.review_routes["/admin/inspect"] = (200, self.INSPECT_OK)
         self.zip_body = self.zip_with({"permissions": []}, code=b"x" * 2048)

@@ -135,7 +135,7 @@ FLAGGED_PLATFORMS = "仅网页版与安卓版可用，iOS 测试版不可安装"
 # CUSTOM_APP_WRITE_TARGETS 对应；不认得的代号原样显示
 PERMISSION_LABELS = {"characters": "角色资料", "user.profile": "用户资料", "chat.read": "读聊天", "memory.recall": "读记忆",
                      "calendar.read": "读纪念日", "model": "调模型", "vision": "识图", "speech": "语音合成",
-                     "images.pick": "选图", "audio": "播放声音", "write": "写入"}
+                     "images.pick": "选图", "audio": "播放声音", "write": "写入", "network": "联网"}
 WRITE_TARGET_LABELS = {"chat.text": "私聊消息", "chat.html": "私聊卡片", "worldbook.entry": "世界书条目",
                        "worldbook.character": "挂给角色的世界书条目", "memory.daily": "日度记忆",
                        "memory.palace": "记忆宫殿", "bank.transaction": "银行收支", "life.record": "生活记录",
@@ -222,6 +222,10 @@ REVIEW_TEXT_MAX = 1500
 REVIEW_HISTORY_ROWS = 3
 # 送审消息里每类明细（调模型用途、写入入口、外部图片、桌面组件）最多列几条
 REVIEW_DETAIL_ROWS = 8
+# 联网请求这一段最多占多少字：地址和请求体很长，不设上限会把整条消息挤满，超长时整段被去掉、一条都看不到
+REVIEW_NETWORK_MAX = 800
+# 单条请求里地址、请求体各最多显示几个字
+REVIEW_URL_MAX, REVIEW_BODY_MAX = 200, 200
 # 展示截图：每组最多 4 张、单张最多 5 MiB。扩展名只用来提前挡明显不对的，真正的格式由审核 Worker 按文件头判断
 REVIEW_SHOTS_MAX = 4
 REVIEW_SHOT_MAX = 5 * 1024 * 1024
@@ -237,9 +241,10 @@ APP_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{2,63}")
 REVIEW_PANEL_TEXT = (
     "**自定义 App 送审**\n"
     "提交自己制作的自定义 App 进行审核，通过后安装时不再标注「未经审核」，写入应用数据时用户可以选择不再逐次确认。"
-    "之后开放的联网等能力也只提供给过审的 App。\n\n"
+    "联网能力只提供给过审的 App。\n\n"
     "- 点击下方「送审」，上传打包好的 .zip。压缩包根目录直接放 manifest.json 和 app.js，不要外套文件夹。\n"
-    "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为。功能完成度不在审核范围内。\n"
+    "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为；申请了联网的，会逐条核对登记的请求发往哪里、发送什么。"
+    "App 不得在自身界面中收集密码或密钥。无法理解的逻辑会被要求改写。功能完成度不在审核范围内。\n"
     "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
     f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在浏览页和论坛帖子里。"
     "\n- 点击「管理我的 App」可以改简介、换截图、设置应用内展示和自动发布。简介和截图同样需要审核，不占送审次数。\n"
@@ -286,6 +291,12 @@ def md_text(value, limit: int = 100) -> str:
 
 def md_code(value) -> str:
     return "`" + str(value or "").replace("`", "")[:100] + "`"
+
+
+def md_clip(value, limit: int) -> str:
+    """不可信的长文本放进行内代码：换行、零宽和改变文字方向的字符写成转义，超长截断并标明。"""
+    s = "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(value or "")).replace("`", "'")
+    return f"`{s[:limit]}`…（已截断）" if len(s) > limit else f"`{s}`"
 
 
 def format_ms(ms) -> str:
@@ -400,6 +411,32 @@ def manifest_details(manifest: dict) -> list:
     required = set(p for p in manifest.get("requiredPermissions") or [] if isinstance(p, str))
     names = [PERMISSION_LABELS.get(p, md_text(p, 30)) + ("（必需）" if p in required else "") for p in permissions]
     sections = [f"**权限**　{'、'.join(names) if names else '只用自己的存储'}"]
+    requests = items("requests")
+    if requests:
+        # 整条消息超长时从后往前去掉明细，所以发往哪些主机另跟权限写在一起，留到最后
+        hosts = dict.fromkeys(re.sub(r"^https://|[/?#].*", "", str(r.get("url") or "")) for r in requests)
+        sections[0] += f"\n**联网目标**　{md_clip('、'.join(hosts), REVIEW_URL_MAX)}"
+
+        def request_line(r):
+            line = f"- {md_text(r.get('label'), 40)} · {md_text(r.get('method'), 10)} {md_clip(r.get('url'), REVIEW_URL_MAX)}"
+            headers = r.get("headers")
+            if isinstance(headers, dict) and headers:
+                # 值也列出来：占位和密钥放在请求头里时，审核人要看得到
+                line += f"\n  - 请求头 {md_clip('、'.join(f'{k}: {v}' for k, v in headers.items()), REVIEW_BODY_MAX)}"
+            if r.get("body") is not None:
+                line += f"\n  - 请求体 {md_clip(json.dumps(r['body'], ensure_ascii=False), REVIEW_BODY_MAX)}"
+            return line
+        lines = ["**联网请求**"]
+        for i, r in enumerate(requests):
+            line = request_line(r)
+            if i and len("\n".join([*lines, line])) > REVIEW_NETWORK_MAX:
+                lines.append(f"-# 另有 {len(requests) - i} 条未列出，请查看附件中的包")
+                break
+            lines.append(line)
+        sections.append("\n".join(lines))
+    keys = items("secrets")
+    if keys:
+        sections.append("\n".join(["**密钥**", *capped(keys, lambda r: f"- {md_text(r.get('label'), 40)} → {md_clip(r.get('host'), 100)}")]))
     model = items("modelPurposes")
     if model:
         kinds = {"vision": "识图 · ", "speech": "语音合成 · "}
