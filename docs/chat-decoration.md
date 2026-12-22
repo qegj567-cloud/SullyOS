@@ -119,7 +119,7 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 「全部聊天」是收藏的汇总筛选，不是一种独立美化格式。复制提示词和协同提示词始终提供完整接口说明（包括 App 卡片、文件、日程和子类型），并保留布局与设计指导；接口参考不是必须全部输出的清单。实际输出默认保留原有聊天外壳、输入与头像结构，内容只要求普通聊天、语音条、转账、心象。各 App 卡片仅在用户明确点名时设计，未点名保留原样；局部作品只设计对应部分。
 
-- `utils/chatWhitebox.ts`：固定选择器分组、卡片种类、CSS 作用域和完整设计要求的唯一来源。白框编辑器复制给 AI 的提示词与协同工作白框制作共用；协同验证器同样接受 `.sully-psyche*`。
+- `utils/chatWhitebox.ts`：固定选择器分组、卡片种类、CSS 作用域和完整设计要求的唯一来源。白框编辑器复制给 AI 的提示词与协同工作白框制作共用；协同验证器同样接受 `.sully-psyche*`。每个登记的类名都有一句中文说明，`describeChatClass('sully-chat-card-title')` 返回「卡片标题」，没登记的返回 `undefined`；说明面向用户，写短名词。新增稳定类名时，分组清单和说明各补一条，`utils/chatWhitebox.test.ts` 检查清单里的名字都在源码里、都有说明，也检查 `components/chat/` 里用到的稳定类名都已登记。
 - `components/chat/ChatCardSurface.tsx`：私聊/群聊共用的卡片边界。外层 `.sully-chat-card`，包含 `.sully-chat-card-surface` 和 `.sully-chat-card-content`。`data-card-kind` 对应 MessageType，`data-card-variant` 标识结算/日记等子类型，`data-role` 区分 user/assistant/system。旧卡片业务组件、操作回调和元数据继续保留，未写新 CSS 时保留原样。
 - `utils/psycheAppearance.ts`：心象样式目录、解析和外观字段白名单。旧 `thinkingChainStyle/CustomColors/CustomCss` 继续读取；全局默认是 `OSTheme.chatPsyche`。角色设置优先于全局。心象设置保留显示开关、手动翻译 API 和可按用户空间共用或角色覆盖的心象提示词；内置风格位于个性装扮「心象」，自定义颜色/CSS 在聊天装扮「心象」。翻译凭据、原文及译文不进入装扮分享。
 - 导出格式仍是 `sullyos-chat-decoration` v1，新增可选 `parts.psyche={styleId,customColors?,customCss?}`。旧文件没有这个字段则不改变现有心象；整套导出包含它；显示开关、追加提示词、角色资料和聊天记录绝不导出。领取并应用心象外观不会开启模型推理。
@@ -156,6 +156,47 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外壳和排版，不�
 普通卡片将 `.sully-chat-card-face` 挂在真正绘制底色的元素上，系统卡也只标记居中的卡面。银晕用这个入口绘制银纸、深银底和金色切角。带有原作配色的封面及图片上的控件用 `.sully-chat-card-media`，可换色的标题横幅用 `.sully-chat-card-banner`。转账沿用专属入口，七夕、520 和 HTML 作品保留各自的画面。
 
 内置白框会清掉卡片内按钮的底色、淡化边框颜色，已经套用的白框 CSS 又存在角色和主题里，改内置文件影响不到。自定义 App 快捷方式卡片的「打开」按钮因此始终带一圈与文字同色的描边（`ring-current`），不可用时整颗降低透明度，任何白框下都看得出是按钮、能不能点。
+
+除顶栏、输入栏和消息布局的主要类名外，以下位置也有稳定类名：
+
+| 位置 | 类名 |
+|---|---|
+| 顶栏 | `.sully-chat-online-status`、`.sully-chat-custom-status`、`.sully-chat-extra-action` |
+| 多选栏 | `.sully-chat-selection-bar`、`-selection-cancel`、`-selection-count` |
+| 提示与历史 | `.sully-chat-poke`、`.sully-chat-system-notice`、`.sully-chat-history-load`、`-history-older`、`-history-newer` |
+| 消息下方 | `.sully-chat-send-progress`、`.sully-chat-output-limit-note`、`.sully-chat-output-limit-hint` |
+| 表情面板 | `.sully-chat-emoji-categories`、`.sully-emoji-thumb` |
+| 加号里的换气泡 | `.sully-chat-bubble-search`、`-bubble-chip`、`-bubble-pill`、`-bubble-danger`、`.sully-chat-swatch-dot` |
+| 切换会话 | `.sully-chat-switch-title`、`-switch-item`、`-switch-name`、`-switch-description` |
+| 圆点 | `.sully-chat-page-dot`、`.sully-chat-badge-dot` |
+| 心象 | `.sully-psyche-subtitle`、`-status`、`-parallel`、`-parallel-pair`、`-parallel-original`、`-parallel-translation`、`-translation-tools`、`-view-switch`、`-translation-error` |
+
+#### 卡片内部部件
+
+卡片内部的标题、描述、角标等节点带统一的部件类名 `sully-chat-card-<部件>`，用外壳的 `data-card-kind` 区分是哪种卡片：
+
+```css
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-title { font-size: 15px; }
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-subtitle { color: #7a6a9a !important; }
+```
+
+| 部件 | 含义 | 部件 | 含义 |
+|---|---|---|---|
+| `-header` | 头部 | `-value` | 数值 |
+| `-body` | 正文区 | `-price` | 价格 |
+| `-footer` | 底部 | `-badge` | 角标 |
+| `-label` | 栏目名 | `-icon` | 图标 |
+| `-title` | 标题 | `-avatar` | 卡内头像 |
+| `-subtitle` | 副标题、作者 | `-cover` | 封面图片 |
+| `-desc` | 描述 | `-note` | 补充说明 |
+| `-quote` | 引文、原话 | `-source` | 来源标记 |
+| `-item` | 列表条目 | `-action` | 按钮、可点的文字 |
+| `-time` | 时间 | | |
+
+- 每种卡片只带自己用到的部件。同一部件出现多次时（如点单卡的头部和每件商品都有标题），用 `-header`、`-item`、`-footer` 限定位置。
+- 部件类名只用来定位，默认不写任何样式。节点上原有的 Tailwind 类、内联颜色和层级是已发布美化的依赖，加新名字时只追加。内联颜色要用 `!important` 覆盖。
+- 通话回忆卡的外层是 `.sully-chat-call-card[data-card-kind="call_card"]`，与契约票根一样不挂 `.sully-chat-card`：已发布的白框用 `.sully-chat-card[data-card-kind]` 统一重画卡片，挂上会改变它在这些白框下的样子。群红包的卡面是 `.sully-chat-packet`，外壳的 `data-card-kind` 与转账同为 `transfer`。
+- 转账、协同文件、契约票根和七夕卡用各自前缀的类名，不重复加部件名。文件卡只有扩展名角标和底部说明用部件名。HTML 卡片的内容在沙盒里，外层是 `.sully-html-wrap`，下方源码栏是 `.sully-html-source-bar`、`.sully-html-source-toggle`、`.sully-html-copy-button`。
 
 外壳变量不强制抹除各卡片原有的内部背景；需要重画内容区时使用 `.sully-chat-card-content` 的后代选择器并覆盖相应内联样式。不要隐藏转账金额、状态、接收/退回、文件打开或返回/发送按钮。图片和表情保持比例，长文字能换行，避免持续模糊动画。
 

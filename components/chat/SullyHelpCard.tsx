@@ -14,9 +14,9 @@ export function SullyHelpCard() {
                 appShortcutLaunch.request({ appId: AppID.FAQ, entryId: SULLY_HELP_DESK_ID });
                 openApp(AppID.FAQ);
             }}>
-            <img src={SULLY_HELP_DESK_AVATAR} alt="" className="h-10 w-10 rounded-xl" />
-            <span><strong className="block text-sm">找 Sully-11 答疑</strong>
-                <span className="text-xs text-slate-500">打开使用帮助 →</span></span>
+            <img src={SULLY_HELP_DESK_AVATAR} alt="" className="h-10 w-10 rounded-xl sully-chat-card-avatar" />
+            <span><strong className="block text-sm sully-chat-card-title">找 Sully-11 答疑</strong>
+                <span className="text-xs text-slate-500 sully-chat-card-action">打开使用帮助 →</span></span>
         </button>
     );
 }

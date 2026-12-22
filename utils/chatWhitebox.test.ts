@@ -1,14 +1,54 @@
 // @vitest-environment jsdom
+import {readdirSync,readFileSync} from 'node:fs';
 import {describe,it,expect,vi} from 'vitest';
 import {CHAT_PREVIEW_SCENES,CHAT_TYPE_SAMPLES} from './chatPreviewFixtures';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
-import {WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT} from './chatWhitebox';
+import {CHAT_CARD_KINDS,CHAT_CARD_PARTS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
 import {validateScopedCss} from './scopedCss';
 import {validateDecoration,decorationPatches} from './chatDecoration';
 import {resolvePsycheAppearance} from './psycheAppearance';
 import type {CharacterProfile,OSTheme} from '../types';
 
 const preset={format:'sullyos-chat-decoration',version:1,name:'完整白框',parts:{css:'.sully-psyche-card{color:rebeccapurple!important}',psyche:{styleId:'whisper',customCss:''}}};
+const listed=new Set(WHITEBOX_SELECTOR_GROUPS.flatMap(group=>[...group.selectors]).flatMap(selector=>selector.match(/\.[\w-]+/g)||[]).map(name=>name.slice(1)));
+/** 源码里写进 className 的稳定类名；前面带点的是样式或注释里的选择器，不算。 */
+const classesIn=(dir:string)=>new Set((readdirSync(dir,{recursive:true}) as string[]).filter(file=>file.endsWith('.tsx'))
+ .flatMap(file=>[...readFileSync(`${dir}/${file}`,'utf8').matchAll(/(?:^|[^\w.-])(sully-[a-z-]*[a-z])(?![\w-])/g)].map(match=>match[1])));
+
+describe('stable class names',()=>{
+ it('finds every listed class in the source, with a Chinese label and an accepted scope',()=>{
+  const used=new Set([...classesIn('components'),...classesIn('apps')]);
+  for(const name of listed){
+   expect(used.has(name),`${name} 在 components/ 和 apps/ 里找不到`).toBe(true);
+   expect(describeChatClass(name),`${name} 缺中文说明`).toMatch(/[\u4e00-\u9fff]/);
+   expect('.'+name).toMatch(WHITEBOX_SCOPE_REGEX);
+   expect(WHITEBOX_AI_PROMPT).toContain('.'+name);
+  }
+  expect(describeChatClass('.sully-chat-card-title')).toBe('卡片标题');
+  expect(describeChatClass('rounded-2xl')).toBeUndefined();
+ });
+ it('lists every stable class used by the chat components',()=>{
+  const missing=[...classesIn('components/chat')].filter(name=>/^sully-(?:chat|bubble|voice-bar|psyche|html|collaboration-file|schedule-change)(?:-|$)/.test(name)&&!listed.has(name));
+  expect(missing).toEqual([]);
+ });
+ it('names the parts inside every sample card, so no card needs nth-child',()=>{
+  const chat=document.createElement('div');
+  chat.innerHTML=renderChatDecorationSample(preset,'all').markup;
+  const part=(kind:string,name:string)=>chat.querySelector(`[data-card-kind="${kind}"] .sully-chat-card-${name}`)?.textContent;
+  expect(part('music_card','title')).toBe('晚风来信');
+  expect(part('music_card','subtitle')).toBe('示例歌手');
+  expect(part('music_card','source')).toBe('Shizuku Music');
+  expect(part('call_card','title')).toContain('通了电话');
+  const parts=Object.keys(CHAT_CARD_PARTS).map(name=>`.sully-chat-card-${name}`).join();
+  for(const card of chat.querySelectorAll<HTMLElement>('[data-card-kind]')){
+   const {cardKind,cardVariant}=card.dataset;
+   expect(CHAT_CARD_KINDS).toContain(cardKind);
+   // 转账、契约、七夕有自己的整套类名，HTML 卡片内容在 iframe 里
+   if(['transfer','contract_card','html_card'].includes(cardKind!)||cardVariant==='qixi_event_card')continue;
+   expect(card.querySelector(parts),cardVariant||cardKind).not.toBeNull();
+  }
+ });
+});
 describe('complete whitebox contract',()=>{
  it('isolates catalog parts while keeping individual previews in the full chat',()=>{
   const psyche=renderChatDecorationSample(preset,'psyche','psyche').markup;

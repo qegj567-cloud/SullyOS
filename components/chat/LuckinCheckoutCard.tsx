@@ -123,26 +123,26 @@ const LuckinCheckoutCard: React.FC<{
 
     return (
         <div className="sully-chat-card-face w-72 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F3EFE6]">
-            <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C]">
-                <span className="text-lg">🦌</span>
+            <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
+                <span className="text-lg sully-chat-card-icon">🦌</span>
                 <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-bold text-white">瑞幸 · 结账</div>
-                    <div className="text-[9px] text-white/70">{order ? '已下单, 扫码支付' : '确认下单内容, 可改数量'}</div>
+                    <div className="text-[11px] font-bold text-white sully-chat-card-title">瑞幸 · 结账</div>
+                    <div className="text-[9px] text-white/70 sully-chat-card-subtitle">{order ? '已下单, 扫码支付' : '确认下单内容, 可改数量'}</div>
                 </div>
             </div>
 
-            <div className="p-3 space-y-2">
+            <div className="p-3 space-y-2 sully-chat-card-body">
                 {/* 取餐门店 (来自 previewOrder.shopInfo) */}
                 {(() => {
                     const shop = preview?.shopInfo;
                     const shopName = shop?.deptName || (deptId != null ? `门店 ${deptId}` : undefined);
                     if (!shopName) return null;
                     return (
-                        <div className="bg-white/80 rounded-lg border border-[#EFE9DC] p-2 flex items-start gap-1.5">
-                            <span className="text-[13px] shrink-0">🏪</span>
+                        <div className="bg-white/80 rounded-lg border border-[#EFE9DC] p-2 flex items-start gap-1.5 sully-chat-card-item">
+                            <span className="text-[13px] shrink-0 sully-chat-card-icon">🏪</span>
                             <div className="min-w-0">
-                                <div className="text-[12px] font-bold text-[#0B1F3A] truncate">{shopName} <span className="text-[9px] font-normal text-slate-400">到店自提</span></div>
-                                {shop?.address && <div className="text-[10px] text-slate-500 line-clamp-2 leading-snug">{shop.address}</div>}
+                                <div className="text-[12px] font-bold text-[#0B1F3A] truncate sully-chat-card-title">{shopName} <span className="text-[9px] font-normal text-slate-400 sully-chat-card-note">到店自提</span></div>
+                                {shop?.address && <div className="text-[10px] text-slate-500 line-clamp-2 leading-snug sully-chat-card-desc">{shop.address}</div>}
                             </div>
                         </div>
                     );
@@ -151,22 +151,22 @@ const LuckinCheckoutCard: React.FC<{
                 {/* 商品行 */}
                 <div className="bg-white/80 rounded-lg overflow-hidden border border-[#EFE9DC]">
                     {lines.map((l) => (
-                        <div key={l.skuCode} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0">
-                            <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
+                        <div key={l.skuCode} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
+                            <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center sully-chat-card-cover">
                                 {l.image ? <img src={l.image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg">{luckinItemEmoji(l.name)}</span>}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <div className="font-bold text-[12px] text-slate-800 truncate">{l.name}</div>
-                                {l.spec && <div className="text-[9px] text-slate-400 truncate">{l.spec}</div>}
-                                {l.unitPrice != null && <div className="text-[10px] text-[#16386F]">{fmtMoney(l.unitPrice)}</div>}
+                                <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{l.name}</div>
+                                {l.spec && <div className="text-[9px] text-slate-400 truncate sully-chat-card-subtitle">{l.spec}</div>}
+                                {l.unitPrice != null && <div className="text-[10px] text-[#16386F] sully-chat-card-price">{fmtMoney(l.unitPrice)}</div>}
                             </div>
                             {order ? (
-                                <div className="text-[12px] font-bold text-[#16386F] shrink-0">×{l.qty}</div>
+                                <div className="text-[12px] font-bold text-[#16386F] shrink-0 sully-chat-card-value">×{l.qty}</div>
                             ) : (
                                 <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md overflow-hidden shrink-0">
-                                    <button onClick={() => changeQty(l.skuCode, -1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD]">−</button>
-                                    <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700">{l.qty}</span>
-                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD]">+</button>
+                                    <button onClick={() => changeQty(l.skuCode, -1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">−</button>
+                                    <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{l.qty}</span>
+                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">+</button>
                                 </div>
                             )}
                         </div>
@@ -175,28 +175,28 @@ const LuckinCheckoutCard: React.FC<{
 
                 {/* 费用 */}
                 <div className="space-y-1 text-[12px] text-slate-700">
-                    {original != null && <div className="flex justify-between text-[10px] text-slate-400"><span>商品总价（面价）</span><span>{fmtMoney(original)}</span></div>}
-                    {privilege != null && Number(privilege) > 0 && <div className="flex justify-between text-emerald-600"><span>已优惠</span><span>-{fmtMoney(privilege)}</span></div>}
-                    {Array.isArray(preview?.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F]"><span>已自动用券</span><span>{preview.couponCodeList.length} 张</span></div>}
-                    <div className="flex justify-between border-t border-[#EFE9DC] pt-1">
+                    {original != null && <div className="flex justify-between text-[10px] text-slate-400 sully-chat-card-note"><span>商品总价（面价）</span><span>{fmtMoney(original)}</span></div>}
+                    {privilege != null && Number(privilege) > 0 && <div className="flex justify-between text-emerald-600 sully-chat-card-note"><span>已优惠</span><span>-{fmtMoney(privilege)}</span></div>}
+                    {Array.isArray(preview?.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F] sully-chat-card-note"><span>已自动用券</span><span>{preview.couponCodeList.length} 张</span></div>}
+                    <div className="flex justify-between border-t border-[#EFE9DC] pt-1 sully-chat-card-footer">
                         <span className="text-slate-500">{calcing ? '算价中…' : '实付'}</span>
-                        <span className="font-bold text-[15px] text-[#0B1F3A]">{calcing ? '…' : fmtMoney(finalPrice != null ? finalPrice : localTotal)}</span>
+                        <span className="font-bold text-[15px] text-[#0B1F3A] sully-chat-card-price">{calcing ? '…' : fmtMoney(finalPrice != null ? finalPrice : localTotal)}</span>
                     </div>
                 </div>
 
-                {payErr && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2 leading-relaxed whitespace-pre-wrap break-all">{payErr}</div>}
+                {payErr && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2 leading-relaxed whitespace-pre-wrap break-all sully-chat-card-desc">{payErr}</div>}
 
                 {/* 支付 / 二维码 */}
                 {order ? (
                     <div className="flex flex-col items-center gap-1.5 pt-1">
-                        {(payUrl || qrUrl) ? <PayQr payUrl={payUrl} qrImageUrl={qrUrl} size={150} /> : <div className="text-[12px] text-emerald-600 font-bold">下单成功 🎉</div>}
-                        {orderId && <div className="text-[9px] text-slate-400 font-mono">#{orderId}</div>}
+                        {(payUrl || qrUrl) ? <PayQr payUrl={payUrl} qrImageUrl={qrUrl} size={150} /> : <div className="text-[12px] text-emerald-600 font-bold sully-chat-card-note">下单成功 🎉</div>}
+                        {orderId && <div className="text-[9px] text-slate-400 font-mono sully-chat-card-note">#{orderId}</div>}
                     </div>
                 ) : (
                     <button
                         onClick={pay}
                         disabled={paying || calcing || !productList().length}
-                        className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 disabled:opacity-50">
+                        className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 disabled:opacity-50 sully-chat-card-action">
                         {paying ? '下单中…' : '下单并支付 →'}
                     </button>
                 )}
