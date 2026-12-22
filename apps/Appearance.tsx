@@ -527,8 +527,9 @@ const Appearance: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'theme' | 'icons' | 'presets' | 'sharing' | 'system-style'>(() => (hasBeautyReceiveRequest()||hasBeautyLibraryRequest()) ? 'sharing' : 'theme');
   // 外观装扮和系统样式是自带顶栏的整页，不显示这里的标题和标签行
   const fullPage = activeTab === 'sharing' || activeTab === 'system-style';
-  // 「选择元素」从系统样式出发，选完回来重新打开那一页
+  // 「选择元素」从系统样式或外观装扮的制作器出发，选完回来重新打开那一页
   const pickRound = usePickReopen(ShortcutAppID.Appearance, () => true, () => setActiveTab('system-style'));
+  const libraryPickRound = usePickReopen(ShortcutAppID.Appearance, () => true, () => setActiveTab('sharing'), 'library');
   const [reducedBlurOn, setReducedBlurOn] = useState(getReducedBlurPreference);
   // 开关关着、减弱样式却已生效 = 浏览器或系统设置自动关掉了模糊，这时开关不改变画面。
   const reducedBlurAuto = useReducedBlur() && !reducedBlurOn;
@@ -1861,7 +1862,9 @@ const Appearance: React.FC = () => {
             />
 
         ) : activeTab === 'sharing' ? (
-            <BeautyShareChannel presets={appearancePresets} onExport={exportAppearancePreset} onImport={importAppearancePreset} onBusyChange={setShareBusy} onBack={() => setActiveTab('theme')}/>
+            <ElementPickOrigin.Provider key={`pick:${libraryPickRound}`} value={{ appId: ShortcutAppID.Appearance, place: 'library', close: closeApp, onError: message => addToast(message, 'error') }}>
+                <BeautyShareChannel presets={appearancePresets} onExport={exportAppearancePreset} onImport={importAppearancePreset} onBusyChange={setShareBusy} onBack={() => setActiveTab('theme')}/>
+            </ElementPickOrigin.Provider>
         ) : activeTab === 'system-style' ? (
             <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: ShortcutAppID.Appearance, close: closeApp, onError: message => addToast(message, 'error') }}>
                 <React.Suspense fallback={null}><SystemStyleEditor onBack={() => setActiveTab('theme')} /></React.Suspense>

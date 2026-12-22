@@ -6,21 +6,25 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ElementPickerSlot from '../components/os/ElementPickerSlot';
 import SystemStyleEditor from '../components/appearance/SystemStyleEditor';
 import DecorationDraftEditor from '../components/chat/DecorationDraftEditor';
+import Appearance from '../apps/Appearance';
 import JournalAppearanceButton from '../components/journal/JournalAppearanceEditor';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
 import ScheduleAppearanceButton, { ScheduleAppearanceHost } from '../components/schedule/ScheduleAppearanceButton';
 import { AppID } from '../types';
 import { trackEvent } from './analytics';
+import { requestBeautyLibrary } from './beautyNavigation';
 import { makeWorkshopPreset } from './decorationWorkshop';
 import { ElementPickOrigin, endElementPick, usePickReopen } from './elementPickSession';
 import { SYSTEM_STYLE_STATE_KEY } from './systemStyleState';
 
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../components/share/BeautyPresetPreview', () => ({ default: () => null }));
+vi.mock('../components/appearance/BeautyWardrobe', () => ({ default: () => null }));
 let state: Record<string, any>;
 const listeners = new Set<() => void>();
 const set = (patch: object) => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
 vi.mock('../context/OSContext', () => ({
+    DEFAULT_WALLPAPER: '', DEFAULT_PAPER_APPEARANCE: {}, NOSTALGIA_APPEARANCE: {},
     useOS: () => React.useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => state),
 }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -148,4 +152,31 @@ it('角色名片：从装扮页的名片制作器出发', async () => {
     await start(); await use('profile');
     expect(area()!.value).toBe('.chat-profile-sheet{}\n\n.chat-profile-name {\n  \n}');
     expect(editors()).toEqual(['角色名片']);
+});
+it.each([['schedule', '日程表', 'cream', '.sully-schedule-time', '日程卡'], ['journal', '交换日记', 'sakura', '.sully-journal-paper', '交换日记']] as const)('外观装扮：回到「%s」原来的制作器，名称、配色和 CSS 草稿原样', async (category, label, preset, selector, editor) => {
+    const Shell = () => React.useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => state).activeApp === AppID.Appearance ? React.createElement(Appearance) : null;
+    set({ activeApp: AppID.Appearance, appearancePresets: [] });
+    requestBeautyLibrary(category);
+    await render(React.createElement(Shell));
+    await press(document, `${label}制作器 ＋`);
+    const maker = () => document.querySelector(`[role=dialog][aria-label="${label}制作器"]`)!;
+    const change = (field: Element, value: string) => act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    });
+    await change(maker().querySelector('.decoration-name input')!, '草稿名称');
+    await change(maker().querySelector('.decoration-composer-section select')!, preset);
+    await type(area()!, `${selector}{}`);
+    await start();
+    expect(state.activeApp).toBe(AppID.Launcher); expect(area()).toBeNull();
+    await wander(); await use(category);
+    expect(state.activeApp).toBe(AppID.Appearance);
+    expect(maker().querySelector<HTMLInputElement>('.decoration-name input')!.value).toBe('草稿名称');
+    expect(maker().querySelector<HTMLSelectElement>('.decoration-composer-section select')!.value).toBe(preset);
+    expect(area()!.value).toBe(`${selector}{}\n\n${selector} {\n  \n}`);
+    expect(editors()).toEqual([editor]);
+    // 关掉制作器后留在外观装扮的原分类
+    await press(maker(), '‹ 返回');
+    expect(area()).toBeNull();
+    expect([...document.querySelectorAll('button')].some(button => button.textContent === `${label}制作器 ＋`)).toBe(true);
 });

@@ -156,7 +156,7 @@ const pickIn=(html:string,scope:typeof system)=>{document.body.innerHTML=html;re
 it('narrows an app icon to that app, on the desktop and in the dock',()=>{
   const icon='<button class="sully-app-icon"><div class="sully-app-icon-tile"><i id="t" class="sully-app-icon-glyph"></i></div></button>';
   const grid=pickIn(`<div class="launcher-desktop"><div data-launcher-item="chat" class="launcher-cell launcher-cell-app">${icon}</div></div>`,system);
-  expect(grid.candidates).toEqual([{selector:'.sully-app-icon-glyph',label:'所有应用图标图案'},{selector:'.launcher-desktop [data-launcher-item="chat"] .sully-app-icon-glyph',label:expect.stringMatching(/^仅「.+」的图标图案$/)}]);
+  expect(grid.candidates).toEqual([{selector:'.sully-app-icon-glyph',label:'所有应用图标内置图案'},{selector:'.launcher-desktop [data-launcher-item="chat"] .sully-app-icon-glyph',label:expect.stringMatching(/^仅「.+」的图标内置图案$/)}]);
   expect(selectors(resolvePick(document.querySelector('.launcher-cell')!,system))).toEqual(['.launcher-cell-app','.launcher-cell-app[data-launcher-item="chat"]']);
   // 角标是图标的兄弟，不在 .sully-app-icon 里面
   const dock=pickIn(`<div class="launcher-desktop"><div data-launcher-item="chat" class="sully-dock-item">${icon.replace(' id="t"','')}<div id="t" class="sully-app-icon-badge">1</div></div></div>`,system);

@@ -88,9 +88,14 @@ export default function SystemStyleLayer() {
         try { await updateTheme({ systemCustomCss: previous || undefined }); }
         catch (reason) { console.error('[systemStyle] 还原系统样式失败', reason); addToast('系统样式还原失败，请重试', 'error'); }
     };
+    const keep = () => {
+        // 只计自检提醒后的保留，和「桌面异常：是」的还原对照，看自检有没有误报
+        if (broken) trackEvent('仍然保留系统样式');
+        keepSystemStyle(source, broken);
+    };
     return <>
         <style ref={style}>{css}</style>
         <style>{SYSTEM_STYLE_GUARD_CSS}</style>
-        {(previous !== null || broken) && !picking && <SystemStyleBar broken={broken} onKeep={() => keepSystemStyle(source, broken)} onRevert={() => void revert()} />}
+        {(previous !== null || broken) && !picking && <SystemStyleBar broken={broken} onKeep={keep} onRevert={() => void revert()} />}
     </>;
 }

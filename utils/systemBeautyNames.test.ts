@@ -3,9 +3,12 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { SYSTEM_SCOPE_HINT, SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
 import { PROFILE_SCOPE, PROFILE_SELECTORS, describeProfileClass } from './chatProfileAppearance';
-import { JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTORS, describeJournalClass } from './journalAppearance';
+import { JOURNAL_APPEARANCE_PRESETS, JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTORS, describeJournalClass } from './journalAppearance';
 import { SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CUSTOM_CSS_SELECTORS, describeScheduleClass } from './scheduleAppearance';
 import { WHITEBOX_SCOPE_REGEX, WHITEBOX_SELECTOR_GROUPS, describeChatClass } from './chatWhitebox';
+import { BUBBLE_HOOKS, VOICE_HOOKS } from './bubbleCss';
+import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
+import { BEAUTY_NAMES_SNAPSHOT } from './beautyNamesSnapshot';
 import { validateScopedCss } from './scopedCss';
 
 const namesIn = (selectors: readonly string[]) => [...new Set(selectors.flatMap(selector => selector.match(/\.[\w-]+/g) || []).map(name => name.slice(1)))];
@@ -20,10 +23,10 @@ const journalNames = namesIn(JOURNAL_CUSTOM_CSS_SELECTORS).filter(name => name !
 const sources = ['components', 'apps'].flatMap(dir => (readdirSync(dir, { recursive: true }) as string[])
     .filter(file => /\.tsx?$/.test(file) && !file.includes('.test.'))
     .map(file => [`${dir}/${file}`, readFileSync(`${dir}/${file}`, 'utf8')] as const)
-    .filter(([, source]) => /sully-|launcher-|navigation-ball|special-|widget-horizon|homely-desktop|companion-themed-lock|chat-profile-/.test(source))
+    .filter(([, source]) => /sully-|launcher-|navigation-ball|special-|widget-horizon|homely-|companion-themed-lock|chat-profile-|tc-chat-ticket|qixi-chat-card/.test(source))
     .map(([file, source]) => [file, ts.transpileModule(source, { compilerOptions: { removeComments: true, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ESNext } }).outputText] as const));
 const usedWith = (prefix: string) => {
-    const pattern = new RegExp(`(?:^|[^\\w.-])((?:${prefix})(?:-[a-z-]*[a-z])?)(?![\\w-])`, 'g');
+    const pattern = new RegExp(`(?:^|[^\\w.-])((?:${prefix})(?:-[a-z0-9-]*[a-z0-9])?)(?![\\w-])`, 'g');
     return [...new Set(sources.flatMap(([, source]) => [...source.matchAll(pattern)].map(match => match[1])))];
 };
 
@@ -36,6 +39,17 @@ const UNLISTED: Record<string, string> = {
     'launcher-edit-bar-in': '整理模式顶栏的动画名，不是类名',
     'launcher-square': '方形内容的布局容器，没有外观',
     'launcher-square-slot': '同上',
+    'sully-phone-shell': '包着整个手机界面，登记后系统样式能选中所有应用',
+    'sully-shell-content': '包着所有应用，同上',
+    'special-moments': '特别时刻的应用标识，不是类名',
+    'navigation-ball-notice': '功能介绍弹窗的共用样式名，每个只出现一次',
+    'navigation-ball-notice-close': '同上',
+    'navigation-ball-notice-eyebrow': '同上',
+    'navigation-ball-notice-symbol': '同上',
+    // 居家桌面只登记整体名称 homely-desktop，内部随布局调整。逐个列出：新增名字时要决定登记还是写进这里
+    ...Object.fromEntries(['app-grid', 'app-search', 'apps-dots', 'apps-launch', 'avatar', 'chat', 'chat-collapse', 'chat-open', 'drawer', 'drawer-backdrop', 'empty', 'feedback',
+        'heading', 'launcher', 'moments', 'music', 'music-collapse', 'music-compact', 'music-controls', 'music-cover', 'music-summary', 'music-toggle', 'music-track', 'palette-backdrop',
+        'palette-options', 'palette-sheet', 'person-icon', 'quick-apps', 'resident-launch', 'resident-lock', 'scene', 'schedule', 'search-empty', 'shortcuts'].map(part => [`homely-${part}`, '居家桌面的内部部件'])),
 };
 
 describe('系统界面的稳定类名', () => {
@@ -52,7 +66,7 @@ describe('系统界面的稳定类名', () => {
     });
 
     it('这些界面源码里用到的名字都已登记', () => {
-        const used = usedWith('sully-(?:launcher|dock|app-icon|statusbar|nav-ball|mini-player|lockscreen|confirm|group-list|widget)|launcher(?=-)');
+        const used = usedWith('sully-(?:launcher|dock|app-icon|statusbar|(?:phone-)?shell|nav-ball|floating-ball|mini-player|lockscreen|confirm|group-list|widget)|navigation-ball|companion-themed-lock|widget-horizon|(?:launcher|special|homely)(?=-)');
         expect(used.filter(name => !listed.includes(name) && !Object.hasOwn(UNLISTED, name))).toEqual([]);
         for (const name of Object.keys(UNLISTED)) expect(used, `${name} 已不在源码里，请移除例外`).toContain(name);
     });
@@ -103,5 +117,28 @@ describe('日程卡与交换日记的稳定类名', () => {
             'sully-journal-theme', 'sully-journal-appearance-editor', 'sully-journal-preview-rescue', 'sully-journal-saved-style-rescue']; // 主题类名的拼接前缀和三处救援界面的 id
         const used = usedWith('sully-schedule|sully-journal').filter(name => !name.startsWith('sully-schedule-change'));
         expect(used.filter(name => !scheduleNames.includes(name) && !journalNames.includes(name) && !ignored.includes(name))).toEqual([]);
+    });
+});
+
+describe('名称快照', () => {
+    it('登记过的名称不改名、不删除，新登记的写进快照', () => {
+        const registered: Record<string, string[]> = {
+            聊天: chatNames, 气泡与语音条: namesIn([...BUBBLE_HOOKS, ...VOICE_HOOKS]), 系统界面: listed, 角色名片: profileNames,
+            桌面组件: namesIn(LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS.flatMap(group => [...group.selectors])),
+            日程卡: namesIn(SCHEDULE_CUSTOM_CSS_SELECTORS), 交换日记: namesIn(JOURNAL_CUSTOM_CSS_SELECTORS),
+        };
+        expect(Object.keys(BEAUTY_NAMES_SNAPSHOT)).toEqual(Object.keys(registered));
+        const used = new Set(sources.flatMap(([, source]) => [...source.matchAll(/(?:^|[^\w.-])([a-z][\w-]*)/g)].map(match => match[1])));
+        // 交换日记里由主题、页面和双方拼出来的类名：模板还在源码里才算
+        const spliced: Record<string, readonly string[]> = {
+            'sully-journal-theme-': JOURNAL_APPEARANCE_PRESETS.map(preset => preset.id),
+            'sully-journal-theme-art-': ['select', 'calendar', 'write'], 'sully-journal-paper-': ['user', 'char'],
+        };
+        for (const [prefix, parts] of Object.entries(spliced)) if (sources.some(([, source]) => source.includes(`${prefix}\${`))) for (const part of parts) used.add(prefix + part);
+        for (const [group, names] of Object.entries(BEAUTY_NAMES_SNAPSHOT)) {
+            expect(names.filter(name => !registered[group].includes(name)), `${group}：已登记的名称不得改名或删除`).toEqual([]);
+            expect(names.filter(name => !used.has(name)), `${group}：名称在 components/ 和 apps/ 里找不到`).toEqual([]);
+            expect(registered[group].filter(name => !names.includes(name)), `${group}：新登记的名称须写进 beautyNamesSnapshot.ts`).toEqual([]);
+        }
     });
 });

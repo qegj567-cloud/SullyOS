@@ -87,7 +87,7 @@ describe('确认条', () => {
     it('「保留」之后不再出现，样式不变', async () => {
         save('.sully-dock{color:blue}'); await render();
         await press('保留');
-        expect(bar()).toBeNull(); expect(os.updateTheme).not.toHaveBeenCalled();
+        expect(bar()).toBeNull(); expect(os.updateTheme).not.toHaveBeenCalled(); expect(trackEvent).not.toHaveBeenCalled();
         await refresh();
         expect(bar()).toBeNull(); expect(styles()[0]).toContain('blue');
         expect(localStorage.getItem(SYSTEM_STYLE_STATE_KEY)).toBeNull();
@@ -172,7 +172,7 @@ describe('桌面自检', () => {
             os.theme = { systemCustomCss: '.sully-dock{color:blue}' }; await render(); await wait();
             await press('还原');
             expect(os.updateTheme).toHaveBeenCalledWith({ systemCustomCss: undefined });
-            expect(vi.mocked(trackEvent).mock.calls).toEqual([['还原系统样式', { 桌面异常: '是' }]]);
+            expect(vi.mocked(trackEvent).mock.calls).toEqual([['仍然保留系统样式'], ['还原系统样式', { 桌面异常: '是' }]]);
         } finally { delete (document as any).elementFromPoint; }
     }, 15_000);
 });

@@ -11,7 +11,7 @@ export interface PickOrigin {
   characterId?:string;
   groupId?:string;
   /** 同一个 App 里不止一处能出发时用来分辨是哪一处；各处在 usePickReopen 里认自己的。 */
-  place?:'widgets'|'schedule';
+  place?:'widgets'|'schedule'|'library';
   /** 收起编辑器，露出可以选的界面。 */
   close:()=>void;
   onError:(message:string)=>void;
@@ -29,7 +29,7 @@ interface PickSession {
   selector?:string;
 }
 
-/** 能回得来的宿主才提供；没有提供的地方（见面、协同工作、外观应用里的装扮页）不出现「选择元素」。 */
+/** 能回得来的宿主才提供；没有提供的地方（见面、协同工作里的装扮页）不出现「选择元素」。 */
 export const ElementPickOrigin=createContext<PickOrigin|null>(null);
 
 // shortcut: 草稿只存在进程内存，刷新即丢；需要跨刷新时改为落盘

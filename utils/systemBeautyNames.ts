@@ -2,7 +2,7 @@
  * 系统界面（桌面、底栏、状态栏、悬浮球、锁屏等）里可供美化定位的稳定类名：分组清单、中文说明和作用域。
  * 命名规则和各界面的覆盖范围见 docs/system-beauty-names.md。聊天里的名字在 chatWhitebox.ts，角色名片的在 chatProfileAppearance.ts。
  *
- * 这里的名字写进过用户的作品后就不能改名或删除，只能新增；类名本身不带样式。
+ * 这里的名字写进过用户的作品后就不能改名或删除，只能新增（beautyNamesSnapshot.ts 有一份快照）；类名本身不带样式。
  */
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 
@@ -59,7 +59,7 @@ export const SYSTEM_SELECTOR_GROUPS: ReadonlyArray<{ label: string; selectors: r
     { label: '确认弹窗', selectors: ['.sully-confirm', '.sully-confirm-title', '.sully-confirm-desc', '.sully-confirm-action', '.sully-confirm-cancel'] },
     {
         label: '群聊列表',
-        selectors: ['.sully-group-list', ...['header', 'header-top', 'header-row', 'back', 'title', 'create', 'item', 'avatar', 'name', 'desc', 'empty'].map(part => `.sully-group-list-${part}`)],
+        selectors: ['.sully-group-list', ...['header', 'header-top', 'header-row', 'back', 'title', 'create', 'item', 'avatar', 'name', 'note', 'empty'].map(part => `.sully-group-list-${part}`)],
     },
 ];
 
@@ -67,9 +67,9 @@ export const SYSTEM_SELECTOR_GROUPS: ReadonlyArray<{ label: string; selectors: r
 const SYSTEM_CLASS_LABELS: Record<string, string> = {
     'launcher-desktop': '桌面', 'launcher-pages': '桌面翻页区', 'launcher-page': '桌面单页', 'launcher-grid': '桌面网格', 'launcher-cell': '桌面格子', 'launcher-cell-app': '应用图标所在格子',
     'sully-launcher-glow': '桌面背景光斑', 'sully-launcher-sticker': '桌面贴纸', 'sully-launcher-dots': '桌面页码栏', 'sully-launcher-dot': '桌面页码圆点',
-    'sully-app-icon': '应用图标与名称整体', 'sully-app-icon-tile': '应用图标底板', 'sully-app-icon-image': '应用图标图片', 'sully-app-icon-glyph': '应用图标图案', 'sully-app-icon-label': '应用名称', 'sully-app-icon-badge': '应用未读角标',
+    'sully-app-icon': '应用图标与名称整体', 'sully-app-icon-tile': '应用图标底板', 'sully-app-icon-image': '应用图标图片', 'sully-app-icon-glyph': '应用图标内置图案', 'sully-app-icon-label': '应用名称', 'sully-app-icon-badge': '应用未读角标',
     'sully-dock-area': '底栏所在区域', 'sully-dock': '底栏', 'sully-dock-item': '底栏图标位',
-    'launcher-widget-slot': '组件占用的格子', 'launcher-widget-face': '组件外框', 'launcher-widget-placeholder': '组件占位提示',
+    'launcher-widget-slot': '组件占用的格子', 'launcher-widget-face': '组件外框', 'launcher-widget-placeholder': '组件无法显示提示',
     'sully-widget': '桌面组件', 'sully-widget-card': '组件卡片', 'sully-widget-template': '模板组件外框', 'sully-widget-header': '组件头部', 'sully-widget-avatar': '组件头像', 'sully-widget-badge': '组件角标',
     'sully-widget-title': '组件标题', 'sully-widget-text': '组件正文', 'sully-widget-time': '组件时间', 'sully-widget-emoji': '组件表情', 'sully-widget-meta': '组件附加信息', 'sully-widget-label': '组件栏目名',
     'sully-widget-value': '组件数值', 'sully-widget-row': '组件条目', 'sully-widget-placeholder': '组件暂无内容提示', 'sully-widget-glyph': '组件图标',
@@ -78,9 +78,9 @@ const SYSTEM_CLASS_LABELS: Record<string, string> = {
     'special-home-pages': '特殊桌面与组件页整体', 'special-home-front': '特殊桌面首页', 'homely-desktop': '居家桌面', 'sully-launcher-companion': '陪伴桌面', 'sully-launcher-mobilegame': '手游桌面', 'sully-launcher-tamagotchi': '电子宠物桌面',
     'special-widget-board': '特殊桌面的组件页', 'widget-horizon': '组件页背景', 'special-board-tools': '组件页工具栏',
     'sully-shell-wallpaper': '壁纸', 'sully-shell-wash': '壁纸遮罩',
-    'sully-statusbar': '状态栏', 'sully-statusbar-time': '状态栏时间', 'sully-statusbar-icons': '状态栏右侧图标区', 'sully-statusbar-model': '模型调用标记', 'sully-statusbar-signal': '信号图标',
+    'sully-statusbar': '状态栏', 'sully-statusbar-time': '状态栏时间', 'sully-statusbar-icons': '状态栏右侧图标区', 'sully-statusbar-model': '自定义 App 生成中图标', 'sully-statusbar-signal': '信号图标',
     'sully-statusbar-battery': '电量整体', 'sully-statusbar-battery-value': '电量数字', 'sully-statusbar-battery-icon': '电池图标', 'sully-statusbar-battery-level': '电池电量填充', 'sully-statusbar-charging': '充电标记',
-    'sully-statusbar-model-badge': '模型调用标记（状态栏隐藏时）', 'sully-statusbar-error': '查看报错按钮',
+    'sully-statusbar-model-badge': '自定义 App 生成中图标（状态栏隐藏时）', 'sully-statusbar-error': '查看报错按钮',
     'navigation-ball': '悬浮球与面板整体', 'navigation-ball-toggle': '悬浮球', 'navigation-ball-face': '悬浮球图案', 'navigation-ball-panel': '快捷导航面板', 'sully-nav-ball-item': '快捷导航按钮',
     'navigation-ball-action-icon': '快捷导航图标', 'sully-nav-ball-label': '快捷导航名称', 'navigation-ball-target-kind': '快捷导航目标说明',
     'sully-floating-ball': '迷你播放器整体', 'sully-mini-player-ball': '收起的迷你播放器', 'sully-mini-player-panel': '展开的迷你播放器', 'sully-mini-player-handle': '播放器拖动条', 'sully-mini-player-cover': '播放器封面',
@@ -88,9 +88,9 @@ const SYSTEM_CLASS_LABELS: Record<string, string> = {
     'sully-lockscreen': '锁屏', 'sully-lockscreen-overlay': '锁屏遮罩', 'sully-lockscreen-time': '锁屏时间', 'sully-lockscreen-subtitle': '锁屏时间下方文字', 'sully-lockscreen-notice': '锁屏消息提醒',
     'sully-lockscreen-notice-icon': '锁屏提醒图标', 'sully-lockscreen-notice-title': '锁屏提醒发送人', 'sully-lockscreen-notice-time': '锁屏提醒时间', 'sully-lockscreen-notice-desc': '锁屏提醒内容', 'sully-lockscreen-hint': '锁屏解锁提示',
     'companion-themed-lock': '陪伴主题锁屏',
-    'sully-confirm': '确认弹窗', 'sully-confirm-title': '确认弹窗标题', 'sully-confirm-desc': '确认弹窗正文', 'sully-confirm-action': '确认弹窗主按钮', 'sully-confirm-cancel': '确认弹窗次按钮',
+    'sully-confirm': '确认弹窗', 'sully-confirm-title': '确认弹窗标题', 'sully-confirm-desc': '确认弹窗正文', 'sully-confirm-action': '确认弹窗确认键', 'sully-confirm-cancel': '确认弹窗取消键',
     'sully-group-list': '群聊列表页', 'sully-group-list-header': '群聊列表顶栏', 'sully-group-list-header-top': '群聊列表顶栏上方留白', 'sully-group-list-header-row': '群聊列表顶栏内容行', 'sully-group-list-back': '群聊列表返回键',
-    'sully-group-list-title': '群聊列表页标题', 'sully-group-list-create': '创建群聊按钮', 'sully-group-list-item': '群聊条目', 'sully-group-list-avatar': '群聊头像', 'sully-group-list-name': '群聊名称', 'sully-group-list-desc': '群聊成员数', 'sully-group-list-empty': '暂无群聊提示',
+    'sully-group-list-title': '群聊列表页标题', 'sully-group-list-create': '创建群聊按钮', 'sully-group-list-item': '群聊条目', 'sully-group-list-avatar': '群聊头像', 'sully-group-list-name': '群聊名称', 'sully-group-list-note': '群聊成员数', 'sully-group-list-empty': '暂无群聊提示',
 };
 
 /** 按类名查中文说明，带不带开头的点都可以；没有登记的类名返回 undefined。 */

@@ -6,9 +6,9 @@
 
 ## 规则
 
-- 类名写进用户的作品后就不能改名、删除或换到别的元素上，只能新增。
+- 类名是给用户美化用的对外约定，发布后不得改名、删除或换到别的元素上，只能新增。登记过的名称在 `utils/beautyNamesSnapshot.ts` 里有一份快照，测试核对它们仍在清单和源码里，新登记的一起写进去。
 - 类名本身不带样式，应用自己的 CSS 和 JS 不依赖下面标「新」的名称。
-- 界面原本就有的语义类名直接登记，不再起第二个名字。需要新名称时用 `sully-<界面>-<部件>`，部件词沿用聊天卡片的含义：`-title` 主文字、`-subtitle` 标题下的一行、`-desc` 正文、`-label` 名称、`-value` 数字、`-badge` 状态标记、`-item` 列表里的一条、`-cover` 封面、`-action` 按钮。
+- 界面原本就有的语义类名直接登记，不再起第二个名字。需要新名称时用 `sully-<界面>-<部件>`，部件词沿用聊天卡片的含义：`-title` 主文字、`-subtitle` 标题下的一行、`-desc` 正文、`-note` 补充说明与「共几条」、`-label` 名称、`-value` 数字、`-badge` 状态标记、`-item` 列表里的一条、`-cover` 封面、`-action` 按钮。
 - 登记新名称时，在分组清单和说明里各补一条。说明面向用户，写短名词，与其他系统名称、聊天名称和角色名片名称都不重复。
 - 没有样式意义的纯布局容器不起名。
 
@@ -29,13 +29,18 @@
 ```css
 /* 桌面和底栏里的聊天图标 */
 .launcher-desktop [data-launcher-item="chat"] .sully-app-icon-tile { background: #ffd9e6 !important; }
-/* 只改底栏里的 */
-.sully-dock-item[data-launcher-item="chat"] .sully-app-icon-tile { border-radius: 50% !important; }
+/* 只改底栏里的。底板不裁切里面的图片，换过图标时图片要一起设 */
+.sully-dock-item[data-launcher-item="chat"] .sully-app-icon-tile,
+.sully-dock-item[data-launcher-item="chat"] .sully-app-icon-image { border-radius: 50% !important; }
 /* 只改桌面上的 */
 .launcher-cell[data-launcher-item="chat"] .sully-app-icon-label { color: #d6457a !important; }
 ```
 
+换过图标时图片铺满底板，底板的底色只在图片透明处可见。
+
 - 应用标识是 `types.ts` 里 `AppID` 的值，自定义 App 是 `capp:<包标识>`，组件是 `widget:<种类>`，写法见 [`launcher-layout.md`](./launcher-layout.md)。
+- 从组件库添加的组件，标识带 `#` 后缀，如 `widget:chatPreview#k3x9a`。按种类定位用 `.sully-widget[data-widget-kind="chatPreview"]`，或前缀匹配 `.launcher-widget-slot[data-launcher-item^="widget:chatPreview#"]`。
+- 未读角标 `.sully-app-icon-badge` 与 `.sully-app-icon` 相邻，不在它里面。按应用限定时写 `[data-launcher-item="chat"] .sully-app-icon-badge`，前面加 `.launcher-desktop` 或 `.sully-dock` 才能通过校验。
 - `data-launcher-kind` 区分条目所在位置和类型：`app` 桌面图标、`widget` 组件、`dock` 底栏图标。
 - `.launcher-desktop` 的 `data-launcher-orientation` 为 `portrait` 或 `landscape`。
 - `.sully-app-icon` 也出现在其他复用同一图标组件的地方，那里没有 `data-launcher-item`。
@@ -71,7 +76,7 @@
 
 ### 桌面组件
 
-`.launcher-widget-slot` 是组件占的格子，`.launcher-widget-face` 是定比的外框，`.launcher-widget-placeholder` 是占位提示。组件本体 `.sully-widget`、卡片和部件的清单见 [`launcher-widgets.md`](./launcher-widgets.md)。
+`.launcher-widget-slot` 是组件占的格子，`.launcher-widget-face` 是定比的外框，`.launcher-widget-placeholder` 是整理模式下组件无法显示时的提示。组件本体 `.sully-widget`、卡片和部件的清单见 [`launcher-widgets.md`](./launcher-widgets.md)。
 
 ### 整理模式
 
@@ -81,11 +86,13 @@
 | `.launcher-edit-bar` / `.launcher-edit-button` | 顶部一行、加号与「完成」 |
 | `.launcher-edit-item` | 整理中可拖动的图标与组件 |
 | `.launcher-widget-remove` | 组件右上角的删除键 |
-| `.launcher-drag-ghost` | 拖动中跟手的副本，挂在 `body` 下 |
+| `.launcher-drag-ghost` | 拖动中跟手的副本，挂在 `body` 下，见下 |
 | `.launcher-drop-slot` / `.launcher-drop-preview` | 落点所在格子、落点提示框（不能放时带 `is-blocked`） |
 | `.launcher-dock-drop` | 图标拖到底栏上方时的底栏 |
 
 拖动按 `data-launcher-*` 属性和元素的实际尺寸计算，改格子和网格的尺寸、位置会影响拖动落点。
+
+跟手的副本挂在页面最外层，且不带 `data-launcher-item`（`components/launcher/dragGhost.ts`）。以 `.launcher-desktop`、`.sully-dock` 开头或按应用限定的样式从拖起到落稳期间对它不生效。
 
 ### 其他桌面形态
 
@@ -110,11 +117,11 @@
 | `.sully-statusbar` | 状态栏 |
 | `.sully-statusbar-time` 新 | 时间 |
 | `.sully-statusbar-icons` 新 | 右侧图标区 |
-| `.sully-statusbar-model` 新 | 有自定义 App 调用模型时的标记 |
+| `.sully-statusbar-model` 新 | 自定义 App 调用模型期间显示的图标 |
 | `.sully-statusbar-signal` 新 | 信号图标 |
 | `.sully-statusbar-battery` 新 | 电量整体，内含 `-battery-value` 数字、`-battery-icon` 电池图标、`-battery-level` 电量填充 |
 | `.sully-statusbar-charging` 新 | 充电标记 |
-| `.sully-statusbar-model-badge` 新 | 状态栏隐藏时单独显示的模型调用标记 |
+| `.sully-statusbar-model-badge` 新 | 同上，状态栏隐藏时单独显示 |
 | `.sully-statusbar-error` 新 | 「查看报错」按钮，不受状态栏开关影响 |
 
 ### 悬浮球
@@ -153,11 +160,11 @@
 
 ### 确认弹窗
 
-`ConfirmDialog` 和 `BeautyConfirmDialog` 共用一张卡片：`.sully-confirm` 整体、`-title` 标题、`-desc` 正文、`-action` 主按钮、`-cancel` 次按钮，全部为新增。「AI 服务同意」和「App 停用提醒」复用同一张卡片，名称相同。
+`ConfirmDialog` 和 `BeautyConfirmDialog` 共用一张卡片：`.sully-confirm` 整体、`-title` 标题、`-desc` 正文、`-action` 确认键、`-cancel` 取消键，全部为新增。「AI 服务同意」和「App 停用提醒」复用同一张卡片，名称相同。
 
 ### 群聊列表
 
-全部为新增：`.sully-group-list` 列表页、`-header` 顶栏（底色分别画在上方留白 `-header-top` 和内容行 `-header-row`）、`-back` 返回键、`-title` 页标题、`-create` 创建按钮、`-item` 条目、`-avatar` 头像、`-name` 名称、`-desc` 成员数、`-empty` 空列表提示。
+全部为新增：`.sully-group-list` 列表页、`-header` 顶栏（底色分别画在上方留白 `-header-top` 和内容行 `-header-row`）、`-back` 返回键、`-title` 页标题、`-create` 创建按钮、`-item` 条目、`-avatar` 头像、`-name` 名称、`-note` 成员数、`-empty` 空列表提示。
 
 群聊列表归在系统清单，不用 `sully-chat-` 开头：白框 CSS 只在会话页里加载，对列表页不生效。
 
