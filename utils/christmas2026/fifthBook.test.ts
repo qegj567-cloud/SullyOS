@@ -26,7 +26,7 @@ function fixture() {
     drawing.push(addCompanion(drawing, 340, 420, role.name));
     const active: Night = {
         ...makeNight(lane, true, true), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4, 5, 6], failed: [3],
-        plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: ['p3z4'] },
+        plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: Array.from({length:12}, (_,i)=>'p3z'+i) },
         visited: [...places], items: Object.fromEntries(places.map(k => [k, sampleShop(k, true).title])),
         shops: Object.fromEntries(places.map(k => [k, sampleShop(k, true)])),
         opening:'看票背。',greeting:'烤栗子。',giftReply:'你给我的？',exchanged:true,banter:['接着画。'],
@@ -107,6 +107,7 @@ describe('第五分钟 · 角色存档与回看', () => {
         for (const patch of [
             { lane: another }, { id: '' }, { stage: 'album' }, { stage: 'unknown' }, { online: false, memory: true },
             { attempted: [0, 7] }, { attempted: [1, 1] }, { attempted: [1], failed: [3] }, { failed: [3, 3] },
+            { plan: { ...active.plan, letter: Array.from({length:13}, (_,i)=>'p3z'+i) } },
             { plan: { ...active.plan, letter: ['未脱敏的回忆'] } }, { visited: ['shop', 'shop'] }, { items: {} },
             { sent: 'false' }, { shops: [] }, { items: [] }, { shops: {} },
             { visited: [], shops: {}, items: { shop: { text: '伪造的物件' } } },

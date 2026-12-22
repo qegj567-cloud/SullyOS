@@ -1,5 +1,5 @@
 import { isSheet, type InkEvent, type Sheet } from '../window/ink';
-import { asset, inks, type Color, type Motif, type XY } from '../window/stencils';
+import { asset, clamp, dist, inks, type Color, type Motif, type Pt, type XY } from '../window/stencils';
 
 // A whole reply is one brush action, including all the times the hand lifts.
 type Style = Pick<InkEvent, 'kind'|'width'|'mist'|'stamp'|'text'|'motif'|'targets'> & { colors: Color[] };
@@ -58,6 +58,38 @@ const ornaments: Motif[] = ['雪人', '圣诞树', '流星', '牵手猫', '小�
 const round = (v: number) => Math.min(1, Math.max(0, Math.round(v * 10000) / 10000));
 export function point(x: number, y: number): XY {
     return { x: round(x), y: round(y) };
+}
+
+export const fingerWidth = (side: number) => clamp(12 / side, .003, .18);
+
+// A new sketch uses the same fingertip as freehand writing. Ease off on small
+// details so eyes and loops don't merge. Store the actual sweep, never restyle
+// an existing drawing on load, undo or print.
+export function fingerSketch(event: InkEvent, side: number): InkEvent {
+    const stamp = event.stamp;
+    const width = stamp?.right ? event.width : Math.min(fingerWidth(side), stamp ? .03 : event.width * 1.4);
+    const phase = event.layer * 2.4;
+    function sweep(points: Pt[]): Pt[] {
+        if (stamp) return points; // Both halves must meet exactly, including older stamps.
+        const path: Pt[] = [];
+        // One gentle drift across the whole shape keeps shared endpoints joined.
+        // Sample long straight edges too, keeping the timing of each pen lift.
+        points.forEach((p, i) => {
+            const a = points[i - 1] ?? p;
+            const steps = Math.max(1, Math.ceil(dist(a, p) / .025));
+            for (let j = 1; j <= steps; j++) {
+                const x = a.x + (p.x - a.x) * j / steps;
+                const y = a.y + (p.y - a.y) * j / steps;
+                path.push({
+                    ...point(x + width * .22 * Math.sin(phase + 19 * x + 32 * y),
+                        y + width * .22 * Math.cos(phase + 28 * x - 18 * y)),
+                    t: Math.round(a.t + (p.t - a.t) * j / steps),
+                });
+            }
+        });
+        return path;
+    }
+    return { ...event, mist: true, width, paths: event.paths.map(p => ({ color: inks[0], points: sweep(p.points) })) };
 }
 
 // Prefer empty glass near the player's last line over stamping in a fixed corner.

@@ -134,11 +134,11 @@ describe('圣诞街 · 全街共用的候选清单', () => {
             id: 'm' + (i * 20 + j + 1), month, rank: j + 1,
             text: j === 2 ? '我们给蘑菇取名叫「伞兵」' + i : '事情的经过'.repeat(22) + i + '与' + j,
         })));
-    it('按月轮抽且偏爱具体趣事，留出早期参照，整份 JSON 计入预算，不改源数据', () => {
+    it('按月轮抽，旧玩笑不优先于月内顺位，留出早期参照，整份 JSON 计入预算，不改源数据', () => {
         const before = JSON.stringify(candidates);
         const out = shortList(candidates);
         expect(out.slice(0, 12).map(c => c.month)).toEqual(months);
-        expect(out.slice(0, 12).every(c => c.text.includes('伞兵'))).toBe(true);
+        expect(out[0]).toEqual(candidates[40]);
         expect(out.filter(c => c.month < '2026')).toHaveLength(2);
         expect(out[12].month).toBe('2024-08');
         expect(JSON.stringify(out).length).toBeLessThanOrEqual(9000);
@@ -149,6 +149,15 @@ describe('圣诞街 · 全街共用的候选清单', () => {
         for (const budget of [50, 100, 600, 1500]) {
             expect(JSON.stringify(shortList(candidates, budget)).length).toBeLessThanOrEqual(budget);
         }
+    });
+
+    it('重复叙述为别的经历让位，保留原始月内排名和各自编号', () => {
+        const rows = [
+            { id: 'm1', month: '2026-01', rank: 1, text: '一路从海边走回家，在红绿灯前站了很久。' },
+            { id: 'm2', month: '2026-02', rank: 1, text: '又一路从海边走回家，在红绿灯前站了很久。' },
+            { id: 'm3', month: '2026-02', rank: 2, text: '排练时总在最后一段停下来等搭档。' },
+        ];
+        expect(shortList(rows)).toEqual([rows[0], rows[2], rows[1]]);
     });
 
     it('即使直接传入超长、实名编号、过期年份或敏感候选也不会送出', () => {

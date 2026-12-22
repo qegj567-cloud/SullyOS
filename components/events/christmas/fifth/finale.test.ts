@@ -25,7 +25,7 @@ beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     advance.mockReset();
     root = createRoot(host);
 });
@@ -136,25 +136,58 @@ it.each([{}, { question:'灯呢？', choices:[] }, { choices:['甲','乙','丙']
     expect(advance.mock.calls).toEqual([['return']]);
 });
 
-it('两段旋律在五和四之间留白，回到窗边读完台词才继续', () => {
+it('和声跨过多个数字，五时整屏渐暗，复明后留出台词阅读时间再接四', () => {
     const chime = vi.spyOn(WindowSound.prototype, 'countdown');
     mount('count');
-    for (let n=10; n>=5; n--) {
+    for (let n=10; n>5; n--) {
         expect(host.querySelector('.fv5-count')?.getAttribute('data-number')).toBe(String(n));
         expect(host.querySelector('.fv5-count')?.textContent).toBe(String(n));
-        pass(n === 5 ? 640 : 1000);
+        expect(host.querySelector('.fv5-curtain')).toBeNull();
+        pass(1120);
     }
+    expect(host.querySelector('.fv5-count')?.textContent).toBe('5');
+    expect(host.querySelector<HTMLElement>('.fv5-curtain')?.style.animationDuration).toBe('2200ms');
+    pass(2199);
+    expect(advance).not.toHaveBeenCalled();
+    pass(1);
     expect(advance.mock.calls).toEqual([['black']]);
     mount('black');
     pass(120000);
-    expect(chime.mock.calls.flat()).toEqual([10,9,8,7,6,5]);
+    expect(chime.mock.calls.flat()).toEqual([10,7]);
     mount('return');
+    expect(host.querySelector<HTMLElement>('.fv5-curtain')?.style.animationDuration).toBe('1150ms');
+    pass(1150);
     expect(host.textContent).toContain('看窗外。');
-    pass(2500);
+    pass(2499);
+    expect(host.querySelector('.fv5-count')).toBeNull();
+    pass(1);
+    expect(host.querySelector('.fv5-curtain')).toBeNull();
     for (let n=4; n>=1; n--) {
         expect(host.querySelector('.fv5-count')?.textContent).toBe(String(n));
-        pass(1000);
+        pass(1120);
     }
-    expect(chime.mock.calls.flat()).toEqual([10,9,8,7,6,5,4,3,2,1]);
+    expect(chime.mock.calls.flat()).toEqual([10,7,4,2]);
     expect(advance.mock.calls).toEqual([['black'],['fireworks']]);
+});
+
+it('静音时不奏和声，切后台时暂停渐暗，返回后只等剩余时间', () => {
+    const chime = vi.spyOn(WindowSound.prototype, 'countdown');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    mount('count', { muted: true });
+    for (let i=0; i<5; i++) pass(1120);
+    pass(800);
+    const visible = (value: boolean) => act(() => {
+        hidden.mockReturnValue(!value);
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    visible(false);
+    expect(host.querySelector('.fv5-scene')?.getAttribute('data-paused')).toBe('true');
+    pass(120000);
+    expect(advance).not.toHaveBeenCalled();
+    visible(true);
+    pass(1399);
+    expect(advance).not.toHaveBeenCalled();
+    pass(1);
+    expect(advance.mock.calls).toEqual([['black']]);
+    expect(chime).not.toHaveBeenCalled();
 });

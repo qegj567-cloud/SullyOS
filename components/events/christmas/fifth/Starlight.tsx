@@ -1,47 +1,37 @@
 import React from 'react';
 
-// One continuous stroke for each numeral, in the same space as the two stars.
+// A single, slightly slanted finger stroke per digit. The patch of mist stays
+// on the pane while each mark is written, then clouds over again.
 const strokes = [
-    'M4-20C-14-23-20 20-3 21C13 22 18-18 4-20',
-    'M-10-10Q1-18 5-21L-2 21',
-    'M-12-10C-7-26 15-22 10-8Q8-1-14 20Q-3 16 12 19',
-    'M-10-15Q1-22 12-20Q9-14-2-3C19-9 11 22-8 20Q-12 20-14 15',
-    'M6-22L-14 5L15 2Q6 3 8-9L5 21',
-    'M13-20Q3-18-7-19L-11-3C16-17 14 20-5 20Q-11 20-14 14',
-    'M12-21C-4-16-22 19-4 20C12 21 15-10-7-1',
-    'M-12-19Q0-17 14-21Q1 0-5 21',
-    'M-3 0C-21-10-4-24 6-19C24-8-23 5-11 17C0 29 26 8-3 0',
-    'M10-13C6-30-18-14-11-2C-6 7 6-2 10-13Q7 2-5 21',
+    'M5-20C-7-21-17 3-12 15C-8 26 3 21 9 8C15-6 14-19 5-20Q2-20 0-17',
+    'M-11-9Q-1-14 7-21Q2-3-2 19Q-3 23 2 19',
+    'M-11-11C-3-27 16-24 11-9C8 1-8 12-14 19C-20 26-16 12-7 15Q6 21 15 16',
+    'M-10-14C-4-22 16-24 12-15Q8-6-4-2C4-5 14-2 8 11C2 22-11 26-14 15',
+    'M-1-21Q-6-12-15 4C-6 3 14 7 15 1Q15-3 10-2Q6-1 4 20',
+    'M15-19Q5-17-5-19L-11-2C3-13 18 0 7 14Q-6 28-14 14',
+    'M14-21C-3-18-18 9-9 18C-2 26 12 14 10 5C8-3-4-4-10 6',
+    'M-14-15Q-6-20 13-18Q0-1-5 20',
+    'M-2 0C-21-11-2-25 8-18C23-8-12 1-12 14C-12 28 14 21 9 9Q6 4-3-1',
+    'M12-14C9-32-19-10-10 0C-3 8 9-4 12-15Q9 7-7 21',
 ];
-const trail = 'M-140-19C-115 9-64-7-74-19C-83-30-98-5-64 9Q-35 22 0 34';
+const glint = 'M0-5Q.5-.5 3.5 0Q.5.5 0 5Q-.5.5-3.5 0Q-.5-.5 0-5';
 
-function Tail({progress, right}: {progress:number; right:boolean}) {
-    return <g transform={right ? 'scale(-1 1)' : undefined} color={right ? '#ffceab' : '#bde8ff'}>
-        <path d={trail} fill="none" stroke="currentColor" strokeWidth=".8" strokeDasharray=".8 4" strokeLinecap="round" opacity=".42"/>
-        <path className="fv5-tail" d={trail} fill="none" stroke="currentColor" strokeWidth="1.05"
-            pathLength="1" strokeDasharray="1" strokeDashoffset={1-progress}/>
-        <g className="fv5-comet" style={{offsetPath:'path("'+trail+'")', offsetDistance: progress*100+'%'}}>
-            <circle r="9" fill="currentColor" opacity=".12"/>
-            <path fill="currentColor" d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9"/>
-            <circle r="2" fill="#fffee8"/>
-        </g>
-    </g>;
-}
-
-export function Starlight({n}: {n:number}) {
-    const progress = (11-n)/10;
+export function Starlight({ n, duration }: { n: number; duration: number }) {
     return <div className="fv5-count" data-number={n}>
         <div className="fv5-digit" aria-live="polite" aria-atomic="true">
             <span>{n}</span>
-            <svg viewBox="0 0 300 100" aria-hidden>
-                <g transform="translate(150 50)">
-                    <Tail progress={progress} right={false}/>
-                    <Tail progress={progress} right/>
-                    <g className="fv5-figures" key={n} fill="none" stroke="#fff2d4" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-                        {String(n).split('').map((d,i) => <path key={i} d={strokes[Number(d)]} pathLength="1"
-                            transform={n === 10 ? 'translate('+(i ? 13 : -14)+' 0)' : undefined}/>)}
-                    </g>
-                    {n === 1 && <path className="fv5-starlet" d="M0 22L3 30L12 31L5 37L7 45L0 41L-7 45L-5 37L-12 31L-3 30Z" fill="#ffe496"/>}
+            <svg viewBox="-100 -50 200 100" aria-hidden="true">
+                <g fill="#ffedcb">
+                    <path className="fv5-spark" d={glint} transform="translate(-51 8)"/>
+                    <path className="fv5-spark" d={glint} transform="translate(42 -19) scale(.84)"/>
+                    <circle cx="-40" cy="1" r="1" opacity=".72"/>
+                    <circle cx="47" cy="14" r="1.2" opacity=".5"/>
+                    <circle cx="62" cy="7" r=".8" opacity=".62"/>
+                </g>
+                <g className="fv5-figures" key={n} style={{ animationDuration: duration + 'ms' }}
+                    fill="none" stroke="#fff9ef" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                    {String(n).split('').map((d, i) => <path key={i} d={strokes[Number(d)]} pathLength="1"
+                        transform={n === 10 ? 'translate('+(i ? 10 : -15)+' 0)' : undefined}/>)}
                 </g>
             </svg>
         </div>

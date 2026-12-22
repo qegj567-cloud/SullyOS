@@ -10,9 +10,8 @@ import {places,placeNames,type Place} from './catalog';
 import {Shops} from './Shops';
 import type {Draft} from './Bazaar';
 import {marketBatches,purposes} from '../../../../utils/christmas2026/fifthScript';
-import {Company,Banter,Portrait} from './CompanyScene';
+import {Company,Banter,AsideLine,Portrait} from './CompanyScene';
 import {FifthPresence} from './FifthPresence';
-import {VoiceCard} from './VoiceCard';
 import {useLocalBackHandler} from '../../../../hooks/useLocalBackHandler';
 import {dateCast} from '../../../../utils/christmas2026/fifthFaces';
 import {Market,Pause,Garland,LightNotice,type SouvenirLight} from './MarketCompany';
@@ -344,10 +343,8 @@ export function FifthSession(props:Props) {
             <div className="fv-kicker">A LITTLE SOMETHING</div>
             <h2>{letter?.present||(letter?'给我的信':'私人回信')}</h2>
             <div className="fv-envelope" aria-hidden><i>✦</i></div>
-            <VoiceCard pair={pair} place="cafe" lines={[
-                {line:'reaction',mood:'shy',text:letter?.reaction||''},
-                {line:'giftReply',mood:'happy',text:n.giftReply||''},
-            ]}/>
+            {n.giftReply&&<AsideLine pair={pair} line="giftReply" mood="happy">{n.giftReply}</AsideLine>}
+            {letter?.reaction&&<AsideLine pair={pair} line="reaction" mood="shy">{letter.reaction}</AsideLine>}
             {letter?btn('read','拆开给我的信',read):waitFor(n,5)}
             {n.drawing.length>0&&btn('continue-draw','回窗边接着画',()=>advance('draw'),'light')}
             {back}

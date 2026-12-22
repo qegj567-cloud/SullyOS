@@ -90,6 +90,32 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         g.writer.enter();await Promise.resolve();
         expect(request).toHaveBeenCalledTimes(6);
     });
+    it('书信先留素材，跨店去重，实际发送和恢复进度都遵守角色选定的顺序',async()=>{
+        const plan={...planned,letter:['m6','m1'],shop:['m1','m4','m3'],cinema:[],awards:[]};
+        request.mockImplementationOnce(async()=>response(plan));
+        const g=game();
+        g.writer.enter();await idle(g);
+        const material=(n:number)=>JSON.parse(payload(n).messages.at(-1).content).material;
+        expect(material(1).shop.map((v:{month:string})=>v.month)).toEqual(['2026-04','2026-03']);
+        expect(material(3).map((v:{month:string})=>v.month)).toEqual(['2026-06','2026-01']);
+        expect(JSON.stringify(g.get().plan)).not.toContain(memories[5]);
+        const resumed=game();
+        resumed.update({...g.get(),stage:'unwrap',attempted:[1,2,3,4,6],parcel:undefined});
+        resumed.writer.enter();await idle(resumed);
+        expect(request).toHaveBeenCalledTimes(6);
+        expect(material(5)).toEqual(material(3));
+    });
+    it('店铺可原创且书信独立写作，不将商店栏目或预设的结局带入信里',async()=>{
+        const g=game(false);
+        g.writer.enter();await idle(g);
+        const sent=(n:number)=>JSON.stringify(payload(n).messages);
+        for(const n of [0,1,3]){
+            expect(sent(n)).toContain('发明新梗');
+            expect(sent(n)).not.toContain('这封信是你自己想写的');
+        }
+        expect(sent(2)).toContain('这封信是你自己想写的');
+        expect(sent(2)).not.toContain('发明新梗');
+    });
     it('见面套装只发送情绪名，合并并发返回的台词表情，过滤空句后序号仍然对齐',async()=>{
         const char={...actor,sprites:{normal:'base-sprite-url',angry:'base-angry'},activeSkinSetId:'coat',
             dateSkinSets:[{id:'coat',name:'大衣',sprites:{normal:'blobref:test-face1',窃笑:'blobref:test-face2',chibi:'blobref:test-face3'}}]};
@@ -150,6 +176,20 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(g.get().shops.portrait).toEqual(sampleShop('portrait',true));
         for(const p of ['cinema','awards','theatre'] as const)expect(g.get().shops[p]).toBeUndefined();
         expect(g.get().failed).toEqual([3,4]);
+    });
+    it.each([
+        ['{"letter":"写到这里，还是想说。","present":"半截',true],
+        ['{"letter":"还没说完',false],
+    ] as const)('输出到上限时，只保留完整的信件正文 %s',async(content,complete)=>{
+        request.mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[
+            {finish_reason:'length',message:{content}},
+        ]}),{headers:{'content-type':'application/json'}}));
+        const g=game(false);
+        g.update({stage:'unwrap',attempted:[6]});
+        g.writer.enter();await idle(g);
+        expect(g.get().parcel?.letter).toBe(complete?'写到这里，还是想说。':undefined);
+        expect(g.get().failed).toEqual(complete?[]:[5]);
+        expect(request).toHaveBeenCalledTimes(1);
     });
     it('研究所还没写好时信可以先到，选店与进出咖啡馆不会重发或覆盖已有店',async()=>{
         let unblock!:(res:Response)=>void;

@@ -15,8 +15,6 @@ const MAX_TEXT = 180;
 // 沿用窗边活动对联系方式、医疗、账号及指令文本的拦截。即使有授权，
 // 也不把创伤、他人隐私、角色的心理推演或尚未发生的愿望当作店里的趣事。
 const unsuitable = /自杀|自伤|轻生|不想活|家暴|虐待|侵犯|性侵|骚扰|霸凌|欺凌|殴打|伤害自己|受害|强奸|创痛|丧亲|离世|去世|死亡|病情|生病|住院|手术|用药|服药|确诊|心理治疗|焦虑症|恐慌发作|精神疾病|躁郁|性行为|性生活|私密照|裸照|真实姓名|真名叫|家庭地址|地址是|定位坐标|账号|验证码|证件号|护照号|学号|工号|收入|债务|欠款|隐私|秘密|群聊|群消息|剧情《|虚构剧场|\b(?:trauma|abuse|suicid\w*|self[- ]harm|diagnosis|password|address|phone|e-?mail|ptsd)\b/i;
-const action = /一起|两人|俩人|我们|彼此|互相|第一次|初见|遇见|故意|打赌|外号|绰号|笑话|玩笑|玩梗|起名|改名|取名|误会|搞错|认错|写错|画错|叫错|调侃|打趣|逗笑|笑出|送给|偷偷|居然|结果|没想到|把.{1,24}(?:当|叫|画|做|送|写|改|说|认|藏|弄)/;
-const detail = (text: string) => (action.test(text) ? 4 : 0) + (/[「“《『]/.test(text) ? 2 : 0);
 
 function safeExcerpt(raw: unknown): string {
     if (typeof raw !== 'string') return '';
@@ -29,7 +27,8 @@ function safeExcerpt(raw: unknown): string {
 function eventText(raw: string): string {
     if (raw.length <= MAX_TEXT) return safeExcerpt(raw);
     const parts = raw.split(/(?<=[。！？；])|\n+/).map(safeExcerpt).filter(Boolean);
-    return parts.sort((a, b) => detail(b) - detail(a))[0] || '';
+    // 保留信息较完整的一句，避免专门挑带外号、引号或玩笑的句子。
+    return parts.reduce((best, part) => part.length > best.length ? part : best, '');
 }
 
 function monthOf(date: string): string {
@@ -157,18 +156,37 @@ export function shortList(candidates: Candidate[], charBudget = 9000): Candidate
     const current = keys.filter(key => key.startsWith(YEAR));
     const older = keys.filter(key => !key.startsWith(YEAR));
     const order = current.length ? [...current, ...older.slice(0, 1)] : older;
-    const score = (item: Candidate) => item.rank - detail(item.text);
-    for (const key of order) months.get(key)!.sort((a, b) => score(a) - score(b) || a.rank - b.rank);
-
+    // 保留月内顺位，轮到一个月时让重复的说法给新信息让位。
+    // 三字片段只在本轮内存中比较，不发送，也不跨角色或跨局保存。
+    const phrases=new Set<string>();
+    const grams=new Map<Candidate,string[]>();
+    for(const group of months.values())for(const item of group){
+        const text=fingerprint(item.text);
+        const parts=new Set<string>();
+        for(let i=0;i+3<=text.length;i++)parts.add(text.slice(i,i+3));
+        grams.set(item,[...parts]);
+    }
+    const score=(item:Candidate)=>{
+        const parts=grams.get(item)!;
+        const overlap=parts.filter(part=>phrases.has(part)).length/Math.max(1,parts.length);
+        return item.rank+8*overlap*overlap;
+    };
     const selected: Candidate[] = [];
     let remaining = charBudget - 2; // JSON 数组括号，字段名、转义和逗号都计入预算。
     for (let i = 0; i < PER_MONTH; i++) {
         for (const key of order) {
             if (current.length && !key.startsWith(YEAR) && i >= 2) continue;
-            const item = months.get(key)![i];
-            if (!item) continue;
+            const group=months.get(key)!;
+            if(!group.length)continue;
+            let best=0,lowest=score(group[0]);
+            for(let j=1;j<group.length;j++){
+                const next=score(group[j]);
+                if(next<lowest){lowest=next;best=j;}
+            }
+            const [item]=group.splice(best,1);
             const cost = JSON.stringify(item).length + (selected.length ? 1 : 0);
             if (cost > remaining) continue;
+            for(const part of grams.get(item)!)phrases.add(part);
             selected.push(item);
             remaining -= cost;
         }

@@ -22,14 +22,20 @@ type Props = {
     onExit: () => void; onFinish: () => void;
 };
 
-function useDelay(ms: number | undefined, callback: () => void, step: string | number) {
+function useDelay(ms: number, callback: () => void, step: number, paused: boolean) {
     const next = useRef(callback);
+    const elapsed = useRef(0);
     next.current = callback;
+    useEffect(() => { elapsed.current = 0; }, [ms, step]);
     useEffect(() => {
-        if (ms === undefined) return;
-        const id = window.setTimeout(() => next.current(), ms);
-        return () => window.clearTimeout(id);
-    }, [ms, step]);
+        if (paused) return;
+        const start = performance.now();
+        const id = window.setTimeout(() => next.current(), Math.max(0, ms - elapsed.current));
+        return () => {
+            elapsed.current += performance.now() - start;
+            window.clearTimeout(id);
+        };
+    }, [ms, step, paused]);
 }
 
 
@@ -44,15 +50,14 @@ function Between({ narration, question, choices, resume, paused, knock }: Pick<P
     const hasQuestion = !!question && !!choices?.length;
     const anotherPage = !!line && (hasQuestion || page + 1 < narration.length);
     // Every line waits for an explicit press. Only animate the two knocks after the final press.
-    useDelay(!paused && taps ? 510 : undefined, () => {
+    useDelay(510, () => {
         if (taps === 1) { knock(); tap(2); }
         else resume();
-    }, taps);
+    }, taps, paused || !taps);
     if (!line && answer === undefined && hasQuestion) return <div className="fv5-question" role="group" aria-labelledby="fv5-ask">
         <svg className="fv5-night-star" viewBox="0 0 100 36" aria-hidden>
             <path d="M50 0Q52 16 64 18Q52 20 50 36Q48 20 36 18Q48 16 50 0" fill="#ffdfa0"/>
-            <path d="M9 19H31M69 19H91" stroke="#e5b67f" opacity=".5"/>
-            <circle cx="6" cy="19" r="1.5" fill="#f1cf9c"/><circle cx="94" cy="19" r="1.5" fill="#f1cf9c"/>
+            <circle cx="26" cy="22" r="1.5" fill="#f1cf9c"/><circle cx="70" cy="9" r="1.5" fill="#f1cf9c"/>
         </svg>
         <p id="fv5-ask">{question}</p>
         <div className="fv5-choices">
@@ -73,19 +78,29 @@ function Between({ narration, question, choices, resume, paused, knock }: Pick<P
     </button>;
 }
 
-function Countdown({ second, wake, onPhase, sound, paused }: Pick<Props, 'wake'|'onPhase'> &
+const beat = 1120, nightfall = 2200, dawn = 1150;
+
+function Countdown({ second, wake, onPhase, sound, muted, paused }: Pick<Props, 'wake'|'onPhase'|'muted'> &
     { second: boolean; sound: WindowSound; paused: boolean }) {
     const [n, set] = useState(second ? 0 : 10);
     const last = second ? 1 : 5;
-    const delay = n ? n === 5 ? 640 : 1000 : Math.max(2500, Math.min(6000, wake.length * 160));
-    useDelay(paused ? undefined : delay, () => {
+    const delay = n ? n === 5 ? nightfall : beat : dawn + Math.max(2500, Math.min(6000, wake.length * 160));
+    useDelay(delay, () => {
         if (n === last) onPhase(second ? 'fireworks' : 'black');
         else set(n ? n - 1 : 4);
-    }, n);
-    useEffect(() => { if (n) sound.countdown(n); }, [n, sound]);
-    return n ? <Starlight n={n}/> :
-        <div className="fv5-wake"><Portrait line="wake" mood="normal"/><span>{wake.split(/([，。！？])/).map((part, i, parts) =>
-            i % 2 ? null : <span key={i}>{part}{parts[i + 1]}</span>)}</span></div>;
+    }, n, paused);
+    useEffect(() => {
+        if (!muted && (n === 10 || n === 7 || n === 4 || n === 2)) sound.countdown(n);
+    }, [n, sound, muted]);
+    return <>
+        {n ? <Starlight n={n} duration={delay}/> :
+            <div className="fv5-wake" style={{ animationDelay: (delay - 380) + 'ms' }}>
+                <Portrait line="wake" mood="normal"/><span>{wake.split(/([，。！？])/).map((part, i, parts) =>
+                    i % 2 ? null : <span key={i}>{part}{parts[i + 1]}</span>)}</span>
+            </div>}
+        {(n === 5 || n === 0) && <div className="fv5-curtain" aria-hidden="true"
+            style={{ animationDuration: (n ? nightfall : dawn) + 'ms' }}/>}
+    </>;
 }
 
 export function Finale({ phase, onPhase, name, narration, question, choices, drawing, onDraw, wake, wish, muted, onMute, onExit, onFinish,
@@ -110,7 +125,7 @@ export function Finale({ phase, onPhase, name, narration, question, choices, dra
     useEffect(() => { if (muted) sound.close(); }, [muted, sound]);
     function unlock() { if (!muted) sound.unlock(); }
     const black = phase === 'black', show = phase === 'fireworks';
-    return <section className="fv5-scene" data-phase={phase} onPointerDownCapture={unlock}>
+    return <section className="fv5-scene" data-phase={phase} data-paused={paused} onPointerDownCapture={unlock}>
         {!black && <>
             {phase === 'draw' ? <Duet name={name} banter={banter} sketches={sketches} drawing={drawing} onDraw={onDraw}
                 waitingForMidnight={waitingForMidnight} onRetryMidnight={onRetryMidnight}
@@ -118,7 +133,7 @@ export function Finale({ phase, onPhase, name, narration, question, choices, dra
                 <><Sky show={show} paused={paused} reduced={reduced} drawing={drawing} boom={() => sound.bloom()} />
                     <Coffee/>{!show && <WindowPrint drawing={drawing} countdown/>}</>}
             {(phase === 'count' || phase === 'return') && <Countdown second={phase === 'return'} wake={wake}
-                onPhase={onPhase} paused={paused} sound={sound}/>}
+                onPhase={onPhase} muted={muted} paused={paused} sound={sound}/>}
             {show && <div className={'fv5-foot fv5-last' + (remain ? ' fv5-stay' : '')}>
                 {!remain && (pair?<AsideLine pair={pair} line="wish" mood="happy">{wish}</AsideLine>:<p>{wish}</p>)}
                 <div className="fv5-actions">

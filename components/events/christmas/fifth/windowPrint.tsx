@@ -15,7 +15,7 @@ export function traceCanvas(drawing: Drawing, size = 360) {
         ctx.globalCompositeOperation = mark.kind === 'erase' ? 'destination-out' : 'source-over';
         ctx.lineWidth = size * (mark.mist ? Math.min(mark.width, .012) : mark.width);
         for (const { points, color } of mark.paths) {
-            ctx.strokeStyle = ctx.fillStyle = mark.mist ? mark.by === 'me' ? '#b2e4ff' : '#ffd481' : color;
+            ctx.strokeStyle = ctx.fillStyle = mark.mist ? '#d0e8ef' : color;
             const x = points[0].x * size, y = points[0].y * size;
             if (mark.kind === 'text') {
                 ctx.textAlign = 'center';

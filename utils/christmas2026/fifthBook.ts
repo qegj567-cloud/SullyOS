@@ -2,7 +2,7 @@ import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../t
 import { places, parseShop, type Place, type StoreText } from '../../components/events/christmas/fifth/catalog';
 import { isDrawing, type Drawing } from '../../components/events/christmas/fifth/marks';
 import {validFaces,type Faces} from './fifthFaces';
-import { exchangeOf, readLetter, readMidnight, replies, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
+import { exchangeOf, letterPickLimit, readLetter, readMidnight, replies, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
 
 const stages = ['ticket','street','cafe','unwrap','letter','draw','count','black','return','fireworks','album'] as const;
 export type Stage = typeof stages[number];
@@ -65,7 +65,7 @@ function validNight(t:Night,lane:string):boolean {
         && (t.jokes===undefined || !!t.jokes && typeof t.jokes==='object' && !Array.isArray(t.jokes)
             && Object.entries(t.jokes).every(([k,v])=>places.includes(k as Place)&&replies.includes(v)))
         && slots(t.attempted) && slots(t.failed) && t.failed.every(n=>t.attempted.includes(n))
-        && (t.plan == null || sections.every(k=> Array.isArray(t.plan![k]) && t.plan![k].length<=6 &&
+        && (t.plan == null || sections.every(k=> Array.isArray(t.plan![k]) && t.plan![k].length<=(k==='letter'?letterPickLimit:6) &&
             t.plan![k].every(x=>text(x,30) && /^[0-9a-z]+$/.test(x))))
         && Array.isArray(t.visited) && t.visited.length<=5 && new Set(t.visited).size===t.visited.length
         && !!t.shops && typeof t.shops==='object' && !Array.isArray(t.shops)

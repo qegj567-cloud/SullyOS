@@ -11,7 +11,7 @@
     box-shadow:0 3px #d7996617; padding:0 5%;
 }
 .fifth-store[data-store="shop"] .fs-top strong:before { content:'✦'; color:#efac51; margin-right:6px; }
-.fifth-store[data-store="shop"] .fs-top button:not(.fm-talk-open) { color:#954058; margin:0 0 0 -9px; font:700 15px/1.5 var(--bz-round); }
+.fifth-store[data-store="shop"] .fs-top button { color:#954058; margin:0 0 0 -9px; font:700 15px/1.5 var(--bz-round); }
 .fifth-store .bz-window {
     padding:0 5% 25px; scroll-margin-block-start:46px; position:relative; isolation:isolate;
     text-align:center; color:#693f2d; font-family:var(--bz-round);

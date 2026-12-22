@@ -3,13 +3,13 @@ import { Portrait } from './CompanyScene';
 import type { FaceLine } from '../../../../utils/christmas2026/fifthFaces';
 import { GLASS_PATHS } from '../GlassArt';
 import { windowLight } from '../window/WindowLight';
-import { clamp, inks, type Color, type Half, type Motif, type Pt, type XY } from '../window/stencils';
+import { clamp, inks, knownMotif, type Color, type Half, type Motif, type Pt, type XY } from '../window/stencils';
 import {
     clipLine, companion, coverage, endOf, joinStamp, openStamp, stamp, startSize, stroke,
     vacant, writeText, type InkEvent, type Sheet,
 } from '../window/ink';
 import { frostBase, paintPane } from '../window/studio';
-import { point, pointLimit, recordMark, restoreSheet, strokeLimit, type Drawing, type Mark } from './marks';
+import { fingerSketch, fingerWidth, point, pointLimit, recordMark, restoreSheet, strokeLimit, type Drawing, type Mark } from './marks';
 import type { WindowSound } from './sound';
 
 type Props = {
@@ -126,8 +126,10 @@ export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused,
         show(undefined);
         warn('');
     }
-    function commit(event: InkEvent, reply = false) {
-        if (full || !event) return;
+    function commit(input: InkEvent, reply = false) {
+        if (full || !input) return;
+        const event = input.kind === 'asset' || input.kind === 'stamp'
+            ? fingerSketch(input, surface.current?.clientWidth || 340) : input;
         store([]);
         if (reply && !reduced) {
             play.current = { mark: event, since: performance.now() - event.at, duration: endOf([event]) };
@@ -148,7 +150,7 @@ export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused,
         const index = sheet.filter(e => e.by === 'partner' && e.kind === 'asset').length;
         const motif = chosen || (sketches?.length ? sketches[index % sketches.length] : undefined);
         // The shared ink helper can invent a motif. Here only join a half stamp or draw a chosen motif.
-        if (!first && !mine?.stamp && !motif) {
+        if (!first && !mine?.stamp && !knownMotif(motif)) {
             if (manual) show('motifs');
             return;
         }
@@ -157,11 +159,6 @@ export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused,
         const placement = chosen && mine ? sheet.map(e => e.stamp ? { ...e, stamp: undefined } : e) : sheet;
         const e = (first ? stamp(sheet, '星', { x: .49, y: .36 }, 'partner', endOf(sheet), undefined, bounds)
             : companion(placement, motif, endOf(sheet), bounds)).at(-1)!;
-        if (e.kind === 'asset') {
-            e.width = Math.min(.022, e.width * 1.22);
-            // A coloured illustration stays legible against the lit roofs.
-            if (chosen || partners % 2 || e.paths[0].points[0].y > .52) delete e.mist;
-        }
         sound.pencil(true);
         commit(e, true);
     }
@@ -191,8 +188,8 @@ export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused,
         if (gesture.current || full || tray === 'clear' || paused) return;
         const size = surface.current?.clientWidth || 340;
         if (play.current) stopReply();
-        gesture.current = { id, color: ink, erase: tool === 'erase', mist: tool === 'mist',
-            width: clamp((tool === 'mist' ? 12 : tool === 'erase' ? 26 : [1.9, 3.3, 6][weight]) / size, .003, .18),
+        gesture.current = { id, color: tool === 'pen' ? ink : inks[0], erase: tool === 'erase', mist: tool === 'mist',
+            width: tool === 'mist' ? fingerWidth(size) : clamp((tool === 'erase' ? 26 : [1.9, 3.3, 6][weight]) / size, .003, .18),
             points: [{ ...p, t: 0 }] };
         setWriting(true);
         sound.pencil(false);
@@ -262,7 +259,7 @@ export function Duet({ name, banter, sketches, drawing, onDraw, reduced, paused,
             case 'motifs': return suggestions.map(m => <button type="button" key={m} data-motif={m} disabled={writing || moving || full}
                 onClick={() => answer(m)}>
                 <svg aria-hidden="true" viewBox="0 0 100 100">
-                    {GLASS_PATHS[m].split('|').map((d, i) => <path key={i} d={d} stroke={inks[(i + 1) % inks.length]}/>)}
+                    <path d={GLASS_PATHS[m].replace(/\|/g, '')}/>
                 </svg>{m}</button>);
             case 'clear': return <>
                 <span>擦掉两个人的画？</span>

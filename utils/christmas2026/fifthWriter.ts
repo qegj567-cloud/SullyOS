@@ -39,7 +39,7 @@ function localKey(run:string,m:Candidate) {
 }
 const budgets=[0,2400,5800,7400,7400,5600,2400];
 
-// 一次两店，第二家被截断时保住已写完的字段。不补写半句，也不尝试拼接信和旁白。
+// 只保留已经闭合的字段。第二家店或信后闲聊中断，不丢掉完整的首店或信件。
 function completeFields(raw:string) {
     if(!raw.startsWith('{'))return null;
     let quoted=false,readingValue=false,depth=0,end=0,close=0;
@@ -86,7 +86,7 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
     if(!response.ok||signal.aborted)throw Error('response');
     const choice=(await safeResponseJson(response))?.choices?.[0];
     if(!choice?.message || choice.message.refusal || choice.finish_reason==='content_filter' ||
-        choice.finish_reason==='length'&&!shopBatch)throw Error('incomplete');
+        choice.finish_reason==='length'&&!shopBatch&&slot!==5)throw Error('incomplete');
     const raw=readAssistantMessage(choice.message).content.trim().replace(/^\s*\x60{3}(?:json)?\s*|\s*\x60{3}\s*$/gi,'');
     const decoded=choice.finish_reason==='length'?completeFields(raw):extractJson(raw,{allowTruncated:false,silent:true});
     if(!decoded || Array.isArray(decoded)||typeof decoded!=='object')throw Error('format');
@@ -165,6 +165,12 @@ export class NightWriter {
     private async prepare(t:Night,retry:boolean){
         if(!t.memory)return;
         this.report();
+        // 已选材料按本局标记恢复。候选顺序变化或新一轮预算都不应挤掉原来的选择。
+        if(t.plan){
+            const candidates=await collectCandidates(this.input.char);
+            if(this.live)this.pool=candidates;
+            return;
+        }
         const candidates=this.pool.length?this.pool:shortList(await collectCandidates(this.input.char));
         if(!this.live)return;
         if(!candidates.length){
@@ -172,7 +178,7 @@ export class NightWriter {
             return;
         }
         this.pool=candidates;
-        if(t.plan||(!retry&&t.attempted.includes(1)))return;
+        if(!retry&&t.attempted.includes(1))return;
         const choice=await this.call(1,casting,{candidates},retry);
         if(!this.live)return;
         const plan=allocate(candidates,choice);
@@ -235,7 +241,12 @@ export class NightWriter {
         this.host.failed(slot);
     }
     private picks(t:Night,key:Section){
-        return this.pool.filter(m=>t.plan?.[key].includes(localKey(t.id,m))).map(m=>({month:m.month,text:m.text}));
+        if(!t.plan)return [];
+        const byKey=new Map(this.pool.map(m=>[localKey(t.id,m),m]));
+        return t.plan[key].flatMap(id=>{
+            const m=byKey.get(id);
+            return m?[{month:m.month,text:m.text}]:[];
+        });
     }
     private dialogue(raw:unknown,place:Place|'lamp'|'cafe',voice:ReturnType<typeof voiceTrack>){
         if(!raw||typeof raw!=='object')return;
