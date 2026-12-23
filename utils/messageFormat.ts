@@ -12,7 +12,8 @@
  */
 
 import { formatContractCardForContext } from './contractCard';
-import type { Message, Emoji } from '../types';
+import type { Message, Emoji, VRCardMeta } from '../types';
+import { libraryCardPrompt } from './vrWorld/libraryCard';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
 import { formatTransferRecord } from './transferFormat';
@@ -116,6 +117,7 @@ export function normalizeMessageContent(
     userName: string,
 ): string {
     const type = msg.type as string;
+    if (type === 'vr_card') return libraryCardPrompt(typeof msg.content === 'string' ? msg.content : '', msg.metadata as VRCardMeta | undefined);
     if (type === 'contract_card') return msg.metadata?.contractCard
         ? formatContractCardForContext(msg.metadata.contractCard, undefined, charName, userName) : '[时光契约卡片]';
     if (type === 'secret_note') return secretNoteContext(msg.content);

@@ -1,4 +1,5 @@
 import { DB } from './db';
+import { readStoryTheaterUsage } from './storyTheaterUsage';
 import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
 import { Capacitor } from '@capacitor/core';
 import { companionSpeechProvider } from './companion/setup';
@@ -121,9 +122,12 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
     const pet = char?.chibiStudio?.vectorPet?.project;
     const legacyPet = typeof pet?.version === 'number' && pet.version < 18;
     const input = loadChatInputPreferences();
-    const lifeSettings = await DB.getLifeRecordSettings().catch(() => undefined);
+    const [lifeSettings, medPlans, storyUsage] = await Promise.all([
+        DB.getLifeRecordSettings().catch(() => undefined),
+        DB.getAllMedPlans().catch(() => []),
+        readStoryTheaterUsage().catch(() => undefined),
+    ]);
     const waterReminder = lifeSettings?.waterReminder;
-    const medPlans = await DB.getAllMedPlans().catch(() => []);
     const globalPush = await ActiveMsgStore.getGlobalConfig().catch(() => null);
     const chatApi = resolveDialogueApi(apiConfig, char);
     const profile = videoProfile(apiConfig, selectedVideoProvider(apiConfig));
@@ -152,6 +156,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         // 生活记录 → 锻炼 / 睡眠 → Apple 健康。只有 iOS 安装包有；只说开没开，不带任何健康数据。
         ...(IS_IOS_PACKAGE ? { Apple健康: (() => { const health = readAppleHealthSettings(); return { 读取: health.connected, 发给角色: health.shareWithCharacters, 云端生成也带: health.shareInCloud }; })() } : {}),
         悬浮球设置入口: readFloatingSettingsUsage(),
+        虚构剧场: storyUsage ? { 当前空间剧情线数: storyUsage.lines, 其中分支数: storyUsage.branches, 开启归档前确认的线数: storyUsage.reviewEnabled } : '未能读取',
         悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
         主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },

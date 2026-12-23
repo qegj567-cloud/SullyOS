@@ -14,6 +14,26 @@ export const isSavedFontId = (value: unknown): value is SavedFontId => typeof va
 /** 字体库自己的 assets 行（字体文件和名称索引）。备份按媒体处理，存储用量单列一行。 */
 export const isFontLibraryAsset = (id: unknown): boolean => typeof id === 'string' && id.startsWith(PREFIX);
 
+/** Installed only while an appearance font is selected. Bubble themes can declare
+ * important fonts on the paragraph itself, so inheritance from the chat root is insufficient. */
+export function appearanceFontCss(source?: string): string {
+    if (!source) return '';
+    return `
+        @font-face {
+            font-family: 'CustomUserFont';
+            src: url(${JSON.stringify(source)});
+            font-display: swap;
+        }
+        :root {
+            --app-font: 'CustomUserFont', 'Quicksand', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+        }
+        @layer sully-reading-font {
+            .sully-chat-prose, .sully-chat-prose :where(div, strong, em) {
+                font-family: var(--app-font) !important;
+            }
+        }`;
+}
+
 // 新增、删除、对账都改写同一份索引，串成一条队列，避免两次写入互相覆盖。
 let writeQueue: Promise<unknown> = Promise.resolve();
 function enqueue<T>(task: () => Promise<T>): Promise<T> {

@@ -53,7 +53,7 @@ export function splitExtractionMessages(messages: Message[], charName: string, u
 // 会让 embedding 语义轻微漂移。保持 palace 内置风格稳定，手动归档路径提供
 // 风格化的自由度——职责分离。
 
-function buildRulesBlock(charName: string, userLabel: string, includeEntities: boolean): string {
+function buildRulesBlock(charName: string, userLabel: string, includeEntities: boolean, fictional = false): string {
     const entityRule = includeEntities
         ? `.
    **明确实体**（entities）：把对话中明确出现的人名、昵称、地点、组织、项目、产品、账号或域名单独列出。只收录专名，不要写“朋友”“他”“那个项目”等泛称，也不要猜别名。格式为 {"name":"雾岚","type":"person"}（虚构示例）。`
@@ -94,10 +94,10 @@ function buildRulesBlock(charName: string, userLabel: string, includeEntities: b
    - 身体状态："${userLabel}感冒了" → pinDays: 5
    不适用：长期事实（生日、喜好）、已经过去的事件、情感记忆。大多数记忆不需要置顶。
 
-**日期标注（date，必填）**：每条消息前缀都带了 \`[YYYY-MM-DD HH:MM]\` 时间戳。每条记忆必须根据**该事件实际发生的那一天**填 date 字段（"YYYY-MM-DD"），而不是套用整批的某一天。同一批对话跨多天时，跨日的记忆要分别标各自的日期。`;
+${fictional ? '**剧情时间**：楼层的时间标记来自本剧，作为前情参照，以原文中的跳时和日期为准。正文里保留重要的故事时间，未交代的留白。不要输出 date 字段。' : '**日期标注（date，必填）**：每条消息前缀都带了 `[YYYY-MM-DD HH:MM]` 时间戳。每条记忆必须根据**该事件实际发生的那一天**填 date 字段（"YYYY-MM-DD"），而不是套用整批的某一天。同一批对话跨多天时，跨日的记忆要分别标各自的日期。'}`;
 }
 
-function buildConversationText(messages: Message[], charName: string, userLabel: string, linkDates = false): string {
+function buildConversationText(messages: Message[], charName: string, userLabel: string, linkDates = false, fictionalDates?: ReadonlyMap<number,string>): string {
     // 每行带 [YYYY-MM-DD HH:MM] 时间戳前缀。
     // 没有这个 LLM 完全看不到日期，多日 batch 提取出来的记忆全部会被压到一个时间点
     // （见 parseMemoryNodesFromBuffer 的 midTime 兜底），跨日时间线就乱了。
@@ -105,6 +105,10 @@ function buildConversationText(messages: Message[], charName: string, userLabel:
     return messages
         .map((m, index) => {
             const body = (linkDates ? `[M${index}] ` : '') + formatMessageForPrompt(m, charName, userLabel);
+            if (fictionalDates) {
+                const date = fictionalDates.get(m.id);
+                return date ? `【剧情时间标记：${date}】 ${body}` : body;
+            }
             const ts = m.timestamp;
             if (!ts || ts <= 0) return body;
             const d = new Date(ts);
@@ -122,6 +126,7 @@ const VALID_ROOMS: MemoryRoom[] = [
 /** 从消息缓冲区直接解析记忆节点（不依赖 TopicBox） */
 function parseMemoryNodesFromBuffer(
     parsed: any[], charId: string, messages: Message[], _batchLabel: string, includeEntities: boolean, linkDates = false,
+    fictional = false,
 ): MemoryNode[] {
     if (parsed.length === 0) return [];
 
@@ -181,7 +186,7 @@ function parseMemoryNodesFromBuffer(
     return parsed
         .filter(item => item.content && item.room)
         .map((item): MemoryNode => {
-            const createdAt = resolveCreatedAt(item.date);
+            const createdAt = fictional ? midTime : resolveCreatedAt(item.date);
             const pinDays = parseInt(item.pinDays, 10);
             // 置顶 deadline 跟着 per-memory createdAt 算，否则"今天感冒 pinDays 5"
             // 会从 batch 中点起算，跨日 batch 里就直接少算/多算。
@@ -472,6 +477,7 @@ export async function extractMemoriesFromBuffer(
     userName?: string,
     relatedMemories?: RelatedMemoryRef[],
     pinnedMemories?: PinnedMemoryRef[],
+    storyTimes?: ReadonlyMap<number,string>,
 ): Promise<BufferExtractionResult> {
     if (messages.length === 0) return { memories: [], crossTimeLinks: [], eventBoxHints: [], unpinIds: [], corrections: [] };
 
@@ -479,7 +485,7 @@ export async function extractMemoriesFromBuffer(
     if (batches.length > 1) {
         const result: BufferExtractionResult = { memories: [], crossTimeLinks: [], eventBoxHints: [], unpinIds: [], corrections: [] };
         for (const batch of batches) {
-            const next = await extractMemoriesFromBuffer(batch, charId, charName, llmConfig, charContext, userName, relatedMemories, pinnedMemories);
+            const next = await extractMemoriesFromBuffer(batch, charId, charName, llmConfig, charContext, userName, relatedMemories, pinnedMemories, storyTimes);
             result.memories.push(...next.memories);
             result.crossTimeLinks.push(...next.crossTimeLinks);
             result.eventBoxHints.push(...next.eventBoxHints);
@@ -490,9 +496,11 @@ export async function extractMemoriesFromBuffer(
     }
 
     const includeEntities = readRecallRuntimeSnapshot().featureFlagsSnapshot.recallRouter;
-    const linkDates = relativeTimeEnabled();
+    const fictionalDates = storyTimes && charId.startsWith('story-theater:') && messages.every(row => row.charId === charId && row.metadata?.source === 'story_theater')
+        ? storyTimes : undefined;
+    const linkDates = !fictionalDates && relativeTimeEnabled();
     const userLabel = userName || '用户';
-    const conversationText = buildConversationText(messages, charName, userLabel, linkDates);
+    const conversationText = buildConversationText(messages, charName, userLabel, linkDates, fictionalDates);
     const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(conversationText);
 
     const contextBlock = charContext
@@ -521,7 +529,7 @@ export async function extractMemoriesFromBuffer(
 
     const systemPrompt = `你是 ${charName}。根据给定的对话内容，以你的第一人称视角（"我"）提取值得记住的记忆。${contextBlock}${relatedBlock}${pinnedBlock}
 
-${buildRulesBlock(charName, userLabel, includeEntities)}${relatedToRule}${unpinRule}${sarMemoryBoundary ? `\n\n${sarMemoryBoundary}` : ''}${linkDates ? `
+${buildRulesBlock(charName, userLabel, includeEntities, !!fictionalDates)}${relatedToRule}${unpinRule}${sarMemoryBoundary ? `\n\n${sarMemoryBoundary}` : ''}${linkDates ? `
 
 ## 相对时间来源
 content 保留原消息的相对时间措辞，不要自行添加日期括号。含“昨天、前天、几天前、上周、上个月、去年”等措辞时，额外输出 relativeTimeSource 字段，值为说出该措辞的原消息编号（例如 "M0"）。系统将以该消息的发送日补注，不使用 date 事件日。不同说话日期的相对时间应拆成不同记忆。没有可靠来源、跨时区语义不明或无法使用同一个参照日时，省略该字段，禁止猜测。` : ''}
@@ -539,12 +547,12 @@ content 保留原消息的相对时间措辞，不要自行添加日期括号。
     "arousal": 0,
     "tags": ["标签1", "标签2"],${includeEntities ? `
     "entities": [{"name": "明确出现的专名", "type": "person"}],` : ''}
-    "date": "YYYY-MM-DD",
+${fictionalDates ? '' : '    "date": "YYYY-MM-DD",'}
     "pinDays": 3${relatedToFormat}
   }
 ]
 
-date 必填，按该记忆实际发生当天填（参考消息行首的时间戳）。
+${fictionalDates ? '' : 'date 必填，按该记忆实际发生当天填（参考消息行首的时间戳）。'}
 pinDays 仅在需要置顶时才写，大多数记忆不需要。
 如果对话过于琐碎无值得记忆的内容，返回空数组 []。`;
 
@@ -598,7 +606,7 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
         const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
         const batchLabel = fmt(d1) === fmt(d2) ? fmt(d1) : `${fmt(d1)}-${fmt(d2)}`;
 
-        const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, batchLabel, includeEntities, linkDates);
+        const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, batchLabel, includeEntities, linkDates, !!fictionalDates);
 
         // 解析跨时间关联（→ EventBox 绑定信号）+ eventName/eventTags 提示
         const { crossTimeLinks, eventBoxHints } = parseRelatedToAndHints(

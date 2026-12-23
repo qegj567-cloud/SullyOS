@@ -26,6 +26,8 @@ import { stickerCard } from '../../utils/desktopPet/stickerCard';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
 import { Message, ChatTheme, type OSTheme } from '../../types';
 import { phoneFieldToText } from '../../utils/phoneEvidence';
+import { libraryReadingProgress } from '../../utils/vrWorld/libraryCard';
+import type { VRCardMeta } from '../../types';
 import { tryParseLifeSimResetCard } from '../../utils/lifeSimChatCard';
 import { cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
 import { stripFishCuesForDisplay } from '../../utils/voiceCues';
@@ -1249,6 +1251,7 @@ interface MessageItemProps {
     onResolveLifeRecord?: (m: Message, action: 'confirmed' | 'rejected') => void;
     /** 打开协同文件柜里的原始 Blob；消息本身只保存 assetId 引用。 */
     onOpenCollaborationFile?: (m: Message) => void | Promise<void>;
+    onRestoreLibraryCard?: (m: Message) => void;
     /** 思考链卡片视觉与交互 */
     thinkingChainOptions?: {
         styleId?: ThinkingChainStyleId;
@@ -1321,6 +1324,7 @@ const MessageItem = React.memo(({
     onResolveTransfer,
     onResolveLifeRecord,
     onOpenCollaborationFile,
+    onRestoreLibraryCard,
     thinkingChainOptions,
     themeScopeClass,
     subtitleScope,
@@ -2381,6 +2385,8 @@ const MessageItem = React.memo(({
         const roomInfo = { name: roomNameMap[md.room] || '彼方' };
         const activity: string = md.activity || '在彼方度过了一段时间。';
         const excerpts: string[] = Array.isArray(md.annotationExcerpts) ? md.annotationExcerpts : [];
+        const library = md.room === 'library' ? md as VRCardMeta : undefined;
+        const readingNotes = library?.readingTotalSegments !== undefined ? library.annotationRefs : undefined;
         const timeStr = new Date(m.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
         const sarNote: any = md.sarCabinetNote;
         if (sarNote?.id) {
@@ -2431,17 +2437,26 @@ const MessageItem = React.memo(({
                         <div className="flex-1 min-w-0">
                             <div className="text-[9px] tracking-[0.25em] text-indigo-300/80 font-bold uppercase">彼方 · 动态</div>
                             <div className="text-[12px] text-indigo-100 font-semibold truncate">{roomInfo.name}{md.novelTitle ? ` · 《${md.novelTitle}》` : ''}</div>
+                            {library && <div className="text-[10px] text-indigo-200/80">{libraryReadingProgress(library)}</div>}
                         </div>
                         <span className="text-[9px] text-indigo-300/60">{timeStr}</span>
                     </div>
                     {/* 活动播报 */}
                     <div className="px-3 py-2.5">
+                        {library && (library.readingSummary || library.readingExcerpt) && <p className="mb-2 text-[12px] leading-relaxed text-indigo-50">
+                            <span className="font-bold text-indigo-200">{library.readingSummary ? '本段梗概' : '已读片段节选'}</span>　{library.readingSummary || library.readingExcerpt}
+                        </p>}
                         <p className="text-[12.5px] leading-[1.5] text-indigo-50/95">
                             {md.userBoardPost
                                 ? activity
                                 : <><span className="font-bold text-amber-200">{charName || 'Ta'}</span> {activity}</>}
                         </p>
-                        {excerpts.length > 0 && (
+                        {readingNotes?.map((note, i) => <div key={note.id || i} className="mt-2 border-l-2 border-amber-300/50 pl-2 text-[11px] leading-relaxed">
+                            <span className="text-indigo-300">第 {note.segIdx + 1} 段{note.sourceQuote ? ' · 原文摘句' : note.segmentExcerpt ? ' · 同段节选' : ''}</span>
+                            {(note.sourceQuote || note.segmentExcerpt) && <blockquote className="text-indigo-100">{note.sourceQuote || note.segmentExcerpt}</blockquote>}
+                            <p className="text-amber-100/90">TA 的批注　{note.text}</p>
+                        </div>)}
+                        {!readingNotes && excerpts.length > 0 && (
                             <div className="mt-2 space-y-1">
                                 {excerpts.map((ex, i) => (
                                     <div key={i} className="text-[11px] leading-snug text-indigo-200/80 pl-2 border-l-2 border-amber-300/50">
@@ -2450,6 +2465,9 @@ const MessageItem = React.memo(({
                                 ))}
                             </div>
                         )}
+                        {onRestoreLibraryCard && !selectionMode && library?.novelId && library.readingTotalSegments === undefined && libraryReadingProgress(library) && <button type="button"
+                            className="mt-2 rounded-md border border-indigo-200/50 px-2 py-1 text-[11px] font-semibold text-indigo-100"
+                            onClick={e => { e.stopPropagation(); onRestoreLibraryCard(m); }}>从书库补回已读原文</button>}
                         {/* 留言簿：把角色在墙上留的原话也显示出来 */}
                         {md.privateWords && <blockquote className="mt-2 border-l-2 border-teal-200/50 pl-2 text-[12px] leading-relaxed text-indigo-50 whitespace-pre-wrap">{md.privateWords}</blockquote>}
                         {md.fishing?.sale && <React.Suspense fallback={null}><AivenFishSaleReceipt sale={md.fishing.sale} sellerName={charName || 'Ta'} sellerWords={md.fishing.sale.sellerWords}/></React.Suspense>}
@@ -3510,7 +3528,7 @@ const MessageItem = React.memo(({
             {/* Layer 4: Text Content — shown when there's visible text after stripping voice tags */}
             {/* 外语语音消息把双语文字交给下方语音条渲染，顶部不再重复正文 */}
             {displayContent && !isForeignVoiceMsg && (
-            <ChatTranslationText className="relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
+            <ChatTranslationText className="sully-chat-prose relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
                 subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined} subtitleScope={subtitleScope}>
                 {showUserRaw ? displayContent : renderContent(displayContent)}
                 {showExpandedTranslation && translationStyle !== 'subtitle' && (
@@ -3745,6 +3763,8 @@ const MessageItem = React.memo(({
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
            prev.msg.content === next.msg.content &&
+           (next.msg.type !== 'vr_card' || next.msg.metadata?.room !== 'library'
+                || (prev.msg.metadata === next.msg.metadata && prev.onRestoreLibraryCard === next.onRestoreLibraryCard)) &&
            prev.msg.metadata?.scoreCard?.received === next.msg.metadata?.scoreCard?.received &&
            prev.msg.metadata?.scoreCard?.items?.[0]?.url === next.msg.metadata?.scoreCard?.items?.[0]?.url &&
            // 可交互卡片的状态活在 metadata 里（生活记录卡确认/否决、转账卡收退款）。

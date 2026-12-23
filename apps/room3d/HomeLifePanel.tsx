@@ -101,8 +101,18 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
     const now=editor.getHomeScene();
     if(actionIds.length&&(!now.present||now.roomId!==snapshot.roomId||now.manualRevision!==snapshot.manualRevision)){actionLog.info('动作未执行：现场已变化',{present:now.present,sameRoom:now.roomId===snapshot.roomId,sameRevision:now.manualRevision===snapshot.manualRevision});setError('回复已收到，但等待期间现场发生变化，本次动作未执行');}
     if(now.present&&now.roomId===snapshot.roomId)editor.showHomeBubble?.(character.id,result.text);
-    if(!actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){speakingSeconds=Math.min(12,Math.max(3,result.text.length/6));editor.playHomeResponse?.('model',userId);}
-    if(actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){if(editor.performHomeActions){void editor.performHomeActions(actionIds,userId).then(outcome=>{actionLog.info('动作计划结束',{outcome});if(alive.current&&outcome==='unavailable')setError('回复已收到，动作计划有一步无法执行，已停在该步骤');}).catch(()=>{if(alive.current)setError('动作计划未能完成');});}else{const outcome=editor.performHomeAction(actionIds[0],'model',userId);if(outcome==='unavailable')setError('回复已收到，不过现在的空间没能执行这个动作');}}
+    if(!actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){
+     speakingSeconds=Math.min(12,Math.max(3,result.text.length/6));editor.playHomeResponse?.('model',userId);
+    }
+    if(actionIds.length&&now.present&&now.roomId===snapshot.roomId&&now.manualRevision===snapshot.manualRevision){
+     if(editor.performHomeActions){
+      void editor.performHomeActions(actionIds,userId).then(outcome=>{
+       actionLog.info('动作计划结束',{outcome});
+       if(!alive.current||outcome==='completed')return;
+       setError(outcome==='cancelled'?'刚才的动作已中断，请在角色所在的房间再试。':'动作停在了无法执行的一步。请确认目标位置和进出通道空着，并把手动操控切回自己。');
+      }).catch(()=>{if(alive.current)setError('动作计划未能完成');});
+     }else if(editor.performHomeAction(actionIds[0],'model',userId)==='unavailable')setError('回复已收到，不过现在的空间没能执行这个动作');
+    }
    }
    savedReply=true;
    void waitForHomeSecretOrigin(character.id,[input,committedReply],abort.signal).then(resolveOrigin);
