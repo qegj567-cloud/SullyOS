@@ -37,7 +37,8 @@ public final class DesktopPetPlugin extends Plugin {
             Collections.addAll(names, DesktopPetService.Cycle.denseKeys(name));
         return names.toArray(new String[0]);
     }
-    private static final String[] REACTIONS = {"hello", "pat", "lift", "release", "dizzy", "observe"};
+    private static final String[] REACTIONS = {"hello", "pat", "lift", "release", "dizzy", "observe",
+            "pout", "sleepy", "wake", "snack"};
     private static final int LEGACY_SIDE = 256, MAX_SIDE = 576;
     private static final int MAX_BASE64_LENGTH = 1024 * 1024;
     private static final int MAX_HD_CHARS = 12 * 1024 * 1024;
@@ -127,6 +128,7 @@ public final class DesktopPetPlugin extends Plugin {
             id = null;
         }
         JSObject result = status(true, granted, id);
+        result.put("extendedReactions", true);
         result.put("persistentScreenshots", true);
         result.put("canChangeLook", true);
         if (granted) {

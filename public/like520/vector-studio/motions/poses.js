@@ -212,6 +212,42 @@ export function idleGlance(t){
   return {head:6*turn,gaze:[5*notice,-2*notice],eyes:blink(t,'open',3.2)};
 }
 
+function thinking(t,L,lift){
+  const s=S(t,2.6),hd=14+2*s;
+  const chinTarget=rotPt([L.chin[0]+14,L.chin[1]-7],L.neck,hd);
+  const [shoulder,elbow]=reach(L,'armR',chinTarget,{bendDir:1,extra:L.armR.palmTip*.85});
+  return {plant:true,head:hd*lift,lean:-3*lift,pawLift:lift,raised:['armR'],
+    armR:[shoulder*lift,elbow*lift],armL:[-12*lift,-12*lift],
+    eyes:blink(t,'open',3),mouth:'mouth_08',restMouth:!lift,
+    props:(sol,L,previous)=>[text(previous,L.head[2]-4,L.head[1]+34+3*s,'?',52,'#8a7a84',lift)]};
+}
+
+// Unlike the short, selectable gesture, waiting can last several cycles.
+// Ease both ends to rest. At the rail keep the body and both hands anchored.
+const attention=u=>beat(u,0,.065,.91,.99);
+export const waiting={
+  id:'think',duration:7.8,
+  at(t,L){return thinking(t,L,attention(t/this.duration));},
+  atRail(rest,u){
+    const tilt=attention(u),t=u*this.duration,s=S(t,2.6);
+    if(!tilt)return rest;
+    return {...rest,head:(10+1.5*s)*tilt,gaze:[4*tilt,-3*tilt],eyes:blink(t,'open',2.6),
+      props:(_,L,previous)=>[text(previous,L.head[2]-4,L.head[1]+rest.y+34+3*s,'?',52,'#8a7a84',tilt)]};
+  },
+};
+
+// Swap the pose channels, leaving asymmetric clothes, hair and art intact.
+function toward(frame,dir){
+  if(dir<0){
+    [frame.armL,frame.armR]=[frame.armR,frame.armL];
+    frame.raised=['armL'];
+    frame.head=-frame.head;
+    frame.lean=-frame.lean;
+    frame.gaze[0]=-frame.gaze[0];
+  }
+  return frame;
+}
+
 // ---------- 动作表 ----------
 export const poses=[
   // --- 待机 ---
@@ -226,35 +262,35 @@ export const poses=[
   {id:'walkStride',name:walk.name,duration:walk.duration,at:(t,L)=>ledgeWalk(walk,t,L)},
 
   // --- 互动 / 表情 ---
-  {id:'wave',name:'打招呼 · 新伙伴上场',scene:'desk',anchor:'ground',trigger:'hello / 新角色加入',
+  {id:'wave',name:'挥手打招呼',scene:'desk',anchor:'ground',trigger:'空闲挥手 / 散步时遇见伙伴',
     note:'先看向你，再把手举到脸侧，挥两下，停一停再补一下。',
-    at:t=>{
+    at:(t,L,dir)=>{
       const u=frac(t,4),up=beat(u,.035,.175,.755,.915),lift=beat(u,.015,.15,.8,.96);
       const swing=beat(u,.16,.23,.245,.31)+.90*beat(u,.31,.38,.395,.46)+beat(u,.56,.635,.66,.755);
-      return {plant:true,lean:-3.5*lift+1.8*swing,head:-7*up+4*swing,headY:-4*swing,
+      return toward({plant:true,lean:-3.5*lift+1.8*swing,head:-7*up+4*swing,headY:-4*swing,gaze:[5*lift,0],
         pawLift:lift,raised:['armR'],armR:[50*lift,54*up+43*swing],armL:[-6*lift,-8*lift],
-        eyes:up>.7?'happy':'open',mouth:up>.5?'mouth_02':'mouth_04'};
+        eyes:up>.7?'happy':'open',mouth:up>.5?'mouth_02':'mouth_04'},dir);
     }},
 
-  {id:'point',name:'指着新回复',scene:'reply',anchor:'ground',trigger:'回复到达（去聊这句 ↗）',
-    note:'右臂留在身体后方自然伸向气泡，球球手随手臂一起抬起；脚下轻蹦一下提示「快看」。',
-    at:t=>{
+  {id:'point',name:'指着新回复',scene:'reply',anchor:'ground',trigger:'私聊回复显示 / 手动借眼短评',
+    note:'靠近气泡的手臂自然伸向气泡，球球手随手臂一起抬起，脚下轻蹦一下提示「快看」。',
+    atRail(rest,u,dir){
+      const lift=beat(u,.035,.23,.74,.985),look=beat(u,0,.135,.7,.94);
+      const side=dir<0?-1:1,index=side<0?1:0;
+      const hands=rest.hands.slice(),[x,y]=hands[index];
+      hands[index]=[x+side*66*lift,y-54*lift-9*beat(u,.34,.45,.49,.61)];
+      return {...rest,hands,head:side*6*look,gaze:[side*5*look,-3*look]};
+    },
+    at:(t,L,dir)=>{
       const lift=1-ramp(frac(t,4),.76,.98);
-      return {plant:true,root:{y:-7*pos(S(t,.8))*lift},lean:5*lift,head:8*lift,
+      return toward({plant:true,root:{y:-7*pos(S(t,.8))*lift},lean:5*lift,head:8*lift,gaze:[5*lift,0],
         pawLift:lift,raised:['armR'],armR:[(78+10*S(t,.8))*lift,14*lift],armL:[-10*lift,-22*lift],
-        eyes:'open',mouth:'mouth_05'};
+        eyes:'open',mouth:'mouth_05'},dir);
     }},
 
-  {id:'think',name:'歪头想想 · 托下巴',scene:'chat',anchor:'ground',trigger:'tilt（等待回复 / 听不懂）',
+  {id:'think',name:'歪头想想 · 托下巴',scene:'chat',anchor:'ground',trigger:'等待自己的私聊回复 / 空闲想想',
     note:'头大幅歪向右侧，右臂从身侧屈肘上来，球球手轻托下巴（两骨 IK 自动适配 01 / 02 臂长）；上臂在身后、前臂与手无缝连成一体。',
-    at:(t,L)=>{const s=S(t,2.6),hd=14+2*s;
-      const chinTarget=rotPt([L.chin[0]+14,L.chin[1]-7],L.neck,hd);
-      const lift=1-ramp(frac(t,4),.76,.98);
-      const [shoulder,elbow]=reach(L,'armR',chinTarget,{bendDir:1,extra:L.armR.palmTip*.85});
-      return {plant:true,head:hd*lift,lean:-3*lift,pawLift:lift,raised:['armR'],
-        armR:[shoulder*lift,elbow*lift],armL:[-12*lift,-12*lift],
-        eyes:blink(t,'open',3),mouth:'mouth_08',restMouth:!lift,
-        props:(sol,L,previous)=>[text(previous,L.head[2]-4,L.head[1]+34+3*s,'?',52,'#8a7a84',lift)]};}},
+    at:(t,L)=>thinking(t,L,1-ramp(frac(t,4),.76,.98))},
 
   // --- 躲框 / 趴气泡 / Dock 趴睡 / 敲电脑（全部避开坐姿腿部）---
   {id:'hideChat',name:'扒着输入栏偷看',scene:'chatbar',flat:true,anchor:ledgeAnchor(34),trigger:'手动拖到输入栏或底栏',
@@ -416,7 +452,7 @@ export const poses=[
       [1.9,{plant:true,pawLift:1,root:{y:-10,sy:1.035},lean:2,head:4,armL:[76,-10],armR:[76,-10],eyes:'squeeze',mouth:'mouth_05'}],
       [2.5,{plant:true,pawLift:0,lean:0,head:0,root:{sy:.985},eyes:'soft',mouth:'mouth_06'}]])},
 
-  {id:'jump',name:'开心蹦一下',scene:'desk',anchor:'ground',trigger:'happy（被夸 / 喂食后）',
+  {id:'jump',name:'开心蹦一下',scene:'desk',anchor:'ground',trigger:'开心回应 / 喂食后',
     note:'双腿并拢屈膝蓄力（不罗圈腿），起跳时双手自然张开、小腿微收，落地再轻蹲缓冲。',
     at:t=>{
       const dip=beat(t,.01,.155,.175,.25),land=beat(t,.675,.765,.79,.98);

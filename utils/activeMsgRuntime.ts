@@ -4,6 +4,7 @@ import { subscribePageForeground } from './pageForeground';
 import { listUserSpaces } from './userSpaces';
 import { recordDiagnosticInbox } from './amsgReproductionStore';
 import { createReplyRun, isReplyStopped, withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
+import { notifyPetChatReply } from './desktopPet/chatActivity';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { ActiveMsg2InboxMessage, ActiveMsg2TaskRecord, APIConfig, RealtimeConfig, UserProfile } from '../types';
 import { defaultUserProfile } from './defaultProfiles';
@@ -2031,6 +2032,10 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
 
       // 欠着的那一轮即时对话在这里收尾；其余只有定时类的末段要记账
       const settledInstantRound = await settleFinalSegment(message, settledRounds, replyStep);
+      // 与拟人打字同一口径，离线消息和账本补收不重演新回复动作。
+      if (settledInstantRound && !shouldRenderInstantly(message.metadata, message.receivedAt, Date.now())) {
+        notifyPetChatReply(message.charId, replyRun?.lastAssistantId);
+      }
       if (!settledInstantRound && !isInstantReply && isFinalSegment(message.metadata)) {
         void recordProactiveCloudApiLog(message);
         // 打包时带进模板的回执，这条定时消息落地了才算告知过，下一次定时消息不再重提

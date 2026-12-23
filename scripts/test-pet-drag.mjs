@@ -13,13 +13,17 @@ const {outputFiles}=await build({
     "import Stage from './components/desktopPet/DesktopPetStage';",
     "import {emptyPets,togglePet} from './utils/desktopPet/state';",
     "import {loadPetRuntime} from './utils/desktopPet/runtime';",
+    "import {usePetChatView,notifyPetChatReply} from './utils/desktopPet/chatActivity';",
     "const runtime=await loadPetRuntime(), root=createRoot(document.getElementById('pets'));",
     "window.os={characters:[{id:'a',name:'Sully',chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}}],activeApp:'launcher',addToast:console.error};",
     "const state=emptyPets();togglePet(state,'a');state.scalePx=100;state.enabled=true;state.roamMode='stay';",
     "const edge=location.search.slice(1);state.pets.a.peek=edge==='left'||edge==='right';",
     "if(edge==='trio')for(const id of ['b','c']){os.characters.push({id,name:id,chibiStudio:{vectorPet:{project:runtime.createSullyProject()}}});togglePet(state,id);}",
     "Object.assign(state.pets.a,{x:edge==='right'?.88:.25,y:state.pets.a.peek?.45:1});",
-    "const render=()=>root.render(<Stage state={structuredClone(state)}/>);",
+    "function Chat({waiting,id}){usePetChatView(os.activeApp==='chat'?os.activeCharacterId:undefined,waiting,id);return null}",
+    "const render=(waiting=false,id)=>root.render(<><Chat waiting={waiting} id={id}/><Stage state={structuredClone(state)}/></>);",
+    "window.think=dock=>{os.activeCharacterId='a';state.pets.a.y=dock?1:.42;render(true)};",
+    "window.reply=id=>{document.querySelector('.sully-chat-message-ai').parentElement.id='chat-msg-'+id;notifyPetChatReply('a',id);render(false,id)};",
     "window.save=async update=>{await new Promise(done=>setTimeout(done,edge==='trio'?280:90));update(state);render()};",
     "window.enterSettings=()=>{os.activeApp='settings';document.querySelector('nav').remove();document.querySelector('main').dataset.appEntered='settings';render()};",
     "window.enterChat=app=>{os.activeApp=app;state.pets.a.y=.42;document.querySelector('main').dataset.appEntered=app;render()};",
@@ -32,6 +36,7 @@ const {outputFiles}=await build({
       'export const useOS=()=>window.os,changePets=f=>window.save(f),usePetLooks=characters=>({characters}),usePetConcert=()=>({}),BUILTIN_SULLY_ID="sully";',
       'export const usePetSettlement=noop,useLocalChatter=noop,useLocalBackHandler=noop,PaperSkiff=noop,PetEnsemble=noop,useBlobRefUrl=noop;',
       'export const blobToDataUrl=noop,getBlobForRef=noop,isBlobRef=noop;',
+      'export const recordLookSync=noop,recordScreenshotRestore=noop;',
       'export const petChat=noop,openPetChat=noop,petEvent=noop,visitCare=noop,savePetCard=noop,appLabel=noop,blocked=noop,comment=noop,capturePetView=noop,recordPetPerformance=noop;',
     ].join('\n')}));
   }}],
@@ -82,6 +87,27 @@ try{
   });
   console.log('three idle actors, first second',{idleWrites});
   if(!process.env.PET_BASELINE)assert.equal(idleWrites,0);
+  if(!process.env.PET_BASELINE){
+    await page.goto(origin+'/app?bottom');
+    await page.waitForSelector('[data-on-surface] svg[data-puppet]');
+    await page.evaluate(()=>{
+      const bar=document.querySelector('nav');
+      bar.className='sully-chat-inputbar';
+      bar.insertAdjacentHTML('beforebegin','<div class="sully-chat-messages" style="height:700px;padding-top:400px"><div id="chat-msg-42"><div class="sully-chat-message-ai"><div class="sully-chat-message-content" style="width:130px">最新回复</div></div></div></div>');
+      window.enterChat('chat');
+    });
+    for(const dock of [false,true]){
+      await page.evaluate(dock=>window.think(dock),dock);
+      await page.waitForSelector('svg[data-puppet][data-motion=think]');
+      assert.equal(await page.locator('.pet-at').getAttribute('data-ledge'),dock?'bottom':null);
+      await page.evaluate(id=>window.reply(id),dock?43:42);
+      await page.waitForSelector('svg[data-puppet][data-motion=point]');
+      await page.waitForSelector('[data-on-surface] svg[data-puppet][data-motion=lieBubble]');
+      await page.waitForSelector('svg[data-puppet][data-motion='+(dock?'hideChat':'idle')+']');
+      await page.waitForSelector(dock?'.pet-at[data-ledge=bottom]':'.pet-at:not([data-ledge])');
+    }
+    console.log('chat reply poses and restored positions OK');
+  }
   // A long conversation amplifies any document-wide style scans caused by
   // changing the puppet. Only the chat furniture is simulated here.
   for(const app of ['chat','group_chat']){

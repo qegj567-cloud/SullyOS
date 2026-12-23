@@ -2,7 +2,7 @@ import type {PetState} from './state';
 import {LANDMARKS} from './islands';
 
 export const activities = {
-    hello:'出勤见面', pat:'被摸头', lift:'被拎起', release:'放回地面', dizzy:'被晃晕', pout:'炸毛',
+    hello:'挥手打招呼', pat:'被摸头', lift:'被拎起', release:'放回地面', dizzy:'被晃晕', pout:'炸毛',
     sleepy:'犯困', wake:'睡醒', snack:'收到点心', duoGreet:'遇到另一只桌宠', observe:'闲时碎碎念',
     dance:'跳舞', keyboard:'给键盘让路', work:'打工回来', study:'上完课',
 };
@@ -52,7 +52,7 @@ const idleLines = [
 ];
 // The external overlay only needs the local lines for its supported gestures.
 // Never pass a journal, rendered memory, character identity or chat history.
-export function androidReactionLines(state: Pick<PetState, 'auto'|'corpora'> | undefined, id: string) {
+export function androidReactionLines(state: Pick<PetState, 'auto'|'corpora'> | undefined, id: string, extended=false) {
     const lines = (kind: ReactionKind) => {
         const saved = cleanLines(kind, state?.corpora?.[id]?.[kind]);
         return saved.length ? saved : kind === 'observe' ? idleLines : [fallback[kind]];
@@ -60,6 +60,8 @@ export function androidReactionLines(state: Pick<PetState, 'auto'|'corpora'> | u
     return {
         hello: lines('hello'), pat: lines('pat'), lift: lines('lift'),
         release: lines('release'), dizzy: lines('dizzy'),
+        // Earlier Android shells reject the entire handoff for any unknown key.
+        ...(extended ? {pout:lines('pout'), sleepy:lines('sleepy'), wake:lines('wake'), snack:lines('snack')} : {}),
         ...(state?.auto ? {observe: lines('observe')} : {}),
     };
 }
