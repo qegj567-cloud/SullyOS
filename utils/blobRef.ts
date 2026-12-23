@@ -30,6 +30,7 @@ import { REF_SOURCE_STORES } from './blobGc';
 import type { AppearancePreset, ChatTheme, LauncherWidgetInstance, OSTheme } from '../types';
 import { sanitizeHomeWidgetPage } from './launcherLayout';
 import { resolveBuiltinRoomAssetUrl } from './roomTemplateAssets';
+import { resolveBuiltinSullyAssetUrl } from './builtinSullyAssets';
 
 // 与 SDK 默认前缀一致（DEFAULT_PREFIX），保留字面量避免消费方多绕一层。
 export const BLOBREF_PREFIX = 'blobref:';
@@ -439,11 +440,12 @@ export async function resolveBlobRefsDeep(root: unknown): Promise<void> {
  *     解析完成前返回 undefined —— 首帧无图、令牌间切换时先空一帧再出新图，
  *     绝不把上一个（已 revoke 的）objectURL 吐给渲染层；
  *   · builtin-room-asset 令牌 / 旧样板房绝对 URL → 当前部署下的内置资源 URL；
+ *   · 内置角色出厂图片的外部地址 → 随应用发布的文件（见 ./builtinSullyAssets.ts）；
  *   · 其它（data: / http(s) / 渐变 / undefined）→ 渲染期直接透传，不等 effect、无一帧滞后。
  * 语义契约钉在 ./blobRefHook.contract.test.ts。
  */
 export function useBlobRefUrl(value: string | undefined | null): string | undefined {
     // builtin 分支在 SDK 之前解析；blobref 令牌绕过它直接交给 SDK。
-    const resolved = isBlobRef(value) ? value : resolveBuiltinRoomAssetUrl(value);
+    const resolved = isBlobRef(value) ? value : resolveBuiltinSullyAssetUrl(value) ?? resolveBuiltinRoomAssetUrl(value);
     return useBlobUrl(blobStore, resolved);
 }

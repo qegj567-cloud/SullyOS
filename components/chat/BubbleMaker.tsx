@@ -6,11 +6,13 @@ import { avatarDecorationImageStyle } from '../../utils/anniversaryGifts';
 
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowsOutSimple, CursorClick, MagnifyingGlass } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { validateScopedCss, runCssRenderabilityCheck } from '../../utils/scopedCss';
+import { confirmImportedCss } from '../../utils/importedCssGate';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE, scopeBubbleThemeCss } from '../../utils/bubbleCss';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
@@ -22,6 +24,7 @@ import Switch from '../os/Switch';
 import SegmentedControl from '../os/SegmentedControl';
 import OverflowRow from '../os/OverflowRow';
 import { CssCodeExpandModal } from './CssCodeEditor';
+import { useElementPick, usePickDraft } from '../../utils/elementPickSession';
 
 const cloneTheme = (theme: ChatTheme): ChatTheme => {
     if (typeof structuredClone === 'function') {
@@ -506,30 +509,37 @@ const PREVIEW_SCENES: PreviewScene[] = [
 ];
 
 interface ThemeMakerProps { embedded?:boolean; initialTheme?:ChatTheme; onClose?:()=>void; onSaveTheme?:(theme:ChatTheme)=>Promise<void> }
+/** 去选元素期间留存的编辑状态。 */
+interface PickedDraft {
+    editingTheme: ChatTheme; lastSavedTheme: ChatTheme; isDirty: boolean; undoStack: ChatTheme[]; redoStack: ChatTheme[];
+    userFollowAi: boolean; lastUsableCss: string; previewSceneId: string; toolSection: 'base' | 'sticker' | 'avatar';
+}
 const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onClose,onSaveTheme}) => {
     const { closeApp:closeOSApp, addCustomTheme, removeCustomTheme, addToast, characters, updateCharacter, customThemes } = useOS();
     const closeApp=onClose||closeOSApp;
+    // 去选元素时整个制作器会卸载，回来从这份草稿恢复，撤销记录也在里面
+    const picked = usePickDraft('bubble-maker', (): PickedDraft => ({ editingTheme, lastSavedTheme, isDirty, undoStack, redoStack, userFollowAi, lastUsableCss, previewSceneId, toolSection }));
     const [initialThemeId] = useState(() => `theme-${Date.now()}`);
-    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId });
-    const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>('user');
-    const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>('base'); 
-    const [previewSceneId, setPreviewSceneId] = useState(PREVIEW_SCENES[0].id);
+    const [editingTheme, setEditingTheme] = useState<ChatTheme>(()=>picked?.editingTheme??(initialTheme?{...cloneTheme(initialTheme),id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [activeTab, setActiveTab] = useState<'user' | 'ai' | 'css'>(picked ? 'css' : 'user');
+    const [toolSection, setToolSection] = useState<'base' | 'sticker' | 'avatar'>(picked?.toolSection ?? 'base'); 
+    const [previewSceneId, setPreviewSceneId] = useState(picked?.previewSceneId ?? PREVIEW_SCENES[0].id);
     const [showPreviewBgImage, setShowPreviewBgImage] = useState(true);
     const [isPreviewDark, setIsPreviewDark] = useState(false);
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-    const [userFollowAi, setUserFollowAi] = useState(false);
-    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
-    const [isDirty, setIsDirty] = useState(false);
+    const [userFollowAi, setUserFollowAi] = useState(picked?.userFollowAi ?? false);
+    const [lastSavedTheme, setLastSavedTheme] = useState<ChatTheme>(() => picked?.lastSavedTheme ?? cloneTheme(initialTheme?{...initialTheme,id:initialThemeId}:{ ...DEFAULT_THEME, id: initialThemeId }));
+    const [isDirty, setIsDirty] = useState(picked?.isDirty ?? false);
     const [pendingDiscardAction, setPendingDiscardAction] = useState<(() => void) | null>(null);
     const [pendingDeleteTheme, setPendingDeleteTheme] = useState<ChatTheme | null>(null);
     const [showLowContrastConfirm, setShowLowContrastConfirm] = useState(false);
     const [pendingSaveExit, setPendingSaveExit] = useState(false);
     const [isAppliedToPreview, setIsAppliedToPreview] = useState(false);
-    const [undoStack, setUndoStack] = useState<ChatTheme[]>([]);
-    const [redoStack, setRedoStack] = useState<ChatTheme[]>([]);
+    const [undoStack, setUndoStack] = useState<ChatTheme[]>(picked?.undoStack ?? []);
+    const [redoStack, setRedoStack] = useState<ChatTheme[]>(picked?.redoStack ?? []);
     const [previewCompareMode, setPreviewCompareMode] = useState<'single' | 'split' | 'toggle'>('single');
     const [previewToggleTarget, setPreviewToggleTarget] = useState<'A' | 'B'>('A');
-    const [lastUsableCss, setLastUsableCss] = useState('');
+    const [lastUsableCss, setLastUsableCss] = useState(picked?.lastUsableCss ?? '');
     const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
     const [editorPanelOpen, setEditorPanelOpen] = useState(true);
     const [editorBubblePos, setEditorBubblePos] = useState<{ x: number; y: number } | null>(null);
@@ -541,7 +551,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     const [assetUrlDraft, setAssetUrlDraft] = useState<Record<'bg' | 'deco' | 'avatarDeco', string>>({ bg: '', deco: '', avatarDeco: '' });
     const [isThemeLibraryOpen, setIsThemeLibraryOpen] = useState(false);
     const [themeLibrarySearch, setThemeLibrarySearch] = useState('');
-    const [cssExpandState, setCssExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const [cssExpandState, setCssExpandState] = useState<{ open: boolean; focusSearch: boolean; afterPick?: boolean }>({ open: false, focusSearch: false });
     const cssExpandTriggerRef = useRef<HTMLButtonElement | null>(null);
     const cssExpandSelectionRef = useRef<[number, number] | null>(null);
     const cssHasEmbeddedImages = (editingTheme.customCss || '').includes('data:image/');
@@ -678,6 +688,12 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         setPendingDiscardAction(() => action);
     };
 
+    const pickElement = useElementPick({
+        editor: 'bubbles', field: 'bubble-css', value: editingTheme.customCss || '', textarea: cssTextareaRef,
+        onChange: css => updateTheme(prev => ({ ...prev, customCss: css })),
+        expand: inserted => setCssExpandState({ open: true, focusSearch: false, afterPick: inserted }),
+    });
+
     const requestTabSwitch = (target: 'user' | 'ai' | 'css') => {
         if (target === activeTab) return;
         setActiveTab(target);
@@ -724,9 +740,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     return;
                 }
             }
+            try { await confirmImportedCss([{ category: 'bubbles', css: raw.customCss }]); }
+            catch (error) {
+                addToast((error as Error).message, (error as Error).name === 'AbortError' ? 'info' : 'error');
+                return;
+            }
             const baseName = String(raw.name || '导入的气泡').slice(0, 30);
             const name = customThemes.some(t => t.name === baseName) ? `${baseName}（导入）` : baseName;
-            const imported: ChatTheme = { ...raw, id: `custom-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, type: 'custom', name };
+            const imported: ChatTheme = { ...raw, customCss: css, id: `custom-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, type: 'custom', name };
             // 别人分享的文件里图是内嵌 base64，入库前顺手转成令牌：省掉 ~33% 的膨胀，
             // 内容一样的图还会跟库里已有的那份共用，不用等下次「优化资源存储」来收。
             imported.user = await bubbleStyleToBlobRefs(imported.user);
@@ -849,7 +870,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             else if (type === 'avatarDeco' && activeTab !== 'css') updateTheme(prev => ({...prev,[activeTab]:{...prev[activeTab],...UPLOADED_AVATAR_FRAME_STYLE,avatarDecoration:stored}}));
             addToast('图片上传成功', 'success');
         } catch (e: any) {
-            addToast(e.message, 'error');
+            addToast(imageFailure('气泡图片', e, file), 'error');
         }
     };
 
@@ -1540,6 +1561,15 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             <div className="flex items-center justify-between gap-2 -mb-3">
                                 <span className="text-[11px] font-bold text-slate-500">气泡 CSS 代码</span>
                                 <div className="flex items-center gap-1.5">
+                                    {pickElement && <button
+                                        type="button"
+                                        disabled={pickElement.loading}
+                                        onClick={() => pickElement.start(false)}
+                                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                                    >
+                                        <CursorClick size={14} aria-hidden="true" />
+                                        <span>选择元素</span>
+                                    </button>}
                                     <button
                                         type="button"
                                         onClick={(e) => openCssExpanded(true, e.currentTarget)}
@@ -1585,7 +1615,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                 placeholder="/* 在此输入 CSS 代码 */"
                                 tone="dark"
                                 focusSearchOnOpen={cssExpandState.focusSearch}
-                                initialSelection={cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
+                                initialSelection={cssExpandState.afterPick ? 'last-rule' : cssHasEmbeddedImages ? null : cssExpandSelectionRef.current}
+                                pickElement={pickElement}
                                 validationErrors={cssValidation.isValid ? undefined : [cssErrorSummary, ...cssErrors]}
                             />
 
@@ -1798,7 +1829,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                                         <span className="relative z-10 text-[10px] bg-white/80 px-2 py-1 rounded shadow-sm font-bold">更换底纹</span>
                                     </>
                                 ) : <span className="text-xs font-bold">+ 上传底纹图片 (Texture)</span>}
-                                <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0], 'bg')} />
+                                <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleImageUpload(f, 'bg'); }} />
                                 {activeStyle.backgroundImage && <button onClick={(e) => { e.stopPropagation(); updateStyle('backgroundImage', undefined); }} className="absolute top-2 right-2 text-[10px] bg-red-100 text-red-500 px-2 py-0.5 rounded-full z-20">移除</button>}
                             </div>
                             <div className="flex gap-2">
@@ -1924,7 +1955,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <div className="space-y-6 animate-fade-in">
                             <div onClick={() => decorationInputRef.current?.click()} className="cursor-pointer group relative h-20 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center text-slate-400 hover:border-primary/50 hover:text-primary transition-all">
                                  {activeStyle.decoration ? <TokenImg value={activeStyle.decoration} className="h-10 w-10 object-contain" /> : <span className="text-xs font-bold">+ 上传气泡角标/贴纸</span>}
-                                 <input type="file" ref={decorationInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0], 'deco')} />
+                                 <input type="file" ref={decorationInputRef} className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleImageUpload(f, 'deco'); }} />
                                  {activeStyle.decoration && <button onClick={(e) => { e.stopPropagation(); updateStyle('decoration', undefined); }} className="absolute top-2 right-2 text-[10px] bg-red-100 text-red-500 px-2 py-0.5 rounded-full">移除</button>}
                             </div>
                             <div className="flex gap-2 -mt-4">
@@ -1967,7 +1998,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                         <div className="space-y-6 animate-fade-in">
                             <div onClick={() => avatarDecoInputRef.current?.click()} className="cursor-pointer group relative h-20 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 flex items-center justify-center text-slate-400 hover:border-primary/50 hover:text-primary transition-all">
                                  {activeStyle.avatarDecoration ? <TokenImg value={activeStyle.avatarDecoration} className="h-10 w-10 object-contain" /> : <span className="text-xs font-bold">+ 上传头像框/挂件</span>}
-                                 <input type="file" ref={avatarDecoInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0], 'avatarDeco')} />
+                                 <input type="file" ref={avatarDecoInputRef} className="hidden" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void handleImageUpload(f, 'avatarDeco'); }} />
                                  {activeStyle.avatarDecoration && <button onClick={(e) => { e.stopPropagation(); updateStyle('avatarDecoration', undefined); }} className="absolute top-2 right-2 text-[10px] bg-red-100 text-red-500 px-2 py-0.5 rounded-full">移除</button>}
                             </div>
                             <div className="flex gap-2 -mt-4">

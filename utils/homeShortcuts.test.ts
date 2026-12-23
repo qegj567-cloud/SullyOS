@@ -6,6 +6,7 @@ import {HomeShortcuts, useHomeShortcutOpen, useHomeShortcuts} from '../component
 import {AppID, type OSTheme} from '../types';
 import {mergeAppliedTheme, selectBeautyShareContents} from './beautyShareContents';
 import {assignHomeShortcut, cleanHomeShortcuts, homeShortcutById} from './homeShortcuts';
+import {writeDisabledApps} from './disabledApps';
 import {handleLocalBack} from './localBackHandlers';
 
 const {os, track} = vi.hoisted(() => ({
@@ -137,4 +138,27 @@ it('独立保存每种皮肤的常用应用，剔除私有条目、隐藏页面�
   const local = {homeShortcuts:music,homeWidgetPage:{launcherMusicVisible:false}};
   expect(mergeAppliedTheme(pack.theme,local,{desktop:false})).toMatchObject(local);
   expect(mergeAppliedTheme({},local).homeShortcuts).toEqual(music);
+});
+
+it('换上来的应用停用时退回原来的图标，保存的选择不变', () => {
+  os.theme = {skin:'homely', homeShortcuts:{homely:{'homely-call':AppID.Social}}};
+  render();
+  expect(first().textContent).toContain('Spark');
+  act(() => writeDisabledApps([AppID.Social]));
+  expect(first().textContent).toContain('电话');
+  expect(first().hidden).toBe(false);
+  expect(os.theme.homeShortcuts?.homely?.['homely-call']).toBe(AppID.Social);
+  act(() => writeDisabledApps([]));
+  expect(first().textContent).toContain('Spark');
+});
+
+it('原来的应用停用、又没换过别的时隐藏这个位置', () => {
+  act(() => root.render(React.createElement(function Slot() {
+    const item = useHomeShortcuts()('mobilegame-dock-social', AppID.Social);
+    return React.createElement('button', item.props, item.app.name);
+  })));
+  const slot = () => host.querySelector<HTMLButtonElement>('[data-home-shortcut="mobilegame-dock-social"]')!;
+  expect(slot().hidden).toBe(false);
+  act(() => writeDisabledApps([AppID.Social]));
+  expect(slot().hidden).toBe(true);
 });

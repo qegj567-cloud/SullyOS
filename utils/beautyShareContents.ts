@@ -39,6 +39,7 @@ export function beautyShareContents(value: unknown):BeautyShareContent[] {
     const photos=photoConfigs({...pack.theme,homeWidgetPage:sanitizeHomeWidgetPage(pack.theme?.homeWidgetPage)}).length;
     if(templates.length)result.push({key:'templates',label:`自制组件模板（${templates.length} 个）：`+templates.map(item=>item.name||item.id).join('、')});
     if(typeof pack.theme?.launcherWidgetCss==='string'&&pack.theme.launcherWidgetCss.trim())result.push({key:'widgetCss',label:'组件样式'});
+    if(typeof pack.theme?.systemCustomCss==='string'&&pack.theme.systemCustomCss.trim())result.push({key:'systemCss',label:'系统样式'});
     if(photos)result.push({key:'photos',label:`照片组件里的照片（${photos} 张）`,optIn:true});
   }
   const css=parts.css||'';
@@ -83,6 +84,7 @@ export function selectBeautyShareContents(value:unknown,selection:BeautyShareSel
     // 不带模板时，用这些模板的组件连同它们的位置一起去掉，不留下画不出来的格子
     if(selection.templates===false){for(const item of templatesOf(pack.theme))Object.assign(pack.theme,removeCustomWidgetPatch(pack.theme,item.id));delete pack.theme.launcherCustomWidgets;}
     if(selection.widgetCss===false)delete pack.theme.launcherWidgetCss;
+    if(selection.systemCss===false)delete pack.theme.systemCustomCss;
     if(selection.desktop===false)for(const field of desktopFields)delete pack.theme[field];
     if(selection.layout===false){delete pack.chatLayout;for(const key of Object.keys(pack.theme))if(isLayout(key))delete pack.theme[key];}
     for(const [key,field] of Object.entries(appearanceParts))if(key!=='css'&&selection[key]===false)delete pack.theme[field];
@@ -114,7 +116,7 @@ export function presetSelectionAnalytics(value:unknown,selection:BeautyShareSele
 }
 /**
  * 应用外观预设时算出最终主题：勾选的部分用预设的，取消勾选的部分保留本机现有的。
- * 预设里本来就没有的部分不在勾选项里，照旧跟着预设整份替换。
+ * 预设里本来就没有的部分不在勾选项里，照旧跟着预设整份替换；系统样式和特殊皮肤的快捷入口、组件页例外，沿用本机的。
  * 自制组件模板是本机的模板库，只往里加（同 id 的换成预设里的），应用预设不会删掉本机已有的模板。
  * keepAppWidget 判断预设里的 App 自带组件还有没有主人（本机装着、还登记着，见 customAppWidgetKeeper），有主人的照预设原样恢复；
  * 不传时一个都不留。
@@ -130,6 +132,10 @@ export function mergeAppliedTheme(preset:any,local:any,selection:BeautyShareSele
   if(off('bubbles'))keep('chatDefaultBubbleStyle');
   if(off('layout'))for(const key of Object.keys(local||{}))if(isLayout(key))keep(key);
   if(off('widgetCss'))keep('launcherWidgetCss');
+  // 预设里没有系统样式（功能上线前存的都没有）时沿用本机的：整段手写的 CSS 不能不声不响地没了。预设写了空的才算清掉。
+  if(off('systemCss')||typeof theme.systemCustomCss!=='string'){
+    if(typeof local?.systemCustomCss==='string')theme.systemCustomCss=local.systemCustomCss;else delete theme.systemCustomCss;
+  }
   if(off('desktop'))for(const field of desktopFields)keep(field);
   else if(theme.launcherLayouts)theme.launcherLayouts=carryCustomAppEntries(theme.launcherLayouts,local?.launcherLayouts);
   // 旧预设不含特殊皮肤的快捷入口和组件页，沿用本机设置。

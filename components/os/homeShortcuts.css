@@ -1,3 +1,8 @@
+/* 各套桌面的按钮自带 display，盖过浏览器给 hidden 的默认样式 */
+[data-home-shortcut][hidden] { display: none !important; }
+/* 手游桌面底栏中间是罗盘，两侧要对称：只看不见、位置留着 */
+[data-home-shortcut^="mobilegame-dock-"][hidden] { display: flex !important; visibility: hidden; }
+
 [data-home-shortcut] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;

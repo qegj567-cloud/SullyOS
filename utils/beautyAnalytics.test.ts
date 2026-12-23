@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
+import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected, trackBeautyImportRejected, trackBeautyRemoteStyle} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -39,5 +39,40 @@ it('counts only whitebox save attempts and fixed failure stages', () => {
   trackWhiteboxSave('PRIVATE CSS' as never);
   expect(vi.mocked(trackEvent).mock.calls).toEqual([
     ['尝试保存白框预设'], ['白框预设保存失败', {阶段: '检查草稿'}], ['白框预设保存失败', {阶段: '写入收藏'}],
+  ]);
+});
+
+it('counts element picking by editor only, never the selector or HTML', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackElementPick('start', 'whitebox'); trackElementPick('use', 'bubbles'); trackElementPick('copy', 'psyche'); trackElementPick('cancel', 'whitebox', true);
+  trackElementPickFailure('load'); trackElementPickFailure('deleted'); trackElementPickFailure('https://secret.invalid' as never);
+  for (const editor of ['profile', 'schedule', 'journal', 'widgets', 'system']) trackElementPick('start', editor);
+  for (const poison of ['.sully-chat-card-title', '<div>PRIVATE</div>', '__proto__', 'date']) {
+    trackElementPick('use', poison); trackElementPick('cancel', poison); trackElementPick('use', 'whitebox', poison as never); trackElementPick(poison as never, 'whitebox');
+  }
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([
+    ['开始选择美化元素', {编辑器: '白框'}], ['使用所选美化元素', {编辑器: '气泡', 遇到无名称元素: '否'}], ['复制美化元素给 AI', {编辑器: '心象'}],
+    ['取消选择美化元素', {编辑器: '白框', 遇到无名称元素: '是'}],
+    ['美化元素选择失败', {原因: '加载失败'}], ['美化元素选择失败', {原因: '原聊天已删除'}],
+    ...['角色名片', '日程卡', '交换日记', '组件样式', '系统样式'].map(label => ['开始选择美化元素', {编辑器: label}]),
+    ...Array(4).fill(['使用所选美化元素', {编辑器: '白框', 遇到无名称元素: '否'}]),
+  ]);
+});
+
+it('reports a rejected system style by fixed reason only', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackSystemStyleRejected('invalid'); trackSystemStyleRejected('loaded');
+  for (const poison of ['.sully-dock{color:red}', '第 1 行：选择器', '__proto__', 'constructor']) trackSystemStyleRejected(poison as never);
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([['系统样式未生效', {原因: '校验未通过'}], ['系统样式未生效', {原因: '复核未通过'}]]);
+});
+
+it('reports import checks by category and outcome only, never selectors, CSS or hosts', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackBeautyImportRejected('bubbles'); trackBeautyImportRejected('widgets');
+  trackBeautyRemoteStyle(true); trackBeautyRemoteStyle(false);
+  for (const poison of ['html{display:none}', 'fonts.example', '__proto__', 'sound']) { trackBeautyImportRejected(poison); trackBeautyRemoteStyle(poison as never); }
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([
+    ['美化导入被拒', {分类: '气泡'}], ['美化导入被拒', {分类: '组件样式'}],
+    ['询问加载外部样式', {结果: '允许'}], ['询问加载外部样式', {结果: '取消'}],
   ]);
 });

@@ -17,13 +17,19 @@ beforeEach(() => {
     mocks.share.mockResolvedValue({});
     vi.stubGlobal('navigator', {});
     vi.stubGlobal('FileReader', class {
-        result = ''; onloadend?: () => void;
-        readAsDataURL(blob: Blob) { void blob.arrayBuffer().then(data => { this.result = `data:${blob.type};base64,${Buffer.from(data).toString('base64')}`; this.onloadend?.(); }); }
+        result = ''; onload?: () => void; onloadend?: () => void;
+        readAsDataURL(blob: Blob) { void blob.arrayBuffer().then(data => { this.result = `data:${blob.type};base64,${Buffer.from(data).toString('base64')}`; this.onload?.(); this.onloadend?.(); }); }
     });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('native binary share files', () => {
+    it('文本分享文件里内嵌的照片不带拍摄信息', async () => {
+        const image = (bytes: string) => `data:image/jpeg;base64,${btoa(bytes)}`;
+        await shareOrDownloadFile({ content: JSON.stringify({ avatar: image('\xff\xd8\xff\xe1\0\x05GPS\xff\xd9') }), fileName: 'card.json' });
+        expect(JSON.parse(mocks.write.mock.calls[0][0].data)).toEqual({ avatar: image('\xff\xd8\xff\xd9') });
+    });
+
     const restored = { pluginId: 'Share', methodName: 'share', success: true };
 
     it('recovers a confirmed system backup after Android recreates the WebView, exactly once', async () => {

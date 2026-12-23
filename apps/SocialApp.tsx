@@ -1,11 +1,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
 import { putImageBlob } from '../utils/blobRef';
+import { useImagePicker } from '../hooks/useImagePicker';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -18,9 +21,6 @@ import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-// twemoji 的文件名不带 FE0F（带 ZWJ 的组合除外），如 1f3d6-fe0f 要取 1f3d6.png；贴纸 code 本身保留 FE0F，存进帖子的 emoji 才按彩色显示
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint.includes('200d') ? codepoint : codepoint.replace(/-fe0f/g, '')}.png`;
 
 // 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
 const SPARK_PROFILE_STATS = [
@@ -129,8 +129,6 @@ const SocialApp: React.FC = () => {
     const [userBgImage, setUserBgImage] = useState('');
     const [isEditingId, setIsEditingId] = useState(false);
     
-    const userBgInputRef = useRef<HTMLInputElement>(null);
-    const socialAvatarInputRef = useRef<HTMLInputElement>(null);
 
     // Refs
     const commentsEndRef = useRef<HTMLDivElement>(null);
@@ -376,39 +374,23 @@ const SocialApp: React.FC = () => {
         </div>
     );
 
-    const handleUserBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                // 背景图存二进制：assets 行里只留 blobref 令牌，渲染走 TokenImg。
-                // 旧令牌不主动删（同一张图可能被别处引用），交给孤儿 GC。
-                const blob = await processImageToBlob(file, { skipCompression: true });
-                const ref = await putImageBlob(blob);
-                setUserBgImage(ref);
-                // Save to DB Assets
-                await DB.saveAsset('spark_user_bg', ref);
-                addToast('背景图已更新', 'success');
-            } catch (err) {
-                addToast('图片处理失败', 'error');
-            }
-        }
-    };
+    const userBgPicker = useImagePicker('Spark 主页背景', async file => {
+        // 背景图存二进制：assets 行里只留 blobref 令牌，渲染走 TokenImg。
+        // 旧令牌不主动删（同一张图可能被别处引用），交给孤儿 GC。
+        const blob = await processImageToBlob(file, { skipCompression: true });
+        const ref = await putImageBlob(blob);
+        await DB.saveAsset('spark_user_bg', ref);
+        setUserBgImage(ref);
+        addToast('背景图已更新', 'success');
+    });
 
-    const handleSocialAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                // 头像同样只存令牌；这里改的是 socialProfile 内存态，
-                // 落库在 saveUserProfileChanges（点「保存资料」时整个 JSON 写回）。
-                const blob = await processImageToBlob(file);
-                const ref = await putImageBlob(blob);
-                setSocialProfile(prev => ({ ...prev, avatar: ref }));
-                trackEvent('更换 Spark 头像');
-            } catch (err: any) {
-                addToast(err.message, 'error');
-            }
-        }
-    };
+    const socialAvatarPicker = useCropPicker('Spark 头像', async blob => {
+        // 头像同样只存令牌；这里改的是 socialProfile 内存态，
+        // 落库在 saveUserProfileChanges（点「保存资料」时整个 JSON 写回）。
+        const ref = await putImageBlob(blob);
+        setSocialProfile(prev => ({ ...prev, avatar: ref }));
+        trackEvent('更换 Spark 头像');
+    }, { round: true });
 
     const saveUserProfileChanges = async () => {
         localStorage.setItem('spark_user_id', userSparkId);
@@ -830,7 +812,8 @@ ${buildSparkCommentHistory(post)}
                     </div>
                 </div>
             </div>
-            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
+            {/* 触屏常显，只在有鼠标时才悬停浮现：悬停才出现的按钮会让 iOS 把第一次点按当成悬停，帖子要点两次才打开 */}
+            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
         </div>
     );
 
@@ -1120,7 +1103,7 @@ ${buildSparkCommentHistory(post)}
                         <div className="min-h-full bg-white/80 backdrop-blur-xl animate-fade-in">
                             {/* Profile Header (Enhanced) */}
                             <div className="relative group">
-                                <div className="h-40 w-full overflow-hidden bg-slate-200 relative cursor-pointer" onClick={() => userBgInputRef.current?.click()}>
+                                <div className="h-40 w-full overflow-hidden bg-slate-200 relative cursor-pointer" onClick={userBgPicker.open}>
                                     {userBgImage ? (
                                         <TokenImg value={userBgImage} className="w-full h-full object-cover" />
                                     ) : (
@@ -1129,17 +1112,15 @@ ${buildSparkCommentHistory(post)}
                                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                                         <span className="text-white text-xs font-bold bg-black/30 px-3 py-1 rounded-full backdrop-blur-md">更换背景</span>
                                     </div>
-                                    <input type="file" ref={userBgInputRef} className="hidden" accept="image/*" onChange={handleUserBgUpload} />
                                 </div>
                                 
                                 <div className="px-6 relative -mt-12 flex justify-between items-end">
                                     {/* Social Avatar - Clickable to change */}
-                                    <div className="w-24 h-24 rounded-full p-1 bg-white/90 backdrop-blur-md shadow-lg relative group cursor-pointer" onClick={() => socialAvatarInputRef.current?.click()}>
+                                    <div className="w-24 h-24 rounded-full p-1 bg-white/90 backdrop-blur-md shadow-lg relative group cursor-pointer" onClick={socialAvatarPicker.open}>
                                         <TokenImg value={socialProfile.avatar} className="w-full h-full rounded-full object-cover" />
                                         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-full">
                                             <span className="text-white text-[10px] font-bold">更换</span>
                                         </div>
-                                        <input type="file" ref={socialAvatarInputRef} className="hidden" accept="image/*" onChange={handleSocialAvatarUpload} />
                                     </div>
 
                                     <div className="flex gap-2 mb-2">
@@ -1255,6 +1236,8 @@ ${buildSparkCommentHistory(post)}
             </div>
 
             {selectedPost && renderDetail()}
+            {userBgPicker.input}
+            {socialAvatarPicker.element}
             {confirmDialog}
         </div>
     );

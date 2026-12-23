@@ -52,7 +52,7 @@ describe('快捷方式清单', () => {
   });
 
   it('这台设备只运行过审的 App 时，没过审的不进清单', () => {
-    vi.spyOn(iosPackage, 'packageHas').mockReturnValue(false);
+    vi.spyOn(iosPackage, 'packageHas').mockImplementation((feature) => feature === 'customApps');
     expect(buildCustomAppShortcutBlock([makeApp({ source: 'file' })], priv())).toBe('');
     expect(buildCustomAppShortcutBlock([makeApp()], priv())).not.toBe('');
   });

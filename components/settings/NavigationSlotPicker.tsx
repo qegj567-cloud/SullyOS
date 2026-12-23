@@ -7,6 +7,7 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { normalizeShortcutSearchText, shortcutSearchTerms, NAVIGATION_SLOT_APPS, ROOM_SHORTCUT_MODES, APP_SHORTCUT_ENTRIES, RESOURCE_SHORTCUT_APPS, hasShortcutChildren, getShortcutEntry, type NavigationShortcut, type ShortcutCharacter, type ShortcutWorld, type ShortcutResources } from '../../utils/navigationShortcuts';
 import './NavigationSlotPicker.css';
 import { setNavigationPickerOpen } from '../../utils/navigationBall';
+import { isAppDisabled } from '../../utils/disabledApps';
 
 type Option = { id: string; name: string; detail: string; icon?: string; avatar?: string; aliases?: string; onChoose: () => void };
 /** 设置页传进来的是完整角色资料，带头像就显示头像，没有再退回首字 */
@@ -123,7 +124,7 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
   const modeName = ROOM_SHORTCUT_MODES.find(mode => mode.id === roomTab)?.name || entry?.name;
   const destination = () => ({ appId: appId!, ...(roomTab ? { roomTab } : {}), ...(entryId ? { entryId } : {}) });
   const options = useMemo<Option[]>(() => {
-    if (!appId) return NAVIGATION_SLOT_APPS.map(app => ({ id: app.id, name: app.name, detail: hasShortcutChildren(app.id) ? '可选择具体入口' : '打开 App', icon: app.icon, aliases: APP_SEARCH_ALIASES[app.id], onChoose: () => chooseApp(app.id) }));
+    if (!appId) return NAVIGATION_SLOT_APPS.filter(app => !isAppDisabled(app.id)).map(app => ({ id: app.id, name: app.name, detail: hasShortcutChildren(app.id) ? '可选择具体入口' : '打开 App', icon: app.icon, aliases: APP_SEARCH_ALIASES[app.id], onChoose: () => chooseApp(app.id) }));
     if (isRoomMode) return ROOM_SHORTCUT_MODES.map(mode => ({ id: mode.id, name: mode.name, detail: mode.detail, icon: 'Room', onChoose: () => { setRoomTab(mode.id); setQuery(''); } }));
     // 分区和具体内容没有自己的图标时沿用所属 App 的图标，不用单字方块
     const appIcon = NAVIGATION_SLOT_APPS.find(app => app.id === appId)?.icon;

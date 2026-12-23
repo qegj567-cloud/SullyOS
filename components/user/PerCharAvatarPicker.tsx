@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
-import { processImage } from '../../utils/file';
-import { migrateDataUrlToRef } from '../../utils/blobRef';
+import { putImageBlobDeduped } from '../../utils/blobRef';
+import { useCropPicker } from '../os/ImageCropDialog';
 import TokenImg from '../os/TokenImg';
 import CharacterUserPersonaEditor from '../character/CharacterUserPersonaEditor';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
@@ -38,7 +38,7 @@ const PerCharAvatarPicker: React.FC = () => {
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [urlDraft, setUrlDraft] = useState('');
-    const uploadRef = useRef<HTMLInputElement>(null);
+    const uploadTargetRef = useRef<string | null>(null);
     useLocalBackHandler(() => { setEditingId(null); return true; }, 30, editingId !== null);
 
     const filtered = useMemo(() => {
@@ -58,9 +58,11 @@ const PerCharAvatarPicker: React.FC = () => {
     };
 
     const setOverride = (charId: string, avatar: string | undefined) => {
-        const next = { ...overrides };
-        if (avatar) next[charId] = avatar; else delete next[charId];
-        updateUserProfile({ perCharAvatars: next });
+        return updateUserProfile(prev => {
+            const next = { ...prev.perCharAvatars };
+            if (avatar) next[charId] = avatar; else delete next[charId];
+            return { perCharAvatars: next };
+        });
     };
 
     const editingChar = editingId ? characters.find(c => c.id === editingId) : null;
@@ -85,20 +87,14 @@ const PerCharAvatarPicker: React.FC = () => {
         addToast('已设置该角色的聊天头像', 'success');
     };
 
-    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file || !editingId) return;
-        try {
-            const base64 = await processImage(file);
-            // 本地上传的图存令牌（图床外链那条路不经过这里，原样存字符串即可）
-            setOverride(editingId, await migrateDataUrlToRef(base64));
-            setUrlDraft('');
-            addToast('已设置该角色的聊天头像', 'success');
-        } catch (err: any) {
-            addToast(err.message, 'error');
-        }
-    };
+    // 图床外链不经过这里，原样存字符串即可
+    const uploadPicker = useCropPicker('专属头像', async blob => {
+        const targetId = uploadTargetRef.current;
+        if (!targetId) return;
+        await setOverride(targetId, (await putImageBlobDeduped(blob)).token);
+        setUrlDraft('');
+        addToast('已设置该角色的聊天头像', 'success');
+    }, { round: true });
 
     if (characters.length === 0) return null;
 
@@ -234,7 +230,7 @@ const PerCharAvatarPicker: React.FC = () => {
                         </div>
 
                         <div className="flex gap-2">
-                            <button onClick={() => uploadRef.current?.click()}
+                            <button onClick={() => { uploadTargetRef.current = editingChar.id; uploadPicker.open(); }}
                                 className="flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-slate-600 active:scale-[0.98] transition-transform">
                                 本地上传（保存至本机）
                             </button>
@@ -246,11 +242,11 @@ const PerCharAvatarPicker: React.FC = () => {
                                 </button>
                             )}
                         </div>
-                        <input type="file" ref={uploadRef} className="hidden" accept="image/*" onChange={handleUpload} />
                         <CharacterUserPersonaEditor key={editingChar.id} value={editingChar.userPersona} onChange={value => updateCharacter(editingChar.id, { userPersona: value })} />
                     </div>
                 </div>
             )}
+            {uploadPicker.element}
         </div>
     );
 };

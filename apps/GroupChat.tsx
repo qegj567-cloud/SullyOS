@@ -1,6 +1,8 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
+import { twemojiUrl } from '../utils/twemoji';
 import { plainChatText } from '../utils/chatPlainText';
 import { putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { resolveDialogueApi } from '../utils/characterApi';
@@ -15,6 +17,8 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import { ChatImageGroup } from '../components/chat/ChatImage';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
@@ -50,7 +54,7 @@ import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import ChatLayoutSettings from '../components/chat/ChatLayoutSettings';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
-import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { isScheduleFeatureOn } from '../utils/scheduleFeature';
@@ -162,6 +166,7 @@ import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
 import ChromeCssEditor from '../components/chat/ChromeCssEditor';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
 import { WhiteboxSound, parseWhiteboxSound, upsertWhiteboxSound, stripWhiteboxSoundDirective, unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { buildHtmlPrompt } from '../utils/htmlPrompt';
@@ -177,8 +182,6 @@ import {
     planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 // 复用 Chat.tsx 的高颜值样式逻辑，但针对群聊微调
 const PRESET_THEME_GROUP: ChatTheme = {
@@ -312,8 +315,13 @@ const GroupChat: React.FC = () => {
     const [profileMemberId, setProfileMemberId] = useState<string | null>(null);
     const [profileSchedule, setProfileSchedule] = useState<DailySchedule | null>(null);
     const [decorationCollapsed, setDecorationCollapsed] = useState(false);
+    // 「选择元素」从群聊白框出发，选完回到同一个群的白框页
+    const pickRound = usePickReopen(ShortcutAppID.GroupChat, origin => groups.some(group => group.id === origin.groupId), origin => {
+        if (activeGroup?.id !== origin.groupId) { setActiveGroup(groups.find(group => group.id === origin.groupId)!); setMessages([]); }
+        setView('chat'); setShowPanel('none'); setDecorationCollapsed(false); setModalType('chrome-css');
+    });
     const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
-    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
+    const selfHarmNotice = useSelfHarmNotice();
     useEffect(() => { setVoiceDialogueLines(null); }, [activeGroup?.id, view]);
 
     // Data State
@@ -349,7 +357,6 @@ const GroupChat: React.FC = () => {
     // Refs
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const groupAvatarInputRef = useRef<HTMLInputElement>(null);
     // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
     const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
     const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
@@ -808,22 +815,18 @@ const GroupChat: React.FC = () => {
         addToast(finalizedNpcs.renamed ? `群信息已更新，${finalizedNpcs.renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
     };
 
-    const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || !activeGroup) return;
-        try {
-            const base64 = await processImage(file);
-            // 群头像存令牌，二进制单独躺在 blob_assets 里；转不动时原样还回 data URL，图不会丢
-            const avatar = await migrateDataUrlToRef(base64);
-            // 走 context 的 updateGroup：同步内存 groups + DB，
-            // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
-            await updateGroup(activeGroup.id, { avatar });
-            setActiveGroup({ ...activeGroup, avatar });
-            addToast('群头像已修改', 'success');
-        } catch (err: any) {
-            addToast('图片处理失败', 'error');
-        }
-    };
+    // 裁剪期间可能从通知切到别的群，存给打开选图时的那个
+    const groupAvatarTargetRef = useRef<string | null>(null);
+    const groupAvatarPicker = useCropPicker('群头像', async blob => {
+        const targetId = groupAvatarTargetRef.current;
+        if (!targetId) return;
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        // 走 context 的 updateGroup：同步内存 groups + DB，
+        // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
+        await updateGroup(targetId, { avatar });
+        setActiveGroup(prev => prev?.id === targetId ? { ...prev, avatar } : prev);
+        addToast('群头像已修改', 'success');
+    });
 
     const toggleMemberSelection = (id: string) => {
         const next = new Set(selectedMembers);
@@ -988,7 +991,7 @@ const GroupChat: React.FC = () => {
             // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
             if (await claimLargeImageRoundNotice([...messages, { role: 'user', type: 'image', content }])) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
         } catch (err) {
-            addToast('图片发送失败', 'error');
+            addToast(imageFailure('群聊图片', err, file), 'error');
         } finally {
             // 实际发送由 handleSendMessage 标记；这里仅覆盖图片处理期间的等待。
             finishImage(false);
@@ -2080,16 +2083,16 @@ const GroupChat: React.FC = () => {
 
     if (view === 'list') {
         return (
-            <div className="h-full w-full bg-slate-50 flex flex-col font-light">
+            <div className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
                 <ChatRuntimeStyle />
                 {/* 顶部让位用 chrome-top（安全区 + SullyOS 状态栏），透明 + backdrop-blur，下方列表透出+模糊，避免 header 白 bg 在刘海下铺一条突兀白带 */}
-                <div className="shrink-0 z-10 sticky top-0">
-                    <div className={reducedBlur ? 'bg-white/95' : 'bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
-                    <div className={`${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
-                        <BackButton onClick={closeApp} className="text-slate-600" />
-                    <span className="font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
+                <div className="sully-group-list-header shrink-0 z-10 sticky top-0">
+                    <div className={reducedBlur ? 'sully-group-list-header-top bg-white/95' : 'sully-group-list-header-top bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
+                    <div className={`sully-group-list-header-row ${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
+                        <BackButton onClick={closeApp} className="sully-group-list-back text-slate-600" />
+                    <span className="sully-group-list-title font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
-                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
+                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="sully-group-list-create p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     </button>
                     </div>
@@ -2097,9 +2100,9 @@ const GroupChat: React.FC = () => {
 
                 <div className="p-4 space-y-3 overflow-y-auto">
                     {groups.map(g => (
-                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
+                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="sully-group-list-item bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
                             {/* Group Avatar Logic */}
-                            <div className="w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
+                            <div className="sully-group-list-avatar w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
                                 {g.avatar ? (
                                     <TokenImg value={g.avatar} className="w-full h-full object-cover" />
                                 ) : (
@@ -2112,8 +2115,8 @@ const GroupChat: React.FC = () => {
                                 )}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <div className="font-bold text-slate-700 truncate text-base">{g.name}</div>
-                                <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                                <div className="sully-group-list-name font-bold text-slate-700 truncate text-base">{g.name}</div>
+                                <div className="sully-group-list-note text-xs text-slate-400 mt-1 flex items-center gap-1">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="M7 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM14.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1.615 16.428a1.224 1.224 0 0 1-.569-1.175 6.002 6.002 0 0 1 11.908 0c.058.467-.172.92-.57 1.174A9.953 9.953 0 0 1 7 18a9.953 9.953 0 0 1-5.385-1.572ZM14.5 16h-.106c.07-.297.088-.611.048-.933a7.47 7.47 0 0 0-1.588-3.755 4.502 4.502 0 0 1 5.874 2.636.818.818 0 0 1-.36.98A7.465 7.465 0 0 1 14.5 16Z" /></svg>
                                     {g.members.length} 成员
                                 </div>
@@ -2122,7 +2125,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     ))}
                     {groups.length === 0 && (
-                        <div className="text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
+                        <div className="sully-group-list-empty text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
                             <UsersThree size={36} className="opacity-50" />
                             暂无群聊，点击右上角创建
                         </div>
@@ -2320,7 +2323,7 @@ const GroupChat: React.FC = () => {
                         </button>
                     </div>
                 )}
-                {renderedMessages.map((m, i) => {
+                <ChatImageGroup messages={renderedMessages}>{renderedMessages.map((m, i) => {
                     const isUser = m.role === 'user';
                     const char = characters.find(c => c.id === m.charId);
                     const prevMessage = i > 0 ? renderedMessages[i - 1] : null;
@@ -2379,7 +2382,7 @@ const GroupChat: React.FC = () => {
                             onPlayVoice={!isUser && (voiceData || voiceReadyMembers.has(m.charId)) ? groupVoice.onPlayVoice : undefined}
                         />
                     );
-                })}
+                })}</ChatImageGroup>
                 {/* 流式预览：心象卡与临时气泡，落库后整轮换成正式消息。 */}
                 {streamPreview && !selectionMode && streamPreview.thinking && (() => {
                     const psycheOptions = memberPsycheOptions.get(streamPreview.thinking.charId);
@@ -2460,9 +2463,9 @@ const GroupChat: React.FC = () => {
                 showPanel={showPanel}
                 setShowPanel={setShowPanel}
                 onSend={() => {
-                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型、不埋点。
+                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型。
                     const input = draft.read();
-                    if (IS_IOS_PACKAGE && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
+                    if (IS_IOS_PACKAGE) void selfHarmNotice.check(input);
                     void handleSendMessage(input);
                 }}
                 onGenerate={() => { void triggerGroupAI(); }}
@@ -2501,60 +2504,60 @@ const GroupChat: React.FC = () => {
                 acnh={acnh}
                 actionsContent={
                     <div role="group" aria-label="群聊功能面板" className="p-4 grid grid-cols-4 gap-x-2 gap-y-5">
-                        <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
+                        <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
                                 <ImageIcon className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">相册</span>
+                            <span className="sully-chat-action-label text-xs font-bold">相册</span>
                         </button>
 
-                        <button onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
+                        <button data-chat-action="red-packet" onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
                                 <Money className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">红包</span>
+                            <span className="sully-chat-action-label text-xs font-bold">红包</span>
                         </button>
 
-                        <button onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <span className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
-                            <span className="text-xs font-bold">小游戏</span>
+                        <button data-chat-action="games" onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <span className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
+                            <span className="sully-chat-action-label text-xs font-bold">小游戏</span>
                         </button>
 
-                        <button onClick={openGroupSettings} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
+                        <button data-chat-action="settings" onClick={openGroupSettings} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
                                 <GearSix className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">群设置</span>
+                            <span className="sully-chat-action-label text-xs font-bold">群设置</span>
                         </button>
 
-                        <button
+                        <button data-chat-action="reroll"
                             onClick={() => { if (canReroll) { setShowPanel('none'); handleReroll(); } }}
                             disabled={!canReroll}
-                            className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
+                            className={`sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
                                 <ArrowsClockwise className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">重新生成</span>
+                            <span className="sully-chat-action-label text-xs font-bold">重新生成</span>
                         </button>
 
                         {/* 和私聊一样只留一个「聊天装扮」入口，白框和提示音是面板里的两个分类 */}
-                        <button onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
+                        <button data-chat-action="decoration" onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
                                 <PaintBrush className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天装扮</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天装扮</span>
                         </button>
 
-                        <button onClick={() => handlePanelAction('export-chat')} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
+                        <button data-chat-action="records" onClick={() => handlePanelAction('export-chat')} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
                                 <BookOpenText className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天记录管理</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天记录管理</span>
                         </button>
 
                         {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
-                        <button
+                        <button data-chat-action="html"
                             onClick={() => {
                                 if (!activeGroup) return;
                                 const next = !activeGroup.htmlModeEnabled;
@@ -2564,13 +2567,13 @@ const GroupChat: React.FC = () => {
                                 trackEvent('开启群聊 HTML 模式', { state: next ? 'on' : 'off' });
                             }}
                             onContextMenu={(e) => { e.preventDefault(); setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
-                            className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
+                            className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
                                 <Code className="w-6 h-6" weight="bold" />
                                 {activeGroup?.htmlModeEnabled && <span className="sully-chat-badge-dot absolute -top-1 -right-1 w-3 h-3 rounded-full bg-fuchsia-500 border-2 border-white" />}
                             </div>
-                            <span className="text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
+                            <span className="sully-chat-action-label text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
                         </button>
                     </div>
 
@@ -2595,11 +2598,10 @@ const GroupChat: React.FC = () => {
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
-                        <div onClick={() => groupAvatarInputRef.current?.click()} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
+                        <div onClick={() => { groupAvatarTargetRef.current = activeGroup?.id ?? null; groupAvatarPicker.open(); }} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
                             {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold">更换头像</span>}
                             <div className="absolute inset-0 bg-black/20 hidden group-hover:flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" /></svg></div>
                         </div>
-                        <input type="file" ref={groupAvatarInputRef} className="hidden" accept="image/*" onChange={handleGroupAvatarUpload} />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群名称</label>
@@ -3009,7 +3011,9 @@ const GroupChat: React.FC = () => {
                                     <h3>界面与头像</h3>
                                     <ChatLayoutSettings theme={osTheme} updateTheme={patch => { void updateTheme(patch); }} />
                                 </>) : tab === 'chrome-css' ? (
-                                    <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: ShortcutAppID.GroupChat, groupId: activeGroup.id, close: () => setModalType('none'), onError: message => addToast(message, 'error') }}>
+                                        <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    </ElementPickOrigin.Provider>
                                 ) : (
                                     <WhiteboxSoundEditor
                                         sound={curSound}
@@ -3100,8 +3104,9 @@ const GroupChat: React.FC = () => {
                 customCss={(profileMember.chatProfileAppearance ?? osTheme.chatProfileAppearance)?.customCss}
                 schedule={profileSchedule?.charId === profileMember.id ? profileSchedule : null}
                 onClose={() => setProfileMemberId(null)} />}
+            {groupAvatarPicker.element}
             {confirmDialog}
-            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
         </div>
     );
 };

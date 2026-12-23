@@ -90,6 +90,12 @@ describe('single-space export store list', () => {
         expect(dbSource).toContain('loaded(data.customAppIcons)');
     });
 
+    it('media-only exports carry diary photos and theater avatars under their own fields, so older importers never replace whole records', () => {
+        expect(osContextSource).toContain("'custom_apps', 'tracker_entries', 'story_theater_masks'];");
+        expect(osContextSource).toContain("storeName === 'tracker_entries' && mode === 'media_only' ? 'trackerPhotos'");
+        expect(osContextSource).toContain("storeName === 'story_theater_masks' && mode === 'media_only' ? 'storyMaskAvatars'");
+    });
+
     it('only maps stores that are actually exported', () => {
         for (const store of Object.keys(fieldByStore)) expect(allStores, store).toContain(store);
     });

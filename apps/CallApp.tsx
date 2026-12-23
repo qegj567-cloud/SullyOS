@@ -103,6 +103,8 @@ import {
   type AvatarTouchRecord,
 } from '../utils/avatarTouch';
 import { dataUrlToBlob, deleteBlobRef, isBlobRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
+import { processImageToBlob } from '../utils/file';
 import TokenImg from '../components/os/TokenImg';
 import BackButton from '../components/os/BackButton';
 import { CALL_LIGHT_THEME_CSS } from '../components/call/callLightTheme';
@@ -126,6 +128,7 @@ import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import { trackEvent } from '../utils/analytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
+import { setOngoingCall } from '../utils/callLiveActivity';
 import { findExpiredCallSnapshots, loadCallMessages } from '../utils/callSnapshotRetention';
 import {
   companionAvatarSource,
@@ -736,7 +739,7 @@ const CallApp: React.FC = () => {
           addToast('静态画面超过 12 MB，请更换较小的图片', 'error');
           return;
         }
-        const nextRef = await putImageBlob(file);
+        const nextRef = await putImageBlob(await processImageToBlob(file, { skipCompression: true }));
         const previous = fakeUserCameraRef;
         setFakeUserCameraRef(nextRef);
         if (activate) {
@@ -748,7 +751,7 @@ const CallApp: React.FC = () => {
         if (previous && previous !== nextRef) await deleteBlobRef(previous);
         addToast(activate ? '虚拟摄像头已启用；此图片仅用于画面，不会发送给角色' : '虚拟摄像头已准备，确认接通后启用', 'success');
       } catch (error: any) {
-        addToast(error?.message || '静态画面导入失败', 'error');
+        addToast(imageFailure('虚拟摄像头画面', error, file), 'error');
       } finally {
         removeInput();
       }
@@ -1339,6 +1342,12 @@ const CallApp: React.FC = () => {
     const timer = window.setInterval(() => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - callStartedAt) / 1000))), 1000);
     return () => window.clearInterval(timer);
   }, [callStartedAt, callState]);
+  // iOS 包：通话期间在灵动岛和锁屏显示「通话中」。挂起后由 PhoneShell 接手，见 docs/ios-live-activity.md。
+  useEffect(() => {
+    if (viewMode !== 'in-call' || !callStartedAt || !selectedChar) return;
+    setOngoingCall('callApp', { charId: selectedChar.id, charName: selectedChar.name, startedAt: callStartedAt });
+    return () => setOngoingCall('callApp', null);
+  }, [viewMode, callStartedAt, selectedChar?.id, selectedChar?.name]);
   useEffect(() => {
     callScrollableRef.current?.scrollTo({ top: callScrollableRef.current.scrollHeight, behavior: 'smooth' });
   }, [bubbles]);
@@ -2896,11 +2905,11 @@ ${sentencePlan}`;
           addToast('图片超过 20 MB，请压缩后再用作背景', 'error');
           return;
         }
-        await applyStageBackground(await putImageBlob(file));
+        await applyStageBackground(await putImageBlob(await processImageToBlob(file, { skipCompression: true })));
         setShowBgPicker(false);
         addToast('视频背景已更新', 'success');
       } catch (error: any) {
-        addToast(error?.message || '背景导入失败', 'error');
+        addToast(imageFailure('视频背景', error, file), 'error');
       } finally {
         removeInput();
       }

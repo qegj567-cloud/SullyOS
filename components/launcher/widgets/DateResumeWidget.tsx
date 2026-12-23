@@ -51,7 +51,7 @@ const DateResumeWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
         </>
     ) : lastAt === null ? <WidgetPlaceholder>尚未见过面，点击前往见面</WidgetPlaceholder> : null;
     const portrait = sprite
-        ? <TokenImg value={sprite} alt="" className="w-full h-full object-contain object-bottom" loading="lazy" draggable={false} />
+        ? <TokenImg value={sprite} hideOnError alt="" className="w-full h-full object-contain object-bottom" loading="lazy" draggable={false} />
         : <WidgetAvatar char={char} className="w-12 h-12 text-lg" />;
 
     if (size.w >= 4) {

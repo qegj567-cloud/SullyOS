@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
@@ -9,6 +10,7 @@ import ScheduleCard from '../components/schedule/ScheduleCard';
 import { ContextBuilder } from '../utils/context';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { processImageToBlob } from '../utils/file';
+import { imageFailure } from '../hooks/useImagePicker';
 import { putImageBlob, useBlobRefUrl, isBlobRef, migrateDataUrlToRef, resolveBlobRefsDeep } from '../utils/blobRef';
 import { sampleImageTopTone, type StatusBarTone } from '../utils/statusBarToneProbe';
 import TokenImg from '../components/os/TokenImg';
@@ -28,15 +30,14 @@ import { getVirtualDayKey } from '../utils/localDate';
 import { resolveCharTimeZone, nowInTimeZone, tzLabel } from '../utils/timezone';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { trackEvent } from '../utils/analytics';
-import { normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
+import { isRoomImageUrl, normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
 import { shareOrDownloadFile } from '../utils/shareExport';
+import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { clampBubbleShift, getRoomTodoCompletion, getRoomTodoPanelStatus } from '../utils/roomViewHelpers';
 import { readShareText } from '../utils/pngShare';
 import { homelyPaletteStyle } from '../components/os/homelyPalette';
 import OverflowRow from '../components/os/OverflowRow';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 /** 拜访小屋卡片的柔色底（按序循环，营造每个房间各有色调的奇幻感）。 */
 const ROOM_CARD_TINTS = [
@@ -1203,6 +1204,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     };
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'wall' | 'floor' | 'actor' | 'custom_item') => { 
         const file = e.target.files?.[0]; 
+        e.target.value = '';
         if (file) { 
             try {
                 // Force high quality for custom item uploads
@@ -1223,8 +1225,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 if (target === 'custom_item') {
                     setCustomItemImage(ref);
                 }
-            } catch (err: any) {
-                addToast(err.message, 'error'); 
+            } catch (err) {
+                addToast(imageFailure('小屋图片', err, file), 'error');
             } 
         } 
     };
@@ -1388,7 +1390,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             const template = await buildRoomTemplate();
             const json = JSON.stringify(template, null, 2);
             if (action === 'copy') {
-                await navigator.clipboard.writeText(json);
+                await navigator.clipboard.writeText(await stripImageMetadataInText(json));
                 addToast('小屋 JSON 已复制到剪贴板', 'success');
             } else {
                 const result = await shareOrDownloadFile({
@@ -1429,7 +1431,10 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     visibility: 'public',
                     itemType: 'furniture',
                 });
-            } catch { failed++; }
+            } catch (err) {
+                console.warn('[room] 批量导入素材失败', { type: file.type, size: file.size }, err);
+                failed++;
+            }
         }
         if (imported.length) await persistAssets([...allCustomAssets, ...imported]);
         addToast(
@@ -1945,7 +1950,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     const getBgStyle = (img: string | undefined, scale: number | undefined, repeat: boolean | undefined) => {
         if (!img) return '';
         // blob: 是令牌解析出的 objectURL，也要按图片(url())处理，否则会被当成 CSS 渐变。
-        const isUrl = img.startsWith('http') || img.startsWith('data') || img.startsWith('blob:') || img.startsWith('/');
+        const isUrl = isRoomImageUrl(img);
         const url = isUrl ? `url(${img})` : img; // If it's a CSS gradient, use it directly
         
         // If it's a gradient string (not URL), ignore scale params as they apply to background-size which works on gradients too, but repeat usually doesn't apply the same way.

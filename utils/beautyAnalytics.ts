@@ -22,6 +22,34 @@ export function trackWhiteboxSave(stage: 'start' | 'validation' | 'write') {
   if (stage === 'validation') trackEvent('白框预设保存失败', {阶段: '检查草稿'});
   if (stage === 'write') trackEvent('白框预设保存失败', {阶段: '写入收藏'});
 }
+const pickActions = {start: '开始选择美化元素', use: '使用所选美化元素', copy: '复制美化元素给 AI', cancel: '取消选择美化元素'} as const;
+const pickEditors = {whitebox: '白框', bubbles: '气泡', psyche: '心象', profile: '角色名片', schedule: '日程卡', journal: '交换日记', widgets: '组件样式', system: '系统样式'} as const;
+/** unnamed 只随使用和取消上报：这一次有没有点到过没有可用名称的元素，用来看名单还缺多少。 */
+export function trackElementPick(action: keyof typeof pickActions, editor: string, unnamed = false) {
+  const label = Object.prototype.hasOwnProperty.call(pickEditors, editor) ? pickEditors[editor as keyof typeof pickEditors] : null;
+  if (!label || !Object.prototype.hasOwnProperty.call(pickActions, action)) return;
+  trackEvent(pickActions[action], action === 'use' || action === 'cancel' ? {编辑器: label, 遇到无名称元素: unnamed === true ? '是' : '否'} : {编辑器: label});
+}
+export function trackElementPickFailure(reason: 'load' | 'deleted') {
+  if (reason === 'load' || reason === 'deleted') trackEvent('美化元素选择失败', {原因: reason === 'load' ? '加载失败' : '原聊天已删除'});
+}
+const rejectReasons = {invalid: '校验未通过', loaded: '复核未通过'} as const;
+/** 系统样式没能应用到界面上。不带具体规则和 CSS。 */
+export function trackSystemStyleRejected(reason: keyof typeof rejectReasons) {
+  if (Object.prototype.hasOwnProperty.call(rejectReasons, reason)) trackEvent('系统样式未生效', {原因: rejectReasons[reason]});
+}
+const importedCssCategories = {
+  whitebox: '白框', bubbles: '气泡', avatar: '头像框', background: '聊天背景', psyche: '心象', profile: '角色名片',
+  collaboration: '协同工作', date: '见面界面', story: '剧情界面', schedule: '日程表', journal: '交换日记', widgets: '组件样式',
+} as const;
+/** 导入别人的作品时，样式没通过检查而被拒绝。不带选择器和 CSS。 */
+export function trackBeautyImportRejected(category: string) {
+  if (Object.prototype.hasOwnProperty.call(importedCssCategories, category)) trackEvent('美化导入被拒', {分类: importedCssCategories[category as keyof typeof importedCssCategories]});
+}
+/** 导入的作品含 @import 时的询问结果。不带域名。 */
+export function trackBeautyRemoteStyle(allowed: boolean) {
+  if (typeof allowed === 'boolean') trackEvent('询问加载外部样式', {结果: allowed ? '允许' : '取消'});
+}
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');
   if (action === 'success' || action === 'failure') {

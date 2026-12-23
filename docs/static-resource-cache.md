@@ -34,6 +34,41 @@
 
 这些处理减少已经确认的现场编译等待和字体声明重建，不会等待全部字体或美化资源才进入桌面。作者 CSS 中的外链字体、@import 和图片仍可能受外部网络、响应头或字体大小影响；没有受影响作品和设备的资源记录，尚未定位该用户全部掉字体与卡顿的原因。字体规则被添加或移除会相应改变 CSS-connected FontFace，参见 [CSS Font Loading](https://www.w3.org/TR/css-font-loading/#font-face-css-connection)。
 
+### 内置角色的图片
+
+内置角色 Sully 的出厂图片随应用发布：见面立绘 11 张、Q 版形象、小屋墙纸和家具、专属表情在 `public/sully/character/`（WebP，26 张共 3.5 MiB），头像是 `public/sully/head.png`。原图放在公共图床上，单张立绘 4 MB 多，网络不稳时加载失败，角色在见面里就没有形象，所以放进应用。
+
+- 角色记录、表情记录和备份里存的仍是素材仓库的外部地址，取图时由 `utils/builtinSullyAssets.ts` 换成包内文件。老用户、旧备份和分享出去的内容不用迁移：站内路径会随部署子路径和安装包变化，写进数据后换个环境恢复就会失效。用户自己填的图片地址不受影响。
+- 换出来的是 `/` 开头的站内路径，不是完整地址，内置样板房的素材（`utils/roomTemplateAssets.ts`）也一样。iOS 包的页面来源是 `capacitor://localhost`，完整地址通不过「http 或 / 开头才是图片」这类判断，小屋的墙和地板会被当成渐变串而不显示。`utils/builtinAssetsIosOrigin.test.ts` 钉住这一条。
+- 图片经 `TokenImg` / `useBlobRefUrl`、聊天图片和表情原图读取时自动换。直接拿字段值去画图的新代码要自己过一遍 `resolveBuiltinSullyAssetUrl`。
+- 用到时才加载，不进首屏和离线启动清单；网页版加载过的由 SW 按需缓存。文件名固定、不带 hash，走 `/sully/*` 的一小时缓存，不设 immutable。
+- 给内置角色加新图：转成 WebP 放进上述目录，并登记到 `BUNDLED`。立绘按见面页最大显示尺寸乘 3 倍像素密度定高 2460 像素。`utils/builtinSullyAssets.test.ts` 检查出厂数据里的地址都有对应的包内文件。
+
+白色情人节手作巧克力的两张底图（`assets/whiteday/`，WebP 1024×1007，合计 123 KiB）同样随应用发布。它们是代码里的常量，不会写进用户数据，所以直接 `import`，由构建加内容 hash、走 `assets/build/` 的长期缓存，也不进首屏和离线启动清单。底层图同时是照片的遮罩，取不到时照片会整个消失、明信片也导不出来，因此加载失败时两层一起换成内联的简化心形，可以继续装饰和导出。测试见 `utils/whiteDayChocolate.test.ts`。
+
+立绘加载失败（用户填的外部图床同样会遇到）由 `TokenImg` 的 `hideOnError` 隐藏，见面页没有背景图时回落到圆形头像；换表情或重新进入页面时重新加载。
+
+### 其他随应用发布的图片
+
+下面几类图片都是代码里写死的，随应用发布，不从外部图床取。都在用到时才加载，不进首屏和离线启动清单；网页版加载过的由 SW 按需缓存。
+
+| 图片 | 位置 | 数量与大小 |
+|---|---|---|
+| 彼方的房间底图、「信号坠落处」入口图 | `assets/vr-rooms/`，清单在 `apps/vrWorld/roomArt.ts` | WebP 7 张，815 KiB，最宽 1280 像素 |
+| 梦境盒子的小猫 | `assets/dream-box/`，文件名是梦境原型的标识 | WebP 512×512，13 张，282 KiB |
+| 520 合影底图 | `assets/like520/photo-frame.webp` | 1 张，81 KiB。合影画布的尺寸取自这张图，换图要保持 1200×770 |
+| 纹理小图 | `assets/textures/` | PNG 3 张，81 KiB |
+| 表情符号图（Twemoji 14.0.2） | `public/twemoji/`，文件名是码点 | PNG 72×72，77 张，58 KiB |
+
+- `assets/` 下的直接 `import`，由构建加内容 hash、走 `assets/build/` 的长期缓存。
+- 表情符号图放在 `public/`，因为每张不到 4 KB，`import` 会全部内联进脚本。界面里显示用 `utils/twemoji.ts` 的 `twemojiUrl(码点)`。用到新表情时，把对应的 72×72 图片放进目录，`utils/bundledImages.test.ts` 会检查有没有漏放和多放。
+- 交换日记的默认贴纸会把地址写进日记和备份，所以存的是外部地址，显示时由 `utils/diaryStickers.ts` 的 `stickerImageUrl` 换成包内图片，理由同内置角色的图片。用户自己导入的贴纸不受影响。
+- 日记纸张的纹理经 CSS 变量交给类名，不写成内联背景，用户的日记美化不加 `!important` 也能换掉它。
+- 取不到时：彼方房间露出深色底；彼方合影改用手绘底图，照常拍照；梦境小猫隐藏，留下光晕；520 合影显示「合成失败」，可以继续下一步。
+- Twemoji 与纹理的署名在 `public/licenses/twemoji-and-textures.txt`，随应用发布。
+
+素材仓库的镜像轮换（`utils/assetUrl.ts`）用于背景音乐，以及 SAR 立绘的本地文件取不到时的后备。
+
 ### 下载与校验
 
 启动清单用 4 路并发下载，每个文件 20 秒超时。全部依赖成功后才写入口 HTML，所以缓存里有入口就代表这一版能离线启动。

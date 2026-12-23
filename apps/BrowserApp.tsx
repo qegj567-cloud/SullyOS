@@ -1,4 +1,5 @@
 import { ApiSecretInput } from '../components/settings/ApiInput';
+import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
@@ -12,8 +13,6 @@ import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 // --- Simple Markdown Renderer for Web Content ---
 const WebRenderer: React.FC<{ content: string }> = ({ content }) => {

@@ -108,6 +108,8 @@ export const customAppContentFlags = (fingerprint: string, list: CustomAppReview
 
 /** 带敏感标签的包在不带它们的构建（iOS 安装包）里装不上、打不开时给用户看的话。 */
 export const CUSTOM_APP_RESTRICTED_MESSAGE = '此应用包含敏感内容，仅支持网页版与安卓版';
+/** App Store 构建不带自定义 App（docs/ios-package.md），点安装链接、装协同作品时给用户看。 */
+export const CUSTOM_APP_UNSUPPORTED_MESSAGE = '此版本不支持自定义应用';
 
 /** 过审的包的下载地址（原样的 zip）。 */
 export const customAppPackageUrl = (fingerprint: string): string => `${CUSTOM_APP_REVIEW_URL}/packages/${fingerprint}.zip`;

@@ -1,5 +1,6 @@
 import type { CompanionVideoApiConfig } from '../../types';
 import { companionVideoDirectEndpoint, videoNeedsOwnEndpoint } from './videoProviders';
+import { hasProviderConsent, ProviderConsentDeclinedError, providerHostOf } from '../providerConsent';
 
 type VideoAddress = Pick<CompanionVideoApiConfig, 'baseUrl'>;
 
@@ -26,8 +27,9 @@ export async function testCompanionVideoDirect(api: VideoAddress & Pick<Companio
   signal.addEventListener('abort', cancel, { once: true });
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 15_000);
+  const endpoint = companionVideoDirectEndpoint(api);
   try {
-    const response = await fetch(companionVideoDirectEndpoint(api), {
+    const response = await fetch(endpoint, {
       method: 'POST', mode: 'cors', credentials: 'omit', redirect: 'error', signal: controller.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
       body: '{}',
@@ -44,6 +46,8 @@ export async function testCompanionVideoDirect(api: VideoAddress & Pick<Companio
     };
   } catch (error) {
     signal.throwIfAborted();
+    // iOS 包：这家服务商还没同意，请求没有发出去，不是网络或跨域问题
+    if (!hasProviderConsent(endpoint)) throw new ProviderConsentDeclinedError(providerHostOf(endpoint)!);
     if (timedOut) throw new Error('直连检查超时（15 秒）。未改走代理，也未发送视频；请检查网络后重试。');
     throw new Error('浏览器未能读取直连响应，可能是跨域限制、网络、证书或地址问题；仅凭此结果无法区分。未改走代理，也未发送视频。');
   } finally { clearTimeout(timer); signal.removeEventListener('abort', cancel); }

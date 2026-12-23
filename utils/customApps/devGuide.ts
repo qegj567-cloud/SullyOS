@@ -125,7 +125,7 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   no_api: '用户还没配置可用的对话 API；识图时是没配识图 API',
   model_failed: '模型、识图或语音合成请求失败、返回空，或者 App 关闭时请求被中止',
   output_limit: '模型把输出上限用完了还没写出回答（多半是思考用光了额度）。别传太小的 maxTokens，或提示用户调低、关闭思考',
-  unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔；角色没配音色或没配语音服务），或者声音放不出来',
+  unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔或停用了哔哔；角色没配音色或没配语音服务），或者声音放不出来',
   duplicate: '写进记忆宫殿的内容和已有记忆太像，没写',
 };
 
@@ -265,7 +265,7 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
     }],
     host: '发布者（总是用户的主号）、发到公共广场、时间和编号；不能带图',
     notes: [
-      '用户还没打开过哔哔时抛 unavailable，确认框不弹，也不消耗名额。提示用户先打开一次哔哔再回来。',
+      '用户还没打开过哔哔，或在应用管理里停用了哔哔时抛 unavailable，确认框不弹，也不消耗名额。提示用户先启用并打开一次哔哔再回来。',
       '和用户手发的动态一样，角色和路人可能会来评论，角色评论时私聊里会收到一张记忆卡。用户撤销这笔写入时，动态连同它引出的评论和记忆卡一起删掉。',
     ],
   },
@@ -867,7 +867,7 @@ sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供
 
 表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
 
-会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
+会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔、停用了哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
 
 ${writeTables}
 

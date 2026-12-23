@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
-const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+const ios = vi.hoisted(() => ({ on: false, store: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
 const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
@@ -67,6 +67,8 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { DISABLED_APPS_KEY } from './disabledApps';
+import { AppID } from '../types';
 import { NAV_APPEARANCE_KEY, NAV_ENABLED_KEY } from './floatingSettings';
 import { DB } from './db';
 
@@ -609,6 +611,13 @@ describe('当前外观 · 不泄漏用户自己捏的东西', () => {
         const dirty = collectAppearance({ launcherWidgetInstances: POISON.url, launcherCustomWidgets: POISON.url, launcherWidgetCss: 42 } as unknown as OSTheme, undefined);
         expectNoLeak(dirty);
         expect(dirty).toMatchObject({ 桌面加的组件: '0', 桌面自制模板: '0', 桌面组件样式: '没用' });
+        // 系统样式只在同一格后面加固定后缀，不出现内容
+        for (const [launcherWidgetCss, value] of [[undefined, '没用·系统样式'], [POISON.css, '用了·系统样式']]) {
+            const withSystem = collectAppearance({ launcherWidgetCss, systemCustomCss: POISON.css } as unknown as OSTheme, undefined);
+            expect(withSystem.桌面组件样式).toBe(value);
+            expectNoLeak(withSystem);
+        }
+        expect(collectAppearance({ systemCustomCss: 42 } as unknown as OSTheme, undefined).桌面组件样式).toBe('没用');
     });
 
     it('没设过的项报默认值，不缺席也不报 undefined', () => {
@@ -952,6 +961,14 @@ describe('快照事件的属性宽度', () => {
         }
     });
 
+    it('停用的内置应用只报个数档位，接在自定义 App 数后面，不占新的一格', () => {
+        const before = collectFeatureFlags(poisonedSources());
+        localStorage.setItem(DISABLED_APPS_KEY, JSON.stringify([AppID.Study, AppID.VRWorld, POISON.url]));
+        const after = collectFeatureFlags(poisonedSources());
+        expect(Object.keys(after)).toEqual(Object.keys(before));
+        expect(after.自定义App数).toBe(`${before.自定义App数}·停用内置2-3`);
+    });
+
     it('当前功能启用按整份上报量算，连同最后合进来的桌宠各格', async () => {
         // 57 / iOS 包 59：桌宠的格子在异步收集的最后一步才合进来，只量同步那部分会漏掉它们。
         const { customAppCount: _count, vrIndependentApi: _vr, amsg2Global: _amsg2, collaborationUsage: _collab, ...src } = poisonedSources();
@@ -1167,7 +1184,15 @@ it('自定义 App 数用 count() 取，不把带代码的包整表读出来', as
         expect((await collectFeatureFlagsAsync(src)).自定义App数).toBe('4+');
         expect(count).toHaveBeenCalledWith('custom_apps');
         expect(getAll).not.toHaveBeenCalled();
+        // App Store 构建不带自定义 App：备份带来的不算，也不报调模型那一格
+        ios.on = ios.store = true;
+        installedApps.snapshot = { apps: [{ grants: { shortcutCharacters: ['c1'] }, permissions: ['status'], shortcuts: [] }], loaded: true };
+        const store = await collectFeatureFlagsAsync(src);
+        expect(store.自定义App数).toBe('0');
+        expect('调模型不询问的App数' in store).toBe(false);
     } finally {
+        ios.on = ios.store = false;
+        installedApps.snapshot = { apps: [], loaded: false };
         count.mockRestore();
         getAll.mockRestore();
     }

@@ -17,7 +17,7 @@ import SegmentedControl from '../components/os/SegmentedControl';
 import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../components/os/fieldStyles';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { processImage } from '../utils/file';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, formatMessageForPrompt } from '../utils/messageFormat';
@@ -33,7 +33,7 @@ import { MemoryNodeDB } from '../utils/memoryPalace/db';
 import ChibiStudio, { ChibiShelfPanel } from '../components/character/ChibiStudio';
 import TokenImg from '../components/os/TokenImg';
 import OverflowRow from '../components/os/OverflowRow';
-import { resolveBlobRefsDeep, migrateDataUrlToRef } from '../utils/blobRef';
+import { resolveBlobRefsDeep, putImageBlobDeduped } from '../utils/blobRef';
 import { characterLaunch } from '../utils/characterLaunch';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, outputLimitShortMessage } from '../utils/outputLimit';
@@ -51,7 +51,8 @@ import {
     shouldPromptDisableAmsg2OnTimeAwarenessOff,
 } from '../utils/amsg2TimeAwarenessGate';
 import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
-import { stripSensitiveCardFields } from '../utils/characterCard';
+import { adoptCardBackgrounds, CARD_BACKGROUND_KEYS, discardStoredImages, embedCardBackgrounds, stripSensitiveCardFields, usableCardBackgrounds } from '../utils/characterCard';
+import { useCardBackgroundsDialog } from '../components/character/CardBackgroundsDialog';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
@@ -122,6 +123,7 @@ const CharacterCard: React.FC<{
 const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacterId }) => {
   const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, addCharacter, updateCharacter, deleteCharacter, characterGroups, createCharacterGroup, renameCharacterGroup, deleteCharacterGroup, apiConfig, addToast, userProfile, worldbooks, addWorldbook } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const { pickCardBackgrounds, cardBackgroundsDialog } = useCardBackgroundsDialog();
   const launchIntent = profileCharacterId ? null : characterLaunch.peek();
   const [view, setView] = useState<'list' | 'detail'>(() => profileCharacterId || launchIntent ? 'detail' : 'list');
   const [charPage, setCharPage] = useState(0); // 角色列表分页（每页 6 个，仅未建分组时）
@@ -152,7 +154,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
   const archiveMemories = useLinkedArchives(formData?.id, formData?.memories, !profileCharacterId && linkedMemoryEnabled);
   const { memoryPalaceConfig, remoteVectorConfig } = useOS();
   const [expandedMountedBookIds, setExpandedMountedBookIds] = useState<Set<string>>(new Set());
-  const [isCompressing, setIsCompressing] = useState(false);
   // 头像 URL 输入的 draft, 不逐字 commit 到 formData.avatar —— 否则每输入一个字符,
   // 所有引用 char.avatar 的 <img> 都会拿到不完整字符串当相对路径请求根目录,
   // 导致打字时疯狂 GET / 和满屏破图. 失焦 / 回车才校验 + commit.
@@ -177,7 +178,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
       apply();
       return characterLaunch.subscribe(apply);
   }, [characters, profileCharacterId]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const cardImportRef = useRef<HTMLInputElement>(null);
   
   // Race Condition Guards
@@ -532,25 +532,16 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
       handleChange('activeMemoryMonths', next);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-          try {
-              setIsCompressing(true);
-              const processedBase64 = await processImage(file);
-              // 头像存令牌，二进制单独躺在 blob_assets 里（省掉 base64 那 ~33% 的膨胀）。
-              // 同一张图之前存过就复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
-              const avatar = await migrateDataUrlToRef(processedBase64);
-              // 写库失败的提示由 updateCharacter 自己给，这里只在真存上了才报成功
-              if (editingId) updateCharacter(editingId, { avatar }).then(() => addToast('头像上传成功', 'success')); // 失败不在这里接，全局会提示「角色资料保存失败」
-          } catch (error: any) {
-              addToast(error.message || '图片处理失败', 'error');
-          } finally {
-              setIsCompressing(false);
-              if (fileInputRef.current) fileInputRef.current.value = '';
-          }
-      }
-  };
+  // 裁剪期间可能从外部换到别的角色，存给打开选图时的那位
+  const avatarTargetRef = useRef<string | null>(null);
+  const avatarPicker = useCropPicker('角色头像', async blob => {
+      const targetId = avatarTargetRef.current;
+      if (!targetId) return;
+      // 头像存令牌，二进制单独躺在 blob_assets 里；同一张图之前存过就复用它的令牌
+      const { token: avatar } = await putImageBlobDeduped(blob);
+      await updateCharacter(targetId, { avatar });
+      addToast('头像上传成功', 'success');
+  });
   
   const handleRefineMonth = async (year: string, month: string, rawText: string, formattedPrompt?: string) => {
       if (!apiConfig.apiKey) { addToast('请先配置 API Key', 'error'); return; }
@@ -1134,7 +1125,12 @@ ${isInitialGeneration ? `
 
   const handleExportCard = async () => {
       if (!formData) return;
-      
+
+      // 设置过背景与场景的角色先让作者勾选要带上的项；关掉弹窗就是不导出
+      const offered = CARD_BACKGROUND_KEYS.filter(key => formData[key]);
+      const picked = offered.length ? await pickCardBackgrounds('export', formData, offered) : [];
+      if (!picked) return;
+
       const {
           id, memories, refinedMemories, activeMemoryMonths, impression, guidebookInsights,
           ...rest
@@ -1142,7 +1138,7 @@ ${isInitialGeneration ? `
 
       // 只导出「角色」本身：凭据 / 美化 / 语言偏好 / 运行时状态一律剥离，
       // 绝不把发卡人的 API 密钥等私密字段打包进卡里。清单见 utils/characterCard.ts。
-      const cardProps = stripSensitiveCardFields(rest);
+      const cardProps = stripSensitiveCardFields(rest, picked);
 
       const exportData: CharacterExportData = {
           ...cardProps,
@@ -1160,6 +1156,7 @@ ${isInitialGeneration ? `
           typeof structuredClone === 'function'
               ? structuredClone(exportData)
               : JSON.parse(JSON.stringify(exportData));
+      const skipped = await embedCardBackgrounds(portableData, picked);
       try {
           await resolveBlobRefsDeep(portableData);
       } catch {
@@ -1167,7 +1164,15 @@ ${isInitialGeneration ? `
           return;
       }
 
-      trackEvent('导出角色卡');
+      // 用弹窗而不是提示条：接着打开的分享编辑器是全屏的，会盖住提示条
+      if (skipped.length && !(await requestConfirm({
+          title: '部分内容无法导出',
+          message: `以下内容将不包含在角色卡中：${skipped.join('、')}`,
+          confirmText: '继续导出',
+          variant: 'info',
+      }))) return;
+
+      trackEvent('导出角色卡', { 背景与场景: !offered.length ? '未设置' : picked.length > skipped.length ? '带了' : '没带' });
 
       const json = JSON.stringify(portableData, null, 2);
       const fileName = `${formData.name || 'Character'}_Card.json`;
@@ -1189,6 +1194,7 @@ ${isInitialGeneration ? `
       const file = e.target.files?.[0];
       if (!file) return;
 
+      const storedImages: string[] = [];
       try {
           let data: CharacterExportData;
           try {
@@ -1201,7 +1207,12 @@ ${isInitialGeneration ? `
           // 导入侧同样剥离凭据 / 美化 / 语言 / 运行时状态：即便对方给的是旧版
           // 角色卡（把 API 密钥等私密字段一起打包了），也不会被写进本地角色，
           // 不会用发卡人的 key / 主题 / 语言偏好覆盖你自己的。清单见 utils/characterCard.ts。
-          const safeData = stripSensitiveCardFields(data);
+          // 卡里带有背景与场景时由用户勾选要采用的项，值不合格的当作没带。
+          const offered = usableCardBackgrounds(data);
+          const picked = offered.length ? await pickCardBackgrounds('import', data, offered) : [];
+          if (!picked) return;
+          const safeData = stripSensitiveCardFields(data, picked);
+          const skipped = await adoptCardBackgrounds(safeData, picked, storedImages);
 
           // Sync mounted worldbooks into the global worldbook app so they
           // appear under their original category (or the character's name
@@ -1245,19 +1256,22 @@ ${isInitialGeneration ? `
           } as CharacterProfile;
 
           await DB.saveCharacter(newChar);
-          trackEvent('导入角色卡');
+          trackEvent('导入角色卡', { 背景与场景: !offered.length ? '卡里没有' : picked.length > skipped.length ? '采用了' : '未采用' });
           // 不要调用 addCharacter()——它不是"刷新"，而是真的新建一个空白
           // "New Character" 并写进 DB，reload 后就会多出一张空白卡。
           // 导入的角色已经存进了 DB（上一行），reload 时 OSContext 会从
           // DB 重新读全部角色，导入的角色自然会出现，无需手动刷新 state。
-          setTimeout(() => window.location.reload(), 500);
+          // 有内容没能采用时，刷新等到提示条显示完，否则来不及看清是哪几项。
+          setTimeout(() => window.location.reload(), skipped.length ? 3000 : 500);
 
           const wbToastSuffix = importedWbCount > 0 ? `，并同步 ${importedWbCount} 本世界书` : '';
-          addToast(`角色 ${newChar.name} 导入成功${wbToastSuffix}`, 'success');
+          const skippedSuffix = skipped.length ? `，以下内容无法采用：${skipped.join('、')}` : '';
+          addToast(`角色 ${newChar.name} 导入成功${wbToastSuffix}${skippedSuffix}`, skipped.length ? 'info' : 'success');
 
       } catch (err: any) {
           console.error(err);
           addToast(err.message || '导入失败', 'error');
+          await discardStoredImages(storedImages);
       } finally {
           if (cardImportRef.current) cardImportRef.current.value = '';
       }
@@ -1419,9 +1433,8 @@ ${isInitialGeneration ? `
                    {detailTab === 'identity' && (
                        <div className="space-y-6 animate-fade-in">
                            <div className="flex items-center gap-5">
-                               <div className="relative group cursor-pointer w-24 h-24 shrink-0" onClick={() => fileInputRef.current?.click()}>
-                                   <div className="w-full h-full rounded-[2rem] shadow-md bg-white border-4 border-white overflow-hidden relative"><TokenImg value={formData.avatar} className={`w-full h-full object-cover ${isCompressing ? 'opacity-50 blur-sm' : ''}`} alt="A" /></div>
-                                   <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileChange} />
+                               <div className="relative group cursor-pointer w-24 h-24 shrink-0" onClick={() => { avatarTargetRef.current = formData.id; avatarPicker.open(); }}>
+                                   <div className="w-full h-full rounded-[2rem] shadow-md bg-white border-4 border-white overflow-hidden relative"><TokenImg value={formData.avatar} className="w-full h-full object-cover" alt="A" /></div>
                                </div>
                                <div className="min-w-0 flex-1 space-y-3">
                                    <input value={formData.name} onChange={(e) => handleChange('name', e.target.value)} className="w-full bg-transparent py-1 text-xl font-medium text-slate-800 border-b border-slate-200" placeholder="名称" />
@@ -2328,7 +2341,9 @@ ${isInitialGeneration ? `
                 </p>
             </div>
         </Modal>
+        {avatarPicker.element}
         {confirmDialog}
+        {cardBackgroundsDialog}
     </div>
   );
 };

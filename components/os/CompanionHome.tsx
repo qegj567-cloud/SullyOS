@@ -21,6 +21,7 @@ import { useOS } from '../../context/OSContext';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
 import { Icons, INSTALLED_APPS } from '../../constants';
+import { useDisabledApps } from '../../utils/disabledApps';
 import VRMVideoCallStage from '../call/VRMVideoCallStage';
 import { ScheduleFullscreenViewer } from '../schedule/ScheduleHomeWidget';
 import type { AvatarMotionState } from '../call/VRMAvatarCanvas';
@@ -54,6 +55,8 @@ import {
   type AvatarStageFraming,
 } from '../../utils/avatarPerformance';
 import { deleteBlobRef, deleteBlobRefIfUnreferenced, isBlobRef, putImageBlob, useBlobRefUrl } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
+import { processImageToBlob } from '../../utils/file';
 import TokenImg from './TokenImg';
 import { hslToHex, hueFromGradient, hueFromImage, normalizeHue, rgbToHsl } from '../../utils/dominantHue';
 import { characterHasVoice } from '../../utils/ttsRouter';
@@ -142,6 +145,7 @@ import {
   saveCompanionTouchPreset,
 } from '../../utils/companionPresets';
 import { deleteCompanionVoiceBlob } from '../../utils/companionVoiceAssets';
+import { COMPANION_BG_PRESETS } from '../../utils/companionBackgrounds';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 // ── 时段氛围：陪伴桌面按虚拟时间换天色（晨曦 / 白日 / 黄昏 / 夜晚）──
@@ -229,88 +233,6 @@ const STARTUP_FACE_LABELS: Record<string, string> = {
   wink: '眨眼', grin: '咧嘴', pout: '撅嘴', blush: '脸红', 'eyes-closed': '闭眼',
   'smile-eyes': '笑眼', 'brow-up': '挑眉', 'brow-sad': '忧眉', 'brow-angry': '压眉',
 };
-// ── 背景预设：华丽渐变场景（companionBackground = `preset:<id>`）──
-interface CompanionBgPreset {
-  id: string;
-  name: string;
-  css: string;
-  /** 该场景的氛围主色（粒子/地面辉光跟着走）。 */
-  tint: string;
-}
-
-const COMPANION_BG_PRESETS: CompanionBgPreset[] = [
-  {
-    id: 'galaxy',
-    name: '星河',
-    tint: '#b9a6ff',
-    css: [
-      'radial-gradient(1.4px 1.4px at 18% 22%, rgba(255,255,255,.9), transparent 55%)',
-      'radial-gradient(1px 1px at 66% 12%, rgba(255,255,255,.8), transparent 55%)',
-      'radial-gradient(1.6px 1.6px at 82% 34%, rgba(255,255,255,.75), transparent 55%)',
-      'radial-gradient(1px 1px at 38% 8%, rgba(255,255,255,.65), transparent 55%)',
-      'radial-gradient(1.2px 1.2px at 8% 48%, rgba(255,255,255,.5), transparent 55%)',
-      'radial-gradient(1px 1px at 52% 30%, rgba(255,255,255,.6), transparent 55%)',
-      'radial-gradient(90% 60% at 70% 8%, rgba(128,90,213,.4), transparent 65%)',
-      'radial-gradient(70% 55% at 22% 30%, rgba(64,76,180,.42), transparent 70%)',
-      'linear-gradient(180deg, #171238 0%, #1d1345 40%, #0b0a22 100%)',
-    ].join(', '),
-  },
-  {
-    id: 'aurora',
-    name: '极光',
-    tint: '#8ef0d0',
-    css: [
-      'radial-gradient(60% 42% at 32% 18%, rgba(84,230,180,.34), transparent 68%)',
-      'radial-gradient(55% 38% at 66% 10%, rgba(90,170,255,.3), transparent 66%)',
-      'radial-gradient(40% 30% at 82% 30%, rgba(150,110,255,.24), transparent 70%)',
-      'linear-gradient(180deg, #0a1c2e 0%, #0c2237 46%, #061018 100%)',
-    ].join(', '),
-  },
-  {
-    id: 'sakura',
-    name: '樱夜',
-    tint: '#ffb7cf',
-    css: [
-      'radial-gradient(2px 2px at 24% 26%, rgba(255,183,207,.85), transparent 60%)',
-      'radial-gradient(1.6px 1.6px at 70% 16%, rgba(255,205,222,.75), transparent 60%)',
-      'radial-gradient(2.2px 2.2px at 84% 44%, rgba(255,183,207,.6), transparent 60%)',
-      'radial-gradient(1.4px 1.4px at 12% 52%, rgba(255,205,222,.55), transparent 60%)',
-      'radial-gradient(90% 55% at 50% 0%, rgba(255,140,180,.32), transparent 66%)',
-      'linear-gradient(180deg, #2c1630 0%, #33182f 46%, #120a18 100%)',
-    ].join(', '),
-  },
-  {
-    id: 'sunset',
-    name: '落日海',
-    tint: '#ffb98a',
-    css: [
-      'radial-gradient(70% 46% at 50% 14%, rgba(255,166,98,.5), transparent 66%)',
-      'radial-gradient(90% 32% at 50% 44%, rgba(255,104,110,.3), transparent 72%)',
-      'linear-gradient(180deg, #3c1a3e 0%, #6a2846 38%, #2a1030 74%, #100818 100%)',
-    ].join(', '),
-  },
-  {
-    id: 'moonsea',
-    name: '月海',
-    tint: '#a9c8ff',
-    css: [
-      'radial-gradient(18% 12% at 72% 16%, rgba(235,242,255,.85), rgba(235,242,255,.12) 60%, transparent 72%)',
-      'radial-gradient(60% 30% at 72% 62%, rgba(150,190,255,.22), transparent 70%)',
-      'linear-gradient(180deg, #0d1730 0%, #12204a 48%, #060b18 100%)',
-    ].join(', '),
-  },
-  {
-    id: 'velvet',
-    name: '丝绒',
-    tint: '#e0b8ff',
-    css: [
-      'radial-gradient(80% 55% at 50% 0%, rgba(190,120,255,.35), transparent 66%)',
-      'radial-gradient(60% 46% at 88% 60%, rgba(255,120,200,.18), transparent 70%)',
-      'linear-gradient(180deg, #291238 0%, #1d0d33 52%, #0d0618 100%)',
-    ].join(', '),
-  },
-];
-
 const compactCompanionHudText = (value: string | undefined, fallback: string, limit = 54): string => {
   const clean = (value || '')
     .replace(/\[[^\]]*\]/g, '')
@@ -465,6 +387,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     unreadMessages,
   } = useOS();
   const shortcut = useHomeShortcuts();
+  const disabledApps = useDisabledApps();
   const hasUnread = useMemo(() => Object.values(unreadMessages).some(count => count > 0), [unreadMessages]);
   const character = useMemo(
     () => characters.find(item => item.id === activeCharacterId) || characters[0] || null,
@@ -1339,10 +1262,10 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           addToast('图片超过 20 MB，请压缩后再用作背景', 'error');
           return;
         }
-        await applyCompanionBackground(await putImageBlob(file), true);
+        await applyCompanionBackground(await putImageBlob(await processImageToBlob(file, { skipCompression: true })), true);
         addToast('桌面背景已更新', 'success');
       } catch (error: any) {
-        addToast(error?.message || '背景导入失败', 'error');
+        addToast(imageFailure('陪伴背景', error, file), 'error');
       } finally {
         removeInput();
       }
@@ -2135,7 +2058,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
 
   const overlayOpen = editing || touchSettingsOpen || appStarOpen || wardrobeOpen || scheduleViewerOpen;
   return (
-    <div className="relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}
+    <div className="sully-launcher-companion relative h-full w-full overflow-hidden select-none" data-companion-frame={frameStyle} data-companion-layout="stage" data-wardrobe-hint-active={wardrobeDiscoveryActive ? 'true' : 'false'}
       data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
       <style>{`
         [data-companion-frame] [data-home-shortcut] {position:relative; min-width:0}
@@ -2449,7 +2372,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       {/* ── 背景：自定义图片 > 华丽预设场景 > 时段天光 ── */}
       {backgroundImageUrl ? (
         <>
-          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${backgroundImageUrl})` }} />
+          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${JSON.stringify(backgroundImageUrl)})` }} />
           {/* 自定义图上压暗色渐变，保住时钟/台词可读性 */}
           <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, ${palette.shadow}70, ${palette.shadow}1a 34%, ${palette.shadow}33 68%, ${palette.shadow}8c)` }} />
         </>
@@ -3521,7 +3444,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
             </div>
             <div className="max-h-[calc(52vh-3.4rem)] overflow-y-auto px-3 py-3 no-scrollbar">
               <div className="grid grid-cols-4 gap-x-2 gap-y-3">
-                {COMPANION_STAR_APPS.map(item => {
+                {COMPANION_STAR_APPS.filter(item => !disabledApps.has(item.id)).map(item => {
                   const Icon = Icons[item.icon];
                   return (
                     <button
@@ -3898,7 +3821,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
                       );
                     })}
                     <button onClick={chooseBackgroundImage} className="flex shrink-0 flex-col items-center gap-1 active:scale-95">
-                      <span className="flex h-14 w-[4.5rem] items-center justify-center rounded-xl border bg-white/[0.06] text-white/60" style={{ borderColor: backgroundImageUrl ? uiTint : 'rgba(255,255,255,.14)', borderWidth: backgroundImageUrl ? 2 : 1, ...(backgroundImageUrl ? { backgroundImage: `url(${backgroundImageUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}) }}>
+                      <span className="flex h-14 w-[4.5rem] items-center justify-center rounded-xl border bg-white/[0.06] text-white/60" style={{ borderColor: backgroundImageUrl ? uiTint : 'rgba(255,255,255,.14)', borderWidth: backgroundImageUrl ? 2 : 1, ...(backgroundImageUrl ? { backgroundImage: `url(${JSON.stringify(backgroundImageUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}) }}>
                         {!backgroundImageUrl && <UploadSimple size={16} weight="bold" />}
                       </span>
                       <span className="text-[9px] text-white/60">{backgroundImageUrl ? '换一张' : '自定义'}</span>

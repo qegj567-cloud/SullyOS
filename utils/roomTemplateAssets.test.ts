@@ -39,12 +39,12 @@ describe('built-in room template asset portability', () => {
         expect(resolveBuiltinRoomAssetUrl(stored, {
             baseUrl: '/SullyOS/',
             pageHref: 'https://new.example/SullyOS/index.html',
-        })).toBe('https://new.example/SullyOS/room-templates/forest-cottage/assets/item-03.png');
+        })).toBe('/SullyOS/room-templates/forest-cottage/assets/item-03.png');
 
         expect(resolveBuiltinRoomAssetUrl(stored, {
             baseUrl: './',
             pageHref: 'https://pages.example/SullyOS/',
-        })).toBe('https://pages.example/SullyOS/room-templates/forest-cottage/assets/item-03.png');
+        })).toBe('/SullyOS/room-templates/forest-cottage/assets/item-03.png');
     });
 
     it('normalizes legacy character room URLs before full-backup serialization', () => {
@@ -101,7 +101,7 @@ describe('built-in room template asset portability', () => {
         expect(resolveBuiltinRoomAssetUrl(restored.characters[0].roomConfig.items[0].image, {
             baseUrl: '/NewDeploy/',
             pageHref: 'https://new.example/NewDeploy/',
-        })).toBe('https://new.example/NewDeploy/room-templates/forest-cottage/assets/item-03.png');
+        })).toBe('/NewDeploy/room-templates/forest-cottage/assets/item-03.png');
     });
 
     it('leaves external images and unknown template-like URLs untouched', () => {

@@ -28,7 +28,7 @@ vi.mock('./customApps/installed', async original => {
     const real = await original<typeof import('./customApps/installed')>();
     return { ...real, useInstalledCustomApps: (enabled?: boolean) => stub.installed ?? real.useInstalledCustomApps(enabled) };
 });
-vi.mock('./iosPackage', () => ({ packageHas: () => stub.customApps, IS_IOS_PACKAGE: false }));
+vi.mock('./iosPackage', () => ({ packageHas: (feature: string) => feature === 'customApps' || stub.customApps, IS_IOS_PACKAGE: false }));
 vi.mock('./blobRef', () => ({ useBlobRefUrl: stub.icon }));
 vi.mock('./devDebug', () => ({ isDevDebugAvailable: () => false, subscribeDevDebugAvailability: () => {} }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));

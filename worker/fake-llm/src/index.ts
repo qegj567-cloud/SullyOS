@@ -4,10 +4,12 @@
 // 这一层只管 HTTP：路由、CORS、把 plan 按时间吐成 JSON 或 SSE。
 // 「这一轮该回什么」全在 scenarios.ts 里，是零依赖的纯函数，测试直接调。
 
-import { listModelIds, planResponse, type Plan, type ReplyPlan } from './scenarios';
+import { listModelIds, planResponse, type DemoCall, type Plan, type ReplyPlan } from './scenarios';
 
 interface Env {
     FAKE_LLM_LOG_TOKEN?: string;
+    /** 只有应用内演示模式会传（utils/demoModel.ts），部署出去的 Worker 没有这一项。 */
+    demo?: DemoCall;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -80,10 +82,13 @@ function completionBody(plan: ReplyPlan, model: string, id: string, created: num
     };
 }
 
-/** 文本按「一个字一块」或「一句一块」切开；慢速逐字流式靠前者。 */
-function pieces(text: string, perChar: boolean): string[] {
+/** 文本按「几个字一块」或「一句一块」（charsPerPiece 为 0）切开；逐字流式靠前者。 */
+function pieces(text: string, charsPerPiece: number): string[] {
     if (!text) return [];
-    if (perChar) return Array.from(text);
+    if (charsPerPiece) {
+        const chars = Array.from(text);
+        return Array.from({ length: Math.ceil(chars.length / charsPerPiece) }, (_, i) => chars.slice(i * charsPerPiece, (i + 1) * charsPerPiece).join(''));
+    }
     return text.match(/[^。！？!?\n]*[。！？!?\n]+|[^。！？!?\n]+$/g) ?? [text];
 }
 
@@ -91,13 +96,14 @@ function streamBody(write: (text: string) => Promise<void>, plan: ReplyPlan, mod
     const chunk = (delta: object, finish: string | null) =>
         `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
     const perChar = plan.charIntervalMs > 0;
+    const charsPerPiece = perChar ? plan.charsPerPiece ?? 1 : 0;
     return (async () => {
         await write(chunk({ role: 'assistant', content: '' }, null));
-        for (const piece of pieces(plan.reasoning ?? '', perChar)) {
+        for (const piece of pieces(plan.reasoning ?? '', charsPerPiece)) {
             await write(chunk({ reasoning_content: piece }, null));
             if (perChar) await sleep(plan.charIntervalMs);
         }
-        for (const piece of pieces(plan.content, perChar)) {
+        for (const piece of pieces(plan.content, charsPerPiece)) {
             await write(chunk({ content: piece }, null));
             if (perChar) await sleep(plan.charIntervalMs);
         }
@@ -193,7 +199,7 @@ export default {
             const rawBody = await request.text();
             const parsed = safeParse(rawBody);
             const body = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, any>;
-            const { plan, scenario, requestKind } = planResponse(body);
+            const { plan, scenario, requestKind } = planResponse(body, Date.now(), env.demo);
             if (env.FAKE_LLM_LOG_TOKEN?.trim()) {
                 remember({ at: new Date().toISOString(), path: pathname, model: body.model, scenario, requestKind, stream: body.stream === true }, rawBody);
             }

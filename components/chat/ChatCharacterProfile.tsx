@@ -109,7 +109,7 @@ export default function ChatCharacterProfile({ character, schedule, initialTab =
         <div className="chat-profile-sheet">
             <div className="chat-profile-sky" aria-hidden="true"><i /><i /><i /><i /></div>
             <div ref={tablist} className="chat-profile-tabs" role="tablist" aria-label="角色名片栏目" aria-orientation="vertical">
-                {tabs.map((label, index) => <button type="button" role="tab" key={label} data-tab={label} data-preview-scene={preview ? ['profile-current','profile-settings','profile-schedule'][index] : undefined}
+                {tabs.map((label, index) => <button type="button" role="tab" key={label} className="chat-profile-tab" data-tab={label} data-preview-scene={preview ? ['profile-current','profile-settings','profile-schedule'][index] : undefined}
                     id={`${id}-tab-${label}`} aria-controls={`${id}-panel`} aria-label={label} aria-selected={label === tab}
                     tabIndex={label === tab ? 0 : -1} onClick={() => selectTab(label)}
                     onKeyDown={event => {
@@ -134,13 +134,13 @@ export default function ChatCharacterProfile({ character, schedule, initialTab =
                                 ? <TokenImg value={character.avatar} alt={character.name} />
                                 : <span aria-hidden="true">{character.avatar || character.name.slice(0, 1)}</span>}
                         </div>
-                        <h2>{character.name}</h2>
+                        <h2 className="chat-profile-name">{character.name}</h2>
                         <p className="chat-profile-remark"><span>备注</span>{characterRemark(character.description) || '未填写'}</p>
                         <span className="chat-profile-divider" aria-hidden="true">✦</span>
                     </header>
                     {scheduleOn && character.emotionConfig?.enabled && <ProfileEmotion preview={preview} key={character.id} character={character} fallback={slots[current]?.innerThought} />}
                 </div> : <>
-                    <header className="chat-profile-page-heading"><p>{character.name}</p><h2>{tab === '设定' ? '角色设定' : '今日日程'}</h2></header>
+                    <header className="chat-profile-page-heading"><p className="chat-profile-page-name">{character.name}</p><h2 className="chat-profile-page-title">{tab === '设定' ? '角色设定' : '今日日程'}</h2></header>
                     {tab === '设定' ? <div className="chat-profile-editor">
                         {preview ? <details open><summary>核心指令</summary><textarea aria-label="核心指令" readOnly value="喜欢安静的书店，习惯在页边写下今天的见闻。" /></details> : <Suspense fallback={<p>正在打开角色设定…</p>}><CharacterEditor key={character.id} profileCharacterId={character.id} /></Suspense>}
                     </div> : <section className="chat-profile-schedule">
@@ -148,9 +148,9 @@ export default function ChatCharacterProfile({ character, schedule, initialTab =
                             {timeZone && <span>{tzShortLabel(timeZone)}时间</span>}
                             {onSchedule && <button type="button" onClick={onSchedule}><SlidersHorizontal size={15} />日程与情绪设置</button>}
                         </div>
-                        {slots.length ? <ol>{slots.map((slot, i) => <li key={slot.startTime + '-' + i} aria-current={i === current ? 'time' : undefined}>
-                            <time>{slot.startTime}</time><div><h3>{slot.emoji && <span aria-hidden="true">{slot.emoji} </span>}{slot.activity}{i === current && <small>当前</small>}</h3>
-                                {slot.location && <p>{slot.location}</p>}{slot.description && <p>{slot.description}</p>}
+                        {slots.length ? <ol>{slots.map((slot, i) => <li key={slot.startTime + '-' + i} className="chat-profile-schedule-item" aria-current={i === current ? 'time' : undefined}>
+                            <time className="chat-profile-schedule-time">{slot.startTime}</time><div><h3 className="chat-profile-schedule-title">{slot.emoji && <span aria-hidden="true">{slot.emoji} </span>}{slot.activity}{i === current && <small className="chat-profile-schedule-badge">当前</small>}</h3>
+                                {slot.location && <p className="chat-profile-schedule-location">{slot.location}</p>}{slot.description && <p className="chat-profile-schedule-desc">{slot.description}</p>}
                             </div>
                             {onPlayTheater && <ScheduleTheaterButton slot={slot} future={i > current} onPlay={() => onPlayTheater(i)} />}
                         </li>)}</ol> : <p className="chat-profile-empty">{scheduleOn ? '今日暂无日程。' : '日程未开启。'}</p>}

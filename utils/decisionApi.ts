@@ -5,6 +5,7 @@
  */
 import type { APIConfig, DecisionApiConfig, DecisionUse } from '../types';
 import { isOnDemoModel } from './demoModel';
+import { hasProviderConsent, isProviderConsentDeclined, ProviderConsentDeclinedError, providerHostOf } from './providerConsent';
 
 export type DecisionQuestion =
     | { type: 'yesno'; prompt: string; criteria?: { whenTrue: string; whenFalse: string } }
@@ -171,6 +172,8 @@ export async function requestDecisions<Q extends Record<string, DecisionQuestion
         try {
             response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
         } catch (error) {
+            // iOS 包：这家服务商还没同意（被拒绝，或确认卡没答复时先超时了），请求没有发出去
+            if (!hasProviderConsent(url)) throw new ProviderConsentDeclinedError(providerHostOf(url)!);
             if (timedOut) throw new DecisionApiError('请求超时', undefined, true);
             throw new DecisionApiError(`网络错误：${error instanceof Error ? error.message : String(error)}`);
         }
@@ -218,6 +221,8 @@ export async function askDecisions<Q extends Record<string, DecisionQuestion>>(
     try {
         answers = await requestDecisions(config, input, questions, opts);
     } catch (caught) {
+        // 没发出去就不回调：不算一次失败，照没配决策模型处理
+        if (isProviderConsentDeclined(caught)) return null;
         error = caught instanceof DecisionApiError ? caught : new DecisionApiError(String(caught));
     }
     try {

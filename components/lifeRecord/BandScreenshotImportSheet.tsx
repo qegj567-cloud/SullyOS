@@ -3,7 +3,9 @@ import type { APIConfig } from '../../types';
 import { parseBandScreenshotWithAi, type ParsedBandSummary } from '../../utils/lifeAiParser';
 import { isRecordableLifeDate } from '../../utils/localDate';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
+import { useImagePicker } from '../../hooks/useImagePicker';
 import { processImage } from '../../utils/file';
+import ImageSendConfirm from './ImageSendConfirm';
 import { FourPointStar, LifeIcons, OrnateFanCard } from './OrnatePrimitives';
 
 export interface BandScreenshotImportSheetProps {
@@ -23,17 +25,16 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
 }) => {
     const today = useLocalDateKey();
     const saving = useRef(false);
-    const fileRef = useRef<HTMLInputElement>(null);
+    const [photo, setPhoto] = useState<File | null>(null);
+    const picker = useImagePicker('手环截图', setPhoto);
     const [busy, setBusy] = useState(false);
     const [draft, setDraft] = useState<ParsedBandSummary | null>(null);
 
     const [countOverride, setCountOverride] = useState<boolean>();
     const count = countOverride ?? !!(draft?.activityName?.trim() || (draft?.activeKcal || 0) > 0 || (draft?.exerciseMinutes || 0) > 0);
 
-    const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file) return;
+    const recognize = async (file: File) => {
+        setPhoto(null);
         setBusy(true);
         try {
             const base64 = await processImage(file);
@@ -45,6 +46,7 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
             setCountOverride(undefined);
             setDraft(parsed);
         } catch (err: any) {
+            console.warn('[life-record] 手环截图识别失败', err);
             addToast(err?.message || '手环截图识别失败，请检查识图/多模态 API 配置', 'error');
         } finally {
             setBusy(false);
@@ -99,11 +101,12 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
                     上传小米运动健康、华为运动健康、Apple 健身圆环、Keep 或睡眠页截图，自动提取当日步数、消耗与睡眠时长，原截图不占数据库空间。
                 </p>
 
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
+                {picker.input}
+                {photo && <ImageSendConfirm file={photo} title="手环截图" onSend={() => void recognize(photo)} onReplace={picker.open} onClose={() => setPhoto(null)} />}
                 <button
                     type="button"
                     disabled={busy}
-                    onClick={() => fileRef.current?.click()}
+                    onClick={picker.open}
                     className="w-full py-2.5 rounded-xl text-xs font-bold lf-btn-primary disabled:opacity-60"
                 >
                     {busy ? '正在识别手环截图…' : (draft ? '重新选择截图' : '✦ 选择手环 / 健康 App 截图')}

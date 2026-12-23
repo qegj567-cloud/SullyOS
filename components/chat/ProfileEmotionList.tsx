@@ -50,13 +50,13 @@ export default function ProfileEmotionList({ character, preview }: { character: 
         {!!buffs.length && <ul className="chat-profile-emotions" aria-label="当前情绪">
             {buffs.map(buff => {
                 const caption = <><i className="chat-profile-seal" aria-hidden="true">{buff.emoji || '✦'}</i>{buff.label || buff.name}</>;
-                return <li key={buff.id} tabIndex={preview ? undefined : 0} aria-label={`情绪：${buff.label || buff.name}`}
+                return <li key={buff.id} className="chat-profile-emotion" tabIndex={preview ? undefined : 0} aria-label={`情绪：${buff.label || buff.name}`}
                     onContextMenu={e => { if (!preview) { e.preventDefault(); edit(buff); } }}
                     onKeyDown={e => { if (e.target === e.currentTarget && e.key === 'Enter') { e.preventDefault(); edit(buff); } }}
                     onPointerDown={e => { if (!preview && e.button === 0) { clearPress(); start.current = { x: e.clientX, y: e.clientY }; timer.current = setTimeout(() => edit(buff), 550); } }}
                     onPointerUp={clearPress} onPointerCancel={clearPress} onPointerLeave={clearPress}
                     onPointerMove={e => { if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 8) clearPress(); }}>
-                    {buff.description ? <details><summary>{caption}<CaretRight size={13} aria-hidden="true" /></summary><p>{buff.description}</p></details> : <h3>{caption}</h3>}
+                    {buff.description ? <details><summary className="chat-profile-emotion-title">{caption}<CaretRight size={13} aria-hidden="true" /></summary><p className="chat-profile-emotion-desc">{buff.description}</p></details> : <h3 className="chat-profile-emotion-title">{caption}</h3>}
                 </li>;
             })}
         </ul>}

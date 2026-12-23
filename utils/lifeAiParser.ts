@@ -121,6 +121,12 @@ export async function callLifeAiCompletion(opts: {
     timeoutMs?: number;
 }): Promise<string> {
     const endpoint = resolveLifeAiEndpoint(opts.apiConfig, opts.needsVision);
+    if (endpoint.model === 'fake/demo') {
+        // 应用内演示模式：结果会存进健康记录，看图的不编数据（见 utils/demoLifeAi.ts）
+        const { DEMO_NO_VISION, demoLifeAiReply } = await import('./demoLifeAi');
+        if (opts.needsVision) throw new Error(DEMO_NO_VISION);
+        return demoLifeAiReply(opts.purpose, opts.prompt);
+    }
     if (endpoint.model.startsWith('fake/')) {
         return buildFakeLifeAiReply(opts.purpose, opts.prompt);
     }

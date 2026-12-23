@@ -257,6 +257,16 @@ describe('照片组件实例图经过 OSContext 的真实链路', () => {
 
             await act(async () => { await os().applyAppearancePreset(saved.id); });
             expect(os().theme.launcherWidgetInstances).toEqual({ [PHOTO]: { config: { image: token } } });
+
+            // 预设带来的系统样式要在界面上确认，能退回本机原来的；不带这一项的预设保留本机的
+            await act(async () => { await os().updateTheme({ systemCustomCss: '.sully-dock{color:blue}' }); });
+            await act(async () => { await os().applyAppearancePreset(saved.id); });
+            expect(os().theme.systemCustomCss).toBe('.sully-dock{color:blue}');
+            expect(localStorage.getItem('sullyos_system_style_state_v1')).toBeNull();
+            os().appearancePresets.find(p => p.id === saved.id)!.theme.systemCustomCss = '.sully-dock{color:red}';
+            await act(async () => { await os().applyAppearancePreset(saved.id); });
+            expect(storedTheme().systemCustomCss).toBe('.sully-dock{color:red}');
+            expect(JSON.parse(localStorage.getItem('sullyos_system_style_state_v1')!).pending).toEqual({ previous: '.sully-dock{color:blue}', applied: '.sully-dock{color:red}' });
         } finally {
             unmount();
         }
@@ -412,6 +422,27 @@ it('独立皮肤的常用应用经过主题存储、真实预设导出和重新�
         expect(storedTheme().homeShortcuts).toBeUndefined();
         await act(async () => { await os().applyAppearancePreset(imported); });
         expect(storedTheme().homeShortcuts).toEqual(homeShortcuts);
+    } finally {
+        unmount();
+    }
+});
+
+it('导入外观预设时样式超出范围或用户不允许外部样式，都不留下预设；编辑本机预设不检查', async () => {
+    const { os, unmount } = await mountOS();
+    const pack = (theme: object, name: string) => new File([JSON.stringify({ type: 'sully_appearance_preset', version: 1, name, theme })], 'preset.json');
+    const escaped = { chatPsyche: { styleId: 'echo', customCss: '.sully-psyche-card{ html:has(&){display:none} }' } };
+    const remote = { chatChromeCustomCss: '@import "https://fonts.example/a.css";' };
+    try {
+        const before = os().appearancePresets.length;
+        await expect(os().importAppearancePreset(pack(escaped, '越界'))).rejects.toThrow('此心象样式包含嵌套规则，无法导入');
+        const pending = expect(os().importAppearancePreset(pack(remote, '外部'))).rejects.toThrow('已取消导入');
+        const cancel = () => document.querySelector<HTMLButtonElement>('.sully-confirm-cancel');
+        for (let attempt = 0; attempt < 100 && !cancel(); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        await act(async () => { cancel()!.click(); });
+        await pending;
+        expect(os().appearancePresets).toHaveLength(before);
+        await act(async () => { await os().importAppearancePreset(pack(escaped, '本机的'), { local: true }); });
+        expect(os().appearancePresets).toHaveLength(before + 1);
     } finally {
         unmount();
     }

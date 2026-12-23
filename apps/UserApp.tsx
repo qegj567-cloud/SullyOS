@@ -3,17 +3,16 @@ import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import UserSpacePanel from '../components/user/UserSpacePanel';
 import BackButton from '../components/os/BackButton';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useOS } from '../context/OSContext';
-import { processImage } from '../utils/file';
-import { migrateDataUrlToRef } from '../utils/blobRef';
+import { putImageBlobDeduped } from '../utils/blobRef';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import PerCharAvatarPicker from '../components/user/PerCharAvatarPicker';
 import TokenImg from '../components/os/TokenImg';
 import HomeFigureStudio from '../components/character/HomeFigureStudio';
 
 const UserApp: React.FC = () => {
     const { closeApp, openApp, userProfile, updateUserProfile, addToast } = useOS();
-    const fileInputRef = useRef<HTMLInputElement>(null);
     const [showFigures, setShowFigures] = useState(false);
 
     // 兼容旧快捷入口：跳往已独立的「生活记录」App
@@ -24,19 +23,11 @@ const UserApp: React.FC = () => {
         openApp(AppID.LifeRecord);
     });
 
-    const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                const base64 = await processImage(file);
-                const avatar = await migrateDataUrlToRef(base64);
-                // 写库失败的提示由 updateUserProfile 自己给，这里只在真存上了才报成功
-                updateUserProfile({ avatar }).then(() => addToast('头像已更新', 'success')); // 失败由全局提示「用户资料保存失败」
-            } catch (err: any) {
-                addToast(err.message, 'error');
-            }
-        }
-    };
+    const avatarPicker = useCropPicker('我的头像', async blob => {
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        await updateUserProfile({ avatar });
+        addToast('头像已更新', 'success');
+    }, { round: true });
 
     if (showFigures) return <HomeFigureStudio onClose={() => setShowFigures(false)} />;
     return (
@@ -61,7 +52,7 @@ const UserApp: React.FC = () => {
                     {/* Avatar overlapping the banner */}
                     <div className="px-6 pb-6 -mt-12">
                         <div
-                            onClick={() => fileInputRef.current?.click()}
+                            onClick={avatarPicker.open}
                             className="relative w-24 h-24 rounded-full cursor-pointer group mx-auto"
                         >
                             <div className="w-full h-full rounded-full ring-4 ring-white bg-slate-100 overflow-hidden shadow-md">
@@ -74,7 +65,7 @@ const UserApp: React.FC = () => {
                                 </svg>
                             </div>
                         </div>
-                        <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleAvatarChange} />
+                        {avatarPicker.element}
                         <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认头像。专属头像与额外信息可在下方「在 TA 面前的我」中设置。</p>
 
                         {/* Name field */}

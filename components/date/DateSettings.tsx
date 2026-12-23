@@ -214,6 +214,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">
                         {previewImage && <TokenImg
                         value={previewImage}
+                        hideOnError
                         className={previewAvatar ? 'mb-16 h-16 w-16 rounded-full object-cover ring-2 ring-white/20' : 'max-h-[90%] object-contain transition-transform'}
                         style={{ 
                             transform: `translate(${tempSpriteConfig.x}%, ${tempSpriteConfig.y}%) scale(${tempSpriteConfig.scale})`

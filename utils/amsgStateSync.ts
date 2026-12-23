@@ -43,10 +43,17 @@ import {
   knownCredIds,
   parseCharCredId,
   pickChangedCredRows,
+  supportsLlmCredentials,
   type LlmCredentialRow,
 } from './amsgLlmCredentials';
-import { readStoredMainApi, readStoredMemoryLightLlm, resolveGlobalMainApi } from './apiSlots';
+import { readStoredMainApi, readStoredMemoryLightLlm, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { trackEvent } from './analytics';
+import { resolveDialogueApi } from './characterApi';
+import { getCheckPhoneApi } from './checkPhoneApi';
+import {
+  hasProviderConsent, isProviderConsentDeclined, providerHostOf, registerProviderConsentGrantHandler,
+  registerProviderConsentWithdrawHandler, type ProviderConsentWithdrawReason,
+} from './providerConsent';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
 import { defaultUserProfile } from './defaultProfiles';
@@ -682,6 +689,7 @@ const writeCredSyncMark = (pending: boolean) => {
  * 按底账里记着的 credId，用当前配置重算出这几行现在该是什么值。
  * 角色已删 / 凭据配不齐的那些直接跳过——没得算，也不该拿一份残缺的去覆盖云端。
  * 包含 chat、emotion 与 memory（当记忆宫殿副 API 留空回退主 API 时，换主 Key 也必须重刷 memory 行）。
+ * 用户没同意的服务商那几行也跳过，其余照传。
  */
 export const buildCredentialRowsToResync = async (
   apiConfig: APIConfig,
@@ -710,7 +718,14 @@ export const buildCredentialRowsToResync = async (
       : purpose === 'emotion'
       ? buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain)
       : buildCharMemoryCredRow(charId, lightLLM, resolvedMain);
-    if (row) rows.push(row);
+    if (!row) continue;
+    // 后台补传只跳过、不弹卡：用户没在发东西，等他发起请求时再问，同意后会触发一次补传。
+    // 逐行看而不是整批看：一家没同意，不能让其余服务商的新凭据也传不上去。
+    if (!hasProviderConsent(row.value.apiUrl)) {
+      console.warn(`${HEADER} 未同意该服务商，跳过一行凭据（${purpose}）`, charId);
+      continue;
+    }
+    rows.push(row);
   }
   return rows;
 };
@@ -797,6 +812,11 @@ const runLlmCredentialSync = async (reason: string): Promise<void> => {
     }
     credRetryCount = 0;
   } catch (error) {
+    // 筛完行之后用户才撤回同意：不是故障，不重试。撤回时登记的清理会另起一次补传。
+    if (isProviderConsentDeclined(error)) {
+      console.warn(`${HEADER} llm_credentials(${reason}) ${error.message}，这次不上传`);
+      return;
+    }
     if (credRetryCount < MAX_RETRIES) {
       const delay = RETRY_BASE_MS * 2 ** credRetryCount;
       credRetryCount += 1;
@@ -867,6 +887,49 @@ export const scheduleAmsgLlmCredentialSync = (
     if (latest) syncAmsgLlmCredentials({ ...latest });
   }, delayMs);
 };
+
+// ─── 不再同意某家服务商时的收尾 ───
+
+/** 按本机当前配置，凭据会存到云端的那些服务商：主对话、各角色独立 API、情绪、记忆，以及代跑用的查手机 API。 */
+const cloudProviderHosts = async (apiConfig: APIConfig): Promise<Set<string | null>> => new Set([
+  resolveGlobalMainApi(apiConfig),
+  resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig),
+  resolveAuxiliaryApi(readStoredMemoryLightLlm(), apiConfig),
+  getCheckPhoneApi(),
+  ...(await allSpaceCharacters()).map((char) => resolveDialogueApi(apiConfig, char)),
+].map((api) => providerHostOf(api?.baseUrl)));
+
+/**
+ * 清掉云端存的模型凭据，再把仍然同意的服务商补传回去。
+ *
+ * 云端的凭据加密存放、清单只回编号，挑不出哪几行属于这家，所以整套删除。补传会逐行核对同意，
+ * 被撤回的那家不会再传。总开关暂停时照删：凭据还存在云端，重新开启后任务会接着用；
+ * 那时补传只留下欠账，等重新开启再对齐。删除失败原样抛出，由调用方提示用户和记日志。
+ */
+export const clearCloudCredentialsAfterWithdraw = async (host: string, reason: ProviderConsentWithdrawReason): Promise<void> => {
+  const config = await ActiveMsgStore.getGlobalConfig();
+  if (!config.workerUrl?.trim()) return;
+  const apiConfig = readStoredMainApi();
+  // 确认卡上拒绝的可能是从不上云的那几家（向量化、重排、决策模型），云端没有它的凭据；整套删除会
+  // 打断正在云端生成的回复，所以只在它可能上过云时才清。设置里撤回是明确要求收回，照旧整套清。
+  if (reason === 'declined' && apiConfig && !(await cloudProviderHosts(apiConfig)).has(host)) return;
+  // 确知这台 Worker 没有凭据表时没有行可删，发请求只会得到一次必然的失败。
+  const known = config.workerFeatures?.url === config.workerUrl ? config.workerFeatures?.features : undefined;
+  if (!known || supportsLlmCredentials(known)) {
+    await ActiveMsgClient.deleteLlmCredentials({ all: true }, { allowWhenDisabled: true });
+  }
+  if (apiConfig) syncAmsgLlmCredentials(apiConfig);
+};
+// 放在模块顶层：OSContext 启动时就加载本文件，确认卡第一次弹出之前已经登记好。
+registerProviderConsentWithdrawHandler(clearCloudCredentialsAfterWithdraw);
+
+// 同意之后把这家的凭据补传上去：拒绝时整套清过，不补的话已排的任务到点取不到凭据。
+// 补传途中点了同意也会走到这里：正在跑的那趟由 credSyncing 挡住重入，结束后只再补一趟；
+// 补传本身不询问，不会产生「同意」，所以不会循环。没配置后端时补传自己会直接收工。
+registerProviderConsentGrantHandler(() => {
+  const apiConfig = readStoredMainApi();
+  if (apiConfig) syncAmsgLlmCredentials(apiConfig);
+});
 
 // ─── 清空 Worker 地址前的收尾 ───
 

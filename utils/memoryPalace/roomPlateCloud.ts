@@ -23,6 +23,7 @@ import { ActiveMsgClient, mayHaveCreatedBackgroundJob } from '../activeMsgClient
 import type { AmsgResultContext } from '../amsgResults';
 import { cloudApiCallLogId, recordCloudApiCall, settleCloudApiCall } from '../apiCallLog';
 import { buildCharMemoryCredRow } from '../amsgLlmCredentials';
+import { ensureProviderConsent } from '../providerConsent';
 import {
   PLATE_CONSOLIDATE_KIND,
   type PlateJobRoom,
@@ -227,10 +228,17 @@ export const plateCloudGate = async (args: {
   // 的便车上（见 readPlateJobInFlight / sweepExpiredPlateJob）。
   sweepExpiredPlateJob(args.charId);
 
-  if (!buildPlateCredRow(args.charId, args.lightLLM)) return 'local';
+  const credRow = buildPlateCredRow(args.charId, args.lightLLM);
+  if (!credRow) return 'local';
 
   const { isAmsg2GlobalReady } = await import('../amsg2ToolBridge');
   if (!await isAmsg2GlobalReady()) return 'local';
+
+  // 未同意这家服务商就不交：材料和凭据都不上传。排在在飞判断前面，等待答复期间别处交出去的那份才看得见。
+  if (!await ensureProviderConsent(credRow.value.apiUrl)) {
+    console.warn(`${HEADER} 未同意副 API 的服务商，这轮不交云端`);
+    return 'local';
+  }
 
   const support = await ActiveMsgClient.probeBackgroundJobSupportDetailed();
   if (support === 'unsupported') {

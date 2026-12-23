@@ -4,6 +4,7 @@
 // 只发 App 的身份、被拒的那次写入是哪个入口、用户填的原因和应用版本；不带用户名、角色名和设备信息。
 // 被拒的内容原文和安装包是附件，用户勾了才带；安装包是代码和 manifest 两个文件。
 import { APP_VERSION, BUILD_LABEL } from '../buildInfo';
+import { packageHas } from '../iosPackage';
 import { LEGAL_CONTACT_EMAIL } from '../legalConsent';
 import { PACKAGE_MANIFEST_MAX_BYTES } from './limits';
 import type { CustomAppWritePurpose, CustomAppWriteTarget, InstalledCustomApp } from './types';
@@ -119,6 +120,8 @@ export async function sendCustomAppReport(
   choices: CustomAppReportChoices,
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<CustomAppReportResult> {
+  // App Store 构建不带自定义 App，不发请求（docs/ios-package.md）
+  if (!packageHas('customApps')) return 'failed';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
   try {

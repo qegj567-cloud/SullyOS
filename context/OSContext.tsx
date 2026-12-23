@@ -36,12 +36,14 @@ import { initializeFirstUseGuide } from '../utils/firstUseGuide';
 import { startBeautyUsage, stopBeautyUsage, stopBeautyForThemeChange } from '../utils/beautyUsage';
 import { FEEDBACK_INVITATION_KEY, hasPriorFeedbackInstallEvidence, initializeFeedbackInvitation, suppressFeedbackInvitation } from '../utils/feedbackInvitation';
 import { decorationSelection } from '../utils/decorationPriority';
+import { markSystemStylePending } from '../utils/systemStyleState';
 import { resetLayoutsForLegacyOrder, resolveDockApps, withoutCustomAppEntries, withoutCustomAppWidgets } from '../utils/launcherLayout';
 import type { CustomAppLaunch, CustomAppPackage } from '../utils/customApps/types';
 import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../utils/customApps/writes';
 import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from '../utils/customApps/review';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
@@ -68,6 +70,7 @@ import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExport
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { incomingAppearanceTheme, mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -125,6 +128,7 @@ import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { isAppDisabled } from '../utils/disabledApps';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARAndStoryFlags } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
@@ -184,6 +188,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { formatBytes } from '../utils/format';
 import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
+import { mentionsProviderConsentDeclined, sendsContentToProvider, waitForProviderConsent } from '../utils/providerConsentGate';
 
 import { initLocalStorageMirror, snapshotLocalStorageMirror } from '../utils/lsMirror';
 import { collectSingleDocuments, filterBackupMirror, restoreLocalDocuments, MUSIC_DOCUMENT_KEYS } from '../utils/localDocumentBackup';
@@ -198,6 +203,7 @@ import { exportLuckinLocal } from '../utils/luckinMcpClient';
 import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
+import { isPhotoMediaStore, photoMediaRow } from '../utils/photoMediaRows';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
 import {
   assertSupportedSullyBackup,
@@ -525,11 +531,11 @@ interface OSContextType {
   /** selection 里设成 false 的部分保留本机现有的，见 mergeAppliedTheme。 */
   applyAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<void>;
   deleteAppearancePreset: (id: string) => void;
-  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options?:{keepAppWidgets?:boolean})=>Promise<void>;
+  replaceAppearancePreset: (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options?:{keepAppWidgets?:boolean;local?:boolean})=>Promise<void>;
   renameAppearancePreset: (id: string, name: string) => void;
   /** 带 selection 时按勾选去掉不导出的部分（照片组件里的图要明确勾选才带）；不带时原样导出整份预设。 */
   exportAppearancePreset: (id: string, selection?: BeautyShareSelection) => Promise<Blob>;
-  importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean }) => Promise<string>;
+  importAppearancePreset: (file: File, options?: { keepAppWidgets?: boolean; local?: boolean }) => Promise<string>;
 
   // 提示条、报错弹窗、系统操作进度和错误日志本身在 context/osStatus.ts，用 useOSStatus 读。
   addToast: (message: string, type?: Toast['type']) => void;
@@ -1338,18 +1344,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // Custom App network requests must leave exactly as the user confirmed them and may carry the user's
           // secrets: no sampling/stream rewriting, no API call log, no diagnostics.
           if ((config as any)?.__sullyMeta?.appId === CUSTOM_APP_NETWORK_META.appId) return originalFetch(...args);
-          const fetchStartedAt = Date.now();
-          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
-          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
-          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
-          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
           // Bare fetch calls do not carry explicit metadata. Snapshot the active
           // App now; reading the ambient value after a long response would label
           // the request as whichever App the user navigated to in the meantime.
           const routesAtStart = errorRoutes.current;
           const ambientMetaAtStart = getApiCallAmbientContext();
           const explicitMetaAtStart = (config as any)?.__sullyMeta;
-          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
           const callerAtStart = captureCallerHint();
           const rawHandlesFailure = (config as RequestInit & {
               __sullyHandlesFailure?: boolean | ((info: { status?: number }) => boolean);
@@ -1367,6 +1367,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
           const requestComparisonKey = `${method} ${urlStr}`;
+
+          // 发送前同意（docs/in-use-notices.md）：iOS 包里，内容发给一家模型服务商之前先征得用户同意。
+          // 放在改写请求体、「本次发送统计」和调用记录之前，没同意的请求不留下任何痕迹。
+          if (IS_IOS_PACKAGE && sendsContentToProvider(urlStr, method)) {
+              await waitForProviderConsent(urlStr, (config as RequestInit | undefined)?.signal
+                  ?? (typeof Request !== 'undefined' && resource instanceof Request ? resource.signal : undefined));
+          }
+
+          // 等用户答复的时间不算进请求耗时，所以从这里开始计时
+          const fetchStartedAt = Date.now();
+          // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
+          // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
+          // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
+          const fetchStartedAtPerf = typeof performance !== 'undefined' ? performance.now() : Number.NaN;
+          const visibilityAtStart = typeof document !== 'undefined' ? document.visibilityState : undefined;
 
           // 采样参数兼容层（详见 utils/samplingParamCompat.ts）：
           // 某些模型废弃了 temperature/top_p/top_k，带上直接 400。这里在所有 /chat/completions
@@ -1775,6 +1790,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   console.info(...args);
                   return;
               }
+              // 用户没同意向模型服务商发送内容，不是故障：各调用点照常记日志，在这里改成 warn，不进「查看报错」
+              if (mentionsProviderConsentDeclined(msg)) {
+                  console.warn(...args);
+                  return;
+              }
               originalConsoleError(...args);
               // detail 只有真拿到堆栈才用堆栈，否则回退完整 msg（stacks 为空串时）。
               if (msg.includes('Warning:')) return;
@@ -1858,6 +1878,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (reasonName === 'AbortError' || isHomeAssetDisposal(reason, undefined, '')) return;
           const rawMsg = formatUnknownError(reason, '');
           if (!rawMsg || /^aborted$/i.test(rawMsg)) return;
+          if (mentionsProviderConsentDeclined(rawMsg)) {
+              event.preventDefault();
+              console.warn(rawMsg);
+              return;
+          }
           const safeRawMsg = redactRelayTokensInText(rawMsg);
           const stacks = typeof (reason as Error | undefined)?.stack === 'string' ? (reason as Error).stack : undefined;
           const ambient = getApiCallAmbientContext();
@@ -2911,6 +2936,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 「彼方」自主登入 —— 独立调度，复用同一批 refs 拿最新状态
       const runVR = async (charId: string, room?: string, letterId?: string, manual?: boolean, sarActivity?: VRSARActivity) => {
+          // 停用期间只跳过、不撤调度：调度器在回调前已记下这次到期，重新启用后按间隔继续，不会补跑
+          if (isAppDisabled(AppID.VRWorld)) return;
           const char = charactersRef.current.find(c => c.id === charId);
           // 调度表里还排着队，角色却已经不接入了（或者压根被删了）：这条调度不该继续存在。
           // 就地撤掉并留一行记录 —— 不撤的话它会一直空转，而空转是完全静默的，
@@ -4243,6 +4270,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       write.catch(error => { throw markSaveFailure(error, message); });
   // 只读 ref 和 store 的 setter，引用保持不变。
   const showError = useCallback((title: string, details: string, endpoint?: {baseUrl:string; model:string}) => {
+      // 用户没同意向模型服务商发送内容：照常说明这次为什么没做成，不附接口排查建议，也不进「查看报错」
+      if (mentionsProviderConsentDeclined(details)) {
+          setErrorDialog({ title, details });
+          return;
+      }
       const explicitStatus = Number(details.match(/(?:API Error|HTTP)\s+(\d{3})/i)?.[1]);
       const inferredStatus = explicitStatus
           || (/^API Error\b/i.test(details)
@@ -4376,6 +4408,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       if (typeof sanitizedPresetTheme.customFont === 'string' && sanitizedPresetTheme.customFont.startsWith('data:')) await DB.saveAsset('custom_font_data', sanitizedPresetTheme.customFont);
       else await DB.deleteAsset('custom_font_data');
+      // 预设带来的系统样式同样要在界面上确认过才算数，写坏了可以退回
+      markSystemStylePending(theme.systemCustomCss, sanitizedPresetTheme.systemCustomCss);
       // Apply theme
       setTheme(sanitizedPresetTheme);
       // 写 LS 前必须剥 data URI / blob: objectURL，否则 base64 壁纸撑爆 quota、blob: 重启即失效
@@ -4514,12 +4548,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   };
 
-  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options:{keepAppWidgets?:boolean}={}) => {
+  const replaceAppearancePreset = async (id:string, data:unknown, origin:import('../utils/decorationLibrary').DecorationOrigin, options:{keepAppWidgets?:boolean;local?:boolean}={}) => {
       const existing=await DB.getAsset(`appearance_preset_${id}`);
       if(!existing)throw Error('原主题已删除，请重新领取');
       const old=JSON.parse(existing) as AppearancePreset;
       const raw=data as any;
       if(raw?.type!=='sully_appearance_preset'||!raw.theme)throw Error('主题格式无效');
+      if(!options.local)await (await import('../utils/importedCssGate')).confirmImportedAppearance(raw);
       // 外来的预设（投稿更新）进本机时去掉 App 自带组件；在本机用当前桌面改存的（keepAppWidgets）是自己的，留着
       const presetTheme=options.keepAppWidgets?withCleanHomeShortcuts({...raw.theme}):incomingAppearanceTheme({...raw.theme});
       if(presetTheme.wallpaper?.startsWith('blob:'))presetTheme.wallpaper=(await DB.getAsset('wallpaper'))||'';
@@ -4568,7 +4603,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 保留原始壁纸画质，把整个预设 JSON 塞进 zip 包压体积
       const {readDecorationOrigin} = await import('../utils/decorationLibrary');
       const origin = await readDecorationOrigin(id);
-      const data = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      const json = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      // 带勾选的是直接分享文件，去掉照片的附带信息。不带勾选的还用来在本机比对「使用中」，保持原图，由分享和投稿那一步去掉
+      const data = selection ? await stripImageMetadataInText(json) : json;
       const JSZip = await loadJSZip();
       const zip = new JSZip();
       (zip as any).file('preset.json', data);
@@ -4577,8 +4614,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       );
   };
 
-  /** 导入外观预设文件。外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只给「用当前桌面另存一份」这种本机自己的数据用。 */
-  const importAppearancePreset = async (file: File, options: { keepAppWidgets?: boolean } = {}): Promise<string> => {
+  /** 导入外观预设文件。外来的预设进本机时去掉 App 自带组件；keepAppWidgets 只给「用当前桌面另存一份」这种本机自己的数据用；local 表示编辑本机已有的预设，不做导入检查。 */
+  const importAppearancePreset = async (file: File, options: { keepAppWidgets?: boolean; local?: boolean } = {}): Promise<string> => {
       // 兼容两种格式：新版 .zip（内含 preset.json）/ 旧版 .json 明文
       let raw: any;
       if (await isZipFile(file)) {
@@ -4593,6 +4630,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           raw = JSON.parse(text);
       }
       if (raw.type !== 'sully_appearance_preset') throw new Error('无效的外观预设文件');
+      if (!options.local) await (await import('../utils/importedCssGate')).confirmImportedAppearance(raw);
       const preset = await migrateAppearancePresetBlobRefs({
           id: `ap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           name: raw.name || '导入的预设',
@@ -4813,7 +4851,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
                   'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
-                  'custom_apps'];
+                  'custom_apps', 'tracker_entries', 'story_theater_masks'];
           }
 
           // 旧安装可能还未打开相关 App，先走原迁移，后续沿用已有的媒体分离与密钥过滤。
@@ -5272,6 +5310,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
                       : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
+                      : storeName === 'tracker_entries' && mode === 'media_only' ? 'trackerPhotos'
+                      : storeName === 'story_theater_masks' && mode === 'media_only' ? 'storyMaskAvatars'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
@@ -5356,6 +5396,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (mode === 'media_only' && storeName === 'custom_apps') {
                               // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
                               return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
+                          }
+                          if (mode === 'media_only' && isPhotoMediaStore(storeName)) {
+                              const media = photoMediaRow(storeName, item);
+                              return media && processObject(media, `${storeName}[${index}](id=${String(item.id).slice(0, 80)})`);
                           }
                           if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);
@@ -6336,6 +6380,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     openApp(AppID.AppManager);
   };
   const openAppManagerToInstallLink = (fingerprint: string) => {
+    // App Store 构建不带自定义 App（docs/ios-package.md），点安装链接进来时说明一句
+    if (!packageHas('customApps')) { addToast(CUSTOM_APP_UNSUPPORTED_MESSAGE, 'info'); return; }
     setAppManagerInstallLink(fingerprint);
     openApp(AppID.AppManager);
   };

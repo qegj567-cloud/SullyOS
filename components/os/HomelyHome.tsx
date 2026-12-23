@@ -5,6 +5,7 @@ import {resolveHomelyResident} from '../../utils/homelyResident';
 import {useOS} from '../../context/OSContext';
 import {AppID} from '../../types';
 import {INSTALLED_APPS} from '../../constants';
+import {useDisabledApps} from '../../utils/disabledApps';
 import Home3DSetupEntry from '../../apps/room3d/Home3DSetupEntry';
 import TokenImg from './TokenImg';
 import {roomLaunch} from '../../utils/roomLaunch';
@@ -22,11 +23,12 @@ export default function HomelyHome({onEditor, covered=false}:{onEditor?:(editor:
   const [drawer, setDrawer] = useState<'apps' | 'residents' | 'palette' | null>(null);
   const [appSearch, setAppSearch] = useState('');
   useEffect(() => {if(drawer!=='apps')setAppSearch('');}, [drawer]);
+  const disabledApps=useDisabledApps();
   const apps=React.useMemo(()=>{
     if(drawer!=='apps')return [];
     const query=appSearch.trim().toLocaleLowerCase();
-    return INSTALLED_APPS.filter(app=>app.id!==AppID.Launcher && app.name.toLocaleLowerCase().includes(query));
-  },[drawer,appSearch]);
+    return INSTALLED_APPS.filter(app=>app.id!==AppID.Launcher && !disabledApps.has(app.id) && app.name.toLocaleLowerCase().includes(query));
+  },[drawer,appSearch,disabledApps]);
   const launchForResident = (app:AppID) => {
     if (app===AppID.Call || app===AppID.CheckPhone || app===AppID.Date || app===AppID.Chat) {
       if (!character) return;

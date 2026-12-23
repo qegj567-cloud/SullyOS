@@ -38,9 +38,11 @@ import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
+import { rememberRevertedStyle, systemCssText } from '../utils/systemStyleState';
 import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
+import { ProviderConsentList } from '../components/os/ProviderConsentCard';
 import '../components/settings/realtimeSettings.css';
 import SettingsDetailPage from '../components/settings/SettingsDetailPage';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
@@ -98,6 +100,7 @@ import {
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
 import LegalAboutLinks from '../components/legal/LegalAboutLinks';
+import { SelfHarmHelpSection } from '../components/chat/SelfHarmNoticeCard';
 import Amsg2RescueGuidePage from '../components/Amsg2RescueGuidePage';
 import { createPortal } from 'react-dom';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
@@ -542,6 +545,22 @@ const Settings: React.FC = () => {
       if (c?.chromeCustomCss) { updateCharacter(c.id, { chromeCustomCss: '' } as any); n++; }
     });
     addToast(n ? `已还原 ${n} 处聊天白框美化` : '暂无需要还原的白框美化', n ? 'success' : 'info');
+  };
+
+  // 只撤掉系统样式，不动壁纸、图标等其他外观。确认弹窗由守护样式保证可见（components/os/SystemStyleLayer.tsx）。
+  const systemStyle = systemCssText(theme.systemCustomCss), hasSystemStyle = !!systemStyle.trim();
+  const resetSystemStyle = async () => {
+    const ok = await requestConfirm({
+      title: '还原系统样式？',
+      message: '将清除已保存的系统样式，桌面、底栏、状态栏、锁屏等界面恢复为默认外观。壁纸、图标与聊天美化不受影响。',
+      confirmText: '还原',
+    });
+    if (!ok) return;
+    trackEvent('使用外观急救', { 操作: '还原系统样式' });
+    try { await updateTheme({ systemCustomCss: undefined }); }
+    catch (error) { console.error('[systemStyle] 还原系统样式失败', error); addToast('系统样式还原失败，请重试', 'error'); return; }
+    rememberRevertedStyle(systemStyle);
+    addToast('系统样式已还原', 'success');
   };
 
   const handleJournalAppearanceEmergencyReset = async () => {
@@ -2289,6 +2308,14 @@ const Settings: React.FC = () => {
                 </button>
             </div>
             <div className="mt-4 border-t border-slate-100 pt-4">
+                <p className="text-xs text-slate-500 leading-relaxed">系统样式导致桌面、底栏、状态栏或锁屏显示异常时，可在此处清除，其他外观设置不受影响。</p>
+                <button type="button" disabled={!hasSystemStyle}
+                    onClick={() => void resetSystemStyle()}
+                    className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98] disabled:bg-slate-100 disabled:text-slate-400">
+                    {hasSystemStyle ? '还原系统样式' : '暂无系统样式'}
+                </button>
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
                 <p className="text-xs text-slate-500 leading-relaxed">在不同版本之间反复导入预设导致图标错乱时，可将主题色、壁纸、字体、应用图标、桌面小组件、装饰贴纸全部还原为初始状态。已保存的外观预设不会被删除。</p>
                 <button type="button" onClick={() => void handleAppearanceEmergencyReset()} disabled={resettingAppearance}
                     className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98] disabled:opacity-50">
@@ -3241,6 +3268,30 @@ const Settings: React.FC = () => {
             </div>
         </SettingsSection>}
 
+        {/* 求助提示只在 iOS 安装包里有，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
+            title="心理援助"
+            icon={
+                <div className="p-2 bg-slate-100 rounded-xl text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" /></svg>
+                </div>
+            }
+        >
+            <SelfHarmHelpSection />
+        </SettingsSection>}
+
+        {/* 发送前同意只在 iOS 安装包里生效，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
+            title="模型服务商"
+            icon={
+                <div className="p-2 bg-slate-100 rounded-xl text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" /></svg>
+                </div>
+            }
+        >
+            <ProviderConsentList addToast={addToast} />
+        </SettingsSection>}
+
         {/* ───────── 使用统计 ─────────
             只在配了统计环境变量的构建里显示。自部署实例本来就一个统计请求都不发，
             给个关不掉也没东西可关的开关只会更让人犯嘀咕。 */}
@@ -3278,6 +3329,10 @@ const Settings: React.FC = () => {
                     关闭后立即停止发送，下次启动起不再连接统计服务器。如需核实，可在网页版按 F12 打开 Network 面板，
                     每个请求的内容均可在{IS_IOS_PACKAGE ? '此设备上' : '你自己的浏览器中'}查看；安装包发送的是同一套事件。
                 </p>
+                {IS_IOS_PACKAGE && <p className="text-xs text-slate-500 leading-relaxed">
+                    例外：在美国地区的 App Store 正式版中，求助卡片出现的次数不受此开关控制，每次出现均会上报，
+                    内容仅为「出现了一次」。美国部分州的法律要求统计并公布此次数。
+                </p>}
             </div>
         </SettingsSection>
         )}

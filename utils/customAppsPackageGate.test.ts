@@ -7,7 +7,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+// TestFlight 构建：带自定义 App，但只认过审的。App Store 构建整套不带，见 customAppsStoreBuild.test.ts
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: (feature: string) => feature === 'customApps' }));
 
 import { INSTALLED_APPS, isAppInPackage } from '../constants';
 import { AppID } from '../types';
@@ -61,7 +62,7 @@ describe('iOS 包：入口照常，只认过审的 App', () => {
     });
 
     it('打开入口不拦，只有制作器走的那个在改状态之前先查', () => {
-        for (const name of ['openCustomApp', 'openAppManager', 'openAppManagerToInstallLink']) {
+        for (const name of ['openCustomApp', 'openAppManager']) {
             expect(bodyOf(name)).not.toContain('packageHas(');
         }
         const body = bodyOf('openAppManagerToInstall');

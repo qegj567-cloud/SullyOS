@@ -14,6 +14,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
+import { useImagePicker } from '../hooks/useImagePicker';
+import { processImage } from '../utils/file';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
@@ -25,14 +27,24 @@ import ApiSlotEditor from './settings/ApiSlotEditor';
 import { pickDialogueApi } from '../utils/characterApi';
 import { dataUrlToBlob, isImageValue, putImageBlob, resolveRefToDataUrl } from '../utils/blobRef';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import chocolateBottom from '../assets/whiteday/chocolate-bottom.webp';
+import chocolateTop from '../assets/whiteday/chocolate-top.webp';
+import fallbackBottom from '../assets/whiteday/fallback-bottom.webp';
+import fallbackTop from '../assets/whiteday/fallback-top.webp';
 
 // ============================================================
-// 美术资产配置（用户填入实际 PNG URL 后生效）
-// 留空则使用纯色占位背景
+// 手作巧克力的两层底图，尺寸相同、叠放对齐。随应用发布，见 docs/static-resource-cache.md「内置角色的图片」
 // ============================================================
 export const WHITEDAY_ASSETS = {
-    chocolateBottom: 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/001.png', // 底层：完整巧克力心形
-    chocolateTop: 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/002.png',    // 顶层：外框（中心透明），覆盖用户照片外缘
+    chocolateBottom, // 底层：完整巧克力心形，同时是照片的遮罩
+    chocolateTop,    // 顶层：外框（中心透明），覆盖用户照片外缘
+};
+
+// 底图加载失败时的简化心形，两层一起换。遮罩图失效会让用户的照片整个消失、导出也会中断，所以不能只隐藏。
+// 用不到 4 KB 的位图，构建时会内联进代码；不用 SVG，它在 WebKit 里没有固定的原始尺寸，html2canvas 截图会错位。
+export const WHITEDAY_FALLBACK_ASSETS: typeof WHITEDAY_ASSETS = {
+    chocolateBottom: fallbackBottom,
+    chocolateTop: fallbackTop,
 };
 
 // ============================================================
@@ -154,7 +166,7 @@ const getSpriteForEmotion = (char: CharacterProfile, emotion: string): string =>
     return '';
 };
 
-const extractJSON = (text: string): any => {
+export const extractJSON = (text: string): any => {
     try {
         const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (fenced) return JSON.parse(fenced[1]);
@@ -319,10 +331,6 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     />
                 </div>
             )}
-            {indicator && (
-                <div className="absolute top-5 left-4 z-30">{indicator}</div>
-            )}
-
             {/* 立绘调整按钮（没立绘时隐藏，避免调整一个看不见的东西） */}
             {onSpriteConfigChange && hasSprite && (
                 <button
@@ -383,6 +391,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     ) : (
                         <TokenImg
                             value={sprite}
+                            hideOnError
                             className="h-full w-auto max-w-none drop-shadow-lg transition-all duration-300"
                             style={{ transform: `scale(${spriteScale}) translate(${spriteX}%, ${spriteY}%)` }}
                             alt=""
@@ -391,28 +400,31 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                 </div>
             )}
 
-            {/* Dialogue */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 pb-8 z-20">
-                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+            {/* Dialogue。iOS 全屏时外壳比屏幕多画一段底部安全区（--standalone-safe-area-bottom），这里要连同安全区一起让开 */}
+            <div className="absolute bottom-0 left-0 right-0 px-4 pt-4 z-20"
+                style={{ paddingBottom: 'max(2rem, calc(var(--safe-bottom) + var(--standalone-safe-area-bottom, 0px) + 0.75rem))' }}>
+                {/* 页面底色是浅粉渐变，卡片用近白底配深色字，有没有立绘都看得清 */}
+                <div className="bg-white/90 backdrop-blur-md rounded-2xl p-4 border border-white/60 shadow-lg">
                     {questionText && (
-                        <div className="mb-3 pb-2.5 border-b border-white/10">
-                            <p className="text-[10px] text-white/40 mb-1 font-medium">这道题问的是——</p>
-                            <p className="text-xs text-white/75 leading-relaxed">{questionText}</p>
+                        <div className="mb-3 pb-2.5 border-b border-rose-900/10">
+                            <p className="text-[10px] text-rose-900/75 mb-1 font-medium">这道题问的是——</p>
+                            <p className="text-xs text-slate-700 leading-relaxed">{questionText}</p>
                         </div>
                     )}
                     <div className="flex items-center gap-2 mb-2">
                         {hasSprite && (
-                            <TokenImg value={char.avatar} className="w-6 h-6 rounded-full object-cover border border-white/30 shrink-0" alt="" />
+                            <TokenImg value={char.avatar} className="w-6 h-6 rounded-full object-cover border border-rose-900/10 shrink-0" alt="" />
                         )}
-                        <span className="text-white/80 text-xs font-bold">{char.name}</span>
-                        {subInfo && <span className="ml-auto text-white/40 text-xs">{subInfo}</span>}
+                        <span className="text-rose-900 text-xs font-bold">{char.name}</span>
+                        {subInfo && <span className="ml-auto text-rose-900/75 text-xs">{subInfo}</span>}
+                        {indicator}
                     </div>
-                    <p className="text-white text-sm leading-relaxed min-h-[52px]">
+                    <p className="text-slate-800 text-sm leading-relaxed min-h-[52px]">
                         {text}
-                        {isAnimating && <span className="inline-block w-0.5 h-4 bg-white/60 ml-0.5 animate-pulse align-middle" />}
+                        {isAnimating && <span className="inline-block w-0.5 h-4 bg-rose-900/60 ml-0.5 animate-pulse align-middle" />}
                     </p>
+                    {hintText && <p className="text-center text-rose-900/75 text-xs mt-2">{hintText}</p>}
                 </div>
-                {hintText && <p className="text-center text-white/30 text-xs mt-3">{hintText}</p>}
             </div>
         </div>
     );
@@ -465,6 +477,12 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
     // Export
     const [isExporting, setIsExporting] = useState(false);
+    const [chocolateFailed, setChocolateFailed] = useState(false);
+    const chocolate = chocolateFailed ? WHITEDAY_FALLBACK_ASSETS : WHITEDAY_ASSETS;
+    const handleChocolateError = () => {
+        console.warn('[白色情人节] 巧克力底图加载失败，换用简化图形');
+        setChocolateFailed(true);
+    };
     const [exportedBase64, setExportedBase64] = useState<string>('');
     const [isSendingToRoom, setIsSendingToRoom] = useState(false);
 
@@ -1052,14 +1070,7 @@ ${answerSummary}
         setCustomImage(createDefaultCustomImage(src));
     };
 
-    const handleFileUpload = (file: File) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const base64 = e.target?.result as string;
-            if (base64) addCustomImage(base64);
-        };
-        reader.readAsDataURL(file);
-    };
+    const photoPicker = useImagePicker('白色情人节明信片', async file => addCustomImage(await processImage(file)));
 
     // ============================================================
     // 下载/分享辅助：原生强制系统分享，移动 Web 优先文件分享，桌面 Web 才下载。
@@ -1124,10 +1135,11 @@ ${answerSummary}
         };
 
         // 加载巧克力图层
-        const [bottomImg, topImg] = await Promise.all([
-            loadImg(WHITEDAY_ASSETS.chocolateBottom),
-            loadImg(WHITEDAY_ASSETS.chocolateTop),
-        ]);
+        const loadChocolate = (art: typeof WHITEDAY_ASSETS) => Promise.all([loadImg(art.chocolateBottom), loadImg(art.chocolateTop)]);
+        const [bottomImg, topImg] = await loadChocolate(chocolate).catch(() => {
+            handleChocolateError();
+            return loadChocolate(WHITEDAY_FALLBACK_ASSETS);
+        });
 
         const cx = SIDE_PAD; // 巧克力区左上角 x
         const cy = SIDE_PAD; // 巧克力区左上角 y
@@ -1563,7 +1575,7 @@ ${answerSummary}
                 onSaveSpriteConfig={handleSaveSpriteConfig}
                 indicator={
                     !isResultLine && line
-                        ? <span className={`text-2xl font-bold ${line.isCorrect ? 'text-green-300' : 'text-red-300'}`}>
+                        ? <span className={`text-lg leading-none font-bold ${line.isCorrect ? 'text-emerald-700' : 'text-red-600'}`}>
                             {line.isCorrect ? '✓' : '✗'}
                           </span>
                         : undefined
@@ -1641,7 +1653,8 @@ ${answerSummary}
                     >
                         {/* 底层：完整巧克力心形 */}
                         <img
-                            src={WHITEDAY_ASSETS.chocolateBottom}
+                            src={chocolate.chocolateBottom}
+                            onError={handleChocolateError}
                             crossOrigin="anonymous"
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
                             alt=""
@@ -1651,8 +1664,8 @@ ${answerSummary}
                         <div
                             className="absolute inset-0"
                             style={{
-                                WebkitMaskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
-                                maskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
+                                WebkitMaskImage: `url(${chocolate.chocolateBottom})`,
+                                maskImage: `url(${chocolate.chocolateBottom})`,
                                 WebkitMaskSize: 'contain',
                                 maskSize: 'contain',
                                 WebkitMaskRepeat: 'no-repeat',
@@ -1699,7 +1712,8 @@ ${answerSummary}
 
                         {/* 顶层：外框覆盖层（中心透明），遮住照片超出心形的部分 */}
                         <img
-                            src={WHITEDAY_ASSETS.chocolateTop}
+                            src={chocolate.chocolateTop}
+                            onError={handleChocolateError}
                             crossOrigin="anonymous"
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
                             style={{ zIndex: 10 }}
@@ -1749,15 +1763,15 @@ ${answerSummary}
 
                     {/* 上传 / URL 输入 */}
                     <div className="flex gap-2">
-                        <label className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white cursor-pointer active:bg-rose-50">
+                        {photoPicker.input}
+                        <button
+                            type="button"
+                            disabled={photoPicker.reading}
+                            onClick={photoPicker.open}
+                            className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"
+                        >
                             {customImage ? '更换照片' : '上传照片'}
-                            <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={e => { if (e.target.files?.[0]) handleFileUpload(e.target.files[0]); }}
-                            />
-                        </label>
+                        </button>
                         <button
                             onClick={() => setShowUrlInput(v => !v)}
                             className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"
@@ -1860,12 +1874,12 @@ ${answerSummary}
                             className="relative mx-4 mt-4 overflow-hidden bg-white"
                             style={{ aspectRatio: '1 / 1' }}
                         >
-                            <img src={WHITEDAY_ASSETS.chocolateBottom} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" alt="" />
+                            <img src={chocolate.chocolateBottom} onError={handleChocolateError} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" alt="" />
                             <div
                                 className="absolute inset-0"
                                 style={{
-                                    WebkitMaskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
-                                    maskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
+                                    WebkitMaskImage: `url(${chocolate.chocolateBottom})`,
+                                    maskImage: `url(${chocolate.chocolateBottom})`,
                                     WebkitMaskSize: 'contain',
                                     maskSize: 'contain',
                                     WebkitMaskRepeat: 'no-repeat',
@@ -1883,7 +1897,7 @@ ${answerSummary}
                                     </div>
                                 )}
                             </div>
-                            <img src={WHITEDAY_ASSETS.chocolateTop} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" style={{ zIndex: 10 }} alt="" />
+                            <img src={chocolate.chocolateTop} onError={handleChocolateError} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" style={{ zIndex: 10 }} alt="" />
                         </div>
                         <div className="px-4 py-3 flex items-center justify-between">
                             <div className="flex items-center gap-2">

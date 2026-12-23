@@ -13,10 +13,10 @@ export const confirmButtonClass = (variant: ConfirmVariant) => {
             ? 'bg-orange-700 hover:bg-orange-800 text-white'
             // info 是通用确认，跟随主题色（docs/ui-conventions.md「颜色」）
             : 'bg-primary-fill hover:bg-primary-fill-focus text-on-primary';
-    return `min-h-[44px] px-4 whitespace-nowrap rounded-xl text-sm font-bold transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 ${color}`;
+    return `sully-confirm-action min-h-[44px] px-4 whitespace-nowrap rounded-xl text-sm font-bold transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 ${color}`;
 };
 
-export const CONFIRM_CANCEL_BUTTON_CLASS = 'min-h-[44px] px-4 whitespace-nowrap rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-600 transition-colors disabled:opacity-50';
+export const CONFIRM_CANCEL_BUTTON_CLASS = 'sully-confirm-cancel min-h-[44px] px-4 whitespace-nowrap rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-600 transition-colors disabled:opacity-50';
 
 const ICON_TONE: Record<ConfirmVariant, string> = {
     danger: 'bg-red-50 text-red-600',
@@ -49,14 +49,14 @@ export const ConfirmDialogCard: React.FC<{
     actions: React.ReactNode;
 }> = ({ title, variant, children, actions }) => (
     // 限高 + 正文内滚：长提醒在小屏上也看得到底部按钮
-    <div className="sully-system-ui relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 text-center animate-pop-in transform transition-all">
+    <div className="sully-confirm sully-system-ui relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 text-center animate-pop-in transform transition-all">
         <div className="min-h-0 overflow-y-auto">
             <ConfirmIcon variant={variant} />
-            <h3 className="text-lg font-bold text-slate-800 leading-6 mb-1.5">{title}</h3>
-            <div className="text-sm text-slate-500 leading-relaxed">{children}</div>
+            <h3 className="sully-confirm-title text-lg font-bold text-slate-800 leading-6 mb-1.5">{title}</h3>
+            <div className="sully-confirm-desc text-sm text-slate-500 leading-relaxed">{children}</div>
         </div>
         {/* 按钮等宽并排；个别长文案在半宽里放不下时在按钮内折行，不撑出卡片 */}
-        <div className="shrink-0 mt-5 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
+        <div className="sully-confirm-actions shrink-0 mt-5 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
             {actions}
         </div>
     </div>

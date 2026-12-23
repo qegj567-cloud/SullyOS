@@ -33,6 +33,7 @@ import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useCh
 import { hasDecorationMotion } from '../utils/chatDecorationViewport';
 import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
+import { imageFailure } from '../hooks/useImagePicker';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
@@ -72,11 +73,12 @@ import {resolveDecorationTheme} from '../utils/chatDecoration';
 import {DecorationTab} from '../components/chat/ChatDecorationPanel';
 import {ChatTrialControls, type ChatDecorationTrial} from '../components/chat/ChatDecorationTrial';
 import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
+import {ElementPickOrigin, usePickReopen} from '../utils/elementPickSession';
 import ChatInputArea from '../components/chat/ChatInputArea';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
-import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
@@ -173,8 +175,10 @@ import {
     installableToCustomAppPackage,
     installableToThemePatch,
     installableToWorldbooks,
+    installableCss,
     validateInstallableArtifact,
 } from '../features/collaboration/makers';
+import { confirmImportedCss } from '../utils/importedCssGate';
 import { resolveWorldbookCategoryMeta, upsertMountedWorldbooks } from '../utils/worldbook';
 
 const CollaborationWindow = React.lazy(() => import('../features/collaboration/CollaborationWindow'));
@@ -239,6 +243,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [profileCharacterId, setProfileCharacterId] = useState<string | null>(null);
     const [profileTabOnOpen, setProfileTabOnOpen] = useState<'当前' | '日程'>('当前');
     const [favoritesOpen, setFavoritesOpen] = useState(false);
+    // 「选择元素」从本角色的装扮页出发，选完回来重新打开它；草稿由装扮页各层自己取回
+    const pickRound = usePickReopen(AppID.Chat, origin => !homePhone && origin.characterId === wardrobeCharacter?.id, () => {
+        setShowPanel('none'); setProfileCharacterId(null); setDecorationTab('library'); setModalType('chrome-css');
+    });
     
     // Emoji State
     const [emojis, setEmojis] = useState<Emoji[]>([]);
@@ -360,7 +368,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
-    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
+    const selfHarmNotice = useSelfHarmNotice();
 
     // Archive Prompts State
     const [archivePrompts, setArchivePrompts] = useState<{id: string, name: string, content: string}[]>(DEFAULT_ARCHIVE_PROMPTS);
@@ -1849,8 +1857,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
-        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
-        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(draft.read())) setShowSelfHarmNotice(true);
+        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，原文和结果不进记录、不发给模型。
+        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined) void selfHarmNotice.check(draft.read());
         const finish = autoReply.beginSend(char?.id || null);
         try {
             const sent = await sendText(customContent, customType, metadata, recording);
@@ -2678,8 +2686,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const ref = await putImageBlob(blob);
             updateCharacter(char.id, { chatBackground: ref });
             addToast('聊天背景已更新', 'success');
-        } catch(err: any) {
-            addToast(err.message, 'error');
+        } catch (err) {
+            addToast(imageFailure('聊天背景', err, file), 'error');
         }
     };
 
@@ -3710,6 +3718,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     ): Promise<string> => {
         const errors = validateInstallableArtifact(artifact);
         if (errors.length > 0) throw new Error(errors[0]);
+        await confirmImportedCss(installableCss(artifact));
 
         if (artifact.kind === 'bubble-theme') {
             const nextTheme = installableToChatTheme(artifact);
@@ -3943,6 +3952,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
     sendVoiceRef.current = async (text, blob) => {
         if (!char || activeCharIdRef.current !== char.id) throw new Error('对话已切换');
+        // 语音面板里不录音、直接打字发出的，也是亲手打的字；录音转写的文字不看，转写错了会误判
+        if (IS_IOS_PACKAGE && !blob) void selfHarmNotice.check(text);
         await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob);
         if (activeCharIdRef.current === char.id) setShowPanel('none');
     };
@@ -4645,7 +4656,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
             {confirmDialog}
-            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}
@@ -4982,7 +4993,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 />
             )}
 
-            {char && modalType === 'chrome-css' && <ChatAppearanceWardrobe
+            {char && modalType === 'chrome-css' && <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={homePhone ? null : {appId: AppID.Chat, characterId: wardrobeCharacter.id, close: () => setModalType('none'), onError: message => addToast(message, 'error')}}><ChatAppearanceWardrobe
                 key={`appearance-wardrobe:${wardrobeCharacter?.id || char.id}`}
                 trialActive={!!liveTrial} onTrial={homePhone?undefined:next=>setTrial({...next,ownerId:wardrobeCharacter.id})}
                 character={homePhone?char:wardrobeCharacter} theme={baseOsTheme} onSaveBubble={addCustomTheme} themes={[...Object.values(PRESET_THEMES), ...customThemes]}
@@ -4990,7 +5001,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 updateTheme={updateTheme} onBgUpload={handleBgUpload} backgroundUrl={resolvedChatBackground}
                 onOpenWorkshop={()=>{setModalType('none');openApp(AppID.ThemeMaker);}}
                 onClose={()=>setModalType('none')}
-            />}
+            /></ElementPickOrigin.Provider>}
 
             {/* 情绪设置已嵌入日程 Modal（与日程强制同步开/关），不再单独渲染 */}
 

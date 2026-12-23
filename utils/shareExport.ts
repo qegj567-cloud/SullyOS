@@ -4,6 +4,7 @@ import { Share, type ShareOptions } from '@capacitor/share';
 import type { RestoredListenerEvent } from '@capacitor/app';
 import { ANDROID_BACKUP_SHARE_KEY, getBackupReminderState, markBackupDone } from './backupReminder';
 import type { ShareCardOptions } from './pngShare';
+import { stripImageMetadataInText } from './imageMetadata';
 
 export interface ShareOrDownloadOptions {
     /** 有可导入内容的分享入口：打开 PNG 分享卡编辑器，并保留原格式导出。 */
@@ -208,7 +209,9 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
 export async function shareOrDownloadFile(options: ShareOrDownloadOptions & { card?: undefined }): Promise<'shared' | 'downloaded'>;
 export async function shareOrDownloadFile(options: ShareOrDownloadOptions): Promise<'shared' | 'downloaded' | 'cancelled'>;
 export async function shareOrDownloadFile(options: ShareOrDownloadOptions): Promise<'shared' | 'downloaded' | 'cancelled'> {
-    const { content, fileName, mimeType = 'application/json', shareTitle = fileName } = options;
+    const { fileName, mimeType = 'application/json', shareTitle = fileName } = options;
+    // 内嵌的图片可能是照片原文件，交出去之前去掉拍摄地点等附带信息（docs/png-sharing.md）
+    const content = await stripImageMetadataInText(options.content);
     if (options.card) return shareOrDownloadBlob({ blob: new Blob([content], { type: mimeType }), fileName, shareTitle, card: options.card });
 
     // 1) 原生平台：写缓存 → 取 URI → 调起系统分享面板。

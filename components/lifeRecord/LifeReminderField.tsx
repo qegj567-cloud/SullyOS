@@ -46,7 +46,7 @@ const LifeReminderField: React.FC<FieldProps> = ({ type, idTail, label, value, o
 
     const save = async (next: LifeReminderChoice | undefined) => {
         await onChange(next);
-        trackDiaryEvent('设置生活提醒', { type, sender: !next ? 'off' : next.sender === 'app' ? 'app' : 'character' });
+        if (type !== 'med') trackDiaryEvent('设置生活提醒', { type, sender: !next ? 'off' : next.sender === 'app' ? 'app' : 'character' });
     };
     const toggle = async (on: boolean) => {
         if (!on) return save(undefined);

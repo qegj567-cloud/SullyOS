@@ -1,0 +1,14 @@
+Twemoji 14.0.2 (public/twemoji/)
+
+Copyright 2019 Twitter, Inc and other contributors
+Graphics licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/twitter/twemoji/tree/v14.0.2
+Changes: none. Only the 72x72 PNG files used by the interface are included.
+
+Transparent Textures (assets/textures/)
+
+Source: https://www.transparenttextures.com/, based on Subtle Patterns
+Cubes, made by Sander Ottens
+Stardust, made by Atle Mo
+Paper Fibers, made by Heliodor Jalba
+Changes: none.

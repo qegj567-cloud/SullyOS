@@ -7,6 +7,8 @@
 
 .css-code-toolbar {
     display: flex;
+    /* 三个按钮加行数在 320 宽的屏幕上放不下一行 */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -59,6 +61,10 @@
 .css-code-editor .css-code-toolbar-btn:focus-visible {
     outline: 2px solid #8a729f;
     outline-offset: 2px;
+}
+
+.css-code-editor .css-code-pick-btn {
+    min-height: 44px;
 }
 
 .css-code-editor textarea {
@@ -211,6 +217,14 @@
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+}
+
+.css-code-dialog-close.css-code-pick-btn {
+    min-height: 44px;
+    margin-left: auto;
+    border: 1px solid var(--css-border);
+    background: transparent;
+    color: var(--css-ink);
 }
 
 .css-code-dialog-close:focus-visible {

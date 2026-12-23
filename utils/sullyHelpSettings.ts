@@ -36,13 +36,16 @@ import { isUsageReminderEnabled } from './usageReminder';
 import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
 import { readBackupPreferences } from './backupPreferences';
 
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { readAppleHealthSettings } from './appleHealth';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
+import { isAppDisabled } from './disabledApps';
+import { INSTALLED_APPS } from '../constants';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 import { activeCustomAppProxy } from './customApps/networkProxy';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from './customApps/review';
 
 /** 设置摘要里的自动备份。 */
 function autoBackupHelpSummary() {
@@ -88,6 +91,7 @@ function launcherWidgetSummary(source: OSTheme) {
  * 只读已经在内存里的安装列表，不为答疑整表读包（包里的代码一个就能有 20 MB）。
  */
 function customAppSummary() {
+    if (!packageHas('customApps')) return CUSTOM_APP_UNSUPPORTED_MESSAGE;
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return '列表还没载入，本轮不可判断';
     return {
@@ -196,7 +200,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         },
         实时感知: { 天气开关: !!realtimeConfig.weatherEnabled, 热点开关: !!realtimeConfig.newsEnabled },
         // 减弱模糊：「自动」= 开关没开，但浏览器（Firefox）或系统「减弱透明度」已经关掉了毛玻璃。
-        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme) },
+        外观: { 深色模式: !!os.theme.darkMode, 减弱模糊: reducedBlurSetting(), 时光契约与桌面日历: resolveTimeContractTheme(os.theme.scheduleAppTheme), 桌面组件: launcherWidgetSummary(os.theme), 写了系统样式: typeof os.theme.systemCustomCss === 'string' && !!os.theme.systemCustomCss.trim() },
         // 设置 → 使用提醒：连续使用每满 2 小时弹窗提醒一次。只有 iOS 安装包有这个开关。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: isUsageReminderEnabled() } : {}),
         // 设置 → 备份与恢复 → 自动备份。只有 iOS 安装包有；「怎么没自动备份」先看开没开、上次结果。
@@ -210,6 +214,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
+        // 应用管理 → 内置应用。「图标不见了」「角色不去彼方了」先看是不是停用了。
+        已停用的内置应用: INSTALLED_APPS.filter(app => isAppDisabled(app.id)).map(app => app.name),
         // 应用管理 → 自定义 App。
         自定义App: customAppSummary(),
         主动消息全局: globalPush ? {

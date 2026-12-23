@@ -60,10 +60,11 @@ import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
+import { readDisabledApps } from './disabledApps';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
 import { relaySnapshotValue } from './proxyRelayAnalytics';
@@ -189,7 +190,9 @@ export function collectAppearance(
         // 桌面组件库（docs/launcher-widgets.md）：只数个数、报有没有，实例 id、模板名字和内容、CSS、角色 id、图片一概不碰
         桌面加的组件: bucketFewCount(addedWidgetCount(theme.launcherWidgetInstances)),
         桌面自制模板: bucketFewCount(Array.isArray(theme.launcherCustomWidgets) ? theme.launcherCustomWidgets.length : 0),
-        桌面组件样式: typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用',
+        // 系统样式只加固定后缀：这一组属性数已到上限，不另开一格
+        桌面组件样式: (typeof theme.launcherWidgetCss === 'string' && theme.launcherWidgetCss.trim() ? '用了' : '没用')
+            + (typeof theme.systemCustomCss === 'string' && theme.systemCustomCss.trim() ? '·系统样式' : ''),
         移除过默认组件: removedDefaultWidget(theme) ? '是' : '否',
         // ── 聊天外观 ──
         气泡主题: presetOrCustom(activeChar?.bubbleStyle, Object.keys(PRESET_THEMES)),
@@ -628,6 +631,12 @@ export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): st
  * 纯函数 + 直接读 localStorage 两种来源都有：能同步读到的（MCP、点单、QQ 桥、
  * 自习室）在这里自己读，OSContext 只需要传它 state 里那几份。
  */
+/** 停用了几个内置应用（docs/builtin-app-toggle.md），只报档位，没停用的不带后缀。 */
+const disabledAppsSuffix = (): string => {
+    const count = readDisabledApps().size;
+    return count ? `·停用内置${bucketFewCount(count)}` : '';
+};
+
 /**
  * 应用锁的配置漏斗。可锁名单和角色开关两边都有才锁得了东西，卡在哪一边要修的引导不同，所以不压成开 / 关。
  * 「可主动上锁」只算两个开关都开着的角色：主动开关在总开关关着时不起作用。
@@ -801,7 +810,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 自定义 App ──
         // 只报个数的档位，装了哪些 App 是隐私。
-        自定义App数: bucketFewCount(src.customAppCount) + customAppChatUseSuffix(),
+        // 停用了内置应用的，个数档位接在同一格后面（`0·停用内置1`），快照没有余量另占一格；没停用的不带后缀。
+        自定义App数: bucketFewCount(src.customAppCount) + customAppChatUseSuffix() + disabledAppsSuffix(),
         ...customAppNoAskFlag(),
     };
 }
@@ -811,6 +821,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 装着的 App 都用不上这个功能，或者安装列表还没读出来时不接；后一种这份快照里也没有「调模型不询问的App数」。
  */
 function customAppChatUseSuffix(): string {
+    if (!packageHas('customApps')) return '';
     const { apps, loaded } = getInstalledCustomAppsSnapshot();
     const usable = loaded ? apps.filter((app) => app.shortcuts.length > 0 || app.permissions.includes('status')) : [];
     if (!usable.length) return '';
@@ -824,6 +835,7 @@ function customAppChatUseSuffix(): string {
  * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
  */
 function customAppNoAskFlag(): Record<string, string> {
+    if (!packageHas('customApps')) return {};
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return {};
     return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
@@ -844,8 +856,8 @@ export async function collectFeatureFlagsAsync(
         import('../features/collaboration/store')
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
-        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
-        DB.countStoreRows('custom_apps').catch(() => 0),
+        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来。App Store 构建不带自定义 App，备份带来的不算
+        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
     const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
     return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };

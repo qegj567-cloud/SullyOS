@@ -1,5 +1,6 @@
 import { hashBlob } from '@rei-standard/blob-store';
-import type { CharacterProfile, Emoji, EmojiCategory, Message } from '../../types';
+import { AppID, type CharacterProfile, type Emoji, type EmojiCategory, type Message } from '../../types';
+import { isAppDisabled } from '../disabledApps';
 import { clearStaleMemoryMirror, openDB } from '../db';
 import { getBlobForRef, isBlobRef, putImageBlobDeduped } from '../blobRef';
 import { withSharedAssetLock } from '../sharedAssetLock';
@@ -120,6 +121,7 @@ export async function deliverStickerPack(char: Owner, samples: readonly Sample[]
 }
 
 export async function prepareStickerDelivery(charId: string) {
+    if (isAppDisabled(AppID.DesktopPet)) return; // 礼物保持待收，重新启用后再送
     const cards = (await waiting(charId)).map(row => row.metadata.scoreCard)
         .filter(card => card.items.every(item => isBlobRef(item.url)));
     if (!cards.length) return;

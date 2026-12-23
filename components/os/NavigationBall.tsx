@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useNavigationBallAppearance } from '../../utils/navigationBallAppearance';
+import { isAppDisabled } from '../../utils/disabledApps';
 import NavigationBallFace from './NavigationBallFace';
 import { NAVIGATION_SLOT_APPS, NAVIGATION_BALL_POSITION_KEY, subscribeNavigationBallPositionReset, useNavigationBallEnabled, useNavigationBallSlots, useNavigationPickerOpen } from '../../utils/navigationBall';
 import { Icons } from '../../constants';
@@ -97,13 +98,14 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
   const panelLeft = (parentSize.width - panelWidth) / 2 - (position?.x || 0);
   const panelTop = parentSize.top + 12 + Math.max(0, (availableHeight - panelHeight) / 2) - (position?.y || 0);
   const slotButton = (index: number) => {
-    const shortcut = slots[index];
+    // 指向停用应用的槽位当作空的，保存的设置不动。面板展开时才读名单，平时重绘不碰存储
+    const shortcut = slots[index] && isAppDisabled(slots[index]!.appId) ? null : slots[index];
     const app = NAVIGATION_SLOT_APPS.find(item => item.id === shortcut?.appId);
     const label = describeNavigationShortcut(shortcut, characters);
     const Icon = app ? Icons[app.icon] || GearSix : Plus;
-    return <button type="button" key={index} aria-label={app ? `打开${label.detail}` : `设置 App 槽位 ${index + 1}`} title={label.detail}
+    return <button type="button" key={index} className="sully-nav-ball-item" aria-label={app ? `打开${label.detail}` : `设置 App 槽位 ${index + 1}`} title={label.detail}
       onClick={() => run(() => shortcut ? onShortcut(shortcut) : onConfigure())}>
-      <Icon className="navigation-ball-action-icon" /><span>{app ? label.name : `槽位 ${index + 1}`}
+      <Icon className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">{app ? label.name : `槽位 ${index + 1}`}
         {(shortcut?.characterId || shortcut?.worldId) && <small className="navigation-ball-target-kind">{label.detail.split(' › ').slice(0, -1).pop()}</small>}
       </span>
     </button>;
@@ -132,14 +134,14 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
     {open && <div className="navigation-ball-panel" role="group" aria-label="快捷导航"
       style={{ left: panelLeft, top: panelTop, width: panelWidth, maxHeight: availableHeight, overflowY: 'auto' }}>
       {slotButton(0)}
-      <button type="button" onClick={() => run(onApi)}><PlugsConnected className="navigation-ball-action-icon" /><span>API 配置</span></button>
-      <button type="button" aria-label="返回上一级" onClick={() => run(onBack)}><ArrowUUpLeft className="navigation-ball-action-icon" /><span>上一级</span></button>
+      <button type="button" className="sully-nav-ball-item" onClick={() => run(onApi)}><PlugsConnected className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">API 配置</span></button>
+      <button type="button" className="sully-nav-ball-item" aria-label="返回上一级" onClick={() => run(onBack)}><ArrowUUpLeft className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">上一级</span></button>
       {slotButton(1)}
-      <button type="button" aria-label="回到桌面" onClick={() => run(onHome)}><House className="navigation-ball-action-icon" /><span>桌面</span></button>
+      <button type="button" className="sully-nav-ball-item" aria-label="回到桌面" onClick={() => run(onHome)}><House className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">桌面</span></button>
       {slotButton(2)}
       {slotButton(3)}
-      <button type="button" onClick={() => run(onConfigure)}><SlidersHorizontal className="navigation-ball-action-icon" /><span>自定义</span></button>
-      <button type="button" onClick={() => setOpen(false)}><X className="navigation-ball-action-icon" /><span>收起</span></button>
+      <button type="button" className="sully-nav-ball-item" onClick={() => run(onConfigure)}><SlidersHorizontal className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">自定义</span></button>
+      <button type="button" className="sully-nav-ball-item" onClick={() => setOpen(false)}><X className="navigation-ball-action-icon" /><span className="sully-nav-ball-label">收起</span></button>
     </div>}
   </div>;
 }

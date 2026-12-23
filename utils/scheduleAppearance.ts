@@ -1,4 +1,4 @@
-import {validateScopedCss} from './scopedCss';
+import {classDescriber,validateScopedCss} from './scopedCss';
 import type {
     ScheduleCardAppearance,
     ScheduleCardPresetId,
@@ -178,6 +178,13 @@ export const SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS = [
 export const SCHEDULE_CUSTOM_CSS_SELECTORS = SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS
     .flatMap(group => [...group.selectors]);
 
+/** 日程卡各类名的中文说明，登记新类名时在这里补一条。聊天里的修改回执（-change*）归在 chatWhitebox.ts 的说明里。 */
+export const describeScheduleClass = classDescriber({
+    'sully-schedule-root': '日程卡整体', 'sully-schedule-card': '完整日程表', 'sully-schedule-widget': '桌面日程卡', 'sully-schedule-cover': '日程看板图', 'sully-schedule-settings': '日程设置键',
+    'sully-schedule-header': '日程卡头部', 'sully-schedule-timeline': '日程时间线', 'sully-schedule-list': '日程列表', 'sully-schedule-item': '日程条目', 'sully-schedule-item-current': '当前日程条目',
+    'sully-schedule-time': '日程时间', 'sully-schedule-activity': '日程活动名称', 'sully-schedule-description': '日程活动描述',
+});
+
 /** Share only appearance fields; daily plans and character data never enter a skin. */
 export function validateScheduleAppearance(value:unknown):ScheduleCardAppearance {
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('日程表样式无效');
@@ -188,4 +195,4 @@ export function validateScheduleAppearance(value:unknown):ScheduleCardAppearance
  const check=validateScopedCss(out.customCss||'',SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT);if(!check.isValid)throw Error(check.errors.join('\n'));
  return out;
 }
-export const SCHEDULE_BEAUTY_PROMPT=`为 SullyOS 日程表制作 CSS。仅使用 .sully-schedule-* 作用域，不修改真实日程内容。覆盖内联样式时用 !important。兼顾完整日程表、桌面小组件、当前与普通事项、长描述和聊天修改回执。可用钩子：${SCHEDULE_CUSTOM_CSS_SELECTORS.join('、')}。变量：--schedule-bg、--schedule-text、--schedule-accent、--schedule-accent-soft、--schedule-base、--schedule-line。只输出 CSS。`;
+export const SCHEDULE_BEAUTY_PROMPT=`为 SullyOS 日程表制作 CSS。仅使用 .sully-schedule-* 作用域，不修改真实日程内容。覆盖内联样式时用 !important。兼顾完整日程表、桌面小组件、当前与普通事项、长描述和聊天修改回执。可用钩子：${SCHEDULE_CUSTOM_CSS_SELECTORS.join('、')}。变量：--schedule-bg、--schedule-text、--schedule-accent、--schedule-accent-soft、--schedule-base、--schedule-line。每条规则单独编写，不要使用嵌套规则、& 选择器和 @import。只输出 CSS。`;

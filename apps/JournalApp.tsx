@@ -9,6 +9,7 @@ import { processImage } from '../utils/file';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
+import { DEFAULT_STICKERS, placeReplyStickers, REPLY_STICKER_STRIP_TOP, stickerImageUrl } from '../utils/diaryStickers';
 import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
@@ -21,10 +22,8 @@ import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/j
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import BackButton from '../components/os/BackButton';
-
-
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
+import { twemojiUrl } from '../utils/twemoji';
+import paperFibers from '../assets/textures/paper-fibers.png';
 
 // --- Assets & Constants ---
 
@@ -43,13 +42,6 @@ const PAPER_SWATCH_PREVIEW: Record<string, React.CSSProperties> = {
     dot: { backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1.2px)', backgroundSize: '6px 6px', backgroundPosition: 'center' },
     lined: { backgroundImage: 'repeating-linear-gradient(transparent, transparent 5px, #cbd5e1 5px, #cbd5e1 6px)' },
 };
-
-const DEFAULT_STICKERS = [
-    twemojiUrl('2728'), twemojiUrl('1f496'), twemojiUrl('1f338'), twemojiUrl('1f380'), twemojiUrl('1f370'),
-    twemojiUrl('1f431'), twemojiUrl('1f436'), twemojiUrl('2601'), twemojiUrl('1f319'), twemojiUrl('2b50'),
-    twemojiUrl('1f3b5'), twemojiUrl('1f33f'), twemojiUrl('1f353'), twemojiUrl('1f9f8'), twemojiUrl('1f388'),
-    twemojiUrl('1f48c'), twemojiUrl('1f4a4'), twemojiUrl('1f97a'), twemojiUrl('1f621'), twemojiUrl('1f62d'),
-];
 
 // 兜底：extractJson 都救不回来时，内容可能是「模型没按 JSON 写的散文」，也可能是
 // 「破损到修不了的 JSON」。前者直接当正文用；后者不能把 { "text": "..." } 整段露出来。
@@ -580,14 +572,7 @@ Structure:
                 parsed = { text: salvageDiaryText(content), paperStyle: 'plain', stickers: [] };
             }
 
-            const charStickers: StickerData[] = (parsed.stickers || []).map((s: string) => ({
-                id: `st-${Math.random()}`,
-                url: s,
-                x: Math.random() * 70 + 10,
-                y: Math.random() * 70 + 10,
-                rotation: (Math.random() - 0.5) * 40,
-                scale: 1.0
-            }));
+            const charStickers = placeReplyStickers(parsed.stickers || []);
 
             const charPage: DiaryPage = {
                 text: parsed.text || '',
@@ -786,7 +771,8 @@ ${charPart}
                 onClick={handleBackgroundClick}
             >
                 {/* Content Container */}
-                <div className="sully-journal-page-content flex-1 p-6 relative z-10 flex flex-col">
+                <div className="sully-journal-page-content flex-1 p-6 relative z-10 flex flex-col"
+                    style={side === 'char' && !hideCharStickers && page.stickers.some(s => s.y > REPLY_STICKER_STRIP_TOP) ? { maxHeight: `${REPLY_STICKER_STRIP_TOP}%` } : undefined}>
                     <div className="sully-journal-page-meta flex justify-between items-center mb-4 pb-2 border-b border-black/5 shrink-0">
                         <span className={`sully-journal-page-title text-xs font-bold uppercase tracking-widest opacity-50 ${style.text}`}>
                             {side === 'user' ? 'MY DIARY' : 'REPLY'}
@@ -827,7 +813,7 @@ ${charPart}
                             }}
                         >
                             {isImageValue(s.url) ? (
-                                <TokenImg value={s.url} className="w-20 h-20 object-contain pointer-events-none" draggable={false} />
+                                <TokenImg value={stickerImageUrl(s.url)} className="w-20 h-20 object-contain pointer-events-none" draggable={false} />
                             ) : s.url}
 
                             {/* Controls for Selected Sticker */}
@@ -851,7 +837,9 @@ ${charPart}
                 })}
                 
                 {/* Paper Texture Overlay (Subtle) */}
-                <div className="sully-journal-texture absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/paper-fibers.png')] opacity-10 pointer-events-none z-0 mix-blend-multiply"></div>
+                {/* 图片地址经变量交给类名，不直接写内联背景：美化 CSS 不加 !important 也能换掉这层纹理 */}
+                <div className="sully-journal-texture absolute inset-0 bg-[image:var(--journal-paper-fibers)] opacity-10 pointer-events-none z-0 mix-blend-multiply"
+                    style={{ '--journal-paper-fibers': `url("${paperFibers}")` } as React.CSSProperties}></div>
             </div>
         );
     };
@@ -1248,7 +1236,7 @@ ${charPart}
                             </button>
                             {DEFAULT_STICKERS.map((s, i) => (
                                 <button key={`def-${i}`} onClick={() => addSticker(s)} className="hover:scale-110 transition-transform p-2 bg-white/5 rounded-xl border border-white/5 flex items-center justify-center">
-                                    <img src={s} alt="" className="w-8 h-8 object-contain pointer-events-none" />
+                                    <img src={stickerImageUrl(s)} alt="" className="w-8 h-8 object-contain pointer-events-none" />
                                 </button>
                             ))}
                             {customStickers.map((s, i) => (

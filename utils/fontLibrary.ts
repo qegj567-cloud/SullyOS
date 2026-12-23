@@ -11,6 +11,8 @@ const INDEX = 'font_library_index_v1';
 export type SavedFontId = `font_library_${string}`;
 // 收窄成模板字面量类型：否定分支里普通字符串（网络地址、data URL）的类型保持 string，不会被收窄成 never。
 export const isSavedFontId = (value: unknown): value is SavedFontId => typeof value === 'string' && /^font_library_[a-f0-9]{64}$/.test(value);
+/** 放进 CSS 的 url('…') 里的地址。外观预设来自别人的文件，引号、括号、反斜杠和换行不转义就能带进整条规则，写坏了应用打不开、重启后仍在。 */
+export const cssQuotedUrl = (url: string): string => String(url).replace(/['"()\\\n\r\f\0]/g, char => '%' + char.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase());
 /** 字体库自己的 assets 行（字体文件和名称索引）。备份按媒体处理，存储用量单列一行。 */
 export const isFontLibraryAsset = (id: unknown): boolean => typeof id === 'string' && id.startsWith(PREFIX);
 
@@ -21,7 +23,7 @@ export function appearanceFontCss(source?: string): string {
     return `
         @font-face {
             font-family: 'CustomUserFont';
-            src: url(${JSON.stringify(source)});
+            src: url('${cssQuotedUrl(source)}');
             font-display: swap;
         }
         :root {

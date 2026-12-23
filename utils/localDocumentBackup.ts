@@ -1,12 +1,13 @@
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { hasLocalDocument } from './localDocuments';
+import { DISABLED_APPS_KEY } from './disabledApps';
 import { LS_LOCAL_ALBUM_KEY as ALBUM, LS_STATE_KEY as QUEUE } from './musicStorage';
 
 export const PENDING_DIARIES = 'os_pending_diary_writes';
 export const MUSIC_DOCUMENT_KEYS = [ALBUM, QUEUE];
 const SAR = ['vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_module_shop_v1', 'vr_sar_gacha_state_v1'];
 export const isChatDraft = (key: string) => /^(?:group)?chat_draft_.+/.test(key);
-export const isPortableDocument = (key: string) => MUSIC_DOCUMENT_KEYS.includes(key) || isChatDraft(key) || key === PENDING_DIARIES
+export const isPortableDocument = (key: string) => MUSIC_DOCUMENT_KEYS.includes(key) || isChatDraft(key) || key === PENDING_DIARIES || key === DISABLED_APPS_KEY
     || key.startsWith('like520_cc_draft_') && !parseLegacyCreatorDraftKey(key);
 type Local = Record<string, string>;
 type Mode = 'text_only' | 'media_only' | 'full';

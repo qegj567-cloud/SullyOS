@@ -1,8 +1,7 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import BackButton from '../os/BackButton';
 import Checkbox from '../os/Checkbox';
+import ImageViewer from '../os/ImageViewer';
 import Switch from '../os/Switch';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
@@ -17,44 +16,6 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 
 // 叠层预览里压在首图下面的几张：位移和角度写死，最多露出三张
 const SPREAD = [{ x: -16, y: 6, r: -9 }, { x: 16, y: 8, r: 8 }, { x: 0, y: 12, r: -3 }];
-const PAGE_BUTTON = 'absolute top-1/2 -translate-y-1/2 hidden [@media(hover:hover)]:flex w-10 h-10 items-center justify-center rounded-full bg-white/15 hover:bg-white/25';
-
-function PhotoViewer({ urls, files, originals, onToggle, onClose }: {
-    urls: string[]; files: File[]; originals: boolean[];
-    onToggle: (index: number, next: boolean) => void; onClose: () => void;
-}) {
-    const [index, setIndex] = useState(0);
-    const pager = useRef<HTMLDivElement>(null);
-    useLocalBackHandler(() => { onClose(); return true; }, 71);
-    useLayoutEffect(() => { pager.current?.focus(); }, []);
-    const current = Math.min(index, files.length - 1);
-    const goTo = (next: number) => { const el = pager.current; el?.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' }); };
-    return <div role="dialog" aria-modal="true" aria-label="预览图片" className="fixed inset-0 z-[10000] bg-black flex flex-col text-white">
-        <div className="flex items-center justify-between px-4 pb-2" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 8px)' }}>
-            <BackButton onClick={onClose} className="hover:bg-white/10" />
-            {files.length > 1 && <span className="text-sm tabular-nums">{current + 1} / {files.length}</span>}
-            <span className="w-10" />
-        </div>
-        <div className="relative flex-1 min-h-0">
-            <div ref={pager} tabIndex={-1} onScroll={e => setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-                className="absolute inset-0 flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain no-scrollbar outline-none">
-                {urls.map((url, i) => <div key={url} className="w-full h-full shrink-0 snap-center snap-always flex items-center justify-center p-2">
-                    <img src={url} alt={`第 ${i + 1} 张`} className="max-w-full max-h-full object-contain" />
-                </div>)}
-            </div>
-            {/* 鼠标没法横向拖动，有悬停能力的设备才露出翻页键；触屏直接左右滑 */}
-            {current > 0 && <button type="button" aria-label="上一张" onClick={() => goTo(current - 1)} className={`${PAGE_BUTTON} left-3`}><CaretLeft size={20} weight="bold" /></button>}
-            {current < files.length - 1 && <button type="button" aria-label="下一张" onClick={() => goTo(current + 1)} className={`${PAGE_BUTTON} right-3`}><CaretRight size={20} weight="bold" /></button>}
-        </div>
-        <div className="flex items-center justify-between px-5 pt-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
-            <label className="flex items-center gap-2 text-sm">
-                <Switch size="sm" checked={originals[current]} onChange={next => onToggle(current, next)} />原图
-                <span className="text-xs text-white/60">{formatBytes(files[current]?.size)}</span>
-            </label>
-            <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-full bg-white/15 text-sm">完成</button>
-        </div>
-    </div>;
-}
 
 export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
     files: File[]; truncated?: boolean; onSend: (originals: boolean[]) => void; onClose: () => void;
@@ -69,6 +30,7 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
         setUrls(created);
         return () => created.forEach(url => URL.revokeObjectURL(url));
     }, [files]);
+    const images = useMemo(() => urls.map(url => ({ sources: [url] })), [urls]);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     useLocalBackHandler(() => { if (!busy) onClose(); return true; }, 70, !viewing);
     const originalCount = originals.filter(Boolean).length;
@@ -104,7 +66,12 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
             }}>发送</button></div>
         </div>
     </div>
-    {viewing && <PhotoViewer urls={urls} files={files} originals={originals} onClose={() => setViewing(false)}
-        onToggle={(index, next) => setOriginals(prev => prev.map((value, i) => i === index ? next : value))} />}
+    {viewing && <ImageViewer images={images} saveable={false} onClose={() => setViewing(false)} footer={index => <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 text-sm">
+            <Switch size="sm" checked={originals[index]} onChange={next => setOriginals(prev => prev.map((value, i) => i === index ? next : value))} />原图
+            <span className="text-xs text-white/60">{formatBytes(files[index]?.size)}</span>
+        </label>
+        <button type="button" onClick={() => setViewing(false)} className="px-4 py-1.5 rounded-full bg-white/15 text-sm">完成</button>
+    </div>} />}
     </>, document.body);
 }

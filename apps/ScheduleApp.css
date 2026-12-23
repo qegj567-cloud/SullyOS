@@ -1364,6 +1364,12 @@
     transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
+/* iOS 的原生日期、时间控件会把内边距和边框加在 width:100% 之外，右侧超出弹窗被裁掉 */
+.tc-fields :is(input[type="date"], input[type="time"]) {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 .tc-fields :is(input:not([type="checkbox"]), select):focus {
     border-color: var(--tc-accent);
     box-shadow: 0 0 0 3px var(--tc-accent-soft);

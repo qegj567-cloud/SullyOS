@@ -10,7 +10,8 @@ import ConfirmDialog from '../components/os/ConfirmDialog';
 import BackButton from '../components/os/BackButton';
 import TokenImg from '../components/os/TokenImg';
 import { trackEvent } from '../utils/analytics';
-import { Star } from '@phosphor-icons/react';
+import { ImageStage } from '../components/os/ImageViewer';
+import { DownloadSimple, Star } from '@phosphor-icons/react';
 import {
     CONTENT_FAVORITES_CHANGED_EVENT,
     getContentFavoriteById,
@@ -74,7 +75,9 @@ const Gallery: React.FC = () => {
     });
     const [images, setImages] = useState<GalleryImage[]>([]);
     const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
-    const [isReviewing, setIsReviewing] = useState(false);
+    // 点评期间可以翻到别的照片，进行中的状态按照片记
+    const [reviewingIds, setReviewingIds] = useState<ReadonlySet<string>>(new Set());
+    const isReviewing = !!selectedImage && reviewingIds.has(selectedImage.id);
     const [showChatContext, setShowChatContext] = useState(false);
     const [imageFavorited, setImageFavorited] = useState(false);
 
@@ -118,34 +121,31 @@ const Gallery: React.FC = () => {
         setView('detail');
     };
 
-    const refreshSelectedFavorite = useCallback(async () => {
-        if (!selectedImage) {
-            setImageFavorited(false);
-            return;
-        }
-        const favorite = await getContentFavoriteById(makeImageContentFavoriteId(selectedImage.url)).catch(() => null);
-        setImageFavorited(!!favorite);
-    }, [selectedImage?.id]);
-
     useEffect(() => {
-        void refreshSelectedFavorite();
-        window.addEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refreshSelectedFavorite);
-        return () => window.removeEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refreshSelectedFavorite);
-    }, [refreshSelectedFavorite]);
+        // 连续翻页时，上一张较晚读到的结果不能盖住当前这张
+        let current = true;
+        const refresh = async () => {
+            const favorite = selectedImage && await getContentFavoriteById(makeImageContentFavoriteId(selectedImage.url)).catch(() => null);
+            if (current) setImageFavorited(!!favorite);
+        };
+        setImageFavorited(false);
+        void refresh();
+        window.addEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refresh);
+        return () => { current = false; window.removeEventListener(CONTENT_FAVORITES_CHANGED_EVENT, refresh); };
+    }, [selectedImage?.id]);
 
     const handleToggleImageFavorite = async () => {
         if (!selectedImage) return;
         const favoriteId = makeImageContentFavoriteId(selectedImage.url);
         try {
+            // 星标由收藏变更事件刷新，这里不直接改：写完时可能已经翻到别的照片
             if (imageFavorited) {
                 await removeContentFavoriteById(favoriteId);
-                setImageFavorited(false);
                 addToast('已取消收藏图片', 'info');
                 return;
             }
             const charName = characters.find(character => character.id === selectedImage.charId)?.name || '未知角色';
             await saveGalleryImageContentFavorite(selectedImage, charName);
-            setImageFavorited(true);
             addToast('已收藏图片（仅保存引用）', 'success');
             trackEvent('收藏相册图片');
         } catch (error) {
@@ -221,7 +221,7 @@ const Gallery: React.FC = () => {
         const char = characters.find(c => c.id === activeCharId);
         if (!char) return;
 
-        setIsReviewing(true);
+        setReviewingIds(prev => new Set(prev).add(selectedImage.id));
         trackEvent('让角色点评这张照片');
         try {
             // Build context-aware prompt
@@ -303,7 +303,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             await DB.updateGalleryImageReview(selectedImage.id, reviewText);
 
             const updatedImage = { ...selectedImage, review: reviewText, reviewTimestamp: Date.now() };
-            setSelectedImage(updatedImage);
+            setSelectedImage(prev => prev?.id === updatedImage.id ? updatedImage : prev);
             setImages(prev => prev.map(img => img.id === selectedImage.id ? updatedImage : img));
 
             addToast('点评生成成功', 'success');
@@ -312,7 +312,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             console.error('Review Error:', e);
             addToast(`点评失败: ${e.message}`, 'error');
         } finally {
-            setIsReviewing(false);
+            setReviewingIds(prev => new Set([...prev].filter(id => id !== selectedImage.id)));
         }
     };
 
@@ -365,7 +365,11 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
         </div>
     );
 
-    const renderDetail = () => selectedImage && (
+    const renderDetail = () => {
+        if (!selectedImage) return null;
+        const at = images.findIndex(img => img.id === selectedImage.id);
+        const album = at < 0 ? [selectedImage] : images;
+        return <ImageStage images={album.map(img => ({ sources: [img.url], name: '相册照片' }))} index={Math.max(0, at)} onIndexChange={next => handleImageClick(album[next])}>{view => (
         <div className="flex flex-col h-full bg-black relative animate-fade-in">
             {/* Header */}
             <div className="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-50 pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
@@ -374,6 +378,9 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                     <button onClick={() => void handleToggleImageFavorite()} className={`text-white backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform border border-white/10 ${imageFavorited ? 'bg-amber-500/80' : 'bg-black/40 hover:bg-black/60'}`} aria-label={imageFavorited ? '取消收藏图片' : '收藏图片'}>
                         <Star size={20} weight={imageFavorited ? 'fill' : 'regular'} />
                     </button>
+                    <button onClick={() => void view.save()} disabled={view.saving} className="text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-black/60 border border-white/10 disabled:opacity-50" aria-label="保存图片">
+                        <DownloadSimple size={20} />
+                    </button>
                     <button onClick={handleDeleteImage} className="text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-red-600/60 border border-white/10">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                     </button>
@@ -381,20 +388,13 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             </div>
 
             {/* Date badge */}
-            {selectedImage.savedDate && (
-                <div className="absolute left-1/2 -translate-x-1/2 z-50" style={{ top: 'max(4rem, calc(var(--chrome-top) + 0.5rem))' }}>
-                    <span className="text-[10px] text-white/60 bg-black/40 backdrop-blur-sm px-3 py-1 rounded-full font-mono">{selectedImage.savedDate}</span>
-                </div>
-            )}
+            <div className="absolute left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none" style={{ top: 'max(4rem, calc(var(--chrome-top) + 0.5rem))' }}>
+                {selectedImage.savedDate && <span className="text-[10px] text-white/60 bg-black/40 backdrop-blur-sm px-3 py-1 rounded-full font-mono">{selectedImage.savedDate}</span>}
+                {view.saveError && <p role="alert" className="whitespace-nowrap text-xs text-red-300 bg-black/70 px-3 py-1.5 rounded-full">保存失败，请重试</p>}
+            </div>
 
             {/* Main Image */}
-            <div className="flex-1 min-h-0 w-full flex items-center justify-center bg-black relative overflow-hidden">
-                <TokenImg
-                    value={selectedImage.url}
-                    className="max-w-full max-h-full object-contain"
-                    alt="Detail"
-                />
-            </div>
+            <div className="flex-1 min-h-0 w-full flex bg-black relative overflow-hidden">{view.stage}</div>
 
             {/* Review & Context Section */}
             <div className="flex flex-col shrink-0 min-h-0 max-h-[60%] w-full bg-[#161616] border-t border-white/10 z-40 pb-safe">
@@ -479,7 +479,8 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 )}
             </div>
         </div>
-    );
+        )}</ImageStage>;
+    };
 
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col font-light relative">

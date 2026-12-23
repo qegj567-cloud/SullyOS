@@ -95,7 +95,7 @@ interface ValentineDialogueLine {
     emotion: string;
 }
 
-const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
+export const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
     if (!raw) return [];
     const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const results: ValentineDialogueLine[] = [];
@@ -916,6 +916,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {spriteInfo.type === 'image' ? (
                     <TokenImg
                         value={spriteInfo.value}
+                        hideOnError
                         className="h-full w-auto max-w-none drop-shadow-[0_10px_30px_rgba(236,72,153,0.3)] transition-all duration-500"
                         style={{
                             transform: `scale(${localSpriteScale}) translate(${localSpriteX}%, ${localSpriteY}%)`,
@@ -933,8 +934,9 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 )}
             </div>
 
-            {/* 对话框 */}
-            <div className="absolute inset-x-0 bottom-8 z-30 flex justify-center pointer-events-none">
+            {/* 对话框。iOS 全屏时外壳比屏幕多画一段底部安全区（--standalone-safe-area-bottom），这里要连同安全区一起让开 */}
+            <div className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
+                style={{ bottom: 'max(2rem, calc(var(--safe-bottom) + var(--standalone-safe-area-bottom, 0px) + 0.75rem))' }}>
                 <div className="w-[90%] max-w-lg pointer-events-auto">
                     {/* 主对话框 */}
                     <div className="bg-black/60 backdrop-blur-xl rounded-2xl border border-pink-500/20 p-6 min-h-[140px] shadow-[0_0_40px_rgba(236,72,153,0.1)] relative">

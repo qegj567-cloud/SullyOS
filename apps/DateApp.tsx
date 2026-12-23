@@ -713,6 +713,8 @@ const DateApp: React.FC = () => {
         const lastUserMsg = validDateMsgs[validDateMsgs.length - 1];
         if (!lastUserMsg || lastUserMsg.role !== 'user') throw new Error("Context lost");
 
+        // 和 handleSendMessage 一样先冻结模块计划：等回复期间停用彼方的话，现取的计划是空的，信封会原文落库
+        const sarPlan = getSARModuleRuntimePlan(char, userProfile);
         // Call API logic（与 handleSendMessage 共用 buildSessionPayload，只差 variant）
         // 历史裁到被重掷的那一轮为止：见面回复之后用户又在普通聊天里发过消息时，
         // validMsgs（全来源）的尾巴不是这条 date user，直接传进去会把那条聊天消息当成
@@ -728,7 +730,6 @@ const DateApp: React.FC = () => {
         }));
         // Reroll 略调高温度求多样性，但绝不低于用户配置的基线。
         const { body: rawContent, choices } = await callLLM(messages, Math.max(resolveDialogueApi(apiConfig, char).temperature ?? 0.85, 0.9), char, generation);
-        const sarPlan = getSARModuleRuntimePlan(char, userProfile);
         const parsed = parseSARModuleReply(rawContent, sarPlan);
         const sarModuleEvents = createSARModuleEventMeta(sarPlan);
         const userSurface = sarPlan.user?.phase === 'active' && parsed.userSurface

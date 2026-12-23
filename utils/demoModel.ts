@@ -3,6 +3,7 @@
  * 给还没有模型服务的人（含应用审核人员）看聊天流程用。入口与取舍见 docs/fake-llm.md「应用内演示模式」。
  */
 import type { APIConfig } from '../types';
+import type { ApiCallMeta } from './apiCallLog';
 import { restoreFromFakeLlm, switchToFakeLlm } from './fakeLlmSwitch';
 
 /**
@@ -16,18 +17,31 @@ export const isDemoModelUrl = (url: string): boolean => url.startsWith(`${DEMO_M
 
 export const isOnDemoModel = (api: Pick<APIConfig, 'baseUrl'>): boolean => api.baseUrl === DEMO_MODEL_BASE;
 
+/** 每个用途已经请求过几次，示例按它轮换。只放内存，重开应用从头轮。 */
+const turns = new Map<string, number>();
+function nextDemoCall(purpose: string) {
+    const turn = turns.get(purpose) ?? 0;
+    turns.set(purpose, turn + 1);
+    return { purpose, turn };
+}
+
 /** 全局 fetch 包装里按地址选用的传输通道：直接调用假模型的请求处理函数。用到时才加载。 */
 export const demoModelFetch: typeof fetch = async (resource, init) => {
     const request = resource instanceof Request ? resource : new Request(String(resource), init);
     const { signal } = request;
     signal.throwIfAborted();
+    // 调用点的用途挂在 init 上，由全局 fetch 包装原样带过来；示例回复按它选（worker/fake-llm/src/demo）
+    const purpose = (init as (RequestInit & { __sullyMeta?: ApiCallMeta }) | undefined)?.__sullyMeta?.purpose ?? '';
+    const demo = nextDemoCall(purpose);
     const { default: fakeLlm } = await import('../worker/fake-llm/src/index');
+    // 正文是边吐边读的：响应交出去之后中止，也要停下来，否则点了停止还会继续出字。
+    const stoppable = (response: Response) => new Response(response.body?.pipeThrough(new TransformStream(), { signal }) ?? null, response);
     // 和真的 fetch 一样，调用方一中止就以中止原因失败。假模型本身不看中止信号，
     // 不接这一下的话，被中止的请求会照样等到假模型作答，失败的回复还会被全局报错当成一次请求失败。
     return new Promise<Response>((resolve, reject) => {
         const onAbort = () => reject(signal.reason);
         signal.addEventListener('abort', onAbort, { once: true });
-        fakeLlm.fetch(request, {}).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+        fakeLlm.fetch(request, { demo }).then(stoppable).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
     });
 };
 

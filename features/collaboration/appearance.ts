@@ -43,9 +43,11 @@ export const COLLABORATION_CSS_EXAMPLE = `.collab-ui-root {
   border-radius: 14px !important;
 }`;
 
+// Root overrides and descendants are allowed; siblings of the window are not.
+export const COLLABORATION_CSS_SCOPE = /^\.collab-ui-root(?:$|\s+(?![+~])(?=\S)|\s*>)/;
+
 export function validateCollaborationCss(css: string) {
-  // Root overrides and descendants are allowed; siblings of the window are not.
-  const result = validateScopedCss(css, /^\.collab-ui-root(?:$|\s+(?![+~])(?=\S)|\s*>)/, '.collab-ui-root 或其子元素');
+  const result = validateScopedCss(css, COLLABORATION_CSS_SCOPE, '.collab-ui-root 或其子元素');
   const source = maskCssComments(css).replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
   if (/@(?!media\b|supports\b|container\b)[\w-]+/i.test(source)) {
     result.errors.push('仅支持 @media、@supports、@container 条件规则，请移除其他 @ 规则。');

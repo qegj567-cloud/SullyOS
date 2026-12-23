@@ -565,6 +565,20 @@ export function mergeLayoutForSave(
 }
 
 /**
+ * 保存时合并看不见的条目用的底稿。存过布局就用存的；没存过时存储里没有停用应用的坐标，
+ * 按它们都启用推一份，否则第一次整理桌面就把原来的位置丢了（docs/builtin-app-toggle.md）。
+ */
+export function layoutBaseForSave(
+    theme: LauncherLayoutThemeFields,
+    orientation: LauncherOrientation,
+    gridAppIdsWithDisabled: readonly string[],
+    appWidgets?: AppWidgetKindTable,
+): unknown {
+    const stored = theme.launcherLayouts?.[orientation];
+    return isStoredLayout(stored) ? stored : resolveLauncherLayout(theme, orientation, gridAppIdsWithDisabled, appWidgets).layout;
+}
+
+/**
  * 退出整理模式时的保存值：先合并看不见的条目，再对合并结果整体去空页。
  * 顺序不能反过来：先只对看得见的条目去空页的话，看不见的条目还带着旧页号，跟原来的邻居错开一页。
  * 只含看不见条目的页会留在存储里，读取时 normalizeLauncherLayout 会再去一次空页。

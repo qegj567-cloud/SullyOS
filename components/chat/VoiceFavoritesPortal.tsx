@@ -35,6 +35,7 @@ import {
 } from '../../utils/voiceFavorites';
 import { normalizeChatSearchText, searchableChatMessageText } from '../../utils/chatMessageSearch';
 import TokenImg from '../os/TokenImg';
+import { useImageViewer } from '../os/ImageViewer';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { trackEvent } from '../../utils/analytics';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -90,6 +91,8 @@ const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
 
 const formatTime = (timestamp: number) => timeFormatter.format(new Date(timestamp));
 
+const viewerImages = (values: string[]) => values.map(value => ({ sources: [value], name: '收藏图片' }));
+
 const messageTypeLabel = (type?: string): string => ({
     text: '文字',
     voice: '语音消息',
@@ -122,7 +125,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const [audioError, setAudioError] = useState<string | null>(null);
     const [exportingVoice, setExportingVoice] = useState<string | null>(null);
     const exportInFlight = useRef(false);
-    const [previewImage, setPreviewImage] = useState<string | null>(null);
+    const { show, viewer } = useImageViewer();
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const objectUrlRef = useRef<string | null>(null);
 
@@ -326,6 +329,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         const message = resolvedMessage || item.snapshot || null;
         const sourceAvailable = !!(resolved && 'sourceAvailable' in resolved && resolved.sourceAvailable);
         const missing = !!resolved && !message;
+        const photos = item.conversation?.filter(entry => entry.type === 'image' && entry.content) ?? [];
         if (item.conversation?.length) return (
             <article key={item.id} className="favorite-row py-4 border-b border-slate-900/10">
                 <div className="flex items-start gap-2">
@@ -341,7 +345,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <ol className="mt-3 space-y-3">
                             {item.conversation.map(entry => <li key={entry.messageId} className={`rounded-xl p-3 ${entry.role === 'user' ? 'ml-4 bg-violet-50' : 'mr-4 bg-slate-100'}`}>
                                 <div className="text-[10px] text-slate-500">{entry.senderName} · {formatTime(entry.timestamp)}</div>
-                                {entry.type === 'image' ? (entry.content ? <TokenImg value={entry.content} alt="收藏对话中的图片" className="mt-2 max-w-full max-h-80 object-contain rounded-lg" /> : <p className="mt-2 text-xs text-slate-400">图片未包含在此备份中</p>)
+                                {entry.type === 'image' ? (entry.content ? <button type="button" aria-label="查看大图" className="mt-2 block max-w-full cursor-zoom-in" onClick={() => show(viewerImages(photos.map(photo => photo.content)), photos.indexOf(entry))}><TokenImg value={entry.content} alt="收藏对话中的图片" className="max-w-full max-h-80 object-contain rounded-lg" /></button> : <p className="mt-2 text-xs text-slate-400">图片未包含在此备份中</p>)
                                     : <p className="mt-1 text-sm whitespace-pre-wrap break-words">{plainChatText(entry.content) || '（无文字内容）'}</p>}
                             </li>)}
                         </ol>
@@ -433,19 +437,28 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         );
     };
 
+    const favoriteImageUrl = (item: Favorite) => {
+        const resolved = resolvedItems[item.id];
+        return resolved && 'imageUrl' in resolved ? resolved.imageUrl : null;
+    };
+    const openFavoriteImage = (id: string) => {
+        const shown = visibleItems.filter(favoriteImageUrl);
+        show(viewerImages(shown.map(item => favoriteImageUrl(item)!)), shown.findIndex(item => item.id === id));
+    };
+
     const renderImages = () => (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-3">
             {visibleItems.map(item => {
                 if (!('kind' in item) || item.kind !== 'image') return null;
                 const resolved = resolvedItems[item.id];
-                const imageUrl = resolved && 'imageUrl' in resolved ? resolved.imageUrl : null;
+                const imageUrl = favoriteImageUrl(item);
                 const reference = resolved && 'reference' in resolved ? resolved.reference : null;
                 const ready = !!resolved;
                 return (
                     <article key={item.id} className="relative rounded-2xl overflow-hidden bg-white border border-slate-900/10 shadow-sm">
-                        <button type="button" disabled={!imageUrl} onClick={() => imageUrl && setPreviewImage(imageUrl)} className="block w-full aspect-square bg-slate-100 disabled:cursor-default">
+                        <button type="button" disabled={!imageUrl} aria-label={imageUrl ? '查看大图' : undefined} onClick={() => openFavoriteImage(item.id)} className="block w-full aspect-square bg-slate-100 disabled:cursor-default">
                             {imageUrl ? (
-                                <img src={imageUrl} alt="收藏图片" className="w-full h-full object-cover" loading="lazy" />
+                                <TokenImg value={imageUrl} alt="收藏图片" className="w-full h-full object-cover" loading="lazy" />
                             ) : (
                                 <span className="h-full grid place-items-center px-4 text-center text-[11px] leading-5 text-slate-400">
                                     {ready ? '原图片已删除或未随备份恢复' : '正在读取原图片…'}
@@ -594,13 +607,6 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     <button type="button" disabled={page >= pageCount - 1} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))} className="w-10 h-10 grid place-items-center rounded-full text-slate-600 disabled:opacity-20 active:bg-black/5" aria-label="下一页"><CaretRight size={18} weight="bold" /></button>
                 </footer>
             </div>
-
-            {previewImage && (
-                <div className="absolute inset-0 z-20 bg-black/95 grid place-items-center p-3" onClick={() => setPreviewImage(null)}>
-                    <button type="button" onClick={() => setPreviewImage(null)} className="absolute top-[max(16px,env(safe-area-inset-top))] right-4 w-10 h-10 grid place-items-center rounded-full bg-white/10 text-white" aria-label="关闭图片预览"><X size={22} /></button>
-                    <img src={previewImage} alt="收藏图片预览" className="max-w-full max-h-full object-contain" onClick={event => event.stopPropagation()} />
-                </div>
-            )}
         </div>
     );
 
@@ -608,6 +614,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         <>
             {inline ? portal : createPortal(portal, document.body)}
             {confirmDialog}
+            {viewer}
         </>
     );
 };

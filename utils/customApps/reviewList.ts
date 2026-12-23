@@ -25,9 +25,10 @@ let inflight: Promise<CustomAppReviewList | null> | null = null;
 
 /**
  * 拉一次名单，成功就存进本机。失败、格式不对返回 null，本机那份不动（沿用上次的，撤销等下次拉到再生效）。
- * 同时只发一个请求，几处同时要的共用这一个。
+ * 同时只发一个请求，几处同时要的共用这一个。App Store 构建不带自定义 App，不发请求。
  */
 export function fetchCustomAppReviewList(): Promise<CustomAppReviewList | null> {
+  if (!packageHas('customApps')) return Promise.resolve(null);
   inflight ??= (async () => {
     try {
       const response = await fetch(`${CUSTOM_APP_REVIEW_URL}/list`, {

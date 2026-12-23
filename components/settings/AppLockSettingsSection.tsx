@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { INSTALLED_APPS } from '../../constants';
+import { useDisabledApps } from '../../utils/disabledApps';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import Switch from '../os/Switch';
 import Checkbox from '../os/Checkbox';
@@ -26,7 +27,9 @@ export default function AppLockSettingsSection() {
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const [settings, setSettings] = useState<AppLockSettings>(readAppLockSettings);
     const locks = useAppLocks();
-    const lockableApps = listLockableApps(INSTALLED_APPS);
+    // 停用的应用不列出，已有的勾选留着，重新启用后照旧
+    const disabledApps = useDisabledApps();
+    const lockableApps = listLockableApps(INSTALLED_APPS).filter(app => !disabledApps.has(app.id));
     // 剩余时间按分钟显示，一分钟刷新一次够用；只在有锁、面板开着时跑。
     const [now, setNow] = useState(Date.now);
     useEffect(() => {
@@ -55,7 +58,7 @@ export default function AppLockSettingsSection() {
         if (!ok) return;
         const lockCount = locks.length;
         try {
-            await releaseAllAppLocksByUser({ characters, apps: lockableApps, userProfile });
+            await releaseAllAppLocksByUser({ characters, apps: INSTALLED_APPS, userProfile });
             trackAppLockReleaseAll(lockCount, true);
         } catch {
             trackAppLockReleaseAll(lockCount, false);
@@ -71,7 +74,7 @@ export default function AppLockSettingsSection() {
                 <div className="flex items-center justify-between gap-3">
                     <div className="text-xs font-bold text-slate-500">可锁定的 App</div>
                     <div className="flex items-center text-xs text-slate-500">
-                        <button type="button" disabled={selectedCount === lockableApps.length} onClick={() => save({ apps: lockableApps.map(app => app.id) })}
+                        <button type="button" disabled={selectedCount === lockableApps.length} onClick={() => save({ apps: [...new Set([...settings.apps, ...lockableApps.map(app => app.id)])] })}
                             className="px-2 py-1.5 rounded-lg active:bg-slate-100 disabled:opacity-40">全选</button>
                         <button type="button" disabled={selectedCount === 0} onClick={() => save({ apps: [] })}
                             className="px-2 py-1.5 rounded-lg active:bg-slate-100 disabled:opacity-40">全不选</button>

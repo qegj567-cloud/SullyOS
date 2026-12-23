@@ -125,27 +125,27 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
     const showStepper = !!onAdd || !!onSub;
     const q = qty || 0;
     return (
-        <div className="flex gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0">
+        <div className="flex gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
             <div className="w-14 h-14 rounded-lg bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
                 {image ? (
-                    <img src={image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
+                    <img src={image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
                 ) : (
-                    <span className="text-2xl">{luckinItemEmoji(name)}</span>
+                    <span className="text-2xl sully-chat-card-cover">{luckinItemEmoji(name)}</span>
                 )}
             </div>
             <div className="flex-1 min-w-0">
-                <div className="font-bold text-[12px] text-slate-800 truncate">{name}</div>
-                {desc && <div className="text-[10px] text-slate-500 line-clamp-2 leading-snug mt-0.5">{desc}</div>}
+                <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{name}</div>
+                {desc && <div className="text-[10px] text-slate-500 line-clamp-2 leading-snug mt-0.5 sully-chat-card-desc">{desc}</div>}
                 {tags.length > 0 && (
                     <div className="flex gap-1 mt-0.5 flex-wrap">
                         {tags.slice(0, 2).map((t, j) => (
-                            <span key={j} className="text-[9px] px-1 py-px rounded bg-[#F2ECDD] text-[#16386F]">{t}</span>
+                            <span key={j} className="text-[9px] px-1 py-px rounded bg-[#F2ECDD] text-[#16386F] sully-chat-card-badge">{t}</span>
                         ))}
                     </div>
                 )}
                 <div className="flex items-center justify-between mt-1 gap-2">
                     {price != null
-                        ? <div className="text-[12px] font-bold text-[#16386F]">{fmtMoney(price)}</div>
+                        ? <div className="text-[12px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(price)}</div>
                         : <div className="flex-1" />}
                     <div className="flex items-center gap-1 shrink-0">
                         {onCandidate && (
@@ -153,7 +153,7 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                                 type="button"
                                 onClick={onCandidate}
                                 title="询问角色对此商品的看法"
-                                className="px-1.5 py-0.5 rounded-md bg-white border border-[#DDD3BC] text-[#16386F] text-[10px] font-bold active:scale-95 transition-transform"
+                                className="px-1.5 py-0.5 rounded-md bg-white border border-[#DDD3BC] text-[#16386F] text-[10px] font-bold active:scale-95 transition-transform sully-chat-card-action"
                             >💭 问 ta</button>
                         )}
                         {showStepper && (
@@ -162,13 +162,13 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                                     type="button"
                                     onClick={onSub}
                                     disabled={q <= 0}
-                                    className={`w-6 h-6 flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#F2ECDD]'}`}
+                                    className={`w-6 h-6 flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#F2ECDD]'} sully-chat-card-action`}
                                 >−</button>
-                                <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700">{q}</span>
+                                <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{q}</span>
                                 <button
                                     type="button"
                                     onClick={onAdd}
-                                    className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD]"
+                                    className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"
                                 >+</button>
                             </div>
                         )}
@@ -193,27 +193,27 @@ const OrderSummary: React.FC<{ data: any }> = ({ data }) => {
     return (
         <div className="space-y-2">
             <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[#16386F]/70 font-bold uppercase">订单</span>
-                {status && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F2ECDD] text-[#16386F] font-bold">{status}</span>}
+                <span className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">订单</span>
+                {status && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#F2ECDD] text-[#16386F] font-bold sully-chat-card-badge">{status}</span>}
             </div>
-            {orderId && <div className="text-[11px] text-slate-500 font-mono">#{orderId}</div>}
-            {address && <div className="text-[10px] text-slate-500 line-clamp-2">📍 {address}</div>}
+            {orderId && <div className="text-[11px] text-slate-500 font-mono sully-chat-card-note">#{orderId}</div>}
+            {address && <div className="text-[10px] text-slate-500 line-clamp-2 sully-chat-card-desc">📍 {address}</div>}
             {items && items.length > 0 && (
                 <div className="bg-white/70 rounded-lg overflow-hidden border border-[#EFE9DC]">
                     {items.slice(0, 5).map((it, i) => <MenuItemRow key={i} item={it} />)}
-                    {items.length > 5 && <div className="text-[10px] text-slate-400 text-center py-1.5">还有 {items.length - 5} 项…</div>}
+                    {items.length > 5 && <div className="text-[10px] text-slate-400 text-center py-1.5 sully-chat-card-note">还有 {items.length - 5} 项…</div>}
                 </div>
             )}
             {total != null && (
-                <div className="flex items-center justify-between border-t border-[#ECE6D8]/70 pt-1.5">
-                    <span className="text-[11px] text-slate-600">合计</span>
-                    <span className="text-[14px] font-bold text-[#16386F]">{fmtMoney(total)}</span>
+                <div className="flex items-center justify-between border-t border-[#ECE6D8]/70 pt-1.5 sully-chat-card-footer">
+                    <span className="text-[11px] text-slate-600 sully-chat-card-label">合计</span>
+                    <span className="text-[14px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(total)}</span>
                 </div>
             )}
             {takeCode && takeCode !== '生成中' && (
                 <div className="flex items-center justify-between bg-[#FAF7F0] rounded-lg px-2 py-1.5 border border-[#EFE9DC]">
-                    <span className="text-[11px] text-slate-600">取餐码</span>
-                    <span className="text-[15px] font-black tracking-widest text-[#B8860B]">{takeCode}</span>
+                    <span className="text-[11px] text-slate-600 sully-chat-card-label">取餐码</span>
+                    <span className="text-[15px] font-black tracking-widest text-[#B8860B] sully-chat-card-value">{takeCode}</span>
                 </div>
             )}
             {(payUrl || qrUrl) && (
@@ -232,23 +232,23 @@ const StoreList: React.FC<{ data: any }> = ({ data }) => {
     if (!stores.length) return null;
     return (
         <div className="space-y-1.5">
-            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase">附近门店</div>
+            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">附近门店</div>
             {stores.slice(0, 5).map((s, i) => {
                 const name = pickFirst<string>(s, ['deptName', 'name', 'storeName', 'shopName']) || '瑞幸门店';
                 const addr = pickFirst<string>(s, ['address', 'storeAddress', 'shopAddress']);
                 // 瑞幸 distance 单位是千米 (number, 如 8.2038)
                 const distance = pickFirst<any>(s, ['distance', 'distanceM']);
                 return (
-                    <div key={i} className="bg-white/70 rounded-lg p-2 border border-[#EFE9DC]">
+                    <div key={i} className="bg-white/70 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
                         <div className="flex items-center justify-between">
-                            <div className="font-bold text-[12px] text-slate-800 truncate">{name}</div>
-                            {distance != null && <div className="text-[10px] text-[#16386F] shrink-0 ml-2">📍 {typeof distance === 'number' ? `${distance.toFixed(1)}km` : distance}</div>}
+                            <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{name}</div>
+                            {distance != null && <div className="text-[10px] text-[#16386F] shrink-0 ml-2 sully-chat-card-value">📍 {typeof distance === 'number' ? `${distance.toFixed(1)}km` : distance}</div>}
                         </div>
-                        {addr && <div className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">{addr}</div>}
+                        {addr && <div className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 sully-chat-card-desc">{addr}</div>}
                     </div>
                 );
             })}
-            {stores.length > 5 && <div className="text-[10px] text-slate-400 text-center">还有 {stores.length - 5} 家门店…</div>}
+            {stores.length > 5 && <div className="text-[10px] text-slate-400 text-center sully-chat-card-note">还有 {stores.length - 5} 家门店…</div>}
         </div>
     );
 };
@@ -331,9 +331,9 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             type="button"
                             disabled={safePage === 0}
                             onClick={() => setPage(p => Math.max(0, p - 1))}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage === 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'}`}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage === 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'} sully-chat-card-action`}
                         >‹</button>
-                        <div className="text-[11px] text-[#0B1F3A] font-bold">
+                        <div className="text-[11px] text-[#0B1F3A] font-bold sully-chat-card-value">
                             第 {safePage + 1} / {totalPages} 页
                             <span className="text-[9px] text-[#16386F]/60 font-normal ml-1.5">（共 {items.length} 项）</span>
                         </div>
@@ -341,26 +341,26 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             type="button"
                             disabled={safePage >= totalPages - 1}
                             onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage >= totalPages - 1 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'}`}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage >= totalPages - 1 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'} sully-chat-card-action`}
                         >›</button>
                     </div>
                 )}
             </div>
             {onSendCart && totalCount > 0 && (
-                <div className="mt-2 flex items-center gap-2 bg-[#F2ECDD]/90 rounded-lg p-2 border border-[#DDD3BC]">
+                <div className="mt-2 flex items-center gap-2 bg-[#F2ECDD]/90 rounded-lg p-2 border border-[#DDD3BC] sully-chat-card-footer">
                     <div className="flex-1 min-w-0">
-                        <div className="text-[10px] text-[#0B1F3A]/70">已选 {totalCount} 件</div>
-                        {totalPrice > 0 && <div className="text-[14px] font-bold text-[#0B1F3A]">{fmtMoney(totalPrice)}</div>}
+                        <div className="text-[10px] text-[#0B1F3A]/70 sully-chat-card-note">已选 {totalCount} 件</div>
+                        {totalPrice > 0 && <div className="text-[14px] font-bold text-[#0B1F3A] sully-chat-card-price">{fmtMoney(totalPrice)}</div>}
                     </div>
                     <button
                         type="button"
                         onClick={() => { setSelected({}); trackEvent('清空瑞幸购物车'); }}
-                        className="text-[10px] text-[#16386F] px-2 py-1.5 active:scale-95"
+                        className="text-[10px] text-[#16386F] px-2 py-1.5 active:scale-95 sully-chat-card-action"
                     >清空</button>
                     <button
                         type="button"
                         onClick={handleSend}
-                        className="px-3 py-1.5 bg-[#0B1F3A] text-white text-[11px] font-bold rounded-lg shadow active:scale-95 transition-transform"
+                        className="px-3 py-1.5 bg-[#0B1F3A] text-white text-[11px] font-bold rounded-lg shadow active:scale-95 transition-transform sully-chat-card-action"
                     >发送给角色 →</button>
                 </div>
             )}
@@ -378,25 +378,25 @@ const CartCard: React.FC<{ items: LuckinCartItem[] }> = ({ items }) => {
     const totalCount = items.reduce((s, c) => s + c.qty, 0);
     return (
         <div className="space-y-2">
-            <div className="text-[10px] text-[#16386F]/80 font-bold uppercase">🛒 待下单商品</div>
+            <div className="text-[10px] text-[#16386F]/80 font-bold uppercase sully-chat-card-label">🛒 待下单商品</div>
             <div className="bg-white/80 rounded-lg overflow-hidden border border-[#E6DFCF]">
                 {items.map((it, i) => (
-                    <div key={i} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0">
+                    <div key={i} className="flex items-center gap-2 p-2 border-b border-[#F4EFE4] last:border-b-0 sully-chat-card-item">
                         <div className="w-10 h-10 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
-                            {it.image ? <img src={it.image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg">{luckinItemEmoji(it.name)}</span>}
+                            {it.image ? <img src={it.image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-lg sully-chat-card-cover">{luckinItemEmoji(it.name)}</span>}
                         </div>
                         <div className="flex-1 min-w-0">
-                            <div className="font-bold text-[12px] text-slate-800 truncate">{it.name}</div>
-                            {it.spec && <div className="text-[9px] text-slate-400 truncate">{it.spec}</div>}
-                            {it.price != null && <div className="text-[10px] text-[#16386F]">{fmtMoney(it.price)}</div>}
+                            <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{it.name}</div>
+                            {it.spec && <div className="text-[9px] text-slate-400 truncate sully-chat-card-subtitle">{it.spec}</div>}
+                            {it.price != null && <div className="text-[10px] text-[#16386F] sully-chat-card-price">{fmtMoney(it.price)}</div>}
                         </div>
-                        <div className="text-[12px] font-bold text-[#16386F] shrink-0">×{it.qty}</div>
+                        <div className="text-[12px] font-bold text-[#16386F] shrink-0 sully-chat-card-value">×{it.qty}</div>
                     </div>
                 ))}
             </div>
-            <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-slate-600">共 {totalCount} 件</span>
-                {total > 0 && <span className="text-[15px] font-bold text-[#16386F]">{fmtMoney(total)}</span>}
+            <div className="flex items-center justify-between pt-1 sully-chat-card-footer">
+                <span className="text-[11px] text-slate-600 sully-chat-card-note">共 {totalCount} 件</span>
+                {total > 0 && <span className="text-[15px] font-bold text-[#16386F] sully-chat-card-price">{fmtMoney(total)}</span>}
             </div>
         </div>
     );
@@ -421,16 +421,16 @@ const SingleProductCard: React.FC<{ data: any }> = ({ data }) => {
     }
     return (
         <div className="space-y-2">
-            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase">已选规格</div>
-            <div className="flex gap-2 bg-white/80 rounded-lg p-2 border border-[#EFE9DC]">
+            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">已选规格</div>
+            <div className="flex gap-2 bg-white/80 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
                 <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
-                    {image ? <img src={image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-xl">{luckinItemEmoji(name)}</span>}
+                    {image ? <img src={image} alt="" className="w-full h-full object-cover sully-chat-card-cover" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} /> : <span className="text-xl sully-chat-card-cover">{luckinItemEmoji(name)}</span>}
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="font-bold text-[12px] text-slate-800 truncate">{name}</div>
-                    {selected.length > 0 && <div className="text-[10px] text-slate-500 truncate">{selected.join(' · ')}</div>}
+                    <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{name}</div>
+                    {selected.length > 0 && <div className="text-[10px] text-slate-500 truncate sully-chat-card-subtitle">{selected.join(' · ')}</div>}
                     {price != null && (
-                        <div className="text-[12px] font-bold text-[#16386F]">
+                        <div className="text-[12px] font-bold text-[#16386F] sully-chat-card-price">
                             {fmtMoney(price)}
                             {initPrice != null && initPrice !== price && <span className="line-through text-slate-300 ml-1 text-[10px]">{fmtMoney(initPrice)}</span>}
                         </div>
@@ -440,8 +440,8 @@ const SingleProductCard: React.FC<{ data: any }> = ({ data }) => {
             {/* 各规格可选项 (供角色/用户参考) */}
             {attrs.map((g: any, gi: number) => (
                 Array.isArray(g?.productSubAttrs) && g.productSubAttrs.length > 1 ? (
-                    <div key={gi} className="text-[10px] text-slate-500">
-                        <span className="text-slate-400">{g.attributeName}：</span>
+                    <div key={gi} className="text-[10px] text-slate-500 sully-chat-card-desc">
+                        <span className="text-slate-400 sully-chat-card-label">{g.attributeName}：</span>
                         {g.productSubAttrs.map((s: any) => s?.attributeName).filter(Boolean).join(' / ')}
                     </div>
                 ) : null
@@ -457,25 +457,25 @@ const AddressList: React.FC<{ data: any }> = ({ data }) => {
     if (!list.length) return null;
     return (
         <div className="space-y-1.5">
-            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase">📍 收货地址</div>
+            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">📍 收货地址</div>
             {list.slice(0, 5).map((a, i) => {
                 const name = pickFirst<string>(a, ['contactName', 'name', 'consignee', 'consigneeName']) || '收货人';
                 const phone = pickFirst<string>(a, ['phone', 'mobile', 'tel', 'contactPhone', 'consigneePhone']);
                 const addr = pickFirst<string>(a, ['fullAddress', 'address', 'detailAddress', 'consigneeAddress']);
                 const tag = pickFirst<string>(a, ['tag', 'label', 'addressTag', 'addressType']);
                 return (
-                    <div key={i} className="bg-white/70 rounded-lg p-2 border border-[#EFE9DC]">
+                    <div key={i} className="bg-white/70 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
                         <div className="flex items-center justify-between">
-                            <div className="font-bold text-[12px] text-slate-800 truncate">
-                                {name}{phone && <span className="text-[10px] text-slate-500 font-normal ml-1.5">{phone}</span>}
+                            <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">
+                                {name}{phone && <span className="text-[10px] text-slate-500 font-normal ml-1.5 sully-chat-card-subtitle">{phone}</span>}
                             </div>
-                            {tag && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#F2ECDD] text-[#16386F] shrink-0 ml-1">{tag}</span>}
+                            {tag && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-[#F2ECDD] text-[#16386F] shrink-0 ml-1 sully-chat-card-badge">{tag}</span>}
                         </div>
-                        {addr && <div className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">{addr}</div>}
+                        {addr && <div className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 sully-chat-card-desc">{addr}</div>}
                     </div>
                 );
             })}
-            {list.length > 5 && <div className="text-[10px] text-slate-400 text-center">还有 {list.length - 5} 条…</div>}
+            {list.length > 5 && <div className="text-[10px] text-slate-400 text-center sully-chat-card-note">还有 {list.length - 5} 条…</div>}
         </div>
     );
 };
@@ -487,18 +487,18 @@ const CouponList: React.FC<{ data: any }> = ({ data }) => {
     if (!coupons.length) return null;
     return (
         <div className="space-y-1.5">
-            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase">券</div>
+            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase sully-chat-card-label">券</div>
             {coupons.slice(0, 6).map((c, i) => {
                 const title = pickFirst<string>(c, ['title', 'name', 'couponName', 'goodsName']) || '瑞幸券';
                 const value = pickFirst<any>(c, ['value', 'amount', 'discountAmount', 'price', 'points']);
                 const expire = pickFirst<string>(c, ['expireDate', 'endTime', 'validTo', 'expireTime']);
                 return (
-                    <div key={i} className="flex items-center justify-between bg-white/70 rounded-lg p-2 border border-[#EFE9DC]">
+                    <div key={i} className="flex items-center justify-between bg-white/70 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
                         <div className="min-w-0">
-                            <div className="font-bold text-[12px] text-slate-800 truncate">🎟️ {title}</div>
-                            {expire && <div className="text-[10px] text-slate-400">有效期至 {expire}</div>}
+                            <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">🎟️ {title}</div>
+                            {expire && <div className="text-[10px] text-slate-400 sully-chat-card-time">有效期至 {expire}</div>}
                         </div>
-                        {value != null && <div className="text-[12px] font-bold text-[#16386F] shrink-0 ml-2">{typeof value === 'number' ? fmtMoney(value) : String(value)}</div>}
+                        {value != null && <div className="text-[12px] font-bold text-[#16386F] shrink-0 ml-2 sully-chat-card-value">{typeof value === 'number' ? fmtMoney(value) : String(value)}</div>}
                     </div>
                 );
             })}
@@ -517,10 +517,10 @@ const TextResultCard: React.FC<{ text: string; toolName: string }> = ({ text, to
         : '文本结果';
     return (
         <div className="bg-white/80 rounded-lg border border-[#EFE9DC] p-2.5">
-            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase mb-1">{label}</div>
-            <pre className={`text-[10px] text-slate-700 leading-snug font-mono whitespace-pre-wrap break-all ${expanded ? '' : 'max-h-40 overflow-hidden'}`}>{expanded ? text : preview}</pre>
+            <div className="text-[10px] text-[#16386F]/70 font-bold uppercase mb-1 sully-chat-card-label">{label}</div>
+            <pre className={`text-[10px] text-slate-700 leading-snug font-mono whitespace-pre-wrap break-all ${expanded ? '' : 'max-h-40 overflow-hidden'} sully-chat-card-desc`}>{expanded ? text : preview}</pre>
             {isLong && (
-                <button onClick={() => setExpanded(v => !v)} className="mt-1 text-[10px] text-[#16386F] active:scale-95">
+                <button onClick={() => setExpanded(v => !v)} className="mt-1 text-[10px] text-[#16386F] active:scale-95 sully-chat-card-action">
                     {expanded ? '▲ 收起' : '▼ 展开全部'}
                 </button>
             )}
@@ -545,15 +545,15 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
     return (
         <div className={`rounded-lg border p-3 ${ok ? 'bg-[#FAF7F0]/70 border-[#E6DFCF]' : 'bg-red-50/60 border-red-200'}`}>
             <div className="flex items-start gap-2">
-                <span className="text-xl shrink-0 leading-none mt-0.5">{ok ? 'ℹ️' : '⚠️'}</span>
+                <span className="text-xl shrink-0 leading-none mt-0.5 sully-chat-card-icon">{ok ? 'ℹ️' : '⚠️'}</span>
                 <div className="flex-1 min-w-0">
-                    <div className={`font-bold text-[12px] ${ok ? 'text-[#16386F]' : 'text-red-600'}`}>{msg}</div>
+                    <div className={`font-bold text-[12px] ${ok ? 'text-[#16386F]' : 'text-red-600'} sully-chat-card-title`}>{msg}</div>
                     {ok && (
-                        <div className="text-[10px] text-[#16386F]/80 mt-1 leading-relaxed">
+                        <div className="text-[10px] text-[#16386F]/80 mt-1 leading-relaxed sully-chat-card-desc">
                             瑞幸未返回内容。常见原因: 该门店此时段不营业 / 不支持当前模式 / 参数有误 / 服务暂时不稳定。可更换门店或让角色重试。
                         </div>
                     )}
-                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1">code: {String(code)}{traceId && ` · trace: ${String(traceId).slice(0, 8)}…`}</div>}
+                    {code != null && <div className="text-[9px] text-slate-400 font-mono mt-1 sully-chat-card-note">code: {String(code)}{traceId && ` · trace: ${String(traceId).slice(0, 8)}…`}</div>}
                 </div>
             </div>
         </div>
@@ -562,8 +562,8 @@ const EnvelopeNotice: React.FC<{ data: any }> = ({ data }) => {
 
 const EmptyResultNotice: React.FC<{ toolName: string }> = ({ toolName }) => (
     <div className="rounded-lg border p-3 bg-slate-50/70 border-slate-200">
-        <div className="text-[12px] font-bold text-slate-600">该工具本次未返回可展示的数据</div>
-        <div className="text-[10px] text-slate-500 mt-1 leading-relaxed">
+        <div className="text-[12px] font-bold text-slate-600 sully-chat-card-title">该工具本次未返回可展示的数据</div>
+        <div className="text-[10px] text-slate-500 mt-1 leading-relaxed sully-chat-card-desc">
             {toolName} 返回了空列表。常见原因：门店/时段不支持、参数组合不匹配、或服务端临时无可用结果。可更换门店或调整参数后重试。
         </div>
     </div>
@@ -659,36 +659,36 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
     if (kind === 'cart' && cartItems && cartItems.length) {
         return (
             <div className="sully-chat-card-face w-72 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3]">
-                <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C]">
-                    <span className="text-lg">🛒</span>
+                <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
+                    <span className="text-lg sully-chat-card-icon">🛒</span>
                     <div className="flex-1 min-w-0">
-                        <div className="text-[11px] font-bold text-white">瑞幸咖啡</div>
-                        <div className="text-[9px] text-white/70">想要下单</div>
+                        <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                        <div className="text-[9px] text-white/70 sully-chat-card-title">想要下单</div>
                     </div>
                 </div>
-                <div className="p-3"><CartCard items={cartItems} /></div>
+                <div className="p-3 sully-chat-card-body"><CartCard items={cartItems} /></div>
             </div>
         );
     }
     if (kind === 'candidate' && candidateItem) {
         return (
             <div className="sully-chat-card-face w-64 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3]">
-                <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C]">
-                    <span className="text-lg">💭</span>
+                <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
+                    <span className="text-lg sully-chat-card-icon">💭</span>
                     <div className="flex-1 min-w-0">
-                        <div className="text-[11px] font-bold text-white">瑞幸咖啡</div>
-                        <div className="text-[9px] text-white/70">征求意见</div>
+                        <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                        <div className="text-[9px] text-white/70 sully-chat-card-title">征求意见</div>
                     </div>
                 </div>
-                <div className="p-3 flex items-center gap-2">
+                <div className="p-3 flex items-center gap-2 sully-chat-card-body">
                     <div className="w-12 h-12 rounded-md bg-[#FAF7F0] overflow-hidden shrink-0 flex items-center justify-center">
                         {candidateItem.image
-                            ? <img src={candidateItem.image} alt="" className="w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
-                            : <span className="text-xl">{luckinItemEmoji(candidateItem.name)}</span>}
+                            ? <img src={candidateItem.image} alt="" className="w-full h-full object-cover sully-chat-card-cover" loading="lazy" referrerPolicy="no-referrer" onError={(e: any) => { e.target.style.display = 'none'; }} />
+                            : <span className="text-xl sully-chat-card-cover">{luckinItemEmoji(candidateItem.name)}</span>}
                     </div>
                     <div className="flex-1 min-w-0">
-                        <div className="font-bold text-[12px] text-slate-800 truncate">{candidateItem.name}</div>
-                        {candidateItem.price != null && <div className="text-[11px] text-[#16386F]">{fmtMoney(candidateItem.price)}</div>}
+                        <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{candidateItem.name}</div>
+                        {candidateItem.price != null && <div className="text-[11px] text-[#16386F] sully-chat-card-price">{fmtMoney(candidateItem.price)}</div>}
                     </div>
                 </div>
             </div>
@@ -725,23 +725,23 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
     return (
         <div className="sully-chat-card-face w-72 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3]">
             {/* 头部: 瑞幸蓝条 */}
-            <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C]">
-                <span className="text-lg">🦌</span>
+            <div className="flex items-center gap-2 px-3 py-2 bg-gradient-to-r from-[#0B1F3A] to-[#1E4D8C] sully-chat-card-header">
+                <span className="text-lg sully-chat-card-icon">🦌</span>
                 <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-bold text-white">瑞幸咖啡</div>
-                    <div className="text-[9px] text-white/70 font-mono truncate">{toolName}</div>
+                    <div className="text-[11px] font-bold text-white sully-chat-card-label">瑞幸咖啡</div>
+                    <div className="text-[9px] text-white/70 font-mono truncate sully-chat-card-title">{toolName}</div>
                 </div>
                 {isError ? (
-                    <span className="text-[9px] px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full font-bold">失败</span>
+                    <span className="text-[9px] px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full font-bold sully-chat-card-badge">失败</span>
                 ) : (
-                    <span className="text-[9px] px-1.5 py-0.5 bg-white/80 text-[#0B1F3A] rounded-full font-bold">已返回</span>
+                    <span className="text-[9px] px-1.5 py-0.5 bg-white/80 text-[#0B1F3A] rounded-full font-bold sully-chat-card-badge">已返回</span>
                 )}
             </div>
 
-            <div className="p-3 space-y-2">
+            <div className="p-3 space-y-2 sully-chat-card-body">
                 {isError ? (
                     <>
-                        <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap">{error}</div>
+                        <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap sully-chat-card-note">{error}</div>
                         {args && Object.keys(args).length > 0 && (
                             <details className="bg-red-50/60 border border-red-200 rounded-lg">
                                 <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型本次传入的参数</summary>

@@ -214,6 +214,7 @@ App 跨底栏和网格时，底栏和当前方向的布局在同一次 `updateTh
 | `utils/launcherWidgetsBlobRef.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：装饰图用 `TokenImg` 渲染、桌面上不再读方图的 `dsq` 槽位、桌面上唯一的裸 `<img>` 是自由贴纸 |
 | `utils/launcherLayout.test.ts` | 读 `Launcher.tsx` 和 `components/launcher/` 下全部源码：每一处 `trackEvent` 逐字列在白名单里，「完成桌面整理」只在 `finishLayoutEditing` 里报 |
 | `utils/launcherWidgetData.test.ts` | 读 `WidgetCard.tsx` 和 `widgets/` 下的组件：没有裸 `<img>` |
+| 用户的系统界面样式、`utils/systemBeautyNames.test.ts` | `launcher-*`、`sully-launcher-*`、`sully-dock*`、`sully-app-icon*` 类名，桌面格子和底栏图标位上的 `data-launcher-item`，见 [`system-beauty-names.md`](./system-beauty-names.md) |
 | `utils/launcherWidgetCss.test.ts` | 读 `components/launcher/` 下全部 `.tsx`：用到的 `sully-widget-*` 类名都在可用选择器清单里，`WidgetLook` 的取值和清单一致 |
 | `utils/launcherWidgetTemplate.test.ts` | 读 `TemplateWidgetFrame.tsx`：`sandbox` 只有同源一项，文件里不出现其他沙盒权限名 |
 | `utils/collaborationMakers.test.ts` | 读 `CollaborationWindow.tsx` 和 `CustomWidgetManager.tsx`：模板只经 `TemplateWidgetFrame` 预览 |

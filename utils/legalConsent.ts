@@ -3,7 +3,7 @@
  */
 
 /** 当前《用户协议》《隐私政策》的版本。只随确认记录存下来，版本变了不会要求重新确认。 */
-export const LEGAL_VERSION = '2026-12-22';
+export const LEGAL_VERSION = '2026-12-23';
 
 /**
  * 确认记录。`sullyos_notice_` 前缀让它各用户空间共用；它描述的是这台设备，
@@ -30,12 +30,14 @@ export interface LegalConsentRecord {
     legacy: boolean;
 }
 
-export type LegalDocId = 'privacy' | 'terms';
+const LEGAL_DOC_IDS = ['privacy', 'terms', 'privacy-en', 'terms-en', 'crisis', 'crisis-en'] as const;
+/** 带 -en 的是英文译本，供阅读，确认页同意的仍是中文原文。crisis 是求助提示的功能说明，不需要用户同意。 */
+export type LegalDocId = typeof LEGAL_DOC_IDS[number];
 
-/** 网页版 `?legal=privacy` / `?legal=terms` 直接打开协议正文。 */
+/** 网页版 `?legal=<上面的名字>` 直接打开对应正文。 */
 export function legalDocFromSearch(search: string): LegalDocId | null {
     const doc = new URLSearchParams(search).get('legal');
-    return doc === 'privacy' || doc === 'terms' ? doc : null;
+    return LEGAL_DOC_IDS.find(id => id === doc) ?? null;
 }
 
 function defaultStorage(): Storage | null {

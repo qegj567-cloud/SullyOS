@@ -23,7 +23,7 @@ export async function readHelpFile(file: File): Promise<HelpAttachment> {
     if (/\.pdf$/i.test(name) || file.type === 'application/pdf') {
         const { extractPdfText } = await import('./pdfText');
         const pdf = await extractPdfText(await file.arrayBuffer(), { maxPages: 8 });
-        if (!pdf.text.trim()) throw new Error('此 PDF 前 8 页没有可读文字，请将相关页面截图后作为图片发送。');
+        if (pdf.unreadable) throw new Error('无法读取此 PDF 前 8 页的文字，可能是扫描件，或所用字体不受支持。请将相关页面截图后作为图片发送。');
         text = pdf.text;
         clipped = pdf.pageCount > 8;
     } else if (/\.(txt|md|log|json|csv)$/i.test(name) || file.type === 'text/plain') {

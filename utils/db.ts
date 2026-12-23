@@ -64,6 +64,7 @@ import { ensureStoryTimelineRepair, invalidateStoryTimelineRepair } from './stor
 import { orderWorldEpisodes } from './worldHome/episodeOrder';
 import type { InstalledCustomApp, CustomAppDataRecord, CustomAppWriteRecord } from './customApps/types';
 import { mergeRestoredCustomAppIcon, sanitizeRestoredCustomApps } from './customApps/restoredApps';
+import { fillPhotoMedia } from './photoMediaRows';
 
 
 
@@ -5291,6 +5292,8 @@ export const DB = {
           !mediaOnly && data.customAppData !== undefined,
           !mediaOnly && data.customAppWrites !== undefined,
           data.customAppIcons !== undefined,
+          data.trackerPhotos !== undefined,
+          data.storyMaskAvatars !== undefined,
           data.userProfile !== undefined || (mediaOnly && data.userProfileMedia !== undefined),
           data.bankState !== undefined || data.bankDollhouse !== undefined,
       ];
@@ -5960,7 +5963,8 @@ export const DB = {
           data.trackers = undefined;
       }, data.trackers?.length || 0);
       await runSection('打卡记录', data.trackerEntries !== undefined, async () => {
-          await clearAndAdd(STORE_TRACKER_ENTRIES, data.trackerEntries, '打卡记录', false);
+          // 旧的打卡照片是 base64，导出时抽成了 assets/ 文件，要还原回来
+          await clearAndAdd(STORE_TRACKER_ENTRIES, data.trackerEntries, '打卡记录', true);
           data.trackerEntries = undefined;
       }, data.trackerEntries?.length || 0);
 
@@ -6036,6 +6040,23 @@ export const DB = {
           }
           data.customAppIcons = undefined;
       }, data.customAppIcons?.length || 0);
+
+      for (const [field, storeName, label] of [
+          ['trackerPhotos', STORE_TRACKER_ENTRIES, '打卡照片'],
+          ['storyMaskAvatars', STORE_STORY_THEATER_MASKS, '剧场人物头像'],
+      ] as const) {
+          await runSection(label, data[field] !== undefined, async () => {
+              const media: Array<{ id: string }> = await loaded(data[field]) || [];
+              if (hasStore(storeName) && media.length) {
+                  await beforeWrite(media, label, true);
+                  const byId = new Map(media.map(row => [row?.id, row]));
+                  const patched = (await getAllFromStore<{ id: string }>(storeName)).filter(row => byId.has(row.id))
+                      .map(row => fillPhotoMedia(row, byId.get(row.id)));
+                  await putItems(storeName, patched, label, false);
+              }
+              data[field] = undefined;
+          }, data[field]?.length || 0);
+      }
 
       const profile = mediaOnly ? data.userProfileMedia ?? data.userProfile : data.userProfile;
       await runSection('用户资料', profile !== undefined, async () => {

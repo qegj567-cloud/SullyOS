@@ -7,6 +7,7 @@ import { MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react'
 import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { usePickDraft } from '../../utils/elementPickSession';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 import { useInstalledCustomApps } from '../../utils/customApps/installed';
 import type { LauncherOrientation, LauncherWidgetKind, WidgetSize } from '../../utils/launcherWidgetKinds';
@@ -204,7 +205,9 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     const apps = useMemo(() => galleryApps(kinds, orientation, appNames), [kinds, orientation, appNames]);
     // 量一次桌面的格子；换方向时重量（只在打开期间、方向变了才读一次布局）
     const metrics = useMemo(() => measureCell?.() ?? DEFAULT_CELL_METRICS[orientation], [orientation]); // eslint-disable-line react-hooks/exhaustive-deps
-    const [subPage, setSubPage] = useState<SubPage | null>(null);
+    // 「选择元素」只从「组件样式」出发，回来时直接停在那一页
+    const picked = usePickDraft('widget-gallery', (): SubPage | null => subPage);
+    const [subPage, setSubPage] = useState<SubPage | null>(picked ?? null);
     useLocalBackHandler(() => { setSubPage(null); return true; }, SUBPAGE_BACK_LAYER, subPage !== null);
 
     const openApp = (app: string, page?: GalleryPage) => {

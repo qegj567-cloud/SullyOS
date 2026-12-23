@@ -102,16 +102,18 @@
 </div>
 
 <script>
-// ————— 已知字段清单（与 utils/characterCard.ts 的 CARD_STRIPPED_FIELDS 对应）—————
+// ————— 已知字段清单（与 utils/characterCard.ts 的 CARD_STRIPPED_FIELDS 对应，utils/characterCard.test.ts 核对两边一致）—————
 const CREDENTIAL_CARRIERS = {
   emotionConfig:   '情绪 buff API（emotionConfig.api）',
   embeddingConfig: '记忆宫殿向量 embedding API',
   proactiveConfig: '主动消息 副 API（secondaryApi）',
   activeMsg2Config:'主动消息2 副 API（secondaryApi）',
+  dialogueApi:     '角色默认对话 API',
 };
-const BEAUTIFY = ['embeddedTheme','bubbleStyle','chatFineTune','chromeCustomCss','chatSound','chatSoundBound','chatBackground','dateBackground','dateEntryBackground','thinkingChainStyle','thinkingChainCustomColors','thinkingChainCustomPrompt','thinkingChainPromptMode','thinkingChainPromptScope'];
-const LANGUAGE = ['chatVoiceLang','dateVoiceLang','callVoiceLang','chatVoiceEnabled','dateVoiceEnabled'];
-const RUNTIME  = ['activeBuffs','buffInjection','memoryPalaceInjection','savedDateState','savedRoomState','lastRoomDate','phoneState','dreamLogs','specialMomentRecords','vrState'];
+// 聊天、见面等背景可由作者勾选带出（CARD_OPTIONAL_BACKGROUNDS），不算残留
+const BEAUTIFY = ['embeddedTheme','bubbleStyle','chatFineTune','chatAppearance','chromeCustomCss','chatDecorationCssIsolated','chatIndependentParts','chatFollowWhiteboxParts','chatSound','chatSoundBound','chatWhiteboxBackground','dateAvatarOnly','dateAppearance','dateLightReading','dateReadingShowAvatars','chatProfileAppearance','thinkingChainStyle','thinkingChainCustomColors','thinkingChainCustomPrompt','thinkingChainPromptMode','thinkingChainPromptScope','thinkingChainCustomCss','chatCollaborationEnabled','chatShowRemark'];
+const LANGUAGE = ['chatVoiceLang','dateVoiceLang','callVoiceLang','chatVoiceEnabled','chatVoiceAutoPlay','dateVoiceEnabled','stickerVision','groupId','dateActionChoicesEnabled','dateExtraPresets','dateStyleConfig','memoryPalaceWaterline','hideMonthlyRecallPrompt','monthlyRecallEnabled','awayMessage','dateLeaveReminder','appLockEnabled','appLockProactive'];
+const RUNTIME  = ['userPersona','activeBuffs','buffInjection','memoryPalaceInjection','savedDateState','savedRoomState','lastRoomDate','phoneState','dreamLogs','specialMomentRecords','vrState','videoCallPerformancePersona','videoCallPerformancePersonaGeneratedAt','companionTouchSettings','companionAvatar','chibiStudio','home3D','homeDefinition','homeContextBridgeVersion'];
 
 const SECRET_KEY_NAME = /(api[_-]?key|secret|token|authorization|auth|bearer|password|passwd|pwd|access[_-]?key|private[_-]?key|anon[_-]?key|credential|apikey)/i;
 const SECRET_VALUE = [
@@ -290,7 +292,7 @@ function detailHTML(r) {
   }
   const list = (title, fields) => fields.length ? `<div class="sec"><h3>${title}（${fields.length}）</h3><div>${fields.map(f=>`<span class="pill yellow">${esc(f)}</span>`).join('')}</div></div>` : '';
   h += list('🎨 美化字段', r.beaut);
-  h += list('🗣️ 语言 / 语音偏好', r.lang);
+  h += list('🗣️ 语言 / 本地偏好', r.lang);
   h += list('⏱️ 运行时状态残留', r.runtime);
   return h;
 }

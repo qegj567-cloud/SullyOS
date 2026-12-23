@@ -15,6 +15,7 @@ import {BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
 import OverflowRow from '../os/OverflowRow';
+import {BeautyImportCancelledError,confirmImportedDecorations} from '../../utils/importedCssGate';
 import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
 
 // 举报入口只展示联系方式和作品标识，由用户自己发邮件；不发请求，也没有后端。
@@ -33,7 +34,7 @@ function CatalogReport({code}:{code:string}){
 function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClose:()=>void;onReceive:(pack:unknown,share:BeautyShare)=>Promise<void>}){
   const {dialog,trial}=useWardrobeDetailDialog();
   useModalOpenMarker(!trial?.active);
-  const [pack,setPack]=useState<unknown>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [pack,setPack]=useState<unknown>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [terms,setTerms]=useState<BeautyShare>(entry),[accepted,setAccepted]=useState(false);
   useLocalBackHandler(()=>{if(!busy)onClose();return true;}, 40);
   const readCurrent = async () => {
@@ -45,7 +46,7 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
     return {latest,data:await downloadBeauty(latest,latest.kind)};
   };
   const canTry = trial && entry.kind==='chat-decoration' && !entry.categories.some(category=>['date','story','collaboration','journal','schedule'].includes(category));
-  const run=async(work:()=>Promise<void>)=>{setBusy(true);setError('');try{await work();}catch(e){setError(e instanceof Error?e.message:'操作失败，请重试');}finally{setBusy(false);}};
+  const run=async(work:()=>Promise<void>)=>{setBusy(true);setError('');setNotice('');try{await work();}catch(e){if(e instanceof BeautyImportCancelledError)setNotice(e.message);else setError(e instanceof Error?e.message:'操作失败，请重试');}finally{setBusy(false);}};
   return createPortal(<dialog ref={dialog} className="wardrobe-detail" aria-label={entry.metadata.name+'装扮详情'} onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
     <header><button disabled={busy} aria-label="返回装扮库" onClick={onClose}>‹</button><span>装扮预览</span><span className="wardrobe-detail-label">公开作品</span></header>
     <div className="wardrobe-detail-scroll">
@@ -55,13 +56,16 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
         <p className="wardrobe-message">{terms.metadata.message}</p><p>Repo：{terms.metadata.platforms.join('、')}{terms.metadata.contact&&' · '+terms.metadata.contact}</p>
         <p>导出版本：{terms.metadata.exportVersion}</p><p>{terms.metadata.bugFeedback==='welcome'?'欢迎反馈 Bug':'Bug 请自行修复处理'}</p>
         <label className="catalog-accept"><Checkbox className={BEAUTY_CHECKBOX_CLASS} disabled={busy} checked={accepted} onChange={next=>setAccepted(next)}/>我已阅读作者的使用规范</label>
-        {error&&<p role="alert">{error}</p>}
+        {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
         <CatalogReport code={entry.code}/>
       </div>
     </div>
     <footer>{canTry?<button className="is-secondary" disabled={busy||!accepted} onClick={()=>void run(async()=>{
       const {data,latest}=await readCurrent();
-      await trial.start(validateDecoration(data),{kind:'imported',share:latest,credit:latest.metadata.credit,allowRemix:latest.metadata.allowRemix,allowRedistribute:latest.metadata.allowRedistribute},async()=>{await readCurrent();});
+      const preset=validateDecoration(data);
+      // 试用会把样式放进真实聊天，点「使用」直接写给角色，不再经过领取
+      await confirmImportedDecorations([preset],'允许并试用');
+      await trial.start(preset,{kind:'imported',share:latest,credit:latest.metadata.credit,allowRemix:latest.metadata.allowRemix,allowRedistribute:latest.metadata.allowRedistribute},async()=>{await readCurrent();});
     })}>试用</button>:<span>先收藏，再选择角色应用</span>}<button disabled={busy||!accepted} onClick={()=>void run(async()=>{
       const {data,latest}=await readCurrent();await onReceive(data,latest);onClose();
     })}>{busy?'正在加载…':'领取装扮'}</button></footer>

@@ -372,7 +372,8 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             ...extra,
         };
         await DB.saveLifeRecord(rec);
-        trackDiaryEvent('记录生活条目', { module });
+        // 服药不进使用统计：打卡、药盒计划和用药提醒都不上报，见 docs/analytics.md
+        if (module !== 'med') trackDiaryEvent('记录生活条目', { module });
         setRecords(current => [rec, ...current]);
         dirty();
         return rec;
@@ -684,7 +685,6 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             startDate: planKind === 'course' || editingPlan ? planStart : today,
             endDate: planKind === 'course' ? planEnd : undefined,
         });
-        trackDiaryEvent('保存药盒计划', { action: editingPlan ? 'update' : 'create', outcome: saved ? 'success' : 'write_failed' });
         if (!saved) return;
         loadPlan();
         addToast(editingPlan ? '已更新计划，历史打卡保留' : '已放入药盒，将按频率出现在待服清单', 'success');

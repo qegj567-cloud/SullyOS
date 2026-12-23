@@ -4,6 +4,11 @@ import { buildReproductionTask, DIAGNOSTIC_NAMESPACE, diagnosticRunId, type Diag
 import { resolveDialogueApi } from './characterApi';
 import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { isAnthropicEndpoint } from './llmEndpoint';
+import { announceEmotionDone } from './chatGenEvents';
+import {
+  ensureProviderConsent, hasProviderConsent, isProviderConsentDeclined, ProviderConsentDeclinedError, providerHostOf,
+  requireProviderConsent,
+} from './providerConsent';
 import { registerScheduledToolEnv, resolveScheduledLlmParams } from './dialogueLlmParams';
 import { resolveCharacterUser } from './userPersona';
 import type { AmsgProactiveKind } from './amsgFireSkipResult';
@@ -842,6 +847,8 @@ const putLlmCredentialRows = async (
 ): Promise<number> => {
   const assertWriteCurrent = captureCloudWriteCheck(rows.flatMap(row => { const owner = parseCharCredId(row.credId); return owner ? [owner.charId] : []; }));
   const pending = options.force ? rows : pickChangedCredRows(rows);
+  // 地址和密钥离开手机的最后一道闸：未同意的服务商不登记到云端（见 providerConsent）。
+  await requireProviderConsent(rows.map(row => row.value.apiUrl));
   await requireAnthropicWorker(rows.map(row => row.value.apiUrl));
   if (pending.length === 0) return 0;
   const client = options.client ?? await initializeClient(await ensureWorkerReady());
@@ -2834,6 +2841,8 @@ const OUTBOX_ACK_BATCH_SIZE = 200;
 export const ActiveMsgClient = {
   /** 独立测试配置只存在加密任务里；不重建订阅、不覆盖任何角色凭据。 */
   async scheduleReproduction(runId: string, api: { baseUrl: string; apiKey: string; model: string; temperature?: number }, delaySeconds: number): Promise<{ uuid: string; dueAt: number }> {
+    // 测试任务把地址和密钥写在任务体里，先征得同意；放在算发送时间之前，等待答复不会让时间过期。
+    await requireProviderConsent([normalizeChatApiUrl(api.baseUrl.trim())]);
     const config = await ensureWorkerReady();
     const probe = await fetchWithAuth('config-check', config, { method: 'GET', signal: AbortSignal.timeout(8000) }, '复现能力检查');
     if (probe?.data?.diagnosticReproduction !== 1) throw new Error('请先在设置中更新主动消息 Worker，再开始复现。');
@@ -3753,6 +3762,22 @@ export const ActiveMsgClient = {
       throw new Error(`该角色已安排 ${maxActiveTasks} 次主动消息，已达上限（可在「主动频率」中调整），请先取消或合并已有的消息。`);
     }
 
+    // 云端到点会把内容发给聊天和情绪评估两家，都要先征得同意。聊天那家没同意就不排，打包好的
+    // 上下文也不上传；情绪评估那家没同意就只是不评估，和本地一致。放在算发送时间和打包之前，
+    // 等待答复不会让它们过期。
+    let emotionAllowed = false;
+    if (task.mode !== 'fixed') {
+      const chatApi = resolveApiConfig(char, config, apiConfig);
+      await requireProviderConsent([normalizeChatApiUrl(chatApi.baseUrl, chatApi.apiType)]);
+      const emotionUrl = hasCloudEmotionEval(char) && await isLlmCredentialsReady()
+        ? buildCharEmotionCredRow(char.id, apiConfig.emotionApi, apiConfig)?.value.apiUrl
+        : null;
+      // 这三种由应用自动排、用户没有在操作，情绪那家没同意就跳过、不弹卡；聊天那家由调用方先判断过。
+      const automatic = !!(task.away || task.dateLeave || task.lifeReminder);
+      emotionAllowed = automatic ? hasProviderConsent(emotionUrl) : await ensureProviderConsent(emotionUrl);
+      if (!emotionAllowed) console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 未同意情绪评估的服务商，这条任务不带情绪评估`, char.id);
+    }
+
     // 角色的时间参照系：任务行、fire_pack、worker 渲染全用这一个，解析 send_at 也一样。
     // 用药和饮水提醒跟着用户的钟走，角色在哪个时区都不影响。
     const tzId = task.lifeReminder?.tzId ?? resolveCharTimeZone(char) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -3838,7 +3863,7 @@ export const ActiveMsgClient = {
         if (!credRow) throw new Error('主动消息 2.0 缺少可用的 API URL / Key / Model。');
         payload.credRefs = { chat: credRow.credId };
         // 到点与主生成并行的情绪评估（fire_pack.emotionEval）读这一行；判定与打包时同一个开关。
-        emotionRow = hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, apiConfig.emotionApi, apiConfig) : null;
+        emotionRow = emotionAllowed && hasCloudEmotionEval(char) ? buildCharEmotionCredRow(char.id, apiConfig.emotionApi, apiConfig) : null;
         if (emotionRow) payload.credRefs.emotion = emotionRow.credId;
       } else {
         payload.apiUrl = normalizeChatApiUrl(activeApi.baseUrl, activeApi.apiType);
@@ -4132,6 +4157,9 @@ export const ActiveMsgClient = {
       throw new Error('该 Worker 尚不支持保存凭据，后台任务无法运行（请在「设置 → 主动消息 2.0」点击「更新 Worker」）。');
     }
 
+    // 任务输入里就是要发给模型的内容，未同意时连输入也不上传。
+    await requireProviderConsent([params.credRow.value.apiUrl]);
+
     const now = stampStateUpdatedAt();
     await putClientStateOrThrow(client, [{
       namespace: params.namespace ?? AMSG_JOB_NAMESPACE,
@@ -4267,7 +4295,17 @@ export const ActiveMsgClient = {
     params.signal?.throwIfAborted();
     const assertWriteCurrent = captureCloudWriteCheck([params.char.id]);
     const { char, chatMessages, api, userProfile, groups, realtimeConfig } = params;
-    await requireAnthropicWorker([api.baseUrl, params.emotionEval?.api?.baseUrl || '']);
+    // 聊天那家没同意，整轮在打包之前拦下：只跳过凭据行的话，下面会退回内联，把地址和密钥写进任务体。
+    await requireProviderConsent([api.baseUrl]);
+    // 情绪评估那家没同意，聊天照发、整份评估配置丢掉（引用和内联都不带），和本地一致。
+    let emotionEval = params.emotionEval;
+    if (!await ensureProviderConsent(emotionEval?.api?.baseUrl)) {
+      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 未同意情绪评估的服务商，这一轮不带情绪评估`, char.id);
+      emotionEval = undefined;
+      // 云端不会跑评估，也就不会送回熄灯信号；不在这里熄，十几分钟后会误报「Worker 可能是旧版本」。
+      announceEmotionDone(char.id);
+    }
+    await requireAnthropicWorker([api.baseUrl, emotionEval?.api?.baseUrl || '']);
     if (!api.baseUrl?.trim() || !api.apiKey?.trim() || !api.model?.trim()) {
       throw new Error('即时对话发送失败：聊天 API 地址、密钥或模型未配置完整。');
     }
@@ -4322,8 +4360,8 @@ export const ActiveMsgClient = {
         credRows.push(instantRow);
         credRefs.chat = instantRow.credId;
       }
-      if (params.emotionEval?.api) {
-        const emotionRow = buildCharEmotionCredRow(char.id, params.emotionEval.api, {
+      if (emotionEval?.api) {
+        const emotionRow = buildCharEmotionCredRow(char.id, emotionEval.api, {
           baseUrl: api.baseUrl, apiKey: api.apiKey, model: api.model,
         });
         // 只在聊天那一行也立得住时才挂 emotion：单挂一个 emotion 引用就是上面说的那种空壳。
@@ -4335,11 +4373,11 @@ export const ActiveMsgClient = {
     }
     const inlineCreds = !credRefs.chat;
     // 评估配置：凭据走引用时只留提示词模板，副 API 的 apiKey 一个字节都不进任务 metadata。
-    const emotionEvalSpec: AmsgEmotionEvalSpec | undefined = params.emotionEval
+    const emotionEvalSpec: AmsgEmotionEvalSpec | undefined = emotionEval
       ? (credRefs.emotion ? {
-          prompt: params.emotionEval.prompt,
-          ...(params.emotionEval.homeSecretRequestId ? {homeSecretRequestId: params.emotionEval.homeSecretRequestId} : {}),
-        } : params.emotionEval)
+          prompt: emotionEval.prompt,
+          ...(emotionEval.homeSecretRequestId ? {homeSecretRequestId: emotionEval.homeSecretRequestId} : {}),
+        } : emotionEval)
       : undefined;
     // 提示词和 fire_pack 里那份逐字相同时（没有附加任务、带的是真模板）只说一声去包里取。
     const promptInFirePack = !!credRefs.emotion && !!emotionEvalSpec && firePack.emotionEval?.prompt === emotionEvalSpec.prompt;
@@ -4842,8 +4880,11 @@ export const ActiveMsgClient = {
    * 删掉云端登记的凭据行。`credIds` 删指定几行（删角色时清它名下的），
    * `all` 全删（「清空云端数据」）。本地指纹底账同步划掉，不然下次「没变过」会拦住重传。
    */
-  async deleteLlmCredentials(opts: { credIds?: string[]; all?: boolean }): Promise<number> {
-    const config = await ensureWorkerReady();
+  async deleteLlmCredentials(
+    opts: { credIds?: string[]; all?: boolean },
+    options?: { allowWhenDisabled?: boolean },
+  ): Promise<number> {
+    const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
     const client = await initializeClient(config);
     const response = await client.deleteLlmCredentials(opts);
     if (!response?.success) {
@@ -5119,13 +5160,15 @@ export const ActiveMsgClient = {
   async updatePendingTasksRemote(
     taskUuids: string[],
     updates: Record<string, unknown>,
-  ): Promise<{ updated: number; failed: string[]; updatedAt?: string }> {
+  ): Promise<{ updated: number; failed: string[]; updatedAt?: string; credentialMissing?: true }> {
     const config = await ensureWorkerReady();
     const client = await initializeClient(config);
     let updated = 0;
     const failed: string[] = [];
     /** 最后一条写成功之后，云端那一行的更新时刻。 */
     let updatedAt: string | undefined;
+    /** 有任务因为引用的凭据行在云端不存在而被拒。 */
+    let credentialMissing = false;
     for (const uuid of taskUuids) {
       try {
         const response = await client.updateMessage(uuid, { ...updates });
@@ -5135,12 +5178,13 @@ export const ActiveMsgClient = {
           updatedAt = response.data?.updatedAt;
         } else if (code !== 'TASK_NOT_FOUND' && code !== 'TASK_ALREADY_COMPLETED') {
           failed.push(uuid);
+          if (code === 'CREDENTIAL_NOT_FOUND') credentialMissing = true;
         }
       } catch {
         failed.push(uuid);
       }
     }
-    return { updated, failed, updatedAt };
+    return { updated, failed, updatedAt, ...(credentialMissing ? { credentialMissing } : {}) };
   },
 
   /**
@@ -5169,14 +5213,24 @@ export const ActiveMsgClient = {
     if (aiTaskUuids.length === 0) return { status: 'no-tasks', updated: 0, failed: 0 };
 
     const inlineUpdates = resolveTaskCredentialUpdates(params.char, params.config, params.apiConfig);
+    // 补刷多半由后台触发，只跳过、不弹卡；真要发内容时由发送的那条路去问。
+    const chatUrl = String(inlineUpdates.apiUrl || '');
+    if (!hasProviderConsent(chatUrl)) throw new ProviderConsentDeclinedError(providerHostOf(chatUrl)!);
     await requireAnthropicWorker([String(inlineUpdates.apiUrl || '')]);
     const remoteTasks = params.remoteTasks ?? await this.listAllTasks();
     const remoteByUuid = new Map(remoteTasks.map((task) => [task.uuid, task]));
     const credRow = buildCharChatCredRow(params.char, params.config, params.apiConfig)!;
     // 角色开着情绪评估时顺手补上 emotion 引用：任务排下之后才打开评估的，下次到点也能评估。
-    const emotionRow = hasCloudEmotionEval(params.char)
+    let emotionRow = hasCloudEmotionEval(params.char)
       ? buildCharEmotionCredRow(params.char.id, params.apiConfig.emotionApi, params.apiConfig)
       : null;
+    // 情绪评估那家没同意时照常刷新聊天凭据，任务上的 emotion 引用要摘掉：那一行不会再上传，
+    // 引用着不存在的行，云端会拒收整条更新。
+    const emotionDeclined = !!emotionRow && !hasProviderConsent(emotionRow.value.apiUrl);
+    if (emotionDeclined) {
+      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 未同意情绪评估的服务商，定时任务不带情绪评估凭据`, params.char.id);
+      emotionRow = null;
+    }
     // 引用任务不能写内联凭据；先确保主 API 行存在，再改 chat 引用。其它 purpose 原样保留。
     if (aiTaskUuids.some((uuid) => remoteByUuid.get(uuid)?.credRefs?.chat)) {
       await this.putLlmCredentials(emotionRow ? [credRow, emotionRow] : [credRow]);
@@ -5188,11 +5242,25 @@ export const ActiveMsgClient = {
     for (const uuid of aiTaskUuids) {
       const remote = remoteByUuid.get(uuid);
       const refs = remote?.credRefs;
-      const updates = refs?.chat
-        ? { credRefs: { ...refs, chat: credRow.credId, ...(emotionRow ? { emotion: emotionRow.credId } : {}) }, ...llmUpdates }
+      const { emotion: staleEmotionRef, ...refsWithoutEmotion } = refs ?? {};
+      let updates: Record<string, unknown> = refs?.chat
+        ? {
+            credRefs: {
+              ...(emotionDeclined ? refsWithoutEmotion : refs),
+              chat: credRow.credId,
+              ...(emotionRow ? { emotion: emotionRow.credId } : {}),
+            },
+            ...llmUpdates,
+          }
         : { ...inlineUpdates, ...llmUpdates };
       if (params.onlyIfChanged && refs?.chat && isTaskRefreshCurrent(uuid, remote.updatedAt, updates)) continue;
-      const result = await this.updatePendingTasksRemote([uuid], updates);
+      let result = await this.updatePendingTasksRemote([uuid], updates);
+      // 情绪评估已关闭、任务还挂着旧引用时，那一行可能已随整套凭据清掉（撤回同意会整套清），
+      // 云端会回凭据不存在。去掉这个用不上的引用再改一次；断网等其他失败照原样记失败。
+      if (result.credentialMissing && refs?.chat && staleEmotionRef && !emotionRow && !emotionDeclined) {
+        updates = { credRefs: { ...refsWithoutEmotion, chat: credRow.credId }, ...llmUpdates };
+        result = await this.updatePendingTasksRemote([uuid], updates);
+      }
       if (refs?.chat && result.updatedAt) rememberTaskRefresh(uuid, result.updatedAt, updates);
       updated += result.updated;
       failed += result.failed.length;
@@ -5260,6 +5328,11 @@ export const ActiveMsgClient = {
         updated += result.updated;
         failed += result.failed;
       } catch (error) {
+        // 用户没同意这家服务商，不是故障：跳过该角色，不计入失败，免得触发重试和报错。
+        if (isProviderConsentDeclined(error)) {
+          console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} ${error.message}，跳过该角色的任务凭据刷新`, char.id);
+          continue;
+        }
         console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 任务凭据同步失败，下次重试`, char.id, error);
         failed += tasks.length;
       }

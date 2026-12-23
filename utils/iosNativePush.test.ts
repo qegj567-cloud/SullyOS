@@ -200,6 +200,12 @@ describe('syncIosNotificationAvatars', () => {
     expect(saved()).toEqual([{ charId: 'char-1', png: 'AAAA' }, { charId: 'char-2', png: 'blob' }, { charId: 'char-1', png: 'BBBB' }]);
   });
 
+  it('内置角色的默认头像从安装包里取，不请求图床', async () => {
+    const avatar = 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/head.png';
+    await (await load()).syncIosNotificationAvatars([{ id: 'char-1', avatar }]);
+    expect(h.renderAvatar).toHaveBeenCalledWith('/sully/head.png', 256);
+  });
+
   it('存不上的头像这次启动不反复重试，也不记成已存，下次启动再试', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const characters = [{ id: 'char-1', avatar: 'blobref:lost' }, { id: 'char-2', avatar: 'https://img.invalid/a.png' }];

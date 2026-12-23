@@ -33,6 +33,9 @@
  *      识别是异步的，结果出来之前的事件只在内存里排队，不是官方就整队丢掉。
  *      网页版不按来源限制，见 isLocalHostname 的说明。
  *
+ * 第 4、5 条有且只有一个例外：sendSelfHarmCardCount，美国区正式版里求助卡片出现的次数。
+ * 它不看开关和告知弹窗，事件名写死、不收任何参数，其他事件不能走那里。理由见 docs/analytics.md「求助卡片」。
+ *
  * 另外刻意关掉了 umami 自动发的页面访问（data-auto-pageview="false"），改成由本模块
  * 显式发一次。tracker 自己会往外发的就只剩性能指标那一条，其余全部经过 trackEvent，
  * 审计时看这一个函数加它的调用点就够。
@@ -304,6 +307,35 @@ function sendDirect(name?: string, data?: Record<string, string | number | boole
   } catch {
     // 同上：统计发不出去不该影响任何功能。
   }
+}
+
+// ===== 求助卡片的次数：唯一不受开关控制的一项 =====
+
+/**
+ * 求助卡片出现一次，报一次。美国部分州的法律要求运营方统计并公布这个次数，所以不受使用统计开关和
+ * 告知弹窗控制；地区和正式包由调用方（utils/selfHarmNoticeCount.ts）判断。
+ *
+ * 不走 trackEvent / sendDirect：那两条受开关控制，而且带着能和同一设备其他事件关联的东西。
+ * 这里不带会话令牌、屏幕、语言、标题和版本号。id 是所有设备都一样的常量：带了它，服务端就用它算访客标识，
+ * 不再用 IP 和 UA 算（umami v3.2.0 src/app/api/send/route.ts），所以对不上这台设备的其他事件。
+ * 不排队、不重试、不在本机存东西，失败时抛出。
+ */
+export async function sendSelfHarmCardCount(): Promise<void> {
+  const hostname = nativeHostname();
+  if (!SCRIPT_URL || !WEBSITE_ID || hostname !== NATIVE_HOSTNAMES.ios) return;
+  const source = await getDeploymentSource();
+  if (source !== 'official') throw new Error(`安装包来源识别为 ${source}`);
+  const response = await fetch(SEND_URL, {
+    keepalive: true,
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'event',
+      payload: { website: WEBSITE_ID, hostname, url: '/', name: '显示求助卡片', id: 'crisis-card-count' },
+    }),
+  });
+  if (!response.ok) throw new Error(`统计服务器返回 ${response.status}`);
 }
 
 // ===== 加载 =====

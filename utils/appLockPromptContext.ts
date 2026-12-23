@@ -6,6 +6,7 @@
 import { INSTALLED_APPS } from '../constants';
 import type { CharacterProfile } from '../types';
 import { appLocksByChar, appLockTargetLabel, listLockableApps, readAppLockSettings, readAppLocks } from './appLock';
+import { isAppDisabled } from './disabledApps';
 import { APP_LOCK_MAX_MINUTES } from './appLockParse';
 import { buildAppLockTeaching } from './appLockPrompt';
 import { getCharNameById } from './charNameRegistry';
@@ -24,7 +25,7 @@ export const getAppLockPromptContext = (
     const settings = readAppLockSettings();
     const teaching = buildAppLockTeaching({
         proactive: char.appLockProactive === true,
-        appNames: listLockableApps(INSTALLED_APPS).filter(app => settings.apps.includes(app.id)).map(app => app.name),
+        appNames: listLockableApps(INSTALLED_APPS).filter(app => settings.apps.includes(app.id) && !isAppDisabled(app.id)).map(app => app.name),
         chatLockable: settings.chat,
         maxMinutes: APP_LOCK_MAX_MINUTES,
     });

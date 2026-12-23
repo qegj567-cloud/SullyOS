@@ -297,6 +297,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
     - 授权记录（`grants`）、用户给 App 填的联网密钥（`secretValues`，键是「密钥 id|主机」）、调模型的三个次数上限和召回记忆的每日上限（`modelLimits`）和是否全屏（`fullscreen`）是 `custom_apps` 那一行的字段，跟着包一起进出；联网密钥是凭据，按下文「API 密钥」处理。授权里记的是角色的标识，迁入为独立用户时角色全部换新标识、这张表原样进出，所以迁入后旧授权指向的角色都不存在：它们不会指到别的角色上，按角色的接口找不到角色一律拒，应用管理把它们显示成已删除的角色、可以收回。
     - 恢复和迁入时，`custom_apps` 的行先经 `utils/customApps/restoredApps.ts` 清洗再入库（重新校验 manifest，调模型的逐次询问回到询问，写入的「不再询问」（`writeNoAsk`）、识图和语音合成的「不再提醒」（`mediaNoAsk`）、同意过连接的主机（`networkHosts`）不带过来，联网密钥只留登记里 id 和主机都对得上的，空着的位置也留着等填回，次数上限和配额夹回范围，来源先记成未审、存着的包指纹丢掉，等拉到审核名单再按重新算的指纹核对），被丢掉的 App 的数据行一并不入库；媒体包补来的图标和原来的包图标不同时，同样丢掉指纹、记回未审（`mergeRestoredCustomAppIcon`，两条恢复路径共用）；原因见 [`custom-apps.md`](./custom-apps.md) 的「数据」。新加一条会写这张表的恢复路径也要过它。
     - `db.customApps.test.ts`、`userSpaceBackup.test.ts`、`independentUserImport.test.ts`、`backupExportWiring.test.ts`、`utils/customApps/restoredApps.test.ts` 钉住。
+  - 手账打卡照片（`tracker_entries`）和剧场原创人物头像（`story_theater_masks`）存图片池令牌，随整合包和媒体包走。媒体包只带编号和图片，恢复时只补本机同编号记录里空着的图，不新建记录，也不覆盖后来换过的图，规则在 `utils/photoMediaRows.ts`。单用户媒体包用 `trackerPhotos`、`storyMaskAvatars` 两个字段，不用原表的字段名：旧版本遇到原字段名会整表替换。
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置**：多用户格式把每个空间自己的设置键和各空间共用的设置键全部带上，只排除 `privateLocalExcluded` 登记的键：设备状态（推送令牌、时钟水位、进度标记等）和隐私（定位等）。仅媒体模式只带外观相关的几个前缀。凭据按「带走后端连接」和「带走 API 密钥」两个偏好处理，见「API 密钥」。`userSpaceExportStreaming.test.ts` 钉住：没登记的新键进包，排除名单里的键不进。下面逐条记着排除或特殊处理的键：
   - 悬浮球外观 `sully_navigation_ball_appearance_v1` 是按用户空间隔离的设备设置。颜色和本机图片缩略图不进本地设置镜像、文字包、媒体包、整合包或云备份。恢复保留本机外观，迁入独立用户使用默认外观。开关、位置和槽位的备份规则保持原样。
@@ -314,6 +315,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 记忆向量开机扫描的完成记录 `mp_vector_compact_scan_v1`（见 `utils/memoryPalace/db.ts`）属于设备状态：它只说明这台设备上这个用户空间的向量表近期完整扫过一遍。恢复或导入开始写库时所有空间的记录一并作废，7 天后也会自动过期。`vectorCompactScan.test.ts` 钉住。
   - 应用内锁当前的锁 `os_app_locks_v1`（见 [`app-lock.md`](./app-lock.md)）属于设备状态：锁最长 24 小时，恢复到别的设备或别的时刻都没有意义。多用户导出由 `privateLocalExcluded` 排除，恢复时也不改写本机正在生效的锁；单用户导出本来就只带白名单。同一功能的可锁名单 `os_app_lock_settings_v1` 是普通设置，多用户备份默认带上，单用户备份走 `appLockSettings` 字段。`appLockBackup.test.ts` 钉住。
   - 自定义 App 的「运行中」标记 `sullyos_notice_custom_app_running_v1`（见 `utils/customApps/running.ts` 和 [`custom-apps.md`](./custom-apps.md)）属于设备状态：它记的是这台设备上次有没有正常退出。`sullyos_notice_` 前缀让各用户空间共用、不随迁入独立用户带走，多用户导出由 `privateLocalExcluded` 排除。`utils/customApps/running.test.ts` 钉住。
+  - 系统样式的本机状态 `sullyos_system_style_state_v1`（见 `utils/systemStyleState.ts` 和 [`system-style.md`](./system-style.md)）属于设备状态：它记的是这台设备上保存后还没点「保留」的那一次，别的设备没有对应的操作可以退回。每个用户空间各一份，多用户导出由 `privateLocalExcluded` 排除（写字面量），`systemStyleState.test.ts` 钉住。样式本身在主题的 `systemCustomCss` 里，照常备份。
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`utils/customApps/modelUsage.test.ts` 钉住。
   - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`utils/customApps/reviewList.test.ts` 核对两边一致。
@@ -332,6 +334,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 | 个人云备份（GitHub / WebDAV） | 始终带：这是自己换机用的 |
 | 设置页本地导出读失败后的抢救包 | 只在原本的导出要带密钥时带。原来选媒体包时不带。抢救包均不带主动消息后端连接 |
 | 故障页抢救导出 | 始终带：本机数据库坏了时自救用，不看偏好 |
+| 年龄说明页的导出（[`age-signal.md`](./age-signal.md)） | 始终带，和故障页同一条路，页面上写明 |
 | 单项分享（角色卡、美化、世界书等） | 不经过这里，各自的导出闸照旧 |
 
 **登记表。** 哪些地方算密钥，全部登记在 `utils/backupSecrets.ts`，导出和恢复都只认这一份：
@@ -722,7 +725,7 @@ Chromium 将部分较大的 IndexedDB 值存成外部文件；文件缺失时会
 
 - **设置页手动抢救**。普通本地导出重读后仍报上述大记录读取错误时，可以主动生成独立的抢救包。沿用当前用户或全部用户的选择，整合可读的各类数据。只取正常用户列表，故障页才额外查找遗留库。不会自动上传、更新完整备份提醒或修改原库。先核对包内报告，建议迁入独立用户检查。
 
-- **常驻逃生入口**：「暂时无法读取本地数据」故障页提供「紧急抢救导出备份」，不修改或清空本机原库，产出标准的 `sully-user-spaces` 归档包，可直接用于「导入备份」或「迁入独立用户」。
+- **常驻逃生入口**：「暂时无法读取本地数据」故障页提供「紧急抢救导出备份」，不修改或清空本机原库，产出标准的 `sully-user-spaces` 归档包，可直接用于「导入备份」或「迁入独立用户」。iOS 包的年龄说明页（[`age-signal.md`](./age-signal.md)）用同一个导出函数，此时应用同样没有挂载，数据库是正常的。
 - **两步保存交接**：抢救扫描与压缩耗时较长，完成后由用户再次点击「保存抢救备份 (.zip)」在新鲜手势下调用 `shareOrDownloadBlob`（原生壳启用 `nativeChunked` 分块写缓存并拉起系统分享），区分已分享、已下载、取消与失败。
 - **只读连接**：抢救主库、协同库和共享素材时使用不带版本号的连接，不触发旧主库迁移，不写回占位角色；临时文件写满等导出失败直接报告，不当作损坏记录静默跳过。
 - **逐键降级读取**：正常页沿用 `readStorePage` 游标；某页读取报错时自动切换为 `openKeyCursor`（仅扫描 LevelDB 键索引）配合单键独立只读事务 `get(key)`，并捕获单行内嵌二进制或共享素材读取异常，大记录读失败在独立事务重试后仍失败才允许在抢救包中跳过并报告。没有可用记录时拒绝生成误导性的空包。写盘失败、取消等不视作某一行不可读。

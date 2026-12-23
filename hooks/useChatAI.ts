@@ -96,6 +96,8 @@ import {
 } from '../utils/vrWorld/sarModuleRuntime';
 import { parseSARUserSurfaces, selectSARUserSurfaceTargets } from '../utils/vrWorld/sarUserSurface';
 import { isEmotionEvalSkipped } from '../utils/devDebug';
+import { ensureProviderConsent, hasProviderConsent } from '../utils/providerConsent';
+import { providerConsentDeclinedNotice } from '../utils/providerConsentGate';
 import {prepareHomeSecretTask,failHomeSecretTask} from '../utils/homeSecrets';
 import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeFriendFeedNotices,stageFriendFeedCloudTask} from '../utils/friendFeedEmotion';
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
@@ -419,6 +421,8 @@ export async function evaluateEmotionBackground(
     } catch (e: any) {
         if (signal?.aborted) return null;
         console.warn('🎭 [Emotion] Evaluation failed:', e.message);
+        // iOS 包：评估那家服务商没同意，这一轮不做评估，和云端那条路一样不提示失败
+        if (!hasProviderConsent(api.baseUrl)) return null;
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
             // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
@@ -1071,11 +1075,16 @@ export const useChatAI = ({
             // Cloud callbacks cannot prove ownership of every local reply bubble yet.
             // Do not generate unowned secrets; ordinary cloud emotion evaluation continues.
             let cloudFriendFeedTask: Awaited<ReturnType<typeof prepareFriendFeedEmotionTask>>;
-            if (emotionEvalEnabled && instantChatRoute && emotionApi) {
+            // 情绪评估那家没同意，这一轮就不评估：不点灯，也不在调用记录里留一笔没发生过的请求。
+            // 先问聊天那家：它没同意整轮都发不出去，不必再问情绪的。本地直发由全局 fetch 出口拦，不在这里问。
+            const cloudEmotionAllowed = emotionEvalEnabled && instantChatRoute && !!emotionApi
+                && await replyStep(async () => ensureProviderConsent(effectiveApi.baseUrl))
+                && await replyStep(async () => ensureProviderConsent(emotionApi.baseUrl));
+            if (cloudEmotionAllowed) {
                 try { cloudFriendFeedTask = await prepareFriendFeedEmotionTask(charForGen.id); }
                 catch (error) { console.warn('[Friend feed] Could not prepare cloud browsing task', error); }
             }
-            const cloudEmotionEval = (emotionEvalEnabled && instantChatRoute && emotionApi)
+            const cloudEmotionEval = (emotionEvalEnabled && instantChatRoute && emotionApi && cloudEmotionAllowed)
                 ? {
                     // includeContext=false: 不嵌 system prompt + 对话历史 (worker 复用本次请求的 messages 作前文),
                     // 把 emotionEval 块压到最小, 不把上下文在请求体里重复一份.
@@ -1409,14 +1418,23 @@ export const useChatAI = ({
                             .catch(() => addToast('表情卡仍在待收，下次回复时重试', 'info'));
                     }
                 } else {
-                    sendProgress.failed();
                     // 没发出去就是没发出去：明确落一条系统消息 + 弹错，用户可以直接重发。
                     // **绝不静默退回本地生成** —— 静默分流那种查无可查的坑踩过一次就够了。
                     const reason = instantChatResult.error || '未知错误';
-                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                    // 用户在确认卡上选了不同意：不是发送故障。只提示一句，不弹报错；也不留系统消息，
+                    // 系统消息会进后续请求的上下文，把这家的域名带给之后换用的服务商。
+                    const declinedNotice = providerConsentDeclinedNotice(reason);
+                    if (declinedNotice) {
+                        // 内容确定没发出去，消息下不留「发送未确认」。
+                        sendProgress.cancelled();
+                        addToast(declinedNotice, 'info');
+                    } else {
+                        sendProgress.failed();
+                        await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                        if (showError) showError('即时对话发送失败', reason);
+                        else addToast(reason, 'error');
+                    }
                     setMessages(await replyStep(readRefreshTail));
-                    if (showError) showError('即时对话发送失败', reason);
-                    else addToast(reason, 'error');
                     // 没发出去 → 云端不会跑评估，那个正常的熄灭信号永不到达。当场自己熄，
                     // 否则「情绪更新中」要一直亮到 11 分钟后安全网到点。
                     if (cloudEmotionEval) extinguishCloudEmotionBadge();
@@ -2541,6 +2559,13 @@ export const useChatAI = ({
             // 注意: 这个 catch 兜的是「拿到 API 响应之后」的整条后处理管线 (applyAssistantPostProcessing,
             // 13 步)。这里抛错多半不是网络问题, 而是解析/正则/落库异常。别再叫"连接中断"误导排查。
             const errMsg = formatUnknownError(e, '未知处理异常');
+            // 用户在确认卡上选了不同意：与云端生成那条路一样，只提示一句，不留系统消息、不弹报错。
+            const declinedNotice = providerConsentDeclinedNotice(errMsg);
+            if (declinedNotice) {
+                addToast(declinedNotice, 'info');
+                setMessages(await readRefreshTail());
+                return;
+            }
             if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
             }

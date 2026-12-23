@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { APIConfig, DietMetricKey, LifeRecord, LifeRecordSettings, MealPreset } from '../../types';
 import {
     DIET_METRIC_DEFS,
@@ -8,9 +8,12 @@ import {
 } from '../../utils/lifeAiParser';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlob, blobToDataUrl, deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
+import { useImagePicker } from '../../hooks/useImagePicker';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
+import { useImageViewer } from '../os/ImageViewer';
 import TokenImg from '../os/TokenImg';
 import FoodQuickLookupModal from './FoodQuickLookupModal';
+import ImageSendConfirm from './ImageSendConfirm';
 import {
     FourPointStar,
     LifeIcons,
@@ -77,8 +80,10 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
     const [aiBusy, setAiBusy] = useState(false);
     const [lookupTab, setLookupTab] = useState<'barcode' | 'quickdb' | null>(null);
 
-    const fileRef = useRef<HTMLInputElement>(null);
-    const instantAiPhotoRef = useRef<HTMLInputElement>(null);
+    const [instantPhoto, setInstantPhoto] = useState<File | null>(null);
+    const instantPicker = useImagePicker('餐食照片', setInstantPhoto);
+    const attachPicker = useImagePicker('餐食配图', async file => setPhoto(await compressMealPhoto(file)));
+    const { show: showImage, viewer } = useImageViewer();
 
     const { dragScrollProps: presetDragProps } = useHorizontalDragScroll<HTMLDivElement>();
     const { dragScrollProps: slotDragProps } = useHorizontalDragScroll<HTMLDivElement>();
@@ -105,24 +110,11 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         }
     };
 
-    const handlePickAttachPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file) return;
-        try {
-            setPhoto(await compressMealPhoto(file));
-        } catch (err: any) {
-            addToast(err?.message || '图片处理失败', 'error');
-        }
-    };
-
     /**
-     * 懒人一键拍餐食直记：选完照片立刻调 AI 识别菜品与营养并直接入库，完全不用先敲字！
+     * 一键拍餐食直记：确认照片后调 AI 识别菜品与营养并直接入库，不用先填文字。
      */
-    const handleInstantPhotoAiLog = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file) return;
+    const handleInstantPhotoAiLog = async (file: File) => {
+        setInstantPhoto(null);
         setAiBusy(true);
         let attachment: Blob | undefined;
         try {
@@ -144,6 +136,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             setMealText('');
             addToast(`AI 已识图记入：${parsed.summaryText}`, 'success');
         } catch (err: any) {
+            console.warn('[life-record] 餐食识图未完成', err);
             // 即使识图未配置或报错，也把照片留在输入框方便点「直接记下」不白拍
             if (attachment) setPhoto(attachment);
             addToast(err?.message || 'AI 识图未完成，照片已保留，可点击「直接记下」保存', 'error');
@@ -397,7 +390,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                     <button
                         type="button"
                         disabled={aiBusy || isSaving}
-                        onClick={() => instantAiPhotoRef.current?.click()}
+                        onClick={instantPicker.open}
                         className="rounded-xl text-[11px] font-bold lf-btn-primary disabled:opacity-60"
                     >
                         {LifeIcons.camera('currentColor')}
@@ -422,8 +415,9 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         <span>食物库</span>
                     </button>
                 </div>
-                <input ref={instantAiPhotoRef} type="file" accept="image/*" className="hidden" onChange={handleInstantPhotoAiLog} />
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePickAttachPhoto} />
+                {instantPicker.input}
+                {attachPicker.input}
+                {instantPhoto && <ImageSendConfirm file={instantPhoto} title="餐食照片" action="识别并记录" onSend={() => void handleInstantPhotoAiLog(instantPhoto)} onReplace={instantPicker.open} onClose={() => setInstantPhoto(null)} />}
 
                 {/* 手写横线输入区 */}
                 <div className="pt-1 space-y-2">
@@ -438,7 +432,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         />
                         <button
                             type="button"
-                            onClick={() => fileRef.current?.click()}
+                            onClick={attachPicker.open}
                             className="shrink-0 px-2 py-1 rounded-xl text-[10px] font-bold lf-btn-brass"
                         >
                             {photo ? '换图' : '+附图'}
@@ -447,7 +441,9 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
                     {previewUrl && (
                         <div className="relative inline-block mt-1">
-                            <img src={previewUrl} alt="餐食配图" className="w-20 h-20 object-cover rounded-xl border" />
+                            <button type="button" aria-label="查看大图" onClick={() => showImage([{ sources: [previewUrl], name: '餐食配图' }])} className="block">
+                                <img src={previewUrl} alt="餐食配图" className="w-20 h-20 object-cover rounded-xl border" />
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setPhoto(undefined)}
@@ -551,11 +547,13 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                     style={{ background: 'var(--lf-card)', border: '1px solid var(--lf-rule)' }}
                                 >
                                     {rec.photoRef && (
-                                        <TokenImg
-                                            value={rec.photoRef}
-                                            alt=""
-                                            className="w-14 h-14 rounded-xl object-cover shrink-0 border"
-                                        />
+                                        <button type="button" aria-label="查看大图" onClick={() => showImage([{ sources: [rec.photoRef!], name: '餐食配图' }])} className="shrink-0">
+                                            <TokenImg
+                                                value={rec.photoRef}
+                                                alt=""
+                                                className="w-14 h-14 rounded-xl object-cover border"
+                                            />
+                                        </button>
                                     )}
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center justify-between gap-2">
@@ -611,6 +609,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 )}
             </OrnateFanCard>
 
+            {viewer}
             {lookupTab && (
                 <FoodQuickLookupModal
                     initialTab={lookupTab}

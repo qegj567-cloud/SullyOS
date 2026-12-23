@@ -8,6 +8,7 @@ import {
     getMoveThumbs,
 } from '../../utils/videoRoutineExtractor';
 import { processImage } from '../../utils/file';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { deleteBlobRefIfUnreferenced, migrateDataUrlToRef } from '../../utils/blobRef';
 import TokenImg from '../os/TokenImg';
 import {
@@ -130,7 +131,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             );
             addToast(`已添加 ${addedRefs.length} 张动作参考图`, 'success');
         } catch (err: any) {
-            addToast(err?.message || '动作配图处理失败', 'error');
+            addToast(imageFailure('动作配图', err), 'error');
         }
     };
 
@@ -184,7 +185,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             await onSaveRoutine(updated);
             addToast(`已为「${move.name}」添加配图（${nextThumbs.length}/${MAX_MOVE_THUMBS}）`, 'success');
         } catch (err: any) {
-            addToast(err?.message || '配图保存失败', 'error');
+            addToast(imageFailure('动作配图', err), 'error');
         }
     };
 

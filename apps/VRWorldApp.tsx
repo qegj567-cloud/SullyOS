@@ -37,14 +37,16 @@ import { gardenResidents } from '../utils/vrWorld/dinosaurGarden';
 import { readFishingMarketState } from '../utils/vrWorld/fishingMarket';
 import { readableNovels, readingPreferenceLabel } from '../utils/vrWorld/library';
 import type { VRLibraryCategory } from '../types';
-import { useResilientAssetUrl, attachAudioMirrorFallback } from '../utils/assetUrl';
+import { attachAudioMirrorFallback } from '../utils/assetUrl';
+import { VR_ROOM_ART } from './vrWorld/roomArt';
+import signalMoon from '../assets/vr-rooms/signal-moon.webp';
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
-import { VR_ROOM_ART, VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
+import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
 import { buildNovelAsync } from '../utils/vrWorld/novel';
 import { decodeBytes } from '../utils/vrWorld/decodeText';
-import { extractPdfText, isPdfFile } from '../utils/pdfText';
+import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../utils/pdfText';
 import { stripLeakedAttrs } from '../utils/vrWorld/leakedAttrs';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
@@ -845,12 +847,11 @@ const VRWorldApp: React.FC = () => {
 
 // ============ 通用：CSS 房间场景背景 ============
 const RoomBackground: React.FC<{ roomId: VRRoomId; className?: string }> = ({ roomId, className }) => {
-    // 每个房间的插画底图（仓库相对路径，经 assetUrl 走多 CDN 镜像兜底，见 utils/assetUrl.ts）。
+    // 每个房间的插画底图（随应用发布，见 vrWorld/roomArt.ts）。取不到时露出下面的深色底，房间照常可用。
     // 统一套一层"彼方"调性处理：降饱和 + 压暗 + 轻柔化把图推远、弱化清晰度，
     // 再叠暗紫色洗 + 底部压暗 + 暗角，让五个房间是一套风格、且立绘能跳出来。
     const ROOM_BG: Partial<Record<VRRoomId, string>> = VR_ROOM_ART;
-    // hook 必须无条件调用：无底图的房间传 null，返回空串走下面的分支。
-    const bgUrl = useResilientAssetUrl(ROOM_BG[roomId] ?? null);
+    const bgUrl = ROOM_BG[roomId];
     if (bgUrl) {
         return (
             <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: '#0a0816' }}>
@@ -1353,10 +1354,7 @@ const ReplyComposeModal: React.FC<{ letter: VRLetter; defaultPen: string; initia
 
 // ============ 信号坠落处 · 往期活动小入口 ============
 // 活动已经封存，只在往期活动页留一张克制的纪念馆入口，不再占用世界首页头图。
-// banner 底图：月（仓库相对路径，经 assetUrl 走多 CDN 镜像兜底，见 utils/assetUrl.ts）
-const SIGNAL_BANNER_MOON = 'img/MOON.png';
 const SignalBanner: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
-    const moonUrl = useResilientAssetUrl(SIGNAL_BANNER_MOON);
     const [bk, setBk] = useState<SignalBooklet | null>(null);
     useEffect(() => {
         let alive = true;
@@ -1372,7 +1370,7 @@ const SignalBanner: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
         <button onClick={onOpen} className="relative w-full h-[84px] rounded-2xl overflow-hidden text-left active:scale-[0.985] transition-transform"
             style={{ boxShadow: '0 10px 34px rgba(0,0,0,.5)', border: '1px solid rgba(196,164,92,.35)' }}>
             {/* 底图：月 */}
-            <div className="absolute inset-0" style={{ backgroundImage: `url(${moonUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            <div className="absolute inset-0" style={{ backgroundImage: `url(${signalMoon})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
             {/* 压暗 + 左侧加重，保证左侧文案在月面上可读 */}
             <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, rgba(8,6,22,.86) 0%, rgba(10,8,28,.6) 44%, rgba(10,8,30,.3) 100%)' }} />
             {/* 顶部光束 + 星尘 + 底部压暗 */}
@@ -3299,11 +3297,11 @@ const UploadModal: React.FC<{
                 const result = await extractPdfText(buf, {
                     onProgress: ({ page, totalPages }) => setReadingStatus(`正在提取 PDF 文本… ${page}/${totalPages}`),
                 });
-                const content = result.text.trim();
-                if (!content) {
-                    onError('PDF 中没有可提取的文字，可能是扫描件或图片 PDF；请先 OCR 后再导入');
+                if (result.unreadable) {
+                    onError(PDF_UNREADABLE_MESSAGE);
                     return;
                 }
+                const content = result.text;
                 fileContentRef.current = content;
                 setFileInfo({
                     name: f.name,

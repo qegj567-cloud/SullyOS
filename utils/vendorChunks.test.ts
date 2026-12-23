@@ -26,4 +26,6 @@ it.each([
     expect(chunk(pkg('pako/index.js'))).toBe('vendor-jszip');
     expect(chunk(pkg('@zip.js/zip.js/index.js'))).toBe('vendor-zipjs');
     expect(chunk(pkg('qrcode/lib/browser.js'))).toBe('vendor-qrcode');
+    expect(chunk(pkg('pdfjs-dist/build/pdf.js'))).toBe('vendor-pdf');
+    expect(chunk(pkg('pdfjs-dist/cmaps/GB-H.bcmap?url'))).toBe('vendor-pdf-cmaps');
 });

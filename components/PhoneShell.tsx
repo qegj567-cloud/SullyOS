@@ -1,5 +1,6 @@
 import RecalledSoundNotice from './os/RecalledSoundNotice';
 import UsageReminder from './os/UsageReminder';
+import ProviderConsentCard from './os/ProviderConsentCard';
 import FirstUseGuide from './FirstUseGuide';
 import DeploymentNotice from './os/DeploymentNotice';
 import { useDeploymentNotice } from '../hooks/useDeploymentNotice';
@@ -162,14 +163,20 @@ import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/s
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { isCallReturnUrl, setOngoingCall } from '../utils/callLiveActivity';
 import { watchChatWallpaper } from '../utils/chatWallpaper';
 import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
 import AppLockScreen from './os/AppLockScreen';
+import AppDisabledScreen from './os/AppDisabledScreen';
+import { useDisabledApps } from '../utils/disabledApps';
 import { findAppLock, useAppLocks } from '../utils/appLock';
 import GlobalMiniPlayer from './os/GlobalMiniPlayer';
 import NavigationBall from './os/NavigationBall';
+import ElementPickerSlot from './os/ElementPickerSlot';
+import SystemStyleSlot from './os/SystemStyleSlot';
+import { ScheduleAppearanceHost } from './schedule/ScheduleAppearanceButton';
 import PersonaSimIndicator from './os/PersonaSimIndicator';
 import DreamSimIndicator from './os/DreamSimIndicator';
 import CloudGenIndicator from './os/CloudGenIndicator';
@@ -462,6 +469,7 @@ const PhoneShell: React.FC = () => {
   const deploymentNotice = useDeploymentNotice();
   const [settledApp, setSettledApp] = useState<AppID>(activeApp);
   const appLocks = useAppLocks();
+  const disabledApps = useDisabledApps();
   // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
   const callOpenedUnlockedRef = useRef(false);
 
@@ -477,6 +485,10 @@ const PhoneShell: React.FC = () => {
 
   // 通话中／见面中横条的高度并进 --chrome-top：按 --chrome-top 让位的顶栏整体下移，横条画在多出来的那段里，
   // 盖不到 App 的返回键和右上按钮。外壳兜底的 App 见下方 paddingTop。layout effect 免得横条先压在顶栏上闪一帧。
+  // iOS 包：挂起的通话继续显示在灵动岛和锁屏上；没有通话时，启动后这一次顺带清掉上次残留的。见 docs/ios-live-activity.md。
+  useEffect(() => {
+    setOngoingCall('suspended', suspendedCall && { charId: suspendedCall.charId, charName: suspendedCall.charName, startedAt: suspendedCall.startedAt });
+  }, [suspendedCall]);
   const showCallBanner = !!suspendedCall && activeApp !== AppID.Call;
   const showDateBanner = !!suspendedDate && activeApp !== AppID.Date;
   const topBannerCount = Number(showCallBanner) + Number(showDateBanner);
@@ -747,11 +759,18 @@ const PhoneShell: React.FC = () => {
   // 页面重载（恢复备份、切换用户空间）后再读会把旧链接又弹一遍，所以不用它。
   // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
   const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
+  // 同一个监听也收「点了灵动岛上的通话中」：通话挂起着就回到通话，正在通话页时 App 本来就停在那儿。
+  const returnToCallRef = useRef(() => {});
+  returnToCallRef.current = () => {
+    trackEvent('从实时活动返回通话');
+    if (suspendedCall) resumeCall();
+  };
   useEffect(() => {
     if (!IS_IOS_PACKAGE) return;
     const opened = CapApp.addListener('appUrlOpen', event => {
       const fingerprint = parseCustomAppInstallInput(event.url);
       if (fingerprint) setNativeInstallLink(fingerprint);
+      else if (isCallReturnUrl(event.url)) returnToCallRef.current();
     })
       .catch(error => { console.warn('[customApps] 无法接收安装链接', error); });
     return () => { void opened.then(listener => { if (listener) void listener.remove(); }); };
@@ -951,7 +970,9 @@ const PhoneShell: React.FC = () => {
     const unreadChar = unreadCharId ? characters.find(c => c.id === unreadCharId) : null;
     const lockCharacter = characters.find(c => c.id === activeCharacterId) || characters[0] || null;
 
-        return (
+        // 系统样式放在锁屏外面：确认条的点按会沿 React 树冒泡，放在里面等于点了解锁
+        return (<>
+      <SystemStyleSlot />
       <div 
         onClick={() => {
             // Only ask once when permission is still undecided; don't keep poking blocked/denied browsers.
@@ -961,16 +982,16 @@ const PhoneShell: React.FC = () => {
             }
             unlock();
         }}
-        className="relative w-full h-full bg-cover bg-center cursor-pointer overflow-hidden group font-light select-none overscroll-none"
+        className="sully-lockscreen relative w-full h-full bg-cover bg-center cursor-pointer overflow-hidden group font-light select-none overscroll-none"
         style={{ backgroundImage: lockBgImageValue, color: contentColor, animation: 'lockReveal 600ms ease-out both' }}
       >
         {/* 锁屏柔和淡入：与开机「世界入场」退场衔接；body 背景本就是壁纸，故是无缝融入而非硬切。 */}
         <style>{`@keyframes lockReveal{from{opacity:0}to{opacity:1}}`}</style>
         {acnhSkin ? (
-            <div className="absolute inset-0 transition-all duration-700 group-hover:opacity-0"
+            <div className="sully-lockscreen-overlay absolute inset-0 transition-all duration-700 group-hover:opacity-0"
                  style={{ background: 'linear-gradient(180deg, rgba(188,231,245,0.25) 0%, rgba(255,247,176,0.15) 45%, rgba(124,186,76,0.28) 100%)' }} />
         ) : (
-            <div className="absolute inset-0 bg-black/5 backdrop-blur-sm transition-all group-hover:backdrop-blur-none group-hover:bg-transparent duration-700" />
+            <div className="sully-lockscreen-overlay absolute inset-0 bg-black/5 backdrop-blur-sm transition-all group-hover:backdrop-blur-none group-hover:bg-transparent duration-700" />
         )}
 
         {/* 动森彩蛋：锁屏飘叶 */}
@@ -995,15 +1016,15 @@ const PhoneShell: React.FC = () => {
         )}
 
         {!companionLockFrame && <div className="absolute top-24 w-full text-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]">
-           <div className="text-8xl tracking-tighter opacity-95 font-bold">
+           <div className="sully-lockscreen-time text-8xl tracking-tighter opacity-95 font-bold">
              {virtualTime.hours.toString().padStart(2,'0')}<span className="animate-pulse">:</span>{virtualTime.minutes.toString().padStart(2,'0')}
            </div>
            {acnhSkin ? (
-               <div className="text-lg tracking-widest opacity-90 mt-2 text-xs font-bold flex items-center justify-center gap-1.5">
+               <div className="sully-lockscreen-subtitle text-lg tracking-widest opacity-90 mt-2 text-xs font-bold flex items-center justify-center gap-1.5">
                    <span>🍃</span><span>无人岛生活</span><span>🍃</span>
                </div>
            ) : (
-               <div className="text-lg tracking-widest opacity-90 mt-2 uppercase text-xs font-bold">SullyOS·糯米机 Simulation</div>
+               <div className="sully-lockscreen-subtitle text-lg tracking-widest opacity-90 mt-2 uppercase text-xs font-bold">SullyOS·糯米机 Simulation</div>
            )}
         </div>}
 
@@ -1015,16 +1036,16 @@ const PhoneShell: React.FC = () => {
 
         {!companionLockFrame && unreadCount > 0 && (
             <div className="absolute top-[40%] left-4 right-4 animate-slide-up">
-                <div className={`rounded-2xl p-4 shadow-lg border flex items-center gap-4 ${reducedBlur ? 'bg-slate-900/70 border-white/20' : 'bg-white/20 backdrop-blur-md border-white/10'}`}>
-                    <div className="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center text-white shrink-0 shadow-sm">
+                <div className={`sully-lockscreen-notice rounded-2xl p-4 shadow-lg border flex items-center gap-4 ${reducedBlur ? 'bg-slate-900/70 border-white/20' : 'bg-white/20 backdrop-blur-md border-white/10'}`}>
+                    <div className="sully-lockscreen-notice-icon w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center text-white shrink-0 shadow-sm">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6"><path fillRule="evenodd" d="M4.804 21.644A6.707 6.707 0 0 0 6 21.75a6.721 6.721 0 0 0 3.583-1.029c.774.182 1.584.279 2.417.279 5.322 0 9.75-3.97 9.75-9 0-5.03-4.428-9-9.75-9s-9.75 3.97-9.75 9c0 2.409 1.025 4.587 2.674 6.192.232.226.277.428.254.543a3.73 3.73 0 0 1-.814 1.686.75.75 0 0 0 .44 1.223ZM8.25 10.875a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25ZM10.875 12a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Zm4.875-1.125a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Z" clipRule="evenodd" /></svg>
                     </div>
                     <div className="flex-1 min-w-0 text-white text-left">
                         <div className="font-bold text-sm flex justify-between">
-                            <span>{unreadChar ? unreadChar.name : 'Message'}</span>
-                            <span className="text-[10px] opacity-70">刚刚</span>
+                            <span className="sully-lockscreen-notice-title">{unreadChar ? unreadChar.name : 'Message'}</span>
+                            <span className="sully-lockscreen-notice-time text-[10px] opacity-70">刚刚</span>
                         </div>
-                        <div className="text-xs opacity-90 truncate">
+                        <div className="sully-lockscreen-notice-desc text-xs opacity-90 truncate">
                             {unreadCount > 1 ? `收到 ${unreadCount} 条新消息` : '发来了一条新消息'}
                         </div>
                     </div>
@@ -1032,12 +1053,12 @@ const PhoneShell: React.FC = () => {
             </div>
         )}
 
-        {!companionLockFrame && <div className="absolute bottom-12 w-full flex flex-col items-center gap-3 animate-pulse opacity-80 drop-shadow-md">
+        {!companionLockFrame && <div className="sully-lockscreen-hint absolute bottom-12 w-full flex flex-col items-center gap-3 animate-pulse opacity-80 drop-shadow-md">
           <div className="w-1 h-8 rounded-full bg-gradient-to-b from-transparent to-current"></div>
           <span className="text-[10px] tracking-widest uppercase font-semibold">Tap to Unlock</span>
         </div>}
       </div>
-    );
+    </>);
   }
 
   const bgImageValue = getBgStyle(theme.wallpaper);
@@ -1046,6 +1067,8 @@ const PhoneShell: React.FC = () => {
   const renderApp = () => {
     const now = Date.now();
     const appLock = findAppLock(appLocks, 'app', activeApp, now);
+    // 和应用锁一样拦在渲染处：通知点击、公告跳转不都经过 openApp
+    if (disabledApps.has(activeApp)) return <AppDisabledScreen />;
     if (activeApp !== AppID.Call) callOpenedUnlockedRef.current = false;
     else if (!appLock) callOpenedUnlockedRef.current = true;
     if (appLock && !callOpenedUnlockedRef.current) return <AppLockScreen lock={appLock} />;
@@ -1129,6 +1152,7 @@ const PhoneShell: React.FC = () => {
 
   return (
     <div className="sully-phone-shell relative w-full h-full overflow-hidden bg-gradient-to-br from-pink-200 via-purple-200 to-indigo-200 text-slate-900 font-sans select-none overscroll-none">
+       <SystemStyleSlot />
        {/* Optimized Background Layer */}
        {/* 壁纸底层：进 App 时只柔和虚化/压暗作背景，不再做缩放「过场」——
           进 App 的过渡感统一交给 App 容器的淡入（见下方 animate-fade-in 包裹层）。
@@ -1234,13 +1258,15 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />
           <NavigationBall />
+          <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
+          <ScheduleAppearanceHost />
           {petLayer}
-          {isDataLoaded && !isLocked && (
+          {isDataLoaded && !isLocked && !disabledApps.has(AppID.FriendFeed) && (
             <OptionalOverlayBoundary>
               <FriendFeedNotification />
             </OptionalOverlayBoundary>
           )}
-          {!isLocked && <SARModuleMonitor />}
+          {!isLocked && !disabledApps.has(AppID.VRWorld) && <SARModuleMonitor />}
 
           {/* Overlays: 人格模拟生成全局指示条 */}
           <PersonaSimIndicator />
@@ -1262,6 +1288,7 @@ const PhoneShell: React.FC = () => {
        {/* Global error dialog (长报错走它, 替代单行 toast) */}
        <RecalledSoundNotice />
        {IS_IOS_PACKAGE && <UsageReminder />}
+       {IS_IOS_PACKAGE && <ProviderConsentCard />}
        <ErrorDialog
          isOpen={!!errorDialog}
          title={errorDialog?.title ?? ''}

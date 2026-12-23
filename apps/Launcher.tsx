@@ -16,6 +16,7 @@ import { trackEvent } from '../utils/analytics';
 import { keepHiddenEntries, launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useDisabledApps } from '../utils/disabledApps';
 import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
 import { customAppWidgetKinds } from '../utils/customApps/widgets';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
@@ -37,6 +38,7 @@ import {
     launcherWidgetAddAnalytics,
     layoutAppOrder,
     layoutPageCount,
+    layoutBaseForSave,
     mergeLayoutForSave,
     dragPreview,
     moveAppFromDock,
@@ -59,6 +61,7 @@ import { EMPTY_WIDGET_CONFIG } from '../components/launcher/widgetTypes';
 import { launcherWidgetComponent } from '../components/launcher/widgetRegistry';
 import { LauncherOverlayContext, isEventFromPortal } from '../components/launcher/builtin/overlayHost';
 import { WidgetGallery } from '../components/launcher/WidgetGallery';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import { createDragGhost, prefersReducedMotion, rectOffset, type DragGhost } from '../components/launcher/dragGhost';
 import { launcherCellMetrics } from '../utils/launcherWidgetGallery';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
@@ -280,7 +283,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   // 列表是异步读出来的，读出来之前它们算「看不见的条目」，保存布局时原样带回。美化分享的静态预览不画本机装的 App。
   // iOS 包只运行过审的 App（docs/ios-package.md）：没过审的不画，格子原样留在布局里，导回网页版还在原位。
   // 组件页（board）上没有 App 图标，但能放 App 自带的组件，所以也读这份列表
-  const { apps: installedCustomApps } = useInstalledCustomApps(!staticPreview);
+  const { apps: installedCustomApps, loaded: customAppsLoaded } = useInstalledCustomApps(!staticPreview);
   const openableCustomApps = useMemo(() => installedCustomApps.filter(canOpenCustomApp), [installedCustomApps]);
   const customApps = useMemo(() => openableCustomApps
       .map(app => ({ config: { id: `${CUSTOM_APP_ENTRY_PREFIX}${app.id}` as AppID, name: app.name, icon: '', color: 'slate' } as AppConfig, icon: app.icon })),
@@ -297,14 +300,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
     if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
   }, [needsReviewCheck]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
+  const disabledApps = useDisabledApps();
   // 桌面上能出现的全部 App（网格加底栏）
-  const allAppIds = useMemo(() => board ? [] : [
+  const allAppIdsWithDisabled = useMemo(() => board ? [] : [
       ...INSTALLED_APPS
           // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
           .filter(app => !DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible)
           .map(app => app.id as string),
       ...customApps.map(app => app.config.id as string),
   ], [board,devDebugVisible, customApps]);
+  // 停用的内置应用不画，格子原样留在布局里，重新启用后优先回原位
+  const allAppIds = useMemo(() => allAppIdsWithDisabled.filter(id => !disabledApps.has(id)), [allAppIdsWithDisabled, disabledApps]);
   // 底栏的存储值（可含这里看不见的 App）。整理期间以本地这份为准，退出后再跟主题对齐
   const [dockSaved, setDockSaved] = useState<readonly string[] | undefined>(() => theme.launcherDockOrder);
   useEffect(() => {
@@ -317,7 +323,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const gridAppIds = useMemo(() => allAppIds.filter(id => !dockIds.includes(id)), [allAppIds, dockIds]);
   const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
-  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds, disabledApps]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
   const availableIds = useMemo(
       () => [...availableLauncherWidgets(theme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
@@ -496,7 +502,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
    * 分两次写会有「实例已经在主题里、布局里还没它」的中间态，归一化会先把它补到别处。
    */
   const saveLayout = (layout: LauncherLayout, { compact = false, extra = {}, available = availableIds }: { compact?: boolean; extra?: Partial<OSTheme>; available?: readonly string[] } = {}) => {
-      const stored = theme.launcherLayouts?.[orientation];
+      const dockWithDisabled = resolveDockApps(dockSaved, DOCK_APPS, allAppIdsWithDisabled);
+      const stored = disabledApps.size
+          ? layoutBaseForSave(theme, orientation, allAppIdsWithDisabled.filter(id => !dockWithDisabled.includes(id)), appWidgetKinds)
+          : theme.launcherLayouts?.[orientation];
       // compact：退出整理时去空页。要对「合并了看不见条目之后」的结果整体去，看不见的条目才会跟邻居一起前移
       const saved = compact
           ? finalizeLayoutForSave(layout, stored, available, orientation, widgetKinds)
@@ -821,17 +830,22 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       root.setPointerCapture(pointer.pointerId);
   };
 
-  const beginEditing = () => {
+  // forPick：「选择元素」带来的退出和重新进入。用户眼里还是同一次整理，不另计数，已经记下的改动也接着用
+  const beginEditing = (forPick = false) => {
       setWorking({ orientation, layout: resolvedLayout, dirty: false });
-      layoutEditTally.current = emptyLauncherEditTally();
       setLayoutEditing(true);
+      if (forPick) return;
+      layoutEditTally.current = emptyLauncherEditTally();
       trackEvent('进入桌面整理模式');
   };
-  const openGallery = () => {
-      if(!layoutEditing)beginEditing();
+  const openGallery = (forPick = false) => {
+      if(!layoutEditing)beginEditing(forPick);
       setGalleryOpen(true);
-      trackEvent('打开桌面组件库');
+      if (!forPick) trackEvent('打开桌面组件库');
   };
+  // 「选择元素」从组件样式出发，选完回来重新进整理模式并打开组件库。要等自定义 App 的列表读出来：
+  // 工作布局按当时看得见的条目取，早了的话它们不在里面，这次整理一保存位置就丢了
+  const pickRound = usePickReopen(AppID.Launcher, () => !staticPreview && customAppsLoaded, () => openGallery(true), 'widgets');
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       // 已经有一根手指在拖时忽略别的手指：覆盖掉 layoutPointer 会让前一个幽灵元素留在 body 上、原条目一直点不动
       if (layoutPointer.current?.active) return;
@@ -989,14 +1003,14 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       if (pointer?.active && pointer.exitAfterDrop && pointer.moved) setAutoExitPending(true);
   };
 
-  const finishLayoutEditing = () => {
+  const finishLayoutEditing = (forPick = false) => {
       finishLayoutPointer();
       const working = workingLayoutRef.current;
       const visible = currentEditLayout();
       // 只有这次整理里真放下过才写：没动过的用户继续每次实时推，存储里不落任何东西
       if (working?.dirty && working.orientation === orientation) saveLayout(visible, { compact: true });
       // 只在退出整理时报（点「完成」，或长按条目直接拖、放下后自动退出）。没退出就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
-      trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
+      if (!forPick) trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
       setLayoutEditing(false);
       setGalleryOpen(false);
@@ -1253,12 +1267,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {layoutEditing && (
           <div className="launcher-edit-bar absolute inset-x-0 z-50 flex items-center justify-between">
               <button type="button" data-launcher-control aria-label="添加组件" className="launcher-edit-button"
-                  onClick={openGallery}>
+                  onClick={() => openGallery()}>
                   <span aria-hidden="true">
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
                   </span>
               </button>
-              <button type="button" data-launcher-control className="launcher-edit-button" onClick={finishLayoutEditing}>
+              <button type="button" data-launcher-control className="launcher-edit-button" onClick={() => finishLayoutEditing()}>
                   <span className="px-3.5">完成</span>
               </button>
           </div>
@@ -1268,7 +1282,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {/* 动森模式跳过；底部暖色光斑仅用于纸张壁纸，避免给其他壁纸染色。 */}
       {/* 光斑故意探出边外，这一层必须自己裁掉，否则会给桌面撑出可横向滚动的 80px */}
       {!acnh && !board && (
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      <div className="sully-launcher-glow absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: paper ? 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 68%)' : 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)' }}></div>
           {paper && <div className="absolute -bottom-20 -left-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(circle, rgba(123,104,78,0.06) 0%, transparent 68%)' }}></div>}
       </div>
@@ -1357,7 +1371,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                               src={deco.content}
                               alt=""
                               loading="lazy"
-                              className="absolute w-16 h-16 object-contain select-none"
+                              className="sully-launcher-sticker absolute w-16 h-16 object-contain select-none"
                               style={{
                                 left: `${deco.x}%`,
                                 top: `${deco.y}%`,
@@ -1377,7 +1391,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
 
       {/* Page Indicators */}
       <div
-          className="absolute left-0 w-full flex justify-center gap-1 pointer-events-none z-20"
+          className="sully-launcher-dots absolute left-0 w-full flex justify-center gap-1 pointer-events-none z-20"
           style={board ? {display:totalPages>1?'flex':'none',bottom:'calc(var(--safe-bottom,0px) + 1rem)'} : {bottom:`calc(${launcherBottomInset} + 5.5rem)`}}
           aria-hidden="true"
       >
@@ -1386,7 +1400,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
               // 快速划过多页时 WebKit 会一边改宽一边重算整行居中，几个过渡态就会挤成方块串。
               <div key={i} className="flex h-1.5 w-4 shrink-0 items-center justify-center">
                   <div
-                    className={`h-1.5 rounded-full transform-gpu transition-[width,opacity] duration-300 ${activePageIndex === i ? 'w-4 opacity-100' : 'w-1.5 opacity-40'}`}
+                    data-active={activePageIndex === i ? 'true' : undefined}
+                    className={`sully-launcher-dot h-1.5 rounded-full transform-gpu transition-[width,opacity] duration-300 ${activePageIndex === i ? 'w-4 opacity-100' : 'w-1.5 opacity-40'}`}
                     style={{ backgroundColor: board?'var(--board-ink)':contentColor }}
                   />
               </div>
@@ -1398,17 +1413,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           <nav className="special-board-tools" aria-label="组件页" data-launcher-control>
               <button type="button" onClick={()=>{if(layoutEditing)finishLayoutEditing();onHome?.();}}><CaretLeft weight="bold"/>主页</button>
               {layoutEditing ? <span>拖动排列 · 轻点设置</span> :
-                  <button type="button" onClick={beginEditing}><PencilSimple/>整理</button>}
-              <button type="button" aria-label="添加组件" onClick={openGallery}><Plus size={20} weight="bold"/></button>
+                  <button type="button" onClick={()=>beginEditing()}><PencilSimple/>整理</button>}
+              <button type="button" aria-label="添加组件" onClick={() => openGallery()}><Plus size={20} weight="bold"/></button>
           </nav>
       ) : <div
-           className="mt-auto flex justify-center w-full px-4 relative z-30"
+           className="sully-dock-area mt-auto flex justify-center w-full px-4 relative z-30"
            style={{ paddingBottom: launcherBottomInset }}
       >
            <div
              ref={dockRef}
              data-launcher-dock
-             className={`rounded-[1.75rem] px-4 py-3 flex gap-3 sm:gap-6 items-center mx-auto max-w-full justify-between overflow-x-auto no-scrollbar transform-gpu ${acnh || paper ? '' : 'bg-white/30 border border-white/25 shadow-[0_8px_40px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]'}`}
+             className={`sully-dock rounded-[1.75rem] px-4 py-3 flex gap-3 sm:gap-6 items-center mx-auto max-w-full justify-between overflow-x-auto no-scrollbar transform-gpu ${acnh || paper ? '' : 'bg-white/30 border border-white/25 shadow-[0_8px_40px_rgba(0,0,0,0.22),inset_0_1px_0_rgba(255,255,255,0.08)]'}`}
              style={{
                ...(acnh ? { background: 'transparent' } : paper ? {
                  background: 'rgba(224,221,215,0.42)',
@@ -1420,12 +1435,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
              }}
            >
                {dockItems.map(({ app, slot }) => (
-                   <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`relative ${layoutEditing ? 'launcher-edit-item' : ''}`}
+                   <div key={app.id} data-launcher-item={app.id} data-launcher-kind="dock" className={`sully-dock-item relative ${layoutEditing ? 'launcher-edit-item' : ''}`}
                         style={shownPreview ? slot < 0 ? { position: 'absolute' } : { order: slot } : undefined}>
                         <AppIconView app={app} customIcon={customIcons[app.id]} customAppIcon={customAppIcons.get(app.id)} appearance={appearance}
                             inactive={layoutEditing || staticPreview} onClick={stableOpenApp} variant="dock" />
                         {app.id === 'chat' && totalUnread > 0 && (
-                            <div className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">
+                            <div className="sully-app-icon-badge absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-white text-[9px] flex items-center justify-center border-2 border-white/20 shadow-sm font-bold pointer-events-none animate-pop-in">
                                 {totalUnread > 9 ? '9+' : totalUnread}
                             </div>
                         )}
@@ -1443,7 +1458,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {/* 组件库和设置面板挂在翻页容器外面，不受点击抑制和拖动手势影响；data-launcher-control 防止按下时被当成拖动起手 */}
       {(layoutEditing || settingsOpen) && (
           <div data-launcher-control>
-              {layoutEditing && <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />}
+              {layoutEditing && (
+                  <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Launcher, place: 'widgets', close: () => finishLayoutEditing(true), onError: message => addToast(message, 'error') }}>
+                      <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
+                  </ElementPickOrigin.Provider>
+              )}
               {settingsOpen && (
                   <WidgetInstanceSheet
                       name={settingsDef.name}

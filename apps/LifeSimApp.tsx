@@ -36,9 +36,9 @@ import {
     Buildings, ArrowCounterClockwise, Gear, Star, Hourglass,
     MaskHappy, UserPlus, Eye, UsersThree, MaskSad, HeartHalf, Lightning,
 } from '@phosphor-icons/react';
+import { twemojiUrl } from '../utils/twemoji';
 
-// Twemoji helper: converts an emoji string to a Twemoji CDN <img> tag
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
+// Twemoji helper: converts an emoji string to a bundled Twemoji <img> tag
 function emojiToCodepoint(emoji: string): string {
     const codepoints: string[] = [];
     for (const cp of emoji) {
@@ -49,7 +49,7 @@ function emojiToCodepoint(emoji: string): string {
 }
 function TwemojiImg({ emoji, size = 16, className = '' }: { emoji: string; size?: number; className?: string }) {
     const cp = emojiToCodepoint(emoji);
-    return <img src={`${TWEMOJI_BASE}/${cp}.png`} alt={emoji} width={size} height={size} className={`inline-block ${className}`} style={{ verticalAlign: 'middle' }} draggable={false} />;
+    return <img src={twemojiUrl(cp)} alt={emoji} width={size} height={size} className={`inline-block ${className}`} style={{ verticalAlign: 'middle' }} draggable={false} />;
 }
 
 // 子组件

@@ -13,6 +13,7 @@ import { pixelizeImage, removeBackground } from '../../utils/pixelizer';
 import { extractPalette } from '../../utils/paletteExtractor';
 import { processImage } from '../../utils/file';
 import { trackEvent } from '../../utils/analytics';
+import { useOS } from '../../context/OSContext';
 
 interface Props {
   onGenerated: () => void;
@@ -69,6 +70,7 @@ const ROOM_TAG_OPTIONS = [
 ] as const;
 
 const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
+  const { addToast } = useOS();
   const [mode, setMode] = useState<GeneratorMode>('generate');
   const [pending, setPending] = useState<PendingImage[]>([]);
   const [pixelSize, setPixelSize] = useState(32);
@@ -87,12 +89,15 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
   const [importRoom, setImportRoom] = useState<string>('none');
 
   /** 直接导入：读取像素资产，提取调色板，不做像素化处理 */
-  const handleImportFiles = useCallback(async (files: FileList) => {
+  const handleImportFiles = useCallback(async (list: FileList) => {
+    // 先复制：输入框清值后 FileList 会一起变空，多选时只剩第一张
+    const files = Array.from(list);
+    let failed = 0;
     const newItems: ImportItem[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (!file.type.match(/^image\/(png|jpeg|webp|gif)/)) continue;
       try {
+        if (!file.type.match(/^image\/(png|jpeg|webp|gif)/)) throw new Error('不支持的图片格式');
         const dataUri = await readFileAsDataUri(file);
         const img = await loadImage(dataUri);
         // 提取调色板
@@ -114,11 +119,13 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
           room: importRoom,
         });
       } catch (err) {
-        console.error('Import failed:', err);
+        failed++;
+        console.warn('[pixel-home] 像素素材读取失败', { type: file.type, size: file.size }, err);
       }
     }
     setImportItems(prev => [...prev, ...newItems]);
-  }, [importCategory, importRoom]);
+    if (failed) addToast(`${failed} 张图片无法读取，请更换为 PNG、WebP、JPEG 或 GIF 图片`, 'error');
+  }, [importCategory, importRoom, addToast]);
 
   const removeImportItem = useCallback((id: string) => {
     setImportItems(prev => prev.filter(p => p.id !== id));
@@ -177,12 +184,14 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
   // ─── 生成模式（原有逻辑）─────────────────────────────
 
   // 上传文件 → 预处理（加载+可选去背景）→ 生成预览
-  const handleFiles = useCallback(async (files: FileList) => {
+  const handleFiles = useCallback(async (list: FileList) => {
+    const files = Array.from(list);
+    let failed = 0;
     const newItems: PendingImage[] = [];
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (!file.type.match(/^image\/(png|jpeg|webp)/)) continue;
       try {
+        if (!file.type.match(/^image\/(png|jpeg|webp)/)) throw new Error('不支持的图片格式');
         const dataUri = await processImage(file, { maxWidth: 512, skipCompression: true });
         const img = await loadImage(dataUri);
         const canvas = document.createElement('canvas');
@@ -201,11 +210,13 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
           processedHeight: canvas.height,
         });
       } catch (err) {
-        console.error('Upload failed:', err);
+        failed++;
+        console.warn('[pixel-home] 图片转像素读取失败', { type: file.type, size: file.size }, err);
       }
     }
     setPending(prev => [...prev, ...newItems]);
-  }, [removeBg]);
+    if (failed) addToast(`${failed} 张图片无法读取，请更换为 PNG、WebP 或 JPEG 图片`, 'error');
+  }, [removeBg, addToast]);
 
   // 参数变化时，重新生成所有预览（防抖 200ms）
   useEffect(() => {
@@ -449,7 +460,7 @@ const PixelAssetGenerator: React.FC<Props> = ({ onGenerated }) => {
         <span className="text-sm text-slate-400 font-medium">点击或拖拽上传图片</span>
         <span className="text-[10px] text-slate-500">PNG / WebP / JPEG，可批量上传</span>
         <input ref={fileInputRef} type="file" accept="image/png,image/webp,image/jpeg" multiple className="hidden"
-          onChange={e => e.target.files && handleFiles(e.target.files)} />
+          onChange={e => { if (e.target.files) { handleFiles(e.target.files); e.target.value = ''; } }} />
       </div>
 
       {/* 参数（改参数实时刷新预览） */}

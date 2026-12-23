@@ -12,7 +12,7 @@ it('ships the unlock banner with the shell and keeps the feed itself on demand',
   const shell = readFileSync('components/PhoneShell.tsx', 'utf8');
   expect(shell).toMatch(/import FriendFeedNotification from ['"]\.\/os\/FriendFeedNotification['"]/);
   expect(shell).not.toMatch(/import\(['"]\.\/os\/FriendFeedNotification['"]\)/);
-  expect(shell).toMatch(/isDataLoaded && !isLocked && \(\s*<OptionalOverlayBoundary>\s*<FriendFeedNotification \/>\s*<\/OptionalOverlayBoundary>/);
+  expect(shell).toMatch(/isDataLoaded && !isLocked && !disabledApps\.has\(AppID\.FriendFeed\) && \(\s*<OptionalOverlayBoundary>\s*<FriendFeedNotification \/>\s*<\/OptionalOverlayBoundary>/);
   expect(shell).toContain("lazyApp(() => import('../apps/FriendFeedApp'))");
   expect(shell).toMatch(/const petLayer = !startupNoticesBlocked && \(\s*<OptionalOverlayBoundary key="desktop-pets"><DesktopPetOverlay \/><\/OptionalOverlayBoundary>/);
 });

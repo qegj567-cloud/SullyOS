@@ -1,6 +1,7 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
-import type {OSTheme} from '../../types';
+import {AppID,type OSTheme} from '../../types';
 import {trackWidgetPage} from '../../utils/homeShortcutAnalytics';
+import {usePickReopen} from '../../utils/elementPickSession';
 import {HomeShortcuts} from './HomeShortcuts';
 import './specialHomePages.css';
 
@@ -33,6 +34,8 @@ export function SpecialHomePages({skin,staticPreview,home,board}:{
 }){
     const [entry,setEntry]=useState<Direction|null>(null);
     const open=entry!==null;
+    // 「选择元素」从组件样式出发，回来时先翻到组件页，组件库由里面的网格桌面打开
+    usePickReopen(AppID.Launcher,()=>!staticPreview,()=>setEntry(current=>current??'left'),'widgets');
     const start=useRef<Start>();
     const front=useRef<HTMLDivElement>(null),widgets=useRef<HTMLDivElement>(null);
     const suppressClick=useRef(false);

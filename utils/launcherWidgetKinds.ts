@@ -6,6 +6,7 @@
  * - 布局模型（launcherLayout.ts）从这里查尺寸，这个文件不反过来依赖它。
  */
 import type { OSTheme } from '../types';
+import { readDisabledApps } from './disabledApps';
 
 export type LauncherOrientation = 'portrait' | 'landscape';
 
@@ -154,7 +155,10 @@ const NO_APP_WIDGETS: AppWidgetKindTable = {};
  * App 的组件不在主题里：已装列表是异步读出来的，没传进来时它们的实例按「种类不认识」处理，不画、保存布局时原样带回。
  */
 export function launcherWidgetKinds(theme: Pick<OSTheme, 'launcherCustomWidgets'>, appWidgets: AppWidgetKindTable = NO_APP_WIDGETS): Record<string, LauncherWidgetKind> {
-    const out: Record<string, LauncherWidgetKind> = { ...BUILTIN_WIDGET_KINDS, ...appWidgets };
+    // 停用应用的组件按「种类不认识」处理：不画、不进组件库，实例和坐标原样留着（docs/builtin-app-toggle.md）
+    const disabled = readDisabledApps();
+    const builtin = Object.entries(BUILTIN_WIDGET_KINDS).filter(([, def]) => !disabled.has(def.app));
+    const out: Record<string, LauncherWidgetKind> = { ...Object.fromEntries(builtin), ...appWidgets };
     const list: unknown = theme.launcherCustomWidgets;
     if (!Array.isArray(list)) return out;
     for (const raw of list) {

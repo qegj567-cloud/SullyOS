@@ -83,7 +83,7 @@ const isDialogueLine = (text: string) => {
     return /^[""\u201C\u300C]/.test(clean);
 };
 
-const parseDialogue = (fullText: string, initialEmotion: string = 'normal'): DialogueItem[] => {
+export const parseDialogue = (fullText: string, initialEmotion: string = 'normal'): DialogueItem[] => {
     if (!fullText) return [];
     const lines = normalizeDateVoiceLines(fullText).split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const results: DialogueItem[] = [];
@@ -230,6 +230,8 @@ const DateSession: React.FC<DateSessionProps> = ({
     const bgImageUrl = useBlobRefUrl(bgImage);
     const [currentSprite, setCurrentSprite] = useState<string>('');
     const [currentSpriteKey, setCurrentSpriteKey] = useState<string>('');
+    const [spriteFailed, setSpriteFailed] = useState(false);
+    useEffect(() => setSpriteFailed(false), [currentSprite]);
     const [spriteConfig, setSpriteConfig] = useState(char.spriteConfig || { scale: 1, x: 0, y: 0 });
     
     // Dialogue Engine State
@@ -1018,9 +1020,10 @@ const DateSession: React.FC<DateSessionProps> = ({
     const showInputGuide = !inputGuideSeen && !inputVisible && !showMenu && !showSettings && !offerChoices && !isTyping;
 
     // 立绘表一张都没有时，pickFallbackSprite 回落到头像且不带情绪键
+    // 立绘加载失败时走同一条回落；换表情或重新进入见面会重新加载
     const spriteIsAvatarFallback = !!currentSprite && !currentSpriteKey && currentSprite === char.avatar;
     const avatarOnly = char.dateAvatarOnly === true;
-    const showAvatar = avatarOnly || (spriteIsAvatarFallback && !bgImage);
+    const showAvatar = avatarOnly || ((spriteIsAvatarFallback || spriteFailed) && !bgImage);
 
     return (
         <div className={`h-full w-full relative bg-black overflow-hidden font-sans select-none ${decoratedReading ? 'meeting-reading' : ''}`} data-reading-preset={readingStyle.id} data-statusbar-tone={(isNovelMode && lightReading) || showSettings ? undefined : 'light'} onPointerDownCapture={() => { if (voiceEnabled && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime(); }} onClick={handleScreenClick}><style>{readingCss}</style>
@@ -1031,7 +1034,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Background Layer */}
             <div 
                 className={`absolute inset-0 bg-cover bg-center transition-opacity duration-300 motion-reduce:transition-none ${isNovelMode ? 'opacity-30' : 'opacity-80'}`}
-                style={{ backgroundImage: bgImageUrl ? `url(${bgImageUrl})` : 'none' }}
+                style={{ backgroundImage: bgImageUrl ? `url(${JSON.stringify(bgImageUrl)})` : 'none' }}
             ></div>
 
             {/* 菜单 / 输入上下叠在最右列，不压住阅读模式批量操作栏。 */}
@@ -1338,10 +1341,10 @@ const DateSession: React.FC<DateSessionProps> = ({
                     <div className="absolute inset-x-0 bottom-0 h-[90%] flex items-end justify-center pointer-events-none z-10 overflow-hidden">
                         {/* 没有立绘时回落到的是方形头像，按立绘铺满半屏会变成一张巨大的头像图；改成对话框上方的圆形头像 */}
                         {showAvatar && char.avatar && (
-                            <TokenImg value={char.avatar} alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                            <TokenImg value={char.avatar} hideOnError alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
                                 style={{ transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${spriteConfig.scale})` }} />
                         )}
-                        {!avatarOnly && !spriteIsAvatarFallback && currentSprite && <TokenImg value={currentSprite} className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
+                        {!avatarOnly && !spriteIsAvatarFallback && currentSprite && <TokenImg value={currentSprite} hideOnError onError={() => setSpriteFailed(true)} alt="" className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}
                     </div>
                     {!isTyping && (
                         <div className="absolute inset-x-0 bottom-8 z-30 flex justify-center">

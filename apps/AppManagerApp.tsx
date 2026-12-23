@@ -3,10 +3,11 @@
 // 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
 // 包从四条路进安装页：选文件、协同工作做的、用安装链接下载的过审包、在「浏览 App」里点的（docs/custom-apps.md「安装的几条路」）。
 // iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
+// 内置应用的停用和启用也在这里，见 docs/builtin-app-toggle.md。
 // 敏感标签不存进已装记录，显示时拿指纹对本机存的名单现查。iOS 包里带标的记作未审，同样变淡、打不开，行上显示标签而不是「未经审核」。
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
+import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, PencilSimple, SquaresFour, Storefront } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -29,6 +30,7 @@ import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppI
 import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppWidgetList from '../components/customApps/CustomAppWidgetList';
@@ -49,6 +51,7 @@ import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { CustomAppInstallRefusedError, canOpenCustomApp, reviewSourceOf } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
+import BuiltinAppList from '../components/settings/BuiltinAppList';
 import CustomAppNetworkProxy from '../components/customApps/CustomAppNetworkProxy';
 import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
@@ -62,6 +65,7 @@ type Page = { kind: 'list' }
   | { kind: 'detail'; id: string }
   // 浏览 App；selected 是正在看的那一个
   | { kind: 'catalog'; selected?: CustomAppCatalogEntry }
+  | { kind: 'builtin' }
   | { kind: 'proxy' };
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
@@ -186,18 +190,11 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     try { await action(); return true; } catch (error) { console.warn(`[customApps] ${failure}，应用 ${app.id}`, error); addToast(failure, 'error'); return false; }
   };
 
-  const iconInputRef = useRef<HTMLInputElement>(null);
-  const pickIcon = async (file: File | undefined) => {
-    if (iconInputRef.current) iconInputRef.current.value = '';
-    if (!file) return;
-    try {
-      // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
-      await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
-      trackCustomAppIconChanged(false);
-    } catch (error) {
-      addToast(error instanceof Error && error.message ? error.message : '图标更换失败，请稍后再试', 'error');
-    }
-  };
+  const iconPicker = useCropPicker('自定义应用图标', async file => {
+    // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
+    await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
+    trackCustomAppIconChanged(false);
+  }, { skipTransparent: true });
   const resetIcon = async () => {
     if (await run(() => resetCustomAppIcon(app.id), '修改失败，请稍后再试')) trackCustomAppIconChanged(true);
   };
@@ -278,7 +275,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         version={app.version}
         unreviewed={app.source === 'file' && flags.length === 0}
         flags={flags}
-        onIconClick={() => iconInputRef.current?.click()}
+        onIconClick={iconPicker.open}
         note={app.iconCustomized && (
           <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
         )}
@@ -293,7 +290,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </AppHeading>
       <Description text={app.description} />
 
-      <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
+      {iconPicker.element}
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>
@@ -477,6 +474,7 @@ const AppManagerApp: React.FC = () => {
   const title = page.kind === 'install' ? '安装 App'
     : page.kind === 'detail' ? (detailApp?.name ?? '应用详情')
     : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
+    : page.kind === 'builtin' ? '内置应用'
     : page.kind === 'proxy' ? '联网代理'
     : '应用管理';
 
@@ -487,6 +485,10 @@ const AppManagerApp: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
         <button onClick={() => setPage({ kind: 'catalog' })} className={rowButton}>
           <span className="flex items-center gap-2 font-semibold"><Storefront size={18} className="text-primary" /> 浏览 App</span>
+          <CaretRight size={16} className="text-slate-400" />
+        </button>
+        <button onClick={() => setPage({ kind: 'builtin' })} className={rowButton}>
+          <span className="flex items-center gap-2 font-semibold"><SquaresFour size={18} className="text-primary" /> 内置应用</span>
           <CaretRight size={16} className="text-slate-400" />
         </button>
         {!loaded ? (
@@ -562,6 +564,7 @@ const AppManagerApp: React.FC = () => {
         />
       );
     }
+    if (page.kind === 'builtin') return <BuiltinAppList />;
     if (page.kind === 'proxy') return <CustomAppNetworkProxy />;
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
@@ -605,4 +608,20 @@ const AppManagerApp: React.FC = () => {
   );
 };
 
-export default AppManagerApp;
+/** App Store 构建不带自定义 App（docs/ios-package.md），应用管理里只有内置应用的开关。 */
+const BuiltinAppManager: React.FC = () => {
+  const { closeApp } = useOS();
+  return (
+    <div className="h-full w-full bg-slate-50 flex flex-col relative">
+      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="h-14 flex items-center gap-2 px-4">
+          <BackButton onClick={closeApp} className="text-slate-600" />
+          <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">应用管理</h1>
+        </div>
+      </div>
+      <BuiltinAppList />
+    </div>
+  );
+};
+
+export default packageHas('customApps') ? AppManagerApp : BuiltinAppManager;

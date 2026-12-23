@@ -9,12 +9,14 @@ import { ActiveMsgClient } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { isAmsg2WorkerActive } from './amsgGlobalGate';
+import { resolveDialogueApi } from './characterApi';
 import { DB } from './db';
 import {
   LIFE_REMINDER_OFF_VALUE, buildLifeReminderDrafts, type LifeReminderDraft, type LifeReminderRecord,
 } from './lifeReminderCore';
 import { readLifeReminderMarks, writeLifeReminderMarks, type LifeReminderMark, type LifeReminderMarks } from './lifeReminderMarks';
 import { getLocalDateKey } from './localDate';
+import { hasProviderConsent, ProviderConsentDeclinedError, providerHostOf } from './providerConsent';
 import { SESSION_SPACE_ID } from './userSpaces';
 
 /** 药盒计划、饮水设置或打卡变了。由 DB 写入处派发，OSContext 收到后调 syncLifeReminders。 */
@@ -88,6 +90,9 @@ const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Desired,
     const uuid = record.taskUuids[index];
     if (known.includes(uuid)) continue;
     if (char?.activeMsg2Config) {
+      // 自动对齐，用户没在发东西：未同意这家服务商就不弹卡，抛给上层照「角色排不了」改由应用通知。
+      const { baseUrl } = resolveDialogueApi(deps.apiConfig, char);
+      if (!hasProviderConsent(baseUrl)) throw new ProviderConsentDeclinedError(providerHostOf(baseUrl)!);
       await ActiveMsgClient.scheduleCharacterTask({
         char,
         config: char.activeMsg2Config,

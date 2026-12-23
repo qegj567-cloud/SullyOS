@@ -61,7 +61,7 @@ const documents = new Set([
 
     // 用户作品、配置和外观。旧白框收藏还要交给编辑器做内容迁移。
     'sully_music_cfg_v1', 'sully_music_local_album_v1', 'sully_music_state_v1',
-    'os_theme', 'sully_chrome_css_presets_v1', 'acnh_wallpaper_backup',
+    'os_theme', 'sullyos_system_style_state_v1', 'sully_chrome_css_presets_v1', 'acnh_wallpaper_backup',
     'sully_navigation_ball_appearance_v1', 'sully_navigation_ball_slots_v1',
     'tama_style_v2', 'mg_style_v1', 'tama_board_img', 'tama_board_fg',
     'sully.home.photo-look-library.v1', 'sully.home.photo-lettering.v1',
@@ -74,7 +74,7 @@ const documents = new Set([
     // 内容、模板和活动进度。vr_fishing_market_v1 由 marketStore 单独核对迁入。
     'chat_archive_prompts', 'character_refine_prompts', 'study_tutor_presets',
     'os_pending_diary_writes', 'os_dream_collection', 'world_custom_styles',
-    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'spark_char_handles',
+    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'os_disabled_apps_v1', 'spark_char_handles',
     'vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_gacha_state_v1',
     'vr_sar_module_shop_v1', 'vr_sar_club_v1', 'vr_sar_gacha_v1',
     'vr_po_base', 'vr_po_admin_token', 'signal_my_authorship', 'signal_my_lines', 'signal_whisper',

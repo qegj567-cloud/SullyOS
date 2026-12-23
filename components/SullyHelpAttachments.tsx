@@ -6,16 +6,19 @@ import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
 import type { HelpAttachment } from '../utils/sullyHelpAttachments';
 import EmojiImage from './chat/EmojiImage';
 import TokenImg from './os/TokenImg';
+import { useImageViewer } from './os/ImageViewer';
 
 export function HelpAttachmentView({ item }: { item: HelpAttachment }) {
+    const { show, viewer } = useImageViewer();
     if (item.kind === 'file') return <details className="s11-file">
         <summary><FileText /> {item.name}{item.clipped && ' · 节选'}</summary>
         <pre>{item.text}</pre>
     </details>;
     return <figure className={'s11-media ' + item.kind}>
         {!item.url ? <span>文字备份未包含图片，可导入媒体备份补回。</span> : item.kind === 'sticker' ? <EmojiImage value={item.url} alt={item.name} loading="lazy" />
-            : <TokenImg value={item.url} alt={item.name} loading="lazy" />}
+            : <button type="button" aria-label="查看大图" onClick={() => show([{ sources: [item.url], name: item.name }])}><TokenImg value={item.url} alt={item.name} loading="lazy" /></button>}
         <figcaption>{item.name}</figcaption>
+        {viewer}
     </figure>;
 }
 

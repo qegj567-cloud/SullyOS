@@ -29,7 +29,8 @@ export type IosOmittedFeature =
   | 'homeIconEditor' // 主屏图标编辑器
   | 'unreviewedCustomApps' // 自定义 App 里没过审的包：导入文件、安装、运行（过审的照常装、照常开）
   | 'restrictedCustomApps' // 自定义 App 里带敏感标签的过审包：浏览、链接安装、安装、运行
-  | 'customAppMaker'; // 协同工作的「App 制作」和应用管理里的「下载开发文档」
+  | 'customAppMaker' // 协同工作的「App 制作」和应用管理里的「下载开发文档」
+  | 'customApps'; // 整套自定义 App，只有 App Store 构建不带
 
 /**
  * 这份构建带不带某个功能。
@@ -37,5 +38,9 @@ export type IosOmittedFeature =
  * 要用在「这个功能是否生效」的判定处，不能只用来藏入口：
  * 从网页版导入的备份里可能带着已经开启的配置，在 iOS 包里也必须不生效。
  * 配置和数据本身原样保留，备份导回网页版后照常可用。
+ *
+ * 'customApps' 另看构建变量 VITE_IOS_STORE（`pnpm build:ios:store` 设为 1）：App Store 构建不带，TestFlight 构建照常带。
+ * 只能靠构建变量区分，审核人员测的包在运行时读不出是不是商店正式版。
  */
-export const packageHas = (_feature: IosOmittedFeature): boolean => !IS_IOS_PACKAGE;
+export const packageHas = (feature: IosOmittedFeature): boolean =>
+  !IS_IOS_PACKAGE || (feature === 'customApps' && import.meta.env.VITE_IOS_STORE !== '1');

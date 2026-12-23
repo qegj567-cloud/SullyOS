@@ -10,7 +10,7 @@ import { SARNpcChibi, SARPortrait } from './SARNpcArt';
 import { SARArtifactSeal, SARMemoryObject } from './SARArtifactArt';
 import { FishArt } from './FishArt';
 import { DinoIcon } from './dinosaur/DinoIcon';
-import { useSARPhotoDrag } from './useSARPhotoDrag';
+import { useFrameGesture } from '../../hooks/useFrameGesture';
 import './SARFamiliarityEffects.css';
 import './sar-artifacts.css';
 
@@ -82,7 +82,7 @@ function PhotoStudio(props: SARFamiliarityEffectsProps) {
         currentProps.onDraftChange(next);
     };
     const moveActor = (id: string, patch: Partial<PhotoActor>) => update(value => ({ ...value, actors: value.actors.map(actor => actor.id === id ? { ...actor, ...patch } : actor) }));
-    const drag = useSARPhotoDrag(stage, (id, x, y) => {
+    const drag = useFrameGesture(stage, (id, x, y) => {
         if (id === 'background') update(value => ({ ...value, panX: clamp(x, -24, 24), panY: clamp(y, -24, 24) }));
         else moveActor(id, { x: clamp(x, 6, 94), y: clamp(y, 25, 98) });
     });

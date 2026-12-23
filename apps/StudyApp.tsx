@@ -18,7 +18,7 @@ import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
 import BackButton from '../components/os/BackButton';
 import { trackEvent } from '../utils/analytics';
-import { extractPdfText, isPdfFile } from '../utils/pdfText';
+import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../utils/pdfText';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { gradeQuizQuestions } from '../utils/studyQuizGrading';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
@@ -45,6 +45,10 @@ const GRADIENTS = [
     'linear-gradient(to top, #5ee7df 0%, #b490ca 100%)',
     'linear-gradient(to right, #43e97b 0%, #38f9d7 100%)'
 ];
+
+// 判断题的答案存成 true / false，界面上按答题页的选项名显示
+const quizAnswerLabel = (q: QuizQuestion, answer = '') =>
+    q.type === 'true_false' ? ({ true: '正确', false: '错误' }[answer.toLowerCase()] ?? answer) : answer;
 
 // --- Renderer Component ---
 // Enhanced Markdown & Math Renderer
@@ -493,14 +497,15 @@ const StudyApp: React.FC = () => {
 
         try {
             const arrayBuffer = await file.arrayBuffer();
-            const { text: fullText, pageCount } = await extractPdfText(arrayBuffer, {
+            const { text: fullText, unreadable } = await extractPdfText(arrayBuffer, {
                 maxPages: 50,
                 onProgress: ({ page, totalPages }) => setProcessStatus(`提取文本中 (${page}/${totalPages})...`),
             });
 
-            // Scanned PDF Detection
-            if (fullText.trim().length < 50 && pageCount > 0) {
-                addToast('检测到文本极少，可能是扫描件/图片PDF。建议先进行OCR识别。', 'error');
+            if (unreadable) {
+                addToast(PDF_UNREADABLE_MESSAGE, 'error');
+                setIsProcessing(false);
+                return;
             }
 
             // Set temp data and open modal
@@ -1439,8 +1444,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 )}
                                 {q.type !== 'choice' && (
                                     <div className="ml-6 text-xs space-y-1 mb-2">
-                                        <div className={`${q.isCorrect ? 'text-emerald-300' : 'text-red-300'}`}>你的答案: {q.userAnswer || '(未作答)'}</div>
-                                        {!q.isCorrect && <div className="text-emerald-300">正确答案: {q.answer}</div>}
+                                        <div className={`${q.isCorrect ? 'text-emerald-300' : 'text-red-300'}`}>你的答案: {quizAnswerLabel(q, q.userAnswer) || '(未作答)'}</div>
+                                        {!q.isCorrect && <div className="text-emerald-300">正确答案: {quizAnswerLabel(q, q.answer)}</div>}
                                     </div>
                                 )}
                                 {q.explanation && <div className="ml-6 text-[10px] text-white/40 mt-1">解析: {q.explanation}</div>}
@@ -1807,7 +1812,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }}></div>
 
             {/* Header Overlay */}
-            <div className="absolute top-0 w-full px-4 pb-4 flex justify-between z-30 pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
+            <div className="absolute top-0 w-full px-4 pb-4 flex justify-between z-30 bg-gradient-to-b from-[#2b2b2b] from-80% to-transparent pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                 <BackButton onClick={() => setMode('bookshelf')} className="text-white/80 hover:text-white pointer-events-auto" />
                 <div className="flex gap-2">
                     <div onClick={() => { trackEvent('打开章节目录'); setShowChapterMenu(true); }} className="bg-black/30 text-white/90 px-4 py-1.5 rounded-full backdrop-blur-md text-xs font-bold border border-white/10 shadow-sm pointer-events-auto cursor-pointer flex items-center gap-2 hover:bg-black/50">
@@ -1846,18 +1851,19 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             )}
 
             {/* Main Text Content - Layout Optimized (Removed padding-right to allow full width) */}
-            <div className="flex-1 overflow-y-auto no-scrollbar p-6 pt-20 pb-32 relative z-10">
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
                 <div className="max-w-[100%]">
                     <BlackboardRenderer text={displayedText} isTyping={isTyping} katexRenderer={katexRenderer} />
                 </div>
             </div>
 
-            {/* Character Sprite - Toggable */}
+            {/* 立绘单独占讲义下方一条，不盖正文；右上角按钮可收起，把这一条还给正文 */}
             {showAssistant && (
-                <div className="absolute bottom-20 right-[-20px] w-[160px] h-[220px] z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || classroomState === 'teaching' ? 1 : 0.8 }}>
+                <div className="shrink-0 self-end h-28 w-28 z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || classroomState === 'teaching' ? 1 : 0.8 }}>
                      {currentSprite ? (
                         <TokenImg
                             value={currentSprite}
+                            hideOnError
                             className="max-h-full max-w-full object-contain drop-shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
                         />
                     ) : isImageValue(selectedChar?.avatar) ? (
@@ -1865,14 +1871,14 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <TokenImg
                             value={selectedChar.avatar}
                             alt=""
-                            className="w-20 h-20 mb-4 mr-6 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
+                            className="w-20 h-20 mb-4 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
                         />
                     ) : null}
                 </div>
             )}
 
             {/* Controls Bar */}
-            <div className="absolute bottom-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
+            <div className="shrink-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
                 <div className="flex gap-3">
                     {classroomState === 'teaching' || isTyping ? (
                         <div className="w-full h-12 flex items-center justify-center text-white/50 text-sm animate-pulse font-mono tracking-widest">

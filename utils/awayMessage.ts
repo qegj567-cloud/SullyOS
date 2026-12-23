@@ -39,6 +39,7 @@ import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, insertUser
 import { renderWorldbookRolls } from './worldbook';
 import { createReplyRun, isReplyAbort } from './chatReplyCancellation';
 import { ActiveMsgStore } from './activeMsgStore';
+import { hasProviderConsent } from './providerConsent';
 import { checkSpecialDates, pickRandomNews, renderRealtimeWorldBlock, REALTIME_NEWS_PICK_COUNT } from './realtimeWorldCore';
 import { defaultRealtimeConfig, RealtimeContextManager } from './realtimeContext';
 import { weatherForCharacter } from './characterWeather';
@@ -91,6 +92,11 @@ export const syncCloudAwayTask = async (deps: {
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
+  // 自动同步，用户没在发东西：未同意这家服务商就不建也不续（只改时间也会让云端一直向它发送），不弹卡。
+  if (!hasProviderConsent(resolveDialogueApi(deps.apiConfig, char).baseUrl)) {
+    console.warn('[AwayMessage] 未同意该角色的对话服务商，不安排离开后消息', char.id);
+    return;
+  }
 
   cloudInFlight.add(char.id);
   try {

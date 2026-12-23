@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
 import { hasEmojiCacheStorage, isRemoteEmoji, loadEmojiOriginal } from '../../utils/emojiOriginals';
 import { resolveBuiltinRoomAssetUrl } from '../../utils/roomTemplateAssets';
+import { resolveBuiltinSullyAssetUrl } from '../../utils/builtinSullyAssets';
 
 // A group header and its normal avatar can both be mounted for custom CSS.
 // Share one read and one browser image resource until the last consumer leaves.
-type Resource = { listeners: Set<() => void>; url?: string; objectUrl?: string; ready?: Promise<void>; svg?: Blob; texture?: Promise<string | undefined> };
+type Resource = { listeners: Set<() => void>; url?: string; missing?: boolean; objectUrl?: string; ready?: Promise<void>; svg?: Blob; texture?: Promise<string | undefined> };
 const resources = new Map<string, Resource>();
 
 async function resolveResource(key: string, entry: Resource) {
@@ -20,6 +21,7 @@ async function resolveResource(key: string, entry: Resource) {
         }
     } catch { /* The image element can still display a remote original without CORS. */ }
     if (remote && !entry.url) entry.url = key;
+    entry.missing = !entry.url;
     entry.listeners.forEach(notify => notify());
 }
 
@@ -73,7 +75,17 @@ export function useChatMediaUrl(value?: string | null, sticker = false) {
     );
     if (key) return url;
     // Do not feed a multi-megabyte legacy data URL into the room URL parser.
-    return value?.startsWith('data:') ? value : resolveBuiltinRoomAssetUrl(value);
+    return value?.startsWith('data:') ? value : resolveBuiltinSullyAssetUrl(value) ?? resolveBuiltinRoomAssetUrl(value);
+}
+
+/** 令牌指向的图片在本机已经找不到。与 useChatMediaUrl 共用同一次读取，只用来区分「还没读完」和「没有了」。 */
+export function useChatMediaMissing(value?: string | null) {
+    const key = isBlobRef(value) ? value : undefined;
+    return useSyncExternalStore(
+        useCallback(notify => key ? subscribe(key, notify) : noop, [key]),
+        () => !!key && !!resources.get(key)?.missing,
+        () => false,
+    );
 }
 
 export function ChatTokenImg({ value, ...props }: { value?: string | null } & React.ImgHTMLAttributes<HTMLImageElement>) {

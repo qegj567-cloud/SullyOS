@@ -2,13 +2,14 @@
 //
 // 见 docs/superpowers/specs/2026-08-09-pwa-custom-icon-design.md
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import NativeAppIconEditor from './NativeAppIconEditor';
 import { isAndroidAppIcon } from '../../utils/nativeAppIcon';
 import { packageHas } from '../../utils/iosPackage';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { FIELD_CLASS } from '../os/fieldStyles';
+import { useCropPicker } from '../os/ImageCropDialog';
 import SegmentedControl from '../os/SegmentedControl';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlob, useBlobRefUrl } from '../../utils/blobRef';
@@ -26,8 +27,6 @@ const PwaAppIconEditor: React.FC = () => {
   const [mode, setMode] = useState<Mode>('upload');
   const [urlInput, setUrlInput] = useState('');
   const [processing, setProcessing] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isStandalone = isStandaloneDisplayMode();
   const customPreviewUrl = useBlobRefUrl(currentValue === PWA_CLASSIC_ICON_VALUE ? undefined : currentValue);
@@ -47,22 +46,15 @@ const PwaAppIconEditor: React.FC = () => {
 
   // ── 上传 ───────────────────────────────────────────────────
 
-  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const picker = useCropPicker('主屏幕图标', async file => {
     setProcessing(true);
     try {
       const blob = await processImageToBlob(file, { maxWidth: 512, quality: 0.92 });
-      const ref = await putImageBlob(blob);
-      await saveIcon(ref);
-    } catch (err: any) {
-      addToast(err.message || '图片处理失败', 'error');
+      await saveIcon(await putImageBlob(blob));
     } finally {
       setProcessing(false);
-      // 清掉 input 以便再次选同一文件时仍触发 onChange
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [saveIcon, addToast]);
+  }, { skipTransparent: true });
 
   // ── URL 输入 ───────────────────────────────────────────────
 
@@ -205,15 +197,8 @@ const PwaAppIconEditor: React.FC = () => {
       {/* 上传模式 */}
       {mode === 'upload' && (
         <div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-          />
           <button
-            onClick={() => fileInputRef.current?.click()}
+            onClick={picker.open}
             disabled={processing}
             className="w-full py-3 px-4 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-500 hover:border-primary hover:text-primary-text transition-colors disabled:opacity-50"
           >
@@ -277,6 +262,7 @@ const PwaAppIconEditor: React.FC = () => {
           </div>
         </div>
       )}
+      {picker.element}
       {confirmDialog}
     </section>
   );

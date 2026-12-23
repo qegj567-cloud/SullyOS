@@ -476,7 +476,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       )}
       {backgroundUrl ? (
         <>
-          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${backgroundUrl})` }} />
+          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${JSON.stringify(backgroundUrl)})` }} />
           {/* 自定义背景上压一层暗色渐变，保证状态文字和模型轮廓仍然可读 */}
           <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(3,4,7,0.5), rgba(3,4,7,0.08) 42%, rgba(3,4,7,0.28))' }} />
         </>

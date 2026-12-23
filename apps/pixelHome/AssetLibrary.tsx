@@ -12,6 +12,7 @@ import { PixelAssetDB } from './pixelHomeDb';
 import PixelAssetGenerator from './PixelAssetGenerator';
 import { trackEvent } from '../../utils/analytics';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
+import { stripImageMetadata } from '../../utils/imageMetadata';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import OverflowRow from '../../components/os/OverflowRow';
 
@@ -183,7 +184,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
     for (const asset of toExport) {
       const resp = await fetch(asset.pixelImage);
       const blob = await resp.blob();
-      zip.file(`${asset.name}_${asset.pixelSize}px.png`, blob);
+      zip.file(`${asset.name}_${asset.pixelSize}px.png`, await stripImageMetadata(blob));
     }
     const content = await zip.generateAsync({ type: 'blob' });
     const result = await shareOrDownloadBlob({

@@ -46,7 +46,7 @@ it('stacks several photos and lets each one be sent as original from the viewer'
     await act(async () => root.render(React.createElement(PhotoSendDialog, { files: [photo('a.png'), photo('b.png'), photo('c.png')], onSend: send, onClose: vi.fn() })));
     expect(document.querySelectorAll('[aria-label="预览图片"] img')).toHaveLength(3);
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="预览图片"]')!.click());
-    const viewer = document.querySelector('[role=dialog][aria-label="预览图片"]')!;
+    const viewer = document.querySelector('dialog[aria-label="图片预览"]')!;
     expect(viewer.textContent).toContain('1 / 3');
     // 只给第一张开原图
     await act(async () => viewer.querySelector<HTMLButtonElement>('[role=switch]')!.click());
