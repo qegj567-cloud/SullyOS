@@ -6,6 +6,7 @@
  */
 import { throwIfAborted } from './abortSignal';
 import { httpStatusAction, textErrorAdvice, type ErrorAdvice } from './errorSelfCheck';
+import { trackGenerationOutcome } from './generationAnalytics';
 import { STOP_TAP_GRACE_MS } from './groupChat/roundRegistry';
 import { isOutputLimitError, outputLimitShortMessage, shortenOutputLimitText } from './outputLimit';
 import { isProviderConsentDeclined } from './providerConsent';
@@ -70,6 +71,8 @@ export type GenerationState =
 const IDLE: GenerationState = { status: 'idle' };
 const states = new Map<string, GenerationState>();
 const turns = new Map<string, GenerationTurn>();
+/** 上一轮失败后再次发起的那些轮，只给统计用。 */
+const retries = new Set<string>();
 const stateListeners = new Set<() => void>();
 const settledListeners = new Map<string, Set<(outcome: GenerationOutcome) => void>>();
 
@@ -79,8 +82,9 @@ function setState(key: string, state: GenerationState): void {
     stateListeners.forEach(listener => listener());
 }
 
-function settle(key: string, state: GenerationState, outcome: GenerationOutcome): void {
+function settle(key: string, state: GenerationState, outcome: GenerationOutcome, error?: unknown): void {
     turns.delete(key);
+    trackGenerationOutcome(key, outcome, retries.delete(key), error);
     setState(key, state);
     settledListeners.get(key)?.forEach(listener => listener(outcome));
 }
@@ -117,6 +121,7 @@ export async function runGeneration<T>(key: string, label: string, task: (gen: G
     const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }));
     markSignalShownInPlace(turn.signal);
     turns.set(key, turn);
+    if (getGenerationState(key).status === 'failed') retries.add(key);
     setState(key, { status: 'running', label, startedAt: Date.now(), canStop: true });
     try {
         const result = await turn.wait((async () => task(turn))());
@@ -129,7 +134,7 @@ export async function runGeneration<T>(key: string, label: string, task: (gen: G
         const failure = declined ? null : describeGenerationError(error) ?? INTERRUPTED;
         // 带归因的错误拦截器已经记过一条
         if (failure && !readFailureAdvice(error)) logShownInPlace(`[生成] 未完成（${key}）`, error);
-        settle(key, failure ? { status: 'failed', failure } : IDLE, declined ? 'stopped' : 'failed');
+        settle(key, failure ? { status: 'failed', failure } : IDLE, declined ? 'stopped' : 'failed', error);
         return undefined;
     }
 }
