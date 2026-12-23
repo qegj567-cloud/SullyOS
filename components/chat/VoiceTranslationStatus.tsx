@@ -9,6 +9,6 @@ export default function VoiceTranslationStatus({ messageId, onRetry }: { message
     const generation = useGeneration(voiceTranslationKey(messageId));
     if (!generation.running && !generation.failure) return null;
     return <div className="mt-1 w-full" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-        <GenerationStatus generation={generation} onRetry={onRetry} layout="inline" />
+        <GenerationStatus generation={generation} onRetry={onRetry} layout="inline" className="sully-chat-generation" />
     </div>;
 }

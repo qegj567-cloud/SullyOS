@@ -43,6 +43,18 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
         'sully-schedule-change-head', 'sully-schedule-change-mark', 'sully-schedule-change-kicker', 'sully-schedule-change-count', 'sully-schedule-change-list',
         'sully-schedule-change-row', 'sully-schedule-change-time', 'sully-schedule-change-before', 'sully-schedule-change-arrow', 'sully-schedule-change-after',
         'sully-schedule-change-shine',
+        'sully-chat-history-end', 'sully-chat-history-return', 'sully-chat-history-latest', 'sully-chat-task-badge', 'sully-chat-selection-check', 'sully-chat-selection-actions', 'sully-chat-selection-action', 'sully-chat-dialog',
+        'sully-chat-dialog-backdrop', 'sully-chat-dialog-header', 'sully-chat-dialog-title', 'sully-chat-dialog-subtitle', 'sully-chat-dialog-close',
+        'sully-chat-dialog-body', 'sully-chat-dialog-footer', 'sully-chat-dialog-section', 'sully-chat-dialog-section-header',
+        'sully-chat-dialog-section-title', 'sully-chat-dialog-section-desc', 'sully-chat-dialog-label', 'sully-chat-dialog-desc', 'sully-chat-dialog-note',
+        'sully-chat-dialog-callout', 'sully-chat-dialog-item', 'sully-chat-dialog-item-title', 'sully-chat-dialog-item-desc', 'sully-chat-dialog-icon',
+        'sully-chat-dialog-avatar', 'sully-chat-dialog-image', 'sully-chat-dialog-badge', 'sully-chat-dialog-value', 'sully-chat-dialog-time',
+        'sully-chat-dialog-input', 'sully-chat-dialog-input-wrap', 'sully-chat-dialog-switch', 'sully-chat-dialog-slider', 'sully-chat-dialog-choice', 'sully-chat-dialog-choice-group',
+        'sully-chat-dialog-check', 'sully-chat-dialog-primary', 'sully-chat-dialog-secondary', 'sully-chat-dialog-danger', 'sully-chat-dialog-action',
+        'sully-chat-forward-message', 'sully-chat-forward-sender', 'sully-chat-forward-bubble', 'sully-toast', 'sully-toast-icon', 'sully-toast-text',
+        'sully-pill', 'sully-pill-icon', 'sully-pill-title', 'sully-pill-note', 'sully-pill-dots', 'sully-chat-strip', 'sully-chat-strip-title',
+        'sully-chat-strip-desc', 'sully-chat-strip-action', 'sully-chat-strip-close', 'sully-chat-typing', 'sully-chat-typing-avatar',
+        'sully-chat-typing-bubble', 'sully-chat-typing-note', 'sully-chat-typing-dot', 'sully-chat-generation',
     ],
     气泡与语音条: [
         'sully-bubble-user', 'sully-bubble-ai', 'sully-bubble-group-first', 'sully-bubble-group-last', 'sully-bubble-tail-visible', 'sully-bubble-tail-hidden',
@@ -78,6 +90,10 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
         'chat-profile-page-title', 'chat-profile-schedule-tools', 'chat-profile-schedule-item', 'chat-profile-schedule-time', 'chat-profile-schedule-title',
         'chat-profile-schedule-badge', 'chat-profile-schedule-location', 'chat-profile-schedule-desc', 'chat-profile-empty', 'chat-profile-text-field',
         'chat-profile-expand', 'chat-profile-text-dialog',
+        'chat-profile-tab-label', 'chat-profile-remark-label', 'chat-profile-thought-text', 'chat-profile-thought-editor', 'chat-profile-field',
+        'chat-profile-input', 'chat-profile-save', 'chat-profile-cancel', 'chat-profile-delete', 'chat-profile-hint', 'chat-profile-schedule-zone',
+        'chat-profile-schedule-settings', 'chat-profile-schedule-theater', 'chat-profile-text-header', 'chat-profile-text-title', 'chat-profile-text-input',
+        'chat-profile-text-done',
     ],
     桌面组件: [
         'sully-widget', 'sully-widget-card', 'sully-widget-header', 'sully-widget-avatar', 'sully-widget-badge', 'sully-widget-title', 'sully-widget-text',
@@ -109,5 +125,34 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
         'sully-journal-constellation', 'sully-journal-star-medallion', 'sully-journal-photo-corners', 'sully-journal-satin-ribbon', 'sully-journal-botanical-sheet',
         'sully-journal-botanical-stem', 'sully-journal-measure-lines', 'sully-journal-specimen-arrow', 'sully-journal-field-rings', 'sully-journal-field-tabs',
         'sully-journal-specimen-seal', 'sully-journal-memory-circuit', 'sully-journal-window-chrome', 'sully-journal-inspector-ghost', 'sully-journal-cursor-spark',
+    ],
+};
+
+/** 美化里用来区分具体弹窗、按钮、胶囊的 data 属性取值，与名称一样发布后不得改名或删除，只能新增。 */
+export const BEAUTY_VALUES_SNAPSHOT: Record<string, readonly string[]> = {
+    'data-chat-action': [
+        'collaboration', 'meetup', 'transfer', 'red-packet', 'poke', 'image', 'games', 'settings', 'reroll', 'schedule', 'away-message', 'active-message',
+        'mcd', 'luckin', 'html', 'thinking', 'decoration', 'archive', 'memory-link', 'favorites', 'records', 'voice',
+    ],
+    'data-chat-dialog': [
+        'message-options', 'edit-message', 'settings', 'transfer', 'context-range', 'archive-settings', 'archive-legacy', 'archive-prompt', 'vectorize-confirm',
+        'vectorize-result', 'memory-result', 'digest-result', 'schedule', 'schedule-item', 'waterline', 'memory-self-check', 'add-category', 'rename-category',
+        'category-options', 'delete-category', 'category-visibility', 'emoji-options', 'rename-emoji', 'delete-emoji', 'emoji-export', 'emoji-health',
+        'forward', 'forward-records', 'record-manager', 'history-cleanup', 'history-search', 'active-message', 'active-pacing', 'away-message',
+        'psyche-settings', 'subtitle-settings', 'subtitle-save', 'photo-send', 'voice-input', 'location', 'send-help', 'cloud-gen', 'luckin-location', 'luckin-help',
+        'buff-list', 'buff-detail', 'delete-buff', 'group-settings', 'red-packet', 'red-packet-detail', 'group-help', 'dialogue-voice', 'html-prompt',
+    ],
+    'data-chat-dialog-item': [
+        'calibrate', 'select', 'reply', 'edit', 'copy', 'favorite', 'make-voice', 'download-voice', 'favorite-voice', 'delete', 'rename', 'export',
+        'visibility',
+    ],
+    'data-pill': [
+        'memory', 'topic', 'reply', 'vr', 'world', 'dream', 'persona', 'cloud', 'app',
+    ],
+    'data-chat-strip': [
+        'quote', 'mcd', 'luckin', 'route', 'voice', 'dubbing',
+    ],
+    'data-selection-action': [
+        'favorite', 'forward', 'delete',
     ],
 };

@@ -36,23 +36,23 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
     const originalCount = originals.filter(Boolean).length;
     const allOriginal = originalCount === files.length;
     const multiple = files.length > 1;
-    return createPortal(<>{confirmDialog}<div role="dialog" aria-modal="true" aria-label="发送相册图片" className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-5 text-slate-800">
-        <div className="bg-white rounded-2xl p-5 w-full max-w-sm space-y-4 [color-scheme:light]">
-            <h2 className="font-bold">{multiple ? `发送 ${files.length} 张图片` : '发送相册图片'}</h2>
+    return createPortal(<>{confirmDialog}<div role="dialog" aria-modal="true" aria-label="发送相册图片" data-chat-dialog="photo-send" className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-5 text-slate-800 sully-chat-dialog-backdrop">
+        <div data-chat-dialog="photo-send" className="bg-white rounded-2xl p-5 w-full max-w-sm space-y-4 [color-scheme:light] sully-chat-dialog">
+            <h2 className="font-bold sully-chat-dialog-title">{multiple ? `发送 ${files.length} 张图片` : '发送相册图片'}</h2>
             <button type="button" aria-label="预览图片" onClick={() => setViewing(true)} className="relative mx-auto mt-3 mb-9 block w-36 h-36 active:scale-95 transition-transform">
                 {urls.slice(1, 1 + SPREAD.length).map((url, i) => <img key={url} src={url} alt="" draggable={false}
-                    className="absolute inset-0 w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-md"
+                    className="absolute inset-0 w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-md sully-chat-dialog-image"
                     style={{ transform: `translate(${SPREAD[i].x}px, ${SPREAD[i].y}px) rotate(${SPREAD[i].r}deg)` }} />).reverse()}
-                {urls[0] && <img src={urls[0]} alt="" draggable={false} className="relative w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-lg" />}
-                {multiple && <span className="absolute -right-2 -top-2 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-primary-fill text-on-primary text-xs font-bold flex items-center justify-center shadow">{files.length}</span>}
+                {urls[0] && <img src={urls[0]} alt="" draggable={false} className="relative w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-lg sully-chat-dialog-image" />}
+                {multiple && <span className="absolute -right-2 -top-2 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-primary-fill text-on-primary text-xs font-bold flex items-center justify-center shadow sully-chat-dialog-badge">{files.length}</span>}
             </button>
-            {truncated && <p className="text-xs text-amber-600">一次最多 {MAX_ALBUM_PHOTOS} 张，已选前 {MAX_ALBUM_PHOTOS} 张。</p>}
-            <label className="flex items-center gap-2">
-                <Switch size="sm" checked={allOriginal} disabled={busy} onChange={next => setOriginals(files.map(() => next))} />发送原图
-                {multiple && originalCount > 0 && !allOriginal && <span className="text-xs text-slate-500 tabular-nums">{originalCount}/{files.length}</span>}
+            {truncated && <p className="text-xs text-amber-600 sully-chat-dialog-note">一次最多 {MAX_ALBUM_PHOTOS} 张，已选前 {MAX_ALBUM_PHOTOS} 张。</p>}
+            <label className="flex items-center gap-2 sully-chat-dialog-item">
+                <Switch size="sm" className="sully-chat-dialog-switch" checked={allOriginal} disabled={busy} onChange={next => setOriginals(files.map(() => next))} />发送原图
+                {multiple && originalCount > 0 && !allOriginal && <span className="text-xs text-slate-500 tabular-nums sully-chat-dialog-value">{originalCount}/{files.length}</span>}
             </label>
-            <p className="text-xs text-slate-500">{multiple ? '默认压缩后发送。点击图片可逐张选择原图。' : '默认压缩后发送，原图保留文件原始画质。'}</p>
-            <div className="flex gap-3"><button disabled={busy} onClick={onClose} className="flex-1 py-2 rounded-xl bg-slate-100">取消</button><button disabled={busy} className="flex-1 py-2 rounded-xl bg-primary-fill hover:bg-primary-fill-focus text-on-primary" onClick={async () => {
+            <p className="text-xs text-slate-500 sully-chat-dialog-desc">{multiple ? '默认压缩后发送。点击图片可逐张选择原图。' : '默认压缩后发送，原图保留文件原始画质。'}</p>
+            <div className="flex gap-3 sully-chat-dialog-footer"><button disabled={busy} onClick={onClose} className="flex-1 py-2 rounded-xl bg-slate-100 sully-chat-dialog-secondary">取消</button><button disabled={busy} className="flex-1 py-2 rounded-xl bg-primary-fill hover:bg-primary-fill-focus text-on-primary sully-chat-dialog-primary" onClick={async () => {
                 setBusy(true);
                 let skip = false;
                 try { skip = localStorage.getItem('chat_original_photo_notice_dismissed') === '1'; } catch { /* Optional preference. */ }

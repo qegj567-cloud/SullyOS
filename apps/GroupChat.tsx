@@ -2320,7 +2320,7 @@ const GroupChat: React.FC = () => {
                     }}
                 >
                     <div
-                        className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[20rem]"
+                        className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[20rem] sully-pill" data-pill="topic"
                         style={{
                             background: 'rgba(255,255,255,0.88)',
                             borderRadius: 999,
@@ -2329,13 +2329,13 @@ const GroupChat: React.FC = () => {
                         }}
                     >
                         <span
-                            className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin"
+                            className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin sully-pill-icon"
                             style={{ borderTopColor: '#8b5cf6', animationDuration: '0.9s' }}
                         />
-                        <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                        <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap sully-pill-title">
                             公共话题成盒中
                         </span>
-                        <span className={topicArchive.notice ? 'text-xs text-slate-500' : 'text-[10px] text-slate-400 truncate'}>{generationText(topicArchive)}</span>
+                        <span className={topicArchive.notice ? 'text-xs text-slate-500 sully-pill-note' : 'text-[10px] text-slate-400 truncate sully-pill-note'}>{generationText(topicArchive)}</span>
                     </div>
                 </div>
             )}
@@ -2380,8 +2380,8 @@ const GroupChat: React.FC = () => {
             />
 
             {/* Messages Area */}
-            {apiConfig.ttsProvider === 'elevenlabs' && <div className="flex shrink-0 justify-end px-4 py-1">
-                <button className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-emerald-700" onClick={() => {
+            {apiConfig.ttsProvider === 'elevenlabs' && <div className="flex shrink-0 justify-end px-4 py-1 sully-chat-strip" data-chat-strip="dubbing">
+                <button className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-emerald-700 sully-chat-strip-action" onClick={() => {
                     if (!selectionMode) { setSelectionMode(true); setSelectedMsgIds(new Set()); return; }
                     const lines = messages.filter(message => selectedMsgIds.has(message.id) && message.role === 'assistant' && message.type === 'text')
                         .map(message => ({ text: message.content, character: characters.find(character => character.id === message.charId) }))
@@ -2517,16 +2517,16 @@ const GroupChat: React.FC = () => {
                     );
                 })}
                 {isTyping && !hasNewerHistoryWindow && (
-                    <div className={`flex items-center gap-2 pl-4 py-2 ${retryNotice ? '' : 'animate-pulse opacity-70'}`}>
+                    <div className={`flex items-center gap-2 pl-4 py-2 ${retryNotice ? '' : 'animate-pulse opacity-70'} sully-chat-typing`}>
                         <div className="flex -space-x-1">
-                            <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white"></div>
-                            <div className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white"></div>
+                            <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white sully-chat-typing-avatar"></div>
+                            <div className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white sully-chat-typing-avatar"></div>
                         </div>
-                        <span className={`text-xs font-medium ${retryNotice ? 'text-slate-500' : 'text-slate-400'}`}>{retryNotice || mcpStatus || '成员正在输入...'}</span>
+                        <span className={`text-xs font-medium ${retryNotice ? 'text-slate-500' : 'text-slate-400'} sully-chat-typing-note`}>{retryNotice || mcpStatus || '成员正在输入...'}</span>
                     </div>
                 )}
                 {roundFailure && !isTyping && activeGroup && (
-                    <GenerationStatus className="mx-3 my-2" onRetry={roundFailure.partial ? undefined : retryRound}
+                    <GenerationStatus className="mx-3 my-2 sully-chat-generation" onRetry={roundFailure.partial ? undefined : retryRound}
                         generation={{ running: false, label: '', failure: roundFailure.failure, stop: () => {}, dismiss: () => setGroupRoundFailure(activeGroup.id, null) }} />
                 )}
                 </ChatSubtitleLayer>
@@ -2535,10 +2535,10 @@ const GroupChat: React.FC = () => {
             {/* Redesigned Input Area (WeChat/iOS Style) */}
             {/* 回复预览条（对齐私聊 Chat.tsx 的样式与位置） */}
             {replyTarget && !selectionMode && (
-                <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 shrink-0 z-40">
+                <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 shrink-0 z-40 sully-chat-strip" data-chat-strip="quote">
                     {/* 引用的是图片 / 表情时这里显示占位符，跟落库的快照同一口径 */}
-                    <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700">正在回复:</span><span className="truncate max-w-[200px]">{buildReplySnapshotContent(replyTarget)}</span></div>
-                    <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600">×</button>
+                    <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700 sully-chat-strip-title">正在回复:</span><span className="truncate max-w-[200px] sully-chat-strip-desc">{buildReplySnapshotContent(replyTarget)}</span></div>
+                    <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 sully-chat-strip-close">×</button>
                 </div>
             )}
 
@@ -2684,18 +2684,18 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>保存设置</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" chatDialog="group-settings" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>保存设置</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
-                        <div onClick={() => { groupAvatarTargetRef.current = activeGroup?.id ?? null; groupAvatarPicker.open(); }} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
-                            {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold">更换头像</span>}
+                        <div onClick={() => { groupAvatarTargetRef.current = activeGroup?.id ?? null; groupAvatarPicker.open(); }} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50 sully-chat-dialog-avatar">
+                            {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold sully-chat-dialog-note">更换头像</span>}
                             <div className="absolute inset-0 bg-black/20 hidden group-hover:flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" /></svg></div>
                         </div>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群名称</label>
-                        <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-primary/40 transition-all" />
+                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block sully-chat-dialog-label">群名称</label>
+                        <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-primary/40 transition-all sully-chat-dialog-input" />
                     </div>
 
                     {/* 和私聊设置同一种折叠分组 */}
@@ -2708,39 +2708,39 @@ const GroupChat: React.FC = () => {
                             <div className="flex flex-col gap-2">
                                 <div
                                     onClick={() => { setTempReplyMode('director'); trackEvent('切换群聊回复生成模式', { mode: 'director' }); }}
-                                    className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'director' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                                    data-selected={tempReplyMode === 'director' || undefined} className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'director' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}
                                 >
-                                    <div className="text-xs font-bold text-slate-700">导演模式（默认）</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">一次 API 调用生成整轮群聊。速度快、节省 token，但角色偶尔可能串号。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">导演模式（默认）</div>
+                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight sully-chat-dialog-item-desc">一次 API 调用生成整轮群聊。速度快、节省 token，但角色偶尔可能串号。</p>
                                 </div>
                                 <div
                                     onClick={() => { setTempReplyMode('roundRobin'); trackEvent('切换群聊回复生成模式', { mode: 'roundRobin' }); }}
-                                    className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                                    data-selected={tempReplyMode === 'roundRobin' || undefined} className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}
                                 >
-                                    <div className="text-xs font-bold text-slate-700">轮询模式</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员各自决定是否发言及发言内容，再编排为自然的群聊顺序。更真实，且可避免串号，但速度较慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">轮询模式</div>
+                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight sully-chat-dialog-item-desc">每位成员各自决定是否发言及发言内容，再编排为自然的群聊顺序。更真实，且可避免串号，但速度较慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
                                 </div>
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">心象</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊中的心象开关</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">心象</div>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员私聊中的心象开关</p>
                                 </div>
-                                <Switch size="sm" checked={tempPsycheEnabled} onChange={next => { setTempPsycheEnabled(next); trackGroupPsycheToggle(next); }} aria-label="心象" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempPsycheEnabled} onChange={next => { setTempPsycheEnabled(next); trackGroupPsycheToggle(next); }} aria-label="心象" />
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">译文</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊中的消息翻译</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">译文</div>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员私聊中的消息翻译</p>
                                 </div>
-                                <Switch size="sm" checked={tempTranslationEnabled} onChange={next => { setTempTranslationEnabled(next); trackGroupTranslationToggle(next); }} aria-label="译文" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempTranslationEnabled} onChange={next => { setTempTranslationEnabled(next); trackGroupTranslationToggle(next); }} aria-label="译文" />
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">语音</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员的语音消息开关</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">语音</div>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员的语音消息开关</p>
                                 </div>
-                                <Switch size="sm" checked={tempVoiceEnabled} onChange={next => { setTempVoiceEnabled(next); trackGroupVoiceToggle(next); }} aria-label="语音" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempVoiceEnabled} onChange={next => { setTempVoiceEnabled(next); trackGroupVoiceToggle(next); }} aria-label="语音" />
                             </div>
                         </ChatSettingsSection>
 
@@ -2750,14 +2750,14 @@ const GroupChat: React.FC = () => {
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="气泡外观" summary="成员独立气泡与我的气泡">
-                            <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center justify-between mb-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">成员独立气泡</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">开启后每位成员完整沿用其私聊气泡主题（AI 侧，包含自定义 CSS 与装饰）；关闭则全员统一。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">成员独立气泡</div>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight sully-chat-dialog-item-desc">开启后每位成员完整沿用其私聊气泡主题（AI 侧，包含自定义 CSS 与装饰）；关闭则全员统一。</p>
                                 </div>
-                                <Switch size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
                             </div>
-                            <div className="text-xs font-bold text-slate-700 mb-2">我的气泡</div>
+                            <div className="text-xs font-bold text-slate-700 mb-2 sully-chat-dialog-label">我的气泡</div>
                             <OverflowRow className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                                 {[{ id: '', name: '默认·紫', color: PRESET_THEME_GROUP.user.backgroundColor },
                                   ...Object.values(PRESET_THEMES).map(t => ({ id: t.id, name: t.name, color: t.user.backgroundColor })),
@@ -2765,7 +2765,7 @@ const GroupChat: React.FC = () => {
                                     <button
                                         key={opt.id || '_default'}
                                         onClick={() => setTempUserBubbleThemeId(opt.id)}
-                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'}`}
+                                        data-selected={tempUserBubbleThemeId === opt.id || undefined} className={`shrink-0 px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'} sully-chat-dialog-choice`}
                                     >
                                         <span className="w-3.5 h-3.5 rounded-full border border-black/10" style={{ backgroundColor: opt.color }} />
                                         {opt.name}
@@ -2776,24 +2776,24 @@ const GroupChat: React.FC = () => {
 
                         <ChatSettingsSection title="上下文" summary="上下文条数、近期群活动与成员时间线">
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">AI 上下文条数 ({contextLimit})</label>
-                                <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">角色每次发言时参考多少条群聊历史。条数越多越连贯，但速度越慢、消耗的 token 越多。</p>
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block sully-chat-dialog-label">AI 上下文条数 ({contextLimit})</label>
+                                <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[10px] text-slate-400 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
+                                <p className="text-[9px] text-slate-400 mt-1 leading-tight sully-chat-dialog-desc">角色每次发言时参考多少条群聊历史。条数越多越连贯，但速度越慢、消耗的 token 越多。</p>
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">私聊里"近期群活动"取条数 ({tempPrivateContextCap})</label>
-                                <input type="range" min="20" max="500" step="10" value={tempPrivateContextCap} onChange={e => setTempPrivateContextCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>500 (完整)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">本群成员在自己的私聊里，最多看到本群最近多少条消息作为"近期群活动"上下文。</p>
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block sully-chat-dialog-label">私聊里"近期群活动"取条数 ({tempPrivateContextCap})</label>
+                                <input type="range" min="20" max="500" step="10" value={tempPrivateContextCap} onChange={e => setTempPrivateContextCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[10px] text-slate-400 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>500 (完整)</span></div>
+                                <p className="text-[9px] text-slate-400 mt-1 leading-tight sully-chat-dialog-desc">本群成员在自己的私聊里，最多看到本群最近多少条消息作为"近期群活动"上下文。</p>
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">成员互动时间线条数 ({tempMemberTimelineCap})</label>
-                                <input type="range" min="20" max="200" step="10" value={tempMemberTimelineCap} onChange={e => setTempMemberTimelineCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>200 (完整)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">群里发言时，每位成员参考的"私聊+群聊合并时间线"条数。这条时间线让角色在群里的感情与私聊衔接。</p>
+                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block sully-chat-dialog-label">成员互动时间线条数 ({tempMemberTimelineCap})</label>
+                                <input type="range" min="20" max="200" step="10" value={tempMemberTimelineCap} onChange={e => setTempMemberTimelineCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[10px] text-slate-400 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>200 (完整)</span></div>
+                                <p className="text-[9px] text-slate-400 mt-1 leading-tight sully-chat-dialog-desc">群里发言时，每位成员参考的"私聊+群聊合并时间线"条数。这条时间线让角色在群里的感情与私聊衔接。</p>
                             </div>
 
                         </ChatSettingsSection>
@@ -2812,66 +2812,66 @@ const GroupChat: React.FC = () => {
                                             await updateGroup(activeGroup.id, { topicArchiveMode: option.id });
                                             patchActiveGroup(activeGroup.id, { topicArchiveMode: option.id });
                                             trackEvent('切换群聊总结整理方式', { mode: option.id });
-                                        }} className={`rounded-xl px-3 py-2.5 text-left transition-all ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'}`}>
-                                            <div className={`text-[11px] font-bold ${active ? 'text-primary' : 'text-slate-500'}`}>{option.title}</div>
-                                            <div className="text-[9px] mt-0.5">{option.desc}</div>
+                                        }} data-selected={active || undefined} className={`rounded-xl px-3 py-2.5 text-left transition-all ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'} sully-chat-dialog-choice`}>
+                                            <div className={`text-[11px] font-bold ${active ? 'text-primary' : 'text-slate-500'} sully-chat-dialog-item-title`}>{option.title}</div>
+                                            <div className="text-[9px] mt-0.5 sully-chat-dialog-item-desc">{option.desc}</div>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-2">
-                                <p className="text-[11px] font-bold text-primary">一份总结，全群共同记住</p>
-                                <p className="text-[10px] leading-5 text-slate-500">
+                            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-2 sully-chat-dialog-callout">
+                                <p className="text-[11px] font-bold text-primary sully-chat-dialog-section-title">一份总结，全群共同记住</p>
+                                <p className="text-[10px] leading-5 text-slate-500 sully-chat-dialog-desc">
                                     最近 {GROUP_TOPIC_HOT_ZONE} 条始终保留原文；更早的记录累计 {GROUP_TOPIC_BUFFER_THRESHOLD} 条后{(activeGroup?.topicArchiveMode || 'auto') === 'auto' ? '自动整理' : '等待你手动整理'}成公共话题盒。
                                     话题盒仅属于本群，同时会作为卡片发送至每位成员的私聊，之后可被各自的私聊上下文与归档正常理解。
                                 </p>
-                                <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[10px]">
-                                    <span className="text-slate-500">热区以前待整理</span>
-                                    <span className={`font-bold ${topicPendingCount >= GROUP_TOPIC_BUFFER_THRESHOLD ? 'text-amber-500' : 'text-slate-500'}`}>{topicPendingCount} / {GROUP_TOPIC_BUFFER_THRESHOLD} 条</span>
+                                <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[10px] sully-chat-dialog-item">
+                                    <span className="text-slate-500 sully-chat-dialog-label">热区以前待整理</span>
+                                    <span className={`font-bold ${topicPendingCount >= GROUP_TOPIC_BUFFER_THRESHOLD ? 'text-amber-500' : 'text-slate-500'} sully-chat-dialog-value`}>{topicPendingCount} / {GROUP_TOPIC_BUFFER_THRESHOLD} 条</span>
                                 </div>
                             </div>
 
-                            <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">✦</div>
+                            <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3 sully-chat-dialog-callout">
+                                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center sully-chat-dialog-icon">✦</div>
                                 <div>
-                                    <div className="text-[10px] font-bold text-slate-600">内置 · 群聊共同记忆总结</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-4">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
+                                    <div className="text-[10px] font-bold text-slate-600 sully-chat-dialog-section-title">内置 · 群聊共同记忆总结</div>
+                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-4 sully-chat-dialog-desc">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
                                 </div>
                             </div>
 
-                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${isSummarizing || topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
+                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${isSummarizing || topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'} sully-chat-dialog-primary`}>
                                 立即整理当前可归档内容
                             </button>
-                            <GenerationStatus generation={topicArchive} layout="inline" onRetry={() => void createNextGroupTopicBox(true)} />
+                            <GenerationStatus className="sully-chat-generation" generation={topicArchive} layout="inline" onRetry={() => void createNextGroupTopicBox(true)} />
 
                             <div className="space-y-2">
                                 {(activeGroup?.topicBoxes || []).slice().reverse().map(box => {
                                     const editing = editingTopicBoxId === box.id;
                                     return (
-                                        <div key={box.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
+                                        <div key={box.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sully-chat-dialog-item">
                                             {editing ? (
                                                 <div className="space-y-2">
-                                                    <input value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400" placeholder="话题盒标题" />
-                                                    <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
+                                                    <input value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400 sully-chat-dialog-input" placeholder="话题盒标题" />
+                                                    <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y sully-chat-dialog-input" placeholder="共同回忆总结" />
                                                     <div className="flex gap-2">
-                                                        <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
-                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">保存并同步卡片</button>
+                                                        <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold sully-chat-dialog-secondary">取消</button>
+                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold sully-chat-dialog-primary">保存并同步卡片</button>
                                                     </div>
                                                 </div>
                                             ) : (
                                                 <>
                                                     <div className="flex items-start gap-2">
-                                                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">💬</div>
+                                                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 sully-chat-dialog-icon">💬</div>
                                                         <div className="flex-1 min-w-0">
-                                                            <div className="text-xs font-bold text-slate-700">{box.title}</div>
+                                                            <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">{box.title}</div>
                                                             <GroupTopicDate box={box} />
-                                                            <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
+                                                            <div className="text-[9px] text-slate-400 mt-0.5 sully-chat-dialog-note">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
                                                         </div>
                                                     </div>
-                                                    <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap">{box.summary}</p>
+                                                    <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap sully-chat-dialog-desc">{box.summary}</p>
                                                     <div className="mt-3 flex gap-2 justify-end">
-                                                        <button onClick={() => { setEditingTopicBoxId(box.id); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold">修改</button>
-                                                        <button onClick={() => void deleteTopicBox(box.id)} className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-500 text-[10px] font-bold">删除</button>
+                                                        <button onClick={() => { setEditingTopicBoxId(box.id); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold sully-chat-dialog-action">修改</button>
+                                                        <button onClick={() => void deleteTopicBox(box.id)} className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-500 text-[10px] font-bold sully-chat-dialog-danger">删除</button>
                                                     </div>
                                                 </>
                                             )}
@@ -2879,39 +2879,39 @@ const GroupChat: React.FC = () => {
                                     );
                                 })}
                                 {(activeGroup?.topicBoxes?.length || 0) === 0 && (
-                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">当前聊天仍在近期热区内。内容达到一定数量后，将自动生成首个公共话题盒。</div>
+                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400 sully-chat-dialog-note">当前聊天仍在近期热区内。内容达到一定数量后，将自动生成首个公共话题盒。</div>
                                 )}
                             </div>
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="聊天记录" summary="查找聊天记录">
-                            <button type="button" onClick={() => { setModalType('none'); setSearchPage('open'); }} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-slate-600">查找聊天记录</button>
+                            <button type="button" onClick={() => { setModalType('none'); setSearchPage('open'); }} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-slate-600 sully-chat-dialog-secondary">查找聊天记录</button>
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="危险区域" summary="清空、按范围清理与解散群聊">
-                            <div className="flex items-center justify-between gap-3 mb-3">
-                                <span className="text-xs text-slate-600">清空时保留最后 10 条记录（维持语境）</span>
-                                <Switch size="sm" checked={preserveContext} onChange={next => setPreserveContext(next)} aria-label="清空时保留最后 10 条记录" />
+                            <div className="flex items-center justify-between gap-3 mb-3 sully-chat-dialog-item">
+                                <span className="text-xs text-slate-600 sully-chat-dialog-item-title">清空时保留最后 10 条记录（维持语境）</span>
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={preserveContext} onChange={next => setPreserveContext(next)} aria-label="清空时保留最后 10 条记录" />
                             </div>
 
                             <div className="flex gap-2">
-                                <button onClick={handleClearHistory} className="flex-1 py-3 bg-red-50 text-red-500 font-bold rounded-2xl border border-red-100 active:scale-95 transition-transform flex items-center justify-center gap-2 text-xs">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
+                                <button onClick={handleClearHistory} className="flex-1 py-3 bg-red-50 text-red-500 font-bold rounded-2xl border border-red-100 active:scale-95 transition-transform flex items-center justify-center gap-2 text-xs sully-chat-dialog-danger">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 sully-chat-dialog-icon"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                     清空聊天
                                 </button>
-                                <button onClick={() => { if(activeGroup) handleDeleteGroup(activeGroup.id); }} className="flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200">解散群聊</button>
+                                <button onClick={() => { if(activeGroup) handleDeleteGroup(activeGroup.id); }} className="flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200 sully-chat-dialog-danger">解散群聊</button>
                             </div>
-                            <button type="button" onClick={() => { setModalType('none'); setShowHistoryCleanup(true); }} className="mt-2 w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
+                            <button type="button" onClick={() => { setModalType('none'); setShowHistoryCleanup(true); }} className="mt-2 w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600 sully-chat-dialog-danger">清理指定范围 / 保留最近 N 条</button>
                         </ChatSettingsSection>
                     </div>
                 </div>
             </Modal>
 
             {/* Message Options Modal */}
-            <Modal isOpen={modalType === 'message-options'} title="消息操作" onClose={() => { setModalType('none'); setSelectedMessage(null); }}>
+            <Modal isOpen={modalType === 'message-options'} title="消息操作" chatDialog="message-options" onClose={() => { setModalType('none'); setSelectedMessage(null); }}>
                 <div className="space-y-3">
                     {/* 项目、顺序和叫法跟私聊的长按菜单一致（私聊独有的对话校准、转换语音不在群聊里）。 */}
-                    <button onClick={handleEnterSelectionMode} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                    <button onClick={handleEnterSelectionMode} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="select">
                         多选
                     </button>
                     <button
@@ -2920,32 +2920,32 @@ const GroupChat: React.FC = () => {
                             setModalType('none');
                             setSelectedMessage(null);
                         }}
-                        className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="reply"
                     >
                         引用 / 回复
                     </button>
                     {selectedMessage?.type === 'text' && (
-                        <button onClick={handleStartEditMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                        <button onClick={handleStartEditMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="edit">
                             编辑内容
                         </button>
                     )}
                     {selectedMessage?.type === 'text' && (
-                        <button onClick={handleCopyMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                        <button onClick={handleCopyMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="copy">
                             复制文字
                         </button>
                     )}
                     {selectedMessage && (() => {
                         const favorited = favoriteIds.has(contentFavoriteIdForMessage(selectedMessage));
                         return (
-                            <button onClick={() => { void handleToggleFavorite(); }} className={`w-full py-3 font-medium rounded-2xl transition-colors flex items-center justify-center gap-2 ${favorited ? 'bg-slate-50 text-primary active:bg-slate-100' : 'bg-slate-50 text-slate-700 active:bg-slate-100'}`}>
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={favorited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m11.48 3.499-2.13 4.316-4.763.692c-.963.14-1.348 1.323-.651 2.002l3.447 3.36-.814 4.744c-.165.96.842 1.691 1.703 1.238L12.532 17.6l4.26 2.24c.862.453 1.869-.278 1.704-1.238l-.814-4.744 3.447-3.36c.697-.679.312-1.862-.651-2.002l-4.763-.692-2.13-4.316c-.43-.873-1.675-.873-2.105.011Z" /></svg>
+                            <button onClick={() => { void handleToggleFavorite(); }} className={`w-full py-3 font-medium rounded-2xl transition-colors flex items-center justify-center gap-2 ${favorited ? 'bg-slate-50 text-primary active:bg-slate-100' : 'bg-slate-50 text-slate-700 active:bg-slate-100'} sully-chat-dialog-item`} data-chat-dialog-item="favorite">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={favorited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} className="w-4 h-4 sully-chat-dialog-icon"><path strokeLinecap="round" strokeLinejoin="round" d="m11.48 3.499-2.13 4.316-4.763.692c-.963.14-1.348 1.323-.651 2.002l3.447 3.36-.814 4.744c-.165.96.842 1.691 1.703 1.238L12.532 17.6l4.26 2.24c.862.453 1.869-.278 1.704-1.238l-.814-4.744 3.447-3.36c.697-.679.312-1.862-.651-2.002l-4.763-.692-2.13-4.316c-.43-.873-1.675-.873-2.105.011Z" /></svg>
                                 {favorited
                                     ? (selectedMessage.type === 'image' ? '取消收藏图片' : '取消收藏聊天消息')
                                     : (selectedMessage.type === 'image' ? '收藏图片' : '收藏聊天消息')}
                             </button>
                         );
                     })()}
-                    <button onClick={handleDeleteSingleMessage} className="w-full py-3 bg-red-50 text-red-500 font-medium rounded-2xl active:bg-red-100 transition-colors flex items-center justify-center gap-2">
+                    <button onClick={handleDeleteSingleMessage} className="w-full py-3 bg-red-50 text-red-500 font-medium rounded-2xl active:bg-red-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="delete">
                         删除消息
                     </button>
                 </div>
@@ -2953,47 +2953,47 @@ const GroupChat: React.FC = () => {
 
             {/* Edit Message Modal */}
             <Modal
-                isOpen={modalType === 'edit-message'} title="编辑内容" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
-                footer={<button onClick={confirmEditMessage} className={MODAL_PRIMARY_BUTTON_CLASS}>保存</button>}
+                isOpen={modalType === 'edit-message'} title="编辑内容" chatDialog="edit-message" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
+                footer={<button onClick={confirmEditMessage} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>保存</button>}
             >
                 <textarea
                     value={editContent}
                     onChange={e => setEditContent(e.target.value)}
-                    className="w-full h-32 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-primary/20 transition-all text-sm text-slate-800 leading-relaxed"
+                    className="w-full h-32 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-primary/20 transition-all text-sm text-slate-800 leading-relaxed sully-chat-dialog-input"
                 />
             </Modal>
 
             {/* Transfer Modal — 红包 2.0：拼手气 / 专属 */}
-            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={MODAL_PRIMARY_BUTTON_CLASS}>塞进红包</button>}>
+            <Modal isOpen={modalType === 'transfer'} title="发送红包" chatDialog="red-packet" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>塞进红包</button>}>
                 <div className="space-y-4">
                     {/* Tab 切换 */}
                     <SegmentedControl
                         options={[{ value: 'lucky', label: '拼手气' }, { value: 'direct', label: '专属' }]}
                         value={packetTab}
                         onChange={setPacketTab}
-                        aria-label="红包类型"
+                        aria-label="红包类型" className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
                     />
 
-                    <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto" /></div>
+                    <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto sully-chat-dialog-icon" /></div>
 
                     <TransferAmountInput value={transferAmount} onChange={setTransferAmount} label={packetTab === 'lucky' ? '总金额' : '金额'} autoFocus />
 
                     {packetTab === 'lucky' ? (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">份数（随机金额）</label>
-                            <input type="text" inputMode="numeric" value={packetShares} onChange={e => setPacketShares(e.target.value.replace(/\D/g, ''))} className="w-full px-5 py-3 bg-slate-100 rounded-2xl text-lg font-bold outline-none text-slate-800" />
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block sully-chat-dialog-label">份数（随机金额）</label>
+                            <input type="text" inputMode="numeric" value={packetShares} onChange={e => setPacketShares(e.target.value.replace(/\D/g, ''))} className="w-full px-5 py-3 bg-slate-100 rounded-2xl text-lg font-bold outline-none text-slate-800 sully-chat-dialog-input" />
                         </div>
                     ) : (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">接收人（仅 TA 可领取）</label>
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block sully-chat-dialog-label">接收人（仅 TA 可领取）</label>
                             <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto pr-1">
                                 {(activeGroup?.members || []).map(mid => {
                                     const c = characters.find(ch => ch.id === mid);
                                     if (!c) return null;
                                     return (
-                                        <div key={mid} onClick={() => setPacketTargetId(mid)} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${packetTargetId === mid ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-100 bg-white hover:border-slate-300'}`}>
-                                            <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover" />
-                                            <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
+                                        <div key={mid} onClick={() => setPacketTargetId(mid)} data-selected={packetTargetId === mid || undefined} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${packetTargetId === mid ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-100 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}>
+                                            <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover sully-chat-dialog-avatar" />
+                                            <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium sully-chat-dialog-item-title">{c.name}</span>
                                         </div>
                                     );
                                 })}
@@ -3001,16 +3001,16 @@ const GroupChat: React.FC = () => {
                         </div>
                     )}
 
-                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，选填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300" />
+                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，选填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300 sully-chat-dialog-input" />
                 </div>
             </Modal>
 
             {/* Packet Detail Modal — 领取明细 + 用户抢/收/退 */}
-            <Modal isOpen={modalType === 'packet-detail'} title="红包详情" onClose={() => { setModalType('none'); setSelectedPacketId(null); }}>
+            <Modal isOpen={modalType === 'packet-detail'} title="红包详情" chatDialog="red-packet-detail" onClose={() => { setModalType('none'); setSelectedPacketId(null); }}>
                 {(() => {
                     const pMsg = messages.find(m => m.id === selectedPacketId);
                     const meta = pMsg?.metadata as GroupPacketMeta | undefined;
-                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6">该红包的数据已丢失</div>;
+                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6 sully-chat-dialog-note">该红包的数据已丢失</div>;
                     const status = effectivePacketStatus(meta, Date.now());
                     const senderName = pMsg.role === 'user' ? userProfile.name : nameOf(pMsg.charId);
                     const userClaimed = meta.claims.some(c => c.claimantId === 'user');
@@ -3019,15 +3019,15 @@ const GroupChat: React.FC = () => {
                     return (
                         <div className="space-y-4">
                             <div className="text-center">
-                                <div className="text-4xl mb-1">🧧</div>
-                                <div className="font-bold text-slate-800">{senderName} 的{meta.packetType === 'lucky' ? '拼手气' : '专属'}红包</div>
-                                <div className="text-xs text-slate-400 mt-1">「{meta.note}」</div>
-                                <div className="text-2xl font-black text-orange-500 mt-2">¥{meta.totalAmount}</div>
+                                <div className="text-4xl mb-1 sully-chat-dialog-icon">🧧</div>
+                                <div className="font-bold text-slate-800 sully-chat-dialog-section-title">{senderName} 的{meta.packetType === 'lucky' ? '拼手气' : '专属'}红包</div>
+                                <div className="text-xs text-slate-400 mt-1 sully-chat-dialog-desc">「{meta.note}」</div>
+                                <div className="text-2xl font-black text-orange-500 mt-2 sully-chat-dialog-value">¥{meta.totalAmount}</div>
                                 {meta.packetType === 'lucky' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份 · 已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
+                                    <div className="text-[10px] text-slate-400 mt-1 sully-chat-dialog-note">共 {meta.shares} 份 · 已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
                                 )}
                                 {meta.packetType === 'direct' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">发给 {nameOf(meta.targetId || '')} · {status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
+                                    <div className="text-[10px] text-slate-400 mt-1 sully-chat-dialog-note">发给 {nameOf(meta.targetId || '')} · {status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
                                 )}
                             </div>
 
@@ -3036,13 +3036,13 @@ const GroupChat: React.FC = () => {
                                     {meta.claims.map((c, i) => {
                                         const avatar = c.claimantId === 'user' ? userProfile.avatar : characters.find(ch => ch.id === c.claimantId)?.avatar;
                                         return (
-                                            <div key={i} className="flex items-center gap-3 bg-slate-50 rounded-xl px-3 py-2">
-                                                <TokenImg value={avatar} className="w-8 h-8 rounded-full object-cover" />
+                                            <div key={i} className="flex items-center gap-3 bg-slate-50 rounded-xl px-3 py-2 sully-chat-dialog-item">
+                                                <TokenImg value={avatar} className="w-8 h-8 rounded-full object-cover sully-chat-dialog-avatar" />
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="text-xs font-bold text-slate-700 truncate">{nameOf(c.claimantId)}</div>
-                                                    <div className="text-[9px] text-slate-400">{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                    <div className="text-xs font-bold text-slate-700 truncate sully-chat-dialog-item-title">{nameOf(c.claimantId)}</div>
+                                                    <div className="text-[9px] text-slate-400 sully-chat-dialog-time">{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                                                 </div>
-                                                <div className="text-sm font-black text-orange-500">¥{c.amount}</div>
+                                                <div className="text-sm font-black text-orange-500 sully-chat-dialog-value">¥{c.amount}</div>
                                             </div>
                                         );
                                     })}
@@ -3050,14 +3050,14 @@ const GroupChat: React.FC = () => {
                             )}
 
                             {canGrabLucky && (
-                                <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="w-full py-3 bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform">
+                                <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="w-full py-3 bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform sully-chat-dialog-primary">
                                     抢红包
                                 </button>
                             )}
                             {canResolveDirect && (
                                 <div className="flex gap-2">
-                                    <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="flex-1 py-3 bg-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform">收下</button>
-                                    <button onClick={() => handleUserPacketAction(pMsg, 'return')} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform">退回</button>
+                                    <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="flex-1 py-3 bg-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform sully-chat-dialog-primary">收下</button>
+                                    <button onClick={() => handleUserPacketAction(pMsg, 'return')} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform sully-chat-dialog-secondary">退回</button>
                                 </div>
                             )}
                         </div>
@@ -3141,24 +3141,24 @@ const GroupChat: React.FC = () => {
             })()}
 
             {/* 群聊记忆规则 */}
-            <Modal isOpen={modalType === 'help'} title="群聊记忆规则" onClose={() => setModalType('none')}>
+            <Modal isOpen={modalType === 'help'} title="群聊记忆规则" chatDialog="group-help" onClose={() => setModalType('none')}>
                 <div className="space-y-4 text-sm text-slate-600 leading-relaxed">
-                    <div className="rounded-2xl bg-primary/10 border border-primary/20 p-4 text-slate-700">
+                    <div className="rounded-2xl bg-primary/10 border border-primary/20 p-4 text-slate-700 sully-chat-dialog-callout">
                         角色隔天在私聊提起群里的事，可能是这轮对话用到了近期群聊或公共话题盒。保留着旧版个人群聊记忆的角色，也可能想起那些旧事。
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">最近群聊</div>
-                        <p>角色生成私聊回复时，会看到自己参与群聊中的最近一段消息。记录同时带具体日期和“约 N 天前”，避免把旧消息误认成刚刚发生。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">最近群聊</div>
+                        <p className="sully-chat-dialog-desc">角色生成私聊回复时，会看到自己参与群聊中的最近一段消息。记录同时带具体日期和“约 N 天前”，避免把旧消息误认成刚刚发生。</p>
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">公共话题盒</div>
-                        <p>群聊积累到一定数量后，较旧内容会被压缩成群成员共享的话题盒，并进入各成员的私聊背景。因此旧话题可能在之后再次被提起。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">公共话题盒</div>
+                        <p className="sully-chat-dialog-desc">群聊积累到一定数量后，较旧内容会被压缩成群成员共享的话题盒，并进入各成员的私聊背景。因此旧话题可能在之后再次被提起。</p>
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">如何整理？</div>
-                        <p>打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点击「立即整理当前可归档内容」即可为本群整理一次，摘要卡将发送至各成员的私聊。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">如何整理？</div>
+                        <p className="sully-chat-dialog-desc">打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点击「立即整理当前可归档内容」即可为本群整理一次，摘要卡将发送至各成员的私聊。</p>
                     </div>
-                    <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500">
+                    <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500 sully-chat-dialog-callout">
                         模型看到一段记录，不代表必须马上回应；是否主动提起仍会受当前话题和角色性格影响。
                     </div>
                 </div>
@@ -3166,16 +3166,16 @@ const GroupChat: React.FC = () => {
 
             {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
             <Modal
-                isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" onClose={() => setModalType('none')}
-                footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200">保存</button>}
+                isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" chatDialog="html-prompt" onClose={() => setModalType('none')}
+                footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200 sully-chat-dialog-primary">保存</button>}
             >
                 <div className="space-y-3">
-                    <p className="text-[10px] text-slate-400 leading-relaxed">追加在内置 HTML 提示词之后（不覆盖）。可以写卡片风格偏好、常用配色、想要的卡片类型等。</p>
+                    <p className="text-[10px] text-slate-400 leading-relaxed sully-chat-dialog-desc">追加在内置 HTML 提示词之后（不覆盖）。可以写卡片风格偏好、常用配色、想要的卡片类型等。</p>
                     <textarea
                         value={tempHtmlPrompt}
                         onChange={e => setTempHtmlPrompt(e.target.value)}
                         placeholder="例如：卡片统一用暖色系、圆角 16px；多用进度条和标签组……"
-                        className="w-full h-36 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-fuchsia-300 transition-all text-sm text-slate-800 placeholder:text-slate-400 leading-relaxed"
+                        className="w-full h-36 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-fuchsia-300 transition-all text-sm text-slate-800 placeholder:text-slate-400 leading-relaxed sully-chat-dialog-input"
                     />
                 </div>
             </Modal>

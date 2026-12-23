@@ -4,6 +4,7 @@ import {characterRemark} from '../../utils/characterRemark';
 import {isImageValue} from '../../utils/blobRef';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {filterCharactersByGroup,sortCharacterGroups,GROUP_FILTER_ALL,GROUP_FILTER_UNGROUPED} from '../character/CharacterGroupFilter';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
 import {MomentArt,type Festival} from './MomentArt';
 import {FifthPresence} from './christmas/fifth/FifthPresence';
@@ -55,8 +56,8 @@ type LobbyProps={
     memory:React.MutableRefObject<MomentView>; close:()=>void; blocked:boolean; direct?:boolean; onHold?:(id:number)=>void;
 };
 
-function Icon({name}:{name:'back'|'next'|'find'|'close'|'filter'|'arrow'|'down'}){
-    const paths={back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',find:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',close:'M6 6l12 12M6 18 18 6',filter:'M3 7h6m4 0h8M3 17h11m4 0h3M9 4v6m8 4v6',arrow:'M3 12h17m-6-6 6 6-6 6',down:'m5 9 7 7 7-7'};
+function Icon({name}:{name:'back'|'next'|'find'|'filter'|'arrow'|'down'}){
+    const paths={back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',find:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',filter:'M3 7h6m4 0h8M3 17h11m4 0h3M9 4v6m8 4v6',arrow:'M3 12h17m-6-6 6 6-6 6',down:'m5 9 7 7 7-7'};
     return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
@@ -143,10 +144,8 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <div className="sm-tools">
                 <div className="sm-search">
                     <Icon name="find"/>
-                    <input ref={input} enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
-                        autoComplete="off" spellCheck={false} value={query} onChange={e=>filter({query:e.target.value})}
-                        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur();}}/>
-                    {!!query&&<button type="button" aria-label="清空搜索" onClick={()=>{filter({query:''});input.current?.focus();}}><Icon name="close"/></button>}
+                    <SearchField ref={input} icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
+                        spellCheck={false} value={query} onChange={value=>filter({query:value})}/>
                 </div>
                 {grouped&&<label className="sm-groups" data-filtered={group!==GROUP_FILTER_ALL}>
                     <Icon name="filter"/><span>{group===GROUP_FILTER_ALL?'分组':groupNames.get(group)||'未分组'}</span><Icon name="down"/>

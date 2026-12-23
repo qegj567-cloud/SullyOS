@@ -8,8 +8,9 @@ import { study } from './study';
 import { presence } from './presence';
 import { vr } from './vr';
 import { festival } from './festival';
+import { christmas } from './christmas';
 
-export const DEMO_GROUPS: Record<string, DemoGroup> = { chat, social, tools, study, presence, vr, festival };
+export const DEMO_GROUPS: Record<string, DemoGroup> = { chat, social, tools, study, presence, vr, festival, christmas };
 
 /** 键与 purpose 是否对得上；结尾的 `*` 按前缀算。 */
 export const matchesPurpose = (key: string, purpose: string): boolean =>

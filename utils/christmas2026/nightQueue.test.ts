@@ -37,7 +37,7 @@ describe('守夜请求预算', () => {
         expect(log.at(-1)).toMatchObject({stage:'stopped', count:1});
     });
     it('只收录这一章的对白，不接受模型制定的结局和数值', async () => {
-        mocks.send.mockResolvedValueOnce({choices:[{message:{content:'{"music":"我来打拍子。","bell":"违禁","ending":"window","score":100}'}}]});
+        mocks.send.mockResolvedValueOnce({choices:[{message:{content:'<thought>{"music":"草稿"}</thought>{"music":"我来打拍子。","bell":"违禁","ending":"window","score":100}'}}]});
         const signal = new AbortController().signal;
         const actor={memoryPalaceInjection:'另一场召回',roomPlatesInjection:'另一场门牌'};
         expect(await prepareNextLines(actor as any, {} as any, {} as any, 1, [], signal)).toEqual({music:'我来打拍子。'});

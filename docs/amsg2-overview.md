@@ -69,8 +69,8 @@
   - Worker 太旧，或者绑定没接上（`worker-outdated`）；
   - 这一刻连不上 Worker（`worker-unreachable`）；
   - 这一轮用到了只能在本机跑的东西：瑞幸 / 麦当劳小程序、Worker 连不上的 MCP 服务器（`mcp-worker-unreachable`）或小红书服务器（`xhs-worker-unreachable`）、遇到旧 Worker 或没探到版本的 SAR 模块。
-- 云端生成（日程、人格模拟、梦境、见面、记忆提取的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧或不认识这个用途（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有文本和图片以外的内容（`unsupported-content`）、带图的请求超过体积上限（`content-too-large`）、交任务时确定失败（`submit-failed`，含图片查缺或补传失败）、任务建了但起跳器没叫醒（`kick-failed`，先撤回再转本机）。没开 2.0、这个功能的云端生成关着、这套 API 没配齐，按用户的选择走本机。Worker 类、内容类和提交类的都进埋点「云端生成」。
-- 按设计只在本机跑、不算回退的：见面的感知开场和重掷开场白、手动发起的记忆提取。
+- 云端生成（日程、人格模拟、梦境、见面、记忆提取、事件压缩、认知消化的代跑）转本机的情况在 `utils/cloudGen/types.ts` 的 `CloudGenLocalReason`：Worker 太旧或不认识这个用途（`worker-unsupported`）、这一刻问不到（`worker-unreachable`）、消息里有文本和图片以外的内容（`unsupported-content`）、带图的请求超过体积上限（`content-too-large`）、交任务时确定失败（`submit-failed`，含图片查缺或补传失败）、任务建了但起跳器没叫醒（`kick-failed`，先撤回再转本机）。没开 2.0、这个功能的云端生成关着、这套 API 没配齐，按用户的选择走本机。Worker 类、内容类和提交类的都进埋点「云端生成」。
+- 按设计只在本机跑、不算回退的：见面的感知开场和重掷开场白，手动发起的记忆提取、认知消化的审视（尾声的门牌整理照常交云端）、事件盒重新整合、分步维护、旧记忆迁移和历史回填门牌。
 - 用户想上云却没上成的几种（Worker 太旧、连不上、SAR 遇到旧 Worker 或没探到版本、MCP 或小红书服务器连不上），输入框上方会弹提示条（`components/chat/InstantChatRouteNotice.tsx`）。点单小程序这类本来就该在本地的不弹。
 - 新增转本地的情况要登记到上面这张清单，并且同样要标明、要留 trace。没登记的回退按 bug 处理。
 
@@ -123,6 +123,7 @@
 - 云端有哪些数据，以云端实际存储为准。删除失败不能报成功。
 - 即时对话的输入在这一轮结束后立刻删除，7 天过期只是兜底，处理删除失败或这一轮一直没结束的情况。
 - 即时对话和云端生成带的图片按内容哈希单独存在 `amsg:chat-blob` 下，按最后一次被引用保留 7 天，全部图片在库里最多占 250 MB、超了从最久没被引用的清起，不随这一轮删除，也不随删角色清。见 [`amsg2-chat-blobs.md`](./amsg2-chat-blobs.md)。
+- 关掉角色的记忆宫殿、清空宫殿时，记忆提取、事件压缩、认知消化和门牌整理在飞的任务撤回，排队的和没处理完的结果清掉（`utils/memoryPalace/cloudWork.ts` 的 `dropCloudMemoryWork`）。
 - 云端生成（代跑）的输入在 `amsg:cloud-gen` 下，fire 收尾就删，3 天过期兜底；用户停止、删角色时客户端取消在飞的任务并撤掉输入。同一处还放着每个角色最近一条见面云端回复的正文，给见面离开提醒用：新的一条覆盖旧的，保留 3 天，用户停止那一轮或删角色时一并清掉。
 
 ### 部署与版本

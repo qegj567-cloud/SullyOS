@@ -452,21 +452,21 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
             {/* 长按菜单：修改 / 删除 */}
             {actionIdx !== null && schedule && schedule.slots[actionIdx] && (
                 <div
-                    className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+                    data-chat-dialog="schedule-item" className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm sully-chat-dialog-backdrop"
                     onClick={() => setActionIdx(null)}
                 >
                     <div
-                        className="w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+                        data-chat-dialog="schedule-item" className="w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden sully-chat-dialog"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="px-4 py-3 border-b border-slate-100">
-                            <p className="text-xs text-slate-400">日程项</p>
-                            <p className="text-sm font-bold text-slate-700 truncate">
+                        <div className="px-4 py-3 border-b border-slate-100 sully-chat-dialog-header">
+                            <p className="text-xs text-slate-400 sully-chat-dialog-label">日程项</p>
+                            <p className="text-sm font-bold text-slate-700 truncate sully-chat-dialog-title">
                                 {schedule.slots[actionIdx].startTime} · {schedule.slots[actionIdx].activity}
                             </p>
                         </div>
                         <button
-                            className="w-full py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"
+                            data-chat-dialog-item="edit" className="w-full py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors sully-chat-dialog-item"
                             onClick={() => {
                                 const i = actionIdx;
                                 setActionIdx(null);
@@ -476,7 +476,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             修改
                         </button>
                         <button
-                            className="w-full py-3 text-sm font-bold text-red-500 border-t border-slate-100 hover:bg-red-50 transition-colors"
+                            data-chat-dialog-item="delete" className="w-full py-3 text-sm font-bold text-red-500 border-t border-slate-100 hover:bg-red-50 transition-colors sully-chat-dialog-item"
                             onClick={async () => {
                                 const i = actionIdx;
                                 setActionIdx(null);
@@ -497,7 +497,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             删除
                         </button>
                         <button
-                            className="w-full py-3 text-sm text-slate-400 border-t border-slate-100 hover:bg-slate-50 transition-colors"
+                            className="w-full py-3 text-sm text-slate-400 border-t border-slate-100 hover:bg-slate-50 transition-colors sully-chat-dialog-secondary"
                             onClick={() => setActionIdx(null)}
                         >
                             取消

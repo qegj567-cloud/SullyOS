@@ -10,11 +10,11 @@ export function ChatHistoryReturnBar({ onBackToCurrent, returnLabel, onReturn }:
     return (
         <div className="sticky top-0 z-20 flex justify-center gap-2 pb-2 pointer-events-none">
             {returnLabel && (
-                <button type="button" onClick={onReturn} className="pointer-events-auto px-4 py-2 bg-white text-slate-700 rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform">
+                <button type="button" onClick={onReturn} className="pointer-events-auto px-4 py-2 bg-white text-slate-700 rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform sully-chat-history-return">
                     {returnLabel}
                 </button>
             )}
-            <button type="button" onClick={onBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary-fill text-on-primary rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
+            <button type="button" onClick={onBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary-fill text-on-primary rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5 sully-chat-history-latest">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" /></svg>
                 回到当前聊天
             </button>
@@ -36,7 +36,7 @@ export function ChatHistoryEdge({ direction, hasMore, onExtend }: { direction: '
                     {older ? '向上滑动查看更早消息' : '向下滑动查看较新消息'}
                 </button>
             ) : (
-                <span className="text-[11px] text-slate-400">{older ? '已到最早一条消息' : '已到当前最新消息'}</span>
+                <span className="text-[11px] text-slate-400 sully-chat-history-end">{older ? '已到最早一条消息' : '已到当前最新消息'}</span>
             )}
         </div>
     );

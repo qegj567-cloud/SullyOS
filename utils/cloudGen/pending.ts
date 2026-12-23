@@ -8,9 +8,12 @@
 
 import { CLOUD_GEN_PENDING_PREFIX, type CloudGenPurpose } from './types';
 
-const keyOf = (purpose: CloudGenPurpose, charId: string) => `${CLOUD_GEN_PENDING_PREFIX}${purpose}:${charId}`;
+/** 除了各功能，还有一格给排队等云端的门牌整理（memoryPalace/roomPlateCloud.ts）：它不是代跑，但同样是这台设备上的临时进度。 */
+type PendingSlot = CloudGenPurpose | 'memory-plate';
 
-export const readCloudGenPending = <T>(purpose: CloudGenPurpose, charId: string): T | null => {
+const keyOf = (purpose: PendingSlot, charId: string) => `${CLOUD_GEN_PENDING_PREFIX}${purpose}:${charId}`;
+
+export const readCloudGenPending = <T>(purpose: PendingSlot, charId: string): T | null => {
   try {
     const raw = localStorage.getItem(keyOf(purpose, charId));
     return raw ? (JSON.parse(raw) as T) : null;
@@ -20,12 +23,12 @@ export const readCloudGenPending = <T>(purpose: CloudGenPurpose, charId: string)
 };
 
 /** 写不进去时抛出，让落地函数报失败、结果留在收件箱等下次再落，而不是悄悄丢掉。 */
-export const writeCloudGenPending = (purpose: CloudGenPurpose, charId: string, value: unknown): void => {
+export const writeCloudGenPending = (purpose: PendingSlot, charId: string, value: unknown): void => {
   localStorage.setItem(keyOf(purpose, charId), JSON.stringify(value));
 };
 
 /** 哪些角色有这个功能还没看的结果。 */
-export const listCloudGenPendingChars = (purpose: CloudGenPurpose): string[] => {
+export const listCloudGenPendingChars = (purpose: PendingSlot): string[] => {
   const prefix = keyOf(purpose, '');
   try {
     return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
@@ -35,6 +38,6 @@ export const listCloudGenPendingChars = (purpose: CloudGenPurpose): string[] => 
   }
 };
 
-export const clearCloudGenPending = (purpose: CloudGenPurpose, charId: string): void => {
+export const clearCloudGenPending = (purpose: PendingSlot, charId: string): void => {
   try { localStorage.removeItem(keyOf(purpose, charId)); } catch { /* 清不掉下次再清 */ }
 };

@@ -24,14 +24,14 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
         readChatRecordPage(owner, bounds[page]).then(result => { if (!cancelled) { setRows(result.messages); setMore(result.hasMore); } }).catch(() => { if (!cancelled) setStatus('读取失败，请重新打开'); }).finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
     }, [view, page, owner.id, owner.group, revision]);
-    return <>{confirmDialog}<Modal isOpen title={view ? '查看聊天记录' : '聊天记录管理'} onClose={() => { if (!busy) onClose(); }}>
+    return <>{confirmDialog}<Modal chatDialog="record-manager" isOpen title={view ? '查看聊天记录' : '聊天记录管理'} onClose={() => { if (!busy) onClose(); }}>
         <div className="space-y-4 text-slate-800 [color-scheme:light]">
-            <p className="text-sm">{name} · 共 {total === null ? '…' : total} 条</p>
-            {status && <p role="status" className="text-sm text-primary">{status}</p>}
+            <p className="text-sm sully-chat-dialog-note">{name} · 共 {total === null ? '…' : total} 条</p>
+            {status && <p role="status" className="text-sm text-primary sully-chat-dialog-note">{status}</p>}
             {!view ? <div className="flex flex-col gap-3">
-                <button disabled={busy} onClick={() => fileInput.current?.click()} className="p-3 rounded-xl bg-slate-100">导入聊天记录</button>
-                <p className="text-xs text-slate-500">支持本应用导出的 TXT，追加到当前会话，不覆盖原记录、不自动生成回复。重复导入会产生重复记录；图片、表情和语音附件只能还原文字占位。时间按本机时区解释。</p>
-                <button disabled={busy} className="p-3 rounded-xl bg-slate-100" onClick={async () => {
+                <button disabled={busy} onClick={() => fileInput.current?.click()} className="p-3 rounded-xl bg-slate-100 sully-chat-dialog-secondary">导入聊天记录</button>
+                <p className="text-xs text-slate-500 sully-chat-dialog-desc">支持本应用导出的 TXT，追加到当前会话，不覆盖原记录、不自动生成回复。重复导入会产生重复记录；图片、表情和语音附件只能还原文字占位。时间按本机时区解释。</p>
+                <button disabled={busy} className="p-3 rounded-xl bg-slate-100 sully-chat-dialog-secondary" onClick={async () => {
                     setBusy(true); setStatus('正在导出…');
                     try {
                         const chunks: string[] = []; let before: number | undefined;
@@ -41,7 +41,7 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
                         setStatus(String(result) === 'cancelled' ? '已取消导出' : '聊天记录已导出');
                     } catch { setStatus('导出失败，请重试'); } finally { setBusy(false); }
                 }}>导出聊天记录</button>
-                <button disabled={busy} className="p-3 rounded-xl bg-primary-fill text-on-primary" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
+                <button disabled={busy} className="p-3 rounded-xl bg-primary-fill text-on-primary sully-chat-dialog-primary" onClick={() => { setView(true); trackEvent('查看聊天记录'); }}>查看聊天记录</button>
                 <input ref={fileInput} type="file" accept=".txt,text/plain" className="hidden" onChange={async e => {
                     const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
                     setBusy(true); setStatus('');
@@ -53,9 +53,9 @@ export default function ChatRecordManager({ owner, name, senderNameOf, onClose, 
                     } catch (e) { setStatus(e instanceof Error ? e.message : '导入失败'); trackEvent('导入聊天记录失败'); } finally { setBusy(false); }
                 }} />
             </div> : <>
-                <div className="flex items-center gap-3 text-sm"><button disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>上一页</button><span>第 {page + 1} 页 · 每页 50 条</span><button disabled={loading || !more} onClick={() => { setBounds(b => [...b.slice(0, page + 1), rows[0].id]); setPage(p => p + 1); }}>下一页</button><button onClick={() => setView(false)}>返回管理</button></div>
+                <div className="flex items-center gap-3 text-sm"><button className="sully-chat-dialog-action" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>上一页</button><span className="sully-chat-dialog-note">第 {page + 1} 页 · 每页 50 条</span><button className="sully-chat-dialog-action" disabled={loading || !more} onClick={() => { setBounds(b => [...b.slice(0, page + 1), rows[0].id]); setPage(p => p + 1); }}>下一页</button><button className="sully-chat-dialog-action" onClick={() => setView(false)}>返回管理</button></div>
                 <div className="max-h-[55vh] overflow-y-auto space-y-3" key={page}>
-                    {loading ? <p>正在读取…</p> : !rows.length ? <p>暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{m.role === 'user' ? '我' : m.role === 'assistant' ? (senderNameOf?.(m) || name) : '系统'} · {new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary>展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm">{m.content.slice(2000)}</p></details>}</article>)}
+                    {loading ? <p className="sully-chat-dialog-note">正在读取…</p> : !rows.length ? <p className="sully-chat-dialog-note">暂无记录</p> : rows.map(m => <article key={m.id} className="rounded-xl bg-slate-50 p-3 sully-chat-dialog-item"><p className="text-xs text-slate-500 sully-chat-dialog-item-title">{m.role === 'user' ? '我' : m.role === 'assistant' ? (senderNameOf?.(m) || name) : '系统'} · {new Date(m.timestamp).toLocaleString()}</p><p className="whitespace-pre-wrap break-words text-sm mt-2 sully-chat-dialog-item-desc">{m.content.slice(0, 2000)}</p>{m.content.length > 2000 && <details><summary className="sully-chat-dialog-action">展开余下正文</summary><p className="whitespace-pre-wrap break-words text-sm sully-chat-dialog-item-desc">{m.content.slice(2000)}</p></details>}</article>)}
                 </div>
             </>}
         </div>

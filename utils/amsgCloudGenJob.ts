@@ -57,7 +57,7 @@ export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
  * 接入代跑的功能。新增一项要同步 Worker bundle（结果和凭据行都按它认）；Worker 在 /config-check
  * 的 cloudGenPurposes 里报自己认识哪些，前端按用途问（probeCloudGenSupportDetailed）。
  */
-export const CLOUD_GEN_PURPOSES = ['schedule', 'persona-sim', 'dream', 'date', 'memory-extract'] as const;
+export const CLOUD_GEN_PURPOSES = ['schedule', 'persona-sim', 'dream', 'date', 'memory-extract', 'memory-compress', 'memory-digest'] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];
 
 export const isCloudGenPurpose = (value: unknown): value is CloudGenPurpose =>

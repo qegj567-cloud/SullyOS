@@ -276,7 +276,7 @@ describe('卸载、更新和恢复备份时清掉桌面上的组件', () => {
   it('卸载清掉这个 App 的全部组件，更新只清不再登记的', () => {
     const manager = read('apps/AppManagerApp.tsx');
     expect(manager).toContain('removeCustomAppWidgetsPatch(theme, app.id)');
-    expect(manager).toContain("removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id))");
+    expect(read('components/customApps/CustomAppInstallPage.tsx')).toContain("removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id))");
   });
 
   it('恢复备份时在自定义 App 写完之后按库里读出的列表清，不按内存里的已装列表', () => {

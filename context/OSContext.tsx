@@ -177,7 +177,8 @@ import {
   repairMissingAutoArchiveMemories,
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
-import { dropCloudExtraction, MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
+import { dropCloudMemoryWork } from '../utils/memoryPalace/cloudWork';
+import { MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
 import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
@@ -3954,7 +3955,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             console.error('[Home3D MemoryPalace] 后台处理失败', error);
             addToast('家园记忆整理失败', 'error');
           });
-          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudExtraction(id);
+          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudMemoryWork(id);
           markAmsgStateDirty({ char: target, userProfile, groups, realtimeConfig });
           const oldHomeEvents=new Map(homeRecords(before?.home3D).map(record=>[record.id,record]));
           const nextHomeEvents=homeRecords(target.home3D);

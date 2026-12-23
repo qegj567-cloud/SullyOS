@@ -85,6 +85,7 @@ const WorldHomeApp = lazyApp(() => import('../apps/WorldHomeApp'));
 const CharCreatorDevApp = lazyApp(() => import('../apps/CharCreatorDevApp'));
 const CustomAppRunner = lazyApp(() => import('../apps/CustomAppRunner'));
 const AppManagerApp = lazyApp(() => import('../apps/AppManagerApp'));
+const AppMarketApp = lazyApp(() => import('../apps/AppMarketApp'));
 const SpecialMomentsApp = lazyApp(() => import('./ValentineEvent').then(m => ({ default: m.SpecialMomentsApp })));
 
 // 仅供「桌面稳定后的空闲串行预热」。严格 await 前一个再取下一个，且任何用户操作都会停止队列。
@@ -121,7 +122,7 @@ const APP_BY_ID: Partial<Record<AppID, PreloadableLazy>> = {
   [AppID.Guidebook]: GuidebookApp, [AppID.LifeSim]: LifeSimApp, [AppID.MemoryPalace]: MemoryPalaceApp,
   [AppID.Handbook]: HandbookApp, [AppID.QQBridge]: QQBridge, [AppID.HotNews]: HotNewsApp,
   [AppID.VRWorld]: VRWorldApp, [AppID.CharCreatorDev]: CharCreatorDevApp, [AppID.SpecialMoments]: SpecialMomentsApp,
-  [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp,
+  [AppID.WorldHome]: WorldHomeApp, [AppID.CustomApp]: CustomAppRunner, [AppID.AppManager]: AppManagerApp, [AppID.AppMarket]: AppMarketApp,
 };
 // AppIcon 的 pointerdown 只预取用户正在点的 App；失败时由 preloadableLazy 清缓存，点击可正常重试。
 setAppPayloadWarmer((id: AppID) => APP_BY_ID[id]?.preload());
@@ -440,7 +441,7 @@ const TOAST_MARK_PATH = { success: 'm4.5 12.75 6 6 9-13.5', error: 'M6 18 18 6M6
 
 // 提示条开头的圆形标记：成功打勾、失败打叉、普通提示是一个 i
 const ToastMark: React.FC<{ type: keyof typeof TOAST_MARK_TONE }> = ({ type }) => (
-  <span aria-hidden="true" className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${TOAST_MARK_TONE[type]}`}>
+  <span aria-hidden="true" className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${TOAST_MARK_TONE[type]} sully-toast-icon`}>
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3.5} stroke="currentColor" className="w-[13px] h-[13px]">
       <path strokeLinecap="round" strokeLinejoin="round" d={TOAST_MARK_PATH[type]} />
     </svg>
@@ -453,9 +454,9 @@ const ToastStack: React.FC = () => {
   return (
     <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
         {toasts.map(toast => (
-           <div key={toast.id} className="animate-fade-in inline-flex items-center gap-2.5 w-max max-w-[min(85vw,320px)] pl-2 pr-4 py-2 rounded-[22px] bg-white/95 shadow-xl ring-1 ring-black/5">
+           <div key={toast.id} data-toast={toast.type} className="animate-fade-in inline-flex items-center gap-2.5 w-max max-w-[min(85vw,320px)] pl-2 pr-4 py-2 rounded-[22px] bg-white/95 shadow-xl ring-1 ring-black/5 sully-toast">
                <ToastMark type={toast.type} />
-               <span className="min-w-0 text-left text-[13px] leading-5 font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere]">{toast.message}</span>
+               <span className="min-w-0 text-left text-[13px] leading-5 font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere] sully-toast-text">{toast.message}</span>
            </div>
         ))}
      </div>
@@ -1128,6 +1129,7 @@ const PhoneShell: React.FC = () => {
       case AppID.CharCreatorDev: return <CharCreatorDevApp />;
       case AppID.CustomApp: return <CustomAppRunner />;
       case AppID.AppManager: return <AppManagerApp />;
+      case AppID.AppMarket: return <AppMarketApp />;
       case AppID.Launcher:
         return deferLauncher ? null : <LauncherImages.Provider value={launcherImages}><Launcher /></LauncherImages.Provider>;
       default: return <Launcher />;

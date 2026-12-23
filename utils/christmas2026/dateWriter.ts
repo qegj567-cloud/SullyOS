@@ -1,4 +1,5 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveDialogueApi } from '../characterApi';
 import { recentText } from './christmasContext';
 import { ContextBuilder } from '../context';
@@ -49,8 +50,9 @@ function withoutReasoning(raw: unknown) {
 
 function decode(raw: string, fields: string[]) {
     if (typeof raw !== 'string' || raw.length > 64000) invalid('响应为空或过长');
-    const body = raw.trim()
-        .replace(/^<(think|thinking|analysis|reasoning|reasoning_content)\b[^>]*>[\s\S]*?<\/\1>\s*/i, '')
+    // 公共规则只认 think / thinking / thought，另外三种标签在这里补上；先去掉它们，免得里面提到的 <think> 被当成没写完的思考。
+    const body = splitInlineThinking(raw.trim()
+        .replace(/^<(analysis|reasoning|reasoning_content)\b[^>]*>[\s\S]*?<\/\1>\s*/i, '')).content.trim()
         .replace(/^\x60{3}(?:jsonc?)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1').trim();
     if (!/^[{｛][\s\S]*[}｝]$/.test(body) || /[}｝]\s*[{｛]/.test(body)) invalid('需要单个 JSON 对象');
     let value: unknown;
