@@ -7,11 +7,16 @@ const h = vi.hoisted(() => ({
   ready: true,
   config: {} as Record<string, unknown>,
   support: 'supported' as 'supported' | 'unsupported' | 'unknown',
+  /** Worker 认识的功能；null = 都认识。 */
+  knownPurposes: null as string[] | null,
   schedule: vi.fn(),
   cancelTask: vi.fn(async () => ({ alreadyGone: false })),
   clearClientStateValue: vi.fn(async () => {}),
   getRemoteTaskStatus: vi.fn(async () => ({ state: 'pending' })),
   maybeCreated: false,
+  /** 探测一直不回来（Worker 连不通时的样子）。 */
+  probeHangs: false,
+  probeCalls: 0,
   recordCloudApiCall: vi.fn(),
   settleCloudApiCall: vi.fn(),
   trackEvent: vi.fn(),
@@ -21,7 +26,11 @@ vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => h.ready }
 vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => h.config } }));
 vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
-    probeCloudGenSupportDetailed: async () => h.support,
+    probeCloudGenSupportDetailed: async (purpose: string) => {
+      h.probeCalls++;
+      if (h.probeHangs) await new Promise(() => {});
+      return h.knownPurposes && !h.knownPurposes.includes(purpose) ? 'unsupported' : h.support;
+    },
     scheduleBackgroundJob: h.schedule,
     cancelTask: h.cancelTask,
     clearClientStateValue: h.clearClientStateValue,
@@ -37,7 +46,7 @@ vi.mock('../apiCallLog', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
 
-import { trySubmitCloudGeneration } from './submit';
+import { resetInteractiveProbeBackoffForTesting, trySubmitCloudGeneration } from './submit';
 import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, putCloudGenJob } from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
 import { CLOUD_GEN_NAMESPACE } from '../amsgCloudGenJob';
@@ -59,7 +68,11 @@ beforeEach(() => {
   h.ready = true;
   h.config = {};
   h.support = 'supported';
+  h.knownPurposes = null;
   h.maybeCreated = false;
+  h.probeHangs = false;
+  h.probeCalls = 0;
+  resetInteractiveProbeBackoffForTesting();
   h.schedule.mockReset().mockResolvedValue({ uuid: 'ignored', dispatch: 'kicked' });
   h.cancelTask.mockClear();
   h.clearClientStateValue.mockClear();
@@ -96,6 +109,19 @@ describe('门的顺序', () => {
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'worker-unsupported' });
   });
 
+  it('旧 Worker 只认识原来几项：见面转本机，日程照常交', async () => {
+    h.knownPurposes = ['schedule', 'persona-sim', 'dream'];
+    expect(await trySubmitCloudGeneration(input({ purpose: 'date' }))).toEqual({ route: 'local', reason: 'worker-unsupported' });
+    expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
+  });
+
+  it('后台用途（记忆提取）没有开关：存着关也照交，永远不通知', async () => {
+    h.config = { cloudGen: { 'memory-extract': { enabled: false, notify: true } } };
+    expect((await trySubmitCloudGeneration(input({ purpose: 'memory-extract' }))).route).toBe('cloud');
+    expect(h.schedule.mock.calls[0][0].jobInput.notify).toBeNull();
+    expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-memory-extract');
+  });
+
   it('有在飞的 → busy；问不到 Worker 时也先看在飞', async () => {
     putCloudGenJob(running());
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId: 'old-job' });
@@ -114,8 +140,39 @@ describe('门的顺序', () => {
     expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
   });
 
-  it('消息里有图片这类非纯文本 → 本机', async () => {
-    const messages = [{ role: 'user', content: [{ type: 'text', text: '看图' }] }];
+  it('纯文本请求在过门期间被停止：不登记、不交任务，抛出中断', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(trySubmitCloudGeneration(input({ signal: controller.signal }))).rejects.toMatchObject({ name: 'AbortError' });
+    expect(getCloudGenJob('c1', 'schedule')).toBeNull();
+    expect(h.schedule).not.toHaveBeenCalled();
+  });
+
+  it('在原处等的功能问不到 Worker：等 4 秒就转本机，之后一分钟不再问', async () => {
+    vi.useFakeTimers();
+    try {
+      h.probeHangs = true;
+      const first = trySubmitCloudGeneration(input({ purpose: 'date' }));
+      await vi.advanceTimersByTimeAsync(3_900);
+      await expect(Promise.race([first, Promise.resolve('pending')])).resolves.toBe('pending');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await first).toEqual({ route: 'local', reason: 'worker-unreachable' });
+      expect(h.probeCalls).toBe(1);
+
+      expect(await trySubmitCloudGeneration(input({ purpose: 'date' }))).toEqual({ route: 'local', reason: 'worker-unreachable' });
+      expect(h.probeCalls).toBe(1);
+
+      h.probeHangs = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await trySubmitCloudGeneration(input({ purpose: 'date' }))).route).toBe('cloud');
+      expect(h.probeCalls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('消息里有文本和图片以外的内容 → 本机', async () => {
+    const messages = [{ role: 'user', content: [{ type: 'input_audio', input_audio: { data: 'AA' } }] }];
     expect(await trySubmitCloudGeneration(input({ messages }))).toEqual({ route: 'local', reason: 'unsupported-content' });
   });
 });
@@ -154,6 +211,14 @@ describe('交出去', () => {
     await trySubmitCloudGeneration(input({ purpose: 'dream', notifyCopy: { title: '小明', body: '梦做好了' } }));
     expect(h.schedule.mock.calls[0][0].jobInput.notify).toEqual({ title: '小明', body: '梦做好了' });
     expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-dream');
+  });
+
+  it('见面重掷换掉的旧正文只进任务输入；没给时输入里没有这个字段', async () => {
+    await trySubmitCloudGeneration(input({ purpose: 'date', dateRerollReplaces: '旧回复' }));
+    expect(h.schedule.mock.calls[0][0].jobInput.dateRerollReplaces).toBe('旧回复');
+    expect(JSON.stringify(getCloudGenJob('c1', 'date'))).not.toContain('旧回复');
+    await trySubmitCloudGeneration(input());
+    expect(h.schedule.mock.calls[1][0].jobInput).not.toHaveProperty('dateRerollReplaces');
   });
 
   it('服务端明确拒了 → 撤掉登记、调用记录标已顶替、转本机', async () => {
@@ -227,7 +292,7 @@ describe('埋点只报写死的枚举', () => {
       .toEqual({ 功能: '梦境', 结果: '已丢弃', 云端用时: '未知', 原因: '查不到登记' });
   });
 
-  it('失败原因按白名单从错误码映射；单次调用撞 5 分钟上限靠超时字样认出来', () => {
+  it('失败原因按白名单从错误码映射；单次调用撞 10 分钟上限靠超时字样认出来', () => {
     const reasonOf = (code: string, message = '') => buildCloudGenAnalytics('schedule', 'failed', { error: { code, message } })?.原因;
     expect(reasonOf('AGENTIC_TOTAL_TIMEOUT')).toBe('超时');
     expect(reasonOf('llm-timeout')).toBe('超时');

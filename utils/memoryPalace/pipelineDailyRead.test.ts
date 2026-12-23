@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DB } from '../db';
 import type { Message } from '../../types';
 import { isMessageSemanticallyRelevant } from '../messageFormat';
-import { processNewMessages } from './pipeline';
+import { clearExtractionBackoff, processNewMessages } from './pipeline';
 import * as extraction from './extraction';
 import * as related from './relatedMemories';
 import { getReliableMemoryPalaceHighWaterMark, setReliableMemoryPalaceHighWaterMark } from './highWaterMark';
@@ -91,6 +91,7 @@ describe('记忆整理 · 日常路径只读水位线之后的一段', () => {
         const extract = vi.spyOn(extraction, 'extractMemoriesFromBuffer').mockRejectedValue(new Error('test: extraction failed'));
         for (let attempt = 0; attempt < 2; attempt++) {
             await processNewMessages([], charId, 'C', emb, llm, 'U');
+            clearExtractionBackoff(charId);
             expect(extract.mock.calls[attempt][0].map(message => message.id)).toEqual(ids.slice(85, 185));
             expect(await getReliableMemoryPalaceHighWaterMark(charId)).toBe(ids[84]);
         }

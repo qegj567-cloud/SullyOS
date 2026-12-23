@@ -19,7 +19,8 @@ import { resolveDialogueApi } from './characterApi';
 import { hasProviderConsent } from './providerConsent';
 
 export const DATE_LEAVE_DEFAULT_MINUTES = 5;
-export const DATE_LEAVE_MIN_MINUTES = 1;
+// 本地计时不等还没回来的见面回复，等待太短时提醒会抢在回复前面。
+export const DATE_LEAVE_MIN_MINUTES = 3;
 export const DATE_LEAVE_MAX_MINUTES = 60;
 
 export const resolveDateLeaveDelayMinutes = (char: Pick<CharacterProfile, 'dateLeaveReminder'>): number => {

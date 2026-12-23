@@ -154,7 +154,7 @@ interface SafeRuntimeConfigSnapshot {
     remoteVector: { enabled: boolean; initialized: boolean };
 }
 
-function fnv1a32Hex(input: string): string {
+export function fnv1a32Hex(input: string): string {
     let hash = 0x811c9dc5;
     for (let i = 0; i < input.length; i += 1) {
         hash ^= input.charCodeAt(i);

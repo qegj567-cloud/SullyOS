@@ -185,6 +185,7 @@ import ErrorDialog from './os/ErrorDialog';
 import BootSequence from './os/BootSequence';
 import { setAppPayloadWarmer, shouldUseIdleAppPreload } from './os/appPreload';
 import { errorDetails } from '../utils/errorSelfCheck';
+import { isDateLostOnReload } from '../utils/dateCloudScene';
 import { isBrowserBackGuardState, listenForAppBrowserBack } from '../utils/browserBackGuard';
 
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
@@ -1335,12 +1336,12 @@ const PhoneShell: React.FC = () => {
 
        <FeedbackInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || !sysIdle || invitationBlocked}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || isDateLostOnReload(suspendedDate) || !!errorDialog || !sysIdle || invitationBlocked}
        />
 
        <BeautyRepoInvitation
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
-         blocked={activeApp !== AppID.Launcher || !!suspendedCall || !!suspendedDate || !!errorDialog || !sysIdle || invitationBlocked}
+         blocked={activeApp !== AppID.Launcher || !!suspendedCall || isDateLostOnReload(suspendedDate) || !!errorDialog || !sysIdle || invitationBlocked}
        />
        {!beforeBackupBlocked && showAutoBackupSetup && (
          <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />

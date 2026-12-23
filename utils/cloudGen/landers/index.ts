@@ -9,6 +9,8 @@ const LOADERS: Record<CloudGenPurpose, () => Promise<{ lander: CloudGenLander }>
   schedule: () => import('./schedule'),
   'persona-sim': () => import('./personaSim'),
   dream: () => import('./dream'),
+  date: () => import('./date'),
+  'memory-extract': () => import('./memoryExtract'),
 };
 
 export const loadCloudGenLander = async (purpose: CloudGenPurpose): Promise<CloudGenLander> =>

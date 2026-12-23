@@ -41,7 +41,7 @@ export interface CharCloudPurgePlan {
   credPurposes: readonly LlmCredentialPurpose[];
   /** 撤掉还在飞的记忆宫殿门牌整理（任务行 + 它那份一次性输入）。 */
   inFlightPlateJob: boolean;
-  /** 撤掉还在飞的云端生成（日程 / 人格模拟 / 梦境），本机登记表里的记录一并删掉。 */
+  /** 撤掉还在飞的云端生成（各功能都算），本机登记表里的记录一并删掉。 */
   inFlightCloudGen?: boolean;
 }
 
@@ -182,6 +182,14 @@ export const purgeCloudCharById = async (
   }
 
   if (!plan.clientState) return { status: 'cleared', keys: [] };
+
+  // 这个角色最近一条见面云端回复的正文记在 amsg:cloud-gen 下（见面离开提醒要读它），同样不在角色命名空间里。
+  try {
+    const { CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey } = await import('./amsgCloudGenJob');
+    await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(charId));
+  } catch (error) {
+    console.warn('[Amsg2CharCleanup] 删角色时清云端记下的见面回复失败（等 TTL 兜底）', error);
+  }
 
   try {
     const keys = await ActiveMsgClient.clearCharClientState(charId);

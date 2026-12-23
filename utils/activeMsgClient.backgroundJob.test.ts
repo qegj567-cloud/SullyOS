@@ -280,15 +280,38 @@ describe('代跑能力探测', () => {
   })));
 
   it('报了 cloudGen 才算支持；跟后台任务共用一次探测', async () => {
-    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true });
-    expect(await ActiveMsgClient.probeCloudGenSupportDetailed()).toBe('supported');
+    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true, cloudGenPurposes: ['schedule', 'date'] });
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('schedule')).toBe('supported');
     expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
     expect((globalThis.fetch as any).mock.calls.length).toBe(1);
   });
 
   it('认识后台任务、但还不认识代跑的老 bundle → 不支持（门牌整理照常）', async () => {
     configCheck({ backgroundJobs: true, instantBackground: true });
-    expect(await ActiveMsgClient.probeCloudGenSupportDetailed()).toBe('unsupported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('schedule')).toBe('unsupported');
     expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
+  });
+
+  // 旧 Worker 收到不认识的功能会判成坏输入、又送不回失败结果，客户端只能干等 20 分钟。
+  it('按功能问：清单里有才算支持；没报清单的旧 bundle 只认日程、人格模拟、梦境', async () => {
+    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true });
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('schedule')).toBe('supported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('dream')).toBe('supported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('date')).toBe('unsupported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('memory-extract')).toBe('unsupported');
+
+    forgetBackgroundJobProbe();
+    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true, cloudGenPurposes: ['schedule', 'date'] });
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('date')).toBe('supported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('dream')).toBe('unsupported');
+  });
+
+  it('还有功能不认识的答案只当阶段性结论，隔几分钟重问：Worker 可能在这期间更新过', async () => {
+    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true });
+    const t0 = Date.now();
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('date')).toBe('unsupported');
+    configCheck({ backgroundJobs: true, instantBackground: true, cloudGen: true, cloudGenPurposes: ['schedule', 'persona-sim', 'dream', 'date', 'memory-extract'] });
+    vi.spyOn(Date, 'now').mockReturnValue(t0 + 6 * 60_000);
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('date')).toBe('supported');
   });
 });

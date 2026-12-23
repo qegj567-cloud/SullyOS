@@ -6,7 +6,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import React, { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { CharacterProfile, Message, AppID, DateState, DateExperienceConfig } from '../types';
+import { CharacterProfile, Message, AppID, DateState, DateExperienceConfig, SuspendedDate } from '../types';
 import { DatePrompts, ApiMessage, extractObservation, hasObservation } from '../utils/datePrompts';
 import { stripDateVoiceTranslations } from '../utils/dateVoiceText';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
@@ -24,7 +24,7 @@ import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import AppLockScreen from '../components/os/AppLockScreen';
 import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
-import DateSession from '../components/date/DateSession';
+import DateSession, { rebuildDateState } from '../components/date/DateSession';
 import DateSettings from '../components/date/DateSettings';
 import DateEntryScreen from '../components/date/DateEntryScreen';
 import ObserveHUD from '../components/date/ObserveHUD';
@@ -36,6 +36,12 @@ import { trimHistoryThrough } from '../utils/dateSessionHistory';
 import { trackEvent } from '../utils/analytics';
 import { MeetingGeneration, MeetingStoppedError } from '../utils/meetingGeneration';
 import { throwIfAborted } from '../utils/abortSignal';
+import {
+    dropMeetingCloudJob, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn, resumeDateReplyInCloud, viewMeeting,
+    type DateCloudContext, type DateCloudOutcome,
+} from '../utils/dateCloudGen';
+import { buildDateCloudScene, setOpenMeeting } from '../utils/dateCloudScene';
+import { getCloudGenJobById } from '../utils/cloudGen/registry';
 import { extractDateActionChoices, type DateActionChoice } from '../utils/dateActionChoices';
 import { markAmsgStateDirty, startAmsgChatPresence, stopAmsgChatPresence } from '../utils/amsgStateSync';
 import { hasActiveAiTask } from '../utils/amsg2Tasks';
@@ -86,6 +92,8 @@ const DateApp: React.FC = () => {
     // 从挂起恢复：对话中途走开时见面留在了内存里，打开见面就回到原来的画面（见 docs/date-leave-reminder.md）。
     // 打开见面的入口会把当前角色一起切回去，所以角色对不上的只能是别处另开了一场见面，那就不恢复。
     const [resumed] = useState(() => suspendedDate && suspendedDate.charId === activeCharacterId ? suspendedDate : null);
+    // 页面重开后还原的那场（restoredJobId）没有台词和在途的 Promise：上一条回复读回来、接上云端任务之后才有画面。
+    const [restored, setRestored] = useState<{ state: DateState; pendingTurn: Promise<unknown>; kind: DateCloudContext['kind'] } | null>(null);
 
     // 是否由聊天「见面」按钮进入：为真时，退出见面流程回到聊天而非见面选择页/桌面。
     // 用本地 state（而非 context）承载：DateApp 切走即卸载，标记随之消失，不会泄漏到
@@ -104,6 +112,8 @@ const DateApp: React.FC = () => {
     // 直接闭包里的 charForHook 是回复开始时捕获的，会读到 stale memoryPalaceEnabled=true。
     const charactersRef = useRef(characters);
     charactersRef.current = characters;
+    const activeCharacterIdRef = useRef(activeCharacterId);
+    activeCharacterIdRef.current = activeCharacterId;
     
     // Modes: 'select' -> 'peek' -> 'session' | 'settings' | 'history'
     const [mode, setMode] = useState<'select' | 'entry' | 'peek' | 'session' | 'settings' | 'history'>(resumed ? 'session' : 'select');
@@ -293,6 +303,7 @@ const DateApp: React.FC = () => {
         stopTurnRef.current?.('退出');
         pendingTurnRef.current = undefined;
         stopTurnRef.current = undefined;
+        if (encounterIdRef.current && activeCharacterIdRef.current) dropMeetingCloudJob(activeCharacterIdRef.current);
         encounterIdRef.current = '';
     }
     const explicitExitRef = useRef(false);
@@ -321,7 +332,9 @@ const DateApp: React.FC = () => {
     suspendOnUnmountRef.current = () => {
         if (mode !== 'session' || explicitExitRef.current || !char || !encounterIdRef.current) return;
         const suspendedAt = Date.now();
-        suspendDate({
+        // 还没接上云端任务就又走开了：原样挂回去，下次再接
+        if (restoring) suspendDate(resumed!);
+        else suspendDate({
             charId: char.id, charName: char.name, encounterId: encounterIdRef.current,
             peekStatus, cameFromChat, state: snapshotRef.current, suspendedAt, experience, openingMode,
             pendingTurn: pendingTurnRef.current,
@@ -331,17 +344,55 @@ const DateApp: React.FC = () => {
     };
     useEffect(() => () => suspendOnUnmountRef.current(), []);
 
+    const restoring = !!resumed?.restoredJobId && !restored && encounterIdRef.current === resumed.encounterId;
+    const inSessionCharId = mode === 'session' && pageVisible && !restoring ? activeCharacterId : null;
+    useEffect(() => {
+        if (!inSessionCharId) return;
+        viewMeeting(inSessionCharId);
+        return () => viewMeeting(null);
+    }, [inSessionCharId]);
+
+    const openMeetingCharId = mode === 'entry' || mode === 'peek' || mode === 'session' || (mode === 'settings' && previousMode === 'peek')
+        ? activeCharacterId : null;
+    useEffect(() => {
+        setOpenMeeting(openMeetingCharId);
+        return () => setOpenMeeting(null);
+    }, [openMeetingCharId]);
+
+    /** 页面重开后回到还原的那场：读回上一条回复当画面，接着等那份云端任务。已经有结论的随即收尾。 */
+    const mountedRef = useRef(true);
+    useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+    const reattachCloudTurn = async (scene: SuspendedDate, jobId: string, target: CharacterProfile) => {
+        const context = getCloudGenJobById(jobId)?.context as DateCloudContext | undefined;
+        const previousReply = context ? await readReplyBeforeTurn(scene.charId, context).catch(error => {
+            console.warn('[date] 回到见面时读取上一条回复失败，画面先留空', { jobId, error });
+            return null;
+        }) : null;
+        // 读库期间又走开了，或另开了一场
+        if (!mountedRef.current || encounterIdRef.current !== scene.encounterId) return;
+        const rerolling = context?.kind === 'reroll';
+        const pendingTurn = startTurn(rerolling ? '重随见面回复' : '见面对话', async generation => {
+            const outcome = await resumeDateReplyInCloud(jobId, generation);
+            if (outcome.route !== 'landed') throw new MeetingStoppedError();
+            return acceptCloudReply(outcome, target);
+        });
+        refreshAfterTurn(pendingTurn, scene.encounterId);
+        setRestored({ state: rebuildDateState(scene.state!, previousReply, target), pendingTurn, kind: rerolling ? 'reroll' : 'send' });
+    };
+
     // 打开见面时取走挂起的那场：恢复了就是它，没恢复（别处另开了一场）就扔掉，顶部的条随之消失。
     // 挂起前那次回复落定后再读一次记录：发它的是已经卸载的那份页面，刷新落不到这里。
     const refreshDateMessagesRef = useRef(loadDateMessages);
     refreshDateMessagesRef.current = loadDateMessages;
+    const refreshAfterTurn = (turn: Promise<unknown>, encounterId: string) => {
+        turn.finally(() => { if (encounterIdRef.current === encounterId) void refreshDateMessagesRef.current(); }).catch(() => {});
+    };
     useEffect(() => {
         const taken = takeSuspendedDate();
-        if (taken && !resumed) taken.stopPendingTurn?.('退出');
-        const pending = resumed?.pendingTurn;
-        if (pending && resumed.encounterId === encounterIdRef.current) trackTurn(pending, resumed.stopPendingTurn).finally(() => {
-            if (encounterIdRef.current === resumed.encounterId) void refreshDateMessagesRef.current();
-        }).catch(() => {});
+        if (taken && !resumed) { taken.stopPendingTurn?.('退出'); dropMeetingCloudJob(taken.charId); }
+        if (!resumed || resumed.encounterId !== encounterIdRef.current) return;
+        if (resumed.pendingTurn) refreshAfterTurn(trackTurn(resumed.pendingTurn, resumed.stopPendingTurn), resumed.encounterId);
+        else if (resumed.restoredJobId && char) void reattachCloudTurn(resumed, resumed.restoredJobId, char);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -407,11 +458,42 @@ const DateApp: React.FC = () => {
         return result;
     };
 
+    // 对话和重掷回复先试着交给云端，请求与 callLLM 发的是同一份。没交上返回 null，由调用方在本机生成。
+    // 交上了就等到落地：写库、销账和埋点由 cloudGen/landers/date 做，这里只做本机路径里依赖页面的那几件。
+    const replyFromCloud = async (messages: ApiMessage[], temperature: number, speaker: CharacterProfile, generation: MeetingGeneration, context: DateCloudContext, dateRerollReplaces?: string): Promise<string | null> => {
+        const api = resolveDialogueApi(apiConfig, speaker);
+        const outcome = await generateDateReplyInCloud({
+            purpose: 'date', char: speaker, messages, api,
+            context: { ...context, scene: buildDateCloudScene({ cameFromChat, openingMode, experience, state: snapshotRef.current }) },
+            params: { temperature, max_tokens: 8000, stream: api.stream ?? false },
+            apiMeta: { appId: 'date', appName: '见面', charId: speaker.id, charName: speaker.name, purpose: generation.purpose },
+            notifyCopy: { title: speaker.name, body: '见面回复已生成' },
+            dateRerollReplaces,
+        }, generation);
+        if (outcome.route === 'local') return null;
+        const refresh = async () => { if (encounterIdRef.current === context.encounterId) await loadDateMessages(); };
+        if (outcome.route === 'discarded') {
+            // 等这一轮先结束再刷新：对话画面在等待期间收到的新回复不会播
+            setTimeout(() => void refresh());
+            throw new MeetingStoppedError();
+        }
+        return acceptCloudReply(outcome, speaker, refresh);
+    };
+    /** 云端回复到手后页面要做的事。页面重开后接回来的那一轮由 refreshAfterTurn 刷新记录。 */
+    const acceptCloudReply = async (outcome: Extract<DateCloudOutcome, { route: 'landed' }>, speaker: CharacterProfile, refresh?: () => Promise<void>): Promise<string> => {
+        if (outcome.truncated) addToast(outputLimitTruncatedNote(), 'info');
+        markDateTurnDirty(speaker);
+        await refresh?.();
+        runMemoryPalacePostHook(speaker);
+        return outcome.reply.metadata?.sarModuleSurface?.surface || outcome.reply.content;
+    };
+
     // 每次进入独立记次；模型上下文仍由共享管线决定。
     const handleCharClick = (c: CharacterProfile) => {
         // 被锁时不清 savedDateState、不开新的一场。
         if (dateLockFor(c.id)) { setBlockedDateCharId(c.id); return; }
         leaveCurrentEncounter();
+        dropMeetingCloudJob(c.id);
         setExperience(dateSessionOptions(c.dateStyleConfig));
         clearDateResumeAttempt();
         setActiveCharacterId(c.id);
@@ -639,7 +721,14 @@ const DateApp: React.FC = () => {
             useVisionDescriptions: apiConfig.visionApi?.enabled === true,
             inPersonNotes: inPerson?.text,
         }));
-        const { body: rawContent, choices } = await callLLM(messages, resolveDialogueApi(apiConfig, char).temperature ?? 0.85, char, generation);
+        const temperature = resolveDialogueApi(apiConfig, char).temperature ?? 0.85;
+        const cloudReply = await replyFromCloud(messages, temperature, char, generation, {
+            kind: 'send', encounterId: currentEncounterId, userMessageId: userMessageId!,
+            sar: freezeMeetingSarPlan(sarModulePlan, userMessageId!, false),
+            inPersonNoticeIds: inPerson?.ids, actionChoices: char.dateActionChoicesEnabled === true,
+        });
+        if (cloudReply !== null) return cloudReply;
+        const { body: rawContent, choices } = await callLLM(messages, temperature, char, generation);
         const parsed = parseSARModuleReply(rawContent, sarModulePlan);
         const sarModuleEvents = createSARModuleEventMeta(sarModulePlan);
         const userSurface = sarModulePlan.user?.phase === 'active' && parsed.userSurface
@@ -750,7 +839,14 @@ const DateApp: React.FC = () => {
             useVisionDescriptions: apiConfig.visionApi?.enabled === true,
         }));
         // Reroll 略调高温度求多样性，但绝不低于用户配置的基线。
-        const { body: rawContent, choices } = await callLLM(messages, Math.max(resolveDialogueApi(apiConfig, char).temperature ?? 0.85, 0.9), char, generation);
+        const temperature = Math.max(resolveDialogueApi(apiConfig, char).temperature ?? 0.85, 0.9);
+        const cloudReply = await replyFromCloud(messages, temperature, char, generation, {
+            kind: 'reroll', encounterId: currentEncounterId, userMessageId: lastUserMsg.id, replacesMessageId: lastMsg.id,
+            sar: freezeMeetingSarPlan(sarPlan, lastUserMsg.id, true),
+            actionChoices: char.dateActionChoicesEnabled === true,
+        }, lastMsg.content);
+        if (cloudReply !== null) return cloudReply;
+        const { body: rawContent, choices } = await callLLM(messages, temperature, char, generation);
         const parsed = parseSARModuleReply(rawContent, sarPlan);
         const sarModuleEvents = createSARModuleEventMeta(sarPlan);
         const userSurface = sarPlan.user?.phase === 'active' && parsed.userSurface
@@ -917,7 +1013,7 @@ const DateApp: React.FC = () => {
         } else if (intent.entryId === 'settings') setMode('settings');
         else {
             // Opening a shortcut must not discard savedDateState or generate an opening.
-            clearDateResumeAttempt(); encounterIdRef.current = crypto.randomUUID();
+            clearDateResumeAttempt(); dropMeetingCloudJob(target.id); encounterIdRef.current = crypto.randomUUID();
             setExperience(dateSessionOptions(target.dateStyleConfig));
             setDateMessages([]); setPeekStatus(''); setHasSavedOpening(false); setMode('entry');
         }
@@ -1353,6 +1449,8 @@ const DateApp: React.FC = () => {
     }
 
     if (mode === 'session') {
+        if (restoring) return <div className="h-full w-full bg-black" data-statusbar-tone="light" />;
+        const fromResumed = resumed?.encounterId === encounterIdRef.current ? restored ?? resumed : null;
         return (
             <>
                 <DateSession
@@ -1362,9 +1460,10 @@ const DateApp: React.FC = () => {
                     userProfile={userProfile}
                     messages={dateMessages}
                     peekStatus={peekStatus}
-                    initialState={resumed?.encounterId === encounterIdRef.current ? resumed.state ?? undefined : undefined}
+                    initialState={fromResumed?.state ?? undefined}
                     snapshotRef={snapshotRef}
-                    pendingTurn={resumed?.encounterId === encounterIdRef.current ? resumed.pendingTurn : undefined}
+                    pendingTurn={fromResumed?.pendingTurn}
+                    restoredTurn={fromResumed ? restored?.kind : undefined}
                     encounterId={encounterIdRef.current}
                     onSendMessage={(text, kind) => startTurn('见面对话', generation => handleSendMessage(generation, text, kind))}
                     onReroll={() => startTurn(dateMessages.at(-1)?.metadata?.isOpening ? '重随见面开场' : '重随见面回复', handleReroll)}

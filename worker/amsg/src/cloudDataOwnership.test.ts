@@ -102,3 +102,14 @@ it('云端生成的输入按每份输入里的角色归属，坏掉的不猜', a
   expect(await resolveSullyCloudOwnership({ type: 'credential', credId: 'char:char-1/gen-dream' }))
     .toEqual({ owner: { type: 'character', id: 'char-1' }, kind: 'credential-gen-dream' });
 });
+
+it('记下的见面回复归到角色名下，按角色清理时一起清掉', async () => {
+  expect(await resolveSullyCloudOwnership({ type: 'state', namespace: 'amsg:cloud-gen', key: 'date-reply:char-1', value: '{"v":1}' }))
+    .toEqual({ owner: { type: 'character', id: 'char-1' }, kind: 'job-result' });
+});
+
+it('见面回复的结果按角色编号归属，不把点通知的去处当成角色', async () => {
+  expect(await resolveSullyCloudOwnership({
+    type: 'outbox', payload: { resultKind: 'cloud-gen', charId: 'char-1', metadata: { charId: 'app:date:char-1' } },
+  })).toEqual({ owner: { type: 'character', id: 'char-1' }, kind: 'job-result' });
+});

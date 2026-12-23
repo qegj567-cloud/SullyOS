@@ -124,6 +124,19 @@ const getSARSurface = (message: Message): string | undefined => {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 };
 
+const WAITING_TEXT = '等待对方出现……';
+
+/** 页面重开后还原的场次只带着画面开关，台词从交出那一轮时的上一条回复拼回来，停在它的最后一句。 */
+export const rebuildDateState = (base: DateState, previousReply: Message | null, char: CharacterProfile): DateState => {
+    const lastAssistantContent = previousReply ? getSARSurface(previousReply) || previousReply.content || '' : '';
+    const { observation, rest } = extractObservation(lastAssistantContent, { lenient: char.dateObserve?.enabled === true, custom: char.dateObserve?.custom });
+    const dialogueBatch = parseDialogue(rest, 'normal');
+    return {
+        ...base, dialogueBatch, currentText: dialogueBatch.at(-1)?.text ?? WAITING_TEXT, lastAssistantContent,
+        ...(hasObservation(observation) ? { observation } : {}),
+    };
+};
+
 interface DateSessionProps {
     experience?: DateExperienceConfig;
     onExperienceChange?: (value: DateExperienceConfig) => void;
@@ -136,6 +149,8 @@ interface DateSessionProps {
     snapshotRef?: React.MutableRefObject<DateState | null>;
     /** 挂起时还没回来的那次回复：恢复后显示「正在输入」，落定前不让重试。 */
     pendingTurn?: Promise<unknown>;
+    /** pendingTurn 是页面重开后接回来的那一轮：失败时重试按它的种类走，到了的回复连观测一起更新。 */
+    restoredTurn?: 'send' | 'reroll';
     encounterId?: string;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
     onReroll: () => Promise<string>;
@@ -209,6 +224,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     initialState,
     snapshotRef,
     pendingTurn,
+    restoredTurn,
     encounterId,
     onSendMessage, 
     onReroll, 
@@ -736,7 +752,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setCurrentSpriteKey(initialSprite.key);
             
             // Parse Peek Status as opening — 先剥出观测块（开了 OBSERVE 才有）
-            const startText = peekStatus || "等待对方出现……";
+            const startText = peekStatus || WAITING_TEXT;
             const { observation: peekObs, rest: peekRest } = extractObservation(startText, { lenient: observeEnabled, custom: char.dateObserve?.custom });
             if (hasObservation(peekObs)) setObservation(peekObs);
             const items = parseDialogue(peekRest, 'normal');
@@ -824,7 +840,9 @@ const DateSession: React.FC<DateSessionProps> = ({
     const dialogueSyncMountRef = useRef(false);
     // 从挂起恢复：记录是挂载后才异步读回来的，读回来的还是挂起时那条就别重播（会把播放位置
     // 拉回批次开头）；不一样说明离开期间回复到了，照常接着播。
+    // 回复可能比挂起前那次请求的「落定」先从库里读到，那一刻还在等待态、不播；落定后（resumedTurnSettled）再看一次。
     const restoredAssistantRef = useRef(initialState ? initialState.lastAssistantContent ?? '' : undefined);
+    const [resumedTurnSettled, setResumedTurnSettled] = useState(!pendingTurn);
     useEffect(() => {
         if (restoredAssistantRef.current !== undefined) {
             if (!lastAssistantContent || lastAssistantContent === restoredAssistantRef.current) return;
@@ -832,13 +850,14 @@ const DateSession: React.FC<DateSessionProps> = ({
             dialogueSyncMountRef.current = true;
         } else if (!dialogueSyncMountRef.current) { dialogueSyncMountRef.current = true; return; }
         if (isTyping || !lastAssistantContent) return;
-        const { rest } = extractObservation(lastAssistantContent, { lenient: observeEnabled, custom: char.dateObserve?.custom });
+        const { observation: obs, rest } = extractObservation(lastAssistantContent, { lenient: observeEnabled, custom: char.dateObserve?.custom });
+        if (restoredTurn && hasObservation(obs)) setObservation(obs);
         const items = parseDialogue(rest, 'normal');
         if (items.length === 0) return;
         setDialogueBatch(items);
         processNextDialogue(items[0], items.slice(1));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [lastAssistantContent]);
+    }, [lastAssistantContent, resumedTurnSettled]);
 
     const handleScreenClick = (e: React.MouseEvent) => {
         if (voiceFavoriteLongPressTriggered.current) {
@@ -961,7 +980,11 @@ const DateSession: React.FC<DateSessionProps> = ({
     useEffect(() => {
         if (!pendingTurn) return;
         let alive = true;
-        pendingTurn.finally(() => { if (alive) setIsTyping(false); }).catch(error => { if (alive) showTurnFailure(error); });
+        pendingTurn.finally(() => {
+            if (!alive) return;
+            setIsTyping(false);
+            setResumedTurnSettled(true);
+        }).catch(error => { if (alive) showTurnFailure(error, restoredTurn === 'reroll'); });
         return () => { alive = false; };
     }, [pendingTurn]);
 

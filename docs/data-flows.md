@@ -284,7 +284,8 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 - 没填 Worker 地址时一个请求都不发。填了地址、总开关没被关掉，即视为开启（`utils/amsgGlobalGate.ts:26-36`）。
 - 即时对话：连接验证成功过就默认开（`utils/activeMsgStore.ts:231-236`）。除非某个角色被显式关掉（`utils/amsgInstantChat.ts:476-480`），每次发消息都 POST `/instant-chat`（`hooks/useChatAI.ts:828-844`），包括从没打开过主动消息面板的角色。
 - 定时主动消息：角色开启主动消息并有待发任务时上传角色快照（`utils/amsgStateSync.ts:188-196`）。
-- 云端生成（日程、人格模拟、梦境）：各有开关，默认开（`utils/cloudGen/settings.ts:21-24`）。
+- 云端生成（日程、人格模拟、梦境、见面）：各有开关，默认开（`utils/cloudGen/settings.ts` 的 `resolveCloudGenFeatureSwitches`）。见面只有会话里的对话和重掷回复走这条，感知开场在本机生成。
+- 记忆提取：没有单独的开关，2.0 开着且角色开了记忆宫殿时，日常自动触发的交给 Worker，积压较多、要分成几份请求时先交最前面一份，其余由之后的触发接着交（`utils/memoryPalace/pipeline.ts` 的 `extractAndStoreMemories`）；手动整理在本机直接发给模型服务商。
 - 启动时自动补传快照和凭据、补收消息、检查 Worker 更新（`context/OSContext.tsx:2222`、`utils/activeMsgRuntime.ts:3097`、`:3101`）。
 
 上传的内容：
@@ -293,6 +294,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 |---|---|---|
 | 角色快照 | 完整系统提示词：角色设定、世界书、用户资料（名字、简介）、群聊背景、生活记录摘要（经期、用药、记账、运动，允许角色感知药盒时含打包时的下次计划日和已启用的顺延规则）、Apple 健康摘要（iOS 包，两个发送开关都开着才有）、Notion 和飞书日记标题、记忆召回、最近对话转写、作息、歌单、角色与设备时区；对这个角色打开了「供角色使用」的自定义 App 的快捷方式清单和状态文字 | `utils/activeMsgClient.ts` 的 `buildFirePack`，`utils/lifeRecords.ts` 的 `buildMedSummary`，`utils/customApps/shortcuts.ts` 的 `loadCustomAppChatPrompt` |
 | 即时对话 | 本轮发给模型的完整消息（同样含上一行的自定义 App 两段），图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传（大图切成 2 MiB 一段）、只传云端还没有的，消息里换成令牌（带图总量超过 16 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
+| 云端生成 | 本机这次会发给模型的完整请求，原样。请求里的图片（只有见面会带）与即时对话同样按内容哈希单独上传、只传云端还没有的，任务里只带引用；带图总量超过 16 MiB、外置图片后的文字超过 2 MiB、或图片没能备齐时，这次在本机生成，任务不上传，已经传上去的图片按保留期清理。见面：角色设定、世界书、用户资料、记忆召回、最近对话（含其中的图片）等与本机相同的完整对话请求；重掷时另带被换掉的那条回复。记忆提取：角色名字、设定和世界观，用户名字和设定，待提取的对话原文，相关旧记忆和便利贴的开头片段。另带角色名、完成通知的文案和这次用的模型凭据。只发到用户自己的 Worker，再由它发给用户配置的模型服务商，不经官方后端；开了大陆连接优化时经中转 | `utils/cloudGen/submit.ts`，`utils/activeMsgClient.ts` 的 `packCloudGenMessages`、`ensureChatBlobs`，`apps/DateApp.tsx` 的 `replyFromCloud`，`utils/memoryPalace/extraction.ts` 的 `buildExtractionRequest` |
 | 用药和饮水提醒 | 用户打开提醒后上传：药名、剂量、频率、起止日、最近的打卡日期、当天饮水量与目标、通知文案（不含计划备注）；选角色提醒时，这些内容会进入发给模型的指令 | `utils/lifeReminders.ts`，`utils/lifeReminderCore.ts` |
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |
@@ -311,10 +313,11 @@ D1 表与保留（建表在上游包 `chunk-NRKDZY72.mjs:5094-5356`，清理在�
 | 已发送或失败的定时任务 | 7 天；一次性任务发送成功后立即删 |
 | 待收消息 `message_outbox` | 客户端确认收到后 7 天，最长 28 天 |
 | 即时对话输入 | 本轮结束即删，7 天兜底（`worker/amsg/src/index.ts:1360-1376`） |
-| 即时对话的聊天图片 `amsg:chat-blob` | 按最后一次被引用保留 7 天：每轮对话受理时给超过一天没动的图续期，不再被引用后 7 天内清掉；全部图片在库里最多占 250 MB，超了从最久没被引用的清起（`worker/amsg/src/index.ts` 的 `clientStateTtl` 与 `clientStateQuota`，`docs/amsg2-chat-blobs.md`） |
+| 即时对话和见面云端生成的图片 `amsg:chat-blob` | 按最后一次被引用保留 7 天：每次查缺时给超过一天没动的图续期，没有新的引用后 7 天内清掉；全部图片在库里最多占 250 MB，超了从最久没被引用的清起（`worker/amsg/src/index.ts` 的 `clientStateTtl` 与 `clientStateQuota`，`docs/amsg2-chat-blobs.md`） |
 | 后台任务输入 `amsg:job`、`amsg:cloud-gen` | 跑完即删，3 天兜底 |
+| 每个角色最近一条见面云端回复的正文（同在 `amsg:cloud-gen`，重掷的另含被换掉的旧正文，给见面离开提醒用） | 3 天，新的一条覆盖旧的；停止那一轮或删除角色时清掉（`worker/amsg/src/dateCloudReply.ts`） |
 | 诊断 `amsg:diagnostic` | 7 天 |
-| 推送附件 | 30 天 |
+| 附件 `amsg:attachments`（超长的推送、云端生成的结果正文） | 30 天 |
 | 用药和饮水提醒 `amsg:life-reminder` | 无过期时间；关掉提醒时清空内容 |
 | 角色快照、全局配置（含工具配置）、推送订阅、模型凭据、`cloud_data_owners`、`worker_diagnostics` | 无过期时间 |
 

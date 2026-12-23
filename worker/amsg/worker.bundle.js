@@ -1919,7 +1919,9 @@ var ALL_CREDENTIAL_PURPOSES = [
   "memory",
   "gen-schedule",
   "gen-persona-sim",
-  "gen-dream"
+  "gen-dream",
+  "gen-date",
+  "gen-memory-extract"
 ];
 var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
 var parseCharCredId = (credId) => {
@@ -2214,12 +2216,27 @@ var CLOUD_GEN_RESULT_KIND = "cloud-gen";
 var CLOUD_GEN_NAMESPACE = "amsg:cloud-gen";
 var CLOUD_GEN_TTL_DAYS = 3;
 var cloudGenJobKey = (jobId) => `gen:${jobId}`;
+var DATE_REPLY_KEY_PREFIX = "date-reply:";
+var cloudGenDateReplyKey = (charId) => `${DATE_REPLY_KEY_PREFIX}${charId}`;
+var readCloudGenDateReplyCharId = (key) => key?.startsWith(DATE_REPLY_KEY_PREFIX) ? key.slice(DATE_REPLY_KEY_PREFIX.length) || null : null;
 var CLOUD_GEN_PURPOSE_META_KEY = "amsgCloudGenPurpose";
 var CLOUD_GEN_TOTAL_TIMEOUT_MS = 6e5;
-var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream"];
+var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream", "date", "memory-extract"];
 var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOSES.includes(value);
+var INTERACTIVE_PURPOSES = ["date"];
+var isInteractiveCloudGenPurpose = (purpose) => INTERACTIVE_PURPOSES.includes(purpose);
 var cloudGenSerializeKey = (charId, purpose) => `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
 var isRole = (value) => value === "system" || value === "user" || value === "assistant";
+var isContentPart = (value) => {
+  const part = value;
+  if (part?.type === "text") return typeof part.text === "string";
+  return part?.type === "image_url" && typeof part.image_url?.url === "string";
+};
+var isCloudGenMessage = (value) => {
+  const m = value;
+  if (!m || !isRole(m.role)) return false;
+  return typeof m.content === "string" || Array.isArray(m.content) && m.content.length > 0 && m.content.every(isContentPart);
+};
 function parseCloudGenJobInput(raw) {
   let obj = raw;
   if (typeof raw === "string") {
@@ -2236,9 +2253,8 @@ function parseCloudGenJobInput(raw) {
   if (!Array.isArray(o.messages) || o.messages.length === 0) return null;
   const messages = [];
   for (const m of o.messages) {
-    const row = m;
-    if (!row || !isRole(row.role) || typeof row.content !== "string") return null;
-    messages.push({ role: row.role, content: row.content });
+    if (!isCloudGenMessage(m)) return null;
+    messages.push({ role: m.role, content: m.content });
   }
   let notify = null;
   if (o.notify !== null) {
@@ -2253,7 +2269,8 @@ function parseCloudGenJobInput(raw) {
     charId: o.charId,
     messages,
     notify,
-    ...typeof o.charName === "string" ? { charName: o.charName } : {}
+    ...typeof o.charName === "string" ? { charName: o.charName } : {},
+    ...o.purpose === "date" && typeof o.dateRerollReplaces === "string" && o.dateRerollReplaces ? { dateRerollReplaces: o.dateRerollReplaces } : {}
   };
 }
 var finiteCount = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
@@ -2330,6 +2347,11 @@ var inlineChatBlobs = (messages, lookup) => messages.map((message) => ({
   })
 }));
 
+// utils/dateReplyTarget.ts
+var DATE_REPLY_TARGET_PREFIX = "app:date:";
+var dateReplyTarget = (charId) => DATE_REPLY_TARGET_PREFIX + charId;
+var parseDateReplyTarget = (target) => target.startsWith(DATE_REPLY_TARGET_PREFIX) ? target.slice(DATE_REPLY_TARGET_PREFIX.length) || null : null;
+
 // worker/amsg/src/cloudDataOwnership.ts
 var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
 var text = (value) => typeof value === "string" && value.trim() ? value : void 0;
@@ -2381,6 +2403,8 @@ async function resolveSullyCloudOwnership(input) {
       }
     }
     if (input.namespace === CLOUD_GEN_NAMESPACE && typeof input.value === "string") {
+      const replyCharId = readCloudGenDateReplyCharId(input.key);
+      if (replyCharId) return character(replyCharId, "job-result");
       try {
         const job = parseCloudGenJobInput(await unpackStateValue(input.value));
         return job ? character(job.charId, "job-input", job.charName) : null;
@@ -2398,8 +2422,9 @@ async function resolveSullyCloudOwnership(input) {
     const rawPayload = record(input.payload);
     const payload = text(record(rawPayload.metadata).charId) || text(rawPayload.charId) ? rawPayload : record(input.task);
     const metadata = record(payload.metadata);
-    const id = text(metadata.charId) ?? text(payload.charId);
-    if (!id) return null;
+    const target = text(metadata.charId) ?? text(payload.charId);
+    if (!target) return null;
+    const id = parseDateReplyTarget(target) ?? target;
     if (parseLifeReminderTarget(id)) return { owner: null, kind: "global-state" };
     const kind = input.type === "outbox" ? text(payload.resultKind) || text(metadata.resultKind) ? "job-result" : "message-result" : text(metadata.amsgKind) ? "background-job" : text(payload.messageSubtype) ?? "scheduled-message";
     return character(id, kind, text(payload.contactName) ?? text(payload.charName));
@@ -16357,7 +16382,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-23";
+var AMSG_BUNDLE_VERSION = "2026-12-24.1";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -16470,8 +16495,513 @@ function traceDiagnosticTransport(transport, env) {
   } };
 }
 
+// worker/amsg/src/chatBlobFill.ts
+var fillChatBlobs = async (readState, messages) => {
+  const keys = collectChatBlobKeys(messages);
+  if (keys.length === 0) return { messages, missing: 0 };
+  const batchSize = Math.max(4, Math.ceil(keys.length / 8));
+  const blobs = /* @__PURE__ */ new Map();
+  for (let start = 0; start < keys.length; start += batchSize) {
+    const rows = await readState(CHAT_BLOB_NAMESPACE, { keys: keys.slice(start, start + batchSize) });
+    for (const row of rows) if (typeof row.value === "string") blobs.set(row.key, row.value);
+  }
+  const missing = keys.filter((key) => !blobs.has(key)).length;
+  return missing > 0 ? { messages, missing } : { messages: inlineChatBlobs(messages, blobs), missing: 0 };
+};
+
+// utils/dateActionChoices.ts
+var DATE_ACTION_KINDS = [
+  { id: "daily", label: "\u65E5\u5E38\u63A8\u8FDB" },
+  { id: "plot", label: "\u7533\u8BF7\u53D8\u6570" },
+  { id: "joke", label: "\u63D2\u79D1\u6253\u8BE8" },
+  { id: "oppose", label: "\u6392\u65A5\u53CD\u5BF9" }
+];
+function extractDateActionChoices(raw) {
+  const choices = /* @__PURE__ */ new Map();
+  const body = raw.replace(/(?:⟦|\[|【)\s*ACTIONS\s*(?:⟧|\]|】)([\s\S]*?)(?:(?:⟦|\[|【)\s*\/ACTIONS\s*(?:⟧|\]|】)|$)/gi, (_, block) => {
+    for (const line of block.split(/\r?\n/)) {
+      const match = line.trim().match(/^(?:[-*]\s*)?(daily|plot|joke|oppose)\s*[｜|:：]\s*(.+)$/i);
+      if (!match) continue;
+      const kind = match[1].toLowerCase();
+      let text2 = match[2].replace(/<date-voice\b[^>]*>[\s\S]*?<\/date-voice>/gi, "").replace(/\[(?:v:)?[\w-]+\]/g, "").trim();
+      if (!text2 || text2.length > 500 || /[<>⟦⟧]/.test(text2) || choices.has(kind)) continue;
+      if (kind === "plot") text2 = `\uFF08${text2.replace(/^[（(]|[）)]$/g, "")}\uFF09`;
+      choices.set(kind, text2);
+    }
+    return "";
+  }).trim();
+  return { body, choices: DATE_ACTION_KINDS.flatMap(({ id }) => choices.has(id) ? [{ kind: id, text: choices.get(id) }] : []) };
+}
+
+// utils/dateVoiceText.ts
+var stripDateVoiceTranslations = (text2) => text2.replace(/[ \t]*<date-voice\b[^>]*>[\s\S]*?(?:<\/date-voice\s*>|$)/gi, "").trim();
+
+// utils/promptMessageCleanup.ts
+function cleanApiMessages(apiMessages) {
+  return apiMessages.map((msg) => {
+    if (typeof msg.content !== "string") return msg;
+    let c = msg.content;
+    if (c.toLowerCase().includes("%%bilingual%%")) {
+      const idx = c.toLowerCase().indexOf("%%bilingual%%");
+      c = c.substring(0, idx).trim();
+    }
+    if (c.includes("<\u7FFB\u8BD1>")) {
+      c = c.replace(/<翻译>\s*<原文>([\s\S]*?)<\/原文>\s*<译文>[\s\S]*?<\/译文>\s*<\/翻译>/g, "$1").trim();
+    }
+    return { ...msg, content: c };
+  });
+}
+
+// worker/amsg/src/dateCloudReply.ts
+var dateReplyText = (content) => {
+  const { body } = extractDateActionChoices(splitInlineThinking(content).content.trim());
+  return parseSARModuleReply(body, { hasActiveEffect: true, hasAfterglow: false, requiresEnvelope: true }).canonical;
+};
+var recordDateCloudReply = async (writeState, job, content) => {
+  const text2 = dateReplyText(content);
+  if (!text2 || !writeState) return;
+  const reply = {
+    v: 1,
+    jobId: job.jobId,
+    text: text2,
+    completedAt: Date.now(),
+    ...job.dateRerollReplaces ? { replaces: job.dateRerollReplaces } : {}
+  };
+  try {
+    await writeState(CLOUD_GEN_NAMESPACE, [{ key: cloudGenDateReplyKey(job.charId), value: JSON.stringify(reply) }]);
+  } catch (error) {
+    console.warn("[amsg:date-reply] \u89C1\u9762\u56DE\u590D\u6CA1\u8BB0\u4E0B\u6765\uFF0C\u79BB\u5F00\u63D0\u9192\u4F1A\u770B\u4E0D\u5230\u5B83", { charId: job.charId, jobId: job.jobId }, error);
+  }
+};
+var readDateCloudReply = async (readState, charId) => {
+  const key = cloudGenDateReplyKey(charId);
+  const value = (await readState(CLOUD_GEN_NAMESPACE, { key })).find((row) => row.key === key)?.value;
+  if (!value) return null;
+  try {
+    const reply = JSON.parse(value);
+    if (reply?.v === 1 && typeof reply.text === "string" && typeof reply.completedAt === "number") return reply;
+    console.warn("[amsg:date-reply] \u8BB0\u4E0B\u7684\u89C1\u9762\u56DE\u590D\u683C\u5F0F\u6709\u8BEF\uFF0C\u6309\u6CA1\u6709\u5904\u7406", { charId });
+  } catch (error) {
+    console.warn("[amsg:date-reply] \u8BB0\u4E0B\u7684\u89C1\u9762\u56DE\u590D\u65E0\u6CD5\u89E3\u6790\uFF0C\u6309\u6CA1\u6709\u5904\u7406", { charId }, error);
+  }
+  return null;
+};
+var hasPendingDateReply = async (listTasks, charId) => {
+  if (!listTasks) return false;
+  for (let offset = 0; ; offset += 100) {
+    const page = await listTasks({ status: "pending", limit: 100, offset, includeMetadata: true });
+    if (page.tasks.some(({ metadata }) => readTaskKind(metadata) === CLOUD_GEN_KIND && metadata?.[CLOUD_GEN_PURPOSE_META_KEY] === "date" && metadata.charId === charId)) return true;
+    if (!page.pagination.hasMore || page.tasks.length === 0) return false;
+  }
+};
+var renderSpoken = (text2) => String(cleanApiMessages([{
+  role: "assistant",
+  content: `[\u7EA6\u4F1A] ${stripDateVoiceTranslations(normalizeVoiceTags(text2))}`
+}])[0].content).trim();
+var dropReplacedReply = (transcript, replaces, charName) => {
+  const last = [...transcript.matchAll(/(?:^|\n)【([^\n]*)】\n(?:\[[\d :-]+\] )?(?=\[约会\] )/g)].at(-1);
+  if (last?.[1] !== charName) return transcript;
+  const bodyAt = last.index + last[0].length;
+  const old = renderSpoken(replaces);
+  const after = transcript.slice(bodyAt + old.length);
+  if (!transcript.startsWith(old, bodyAt) || after && !after.startsWith("\n\n\u3010")) return transcript;
+  return transcript.slice(0, last.index).replace(/\n$/, "") + after;
+};
+var pad23 = (n) => String(n).padStart(2, "0");
+var appendDateReply = (template, reply, opts) => {
+  const end = template.indexOf(AMSG_SLOT_SELF_LOG);
+  if (end < 0) return null;
+  const transcript = template.slice(0, end);
+  const line = renderSpoken(reply.text);
+  if (reply.completedAt <= opts.pack.builtAt || `${transcript}
+
+\u3010`.includes(`${line}
+
+\u3010`)) return null;
+  const t = wallClockPartsInZone(reply.completedAt, { tzId: opts.pack.tzId });
+  const clock = opts.showClock ? `[${t.year}-${pad23(t.month)}-${pad23(t.day)} ${pad23(t.hour)}:${pad23(t.minute)}] ` : "";
+  const history = reply.replaces ? dropReplacedReply(transcript, reply.replaces, opts.charName) : transcript;
+  return `${history}
+
+\u3010${opts.charName}\u3011
+${clock}${line}${template.slice(end)}`;
+};
+
+// utils/timeFramingNote.ts
+var TIME_FRAMING_CONVERSATIONAL = "\u65F6\u95F4\u662F\u4F60\u6B64\u523B\u6240\u5904\u7684\u80CC\u666F\uFF1A\u5B83\u4F1A\u6E17\u8FDB\u4F60\u7684\u8BED\u6C14\u3001\u4F60\u7684\u72B6\u6001\u3001\u4F60\u987A\u53E3\u63D0\u8D77\u7684\u4E8B\u3002\u81F3\u4E8E\u8FD9\u6BB5\u8BDD\u804A\u5230\u54EA\u513F\u3001\u8981\u4E0D\u8981\u7EE7\u7EED\uFF0C\u8DDF\u7740\u4F60\u4EEC\u6B63\u5728\u8BF4\u7684\u4E8B\u60C5\u8D70\u2014\u2014\u8BDD\u9898\u81EA\u5DF1\u4F1A\u8D70\u5230\u8BE5\u7ED3\u675F\u7684\u5730\u65B9\u3002\u5BF9\u65B9\u5728\u8FD9\u4E2A\u70B9\u8FD8\u5728\u8DDF\u4F60\u8BF4\u8BDD\uFF0C\u672C\u8EAB\u5C31\u662F ta \u7684\u9009\u62E9\u3002";
+var TIME_AWARENESS_NOTE = "\u8BF7\u636E\u6B64\u81EA\u7136\u5730\u62E5\u6709\u771F\u5B9E\u7684\u65F6\u95F4\u89C2\u5FF5\uFF08\u65E9\u665A\u4F5C\u606F\u3001\u5DE5\u4F5C\u65E5/\u5468\u672B\u3001\u8DDD\u79BB\u4E0A\u6B21\u4E92\u52A8\u591A\u4E45\u7B49\uFF09\uFF0C\u4E0D\u8981\u51ED\u7A7A\u5047\u8BBE\u65F6\u95F4\u3002";
+
+// worker/amsg/src/instantChat.ts
+var INSTANT_TOTAL_TIMEOUT_MS = 6e5;
+var buildInstantTimelyBlock = (args) => {
+  const blocks = args.blocks.filter((block) => block.trim());
+  if (!args.timeAwarenessEnabled && blocks.length === 0) return "";
+  const head = args.timeAwarenessEnabled ? [
+    "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
+    `\u73B0\u5728\u662F ${formatFireTimeFull(args.nowMs, args.tz)}\u3002${TIME_AWARENESS_NOTE}`,
+    // 报时后面跟那句语境框定，跟前台聊天引的是同一份常量。这一轮是用户刚按下发送、
+    // 正等着回复，所以「对方还在跟你说话」是真的；少了它，深夜的那行钟就够让角色
+    // 每轮都往「快睡吧、明天见」上收——本地那条路修好了、云端没修的话，同一个角色
+    // 在两条路上的分寸会不一样。
+    TIME_FRAMING_CONVERSATIONAL,
+    // 「你身处 X 时区」那句不在这里：worker 不知道角色开没开自定义时区，而那句是
+    // 不随时间变的静态文案，由前端烤在紧随其后的「实时状态」段开头（见 chatPrompts
+    // 的 timelyByWorker 分支）。
+    // buildUserClockHint 自带前导换行，没时差时返回空串。
+    buildUserClockHint(args.nowMs, args.tz, { tzId: args.userTzId }, args.targetName)
+  ].join("\n") : "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011";
+  return [head, ...blocks].join("\n");
+};
+var NOTIFICATION_ALWAYS = "always";
+var NOTIFICATION_SILENT_WHEN_VISIBLE = "when-visible";
+var instantNotificationTag = (charId) => `amsg-instant-${charId}`;
+var applyInstantNotificationPolicy = (payload, charId, isFirstSegment = false) => {
+  const notification = payload.notification;
+  const hasNotification = !!notification && typeof notification === "object" && !Array.isArray(notification);
+  if (!hasNotification) return payload;
+  const meta = payload.metadata;
+  const metaCharId = meta && typeof meta === "object" && !Array.isArray(meta) ? meta.charId : void 0;
+  const target = charId || (typeof metaCharId === "string" ? metaCharId : "");
+  return {
+    ...payload,
+    notification: {
+      ...notification,
+      show: NOTIFICATION_ALWAYS,
+      silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
+      // 认不出是哪个角色时就不折叠：通知栏里多几条只是吵，两个角色共用一个 tag 会
+      // 互相顶掉，那是真的丢消息。renotify 跟着 tag 走——没有 tag 时带上它，
+      // showNotification 会直接抛 TypeError。
+      ...target ? { tag: instantNotificationTag(target), ...isFirstSegment ? { renotify: true } : {} } : {}
+    }
+  };
+};
+var UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var constantTimeEqual2 = async (a, b) => {
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const enc = new TextEncoder();
+  const da = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(a)));
+  const db = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(b)));
+  let diff = 0;
+  for (let i = 0; i < da.length; i += 1) diff |= da[i] ^ db[i];
+  return diff === 0;
+};
+var readUpstreamCause = (status, body) => {
+  if (status < 500) return null;
+  const cause = body?.error?.cause;
+  if (!cause) return null;
+  const name = typeof cause.name === "string" ? cause.name : "";
+  const message = typeof cause.message === "string" ? cause.message : "";
+  const code = typeof cause.code === "string" ? cause.code : "";
+  const head = code ? message.startsWith(code) ? "" : code : name && name !== "Error" ? name : "";
+  return [head, message].filter(Boolean).join(": ") || null;
+};
+var STATE_FORWARD_BACKOFF_MS = [0, 400, 1200];
+var sleep2 = (ms) => new Promise((resolve) => {
+  setTimeout(resolve, ms);
+});
+var GZIP_MAGIC = [31, 139];
+var readMaybeGzippedBody = async (request) => {
+  if ((request.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
+    return request.text();
+  }
+  const raw = new Uint8Array(await request.arrayBuffer());
+  if (raw.length < 2 || raw[0] !== GZIP_MAGIC[0] || raw[1] !== GZIP_MAGIC[1]) {
+    return new TextDecoder().decode(raw);
+  }
+  const stream = new Response(raw).body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+};
+var MAX_CHAT_BLOB_KEYS = 200;
+var readChatBlobKeys = (value) => {
+  if (!Array.isArray(value) || !value.every((key) => typeof key === "string" && CHAT_BLOB_KEY_RE.test(key))) return null;
+  const keys = [...new Set(value)];
+  return keys.length <= MAX_CHAT_BLOB_KEYS ? keys : null;
+};
+var isEncryptedEnvelope2 = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const env = value;
+  return typeof env.iv === "string" && typeof env.authTag === "string" && typeof env.encryptedData === "string";
+};
+var handleInstantChat = async (args) => {
+  const { request, env, upstream: upstream2, json } = args;
+  const stateBackoffMs = args.stateBackoffMs ?? STATE_FORWARD_BACKOFF_MS;
+  const fail3 = (status, code, message, extra) => json(status, { success: false, error: { code, message, ...extra ?? {} } });
+  const token = (env.AMSG_SERVER_TOKEN ?? "").trim();
+  const clientToken = request.headers.get("X-Client-Token") ?? "";
+  if (token) {
+    if (!clientToken || !await constantTimeEqual2(clientToken, token)) {
+      return fail3(401, "INVALID_CLIENT_TOKEN", "\u5171\u4EAB\u5BC6\u94A5\u65E0\u6548\u6216\u7F3A\u5931");
+    }
+  }
+  const userId = request.headers.get("X-User-Id") ?? "";
+  if (!userId) return fail3(400, "USER_ID_REQUIRED", "\u7F3A\u5C11\u7528\u6237\u6807\u8BC6\u7B26");
+  if (!UUID_V4_RE.test(userId)) return fail3(400, "INVALID_USER_ID_FORMAT", "X-User-Id \u5FC5\u987B\u662F UUID v4 \u683C\u5F0F");
+  let body;
+  try {
+    const text2 = await readMaybeGzippedBody(request);
+    const parsed = JSON.parse(text2);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    body = parsed;
+  } catch {
+    return fail3(400, "INVALID_JSON", "\u8BF7\u6C42\u4F53\u4E0D\u662F\u5408\u6CD5\u7684 JSON \u5BF9\u8C61");
+  }
+  if (!isEncryptedEnvelope2(body.statePayload)) {
+    return fail3(400, "INVALID_STATE_PAYLOAD", "statePayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
+  }
+  if (!isEncryptedEnvelope2(body.taskPayload)) {
+    return fail3(400, "INVALID_TASK_PAYLOAD", "taskPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
+  }
+  if (body.credPayload !== void 0 && !isEncryptedEnvelope2(body.credPayload)) {
+    return fail3(400, "INVALID_CRED_PAYLOAD", "credPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
+  }
+  let inputKey = "";
+  let userKey = "";
+  let chatBlobKeys = [];
+  let hashEntries = [];
+  try {
+    if (!env.AMSG_MASTER_KEY) throw new Error("Worker \u7F3A\u5C11 AMSG_MASTER_KEY");
+    const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
+    userKey = key;
+    const [state, task] = await Promise.all([
+      decryptPayload(body.statePayload, key),
+      decryptPayload(body.taskPayload, key)
+    ]);
+    if (state && typeof state === "object" && state.chatBlobKeys !== void 0) {
+      const keys = readChatBlobKeys(state.chatBlobKeys);
+      if (!keys) {
+        return fail3(400, "INVALID_CHAT_BLOB_KEYS", `chatBlobKeys \u5FC5\u987B\u662F\u4E0D\u8D85\u8FC7 ${MAX_CHAT_BLOB_KEYS} \u4E2A 64 \u4F4D\u5C0F\u5199 hex \u7684\u6570\u7EC4`);
+      }
+      chatBlobKeys = keys;
+      delete state.chatBlobKeys;
+    }
+    const charId = task?.metadata?.charId;
+    if (typeof charId !== "string" || !charId || !Array.isArray(state?.entries)) throw new Error("\u7F3A\u5C11\u89D2\u8272\u72B6\u6001");
+    const isHashOnly = (entry) => entry?.value === void 0 && typeof entry?.valueSha256 === "string";
+    hashEntries = state.entries.filter(isHashOnly);
+    state.entries = state.entries.filter((entry) => !isHashOnly(entry));
+    const inputEntry = state.entries.find((entry) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
+    const firePack = inputEntry && typeof inputEntry.value === "string" ? parseFirePack(await unpackStateValue(inputEntry.value)) : null;
+    if (!firePack?.chat) throw new Error("\u5373\u65F6\u8F93\u5165\u7F3A\u5C11\u6709\u6548 fire_pack.chat");
+    inputKey = crypto.randomUUID();
+    task.taskInput = {
+      firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: inputKey },
+      firePackUpdatedAt: inputEntry.updatedAt
+    };
+    state.entries = state.entries.filter((entry) => entry !== inputEntry);
+    state.entries.push({
+      ...inputEntry,
+      namespace: INSTANT_INPUT_NAMESPACE,
+      key: inputKey,
+      value: JSON.stringify({ v: 1, charId, packedFirePack: inputEntry.value }),
+      owner: { type: "character", id: charId },
+      kind: "instant-input",
+      updatedAt: Date.now()
+    });
+    [body.statePayload, body.taskPayload] = await Promise.all([
+      encryptPayload(state, key),
+      encryptPayload(task, key)
+    ]);
+  } catch (error) {
+    if (error?.code === "REQUEST_BODY_TOO_LARGE") {
+      return fail3(413, "REQUEST_BODY_TOO_LARGE", error.message);
+    }
+    return fail3(400, "INVALID_INSTANT_INPUT", error instanceof Error ? error.message : "\u5373\u65F6\u8F93\u5165\u65E0\u6CD5\u89E3\u5BC6");
+  }
+  const requestUrl = new URL(request.url);
+  const mountPath = requestUrl.pathname.replace(/\/+$/, "").replace(/\/instant-chat$/, "");
+  const internalUrl = (path) => {
+    const url = new URL(request.url);
+    url.pathname = `${mountPath}${path}`;
+    url.search = "";
+    return url.toString();
+  };
+  const encryptedHeaders = {
+    "Content-Type": "application/json",
+    "X-User-Id": userId,
+    "X-Payload-Encrypted": "true",
+    "X-Encryption-Version": "1",
+    ...clientToken ? { "X-Client-Token": clientToken } : {}
+  };
+  const readBody = async (response) => {
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  };
+  const forwardIdempotentPut = async (path, envelope, label, method = "PUT") => {
+    let response;
+    let responseBody = null;
+    let cause = null;
+    for (let attempt = 0; attempt < stateBackoffMs.length; attempt += 1) {
+      if (attempt > 0) {
+        console.warn(`[amsg:instant-chat] ${label}\u7B2C ${attempt} \u6B21\u6CA1\u5199\u8FDB\u53BB\uFF08${cause ?? response.status}\uFF09\uFF0C\u91CD\u8BD5`);
+        await sleep2(stateBackoffMs[attempt]);
+      }
+      response = await upstream2.fetch(
+        new Request(internalUrl(path), {
+          method,
+          headers: encryptedHeaders,
+          body: JSON.stringify(envelope)
+        }),
+        env
+      );
+      responseBody = await readBody(response);
+      cause = readUpstreamCause(response.status, responseBody);
+      if (response.status < 500) break;
+    }
+    return { response, body: responseBody, cause };
+  };
+  if (chatBlobKeys.length > 0) {
+    const presenceEnvelope = await encryptPayload({
+      namespace: CHAT_BLOB_NAMESPACE,
+      keys: chatBlobKeys,
+      touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS
+    }, userKey);
+    const {
+      response: presenceResponse,
+      body: presenceBody,
+      cause: presenceCause
+    } = await forwardIdempotentPut("/client-state/presence", presenceEnvelope, "\u804A\u5929\u56FE\u7247\u67E5\u8BE2", "POST");
+    const presenceData = presenceBody;
+    const missingRaw = presenceData?.data?.missing;
+    if (!presenceResponse.ok || presenceData?.success === false || !Array.isArray(missingRaw)) {
+      return json(presenceResponse.ok ? 502 : presenceResponse.status, {
+        success: false,
+        error: {
+          code: "INSTANT_CHAT_BLOBS_CHECK_FAILED",
+          message: "\u65E0\u6CD5\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
+          step: "client-state-presence",
+          upstream: presenceBody,
+          ...presenceCause ? { upstreamLog: presenceCause } : {}
+        }
+      });
+    }
+    const requested = new Set(chatBlobKeys);
+    const missing = missingRaw.filter((key) => typeof key === "string" && requested.has(key));
+    if (missing.length > 0) {
+      return fail3(409, "CHAT_BLOBS_MISSING", "\u4E91\u7AEF\u7F3A\u8FD9\u4E00\u8F6E\u8981\u7528\u7684\u56FE\u7247\uFF0C\u8865\u4F20\u540E\u91CD\u53D1", { details: { missing } });
+    }
+  }
+  const stateFailure = ({ response, body: upstreamBody, cause }) => {
+    if (response.ok && upstreamBody?.success !== false) return null;
+    return json(response.ok ? 502 : response.status, {
+      success: false,
+      error: {
+        code: "INSTANT_CHAT_STATE_FAILED",
+        message: "\u4E91\u7AEF\u72B6\u6001\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
+        step: "client-state",
+        upstream: upstreamBody,
+        ...cause ? { upstreamLog: cause } : {}
+      }
+    });
+  };
+  if (hashEntries.length > 0) {
+    const hashed = await forwardIdempotentPut("/client-state", await encryptPayload({ entries: hashEntries }, userKey), "\u4E91\u7AEF\u72B6\u6001\u6838\u5BF9");
+    const failed = stateFailure(hashed);
+    if (failed) return failed;
+    const valueRequired = hashed.body?.data?.valueRequired;
+    if (Array.isArray(valueRequired) && valueRequired.length > 0) {
+      await args.ensureSchema?.();
+      return fail3(409, "STATE_VALUES_REQUIRED", "\u4E91\u7AEF\u6CA1\u6709\u8FD9\u51E0\u4EFD\u5185\u5BB9\uFF0C\u5E26\u4E0A\u5B8C\u6574\u5185\u5BB9\u91CD\u53D1", { details: { valueRequired } });
+    }
+  }
+  const stateResult = await forwardIdempotentPut("/client-state", body.statePayload, "\u4E91\u7AEF\u72B6\u6001");
+  const stateFailed = stateFailure(stateResult);
+  if (stateFailed) return stateFailed;
+  const stateBody = stateResult.body;
+  const rejectedEntries = stateBody?.data?.rejected;
+  if (Array.isArray(rejectedEntries) && rejectedEntries.some((entry) => entry.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
+    return fail3(409, "INSTANT_CHAT_STATE_FAILED", "\u672C\u8F6E\u8F93\u5165\u4FDD\u5B58\u5931\u8D25\uFF0C\u4EFB\u52A1\u672A\u521B\u5EFA", { step: "client-state", upstream: stateBody });
+  }
+  const skippedEntries = stateBody?.data?.skippedEntries;
+  if (Array.isArray(skippedEntries) && skippedEntries.some((entry) => entry?.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
+    return json(409, {
+      success: false,
+      error: {
+        code: "INSTANT_CHAT_STATE_STALE",
+        message: "\u4E91\u7AEF\u62D2\u6536\u4E86\u672C\u8F6E\u7684\u6700\u65B0\u72B6\u6001\uFF08\u4E91\u7AEF\u5DF2\u6709\u66F4\u65B0\u7684\u7248\u672C\uFF09\u2014\u2014\u8BBE\u5907\u65F6\u949F\u53EF\u80FD\u88AB\u56DE\u62E8\uFF0C\u8BF7\u68C0\u67E5\u7CFB\u7EDF\u65F6\u95F4\u540E\u91CD\u65B0\u53D1\u9001",
+        step: "client-state"
+      }
+    });
+  }
+  const credPayload = body.credPayload;
+  if (credPayload !== void 0) {
+    const {
+      response: credResponse,
+      body: credBody,
+      cause: credCause
+    } = await forwardIdempotentPut("/llm-credentials", credPayload, "LLM \u51ED\u636E");
+    if (!credResponse.ok || credBody?.success === false) {
+      return json(credResponse.ok ? 502 : credResponse.status, {
+        success: false,
+        error: {
+          code: "INSTANT_CHAT_CREDENTIALS_FAILED",
+          message: "\u672C\u8F6E\u7684 API \u51ED\u636E\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
+          step: "llm-credentials",
+          upstream: credBody,
+          ...credCause ? { upstreamLog: credCause } : {}
+        }
+      });
+    }
+  }
+  const taskResponse = await upstream2.fetch(
+    new Request(internalUrl("/schedule-message"), {
+      method: "POST",
+      headers: encryptedHeaders,
+      body: JSON.stringify(body.taskPayload)
+    }),
+    env
+  );
+  const taskBody = await readBody(taskResponse);
+  if (!taskResponse.ok) {
+    const taskCause = readUpstreamCause(taskResponse.status, taskBody);
+    return json(taskResponse.status, {
+      success: false,
+      error: {
+        code: "INSTANT_CHAT_TASK_FAILED",
+        message: "\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
+        step: "schedule-message",
+        upstream: taskBody,
+        ...taskCause ? { upstreamLog: taskCause } : {}
+      }
+    });
+  }
+  const uuid = taskBody?.data?.uuid;
+  if (typeof uuid !== "string" || !uuid) {
+    return fail3(502, "INSTANT_CHAT_TASK_UUID_MISSING", "\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u52A1\u7F16\u53F7\uFF0C\u65E0\u6CD5\u8DDF\u8E2A\u672C\u8F6E\u56DE\u590D", {
+      step: "schedule-message"
+    });
+  }
+  const dispatch = taskBody?.data?.dispatch;
+  if (dispatch === "not_configured") {
+    console.error("[amsg:instant-chat] \u6CA1\u6709 INSTANT_TICK \u7ED1\u5B9A\uFF1A\u8FD9\u53F0 Worker \u662F\u65E7\u7248\u672C\uFF0C\u9700\u8981\u66F4\u65B0");
+    return json(503, {
+      success: false,
+      error: {
+        code: "INSTANT_CHAT_WORKER_OUTDATED",
+        message: "\u5373\u65F6\u5BF9\u8BDD\u9700\u8981\u66F4\u65B0 Worker\uFF1A\u6253\u5F00\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0 \u2192 \u914D\u7F6E\u300D\uFF0C\u70B9\u51FB\u300C\u66F4\u65B0 Worker\u300D\u3002",
+        step: "instant-tick",
+        uuid
+      }
+    });
+  }
+  if (dispatch === "kick_failed") {
+    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid);
+  } else if (dispatch === void 0) {
+    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid);
+  }
+  return json(202, {
+    status: "accepted",
+    uuid,
+    ...credPayload !== void 0 ? { credentialsSynced: true } : {}
+  });
+};
+
 // worker/amsg/src/cloudGenFire.ts
 var EMITTED_SCRATCH_KEY = "cloudGenEmitted";
+var FAILURE_SCRATCH_KEY = "cloudGenFailure";
 var discardJob = async (writeState, jobId) => {
   if (!writeState) return;
   try {
@@ -16491,12 +17021,21 @@ var usageOf = (usage, response) => {
   };
   return Object.keys(out).length > 0 ? out : void 0;
 };
+var completionNotification = (job) => {
+  if (!job.notify) return { show: false };
+  return {
+    show: "always",
+    title: job.notify.title,
+    body: job.notify.body,
+    ...isInteractiveCloudGenPurpose(job.purpose) ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true } : {}
+  };
+};
 var cloudGenHandler = {
   async beforeFire({ ctx, charId, taskMeta }) {
     const jobId = taskMeta[AMSG_JOB_ID_KEY];
     if (typeof jobId !== "string" || !jobId) throw new Error(`\u4EE3\u8DD1\u4EFB\u52A1\u7684 metadata \u91CC\u6CA1\u6709 ${AMSG_JOB_ID_KEY}`);
-    const rows = await ctx.readState(CLOUD_GEN_NAMESPACE);
-    const row = rows.find((r) => r.key === cloudGenJobKey(jobId));
+    const key = cloudGenJobKey(jobId);
+    const row = (await ctx.readState(CLOUD_GEN_NAMESPACE, { key })).find((r) => r.key === key);
     if (!row?.value) return { skip: true, reason: `\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u5DF2\u4E0D\u5728\uFF08\u8FC7\u671F\u6216\u5DF2\u64A4\u9500\uFF09` };
     const discardAndFail = async (message) => {
       await discardJob(ctx.writeState, jobId);
@@ -16513,8 +17052,16 @@ var cloudGenHandler = {
     if (job.charId !== charId || job.jobId !== jobId || job.purpose !== taskMeta[CLOUD_GEN_PURPOSE_META_KEY]) {
       return discardAndFail(`\u4EE3\u8DD1 job ${jobId} \u7684\u8F93\u5165\u4E0E\u4EFB\u52A1\u5BF9\u4E0D\u4E0A`);
     }
+    const failOnImages = (message, detail) => {
+      ctx.scratch[FAILURE_SCRATCH_KEY] = { code: "input-missing", message };
+      return discardAndFail(`\u4EE3\u8DD1 job ${jobId} ${detail}`);
+    };
+    const filled = await fillChatBlobs(ctx.readState, job.messages).catch((error) => failOnImages("\u4E91\u7AEF\u65E0\u6CD5\u8BFB\u53D6\u672C\u8F6E\u6240\u5E26\u56FE\u7247\uFF0C\u8BF7\u91CD\u8BD5", `\u7684\u56FE\u7247\u8BFB\u53D6\u5931\u8D25\uFF1A${String(error)}`));
+    if (filled.missing > 0) {
+      return failOnImages("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u8BD5", `\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u7F3A ${filled.missing} \u6BB5`);
+    }
     return {
-      messages: job.messages,
+      messages: filled.messages,
       totalTimeoutMs: CLOUD_GEN_TOTAL_TIMEOUT_MS,
       state: { jobId, job }
     };
@@ -16542,9 +17089,12 @@ var cloudGenHandler = {
         attachment,
         ...usage ? { usage } : {}
       }),
-      notification: job.notify ? { show: "always", title: job.notify.title, body: job.notify.body } : { show: false }
+      // 安卓端点通知只读 metadata.charId；顶层 charId 仍是角色编号，结果按它分流和落地。
+      ...job.purpose === "date" ? { metadata: { charId: dateReplyTarget(job.charId) } } : {},
+      notification: completionNotification(job)
     });
     if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;
+    if (job.purpose === "date") await recordDateCloudReply(ctx.writeState, job, content);
     return { decision: "skip-push", reason: "cloud-gen-result-emitted" };
   }
 };
@@ -16575,6 +17125,7 @@ async function settleCloudGenFire(info) {
     return true;
   }
   const usage = usageOf(info.usage, null);
+  const known = info.scratch?.[FAILURE_SCRATCH_KEY];
   try {
     await info.emitResult({
       ...buildCloudGenResult({
@@ -16582,7 +17133,7 @@ async function settleCloudGenFire(info) {
         jobId,
         purpose,
         charId,
-        error: { code: errorCodeOf(info), message: errorMessageOf(info) },
+        error: known ?? { code: errorCodeOf(info), message: errorMessageOf(info) },
         ...usage ? { usage } : {}
       }),
       notification: { show: false }
@@ -18095,378 +18646,6 @@ var renderWorldbookRolls = (template, rolls, random = Math.random, kind) => {
     if (categoryLine === lastCategory) return "";
     lastCategory = categoryLine;
     return categoryLine;
-  });
-};
-
-// utils/timeFramingNote.ts
-var TIME_FRAMING_CONVERSATIONAL = "\u65F6\u95F4\u662F\u4F60\u6B64\u523B\u6240\u5904\u7684\u80CC\u666F\uFF1A\u5B83\u4F1A\u6E17\u8FDB\u4F60\u7684\u8BED\u6C14\u3001\u4F60\u7684\u72B6\u6001\u3001\u4F60\u987A\u53E3\u63D0\u8D77\u7684\u4E8B\u3002\u81F3\u4E8E\u8FD9\u6BB5\u8BDD\u804A\u5230\u54EA\u513F\u3001\u8981\u4E0D\u8981\u7EE7\u7EED\uFF0C\u8DDF\u7740\u4F60\u4EEC\u6B63\u5728\u8BF4\u7684\u4E8B\u60C5\u8D70\u2014\u2014\u8BDD\u9898\u81EA\u5DF1\u4F1A\u8D70\u5230\u8BE5\u7ED3\u675F\u7684\u5730\u65B9\u3002\u5BF9\u65B9\u5728\u8FD9\u4E2A\u70B9\u8FD8\u5728\u8DDF\u4F60\u8BF4\u8BDD\uFF0C\u672C\u8EAB\u5C31\u662F ta \u7684\u9009\u62E9\u3002";
-var TIME_AWARENESS_NOTE = "\u8BF7\u636E\u6B64\u81EA\u7136\u5730\u62E5\u6709\u771F\u5B9E\u7684\u65F6\u95F4\u89C2\u5FF5\uFF08\u65E9\u665A\u4F5C\u606F\u3001\u5DE5\u4F5C\u65E5/\u5468\u672B\u3001\u8DDD\u79BB\u4E0A\u6B21\u4E92\u52A8\u591A\u4E45\u7B49\uFF09\uFF0C\u4E0D\u8981\u51ED\u7A7A\u5047\u8BBE\u65F6\u95F4\u3002";
-
-// worker/amsg/src/instantChat.ts
-var INSTANT_TOTAL_TIMEOUT_MS = 6e5;
-var buildInstantTimelyBlock = (args) => {
-  const blocks = args.blocks.filter((block) => block.trim());
-  if (!args.timeAwarenessEnabled && blocks.length === 0) return "";
-  const head = args.timeAwarenessEnabled ? [
-    "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011",
-    `\u73B0\u5728\u662F ${formatFireTimeFull(args.nowMs, args.tz)}\u3002${TIME_AWARENESS_NOTE}`,
-    // 报时后面跟那句语境框定，跟前台聊天引的是同一份常量。这一轮是用户刚按下发送、
-    // 正等着回复，所以「对方还在跟你说话」是真的；少了它，深夜的那行钟就够让角色
-    // 每轮都往「快睡吧、明天见」上收——本地那条路修好了、云端没修的话，同一个角色
-    // 在两条路上的分寸会不一样。
-    TIME_FRAMING_CONVERSATIONAL,
-    // 「你身处 X 时区」那句不在这里：worker 不知道角色开没开自定义时区，而那句是
-    // 不随时间变的静态文案，由前端烤在紧随其后的「实时状态」段开头（见 chatPrompts
-    // 的 timelyByWorker 分支）。
-    // buildUserClockHint 自带前导换行，没时差时返回空串。
-    buildUserClockHint(args.nowMs, args.tz, { tzId: args.userTzId }, args.targetName)
-  ].join("\n") : "\u3010\u6B64\u523B\u7684\u7CFB\u7EDF\u4FE1\u606F\xB7\u4EC5\u4F60\u53EF\u89C1\u3011";
-  return [head, ...blocks].join("\n");
-};
-var NOTIFICATION_ALWAYS = "always";
-var NOTIFICATION_SILENT_WHEN_VISIBLE = "when-visible";
-var instantNotificationTag = (charId) => `amsg-instant-${charId}`;
-var applyInstantNotificationPolicy = (payload, charId, isFirstSegment = false) => {
-  const notification = payload.notification;
-  const hasNotification = !!notification && typeof notification === "object" && !Array.isArray(notification);
-  if (!hasNotification) return payload;
-  const meta = payload.metadata;
-  const metaCharId = meta && typeof meta === "object" && !Array.isArray(meta) ? meta.charId : void 0;
-  const target = charId || (typeof metaCharId === "string" ? metaCharId : "");
-  return {
-    ...payload,
-    notification: {
-      ...notification,
-      show: NOTIFICATION_ALWAYS,
-      silent: NOTIFICATION_SILENT_WHEN_VISIBLE,
-      // 认不出是哪个角色时就不折叠：通知栏里多几条只是吵，两个角色共用一个 tag 会
-      // 互相顶掉，那是真的丢消息。renotify 跟着 tag 走——没有 tag 时带上它，
-      // showNotification 会直接抛 TypeError。
-      ...target ? { tag: instantNotificationTag(target), ...isFirstSegment ? { renotify: true } : {} } : {}
-    }
-  };
-};
-var UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-var constantTimeEqual2 = async (a, b) => {
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const enc = new TextEncoder();
-  const da = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(a)));
-  const db = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(b)));
-  let diff = 0;
-  for (let i = 0; i < da.length; i += 1) diff |= da[i] ^ db[i];
-  return diff === 0;
-};
-var readUpstreamCause = (status, body) => {
-  if (status < 500) return null;
-  const cause = body?.error?.cause;
-  if (!cause) return null;
-  const name = typeof cause.name === "string" ? cause.name : "";
-  const message = typeof cause.message === "string" ? cause.message : "";
-  const code = typeof cause.code === "string" ? cause.code : "";
-  const head = code ? message.startsWith(code) ? "" : code : name && name !== "Error" ? name : "";
-  return [head, message].filter(Boolean).join(": ") || null;
-};
-var STATE_FORWARD_BACKOFF_MS = [0, 400, 1200];
-var sleep2 = (ms) => new Promise((resolve) => {
-  setTimeout(resolve, ms);
-});
-var GZIP_MAGIC = [31, 139];
-var readMaybeGzippedBody = async (request) => {
-  if ((request.headers.get("content-encoding") ?? "").toLowerCase() !== "gzip") {
-    return request.text();
-  }
-  const raw = new Uint8Array(await request.arrayBuffer());
-  if (raw.length < 2 || raw[0] !== GZIP_MAGIC[0] || raw[1] !== GZIP_MAGIC[1]) {
-    return new TextDecoder().decode(raw);
-  }
-  const stream = new Response(raw).body.pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).text();
-};
-var MAX_CHAT_BLOB_KEYS = 200;
-var readChatBlobKeys = (value) => {
-  if (!Array.isArray(value) || !value.every((key) => typeof key === "string" && CHAT_BLOB_KEY_RE.test(key))) return null;
-  const keys = [...new Set(value)];
-  return keys.length <= MAX_CHAT_BLOB_KEYS ? keys : null;
-};
-var isEncryptedEnvelope2 = (value) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const env = value;
-  return typeof env.iv === "string" && typeof env.authTag === "string" && typeof env.encryptedData === "string";
-};
-var handleInstantChat = async (args) => {
-  const { request, env, upstream: upstream2, json } = args;
-  const stateBackoffMs = args.stateBackoffMs ?? STATE_FORWARD_BACKOFF_MS;
-  const fail3 = (status, code, message, extra) => json(status, { success: false, error: { code, message, ...extra ?? {} } });
-  const token = (env.AMSG_SERVER_TOKEN ?? "").trim();
-  const clientToken = request.headers.get("X-Client-Token") ?? "";
-  if (token) {
-    if (!clientToken || !await constantTimeEqual2(clientToken, token)) {
-      return fail3(401, "INVALID_CLIENT_TOKEN", "\u5171\u4EAB\u5BC6\u94A5\u65E0\u6548\u6216\u7F3A\u5931");
-    }
-  }
-  const userId = request.headers.get("X-User-Id") ?? "";
-  if (!userId) return fail3(400, "USER_ID_REQUIRED", "\u7F3A\u5C11\u7528\u6237\u6807\u8BC6\u7B26");
-  if (!UUID_V4_RE.test(userId)) return fail3(400, "INVALID_USER_ID_FORMAT", "X-User-Id \u5FC5\u987B\u662F UUID v4 \u683C\u5F0F");
-  let body;
-  try {
-    const text2 = await readMaybeGzippedBody(request);
-    const parsed = JSON.parse(text2);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
-    body = parsed;
-  } catch {
-    return fail3(400, "INVALID_JSON", "\u8BF7\u6C42\u4F53\u4E0D\u662F\u5408\u6CD5\u7684 JSON \u5BF9\u8C61");
-  }
-  if (!isEncryptedEnvelope2(body.statePayload)) {
-    return fail3(400, "INVALID_STATE_PAYLOAD", "statePayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
-  }
-  if (!isEncryptedEnvelope2(body.taskPayload)) {
-    return fail3(400, "INVALID_TASK_PAYLOAD", "taskPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
-  }
-  if (body.credPayload !== void 0 && !isEncryptedEnvelope2(body.credPayload)) {
-    return fail3(400, "INVALID_CRED_PAYLOAD", "credPayload \u5FC5\u987B\u662F\u52A0\u5BC6\u4FE1\u5C01\uFF08iv / authTag / encryptedData\uFF09");
-  }
-  let inputKey = "";
-  let userKey = "";
-  let chatBlobKeys = [];
-  let hashEntries = [];
-  try {
-    if (!env.AMSG_MASTER_KEY) throw new Error("Worker \u7F3A\u5C11 AMSG_MASTER_KEY");
-    const key = await deriveUserEncryptionKey(userId, env.AMSG_MASTER_KEY);
-    userKey = key;
-    const [state, task] = await Promise.all([
-      decryptPayload(body.statePayload, key),
-      decryptPayload(body.taskPayload, key)
-    ]);
-    if (state && typeof state === "object" && state.chatBlobKeys !== void 0) {
-      const keys = readChatBlobKeys(state.chatBlobKeys);
-      if (!keys) {
-        return fail3(400, "INVALID_CHAT_BLOB_KEYS", `chatBlobKeys \u5FC5\u987B\u662F\u4E0D\u8D85\u8FC7 ${MAX_CHAT_BLOB_KEYS} \u4E2A 64 \u4F4D\u5C0F\u5199 hex \u7684\u6570\u7EC4`);
-      }
-      chatBlobKeys = keys;
-      delete state.chatBlobKeys;
-    }
-    const charId = task?.metadata?.charId;
-    if (typeof charId !== "string" || !charId || !Array.isArray(state?.entries)) throw new Error("\u7F3A\u5C11\u89D2\u8272\u72B6\u6001");
-    const isHashOnly = (entry) => entry?.value === void 0 && typeof entry?.valueSha256 === "string";
-    hashEntries = state.entries.filter(isHashOnly);
-    state.entries = state.entries.filter((entry) => !isHashOnly(entry));
-    const inputEntry = state.entries.find((entry) => entry.namespace === amsgStateNamespace(charId) && entry.key === AMSG_FIRE_PACK_KEY);
-    const firePack = inputEntry && typeof inputEntry.value === "string" ? parseFirePack(await unpackStateValue(inputEntry.value)) : null;
-    if (!firePack?.chat) throw new Error("\u5373\u65F6\u8F93\u5165\u7F3A\u5C11\u6709\u6548 fire_pack.chat");
-    inputKey = crypto.randomUUID();
-    task.taskInput = {
-      firePackRef: { namespace: INSTANT_INPUT_NAMESPACE, key: inputKey },
-      firePackUpdatedAt: inputEntry.updatedAt
-    };
-    state.entries = state.entries.filter((entry) => entry !== inputEntry);
-    state.entries.push({
-      ...inputEntry,
-      namespace: INSTANT_INPUT_NAMESPACE,
-      key: inputKey,
-      value: JSON.stringify({ v: 1, charId, packedFirePack: inputEntry.value }),
-      owner: { type: "character", id: charId },
-      kind: "instant-input",
-      updatedAt: Date.now()
-    });
-    [body.statePayload, body.taskPayload] = await Promise.all([
-      encryptPayload(state, key),
-      encryptPayload(task, key)
-    ]);
-  } catch (error) {
-    if (error?.code === "REQUEST_BODY_TOO_LARGE") {
-      return fail3(413, "REQUEST_BODY_TOO_LARGE", error.message);
-    }
-    return fail3(400, "INVALID_INSTANT_INPUT", error instanceof Error ? error.message : "\u5373\u65F6\u8F93\u5165\u65E0\u6CD5\u89E3\u5BC6");
-  }
-  const requestUrl = new URL(request.url);
-  const mountPath = requestUrl.pathname.replace(/\/+$/, "").replace(/\/instant-chat$/, "");
-  const internalUrl = (path) => {
-    const url = new URL(request.url);
-    url.pathname = `${mountPath}${path}`;
-    url.search = "";
-    return url.toString();
-  };
-  const encryptedHeaders = {
-    "Content-Type": "application/json",
-    "X-User-Id": userId,
-    "X-Payload-Encrypted": "true",
-    "X-Encryption-Version": "1",
-    ...clientToken ? { "X-Client-Token": clientToken } : {}
-  };
-  const readBody = async (response) => {
-    try {
-      return await response.json();
-    } catch {
-      return null;
-    }
-  };
-  const forwardIdempotentPut = async (path, envelope, label, method = "PUT") => {
-    let response;
-    let responseBody = null;
-    let cause = null;
-    for (let attempt = 0; attempt < stateBackoffMs.length; attempt += 1) {
-      if (attempt > 0) {
-        console.warn(`[amsg:instant-chat] ${label}\u7B2C ${attempt} \u6B21\u6CA1\u5199\u8FDB\u53BB\uFF08${cause ?? response.status}\uFF09\uFF0C\u91CD\u8BD5`);
-        await sleep2(stateBackoffMs[attempt]);
-      }
-      response = await upstream2.fetch(
-        new Request(internalUrl(path), {
-          method,
-          headers: encryptedHeaders,
-          body: JSON.stringify(envelope)
-        }),
-        env
-      );
-      responseBody = await readBody(response);
-      cause = readUpstreamCause(response.status, responseBody);
-      if (response.status < 500) break;
-    }
-    return { response, body: responseBody, cause };
-  };
-  if (chatBlobKeys.length > 0) {
-    const presenceEnvelope = await encryptPayload({
-      namespace: CHAT_BLOB_NAMESPACE,
-      keys: chatBlobKeys,
-      touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS
-    }, userKey);
-    const {
-      response: presenceResponse,
-      body: presenceBody,
-      cause: presenceCause
-    } = await forwardIdempotentPut("/client-state/presence", presenceEnvelope, "\u804A\u5929\u56FE\u7247\u67E5\u8BE2", "POST");
-    const presenceData = presenceBody;
-    const missingRaw = presenceData?.data?.missing;
-    if (!presenceResponse.ok || presenceData?.success === false || !Array.isArray(missingRaw)) {
-      return json(presenceResponse.ok ? 502 : presenceResponse.status, {
-        success: false,
-        error: {
-          code: "INSTANT_CHAT_BLOBS_CHECK_FAILED",
-          message: "\u65E0\u6CD5\u786E\u8BA4\u4E91\u7AEF\u5DF2\u6709\u7684\u804A\u5929\u56FE\u7247\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
-          step: "client-state-presence",
-          upstream: presenceBody,
-          ...presenceCause ? { upstreamLog: presenceCause } : {}
-        }
-      });
-    }
-    const requested = new Set(chatBlobKeys);
-    const missing = missingRaw.filter((key) => typeof key === "string" && requested.has(key));
-    if (missing.length > 0) {
-      return fail3(409, "CHAT_BLOBS_MISSING", "\u4E91\u7AEF\u7F3A\u8FD9\u4E00\u8F6E\u8981\u7528\u7684\u56FE\u7247\uFF0C\u8865\u4F20\u540E\u91CD\u53D1", { details: { missing } });
-    }
-  }
-  const stateFailure = ({ response, body: upstreamBody, cause }) => {
-    if (response.ok && upstreamBody?.success !== false) return null;
-    return json(response.ok ? 502 : response.status, {
-      success: false,
-      error: {
-        code: "INSTANT_CHAT_STATE_FAILED",
-        message: "\u4E91\u7AEF\u72B6\u6001\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
-        step: "client-state",
-        upstream: upstreamBody,
-        ...cause ? { upstreamLog: cause } : {}
-      }
-    });
-  };
-  if (hashEntries.length > 0) {
-    const hashed = await forwardIdempotentPut("/client-state", await encryptPayload({ entries: hashEntries }, userKey), "\u4E91\u7AEF\u72B6\u6001\u6838\u5BF9");
-    const failed = stateFailure(hashed);
-    if (failed) return failed;
-    const valueRequired = hashed.body?.data?.valueRequired;
-    if (Array.isArray(valueRequired) && valueRequired.length > 0) {
-      await args.ensureSchema?.();
-      return fail3(409, "STATE_VALUES_REQUIRED", "\u4E91\u7AEF\u6CA1\u6709\u8FD9\u51E0\u4EFD\u5185\u5BB9\uFF0C\u5E26\u4E0A\u5B8C\u6574\u5185\u5BB9\u91CD\u53D1", { details: { valueRequired } });
-    }
-  }
-  const stateResult = await forwardIdempotentPut("/client-state", body.statePayload, "\u4E91\u7AEF\u72B6\u6001");
-  const stateFailed = stateFailure(stateResult);
-  if (stateFailed) return stateFailed;
-  const stateBody = stateResult.body;
-  const rejectedEntries = stateBody?.data?.rejected;
-  if (Array.isArray(rejectedEntries) && rejectedEntries.some((entry) => entry.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
-    return fail3(409, "INSTANT_CHAT_STATE_FAILED", "\u672C\u8F6E\u8F93\u5165\u4FDD\u5B58\u5931\u8D25\uFF0C\u4EFB\u52A1\u672A\u521B\u5EFA", { step: "client-state", upstream: stateBody });
-  }
-  const skippedEntries = stateBody?.data?.skippedEntries;
-  if (Array.isArray(skippedEntries) && skippedEntries.some((entry) => entry?.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
-    return json(409, {
-      success: false,
-      error: {
-        code: "INSTANT_CHAT_STATE_STALE",
-        message: "\u4E91\u7AEF\u62D2\u6536\u4E86\u672C\u8F6E\u7684\u6700\u65B0\u72B6\u6001\uFF08\u4E91\u7AEF\u5DF2\u6709\u66F4\u65B0\u7684\u7248\u672C\uFF09\u2014\u2014\u8BBE\u5907\u65F6\u949F\u53EF\u80FD\u88AB\u56DE\u62E8\uFF0C\u8BF7\u68C0\u67E5\u7CFB\u7EDF\u65F6\u95F4\u540E\u91CD\u65B0\u53D1\u9001",
-        step: "client-state"
-      }
-    });
-  }
-  const credPayload = body.credPayload;
-  if (credPayload !== void 0) {
-    const {
-      response: credResponse,
-      body: credBody,
-      cause: credCause
-    } = await forwardIdempotentPut("/llm-credentials", credPayload, "LLM \u51ED\u636E");
-    if (!credResponse.ok || credBody?.success === false) {
-      return json(credResponse.ok ? 502 : credResponse.status, {
-        success: false,
-        error: {
-          code: "INSTANT_CHAT_CREDENTIALS_FAILED",
-          message: "\u672C\u8F6E\u7684 API \u51ED\u636E\u4E0A\u4F20\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
-          step: "llm-credentials",
-          upstream: credBody,
-          ...credCause ? { upstreamLog: credCause } : {}
-        }
-      });
-    }
-  }
-  const taskResponse = await upstream2.fetch(
-    new Request(internalUrl("/schedule-message"), {
-      method: "POST",
-      headers: encryptedHeaders,
-      body: JSON.stringify(body.taskPayload)
-    }),
-    env
-  );
-  const taskBody = await readBody(taskResponse);
-  if (!taskResponse.ok) {
-    const taskCause = readUpstreamCause(taskResponse.status, taskBody);
-    return json(taskResponse.status, {
-      success: false,
-      error: {
-        code: "INSTANT_CHAT_TASK_FAILED",
-        message: "\u4EFB\u52A1\u521B\u5EFA\u5931\u8D25\uFF0C\u6D88\u606F\u672A\u53D1\u9001",
-        step: "schedule-message",
-        upstream: taskBody,
-        ...taskCause ? { upstreamLog: taskCause } : {}
-      }
-    });
-  }
-  const uuid = taskBody?.data?.uuid;
-  if (typeof uuid !== "string" || !uuid) {
-    return fail3(502, "INSTANT_CHAT_TASK_UUID_MISSING", "\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u52A1\u7F16\u53F7\uFF0C\u65E0\u6CD5\u8DDF\u8E2A\u672C\u8F6E\u56DE\u590D", {
-      step: "schedule-message"
-    });
-  }
-  const dispatch = taskBody?.data?.dispatch;
-  if (dispatch === "not_configured") {
-    console.error("[amsg:instant-chat] \u6CA1\u6709 INSTANT_TICK \u7ED1\u5B9A\uFF1A\u8FD9\u53F0 Worker \u662F\u65E7\u7248\u672C\uFF0C\u9700\u8981\u66F4\u65B0");
-    return json(503, {
-      success: false,
-      error: {
-        code: "INSTANT_CHAT_WORKER_OUTDATED",
-        message: "\u5373\u65F6\u5BF9\u8BDD\u9700\u8981\u66F4\u65B0 Worker\uFF1A\u6253\u5F00\u300C\u7CFB\u7EDF\u8BBE\u7F6E \u2192 \u4E3B\u52A8\u6D88\u606F 2.0 \u2192 \u914D\u7F6E\u300D\uFF0C\u70B9\u51FB\u300C\u66F4\u65B0 Worker\u300D\u3002",
-        step: "instant-tick",
-        uuid
-      }
-    });
-  }
-  if (dispatch === "kick_failed") {
-    console.warn("[amsg:instant-chat] \u53EB\u9192\u8D77\u8DF3\u5668\u5931\u8D25\uFF08\u7B49 cron \u515C\u5E95\uFF09", uuid);
-  } else if (dispatch === void 0) {
-    console.warn("[amsg:instant-chat] \u4EFB\u52A1\u4E0D\u662F instant\uFF0C\u6CA1\u6709\u8D77\u8DF3\uFF0C\u7B49 cron \u6361\uFF08\u9875\u9762\u591A\u534A\u8FD8\u662F\u65E7\u7248\u672C\uFF09", uuid);
-  }
-  return json(202, {
-    status: "accepted",
-    uuid,
-    ...credPayload !== void 0 ? { credentialsSynced: true } : {}
   });
 };
 
@@ -23683,19 +23862,12 @@ var amsgHooks = {
       throw fail3("\u5373\u65F6\u5BF9\u8BDD\u4EFB\u52A1\u7684 fire_pack \u91CC\u6CA1\u6709 chat \u6BB5\uFF08\u4E91\u7AEF\u72B6\u6001\u6CA1\u8DDF\u4E0A\uFF09");
     }
     let instantChatMessages = pack.chat?.messages ?? [];
-    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
-    if (chatBlobKeys.length > 0) {
-      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
-      const blobs = /* @__PURE__ */ new Map();
-      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
-        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
-        for (const row of blobRows) if (typeof row.value === "string") blobs.set(row.key, row.value);
+    if (instant) {
+      const filled = await fillChatBlobs(ctx.readState, instantChatMessages);
+      if (filled.missing > 0) {
+        throw fail3("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u65B0\u53D1\u9001", { missingBlobs: filled.missing });
       }
-      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
-      if (missingBlobs.length > 0) {
-        throw fail3("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u65B0\u53D1\u9001", { missingBlobs: missingBlobs.length });
-      }
-      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+      instantChatMessages = filled.messages;
     }
     if (!instant && pack.template === AMSG2_INSTANT_STUB_TEMPLATE) {
       console.warn("[amsg:fire-pack-stub] fire_pack \u8FD8\u662F\u5373\u65F6\u5BF9\u8BDD\u7684\u5360\u4F4D\u6A21\u677F\uFF0C\u7B49\u5BA2\u6237\u7AEF\u8865\u4F20\u540E\u91CD\u8BD5", {
@@ -23724,17 +23896,29 @@ var amsgHooks = {
         presenceLastUserMessageAt
       });
     }
-    if (!instant && dateLeave && presence?.charId === charId) {
-      if (presence.scene !== "date") {
-        console.log("[amsg:date-leave-returned]", { taskId: ctx.task.id, charId, presenceActiveAt: presence.activeAt });
+    let dateReply = null;
+    if (!instant && dateLeave) {
+      const lease = presence?.charId === charId ? presence : null;
+      if (lease && lease.scene !== "date") {
+        console.log("[amsg:date-leave-returned]", { taskId: ctx.task.id, charId, presenceActiveAt: lease.activeAt });
         return { skip: true };
       }
-      const dueAt = presence.activeAt + Number(taskMeta[AMSG_DATE_LEAVE_DELAY_META]) * 6e4;
-      const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
-      if (waitMs > DATE_LEAVE_DUE_TOLERANCE_MS) {
-        console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "date-leave-not-due", dueAt });
+      const deferUntilDue = (seenAt, detail) => {
+        const dueAt = Number(seenAt) + Number(taskMeta[AMSG_DATE_LEAVE_DELAY_META]) * 6e4;
+        const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
+        if (waitMs <= DATE_LEAVE_DUE_TOLERANCE_MS) return null;
+        console.log("[amsg:defer]", { taskId: ctx.task.id, reason: "date-leave-not-due", dueAt, ...detail });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } };
+      };
+      const byLease = deferUntilDue(lease?.activeAt);
+      if (byLease) return byLease;
+      if (await hasPendingDateReply(ctx.listTasks, charId)) {
+        console.log("[amsg:defer]", { taskId: ctx.task.id, charId, reason: "date-reply-in-flight" });
+        return { defer: { afterMs: REPLY_IN_FLIGHT_DEFER_MS, reschedule: true } };
       }
+      dateReply = await readDateCloudReply(ctx.readState, charId);
+      const byReply = deferUntilDue(dateReply?.completedAt, { charId, replyJobId: dateReply?.jobId });
+      if (byReply) return byReply;
     }
     if (!instant && away) {
       const delayMs = Number(taskMeta[AMSG_AWAY_DELAY_META]) * 6e4;
@@ -24115,6 +24299,22 @@ ${buildReplyScopeRule(instant ? "user" : "scheduled")}
       ...pack,
       template: Array.isArray(pack.worldbookRolls) ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls, void 0, proactiveKindOf(stash)) : noticeTemplate
     };
+    if (dateReply) {
+      const withReply = appendDateReply(rolledPack.template, dateReply, {
+        pack,
+        charName: toolPack.charName,
+        showClock: toolPack.timeAwarenessEnabled
+      });
+      console.log("[amsg:date-reply]", {
+        taskId: ctx.task.id,
+        charId,
+        jobId: dateReply.jobId,
+        appended: withReply !== null,
+        completedAt: dateReply.completedAt,
+        packBuiltAt: pack.builtAt
+      });
+      if (withReply !== null) rolledPack.template = withReply;
+    }
     const prompt = insertUserHolidayInProfile(renderFirePack(rolledPack, ctx.now.getTime(), taskInstruction, {
       maxUnansweredSends,
       selfLog,
@@ -24915,8 +25115,10 @@ var src_default = {
           // instant 任务（即时对话、后台任务都是）。报的同样是这份代码有没有，不是版本号。
           instantBackground: true,
           // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
-          // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
+          // 能不能交云端生成；报的是这份代码有没有，不是版本号。
           cloudGen: true,
+          // 这份代码认识哪些功能。不认识的交上来会被当成坏输入，连失败结果都送不回去，所以前端按功能问。
+          cloudGenPurposes: CLOUD_GEN_PURPOSES,
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,

@@ -20,11 +20,12 @@ export const CLOUD_GEN_KIND = 'cloud-gen';
 export const CLOUD_GEN_RESULT_KIND = 'cloud-gen';
 
 /**
- * 代跑输入的 client_state 命名空间。
+ * 代跑的 client_state 命名空间，放两种东西：任务输入（cloudGenJobKey，跑完即删），和每个角色
+ * 最近一条见面云端回复（cloudGenDateReplyKey，留到过期）。Worker 给它配 clientStateTtl；代跑按键
+ * 只读自己那条。
  *
- * 不和门牌整理共用 `amsg:job`：代跑输入装的是整份上下文（人格模拟一份就几十 KB），而
- * beforeFire 每次都要把整个命名空间读出来解密（上游没有按 key 点名的接口），挤在一起会
- * 让每次门牌整理都替它付解密的钱。Worker 给它配 clientStateTtl，跑完即删，TTL 兜底。
+ * 不和门牌整理共用 `amsg:job`：门牌整理会把 `amsg:job` 整个读出来解密，而代跑输入装的是整份
+ * 上下文（人格模拟一份就几十 KB），放在一起会拖慢每次门牌整理。
  */
 export const CLOUD_GEN_NAMESPACE = 'amsg:cloud-gen';
 
@@ -34,21 +35,40 @@ export const CLOUD_GEN_TTL_DAYS = 3;
 /** 代跑输入在命名空间里的 key。 */
 export const cloudGenJobKey = (jobId: string): string => `gen:${jobId}`;
 
+/**
+ * Worker 记下的「这个角色最近一条见面云端回复」，与任务输入同住一个命名空间，借它的保留期清理。
+ * 每个角色只有一条；见面离开提醒到点时用（worker/amsg/src/dateCloudReply.ts）。
+ */
+const DATE_REPLY_KEY_PREFIX = 'date-reply:';
+export const cloudGenDateReplyKey = (charId: string): string => `${DATE_REPLY_KEY_PREFIX}${charId}`;
+export const readCloudGenDateReplyCharId = (key: string | undefined): string | null =>
+  key?.startsWith(DATE_REPLY_KEY_PREFIX) ? key.slice(DATE_REPLY_KEY_PREFIX.length) || null : null;
+
 /** 任务 metadata 上标用途的键（Worker 的分组串行键要带上它）。 */
 export const CLOUD_GEN_PURPOSE_META_KEY = 'amsgCloudGenPurpose';
 
 /**
- * 单次代跑的总时长上限，与即时对话同一档。上游单轮模型调用另有 5 分钟的硬上限，
- * 这个值只决定租约和整条 fire 的耐心。
+ * 单次代跑的总时长上限，与即时对话同一档。上游单轮模型调用的上限同为 10 分钟，
+ * 且不超过这次 fire 剩下的时间，所以一次生成最长就是这个值。
  */
 export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
 
-/** 接入代跑的功能。新增一项要同步 Worker bundle（结果和凭据行都按它认）。 */
-export const CLOUD_GEN_PURPOSES = ['schedule', 'persona-sim', 'dream'] as const;
+/**
+ * 接入代跑的功能。新增一项要同步 Worker bundle（结果和凭据行都按它认）；Worker 在 /config-check
+ * 的 cloudGenPurposes 里报自己认识哪些，前端按用途问（probeCloudGenSupportDetailed）。
+ */
+export const CLOUD_GEN_PURPOSES = ['schedule', 'persona-sim', 'dream', 'date', 'memory-extract'] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];
 
 export const isCloudGenPurpose = (value: unknown): value is CloudGenPurpose =>
   typeof value === 'string' && (CLOUD_GEN_PURPOSES as readonly string[]).includes(value);
+
+/**
+ * 用户在原处盯着等结果的功能。Worker 据此给完成通知带折叠和前台静音（一轮一条，不处理会堆满
+ * 通知栏）；客户端的 CLOUD_GEN_PURPOSE_META.interactive 从这里派生。
+ */
+const INTERACTIVE_PURPOSES: readonly CloudGenPurpose[] = ['date'];
+export const isInteractiveCloudGenPurpose = (purpose: CloudGenPurpose): boolean => INTERACTIVE_PURPOSES.includes(purpose);
 
 /**
  * 分组串行键：同一角色同一用途一组。不同用途分开排，一次 24000 token 的人格模拟就挡不住
@@ -59,9 +79,14 @@ export const cloudGenSerializeKey = (charId: string, purpose: string): string =>
 
 // ─── 输入（客户端写、Worker 读） ─────────────────────
 
+/** 结构化正文的分段。图片的 url 可以是外链、data URL，或外置后的 `amsgblob:` 令牌（见 amsgChatBlobs.ts）。 */
+export type CloudGenContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface CloudGenMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | CloudGenContentPart[];
 }
 
 export interface CloudGenJobInput {
@@ -71,10 +96,12 @@ export interface CloudGenJobInput {
   charId: string;
   /** 只用于云端数据管理里显示归属，Worker 不读。 */
   charName?: string;
-  /** 本机那次请求的 messages，原样。只收纯文本。 */
+  /** 本机那次请求的 messages，原样；大图只留令牌，本体在 `amsg:chat-blob`。 */
   messages: CloudGenMessage[];
   /** 完成时的通知文案；null = 不通知，只进收件箱。 */
   notify: { title: string; body: string } | null;
+  /** 见面重掷：被换掉的那条回复在见面记录里的正文。Worker 随新回复记下，离开提醒据此把旧的换掉。 */
+  dateRerollReplaces?: string;
 }
 
 export function buildCloudGenJobInput(args: Omit<CloudGenJobInput, 'v'>): CloudGenJobInput {
@@ -83,6 +110,20 @@ export function buildCloudGenJobInput(args: Omit<CloudGenJobInput, 'v'>): CloudG
 
 const isRole = (value: unknown): value is CloudGenMessage['role'] =>
   value === 'system' || value === 'user' || value === 'assistant';
+
+const isContentPart = (value: unknown): value is CloudGenContentPart => {
+  const part = value as { type?: unknown; text?: unknown; image_url?: { url?: unknown } | null } | null;
+  if (part?.type === 'text') return typeof part.text === 'string';
+  return part?.type === 'image_url' && typeof part.image_url?.url === 'string';
+};
+
+/** 代跑收不收这条消息：纯文本，或由文本段、图片段组成的正文。提交口和 Worker 用同一份判断。 */
+export const isCloudGenMessage = (value: unknown): value is CloudGenMessage => {
+  const m = value as { role?: unknown; content?: unknown } | null;
+  if (!m || !isRole(m.role)) return false;
+  return typeof m.content === 'string'
+    || (Array.isArray(m.content) && m.content.length > 0 && m.content.every(isContentPart));
+};
 
 /** 读回输入。形状对不上返回 null：Worker 据此判这份输入坏了，不拿半份去生成。 */
 export function parseCloudGenJobInput(raw: unknown): CloudGenJobInput | null {
@@ -97,9 +138,8 @@ export function parseCloudGenJobInput(raw: unknown): CloudGenJobInput | null {
   if (!Array.isArray(o.messages) || o.messages.length === 0) return null;
   const messages: CloudGenMessage[] = [];
   for (const m of o.messages) {
-    const row = m as Record<string, unknown> | null;
-    if (!row || !isRole(row.role) || typeof row.content !== 'string') return null;
-    messages.push({ role: row.role, content: row.content });
+    if (!isCloudGenMessage(m)) return null;
+    messages.push({ role: m.role, content: m.content });
   }
   let notify: CloudGenJobInput['notify'] = null;
   if (o.notify !== null) {
@@ -110,6 +150,8 @@ export function parseCloudGenJobInput(raw: unknown): CloudGenJobInput | null {
   return {
     v: 1, jobId: o.jobId, purpose: o.purpose, charId: o.charId, messages, notify,
     ...(typeof o.charName === 'string' ? { charName: o.charName } : {}),
+    ...(o.purpose === 'date' && typeof o.dateRerollReplaces === 'string' && o.dateRerollReplaces
+      ? { dateRerollReplaces: o.dateRerollReplaces } : {}),
   };
 }
 

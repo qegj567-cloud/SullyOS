@@ -1,11 +1,15 @@
 // utils/cloudGen/results.test.ts
 // 代跑结果落地的回归守卫：经 amsgResults 分发进来；附件拼回 OpenAI 形状交给落地函数；重放靠底账
-// 挡住；失败结果标 failed；登记表里查不到的只交给声明接收的落地函数；落地抛错不销账；点名兜底。
+// 挡住；失败结果标 failed；登记表里查不到的只交给声明接收的落地函数；落地抛错不销账；点名兜底
+// （先拉账本再下结论）；停止之后结果再到也不落地。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   readAttachment: vi.fn(),
   getRemoteTaskStatus: vi.fn(),
+  cancelTask: vi.fn(),
+  clearClientStateValue: vi.fn(),
+  drainOutboxAndFlush: vi.fn(),
   settleCloudApiCall: vi.fn(),
   trackEvent: vi.fn(),
   lander: {
@@ -16,8 +20,12 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../activeMsgClient', () => ({
-  ActiveMsgClient: { readAttachment: h.readAttachment, getRemoteTaskStatus: h.getRemoteTaskStatus },
+  ActiveMsgClient: {
+    readAttachment: h.readAttachment, getRemoteTaskStatus: h.getRemoteTaskStatus,
+    cancelTask: h.cancelTask, clearClientStateValue: h.clearClientStateValue,
+  },
 }));
+vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drainOutboxAndFlush }));
 vi.mock('../apiCallLog', () => ({
   cloudApiCallLogId: (id: string) => `cloud-${id}`,
   settleCloudApiCall: h.settleCloudApiCall,
@@ -28,7 +36,7 @@ vi.mock('./landers', () => ({ loadCloudGenLander: async () => h.lander }));
 import { dispatchAmsgResult } from '../amsgResults';
 import { applyCloudGenResult } from './results';
 import {
-  CLOUD_GEN_STALE_MS, cloudGenJobLeftPage, getCloudGenJobById, isCloudGenJobDone, listCloudGenJobs,
+  CLOUD_GEN_STALE_MS, cancelCloudGenJob, cloudGenJobLeftPage, getCloudGenJobById, isCloudGenJobDone, listCloudGenJobs,
   markRunningCloudGenJobsLeft, putCloudGenJob, sweepStaleCloudGenJobs,
 } from './registry';
 
@@ -48,6 +56,9 @@ beforeEach(() => {
   localStorage.clear();
   h.readAttachment.mockReset().mockResolvedValue(OUTPUT);
   h.getRemoteTaskStatus.mockReset();
+  h.cancelTask.mockReset().mockResolvedValue({ alreadyGone: false });
+  h.clearClientStateValue.mockReset().mockResolvedValue(undefined);
+  h.drainOutboxAndFlush.mockReset().mockResolvedValue([]);
   h.settleCloudApiCall.mockClear();
   h.trackEvent.mockClear();
   h.lander.land.mockReset().mockResolvedValue('landed');
@@ -97,6 +108,17 @@ describe('成功结果', () => {
     expect(h.lander.onFailed).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1' }), failed);
     expect(h.settleCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ id: 'cloud-job-1', ok: false }));
     expect(isCloudGenJobDone('job-1')).toBe(true);
+  });
+
+  it('后台用途落地即删记录，没有界面会来收；失败的留着', async () => {
+    putCloudGenJob(record({ purpose: 'memory-extract' }));
+    await applyCloudGenResult({ ...okResult(), purpose: 'memory-extract' });
+    expect(h.lander.land).toHaveBeenCalledTimes(1);
+    expect(getCloudGenJobById('job-1')).toBeNull();
+    putCloudGenJob(record({ jobId: 'job-2', purpose: 'memory-extract' }));
+    h.lander.land.mockResolvedValue({ failed: { code: 'truncated', message: '被截断' } });
+    await applyCloudGenResult({ ...okResult('job-2'), purpose: 'memory-extract' });
+    expect(getCloudGenJobById('job-2')?.status).toBe('failed');
   });
 
   it('落地抛错 → 不销账、不记底账，下次再来', async () => {
@@ -149,6 +171,19 @@ describe('失败结果', () => {
 });
 
 describe('点名兜底', () => {
+  it('在原处等的功能没等到 Worker 收下的答复：半分钟就去问，任务没建成的标失败', async () => {
+    const at = Date.now() - 31_000;
+    putCloudGenJob(record({ jobId: 'unsure', uuid: 'u-unsure', purpose: 'date', submittedAt: at }));
+    putCloudGenJob(record({ jobId: 'accepted', uuid: 'u-accepted', purpose: 'date', charId: 'c2', submittedAt: at, acceptedAt: at }));
+    putCloudGenJob(record({ jobId: 'background', uuid: 'u-background', charId: 'c3', submittedAt: at }));
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    await sweepStaleCloudGenJobs();
+    expect(h.getRemoteTaskStatus.mock.calls.map(([uuid]) => uuid)).toEqual(['u-unsure']);
+    expect(getCloudGenJobById('unsure')).toMatchObject({ status: 'failed', error: { code: 'lost' } });
+    expect(getCloudGenJobById('accepted')?.status).toBe('running');
+    expect(getCloudGenJobById('background')?.status).toBe('running');
+  });
+
   it('跑太久的去问云端：行没了标失败，还在排队的留着', async () => {
     const old = Date.now() - CLOUD_GEN_STALE_MS - 1000;
     putCloudGenJob(record({ jobId: 'gone', uuid: 'u-gone', submittedAt: old }));
@@ -162,9 +197,83 @@ describe('点名兜底', () => {
     expect(h.lander.onFailed).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'gone' }), expect.objectContaining({ code: 'lost' }));
   });
 
+  // 离开很久再回来：任务行已经消失，结果躺在账本上，点名比上线补收先跑。直接判「任务丢失」的话，
+  // 真结果随后到了要么补一次失败提示，要么登记已被收走、整份丢掉。
+  it('任务行没了、结果在账本上 → 先落地，不判任务丢失', async () => {
+    putCloudGenJob(record({ submittedAt: Date.now() - CLOUD_GEN_STALE_MS - 1000 }));
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    h.drainOutboxAndFlush.mockImplementation(async () => {
+      await applyCloudGenResult(okResult());
+      return [{ push: okResult() }];
+    });
+    await sweepStaleCloudGenJobs();
+    expect(getCloudGenJobById('job-1')?.status).toBe('landed');
+    expect(h.lander.onFailed).not.toHaveBeenCalled();
+  });
+
+  it('账本没读成、或结果在账本上但这次没落成 → 不下结论，留给下一次', async () => {
+    putCloudGenJob(record({ submittedAt: Date.now() - CLOUD_GEN_STALE_MS - 1000 }));
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    h.drainOutboxAndFlush.mockResolvedValue(null);
+    await sweepStaleCloudGenJobs();
+    expect(getCloudGenJobById('job-1')?.status).toBe('running');
+    h.drainOutboxAndFlush.mockResolvedValue([{ push: okResult() }]);
+    await sweepStaleCloudGenJobs();
+    expect(getCloudGenJobById('job-1')?.status).toBe('running');
+  });
+
   it('超过一天的记录不论状态都清掉，免得一直挡着这个功能', () => {
     putCloudGenJob(record({ submittedAt: Date.now() - 25 * 60 * 60_000 }));
     expect(listCloudGenJobs()).toEqual([]);
+  });
+});
+
+describe('停止已交云端的生成', () => {
+  it('本机当场收尾，再撤远端；结果之后再到也不落地', async () => {
+    putCloudGenJob(record());
+    const cancelling = cancelCloudGenJob('job-1');
+    // 不等远端：这时登记已经没了，底账已经记上。
+    expect(getCloudGenJobById('job-1')).toBeNull();
+    expect(isCloudGenJobDone('job-1')).toBe(true);
+    await cancelling;
+    expect(h.cancelTask).toHaveBeenCalledWith('tu');
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:job-1');
+    expect(h.settleCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ id: 'cloud-job-1', superseded: true }));
+
+    h.lander.acceptsOrphanResults = true;
+    expect(await applyCloudGenResult(okResult())).toBe(true);
+    expect(h.lander.land).not.toHaveBeenCalled();
+  });
+
+  it('正在读附件时按了停止 → 读回来也不落地', async () => {
+    putCloudGenJob(record());
+    h.readAttachment.mockImplementation(async () => { await cancelCloudGenJob('job-1'); return OUTPUT; });
+    expect(await applyCloudGenResult(okResult())).toBe(true);
+    expect(h.lander.land).not.toHaveBeenCalled();
+  });
+
+  it('停止见面的那一份：云端记下的那条回复也撤掉；别的功能不碰那个键', async () => {
+    putCloudGenJob(record({ jobId: 'd', purpose: 'date' }));
+    await cancelCloudGenJob('d');
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'date-reply:c1');
+    h.clearClientStateValue.mockClear();
+    putCloudGenJob(record({ jobId: 'p' }));
+    await cancelCloudGenJob('p');
+    expect(h.clearClientStateValue.mock.calls.map(([, key]) => key)).toEqual(['gen:p']);
+  });
+
+  it('远端撤不掉只留日志、不抛；已经结束的不动', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.cancelTask.mockRejectedValue(new Error('offline'));
+    putCloudGenJob(record());
+    await cancelCloudGenJob('job-1');
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ jobId: 'job-1' }), expect.any(Error));
+    expect(h.clearClientStateValue).toHaveBeenCalled();
+    warn.mockRestore();
+
+    putCloudGenJob(record({ jobId: 'done', status: 'landed', settledAt: Date.now() }));
+    await cancelCloudGenJob('done');
+    expect(getCloudGenJobById('done')?.status).toBe('landed');
   });
 });
 

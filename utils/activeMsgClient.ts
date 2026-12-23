@@ -19,6 +19,7 @@ import { expandHomeContextHistory } from './homeContextSegments';
 import { protectPendingChatTurn } from './storyTheaterTimeline';
 import { canReusePalaceRecall, renderSmartContextGuidance, type PreparedPalaceRecall } from './memoryPalace/smartContext';
 import { readRecallRuntimeSnapshot, type RecallTrace } from './memoryPalace/trace';
+import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './amsgCloudGenJob';
 import { ReiClient, classifyClientStateWrite, hashStateValue } from '@rei-standard/amsg-client';
 import { createCloudDataSession } from './amsgCloudData';
 import {
@@ -114,6 +115,7 @@ import { resolveBlobRefsDeep } from './blobRef';
 import {
   CHAT_ASSEMBLED_BUDGET_BYTES,
   CHAT_BLOB_NAMESPACE,
+  CHAT_BLOB_TOUCH_OLDER_THAN_MS,
   externalizeChatBlobs,
 } from './amsgChatBlobs';
 import { compactFirePackTemplate } from './amsgTemplateParts';
@@ -595,7 +597,10 @@ const ensureWorkerReady = async (options?: { allowWhenDisabled?: boolean }) => {
  * 「这台 worker 认不认识后台任务」的探测结果（见 probeBackgroundJobSupport）。
  * 只在内存里存，换 workerUrl 自然作废——用户中途换后端时不该拿旧结论当数。
  */
-let backgroundJobProbe: { workerUrl: string; supported: boolean; cloudGen: boolean; at: number } | null = null;
+let backgroundJobProbe: { workerUrl: string; supported: boolean; cloudGenPurposes: readonly unknown[]; at: number } | null = null;
+
+/** 还不报 cloudGenPurposes 的 Worker 认识的代跑功能（只报一个 `cloudGen: true`）。 */
+const LEGACY_CLOUD_GEN_PURPOSES: readonly CloudGenPurpose[] = ['schedule', 'persona-sim', 'dream'];
 
 /**
  * 存量答案是「不支持」时，最多隔这么久就再问一遍。
@@ -835,6 +840,47 @@ export const isClientStateDeleteReady = async (): Promise<boolean> => {
   }
 };
 
+/** 还没写完的云端同步（client_state 和 API 凭据）；client_state 一次可能分几趟请求，全部发完才算写完。 */
+const cloudWritesInFlight = new Set<Promise<unknown>>();
+let cloudWriteHolds = 0;
+
+/**
+ * 暂停 client_state 和 API 凭据的写入，返回恢复函数（重复调用无害）。
+ *
+ * 清空云端数据时用：同步可能分几趟请求，中途云端被清空的话，后面几趟会把角色上下文
+ * （含聊天原文）或 API Key 写回去。暂停期间新的写入直接报错，由各调用方原有的重试处理。
+ */
+export const holdCloudWrites = (): (() => void) => {
+  let held = true;
+  cloudWriteHolds += 1;
+  return () => {
+    if (held) cloudWriteHolds -= 1;
+    held = false;
+  };
+};
+
+const trackCloudWrite = async <T>(send: () => Promise<T>): Promise<T> => {
+  if (cloudWriteHolds > 0) throw new Error('正在清空云端数据，本次同步未执行。');
+  const write = send();
+  cloudWritesInFlight.add(write);
+  try {
+    return await write;
+  } finally {
+    cloudWritesInFlight.delete(write);
+  }
+};
+
+/** 等在途的同步写完再清空，清空期间不接新的。 */
+const wipeAfterCloudWrites = async <T>(wipe: () => Promise<T>): Promise<T> => {
+  const release = holdCloudWrites();
+  try {
+    await Promise.allSettled([...cloudWritesInFlight]);
+    return await wipe();
+  } finally {
+    release();
+  }
+};
+
 /**
  * 把这几行凭据传上去，**只传真的变了的那些**（指纹底账见 amsgLlmCredentials）。
  *
@@ -854,7 +900,7 @@ const putLlmCredentialRows = async (
   const client = options.client ?? await initializeClient(await ensureWorkerReady());
   assertWriteCurrent();
   for (const batch of chunkCredRows(pending)) {
-    const response = await client.putLlmCredentials(batch.map(row => stampCloudWrite(client, row)));
+    const response = await trackCloudWrite(() => client.putLlmCredentials(batch.map(row => stampCloudWrite(client, row))));
     if (!response?.success) {
       // 带上错误码给调用方分流：云端常把真正的原因包在 cause 里（如 CLOUD_OWNER_RETIRED）。
       const code = response?.error?.cause?.code ?? response?.error?.code;
@@ -1721,6 +1767,18 @@ export const packInstantChatMessages = async (
 };
 
 /**
+ * 代跑带图时的打包：两道闸与即时对话同值，任何一道放不下都返回 null，由调用方转本机。
+ * 不降级图片：代跑要与本机请求一致，而本机这一刻就能带着全部图片生成。
+ */
+export const packCloudGenMessages = async <T extends { role: string; content: unknown }>(
+  messages: T[],
+): Promise<{ messages: T[]; blobs: Map<string, string> } | null> => {
+  if (utf8ByteLength(JSON.stringify(messages)) > CHAT_ASSEMBLED_BUDGET_BYTES) return null;
+  const externalized = await externalizeChatBlobs(messages);
+  return utf8ByteLength(JSON.stringify(externalized.messages)) > CHAT_CONTENT_BUDGET_BYTES ? null : externalized;
+};
+
+/**
  * 把上游 amsg-server / amsg-client 错误对象里的结构化细节（details / cause / 体积限制）
  * 展开成可读的中文后缀，避免界面上只剩一句「缺少必需参数或参数格式错误」或「服务器内部错误」。
  */
@@ -1975,25 +2033,6 @@ const withValueHash = async <T extends { key: string; value?: string | null }>(
 
 type ClientStateWrite = Awaited<ReturnType<ReiClient['putClientState']>>;
 
-/** 还没写完的 client_state 同步；一次同步可能分几趟请求，全部发完才算写完。 */
-const stateWritesInFlight = new Set<Promise<unknown>>();
-let stateWriteHolds = 0;
-
-/**
- * 暂停 client_state 写入，返回恢复函数（重复调用无害）。
- *
- * 清空云端状态时用：首发和补发之间云端被清空的话，补发会把整份角色上下文（含聊天原文）
- * 写回去。暂停期间新的写入直接报错，由各调用方原有的重试处理。
- */
-export const holdClientStateWrites = (): (() => void) => {
-  let held = true;
-  stateWriteHolds += 1;
-  return () => {
-    if (held) stateWriteHolds -= 1;
-    held = false;
-  };
-};
-
 /**
  * 所有 client_state 写入的咽喉。支持哈希条目的 Worker 上，很少变的大条目先只发内容哈希，
  * 云端说对不上的再补发完整内容（SDK 的 syncClientState），调用方不用知道分了几趟。
@@ -2004,17 +2043,13 @@ const putCloudClientState = async (
   client: ReiClient,
   entries: Array<{ namespace: string; key: string; value: string | null; updatedAt: number; owner?: { type: string; id: string; label?: string } }>,
 ): Promise<ClientStateWrite> => {
-  if (stateWriteHolds > 0) throw new Error('正在清空云端数据，本次同步未执行。');
   const hadFeatures = client.getKnownServerFeatures() !== null;
-  const write = client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
-    minHashBytes: MIN_HASHED_STATE_BYTES,
-    shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
-  });
-  stateWritesInFlight.add(write);
   try {
-    return await write;
+    return await trackCloudWrite(() => client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
+      minHashBytes: MIN_HASHED_STATE_BYTES,
+      shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
+    }));
   } finally {
-    stateWritesInFlight.delete(write);
     // SDK 发现 Worker 退回了旧版时只清自己手上的特性位，存在全局配置里的那份要一起作废。
     if (hadFeatures && client.getKnownServerFeatures() === null) await forgetWorkerFeatures(client);
   }
@@ -2088,6 +2123,16 @@ const waitUnlessAborted = (ms: number, signal?: AbortSignal) => new Promise<void
 });
 
 /**
+ * 补传图片时谁在用：即时对话没有别的路，503 要等；代跑能在本机生成，不等。
+ * label 写进报错，看得出是哪条路上的补传。
+ */
+interface ChatBlobUploadOptions {
+  signal?: AbortSignal;
+  label?: string;
+  busyBackoffMs?: readonly number[];
+}
+
+/**
  * 补传一段图片：一个加密的 PUT /client-state。
  *
  * 不走 SDK 的 putClientState：平台回 HTML 错误页时它只会抛 JSON 解析错误，状态码丢了，分不出
@@ -2100,9 +2145,9 @@ const uploadChatBlob = async (
   client: ReiClient,
   key: string,
   value: string,
-  signal?: AbortSignal,
+  { signal, label = '即时对话', busyBackoffMs = CHAT_BLOB_BUSY_BACKOFF_MS }: ChatBlobUploadOptions,
 ): Promise<void> => {
-  const phase = '即时对话补传图片';
+  const phase = `${label}补传图片`;
   let busyRetries = 0;
   let attempts = 0;
   let lastError: unknown;
@@ -2126,10 +2171,10 @@ const uploadChatBlob = async (
       lastError = error;
     }
     if (status === 503) {
-      if (busyRetries >= CHAT_BLOB_BUSY_BACKOFF_MS.length) {
-        throw new Error('即时对话发送失败：云端暂时无法处理（免费套餐的计算额度暂时用完），请稍后重新发送。');
+      if (busyRetries >= busyBackoffMs.length) {
+        throw new Error(`${label}发送失败：云端暂时无法处理（免费套餐的计算额度暂时用完），请稍后重新发送。`);
       }
-      await waitUnlessAborted(CHAT_BLOB_BUSY_BACKOFF_MS[busyRetries++], signal);
+      await waitUnlessAborted(busyBackoffMs[busyRetries++], signal);
       continue;
     }
     if (status !== undefined && status < 300 && body?.success) {
@@ -2149,7 +2194,7 @@ const uploadChatBlob = async (
 };
 
 /**
- * 即时对话补传云端缺的图片：一段一个请求、顺序传，每段之间都看一眼中止信号。
+ * 补传云端缺的图片：一段一个请求、顺序传，每段之间都看一眼中止信号。
  * 一段就是一条 client_state（内容寻址，key 是哈希；大图切成几段，见 utils/amsgChatBlobs.ts）；
  * 一段失败时，前面传上去的已经在云端了，下一次重发云端不会再要它们。
  */
@@ -2158,16 +2203,17 @@ const uploadMissingChatBlobs = async (
   client: ReiClient,
   blobs: ReadonlyMap<string, string>,
   missing: unknown,
-  signal?: AbortSignal,
+  options: ChatBlobUploadOptions,
 ): Promise<void> => {
+  const { signal, label = '即时对话' } = options;
   const keys = Array.isArray(missing) ? missing.filter((key): key is string => typeof key === 'string') : [];
   const unknown = keys.filter((key) => !blobs.has(key));
   if (keys.length === 0 || unknown.length > 0) {
-    throw new Error('即时对话发送失败：云端要求补传的图片与本轮携带的图片不一致，请重新发送。');
+    throw new Error(`${label}发送失败：云端要求补传的图片与本轮携带的图片不一致，请重新发送。`);
   }
   for (const key of keys) {
     signal?.throwIfAborted();
-    await uploadChatBlob(config, client, key, blobs.get(key)!, signal);
+    await uploadChatBlob(config, client, key, blobs.get(key)!, options);
   }
   signal?.throwIfAborted();
 };
@@ -4066,7 +4112,7 @@ export const ActiveMsgClient = {
       cached?.workerUrl === config.workerUrl
       // 「不支持」只当阶段性结论：worker 可能在这个会话里被别的路径换掉了
       // （见 BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS）。代跑能力同理。
-      && ((cached.supported && cached.cloudGen) || Date.now() - cached.at < BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS)
+      && ((cached.supported && CLOUD_GEN_PURPOSES.every((purpose) => cached.cloudGenPurposes.includes(purpose))) || Date.now() - cached.at < BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS)
     ) {
       return cached.supported ? 'supported' : 'unsupported';
     }
@@ -4079,7 +4125,13 @@ export const ActiveMsgClient = {
       }
       // 后台任务以 instant 任务交上去，老 bundle 会在请求里当场跑完它，所以两样都要有。
       const supported = body?.data?.backgroundJobs === true && body?.data?.instantBackground === true;
-      backgroundJobProbe = { workerUrl: config.workerUrl, supported, cloudGen: body?.data?.cloudGen === true, at: Date.now() };
+      const purposes = body?.data?.cloudGenPurposes;
+      backgroundJobProbe = {
+        workerUrl: config.workerUrl,
+        supported,
+        cloudGenPurposes: body?.data?.cloudGen !== true ? [] : Array.isArray(purposes) ? purposes : LEGACY_CLOUD_GEN_PURPOSES,
+        at: Date.now(),
+      };
       return supported ? 'supported' : 'unsupported';
     } catch (error) {
       console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力探测没发出去，不记缓存`, error);
@@ -4093,13 +4145,40 @@ export const ActiveMsgClient = {
   },
 
   /**
-   * 这台 worker 认不认识代跑任务（`/config-check` 的 `cloudGen`，外加后台任务那两样）。
+   * 这台 worker 认不认识这个功能的代跑（`/config-check` 的 `cloudGen` 和 `cloudGenPurposes`，外加后台任务那两样）。
    * 与后台任务共用同一次探测和缓存，三种结论的含义也相同。
    */
-  async probeCloudGenSupportDetailed(): Promise<BackgroundJobProbeOutcome> {
+  async probeCloudGenSupportDetailed(purpose: CloudGenPurpose): Promise<BackgroundJobProbeOutcome> {
     const outcome = await this.probeBackgroundJobSupportDetailed();
     if (outcome !== 'supported') return outcome;
-    return backgroundJobProbe?.cloudGen ? 'supported' : 'unsupported';
+    return backgroundJobProbe?.cloudGenPurposes.includes(purpose) ? 'supported' : 'unsupported';
+  },
+
+  /**
+   * 代跑交任务之前把图片备齐：问云端缺哪几段、只补传缺的，还在的由云端顺手续期。
+   * 即时对话由 /instant-chat 受理时查缺，代跑没有自己的受理端点，直接问上游的 presence。
+   * 缺哪段只听云端的，本机不记传过什么（理由见 docs/amsg2-chat-blobs.md）。
+   */
+  async ensureChatBlobs(blobs: ReadonlyMap<string, string>, signal?: AbortSignal): Promise<void> {
+    const phase = '云端生成查询图片';
+    const globalConfig = await ensureWorkerReady();
+    const client = await initializeClient(globalConfig);
+    const { status, body } = await sendEnvelope(client, async (gzip) => fetchWithAuthRaw('client-state/presence', globalConfig, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
+      body: JSON.stringify(await encryptPayload(client, {
+        namespace: CHAT_BLOB_NAMESPACE,
+        keys: [...blobs.keys()],
+        touchOlderThanMs: CHAT_BLOB_TOUCH_OLDER_THAN_MS,
+      }, { gzip })),
+    }, phase));
+    const missing = body?.data?.missing;
+    if (status !== 200 || body?.success !== true || !Array.isArray(missing)) {
+      throw new Error(`${phase}失败（HTTP ${status}）：${formatAmsgServerError(body, '响应格式有误')}`);
+    }
+    if (missing.length === 0) return;
+    console.log(`${ACTIVE_MSG_RUNTIME_HEADER} 云端缺 ${missing.length}/${blobs.size} 段图片，开始补传`);
+    await uploadMissingChatBlobs(globalConfig, client, blobs, missing, { signal, label: '云端生成', busyBackoffMs: [] });
   },
 
   /**
@@ -4518,7 +4597,7 @@ export const ActiveMsgClient = {
         const code = result.status === 409 ? result.body?.error?.code : undefined;
         if (code === 'CHAT_BLOBS_MISSING' && !chatBlobsUploaded) {
           chatBlobsUploaded = true;
-          await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, params.signal);
+          await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, { signal: params.signal });
         } else if (code === 'STATE_VALUES_REQUIRED' && valueRequired.size === 0) {
           for (const entry of result.body?.error?.details?.valueRequired ?? []) valueRequired.add(stateEntryId(entry));
           if (valueRequired.size === 0) return result;
@@ -4613,7 +4692,8 @@ export const ActiveMsgClient = {
     const authorizedNamespaces = new Set(items.filter(item => item.isCurrent?.() !== false).map(item => amsgStateNamespace(item.char.id)));
     const authorizedEntries = entries.filter(entry => authorizedNamespaces.has(entry.namespace));
     if (!authorizedEntries.length) return;
-    await Promise.all(chunkClientStateEntries(authorizedEntries).map(async (batch) => {
+    const batches = chunkClientStateEntries(authorizedEntries);
+    const results = await Promise.allSettled(batches.map(async (batch) => {
       const response = await putCloudClientState(client, batch);
       if (!response?.success) {
         throw new Error(formatAmsgServerError(response, '上传云端状态失败。'));
@@ -4651,6 +4731,17 @@ export const ActiveMsgClient = {
       ]);
       ackStoppedReplyReceipts(batch.filter(e => !notApplied.has(`${e.namespace}/${e.key}`)));
     }));
+    const failures = results.flatMap((result, index) => (result.status === 'rejected' ? [{ index, reason: result.reason }] : []));
+    if (failures.length > 0) {
+      // 抛出去的只有第一个，其余的原因只有这里留得下来。
+      if (failures.length > 1) {
+        for (const { index, reason } of failures) {
+          console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 云端状态第 ${index + 1}/${batches.length} 批上传失败`,
+            [...new Set(batches[index].map(entry => entry.namespace))], reason);
+        }
+      }
+      throw failures[0].reason;
+    }
     // 同步已经落定，顺路把这几个角色的存量空壳清一遍（每角色一次，失败只 warn）。
     await sweepSidechannelShells(client, items.filter(item => item.isCurrent?.() !== false).map(item => item.char.id));
   },
@@ -4891,7 +4982,8 @@ export const ActiveMsgClient = {
   ): Promise<number> {
     const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
     const client = await initializeClient(config);
-    const response = await client.deleteLlmCredentials(opts);
+    const remove = () => client.deleteLlmCredentials(opts);
+    const response = await (opts.all ? wipeAfterCloudWrites(remove) : remove());
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '删除 LLM 凭据失败。'));
     }
@@ -5537,14 +5629,7 @@ export const ActiveMsgClient = {
     // 清云端状态可能连用户密钥一起换代：握手缓存作废，之后的第一次调用重新 init。
     invalidateClientCache();
     const client = createClient(config);
-    const release = holdClientStateWrites();
-    let response;
-    try {
-      await Promise.allSettled([...stateWritesInFlight]);
-      response = await client.clearClientState();
-    } finally {
-      release();
-    }
+    const response = await wipeAfterCloudWrites(() => client.clearClientState());
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '清除云端状态失败。'));
     }

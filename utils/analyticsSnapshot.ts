@@ -53,7 +53,7 @@ import { getPendingTasks, isAmsg2EnabledForChar } from './amsg2Tasks';
 import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
-import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
+import type { CloudGenPurpose } from './cloudGen/types';
 import { getVRApi } from './vrWorld/vrApi';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
 import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
@@ -607,8 +607,11 @@ export interface FeatureSources {
     customAppCount: number;
 }
 
-/** 快照里的功能简称：值要短（「上报值全是短枚举」那条守卫限 12 个字），所以人格模拟写成人格。 */
-const CLOUD_GEN_SNAPSHOT_NAMES: Record<CloudGenPurpose, string> = { schedule: '日程', 'persona-sim': '人格', dream: '梦境' };
+/**
+ * 快照里的功能简称：值要短（「上报值全是短枚举」那条守卫限 12 个字），所以人格模拟写成人格。
+ * 这一格只收这三项：再加一项就超出字数。见面另占一格（`见面云端生成`），记忆提取没有开关、不进快照。
+ */
+const CLOUD_GEN_SNAPSHOT_NAMES: Array<[CloudGenPurpose, string]> = [['schedule', '日程'], ['persona-sim', '人格'], ['dream', '梦境']];
 
 /**
  * 日程 / 人格模拟 / 梦境的云端生成此刻实际开着没有、完成时通不通知，压成一格（这条快照的属性宽度有上限，
@@ -617,13 +620,21 @@ const CLOUD_GEN_SNAPSHOT_NAMES: Record<CloudGenPurpose, string> = { schedule: '�
  * 如 `日程开 人格通 梦境关`。每一段都取自字面量，存档里是什么都不会原样进上报。
  */
 export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): string {
-    const live = isAmsg2GloballyEnabled(global) && Boolean(global.initializedAt && global.workerUrl?.trim());
-    if (!live) return '关';
-    return CLOUD_GEN_PURPOSES.map((purpose) => {
-        const switches = resolveCloudGenFeatureSwitches(global, purpose);
-        return `${CLOUD_GEN_SNAPSHOT_NAMES[purpose]}${!switches.enabled ? '关' : switches.notify ? '通' : '开'}`;
-    }).join(' ');
+    if (!cloudGenLive(global)) return '关';
+    return CLOUD_GEN_SNAPSHOT_NAMES.map(([purpose, name]) => `${name}${cloudGenSwitchLetter(global, purpose)}`).join(' ');
 }
+
+const cloudGenLive = (global: FeatureSources['amsg2Global']): boolean =>
+    isAmsg2GloballyEnabled(global) && Boolean(global.initializedAt && global.workerUrl?.trim());
+
+const cloudGenSwitchLetter = (global: FeatureSources['amsg2Global'], purpose: CloudGenPurpose): '开' | '通' | '关' => {
+    const switches = resolveCloudGenFeatureSwitches(global, purpose);
+    return !switches.enabled ? '关' : switches.notify ? '通' : '开';
+};
+
+/** 单个功能的云端生成开关，取值与 cloudGenSnapshotValue 里每一项的那个字相同，没连上或暂停同样报 `关`。 */
+export const cloudGenSnapshotOne = (global: FeatureSources['amsg2Global'], purpose: CloudGenPurpose): '开' | '通' | '关' =>
+    cloudGenLive(global) ? cloudGenSwitchLetter(global, purpose) : '关';
 
 /**
  * 把「现在开着哪些功能」收敛成一份可上报的枚举表。
@@ -792,6 +803,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         即时对话: onOff(isAmsg2GloballyEnabled(src.amsg2Global) && isInstantChatSwitchedOn(src.amsg2Global)),
         // 日程 / 人格模拟 / 梦境各自的「云端生成」+「完成时通知」（见 cloudGenSnapshotValue）。
         云端生成: cloudGenSnapshotValue(src.amsg2Global),
+        见面云端生成: cloudGenSnapshotOne(src.amsg2Global, 'date'),
         // 2.0 和其他联网功能各开没开中转，压成一格；具体哪几项看「切换大陆连接优化」。
         大陆连接优化: relaySnapshotValue(src.amsg2Global),
         // 全局开着、却在某几个角色上单独关掉的有多少。角色级开关是「跟随全局」缺省，

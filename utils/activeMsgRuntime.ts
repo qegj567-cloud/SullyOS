@@ -23,6 +23,7 @@ import { drainPendingDiaries } from './pendingDiary';
 import { applyEmotionEvalRaw } from './emotionApply';
 import { CHAT_GEN_EVENTS, announceChatGen, announceEmotionDone } from './chatGenEvents';
 import { processNewMessagesWithAutoArchive } from './memoryPalace/autoArchive';
+import { resolveMemoryPalaceLlm } from './memoryPalace/pipeline';
 import { loadMusicHooks } from '../context/MusicContext';
 import type { XhsNote } from './realtimeContext';
 import { gateXhsForPackage } from './xhsMcpConfig';
@@ -40,7 +41,8 @@ import {
   settleLateCloudEmotionEvalLog,
 } from './amsgInstantChat';
 import { recordCompletedCloudApiCall } from './apiCallLog';
-import { CLOUD_GEN_STALE_MS, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
+import { CLOUD_GEN_STALE_MS, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
+import { CLOUD_GEN_PURPOSE_META } from './cloudGen/types';
 import { resolveDialogueApi } from './characterApi';
 import { dispatchAmsgResult } from './amsgResults';
 import { requestStartupUpdateCheck } from './amsgAutoUpdateTrigger';
@@ -1067,11 +1069,8 @@ async function runPushTailPipeline(
   // 1. Memory Palace
   const mpConfig = loadMemoryPalaceConfigFromLocalStorage();
   const mpEmb = mpConfig?.embedding;
-  const mpLLMConfigured = mpConfig?.lightLLM;
-  const apiConfig = loadApiConfigFromLocalStorage();
-  const mpLLM = (mpLLMConfigured?.baseUrl)
-    ? mpLLMConfigured
-    : { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model };
+  // 接口类型和预设引用都要带上：提取交云端时，Worker 靠它选协议。
+  const mpLLM = resolveMemoryPalaceLlm(mpConfig?.lightLLM, loadApiConfigFromLocalStorage());
 
   if ((char as any).memoryPalaceEnabled && mpEmb?.baseUrl && mpEmb?.apiKey && mpLLM.baseUrl) {
     try {
@@ -2463,10 +2462,10 @@ const notifyOutboxStaleDropped = (count: number): void => {
  * 结论（网络抖一下、请求被掐断都会读失败，回复可能好好地躺在账本上），调用方要拿它下
  * 「回复取不回」的判决时只能认前者。
  *
- * trigger 由调用方给：这个函数被上线补收、手动补收、60 秒点名三条路共用，而排障时
+ * trigger 由调用方给：这个函数被上线补收、手动补收、60 秒点名、云端生成的点名几条路共用，而排障时
  * 要分的正是「是谁把消息捞回来的」——记成同一个就白记了。
  */
-const drainOutboxAndFlush = (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
+export const drainOutboxAndFlush = (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
   lastOutboxDrainAt = Date.now();
   const drain = { seq: ++outboxDrainSeq, done: pullOutboxAndFlush(trigger) };
   outboxDrainInFlight = drain;
@@ -2585,26 +2584,34 @@ export const sweepThirdPartyOutbox = async (now = Date.now()): Promise<boolean> 
 
 // ─── 云端生成在等结果时的前台补收 ───
 //
-// 云端生成（日程、人格模拟、梦境）的结果靠推送回来。推送丢了而页面一直开在前台时，上线补收
+// 云端生成的结果靠推送回来。推送丢了而页面一直开在前台时，上线补收
 // 不会再跑（它只在冷启动和回到前台时跑），结果就一直躺在账本上，等到 20 分钟超时点名才被
 // 判成失败。所以有云端生成在等、页面可见时，每 60 秒自己去账本拉一次；跟其它几类共用节流
 // 时钟，刚拉过就不拉。刚交出的那一分钟不拉，那时结果还没跑完。
+// 用户在原处盯着等的功能（见面，见 CLOUD_GEN_PURPOSE_META.interactive）拉得勤：交出 5 秒后开始，
+// 每 3 秒一次。不通知的结果和所有失败结果都不发推送，iOS 上 SW 喊页面那一声也常丢，这几种都只能
+// 靠自己拉。超过 20 分钟的退回每 60 秒，那时多半是 Worker 出了问题。
 // 超过 20 分钟的顺手点一次名，不用等下次打开应用或下次交任务才去问。
 // 挂在本地巡查那条 3 秒链上，不另起定时器；后台时不拉，推送模式不限。
 export const CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS = 60_000;
+/** 用户在原处等的功能，交出多久后开始勤拉。 */
+export const CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS = 5_000;
 
 /** 有云端生成在等结果时，到点拉一次云端账本。返回这一跳有没有真去拉（只为单测断言）。 */
 export const sweepCloudGenOutbox = async (now = Date.now()): Promise<boolean> => {
   try {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-    if (lastOutboxDrainAt > 0 && now - lastOutboxDrainAt < CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS) return false;
-    const waiting = listCloudGenJobs().filter((r) => r.status === 'running'
-      && now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS);
-    if (waiting.length === 0) return false;
+    const running = listCloudGenJobs().filter((r) => r.status === 'running');
+    const eager = running.some((r) => CLOUD_GEN_PURPOSE_META[r.purpose].interactive
+      && now - r.submittedAt >= CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS && now - r.submittedAt <= CLOUD_GEN_STALE_MS);
+    const interval = eager ? THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS : CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS;
+    if (lastOutboxDrainAt > 0 && now - lastOutboxDrainAt < interval) return false;
+    const waiting = running.filter((r) => now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS);
+    if (!eager && waiting.length === 0) return false;
     if (!isAmsg2WorkerActive(await ActiveMsgStore.getGlobalConfig())) return false;
     await drainOutboxAndFlush('云端生成补收');
     // 先拉账本再点名：结果就在账本上的话，先落地，免得被判成「结果没送回来」。
-    if (waiting.some((r) => now - r.submittedAt > CLOUD_GEN_STALE_MS)) await sweepStaleCloudGenJobs(now);
+    if (running.some((r) => isCloudGenJobStale(r, now))) await sweepStaleCloudGenJobs(now);
     return true;
   } catch (e) {
     log.warn('云端生成的前台补收没跑成（下一跳还会再来）', { error: e });

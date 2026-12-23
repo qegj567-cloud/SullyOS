@@ -50,7 +50,7 @@ describe('/config-check 合用', () => {
     ]);
     expect(instant).toBe(true);
     expect(version.deployed).toBe('2026-01-01');
-    await expect(ActiveMsgClient.probeCloudGenSupportDetailed()).resolves.toBe('supported');
+    await expect(ActiveMsgClient.probeCloudGenSupportDetailed('schedule')).resolves.toBe('supported');
     expect(hits('config-check')).toBe(1);
   });
 

@@ -57,10 +57,12 @@ import {
 } from '../../../utils/outputLimit';
 import { settleReproduction, traceDiagnosticTransport, writeDiagnosticStage } from './reproduction';
 import { settleCloudGenFire } from './cloudGenFire';
+import { appendDateReply, hasPendingDateReply, readDateCloudReply, type DateCloudReply } from './dateCloudReply';
 import {
   CLOUD_GEN_KIND,
   CLOUD_GEN_NAMESPACE,
   CLOUD_GEN_PURPOSE_META_KEY,
+  CLOUD_GEN_PURPOSES,
   CLOUD_GEN_TTL_DAYS,
   cloudGenSerializeKey,
 } from '../../../utils/amsgCloudGenJob';
@@ -109,7 +111,8 @@ import {
   packStateValue,
   type AmsgFirePack,
 } from '../../../utils/amsgFirePack';
-import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_POOL_STORED_BYTES, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_POOL_STORED_BYTES, CHAT_BLOB_TTL_DAYS } from '../../../utils/amsgChatBlobs';
+import { fillChatBlobs } from './chatBlobFill';
 import {
   AMSG_DAILY_SENDS_KEY,
   AMSG_LIMITS_KEY,
@@ -2295,24 +2298,12 @@ export const amsgHooks = {
     // 那串消息。填好的只放在这个局部变量里：pack 要挂进 stash，自排任务另存的输入、回写的共享
     // fire_pack 都从 pack 出，那几处必须保持令牌形态，不能把几 MB 的图写回云端。
     let instantChatMessages = pack.chat?.messages ?? [];
-    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
-    if (chatBlobKeys.length > 0) {
-      // 分批读：D1 单次查询结果最多 50 MB，库里是十六进制密文（约为原文两倍），整轮 16 MiB 一次读
-      // 会贴着上限。一批 max(4, ceil(n/8)) 段，最多 8 次调用；2 MiB 一段时一批 4 段约 8 MiB 原文、
-      // 17 MB 密文（段数多到单批变大时，单批也大不过整轮的 16 MiB，约 34 MB 密文）。上游一次
-      // readState({ keys }) 只查两次 D1：根行一次、分块切片一次，各自的多条语句都放进同一次
-      // batch()、按一次计。最坏 8 × 2 = 16 次，离免费套餐每次调用 50 次的上限还远。
-      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
-      const blobs = new Map<string, string>();
-      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
-        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
-        for (const row of blobRows) if (typeof row.value === 'string') blobs.set(row.key, row.value);
+    if (instant) {
+      const filled = await fillChatBlobs(ctx.readState, instantChatMessages);
+      if (filled.missing > 0) {
+        throw fail('本轮所带图片已超过云端保留期并被清理，请重新发送', { missingBlobs: filled.missing });
       }
-      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
-      if (missingBlobs.length > 0) {
-        throw fail('本轮所带图片已超过云端保留期并被清理，请重新发送', { missingBlobs: missingBlobs.length });
-      }
-      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+      instantChatMessages = filled.messages;
     }
 
     // 定时轮撞上占位模板：角色 2.0 关着且无任务时，即时对话上传的轻量包把 template 填成
@@ -2375,17 +2366,33 @@ export const amsgHooks = {
     // 就改期到「最后一次见到人 + 等待时长」，不消费任务、不占重试、不留痕。租约行被私聊那边
     // 盖成了聊天场景，说明走开之后已经在私聊里开过口，这次离开就结束了：按取消处理，不留回执
     // （客户端开口时会先取消它，这里兜住取消没发出去的情况）。
-    if (!instant && dateLeave && presence?.charId === charId) {
-      if (presence.scene !== 'date') {
-        console.log('[amsg:date-leave-returned]', { taskId: ctx.task.id, charId, presenceActiveAt: presence.activeAt });
+    //
+    // 走开前发的那句还在云端生成时同样往后推，回复完成的时刻也算一次「见到人」：角色得先回完那句话，
+    // 再过等待时长才来找人。先查还在不在跑、再读回复：回复记下之后任务行才消失，反过来会漏掉
+    // 两次读取之间刚完成的那条。
+    let dateReply: DateCloudReply | null = null;
+    if (!instant && dateLeave) {
+      const lease = presence?.charId === charId ? presence : null;
+      if (lease && lease.scene !== 'date') {
+        console.log('[amsg:date-leave-returned]', { taskId: ctx.task.id, charId, presenceActiveAt: lease.activeAt });
         return { skip: true } as const;
       }
-      const dueAt = presence.activeAt + Number(taskMeta[AMSG_DATE_LEAVE_DELAY_META]) * 60_000;
-      const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
-      if (waitMs > DATE_LEAVE_DUE_TOLERANCE_MS) {
-        console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'date-leave-not-due', dueAt });
+      const deferUntilDue = (seenAt: number | undefined, detail?: Record<string, unknown>) => {
+        const dueAt = Number(seenAt) + Number(taskMeta[AMSG_DATE_LEAVE_DELAY_META]) * 60_000;
+        const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
+        if (waitMs <= DATE_LEAVE_DUE_TOLERANCE_MS) return null;
+        console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'date-leave-not-due', dueAt, ...detail });
         return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } } as const;
+      };
+      const byLease = deferUntilDue(lease?.activeAt);
+      if (byLease) return byLease;
+      if (await hasPendingDateReply(ctx.listTasks, charId)) {
+        console.log('[amsg:defer]', { taskId: ctx.task.id, charId, reason: 'date-reply-in-flight' });
+        return { defer: { afterMs: REPLY_IN_FLIGHT_DEFER_MS, reschedule: true } } as const;
       }
+      dateReply = await readDateCloudReply(ctx.readState, charId);
+      const byReply = deferUntilDue(dateReply?.completedAt, { charId, replyJobId: dateReply?.jobId });
+      if (byReply) return byReply;
     }
 
     // 离开后消息按「最近一次在场互动 + 等待时长」触发。客户端只在排期差得多时才去改期，
@@ -2935,6 +2942,17 @@ export const amsgHooks = {
         ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls, undefined, proactiveKindOf(stash))
         : noticeTemplate,
     };
+    // 只接在这次的请求里，不回写快照：快照由页面在回复落库后重传。
+    if (dateReply) {
+      const withReply = appendDateReply(rolledPack.template, dateReply, {
+        pack, charName: toolPack.charName, showClock: toolPack.timeAwarenessEnabled,
+      });
+      console.log('[amsg:date-reply]', {
+        taskId: ctx.task.id, charId, jobId: dateReply.jobId, appended: withReply !== null,
+        completedAt: dateReply.completedAt, packBuiltAt: pack.builtAt,
+      });
+      if (withReply !== null) rolledPack.template = withReply;
+    }
     const prompt = insertUserHolidayInProfile(renderFirePack(rolledPack, ctx.now.getTime(), taskInstruction, {
       maxUnansweredSends,
       selfLog,
@@ -4201,8 +4219,10 @@ export default {
           // instant 任务（即时对话、后台任务都是）。报的同样是这份代码有没有，不是版本号。
           instantBackground: true,
           // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
-          // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
+          // 能不能交云端生成；报的是这份代码有没有，不是版本号。
           cloudGen: true,
+          // 这份代码认识哪些功能。不认识的交上来会被当成坏输入，连失败结果都送不回去，所以前端按功能问。
+          cloudGenPurposes: CLOUD_GEN_PURPOSES,
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,

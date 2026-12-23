@@ -21,7 +21,7 @@ import {
   removeCloudGenJob,
   updateCloudGenJob,
 } from './registry';
-import type { CloudGenResponse, CloudGenResultInfo } from './types';
+import { CLOUD_GEN_PURPOSE_META, type CloudGenResponse, type CloudGenResultInfo } from './types';
 
 const HEADER = '[cloud-gen]';
 
@@ -116,6 +116,8 @@ export const applyCloudGenResult = async (payload: unknown, context?: AmsgResult
       return failJob(error);
     }
 
+    // 读附件期间用户可能已经停止了这一份（cancelCloudGenJob 记了底账）。
+    if (isCloudGenJobDone(jobId)) return true;
     const outcome = await lander.land(toCloudGenResponse(output, result.usage), record, info);
     if (typeof outcome === 'object') {
       // 结果到了但不合格（截断、格式不对）：按失败收尾，界面走原来的报错，埋点记失败而不是丢弃。
@@ -125,7 +127,8 @@ export const applyCloudGenResult = async (payload: unknown, context?: AmsgResult
     markCloudGenJobDone(jobId);
     settleLog(jobId, outcome === 'landed', result.usage);
     trackCloudGenOutcome(purpose, outcome, { ...timing, ...(outcome === 'discarded' ? { discardReason: 'stale' as const } : {}) });
-    if (outcome === 'landed') updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now() });
+    // 后台用途没有界面来收 landed 记录，落地即删。
+    if (outcome === 'landed' && !CLOUD_GEN_PURPOSE_META[purpose].silent) updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now() });
     else removeCloudGenJob(jobId);
     return true;
   } catch (error) {

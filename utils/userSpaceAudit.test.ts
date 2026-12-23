@@ -60,6 +60,9 @@ it('routes notification to its owner without changing any character schedule or 
     expect(reload).toHaveBeenCalledOnce(); expect(fetch).not.toHaveBeenCalled();
     expect(localStorage.getItem('sully_active_user_space_v1')).toBe('u_audit');
     expect(JSON.parse(sessionStorage.getItem('sully_space_notification_target_v1')!)).toEqual({ spaceId: 'u_audit', charId: 'notified' });
+    // 通知要去的不是私聊（如回到见面）：切换空间后带着原样的去处
+    expect(await routeCharacterNotification('notified', 'app:date:notified')).toBe('switching');
+    expect(JSON.parse(sessionStorage.getItem('sully_space_notification_target_v1')!)).toEqual({ spaceId: 'u_audit', charId: 'app:date:notified' });
     expect(await readSpaceStore(source, 'characters')).toEqual([char]);
     expect(takeSpaceNotificationTarget()).toBeNull(); // old page cannot consume the new page's destination
     sessionStorage.setItem('sully_space_notification_target_v1', JSON.stringify({ spaceId: 'default', charId: 'here' }));
