@@ -46,6 +46,31 @@ describe('第五分钟 · 服务商返回的排版偏差',()=>{
         expect(nightFields(JSON.stringify(data),'window')).toEqual({giftReply:'收到啦。',choices:['嗯','不要','不告诉你'],narration:['第一句。','第二句。']});
         expect(nightFields(JSON.stringify(data),'letter')?.choices).toBe(data.choices);
     });
+    it('窗边接口支持把对象数组 choices 拆分为选项与回应，并拆分按行交付的 replies', () => {
+        const fromObjects = nightFields(JSON.stringify({
+            choices: [
+                { text: '有点恐惧', reply: '先停在这一秒。' },
+                { text: '有点悲伤', reply: '雪还在慢慢下。' },
+                { text: '反而幸福', reply: '把这暖意留住。' },
+                { text: '意义匪浅', reply: '它确有重量。' },
+                { text: '……', reply: '那便安静一会儿。' },
+                { text: '我在过圣诞呢！！！', reply: '好，不打扰你过节。' },
+            ],
+        }), 'window');
+        expect(fromObjects).toEqual({
+            choices: ['有点恐惧', '有点悲伤', '反而幸福', '意义匪浅', '……', '我在过圣诞呢！！！'],
+            replies: ['先停在这一秒。', '雪还在慢慢下。', '把这暖意留住。', '它确有重量。', '那便安静一会儿。', '好，不打扰你过节。'],
+        });
+        const fromLines = nightFields(JSON.stringify({
+            choices: '恐惧\n悲伤\n幸福',
+            replies: '回一\n回二\n回三',
+        }), 'window');
+        expect(fromLines).toEqual({
+            choices: ['恐惧', '悲伤', '幸福'],
+            replies: ['回一', '回二', '回三'],
+        });
+    });
+
     it.each([
         '{"letter":"没有结尾', '{"letter":"没写完,"present":"纸"}', '{"letter":["段一","半段',
         '{"letter":"甲","letter":"乙"}','{"letter":"甲","__proto__":{}}','{"Letter":"甲","letter":"乙"}',

@@ -11,7 +11,7 @@ import { ContextBuilder } from '../context';
 import {makeNight,openMarketNight,readAlbum,saveAlbum,type Night} from './fifthBook';
 import * as visibleHistory from '../chatContextRange';
 import * as palace from '../memoryPalace/pipeline';
-import {allocate,exchangeOf,letterPage,readMidnight,readLetter} from './fifthScript';
+import {allocate,exchangeOf,letterPage,midnightTask,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
 import {sampleChats,sampleShop} from '../../components/events/christmas/fifth/fifthSamples.testdata';
 
@@ -778,6 +778,19 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(readMidnight({...results,question:undefined,choices:undefined,sketches:undefined})).toBeDefined();
         expect(readMidnight({...results,question:undefined,choices:undefined},true)).toBeUndefined();
         expect(readMidnight({...results,choices:['a','a','b']},true)).toBeUndefined();
+        const sixChoices=['突然觉得有点恐惧，像看清了边界。','有点悲伤，心里像空了一块。','反而觉得幸福，这样也很好。','意义匪浅，它让我看清了自己。','……','少管我，我在过圣诞呢！！！'];
+        const sixReplies=['那就先停在这一秒里。','雪还在落，不用急着说什么。','那就把这份暖意好好收下。','有些重量只属于这一刻。','……\n那我们安静一秒。','好，好，把这一秒还给圣诞。'];
+        expect(readMidnight({...results,question:'在这段幸福的陪伴里依然撞见的这份孤独，让你感到什么？',choices:sixChoices,replies:sixReplies},true))
+            .toMatchObject({choices:sixChoices,replies:sixReplies});
+        // 在线生成时若 replies 条数不齐，保留合法问题与选项，不让整步报废；读档校验仍拒绝损坏的 replies。
+        const liveMismatched=readMidnight({...results,choices:sixChoices,replies:['少了几条']},true);
+        expect(liveMismatched?.choices).toEqual(sixChoices);
+        expect(liveMismatched?.replies).toBeUndefined();
+        expect(readMidnight({...results,choices:sixChoices,replies:['少了几条']},false)).toBeUndefined();
+        expect(midnightTask).toContain('孤独是每个人与生俱来的');
+        expect(midnightTask).toContain('绝不用“我”指代角色');
+        expect(midnightTask).toContain('我在过圣诞呢！！！');
+        expect(midnightTask).not.toContain('不替人认定孤独');
     });
     it('选材失败暂停后续。刷新不重扣，确认重试后再开街',async()=>{
         request.mockImplementationOnce(async()=>response({})).mockImplementationOnce(async()=>response(results));

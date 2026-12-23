@@ -7,6 +7,7 @@ import {isApiRequestCaptureArmed} from '../../../../utils/apiCallLog';
 import {issueText,type FifthIssue} from '../../../../utils/christmas2026/fifthIssue';
 import {canVisit,finishNight,openMarketNight,nextStop,readAlbum,readSavedNight,resumeNightRoute,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
+import {fifthStageToBGMGroup,useFifthBGM} from './fifthBGM';
 import {printLetter} from './keepsakes';
 import {places,placeNames,type Place} from './catalog';
 import {Shops} from './Shops';
@@ -78,14 +79,11 @@ export function FifthSession(props:Props) {
     const ready=!inChat && !demo && readyForNight(char,globalApi);
     const online=!page && t?.online && !t.stopped;
     const phase=t && (replay || (phases.includes(t.stage as Phase)?t.stage as Phase:undefined));
-    const music=useChristmasSoundscape(foreground&&!!t&&(!phase||phase==='fireworks'));
-    const scoreStarted=useRef(false);
-    useEffect(()=>{
-        if(phase!=='fireworks'){scoreStarted.current=false;return;}
-        if(music.muted||scoreStarted.current)return;
-        scoreStarted.current=true;
-        if(!music.musicPlaying)music.toggleMusic();
-    },[phase,music.muted,music.musicPlaying,music.toggleMusic]);
+    // 禁用旧版合成冬夜声景与《平安夜》，仅沿用静音状态与轻触音效；配乐改由 fifthBGM 播放。
+    const music=useChristmasSoundscape(false);
+    const bgmGroup=fifthStageToBGMGroup(foreground&&!!t,phase);
+    const preloadFireworks=foreground&&!!t&&(phase!==undefined||t.stage==='unwrap'||t.stage==='letter');
+    const bgm=useFifthBGM(bgmGroup,!!music.muted,preloadFireworks);
     const shop=selected && t?.shops[selected];
     const letter=t?.parcel;
     const scene=phase || (resting?'idle':ticket?'ticket':reread?'letter':selected || t?.stage || 'home');
@@ -235,6 +233,7 @@ export function FifthSession(props:Props) {
         music.triggerKeepsakeGlow(1);
     }
     function advance(p:Phase){
+        if(p==='count'||p==='black')bgm.prime('fireworks');
         if(page){screen(p);return;}
         if(!t)return;
         if(p==='count'){
@@ -443,7 +442,7 @@ export function FifthSession(props:Props) {
                 {n.opening&&<button onClick={()=>showTicket(true)}>夜市双人票</button>}
                 {n.lamp&&<button onClick={()=>rest(true)}>路灯下的闲聊</button>}
                 {places.filter(p=>n.shops[p]).map(p=><button key={p} onClick={()=>enter(p)}>{placeNames[p]}　/　{n.items[p]||n.shops[p]!.title} ↗</button>)}
-                <button onClick={()=>screen('black')}>重看最后一分钟的旁白</button>
+                <button onClick={()=>{bgm.prime('fireworks');screen('black');}}>重看最后一分钟的旁白</button>
             </details>
             {!inChat&&onReturn&&!n.sent&&btn('mail',sending?'正在带回私聊…':'将路线卡与祝福带回私聊',()=>mail(n),'light')}
             {btn('home',inChat?'回到私聊':fromHistory?'回到往日来信':'回到首页',leavePage,'link')}

@@ -10,7 +10,7 @@ export type Section = typeof sections[number];
 export type Ideas = Partial<Record<Place,string>>;
 export type Picks = Record<Section, string[]> & {ideas?:Ideas;year?:string[]};
 export type Letter = { present: string; reaction: string; letter: string };
-export type Midnight = { narration: string[]; question?:string; choices?:string[]; sketches?:Motif[]; wake: string; wish: string };
+export type Midnight = { narration: string[]; question?:string; choices?:string[]; replies?:string[]; sketches?:Motif[]; wake: string; wish: string };
 export type Exchange = { whisper:string; tease:string; comeback:string; side:string; playAlong:string; outside:string };
 export const replies=['tease','side'] as const;
 export type Retort=typeof replies[number];
@@ -225,12 +225,15 @@ ${past}
     return [...notes,page].join('\n\n');
 }
 
-export const midnightTask = `同一秒里有两个互相隔绝的视角。narration 是银幕留给玩家的几行字，角色永远听不见。只取今晚实际逛过的一家店的一处细节，最好是别人听不懂、对方却一下能接住的词。试着想象要对旁人解释这件小事有多难。由一句轻巧的发现慢慢走近彼此，停在一个自然的空白。无合适素材就写市集里那扇起雾的窗。每段一口气读完。
-不要写年份、统计、履历、用户心理判断、分析、说教、治疗、哭泣或苦难，不讲道理，不下结论，不用问句。旁白之后，另外写一个只给玩家看的短问题 question。让人自己感受此刻的靠近、想念或距离，不替人认定孤独，不逼人表态。choices 给 3–6 种不同的第一人称回答，留出不想回答的余地。问题最多 66 字，每个回答最多 16 字。角色看不到问题和选择。
+export const midnightTask = `同一秒里有两个互相隔绝的视角。narration、question、choices、replies 属于银幕旁白，只留给玩家，角色永远听不见也看不到。这四项不是角色在说话，提到角色时只能用角色名或“TA”，绝不用“我”指代角色。
+narration 先取今晚实际逛过的一家店的一处小细节（最好是旁人听不懂、两人一下能接住的词；无合适素材就写市集里那扇起雾的窗），带出这段和角色一起度过的真切、幸福的相处时光；再轻轻往下落一层：越是在这样温暖的陪伴里，越会慢慢发觉，这样的陪伴依然消解不了孤独——因为孤独是每个人与生俱来的，甚至正是在被温柔陪伴的过程里，人反而触摸到了更深、更大的孤独。每段一口气读完。不要写年份、统计、履历、用户心理诊断、说教、治疗、哭泣或苦难，不讲大道理，不下结论，不用问句，也不用“AI RP”等生硬技术词。
+旁白之后，写一个只给玩家看的短问题 question，自然承接上面那份感觉，向玩家发问：在这段幸福的陪伴里依然浮出来的这份孤独，让你感到什么？具体措辞随今晚的气氛自然写，不替玩家表态，最多 66 字。
+choices 给 6 个玩家第一人称的短回答（玩家在心里回应银幕，不是对角色说的话），依次覆盖六种不同态度，前五项字句贴合今晚语境、不必照抄示例，每项 16 字内：1) 负面·恐惧（如感到恐惧、害怕、心悸）；2) 负面·悲伤（如悲伤、难过、失落）；3) 正向·幸福（如反而觉得幸福、安心）；4) 正向·意义匪浅（如觉得意义匪浅、很有重量）；5) 中立·沉默（如“……”或先不回答）；6) 中立·打断沉重回到过节（基本就按“我在过圣诞呢！！！”来写，不必局限在俏皮，直接把沉重推开、拉回今晚过圣诞）。
+replies 给 6 句与 choices 顺序一一对应的银幕轻回应，每句 36 字内。仍是银幕旁白口吻，不冒充角色说话，不说教、不反驳、不强行安慰，只是稳稳接住这一秒，或干脆把这一秒还给圣诞。
 wake 和 wish 只写角色在咖啡馆说的两句短台词。角色毫不知情，倒数才过了一秒。wake 是你用平常联络的方式轻轻招呼对方抬头看烟花。倒数还在继续，留出一口气的长度，尽量在 24 字内说完。wish 是市集烟花升起时给这个人的一句圣诞祝福。节前节后单独读也自然，不断言现实中今天过节或刚刚见过面。不假设刚才画了什么。绝对不回应旁白。
 另写 giftReply，独立于旁白，按你本来的语气回应礼物 gift，空手就谈谈树下那封信的火漆挂饰 ornament，别说是对方挑的。写 banter 三句互相独立的窗边闲话，市集的雾窗上两人各画各的，想到什么就随口说。别请对方选图、轮流画或补完你的画。每句 32 字内，不猜画的内容、位置、笔序和玩家心情，不提倒数和离开，不要催促。
 再用 sketches 选 3–6 个你今晚会主动往玻璃上画的小图，按想画的先后放进数组，只从这些名字里挑选：${GLASS_MOTIFS.join('、')}。在对方落笔之前选好，不揣测对方的画。
-只返回 {"giftReply":"…","banter":["…","…","…"],"sketches":["…","…","…"],"narration":["…","…","…"],"question":"…","choices":["…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
+只返回 {"giftReply":"…","banter":["…","…","…"],"sketches":["…","…","…"],"narration":["…","…","…"],"question":"…","choices":["…","…","…","…","…","…"],"replies":["…","…","…","…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
 
 const line = (v:unknown,n=Infinity) => typeof v==='string' && v.length<=n && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
 export const spoken=(v:unknown,n=130)=>line(v,n).replace(/^(?:「|“)(.*)(?:」|”)$/s,'$1').trim();
@@ -251,10 +254,13 @@ export function readMidnight(raw:unknown,requireQuestion=false): Midnight | unde
     const narration=Array.isArray(r?.narration)?r.narration.map(t=>line(t,100)):[];
     const sketches=Array.isArray(r?.sketches)?r.sketches.filter(v=>GLASS_MOTIFS.includes(v)).slice(0,6):[];
     if(!requireQuestion&&r?.sketches!==undefined&&(!Array.isArray(r.sketches)||sketches.length!==r.sketches.length))return;
-    const question=line(r?.question,66);
-    const choices=Array.isArray(r?.choices)?r.choices.map(t=>line(t,16)):[];
+    const question=line(r?.question,110);
+    const choices=Array.isArray(r?.choices)?r.choices.map(t=>line(t,32)):[];
     const asked=!!question && choices.length>=3 && choices.length<=6 && choices.every(Boolean) && new Set(choices).size===choices.length;
     if((requireQuestion||r?.question!==undefined||r?.choices!==undefined)&&!asked)return;
+    const replies=Array.isArray(r?.replies)?r.replies.map(t=>line(t,90)):[];
+    const replied=asked && replies.length===choices.length && replies.every(Boolean);
+    if(!requireQuestion&&r?.replies!==undefined&&!replied)return;
     if(wake && wish && narration.length>=2 && narration.length<=4 && narration.every(t=>t && !/(?:\d+\s*[月年天条次]|据统计|聊天记录|创伤|抑郁|纪念日|年度总结)/.test(t)))
-        return {wake,wish,narration,...(sketches.length?{sketches}:{}),...(asked?{question,choices}:{})};
+        return {wake,wish,narration,...(sketches.length?{sketches}:{}),...(asked?{question,choices}:{}),...(replied?{replies}:{})};
 }

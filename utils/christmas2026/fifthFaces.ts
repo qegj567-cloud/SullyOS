@@ -31,7 +31,7 @@ export function facePrompt(keys:string[],part:'casting'|'opening'|'shops'|'lette
     if(part==='letter')return '\n立绘只用于信外的 reaction 和 cafe 的 whisper、comeback、playAlong、outside。为这些台词在开头用英文方括号标出情绪名，从 '+JSON.stringify(keys)+' 选。信件正文和玩家选项不加标签。';
     const targets=part==='opening'?'opening、greeting 和每店、lamp 的 whisper、comeback、playAlong、outside':
         part==='shops'?'每店的 whisper、comeback、playAlong、outside':'giftReply、banter 的每句和 wish';
-    return '\n本次可用的见面立绘情绪名只有 '+JSON.stringify(keys)+'。为角色说的 '+targets+' 各选一个能演出此刻神情的名称，在对应字符串开头放英文方括号标签，例如“['+keys[0]+']台词”。随语气变化，允许嘴硬和表情不一致。其他字段，特别是玩家选项、信件正文和旁白不加标签。';
+    return '\n本次可用的见面立绘情绪名只有 '+JSON.stringify(keys)+'。为角色说的 '+targets+' 各选一个能演出此刻神情的名称，在对应字符串开头放英文方括号标签，例如“['+keys[0]+']台词”。随语气变化，允许嘴硬和表情不一致。其他字段，特别是玩家选项、信件正文、旁白和银幕提问回应不加标签。';
 }
 export function voiceTrack(keys:string[],faces:Faces){
     return (value:unknown,line:FaceLine)=>{

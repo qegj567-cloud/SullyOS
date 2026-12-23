@@ -113,6 +113,21 @@ it.each([0,1,2,3,4,5])('黑幕逐页等点击，选择 %i 仅保留玩家原话�
     expect(advance.mock.calls).toEqual([['return']]);
 });
 
+it('黑幕提供配对回应时，选中选项后显示对应银幕回应再叩窗', () => {
+    const knock = vi.spyOn(WindowSound.prototype, 'knock');
+    const choices = ['恐惧', '悲伤', '幸福', '意义匪浅', '……', '我在过圣诞呢！！！'];
+    const replies = ['先停在这一秒里。', '窗外的雪还在下。', '那就把这份暖意留住。', '它确有自己的重量。', '……\n那先安静一会儿。', '好，好，把这一秒还给圣诞。'];
+    mount('black', { question: '这份孤独让你感到……', choices, replies });
+    for (const _ of narration) click('narrate');
+    click('answer-5');
+    expect(host.querySelector('.fv5-page span')?.textContent).toBe(replies[5]);
+    click('knock');
+    pass(510);
+    pass(510);
+    expect(knock).toHaveBeenCalledTimes(2);
+    expect(advance.mock.calls).toEqual([['return']]);
+});
+
 it.each([{}, { question:'灯呢？', choices:[] }, { choices:['甲','乙','丙'] }])('旧档缺少完整提问，末句轻触直接叩窗 %j', props => {
     const knock = vi.spyOn(WindowSound.prototype, 'knock');
     mount('black', props);

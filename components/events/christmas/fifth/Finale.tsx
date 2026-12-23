@@ -14,7 +14,7 @@ export { WindowPrint };
 export type Phase = 'draw' | 'count' | 'black' | 'return' | 'fireworks';
 type Props = {
     name: string; narration: string[]; wake: string; wish: string; banter?: string[];
-    question?: string; choices?: string[]; sketches?: Motif[];
+    question?: string; choices?: string[]; replies?: string[]; sketches?: Motif[];
     waitingForMidnight?: boolean; onRetryMidnight?: () => void;
     muted: boolean; onMute: () => void;
     drawing: Drawing; onDraw: (d: Drawing) => void;
@@ -39,7 +39,7 @@ function useDelay(ms: number, callback: () => void, step: number, paused: boolea
 }
 
 
-function Between({ narration, question, choices, resume, paused, knock }: Pick<Props, 'narration' | 'question' | 'choices'> &
+function Between({ narration, question, choices, replies, resume, paused, knock }: Pick<Props, 'narration' | 'question' | 'choices' | 'replies'> &
     { resume: () => void; paused: boolean; knock: () => void }) {
     // This answer lives only in this component and is discarded when time resumes.
     const [page, read] = useState(0);
@@ -62,7 +62,7 @@ function Between({ narration, question, choices, resume, paused, knock }: Pick<P
         <p id="fv5-ask">{question}</p>
         <div className="fv5-choices">
             {choices.map((text, i) => <button type="button" key={i} data-act={'answer-' + i}
-                style={{animationDelay: (.56+i*.16)+'s'}} onClick={() => choose(text)}>
+                style={{animationDelay: (.56+i*.16)+'s'}} onClick={() => choose(replies?.[i] || text)}>
                 <span>{text}</span>
             </button>)}
         </div>
@@ -100,7 +100,7 @@ function Countdown({ second, wake, onPhase, sound, muted, paused }: Pick<Props, 
     </>;
 }
 
-export function Finale({ phase, onPhase, name, narration, question, choices, drawing, onDraw, wake, wish, muted, onMute, onExit, onFinish,
+export function Finale({ phase, onPhase, name, narration, question, choices, replies, drawing, onDraw, wake, wish, muted, onMute, onExit, onFinish,
     banter, sketches, waitingForMidnight, onRetryMidnight }: Props) {
     const [paused, pause] = useState(document.hidden);
     const [reduced, reduce] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -151,7 +151,7 @@ export function Finale({ phase, onPhase, name, narration, question, choices, dra
                 </button>
             </header>
         </>}
-        {black && <Between narration={narration} question={question} choices={choices} paused={paused} resume={() => onPhase('return')}
+        {black && <Between narration={narration} question={question} choices={choices} replies={replies} paused={paused} resume={() => onPhase('return')}
             knock={() => { unlock(); sound.knock(); }}/>}
     </section>;
 }

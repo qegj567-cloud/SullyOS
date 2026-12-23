@@ -38,7 +38,7 @@ function fixture() {
         jokes:{shop:'side'},faces:{greeting:'happy','shop.playAlong':'眨眼',wish:'shy'},
         gift: '纸折的树', ornament: '铃铛', drawing,
         parcel: { present: '小银铃', reaction: '把树放这里吧。', letter: '云朵，\n今年冬天，我还记得那只纸船。' },
-        midnight: { narration: ['灯光映在窗上。', '有一颗星星。'], question:'月亮远吗？',choices:['远','很近','不清楚'],wake: '看外面。', wish: '圣诞快乐。' },
+        midnight: { narration: ['灯光映在窗上。', '有一颗星星。'], question:'这份孤独让你感到什么？',choices:['恐惧','悲伤','幸福','意义匪浅','……','我在过圣诞呢！！！'],replies:['先停在这一秒。','雪还在慢慢落。','把这暖意留住。','它确有重量。','安静一会儿。','好，不打扰你过节。'],wake: '看外面。', wish: '圣诞快乐。' },
     };
     let album = empty;
     for (let n = 1; n <= 5; ++n) album = finishNight(album, { ...active, id: 'night-' + n, sent: n === 4,

@@ -25,7 +25,15 @@ export function nightFields(raw:string, part:Part): Fields | null {
         fields.letter = fields.letter.join('\n\n');
     }
     if (part === 'window') {
-        for (const key of ['narration','banter','choices','sketches']) {
+        if (Array.isArray(fields.choices) && fields.choices.length && fields.choices.every(object)) {
+            const texts = fields.choices.map(item => item.text ?? item.choice ?? item.label);
+            const echoes = fields.choices.map(item => item.reply ?? item.echo ?? item.response);
+            if (texts.every(v => typeof v === 'string')) {
+                fields.choices = texts;
+                if (fields.replies === undefined && echoes.every(v => typeof v === 'string')) fields.replies = echoes;
+            }
+        }
+        for (const key of ['narration','banter','choices','replies','sketches']) {
             const value = fields[key];
             if (typeof value === 'string') fields[key] = value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
         }
