@@ -90,7 +90,19 @@ export function letterQueries(raw:unknown, names:string[], candidates:Candidate[
     return [...phrases];
 }
 
-// 月结往往比宫殿单条更能交代当时双方的处境。独立取可读短句，不占夜市每月的二十个位置。
+// 月结的开头和结尾尽量各保留相邻两句。逐句检查，再校验拼合后的短段。
+// 不跨段落或被过滤的句子拼接。原有的首尾单句保留在可选集合中，旧票照原标记恢复。
+function monthlyEdges(summary:string){
+    const parts=summary.split(/\r?\n/).flatMap(line=>[...line.split(/(?<=[。！？；])/).map(safeExcerpt),'']);
+    const first=parts.findIndex(Boolean);
+    if(first<0)return;
+    let last=parts.length-1;
+    while(!parts[last])last--;
+    const pair=(i:number)=>parts[i]&&parts[i+1]?safeExcerpt(parts[i]+parts[i+1]):'';
+    return {first:parts[first],last:parts[last],opening:pair(first),ending:pair(last-1)};
+}
+
+// 月结独立于夜市每月的二十个位置。
 // 恢复旧票时仍要能根据局内标记找回原片段，所以先保留完整可选集合，再单独控制写信预算。
 export function letterSources(char:CharacterProfile, pool:Candidate[]):LetterMemory[] {
     const rows:LetterMemory[]=[];
@@ -98,9 +110,12 @@ export function letterSources(char:CharacterProfile, pool:Candidate[]):LetterMem
     for(const {date,summary} of readableContextMemories(char,false).monthly){
         const month=monthOf(date);
         if(!month.startsWith(YEAR)||typeof summary!=='string')continue;
-        const parts=summary.split(/(?<=[。！？；])|\n+/).map(safeExcerpt).filter(Boolean);
-        if(parts.length)rows.push({month,text:parts[0]});
-        if(parts.length>1)endings.push({month,text:parts[parts.length-1]});
+        const edge=monthlyEdges(summary);
+        if(!edge)continue;
+        if(edge.opening)rows.push({month,text:edge.opening});
+        rows.push({month,text:edge.first});
+        if(edge.ending)endings.push({month,text:edge.ending});
+        if(edge.last!==edge.first)endings.push({month,text:edge.last});
     }
     // 让月结、当时的互动和月结后文都有机会出现，长摘要不能独占某个月。
     const first=new Set<string>();
@@ -114,16 +129,30 @@ export function letterSources(char:CharacterProfile, pool:Candidate[]):LetterMem
     return rows;
 }
 
+// 整段去重，合并前的单句只在同一个月内匹配，避免一句相同的开场白抹掉别的月份。
+export function letterKeys(row:LetterMemory):string[]{
+    const keys:string[]=[];
+    for(const text of [row.text,row.detail]){
+        if(!text)continue;
+        keys.push(fingerprint(text));
+        for(const part of text.split(/(?<=[。！？；])/)){
+            const key=fingerprint(part);
+            if(key)keys.push(row.month+':'+key);
+        }
+    }
+    return keys;
+}
+
 // 先覆盖今年有材料的每个月，再轮流补全，避免后期高频事件挤掉早期相处。
 export function yearForLetter(rows:LetterMemory[],limit:number, featured:LetterMemory[]=[]):LetterMemory[] {
     const months=new Map<string,LetterMemory[]>();
-    const seen=new Set(featured.flatMap(m=>[fingerprint(m.text),fingerprint(m.detail||'')]));
+    const seen=new Set(featured.flatMap(letterKeys));
     const hasYear=rows.some(m=>m.month.startsWith(YEAR));
     for(const row of rows){
         if(hasYear&&!row.month.startsWith(YEAR))continue;
-        const key=fingerprint(row.text);
-        if(!key||seen.has(key))continue;
-        seen.add(key);
+        const keys=letterKeys(row);
+        if(!keys[0]||keys.some(key=>seen.has(key)))continue;
+        for(const key of keys)seen.add(key);
         const group=months.get(row.month)??[];
         group.push(row);
         months.set(row.month,group);

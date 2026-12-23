@@ -91,7 +91,7 @@ async function prepare(char:CharacterProfile,user:UserProfile,b:Brief,job:Job) {
         .filter(book=>book.content).slice(0,6)
         .map(book=>({...book,content:'【表达范围：'+book.content+'】'}));
     const actor:CharacterProfile={
-        id:'stage',name:'同伴',description:'',avatar:'',memories:[],
+        id:'stage',name:'同伴',description:'',avatar:'',memories:[],memoryPalaceInjection: '',roomPlatesInjection: '',
         systemPrompt:voice||'依照当下的事行动',mountedWorldbooks:worldbooks,
     };
     const messages=await ContextBuilder.buildCharacterRequest({

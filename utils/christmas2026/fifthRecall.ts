@@ -1,6 +1,6 @@
 import type { CharacterProfile } from '../../types';
 import { isApiRequestCaptureArmed } from '../apiCallLog';
-import { fingerprint, type LetterMemory, type RecallEntry, type RecallPool } from './fifthMemory';
+import { letterKeys, type LetterMemory, type RecallEntry, type RecallPool } from './fifthMemory';
 
 export type LetterExtras = {related?:LetterMemory[];wishes?:LetterMemory[]};
 const wishTopic='彼此说过的愿望和打算，期待一起去做的事，后来有没有了下文';
@@ -10,15 +10,16 @@ export async function recallForLetter(char:CharacterProfile,pool:RecallPool,quer
     signal:AbortSignal):Promise<LetterExtras>{
     const allowed=()=>!signal.aborted&&!isApiRequestCaptureArmed()&&char.memoryPalaceEnabled===true;
     if(!allowed()||!char.id||!pool.size)return {};
-    const seen=new Set(used.flatMap(m=>[fingerprint(m.text),fingerprint(m.detail||'')]));
+    const seen=new Set(used.flatMap(letterKeys));
+    const duplicate=(m:RecallEntry)=>letterKeys(m).some(key=>seen.has(key));
     const boxes=new Set<string>();
-    for(const m of pool.values())if(m.box&&seen.has(fingerprint(m.text)))boxes.add(m.box);
-    const available=(m:RecallEntry)=>!seen.has(fingerprint(m.text))&&(!m.box||!boxes.has(m.box));
+    for(const m of pool.values())if(m.box&&duplicate(m))boxes.add(m.box);
+    const available=(m:RecallEntry)=>!duplicate(m)&&(!m.box||!boxes.has(m.box));
     const related:LetterMemory[]=[], wishes:LetterMemory[]=[];
     const take=(m:RecallEntry)=>{
         if(!available(m)||(m.wish?wishes.length>=2:related.length>=4))return false;
         (m.wish?wishes:related).push({month:m.month,text:m.text});
-        seen.add(fingerprint(m.text));
+        for(const key of letterKeys(m))seen.add(key);
         if(m.box)boxes.add(m.box);
         return true;
     };

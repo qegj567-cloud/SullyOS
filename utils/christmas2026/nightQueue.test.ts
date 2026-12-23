@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { NightQueue, prepareNextLines, type Billing } from './nightQueue';
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
-vi.mock('../context', () => ({ ContextBuilder: { buildCharacterRequest: async (_: unknown, m: unknown) => m } }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(),build:vi.fn(async (_: unknown, m: unknown) => m) }));
+vi.mock('../context', () => ({ ContextBuilder: { buildCharacterRequest: mocks.build } }));
 vi.mock('../characterApi', () => ({ resolveDialogueApi: () => ({ baseUrl: 'https://local.invalid', apiKey:'test', model:'test' }) }));
 vi.mock('../safeApi', () => ({ safeFetchJson: mocks.send, extractJson: JSON.parse }));
 vi.mock('./prompts', () => ({ CHRISTMAS_BANNED_WORDS:['违禁'] }));
@@ -39,7 +39,10 @@ describe('守夜请求预算', () => {
     it('只收录这一章的对白，不接受模型制定的结局和数值', async () => {
         mocks.send.mockResolvedValueOnce({choices:[{message:{content:'{"music":"我来打拍子。","bell":"违禁","ending":"window","score":100}'}}]});
         const signal = new AbortController().signal;
-        expect(await prepareNextLines({} as any, {} as any, {} as any, 1, [], signal)).toEqual({music:'我来打拍子。'});
+        const actor={memoryPalaceInjection:'另一场召回',roomPlatesInjection:'另一场门牌'};
+        expect(await prepareNextLines(actor as any, {} as any, {} as any, 1, [], signal)).toEqual({music:'我来打拍子。'});
+        expect(mocks.build.mock.calls[0][0]).toMatchObject({char:{memoryPalaceInjection:'',roomPlatesInjection:''}});
+        expect(actor).toEqual({memoryPalaceInjection:'另一场召回',roomPlatesInjection:'另一场门牌'});
         expect(mocks.send.mock.calls[0][1].signal).toBe(signal);
         expect(mocks.send.mock.calls[0][2]).toBe(0);
     });

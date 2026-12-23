@@ -69,7 +69,8 @@ export async function prepareNextLines(
 ${path.length ? '已经走过的片段：'+describePath(path) : '还在选路，别预设之前的选择。'}
 下面是第${chapter+1}章中可能会遇到的不同场景，并非全部连续发生。每个场景各写一句你本人口吻的现场反应，像你就在旁边，带一点私心或小玩笑，给对方留选择的余地。不要改题、抢答、杜撰旧事、预告结局或说教。每句不超过24个中文字。只输出 JSON 对象，键为原 id，值为一句纯文字，不带名字或动作。\n${guide}`;
     const messages = await ContextBuilder.buildCharacterRequest(
-        { scene: 'apps.christmas', char, user }, [{ role: 'user', content: prompt }],
+        { scene: 'apps.christmas', char: { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' }, user },
+        [{ role: 'user', content: prompt }],
     );
     if (signal.aborted) throw signal.reason;
     const result = await safeFetchJson(api.baseUrl.replace(/\/+$/, '') + '/chat/completions', {

@@ -6,6 +6,8 @@ import {NightWriter} from './fifthWriter';
 import * as memorySource from './fifthMemory';
 import * as recall from './fifthRecall';
 import { MemoryVectorDB } from '../memoryPalace/db';
+import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from '../sullyIdentity';
+import { ContextBuilder } from '../context';
 import {makeNight,readAlbum,saveAlbum,type Night} from './fifthBook';
 import {allocate,exchangeOf,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
@@ -23,7 +25,8 @@ const actor:CharacterProfile={
 const globalApi={apiKey:'test-credential',baseUrl:'https://example.invalid/v1',model:'fake-api'} as APIConfig;
 const request=vi.fn<typeof fetch>();
 const payload=(n:number)=>JSON.parse(String(request.mock.calls[n][1]?.body));
-const dataAt=(n:number)=>JSON.parse(payload(n).messages.at(-1).content);
+const userText=(n:number):string=>payload(n).messages.at(-1).content;
+const dataAt=(n:number)=>JSON.parse(userText(n));
 const planned={shop:['m1'],portrait:['m2'],cinema:['m3'],awards:['m4'],theatre:['m5'],letter:['m6']};
 const scenes={
     us:'你总要拉个人入伙，我嘴上抱怨却连凳子都替你搬好了。',
@@ -90,11 +93,12 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(JSON.stringify(payload(1).messages)).toContain('虚构场面');
         expect(g.get().plan?.ideas).toBeUndefined();
         expect(JSON.stringify(g.get())).not.toContain(scenes.us);
-        expect(dataAt(2).material).toEqual([{month:'2026-06',text:'两个人一起提过倒车请注意。'}]);
+        const [year,selected]=userText(2).split('你自己挑出来的回忆');
+        expect(selected).toContain('（2026-06）两个人一起提过倒车请注意。');
         for(const [i,m] of memories.entries()){
             expect(JSON.stringify(dataAt(1))).not.toContain(m);
-            expect(JSON.stringify(dataAt(2).material).includes(m)).toBe(i===5);
-            expect(JSON.stringify(dataAt(2).year).includes(m)).toBe(i!==5);
+            expect(selected.includes(m)).toBe(i===5);
+            expect(year.includes(m)).toBe(i!==5);
         }
         expect(JSON.stringify(g.get().plan)).not.toContain(memories[0]);
         expect(JSON.stringify(request.mock.calls)).not.toMatch(/小眼睛关闭的日记|别的场景注入的旧回忆|私聊专属其他场景|私密身份补充|test-identity/);
@@ -164,7 +168,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         const g=game(true,async()=>true,empty);
         g.writer.enter();await idle(g);
         expect(dataAt(0)).toEqual({material:{shop:[],portrait:[]}});
-        expect(dataAt(2)).toEqual({material:[]});
+        expect(userText(2)).not.toMatch(/相处的片段|又想起来的事|那时候的心愿|挑出来的回忆|都在上面/);
         expect(g.get().failed).toEqual([]);
         const h=game(true,async()=>true,empty);
         h.update({...g.get(),stage:'unwrap'});h.writer.enter();await idle(h);
@@ -195,16 +199,18 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         g.writer.enter();await idle(g);
         expect(query).toHaveBeenCalledTimes(1);
         expect(query.mock.calls[0][2]).toEqual(['临行前的打算']);
-        expect(dataAt(2).material.map((m:{text:string})=>m.text)).toEqual(chosen.map(m=>m.text));
-        expect([...new Set([...dataAt(2).material,...dataAt(2).year].map(m=>m.month))].sort()).toEqual(months);
-        expect(dataAt(2)).toMatchObject({wishes:[wish],related:[related]});
+        const page=userText(2);
+        expect(page.split('你自己挑出来的回忆\n')[1].split('\n\n')[0].split('\n')).toEqual(chosen.map(m=>'（'+m.month+'）'+m.text));
+        expect([...new Set(page.match(/2026-\d\d/g))].sort()).toEqual(months);
+        expect(page).toContain('那时候的心愿\n（2026-08）'+wish.text);
+        expect(page).toContain('又想起来的事\n（2026-06）'+related.text);
         expect(JSON.stringify([dataAt(0),dataAt(1),g.get()])).not.toMatch(/海边过生日|车开走|临行前的打算|secret-id/);
         const h=game(true,confirm,char);
         h.update(g.get());h.writer.enter();await idle(h);
         g.report.mockClear();expect(g.writer.retry(3)).toBe(true);await idle(g);
-        expect(dataAt(3)).toEqual(dataAt(2));
+        expect(userText(3)).toEqual(page);
         h.report.mockClear();expect(h.writer.retry(3)).toBe(true);await idle(h);
-        expect(dataAt(4)).toEqual({material:dataAt(2).material,year:dataAt(2).year});
+        expect(userText(4)).toBe(page.replace(/又想起来的事[\s\S]*?(?=你自己挑出来的回忆)/,''));
         expect(query).toHaveBeenCalledTimes(1);
     });
     it('未取得共同回忆授权、继续旧票或第三格落盘失败，都不启动向量查询',async()=>{
@@ -253,7 +259,9 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(JSON.stringify(dialogue)).not.toMatch(/vectors-only|闹别扭时的习惯|id-a|id-b/);
         const letters=dialogue.filter(([,opts])=>String(opts?.body).includes(wish.text));
         expect(letters).toHaveLength(1);
-        expect(JSON.parse(JSON.parse(String(letters[0][1]?.body)).messages.at(-1).content)).toMatchObject({wishes:[wish],related:[other]});
+        const page=JSON.parse(String(letters[0][1]?.body)).messages.at(-1).content;
+        expect(page).toContain('那时候的心愿\n（2026-04）'+wish.text);
+        expect(page).toContain('又想起来的事\n（2026-01）'+other.text);
     });
     it('同盒细节只交给选中主事件的栏目，恢复时不能换入新内容',async()=>{
         const main={id:'m1',month:'2026-01',rank:1,text:'在码头看潮。'};
@@ -264,18 +272,19 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         const g=game();g.writer.enter();await idle(g);
         expect(dataAt(0).candidates[0].detail).toBe(detail);
         expect(JSON.stringify(dataAt(1))).not.toContain(detail);
-        expect(dataAt(2).material).toEqual([{month:main.month,text:main.text,detail}]);
+        expect(userText(2)).toContain('（2026-01）'+main.text+'\n    （同盒片段）'+detail);
         expect(JSON.stringify(g.get())).not.toContain(detail);
         read.mockResolvedValue([{...main,detail:'在码头放风筝。'}]);
         const h=game();h.update({...g.get(),attempted:[1,2],parcel:undefined});h.writer.enter();await idle(h);
-        expect(dataAt(3)).toEqual({material:[]});
+        expect(userText(3)).not.toMatch(/码头|贝壳|风筝/);
         read.mockResolvedValue([main]);
         request.mockImplementationOnce(async()=>response(plan));
         const old=oldTicket();old.writer.enter();await idle(old);
         read.mockResolvedValue([{...main,detail}]);
         const restored=game();restored.update({...old.get(),attempted:[1,2,3,4],parcel:undefined});
         restored.writer.enter();await idle(restored);
-        expect(dataAt(9)).toEqual({material:[{month:main.month,text:main.text}]});
+        expect(userText(9)).toContain('（2026-01）'+main.text);
+        expect(userText(9)).not.toMatch(/同盒片段|风筝/);
     });
     it('旧票仍先选材，按原来的六个编号恢复，私信与窗边各自隔离',async()=>{
         request.mockImplementationOnce(async()=>response(planned));
@@ -323,15 +332,39 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         request.mockImplementationOnce(async()=>response(plan));
         const g=oldTicket();
         g.writer.enter();await idle(g);
-        const material=(n:number)=>JSON.parse(payload(n).messages.at(-1).content).material;
-        expect(material(1).shop.map((v:{month:string})=>v.month)).toEqual(['2026-04','2026-03']);
-        expect(material(3).map((v:{month:string})=>v.month)).toEqual(['2026-06','2026-01']);
+        expect(dataAt(1).material.shop.map((v:{month:string})=>v.month)).toEqual(['2026-04','2026-03']);
+        expect(userText(3).match(/2026-\d\d/g)).toEqual(['2026-06','2026-01']);
         expect(JSON.stringify(g.get().plan)).not.toContain(memories[5]);
         const resumed=game();
         resumed.update({...g.get(),stage:'unwrap',attempted:[1,2,3,4,6],parcel:undefined});
         resumed.writer.enter();await idle(resumed);
         expect(request).toHaveBeenCalledTimes(6);
-        expect(material(5)).toEqual(material(3));
+        expect(userText(5)).toEqual(userText(3));
+    });
+    it('信件保留真实身份和角色语气，读完全年后只留一个开放问题，技术说明不夹在信中',async()=>{
+        const char={...actor,id:BUILTIN_SULLY_ID,sprites:{happy:'happy.png'}};
+        const g=game(true,async()=>true,char);
+        g.writer.enter();await idle(g);
+        const system=payload(2).messages[0].content;
+        expect(system).toContain(BUILTIN_SULLY_IDENTITY);
+        expect(system).toContain('冷幽默');
+        expect(system).toContain('信件正文和玩家选项不加标签');
+        expect(system).not.toMatch(/暂无特定记忆|怪奇圣诞夜市|嘴硬|逐题回答|原先的看法/);
+        expect(JSON.stringify(payload(0).messages)).not.toMatch(/暂无特定记忆|给原先印象的反例|自己在这段关系里也有所求/);
+        const page=userText(2);
+        expect(page).toContain('虚构用户乙');
+        expect(page).not.toMatch(/cafe|material|rank|reaction|立绘|剧场|写出后来的一件事|对方是个怎样的人/);
+        expect(page.indexOf('这封信是你自己想写的')).toBeGreaterThan(page.indexOf(memories[5]));
+        expect(page.match(/？/g)).toHaveLength(1);
+        expect(JSON.stringify(g.get())).not.toContain('你自己挑出来的回忆');
+    });
+    it('无设定不代填亲密关系，空记忆提示仅在自带片段的场景按需隐藏',async()=>{
+        const char={...actor,systemPrompt:'',refinedMemories:{},mountedWorldbooks:[]};
+        const g=game(false,async()=>true,char);
+        g.writer.enter();await idle(g);
+        expect(payload(2).messages[0].content).not.toMatch(/温柔、拟人化的AI伴侣|暂无特定记忆/);
+        const context=await ContextBuilder.buildCharacterRequest({char,user:{name:'甲',bio:'',avatar:''},scene:'apps.christmas',layout:{deferVolatile:true}},[]);
+        expect(context[0].content).toContain('暂无特定记忆');
     });
     it('店铺可原创且书信独立写作，不将商店栏目或预设的结局带入信里',async()=>{
         const g=game(false);

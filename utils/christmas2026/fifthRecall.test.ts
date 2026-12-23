@@ -78,6 +78,12 @@ describe('第五分钟 · 给信补充记忆', () => {
         expect(embed).not.toHaveBeenCalled();
     });
 
+    it('按月补入的相邻原句不会再从向量库重复带回',async()=>{
+        const entry=pool.get('gift')!;
+        const result=await recallForLetter(char,pool,queries,[{month:entry.month,text:'她回来的那天。'+entry.text}],new AbortController().signal);
+        expect(result.related?.map(m=>m.text)).toEqual([pool.get('goodbye')!.text]);
+    });
+
     it('未配置向量服务时不请求', async () => {
         vi.mocked(getEmbeddingConfig).mockReturnValue(null);
         await run();

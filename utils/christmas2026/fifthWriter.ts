@@ -1,5 +1,6 @@
 import type { CharacterProfile, UserProfile, APIConfig } from '../../types';
 import { ContextBuilder } from '../context';
+import { BUILTIN_SULLY_ID } from '../sullyIdentity';
 import { resolveDialogueApi } from '../characterApi';
 import { isApiRequestCaptureArmed } from '../apiCallLog';
 import { extractJson, safeResponseJson } from '../safeApi';
@@ -7,7 +8,7 @@ import { fetchLlm } from '../anthropicApi';
 import { readAssistantMessage } from '../assistantThinking';
 import { collectCandidates, letterQueries, letterSources, shortList, yearForLetter, type Candidate, type LetterMemory, type RecallPool } from './fifthMemory';
 import { recallForLetter, type LetterExtras } from './fifthRecall';
-import { allocate, batchTask, casting, exchangeOf, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
+import { allocate, batchTask, casting, exchangeOf, letterPage, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
 import {completeFields} from './fifthResponse';
 import { parseShop, places, type Place } from '../../components/events/christmas/fifth/catalog';
 import type { Night } from './fifthBook';
@@ -55,8 +56,10 @@ function localPlan(run:string,candidates:Candidate[],choice:unknown,year:LetterM
 
 export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,schedule=scheduleFor()) {
     // 只让当局分配的片段进入请求。完整角色对象会导致月度精炼、印象、召回缓存等旁路重复注入。
-    const actor:CharacterProfile={id:'fifth-actor',name:char.name,avatar:'',description:char.description||'',
-        systemPrompt:char.systemPrompt,worldview:char.worldview,mountedWorldbooks:char.mountedWorldbooks,memories:[]};
+    const actor:CharacterProfile={id:char.id===BUILTIN_SULLY_ID?char.id:'fifth-actor',name:char.name,avatar:'',description:char.description||'',
+        systemPrompt:char.systemPrompt?.trim()||'按你们实际的相处方式和关系说话。',
+        worldview:char.worldview,mountedWorldbooks:char.mountedWorldbooks,memories:[],
+        memoryPalaceInjection: '',roomPlatesInjection: ''};
     const api=resolveDialogueApi(globalApi,char);
     const budget=task===casting?2400:schedule.budgets[slot];
     const limit=api.maxTokens&&api.maxTokens>0?Math.min(api.maxTokens,budget):budget;
@@ -67,9 +70,9 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
         '\n本轮输出较短，覆盖以上字数建议。请把所有店合计压到 '+Math.max(160,Math.floor(limit*.36))+' 字内。按指定顺序写齐外层字段，各店优先写齐主体及同行对话。先省略附加节目，再精简篇幅。接话即使只有几句，也要让人听出你在回应哪一句，各自说出一个新细节。':'';
     const messages=await ContextBuilder.buildCharacterRequest({
         char:actor,user:{name:user.name,bio:'',avatar:''},scene:'apps.christmas',includeDetailedMemories:false,
-        layout:{deferVolatile:true,skipAntiFiller:true},timeOptions:{skipTimeAwareness:true,skipUserHoliday:true},
-        instructions:rules+'\n'+task+brief+facePrompt(faceKeys(dateCast(char)),part),
-    },[{role:'user',content:JSON.stringify(data)}]);
+        layout:{deferVolatile:true,skipAntiFiller:true,omitEmptyMemoryBank:true},timeOptions:{skipTimeAwareness:true,skipUserHoliday:true},
+        instructions:(part==='letter'?'':rules+'\n')+task+brief+facePrompt(faceKeys(dateCast(char)),part),
+    },[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}]);
     if(signal.aborted || isApiRequestCaptureArmed())throw Error('capture');
     const options={
         method:'POST',signal,__sullyHandlesFailure:true,
@@ -362,7 +365,7 @@ export class NightWriter {
                 this.queries=[];
             }
         }
-        return {material,...(year.length?{year}:{}),...this.extra};
+        return letterPage(this.input.user.name,{material,year,...this.extra});
     }
     private async letter(t:Night,retry:boolean){
         const slot=scheduleFor(t).letter;

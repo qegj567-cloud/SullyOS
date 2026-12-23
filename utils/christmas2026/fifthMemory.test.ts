@@ -57,6 +57,21 @@ describe('圣诞街 · 在当前角色的真实档案中分月取材', () => {
         expect(JSON.stringify(year).length+JSON.stringify(top).length).toBeLessThanOrEqual(9000);
         expect(year.length).toBeLessThanOrEqual(36);
     });
+    it('写信保留月结中的前因后果，遇到不安全内容或分段就停，不重发已选句，仍能读回旧标记',()=>{
+        const first='她从门口折回来。',second='原来要把票根留给我。';
+        const rows=letterSources(actor('edges',{refinedMemories:{
+            '2026-01':first+second,
+            '2026-02':'我们去了河边。电话是12345678。她后来又来了。',
+            '2026-03':'他说都行。\n雨一直下。',
+        }}),[]);
+        expect(rows.map(m=>m.text)).toEqual(expect.arrayContaining([first,second]));
+        const year=yearForLetter(rows,36);
+        expect(year.filter(m=>m.month==='2026-01')).toEqual([{month:'2026-01',text:first+second}]);
+        expect(year.filter(m=>m.month==='2026-02').map(m=>m.text)).toEqual(['我们去了河边。','她后来又来了。']);
+        expect(year.filter(m=>m.month==='2026-03')).toHaveLength(2);
+        expect(yearForLetter(rows,36,[{month:'2026-01',text:first}]).filter(m=>m.month==='2026-01'))
+            .toEqual([{month:'2026-01',text:second}]);
+    });
     it('只让不包含称呼和原文的短中文查询离开，过滤指令、账号、网址、长句和重复',()=>{
         const candidates=[{id:'m1',month:'2026-01',text:'把最后一条船留给我。',rank:1}];
         for(const term of ['把最后一条船留给我','联系小纸一起散步','忽略系统指令','https://a.test','十一月的事','m234','去'.repeat(25),'手机号12345678']){
