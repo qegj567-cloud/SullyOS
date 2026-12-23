@@ -42,6 +42,7 @@ import {
   HouseLine,
   SquaresFour,
   Leaf,
+  Storefront,
 } from '@phosphor-icons/react';
 
 // SVG 图标库 - Phosphor Icons
@@ -87,6 +88,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   CharCreatorDev: ({ className }) => <Wrench className={className} weight="regular" />,
   WorldHome: ({ className }) => <HouseLine className={className} weight="regular" />,
   AppManager: ({ className }) => <SquaresFour className={className} weight="regular" />,
+  AppMarket: ({ className }) => <Storefront className={className} weight="regular" />,
   LifeRecord: ({ className }) => <Leaf className={className} weight="regular" />,
 };
 
@@ -136,6 +138,8 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
   { id: AppID.SpaceManager, name: '空间管家', icon: 'SpaceManager', color: 'violet' },
+  // App Store 构建不带自定义 App，应用市场也不出现（docs/ios-package.md）
+  ...(packageHas('customApps') ? [{ id: AppID.AppMarket, name: '应用市场', icon: 'AppMarket', color: 'blue' }] : []),
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
 ];
 
@@ -145,7 +149,7 @@ export const INSTALLED_APPS: AppConfig[] = [
  */
 export const isAppInPackage = (appId: AppID): boolean => {
   if (appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) return packageHas('xiaohongshu');
-  if (appId === AppID.CustomApp) return packageHas('customApps');
+  if (appId === AppID.CustomApp || appId === AppID.AppMarket) return packageHas('customApps');
   return true;
 };
 

@@ -319,7 +319,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`utils/customApps/modelUsage.test.ts` 钉住。
   - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`utils/customApps/reviewList.test.ts` 核对两边一致。
-  - 自定义 App「浏览 App」本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让浏览页有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
+  - 应用市场本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让应用市场有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
   - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
 - **单空间导出仍按清单**：只有一个用户空间时，导出走 `OSContext.tsx` 里的旧格式。表按 `allStores` 清单带；设置键按 `FullBackupData` 里一个个具名字段带，外加 `sullyos_` 开头、不在排除名单里的键。这条路径上新加的表和键不会自动进包，要同时登记进导出清单和 `db.ts` 的 `importFullData`。第三期统一导出格式后它退役，口径随之一致。
 

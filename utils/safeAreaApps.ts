@@ -48,6 +48,7 @@ export const SELF_SAFE_AREA_APPS: ReadonlySet<AppID> = new Set<AppID>([
     AppID.SpecialMoments,
     AppID.CustomApp,
     AppID.AppManager,
+    AppID.AppMarket,
     AppID.LifeRecord,
     AppID.DesktopPet,
 ]);

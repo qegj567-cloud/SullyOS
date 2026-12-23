@@ -16,7 +16,7 @@ export const DISABLED_APPS_CHANGED_EVENT = 'sullyos:disabled-apps-changed';
 export const DISABLEABLE_APP_IDS: ReadonlySet<string> = new Set<string>([
     AppID.FriendFeed, AppID.VRWorld, AppID.DesktopPet,
     AppID.Social, AppID.Study, AppID.Game, AppID.Novel, AppID.Songwriting, AppID.HotNews,
-    AppID.Guidebook, AppID.LifeSim, AppID.Journal, AppID.SpecialMoments,
+    AppID.Guidebook, AppID.LifeSim, AppID.Journal, AppID.SpecialMoments, AppID.AppMarket,
 ]);
 
 const readRaw = (): string | null => {

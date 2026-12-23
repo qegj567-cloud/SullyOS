@@ -54,10 +54,12 @@ afterEach(() => {
 });
 
 describe('App Store 构建不带自定义 App', () => {
-    it('运行页打不开；桌面上的位置原样写回', () => {
+    it('没有应用市场，运行页打不开；桌面上的位置原样写回', () => {
+        expect(INSTALLED_APPS.map(app => app.id)).not.toContain(AppID.AppMarket);
+        expect(isAppInPackage(AppID.AppMarket)).toBe(false);
         expect(isAppInPackage(AppID.CustomApp)).toBe(false);
-        const stored = [AppID.Music, `capp:${APP_ID}`, AppID.Gallery];
-        expect(launcherOrderForSave([AppID.Gallery, AppID.Music], stored)).toEqual([AppID.Gallery, `capp:${APP_ID}`, AppID.Music]);
+        const stored = [AppID.Music, `capp:${APP_ID}`, AppID.AppMarket, AppID.Gallery];
+        expect(launcherOrderForSave([AppID.Gallery, AppID.Music], stored)).toEqual([AppID.Gallery, `capp:${APP_ID}`, AppID.AppMarket, AppID.Music]);
     });
 
     it('应用管理照常进得去，只剩内置应用的开关', () => {
@@ -65,7 +67,7 @@ describe('App Store 构建不带自定义 App', () => {
         expect(isAppInPackage(AppID.AppManager)).toBe(true);
         const html = renderToStaticMarkup(createElement(AppManagerApp));
         expect(html).toContain('启用哔哔');
-        expect(html).not.toMatch(/浏览 App|链接安装|导入 App 包|开发文档|未经审核|暂无已安装/);
+        expect(html).not.toMatch(/应用市场|链接安装|导入 App 包|开发文档|未经审核|暂无已安装/);
     });
 
     it('点安装链接只提示，不进应用管理', () => {

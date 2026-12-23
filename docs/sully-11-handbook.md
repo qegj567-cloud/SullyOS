@@ -1084,7 +1084,7 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 
 ### 停用与启用
 桌面打开「应用管理」→「内置应用」→ 切换应用的开关。停用后图标、桌面组件和快捷入口隐藏，后台活动停止，内容和设置保留。重新启用后图标优先回到原位。
-可停用：哔哔、彼方、随行桌宠、Spark、自习室、TRPG、笔友会、写歌、热点、攻略本、都市人生、交换日记、特别时光。没有列出的应用不能停用。
+可停用：哔哔、彼方、随行桌宠、Spark、自习室、TRPG、笔友会、写歌、热点、攻略本、都市人生、交换日记、特别时光、应用市场。没有列出的应用不能停用。
 图标不见了，或显示「此应用已停用」→ 在这里重新启用。
 
 ### 停用的影响
@@ -1092,23 +1092,34 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 彼方：不再定时登入，聊天里不再提供彼方设定；接入设置保留，生效中的 SAR 模块暂停，剩余轮数不扣。
 随行桌宠：从屏幕收起，出勤阵容保留，待收的专属表情在重新启用后送达。
 热点：不影响「实时感知」里的新闻，两者分开设置。
+应用市场：已装的 App 照常使用，用安装链接安装不受影响。
 
-## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | App 写记忆宫殿 | 聊天里的打开按钮 | 供角色使用 | App 的快捷方式 | App 的状态 | 角色在聊天里用 App | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件 | App 联网 | App 能连哪里 | 收回主机 | App 的密钥 | 联网代理 | 代理 URL | 代理密钥 | 部署代理
-能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次询问、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框（含世界书条目挂给角色、存进记忆宫殿）、私聊里 App 消息下的「打开」按钮、「供角色使用」（角色在私聊和群聊里发起 App 的快捷方式、读到 App 的状态）、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠、安装页和详情页列出 App 带的桌面组件、过审 App 的联网确认、查看 App 登记的联网地址、收回允许连接的主机、填改删 App 的密钥、联网代理与一键部署（网页版）
-核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[供角色使用的规则](../utils/customApps/shortcuts.ts)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
+## 应用市场 | 应用商店 | App Store | 浏览 App | 找 App | 下载 App | 获取 App | 更新 App | 可更新 | 最近更新 | 宣传图 | 敏感内容 | 显示敏感内容
+能力：浏览和搜索过审的 App、获取与更新、打开已装的 App、看版本、大小、更新内容、所需权限和宣传图大图、复制安装链接、看同一作者的其他 App、显示敏感内容
+核对：[AppMarketApp.tsx](../apps/AppMarketApp.tsx)、[首页](../components/customApps/AppMarketHome.tsx)、[详情页](../components/customApps/AppMarketDetail.tsx)、[宣传图](../components/customApps/CustomAppScreenshots.tsx)、[安装页](../components/customApps/CustomAppInstallPage.tsx)、[目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[custom-apps.md](custom-apps.md)
+
+### 找 App 和安装
+桌面打开「应用市场」→ 在「最近更新」「全部」里挑，或用上方的搜索框按名字、作者、简介搜 → 点右侧「获取」→ 下载好后进安装页，核对权限和源码 → 点「安装」。装好后按钮变成「打开」，桌面上也多一个图标。桌面整理过的，「应用市场」图标在从第一页起的第一个空位。
+装过旧版的 App 会单独列在最上面的「可更新」里，按钮是「更新」，数据保留。在应用管理里停用了的显示「已停用」，去应用管理启用后才能打开。
+下载中再点一次转圈的按钮，或者返回，就是取消。失败时原因写在那一行下面，和用链接安装的提示一样。打不开列表时显示「加载失败」，检查网络后点「重试」；之前打开过的话先显示上次的列表。不是所有过审的 App 都在这里：作者没同意展示的，只能用安装链接装。没有分类、评分和下载量。
+
+### 看 App 的详情
+点列表里的一行进详情：版本、大小、更新日期、更新内容、宣传图、简介、所需权限，以及同一作者的其他 App。作者没写更新内容、或者没有别的 App 时，那一块不出现。点宣传图可全屏查看，左右滑动翻页、双指放大、保存，返回键先关闭看图。按钮右边的链接图标是「复制安装链接」，发给别人就能装同一个 App。
+
+### 敏感内容
+审核时标了敏感内容（成人 / 暴露、血腥 / 猎奇、其他敏感内容）的 App 默认不列、也搜不到，列表最下面点「显示敏感内容」才出来，离开应用市场就收起。这类 App 的列表、详情、安装页和应用管理里都会显示标签。iOS 安装包里看不到、装不上也打不开，提示「此应用包含敏感内容，仅支持网页版与安卓版」；在网页版装好再恢复到 iOS 安装包的，应用管理里照常列出但打不开，导回网页版照常能用。
+
+## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | App 写记忆宫殿 | 聊天里的打开按钮 | 供角色使用 | App 的快捷方式 | App 的状态 | 角色在聊天里用 App | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件 | App 联网 | App 能连哪里 | 收回主机 | App 的密钥 | 联网代理 | 代理 URL | 代理密钥 | 部署代理
+能力：导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次询问、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框（含世界书条目挂给角色、存进记忆宫殿）、私聊里 App 消息下的「打开」按钮、「供角色使用」（角色在私聊和群聊里发起 App 的快捷方式、读到 App 的状态）、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、安装页和详情页列出 App 带的桌面组件、过审 App 的联网确认、查看 App 登记的联网地址、收回允许连接的主机、填改删 App 的密钥、联网代理与一键部署（网页版）
+核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[供角色使用的规则](../utils/customApps/shortcuts.ts)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[安装页](../components/customApps/CustomAppInstallPage.tsx)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
-App Store 下载的 iOS 版不支持自定义 App：应用管理里只有「内置应用」的开关，点安装链接会提示「此版本不支持自定义应用」，设置摘要的「自定义App」写的也是这一句。从备份带来的 App 桌面上不显示，它的组件显示「应用不可用」，数据保留，备份导回网页版、安卓版或 TestFlight 版照常能用。下文说的 iOS 安装包都指 TestFlight 版。
+App Store 下载的 iOS 版不支持自定义 App：桌面上没有「应用市场」，应用管理里只有「内置应用」的开关，点安装链接会提示「此版本不支持自定义应用」，设置摘要的「自定义App」写的也是这一句。从备份带来的 App 桌面上不显示，它的组件显示「应用不可用」，数据保留，备份导回网页版、安卓版或 TestFlight 版照常能用。下文说的 iOS 安装包都指 TestFlight 版。
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「所需权限」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、app.js 有语法错误、超过 20 MB），照提示找做包的人改。提示「此 App 需要更新版本的应用才能安装」是包用到了这个版本还没有的功能，先更新 SullyOS（iOS 安装包等新版本）再装。
-iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏览 App」或安装链接装。
+iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「应用市场」或安装链接装。
 已经装过同一个 App 时，安装页顶部提示「将替换已安装的…（旧版本 → 新版本），它的数据会保留」，按钮变成「更新」；更新后数据、停用状态、存储配额和调模型的次数上限都保留，之前给过的授权全部清空，用到时重新问。
 安装页只告知、不授权。「所需权限」列的是包里申请的权限（读取你挑的角色、你的名字和人设、角色的最近聊天、记忆、纪念日，调模型、识图、语音合成，选取图片、播放声音，把内容写进你的数据），调模型、识图、语音合成下面各自列着登记的用途和手动 / 自动，真正的授权在 App 第一次用到时由你点；什么都没申请的写「仅使用自身的存储」。会写数据的 App 在「将内容写入你的数据」下面逐条列出它的写入入口：叫什么、写到哪（比如「私聊里的卡片，以你的名义」）、手动还是自动；要在卡片里显示外部图片的，还会列出「卡片里的外部图片」的每个地址。会联网的 App 在「联网，向其登记的地址发送数据」下面逐条列出它能发的请求（名字、GET 或 POST、完整地址，花括号里是运行时填的内容）；要用你自己的密钥的，再列「需填写的密钥」和每把发送至哪个主机。带桌面组件的 App 下面多一块「桌面组件」，列出每个组件的名字、尺寸和预览；装上后组件不会自己出现在桌面上，要在整理模式的组件库里加（见「桌面」）。详情页也有这一块。
 手游、电子宠物、陪伴、家常这几套桌面皮肤不显示自定义 App 的图标，从应用管理点进去再点「打开」。外观预设和美化分享不带自定义 App 的位置；套用别人的预设时，自己装的 App 尽量留在原来的格子，被占了就排到空位。
-
-### 浏览 App
-应用管理列表最上面一行「浏览 App」→ 列出过审、而且作者同意在这里展示的 App，装过的标「已安装」或「更新」→ 点进去看图标、作者、版本、大小、截图和简介，点截图可全屏查看，左右滑动翻页、双指放大、保存 → 点「安装」（装过旧版的是「更新」）→ 下载好后进安装页，点「安装」。
-下载中返回就是取消。打不开列表时显示「加载失败」，点「重试」；之前打开过的话先显示上次的列表。装不上时按钮上方写着原因，和用链接安装的提示一样。不是所有过审的 App 都在这里：作者没同意展示的，只能用安装链接装。
-审核时标了敏感内容（成人 / 暴露、血腥 / 猎奇、其他敏感内容）的 App 默认不列，列表下面点「显示敏感内容」才出来，离开浏览页就收起。这类 App 的列表、详情、安装页和应用管理里都会显示标签。iOS 安装包里看不到、装不上也打不开，提示「此应用包含敏感内容，仅支持网页版与安卓版」；在网页版装好再恢复到 iOS 安装包的，应用管理里照常列出但打不开，导回网页版照常能用。
 
 ### 用链接安装
 过审的 App 有一条安装链接（`https://friedsully.com/?install-app=` 后面跟一串 64 位的指纹），作者一般贴在 Discord 的帖子里。两种用法：
