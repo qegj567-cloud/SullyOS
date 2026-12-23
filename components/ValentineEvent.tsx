@@ -674,7 +674,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
         return <div className="fixed inset-0 z-[9997]">
             <MomentLobby direct memory={picker} characters={characters} groups={characterGroups} current={activeCharacterId}
                 close={onClose} onHold={swallowLiftClick} blocked={!!deleteTargetId} events={[{
-                    kind:'valentine',title:'情人节特别推送',date:'02 / 14',caption:'',recordKey:VALENTINE_RECORD_KEY,
+                    kind:'valentine',caption:'',recordKey:VALENTINE_RECORD_KEY,
                     pick:id=>{setSelectedCharId(id);setPhase('loading');},
                     remove:async id=>{
                         setDeleteTargetId(id);
@@ -1120,17 +1120,15 @@ export const SpecialMomentsApp: React.FC = () => {
         else if (seq === deleteAskSeq.current) setTarget(null);
     };
 
-    // 一次性算好可见性 / 往期态（避免每帧调日期函数）
+    // 入口沿用原来的开放范围。卡片标记按各活动日历单独计算。
     const visibility = useMemo(() => {
         const n = new Date();
-        const wdPast = n.getFullYear() > 2026 || (n.getFullYear() === 2026 && n.getMonth() > 2);
-        const xmasAvailable = n.getFullYear() === 2026 && n.getMonth() === 11;
-        const xmasPast = n.getFullYear() > 2026;
+        const later = n.getFullYear()>2026;
         return {
-            christmas: { show: xmasAvailable || xmasPast, past: xmasPast },
-            like520: { show: isLike520EventAvailable() || isLike520Past(), past: isLike520Past() },
-            whiteday: { show: isWhiteDayEventAvailable() || wdPast, past: wdPast },
-            valentine: { show: isValentineEventAvailable() || isValentinePast(), past: isValentinePast() },
+            christmas: { show: later || (n.getFullYear()===2026 && n.getMonth()===11) },
+            like520: { show: isLike520EventAvailable() || isLike520Past() },
+            whiteday: { show: isWhiteDayEventAvailable() || later || (n.getFullYear()===2026 && n.getMonth()>2) },
+            valentine: { show: isValentineEventAvailable() || isValentinePast() },
         };
     }, []);
 
@@ -1511,27 +1509,27 @@ export const SpecialMomentsApp: React.FC = () => {
                 close={closeApp} onHold={swallowLiftClick} blocked={!!(christmasChoiceCharId||qixiChoiceCharId||xmasDeleteTargetId||wdDeleteTargetId||l520DeleteTargetId||deleteTargetId)}
                 events={[
                     ...(visibility.christmas.show?[{
-                        kind:'christmas' as const, title:'圣诞约会 · 第五分钟', date:'12 / 25　圣诞节', past:visibility.christmas.past,
-                        caption:visibility.christmas.past?'重读一封信，或再去逛逛怪奇圣诞夜市。':'今晚逛怪奇圣诞夜市。听说百货店把你俩一起上架了。',
+                        kind:'christmas' as const,
+                        pastCaption:'重读一封信，或再去逛逛怪奇圣诞夜市。', caption:'今晚逛怪奇圣诞夜市。听说百货店把你俩一起上架了。',
                         recordKey:CHRISTMAS_RECORD_KEY, pick:pickChristmasCharacter,
                         remove:(id:string) => void askDeleteRecord(id, setXmasDeleteTargetId, '删除圣诞记录', '全部圣诞活动记录，包括不同身份的约会、信件、画作、旧版收藏和带回私聊的相关消息。', handleChristmasDeleteRecord),
                     }]:[]),
-                    {kind:'qixi', title:'星月梦境童话', date:'七月初七　七夕',
+                    {kind:'qixi',
                         caption:'在星月之间，寻找也在找你的 TA。', recordKey:QIXI_DEMO_RECORD_KEY, pick:pickQixiCharacter},
                     ...(visibility.like520.show?[{
-                        kind:'tiny' as const, title:'如果 TA 变得小小的', date:'05 / 20　520', past:visibility.like520.past,
+                        kind:'tiny' as const,
                         caption:'和小小的 TA 一起度过一个下午。', recordKey:LIKE520_RECORD_KEY,
                         pick:(id:string)=>{setLike520CharId(id);setShow520Session(true);},
                         remove:(id:string) => void askDeleteRecord(id, setL520DeleteTargetId, '删除 520 记录', '520 记录，包括所有相关的聊天消息。', handleL520DeleteRecord),
                     }]:[]),
                     ...(visibility.whiteday.show?[{
-                        kind:'white' as const, title:'白色情人节', date:'03 / 14', past:visibility.whiteday.past,
+                        kind:'white' as const,
                         caption:'和 TA 一起做一块专属巧克力。', recordKey:WHITEDAY_RECORD_KEY,
                         pick:(id:string)=>{setWhiteDayCharId(id);setShowWhiteDaySession(true);},
                         remove:(id:string) => void askDeleteRecord(id, setWdDeleteTargetId, '删除白色情人节记录', '白色情人节记录。', handleWdDeleteRecord),
                     }]:[]),
                     ...(visibility.valentine.show?[{
-                        kind:'valentine' as const, title:'情人节特别推送', date:'02 / 14', past:visibility.valentine.past,
+                        kind:'valentine' as const,
                         caption:'听听那一天，TA 想对你说什么。', recordKey:VALENTINE_RECORD_KEY,
                         pick:(id:string)=>{setSelectedCharId(id);setShowSession(true);},
                         remove:(id:string) => void askDeleteRecord(id, setDeleteTargetId, '删除情人节记录', '情人节记录，包括存储的回忆和对应的聊天消息。', handleDeleteRecord),

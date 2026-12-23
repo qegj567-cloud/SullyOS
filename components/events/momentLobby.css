@@ -30,8 +30,13 @@
 }
 .sm-stamp{display:block;pointer-events:none;transform:rotate(8deg);filter:drop-shadow(1px 3px 1px #341b101c)}
 .sm-invite .sm-stamp{position:absolute;width:29%;max-width:115px;right:5%;top:50%;transform:translateY(-50%) rotate(8deg);z-index:-1}
-.sm-invite :is(.sm-date,strong,.sm-caption){max-width:65%}
-.sm-invite .sm-date{font:600 .75rem/1.5 Georgia,serif;letter-spacing:.12em}
+.sm-invite :is(strong,.sm-caption){max-width:65%}
+.sm-invite .sm-date{display:flex;align-items:center;gap:9px;font-size:min(.78rem,3.4vw);line-height:1.45;letter-spacing:.04em;font-weight:600;white-space:nowrap;margin-bottom:3px}
+.sm-date span:first-child{font-family:Georgia,serif;font-variant-numeric:tabular-nums}
+.sm-invite[data-kind=christmas] .sm-stamp{top:55%}
+.sm-state{border-radius:6px;padding:2px 7px;border:1px solid currentColor;font-size:.94em}
+.sm-state[data-live=true]{color:#5b3622;border-color:#ffdf9e;background:#ffdf9e}
+.sm-state[data-live=true]:before{content:'';display:inline-block;width:5px;height:5px;margin:0 5px 2px 0;border-radius:50%;background:currentColor}
 .sm-invite strong{font:700 clamp(1rem,4.9vw,1.35rem)/1.45 "Songti SC",STSong,Georgia,serif;text-wrap:balance}
 .sm-caption{font-size:.835rem;line-height:1.68;text-wrap:pretty}
 .sm-choose{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:10px;font-size:.875rem;font-weight:650;flex-wrap:wrap}
@@ -76,7 +81,7 @@
 .sm-none{padding:clamp(20px,10vh,72px) 10px 0;text-align:center;color:var(--muted)}
 .sm-none button{min-height:48px;color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:5px}
 @media(max-height:570px){.sm-intro,.sm-hint{display:none}.sm-header{min-height:48px}.sm-tabs button{min-height:44px}}
-@media(max-width:360px){.sm-groups svg:first-child{display:none}.sm-row button{gap:8px}.sm-choose small{display:none}.sm-header h1{font-size:min(1.04rem,7vw)}.sm-search input::placeholder{font-size:min(.9375rem,4.75vw)}}
+@media(max-width:360px){.sm-groups svg:first-child{display:none}.sm-row button{gap:8px}.sm-choose small{display:none}.sm-header h1{font-size:min(1.04rem,7vw)}.sm-search input::placeholder{font-size:min(.9375rem,4.75vw)}.sm-invite .sm-date{font-size:12px;gap:6px}.sm-state{padding:2px 5px}.sm-invite[data-kind=christmas] .sm-stamp{top:57%}}
 @media(min-width:740px){.sm-invite{min-height:190px}}
 @media(hover:hover){.sm-lobby .sm-invite:hover{filter:brightness(.97)}.sm-row button:hover{background:var(--pale)}}
 @media(prefers-reduced-motion:reduce){.sm-lobby button{transition:none}}

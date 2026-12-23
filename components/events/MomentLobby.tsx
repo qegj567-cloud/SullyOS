@@ -10,9 +10,42 @@ import {FifthPresence} from './christmas/fifth/FifthPresence';
 import './momentLobby.css';
 
 type Invitation={
-    kind:Festival; title:string; date:string; caption:string; past?:boolean; recordKey:string;
+    kind:Festival; caption:string; pastCaption?:string; recordKey:string;
     pick:(id:string)=>void; remove?:(id:string)=>void;
 };
+// 活动日期按玩家所在地日历，与角色时区、剧情钟、活动入口是否可用分开。
+const calendar:Record<Festival,{festival:string;name?:string;start:number;end?:number}>={
+    christmas:{festival:'圣诞节',name:'第五分钟',start:1223,end:1225},
+    qixi:{festival:'七夕',name:'星月梦境童话',start:819},
+    tiny:{festival:'520',name:'如果 TA 变得小小的',start:520},
+    white:{festival:'白色情人节',start:314},
+    valentine:{festival:'情人节',start:214},
+};
+export function invitationLabel(kind:Festival,now:Date){
+    const {start,end=start,festival,name}=calendar[kind];
+    const day=(now.getFullYear()-2026)*10000+(now.getMonth()+1)*100+now.getDate();
+    const status=day<start?'预热':day>end?'往期':'进行中';
+    const stamp=(n:number)=>String(n).padStart(4,'0').replace(/^(..)/,'$1.');
+    return {status,date:stamp(start)+(end===start?'':' – '+stamp(end)),occasion:name?festival:'',title:name||festival};
+}
+
+function useLocalDay(){
+    const [today,setToday]=useState(()=>new Date());
+    useEffect(()=>{
+        let timer:ReturnType<typeof setTimeout>;
+        function refresh(){
+            clearTimeout(timer);
+            const now=new Date();
+            setToday(now);
+            const next=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+            timer=setTimeout(refresh,Math.max(1,next.getTime()-now.getTime()));
+        }
+        refresh();
+        document.addEventListener('visibilitychange',refresh);
+        return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',refresh);};
+    },[]);
+    return today;
+}
 export type MomentView={
     kind?:Festival; query?:string; group?:string; recorded?:boolean;
     scroll?:number; listTop?:number; last?:string; focus?:Festival;
@@ -38,6 +71,7 @@ const hasRecord=(c:CharacterProfile,key:string)=>!!c.specialMomentRecords?.[key]
 
 export function MomentLobby({events,characters,groups,current,memory,close,blocked,onHold,direct}:LobbyProps) {
     const {foreground}=React.useContext(FifthPresence);
+    const today=useLocalDay();
     const [view,update]=useState(memory.current);
     const event=direct?events[0]:events.find(e=>e.kind===view.kind);
     const query=view.query||'';
@@ -87,16 +121,19 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     }}>
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
-            <h1 ref={heading} tabIndex={-1}>{event?.title||'特别时光'}</h1>
+            <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
         </header>
         {!event?<div className="sm-deck" ref={deck}>
-            <div className="sm-cards">{events.map(e=>{
+            <div className="sm-cards">{events.map(e=>({e,...invitationLabel(e.kind,today)}))
+                .sort((a,b)=>Number(b.status==='进行中')-Number(a.status==='进行中')).map(({e,date,status,title,occasion})=>{
                 const count=characters.reduce((n,c)=>n+Number(hasRecord(c,e.recordKey)),0);
                 return <button type="button" key={e.kind} className="sm-invite" data-kind={e.kind}
                     onClick={()=>change({kind:e.kind,scroll:deck.current?.scrollTop})}>
-                    <span className="sm-date">{e.date}{e.past?'　往期':''}</span>
-                    <strong>{e.title}</strong>
-                    <span className="sm-caption">{e.caption}</span>
+                    <span className="sm-date"><span>{date}</span>{occasion&&<span>{occasion}</span>}
+                        <span className="sm-state" data-live={status==='进行中'}>{status}</span>
+                    </span>
+                    <strong>{title}</strong>
+                    <span className="sm-caption">{status==='往期'&&e.pastCaption||e.caption}</span>
                     <span className="sm-choose">选择角色 <Icon name="arrow"/>{!!count&&<small>{count} 位有记录</small>}</span>
                     <MomentArt kind={e.kind}/>
                 </button>;

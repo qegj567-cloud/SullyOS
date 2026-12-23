@@ -1362,7 +1362,7 @@ iOS 安装包在「通知与设备」默认选「系统推送」（通过苹果�
 核对：[ValentineEvent.tsx](../components/ValentineEvent.tsx)、[FifthSession.tsx](../components/events/christmas/fifth/FifthSession.tsx)、[圣诞选材](../utils/christmas2026/fifthMemory.ts)、[WindowSession.tsx](../components/events/christmas/window/WindowSession.tsx)、[ChristmasDateSession.tsx](../components/events/christmas/ChristmasDateSession.tsx)、[ChristmasVigilEvent.tsx](../components/events/christmas/ChristmasVigilEvent.tsx)、[WhiteDayEvent.tsx](../components/WhiteDayEvent.tsx)
 
 ### 圣诞约会 · 第五分钟
-先点活动卡上的「选择角色」。角色多时，可以按名字或备注搜索、按神经链接分组筛选，点「有记录」只看已经玩过这项活动的角色。搜索和分组可以一起用。当前角色排在最前，从活动返回会保留这次筛选和阅读位置。
+活动卡上方显示日期和状态，下方显示活动名，没有单独命名时显示节日名。2026 年 12 月 23 至 25 日，《第五分钟》标为「进行中」。往期活动仍可点开。先点「选择角色」，可以按名字或备注搜索、按神经链接分组筛选，点「有记录」只看已经玩过这项活动的角色。搜索和分组可以一起用。当前角色排在最前，从活动返回会保留这次筛选和阅读位置。
 
 在特别时光选择角色，拆开双人票去逛怪奇圣诞夜市。可以进店、回头逛、在路灯下歇一会儿，或直接去街角咖啡馆。有路灯对话时还能和角色闲聊。百货店有你和角色两款商品，可以试用、投诉、让两件货当面对质。研究所能用放大镜观察稀有生物、做对照实验。影院点放映机逐格看，放完可以看另一版结尾和拟音手记。广场能投票、查票和反颁，木偶剧场点「抢过纸偶，演回去」直接换手演出。商品包装、电影场景、奖章和舞台布景在本机按内容搭配。店铺生成了同行对话时，末尾可以接话吐槽，点底部按钮收好纪念品回夜市。收好一件，店里的灯就暗下来，纪念品飞上夜市灯串。凑齐五家，全街一起亮。重复逛店不会增加灯数，直接回街上也能继续闲逛。
 
