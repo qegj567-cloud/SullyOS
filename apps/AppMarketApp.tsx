@@ -6,6 +6,7 @@ import AppMarketDetail from '../components/customApps/AppMarketDetail';
 import AppMarketHome from '../components/customApps/AppMarketHome';
 import type { AppMarketActions } from '../components/customApps/AppMarketParts';
 import CustomAppInstallPage from '../components/customApps/CustomAppInstallPage';
+import CustomAppSubmitEntry from '../components/customApps/CustomAppSubmitEntry';
 import BackButton from '../components/os/BackButton';
 import { useOS } from '../context/OSContext';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -131,6 +132,20 @@ const AppMarketApp: React.FC = () => {
           onToggleSensitive={() => setShowSensitive((shown) => !shown)}
           market={market}
           onBack={closeApp}
+          trailing={
+            // 送审页里能改展示、删除、发新版本，关掉时重拉一次目录
+            <CustomAppSubmitEntry from="market" onClosed={() => void load(false)}>
+              {(open) => (
+                <button
+                  type="button"
+                  onClick={() => { go((pages) => pages); open(); }}
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-1 flex h-8 shrink-0 items-center justify-center rounded-full bg-primary-light px-3.5 text-[13px] font-bold text-primary-text active:scale-95 transition-transform"
+                >
+                  我的送审
+                </button>
+              )}
+            </CustomAppSubmitEntry>
+          }
         />
       </div>
       {stack.map((item, index) => item.kind === 'detail' && (

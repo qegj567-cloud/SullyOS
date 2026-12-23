@@ -9,6 +9,12 @@ const pack = vi.hoisted(() => ({ missing: [] as string[] }));
 vi.mock('../../context/OSContext', () => ({ useOS: () => os }));
 vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => local, loadInstalledCustomApps: async () => { if (local.broken) throw new Error('读库失败'); return local.apps; }, installCustomApp: vi.fn() }));
 vi.mock('./installLink', async (load) => ({ ...await load<typeof import('./installLink')>(), fetchReviewedCustomAppPackage: vi.fn() }));
+const deployment = vi.hoisted(() => ({ source: 'unknown' }));
+vi.mock('../amsgRelay', async (load) => ({ ...await load<typeof import('../amsgRelay')>(), getRelayDeploymentSource: async () => deployment.source }));
+vi.mock('../../components/customApps/CustomAppSubmitCenter', async () => {
+  const react = await import('react');
+  return { default: ({ onClose }: { onClose(): void }) => react.createElement('button', { onClick: onClose }, '关闭送审页') };
+});
 vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas: (feature: string) => !pack.missing.includes(feature) }));
 
 import AppMarketApp from '../../apps/AppMarketApp';
@@ -49,6 +55,7 @@ beforeEach(() => {
   Object.assign(local, { apps: [], loaded: true, broken: false });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   pack.missing = [];
+  deployment.source = 'unknown';
   const host = document.createElement('div');
   host.id = 'host';
   document.body.append(host);
@@ -246,5 +253,38 @@ describe('详情页', () => {
     expect(titles()[0]).toBe('更新内容');
     await act(async () => { handleLocalBack(); });
     expect(titles()).toEqual([]);
+  });
+});
+
+describe('我的送审', () => {
+  it('只在官方来源、带自定义 App 制作的构建里出现', async () => {
+    await open({ v: 1, apps: filler });
+    expect(button('我的送审')).toBeUndefined();
+    act(() => root.unmount());
+    root = createRoot(page());
+    Object.assign(deployment, { source: 'official' });
+    pack.missing = ['customAppMaker'];
+    await open({ v: 1, apps: filler });
+    expect(button('我的送审')).toBeUndefined();
+    act(() => root.unmount());
+    root = createRoot(page());
+    pack.missing = [];
+    await open({ v: 1, apps: filler });
+    expect(button('我的送审')).toBeTruthy();
+  });
+
+  it('打开时中止下载；关掉后重拉目录，新过审的当场列出', async () => {
+    deployment.source = 'official';
+    let signal: AbortSignal | undefined;
+    download.mockImplementation((_, given) => { signal = given; return new Promise(() => {}); });
+    await open({ v: 1, apps: filler });
+    await click('获取app9');
+    await click('我的送审');
+    expect(signal!.aborted).toBe(true);
+    await vi.waitFor(async () => { await act(async () => {}); expect(document.body.textContent).toContain('关闭送审页'); });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ v: 1, apps: [...filler, entry('日记', 'd')] }))));
+    await act(async () => { [...document.querySelectorAll('button')].find((item) => item.textContent === '关闭送审页')!.click(); });
+    expect(document.body.textContent).not.toContain('关闭送审页');
+    expect(text()).toContain('日记');
   });
 });

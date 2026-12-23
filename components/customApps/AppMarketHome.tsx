@@ -44,9 +44,11 @@ interface Props {
   onToggleSensitive(): void;
   market: AppMarketActions;
   onBack(): void;
+  /** 顶栏右侧：「我的送审」。 */
+  trailing?: React.ReactNode;
 }
 
-const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, showSensitive, onToggleSensitive, market, onBack }) => {
+const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, showSensitive, onToggleSensitive, market, onBack, trailing }) => {
   const [query, setQuery] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => { scrollRef.current?.scrollTo?.({ top: 0 }); }, [query]);
@@ -64,7 +66,7 @@ const AppMarketHome: React.FC<Props> = ({ plain, sensitive, loading, onRetry, sh
   );
 
   return (
-    <MarketPage ref={scrollRef} title="应用市场" collapseAt={36} onBack={onBack}>
+    <MarketPage ref={scrollRef} title="应用市场" collapseAt={36} onBack={onBack} trailing={trailing}>
       <h1 className="text-[28px] font-bold leading-9 tracking-tight text-slate-800">应用市场</h1>
       {!plain ? (
         loading ? (

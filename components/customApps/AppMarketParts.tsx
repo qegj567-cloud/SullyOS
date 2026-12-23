@@ -88,8 +88,8 @@ export const MarketList: React.FC<{ title?: string; entries: readonly CustomAppC
   </section>
 );
 
-/** 一页：顶栏加滚动区。页面自己有大标题，滚过它之后顶栏才显示小标题。 */
-export const MarketPage = React.forwardRef<HTMLDivElement, { title: string; collapseAt: number; onBack(): void; children: React.ReactNode }>(function MarketPage({ title, collapseAt, onBack, children }, ref) {
+/** 一页：顶栏加滚动区。页面自己有大标题，滚过它之后顶栏才显示小标题。trailing 放在顶栏右侧。 */
+export const MarketPage = React.forwardRef<HTMLDivElement, { title: string; collapseAt: number; onBack(): void; trailing?: React.ReactNode; children: React.ReactNode }>(function MarketPage({ title, collapseAt, onBack, trailing, children }, ref) {
   const [collapsed, setCollapsed] = useState(false);
   return (
     <div className="flex h-full w-full flex-col bg-slate-50">
@@ -97,7 +97,7 @@ export const MarketPage = React.forwardRef<HTMLDivElement, { title: string; coll
         <div className="flex h-12 items-center gap-2 px-4">
           <BackButton onClick={onBack} className="text-slate-600" />
           <p aria-hidden="true" className={`min-w-0 flex-1 truncate text-base font-semibold text-slate-800 transition-opacity ${collapsed ? '' : 'opacity-0'}`}>{title}</p>
-          {/* 「我的送审」的入口放在这里（首页） */}
+          {trailing}
         </div>
       </div>
       <div ref={ref} onScroll={(event) => { if (event.target === event.currentTarget) setCollapsed(event.currentTarget.scrollTop > collapseAt); }} className="flex-1 min-h-0 overflow-y-auto px-4" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}>
