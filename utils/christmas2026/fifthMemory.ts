@@ -27,10 +27,18 @@ function safeExcerpt(raw: unknown): string {
     return safeWindowText(text, MAX_TEXT);
 }
 
+/** 在句末标点后切开，标点留在前一句。不用后行断言：旧版 iOS Safari 不认 (?<=)，整个模块会解析失败。 */
+export function sentences(text: string): string[] {
+    return text.match(/[^。！？；]*[。！？；]|[^。！？；]+/g) ?? [''];
+}
+
+/** 同上，换行处也切开。 */
+export const linesAndSentences = (text: string) => text.split(/\n+/).flatMap(sentences);
+
 // 长摘要取完整短句，避免在否定、转折处截断。一个事件盒只选一个主事件。
 function eventText(raw: string): string {
     if (raw.length <= MAX_TEXT) return safeExcerpt(raw);
-    const parts = raw.split(/(?<=[。！？；])|\n+/).map(safeExcerpt).filter(Boolean);
+    const parts = linesAndSentences(raw).map(safeExcerpt).filter(Boolean);
     // 保留信息较完整的一句，避免专门挑带外号、引号或玩笑的句子。
     return parts.reduce((best, part) => part.length > best.length ? part : best, '');
 }
@@ -93,7 +101,7 @@ export function letterQueries(raw:unknown, names:string[], candidates:Candidate[
 // 月结的开头和结尾尽量各保留相邻两句。逐句检查，再校验拼合后的短段。
 // 不跨段落或被过滤的句子拼接。原有的首尾单句保留在可选集合中，旧票照原标记恢复。
 function monthlyEdges(summary:string){
-    const parts=summary.split(/\r?\n/).flatMap(line=>[...line.split(/(?<=[。！？；])/).map(safeExcerpt),'']);
+    const parts=summary.split(/\r?\n/).flatMap(line=>[...sentences(line).map(safeExcerpt),'']);
     const first=parts.findIndex(Boolean);
     if(first<0)return;
     let last=parts.length-1;
@@ -135,7 +143,7 @@ export function letterKeys(row:LetterMemory):string[]{
     for(const text of [row.text,row.detail]){
         if(!text)continue;
         keys.push(fingerprint(text));
-        for(const part of text.split(/(?<=[。！？；])/)){
+        for(const part of sentences(text)){
             const key=fingerprint(part);
             if(key)keys.push(row.month+':'+key);
         }
@@ -217,7 +225,7 @@ function boxDetail(node: MemoryNode, box: EventBox, nodes: Map<string, MemoryNod
         consider(safeExcerpt(memoryContentWithDates(other, annotate)));
     }
     if (!best && node.isBoxSummary && node.content.length > MAX_TEXT) {
-        for (const part of node.content.split(/(?<=[。！？；])|\n+/)) consider(safeExcerpt(part));
+        for (const part of linesAndSentences(node.content)) consider(safeExcerpt(part));
     }
     return best;
 }
@@ -287,7 +295,7 @@ export async function collectCandidates(char: CharacterProfile, recall?:RecallPo
     const { monthly, daily } = readableContextMemories(char);
     function supplement(month: string, summary: string) {
         if (!month || typeof summary !== 'string') return;
-        for (const part of summary.split(/(?<=[。！？；])|\n+/)) {
+        for (const part of linesAndSentences(summary)) {
             if ((months.get(month)?.length || 0) >= PER_MONTH) break;
             add(month, safeExcerpt(part));
         }
