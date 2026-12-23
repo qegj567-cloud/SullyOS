@@ -11,7 +11,9 @@
 .fv-root :where(button){background:none;border:0;cursor:pointer;touch-action:manipulation;padding:0}
 .fv-root :where(button):focus-visible{outline:2px solid #efa859;outline-offset:3px}
 .fv-frame{position:relative;max-width:620px;height:100%;margin:auto;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;background:#111c31}
-.fv-scroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b69b7966 transparent;overflow-wrap:anywhere}
+.fv-scroll{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.fv-scroll,.fv-modal,.fv-history{scrollbar-width:none;-ms-overflow-style:none}
+.fv-scroll::-webkit-scrollbar,.fv-modal::-webkit-scrollbar,.fv-history::-webkit-scrollbar{display:none;width:0;height:0}
 .fv-lit{background:linear-gradient(#101b34bb,#13213cdd 65%,#0d1930e8)}
 .fv-view,.fv-view canvas,.fv-flakes{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
 .fv-view{z-index:-1}

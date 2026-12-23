@@ -108,6 +108,12 @@
 .fv5-scene[data-phase="black"] {
     background: #000; display: grid; overflow: auto; overscroll-behavior: contain; color: #f6f5f3;
 }
+.fv5-scene[data-phase="black"], .fv5-scene button.fv5-page, .fv5-last p {
+    scrollbar-width: none; -ms-overflow-style: none;
+}
+.fv5-scene[data-phase="black"]::-webkit-scrollbar, .fv5-scene button.fv5-page::-webkit-scrollbar, .fv5-last p::-webkit-scrollbar {
+    display: none; width: 0; height: 0;
+}
 .fv5-scene button.fv5-page {
     position: absolute; inset: 0; width: 100%; height: 100%; padding: max(24px, 8cqh) 9% max(54px, 10cqh);
     display: flex; flex-direction: column; white-space: pre-line; overflow-y: auto; overflow-wrap: anywhere;

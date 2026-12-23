@@ -21,7 +21,8 @@
 .sm-header h1{font-weight:650;letter-spacing:.04em;font-size:1.04rem;outline:0;margin:0 54px;text-align:center}
 .sm-header button{height:48px;width:48px;display:grid;place-items:center;position:absolute;left:6px;border-radius:50%}
 .sm-header svg{height:24px;width:24px}
-.sm-deck,.sm-rows,.sm-none{min-height:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sm-deck,.sm-rows,.sm-none{min-height:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
+.sm-deck::-webkit-scrollbar,.sm-rows::-webkit-scrollbar,.sm-none::-webkit-scrollbar{display:none;width:0;height:0}
 .sm-deck{padding:10px clamp(14px,4vw,28px) max(22px,env(safe-area-inset-bottom))}
 .sm-cards{max-width:930px;margin:auto;display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .sm-lobby .sm-invite{
