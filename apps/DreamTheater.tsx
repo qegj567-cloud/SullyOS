@@ -11,7 +11,19 @@ import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
 import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
-import CdnImg from '../components/os/CdnImg';
+import sweet from '../assets/dream-box/sweet.webp';
+import nightmare from '../assets/dream-box/nightmare.webp';
+import flower from '../assets/dream-box/flower.webp';
+import flying from '../assets/dream-box/flying.webp';
+import falling from '../assets/dream-box/falling.webp';
+import starry from '../assets/dream-box/starry.webp';
+import ocean from '../assets/dream-box/ocean.webp';
+import childhood from '../assets/dream-box/childhood.webp';
+import anxiety from '../assets/dream-box/anxiety.webp';
+import forgotten from '../assets/dream-box/forgotten.webp';
+import prophetic from '../assets/dream-box/prophetic.webp';
+import lucid from '../assets/dream-box/lucid.webp';
+import deepsleep from '../assets/dream-box/deepsleep.webp';
 import { trackEvent } from '../utils/analytics';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import {
@@ -84,26 +96,12 @@ const rollArchetype = (logs: { archetype: DreamArchetype }[] = []): DreamArchety
 
 // ============================================================
 //  盲盒收藏册 (Dream Blind Box) — 做完一场梦抽到对应原型的小猫，集齐成图鉴。
-//  图床沿用项目惯例（jsDelivr，定期活动同款），文件名带空格需编码。
+//  图片随应用发布，在 assets/dream-box/。
 // ============================================================
-// 仓库相对路径前缀（文件名带空格，encodeURIComponent 后交给 CdnImg 走多 CDN 镜像兜底）。
-const DREAM_BOX_DIR = 'img/DREAMS/';
-const DREAM_BOX_FILE: Record<DreamArchetype, string> = {
-    sweet: '01 Sweet Dream .png',
-    nightmare: '02 Nightmare .png',
-    flower: '03 Flower Dream.png',
-    flying: '04 Flying Dream.png',
-    falling: '05 Falling Dream .png',
-    starry: '06 Starry Dream.png',
-    ocean: '07 Ocean Dream.png',
-    childhood: '08 Childhood Dream.png',
-    anxiety: '09 Anxiety Dream.png',
-    forgotten: '10 Forgotten Dream .png',
-    prophetic: '11 Prophetic Dream .png',
-    lucid: '12 Lucid Dream.png',
-    deepsleep: 'Deep Sleep .png',
+const DREAM_BOX_ART: Record<DreamArchetype, string> = {
+    sweet, nightmare, flower, flying, falling, starry, ocean,
+    childhood, anxiety, forgotten, prophetic, lucid, deepsleep,
 };
-const boxPath = (a: DreamArchetype): string => DREAM_BOX_DIR + encodeURIComponent(DREAM_BOX_FILE[a]);
 
 // 盲盒系列（目前就这一款；保留结构便于以后扩成多套）
 const DREAM_BOX_SERIES = { id: 'dreamcats-01', title: '小小梦境 · 喵梦盲盒', sub: 'Dream Cats' };
@@ -127,7 +125,7 @@ function unlockCollectible(a: DreamArchetype): { collection: DreamCollection; is
 const BoxCat: React.FC<{ archetype: DreamArchetype; size?: number; className?: string }> = ({ archetype, size = 128, className }) => (
     <div className={`relative flex items-center justify-center ${className || ''}`} style={{ width: size, height: size }}>
         <div className="absolute inset-0 rounded-2xl" style={{ background: `radial-gradient(circle at 50% 40%, ${THEMES[archetype].accent}22, transparent 70%)` }} />
-        <CdnImg path={boxPath(archetype)} alt={THEMES[archetype].label} loading="lazy"
+        <img src={DREAM_BOX_ART[archetype]} alt={THEMES[archetype].label} loading="lazy"
             className="relative w-full h-full object-contain"
             style={{ filter: 'drop-shadow(0 8px 22px rgba(0,0,0,0.45))' }}
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
@@ -1150,7 +1148,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             {/* 拼贴画布：轻触让下一片浮现；可上下滚动回看 */}
             <div ref={scrollRef} onClick={revealNextOrFinish}
                 className="flex-1 relative z-10 overflow-y-auto no-scrollbar select-none">
-                <div className="min-h-full flex flex-col px-7 pt-20 pb-44">
+                <div className="min-h-full flex flex-col px-7 pb-44" style={{ paddingTop: 'calc(max(0.75rem, var(--chrome-top) + 0.5rem) + 3.25rem)' }}>
                     {frags.slice(0, revealed).map((f, i) => (
                         <CollageItem key={i} frag={f} theme={theme} index={i} />
                     ))}

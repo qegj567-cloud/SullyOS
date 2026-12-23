@@ -8,6 +8,7 @@ import { cameraStickerSources, type CameraStickerGroup, type CameraStickerSource
 import TokenImg from '../os/TokenImg';
 import Switch from '../os/Switch';
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
+import { resolveBuiltinSullyAssetUrl } from '../../utils/builtinSullyAssets';
 import { lightCameraSticker, trimCameraSticker } from '../../utils/cameraLighting';
 import { applyCameraPhotoEffects, CAMERA_FILTERS, DEFAULT_CAMERA_EFFECTS } from '../../utils/cameraPhotoEffects';
 import { CAMERA_DECORATIONS } from '../../utils/cameraDecorations';
@@ -300,7 +301,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
         let localUrl: string | undefined;
         try {
             const image = new window.Image(); image.crossOrigin = 'anonymous';
-            let sourceUrl = item.image;
+            let sourceUrl = resolveBuiltinSullyAssetUrl(item.image) ?? item.image;
             if (isBlobRef(sourceUrl)) {
                 const blob = await getBlobForRef(sourceUrl);
                 if (!blob) throw new Error('贴纸素材已丢失');

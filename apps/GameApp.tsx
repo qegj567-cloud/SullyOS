@@ -1,4 +1,6 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import stardust from '../assets/textures/stardust.png';
+import cubes from '../assets/textures/cubes.png';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
@@ -1260,7 +1262,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
             <div className="h-full w-full bg-[#0a0a0a] flex flex-col font-sans relative overflow-hidden">
                 {/* Ambient Background */}
                 <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-900/20 via-slate-900/50 to-black z-0"></div>
-                <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/stardust.png")' }}></div>
+                <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: `url("${stardust}")` }}></div>
 
                 {/* Header */}
                 <div className="shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
@@ -1299,7 +1301,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                             >
                                 {/* Card Background */}
                                 <div className={`absolute inset-0 bg-gradient-to-br ${themeStyle.gradient} opacity-80 group-hover:opacity-100 transition-opacity`}></div>
-                                <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+                                <div className="absolute inset-0 opacity-10" style={{ backgroundImage: `url("${cubes}")` }}></div>
                                 
                                 <div className="relative z-10 flex flex-col gap-2">
                                     <div className="flex justify-between items-start">
@@ -1323,8 +1325,8 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     </div>
                                 </div>
 
-                                {/* Delete Button */}
-                                <button onClick={(e) => handleDeleteGame(e, g.id)} className="absolute top-2 right-2 p-2 text-white/20 hover:text-red-400 z-20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                {/* 只给鼠标用：触屏长按卡片删除；悬停才出现的按钮会让 iOS 吃掉第一次点按 */}
+                                <button onClick={(e) => handleDeleteGame(e, g.id)} className="hidden [@media(hover:hover)]:block absolute top-2 right-2 p-2 text-white/20 hover:text-red-400 z-20 opacity-0 group-hover:opacity-100 transition-opacity">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" /></svg>
                                 </button>
                             </div>
@@ -1383,7 +1385,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
             <div className="h-full w-full bg-[#0a0a0a] text-white flex flex-col font-sans relative overflow-hidden">
                 {/* Ambient Background */}
                 <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-900/30 via-slate-900/40 to-black z-0"></div>
-                <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: 'url("https://www.transparenttextures.com/patterns/stardust.png")' }}></div>
+                <div className="absolute inset-0 z-0 opacity-20" style={{ backgroundImage: `url("${stardust}")` }}></div>
 
                 {/* Header */}
                 <div className="shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>

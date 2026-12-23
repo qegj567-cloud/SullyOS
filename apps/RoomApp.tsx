@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
@@ -29,7 +30,7 @@ import { getVirtualDayKey } from '../utils/localDate';
 import { resolveCharTimeZone, nowInTimeZone, tzLabel } from '../utils/timezone';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { trackEvent } from '../utils/analytics';
-import { normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
+import { isRoomImageUrl, normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { clampBubbleShift, getRoomTodoCompletion, getRoomTodoPanelStatus } from '../utils/roomViewHelpers';
@@ -37,8 +38,6 @@ import { readShareText } from '../utils/pngShare';
 import { homelyPaletteStyle } from '../components/os/homelyPalette';
 import OverflowRow from '../components/os/OverflowRow';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 /** 拜访小屋卡片的柔色底（按序循环，营造每个房间各有色调的奇幻感）。 */
 const ROOM_CARD_TINTS = [
@@ -1951,7 +1950,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     const getBgStyle = (img: string | undefined, scale: number | undefined, repeat: boolean | undefined) => {
         if (!img) return '';
         // blob: 是令牌解析出的 objectURL，也要按图片(url())处理，否则会被当成 CSS 渐变。
-        const isUrl = img.startsWith('http') || img.startsWith('data') || img.startsWith('blob:') || img.startsWith('/');
+        const isUrl = isRoomImageUrl(img);
         const url = isUrl ? `url(${img})` : img; // If it's a CSS gradient, use it directly
         
         // If it's a gradient string (not URL), ignore scale params as they apply to background-size which works on gradients too, but repeat usually doesn't apply the same way.

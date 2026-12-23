@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
 import { hasEmojiCacheStorage, isRemoteEmoji, loadEmojiOriginal } from '../../utils/emojiOriginals';
 import { resolveBuiltinRoomAssetUrl } from '../../utils/roomTemplateAssets';
+import { resolveBuiltinSullyAssetUrl } from '../../utils/builtinSullyAssets';
 
 // A group header and its normal avatar can both be mounted for custom CSS.
 // Share one read and one browser image resource until the last consumer leaves.
@@ -74,7 +75,7 @@ export function useChatMediaUrl(value?: string | null, sticker = false) {
     );
     if (key) return url;
     // Do not feed a multi-megabyte legacy data URL into the room URL parser.
-    return value?.startsWith('data:') ? value : resolveBuiltinRoomAssetUrl(value);
+    return value?.startsWith('data:') ? value : resolveBuiltinSullyAssetUrl(value) ?? resolveBuiltinRoomAssetUrl(value);
 }
 
 /** 令牌指向的图片在本机已经找不到。与 useChatMediaUrl 共用同一次读取，只用来区分「还没读完」和「没有了」。 */

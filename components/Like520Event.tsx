@@ -18,7 +18,8 @@ import { DB } from '../utils/db';
 import { creatorPartToBlobRefs, loadCreatorPartsForRender } from '../utils/creatorPartsBlob';
 import { CharacterProfile, SpecialMomentRecord } from '../types';
 import { safeResponseJson } from '../utils/safeApi';
-import { assetMirrors, attachAudioMirrorFallback } from '../utils/assetUrl';
+import { attachAudioMirrorFallback } from '../utils/assetUrl';
+import puzzlePhotoBg from '../assets/like520/photo-frame.webp';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
 import ApiSlotEditor from './settings/ApiSlotEditor';
@@ -2570,9 +2571,6 @@ const LetterView: React.FC<{ text: string; onNext: () => void; onClose: () => vo
  * 1200×780 左右的横版 520 DAY 装饰框（蕾丝 doily + 爱心/星星/小花），
  * 中间是空白的圆形 doily，让两个 chibi 居中靠下排进去。
  */
-// 拼图合影底图（仓库相对路径，多 CDN 镜像兜底）。canvas 需 CORS，各 CDN 均返回 CORS 头。
-const LIKE520_PHOTO_BG_PATH = 'img/2.png';
-
 async function composePuzzlePhoto(charChibiUrl: string, userChibiUrl: string): Promise<string> {
     const load = (src: string): Promise<HTMLImageElement> => new Promise((resolve, reject) => {
         const img = new Image();
@@ -2581,13 +2579,8 @@ async function composePuzzlePhoto(charChibiUrl: string, userChibiUrl: string): P
         img.onerror = () => reject(new Error('拼图素材加载失败'));
         img.src = src;
     });
-    // 底图逐个镜像试，拉到就用；用户 chibi 是本机数据、无镜像可切，直接 load。
-    const loadFirst = async (mirrors: string[]): Promise<HTMLImageElement> => {
-        for (const u of mirrors) { try { return await load(u); } catch { /* 换下一个镜像 */ } }
-        throw new Error('拼图底图全部镜像加载失败');
-    };
     const [bg, charImg, userImg] = await Promise.all([
-        loadFirst(assetMirrors(LIKE520_PHOTO_BG_PATH)),
+        load(puzzlePhotoBg),
         load(charChibiUrl),
         load(userChibiUrl),
     ]);

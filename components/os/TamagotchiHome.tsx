@@ -16,6 +16,7 @@ import AppIcon from './AppIcon';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
 import { useBlobRefUrl, putImageBlob } from '../../utils/blobRef';
+import { isRoomImageUrl } from '../../utils/roomTemplateAssets';
 import { imageFailure } from '../../hooks/useImagePicker';
 import { processImageToBlob } from '../../utils/file';
 import { hueFromImage, hueFromGradient } from '../../utils/dominantHue';
@@ -193,7 +194,7 @@ const FALLBACK_FLOOR = 'repeating-linear-gradient(90deg, #e7e5e4 0px, #e7e5e4 20
 // 与 RoomApp.getBgStyle 同口径：url 类走 background 简写（含缩放/平铺），渐变串原样返回
 const getBgStyle = (img: string | undefined, scale: number | undefined, repeat: boolean | undefined, fallback: string): string => {
     if (!img) return fallback;
-    const isUrl = img.startsWith('http') || img.startsWith('data') || img.startsWith('blob:') || img.startsWith('/');
+    const isUrl = isRoomImageUrl(img);
     if (!isUrl) return img;
     const size = scale && scale > 0 ? `${scale}%` : 'cover';
     return `url(${img}) center center / ${size} ${repeat ? 'repeat' : 'no-repeat'}`;
@@ -984,7 +985,7 @@ const TamagotchiHome: React.FC = () => {
         try {
             for (const cand of [wallImg, floorImg, actorImg]) {
                 if (!cand) continue;
-                const isUrl = cand.startsWith('http') || cand.startsWith('data') || cand.startsWith('blob:');
+                const isUrl = isRoomImageUrl(cand);
                 const h = isUrl ? await hueFromImage(cand) : hueFromGradient(cand);
                 if (h !== null) {
                     applyStyle({ ...style, id: 'custom', name: '小窝色', hue: ((Math.round(h) % 360) + 360) % 360, gold: false, mute: false });

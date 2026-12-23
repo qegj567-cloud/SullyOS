@@ -1,4 +1,5 @@
 import React, { Component, ErrorInfo } from 'react';
+import { twemojiUrl } from '../../utils/twemoji';
 import { cleanErrorStack, errorDetails, formatUnknownError } from '../../utils/errorSelfCheck';
 import { isChunkLoadError, tryAutoReloadForChunkError } from '../../utils/chunkLoadRecovery';
 import { formatDiagnosticTimestamp, readCompactBuildString, redactRelayTokensInText } from '../../utils/networkRequestSource';
@@ -233,7 +234,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
             return (
                 <div className="relative isolate z-[120] w-full h-full flex flex-col items-center justify-center bg-slate-900/95 text-white p-6 text-center space-y-4 pointer-events-auto" data-statusbar-tone="light">
                     <img
-                        src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f635.png"
+                        src={twemojiUrl('1f635')}
                         alt="error"
                         className="w-10 h-10"
                     />
@@ -291,7 +292,7 @@ class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundary
         return (
             <div className="relative isolate z-[120] w-full h-full flex flex-col items-center justify-center bg-slate-900/95 text-white p-6 text-center space-y-4 pointer-events-auto" data-statusbar-tone="light">
                 <img
-                    src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f635.png"
+                    src={twemojiUrl('1f635')}
                     alt="error"
                     className="w-10 h-10"
                 />

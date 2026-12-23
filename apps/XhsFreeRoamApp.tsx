@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { XhsActivityRecord, XhsOwnedPost } from '../types';
@@ -14,7 +15,7 @@ import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } fr
 import TokenImg from '../components/os/TokenImg';
 
 const TwemojiImg: React.FC<{ code: string; alt?: string; className?: string }> = ({ code, alt, className = 'w-4 h-4 inline-block' }) => (
-  <img src={`https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/${code}.png`} alt={alt || ''} className={className} draggable={false} />
+  <img src={twemojiUrl(code)} alt={alt || ''} className={className} draggable={false} />
 );
 
 const ACTION_LABELS: Record<string, string> = {

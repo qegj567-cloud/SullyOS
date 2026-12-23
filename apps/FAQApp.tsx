@@ -1,4 +1,5 @@
 import { MEMORY_GUIDE_SECTIONS } from '../utils/memoryGuide';
+import { twemojiUrl } from '../utils/twemoji';
 import { SAR_CHANGELOG } from '../utils/sarUpdate';
 import { HOME_CHANGELOG } from '../utils/homeUpdate';
 
@@ -34,28 +35,28 @@ const FAQ_DATA = [
         q: '「记忆链接」在哪里？私聊中出现标签、排程提示或错位的译文时如何处理？',
         reason: '原来的「记忆链接」已改名为「对话校准」。记忆修补、格式修复和本轮重写都在这里。',
         solution: '在私聊中点击「＋ → 对话校准」，或长按任意气泡选择「对话校准」。打开「修复格式」，填写有误的句子，也可留空直接点击「检查并修复本轮」。模型仅校对最近一轮的待修回复。对照原版后点击「采用新版」。若角色记错了事实，请选择「记忆修补」。',
-        icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ac.png',
+        icon: twemojiUrl('1f4ac'),
         color: 'bg-violet-50 text-violet-700',
     },
     {
         q: '重新生成本轮回复后，角色还会记得旧版吗？',
         reason: '生成的候选先显示在预览中，确认前聊天记录仍为原版。',
         solution: '在私聊中点击「＋ → 重新生成」可直接重写整轮，确认时可勾选「不再提示」。如需先查看候选，请进入「对话校准 → 重新生成」，选择整轮或其中一个或多个气泡，可填写重写方向和原因，再点击「生成候选回复」。展开「查看原版」进行对照。「保留原版」或退出会丢弃候选；点击「采用新版」后才替换气泡，之后的聊天上下文使用定稿。如预览期间收到新消息、原文有改动或本轮已归档，需重新核对。',
-        icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ac.png',
+        icon: twemojiUrl('1f4ac'),
         color: 'bg-blue-50 text-blue-700',
     },
     {
         q: 'iPhone 上怎么退出见面的浅色阅读和头像设置？',
         reason: '「当前美化」「浅色阅读模式」「阅读模式显示头像」都在见面的「场景布置」页。',
         solution: IS_IOS_PACKAGE ? '点状态栏下方左上角的返回箭头。' : '点状态栏下方左上角的返回箭头。若旧页面的箭头仍贴着系统状态栏，重新打开糯米机或刷新网页，载入更新后再进入场景布置。',
-        icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4f1.png',
+        icon: twemojiUrl('1f4f1'),
         color: 'bg-teal-50 text-teal-700',
     },
     {
         q: '角色的记忆如何互通？自动与手动整理怎么选？',
         reason: '聊天、通话、见面与其他 App 的记忆说明。',
         solution: MEMORY_GUIDE_SECTIONS.map(([title, text]) => '**' + title + '**\n' + text).join('\n\n'),
-        icon: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e0.png',
+        icon: twemojiUrl('1f9e0'),
         color: 'bg-violet-50 text-violet-700',
     },
     {
@@ -63,14 +64,14 @@ const FAQ_DATA = [
         supportAnswer: "先问整台小手机还是单个页面白屏、在哪个操作后发生；只凭白屏无法确认是网络还是界面加载问题。",
         reason: "通常是网络连接不畅。",
         solution: "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1fa84.png",
+        icon: twemojiUrl('1fa84'),
         color: "bg-blue-50 text-blue-700"
     },
     {
         q: "2. 发送消息后，角色没有回复？",
         reason: "为节省额度，角色默认不会自动回复，需手动触发。",
         solution: "发送消息后，点击顶部标题栏右侧的 **闪电按钮**，角色即会思考并回复。\n也可在聊天设置中开启“发送按钮代替生成按钮”或“自动回复”，对所有私聊统一生效。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4a4.png",
+        icon: twemojiUrl('1f4a4'),
         color: "bg-yellow-50 text-yellow-700"
     },
     {
@@ -78,7 +79,7 @@ const FAQ_DATA = [
         supportAnswer: "核对服务商给的接口地址、接口类型和模型列表支持情况。不同接口的路径约定不同，不能统一追加 /v1。",
         reason: "通常是填写的地址（URL）有误。",
         solution: "请仔细检查链接：\n1. 末尾是否缺少 `/v1`。\n2. 复制时是否混入空格。\n3. 地址有误时无法连接。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f50d.png",
+        icon: twemojiUrl('1f50d'),
         color: "bg-red-50 text-red-700"
     },
     {
@@ -86,21 +87,21 @@ const FAQ_DATA = [
         supportAnswer: "看报错状态、调用用途和去掉隐私的错误短句，按接口排查手册判断；仅在提示上下文过长时检查原文范围。",
         reason: "情况A：近期发送了较多高清图，或聊天记录过长。\n情况B：未发送图片仍报错，可能是接口提供方欠费或服务波动。",
         solution: "**情况A**：进入【设置】，调低“上下文条数”（例如 20-50）。\n**情况B**：请直接联系接口提供方，此类问题与模拟器无关。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/26a0.png",
+        icon: twemojiUrl('26a0'),
         color: "bg-orange-50 text-orange-700"
     },
     {
         q: "5. 气泡主题 / 导入角色",
         reason: "更换气泡样式与导入角色的方法。",
         solution: "**更换气泡**：\n点击顶部的名字 → 下滑至“气泡样式”。\n\n**导入角色**：\n支持本模拟器导出的原格式文件与 PNG 分享卡原图。PNG 请上传原文件，截图或压缩图无法恢复其中的数据；不兼容其他小手机角色卡。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3a8.png",
+        icon: twemojiUrl('1f3a8'),
         color: "bg-purple-50 text-purple-700"
     },
     {
         q: "6. 碎碎念：关于 API（接口）",
         reason: "接口不稳定或频繁报错。",
         solution: "公益的不稳定是常态。\n接口本身的问题请找提供接口的那一方。\n作者和群友也是为爱发电，但是大家并不是专业的。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4ac.png",
+        icon: twemojiUrl('1f4ac'),
         color: "bg-slate-50 text-slate-700"
     },
     {
@@ -108,28 +109,28 @@ const FAQ_DATA = [
         supportAnswer: "先记录所在页面、复现步骤和去掉私密信息的错误原文。客服窗口只能协助排查，无法接收备份或代为报修。",
         reason: "可在群内咨询；正式报修需提供备份文件，便于排查。",
         solution: "请前往桌面【设置】→【数据备份】，导出 JSON 文件并发送给作者。\n问题需先复现才能修复。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f691.png",
+        icon: twemojiUrl('1f691'),
         color: "bg-rose-50 text-rose-700"
     },
     {
         q: "8. 关于提问礼仪",
         reason: "拒绝低气压。",
         solution: "遇到问题深呼吸，直接发截图 + 描述发生了什么。\n欢迎大家积极讨论，但是避免通篇抱怨，散发负面情绪解决不了问题，还会劝退想帮你的人。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2764.png",
+        icon: twemojiUrl('2764'),
         color: "bg-pink-50 text-pink-700"
     },
     {
         q: "9. 小屋里角色立绘怎么更换？",
         reason: "更换角色的造型或服装。",
         solution: "1. 进入小屋，点击顶部的「装修」按钮进入编辑模式。\n2. **直接点击**画面中央的角色小人。\n3. 选择一张透明背景的图片上传即可。\n（注意：此处更换的是小屋专属的 Q 版/Chibi 立绘，而非聊天头像）",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3e0.png",
+        icon: twemojiUrl('1f3e0'),
         color: "bg-indigo-50 text-indigo-700"
     },
     {
         q: "10. 导入的表情包不显示 / 导入无响应？",
         reason: "通常是格式有误，或链接无效。",
         solution: "在私聊中点击笑脸，选择分类 → 图片格的「＋」，每行填写一个 `名字--图片直链`，点击「添加至当前分类」。直链打开后应直接显示图片，可不带文件后缀。\n已导入但图片无法显示时，点击分类栏最右侧的铅笔 →「刷新排查」，可查看失效名单，确认后清除。显示「待重试」的表情会保留。",
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f5bc.png",
+        icon: twemojiUrl('1f5bc'),
         color: "bg-cyan-50 text-cyan-700"
     },
     {
@@ -137,7 +138,7 @@ const FAQ_DATA = [
         supportAnswer: "询问是否在导入美化后发生。先试默认气泡和关闭该角色聊天背景。若考虑「设置 → 外观恢复 → 一键还原全部聊天白框美化」，先说明它会重置全局和所有角色的白框 CSS，让用户决定是否保留自己的搭配。",
         reason: "通常由随备份导入的美化引起：白框自定义 CSS、气泡主题或聊天背景遮挡或禁用了输入框。此类数据随备份保存，因此重启或重新导入备份均无效，而未导入数据的全新页面显示正常。",
         solution: "按顺序排查：\n1. 【设置】→【外观恢复】→ **一键还原全部聊天白框美化**（清除全局和所有角色的白框 CSS）。\n2. 点击顶部角色名 → 将「气泡样式」恢复为默认。\n3. 关闭该角色的聊天背景图。\n4. " + (IS_IOS_PACKAGE ? "若仍可复现，请按第 7 条将备份 JSON 发送给作者。" : "若仍未解决，请更换浏览器（如 Safari）打开同一链接并导入备份；仍可复现时，请按第 7 条将备份 JSON 发送给作者。"),
-        icon: "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2328.png",
+        icon: twemojiUrl('2328'),
         color: "bg-teal-50 text-teal-700"
     }
 ];
@@ -395,7 +396,7 @@ const FAQApp: React.FC = () => {
                     {/* Intro Banner */}
                     <div className="bg-gradient-to-r from-pink-100 to-indigo-100 p-5 rounded-3xl mb-6 shadow-sm">
                         <h2 className="text-lg font-bold text-slate-700 mb-2 flex items-center gap-2">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f338.png" className="w-5 h-5 inline" alt="" /> 新手必读小贴士 <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f338.png" className="w-5 h-5 inline" alt="" />
+                            <img src={twemojiUrl('1f338')} className="w-5 h-5 inline" alt="" /> 新手必读小贴士 <img src={twemojiUrl('1f338')} className="w-5 h-5 inline" alt="" />
                         </h2>
                         <p className="text-xs text-slate-600 leading-relaxed opacity-90">
                             欢迎使用！遇到问题时，请先查看下方是否已有解答。
@@ -439,7 +440,7 @@ const FAQApp: React.FC = () => {
                 <div className="flex-1 overflow-y-auto p-5 pb-20 no-scrollbar">
                     <div className="bg-gradient-to-r from-indigo-100 to-purple-100 p-5 rounded-3xl mb-6 shadow-sm">
                         <h2 className="text-lg font-bold text-slate-700 mb-2 flex items-center gap-2">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2728.png" className="w-5 h-5 inline" alt="" /> 版本更新记录
+                            <img src={twemojiUrl('2728')} className="w-5 h-5 inline" alt="" /> 版本更新记录
                         </h2>
                         <p className="text-xs text-slate-600 leading-relaxed opacity-90">
                             这里存放每一次重要更新的详细说明。点击卡片查看完整内容。
@@ -455,7 +456,7 @@ const FAQApp: React.FC = () => {
                             >
                                 <div className="flex items-start gap-3">
                                     <div className="w-12 h-12 rounded-2xl bg-white/70 flex items-center justify-center shrink-0 shadow-sm">
-                                        <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d6.png" className="w-6 h-6" alt="" />
+                                        <img src={twemojiUrl('1f4d6')} className="w-6 h-6" alt="" />
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-baseline justify-between gap-2">

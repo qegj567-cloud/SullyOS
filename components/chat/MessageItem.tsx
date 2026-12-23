@@ -1,4 +1,5 @@
 import ContractCardMessage from './ContractCardMessage';
+import { twemojiUrl } from '../../utils/twemoji';
 import { MessageReplyQuote } from './MessageReplyQuote';
 import { renderContent } from './renderChatText';
 import { ChatLocationPin } from './ChatLocationPin';
@@ -1745,9 +1746,9 @@ const MessageItem = React.memo(({
                 <div className="flex justify-center my-6 px-10 w-full" {...interactionProps}>
                     <div className="sully-chat-system-notice flex items-center gap-1.5 bg-white/60 bg-slate-200/40 backdrop-blur-md text-slate-500 px-3 py-1 rounded-full shadow-sm border border-slate-200/70 border-white/20 select-none cursor-pointer active:scale-95 transition-transform">
                         {/* Optional Icon based on content */}
-                        <img src={displayText.includes('任务') ? 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/2728.png' :
-                        displayText.includes('纪念日') || displayText.includes('Event') ? 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4c5.png' :
-                        displayText.includes('转账') ? 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4b0.png' : 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f514.png'} alt="" className="w-4 h-4" />
+                        <img src={displayText.includes('任务') ? twemojiUrl('2728') :
+                        displayText.includes('纪念日') || displayText.includes('Event') ? twemojiUrl('1f4c5') :
+                        displayText.includes('转账') ? twemojiUrl('1f4b0') : twemojiUrl('1f514')} alt="" className="w-4 h-4" />
                         <span className="text-[10px] font-medium tracking-wide">{displayText}</span>
                     </div>
                 </div>
@@ -1772,7 +1773,7 @@ const MessageItem = React.memo(({
                     )}
                     <div className="group relative cursor-pointer active:scale-95 transition-transform" {...interactionProps}>
                             <div className="sully-chat-poke text-[11px] text-slate-500 bg-white/60 bg-slate-200/50 backdrop-blur-sm px-4 py-1.5 rounded-full flex items-center gap-1.5 border border-slate-200/70 border-white/40 shadow-sm select-none">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f449.png" alt="poke" className="w-4 h-4 group-hover:animate-bounce" />
+                            <img src={twemojiUrl('1f449')} alt="poke" className="w-4 h-4 group-hover:animate-bounce" />
                             <span className="font-medium opacity-80">{isUser ? '你' : charName}</span>
                             <span className="opacity-60">戳了戳</span>
                             <span className="font-medium opacity-80">{isUser ? charName : '你'}</span>
@@ -2142,7 +2143,7 @@ const MessageItem = React.memo(({
                                 if (container.querySelector('.xhs-cover-fallback')) return;
                                 const fallback = document.createElement('div');
                                 fallback.className = 'xhs-cover-fallback w-full h-full bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center sully-chat-card-cover';
-                                fallback.innerHTML = `<div class="text-center"><div class="mb-1"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d5.png" alt="" class="w-6 h-6 mx-auto" /></div><div class="text-[10px] text-red-300 font-medium">${note.title ? '封面加载失败' : '小红书笔记'}</div></div>`;
+                                fallback.innerHTML = `<div class="text-center"><div class="mb-1"><img src="${twemojiUrl('1f4d5')}" alt="" class="w-6 h-6 mx-auto" /></div><div class="text-[10px] text-red-300 font-medium">${note.title ? '封面加载失败' : '小红书笔记'}</div></div>`;
                                 container.appendChild(fallback);
                             }}
                         />
@@ -3017,7 +3018,7 @@ const MessageItem = React.memo(({
         return commonLayout(
             <div className="sully-chat-card-face w-64 bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer active:opacity-90 transition-opacity">
                 <div className="sully-chat-card-media h-32 w-full flex items-center justify-center text-6xl relative overflow-hidden" style={{ background: post.bgStyle || '#fce7f3' }}>
-                    {displayImage || <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4c4.png" alt="document" className="w-12 h-12 sully-chat-card-icon" />}
+                    {displayImage || <img src={twemojiUrl('1f4c4')} alt="document" className="w-12 h-12 sully-chat-card-icon" />}
                     <div className="absolute bottom-0 left-0 w-full p-2 bg-gradient-to-t from-black/30 to-transparent">
                         <div className="text-white text-xs font-bold line-clamp-1 sully-chat-card-title">{post.title}</div>
                     </div>
@@ -3192,7 +3193,7 @@ const MessageItem = React.memo(({
                         <div className="text-xs font-bold text-slate-800 truncate sully-chat-card-title">{scoreData.courseTitle}</div>
                         <div className="text-[10px] text-slate-500 truncate mt-0.5 sully-chat-card-subtitle">{scoreData.chapterTitle}</div>
                         <div className="mt-2 pt-2 border-t border-slate-50 flex items-center gap-1 text-[10px] text-emerald-500 sully-chat-card-footer">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4dd.png" alt="" className="w-3 h-3 inline-block" /> 刷题报告
+                            <img src={twemojiUrl('1f4dd')} alt="" className="w-3 h-3 inline-block" /> 刷题报告
                         </div>
                     </div>
                 </div>
@@ -3219,7 +3220,7 @@ const MessageItem = React.memo(({
             return commonLayout(
                 <div className="sully-chat-card-face w-64 bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer active:opacity-90 transition-opacity" {...interactionProps}>
                     <div className={`sully-chat-card-media h-28 w-full bg-gradient-to-br ${gradient} flex flex-col items-center justify-center text-white relative`}>
-                        <div className="text-3xl mb-1 sully-chat-card-icon">{scoreData.genreIcon || <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3b5.png" alt="music" className="w-8 h-8" />}</div>
+                        <div className="text-3xl mb-1 sully-chat-card-icon">{scoreData.genreIcon || <img src={twemojiUrl('1f3b5')} alt="music" className="w-8 h-8" />}</div>
                         <div className="font-bold text-sm sully-chat-card-title">{scoreData.title}</div>
                         {scoreData.subtitle && <div className="text-[10px] opacity-80 sully-chat-card-subtitle">{scoreData.subtitle}</div>}
                         {scoreData.status === 'completed' && (
@@ -3238,7 +3239,7 @@ const MessageItem = React.memo(({
                             <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed whitespace-pre-wrap sully-chat-card-desc">{scoreData.lyrics.substring(0, 100)}</p>
                         )}
                         <div className="mt-2 pt-2 border-t border-slate-50 flex items-center gap-1 text-[10px] text-fuchsia-500 sully-chat-card-footer">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f3b5.png" alt="" className="w-3 h-3 inline-block" /> 乐谱分享
+                            <img src={twemojiUrl('1f3b5')} alt="" className="w-3 h-3 inline-block" /> 乐谱分享
                         </div>
                     </div>
                 </div>

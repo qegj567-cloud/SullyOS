@@ -177,7 +177,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                 {artOpen && <div className="grid grid-cols-3 gap-3">
                     {keys.map(key => <div key={key} className="min-w-0">
                         <button type="button" aria-label={`设置${spriteLabels[key] || key}立绘`} onClick={() => chooseImage({ kind: 'sprite', key, skinId: editingId })} className="w-full aspect-[3/4] rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
-                            {sprites[key] ? <TokenImg value={sprites[key]} className="w-full h-full object-contain" loading="lazy" decoding="async" /> : <span className="text-xl text-slate-400">+</span>}
+                            {sprites[key] ? <TokenImg value={sprites[key]} hideOnError className="w-full h-full object-contain" loading="lazy" decoding="async" /> : <span className="text-xl text-slate-400">+</span>}
                         </button>
                         <div className="flex items-center justify-center gap-1 min-h-10">
                             <span className="truncate text-xs text-slate-600" title={key}>{spriteLabels[key] || key}</span>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { twemojiUrl } from '../../utils/twemoji';
 import { UserImpression } from '../../types';
 import { normalizeUserImpression } from '../../utils/impression';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
@@ -158,7 +159,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     <div className="absolute -right-6 -top-6 w-24 h-24 bg-primary/10 rounded-full blur-xl pointer-events-none"></div>
                     <div className="flex justify-between items-start mb-4 relative z-10">
                         <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e9.png" alt="" className="w-5 h-5" /> MBTI 侧写
+                            <img src={twemojiUrl('1f9e9')} alt="" className="w-5 h-5" /> MBTI 侧写
                         </h3>
                         <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg text-primary-text">
                             {safeImpression.mbti_analysis.type}

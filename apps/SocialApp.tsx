@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
@@ -20,9 +21,6 @@ import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-// twemoji 的文件名不带 FE0F（带 ZWJ 的组合除外），如 1f3d6-fe0f 要取 1f3d6.png；贴纸 code 本身保留 FE0F，存进帖子的 emoji 才按彩色显示
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint.includes('200d') ? codepoint : codepoint.replace(/-fe0f/g, '')}.png`;
 
 // 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
 const SPARK_PROFILE_STATS = [
@@ -814,7 +812,8 @@ ${buildSparkCommentHistory(post)}
                     </div>
                 </div>
             </div>
-            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
+            {/* 触屏常显，只在有鼠标时才悬停浮现：悬停才出现的按钮会让 iOS 把第一次点按当成悬停，帖子要点两次才打开 */}
+            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
         </div>
     );
 

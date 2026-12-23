@@ -1,4 +1,5 @@
 import { resolveTimeContractTheme, TIME_CONTRACT_THEMES } from '../utils/timeContract';
+import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useOS, DEFAULT_WALLPAPER, DEFAULT_PAPER_APPEARANCE, NOSTALGIA_APPEARANCE } from '../context/OSContext';
@@ -132,7 +133,7 @@ const LongPressArea: React.FC<{
 };
 
 const TwemojiImg: React.FC<{ code: string; alt?: string; className?: string }> = ({ code, alt, className = 'w-4 h-4 inline-block' }) => (
-  <img src={`https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/${code}.png`} alt={alt || ''} className={className} draggable={false} />
+  <img src={twemojiUrl(code)} alt={alt || ''} className={className} draggable={false} />
 );
 
 const CATEGORY_LABELS: Record<string, { code: string; label: string }> = {

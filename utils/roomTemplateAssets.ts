@@ -92,7 +92,10 @@ export function toPortableBuiltinRoomAsset(value: unknown, templateId?: string):
     return value;
 }
 
-/** Resolve a portable (or legacy absolute) built-in room asset for this deployment. */
+/**
+ * Resolve a portable (or legacy absolute) built-in room asset to a root-relative path.
+ * 不返回完整地址：iOS 包里会是 capacitor:// 开头，小屋按 http 或 / 开头认图片，认不出就当成渐变，墙和地板显示不出来。
+ */
 export function resolveBuiltinRoomAssetUrl(
     value: string | undefined | null,
     options: RoomTemplateAssetResolveOptions = {},
@@ -108,11 +111,14 @@ export function resolveBuiltinRoomAssetUrl(
     const baseUrl = options.baseUrl ?? ((import.meta as any).env?.BASE_URL || '/');
     try {
         const appBase = new URL(baseUrl, pageHref);
-        return new URL(`room-templates/${parsed.templateId}/${parsed.assetPath}`, appBase).href;
+        return new URL(`room-templates/${parsed.templateId}/${parsed.assetPath}`, appBase).pathname;
     } catch {
         return value;
     }
 }
+
+/** 墙和地板的值是图片地址还是 CSS 渐变串。传解析后的地址：blob:（用户上传）和 / 开头（随应用发布的图）都是图片。 */
+export const isRoomImageUrl = (value: string): boolean => /^(https?:|data:|blob:|\/)/i.test(value);
 
 /** Normalize the wall, floor, and furniture references of a fetched room template. */
 export function normalizeBuiltInRoomTemplateAssetsInPlace(template: any, templateId: string): void {
