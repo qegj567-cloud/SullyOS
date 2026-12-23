@@ -167,6 +167,7 @@ import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders 
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
 import { parseDateReplyTarget } from '../utils/dateReplyTarget';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
+import { startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
@@ -2950,6 +2951,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       isDateAppOpen: () => activeAppRef.current === AppID.Date,
       openDate: () => openApp(AppID.Date),
       notify: message => addToast(message, 'info'),
+      // 页面关掉时本地离开计时跟着没了：回复有了结论后，从发出那句话的时刻接着算，已经过了点就立刻生成。
+      // 开了 2.0 的角色由云端任务负责，startLocalDateLeaveTimer 自己会跳过。
+      onRestoredReplySettled: (restored) => {
+          const char = charactersRef.current.find(c => c.id === restored.charId);
+          if (char) void startLocalDateLeaveTimer({
+              char, apiConfig: apiConfigRef.current, userProfile: userProfileRef.current, groups: groupsRef.current,
+              realtimeConfig: realtimeConfigRef.current, updateCharacter,
+          }, restored.suspendedAt);
+      },
   });
 
   // 同步 charId → 角色名 注册表，让 utils 层（群聊背景注入等）能标出真实发言人名。

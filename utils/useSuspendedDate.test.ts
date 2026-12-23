@@ -4,18 +4,19 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
-import { purgeCloudGenJobsForChar, putCloudGenJob, removeCloudGenJob } from './cloudGen/registry';
+import { purgeCloudGenJobsForChar, putCloudGenJob, removeCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
 import { setOpenMeeting } from './dateCloudScene';
 
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: vi.fn(async () => ({})), clearClientStateValue: vi.fn(async () => {}) } }));
 
 const characters = { current: [{ id: 'c', name: '小明' }, { id: 'd', name: '小红' }] as any[] };
 const notify = vi.fn();
+const settled = vi.fn();
 let dateAppOpen: boolean;
 let api: ReturnType<typeof useSuspendedDate>;
 let openedWith: unknown[];
 const Probe = ({ isDataLoaded }: { isDataLoaded: boolean }) => {
-    api = useSuspendedDate({ isDataLoaded, charactersRef: characters, isDateAppOpen: () => dateAppOpen, notify,
+    api = useSuspendedDate({ isDataLoaded, charactersRef: characters, isDateAppOpen: () => dateAppOpen, notify, onRestoredReplySettled: settled,
         openDate: () => { openedWith.push(api.suspendedDateRef.current?.charId); } });
     return null;
 };
@@ -27,7 +28,7 @@ const put = (charId = 'c', jobId = 'j', submittedAt = Date.now()) => putCloudGen
 });
 
 beforeEach(() => {
-    localStorage.clear(); openedWith = []; dateAppOpen = false; notify.mockClear(); setOpenMeeting(null);
+    localStorage.clear(); openedWith = []; dateAppOpen = false; notify.mockClear(); settled.mockClear(); setOpenMeeting(null);
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     root = createRoot(document.createElement('div'));
 });
@@ -120,4 +121,43 @@ it('启动时还原的是更近的另一场，那场结束后点通知仍回到�
     await act(async () => { api.takeSuspendedDate(); });
     await act(async () => api.openDateReply('c'));
     expect(openedWith).toEqual(['c']);
+});
+
+// ── 还原的那场等的回复有了结论：通知一次，本地离开计时从发出那句话的时刻接着算 ──
+
+it('回复还在生成时不通知；到了通知一次，带着发出时刻；之后登记表再变不重复', async () => {
+    const sentAt = Date.now() - 60_000;
+    put('c', 'j', sentAt);
+    await render(true);
+    expect(settled).not.toHaveBeenCalled();
+    await act(async () => { updateCloudGenJob('j', { status: 'landed' }); });
+    expect(settled).toHaveBeenCalledOnce();
+    expect(settled.mock.calls[0][0]).toMatchObject({ charId: 'c', suspendedAt: sentAt, restoredJobId: 'j' });
+    await act(async () => { updateCloudGenJob('j', { snapshotAt: 5 }); });
+    expect(settled).toHaveBeenCalledOnce();
+});
+
+it('还原时回复已经到了或失败了：当场通知', async () => {
+    put();
+    updateCloudGenJob('j', { status: 'failed', error: { code: 'x', message: 'x' } });
+    await render(true);
+    expect(settled).toHaveBeenCalledOnce();
+});
+
+it('人先回到了那一场：之后回复才到、又挂回去，都不再通知', async () => {
+    put();
+    await render(true);
+    let taken: any;
+    await act(async () => { taken = api.takeSuspendedDate(); });
+    await act(async () => { updateCloudGenJob('j', { status: 'landed' }); });
+    await act(async () => api.suspendDate(taken));
+    expect(settled).not.toHaveBeenCalled();
+});
+
+it('见面正开着时不通知', async () => {
+    put();
+    updateCloudGenJob('j', { status: 'landed' });
+    dateAppOpen = true;
+    await render(true);
+    expect(settled).not.toHaveBeenCalled();
 });

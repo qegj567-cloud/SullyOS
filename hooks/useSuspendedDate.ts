@@ -1,30 +1,35 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { CharacterProfile, SuspendedDate } from '../types';
-import { subscribeCloudGenJobs } from '../utils/cloudGen/registry';
+import { getCloudGenJobById, subscribeCloudGenJobs } from '../utils/cloudGen/registry';
 import { findRestorableDate, getOpenMeeting, hasDateCloudScene } from '../utils/dateCloudScene';
 
 /**
  * 挂起的见面。存在内存里；启动后如果还有一场在等云端回复（或回复到了还没看），从登记表还原一条，
  * 顶部的「见面中」条随之出现，不自动打开见面。规则见 docs/date-leave-reminder.md。
  */
-export function useSuspendedDate({ isDataLoaded, charactersRef, isDateAppOpen, openDate, notify }: {
+export function useSuspendedDate({ isDataLoaded, charactersRef, isDateAppOpen, openDate, notify, onRestoredReplySettled }: {
     isDataLoaded: boolean;
     charactersRef: RefObject<CharacterProfile[]>;
     isDateAppOpen: () => boolean;
     openDate: () => void;
     notify: (message: string) => void;
+    /** 还原出来的那场等的回复有了结论（到了或失败），人还没回到那一场。每场至多一次。 */
+    onRestoredReplySettled?: (restored: SuspendedDate) => void;
 }) {
     const [suspendedDate, setSuspendedDate] = useState<SuspendedDate | null>(null);
     const suspendedDateRef = useRef(suspendedDate);
     suspendedDateRef.current = suspendedDate;
 
     // 挂起由 DateApp 卸载时调用，不负责导航：用户已经在去别处的路上了。
+    const settledNotifiedRef = useRef<string | null>(null);
     const suspendDate = useCallback((info: SuspendedDate) => {
         suspendedDateRef.current = info;
         setSuspendedDate(info);
     }, []);
     const takeSuspendedDate = useCallback(() => {
         const taken = suspendedDateRef.current;
+        // 人回到了那一场：此后的离开计时由见面页自己管
+        if (taken?.restoredJobId) settledNotifiedRef.current = taken.restoredJobId;
         suspendedDateRef.current = null;
         setSuspendedDate(null);
         return taken;
@@ -37,13 +42,24 @@ export function useSuspendedDate({ isDataLoaded, charactersRef, isDateAppOpen, o
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isDataLoaded]);
 
+    const onRestoredReplySettledRef = useRef(onRestoredReplySettled);
+    onRestoredReplySettledRef.current = onRestoredReplySettled;
+
     // 还原出来的只在快照还在时有效：角色被删、回复落地时判定作废，都会让它消失；过期没有事件，回到前台时再看一次。
     const restoredJobId = suspendedDate?.restoredJobId;
     useEffect(() => {
         if (!restoredJobId) return;
         const check = () => {
-            if (suspendedDateRef.current?.restoredJobId === restoredJobId && !hasDateCloudScene(restoredJobId)) takeSuspendedDate();
+            const current = suspendedDateRef.current;
+            if (current?.restoredJobId !== restoredJobId) return;
+            if (!hasDateCloudScene(restoredJobId)) { takeSuspendedDate(); return; }
+            // 等回复有了结论再通知：本地离开提醒读得到这条回复，也不会抢在它前面
+            // 见面正开着（比如刚点了完成通知）：人马上就在那一场里，下次登记表变化或回到前台时再看
+            if (settledNotifiedRef.current === restoredJobId || isDateAppOpen() || getCloudGenJobById(restoredJobId)?.status === 'running') return;
+            settledNotifiedRef.current = restoredJobId;
+            onRestoredReplySettledRef.current?.(current);
         };
+        check();
         const unsubscribe = subscribeCloudGenJobs(check);
         document.addEventListener('visibilitychange', check);
         return () => { unsubscribe(); document.removeEventListener('visibilitychange', check); };
