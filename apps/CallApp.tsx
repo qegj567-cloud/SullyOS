@@ -1744,6 +1744,7 @@ const CallApp: React.FC = () => {
             stream: false,
           }),
           __sullyFixedOutputLimit: true,
+          __sullyAutoRetries: 0, // 理由同「视频动作排练」
         }, 1, 30_000, {
           appName: '电话',
           charId: character.id,
@@ -1828,6 +1829,8 @@ ${sentencePlan}`;
         stream: false,
       }),
       __sullyFixedOutputLimit: true,
+      // 台词已经写好、正等着说出来：失败就用本机动作，不为重试多等几秒
+      __sullyAutoRetries: 0,
     }, 1, 30_000, {
       appName: '电话',
       charId: selectedChar.id,

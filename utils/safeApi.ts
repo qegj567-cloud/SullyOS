@@ -50,8 +50,8 @@ export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
     /** Keep an archive request's deadline active until the entire response body has arrived. */
     __sullyTimeoutIncludesBody?: boolean;
     /**
-     * 对话请求失败后最多自动再发几次，不传按 utils/llmRetry.ts。只给两种情况用：测试连接（传 0，要看这一次的真实结果），
-     * 以及调用方自己会改请求体再发的（那几个状态码传 0，先改再发，不原样白等）。
+     * 对话请求失败后最多自动再发几次，不传按 utils/llmRetry.ts。只给三种情况用：测试连接（传 0，要看这一次的真实结果）；
+     * 失败有现成替代、等重试反而更糟的（传 0）；调用方自己会改请求体再发的（那几个状态码传 0，先改再发，不原样白等）。
      */
     __sullyAutoRetries?: number | ((status: number) => number);
     /** 与用户正等着的请求共用一个 signal 的后台请求（情绪评估）：等重试时不在界面上显示。 */
