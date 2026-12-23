@@ -31,12 +31,12 @@
 
 - 第一批里只有哔哔、彼方、随行桌宠会在后台活动。Spark 的自动刷新在桌面组件里，随组件一起隐藏。
 - 热点的快照会被彼方的留言簿和邮局借用，停用时一并停止；「实时感知」里的新闻是另一项设置。
-- 发布 canary 时在 `utils/canaryChangelog.ts` 补更新日志。
+- canary 更新日志已写进 `utils/canaryChangelog.ts` 的 2026-12-23；改天发布时把这几条挪到当天。
 - 改动前就存在的失败测试：`launcherWidgetData.test.ts`、`launcherWidgetsBlobRef.test.ts` 各一条（照片组件里的裸 `<img>`）。
 - 已知的极窄窗口：私聊或见面正在组装提示词的瞬间重新启用彼方，且角色有生效中的 SAR 模块，那一轮可能把模块标签当正文显示。根治要把冻结的计划传进 `buildChatRequestPayload` 和 `buildSessionPayload`。
 
 ## 下一步
 
 - 真机走一遍；安卓包确认停用桌宠后悬浮窗收回。
-- 合入 dev，发 canary。
+- 已合入 dev，待发 canary。
 - 第二批按 `docs/builtin-app-toggle.md`「加一个可停用的应用」逐个核对后开放。
