@@ -14,6 +14,7 @@
  *   CI / 开发机的 Node 上跑, 不进 bundle, 所以无所谓。
  */
 import { describe, it, expect } from 'vitest';
+import { linesAndSentences, sentences } from './christmas2026/fifthMemory';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1) CJK 分气泡: chatParser.chunkText / sanitize.chunkText
@@ -325,4 +326,27 @@ describe('斜体单星: 前缀捕获改写与 lookbehind 等价', () => {
       expect(candidateItalic(input)).toEqual(oracleItalic(input));
     });
   }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 圣诞夜回忆选材 (fifthMemory): 句末标点后切, 标点留前句。直接测源码里的函数。
+//    旧: split(/(?<=[。！？；])/)  与  split(/(?<=[。！？；])|\n+/)
+//    带换行的那种, 调用处都会去首尾空白并跳过空段, 所以按去空后的结果比对。
+// ─────────────────────────────────────────────────────────────────────────────
+describe('圣诞夜回忆切句: 等价', () => {
+  const trimmed = (parts: string[]) => parts.map((s) => s.trim()).filter(Boolean);
+  // 由句末标点、换行、空格、正文组成的全部 6 位以内组合
+  const pieces = ['甲', '。', '；', '\n', ' '];
+  let combos = [''];
+  const inputs = ['', '去看灯！好呀？下次；再说。', '没有标点', '第一句。\r\n第二句。\n\n第三句', '- 一。\n- 二'];
+  for (let i = 0; i < 6; i++) {
+    combos = combos.flatMap((head) => pieces.map((p) => head + p));
+    inputs.push(...combos);
+  }
+  it(`${inputs.length} 种输入结果一致`, () => {
+    for (const input of inputs) {
+      expect(sentences(input), JSON.stringify(input)).toEqual(input.split(/(?<=[。！？；])/));
+      expect(trimmed(linesAndSentences(input)), JSON.stringify(input)).toEqual(trimmed(input.split(/(?<=[。！？；])|\n+/)));
+    }
+  });
 });
