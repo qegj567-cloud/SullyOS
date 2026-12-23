@@ -24,9 +24,10 @@
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
-import type { MemoryNode, Anticipation, PersonalityStyle, EmbeddingConfig, RemoteVectorConfig, PlateRoom, DigestReport, DigestReportSection } from './types';
+import type { MemoryNode, MemoryLlmRequest, Anticipation, PersonalityStyle, EmbeddingConfig, RemoteVectorConfig, PlateRoom, DigestReport, DigestReportSection } from './types';
 import { PLATE_TITLES } from './types';
 import type { LightLLMConfig } from './pipeline';
+import type { ApiCallMeta } from '../apiCallLog';
 import { MemoryNodeDB, AnticipationDB, DigestReportDB, type GuardedMemoryEdit, type GuardedDerivedNode } from './db';
 import { PLATE_ROOMS } from './types';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
@@ -35,6 +36,8 @@ import { safeFetchJson } from '../safeApi';
 import { throwIfAborted } from '../abortSignal';
 import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
+import { readCloudGenPending } from '../cloudGen/pending';
+import { getCloudGenJob } from '../cloudGen/registry';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
 function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
@@ -48,7 +51,7 @@ function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
 
 // ─── 消化结果类型 ─────────────────────────────────────
 
-interface DigestAction {
+export interface DigestAction {
     /** 记忆/期盼 ID */
     id: string;
     /** 动作类型 */
@@ -88,6 +91,11 @@ const REFLECT_EPISODE_CAP = 30;
 const FRESH_CANDIDATE_CAP = 20;
 /** 阁楼每次审视的条数上限：按重要性优先。未入选的困惑仍在阁楼里，等下轮 */
 const ATTIC_CANDIDATE_CAP = 12;
+
+/** 这次消化产生了几条变化。0 = 没有可以昭告的 */
+export const countDigestChanges = (r: DigestResult): number =>
+    [r.resolved, r.deepened, r.faded, r.fulfilled, r.disappointed, r.internalized, r.synthesizedUser,
+        r.selfInsights, r.selfConfused, r.worries, r.aspirations, r.distilled].reduce((n, list) => n + list.length, 0);
 
 /** 单条消化条目（带内容快照，用于 UI 展示） */
 export interface DigestEntry {
@@ -129,11 +137,20 @@ export const AUTO_DIGEST_ROUNDS = 50;
 
 /** 消化并发锁：同一角色同时只跑一个消化（链路含多次 LLM 调用，重叠=双倍烧钱+写竞态） */
 const digestionLocks = new Set<string>();
+/** 占住这个角色的消化；已经有一份在进行时返回 null。云端代跑的结果写回时也占它。 */
+export function lockDigestion(charId: string): (() => void) | null {
+    if (digestionLocks.has(charId)) return null;
+    digestionLocks.add(charId);
+    return () => { digestionLocks.delete(charId); };
+}
 const ROUND_KEY = (charId: string) => `mp_digestRounds_${charId}`;
 const LAST_DIGEST_KEY = (charId: string) => `mp_lastDigest_${charId}`;
 // 老用户的门牌历史回填**只走手动**：记忆宫殿 App「整理历史记忆到门牌」按钮，
 // 每按一次清一小段（断点续传）。此前消化尾声会自动跑最多 10 批——上千条记忆的
 // 用户会在毫无预期时看到一长串"回填第 N 批"，吓人且失控，已撤掉。
+
+/** 云端代跑的消化写回完成（detail：charId / result）。只有聊天页触发的那次才发，聊天页据此弹结果窗。 */
+export const MEMORY_DIGEST_FINISHED_EVENT = 'memory-palace-digest-finished';
 
 /** 获取当前已累积的轮数 */
 export function getDigestRoundCount(charId: string): number {
@@ -155,8 +172,8 @@ function resetDigestRounds(charId: string): void {
     try { localStorage.setItem(ROUND_KEY(charId), '0'); } catch {}
 }
 
-function markDigested(charId: string): void {
-    try { localStorage.setItem(LAST_DIGEST_KEY(charId), String(Date.now())); } catch {}
+function markDigested(charId: string, at = Date.now()): void {
+    try { localStorage.setItem(LAST_DIGEST_KEY(charId), String(at)); } catch {}
 }
 
 /** 上次消化时间戳（回看窗口的左边界；0 = 从未消化过） */
@@ -169,16 +186,29 @@ export function getLastDigestTs(charId: string): number {
 
 // ─── 收集待消化材料 ──────────────────────────────────
 
-async function gatherDigestMaterial(charId: string): Promise<{
+/** 一次消化送审的材料。每组的下标就是提示词里的编号：A 阁楼、W 窗台、S 书房、U 用户房、R 自我房、E 回看。 */
+export interface DigestMaterial {
     atticNodes: MemoryNode[];
     anticipations: Anticipation[];
     studyNodes: MemoryNode[];
     userRoomNodes: MemoryNode[];
     selfRoomNodes: MemoryNode[];
-    recentContext: MemoryNode[];
     /** 回看窗口：上次消化以来的客厅+卧室经历——消化的对象，不只是背景板 */
     recentEpisodes: MemoryNode[];
-}> {
+}
+
+/** 提示词编号 → 真实编号：每组送审条目的 id，按顺序 */
+export type DigestIndex = Record<'A' | 'W' | 'S' | 'U' | 'R' | 'E', string[]>;
+
+export function indexDigestMaterial(material: DigestMaterial): DigestIndex {
+    const ids = (items: { id: string }[]) => items.map(item => item.id);
+    return {
+        A: ids(material.atticNodes), W: ids(material.anticipations), S: ids(material.studyNodes),
+        U: ids(material.userRoomNodes), R: ids(material.selfRoomNodes), E: ids(material.recentEpisodes),
+    };
+}
+
+async function gatherDigestMaterial(charId: string): Promise<DigestMaterial & { recentContext: MemoryNode[] }> {
     const allNodes = await MemoryNodeDB.getByCharId(charId);
 
     // 已经被消化过一次的源节点不再进入候选池，否则同一源会被反复
@@ -249,33 +279,17 @@ async function gatherDigestMaterial(charId: string): Promise<{
 
 // ─── LLM 统一消化调用 ────────────────────────────────
 
-async function callDigestLLM(
-    charId: string,
+/** 调用记录标签，本机请求和云端代跑用同一份 */
+export const digestApiMeta = (charId: string, charName: string): ApiCallMeta =>
+    ({ appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' });
+
+/** 拼这次审视要发的请求。本机直接发出；交给云端代跑时原样交出去。 */
+export function buildDigestRequest(
     charName: string,
     charPersona: string,
-    material: {
-        atticNodes: MemoryNode[];
-        anticipations: Anticipation[];
-        studyNodes: MemoryNode[];
-        userRoomNodes: MemoryNode[];
-        selfRoomNodes: MemoryNode[];
-        recentContext: MemoryNode[];
-        recentEpisodes: MemoryNode[];
-    },
-    llmConfig: LightLLMConfig,
+    material: DigestMaterial & { recentContext: MemoryNode[] },
     userName?: string,
-): Promise<DigestAction[]> {
-
-    // 如果没有任何待消化的内容，跳过
-    if (material.atticNodes.length === 0 &&
-        material.anticipations.length === 0 &&
-        material.studyNodes.length === 0 &&
-        material.userRoomNodes.length === 0 &&
-        material.selfRoomNodes.length === 0 &&
-        material.recentEpisodes.length === 0) {
-        return [];
-    }
-
+): MemoryLlmRequest {
     const userLabel = userName || '用户';
     const fmtDate = (ts: number) => {
         const d = new Date(ts);
@@ -362,6 +376,63 @@ ${material.recentEpisodes.length > 0 ? `
 
 没有变化的可以不写。只写有变化的。`;
 
+    return {
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: '请开始审视。' },
+        ],
+        params: { temperature: 0.6, max_tokens: 8000 },
+    };
+}
+
+/** 模型回复 → 动作列表，编号换回真实 id。回复不是有效的审视结果时抛错。 */
+export function parseDigestResponse(data: any, index: DigestIndex): DigestAction[] {
+    const reply = data.choices?.[0]?.message?.content || '';
+    const parsed = safeParseJsonArray(reply);
+    // 回复解析不出来不等于「没有变化」：当成没变化的话，送审的记忆会全部标成已整理、不再送审
+    if (parsed.length === 0 && !isExplicitEmptyArray(reply)) {
+        throw new Error(`模型未返回有效的审视结果${describeOutputLimit(data)}。请重试，或更换模型。`);
+    }
+
+    const validActions = ['resolve', 'deepen', 'fade', 'fulfill', 'disappoint', 'internalize', 'synthesize_user', 'self_insight', 'self_confuse', 'worry', 'aspire', 'distill', 'keep'];
+
+    // 将 A0/W0/S0/U0/R0/E0 映射回真实 ID
+    const mapped = parsed
+        .filter(item => validActions.includes(item.action) && item.action !== 'keep')
+        .map(item => {
+            const position = parseInt(item.id?.slice(1) || '-1', 10);
+            const realId = index[item.id?.[0] as keyof DigestIndex]?.[position] ?? '';
+
+            return {
+                id: realId,
+                action: item.action as DigestAction['action'],
+                reflection: item.reflection,
+                category: item.category,
+                insight: item.insight,
+                plate_room: item.plate_room,
+            };
+        })
+        .filter(item => item.id); // 过滤无效映射
+
+    // LLM 偶尔会对同一索引发两条动作（例如 [A0]→fade 出现两次），
+    // 直接放进 result.faded 会让弹窗里同一条目重复出现 —— 按真实节点 ID 取首条。
+    const seenIds = new Set<string>();
+    return mapped.filter(item => {
+        if (seenIds.has(item.id)) return false;
+        seenIds.add(item.id);
+        return true;
+    });
+}
+
+async function callDigestLLM(
+    charId: string,
+    charName: string,
+    charPersona: string,
+    material: DigestMaterial & { recentContext: MemoryNode[] },
+    llmConfig: LightLLMConfig,
+    userName?: string,
+): Promise<DigestAction[]> {
+    const { messages, params } = buildDigestRequest(charName, charPersona, material, userName);
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -372,72 +443,12 @@ ${material.recentEpisodes.length > 0 ? `
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
-                    model: llmConfig.model,
-                    messages: [
-                        { role: 'system', content: systemPrompt },
-                        { role: 'user', content: '请开始审视。' },
-                    ],
-                    temperature: 0.6,
-                    max_tokens: 8000,
-                    stream: false,
-                }),
+                body: JSON.stringify({ model: llmConfig.model, messages, ...params, stream: false }),
                 __sullyFixedOutputLimit: true,
             },
-            2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' }
+            2, 120_000, digestApiMeta(charId, charName)
         );
-
-        const reply = data.choices?.[0]?.message?.content || '';
-        const parsed = safeParseJsonArray(reply);
-        // 回复解析不出来不等于「没有变化」：当成没变化的话，送审的记忆会全部标成已整理、不再送审
-        if (parsed.length === 0 && !isExplicitEmptyArray(reply)) {
-            throw new Error(`模型未返回有效的审视结果${describeOutputLimit(data)}。请重试，或更换模型。`);
-        }
-
-        const validActions = ['resolve', 'deepen', 'fade', 'fulfill', 'disappoint', 'internalize', 'synthesize_user', 'self_insight', 'self_confuse', 'worry', 'aspire', 'distill', 'keep'];
-
-        // 将 A0/W0/S0/U0/R0/E0 映射回真实 ID
-        const mapped = parsed
-            .filter(item => validActions.includes(item.action) && item.action !== 'keep')
-            .map(item => {
-                let realId = '';
-                const prefix = item.id?.[0];
-                const idx = parseInt(item.id?.slice(1) || '-1', 10);
-
-                if (prefix === 'A' && idx >= 0 && idx < material.atticNodes.length) {
-                    realId = material.atticNodes[idx].id;
-                } else if (prefix === 'W' && idx >= 0 && idx < material.anticipations.length) {
-                    realId = material.anticipations[idx].id;
-                } else if (prefix === 'S' && idx >= 0 && idx < material.studyNodes.length) {
-                    realId = material.studyNodes[idx].id;
-                } else if (prefix === 'U' && idx >= 0 && idx < material.userRoomNodes.length) {
-                    realId = material.userRoomNodes[idx].id;
-                } else if (prefix === 'R' && idx >= 0 && idx < material.selfRoomNodes.length) {
-                    realId = material.selfRoomNodes[idx].id;
-                } else if (prefix === 'E' && idx >= 0 && idx < material.recentEpisodes.length) {
-                    realId = material.recentEpisodes[idx].id;
-                }
-
-                return {
-                    id: realId,
-                    action: item.action as DigestAction['action'],
-                    reflection: item.reflection,
-                    category: item.category,
-                    insight: item.insight,
-                    plate_room: item.plate_room,
-                };
-            })
-            .filter(item => item.id); // 过滤无效映射
-
-        // LLM 偶尔会对同一索引发两条动作（例如 [A0]→fade 出现两次），
-        // 直接放进 result.faded 会让弹窗里同一条目重复出现 —— 按真实节点 ID 取首条。
-        const seenIds = new Set<string>();
-        return mapped.filter(item => {
-            if (seenIds.has(item.id)) return false;
-            seenIds.add(item.id);
-            return true;
-        });
-
+        return parseDigestResponse(data, indexDigestMaterial(material));
     } catch (err: any) {
         console.warn('⚡ [Digest] LLM call failed:', err);
         throw err;
@@ -498,18 +509,17 @@ function findNearDuplicateInRoom(
     return null;
 }
 
-async function executeActions(
+/** 审视结果写回之后的产物：给用户看的变化清单，和要提交给门牌的候选 */
+export interface ExecutedDigestion {
+    result: DigestResult;
+    plateSubmissions: Partial<Record<PlateRoom, string[]>>;
+}
+
+export async function executeActions(
     actions: DigestAction[],
     charId: string,
-    material: {
-        atticNodes: MemoryNode[];
-        anticipations: Anticipation[];
-        studyNodes: MemoryNode[];
-        userRoomNodes: MemoryNode[];
-        selfRoomNodes: MemoryNode[];
-        recentEpisodes: MemoryNode[];
-    },
-): Promise<{ result: DigestResult; plateSubmissions: Partial<Record<PlateRoom, string[]>> }> {
+    material: DigestMaterial,
+): Promise<ExecutedDigestion> {
     const result: DigestResult = {
         resolved: [], deepened: [], faded: [],
         fulfilled: [], disappointed: [], internalized: [],
@@ -838,11 +848,13 @@ async function saveDigestReport(
     charId: string,
     trigger: 'auto' | 'manual',
     userName: string | undefined,
-    material: Awaited<ReturnType<typeof gatherDigestMaterial>> | null,
+    material: DigestMaterial | null,
     result: DigestResult,
     plateSubmissions: Partial<Record<PlateRoom, string[]>>,
     plateUpdated: PlateRoom[],
     plateCloudPending = false,
+    /** 云端代跑的日志编号由任务编号定，同一份结果处理两次只留一条 */
+    id = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
 ): Promise<void> {
     const preview = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 100);
     const userLabel = userName || '用户';
@@ -884,7 +896,7 @@ async function saveDigestReport(
         }
 
         const report: DigestReport = {
-            id: `dr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            id,
             charId,
             createdAt: Date.now(),
             trigger,
@@ -900,74 +912,21 @@ async function saveDigestReport(
     }
 }
 
-export async function runCognitiveDigestion(
-    charId: string,
-    charName: string,
-    charPersona: string,
-    llmConfig: LightLLMConfig,
-    manualTrigger: boolean = false,
-    userName?: string,
-    embeddingConfig?: EmbeddingConfig,
-    /** 阶段回调：LLM 调用链较长（审视→回填→整理），让前端能实时告诉用户别走开 */
-    onProgress?: (stage: string) => void,
-): Promise<DigestResult | null> {
-    if (!manualTrigger && readMaintenanceSettings().enabled) return null;
-    const trigger: 'auto' | 'manual' = manualTrigger ? 'manual' : 'auto';
-
-    // 并发锁：同一角色同时只跑一个消化。链路长（审视→回填→整理），没有锁时
-    // 触发重叠会双倍烧钱 + digestedAt/门牌写入互相竞态。
-    if (digestionLocks.has(charId)) {
-        console.log(`🧠 [Digest] 跳过：该角色已有消化在进行`);
-        return null;
-    }
-    digestionLocks.add(charId);
-
-    // ⚠️ 进场即归零，而不是结束时归零。两个理由：
-    //  1. 消化链路可达分钟级，期间新聊天轮 increment 到 51/52…≥50 会再触发——
-    //     结束时归零挡不住这个风暴窗口；进场归零后，消化期间的轮数计入下一个50。
-    //  2. 中途任何异常逃逸都会跳过"结束时归零"，计数器卡死 → 每轮重触发烧钱
-    //     （用户"每聊一句弹一次门牌整理"的事故根因）。进场归零天然免疫。
-    //  失败的代价只是这一批材料等下一个 50 轮——lastDigestTs 只在成功结束时
-    //  推进（markDigested），回看窗口不会因失败而丢内容。
-    resetDigestRounds(charId);
-
-    try {
-    // 收集材料
-    const material = await gatherDigestMaterial(charId);
-
-    // 如果没有任何待消化的东西（含回看窗口），仍然做一次孤儿节点向量化（历史遗留的 embedded:false 补齐）
-    if (material.atticNodes.length === 0 &&
-        material.anticipations.length === 0 &&
-        material.studyNodes.length === 0 &&
-        material.userRoomNodes.length === 0 &&
-        material.selfRoomNodes.length === 0 &&
-        material.recentEpisodes.length === 0) {
-        if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
-        const emptyResult: DigestResult = { resolved: [], deepened: [], faded: [], fulfilled: [], disappointed: [], internalized: [], synthesizedUser: [], selfInsights: [], selfConfused: [], worries: [], aspirations: [], distilled: [] };
-        // 早退分支不跑门牌整理：回看窗口（客厅+卧室）都空 = 上次消化以来门牌房间
-        // 没有任何新节点，整理只会让 LLM 对着旧材料重排——纯烧钱。
-        emptyResult.plateUpdated = [];
-        await saveDigestReport(charId, trigger, userName, null, emptyResult, {}, []);
-        // 计数器已在进场时归零（见函数开头），这里只推进 lastDigestTs
-        markDigested(charId);
-        return emptyResult;
-    }
-
-    console.log(`🧠 [Digest] Starting cognitive digestion for ${charName}: ${material.atticNodes.length} attic, ${material.anticipations.length} anticipations, ${material.studyNodes.length} study, ${material.userRoomNodes.length} user, ${material.selfRoomNodes.length} self, ${material.recentEpisodes.length} episodes(回看)`);
-
-    // LLM 统一消化：失败时不能把送审候选误标成 digestedAt（当作“看过了”永久退场），
-    // 手动触发直接向上抛错展示失败原因，后台自动触发则静默结束等待下一个 50 轮周期。
-    onProgress?.('正在审视记忆');
-    let executed: Awaited<ReturnType<typeof executeActions>>;
-    try {
-        const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
-        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
-        // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
-        executed = await executeActions(actions, charId, material);
-    } catch (err) {
-        if (manualTrigger) throw err;
-        return null;
-    }
+/** 审视结果写回之后的后半程：向量化 → 门牌整理 → 消化日志 → 推进消化时间。本机和云端代跑共用。调用方持消化锁。 */
+export async function finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt, reportId }: {
+    charId: string;
+    charName: string;
+    userName?: string;
+    trigger: 'auto' | 'manual';
+    material: DigestMaterial;
+    executed: ExecutedDigestion;
+    llmConfig: LightLLMConfig;
+    embeddingConfig?: EmbeddingConfig;
+    onProgress?: (stage: string) => void;
+    /** 下次回看窗口从什么时候算起；不给就是现在。云端代跑给读材料的时刻：等结果期间的新经历这次没有审到 */
+    digestedAt?: number;
+    reportId?: string;
+}): Promise<DigestResult> {
     const { result, plateSubmissions } = executed;
 
     // 向量化本次新建的节点 + 任何历史遗留的孤儿节点
@@ -1002,22 +961,103 @@ export async function runCognitiveDigestion(
     result.plateCloudPending = platesCloudPending;
 
     // 消化日志：这次到底消化了什么，可在记忆宫殿 App 回看
-    await saveDigestReport(charId, trigger, userName, material, result, plateSubmissions, plateUpdated, platesCloudPending);
+    await saveDigestReport(charId, trigger, userName, material, result, plateSubmissions, plateUpdated, platesCloudPending, reportId);
 
     // 标记时间（计数器已在进场时归零）
-    markDigested(charId);
+    markDigested(charId, digestedAt);
 
-    const total = result.resolved.length + result.deepened.length + result.faded.length +
-        result.fulfilled.length + result.disappointed.length + result.internalized.length +
-        result.synthesizedUser.length + result.selfInsights.length + result.selfConfused.length +
-        result.worries.length + result.aspirations.length + result.distilled.length;
-    if (total > 0) {
+    if (countDigestChanges(result) > 0) {
         console.log(`✅ [Digest] Complete: ${result.resolved.length} resolved, ${result.deepened.length} deepened, ${result.faded.length} faded, ${result.fulfilled.length} fulfilled, ${result.disappointed.length} disappointed, ${result.internalized.length} internalized, ${result.synthesizedUser.length} synthesized_user, ${result.selfInsights.length} self_insights, ${result.selfConfused.length} self_confused, ${result.worries.length} worries, ${result.aspirations.length} aspirations, ${result.distilled.length} distilled`);
     }
 
     return result;
+}
+
+export async function runCognitiveDigestion(
+    charId: string,
+    charName: string,
+    charPersona: string,
+    llmConfig: LightLLMConfig,
+    manualTrigger: boolean = false,
+    userName?: string,
+    embeddingConfig?: EmbeddingConfig,
+    /** 阶段回调：LLM 调用链较长（审视→回填→整理），让前端能实时告诉用户别走开 */
+    onProgress?: (stage: string) => void,
+): Promise<DigestResult | null> {
+    if (!manualTrigger && readMaintenanceSettings().enabled) return null;
+    const trigger: 'auto' | 'manual' = manualTrigger ? 'manual' : 'auto';
+
+    // 并发锁：同一角色同时只跑一个消化。链路长（审视→回填→整理），没有锁时
+    // 触发重叠会双倍烧钱 + digestedAt/门牌写入互相竞态。
+    const alreadyRunning = () => {
+        console.log(`🧠 [Digest] 跳过：该角色已有消化在进行`);
+        return null;
+    };
+    if (digestionLocks.has(charId)) return alreadyRunning();
+    // 云端那一份先了结：写回结果要占同一把锁，所以排在上锁前面。
+    if (readCloudGenPending('memory-digest', charId) || getCloudGenJob(charId, 'memory-digest')?.status === 'running') {
+        const { clearCloudDigestion } = await import('./digestionCloud');
+        if (!await clearCloudDigestion(charId, manualTrigger)) return alreadyRunning();
+    }
+    const unlock = lockDigestion(charId);
+    if (!unlock) return alreadyRunning();
+
+    // ⚠️ 进场即归零，而不是结束时归零。两个理由：
+    //  1. 消化链路可达分钟级，期间新聊天轮 increment 到 51/52…≥50 会再触发——
+    //     结束时归零挡不住这个风暴窗口；进场归零后，消化期间的轮数计入下一个50。
+    //  2. 中途任何异常逃逸都会跳过"结束时归零"，计数器卡死 → 每轮重触发烧钱
+    //     （用户"每聊一句弹一次门牌整理"的事故根因）。进场归零天然免疫。
+    //  失败的代价只是这一批材料等下一个 50 轮——lastDigestTs 只在成功结束时
+    //  推进（markDigested），回看窗口不会因失败而丢内容。
+    resetDigestRounds(charId);
+
+    try {
+    // 收集材料
+    const snapshotAt = Date.now();
+    const material = await gatherDigestMaterial(charId);
+
+    // 如果没有任何待消化的东西（含回看窗口），仍然做一次孤儿节点向量化（历史遗留的 embedded:false 补齐）
+    if (material.atticNodes.length === 0 &&
+        material.anticipations.length === 0 &&
+        material.studyNodes.length === 0 &&
+        material.userRoomNodes.length === 0 &&
+        material.selfRoomNodes.length === 0 &&
+        material.recentEpisodes.length === 0) {
+        if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
+        const emptyResult: DigestResult = { resolved: [], deepened: [], faded: [], fulfilled: [], disappointed: [], internalized: [], synthesizedUser: [], selfInsights: [], selfConfused: [], worries: [], aspirations: [], distilled: [] };
+        // 早退分支不跑门牌整理：回看窗口（客厅+卧室）都空 = 上次消化以来门牌房间
+        // 没有任何新节点，整理只会让 LLM 对着旧材料重排——纯烧钱。
+        emptyResult.plateUpdated = [];
+        await saveDigestReport(charId, trigger, userName, null, emptyResult, {}, []);
+        // 计数器已在进场时归零（见函数开头），这里只推进 lastDigestTs
+        markDigested(charId);
+        return emptyResult;
+    }
+
+    console.log(`🧠 [Digest] Starting cognitive digestion for ${charName}: ${material.atticNodes.length} attic, ${material.anticipations.length} anticipations, ${material.studyNodes.length} study, ${material.userRoomNodes.length} user, ${material.selfRoomNodes.length} self, ${material.recentEpisodes.length} episodes(回看)`);
+
+    // LLM 统一消化：失败时不能把送审候选误标成 digestedAt（当作“看过了”永久退场），
+    // 手动触发直接向上抛错展示失败原因，后台自动触发则静默结束等待下一个 50 轮周期。
+    onProgress?.('正在审视记忆');
+    // 自动触发的先试云端代跑，切走也不会断；手动触发的用户在等结果，留在本机。
+    if (!manualTrigger) {
+        const cloud = await import('./digestionCloud').catch(error => console.warn('🧠 [Digest] 云端消化加载失败，在本机审视', error));
+        // 只有聊天页给进度回调，它也负责弹结果窗：云端那份回来后照样只弹给聊天页
+        if (await cloud?.submitDigestionToCloud({ charId, charName, charPersona, userName, material, llmConfig, snapshotAt, announce: !!onProgress })) return null;
+    }
+    let executed: ExecutedDigestion;
+    try {
+        const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
+        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
+        // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
+        executed = await executeActions(actions, charId, material);
+    } catch (err) {
+        if (manualTrigger) throw err;
+        return null;
+    }
+    return await finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress });
     } finally {
-        digestionLocks.delete(charId);
+        unlock();
     }
 }
 

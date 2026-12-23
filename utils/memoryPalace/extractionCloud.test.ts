@@ -19,7 +19,8 @@ import { DB } from '../db';
 import * as safeApi from '../safeApi';
 import { processNewMessagesWithAutoArchive } from './autoArchive';
 import { EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './db';
-import { dropCloudExtraction, MEMORY_EXTRACTION_STORED_EVENT, settlePendingExtraction, type PendingExtraction } from './extractionCloud';
+import { dropCloudMemoryWork } from './cloudWork';
+import { MEMORY_EXTRACTION_STORED_EVENT, settlePendingExtraction, type PendingExtraction } from './extractionCloud';
 import { getReliableMemoryPalaceHighWaterMark, setReliableMemoryPalaceHighWaterMark } from './highWaterMark';
 import { syncHistoryToMemory } from './historySync';
 import { EXTRACTION_RETRY_BACKOFF_MS, lockMemoryForTurnRevision, processMessageRange, processNewMessages } from './pipeline';
@@ -506,9 +507,9 @@ describe('清理', () => {
     it('关宫殿（按角色）、清空宫殿（全部）：待处理的清掉，在飞的撤回', async () => {
         embedOk = false;
         await submitAndLand([memory('一起看海')]);
-        dropCloudExtraction('别的角色');
+        dropCloudMemoryWork('别的角色');
         expect(pending()).not.toBeNull();
-        dropCloudExtraction(charId);
+        dropCloudMemoryWork(charId);
         expect(pending()).toBeNull();
 
         await daily();

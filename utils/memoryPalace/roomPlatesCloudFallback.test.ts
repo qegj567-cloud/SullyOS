@@ -19,7 +19,7 @@ const { plateCloudGate, submitPlateConsolidation, readPlateJobInFlight, safeFetc
   safeFetchJson: vi.fn(async () => ({ choices: [{ message: { content: '[]' } }] })),
 }));
 
-vi.mock('./roomPlateCloud', () => ({ plateCloudGate, submitPlateConsolidation, readPlateJobInFlight }));
+vi.mock('./roomPlateCloud', () => ({ plateCloudGate, submitPlateConsolidation, readPlateJobInFlight, enqueuePlateWork: vi.fn() }));
 vi.mock('../safeApi', () => ({ safeFetchJson }));
 // 身份上下文那段拿不到就裸跑（源码里是 try/catch），这里给个空的省得去碰 IndexedDB。
 vi.mock('../db', () => ({ DB: { getAllCharacters: async () => [], getUserProfile: async () => null } }));

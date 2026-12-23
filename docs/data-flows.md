@@ -297,6 +297,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 - 定时主动消息：角色开启主动消息并有待发任务时上传角色快照（`utils/amsgStateSync.ts:188-196`）。
 - 云端生成（日程、人格模拟、梦境、见面）：各有开关，默认开（`utils/cloudGen/settings.ts` 的 `resolveCloudGenFeatureSwitches`）。见面只有会话里的对话和重掷回复走这条，感知开场在本机生成。
 - 记忆提取：没有单独的开关，2.0 开着且角色开了记忆宫殿时，日常自动触发的交给 Worker，积压较多、要分成几份请求时先交最前面一份，其余由之后的触发接着交（`utils/memoryPalace/pipeline.ts` 的 `extractAndStoreMemories`）；手动整理在本机直接发给模型服务商。
+- 事件压缩、认知消化、门牌整理：同样没有单独的开关，日常自动触发的交给 Worker（`utils/memoryPalace/compressionCloud.ts`、`digestionCloud.ts`、`roomPlateCloud.ts`），手动触发的在本机直接发；手动消化只有审视那一次留在本机，尾声的门牌整理仍交给 Worker。
 - 启动时自动补传快照和凭据、补收消息、检查 Worker 更新（`context/OSContext.tsx:2222`、`utils/activeMsgRuntime.ts:3097`、`:3101`）。
 
 上传的内容：
@@ -305,7 +306,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 |---|---|---|
 | 角色快照 | 完整系统提示词：角色设定、世界书、用户资料（名字、简介）、群聊背景、生活记录摘要（经期、用药、记账、运动，允许角色感知药盒时含打包时的下次计划日和已启用的顺延规则）、Apple 健康摘要（iOS 包，两个发送开关都开着才有）、Notion 和飞书日记标题、记忆召回、最近对话转写、作息、歌单、角色与设备时区；对这个角色打开了「供角色使用」的自定义 App 的快捷方式清单和状态文字 | `utils/activeMsgClient.ts` 的 `buildFirePack`，`utils/lifeRecords.ts` 的 `buildMedSummary`，`utils/customApps/shortcuts.ts` 的 `loadCustomAppChatPrompt` |
 | 即时对话 | 本轮发给模型的完整消息（同样含上一行的自定义 App 两段），图片还原成 base64；Worker 认图片外置时，图片按内容哈希单独上传（大图切成 2 MiB 一段）、只传云端还没有的，消息里换成令牌（带图总量超过 16 MiB 时从最老的开始降成文字）；Worker 太旧时图片内联（超过 2 MiB 时降级）；角色名、公网头像地址 | `utils/activeMsgClient.ts` 的 `sendInstantChat`、`packInstantChatMessages`，`utils/amsgChatBlobs.ts` |
-| 云端生成 | 本机这次会发给模型的完整请求，原样。请求里的图片（只有见面会带）与即时对话同样按内容哈希单独上传、只传云端还没有的，任务里只带引用；带图总量超过 16 MiB、外置图片后的文字超过 2 MiB、或图片没能备齐时，这次在本机生成，任务不上传，已经传上去的图片按保留期清理。见面：角色设定、世界书、用户资料、记忆召回、最近对话（含其中的图片）等与本机相同的完整对话请求；重掷时另带被换掉的那条回复。记忆提取：角色名字、设定和世界观，用户名字和设定，待提取的对话原文，相关旧记忆和便利贴的开头片段。另带角色名、完成通知的文案和这次用的模型凭据。只发到用户自己的 Worker，再由它发给用户配置的模型服务商，不经官方后端；开了大陆连接优化时经中转 | `utils/cloudGen/submit.ts`，`utils/activeMsgClient.ts` 的 `packCloudGenMessages`、`ensureChatBlobs`，`apps/DateApp.tsx` 的 `replyFromCloud`，`utils/memoryPalace/extraction.ts` 的 `buildExtractionRequest` |
+| 云端生成 | 本机这次会发给模型的完整请求，原样。请求里的图片（只有见面会带）与即时对话同样按内容哈希单独上传、只传云端还没有的，任务里只带引用；带图总量超过 16 MiB、外置图片后的文字超过 2 MiB、或图片没能备齐时，这次在本机生成，任务不上传，已经传上去的图片按保留期清理。见面：角色设定、世界书、用户资料、记忆召回、最近对话（含其中的图片）等与本机相同的完整对话请求；重掷时另带被换掉的那条回复。记忆提取：角色名字、设定和世界观，用户名字和设定，待提取的对话原文，相关旧记忆和便利贴的开头片段。事件压缩：角色和用户的名字，盒名，盒内近期记忆原文和旧总结；正文太长再精简时是第一次的总结全文。认知消化：角色名字和设定开头、用户名字，送审的困惑、期盼、知识、用户信息、自我认知和近期经历原文。另带角色名、完成通知的文案和这次用的模型凭据。只发到用户自己的 Worker，再由它发给用户配置的模型服务商，不经官方后端；开了大陆连接优化时经中转 | `utils/cloudGen/submit.ts`，`utils/activeMsgClient.ts` 的 `packCloudGenMessages`、`ensureChatBlobs`，`apps/DateApp.tsx` 的 `replyFromCloud`，`utils/memoryPalace/extraction.ts` 的 `buildExtractionRequest` |
 | 用药和饮水提醒 | 用户打开提醒后上传：药名、剂量、频率、起止日、最近的打卡日期、当天饮水量与目标、通知文案（不含计划备注）；选角色提醒时，这些内容会进入发给模型的指令 | `utils/lifeReminders.ts`，`utils/lifeReminderCore.ts` |
 | 定位 | 即时对话里带地名文字，前提是该角色被授权看位置；不带坐标。定时任务固定写「位置未知」 | `utils/chatRequestPayload.ts:397`，`utils/userLocation.ts:153-205` |
 | 模型凭据 | 每个角色的 API 地址、Key、模型名；即时对话每轮都带 | `utils/amsgLlmCredentials.ts:29-39`、`:79-85` |

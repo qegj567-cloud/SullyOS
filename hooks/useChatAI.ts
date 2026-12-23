@@ -19,7 +19,7 @@ import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
 import { loadMusicPlaybackSnapshot, loadMusicHooks } from '../context/MusicContext';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle } from '../utils/memoryPalace';
+import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
 // evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
 // import { evolveFlowNarrative } from '../utils/scheduleGenerator';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
@@ -567,6 +567,15 @@ export const useChatAI = ({
     }, []);
 
     const [lastDigestResult, setLastDigestResult] = useState<DigestResult | null>(null);
+    // 云端代跑的消化在后台写回，没有调用方在等，结果窗由这里弹
+    useEffect(() => {
+        const onFinished = (event: Event) => {
+            const { charId, result } = (event as CustomEvent<{ charId: string; result: DigestResult }>).detail;
+            if (charId === char?.id && countDigestChanges(result) > 0) setLastDigestResult(result);
+        };
+        window.addEventListener(MEMORY_DIGEST_FINISHED_EVENT, onFinished);
+        return () => window.removeEventListener(MEMORY_DIGEST_FINISHED_EVENT, onFinished);
+    }, [char?.id]);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
     const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
@@ -2724,13 +2733,7 @@ export const useChatAI = ({
                             if (result) {
                                 // 自我领悟不再追加到 char.selfInsights（只进不出的旧常驻层）——
                                 // 归宿已改为 self_room 门牌（digestion 内部提交），这里只负责弹窗昭告
-                                const total = result.resolved.length + result.deepened.length + result.faded.length +
-                                    result.fulfilled.length + result.disappointed.length + result.internalized.length +
-                                    result.synthesizedUser.length + result.selfInsights.length + result.selfConfused.length +
-                                    (result.worries?.length || 0) + (result.aspirations?.length || 0) + (result.distilled?.length || 0);
-                                if (total > 0) {
-                                    setLastDigestResult(result);
-                                }
+                                if (countDigestChanges(result) > 0) setLastDigestResult(result);
                             }
                         }
                     })
