@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { YearReviewNumbers } from './numbers';
+import { YEAR_REVIEW_GUIDE_SEEN_KEY } from './opening';
 import YearReviewReport from '../../components/yearReview/YearReviewReport';
 
 const shared = vi.hoisted(() => vi.fn(async (_files: File[]) => 'shared'));
@@ -35,6 +36,7 @@ const numbers: YearReviewNumbers = {
 let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
+    localStorage.setItem(YEAR_REVIEW_GUIDE_SEEN_KEY, '1');
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0));
@@ -46,7 +48,7 @@ beforeEach(() => {
     root = createRoot(host);
     const noop = () => {};
     act(() => root.render(createElement(YearReviewReport, {
-        numbers, ai: null, userName: '小明', char: null, failure: null, targets: [],
+        numbers, ai: null, userName: '小明', replies: { recalled: '我也记得' }, onReply: async () => true, char: null, failure: null, targets: [],
         onExit: noop, onRetry: noop, onChangeChar: noop, onHistory: noop,
     })));
     while (!button('下一页').disabled) act(() => button('下一页').click());
@@ -94,6 +96,14 @@ it('按板块保存：只交出勾选的几页，具体内容默认收着，打�
     await generated(pages);
     expect(shots).toHaveLength(1);
     expect(shots[0]).toContain('第一个秘密');
+
+    // 评论默认带上，关掉只重新生成写过评论的那页
+    expect(shots[0]).toContain('我也记得');
+    shots.length = 0;
+    act(() => button('带上评论').click());
+    await generated(pages);
+    expect(shots).toHaveLength(1);
+    expect(shots[0]).not.toContain('我也记得');
 
     await act(async () => save().click());
     expect(shared.mock.calls[0][0].map(file => file.name.replace(/^.*报告-\d\d-/, ''))).toEqual(['想起你们的事.png', '年度成就.png']);

@@ -15,13 +15,14 @@ import type { ApiCallMeta } from '../apiCallLog';
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { getLocalDateKey } from '../localDate';
 import { buildYearReviewPage, yearReviewPageIds, type YearReviewPageId } from './copy';
+import { isYearReviewMemory } from './memory';
 import type { YearReviewNumbers } from './numbers';
 
 export interface YearReviewAi {
     /** 封面上的一两句话 */
     opening: string;
     /** 各页点评，一页一句；数据是「还没有」的那页为空串 */
-    comments: { total: string; topChar: string; time: string; meet: string; life: string };
+    comments: { total: string; topChar: string; time: string; meet: string; life: string; /** 以前存的报告里没有 */ habits?: string };
     /** 年度回忆，至多 3 条，month 是 1–12 */
     memories: { month: number; text: string }[];
     /** 年度关键词，至多 3 个 */
@@ -38,7 +39,7 @@ export const YEAR_REVIEW_PROMPT_MARKER = '### [年度报告点评任务]';
 /** 给模型的材料总长上限（字），数字部分也算在内。 */
 export const YEAR_REVIEW_MATERIAL_LIMIT = 6000;
 
-const NUMBER_PAGES: YearReviewPageId[] = ['firstDay', 'total', 'topChar', 'withChar', 'firstTalk', 'bestMonth', 'hours', 'lights', 'meet', 'memory', 'neural', 'recalled', 'story', 'wishes', 'life'];
+const NUMBER_PAGES: YearReviewPageId[] = ['firstDay', 'total', 'topChar', 'withChar', 'firstTalk', 'bestMonth', 'hours', 'lights', 'phrases', 'habits', 'apart', 'notes', 'meet', 'memory', 'neural', 'recalled', 'story', 'wishes', 'once', 'life'];
 
 /** 数字快照的文字版，和页面上显示的一字不差。 */
 export function yearReviewNumbersText(numbers: YearReviewNumbers, userName: string): string {
@@ -103,6 +104,11 @@ export function pickKeyDayMemories(input: {
         const key = numbers.hours.busiestDay.date;
         days.push({ label: `${monthDayOf(key)}，话最多的一天`, memories: on([key]), note: null });
     }
+    const streak = numbers.chat?.habits.find(habit => habit.key === 'streak');
+    if (streak && streak.kind !== 'prompt') {
+        const key = dayKeyOf(streak.at);
+        days.push({ label: `${monthDayOf(key)}，你连着发了 ${streak.count} 条`, memories: on([key]), note: null });
+    }
     return days;
 }
 
@@ -164,7 +170,8 @@ ${input.material}
     "topChar": "看到最常聊的人时的一句点评",
     "time": "看到聊天时间习惯时的一句点评",
     "meet": "看到见面与通话时的一句点评",
-    "life": "看到生活记录时的一句点评"
+    "life": "看到生活记录时的一句点评",
+    "habits": "看到你们的小习惯时的一句点评；你连着发了很多条的那天如果留有记忆，就说说那天怎么了"
   },
   "memories": [{ "month": 3, "text": "一句话写一件事" }],
   "keywords": [{ "word": "关键词", "reason": "一句解释" }],
@@ -177,7 +184,8 @@ ${input.material}
 - 每句点评只能用上面给的数字，不许编数字，不许写没发生过的事。
 - 提到记忆时照原文说，不添原文没有的细节。记忆只标了月份，不知道具体是哪一天、几点：不要给它补日期或钟点，也不要把它和数字里的某个日子（最晚的一次、话最多的一天这类）说成同一件事，除非记忆原文写明了那个日期。
 - 「点了名的几天」里列出的记忆确定发生在那一天，可以直接说那天的事；那里写着没有留下记忆、或者不是和你聊的日子，只说数字，不猜当天发生了什么。
-- 某项数据写的是「还没有」，那一句留空字符串。
+- 某项数据写的是「还没有」，或者上面没有这一项，那一句留空字符串。
+- 写着「只有你们知道」的内容不在材料里，不要猜是什么。
 - memories 至多三条，只能从上面给的月度总结和记忆片段里挑，尽量分散在不同月份；month 填 1 到 12 的数字。
 - keywords 正好三个。
 - 只输出 JSON，不要任何别的文字。`;
@@ -204,6 +212,7 @@ export function parseYearReviewAi(raw: string): YearReviewAi | null {
             time: clip(comments.time, 120),
             meet: clip(comments.meet, 120),
             life: clip(comments.life, 120),
+            habits: clip(comments.habits, 120),
         },
         memories: list(parsed.memories)
             .map(m => ({ month: parseInt(String(m.month), 10), text: clip(m.text, 80) }))
@@ -234,14 +243,14 @@ async function readYearMemories(char: CharacterProfile, numbers: YearReviewNumbe
         .filter(([month, text]) => month.startsWith(`${year}-`) && typeof text === 'string' && text.trim())
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([month, text]) => ({ month, text }));
-    const nodes = await MemoryNodeDB.getByCharId(char.id).catch(() => []);
+    const nodes = (await MemoryNodeDB.getByCharId(char.id).catch(() => [])).filter(node => !isYearReviewMemory(node));
     const palaceMemories = nodes
         .filter(n => !n.archived && n.content?.trim() && new Date(n.createdAt).getFullYear() === year)
         .sort((a, b) => b.importance - a.importance || a.createdAt - b.createdAt)
         .slice(0, 40)
         .map(n => ({ month: new Date(n.createdAt).getMonth() + 1, text: n.content }));
     // 点了名的几天连归档进事件盒的条目一起找：它们留着原事件的日期和原文
-    const keyDays = pickKeyDayMemories({ numbers, charId: char.id, userName, dailyMemories: char.memories ?? [], nodes });
+    const keyDays = pickKeyDayMemories({ numbers, charId: char.id, userName, dailyMemories: (char.memories ?? []).filter(memory => !isYearReviewMemory(memory)), nodes });
     return { keyDays, monthlySummaries, palaceMemories };
 }
 

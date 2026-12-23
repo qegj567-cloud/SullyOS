@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-    isYearReviewIntroPeriod, isYearReviewOpen, markYearReviewIntroSeen, shouldShowYearReviewIntro, YEAR_REVIEW_INTRO_SEEN_KEY,
+    isYearReviewIntroPeriod, isYearReviewOpen, markYearReviewIntroSeen, shouldShowYearReviewIntro, YEAR_REVIEW_GUIDE_SEEN_KEY, YEAR_REVIEW_INTRO_SEEN_KEY,
 } from './opening';
 import { privateLocalExcluded } from '../userSpaceBackup';
 import { isSharedSpaceKey } from '../userSpaces';
@@ -38,7 +38,9 @@ describe('开场页只出一次', () => {
     });
 
     it('标记按用户空间隔离，属于设备状态、不进备份', () => {
-        expect(isSharedSpaceKey(YEAR_REVIEW_INTRO_SEEN_KEY)).toBe(false);
-        expect(privateLocalExcluded(YEAR_REVIEW_INTRO_SEEN_KEY)).toBe(true);
+        for (const key of [YEAR_REVIEW_INTRO_SEEN_KEY, YEAR_REVIEW_GUIDE_SEEN_KEY]) {
+            expect(isSharedSpaceKey(key)).toBe(false);
+            expect(privateLocalExcluded(key)).toBe(true);
+        }
     });
 });

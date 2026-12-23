@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { DB } from '../db';
-import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, YEAR_REVIEW_HISTORY_KEY } from './history';
+import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, saveYearReviewReplies, YEAR_REVIEW_HISTORY_KEY } from './history';
 
 const record = (charName: string) => ({
     year: 2026, charId: `id-${charName}`, charName,
@@ -26,6 +26,15 @@ it('追加、按新到旧读、按 id 删', async () => {
     await deleteYearReviewRecord(a.id);
     expect((await readYearReviewHistory()).map(r => r.id)).toEqual([b.id]);
     await deleteYearReviewRecord('不存在');
+    expect(await readYearReviewHistory()).toHaveLength(1);
+});
+
+it('评论存进那一份；同时改几处不会互相盖掉；那份删掉后保存要报错', async () => {
+    const a = await addYearReviewRecord(record('Sully'), 1000);
+    const [, b] = await Promise.all([saveYearReviewReplies(a.id, { total: '好多' }), addYearReviewRecord({ ...record('x'), charId: null, charName: null, ai: null, replies: { hours: '困' } }, 2000)]);
+    expect((await readYearReviewHistory()).map(r => r.replies)).toEqual([{ hours: '困' }, { total: '好多' }]);
+    await deleteYearReviewRecord(b.id);
+    await expect(saveYearReviewReplies(b.id, { hours: '不困' })).rejects.toThrow('已经不在历史里');
     expect(await readYearReviewHistory()).toHaveLength(1);
 });
 

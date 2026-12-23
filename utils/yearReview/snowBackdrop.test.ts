@@ -43,7 +43,7 @@ afterEach(() => {
 
 const noop = () => {};
 const open = (photo: YearPhoto, shown = numbers, ai: YearReviewAi | null = null) => act(() => root.render(createElement(YearReviewReport, {
-    initialPhoto: photo, preferredId: 'c1', numbers: shown, ai, userName: '小明', char: ai && { name: 'Sully' }, failure: null, targets: [],
+    initialPhoto: photo, preferredId: 'c1', numbers: shown, ai, userName: '小明', replies: {}, onReply: async () => true, char: ai && { name: 'Sully' }, failure: null, targets: [],
     onExit: noop, onRetry: noop, onChangeChar: noop, onHistory: noop,
 })));
 const next = () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === '下一页')!;

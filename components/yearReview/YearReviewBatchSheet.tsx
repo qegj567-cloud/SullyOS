@@ -39,8 +39,8 @@ async function pageImage(canvas: HTMLCanvasElement): Promise<PageImage> {
 export default function YearReviewBatchSheet({ pages, photo, showPage, captureTarget, onClose }: {
     pages: YearReviewPageText[];
     photo: YearPhoto;
-    /** 让报告翻到第几页，open 是露不显示具体内容 */
-    showPage: (index: number, open: boolean) => void;
+    /** 让报告翻到第几页，open 是显不显示具体内容，withReply 是带不带评论 */
+    showPage: (index: number, open: boolean, withReply: boolean) => void;
     captureTarget: () => HTMLElement | null;
     onClose: () => void;
 }) {
@@ -48,6 +48,7 @@ export default function YearReviewBatchSheet({ pages, photo, showPage, captureTa
     const [images, setImages] = useState<Partial<Record<YearReviewPageId, PageImage | 'failed'>>>({});
     const [picked, setPicked] = useState<ReadonlySet<YearReviewPageId>>(new Set());
     const [open, setOpen] = useState(false);
+    const [withReply, setWithReply] = useState(true);
     const [attempt, setAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
     const [status, setStatus] = useState('');
@@ -71,7 +72,7 @@ export default function YearReviewBatchSheet({ pages, photo, showPage, captureTa
                 if (done && done !== 'failed') continue;
                 let image: PageImage | 'failed' = 'failed';
                 try {
-                    showPage(index, open);
+                    showPage(index, open, withReply);
                     await settled();
                     const target = live && captureTarget();
                     const canvas = target && await makePageImage(target, photo, () => live);
@@ -86,20 +87,20 @@ export default function YearReviewBatchSheet({ pages, photo, showPage, captureTa
         return () => { live = false; };
         // 报告、合影和徽章在面板打开期间不会变，只有开关和重试要接着生成
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, attempt]);
+    }, [open, withReply, attempt]);
 
-    /** 只有带私密内容的几页要重新生成 */
-    function toggleOpen(next: boolean) {
+    /** 开关只影响其中几页，丢掉这几页的图重新生成 */
+    function redo(affected: (page: YearReviewPageText) => boolean) {
         const kept = { ...images };
-        for (const { id, secret } of pages) {
-            const image = secret && kept[id];
+        for (const page of pages) {
+            const { id } = page;
+            const image = affected(page) && kept[id];
             if (!image) continue;
             if (image !== 'failed') URL.revokeObjectURL(image.thumb);
             delete kept[id];
         }
         made.current = kept;
         setImages(kept);
-        setOpen(next);
         setStatus('');
     }
 
@@ -159,7 +160,11 @@ export default function YearReviewBatchSheet({ pages, photo, showPage, captureTa
         <footer className="flex shrink-0 flex-col gap-3 border-t border-slate-200 bg-[#fffefe] px-5 pt-3" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 16px)' }}>
             {pages.some(page => page.secret) && <div className="flex items-center justify-between gap-3">
                 <span className="text-[15px] font-semibold text-slate-700">显示具体内容</span>
-                <Switch checked={open} onChange={toggleOpen} aria-label="显示具体内容" />
+                <Switch checked={open} onChange={next => { redo(page => page.secret); setOpen(next); }} aria-label="显示具体内容" />
+            </div>}
+            {pages.some(page => page.reply) && <div className="flex items-center justify-between gap-3">
+                <span className="text-[15px] font-semibold text-slate-700">带上评论</span>
+                <Switch checked={withReply} onChange={next => { redo(page => !!page.reply); setWithReply(next); }} aria-label="带上评论" />
             </div>}
             {status && <p role="status" className="m-0 text-center text-xs text-slate-500">{status}</p>}
             <button type="button" disabled={!chosen.length || waiting || saving} onClick={() => void save()}

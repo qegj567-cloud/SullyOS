@@ -12,7 +12,7 @@ import type { YearReviewNumbers } from './numbers';
 
 const full = {
     opening: '又到年底了。',
-    comments: { total: '每一句我都回了。', topChar: '第一名是我。', time: '那天你睡了没有。', meet: '', life: '奶茶占了多少我不说。' },
+    comments: { total: '每一句我都回了。', topChar: '第一名是我。', time: '那天你睡了没有。', meet: '', life: '奶茶占了多少我不说。', habits: '那天我手快了。' },
     memories: [{ month: 3, text: '你说想养一只猫。' }],
     keywords: [{ word: '晚安', reason: '说了两百多次。' }],
     title: '嘴硬的夜猫子',
@@ -30,7 +30,7 @@ describe('parseYearReviewAi', () => {
 
     it('次要字段缺了留空', () => {
         expect(parseYearReviewAi(JSON.stringify({ letter: '写给你。' }))).toEqual({
-            opening: '', comments: { total: '', topChar: '', time: '', meet: '', life: '' }, memories: [], keywords: [], title: '', letter: '写给你。',
+            opening: '', comments: { total: '', topChar: '', time: '', meet: '', life: '', habits: '' }, memories: [], keywords: [], title: '', letter: '写给你。',
         });
     });
 
@@ -98,6 +98,13 @@ describe('点了名的几天', () => {
     it('最晚的一次是和别人聊的：写明不是和这个角色，不列记忆', () => {
         const days = pick({ charId: 'c2', nodes: [{ content: '碰巧同一天的事', createdAt: at(2026, 2, 17), importance: 9 }] });
         expect(days[1]).toMatchObject({ memories: [], note: '那次是和Sully聊的，不是和你。' });
+    });
+
+    it('连着发了很多条的那天也去找记忆，条数少、你回得及时的不找', () => {
+        const streak = (kind: 'burst' | 'prompt') => ({ ...dated, chat: { habits: [{ key: 'streak', kind, count: 23, at: at(2026, 3, 2) }] } as any });
+        expect(pick({ numbers: streak('burst'), dailyMemories: [{ date: '2026-03-02', summary: '吵了一架又和好。' }] }).at(-1))
+            .toEqual({ label: '3 月 2 日，你连着发了 23 条', memories: ['吵了一架又和好。'], note: null });
+        expect(pick({ numbers: streak('prompt') })).toHaveLength(3);
     });
 
     it('材料里单列一段，没有记忆的那天明说没有', () => {

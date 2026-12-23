@@ -10,8 +10,11 @@ import type { CharacterProfile } from '../../types';
 import { trackEvent } from '../../utils/analytics';
 import { refreshUsageStats, summarizeUsage, type UsageStats } from '../../utils/usageStats';
 import { generateYearReviewAi, type YearReviewAi, type YearReviewAiResult } from '../../utils/yearReview/ai';
-import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, type YearReviewRecord } from '../../utils/yearReview/history';
+import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, saveYearReviewReplies, type YearReviewRecord } from '../../utils/yearReview/history';
 import { readYearReviewBond } from '../../utils/yearReview/bond';
+import { readYearReviewChat } from '../../utils/yearReview/chat';
+import type { YearReviewPageId, YearReviewReplies } from '../../utils/yearReview/copy';
+import { saveYearReviewMemory } from '../../utils/yearReview/memory';
 import { addCharacterNumbers, collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import YearPhotoEditor from './YearPhotoEditor';
@@ -35,6 +38,9 @@ type View =
         charId: string | null;
         charName: string | null;
         failure: { kind: YearReviewFailure; char: CharacterProfile } | null;
+        replies: YearReviewReplies;
+        /** 历史里的编号；还没存进历史时为 null */
+        recordId: string | null;
         /** 退出时回到哪 */
         from: 'pick' | 'history';
     };
@@ -60,7 +66,7 @@ const Screen: React.FC<{ onBack: () => void; backLabel: string; children: React.
 );
 
 export default function YearReviewSession({ onClose }: { onClose: () => void }) {
-    const { characters, groups, userProfile, apiConfig, addToast } = useOS();
+    const { characters, groups, userProfile, apiConfig, addToast, updateCharacter } = useOS();
     const [view, setView] = useState<View>({ kind: 'loading' });
     const [progress, setProgress] = useState<{ read: number; total: number } | null>(null);
     const [stats, setStats] = useState<UsageStats | null>(null);
@@ -116,35 +122,56 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const targets = useMemo(() => sorted.map(c => ({ id: c.id, name: c.name, avatar: c.avatar })), [sorted]);
     const charById = (id: string | null) => (id ? characters.find(c => c.id === id) : undefined);
 
-    const generate = async (char: CharacterProfile) => {
+    /** carry 是点评没写成时已经写下的评论，重试后跟到新的那份里，原来那份不留 */
+    const generate = async (char: CharacterProfile, carry?: { replies: YearReviewReplies; recordId: string | null }) => {
         if (!base || !stats) return;
         const controller = new AbortController();
         abortRef.current = controller;
         setView({ kind: 'generating', char });
         let numbers = addCharacterNumbers(base, stats, char);
-        try {
-            numbers = { ...numbers, bond: await readYearReviewBond(char, numbers.year, userProfile.name) };
-        } catch (error) {
-            console.warn('[YearReview] 记忆那几页的数字没能读出来，这份报告不带它们', error);
-        }
+        const [bond, chat] = await Promise.all([
+            readYearReviewBond(char, numbers.year, userProfile.name).catch(error => {
+                console.warn('[YearReview] 记忆那几页的数字没能读出来，这份报告不带它们', error);
+                return undefined;
+            }),
+            // 今年没聊过就没有可翻的
+            numbers.withChar ? readYearReviewChat(char, numbers.year, userProfile.name, Date.now(), controller.signal).catch(error => {
+                if (controller.signal.aborted) return undefined;
+                console.warn('[YearReview] 和这个角色的聊天没能读出来，这份报告不带口头禅那几页', error);
+                return undefined;
+            }) : undefined,
+        ]);
+        numbers = { ...numbers, bond, chat };
         const result: YearReviewAiResult = controller.signal.aborted ? { status: 'cancelled' }
             : await generateYearReviewAi({ char, user: userProfile, apiConfig, numbers, signal: controller.signal });
         if (abortRef.current === controller) abortRef.current = null;
         trackEvent('生成年度报告', { 结果: RESULT_LABEL[result.status], 所选角色: char.id === sorted[0]?.id ? '第一名' : '其他' });
         if (!alive.current) return;
         if (result.status === 'cancelled') { setView({ kind: 'pick' }); return; }
+        const replies = carry?.replies ?? {};
         if (result.status !== 'ok') {
-            setView({ kind: 'report', numbers, ai: null, charId: null, charName: null, failure: { kind: result.status, char }, from: 'pick' });
+            setView({ kind: 'report', numbers, ai: null, charId: null, charName: null, failure: { kind: result.status, char }, replies, recordId: carry?.recordId ?? null, from: 'pick' });
             return;
         }
+        let recordId: string | null = null;
         try {
-            await addYearReviewRecord({ year: numbers.year, charId: char.id, charName: char.name, numbers, ai: result.ai });
-            loadHistory();
-        } catch {
+            recordId = (await addYearReviewRecord({ year: numbers.year, charId: char.id, charName: char.name, numbers, ai: result.ai, replies })).id;
+        } catch (error) {
+            console.error('[YearReview] 年度报告存进历史失败', error);
             // 历史读坏了时 addYearReviewRecord 先读就抛，不会盖掉原来的内容
             addToast('这份报告没能存进历史', 'error');
         }
-        if (alive.current) setView({ kind: 'report', numbers, ai: result.ai, charId: char.id, charName: char.name, failure: null, from: 'pick' });
+        if (recordId && carry?.recordId) {
+            await deleteYearReviewRecord(carry.recordId)
+                .catch(error => console.warn('[YearReview] 没写成点评的那份没能删掉，历史里会多一份', error));
+        }
+        loadHistory();
+        // 记忆在后台写，不耽误看报告
+        saveYearReviewMemory({ char, numbers, ai: result.ai, userName: userProfile.name, updateCharacter }).catch(error => {
+            console.error('[YearReview] 年度报告没能写进角色的记忆', error);
+            addToast(`这份报告没能写进 ${char.name} 的记忆`, 'error');
+        });
+        if (alive.current) setView({ kind: 'report', numbers, ai: result.ai, charId: char.id, charName: char.name, failure: null, replies, recordId, from: 'pick' });
     };
 
     const start = () => {
@@ -157,18 +184,39 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
         }
         setPhoto({});
         trackEvent('年度报告不点评');
-        setView({ kind: 'report', numbers: base, ai: null, charId: null, charName: null, failure: null, from: 'pick' });
+        setView({ kind: 'report', numbers: base, ai: null, charId: null, charName: null, failure: null, replies: {}, recordId: null, from: 'pick' });
+    };
+
+    /** 没存进历史的报告（不点评、点评没写成）写下第一条评论时存成一份，免得评论丢掉。 */
+    const saveReply = async (page: YearReviewPageId, text: string): Promise<boolean> => {
+        if (view.kind !== 'report') return false;
+        const { numbers, ai, charId, charName, replies: before, recordId } = view;
+        const { [page]: previous, ...others } = before;
+        const replies: YearReviewReplies = text ? { ...others, [page]: text } : others;
+        try {
+            let id = recordId;
+            if (id) await saveYearReviewReplies(id, replies);
+            else id = (await addYearReviewRecord({ year: numbers.year, charId, charName, numbers, ai, replies })).id;
+            trackEvent('年度报告评论', { 操作: !text ? '删除' : previous ? '修改' : '新写' });
+            loadHistory();
+            setView(current => (current.kind === 'report' && current.numbers === numbers ? { ...current, replies, recordId: id } : current));
+            return true;
+        } catch (error) {
+            console.error('[YearReview] 年度报告的评论没能保存', error);
+            addToast('评论没能保存，请重试', 'error');
+            return false;
+        }
     };
 
     const openRecord = (record: YearReviewRecord) => {
         trackEvent('回看年度报告');
-        setView({ kind: 'report', numbers: record.numbers, ai: record.ai, charId: record.charId, charName: record.charName, failure: null, from: 'history' });
+        setView({ kind: 'report', numbers: record.numbers, ai: record.ai, charId: record.charId, charName: record.charName, failure: null, replies: record.replies ?? {}, recordId: record.id, from: 'history' });
     };
 
     const removeRecord = async (record: YearReviewRecord) => {
         const ok = await requestConfirm({
             title: '删除这份报告',
-            message: `将删除 ${record.charName} 在 ${timeText(record.createdAt)} 写的这份报告，此操作不可撤销。`,
+            message: `将删除${record.charName ? ` ${record.charName} 在 ${timeText(record.createdAt)} 写的` : ` ${timeText(record.createdAt)} 存下的`}这份报告${Object.keys(record.replies ?? {}).length ? '和其中的评论' : ''}，此操作不可撤销。`,
             confirmText: '删除',
             variant: 'danger',
         });
@@ -245,7 +293,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                     {option(NONE, '不用点评', '只看数字，不调用模型')}
                 </div>
 
-                <p className="m-0 shrink-0 text-xs leading-[1.7] text-slate-500">{choice === NONE ? '不调用模型，这份报告不会存进历史。' : '会用对话模型请 TA 写一次点评，写好的报告会存进历史。'}</p>
+                <p className="m-0 shrink-0 text-xs leading-[1.7] text-slate-500">{choice === NONE ? '不调用模型。写过评论的报告会存进历史。' : '会用对话模型请 TA 写一次点评。写好的报告会存进历史，TA 也会记得。'}</p>
             </div>
             <div className="mt-auto flex shrink-0 flex-col gap-1">
                 <button type="button" onClick={start} className="h-[52px] rounded-[18px] bg-[#66735a] text-base font-bold text-white">{choice === NONE ? '开始' : '下一步'}</button>
@@ -265,13 +313,13 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
                         : <ul className="-mx-1 m-0 flex min-h-0 list-none flex-col gap-2.5 no-scrollbar overflow-y-auto px-1 py-0">
                             {history.map(record => <li key={record.id} className="flex items-center gap-2 rounded-[20px] border border-slate-200 bg-[#fffefe] py-2 pl-3 pr-2">
                                 <button type="button" onClick={() => openRecord(record)} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
-                                    <YearReviewAvatar name={record.charName} avatar={charById(record.charId)?.avatar} size={40} />
+                                    <YearReviewAvatar name={record.charName ?? userProfile.name} avatar={record.charName ? charById(record.charId)?.avatar : userProfile.avatar} size={40} />
                                     <span className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="truncate text-base font-bold text-slate-800">{record.charName}</span>
-                                        <span className="truncate text-xs text-slate-500">{timeText(record.createdAt)}</span>
+                                        <span className="truncate text-base font-bold text-slate-800">{record.charName ?? '没有点评'}</span>
+                                        <span className="truncate text-xs text-slate-500">{timeText(record.createdAt)}{Object.keys(record.replies ?? {}).length ? ` · ${Object.keys(record.replies!).length} 条评论` : ''}</span>
                                     </span>
                                 </button>
-                                <button type="button" onClick={() => void removeRecord(record)} aria-label={`删除 ${record.charName} 的报告`}
+                                <button type="button" onClick={() => void removeRecord(record)} aria-label={record.charName ? `删除 ${record.charName} 的报告` : '删除没有点评的报告'}
                                     className="shrink-0 rounded-full px-3 py-2 text-xs font-bold text-red-500 active:bg-red-50">删除</button>
                             </li>)}
                         </ul>}
@@ -294,12 +342,15 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
             numbers={view.numbers}
             ai={view.ai}
             userName={userProfile.name}
+            userAvatar={userProfile.avatar}
+            replies={view.replies}
+            onReply={saveReply}
             char={view.charName ? { name: view.charName, avatar: char?.avatar } : null}
             failure={view.failure ? { kind: view.failure.kind, charName: view.failure.char.name } : null}
             topCharAvatar={top?.kind === 'character' ? charById(top.id)?.avatar : undefined}
             targets={targets}
             onExit={back}
-            onRetry={() => { if (view.failure) void generate(view.failure.char); }}
+            onRetry={() => { if (view.failure) void generate(view.failure.char, { replies: view.replies, recordId: view.recordId }); }}
             onChangeChar={() => { trackEvent('再生成年度报告'); if (selected === NONE) setSelected(null); setView({ kind: 'pick' }); }}
             onHistory={() => setView({ kind: 'history' })}
         />;

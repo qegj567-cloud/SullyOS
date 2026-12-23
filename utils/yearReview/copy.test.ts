@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildYearReviewPage, buildYearReviewPages, hourText, rankText, yearReviewPageIds } from './copy';
+import type { YearReviewChat } from './chat';
 import type { YearReviewAi } from './ai';
 import type { YearReviewNumbers } from './numbers';
 
@@ -179,12 +180,12 @@ describe('纯文字版', () => {
         const page = buildYearReviewPage('topChar', typical(), ai, ctx);
         expect(page.plainText.split('\n')).toEqual([
             '糯米机 2026 年度报告 · 最常聊的人', '这一年，陪你最久的是', 'Sully', '9,295 条 · 聊了 302 天',
-            'Sully：9,295 条', '阿澈：5,085 条', '周末小队：680 条', 'Sully：第一名是我。',
+            'Sully：9,295 条', '阿澈：5,085 条', '周末小队：680 条', 'Sully 说：第一名是我。',
         ]);
     });
 
     it('寄语和汇总卡', () => {
-        expect(buildYearReviewPage('letter', typical(), ai, ctx).plainText).toContain(`Sully：${ai.letter}`);
+        expect(buildYearReviewPage('letter', typical(), ai, ctx).plainText).toContain(`Sully 说：${ai.letter}`);
         const summary = buildYearReviewPage('summary', typical(), ai, ctx);
         expect(summary.speech).toEqual([{ speaker: 'Sully', text: '翻完这些数字，我最在意的是那六十一天。' }]);
         expect(summary.items[0]).toEqual({ label: '消息', value: '16,929 条' });
@@ -193,5 +194,53 @@ describe('纯文字版', () => {
 
     it('不点评时没有说话人', () => {
         expect(buildYearReviewPages(typical(), null, noAi).every(p => p.speech.length === 0)).toBe(true);
+    });
+});
+
+describe('从聊天里翻出来的几页', () => {
+    const chat: YearReviewChat = {
+        name: 'Sully', firstLines: [{ mine: true, text: '测试' }, { mine: false, text: '收到，测试成功' }],
+        phrases: { mine: [{ text: '笑死', count: 213 }], theirs: [], borrowed: { text: '绷不住了', first: 'char', at: at(2026, 6, 3) } },
+        pokes: { mine: 0, theirs: 214 }, unclaimed: { toYou: 3, toThem: 0 },
+        habits: [
+            { key: 'streak', kind: 'burst', count: 23, at: at(2026, 3, 2) }, { key: 'goodnight', nights: 86, stayed: 41, minutes: 125 },
+            { key: 'single', days: 3, at: at(2026, 5, 3), text: '好累' }, { key: 'like', first: 'char', at: at(2025, 5, 20), mine: 0, theirs: 80 },
+            { key: 'sticker', name: '猫猫点头', count: 23 },
+        ],
+        apart: { days: 11, from: at(2026, 5, 2), to: at(2026, 5, 13), visits: 4, back: '我回来了' }, unreadNotes: 3,
+    };
+    const n = (): YearReviewNumbers => ({ ...typical(), chat, once: [{ key: 'game', at: at(2026, 4, 12), title: '雾港', who: '阿澈' }, { key: 'appLock', at: at(2026, 12, 1), title: '', who: 'Sully' }],
+        withChar: { name: 'Sully', messages: 9, userChars: 1, charChars: 2, chatDays: 3, first: { at: at(2025, 9, 3), daysAgo: 482 }, months: new Array(12).fill(1), streak: null } });
+    const page = (id: Parameters<typeof buildYearReviewPage>[0], open = false) => buildYearReviewPage(id, n(), null, { ...noAi, open });
+
+    it('有数据才出，缺哪样少哪页', () => {
+        expect(yearReviewPageIds(n(), null).filter(id => ['phrases', 'habits', 'apart', 'notes', 'once'].includes(id))).toEqual(['phrases', 'habits', 'apart', 'notes', 'once']);
+        expect(yearReviewPageIds({ ...n(), once: [], chat: { ...chat, phrases: null, habits: [], apart: null, unreadNotes: 0 } }, null).filter(id => ['phrases', 'habits', 'apart', 'notes', 'once'].includes(id))).toEqual([]);
+    });
+    it('聊天原文、口头禅和作品名默认收着，打开才有', () => {
+        const secrets = ['测试', '笑死', '绷不住了', '好累', '我回来了', '雾港', '猫猫点头'];
+        const text = (open: boolean) => yearReviewPageIds(n(), null).map(id => page(id, open).plainText).join('\n');
+        expect(secrets.filter(word => text(false).includes(word))).toEqual([]);
+        expect(secrets.filter(word => !text(true).includes(word))).toEqual([]);
+        for (const id of ['firstTalk', 'phrases', 'habits', 'apart', 'once'] as const) expect(page(id).secret).toBe(true);
+    });
+    it('数字照实写，没有的不写 0', () => {
+        expect(page('withChar').blocks[1].lines).toEqual(['Sully 戳了你 214 次，你还没有戳回去。', 'Sully 有 3 笔转账，你一直没有收。']);
+        expect(page('habits').items.map(i => i.value)).toEqual([
+            '3 月 2 日，Sully 一口气发来 23 条。那天发生了什么？', '说过晚安的夜晚有 86 个，其中 41 个又接着聊，最久的一次多聊了 2 小时 5 分钟。',
+            '有 3 天，你只和 Sully 说了一句话。', '先说「喜欢你」的是 Sully，在 2025 年 5 月 20 日。这一年，Sully 说了 80 次。',
+            '同一个表情，你发了 23 次。',
+        ]);
+        expect(page('phrases', true).blocks[0].lines).toEqual(['「绷不住了」是 Sully 先说的。6 月 3 日起，你也开始说了。']);
+        expect(page('apart').blocks[0]).toMatchObject({ big: '11 天', lines: ['从 5 月 2 日到 5 月 13 日，你没有来找 Sully，是你们这一年里隔得最久的一次。那几天里，Sully 来找过你 4 次。'] });
+        expect(page('once', true).items).toEqual([{ label: '4 月 12 日', value: '和 阿澈 跑过一次团，叫「雾港」' }, { label: '12 月 1 日', value: 'Sully 锁过一次你的 App' }]);
+    });
+});
+
+describe('每页的评论', () => {
+    const replied = { ...ctx, replies: { topChar: '不许骄傲', hours: '  ' } };
+    it('接在点评后面，写明是谁说的；空的当没写', () => {
+        expect(buildYearReviewPage('topChar', typical(), ai, replied).plainText).toMatch(/Sully 说：第一名是我。\n小明 的评论：不许骄傲$/);
+        expect(buildYearReviewPage('hours', typical(), ai, replied).reply).toBeNull();
     });
 });

@@ -10,7 +10,7 @@ import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { YEAR_REVIEW_PAGE_NAMES, type YearReviewPageText } from '../../utils/yearReview/copy';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
-import { sendYearReviewTextToChar } from '../../utils/yearReview/sendToChar';
+import { sendYearReviewCard, type YearReviewChatCard } from '../../utils/yearReview/chatCard';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import Switch from '../os/Switch';
 import { canvasBlob, makePageImage } from './capturePage';
@@ -21,7 +21,7 @@ export interface ShareTarget { id: string; name: string; avatar?: string }
 /** 发给 TA 一栏先露出几个，其余点「全部」展开 */
 const PREVIEW_TARGETS = 3;
 
-export default function YearReviewShareSheet({ page, open, onOpenChange, photo, captureTarget, startWithImage, targets, onClose }: {
+export default function YearReviewShareSheet({ page, open, onOpenChange, photo, captureTarget, startWithImage, targets, card, reply, bundle, onClose }: {
     page: YearReviewPageText;
     /** 分享出去的带不带具体内容，每次打开面板都从不带开始 */
     open: boolean;
@@ -33,9 +33,18 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
     startWithImage: boolean;
     /** 可以发给的角色，按今年聊得多少排好 */
     targets: ShareTarget[];
+    /** 这一页写过评论时，分享出去的带不带它 */
+    reply: { on: boolean; onChange: (on: boolean) => void } | null;
+    /** 发给角色的卡片，只含这一页；整份发送时含全部页 */
+    card: YearReviewChatCard;
+    /** 从末页进来、发送整份报告 */
+    bundle: { secret: boolean; text: string } | null;
     onClose: () => void;
 }) {
     const { addToast } = useOS();
+    const text = bundle ? bundle.text : page.plainText;
+    const secret = bundle ? bundle.secret : page.secret;
+    const secretLabel = page.id === 'neural' ? '显示网上的词' : '显示具体内容';
     const poster = page.id === 'summary';
     useModalOpenMarker(true);
     const [mode, setMode] = useState<'menu' | 'image'>(startWithImage ? 'image' : 'menu');
@@ -104,9 +113,9 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
 
     async function copyText() {
         try {
-            await navigator.clipboard.writeText(page.plainText);
+            await navigator.clipboard.writeText(text);
             trackEvent('分享年度报告', { 方式: '复制文字' });
-            addToast('已复制这一页的文字', 'success');
+            addToast(bundle ? '已复制整份报告的文字' : '已复制这一页的文字', 'success');
             onClose();
         } catch {
             addToast('没能复制，可以换个方式分享', 'error');
@@ -117,9 +126,9 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
         if (sendingId) return;
         setSendingId(target.id);
         try {
-            // 只把这一页写成一条用户消息，不触发回复、不跳去聊天
-            await sendYearReviewTextToChar(target.id, page.plainText);
-            trackEvent('分享年度报告', { 方式: '发给角色' });
+            // 只写成一条用户消息，不触发回复、不跳去聊天
+            await sendYearReviewCard(target.id, card);
+            trackEvent('分享年度报告', { 方式: bundle ? '发送整份报告' : '发给角色' });
             addToast(`已发到和 ${target.name} 的聊天里`, 'success');
             onClose();
         } catch {
@@ -136,7 +145,7 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
         <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="year-review-share-title"
             className="relative flex max-h-[93%] flex-col gap-3 no-scrollbar overflow-y-auto rounded-t-[28px] bg-[#fffefe] px-6 pt-6 shadow-[0_-12px_40px_rgba(15,23,42,0.18)] outline-none motion-safe:animate-slide-up"
             style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 28px)' }}>
-            <h2 id="year-review-share-title" className="m-0 text-lg font-bold text-slate-800">{mode === 'image' ? (poster ? '年度分享海报' : '保存图片') : '分享这一页'}</h2>
+            <h2 id="year-review-share-title" className="m-0 text-lg font-bold text-slate-800">{mode === 'image' ? (poster ? '年度分享海报' : '保存图片') : bundle ? '发送整份报告' : '分享这一页'}</h2>
 
             {mode === 'image' ? <>
                 <div className="flex min-h-[160px] shrink-0 items-center justify-center rounded-[20px] bg-[#f5f6f4] p-3">
@@ -151,16 +160,20 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
                     {busy ? '处理中…' : image ? (poster ? '保存海报' : '保存') : '重新生成'}
                 </button>
             </> : <>
-                {page.secret && <div className="flex items-center justify-between gap-3 rounded-[20px] bg-[#f5f6f4] px-4 py-3">
-                    <span className="text-[15px] font-semibold text-slate-700">{page.id === 'neural' ? '显示网上的词' : '显示具体内容'}</span>
-                    <Switch checked={open} onChange={onOpenChange} aria-label={page.id === 'neural' ? '显示网上的词' : '显示具体内容'} />
+                {secret && <div className="flex items-center justify-between gap-3 rounded-[20px] bg-[#f5f6f4] px-4 py-3">
+                    <span className="text-[15px] font-semibold text-slate-700">{secretLabel}</span>
+                    <Switch checked={open} onChange={onOpenChange} aria-label={secretLabel} />
                 </div>}
-                <div className="grid grid-cols-2 gap-2.5">
-                    <button type="button" className={option} onClick={() => setMode('image')}>
+                {reply && <div className="flex items-center justify-between gap-3 rounded-[20px] bg-[#f5f6f4] px-4 py-3">
+                    <span className="text-[15px] font-semibold text-slate-700">带上评论</span>
+                    <Switch checked={reply.on} onChange={reply.onChange} aria-label="带上评论" />
+                </div>}
+                <div className={`grid gap-2.5 ${bundle ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    {!bundle && <button type="button" className={option} onClick={() => setMode('image')}>
                         <span className="text-[15px] font-bold">{poster ? '导出年度海报' : '保存图片'}</span><span className="text-xs text-slate-500">{poster ? '高清 PNG' : '这一页的样子'}</span>
-                    </button>
+                    </button>}
                     <button type="button" className={option} onClick={() => void copyText()}>
-                        <span className="text-[15px] font-bold">复制文字</span><span className="text-xs text-slate-500">数字和这页的话</span>
+                        <span className="text-[15px] font-bold">复制文字</span><span className="text-xs text-slate-500">{bundle ? '数据、点评和评论' : '数字和这页的话'}</span>
                     </button>
                 </div>
                 {targets.length > 0 && <div className="flex flex-col gap-3">
@@ -178,7 +191,7 @@ export default function YearReviewShareSheet({ page, open, onOpenChange, photo, 
                             <span className="text-xs text-slate-700">其他人</span>
                         </button>}
                     </div>
-                    <p className="m-0 text-xs leading-[1.7] text-slate-500">会作为你发的一条消息，出现在和 TA 的聊天里。发给谁都行，不限于写这份点评的人。</p>
+                    <p className="m-0 text-xs leading-[1.7] text-slate-500">会以卡片的形式出现在和 TA 的聊天里，TA 能读到全文。发给谁都行，不限于写这份点评的人。</p>
                 </div>}
             </>}
 

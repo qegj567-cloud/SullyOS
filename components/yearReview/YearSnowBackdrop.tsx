@@ -26,7 +26,8 @@ export function Cottage({ wall = '#c37a55' }: { wall?: string }) {
 export const chapters = {
     firstDay: ['dawn', 'hello'], total: ['day', 'chat'], topChar: ['dusk', 'nod'],
     withChar: ['dusk', 'lean'], firstTalk: ['dawn', 'hello'], bestMonth: ['day', 'chat'],
-    hours: ['night', 'sleep'], lights: ['night', 'stars'], meet: ['day', 'hello'], memory: ['night', 'stars'],
+    hours: ['night', 'sleep'], lights: ['night', 'stars'],
+    phrases: ['dawn', 'chat'], habits: ['day', 'dance'], apart: ['dusk', 'lean'], notes: ['dusk', 'letter'], once: ['dawn', 'nod'], meet: ['day', 'hello'], memory: ['night', 'stars'],
     neural: ['night', 'stars'], recalled: ['dusk', 'lean'], story: ['dawn', 'chat'], wishes: ['day', 'dance'],
     life: ['dawn', 'dance'], achievements: ['night', 'dance'], everyone: ['day', 'dance'], keywords: ['dusk', 'chat'],
     letter: ['dusk', 'letter'], cover: ['day', 'lean'], summary: ['day', 'pose'],

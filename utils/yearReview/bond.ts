@@ -4,6 +4,7 @@
  */
 import { AnticipationDB, EventBoxDB, MemoryLinkDB, MemoryNodeDB } from '../memoryPalace/db';
 import type { Anticipation, EventBox, MemoryNode } from '../memoryPalace/types';
+import { isYearReviewMemory } from './memory';
 
 export interface YearReviewBond {
     /** 生成时的角色名 */
@@ -135,7 +136,7 @@ export function buildYearReviewBond(src: {
 
 export async function readYearReviewBond(char: { id: string; name: string }, year: number, userName: string): Promise<YearReviewBond> {
     const [nodes, boxes, anticipations] = await Promise.all([
-        MemoryNodeDB.getByCharId(char.id), EventBoxDB.getByCharId(char.id), AnticipationDB.getByCharId(char.id),
+        MemoryNodeDB.getByCharId(char.id).then(all => all.filter(node => !isYearReviewMemory(node))), EventBoxDB.getByCharId(char.id), AnticipationDB.getByCharId(char.id),
     ]);
     // 新记忆连向旧记忆，线的起点是新的那条，所以按起点分年
     const links = await MemoryLinkDB.countBySourceIds(nodes.filter(node => isOwn(node, year)).map(node => node.id));

@@ -15,6 +15,8 @@ import { getRoomLabel, ROOM_LABELS, type MemoryRoom } from '../memoryPalace/type
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { buildYearReviewAchievements, type YearReviewAchievement } from './achievements';
 import type { YearReviewBond } from './bond';
+import type { YearReviewChat } from './chat';
+import { readYearReviewOnce, type YearReviewOnce } from './once';
 import { pickBookComparison, type YearReviewBookComparison } from './books';
 import { rankYearReviewValue, type YearReviewPercentiles, type YearReviewRankKey } from './percentiles';
 import { activeYearReviewPercentiles } from './previewPercentiles';
@@ -92,6 +94,10 @@ export interface YearReviewNumbers {
     withChar?: YearReviewWithChar;
     /** 和点评角色的记忆，见 bond.ts；没选点评角色、读失败和以前存的报告里没有 */
     bond?: YearReviewBond;
+    /** 从和点评角色的聊天里翻出来的，见 chat.ts；没有的情形同 bond */
+    chat?: YearReviewChat;
+    /** 今年只做过一次的事，见 once.ts；读失败和以前存的报告里没有 */
+    once?: YearReviewOnce[];
 }
 
 /** 只算和点评角色的部分：和 TA 的三页用。 */
@@ -257,7 +263,7 @@ export function buildYearReviewNumbers(src: YearReviewSources): YearReviewNumber
  * 角色和群聊列表由调用方给（界面手里本来就有）；排名用的角色数取这份列表的长度。
  */
 export async function collectYearReviewNumbers(input: {
-    characters: Pick<CharacterProfile, 'id' | 'name'>[];
+    characters: Pick<CharacterProfile, 'id' | 'name' | 'specialMomentRecords'>[];
     groups: Pick<GroupProfile, 'id' | 'name'>[];
     userName: string;
     now?: number;
@@ -267,14 +273,18 @@ export async function collectYearReviewNumbers(input: {
 }): Promise<YearReviewNumbers> {
     const stats = input.stats ?? (await refreshUsageStats({ onProgress: input.onProgress })).stats;
     const rooms = Object.keys(ROOM_LABELS) as MemoryRoom[];
-    const [features, counts, roomCounts] = await Promise.all([
+    const [features, counts, roomCounts, once] = await Promise.all([
         readFeatureCounts().catch(() => null),
         countYearReviewRows(input.characters),
         Promise.all(rooms.map(room => MemoryNodeDB.countByRoom(room)))
             .then(list => Object.fromEntries(rooms.map((room, i) => [room, list[i]])) as Record<MemoryRoom, number>)
             .catch(() => null),
+        readYearReviewOnce(input.characters, YEAR_REVIEW_YEAR).catch(error => {
+            console.warn('[YearReview] 只有过一次的事没能读出来，这份报告不带那一页', error);
+            return undefined;
+        }),
     ]);
-    return buildYearReviewNumbers({
+    const numbers = buildYearReviewNumbers({
         year: YEAR_REVIEW_YEAR,
         now: input.now ?? Date.now(),
         stats, features, counts, roomCounts,
@@ -282,6 +292,7 @@ export async function collectYearReviewNumbers(input: {
         percentiles: activeYearReviewPercentiles(),
         random: input.random,
     });
+    return { ...numbers, once };
 }
 
 /** 选点评角色用：按当年和这个角色的消息条数从多到少排，没聊过的排在后面、保持原顺序。 */

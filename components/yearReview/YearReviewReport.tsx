@@ -7,8 +7,10 @@ import { flushSync } from 'react-dom';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { trackEvent } from '../../utils/analytics';
 import type { YearReviewAi } from '../../utils/yearReview/ai';
-import { buildYearReviewPage, buildYearReviewPages } from '../../utils/yearReview/copy';
+import { buildYearReviewPage, buildYearReviewPages, type YearReviewPageId, type YearReviewReplies } from '../../utils/yearReview/copy';
+import { buildYearReviewCard } from '../../utils/yearReview/chatCard';
 import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
+import { markYearReviewGuideSeen, shouldShowYearReviewGuide } from '../../utils/yearReview/opening';
 import { perching } from './YearPerch';
 import YearPhotoScene from './YearPhotoScene';
 import YearSnowBackdrop, { snowSky } from './YearSnowBackdrop';
@@ -16,7 +18,9 @@ import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import YearReviewBatchSheet from './YearReviewBatchSheet';
+import YearReviewGuide from './YearReviewGuide';
 import YearReviewPageView, { type LetterState, type YearReviewCharInfo } from './YearReviewPageView';
+import ReplySheet, { ReplyBubble } from './YearReviewReply';
 import YearReviewShareSheet, { type ShareTarget } from './YearReviewShareSheet';
 
 /** 点评没写成时页面上那条提示 */
@@ -33,14 +37,21 @@ const ROOMY_GAP = 130;
 const LETTER_OPENING_MS = 1400;
 /** 横向滑动超过这么多像素才算翻页 */
 const SWIPE_DISTANCE = 50;
+/** 看的时候一直露着、分享时才默认收起的页：露出来的只是一些词，收着就没东西可看了 */
+const SHOWN_WHILE_READING: YearReviewPageId[] = ['neural', 'phrases'];
 
-export default function YearReviewReport({ initialPhoto, onPhotoChange, preferredId, numbers, ai, userName, char, failure, topCharAvatar, targets, onExit, onRetry, onChangeChar, onHistory }: {
+export default function YearReviewReport({ initialPhoto, onPhotoChange, preferredId, numbers, ai, userName, userAvatar, replies, onReply, char, failure, topCharAvatar, targets, onExit, onRetry, onChangeChar, onHistory }: {
     initialPhoto?: YearPhoto;
     onPhotoChange?: (photo: YearPhoto) => void;
     preferredId?: string;
     numbers: YearReviewNumbers;
     ai: YearReviewAi | null;
     userName: string;
+    userAvatar?: string;
+    /** 每一页的评论 */
+    replies: YearReviewReplies;
+    /** 存一页的评论，空串是删除；存好了返回 true */
+    onReply: (page: YearReviewPageId, text: string) => Promise<boolean>;
     /** 点评角色；不点评或点评没写成时为 null */
     char: YearReviewCharInfo | null;
     failure: { kind: YearReviewFailure; charName: string } | null;
@@ -52,26 +63,35 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
     onHistory: () => void;
 }) {
     const charName = ai && char ? char.name : null;
-    const pages = useMemo(() => buildYearReviewPages(numbers, ai, { userName, charName }), [numbers, ai, userName, charName]);
+    const pages = useMemo(() => buildYearReviewPages(numbers, ai, { userName, charName, replies }), [numbers, ai, userName, charName, replies]);
     const [photo, setPhoto] = useState<YearPhoto>(preferredId && initialPhoto ? initialPhoto : {});
     const [editingPhoto, setEditingPhoto] = useState(false);
     const [index, setIndex] = useState(0);
-    const [share, setShare] = useState<'menu' | 'image' | null>(null);
+    const [share, setShare] = useState<'menu' | 'image' | 'whole' | null>(null);
+    // 分享和按板块保存时带不带评论，每次打开面板都从带上开始
+    const [withReply, setWithReply] = useState(true);
+    const [replying, setReplying] = useState(false);
+    const [guide, setGuide] = useState(shouldShowYearReviewGuide);
+    const closeGuide = () => { markYearReviewGuideSeen(); setGuide(false); };
     const [noticeShown, setNoticeShown] = useState(true);
     const captureRef = useRef<HTMLDivElement>(null);
     const pointer = useRef<{ x: number; y: number } | null>(null);
     const swiped = useRef(false);
     const reachedEnd = useRef(false);
     const pageId = pages[index].id;
-    // 具体的记忆翻页就收起来，打开分享面板时也先收起来，要露出得在面板里再打开。神经链接里只是一些词，看的时候一直亮着
+    // 具体的记忆翻页就收起来，打开分享面板时也先收起来，要露出得在面板里再打开。
     const [secretOpen, setSecretOpen] = useState(false);
     useEffect(() => setSecretOpen(false), [pageId]);
     // 按板块保存：面板盖着，底下一页页翻过去截图，open 跟着面板里的开关
-    const [exporting, setExporting] = useState<{ open: boolean } | null>(null);
-    const open = exporting ? exporting.open : secretOpen || (pageId === 'neural' && !share);
-    const page = useMemo(() => (open ? buildYearReviewPage(pageId, numbers, ai, { userName, charName, open }) : pages[index]),
-        [open, pages, index, pageId, numbers, ai, userName, charName]);
-    const openShare = (mode: 'menu' | 'image') => { setSecretOpen(false); if (pageId === 'letter') setLetter('open'); setShare(mode); };
+    const [exporting, setExporting] = useState<{ open: boolean; withReply: boolean } | null>(null);
+    const open = exporting ? exporting.open : secretOpen || (SHOWN_WHILE_READING.includes(pageId) && !share);
+    const shownReplies = (exporting ? exporting.withReply : !share || withReply) ? replies : undefined;
+    const page = useMemo(() => buildYearReviewPage(pageId, numbers, ai, { userName, charName, open, replies: shownReplies }),
+        [open, pageId, numbers, ai, userName, charName, shownReplies]);
+    // 整份发送时按面板上的两个开关重新出一遍全部页
+    const whole = useMemo(() => (share === 'whole' ? buildYearReviewPages(numbers, ai, { userName, charName, open, replies: shownReplies }) : null),
+        [share, numbers, ai, userName, charName, open, shownReplies]);
+    const openShare = (mode: 'menu' | 'image' | 'whole') => { setSecretOpen(false); setWithReply(true); if (pageId === 'letter') setLetter('open'); setShare(mode); };
     const closeShare = () => { setSecretOpen(false); setShare(null); };
     const last = pages.length - 1;
     const closeExport = () => { setExporting(null); setIndex(last); };
@@ -98,7 +118,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
     }, [index, last]);
 
     useEffect(() => {
-        if (share || exporting || editingPhoto) return;
+        if (share || exporting || editingPhoto || replying || guide) return;
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'ArrowRight') { event.preventDefault(); go(1); }
             else if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
@@ -107,10 +127,11 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
         return () => window.removeEventListener('keydown', onKey);
         // go 只依赖 last、当前页和信的状态
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [share, exporting, last, editingPhoto, pageId, letter]);
+    }, [share, exporting, last, editingPhoto, pageId, letter, replying, guide]);
 
     useLocalBackHandler(() => { closeShare(); return true; }, 21, !!share);
     useLocalBackHandler(() => { closeExport(); return true; }, 21, !!exporting);
+    useLocalBackHandler(() => { closeGuide(); return true; }, 21, guide);
 
     const onTap = (event: React.MouseEvent<HTMLElement>) => {
         if (swiped.current) { swiped.current = false; return; }
@@ -193,7 +214,8 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
                 <YearReviewPageView photo={photo} page={page} numbers={numbers} char={ai ? char : null} topCharAvatar={topCharAvatar}
                     letter={letter} onOpenLetter={openLetter}
                     badge={badges[badgeAt % badges.length]} onSwapBadge={badges.length > 1 ? () => setBadgeAt(at => at + 1) : undefined}
-                    open={open} onToggleSecret={pageId === 'neural' || share || exporting ? undefined : () => setSecretOpen(value => !value)} />
+                    open={open} onToggleSecret={SHOWN_WHILE_READING.includes(pageId) || share || exporting ? undefined : () => setSecretOpen(value => !value)} />
+                {page.reply && !isSummary && <ReplyBubble text={page.reply} name={userName || '你'} avatar={userAvatar} onEdit={() => setReplying(true)} />}
             </div>
         </main>
 
@@ -203,11 +225,17 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
                     <button type="button" onClick={() => openShare('image')} className="h-[50px] flex-1 rounded-2xl bg-[#66735a] text-[15px] font-bold text-white">导出年度海报</button>
                     <button type="button" onClick={onChangeChar} className="h-[50px] flex-1 rounded-2xl bg-[#e8ebe4] text-[15px] font-semibold text-slate-700">{ai ? '换一个人点评' : '请 TA 点评'}</button>
                 </div>
-                <div className="flex gap-2.5 text-[13px] font-semibold text-[#66735a]">
-                    <button type="button" onClick={() => setExporting({ open: false })} className="flex-1 py-1.5">按板块保存</button>
-                    <button type="button" onClick={onHistory} className="flex-1 py-1.5">看以前生成的报告</button>
+                <div className="flex flex-wrap justify-around gap-x-2.5 text-[13px] font-semibold text-[#66735a]">
+                    <button type="button" onClick={() => setExporting({ open: false, withReply: true })} className="py-1.5">按板块保存</button>
+                    {targets.length > 0 && <button type="button" onClick={() => openShare('whole')} className="py-1.5">发送整份报告</button>}
+                    <button type="button" onClick={onHistory} className="py-1.5">以前的报告</button>
                 </div>
-            </div> : <p aria-hidden="true" className="m-0 text-center text-xs text-slate-500">轻触继续</p>}
+            </div> : <div className="flex justify-center">
+                <button type="button" onClick={() => setReplying(true)}
+                    className="h-11 max-w-full truncate rounded-full border border-white/80 bg-[#fffefe] px-6 text-sm font-semibold text-[#4d5744] shadow-[0_4px_14px_rgba(15,23,42,0.08)] active:bg-[#eef1ea]">
+                    {replies[pageId] ? '修改评论' : page.speech.length ? `回复 ${page.speech[0].speaker}` : '写评论'}
+                </button>
+            </div>}
             {/* 读屏和键盘用的翻页按钮，看不见 */}
             <div className="sr-only">
                 <button type="button" onClick={() => go(-1)} disabled={index === 0}>上一页</button>
@@ -216,9 +244,22 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
         </footer>
 
         {exporting && <YearReviewBatchSheet pages={pages} photo={photo} onClose={closeExport}
-            showPage={(at, show) => flushSync(() => { setIndex(at); setExporting({ open: show }); })}
+            showPage={(at, show, reply) => flushSync(() => { setIndex(at); setExporting({ open: show, withReply: reply }); })}
             captureTarget={() => captureRef.current?.querySelector<HTMLElement>('.yr-poster') ?? captureRef.current} />}
         {share && <YearReviewShareSheet page={page} open={open} onOpenChange={setSecretOpen} photo={photo} startWithImage={share === 'image'} targets={targets}
+            reply={(whole ? pages.some(p => p.reply) : replies[pageId]) ? { on: withReply, onChange: setWithReply } : null}
+            card={buildYearReviewCard({ year: numbers.year, userName, charName, pages: whole ?? [page] })}
+            bundle={whole && { secret: whole.some(p => p.secret), text: whole.map(p => p.plainText).join('\n\n') }}
             captureTarget={() => isSummary ? captureRef.current?.querySelector<HTMLElement>('.yr-poster') ?? null : captureRef.current} onClose={closeShare} />}
+        {replying && <ReplySheet title={page.speech.length ? `回复 ${page.speech[0].speaker}` : '写评论'}
+            saved={replies[pageId] ?? ''}
+            onSave={async text => {
+                const saved = await onReply(pageId, text);
+                // 字多的页面上气泡在屏幕外，滚过去让人看到存好了
+                if (saved) setTimeout(() => captureRef.current?.querySelector('.yr-reply')?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }), 60);
+                return saved;
+            }}
+            onClose={() => setReplying(false)} />}
+        {guide && !share && !exporting && !replying && <YearReviewGuide onClose={closeGuide} />}
     </div>;
 }

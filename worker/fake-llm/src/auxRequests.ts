@@ -142,7 +142,7 @@ export const AUX_KINDS = {
         match: has('### [年度报告点评任务]'),
         reply: (_t, _u, demo) => JSON.stringify({
             opening: say(demo, '假模型的开场白。', '这是演示模式的开场白。'),
-            comments: { total: '', topChar: '', time: '', meet: '', life: '' },
+            comments: { total: '', topChar: '', time: '', meet: '', life: '', habits: '' },
             memories: [],
             keywords: [{ word: say(demo, '假模型', '演示'), reason: say(demo, '测试用的关键词。', '演示模式的示例关键词。') }],
             title: say(demo, '假模型称号', '演示称号'),

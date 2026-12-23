@@ -63,6 +63,7 @@ export const CHAT_PREVIEW_SCENES:ChatPreviewScene[] = [
  scene('whiteday','白色情人节',[score(152,'whiteday_card',{charName:'示例角色',score:8,total:10,passed:true,finalDialogue:'这份巧克力送给你。'})]),
  scene('like520','520 卡片',[score(153,'like520_card',{title:'喜欢你的每一天',charName:'示例角色',timestamp:base.timestamp,message:'想和你一起看好多次日落。'})]),
  scene('qixi','七夕卡片',[score(154,'qixi_event_card',{title:'星月梦境',charName:'示例角色',userName:'我',summary:'一起走过星光搭成的桥。',timestamp:base.timestamp})]),
+ scene('year_review','年度报告',[score(158,'year_review_card',{year:2026,userName:'我',charName:'示例角色',summary:'年度报告',pages:[{name:'封面',data:['年度报告'],speech:[{speaker:'示例角色',text:'又到年底了。'}],reply:'一起看。'},{name:'时间习惯',data:['晚上 10 点'],speech:[],reply:null}]})]),
  scene('lifesim','都市人生结算',[{...score(155,'lifesim_reset_card',{title:'城市小结',summary:'又在这座城市里留下了一些回忆。',userName:'我',charName:'示例角色',participantNames:['示例角色'],mainPlotCount:3,turnCount:12}),role:'system'}]),
  scene('diary','日记卡片',[{...score(156,'diary_card',{date:'2026-09-26',userText:'今天一起散步。',charText:'记得你说路边的花很好看。',charName:'示例角色'}),role:'system'}]),
  scene('call','通话回忆',[msg(157,'system','一次愉快的通话',{source:'call-end-popup',durationSec:120,turnCount:6,keepsakeLine:'分享了今天发生的小事。'},'system')]),

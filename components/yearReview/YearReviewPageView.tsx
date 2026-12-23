@@ -3,10 +3,12 @@
  * 条形和柱状图的长短取自数字快照。版式照 docs/year-review.md 对应的样稿。
  * 这一块会被 html2canvas 截成图，所以样式里不用渐变背景、遮罩和 backdrop-filter。
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { hourText, type YearReviewBlock, type YearReviewPageText } from '../../utils/yearReview/copy';
 import type { YearReviewAchievement } from '../../utils/yearReview/achievements';
 import type { YearReviewNumbers, YearReviewWithChar } from '../../utils/yearReview/numbers';
+import type { YearReviewPhrase } from '../../utils/yearReview/phrases';
+import { DB } from '../../utils/db';
 import { photoMembers, type PhotoSlot, type YearPhoto } from '../../utils/yearReview/photo';
 import YearReviewPoster from './YearReviewPoster';
 import { Ledge, Perch, perching, ROOM } from './YearPerch';
@@ -15,6 +17,7 @@ import YearMedal, { LevelDots } from './YearMedal';
 import YearNeuralNet from './YearNeuralNet';
 import YearPhotoScene from './YearPhotoScene';
 import YearReviewAvatar from './YearReviewAvatar';
+import TokenImg from '../os/TokenImg';
 
 export interface YearReviewCharInfo { name: string; avatar?: string }
 
@@ -168,6 +171,43 @@ function StoryLine({ marks, photo }: { marks: number[]; photo: YearPhoto | null 
     </Ledge>;
 }
 
+/** 最开始的几句，照聊天的样子左右排开。 */
+function FirstLines({ page, char, children }: { page: YearReviewPageText; char: string; children: React.ReactNode }) {
+    return <div className={`flex flex-col gap-2.5 px-[18px] py-4 ${CARD}`}>
+        <span className="text-xs text-slate-500">最开始的几句</span>
+        {page.items.map((item, i) => <p key={i} className={`yr-step m-0 max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-[15px] leading-[1.6] ${item.label === char ? 'self-start bg-[#f1f3ef] text-slate-700' : 'self-end bg-[#66735a] text-white'}`}
+            style={{ animationDelay: `${i * .2}s` }}>{item.value}</p>)}
+        {children}
+    </div>;
+}
+
+/** 常说的几句，说得越多字越大。 */
+function PhraseCard({ label, phrases, hidden }: { label: string; phrases: YearReviewPhrase[]; hidden: string }) {
+    return <div className={`flex flex-col gap-2.5 p-[18px] ${CARD}`}>
+        <span className="truncate text-xs text-slate-500">{label}</span>
+        {hidden ? <span className="text-lg font-semibold text-slate-800">{hidden}</span>
+            : phrases.map((phrase, i) => <div key={phrase.text} className="yr-step flex items-baseline justify-between gap-3" style={{ animationDelay: `${.15 + i * .2}s` }}>
+                <span className="min-w-0 break-words font-bold leading-[1.3] text-slate-800" style={{ fontSize: [30, 23, 18][i] }}>{phrase.text}</span>
+                <span className="shrink-0 text-[13px] tabular-nums text-slate-600">{phrase.count.toLocaleString('en-US')} 次</span>
+            </div>)}
+    </div>;
+}
+
+/** 报告里只存表情的名字，图现从表情库里找；已经删掉的只剩名字。 */
+function Sticker({ name }: { name: string }) {
+    /** undefined 是还在找，null 是没有 */
+    const [url, setUrl] = useState<string | null>();
+    useEffect(() => {
+        let live = true;
+        DB.getEmojis().then(list => { if (live) setUrl(list.find(emoji => emoji.name === name)?.url ?? null); },
+            error => { console.warn('[YearReview] 表情库没能读出来，只显示名字', error); if (live) setUrl(null); });
+        return () => { live = false; };
+    }, [name]);
+    // 存图时会等这个标记消失再截
+    if (url === undefined) return <span hidden data-perch-pending="" />;
+    return url ? <TokenImg value={url} alt={name} onError={() => setUrl(null)} className="h-16 w-16 shrink-0 rounded-xl object-contain" /> : null;
+}
+
 export default function YearReviewPageView({ page, numbers, char, topCharAvatar, photo = {}, open = false, onToggleSecret, letter = 'open', onOpenLetter = () => {}, badge, onSwapBadge }: {
     /** 汇总海报上挂的徽章 */
     badge?: YearReviewAchievement;
@@ -259,6 +299,9 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     {first && <Block block={first} bigSize="min(64px, 16cqw)" />}
                 </div>
                 {numbers.withChar && <CharsChart page={page} withChar={numbers.withChar} photo={perched} />}
+                {rest.map((block, i) => <div key={i} className="flex flex-col gap-1.5 rounded-[20px] bg-[#eef1ea] px-[18px] py-4 text-[15px] leading-[1.6] text-slate-700">
+                    {block.lines.map(line => <span key={line}>{line}</span>)}
+                </div>)}
             </>;
 
         case 'firstTalk': {
@@ -273,6 +316,7 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     </div>
                 </Ledge>}
                 {rest.map((block, i) => <Ledge key={i} photo={perched} spots={[{ slot: 'char', pose: 'sit', x: '80%', dir: -1 }]}><Block block={block} /></Ledge>)}
+                {(page.items.length > 0 || secretButton) && <FirstLines page={page} char={numbers.withChar?.name ?? ''}>{secretButton}</FirstLines>}
             </>;
         }
 
@@ -311,6 +355,59 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     {/* 上面留 30 像素给垂下来的脚 */}
                     <div className="yr-night px-2 pb-2" style={{ paddingTop: perched ? 30 : 8 }}><div className="mx-auto max-w-[460px]"><YearLights year={numbers.year} lights={numbers.lights ?? ''} /></div></div>
                 </Ledge>
+            </>;
+
+        case 'phrases': {
+            const { phrases, name } = numbers.chat!;
+            return <>
+                <Title>{page.title}</Title>
+                {phrases!.mine.length > 0 && <PhraseCard label="你常说" phrases={phrases!.mine} hidden={open ? '' : page.items[0].value} />}
+                {phrases!.theirs.length > 0 && <PhraseCard label={`${name} 常说`} phrases={phrases!.theirs} hidden={open ? '' : page.items[0].value} />}
+                {page.blocks.map((block, i) => <Block key={i} block={block} />)}
+            </>;
+        }
+
+        case 'habits':
+            return <>
+                <Title>{page.title}</Title>
+                <dl className={`m-0 flex flex-col px-[18px] py-1 ${CARD}`}>
+                    {numbers.chat!.habits.map((habit, i) => <div key={habit.key} className="yr-step flex items-center gap-3 border-b border-slate-100 py-3.5 last:border-b-0" style={{ animationDelay: `${.15 + i * .2}s` }}>
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <dt className="text-xs text-slate-500">{page.items[i].label}</dt>
+                            <dd className="m-0 break-words text-[15px] font-semibold leading-[1.65] text-slate-800">{page.items[i].value}</dd>
+                        </div>
+                        {habit.key === 'sticker' && open && <Sticker name={habit.name} />}
+                    </div>)}
+                    {secretButton && <div className="py-1">{secretButton}</div>}
+                </dl>
+                <Speech page={page} char={char} />
+            </>;
+
+        case 'apart': {
+            const [back] = rest;
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    {first && <Block block={first} />}
+                </div>
+                {back && <div className={`flex flex-col gap-1.5 px-[18px] py-4 ${CARD}`}>
+                    <span className="text-xs text-slate-500">{back.lead}</span>
+                    <p className="m-0 break-words text-[17px] font-semibold leading-[1.7] text-slate-800">{back.big}</p>
+                    {secretButton}
+                </div>}
+            </>;
+        }
+
+        case 'once':
+            return <>
+                <Title>{page.title}</Title>
+                <dl className="m-0 flex flex-col gap-3">
+                    {page.items.map((item, i) => <div key={i} className={`yr-step flex flex-col gap-1 px-[18px] py-4 ${CARD}`} style={{ animationDelay: `${.15 + i * .3}s` }}>
+                        <dt className="text-[13px] font-bold text-[#66735a]">{item.label}</dt>
+                        <dd className="m-0 break-words text-lg font-semibold leading-[1.6] text-slate-800">{item.value}</dd>
+                    </div>)}
+                </dl>
+                {secretButton}
             </>;
 
         case 'life':
@@ -392,6 +489,8 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     {told && <Block block={told} bigSize="min(72px, 18cqw)" />}
                 </div>
                 {bond && bond.words.length > 0 && <YearNeuralNet words={bond.words} links={bond.wordLinks} memories={bond.memories} covered={!page.items.length} focus={focus} onFocus={setWord} />}
+                {/* 收着词的时候点不了，存图里也不需要这句 */}
+                {page.items.length > 0 && <p data-html2canvas-ignore="true" className="m-0 -mt-3 text-center text-xs text-slate-500">节点可点击</p>}
                 {rest.map((block, i) => <Ledge key={i} photo={perched} spots={[{ slot: 'user', pose: 'sit', x: '52%' }, { slot: 'char', pose: 'sit', x: '84%', dir: -1 }]}><Block block={block} /></Ledge>)}
             </>;
         }
@@ -487,7 +586,7 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
             return <YearReviewPoster page={page} photo={photo} badge={badge} onSwapBadge={onSwapBadge} />;
 
         default:
-            // meet：标题、各段、点评
+            // meet、notes：标题、各段、点评
             return <>
                 <Title>{page.title}</Title>
                 <div className="flex flex-col gap-5">

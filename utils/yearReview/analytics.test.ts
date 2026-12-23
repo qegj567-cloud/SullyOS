@@ -21,11 +21,12 @@ describe('年度报告的埋点', () => {
             "trackEvent('分享年度报告', { 方式: '保存图片', 结果: result === 'shared' ? '分享' : result === 'downloaded' ? '下载' : '取消' })",
             "trackEvent('分享年度报告', { 方式: '按板块保存', 结果: '失败' })",
             "trackEvent('分享年度报告', { 方式: '按板块保存', 结果: result === 'shared' ? '分享' : result === 'downloaded' ? '下载' : '取消' })",
-            "trackEvent('分享年度报告', { 方式: '发给角色' })",
+            "trackEvent('分享年度报告', { 方式: bundle ? '发送整份报告' : '发给角色' })",
             "trackEvent('分享年度报告', { 方式: '复制文字' })",
             "trackEvent('删除年度报告')",
             "trackEvent('回看年度报告')",
             "trackEvent('年度报告不点评')",
+            "trackEvent('年度报告评论', { 操作: !text ? '删除' : previous ? '修改' : '新写' })",
             "trackEvent('打开年度合影')", // 选完角色进入形象页
             "trackEvent('打开年度合影')", // 翻页时重选
             "trackEvent('确认年度合影', { 状态: hasPhoto ? '有形象' : '无形象' })",
