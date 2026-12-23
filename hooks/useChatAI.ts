@@ -2,6 +2,7 @@ import { resolveDialogueApi } from '../utils/characterApi';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancellation';
+import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig } from '../types';
@@ -2521,6 +2522,7 @@ export const useChatAI = ({
             // 对它已失效）会重新 reloadMessages；用户不在该会话时补未读 + toast。
             // 即时对话路径不发：它的落库回落走 'active-msg-received'（activeMsgRuntime）。
             announceChatGen(CHAT_GEN_EVENTS.replyArrived, { charId: char.id, charName: char.name });
+            notifyPetChatReply(char.id, replyRun.lastAssistantId);
 
             // 防穿帮闸：仅当这轮请求真的成功、回执确实进了模型上下文并产出已落库的
             // 回复，才标记已告知；失败/中断路径不标，下轮重新注入（回执不丢）。

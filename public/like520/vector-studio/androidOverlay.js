@@ -39,22 +39,23 @@ window.playPet=(cue,action,edge,dir,x,y)=>{
   actor.dataset.petGrip=[(x+36)*units/544-bleed,(y+36)*units/544+frameTop].join(',');
   actor.toggleAttribute('data-peeking',action!=='idle');
   if(bottom)actor.dataset.ledge='bottom';else delete actor.dataset.ledge;
-  const motion=side?'peek':bottom?(action==='doze'?'dock:doze':'hideChat'):
+  const motion=side?'peek':bottom?(action==='doze'?'dock:doze':action==='hideTap'?'dock:tableTap':'hideChat'):
     ({happy:'touch',land:'release',walk:'travel'})[action] || action;
   // A settings change can adjust the native crop without restarting idle.
   if(last==='idle' && motion==='idle')return;
   last=motion;
   const done=(stride=0)=>{document.title='done:'+cue+':'+stride;};
   const started=player.play(motion,right?-1:dir,dx=>done(dx*472*544/units),()=>done());
-  // The in-app dizzy gesture uses wearFeedback, not the articulated rig.
-  if(motion==='dizzy' && started!==false){timer=setTimeout(done,1080);return;}
+  // wearFeedback has its own finite animation and no rig completion callback.
+  const effectMs=({dizzy:1080,pout:800,sigh:900})[motion];
+  if(effectMs && started===undefined){timer=setTimeout(done,effectMs);return;}
   if(started!==true){fail();return;}
   const root=host.querySelector('svg');
   if(!root?.dataset.puppet){fail();return;}
   if(side){
     // Align the compact player's edgeX (236 +/- 32) to the window edge.
     root.setAttribute('viewBox',[right?268-bleed-472:204+bleed,0,472,472].join(' '));
-  }else if(bottom){
+  }else if(bottom || action==='doze'){
     const edgeY=Number(root.dataset.ledge)*472;
     root.setAttribute('viewBox',[0,edgeY-units*244/256-frameTop,472,472].join(' '));
   }else if(motion==='study'){
@@ -63,7 +64,7 @@ window.playPet=(cue,action,edge,dir,x,y)=>{
     const box=root.viewBox.baseVal;
     root.setAttribute('viewBox',[box.x,box.y-frameTop,472,472].join(' '));
   }
-  if((side || bottom) && action!=='idle' && action!=='doze')timer=setTimeout(done,2550);
+  if((side || bottom) && action!=='idle' && !motion.startsWith('dock:'))timer=setTimeout(done,2550);
 };
 
 async function start(){

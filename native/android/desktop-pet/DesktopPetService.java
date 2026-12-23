@@ -60,6 +60,7 @@ import androidx.core.graphics.PathParser;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 
 /** One process-local pet. Only the plugin can supply frames, never an Intent or a file. */
 public final class DesktopPetService extends Service {
@@ -69,6 +70,21 @@ public final class DesktopPetService extends Service {
     private static final String SUMMON = "desktop_pet.summon";
     private static final String[] STANDING_ACTS = {"wave", "think", "stretch", "jump"};
     private static final String[] BOTTOM_ACTS = {"peek", "doze", "hideTap"};
+
+    // Only the two preceding releases matter for a sliding three-tap window.
+    static final class TapSeries {
+        private long first = -1, second = -1;
+        void clear() { first = second = -1; }
+        boolean tap(long now) {
+            if (first >= 0 && now - first <= 1200) {
+                clear();
+                return true;
+            }
+            first = second;
+            second = now;
+            return false;
+        }
+    }
 
     static final class Frame {
         final Bitmap bitmap;
@@ -159,7 +175,7 @@ public final class DesktopPetService extends Service {
         String roamMode, lastAct;
         int dp, scale;
         float ratio;
-        boolean arriving = true, canShare, picking;
+        boolean returning, canShare, picking;
         String menu;
         Care care;
         WeakReference<DesktopPetPlugin> bridge = new WeakReference<>(null);
@@ -292,7 +308,7 @@ public final class DesktopPetService extends Service {
             choices = labels(data,"choices");
         }
 
-        // The WebView may be asleep. Project only when opening the menu.
+        // The WebView may be asleep. Project on demand for menus and idle turns.
         // The next committed snapshot remains the sole source of truth.
         int energyAt(long now) {
             if (energy < 0 || energy >= 100 || energyNextAt == 0 || energyIntervalMs == 0 || now < energyNextAt)
@@ -300,6 +316,18 @@ public final class DesktopPetService extends Service {
             long ticks = 1 + (now - energyNextAt) / energyIntervalMs;
             return energy + (int)Math.min(100 - energy, ticks);
         }
+    }
+
+    // Keep thresholds in sync with interaction.ts. Quiet time measures this
+    // floating window only. We never observe touches in another application.
+    static String tiredAct(Care care, long now, boolean quiet, boolean bottom, String last, DoubleSupplier random) {
+        int energy = care == null ? -1 : care.energyAt(now);
+        if (!"doze".equals(last) && (quiet || (energy >= 0 && energy <= 36 && random.getAsDouble() < .3)))
+            return "doze";
+        if (!bottom && !"sigh".equals(last) && care != null
+                && ((care.mood >= 0 && care.mood <= 34) || (care.satiety >= 0 && care.satiety <= 34))
+                && random.getAsDouble() < .2) return "sigh";
+        return null;
     }
 
     static void care(String id, DesktopPetPlugin bridge, boolean canShare, JSONObject data) {
@@ -509,6 +537,9 @@ public final class DesktopPetService extends Service {
     }
 
     static void setForeground(boolean foreground) {
+        // A real return from the app, not the initial launch or a repaired window.
+        if (foreground && !inApp && running != null && running.view != null)
+            running.view.pet.returning = true;
         inApp = foreground;
         if (running != null) running.refresh();
     }
@@ -524,7 +555,10 @@ public final class DesktopPetService extends Service {
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             cancelRecheck();
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) hide();
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                if (view != null) view.pet.returning = true;
+                hide();
+            }
             else refresh();
         }
     };
@@ -816,8 +850,7 @@ public final class DesktopPetService extends Service {
                         if (view != PetView.this || player == null) return;
                         if ("blink".equals(action)) stopAction();
                         live = true;
-                        // If the first wave started before the rig was available,
-                        // give the live player the whole gesture.
+                        // A gesture can start before the rig is available.
                         if (moving) { measurePose(); applyPosition(); invalidate(); }
                         else play(action, duration);
                     }
@@ -834,7 +867,7 @@ public final class DesktopPetService extends Service {
                         if ("walk".equals(action) && !"stay".equals(pet.roamMode)) {
                             x = Math.max(0,Math.min(1,x + stride * size / 544f / Math.max(1,rangeX)));
                         }
-                        play("idle",0);
+                        finishAction();
                     }
                 });
             } catch (RuntimeException unsupported) { disposePlayer(); }
@@ -865,7 +898,7 @@ public final class DesktopPetService extends Service {
             player.position(size, edge == RIGHT ? size - crop.width() : crop.left, crop.top, skiff.isEmpty() ? 0 : seatX,
                     skiff.isEmpty() ? 0 : seatY, !skiff.isEmpty(), show);
             if (show) player.play(++cue, motion(), edge,
-                    "walk".equals(action) ? walkDirection : 1,
+                    "walk".equals(action) ? walkDirection : "point".equals(action) && x > .5f ? -1 : 1,
                     gripX * 544f / size - 36, gripY * 544f / size - 36);
             else player.pause();
         }
@@ -886,7 +919,8 @@ public final class DesktopPetService extends Service {
         private boolean touching, moving, held, stroking, crown, dragPending;
         private int previousDx, previousDy;
         private String action = "idle";
-        private long began, lifted, lastMove, nextAct;
+        private final TapSeries taps = new TapSeries();
+        private long began, lifted, lastMove, nextAct, lastInteraction;
         private int duration;
         private View popup;
         private PhotoPanel photoPanel;
@@ -961,13 +995,14 @@ public final class DesktopPetService extends Service {
         }
 
         void voyageChanged() {
-            if (sailing() && "walk".equals(action)) {
+            if (taskActive() && "walk".equals(action)) {
                 play("idle", 0);
                 return;
             }
             measurePose();
             applyPosition();
             invalidate();
+            if (!touching && !moving && duration == 0) scheduleIdle();
         }
 
         private void measureSkiff() {
@@ -1022,10 +1057,11 @@ public final class DesktopPetService extends Service {
                 else crop.right = Math.min(size, Math.max(crop.right, crop.left + grip));
             } else if (moving || !"idle".equals(action)) {
                 // Expand only for the poses in this action. Keep the same window throughout a drag.
-                String key = moving ? "lift" : action;
+                String key = moving ? "lift" : eating() ? "happy" : action;
                 Cycle cycle = moving ? pet.lift : "wave".equals(key) ? pet.wave :
                         "walk".equals(key) ? pet.walk : "pat".equals(key) ? pet.pat : null;
-                if (cycle != null) crop.union(pixels(cycle.ink, cycle.poses[0].side));
+                if ("doze".equals(key) && pet.frames.containsKey(key)) crop.set(pixels(key));
+                else if (cycle != null) crop.union(pixels(cycle.ink, cycle.poses[0].side));
                 else if (pet.frames.containsKey(key)) crop.union(pixels(key));
                 if ("happy".equals(key)) {
                     if (pet.frames.containsKey("touchIn")) crop.union(pixels("touchIn"));
@@ -1042,9 +1078,12 @@ public final class DesktopPetService extends Service {
                 // Animated headwear and fingers can extend beyond the sample.
                 int pad = Math.max(2, Math.round(size * .035f));
                 crop.inset(-pad,-pad);
-                if (edge == BOTTOM) {
+                if (edge == BOTTOM || "doze".equals(action)) {
                     crop.bottom = size; // include fingers below the ledge
-                    if ("doze".equals(action)) crop.top -= pad * 3;
+                    if ("doze".equals(action) || "hideTap".equals(action)) crop.top -= pad * 3;
+                } else if ("point".equals(action) && x > .5f) {
+                    // The sampled pointing arm extends right. The live rig can reach left instead.
+                    crop.left = Math.min(crop.left, size - crop.right);
                 } else if (edge == FREE && "walk".equals(action)) {
                     int stride = Math.round(size * 48f / 544);
                     if (walkDirection < 0) crop.left -= stride;
@@ -1188,6 +1227,7 @@ public final class DesktopPetService extends Service {
             if (pickup) {
                 int slop = dp(4);
                 if (dx * dx + dy * dy <= slop * slop) return;
+                taps.clear();
                 removeCallbacks(hold);
                 // Reserve short, gentle horizontal strokes for pats. A fast
                 // pull from the head must not wait for half a head of travel.
@@ -1270,7 +1310,8 @@ public final class DesktopPetService extends Service {
             float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
             switch (type) {
                 case MotionEvent.ACTION_DOWN:
-                    if (photoPanel != PhotoPanel.READING) dismissPopup();
+                    lastInteraction = SystemClock.uptimeMillis();
+                    if (photoPanel != PhotoPanel.READING && !"pout".equals(action)) dismissPopup();
                     // The live window stays put until the stride finishes. When
                     // grabbing mid-step, carry the current travel into the grip.
                     float walked = 0;
@@ -1300,7 +1341,7 @@ public final class DesktopPetService extends Service {
                     gripY = origin == FREE ? event.getY() + crop.top : rest.top;
                     crown = event.getY() < getHeight() * .36f;
                     removeCallbacks(idle);
-                    removeCallbacks(arrive);
+                    removeCallbacks(stretchOnReturn);
                     postDelayed(hold, 500);
                     break;
                 case MotionEvent.ACTION_MOVE:
@@ -1328,6 +1369,7 @@ public final class DesktopPetService extends Service {
                     } else return performClick();
                     break;
                 case MotionEvent.ACTION_CANCEL:
+                    taps.clear();
                     removeCallbacks(hold);
                     endDrag();
                     touching = moving = false;
@@ -1340,14 +1382,29 @@ public final class DesktopPetService extends Service {
 
         @Override public boolean performClick() {
             super.performClick();
-            if (edge == FREE) play("happy", 900);
-            else play("peek", 2550);
-            speak("pat");
+            if ("pout".equals(action)) return true;
+            if ("doze".equals(action)) {
+                taps.clear();
+                if (edge == FREE) play("stretch", 2350);
+                else play("peek", 2550);
+                speak("wake");
+            } else if (edge != FREE) {
+                taps.clear();
+                play("peek", 2550);
+                speak("pat");
+            } else if (taps.tap(SystemClock.uptimeMillis())) {
+                play("pout", 800);
+                speak("pout");
+            } else {
+                play("happy", 900);
+                speak("pat");
+            }
             return true;
         }
 
         @Override public boolean performLongClick() {
             if (view != this || moving || !mayShow()) return false;
+            taps.clear();
             held = true;
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             play("idle", 0);
@@ -1587,9 +1644,14 @@ public final class DesktopPetService extends Service {
             if (cue != null) speak(cue);
         }
 
-        private void atBottom(String pose) {
+        private void atBottom(String pose, boolean manual) {
             if (edge != BOTTOM) dock(BOTTOM);
             play(pose, "doze".equals(pose) ? 3600 : 2550);
+            if ("doze".equals(pose) && (manual || pet.lines.containsKey("observe"))) speak("sleepy");
+        }
+
+        private boolean taskActive() {
+            return pet.care != null && pet.care.ends > System.currentTimeMillis();
         }
 
         private boolean sailing() {
@@ -1686,8 +1748,9 @@ public final class DesktopPetService extends Service {
                 play("wave",1800);
                 say("出发啦！回来给你带明信片。");
             } else if ("feed".equals(command)) {
-                play(edge == FREE ? (playing() ? (pet.item == 7 ? "snack" : "eatOther") : "happy") : "peek",1200);
-                say("啊呜，好吃！");
+                play(edge == FREE ? (pet.item == 7 ? "snack" : "eatOther") : "peek",1200);
+                String message = line("snack");
+                say(message != null ? message : "啊呜，好吃！");
             } else if ("settle".equals(command)) say("我回来啦！去手记看看吧。");
             else if ("choice".equals(command)) say("好，就这么办！");
             else say("study".equals(command) ? "我去上课啦！" : "我去打工啦！");
@@ -1863,10 +1926,10 @@ public final class DesktopPetService extends Service {
                 case "idle": play("idle",0); break;
                 case "happy": play("happy",900); break;
                 case "tilt": play("think",1800); break;
-                case "sigh": play("stretch",1950); break;
+                case "sigh": play("sigh",900); break;
                 case "jump": play("jump",1150); break;
                 case "observe": play("point",1800); break;
-                case "pout": play("land",850); break;
+                case "pout": play("pout",800); break;
                 case "wave": default: play("wave",1800);
             }
             say(failed ? "没看成，请回应用检查解锁状态和 API 设置" : text);
@@ -2188,8 +2251,8 @@ public final class DesktopPetService extends Service {
                     if (edge==FREE) dock(BOTTOM);
                     play("peek",2550);
                 });
-                action(docked,"趴睡",1,SOFT,()->atBottom("doze"));
-                action(docked,"敲敲",1,SOFT,()->atBottom("hideTap"));
+                action(docked,"趴睡",1,SOFT,()->atBottom("doze",true));
+                action(docked,"敲敲",1,SOFT,()->atBottom("hideTap",true));
                 chip(docked,"返回",1,SOFT,()->select(""));
             }
         }
@@ -2197,7 +2260,7 @@ public final class DesktopPetService extends Service {
         private final Runnable observe = new Runnable() {
             @Override public void run() {
                 if (view != PetView.this || !pet.lines.containsKey("observe")) return;
-                if (!touching && (edge == FREE || edge == BOTTOM) && duration == 0 && popup == null && mayShow()) {
+                if (!taskActive() && !touching && (edge == FREE || edge == BOTTOM) && duration == 0 && popup == null && mayShow()) {
                     if (edge == FREE) play("wave", 2250);
                     speak("observe");
                 }
@@ -2210,11 +2273,13 @@ public final class DesktopPetService extends Service {
             if (pet.lines.containsKey("observe")) postDelayed(observe, 60000);
         }
 
-        private final Runnable arrive = () -> {
-            if (view != this || touching || !mayShow()) return;
-            if (edge == FREE) play("wave", 2250);
-            speak("hello");
-        };
+        private final Runnable stretchOnReturn = this::stretchAfterReturn;
+        private void stretchAfterReturn() {
+            if (view != this || touching || !mayShow() || edge != FREE || duration > 0
+                    || popup != null || taskActive() || !ValueAnimator.areAnimatorsEnabled()) return;
+            pet.lastAct = "stretch";
+            play("stretch", 2350);
+        }
 
         private void startWalk() {
             unfold();
@@ -2248,7 +2313,7 @@ public final class DesktopPetService extends Service {
 
         private void scheduleIdle() {
             removeCallbacks(idle);
-            if ((edge != FREE && edge != BOTTOM) || !ValueAnimator.areAnimatorsEnabled() || (playing() && studying())) return;
+            if ((edge != FREE && edge != BOTTOM) || !ValueAnimator.areAnimatorsEnabled() || taskActive()) return;
             long now = SystemClock.uptimeMillis();
             ThreadLocalRandom random = ThreadLocalRandom.current();
             if (nextAct <= 0) {
@@ -2263,7 +2328,7 @@ public final class DesktopPetService extends Service {
         private final Runnable idle = new Runnable() {
             @Override public void run() {
                 if (view != PetView.this || !ValueAnimator.areAnimatorsEnabled()
-                        || (edge != FREE && edge != BOTTOM) || !mayShow()) return;
+                        || (edge != FREE && edge != BOTTOM) || !mayShow() || taskActive()) return;
                 if (touching || moving || popup != null || duration > 0) {
                     postDelayed(this, 1000);
                     return;
@@ -2275,22 +2340,54 @@ public final class DesktopPetService extends Service {
                 }
                 nextAct = 0;
                 ThreadLocalRandom random = ThreadLocalRandom.current();
-                if (edge == FREE && !sailing() && !"stay".equals(pet.roamMode) && !"walk".equals(pet.lastAct)
+                long now = SystemClock.uptimeMillis();
+                String name = tiredAct(pet.care, System.currentTimeMillis(), now - lastInteraction >= 90000,
+                        edge == BOTTOM, pet.lastAct, random::nextDouble);
+                if (name == null && edge == FREE && !"stay".equals(pet.roamMode) && !"walk".equals(pet.lastAct)
                         && random.nextFloat() < .27f) {
                     startWalk();
                     return;
                 }
-                String[] choices = edge == BOTTOM ? BOTTOM_ACTS : STANDING_ACTS;
-                String name;
-                do { name = choices[random.nextInt(choices.length)]; } while (name.equals(pet.lastAct));
+                if (name == null) {
+                    String[] choices = edge == BOTTOM ? BOTTOM_ACTS : STANDING_ACTS;
+                    do { name = choices[random.nextInt(choices.length)]; } while (name.equals(pet.lastAct));
+                }
+                if ("doze".equals(name)) lastInteraction = now;
                 pet.lastAct = name;
-                if (edge == BOTTOM) atBottom(name);
-                else play(name, "wave".equals(name) ? 2250 : "think".equals(name) ? 2450
-                        : "stretch".equals(name) ? 2350 : 1100);
+                if (edge == BOTTOM) {
+                    atBottom(name, false);
+                    return;
+                }
+                switch (name) {
+                    case "wave":
+                        play(name, 2250);
+                        if (pet.lines.containsKey("observe")) speak("hello");
+                        break;
+                    case "doze":
+                        play(name, 4000);
+                        if (pet.lines.containsKey("observe")) speak("sleepy");
+                        break;
+                    case "stretch": play(name, 2350); break;
+                    case "think": play(name, 2450); break;
+                    case "sigh": play(name, 900); break;
+                    default: play(name, 1100);
+                }
             }
         };
 
-        private final Runnable settle = () -> play("idle", 0);
+        private boolean eating() {
+            return "snack".equals(action) || "eatOther".equals(action);
+        }
+
+        // One completion path for both the live cue and PNG timeout. A new
+        // gesture replaces the action and cancels the follow-up with it.
+        private void finishAction() {
+            if (eating() && edge == FREE && !touching && photoPanel == null && pet.authorized == null
+                    && ValueAnimator.areAnimatorsEnabled()) play("jump", 1100);
+            else play("idle", 0);
+        }
+
+        private final Runnable settle = this::finishAction;
 
         private void stopAction() {
             removeCallbacks(settle);
@@ -2321,14 +2418,16 @@ public final class DesktopPetService extends Service {
             if (pet.look != null) post(this::loadPlayer);
             syncBreathing();
             nextAct = -1;
+            lastInteraction = SystemClock.uptimeMillis();
+            boolean returning = pet.returning;
+            pet.returning = false;
             if (pet.authorized != null) {
                 // Back from the app or summoned. Restore the status only.
                 main.removeCallbacks(expireReading);
                 main.post(expireReading);
                 post(restoreReading);
-            } else if (pet.arriving) {
-                pet.arriving = false;
-                postDelayed(arrive, 150);
+            } else if (returning) {
+                postDelayed(stretchOnReturn, 150);
             }
             scheduleIdle();
             scheduleObserve();
@@ -2353,7 +2452,7 @@ public final class DesktopPetService extends Service {
             stopAction();
             endDrag();
             removeCallbacks(hold);
-            removeCallbacks(arrive);
+            removeCallbacks(stretchOnReturn);
             removeCallbacks(observe);
             dismissPopup();
         }
@@ -2376,7 +2475,10 @@ public final class DesktopPetService extends Service {
             }
             if (moving) return pet.lift.at(elapsed);
             switch (action) {
+                case "snack": case "eatOther":
                 case "happy": return frame(t < .19f ? "touchIn" : t > .76f ? "touchOut" : "happy", "happy");
+                case "doze": return frame("doze", "blink");
+                case "pout": case "sigh": return frame(t < .85f ? "blink" : "idle", "idle");
                 case "land": return frame(t < .28f ? "land" : t < .71f ? "landUp" : "idle", "idle");
                 case "pat": return pet.pat.at(elapsed);
                 case "dizzy": return frame(t < .87f ? "dizzy" : "blink", "blink");
@@ -2473,7 +2575,11 @@ public final class DesktopPetService extends Service {
                     canvas.rotate(4 * beat, middle, feet);
                 } else if ("stretch".equals(action)) {
                     canvas.scale(1 - beat * .025f, 1 + beat * .035f, middle, feet);
-                } else if ("happy".equals(action)) {
+                } else if ("sigh".equals(action) || "doze".equals(action)) {
+                    canvas.scale(1, 1 - beat * .06f, middle, feet);
+                } else if ("pout".equals(action)) {
+                    canvas.translate((float)(size * .025 * beat * Math.sin(8 * Math.PI * t)), 0);
+                } else if ("happy".equals(action) || eating()) {
                     canvas.translate(0, (float) (-size * .036 * Math.abs(Math.sin(2 * Math.PI * t))));
                 } else if ("land".equals(action) || "pat".equals(action)) {
                     float press = (float) (.057 * Math.sin(Math.PI * t * 4) * (1 - t));

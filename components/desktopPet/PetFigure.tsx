@@ -18,6 +18,7 @@ function PetFigure({
     activeTask = null,
     showEffects = false,
     peekSide = 1,
+    gestureSide = 1,
     onStride,
     onMotionEnd,
     liveOnly = animate,
@@ -35,6 +36,7 @@ function PetFigure({
     activeTask?: Task | null;
     showEffects?: boolean;
     peekSide?: 1 | -1;
+    gestureSide?: 1 | -1;
     onStride?: (fraction:number)=>void;
     onMotionEnd?:()=>void;
     liveOnly?: boolean;
@@ -106,7 +108,7 @@ function PetFigure({
         const code=explicit?motion.slice(5):motion==='eat' && snackIndex!=null && snackIndex!==7?'eatOther':motion;
         const performed=player.play(
             code==='stepLeft'||code==='stepRight'?'travel':code,
-            code==='stepLeft'?-1:code==='peek'?peekSide:1,
+            code==='stepLeft'?-1:code==='peek'?peekSide:gestureSide,
             strideRef.current ? dx=>strideRef.current?.(dx) : undefined,
             endRef.current ? ()=>endRef.current?.() : undefined,
             song,
@@ -120,7 +122,7 @@ function PetFigure({
         onPoseReady?.();
         onSongStart?.(performed===true);
         if(explicit && performed)recordPetPerformance(1);
-    }, [player, motion, motionSeq,snackIndex,peekSide,onPoseReady,song,onSongStart]);
+    }, [player, motion, motionSeq,snackIndex,peekSide,gestureSide,onPoseReady,song,onSongStart]);
 
     return (
         <span

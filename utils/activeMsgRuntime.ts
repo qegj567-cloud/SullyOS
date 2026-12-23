@@ -4,6 +4,7 @@ import { subscribePageForeground } from './pageForeground';
 import { listUserSpaces } from './userSpaces';
 import { recordDiagnosticInbox } from './amsgReproductionStore';
 import { createReplyRun, isReplyStopped, withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
+import { notifyPetChatReply } from './desktopPet/chatActivity';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { ActiveMsg2InboxMessage, ActiveMsg2TaskRecord, APIConfig, RealtimeConfig, UserProfile } from '../types';
 import { defaultUserProfile } from './defaultProfiles';
@@ -1978,6 +1979,10 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
       const pendingForChar = getInstantChatPending(message.charId);
       if (pendingForChar && message.taskUuid === pendingForChar.uuid) {
         if (isLastSegment && clearInstantChatPending(message.charId)) {
+          // 与拟人打字同一口径，离线消息和账本补收不重演新回复动作。
+          if (!shouldRenderInstantly(message.metadata, message.receivedAt, Date.now())) {
+            notifyPetChatReply(message.charId, replyRun?.lastAssistantId);
+          }
           scheduleNextInstantChatStatusCheck();
           // 「API 调用记录」里那笔（发出去时记的）在这里补完：用量挂在末条推送上，
           // 而这里正好是认末段的地方。

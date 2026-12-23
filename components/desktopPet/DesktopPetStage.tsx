@@ -1,5 +1,8 @@
 import {useOSStatus} from '../../context/osStatus';
+import {subscribePageForeground} from '../../utils/pageForeground';
 import {chooseIdleAct,nextIdleTurn,type IdleSlot} from '../../utils/desktopPet/idleMotion';
+import {atComputer,createPokeCounter,EAT_MS,JUMP_MS,petTask,sleeping,tiredAct} from '../../utils/desktopPet/interaction';
+import {replyBox,usePetChatPose} from './usePetChatPose';
 import {BUILTIN_SULLY_ID} from '../../utils/sullyIdentity';
 import {androidPetIsCurrent,finishAndroidPetScreenshot,listenAndroidPet,watchPetGrips} from '../../utils/desktopPet/androidPet';
 import {sharePetScreenshot} from '../../utils/desktopPet/androidScreenshot';
@@ -15,7 +18,6 @@ import {useOS} from '../../context/OSContext';
 import {AppID, type CharacterProfile} from '../../types';
 import {changePets, usePetSettlement} from '../../utils/desktopPet/store';
 import {
-    feed,
     MAX_PET_SCALE,
     MIN_PET_SCALE,
     pat,
@@ -227,7 +229,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const [busy, setBusy] = useState(false);
     const [keyboard, setKeyboard] = useState(false);
     const [drag, setDrag] = useState<PetDrag | null>(null);
-    const [action, setAction] = useState<{id: string; motion: Motion | string; seq: number; snack: number | null; timedByPlayer?:boolean}>({
+    const [action, setAction] = useState<{id: string; motion: string; seq: number; snack: number | null; timedByPlayer?:boolean; side?:1|-1; ambient?:boolean}>({
         id: '',
         motion: 'idle',
         seq: 0,
@@ -288,6 +290,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     },[drag]);
 
     const holdTimer = useRef<number | undefined>(undefined);
+    const [pokes]=useState(createPokeCounter);
     function cancelHold() {
         window.clearTimeout(holdTimer.current);
         holdTimer.current = undefined;
@@ -296,8 +299,8 @@ export default function Stage({state: saved}: {state: PetState}) {
     const request = useRef<AbortController | null>(null);
     const phoneRequest = useRef<AbortController | null>(null);
     const [reading,setReading]=useState('');
-    const latest = useRef({state, locked, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id});
-    latest.current = {state, locked, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id};
+    const latest = useRef({state, locked, menu, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id});
+    latest.current = {state, locked, menu, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id};
 
     usePetSettlement(locked ? null : saved);
 
@@ -390,6 +393,16 @@ export default function Stage({state: saved}: {state: PetState}) {
     const roamMode = resolveRoamMode(state);
     const theme = resolvePetTheme(state);
     const inChat=os.activeApp===AppID.Chat || os.activeApp===AppID.GroupChat;
+    const availableStage=!locked && !menu && !shot && !drag && !busy && !performance && os.activeApp!==AppID.DesktopPet;
+    const free=availableStage && !line && action.motion==='idle';
+    const chatIndex=os.activeApp===AppID.Chat && !locked ? chars.findIndex(c=>c.id===os.activeCharacterId && segmentedProject(c)) : -1;
+    const partner=chars[chatIndex];
+    const chatPet=partner && state.pets[partner.id];
+    const canReact=availableStage && !touch.current && (action.ambient ||
+        (action.id!==partner?.id && line?.charId!==partner?.id) || free);
+    const chatPose=usePetChatPose(chatPet && !chatPet.peek && !chatPet.task && !chatPet.outing ? partner.id : undefined,
+        canReact,chatPet?.y===1,area,chatIndex);
+    const replyTarget=chatPose?.motion==='lieBubble'?chatPose.messageId:undefined;
     // Only a deliberate drop (y=1) puts a pet on the composer. Editing can
     // pause roaming but never changes the user's chosen position or motion.
     const avoidKeyboard=keyboard && !inChat;
@@ -424,7 +437,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                 continue;
             }
             bottom ||= pose==='bottom';
-            layout += [actor.dataset.index,pose,actor.dataset.canvas,actor.style.left,actor.hasAttribute('data-static-dock') && actor.hasAttribute('data-peeking'),actor.hidden].join(':')+'|';
+            layout += [actor.dataset.index,pose,actor.dataset.canvas,actor.style.left,actor.hasAttribute('data-static-dock') && actor.hasAttribute('data-peeking'),actor.hidden,replyTarget].join(':')+'|';
         }
         if(!bottom){
             lastBar.current=undefined;
@@ -543,11 +556,12 @@ export default function Stage({state: saved}: {state: PetState}) {
                 if(pose==='lieBubble'){
                     if(!followsMessage){
                         followsMessage=true;
-                        if(!bubbles){
+                        if(replyTarget!=null)bubble=replyBox(shell,replyTarget);
+                        else if(!bubbles){
                             const list=shell?.querySelector('.sully-chat-messages');
                             if(list)bubbles=trackBubbles(list,schedule);
                         }
-                        bubble=bubbles?.measure();
+                        if(bubbles)bubble=bubbles.measure();
                     }
                     box=bubble || rail;
                 }
@@ -636,9 +650,9 @@ export default function Stage({state: saved}: {state: PetState}) {
     const finishMotion=React.useCallback(()=>{
         setAction(prev=>({...prev,id:'',motion:'idle',snack:null}));
     },[]);
-    const playMotion = (id: string, motion: Motion | string, snack: number | null = null, holdMs:number|null = 1500) => {
+    const playMotion = (id:string, motion:string, holdMs:number|null=1500, options:{side?:1|-1;ambient?:boolean}={}) => {
         const seq = ++actionSequence.current;
-        setAction({id, motion, seq, snack, timedByPlayer:holdMs===null});
+        setAction({id, motion, seq, snack:null, timedByPlayer:holdMs===null,...options});
         if (holdMs!==null && motion !== 'idle' && motion !== 'lift') {
             after(() => {
                 setAction(prev => (prev.id === id && prev.motion === motion && prev.seq === seq ? {...prev, motion: 'idle', snack: null} : prev));
@@ -646,12 +660,22 @@ export default function Stage({state: saved}: {state: PetState}) {
         }
     };
 
+    const playIdleMotion=(id:string,motion:string,duration:number|null=null)=>playMotion(id,motion,duration,{ambient:true});
+    // The player drops a cancelled stride's callback. Explicitly release its
+    // clock when the same actor starts thinking, without moving the saved pet.
+    useLayoutEffect(()=>{
+        if(!chatPose || !action.ambient || action.id!==chatPose.id || action.motion==='idle')return;
+        ++actionSequence.current;
+        finishMotion();
+        setLine(null);
+    },[chatPose?.id,action,finishMotion]);
+
     function peekOnce(id: string) {
         clear();
         setLine(null);
         setMenu('');
         setReply(false);
-        playMotion(id, 'peek', null, 2600);
+        playMotion(id, 'peek', 2600);
     }
 
     function posOf(id: string) {
@@ -662,7 +686,7 @@ export default function Stage({state: saved}: {state: PetState}) {
         return {x: live.x, y: live.y};
     }
 
-    function bubble(lines: Line[], toChat: boolean, snack: number | null = null) {
+    function bubble(lines: Line[], toChat: boolean, snack: number | null = null, ambient=false) {
         clear();
         // Bubble text may still time out after the player starts a new trick.
         // Its queued lines and cleanup must not interrupt the new motion.
@@ -688,6 +712,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                     motion: item.motion || 'tilt',
                     seq: prev.seq + 1,
                     snack: i === 0 ? snack : null,
+                    ambient,
                 }));
             };
             if (i === 0) show();
@@ -704,6 +729,24 @@ export default function Stage({state: saved}: {state: PetState}) {
     function react(char: CharacterProfile, text: string, motion: Motion = 'happy', snack: number | null = null) {
         bubble([{charId: char.id, charName: char.name, text, motion}], false, snack);
     }
+
+    // The bubble and the gesture have different lifetimes. Never store display
+    // aliases (show:, dock:) in the saved corpus or in the model's motion list.
+    function gesture(char:CharacterProfile, kind:'sleepy'|'wake'|'duoGreet'|'hello', motion:string,
+        duration:number|null,side?:1|-1,manual=false){
+        if(manual || state.corpora?.[char.id]?.[kind]?.length){
+            react(char,localReaction(state,char.id,kind));
+        }
+        playMotion(char.id,motion,duration,{side,ambient:!manual});
+    }
+
+    useEffect(()=>{
+        if(action.motion!=='eat')return;
+        const timer=window.setTimeout(()=>{
+            playMotion(action.id,'jump',JUMP_MS);
+        },EAT_MS);
+        return ()=>window.clearTimeout(timer);
+    },[action]);
 
     // Sync roam coordinates when active roster or saved home anchors initialize
     useEffect(() => {
@@ -725,6 +768,16 @@ export default function Stage({state: saved}: {state: PetState}) {
 
     // One timeout wakes the earliest eligible actor, using the current cast.
     const lastTrick=useRef(new Map<string,string>());
+    const lastActivity=useRef(window.performance.now());
+    useEffect(()=>{
+        const reset=()=>{lastActivity.current=window.performance.now();};
+        reset();
+        pokes.reset();
+        if(locked || os.activeApp===AppID.DesktopPet)return;
+        const events=['pointerdown','keydown','wheel','visibilitychange'];
+        for(const event of events)document.addEventListener(event,reset,{capture:true,passive:true});
+        return ()=>{for(const event of events)document.removeEventListener(event,reset,true);};
+    },[locked,os.activeApp,os.activeCharacterId,rosterKey,pokes]);
     const idleTurn=useRef<(slot:IdleSlot)=>boolean>(()=>false);
     // 旅行中的伙伴可坐船跟唱，但仍不参加散步、闲聊和多人闲置动作。
     const available=chars.filter(c=>{
@@ -737,10 +790,22 @@ export default function Stage({state: saved}: {state: PetState}) {
     });
     const singers=available.filter(c=>segmentedProject(c)).map(c=>c.id);
     const concert=usePetConcert(singers);
-    const free=!locked && !menu && !shot && !drag && !busy && !performance && !line &&
-        action.motion==='idle' && os.activeApp!==AppID.DesktopPet;
-    const singer=free && !keyboard ? concert.lead : undefined;
-    const readyForIdle=free && !singer && idleCast.length>0;
+    const singer=free && !chatPose && !keyboard ? concert.lead : undefined;
+    const readyForIdle=free && !chatPose && !singer && idleCast.length>0;
+    function waveAt(actor:CharacterProfile,other?:CharacterProfile){
+        const side=other && posOf(other.id).x<posOf(actor.id).x?-1:1;
+        gesture(actor,other?'duoGreet':'hello','wave',2250,side);
+    }
+    function greetNeighbor(actor:CharacterProfile,x:number,y:number){
+        const other=idleCast.find(c=>{
+            const at=posOf(c.id);
+            return c!==actor && state.pets[c.id].y!==1 && Math.hypot(at.x-x,at.y-y)<.34;
+        });
+        if(other && Math.random()<.45 && !document.hidden && !request.current && !touch.current &&
+            !locked && !menu && !performance && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+            gesture(actor,'duoGreet','wave',2250,posOf(other.id).x<x?-1:1);
+        }
+    }
     idleTurn.current=slot=>{
         if(!readyForIdle || document.hidden || request.current || touch.current)return false;
         if(area.current?.hasAttribute('data-changing-app'))return false;
@@ -751,11 +816,26 @@ export default function Stage({state: saved}: {state: PetState}) {
         const segmented=segmentedProject(actor);
         const origin=posOf(actor.id);
         const last=lastTrick.current.get(actor.id);
+        const dock=petData.y===1;
+        const now=window.performance.now();
+        const tired=tiredAct(petData,!keyboard && now-lastActivity.current>=90_000,dock,last);
+        if(tired==='doze'){
+            lastActivity.current=now;
+            lastTrick.current.set(actor.id,'doze');
+            gesture(actor,'sleepy',dock?'dock:doze':segmented?'doze':'sleepy',segmented?null:2300);
+            return true;
+        }
+        if(tired==='sigh'){
+            lastTrick.current.set(actor.id,'sigh');
+            playIdleMotion(actor.id,'sigh',2300);
+            return true;
+        }
         if(petData.y===1){
             const act=chooseIdleAct(catalogue,'dock',last);
             if(act){
                 lastTrick.current.set(actor.id,act.id);
-                playMotion(actor.id,'dock:'+act.id,null,null);
+                if(act.id==='doze')gesture(actor,'sleepy','dock:doze',null);
+                else playIdleMotion(actor.id,'dock:'+act.id);
             }
             return !!act;
         }
@@ -777,19 +857,18 @@ export default function Stage({state: saved}: {state: PetState}) {
             lastTrick.current.set(actor.id,'walkStride');
             const dir=origin.x<.23?1:origin.x>.77?-1:Math.random()<.5?-1:1;
             if(segmented){
-                playMotion(actor.id,dir<0?'stepLeft':'stepRight',null,null);
+                playIdleMotion(actor.id,dir<0?'stepLeft':'stepRight');
             }else{
                 const x=Math.max(.05,Math.min(.95,origin.x+dir*(.11+Math.random()*.16)));
                 const y=roamMode==='edge' ? .92 : Math.max(.18,Math.min(.92,petData.y+(Math.random()-.5)*.1));
                 setFacing(f=>({...f,[actor.id]:dir}));
                 setRoamPos(prev=>({...prev,[actor.id]:{x,y,walking:true}}));
-                playMotion(actor.id,'step',null,1800);
-                const neighbor=floor.find(c=>c!==actor && Math.abs(posOf(c.id).x-x)<.18);
-                if(neighbor && Math.random()<.45)after(()=>{
-                    if(!latest.current.locked && !request.current && !touch.current && !document.hidden)
-                        react(actor,localReaction(latest.current.state,actor.id,'duoGreet'),'wave');
-                },1400);
-                after(()=>setRoamPos(prev=>prev[actor.id]?{...prev,[actor.id]:{...prev[actor.id],walking:false}}:prev),2200);
+                playIdleMotion(actor.id,'step',1800);
+                const walking=actionSequence.current;
+                after(()=>{
+                    setRoamPos(prev=>prev[actor.id]?{...prev,[actor.id]:{...prev[actor.id],walking:false}}:prev);
+                    if(walking===actionSequence.current)greetNeighbor(actor,x,y);
+                },1800);
             }
             return true;
         }
@@ -797,14 +876,17 @@ export default function Stage({state: saved}: {state: PetState}) {
             const act=chooseIdleAct(catalogue,'floor',last);
             if(act){
                 lastTrick.current.set(actor.id,act.id);
-                playMotion(actor.id,act.id,null,null);
+                if(act.id==='wave')waveAt(actor,floor.find(c=>c!==actor));
+                else playIdleMotion(actor.id,act.id);
             }
             return !!act;
         }
         const pool: Motion[]=['observe','dance','wave','cheer','sleepy','jump','tilt'];
-        if(petData.energy<=36)pool.push('sleepy','sleepy');
-        if(petData.satiety<=34 || petData.mood<=34)pool.push('sigh');
-        playMotion(actor.id,pool[Math.floor(Math.random()*pool.length)],null,2300);
+        const motion=pool[Math.floor(Math.random()*pool.length)];
+        lastTrick.current.set(actor.id,motion==='sleepy'?'doze':motion);
+        if(motion==='wave')waveAt(actor,floor.find(c=>c!==actor));
+        else if(motion==='sleepy')gesture(actor,'sleepy',motion,2300);
+        else playIdleMotion(actor.id,motion,2300);
         return true;
     };
     const deadlines=useRef(new Map<IdleSlot,number>());
@@ -908,13 +990,34 @@ export default function Stage({state: saved}: {state: PetState}) {
         return true;
     }, 85, !!menu);
 
-    const greeted = useRef<string[]>([]);
-    useEffect(() => {
-        if (locked) return;
-        const newcomer = chars.find(c => !greeted.current.includes(c.id));
-        greeted.current = chars.map(c => c.id);
-        if (newcomer && !state.pets[newcomer.id]?.peek && state.pets[newcomer.id]?.y!==1) react(newcomer, localReaction(latest.current.state,newcomer.id, 'hello'), 'wave');
-    }, [locked, chars.map(c => c.id).join('|')]);
+    // Returning is an edge, not a reason to re-run the gesture on every render.
+    // Let the app-change reset above finish before checking the current cast.
+    const returning=useRef<()=>void>(()=>{});
+    returning.current=()=>{
+        if(!readyForIdle || keyboard || document.hidden || touch.current || request.current ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+        const actors=idleCast.filter(c=>state.pets[c.id].y!==1 && segmentedProject(c));
+        const actor=actors[Math.floor(Math.random()*actors.length)];
+        if(!actor)return;
+        lastTrick.current.set(actor.id,'stretch');
+        playIdleMotion(actor.id,'stretch');
+    };
+    const previousApp=useRef(os.activeApp);
+    useEffect(()=>{
+        const home=previousApp.current!==AppID.Launcher && os.activeApp===AppID.Launcher;
+        previousApp.current=os.activeApp;
+        let frame=0;
+        const schedule=()=>{
+            cancelAnimationFrame(frame);
+            if(!document.hidden && !locked)frame=requestAnimationFrame(()=>returning.current());
+        };
+        if(home)schedule();
+        const unsubscribe=subscribePageForeground(schedule);
+        return ()=>{
+            cancelAnimationFrame(frame);
+            unsubscribe();
+        };
+    },[locked,os.activeApp]);
 
     useEffect(() => {
         if (!locked && keyboard && chars[0] && !state.pets[chars[0].id]?.peek && state.pets[chars[0].id]?.y!==1 && !reply && !(inChat && segmentedProject(chars[0]))) react(chars[0], localReaction(latest.current.state,chars[0].id, 'keyboard'), 'tilt');
@@ -955,7 +1058,12 @@ export default function Stage({state: saved}: {state: PetState}) {
                 lines[0].sentToChat=true;
             }else lines[0].borrowed=true;
             petEvent('生成成功');
-            if(valid())bubble(lines,!automatic);
+            if(valid()){
+                bubble(lines,!automatic);
+                if(!automatic && segmentedProject(char) && state.pets[char.id]?.y!==1 && !state.pets[char.id]?.peek){
+                    playMotion(char.id,'point',1900,{side:fromRight(posOf(char.id).x)?-1:1});
+                }
+            }
             await changePets(s=>{if(valid())record(s,{id:createLocalId(),appId:app,appLabel:appLabel(app),timestamp:Date.now(),trigger:automatic?'auto':'manual',lines});});
         }catch(error){
             if(!valid()){petEvent('页面已变');return;}
@@ -977,7 +1085,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const autoRun=useRef<()=>void>(()=>{});
     autoRun.current=()=>{
         const spec=state.observation;
-        if(locked||!spec||menu||shot||line||performance||action.motion!=='idle'||keyboard||touch.current||request.current||
+        if(locked||!spec||menu||shot||line||performance||chatPose||action.motion!=='idle'||keyboard||touch.current||request.current||
             !canGlance()||blocked(os.activeApp,state))return;
         const eligible=observerIds(spec).filter(id=>mayObserve(state,id,os.activeApp) && chars.some(c=>c.id===id));
         if(!eligible.length)return;
@@ -1019,13 +1127,13 @@ export default function Stage({state: saved}: {state: PetState}) {
 
     const lastChatter=useRef<string | undefined>(undefined);
     useLocalChatter(state, os.activeApp, !locked && idleCast.some(c=>state.pets[c.id].y!==1), () => {
-        if (document.hidden || menu || line || performance || action.motion!=='idle' || keyboard || touch.current || request.current || blocked(os.activeApp,state)) return;
+        if (document.hidden || menu || line || performance || chatPose || action.motion!=='idle' || keyboard || touch.current || request.current || blocked(os.activeApp,state)) return;
         const free=idleCast.filter(c=>state.pets[c.id].y!==1);
         if(!free.length)return;
         const char = free[Math.floor(Math.random()*free.length)];
         const text=localReaction(state,char.id,'observe',Math.random,lastChatter.current);
         lastChatter.current=text;
-        react(char,text,segmentedProject(char)?'tilt':'observe');
+        bubble([{charId:char.id,charName:char.name,text,motion:segmentedProject(char)?'tilt':'observe'}],false,null,true);
     });
 
     const act = (fn: (s: PetState) => void, done?: () => void) =>
@@ -1033,15 +1141,14 @@ export default function Stage({state: saved}: {state: PetState}) {
             .then(done)
             .catch(e => os.addToast(e.message, 'error'));
 
-    const finishStride=(id:string,fraction:number,canvas:number,actorWidth:number)=>{
+    const finishStride=(actor:CharacterProfile,fraction:number,canvas:number,actorWidth:number)=>{
         const width=(area.current?.clientWidth || 0)-actorWidth;
         finishMotion();
         if(width<=0)return;
-        setRoamPos(prev=>{
-            const current=prev[id]||latest.current.state.pets[id];
-            if(!current)return prev;
-            return {...prev,[id]:{x:clamp01(current.x+fraction*canvas/width),y:current.y,walking:false}};
-        });
+        const current=posOf(actor.id);
+        const x=clamp01(current.x+fraction*canvas/width);
+        setRoamPos(prev=>({...prev,[actor.id]:{x,y:current.y,walking:false}}));
+        greetNeighbor(actor,x,current.y);
     };
     const selected = chars.find(c => c.id === menu);
     function cancelPointer(e?: React.PointerEvent<HTMLButtonElement>) {
@@ -1076,7 +1183,11 @@ export default function Stage({state: saved}: {state: PetState}) {
     const perform=(item:PetAct)=>{
         if(!selected || partners.length<item.count)return;
         setMenu('');
-        if(item.count===1){playMotion(selected.id,'show:'+item.id,null,item.duration*1000);return;}
+        if(item.count===1){
+            if(item.id==='doze')gesture(selected,'sleepy','show:doze',item.duration*1000,1,true);
+            else playMotion(selected.id,'show:'+item.id,item.duration*1000);
+            return;
+        }
         clear();setLine(null);finishMotion();
         const cast=partners.slice(0,item.count);
         setPerformance({act:item,ids:cast.map(c=>c.id),projects:cast.map(c=>segmentedProject(c)!)});
@@ -1110,19 +1221,21 @@ export default function Stage({state: saved}: {state: PetState}) {
                     const speaks = !readingHere && !locked && line?.charId === char.id;
                     const compact = p.peek || avoidKeyboard;
                     const isWalking = !compact && drag?.id !== char.id && Boolean(roamPos[char.id]?.walking);
-                    const explicit = action.id === char.id && action.motion !== 'idle';
+                    const explicit = action.id === char.id && action.motion !== 'idle' && chatPose?.id!==char.id;
                     const split = Boolean(segmentedProject(char));
                     // y=1 is reserved for an intentional bottom drop. It survives a
                     // reload and follows the frontmost toolbar, even without a keyboard.
-                    const bottomDock = !p.peek && p.y===1 && drag?.id!==char.id;
+                    const chatting=chatPose?.id===char.id?chatPose:undefined;
+                    const bottomDock = !p.peek && p.y===1 && drag?.id!==char.id && chatting?.motion!=='lieBubble';
                     const docked = p.peek || bottomDock;
                     const dockShow=bottomDock && explicit && action.motion.startsWith('dock:');
                     const singing = singer===char.id;
                     const currentMotion = singing ? 'sing'
+                        : chatting ? chatting.motion
                         : bottomDock ? (dockShow ? action.motion : 'hideChat')
                         : p.peek && drag?.id!==char.id ? 'peek'
                         : explicit ? action.motion
-                        : (p.task?.kind==='study'||p.outing?.kind==='study') ? 'study' : 'idle';
+                        : atComputer(p) ? 'study' : 'idle';
                     const currentSnack = action.id === char.id ? action.snack : null;
                     // Keyboard avoidance is temporary. A deliberate edge dock
                     // keeps the user's size, even during the pull-out gesture.
@@ -1371,12 +1484,19 @@ export default function Stage({state: saved}: {state: PetState}) {
                                     if (t.mode === 'press' && (t.dock || !keyboard || inChat) && Math.hypot(e.clientX - t.x, e.clientY - t.y) > DRAG_SLOP) {
                                         t.mode = 'lift';
                                     }
-                                    if (t.mode === 'press' && t.dock) {
+                                    if(t.mode!=='press' || t.dock || sleeping(currentMotion))pokes.reset();
+                                    if (t.mode==='press' && sleeping(currentMotion)) {
+                                        clear();
+                                        setReply(false);
+                                        setLine(null);
+                                        gesture(char,'wake',t.dock?'peek':'happy',t.dock?2550:1100,1,true);
+                                    } else if (t.mode === 'press' && t.dock) {
                                         peekOnce(char.id);
                                     } else if (t.mode === 'press') {
-                                        const key=currentMotion==='sleepy'?'wake':'pat';
-                                        if(state.corpora?.[char.id]?.[key]?.length) react(char,localReaction(state,char.id,key),'happy');
-                                        else playMotion(char.id, 'touch', null, 900);
+                                        if(currentMotion==='pout')return;
+                                        if(pokes.poke(char.id,window.performance.now()))react(char,localReaction(state,char.id,'pout'),'pout');
+                                        else if(state.corpora?.[char.id]?.pat?.length)react(char,localReaction(state,char.id,'pat'),'happy');
+                                        else playMotion(char.id, 'touch', 900);
                                     }
                                     if (t.mode === 'pet') {
                                         act(
@@ -1422,12 +1542,12 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         } else if (shaken) {
                                             react(char, localReaction(latest.current.state,char.id, 'dizzy'), 'dizzy');
                                         } else if(finalY<.10 && !t.dock && segmentedProject(char)){
-                                            setLine(null);playMotion(char.id,'hang',null,5400);
+                                            setLine(null);playMotion(char.id,'hang',5400);
                                         } else {
                                             react(char, localReaction(latest.current.state,char.id, 'release'), 'release' as Motion);
                                             // The vector player reports its own landing. A second timer
                                             // would replay idle after the authored motion already ended.
-                                            playMotion(char.id, 'release', null, segmentedProject(char) ? null : 1800);
+                                            playMotion(char.id, 'release', segmentedProject(char) ? null : 1800);
                                         }
                                     } else {
                                         setDrag(null);
@@ -1455,7 +1575,8 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         showEffects={!locked && !docked}
                                         onPoseReady={ledge ? alignPose : undefined}
                                         onMotionEnd={explicit && action.timedByPlayer ? finishMotion : undefined}
-                                        onStride={currentMotion==='stepLeft'||currentMotion==='stepRight'?dx=>finishStride(char.id,dx,canvas,actorWidth):undefined}
+                                        onStride={currentMotion==='stepLeft'||currentMotion==='stepRight'?dx=>finishStride(char,dx,canvas,actorWidth):undefined}
+                                        gestureSide={chatting?.side ?? (explicit ? action.side : undefined)}
                                         talking={speaks && reply}
                                         peekSide={currentMotion==='peek' && posX>.5?-1:1}
                                         motion={currentMotion}
@@ -1463,7 +1584,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         onSongStart={singing ? concert.started : undefined}
                                         motionSeq={explicit ? action.seq : 0}
                                         snackIndex={currentSnack}
-                                        activeTask={p.task?.kind || null}
+                                        activeTask={petTask(p)}
                                     />
                                 </span>
                             </button>
@@ -1488,7 +1609,13 @@ export default function Stage({state: saved}: {state: PetState}) {
                     setMenu('');
                 }}
                 onChat={()=>{openPetChat(os,selected.id);setMenu('');}}
-                onEat={i=>{react(selected,localReaction(latest.current.state,selected.id,'snack'),'eat',i);setMenu('');}}>
+                onEat={i=>{
+                    const current=latest.current;
+                    if(current.locked || current.menu!==selected.id || current.app!==os.activeApp ||
+                        current.user!==os.userProfile || !current.state.active.includes(selected.id))return;
+                    react(selected,localReaction(current.state,selected.id,'snack'),'eat',i);
+                    setMenu('');
+                }}>
                         <div className="pet-menu-scale" role="group" aria-label="桌宠大小快捷调节">
                             <button
                                 type="button"
@@ -1524,7 +1651,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                         if (trick.reaction) {
                                             react(selected, localReaction(latest.current.state,selected.id, trick.reaction), trick.id);
                                         } else {
-                                            playMotion(selected.id, trick.id, null, 1500);
+                                            playMotion(selected.id,trick.id);
                                         }
                                     }}
                                 >
