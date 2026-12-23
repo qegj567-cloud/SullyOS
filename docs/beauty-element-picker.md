@@ -41,7 +41,7 @@
 
 ## 可选范围
 
-从哪个编辑器出发，就只能选那个编辑器能写的元素。判断复用各编辑器自己的作用域（`utils/decorationWorkshop.ts` 的 `workshopScope`），每条候选选择器逐条检查，全部不通过时提示「此元素不在气泡样式的可用范围内」，「使用」不可点。例如引用块单独写超出气泡范围，写成 `.sully-bubble-ai .sully-chat-reply` 就可以。
+从哪个编辑器出发，就只能选那个编辑器能写的元素。判断复用各编辑器自己的作用域（`utils/decorationWorkshop.ts` 的 `workshopScope`），每条候选选择器逐条检查，全部不通过时提示「此元素不在气泡样式的可用范围内」，「使用」不可点。例如引用块单独写超出气泡范围，写成 `.sully-bubble-ai .sully-chat-reply` 就可以。从气泡编辑器点语音条时，除了「所有语音条」，还给出点到的那一侧的写法（`.sully-chat-message-ai .sully-voice-bar` 或 `-user`）。
 
 ## 离开编辑器与恢复
 

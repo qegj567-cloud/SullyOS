@@ -27,6 +27,14 @@ it('names the song title on a music card, from every card down to this kind only
   ]);
   expect(result.notices).toEqual(['此元素的颜色写在元素上，覆盖时需加 !important']);
 });
+it('offers the tapped side of a voice-only message to the bubble editor',()=>{
+  for(const [who,label] of [['ai','仅角色消息中的语音条'],['user','仅用户消息中的语音条']] as const){
+    mount(row(who,'<div class="sully-voice-bar-shell"><button class="sully-voice-bar"></button></div>'));
+    expect(resolvePick(document.querySelector('.sully-voice-bar')!,bubbles).candidates).toEqual([
+      {selector:'.sully-voice-bar',label:'所有语音条'},{selector:`.sully-chat-message-${who} .sully-voice-bar`,label},
+    ]);
+  }
+});
 it('climbs to the nearest named ancestor and says so, never using utility classes',()=>{
   const result=resolvePick(mount(musicCard).querySelector('#inner')!,whitebox);
   expect(result.element?.id).toBe('song');

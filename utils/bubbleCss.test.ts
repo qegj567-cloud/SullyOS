@@ -29,6 +29,7 @@ const css = [
     root + ' ' + pair + ':not(:has(.sully-voice-bar-shell)){color:teal}',
     root + ' .sully-bubble-user, .sully-bubble-ai::after{outline:none}',
     '@media (max-width:480px){:where(.sully-voice-bar, .sully-voice-bar-button){color:navy}}',
+    '.sully-chat-message-ai .sully-voice-bar{outline:none}',
 ].join('\n');
 
 const prompt = COLLABORATION_MAKER_MAP['bubble-theme'].prompt;
@@ -235,4 +236,55 @@ it('round-trips the prompted example, the reported CSS and a legacy theme throug
         expect(patch.character.bubbleStyle).toBe(patch.bubble?.id);
         expect(patch.character.chromeCustomCss).toBeUndefined();
     }
+});
+
+const sided = [
+    '.sully-chat-message-ai .sully-voice-bar', '.sully-chat-message-user .sully-bubble-user::before',
+    root + ' .sully-chat-message-ai .sully-voice-bar-shell > .sully-voice-bar',
+    ':where(.sully-chat-root) .sully-chat-message-user .sully-voice-bar:hover',
+    '.sully-chat-message-ai[data-selecting="a > b"] .sully-voice-bar',
+    '.sully-chat-message-user:not([data-selecting]):hover\n  .sully-voice-bar-wave-segment',
+    '.sully-chat-message-ai .sully-chat-message-content .sully-voice-bar',
+    '.sully-chat-message-ai :is(.sully-voice-bar, .sully-voice-bar-button)',
+];
+
+it('lets a bubble or voice bar be limited to one side, but never the message row or anything else in it', () => {
+    for (const selector of sided) {
+        const value = selector + '{color:red}';
+        expect(checkWorkshopCss('bubbles', value), selector).toBe(value);
+        expect(validateInstallableArtifact(withCss(value)), selector).toEqual([]);
+    }
+    for (const invalid of [
+        '.sully-chat-message-user', '.sully-chat-message-ai:hover', '.sully-chat-message-ai::before', '.sully-chat-message-ai:has(.sully-voice-bar)',
+        '.sully-chat-message .sully-voice-bar', '.sully-chat-message-ai-x .sully-voice-bar', '.sully-chat-message-ai\\.x .sully-voice-bar',
+        '.sully-chat-message-ai .sully-chat-avatar-wrap', '.sully-chat-message-user .sully-chat-card', '.sully-chat-message-ai .sully-chat-message-content',
+        '.sully-chat-message-ai *', '.sully-chat-message-ai > div', '.sully-chat-message-ai div .sully-voice-bar', '.sully-chat-message-ai .sully-chat-message-user .sully-voice-bar',
+        '.sully-chat-message-ai ~ .sully-chat-message-user .sully-voice-bar', '.sully-chat-message-ai + .sully-voice-bar', '.sully-chat-message-ai ~ .sully-bubble-ai',
+        '.sully-chat-message-ai .sully-voice-bar + div', '.sully-chat-message-ai .sully-voice-bar ~ .sully-chat-timestamp',
+        '.sully-chat-message-ai :is(.sully-voice-bar, .sully-chat-name)', '.sully-chat-message-ai :not(.sully-voice-bar)',
+        '.sully-chat-message-ai .sully-voice-bar, .sully-chat-header', '.sully-chat-message-ai .sully-voice-bar, .sully-chat-message-ai',
+    ]) {
+        const value = invalid + '{color:red}';
+        expect(() => checkWorkshopCss('bubbles', value), invalid).toThrow('超出限定范围');
+        expect(validateInstallableArtifact(withCss(value)).join(), invalid).toContain('超出限定范围');
+    }
+    for (const text of [prompt, workshopPrompt('bubbles')]) expect(text).toContain('.sully-chat-message-ai .sully-voice-bar');
+});
+
+it('matches one side of the right member in groups and in the maker preview, where the scope sits on the row itself', () => {
+    const row = (who: string, attributes: string) => `<div class="sully-chat-message sully-chat-message-${who} ${attributes}><div class="sully-chat-message-content"><div class="sully-voice-bar-shell"><button class="sully-voice-bar"></button></div></div></div>`;
+    const host = document.createElement('div');
+    host.className = 'sully-chat-root';
+    host.innerHTML = row('ai', 'a"') + row('ai', 'b"') + row('user', 'me"') + row('ai', '" data-bubble-preview="A"') + row('user', '" data-bubble-preview="A"');
+    const bars = [...host.querySelectorAll('.sully-voice-bar')];
+    const hits = (scoped: string) => { const selector = scoped.slice(0, scoped.indexOf('{')); return bars.map(bar => bar.matches(selector)).map(Number).join(''); };
+    for (const prefix of ['', root + ' ', ':where(.sully-chat-root) ']) {
+        const ai = prefix + '.sully-chat-message-ai:not([data-x]) .sully-voice-bar{color:red}';
+        expect(hits(scopeBubbleThemeCss(ai, '.a'))).toBe('10000');
+        expect(hits(scopeBubbleThemeCss(ai, '.me'))).toBe('00000');
+        expect(hits(scopeBubbleThemeCss(ai.replace('-ai', '-user'), '.me'))).toBe('00100');
+        expect(hits(scopeBubbleThemeCss(ai, '[data-bubble-preview="A"]', 'preview'))).toBe('00010');
+    }
+    // 范围外的旧写法保持原来的处理，不因此在群聊里开始生效
+    expect(scopeBubbleThemeCss('.sully-chat-message-ai{margin:0}', '.a')).toBe('.a .sully-chat-message-ai{margin:0}');
 });

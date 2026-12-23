@@ -18,7 +18,7 @@
 
 装扮库的列表缩略图只在靠近可见区域时挂载预览内容，移出后释放样式、节点和图片地址。缩略图停用持续动画、过渡和实时背景模糊，完整预览、导出和实际应用保留作品样式。
 
-气泡制作器的实时提示、保存与协同工作共用 `utils/bubbleCss.ts`。气泡、分组首尾、尾巴和语音条选择器可带 `.sully-chat-root` 或 `.sully-chat-message-content` 前缀，`:is()`、`:where()` 中的每个选项都要属于气泡或语音条。例如 `.sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai):not(:has(.sully-voice-bar-shell))` 只选中不含语音条的气泡。兼容 `.sully-chat-message-content div:has(> div > .sully-bubble-ai)` 及其 `> div`，指向包住指定气泡的两层容器。直接改聊天根、消息行、头像、时间或输入栏需用白框。群聊按成员、制作器按预览栏分别限定样式，保存和导出保留原文。回归见 `utils/bubbleCss.test.ts`。
+气泡制作器的实时提示、保存与协同工作共用 `utils/bubbleCss.ts`。气泡、分组首尾、尾巴和语音条选择器可带 `.sully-chat-root` 或 `.sully-chat-message-content` 前缀，`:is()`、`:where()` 中的每个选项都要属于气泡或语音条。例如 `.sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai):not(:has(.sully-voice-bar-shell))` 只选中不含语音条的气泡。兼容 `.sully-chat-message-content div:has(> div > .sully-bubble-ai)` 及其 `> div`，指向包住指定气泡的两层容器。纯语音消息的语音条外面没有气泡类名，要区分两侧时在前面加 `.sully-chat-message-user` 或 `.sully-chat-message-ai`（可带属性和伪类），例如 `.sully-chat-message-ai .sully-voice-bar`；这层前缀后面只能是气泡或语音条的选择器（中间可以有 `.sully-chat-message-content`），单独写前缀是在改消息行，归白框，接头像、卡片、`*` 或用 `~`、`+` 跳到别的消息行也不接受。直接改聊天根、消息行、头像、时间或输入栏需用白框。群聊按成员、制作器按预览栏分别限定样式，保存和导出保留原文；成员类名和预览栏标记就在消息行上，所以带两侧前缀的规则把限定写到同一个元素（`.sully-chat-message-ai.成员类名 .sully-voice-bar`）。群聊里角色主题的 `-ai` 规则只作用于该成员，用户主题的 `-user` 规则只作用于自己的消息，另一侧各用各的主题。回归见 `utils/bubbleCss.test.ts`。
 
 各处 CSS 代码框（制作器的 `CssCodeEditor`、白框 `ChromeCssEditor`、心象 `PsycheAppearanceEditor`、气泡制作器 CSS 页）均提供「搜索」与「放大」按钮，经 `CssCodeExpandModal` 在 `document.body` 的原生顶层 `<dialog>` 中展开编辑（脱离 `.sully-chat-root`，显式声明浅/深色表面与对比度边界，大屏居中弹窗、窄屏适配 `var(--visual-viewport-height, 100dvh)` 与安全区）。展开窗支持不区分大小写的关键词搜索（含单字符查询数量上限保护）、匹配计数、上一处／下一处跳转、匹配行片段预览与滚动定位，并保留 `Ctrl/Cmd+F` 聚焦搜索框及内嵌图片短占位符折叠与「复制完整 CSS（含图片）」。
 
