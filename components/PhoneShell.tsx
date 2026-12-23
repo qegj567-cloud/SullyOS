@@ -1199,7 +1199,7 @@ const PhoneShell: React.FC = () => {
                 </AppEnterStage>
               </Suspense>
             </AppErrorBoundary>
-            {fifth.keep && <FifthSlot foreground={inFifthApp} report={fifth.report} leave={closeApp}>
+            {fifth.keep && <FifthSlot foreground={inFifthApp} report={fifth.report} leave={closeApp} retryRef={fifth.retryRef}>
               <AppErrorBoundary resetKey={AppID.SpecialMoments} onCloseApp={() => { fifth.report('idle'); closeApp(); }}>
                 <Suspense fallback={<AppLoadingFallback onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false}/>}>
                   <SpecialMomentsApp />
@@ -1219,7 +1219,7 @@ const PhoneShell: React.FC = () => {
           {/* Overlays: Status Bar (Top) —— 常驻渲染：时钟/电量条由开关+平台默认决定显隐（StatusBar 内部 isStatusBarHidden），
               错误指示器、系统调试终端与开关无关、始终在。 */}
           <StatusBar />
-          {fifth.visible && <FifthRibbon state={fifth.state} foreground={inFifthApp}
+          {fifth.visible && <FifthRibbon state={fifth.state} foreground={inFifthApp} retryRef={fifth.retryRef}
             leave={closeApp} resume={() => openApp(AppID.SpecialMoments)} dismiss={() => fifth.report('idle')}/>}
           
           {/* 两条横条画在 --chrome-top 末尾多出来的那段里（预留见上方 --sully-top-banners），通话条在上、见面条在下。 */}

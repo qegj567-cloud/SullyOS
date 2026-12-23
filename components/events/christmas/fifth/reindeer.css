@@ -25,7 +25,7 @@
     pointer-events: none;
 }
 .f5-reindeer[data-state=done] { --f5r-accent: #407d63; background: #f2f8df; color: #345f4b }
-.f5-reindeer[data-state=failed] { --f5r-accent: #be443c; background: #ffeddf; color: #8e3938 }
+.f5-reindeer[data-state=failed], .f5-reindeer[data-state=interrupted] { --f5r-accent: #be443c; background: #ffeddf; color: #8e3938 }
 button.f5-reindeer[data-state] { padding-right: 8px; pointer-events: auto; cursor: pointer; touch-action: manipulation; appearance: none }
 button.f5-reindeer:focus-visible { outline: 2px solid var(--f5r-accent); outline-offset: 2px }
 button.f5-reindeer:active { box-shadow: inset 0 1px 6px #73321e33 }
@@ -76,3 +76,8 @@ button.f5-reindeer > span { max-width: calc(100% - 67px) }
 }
 [data-fifth-ribbon] > .f5-reindeer[data-state]{margin:0;max-width:calc(100% - 62px);flex-shrink:1}
 [data-fifth-ribbon] > .f5-reindeer:only-child{max-width:100%}
+[data-fifth-ribbon] > button[data-act]:focus-visible{outline:2px solid #fff8df;outline-offset:1px;box-shadow:0 0 0 4px #713a34!important}
+/* 前台还要放得下重试和暂离。窄屏先收小驯鹿，保留失败提示。 */
+[data-fifth-ribbon=failed] div.f5-reindeer[data-state]{padding-right:9px;letter-spacing:0}
+[data-fifth-ribbon=failed] div.f5-reindeer .f5r-art{min-width:30px}
+[data-fifth-ribbon=failed] div.f5-reindeer > span{max-width:calc(100% - 30px)}

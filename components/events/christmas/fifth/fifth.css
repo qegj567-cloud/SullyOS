@@ -81,8 +81,8 @@
 .fv-veil{position:absolute;inset:0;background:#030916bd;z-index:9;display:flex;align-items:center;justify-content:center;padding:14px}
 .fv-modal{max-height:95%;overflow:auto;display:flex;align-items:center;flex-direction:column;gap:12px;padding:26px 20px 12px;width:min(100%,410px);text-align:center;background:#1a2942;border:1px solid #eac6847a;border-radius:6px;overflow-wrap:anywhere}
 .fv-note{font-size:13px;text-align:left;color:#cfdbef}
-.fv-check{font-size:15px;display:flex;gap:7px;text-align:left;color:var(--ivory)}
-.fv-check input{accent-color:#ffdf9f;width:18px}
+.fv-root .fv-cost{font-size:12px;letter-spacing:0;color:#815347;line-height:1.6;text-wrap:balance;margin:0 0 3px}
+.fv-cost span{display:block}
 @keyframes fv-arrive{from{opacity:0;transform:translateY(8px)}}
 @keyframes fv-ticket{from{transform:translateY(50px) rotate(7deg)}}
 
@@ -106,7 +106,7 @@
 .fv-root .fv-ticket:has(.fm-mini) .fv-sign{padding-right:60px}
 .fv-root[data-paper=true] .fv-envelope{box-shadow:0 7px 16px #73393540;background:#dfa189}
 .fv-root .fv-modal{border-radius:24px;background:#fff6e7;color:#633938;border:0}
-.fv-root .fv-modal :is(.fv-note,.fv-check,.fv-link){color:#744640}
+.fv-root .fv-modal :is(.fv-note,.fv-link){color:#744640}
 .fv-root .fv-modal .fv-light{background:#fffaf0;color:#75483c;border:1px solid #b5796c;border-radius:19px}
 .fv-root .fv-notice{color:#fff5d8;background:#54394a}
 .fv-root .fv-modal input{accent-color:#b63951}

@@ -264,7 +264,7 @@ async function collectPalace(charId: string, add: Add, recall?:RecallPool) {
     }
 }
 
-/** 调用方先获得本局授权。仅在当前空间的角色数据中取材，不读取聊天原文或跨场景召回缓存。 */
+/** 选材只用当前空间的角色档案，不读取聊天原文或跨场景召回缓存。 */
 export async function collectCandidates(char: CharacterProfile, recall?:RecallPool): Promise<Candidate[]> {
     if (!char?.id) return [];
     const months = new Map<string, Excerpt[]>();

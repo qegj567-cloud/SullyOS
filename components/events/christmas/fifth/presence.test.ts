@@ -9,7 +9,7 @@ import {handleLocalBack} from '../../../../utils/localBackHandlers';
 import {FifthSession} from './FifthSession';
 import {FifthSlot,FifthRibbon,useFifthTrip} from './FifthPresence';
 
-const enter=vi.fn(),stop=vi.fn(),save=vi.fn();
+const enter=vi.fn(),stop=vi.fn(),save=vi.fn(),retry=vi.fn();
 let job:WriterHost;
 vi.mock('../../../../utils/christmas2026/fifthWriter',()=>({
     readyForNight:()=>true,
@@ -17,6 +17,7 @@ vi.mock('../../../../utils/christmas2026/fifthWriter',()=>({
         constructor(_:unknown,host:WriterHost){job=host;}
         enter(){enter();job.report('开场与双人百货');}
         missing(slot:number){return job.current()?.failed.includes(slot)??false;}
+        retry(slot:number){retry(slot);job.update({failed:job.current()!.failed.filter(s=>s!==slot)});return true;}
         stop(){stop();}
     },
 }));
@@ -34,11 +35,11 @@ function Phone({locked=false,record}:{locked?:boolean;record?:SpecialMomentRecor
     const trip=useFifthTrip(inApp,locked);
     const leave=()=>open(false);
     return h(React.Fragment,null,
-        trip.keep&&h(FifthSlot,{foreground:inApp,report:trip.report,leave,children:
+        trip.keep&&h(FifthSlot,{foreground:inApp,report:trip.report,leave,retryRef:trip.retryRef,children:
             h(FifthSession,{char:{id:'s',name:'甲',avatar:'',description:'',systemPrompt:'',memories:[]},
                 user:{name:'乙',avatar:'',bio:''},lane:'one',globalApi:{} as APIConfig,record,
                 confirm:async()=>true,onClose:leave,onSave:save})}),
-        trip.visible&&h(FifthRibbon,{state:trip.state,foreground:inApp,leave,
+        trip.visible&&h(FifthRibbon,{state:trip.state,foreground:inApp,leave,retryRef:trip.retryRef,
             resume:()=>open(true),dismiss:()=>trip.report('idle')})
     );
 }
@@ -55,20 +56,19 @@ function mount(active?:Night){
 }
 async function startTrip(){
     mount();
-    click('start');
-    await act(async()=>{action('online')!.click();});
+    await act(async()=>{action('start')!.click();});
 }
 const dialog=()=>host.querySelector('[role=dialog]')!.textContent!.replace(/\s/g,'');
 
-it('新局先说明四次上限，确认后才开票，双人票按新批次列出进度和重试项',()=>{
+it('新局只在邀请函旁提示四次调用，点一下就沿用角色记忆，双人票按批次列出重试项',()=>{
     mount();
-    click('start');
-    expect(dialog()).toContain('首次最多4次');
+    expect(host.textContent).toContain('约 4 次模型调用');
+    expect(host.querySelector('input[type=checkbox],[role=dialog]')).toBeNull();
     expect(enter).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
-    click('online');
-    expect(job.current()?.schedule).toBe(4);
-    act(()=>job.update({attempted:[1,2,3,4],failed:[1,2,3,4]}));
+    click('start');
+    expect(job.current()).toMatchObject({schedule:4,memory:true,sharedContext:true});
+    act(()=>job.update({plan:{shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:[]},attempted:[1,2,3,4],failed:[1,2,3,4]}));
     click('menu');
     expect(dialog()).toContain('已预留4/4步');
     const retry=host.querySelectorAll('[role=dialog] [data-act^=retry-]');
@@ -86,7 +86,7 @@ it.each([4,6])('续玩沿用原来的 %i 次上限、已预留的步骤和重试
     active.retryCount=1;
     mount(active);
     click('resume');
-    expect(dialog()).toContain('首次最多'+limit+'次');
+    expect(dialog()).toContain('本场共'+limit+'步');
     expect(enter).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     click('resume-online');
@@ -98,18 +98,16 @@ it.each([4,6])('续玩沿用原来的 %i 次上限、已预留的步骤和重试
     expect(action('retry-'+active.failed[0])?.textContent).toContain('私人回信');
 });
 
-it('六次旧票重新开始时展示四次新授权，未同意前保留原进度',()=>{
+it('旧票重新开始先提示新局四次调用，未确认覆盖前保留原进度',()=>{
     const old=makeNight('one',true,false);
     delete old.schedule;
     old.attempted=[2,3,5];
     mount(old);
     click('new');
-    click('replace');
-    expect(dialog()).toContain('首次最多4次');
-    expect(dialog()).not.toContain('首次最多6次');
+    expect(dialog()).toContain('约4次模型调用');
     expect(enter).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
-    click('online');
+    click('replace');
     expect(job.current()).toMatchObject({schedule:4,attempted:[]});
     expect(job.current()?.id).not.toBe(old.id);
 });
@@ -131,14 +129,44 @@ it('切走后不拦截返回，后台写完仍能回到原场，返回不重发'
     expect(enter).toHaveBeenCalledOnce();
     expect(save.mock.calls.at(-1)?.[0].active.opening).toBe('本局唯一来稿');
 });
-it('返回键暂离，加载途中返回再切走，中断有提示，收起后销毁会话',async()=>{
+it('另一条仍在加载时前台立即显示失败，可直接打开单步确认，取消不扣费',async()=>{
+    await startTrip();
+    act(()=>{job.update({attempted:[2,3],failed:[2]});job.report('私人回信');});
+    expect(host.querySelector('[data-fifth-ribbon=failed]')).toBeTruthy();
+    click('retry-fifth');
+    expect(dialog()).toContain('电影院、颁奖台与木偶戏');
+    click('dismiss');
+    expect(retry).not.toHaveBeenCalled();
+    click('retry-fifth');click('confirm-retry');
+    expect(retry.mock.calls).toEqual([[2]]);
+    expect(host.querySelector('[data-fifth-ribbon=loading]')).toBeTruthy();
+    expect(stop).not.toHaveBeenCalled();
+});
+it('返回键暂离，后台多步失败从横幅返回并选择一项，保留其他待补项',async()=>{
     await startTrip();
     act(()=>{expect(handleLocalBack()).toBe(true);});
     click('deer');
     expect(enter).toHaveBeenCalledOnce();
     click('leave-fifth');
-    act(()=>{job.update({attempted:[2],failed:[2]});job.report('');});
+    act(()=>{job.update({attempted:[2,3],failed:[2,3]});job.report('');});
     expect(host.querySelector('[data-fifth-ribbon=failed]')).toBeTruthy();
+    expect(action('dismiss-fifth')).toBeNull();
+    click('retry-fifth');
+    expect(host.querySelector('[data-fifth-slot=active]')).toBeTruthy();
+    expect(dialog()).toContain('选择要重试的部分');
+    click('retry-3');click('confirm-retry');
+    expect(retry.mock.calls).toEqual([[3]]);
+    expect(job.current()?.failed).toEqual([2]);
+    expect(action('retry-fifth')).toBeTruthy();
+    expect(enter).toHaveBeenCalledOnce();
+    expect(stop).not.toHaveBeenCalled();
+});
+it('已停止的场次不显示收费重试，后台中断提示可以收起',async()=>{
+    await startTrip();
+    click('leave-fifth');
+    act(()=>{job.update({stopped:true});job.report('');});
+    expect(host.querySelector('[data-fifth-ribbon=interrupted]')).toBeTruthy();
+    expect(action('retry-fifth')).toBeNull();
     click('dismiss-fifth');
     expect(stop).toHaveBeenCalledOnce();
     expect(host.querySelector('[data-fifth-slot]')).toBeNull();

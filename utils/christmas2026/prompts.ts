@@ -10,6 +10,7 @@
 import { APIConfig, CharacterProfile, Message, UserProfile } from '../../types';
 import { resolveDialogueApi } from '../characterApi';
 import { loadCharacterContextMessages, selectCharacterContextMessages } from '../chatContextRange';
+import { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
 import { ContextBuilder } from '../context';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { extractJson, safeFetchJson } from '../safeApi';
@@ -97,8 +98,7 @@ export const CHRISTMAS_BANNED_WORDS = [
     'Token',
 ];
 
-export const CHRISTMAS_MEMORY_QUERY =
-    '平安夜 冬天 深夜 日常小物件 喜欢的食物 习惯 玩笑 一起度过的时刻';
+export { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
 
 const VALID_FRAMES: readonly ChristmasRelationFrame[] = ['same_space', 'long_distance', 'different_world', 'other'];
 const VALID_MOTIFS: readonly ChristmasKeepsakeMotif[] = ['cup', 'ornament', 'ticket', 'note', 'snowglobe', 'key'];

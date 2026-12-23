@@ -13,7 +13,7 @@ import { DB, openSpaceDB } from '../db';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { cloneCharacterForSpace, commitSpaceRows, readSpaceStore } from '../userSpaceData';
 import { saveUserSpaces } from '../userSpaces';
-import { canVisit, fifthLaneOf, finishNight, makeNight, nextStop, readAlbum, readSavedNight, resumeNightRoute, saveAlbum, type Album, type Night } from './fifthBook';
+import { canVisit, fifthLaneOf, finishNight, makeNight, nextStop, openMarketNight, readAlbum, readSavedNight, resumeNightRoute, saveAlbum, type Album, type Night } from './fifthBook';
 import { createChristmasFallbackBundle } from './prompts';
 import { completedChristmasRecord, readChristmasReplay } from './records';
 
@@ -28,7 +28,7 @@ function fixture() {
     drawing.push(addCompanion(drawing, 340, 420, role.name));
     drawing.push(recordMark(handSketch(restoreSheet(drawing), '垂耳兔', 340, squareBounds)));
     const active: Night = {
-        ...makeNight(lane, true, true), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3],
+        ...openMarketNight(lane), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3],
         plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: Array.from({length:12}, (_,i)=>'p3z'+i),
             year: Array.from({length:36},(_,i)=>'p4z'+i),ideas:{cinema:'一条小鱼要去海边试镜。'} },
         visited: [...places], items: Object.fromEntries(places.map(k => [k, sampleShop(k, true).title])),

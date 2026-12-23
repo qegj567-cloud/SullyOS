@@ -1,7 +1,7 @@
 import React from 'react';
 import './reindeer.css';
 
-type Props = { onClick?: () => void; done?: boolean; failed?: boolean };
+type Props = { onClick?: () => void; done?: boolean; failed?: boolean; interrupted?: boolean };
 
 // The legs turn at the shoulders and hips. Keep the far pair behind the body.
 function Legs({ far = false }: { far?: boolean }) {
@@ -59,17 +59,18 @@ function Runner() {
     </svg>;
 }
 
-export function RunningReindeer({ onClick, done, failed }: Props) {
-    const state = failed ? 'failed' : done ? 'done' : 'loading';
+export function RunningReindeer({ onClick, done, failed, interrupted }: Props) {
+    const state = failed ? 'failed' : interrupted ? 'interrupted' : done ? 'done' : 'loading';
+    const label = failed ? '特别时光 · 生成失败' : interrupted ? '特别时光已暂停' : done ? '可以返回特别时光了' : '特别时光加载中……';
     const content = <>
         <Runner/>
-        <span>{failed ? '特别时光中断，可继续处理' : done ? '可以返回特别时光了' : '特别时光加载中……'}</span>
+        <span>{label}</span>
         {onClick && <svg className="f5r-arrow" viewBox="0 0 18 18" aria-hidden="true">
             <circle cx="9" cy="9" r="9" fill="currentColor"/>
             <path d="m7.5 5.5 3.5 3.5-3.5 3.5" fill="none" stroke="#fffbea" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>}
     </>;
     return onClick
-        ? <button className="f5-reindeer" data-state={state} type="button" onClick={onClick} aria-live="polite">{content}</button>
+        ? <button className="f5-reindeer" data-state={state} type="button" onClick={onClick} aria-label={label+'，返回特别时光'} aria-live="polite">{content}</button>
         : <div className="f5-reindeer" data-state={state} role="status">{content}</div>;
 }

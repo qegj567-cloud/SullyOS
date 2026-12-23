@@ -3,7 +3,7 @@ import type {SpecialMomentRecord} from '../../../../types';
 import {trackEvent} from '../../../../utils/analytics';
 import {makeWindowCard} from '../../../../utils/christmasChatCard';
 import {NightWriter,readyForNight,type WriterInput} from '../../../../utils/christmas2026/fifthWriter';
-import {canVisit,finishNight,makeNight,nextStop,readAlbum,readSavedNight,resumeNightRoute,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
+import {canVisit,finishNight,openMarketNight,nextStop,readAlbum,readSavedNight,resumeNightRoute,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
 import {printLetter} from './keepsakes';
 import {places,placeNames,type Place} from './catalog';
@@ -36,7 +36,7 @@ type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
 
 export function FifthSession(props:Props) {
     const {preview,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
-    const {foreground,report:reportTrip,leave}=React.useContext(FifthPresence);
+    const {foreground,report:reportTrip,leave,retryRef}=React.useContext(FifthPresence);
     const wasAway=useRef(false);
     const demo=!!preview;
     const name=char.name||'TA',me=user.name||'我';
@@ -57,7 +57,7 @@ export function FifthSession(props:Props) {
     const [last,passed]=useState<Place>();
     const [resting,rest]=useState(false);
     const [ticket,showTicket]=useState(false);
-    const [memory,permit]=useState(false);
+    const [interrupted,interrupt]=useState<'storage'|'missing'>();
     const [gift,wrap]=useState('');
     const [pending,report]=useState('');
     const [notice,notify]=useState('');
@@ -90,7 +90,17 @@ export function FifthSession(props:Props) {
     // A real unmount (dismiss, role removal, space change or lock) still tears it down.
     React.useLayoutEffect(()=>()=>{writer.current?.stop(); reportTrip?.('idle');},[reportTrip]);
     const loading=!!t&&!!online&&!!pending&&!page;
-    const unfinished=!!t&&(t.stopped||t.failed.length>0||t.attempted.some(slot=>writer.current?.missing(slot)));
+    const missing=(slot:number)=>!!online&&!!writer.current?.missing(slot);
+    const needsPlan=t?.memory&&!t.plan&&missing(1);
+    const failures=needsPlan?[1]:t?.attempted.filter(missing)??[];
+    const canRetry=!!t&&!page&&(failures.length>0||!!interrupted);
+    // 不把角色或失败内容传出当前会话。顶栏只打开最新的确认界面。
+    React.useLayoutEffect(()=>{
+        if(!retryRef||!canRetry)return;
+        const show=()=>interrupted?popup('saved'):askRetry(failures.length===1?failures[0]:0);
+        retryRef.current=show;
+        return ()=>{if(retryRef.current===show)retryRef.current=undefined;};
+    });
     React.useLayoutEffect(()=>{
         if(!reportTrip)return;
         const away=!foreground&&!!t&&!page;
@@ -99,14 +109,14 @@ export function FifthSession(props:Props) {
             else if(foreground)trackEvent('返回圣诞约会');
             wasAway.current=away;
         }
-        reportTrip(loading?'loading':away?(unfinished?'failed':'ready'):'idle');
-    },[foreground,reportTrip,loading,unfinished,!!t,!!page]);
+        reportTrip(canRetry?'failed':loading?'loading':away?(t?.stopped?'interrupted':'ready'):'idle');
+    },[foreground,reportTrip,loading,canRetry,t?.stopped,!!t,!!page]);
     useLocalBackHandler(()=>{
         if(panel){popup(null);return true;}
         if(page||inChat){leavePage();return true;}
-        if(!loading||!leave)return false;
+        if((!loading&&!canRetry)||!leave)return false;
         leave();return true;
-    },inChat?80:30,foreground&&(inChat||!!page||!!panel||loading));
+    },inChat?80:30,foreground&&(inChat||!!page||!!panel||loading||canRetry));
     useEffect(()=>{
         if(!notice)return;
         const handle=window.setTimeout(()=>notify(''),3800);
@@ -121,7 +131,7 @@ export function FifthSession(props:Props) {
     function cut(){writer.current?.stop();writer.current=undefined;report('');}
     function home(){
         if(inChat){onClose();return;}
-        cut();illuminate(undefined);play(false);rest(false);showTicket(false);passed(undefined);open(undefined);pick(undefined);unfold(false);screen(undefined);popup(null);permit(false);
+        cut();illuminate(undefined);play(false);rest(false);showTicket(false);passed(undefined);open(undefined);pick(undefined);unfold(false);screen(undefined);popup(null);interrupt(undefined);
         rememberHistory(false);
     }
     function leavePage(){
@@ -136,12 +146,13 @@ export function FifthSession(props:Props) {
     function stop(){
         cut();patch({stopped:true});popup(null);
         trackEvent('停止圣诞约会生成');
-        notify('生成已停止，已写好的内容会保留。可回首页重新授权继续。');
+        notify('生成已停止，已写好的内容会保留。可回首页继续继续。');
     }
     function start(saved?:Night){
         if(!preview && (!ready || saved && (!saved.modelOnly||!saved.online)))return;
         cut();
-        const next=saved?{...resumeNightRoute(saved),stopped:false}:preview?.()||makeNight(lane,true,memory);
+        interrupt(undefined);
+        const next=saved?{...resumeNightRoute(saved),stopped:false}:preview?.()||openMarketNight(lane);
         music.unlock();music.triggerKeepsakeGlow(0);
         wrap(next.gift);popup(null);
         persist({...book.current,active:next});play(true);
@@ -150,9 +161,11 @@ export function FifthSession(props:Props) {
         if(['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
             writer.current=new NightWriter({...props,lookup:!saved&&next.memory&&char.memoryPalaceEnabled===true},{
                 current:()=>book.current.active,update:patch,report,
+                retryStarted:()=>trackEvent('重试圣诞约会生成'),
                 failed:slot=>{
                     trackEvent('圣诞约会生成失败');
-                    notify(slot===0?'原来的候选回忆已不可用，请回首页重新开始。':slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里重试。':'进度未确认或请求受阻。生成已停止，请检查存储或调试抓取。');
+                    if(!slot)interrupt(slot===0?'missing':'storage');
+                    if(!reportTrip)notify(slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里重试。':'生成中断，请检查存储或调试抓取。');
                 },
             });
             writer.current.enter();
@@ -250,26 +263,22 @@ export function FifthSession(props:Props) {
     const current=album.active;
     const schedule=scheduleFor(panel==='saved'?current:t);
     const {purposes}=schedule;
-    const missing=(slot:number)=>!!online&&!!writer.current?.missing(slot);
-    const needsPlan=t?.memory&&!t.plan&&missing(1);
     function askRetry(slot:number){
         selectRetry(slot);
         popup('retry');
     }
     function retry(){
         popup(null);
-        if(writer.current?.retry(retrySlot))trackEvent('重试圣诞约会生成');
-        else notify('当前还有内容在生成，请稍后再试。');
+        if(!writer.current?.retry(retrySlot))notify('这一步已经在处理了。');
     }
     function waitFor(n:Night,slot:number){
-        if(n.stopped)return <>{btn('resume-home','回首页重新授权',home,'light')}</>;
+        if(n.stopped)return <>{btn('resume-home','回首页继续',home,'light')}</>;
         const blocked=needsPlan?1:slot;
         if(missing(blocked))return <>{btn('retry-'+blocked,'重试 · '+purposes[blocked],()=>askRetry(blocked),'light')}</>;
         return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
     }
     const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
-    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 {schedule.window} 次对话请求，手动重试另计，按服务商计费。开场后会在后台准备其余摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选接话不另调用。接话选择、窗画和黑幕回答留在本机。</p>;
-    const authorization=<p className="fv-note">同意后，会将当前角色的可读日记、月度总结片段交给对话模型选材和写信。若已开启记忆宫殿，也会选取宫殿记忆和同一事件盒里的相关细节。{char.memoryPalaceEnabled&&panel!=='saved'&&<strong>写信还会查找相关往事和窗台心愿。有匹配的向量库时，最多另发 1 次短语查询给已配置的向量服务，可能计费。</strong>}未写完的店会随进度保留创作点子，用于续写。可随时撤回并清除本局，已发出的请求无法收回。</p>;
+    const cost=<small className="fv-cost">约 4 次模型调用 · 沿用角色资料、记忆和近期私聊{char.memoryPalaceEnabled&&<span>记忆宫殿检索可能另计费</span>}</small>;
     const cover=<div className="fv-cover">
         <Trim/>
         <div className="fv-emblem">SULLY　·　CHRISTMAS EVE</div>
@@ -279,11 +288,12 @@ export function FifthSession(props:Props) {
         <div className="fv-cover-actions">
             <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
             <small>{me+'　×　'+name+(demo?'　/　设计预览':'')}</small>
+            {!current&&!demo&&cost}
             {current?btn('resume','继续逛夜市',()=>demo?start(current):popup('saved')):
-                btn('start','拆开邀请函',()=>demo?start():popup('new'))}
+                btn('start','拆开邀请函',()=>demo||ready?start():popup('new'))}
             <div className="fv-links">
                 {current&&btn('new','重新开始',()=>popup('replace'),'link')}
-                {current?.memory&&btn('unshare','撤回回忆授权',()=>popup('revoke'),'link')}
+                {current?.memory&&btn('unshare',current.sharedContext?'清除本场进度':'撤回回忆授权',()=>popup('revoke'),'link')}
                 {!!album.past.length&&btn('history','往日来信 · '+album.past.length,()=>popup('menu'),'link')}
                 {onPrior&&btn('previous','旧版约会',onPrior,'link')}
                 {!demo&&btn('back','回特别时光',onClose,'link')}
@@ -295,34 +305,34 @@ export function FifthSession(props:Props) {
         if(!panel)return null;
         let body:React.ReactNode;
         if(panel==='retry'&&t?.stopped)body=<><h2>生成已停止</h2><p>回首页后可确认继续，再重试未完成的部分。</p>{btn('home','保存并回到首页',home)}</>;
+        else if(panel==='retry'&&!retrySlot)body=<><h2>选择要重试的部分</h2>
+            {failures.map(slot=><React.Fragment key={slot}>{btn('retry-'+slot,purposes[slot],()=>askRetry(slot),'light')}</React.Fragment>)}</>;
         else if(panel==='retry')body=<><h2>重试 · {purposes[retrySlot]}</h2>
-            <p>将向对话模型额外发出 1 次请求，可能产生费用。写好的内容会保留。{retrySlot===1&&needsPlan?'选材成功后会继续本局尚未开始的生成。':''}</p>
+            <p>只补没写完的部分，额外调用 1 次模型。{retrySlot===1&&needsPlan?'选材成功后会继续本局尚未开始的生成。':''}</p>
             {btn('confirm-retry','确认重试一次',retry)}</>;
         else if(panel==='saved'&&current)body=<><h2>回到怪奇圣诞夜市</h2>
-            {!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
-                {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{note}{current.memory&&authorization}
-                {btn('resume-online','同意继续调用模型',()=>start(current))}</>:setup}
-            {current.memory&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
+            {interrupted==='missing'?<><p>这场的候选回忆已经不可用，请重新开始。</p>
+                {btn('new-online','重新开始',()=>popup('replace'))}</>:!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
+                {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{interrupted==='storage'&&<p>请先检查本机存储和调试抓取。恢复后可以重试中断的部分。</p>}
+                <p>本场共 {schedule.window} 步，已尝试 {current.attempted.length} 步。只继续未开始的部分，重试另计。</p>
+                {btn('resume-online','继续这一场',()=>start(current))}</>:setup}
+            {current.memory&&btn('revoke',current.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
         else if(panel==='replace')body=<><h2>换一张双人票？</h2><p>重新开始会覆盖本场夜市进度，收藏过的场次不受影响。</p>
-            {btn('replace','确认重新开始',()=>demo?start():popup('new'))}</>;
+            {!demo&&cost}
+            {btn('replace','确认重新开始',()=>demo||ready?start():popup('new'))}</>;
         else if(panel==='delete'||panel==='revoke'){
             const all=panel==='delete';
-            body=<><h2>{all?'删除第五分钟记录？':'撤回回忆授权？'}</h2>
+            body=<><h2>{all?'删除第五分钟记录？':current?.sharedContext?'清除本场进度？':'撤回回忆授权？'}</h2>
                 <p>{all?'将移除这个身份与角色的《第五分钟》进度、所有信件与画作。私聊消息和旧版记录保留。':'停止后续请求，清除本场夜市进度。已收藏的往期场次保留。'}</p>
                 {btn('confirm-delete','确认并移除',()=>{home();persist({version:1,past:all?[]:album.past});trackEvent('删除圣诞约会记录');})}</>;
-        }else if(panel==='new')body=<><h2>今晚，和{name}同行</h2>
-            {ready?<>{note}
-                <label className="fv-check"><input type="checkbox" checked={memory} onChange={e=>permit(e.target.checked)}/> 允许本局用共同回忆编排夜市</label>
-                {authorization}
-                {btn('online',memory?'同意并用回忆出发':'同意调用模型 · 不读取回忆',()=>start())}
-            </>:setup}</>;
+        }else if(panel==='new')body=<><h2>今晚，和{name}同行</h2>{setup}</>;
         else body=<><h2>{t?'这张双人票':'收藏的圣诞夜'}</h2>
             {t?<>{online&&<><p>已预留 {t.attempted.length} / {schedule.window} 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
-                {purposes.map((title,slot)=>missing(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
+                {purposes.map((title,slot)=>failures.includes(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
                 {loading&&leave&&btn('leave','暂离，继续生成',()=>{popup(null);leave();})}
                 {btn('stop','停止后续生成',stop,'light')}</>}
-                {t.stopped&&<p>生成已停止。回首页同意继续后，可重试未完成的部分。</p>}
-                {t.memory&&!page&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}
+                {t.stopped&&<p>生成已停止。回首页继续后，可重试未完成的部分。</p>}
+                {t.memory&&!page&&btn('revoke',t.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
                 <><div className="fv-history">{album.past.map((a,i)=><button type="button" data-act={'past-'+i} key={a.id} onClick={()=>{open(a);rememberHistory(true);popup(null);}}>
                     <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly||demo?'':' · 旧版'}</small>

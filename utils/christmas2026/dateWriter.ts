@@ -1,11 +1,9 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
 import { resolveDialogueApi } from '../characterApi';
-import { loadCharacterContextMessages } from '../chatContextRange';
-import { isVisibleChatMessage } from '../chatMessageVisibility';
+import { recentText } from './christmasContext';
 import { ContextBuilder } from '../context';
 import { parseQixiJsonObject } from '../qixiJson';
 import { safeFetchJson } from '../safeApi';
-import { protectPendingChatTurn } from '../storyTheaterTimeline';
 import { resolveCharacterUser } from '../userPersona';
 import { cardBrief, type DateCard, type DateChoice, type DateEnding, type DateFinal, type DateTurn } from './dateGame';
 import { dateOutcomes } from './dateEndings';
@@ -159,18 +157,6 @@ function check(signal: AbortSignal) {
     if (signal.aborted) throw signal.reason ?? new DOMException('已停止圣诞约会生成', 'AbortError');
 }
 
-// 只取当前角色在用户设定范围内、私聊可见的文字，不展开卡片、媒体、私密便签和其他应用记录。
-async function recentText(char: CharacterProfile) {
-    const messages = (await loadCharacterContextMessages(char))
-        .filter(m => m.charId === char.id && isVisibleChatMessage(m, true)
-            && (m.role === 'user' || m.role === 'assistant') && m.type === 'text'
-            && typeof m.content === 'string' && m.content.trim()
-            && !/^\s*(?:data:|blob:|blobref:|<think|\[\[)/i.test(m.content))
-        .sort((a,b) => a.timestamp - b.timestamp || a.id - b.id);
-    return protectPendingChatTurn(messages).slice(-8).map(m => ({
-        role: m.role, content: m.content.replace(/\s+/g, ' ').trim().slice(0, 180),
-    }));
-}
 
 // 未被选中的行动和回应从未发生。后续章节即使提前生成，也只看真正选择过的这一份。
 function played(history: DateTurn[]) {

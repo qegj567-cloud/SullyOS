@@ -10,6 +10,8 @@ export type Night = {
     id: string; lane: string; stage: Stage;
     online:boolean; memory:boolean; stopped:boolean; attempted:number[]; failed:number[];
     modelOnly?:true; schedule?:4; retryCount?:number;
+    // 旧票沿用开票时的记忆范围。新票只记取数方式，不保存上下文或检索结果。
+    sharedContext?:true;
     lamp?:Exchange; cafe?:Exchange;
     plan?: Picks;
     opening?:string; greeting?:string; exchanged?:boolean; giftReply?:string; banter?:string[];
@@ -59,6 +61,7 @@ export const makeNight = (lane:string,online:boolean,memory:boolean):Night => ({
     lane,stage:'ticket',online,modelOnly:online || undefined,schedule:online?4:undefined,memory:online && memory,stopped:false,attempted:[],failed:[],
     visited:[],items:{},shops:{},gift:'',ornament:seals[Math.floor(Math.random()*seals.length)],drawing:[],
 });
+export const openMarketNight = (lane:string):Night => ({...makeNight(lane,true,true),sharedContext:true});
 const text = (s:unknown,len:number) => typeof s==='string' && s.length<=len;
 const slots = (a:unknown,limit:number) => Array.isArray(a) && a.length<=limit && new Set(a).size===a.length &&
     a.every(n=>Number.isInteger(n) && n>=1 && n<=limit);
@@ -72,6 +75,7 @@ function validNight(t:Night,lane:string):boolean {
         && [t.online,t.memory,t.stopped].every(x=>typeof x==='boolean') && (!t.memory||t.online)
         && (t.modelOnly===undefined || t.modelOnly===true && t.online)
         && (t.schedule===undefined || t.schedule===4 && t.modelOnly===true)
+        && (t.sharedContext===undefined || t.sharedContext===true && t.memory && t.schedule===4)
         && (t.retryCount===undefined || Number.isSafeInteger(t.retryCount)&&t.retryCount>=0)
         && [t.lamp,t.cafe].every(x=>x===undefined||!!exchangeOf(x))
         && (!t.parcel || text(t.parcel.present,72)&&text(t.parcel.reaction,600))

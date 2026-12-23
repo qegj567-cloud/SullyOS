@@ -8,7 +8,9 @@ import * as recall from './fifthRecall';
 import { MemoryVectorDB } from '../memoryPalace/db';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from '../sullyIdentity';
 import { ContextBuilder } from '../context';
-import {makeNight,readAlbum,saveAlbum,type Night} from './fifthBook';
+import {makeNight,openMarketNight,readAlbum,saveAlbum,type Night} from './fifthBook';
+import * as visibleHistory from '../chatContextRange';
+import * as palace from '../memoryPalace/pipeline';
 import {allocate,exchangeOf,letterPage,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
 import {sampleChats,sampleShop} from '../../components/events/christmas/fifth/fifthSamples.testdata';
@@ -71,7 +73,68 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(route('第五分钟')?.dateChoices).toEqual(places);
         expect(route('旧版')?.dateChoices).toEqual(places.slice(0,3));
     });
-    it('传统记忆也能四次写完全程，后三店只收到虚构场面，回信只收到真实片段',async()=>{
+    it('新票不开宫殿也会带入普通档案和允许读取的月份，近史只取可见私聊，不写进进度',async()=>{
+        const char={...actor,activeMemoryMonths:['2026-07'],memories:[...actor.memories!,
+            {id:'open',date:'2026-07-23',summary:'两人把雨伞画成了星球。'},
+            {id:'story',date:'2026-07-26',mood:'story',summary:'不可当真的剧场往事'}],
+            impression:{value_map:{likes:['偏爱旧邮票']}}} as CharacterProfile;
+        const raw=Array.from({length:9},(_,i)=>({id:i+1,timestamp:i+1,charId:char.id,role:'user' as const,type:'text' as const,content:'近史第'+i+'条'}));
+        const history=vi.spyOn(visibleHistory,'loadCharacterContextMessages').mockResolvedValue([...raw,
+            {...raw[0],id:11,content:'绝不外带的便签',type:'secret_note'},
+            {...raw[0],id:12,content:'绝不外带的见面',metadata:{source:'date'}},
+            {...raw[0],id:13,content:'绝不外带的群聊',groupId:'group'},
+            {...raw[0],id:14,content:'绝不外带的他人',charId:'other'}]);
+        const inject=vi.spyOn(palace,'injectMemoryPalace');
+        const g=game(true,async()=>true,char);
+        g.update(openMarketNight('test-identity'));
+        g.writer.enter();await idle(g);
+        g.report.mockClear();g.update({stage:'unwrap',visited:places,items:Object.fromEntries(places.map(p=>[p,p]))});g.writer.enter();await idle(g);
+        expect(request).toHaveBeenCalledTimes(4);
+        expect(inject).not.toHaveBeenCalled();
+        expect(history).toHaveBeenCalledOnce();
+        for(let i=0;i<4;i++){
+            const system=payload(i).messages[0].content;
+            for(const line of ['私密身份补充','偏爱旧邮票','两人把雨伞画成了星球。','倒车请注意','一律自称本喵'])expect(system).toContain(line);
+            expect(userText(i).includes('近史第8条')).toBe(i===0||i===2);
+        }
+        expect(userText(0)).toContain('两人把雨伞画成了星球。');
+        expect(userText(2)).toContain('你自己挑出来的回忆');
+        expect(JSON.stringify(request.mock.calls)).not.toMatch(/近史第0条|小眼睛关闭的日记|绝不外带|不可当真的剧场往事|别的场景注入的旧回忆|私聊专属其他场景/);
+        const book=saveAlbum(undefined,'test-identity',{version:1,past:[],active:g.get()});
+        expect(JSON.stringify(book)).not.toMatch(/近史第|偏爱旧邮票|私密身份补充|两人把雨伞画成了星球/);
+        expect(readAlbum(book,'test-identity').active?.sharedContext).toBe(true);
+    });
+    it('普通宫殿召回在首个请求落盘后用副本取一次，补写复用，原角色与旧票不受影响',async()=>{
+        const char={...actor,memoryPalaceEnabled:true,roomPlatesInjection:'其他入口的门牌'};
+        const confirm=vi.fn(async()=>true);
+        vi.spyOn(visibleHistory,'loadCharacterContextMessages').mockResolvedValue([]);
+        const candidates=await memorySource.collectCandidates(actor);
+        vi.spyOn(memorySource,'collectCandidates').mockResolvedValue(candidates);
+        const inject=vi.spyOn(palace,'injectMemoryPalace').mockImplementation(async copy=>{
+            copy.memoryPalaceInjection='只在这一局命中的记忆';
+            copy.roomPlatesInjection='只在这一局读出的门牌';
+            return {} as Awaited<ReturnType<typeof palace.injectMemoryPalace>>;
+        });
+        request.mockImplementationOnce(async()=>response(results)).mockImplementationOnce(async()=>response({...results,cinema:null}));
+        const g=game(true,confirm,char);
+        g.update(openMarketNight('test-identity'));g.writer.enter();await idle(g);
+        expect(g.writer.retry(2)).toBe(true);g.report.mockClear();await idle(g);
+        expect(inject).toHaveBeenCalledOnce();
+        expect(inject.mock.invocationCallOrder[0]).toBeGreaterThan(confirm.mock.invocationCallOrder[0]);
+        expect(inject.mock.calls[0][0]).not.toBe(char);
+        expect(inject.mock.calls[0][1]).toEqual([]);
+        for(let i=0;i<4;i++){
+            expect(payload(i).messages[0].content).toContain('只在这一局命中的记忆');
+            expect(payload(i).messages[0].content).toContain('只在这一局读出的门牌');
+        }
+        expect(char.memoryPalaceInjection).toBe(actor.memoryPalaceInjection);
+        expect(char.roomPlatesInjection).toBe('其他入口的门牌');
+        expect(JSON.stringify(g.get())).not.toMatch(/只在这一局|其他入口的门牌/);
+        const legacy=game(false,confirm,char);legacy.writer.enter();await idle(legacy);
+        expect(inject).toHaveBeenCalledOnce();
+        expect(payload(4).messages[0].content).not.toMatch(/只在这一局|私密身份补充|其他入口的门牌/);
+    });
+    it('旧票传统记忆也能四次写完全程，后三店只收到虚构场面，回信只收到真实片段',async()=>{
         const g=game();
         g.writer.enter();g.writer.enter();await idle(g);
         expect(g.get().attempted).toEqual([1,2,3]);
@@ -658,6 +721,50 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(h.get().failed).toEqual([]);
         expect(h.get().retryCount).toBe(1);
         expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('两条后台请求占满时可以立即确认补写，空位一到只补一次，不重写已完成的店和信',async()=>{
+        let finishShops!:(r:Response)=>void,finishLetter!:(r:Response)=>void;
+        request.mockImplementationOnce(async()=>response({...results,shop:null}))
+            .mockImplementationOnce(()=>new Promise<Response>(resolve=>{finishShops=resolve;}))
+            .mockImplementationOnce(()=>new Promise<Response>(resolve=>{finishLetter=resolve;}));
+        const g=game(false);g.writer.enter();
+        await vi.waitFor(()=>expect(request).toHaveBeenCalledTimes(3));
+        expect(g.writer.retry(1)).toBe(true);
+        expect(g.writer.retry(1)).toBe(false);
+        expect(request).toHaveBeenCalledTimes(3);
+        finishShops(response(results));
+        await vi.waitFor(()=>expect(g.get().shops.shop).toBeTruthy());
+        expect(g.get().retryCount).toBe(1);
+        expect(g.get().parcel).toBeUndefined();
+        finishLetter(response(results));await idle(g);
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        expect(g.get().failed).toEqual([]);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('候选存储卡住时停止并提示，晚回来的结果不会启动调用',async()=>{
+        vi.useFakeTimers();
+        let release!:()=>void;
+        vi.spyOn(memorySource,'collectCandidates').mockImplementation(()=>new Promise(resolve=>{release=()=>resolve([]);}));
+        const g=game();g.update(openMarketNight('test-identity'));
+        try{
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(20_000);
+            expect(g.get().stopped).toBe(true);
+            expect(g.failed).toHaveBeenCalledOnce();
+            release();await vi.advanceTimersByTimeAsync(0);
+            expect(request).not.toHaveBeenCalled();
+        }finally{g.writer.stop();vi.useRealTimers();}
+    });
+    it('回读进度一直没有响应时会安全停止，未落盘前不发送任何对话请求',async()=>{
+        vi.useFakeTimers();
+        const g=game(false,()=>new Promise<boolean>(()=>{}));
+        try{
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(g.get().stopped).toBe(true);
+            expect(g.failed).toHaveBeenCalledOnce();
+            expect(request).not.toHaveBeenCalled();
+        }finally{g.writer.stop();vi.useRealTimers();}
     });
     it('重试只发缺失的店，不改变相邻店或已读台词',async()=>{
         request.mockImplementationOnce(async()=>response(results)).mockImplementationOnce(async()=>response({...results,cinema:null}));
