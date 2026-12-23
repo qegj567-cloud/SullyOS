@@ -2071,8 +2071,7 @@ class Relay:
         forum_id = self.market_forum(flags)
         if not forum_id:
             return "敏感内容论坛频道尚未配置，暂时无法发布。" if flags else "论坛尚未配置，暂时无法发布。"
-        # 作者送审时写的更新内容（审核人在送审消息里看过）接在帖子后面。
-        # shortcut: 取自送审记录，记录被清理（90 天）后再发布就不带了；以后浏览页也要显示时改存进登记表
+        # 作者送审时写的更新内容（审核人在送审消息里看过）接在帖子后面
         notes = row.get("updateNotes")
         notes_block = f"\n\n**更新内容**\n{quote_lines(notes, REVIEW_NOTES_MAX)}" if notes else ""
         # 首楼带上当前生效的截图；取不到不耽误发帖，编辑首楼时就不动原有的图

@@ -174,7 +174,7 @@
    ```bash
    next=null
    while :; do
-     r=$(curl -s -X POST https://apps.atsully.to0v0.com/admin/backfill-icons \
+     r=$(curl -s -X POST https://apps.atsully.to0v0.com/admin/backfill \
           -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' -d "{\"after\":$next}")
      echo "$r"; next=$(echo "$r" | jq '.next'); [ "$next" = null ] && break
    done
@@ -209,6 +209,13 @@
 3. 更新中转机上的 `relay.py` 并启动 `amsg-relay`，新命令在启动时注册。
 4. 核对 D1 里的条数和旧表一致，再在中转的数据库里 `DROP TABLE app_submissions`。
 5. 在送审频道删掉旧面板，用 `/应用面板` 重发一条。旧面板上的「更新截图」仍然能用，要自己填标识。
+
+### 目录新字段上线的部署顺序
+
+审核 Worker 多了登记表的 `update_notes`、`permissions`、`required_permissions` 三列和 `authors` 表。没有新的环境变量，中转不用跟着改。
+
+1. 在 `worker/app-review/` 下先跑迁移：`npx wrangler d1 migrations apply sullyos-app-review --remote`（`0008_catalog_details.sql`），再 `npx wrangler deploy`。迁移会抄下送审记录里还在的更新内容，并给已登记的作者发编号。
+2. 用管理令牌调 `/admin/backfill`（做法见「浏览页目录上线的部署顺序」第 3 步），给旧版本补上权限，同时重拼目录。
 
 ## 只给官方渠道用
 

@@ -89,12 +89,16 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  * 旧客户端只认 apps，这个 App 对它们就是看不到。
  *
  * shortcut: 目录也放在 D1 的一行里（单行上限 2 MB）。名字、版本、作者署名、简介在 manifest 校验里分别限 30、20、40、300 字，
- * 截图最多 4 个哈希（每个约 67 字节），一条常见几百字节，最坏（全是要转义的字符、截图满 4 张）约 2.3 KB，
- * 能放一千到几千个 App。接近上限时照 rebuildList 的说明拆开。
+ * 更新内容最多 500 字，截图最多 4 个哈希（每个约 67 字节），一条常见不到 1 KB，最坏（全是中文、截图满 4 张）约 4.5 KB，
+ * 能放四百到两千个 App。接近上限时照 rebuildList 的说明拆开。
+ *
+ * updateNotes、permissions、requiredPermissions、authorKey 可能是 null（没写更新内容，或者旧版本还没补过），旧客户端不读它们。
  */
 const catalogEntry = (extra = '') => `json_object(
             'fingerprint', fingerprint, 'appId', app_id, 'name', name, 'version', version, 'author', author,
             'description', ${effectiveDescription('entry')}, 'zipBytes', zip_bytes, 'approvedAt', approved_at,
+            'updateNotes', update_notes, 'permissions', json(permissions), 'requiredPermissions', json(required_permissions),
+            'authorKey', (SELECT author_key FROM authors k WHERE k.author_discord_id = entry.author_discord_id),
             'screenshots', json((SELECT json_group_array(sha256) FROM (
                 SELECT sha256 FROM app_screenshots s
                 WHERE s.app_id = entry.app_id AND s.author_discord_id = entry.author_discord_id ORDER BY s.position)))${extra})`;
@@ -503,6 +507,17 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
     });
 }
 
+/**
+ * 这个指纹这次送审写的更新内容（绑一个参数：指纹）。机器人先调 approve、生效后才把送审记成已通过，所以还没处理的也算；
+ * 只看最近那条：同一个包退回后重新送审、这次没写的，不翻出退回那次写的。
+ */
+const SUBMITTED_NOTES = `SELECT notes FROM submissions
+                    WHERE fingerprint = ? AND kind = 'package' AND (decision IS NULL OR decision = 'approved') ORDER BY created_at DESC LIMIT 1`;
+
+/** 给还没有公开编号的作者发一个，后面接范围和 GROUP BY。编号是随机数，见 0008_catalog_details.sql。 */
+const ADD_AUTHORS = `INSERT OR IGNORE INTO authors (author_discord_id, author_key)
+                SELECT author_discord_id, lower(hex(randomblob(16))) FROM apps`;
+
 async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Response> {
     const body = await readJson(request);
     const reviewerId = discordId(body.reviewerId);
@@ -554,8 +569,8 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         const results = await env.DB.batch([
             env.DB.prepare(`
                 INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status,
-                                  author_discord_id, reviewer_discord_id, approved_at, content_flags)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?)
+                                  author_discord_id, reviewer_discord_id, approved_at, content_flags, permissions, required_permissions, update_notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, (${SUBMITTED_NOTES}))
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
@@ -563,10 +578,15 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
                     post_url = CASE WHEN ? THEN NULL ELSE apps.post_url END,
                     author_discord_id = COALESCE(apps.author_discord_id, excluded.author_discord_id),
                     reviewer_discord_id = excluded.reviewer_discord_id,
-                    approved_at = excluded.approved_at
+                    approved_at = excluded.approved_at,
+                    permissions = excluded.permissions,
+                    required_permissions = excluded.required_permissions,
+                    update_notes = COALESCE(excluded.update_notes, apps.update_notes)
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
-                codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags), crossed ? 1 : 0),
+                codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags),
+                JSON.stringify(manifest.permissions), JSON.stringify(manifest.requiredPermissions ?? []), fingerprint, crossed ? 1 : 0),
             ...(effectiveAuthor && shots.length > 0 ? replaceScreenshots(env.DB, manifest.id, effectiveAuthor, shots) : []),
+            ...(effectiveAuthor ? [env.DB.prepare(`${ADD_AUTHORS} WHERE fingerprint = ? GROUP BY author_discord_id`).bind(fingerprint)] : []),
             // 第一次登记的新版本通过：简介回到新 manifest 写的那段，作者之前在帖子里改的作废（见 0005_descriptions.sql）。
             // 撤销过的旧版本重新通过不算新版本，改过的简介留着
             ...(effectiveAuthor && !previous ? [env.DB.prepare('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?')
@@ -728,29 +748,41 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
 const BACKFILL_PAGE = 10;
 
 /**
- * 给图标功能上线前就过审的版本补存图标。一次看 10 个过审版本（每个最多三次 R2 读写，不碰 Worker 的子请求上限），
- * 已有图标的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。重复跑没有副作用。
+ * 给旧版本补上后来才开始存的东西：图标，和目录里的权限清单、作者编号。一次看 10 个过审版本
+ * （每个最多三次 R2 读写，不碰 Worker 的子请求上限），都有的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。
+ * 重复跑没有副作用。
  */
-async function handleBackfillIcons(request: Request, env: Env): Promise<Response> {
+async function handleBackfill(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
     const after = body.after === undefined || body.after === null ? '' : fingerprintOf(body.after);
     const { results } = await env.DB.prepare(`
-        SELECT fingerprint FROM apps WHERE status = 'reviewed' AND fingerprint > ? ORDER BY fingerprint LIMIT ${BACKFILL_PAGE}
-    `).bind(after).all<{ fingerprint: string }>();
+        SELECT fingerprint, permissions FROM apps WHERE status = 'reviewed' AND fingerprint > ? ORDER BY fingerprint LIMIT ${BACKFILL_PAGE}
+    `).bind(after).all<{ fingerprint: string; permissions: string | null }>();
     let stored = 0;
+    let permissions = 0;
     const failed: string[] = [];
-    for (const { fingerprint } of results) {
-        if (await env.PACKAGES.head(iconKey(fingerprint))) continue;
+    const updates: Statement[] = [];
+    for (const row of results) {
+        const { fingerprint } = row;
+        const hasIcon = Boolean(await env.PACKAGES.head(iconKey(fingerprint)));
+        if (hasIcon && row.permissions !== null) continue;
         const object = await env.PACKAGES.get(packageKey(fingerprint));
         try {
             if (!object) throw new Error('missing package');
-            if (await storeIcon(env, fingerprint, await readCustomAppPackage(await new Response(object.body).blob()))) stored++;
+            const pkg = await readCustomAppPackage(await new Response(object.body).blob());
+            if (!hasIcon && await storeIcon(env, fingerprint, pkg)) stored++;
+            if (row.permissions === null) {
+                updates.push(env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ? WHERE fingerprint = ?')
+                    .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), fingerprint));
+                permissions++;
+            }
         } catch {
             failed.push(fingerprint);
         }
     }
     const next = results.length === BACKFILL_PAGE ? results[results.length - 1].fingerprint : null;
-    return json(200, { checked: results.length, stored, failed, next });
+    await env.DB.batch([...updates, env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildCatalog(env.DB)]);
+    return json(200, { checked: results.length, stored, permissions, failed, next });
 }
 
 /** Discord 帖子地址：服务器 ID / 频道（帖子）ID，可再带一段消息 ID。 */
@@ -998,8 +1030,7 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
                EXISTS (SELECT 1 FROM app_auto_publish p WHERE p.app_id = apps.app_id AND p.author_discord_id = apps.author_discord_id) AS autoPublish,
                approved_at AS approvedAt, revoked_at AS revokedAt,
-               (SELECT s.notes FROM submissions s WHERE s.fingerprint = apps.fingerprint AND s.decision = 'approved' AND s.notes IS NOT NULL
-                ORDER BY s.created_at DESC LIMIT 1) AS updateNotes,
+               update_notes AS updateNotes,
                (SELECT json_group_array(sha256) FROM (
                    SELECT sha256 FROM app_screenshots s
                    WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
@@ -1060,7 +1091,7 @@ async function handleSubmissionAdd(request: Request, env: Env): Promise<Response
             INSERT INTO submissions (message_id, kind, author_discord_id, app_id, name, version, fingerprint, notes, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(messageId, body.kind, authorId, appId, optionalText(body.name, 100), optionalText(body.version, 100), fingerprint,
-            optionalText(body.notes, 500), Date.now()),
+            optionalText(body.notes, 500)?.replace(BIDI_CONTROLS, '') ?? null, Date.now()),
         ...(body.kind === 'package' ? [env.DB.prepare(`
             UPDATE submissions SET decision = 'superseded'
             WHERE author_discord_id = ? AND app_id = ? AND kind = 'package' AND decision IS NULL
@@ -1102,7 +1133,7 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/revoke-author': ['POST', () => handleRevokeAuthor(request, env)],
         '/admin/set-consent': ['POST', () => handleSetConsent(request, env)],
         '/admin/set-auto-publish': ['POST', () => handleSetAutoPublish(request, env)],
-        '/admin/backfill-icons': ['POST', () => handleBackfillIcons(request, env)],
+        '/admin/backfill': ['POST', () => handleBackfill(request, env)],
         '/admin/set-post': ['POST', () => handleSetPost(request, env)],
         '/admin/set-flags': ['POST', () => handleSetFlags(request, env)],
         '/admin/screenshots': ['POST', () => handleScreenshots(request, env, deps)],
