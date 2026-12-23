@@ -142,12 +142,19 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     def submissions_api(self, path, query, body):
         """和 worker/app-review 的 /admin/submissions* 同样的行为。"""
         if path == "/admin/submissions":
-            return {"submission": self.subs.get(query.get("message")), "today": self.sent_today(query.get("author"))}
+            row = self.subs.get(query.get("message")) or next(
+                (v for v in self.subs.values() if v.get("uploadId") and v["uploadId"] == query.get("upload")), None)
+            return {"submission": row, "today": self.sent_today(query.get("author"))}
+        if path == "/admin/submissions/history":
+            return {"submissions": [{"id": k, "name": v["name"], "status": v["decision"] or "pending", "note": v.get("note")}
+                                    for k, v in self.subs.items() if v["authorId"] == query["author"]]}
         mid = body["messageId"]
         if path.endswith("/decide"):
             row = self.subs.setdefault(mid, self.sub(author=None, name=None))
             claimed = row["decision"] is None
             row["decision"] = row["decision"] or body["decision"]
+            if claimed:
+                row["note"] = body.get("note")
             return {"claimed": claimed, "submission": row if claimed else None}
         old = [k for k, v in self.subs.items() if body["kind"] == v["kind"] == "package" and v["decision"] is None
                and (v["authorId"], v["appId"]) == (body["authorId"], body["appId"]) and k not in body["keep"]]
@@ -1969,6 +1976,260 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             calls = await self.fire(self.submit_it())
         self.assertIn("本次提交失败", self.final_text(calls))
         self.assertTrue(any(c[0] == "DELETE" and c[1].startswith(f"/channels/{REVIEW_CH}/messages/") for c in calls))
+
+    # ---------- 应用内送审 ----------
+
+    CRED = "aps_" + "c" * 43
+
+    def upload_inspect(self, package=2000, shots=(1000,), **over):
+        """审核 Worker 验过应用里上传的一组文件之后回的话。"""
+        return (200, {**self.INSPECT_OK, "upload": {"view": "/uploads/view/vk", "packageBytes": package, "screenshots": [
+            {"bytes": n, "contentType": "image/png"} for n in shots]},
+            "package": {"manifest": {"api": 4, "permissions": ["characters"]}, "zip": package, "code": 10, "menu": False}, **over})
+
+    async def apps(self, action, body=None, token=None, method=None, origin="https://friedsully.com", member=None, discord=None):
+        """从应用这边调一次 `_apps`，返回 (状态码, JSON, 发给 Discord 的请求)。member：机器人查成员得到的 (状态码, 内容)。"""
+        calls = []
+
+        async def bot_api(m, path, what, json=None, data=None, **kw):
+            fields = {opts["name"]: value for opts, _, value in data._fields} if data is not None else {}
+            payload = R.json.loads(fields["payload_json"]) if fields else json
+            calls.append((m, path, payload, fields))
+            if "/members/" in path:
+                return member or (200, {"roles": []})
+            if discord and (m, path) in discord:
+                return discord[(m, path)]
+            self.sent_ids = self.__dict__.get("sent_ids", 0) + 1
+            return 200, {"id": f"9{self.sent_ids}"}
+        self.review_routes.setdefault("/admin/session", (200, {"authorId": "5"}))
+        for name, data in (("package.zip", ZIP_BYTES), ("shot-1", PNG_BYTES), ("shot-2", PNG_BYTES)):
+            async def file(req, data=data):
+                return web.Response(body=data)
+            self.review_routes[f"/uploads/view/vk/{name}"] = file
+        method = method or ("GET" if body is None else "POST")
+        with mock.patch.object(self.relay, "bot_api", side_effect=bot_api):
+            async with self.http.request(method, f"{self.base}/t/{token or self.CRED}/_apps/{action}", json=body,
+                                         headers={"Origin": origin}) as r:
+                return r.status, (await r.json() if r.status != 204 else None), calls
+
+    async def test_apps_identity_origin_and_membership(self):
+        self.review_routes["/admin/lookup"] = (200, {"results": []})
+        # iOS 包和不认识的来源都不放行
+        for origin in ("capacitor://localhost", "https://evil.test"):
+            status, got, _ = await self.apps("overview", origin=origin)
+            self.assertEqual((status, got["error"]), (403, "unofficial_client"))
+        self.assertEqual(self.review_seen, [])
+        self.assertEqual((await self.apps("overview", method="OPTIONS"))[0], 204)
+        # 中转令牌和送审凭证归到同一个账号；凭证不会拿去当中转令牌查，反过来也一样
+        token = self.issue("5")
+        status, got, calls = await self.apps("overview", token=token)
+        self.assertEqual((status, got["today"]), (200, {"used": 0, "limit": R.REVIEW_SUBMITS_PER_DAY}))
+        self.assertEqual([c[1] for c in calls], [f"/guilds/{GUILD}/members/5"])
+        self.assertNotIn("/admin/session", [c["path"] for c in self.review_seen])
+        status, _, calls = await self.apps("overview")
+        self.assertEqual((status, calls), (200, []))  # 同一个人，十分钟内不再问 Discord
+        self.assertEqual(self.relay.usage_since("5", 1)["requests"], 0)  # 不占主动消息的额度
+        async with self.http.get(f"{self.base}/t/{self.CRED}/a.b.workers.dev/messages") as r:
+            self.assertEqual((await r.json())["error"], "invalid_token")  # 送审凭证不能当中转令牌用
+        self.assertEqual((await self.apps("overview", token="x" * 43))[1]["error"], "invalid_token")
+        self.review_routes["/admin/session"] = (200, {"authorId": None})
+        self.assertEqual((await self.apps("overview"))[1]["error"], "invalid_session")
+        # 不在社区、被禁言、没过入群须知、Discord 连不上
+        self.review_routes["/admin/session"] = (200, {"authorId": "6"})
+        for member, code in (((404, {}), "not_member"), ((200, {"communication_disabled_until": "2999-01-01T00:00:00Z"}), "blocked"),
+                             ((200, {"pending": True}), "blocked"), ((500, None), "discord_unavailable")):
+            self.assertEqual((await self.apps("overview", member=member))[1]["error"], code)
+        self.assertEqual((await self.apps("overview", member=(200, {"communication_disabled_until": "2020-01-01T00:00:00Z"})))[0], 200)
+        self.relay.db.execute("INSERT INTO banned(user_id) VALUES('6')")  # 被停用中转的人，换成 Discord 登录也不行
+        self.assertEqual((await self.apps("overview"))[1]["error"], "blocked")
+        self.relay.db.execute("DELETE FROM banned")
+        self.assertEqual((await self.apps("nope"))[1]["error"], "not_relayable")
+        self.assertEqual((await self.apps("submit", {"uploadId": 5}))[1]["error"], "invalid_request")
+
+    async def test_apps_submit_small_upload_matches_discord_message(self):
+        self.review_routes["/admin/inspect"] = self.upload_inspect()
+        self.subs["old"] = self.sub()
+        status, got, calls = await self.apps("submit", {"uploadId": "u1", "notes": "加了夜间模式"})
+        self.assertEqual((status, got), (200, {"ok": True, "superseded": 1}))
+        self.assertEqual(self.review_seen[1]["json"], {"uploadId": "u1", "authorId": "5"})
+        post = next(c for c in calls if c[:2] == ("POST", f"/channels/{REVIEW_CH}/messages"))
+        self.assertEqual([post[3]["files[0]"], post[3]["files[1]"]], [ZIP_BYTES, PNG_BYTES])
+        self.assertEqual([a["filename"] for a in post[2]["attachments"]], [f"{FP[:16]}.zip", "shot-1.png"])
+        self.assertNotIn("embeds", post[2])
+        for part in ("## 送审 · 日记", "角色资料", "> 加了夜间模式", "**截图**　1 张"):
+            self.assertIn(part, post[2]["content"])
+        self.assertEqual(self.button_ids(post[2])[0], "app_review:approve:5")
+        row = next(v for v in self.subs.values() if v.get("uploadId") == "u1")
+        self.assertEqual((row["fingerprint"], row["notes"]), (FP, "加了夜间模式"))
+        # 没等到回音又试一次：不再验包、不再发消息、不多出一条
+        seen, subs = len(self.review_seen), len(self.subs)
+        status, got, calls = await self.apps("submit", {"uploadId": "u1"})
+        self.assertEqual((status, got), (200, {"ok": True, "superseded": 0}))
+        self.assertEqual((len(self.review_seen), len(self.subs), calls), (seen + 1, subs, []))  # 只多查了一次身份
+
+    async def test_apps_submit_large_upload_uses_links_and_never_downloads(self):
+        self.review_routes["/admin/inspect"] = self.upload_inspect(package=R.REVIEW_ATTACH_MAX, shots=(1000, 1000))
+        status, _, calls = await self.apps("submit", {"uploadId": "u1"})
+        self.assertEqual(status, 200)
+        post = next(c for c in calls if c[:2] == ("POST", f"/channels/{REVIEW_CH}/messages"))
+        self.assertEqual(post[3], {})
+        embeds = post[2]["embeds"]
+        self.assertEqual([e["image"]["url"].rsplit("/", 1)[1] for e in embeds], ["shot-1", "shot-2"])
+        self.assertEqual(len({e["url"] for e in embeds}), 1)  # 同一个 url 才会拼成一组图
+        self.assertIn("/uploads/view/vk/package.zip", embeds[0]["description"])
+        self.assertFalse(any(c["path"].startswith("/uploads/") for c in self.review_seen))
+
+    async def test_apps_submit_errors_have_codes(self):
+        for route, code, extra in (
+                ((422, {"error": "manifest.json 的 id 不合规"}), "invalid_package", {"message": "manifest.json 的 id 不合规"}),
+                ((404, {"code": "upload_expired", "error": "上传已过期"}), "upload_expired", {}),
+                ((409, {"code": "upload_changed", "error": "不一致"}), "upload_changed", {}),
+                ((500, {"error": "存储出错，请重试"}), "review_unavailable", {}),
+                (self.upload_inspect(status="reviewed"), "already_reviewed", {"fingerprint": FP}),
+                (self.upload_inspect(status="revoked"), "version_revoked", {})):
+            self.review_routes["/admin/inspect"] = route
+            status, got, calls = await self.apps("submit", {"uploadId": "u1"})
+            self.assertEqual({**got, **extra, "error": code}, got, code)
+            self.assertGreaterEqual(status, 400)
+            self.assertFalse(any(c[1] == f"/channels/{REVIEW_CH}/messages" for c in calls))
+        self.assertEqual(self.subs, {})
+        self.assertEqual((await self.apps("submit", {"uploadId": "u1", "notes": "长" * 501}))[1]["error"], "invalid_request")
+        # 从 Discord 正在提交时，应用里不能同时再来一件；次数和 Discord 共用，满了连凭单都不给
+        self.relay.submitting.add("5")
+        self.assertEqual((await self.apps("submit", {"uploadId": "u1"}))[1]["error"], "busy")
+        self.relay.submitting.clear()
+        for i in range(R.REVIEW_SUBMITS_PER_DAY):
+            self.subs[str(i)] = self.sub(app_id=f"app.{i}")
+        for action, body in (("upload", {"kind": "package", "screenshots": 0}), ("submit", {"uploadId": "u1"})):
+            status, got, _ = await self.apps(action, body)
+            self.assertEqual((status, got["error"]), (429, "quota_full"))
+        self.review_routes["/admin/uploads/create"] = (200, {"uploadId": "ab", "expiresAt": 1})
+        status, got, _ = await self.apps("upload", {"kind": "screenshots", "screenshots": 1})  # 换截图不占次数
+        self.assertEqual((status, got["uploadUrl"]), (200, f"{self.relay.app_review_url}/uploads/ab"))
+
+    async def test_apps_lost_reply_on_record_keeps_review_message(self):
+        """登记其实成功、只是没收到回音：不撤审核消息，否则记录会一直停在审核中。"""
+        self.review_routes["/admin/inspect"] = self.upload_inspect(shots=())
+        real = self.relay.call_review
+
+        async def flaky(method, path, **kw):
+            result = await real(method, path, **kw)
+            if path == "/admin/submissions/add":
+                raise asyncio.TimeoutError
+            return result
+        with mock.patch.object(self.relay, "call_review", side_effect=flaky):
+            status, _, calls = await self.apps("submit", {"uploadId": "u1"})
+        self.assertEqual(status, 200)
+        self.assertNotIn("DELETE", [c[0] for c in calls])
+
+        # 连有没有登记上都查不清：请作者重试，消息留着；查清楚确实没有才撤
+        for state, deleted in ((None, False), ({"submission": None, "today": 0}, True)):
+            async def broken(method, path, **kw):
+                if path == "/admin/submissions/add":
+                    raise asyncio.TimeoutError
+                return await real(method, path, **kw)
+
+            async def lookup_state(state=state, **params):
+                return state if "message" in params else {"submission": None, "today": 0}
+            with mock.patch.object(self.relay, "call_review", side_effect=broken), \
+                    mock.patch.object(self.relay, "submission_state", side_effect=lookup_state), \
+                    mock.patch.object(R, "REVIEW_FOLLOWUP_GAP", 0):
+                status, got, calls = await self.apps("submit", {"uploadId": "u2"})
+            self.assertEqual(got["error"], "review_unavailable")
+            self.assertEqual("DELETE" in [c[0] for c in calls], deleted)
+
+    async def test_apps_submit_is_rate_limited_per_author(self):
+        self.review_routes["/admin/description"] = (200, {"name": "日记", "description": "旧"})
+        body = {"appId": "app.diary", "description": "新"}
+        for _ in range(R.APPS_SUBMIT_BURST):
+            self.assertEqual((await self.apps("description", body))[0], 200)
+        status, got, calls = await self.apps("description", body)
+        self.assertEqual((status, got["error"], calls), (429, "rate_limited", []))
+
+    async def test_approve_uses_uploaded_files_when_submitted_from_app(self):
+        self.subs["rm1"] = {**self.sub(), "uploadId": "u1"}
+        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
+        it = self.button_it("approve")
+        it["message"]["attachments"] = []
+        await self.fire(it)
+        sent = next(c["json"] for c in self.review_seen if c["path"] == "/admin/approve")
+        self.assertEqual(sent, {"uploadId": "u1", "reviewerId": "1", "authorId": "5"})
+        # 单独换截图的同理
+        self.subs["rm2"] = {**self.sub(kind="screenshots"), "uploadId": "u2"}
+        self.review_routes["/admin/screenshots"] = (200, self.lookup_row())
+        it = self.shots_ok_it()
+        it["message"]["attachments"] = []
+        await self.fire(it)
+        sent = next(c["json"] for c in self.review_seen if c["path"] == "/admin/screenshots")
+        self.assertEqual((sent["uploadId"], sent["apply"], "screenshotUrls" in sent), ("u2", True, False))
+
+    async def test_review_note_is_recorded_for_author(self):
+        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
+        self.subs["rm1"] = self.sub()
+        await self.fire(self.note_modal_it("写得很好"))
+        self.assertEqual(self.subs["rm1"]["note"], "写得很好")
+        self.subs["rm1"] = self.sub()
+        await self.fire(self.modal_it("请去掉*混淆*"))
+        self.review_routes["/admin/lookup"] = (200, {"results": [
+            {**self.lookup_row(), "contentFlags": [], "publicListing": 1, "autoPublish": 0, "reviewerDiscordId": "1"}]})
+        status, got, _ = await self.apps("overview")
+        self.assertEqual(got["submissions"][0]["note"], "请去掉*混淆*")  # 原文，不带 Discord 的转义
+        app = got["apps"][0]
+        self.assertEqual((app["publicListing"], app["autoPublish"], app["canPublish"]), (True, False, True))
+        self.assertNotIn("reviewerDiscordId", app)
+
+    async def test_apps_manage_actions(self):
+        self.review_routes["/admin/screenshots"] = (200, {
+            "name": "日记", "count": 1, "upload": self.upload_inspect(package=None)[1]["upload"]})
+        status, got, calls = await self.apps("screenshots", {"appId": "app.diary", "uploadId": "u1"})
+        self.assertEqual((status, got), (200, {"ok": True}))
+        post = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+        self.assertEqual([a["filename"] for a in post[2]["attachments"]], ["shot-1.png"])
+        self.review_routes["/admin/description"] = (200, {"name": "日记", "description": "旧"})
+        self.assertEqual((await self.apps("description", {"appId": "app.diary", "description": "新简介"}))[1], {"ok": True})
+        self.assertEqual([(v["kind"], v["notes"]) for v in self.subs.values()], [("screenshots", None), ("description", "新简介")])
+        self.review_routes["/admin/set-consent"] = (200, {"public": True, "listed": True, "name": "日记"})
+        self.assertEqual((await self.apps("consent", {"appId": "app.diary", "public": True}))[1],
+                         {"ok": True, "public": True, "listed": True})
+        self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": True})
+        self.assertEqual((await self.apps("consent", {"appId": "app.diary", "public": "yes"}))[1]["error"], "invalid_request")
+        self.review_routes["/admin/set-auto-publish"] = (404, {"code": "app_not_found", "error": "没有"})
+        self.assertEqual((await self.apps("auto-publish", {"appId": "app.diary", "autoPublish": True}))[1]["error"], "app_not_found")
+
+        # 发布：真的发一帖，再从登记里读回地址；别人的 App 发不了
+        url = f"https://discord.com/channels/{GUILD}/92"
+        rows = [{**self.lookup_row(), "contentFlags": []}]
+
+        async def set_post(req):
+            rows[0]["postUrl"] = (await req.json())["postUrl"]
+            return web.json_response({})
+
+        async def lookup(req):
+            return web.json_response({"results": rows})
+        self.review_routes.update({"/admin/lookup": lookup, "/admin/set-post": set_post})
+        status, got, calls = await self.apps("publish", {"appId": "app.diary"})
+        self.assertEqual((status, got["postUrl"]), (200, rows[0]["postUrl"]))
+        self.assertIn(f"/channels/{FORUM}/threads", [c[1] for c in calls])
+        self.assertEqual((await self.apps("publish", {"appId": "app.diary"}))[2], [])  # 发过了不再开帖
+        self.assertEqual((await self.apps("publish", {"appId": "app.other"}))[1]["error"], "app_not_found")
+
+        self.review_routes["/admin/delete-app"] = (200, {"name": "日记", "postUrls": [url], "cleanupFailed": True})
+        status, got, calls = await self.apps("delete", {"appId": "app.diary"})
+        self.assertEqual(got, {"ok": True, "incomplete": True})
+        self.assertEqual(calls[0][:2], ("PATCH", "/channels/92/messages/92"))
+        # 帖子发出去了、但登记帖子地址一直失败：照样回地址，不让人以为没发再开一帖
+        rows[0]["postUrl"] = None
+        self.review_routes["/admin/set-post"] = (500, {"error": "存储出错"})
+        with mock.patch.object(R, "REVIEW_FOLLOWUP_GAP", 0):
+            status, got, _ = await self.apps("publish", {"appId": "app.diary"})
+        self.assertEqual((status, got["postUrl"][:29]), (200, "https://discord.com/channels/"))
+        # 退出登录不核对成员身份；中转令牌不发给审核 Worker
+        seen = len(self.review_seen)
+        self.assertEqual((await self.apps("logout", {}, token=self.issue("5")))[0], 200)
+        self.assertEqual(len(self.review_seen), seen)
+        status, got, calls = await self.apps("logout", {})
+        self.assertEqual((status, calls), (200, []))
+        self.assertEqual(self.review_seen[-1]["json"], {"credential": self.CRED, "end": True})
 
 
 if __name__ == "__main__":
