@@ -4,17 +4,19 @@ import {createRoot} from 'react-dom/client';
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import type {APIConfig,SpecialMomentRecord} from '../../../../types';
 import {makeNight,saveAlbum,type Night} from '../../../../utils/christmas2026/fifthBook';
-import type {WriterHost} from '../../../../utils/christmas2026/fifthWriter';
+import type {WriterHost,WriterInput} from '../../../../utils/christmas2026/fifthWriter';
+import {setApiRequestCaptureArmed} from '../../../../utils/apiCallLog';
 import {handleLocalBack} from '../../../../utils/localBackHandlers';
 import {FifthSession} from './FifthSession';
 import {FifthSlot,FifthRibbon,useFifthTrip} from './FifthPresence';
 
 const enter=vi.fn(),stop=vi.fn(),save=vi.fn(),retry=vi.fn();
 let job:WriterHost;
+let input:WriterInput;
 vi.mock('../../../../utils/christmas2026/fifthWriter',()=>({
     readyForNight:()=>true,
     NightWriter:class {
-        constructor(_:unknown,host:WriterHost){job=host;}
+        constructor(args:WriterInput,host:WriterHost){input=args;job=host;}
         enter(){enter();job.report('开场与双人百货');}
         missing(slot:number){return job.current()?.failed.includes(slot)??false;}
         retry(slot:number){retry(slot);job.update({failed:job.current()!.failed.filter(s=>s!==slot)});return true;}
@@ -48,7 +50,7 @@ beforeEach(()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     root=createRoot(host);
 });
-afterEach(()=>{act(()=>root.unmount());vi.unstubAllGlobals();});
+afterEach(()=>{act(()=>root.unmount());vi.unstubAllGlobals();setApiRequestCaptureArmed(false);});
 
 function mount(active?:Night){
     const record=active&&saveAlbum(undefined,'one',{version:1,past:[],active});
@@ -59,6 +61,44 @@ async function startTrip(){
     await act(async()=>{action('start')!.click();});
 }
 const dialog=()=>host.querySelector('[role=dialog]')!.textContent!.replace(/\s/g,'');
+
+it('调试抓取未关闭时先解释原因，不覆盖进度也不启动生成',()=>{
+    setApiRequestCaptureArmed(true);
+    mount();click('start');
+    expect(dialog()).toContain('本次发送统计');
+    expect(save).not.toHaveBeenCalled();
+    expect(enter).not.toHaveBeenCalled();
+});
+
+it('慢存储写入后才回读，写库失败不能放行',async()=>{
+    await startTrip();
+    let done!:()=>void;
+    save.mockReturnValueOnce(new Promise<void>(r=>{done=r;}));
+    act(()=>job.update({attempted:[1]}));
+    let complete=false;
+    const reserved=input.confirm(job.current()!.id,1,0).finally(()=>{complete=true;});
+    await new Promise(r=>setTimeout(r,0));
+    expect(complete).toBe(false);
+    done();expect(await reserved).toBe(true);
+    save.mockRejectedValueOnce(Error('quota'));
+    act(()=>job.update({attempted:[1,2]}));
+    expect(await input.confirm(job.current()!.id,2,0)).toBe(false);
+});
+
+it('开场失败的票面与顶部重试均可见原因，复制摘要不收费且不带身份',async()=>{
+    const writeText=vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator',{clipboard:{writeText}});
+    await startTrip();
+    act(()=>{job.update({attempted:[1],failed:[1],issues:{1:{code:'auth',status:401}}});job.report('');});
+    expect(host.querySelector('.fv-ticket')?.textContent).toContain('HTTP 401');
+    click('retry-fifth');
+    expect(dialog()).toContain('接口拒绝访问');
+    await act(async()=>{action('copy-issue')!.click();});
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText.mock.calls[0][0]).toContain('第五分钟 · 开场与百货、研究所 [auth]');
+    expect(writeText.mock.calls[0][0]).not.toMatch(/甲|乙/);
+    expect(retry).not.toHaveBeenCalled();
+});
 
 it('新局只在邀请函旁提示四次调用，点一下就沿用角色记忆，双人票按批次列出重试项',()=>{
     mount();

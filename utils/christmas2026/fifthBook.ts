@@ -2,6 +2,7 @@ import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../t
 import { places, parseShop, type Place, type StoreText } from '../../components/events/christmas/fifth/catalog';
 import { isDrawing, type Drawing } from '../../components/events/christmas/fifth/marks';
 import {validFaces,type Faces} from './fifthFaces';
+import {validIssue,type FifthIssue} from './fifthIssue';
 import { exchangeOf, letterPickLimit, yearLetterLimit, readLetter, readMidnight, replies, sceneText, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
 
 const stages = ['ticket','street','cafe','unwrap','letter','draw','count','black','return','fireworks','album'] as const;
@@ -9,6 +10,7 @@ export type Stage = typeof stages[number];
 export type Night = {
     id: string; lane: string; stage: Stage;
     online:boolean; memory:boolean; stopped:boolean; attempted:number[]; failed:number[];
+    issues?:Partial<Record<number,FifthIssue>>;
     modelOnly?:true; schedule?:4; retryCount?:number;
     // 旧票沿用开票时的记忆范围。新票只记取数方式，不保存上下文或检索结果。
     sharedContext?:true;
@@ -112,7 +114,17 @@ export function readSavedNight(record:SpecialMomentRecord|undefined,lane:string,
 export function readAlbum(record:SpecialMomentRecord|undefined,lane:string):Album {
     const a = record?.customData?.fifth?.[lane] as Album|undefined;
     if(a?.version!==1)return {version:1,past:[]};
-    return {version:1,active:a.active && a.active.stage!=='album' && validNight(a.active,lane)?a.active:undefined,
+    let active=a.active && a.active.stage!=='album' && validNight(a.active,lane)?a.active:undefined;
+    // 诊断是可选的。导入或跨版本恢复时，丢掉无法识别的诊断，保留通过校验的进度。
+    if(active && active.issues!==undefined){
+        const issues:Night['issues']={};
+        for(const slot of active.failed){
+            const value=active.issues?.[slot];
+            if(validIssue(value))issues[slot]=value;
+        }
+        active={...active,issues:Object.keys(issues).length?issues:undefined};
+    }
+    return {version:1,active,
         past:Array.isArray(a.past)?a.past.filter(t=>validNight(t,lane)&&t.stage==='album'):[]};
 }
 export function saveAlbum(record:SpecialMomentRecord|undefined,lane:string,book:Album):SpecialMomentRecord {
@@ -123,6 +135,6 @@ export function saveAlbum(record:SpecialMomentRecord|undefined,lane:string,book:
     return {...original,customData:{...original.customData,fifth}};
 }
 export function finishNight(a:Album,t:Night):Album {
-    const done:Night={...t,stage:'album',plan:undefined,completedAt:t.completedAt??Date.now()};
+    const done:Night={...t,stage:'album',plan:undefined,issues:undefined,completedAt:t.completedAt??Date.now()};
     return {version:1,past:[done,...a.past.filter(p=>p.id!==t.id)]};
 }

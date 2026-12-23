@@ -10,6 +10,30 @@ describe('第五分钟 · 服务商返回的排版偏差',()=>{
         expect(nightFields('{"letter":"你说 "明天"，我就一直等到 "明天"","extra":nul}','letter')?.letter)
             .toBe('你说 "明天"，我就一直等到 "明天"');
     });
+    it.each([
+        '对方用 "好"，B 就开始计时', '你说"好"， 我就来了', '他说"来"，……',
+        '叫"小鹿"，😂', '看见"入口"：右转', '先说"哼"，"哎"，"啥"！', '问"好"\n\n"喂"！',
+    ])('店里一句漏转义的台词不影响同批的邀请、选材和另一家店 %s',pitch=>{
+        const raw='{"plan":{"letter":["m1"]},"opening":"来","shop":{"pitch":"'+pitch+'","price":5},"portrait":{"title":"鹿"}}';
+        expect(nightFields(raw,'opening')).toEqual({
+            plan:{letter:['m1']},opening:'来',shop:{pitch,price:'5'},portrait:{title:'鹿'},
+        });
+    });
+    it('正常转义的标点、键名和数组原样保留',()=>{
+        const data={opening:'"入口"，B。',shop:{pitch:'"title": "什么"，\n"price": 4。'},plan:{letter:['m1','m2']}};
+        expect(nightFields(JSON.stringify(data),'opening')).toEqual(data);
+        expect(nightFields('｛“opening”：“看见“入口”，B 就停了”， “greeting”：“走呀”｝','opening'))
+            .toEqual({opening:'看见“入口”，B 就停了',greeting:'走呀'});
+    });
+    it('同名字段保留相同值，冲突或重复项截断时仅舍弃该项',()=>{
+        const raw='{"opening":"来","shop":{"title":"票","title":"票","playAlong":"甲","play_along":"乙","play-along":"甲","price":5},"portrait":{"title":"鹿"}}';
+        expect(nightFields(raw,'opening')).toEqual({opening:'来',shop:{title:'票',price:'5'},portrait:{title:'鹿'}});
+        expect(nightFields('{"opening":"来","shop":{"title":"票"},"shop":{"title":"纸"},"portrait":{"title":"鹿"}}','opening'))
+            .toEqual({opening:'来',portrait:{title:'鹿'}});
+        expect(nightFields('{"plan":{"letter":["m1"],"letter":["m2"],"shop":"摘星"},"opening":"来"}','opening'))
+            .toEqual({plan:{shop:'摘星'},opening:'来'});
+        expect(nightFields('{"opening":"来","greeting":"你好","greeting":"半','opening')).toEqual({opening:'来'});
+    });
     it('追加字段没有闭合，保留写完的段落或每家店的独立成稿',()=>{
         expect(nightFields('{"data":{"letter":["第一段。","第二段。","署名"]，"cafe":{"whisper":"半','letter'))
             .toEqual({letter:'第一段。\n\n第二段。\n\n署名'});
@@ -25,6 +49,9 @@ describe('第五分钟 · 服务商返回的排版偏差',()=>{
     it.each([
         '{"letter":"没有结尾', '{"letter":"没写完,"present":"纸"}', '{"letter":["段一","半段',
         '{"letter":"甲","letter":"乙"}','{"letter":"甲","__proto__":{}}','{"Letter":"甲","letter":"乙"}',
+        '{"letter":"甲","letter":"甲"}','{"letter":"没写完，"present"：“纸”}','{"letter":"他说"明天"',
+        '{"letter":"没写完, "\\u0070resent": "纸"}',
+        '{"letter":"甲","letter":"乙','{"letter":"甲","cafe":{"__proto__":{}}}',
         '{"letter":"甲"}{"letter":"乙"}','[{"letter":"甲"}]','{"body":"{\\"letter\\":\\"甲\\"}"}',
         '{"plan":{"letter":["m1"]}}','{"letter":["m1"]}',
     ])('不能拼出一封信 %s',text=>{

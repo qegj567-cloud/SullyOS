@@ -11,6 +11,7 @@ import { collectCandidates, letterQueries, letterSources, shortList, yearForLett
 import { recallForLetter, type LetterExtras } from './fifthRecall';
 import { allocate, batchTask, casting, exchangeOf, letterPage, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
 import {nightFields} from './fifthResponse';
+import {apiIssue,type FifthIssue,type IssueCode} from './fifthIssue';
 import { parseShop, places, type Place } from '../../components/events/christmas/fifth/catalog';
 import { canVisit, type Night } from './fifthBook';
 import {dateCast,faceKeys,facePrompt,quips,voiceTrack,type Faces,type FaceLine} from './fifthFaces';
@@ -24,7 +25,7 @@ export type WriterHost = {
     current:()=>Night|undefined;
     update:(changes:Partial<Night>)=>void;
     report:(message:string)=>void;
-    failed:(slot?:number)=>void;
+    failed:(slot?:number,reason?:'storage'|'memory')=>void;
     retryStarted?:()=>void;
 };
 export function readyForNight(char:CharacterProfile,globalApi:APIConfig) {
@@ -80,7 +81,9 @@ async function marketContext({char,user}:WriterInput,live:()=>boolean) {
     return {actor,recent};
 }
 
-export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>) {
+type Reply={fields?:Record<string,unknown>; issue?:FifthIssue};
+
+export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>):Promise<Reply> {
     // 没有新标记的旧票继续沿用开票时的精简范围。
     const actor:CharacterProfile=context?.actor??{id:char.id===BUILTIN_SULLY_ID?char.id:'fifth-actor',name:char.name,avatar:'',description:char.description||'',
         systemPrompt:char.systemPrompt?.trim()||'按你们实际的相处方式和关系说话。',
@@ -104,7 +107,7 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
         layout:{deferVolatile:!context,skipAntiFiller:true,omitEmptyMemoryBank:true},timeOptions:{skipTimeAwareness:true,skipUserHoliday:true},
         instructions:(part==='letter'?'':rules+'\n')+task+brief+facePrompt(faceKeys(dateCast(char)),part),
     },[{role:'user',content:recent+body}]);
-    if(signal.aborted || isApiRequestCaptureArmed())throw Error('capture');
+    if(signal.aborted || isApiRequestCaptureArmed())return {issue:{code:'capture'}};
     const options={
         method:'POST',signal,__sullyHandlesFailure:true,
         __sullyMeta:{appId:'special-moments',appName:'特别时光',charId:char.id,charName:char.name,purpose:'第五分钟·'+schedule.purposes[slot]},
@@ -112,15 +115,27 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
         body:JSON.stringify({model:api.model,messages,stream:true,temperature:part==='casting'?.35:.85,
             max_tokens:limit}),
     };
-    const response=await fetchLlm(api.baseUrl.replace(/\/+$/,'')+'/chat/completions',options);
-    if(!response.ok||signal.aborted)throw Error('response');
-    const choice=(await safeResponseJson(response))?.choices?.[0];
-    if(!choice?.message || choice.message.refusal ||
-        /^(content_filter|safety|blocked|refusal|recitation|prohibited_content)$/i.test(choice.finish_reason))throw Error('incomplete');
-    // 部分中转没有返回 finish_reason。所有批次都只读写完整的值，不猜结尾。
-    const decoded=nightFields(readAssistantMessage(choice.message).content,part);
-    if(!decoded)throw Error('format');
-    return decoded;
+    let response:Response|undefined;
+    try{
+        response=await fetchLlm(api.baseUrl.replace(/\/+$/,'')+'/chat/completions',options);
+        const body=await safeResponseJson(response);
+        const payload=Array.isArray(body)&&body[0]?.error?body[0]:body;
+        const choice=payload?.choices?.[0];
+        if(!response.ok||(!choice?.message?.content && (payload?.error||choice?.error))){
+            return {issue:apiIssue(choice?.error?choice:payload,response.status)};
+        }
+        const finish=String(choice?.finish_reason||choice?.native_finish_reason||'').trim();
+        if(choice?.message?.refusal||/^(content_filter|safety|blocked|refusal|recitation|prohibited_content)$/i.test(finish)){
+            return {issue:{code:'blocked'}};
+        }
+        const content=choice?.message?readAssistantMessage(choice.message).content:'';
+        // 输出触顶仍可包含完整的店或回信。只在有缺件时才把它记作失败。
+        const fields=content.trim()?nightFields(content,part)??undefined:undefined;
+        if(/^(length|max_tokens|max_output_tokens)$/i.test(finish))return {fields,issue:{code:'limit'}};
+        return fields?{fields}:{issue:{code:content.trim()?'format':'empty'}};
+    }catch(error){
+        return {issue:apiIssue(error,response?.status)};
+    }
 }
 
 // 同一局一个调度器。开场后，店铺和信件分两路后台准备。
@@ -154,10 +169,11 @@ export class NightWriter {
         this.queries=[];
         this.extra={};
     }
-    private halt(noCandidates=false){
+    private halt(reason:'storage'|'memory'|'missing'='storage'){
         if(!this.live)return;
         this.host.update({stopped:true});
-        this.host.failed(noCandidates?0:undefined);
+        if(reason==='missing')this.host.failed(0);
+        else this.host.failed(undefined,reason);
         this.stop();
         this.host.report('');
     }
@@ -210,7 +226,7 @@ export class NightWriter {
             this.preparing=false;
             this.ready=true;
             this.pump();
-        }).catch(()=>this.halt());
+        }).catch(()=>this.halt('memory'));
     }
     private async loadPool(recall?:RecallPool){
         // 候选档案的读取发生在首个模型请求之前，也需要能从卡住的本机存储中退出。
@@ -244,17 +260,17 @@ export class NightWriter {
         }
         const candidates=this.pool;
         if(!candidates.length){
-            if(t.attempted.includes(1)&&!t.plan)this.halt(true);
+            if(t.attempted.includes(1)&&!t.plan)this.halt('missing');
             // 空清单也记录已完成筛选。刷新时不能把它误判为需要重新付费的选材失败。
             else if(t.schedule===4)this.host.update({plan:{shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:[],year:[]}});
             return;
         }
         if(!retry&&t.attempted.includes(1))return;
         if(t.schedule===4)return this.batch(1,retry,candidates);
-        const choice=await this.call(1,casting,{candidates},retry);
+        const {fields:choice,issue}=await this.call(1,casting,{candidates},retry);
         if(!this.live)return;
         const plan=localPlan(t.id,candidates,choice,this.year);
-        if(!plan){this.fail(1);return;}
+        if(!plan){this.fail(1,issue??{code:'plan'});return;}
         this.host.update({plan});
     }
     private launch(t:Night,slot:number,retry=false){
@@ -294,48 +310,55 @@ export class NightWriter {
         for(const slot of queue)if(this.active.size<2)this.launch(t,slot);
         this.report();
     }
-    private async call(slot:number,task:string,data:unknown,retry:boolean) {
+    private async call(slot:number,task:string,data:unknown,retry:boolean):Promise<Reply> {
         const t=this.live;
-        if(!t || t.attempted.includes(slot)!==retry||this.active.has(slot))return;
+        if(!t || t.attempted.includes(slot)!==retry||this.active.has(slot))return {};
         const ac=new AbortController();
         this.active.set(slot,ac);
         if(retry)this.host.retryStarted?.();
         this.report();
         const retryCount=(t.retryCount||0)+(retry?1:0);
-        this.host.update(retry?{retryCount,failed:t.failed.filter(s=>s!==slot)}:{attempted:[...t.attempted,slot]});
+        const issues={...t.issues};
+        delete issues[slot];
+        this.host.update(retry?{retryCount,failed:t.failed.filter(s=>s!==slot),issues:Object.keys(issues).length?issues:undefined}:{attempted:[...t.attempted,slot]});
         // 给存档回读单独的限时，未确认写入时不能放行收费请求。
         let deadline:ReturnType<typeof setTimeout>|undefined;
         try{
             const stored=await Promise.race([this.input.confirm(t.id,slot,retryCount),
                 new Promise<boolean>(resolve=>{deadline=setTimeout(()=>resolve(false),15_000);})]);
-            if(!stored||isApiRequestCaptureArmed()||!this.live)throw Error('unsaved');
-        }catch(error){
+            if(!stored||!this.live)throw Error('unsaved');
+        }catch{
             this.active.delete(slot);
-            throw error;
+            this.halt('storage');
+            return {};
         }finally{clearTimeout(deadline);}
-        const timer=setTimeout(()=>ac.abort(),slot===scheduleFor(t).letter?300_000:120_000);
+        // 两三家店合写的长回复与信同样预留五分钟。短请求维持原上限。
+        const budget=scheduleFor(t).budgets[slot];
+        const longRequest=budget==='letter'||(budget>=9000&&task!==casting);
+        const timer=setTimeout(()=>ac.abort(),longRequest?300_000:120_000);
         try{
             const aborted=new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
-            const send=async()=>{
+            const send=async():Promise<Reply>=>{
+                if(isApiRequestCaptureArmed())return {issue:{code:'capture'}};
                 const context=t.sharedContext&&t.memory?await (this.context??=marketContext(this.input,()=>!!this.live)):undefined;
-                if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())throw Error('stopped');
+                if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
                 const body=typeof data==='function'?await data(ac.signal):data;
-                if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())throw Error('stopped');
+                if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
                 return nightRequest(this.input,slot,task,body,ac.signal,scheduleFor(t),context);
             };
             return await Promise.race([send(),aborted]);
         }catch{
             // 本格断线或超时，另一条后台请求仍可继续。手动停止时 live 已失效，回包不再写入。
-            return undefined;
+            return {issue:{code:ac.signal.aborted?'timeout':'memory'}};
         }finally{
             clearTimeout(timer);
             this.active.delete(slot);
         }
     }
-    private fail(slot:number) {
+    private fail(slot:number,issue:FifthIssue) {
         const t=this.live;
         if(!t || t.failed.includes(slot))return;
-        this.host.update({failed:[...t.failed,slot]});
+        this.host.update({failed:[...t.failed,slot],issues:{...t.issues,[slot]:issue}});
         this.host.failed(slot);
     }
     private picks(t:Night,key:Section|'year'){
@@ -374,7 +397,7 @@ export class NightWriter {
         const data=candidates?{candidates}:!batch.length?{shop:t.shops.shop?.title}:
             ideas?{ideas:Object.fromEntries(batch.map(k=>[k,ideas[k]]))}:
             {material:Object.fromEntries(batch.map(k=>[k,this.picks(t,k)]))};
-        const result=await this.call(slot,task,data,retry);
+        const {fields:result,issue}=await this.call(slot,task,data,retry);
         const now=this.live;
         if(!now)return;
         const shops={...now.shops},chats={...now.chats},faces={...now.faces};
@@ -385,7 +408,7 @@ export class NightWriter {
             const {char,user}=this.input;
             this.queries=letterQueries((choice as Record<string,unknown>).queries,[char.name,user.name,char.userPersona?.name||''],candidates);
         }
-        let failed=!!candidates&&!plan;
+        let failed:IssueCode|undefined=candidates&&!plan?'plan':undefined;
         for(const p of batch){
             if(shops[p])continue;
             const raw=result?.[p]??(batch.length===1?result:undefined);
@@ -395,7 +418,7 @@ export class NightWriter {
                 const pair=this.dialogue(raw,p,voice);
                 if(pair)chats[p]=pair;
             }else{
-                failed=true;
+                failed??=p;
             }
         }
         const invite=opening?{
@@ -411,7 +434,7 @@ export class NightWriter {
             plan=Object.keys(pending).length?{...picks,ideas:pending}:picks;
         }
         this.host.update({shops,chats,faces,plan,...invite});
-        if(failed || opening&&!invite.opening)this.fail(slot);
+        if(failed || opening&&!invite.opening)this.fail(slot,issue??{code:failed??'opening'});
     }
     // 先确认写信格子已落盘，再查一次。重试沿用内存命中，重开页面不会重新购买向量查询。
     private async letterData(t:Night,retry:boolean,signal:AbortSignal){
@@ -436,13 +459,13 @@ export class NightWriter {
     }
     private async letter(t:Night,retry:boolean){
         const slot=scheduleFor(t).letter;
-        const raw=await this.call(slot,letterTask,(signal:AbortSignal)=>this.letterData(t,retry,signal),retry);
+        const {fields:raw,issue}=await this.call(slot,letterTask,(signal:AbortSignal)=>this.letterData(t,retry,signal),retry);
         if(!this.live)return;
         const faces={...this.live.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
         const parcel=readLetter({...raw,reaction:voice(raw?.reaction,'reaction')});
         if(parcel&&!this.live.parcel)this.host.update({parcel,faces,cafe:this.dialogue(raw?.cafe,'cafe',voice)});
-        if(!parcel)this.fail(slot);
+        if(!parcel)this.fail(slot,issue??{code:'letter'});
         else {this.extra={};this.year=[];this.recall.clear();this.queries=[];}
     }
     private async window(t:Night,retry:boolean){
@@ -451,7 +474,7 @@ export class NightWriter {
         const onStreet=t.visited.map(key=>({key,title:t.shops[key]?.title,
             scene:t.shops[key]?.[cue[key]],kept:t.items[key]}));
         const slot=scheduleFor(t).window;
-        const raw=await this.call(slot,midnightTask,{onStreet,gift:t.gift,ornament:t.ornament},retry);
+        const {fields:raw,issue}=await this.call(slot,midnightTask,{onStreet,gift:t.gift,ornament:t.ornament},retry);
         if(!this.live)return;
         const faces:Faces={...this.live.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
@@ -466,6 +489,6 @@ export class NightWriter {
         const current=this.live;
         const giftReply=current.giftReply||spoken(voice(raw?.giftReply,'giftReply'),260)||undefined;
         this.host.update({giftReply,banter:current.banter?.length?current.banter:banter,faces,midnight});
-        if(!midnight)this.fail(slot);
+        if(!midnight)this.fail(slot,issue??{code:'window'});
     }
 }

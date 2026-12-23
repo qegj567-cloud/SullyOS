@@ -3,6 +3,8 @@ import type {SpecialMomentRecord} from '../../../../types';
 import {trackEvent} from '../../../../utils/analytics';
 import {makeWindowCard} from '../../../../utils/christmasChatCard';
 import {NightWriter,readyForNight,type WriterInput} from '../../../../utils/christmas2026/fifthWriter';
+import {isApiRequestCaptureArmed} from '../../../../utils/apiCallLog';
+import {issueText,type FifthIssue} from '../../../../utils/christmas2026/fifthIssue';
 import {canVisit,finishNight,openMarketNight,nextStop,readAlbum,readSavedNight,resumeNightRoute,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
 import {printLetter} from './keepsakes';
@@ -21,7 +23,7 @@ import './fifth.css';
 
 type Props=WriterInput & {
     lane:string; record?:SpecialMomentRecord; preview?:()=>Night; replayId?:string;
-    onSave:(book:Album)=>void;
+    onSave:(book:Album)=>void|Promise<void>;
     onReturn?:(data:{card:ReturnType<typeof makeWindowCard>;message:string})=>Promise<void>;
     onClose:()=>void; onPrior?:()=>void;
 };
@@ -32,7 +34,7 @@ function savedTime(value?:number){
     return Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
 }
 const phases:Phase[]=['draw','count','black','return','fireworks'];
-type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
+type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|'capture'|null;
 
 export function FifthSession(props:Props) {
     const {preview,char,user,lane,record,onSave,onPrior,onClose,onReturn,globalApi}=props;
@@ -44,6 +46,7 @@ export function FifthSession(props:Props) {
     const fromChat=React.useMemo(()=>inChat?readSavedNight(record,lane,props.replayId!):undefined,[record,lane,props.replayId,inChat]);
     const [album,view]=useState<Album>(()=>inChat?{version:1,past:[]}:readAlbum(record,lane));
     const book=useRef(album);
+    const written=useRef<Promise<boolean>>();
     const [playing,play]=useState(false);
     const [opened,open]=useState<Night>();
     const page=inChat?fromChat:opened;
@@ -57,7 +60,7 @@ export function FifthSession(props:Props) {
     const [last,passed]=useState<Place>();
     const [resting,rest]=useState(false);
     const [ticket,showTicket]=useState(false);
-    const [interrupted,interrupt]=useState<'storage'|'missing'>();
+    const [interrupted,interrupt]=useState<'storage'|'memory'|'missing'>();
     const [gift,wrap]=useState('');
     const [pending,report]=useState('');
     const [notice,notify]=useState('');
@@ -123,7 +126,12 @@ export function FifthSession(props:Props) {
         return ()=>window.clearTimeout(handle);
     },[notice]);
     useEffect(()=>{if(scroller.current)scroller.current.scrollTop=0;notify('');},[scene,!!shop]);
-    function persist(b:Album){if(inChat)return;book.current=b;view(b);onSave(b);}
+    function persist(b:Album){
+        if(inChat)return;
+        book.current=b;
+        view(b);
+        written.current=Promise.resolve(onSave(b)).then(()=>true,()=>false);
+    }
     function patch(changes:Partial<Night>){
         const current=book.current.active;
         if(current)persist({...book.current,active:{...current,...changes}});
@@ -146,10 +154,11 @@ export function FifthSession(props:Props) {
     function stop(){
         cut();patch({stopped:true});popup(null);
         trackEvent('停止圣诞约会生成');
-        notify('生成已停止，已写好的内容会保留。可回首页继续继续。');
+        notify('生成已停止，已写好的内容会保留。可回首页继续。');
     }
     function start(saved?:Night){
         if(!preview && (!ready || saved && (!saved.modelOnly||!saved.online)))return;
+        if(!preview&&isApiRequestCaptureArmed()&&(!saved||!saved.midnight)){popup('capture');return;}
         cut();
         interrupt(undefined);
         const next=saved?{...resumeNightRoute(saved),stopped:false}:preview?.()||openMarketNight(lane);
@@ -159,13 +168,16 @@ export function FifthSession(props:Props) {
         if(preview)return;
         trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'});
         if(['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
-            writer.current=new NightWriter({...props,lookup:!saved&&next.memory&&char.memoryPalaceEnabled===true},{
+            writer.current=new NightWriter({...props,lookup:!saved&&next.memory&&char.memoryPalaceEnabled===true,
+                // 每次预约同步更新 written。先等这一次写入完成，再回读核对，仍受调度器的总时限约束。
+                confirm:async(...args)=>await written.current===true&&props.confirm(...args),
+            },{
                 current:()=>book.current.active,update:patch,report,
                 retryStarted:()=>trackEvent('重试圣诞约会生成'),
-                failed:slot=>{
+                failed:(slot,reason)=>{
                     trackEvent('圣诞约会生成失败');
-                    if(!slot)interrupt(slot===0?'missing':'storage');
-                    if(!reportTrip)notify(slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里重试。':'生成中断，请检查存储或调试抓取。');
+                    if(!slot)interrupt(slot===0?'missing':reason??'storage');
+                    if(!reportTrip)notify(slot?scheduleFor(next).purposes[slot]+'没有写完。可以在双人票里查看原因。':reason?issueText({code:reason}):'这场的候选回忆已经不可用。');
                 },
             });
             writer.current.enter();
@@ -268,13 +280,33 @@ export function FifthSession(props:Props) {
         popup('retry');
     }
     function retry(){
+        if(isApiRequestCaptureArmed()){popup('capture');return;}
         popup(null);
         if(!writer.current?.retry(retrySlot))notify('这一步已经在处理了。');
     }
+    function cause(slot:number):FifthIssue{
+        return t?.issues?.[slot]??{code:'interrupted'};
+    }
+    function diagnostic(issue:FifthIssue,step:string){
+        const summary='第五分钟 · '+step+' ['+issue.code+'] '+issueText(issue);
+        async function copy(){
+            try{await navigator.clipboard.writeText(summary);notify('已复制错误信息，不含角色或对话内容。');}
+            catch{notify('无法自动复制，请长按选中错误信息。');}
+        }
+        return <div className="fv-diagnostic">
+            <p style={{userSelect:'text',WebkitUserSelect:'text'}}>{issueText(issue)} <small>[{issue.code}]</small></p>
+            {btn('copy-issue','复制错误信息',copy,'link')}
+        </div>;
+    }
+    const interruption=interrupted&&interrupted!=='missing'?diagnostic({code:interrupted},'生成准备'):null;
+    const retryList=failures.map(slot=><React.Fragment key={slot}>
+        {btn('retry-'+slot,'重试 · '+purposes[slot],()=>askRetry(slot),'light')}
+        <small>{issueText(cause(slot))}</small>
+    </React.Fragment>);
     function waitFor(n:Night,slot:number){
-        if(n.stopped)return <>{btn('resume-home','回首页继续',home,'light')}</>;
+        if(n.stopped)return interrupted?<>{btn('details','查看中断原因',()=>popup('saved'),'light')}</>:<>{btn('resume-home','回首页继续',home,'light')}</>;
         const blocked=needsPlan?1:slot;
-        if(missing(blocked))return <>{btn('retry-'+blocked,'重试 · '+purposes[blocked],()=>askRetry(blocked),'light')}</>;
+        if(missing(blocked))return <><p role="status">{issueText(cause(blocked))}</p>{btn('retry-'+blocked,'重试 · '+purposes[blocked],()=>askRetry(blocked),'light')}</>;
         return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
     }
     const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
@@ -304,16 +336,18 @@ export function FifthSession(props:Props) {
     function modal(){
         if(!panel)return null;
         let body:React.ReactNode;
-        if(panel==='retry'&&t?.stopped)body=<><h2>生成已停止</h2><p>回首页后可确认继续，再重试未完成的部分。</p>{btn('home','保存并回到首页',home)}</>;
-        else if(panel==='retry'&&!retrySlot)body=<><h2>选择要重试的部分</h2>
-            {failures.map(slot=><React.Fragment key={slot}>{btn('retry-'+slot,purposes[slot],()=>askRetry(slot),'light')}</React.Fragment>)}</>;
-        else if(panel==='retry')body=<><h2>重试 · {purposes[retrySlot]}</h2>
+        if(panel==='capture')body=<><h2>暂未发送请求</h2>{diagnostic({code:'capture'},'请求前检查')}</>;
+        else if(panel==='retry'&&t?.stopped)body=<><h2>生成已停止</h2>{interruption}<p>回首页后可确认继续，再重试未完成的部分。</p>{btn('home','保存并回到首页',home)}</>;
+        else if(panel==='retry'&&!retrySlot)body=<><h2>选择要重试的部分</h2>{retryList}</>;
+        else if(panel==='retry')body=<><h2>{purposes[retrySlot]}</h2>
+            {diagnostic(cause(retrySlot),purposes[retrySlot])}
             <p>只补没写完的部分，额外调用 1 次模型。{retrySlot===1&&needsPlan?'选材成功后会继续本局尚未开始的生成。':''}</p>
             {btn('confirm-retry','确认重试一次',retry)}</>;
         else if(panel==='saved'&&current)body=<><h2>回到怪奇圣诞夜市</h2>
             {interrupted==='missing'?<><p>这场的候选回忆已经不可用，请重新开始。</p>
                 {btn('new-online','重新开始',()=>popup('replace'))}</>:!current.modelOnly?<><p>上次的进度来自旧版，可能混有预写内容。重新开始可让角色从头创作，已收藏的场次会保留。</p>
-                {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{interrupted==='storage'&&<p>请先检查本机存储和调试抓取。恢复后可以重试中断的部分。</p>}
+                {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{interruption}
+                {!interrupted&&current.failed.map(slot=>current.issues?.[slot]&&<small key={slot}>{purposes[slot]} · {issueText(current.issues[slot]!)}</small>)}
                 <p>本场共 {schedule.window} 步，已尝试 {current.attempted.length} 步。只继续未开始的部分，重试另计。</p>
                 {btn('resume-online','继续这一场',()=>start(current))}</>:setup}
             {current.memory&&btn('revoke',current.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
@@ -328,10 +362,10 @@ export function FifthSession(props:Props) {
         }else if(panel==='new')body=<><h2>今晚，和{name}同行</h2>{setup}</>;
         else body=<><h2>{t?'这张双人票':'收藏的圣诞夜'}</h2>
             {t?<>{online&&<><p>已预留 {t.attempted.length} / {schedule.window} 步，重试 {t.retryCount||0} 次。{pending?'正在生成'+pending+'。':''}</p>
-                {purposes.map((title,slot)=>failures.includes(slot)?<React.Fragment key={slot}>{btn('retry-'+slot,'重试 · '+title,()=>askRetry(slot),'light')}</React.Fragment>:null)}
+                {retryList}
                 {loading&&leave&&btn('leave','暂离，继续生成',()=>{popup(null);leave();})}
                 {btn('stop','停止后续生成',stop,'light')}</>}
-                {t.stopped&&<p>生成已停止。回首页继续后，可重试未完成的部分。</p>}
+                {t.stopped&&(interruption||<p>生成已停止。回首页继续后，可重试未完成的部分。</p>)}
                 {t.memory&&!page&&btn('revoke',t.sharedContext?'清除本场进度':'撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
                 <><div className="fv-history">{album.past.map((a,i)=><button type="button" data-act={'past-'+i} key={a.id} onClick={()=>{open(a);rememberHistory(true);popup(null);}}>

@@ -28,7 +28,7 @@ function fixture() {
     drawing.push(addCompanion(drawing, 340, 420, role.name));
     drawing.push(recordMark(handSketch(restoreSheet(drawing), '垂耳兔', 340, squareBounds)));
     const active: Night = {
-        ...openMarketNight(lane), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3],
+        ...openMarketNight(lane), retryCount: 2, stage: 'draw', stopped: true, attempted: [1, 2, 3, 4], failed: [3], issues:{3:{code:'rate',status:429}},
         plan: { shop: ['p1z2'], portrait: ['p2z3'], cinema: [], awards: [], theatre: [], letter: Array.from({length:12}, (_,i)=>'p3z'+i),
             year: Array.from({length:36},(_,i)=>'p4z'+i),ideas:{cinema:'一条小鱼要去海边试镜。'} },
         visited: [...places], items: Object.fromEntries(places.map(k => [k, sampleShop(k, true).title])),
@@ -104,6 +104,14 @@ describe('第五分钟 · 角色存档与回看', () => {
         expect(readAlbum(record, lane)).toEqual(album);
     });
 
+    it('无效诊断不会遮掉已保存的节目，也不会进入复制或历史',()=>{
+        const {active,album}=fixture();
+        const imported=JSON.parse(JSON.stringify(active));
+        imported.issues={1:{code:'network'},3:{code:'api',raw:'不可回显'}};
+        const restored=readAlbum(saveAlbum(undefined,lane,{...album,active:imported}),lane);
+        expect(restored.active).toEqual({...active,issues:undefined});
+        expect(restored.past.every(t=>!t.issues)).toBe(true);
+    });
     it('允许拆礼物和画画途中暂缺成稿，进入读信和倒数后分别要求信与旁白完整', () => {
         const { active } = fixture();
         const restore = (changes: Partial<Night>) => readAlbum(saveAlbum(undefined, lane,

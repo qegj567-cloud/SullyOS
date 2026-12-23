@@ -64,13 +64,39 @@ export function sceneText(value:unknown) {
     return /\bm\d+\b|(?:19|20)\d\d[-年/.]|\d{1,2}月\d{1,2}[日号]/i.test(text)?'':text;
 }
 
+// 仅处理新票的编号栏。数字是 m 后的原编号，不能当作筛选后列表的下标或 rank。
+function selectionIds(raw:unknown):string[] {
+    if(typeof raw==='string'){
+        const text=raw.trim();
+        if(text.startsWith('[')&&text.endsWith(']')){
+            try{raw=JSON.parse(text);}catch{raw=text.slice(1,-1);}
+        }
+    }
+    const ids:string[]=[];
+    for(const item of Array.isArray(raw)?raw:[raw]){
+        const record=item&&typeof item==='object'&&!Array.isArray(item)&&Object.hasOwn(item,'id');
+        const value=record?item.id:item;
+        if(typeof value==='number'&&Number.isSafeInteger(value)&&value>0){
+            ids.push('m'+value);
+            continue;
+        }
+        if(typeof value!=='string')continue;
+        // 整个字符串必须是编号或纯编号列表，绝不从理由、日期或自由叙述里捞编号。
+        const parts=value.trim().split(/[\s,，、;；]+/);
+        if((record&&parts.length!==1)||!parts.every(part=>/^m?[1-9]\d*$/i.test(part)))continue;
+        for(const part of parts)ids.push('m'+part.replace(/^m/i,''));
+    }
+    return ids;
+}
+
 // 首轮选出的信件编号与后续补入的各月材料分别保存。旧的编号式选材仍按原顺序解析。
 export function allocate(pool: Candidate[], proposal: unknown): Picks | undefined {
     const source = proposal as Record<string,unknown> | undefined;
     if(!source||typeof source!=='object'||Array.isArray(source))return;
     const chosen: Picks = {shop:[], portrait:[], cinema:[], awards:[], theatre:[], letter:[]};
     // 漏一个场面不影响其他店或信。旧票各栏用编号数组，仍按旧规则逐栏验证。
-    const scenes=places.some(k=>typeof source[k]==='string')&&!places.some(k=>Array.isArray(source[k]));
+    const scenes=places.some(k=>typeof source[k]==='string')&&
+        (typeof source.us==='string'||!places.some(k=>Array.isArray(source[k])));
     if(scenes){
         const ideas:Ideas={};
         for(const key of places){
@@ -82,20 +108,23 @@ export function allocate(pool: Candidate[], proposal: unknown): Picks | undefine
         chosen.year=[];
     }
     const available = new Map(pool.map(m=>[m.id,m.text.normalize('NFKC').replace(/[\s\p{P}]+/gu,'')]));
-    const used = new Set(Array.isArray(source.skip)?source.skip:[]);
+    const selections:Record<string,unknown>=scenes?{letter:selectionIds(source.letter)}:source;
+    const used = new Set(scenes?selectionIds(source.skip):Array.isArray(source.skip)?source.skip:[]);
     for(const key of sections){
         if(scenes&&key!=='letter')continue;
-        const ids=source[key];
+        const ids=selections[key];
         if(!Array.isArray(ids) || ids.some(id=>typeof id!=='string') || ids.length&&!ids.some(id=>available.has(id)))return;
     }
     // 只在模型给出的顺序里去重，不另按关键词猜测缺席的栏目。
     const take=(key:Section)=>{
-        const id=(source[key] as string[]).find(id=>available.has(id)&&!used.has(id));
+        const id=(selections[key] as string[]).find(id=>available.has(id)&&!used.has(id));
         if(!id)return;
         chosen[key].push(id);
         for(const [other,summary] of available)if(sameEvent(available.get(id)!,summary))used.add(other);
     };
     for(let i=0;i<letterPickLimit;i++)take('letter');
+    // 明确给出空数组表示没有选中片段，仍可按月度材料写信。缺项或伪造编号不能当成空选。
+    if(scenes&&!chosen.letter.length&&!(Array.isArray(source.letter)&&!source.letter.length))return;
     if(!scenes)for(let i=0;i<shopPickLimit;i++)for(const place of places)take(place);
     return chosen;
 }
@@ -121,11 +150,11 @@ export function batchTask(batch:Place[],opening=batch.includes('shop'),source:'p
     const select=source==='plan';
     const keys=[...(select?['plan']:[]),...(opening?['opening','greeting']:[]),...batch,...(opening?['lamp']:[])];
     return [
-        select?selection+'\n把选材结果放进第一个字段 plan。接下来放下原始回忆，照着你刚写的场面创作这次指定的店。邀请和路灯下的闲话都留在今晚。':
+        select?selection+'\n把选材结果放进第一个字段 plan。plan 里的店名字段只写一句场面，外层同名字段要另写完整的店铺对象。接下来放下原始回忆，照着你刚写的场面创作这次指定的店。邀请和路灯下的闲话都留在今晚。':
             source==='ideas'?'ideas 是你为不同店想出的虚构场面。把里面两个人各自的做派演足，别照抄提要，也别把虚构当作往事。':
             '若有 material，通读后只取你对两个人做派的印象，再编全新的场面。没有材料就从你的性格和今晚的相处出发，不猜对方的履历。',
         creativeDirection,
-        '只交付一个 JSON 对象，外层依次写 '+keys.join('、')+'。每店一个对象。插画由本机搭配，禁止输出 SVG、HTML 或图片链接。',
+        '只交付一个 JSON 对象，外层依次写 '+keys.join('、')+'。每店一个对象。字符串内的引语优先用中文引号“”。插画由本机搭配，禁止输出 SVG、HTML 或图片链接。',
         opening?'opening 是你写在双人票上的邀请，直接对玩家说，约 80–150 字。怪奇圣诞夜市里，有什么让你忽然很想叫上这个人？写出你自己的兴致。怎么一起逛，让一个合乎设定的小细节自然带出来就好。别预演对方的反应，不写称呼署名。greeting 是检票后第一句闲话，45 字以内。另写同级 lamp 对象，沿用下方六个对话字段。逛到市集的路灯这一站。挑个这会儿你俩才聊得起来的话头，和百货另起一段，不假定逛过哪家店。':'同批的店各有各的观察和讲法。先给每家都留够主体和同行对话的篇幅。',
         conversation,
         ...batch.map(k=>k+' 对象要求\n'+shopPrompt(k)),

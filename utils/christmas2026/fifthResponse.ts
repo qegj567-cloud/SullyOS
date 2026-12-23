@@ -8,7 +8,7 @@ function object(value:unknown): value is Fields {
 export function nightFields(raw:string, part:Part): Fields | null {
     const start = raw.search(/[{｛]/);
     if (start < 0 || /[\[［]\s*$/.test(raw.slice(0, start))) return null;
-    let fields = completeFields(raw.slice(start), true);
+    let fields = completeFields(raw.slice(start), true, part);
     if (!fields) return null;
     for (const key of ['result','output','response','data']) {
         if (object(fields[key]) && Object.keys(fields).length === 1) fields = fields[key];
@@ -37,7 +37,7 @@ const punctuation: Record<string,string> = {'｛':'{','｝':'}','［':'[','］':
 
 // 对象可以只交付写完的字段。字符串、数组必须写到结束引号、右括号，
 // 不能靠补齐 JSON 猜测正文。业务校验仍交给各批次原有的解析器。
-export function completeFields(raw:string, tolerant=false): Fields | null {
+export function completeFields(raw:string, tolerant=false, part?:Part): Fields | null {
     let text = raw.trim();
     if (text.startsWith('```')) {
         text = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -60,21 +60,32 @@ export function completeFields(raw:string, tolerant=false): Fields | null {
         if (open !== '"' && !(tolerant && /['“＂]/.test(open))) throw invalid;
         const close = open === '“' ? '”' : open;
         let value = '"';
+        let innerStart = -1;
         while (i < text.length) {
             const c = text[i++];
+            if (tolerant && !key && open === '“' && c === open) innerStart = i;
             if (c === close) {
+                if (!tolerant || key) return JSON.parse(value + '"');
                 const end = i;
                 const next = peek();
-                // 正文里的引号，例如「你说 "明天"，我就一直等到 "明天"」。
-                // 引号后跟另一个结束引号或中文逗号加正文，不是字段边界。
                 const after = text[i+1];
                 const quoted = next === close && (!after || /[,，}\]｝］]/.test(after));
-                const comma = text[i] === '，' && after && /\p{Script=Han}/u.test(after);
                 i = end;
-                if (!tolerant || key || !next || (!quoted && !comma && /[,}\]"'“＂]/.test(next))) {
-                    return JSON.parse(value + '"');
+                if (innerStart >= 0) {
+                    // 不能把缺失结束引号后的 "present": 等下一个字段吞进正文。
+                    if (next === ':') {
+                        let before = innerStart - 2;
+                        while (before >= 0 && /\s/.test(text[before])) before--;
+                        if (/[,，]/.test(text[before]) || /^[a-z_][\w-]*$/i.test(text.slice(innerStart,end-1).trim())) throw invalid;
+                    }
+                    innerStart = -1;
+                } else {
+                    if (!next || (!quoted && /[,}\]"'“＂]/.test(next))) return JSON.parse(value + '"');
+                    if (next === ':') throw invalid;
+                    // 成对处理漏转义的引号。内引号之后可以接逗号、停顿或另一句对白，
+                    // 仍然要等到真正的外层结束引号。单引号可能只是英文缩写中的撇号。
+                    if (!quoted && open !== "'" && open !== '“') innerStart = end;
                 }
-                if (next === ':') throw invalid;
             }
             if (c === '\\' && i < text.length) {
                 const esc = text[i++];
@@ -125,18 +136,26 @@ export function completeFields(raw:string, tolerant=false): Fields | null {
     }
 
     function readObject(depth: number): Fields | undefined {
-        if (depth > 4) throw invalid;
+        // 兼容 data.plan.letter 下的 {id} 项，同时限制嵌套深度。
+        if (depth > (tolerant?5:4)) throw invalid;
         i++;
         const fields: Fields = {};
+        const seen = new Set<string>();
         if (peek() === '}') { i++; return fields; }
         while (i < text.length) {
             const original = readString(true);
             if (original === undefined) break;
             const key = tolerant ? original.trim().replace(/^[A-Z]/, c=>c.toLowerCase())
                 .replace(/[_-]([a-z])/g, (_,c:string)=>c.toUpperCase()) : original;
+            const duplicate = seen.has(key);
+            // 选材时的 letter 只是编号列表。回信中同名的正文则不能重复交付。
+            const letterBody = key === 'letter' && (part === 'letter' || !part);
             if (['__proto__', 'constructor', 'prototype'].includes(key) ||
-                original.trim() === '__proto__' ||
-                Object.prototype.hasOwnProperty.call(fields, key)) throw invalid;
+                original.trim() === '__proto__' || (duplicate && (!tolerant || letterBody))) throw invalid;
+            // 同一字段出现两次时，只保留两次都完整且相同的值。第三次不能覆盖已有冲突。
+            const previous = fields[key];
+            if (duplicate) delete fields[key];
+            seen.add(key);
             const colon = peek();
             if (!colon) break;
             if (colon !== ':') throw invalid;
@@ -145,8 +164,9 @@ export function completeFields(raw:string, tolerant=false): Fields | null {
             // 某项留空时只让该项校验失败，不牵连同批已经交付的店铺。
             const value = tolerant && (first === ',' || first === '}') ? null : readValue(depth);
             if (value === undefined) break;
-            fields[key] = tolerant && (key === 'price' || key === 'peerPrice') &&
+            const normalized = tolerant && (key === 'price' || key === 'peerPrice') &&
                 typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+            if (!duplicate || JSON.stringify(previous) === JSON.stringify(normalized)) fields[key] = normalized;
             const sep = peek();
             if (!sep) break;
             if (tolerant && /["'“＂]/.test(sep)) continue;

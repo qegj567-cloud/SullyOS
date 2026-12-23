@@ -221,6 +221,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         const saved=saveAlbum(undefined,lane,{version:1,active:g.get(),past:[]});
         const active=readAlbum(JSON.parse(JSON.stringify(saved)),lane).active!;
         expect(active.plan?.ideas).toEqual({portrait:scenes.portrait});
+        expect(active.issues).toEqual({1:{code:'limit'}});
         expect(JSON.stringify(saved)).not.toContain(scenes.us);
         const collect=vi.spyOn(memorySource,'collectCandidates');
         resumed.update(active);resumed.writer.enter();await idle(resumed);
@@ -233,6 +234,48 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(resumed.get().shops.shop).toEqual(first);
         expect(resumed.get().shops.portrait).toEqual(sampleShop('portrait',true));
         expect(resumed.get().failed).toEqual([]);
+        expect(resumed.get().issues).toBeUndefined();
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('整份开场夹杂不规则编号和漏转义的引号，仍能收到邀请并并行准备另外三店和信',async()=>{
+        const pitch='它说 "好"，B 就跟着回头。';
+        const raw=JSON.stringify({...results,plan:{...scenes,letter:[null,{id:' M6 '}]},shop:{...results.shop,pitch:'待换'}}).replace('待换',pitch);
+        request.mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[{message:{content:raw}}]})));
+        const g=game();
+        g.writer.enter();await idle(g);
+        expect(g.get().opening).toBe(results.opening);
+        expect(g.get().shops.shop?.pitch).toBe(pitch);
+        expect(g.get().shops.portrait).toEqual(sampleShop('portrait',true));
+        expect(g.get().parcel?.letter).toBe(results.letter);
+        expect(g.get().failed).toEqual([]);
+        expect(request).toHaveBeenCalledTimes(3);
+    });
+    it.each([
+        [401,JSON.stringify({error:{message:'机密片段 URL sk-bad'}}),'auth'],
+        [400,JSON.stringify({error:{code:'context_length_exceeded',message:'机密片段'}}),'contextLimit'],
+        [200,'data: {"error":{"message":"rate limit exceeded 机密片段","code":429}}\n\n','rate'],
+        [200,JSON.stringify({choices:[{message:{content:'机密片段'}}]}),'format'],
+        [200,JSON.stringify({choices:[{message:{content:'',reasoning_content:'机密片段'}}]}),'empty'],
+        [200,JSON.stringify({choices:[{message:{content:'机密片段'},finish_reason:'safety'}]}),'blocked'],
+        [200,JSON.stringify({choices:[{message:{content:'{"plan":'},finish_reason:'length'}]}),'limit'],
+    ] as const)('开场失败只保留可复查的分类，不自动重发 %i %s',async(status,body,code)=>{
+        request.mockImplementationOnce(async()=>new Response(body,{status}));
+        const g=game();
+        g.writer.enter();await idle(g);
+        expect(g.get().issues?.[1]?.code).toBe(code);
+        if(status!==200)expect(g.get().issues?.[1]?.status).toBe(status);
+        expect(g.get().failed).toEqual([1]);
+        expect(g.get().opening).toBeUndefined();
+        const {lane}=g.get();
+        const encoded=JSON.stringify(saveAlbum(undefined,lane,{version:1,active:g.get(),past:[]}));
+        expect(encoded).not.toMatch(/机密片段|sk-bad/);
+        const saved=readAlbum(JSON.parse(encoded),lane).active!;
+        expect(saved.issues).toEqual(g.get().issues);
+        const h=game();h.update(saved);h.writer.enter();await idle(h);
+        expect(request).toHaveBeenCalledTimes(1);
+        h.report.mockClear();h.writer.retry(1);await idle(h);
+        expect(h.get().issues).toBeUndefined();
+        expect(h.get().opening).toBe(results.opening);
         expect(request).toHaveBeenCalledTimes(4);
     });
     it('只丢了选材时保留开场和两家店，手动重试只需选材',async()=>{
@@ -539,6 +582,8 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         setApiRequestCaptureArmed(true);
         const blocked=game(false);
         blocked.writer.enter();await idle(blocked);
+        expect(stopped.failed).toHaveBeenCalledWith(undefined,'storage');
+        expect(blocked.get().issues?.[1]).toEqual({code:'capture'});
         setApiRequestCaptureArmed(false);
         const g=game(false);
         g.writer.enter();g.writer.stop();
@@ -666,6 +711,20 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
             expect(g.get().failed).toEqual([4,3]);
             expect(request).toHaveBeenCalledTimes(2);
         } finally {g.writer.stop();vi.useRealTimers();}
+    });
+    it('两分钟后仍接收开场和前两店，五分钟超时只记一次，不开始其余批次',async()=>{
+        vi.useFakeTimers();
+        const g=game();
+        try{
+            request.mockImplementation(()=>new Promise<Response>(()=>{}));
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(120_001);
+            expect(request.mock.calls[0][1]?.signal?.aborted).toBe(false);
+            expect(g.get().failed).toEqual([]);
+            await vi.advanceTimersByTimeAsync(180_000);
+            expect(g.get().issues).toEqual({1:{code:'timeout'}});
+            expect(request).toHaveBeenCalledTimes(1);
+        }finally{g.writer.stop();vi.useRealTimers();}
     });
     it('停止时两条后台请求一起终止，晚回来的正文不能写入',async()=>{
         const wait=new Promise<Response>(()=>{});
