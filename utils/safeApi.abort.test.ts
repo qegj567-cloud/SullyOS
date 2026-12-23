@@ -1,6 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { safeFetchJson } from './safeApi';
 afterEach(() => vi.restoreAllMocks());
+it('归档收到响应头后正文卡住也会超时，同次生成只请求一次', async () => {
+  vi.useFakeTimers();
+  try {
+    const transport = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) =>
+      new Response(new ReadableStream({ start(controller) {
+        init!.signal!.addEventListener('abort', () => controller.error(init!.signal!.reason), { once: true });
+      } })));
+    const task = safeFetchJson('https://example.test/v1/chat/completions', { __sullyTimeoutIncludesBody: true }, 0, 30_000);
+    const assertion = expect(task).rejects.toThrow('归档提取请求超时');
+    await vi.advanceTimersByTimeAsync(30_001);
+    await assertion;
+    expect(transport).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
 it('detaches each completed request from a long-running session after success or failure', async () => {
   const { signal } = new AbortController();
   const add = vi.spyOn(signal, 'addEventListener');

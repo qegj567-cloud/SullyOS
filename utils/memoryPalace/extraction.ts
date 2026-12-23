@@ -8,7 +8,8 @@
 import type { Message } from '../../types';
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
-import { safeFetchJson } from '../safeApi';
+import { extractContent, safeFetchJson } from '../safeApi';
+import { parseCompleteExternalMemoryReply } from './externalMemory';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { resolvePresetName } from '../apiCallLog';
 import { ApplicationErrorReport } from '../networkFailureDiagnosis';
@@ -54,6 +55,10 @@ export function splitExtractionMessages(messages: Message[], charName: string, u
 // 风格化的自由度——职责分离。
 
 function buildRulesBlock(charName: string, userLabel: string, includeEntities: boolean, fictional = false): string {
+    if (fictional) return `## 剧情归档规则
+用第三人称记下正文中发生的独立事件，保留人物名、场景、转折、承诺与未完的线索。以叙述为准，梦境与 IF 线保留原文的限定。不要把剧场标题当成人名，也不要把用户的推进指令当作已经发生的剧情。
+剧情时间只依照原文及楼层的标记，写在 content 中，未说明的留白，不输出 date 字段。
+每条事件须有非空 content 和 room。一般剧情用 living_room，亲密关系用 bedroom，冲突用 attic，计划和期盼用 windowsill。按重要性给 1–10 分，mood 写角色主要情绪，tags 选人物、地点和事件关键词。${includeEntities ? '在 entities 中单列明确的专名。' : ''}`;
     const entityRule = includeEntities
         ? `.
    **明确实体**（entities）：把对话中明确出现的人名、昵称、地点、组织、项目、产品、账号或域名单独列出。只收录专名，不要写“朋友”“他”“那个项目”等泛称，也不要猜别名。格式为 {"name":"雾岚","type":"person"}（虚构示例）。`
@@ -94,7 +99,7 @@ function buildRulesBlock(charName: string, userLabel: string, includeEntities: b
    - 身体状态："${userLabel}感冒了" → pinDays: 5
    不适用：长期事实（生日、喜好）、已经过去的事件、情感记忆。大多数记忆不需要置顶。
 
-${fictional ? '**剧情时间**：楼层的时间标记来自本剧，作为前情参照，以原文中的跳时和日期为准。正文里保留重要的故事时间，未交代的留白。不要输出 date 字段。' : '**日期标注（date，必填）**：每条消息前缀都带了 `[YYYY-MM-DD HH:MM]` 时间戳。每条记忆必须根据**该事件实际发生的那一天**填 date 字段（"YYYY-MM-DD"），而不是套用整批的某一天。同一批对话跨多天时，跨日的记忆要分别标各自的日期。'}`;
+**日期标注（date，必填）**：每条消息前缀都带了 \`[YYYY-MM-DD HH:MM]\` 时间戳。每条记忆必须根据**该事件实际发生的那一天**填 date 字段（"YYYY-MM-DD"），而不是套用整批的某一天。同一批对话跨多天时，跨日的记忆要分别标各自的日期。`;
 }
 
 function buildConversationText(messages: Message[], charName: string, userLabel: string, linkDates = false, fictionalDates?: ReadonlyMap<number,string>): string {
@@ -122,6 +127,15 @@ const VALID_ROOMS: MemoryRoom[] = [
     'living_room', 'bedroom', 'study', 'user_room',
     'self_room', 'attic', 'windowsill',
 ];
+
+/** Fictional archives fold the entire source batch. Reject a partial list before any floor is hidden. */
+function validStoryExtractionItem(item: any): boolean {
+    if (!item || typeof item !== 'object') return false;
+    if ('content' in item) return typeof item.content === 'string' && !!item.content.trim()
+        && typeof item.room === 'string' && !!item.room.trim();
+    if (typeof item.unpin === 'string') return /^P\d+$/.test(item.unpin);
+    return typeof item.correct === 'string' && /^O\d+$/.test(item.correct) && typeof item.note === 'string' && !!item.note.trim();
+}
 
 /** 从消息缓冲区直接解析记忆节点（不依赖 TopicBox） */
 function parseMemoryNodesFromBuffer(
@@ -500,7 +514,8 @@ export async function extractMemoriesFromBuffer(
         ? storyTimes : undefined;
     const linkDates = !fictionalDates && relativeTimeEnabled();
     const userLabel = userName || '用户';
-    const conversationText = buildConversationText(messages, charName, userLabel, linkDates, fictionalDates);
+    const conversationText = buildConversationText(messages, fictionalDates ? '剧情正文' : charName,
+        fictionalDates ? `${userLabel}的推进` : userLabel, linkDates, fictionalDates);
     const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(conversationText);
 
     const contextBlock = charContext
@@ -527,7 +542,10 @@ export async function extractMemoriesFromBuffer(
         ? `\n12. **便利贴摘除**（unpin，可选）：如果对话中明确提到某条便利贴描述的状态已结束（如"感冒好了""提前回来了""考试考完了"），在输出的 JSON 数组末尾加一条 {"unpin": "P0"} 来摘除它。只在对话明确提及时才摘除，不要猜测。`
         : '';
 
-    const systemPrompt = `你是 ${charName}。根据给定的对话内容，以你的第一人称视角（"我"）提取值得记住的记忆。${contextBlock}${relatedBlock}${pinnedBlock}
+    const role = fictionalDates
+        ? `你在为虚构剧场《${charName}》整理剧情档案，档案只根据本分支提供的剧情正文生成。`
+        : `你是 ${charName}。根据给定的对话内容，以你的第一人称视角（"我"）提取值得记住的记忆。${contextBlock}`;
+    const systemPrompt = `${role}${relatedBlock}${pinnedBlock}
 
 ${buildRulesBlock(charName, userLabel, includeEntities, !!fictionalDates)}${relatedToRule}${unpinRule}${sarMemoryBoundary ? `\n\n${sarMemoryBoundary}` : ''}${linkDates ? `
 
@@ -539,7 +557,7 @@ content 保留原消息的相对时间措辞，不要自行添加日期括号。
 严格 JSON 数组，不要 markdown 包裹：
 [
   {
-    "content": "我视角的记忆...",
+    "content": "${fictionalDates ? '故事中发生的事件...' : '我视角的记忆...'}",
     "room": "living_room",
     "importance": 5,
     "mood": "neutral",
@@ -554,7 +572,7 @@ ${fictionalDates ? '' : '    "date": "YYYY-MM-DD",'}
 
 ${fictionalDates ? '' : 'date 必填，按该记忆实际发生当天填（参考消息行首的时间戳）。'}
 pinDays 仅在需要置顶时才写，大多数记忆不需要。
-如果对话过于琐碎无值得记忆的内容，返回空数组 []。`;
+${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，返回空数组 []。' : '如果对话过于琐碎无值得记忆的内容，返回空数组 []。'}`;
 
     const responseInfo: LlmResponseInfo = {};
     try {
@@ -562,6 +580,7 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 __sullyResponseInfo: responseInfo,
+                __sullyTimeoutIncludesBody: !!fictionalDates,
                 // 下面自己认「达到输出上限」并给了专门的处理
                 __sullyAllowEmptyOutput: true,
                 method: 'POST',
@@ -586,11 +605,15 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
         );
 
         responseInfo.bodyRead = true;
-        const reply = data.choices?.[0]?.message?.content || '';
+        const reply = fictionalDates ? extractContent(data) : data.choices?.[0]?.message?.content || '';
         if (isOutputLimitReason(readFinishReason(data))) {
             throw new Error('记忆提取输出被截断，请降低每批原文数量后重试');
         }
-        const parsed = safeParseJsonArray(reply);
+        if (fictionalDates && data.choices?.[0]?.finish_reason === 'content_filter') throw new Error('剧情记忆提取被上游拦截');
+        const parsed = fictionalDates ? parseCompleteExternalMemoryReply(reply) : safeParseJsonArray(reply);
+        if (fictionalDates && !parsed.every(validStoryExtractionItem)) {
+            throw new Error('模型返回了缺少事件正文或 room 的条目，本批未归档');
+        }
 
         if (parsed.length === 0 && !/^\s*(?:```(?:json)?\s*)?\[\s*\]\s*(?:```)?\s*$/i.test(reply)) {
             throw new Error('记忆提取未返回有效 JSON，原文保留，请重试');

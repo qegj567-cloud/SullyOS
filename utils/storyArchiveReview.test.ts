@@ -69,6 +69,7 @@ describe('虚构分支归档前确认', () => {
         expect(saved.pendingArchiveReview).toBeUndefined();
         expect((await rows()).map(row => !!row.metadata?.theaterArchived)).toEqual([true, true, false]);
         expect((await confirmStoryArchiveReview(entry.id, draft.id, 1, items)).archives).toHaveLength(1);
+        await expect(confirmStoryArchiveReview(entry.id, draft.id, 1, draft.items)).rejects.toThrow('本页修改未写入');
     });
     it('按自动水位准备向量草稿。拒绝旧归档旁路；向量失败保留草稿，重试成功才提交', async () => {
         entry = { ...entry, archiveMode: 'auto', archiveStrategy: 'vector', archiveAfter: 3, archiveKeepRecent: 1 };
@@ -92,12 +93,26 @@ describe('虚构分支归档前确认', () => {
         expect((await MemoryVectorDB.getByMemoryId(node.id))?.charId).toBe(thread);
         expect((await rows()).map(row => !!row.metadata?.theaterArchived)).toEqual([true, true, false]);
         expect(await MemoryNodeDB.getByCharId(entry.id)).toEqual([]);
+        expect((await confirmStoryArchiveReview(entry.id, draft.id, 0, edited, embedding)).archives).toHaveLength(1);
+        await expect(confirmStoryArchiveReview(entry.id, draft.id, 0, draft.items, embedding)).rejects.toThrow('本页修改未写入');
+        expect(getEmbeddings).toHaveBeenCalledTimes(2);
         const timeline = async () => storyVectorTimelineItems(saved.archives[0], new Map((await listStoryVectorMemories(entry.id)).map(n => [n.id, n])));
         expect(await timeline()).toEqual([{ ...edited[0], id: node.id }]);
         await updateStoryVectorMemory(entry.id, node.id, '剧情时间：第四次循环\n现在是玉璧。', embedding);
         expect(await timeline()).toEqual([{ id: node.id, storyDate: '第四次循环', content: '现在是玉璧。' }]);
         await deleteStoryVectorMemory(entry.id, node.id);
         expect(await timeline()).toEqual([]);
+    });
+    it('自动向量校对到达阈值后提示提取配置，保留原文供修正后重试', async () => {
+        entry = { ...entry, archiveMode: 'auto', archiveStrategy: 'vector', archiveAfter: 3, archiveKeepRecent: 1 };
+        await DB.saveStoryTheater(entry);
+        const missing = { ...api, model: ' ' };
+        expect(await prepareStoryArchiveReview(entry.id, missing, 'auto')).toBeNull();
+        await addFloor('user', '新一幕');
+        await expect(prepareStoryArchiveReview(entry.id, missing, 'auto')).rejects.toThrow('提取用的副 API');
+        expect(request).not.toHaveBeenCalled();
+        expect((await rows()).every(row => !row.metadata?.theaterArchived)).toBe(true);
+        expect((await generate()).items[0].content).toBe(proposal[0].content);
     });
     it('确认前验证冻结的原文和故事日期，仍允许丢弃过期草稿', async () => {
         const draft = await generate();

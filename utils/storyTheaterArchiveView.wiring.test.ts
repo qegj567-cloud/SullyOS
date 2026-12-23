@@ -29,6 +29,12 @@ it('emits only fixed outcome labels for branch, date and review actions', () => 
         expect(matches.length).toBeGreaterThan(0);
         expect(matches.every(([, args]) => args === '')).toBe(true);
     }
+    expect(source.match(/trackEvent\('(?:保存剧情独立向量|剧情独立向量归档失败|手动触发剧情向量归档)'[^\n]+/g)).toEqual([
+        "trackEvent('保存剧情独立向量');",
+        "trackEvent('剧情独立向量归档失败', { 原因: failureStage });",
+        "trackEvent('手动触发剧情向量归档', { 入口: archiveError ? '重试归档' : '立即归档' });",
+    ]);
+    expect(source.match(/failureStage = [^;]+;/g)).toEqual(["failureStage = '检查配置';", "failureStage = '提取或存储';"]);
 });
 
 describe('剧情正常记忆归档原文入口', () => {

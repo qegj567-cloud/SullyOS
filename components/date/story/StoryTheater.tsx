@@ -47,6 +47,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     const [customPresets, setCustomPresets] = useState<StoryTheaterPreset[]>([]);
     const [masks, setMasks] = useState<StoryTheaterMask[]>([]);
     const [activeEntry, setActiveEntry] = useState<StoryTheaterEntry | null>(null);
+    const [archiveErrors, setArchiveErrors] = useState(new Map<string, { lastArchiveId?: string; reason: string }>());
     const [timelineFloor, setTimelineFloor] = useState<number>();
     const [editingPreset, setEditingPreset] = useState<StoryTheaterPreset | null>(null);
     const [maskLocked, setMaskLocked] = useState(false);
@@ -67,6 +68,16 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     const reflectEntry = useCallback((saved: StoryTheaterEntry) => {
         setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
         setActiveEntry(current => current?.id === saved.id ? saved : current);
+    }, []);
+
+    const reportArchiveError = useCallback((entry: StoryTheaterEntry, reason: string) => {
+        setArchiveErrors(current => {
+            if (!reason && !current.has(entry.id)) return current;
+            const next = new Map(current);
+            if (reason) next.set(entry.id, { lastArchiveId: entry.archives.at(-1)?.id, reason });
+            else next.delete(entry.id);
+            return next;
+        });
     }, []);
 
     const importPreset = useCallback(async (file: File): Promise<StoryTheaterPreset | null> => {
@@ -279,13 +290,15 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     if ((view === 'session' || view === 'review') && activeEntry) {
         const preset = presets.find(item => item.id === activeEntry.presetId) || BUILTIN_NIGHT_SCREENING_PRESET;
         const hasVectorArchive = (!activeEntry.writesToCharacterMemory && activeEntry.archiveStrategy === 'vector') || activeEntry.archives.some(archive => archive.strategy === 'vector');
+        const failure = archiveErrors.get(activeEntry.id);
         return <StoryTheaterSession key={activeEntry.id} entry={activeEntry} preset={preset} masks={masks}
             onBack={() => { setActiveEntry(null); setView('list'); }} onEdit={() => void openEntryEditor(activeEntry)}
             onOpenArchives={() => setView('archives')} onOpenVectorMemory={hasVectorArchive ? () => setView('vectors') : undefined}
             onOpenTimeline={activeEntry.writesToCharacterMemory ? undefined : floorId => {
                 setTimelineFloor(floorId); setView('timeline'); trackEvent('打开剧情分支时间轴');
             }} onOpenArchiveReview={activeEntry.writesToCharacterMemory ? undefined : () => setView('review')}
-            onArchivePrepared={reflectEntry} onEntryChange={persistEntryInSession} />;
+            archiveError={failure && failure.lastArchiveId === activeEntry.archives.at(-1)?.id ? failure.reason : ''}
+            onArchiveError={reportArchiveError} onArchiveSaved={reflectEntry} onEntryChange={persistEntryInSession} />;
     }
 
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>

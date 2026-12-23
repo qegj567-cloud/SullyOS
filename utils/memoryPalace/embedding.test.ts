@@ -128,6 +128,43 @@ describe('getEmbeddings 长文本防线（防 400 code 20015）', () => {
     });
 });
 
+describe('Embedding 响应必须与本批输入逐条对应', () => {
+    it('响应正文一直没有结束时，超时并停止这次请求', async () => {
+        vi.useFakeTimers();
+        try {
+            global.fetch = vi.fn(async (_url, init) => new Response(new ReadableStream({ start(controller) {
+                init!.signal!.addEventListener('abort', () => controller.error(init!.signal!.reason), { once: true });
+            } })));
+            const check = expect(getEmbeddings(['渡口'], config)).rejects.toThrow('Embedding 请求超时');
+            await vi.advanceTimersByTimeAsync(180_001);
+            await check;
+            expect(fetch).toHaveBeenCalledTimes(1);
+        } finally { vi.useRealTimers(); }
+    });
+    const read = (data: unknown[]) => {
+        global.fetch = vi.fn(async () => Response.json({ data }));
+        return getEmbeddings(['第一条', '第二条'], config);
+    };
+
+    it('按响应序号还原乱序结果，也兼容没有序号的顺序响应', async () => {
+        const ordered = [[1, 2], [3, 4]];
+        expect((await read([{ index: 1, embedding: ordered[1] }, { index: 0, embedding: ordered[0] }]))
+            .map(vector => [...vector])).toEqual(ordered);
+        expect((await read(ordered.map(embedding => ({ embedding })))).map(vector => [...vector])).toEqual(ordered);
+    });
+
+    it.each([
+        [{ index: 0, embedding: [1] }],
+        [{ index: 0, embedding: [1] }, { index: 0, embedding: [2] }],
+        [{ index: 0, embedding: [1] }, { embedding: [2] }],
+        [{ index: 0, embedding: [1] }, { index: 2, embedding: [2] }],
+        [{ embedding: [1] }, { embedding: [null] }],
+    ].map(rows => ({ rows })))('拒绝数量、序号或数据错误的成功响应，不重发已完成请求', async ({ rows }) => {
+        await expect(read(rows)).rejects.toThrow(/Embedding 返回的|Embedding 返回了/);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('getEmbeddings 批量 400 自动降级为逐条', () => {
     it('批量被 400 拒 → 逐条重发，结果完整且保序，4xx 不做无谓重试', async () => {
         global.fetch = vi.fn(async (_url: any, init: any) => {
