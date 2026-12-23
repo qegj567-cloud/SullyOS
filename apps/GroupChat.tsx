@@ -756,7 +756,7 @@ const GroupChat: React.FC = () => {
         if (!canReroll) return;
         if (!(await requestConfirm({
             title: '重新生成上一轮群聊回复？',
-            message: '新回复生成后，将替换当前最后一轮成员回复。',
+            message: '新回复生成后，将替换当前最后一轮成员回复。中途停止或生成失败时保留原回复。',
             confirmText: '重新生成',
             variant: 'warning',
         }))) return;

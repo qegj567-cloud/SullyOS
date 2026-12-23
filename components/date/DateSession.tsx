@@ -769,12 +769,16 @@ const DateSession: React.FC<DateSessionProps> = ({
         setBgImage(char.dateBackground ?? initialState?.bgImage ?? '');
     }, [char.spriteConfig, char.dateBackground, initialState?.bgImage]);
 
+    // 输入面板浮在记录上面，末尾留出它的高度，刚发的那句才看得到；有失败说明时面板更高
+    const readingBottom = inputVisible && turnFailure ? '18rem'
+        : streamingVoice.state && streamingVoice.state.status !== 'done' ? '13rem'
+        : inputVisible ? '11rem' : undefined;
     // Deferred message layout changes the scroll height after mounting/switching modes.
     // Follow the end or a visible message, including after those later size changes.
     const { scrollRef: novelScrollRef, contentRef: novelContentRef, onScroll: onReadingScroll } = useDateReadingScroll({
         active: isNovelMode,
         messages: visibleSessionMessages,
-        layoutKey: showInputBox,
+        layoutKey: readingBottom,
         onLoadOlder: () => {
             if (!historyLoading && !historyReachedEnd && !historyError) void onLoadMoreHistory?.();
         },
@@ -1032,6 +1036,8 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     // Determine if we can reroll (last message is assistant)
     const canReroll = messages.length > 0 && messages[messages.length - 1].role === 'assistant';
+    /** 输入框空着、上一句还没得到回复：发送键显示为「重试」 */
+    const canRetry = !input.trim() && !isTyping && !!(pendingRetryText || getPendingReplyText(messages));
     const showInputGuide = !inputGuideSeen && !inputVisible && !showMenu && !showSettings && !offerChoices && !isTyping;
 
     // 立绘表一张都没有时，pickFallbackSprite 回落到头像且不带情绪键
@@ -1174,7 +1180,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
             {/* Novel Mode View */}
             {isNovelMode && (
-                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: streamingVoice.state && streamingVoice.state.status !== 'done' ? '13rem' : undefined }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 px-8 mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
+                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: readingBottom }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 px-8 mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
                     <div ref={novelContentRef} className="min-h-full flex flex-col justify-end">
                         {voiceEnabled && apiConfig.ttsProvider === 'elevenlabs' && <button className="self-center mb-4 rounded-full border border-emerald-300/40 bg-white/90 px-4 py-2 text-xs text-emerald-800" onClick={event => {
                             event.stopPropagation(); stopDateStream();
@@ -1449,28 +1455,19 @@ const DateSession: React.FC<DateSessionProps> = ({
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                             </button>
                         </div>
-                        <GenerationStatus tone={lightReading ? 'light' : 'dark'} className="mb-2"
+                        <GenerationStatus tone={lightReading ? 'light' : 'dark'} layout="inline" className="mb-2"
                             generation={{ running: false, label: '', failure: turnFailure?.failure ?? null, stop: () => {}, dismiss: () => setTurnFailure(null) }}
-                            onRetry={() => void (turnFailure?.reroll ? rerollLast() : submitTurn(undefined, true))} />
+                            onRetry={canRetry && !turnFailure?.reroll ? undefined /* 输入框旁的键此时就是「重试」 */
+                                : () => void (turnFailure?.reroll ? rerollLast() : submitTurn(undefined, true))} />
                         <div className="date-composer__row">
                         <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
                         <div className="date-composer__actions">
                             <button type="button" className="date-composer__expand" aria-label={expandedInput ? '缩小输入框' : '展开输入框'} aria-expanded={expandedInput} title={expandedInput ? '缩小输入框' : '展开输入框'} onClick={() => { setExpandedInput(value => !value); inputFieldRef.current?.focus({ preventScroll: true }); }}>
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d={expandedInput ? 'M3 8h5V3M8 8 3 3m14 9h-5v5m0-5 5 5' : 'M8 3H3v5m0-5 5 5m4 9h5v-5m0 5-5-5'} stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                             </button>
-                        {(() => {
-                            const retryText = pendingRetryText || getPendingReplyText(messages);
-                            const canRetry = !input.trim() && !isTyping && !!retryText;
-                            return (
-                                <button
-                                    onClick={handleSend}
-                                    disabled={isTyping}
-                                    className="date-composer__send"
-                                >
-                                    {input.trim() ? '发送' : canRetry ? '重试' : '继续'}
-                                </button>
-                            );
-                        })()}
+                            <button onClick={handleSend} disabled={isTyping} className="date-composer__send">
+                                {input.trim() ? '发送' : canRetry ? '重试' : '继续'}
+                            </button>
                         </div>
                         </div>
 

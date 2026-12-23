@@ -30,6 +30,7 @@ it.each(['', '  \n  '])('空白草稿 %j 使用合并按钮续写；失败可重
         expect(send).toHaveBeenNthCalledWith(1, MEETING_CONTINUE_DISPLAY_TEXT, 'continue');
         expect(host.querySelector('.date-composer__send')!.textContent).toBe('重试');
         expect(host.querySelector('[role=alert]')!.textContent).toContain('测试失败'); // 阅读模式也看得到原因
+        expect([...host.querySelectorAll('button')].filter(item => item.textContent === '重试')).toHaveLength(1);
         await act(async () => host.querySelector<HTMLButtonElement>('.date-composer__send')!.click());
         expect(send).toHaveBeenNthCalledWith(2, MEETING_CONTINUE_DISPLAY_TEXT, undefined);
         expect(host.querySelector('[aria-label="见面输入"]')).toBeNull();

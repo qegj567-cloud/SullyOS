@@ -1369,7 +1369,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
           };
           // 界面会在原处写明这次失败：日志照记，但不亮状态栏（docs/dev-debug.md「原处已提示」）
-          const shownInPlace = isShownInPlace(config);
+          const shownInPlace = () => isShownInPlace(config);
           const method = ((config as RequestInit | undefined)?.method
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
@@ -1542,7 +1542,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   caller: callerAtStart,
                                   identity,
                                   advice: routeAdvice,
-                                  silent: shownInPlace || undefined,
+                                  silent: shownInPlace() || undefined,
                               });
                               setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
                           }
@@ -1577,7 +1577,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       caller: callerAtStart,
                                       identity,
                                       advice: routeAdvice,
-                                      silent: shownInPlace || undefined,
+                                      silent: shownInPlace() || undefined,
                                   });
                                   setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
                               } else {
@@ -1600,7 +1600,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
-                                  if (shownInPlace) log.silent = true;
+                                  if (shownInPlace()) log.silent = true;
                                   if (kind !== 'aborted') {
                                       setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
                                   }
@@ -1674,7 +1674,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
-                              silent: shownInPlace || undefined,
+                              silent: shownInPlace() || undefined,
                           });
                           setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]); // Keep last 50
                       } catch {
@@ -1707,7 +1707,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
-                              silent: shownInPlace || undefined,
+                              silent: shownInPlace() || undefined,
                           });
                           if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, '', response.url));
                           setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
@@ -1771,12 +1771,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   });
                   if (kind === 'aborted') {
                       // 用户在原处点了停止，没有要排查的
-                      if (shownInPlace) throw err;
+                      if (shownInPlace()) throw err;
                   } else if (isChatCompletion) {
                       const cutOff = !timedOut && (kind === 'stream-interrupted' || backgrounded && kind === 'blocked');
                       annotateFailure(err, { advice: (cutOff && log.advice) || adviseCaller(timedOut ? 408 : 0, '') });
                   }
-                  if (shownInPlace) log.silent = true;
+                  if (shownInPlace()) log.silent = true;
                   const logId = log.id;
                   setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
 

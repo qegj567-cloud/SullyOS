@@ -19,7 +19,7 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
-import type { GenerationTurn } from '../utils/generationRuns';
+import { getGenerationState, type GenerationTurn } from '../utils/generationRuns';
 import { throwIfAborted } from '../utils/abortSignal';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { CaretLeft, Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
@@ -232,6 +232,7 @@ const BUILTIN_ROOM_TEMPLATES: BuiltInRoomTemplate[] = [
     },
 ];
 
+const roomRunKey = (charId: string) => `room:${charId}`;
 const SAMPLE_ROOM_DISMISS_PREFIX = 'room_sample_offer_dismissed_';
 
 interface ItemInteraction {
@@ -443,7 +444,7 @@ const RoomApp: React.FC = () => {
 
     const char = characters.find(c => c.id === activeCharacterId);
     const [initStatusText, setInitStatusText] = useState('');
-    const generation = useGeneration(`room:${activeCharacterId}`, {
+    const generation = useGeneration(roomRunKey(activeCharacterId), {
         onSettled: outcome => { if (outcome === 'done' && char) void loadRoomRecords(char).catch(error => console.warn('[Room] 生成后刷新失败', error)); },
     });
     const isInitializing = generation.running;
@@ -619,7 +620,7 @@ const RoomApp: React.FC = () => {
 
         if (hasCache && c.savedRoomState) {
             setAiBubble({ text: c.savedRoomState.welcomeMessage || "...", visible: true });
-            addToast('已恢复今日房间状态', 'info');
+            if (getGenerationState(roomRunKey(c.id)).status !== 'running') addToast('已恢复今日房间状态', 'info');
         } else {
             // 不在进门时阻塞生成——直接进屋（否则用户要干等很久才进得来）。
             // 今天的房间内容交给用户进屋后点「更新今日房间」再生成。

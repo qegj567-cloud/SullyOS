@@ -24,7 +24,7 @@ interface CoverProps {
     entries: HandbookEntry[];
     userName: string;
     generating: boolean;
-    /** 今天那份的生成状态，放在按钮下面 */
+    /** 今天那份的生成状态，放在日期与按钮下面，占满卡片宽度 */
     status?: React.ReactNode;
     onGenerateToday: () => void;
     onOpenDate: (date: string) => void;
@@ -314,9 +314,9 @@ const HandbookCover: React.FC<CoverProps> = ({
                                     翻开
                                 </button>
                             </div>
-                            {status}
                         </div>
                     </div>
+                    <div className="-ml-7">{status}</div>
                 </div>
             </div>
 

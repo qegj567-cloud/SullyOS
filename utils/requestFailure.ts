@@ -40,7 +40,11 @@ export const explainFailure: (response: Response, error: unknown, httpStatus?: n
 export type ShownInPlaceInit = RequestInit & { __sullyShownInPlace?: boolean };
 
 const shownInPlaceSignals = new WeakSet<AbortSignal>();
-export const markSignalShownInPlace = (signal: AbortSignal): void => { shownInPlaceSignals.add(signal); };
+/** 失败那一刻才看标记，所以请求发出后再标、再撤（shown 传 false）都有效。 */
+export const markSignalShownInPlace = (signal: AbortSignal, shown = true): void => {
+    if (shown) shownInPlaceSignals.add(signal);
+    else shownInPlaceSignals.delete(signal);
+};
 
 /** 这次请求失败时，发起它的界面会在原处写明原因：日志照记，不亮状态栏的「查看报错」。 */
 export const isShownInPlace = (init: RequestInit | undefined): boolean =>

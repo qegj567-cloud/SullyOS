@@ -19,6 +19,7 @@ import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} fr
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
 import { getCloudGenJob, subscribeCloudGenJobs } from './cloudGen/registry';
+import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
 export { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
 
@@ -461,7 +462,7 @@ export async function generateDailyScheduleForChar(
  * 本机正在生成日程的角色和那一轮。按角色分开记：聊天组件切角色时是复用的，一个共用标记会让第二个角色直接被跳过。
  * 云端在飞的那份不在这里，看代跑登记表。
  */
-interface ScheduleRound { result: Promise<DailySchedule | null>; waiting: number; abandon: () => void }
+interface ScheduleRound { result: Promise<DailySchedule | null>; waiting: number; shownBy: number; signal: AbortSignal; abandon: () => void }
 const localGenerating = new Map<string, ScheduleRound>();
 const gateListeners = new Set<() => void>();
 const notifyGate = () => { for (const cb of gateListeners) cb(); };
@@ -478,6 +479,8 @@ function startRound(charId: string, work: (signal: AbortSignal) => Promise<Daily
     const round: ScheduleRound = {
         result: work(controller.signal).finally(release),
         waiting: 0,
+        shownBy: 0,
+        signal: controller.signal,
         abandon: () => { controller.abort(); release(); },
     };
     localGenerating.set(charId, round);
@@ -489,10 +492,14 @@ function startRound(charId: string, work: (signal: AbortSignal) => Promise<Daily
 async function waitForRound(round: ScheduleRound, signal?: AbortSignal): Promise<DailySchedule | null> {
     round.waiting++;
     if (!signal) return round.result;
+    // 用户发起的那一处会在原处写明失败，这一轮的请求跟着标上；只剩自动生成在等时撤掉，失败照常进「查看报错」
+    const shown = isShownInPlace({ signal });
+    if (shown && ++round.shownBy === 1) markSignalShownInPlace(round.signal);
     let leave!: () => void;
     const left = new Promise<never>((_, reject) => {
         leave = () => {
             if (--round.waiting === 0) round.abandon();
+            else if (shown && --round.shownBy === 0) markSignalShownInPlace(round.signal, false);
             reject(signal.reason ?? new DOMException('已停止生成', 'AbortError'));
         };
         if (signal.aborted) leave();
@@ -591,7 +598,8 @@ export async function requestDailySchedule(
         return await waitForRound(round, signal);
     } catch (error) {
         if (force) throw error;
-        console.error('[Schedule] Generation failed:', error);
+        if (isShownInPlace({ signal: round.signal })) logShownInPlace('[Schedule] Generation failed:', error);
+        else console.error('[Schedule] Generation failed:', error);
         return null;
     }
 }

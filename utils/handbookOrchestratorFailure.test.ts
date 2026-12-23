@@ -66,9 +66,18 @@ describe('手账生成：请求失败与模型不写', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('其他错误重试一次，仍失败就报失败', async () => {
+    it('其他请求错误也只发一次，由用户决定重试', async () => {
         fetchMock.mockResolvedValue(httpError(500));
         await expect(compose(['a'])).rejects.toMatchObject({ status: 500 });
+        fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+        await expect(compose(['a'])).rejects.toBeInstanceOf(HandbookRequestError);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('回了内容但不能用时，仍会再要一次', async () => {
+        const valid = JSON.stringify([{ slotId: charSlot.id, text: '今天下雨了' }]);
+        fetchMock.mockImplementationOnce(async () => okReply('好的，我来写。')).mockImplementationOnce(async () => okReply(valid));
+        expect((await compose(['a'])).pages).toHaveLength(1);
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -83,10 +92,11 @@ describe('手账生成：请求失败与模型不写', () => {
         const valid = JSON.stringify([{ slotId: charSlot.id, text: '今天下雨了', payload: undefined }]);
         fetchMock
             .mockResolvedValueOnce(httpError(502))
-            .mockResolvedValueOnce(httpError(502))
             .mockImplementation(async () => okReply(valid));
         const result = await compose(['a', 'b']);
         expect(result.failedNames).toEqual(['小甲']);
+        expect(result.failedAuthors).toEqual(['a']);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(result.pages.length).toBeGreaterThan(0);
     });
 });
@@ -183,5 +193,38 @@ describe('手账重新生成：旧内容与排版', () => {
         });
         expect(result.newPage?.content).toBe('今天下雨了');
         expect(result.placements).toHaveLength(1);
+    });
+
+    const regenerate = (over = {}) => regenerateCharSlots({
+        ...context, charId: 'a', pages: [page('a')], layouts: [sheet('a')],
+        apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' }, ...over,
+    });
+
+    it('补写时模型仍没写出内容：抛出原因，不当成已完成', async () => {
+        fetchMock.mockImplementation(async () => okReply('[]'));
+        await expect(regenerate()).rejects.toThrow('没有写出内容。请重试，或更换模型。');
+    });
+
+    it('回复格式不对：说明带下一步，不亮「查看报错」', async () => {
+        fetchMock.mockImplementation(async () => okReply('抱歉，我不能写这个。'));
+        await expect(regenerate()).rejects.toThrow('模型回复的格式不正确。请重试，或更换模型。');
+        expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('槽位已被别人占满：不说成模型的问题', async () => {
+        const slots = LAYOUT_TEMPLATES[templateId].pages.flat();
+        const fragments = slots.map(slot => ({ id: slot.id, text: '写满', slotId: slot.id, slotRole: slot.slotRole })) as any;
+        await expect(regenerate({ pages: [page('b', { fragments })], layouts: [sheet('b')] })).rejects.toThrow('已经写满');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['没有标点', '河边的白鸟一直站着不肯飞走我就在旁边坐了很久很久很久很久很久'],
+        ['标点在最前面', '嗯。河边的白鸟一直站着不肯飞走我就在旁边坐了很久很久很久很久'],
+    ])('超出字数、%s的短便签截断后仍有正文', async (_name, text) => {
+        const note = LAYOUT_TEMPLATES[templateId].pages.flat().find(s => s.eligibleAuthors.includes('char') && s.charBudget[1] < 29)!;
+        fetchMock.mockImplementation(async () => okReply(JSON.stringify([{ slotId: note.id, text }])));
+        const { newPage } = await regenerate();
+        expect(newPage.content).toBe(`${text.slice(0, note.charBudget[1])}…`);
     });
 });

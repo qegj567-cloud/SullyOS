@@ -386,9 +386,9 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
         const hint = meta?.purpose === '聊天回复'
             ? '请检查本轮和历史消息中的外链图片。若开启了表情看图，可先前往「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」后重试。'
             : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
-        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
+        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+'下载外链文件被拒绝（403）',hint);
     }
-    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? ' 响应超时' : ' 请求失败'), httpStatusAction(status, body));
+    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? '响应超时' : '请求失败'), httpStatusAction(status, body));
 }
 export function siliconAdvice(status: number, body: string) {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'

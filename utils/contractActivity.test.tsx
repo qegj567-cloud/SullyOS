@@ -3,7 +3,7 @@ import React, {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {expect, it, vi} from 'vitest';
 import ContractActivityFooter, {ContractActivityProvider} from '../components/schedule/ContractActivityFooter';
-import {startContractActivity} from './contractActivity';
+import {hideContractActivity, startContractActivity} from './contractActivity';
 import {CLOUD_GEN_JOBS_KEY} from './cloudGen/types';
 
 it('同时进行的请求分别结束，切换页面仍显示；重开时继续显示已接收的云端日程', () => {
@@ -37,6 +37,25 @@ it('同时进行的请求分别结束，切换页面仍显示；重开时继续�
     } finally {
         act(() => { finishFirst(); finishSecond(); root.unmount(); });
         localStorage.removeItem(CLOUD_GEN_JOBS_KEY);
+        vi.unstubAllGlobals();
+    }
+});
+
+it('界面内已显示的条目收起胶囊，离开后仍在进行的再显示', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(document.createElement('div'));
+    const text = () => document.body.querySelector('.sully-contract-activity')?.textContent ?? '';
+    let finish = () => {}, show = () => {};
+    try {
+        act(() => root.render(<ContractActivityFooter />));
+        act(() => { finish = startContractActivity('小明正在写留言', 'entry'); show = hideContractActivity('entry'); });
+        expect(text()).toBe('');
+        act(() => show());
+        expect(text()).toContain('小明正在写留言');
+        act(() => finish());
+        expect(text()).toBe('');
+    } finally {
+        act(() => { finish(); show(); root.unmount(); });
         vi.unstubAllGlobals();
     }
 });

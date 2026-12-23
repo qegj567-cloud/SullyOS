@@ -17,6 +17,7 @@ import type { CloudGenJobRecord, CloudGenResponse, CloudGenSubmitInput } from '.
 const mocks = vi.hoisted(() => ({ submit: vi.fn(), markDirty: vi.fn() }));
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn() }));
 vi.mock('./chatContextRange', () => ({ loadCharacterContextRange: async () => ({ messages: [] }) }));
+import { isShownInPlace, markSignalShownInPlace } from './requestFailure';
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: mocks.submit }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: mocks.markDirty }));
 vi.mock('./activeMsgRuntime', () => ({ loadRealtimeConfigFromLocalStorage: () => undefined }));
@@ -317,6 +318,39 @@ describe('生成闸门按角色', () => {
         pending[1].release();
         expect((await second)?.slots).toHaveLength(3);
         expect(await DB.getDailySchedule(char.id, getScheduleDateKey(char))).not.toBeNull();
+    });
+
+    it('原处已提示：用户发起的那一轮标上，自动生成的不标；中途接进来的标上，只剩自动那处时撤掉', async () => {
+        const signals: AbortSignal[] = [];
+        vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, init: RequestInit) => new Promise<Response>((_, reject) => {
+            init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+            signals.push(init.signal!);
+        })));
+        const marked = (signal: AbortSignal) => isShownInPlace({ signal });
+        const userRun = () => { const controller = new AbortController(); markSignalShownInPlace(controller.signal); return controller; };
+
+        // 停止那一刻仍带标记，拦截器才不会记一条「请求已取消」
+        const manual = userRun();
+        const alone = requestDailySchedule(makeChar('shown-manual'), user, config, true, manual.signal);
+        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        expect(marked(signals[0])).toBe(true);
+        let atAbort: boolean | undefined;
+        signals[0].addEventListener('abort', () => { atAbort = marked(signals[0]); });
+        manual.abort();
+        await expect(alone).rejects.toMatchObject({ name: 'AbortError' });
+        expect([atAbort, marked(signals[0])]).toEqual([true, true]);
+
+        const char = makeChar('shown-auto');
+        void requestDailySchedule(char, user, config, false);
+        await vi.waitFor(() => expect(signals).toHaveLength(2));
+        expect(marked(signals[1])).toBe(false);
+        const home = userRun();
+        const joined = generateDailyScheduleForChar(char, user, config, true, home.signal);
+        await vi.waitFor(() => expect(marked(signals[1])).toBe(true));
+        home.abort();
+        await expect(joined).rejects.toMatchObject({ name: 'AbortError' });
+        expect(signals[1].aborted).toBe(false);
+        expect(marked(signals[1])).toBe(false);
     });
 
     it('云端有一份在飞：家园补全日程也不在本机另发', async () => {

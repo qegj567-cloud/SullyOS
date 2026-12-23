@@ -121,7 +121,7 @@ const POSITIONAL: Array<[file: string, call: RegExp]> = [
     ['apps/CheckPhone.tsx', /\)\[type\] \|\| '([^'\n]+)'/g],
     ['apps/CheckPhone.tsx', /`(生成自定义应用·)\$/g],
     ['apps/DateApp.tsx', /(?:startTurn|new MeetingGeneration)\(([^\n]*'[^\n]*)/g],
-    ['apps/CallApp.tsx', /('视频通话·[^'\n]+'|'语音通话')/g],
+    ['apps/CallApp.tsx', /('视频通话·[^'\n]+'|'(?:语音|视频)通话')/g],
     ['components/date/story/StoryTheaterSession.tsx', /('(?:重随)?剧情见面[^'\n]*')/g],
     ['utils/customApps/writeJudge.ts', /WRITE_JUDGE_PURPOSE = '([^'\n]+)'/g],
     ['utils/groupChat/gameModel.ts', /complete\(api, member, '([^'\n]+)'/g],

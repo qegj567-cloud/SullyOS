@@ -38,7 +38,7 @@ import { extractContent, safeFetchJson } from '../utils/safeApi';
 import { throwIfAborted } from '../utils/abortSignal';
 import { describeGenerationError, getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { useGeneration, type GenerationView } from '../hooks/useGeneration';
-import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { translateVoiceText } from '../utils/voiceTranslation';
 import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
@@ -732,26 +732,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     handlePlayVoiceRef.current = handlePlayVoice;
     const onPlayVoiceStable = useCallback((id: number) => handlePlayVoiceRef.current(id), []);
 
-    // LLM 翻译兜底（语音条中外对照用），失败重试一次：翻译一次拿不到，这条语音就没有对照。
-    const llmTranslate = async (systemPrompt: string, text: string, signal?: AbortSignal): Promise<string> => {
-        const attempt = async (): Promise<string> => extractContent(await safeFetchJson(`${apiConfig.baseUrl}/chat/completions`, {
-            __sullyAllowEmptyOutput: true,
-            method: 'POST', signal,
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
-            body: JSON.stringify({
-                model: apiConfig.model,
-                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }],
-                temperature: 0.3,
-            }),
-        }, 0, 0, { appId: 'chat', appName: '消息', charId: char?.id, charName: char?.name, purpose: '语音字幕翻译' }));
-        try { return await attempt(); }
-        catch (error) {
-            throwIfAborted(signal);
-            if (isProviderConsentDeclined(error)) throw error;
-            console.warn('[Chat] 语音翻译失败，重试一次', error);
-            return attempt();
-        }
-    };
+    const llmTranslate = (systemPrompt: string, text: string, signal?: AbortSignal) =>
+        translateVoiceText(apiConfig, systemPrompt, text, { charId: char?.id, charName: char?.name }, signal);
 
     const handleManualTts = async (msg: Message, autoTriggered = false): Promise<GeneratedVoiceData | null> => {
         if (!autoTriggered && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime();

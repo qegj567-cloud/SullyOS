@@ -5,6 +5,8 @@ import type { Message } from '../../types';
 import React, { useEffect, useRef, useState } from 'react';
 import type { DraftBubble, RevisionMode, TurnPreview } from '../../utils/chatTurnRevision';
 import { trackEvent } from '../../utils/analytics';
+import { generationErrorText } from '../../utils/generationErrorText';
+import { logShownInPlace, markSignalShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
 import { useBlobRefUrl } from '../../utils/blobRef';
 
 export interface TurnRevisionControls {
@@ -44,6 +46,7 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
     const generate = async () => {
         if (running.current || !canRevise) return;
         const controller = new AbortController();
+        markSignalShownInPlace(controller.signal);
         running.current = controller;
         setBusy(true);
         setNotice('');
@@ -55,7 +58,8 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
             } else setPreview(result);
         } catch (error) {
             if (!controller.signal.aborted) {
-                setNotice(error instanceof Error ? error.message : '生成失败，请重试。');
+                if (!readFailureAdvice(error)) logShownInPlace('[Chat] 对话校准预览失败', error);
+                setNotice(generationErrorText(error) || '生成失败，请重试。');
                 trackEvent('对话校准预览失败');
             }
         } finally {

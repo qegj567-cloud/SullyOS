@@ -350,6 +350,15 @@ describe('记忆宫殿：导入外部原始记忆', () => {
         expectMeanwhileKept();
         expect(latest().memories.map(item => item.summary).join()).toContain('导入的记忆');
     });
+
+    it('历史同步停在半路时，角色卡片上有「继续」；同步完就收起', async () => {
+        store.characters = [{ ...structuredClone(base), memoryPalaceEnabled: true, autoArchiveEnabled: true }];
+        rememberRunInput(`${memoryRunKey.historySync('char')}:pending`, true);
+        await mount(React.createElement(MemoryPalaceApp));
+        await act(async () => { button('继续').click(); });
+        await act(async () => { await vi.waitFor(() => expect(store.toasts.join()).toContain('历史消息同步完成')); });
+        expect(() => button('继续')).toThrow();
+    });
 });
 
 describe('交换日记', () => {

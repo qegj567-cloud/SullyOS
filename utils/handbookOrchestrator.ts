@@ -136,7 +136,10 @@ export class HandbookRequestError extends Error {
     }
 }
 
-// 401/403 是凭据问题，重试只会再挂一次，还白花一次请求
+const EMPTY_REPLY = '模型返回空内容。请重试，或更换模型。';
+const BAD_FORMAT = '模型回复的格式不正确。请重试，或更换模型。';
+
+// 401/403 是凭据问题，后面每个人都会挂
 const isAuthFailure = (e: unknown): boolean =>
     e instanceof HandbookRequestError && (e.status === 401 || e.status === 403);
 
@@ -285,14 +288,12 @@ ${transcriptParts.join('\n\n')}
 
     const raw = await callLLM(apiConfig, prompt, 0.75, undefined, undefined, signal);
     if (!raw) {
-        console.error(`[Handbook v2] ✗ user "${userName}" — LLM 返回空`);
-        throw new HandbookRequestError('模型返回空内容');
+        throw new HandbookRequestError(EMPTY_REPLY);
     }
     console.log(`[Handbook v2] user 原始 LLM 响应:\n${raw.length > 800 ? raw.slice(0, 800) + '\n…(截断)' : raw}`);
     const parsed = parseLLMJson(raw);
     if (!Array.isArray(parsed)) {
-        console.error(`[Handbook v2] ✗ user — JSON 解析失败 / 不是数组, 类型=${typeof parsed}`);
-        throw new HandbookRequestError('模型回复的格式不正确');
+        throw new HandbookRequestError(BAD_FORMAT);
     }
 
     const filled: FilledSlot[] = [];
@@ -325,13 +326,10 @@ ${transcriptParts.join('\n\n')}
 
 function clampText(text: string, [_min, max]: [number, number]): string {
     if (text.length <= max) return text;
-    // 优先在标点处截断
+    // 优先在标点处截断；标点太靠前（或没有）时直接截，避免只剩几个字
     const slice = text.slice(0, max);
-    const lastPunct = Math.max(
-        slice.lastIndexOf('。'), slice.lastIndexOf('!'), slice.lastIndexOf('?'),
-        slice.lastIndexOf('.'), slice.lastIndexOf(','), slice.lastIndexOf(','),
-    );
-    return lastPunct > max - 30 ? slice.slice(0, lastPunct + 1) : slice + '…';
+    const lastPunct = Math.max(...Array.from('。！？，!?.,', mark => slice.lastIndexOf(mark)));
+    return lastPunct >= Math.max(max - 30, max / 2) ? slice.slice(0, lastPunct + 1) : slice + '…';
 }
 
 function sanitizePayload(p: any, role: SlotRole): SlotPayload | undefined {
@@ -386,7 +384,7 @@ function sanitizePayload(p: any, role: SlotRole): SlotPayload | undefined {
 //  - 自由发挥: hero-diary / mood-card / 多个 corner-note / 可选 sticky-reaction
 //  - 生活系角色被鼓励 "造谣" 自己今天的日常 (跟 user 无关), 不能假装今天和 user 一起做了什么
 //  - sticky-reaction 必须有 refersTo, filled 全空时自动剔除该 role 候选
-//  - 必须写, 不能 pass; LLM 烂数据 → 重试一次 → 仍烂才静默丢
+//  - 必须写, 不能 pass; LLM 烂数据 → 纠正一次 → 仍烂就算没写成; 请求报错不重发
 async function fillCharTurn(
     char: CharacterProfile,
     template: LayoutTemplate,
@@ -509,7 +507,7 @@ ${exampleSchemas}
     const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
     await injectMemoryPalace(recallChar, undefined, undefined, userProfile.name);
 
-    // 一次主调 + 最多一次重试
+    // 一次主调；回了内容但不能用时再纠正一次。请求本身报错不再发第二次：服务商可能已经计费，由用户在失败处重试
     let attempt = 0;
     // 最后一次尝试没拿到能用的回复（不是模型不肯写）时要抛出去，让界面说「失败」而不是「没写」
     let lastRequestError: unknown = null;
@@ -520,18 +518,11 @@ ${exampleSchemas}
             : prompt;
         if (isRetry) console.warn(`[Handbook v2] ⟳ char "${char.name}" — 重试 (第 ${attempt + 1} 次)`);
         attempt++;
-        let raw: string;
-        try {
-            raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile }, signal);
-            lastRequestError = null;
-        } catch (e) {
-            if (signal?.aborted || isAuthFailure(e) || isProviderConsentDeclined(e)) throw e;
-            lastRequestError = e;
-            continue;
-        }
+        const raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile }, signal);
+        lastRequestError = null;
         if (!raw) {
-            console.error(`[Handbook v2] ✗ char "${char.name}" — LLM 返回空`);
-            lastRequestError = new HandbookRequestError('模型返回空内容');
+            console.warn(`[Handbook v2] ✗ 第 ${attempt} 次返回空`);
+            lastRequestError = new HandbookRequestError(EMPTY_REPLY);
             continue;
         }
         console.log(`[Handbook v2] char "${char.name}" 原始 LLM 响应:\n${raw.length > 1000 ? raw.slice(0, 1000) + '\n…(截断)' : raw}`);
@@ -540,8 +531,8 @@ ${exampleSchemas}
         if (Array.isArray(parsed)) arr = parsed;
         else if (parsed && typeof parsed === 'object' && 'slotId' in parsed) arr = [parsed];   // 单对象兜底
         else {
-            console.error(`[Handbook v2] ✗ char "${char.name}" — JSON 解析失败 / 不是数组, 类型=${typeof parsed}`);
-            lastRequestError = new HandbookRequestError('模型回复的格式不正确');
+            console.warn(`[Handbook v2] ✗ 第 ${attempt} 次 JSON 解析失败 / 不是数组, 类型=${typeof parsed}`);
+            lastRequestError = new HandbookRequestError(BAD_FORMAT);
             continue;
         }
 
@@ -591,10 +582,10 @@ ${exampleSchemas}
             }
             return out;
         }
-        console.error(`[Handbook v2] ✗ char "${char.name}" 第 ${attempt} 次没出有效内容${dropped.length ? `, 丢弃: ${dropped.join('; ')}` : ''}`);
+        console.warn(`[Handbook v2] ✗ 第 ${attempt} 次没出有效内容${dropped.length ? `, 丢弃: ${dropped.join('; ')}` : ''}`);
     }
     if (lastRequestError) throw lastRequestError;
-    console.error(`[Handbook v2] ╳ char "${char.name}" 两次都不行 — 这一格留白`);
+    console.warn('[Handbook v2] ╳ 两次都没有可用内容 — 留白');
     return [];
 }
 
@@ -705,6 +696,7 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
         } catch (e) {
             if (signal?.aborted) return;
             if (isAuthFailure(e) || isProviderConsentDeclined(e)) throw e;
+            console.warn(`[Handbook v2] 第 ${turnIdx} 位没写成:`, e); // 界面只写明第一个原因
             failedNames.push(name);
             failedAuthors.push(author);
             if (!firstRequestError) firstRequestError = e;
@@ -871,22 +863,21 @@ export interface RegenCharInput {
 
 export interface RegenCharResult {
     /** 新的 page (替换原 charId 的那条 LLM page) */
-    newPage: HandbookPage | null;
+    newPage: HandbookPage;
     /** 新 page 各片的位置, 落库时由 replaceRegeneratedPage 并进最新的排版 */
     placements: LayoutPlacement[];
 }
 
+/** 没写出内容一律抛出: 发起的人点了重写或重试, 要看得到原因 */
 export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenCharResult> {
     const { date, charId, pages, layouts, characters, userProfile, apiConfig, signal } = input;
-    const none: RegenCharResult = { newPage: null, placements: [] };
     const char = characters.find(c => c.id === charId);
-    if (charId !== null && !char) return none;
+    if (charId !== null && !char) throw new Error('角色已删除，无法补写。');
 
     // 找 templateId — v2 layout 必须有
     const v2Layout = findCharSheet(layouts, pages, charId);
-    if (!v2Layout?.templateId) return none;
-    const template = LAYOUT_TEMPLATES[v2Layout.templateId];
-    if (!template) return none;
+    const template = LAYOUT_TEMPLATES[v2Layout?.templateId ?? ''];
+    if (!v2Layout || !template) throw new Error('当天手账的版式无法补写。请重新生成当天手账。');
 
     // 重建 "已填的所有 slot" — 包含 user + 其它 chars (排除被重生的 char)
     const filled: FilledSlot[] = [];
@@ -920,7 +911,11 @@ export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenC
     const newFills = char
         ? await fillCharTurn(char, template, filled, date, userProfile, apiConfig, signal)
         : await fillUserSlots(template, date, characters.map(c => c.id), characters, userProfile, apiConfig, signal, filled);
-    if (newFills.length === 0) return none;
+    if (newFills.length === 0) {
+        // 槽位先被别人占满时根本没有发请求，重试也写不进去
+        const full = allSlots.every(s => !s.eligibleAuthors.includes(char ? 'char' : 'user') || filled.some(f => f.slotId === s.id));
+        throw new HandbookRequestError(full ? '这张纸已经写满。可重新生成当天手账。' : '没有写出内容。请重试，或更换模型。');
+    }
 
     // 拼新 char page (一组 fragments)
     const newPageId = char ? `lifestream-${charId}-${date}-${Date.now()}` : `udiary-${date}-${Date.now()}`;

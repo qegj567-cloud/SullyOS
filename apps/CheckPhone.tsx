@@ -2514,7 +2514,7 @@ ${olderText}
         return (
             <SubAppShell>
                 <TermHeader title="通话" sub="最近通话" accent={accent} onBack={() => setActiveAppId('home')} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-2">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-2">
                     {list.length === 0 && <EmptyState text="暂无通话记录" />}
                     {list.map(r => {
                         const isMissed = r.value?.includes('未接') || r.value?.includes('Missed');
@@ -2564,7 +2564,7 @@ ${olderText}
                         </div>
                     </div>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无订单" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'taobao')}
@@ -2597,7 +2597,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title="外卖" sub="最近订单" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<Hamburger size={20} weight="fill" style={{ color: accent }} />} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无外卖记录" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'waimai')}
@@ -2632,7 +2632,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title="朋友圈" sub="动态" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<ImagesSquare size={20} weight="fill" style={{ color: accent }} />} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无动态" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'social')}
@@ -2709,7 +2709,7 @@ ${olderText}
                         <CaretRight size={11} weight="bold" className="shrink-0" />
                     </button>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-2 space-y-2.5 no-scrollbar pb-28 overscroll-contain">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 space-y-2.5 no-scrollbar pb-40 overscroll-contain">
                     {list.length === 0 && <EmptyState text="暂无联系人 · 请扫描通讯录" />}
                     {list.map(c => {
                         const badge = kindBadge(c);
@@ -2805,7 +2805,7 @@ ${olderText}
                         );
                     })}
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-28 overscroll-contain space-y-2.5">
+                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-40 overscroll-contain space-y-2.5">
                     <div className="text-[11px] text-white/45 px-1 pb-0.5">{svc.tagline}</div>
                     {/* 酒馆角色卡橱窗（点击看 TA 玩这张 / 长按编辑删除 / ＋自己加一张） */}
                     {aiService === 'tavern' && (
@@ -3478,7 +3478,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title={app.name} sub={layoutMeta?.name || '自定义 App'} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}
                     {list.map((r, idx) => renderCustomItem(r, idx, list.length, accent, layout, app))}
                 </div>

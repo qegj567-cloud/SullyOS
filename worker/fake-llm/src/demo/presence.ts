@@ -2018,6 +2018,7 @@ export const presence: DemoGroup = {
         剧情事件盒总结: storyArchive,
         提取剧情归档草稿: storyArchiveDraft,
         语音通话: call,
+        视频通话: call,
         '视频通话·用户快照': call,
         视频动作排练: performanceCues,
         编排开机台词动作: performanceCues,

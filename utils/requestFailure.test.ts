@@ -9,7 +9,7 @@ import { useOSStatus } from '../context/osStatus';
 import { useGeneration, type Generation } from '../hooks/useGeneration';
 import type { SystemLog } from '../types';
 import { dismissGeneration, getGenerationState, stopGeneration } from './generationRuns';
-import { logShownInPlace, type RequestFailure } from './requestFailure';
+import { logShownInPlace, markSignalShownInPlace, type RequestFailure } from './requestFailure';
 import { safeFetchJson, safeResponseJson } from './safeApi';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -126,6 +126,20 @@ it('经 runGeneration 发起：原因显示在区块里，日志只有一条且�
         expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/生成便签：.+请求失败请检查该 API 的 Key。/);
         expect(apiLogs()).toHaveLength(before + 1);
         expect(apiLogs()[0]).toMatchObject({ silent: true, context: { httpStatus: 401 } });
+    }
+});
+
+it('标记按失败那一刻算：请求发出后才标上、又撤掉的都有效', async () => {
+    for (const [marks, silent] of [[[true], true], [[true, false], undefined]] as const) {
+        let fail!: (error: unknown) => void;
+        network.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+        const { signal } = new AbortController();
+        const failed = failure(() => request({ signal }));
+        await vi.waitFor(() => expect(fail).toBeDefined());
+        marks.forEach(shown => markSignalShownInPlace(signal, shown));
+        fail(new TypeError('Load failed'));
+        await failed;
+        expect(apiLogs()[0].silent).toBe(silent);
     }
 });
 

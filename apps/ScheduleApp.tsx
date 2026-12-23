@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Bell, CalendarCheck, CaretDown, CaretLeft, Check, DotsThree, EnvelopeOpen, EnvelopeSimple, PencilSimple, Plus, Repeat, SlidersHorizontal, Sparkle, Trash } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
@@ -21,7 +21,7 @@ import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { splitInlineThinking } from '../utils/assistantThinking';
 import { describeAnniversary, notifyTimeContractChanged, resolveTimeContractTheme, taskDeadlineLabel } from '../utils/timeContract';
 import { contractTimestamp, findContractConflict, nextContractDate, previewContractAppointment } from '../utils/contractAppointments';
-import { startContractActivity } from '../utils/contractActivity';
+import { hideContractActivity, startContractActivity } from '../utils/contractActivity';
 import { getGenerationState, runGeneration, subscribeGenerations } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
@@ -42,8 +42,11 @@ type Filter = 'all' | 'upcoming' | 'elapsed' | 'past';
 const filters: Record<Filter, string> = { all: '全部', upcoming: '即将到来', elapsed: '累积中', past: '已过去' };
 const generationKey = (entry: SavedEntry) => 'time-contract:' + entry.type + ':' + entry.record.id;
 const isGenerating = (entry: SavedEntry) => getGenerationState(generationKey(entry)).status === 'running';
-function EntryGeneration({ entry, onRetry }: { entry: SavedEntry; onRetry: () => void }) {
-    return <GenerationStatus generation={useGeneration(generationKey(entry))} layout="inline" onRetry={onRetry} className="mt-2" />;
+function EntryGeneration({ entry, dark, onRetry }: { entry: SavedEntry; dark: boolean; onRetry: () => void }) {
+    const key = generationKey(entry);
+    const generation = useGeneration(key);
+    useLayoutEffect(() => generation.running ? hideContractActivity(key) : undefined, [key, generation.running]);
+    return <GenerationStatus generation={generation} layout="inline" tone={dark ? 'dark' : 'light'} onRetry={onRetry} className="mt-2" />;
 }
 const rowId = (kind: string, id: string) => 'time-contract-' + kind + '-' + id;
 
@@ -52,6 +55,7 @@ export default function ScheduleApp() {
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const today = useLocalDateKey();
     const appearance = resolveTimeContractTheme(theme.scheduleAppTheme);
+    const isDark = appearance === 'cyber' || (appearance === 'system' && theme.darkMode);
     const [tab, setTab] = useState<Tab>('server_events');
     const [extraPage, setExtraPage] = useState<'calendar' | 'widgets' | null>(null);
     const [filter, setFilter] = useState<Filter>('all');
@@ -182,7 +186,7 @@ export default function ScheduleApp() {
         if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的原有见证。',confirmText:'重新写'})) return;
         if (isGenerating(entry)) return;
         const label = source.name + (isTask ? '正在读你的完成记录' : '正在为你写纪念日留言');
-        const finish = startContractActivity(label + '…');
+        const finish = startContractActivity(label + '…', key);
         trackDiaryEvent(isTask ? '手动生成待办评价' : '手动生成纪念日留言');
         await runGeneration(key, label, async gen => {
             const char = structuredClone(source);
@@ -414,7 +418,7 @@ export default function ScheduleApp() {
                     </div>}
 
                     {(kind === 'capsule' ? opened : task.isCompleted) && roleBubble(entry)}
-                    <EntryGeneration entry={{ type: 'task', record: task }} onRetry={() => void generate({ type: 'task', record: task })} />
+                    <EntryGeneration dark={isDark} entry={{ type: 'task', record: task }} onRetry={() => void generate({ type: 'task', record: task })} />
                 </div>
             </div>
         </ContractEntryRow>;
@@ -424,7 +428,6 @@ export default function ScheduleApp() {
         setEditor(tab === 'quest' ? { type: 'task', initialPact: section === 'capsules' ? 'capsule' : 'goal' } : { type: 'anniversary' });
         trackDiaryEvent('打开新建条目弹窗', { kind: tab });
     };
-    const isDark = appearance === 'cyber' || (appearance === 'system' && theme.darkMode);
     return <div className="tc-app" data-theme={appearance} data-dark={isDark}>
         <div className="tc-chrome" data-statusbar-tone={isDark ? 'light' : undefined}>
             <div className="tc-chrome-inner">
@@ -535,7 +538,7 @@ export default function ScheduleApp() {
                                 <p className="tc-meta">{[anniversaryKinds[record.kind ?? 'once'], record.kind === 'annual' ? undefined : record.date.slice(0,4), characters.find(c => c.id === record.charId)?.name].filter(Boolean).join(' · ')}</p>
                                 {renderAppointment(entry)}
                                 {roleBubble(entry)}
-                                <EntryGeneration entry={{ type: 'anniversary', record }} onRetry={() => void generate({ type: 'anniversary', record })} />
+                                <EntryGeneration dark={isDark} entry={{ type: 'anniversary', record }} onRetry={() => void generate({ type: 'anniversary', record })} />
                             </div>
                         </ContractEntryRow>;
                     })}</div><ContractPager page={currentPage} count={shown.length} onPage={setPage} />

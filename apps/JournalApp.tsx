@@ -89,6 +89,10 @@ const JournalApp: React.FC = () => {
     // 原本琥珀严格保留旧的单页结构；其它主题拥有各自的实体 / 设备版式。
     const effectiveJournalPreset = effectiveJournalAppearance?.preset || 'original';
     const journalUsesScrapbookLayout = effectiveJournalPreset !== 'original';
+    // 「午夜记忆编辑器」的底栏是浅色，其余主题是深色
+    const journalStatusStyle = effectiveJournalPreset === 'midnight'
+        ? { tone: 'light', className: 'mx-4 mb-3' } as const
+        : { tone: 'dark', className: 'mx-4 mb-3 !bg-[#3a3a3a]' } as const;
     const journalLayoutClass = journalUsesScrapbookLayout
         ? ` sully-journal-designed sully-journal-theme-${effectiveJournalPreset}`
         : '';
@@ -1215,11 +1219,6 @@ ${charPart}
 
             {/* Bottom Controls */}
             <div className="sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 z-30">
-                {/* 角色页空着、正显示在屏幕上时，状态写在那一页里，这里不重复 */}
-                {(currentEntry?.charPage || (activeTab !== 'char' && !journalUsesScrapbookLayout)) && (
-                    <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 !bg-[#3a3a3a]" generation={replyRun} onRetry={() => void handleExchange(true)} />
-                )}
-                <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 !bg-[#3a3a3a]" generation={archiveRun} onRetry={() => { if (currentEntry) void handleArchiveDiary(currentEntry); }} />
                 <div className="sully-journal-tabs flex justify-center gap-4 mb-4 px-4">
                     <button 
                         onClick={() => { setActiveTab('user'); setSelectedStickerId(null); trackEvent('切换日记页标签', { page: 'user' }); }}
@@ -1301,6 +1300,12 @@ ${charPart}
                         </div>
                     </div>
                 )}
+                {/* 角色页空着、正显示在屏幕上时，状态写在那一页里，这里不重复。
+                    放在最后：主题与自制美化的 CSS 按 nth-child 认上面几行 */}
+                {(currentEntry?.charPage || (activeTab !== 'char' && !journalUsesScrapbookLayout)) && (
+                    <GenerationStatus {...journalStatusStyle} layout="inline" generation={replyRun} onRetry={() => void handleExchange(true)} />
+                )}
+                <GenerationStatus {...journalStatusStyle} layout="inline" generation={archiveRun} onRetry={() => { if (currentEntry) void handleArchiveDiary(currentEntry); }} />
             </div>
 
             {/* Sticker Import Modal */}

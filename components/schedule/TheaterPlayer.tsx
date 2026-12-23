@@ -41,9 +41,9 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
     character, slot, lines, generation, onReplay, onSendCard, onClose,
 }) => {
     const isGenerating = generation.running;
-    // 没在生成又没有内容时给出说明和重试，不停在转圈
-    const failed: GenerationView | null = generation.failure ? { ...generation, dismiss: lines?.length ? generation.dismiss : onClose }
-        : !isGenerating && !lines?.length ? { ...generation, failure: { title: '暂无小剧场内容', action: '请重试。' }, dismiss: onClose } : null;
+    const failed: GenerationView | null = generation.failure ? { ...generation, dismiss: lines?.length ? generation.dismiss : onClose } : null;
+    // 点了停止、又没有旧内容：给一个能重新开始的空状态，不停在转圈，也不当成失败
+    const empty = !failed && !isGenerating && !lines?.length;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         const element = dialog.current;
@@ -195,7 +195,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
                 {/* 同步状态副标题 */}
                 <p className="text-[11px] mt-2 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
-                    {failed ? '同步中断' : isGenerating || !lines
+                    {failed ? '同步中断' : empty ? '尚未同步' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
                             ? `✦ 同步完成 · 共截获 ${total} 帧行为`
@@ -259,6 +259,9 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 >
                     {failed ? <div className="h-full flex flex-col items-center justify-center px-2" onClick={event => event.stopPropagation()}>
                         <GenerationStatus generation={failed} onRetry={onReplay} tone="dark" className="w-full" />
+                    </div> : empty ? <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
+                        <p className="text-sm text-white/60">暂无小剧场内容</p>
+                        <button type="button" onClick={onReplay} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">重新播放</button>
                     </div> : isGenerating ? (
                         <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
                             <div className="relative w-11 h-11">
@@ -296,7 +299,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
             {/* ===== 底部控制 ===== */}
             <div className="relative flex-shrink-0 px-4 pt-2 pb-5">
-                {(!failed && !isGenerating && lines) && (
+                {(!failed && !empty && !isGenerating && lines) && (
                     !finished ? (
                         <div className="flex justify-center">
                             <button

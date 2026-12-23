@@ -33,7 +33,7 @@ import { DB } from './db';
 import { getVirtualDayKey } from './localDate';
 import { nowInTimeZone } from './timezone';
 import { roomLaunch } from './roomLaunch';
-import { dismissGeneration } from './generationRuns';
+import { dismissGeneration, stopGeneration } from './generationRuns';
 
 const today = getVirtualDayKey(nowInTimeZone(undefined));
 const desk = { id: 'desk', name: '书桌', type: 'furniture', image: '', x: 40, y: 80, scale: 1, rotation: 0, isInteractive: true };
@@ -130,4 +130,20 @@ it('生成中能停止：请求中断，不写入，也不改发简化请求；�
     expect(request).toHaveBeenCalledTimes(1);
     expect(mocks.characters[0].savedRoomState).toBeUndefined();
     expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('进屋时提示已恢复当天的房间；正在重新生成时不提示', async () => {
+    const restored = () => mocks.toast.mock.calls.filter(([message]) => message === '已恢复今日房间状态');
+    request.mockImplementation(() => new Promise(() => {}));
+    await mount(complete);
+    expect(restored()).toHaveLength(1);
+    await forceRefresh();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    roomLaunch.request({ charId: 'c', tab: 'room' });
+    await act(async () => root.render(React.createElement(RoomApp)));
+    expect(host.textContent).toContain('正在打扫小明的房间');
+    expect(restored()).toHaveLength(1);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    stopGeneration('room:c');
 });

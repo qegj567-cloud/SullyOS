@@ -1402,8 +1402,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                             />
                                             {!followUpGen.running && (
                                                 <>
-                                                    <button onClick={() => handleFollowUp(q.id)} disabled={!followUpInput.trim()} className="text-amber-400 text-xs font-bold px-2 py-1 hover:bg-white/5 rounded disabled:opacity-30">发送</button>
-                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); followUpDrafts.delete(viewQuiz.id); followUpGen.dismiss(); }} className="text-white/30 text-xs px-1">取消</button>
+                                                    <button onClick={() => handleFollowUp(q.id)} disabled={!followUpInput.trim()} className="min-h-[40px] min-w-[40px] shrink-0 text-amber-400 text-xs font-bold px-2 hover:bg-white/5 rounded disabled:opacity-30">发送</button>
+                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); followUpDrafts.delete(viewQuiz.id); followUpGen.dismiss(); }} className="min-h-[40px] min-w-[40px] shrink-0 text-white/30 text-xs px-1">取消</button>
                                                 </>
                                             )}
                                         </div>

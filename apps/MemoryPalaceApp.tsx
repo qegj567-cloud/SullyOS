@@ -566,6 +566,9 @@ const RunState: React.FC<{
     children: (run: Generation) => React.ReactNode;
 }> = ({ runKey, onSettled, children }) => <>{children(useGeneration(runKey, { onSettled }))}</>;
 
+/** 历史同步停在半路的记号：角色卡片据此给出「继续」 */
+const historySyncPendingKey = (charId: string) => `${memoryRunKey.historySync(charId)}:pending`;
+
 const ROOM_COLORS: Record<MemoryRoom, string> = {
     living_room: '#22c55e',
     bedroom: '#ec4899',
@@ -1922,6 +1925,7 @@ export default function MemoryPalaceApp() {
         if (!target) return;
 
         if (!on) {
+            rememberRunInput(historySyncPendingKey(charId), undefined);
             updateCharacter(charId, {
                 autoArchiveEnabled: false,
                 contextRangeMode: 'manual',
@@ -2027,6 +2031,8 @@ export default function MemoryPalaceApp() {
     const syncHistory = (charId: string, charName: string) => {
         const embedding = memoryPalaceConfig?.embedding;
         const llm = resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig);
+        const pendingKey = historySyncPendingKey(charId);
+        rememberRunInput(pendingKey, true);
         return runGeneration(memoryRunKey.historySync(charId), '正在同步历史消息', async gen => {
             const { syncHistoryToMemory } = await import('../utils/memoryPalace/historySync');
             const { status, processed, cause } = await syncHistoryToMemory({
@@ -2039,6 +2045,7 @@ export default function MemoryPalaceApp() {
             else if (status === 'stopped') addToast('角色已删除或全自动记忆已关闭，同步已停止', 'info');
             else if (status === 'busy') throw new Error(`该角色有其他记忆任务正在运行。${kept ? `${kept}，` : ''}请稍后重试。`);
             else if (status === 'failed') throw new Error(`历史消息同步中断。${kept ? `${kept}，其余未处理。` : ''}原因：${failureText(cause)}`);
+            if (status !== 'cancelled') rememberRunInput(pendingKey, undefined);
         });
     };
 
@@ -3128,6 +3135,12 @@ export default function MemoryPalaceApp() {
                                             </div>
                                             <div onClick={e => e.stopPropagation()}>
                                                 <GenerationStatus layout="inline" generation={syncRun} onRetry={() => void syncHistory(c.id, c.name)} />
+                                                {palaceOn && autoOn && !syncing && !syncRun.failure && recallRunInput<boolean>(historySyncPendingKey(c.id)) && (
+                                                    <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 px-3 py-1.5 text-[13px] text-slate-600">
+                                                        <span className="min-w-0 flex-1">历史消息尚未同步完成</span>
+                                                        <button type="button" onClick={() => void syncHistory(c.id, c.name)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95">继续</button>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {palaceOn && autoOn && (

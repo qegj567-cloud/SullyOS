@@ -672,9 +672,7 @@ export async function safeFetchJson(
         const requestId = `api-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
         // 每次 attempt 建一个独立的 AbortController（仅用于 timeout）
         // 调用方自己的 options.signal 仍然有效，两者任一触发就 abort
-        // 带超时的请求下面会换掉 signal，拦截器认不出是哪一轮生成，这里先换成显式标记
-        let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId,
-            ...(isShownInPlace(options) ? { __sullyShownInPlace: true } : {}) } as RequestInit;
+        let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId } as RequestInit;
         let timeoutHandle: any = null;
         const callerSignal = options.signal;
         let forwardAbort: (() => void) | undefined;
@@ -692,7 +690,8 @@ export async function safeFetchJson(
                 forwardAbort = () => ac.abort(callerSignal.reason);
                 callerSignal.addEventListener('abort', forwardAbort, { once: true });
             }
-            attemptOptions = { ...attemptOptions, signal: ac.signal };
+            // signal 换掉之后拦截器认不出是哪一轮生成，改成显式标记
+            attemptOptions = { ...attemptOptions, signal: ac.signal, ...(isShownInPlace(options) ? { __sullyShownInPlace: true } : {}) } as RequestInit;
         }
         const attemptStartedAt = Date.now();
         let response: Response | undefined;

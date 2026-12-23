@@ -263,6 +263,20 @@ it('总结归档期间换窗口、改分类、重复点归档：不踢出当前�
     expect(thread()).toContain('窗口乙的旧回复');
 });
 
+it('窗口列表标出别的窗口正在生成、生成失败', async () => {
+    await seedTwo();
+    await openWindow('窗口甲');
+    await aria('重新生成上一条回复');
+    expect(host.textContent).toContain('中途停止或生成失败时保留原回复');
+    await text('重新生成');
+    await requested();
+    await openWindow('窗口乙');
+    expect(drawerRow('窗口甲').textContent).toContain('正在生成');
+    await finish(() => rejectReply(new TypeError('Failed to fetch')));
+    expect(drawerRow('窗口甲').textContent).toContain('生成失败');
+    expect(drawerRow('窗口乙').textContent).not.toContain('生成失败');
+});
+
 it('归档总结能停；失败写在窗口列表那一行，重试不再确认', async () => {
     const { a } = await seedTwo();
     await drawerAction('窗口甲', '归档');

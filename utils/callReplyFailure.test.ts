@@ -91,3 +91,19 @@ it('文字已到、正在合成语音时不能「停止」：点了也停不下�
     await waitFor(() => { expect(host.textContent).toContain('在的。'); expect(mocks.tts.run).toHaveBeenCalled(); });
     expect(button('停止')).toBeUndefined();
 });
+
+it('重新生成：用户那句只带一次，要换掉的旧回复不带', async () => {
+    mocks.request.mockResolvedValueOnce(reply('喂？')).mockResolvedValueOnce(reply('旧的回答。')).mockResolvedValueOnce(reply('新的回答。'));
+    await act(async () => root.render(React.createElement(CallApp)));
+    await waitFor(() => { expect(host.textContent).toContain('喂？'); expect(button('发送')).toBeTruthy(); });
+    await say('今晚看星星吗');
+    await waitFor(() => expect(host.textContent).toContain('旧的回答。'));
+    await waitFor(() => expect(button('重新生成')).toBeTruthy());
+    await click('重新生成');
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button, [role=alertdialog] button')].find(item => item.textContent === '重新生成')!.click(); });
+    await waitFor(() => expect(host.textContent).toContain('新的回答。'));
+    const { messages } = JSON.parse(mocks.request.mock.calls[2][1].body);
+    const sent = JSON.stringify(messages.slice(1));
+    expect(sent.split('今晚看星星吗')).toHaveLength(2);
+    expect(sent).not.toContain('旧的回答');
+});

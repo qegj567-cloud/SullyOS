@@ -3470,7 +3470,7 @@ const SongwritingApp: React.FC = () => {
                                                 <button
                                                     onClick={() => isGenerating ? lineGen.stop() : handleGenerateNotebookLine(slot)}
                                                     disabled={isGenerating ? !lineGen.canStop : lineGen.running}
-                                                    className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-45"
+                                                    className="relative w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-45 before:absolute before:-inset-1 before:content-['']"
                                                     style={{ color: paper.ink, border: `1px solid ${paper.rule}`, background: 'rgba(255,255,255,.24)' }}
                                                     title={isGenerating ? '停止' : line ? `让 ${collaborator?.name || 'C'} 重写第 ${slot.index + 1} 句` : `让 ${collaborator?.name || 'C'} 生成第 ${slot.index + 1} 句`}
                                                     aria-label={isGenerating ? '停止生成此句' : line ? '刷新此句' : '生成此句'}

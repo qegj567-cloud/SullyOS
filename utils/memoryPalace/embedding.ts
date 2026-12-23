@@ -10,7 +10,7 @@ import { formatApiErrorPayload } from '../safeApi';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import type { EmbeddingConfig } from './types';
 import { throwIfAborted } from '../abortSignal';
-import { logShownInPlace } from '../requestFailure';
+import { isShownInPlace, logShownInPlace } from '../requestFailure';
 
 // ─── 核心 API 调用 ────────────────────────────────────
 
@@ -149,6 +149,7 @@ async function callEmbeddingAPI(
         const response = await fetch(url, {
             method: 'POST',
             signal: controller.signal,
+            __sullyShownInPlace: isShownInPlace({ signal: config.signal }),
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${config.apiKey}`,

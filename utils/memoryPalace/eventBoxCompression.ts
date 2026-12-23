@@ -160,7 +160,8 @@ async function callCompressionLLM(
     charName: string,
     userName: string | undefined,
     /** 手动整合传入：请求失败的原因要在界面上说明，不另外点亮「查看报错」 */
-    onRequestError?: (error: unknown) => void,
+    /** responded：模型已经回了内容，只是不完整、不能用 */
+    onRequestError?: (error: unknown, responded: boolean) => void,
 ): Promise<CompressionLLMResult | null> {
     const userLabel = userName || '用户';
 
@@ -221,6 +222,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
 
     const userMsg = `${oldSummaryBlock}\n${livesText}`;
 
+    let responded = false;
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -247,6 +249,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId: box.charId, charName, purpose: '事件压缩' }
         );
 
+        responded = true;
         if (isOutputLimitReason(readFinishReason(data)) || data?.choices?.[0]?.finish_reason === 'content_filter') {
             throw new Error('整合回忆输出未完成，原内容已保留');
         }
@@ -301,7 +304,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
         if (llmConfig.signal?.aborted) return null; // 用户停止：活节点保留，下次触发再压缩
         if (onRequestError) {
             console.warn('🗜️ [Compression] LLM 调用失败', err);
-            onRequestError(err);
+            onRequestError(err, responded);
             return null;
         }
         console.error(`🗜️ [Compression] LLM 调用失败: ${err?.message || err}`);
@@ -570,7 +573,8 @@ async function regenerateEventBoxSummaryUnlocked(
         .sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
     if (sourceNodes.length === 0) throw new Error('盒内没有可用于重新整合的原始记忆');
 
-    // 输出结构失败或出现典型推理泄漏时自动重试一次。两次都失败则保持旧总结不动。
+    // 模型回了内容但不能用（结构不对、没写完、混入推理过程）时再要一次，两次都不行则保持旧总结不动。
+    // 请求本身报错不再发第二次：服务商可能已经计费，原因写在原处由用户决定重试。
     let result: CompressionLLMResult | null = null;
     let requestError: unknown;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -583,7 +587,10 @@ async function regenerateEventBoxSummaryUnlocked(
             llmConfig,
             charName,
             userName,
-            error => { requestError = error; },
+            (error, responded) => {
+                if (!responded) throw error;
+                requestError = error;
+            },
         );
         if (candidate && !hasSummaryReasoningLeak(candidate.content)) {
             result = candidate;

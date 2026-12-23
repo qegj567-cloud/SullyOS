@@ -510,6 +510,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 发起请求的界面会在原处写明失败原因时，日志照记（带 `silent`，能在「查看报错」里回看和复制），但不亮状态栏的报错胶囊，同一次失败只提示一处。标记在 `utils/requestFailure.ts`：
 
 - 经 `utils/generationRuns.ts`（`useGeneration`）发起的，把 `gen.signal` 传给请求即可，拦截器按 signal 认出来。任务里抛出的非请求错误（格式解析失败等）由它带着原始错误记一条；请求失败拦截器已经记过，不重复。用户点了停止的不记。
+- 自己新建 `AbortController` 转发停止的，signal 换了就认不出来，要把标记带过去：`markSignalShownInPlace(controller.signal)`，或在请求上写 `__sullyShownInPlace: isShownInPlace({ signal })`。标记在失败那一刻才读，一轮请求被自动和手动共用时，手动那处接进来再标、离开时撤掉（日程生成就是这样）。
 - 没用它的调用点，在请求参数上挂 `__sullyShownInPlace: true`；非请求错误用 `logShownInPlace(说明, error)` 代替 `console.error`。
 - 只有确实在原处显示了失败的才能挂，否则用户什么也看不到。界面不显示、有兜底的，仍用 `__sullyHandlesFailure` 或 `console.warn`。
 

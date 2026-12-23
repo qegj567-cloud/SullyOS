@@ -89,7 +89,8 @@ const HandbookDayView: React.FC<DayViewProps> = ({
                 )}
             </div>
 
-            <div className="absolute left-3 right-3 z-20 flex flex-col gap-2" style={{ top: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}>
+            {/* 右侧让开分区书签（激活时宽 34px） */}
+            <div className="absolute left-3 right-10 z-20 flex flex-col gap-2" style={{ top: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}>
                 {allPages.filter(p => p.type === 'character_life' && p.id !== editingPageId).map(p => (
                     <PageRunStatus key={p.id} runKey={pageRunKey(date, p.id)} onRetry={() => onRegenerateLifestream(p, true)} />
                 ))}

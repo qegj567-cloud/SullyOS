@@ -1586,12 +1586,12 @@ const SessionDrawer: React.FC<{
   onDeleteCategory: (category: CollaborationCategory) => void;
   onRetryArchive: (session: CollaborationSession) => void;
   onArchiveSettled: () => void;
+  dark: boolean;
 }> = ({
   open, sessions, categories, activeSessionId, filter, categoryFilter,
   onFilter, onCategoryFilter, onChoose, onNew, onClose, onArchive, onDelete,
-  onMove, onCreateCategory, onDeleteCategory, onRetryArchive, onArchiveSettled,
+  onMove, onCreateCategory, onDeleteCategory, onRetryArchive, onArchiveSettled, dark,
 }) => {
-  const liveTurns = useLiveTurns();
   const [categoryName, setCategoryName] = useState('');
   const shown = sessions.filter(session => {
     if (filter === 'active' && session.archivedAt) return false;
@@ -1634,7 +1634,7 @@ const SessionDrawer: React.FC<{
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{session.title}</span>
                   <span className="text-[9px] text-slate-400">{new Date(session.updatedAt).toLocaleDateString([], { month: 'numeric', day: 'numeric' })}</span>
                 </div>
-                <p className="mt-1 truncate pl-4 text-[11px] text-slate-400">{liveTurns[session.id] ? '正在生成' : session.lastMessagePreview || MODE_LABELS[session.mode]}</p>
+                <SessionPreview session={session} />
               </button>
               <div className="mt-2 flex items-center gap-2 pl-4">
                 <select value={session.categoryId || ''} onChange={event => onMove(session, event.target.value || undefined)} className="max-w-[120px] bg-transparent text-[10px] text-slate-400 outline-none">
@@ -1645,7 +1645,7 @@ const SessionDrawer: React.FC<{
                 <button type="button" onClick={() => onArchive(session, !session.archivedAt)} className="text-[10px] text-slate-400 hover:text-slate-700">{session.archivedAt ? '撤销归档' : '归档'}</button>
                 <button type="button" onClick={() => onDelete(session)} className="text-[10px] text-rose-400 hover:text-rose-600">删除</button>
               </div>
-              <SessionArchiveStatus sessionId={session.id} onRetry={() => onRetryArchive(session)} onSettled={onArchiveSettled} />
+              <SessionArchiveStatus sessionId={session.id} onRetry={() => onRetryArchive(session)} onSettled={onArchiveSettled} dark={dark} />
             </div>
           ))}
           {shown.length === 0 && <div className="px-6 py-16 text-center text-xs text-slate-400">暂无窗口</div>}
@@ -1660,9 +1660,19 @@ const SessionDrawer: React.FC<{
   );
 };
 
+/** 窗口列表那一行的第二行：这个窗口的回复正在生成、没生成出来，或最后一条消息的预览。 */
+const SessionPreview: React.FC<{ session: CollaborationSession }> = ({ session }) => {
+  const { running, failure } = useGeneration(turnKey(session.id));
+  return (
+    <p className={`mt-1 truncate pl-4 text-[11px] ${failure ? 'text-rose-600' : 'text-slate-400'}`}>
+      {running ? '正在生成' : failure ? '生成失败' : session.lastMessagePreview || MODE_LABELS[session.mode]}
+    </p>
+  );
+};
+
 /** 「总结并归档」在窗口列表那一行的进行中、失败与重试。 */
-const SessionArchiveStatus: React.FC<{ sessionId: string; onRetry: () => void; onSettled: () => void }> = ({ sessionId, onRetry, onSettled }) => (
-  <GenerationStatus generation={useGeneration(archiveKey(sessionId), { onSettled })} onRetry={onRetry} layout="inline" className="mt-2" />
+const SessionArchiveStatus: React.FC<{ sessionId: string; onRetry: () => void; onSettled: () => void; dark: boolean }> = ({ sessionId, onRetry, onSettled, dark }) => (
+  <GenerationStatus generation={useGeneration(archiveKey(sessionId), { onSettled })} onRetry={onRetry} layout="inline" tone={dark ? 'dark' : 'light'} className="mt-2" />
 );
 
 const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
@@ -2615,9 +2625,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     const choice = await requestActionDialog({
       title: '重新生成上一轮回复？',
       description: hasReplyAttachments
-        ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复，其中生成的文件与作品会从「协同文件与作品」移除。`
+        ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复，其中生成的文件与作品会从「协同文件与作品」移除。中途停止或生成失败时保留原回复。`
         : replacedMessages.length > 0
-          ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复。`
+          ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复。中途停止或生成失败时保留原回复。`
           : '将基于最后一条用户消息重新发起一次回复生成。',
       detail: hasReplyAttachments
         ? '已发送至 ChatApp 的附件仍可打开；此操作不可撤销。'
@@ -2663,7 +2673,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (droppedMessages.length > 0) {
       const choice = await requestActionDialog({
         title: '保存修改并重新生成？',
-        description: `新回复生成后，此条之后的 ${droppedMessages.length} 条对话及相关生成文件将被永久移除。`,
+        description: `新回复生成后，此条之后的 ${droppedMessages.length} 条对话及相关生成文件将被永久移除。中途停止或生成失败时保留原对话。`,
         detail: droppedMessages.some(m => (m.attachments?.length ?? 0) > 0)
           ? '其中生成的文件与作品会从「协同文件与作品」移除；已发送至 ChatApp 的附件仍可打开。此操作不可撤销。'
           : '此操作不可撤销。',
@@ -3019,6 +3029,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         onDelete={session => void deleteSession(session)}
         onRetryArchive={session => void summarizeAndArchive(session)}
         onArchiveSettled={() => void reloadSessions()}
+        dark={dark}
         onMove={(session, categoryId) => void moveSession(session, categoryId)}
         onCreateCategory={name => void createCategory(name)}
         onDeleteCategory={category => void deleteCategory(category)}

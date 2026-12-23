@@ -147,10 +147,11 @@ describe('regenerateEventBoxSummary', () => {
         expect(result.summary.content).toBe(content);
     });
 
-    it('请求失败时报请求的原因，不说成回复不能用；停止后不再请求', async () => {
+    it('请求失败时只发一次、报请求的原因，不说成回复不能用；停止后不再请求', async () => {
         const denied = Object.assign(new Error('API Error 401'), { httpStatus: 401 });
         mocks.safeFetchJson.mockRejectedValue(denied);
         await expect(regenerateEventBoxSummary('box-1', llmConfig, embeddingConfig, '角色甲')).rejects.toBe(denied);
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
 
         mocks.safeFetchJson.mockReset();
         const stop = new AbortController();
@@ -159,6 +160,18 @@ describe('regenerateEventBoxSummary', () => {
             .rejects.toMatchObject({ name: 'AbortError' });
         expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
         expect((await MemoryNodeDB.getById('summary-1'))?.content).toContain('旧坏总结');
+    });
+
+    it('后台自动压缩请求失败：只发一次，片段原样留着等下次', async () => {
+        const seen = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await EventBoxDB.save({ ...box(), liveMemoryIds: ['live-1', 'live-2', 'live-3', 'live-4'] });
+        mocks.safeFetchJson.mockReset();
+        mocks.safeFetchJson.mockRejectedValue(new Error('API Error 500'));
+        expect(await maybeCompressEventBoxes(['box-1'], llmConfig, embeddingConfig, '角色甲')).toMatchObject({ compressed: 0, skipped: 1 });
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
+        expect((await EventBoxDB.getById('box-1'))?.liveMemoryIds).toHaveLength(4);
+        expect((await MemoryNodeDB.getById('live-1'))?.archived).toBe(false);
+        seen.mockRestore();
     });
 
     it('自动压缩途中停止：安静结束，不进「查看报错」，也不再压下一个盒子', async () => {
@@ -179,6 +192,7 @@ describe('regenerateEventBoxSummary', () => {
         mocks.responses.push(truncated, truncated);
         await expect(regenerateEventBoxSummary('box-1', llmConfig, embeddingConfig, '角色甲'))
             .rejects.toThrow('原内容已保留');
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(2); // 回了内容但没写完，仍会再要一次
         expect(mocks.getEmbeddings).not.toHaveBeenCalled();
         expect((await MemoryNodeDB.getById('live-1'))?.archived).toBe(false);
         expect((await MemoryNodeDB.getById('summary-1'))?.content).toContain('旧坏总结');

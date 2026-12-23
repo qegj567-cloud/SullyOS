@@ -1597,7 +1597,7 @@ const CallApp: React.FC = () => {
   // 引用回复的处理全部与其它入口一致，不再手搓一套只属于通话的格式。
   const buildHistoryMessages = async (
     input: string,
-    skipDbId?: number,
+    skipDbIds: readonly (number | undefined)[] = [],
     touchContext = '',
   ): Promise<any[]> => {
     if (!selectedChar?.id) return [{ role: 'user', content: input }];
@@ -1605,7 +1605,7 @@ const CallApp: React.FC = () => {
       loadCharacterContextMessages(selectedChar),
       DB.getEmojis().catch(() => []),
     ]);
-    const filtered = allMsgs.filter(m => !(skipDbId && m.id === skipDbId));
+    const filtered = allMsgs.filter(m => !skipDbIds.includes(m.id));
     const { apiMessages } = ChatPrompts.buildMessageHistory(
       filtered, Math.max(1, filtered.length), selectedChar, userProfile || ({} as any), emojis,
     );
@@ -1793,7 +1793,8 @@ ${sentencePlan}`;
 
   const requestAssistantReply = async (
     input: string,
-    skipDbId?: number,
+    /** 不从历史里带的消息：本轮这句会单独接在末尾；重新生成时还有要换掉的那条回复 */
+    skipDbIds?: readonly (number | undefined)[],
     pendingTouches: AvatarTouchRecord[] = [],
     includeUserCameraContext = false,
     userCameraSnapshotForTurn?: string,
@@ -1817,7 +1818,7 @@ ${sentencePlan}`;
       const touchContext = selectedChar
         ? buildPendingAvatarTouchContext(pendingTouches, selectedChar.name, userName)
         : '';
-      const messages = await buildHistoryMessages(input, skipDbId, touchContext);
+      const messages = await buildHistoryMessages(input, skipDbIds, touchContext);
       const thinkingPrompt = selectedChar
         ? buildThinkingChainPrompt(selectedChar.name, userName, getThinkingChainSettings(selectedChar, userProfile), '【用户追加的 THINKING 要求】')
         : '';
@@ -1913,7 +1914,7 @@ ${sentencePlan}`;
           requestMessages,
           systemPrompt,
           userCameraSnapshot ? 0 : 2,
-          userCameraSnapshot ? '视频通话·用户快照' : '语音通话',
+          userCameraSnapshot ? '视频通话·用户快照' : callMode === 'video' ? '视频通话' : '语音通话',
         );
       } catch (error) {
         if (!userCameraSnapshot || !isVisionInputUnsupportedError(error)) throw error;
@@ -2575,7 +2576,7 @@ ${sentencePlan}`;
     try {
       setCallState('thinking');
       const reply = prepareCallAssistantReply(
-        await requestAssistantReply(input, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn),
+        await requestAssistantReply(input, [userDbId], pendingTouchesForTurn, true, userCameraSnapshotForTurn),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
       if (pendingTouchesForTurn.length) {
@@ -2743,7 +2744,7 @@ ${sentencePlan}`;
       setCallState('thinking');
       trackEvent('重掷角色的通话台词');
       const rerollReply = prepareCallAssistantReply(
-        await requestAssistantReply(prevUser.text, bubble.dbId),
+        await requestAssistantReply(prevUser.text, [prevUser.dbId, bubble.dbId]),
         callMode === 'video' && roleCamera.view === 'model' && selectedChar?.videoCallPerformanceQuality !== 'high',
       );
       const rerolled = rerollReply.text;

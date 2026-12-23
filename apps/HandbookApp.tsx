@@ -234,13 +234,14 @@ const HandbookApp: React.FC = () => {
                         characters, userProfile, apiConfig, signal: gen.signal,
                     });
                     throwIfAborted(gen.signal);
-                    if (newPage) await upsertEntry(date, prev => {
+                    await upsertEntry(date, prev => {
                         const next = replaceRegeneratedPage(prev, null, { newPage, placements });
                         return next && { ...prev, pages: next.pages, layouts: recomputeLayouts(date, next.layouts, next.pages) };
                     });
                 } catch (error) {
                     throwIfAborted(gen.signal);
                     if (isProviderConsentDeclined(error)) throw error;
+                    console.warn(`[Handbook v2] 补写第 ${index + 1} 位失败:`, error); // 界面只写明第一个原因
                     failed.push(author);
                     firstError ??= error;
                 }
@@ -324,7 +325,6 @@ const HandbookApp: React.FC = () => {
                 characters, userProfile, apiConfig, signal: gen.signal,
             });
             const { newPage, placements } = result;
-            if (!newPage) throw new Error('这次没写出来，再试一次吧。');
             gen.commit();
 
             const saved = await upsertEntry(activeDate, prev => {
@@ -509,7 +509,7 @@ const HandbookApp: React.FC = () => {
     const renderDayBookmarks = () => {
         if (activeSection.kind !== 'today' || view !== 'day') return null;
         return (
-            <div className="absolute bottom-5 left-0 right-0 px-5 flex flex-col items-center gap-2 pointer-events-none">
+            <div className="absolute bottom-5 left-0 right-0 z-20 px-5 flex flex-col items-center gap-2 pointer-events-none">
                 {composeStatus('pointer-events-auto w-full max-w-md shadow-md')}
                 <div
                     className="pointer-events-auto flex items-center gap-1 rounded-full px-2 py-2"

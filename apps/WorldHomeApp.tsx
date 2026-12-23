@@ -1327,7 +1327,8 @@ const WorldView: React.FC<{
         : observe;
     const failureLead = retry.kind === 'npc' ? '这一段已经演完，只是镇上的人没有动静。'
         : retry.kind === 'chapter' ? `这一段已经演完，第 ${dueChapter} 卷总结还没写成。原文都在，下次观测时会再补。`
-        : retry.kind === 'reroll' ? `${retry.charName} 这一段没有重演成，原来的记录还在。`
+        : retry.kind === 'reroll' ? (latest?.failedCharIds?.includes(retry.charId)
+            ? `${retry.charName} 这一段还是没演出来。` : `${retry.charName} 这一段没有重演成，原来的记录还在。`)
         : undefined;
     const hasMissing = !!latest?.failedCharIds?.length;
 
