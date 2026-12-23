@@ -190,7 +190,7 @@ describe('purgeCharCloudState', () => {
       credIds: [
         'char:char-1/chat', 'char:char-1/instant', 'char:char-1/emotion', 'char:char-1/memory',
         'char:char-1/gen-schedule', 'char:char-1/gen-persona-sim', 'char:char-1/gen-dream',
-        'char:char-1/gen-date', 'char:char-1/gen-memory-extract',
+        'char:char-1/gen-date', 'char:char-1/gen-memory-extract', 'char:char-1/gen-memory-compress',
       ],
     });
     expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate');

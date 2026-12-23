@@ -74,16 +74,16 @@ export const normalizeChatApiUrl = (baseUrl: string, apiType?: LlmApiType): stri
  *            一份配置，但照旧按角色存一行：删角色时跟着一起清，将来真做成分角色也不用动。
  *   gen-*    代跑（本机拼、云端代跑）各功能这一次实际使用的那套 API，每次交任务都覆盖：
  *            gen-schedule（日程）、gen-persona-sim（人格模拟）、gen-dream（梦境）、gen-date（见面）、
- *            gen-memory-extract（记忆提取）。各功能用的 API 不一样（人格模拟走查手机独立 API），
+ *            gen-memory-extract（记忆提取）、gen-memory-compress（事件压缩）。各功能用的 API 不一样（人格模拟走查手机独立 API），
  *            不能借用 chat 那一行。
  */
 export type LlmCredentialPurpose =
   | 'chat' | 'instant' | 'emotion' | 'memory'
-  | 'gen-schedule' | 'gen-persona-sim' | 'gen-dream' | 'gen-date' | 'gen-memory-extract';
+  | 'gen-schedule' | 'gen-persona-sim' | 'gen-dream' | 'gen-date' | 'gen-memory-extract' | 'gen-memory-compress';
 
 export const ALL_CREDENTIAL_PURPOSES: readonly LlmCredentialPurpose[] = [
   'chat', 'instant', 'emotion', 'memory',
-  'gen-schedule', 'gen-persona-sim', 'gen-dream', 'gen-date', 'gen-memory-extract',
+  'gen-schedule', 'gen-persona-sim', 'gen-dream', 'gen-date', 'gen-memory-extract', 'gen-memory-compress',
 ];
 
 /** 角色名下某个用途的 credId。上游只当它是不透明字符串（1–128 字符、不含控制字符）。 */

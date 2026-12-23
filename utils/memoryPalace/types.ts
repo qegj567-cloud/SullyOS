@@ -412,6 +412,14 @@ export interface RemoteVectorConfig {
     initialized: boolean;       // 是否已建表
 }
 
+// ─── 模型请求 ─────────────────────────────────────────
+
+/** 一次后台整理要发的模型请求（除模型名和 stream 外的全部内容）。本机直接发，交给云端代跑时原样交出去。 */
+export interface MemoryLlmRequest {
+    messages: { role: 'system' | 'user'; content: string }[];
+    params: { temperature: number; max_tokens: number };
+}
+
 // ─── 检索结果 ─────────────────────────────────────────
 
 export interface ScoredMemory {

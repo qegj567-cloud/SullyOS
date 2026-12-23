@@ -239,6 +239,25 @@ export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> =>
   }
 };
 
+/**
+ * 给下一份腾位置：这个角色这个功能还有一份在跑、没到点名时限的，返回 false。早该回来的点一次名（结果可能就在
+ * 账本上），仍没有下文就撤掉：2.0 关了或 Worker 不通时，等登记自己过期要一天。返回 true 时结果可能刚落地，
+ * 调用方自己看一眼「待处理」。
+ */
+export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpose): Promise<boolean> => {
+  const running = () => {
+    const job = getCloudGenJob(charId, purpose);
+    return job?.status === 'running' ? job : null;
+  };
+  let job = running();
+  if (!job) return true;
+  if (Date.now() - job.submittedAt <= CLOUD_GEN_STALE_MS) return false;
+  await sweepStaleCloudGenJobs().catch((error) => console.warn(`${HEADER} ${purpose} 点名失败`, error));
+  job = running();
+  if (job) void cancelCloudGenJob(job.jobId); // 撤云端那一头要发请求，不等
+  return true;
+};
+
 /** 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。 */
 const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };

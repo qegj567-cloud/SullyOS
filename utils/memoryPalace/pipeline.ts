@@ -73,7 +73,7 @@ function getRerankConfig(): { baseUrl: string; apiKey: string; model: string; to
     } catch { return undefined; }
 }
 import { buildExtractionRequest, extractMemoriesFromBuffer, splitExtractionMessages } from './extraction';
-import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, dismissCloudGenJob, getCloudGenJob, sweepStaleCloudGenJobs } from '../cloudGen/registry';
+import { cancelCloudGenJob, dismissCloudGenJob, getCloudGenJob, releaseCloudGenSlot } from '../cloudGen/registry';
 import { readCloudGenPending } from '../cloudGen/pending';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
@@ -2187,6 +2187,8 @@ export async function applyMemorySideEffects(
     embeddingConfig: EmbeddingConfig,
     llmConfig: LightLLMConfig,
     userName: string,
+    /** 日常自动整理：事件压缩可以交给云端代跑 */
+    automatic = false,
 ): Promise<void> {
         // 10. 建关联：时间/情绪按规则；配了决策模型时再判因果/人物/隐喻，不调生成模型，失败就只有规则关联。
         //     失败不影响已保存的记忆
@@ -2215,10 +2217,11 @@ export async function applyMemorySideEffects(
         }
 
         // 10c. EventBox 压缩：扫描刚被触达的盒，活节点 ≥ 4 → LLM 二次总结
+        let compressionJobId: string | undefined;
         if (touchedBoxIds.size > 0 && !llmConfig.deferPlateMaintenance && !readMaintenanceSettings().enabled) {
             try {
                 const { maybeCompressEventBoxes } = await import('./eventBoxCompression');
-                await maybeCompressEventBoxes(touchedBoxIds, llmConfig, embeddingConfig, charName, userName);
+                ({ cloudJobId: compressionJobId } = await maybeCompressEventBoxes(touchedBoxIds, llmConfig, embeddingConfig, charName, userName, { automatic }));
             } catch (e: any) {
                 console.warn(`🗜️ [Pipeline] EventBox 压缩失败（不影响已保存记忆）: ${e.message}`);
             }
@@ -2262,6 +2265,9 @@ export async function applyMemorySideEffects(
                     console.log(`✏️ [Pipeline] 纠正应用 ${targetId}: "${noteText.slice(0, 40)}…"`);
                 }
 
+                if (compressionJobId) {
+                    (await import('./compressionCloud')).acceptSameRoundCorrections(compressionJobId, toRevectorize);
+                }
                 if (toRevectorize.length > 0) {
                     // skipDedup：内容刚改的节点必然和原向量"很像"，去重会误杀自己
                     // existingOnly：等向量期间被删或又被改过正文的不写回
@@ -2334,21 +2340,13 @@ async function clearCloudExtraction(charId: string, automatic: boolean): Promise
         const { settlePendingExtraction } = await import('./extractionCloud');
         if (!await settlePendingExtraction(charId) && automatic) return false;
     }
-    const running = () => {
-        const job = getCloudGenJob(charId, 'memory-extract');
-        return job?.status === 'running' ? job : null;
-    };
-    let job = running();
-    if (job && automatic) {
-        if (Date.now() - job.submittedAt <= CLOUD_GEN_STALE_MS) return false;
-        // 早该回来的：点一次名（结果可能就在账本上）。仍然没有下文就撤掉照常提取，否则 2.0 关了或 Worker
-        // 不通时，这个角色要等登记过期（一天）才能再整理记忆。
-        await sweepStaleCloudGenJobs().catch(error => console.warn('🏰 [Pipeline] 云端提取点名失败', error));
-        if (readCloudGenPending('memory-extract', charId)) return false; // 刚落地，正在后台入库
-        job = running();
+    if (automatic) {
+        // 点名时刚落地的，正在后台入库
+        return await releaseCloudGenSlot(charId, 'memory-extract') && !readCloudGenPending('memory-extract', charId);
     }
     // 手动操作不等云端那份；晚到的结果由已落地底账挡掉。撤云端那一头要发请求，不等。
-    if (job) void cancelCloudGenJob(job.jobId);
+    const job = getCloudGenJob(charId, 'memory-extract');
+    if (job?.status === 'running') void cancelCloudGenJob(job.jobId);
     return true;
 }
 
@@ -2375,6 +2373,11 @@ export async function processNewMessages(
     }
     // 只有日常自动触发的提取能交云端；手动的（带停止信号的也是）靠同步返回值判断结果，一律在本机跑。
     const automatic = !force && !options.drainBuffer && !options.manualMaintenanceStep && !signal;
+    // 上次没做完的云端整理先接着做：要占同一把锁，排在提取前面，不会让这一轮提取白白跳过。
+    if (automatic && readCloudGenPending('memory-compress', charId)) {
+        const { resumeCloudCompression } = await import('./compressionCloud');
+        await resumeCloudCompression(charId).catch(error => console.warn('🗜️ [Pipeline] 云端压缩的收尾没做完', error));
+    }
     if (!await clearCloudExtraction(charId, automatic) || processingLocks.has(charId)) {
         console.log(`🏰 [Pipeline] 跳过：${charName} 的云端提取还没收尾`);
         return makeSkipResult('lock');
@@ -2539,7 +2542,7 @@ export async function processNewMessages(
         // 10–11. 建链 / EventBox / 纠正 / 巩固（共用 applyMemorySideEffects）
         if (core.memories.length > 0 || core.corrections.length > 0) await applyMemorySideEffects(
             charId, charName, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections,
-            embeddingConfig, signal ? { ...llmConfig, signal } : llmConfig, userName,
+            embeddingConfig, signal ? { ...llmConfig, signal } : llmConfig, userName, automatic,
         );
 
         return signal?.aborted ? { ...pipelineResult, stopped: true } : pipelineResult;
