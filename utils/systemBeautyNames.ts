@@ -56,7 +56,7 @@ export const SYSTEM_SELECTOR_GROUPS: ReadonlyArray<{ label: string; selectors: r
         selectors: ['.sully-lockscreen', ...['overlay', 'time', 'subtitle', 'notice', 'notice-icon', 'notice-title', 'notice-time', 'notice-desc', 'hint'].map(part => `.sully-lockscreen-${part}`),
             '.companion-themed-lock'],
     },
-    { label: '确认弹窗', selectors: ['.sully-confirm', '.sully-confirm-title', '.sully-confirm-desc', '.sully-confirm-action', '.sully-confirm-cancel'] },
+    { label: '确认弹窗', selectors: ['.sully-confirm', '.sully-confirm-title', '.sully-confirm-desc', '.sully-confirm-actions', '.sully-confirm-action', '.sully-confirm-cancel'] },
     {
         label: '群聊列表',
         selectors: ['.sully-group-list', ...['header', 'header-top', 'header-row', 'back', 'title', 'create', 'item', 'avatar', 'name', 'note', 'empty'].map(part => `.sully-group-list-${part}`)],
@@ -88,7 +88,7 @@ const SYSTEM_CLASS_LABELS: Record<string, string> = {
     'sully-lockscreen': '锁屏', 'sully-lockscreen-overlay': '锁屏遮罩', 'sully-lockscreen-time': '锁屏时间', 'sully-lockscreen-subtitle': '锁屏时间下方文字', 'sully-lockscreen-notice': '锁屏消息提醒',
     'sully-lockscreen-notice-icon': '锁屏提醒图标', 'sully-lockscreen-notice-title': '锁屏提醒发送人', 'sully-lockscreen-notice-time': '锁屏提醒时间', 'sully-lockscreen-notice-desc': '锁屏提醒内容', 'sully-lockscreen-hint': '锁屏解锁提示',
     'companion-themed-lock': '陪伴主题锁屏',
-    'sully-confirm': '确认弹窗', 'sully-confirm-title': '确认弹窗标题', 'sully-confirm-desc': '确认弹窗正文', 'sully-confirm-action': '确认弹窗确认键', 'sully-confirm-cancel': '确认弹窗取消键',
+    'sully-confirm': '确认弹窗', 'sully-confirm-title': '确认弹窗标题', 'sully-confirm-desc': '确认弹窗正文', 'sully-confirm-actions': '确认弹窗按钮区', 'sully-confirm-action': '确认弹窗确认键', 'sully-confirm-cancel': '确认弹窗取消键',
     'sully-group-list': '群聊列表页', 'sully-group-list-header': '群聊列表顶栏', 'sully-group-list-header-top': '群聊列表顶栏上方留白', 'sully-group-list-header-row': '群聊列表顶栏内容行', 'sully-group-list-back': '群聊列表返回键',
     'sully-group-list-title': '群聊列表页标题', 'sully-group-list-create': '创建群聊按钮', 'sully-group-list-item': '群聊条目', 'sully-group-list-avatar': '群聊头像', 'sully-group-list-name': '群聊名称', 'sully-group-list-note': '群聊成员数', 'sully-group-list-empty': '暂无群聊提示',
 };

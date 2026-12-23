@@ -25,6 +25,7 @@ import FullscreenSettings from '../components/appearance/FullscreenSettings';
 import FontLibraryPanel from '../components/appearance/FontLibraryPanel';
 import { importFontFile, isSavedFontId } from '../utils/fontLibrary';
 import { shareOrDownloadBlob } from '../utils/shareExport';
+import { systemCssText, useSystemStyleState } from '../utils/systemStyleState';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import { BeautyContentsDialog } from '../components/share/BeautyShareContents';
@@ -523,6 +524,7 @@ const SystemStyleEditor = React.lazy(() => import('../components/appearance/Syst
 
 const Appearance: React.FC = () => {
   const { theme, updateTheme, closeApp, openApp, setCustomIcon, customIcons, addToast, appearancePresets, saveAppearancePreset, applyAppearancePreset, deleteAppearancePreset, renameAppearancePreset, exportAppearancePreset, importAppearancePreset, characters, activeCharacterId, updateCharacter } = useOS();
+  const systemStyle = systemCssText(theme.systemCustomCss), systemStyleRejected = useSystemStyleState(systemStyle).rejected;
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [activeTab, setActiveTab] = useState<'theme' | 'icons' | 'presets' | 'sharing' | 'system-style'>(() => (hasBeautyReceiveRequest()||hasBeautyLibraryRequest()) ? 'sharing' : 'theme');
   // 外观装扮和系统样式是自带顶栏的整页，不显示这里的标题和标签行
@@ -963,7 +965,7 @@ const Appearance: React.FC = () => {
                 <section className={CARD_CLASS}>
                     <button type="button" onClick={() => setActiveTab('system-style')} className={ROW_CLASS}>
                         <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>系统样式</span></span>
-                        {!!theme.systemCustomCss?.trim() && <span className="shrink-0 text-xs text-slate-500">已启用</span>}
+                        {!!systemStyle.trim() && <span className="shrink-0 text-xs text-slate-500">{systemStyleRejected ? '未生效' : '已启用'}</span>}
                         <CaretRight size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
                     </button>
                 </section>

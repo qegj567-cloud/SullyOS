@@ -167,6 +167,11 @@ it('narrows an app icon to that app, on the desktop and in the dock',()=>{
   expect(at('capp:com.example').pop()).toEqual({selector:'.launcher-desktop [data-launcher-item="capp:com.example"] .sully-app-icon-label',label:'仅「capp:com.example」的名称'});
   for(const id of ['widget:capp:x','a"] html'])expect(at(id)).toEqual([{selector:'.sully-app-icon-label',label:'应用名称'}]);
 });
+it('offers the current page dot separately',()=>{
+  const dot=(active:string)=>pickIn(`<b id="t" class="sully-launcher-dot" data-active="${active}"></b>`,workshopScope('system')).candidates.map(item=>item.selector);
+  expect(dot('true')).toEqual(['.sully-launcher-dot','.sully-launcher-dot[data-active="true"]']);
+  expect(dot('false')).toEqual(['.sully-launcher-dot']);
+});
 it('narrows a plus-panel button to that function',()=>{
   mount('<button id="b" class="sully-chat-action" data-chat-action="transfer"><span id="l" class="sully-chat-action-label">转账</span></button>');
   expect(resolvePick(document.querySelector('#b')!,whitebox).candidates).toEqual([{selector:'.sully-chat-action',label:'所有加号功能按钮'},{selector:'.sully-chat-action[data-chat-action="transfer"]',label:'仅「转账」按钮'}]);

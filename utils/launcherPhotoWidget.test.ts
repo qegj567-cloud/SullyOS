@@ -257,6 +257,16 @@ describe('照片组件实例图经过 OSContext 的真实链路', () => {
 
             await act(async () => { await os().applyAppearancePreset(saved.id); });
             expect(os().theme.launcherWidgetInstances).toEqual({ [PHOTO]: { config: { image: token } } });
+
+            // 预设带来的系统样式要在界面上确认，能退回本机原来的；不带这一项的预设保留本机的
+            await act(async () => { await os().updateTheme({ systemCustomCss: '.sully-dock{color:blue}' }); });
+            await act(async () => { await os().applyAppearancePreset(saved.id); });
+            expect(os().theme.systemCustomCss).toBe('.sully-dock{color:blue}');
+            expect(localStorage.getItem('sullyos_system_style_state_v1')).toBeNull();
+            os().appearancePresets.find(p => p.id === saved.id)!.theme.systemCustomCss = '.sully-dock{color:red}';
+            await act(async () => { await os().applyAppearancePreset(saved.id); });
+            expect(storedTheme().systemCustomCss).toBe('.sully-dock{color:red}');
+            expect(JSON.parse(localStorage.getItem('sullyos_system_style_state_v1')!).pending).toEqual({ previous: '.sully-dock{color:blue}', applied: '.sully-dock{color:red}' });
         } finally {
             unmount();
         }

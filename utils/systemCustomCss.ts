@@ -5,7 +5,7 @@
  * 用 postcss 解析，按白名单放行，挂到页面的是重新拼出来的文本（校验的是什么就挂什么），不是用户的原文；
  * 挂上之后再读一遍浏览器实际解析出来的规则（loadedRulesError），防两边解析不一致。
  *
- * 用到 postcss，只由编辑器和有系统样式时才加载的 SystemStyleLayer 引用，不进首屏。
+ * 只由编辑器和有系统样式时才加载的 SystemStyleLayer 引用。postcss 本身在首屏的公共包里（whiteboxParts.ts 也用它）。
  */
 import { parse, type ChildNode, type Declaration } from 'postcss';
 import { splitCssSelectors } from './cssRuleSelectors';
@@ -31,25 +31,36 @@ function wellFormed(text: string): boolean {
     }
     return !open.length;
 }
-/** 只留顶层：:has()、:not() 括号里和属性方括号里的组合符不改变选中的是谁。 */
-function topLevel(selector: string): string {
-    let text = withoutLiterals(selector), previous;
-    do { previous = text; text = text.replace(/\([^()]*\)|\[[^[\]]*\]/g, ''); } while (text !== previous);
-    return text;
+/** 顶层有没有兄弟组合符：:has()、:not() 括号里和属性方括号里的不改变选中的是谁。只扫一遍，嵌套再深也不变慢。 */
+function hasSiblingCombinator(selector: string): boolean {
+    let depth = 0;
+    for (const char of withoutLiterals(selector)) {
+        if (char === '(' || char === '[') depth++;
+        else if (char === ')' || char === ']') depth--;
+        else if (!depth && (char === '~' || char === '+')) return true;
+    }
+    return false;
 }
 
-/** 单条选择器不合格的原因，合格返回 null。保存、挂到页面前和挂上之后都用这一个。 */
-export function systemSelectorError(raw: string): string | null {
+/**
+ * 单条选择器不合格的原因，合格返回 null。保存、挂到页面前和挂上之后都用这一个。
+ * loaded：文本是浏览器重新写出来的。`[title='a"b']` 会被写成 `[title="a\"b"]`，这时字符串里的反斜杠不算转义名字。
+ */
+export function systemSelectorError(raw: string, loaded = false): string | null {
     const selector = raw.trim();
-    if (selector.includes('\\')) return '选择器不支持反斜杠转义';
+    if ((loaded ? withoutLiterals(selector) : selector).includes('\\')) return '选择器不支持反斜杠转义';
     if (withoutLiterals(selector).includes('&')) return '不支持嵌套规则和 & 选择器';
     if (!wellFormed(selector)) return '选择器的括号或引号有误';
     if (!SYSTEM_SCOPE_REGEX.test(selector)) return '选择器须以系统界面名称开头';
     // 壁纸、状态栏的后续兄弟就是装着所有应用的容器，一条规则能藏掉整个界面
-    if (/[~+]/.test(topLevel(selector))) return '不支持相邻或后续兄弟选择器';
+    if (hasSiblingCombinator(selector)) return '不支持相邻或后续兄弟选择器';
     return null;
 }
-const declarationError = ({ prop, value }: Declaration) => /^(?:--[\w-]+|-?[a-z][a-z-]*)$/i.test(prop) && wellFormed(value) ? null : '属性的名称、括号或引号有误';
+function declarationError({ prop, value }: Declaration): string | null {
+    if (!/^(?:--[\w-]+|-?[a-z][a-z-]*)$/i.test(prop) || !wellFormed(value)) return '属性的名称、括号或引号有误';
+    // 这两种函数用字符串写地址，url() 的检查看不到。浏览器目前大多不认，认了就成了外链通道
+    return /(?:^|[^\w-])(?:src|image)\(/i.test(withoutLiterals(value)) ? '不支持 src() 和 image()，请使用 url(data:...)' : null;
+}
 
 const reasonOf = (node: ChildNode, reason: string) => `第 ${node.source?.start?.line ?? '?'} 行：${reason}`;
 const firstError = (nodes: readonly ChildNode[] | undefined, check: (node: ChildNode) => string | null) => {
@@ -127,7 +138,7 @@ export function loadedRulesError(rules: ArrayLike<LoadedRule>): string | null {
     for (const rule of Array.from(rules)) {
         const kind = ruleKind(rule);
         if (kind === 'CSSStyleRule') {
-            const error = rule.cssRules?.length ? '包含嵌套规则' : splitCssSelectors(rule.selectorText ?? '').map(systemSelectorError).find(Boolean);
+            const error = rule.cssRules?.length ? '包含嵌套规则' : splitCssSelectors(rule.selectorText ?? '').map(selector => systemSelectorError(selector, true)).find(Boolean);
             if (error) return error;
         } else if (kind === 'CSSMediaRule' || kind === 'CSSSupportsRule' || kind === 'CSSContainerRule') {
             const error = loadedRulesError(rule.cssRules ?? []);

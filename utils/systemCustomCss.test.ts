@@ -13,12 +13,12 @@ describe('系统样式校验 · 拒绝', () => {
         ['嵌套 :not(&)', '.sully-dock{ :not(&){display:none} }', '嵌套'],
         ['规则里套 @media', '.sully-dock{ @media all{ color:red } }', '嵌套'],
         ['顶层 &', '.sully-dock:has(&){color:red}', '&'],
-        ['多余的 ){}', '.sully-dock{color:red}\n){}\nhtml{display:none}', ''],
-        ['多余的 ]{}', '.sully-dock{color:red}\n]{}\nhtml{display:none}', ''],
-        ['字符串里断行', '.sully-dock::before{content:"\n} html{display:none} .sully-dock::after{content:"a"}', ''],
+        ['多余的 ){}', '.sully-dock{color:red}\n){}\nhtml{display:none}', '括号'],
+        ['多余的 ]{}', '.sully-dock{color:red}\n]{}\nhtml{display:none}', '括号'],
+        ['字符串里断行', '.sully-dock::before{content:"\n} html{display:none} .sully-dock::after{content:"a"}', '语法'],
         ['字符串里断行，引号成对', '.sully-dock::before{content:"\n} html{display:none} .sully-dock::after{content:"}', '引号'],
-        ['不带引号的 url 里有引号', ".sully-dock{background:url(a')} html{display:none} .sully-dock{background:url(b')}", ''],
-        ['属性值里有大括号', '.sully-dock{--x:{a:b}}', ''],
+        ['不带引号的 url 里有引号', ".sully-dock{background:url(a')} html{display:none} .sully-dock{background:url(b')}", '引号'],
+        ['属性值里有大括号', '.sully-dock{--x:{a:b}}', '引号'],
         ['转义的 at 规则名', '@med\\69 a all{html{display:none}}', '反斜杠'],
         ['@import', '@import url(https://example.com/a.css);.sully-dock{color:red}', '@import'],
         ['@font-face', '@font-face{font-family:x;src:url(data:font/woff2;base64,AA)}', '@font-face'],
@@ -28,8 +28,11 @@ describe('系统样式校验 · 拒绝', () => {
         ['@namespace', '@namespace url(http://www.w3.org/1999/xhtml);', '@namespace'],
         ['@page', '@page{margin:0}', '@page'],
         ['外链图片', '.sully-dock{background:url(https://example.com/a.png)}', '联网'],
-        ['转义写的外链', '.sully-dock{background:u\\72l(https://example.com/a.png)}', ''],
+        ['转义写的外链', '.sully-dock{background:u\\72l(https://example.com/a.png)}', '引号'],
         ['image-set', '.sully-dock{background:-webkit-image-set("https://example.com/a.png" 1x)}', 'image-set'],
+        ['src() 写外链', '.sully-dock{background:src("https://example.com/a.png")}', 'src()'],
+        ['image() 写外链', '.sully-dock{--x:1;background:red,image("https://example.com/a.png")}', 'image()'],
+        ['变量里藏 image()', '.sully-dock{--x:IMAGE("https://example.com/a.png")}', 'image()'],
         ['覆盖应用自带动画', '@keyframes fade-in{from{opacity:0}to{opacity:0}}', 'user-'],
         ['动画步骤里写选择器', '@keyframes user-x{html{display:none}}', '动画'],
         ['后续兄弟', '.sully-shell-wallpaper ~ *{display:none}', '兄弟'],
@@ -41,7 +44,7 @@ describe('系统样式校验 · 拒绝', () => {
         ['末尾多一个逗号', '.sully-dock,{color:red}', '系统界面名称'],
         ['@media 里的不合格', '@media all{html{display:none}}', '系统界面名称'],
         ['@media 里再套 @media', '@media all{@media all{.sully-dock{color:red}}}', '普通规则'],
-        ['顶层直接写属性', 'color:red', ''],
+        ['顶层直接写属性', 'color:red', '大括号内'],
         ['大括号没闭合', '.sully-dock{color:red', '语法'],
         ['HTML 标签', '</style><style>html{display:none}', 'HTML'],
         ['过长', `.sully-dock{color:red}${' '.repeat(1024 * 1024)}`, '1 MB'],
@@ -56,6 +59,15 @@ describe('系统样式校验 · 拒绝', () => {
 });
 
 describe('系统样式校验 · 通过', () => {
+    it('名字里带 image、src 的属性和文字不受影响', () => {
+        expect(errorOf('.sully-dock{background-image:linear-gradient(red,blue);--my-image:1px;content:"image(1) src(2)"}')).toBeNull();
+    });
+    it('嵌套很深、规则很多的内容也能很快校验完', () => {
+        const nested = `.sully-dock${':not('.repeat(36_000)}.a${')'.repeat(36_000)}{color:red}`, many = '.sully-dock:hover, .sully-dock-item{color:red}\n'.repeat(20_000);
+        const started = performance.now();
+        expect(errorOf(nested)).toBeNull(); expect(errorOf(many)).toBeNull();
+        expect(performance.now() - started).toBeLessThan(4000);
+    });
     it('常见写法都放行，挂到页面的是重新拼出来的文本', () => {
         const css = [
             '/* 底栏 } " */ .sully-dock:hover, .sully-dock-item[data-launcher-item="chat"] .sully-app-icon-tile { background: url("data:image/png;base64,AA;}{") !important; }',
@@ -101,6 +113,13 @@ describe('挂到页面后的复核', () => {
             // 旧浏览器没有 toStringTag，按 type 认
             { type: 1, selectorText: '.sully-dock' },
         ] as never)).toBeNull();
+    });
+    it('浏览器把属性值里的引号写成转义时放行，名字里的转义仍拒绝', () => {
+        expect(loadedRulesError([style('.sully-dock[title="a\\"b"]')] as never)).toBeNull();
+        expect(loadedRulesError([style('.sully-statusbar\\-hidden body')] as never)).toContain('反斜杠');
+        expect(loadedRulesError([style('.sully-dock[title="a\\"b"] ~ html')] as never)).toContain('兄弟');
+        expect(errorOf('.sully-dock[title=\'a"b\']{color:red}')).toBeNull();
+        expect(systemSelectorError('.sully-dock[title="a\\"b"]')).toContain('反斜杠');
     });
     it.each([
         ['越界的选择器', style('html')],

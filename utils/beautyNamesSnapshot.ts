@@ -66,7 +66,7 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
         'sully-mini-player-subtitle', 'sully-mini-player-action', 'sully-mini-player-state', 'sully-mini-player-progress', 'sully-lockscreen',
         'sully-lockscreen-overlay', 'sully-lockscreen-time', 'sully-lockscreen-subtitle', 'sully-lockscreen-notice', 'sully-lockscreen-notice-icon',
         'sully-lockscreen-notice-title', 'sully-lockscreen-notice-time', 'sully-lockscreen-notice-desc', 'sully-lockscreen-hint', 'companion-themed-lock',
-        'sully-confirm', 'sully-confirm-title', 'sully-confirm-desc', 'sully-confirm-action', 'sully-confirm-cancel', 'sully-group-list', 'sully-group-list-header',
+        'sully-confirm', 'sully-confirm-title', 'sully-confirm-desc', 'sully-confirm-actions', 'sully-confirm-action', 'sully-confirm-cancel', 'sully-group-list', 'sully-group-list-header',
         'sully-group-list-header-top', 'sully-group-list-header-row', 'sully-group-list-back', 'sully-group-list-title', 'sully-group-list-create',
         'sully-group-list-item', 'sully-group-list-avatar', 'sully-group-list-name', 'sully-group-list-note', 'sully-group-list-empty',
     ],

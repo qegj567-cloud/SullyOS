@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw} from './beautyAnalytics';
+import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -57,4 +57,11 @@ it('counts element picking by editor only, never the selector or HTML', () => {
     ...['角色名片', '日程卡', '交换日记', '组件样式', '系统样式'].map(label => ['开始选择美化元素', {编辑器: label}]),
     ...Array(4).fill(['使用所选美化元素', {编辑器: '白框', 遇到无名称元素: '否'}]),
   ]);
+});
+
+it('reports a rejected system style by fixed reason only', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackSystemStyleRejected('invalid'); trackSystemStyleRejected('loaded');
+  for (const poison of ['.sully-dock{color:red}', '第 1 行：选择器', '__proto__', 'constructor']) trackSystemStyleRejected(poison as never);
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([['系统样式未生效', {原因: '校验未通过'}], ['系统样式未生效', {原因: '复核未通过'}]]);
 });

@@ -822,20 +822,22 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       root.setPointerCapture(pointer.pointerId);
   };
 
-  const beginEditing = () => {
+  // forPick：「选择元素」带来的退出和重新进入。用户眼里还是同一次整理，不另计数，已经记下的改动也接着用
+  const beginEditing = (forPick = false) => {
       setWorking({ orientation, layout: resolvedLayout, dirty: false });
-      layoutEditTally.current = emptyLauncherEditTally();
       setLayoutEditing(true);
+      if (forPick) return;
+      layoutEditTally.current = emptyLauncherEditTally();
       trackEvent('进入桌面整理模式');
   };
-  const openGallery = () => {
-      if(!layoutEditing)beginEditing();
+  const openGallery = (forPick = false) => {
+      if(!layoutEditing)beginEditing(forPick);
       setGalleryOpen(true);
-      trackEvent('打开桌面组件库');
+      if (!forPick) trackEvent('打开桌面组件库');
   };
   // 「选择元素」从组件样式出发，选完回来重新进整理模式并打开组件库。要等自定义 App 的列表读出来：
   // 工作布局按当时看得见的条目取，早了的话它们不在里面，这次整理一保存位置就丢了
-  const pickRound = usePickReopen(AppID.Launcher, () => !staticPreview && customAppsLoaded, openGallery, 'widgets');
+  const pickRound = usePickReopen(AppID.Launcher, () => !staticPreview && customAppsLoaded, () => openGallery(true), 'widgets');
   const handleLayoutPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       // 已经有一根手指在拖时忽略别的手指：覆盖掉 layoutPointer 会让前一个幽灵元素留在 body 上、原条目一直点不动
       if (layoutPointer.current?.active) return;
@@ -993,14 +995,14 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       if (pointer?.active && pointer.exitAfterDrop && pointer.moved) setAutoExitPending(true);
   };
 
-  const finishLayoutEditing = () => {
+  const finishLayoutEditing = (forPick = false) => {
       finishLayoutPointer();
       const working = workingLayoutRef.current;
       const visible = currentEditLayout();
       // 只有这次整理里真放下过才写：没动过的用户继续每次实时推，存储里不落任何东西
       if (working?.dirty && working.orientation === orientation) saveLayout(visible, { compact: true });
       // 只在退出整理时报（点「完成」，或长按条目直接拖、放下后自动退出）。没退出就离开桌面不另报：每次放下都已当场保存，没有丢掉的改动
-      trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
+      if (!forPick) trackEvent('完成桌面整理', launcherEditAnalytics(layoutEditTally.current, orientation));
       setWorking(null);
       setLayoutEditing(false);
       setGalleryOpen(false);
@@ -1257,12 +1259,12 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {layoutEditing && (
           <div className="launcher-edit-bar absolute inset-x-0 z-50 flex items-center justify-between">
               <button type="button" data-launcher-control aria-label="添加组件" className="launcher-edit-button"
-                  onClick={openGallery}>
+                  onClick={() => openGallery()}>
                   <span aria-hidden="true">
                       <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
                   </span>
               </button>
-              <button type="button" data-launcher-control className="launcher-edit-button" onClick={finishLayoutEditing}>
+              <button type="button" data-launcher-control className="launcher-edit-button" onClick={() => finishLayoutEditing()}>
                   <span className="px-3.5">完成</span>
               </button>
           </div>
@@ -1403,8 +1405,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           <nav className="special-board-tools" aria-label="组件页" data-launcher-control>
               <button type="button" onClick={()=>{if(layoutEditing)finishLayoutEditing();onHome?.();}}><CaretLeft weight="bold"/>主页</button>
               {layoutEditing ? <span>拖动排列 · 轻点设置</span> :
-                  <button type="button" onClick={beginEditing}><PencilSimple/>整理</button>}
-              <button type="button" aria-label="添加组件" onClick={openGallery}><Plus size={20} weight="bold"/></button>
+                  <button type="button" onClick={()=>beginEditing()}><PencilSimple/>整理</button>}
+              <button type="button" aria-label="添加组件" onClick={() => openGallery()}><Plus size={20} weight="bold"/></button>
           </nav>
       ) : <div
            className="sully-dock-area mt-auto flex justify-center w-full px-4 relative z-30"
@@ -1449,7 +1451,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
       {(layoutEditing || settingsOpen) && (
           <div data-launcher-control>
               {layoutEditing && (
-                  <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Launcher, place: 'widgets', close: finishLayoutEditing, onError: message => addToast(message, 'error') }}>
+                  <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Launcher, place: 'widgets', close: () => finishLayoutEditing(true), onError: message => addToast(message, 'error') }}>
                       <WidgetGallery open={galleryOpen} kinds={widgetKinds} orientation={orientation} measureCell={measureGalleryCell} onAdd={addWidget} onClose={() => setGalleryOpen(false)} />
                   </ElementPickOrigin.Provider>
               )}

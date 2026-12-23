@@ -38,6 +38,7 @@ import { Capacitor } from '@capacitor/core';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
+import { rememberRevertedStyle, systemCssText } from '../utils/systemStyleState';
 import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
@@ -546,6 +547,7 @@ const Settings: React.FC = () => {
   };
 
   // 只撤掉系统样式，不动壁纸、图标等其他外观。确认弹窗由守护样式保证可见（components/os/SystemStyleLayer.tsx）。
+  const systemStyle = systemCssText(theme.systemCustomCss), hasSystemStyle = !!systemStyle.trim();
   const resetSystemStyle = async () => {
     const ok = await requestConfirm({
       title: '还原系统样式？',
@@ -554,7 +556,9 @@ const Settings: React.FC = () => {
     });
     if (!ok) return;
     trackEvent('使用外观急救', { 操作: '还原系统样式' });
-    await updateTheme({ systemCustomCss: undefined });
+    try { await updateTheme({ systemCustomCss: undefined }); }
+    catch (error) { console.error('[systemStyle] 还原系统样式失败', error); addToast('系统样式还原失败，请重试', 'error'); return; }
+    rememberRevertedStyle(systemStyle);
     addToast('系统样式已还原', 'success');
   };
 
@@ -2304,10 +2308,10 @@ const Settings: React.FC = () => {
             </div>
             <div className="mt-4 border-t border-slate-100 pt-4">
                 <p className="text-xs text-slate-500 leading-relaxed">系统样式导致桌面、底栏、状态栏或锁屏显示异常时，可在此处清除，其他外观设置不受影响。</p>
-                <button type="button" disabled={!theme.systemCustomCss?.trim()}
+                <button type="button" disabled={!hasSystemStyle}
                     onClick={() => void resetSystemStyle()}
                     className="mt-3 w-full rounded-xl bg-red-600 px-4 py-3 text-xs font-bold text-white transition active:scale-[.98] disabled:bg-slate-100 disabled:text-slate-400">
-                    {theme.systemCustomCss?.trim() ? '还原系统样式' : '暂无系统样式'}
+                    {hasSystemStyle ? '还原系统样式' : '暂无系统样式'}
                 </button>
             </div>
             <div className="mt-4 border-t border-slate-100 pt-4">

@@ -160,7 +160,7 @@
 
 ### 确认弹窗
 
-`ConfirmDialog` 和 `BeautyConfirmDialog` 共用一张卡片：`.sully-confirm` 整体、`-title` 标题、`-desc` 正文、`-action` 确认键、`-cancel` 取消键，全部为新增。「AI 服务同意」和「App 停用提醒」复用同一张卡片，名称相同。
+`ConfirmDialog` 和 `BeautyConfirmDialog` 共用一张卡片：`.sully-confirm` 整体、`-title` 标题、`-desc` 正文、`-actions` 按钮区、`-action` 确认键、`-cancel` 取消键，全部为新增。「AI 服务同意」和「App 停用提醒」复用同一张卡片，名称相同。
 
 ### 群聊列表
 

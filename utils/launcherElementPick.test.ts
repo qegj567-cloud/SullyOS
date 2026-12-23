@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Launcher from '../apps/Launcher';
 import ElementPickerSlot from '../components/os/ElementPickerSlot';
 import { AppID } from '../types';
+import { trackEvent } from './analytics';
 import { endElementPick } from './elementPickSession';
 
 const stub = vi.hoisted(() => ({ loadApps: undefined as undefined | (() => void) }));
@@ -35,6 +36,7 @@ beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('PointerEvent', FakePointerEvent);
     state = { activeApp: AppID.Launcher, theme: {}, customIcons: {}, unreadMessages: {}, characters: [], groups: [], addToast: vi.fn(), updateTheme: vi.fn(), openApp: (activeApp: string) => set({ activeApp }) };
+    vi.mocked(trackEvent).mockClear();
     root = createRoot(document.body.appendChild(document.createElement('div')));
 });
 afterEach(async () => { await act(async () => { endElementPick(); root.unmount(); }); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -75,4 +77,9 @@ it.each([['默认桌面', undefined], ['特殊桌面的组件页', 'mobilegame']
     await act(async () => stub.loadApps!()); await settle();
     expect(document.querySelector('.launcher-editing')).not.toBeNull();
     expect(area()!.value).toBe('.sully-widget-card{}\n\n.sully-widget {\n  \n}');
+    // 拾取带来的退出和重新进入不算一次新的整理，点「完成」时才报一次
+    const count = (name: string) => vi.mocked(trackEvent).mock.calls.filter(([event]) => event === name).length;
+    expect(['进入桌面整理模式', '打开桌面组件库', '完成桌面整理'].map(count)).toEqual([1, 1, 0]);
+    await press(document, '完成');
+    expect(count('完成桌面整理')).toBe(1);
 });

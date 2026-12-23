@@ -33,6 +33,11 @@ export function trackElementPick(action: keyof typeof pickActions, editor: strin
 export function trackElementPickFailure(reason: 'load' | 'deleted') {
   if (reason === 'load' || reason === 'deleted') trackEvent('美化元素选择失败', {原因: reason === 'load' ? '加载失败' : '原聊天已删除'});
 }
+const rejectReasons = {invalid: '校验未通过', loaded: '复核未通过'} as const;
+/** 系统样式没能应用到界面上。不带具体规则和 CSS。 */
+export function trackSystemStyleRejected(reason: keyof typeof rejectReasons) {
+  if (Object.prototype.hasOwnProperty.call(rejectReasons, reason)) trackEvent('系统样式未生效', {原因: rejectReasons[reason]});
+}
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');
   if (action === 'success' || action === 'failure') {

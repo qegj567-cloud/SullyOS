@@ -252,3 +252,23 @@ it('rescues a displaced ball immediately, closes its menu and preserves enabled 
   await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复悬浮球默认位置')!);
   expect(host.querySelector('.navigation-ball')).toBeNull(); expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('0');
 });
+
+it('设置里的「还原系统样式」先确认，只清系统样式并留下可载回的文本；没有系统样式或不是文本时不可点', async () => {
+  const { default: Settings } = await import('../apps/Settings');
+  const updateTheme = vi.fn(async (patch: object) => { state.theme = { ...state.theme, ...patch }; });
+  Object.assign(state, { updateTheme, theme: { hue: 200, systemCustomCss: '.sully-dock{color:red}' } });
+  try {
+    await render(React.createElement(Settings));
+    const find = (label: string) => [...host.querySelectorAll('button')].filter(item => item.textContent === label).pop()!;
+    await click(find('外观恢复')); await click(find('还原系统样式'));
+    expect(updateTheme).not.toHaveBeenCalled();
+    await click(host.querySelector('.sully-confirm-action')!);
+    await vi.waitFor(() => expect(updateTheme).toHaveBeenCalledWith({ systemCustomCss: undefined }));
+    expect(JSON.parse(localStorage.getItem('sullyos_system_style_state_v1')!).reverted).toBe('.sully-dock{color:red}');
+    for (const systemCustomCss of [undefined, 42]) {
+      state.theme = { systemCustomCss } as object;
+      await render(React.createElement(Settings));
+      expect(find('暂无系统样式').disabled).toBe(true);
+    }
+  } finally { state.theme = {}; }
+});

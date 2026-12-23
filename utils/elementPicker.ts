@@ -102,6 +102,7 @@ const SYSTEM_NAMES:PickNameSource={
   describe:name=>WIDGET_NAMES.describe(name)?undefined:describeSystemClass(name),
   rank:name=>/^launcher-(?:editing|edit-item|drop-slot|dock-drop)$/.test(name)?0:2,
   narrow(element,name,label){
+    if(name==='sully-launcher-dot'&&element.getAttribute('data-active')==='true')return {candidates:[{selector:`.${name}[data-active="true"]`,label:'仅当前页的圆点'}]};
     const item=/^(?:sully-app-icon(?:-|$)|sully-dock-item$|launcher-cell-app$)/.test(name)?element.closest('[data-launcher-item]'):null,id=item?.getAttribute('data-launcher-item')||'';
     // 组件条目（自带 App 名字的自定义 App 组件）不按应用收窄
     if(!item||!/^[\w:.-]+$/.test(id)||id.startsWith('widget:'))return {candidates:[]};

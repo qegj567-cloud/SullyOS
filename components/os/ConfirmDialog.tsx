@@ -56,7 +56,7 @@ export const ConfirmDialogCard: React.FC<{
             <div className="sully-confirm-desc text-sm text-slate-500 leading-relaxed">{children}</div>
         </div>
         {/* 按钮等宽并排；个别长文案在半宽里放不下时在按钮内折行，不撑出卡片 */}
-        <div className="shrink-0 mt-5 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
+        <div className="sully-confirm-actions shrink-0 mt-5 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
             {actions}
         </div>
     </div>

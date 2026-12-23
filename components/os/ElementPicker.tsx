@@ -201,13 +201,14 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
           <button type="button" disabled={!down} onClick={() => step(down)}>下一层</button>
         </div>
       </>}
-      {pick.notices.map(text => <p key={text}>{text}</p>)}
       {!!pick.candidates.length && <div className="choices" role="radiogroup" aria-label="选择器范围">
         {/* 默认选中的是最窄的一条，排在最上面，面板要滚动时也看得到 */}
         {pick.candidates.map((item, index) => <button key={item.selector} type="button" role="radio" aria-checked={index === choice} onClick={() => setChoice(index)}>
           {item.label}<code>{item.selector}</code>
         </button>).reverse()}
       </div>}
+      {/* 提示排在候选后面：矮屏上面板要滚动，先露出来的应是将要使用的选择器 */}
+      {pick.notices.map(text => <p key={text}>{text}</p>)}
       {pick.element && <div className="actions">
         {status && <p role="status">{status}</p>}
         <button type="button" disabled={!selected} onClick={() => void copy()}>复制给 AI</button>

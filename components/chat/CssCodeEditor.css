@@ -7,6 +7,8 @@
 
 .css-code-toolbar {
     display: flex;
+    /* 三个按钮加行数在 320 宽的屏幕上放不下一行 */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;

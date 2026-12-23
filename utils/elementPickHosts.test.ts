@@ -2,7 +2,7 @@
 /** 「选择元素」各出发点：离开编辑器、切到别的 App、回到原编辑器且草稿原样（docs/beauty-element-picker.md）。 */
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ElementPickerSlot from '../components/os/ElementPickerSlot';
 import SystemStyleEditor from '../components/appearance/SystemStyleEditor';
 import DecorationDraftEditor from '../components/chat/DecorationDraftEditor';
@@ -15,7 +15,7 @@ import { trackEvent } from './analytics';
 import { requestBeautyLibrary } from './beautyNavigation';
 import { makeWorkshopPreset } from './decorationWorkshop';
 import { ElementPickOrigin, endElementPick, usePickReopen } from './elementPickSession';
-import { SYSTEM_STYLE_STATE_KEY } from './systemStyleState';
+import { rememberRevertedStyle, rejectSystemStyle, resetSystemStyleStateForTest, SYSTEM_STYLE_STATE_KEY } from './systemStyleState';
 
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../components/share/BeautyPresetPreview', () => ({ default: () => null }));
@@ -33,7 +33,7 @@ class FakePointerEvent extends MouseEvent { pointerId = 1; isPrimary = true; }
 let root: Root;
 const addToast = vi.fn();
 beforeEach(() => {
-    vi.stubGlobal('PointerEvent', FakePointerEvent); vi.clearAllMocks(); localStorage.clear();
+    vi.stubGlobal('PointerEvent', FakePointerEvent); vi.clearAllMocks(); localStorage.clear(); resetSystemStyleStateForTest();
     state = {
         activeApp: AppID.Launcher, theme: {}, characters: [{ id: 'c1' }], groups: [], customIcons: {}, customThemes: [], addToast,
         openApp: (activeApp: string) => set({ activeApp }), closeApp: () => set({ activeApp: AppID.Launcher }), setActiveCharacterId: vi.fn(),
@@ -91,6 +91,55 @@ it('系统样式：回到外观里的编辑页，草稿原样，规则接在末�
     await type(area()!, 'html{color:red}');
     expect(document.querySelector('[role=alert]')!.textContent).toContain('选择器须以系统界面名称开头');
     expect([...document.querySelectorAll('button')].find(button => button.textContent === '保存')!.disabled).toBe(true);
+});
+describe('系统样式编辑页', () => {
+    const stored = () => JSON.parse(localStorage.getItem(SYSTEM_STYLE_STATE_KEY) ?? 'null');
+    const open = async (systemCustomCss?: string) => {
+        set({ theme: { systemCustomCss } });
+        const Page = () => React.createElement(SystemStyleEditor, { onBack: () => {}, key: 'page' });
+        await render(React.createElement(Page));
+    };
+    it('保存失败时放回上一次的待确认记录，并留下原因', async () => {
+        await open('.sully-dock{color:red}');
+        await type(area()!, '.sully-dock{color:blue}'); await press(document, '保存');
+        const before = stored(); expect(before.pending.applied).toBe('.sully-dock{color:blue}');
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        state.updateTheme.mockRejectedValueOnce(new Error('写入失败'));
+        await type(area()!, '.sully-dock{color:green}'); await press(document, '保存');
+        expect(error).toHaveBeenCalledWith('[systemStyle] 保存系统样式失败', expect.any(Error));
+        expect(addToast).toHaveBeenLastCalledWith('系统样式保存失败，请重试', 'error');
+        expect(stored()).toEqual(before);
+        error.mockRestore();
+    });
+    it('改回已确认的内容、清空文本后保存没有确认条，另给提示', async () => {
+        await open('.sully-dock{color:red}');
+        await type(area()!, '.sully-dock{color:blue}'); await press(document, '保存');
+        expect(addToast).not.toHaveBeenCalled();
+        await type(area()!, '.sully-dock{color:red}'); await press(document, '保存');
+        expect(addToast).toHaveBeenLastCalledWith('系统样式已保存', 'success');
+        await type(area()!, ''); await press(document, '保存');
+        expect(addToast).toHaveBeenLastCalledWith('系统样式已清空', 'success');
+    });
+    it('还原过的内容可以载回草稿，不自动保存；有未保存的修改时先确认', async () => {
+        rememberRevertedStyle('.sully-dock{color:blue}');
+        await open('.sully-dock{color:red}');
+        await press(document, '载入还原前的内容');
+        expect(area()!.value).toBe('.sully-dock{color:blue}'); expect(state.updateTheme).not.toHaveBeenCalled();
+        expect(document.body.textContent).not.toContain('载入还原前的内容');
+        await type(area()!, '.sully-dock{color:pink}');
+        await press(document, '载入还原前的内容'); expect(area()!.value).toBe('.sully-dock{color:pink}');
+        await press(document, '载入'); expect(area()!.value).toBe('.sully-dock{color:blue}');
+    });
+    it('外观里的入口如实显示有没有生效；主题里不是文本时按没有处理', async () => {
+        const entry = () => [...document.querySelectorAll('button')].find(button => button.textContent?.startsWith('系统样式'))!.textContent;
+        set({ activeApp: AppID.Appearance, appearancePresets: [], theme: { systemCustomCss: 'html{}' } });
+        await render(React.createElement(Appearance));
+        expect(entry()).toBe('系统样式已启用');
+        await act(async () => rejectSystemStyle('html{}', 'invalid'));
+        expect(entry()).toBe('系统样式未生效');
+        await act(async () => set({ theme: { systemCustomCss: 42 } }));
+        expect(entry()).toBe('系统样式');
+    });
 });
 it('日程卡：从哪个 App 打开就回到哪个 App，配色草稿也在；切走 App 时面板收起', async () => {
     const Shell = () => React.createElement(React.Fragment, null, React.createElement(ScheduleAppearanceButton), React.createElement(ScheduleAppearanceHost));

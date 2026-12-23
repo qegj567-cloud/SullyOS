@@ -8,7 +8,7 @@ import { usePickDraft } from '../../utils/elementPickSession';
 import { runCssRenderabilityCheck } from '../../utils/scopedCss';
 import { SYSTEM_SELECTOR_GROUPS, describeSystemClass } from '../../utils/systemBeautyNames';
 import { compileSystemCss, loadedRulesError, SYSTEM_CSS_PROMPT } from '../../utils/systemCustomCss';
-import { markSystemStylePending, systemCssText } from '../../utils/systemStyleState';
+import { isSystemStylePending, markSystemStylePending, systemCssText, useSystemStyleState } from '../../utils/systemStyleState';
 import CssCodeEditor from '../chat/CssCodeEditor';
 import BackButton from '../os/BackButton';
 import { CALLOUT_DANGER_CLASS, CARD_CLASS, COLLAPSE_ROW_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
@@ -29,6 +29,7 @@ export default function SystemStyleEditor({ onBack }: { onBack: () => void }) {
     const [draft, setDraft] = useState(picked ?? saved);
     const [namesOpen, setNamesOpen] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
+    const { reverted } = useSystemStyleState(saved);
     const { css, error } = useMemo(() => compileSystemCss(draft), [draft]);
 
     const leave = async () => {
@@ -37,11 +38,13 @@ export default function SystemStyleEditor({ onBack }: { onBack: () => void }) {
     useLocalBackHandler(() => { void leave(); return true; }, 20);
 
     const apply = async (next: string | undefined) => {
+        let undo = () => {};
         try {
-            markSystemStylePending(saved, next);
+            undo = markSystemStylePending(saved, next);
             await updateTheme({ systemCustomCss: next });
         } catch (reason) {
             console.error('[systemStyle] 保存系统样式失败', reason);
+            undo();
             addToast('系统样式保存失败，请重试', 'error');
             return false;
         }
@@ -53,7 +56,12 @@ export default function SystemStyleEditor({ onBack }: { onBack: () => void }) {
         // 挂到页面时还会复核一次并撤下不合格的样式，保存时先查，免得存进去却不生效
         const problem = check.ok ? loadedProblem(css) : check.message;
         if (problem) { addToast(problem, 'error'); return; }
-        await apply(draft.trim() ? draft : undefined);
+        const next = draft.trim() ? draft : undefined;
+        // 需要确认的改动由确认条给出反馈；清空、改回确认过的样式没有确认条
+        if (await apply(next) && !isSystemStylePending(systemCssText(next))) addToast(next ? '系统样式已保存' : '系统样式已清空', 'success');
+    };
+    const loadReverted = async () => {
+        if (draft === saved || !draft.trim() || await requestConfirm({ title: '载入还原前的内容？', message: '当前未保存的修改将被覆盖。', confirmText: '载入' })) setDraft(reverted);
     };
     const clear = async () => {
         if (!await requestConfirm({ title: '清空系统样式？', message: '已保存的系统样式将被删除，系统界面恢复为默认外观。', confirmText: '清空' })) return;
@@ -91,6 +99,7 @@ export default function SystemStyleEditor({ onBack }: { onBack: () => void }) {
                     />
                     {error && <div role="alert" className={`mt-2 ${CALLOUT_DANGER_CLASS}`}>{error}</div>}
                     <p className={FIELD_HELP_CLASS}>选择器须以系统界面名称开头。不支持外链资源、嵌套规则和兄弟选择器，动画名称须以 user- 开头。</p>
+                    {!!reverted && reverted !== draft && <button type="button" onClick={() => void loadReverted()} className="mt-3 min-h-[44px] w-full rounded-2xl bg-slate-100 text-sm font-bold text-slate-600">载入还原前的内容</button>}
                     <div className="mt-3 flex gap-2">
                         {saved && <button type="button" onClick={() => void clear()} className="min-h-[44px] rounded-2xl bg-red-600 px-5 text-sm font-bold text-white">清空</button>}
                         <button type="button" disabled={!!error || draft === saved} onClick={() => void save()}
