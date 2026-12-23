@@ -7,7 +7,7 @@ import { mutateFriendFeed } from './friendFeed';
 const ANALYTICS_NAMES: Partial<Record<string, string>> = {
     [AppID.FriendFeed]: '哔哔', [AppID.VRWorld]: '彼方', [AppID.DesktopPet]: '随行桌宠', [AppID.Social]: 'Spark',
     [AppID.Study]: '自习室', [AppID.Game]: 'TRPG', [AppID.Novel]: '笔友会', [AppID.Songwriting]: '写歌', [AppID.HotNews]: '热点',
-    [AppID.Guidebook]: '攻略本', [AppID.LifeSim]: '都市人生', [AppID.Journal]: '交换日记', [AppID.SpecialMoments]: '特别时光',
+    [AppID.Guidebook]: '攻略本', [AppID.LifeSim]: '都市人生', [AppID.Journal]: '交换日记', [AppID.SpecialMoments]: '特别时光', [AppID.AppMarket]: '应用市场',
 };
 
 /**

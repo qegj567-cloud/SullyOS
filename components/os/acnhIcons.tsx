@@ -153,6 +153,11 @@ const ACNH_ICON_MAP: Partial<Record<AppID, React.ReactNode>> = {
     <rect x="54" y="34" width="20" height="4" rx="2" fill={BROWN} /><rect x="54" y="43" width="20" height="4" rx="2" fill={BROWN} />
     <rect x="27" y="56" width="46" height="4" rx="2" fill={BROWN} /><rect x="27" y="64" width="36" height="4" rx="2" fill="#B7A98C" />
   </>),
+  [AppID.AppMarket]: draw([18, 22, 82, 80], <>
+    <rect x="24" y="40" width="52" height="40" rx="5" fill={CREAM} />
+    <path d="M24 22 H76 L82 42 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0 a8 8 0 0 1 -16 0Z" fill="#889DF0" />
+    <rect x="31" y="57" width="16" height="23" rx="3" fill={BROWN} /><rect x="54" y="57" width="15" height="12" rx="3" fill="#B7A98C" />
+  </>),
 };
 
 export const getAcnhIcon = (appId: string): React.ReactNode =>

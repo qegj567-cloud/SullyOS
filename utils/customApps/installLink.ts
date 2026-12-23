@@ -36,8 +36,8 @@ export function takeCustomAppInstallParam(): string | null {
 export type CustomAppLinkFailure = 'list-unavailable' | 'revoked' | 'not-listed' | 'platform-restricted' | 'download-failed' | 'mismatch' | 'invalid-package';
 
 export class CustomAppLinkError extends Error {
-  constructor(readonly reason: CustomAppLinkFailure, message: string, readonly revokeReason?: string) {
-    super(message);
+  constructor(readonly reason: CustomAppLinkFailure, message: string, readonly revokeReason?: string, options?: { cause: unknown }) {
+    super(message, options);
   }
 }
 
@@ -51,7 +51,8 @@ const MESSAGES: Record<CustomAppLinkFailure, string> = {
   'invalid-package': 'App 包不合规',
 };
 
-const fail = (reason: CustomAppLinkFailure, message = MESSAGES[reason], revokeReason?: string) => new CustomAppLinkError(reason, message, revokeReason);
+const fail = (reason: CustomAppLinkFailure, message = MESSAGES[reason], revokeReason?: string, cause?: unknown) =>
+  new CustomAppLinkError(reason, message, revokeReason, cause === undefined ? undefined : { cause });
 
 /** 下载托管的包。边读边数字节，超过包的上限就断开：响应里声明的长度不可信。 */
 async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promise<Blob> {
@@ -66,11 +67,11 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
     } as RequestInit);
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw fail('download-failed');
+    throw fail('download-failed', undefined, undefined, error);
   }
   // 拉名单和下载之间被撤销了：托管端对撤销的包回 410
   if (response.status === 410) throw fail('revoked');
-  if (!response.ok || !response.body) throw fail('download-failed');
+  if (!response.ok || !response.body) throw fail('download-failed', undefined, undefined, `HTTP ${response.status}`);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -87,7 +88,7 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
     }
   } catch (error) {
     if (error instanceof CustomAppLinkError || signal?.aborted) throw error;
-    throw fail('download-failed');
+    throw fail('download-failed', undefined, undefined, error);
   }
   return new Blob(chunks as BlobPart[]);
 }
@@ -116,7 +117,7 @@ export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?
     const { readCustomAppPackage } = await import('./package');
     pkg = await readCustomAppPackage(blob);
   } catch (error) {
-    throw fail('invalid-package', error instanceof Error && error.message ? error.message : MESSAGES['invalid-package']);
+    throw fail('invalid-package', error instanceof Error && error.message ? error.message : MESSAGES['invalid-package'], undefined, error);
   }
   // 托管端给的东西也当不可信输入：内容和指纹对不上，就不是审核人看过的那个包
   if (await customAppFingerprint(pkg) !== fingerprint) throw fail('mismatch');
