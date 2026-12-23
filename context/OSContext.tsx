@@ -43,6 +43,7 @@ import { CUSTOM_APP_DATA_CHANGED_EVENT, type CustomAppDataChange } from '../util
 import { mergeMountedWorldbooks } from '../utils/worldbook';
 import { customAppPlaysSound, primeCustomAppAudio } from '../utils/customApps/hostAudio';
 import { getInstalledCustomAppsSnapshot, loadInstalledCustomApps } from '../utils/customApps/installed';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from '../utils/customApps/review';
 import { customAppWidgetKeeper } from '../utils/customApps/widgets';
 import { needsSquareImageMigration, squareImageMigrationPatch } from '../utils/launcherSquareImageMigration';
 import { isDevDebugAvailable } from '../utils/devDebug';
@@ -6394,6 +6395,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     openApp(AppID.AppManager);
   };
   const openAppManagerToInstallLink = (fingerprint: string) => {
+    // App Store 构建不带自定义 App（docs/ios-package.md），点安装链接进来时说明一句
+    if (!packageHas('customApps')) { addToast(CUSTOM_APP_UNSUPPORTED_MESSAGE, 'info'); return; }
     setAppManagerInstallLink(fingerprint);
     openApp(AppID.AppManager);
   };

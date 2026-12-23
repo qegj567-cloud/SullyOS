@@ -608,4 +608,20 @@ const AppManagerApp: React.FC = () => {
   );
 };
 
-export default AppManagerApp;
+/** App Store 构建不带自定义 App（docs/ios-package.md），应用管理里只有内置应用的开关。 */
+const BuiltinAppManager: React.FC = () => {
+  const { closeApp } = useOS();
+  return (
+    <div className="h-full w-full bg-slate-50 flex flex-col relative">
+      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="h-14 flex items-center gap-2 px-4">
+          <BackButton onClick={closeApp} className="text-slate-600" />
+          <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">应用管理</h1>
+        </div>
+      </div>
+      <BuiltinAppList />
+    </div>
+  );
+};
+
+export default packageHas('customApps') ? AppManagerApp : BuiltinAppManager;

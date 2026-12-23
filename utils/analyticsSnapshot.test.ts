@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
-const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+const ios = vi.hoisted(() => ({ on: false, store: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
 const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
@@ -1181,7 +1181,15 @@ it('自定义 App 数用 count() 取，不把带代码的包整表读出来', as
         expect((await collectFeatureFlagsAsync(src)).自定义App数).toBe('4+');
         expect(count).toHaveBeenCalledWith('custom_apps');
         expect(getAll).not.toHaveBeenCalled();
+        // App Store 构建不带自定义 App：备份带来的不算，也不报调模型那一格
+        ios.on = ios.store = true;
+        installedApps.snapshot = { apps: [{ grants: { shortcutCharacters: ['c1'] }, permissions: ['status'], shortcuts: [] }], loaded: true };
+        const store = await collectFeatureFlagsAsync(src);
+        expect(store.自定义App数).toBe('0');
+        expect('调模型不询问的App数' in store).toBe(false);
     } finally {
+        ios.on = ios.store = false;
+        installedApps.snapshot = { apps: [], loaded: false };
         count.mockRestore();
         getAll.mockRestore();
     }

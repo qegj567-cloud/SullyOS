@@ -145,6 +145,7 @@ export const INSTALLED_APPS: AppConfig[] = [
  */
 export const isAppInPackage = (appId: AppID): boolean => {
   if (appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) return packageHas('xiaohongshu');
+  if (appId === AppID.CustomApp) return packageHas('customApps');
   return true;
 };
 

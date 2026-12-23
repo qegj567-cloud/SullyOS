@@ -5,6 +5,7 @@
 // 存的那份是设备状态：sullyos_notice_ 前缀让各用户空间共用、不随迁入独立用户带走，
 // 备份由 userSpaceBackup.ts 的 privateLocalExcluded 排除（下次拉取就有）。
 // 装还是走链接安装那一条路（installLink.ts），这里只负责列出来。
+import { packageHas } from '../iosPackage';
 import { PACKAGE_MAX_BYTES } from './limits';
 import { CUSTOM_APP_REVIEW_URL, FINGERPRINT_PATTERN, normalizeCustomAppContentFlags, type CustomAppContentFlag } from './review';
 import type { CustomAppSummary } from './installed';
@@ -115,9 +116,10 @@ export function readStoredCustomAppCatalog(): CustomAppCatalog | null {
 
 /**
  * 拉一次目录，成功就存进本机。失败、格式不对返回 null，本机那份不动。
- * 服务器回 304（目录没变）时用本机那份。
+ * 服务器回 304（目录没变）时用本机那份。App Store 构建不带自定义 App，不发请求。
  */
 export async function fetchCustomAppCatalog(): Promise<CustomAppCatalog | null> {
+  if (!packageHas('customApps')) return null;
   try {
     const response = await fetch(`${CUSTOM_APP_REVIEW_URL}/catalog`, {
       // 每次找服务器确认有没有变，没变不整份重下

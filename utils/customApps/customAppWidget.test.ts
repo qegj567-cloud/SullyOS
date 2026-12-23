@@ -14,7 +14,7 @@ vi.mock('../../components/launcher/widgetTypes', () => ({ useLauncherLook: () =>
 vi.mock('../../components/launcher/TemplateWidgetFrame', () => ({ TemplateWidgetFrame: () => createElement('i', { 'data-frame': '' }) }));
 vi.mock('../../components/launcher/WidgetCard', () => ({ WidgetCard: ({ children }: { children: unknown }) => createElement('div', { 'data-card': '' }, children as never) }));
 vi.mock('../db', () => ({ DB: { getCustomAppData } }));
-vi.mock('../iosPackage', () => ({ packageHas: () => false }));
+vi.mock('../iosPackage', () => ({ packageHas: (feature: string) => feature === 'customApps' }));
 vi.mock('./installed', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./installed')>()),
   useInstalledCustomApps: () => ({ apps: apps.value }),

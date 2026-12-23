@@ -41,6 +41,8 @@ export interface CustomAppLaunchCheck {
  * iOS 包例外，只放行这次核对确认过审的，见函数里那道闸。
  */
 export async function checkCustomAppBeforeLaunch(app: InstalledCustomApp): Promise<CustomAppLaunchCheck> {
+  // App Store 构建一个都不运行，也不拿本机存的旧名单改写这一行：行和授权原样留给别的版本用
+  if (!packageHas('customApps')) return { app, blocked: true, blockedReason: 'unreviewed' };
   void refreshCustomAppReview().catch(() => {});
   const { list, freshness } = await loadCustomAppReviewListForLaunch();
   trackCustomAppReviewListLoaded(freshness);

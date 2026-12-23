@@ -2,7 +2,7 @@
 // 粘贴安装链接和带着 ?install-app= 打开网页走同一条路，下载到的包之后照导入文件一样进安装页。
 // 设计见 docs/custom-apps.md「安装的几条路」。
 import { PACKAGE_MAX_BYTES } from './limits';
-import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
+import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
 import { packageHas } from '../iosPackage';
 import { fetchCustomAppReviewList } from './reviewList';
 import type { CustomAppPackage } from './types';
@@ -97,6 +97,7 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
  * 不合规抛 CustomAppLinkError；signal 中止时抛出的是中止本身，调用方按取消处理。
  */
 export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?: AbortSignal): Promise<CustomAppPackage> {
+  if (!packageHas('customApps')) throw fail('platform-restricted', CUSTOM_APP_UNSUPPORTED_MESSAGE);
   // 只认这次新拉到的名单：本机存的那份可能是撤销之前的，拿它放行等于让撤销的包还能装
   const list = await fetchCustomAppReviewList();
   signal?.throwIfAborted();

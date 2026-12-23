@@ -7,8 +7,8 @@ vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
-const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+const ios = vi.hoisted(() => ({ on: false, store: false }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 const installed = vi.hoisted(() => ({ snapshot: { apps: [] as unknown[], loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installed.snapshot }));
 
@@ -58,6 +58,7 @@ it('summarizes the manual avatar choice without sending the whitebox stylesheet'
 
 afterEach(() => {
     ios.on = false;
+    ios.store = false;
     installed.snapshot = { apps: [], loaded: false };
 });
 
@@ -99,6 +100,9 @@ it('安装列表还没载入时说明不可判断，iOS 安装包也给这一项
     ios.on = true;
     installed.snapshot = { apps: [], loaded: true };
     expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toMatchObject({ 已安装数: 0 });
+    // App Store 构建不带自定义 App
+    ios.store = true;
+    expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toBe('此版本不支持自定义应用');
 });
 
 it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留在本机', async () => {

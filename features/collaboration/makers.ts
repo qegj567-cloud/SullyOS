@@ -20,6 +20,7 @@ import { CUSTOM_APP_DEV_GUIDE_RULES, CUSTOM_APP_SAMPLE } from '../../utils/custo
 import { PACKAGE_CODE_MAX_BYTES } from '../../utils/customApps/limits';
 import { validateManifest } from '../../utils/customApps/manifest';
 import { validateCustomAppCode } from '../../utils/customApps/package';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from '../../utils/customApps/review';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import { packageHas } from '../../utils/iosPackage';
 import { CUSTOM_APP_PERMISSION_TEXT, CUSTOM_APP_SCENE_TEXT, CUSTOM_APP_SHORTCUTS_TEXT, CUSTOM_APP_TRIGGER_TEXT, customAppPurposesOf, customAppWriteTargetText } from '../../components/customApps/CustomAppPermissions';
@@ -374,7 +375,7 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
     if (!result.ok) errors.push(result.error);
   } else if (artifact.kind === 'custom-app') {
     // 制作器做出来的是没过审的包，iOS 包装不了：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
-    if (!packageHas('customAppMaker')) errors.push('此版本仅支持安装通过审核的应用');
+    if (!packageHas('customAppMaker')) errors.push(packageHas('customApps') ? '此版本仅支持安装通过审核的应用' : CUSTOM_APP_UNSUPPORTED_MESSAGE);
     try { installableToCustomAppPackage(artifact); } catch (error) { errors.push((error as Error).message); }
   }
   else if (artifact.kind === 'appearance-preset' && (!artifact.payload.theme || typeof artifact.payload.theme !== 'object')) errors.push('外观预设缺少 theme 配置。');

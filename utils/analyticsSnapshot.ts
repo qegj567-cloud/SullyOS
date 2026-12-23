@@ -59,7 +59,7 @@ import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
@@ -814,6 +814,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
  * 装着的 App 都用不上这个功能，或者安装列表还没读出来时不接；后一种这份快照里也没有「调模型不询问的App数」。
  */
 function customAppChatUseSuffix(): string {
+    if (!packageHas('customApps')) return '';
     const { apps, loaded } = getInstalledCustomAppsSnapshot();
     const usable = loaded ? apps.filter((app) => app.shortcuts.length > 0 || app.permissions.includes('status')) : [];
     if (!usable.length) return '';
@@ -827,6 +828,7 @@ function customAppChatUseSuffix(): string {
  * 还没读出来就不报这一格：为一条统计去整表读包不值得，包里的代码一个就能有 20 MB。
  */
 function customAppNoAskFlag(): Record<string, string> {
+    if (!packageHas('customApps')) return {};
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return {};
     return { 调模型不询问的App数: bucketFewCount(installed.apps.filter((app) => app.grants.modelNoAsk === true).length) };
@@ -847,8 +849,8 @@ export async function collectFeatureFlagsAsync(
         import('../features/collaboration/store')
             .then(module => module.CollaborationStore.getUsageCounts())
             .catch(() => ({ sessions: 0, messages: 0, assets: 0 })),
-        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
-        DB.countStoreRows('custom_apps').catch(() => 0),
+        // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来。App Store 构建不带自定义 App，备份带来的不算
+        packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
     const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
     return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };

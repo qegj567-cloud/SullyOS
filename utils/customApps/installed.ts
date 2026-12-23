@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
-import { CUSTOM_APP_RESTRICTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
+import { CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
 import { fetchCustomAppReviewList, readStoredCustomAppReviewList } from './reviewList';
 import { editCustomAppSecret } from './grantEdits';
 import { customAppSecretKey, keepCustomAppSecrets } from './network';
@@ -165,11 +165,11 @@ export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnaps
 }
 
 /**
- * 这个 App 现在打不打得开：没停用，并且 iOS 包只运行过审的（docs/ios-package.md）。
- * 桌面图标、应用管理的「打开」、私聊里的「打开」按钮共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
+ * 这个 App 现在打不打得开：没停用，iOS 包只运行过审的，App Store 构建一个都不运行（docs/ios-package.md）。
+ * 桌面图标、桌面组件、应用管理的「打开」、私聊里的「打开」按钮、供角色使用共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
  */
 export const canOpenCustomApp = (app: Pick<CustomAppSummary, 'disabled' | 'source'>): boolean =>
-  !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
+  packageHas('customApps') && !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
 
 /**
  * 桌面上一个 App 组件怎么画：App 装着、还登记着这个组件、能打开就画内容；停用了、这台设备上打不开（iOS 包里没过审、
@@ -239,6 +239,7 @@ const withoutReviewedGrants = (grants: CustomAppGrants): CustomAppGrants => {
 export class CustomAppInstallRefusedError extends Error {}
 
 export async function installCustomApp(pkg: CustomAppPackage): Promise<InstalledCustomApp> {
+  if (!packageHas('customApps')) throw new CustomAppInstallRefusedError(CUSTOM_APP_UNSUPPORTED_MESSAGE);
   const fingerprint = await customAppFingerprint(pkg);
   let list = readStoredCustomAppReviewList();
   if (!packageHas('unreviewedCustomApps')) {

@@ -35,7 +35,7 @@ import { isUsageReminderEnabled } from './usageReminder';
 import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
 import { readBackupPreferences } from './backupPreferences';
 
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { readAppleHealthSettings } from './appleHealth';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
@@ -44,6 +44,7 @@ import { INSTALLED_APPS } from '../constants';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 import { activeCustomAppProxy } from './customApps/networkProxy';
+import { CUSTOM_APP_UNSUPPORTED_MESSAGE } from './customApps/review';
 
 /** 设置摘要里的自动备份。 */
 function autoBackupHelpSummary() {
@@ -89,6 +90,7 @@ function launcherWidgetSummary(source: OSTheme) {
  * 只读已经在内存里的安装列表，不为答疑整表读包（包里的代码一个就能有 20 MB）。
  */
 function customAppSummary() {
+    if (!packageHas('customApps')) return CUSTOM_APP_UNSUPPORTED_MESSAGE;
     const installed = getInstalledCustomAppsSnapshot();
     if (!installed.loaded) return '列表还没载入，本轮不可判断';
     return {
