@@ -27,8 +27,16 @@ export type PdfDocumentLike = {
     destroy?: () => Promise<void> | void;
 };
 
+type CMapReaderFactoryLike = new () => {
+    fetch: (request: { name: string }) => Promise<{ cMapData: Uint8Array; compressionType: number }>;
+};
+
 type PdfJsLike = {
-    getDocument: (src: { data: ArrayBuffer; isEvalSupported?: boolean }) => { promise: Promise<PdfDocumentLike> };
+    getDocument: (src: {
+        data: ArrayBuffer;
+        isEvalSupported?: boolean;
+        CMapReaderFactory?: CMapReaderFactoryLike;
+    }) => { promise: Promise<PdfDocumentLike> };
     GlobalWorkerOptions?: { workerSrc?: string };
 };
 
@@ -41,7 +49,11 @@ export interface PdfTextResult {
     text: string;
     pageCount: number;
     extractedPages: number;
+    /** 明显没读出文字（扫描件、字体不受支持）。调用方应提示用户并停下，不拿 text 往下走。 */
+    unreadable: boolean;
 }
+
+export const PDF_UNREADABLE_MESSAGE = '无法读取此 PDF 的文字，可能是扫描件，或所用字体不受支持。扫描件请先进行 OCR 识别后再导入。';
 
 export interface ExtractPdfTextOptions {
     maxPages?: number;
@@ -218,6 +230,20 @@ export const pdfItemsToText = (items: PdfTextItemLike[]): string => {
     return joinPdfLines(lines);
 };
 
+/**
+ * 三页以下字少属于正常短文档，只有一个字都没有才算读不出。
+ * 页数多起来后，平均每页不到 10 个字（只剩页码、水印），或三分之二以上的页面没有字，也算读不出；
+ * 比例放宽到三分之二，是为了不误伤插图页多的书。
+ */
+const isUnreadable = (pages: string[]): boolean => {
+    // 控制字符、私用区字符和替换符不算文字：字体缺映射表时，字形常落在这些码位。
+    const counts = pages.map(text => text.replace(/[\s\p{Cc}\p{Co}\uFFFD]/gu, '').length);
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    if (total === 0) return true;
+    const blankPages = counts.filter(count => count === 0).length;
+    return pages.length >= 3 && (total < pages.length * 10 || blankPages > pages.length * 2 / 3);
+};
+
 export const extractPdfDocumentText = async (
     pdf: PdfDocumentLike,
     options: ExtractPdfTextOptions = {},
@@ -239,11 +265,10 @@ export const extractPdfDocumentText = async (
         options.onProgress?.({ page: pageNumber, totalPages: extractedPages });
     }
 
-    return {
-        text: pages.filter(Boolean).join('\n\n').trim(),
-        pageCount: pdf.numPages,
-        extractedPages,
-    };
+    const text = pages.filter(Boolean).join('\n\n').trim();
+    const unreadable = isUnreadable(pages);
+    if (unreadable) console.warn(`[PDF] 未读出文字：共 ${pdf.numPages} 页，读取 ${extractedPages} 页，得到 ${text.length} 个字符`);
+    return { text, pageCount: pdf.numPages, extractedPages, unreadable };
 };
 
 export const extractPdfText = async (
@@ -251,9 +276,28 @@ export const extractPdfText = async (
     options: ExtractPdfTextOptions = {},
 ): Promise<PdfTextResult> => {
     const pdfjs = await loadPdfJs();
-    const pdf = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
+    let cMapError: unknown;
+    // 部分中日韩 PDF 只写字形编号，没有映射表就解不出文字；映射表随包分发，见 docs/ios-package.md。
+    const pdf = await pdfjs.getDocument({
+        data,
+        isEvalSupported: false,
+        CMapReaderFactory: class {
+            async fetch({ name }: { name: string }) {
+                try {
+                    const { loadPdfCMap } = await import('./pdfCMaps');
+                    return { cMapData: await loadPdfCMap(name), compressionType: bundledPdfJs.CMapCompressionType.BINARY };
+                } catch (error) {
+                    cMapError = error;
+                    throw error;
+                }
+            }
+        },
+    }).promise;
     try {
-        return await extractPdfDocumentText(pdf, options);
+        const result = await extractPdfDocumentText(pdf, options);
+        // pdf.js 会吞掉映射表的加载失败，只是少掉那部分字；这里抛出来，避免拿残缺的正文往下走。
+        if (cMapError) throw new Error('PDF 字体数据加载失败，请检查网络后重试', { cause: cMapError });
+        return result;
     } finally {
         await pdf.destroy?.();
     }
