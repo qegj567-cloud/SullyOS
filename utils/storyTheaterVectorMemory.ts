@@ -5,8 +5,20 @@ import { deleteMemoryNode } from './memoryPalace/deleteMemoryNode';
 import { updateStoredMemoryNode } from './memoryPalace/vectorStore';
 import { deleteVector as deleteRemoteVector } from './memoryPalace/supabaseVector';
 import { storyTheaterThreadId } from './storyTheater';
+import { bm25Index } from './memoryPalace/bm25Index';
+import { notifyMemoryNodesChanged } from './memoryPalace/nodeChanges';
 
 const storyDateHeading = '剧情时间：';
+
+/** This is called only after the archive transaction has committed. */
+export function notifyStoryVectorsSaved(threadId: string, nodes: MemoryNode[]): void {
+    try {
+        bm25Index.onNodesSaved(nodes);
+        notifyMemoryNodesChanged(threadId);
+    } catch (error) {
+        console.warn('[StoryTheater] 独立向量已保存，本地索引刷新失败', error);
+    }
+}
 
 /** Keep the editable date in the indexed text so recall and the timeline always read the same event. */
 export function storyVectorReviewContent(item: StoryArchiveReviewItem): string {

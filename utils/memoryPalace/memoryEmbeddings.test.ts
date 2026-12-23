@@ -37,3 +37,11 @@ it('分段不拆开 emoji，短摘要保持原请求和原向量', async () => {
     await getMemoryEmbeddings([{ content: '短摘要', isBoxSummary: true }], config);
     expect(getEmbeddings).toHaveBeenLastCalledWith(['短摘要'], config);
 });
+
+it('普通记忆也拒绝全零向量和跨节点维度不一致', async () => {
+    const nodes = [{ content: '出发' }, { content: '抵达' }];
+    vi.mocked(getEmbeddings).mockResolvedValue([new Float32Array([1, 0]), new Float32Array([0, 0])]);
+    await expect(getMemoryEmbeddings(nodes, config)).rejects.toThrow('全零向量');
+    vi.mocked(getEmbeddings).mockResolvedValue([new Float32Array([1, 0]), new Float32Array([1])]);
+    await expect(getMemoryEmbeddings(nodes, config)).rejects.toThrow('维度不一致');
+});

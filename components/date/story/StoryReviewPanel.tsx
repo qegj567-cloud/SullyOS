@@ -24,7 +24,9 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
     const [saveFailed, setSaveFailed] = useState(false);
     const lock = useRef(false);
     const inputs = useRef(new Map<string, HTMLTextAreaElement>());
-    const canConfirm = items.length > 0 && items.every(item => item.content.trim());
+    const blankIndex = items.findIndex(item => !item.content.trim());
+    const incompleteReason = items.length === 0 ? '请先添加一条记忆，再确认归档。'
+        : blankIndex >= 0 ? `第 ${blankIndex + 1} 条记忆缺少正文，请填写或移除后再确认归档。` : '';
 
     function edit(id: string, change: Partial<Pick<StoryArchiveReviewItem, 'content' | 'storyDate'>>) {
         setItems(previous => previous.map(item => item.id === id ? { ...item, ...change } : item));
@@ -130,7 +132,8 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
         <footer className="shrink-0 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-slate-200 bg-stone-100">
             <div className="mx-auto max-w-xl">{error && <p role="alert" className="mb-2 text-xs text-rose-700">{error}</p>}
                 {saveFailed && <button type="button" className="mb-2 min-h-10 text-xs text-violet-700" onClick={() => void leaveAfterConflict()}>重新读取本机草稿并返回</button>}
-                <button type="button" disabled={busy || !canConfirm} onClick={() => void finish('confirm')} className="w-full h-12 rounded-xl text-white bg-violet-700 text-sm font-semibold disabled:opacity-40">{busy ? '处理中…' : '确认归档（' + items.length + ' 条）'}</button>
+                {incompleteReason && <p role="status" className="mb-2 text-xs text-slate-600">{incompleteReason}</p>}
+                <button type="button" disabled={busy || !!incompleteReason} onClick={() => void finish('confirm')} className="w-full h-12 rounded-xl text-white bg-violet-700 text-sm font-semibold disabled:opacity-40">{busy ? '处理中…' : '确认归档（' + items.length + ' 条）'}</button>
             </div>
         </footer>{confirmDialog}
     </div>;

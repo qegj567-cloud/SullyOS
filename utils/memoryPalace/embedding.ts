@@ -133,10 +133,13 @@ async function callEmbeddingAPI(
         body.dimensions = config.dimensions;
     }
 
+    await waitForPalaceRequest();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 180_000);
     try {
-        await waitForPalaceRequest();
         const response = await fetch(url, {
             method: 'POST',
+            signal: controller.signal,
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${config.apiKey}`,
@@ -179,17 +182,29 @@ async function callEmbeddingAPI(
         }
 
         const data = await response.json();
-
-        if (!data.data || !Array.isArray(data.data)) {
-            throw new Error(`Embedding API returned unexpected format: ${JSON.stringify(data).slice(0, 200)}`);
+        const rows = data?.data;
+        // Some compatible endpoints omit every index and return input order.
+        // A partial or duplicate index cannot reliably associate text with its vector.
+        const invalidResponse = (message: string) => Object.assign(new Error(message), { status: response.status });
+        if (!Array.isArray(rows) || rows.length !== input.length) {
+            throw invalidResponse('Embedding 返回的向量条数与本批输入不符');
         }
-
-        // OpenAI 格式: data[].embedding[]
-        // 按 index 排序确保顺序正确
-        const sorted = [...data.data].sort((a: any, b: any) => a.index - b.index);
-        return sorted.map((item: any) => item.embedding as number[]);
+        const indexed = rows.some(row => row?.index !== undefined);
+        const vectors: number[][] = [];
+        for (const [position, row] of rows.entries()) {
+            const index = indexed ? row?.index : position;
+            if (!Number.isInteger(index) || index < 0 || index >= input.length || vectors[index] !== undefined) {
+                throw invalidResponse('Embedding 返回了缺失、重复或越界的向量序号');
+            }
+            if (!Array.isArray(row?.embedding) || !row.embedding.length || !row.embedding.every(Number.isFinite)) {
+                throw invalidResponse('Embedding 返回的向量为空或包含无效数值');
+            }
+            vectors[index] = row.embedding;
+        }
+        return vectors;
 
     } catch (err: any) {
+        if (controller.signal.aborted) throw new Error('Embedding 请求超时，请检查连接后重试');
         const status: number | undefined = err?.status;
         // 参数类 4xx 重试同样的请求不会变好；网络错误 / 5xx / 429 才值得重试一次
         const retryable = status === undefined || status >= 500 || status === 429;
@@ -221,6 +236,8 @@ async function callEmbeddingAPI(
             return results;
         }
         throw err;
+    } finally {
+        clearTimeout(timeout);
     }
 }
 

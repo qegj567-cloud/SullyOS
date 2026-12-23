@@ -1,16 +1,15 @@
-import type { APIConfig, Message, StoryArchiveReviewDraft, StoryArchiveReviewItem, StoryTheaterEntry } from '../types';
+import type { APIConfig, Message, StoryArchiveReviewDraft, StoryArchiveReviewItem, StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import { DB, openDB } from './db';
 import { crc32 } from './crc32';
 import { makeStoryTheaterId, selectStoryArchiveBatch, storyTheaterThreadId } from './storyTheater';
 import { acquireArchiveLock, generateStoryArchiveSummary, resolveTheaterEntryCharMeta } from './storyTheaterArchive';
 import { runMemoryTransaction, txRequest, vecForStorage } from './memoryPalace/db';
-import { bm25Index } from './memoryPalace/bm25Index';
-import { notifyMemoryNodesChanged } from './memoryPalace/nodeChanges';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './memoryPalace/types';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
-import { storyVectorReviewContent } from './storyTheaterVectorMemory';
+import { notifyStoryVectorsSaved, storyVectorReviewContent } from './storyTheaterVectorMemory';
 import { datedStoryEvent } from './storySummaryBoxes';
 import { storyArchiveTimeContext } from './storyChronology';
+import { hasRunnableMemoryPalaceLlm } from './memoryPalace/pipeline';
 
 type ReviewApi = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>;
 type VectorEntry = { node: MemoryNode; vector: MemoryVector };
@@ -106,6 +105,9 @@ export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigg
         const batch = trigger === 'auto' ? selectStoryArchiveBatch(rows, entry.archiveAfter, entry.archiveKeepRecent ?? 5) : rows;
         if (!batch.length) return null;
         if (trigger === 'manual' && batch[batch.length - 1].role !== 'assistant') throw new Error('请等本轮回复完成后再总结');
+        if (trigger === 'auto' && entry.archiveStrategy === 'vector' && !hasRunnableMemoryPalaceLlm(api)) {
+            throw new Error('请在记忆宫殿设置补全提取用的副 API，或配置可用的主 API。原文仍未归档');
+        }
         const time = storyArchiveTimeContext(entry, history, batch);
         const draft: StoryArchiveReviewDraft = {
             id: makeStoryTheaterId(), revision: 0, strategy: trigger === 'manual' ? 'summary' : entry.archiveStrategy,
@@ -140,17 +142,36 @@ export function discardStoryArchiveReview(entryId: string, draftId: string, revi
     });
 }
 
+/** Only acknowledge a replay if the currently stored events match the edits being confirmed. */
+async function matchesArchivedItems(archive: StoryTheaterArchive, threadId: string, items: StoryArchiveReviewItem[]) {
+    if (archive.strategy === 'summary') {
+        const stored = archive.reviewItems ?? [];
+        return stored.length === items.length && stored.every((row, index) => row.id === items[index].id
+            && row.content === items[index].content && row.storyDate === items[index].storyDate);
+    }
+    const ids = archive.memoryNodeIds ?? [];
+    if (!archive.reviewedVector || ids.length !== items.length) return false;
+    const db = await openDB();
+    const nodes = db.transaction('memory_nodes').objectStore('memory_nodes');
+    const stored = await Promise.all(ids.map(id => txRequest<MemoryNode | undefined>(nodes.get(id))));
+    return stored.every((node, index) => node?.charId === threadId && node.content === storyVectorReviewContent(items[index]));
+}
+
 export function confirmStoryArchiveReview(entryId: string, draftId: string, revision: number, edited: StoryArchiveReviewItem[],
     embedding?: EmbeddingConfig, remote?: RemoteVectorConfig): Promise<StoryTheaterEntry> {
     return withReviewLock(entryId, async () => {
         const entry = await freshEntry(entryId);
-        if (entry.archives.some(box => box.id === draftId)) return entry;
-        const draft = requireDraft(entry, draftId, revision);
         const items = edited.map(item => ({ id: item.id, content: item.content.trim(), storyDate: item.storyDate.trim() }));
+        const threadId = storyTheaterThreadId(entryId);
+        const archived = entry.archives.find(box => box.id === draftId);
+        if (archived) {
+            if (await matchesArchivedItems(archived, threadId, items)) return entry;
+            throw new Error('这份草稿已归档，已存内容与本页不同。本页修改未写入，请重新读取本机记录');
+        }
+        const draft = requireDraft(entry, draftId, revision);
         if (!items.length || items.some(item => !item.id || !item.content) || new Set(items.map(item => item.id)).size !== items.length) {
             throw new Error('请保留至少一条事件，并填写每一条的正文');
         }
-        const threadId = storyTheaterThreadId(entryId);
         verifySource(entry, storyRows(await DB.getMessagesByCharId(threadId, true), entryId), draft);
         const now = Date.now();
         const commit = (vectors: VectorEntry[]) => changeEntry(entryId, ['messages', ...(vectors.length ? ['memory_nodes', 'memory_vectors'] : [])], async (fresh, tx) => {
@@ -171,7 +192,7 @@ export function confirmStoryArchiveReview(entryId: string, draftId: string, revi
             }] };
         });
         if (draft.strategy === 'summary') return commit([]);
-        if (!embedding?.apiKey || !embedding.model || !embedding.baseUrl) throw new Error('请先完成独立向量配置，草稿已保留');
+        if (!embedding?.apiKey?.trim() || !embedding.model?.trim() || !embedding.baseUrl?.trim()) throw new Error('请先完成独立向量配置，草稿已保留');
         if (items.some(item => storyVectorReviewContent(item).length > 4000)) throw new Error('单条向量记忆超过 4000 字，请拆成多条后确认');
         const nodes: MemoryNode[] = items.map(item => ({
             id: makeStoryTheaterId(), charId: threadId, content: storyVectorReviewContent(item), room: 'living_room', importance: 6,
@@ -179,8 +200,7 @@ export function confirmStoryArchiveReview(entryId: string, draftId: string, revi
         }));
         let saved!: StoryTheaterEntry;
         await vectorizeAndStore(nodes, embedding, remote, { skipDedup: true, commit: async vectors => { saved = await commit(vectors); } });
-        bm25Index.onNodesSaved(nodes);
-        notifyMemoryNodesChanged(threadId);
+        notifyStoryVectorsSaved(threadId, nodes);
         return saved;
     });
 }

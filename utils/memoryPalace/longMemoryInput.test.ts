@@ -6,7 +6,7 @@ import { storyArchiveFloorTimes } from '../storyChronology';
 import { createStoryTheaterDraft, storyTheaterThreadId } from '../storyTheater';
 import { extractExternalMemoryText, parseCompleteExternalMemoryReply, splitExternalMemoryText, EXTERNAL_MEMORY_TIMEOUT_MS } from './externalMemory';
 
-vi.mock('../safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('../safeApi', async original => ({ ...await original<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
 const fetchJson = vi.mocked(safeFetchJson);
 const config = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'test' };
 const message = (content: string, id = 1): Message => ({ id, charId: 'c', type: 'text', role: 'assistant', content, timestamp: 1792692000000, metadata: { source: 'story_theater_memory' } });
@@ -29,13 +29,27 @@ describe('long scene extraction', () => {
         const { memories } = await extractMemoriesFromBuffer(batch, charId, '剧场', config, undefined, undefined, [], [], dates);
         const payload = JSON.parse(String(fetchJson.mock.calls[0][1]?.body));
         expect(payload.messages[1].content).toContain('【剧情时间标记：登基前一夜】');
+        expect(payload.messages[1].content).toContain('[剧情正文]: 入梦');
         expect(payload.messages[1].content).not.toMatch(/\[\d{4}-\d\d-\d\d/);
         expect(payload.messages[0].content).not.toContain('date 必填');
+        expect(payload.messages[0].content).toContain('第三人称');
+        expect(payload.messages[0].content).not.toContain('你是 剧场');
         expect(memories[0].createdAt).toBe(floors[0].timestamp);
         await extractMemoriesFromBuffer([message('日常相处')], 'c', '角色', config, undefined, undefined, [], [], dates);
         const real = JSON.parse(String(fetchJson.mock.calls[1][1]?.body));
         expect(real.messages[0].content).toContain('date 必填');
         expect(real.messages[1].content).toMatch(/\[\d{4}-\d\d-\d\d/);
+    });
+    it.each([
+        '[{"content":"开头保留下来","room":"living_room"},{"content":"结尾断',
+        '[{"content":"第一幕","room":"living_room"},{"content":"第二幕"}]',
+        '[{"content":" ","room":"living_room"}]',
+        '[{"content":"第一幕","room":"living_room"},null]',
+    ])('独立向量整批拒绝不完整的结果 %s', async text => {
+        const charId = storyTheaterThreadId('dream');
+        const floor = { ...message('梦里还玉'), charId, metadata: { source: 'story_theater' } };
+        fetchJson.mockResolvedValue(reply(text));
+        await expect(extractMemoriesFromBuffer([floor], charId, '梦', config, undefined, undefined, [], [], new Map())).rejects.toThrow();
     });
     it('sends the entire scene and the subsequent Kanata message, including text beyond 600 characters', async () => {
         const scene = '<scene_header>场景</scene_header><story_text>' + '场景描写。'.repeat(200) + '结尾约定一起去海边。</story_text>';
