@@ -75,7 +75,7 @@ App 图标占 1 × 1。组件的可选尺寸登记在 `utils/launcherWidgetKinds
 
 横竖屏各存一份，是因为坐标绑定了列数，同一份坐标没法同时适配 4 列和 8 列。各存一份就不需要规定「换方向时怎么重排」，两边都能完全按自己的意思摆。
 
-方向由 `useLauncherOrientation` 用窗口的横竖判断，结果写在根节点的 `data-launcher-orientation` 上，横屏专用的 CSS 都挂在这个属性下，不另写方向媒体查询，保证 JS 选的网格和 CSS 用的是同一个判断。美化分享的静态预览恒为竖屏，因为预览框是竖的手机形状，和窗口方向无关。
+方向由 `useLauncherOrientation` 用 `isLandscapeViewport()` 判断（竖屏弹出键盘后窗口可能宽大于高，不算横屏），结果写在根节点的 `data-launcher-orientation` 上，横屏专用的 CSS 都挂在这个属性下，不另写方向媒体查询，保证 JS 选的网格和 CSS 用的是同一个判断。美化分享的静态预览恒为竖屏，因为预览框是竖的手机形状，和窗口方向无关。
 
 ## 整理模式
 

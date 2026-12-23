@@ -90,7 +90,7 @@ export default function HomeFigureEditor({paletteId, name, ownerId, value, seedS
         setReady(false);setRebuilding(true);setError('');revision.current++;
         setState(flipHomeFigurePart(state,key));
     };
-    return <div className="home-figure-editor fixed inset-0 z-[80] flex flex-col bg-[#f4f5ef] text-[#26372c]" style={{...homelyPaletteStyle(paletteId), paddingTop: 'var(--chrome-top)', paddingBottom: 'var(--safe-bottom)'}}>
+    return <div className="sully-side-inset home-figure-editor fixed inset-0 z-[80] flex flex-col bg-[#f4f5ef] text-[#26372c]" style={{...homelyPaletteStyle(paletteId), paddingTop: 'var(--chrome-top)', paddingBottom: 'var(--safe-bottom)'}}>
         <header className="home-figure-editor-header flex shrink-0 items-center gap-3 px-4 py-3 border-b border-black/10">
             <button className="min-h-[44px]" onClick={editingBase && state ? () => setEditingBase(false) : onClose}>{editingBase && state ? '返回 3D' : '取消'}</button>
             <strong className="flex-1 text-sm"><small>3D 形象</small><span>{name}的造型间</span></strong>

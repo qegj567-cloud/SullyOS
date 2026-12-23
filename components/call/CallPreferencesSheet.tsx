@@ -45,7 +45,7 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
         @media (prefers-reduced-motion: reduce) { .sully-call-settings-sheet { animation-duration: .01ms; } }
       `}</style>
       <section
-        className={`sully-call-settings-sheet w-full rounded-t-[1.75rem] border-t px-5 pt-4 shadow-2xl ${lightTheme ? 'border-[#262239]/10 bg-[#f7f5fb]' : 'border-white/12 bg-[#120c22]'}`}
+        className={`sully-call-settings-sheet w-full rounded-t-[1.75rem] border-t pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 shadow-2xl ${lightTheme ? 'border-[#262239]/10 bg-[#f7f5fb]' : 'border-white/12 bg-[#120c22]'}`}
         style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))' }}
         onClick={event => event.stopPropagation()}
       >

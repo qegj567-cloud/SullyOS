@@ -726,7 +726,7 @@ const VRWorldApp: React.FC = () => {
             </React.Suspense>}
             {holidayCharacter && holiday && <div className="fixed inset-0 z-[550] flex items-end bg-black/50" role="presentation" onClick={() => setHolidayCharacter(null)}>
                 <section role="dialog" aria-modal="true" aria-label={holidayCharacter.name + (holiday === 'christmas' ? '的圣诞节' : '的万圣节')}
-                    className="kanata-season-sheet w-full rounded-t-2xl p-5 text-white bg-[#1a2236]" style={{ paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+                    className="kanata-season-sheet w-full rounded-t-2xl p-5 pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] text-white bg-[#1a2236]" style={{ paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-between"><strong>{holidayCharacter.name}</strong>
                         <button className="p-3" onClick={() => setHolidayCharacter(null)} aria-label="关闭角色弹窗"><X size={20}/></button>
                     </div>
@@ -1257,7 +1257,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
     );
     return (
-        <div className="fixed inset-0 z-[80] flex flex-col" style={{ background: 'linear-gradient(180deg,#0c0a1c 0%,#080612 100%)' }}>
+        <div className="sully-side-inset fixed inset-0 z-[80] flex flex-col" style={{ background: 'linear-gradient(180deg,#0c0a1c 0%,#080612 100%)' }}>
             <div className="flex items-center gap-2.5 px-5 pb-3 shrink-0 border-b border-white/8" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
                 <span className="text-[15px] tracking-[0.2em] text-white/95" style={{ fontFamily: `'Noto Serif SC',serif` }}>彼方 · 玩法说明</span>
                 <button onClick={onClose} className="ml-auto p-1.5 rounded-full text-white/60 active:bg-white/10"><X size={19} /></button>
@@ -1929,7 +1929,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
     };
 
     return (
-        <div className="absolute left-3 right-3 z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad('0.75rem'), background: 'rgba(30,24,14,0.66)', border: '1px solid rgba(220,190,120,0.25)', boxShadow: '0 8px 26px rgba(0,0,0,.45)' }}>
             {/* 动作行 */}
             <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/10 shrink-0">
@@ -2542,7 +2542,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
     const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline, bgmActNo);
 
     return (
-        <div className="absolute left-3 right-3 z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad('4rem'), background: 'linear-gradient(165deg,#241c31 0%,#17111f 52%,#0e0a15 100%)', border: '1px solid rgba(201,168,106,0.32)', boxShadow: '0 10px 30px rgba(0,0,0,.5), inset 0 0 60px rgba(0,0,0,.45)' }}>
             {/* 复古质感层（重返1999调性）：纸纹微噪 + 暗角 + 顶部铜金微光 */}
             <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(circle at 50% -10%, rgba(230,213,168,.9), transparent 55%), repeating-linear-gradient(0deg, rgba(255,255,255,.6) 0 1px, transparent 1px 3px)' }} />
@@ -2989,7 +2989,7 @@ const RoomScene: React.FC<{
                 <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(1px 1px at 22% 24%, rgba(255,255,255,.5), transparent), radial-gradient(1px 1px at 72% 16%, rgba(210,220,255,.45), transparent), radial-gradient(1px 1px at 60% 66%, rgba(230,225,255,.4), transparent)', animation: 'vrtwinkle 7s ease-in-out infinite' }} />
                 <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(120% 90% at 50% 30%, transparent 55%, rgba(5,6,14,.45) 100%)' }} />
                 {/* 顶栏 */}
-                <div className="absolute top-0 left-0 right-0 flex items-center gap-2.5 px-4 pb-3 z-[120]"
+                <div className="absolute top-0 left-0 right-0 flex items-center gap-2.5 pl-[max(1rem,calc(var(--safe-left,0px)+0.5rem))] pr-[max(1rem,var(--safe-right,0px))] pb-3 z-[120]"
                     style={{ background: 'linear-gradient(180deg,rgba(5,6,14,.55),transparent)', paddingTop: VR_TOP }}>
                     <button onClick={onClose} aria-label={`离开 ${room.name}`} className="h-10 w-10 -ml-2 rounded-full bg-white/10 backdrop-blur-md active:bg-white/20 text-white/90 border border-white/10 flex items-center justify-center"><CaretLeft size={20} weight="regular" /></button>
                     <span className="text-[16px] text-white drop-shadow flex items-center gap-1.5 tracking-[0.14em]" style={{ fontFamily: `'Noto Serif SC',serif`, fontWeight: 500 }}>{room.name}</span>
@@ -3006,7 +3006,7 @@ const RoomScene: React.FC<{
 
                 {/* 听歌房：正在放 + 队列面板 */}
                 {isMusic && (
-                    <div className="absolute left-3 right-3 z-20" style={{ top: VR_ROOM_PANEL_TOP }}>
+                    <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20" style={{ top: VR_ROOM_PANEL_TOP }}>
                         {np ? (
                             <div className="rounded-2xl p-2.5 flex items-center gap-3 backdrop-blur-md"
                                 style={{ background: 'rgba(20,8,40,0.6)', border: '1px solid rgba(255,123,213,0.35)', boxShadow: '0 6px 20px rgba(120,40,160,.4)' }}>
@@ -3055,7 +3055,7 @@ const RoomScene: React.FC<{
                         else groups.push([m]);
                     }
                     return (
-                        <div className="absolute left-3 right-3 z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
+                        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
                             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad(replyingTo ? '5.8rem' : '4rem'), background: 'rgba(10,22,38,0.62)', border: '1px solid rgba(140,200,255,0.22)', boxShadow: '0 8px 26px rgba(0,0,0,.4)' }}>
                             <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10">
                                 <span className="text-[10px] tracking-[0.25em] text-sky-200/70" style={{ fontFamily: `'Noto Serif SC',serif` }}>留言墙</span>
@@ -3156,7 +3156,7 @@ const RoomScene: React.FC<{
 
                 {/* 留言簿：用户发言（广播给所有接入角色） */}
                 {isGuestbook && (
-                    <div className="absolute left-0 right-0 z-30 flex flex-col gap-1.5 px-3 py-2.5"
+                    <div className="absolute left-0 right-0 z-30 flex flex-col gap-1.5 pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] py-2.5"
                         style={{ bottom: vrBottomPad('0px'), background: 'linear-gradient(0deg,rgba(5,12,22,.92),transparent)' }}>
                         {replyingTo && (
                             <div className="flex items-center gap-2 px-3 text-[10px] text-sky-100/70 min-w-0">
@@ -3184,7 +3184,7 @@ const RoomScene: React.FC<{
             {/* 角色活动详情 —— 盖在 chibi 之上（zIndex 高于任何 chibi） */}
             {detail && (
                 <div className="absolute inset-0 flex items-end bg-black/45" style={{ zIndex: 200 }} onClick={() => setDetail(null)}>
-                    <div className="w-full rounded-t-2xl p-4 text-white" style={{ background: 'linear-gradient(180deg,#1a2236 0%,#0d1119 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+                    <div className="w-full rounded-t-2xl p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] text-white" style={{ background: 'linear-gradient(180deg,#1a2236 0%,#0d1119 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-2 mb-2">
                             {detail.avatar ? <TokenImg value={detail.avatar} className="h-9 w-9 rounded-full object-cover" alt="" /> : <div className="h-9 w-9 rounded-full bg-indigo-400/40" />}
                             <span className="font-bold">{detail.name}</span>
@@ -3488,7 +3488,7 @@ const ChibiEditor: React.FC<{
         return (
             // 捏人器本身是奶油粉底，顶栏跟它同色接上，不用彼方的深藏青，免得上下割裂
             <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
-                <div data-statusbar-tone="dark" className="flex items-center gap-2 px-4 pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
                     <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
                     <span className="text-[14px] font-bold">捏 {char.name} 的小人</span>
                 </div>
@@ -3564,7 +3564,7 @@ const UserChibiEditor: React.FC<{
     if (creating) {
         return (
             <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
-                <div data-statusbar-tone="dark" className="flex items-center gap-2 px-4 pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
                     <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
                     <span className="text-[14px] font-bold">捏你自己的小人</span>
                 </div>

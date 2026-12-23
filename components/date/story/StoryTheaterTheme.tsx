@@ -118,6 +118,7 @@ const STORY_THEME_CSS = `
 .story-theme .text-slate-500, .story-theme .text-slate-400 { color: var(--story-muted) !important; }
 .story-theme .text-slate-300 { color: var(--story-faint) !important; }
 .story-theme .border-slate-100, .story-theme .border-slate-200, .story-theme .border-slate-300 { border-color: var(--story-line) !important; }
+.story-theme .sully-side-bleed.sully-side-bleed { border-left-color: transparent !important; border-right-color: transparent !important; }
 .story-theme .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--story-line) !important; }
 .story-theme .text-violet-500, .story-theme .text-violet-600, .story-theme .text-violet-700 { color: var(--story-accent-ink) !important; }
 .story-theme .bg-violet-50, .story-theme .bg-violet-100 { background-color: var(--story-accent-soft) !important; }

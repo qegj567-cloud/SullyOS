@@ -63,7 +63,7 @@ const HandbookDayView: React.FC<DayViewProps> = ({
 
     return (
         <div
-            className="flex-1 flex flex-col overflow-hidden relative"
+            className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 flex flex-col overflow-hidden relative"
             style={{
                 background: `${PAPER_TONES.paperWarm} radial-gradient(circle at 15% 8%, rgba(251,184,200,0.16) 0%, transparent 35%), radial-gradient(circle at 85% 70%, rgba(185,211,224,0.16) 0%, transparent 35%)`,
             }}
@@ -90,7 +90,7 @@ const HandbookDayView: React.FC<DayViewProps> = ({
             </div>
 
             {/* 右侧让开分区书签（激活时宽 34px） */}
-            <div className="absolute left-3 right-10 z-20 flex flex-col gap-2" style={{ top: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}>
+            <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[calc(2.5rem+var(--safe-right,0px))] z-20 flex flex-col gap-2" style={{ top: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}>
                 {allPages.filter(p => p.type === 'character_life' && p.id !== editingPageId).map(p => (
                     <PageRunStatus key={p.id} runKey={pageRunKey(date, p.id)} onRetry={() => onRegenerateLifestream(p, true)} />
                 ))}

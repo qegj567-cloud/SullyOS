@@ -247,11 +247,11 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
         <>
           <button onClick={e => { e.stopPropagation(); setThemePanelOpen(v => !v); }}
             onPointerDown={e => e.stopPropagation()}
-            className="absolute top-2 right-2 z-50 px-2.5 py-1.5 rounded-lg text-[10px] font-bold text-white/90 bg-slate-800/80 hover:bg-slate-700 active:scale-95 border border-slate-600/50">
+            className="absolute top-2 right-[max(0.5rem,var(--safe-right,0px))] z-50 px-2.5 py-1.5 rounded-lg text-[10px] font-bold text-white/90 bg-slate-800/80 hover:bg-slate-700 active:scale-95 border border-slate-600/50">
             主题
           </button>
           {themePanelOpen && (
-            <div className="absolute top-12 right-2 z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-[10px]"
+            <div className="absolute top-12 right-[max(0.5rem,var(--safe-right,0px))] z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-[10px]"
               onPointerDown={e => e.stopPropagation()}
               onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between">

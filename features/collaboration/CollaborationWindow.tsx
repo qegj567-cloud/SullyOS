@@ -670,7 +670,7 @@ const ApiSettingsPanel: React.FC<{
   };
 
   return (
-    <div className="collab-settings-panel absolute inset-0 z-50 flex flex-col bg-[#f7f8fb] animate-[collabFade_.18s_ease-out]">
+    <div className="sully-side-inset collab-settings-panel absolute inset-0 z-50 flex flex-col bg-[#f7f8fb] animate-[collabFade_.18s_ease-out]">
       {beautyOpen && (
         <CollaborationBeautyLibrary
           draft={draft}
@@ -683,7 +683,7 @@ const ApiSettingsPanel: React.FC<{
           }}
         />
       )}
-      <header className="collab-safe-header flex h-16 shrink-0 items-center border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl">
+      <header className="collab-safe-header sully-side-bleed flex h-16 shrink-0 items-center border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl">
         <button type="button" onClick={handleClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100" aria-label="返回">
           <ArrowLeft size={22} />
         </button>
@@ -696,7 +696,7 @@ const ApiSettingsPanel: React.FC<{
         </span>
       </header>
 
-      <div className="border-b border-slate-200/70 bg-white px-5 pt-3">
+      <div className="sully-side-bleed border-b border-slate-200/70 bg-white px-5 pt-3">
         <div className="flex gap-6">
           {(['immersive', 'focused'] as CollaborationMode[]).map(value => (
             <button
@@ -1010,8 +1010,8 @@ const MakerStudio: React.FC<{
   onChoose: (kind?: CollaborationMakerKind) => void;
   onClose: () => void;
 }> = ({ activeKind, onChoose, onClose }) => (
-  <div className="absolute inset-0 z-[70] flex flex-col bg-[#f7f8fb] animate-[collabFade_.18s_ease-out]">
-    <header className="collab-safe-header flex h-16 shrink-0 items-center border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl">
+  <div className="sully-side-inset absolute inset-0 z-[70] flex flex-col bg-[#f7f8fb] animate-[collabFade_.18s_ease-out]">
+    <header className="collab-safe-header sully-side-bleed flex h-16 shrink-0 items-center border-b border-slate-200/80 bg-white/90 px-3 backdrop-blur-xl">
       <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100" aria-label="返回"><ArrowLeft size={22} /></button>
       <div className="min-w-0 flex-1 px-2"><h2 className="text-[15px] font-semibold text-slate-800">和角色一起制作</h2><p className="text-[10px] text-slate-400">选择后仅向当前协同窗口注入对应制作规范</p></div>
     </header>
@@ -1160,12 +1160,12 @@ const InstallablePreview: React.FC<{
     try { await onInstall(targetId || undefined); } finally { setInstalling(false); }
   };
   return (
-    <div className="absolute inset-0 z-[80] flex flex-col bg-[#11131a] text-white animate-[collabFade_.18s_ease-out]">
-      <header className="collab-safe-header flex h-16 shrink-0 items-center border-b border-white/10 px-3">
+    <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col bg-[#11131a] text-white animate-[collabFade_.18s_ease-out]">
+      <header className="collab-safe-header sully-side-bleed flex h-16 shrink-0 items-center border-b border-white/10 px-3">
         <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-white/75 active:bg-white/10" aria-label="关闭预览"><X size={21} /></button>
         <div className="min-w-0 flex-1 px-2"><p className="text-[9px] uppercase tracking-[.18em] text-white/40">{definition.label} · Preview</p><h2 className="truncate text-sm font-semibold">{artifact.title}</h2></div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[#1a1d26] p-3 sm:p-5">
+      <div className="sully-side-bleed min-h-0 flex-1 overflow-y-auto bg-[#1a1d26] p-3 sm:p-5">
         {artifact.kind === 'launcher-widget'
           ? (launcherWidget ? <div className="mx-auto max-w-sm"><CustomWidgetPreview widget={launcherWidget} cell={64} /></div> : null)
           : chatPreview ? <div className="mx-auto max-w-sm rounded-2xl bg-white p-3 text-slate-700"><BeautyPresetPreview data={chatPreview}/></div> : <iframe title={`${artifact.title}预览`} sandbox="" srcDoc={buildInstallablePreviewDocument(artifact)} className="h-full w-full rounded-[24px] border-0 bg-white shadow-2xl" />}
@@ -1501,8 +1501,8 @@ const CollaborationFileLibrary: React.FC<{
     .map(group => ({ group, files: shown.filter(file => collaborationLibraryGroupOf(file) === group) }))
     .filter(section => section.files.length > 0);
   return (
-    <div className="collab-file-library absolute inset-0 z-[70] flex flex-col bg-[#f8f9fc]">
-      <header className="collab-safe-header flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/92 px-3 backdrop-blur-xl">
+    <div className="sully-side-inset collab-file-library absolute inset-0 z-[70] flex flex-col bg-[#f8f9fc]">
+      <header className="collab-safe-header sully-side-bleed flex h-16 shrink-0 items-center gap-2 border-b border-slate-200/80 bg-white/92 px-3 backdrop-blur-xl">
         <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100" aria-label="关闭文件库"><ArrowLeft size={21} /></button>
         <div className="min-w-0 flex-1">
           <h2 className="text-[16px] font-semibold text-slate-800">协同文件与作品</h2>
@@ -1510,7 +1510,7 @@ const CollaborationFileLibrary: React.FC<{
         </div>
       </header>
 
-      <div className="border-b border-slate-200/70 bg-white px-4 py-3">
+      <div className="sully-side-bleed border-b border-slate-200/70 bg-white px-4 py-3">
         <SearchField value={query} onChange={setQuery} aria-label="搜索文件名或协同窗口" placeholder="搜索文件名或协同窗口"
           className="rounded-[14px] bg-slate-100 text-slate-700" inputClassName="h-10 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400" />
       </div>
@@ -1542,7 +1542,7 @@ const CollaborationFileLibrary: React.FC<{
       {actionFile && (
         <>
           <button type="button" aria-label="关闭文件操作" onClick={() => setActionFile(null)} className="absolute inset-0 z-10 bg-slate-950/25" />
-          <div className="absolute inset-x-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] z-20 overflow-hidden rounded-[22px] bg-white shadow-[0_20px_60px_rgba(15,23,42,.22)]">
+          <div className="absolute left-[max(.75rem,var(--safe-left,0px))] right-[max(.75rem,var(--safe-right,0px))] bottom-[max(.75rem,env(safe-area-inset-bottom))] z-20 overflow-hidden rounded-[22px] bg-white shadow-[0_20px_60px_rgba(15,23,42,.22)]">
             <div className="border-b border-slate-100 px-5 py-4">
               <p className="truncate text-[12px] font-semibold text-slate-700">{actionFile.name}</p>
               <p className="mt-1 text-[10px] text-slate-400">删除后，聊天中已发送的同一文件或作品也将无法再次打开。</p>
@@ -1590,7 +1590,7 @@ const SessionDrawer: React.FC<{
   return (
     <>
       <button type="button" aria-label="关闭会话列表" onClick={onClose} className={`absolute inset-0 z-40 bg-slate-950/25 transition-opacity ${open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`} />
-      <aside className={`absolute inset-y-0 left-0 z-50 flex w-[88%] max-w-[340px] flex-col bg-[#f8f9fc] transition-transform duration-300 ease-out ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`absolute inset-y-0 left-0 z-50 flex w-[88%] max-w-[calc(340px+var(--safe-left,0px))] flex-col pl-[var(--safe-left,0px)] bg-[#f8f9fc] transition-transform duration-300 ease-out ${open ? 'translate-x-0' : '-translate-x-full'}`}>
         <header className="collab-safe-header flex h-16 shrink-0 items-center border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-xl">
           <div className="min-w-0 flex-1">
             <h2 className="text-[16px] font-semibold text-slate-800">协同窗口</h2>
@@ -2831,7 +2831,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   }
 
   return (
-    <div className={`collab-ui-root collab-ui-${uiTheme} ${dark ? 'collab-ui-dark' : ''} collab-avatar-${avatarMode} collab-avatar-style-${avatarStyle} absolute inset-0 z-[120] flex flex-col overflow-hidden bg-[#f4f6fa] font-sans animate-[collabEnter_.28s_cubic-bezier(.2,.8,.2,1)]`} style={uiTheme === 'sully' ? backgroundStyle : undefined}>
+    <div data-sully-own-chrome={appearance.customCss ? '' : undefined} className={`collab-ui-root sully-side-inset collab-ui-${uiTheme} ${dark ? 'collab-ui-dark' : ''} collab-avatar-${avatarMode} collab-avatar-style-${avatarStyle} absolute inset-0 z-[120] flex flex-col overflow-hidden bg-[#f4f6fa] font-sans animate-[collabEnter_.28s_cubic-bezier(.2,.8,.2,1)]`} style={uiTheme === 'sully' ? backgroundStyle : undefined}>
       <style>{`
         @keyframes collabEnter { from { opacity: 0; transform: translateY(14px) scale(.992); } to { opacity: 1; transform: none; } }
         @keyframes collabFade { from { opacity: 0; } to { opacity: 1; } }
@@ -2843,7 +2843,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
 
       {!settingsOpen && appearance.customCss && <BlobRefStyle css={appearance.customCss} />}
 
-      <header className="collab-safe-header collab-ui-header relative z-20 flex h-16 shrink-0 items-center border-b border-white/60 bg-white/78 px-2 shadow-[0_1px_0_rgba(15,23,42,.04)] backdrop-blur-xl">
+      <header className="collab-safe-header sully-side-bleed collab-ui-header relative z-20 flex h-16 shrink-0 items-center border-b border-white/60 bg-white/78 px-2 shadow-[0_1px_0_rgba(15,23,42,.04)] backdrop-blur-xl">
         <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100/80" aria-label="返回 ChatApp"><ArrowLeft size={22} /></button>
         <button type="button" onClick={() => setDrawerOpen(true)} className="grid h-10 w-10 place-items-center rounded-full text-slate-600 active:bg-slate-100/80" aria-label="协同窗口列表"><List size={21} /></button>
         <div className="collab-header-identity flex min-w-0 flex-1 items-center justify-center gap-2 px-2">
@@ -2928,7 +2928,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             {generation.failure && <GenerationStatus generation={generation} onRetry={() => void retryTurn()} tone={dark ? 'dark' : 'light'} className="mx-4 my-2" />}
           </div>
 
-          <div className="collab-ui-composer relative z-20 shrink-0 border-t border-white/70 bg-white/82 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
+          <div className="collab-ui-composer sully-side-bleed relative z-20 shrink-0 border-t border-white/70 bg-white/82 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
             {/* collab-composer-tools 放在外壳上：主题 CSS 给它限宽居中，箭头要贴着限宽后的边 */}
             <OverflowRow wrapperClassName="collab-composer-tools mb-2" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               <button type="button" onClick={() => setMakerOpen(true)} disabled={isGenerating} className="collab-primary-action flex shrink-0 items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-40"><Plus size={12} weight="bold" />制作</button>
@@ -2986,7 +2986,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         </>
       )}
 
-      {transferOpen && activeSession && <div className="absolute inset-0 z-[180] flex flex-col bg-slate-50 text-slate-800" role="dialog" aria-modal="true" aria-label="选择发送到 ChatApp 的消息" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
+      {transferOpen && activeSession && <div className="sully-side-inset absolute inset-0 z-[180] flex flex-col bg-slate-50 text-slate-800" role="dialog" aria-modal="true" aria-label="选择发送到 ChatApp 的消息" style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}>
         <header className="flex items-center justify-between gap-2 border-b border-slate-200 p-4">
           <button disabled={transferring} onClick={() => setTransferOpen(false)} className="text-sm text-slate-500">取消</button>
           <h2 className="text-sm font-semibold">选择消息</h2>

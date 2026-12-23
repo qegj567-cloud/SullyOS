@@ -115,7 +115,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
   }catch(e:any){setError(e?.message||'导出失败，请重试');}
  };
  return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
-  <header className='story-safe-header shrink-0 border-b border-slate-200'><div className='h-16 px-4 flex items-center gap-3'>
+  <header className='sully-side-bleed story-safe-header shrink-0 border-b border-slate-200'><div className='h-16 px-4 flex items-center gap-3'>
    <button disabled={unpacking} onClick={onBack} aria-label='返回剧情' className='w-9 h-9 grid place-items-center disabled:opacity-30'><ArrowLeft size={20}/></button>
    <div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] text-violet-500'>剧情事件盒</div><h1 className='font-semibold truncate'>{entry.title}</h1></div><StoryAppearanceButton/>
   </div></header>
@@ -154,7 +154,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
    {error&&<p role='alert' className='text-xs leading-6 text-rose-600'>{error}</p>}
    {status&&<p role='status' className='flex gap-2 text-xs leading-6 text-violet-700'>{busy&&<SpinnerGap size={16} className='shrink-0 animate-spin mt-1'/>}{status}</p>}
   </div></main>
-  {!!boxes.length&&<footer className='shrink-0 px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-slate-200 flex gap-3'>
+  {!!boxes.length&&<footer className='sully-side-bleed shrink-0 px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-slate-200 flex gap-3'>
    <button disabled={busy||!selected.length} onClick={()=>void exportSelected()} className='min-h-[44px] px-4 rounded-xl border border-slate-300 flex items-center gap-2 text-xs disabled:opacity-30'><DownloadSimple size={17}/>导出选中</button>
    <button disabled={busy||!char||!chosen.length||chosen.some(box=>!dateValid(dates[box.id]))} onClick={()=>void convert()} className='min-h-[44px] flex-1 px-4 rounded-xl bg-violet-700 text-white text-xs font-semibold disabled:opacity-30'>{unpacking?'正在拆开…':`一键转为记忆${chosen.length?`（${chosen.length} 个）`:''}`}</button>
   </footer>}

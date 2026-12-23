@@ -3949,10 +3949,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const chatPendingAvatarClass = `${chatAvatarSizeClass} ${chatAvatarRadiusClass} object-cover`;
 
     return (
-        <div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'}`}>
+        <div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'} px-0`}>
             <ChatRuntimeStyle />
             <div
-                className={`sully-chat-root ${finalRootClass}`}
+                className={`sully-chat-root sully-side-inset ${finalRootClass}`}
+                data-sully-own-chrome={osTheme.chatChromeCustomCss || (!homePhone && char.chromeCustomCss) ? '' : undefined}
                 style={finalRootStyle}
             >
              {/* 通常先应用布局，再叠加白框。手动点选的头像位置和显隐在专用 CSS 层中生效。 */}

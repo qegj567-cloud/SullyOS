@@ -152,7 +152,7 @@ const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary
           查看源码 <CaretRight size={16} className="text-slate-400" />
         </button>
       </div>
-      <div className="shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
+      <div className="sully-side-bleed shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
         <button onClick={onCancel} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform disabled:opacity-40">取消</button>
         <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary-fill text-sm font-bold text-on-primary active:scale-[0.98] transition-transform disabled:opacity-40">
           {busy ? '正在安装…' : existing ? '更新' : '安装'}
@@ -578,7 +578,7 @@ const AppManagerApp: React.FC = () => {
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <BackButton onClick={page.kind === 'list' ? closeApp : back} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
@@ -613,7 +613,7 @@ const BuiltinAppManager: React.FC = () => {
   const { closeApp } = useOS();
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <BackButton onClick={closeApp} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">应用管理</h1>

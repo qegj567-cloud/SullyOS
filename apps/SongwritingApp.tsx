@@ -2149,7 +2149,7 @@ const SongwritingApp: React.FC = () => {
 
                 {/* "下一步" 大粉色游戏风按钮 */}
                 <div
-                    className="absolute bottom-0 w-full px-5 pt-4 pb-6 z-20"
+                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 z-20"
                     style={{
                         background: `linear-gradient(to top, ${MusicC.bg}f5 60%, ${MusicC.bg}cc 90%, ${MusicC.bg}00 100%)`,
                     }}
@@ -2355,7 +2355,7 @@ const SongwritingApp: React.FC = () => {
 
                 {/* "翻开新的第一页" 大紫色游戏风按钮 */}
                 <div
-                    className="absolute bottom-0 w-full px-5 pt-4 pb-6 z-20"
+                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 z-20"
                     style={{
                         background: `linear-gradient(to top, ${MusicC.bg}f5 60%, ${MusicC.bg}cc 90%, ${MusicC.bg}00 100%)`,
                     }}
@@ -2405,7 +2405,7 @@ const SongwritingApp: React.FC = () => {
             <div className="h-full w-full flex flex-col font-sans relative overflow-hidden" style={{ background: paper.background, color: paper.ink }}>
                 {/* Cover / Title Page */}
                 {/* 自选色封面上的字固定白色，状态栏跟封面字一致 */}
-                <div className={`${style.className} ${style.textClass} relative shrink-0`} data-statusbar-tone={activeSong.coverStyle === 'midnight' || isCustomCoverStyle(activeSong.coverStyle) ? 'light' : undefined} style={{ ...style.style, minHeight: 'calc(220px + var(--chrome-top))', paddingTop: 'var(--chrome-top)' }}>
+                <div className={`${style.className} ${style.textClass} sully-side-bleed relative shrink-0`} data-statusbar-tone={activeSong.coverStyle === 'midnight' || isCustomCoverStyle(activeSong.coverStyle) ? 'light' : undefined} style={{ ...style.style, minHeight: 'calc(220px + var(--chrome-top))', paddingTop: 'var(--chrome-top)' }}>
                     {/* 封面颜色由歌曲风格决定，返回键保留浅黑底圆保证看得见 */}
                     <div className="absolute left-6 z-10" style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
                         <BackButton onClick={() => { setView('shelf'); setActiveSong(null); }} className="bg-black/10" />
@@ -2459,7 +2459,7 @@ const SongwritingApp: React.FC = () => {
 
                 {/* ─── Shizuku-themed AI 出歌 / Audio Dock ─── */}
                 <div
-                    className="absolute bottom-0 left-0 right-0 z-20 pb-safe"
+                    className="absolute bottom-0 left-0 right-0 z-20 pb-safe pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)]"
                     style={{
                         background: `linear-gradient(to top, ${MusicC.bg}f8 60%, ${MusicC.bg}cc 90%, ${MusicC.bg}00 100%)`,
                         backdropFilter: 'blur(18px)',
@@ -3211,7 +3211,7 @@ const SongwritingApp: React.FC = () => {
                 style={{ background: paperBackground, color: paper.ink }}
             >
                 <div
-                    className="shrink-0 z-30"
+                    className="sully-side-bleed shrink-0 z-30"
                     data-statusbar-tone={activeSong.coverStyle === 'midnight' ? 'light' : undefined}
                     style={{
                         paddingTop: 'var(--chrome-top)',
@@ -3308,7 +3308,7 @@ const SongwritingApp: React.FC = () => {
 
                 {showLyricStylePicker && (
                     <div
-                        className="shrink-0 z-20 px-4 py-3"
+                        className="sully-side-bleed shrink-0 z-20 px-4 py-3"
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
@@ -3357,7 +3357,7 @@ const SongwritingApp: React.FC = () => {
 
                 {showStructureGuide && (
                     <div
-                        className="shrink-0 z-20 px-5 py-3 flex gap-2 overflow-x-auto no-scrollbar"
+                        className="sully-side-bleed shrink-0 z-20 px-5 py-3 flex gap-2 overflow-x-auto no-scrollbar"
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         {isFreeNotebook ? (
@@ -3556,7 +3556,7 @@ const SongwritingApp: React.FC = () => {
                         </div>
 
                         <div
-                            className="absolute bottom-0 left-0 right-0 z-30 pb-safe"
+                            className="absolute bottom-0 left-0 right-0 z-30 pb-safe pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)]"
                             style={{ background: paper.sheet, borderTop: `1px solid ${paper.rule}`, backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}
                         >
                             <div className="p-3 flex gap-2 items-end">

@@ -58,7 +58,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
         aria-modal="true"
         aria-labelledby="user-camera-mode-title"
         tabIndex={-1}
-        className={`relative w-full overflow-hidden rounded-t-[2rem] border-t outline-none ${lightTheme ? 'border-[#4d4760]/12 bg-[#f7f4fc] text-[#2d2838]' : 'border-white/12 bg-[#100b1c] text-white'}`}
+        className={`sully-side-inset relative w-full overflow-hidden rounded-t-[2rem] border-t outline-none ${lightTheme ? 'border-[#4d4760]/12 bg-[#f7f4fc] text-[#2d2838]' : 'border-white/12 bg-[#100b1c] text-white'}`}
         style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}
         onClick={event => event.stopPropagation()}
       >

@@ -75,7 +75,7 @@ const JournalPageEditor: React.FC<Props> = ({
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onClose}
         >

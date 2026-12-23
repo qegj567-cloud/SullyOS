@@ -2168,9 +2168,9 @@ const GroupChat: React.FC = () => {
             <div className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
                 <ChatRuntimeStyle />
                 {/* 顶部让位用 chrome-top（安全区 + SullyOS 状态栏），透明 + backdrop-blur，下方列表透出+模糊，避免 header 白 bg 在刘海下铺一条突兀白带 */}
-                <div className="sully-group-list-header shrink-0 z-10 sticky top-0">
-                    <div className={reducedBlur ? 'sully-group-list-header-top bg-white/95' : 'sully-group-list-header-top bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
-                    <div className={`sully-group-list-header-row ${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
+                <div className="sully-group-list-header sully-side-bleed shrink-0 z-10 sticky top-0">
+                    <div className={reducedBlur ? 'sully-side-bleed sully-group-list-header-top bg-white/95' : 'sully-side-bleed sully-group-list-header-top bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
+                    <div className={`sully-side-bleed sully-group-list-header-row ${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
                         <BackButton onClick={closeApp} className="sully-group-list-back text-slate-600" />
                     <span className="sully-group-list-title font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
@@ -2287,9 +2287,9 @@ const GroupChat: React.FC = () => {
         ? { backgroundColor: '#F6F0D8', backgroundImage: 'none' }
         : groupChatRootStyle;
     return (
-        <div className="h-full w-full relative overflow-hidden text-slate-900">
+        <div className="h-full w-full relative overflow-hidden text-slate-900 px-0">
             <ChatRuntimeStyle />
-            <div className={`sully-chat-root ${finalGroupRootClass}`} style={finalGroupRootStyle}>
+            <div data-sully-own-chrome={osTheme.chatChromeCustomCss || activeGroup?.chromeCustomCss ? '' : undefined} className={`sully-chat-root sully-side-inset ${finalGroupRootClass}`} style={finalGroupRootStyle}>
             {/* 外观 App 的全局聊天细节与私聊共用同一份生成 CSS。 */}
             {groupFineTuneCss && <style>{groupFineTuneCss}</style>}
             {/* 白框自定义 CSS：全局默认在前、群专属在后（后者叠加覆盖）。作用于 .sully-chat-* 各零件。 */}

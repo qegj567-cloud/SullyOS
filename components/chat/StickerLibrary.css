@@ -14,7 +14,7 @@
     font-family: inherit;
     color-scheme: light;
     box-sizing: border-box;
-    padding: var(--chrome-top, var(--safe-top, 0px)) 0 var(--safe-bottom, 0px);
+    padding: var(--chrome-top, var(--safe-top, 0px)) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     overflow: hidden;
 }
 

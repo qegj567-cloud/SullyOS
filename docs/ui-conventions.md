@@ -85,7 +85,7 @@
 1. **遮罩统一。** 通用弹窗的遮罩是 `bg-black/40` 压暗，不另做毛玻璃。同一个 App 里不出现一会儿模糊一会儿不模糊。
 2. **弹窗打开时，悬浮球不能点。** 快捷导航悬浮球和音乐悬浮球挂在 App 容器外面，层级天然比 App 里的弹窗高。所以通用弹窗（`Modal`、`ConfirmDialog`、`BeautyConfirmDialog`）打开时会在根节点上挂 `data-sully-modal-open`，悬浮球据此压暗并关掉点击。自己手写的全屏弹窗，用 `utils/modalOpenMarker.ts` 的 `useModalOpenMarker(open)` 挂同一个标记。
    悬浮球默认位置压住页面内容不算问题：用户可以把它拖走。
-3. **两种弹窗分工，尺寸跟内容走。** 要用户挑选或填写的用 `Modal`（标题靠左、右上关闭、底部一颗主按钮）；只问「要不要做」的用 `ConfirmDialog`：300px 宽的居中小卡，图标、标题、后果说明居中，底部「取消」和确认两颗等宽按钮。不要用 `Modal` 加两颗按钮去做确认。设置类弹窗里的卡片 padding、按钮高度也和里面的字号匹配。
+3. **两种弹窗分工，尺寸跟内容走。** 要用户挑选或填写的用 `Modal`（标题靠左、右上关闭、底部一颗主按钮）；只问「要不要做」的用 `ConfirmDialog`：300px 宽的居中小卡，图标、标题、后果说明居中，底部「取消」和确认两颗等宽按钮。不要用 `Modal` 加两颗按钮去做确认。设置类弹窗里的卡片 padding、按钮高度也和里面的字号匹配。横过来的手机上两种都会加宽，把高度让给正文；`Modal` 再弹出键盘时整张卡片一起滚，保证输入框滚得出来。
 4. **能滚动要看得出来。** 内容区限高时，最后一项不能被切掉半截贴着底部按钮；要么让内容区留出底部空间，要么显示滚动提示。
 5. **层级要压得住 App 自己的浮动栏。** App 里有 `z-index` 很高的底栏、工具条时，弹窗要么挂到 `document.body`，要么把那条栏在弹窗打开时收起来，不能让弹窗下半截被盖住。
 6. **原生 `<dialog>` 的直接子元素不写百分比高度。** `<dialog>` 默认高度随内容（`fit-content`），iOS 的 WebKit 会把它直接子元素的百分比 `height` / `max-height`（含 `h-full`、`max-h-full`、带 % 的 `calc()`）算成 0，整块内容塌没、只剩灰色背景；Chrome 不会这样，电脑上看不出来。要限高就写在 `<dialog>` 自己身上，子元素用 `max-height:inherit` 或 dvh / px；或者先给 `<dialog>` 定一个确定的 `height`，子元素再用百分比。参考 `components/share/BeautyConfirmDialog.css` 末尾那条。
@@ -104,6 +104,17 @@
    - 颜色由用户决定的页面（聊天装扮和白框、小窝上传的墙纸）代码里没有条件可挂，改用 [`utils/statusBarToneProbe.ts`](../utils/statusBarToneProbe.ts) 在运行时实测：顶栏量渲染后的实际底色，墙纸取图片顶上一条的平均色，按白字和深字谁对比度高来定声明。只在装扮、墙纸这类输入变化时量一次；内置墙纸在同一文件里按地址登记好深浅，直接查表、不发请求；用户填的第三方墙纸地址带 `crossOrigin` 试取一次。量不出来（图片底、对方不给跨域、认不得的颜色写法）就退回原来的静态声明。测出浅底时不写 `dark`，免得压过同屏弹窗自己的 light。
 3. **不要自己画假状态栏。** App 需要在顶部留白时，用一块 `var(--chrome-top)` 高的空白，不要再画一份时间和电量：iOS 上系统状态栏一直都在，会叠成两条，时间还可能对不上。
 4. **返回键统一。** 用 `BackButton`，放在左上角；全屏沉浸页（3D、地图）可以用带底色的圆形版本保证看得见，但位置不变。
+5. **横屏让开左右刘海。** 手机横过来时刘海、圆角在左右两侧，用 `--safe-left` / `--safe-right` 让位（竖屏是 0，和 `--safe-top` 一样以 `index.html` 为唯一来源，不直接写 `env(safe-area-inset-left)`）。原则是内容内移、背景铺满，所以边距不加在外壳上，否则壁纸和舞台两侧会露出边条。
+   - App 的根节点由外壳统一处理：带 `data-sully-side-inset` 的容器会给里面的根节点加左右内边距，新 App 什么都不用写。根节点自己写了左右内边距的以它为准，要写成 `max(原值, var(--safe-left, 0px))`。
+   - App 里另开的整屏页（`absolute` / `fixed` 铺满、自带底色）加 `.sully-side-inset`。`<dialog>` 不适用（重置样式会盖掉它），直接在里面的顶栏和内容上写。
+   - 已经内移的容器里，通栏的顶栏、底栏加 `.sully-side-bleed`，底色铺回屏幕边、内容不动。只用在文档流里的通栏条。用户写过美化 CSS 的聊天、协同窗口和换了主题的日记（根节点带 `data-sully-own-chrome`）不铺，见 [`chat-decoration.md`](./chat-decoration.md)。
+   - 绝对定位、贴着左右边的控件不受上面几条影响，自己写 `max(原值, var(--safe-left, 0px))`。
+   - 壁纸、舞台要自己铺满并处理左右的 App 登记进 `utils/safeAreaApps.ts` 的 `SELF_SIDE_SAFE_AREA_APPS`。
+   - 嵌在界面里的小手机、悬浮设置面板这类小容器把这两个变量清零，里面的页面不用再让一次。
+6. **判断横竖用根节点上的标记。** `utils/iosStandalone.ts` 在 `<html>` 上写 `data-sully-orientation`（`landscape` / `portrait`）、`data-sully-short`（横过来的手机：手机和平板按屏幕短边不超过 500px 分，电脑按窗口高度）和 `data-sully-side-notch`（横屏且左右真有安全区，上一条的内边距规则只认它）。
+   - 不用 `@media (orientation)` 或自己比宽高：小屏手机竖屏弹出键盘后，剩下的窗口宽大于高，会被当成横屏。JS 里用 `isLandscapeViewport()`。
+   - 样式里写 Tailwind 的 `short:` 前缀（横过来的手机）和 `short-kb:`（再加上弹出键盘，iPhone 这时可见高度只有一百多像素），或在 CSS 里写 `html[data-sully-short] …`。`short:` 不抬高优先级，用户美化里的同名规则照常生效；代价是聊天打开时，预编译的聊天样式排在后面，里面有的同名普通类会盖过它，弹窗这类会叠在聊天上的公共件遇到时写成 `short:!…`。
+   - 组件只关心自己那一块有多大时继续用容器查询。桌面网格沿用自己的 `data-launcher-orientation`；动作微调和合影里要求转屏的界面用途不同，也不并进来。
 
 ## 六、空状态、加载与失败
 

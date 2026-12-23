@@ -304,9 +304,9 @@ export const SARGachaOverlay: React.FC<{
     const busy = paying || phase === 'drawing' || phase === 'capsule' || phase === 'opening';
 
     return (
-        <div className={`sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
+        <div className={`sully-side-inset sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
             <div className="sarg-noise" />
-            <header className="sarg-header sar-facility-header" data-statusbar-tone="light">
+            <header className="sully-side-bleed sarg-header sar-facility-header" data-statusbar-tone="light">
                 <button type="button" onClick={view === 'collection' ? () => setView('machine') : onClose} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>
                     {view === 'collection' ? <CaretLeft size={19} /> : <X size={18} />}
                 </button>

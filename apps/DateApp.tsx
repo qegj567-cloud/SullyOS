@@ -1220,7 +1220,7 @@ const DateApp: React.FC = () => {
         const visibleGroups = visibleHistoryGroups;
         return (
             <div className="h-full w-full bg-slate-50 flex flex-col font-light" onClick={() => historyMenuMsg && setHistoryMenuMsg(null)}>
-                <div className="border-b border-slate-200 bg-white sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed border-b border-slate-200 bg-white sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center justify-between px-4">
                         <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-slate-100"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                         <div className="text-center min-w-0">
@@ -1255,7 +1255,7 @@ const DateApp: React.FC = () => {
                         </button>
                     </div>
                 </div>
-                <div className="px-4 py-3 flex flex-wrap items-center gap-2 bg-white border-b border-slate-100">
+                <div className="sully-side-bleed px-4 py-3 flex flex-wrap items-center gap-2 bg-white border-b border-slate-100">
                     <label className="text-xs text-slate-500">年月 <select aria-label="见面记录年月" className="p-2 rounded-lg bg-slate-100" value={historyMonth} onChange={e => { setHistoryMonth(e.target.value); setHistoryDay(''); }}><option value="">全部年月</option>{months.map(month => <option key={month} value={month}>{month.replace('-', '年')}月</option>)}</select></label>
                     <label className="text-xs text-slate-500">定位日期 <input aria-label="定位见面日期" type="date" className="p-2 rounded-lg bg-slate-100 max-w-40" value={historyDay} onChange={e => { setHistoryDay(e.target.value); setHistoryMonth(''); setHistoryView('date'); }}/></label>
                     {(historyMonth || historyDay) && <button className="text-xs text-blue-500" onClick={() => {setHistoryMonth('');setHistoryDay('');}}>显示全部</button>}
@@ -1368,7 +1368,7 @@ const DateApp: React.FC = () => {
 
     if (mode === 'entry' && char) {
         return (
-            <div className="h-full w-full relative">
+            <div className="h-full w-full px-0 relative">
                 <DateEntryScreen key={char.id} char={char} experience={experience || dateSessionOptions(char.dateStyleConfig)}
                     onExperienceChange={next => setExperience(dateSessionOptions(next))} onReset={() => setExperience(dateSessionOptions(char.dateStyleConfig))}
                     onSaveDefault={() => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(experience || previous.dateStyleConfig) } }))}
@@ -1396,7 +1396,7 @@ const DateApp: React.FC = () => {
             generation={{ running: false, label: '', failure: peekFailure, stop: () => {}, dismiss: () => setPeekFailure(null) }} />;
         return (
             <div className="h-full w-full bg-black relative flex flex-col font-sans overflow-hidden" data-statusbar-tone="light">
-                <button onClick={handleBack} className="absolute top-12 left-5 z-20 p-3 text-neutral-400" aria-label="返回"><CaretLeft size={22} /></button>
+                <button onClick={handleBack} className="absolute top-12 left-[max(1.25rem,var(--safe-left,0px))] z-20 p-3 text-neutral-400" aria-label="返回"><CaretLeft size={22} /></button>
                 <div className="pt-24 flex flex-col items-center z-10 shrink-0">
                      <div className="text-xs font-mono text-neutral-500 mb-2 tracking-[0.2em] font-medium">{virtualTime.day.toUpperCase()} {formatTime()}</div>
                      <h2 className="text-4xl font-light text-white tracking-[0.3em] uppercase">{char.name}</h2>

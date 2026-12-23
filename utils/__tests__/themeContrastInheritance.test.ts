@@ -313,7 +313,7 @@ describe('theme contrast & style inheritance boundaries', () => {
 
   it('isolates .sully-chat-root to the chat stage while preserving HomePhone palette and overlay portals', () => {
     const chatSource = readRepo('apps/Chat.tsx');
-    const chatOuterIdx = chatSource.indexOf("<div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'}`}>");
+    const chatOuterIdx = chatSource.indexOf("<div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'} px-0`}>");
     const chatStyleIdx = chatSource.indexOf('<ChatRuntimeStyle', chatOuterIdx);
     const chatRootIdx = chatSource.indexOf('className={`sully-chat-root', chatOuterIdx);
     const chatBoundaryIdx = chatSource.indexOf('.sully-chat-root 仅包裹聊天舞台');
@@ -335,7 +335,7 @@ describe('theme contrast & style inheritance boundaries', () => {
     expect(homePhoneCss).toContain('.home-phone .fixed{max-height:100%}');
 
     const groupSource = readRepo('apps/GroupChat.tsx');
-    const groupOuterIdx = groupSource.indexOf('<div className="h-full w-full relative overflow-hidden text-slate-900">');
+    const groupOuterIdx = groupSource.indexOf('<div className="h-full w-full relative overflow-hidden text-slate-900 px-0">');
     const groupStyleIdx = groupSource.indexOf('<ChatRuntimeStyle', groupOuterIdx);
     const groupRootIdx = groupSource.indexOf('className={`sully-chat-root', groupOuterIdx);
     const groupBoundaryIdx = groupSource.indexOf('.sully-chat-root 仅包裹群聊舞台');

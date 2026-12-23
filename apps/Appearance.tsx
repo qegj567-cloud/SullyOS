@@ -931,8 +931,8 @@ const Appearance: React.FC = () => {
   }, { skipTransparent: true });
 
   return (
-    <div className="h-full w-full bg-slate-50 flex flex-col font-light">
-      {!fullPage && <><div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+    <div className={`h-full w-full bg-slate-50 flex flex-col font-light ${fullPage ? 'px-0' : ''}`}>
+      {!fullPage && <><div className="sully-side-bleed bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="flex items-center px-4 py-3">
           <div className="flex items-center gap-2 w-full">
               <button disabled={shareBusy} onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -950,13 +950,13 @@ const Appearance: React.FC = () => {
         </div>
       </div>
 
-      <fieldset disabled={shareBusy} className="flex gap-4 border-0 border-b border-slate-200 bg-white sticky top-0 z-20 m-0 px-4 py-0 min-w-0">
+      <fieldset disabled={shareBusy} className="sully-side-bleed flex gap-4 border-0 border-b border-slate-200 bg-white sticky top-0 z-20 my-0 px-4 py-0 min-w-0">
           <button onClick={() => { setActiveTab('theme'); trackEvent('切换外观定制标签页', { tab: 'theme' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'theme' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>系统主题</button>
           <button onClick={() => { setActiveTab('icons'); trackEvent('切换外观定制标签页', { tab: 'icons' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'icons' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>应用图标</button>
           <button onClick={() => { setActiveTab('presets'); trackEvent('切换外观定制标签页', { tab: 'presets' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'presets' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>外观预设</button>
       </fieldset></>}
 
-      <div className={fullPage ? 'flex-1 overflow-y-auto min-h-0 no-scrollbar' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
+      <div className={fullPage ? `sully-side-inset flex-1 overflow-y-auto min-h-0 no-scrollbar ${activeTab === 'sharing' ? 'bg-[#f5f5f5]' : ''}` : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
         {activeTab === 'theme' ? (
             <>
                 <section className={CARD_CLASS}>

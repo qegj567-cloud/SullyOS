@@ -487,7 +487,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
 //  SHELL
 // ============================================================
 const Shell: React.FC<{ children: React.ReactNode; bg: string }> = ({ children, bg }) => (
-    <div className="absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: bg }}>
+    <div className="sully-side-inset absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: bg }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(120% 90% at 50% 50%, transparent 40%, rgba(0,0,0,0.55) 100%)' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>
     </div>
@@ -1166,7 +1166,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             <Ambient kind={theme.ambient} accent={theme.accent} />
 
             {/* exit（放弃，不收束） */}
-            <button onClick={() => void handlePlayExit()} className="absolute top-0 left-0 m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
+            <button onClick={() => void handlePlayExit()} className="absolute top-0 left-[var(--safe-left,0px)] m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
                 style={{ marginTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
                 <X size={16} />
             </button>

@@ -789,9 +789,9 @@ ${buildSparkCommentHistory(post)}
                    We want the whole overlay content to slide up. 
                    We ensure this doesn't re-render on state changes like comments.
                 */}
-                <div className="flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
+                <div className="sully-side-inset flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
                     {/* Header —— 自理安全区：--chrome-top 让开刘海和 SullyOS 状态栏（非刘海设备保底 12px） */}
-                    <div className="flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
+                    <div className="sully-side-bleed flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
                         <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
@@ -850,8 +850,8 @@ ${buildSparkCommentHistory(post)}
                     </div>
 
                     {/* Bottom Input Bar - Absolute to sit on top of scroll area at bottom */}
-                    <div className="absolute bottom-0 w-full pb-[var(--safe-bottom,0px)] z-30 pointer-events-none">
-                         <div className="pointer-events-auto h-16 bg-white/80 backdrop-blur-xl border-t border-white/40 px-4 flex items-center justify-between gap-4 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
+                    <div className="absolute bottom-0 left-0 w-full pb-[var(--safe-bottom,0px)] z-30 pointer-events-none">
+                         <div className="pointer-events-auto h-16 bg-white/80 backdrop-blur-xl border-t border-white/40 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] flex items-center justify-between gap-4 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
                             <div className="flex-1 bg-slate-100/50 rounded-full px-5 py-2.5 flex items-center gap-2 focus-within:bg-white focus-within:ring-1 focus-within:ring-slate-200 transition-all border border-transparent focus-within:border-slate-200">
                                 <input 
                                     value={commentInput}
@@ -965,9 +965,9 @@ ${buildSparkCommentHistory(post)}
 
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
             {isCreateOpen && (
-                <div className="absolute inset-0 z-50 bg-white flex flex-col animate-slide-up">
+                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col animate-slide-up">
                     {/* Create Header —— 自理安全区：外层扛 chrome-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
-                    <div className="sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
+                    <div className="sully-side-bleed sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
                         <div className="h-14 flex items-center justify-between px-4">
                             <button onClick={() => setIsCreateOpen(false)} className="text-slate-600 text-sm font-bold px-2 py-1">取消</button>
                             <span className="text-sm font-bold text-slate-800">发布笔记</span>
@@ -1021,7 +1021,7 @@ ${buildSparkCommentHistory(post)}
                 {/* Top Nav - Glass —— 自理安全区：外层扛 chrome-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
                     内层保持 h-11 内容栏、文字居中。不能把 paddingTop 直接加到 h-11 上：border-box 会把 padding 吃进
                     固定高度，content-box 塌成 0，文字被挤到白条下沿、跨在白/渐变交界上被劈开。sticky 必须留在外层。 */}
-                <div className="sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-11 flex items-center justify-between px-4">
                         <BackButton onClick={closeApp} className="text-slate-800" />
                         <div className="flex gap-6 text-base font-bold text-slate-300">

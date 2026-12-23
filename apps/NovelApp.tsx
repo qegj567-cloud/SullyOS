@@ -274,7 +274,7 @@ const NovelApp: React.FC = () => {
     if (view === 'library') {
         return (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans">
-                <div className="bg-white/80 backdrop-blur-md border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-white/80 backdrop-blur-md border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                     <div className="flex justify-between items-center w-full">
                         <BackButton onClick={() => setView('shelf')} className="text-slate-600" />
@@ -341,7 +341,7 @@ const NovelApp: React.FC = () => {
         return (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans relative">
                 {confirmDialog}
-                <div className="bg-white/80 backdrop-blur-md z-20 shrink-0 border-b border-slate-100" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-white/80 backdrop-blur-md z-20 shrink-0 border-b border-slate-100" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center justify-between px-6 py-3">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     <span className="font-black text-2xl text-slate-800 tracking-tight">我的手稿</span>
@@ -383,7 +383,7 @@ const NovelApp: React.FC = () => {
     const showWriter = view === 'write' || (view === 'settings' && settingsOrigin === 'write');
     return <>
         {showWriter && activeBook && (
-            <div className="h-full w-full" hidden={view !== 'write'}>
+            <div className="h-full w-full px-0" hidden={view !== 'write'}>
                 <NovelWriter
                     key={activeBook.id}
                     activeBook={activeBook}
@@ -402,7 +402,7 @@ const NovelApp: React.FC = () => {
         )}
         {(view === 'create' || view === 'settings') && (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans relative">
-                <div className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center justify-between px-4">
                     <button disabled={saving} onClick={() => { resetTempState(); setView(view === 'create' ? 'shelf' : settingsOrigin); }} className="text-slate-500 text-sm">取消</button>
                     <span className="font-bold text-slate-800">{view === 'create' ? '新建书稿' : '小说设定'}</span>

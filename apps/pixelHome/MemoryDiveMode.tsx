@@ -750,7 +750,7 @@ const MemoryDiveMode: React.FC<Props> = ({
       {/* 顶栏（薄） */}
       <div
         data-statusbar-tone="light"
-        className="shrink-0 flex items-center justify-between px-3 pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20"
+        className="shrink-0 flex items-center justify-between pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20"
         style={{ paddingTop: 'max(2.75rem, var(--chrome-top))' }}
       >
         <div className="flex items-center gap-1">
@@ -797,7 +797,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
         {/* 对话框：悬浮在房间下沿 */}
         {dialogueVisible && (
-          <div className="absolute left-2 right-2 bottom-2 z-20 pointer-events-auto">
+          <div className="absolute left-[max(0.5rem,var(--safe-left,0px))] right-[max(0.5rem,var(--safe-right,0px))] bottom-2 z-20 pointer-events-auto">
             <MemoryDiveDialogue
               current={currentDialogue}
               queueRemaining={dialogueQueue.length}

@@ -1487,7 +1487,7 @@ const WorldView: React.FC<{
 
     return (
         <div
-            className="flex-1 overflow-y-auto no-scrollbar"
+            className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto no-scrollbar"
             data-statusbar-tone={isNight ? 'light' : undefined}
             style={{
                 background: t.pageBg,
@@ -2066,12 +2066,12 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
     const pageBg = view === 'edit' || view === 'list' ? 'linear-gradient(180deg,#efe9f7 0%,#f4eff9 45%,#f7f2fb 100%)' : undefined;
 
     return (
-        <div className="h-full w-full flex flex-col" style={{ background: pageBg }}>
+        <div className="sully-side-inset h-full w-full flex flex-col" style={{ background: pageBg }}>
             <GameStyles />
             {/* 顶栏：内嵌进「小小窝」时，列表页只留齿轮/新建；进世界（正式开始玩）整条隐去做全屏，
                 返回靠世界视图里的浮动返回键。 */}
             {!(embedded && view === 'world') && (
-            <div className="shrink-0 sticky top-0 z-10" style={{ background: headerBg, paddingTop: embedded && view === 'list' ? undefined : 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed shrink-0 sticky top-0 z-10" style={{ background: headerBg, paddingTop: embedded && view === 'list' ? undefined : 'var(--chrome-top)' }}>
             <div className={embedded ? `${view === 'list' ? 'h-12' : 'h-20'} flex items-end pb-3 px-4` : 'flex items-center px-4 py-3'}>
                 <div className="flex items-center gap-2 w-full">
                     {!(embedded && view === 'list') && (
@@ -2109,7 +2109,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
 
             {view === 'list' && (
                 <div
-                    className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 space-y-3"
+                    className="flex-1 overflow-y-auto no-scrollbar -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] pl-[calc(1rem+var(--safe-left,0px))] pr-[calc(1rem+var(--safe-right,0px))] pt-1 space-y-3"
                     style={{ paddingBottom: 'calc(6rem + var(--safe-bottom, 0px))', boxSizing: 'border-box' }}
                 >
                     {/* 游戏封面横幅（淡紫梦幻：月亮 + 云霭 + 星点） */}

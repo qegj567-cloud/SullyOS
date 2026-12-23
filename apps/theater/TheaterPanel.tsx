@@ -179,7 +179,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
 
     return (
         <>
-            <div className="absolute left-3 right-3 z-20 rounded-[14px] overflow-hidden flex flex-col"
+            <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-[14px] overflow-hidden flex flex-col"
                 style={{ top: 'calc(var(--chrome-top) + 3.75rem)', bottom: 'calc(var(--safe-bottom) + 0.75rem)', background: TH.bg, border: `1px solid ${TH.line}`, color: TH.text, fontFamily: `'Nunito','Noto Sans SC',sans-serif`, boxShadow: '0 12px 34px rgba(0,0,0,.55)' }}>
                 {/* 招牌（烫金衬线，正式） */}
                 <div className="shrink-0" style={{ background: 'linear-gradient(180deg,#2c0f17,#1c0a10)', borderBottom: `1px solid ${TH.line}`, padding: '9px 12px' }}>
@@ -472,7 +472,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
                 const a = assign[npcEdit.roleName];
                 return (
                     <div style={{ position: 'fixed', inset: 0, zIndex: 330, background: '#180810', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: `1px solid ${TH.line}`, color: TH.text, paddingTop: 'calc(var(--chrome-top) + 4px)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px max(12px, var(--safe-right, 0px)) 10px max(12px, var(--safe-left, 0px))', borderBottom: `1px solid ${TH.line}`, color: TH.text, paddingTop: 'calc(var(--chrome-top) + 4px)' }}>
                             <span style={{ fontWeight: 800, fontFamily: SERIF, fontSize: 14, color: TH.gold }}>捏个群演 · {a?.actorName || 'NPC'}</span>
                             <button onClick={() => setNpcEdit(null)} style={{ marginLeft: 'auto', color: TH.goldSoft, padding: 4 }}><X size={20} /></button>
                         </div>

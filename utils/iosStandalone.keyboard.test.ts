@@ -24,7 +24,7 @@ const LANDSCAPE_KEYBOARD_VISIBLE_H = 120;
 
 type Listener = () => void;
 let vvListeners: Record<string, Listener[]>;
-let safeInsets: { paddingTop: string; paddingBottom: string };
+let safeInsets: { paddingTop: string; paddingBottom: string; paddingLeft?: string; paddingRight?: string };
 let visualViewport: { height: number; offsetTop: number; addEventListener: (t: string, fn: Listener) => void; removeEventListener: () => void };
 
 const setupIOSStandalone = () => {
@@ -86,7 +86,7 @@ const rotate = (landscape: boolean) => {
     window.innerHeight = landscape ? SCREEN_W : SCREEN_H;
     visualViewport.height = window.innerHeight;
     safeInsets = landscape
-        ? { paddingTop: '0px', paddingBottom: '20px' }
+        ? { paddingTop: '0px', paddingBottom: '20px', paddingLeft: '59px', paddingRight: '59px' }
         : { paddingTop: `${SAFE_TOP}px`, paddingBottom: `${SAFE_BOTTOM}px` };
     window.dispatchEvent(new Event('resize'));
     vvListeners.resize.forEach(fn => fn());
@@ -249,6 +249,54 @@ describe('iOS 全屏 PWA 键盘态', () => {
             expect(safeTop()).toBe('0px');
         });
 
+        it('左右安全区和方向标记随转屏更新，竖屏弹出键盘不算横屏', async () => {
+            const root = document.documentElement;
+            const sides = () => ['left', 'right'].map(side => root.style.getPropertyValue(`--standalone-safe-area-${side}`));
+            await install();
+            expect(sides()).toEqual(['0px', '0px']);
+            expect(root.dataset.sullyOrientation).toBe('portrait');
+            expect(root.dataset.sullyShort).toBeUndefined();
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            window.innerHeight = 340;
+            window.dispatchEvent(new Event('resize'));
+            expect(root.dataset.sullyOrientation).toBe('portrait');
+            expect(root.dataset.sullyShort).toBeUndefined();
+            rotate(true);
+            expect(sides()).toEqual(['59px', '59px']);
+            expect(root.dataset.sullyOrientation).toBe('landscape');
+            expect(root.dataset.sullyShort).toBe('');
+            expect(root.dataset.sullySideNotch).toBe('');
+            rotate(false);
+            expect(sides()).toEqual(['0px', '0px']);
+            expect(root.dataset.sullyShort).toBeUndefined();
+            expect(root.dataset.sullySideNotch).toBeUndefined();
+        });
+
+        it('普通浏览器标签页也按实际读到的左右安全区打标记，没有刘海就不打', async () => {
+            const root = document.documentElement;
+            const originalMatchMedia = window.matchMedia;
+            window.matchMedia = query => ({ ...originalMatchMedia(query), matches: false });
+            await install();
+            rotate(true);
+            expect(root.dataset.sullySideNotch).toBe('');
+            safeInsets = { paddingTop: '0px', paddingBottom: '0px' };
+            window.dispatchEvent(new Event('resize'));
+            expect(root.dataset.sullyOrientation).toBe('landscape');
+            expect(root.dataset.sullySideNotch).toBeUndefined();
+        });
+
+        it('横放的平板弹出键盘不算矮屏', async () => {
+            Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)', configurable: true });
+            Object.defineProperty(window, 'screen', { value: { width: 820, height: 1180 }, configurable: true });
+            window.innerWidth = 1180;
+            window.innerHeight = visualViewport.height = 820;
+            await install();
+            emitViewportResize(420);
+            expect(inKeyboardMode()).toBe(true);
+            expect(document.documentElement.dataset.sullyOrientation).toBe('landscape');
+            expect(document.documentElement.dataset.sullyShort).toBeUndefined();
+        });
+
         it('横屏弹出键盘照常避让，收起后复原', async () => {
             await install();
             rotate(true);
@@ -366,7 +414,7 @@ describe('iOS 全屏 PWA 键盘态', () => {
         const mutations = new MutationObserver(() => {});
         mutations.observe(document.body, { childList: true });
         try {
-            expect(readSafeAreaInsets()).toEqual({ top: 0, bottom: 0 });
+            expect(readSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
             const probe = document.body.lastElementChild as HTMLElement;
             expect(probe.getAttribute('aria-hidden')).toBe('true');
             expect(probe.style.position).toBe('fixed');
@@ -376,20 +424,20 @@ describe('iOS 全屏 PWA 键盘态', () => {
             expect(probe.style.height).toBe('0px');
             expect(mutations.takeRecords()).toHaveLength(1);
             computed.mockClear();
-            expect(readSafeAreaInsets()).toEqual({ top: 0, bottom: 0 });
+            expect(readSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
             expect(computed).not.toHaveBeenCalled();
             for (const height of [760, 620, 516, 620, 760, SCREEN_H]) {
                 window.innerHeight = height;
                 emitViewportResize(height);
                 window.dispatchEvent(new Event('resize'));
-                expect(readSafeAreaInsets()).toEqual({ top: 0, bottom: 0 });
+                expect(readSafeAreaInsets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
             }
             computed.mockReturnValue({ paddingTop: '24px', paddingBottom: '14px' } as CSSStyleDeclaration);
             window.dispatchEvent(new Event('resize'));
-            expect(readSafeAreaInsets()).toEqual({ top: 24, bottom: 14 });
-            computed.mockReturnValue({ paddingTop: '0px', paddingBottom: '16px' } as CSSStyleDeclaration);
+            expect(readSafeAreaInsets()).toEqual({ top: 24, right: 0, bottom: 14, left: 0 });
+            computed.mockReturnValue({ paddingTop: '0px', paddingBottom: '16px', paddingLeft: '48px', paddingRight: '48px' } as CSSStyleDeclaration);
             window.dispatchEvent(new Event('orientationchange'));
-            expect(readSafeAreaInsets()).toEqual({ top: 0, bottom: 16 });
+            expect(readSafeAreaInsets()).toEqual({ top: 0, right: 48, bottom: 16, left: 48 });
             expect(document.body.lastElementChild).toBe(probe);
             expect(mutations.takeRecords()).toHaveLength(0);
         } finally {

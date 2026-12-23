@@ -99,7 +99,7 @@ const LifeRecordApp: React.FC = () => {
         >
             {/* 顶部半透磨砂手账页眉（自理安全区 --chrome-top） */}
             <header
-                className="shrink-0 relative z-30 border-b backdrop-blur-md"
+                className="sully-side-bleed shrink-0 relative z-30 border-b backdrop-blur-md"
                 style={{
                     paddingTop: 'var(--chrome-top, var(--safe-top, 0px))',
                     background: 'var(--lf-header-bg)',

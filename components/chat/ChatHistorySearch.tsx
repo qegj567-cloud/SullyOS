@@ -99,8 +99,8 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
     const loadMore = () => { void load(rows[rows.length - 1].id); };
     const stale = found.query !== query || found.fuzzy !== fuzzy;
     return (
-        <section role="dialog" aria-label="查找聊天记录" className="absolute inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 [color-scheme:light]" style={hidden ? { visibility: 'hidden' } : undefined}>
-            <header data-statusbar-tone={hidden ? undefined : 'dark'} className="shrink-0 border-b border-slate-200 bg-white px-4 pb-1" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <section role="dialog" aria-label="查找聊天记录" className="sully-side-inset absolute inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 [color-scheme:light]" style={hidden ? { visibility: 'hidden' } : undefined}>
+            <header data-statusbar-tone={hidden ? undefined : 'dark'} className="sully-side-bleed shrink-0 border-b border-slate-200 bg-white px-4 pb-1" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex h-14 items-center">
                     <BackButton onClick={onClose} className="text-slate-600" />
                     <h1 className="text-lg font-medium text-slate-700">查找聊天记录</h1>

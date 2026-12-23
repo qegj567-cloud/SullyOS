@@ -11,6 +11,7 @@
 - 界面原本就有的语义类名直接登记，不再起第二个名字。需要新名称时用 `sully-<界面>-<部件>`，部件词沿用聊天卡片的含义：`-title` 主文字、`-subtitle` 标题下的一行、`-desc` 正文、`-note` 补充说明与「共几条」、`-label` 名称、`-value` 数字、`-badge` 状态标记、`-item` 列表里的一条、`-cover` 封面、`-action` 按钮。
 - 登记新名称时，在分组清单和说明里各补一条。说明面向用户，写短名词，与其他系统名称、聊天名称和角色名片名称都不重复。
 - 没有样式意义的纯布局容器不起名。
+- 根节点上的 `data-sully-orientation`、`data-sully-short`（横屏标记，见 [`ui-conventions.md`](./ui-conventions.md) 第五节）和 `.sully-side-inset`、`.sully-side-bleed` 是应用内部用的，不属于美化名称，不登记，作品里不要依赖它们。
 
 ## 接口
 

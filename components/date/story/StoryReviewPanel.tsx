@@ -100,7 +100,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
 
     useLocalBackHandler(() => { void finish('back'); return true; }, 55);
     return <div className="h-full min-h-0 flex flex-col bg-stone-100 text-slate-800">
-        <header className="story-safe-header shrink-0 border-b border-slate-200">
+        <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
             <div className="h-16 flex items-center gap-3 px-3">
                 <button type="button" disabled={busy} aria-label="保存草稿并返回" className="w-11 h-11 grid place-items-center" onClick={() => void finish('back')}><ArrowLeft size={20} /></button>
                 <div className="min-w-0 flex-1"><h2 className="text-base font-semibold">归档前确认</h2><p className="text-xs text-slate-500 truncate">{entry.branch?.name || entry.title} · {draft.messageCount} 层原文</p></div>
@@ -129,7 +129,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
                 </fieldset>
             </div>
         </main>
-        <footer className="shrink-0 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-slate-200 bg-stone-100">
+        <footer className="sully-side-bleed shrink-0 px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-slate-200 bg-stone-100">
             <div className="mx-auto max-w-xl">{error && <p role="alert" className="mb-2 text-xs text-rose-700">{error}</p>}
                 {saveFailed && <button type="button" className="mb-2 min-h-10 text-xs text-violet-700" onClick={() => void leaveAfterConflict()}>重新读取本机草稿并返回</button>}
                 {incompleteReason && <p role="status" className="mb-2 text-xs text-slate-600">{incompleteReason}</p>}

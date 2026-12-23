@@ -11,10 +11,10 @@ dialog.srf-dialog{margin:0;border:0;width:100%;max-width:none;height:100%;max-he
 .srf-bubble:disabled{cursor:default;opacity:1}
 .srf-line{display:block;font-size:16px;line-height:1.95;white-space:pre-line;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}.srf-line.is-narration{color:#7d7568;font-style:italic;font-size:14px}
 .srf-next{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;min-height:20px;margin-top:5px;font-size:12px;color:#746145}.srf-collected{display:block;color:#a19076;margin-top:6px;font-size:11px}
-.srf-error{flex:none;max-height:40%;overflow:auto;overflow-wrap:anywhere;padding:8px 16px;background:#fff3ed;z-index:21;font-size:12px;color:#af4b43;margin:0}.srf-error button{margin-left:12px;text-decoration:underline}
+.srf-error{flex:none;max-height:40%;overflow:auto;overflow-wrap:anywhere;padding:8px max(16px,var(--safe-right,0px)) 8px max(16px,var(--safe-left,0px));background:#fff3ed;z-index:21;font-size:12px;color:#af4b43;margin:0}.srf-error button{margin-left:12px;text-decoration:underline}
 .srf-dialog button:focus-visible{outline:2px solid #7b6a4d;outline-offset:-3px}.srf-dialog .sar-dialogue-choices__list>button:disabled{opacity:.5;cursor:default}
 @media(max-width:420px){.srf-meta{padding:3px 13px 0 21px;gap:6px}.srf-stars{gap:1px}.srf-stars svg{width:12px}.srf-dialog{--srf-panel-height:180px}.srf-bubble{padding:4px 21px 14px}.srf-line{font-size:14px;line-height:1.85}.srf-speaker b{font-size:16px}}
-@media(max-height:500px) and (min-width:600px){.srf-body{flex-direction:row;align-items:stretch}.srf-stage{width:55%}.srf-script{width:45%;height:100%;min-height:0}.srf-meta{padding-left:20px;padding-right:12px}.srf-bubble{padding:4px 20px 14px}.srf-line{font-size:14px}}
+@media(max-height:500px) and (min-width:600px){.srf-body{flex-direction:row;align-items:stretch}.srf-stage{width:55%}.srf-script{width:45%;height:100%;min-height:0}.srf-meta{padding-left:20px;padding-right:max(12px,var(--safe-right,0px))}.srf-bubble{padding:4px max(20px,var(--safe-right,0px)) 14px 20px}.srf-line{font-size:14px}}
 
 /* Centre ordinary choices. On short displays keep the line and exit unobstructed. */
 .srf-dialog .sar-dialogue-choices {
@@ -28,7 +28,7 @@ dialog.srf-dialog{margin:0;border:0;width:100%;max-width:none;height:100%;max-he
 .srf-dialog .sar-dialogue-choices__list>button{flex:none;overflow-wrap:anywhere}
 .srf-dialog .sar-dialogue-choices__list>button:active{box-shadow:inset 0 0 0 2px var(--sar-choice-focus)}
 @media(max-height:500px) and (min-width:600px){
-    .srf-dialog .sar-dialogue-choices{right:45%;padding:var(--chrome-top,28px) 12px calc(var(--safe-bottom,0px) + 6px)}
+    .srf-dialog .sar-dialogue-choices{right:45%;padding:var(--chrome-top,28px) 12px calc(var(--safe-bottom,0px) + 6px) max(12px,var(--safe-left,0px))}
 }
 
 /* Keep holiday gifts in the same fixed panel as the last line. */

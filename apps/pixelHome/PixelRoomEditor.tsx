@@ -882,7 +882,7 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
 
       {/* 底部工具栏 */}
       <div
-        className="shrink-0 bg-slate-800/95 backdrop-blur-sm border-t border-slate-700/50 px-3 pt-2 max-h-[50%] overflow-y-auto no-scrollbar"
+        className="shrink-0 bg-slate-800/95 backdrop-blur-sm border-t border-slate-700/50 pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] pt-2 max-h-[50%] overflow-y-auto no-scrollbar"
         style={{ paddingBottom: 'calc(0.5rem + var(--safe-bottom, 0px))' }}
       >
         <div className="flex items-center justify-between mb-2">

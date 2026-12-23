@@ -105,7 +105,7 @@ const CatalogDetail: React.FC<{ entry: CustomAppCatalogEntry; installed: CustomA
           </div>
         )}
       </div>
-      <div className="shrink-0 border-t border-slate-100 bg-white p-4">
+      <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white p-4">
         <button
           onClick={() => void install()}
           disabled={busy || state === 'installed'}

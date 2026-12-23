@@ -345,7 +345,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
   // 两者都没有 → 直接进登录面板。
   // ⚠️ 所有 hooks 必须在这个 early-return **之前** 声明完。
   if (profileLoading) return (
-    <div className="flex flex-col h-full">
+    <div className="sully-side-inset flex flex-col h-full">
       <MizuHeader title="My Cloud" onBack={onBack} />
       <p role="status" className="m-auto text-sm" style={{ color: C.muted }}>正在读取网易云账号…</p>
     </div>
@@ -367,7 +367,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     }
     // 有本地专辑 → 简洁单页：仅 album + 一个登录入口卡
     return (
-      <div className="flex flex-col h-full relative"
+      <div className="sully-side-inset flex flex-col h-full relative"
         style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
         <MizuHeader title="My Cloud" onBack={onBack} />
@@ -427,7 +427,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
   }
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
@@ -459,9 +459,9 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         }
       />
 
-      <div className="flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
         {/* Banner 头图 */}
-        <div className="relative h-32 overflow-hidden">
+        <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative h-32 overflow-hidden">
           {profile.backgroundUrl ? (
             <img src={profile.backgroundUrl} className="absolute inset-0 w-full h-full object-cover" alt="" />
           ) : (

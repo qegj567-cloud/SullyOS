@@ -14,6 +14,8 @@ let nativeAndroidDvh = false;
 // 避免「一边真值、一边瞬时 0」被整体锁死（否则 home 条避让会失效，直到旋转/尺寸变化才恢复）。
 let cachedTopInset: number | null = null;
 let cachedBottomInset: number | null = null;
+// 左右两边和上下一起量。竖屏的 0 是真值，所以跟着上下任一边一起锁，不单独判断。
+let cachedSideInsets: { left: number; right: number } | null = null;
 let androidInsetProbe: HTMLDivElement | undefined;
 
 function createInsetProbe(android: boolean) {
@@ -24,6 +26,8 @@ function createInsetProbe(android: boolean) {
     probe.style.opacity = '0';
     probe.style.paddingTop = 'env(safe-area-inset-top)';
     probe.style.paddingBottom = 'env(safe-area-inset-bottom)';
+    probe.style.paddingLeft = 'env(safe-area-inset-left)';
+    probe.style.paddingRight = 'env(safe-area-inset-right)';
     if (android) {
         // 悬浮球在键盘动画的每次 resize 都要读安全区。复用同一个探针，
         // 让 env() 跟随系统栏变化，不在读布局前反复插拔 body 子节点。
@@ -35,18 +39,19 @@ function createInsetProbe(android: boolean) {
     return probe;
 }
 
-// 用一个隐藏探针同时读取上下安全区：单次插入 + 单次 getComputedStyle（一次 reflow）。
+export type SafeInsets = { top: number; right: number; bottom: number; left: number };
+
+// 用一个隐藏探针同时读取四边安全区：单次插入 + 单次 getComputedStyle（一次 reflow）。
 // env() 在本项目 iOS 全屏 PWA 下偶发返回 0，故需 JS 探测兜底。
-export const readSafeAreaInsets = (): { top: number; bottom: number } => {
-    if (typeof document === 'undefined' || !document.body) {
-        return { top: cachedTopInset ?? 0, bottom: cachedBottomInset ?? 0 };
-    }
+export const readSafeAreaInsets = (): SafeInsets => {
+    const cached = (): SafeInsets => ({ top: cachedTopInset ?? 0, bottom: cachedBottomInset ?? 0, left: 0, right: 0, ...cachedSideInsets });
+    if (typeof document === 'undefined' || !document.body) return cached();
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
     // contain starts with cover's old nonzero env values until WebKit relayouts.
     // Only its settled 0/0 pair is cacheable; ordinary cover keeps the existing rule.
     if (cachedTopInset !== null && cachedBottomInset !== null &&
         (!containedStatusBar || (cachedTopInset === 0 && cachedBottomInset === 0))) {
-        return { top: cachedTopInset, bottom: cachedBottomInset };
+        return cached();
     }
 
     const android = isAndroidDevice();
@@ -54,6 +59,7 @@ export const readSafeAreaInsets = (): { top: number; bottom: number } => {
     const computed = window.getComputedStyle(probe);
     const top = Math.round(parseFloat(computed.paddingTop) || 0);
     const bottom = Math.round(parseFloat(computed.paddingBottom) || 0);
+    const sides = { left: Math.round(parseFloat(computed.paddingLeft) || 0), right: Math.round(parseFloat(computed.paddingRight) || 0) };
 
     if (!android) document.body.removeChild(probe);
 
@@ -62,13 +68,15 @@ export const readSafeAreaInsets = (): { top: number; bottom: number } => {
     if (android || containedStatusBar) {
         cachedTopInset = top;
         cachedBottomInset = bottom;
+        cachedSideInsets = sides;
     } else {
         // iPhone 横屏的顶部安全区本来就是 0，底边读到数就说明 env 已经就绪，不必每次重新探测。
         if (cachedTopInset === null && (top > 0 || (bottom > 0 && isIPhoneLandscape()))) cachedTopInset = top;
         if (cachedBottomInset === null && bottom > 0) cachedBottomInset = bottom;
+        if (cachedTopInset !== null || cachedBottomInset !== null) cachedSideInsets ??= sides;
     }
 
-    return { top: cachedTopInset ?? top, bottom: cachedBottomInset ?? bottom };
+    return { top: cachedTopInset ?? top, bottom: cachedBottomInset ?? bottom, ...(cachedSideInsets ?? sides) };
 };
 
 export const isIOSDevice = (): boolean => {
@@ -108,7 +116,7 @@ export const isLandscapeViewport = (): boolean => {
 const isIPhoneLandscape = () => /iPhone|iPod/.test(navigator.userAgent || '') && isLandscapeViewport();
 
 /** 悬浮在界面上的球和浮条要让开的安全区。顶部优先用 setViewportVars 写好的值，它写过 0 就是 0，还没写过才按 44px 兜底。 */
-export const readOverlaySafeInsets = (): { top: number; bottom: number } => {
+export const readOverlaySafeInsets = (): SafeInsets => {
     const safe = readSafeAreaInsets();
     const written = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top'));
     return { ...safe, top: resolveSafeTopInset({
@@ -157,6 +165,9 @@ const transientAndroidViewport = () => isAndroidDevice() && window.innerHeight >
 // （iOS 26 主屏幕网页版：402px 高的剩 130px），阈值要单独放低，否则横屏不避让键盘。
 export const minUsableViewportHeight = () => isIPhoneLandscape() ? 90 : 150;
 
+// 横着的手机高 320～440px，横着的平板在 700px 以上。
+const SHORT_SCREEN_MAX_HEIGHT = 500;
+
 const setRootLength = (key: string, value: string) => {
     const style = document.documentElement.style;
     if (style.getPropertyValue(key) !== value) style.setProperty(key, value);
@@ -178,11 +189,15 @@ const setViewportVars = () => {
         viewportHeight !== stableStandaloneHeight && Math.abs(stableStandaloneHeight - viewportHeight) < 100) {
         cachedTopInset = null;
         cachedBottomInset = null;
+        cachedSideInsets = null;
     }
     // 单次探针读取上下安全区。顶部 env 偶发返回 0，探测不到时退回 44px（约状态栏/刘海高度），避免顶栏内容怼进刘海。
     // iPhone 横屏没有状态栏，刘海在左右两侧，顶部的 0 是真值，不退回。
-    const safeInsets = shouldStabilizeHeight ? readSafeAreaInsets() : { top: 0, bottom: 0 };
-    const bottomSafeInset = safeInsets.bottom;
+    const landscape = isLandscapeViewport();
+    const safeInsets = shouldStabilizeHeight || landscape ? readSafeAreaInsets() : { top: 0, right: 0, bottom: 0, left: 0 };
+    const bottomSafeInset = shouldStabilizeHeight ? safeInsets.bottom : 0;
+    // 竖屏没有左右刘海。直接写 0，转屏那一刻万一读到旧值也不会留在竖屏里。
+    const sideInset = (side: 'left' | 'right') => landscape ? safeInsets[side] : 0;
     const topSafeInset = shouldStabilizeHeight ? (safeInsets.top > 0 ? safeInsets.top : containedStatusBar || isIPhoneLandscape() ? 0 : 44) : 0;
 
     let fullAppHeight: number;
@@ -258,6 +273,17 @@ const setViewportVars = () => {
     setRootLength('--keyboard-inset', `${keyboardInset}px`);
     setRootLength('--standalone-safe-area-bottom', `${bottomSafeInset}px`);
     setRootLength('--standalone-safe-area-top', `${topSafeInset}px`);
+    setRootLength('--standalone-safe-area-left', `${shouldStabilizeHeight ? sideInset('left') : 0}px`);
+    setRootLength('--standalone-safe-area-right', `${shouldStabilizeHeight ? sideInset('right') : 0}px`);
+
+    // 全站共用的方向标记（docs/ui-conventions.md 第五节）。竖屏弹出键盘不算横屏，也不算矮屏；
+    // 手机和平板按屏幕短边分，横放的平板弹出键盘后虽然也矮，布局不该跟着跳。
+    const root = document.documentElement;
+    const orientation = landscape ? 'landscape' : 'portrait';
+    const landscapeHeight = isIOSDevice() || isAndroidDevice() ? Math.min(window.screen.width, window.screen.height) : innerHeight;
+    if (root.dataset.sullyOrientation !== orientation) root.dataset.sullyOrientation = orientation;
+    root.toggleAttribute('data-sully-short', landscape && landscapeHeight <= SHORT_SCREEN_MAX_HEIGHT);
+    root.toggleAttribute('data-sully-side-notch', sideInset('left') > 0 || sideInset('right') > 0);
 };
 
 export const installIOSStandaloneWorkaround = () => {
@@ -301,6 +327,7 @@ export const installIOSStandaloneWorkaround = () => {
     const handleSafeAreaChange = () => {
         cachedTopInset = null;
         cachedBottomInset = null;
+        cachedSideInsets = null;
         handleViewportChange();
     };
 

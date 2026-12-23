@@ -157,7 +157,7 @@ import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
 import { AppID } from '../types';
-import { shellHandlesSafeArea } from '../utils/safeAreaApps';
+import { shellHandlesSafeArea, shellInsetsAppSides } from '../utils/safeAreaApps';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -420,6 +420,7 @@ const AppEnterStage: React.FC<{
   return (
     <div
       data-app-entered={entered ? appId : undefined}
+      data-sully-side-inset={shellInsetsAppSides(appId) ? '' : undefined}
       className="w-full h-full"
       style={instant ? undefined : { animation: 'appEnterFade 200ms ease-out both' }}
       onAnimationEnd={(e) => {

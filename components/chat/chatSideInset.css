@@ -1,0 +1,7 @@
+/* 横屏让开左右刘海（公共规则在 index.html 的 .sully-side-inset）。
+ * 白框和协同工作的美化常给根节点写 padding 并带 !important，会把让位一起盖掉、按钮落进刘海区，所以这里提高优先级守住。
+ * 只在左右真有安全区时生效。 */
+:where(html[data-sully-side-notch]) :is(.sully-chat-root, .collab-ui-root).sully-side-inset.sully-side-inset.sully-side-inset {
+    padding-left: var(--safe-left, 0px) !important;
+    padding-right: var(--safe-right, 0px) !important;
+}

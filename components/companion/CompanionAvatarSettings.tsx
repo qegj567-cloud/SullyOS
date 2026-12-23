@@ -24,7 +24,7 @@ export default function CompanionAvatarSettings({ char, close, placement }: { ch
   const models = listCompanionModelOutfits(char);
   const dateOutfits = listCompanionDateOutfits(char);
   const accentColor = '#ba9be8';
-  return <div className="sully-stage-dark absolute inset-0 z-[40] flex flex-col bg-[#1d1827] text-white" role="dialog" aria-modal="true" aria-label="角色形象"
+  return <div className="sully-side-inset sully-stage-dark absolute inset-0 z-[40] flex flex-col bg-[#1d1827] text-white" role="dialog" aria-modal="true" aria-label="角色形象"
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); back(); } }}>
     <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
       <h2 className="text-lg font-semibold">{char.name}的角色形象</h2>

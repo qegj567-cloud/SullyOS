@@ -491,7 +491,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const portal = (
         <div className="favorites-root" style={hidden ? { visibility: 'hidden' } : undefined}>
             <style>{`
-                .favorites-root { position: fixed; inset: 0; z-index: 1650; overflow: hidden; color: #172033; background: #f4f1eb; font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", sans-serif; animation: favoritesEnter .22s ease-out both; }
+                .favorites-root { position: fixed; inset: 0; padding: 0 var(--safe-right, 0px) 0 var(--safe-left, 0px); z-index: 1650; overflow: hidden; color: #172033; background: #f4f1eb; font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", sans-serif; animation: favoritesEnter .22s ease-out both; }
                 .favorites-shell { height: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; }
                 .favorites-list { scrollbar-width: none; }
                 .favorites-list::-webkit-scrollbar { display: none; }

@@ -420,7 +420,7 @@ export const VRNovelReader: React.FC<{
     ) : null;
 
     return (
-        <div className="fixed inset-0 z-50 flex flex-col" style={{ background: theme.bg }}>
+        <div className="sully-side-inset fixed inset-0 z-50 flex flex-col" style={{ background: theme.bg }}>
             {/* 浅色阅读主题要显式写 dark，才压得过彼方主顶栏上一直挂着的 light */}
             <div className="flex items-center gap-2 px-4 pb-2 shrink-0" data-statusbar-tone={theme.id === 'night' || theme.id === 'ink' ? 'light' : 'dark'} style={{ borderBottom: `1px solid ${theme.accent}22`, paddingTop: VR_TOP }}>
                 <button onClick={onClose} aria-label="关闭阅读器" className="p-1.5 -ml-1.5 rounded-full active:bg-black/5" style={{ color: theme.text }}><X size={20} weight="bold" /></button>
@@ -436,13 +436,13 @@ export const VRNovelReader: React.FC<{
             </div>
 
             {peek && (
-                <div className="px-4 py-1.5 shrink-0 text-[11px] text-center" style={{ background: `${theme.accent}1a`, color: theme.accent }}>
+                <div className="sully-side-bleed px-4 py-1.5 shrink-0 text-[11px] text-center" style={{ background: `${theme.accent}1a`, color: theme.accent }}>
                     正在查看批注位置 · 不会改动你的书签
                 </div>
             )}
 
             {showCtl && (
-                <div className="px-4 py-2.5 shrink-0 space-y-2.5" style={{ background: theme.paper, borderBottom: `1px solid ${theme.accent}22` }}>
+                <div className="sully-side-bleed px-4 py-2.5 shrink-0 space-y-2.5" style={{ background: theme.paper, borderBottom: `1px solid ${theme.accent}22` }}>
                     <div className="flex items-center gap-2">
                         <Palette size={14} style={{ color: theme.sub }} />
                         <div className="flex gap-1.5 flex-1">
@@ -500,13 +500,13 @@ export const VRNovelReader: React.FC<{
             </div>
 
             {mode === 'page' ? (
-                <div className="flex items-center justify-between px-5 py-2.5 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.625rem') }}>
+                <div className="sully-side-bleed flex items-center justify-between px-5 py-2.5 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.625rem') }}>
                     <button disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>‹ 上一页</button>
                     <span className="text-[11px]" style={{ color: theme.sub }}>{page + 1} / {totalPages}</span>
                     <button disabled={page >= totalPages - 1} onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>下一页 ›</button>
                 </div>
             ) : (
-                <div className="flex items-center justify-center gap-4 px-5 py-2 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.5rem') }}>
+                <div className="sully-side-bleed flex items-center justify-center gap-4 px-5 py-2 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.5rem') }}>
                     <button onClick={() => { setWinStart(0); setWinEnd(Math.min(total, 30)); setTopSeg(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
                         className="text-[11px] font-semibold" style={{ color: theme.accent }}>↑ 从头</button>
                     <span className="text-[10px]" style={{ color: theme.sub }}>滚动阅读 · 自动记录位置</span>

@@ -82,7 +82,7 @@ const HotNewsApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-[#f4efe4] flex flex-col font-serif text-stone-900">
             {/* 顶栏 */}
-            <div className="bg-[#f4efe4] border-b-2 border-stone-800 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed bg-[#f4efe4] border-b-2 border-stone-800 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3">
                     <div className="flex items-center gap-2 w-full">
                         <BackButton onClick={closeApp} className="text-stone-700" />

@@ -87,7 +87,7 @@ const ActionPanel: React.FC<{
     };
 
     return (
-        <div className="absolute inset-0 z-40 flex items-end justify-center"
+        <div className="sully-side-inset absolute inset-0 z-40 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.3)' }}
             onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
             <div className="retro-window w-full mx-2 mb-2" style={{
