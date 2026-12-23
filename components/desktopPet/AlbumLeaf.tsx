@@ -20,8 +20,8 @@ export type AlbumControls={
     total:number;
     recorded:boolean;readOnly?:boolean;
     teller:CharacterProfile;
-    writing:boolean;notice:string;
-    compose:(part:LetterPart)=>void;
+    writing:boolean;notice:string;failedPart:LetterPart|null;
+    compose:(part:LetterPart,retry?:boolean)=>void;
     cancel:()=>void;
     direction?:'left'|'right';
     turn:(page:number,direction:'left'|'right')=>void;
@@ -96,7 +96,7 @@ export function AlbumHeading({owner,letters,filter,select,menu}:Pick<AlbumContro
 
 export default function AlbumLeaf({
     card,owner,letters,page,total,turn,direction,note,names,date,flipped,flip,ready,exporting,download,
-    onTell,onShare,onRemove,children,filter,select,recorded,readOnly,teller,writing,notice,compose,cancel,
+    onTell,onShare,onRemove,children,filter,select,recorded,readOnly,teller,writing,notice,failedPart,compose,cancel,
 }:LeafProps) {
     const [panel,setPanel]=useState<'more'|'story'|null>(null);
     const captionId=React.useId(),noteId=React.useId();
@@ -166,7 +166,8 @@ export default function AlbumLeaf({
         {editable&&!writing&&missing&&<button type="button" className="ta-narrate" onClick={()=>compose(missing)}>
             <EnvelopeSimple weight="duotone" size={19}/>{missing==='both'?'补写寄语和见闻':missing==='note'?'补写寄语':'补写见闻'}
         </button>}
-        {notice&&<p role="status" className="ta-writing-status">{notice}</p>}
+        {notice&&<p role={failedPart?'alert':'status'} className="ta-writing-status">{notice}</p>}
+        {editable&&!writing&&failedPart&&<button type="button" className="ta-narrate" onClick={()=>compose(failedPart,true)}>重试</button>}
         {card.story&&<button type="button" className="ta-narrate" aria-haspopup="dialog"
             onClick={()=>{setPanel('story');if(!readOnly&&!recorded)onTell()}}>
             {recorded?<><BookOpenText weight="fill" size={19} aria-hidden="true"/>重温见闻</>

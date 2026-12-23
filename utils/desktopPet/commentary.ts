@@ -126,6 +126,8 @@ export async function comment(lead:CharacterProfile,user:UserProfile,api:APIConf
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
         // 上限写死、用户调不了；不低于 MIN_FIXED_OUTPUT_TOKENS，给带思考的模型留余地，短评长短靠提示词约束
         __sullyFixedOutputLimit:true,
+        // 用户手动发起的，气泡或弹窗里会写明原因
+        __sullyShownInPlace:!automatic,
         body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:MIN_FIXED_OUTPUT_TOKENS}),
     },0,60000,meta);
     const lines=parseLines(readAssistantMessage(data?.choices?.[0]?.message).content,[lead]).slice(0,1);

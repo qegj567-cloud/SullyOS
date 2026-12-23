@@ -24,6 +24,8 @@ interface CoverProps {
     entries: HandbookEntry[];
     userName: string;
     generating: boolean;
+    /** 今天那份的生成状态，放在按钮下面 */
+    status?: React.ReactNode;
     onGenerateToday: () => void;
     onOpenDate: (date: string) => void;
 }
@@ -63,7 +65,7 @@ const TapeStripe: React.FC<{
 };
 
 const HandbookCover: React.FC<CoverProps> = ({
-    today, todayEntry, entries, userName, generating, onGenerateToday, onOpenDate,
+    today, todayEntry, entries, userName, generating, status, onGenerateToday, onOpenDate,
 }) => {
     const otherEntries = entries.filter(e => e.date !== today);
     const season = seasonOf(today);
@@ -312,6 +314,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                                     翻开
                                 </button>
                             </div>
+                            {status}
                         </div>
                     </div>
                 </div>

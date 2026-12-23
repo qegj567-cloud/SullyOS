@@ -58,8 +58,29 @@ it('被输出上限截断、什么都没解析出来时直接说原因', async (
     mocks.fetch.mockResolvedValueOnce({ choices: [{ message: { content: '[{"name":"阿' }, finish_reason: 'length' }] });
     await clickGenerate();
     expect(onChange).not.toHaveBeenCalled();
-    expect(String(mocks.toast.mock.calls[0][0])).toContain('回复被截断');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('回复被截断');
+    expect(mocks.toast).not.toHaveBeenCalled();
     expect(mocks.track).toHaveBeenCalledWith('生成群友', { mode: 'random', result: 'empty' });
+    await act(async () => root.unmount());
+});
+
+it('能停；失败写在原处，重试沿用填好的方向', async () => {
+    const press = (label: string) => act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === label)!.click());
+    mocks.fetch.mockReturnValueOnce(new Promise(() => {}));
+    await clickGenerate();
+    await press('停止');
+    expect(mocks.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+
+    mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await clickGenerate();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('API 请求失败');
+    mocks.fetch.mockResolvedValueOnce(reply('[{"name":"阿杰","persona":"夜猫子"}]'));
+    await press('重试');
+    expect(mocks.fetch.mock.calls[2][1].body).toBe(mocks.fetch.mock.calls[1][1].body);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(mocks.toast).not.toHaveBeenCalled();
     await act(async () => root.unmount());
 });
 

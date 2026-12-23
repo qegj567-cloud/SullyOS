@@ -2,12 +2,12 @@
 // 放在模块作用域而非 DreamTheater 内部，这样：
 //   1. 生成中即使离开小屋 App（甚至切到别的 OS App），状态/提示依旧存在；
 //   2. PhoneShell 里的全局指示条可以随处显示进度，点一下深链回到那场梦。
-// 两个来源合在一起：本机生成的进度放在内存里；云端生成的由代跑登记表和「还没看的梦」
-// （cloudGen/pending）推出来，刷新页面后照样在。按角色分开：B 开始做梦不会冲掉 A 那场还没看的梦。
+// 两个来源合在一起：本机生成的进度放在内存里，云端生成的进度由代跑登记表推出来；做好的梦不论在哪
+// 生成都存进「还没看的梦」（cloudGen/pending），看完才收走，刷新页面后照样在。按角色分开：B 开始做梦不会冲掉 A 那场还没看的梦。
 import { useSyncExternalStore } from 'react';
 import type { DreamScript } from '../types';
 import { isCloudGenHintOff, subscribeCloudGenSheet } from './cloudGen/hint';
-import { clearCloudGenPending, readCloudGenPending } from './cloudGen/pending';
+import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
 import { dismissCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs } from './cloudGen/registry';
 
 export type DreamGenState =
@@ -17,14 +17,14 @@ export type DreamGenState =
     | { status: 'ready'; charId: string; charName: string; script: DreamScript }
     | { status: 'error'; charId: string; charName: string };
 
-/** cloudJobId：这份来自哪次代跑，看完（或确认放弃）之后连登记表那条一起收走。 */
+/** cloudJobId：「还没看的梦」里这份的编号（云端是代跑编号，本机是 local- 开头），看完（或确认放弃）时按它收走。 */
 export type DreamSimEntry = Exclude<DreamGenState, { status: 'idle' }> & { cloudJobId?: string };
 
 export type GlobalDreamState = (DreamGenState | DreamSimEntry) & {
     deepLink?: boolean; // 用户点了全局指示条，请求小屋直接进入那场梦
 };
 
-/** 云端落地、还没看的梦。没通过校验的不进这里，登记表标 failed，打开时走原来的报错界面。 */
+/** 做好了、还没看的梦。云端没通过校验的不进这里，登记表标 failed，打开时走原来的报错界面。 */
 export type DreamCloudPending = { jobId: string; charName: string; script: DreamScript };
 
 const IDLE: DreamGenState = { status: 'idle' };
@@ -35,6 +35,11 @@ const pendingEntry = (charId: string, p: DreamCloudPending): DreamSimEntry =>
 /** 从代跑登记表推出每个角色的云端状态（还没看的梦优先）。 */
 const fromCloud = (): Map<string, DreamSimEntry> => {
     const out = new Map<string, DreamSimEntry>();
+    // 本机做的梦没有登记表记录，云端的过了保留期也没有，直接按「还没看的梦」列出来
+    for (const charId of listCloudGenPendingChars('dream')) {
+        const pending = readCloudGenPending<DreamCloudPending>('dream', charId);
+        if (pending) out.set(charId, pendingEntry(charId, pending));
+    }
     for (const r of listCloudGenJobs()) {
         if (r.purpose !== 'dream') continue;
         const pending = readCloudGenPending<DreamCloudPending>('dream', r.charId);
@@ -51,7 +56,7 @@ const fromCloud = (): Map<string, DreamSimEntry> => {
 };
 
 const local = new Map<string, DreamSimEntry>();
-// 剧场正在播的云端梦（按角色）。只在内存里：刷新或被杀之后没了，指示条重新露出那场还没看完的梦。
+// 剧场正在播的梦（按角色）。只在内存里：刷新或被杀之后没了，指示条重新露出那场还没看完的梦。
 const watching = new Set<string>();
 let deepLinkCharId: string | null = null;
 let snapshot: { byChar: Map<string, DreamSimEntry>; featured: GlobalDreamState } | null = null;
@@ -83,12 +88,24 @@ export const dreamSimStore = {
     getFor: (charId: string): DreamGenState => snap().byChar.get(charId) ?? IDLE,
     /** 本机生成的进度。 */
     set: (entry: DreamSimEntry) => { local.set(entry.charId, entry); invalidate(); },
+    /** 本机生成好了：先存进「还没看的梦」再收起进度，中途离开、刷新都能再看。 */
+    finish: (charId: string, charName: string, script: DreamScript) => {
+        try {
+            const pending: DreamCloudPending = { jobId: `local-${Date.now()}`, charName, script };
+            writeCloudGenPending('dream', charId, pending);
+            local.delete(charId);
+        } catch (error) {
+            console.warn('[dream] 梦境存不进本机存储，仅保留在内存中', error);
+            local.set(charId, { status: 'ready', charId, charName, script });
+        }
+        invalidate();
+    },
     clear: (charId: string) => { if (local.delete(charId)) invalidate(); },
     /**
      * DreamTheater 打开这个角色时取一场好了的（或失败了的）梦。还在做的不动，返回 null。
-     * 本机的和失败的取走即清（本机那份本来就只在内存里，失败的没有内容可看）。
-     * 云端还没看的梦只是借出去：存储里那份留着，看完或确认放弃时调 settle 才收走。打开到看完
-     * 之间刷新、被杀，下次打开从头再播。云端的直接读 pending：登记表那条过了保留期照样在。
+     * 失败的和没能存下来、只在内存里的取走即清。
+     * 还没看的梦只是借出去：存储里那份留着，看完或确认放弃时调 settle 才收走。打开到看完
+     * 之间刷新、被杀，下次打开从头再播。直接读 pending：登记表那条过了保留期照样在。
      */
     consume: (charId: string): DreamSimEntry | null => {
         const mine = local.get(charId);
@@ -102,7 +119,7 @@ export const dreamSimStore = {
         if (cloud?.status === 'error' && cloud.cloudJobId) { dismissCloudGenJob(cloud.cloudJobId); return cloud; }
         return null;
     },
-    /** 云端那场看完了（已写进梦境记录）或用户确认放弃：收走还没看的梦和登记表那条。只认这一份。 */
+    /** 那场看完了（已写进梦境记录）或用户确认放弃：收走还没看的梦和登记表那条。只认这一份。 */
     settle: (charId: string, jobId: string) => {
         watching.delete(charId);
         if (readCloudGenPending<DreamCloudPending>('dream', charId)?.jobId === jobId) clearCloudGenPending('dream', charId);

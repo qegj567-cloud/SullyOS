@@ -337,7 +337,8 @@ describe('一轮的提示文案', () => {
         expect(describeRoundError(truncated)).toBe(outputLimitIncompleteMessage());
         expect(describeRoundError(createOutputLimitError())).toBe(outputLimitShortMessage());
         expect(describeRoundError(createOutputLimitError({ fixed: true }))).toBe(outputLimitShortMessage(true));
-        expect(describeRoundError(new Error('API Error 401: bad key'))).toBe('API Error 401: bad key');
+        expect(describeRoundError(new Error('API Error 401: bad key'))).toContain('API 请求失败');
+        expect(describeRoundError(new Error('API Error 401: bad key'))).not.toContain('bad key');
     });
 
     it('几段接成一条时不出现「。；」', () => {

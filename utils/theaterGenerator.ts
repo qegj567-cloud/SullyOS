@@ -19,8 +19,11 @@ import { startContractActivity } from './contractActivity';
 
 import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, SlotTheater, TheaterLine } from '../types';
 import { ContextBuilder } from './context';
+import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { DB } from './db';
-import { safeResponseJson, extractContent } from './safeApi';
+import { resolveCharTimeZone } from './timezone';
+import { throwIfAborted } from './abortSignal';
+import { safeFetchJson, extractContent } from './safeApi';
 import { isScheduleFeatureOn } from './scheduleGenerator';
 import { getFlowNarrativeKey } from './scheduleInjection';
 import { DATE_STYLE_PRESETS } from './datePrompts';
@@ -162,10 +165,32 @@ export function parseTheaterLines(raw: string): TheaterLine[] {
     return lines;
 }
 
+/** 一个时段的演出用一个 key：各时段可同时生成，私聊和桌面看同一份状态。 */
+export const theaterGenerationKey = (schedule: DailySchedule, slot: ScheduleSlot) => `schedule-theater:${schedule.id}:${slot.startTime}`;
+
+/** 刚写进库的演出。界面重读日程要晚一步，还可能失败，先从这里取，不让播放器落到「没有内容」。 */
+const landedTheaters = new Map<string, { generatedAt: number; slot: ScheduleSlot; theater: SlotTheater }>();
+
+/** 补上刚生成、界面手里的日程还没带上的演出；日程换过一份、时段改过的不补。 */
+export function withLatestTheater(schedule: DailySchedule, slot: ScheduleSlot): ScheduleSlot {
+    const landed = landedTheaters.get(theaterGenerationKey(schedule, slot));
+    return landed && landed.generatedAt === schedule.generatedAt && isSameSlot(landed.slot, slot)
+        // 同一段也用这里的对象：重读后换成内容相同的新对象，播放器会从头播
+        && landed.theater.generatedAt >= (slot.theater?.generatedAt ?? 0) ? { ...slot, theater: landed.theater } : slot;
+}
+
+/** 两份日程里的同一个时段：安排被改过就不算同一个。 */
+export function isSameSlot(a: ScheduleSlot, b: ScheduleSlot): boolean {
+    return a.startTime === b.startTime && a.activity === b.activity
+        && a.description === b.description && a.location === b.location;
+}
+
 /**
  * 为某个时段生成（或返回已缓存的）小剧场，并写回 DB。
  * @param forceRegenerate 为 true 时无视缓存重新生成（重演）。
- * @returns 更新后的整份 schedule（slot.theater 已填充）；失败返回 null。
+ * @returns 更新后的整份 schedule（slot.theater 已填充，其余为库中最新内容，时段序号可能与传入时不同）；
+ *          等待期间日程已更换、该时段已变更时返回 null，不写入。
+ * @throws 请求失败、停止、回复里没有演出时原样抛出，原日程不动。
  */
 export async function generateSlotTheater(
     char: CharacterProfile,
@@ -174,6 +199,7 @@ export async function generateSlotTheater(
     slotIndex: number,
     apiConfig: ApiConfig,
     forceRegenerate: boolean = false,
+    signal?: AbortSignal,
 ): Promise<DailySchedule | null> {
 
     if (!isScheduleFeatureOn(char)) return null;
@@ -196,41 +222,39 @@ export async function generateSlotTheater(
         const styleHint = pickStyleHint(char);
         const prompt = buildTheaterPrompt('', char, userProfile, slot, backdrop, styleHint);
 
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }]);
+        throwIfAborted(signal);
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
                 model: apiConfig.model,
-                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }])),
+                messages,
                 temperature: 0.9,
                 // 12–18 行、每行可写得有质感，2600 容易把最后一拍截断；放宽到 4600 留足尾巴。
                 max_tokens: 4600,
             }),
-            __sullyMeta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '小剧场生成' },
-        } as RequestInit);
-
-        if (!response.ok) {
-            console.error('[Theater] API error:', response.status);
-            return null;
-        }
-
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-        const content = extractContent(data);
-        const lines = parseTheaterLines(content);
-        if (lines.length === 0) {
-            console.warn('[Theater] 无法从模型输出解析出演出行', { length: content.length });
-            return null;
-        }
+            signal,
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, { appName: '日程系统', charId: char.id, charName: char.name, purpose: '小剧场生成' });
+        const lines = parseTheaterLines(extractContent(data));
+        if (lines.length === 0) throw new Error('模型未返回小剧场内容。请重试。');
+        throwIfAborted(signal);
 
         const theater: SlotTheater = { lines, generatedAt: Date.now() };
 
-        // 写回对应 slot（不可变更新，保持其余 slot 引用稳定）
-        const newSlots = schedule.slots.map((s, i) => (i === slotIndex ? { ...s, theater } : s));
-        const updated: DailySchedule = { ...schedule, slots: newSlots };
-        await DB.saveDailySchedule(updated);
-        return updated;
-    } catch (e) {
-        console.error('[Theater] Generation failed:', e);
-        return null;
+        // 只把演出并进库里最新的日程：等待期间日程可能已重新生成，或被用户、角色改过。
+        const updated = await DB.updateDailySchedule(schedule.charId, schedule.date, current => {
+            if (current.generatedAt !== schedule.generatedAt) return null;
+            const index = current.slots.findIndex(s => isSameSlot(s, slot));
+            return index < 0 ? null : { ...current, slots: current.slots.map((s, i) => i === index ? { ...s, theater } : s) };
+        });
+        if (!updated) {
+            console.warn('[Theater] 日程已更换或该时段已变更，演出未写入', { charId: char.id, date: schedule.date });
+            return null;
+        }
+        landedTheaters.set(theaterGenerationKey(schedule, slot), { generatedAt: schedule.generatedAt, slot, theater });
+        const fixed = contractSlotsForDay(await DB.getContractRecords(char.id), char.id, updated.date, resolveCharTimeZone(char));
+        return overlayContractSlots(updated, fixed);
     } finally { finish(); }
 }

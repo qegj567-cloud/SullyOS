@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { worldTimeLabel, buildWorldCharTurn } from './prompts';
 import {
-    shouldCloseChapter, buildChapterDigest, buildChapterSummaryPrompt, parseChapterSummary,
+    chapterDays, dueChapterClock, buildChapterDigest, buildChapterSummaryPrompt, parseChapterSummary,
     SIM_CHAPTER_CLOCKS, SIM_CHAPTER_DAYS,
 } from './chapters';
 import type { CharacterProfile, WorldProfile, WorldEpisode } from '../../types';
@@ -42,21 +42,30 @@ describe('worldTimeLabel（时间模式感知）', () => {
     });
 });
 
-describe('shouldCloseChapter（结卷边界）', () => {
+describe('dueChapterClock（结卷边界）', () => {
+    const due = (storyClock: number, simSummarizedClock?: number) => dueChapterClock(mkWorld({ timeMode: 'sim', storyClock, simSummarizedClock }));
     it('real 模式永不结卷', () => {
-        expect(shouldCloseChapter(mkWorld({ timeMode: 'real' }), SIM_CHAPTER_CLOCKS)).toBe(false);
+        expect(dueChapterClock(mkWorld({ timeMode: 'real', storyClock: SIM_CHAPTER_CLOCKS }))).toBeNull();
     });
-    it('sim 模式：满 20 天（80 轮）整数倍才结卷', () => {
-        const w = mkWorld({ timeMode: 'sim' });
-        expect(shouldCloseChapter(w, SIM_CHAPTER_CLOCKS - 1)).toBe(false);
-        expect(shouldCloseChapter(w, SIM_CHAPTER_CLOCKS)).toBe(true);
-        expect(shouldCloseChapter(w, SIM_CHAPTER_CLOCKS * 2)).toBe(true);
-        expect(shouldCloseChapter(w, SIM_CHAPTER_CLOCKS * 2 - 2)).toBe(false);
+    it('sim 模式：满 20 天（80 轮）才结卷，已归档的不重复结', () => {
+        expect(due(SIM_CHAPTER_CLOCKS - 1)).toBeNull();
+        expect(due(SIM_CHAPTER_CLOCKS)).toBe(SIM_CHAPTER_CLOCKS);
+        expect(due(SIM_CHAPTER_CLOCKS, SIM_CHAPTER_CLOCKS)).toBeNull();
+        expect(due(SIM_CHAPTER_CLOCKS * 2 - 1, SIM_CHAPTER_CLOCKS)).toBeNull();
+        expect(due(SIM_CHAPTER_CLOCKS * 2, SIM_CHAPTER_CLOCKS)).toBe(SIM_CHAPTER_CLOCKS * 2);
     });
-    it('已归档过的时钟不再重复结卷', () => {
-        const w = mkWorld({ timeMode: 'sim', simSummarizedClock: SIM_CHAPTER_CLOCKS });
-        expect(shouldCloseChapter(w, SIM_CHAPTER_CLOCKS)).toBe(false);
+    it('没结成的卷之后继续补，从最早的一卷开始', () => {
+        expect(due(SIM_CHAPTER_CLOCKS + 1)).toBe(SIM_CHAPTER_CLOCKS);
+        expect(due(SIM_CHAPTER_CLOCKS * 2 + 5)).toBe(SIM_CHAPTER_CLOCKS);
     });
+});
+
+it('结卷进度按一天四段算，从上一卷归档处数起', () => {
+    const days = (storyClock: number, simSummarizedClock?: number) => chapterDays(mkWorld({ timeMode: 'sim', storyClock, simSummarizedClock }));
+    expect(days(0)).toEqual({ passed: 0, left: 20 });
+    expect(days(79)).toEqual({ passed: 19, left: 1 });
+    expect(days(92, 80)).toEqual({ passed: 3, left: 17 });
+    expect(days(90)).toEqual({ passed: 20, left: 0 });
 });
 
 describe('章节总结的解析与防上帝视角', () => {

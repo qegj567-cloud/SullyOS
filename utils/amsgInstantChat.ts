@@ -2,6 +2,7 @@ import { stageStoppedReplyReceipt } from './amsgStoppedReplyClient';
 import { listUserSpaces } from './userSpaces';
 import { amsgStateNamespace } from './amsgFirePack';
 import { stoppedReplyKey } from './amsgStoppedReply';
+import { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY, deleteReplacedReplies, holdReplacedReplies, parseReplacesMessageIds, releaseReplacedReplies } from './chatReplyReplacement';
 import { getReplyDisplayIds, isReplyStopped, markReplyStopped, replyAbortError } from './chatReplyCancellation';
 /**
  * 即时对话（instant chat）的客户端这一半。
@@ -52,8 +53,9 @@ const HEADER = '[AmsgInstantChat]';
 /** 还欠着回复时，前台每隔这么久去云端点名问一次任务状态。不到明确报错不放弃。 */
 export const INSTANT_CHAT_STATUS_CHECK_INTERVAL_MS = 60_000;
 
-/** 待收记录的落盘位置。存 localStorage 而不是内存：重启后指示灯要还在。 */
-export const AMSG_INSTANT_CHAT_PENDING_LS_KEY = 'amsg2_instant_chat_pending';
+// 待收记录的落盘位置与变动广播。存 localStorage 而不是内存：重启后指示灯要还在。
+// Chat 界面据广播点亮/熄灭「正在输入…」，detail 只带 charId。
+export { AMSG_INSTANT_CHAT_PENDING_EVENT, AMSG_INSTANT_CHAT_PENDING_LS_KEY };
 
 /** 随即时对话一并起跑了云端情绪评估的轮次 uuid（收尾时据此结清对应的情绪评估调用记录）。 */
 export const AMSG_INSTANT_EMOTION_INFLIGHT_LS_KEY = 'amsg2_instant_emotion_inflight_v1';
@@ -92,9 +94,6 @@ const consumeEmotionEvalInFlight = (uuid: string | null | undefined): boolean =>
   return true;
 };
 
-/** 待收记录变动时广播；Chat 界面据此点亮/熄灭「正在输入…」。detail 只带 charId。 */
-export const AMSG_INSTANT_CHAT_PENDING_EVENT = 'amsg-instant-chat-pending';
-
 export interface AmsgInstantChatPending {
   charId: string;
   /** 这一轮在云端那条任务的 uuid；连发下一条时用它顶掉未认领的这条。 */
@@ -103,6 +102,8 @@ export interface AmsgInstantChatPending {
   acceptedAt: number;
   /** 角色名快照（全局横幅显示用）。必填：唯一写入方恒定带上（角色名为空就是空串）。 */
   charName: string;
+  /** 重新生成的那一轮：回复到齐后换下来的旧消息。在那之前它们留在库里，见 chatReplyReplacement。 */
+  replacesMessageIds?: number[];
 }
 
 type PendingMap = Record<string, AmsgInstantChatPending>;
@@ -115,6 +116,7 @@ const readPendingMap = (): PendingMap => {
     for (const [charId, value] of Object.entries(parsed as Record<string, unknown>)) {
       const record = value as Partial<AmsgInstantChatPending> | null;
       if (record && typeof record.uuid === 'string' && typeof record.acceptedAt === 'number') {
+        const replaces = parseReplacesMessageIds(record.replacesMessageIds);
         // charName 的形状防御是「防 localStorage 损坏/手改」，不是兼容什么旧记录——
         // 这个 key 与写入方同一次发布上线，缺名就按空串补齐。
         result[charId] = {
@@ -122,6 +124,7 @@ const readPendingMap = (): PendingMap => {
           uuid: record.uuid,
           acceptedAt: record.acceptedAt,
           charName: typeof record.charName === 'string' ? record.charName : '',
+          ...(replaces.length ? { replacesMessageIds: replaces } : {}),
         };
       }
     }
@@ -157,9 +160,10 @@ export const setInstantChatPending = (
   uuid: string,
   acceptedAt = Date.now(),
   charName = '',
+  replacesMessageIds: number[] = [],
 ): void => {
   const map = readPendingMap();
-  map[charId] = { charId, uuid, acceptedAt, charName };
+  map[charId] = { charId, uuid, acceptedAt, charName, ...(replacesMessageIds.length ? { replacesMessageIds } : {}) };
   writePendingMap(map);
   announcePendingChanged(charId);
 };
@@ -620,6 +624,8 @@ export const sendInstantChatTurn = async (params: {
    * 身上有模块时传；worker 拆信封、落库侧收尾都只认它，不在回程时现算。
    */
   sarModule?: AmsgSarModuleSnapshot;
+  /** 重新生成：这一轮的回复到齐后要换下来的旧消息。 */
+  replacesMessageIds?: number[];
 }): Promise<InstantChatSendResult> => {
   const supersedes = getInstantChatPending(params.char.id);
   const requestedUuid = crypto.randomUUID();
@@ -680,7 +686,9 @@ export const sendInstantChatTurn = async (params: {
       throw replyAbortError();
     }
     // 先记待收再释放占位（finally），挡板的两个信号无缝交接，不留「都不认」的空窗。
-    setInstantChatPending(params.char.id, uuid, Date.now(), params.char.name);
+    // 顶掉的那一轮要是重新生成，旧回复改由这一轮换下来：组装上下文时已经不带它了。
+    setInstantChatPending(params.char.id, uuid, Date.now(), params.char.name,
+      params.replacesMessageIds ?? supersedes?.replacesMessageIds);
     recordCloudApiCall({
       id: cloudApiCallLogId(uuid),
       route: 'cloud-instant-chat',
@@ -1017,8 +1025,58 @@ export const drainOutbox = async (
   return { ...result, entries };
 };
 
+/** 这一段是不是末段。段号缺失（单段消息 / 旧 worker）当末段处理。 */
+export const isFinalSegment = (metadata: Record<string, any> | null | undefined): boolean => {
+  const index = Number(metadata?.messageIndex);
+  const total = Number(metadata?.totalMessages);
+  return !Number.isFinite(total) || total <= 1 || (Number.isFinite(index) && index >= total);
+};
+
+/** 云端重新生成的回复到齐了，换下旧回复。这一轮只做了动作、没有留下新回复时旧的照留。 */
+const settleCloudReroll = async (charId: string, uuid: string, replaces: number[]): Promise<void> => {
+  try {
+    if ((await listRoundMessages(charId, uuid)).some(row => row.role === 'assistant')) await deleteReplacedReplies(charId, replaces);
+    else releaseReplacedReplies(charId);
+  } catch (error) {
+    console.error(`${HEADER} 重新生成的回复已落库，核对时出错，旧回复一并保留`, { charId, uuid, error });
+    releaseReplacedReplies(charId);
+  }
+  window.dispatchEvent(new CustomEvent('active-msg-progress', { detail: { charId } }));
+};
+
+/**
+ * 末段已经落库：销账，并做完只该做一次的收尾。返回 false = 这一轮早就销过账了，什么都没做。
+ * 收到末段时、末段重复送达时（上次落库后没来得及销账就被关掉）、点名发现回复其实已到齐时都走这里，
+ * 靠销账保证同一轮只收一次尾。
+ */
+export const settleInstantRound = async (
+  charId: string, uuid: string, metadata?: Record<string, any> | null,
+): Promise<boolean> => {
+  const pending = getInstantChatPending(charId);
+  if (pending?.uuid !== uuid) return false;
+  // 先记到本页再销账：销账那一刻起停止不再生效，旧回复也不会在换下来之前闪回界面。
+  const replaces = pending.replacesMessageIds;
+  if (replaces) holdReplacedReplies(charId, replaces);
+  clearInstantChatPending(charId);
+  if (replaces) await settleCloudReroll(charId, uuid, replaces);
+  // 「API 调用记录」里那笔（发出去时记的）在这里补完：用量挂在末条推送上。
+  if (!metadata?.amsgModelCalls) await settleInstantChatApiLog(uuid, metadata);
+  // 随这一轮上云的「任务被作废」回执到这里才真的销账。发出时（worker 回 202）
+  // 只是记账：202 仅表示受理，那一轮要是整个失败了，回执得留着下轮重新注入，
+  // 否则角色永远不知道自己许过的那条排程已经没了。认 uuid，上一轮迟到的结论
+  // 不许销新一轮的账。
+  void settleInstantChatExpiredNotices(charId, uuid);
+  // Only the matching final, persisted instant-chat reply can sign.
+  // A failed collection update must never replay a delivered bubble.
+  await import('./desktopPet/stickerDelivery')
+    .then(m => m.receiveCloudStickerPacks(charId, uuid))
+    .catch(error => console.warn(`${HEADER} 专属表情仍待收，下次私聊回复时重试`, { charId, error }));
+  return true;
+};
+
 /**
  * 这一轮收尾成「没等到回复」：销账 + 在聊天流里留一条说明。
+ * 动手前先看聊天记录：末段已经在里面的，回复其实到齐了，只是上次落库后没来得及销账，按成功收尾。
  *
  * 只在云端给了明确结论之后调（任务行已失败 / 行没了而 outbox 里也没有），所以这里
  * 不再去 cancel 那条任务——失败的行不会再跑，没了的行也没什么可取消的。
@@ -1039,6 +1097,19 @@ export const failInstantChatPending = async (
   reason?: string,
 ): Promise<void> => {
   if (getInstantChatPending(charId)?.uuid !== uuid) return;
+  let landed: Awaited<ReturnType<typeof listRoundMessages>> | null = null;
+  try { landed = await listRoundMessages(charId, uuid); }
+  catch (error) { console.warn(`${HEADER} 核对这一轮有没有落库时出错，已到的部分不动`, { charId, uuid, error }); }
+  // 读库期间可能已经收到末段，或用户又发了一条
+  const pending = getInstantChatPending(charId);
+  if (pending?.uuid !== uuid) return;
+  const finalRow = landed?.find(row => row.role === 'assistant' && isFinalSegment(row.metadata));
+  if (finalRow) {
+    void import('./friendFeedEmotion').then(m => m.settleFriendFeedCloudTask(charId, uuid, true)).catch(() => {});
+    await settleInstantRound(charId, uuid, finalRow.metadata);
+    announceEmotionDone(charId);
+    return;
+  }
   if (!clearInstantChatPending(charId)) return;
   // 这一轮随 chat 段上云的作废回执跟着作废：没销账 = 还是「未告知」，下一轮会重新
   // 注入。销掉的话角色永远不知道那条任务被作废过，聊天里许下的承诺就这么没了。
@@ -1065,10 +1136,13 @@ export const failInstantChatPending = async (
     settleCloudApiCall({ id: cloudEmotionApiCallLogId(uuid), ok: false });
   }
   try {
+    // 重新生成没成：旧回复留着，只到了一部分的新回复撤掉。
+    if (pending.replacesMessageIds && landed) await DB.deleteMessages(landed.map(message => message.id));
     await DB.saveMessage({
       charId,
       role: 'system',
       type: 'text',
+      metadata: { replyFailure: true },
       content: reason
         ? `[即时对话未完成：${reason}。请重新发送。]`
         : '[即时对话未完成：云端已处理此消息，但无法取回回复（推送和云端副本均未收到）。请重新发送。]',
@@ -1079,11 +1153,19 @@ export const failInstantChatPending = async (
   }
 };
 
+/** 这一轮云端回复已经落库的消息。 */
+export const listRoundMessages = async (charId: string, uuid: string) =>
+  (await DB.getMessagesByCharId(charId)).filter(message => (message.metadata as any)?.activeMsg2?.taskUuid === uuid);
+
+/** 停止后界面上算「看见过」、要留下的消息。重新生成的一轮留旧回复，新的一句都不留。 */
+const keptOnStop = (pending: AmsgInstantChatPending): Set<number> | undefined =>
+  pending.replacesMessageIds ? new Set() : getReplyDisplayIds(pending.charId);
+
 /** Stop locally first; a failed remote request must never let late content reappear. */
 export const stopInstantChat = async (charId: string): Promise<void> => {
   const pending = getInstantChatPending(charId);
   if (!pending) return;
-  const visibleIds = getReplyDisplayIds(charId);
+  const visibleIds = keptOnStop(pending);
   markReplyStopped(pending.uuid);
   clearInstantChatPending(charId);
   discardInstantChatExpiredNotices(charId, pending.uuid);
@@ -1096,8 +1178,7 @@ export const stopInstantChat = async (charId: string): Promise<void> => {
   // Issue cancellation immediately; history reconciliation must not delay the remote abort.
   const cancel = ActiveMsgClient.cancelTask(pending.uuid);
   const keptText = stageStoppedReplyReceipt(charId, pending.uuid, (async () => {
-    const messages = (await DB.getMessagesByCharId(charId)).filter(message =>
-      (message.metadata as any)?.activeMsg2?.taskUuid === pending.uuid);
+    const messages = await listRoundMessages(charId, pending.uuid);
     const kept = messages.filter(message => !visibleIds || visibleIds.has(message.id));
     const unseen = messages.filter(message => visibleIds && !visibleIds.has(message.id));
     if (unseen.length) await DB.deleteMessages(unseen.map(message => message.id));
@@ -1120,7 +1201,7 @@ export const abortAllInstantChatPendingsLocally = async (): Promise<string[]> =>
   if (pendings.length === 0) return [];
   const uuids: string[] = [];
   for (const pending of pendings) {
-    const visibleIds = getReplyDisplayIds(pending.charId);
+    const visibleIds = keptOnStop(pending);
     markReplyStopped(pending.uuid);
     clearInstantChatPending(pending.charId);
     discardInstantChatExpiredNotices(pending.charId, pending.uuid);
@@ -1135,8 +1216,7 @@ export const abortAllInstantChatPendingsLocally = async (): Promise<string[]> =>
     uuids.push(pending.uuid);
     await stageStoppedReplyReceipt(pending.charId, pending.uuid, (async () => {
       try {
-        const messages = (await DB.getMessagesByCharId(pending.charId)).filter((message) =>
-          (message.metadata as any)?.activeMsg2?.taskUuid === pending.uuid);
+        const messages = await listRoundMessages(pending.charId, pending.uuid);
         const kept = messages.filter((message) => !visibleIds || visibleIds.has(message.id));
         const unseen = messages.filter((message) => visibleIds && !visibleIds.has(message.id));
         if (unseen.length) await DB.deleteMessages(unseen.map((message) => message.id));

@@ -20,6 +20,7 @@ export function isPetScreenshot(value:unknown):value is string {
         /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+={0,2}$/.test(value);
 }
 
+// 失败抛出原因，由界面显示；期间已收回、锁屏或取消的返回 undefined。
 // Only an explicit confirmation on the phone overlay may run in the background.
 // No page title, DOM, screen capture or automatic observation settings enter this path.
 export async function sharePetScreenshot(id:string,source:Share,current:()=>ShotContext,signal:AbortSignal){
@@ -55,9 +56,13 @@ export async function sharePetScreenshot(id:string,source:Share,current:()=>Shot
                 appLabel:title,timestamp:Date.now(),trigger:'manual',lines});
         });
         return valid()?reply:undefined;
-    }catch{
-        if(!reply)petEvent(valid()?'请求失败':'页面已变');
-        return valid()?reply:undefined;
+    }catch(error){
+        // 短评已发进私聊，只是手记没存上：照常算收到
+        if(reply)console.warn('[桌宠] 短评手记保存失败',error);
+        else petEvent(valid()?'请求失败':'页面已变');
+        if(!valid())return;
+        if(!reply)throw error;
+        return reply;
     }finally{
         if(ticket){
             const currentReply=valid()?reply:undefined;

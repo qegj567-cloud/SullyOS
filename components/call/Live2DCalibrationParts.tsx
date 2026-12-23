@@ -126,6 +126,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
       <button type="button" onClick={classify} disabled={c.busy || !c.groupCandidates.length}>
         <Robot size={15} aria-hidden />{c.busy ? '正在归纳…' : confirmRegroup ? '确认重新归纳' : c.classified ? '重新归纳分组' : 'AI 归纳分组'}
       </button>
+      {c.busy && <button type="button" onClick={c.cancelClassify}>停止</button>}
       {confirmRegroup && <button type="button" aria-label="取消重新归纳" onClick={() => setConfirmRegroup(false)}>取消</button>}
       <button type="button" className="live2d-calibration__disclose" aria-expanded={singleOpen} onClick={() => setSingleOpen(!singleOpen)}>
         单件修正<CaretDown size={12} aria-hidden />

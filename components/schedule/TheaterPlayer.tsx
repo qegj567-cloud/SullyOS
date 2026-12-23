@@ -3,15 +3,16 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMe
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { CharacterProfile, ScheduleSlot, TheaterLine } from '../../types';
 import TokenImg from '../os/TokenImg';
+import GenerationStatus from '../os/GenerationStatus';
+import type { GenerationView } from '../../hooks/useGeneration';
 import { useBlobRefUrl } from '../../utils/blobRef';
 
 interface TheaterPlayerProps {
     character: CharacterProfile | null;
     slot: ScheduleSlot | null;
-    lines: TheaterLine[] | null;   // null / 空 = 还在生成
-    isGenerating: boolean;
-    error?: string;
-    onReplay: () => void;          // 重演（重新生成）
+    lines: TheaterLine[] | null;
+    generation: GenerationView;    // 这个时段的生成状态，key 用 theaterGenerationKey
+    onReplay: () => void;          // 重演（重新生成），也是失败后的重试
     // 把这段演出作为卡片留痕到聊天。两态都留痕、角色都知道自己干了啥；
     // exposed=true → TA 会发现你在偷看；exposed=false → TA 不知道你看了。
     onSendCard?: (exposed: boolean) => void;
@@ -37,8 +38,12 @@ function beatClock(startTime: string | undefined, index: number): string {
 }
 
 const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
-    character, slot, lines, isGenerating, error, onReplay, onSendCard, onClose,
+    character, slot, lines, generation, onReplay, onSendCard, onClose,
 }) => {
+    const isGenerating = generation.running;
+    // 没在生成又没有内容时给出说明和重试，不停在转圈
+    const failed: GenerationView | null = generation.failure ? { ...generation, dismiss: lines?.length ? generation.dismiss : onClose }
+        : !isGenerating && !lines?.length ? { ...generation, failure: { title: '暂无小剧场内容', action: '请重试。' }, dismiss: onClose } : null;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         const element = dialog.current;
@@ -190,7 +195,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
                 {/* 同步状态副标题 */}
                 <p className="text-[11px] mt-2 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
-                    {error ? '同步中断' : isGenerating || !lines
+                    {failed ? '同步中断' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
                             ? `✦ 同步完成 · 共截获 ${total} 帧行为`
@@ -252,10 +257,9 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     className="flex-1 min-w-0 overflow-y-auto no-scrollbar pr-0.5"
                     onClick={handleAdvance}
                 >
-                    {error ? <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
-                        <p role="alert" className="text-sm">{error}</p>
-                        <button type="button" className="rounded-xl border border-white/30 px-4 py-2" onClick={onReplay}>重试</button>
-                    </div> : (isGenerating || !lines) ? (
+                    {failed ? <div className="h-full flex flex-col items-center justify-center px-2" onClick={event => event.stopPropagation()}>
+                        <GenerationStatus generation={failed} onRetry={onReplay} tone="dark" className="w-full" />
+                    </div> : isGenerating ? (
                         <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
                             <div className="relative w-11 h-11">
                                 <div className="absolute inset-0 rounded-full border-2 border-white/10" />
@@ -265,6 +269,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                 <p className="text-sm text-white/70 font-bold">正在窥视 {charName}…</p>
                                 <p className="text-[11px] text-white/35 mt-1">{slot?.startTime} · {slot?.activity}</p>
                             </div>
+                            <button type="button" onClick={generation.stop} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">停止</button>
                         </div>
                     ) : (
                         <div className="space-y-2 py-1">
@@ -291,7 +296,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
 
             {/* ===== 底部控制 ===== */}
             <div className="relative flex-shrink-0 px-4 pt-2 pb-5">
-                {(!error && !isGenerating && lines) && (
+                {(!failed && !isGenerating && lines) && (
                     !finished ? (
                         <div className="flex justify-center">
                             <button

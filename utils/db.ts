@@ -46,7 +46,7 @@ import {exportBeautyAuthorBackup,importBeautyAuthorBackup} from './beautyAuthorB
 import { toMountedWorldbook, upsertMountedWorldbooks, worldbookSwitchesDiffer } from './worldbook';
 import { persistCharacterWithHomeMessages } from './homeMessageBridge';
 import { buildPhoneEvidenceChatCard, phoneEvidenceDeliveryId, applyPhoneEvidenceChatLink, PHONE_EVIDENCE_SYNCED } from './phoneEvidence';
-import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from './phoneGeneration';
+import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration, type PhoneStateStep } from './phoneGeneration';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import {deleteLinkedSecretNotes, announceSecretNotesChanged} from './secretNote';
 import { stripLeakedAttrs } from './vrWorld/leakedAttrs';
@@ -347,6 +347,27 @@ const transactionDone = (tx: IDBTransaction, label: string) => new Promise<void>
     tx.onerror = (event) => reject(tx.error || (event.target as IDBRequest | null)?.error || new Error(`${label} failed`));
     tx.onabort = () => reject(tx.error || new Error(`${label} aborted`));
 });
+
+/** 长时间等待之后的写回：同一事务里读库中最新的一行再合并。行已删除或 update 返回 null 时不写入，返回 null。 */
+const updateStoredRow = async <T,>(storeName: string, id: string, update: (current: T) => T | null, label: string): Promise<T | null> => {
+    const db = await openDB();
+    const tx = db.transaction(storeName, 'readwrite');
+    const store = tx.objectStore(storeName);
+    const request = store.get(id);
+    let updated: T | null = null;
+    let failure: unknown;
+    request.onsuccess = () => {
+        try {
+            updated = request.result ? update(request.result) : null;
+            if (updated) store.put(updated);
+        } catch (error) {
+            failure = error;
+            tx.abort();
+        }
+    };
+    await transactionDone(tx, label).catch(error => { throw failure ?? error; });
+    return updated;
+};
 
 /** watchLoss：只有本页所在空间的主库参与「被清空重建」的识别，跨空间打开别人的库不算。 */
 function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
@@ -1529,6 +1550,36 @@ export const DB = {
     });
   },
 
+  /**
+   * 在一个事务里依次修改几个角色的手机内容，要么都写上，要么都不写。change 拿到库里最新的手机状态，返回 null 表示要改的对象已不在：
+   * 第一步返回 null 时整次放弃、返回 false；后面的步骤返回 null 只跳过自己。角色已删除按返回 null 处理。
+   */
+  updatePhoneStates: async (steps: PhoneStateStep[]): Promise<boolean> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('characters', 'readwrite');
+      const store = tx.objectStore('characters');
+      let failure: unknown, applied = false;
+      const next = (index: number) => {
+        if (index >= steps.length) return;
+        const read = store.get(steps[index].charId);
+        read.onsuccess = () => {
+          try {
+            const character = read.result as CharacterProfile | undefined;
+            const phoneState = character && steps[index].change(character.phoneState);
+            if (phoneState) store.put({ ...character, phoneState });
+            else if (index === 0) return;
+            applied = true;
+            next(index + 1);
+          } catch (error) { failure = error; tx.abort(); }
+        };
+      };
+      next(0);
+      tx.oncomplete = () => resolve(applied);
+      tx.onerror = tx.onabort = () => reject(failure || tx.error || new Error('手机内容未保存。请重试。'));
+    });
+  },
+
   /** 记录仍在但私聊卡片已删时可补发；查重、卡片、关联编号在一个事务中提交。 */
   syncPhoneEvidenceToChat: async (charId: string, recordId: string, appName: string): Promise<{ messageId: number; inserted: boolean }> => {
     const db = await openDB();
@@ -1867,6 +1918,10 @@ export const DB = {
       return transactionDone(transaction, 'saveGroup');
   },
 
+  /** 在同一事务里读最新的群资料再合并；群已解散时不写，返回 undefined。 */
+  updateGroup: async (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)): Promise<GroupProfile | undefined> =>
+      (await updateStoredRow<GroupProfile>(STORE_GROUPS, id, latest => ({ ...latest, ...(typeof updates === 'function' ? updates(latest) : updates), id }), 'updateGroup')) ?? undefined,
+
   deleteGroup: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_GROUPS, 'readwrite');
@@ -1929,6 +1984,22 @@ export const DB = {
       const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
       transaction.objectStore(STORE_SOCIAL_POSTS).put(post);
       return transactionDone(transaction, 'saveSocialPost');
+  },
+
+  /** 按库里最新的那份改一条帖子；帖子已被删除返回 undefined，不写回。 */
+  updateSocialPost: async (id: string, update: (post: SocialPost) => SocialPost): Promise<SocialPost | undefined> => {
+      const db = await openDB();
+      const transaction = db.transaction(STORE_SOCIAL_POSTS, 'readwrite');
+      const store = transaction.objectStore(STORE_SOCIAL_POSTS);
+      let next: SocialPost | undefined;
+      const request = store.get(id);
+      request.onsuccess = () => {
+          if (!request.result) return;
+          next = update(request.result as SocialPost);
+          store.put(next);
+      };
+      await transactionDone(transaction, 'updateSocialPost');
+      return next;
   },
 
   deleteSocialPost: async (id: string): Promise<void> => {
@@ -2933,6 +3004,39 @@ export const DB = {
       return transactionDone(transaction, 'saveDiary');
   },
 
+  /** 读最新的日记再改，只写 patch 改出来的部分；日记已被删时不写，返回 null。 */
+  updateDiary: async (id: string, patch: (current: DiaryEntry) => DiaryEntry): Promise<DiaryEntry | null> =>
+      updateStoredRow<DiaryEntry>(STORE_DIARIES, id, patch, 'updateDiary'),
+
+  /**
+   * 归档一篇日记：记忆并进角色、日记打上归档标记，在同一个事务里一起成败。
+   * 日记或角色已不存在、日记已归档过时两边都不写，返回 null。
+   */
+  archiveDiary: async (diaryId: string, memory: CharacterProfile['memories'][number]): Promise<DiaryEntry | null> => {
+      const db = await openDB();
+      const transaction = db.transaction([STORE_DIARIES, STORE_CHARACTERS], 'readwrite');
+      const diaries = transaction.objectStore(STORE_DIARIES), characters = transaction.objectStore(STORE_CHARACTERS);
+      const readDiary = diaries.get(diaryId);
+      let archived: DiaryEntry | null = null;
+      let character: CharacterProfile | undefined;
+      readDiary.onsuccess = () => {
+          const diary: DiaryEntry | undefined = readDiary.result;
+          if (!diary || diary.isArchived) return;
+          const readCharacter = characters.get(diary.charId);
+          readCharacter.onsuccess = () => {
+              if (!readCharacter.result) return;
+              const current = withoutRuntimeRecall(readCharacter.result);
+              character = { ...current, memories: [...(current.memories || []), memory] };
+              archived = { ...diary, isArchived: true };
+              characters.put(character);
+              diaries.put(archived);
+          };
+      };
+      await transactionDone(transaction, 'archiveDiary');
+      if (character) scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, character);
+      return archived;
+  },
+
   deleteDiary: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_DIARIES, 'readwrite');
@@ -3078,6 +3182,21 @@ export const DB = {
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error);
       });
+  },
+
+  /** 在同一事务里按库中最新的日程修改；日程已不存在或 update 返回 null 时不写入，返回 null。 */
+  updateDailySchedule: async (charId: string, date: string, update: (current: DailySchedule) => DailySchedule | null): Promise<DailySchedule | null> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_DAILY_SCHEDULE, 'readwrite');
+      const store = tx.objectStore(STORE_DAILY_SCHEDULE);
+      const request = store.get(`${charId}_${date}`);
+      let updated: DailySchedule | null = null;
+      request.onsuccess = () => {
+          updated = request.result ? update(request.result) : null;
+          if (updated) store.put(updated);
+      };
+      await transactionDone(tx, 'updateDailySchedule');
+      return updated;
   },
 
   deleteDailySchedule: async (charId: string, date: string): Promise<void> => {
@@ -3499,6 +3618,12 @@ export const DB = {
       return transactionDone(transaction, 'saveCourse');
   },
 
+  updateCourse: (id: string, update: (current: StudyCourse) => StudyCourse | null): Promise<StudyCourse | null> =>
+      updateStoredRow<StudyCourse>(STORE_COURSES, id, current => {
+          const next = update(current);
+          return next && { ...next, widgetDigest: courseWidgetDigest(next, Date.now()) };
+      }, 'updateCourse'),
+
   deleteCourse: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_COURSES, 'readwrite');
@@ -3526,6 +3651,9 @@ export const DB = {
       return transactionDone(transaction, 'saveQuiz');
   },
 
+  updateQuiz: (id: string, update: (current: QuizSession) => QuizSession | null): Promise<QuizSession | null> =>
+      updateStoredRow<QuizSession>(STORE_QUIZZES, id, update, 'updateQuiz'),
+
   deleteQuiz: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_QUIZZES, 'readwrite');
@@ -3551,6 +3679,12 @@ export const DB = {
       transaction.objectStore(STORE_GAMES).put({ ...game, widgetDigest: gameWidgetDigest(game) });
       return transactionDone(transaction, 'saveGame');
   },
+
+  updateGame: (id: string, update: (current: GameSession) => GameSession | null): Promise<GameSession | null> =>
+      updateStoredRow<GameSession>(STORE_GAMES, id, current => {
+          const next = update(current);
+          return next && { ...next, widgetDigest: gameWidgetDigest(next) };
+      }, 'updateGame'),
 
   deleteGame: async (id: string): Promise<void> => {
       const db = await openDB();
@@ -4269,6 +4403,8 @@ export const DB = {
       tx.objectStore(STORE_VR_SCRIPTS).put(script);
       return transactionDone(tx, 'saveVRScript');
   },
+  updateVRScript: (id: string, update: (current: VRScript) => VRScript | null): Promise<VRScript | null> =>
+      updateStoredRow<VRScript>(STORE_VR_SCRIPTS, id, update, 'updateVRScript'),
   deleteVRScript: async (id: string): Promise<void> => {
       const db = await openDB();
       const tx = db.transaction(STORE_VR_SCRIPTS, 'readwrite');
@@ -4336,6 +4472,9 @@ export const DB = {
       transaction.objectStore(STORE_VR_LETTERS).put(letter);
       return transactionDone(transaction, 'saveVRLetter');
   },
+
+  updateVRLetter: (id: string, update: (current: VRLetter) => VRLetter | null): Promise<VRLetter | null> =>
+      updateStoredRow<VRLetter>(STORE_VR_LETTERS, id, update, 'updateVRLetter'),
 
   saveVRLetters: async (letters: VRLetter[]): Promise<void> => {
       if (letters.length === 0) return;
@@ -4436,11 +4575,47 @@ export const DB = {
       });
   },
 
+  /**
+   * 演绎进度与界面编辑共用的写回：同一事务里读最新的世界和这段纪事，交给 apply 原地修改世界并返回纪事。
+   * 世界已删除或 apply 返回 null 时两边都不写，返回 null。
+   */
+  commitWorldEpisode: async (
+      worldId: string, episodeId: string,
+      apply: (world: WorldProfile, episode: WorldEpisode | undefined) => WorldEpisode | null,
+  ): Promise<{ world: WorldProfile; episode: WorldEpisode } | null> => {
+      const db = await openDB();
+      const tx = db.transaction([STORE_WORLDS, STORE_WORLD_EPISODES], 'readwrite');
+      const worlds = tx.objectStore(STORE_WORLDS);
+      const episodes = tx.objectStore(STORE_WORLD_EPISODES);
+      let committed: { world: WorldProfile; episode: WorldEpisode } | null = null;
+      let failure: unknown;
+      const worldRequest = worlds.get(worldId);
+      const episodeRequest = episodes.get(episodeId);
+      episodeRequest.onsuccess = () => {
+          if (!worldRequest.result) return;
+          try {
+              const world = normalizeWorldRelationships(worldRequest.result);
+              const episode = apply(world, episodeRequest.result);
+              if (!episode) return;
+              const { observationNumber: _displayOnly, ...stored } = episode;
+              worlds.put(world);
+              episodes.put(stored);
+              committed = { world, episode };
+          } catch (error) {
+              failure = error;
+              tx.abort();
+          }
+      };
+      await transactionDone(tx, 'commitWorldEpisode').catch(error => { throw failure ?? error; });
+      return committed;
+  },
+
   /** 重演的正文与副作用同事务提交；请求期间的世界编辑不被旧快照覆盖。 */
   replaceWorldBeat: async (
       world: WorldProfile, episode: WorldEpisode, charId: string,
       card: { content: string; metadata: Message['metadata']; insertIfMissing: boolean },
       expectedWorld: WorldProfile, expectedEpisode: WorldEpisode,
+      consumedDirectiveId?: string,
   ): Promise<void> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -4455,7 +4630,8 @@ export const DB = {
               const current = request.result as WorldProfile | undefined;
               const fields = ['storyClock', 'threads', 'seeds', 'relationships', 'feedReactions'] as const;
               if (!current || fields.some(key => JSON.stringify(current[key]) !== JSON.stringify(expectedWorld[key]))) { abort(); return; }
-              worlds.put({ ...current, threads: world.threads, seeds: world.seeds, relationships: world.relationships, feedReactions: world.feedReactions, updatedAt: Date.now() });
+              worlds.put({ ...current, threads: world.threads, seeds: world.seeds, relationships: world.relationships, feedReactions: world.feedReactions,
+                  ...(consumedDirectiveId ? { directives: (current.directives || []).filter(d => d.id !== consumedDirectiveId) } : {}), updatedAt: Date.now() });
           };
           const epRequest = episodes.get(episode.id);
           epRequest.onsuccess = () => {
@@ -4825,6 +5001,23 @@ export const DB = {
       });
   },
 
+  /** 在同一个事务里读最新值再合并；歌曲已删除时不写回，返回 undefined。 */
+  updateSong: async (id: string, updates: Partial<SongSheet> | ((prev: SongSheet) => Partial<SongSheet>)): Promise<SongSheet | undefined> => {
+      const db = await openDB();
+      const tx = db.transaction(STORE_SONGS, 'readwrite');
+      const store = tx.objectStore(STORE_SONGS);
+      const request = store.get(id);
+      let updated: SongSheet | undefined;
+      request.onsuccess = () => {
+          const current: SongSheet | undefined = request.result;
+          if (!current) return;
+          updated = { ...current, ...(typeof updates === 'function' ? updates(current) : updates), id, lastActiveAt: Date.now() };
+          store.put(updated);
+      };
+      await transactionDone(tx, 'updateSong');
+      return updated;
+  },
+
   deleteSong: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_SONGS, 'readwrite');
@@ -4850,6 +5043,9 @@ export const DB = {
       transaction.objectStore(STORE_GUIDEBOOK).put(session);
       return transactionDone(transaction, 'saveGuidebookSession');
   },
+
+  updateGuidebookSession: (id: string, update: (current: GuidebookSession) => GuidebookSession | null): Promise<GuidebookSession | null> =>
+      updateStoredRow<GuidebookSession>(STORE_GUIDEBOOK, id, update, 'updateGuidebookSession'),
 
   deleteGuidebookSession: async (id: string): Promise<void> => {
       const db = await openDB();
@@ -4879,6 +5075,9 @@ export const DB = {
           transaction.onerror = () => reject(transaction.error);
       });
   },
+
+  updateLifeSimState: (update: (current: LifeSimState) => LifeSimState | null): Promise<LifeSimState | null> =>
+      updateStoredRow<LifeSimState>(STORE_LIFE_SIM, 'main', update, 'updateLifeSimState'),
 
   clearLifeSimState: async (): Promise<void> => {
       const db = await openDB();

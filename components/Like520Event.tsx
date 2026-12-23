@@ -13,6 +13,8 @@ import { createCreatorDraftStorage } from '../utils/creatorDraftStorage';
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useGeneration, type GenerationView } from '../hooks/useGeneration';
+import { createLocalId } from '../utils/localId';
 import { useOS, useOptionalOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { creatorPartToBlobRefs, loadCreatorPartsForRender } from '../utils/creatorPartsBlob';
@@ -100,7 +102,7 @@ type Phase =
     | 'intro' | 'char_creator' | 'loading_a'
     | 'yangcheng'           // 持久化养成容器：opening → tucao → 锚点 → reveal_transition → 自我意识
     | 'user_creator' | 'uncovered_line' | 'ending_screen'
-    | 'loading_b' | 'wake_up' | 'letter' | 'puzzle' | 'done' | 'error';
+    | 'loading_b' | 'wake_up' | 'letter' | 'puzzle' | 'done';
 
 export interface ChibiResult {
     dataUrl: string;
@@ -2846,10 +2848,30 @@ const DoneView: React.FC<{
 // Loading 视图
 // ============================================================
 
-const LoadingView: React.FC<{ hint?: string }> = ({ hint }) => (
+const LoadingView: React.FC<{ hint: string; generation: GenerationView; onRetry: () => void; onClose: () => void }> = ({ hint, generation, onRetry, onClose }) => (
     <div className="flex flex-col items-center justify-center min-h-full px-6 py-12 max-w-md mx-auto">
-        <div className="text-2xl mb-4 animate-pulse">♥</div>
-        <div className="text-[#9D7585] text-xs tracking-widest">{hint ?? '正在准备这个下午…'}</div>
+        {generation.running ? (
+            <>
+                <div className="text-2xl mb-4 animate-pulse">♥</div>
+                <div role="status" className="text-[#9D7585] text-xs tracking-widest">{hint}</div>
+                <button onClick={generation.stop} disabled={generation.canStop === false} className="disabled:invisible mt-8 px-7 py-2.5 rounded-full bg-white text-[#C76182] text-sm font-bold border border-[#FFB6C8] active:scale-95 transition-transform">
+                    停止
+                </button>
+            </>
+        ) : (
+            <>
+                <div role="alert" className="text-[#5C3A4A] text-sm leading-relaxed text-center mb-6">
+                    <p className="font-bold">{generation.failure?.title ?? '已停止'}</p>
+                    {generation.failure?.action && <p>{generation.failure.action}</p>}
+                </div>
+                <button onClick={onRetry} className="px-7 py-2.5 rounded-full bg-gradient-to-r from-[#FFB6C8] to-[#F18AAA] text-white text-sm font-bold active:scale-95 transition-transform">
+                    {generation.failure ? '重试' : '重新生成'}
+                </button>
+            </>
+        )}
+        <button onClick={onClose} className="mt-3 px-7 py-2.5 text-[#9D7585] text-sm">
+            关闭
+        </button>
     </div>
 );
 
@@ -3191,10 +3213,16 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
     const [sessionMode, setSessionMode] = useState<SessionMode | null>(hasExisting ? null : 'fresh');
 
     const [phase, setPhase] = useState<Phase>('intro');
-    const [errorMsg, setErrorMsg] = useState<string>('');
+    // 剧本和信在「收下」之前只在这一页里，离开就停掉请求
+    const [visitId] = useState(createLocalId);
+    const runA = useGeneration(`like520:${visitId}:script`);
+    const runB = useGeneration(`like520:${visitId}:letter`);
+    const leaveRef = useRef(() => {});
+    leaveRef.current = () => { runA.stop(); runB.stop(); };
+    useEffect(() => () => leaveRef.current(), []);
 
     // BGM：根据当前 phase 切换 4 组 BGM。intro / 选择卡 阶段不启动（等用户点击进入再开始，避开 autoplay policy）
-    const bgmActive = sessionMode !== null && phase !== 'intro' && phase !== 'error';
+    const bgmActive = sessionMode !== null && phase !== 'intro';
     const bgmGroup = phaseToBGMGroup(phase);
     const bgm = useLike520BGM(bgmActive, bgmGroup);
 
@@ -3239,32 +3267,27 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
     const startCallA = useCallback(async () => {
         if (callAStartedRef.current || !char || !apiConfig) return;
         callAStartedRef.current = true;
-        try {
-            const recent = await loadCharacterContextMessages(char);
-            const result = await runLike520CallA(char, userProfile, apiConfig, recent || []);
-            setCallA(result);
-        } catch (err: any) {
-            console.error('[520] Call A failed:', err);
-            setErrorMsg(`生成剧本失败：${err?.message || '请重试'}`);
-            setPhase('error');
-        }
-    }, [char, userProfile, apiConfig]);
+        // 失败时用户多半还在捏人，留在原处，捏完进等待页再显示原因和重试
+        const result = await runA.run('TA 在准备这个下午', async gen =>
+            runLike520CallA(char, userProfile, apiConfig, await loadCharacterContextMessages(char) || [], gen.signal));
+        if (result) setCallA(result);
+    }, [char, userProfile, apiConfig, runA.run]);
 
     const startCallB = useCallback(async (aResult: Like520CallAResult, tucao: Like520TucaoKey) => {
         if (callBStartedRef.current || !char || !apiConfig) return;
         callBStartedRef.current = true;
-        try {
-            const recent = await loadCharacterContextMessages(char);
-            const r = await runLike520CallB(char, userProfile, apiConfig, aResult, tucao, recent || []);
-            setCallB(r);
-        } catch (err) {
-            console.error('[520] Call B failed:', err);
-            setCallB({
-                wake_up: ['……我们好像一起做了一个梦呀。', '不过，不是坏的那种。'],
-                letter: '（信生成出了点小问题。这是一段属于你的、未完成的话——但它一直在。）',
-            });
-        }
-    }, [char, userProfile, apiConfig]);
+        const result = await runB.run('正在写信', async gen =>
+            runLike520CallB(char, userProfile, apiConfig, aResult, tucao, await loadCharacterContextMessages(char) || [], gen.signal));
+        if (result) setCallB(result);
+    }, [char, userProfile, apiConfig, runB.run]);
+
+    // 已启动标记在失败和停止后也保持为真，避免角色资料一变就自动再发；只有点重试才放开
+    const retryCallA = () => { callAStartedRef.current = false; void startCallA(); };
+    const retryCallB = () => {
+        if (!callA || !chosenTucao) return;
+        callBStartedRef.current = false;
+        void startCallB(callA, chosenTucao);
+    };
 
     // === Phase 导航 ===
 
@@ -3317,7 +3340,6 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
         } catch (e) {
             console.warn('[520] 定妆照落库失败，本次记录不带图', e);
         }
-        const previousRecords = char.specialMomentRecords || {};
         const record: SpecialMomentRecord = {
             content: callB.letter,
             image: framedRef,
@@ -3331,9 +3353,9 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                 userChibi: { dataUrl: userChibi.transparentDataUrl, state: userChibi.state },
             },
         };
-        updateCharacter(char.id, {
-            specialMomentRecords: { ...previousRecords, [LIKE520_RECORD_KEY]: record },
-        });
+        updateCharacter(char.id, prev => ({
+            specialMomentRecords: { ...(prev.specialMomentRecords || {}), [LIKE520_RECORD_KEY]: record },
+        }));
         try {
             localStorage.setItem(LIKE520_COMPLETED_KEY, '1');
         } catch { /* ignore */ }
@@ -3381,18 +3403,6 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
         );
     }
 
-    if (phase === 'error') {
-        return (
-            <div className="fixed inset-0 z-[9997] flex flex-col items-center justify-center bg-[#FFF1E6] px-8">
-                <div className="text-[#C76182] mb-3">⚠</div>
-                <div className="text-[#5C3A4A] text-sm text-center mb-6">{errorMsg}</div>
-                <button onClick={onClose} className="px-7 py-2.5 rounded-full bg-white text-[#C76182] text-sm font-bold border border-[#FFB6C8] active:scale-95 transition-transform">
-                    关闭
-                </button>
-            </div>
-        );
-    }
-
     // === Phase 渲染 ===
     const background = 'linear-gradient(180deg, #FFF1E6 0%, #FFE4EC 100%)';
 
@@ -3402,17 +3412,11 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
             if (mode === 'fresh') {
                 const ok = await requestConfirm({
                     title: '重新开始 520 特别活动？',
-                    message: '将清除当前角色已保存的 520 记录，重新捏人并生成一段新的下午记忆。',
+                    message: '将重新捏人并生成一段新的下午记忆。收下新的信之后，会替换已保存的 520 记录。',
                     confirmText: '确认重来',
-                    variant: 'danger',
+                    variant: 'warning',
                 });
                 if (!ok) return;
-                // 重来：清掉记录
-                const prev = char.specialMomentRecords || {};
-                const updated = { ...prev };
-                delete updated[LIKE520_RECORD_KEY];
-                updateCharacter(char.id, { specialMomentRecords: updated });
-                try { localStorage.removeItem(LIKE520_COMPLETED_KEY); } catch { /* ignore */ }
             }
             setSessionMode(mode);
         };
@@ -3441,7 +3445,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                             </button>
                             <button className="l520-choice-row" onClick={() => void pickMode('fresh')}>
                                 <span className="num">III</span>
-                                <span className="text">重 来 — 清除记录，重新开始</span>
+                                <span className="text">重 来 — 重新度过一个下午</span>
                             </button>
                             <button
                                 onClick={onClose}
@@ -3512,7 +3516,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                 </div>
             )}
 
-            {phase === 'loading_a' && <LoadingView hint="TA 在准备这个下午…" />}
+            {phase === 'loading_a' && <LoadingView hint="TA 在准备这个下午…" generation={runA} onRetry={retryCallA} onClose={onClose} />}
 
             {phase === 'yangcheng' && callA && charChibi && (
                 <Y520Scene
@@ -3569,7 +3573,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                 />
             )}
 
-            {phase === 'loading_b' && <LoadingView hint="醒过来之前…" />}
+            {phase === 'loading_b' && <LoadingView hint="醒过来之前…" generation={runB} onRetry={retryCallB} onClose={onClose} />}
 
             {phase === 'wake_up' && callB && (
                 <WakeUpView

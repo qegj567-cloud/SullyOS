@@ -1,3 +1,4 @@
+import { generationErrorText } from '../../utils/generationErrorText';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Play, Robot, SlidersHorizontal } from '@phosphor-icons/react';
 import type { APIConfig, AuthoredLive2DMotion } from '../../types';
@@ -91,7 +92,7 @@ export function useLive2DMotionAuthor(
         trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '待补充' });
         return;
       }
-      setProblem(error instanceof Error ? error.message : '生成失败，可以修改描述后重试。');
+      setProblem(generationErrorText(error) || '生成失败，可以修改描述后重试。');
       trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '失败' });
     } finally {
       if (active.current?.controller === controller) { active.current = null; setBusy(false); }

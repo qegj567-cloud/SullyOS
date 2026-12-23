@@ -6,6 +6,8 @@ import EmojiImage from './EmojiImage';
 import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, ApiPreset, APIConfig } from '../../types';
 import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
+import GenerationStatus from '../os/GenerationStatus';
+import type { GenerationView } from '../../hooks/useGeneration';
 import ChatInputSettings from './ChatInputSettings';
 import ChatSettingsSection from './ChatSettingsSection';
 import TranslationStylePicker from './TranslationStylePicker';
@@ -62,8 +64,7 @@ interface ChatModalsProps {
     setSelectedPromptId: (id: string) => void;
     editingPrompt: {id: string, name: string, content: string} | null;
     setEditingPrompt: (p: any) => void;
-    isSummarizing: boolean;
-    archiveProgress?: string;
+    archiveGeneration?: GenerationView;
 
     // Selection Props
     selectedMessage: Message | null;
@@ -144,6 +145,8 @@ interface ChatModalsProps {
     // Schedule
     scheduleData?: DailySchedule | null;
     isScheduleGenerating?: boolean;
+    /** 用户自己点的那次重新生成：停止、失败原因和重试。 */
+    scheduleGeneration?: GenerationView;
     onScheduleEdit?: (index: number, slot: ScheduleSlot) => void;
     onScheduleDelete?: (index: number) => void;
     onScheduleReroll?: () => void;
@@ -155,11 +158,9 @@ interface ChatModalsProps {
     onToggleScheduleFeature?: () => void;
     // Memory Palace force vectorize
     isMemoryPalaceEnabled?: boolean;
-    isVectorizing?: boolean;
+    vectorizeGeneration?: GenerationView;
     /** 待处理条数（排除热区的真实缓冲区口径）：null=未算出/未开弹窗，0=已全同步 */
     vectorizePendingCount?: number | null;
-    /** 处理中的逐轮进度文案，如「第 2 轮 · 剩余 340 条」 */
-    vectorizeProgress?: string;
     retainRecentForVectorize?: boolean;
     setRetainRecentForVectorize?: (value: boolean) => void;
     vectorizeResult?: {
@@ -275,7 +276,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     newCategoryName, setNewCategoryName, onAddCategory,
     newEmojiName, setNewEmojiName, onRenameEmoji,
     archivePrompts, selectedPromptId, setSelectedPromptId,
-    editingPrompt, setEditingPrompt, isSummarizing, archiveProgress,
+    editingPrompt, setEditingPrompt, archiveGeneration,
     selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
@@ -289,10 +290,10 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
-    scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
+    scheduleData, isScheduleGenerating, scheduleGeneration, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
-    isMemoryPalaceEnabled, isVectorizing, vectorizePendingCount, vectorizeProgress,
+    isMemoryPalaceEnabled, vectorizeGeneration, vectorizePendingCount,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
     apiPresets, onAddApiPreset, onSaveEmotion, onClearBuffs,
 }) => {
@@ -535,8 +536,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     <p className="mt-1 text-[10px] leading-relaxed text-slate-400">不开启则处理到当前最后一条，已处理原文不再直接发送给模型。</p>
                                 </div>
                                 <button
-                                    onClick={() => { setModalType('memory-vectorize-confirm'); trackEvent('一键把聊天存进记忆宫殿'); }}
-                                    disabled={isVectorizing}
+                                    onClick={() => { setModalType('memory-vectorize-confirm'); if (!vectorizeGeneration?.running) trackEvent('一键把聊天存进记忆宫殿'); }}
                                     className="w-full py-2.5 bg-slate-50 text-xs text-slate-600 font-bold rounded-xl border border-slate-200 active:scale-95 transition-transform flex items-center justify-center gap-2 disabled:opacity-70"
                                 >
                                     {(vectorizePendingCount != null && vectorizePendingCount > 0)
@@ -656,12 +656,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             <Modal
                 isOpen={modalType === 'memory-vectorize-confirm'}
                 title="确认存入记忆宫殿"
-                onClose={() => { if (!isVectorizing) setModalType('chat-settings'); }}
-                footer={isVectorizing ? (
-                    <div className="w-full py-3 rounded-2xl bg-slate-100 text-primary text-center text-sm font-bold flex items-center justify-center gap-2">
-                        <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                        {vectorizeProgress || '正在处理...'}
-                    </div>
+                onClose={() => setModalType('chat-settings')}
+                footer={vectorizeGeneration && (vectorizeGeneration.running || vectorizeGeneration.failure) ? (
+                    <GenerationStatus generation={vectorizeGeneration} onRetry={onForceVectorize} layout={vectorizeGeneration.running ? 'inline' : 'block'} className="w-full" />
                 ) : (
                     <button type="button" onClick={onForceVectorize} className={MODAL_PRIMARY_BUTTON_CLASS}>确认开始</button>
                 )}
@@ -676,7 +673,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <li className="font-bold text-red-600">此功能并非常规操作，全自动模式下记忆宫殿会自动处理；如确需使用，请点击“确认开始”</li>
                         </ul>
                     </div>
-                    <p className="text-[11px] text-slate-400">处理期间请保持应用打开，请勿清空聊天。任何一批失败都不会移动水位线，可安全重试。</p>
+                    <p className="text-[11px] text-slate-400">处理期间请保持应用打开，请勿清空聊天。中途停止或任何一批失败都不会移动水位线，可安全重试。</p>
                 </div>
             </Modal>
 
@@ -714,10 +711,10 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                 <p className="text-sm leading-relaxed text-slate-600">你已启用记忆宫殿。此功能属于旧版记忆系统，无需使用。</p>
             </Modal>
 
-            <Modal isOpen={modalType === 'archive-settings'} title="记忆归档设置" onClose={() => { if (!isSummarizing) setModalType('none'); }} footer={
-                isSummarizing ?
-                <div className="w-full py-3 bg-slate-100 text-primary font-bold rounded-2xl text-center flex items-center justify-center gap-2"><div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>{archiveProgress || '归档中...'}</div> :
-                <button onClick={onArchive} disabled={isSummarizing} className={MODAL_PRIMARY_BUTTON_CLASS}>开始归档</button>
+            <Modal isOpen={modalType === 'archive-settings'} title="记忆归档设置" onClose={() => setModalType('none')} footer={
+                archiveGeneration && (archiveGeneration.running || archiveGeneration.failure)
+                    ? <GenerationStatus generation={archiveGeneration} onRetry={onArchive} layout={archiveGeneration.running ? 'inline' : 'block'} className="w-full" text={{ retry: '继续归档', lead: '已归档的日期已保存，可从未完成的日期继续。' }} />
+                    : <button onClick={onArchive} className={MODAL_PRIMARY_BUTTON_CLASS}>开始归档</button>
             }>
                 <div className="space-y-4">
                     {(() => {
@@ -1203,6 +1200,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                 </div>
                             )}
 
+                            {scheduleGeneration && (scheduleGeneration.running || scheduleGeneration.failure) && (
+                                <GenerationStatus generation={scheduleGeneration} onRetry={onScheduleReroll} layout={scheduleGeneration.running ? 'inline' : 'block'} className="mb-3" />
+                            )}
                             <ScheduleCard
                                 schedule={scheduleData || null}
                                 character={activeCharacter}

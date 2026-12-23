@@ -19,7 +19,7 @@ import { getProxyWorkerUrl } from './proxyWorker';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { extractContent } from './safeApi';
-import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from './outputLimit';
+import { requestCompletion } from './chatCompletion';
 
 // ── Endpoint config ──
 // Same Cloudflare Worker that hosts /netease, /xhs, /webdav etc. — address comes
@@ -307,40 +307,24 @@ ${trimmed || '(用户没填，请完全凭角色档案的怪癖和气质来决�
 ${trimmed ? '⚠️ 再次提醒: 用户 hint 里写明的具体音乐元素 (vocal 性别 / 风格 / 乐器 / BPM) 必须原样保留。' : ''}
 最终回复仅是那一行标签串本身 (不要前后缀 / 不要解释)。**即使 hint 模糊或为空, 也必须给出一段 8-15 个标签的完整字符串, 绝不能空回。**`;
 
-  const res = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiConfig.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: apiConfig.model,
-      messages: [
-        { role: 'system', content: sysPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      // High temp for distinctive choices, but not so high it hallucinates
-      temperature: 0.95,
-      // Generous budget — modern models burn tokens on thinking.
-      // Output is one short line; we trust the prompt to keep the model concise.
-      max_tokens: 8000,
-    }),
-    signal,
-    __sullyMeta: {
-      appId: 'songwriting',
-      appName: '写歌',
-      ...(collaborator ? { charId: collaborator.id, charName: collaborator.name } : {}),
-      purpose: '编曲风格标签生成',
-    },
-  } as RequestInit);
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`LLM 调用失败 (HTTP ${res.status}): ${text.slice(0, 150)}`);
-  }
-  const data = await res.json();
-  if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: 8000, fixed: true });
+  const data = await requestCompletion(apiConfig, {
+    messages: [
+      { role: 'system', content: sysPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    // High temp for distinctive choices, but not so high it hallucinates
+    temperature: 0.95,
+    // Generous budget — modern models burn tokens on thinking.
+    // Output is one short line; we trust the prompt to keep the model concise.
+    max_tokens: 8000,
+  }, {
+    appId: 'songwriting',
+    appName: '写歌',
+    ...(collaborator ? { charId: collaborator.id, charName: collaborator.name } : {}),
+    purpose: '编曲风格标签生成',
+  }, signal);
   const raw = extractContent(data);
-  if (!raw) throw new Error('LLM 未返回内容');
+  if (!raw) throw new Error('模型未返回内容。请重试，或更换模型。');
 
   // 清理：剥掉常见的引号/markdown/解释前缀
   return raw

@@ -25,6 +25,9 @@ import {
 
 import { getPendingReplyText } from '../../utils/pendingReply';
 import { MeetingStoppedError } from '../../utils/meetingGeneration';
+import { describeGenerationError } from '../../utils/generationRuns';
+import type { ErrorAdvice } from '../../utils/errorSelfCheck';
+import GenerationStatus from '../os/GenerationStatus';
 import { fetchBlobForShare } from '../../utils/shareExport';
 import VoiceFavoriteActionSheet from '../voice/VoiceFavoriteActionSheet';
 import { getVoiceFavorite, makeVoiceFavoriteId, removeVoiceFavorite, saveVoiceFavorite } from '../../utils/voiceFavorites';
@@ -260,6 +263,15 @@ const DateSession: React.FC<DateSessionProps> = ({
         setInputGuideSeen(true);
     }, [showInputBox, inputGuideSeen]);
     const [isTyping, setIsTyping] = useState(!!pendingTurn); // Waiting for API
+    const [turnFailure, setTurnFailure] = useState<{ failure: ErrorAdvice; reroll?: boolean } | null>(null);
+    /** 阅读和立绘两种模式都在输入框上方写明原因。用户停止的不算。 */
+    const showTurnFailure = (error: unknown, reroll = false) => {
+        const failure = error instanceof MeetingStoppedError ? null : describeGenerationError(error);
+        if (!failure) return;
+        console.warn('[date] 本轮生成未完成', error);
+        setTurnFailure({ failure, reroll });
+        setShowInputBox(true);
+    };
     const [isShowingOpening, setIsShowingOpening] = useState(initialState ? !!initialState.showingOpening : !!peekStatus); // True until first user interaction
     // API 失败时本地记住本轮输入，不依赖父组件的 DB 刷新是否已经完成；用户可直接点重试。
     const [pendingRetryText, setPendingRetryText] = useState('');
@@ -857,9 +869,9 @@ const DateSession: React.FC<DateSessionProps> = ({
         }
     };
 
-    const submitTurn = async (kind?: 'continue') => {
+    const submitTurn = async (kind?: 'continue', retrying = false) => {
         if (isTyping) return;
-        const inputText = input.trim();
+        const inputText = retrying ? '' : input.trim(); // 重试发原来那句，输入框里新写的留着
         // 本地失败输入优先，DB 时间线兜底。这样即使父组件刷新尚未落到这一帧，重试键也不会失效。
         const retryText = pendingRetryText || getPendingReplyText(messages);
         if (kind !== 'continue' && !inputText && !retryText) return;
@@ -867,6 +879,7 @@ const DateSession: React.FC<DateSessionProps> = ({
         if (kind !== 'continue' && inputText) {
             setInput('');
         }
+        setTurnFailure(null);
         setShowInputBox(false);
         setIsTyping(true);
         setIsShowingOpening(false); // First user interaction - opening phase is over
@@ -888,7 +901,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             // 主动停止时原话已经在记录里，编辑原话后「重试」应以最新内容为准。
             const stopped = e instanceof MeetingStoppedError;
             setPendingRetryText(stopped ? '' : text);
-            if (!stopped) setCurrentText(`(出错了: ${e?.message || '未知错误'})`);
+            showTurnFailure(e);
             setShowInputBox(true);
         } finally {
             setIsTyping(false);
@@ -908,7 +921,12 @@ const DateSession: React.FC<DateSessionProps> = ({
             confirmText: '重新生成',
             variant: 'warning',
         });
-        if (!ok || isTyping) return;
+        if (ok) await rerollLast();
+    };
+
+    const rerollLast = async () => {
+        if (isTyping) return;
+        setTurnFailure(null);
         setIsTyping(true);
         try {
             const aiContent = await onReroll();
@@ -919,10 +937,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setDialogueQueue(items);
             if (items.length > 0) processNextDialogue(items[0], items.slice(1));
         } catch(e: any) {
-            if (e instanceof MeetingStoppedError) return;
-            // 父级 handleReroll 只抛不提示；这里不给反馈的话，点了「重新生成」
-            // 没动静用户会以为没点上（旧版更糟：消息已被删还毫无提示）
-            addToast(`重新生成失败: ${e?.message || '未知错误'}`, 'error');
+            showTurnFailure(e, true);
         } finally {
             setIsTyping(false);
         }
@@ -940,7 +955,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     useEffect(() => {
         if (!pendingTurn) return;
         let alive = true;
-        pendingTurn.finally(() => { if (alive) setIsTyping(false); }).catch(() => {});
+        pendingTurn.finally(() => { if (alive) setIsTyping(false); }).catch(error => { if (alive) showTurnFailure(error); });
         return () => { alive = false; };
     }, [pendingTurn]);
 
@@ -1434,6 +1449,9 @@ const DateSession: React.FC<DateSessionProps> = ({
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                             </button>
                         </div>
+                        <GenerationStatus tone={lightReading ? 'light' : 'dark'} className="mb-2"
+                            generation={{ running: false, label: '', failure: turnFailure?.failure ?? null, stop: () => {}, dismiss: () => setTurnFailure(null) }}
+                            onRetry={() => void (turnFailure?.reroll ? rerollLast() : submitTurn(undefined, true))} />
                         <div className="date-composer__row">
                         <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
                         <div className="date-composer__actions">

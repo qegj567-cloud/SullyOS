@@ -91,40 +91,34 @@ function checkSignal(signal: AbortSignal) {
     if (signal.aborted) throw new DOMException('游戏已关闭', 'AbortError');
 }
 
+/**
+ * 开局时已经收到的答案和定下的题目。开局失败后重试传回同一份：题目不变，只问还没答上来的成员。
+ * 由调用方保管，不进 GameRound，界面上看不到别人的答案。
+ */
+export interface GameDraft { answers: Map<string, unknown>; avoid?: [string, string[]]; know?: { topic: string; answer?: string } }
+export const newGameDraft = (): GameDraft => ({ answers: new Map() });
+
 // Choices stay blind regardless of scheduling. Large groups share at most
-// three simultaneous API calls; a failed required answer stops the whole batch.
-async function collectMembers<T>(members: GameMember[], signal: AbortSignal, ask: (member: GameMember, signal: AbortSignal) => Promise<T>): Promise<T[]> {
+// three simultaneous API calls. After a failure no new member is asked, but calls
+// already in flight are allowed to finish: they are paid for, and a retry reuses them.
+async function collectMembers<T>(members: GameMember[], signal: AbortSignal, ask: (member: GameMember) => Promise<T>, answers = new Map<string, unknown>()): Promise<T[]> {
     checkSignal(signal);
-    const batch = new AbortController();
-    const cancel = () => batch.abort();
-    signal.addEventListener('abort', cancel, { once: true });
-    const results: T[] = [];
-    let nextIndex = 0;
-    let firstError: unknown;
+    const waiting = members.filter(member => !answers.has(member.id));
+    const errors: unknown[] = [];
     async function collect() {
-        while (!batch.signal.aborted && nextIndex < members.length) {
-            const index = nextIndex++;
+        while (!signal.aborted && !errors.length && waiting.length) {
+            const member = waiting.shift()!;
             try {
-                results[index] = await ask(members[index], batch.signal);
+                answers.set(member.id, await ask(member));
             } catch (error) {
-                if (!batch.signal.aborted) {
-                    firstError = error;
-                    batch.abort();
-                }
-                throw firstError;
+                errors.push(error);
             }
         }
     }
-    try {
-        await Promise.all(Array.from({ length: Math.min(3, members.length) }, collect));
-        checkSignal(signal);
-        return results;
-    } catch (error) {
-        checkSignal(signal);
-        throw error;
-    } finally {
-        signal.removeEventListener('abort', cancel);
-    }
+    await Promise.all(Array.from({ length: Math.min(3, waiting.length) }, collect));
+    checkSignal(signal);
+    if (errors.length) throw errors[0];
+    return members.map(member => answers.get(member.id) as T);
 }
 
 function asText(value: unknown, limit = 180): string {
@@ -164,9 +158,10 @@ interface StartOptions {
     previousTopics?: string[];
     model: GameModel;
     signal: AbortSignal;
+    draft?: GameDraft;
 }
 
-export async function createGameRound({ kind, members, userName, roundIndex, hostId, previousTopics = [], model, signal }: StartOptions): Promise<GameRound> {
+export async function createGameRound({ kind, members, userName, roundIndex, hostId, previousTopics = [], model, signal, draft = newGameDraft() }: StartOptions): Promise<GameRound> {
     checkSignal(signal);
     const players = [...new Map(members.filter(m => m.id && m.id !== GAME_USER_ID).map(m => [m.id, m])).values()];
     if (!players.length) throw new Error('至少需要一位群成员参加游戏。');
@@ -178,31 +173,32 @@ export async function createGameRound({ kind, members, userName, roundIndex, hos
     };
     const secret: RoundSecrets = { members: players, userName, answer: '', aliases: [], locked: [], reasons: {}, drawing: [] };
     if (kind === 'avoid') {
-        const [topic, options] = pickFresh(avoidTopics, item => item[0], previousTopics);
+        const [topic, options] = draft.avoid ??= pickFresh(avoidTopics, item => item[0], previousTopics);
         round.topic = topic;
         round.options = options.slice();
-        const choices = await collectMembers(players, signal, async (member, memberSignal) => {
+        const choices = await collectMembers(players, signal, async member => {
             const reply = readReply(await model.ask(member.id,
                 '群聊避雷：你和其他玩家同时暗选，只有独一份的选择得分。题目：' + topic + ' 可选项：' + JSON.stringify(options) +
-                '。从中挑一个，像你平时讲话那样解释一句为什么选它。只回 JSON {"choice":"选项原文","reason":"一句理由"}。', memberSignal));
+                '。从中挑一个，像你平时讲话那样解释一句为什么选它。只回 JSON {"choice":"选项原文","reason":"一句理由"}。', signal));
             const text = asText(reply?.choice);
             if (!options.includes(text)) throw new Error(member.name + ' 没有选中题目里的选项，请重试。');
             return { memberId: member.id, text, reason: requireText(reply?.reason, member.name + ' 没有留下选择理由，请重试。') };
-        });
+        }, draft.answers);
         secret.locked = choices.map(({ memberId, text }) => ({ memberId, text, attempt: 1 }));
         secret.reasons = Object.fromEntries(choices.map(choice => [choice.memberId, choice.reason]));
     } else if (kind === 'know') {
-        round.topic = pickFresh(knowTopics, topic => topic, previousTopics);
-        const hostReply = readReply(await model.ask(host.id,
-            '你是“谁最懂我”的主角。题目：' + round.topic + ' 按自己的性格与经历锁定一个具体、简短的真实想法。其他人稍后会猜。只回 JSON {"answer":"我的答案"}。', signal));
-        secret.answer = requireText(hostReply?.answer, '主角没能锁定答案，请重试。');
+        const know = draft.know ??= { topic: pickFresh(knowTopics, topic => topic, previousTopics) };
+        round.topic = know.topic;
+        know.answer ??= requireText(readReply(await model.ask(host.id,
+            '你是“谁最懂我”的主角。题目：' + round.topic + ' 按自己的性格与经历锁定一个具体、简短的真实想法。其他人稍后会猜。只回 JSON {"answer":"我的答案"}。', signal))?.answer, '主角没能锁定答案，请重试。');
+        secret.answer = know.answer;
         checkSignal(signal);
-        secret.locked = await collectMembers(players.filter(m => m.id !== host.id), signal, async (member, memberSignal) => {
+        secret.locked = await collectMembers(players.filter(m => m.id !== host.id), signal, async member => {
             const reply = readReply(await model.ask(member.id,
                 '在“谁最懂我”里猜 ' + JSON.stringify(host.name) + ' 会如何回答：' + round.topic +
-                ' 根据你对这位群友的了解说一句具体的猜测。只回 JSON {"guess":"我的猜测"}。', memberSignal));
+                ' 根据你对这位群友的了解说一句具体的猜测。只回 JSON {"guess":"我的猜测"}。', signal));
             return { memberId: member.id, text: requireText(reply?.guess, member.name + ' 没有给出猜测，请重试。'), attempt: 1 };
-        });
+        }, draft.answers);
     } else {
         round.topic = '猜猜画的是什么？';
         secret.aliases = pickFresh(drawingWords, word => word[0], previousTopics);
@@ -250,12 +246,12 @@ async function guessWithPictures(round: GameRound, secret: RoundSecrets, model: 
     let png: string;
     try { png = sketchToPng(secret.drawing); }
     catch { return { guesses, skippedGuessers: players.map(m => m.id) }; }
-    const results = await collectMembers(players, signal, async (player, memberSignal) => {
+    const results = await collectMembers(players, signal, async player => {
         try {
-            const raw = await model.guessDrawing(player.id, png, memberSignal);
+            const raw = await model.guessDrawing(player.id, png, signal);
             return asText(stripSkipMarker(raw, player.name).content, 80);
         } catch {
-            checkSignal(memberSignal);
+            checkSignal(signal);
             return '';
         }
     });

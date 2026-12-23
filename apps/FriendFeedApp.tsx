@@ -37,6 +37,9 @@ import type {FriendFeedSource} from '../utils/friendFeedSource';
 import {syncedPostEnabled} from '../utils/friendFeedActivity';
 import {packageHas} from '../utils/iosPackage';
 import {runImmediateFriendReplies} from '../utils/friendFeedReplies';
+import {getGenerationState, runGeneration} from '../utils/generationRuns';
+import {useGeneration} from '../hooks/useGeneration';
+import FriendFeedGeneration, {commentsKey, HOME_REFRESH_KEY, replyKey} from './FriendFeedGeneration';
 import {SocialHeader,SocialBottomNav,SocialProfile,SocialToolbar,SocialComposer,SocialPost} from './FriendFeedSocialUI';
 import FriendFeedPostDetail from './FriendFeedPostDetail';
 import FriendFeedSharePanel from './FriendFeedSharePanel';
@@ -94,16 +97,18 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     const weiboFollowing=useWeiboFollowing();
     const weiboHomeCache=useRef<WeiboHomeBatch>();
     const [profileId,setProfileId]=useState('');
-    const [refreshing,setRefreshing]=useState(false), [refreshStatus,setRefreshStatus]=useState('');
+    const [refreshStatus,setRefreshStatus]=useState('');
     const [refreshTarget,setRefreshTarget]=useState('');
-    const refreshRunning=useRef(false);
+    // 首页刷新和评论区刷新共用库里的占用标记，状态各记各的；离开哔哔再回来照常显示
+    const homeGen=useGeneration(HOME_REFRESH_KEY),detailGen=useGeneration(commentsKey(panel?.kind==='detail'?panel.postId:''));
+    const refreshing=homeGen.running||detailGen.running;
     const weiboRefreshRunning=useRef(false);
     // iOS 安装包不带微博接入（docs/ios-package.md）：导入的绑定和关注流不算来源，下面的微博入口也都不显示。
     const weiboInPackage=packageHas('weibo');
     const hasWeiboSources=weiboInPackage&&(feed.weiboStreams?.some(s=>s.enabled)||feed.weiboBindings?.some(b=>b.enabled)||weiboFollowing.connection&&!feed.weiboStreams?.length);
     const refreshHome=async(postId?:string)=>{
-        if(refreshRunning.current||feed.refreshLease&&feed.refreshLease.until>Date.now()){
-            if(postId||!hasWeiboSources||weiboRefreshRunning.current)return;
+        if(refreshing||feed.refreshLease&&feed.refreshLease.until>Date.now()){
+            if(postId||!hasWeiboSources||weiboRefreshRunning.current){if(!refreshing){setRefreshTarget(postId||'');setRefreshStatus('上次刷新尚未结束，请稍后再试');}return;}
             weiboRefreshRunning.current=true;setError('');
             try{const {refreshFriendWeibo}=await import('../utils/friendFeedRefresh');const result=await refreshFriendWeibo(status=>{if(alive.current)setRefreshStatus(status);});
                 if(alive.current){setRefreshStatus(result.message+'；角色 API 仍在处理');if(result.warnings.length)setError(result.warnings.join('；'));}}
@@ -111,12 +116,17 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             finally{weiboRefreshRunning.current=false;}
             return;
         }
-        refreshRunning.current=true;setRefreshing(true);setError('');
-        setRefreshTarget(postId||'');setRefreshStatus('正在刷新…');
-        try {const {refreshFriendFeed}=await import('../utils/friendFeedRefresh');const result=await refreshFriendFeed(userProfile,apiConfig,realtimeConfig,status=>{if(alive.current)setRefreshStatus(status);},Math.random,postId);
-            if(alive.current){setRefreshStatus(result.message);if(result.warnings.length)setError([...new Set(result.warnings)].join('；'));setLimit(5);}}
-        catch(e){if(alive.current){setRefreshStatus('');setError(e instanceof Error?e.message:'刷新失败');}}
-        finally{refreshRunning.current=false;if(alive.current)setRefreshing(false);}
+        setError('');setRefreshTarget(postId||'');setRefreshStatus('正在刷新…');
+        const key=postId?commentsKey(postId):HOME_REFRESH_KEY;
+        const done=await runGeneration(key,'正在刷新…',async gen=>{
+            const {refreshFriendFeed}=await import('../utils/friendFeedRefresh');
+            const result=await refreshFriendFeed(userProfile,apiConfig,realtimeConfig,status=>{if(alive.current&&!gen.signal.aborted)setRefreshStatus(status);},Math.random,postId,gen);
+            if(alive.current&&!gen.signal.aborted){setRefreshStatus(result.message);if(result.warnings.length)setError([...new Set(result.warnings)].join('；'));setLimit(5);}
+            if(result.error)throw result.error;
+            return true;
+        });
+        // 停止或失败：失败原因由原处的区块显示。微博已同步的那句说明留着
+        if(!done&&alive.current)setRefreshStatus(current=>current.endsWith('…')?'':current);
     };
     const [settingsDraft, setSettingsDraft] = useState(defaultFriendFeedSettings);
     const preferenceSection = panel?.kind === 'settings' ? panel.section : undefined;
@@ -174,16 +184,14 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     useEffect(() => {
         if (loaded && !countedEntry.current) { countedEntry.current = true; trackBibiEntry(embedded ? 'phone' : 'app'); }
     }, [loaded, embedded]);
-    const [replying, setReplying] = useState('');
-    const replyRunning = useRef(false);
+    /** triggerId：刚发表的那条评论；不传是重试上次没接上的那次，不再写一遍评论。 */
     const runReplies = async (postId: string, triggerId?: string) => {
-        if (replyRunning.current) return;
-        replyRunning.current = true; setReplying(postId); setError('');
-        try {const result = await runImmediateFriendReplies(postId, userProfile, apiConfig, realtimeConfig, triggerId);
-            if(alive.current)setRefreshStatus(result.commentCount ? '新回复已送达' : '本次无人接话');}
-        catch (e) {if (alive.current) setError(e instanceof Error ? e.message : '接话失败，可稍后重试');}
-        finally {replyRunning.current = false; if (alive.current) setReplying('');}
+        setError('');
+        const result = await runGeneration(replyKey(postId), '朋友们正在接话…', gen =>
+            runImmediateFriendReplies(postId, userProfile, apiConfig, realtimeConfig, triggerId, {gen, retry: !triggerId}));
+        if (result && alive.current) setRefreshStatus(result.commentCount ? '新回复已送达' : '本次无人接话');
     };
+    const replyStatus = (postId: string) => <FriendFeedGeneration genKey={replyKey(postId)} onRetry={() => void runReplies(postId)} lead="评论已保存，接话失败。"/>;
     useEffect(() => {
         alive.current = true;
         const refresh = async () => {
@@ -316,7 +324,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 if(alive.current)setDraftImages([]);
             }
             else if (panel.kind === 'comment') {
-                if (replyRunning.current) throw new Error('上一条评论正在接话，请在完成后发送');
+                if (getGenerationState(replyKey(panel.postId)).status === 'running') throw new Error('上一条评论正在接话，请在完成后发送');
                 if(!selectedUserAccount)throw new Error('该发言账号已停用，请重新选择');
                 const triggerId = await commentOnFriendPost(panel.postId, userProfile.name || '我', body, undefined, Math.random, panel.replyTarget, speakingAccount);
                 void runReplies(panel.postId, triggerId);
@@ -364,9 +372,11 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             </>}</div>
         </header>}
         <div className="friend-feed-scroll" ref={scroller} tabIndex={0} aria-label="哔哔内容">
-            {(pullDistance>0||!panel&&!profileId&&!refreshTarget&&refreshStatus)&&<div className="ff-pull-status" role="status" style={pullDistance?{height:pullDistance}:undefined}>
-                <ArrowClockwise size={16} className={refreshing?'friend-feed-spinner':''}/>{pullDistance?(pullDistance>=42?'松开刷新':'下拉刷新'):refreshStatus}
+            {(pullDistance>0||!panel&&!profileId&&!refreshTarget&&(refreshStatus||homeGen.running))&&<div className="ff-pull-status" role="status" style={pullDistance?{height:pullDistance}:undefined}>
+                <ArrowClockwise size={16} className={refreshing?'friend-feed-spinner':''}/>{pullDistance?(pullDistance>=42?'松开刷新':'下拉刷新'):refreshStatus||homeGen.label}
+                {!pullDistance&&homeGen.running&&homeGen.canStop&&<button type="button" className="ff-stop" onClick={homeGen.stop}>停止</button>}
             </div>}
+            {!panel&&!profileId&&!homeGen.running&&<FriendFeedGeneration genKey={HOME_REFRESH_KEY} onRetry={()=>void refreshHome()}/>}
             {error && <div className="friend-feed-error" role="alert">{error}{!loaded && <button onClick={() => {setError(''); setRetry(v => v + 1);}}>重试</button>}</div>}
             {!loaded && !error && <p className="friend-feed-loading" role="status"><CircleNotch className="friend-feed-spinner"/>正在读取哔哔…</p>}
             {loaded&&!panel&&(showSetup||!feed.setupSeen)&&<FriendFeedSetup characters={characters} api={apiConfig} appApi={appApi} settings={settings} busy={busy}
@@ -379,8 +389,8 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 onEdit={comment=>{open({kind:'edit-comment',postId:panel.postId,commentId:comment.id,original:comment.text,authorName:comment.authorName});setBody(comment.text);}}
                 onDelete={comment=>removeComment(panel.postId,comment)}
                 onReply={replyTarget=>open({kind:'comment',postId:panel.postId,replyTarget})}
-                onRefresh={()=>void refreshHome(panel.postId)} busy={refreshing||!!feed.refreshLease&&feed.refreshLease.until>Date.now()} status={refreshTarget===panel.postId?refreshStatus:''}
-                replying={replying===panel.postId}/>
+                onRefresh={()=>void refreshHome(panel.postId)} busy={refreshing||!!feed.refreshLease&&feed.refreshLease.until>Date.now()} status={refreshTarget===panel.postId&&!detailGen.running?refreshStatus:''}
+                generation={<><FriendFeedGeneration genKey={commentsKey(panel.postId)} label={refreshTarget===panel.postId?refreshStatus:''} onRetry={()=>void refreshHome(panel.postId)}/>{replyStatus(panel.postId)}</>}/>
             : panel?.kind==='share'?<FriendFeedSharePanel key={panel.postId} post={feed.posts.find(p=>p.id===panel.postId)} characters={characters} groups={characterGroups} imagesEnabled={settings.shareImagesEnabled} onBack={back}
                 onBusy={value=>{saving.current=value;setBusy(value);}}/>
             : panel?.kind==='relations'?<FriendFeedRelations feed={feed} characters={characters} groups={characterGroups} user={userProfile} initialOwner={relationsOwner} onOwnerChange={setRelationsOwner} onProfile={id=>{rememberPage();profileFromPanel.current=true;setPanel(undefined);setProfileId(id);}}/>
@@ -447,10 +457,10 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 {!!posts.length&&theme==='island' && <div className="friend-feed-list-heading"><span>最近的日常</span><span>{posts.length} 条动态</span></div>}
                 <div className="friend-feed-posts">{posts.slice(0, limit).map(post => social ? <SocialPost key={post.id} theme={theme} post={post} user={displayUser} characters={displayCharacters}
                     onProfile={(id,accountId)=>{if(!openRealProfile(id))setProfileId(accountProfile(id,accountId));}} onComment={()=>open({kind:'detail',postId:post.id})} onDelete={()=>removePost(post.id)}>
-                    {replying===post.id&&<p role="status">朋友们正在接话…</p>}
+                    {replyStatus(post.id)}
                 </SocialPost> : <ClassicPost key={post.id} index={posts.indexOf(post)} theme={theme} post={post} user={displayUser} characters={displayCharacters}
                     onProfile={(id,accountId)=>{if(!openRealProfile(id))setProfileId(accountProfile(id,accountId));}} onComment={()=>open({kind:'detail',postId:post.id})} onDelete={()=>removePost(post.id)}>
-                    {replying===post.id&&<p role="status">朋友们正在接话…</p>}
+                    {replyStatus(post.id)}
                 </ClassicPost>)}</div>
                 {posts.length > limit && <button className="friend-feed-more" onClick={() => setLimit(n => n + 5)}>更早的日常</button>}
                 {!!posts.length && posts.length <= limit && <p className="friend-feed-end"><span aria-hidden="true">✿</span> 今天的日常，都在这里啦</p>}

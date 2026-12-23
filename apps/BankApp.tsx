@@ -15,6 +15,7 @@ import { isExpense, parseLedgerAmount } from '../utils/bankLedger';
 import { getLocalDateKey } from '../utils/localDate';
 import { sumMoney, roundMoney } from '../utils/format';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
+import { useGeneration } from '../hooks/useGeneration';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { trackEvent } from '../utils/analytics';
@@ -139,9 +140,10 @@ export default function BankApp() {
             alive.current = false;
         };
     }, [today, retry]);
-    async function update(fn: (p: BankFullState) => BankFullState) {
+    /** whenClosed：已付费的生成结果在离开店铺后仍要落库。 */
+    async function update(fn: (p: BankFullState) => BankFullState, whenClosed = false) {
         return serial(async () => {
-            if (!alive.current) throw new Error('店铺已关闭');
+            if (!alive.current && !whenClosed) throw new Error('店铺已关闭');
             const saved = await DB.getBankState();
             if (!saved?.shop.patisserieStudio) throw new Error('请重新打开店铺');
             const next = fn(saved);
@@ -149,7 +151,7 @@ export default function BankApp() {
             if (alive.current) setState(next);
             return next;
         }).catch((e) => {
-            if (alive.current) addToast('店铺保存失败，请重试', 'error');
+            if (alive.current && !whenClosed) addToast('店铺保存失败，请重试', 'error');
             throw e;
         });
     }
@@ -347,7 +349,15 @@ export default function BankApp() {
             addToast(`店长已拍板！今日值班手记定稿，领到 ${shiftDecisionReward} 甜点币`, 'success');
         }
     }
+    const guestbookGeneration = useGeneration('bank:guestbook', { onSettled: outcome => {
+        // 可能是离开前发起的那一轮，界面要重新读
+        if (outcome === 'done') void serial(async () => {
+            const saved = await DB.getBankState();
+            if (saved && alive.current) setState(saved);
+        }).catch(error => console.warn('[bank] 店铺刷新失败', error));
+    } });
     async function handleRefreshGuestbook(preferredCharId?: string) {
+        if (guestbookGeneration.running) return;
         if (state.shop.actionPoints < guestbookRefreshCost) {
             addToast(`甜点币不足（需 ${guestbookRefreshCost} 币），先去茶席出餐或记一笔账吧`, 'error');
             return;
@@ -361,11 +371,11 @@ export default function BankApp() {
             addToast('请先创建至少一位角色再来邀请串门', 'error');
             return;
         }
-        try {
+        await guestbookGeneration.run('AI 生成客评中', async gen => {
             const char = structuredClone(visitor);
             const api = resolveDialogueApi(apiConfig, char);
             if (!api.baseUrl || !api.model) throw new Error('请先配置角色对话 API');
-            await injectMemoryPalace(char);
+            await gen.wait(injectMemoryPalace(char));
             const recentMessages = await loadCharacterContextMessages(char);
             const chatSnippet = summarizeRecentChatForGuestbook(recentMessages);
             const curStudio = state.shop.patisserieStudio;
@@ -411,6 +421,7 @@ export default function BankApp() {
                         max_tokens: Math.max(800, dialogueMaxTokens(api)),
                         stream: api.stream ?? false,
                     }),
+                    signal: gen.signal,
                 },
                 0,
                 0,
@@ -427,24 +438,7 @@ export default function BankApp() {
                 throw new Error('未收到留言正文，甜点币未扣除');
             }
             const newEntries = parseGuestbookResponse(rawReply, char);
-            if (!alive.current) return;
-
-            for (const entry of newEntries) {
-                if (entry.isChar && entry.charId) {
-                    try {
-                        const msgId = await DB.saveMessage({
-                            charId: entry.charId,
-                            role: 'system',
-                            type: 'text',
-                            content: `[系统: ${entry.authorName} 拜访了${userProfile.name || '店长'}的记账App咖啡馆，并表示："${entry.content}"]`,
-                        });
-                        entry.systemMessageId = msgId;
-                    } catch {
-                        // Non-fatal if private system note fails to append.
-                    }
-                }
-            }
-
+            gen.commit();
             let committed = false;
             await update((p) => {
                 if (p.shop.actionPoints < guestbookRefreshCost) return p;
@@ -466,14 +460,33 @@ export default function BankApp() {
                         },
                     },
                 };
-            });
-            if (committed) {
-                trackEvent('手动刷新店铺情报志');
-                addToast(`${char.name}与客人们在留言簿留下了新反应！`, 'success');
+            }, true);
+            if (!committed) throw new Error('甜点币不足，本次留言未保存');
+            trackEvent('手动刷新店铺情报志');
+            addToast(`${char.name}与客人们在留言簿留下了新反应！`, 'success');
+
+            // 留言存好才写私聊，私聊里不会出现留言簿上没有的话。写不进去不影响留言。
+            const own = newEntries.find((e) => e.isChar && e.charId);
+            if (own) {
+                try {
+                    const systemMessageId = await DB.saveMessage({
+                        charId: own.charId!,
+                        role: 'system',
+                        type: 'text',
+                        content: `[系统: ${own.authorName} 拜访了${userProfile.name || '店长'}的记账App咖啡馆，并表示："${own.content}"]`,
+                    });
+                    await update((p) => ({
+                        ...p,
+                        shop: {
+                            ...p.shop,
+                            guestbook: (p.shop.guestbook || []).map((g) => g.id === own.id ? { ...g, systemMessageId } : g),
+                        },
+                    }), true);
+                } catch (error) {
+                    console.warn('[bank] 串门留言写入私聊失败', error);
+                }
             }
-        } catch (e) {
-            addToast(e instanceof Error ? e.message : '刷新留言簿失败', 'error');
-        }
+        });
     }
     async function handleDeleteGuestbookEntry(entryId: string) {
         const entry = (state.shop.guestbook || []).find((g) => g.id === entryId);
@@ -586,6 +599,7 @@ export default function BankApp() {
                             }}
                             onResolveShift={handleResolveShift}
                             onRefreshGuestbook={handleRefreshGuestbook}
+                            guestbookGeneration={guestbookGeneration}
                             onDeleteGuestbook={handleDeleteGuestbookEntry}
                             onDeleteIssue={async (id) => {
                                 if (

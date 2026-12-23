@@ -8,7 +8,7 @@ import { loadCharacterContextMessages } from './chatContextRange';
  * 2. 调用 LLM 让角色决策（我想做什么）
  * 3. 根据决策调用 XHS Client (xiaohongshu-skills) 执行
  * 4. 把结果交给 LLM 让角色反应 / 选择保留的话题
- * 5. 返回完整的活动记录
+ * 5. 每完成一步就落库并写进聊天，最后返回完整的活动记录
  */
 
 import { CharacterProfile, UserProfile, XhsActivityRecord, XhsFreeRoamSession, XhsOwnedPost, APIConfig, RealtimeConfig } from '../types';
@@ -22,8 +22,8 @@ import {
     normalizeXhsLiteDetail,
 } from './xhsMcpClient';
 import { DB } from './db';
-import { safeResponseJson, extractContent, formatApiErrorPayload } from './safeApi';
-import { formatUnknownError } from './errorSelfCheck';
+import { safeFetchJson, extractContent } from './safeApi';
+import { throwIfAborted } from './abortSignal';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import {
     collectOwnedPostsFromActivities,
@@ -37,10 +37,38 @@ import {
 export interface FreeRoamCallbacks {
     onStatus: (status: string) => void;
     onThinking: (text: string) => void;
+    /** 这一步已经落库 */
     onActivity: (activity: XhsActivityRecord) => void;
-    onComplete: (session: XhsFreeRoamSession) => void;
-    onError: (error: string) => void;
 }
+
+/** 正在进行（或刚结束）的那次活动的过程，离开页面再回来接着显示。各角色共用一个 MCP 会话，同一时间只有一次。 */
+export interface FreeRoamProgress { charId: string; status: string; thinking: string; activities: XhsActivityRecord[] }
+let progress: FreeRoamProgress = { charId: '', status: '', thinking: '', activities: [] };
+const progressListeners = new Set<() => void>();
+export const getFreeRoamProgress = (): FreeRoamProgress => progress;
+const setFreeRoamProgress = (patch: Partial<FreeRoamProgress>): void => {
+    progress = { ...progress, ...patch };
+    progressListeners.forEach(listener => listener());
+};
+export const subscribeFreeRoamProgress = (listener: () => void): (() => void) => {
+    progressListeners.add(listener);
+    return () => { progressListeners.delete(listener); };
+};
+let currentRoam: AbortSignal | undefined;
+/** 开始一轮活动的过程记录，返回交给引擎的回调。停止后就可能开始新的一轮，上一轮迟到的步骤不写进新面板。 */
+export const trackFreeRoam = (charId: string, signal: AbortSignal): FreeRoamCallbacks => {
+    currentRoam = signal;
+    setFreeRoamProgress({ charId, status: '启动中...', thinking: '', activities: [] });
+    const update = (patch: Partial<FreeRoamProgress>) => { if (currentRoam === signal && !signal.aborted) setFreeRoamProgress(patch); };
+    return {
+        onStatus: status => update({ status }),
+        onThinking: thinking => update({ thinking }),
+        // 停止之后才返回的那一步（如已经发出的评论）也已落库：换一个新数组，页面据此重读记录
+        onActivity: activity => setFreeRoamProgress({ activities: currentRoam === signal ? [...progress.activities, activity] : [...progress.activities] }),
+    };
+};
+/** 生成状态 key（utils/generationRuns.ts）。 */
+export const FREE_ROAM_KEY = 'xhs:freeroam';
 
 interface LlmDecision {
     action: 'post' | 'browse' | 'search' | 'idle' | 'check_profile';
@@ -73,9 +101,10 @@ const callLlm = async (
     apiConfig: APIConfig,
     systemPrompt: FreeRoamPrompt,
     userMessage: string,
+    signal?: AbortSignal,
 ): Promise<string> => {
     const baseUrl = apiConfig.baseUrl.replace(/\/+$/, '');
-    const resp = await fetch(`${baseUrl}/chat/completions`, {
+    const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -89,15 +118,11 @@ const callLlm = async (
             temperature: 0.85,
             stream: false,
         }),
+        signal,
+        // 空回复只是这一步不互动，整轮自由活动照常；报错会让整轮失败
+        __sullyAllowEmptyOutput: true,
         // API 调用记录标签：自由活动是后台任务，不标会被兜底成「用户当时打开的 App」
-        __sullyMeta: { appId: 'xhs_free_roam', appName: '自由活动', charId: systemPrompt.char.id, charName: systemPrompt.char.name, purpose: '自由活动生成' },
-    } as RequestInit);
-
-    // 空回复只是这一步不互动，整轮自由活动照常；报错会让整轮失败
-    const data = await safeResponseJson(resp, undefined, { allowEmptyAtOutputLimit: true });
-    if (!resp.ok) {
-        throw new Error(`LLM API ${resp.status}: ${formatApiErrorPayload(data, resp.status)}`);
-    }
+    }, 0, 0, { appId: 'xhs_free_roam', appName: '自由活动', charId: systemPrompt.char.id, charName: systemPrompt.char.name, purpose: '自由活动生成' });
     return extractContent(data) || '';
 };
 
@@ -313,6 +338,91 @@ const getRecentChatContext = async (char: CharacterProfile): Promise<string> => 
     }
 };
 
+/** 做完一步就记一步：后面的步骤失败或页面被关，已经发生的事仍有记录，也会出现在聊天里。 */
+const recordActivity = async (
+    char: CharacterProfile,
+    session: XhsFreeRoamSession,
+    callbacks: FreeRoamCallbacks,
+    activity: XhsActivityRecord,
+): Promise<void> => {
+    session.activities.push(activity);
+    await DB.saveXhsActivity(activity);
+    callbacks.onActivity(activity);
+
+    // 写入聊天记录作为系统消息（🔔），让私聊时 AI 知道自由活动做了什么
+    // 包含完整的思考和内容，确保角色在后续聊天中能记住自由活动的细节
+    if (activity.result === 'success' && activity.actionType !== 'idle') {
+        let msgContent = '';
+        const thinkingLine = activity.thinking ? `\n💭 内心想法: ${activity.thinking}` : '';
+        switch (activity.actionType) {
+            case 'post': {
+                const tagsStr = activity.content.tags?.length ? ` #${activity.content.tags.join(' #')}` : '';
+                msgContent = `📕 ${char.name}的自由活动: 发了一条小红书「${activity.content.title}」\n${activity.content.body || ''}${tagsStr}${thinkingLine}`;
+                break;
+            }
+            case 'search': {
+                msgContent = `📕 ${char.name}的自由活动: 搜索了「${activity.content.keyword}」`;
+                if (activity.content.notesViewed?.length) {
+                    msgContent += `\n看到的帖子: ${activity.content.notesViewed.map(n => `「${n.title}」by ${n.author}`).join('、')}`;
+                }
+                if (activity.content.savedTopics?.length) {
+                    msgContent += `\n保存的话题: ${activity.content.savedTopics.map(t => `「${t.title}」${t.desc ? ` - ${t.desc}` : ''}`).join('、')}`;
+                }
+                msgContent += thinkingLine;
+                break;
+            }
+            case 'browse': {
+                msgContent = `📕 ${char.name}的自由活动: 刷了小红书首页`;
+                if (activity.content.notesViewed?.length) {
+                    msgContent += `\n看到的帖子: ${activity.content.notesViewed.map(n => `「${n.title}」by ${n.author}`).join('、')}`;
+                }
+                if (activity.content.savedTopics?.length) {
+                    msgContent += `\n保存的话题: ${activity.content.savedTopics.map(t => `「${t.title}」${t.desc ? ` - ${t.desc}` : ''}`).join('、')}`;
+                }
+                msgContent += thinkingLine;
+                break;
+            }
+            case 'comment':
+                msgContent = `📕 ${char.name}的自由活动: 评论了「${activity.content.commentTarget?.title || '某条笔记'}」: "${activity.content.commentText || ''}"${thinkingLine}`;
+                break;
+        }
+        if (msgContent) {
+            await DB.saveMessage({
+                charId: char.id,
+                role: 'system',
+                type: 'text',
+                content: msgContent,
+            });
+        }
+
+        // Inject saved topics as xhs_card shared posts in chat
+        if (activity.content.savedTopics?.length && activity.content.notesViewed?.length) {
+            for (const topic of activity.content.savedTopics) {
+                const matchedNote = topic.noteId
+                    ? activity.content.notesViewed.find(n => n.noteId === topic.noteId)
+                    : null;
+                await DB.saveMessage({
+                    charId: char.id,
+                    role: 'assistant',
+                    type: 'xhs_card' as any,
+                    content: topic.title || '小红书笔记',
+                    metadata: {
+                        xhsNote: {
+                            noteId: topic.noteId || matchedNote?.noteId || '',
+                            title: topic.title || matchedNote?.title || '',
+                            desc: topic.desc || matchedNote?.desc || '',
+                            author: matchedNote?.author || '',
+                            authorId: '',
+                            likes: matchedNote?.likes || 0,
+                        },
+                        fromFreeRoam: true,
+                    },
+                });
+            }
+        }
+    }
+};
+
 /**
  * 查看笔记详情 + 评论区，并让角色反应（回复评论等）
  */
@@ -326,7 +436,9 @@ const handleViewDetail = async (mcpUrl: string,
     session: XhsFreeRoamSession,
     callbacks: FreeRoamCallbacks,
     canInteract: boolean,
+    signal?: AbortSignal,
 ): Promise<void> => {
+    throwIfAborted(signal);
     callbacks.onStatus(`${char.name}正在查看帖子「${noteTitle}」的详情...`);
 
     // Find xsecToken from context notes
@@ -368,16 +480,6 @@ const handleViewDetail = async (mcpUrl: string,
     callbacks.onStatus(commentsUnavailable
         ? `${char.name}已读完正文，评论区读取失败`
         : `${char.name}正在浏览评论区...`);
-    const reactionRaw = await callLlm(apiConfig,
-        systemPrompt,
-        buildDetailReactionPrompt(noteTitle, noteContent, comments, commentsUnavailable, canInteract),
-    );
-    const reaction = parseJson<LlmDetailReaction>(reactionRaw);
-
-    if (reaction?.thinking) {
-        callbacks.onThinking(reaction.thinking);
-    }
-
     // Record the detail viewing
     const detailRecord: XhsActivityRecord = {
         id: `xa_${Date.now()}_d`,
@@ -388,16 +490,29 @@ const handleViewDetail = async (mcpUrl: string,
             keyword: `查看详情: ${noteTitle}`,
             notesViewed: [normalizeNote(contextNote || { noteId, title: noteTitle })],
         },
-        thinking: reaction?.thinking || (commentsUnavailable
+        thinking: commentsUnavailable
             ? `看了「${noteTitle}」的正文，但评论区读取失败`
-            : `看了「${noteTitle}」的详情和评论区`),
+            : `看了「${noteTitle}」的详情和评论区`,
         result: 'success',
         resultMessage: commentsUnavailable
             ? `查看了「${noteTitle}」的详情；真实评论读取失败`
             : `查看了「${noteTitle}」的详情，${comments.length} 条评论`,
     };
-    session.activities.push(detailRecord);
-    callbacks.onActivity(detailRecord);
+    let reaction: LlmDetailReaction | null = null;
+    try {
+        reaction = parseJson<LlmDetailReaction>(await callLlm(apiConfig,
+            systemPrompt,
+            buildDetailReactionPrompt(noteTitle, noteContent, comments, commentsUnavailable, canInteract),
+            signal,
+        ));
+        if (reaction?.thinking) {
+            callbacks.onThinking(reaction.thinking);
+            detailRecord.thinking = reaction.thinking;
+        }
+    } finally {
+        // 看反应的请求失败时，看过这篇仍然记下来
+        await recordActivity(char, session, callbacks, detailRecord);
+    }
 
     // If character wants to reply to a comment
     const requestedReplyCommentId = reaction?.wantToReply?.commentId;
@@ -410,6 +525,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 等几秒让 xsec_token 冷却，避免触发反爬。
         callbacks.onStatus(`${char.name}正在思考回复...`);
         await new Promise(r => setTimeout(r, 5000));
+        throwIfAborted(signal);
         callbacks.onStatus(`${char.name}正在回复评论...`);
         const replyResult = await XhsMcpClient.replyComment(
             mcpUrl, noteId, xsecToken || '',
@@ -430,8 +546,7 @@ const handleViewDetail = async (mcpUrl: string,
             result: replyResult.success ? 'success' : 'failed',
             resultMessage: replyResult.success ? '回复评论成功' : (replyResult.error || '回复失败'),
         };
-        session.activities.push(replyRecord);
-        callbacks.onActivity(replyRecord);
+        await recordActivity(char, session, callbacks, replyRecord);
     }
 
     // If character wants to leave a new comment on the note
@@ -439,6 +554,7 @@ const handleViewDetail = async (mcpUrl: string,
         // 同上: 避免 xsec_token 重复访问触发反爬
         callbacks.onStatus(`${char.name}正在构思评论...`);
         await new Promise(r => setTimeout(r, 5000));
+        throwIfAborted(signal);
         callbacks.onStatus(`${char.name}正在评论帖子...`);
         const commentResult = await XhsMcpClient.comment(mcpUrl, noteId, reaction.wantToComment.comment, xsecToken);
 
@@ -455,8 +571,7 @@ const handleViewDetail = async (mcpUrl: string,
             result: commentResult.success ? 'success' : 'failed',
             resultMessage: commentResult.success ? '评论成功' : (commentResult.error || '评论失败'),
         };
-        session.activities.push(commentRecord);
-        callbacks.onActivity(commentRecord);
+        await recordActivity(char, session, callbacks, commentRecord);
     }
 };
 
@@ -471,10 +586,13 @@ export const XhsFreeRoamEngine = {
         apiConfig: APIConfig,
         realtimeConfig: RealtimeConfig,
         callbacks: FreeRoamCallbacks,
+        /** 停在当前步：已经发出的帖子和评论照样记录，不再开始下一步 */
+        signal?: AbortSignal,
     ): Promise<XhsFreeRoamSession> => {
+        if (!apiConfig.baseUrl) throw new Error('尚未配置 API。请在设置中填写后重试。');
 
         const mcpUrl = realtimeConfig.xhsMcpConfig?.serverUrl;
-        if (!mcpUrl) throw new Error('MCP Server URL 未配置');
+        if (!mcpUrl) throw new Error('尚未配置小红书服务地址。请在设置中填写后重试。');
         XhsMcpClient.setCookie(realtimeConfig.xhsMcpConfig?.cookie); // lite Worker auth (no-op for local backends)
 
         const sessionId = `xfr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -485,380 +603,304 @@ export const XhsFreeRoamEngine = {
             activities: [],
         };
 
+        // 0. Reset & initialize MCP session (fresh handshake each run)
+        callbacks.onStatus('连接小红书 MCP Server...');
+        XhsMcpClient.resetSession();
         try {
-            // 0. Reset & initialize MCP session (fresh handshake each run)
-            callbacks.onStatus('连接小红书 MCP Server...');
-            XhsMcpClient.resetSession();
             await XhsMcpClient.ensureInitialized(mcpUrl);
-            callbacks.onStatus('MCP 已连接');
+        } catch (error) {
+            throw new Error('无法连接小红书服务。请检查设置中的服务地址与登录状态。', { cause: error });
+        }
+        callbacks.onStatus('MCP 已连接');
 
-            // 1. Build context
-            callbacks.onStatus(`${char.name}正在思考...`);
-            const pastActivities = await DB.getXhsActivities(char.id, 10);
-            const chatSummary = await getRecentChatContext(char);
-            // 召回结果只挂在本次请求的副本上：角色对象上不存召回，也不能读别处留下的旧值。
-            // 一次自由活动的几轮请求共用这一份召回。
-            const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
-            await injectMemoryPalace(recallChar, undefined, undefined, user.name);
-            const systemPrompt = (await buildFreeRoamSystemPrompt(recallChar, user, chatSummary, pastActivities));
+        // 1. Build context
+        callbacks.onStatus(`${char.name}正在思考...`);
+        const pastActivities = await DB.getXhsActivities(char.id, 10);
+        const chatSummary = await getRecentChatContext(char);
+        // 召回结果只挂在本次请求的副本上：角色对象上不存召回，也不能读别处留下的旧值。
+        // 一次自由活动的几轮请求共用这一份召回。
+        const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
+        await injectMemoryPalace(recallChar, undefined, undefined, user.name);
+        const systemPrompt = (await buildFreeRoamSystemPrompt(recallChar, user, chatSummary, pastActivities));
 
-            // 4. Character decides
-            callbacks.onStatus(`${char.name}正在决定活动内容...`);
-            const decisionRaw = await callLlm(apiConfig, systemPrompt, buildDecisionPrompt());
-            const decision = parseJson<LlmDecision>(decisionRaw);
+        // 4. Character decides
+        callbacks.onStatus(`${char.name}正在决定活动内容...`);
+        const decisionRaw = await callLlm(apiConfig, systemPrompt, buildDecisionPrompt(), signal);
+        const decision = parseJson<LlmDecision>(decisionRaw);
 
-            if (!decision) {
-                throw new Error('角色决策解析失败');
-            }
+        if (!decision) {
+            throw new Error('模型返回的内容格式有误。请重试。');
+        }
 
-            callbacks.onThinking(decision.thinking);
+        callbacks.onThinking(decision.thinking);
+        throwIfAborted(signal);
 
-            // 5. Execute based on decision
-            if (decision.action === 'idle') {
-                const idleRecord: XhsActivityRecord = {
-                    id: `xa_${Date.now()}`,
-                    characterId: char.id,
-                    timestamp: Date.now(),
-                    actionType: 'idle',
-                    content: {},
-                    thinking: decision.thinking,
-                    result: 'success',
-                    resultMessage: `${char.name}决定休息一下`,
-                };
-                session.activities.push(idleRecord);
-                callbacks.onActivity(idleRecord);
-            }
-            else if (decision.action === 'post') {
-                callbacks.onStatus(`${char.name}正在发帖: ${decision.title}...`);
+        // 5. Execute based on decision
+        if (decision.action === 'idle') {
+            const idleRecord: XhsActivityRecord = {
+                id: `xa_${Date.now()}`,
+                characterId: char.id,
+                timestamp: Date.now(),
+                actionType: 'idle',
+                content: {},
+                thinking: decision.thinking,
+                result: 'success',
+                resultMessage: `${char.name}决定休息一下`,
+            };
+            await recordActivity(char, session, callbacks, idleRecord);
+        }
+        else if (decision.action === 'post') {
+            callbacks.onStatus(`${char.name}正在发帖: ${decision.title}...`);
 
-                // Try to get images from XHS stock
-                let images: string[] = [];
-                try {
-                    const stockImgs = await DB.getXhsStockImages();
-                    if (stockImgs.length > 0) {
-                        const keywords = [decision.title, decision.content, ...(decision.tags || [])].join(' ').toLowerCase();
-                        const scored = stockImgs.map(img => ({
-                            img,
-                            score: img.tags.reduce((s, t) => s + (keywords.includes(t.toLowerCase()) ? 10 : 0), 0) + Math.max(0, 5 - (img.usedCount || 0))
-                        })).sort((a, b) => b.score - a.score);
-                        if (scored[0]?.img.url) {
-                            images = [scored[0].img.url];
-                            DB.updateXhsStockImageUsage(scored[0].img.id).catch(() => {});
-                        }
-                    }
-                } catch { /* ignore stock failures */ }
-
-                const postResult = await XhsMcpClient.publishNote(mcpUrl, {
-                    title: decision.title || '无题',
-                    content: decision.content || '',
-                    images: images.length > 0 ? images : undefined,
-                    tags: decision.tags,
-                });
-                const publishedNoteId = postResult.success ? extractPublishedNoteId(postResult) : '';
-                if (publishedNoteId) {
-                    const now = Date.now();
-                    const ownedPost: XhsOwnedPost = {
-                        id: `${char.id}:${publishedNoteId}`,
-                        characterId: char.id,
-                        noteId: publishedNoteId,
-                        title: decision.title || '无题',
-                        body: decision.content || '',
-                        tags: decision.tags,
-                        publishedAt: now,
-                        updatedAt: now,
-                    };
-                    try {
-                        // 立即保存，避免后续 LLM/日志步骤失败时丢失已经发布成功的帖子归属。
-                        await DB.saveXhsOwnedPost(ownedPost);
-                    } catch (error) {
-                        console.warn('[FreeRoam] 保存角色小红书主页失败:', error);
+            // Try to get images from XHS stock
+            let images: string[] = [];
+            try {
+                const stockImgs = await DB.getXhsStockImages();
+                if (stockImgs.length > 0) {
+                    const keywords = [decision.title, decision.content, ...(decision.tags || [])].join(' ').toLowerCase();
+                    const scored = stockImgs.map(img => ({
+                        img,
+                        score: img.tags.reduce((s, t) => s + (keywords.includes(t.toLowerCase()) ? 10 : 0), 0) + Math.max(0, 5 - (img.usedCount || 0))
+                    })).sort((a, b) => b.score - a.score);
+                    if (scored[0]?.img.url) {
+                        images = [scored[0].img.url];
+                        DB.updateXhsStockImageUsage(scored[0].img.id).catch(() => {});
                     }
                 }
+            } catch { /* ignore stock failures */ }
 
-                const postRecord: XhsActivityRecord = {
+            const postResult = await XhsMcpClient.publishNote(mcpUrl, {
+                title: decision.title || '无题',
+                content: decision.content || '',
+                images: images.length > 0 ? images : undefined,
+                tags: decision.tags,
+            });
+            const publishedNoteId = postResult.success ? extractPublishedNoteId(postResult) : '';
+            if (publishedNoteId) {
+                const now = Date.now();
+                const ownedPost: XhsOwnedPost = {
+                    id: `${char.id}:${publishedNoteId}`,
+                    characterId: char.id,
+                    noteId: publishedNoteId,
+                    title: decision.title || '无题',
+                    body: decision.content || '',
+                    tags: decision.tags,
+                    publishedAt: now,
+                    updatedAt: now,
+                };
+                try {
+                    // 立即保存，避免后续 LLM/日志步骤失败时丢失已经发布成功的帖子归属。
+                    await DB.saveXhsOwnedPost(ownedPost);
+                } catch (error) {
+                    console.warn('[FreeRoam] 保存角色小红书主页失败:', error);
+                }
+            }
+
+            const postRecord: XhsActivityRecord = {
+                id: `xa_${Date.now()}`,
+                characterId: char.id,
+                timestamp: Date.now(),
+                actionType: 'post',
+                content: {
+                    noteId: publishedNoteId || undefined,
+                    title: decision.title,
+                    body: decision.content,
+                    tags: decision.tags,
+                },
+                thinking: decision.thinking,
+                result: postResult.success ? 'success' : 'failed',
+                resultMessage: postResult.success ? '发帖成功' : (postResult.error || '发帖失败'),
+            };
+            await recordActivity(char, session, callbacks, postRecord);
+        }
+        else if (decision.action === 'search' || decision.action === 'browse') {
+            const isSearch = decision.action === 'search';
+            const keyword = decision.keyword || '';
+
+            callbacks.onStatus(isSearch
+                ? `${char.name}正在搜索: ${keyword}...`
+                : `${char.name}正在浏览小红书首页...`
+            );
+
+            const mcpResult: McpToolResult = isSearch
+                ? await XhsMcpClient.search(mcpUrl, keyword)
+                : await XhsMcpClient.getRecommend(mcpUrl);
+
+            if (!mcpResult.success) {
+                const failRecord: XhsActivityRecord = {
                     id: `xa_${Date.now()}`,
                     characterId: char.id,
                     timestamp: Date.now(),
-                    actionType: 'post',
+                    actionType: isSearch ? 'search' : 'browse',
+                    content: { keyword: isSearch ? keyword : undefined },
+                    thinking: decision.thinking,
+                    result: 'failed',
+                    resultMessage: mcpResult.error || '操作失败',
+                };
+                await recordActivity(char, session, callbacks, failRecord);
+            } else {
+                // Parse notes from result (robust extraction) + normalize
+                const rawNotes: any[] = extractNotesFromMcpData(mcpResult.data);
+                const notes = rawNotes.map(normalizeNote);
+                console.log(`[FreeRoam] ${decision.action} 提取到 ${notes.length} 条笔记`);
+
+                // Let character react to what they saw (normalized notes have proper title/author)
+                callbacks.onStatus(`${char.name}正在浏览搜索结果...`);
+                const browseRecord: XhsActivityRecord = {
+                    id: `xa_${Date.now()}`,
+                    characterId: char.id,
+                    timestamp: Date.now(),
+                    actionType: isSearch ? 'search' : 'browse',
                     content: {
-                        noteId: publishedNoteId || undefined,
-                        title: decision.title,
-                        body: decision.content,
-                        tags: decision.tags,
+                        keyword: isSearch ? keyword : undefined,
+                        notesViewed: notes.slice(0, 8),
+                        savedTopics: [],
                     },
                     thinking: decision.thinking,
-                    result: postResult.success ? 'success' : 'failed',
-                    resultMessage: postResult.success ? '发帖成功' : (postResult.error || '发帖失败'),
+                    result: 'success',
+                    resultMessage: `浏览了 ${notes.length} 条笔记`,
                 };
-                session.activities.push(postRecord);
-                callbacks.onActivity(postRecord);
-            }
-            else if (decision.action === 'search' || decision.action === 'browse') {
-                const isSearch = decision.action === 'search';
-                const keyword = decision.keyword || '';
-
-                callbacks.onStatus(isSearch
-                    ? `${char.name}正在搜索: ${keyword}...`
-                    : `${char.name}正在浏览小红书首页...`
-                );
-
-                const mcpResult: McpToolResult = isSearch
-                    ? await XhsMcpClient.search(mcpUrl, keyword)
-                    : await XhsMcpClient.getRecommend(mcpUrl);
-
-                if (!mcpResult.success) {
-                    const failRecord: XhsActivityRecord = {
-                        id: `xa_${Date.now()}`,
-                        characterId: char.id,
-                        timestamp: Date.now(),
-                        actionType: isSearch ? 'search' : 'browse',
-                        content: { keyword: isSearch ? keyword : undefined },
-                        thinking: decision.thinking,
-                        result: 'failed',
-                        resultMessage: mcpResult.error || '操作失败',
-                    };
-                    session.activities.push(failRecord);
-                    callbacks.onActivity(failRecord);
-                } else {
-                    // Parse notes from result (robust extraction) + normalize
-                    const rawNotes: any[] = extractNotesFromMcpData(mcpResult.data);
-                    const notes = rawNotes.map(normalizeNote);
-                    console.log(`[FreeRoam] ${decision.action} 提取到 ${notes.length} 条笔记`);
-
-                    // Let character react to what they saw (normalized notes have proper title/author)
-                    callbacks.onStatus(`${char.name}正在浏览搜索结果...`);
-                    const reactionRaw = await callLlm(apiConfig, systemPrompt, buildReactionPrompt(notes));
-                    const reaction = parseJson<LlmReaction>(reactionRaw);
-
+                let reaction: LlmReaction | null = null;
+                try {
+                    reaction = parseJson<LlmReaction>(await callLlm(apiConfig, systemPrompt, buildReactionPrompt(notes), signal));
                     if (reaction?.thinking) {
                         callbacks.onThinking(reaction.thinking);
+                        browseRecord.thinking = reaction.thinking;
                     }
-
-                    const browseRecord: XhsActivityRecord = {
-                        id: `xa_${Date.now()}`,
-                        characterId: char.id,
-                        timestamp: Date.now(),
-                        actionType: isSearch ? 'search' : 'browse',
-                        content: {
-                            keyword: isSearch ? keyword : undefined,
-                            notesViewed: notes.slice(0, 8),
-                            savedTopics: reaction?.savedTopics || [],
-                        },
-                        thinking: reaction?.thinking || decision.thinking,
-                        result: 'success',
-                        resultMessage: `浏览了 ${notes.length} 条笔记${reaction?.savedTopics?.length ? `，保存了 ${reaction.savedTopics.length} 个话题` : ''}`,
-                    };
-                    session.activities.push(browseRecord);
-                    callbacks.onActivity(browseRecord);
-
-                    // If character wants to view note detail (comments section)
-                    // 注意：浏览/搜索看到的是别人的帖子，不执行评论（wantToComment 已从 prompt 中移除）
-                    if (reaction?.wantToViewDetail?.noteId) {
-                        await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
-                            reaction.wantToViewDetail.noteId,
-                            reaction.wantToViewDetail.title || '',
-                            notes, char, session, callbacks,
-                            false,
-                        );
+                    if (reaction?.savedTopics?.length) {
+                        browseRecord.content.savedTopics = reaction.savedTopics;
+                        browseRecord.resultMessage += `，保存了 ${reaction.savedTopics.length} 个话题`;
                     }
+                } finally {
+                    // 看反应的请求失败时，逛过什么仍然记下来
+                    await recordActivity(char, session, callbacks, browseRecord);
+                }
+
+                // If character wants to view note detail (comments section)
+                // 注意：浏览/搜索看到的是别人的帖子，不执行评论（wantToComment 已从 prompt 中移除）
+                if (reaction?.wantToViewDetail?.noteId) {
+                    await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
+                        reaction.wantToViewDetail.noteId,
+                        reaction.wantToViewDetail.title || '',
+                        notes, char, session, callbacks,
+                        false, signal,
+                    );
                 }
             }
-            else if (decision.action === 'check_profile') {
-                // 角色伪主页以独立的 owned-posts 表为准；真实账号主页只刷新已归属帖子的互动数据。
-                // 同一个真实账号可以被多个角色共用，绝不能把账号下全部笔记自动认领给当前角色。
-                callbacks.onStatus(`${char.name}正在查看自己的主页...`);
-                const loggedInUserId = realtimeConfig.xhsMcpConfig?.loggedInUserId;
-                const userXsecToken = realtimeConfig.xhsMcpConfig?.userXsecToken;
-                const allActivities = await DB.getXhsActivities(char.id);
-                let ownedPosts = await DB.getXhsOwnedPosts(char.id);
+        }
+        else if (decision.action === 'check_profile') {
+            // 角色伪主页以独立的 owned-posts 表为准；真实账号主页只刷新已归属帖子的互动数据。
+            // 同一个真实账号可以被多个角色共用，绝不能把账号下全部笔记自动认领给当前角色。
+            callbacks.onStatus(`${char.name}正在查看自己的主页...`);
+            const loggedInUserId = realtimeConfig.xhsMcpConfig?.loggedInUserId;
+            const userXsecToken = realtimeConfig.xhsMcpConfig?.userXsecToken;
+            const allActivities = await DB.getXhsActivities(char.id);
+            let ownedPosts = await DB.getXhsOwnedPosts(char.id);
 
-                // v71 首次运行时，把旧活动里已记录过 note_id 的帖子迁移进独立主页。
-                const knownPostIds = new Set(ownedPosts.map(post => post.noteId));
-                const migratedPosts = collectOwnedPostsFromActivities(allActivities)
-                    .filter(post => !knownPostIds.has(post.noteId));
-                for (const post of migratedPosts) await DB.saveXhsOwnedPost(post);
-                if (migratedPosts.length > 0) {
-                    ownedPosts = [...ownedPosts, ...migratedPosts]
-                        .sort((a, b) => b.publishedAt - a.publishedAt);
-                }
+            // v71 首次运行时，把旧活动里已记录过 note_id 的帖子迁移进独立主页。
+            const knownPostIds = new Set(ownedPosts.map(post => post.noteId));
+            const migratedPosts = collectOwnedPostsFromActivities(allActivities)
+                .filter(post => !knownPostIds.has(post.noteId));
+            for (const post of migratedPosts) await DB.saveXhsOwnedPost(post);
+            if (migratedPosts.length > 0) {
+                ownedPosts = [...ownedPosts, ...migratedPosts]
+                    .sort((a, b) => b.publishedAt - a.publishedAt);
+            }
 
-                let ownedNotes: any[] = ownedPosts.map(post => ownedPostToNote(post, char.name));
-                let profileRefreshError = '';
+            let ownedNotes: any[] = ownedPosts.map(post => ownedPostToNote(post, char.name));
+            let profileRefreshError = '';
 
-                if (loggedInUserId && ownedNotes.length > 0) {
-                    console.log(`[FreeRoam] check_profile: 用 getUserProfile(${loggedInUserId})...`);
-                    try {
-                        const profileResult = await XhsMcpClient.getUserProfile(mcpUrl, loggedInUserId, userXsecToken);
-                        if (profileResult.success && profileResult.data) {
-                            const remoteNotes = extractNotesFromMcpData(profileResult.data).map(normalizeNote);
-                            const notesStatus = profileResult.data?.notes_status || profileResult.data?.data?.notes_status;
-                            console.log(`[FreeRoam] check_profile: getUserProfile 提取到 ${remoteNotes.length} 条笔记`);
-                            if (notesStatus === 'unavailable') {
-                                profileRefreshError = profileResult.data?.notes_error || profileResult.data?.data?.notes_error || '';
-                            } else {
-                                // 只更新当前角色已经拥有的 note_id，忽略共享账号下其他角色的帖子。
-                                ownedNotes = mergeOwnedNotes(ownedNotes, remoteNotes, false);
-                                const ownedPostById = new Map(ownedPosts.map(post => [post.noteId, post]));
-                                await Promise.all(ownedNotes.map(async note => {
-                                    const current = ownedPostById.get(note.noteId);
-                                    if (!current) return;
-                                    await DB.saveXhsOwnedPost({
-                                        ...current,
-                                        title: note.title || current.title,
-                                        body: note.desc || current.body,
-                                        xsecToken: note.xsecToken || current.xsecToken,
-                                        likes: note.likes,
-                                        collects: note.collects,
-                                        commentCount: note.commentCount,
-                                        shareCount: note.shareCount,
-                                        updatedAt: Date.now(),
-                                    });
-                                }));
-                            }
+            if (loggedInUserId && ownedNotes.length > 0) {
+                console.log(`[FreeRoam] check_profile: 用 getUserProfile(${loggedInUserId})...`);
+                try {
+                    const profileResult = await XhsMcpClient.getUserProfile(mcpUrl, loggedInUserId, userXsecToken);
+                    if (profileResult.success && profileResult.data) {
+                        const remoteNotes = extractNotesFromMcpData(profileResult.data).map(normalizeNote);
+                        const notesStatus = profileResult.data?.notes_status || profileResult.data?.data?.notes_status;
+                        console.log(`[FreeRoam] check_profile: getUserProfile 提取到 ${remoteNotes.length} 条笔记`);
+                        if (notesStatus === 'unavailable') {
+                            profileRefreshError = profileResult.data?.notes_error || profileResult.data?.data?.notes_error || '';
+                        } else {
+                            // 只更新当前角色已经拥有的 note_id，忽略共享账号下其他角色的帖子。
+                            ownedNotes = mergeOwnedNotes(ownedNotes, remoteNotes, false);
+                            const ownedPostById = new Map(ownedPosts.map(post => [post.noteId, post]));
+                            await Promise.all(ownedNotes.map(async note => {
+                                const current = ownedPostById.get(note.noteId);
+                                if (!current) return;
+                                await DB.saveXhsOwnedPost({
+                                    ...current,
+                                    title: note.title || current.title,
+                                    body: note.desc || current.body,
+                                    xsecToken: note.xsecToken || current.xsecToken,
+                                    likes: note.likes,
+                                    collects: note.collects,
+                                    commentCount: note.commentCount,
+                                    shareCount: note.shareCount,
+                                    updatedAt: Date.now(),
+                                });
+                            }));
                         }
-                        if (!profileResult.success) profileRefreshError = profileResult.error || '';
-                    } catch (e: any) {
-                        console.warn(`[FreeRoam] check_profile: getUserProfile 失败:`, e.message);
-                        profileRefreshError = e.message;
                     }
+                    if (!profileResult.success) profileRefreshError = profileResult.error || '';
+                } catch (e: any) {
+                    console.warn(`[FreeRoam] check_profile: getUserProfile 失败:`, e.message);
+                    profileRefreshError = e.message;
                 }
+            }
 
-                const notes = ownedNotes.map(normalizeNote);
-                const trustedOwnedNoteIds = new Set(
-                    ownedNotes.map(note => normalizeNote(note).noteId).filter(Boolean)
-                );
+            const notes = ownedNotes.map(normalizeNote);
+            const trustedOwnedNoteIds = new Set(
+                ownedNotes.map(note => normalizeNote(note).noteId).filter(Boolean)
+            );
 
-                const profileRecord: XhsActivityRecord = {
-                    id: `xa_${Date.now()}`,
-                    characterId: char.id,
-                    timestamp: Date.now(),
-                    actionType: 'browse',
-                    content: {
-                        keyword: `查看主页（${char.name}）`,
-                        notesViewed: notes.slice(0, 8),
-                    },
-                    thinking: decision.thinking,
-                    result: 'success',
-                    resultMessage: `查看角色主页，找到 ${notes.length} 条帖子${profileRefreshError ? '（真实账号互动数据刷新失败，已使用本地记录）' : ''}`,
-                };
-                session.activities.push(profileRecord);
-                callbacks.onActivity(profileRecord);
+            const profileRecord: XhsActivityRecord = {
+                id: `xa_${Date.now()}`,
+                characterId: char.id,
+                timestamp: Date.now(),
+                actionType: 'browse',
+                content: {
+                    keyword: `查看主页（${char.name}）`,
+                    notesViewed: notes.slice(0, 8),
+                },
+                thinking: decision.thinking,
+                result: 'success',
+                resultMessage: `查看角色主页，找到 ${notes.length} 条帖子${profileRefreshError ? '（真实账号互动数据刷新失败，已使用本地记录）' : ''}`,
+            };
 
-                // Let character react if we found notes
+            // Let character react if we found notes
+            let reaction: LlmReaction | null = null;
+            try {
                 if (notes.length > 0) {
                     callbacks.onStatus(`${char.name}正在查看自己的帖子...`);
-                    const reactionRaw = await callLlm(apiConfig, systemPrompt, buildProfileReactionPrompt(
+                    reaction = parseJson<LlmReaction>(await callLlm(apiConfig, systemPrompt, buildProfileReactionPrompt(
                         '这是按角色独立保存的个人主页；真实小红书账号可能与其他角色共用',
                         notes
-                    ));
-                    const reaction = parseJson<LlmReaction & { wantToViewDetail?: { noteId: string; title: string } }>(reactionRaw);
+                    ), signal));
                     if (reaction?.thinking) {
                         callbacks.onThinking(reaction.thinking);
                         profileRecord.thinking = reaction.thinking;
                     }
-                    if (reaction?.wantToViewDetail?.noteId) {
-                        await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
-                            reaction.wantToViewDetail.noteId,
-                            reaction.wantToViewDetail.title || '',
-                            notes, char, session, callbacks,
-                            trustedOwnedNoteIds.has(reaction.wantToViewDetail.noteId),
-                        );
-                    }
                 }
+            } finally {
+                await recordActivity(char, session, callbacks, profileRecord);
             }
-
-            // 6. Finalize session
-            session.endedAt = Date.now();
-            session.summary = session.activities.map(a => {
-                const label: Record<string, string> = { post: '发帖', browse: '刷首页', search: '搜索', comment: '评论', save_topic: '收藏', idle: '休息' };
-                return `${label[a.actionType] || a.actionType}: ${a.content.title || a.content.keyword || a.thinking.slice(0, 50)} [${a.result}]`;
-            }).join(' → ');
-
-            // Save all activities to DB + sync to chat context
-            for (const activity of session.activities) {
-                await DB.saveXhsActivity(activity);
-
-                // 写入聊天记录作为系统消息（🔔），让私聊时 AI 知道自由活动做了什么
-                // 包含完整的思考和内容，确保角色在后续聊天中能记住自由活动的细节
-                if (activity.result === 'success' && activity.actionType !== 'idle') {
-                    let msgContent = '';
-                    const thinkingLine = activity.thinking ? `\n💭 内心想法: ${activity.thinking}` : '';
-                    switch (activity.actionType) {
-                        case 'post': {
-                            const tagsStr = activity.content.tags?.length ? ` #${activity.content.tags.join(' #')}` : '';
-                            msgContent = `📕 ${char.name}的自由活动: 发了一条小红书「${activity.content.title}」\n${activity.content.body || ''}${tagsStr}${thinkingLine}`;
-                            break;
-                        }
-                        case 'search': {
-                            msgContent = `📕 ${char.name}的自由活动: 搜索了「${activity.content.keyword}」`;
-                            if (activity.content.notesViewed?.length) {
-                                msgContent += `\n看到的帖子: ${activity.content.notesViewed.map(n => `「${n.title}」by ${n.author}`).join('、')}`;
-                            }
-                            if (activity.content.savedTopics?.length) {
-                                msgContent += `\n保存的话题: ${activity.content.savedTopics.map(t => `「${t.title}」${t.desc ? ` - ${t.desc}` : ''}`).join('、')}`;
-                            }
-                            msgContent += thinkingLine;
-                            break;
-                        }
-                        case 'browse': {
-                            msgContent = `📕 ${char.name}的自由活动: 刷了小红书首页`;
-                            if (activity.content.notesViewed?.length) {
-                                msgContent += `\n看到的帖子: ${activity.content.notesViewed.map(n => `「${n.title}」by ${n.author}`).join('、')}`;
-                            }
-                            if (activity.content.savedTopics?.length) {
-                                msgContent += `\n保存的话题: ${activity.content.savedTopics.map(t => `「${t.title}」${t.desc ? ` - ${t.desc}` : ''}`).join('、')}`;
-                            }
-                            msgContent += thinkingLine;
-                            break;
-                        }
-                        case 'comment':
-                            msgContent = `📕 ${char.name}的自由活动: 评论了「${activity.content.commentTarget?.title || '某条笔记'}」: "${activity.content.commentText || ''}"${thinkingLine}`;
-                            break;
-                    }
-                    if (msgContent) {
-                        await DB.saveMessage({
-                            charId: char.id,
-                            role: 'system',
-                            type: 'text',
-                            content: msgContent,
-                        });
-                    }
-
-                    // Inject saved topics as xhs_card shared posts in chat
-                    if (activity.content.savedTopics?.length && activity.content.notesViewed?.length) {
-                        for (const topic of activity.content.savedTopics) {
-                            const matchedNote = topic.noteId
-                                ? activity.content.notesViewed.find(n => n.noteId === topic.noteId)
-                                : null;
-                            await DB.saveMessage({
-                                charId: char.id,
-                                role: 'assistant',
-                                type: 'xhs_card' as any,
-                                content: topic.title || '小红书笔记',
-                                metadata: {
-                                    xhsNote: {
-                                        noteId: topic.noteId || matchedNote?.noteId || '',
-                                        title: topic.title || matchedNote?.title || '',
-                                        desc: topic.desc || matchedNote?.desc || '',
-                                        author: matchedNote?.author || '',
-                                        authorId: '',
-                                        likes: matchedNote?.likes || 0,
-                                    },
-                                    fromFreeRoam: true,
-                                },
-                            });
-                        }
-                    }
-                }
+            if (reaction?.wantToViewDetail?.noteId) {
+                await handleViewDetail(mcpUrl, apiConfig, systemPrompt,
+                    reaction.wantToViewDetail.noteId,
+                    reaction.wantToViewDetail.title || '',
+                    notes, char, session, callbacks,
+                    trustedOwnedNoteIds.has(reaction.wantToViewDetail.noteId), signal,
+                );
             }
-
-            callbacks.onComplete(session);
-            return session;
-
-        } catch (e: any) {
-            session.endedAt = Date.now();
-            callbacks.onError(formatUnknownError(e, '自由活动执行失败'));
-            return session;
         }
+
+        // 6. Finalize session
+        session.endedAt = Date.now();
+        session.summary = session.activities.map(a => {
+            const label: Record<string, string> = { post: '发帖', browse: '刷首页', search: '搜索', comment: '评论', save_topic: '收藏', idle: '休息' };
+            return `${label[a.actionType] || a.actionType}: ${a.content.title || a.content.keyword || a.thinking.slice(0, 50)} [${a.result}]`;
+        }).join(' → ');
+
+        return session;
     },
 };

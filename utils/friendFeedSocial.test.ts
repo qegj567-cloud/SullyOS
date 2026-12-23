@@ -159,7 +159,7 @@ it('reports failure once, closes the attempt and never silently retries or falls
     const id = await ownPost();
     await commentOnFriendPost(id, user.name, '留一杯', 'user-1', () => 0);
     vi.mocked(safeFetchJson).mockRejectedValue(new Error('offline'));
-    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('未自动重试，也未转交主 API');
+    await expect(runImmediateFriendReplies(id, user, {...api,stream:true})).rejects.toThrow('offline');
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done && !j.lease)).toBe(true);
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
@@ -172,6 +172,26 @@ it('reports failure once, closes the attempt and never silently retries or falls
     expect(safeFetchJson).toHaveBeenCalledTimes(1);
     expect((await readFriendFeed()).replyJobs!.every(j => j.done)).toBe(true);
     expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
+    // 用户点重试：重新打开这一次，不再写一遍评论；接完之后不会被重复打开
+    await runImmediateFriendReplies(id, user, api, undefined, undefined, {retry: true});
+    expect(safeFetchJson).toHaveBeenCalledTimes(2);
+    expect((await readFriendFeed()).posts[0].comments).toHaveLength(1);
+    await expect(runImmediateFriendReplies(id, user, api, undefined, undefined, {retry: true})).rejects.toThrow('暂无可参与接话');
+});
+it('stopping aborts the request, publishes nothing and releases the round', async () => {
+    const id = await ownPost();
+    await commentOnFriendPost(id, user.name, '留一杯', 'user-stop', () => 0);
+    const controller = new AbortController();
+    vi.mocked(safeFetchJson).mockImplementationOnce(async (_url, options) => {
+        expect(options.signal).toBe(controller.signal);
+        controller.abort();
+        return {choices: [{message: {content: '{"friendFeedAction":null}'}}]};
+    });
+    const gen = {signal: controller.signal, commit: () => {controller.signal.throwIfAborted(); return true;}};
+    await expect(runImmediateFriendReplies(id, user, api, undefined, 'user-stop', {gen})).rejects.toThrow();
+    const feed = await readFriendFeed();
+    expect(feed.posts.find(p => p.id === id)!.comments).toHaveLength(1);
+    expect(feed.replyJobs!.every(j => j.done && !j.lease)).toBe(true);
 });
 it('only processes the newly submitted comment and delivers NPC feedback to the author’s private history',async()=>{
     const postId=await ownPost();

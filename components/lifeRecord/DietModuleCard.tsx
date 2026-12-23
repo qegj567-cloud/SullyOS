@@ -8,10 +8,13 @@ import {
 } from '../../utils/lifeAiParser';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlob, blobToDataUrl, deleteBlobRefIfUnreferenced } from '../../utils/blobRef';
-import { useImagePicker } from '../../hooks/useImagePicker';
+import { imageFailure, useImagePicker } from '../../hooks/useImagePicker';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
 import { useImageViewer } from '../os/ImageViewer';
 import TokenImg from '../os/TokenImg';
+import GenerationStatus from '../os/GenerationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
+import { getGenerationState } from '../../utils/generationRuns';
 import FoodQuickLookupModal from './FoodQuickLookupModal';
 import ImageSendConfirm from './ImageSendConfirm';
 import {
@@ -34,6 +37,19 @@ export const MEAL_SLOTS = [
 ] as const;
 
 type MealSlotKey = typeof MEAL_SLOTS[number]['key'];
+
+export const MEAL_GENERATION = 'life-record:meal';
+interface MealRequest {
+    text: string;
+    photo?: Blob;
+    mealSlot: MealSlotKey;
+    source: 'ai' | 'ai_photo';
+    /** 发起时的写入函数，带着当时选中的日期；重试仍记在那一天。 */
+    save: DietModuleCardProps['onAddMeal'];
+}
+/** 正在识别或识别失败的那一餐。放在模块里，离开再回来仍能重试。 */
+let lastMeal: MealRequest | undefined;
+const failedMeal = () => getGenerationState(MEAL_GENERATION).status === 'failed' ? lastMeal : undefined;
 
 export interface DietModuleCardProps {
     dateLabel: string;
@@ -66,8 +82,8 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
     const [showMetricConfig, setShowMetricConfig] = useState(false);
     const [mealSlot, setMealSlot] = useState<MealSlotKey>('lunch');
-    const [mealText, setMealText] = useState('');
-    const [photo, setPhoto] = useState<Blob>();
+    const [mealText, setMealText] = useState(() => failedMeal()?.text ?? '');
+    const [photo, setPhoto] = useState<Blob | undefined>(() => failedMeal()?.photo);
     const [previewUrl, setPreviewUrl] = useState<string>();
     useEffect(() => {
         const url = photo && URL.createObjectURL(photo);
@@ -77,7 +93,15 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
     const [manualMetrics, setManualMetrics] = useState<Record<string, string>>({});
     const [showManualInputs, setShowManualInputs] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [aiBusy, setAiBusy] = useState(false);
+    const generation = useGeneration(MEAL_GENERATION, {
+        // 没记成的，把文字和照片放回输入区，可改用「直接记下」
+        onSettled: outcome => {
+            if (outcome === 'done') return;
+            setMealText(text => text || lastMeal?.text || '');
+            setPhoto(current => current ?? lastMeal?.photo);
+        },
+    });
+    const aiBusy = generation.running;
     const [lookupTab, setLookupTab] = useState<'barcode' | 'quickdb' | null>(null);
 
     const [instantPhoto, setInstantPhoto] = useState<File | null>(null);
@@ -100,14 +124,45 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         await onSaveSettings({ dietVisibleMetrics: [] });
     };
 
-    const saveMeal = async (payload: Record<string, any>, attachment?: Blob) => {
+    const saveMeal = async (payload: Record<string, any>, attachment?: Blob, save = onAddMeal) => {
         const ref = attachment && await putImageBlob(attachment);
         try {
-            await onAddMeal(payload, ref);
+            await save(payload, ref);
         } catch (error) {
             if (ref) await deleteBlobRefIfUnreferenced(ref).catch(() => {});
             throw error;
         }
+    };
+
+    /** 识别或估算一餐并入库。 */
+    const recordWithAi = async (meal: MealRequest) => {
+        if (generation.running) return;
+        lastMeal = meal;
+        const parsed = await generation.run(meal.photo ? '正在识别餐食' : '正在估算营养', async gen => {
+            const result = await parseMealWithAi({
+                text: meal.text || undefined,
+                imageUrl: meal.photo ? await blobToDataUrl(meal.photo) : undefined,
+                apiConfig,
+                signal: gen.signal,
+            });
+            gen.commit();
+            await saveMeal(
+                {
+                    text: result.summaryText,
+                    mealSlot: result.mealSlot || meal.mealSlot,
+                    metrics: result.metrics,
+                    source: meal.source,
+                },
+                meal.photo,
+                meal.save,
+            );
+            return result;
+        });
+        if (!parsed) return;
+        // 只清掉本次提交的内容，等待期间新填的保留
+        setMealText(text => text.trim() === meal.text ? '' : text);
+        setPhoto(current => current === meal.photo ? undefined : current);
+        addToast(meal.photo ? `AI 已识图记入：${parsed.summaryText}` : 'AI 已估算并记入饮食手札', 'success');
     };
 
     /**
@@ -115,33 +170,11 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
      */
     const handleInstantPhotoAiLog = async (file: File) => {
         setInstantPhoto(null);
-        setAiBusy(true);
-        let attachment: Blob | undefined;
         try {
-            attachment = await compressMealPhoto(file);
-            const parsed = await parseMealWithAi({
-                text: mealText.trim() || undefined,
-                imageUrl: await blobToDataUrl(attachment),
-                apiConfig,
-            });
-            await saveMeal(
-                {
-                    text: parsed.summaryText,
-                    mealSlot: parsed.mealSlot || mealSlot,
-                    metrics: parsed.metrics,
-                    source: 'ai_photo',
-                },
-                attachment,
-            );
-            setMealText('');
-            addToast(`AI 已识图记入：${parsed.summaryText}`, 'success');
-        } catch (err: any) {
-            console.warn('[life-record] 餐食识图未完成', err);
-            // 即使识图未配置或报错，也把照片留在输入框方便点「直接记下」不白拍
-            if (attachment) setPhoto(attachment);
-            addToast(err?.message || 'AI 识图未完成，照片已保留，可点击「直接记下」保存', 'error');
-        } finally {
-            setAiBusy(false);
+            const attachment = await compressMealPhoto(file);
+            await recordWithAi({ text: mealText.trim(), photo: attachment, mealSlot, source: 'ai_photo', save: onAddMeal });
+        } catch (err) {
+            addToast(imageFailure('餐食照片', err, file), 'error');
         }
     };
 
@@ -154,10 +187,11 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
         return sanitizeDietMetrics(raw);
     };
 
+    /** 只清掉本次提交的内容，等待期间新填的保留。 */
     const resetForm = () => {
-        setMealText('');
-        setPhoto(undefined);
-        setManualMetrics({});
+        setMealText(text => text === mealText ? '' : text);
+        setPhoto(current => current === photo ? undefined : current);
+        setManualMetrics(metrics => metrics === manualMetrics ? {} : metrics);
         setShowManualInputs(false);
     };
 
@@ -179,6 +213,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 photo,
             );
             resetForm();
+            generation.dismiss();
             addToast('已记录此餐', 'success');
         } catch (err: any) {
             addToast(err?.message || '餐食保存失败，可重试', 'error');
@@ -192,29 +227,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             addToast('请先填写餐食内容或附图，也可使用「拍餐食」', 'error');
             return;
         }
-        setAiBusy(true);
-        try {
-            const parsed = await parseMealWithAi({
-                text: mealText.trim(),
-                imageUrl: photo ? await blobToDataUrl(photo) : undefined,
-                apiConfig,
-            });
-            await saveMeal(
-                {
-                    text: parsed.summaryText,
-                    mealSlot: parsed.mealSlot || mealSlot,
-                    metrics: parsed.metrics,
-                    source: 'ai',
-                },
-                photo,
-            );
-            resetForm();
-            addToast('AI 已估算并记入饮食手札', 'success');
-        } catch (err: any) {
-            addToast(err?.message || 'AI 估算未完成，可点击「直接记下」保存文字', 'error');
-        } finally {
-            setAiBusy(false);
-        }
+        await recordWithAi({ text: mealText.trim(), photo, mealSlot, source: 'ai', save: onAddMeal });
     };
 
     const handleAddFromPreset = async (preset: MealPreset) => {
@@ -394,7 +407,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         className="rounded-xl text-[11px] font-bold lf-btn-primary disabled:opacity-60"
                     >
                         {LifeIcons.camera('currentColor')}
-                        <span>{aiBusy ? '识别中…' : '拍餐食'}</span>
+                        <span>拍餐食</span>
                     </button>
                     <button
                         type="button"
@@ -487,6 +500,8 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         </div>
                     )}
 
+                    <GenerationStatus generation={generation} layout="inline"
+                        onRetry={lastMeal && (() => void recordWithAi(lastMeal!))} />
                     <div className="flex gap-2 pt-1">
                         <button
                             type="button"
@@ -502,7 +517,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             onClick={handleAiSave}
                             className="flex-1 py-2 rounded-xl text-xs font-bold lf-btn-primary disabled:opacity-60"
                         >
-                            {aiBusy ? 'AI 估算中…' : '✦ 文字/附图 AI 估算'}
+                            ✦ 文字/附图 AI 估算
                         </button>
                     </div>
                 </div>

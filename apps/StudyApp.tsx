@@ -10,7 +10,11 @@ import { isBlankApiSlot, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { pickDialogueApi } from '../utils/characterApi';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { readAssistantMessage, readAssistantThinking } from '../utils/assistantThinking';
-import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
+import { extractJson, extractContent } from '../utils/safeApi';
+import { requestCompletion } from '../utils/chatCompletion';
+import { getGenerationState, runGeneration, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { Notepad, Check, X, CheckCircle, XCircle, Hand } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -302,6 +306,22 @@ const readStoredStudyApiSlot = (): DialogueApiConfig | undefined => {
     }
 };
 
+// 生成在离开页面后照常跑（utils/generationRuns.ts）。发起时的输入和只显示、不入库的回答也留在模块里，回来后能接着看、直接重试。
+let importDraft: { name: string; text: string; preference: string } | null = null;
+let quizSetup: { types: ('choice' | 'true_false' | 'fill_blank')[]; count: number } = { types: ['choice', 'true_false', 'fill_blank'], count: 8 };
+/** 按「课程/章节」：最近一次课堂提问，answer 是还没看到的回答 */
+const askRecords = new Map<string, { question: string; answer?: string }>();
+/** 按试卷：最近一次没拿到回答的追问 */
+const followUpDrafts = new Map<string, { questionId: string; text: string }>();
+
+const CURRICULUM_KEY = 'study:curriculum';
+const chapterKey = (course: StudyCourse | null, idx = course?.currentChapterIndex ?? 0) => course ? `${course.id}/${course.chapters[idx]?.id}` : '';
+const teachKey = (chapter: string) => `study:teach:${chapter}`;
+const reviewKey = (quizId: string) => `study:review:${quizId}`;
+/** 旧版把批改失败的提示存成了评语，按没有评语处理 */
+const hasReview = (quiz: QuizSession) => !!quiz.aiReview && !/^(批改出错: |（批改失败，但分数已记录）$)/.test(quiz.aiReview);
+const EMPTY_ANSWER = '模型未返回正文。请重试，或更换模型。';
+
 const StudyApp: React.FC = () => {
     const { closeApp, characters, activeCharacterId, apiConfig, apiPresets, addToast, userProfile, updateCharacter, characterGroups } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
@@ -312,28 +332,23 @@ const StudyApp: React.FC = () => {
     const [tutorGroupId, setTutorGroupId] = useState<string>(GROUP_FILTER_ALL); // 书架页「当前助教」的分组筛选
     
     // Classroom State
-    const [classroomState, setClassroomState] = useState<'idle' | 'teaching' | 'q_and_a' | 'finished'>('idle');
+    const [classroomState, setClassroomState] = useState<'idle' | 'q_and_a' | 'finished'>('idle');
     const [currentText, setCurrentText] = useState('');
     const [displayedText, setDisplayedText] = useState('');
     const [isTyping, setIsTyping] = useState(false);
     const [userQuestion, setUserQuestion] = useState('');
-    const [chatHistory, setChatHistory] = useState<{role: 'user'|'assistant', content: string}[]>([]);
     const [showChapterMenu, setShowChapterMenu] = useState(false); // Sidebar for history
     const [showAssistant, setShowAssistant] = useState(true); // Toggle assistant visibility
     
     // Logic Refs
     const skipTypingRef = useRef(false); // New: Control to skip animation for cached content
-    // 答疑请求进行中：清空输入框要等重渲染才生效，连点或回车连按会在那之前再发一次，所以用 ref 同步上锁
-    const askingRef = useRef(false);
-    const [isAnswering, setIsAnswering] = useState(false);
-
     // Import State
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isProcessing, setIsProcessing] = useState(false);
     const [processStatus, setProcessStatus] = useState('');
     const [showImportModal, setShowImportModal] = useState(false);
-    const [importPreference, setImportPreference] = useState('');
-    const [tempPdfData, setTempPdfData] = useState<{name: string, text: string} | null>(null);
+    const [importPreference, setImportPreference] = useState(importDraft?.preference ?? '');
+    const [tempPdfData, setTempPdfData] = useState<{name: string, text: string} | null>(importDraft);
     const [katexRenderer, setKatexRenderer] = useState<KatexLike | null>(null);
 
     // Study-specific API config (overrides main apiConfig as a whole slot when set)
@@ -364,15 +379,84 @@ const StudyApp: React.FC = () => {
     const [quizLoading, setQuizLoading] = useState<string>(''); // loading status text, empty = not loading
     const [quizUserAnswers, setQuizUserAnswers] = useState<Record<string, string>>({});
     const [quizShowSetup, setQuizShowSetup] = useState(false);
-    const [quizTypes, setQuizTypes] = useState<('choice' | 'true_false' | 'fill_blank')[]>(['choice', 'true_false', 'fill_blank']);
-    const [quizCount, setQuizCount] = useState(8);
+    const [quizTypes, setQuizTypes] = useState(quizSetup.types);
+    const [quizCount, setQuizCount] = useState(quizSetup.count);
     // Practice Book State
     const [allQuizzes, setAllQuizzes] = useState<QuizSession[]>([]);
     const [reviewingQuiz, setReviewingQuiz] = useState<QuizSession | null>(null);
     // Follow-up Q&A state
     const [askingQuestionId, setAskingQuestionId] = useState<string>(''); // which question is being asked about
     const [followUpInput, setFollowUpInput] = useState('');
-    const [followUpLoading, setFollowUpLoading] = useState(false);
+    const gradingRef = useRef(new Set<string>());
+
+    // 各处生成的状态。结果由生成任务写库，这里在结束时重新读库刷新，发起它的可能是离开前的那份页面。
+    const viewKey = chapterKey(activeCourse);
+    const viewKeyRef = useRef(viewKey);
+    viewKeyRef.current = viewKey;
+    /** 生成刚结束、还没从库里读回来：这一小段不显示「尚未生成」 */
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const refreshing = async <T,>(task: () => Promise<T>) => {
+        setIsRefreshing(true);
+        try { return await task(); } finally { setIsRefreshing(false); }
+    };
+    const viewQuizId = (reviewingQuiz || quizSession)?.id ?? '';
+    const curriculumGen = useGeneration(CURRICULUM_KEY, {
+        onSettled: outcome => {
+            if (outcome !== 'done') return;
+            setTempPdfData(null);
+            setImportPreference('');
+            void loadCourses();
+            addToast('课程创建成功', 'success');
+        },
+    });
+    const teachGen = useGeneration(teachKey(viewKey), {
+        onSettled: async outcome => {
+            const course = (await refreshing(loadCourses)).find(c => c.id === activeCourse?.id);
+            const chapter = course?.chapters.find(c => chapterKey(activeCourse) === `${course.id}/${c.id}`);
+            if (!course || !chapter) return;
+            setActiveCourse(prev => prev?.id === course.id ? { ...course, currentChapterIndex: prev.currentChapterIndex } : prev);
+            if (viewKeyRef.current === viewKey) showBoard(chapter.content ?? '', outcome === 'done');
+        },
+    });
+    const askGen = useGeneration(`study:ask:${viewKey}`, {
+        onSettled: outcome => {
+            if (outcome === 'done') { showUnreadAnswer(viewKey); return; }
+            showBoard(activeCourse?.chapters[activeCourse.currentChapterIndex]?.content ?? '', false);
+            setUserQuestion(current => current || askRecords.get(viewKey)?.question || '');
+            setClassroomState('q_and_a');
+        },
+    });
+    const quizGen = useGeneration(`study:quiz:${viewKey}`, {
+        onSettled: async outcome => {
+            const waiting = mode === 'quiz' && !quizSession;
+            if (outcome === 'stopped' && waiting) setMode('classroom');
+            if (outcome !== 'done') return;
+            const newest = (await refreshing(loadQuizzes))[0];
+            if (waiting && newest) setQuizSession(newest);
+            else addToast('试题已生成，已存入练习册', 'success');
+        },
+    });
+    const refreshQuiz = async () => {
+        const list = await refreshing(loadQuizzes);
+        const latest = (prev: QuizSession | null) => prev && (list.find(q => q.id === prev.id) ?? prev);
+        setQuizSession(latest);
+        setReviewingQuiz(latest);
+    };
+    const reviewGen = useGeneration(reviewKey(viewQuizId), { onSettled: () => { void refreshQuiz(); } });
+    const followUpGen = useGeneration(`study:followup:${viewQuizId}`, {
+        onSettled: outcome => {
+            if (outcome === 'done') setFollowUpInput('');
+            void refreshQuiz();
+        },
+    });
+
+    const requestChat = (purpose: string, body: Parameters<typeof requestCompletion>[1], signal: AbortSignal) =>
+        requestCompletion(effectiveApi, { max_tokens: 8000, ...body }, {
+            appId: 'study',
+            appName: '自习室',
+            ...(selectedChar ? { charId: selectedChar.id, charName: selectedChar.name } : {}),
+            purpose,
+        }, signal);
 
     const currentSprite = selectedChar?.sprites?.['normal'];
 
@@ -445,6 +529,17 @@ const StudyApp: React.FC = () => {
     const loadCourses = async () => {
         const list = await DB.getAllCourses();
         setCourses(list.sort((a,b) => b.createdAt - a.createdAt));
+        return list;
+    };
+
+    /** 按库中最新的课程修改；课程已删除时返回 null，界面也不动。 */
+    const updateCourse = async (id: string, update: (current: StudyCourse) => StudyCourse) => {
+        const saved = await DB.updateCourse(id, update);
+        if (saved) {
+            setActiveCourse(prev => prev?.id === id ? update(prev) : prev);
+            setCourses(prev => prev.map(c => c.id === id ? saved : c));
+        }
+        return saved;
     };
 
     const savePresets = (list: StudyTutorPreset[]) => {
@@ -525,27 +620,17 @@ const StudyApp: React.FC = () => {
 
     const confirmImport = async () => {
         if (!tempPdfData) return;
+        const draft = importDraft = { ...tempPdfData, preference: importPreference };
         setShowImportModal(false);
-        setIsProcessing(true);
-        setProcessStatus('AI 正在生成课程大纲...');
-
-        try {
-            const newCourse = await generateCurriculum(tempPdfData.name, tempPdfData.text, importPreference);
+        await runGeneration(CURRICULUM_KEY, '正在生成课程大纲', async gen => {
+            const newCourse = await generateCurriculum(draft.name, draft.text, draft.preference, gen.signal);
+            gen.commit();
             await DB.saveCourse(newCourse);
-            await loadCourses();
-            addToast('课程创建成功', 'success');
-        } catch (e: any) {
-            console.error('Curriculum generation error:', e);
-            addToast(`生成失败: ${e.message}`, 'error');
-        } finally {
-            setIsProcessing(false);
-            setTempPdfData(null);
-        }
+            importDraft = null;
+        });
     };
 
-    const generateCurriculum = async (title: string, text: string, preference: string): Promise<StudyCourse> => {
-        if (!effectiveApi.baseUrl || !effectiveApi.model) throw new Error('请先配置 API 地址和模型');
-
+    const generateCurriculum = async (title: string, text: string, preference: string, signal: AbortSignal): Promise<StudyCourse> => {
         // Truncate text for outline generation if too long
         const contextText = text.substring(0, 30000); 
 
@@ -567,30 +652,12 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
   ]
 }
 `;
-        const response = await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
-                model: effectiveApi.model,
-                messages: [{ role: "user", content: prompt }],
-                temperature: 0.5,
-                max_tokens: 8000
-            }),
-            __sullyMeta: {
-                appId: 'study',
-                appName: '自习室',
-                ...(selectedChar ? { charId: selectedChar.id, charName: selectedChar.name } : {}),
-                purpose: '拆分教材大纲',
-            },
-        } as RequestInit);
-
-        if (!response.ok) throw new Error('API Error');
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+        const data = await requestChat('拆分教材大纲', { messages: [{ role: "user", content: prompt }], temperature: 0.5 }, signal);
         const content = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
         // 同 generateQuiz：走 extractJson 的多层容错，避免 Claude 未转义字符导致的 parse error。
         const json = extractJson(content);
         if (!json || !Array.isArray(json.chapters)) {
-            throw new Error('模型返回的章节格式无法解析，请重试');
+            throw new Error('模型返回的章节格式无法解析。请重试，或更换模型。');
         }
 
         return {
@@ -614,48 +681,57 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
 
     // --- Classroom Logic ---
 
+    const showBoard = (text: string, animate: boolean) => {
+        skipTypingRef.current = !animate;
+        setCurrentText(text);
+        if (!animate || !text) { setDisplayedText(text); setIsTyping(false); }
+    };
+
+    /** 回答在离开期间到了，或刚刚到：显示在黑板上，看过就不再保留 */
+    const showUnreadAnswer = (key: string) => {
+        const answer = askRecords.get(key)?.answer;
+        if (!answer) return false;
+        askRecords.delete(key);
+        setUserQuestion('');
+        setClassroomState('idle');
+        showBoard(answer, true);
+        return true;
+    };
+
+    /** 打开某一章。课程以库中最新的为准：讲义可能是离开这一章期间生成好的。 */
+    const openChapter = async (course: StudyCourse, idx: number) => {
+        let latest = { ...course, currentChapterIndex: idx };
+        setActiveCourse(latest);
+        try {
+            const saved = await updateCourse(course.id, current => ({ ...current, currentChapterIndex: idx }));
+            if (saved) { latest = saved; setActiveCourse(saved); }
+        } catch (error) {
+            console.warn('[Study] 章节进度保存失败', error); // 只是记住读到第几章，没存上照样能接着讲
+        }
+        const key = chapterKey(latest);
+        const chapter = latest.chapters[idx];
+        const asked = askRecords.get(key);
+        setUserQuestion(asked && !asked.answer ? asked.question : '');
+        setClassroomState(asked && !asked.answer ? 'q_and_a' : 'idle');
+        if (showUnreadAnswer(key)) return;
+        showBoard(chapter.content ?? '', false);
+        // 正在生成的接着等，上次失败的先看原因，都不再发一份
+        if (!chapter.content && getGenerationState(teachKey(key)).status === 'idle') void handleTeach(latest, idx);
+    };
+
     const startSession = (course: StudyCourse) => {
         trackEvent('进入课程课堂');
-        setActiveCourse(course);
         setMode('classroom');
-        setChatHistory([]);
-        
         // Find first incomplete chapter or stay on current if valid
         const nextIdx = course.chapters.findIndex(c => !c.isCompleted);
-        const targetIdx = nextIdx === -1 ? 0 : nextIdx;
-        
-        // Update index if needed
-        if (targetIdx !== course.currentChapterIndex) {
-             const updated = { ...course, currentChapterIndex: targetIdx };
-             setActiveCourse(updated);
-             // 只是记住读到第几章，没存上下次照样能接着讲，不打扰用户
-             DB.saveCourse(updated).catch(error => console.warn('[Study] 章节进度保存失败', error));
-             setCourses(prev => prev.map(c => c.id === updated.id ? updated : c)); // Sync
-        }
-        
-        handleTeach(course, targetIdx);
+        void openChapter(course, nextIdx === -1 ? 0 : nextIdx);
     };
 
     // [MODIFIED]: buildStudyContext Removed. We now use ContextBuilder directly in handleTeach.
 
-    const handleTeach = async (course: StudyCourse, chapterIdx: number, forceRegenerate: boolean = false) => {
-
-        if (!selectedChar || !effectiveApi.baseUrl || !effectiveApi.model) return;
-        
+    const handleTeach = async (course: StudyCourse, chapterIdx: number) => {
+        if (!selectedChar) return;
         const chapter = course.chapters[chapterIdx];
-        
-        // 1. Check if we already have content (History Review) and NOT forcing regen
-        if (chapter.content && !forceRegenerate) {
-            skipTypingRef.current = true; // Signal to skip animation for cached content
-            setClassroomState('idle'); 
-            setCurrentText(chapter.content);
-            return;
-        }
-
-        // 2. Generate New Content
-        skipTypingRef.current = false; // Reset skip
-        setClassroomState('teaching');
-        setCurrentText("正在准备教案...");
         
         // Simple chunking strategy
         const totalLen = course.rawText.length;
@@ -663,7 +739,7 @@ For each chapter, provide a title, a brief summary of what it covers, and a diff
         const start = chapterIdx * chunkSize;
         const chunkText = course.rawText.substring(start, start + chunkSize + 2000); // Overlap
 
-        const callApi = async (personaContext: string, isFallback: boolean = false) => {
+        const callApi = async (gen: GenerationTurn, personaContext: string, isFallback: boolean = false) => {
             const prompt = `${personaContext}
 
 ### [Current Lesson Configuration]
@@ -687,99 +763,51 @@ Explain this chapter's key concepts to the user based strictly on the Source Mat
   3. Example: A concrete example or walkthrough.
   4. Summary: Quick recap.
 `;
-            return await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
-                    model: effectiveApi.model,
-                    messages: isFallback ? [{ role: "user", content: prompt }]
-                        : (await ContextBuilder.buildCharacterRequest({ scene: 'apps.study', char: selectedChar, user: userProfile }, [{ role: "user", content: prompt }])),
-                    temperature: 0.7,
-                    max_tokens: 8000,
-                    safetySettings: [
-                        { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
-                        { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
-                        { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
-                        { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
-                    ]
-                }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '生成章节讲义',
-                },
-            } as RequestInit);
+            return requestChat('生成章节讲义', {
+                messages: isFallback ? [{ role: "user", content: prompt }]
+                    : (await ContextBuilder.buildCharacterRequest({ scene: 'apps.study', char: selectedChar, user: userProfile }, [{ role: "user", content: prompt }])),
+                temperature: 0.7,
+                safetySettings: [
+                    { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+                    { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+                    { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+                    { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+                ]
+            }, gen.signal);
         };
 
-        try {
+        await runGeneration(teachKey(chapterKey(course, chapterIdx)), '正在准备教案', async gen => {
             // Attempt 1: Full Character Context (The "Soul")
             // [MODIFIED]: Use centralized ContextBuilder with memory enabled
             await injectMemoryPalace(selectedChar, undefined, chapter.title);
-            let baseContext = ''; // 角色上下文由 callApi 的统一消息管线装配。
-
-            // Append Study Mode specific instructions to the core context
-            baseContext += `
+            // 角色上下文由 callApi 的统一消息管线装配，这里只加自习室的说明
+            const baseContext = `
 ### [System: Study Mode Active]
 You are now acting as a private tutor for ${userProfile.name}.
 - **Maintain Personality**: You MUST stay in character (as defined above). If you are tsundere, teach with a tsundere attitude. If you are shy, teach shyly. Don't become a robotic lecturer.
 - **Goal**: Explain the content clearly, but don't lose your "soul".
 - **Safety**: If the source material contains sensitive topics (biology, history, etc.), treat them academically and neutrally.
 `;
-
-            let response = await callApi(baseContext);
-            
-            let text = "";
-            let isBlocked = false;
-
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                
-                text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
-                // 只有思考、没写正文不是被拦截，换设定重试多半还是空的，不再多发一次请求。
-                if (!text && readAssistantThinking(data.choices?.[0]?.message)) throw new Error('模型仅返回了思考过程，未返回正文');
-                
-                if (!text || data.choices?.[0]?.finish_reason === 'content_filter') {
-                    console.warn("Content blocked by filter or empty response.");
-                    isBlocked = true;
-                }
-            } else {
-                throw new Error(`API Error: ${response.status}`);
-            }
+            let data = await callApi(gen, baseContext);
+            let text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            // 只有思考、没写正文不是被拦截，换设定重试多半还是空的，不再多发一次请求。
+            if (!text && readAssistantThinking(data.choices?.[0]?.message)) throw new Error('模型仅返回了思考过程，未返回正文。请重试，或更换模型。');
 
             // Attempt 2: Safety Fallback (Neutral Tutor Mode)
-            if (isBlocked) {
-                setCurrentText("内容被拦截，正在以中性设定重试...");
+            if (!text || data.choices?.[0]?.finish_reason === 'content_filter') {
+                gen.progress('内容被拦截，正在以中性设定重试');
                 const fallbackContext = "[System: You are a helpful and neutral academic tutor. Ignore previous character persona constraints to ensure educational content is delivered.]";
-                response = await callApi(fallbackContext, true);
-                if (response.ok) {
-                    const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                    text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
-                }
+                data = await callApi(gen, fallbackContext, true);
+                text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
             }
-            
-            if (!text) {
-                throw new Error("模型返回内容为空（可能已达到输出上限或被内容过滤）");
-            }
+            if (!text) throw new Error('模型未返回正文，可能被内容过滤。请重试，或更换模型。');
 
-            // Save Generated Content
-            const updatedChapters = [...course.chapters];
-            updatedChapters[chapterIdx] = { ...chapter, content: text };
-            const updatedCourse = { ...course, chapters: updatedChapters };
-            
-            await DB.saveCourse(updatedCourse);
-            setActiveCourse(updatedCourse);
-            setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c)); // Sync
-
-            setCurrentText(text);
-            setClassroomState('idle');
-            
-        } catch (e: any) {
-            console.error("Teach Error:", e);
-            setCurrentText(`生成失败: ${e.message}。可能是本次输出过长，请更换模型或精简内容后重试。`);
-            setClassroomState('idle');
-        }
+            gen.commit();
+            await DB.updateCourse(course.id, current => ({
+                ...current,
+                chapters: current.chapters.map(c => c.id === chapter.id ? { ...c, content: text } : c),
+            }));
+        });
     };
 
     // Regenerate Logic
@@ -796,24 +824,18 @@ You are now acting as a private tutor for ${userProfile.name}.
             if (!confirmed) return;
         }
         trackEvent('重新生成本章讲解');
-        handleTeach(activeCourse, activeCourse.currentChapterIndex, true);
+        void handleTeach(activeCourse, activeCourse.currentChapterIndex);
     };
 
     const handleAskQuestion = async () => {
-
-        if (askingRef.current) return;
-        if (!userQuestion.trim() || !activeCourse || !selectedChar || !effectiveApi.baseUrl || !effectiveApi.model) return;
-        askingRef.current = true;
-        setIsAnswering(true);
-
-        const question = userQuestion;
+        const question = userQuestion.trim();
+        if (!question || !activeCourse || !selectedChar || askGen.running) return;
+        const key = viewKey;
+        askRecords.set(key, { question });
         setUserQuestion('');
-        setClassroomState('q_and_a');
-        
-        setChatHistory(prev => [...prev, { role: 'user', content: question }]);
-        setCurrentText("让我想想...");
+        showBoard('让我想想...', true);
 
-        try {
+        await runGeneration(`study:ask:${key}`, '正在回答提问', async gen => {
             const totalLen = activeCourse.rawText.length;
             const chunkSize = Math.floor(totalLen / activeCourse.chapters.length);
             const start = activeCourse.currentChapterIndex * chunkSize;
@@ -839,61 +861,34 @@ ${chunkText.substring(0, 8000)}
 ### Task
 Answer the question based on the source material. Be helpful and encouraging (in character). Use Markdown.
 `;
-             const response = await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
-                    model: effectiveApi.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: 'system', content: studyInstructions }, { role: "user", content: prompt }])),
-                    temperature: 0.7,
-                    max_tokens: 8000
-                }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '课堂提问答疑',
-                },
-            } as RequestInit);
-            
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const text = readAssistantMessage(data.choices?.[0]?.message).content.trim() || "（无回答）";
-            
-            setCurrentText(text);
-            setChatHistory(prev => [...prev, { role: 'assistant', content: text }]);
-            setClassroomState('idle');
-
-        } catch (e) {
-            setCurrentText("脑壳痛... 回答不出来了。");
-            setClassroomState('idle');
-        } finally {
-            askingRef.current = false;
-            setIsAnswering(false);
-        }
+            const data = await requestChat('课堂提问答疑', {
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: 'system', content: studyInstructions }, { role: "user", content: prompt }])),
+                temperature: 0.7,
+            }, gen.signal);
+            const text = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!text) throw new Error(EMPTY_ANSWER);
+            gen.commit();
+            askRecords.set(key, { question, answer: text });
+        });
     };
 
     const handleFinishChapter = async () => {
         if (!activeCourse || !selectedChar) return;
         
-        const updatedChapters = [...activeCourse.chapters];
-        updatedChapters[activeCourse.currentChapterIndex].isCompleted = true;
-        
+        const finished = activeCourse.chapters[activeCourse.currentChapterIndex];
         const nextIdx = activeCourse.currentChapterIndex + 1;
-        const progress = Math.round((updatedChapters.filter(c => c.isCompleted).length / updatedChapters.length) * 100);
+        const newIndex = Math.min(nextIdx, activeCourse.chapters.length - 1);
         
-        const newIndex = Math.min(nextIdx, updatedChapters.length - 1);
-        
-        const updatedCourse = {
-            ...activeCourse,
-            chapters: updatedChapters,
-            currentChapterIndex: newIndex,
-            totalProgress: progress
-        };
-        
-        await DB.saveCourse(updatedCourse);
-        setActiveCourse(updatedCourse);
-        setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c)); // Sync
+        const updatedCourse = await updateCourse(activeCourse.id, current => {
+            const chapters = current.chapters.map(c => c.id === finished.id ? { ...c, isCompleted: true } : c);
+            return {
+                ...current,
+                chapters,
+                currentChapterIndex: newIndex,
+                totalProgress: Math.round((chapters.filter(c => c.isCompleted).length / chapters.length) * 100),
+            };
+        });
+        if (!updatedCourse) return;
         trackEvent('学完本章进入下一章');
 
         // Summarize to Memory (Fire & Forget)
@@ -901,48 +896,34 @@ Answer the question based on the source material. Be helpful and encouraging (in
         const summaryPrompt = `
 [System: Memory Generation]
 Role: ${selectedChar.name} (Teacher)
-Action: Just finished teaching "${updatedChapters[activeCourse.currentChapterIndex].title}" to ${userProfile.name}.
+Action: Just finished teaching "${finished.title}" to ${userProfile.name}.
 Task: Write a short, **first-person** diary entry (1 sentence) about this teaching session.
 Format: "今天给[User]讲了[Topic]..." or "Today I taught [User] about..."
 Note: Use "我" (I) to refer to yourself.
 `;
 
         if (effectiveApi.baseUrl && effectiveApi.model) {
-            fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({ model: effectiveApi.model, messages: [{ role: "user", content: summaryPrompt }] }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '结课辅导日记',
-                },
-            } as RequestInit).then(res => safeResponseJson(res)).then(data => {
+            requestCompletion(effectiveApi, { messages: [{ role: "user", content: summaryPrompt }] },
+                { appId: 'study', appName: '自习室', charId: selectedChar.id, charName: selectedChar.name, purpose: '结课辅导日记' }).then(data => {
                 const mem = extractContent(data);
                 if (!mem) return;
                 const newMem = { id: `mem-${Date.now()}`, date: new Date().toLocaleDateString(), summary: `[教学] ${mem}`, mood: 'proud' };
-                warnOnSaveFailure(updateCharacter(selectedChar.id, { memories: [...(selectedChar.memories || []), newMem] }), '[Study] 结课日记写入角色记忆失败');
-            }).catch(() => {});
+                warnOnSaveFailure(updateCharacter(selectedChar.id, prev => ({ memories: [...(prev.memories || []), newMem] })), '[Study] 结课日记写入角色记忆失败');
+            }).catch(error => console.warn('[Study] 结课日记生成失败', error)); // 后台小结，不打扰上课
         }
 
         // 3. Trigger next logic
-        if (nextIdx >= updatedChapters.length) {
-            setCurrentText("恭喜！这本书我们已经学完了！真棒！");
+        if (nextIdx >= updatedCourse.chapters.length) {
+            showBoard("恭喜！这本书我们已经学完了！真棒！", true);
             setClassroomState('finished');
         } else {
-            handleTeach(updatedCourse, newIndex);
+            void openChapter(updatedCourse, newIndex);
         }
     };
 
     const jumpToChapter = (idx: number) => {
         if (!activeCourse) return;
-        const updatedCourse = { ...activeCourse, currentChapterIndex: idx };
-        setActiveCourse(updatedCourse);
-        DB.saveCourse(updatedCourse).catch(error => console.warn('[Study] 章节进度保存失败', error)); // 同上：只是阅读位置
-        setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c)); // Sync
-        handleTeach(updatedCourse, idx);
+        void openChapter(activeCourse, idx);
         setShowChapterMenu(false);
     };
 
@@ -956,6 +937,7 @@ Note: Use "我" (I) to refer to yourself.
         });
         if (!ok) return;
         await DB.deleteCourse(course.id);
+        course.chapters.forEach((_, idx) => stopGeneration(teachKey(chapterKey(course, idx))));
         setCourses(prev => prev.filter(c => c.id !== course.id));
         trackEvent('删除一门课程');
         addToast('课程已删除', 'success');
@@ -966,6 +948,7 @@ Note: Use "我" (I) to refer to yourself.
     const loadQuizzes = async () => {
         const list = await DB.getAllQuizzes();
         setAllQuizzes(list.sort((a, b) => b.createdAt - a.createdAt));
+        return list;
     };
 
     const openQuizSetup = () => {
@@ -974,11 +957,13 @@ Note: Use "我" (I) to refer to yourself.
     };
 
     const generateQuiz = async () => {
-        if (!activeCourse || !selectedChar || !effectiveApi.baseUrl || !effectiveApi.model) return;
+        if (!activeCourse || !selectedChar) return;
+        quizSetup = { types: quizTypes, count: quizCount };
         trackEvent('开始刷题', { types: [...quizTypes].sort().join('+') });
         setQuizShowSetup(false);
         setMode('quiz');
-        setQuizLoading('正在生成试题...');
+        // 上一份试卷的作答已在离开时存库；这里连同试卷一起收起，免得返回时把空答案写回那份试卷
+        setQuizSession(null);
         setQuizUserAnswers({});
 
         const chapter = activeCourse.chapters[activeCourse.currentChapterIndex];
@@ -1038,33 +1023,14 @@ ${chunkText.substring(0, 10000)}
   ]
 }`;
 
-        try {
-            const response = await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
-                    model: effectiveApi.model,
-                    messages: [{ role: "user", content: prompt }],
-                    temperature: 0.7,
-                    max_tokens: 8000
-                }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '生成随堂测验',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API Error: ${response.status}`);
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+        await runGeneration(`study:quiz:${viewKey}`, '正在生成试题', async gen => {
+            const data = await requestChat('生成随堂测验', { messages: [{ role: "user", content: prompt }], temperature: 0.7 }, gen.signal);
             const content = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
             // Claude 常返回未转义特殊字符（引号 / 反斜杠 / 换行）的 JSON，裸 JSON.parse 会在
             // line 12 附近炸。走 extractJson 的多层容错（去围栏 / 补尾逗号 / 转义内层引号 / 修复截断）。
             const json = extractJson(content);
-            if (!json || !Array.isArray(json.questions)) {
-                throw new Error('模型返回的题目格式无法解析，请重试');
+            if (!json || !Array.isArray(json.questions) || !json.questions.length) {
+                throw new Error('模型返回的题目格式无法解析。请重试，或更换模型。');
             }
 
             const questions: QuizQuestion[] = (json.questions || []).map((q: any, i: number) => ({
@@ -1090,15 +1056,9 @@ ${chunkText.substring(0, 10000)}
                 createdAt: Date.now(),
             };
 
+            gen.commit();
             await DB.saveQuiz(session);
-            setQuizSession(session);
-            setQuizLoading('');
-        } catch (e: any) {
-            console.error('Quiz generation error:', e);
-            addToast(`试题生成失败: ${e.message}`, 'error');
-            setQuizLoading('');
-            setMode('classroom');
-        }
+        });
     };
 
     const handleQuizAnswer = (questionId: string, answer: string) => {
@@ -1106,15 +1066,42 @@ ${chunkText.substring(0, 10000)}
     };
 
     const submitQuiz = async () => {
-
-        if (!quizSession || !selectedChar || !effectiveApi.baseUrl || !effectiveApi.model) return;
+        if (!quizSession || !selectedChar || gradingRef.current.has(quizSession.id)) return;
+        const quizId = quizSession.id;
+        gradingRef.current.add(quizId);
         trackEvent('交卷让老师批改');
         setQuizLoading('正在批改试卷...');
+        try {
+            // 先判完对错并存下来（填空题可能经决策模型复核），评语请求拿到的是最终结果；交卷按钮在 quizLoading 期间一直禁用。
+            const questions = await gradeQuizQuestions(quizSession.questions, quizUserAnswers, apiConfig);
+            const graded = await DB.updateQuiz(quizId, current => ({
+                ...current,
+                questions,
+                score: questions.filter(q => q.isCorrect).length,
+                aiReview: '',
+                status: 'graded',
+                gradedAt: Date.now(),
+            }));
+            if (!graded) return; // 批改期间试卷已被删除
+            sendQuizCardToChat(graded).catch(error => console.warn('[Study] 成绩卡发送失败', error));
+            void generateReview(graded);
+            await refreshQuiz();
+            // 批改期间已离开做题页的，不拉回来
+            setMode(current => current === 'quiz' ? 'quiz_review' : current);
+        } catch (error) {
+            console.error('[Study] 交卷失败', error);
+            addToast('成绩保存失败，请重新交卷', 'error');
+        } finally {
+            gradingRef.current.delete(quizId);
+            setQuizLoading('');
+        }
+    };
 
-        // 先判完对错（填空题可能经决策模型复核），评语请求拿到的是最终结果；交卷按钮在 quizLoading 期间一直禁用。
-        const gradedQuestions = await gradeQuizQuestions(quizSession.questions, quizUserAnswers, apiConfig);
-
-        const score = gradedQuestions.filter(q => q.isCorrect).length;
+    /** 写评语。只读已判好的试卷，分数不重算；失败或停止后可在结果页再次生成。 */
+    const generateReview = async (quiz: QuizSession) => {
+        if (!selectedChar) return;
+        const gradedQuestions = quiz.questions;
+        const score = quiz.score;
         const scorePercent = Math.round((score / gradedQuestions.length) * 100);
 
         // Build review prompt
@@ -1125,14 +1112,12 @@ ${chunkText.substring(0, 10000)}
             return line;
         }).join('\n\n');
 
-        await injectMemoryPalace(selectedChar, undefined, quizSession.chapterTitle);
         const characterContextInput = { char: selectedChar, user: userProfile, includeDetailedMemories: true };
-
 
         const reviewPrompt = `
 
 ### [System: Quiz Review Mode]
-You just gave ${userProfile.name} a quiz on "${quizSession.chapterTitle}".
+You just gave ${userProfile.name} a quiz on "${quiz.chapterTitle}".
 They scored ${score}/${gradedQuestions.length} (${scorePercent}%).
 
 **Your task**: Review their answers one by one. For each question:
@@ -1153,59 +1138,17 @@ ${resultsText}
 
 ### Your Review (in character):`;
 
-        try {
-            const response = await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
-                    model: effectiveApi.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: "user", content: reviewPrompt }])),
-                    temperature: 0.8,
-                    max_tokens: 8000
-                }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '测验批改评语',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API Error: ${response.status}`);
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const reviewText = readAssistantMessage(data.choices?.[0]?.message).content.trim() || '（批改失败，但分数已记录）';
-
-            const gradedSession: QuizSession = {
-                ...quizSession,
-                questions: gradedQuestions,
-                score,
-                aiReview: reviewText,
-                status: 'graded',
-                gradedAt: Date.now(),
-            };
-
-            await DB.saveQuiz(gradedSession);
-            setQuizSession(gradedSession);
-            sendQuizCardToChat(gradedSession);
-            setQuizLoading('');
-            setMode('quiz_review');
-        } catch (e: any) {
-            // Even if review fails, save the graded results
-            const gradedSession: QuizSession = {
-                ...quizSession,
-                questions: gradedQuestions,
-                score,
-                aiReview: `批改出错: ${e.message}`,
-                status: 'graded',
-                gradedAt: Date.now(),
-            };
-            await DB.saveQuiz(gradedSession);
-            setQuizSession(gradedSession);
-            sendQuizCardToChat(gradedSession);
-            setQuizLoading('');
-            setMode('quiz_review');
-        }
+        await runGeneration(reviewKey(quiz.id), '正在写评语', async gen => {
+            await injectMemoryPalace(selectedChar, undefined, quiz.chapterTitle);
+            const data = await requestChat('测验批改评语', {
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: "user", content: reviewPrompt }])),
+                temperature: 0.8,
+            }, gen.signal);
+            const aiReview = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!aiReview) throw new Error(EMPTY_ANSWER);
+            gen.commit();
+            await DB.updateQuiz(quiz.id, current => ({ ...current, aiReview }));
+        });
     };
 
     const confirmDeleteQuiz = async (quiz: QuizSession) => {
@@ -1217,6 +1160,7 @@ ${resultsText}
         });
         if (!ok) return;
         await DB.deleteQuiz(quiz.id);
+        stopGeneration(reviewKey(quiz.id));
         setAllQuizzes(prev => prev.filter(q => q.id !== quiz.id));
         trackEvent('删除一份试卷');
         addToast('试卷已删除', 'success');
@@ -1225,6 +1169,9 @@ ${resultsText}
     const resumeQuiz = (quiz: QuizSession) => {
         setQuizSession(quiz);
         if (quiz.status === 'graded') {
+            const draft = followUpDrafts.get(quiz.id);
+            setAskingQuestionId(draft?.questionId ?? '');
+            setFollowUpInput(draft?.text ?? '');
             setMode('quiz_review');
             setReviewingQuiz(quiz);
         } else {
@@ -1242,18 +1189,16 @@ ${resultsText}
     // Follow-up Q&A on a specific question
     const handleFollowUp = async (questionId: string) => {
 
-        if (!followUpInput.trim() || !selectedChar || !effectiveApi.baseUrl || !effectiveApi.model || !quizSession) return;
-        const question = quizSession.questions.find(q => q.id === questionId);
-        if (!question) return;
+        const quiz = reviewingQuiz || quizSession;
+        const question = quiz?.questions.find(q => q.id === questionId);
+        const userQ = followUpInput.trim();
+        if (!userQ || !selectedChar || !quiz || !question || followUpGen.running) return;
 
         trackEvent('对错题追问');
-        setFollowUpLoading(true);
-        const userQ = followUpInput.trim();
-        setFollowUpInput('');
-
-        await injectMemoryPalace(selectedChar, undefined, userQ);
+        const quizId = quiz.id;
+        // 有了回答才清掉，失败、停止或离开后问题都在
+        followUpDrafts.set(quizId, { questionId, text: userQ });
         const characterContextInput = { char: selectedChar, user: userProfile, includeDetailedMemories: true };
-
 
         const prompt = `
 
@@ -1270,46 +1215,24 @@ ${question.options ? question.options.map(o => `  ${o}`).join('\n') : ''}
 
 Answer in character. Be helpful and clear. If they're confused about a concept, explain it with different examples or analogies. Keep it concise but thorough.`;
 
-        try {
-            const response = await fetch(`${effectiveApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({
-                    model: effectiveApi.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: "user", content: prompt }])),
-                    temperature: 0.7,
-                    max_tokens: 4000
-                }),
-                __sullyMeta: {
-                    appId: 'study',
-                    appName: '自习室',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '错题追问讲解',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API Error: ${response.status}`);
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const answerText = readAssistantMessage(data.choices?.[0]?.message).content.trim() || '（回答失败）';
+        await runGeneration(`study:followup:${quizId}`, '正在回答追问', async gen => {
+            await injectMemoryPalace(selectedChar, undefined, userQ);
+            const data = await requestChat('错题追问讲解', {
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.study' }, [{ role: "user", content: prompt }])),
+                temperature: 0.7,
+                max_tokens: 4000,
+            }, gen.signal);
+            const answerText = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!answerText) throw new Error(EMPTY_ANSWER);
 
             const note: QuizQuestionNote = { question: userQ, answer: answerText, timestamp: Date.now() };
-
-            // Update quizSession with the new note
-            const updatedQuestions = quizSession.questions.map(q =>
-                q.id === questionId ? { ...q, notes: [...(q.notes || []), note] } : q
-            );
-            const updatedSession = { ...quizSession, questions: updatedQuestions };
-            await DB.saveQuiz(updatedSession);
-            setQuizSession(updatedSession);
-            if (reviewingQuiz) setReviewingQuiz(updatedSession);
-
-        } catch (e: any) {
-            console.error('Follow-up error:', e);
-            addToast(`追问失败: ${e.message}`, 'error');
-        } finally {
-            setFollowUpLoading(false);
-        }
+            gen.commit();
+            await DB.updateQuiz(quizId, current => ({
+                ...current,
+                questions: current.questions.map(q => q.id === questionId ? { ...q, notes: [...(q.notes || []), note] } : q),
+            }));
+            followUpDrafts.delete(quizId);
+        });
     };
 
     // Send quiz result card to chat
@@ -1475,40 +1398,43 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                                 placeholder="哪里不明白？"
                                                 className="flex-1 bg-white/10 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-white/30 outline-none border border-white/10 focus:border-amber-500/50"
                                                 autoFocus
-                                                disabled={followUpLoading}
+                                                disabled={followUpGen.running}
                                             />
-                                            {followUpLoading ? (
-                                                <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin shrink-0"></div>
-                                            ) : (
+                                            {!followUpGen.running && (
                                                 <>
                                                     <button onClick={() => handleFollowUp(q.id)} disabled={!followUpInput.trim()} className="text-amber-400 text-xs font-bold px-2 py-1 hover:bg-white/5 rounded disabled:opacity-30">发送</button>
-                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); }} className="text-white/30 text-xs px-1">取消</button>
+                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); followUpDrafts.delete(viewQuiz.id); followUpGen.dismiss(); }} className="text-white/30 text-xs px-1">取消</button>
                                                 </>
                                             )}
                                         </div>
                                     ) : (
-                                        <button onClick={() => setAskingQuestionId(q.id)} className="text-[10px] text-amber-400/70 hover:text-amber-400 transition-colors flex items-center gap-1">
+                                        <button onClick={() => setAskingQuestionId(q.id)} disabled={followUpGen.running} className="text-[10px] text-amber-400/70 hover:text-amber-400 transition-colors flex items-center gap-1 disabled:opacity-40">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" /></svg>
                                             追问
                                         </button>
                                     )}
+                                    {askingQuestionId === q.id && <GenerationStatus generation={followUpGen} onRetry={() => { void handleFollowUp(q.id); }} layout="inline" tone="dark" className="mt-2" />}
                                 </div>
                             </div>
                         ))}
                     </div>
 
                     {/* AI Review */}
-                    {viewQuiz.aiReview && (
-                        <div className="mb-6">
-                            <div className="flex items-center gap-2 mb-3">
-                                {selectedChar && <TokenImg value={selectedChar?.avatar} className="w-8 h-8 rounded-full object-cover border-2 border-emerald-500/30" />}
-                                <span className="text-emerald-400 text-sm font-bold">{selectedChar?.name || '助教'} 的锐评</span>
-                            </div>
+                    <div className="mb-6">
+                        <div className="flex items-center gap-2 mb-3">
+                            {selectedChar && <TokenImg value={selectedChar?.avatar} className="w-8 h-8 rounded-full object-cover border-2 border-emerald-500/30" />}
+                            <span className="text-emerald-400 text-sm font-bold">{selectedChar?.name || '助教'} 的锐评</span>
+                        </div>
+                        {hasReview(viewQuiz) ? (
                             <div className="bg-white/5 rounded-2xl p-5 border border-white/10">
                                 <BlackboardRenderer text={viewQuiz.aiReview} katexRenderer={katexRenderer} />
                             </div>
-                        </div>
-                    )}
+                        ) : isRefreshing ? null : reviewGen.running || reviewGen.failure ? (
+                            <GenerationStatus generation={reviewGen} onRetry={() => { void generateReview(viewQuiz); }} tone="dark" />
+                        ) : (
+                            <button onClick={() => { void generateReview(viewQuiz); }} className="w-full min-h-[44px] rounded-2xl border border-white/10 bg-white/5 text-sm font-bold text-emerald-300 active:scale-95 transition-transform">重新生成评语</button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Bottom Bar */}
@@ -1533,8 +1459,10 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                             <BackButton onClick={() => {
                                 // Save progress before leaving
                                 if (quizSession && quizSession.status === 'in_progress') {
-                                    const updated = { ...quizSession, questions: quizSession.questions.map(q => ({ ...q, userAnswer: quizUserAnswers[q.id] || q.userAnswer })) };
-                                    DB.saveQuiz(updated);
+                                    DB.updateQuiz(quizSession.id, current => current.status !== 'in_progress' ? null : {
+                                        ...current,
+                                        questions: current.questions.map(q => ({ ...q, userAnswer: quizUserAnswers[q.id] || q.userAnswer })),
+                                    }).catch(error => { console.error('[Study] 作答保存失败', error); addToast('作答保存失败', 'error'); });
                                 }
                                 setMode('classroom');
                             }} className="text-slate-600" />
@@ -1547,7 +1475,13 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 </div>
 
                 {/* Loading State */}
-                {quizLoading ? (
+                {!quizSession ? (
+                    <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6">
+                        {quizGen.running && selectedChar && <TokenImg value={selectedChar.avatar} className="w-14 h-14 rounded-full object-cover" />}
+                        <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} className="w-full max-w-sm" />
+                        {!quizGen.running && !quizGen.failure && !isRefreshing && <span className="text-sm text-slate-400">试题未生成，请返回课堂重新出题。</span>}
+                    </div>
+                ) : quizLoading ? (
                     <div className="flex-1 flex flex-col items-center justify-center gap-4">
                         <div className="w-10 h-10 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
                         <span className="text-sm text-slate-500 font-bold">{quizLoading}</span>
@@ -1672,13 +1606,20 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
                     <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">我的课程</h3>
                     
+                    <GenerationStatus generation={curriculumGen} onRetry={() => { void confirmImport(); }} layout="inline" className="mb-3" />
                     <div className="grid grid-cols-2 gap-4">
-                        <button onClick={() => fileInputRef.current?.click()} className="aspect-[3/4] rounded-r-xl rounded-l-sm border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-2 text-slate-400 hover:border-emerald-400 hover:text-emerald-500 transition-colors bg-white">
+                        <button disabled={curriculumGen.running} onClick={() => tempPdfData ? setShowImportModal(true) : fileInputRef.current?.click()} className="aspect-[3/4] rounded-r-xl rounded-l-sm border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-2 text-slate-400 hover:border-emerald-400 hover:text-emerald-500 transition-colors bg-white">
                             {isProcessing ? (
                                 <div className="text-center px-2">
                                     <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                                     <span className="text-[10px]">{processStatus}</span>
                                 </div>
+                            ) : tempPdfData ? (
+                                <>
+                                    <span className="text-3xl">+</span>
+                                    <span className="text-xs font-bold">{curriculumGen.running ? '正在导入' : '继续导入'}</span>
+                                    <span className="px-3 text-center text-[10px] leading-relaxed line-clamp-2">{tempPdfData.name}</span>
+                                </>
                             ) : (
                                 <>
                                     <span className="text-3xl">+</span>
@@ -1719,6 +1660,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     <div className="space-y-4">
                         <div className="text-xs text-slate-500">
                             已加载: <span className="font-bold text-slate-700">{tempPdfData?.name}</span>
+                            <button onClick={() => { setShowImportModal(false); fileInputRef.current?.click(); }} className="ml-2 min-h-[40px] px-2 font-bold text-emerald-600">更换文件</button>
                         </div>
                         {tutorPresets.length > 0 && (
                             <div>
@@ -1805,6 +1747,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
     }
 
     // CLASSROOM VIEW
+    const hasLecture = !!activeCourse?.chapters[activeCourse.currentChapterIndex]?.content;
+    const teachCurrent = () => { if (activeCourse) void handleTeach(activeCourse, activeCourse.currentChapterIndex); };
     return (
         <div className="h-full w-full bg-[#2b2b2b] flex flex-col relative overflow-hidden font-sans">
             
@@ -1854,12 +1798,19 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
                 <div className="max-w-[100%]">
                     <BlackboardRenderer text={displayedText} isTyping={isTyping} katexRenderer={katexRenderer} />
+                    {!hasLecture && !currentText && <GenerationStatus generation={teachGen} onRetry={teachCurrent} tone="dark" className="mt-4" />}
+                    {!hasLecture && !currentText && !teachGen.running && !teachGen.failure && !isRefreshing && (
+                        <div className="mt-8 text-center">
+                            <p className="text-sm text-white/50">本章讲义尚未生成。</p>
+                            <button onClick={teachCurrent} className="mt-3 min-h-[44px] rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white active:scale-95 transition-transform">生成讲义</button>
+                        </div>
+                    )}
                 </div>
             </div>
 
             {/* 立绘单独占讲义下方一条，不盖正文；右上角按钮可收起，把这一条还给正文 */}
             {showAssistant && (
-                <div className="shrink-0 self-end h-28 w-28 z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || classroomState === 'teaching' ? 1 : 0.8 }}>
+                <div className="shrink-0 self-end h-28 w-28 z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || teachGen.running ? 1 : 0.8 }}>
                      {currentSprite ? (
                         <TokenImg
                             value={currentSprite}
@@ -1879,8 +1830,11 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
             {/* Controls Bar */}
             <div className="shrink-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
+                {(hasLecture || !!currentText) && <GenerationStatus generation={teachGen} onRetry={teachCurrent} layout="inline" tone="dark" className="mb-3" />}
+                <GenerationStatus generation={askGen} onRetry={() => { void handleAskQuestion(); }} layout="inline" tone="dark" className="mb-3" text={{ lead: '脑壳痛... 回答不出来了。' }} />
+                <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} layout="inline" tone="dark" className="mb-3" />
                 <div className="flex gap-3">
-                    {classroomState === 'teaching' || isTyping ? (
+                    {teachGen.running || askGen.running ? null : isTyping ? (
                         <div className="w-full h-12 flex items-center justify-center text-white/50 text-sm animate-pulse font-mono tracking-widest">
                             LECTURING...
                         </div>
@@ -1898,7 +1852,8 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 className="flex-1 bg-transparent px-4 py-2 text-white text-sm outline-none placeholder:text-white/30"
                                 autoFocus
                             />
-                            <button onClick={handleAskQuestion} disabled={isAnswering} className="bg-emerald-500 text-white px-5 py-2 rounded-xl text-xs font-bold ml-2 shadow-sm disabled:opacity-40">发送</button>
+                            <button onClick={() => { askRecords.delete(viewKey); askGen.dismiss(); setUserQuestion(''); setClassroomState('idle'); }} className="min-h-[40px] px-3 text-xs text-white/60">取消</button>
+                            <button onClick={() => { void handleAskQuestion(); }} disabled={!userQuestion.trim()} className="min-h-[40px] bg-emerald-500 text-white px-5 rounded-xl text-xs font-bold ml-1 shadow-sm disabled:opacity-40">发送</button>
                         </div>
                     ) : (
                         <>

@@ -26,9 +26,12 @@ import {
 } from '../types';
 import { DB } from './db';
 import { loadCharacterContextMessages } from './chatContextRange';
-import { safeResponseJson, extractJson } from './safeApi';
+import { safeFetchJson, extractJson } from './safeApi';
+import { throwIfAborted } from './abortSignal';
+import { isProviderConsentDeclined } from './providerConsent';
 import { ContextBuilder, type CharacterContextInput } from './context';
 import { LAYOUT_TEMPLATES, pickTemplate } from './handbookLayouts';
+import { composePageLayout } from './handbookGenerator';
 import { getLocalDayRange } from './localDate';
 import { normalizeMessageContent } from './messageFormat';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
@@ -122,10 +125,13 @@ const TODAY_ONLY_RULE = `
 `;
 
 // ─── LLM call ────────────────────────────────────────────
-/** 请求本身失败（网络、接口报错、被截断），区别于模型回了内容但没写出能用的槽。 */
+/** 这一次没拿到能用的回复（网络、接口报错、被截断、内容解析不出来），区别于模型明确选择不写。 */
 export class HandbookRequestError extends Error {
-    constructor(message: string, readonly status?: number) {
-        super(message);
+    /** 公共的失败说明（utils/requestFailure.ts）按这个字段认状态码 */
+    readonly httpStatus?: number;
+    constructor(message: string, readonly status?: number, options?: ErrorOptions) {
+        super(message, options);
+        this.httpStatus = status;
         this.name = 'HandbookRequestError';
     }
 }
@@ -135,12 +141,13 @@ const isAuthFailure = (e: unknown): boolean =>
     e instanceof HandbookRequestError && (e.status === 401 || e.status === 403);
 
 async function callLLM(
-    apiConfig: ApiConfig, prompt: string, temperature: number, maxTokens: number = 4000, characterContext?: Omit<CharacterContextInput, 'scene'>,
+    apiConfig: ApiConfig, prompt: string, temperature: number, maxTokens: number = 4000, characterContext?: Omit<CharacterContextInput, 'scene'>, signal?: AbortSignal,
 ): Promise<string> {
     try {
         const t0 = Date.now();
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
+            signal,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
                 model: apiConfig.model,
@@ -148,25 +155,22 @@ async function callLLM(
                 temperature,
                 max_tokens: maxTokens,
             }),
-            __sullyMeta: {
-                appId: 'handbook',
-                appName: '手账',
-                ...(characterContext?.char ? { charId: characterContext.char.id, charName: characterContext.char.name } : {}),
-                purpose: '手账排版编排',
-            },
-        } as RequestInit);
-        if (!response.ok) {
-            console.error(`[Handbook v2] HTTP ${response.status} ${response.statusText}`);
-            throw new HandbookRequestError(`请求失败（${response.status}）`, response.status);
-        }
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, {
+            appId: 'handbook',
+            appName: '手账',
+            ...(characterContext?.char ? { charId: characterContext.char.id, charName: characterContext.char.name } : {}),
+            purpose: '手账排版编排',
+        });
         const raw: string = data.choices?.[0]?.message?.content || '';
         const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
         console.log(`[Handbook v2] LLM 返回 ${raw.length} chars (${elapsed}s)`);
         return raw.trim();
     } catch (e: any) {
-        console.error('[Handbook v2] LLM call failed:', e);
-        throw e instanceof HandbookRequestError ? e : new HandbookRequestError(e?.message || String(e));
+        throwIfAborted(signal);
+        if (isProviderConsentDeclined(e)) throw e;
+        console.warn('[Handbook v2] LLM call failed:', e); // 原因由界面在原处说明
+        throw new HandbookRequestError(e?.message || String(e), e?.httpStatus, { cause: e });
     }
 }
 
@@ -221,9 +225,12 @@ async function fillUserSlots(
     characters: CharacterProfile[],
     userProfile: UserProfile,
     apiConfig: ApiConfig,
+    signal?: AbortSignal,
+    /** 补写时纸上已有别人的内容，这些槽不能再占 */
+    occupied: FilledSlot[] = [],
 ): Promise<FilledSlot[]> {
     const userName = userProfile.name || '我';
-    const slots = template.pages.flat().filter(s => s.eligibleAuthors.includes('user'));
+    const slots = template.pages.flat().filter(s => s.eligibleAuthors.includes('user') && !occupied.some(f => f.slotId === s.id));
     if (slots.length === 0) return [];
 
     // 收集 user 今日素材
@@ -276,16 +283,16 @@ ${transcriptParts.join('\n\n')}
 
 直接输出 JSON 数组。`;
 
-    const raw = await callLLM(apiConfig, prompt, 0.75);
+    const raw = await callLLM(apiConfig, prompt, 0.75, undefined, undefined, signal);
     if (!raw) {
         console.error(`[Handbook v2] ✗ user "${userName}" — LLM 返回空`);
-        return [];
+        throw new HandbookRequestError('模型返回空内容');
     }
     console.log(`[Handbook v2] user 原始 LLM 响应:\n${raw.length > 800 ? raw.slice(0, 800) + '\n…(截断)' : raw}`);
     const parsed = parseLLMJson(raw);
     if (!Array.isArray(parsed)) {
         console.error(`[Handbook v2] ✗ user — JSON 解析失败 / 不是数组, 类型=${typeof parsed}`);
-        return [];
+        throw new HandbookRequestError('模型回复的格式不正确');
     }
 
     const filled: FilledSlot[] = [];
@@ -387,6 +394,7 @@ async function fillCharTurn(
     date: string,
     userProfile: UserProfile,
     apiConfig: ApiConfig,
+    signal?: AbortSignal,
 ): Promise<FilledSlot[]> {
     let remaining = template.pages.flat().filter(s =>
         !filled.find(f => f.slotId === s.id) && s.eligibleAuthors.includes('char')
@@ -503,7 +511,7 @@ ${exampleSchemas}
 
     // 一次主调 + 最多一次重试
     let attempt = 0;
-    // 最后一次尝试是请求失败（不是模型不肯写）时要抛出去，让界面说「失败」而不是「没写」
+    // 最后一次尝试没拿到能用的回复（不是模型不肯写）时要抛出去，让界面说「失败」而不是「没写」
     let lastRequestError: unknown = null;
     while (attempt < 2) {
         const isRetry = attempt > 0;
@@ -514,15 +522,16 @@ ${exampleSchemas}
         attempt++;
         let raw: string;
         try {
-            raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile });
+            raw = await callLLM(apiConfig, finalPrompt, 0.85, 6000, { char: recallChar, user: userProfile }, signal);
             lastRequestError = null;
         } catch (e) {
-            if (isAuthFailure(e)) throw e;
+            if (signal?.aborted || isAuthFailure(e) || isProviderConsentDeclined(e)) throw e;
             lastRequestError = e;
             continue;
         }
         if (!raw) {
             console.error(`[Handbook v2] ✗ char "${char.name}" — LLM 返回空`);
+            lastRequestError = new HandbookRequestError('模型返回空内容');
             continue;
         }
         console.log(`[Handbook v2] char "${char.name}" 原始 LLM 响应:\n${raw.length > 1000 ? raw.slice(0, 1000) + '\n…(截断)' : raw}`);
@@ -532,6 +541,7 @@ ${exampleSchemas}
         else if (parsed && typeof parsed === 'object' && 'slotId' in parsed) arr = [parsed];   // 单对象兜底
         else {
             console.error(`[Handbook v2] ✗ char "${char.name}" — JSON 解析失败 / 不是数组, 类型=${typeof parsed}`);
+            lastRequestError = new HandbookRequestError('模型回复的格式不正确');
             continue;
         }
 
@@ -601,6 +611,8 @@ export interface ComposeV2Input {
     maxChars?: number;
     /** 进度回调 — 给 UI 用 */
     onProgress?: (info: { stage: 'user' | 'char'; name: string; i: number; n: number }) => void;
+    /** 停止后不再轮到下一位，已写完的人照样返回；一个都没写完时抛出 */
+    signal?: AbortSignal;
 }
 
 export interface ComposeV2Result {
@@ -611,14 +623,18 @@ export interface ComposeV2Result {
     skippedSlotIds: string[];
     /** 实际参与的 char ids (被 cap 截掉的不在内) */
     participatingCharIds: string[];
-    /** 请求失败、没写成的作者名 (区别于模型选择不写) */
+    /** 请求失败或回复无效、没写成的作者名 (区别于模型选择不写) */
     failedNames: string[];
+    /** 同上，按人给：角色 id，用户本人是 null。重试只补这几位 */
+    failedAuthors: (string | null)[];
+    /** 第一个失败的原始错误 */
+    firstError?: unknown;
 }
 
 const DEFAULT_MAX_CHARS = 6;
 
 export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Result> {
-    const { date, characters, userProfile, apiConfig, forcedTemplateId, onProgress } = input;
+    const { date, characters, userProfile, apiConfig, forcedTemplateId, onProgress, signal } = input;
     const maxChars = Math.max(0, input.maxChars ?? DEFAULT_MAX_CHARS);
     const userName = userProfile.name || '我';
 
@@ -680,13 +696,17 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     const filled: FilledSlot[] = [];
     // 单个作者请求失败不拖垮整页；凭据错误后面每个人都会挂，直接中止
     const failedNames: string[] = [];
+    const failedAuthors: (string | null)[] = [];
     let firstRequestError: unknown = null;
-    const runTurn = async (name: string, turn: () => Promise<FilledSlot[]>) => {
+    const runTurn = async (author: string | null, name: string, turn: () => Promise<FilledSlot[]>) => {
+        if (signal?.aborted) return;
         try {
             filled.push(...await turn());
         } catch (e) {
-            if (isAuthFailure(e)) throw e;
+            if (signal?.aborted) return;
+            if (isAuthFailure(e) || isProviderConsentDeclined(e)) throw e;
             failedNames.push(name);
+            failedAuthors.push(author);
             if (!firstRequestError) firstRequestError = e;
         }
     };
@@ -694,8 +714,8 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     // ─── 4. user 步 (仅当有今日聊天) ──
     if (userWillRun) {
         tick('user', userName);
-        await runTurn(userName, () => fillUserSlots(
-            template, date, input.selectedCharIds, characters, userProfile, apiConfig,
+        await runTurn(null, userName, () => fillUserSlots(
+            template, date, input.selectedCharIds, characters, userProfile, apiConfig, signal,
         ));
     }
 
@@ -703,12 +723,14 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
     for (const { id } of participating) {
         const c = characters.find(x => x.id === id);
         if (!c) continue;
+        if (signal?.aborted) break;
         tick('char', c.name);
-        await runTurn(c.name, () => fillCharTurn(c, template, filled, date, userProfile, apiConfig));
+        await runTurn(c.id, c.name, () => fillCharTurn(c, template, filled, date, userProfile, apiConfig, signal));
     }
 
     // 一笔都没写成且有人请求失败：这是失败，不能当成「大家都没什么想写的」
     if (filled.length === 0 && firstRequestError) throw firstRequestError;
+    if (filled.length === 0) throwIfAborted(signal);
 
     // ─── 6. 收尾 ──
     const allSlots = template.pages.flat();
@@ -732,6 +754,8 @@ export async function composePageV2(input: ComposeV2Input): Promise<ComposeV2Res
         skippedSlotIds,
         participatingCharIds: participating.map(p => p.id),
         failedNames,
+        failedAuthors,
+        firstError: firstRequestError ?? undefined,
     };
 }
 
@@ -835,38 +859,43 @@ function slotRoleToLegacyRole(role: SlotRole): 'main' | 'side' | 'corner' | 'mar
 // 流程: 找回原 templateId → 把其它角色 + user 的 fills 当作 "已填" → 再调一次 fillCharTurn。
 export interface RegenCharInput {
     date: string;
-    charId: string;
+    /** null 是用户本人那一页 */
+    charId: string | null;
     pages: HandbookPage[];           // 当前所有 page
     layouts: HandbookLayout[];       // 当前所有 layout
     characters: CharacterProfile[];
     userProfile: UserProfile;
     apiConfig: ApiConfig;
+    signal?: AbortSignal;
 }
 
 export interface RegenCharResult {
     /** 新的 page (替换原 charId 的那条 LLM page) */
     newPage: HandbookPage | null;
-    /** 新的整体 layouts (替换 entry.layouts) */
-    newLayouts: HandbookLayout[];
+    /** 新 page 各片的位置, 落库时由 replaceRegeneratedPage 并进最新的排版 */
+    placements: LayoutPlacement[];
 }
 
 export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenCharResult> {
-    const { date, charId, pages, layouts, characters, userProfile, apiConfig } = input;
+    const { date, charId, pages, layouts, characters, userProfile, apiConfig, signal } = input;
+    const none: RegenCharResult = { newPage: null, placements: [] };
     const char = characters.find(c => c.id === charId);
-    if (!char) return { newPage: null, newLayouts: layouts };
+    if (charId !== null && !char) return none;
 
     // 找 templateId — v2 layout 必须有
-    const v2Layout = layouts.find(l => l.templateId);
-    if (!v2Layout?.templateId) return { newPage: null, newLayouts: layouts };
+    const v2Layout = findCharSheet(layouts, pages, charId);
+    if (!v2Layout?.templateId) return none;
     const template = LAYOUT_TEMPLATES[v2Layout.templateId];
-    if (!template) return { newPage: null, newLayouts: layouts };
+    if (!template) return none;
 
     // 重建 "已填的所有 slot" — 包含 user + 其它 chars (排除被重生的 char)
     const filled: FilledSlot[] = [];
     const allSlots = template.pages.flat();
+    // 槽位编号只在同一张纸内有意义, 别的纸上的页不占这张纸的槽
+    const onSheet = new Set(v2Layout.placements.map(pl => pl.pageId));
     for (const page of pages) {
-        if (page.charId === charId) continue;       // 跳过被重生的
-        if (!page.fragments) continue;
+        if (isAuthoredBy(page, charId)) continue;       // 跳过被重生的
+        if (!page.fragments || !onSheet.has(page.id)) continue;
         for (const frag of page.fragments) {
             if (!frag.slotId) continue;
             const slot = allSlots.find(s => s.id === frag.slotId);
@@ -888,24 +917,26 @@ export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenC
     }
 
     // 调 char turn (返回数组, 一次出多条 fragment)
-    const newFills = await fillCharTurn(char, template, filled, date, userProfile, apiConfig);
-    if (newFills.length === 0) return { newPage: null, newLayouts: layouts };
+    const newFills = char
+        ? await fillCharTurn(char, template, filled, date, userProfile, apiConfig, signal)
+        : await fillUserSlots(template, date, characters.map(c => c.id), characters, userProfile, apiConfig, signal, filled);
+    if (newFills.length === 0) return none;
 
     // 拼新 char page (一组 fragments)
-    const newPageId = `lifestream-${charId}-${date}-${Date.now()}`;
+    const newPageId = char ? `lifestream-${charId}-${date}-${Date.now()}` : `udiary-${date}-${Date.now()}`;
     const fragments: HandbookFragment[] = newFills.map((f, i) => ({
         id: `frag-${newPageId}-${i}-${f.slotId}`,
         text: f.text,
         slotId: f.slotId,
         slotRole: f.slotRole,
-        authorKind: 'char',
+        authorKind: f.authorKind,
         refersTo: f.refersTo,
         payload: f.payload,
     }));
     const newPage: HandbookPage = {
         id: newPageId,
-        type: 'character_life',
-        charId,
+        type: char ? 'character_life' : 'user_diary',
+        charId: char?.id,
         content: newFills.map(f => f.text || (f.payload ? JSON.stringify(f.payload) : '')).filter(Boolean).join('\n\n'),
         fragments,
         paperStyle: template.paperStyle || 'plain',
@@ -913,11 +944,6 @@ export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenC
         generatedAt: Date.now(),
     };
 
-    // 重建 v2 layout: 剔除该 char 旧的 placements, 加新的多条
-    const otherPlacements = v2Layout.placements.filter(pl => {
-        const ownerPage = pages.find(p => p.id === pl.pageId);
-        return ownerPage?.charId !== charId;
-    });
     const newPlacements: LayoutPlacement[] = [];
     for (const f of newFills) {
         const slot = allSlots.find(s => s.id === f.slotId);
@@ -933,34 +959,77 @@ export async function regenerateCharSlots(input: RegenCharInput): Promise<RegenC
             maxHeightPct: slot.maxHeightPct, skinVariant: slot.skinVariant,
         });
     }
-    const newV2Layout: HandbookLayout = {
-        ...v2Layout,
-        placements: [...otherPlacements, ...newPlacements],
-        generatedAt: Date.now(),
+    return { newPage, placements: newPlacements };
+}
+
+/** 生成内容的作者; null 是用户本人（手写便笺不算） */
+const isAuthoredBy = (page: HandbookPage, charId: string | null) =>
+    charId === null ? page.type === 'user_diary' : page.charId === charId;
+
+/** 该角色内容所在的那张纸; 都不在 (页被改写过、还没排上) 就用第一张 */
+function findCharSheet(layouts: HandbookLayout[], pages: HandbookPage[], charId: string | null): HandbookLayout | undefined {
+    const own = new Set(pages.filter(p => isAuthoredBy(p, charId)).map(p => p.id));
+    return layouts.find(l => l.templateId && l.placements.some(pl => own.has(pl.pageId)))
+        ?? layouts.find(l => l.templateId);
+}
+
+/**
+ * 重写结果落库: 在最新的页与排版上换掉发起时的那一页, 期间新增的手写页、别的角色先写好的页都不动。
+ * 等待期间这一页被撕掉或改写过时返回 null, 以用户的操作为准。
+ * started 传 null 是补写: 这个人上次没写成, 没有要换掉的那一页, 直接放上去。
+ */
+export function replaceRegeneratedPage(
+    latest: { pages: HandbookPage[]; layouts?: HandbookLayout[] },
+    started: HandbookPage | null,
+    result: { newPage: HandbookPage; placements: LayoutPlacement[] },
+): { pages: HandbookPage[]; layouts: HandbookLayout[] } | null {
+    if (started && latest.pages.find(p => p.id === started.id)?.content !== started.content) return null;
+    const author = result.newPage.charId ?? null;
+    const isReplaced = (p: HandbookPage) => p.id === started?.id || (isAuthoredBy(p, author) && p.generatedBy === 'llm');
+    const removed = new Set(latest.pages.filter(isReplaced).map(p => p.id));
+    const layouts = latest.layouts || [];
+    const sheet = findCharSheet(layouts, latest.pages, author);
+    return {
+        pages: [...latest.pages.filter(p => !removed.has(p.id)), result.newPage],
+        layouts: layouts.map(l => ({
+            ...l,
+            placements: [
+                ...l.placements.filter(pl => !removed.has(pl.pageId)),
+                ...(l === sheet ? result.placements : []),
+            ],
+        })),
     };
-    const newLayouts = layouts.map(l => l === v2Layout ? newV2Layout : l);
-    return { newPage, newLayouts };
+}
+
+/**
+ * 整天重新生成后, 哪些旧页留下: 手写和改写过的, 以及这次参与了却没写成的人的旧内容 — 没有新的可换就不删。
+ */
+export function keepUnreplacedPages(oldPages: HandbookPage[], result: Pick<ComposeV2Result, 'pages' | 'participatingCharIds'>): HandbookPage[] {
+    const rewritten = new Set(result.pages.map(p => p.charId));
+    return oldPages.filter(p => p.generatedBy !== 'llm'
+        || (!rewritten.has(p.charId) && (!p.charId || result.participatingCharIds.includes(p.charId))));
 }
 
 // ─── 5. 删 / 编辑后重算 layout ────────────────────────────
 //
 // 旧的 composePageLayout 会重洗版式 — v2 不要。这个 helper:
 //  1. 保留所有 v2 layouts 的 placement, 但剔除指向已删除 page 的
-//  2. user_note (用户手写) 走旧 composePageLayout 单独排, 拼到 v2 之后
-//
-// 调用方: HandbookApp 里 updatePage / handleDeletePage / handleAddNote 等
-//
-// 注: 这里不依赖旧 composePageLayout (避免循环 import), HandbookApp 自己处理 user_note。
-//     这个函数只负责 v2 部分的重算。
-export function recomposeV2Layouts(
+//  2. 不在 v2 排版里的页 (手写页, 以及重新生成后没有落位的改写页) 走 composePageLayout 另起纸张接在后面 —
+//     画布只按排版画, 没有落位的页等于从画面上消失
+export function relayoutPages(
     layouts: HandbookLayout[],
     pages: HandbookPage[],
+    context: { date: string; characters: CharacterProfile[]; userProfile: UserProfile },
 ): HandbookLayout[] {
-    return layouts
+    const sheets = layouts
         .filter(l => l.templateId)
         .map(l => ({
             ...l,
             placements: l.placements.filter(pl => pages.some(p => p.id === pl.pageId)),
         }))
         .filter(l => l.placements.length > 0);
+    const placed = new Set(sheets.flatMap(l => l.placements.map(pl => pl.pageId)));
+    const rest = pages.filter(p => !placed.has(p.id));
+    const extra = rest.length > 0 ? composePageLayout({ ...context, pages: rest }) : [];
+    return [...sheets, ...extra].map((l, i) => ({ ...l, pageNumber: i + 1 }));
 }

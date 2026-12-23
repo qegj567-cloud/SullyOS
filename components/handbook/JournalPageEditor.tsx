@@ -20,16 +20,19 @@ import {
 } from '@phosphor-icons/react';
 import TokenImg from '../os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 
 interface Props {
     page: HandbookPage;
     char?: CharacterProfile;
-    isRegenerating?: boolean;
+    /** 手账日期，和页 id 一起定位这一页的重写状态 */
+    date: string;
     onClose: () => void;
     onSave: (newContent: string, newPaperStyle?: string) => void;
     onToggleExclude: () => void;
     onDelete: () => void | Promise<void>;
-    onRegenerate?: () => void | Promise<void>;
+    onRegenerate?: (retry?: boolean) => void | Promise<void>;
 }
 
 const PAPER_OPTIONS: { kind: keyof typeof PAPERS; label: string }[] = [
@@ -43,11 +46,15 @@ const PAPER_OPTIONS: { kind: keyof typeof PAPERS; label: string }[] = [
     { kind: 'sky', label: '雾蓝' },
 ];
 
+export const pageRunKey = (date: string, pageId: string) => `handbook:${date}:page:${pageId}`;
+
 const JournalPageEditor: React.FC<Props> = ({
-    page, char, isRegenerating, onClose, onSave,
+    page, char, date, onClose, onSave,
     onToggleExclude, onDelete, onRegenerate,
 }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const regenerateRun = useGeneration(pageRunKey(date, page.id));
+    const isRegenerating = regenerateRun.running;
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState(page.content);
     const [draftPaper, setDraftPaper] = useState<string>(page.paperStyle || 'plain');
@@ -122,6 +129,8 @@ const JournalPageEditor: React.FC<Props> = ({
                         <X className="w-4 h-4" weight="bold" />
                     </button>
                 </div>
+
+                {onRegenerate && <GenerationStatus layout="inline" className="mx-5 mb-3" generation={regenerateRun} onRetry={() => void onRegenerate(true)} />}
 
                 {/* 内容 */}
                 <div className="px-5 pb-3">

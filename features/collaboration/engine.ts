@@ -167,7 +167,7 @@ export const runCollaborationTurn = async ({
     :await request(requestBody);
   if(signal?.aborted)throw signal.reason??new DOMException('已停止协同','AbortError');
   const parsed = parseCollaborationReply(data);
-  if (!parsed.content) throw new Error('API 未返回可用内容');
+  if (!parsed.content) throw new Error('模型未返回内容。请重试。');
   if(mcpActive)onDelta?.(parsed.content);
   return parsed;
 };
@@ -233,6 +233,6 @@ export const summarizeCollaborationForMemory = async (input: {
     .replace(/^[“”"'【]|[“”"'】]$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!summary) throw new Error('API 未生成可用的记忆总结');
+  if (!summary) throw new Error('模型未返回内容。请重试。');
   return summary.slice(0, 500);
 };

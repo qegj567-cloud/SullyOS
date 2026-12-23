@@ -225,13 +225,12 @@ describe('MemoryPalaceApp single and multi-select partial date UI', () => {
 
         expect(host.textContent).toContain('2025/7/15');
         expect(host.textContent).toContain('2025/7/1');
-        expect(updateCharacter).toHaveBeenCalledWith(
-            mockChar.id,
-            expect.objectContaining({
-                memories: expect.arrayContaining([
-                    expect.objectContaining({ id: 'frag_linked', date: '2025-07-15' }),
-                ]),
-            }),
-        );
+        // 关联档案的日期按最新的记忆改，保存期间别处新写入的条目留着
+        const [charId, update] = updateCharacter.mock.lastCall!;
+        expect(charId).toBe(mockChar.id);
+        const added = { id: 'frag_meanwhile', date: '2026-01-01', summary: '期间写入的', mood: 'auto' };
+        expect(update({ ...mockChar, memories: [...mockChar.memories, added] }).memories).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: 'frag_linked', date: '2025-07-15' }), added,
+        ]));
     });
 });

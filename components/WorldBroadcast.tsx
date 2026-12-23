@@ -49,7 +49,7 @@ const WorldBroadcast: React.FC = () => {
     const label = gen.chapter
         ? `正在生成第 ${gen.chapter} 卷总结…`
         : gen.charName
-            ? `正在演绎 ${gen.charName} · ${gen.done}/${gen.total}`
+            ? `正在演绎 ${gen.charName} · ${gen.done + 1}/${gen.total}`
             : '世界引擎运转中…';
 
     return (

@@ -5,7 +5,9 @@ import { DB } from '../utils/db';
 import { GalleryImage, CharacterProfile } from '../types';
 import { resolveRefToDataUrl } from '../utils/blobRef';
 import { readAssistantMessage, splitInlineThinking } from '../utils/assistantThinking';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import BackButton from '../components/os/BackButton';
 import TokenImg from '../components/os/TokenImg';
@@ -76,8 +78,22 @@ const Gallery: React.FC = () => {
     const [images, setImages] = useState<GalleryImage[]>([]);
     const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
     // 点评期间可以翻到别的照片，进行中的状态按照片记
-    const [reviewingIds, setReviewingIds] = useState<ReadonlySet<string>>(new Set());
-    const isReviewing = !!selectedImage && reviewingIds.has(selectedImage.id);
+    // 每张照片各自点评；离开相册再回来仍显示点评中，完成后重新读这个角色的照片
+    const reviewGen = useGeneration(`gallery:review:${selectedImage?.id}`, {
+        onSettled: outcome => {
+            if (outcome !== 'done' || !activeCharId || !selectedImage) return;
+            const id = selectedImage.id;
+            void DB.getGalleryImages(activeCharId).then(list => {
+                const fresh = list.find(img => img.id === id);
+                if (fresh) applyReview(id, { review: fresh.review, reviewTimestamp: fresh.reviewTimestamp });
+            }).catch(error => console.warn('[Gallery] 点评后重读照片失败', error));
+        },
+    });
+    // 只更新点评：照片的其他字段以等待期间的最新值为准
+    const applyReview = (id: string, review: Pick<GalleryImage, 'review' | 'reviewTimestamp'>) => {
+        setSelectedImage(prev => prev?.id === id ? { ...prev, ...review } : prev);
+        setImages(prev => prev.map(img => img.id === id ? { ...img, ...review } : img));
+    };
     const [showChatContext, setShowChatContext] = useState(false);
     const [imageFavorited, setImageFavorited] = useState(false);
 
@@ -213,17 +229,14 @@ const Gallery: React.FC = () => {
     };
 
     const handleReview = async () => {
-        if (!selectedImage || !activeCharId || !apiConfig.apiKey) {
-            addToast('缺少配置或图片信息', 'error');
-            return;
-        }
+        if (!selectedImage || !activeCharId) return;
 
         const char = characters.find(c => c.id === activeCharId);
         if (!char) return;
 
-        setReviewingIds(prev => new Set(prev).add(selectedImage.id));
         trackEvent('让角色点评这张照片');
-        try {
+        const review = await reviewGen.run('正在看照片', async gen => {
+            if (!apiConfig.apiKey) throw new Error('尚未配置 API。请在设置中填写后重试。');
             // Build context-aware prompt
             const chatContextStr = selectedImage.chatContext?.length
                 ? `\n\nContext: This photo was shared during a conversation. Here's what was being discussed:\n${selectedImage.chatContext.join('\n')}\n\nIMPORTANT: Your comment should feel natural given the conversation context above. Do NOT say things that contradict or are completely unrelated to what was being talked about.`
@@ -262,36 +275,20 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 stream: false
             };
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${apiConfig.apiKey}`
                 },
                 body: JSON.stringify(payload),
-                __sullyMeta: { appId: 'gallery', appName: '相册', charId: char.id, charName: char.name, purpose: '照片看图点评' },
-            } as RequestInit);
-
-            if (!response.ok) {
-                let errorMsg = `HTTP Error ${response.status}`;
-                try {
-                    const errData = await safeResponseJson(response);
-                    errorMsg = errData.error?.message || JSON.stringify(errData.error) || errorMsg;
-                    if (errorMsg.includes('vision') || errorMsg.includes('image')) {
-                        errorMsg = '当前模型可能不支持图片识别(Vision)，请切换模型。';
-                    }
-                } catch (e) {
-                    const text = await response.text();
-                    if(text) errorMsg = text.slice(0, 100);
-                }
-                throw new Error(errorMsg);
-            }
-
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+                signal: gen.signal,
+                __sullyFixedOutputLimit: true,
+            }, 0, 0, { appId: 'gallery', appName: '相册', charId: char.id, charName: char.name, purpose: '照片看图点评' });
             const choice = data.choices?.[0];
 
             if (choice?.finish_reason === 'content_filter') {
-                throw new Error('AI 拒绝回复 (图片可能包含敏感内容)');
+                throw new Error('模型拒绝点评此照片，图片可能包含敏感内容。');
             }
 
             const reviewText = [readAssistantMessage(choice?.message).content, choice?.text, readAssistantMessage(choice?.delta).content]
@@ -300,20 +297,11 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                 .find(Boolean);
             if (!reviewText) throw new Error('模型未返回点评正文，请更换模型后重新生成。');
 
+            gen.commit();
             await DB.updateGalleryImageReview(selectedImage.id, reviewText);
-
-            const updatedImage = { ...selectedImage, review: reviewText, reviewTimestamp: Date.now() };
-            setSelectedImage(prev => prev?.id === updatedImage.id ? updatedImage : prev);
-            setImages(prev => prev.map(img => img.id === selectedImage.id ? updatedImage : img));
-
-            addToast('点评生成成功', 'success');
-
-        } catch (e: any) {
-            console.error('Review Error:', e);
-            addToast(`点评失败: ${e.message}`, 'error');
-        } finally {
-            setReviewingIds(prev => new Set([...prev].filter(id => id !== selectedImage.id)));
-        }
+            return { review: reviewText, reviewTimestamp: Date.now() };
+        });
+        if (review) applyReview(selectedImage.id, review);
     };
 
     // --- Sub-Components ---
@@ -414,7 +402,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                                     {showChatContext ? '收起对话' : '当时的对话'}
                                 </button>
                             )}
-                            <button
+                            {!reviewGen.running && <button
                                 onClick={() => {
                                     if (selectedImage.review) {
                                         setConfirmDialog({
@@ -432,13 +420,13 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                                     }
                                     void handleReview();
                                 }}
-                                disabled={isReviewing}
                                 className="min-h-10 text-xs text-white/70 hover:text-primary transition-colors flex items-center gap-1 px-2 py-1 ml-auto"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
-                                {isReviewing ? 'Thinking...' : '重新生成'}
-                            </button>
+                                重新生成
+                            </button>}
                         </div>
+                        <GenerationStatus generation={reviewGen} onRetry={handleReview} layout="inline" tone="dark" className="shrink-0 mt-2" />
                         {/* Chat context expandable */}
                         {showChatContext && selectedImage.chatContext && (
                             <div className="mt-2 shrink-0 bg-white/5 rounded-xl p-3 space-y-1.5 max-h-[min(7rem,15dvh)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
@@ -451,17 +439,14 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                     </div>
                 ) : (
                     <div className="min-h-0 overflow-y-auto overscroll-contain p-5 flex flex-col items-center gap-3">
-                        <button
+                        {reviewGen.running || reviewGen.failure
+                            ? <GenerationStatus generation={reviewGen} onRetry={handleReview} layout="inline" tone="dark" className="w-full max-w-sm" />
+                            : <button
                             onClick={handleReview}
-                            disabled={isReviewing}
                             className="bg-white text-black px-6 py-3 rounded-full text-sm font-bold shadow-[0_0_20px_rgba(255,255,255,0.15)] active:scale-95 transition-transform flex items-center gap-2 hover:bg-slate-200"
                         >
-                            {isReviewing ? (
-                                <><div className="w-4 h-4 border-2 border-slate-300 border-t-black rounded-full animate-spin"></div> 正在思考...</>
-                            ) : (
-                                <>让 TA 点评照片</>
-                            )}
-                        </button>
+                            让 TA 点评照片
+                        </button>}
                         {selectedImage.chatContext && selectedImage.chatContext.length > 0 && (
                             <button onClick={() => setShowChatContext(!showChatContext)} className="text-[10px] text-white/30 hover:text-white/50 transition-colors">
                                 {showChatContext ? '收起对话记录' : '查看当时的对话'}

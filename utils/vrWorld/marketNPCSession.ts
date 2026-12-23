@@ -6,14 +6,14 @@ import {mutateFishingMarket,readFishingMarketState} from './fishingMarket';
 import {sarNpcContentEnabled} from './sarNpcPreference';
 import {applyMarketNPCs,MARKET_NPC_SYSTEM,parseMarketNPCs,prepareMarketNPCs} from './marketNPCs';
 export class MarketNPCReplyError extends Error {
- constructor(message:string, public readonly responseText?:string){super(message);this.name='MarketNPCReplyError';}
+ constructor(message:string, public readonly responseText?:string, cause?:unknown){super(message,{cause});this.name='MarketNPCReplyError';}
 }
 let running=false;
 /** One foreground request for the entire crowd, no background timer or per-NPC model loop. */
-export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal){
+export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal,onCommit?:()=>void){
  if(running)throw Error('路人正在来访，请等这一轮结束。');
  const run=async()=>{
-  const check=()=>{if(signal?.aborted)throw Error('已离开布告板，本轮停止。');if(!sarNpcContentEnabled())throw Error('已关闭彼方 NPC，路人来访已停止。');};
+  const check=()=>{if(signal?.aborted)throw Error('本轮已停止。');if(!sarNpcContentEnabled())throw Error('已关闭彼方 NPC，路人来访已停止。');};
   check();const vrApi=await getVRApi(),api=vrApi?.baseUrl?vrApi:chatApi;
   if(!api?.baseUrl||!api.model)throw Error('请先在彼方「API」或聊天默认 API 中配置模型，路人来访需要一次模型调用。');
   check();const snapshot=prepareMarketNPCs(readFishingMarketState()),baseUrl=api.baseUrl.replace(/\/+$/,''),start=Date.now();
@@ -32,9 +32,10 @@ export async function runMarketNPCSession(chatApi?:APIConfig,signal?:AbortSignal
    const content=extractContent(data);
    if(!content.trim())throw Error('模型未返回路人发言，本轮未写入便笺。');
    const actions=parseMarketNPCs(content,snapshot);
+   check();onCommit?.();
    await mutateFishingMarket(current=>{check();result=applyMarketNPCs(current,snapshot,actions);return result.state;});
    await logVRApiCall({ts:start,room:'sar',charName:'布告板路人（整轮）',model:api.model,baseUrl,ok:true,ms:Date.now()-start});
-  }catch(e){await logVRApiCall({ts:start,room:'sar',charName:'布告板路人（整轮）',model:api.model,baseUrl,ok:false,ms:Date.now()-start,error:(e instanceof Error?e.message:'调用失败').slice(0,160)});throw new MarketNPCReplyError(e instanceof Error?e.message:String(e),responseText); }
+  }catch(e){await logVRApiCall({ts:start,room:'sar',charName:'布告板路人（整轮）',model:api.model,baseUrl,ok:false,ms:Date.now()-start,error:signal?.aborted?'已停止':(e instanceof Error?e.message:'调用失败').slice(0,160)});throw new MarketNPCReplyError(e instanceof Error?e.message:String(e),responseText,e); }
   return result!;
  };
  running=true;

@@ -7,7 +7,9 @@ import type { SimBeat as Beat, SimBeatKind as BeatKind, SimScript } from '../typ
 import { ContextBuilder } from '../utils/context';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
 import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
 import type { PersonaSimCloudContext } from '../utils/cloudGen/landers/personaSim';
@@ -29,7 +31,13 @@ export type SimState =
     | { status: 'loading'; mode: 'daily' | 'event'; theme: string }
     // 云端代跑落地后重开页面时内存里没有剧本，只带 logId，播放时从生活记录里取。
     | { status: 'ready'; mode: 'daily' | 'event'; theme: string; script?: SimScript; logId: string; startIndex?: number }
-    | { status: 'error'; mode: 'daily' | 'event'; theme: string };
+    // 失败时留着这次的选项，重试照原样发起
+    | { status: 'error'; mode: 'daily' | 'event'; theme: string; presence?: SimPresence; tone?: SimTone };
+type SimPresence = 'default' | 'light' | 'none';
+type SimTone = 'mix' | 'depressive' | 'darkhumor' | 'cute';
+
+/** 本机生成的状态 key（utils/generationRuns.ts）。云端代跑不走这里。 */
+export const personaSimKey = (charId: string) => `personasim:${charId}`;
 
 interface Props {
     targetChar: CharacterProfile;
@@ -92,7 +100,9 @@ export async function generatePersonaScript(opts: {
     char: CharacterProfile; userProfile: UserProfile; apiConfig: SimApiConfig;
     mode: 'daily' | 'event'; theme: string; userPresence?: 'default' | 'light' | 'none';
     tone?: 'mix' | 'depressive' | 'darkhumor' | 'cute';
-}): Promise<SimScript | null> {
+    /** 本机直连那一段由它发起，用来接停止和失败状态；停止或失败时返回 undefined。交云端的不经过它。 */
+    runLocal?: (task: (signal?: AbortSignal) => Promise<SimScript>) => Promise<SimScript | undefined>;
+}): Promise<SimScript | null | undefined> {
     const { char, apiConfig, mode, theme } = opts;
     const snapshotAt = Date.now();
     const messages = await buildPersonaScriptMessages(opts);
@@ -112,15 +122,15 @@ export async function generatePersonaScript(opts: {
     // busy：这个角色已有一份在云端跑，进度照那份显示，本机不再生成第二份。
     if (outcome.route !== 'local') return null;
 
-    const res = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    const { runLocal = task => task() } = opts;
+    return runLocal(async signal => validatePersonaScriptResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
         body: JSON.stringify({ model: apiConfig.model, messages, ...params }),
-        __sullyMeta: meta,
-    } as RequestInit);
-    if (!res.ok) throw new Error('API');
-    // validatePersonaScriptResponse 自己认「达到输出上限」，本机和云端两边报的错一致
-    return validatePersonaScriptResponse(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }));
+        signal,
+        // validatePersonaScriptResponse 自己认「达到输出上限」，本机和云端两边报的错一致
+        __sullyAllowEmptyOutput: true,
+    }, 0, 0, meta)));
 }
 
 async function buildPersonaScriptMessages(opts: Parameters<typeof generatePersonaScript>[0]) {
@@ -147,6 +157,7 @@ async function buildPersonaScriptMessages(opts: Parameters<typeof generatePerson
 // ============================================================
 const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onStart, onConsumed }) => {
     const { updateCharacter, addToast } = useOS();
+    const generation = useGeneration(personaSimKey(targetChar.id));
 
     const [phase, setPhase] = useState<'idle' | 'play' | 'end'>('idle');
     const [mode, setMode] = useState<'daily' | 'event'>('daily');
@@ -184,6 +195,16 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
         if (!trimmed) { addToast('请选择或输入体验内容', 'error'); return; }
         setMode(m); setTheme(trimmed);
         onStart(m, trimmed, presence, tone);
+    };
+
+    // 离开过再回来，把上次失败时的内容放回输入框
+    useEffect(() => {
+        if (sim.status !== 'error') return;
+        setTheme(cur => cur || sim.theme); setMode(sim.mode);
+    }, [sim]);
+    const retryStart = () => {
+        if (sim.status === 'error') onStart(sim.mode, sim.theme, sim.presence ?? presence, sim.tone ?? tone);
+        else requestStart(mode, theme);
     };
 
     const startPlayback = useCallback((log: PhoneSimLog, action: 'resume' | 'restart') => {
@@ -355,7 +376,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     // ========================================================
     //  RENDER: SELECT
     // ========================================================
-    if (phase === 'idle' && (sim.status === 'idle' || sim.status === 'error')) {
+    if (phase === 'idle' && !generation.running && (sim.status === 'idle' || sim.status === 'error')) {
         return (
             <Shell>
                 <TopBar onBack={onExit} right={
@@ -484,6 +505,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                         placeholder="选择方向后可在此补充具体情境，或直接填写想看的内容。例如：放学后的傍晚 · 下了雨，TA 没带伞，在便利店门口等一个不一定会来的人。"
                         className="w-full h-24 bg-white/[0.05] border border-white/[0.08] rounded-2xl px-3.5 py-3 text-[12.5px] text-white placeholder-white/25 outline-none resize-none leading-relaxed mb-4 no-scrollbar" />
 
+                    <GenerationStatus generation={generation} onRetry={retryStart} tone="dark" className="mb-4" />
                     <button onClick={() => requestStart(mode, theme)} disabled={!theme.trim()}
                         className="w-full py-3.5 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-40"
                         style={{ background: ACCENT, color: '#1a1530' }}>
@@ -512,6 +534,9 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     <button onClick={onExit} className="mt-3 px-5 py-2.5 rounded-xl text-[12px] text-white/75 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先去别处逛逛 · 好了通知我
                     </button>
+                    {generation.running && generation.canStop && (
+                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                    )}
                 </div>
             </Shell>
         );

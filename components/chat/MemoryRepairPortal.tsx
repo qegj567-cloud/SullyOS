@@ -1,7 +1,9 @@
 import TurnRevisionPanel, { Bubble, type TurnRevisionControls } from './TurnRevisionPanel';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 export type CalibrationTab = 'memory' | 'format' | 'reroll';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 import { createPortal } from 'react-dom';
 import {
     EyeSlash,
@@ -105,7 +107,12 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
     const [revealed, setRevealed] = useState(skipAnimation);
     const [editorTarget, setEditorTarget] = useState<EditorTarget>(null);
     const [concern, setConcern] = useState('');
-    const [diagnosing, setDiagnosing] = useState(false);
+    const diagnosis = useGeneration('chat:memory-repair:' + char.id);
+    const diagnosing = diagnosis.running;
+    // 结果只显示在这个窗口里：关掉窗口就中断请求，与旁边的格式修复、重新生成一致
+    const diagnosisRef = useRef(diagnosis);
+    diagnosisRef.current = diagnosis;
+    useEffect(() => () => { diagnosisRef.current.stop(); diagnosisRef.current.dismiss(); }, []);
     const [dialogue, setDialogue] = useState<Array<{ role: 'user' | 'guide'; text: string }>>([]);
     const [suspectIds, setSuspectIds] = useState<string[]>([]);
     const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -229,31 +236,23 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
     const submitConcern = async () => {
         const text = concern.trim();
         if (!text || !snapshot || diagnosing) return;
-        setDialogue(items => [...items, { role: 'user', text }]);
-        setConcern('');
-        setDiagnosing(true);
         setNotice('');
-        try {
-            const result = await diagnoseRecallIssue({
-                char,
-                user,
-                apiConfig,
-                snapshot,
-                userConcern: text,
-                userMessage,
-                assistantReply,
-            });
-            setDialogue(items => [...items, { role: 'guide', text: result.reply }]);
-            setSuspectIds(result.suspectIds);
-            setReasons(result.reasons);
-        } catch (error: any) {
-            setDialogue(items => [
-                ...items,
-                { role: 'guide', text: `我没能完成这次核对：${error?.message || '请求失败'}` },
-            ]);
-        } finally {
-            setDiagnosing(false);
-        }
+        // 成功后才清空输入框，停止或失败时原话还在，重试不会多出一句
+        const result = await diagnosis.run('我在逐条对照刚才经过的记忆……', gen => diagnoseRecallIssue({
+            char,
+            user,
+            apiConfig,
+            snapshot,
+            userConcern: text,
+            userMessage,
+            assistantReply,
+            signal: gen.signal,
+        }));
+        if (!result) return;
+        setDialogue(items => [...items, { role: 'user', text }, { role: 'guide', text: result.reply }]);
+        setConcern('');
+        setSuspectIds(result.suspectIds);
+        setReasons(result.reasons);
     };
 
     const openNode = (id: string) => setEditorTarget({ type: 'node', id });
@@ -701,12 +700,8 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                             {item.text}
                                         </div>
                                     ))}
-                                    {diagnosing && (
-                                        <div className="memory-dialogue-bubble guide">
-                                            <div className="text-[10px] tracking-[.2em] text-white/40 mb-1">？？？</div>
-                                            我在逐条对照刚才经过的记忆……
-                                        </div>
-                                    )}
+                                    {diagnosing && <div className="memory-dialogue-bubble user">{concern.trim()}</div>}
+                                    <GenerationStatus generation={diagnosis} onRetry={() => { void submitConcern(); }} tone="dark" layout={diagnosing ? 'inline' : 'block'} text={{ lead: '我没能完成这次核对。' }} />
                                 </div>
                                 {suspectIds.length > 0 && (
                                     <div className="mb-4">
@@ -728,6 +723,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                     <textarea
                                         rows={4}
                                         value={concern}
+                                        disabled={diagnosing}
                                         onChange={event => setConcern(event.target.value)}
                                         placeholder="例如：旅行地点有误；该事件实际发生在另一个人身上……"
                                     />

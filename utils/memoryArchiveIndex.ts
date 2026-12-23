@@ -9,6 +9,15 @@ export type MemoryArchiveTree = Record<string, Record<string, MemoryFragment[]>>
 export const isReplacedByForceArchive = (memory: MemoryFragment, date: string): boolean =>
     memory.date === date && (memory.mood === 'archive' || !memory.mood);
 
+/**
+ * 单日强制归档写回：在最新的记忆里换掉当天那几条旧归档。
+ * 等待期间被改过或新写入的当天归档留着，与新结果并存，不当成旧内容替换掉。
+ */
+export function replaceForceArchived(latest: MemoryFragment[], fresh: MemoryFragment, atStart: MemoryFragment[]): MemoryFragment[] {
+    const seen = new Map(atStart.map(item => [item.id, item.summary]));
+    return [...latest.filter(item => !(isReplacedByForceArchive(item, fresh.date) && seen.get(item.id) === item.summary)), fresh];
+}
+
 function ensureArchiveMonth(tree: MemoryArchiveTree, monthKey: string): void {
     const match = monthKey.match(/^(\d{4})[-/年](\d{1,2})(?:月)?$/);
     if (!match) return;

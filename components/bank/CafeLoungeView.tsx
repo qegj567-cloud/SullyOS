@@ -1,3 +1,5 @@
+import GenerationStatus from '../os/GenerationStatus';
+import type { GenerationView } from '../../hooks/useGeneration';
 import React, { useEffect, useState } from 'react';
 import type {
     BankGuestbookItem,
@@ -257,6 +259,7 @@ interface Props {
     onTaste?: (order: BankPatisserieOrder) => Promise<void>;
     onResolveShift?: (dateStr: string, choiceIndex: number) => Promise<void>;
     onRefreshGuestbook?: () => Promise<void>;
+    guestbookGeneration?: GenerationView;
     onDeleteGuestbook?: (id: string) => Promise<void>;
     onReadZine?: (id: string, charId: string) => Promise<string>;
     onDeleteIssue?: (id: string) => void;
@@ -271,6 +274,7 @@ export default function CafeLoungeView({
     onServe,
     onResolveShift,
     onRefreshGuestbook,
+    guestbookGeneration,
     onDeleteGuestbook,
     onStar,
     onDeleteIssue,
@@ -289,7 +293,6 @@ export default function CafeLoungeView({
     const [gbPage, setGbPage] = useState(0);
     const orders = (studio.orders || []).slice().sort((a, b) => Number(!!a.fulfilled) - Number(!!b.fulfilled));
     const seat = orders.find((o) => o.id === seatId) || orders[0];
-    const [guestbookBusy, setGuestbookBusy] = useState(false);
     const [shiftBusy, setShiftBusy] = useState(false);
     useEffect(() => {
         if (serving) {
@@ -355,16 +358,6 @@ export default function CafeLoungeView({
             await onResolveShift(issue.dateStr, idx);
         } finally {
             setShiftBusy(false);
-        }
-    }
-
-    async function refreshGuestbook() {
-        if (guestbookBusy || !onRefreshGuestbook) return;
-        setGuestbookBusy(true);
-        try {
-            await onRefreshGuestbook();
-        } finally {
-            setGuestbookBusy(false);
         }
     }
 
@@ -822,14 +815,13 @@ export default function CafeLoungeView({
                         <button
                             type="button"
                             className="cafe-btn cafe-btn--stitch cafe-guestbook-refresh"
-                            disabled={guestbookBusy || characters.length === 0}
-                            onClick={() => void refreshGuestbook()}
+                            disabled={guestbookGeneration?.running || characters.length === 0}
+                            onClick={() => void onRefreshGuestbook?.()}
                         >
-                            {guestbookBusy
-                                ? '✦ AI 生成客评中…'
-                                : `✦ 刷新情报 · ${guestbookRefreshCost} 币`}
+                            {`✦ 刷新情报 · ${guestbookRefreshCost} 币`}
                         </button>
                     </div>
+                    {guestbookGeneration && <GenerationStatus generation={guestbookGeneration} layout="inline" onRetry={() => void onRefreshGuestbook?.()} className="mb-3" />}
                     {characters.length === 0 ? (
                         <small>创建至少一位角色后，即可刷新情报听取熟客随机串门与路人反应。</small>
                     ) : pagedGuestbook.length === 0 ? (

@@ -39,7 +39,8 @@ import { trackDiaryEvent } from '../../utils/analytics';
 import LifeRecordEditor from './LifeRecordEditor';
 import PersonalTodoModule from './PersonalTodoModule';
 import UnifiedLifeCalendar from './UnifiedLifeCalendar';
-import DietModuleCard from './DietModuleCard';
+import DietModuleCard, { MEAL_GENERATION } from './DietModuleCard';
+import { useGeneration } from '../../hooks/useGeneration';
 import WorkoutRoutineStudio from './WorkoutRoutineStudio';
 import RoutineIntervalPlayer from './RoutineIntervalPlayer';
 import { HydrationPanel, SleepPanel } from './HydrationSleepSection';
@@ -283,6 +284,10 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
     const readTransactions = async () => setTxs((await DB.getAllTransactions()).sort((a, b) => b.timestamp - a.timestamp));
     const readTasks = async () => setTasks(await DB.getAllTasks());
     const readRoutines = async () => setRoutines(await DB.getAllWorkoutRoutines());
+    // 离开期间发起、回来后才识别完的餐食，由发起时那份页面写库，这里重新读
+    useGeneration(MEAL_GENERATION, { onSettled: outcome => {
+        if (outcome === 'done') void readRecords().catch(error => console.warn('[life-record] 餐食刷新失败', error));
+    } });
     const loadDiary = () => {
         setLoadFailed(false);
         void Promise.all([readRecords(), readPlans(), readTransactions(), readTasks(), readRoutines(),

@@ -1,3 +1,4 @@
+import {throwIfAborted} from './abortSignal';
 import type {CharacterProfile,Message,StoryTheaterArchive,StoryTheaterEntry} from '../types';
 import {DB,openDB} from './db';
 import {parseLocalDateKey} from './localDate';
@@ -87,7 +88,7 @@ export async function commitStoryMemoryConversion(snapshot:StoryTheaterEntry,arc
 
 export async function convertStoryArchiveToMemory(options:{
  entryId:string;archiveId:string;charId:string;date:string;userName:string;identityName:string;
- llm:LightLLMConfig;embedding?:EmbeddingConfig;remote?:RemoteVectorConfig;onProgress?:(text:string)=>void;
+ llm:LightLLMConfig;embedding?:EmbeddingConfig;remote?:RemoteVectorConfig;onProgress?:(text:string)=>void;signal?:AbortSignal;
 }){
  const {entryId,archiveId,charId,date,llm,embedding,remote}=options;
  storyMemoryDate(date);
@@ -102,18 +103,19 @@ export async function convertStoryArchiveToMemory(options:{
   const messages=storyArchiveExtractionMessages(archive,charId,date);
   if(!llm?.baseUrl||!llm.model)throw new Error('请先配置记忆副 API 或主 API');
   if(char.memoryPalaceEnabled&&(!embedding?.baseUrl||!embedding.model||!embedding.apiKey))throw new Error('该角色已启用记忆宫殿，请先完成向量 API 配置');
-  options.onProgress?.('LLM 正在将事件盒整理为角色记忆…');
+  options.onProgress?.('正在将事件盒整理为角色记忆');
   const context=`目标角色：${char.name}。用户：${options.userName||'用户'}。用户在剧情中使用的身份：${options.identityName}。\n来源是剧情《${entry.title}》的第三人称事件盒，不是角色亲口说出的对话。只转换目标角色参与或明确知晓的事件；其他人物保持原名，不得把用户扮演的角色当成用户现实身份。保留重要因果和情绪，不补写摘要里没有的细节。\n这是剧情经历，记忆正文须保留剧情来源，不得记成现实发生的共同经历。用户指定记忆日期为 ${date}，不使用故事正文中的虚构日期覆盖它。`;
-  const extracted=await extractMemoriesFromBuffer(messages,char.id,char.name,{...llm,deferPlateMaintenance:true},context,options.userName,[],[]);
+  const extracted=await extractMemoriesFromBuffer(messages,char.id,char.name,{...llm,deferPlateMaintenance:true,signal:options.signal},context,options.userName,[],[]);
+  throwIfAborted(options.signal);
   if(!extracted.memories.length||extracted.memories.some(node=>typeof node.content!=='string'||!node.content.trim()))throw new Error('未提取到可用记忆，该事件盒未标记为已转化，请稍后重试');
   const timestamp=storyMemoryDate(date);
   const nodes=extracted.memories.map((node):MemoryNode=>({...node,charId:char.id,content:`【剧情《${entry.title}》的经历】${node.content}`,createdAt:timestamp,lastAccessedAt:Date.now(),pinnedUntil:null,relativeTimeAnchor:undefined,origin:'system'}));
   let result:Awaited<ReturnType<typeof commitStoryMemoryConversion>>|undefined;
   if(char.memoryPalaceEnabled){
-   options.onProgress?.('正在写入记忆宫殿并关联神经链接…');
-   await vectorizeAndStore(nodes,embedding!,remote,{commit:async entries=>{result=await commitStoryMemoryConversion(entry,archive,char,date,nodes,entries,nodes.length-entries.length);}});
+   options.onProgress?.('正在写入记忆宫殿并关联神经链接');
+   await vectorizeAndStore(nodes,{...embedding!,signal:options.signal},remote,{commit:async entries=>{throwIfAborted(options.signal);result=await commitStoryMemoryConversion(entry,archive,char,date,nodes,entries,nodes.length-entries.length);}});
   }else{
-   options.onProgress?.('正在写入神经链接记忆…');
+   options.onProgress?.('正在写入神经链接记忆');
    result=await commitStoryMemoryConversion(entry,archive,char,date,nodes,[],0);
   }
   return {...result!,alreadyConverted:false};

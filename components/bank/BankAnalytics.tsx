@@ -2,12 +2,17 @@ import { ForkKnife, Bus, ShoppingBag, GameController, Receipt, Pill, Books, Pack
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { BankTransaction, SavingsGoal, APIConfig } from '../../types';
-import { safeResponseJson, extractContent } from '../../utils/safeApi';
+import { safeFetchJson, extractContent, extractJson } from '../../utils/safeApi';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 import { getLocalDateKey } from '../../utils/localDate';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { formatMoney, roundMoney, sumMoney } from '../../utils/format';
 import { DB } from '../../utils/db';
 import { formatLedgerCsv, isExpense, ledgerTotals } from '../../utils/bankLedger';
+
+/** 分析结果只在本次打开期间有效，放在模块里：离开账本再回来仍能看到。 */
+let analysis: { summaries: Record<string, string>; categories: Record<string, string> } = { summaries: {}, categories: {} };
 
 interface Props {
     transactions: BankTransaction[];
@@ -35,9 +40,11 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
     const [selectedMonth, setSelectedMonth] = useState(() => getLocalDateKey().slice(0, 7));
     const [exportBusy, setExportBusy] = useState(false);
     const [exportError, setExportError] = useState('');
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [categorizedTx, setCategorizedTx] = useState<Record<string, string>>({});
-    const [aiSummary, setAiSummary] = useState<string>('');
+    // 点评按时间段分开存，切换时间段后不会显示成另一段的点评
+    const periodKey = viewMode === 'month' ? selectedMonth : viewMode === 'all' ? 'all' : viewMode + ':' + getLocalDateKey();
+    const generation = useGeneration('bank:analysis:' + periodKey);
+    const categorizedTx = analysis.categories;
+    const aiSummary = analysis.summaries[periodKey] || '';
 
     // Get date ranges
     const today = getLocalDateKey();
@@ -118,8 +125,7 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
     const analyzeWithAI = async () => {
         if (!apiConfig?.apiKey || expenseTx.length === 0) return;
 
-        setIsAnalyzing(true);
-        try {
+        await generation.run('正在分析账单', async gen => {
             const txList = expenseTx.map(tx => `- ${tx.note}: ${currency}${formatMoney(tx.amount)}`).join('\n');
             const periodLabel = viewMode === 'today' ? '今天' : viewMode === 'week' ? '本周' : viewMode === 'month' ? selectedMonth : '全部记录';
 
@@ -137,33 +143,24 @@ ${txList}
   "summary": "总结文字"
 }`;
 
-            const res = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: [{ role: 'user', content: prompt }] }),
-                __sullyMeta: { appId: 'bank', appName: '银行', purpose: '账单消费点评' },
-            } as RequestInit);
-
-            if (res.ok) {
-                const data = await safeResponseJson(res);
-                let jsonStr = extractContent(data).replace(/```json/g, '').replace(/```/g, '').trim();
-                const result = JSON.parse(jsonStr);
-
-                // Map categories to transaction IDs
-                const newCategories: Record<string, string> = { ...categorizedTx };
-                expenseTx.forEach(tx => {
-                    if (result.categories[tx.note]) {
-                        newCategories[tx.id] = result.categories[tx.note];
-                    }
-                });
-                setCategorizedTx(newCategories);
-                setAiSummary(result.summary || '');
-            }
-        } catch (e) {
-            console.error('AI analysis failed:', e);
-        } finally {
-            setIsAnalyzing(false);
-        }
+                signal: gen.signal,
+            }, 0, 0, { appId: 'bank', appName: '银行', purpose: '账单消费点评' });
+            const result = extractJson(extractContent(data));
+            if (!result || typeof result !== 'object') throw new Error('模型返回的内容格式有误。请重新生成。');
+            gen.commit();
+            const categories: Record<string, string> = {};
+            expenseTx.forEach(tx => {
+                if (result.categories?.[tx.note]) categories[tx.id] = result.categories[tx.note];
+            });
+            analysis = {
+                categories: { ...analysis.categories, ...categories },
+                summaries: { ...analysis.summaries, [periodKey]: String(result.summary || '') },
+            };
+        });
     };
 
     // Total savings progress
@@ -263,22 +260,14 @@ ${txList}
                             </div>
                             <button
                                 onClick={analyzeWithAI}
-                                disabled={isAnalyzing || !apiConfig?.apiKey}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                                    isAnalyzing
-                                        ? 'bg-[var(--inset)] text-[var(--ink)]'
-                                        : 'bg-[var(--ink)] text-[var(--paper)] active:scale-95'
-                                }`}
+                                disabled={generation.running || !apiConfig?.apiKey}
+                                className="px-4 py-2 rounded-xl text-xs font-bold transition-all bg-[var(--ink)] text-[var(--paper)] active:scale-95 disabled:opacity-50"
                             >
-                                {isAnalyzing ? (
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                                        分析中
-                                    </span>
-                                ) : '生成总结'}
+                                生成总结
                             </button>
                         </div>
 
+                        <GenerationStatus generation={generation} layout="inline" onRetry={() => void analyzeWithAI()} className="mb-3" />
                         {aiSummary ? (
                             <div className="bg-[var(--inset)] p-4 rounded-2xl text-sm text-[var(--ink)] leading-relaxed relative z-10">
                                 <Lightbulb className="w-5 h-5 inline mr-2" weight="duotone" />

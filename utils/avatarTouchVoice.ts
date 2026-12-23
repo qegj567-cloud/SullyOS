@@ -82,6 +82,10 @@ export const generateAvatarTouchVoicePack = async (options: {
   apiConfig: APIConfig;
   voiceLanguage?: string;
   onProgress?: (completed: number, total: number) => void;
+  /** 每存好一条语音就回调一次，供调用方立即登记引用，中途离开不丢已合成的部分。 */
+  onVoice?: (zone: AvatarTouchZone, reaction: CompanionTouchReaction) => void;
+  /** 停止后不再开始下一条；已经发出的那条合成完照常保存。 */
+  signal?: AbortSignal;
 }): Promise<AvatarTouchVoiceGenerationResult> => {
   const cloned: AvatarTouchReactionPack = {};
   const packAssetId = makeCompanionVoiceAssetId('touch', options.character.id);
@@ -106,7 +110,7 @@ export const generateAvatarTouchVoicePack = async (options: {
   let generated = 0;
   const failures: AvatarTouchVoiceGenerationResult['failures'] = [];
   const runWorker = async () => {
-    while (cursor < tasks.length) {
+    while (cursor < tasks.length && !options.signal?.aborted) {
       const task = tasks[cursor++];
       let playableUrl = '';
       try {
@@ -126,6 +130,7 @@ export const generateAvatarTouchVoicePack = async (options: {
         task.reaction.voiceText = spokenText;
         task.reaction.voiceLanguage = options.voiceLanguage || '';
         generated += 1;
+        options.onVoice?.(task.zone, { ...task.reaction });
       } catch (error) {
         delete task.reaction.voiceAssetId;
         delete task.reaction.voiceMimeType;

@@ -96,5 +96,24 @@
 
 1. **没配置也要看得出它是什么。** 桌面组件、卡片在没数据、没配置时，照样画出完整样式（用示例数据、调淡），再叠一行提示去哪里配置；不能只剩一个标题和一个横杠。
 2. **图片加载失败用自己的兜底。** 头像、封面、表情、图床图片加载失败或地址为空时，显示项目自己画的占位（首字母头像、纯色封面、灰色贴纸），不能露出浏览器的裂图图标，也不能把 `alt` 文字露出来。`src` 为空时干脆不渲染 `<img>`。用 `TokenImg` 显示、没有合适占位的图（如立绘）加 `hideOnError`。
-3. **生成有失败态。** 依赖模型生成的区块要区分「还没生成」「生成中」「失败了」三种状态，失败时给重试入口。不能所有非成功情况都显示「生成中…」。
+3. **生成有失败态。** 依赖模型生成的区块要区分「还没生成」「生成中」「失败了」三种状态，失败时给重试入口。不能所有非成功情况都显示「生成中…」。用户点了生成要等模型的地方，统一用 [`hooks/useGeneration.ts`](../hooks/useGeneration.ts) 管状态、[`components/os/GenerationStatus.tsx`](../components/os/GenerationStatus.tsx) 显示：
+
+   ```tsx
+   const generation = useGeneration(`checkphone:${char.id}:order`, { onSettled: () => void reload() });
+   const generate = () => generation.run('正在生成购物订单', async gen => {
+       const data = await safeFetchJson(url, { method: 'POST', headers, body, signal: gen.signal }, 0, 0, meta);
+       const orders = parseOrders(extractContent(data));
+       if (!orders) throw new Error('模型返回的内容格式有误。请重新生成。');
+       gen.commit(); // 之后开始写库，不能再停
+       await saveOrders(orders);
+   });
+   <GenerationStatus generation={generation} onRetry={generate} />
+   ```
+
+   - **能停。** 停止后请求中断，不算失败、不提示、不写入结果，原有内容保留。写库之前调 `gen.commit()`，已经停止时它会抛出，后面的写入不执行。刚发起 0.5 秒内的停止不算，防双击误触。
+   - **离开页面照常跑。** 状态按 key 存在模块里，离开再回来仍显示生成中、仍能停，失败原因也还在。结果由 `onSettled` 通知当前挂着的页面重新读库，不靠发起时那份页面的闭包。同一个 key 同时只跑一轮，连点不重发。切换用户空间会重新加载页面，状态随之清空。
+   - **多步任务写出进度。** 每一步调一次 `gen.progress('正在总结第 2 / 7 天')`，离开再回来看到的也是当前这一步。读屏会念出每次更新，所以按步更新一句短话，不按字数或百分比刷新。
+   - **失败写在原处，只写一处。** 写明原因和下一步，配重试；不再弹提示条，也不 `console.error`。原始错误照样进日志，见 [`dev-debug.md`](./dev-debug.md#原处已提示)。原因由 `describeGenerationError` 统一给出：任务里抛的中文说明原样显示（第一句是标题），英文原始报错不显示。
+   - **重试用原来的输入。** 失败后用户的输入仍在，重试不重复写入用户消息。不自动重发：服务商可能已经计费。
+   - 外观：默认单独占一块，`layout="inline"` 是一行；深色背景用 `tone="dark"`；有主题的 App 用 `text`、`className` 和 `run` 的第一个参数换成自己的口吻和样式，行为不另写。自己管状态的页面照 `GenerationView` 的形状传一份，也能用这个区块。
 4. **空状态在同一个 App 里长一个样。** 同一 App 的几个页签，空状态的图标、字号、配色一致；文字要看得清，不能用接近底色的浅色。

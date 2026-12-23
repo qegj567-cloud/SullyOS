@@ -36,6 +36,7 @@ import { buildToolResultMessage, normalizeToolCallsForCompat, toolTurnContinuati
 import { toolCallFingerprint } from '../utils/agenticToolFeedback';
 import { getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { buildChatRequestPayload } from '../utils/chatRequestPayload';
+import { deleteReplacedReplies, holdReplacedReplies, releaseReplacedReplies } from '../utils/chatReplyReplacement';
 import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
 import { EMPTY_CHAT_STREAMING, patchChatStreaming, setSessionEntry, type ChatStreamingPreview, type SessionKeyedState } from '../utils/sessionKeyedState';
 import { beginChatSendProgress } from '../utils/chatSendProgress';
@@ -309,6 +310,17 @@ if (typeof window !== 'undefined') {
     });
 }
 
+/**
+ * 服务商是不是明确拒绝了流式参数。只有这种才值得换非流式重发一次。
+ * 断网、切后台、超时、限流、鉴权失败和 5xx 都不算：上游可能已经在生成，重发会重复扣费。
+ */
+export const isStreamingRejected = (error: any): boolean => {
+    const message = String(error?.message || '');
+    const status = Number(error?.httpStatus) || Number(/API Error (\d{3})/.exec(message)?.[1]);
+    return [400, 405, 406, 415, 422, 501].includes(status)
+        || /\bstream(ing)?\b.{0,60}(not support|unsupported|不支持)|(unsupported|不支持).{0,20}(\bstream|流式)/i.test(message);
+};
+
 // ─── 情绪评估（副API，fire & forget）───
 // 提示词与云端共用 activeMsgClient 的 buildEmotionEvalPrompt。
 
@@ -381,7 +393,7 @@ export async function evaluateEmotionBackground(
         } catch (e: any) {
             if (signal?.aborted) return null;
             // 达到输出上限不是流式形状问题，非流式重发只会再空一次
-            if (!api.stream || isOutputLimitError(e)) throw e;
+            if (!api.stream || isOutputLimitError(e) || !isStreamingRejected(e)) throw e;
             // 流式自愈: 个别中转/模型对 stream / stream_options 直接 4xx。主聊天的透明流式
             // 升级层有「用升级前原 body 重发」的回退 (OSContext), 但评估请求自带 stream:true
             // 不经过升级层, 没有这层兜底 —— 这里补上同等待遇: 非流式重发一次, 行为退回
@@ -629,7 +641,8 @@ export const useChatAI = ({
     const triggerAI = async (
         currentMsgs: Message[],
         overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
-        opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string },
+        /** replaces：重新生成要换下来的旧消息。新回复完整落库后才删，停止或失败时原样留着。 */
+        opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; replaces?: number[] },
     ) => {
         if (isTyping || !char) return;
         const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
@@ -661,7 +674,11 @@ export const useChatAI = ({
         });
         const releaseReply = acquireChatReply(char.id);
         if (!releaseReply) return;
-        const replyRun = createReplyRun(char.id);
+        const replaces = opts?.replaces ?? [];
+        if (replaces.length) holdReplacedReplies(char.id, replaces);
+        else releaseReplacedReplies(char.id);
+        let replaced = false;
+        const replyRun = createReplyRun(char.id, undefined, replaces.length > 0);
         const sendAnchor = currentMsgs.at(-1);
         const sendProgress = beginChatSendProgress(char.id,
             sendAnchor?.role === 'user' && typeof sendAnchor.id === 'number' ? sendAnchor.id : null);
@@ -804,7 +821,8 @@ export const useChatAI = ({
                     );
                 })))
                 : null;
-            if (contextRange?.userBreakpointExpired && updateCharacter) {
+            // 断点落在正要换掉的旧回复里时先不清：这一轮没生成成功的话，旧回复和断点都还在。
+            if (contextRange?.userBreakpointExpired && updateCharacter && !replaces.includes(char.contextUserStartMessageId!)) {
                 warnOnSaveFailure(updateCharacter(char.id, { contextUserStartMessageId: undefined }), '[useChatAI] 清除过期上下文起点失败');
             }
             const fullHistory = contextRange?.messages || null;
@@ -945,7 +963,7 @@ export const useChatAI = ({
                     const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
                     const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
-                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                    await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
                     setMessages(await replyStep(readRefreshTail));
                     if (showError) showError('即时对话发送失败', detail);
                     else addToast(reason, 'error');
@@ -1396,6 +1414,7 @@ export const useChatAI = ({
                     // 推进回合（本地路径在回复成功后做的那几件事）。目标消息取自喂给 prompt 的
                     // 同一份 contextMsgs，和模型看到的 USER_SURFACE 列表是同一批 id。
                     ...(amsgSarSnapshot ? { sarModule: amsgSarSnapshot } : {}),
+                    ...(replaces.length ? { replacesMessageIds: replaces } : {}),
                 }));
                 if (instantChatResult.ok) {
                     // sendInstantChatTurn only succeeds after a valid 202 + task UUID.
@@ -1430,7 +1449,7 @@ export const useChatAI = ({
                         addToast(declinedNotice, 'info');
                     } else {
                         sendProgress.failed();
-                        await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]` }));
+                        await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
                         if (showError) showError('即时对话发送失败', reason);
                         else addToast(reason, 'error');
                     }
@@ -2386,7 +2405,7 @@ export const useChatAI = ({
             const previewHandoverIds = new Set<number>();
             const previewBaselineMaxId = contextMsgs.reduce(
                 (maxId, message) => Math.max(maxId, message.id),
-                Number.NEGATIVE_INFINITY,
+                Math.max(...replaces, Number.NEGATIVE_INFINITY),
             );
             // 交接要按顺序对上本轮落库的每一条：读回来的那一截够不到本轮开头时整读。
             const readRefreshTailForHandover = async () => {
@@ -2514,6 +2533,12 @@ export const useChatAI = ({
                 markOutputLimitTruncation: true,
                 leadInShown: amsg2LeadIns.length > 0 || displayedMcpLeadIns.size > 0,
             }));
+            // 这一轮只做了动作、没有留下新回复时，旧回复照留。
+            if (replaces.length && replyRun.hasAssistantMessage) {
+                replyRun.seal();
+                replaced = await deleteReplacedReplies(char.id, replaces);
+                setMessages(await readRefreshTail());
+            }
             replyRun.markCompleted();
             if (stickerDelivery && replyRun.hasAssistantMessage) {
                 const { receiveStickerPacks } = await import('../utils/desktopPet/stickerDelivery');
@@ -2559,6 +2584,7 @@ export const useChatAI = ({
             // 注意: 这个 catch 兜的是「拿到 API 响应之后」的整条后处理管线 (applyAssistantPostProcessing,
             // 13 步)。这里抛错多半不是网络问题, 而是解析/正则/落库异常。别再叫"连接中断"误导排查。
             const errMsg = formatUnknownError(e, '未知处理异常');
+            await replyRun.discardReplacement().catch(error => console.error('[Chat] 重新生成失败后，半截回复没有撤掉', error));
             // 用户在确认卡上选了不同意：与云端生成那条路一样，只提示一句，不留系统消息、不弹报错。
             const declinedNotice = providerConsentDeclinedNotice(errMsg);
             if (declinedNotice) {
@@ -2573,13 +2599,13 @@ export const useChatAI = ({
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
             if (luckinChatRef?.current?.active && /\b400\b|tool|function[_\s-]?call/i.test(errMsg)) {
                 await DB.saveMessage({
-                    charId: char.id, role: 'system', type: 'text',
+                    charId: char.id, role: 'system', type: 'text', metadata: { replyFailure: true },
                     content: `[瑞一杯失败] ${errMsg}\n\n当前聊天使用的模型或中转可能不支持函数调用（function calling / tools）。瑞一杯需由角色调用工具点单，模型不支持时会返回 400。\n请更换为支持 tools 的模型或中转（如官方 OpenAI / Claude / 多数主流中转）。${IS_IOS_PACKAGE ? '' : '\n另请确认：APK 使用独立存储，需在 APK 内重新填写聊天 API 配置（密钥、地址、模型）。'}`,
                 });
             } else {
                 // 输出上限：上面已经弹出报错自检给完整说明，聊天里只留一句原因和去处，同一段话不出现两遍
                 const content = showError && isOutputLimitError(e) ? outputLimitChatNote() : `[回复处理失败: ${errMsg}]`;
-                await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content });
+                await DB.saveMessage({ charId: char.id, role: 'system', type: 'text', content, metadata: { replyFailure: true } });
             }
             setMessages(await readRefreshTail());
         } finally {
@@ -2590,7 +2616,11 @@ export const useChatAI = ({
                 if (replyRun.signal.aborted) setMessages(await readRefreshTail());
             } catch (error) {
                 console.error('[chat-stop] 回复收尾失败', error);
-            } finally { releaseReply(); }
+            } finally {
+                // 没换成的旧回复回到界面和上下文里。云端受理的那一轮由待收记录接着管。
+                if (!replaced) releaseReplacedReplies(char.id);
+                releaseReply();
+            }
             KeepAlive.stop();
             // 本轮生成结束（成功/失败/中断都经过）→ 停止本地续租；远端靠 45s TTL 自然失效。
             // 未开过租约（即时对话 / 非 amsg2 角色）时是幂等 no-op。
@@ -2619,9 +2649,12 @@ export const useChatAI = ({
                 await releaseFriendFeedEmotionTask(char.id, friendFeedMainTask.id)
                     .catch(error => console.warn('[Friend feed] Main task release failed', error));
             }
-            if (!instantChatAccepted) {
+            // 重新生成的例外：上传的那份不带旧回复，停止或失败后要按本机实际内容补传（欠着回复期间会先挂起）。
+            if (!instantChatAccepted || replaces.length) {
+                // 等回复期间人设或记忆可能改过，角色资料取最新的那份。
+                const latestChar = charRef.current?.id === char.id ? charRef.current : char;
                 markAmsgStateDirty({
-                    char: { ...char, activeMsg2Config: amsg2Session.getConfig() },
+                    char: { ...latestChar, activeMsg2Config: amsg2Session.getConfig() },
                     userProfile, groups, realtimeConfig,
                 });
             }

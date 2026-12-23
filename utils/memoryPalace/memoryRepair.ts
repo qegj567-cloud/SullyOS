@@ -298,6 +298,7 @@ export async function diagnoseRecallIssue(params: {
     userConcern: string;
     userMessage?: string;
     assistantReply?: string;
+    signal?: AbortSignal;
 }): Promise<MemoryRepairDiagnosis> {
     const { apiConfig, snapshot } = params;
     if (!apiConfig.baseUrl?.trim() || !apiConfig.model?.trim()) {
@@ -354,6 +355,7 @@ ${candidateText}`;
         `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
         {
             method: 'POST',
+            signal: params.signal,
             headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiConfig.apiKey || 'sk-none'}`,

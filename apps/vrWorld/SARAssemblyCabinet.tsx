@@ -1,11 +1,14 @@
 import { SARFacilityGuide } from './SARFacilityGuide';
 import { SARIdentityDetails } from './SARIdentityDetails';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 import { BookOpen, CaretLeft, Check, CircleNotch, Eye, Fingerprint, Play, X } from '@phosphor-icons/react';
 import type { APIConfig, CharacterProfile, CharacterGroup, GroupProfile, RealtimeConfig, SARCharacterCabinetNoteMeta, UserProfile } from '../../types';
 import TokenImg from '../../components/os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { DB } from '../../utils/db';
+import { flushLocalDocuments } from '../../utils/localDocuments';
 import { rewriteCabinetNote, saveCabinetNoteRevision } from '../../utils/vrWorld/sarCabinetNoteEdit';
 import { trackEvent } from '../../utils/analytics';
 import { SARCharacterPicker, SARPageNav } from './SARCharacterPicker';
@@ -189,44 +192,50 @@ const CabinetRecordsView: React.FC<{
 const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: CharacterProfile; api: APIConfig; user: UserProfile;
     onChanged: (note: CharacterCabinetNoteRecord) => void; onDeleted: () => void }> = ({ note, actor, api, user, onChanged, onDeleted }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const request = React.useRef<AbortController | null>(null);
-    const [busy, setBusy] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState('');
-    useEffect(() => () => request.current?.abort(), []);
-    const edit = async (remove: boolean) => {
-        if ((!remove && !actor) || busy || request.current) return;
-        const confirmed = remove
-            ? await requestConfirm({
-                title: '删除此随笔？',
-                message: '此随笔和聊天中对应的彼方活动卡将一并删除，无法恢复。',
-                confirmText: '确认删除',
-                variant: 'danger',
-            })
-            : await requestConfirm({
-                title: '重新生成随笔？',
-                message: '将根据这次经历重新书写随笔，并覆盖当前已保存的随笔内容。',
-                confirmText: '重新生成',
-                variant: 'warning',
-            });
-        if (!confirmed) return;
-        const controller = new AbortController();
-        request.current = controller;
-        setBusy(true); setError('');
+    const rewriting = useGeneration(`sar:note:${note.messageId}`, { onSettled: outcome => {
+        if (outcome !== 'done') return;
+        void DB.getMessageById(note.messageId).then(message => {
+            const latest = message?.metadata?.sarCabinetNote;
+            if (latest) onChanged({ ...note, ...latest });
+        }).catch(cause => console.warn('[SAR] 随笔读取失败', cause));
+    } });
+    const busy = deleting || rewriting.running;
+    const rewrite = async () => {
+        if (!actor || busy) return;
+        const done = await rewriting.run('正在重写这篇随笔', async gen => {
+            const notes = await rewriteCabinetNote(actor, user, api, note, gen.signal);
+            gen.commit();
+            await saveCabinetNoteRevision(note.messageId, note, notes);
+            return true;
+        });
+        if (done) trackEvent('重新生成彼方芯片随笔');
+    };
+    const confirmRewrite = async () => {
+        if (busy) return;
+        if (await requestConfirm({
+            title: '重新生成随笔？',
+            message: '将根据这次经历重新书写随笔，并覆盖当前已保存的随笔内容。',
+            confirmText: '重新生成',
+            variant: 'warning',
+        })) void rewrite();
+    };
+    const remove = async () => {
+        if (busy) return;
+        if (!await requestConfirm({
+            title: '删除此随笔？',
+            message: '此随笔和聊天中对应的彼方活动卡将一并删除，无法恢复。',
+            confirmText: '确认删除',
+            variant: 'danger',
+        })) return;
+        setDeleting(true); setError('');
         try {
-            if (remove) {
-                await DB.deleteMessage(note.messageId);
-                trackEvent('删除彼方芯片随笔');
-                if (!controller.signal.aborted) onDeleted();
-            } else if (actor) {
-                const notes = await rewriteCabinetNote(actor, user, api, note, controller.signal);
-                if (controller.signal.aborted) return;
-                await saveCabinetNoteRevision(note.messageId, note, notes);
-                trackEvent('重新生成彼方芯片随笔');
-                if (!controller.signal.aborted) onChanged({ ...note, notes });
-            }
-        } catch (cause) {
-            if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '操作失败，请重试。');
-        } finally { request.current = null; if (!controller.signal.aborted) setBusy(false); }
+            await DB.deleteMessage(note.messageId);
+            trackEvent('删除彼方芯片随笔');
+            onDeleted();
+        } catch (cause) { setError(cause instanceof Error ? cause.message : '操作失败，请重试。'); }
+        finally { setDeleting(false); }
     };
     return (
     <main className="sarc-note-view">
@@ -240,16 +249,23 @@ const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: Ch
             <section><small>WHAT HAPPENED</small><h3>事情怎么变成这样的</h3><p>{note.story}</p></section>
             <section className="is-handwritten"><small>PRIVATE MARGIN NOTES</small><h3>{note.actorName} 留在柜子里的随笔</h3><p>{note.notes}</p></section>
             <div className="flex items-center gap-4 flex-wrap">
-                <button type="button" className="sarc-library-retry" disabled={busy || !actor} onClick={() => void edit(false)}>{busy ? '处理中…' : '重新生成随笔'}</button>
-                <button type="button" className="px-2 py-2 text-sm" disabled={busy} onClick={() => void edit(true)}>删除随笔</button>
+                <button type="button" className="sarc-library-retry" disabled={busy || !actor} onClick={() => void confirmRewrite()}>{busy ? '处理中…' : '重新生成随笔'}</button>
+                <button type="button" className="px-2 py-2 text-sm" disabled={busy} onClick={() => void remove()}>删除随笔</button>
             </div>
             {error && <p role="alert">{error}</p>}
+            <GenerationStatus generation={rewriting} onRetry={() => void rewrite()} layout="inline" className="mt-3" />
             <footer>这篇记录来自 {note.actorName} 自己的彼方自由活动，不属于与你的五十轮推演史册。</footer>
         </article>
         {confirmDialog}
     </main>
     );
 };
+
+/** 已经铸好、没存进史册的身份卡：离开陈列柜也留着，回来再存一次，刷新页面才会丢。 */
+let unsavedForge: SARIdentitySaveError | null = null;
+
+/** 上一次铸造选的角色和芯片：离开后回来，失败了还能原样重试。 */
+let lastForge: { charId: string; variant: SARModuleDefinition; story: SARModuleDefinition } | null = null;
 
 export const SARAssemblyCabinetOverlay: React.FC<{
     onClose: () => void;
@@ -262,13 +278,35 @@ export const SARAssemblyCabinetOverlay: React.FC<{
 }> = ({ onClose, characters, characterGroups = [], apiConfig, userProfile, groups, realtimeConfig }) => {
     const [view, setView] = useState<CabinetView>('cards');
     const [shelf, setShelf] = useState<CabinetShelf>('mine');
-    const [selectedCharId, setSelectedCharId] = useState(characters[0]?.id || '');
-    const [variant, setVariant] = useState<SARModuleDefinition | null>(null);
-    const [story, setStory] = useState<SARModuleDefinition | null>(null);
+    const [selectedCharId, setSelectedCharId] = useState(lastForge?.charId || characters[0]?.id || '');
+    const [variant, setVariant] = useState<SARModuleDefinition | null>(lastForge?.variant ?? null);
+    const [story, setStory] = useState<SARModuleDefinition | null>(lastForge?.story ?? null);
     const [picker, setPicker] = useState<SARModulePool | null>(null);
     const [collection, setCollection] = useState<Record<string, number> | null>(null);
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const openUnsaved = () => {
+        if (!unsavedForge) return;
+        setActiveNote(null); setActiveCard(unsavedForge.card); setView('card');
+        setError(unsavedForge.message + ' 身份卡尚未存进史册，刷新页面后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。');
+    };
+    const forging = useGeneration('sar:forge', { onSettled: () => { setSimulationState(readSARSimulationState()); if (viewRef.current !== 'session') openUnsaved(); } });
+    useEffect(() => {
+        const pending = unsavedForge;
+        if (!pending) return;
+        // 上次离开时没存上，回来先再存一次，不用重新铸造
+        void (async () => {
+            saveSARIdentityCard(pending.card);
+            await flushLocalDocuments();
+            if (unsavedForge === pending) unsavedForge = null;
+            setSimulationState(readSARSimulationState());
+        })().catch(cause => { console.warn('[SAR] 身份卡补存失败', cause); openUnsaved(); });
+        // 只在打开陈列柜时补存一次
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const loading = forging.running;
+    // 铸造结束时人可能已经去翻别的档案，只有还在铸造台前才翻到新卡
+    const viewRef = useRef(view);
+    viewRef.current = view;
     const [simulationState, setSimulationState] = useState(() => readSARSimulationState());
     const [activeCard, setActiveCard] = useState<SARIdentityCard | null>(null);
     const [activeNote, setActiveNote] = useState<CharacterCabinetNoteRecord | null>(null);
@@ -356,22 +394,22 @@ export const SARAssemblyCabinetOverlay: React.FC<{
 
     const forge = async () => {
         if (!selectedChar || !variant || !story || loading) return;
-        setLoading(true);
+        // 上一张还没存上时先处理它，否则新的一张同样存不进去
+        if (unsavedForge) { openUnsaved(); return; }
+        lastForge = { charId: selectedChar.id, variant, story };
         setError('');
-        try {
-            const card = await forgeSARIdentityCard({ char: selectedChar, variant, story, apiConfig, userProfile, groups, realtimeConfig });
-            setSimulationState(readSARSimulationState());
-            setActiveCard(card);
-            setView('card');
-        } catch (cause: any) {
-            if (cause instanceof SARIdentitySaveError) {
-                setActiveCard(cause.card);
-                setView('card');
+        const card = await forging.run('正在编译异世界坐标', async gen => {
+            try { return await forgeSARIdentityCard({ char: selectedChar, variant, story, apiConfig, userProfile, groups, realtimeConfig, gen }); }
+            catch (cause) {
+                if (cause instanceof SARIdentitySaveError) unsavedForge = cause;
+                throw cause;
             }
-            setError((cause?.message || '铸造设备没有回应，请重试') + (cause instanceof SARIdentitySaveError ? ' 本次内容暂留在此页，请勿离开；释放空间后点击进入故事重试保存，无需重新铸造。' : ''));
-        } finally {
-            setLoading(false);
-        }
+        });
+        // 身份卡已经写好，只是没存上：由卡片页重试保存，不在铸造台再铸一次
+        if (unsavedForge) { lastForge = null; forging.dismiss(); return; }
+        if (!card) return;
+        lastForge = null;
+        if (viewRef.current === 'assemble') { setActiveCard(card); setView('card'); }
     };
 
     const startRun = () => {
@@ -380,6 +418,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
             setError('');
             if (!readSARSimulationState().cards.some(card => card.id === activeCard.id)) saveSARIdentityCard(activeCard);
             startSARSimulationRun(activeCard.id);
+            if (unsavedForge?.card.id === activeCard.id) unsavedForge = null;
             setSimulationState(readSARSimulationState());
             setView('session');
         } catch (cause: any) {
@@ -390,6 +429,11 @@ export const SARAssemblyCabinetOverlay: React.FC<{
     const deleteCard = async () => {
         if (!activeCard) return;
         setError('');
+        if (unsavedForge?.card.id === activeCard.id) {
+            unsavedForge = null;
+            // 还没存进史册的，丢掉这一份就行
+            if (!readSARSimulationState().cards.some(card => card.id === activeCard.id)) { setActiveCard(null); setView('cards'); return; }
+        }
         try {
             setSimulationState(await deleteSARIdentityCard(activeCard.id));
             setActiveCard(null); setView('cards');
@@ -420,7 +464,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
             {view !== 'session' && <header className="sarc-header sar-facility-header" data-statusbar-tone={paperSurface ? undefined : 'light'}>
                 <button type="button" onClick={handleBack} aria-label={view === 'cards' ? '离开异格陈列柜' : '返回异界史册'}>{view === 'cards' ? <X size={18} /> : <CaretLeft size={19} />}</button>
                 <div><small>SAR ACTIVITY SPACE · CABINET</small><h1>{headerTitle}</h1></div>
-                <button type="button" className="sarc-header__records" onClick={() => view === 'cards' ? openAssembly() : setView('cards')} disabled={loading}><span>{view === 'cards' ? '＋' : simulationState.cards.length}</span><i>{view === 'cards' ? '铸造' : '史册'}</i></button>
+                <button type="button" className="sarc-header__records" onClick={() => view === 'cards' ? openAssembly() : setView('cards')}><span>{view === 'cards' ? '＋' : simulationState.cards.length}</span><i>{view === 'cards' ? '铸造' : '史册'}</i></button>
                 <SARFacilityGuide facility="cabinet"/>
             </header>}
 
@@ -464,13 +508,19 @@ export const SARAssemblyCabinetOverlay: React.FC<{
                             <small>{loading ? '正在写下开场' : '永久收藏 · 开始一段共同经历'}</small>
                         </button>
                         {error && <p className="sarc-error" role="alert">{error}</p>}
+                        {forging.failure && <GenerationStatus generation={forging} onRetry={() => void forge()} tone="dark" className="mt-2" />}
                         <p>模块不会被消耗。一次生成角色身份、你的异界身份与故事开场。</p>
                     </section>
                 </main>
             )}
 
             {picker && collection && <ModulePicker pool={picker} collection={collection} onClose={() => setPicker(null)} onChoose={module => { picker === 'variant' ? setVariant(module) : setStory(module); setPicker(null); }} />}
-            {loading && <div className="sarc-processing" aria-live="polite"><div className="sarc-processing__rings"><i /><i /><i /></div><span>正在编译异世界坐标</span><div className="sarc-processing__steps"><b>铸造双身份</b><b>写下开场</b><b>写入钢印</b></div><small>PLEASE KEEP THE CABINET OPEN</small></div>}
+            {loading && view === 'assemble' && <div className="sarc-processing" aria-live="polite"><div className="sarc-processing__rings"><i /><i /><i /></div><span>正在编译异世界坐标</span><div className="sarc-processing__steps"><b>铸造双身份</b><b>写下开场</b><b>写入钢印</b></div><div className="mt-7 flex gap-3">
+                <button type="button" onClick={forging.stop} disabled={!forging.canStop} className={`min-h-[40px] rounded-full border border-[#729ca9] px-5 text-[13px] text-[#c7dce2] ${forging.canStop ? '' : 'invisible'}`}>停止</button>
+                <button type="button" onClick={() => setView('cards')} className="min-h-[40px] rounded-full border border-[#729ca9]/40 px-5 text-[13px] text-[#9fb9c1]">先去史册</button>
+            </div><p className="mt-3 text-[11px] text-[#73919b]">可以先离开，完成后收进史册</p></div>}
+            {view === 'cards' && !loading && unsavedForge && <button type="button" onClick={openUnsaved} className="fixed inset-x-4 z-20 mx-auto min-h-[44px] max-w-md rounded-2xl bg-red-50 px-4 text-[13px] text-red-700 shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]">「{unsavedForge.card.profile.title}」尚未存进史册，点此查看</button>}
+            {view === 'cards' && <GenerationStatus generation={forging} onRetry={openAssembly} text={{ retry: '返回铸造台' }} layout="inline" className="fixed inset-x-4 z-20 mx-auto max-w-md shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]" />}
         </div>
     );
 };

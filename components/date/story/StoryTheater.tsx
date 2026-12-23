@@ -65,6 +65,8 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
 
     useEffect(() => { void reload(); }, [reload]);
 
+    const activeEntryRef = useRef(activeEntry);
+    activeEntryRef.current = activeEntry;
     const reflectEntry = useCallback((saved: StoryTheaterEntry) => {
         setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
         setActiveEntry(current => current?.id === saved.id ? saved : current);
@@ -250,7 +252,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         locked={maskLocked}
     />;
 
-    if (view === 'editor' && activeEntry) return <StoryTheaterEditor key={`${activeEntry.id}:${activeEntry.updatedAt}`}
+    if (view === 'editor' && activeEntry) return <StoryTheaterEditor onArchived={reflectEntry} key={`${activeEntry.id}:${activeEntry.updatedAt}`}
         initial={activeEntry}
         characters={characters}
         user={userProfile}
@@ -260,24 +262,22 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         modeLocked={!!activeEntry.branch || getStoryBranchFamily(activeEntry, entries).length > 1}
         onCancel={() => setView(entries.some(item => item.id === activeEntry.id) ? 'session' : 'list')}
         onSave={saveEntry}
-        onManualArchive={async draft => {
+        onManualArchive={async (draft, signal) => {
             if (draft.archiveReviewEnabled || draft.pendingArchiveReview) {
                 const saved = await saveStoryTheaterPreservingArchives(normalizeStoryTheater(draft));
                 // Keep the editor mounted and busy until extraction finishes.
-                const next = await prepareStoryArchiveReview(saved.id, apiConfig, 'manual').catch(error => {
-                    trackEvent('生成剧情校对草稿失败');
+                const next = await prepareStoryArchiveReview(saved.id, apiConfig, 'manual', signal).catch(error => {
+                    if (!signal.aborted) trackEvent('生成剧情校对草稿失败');
                     throw error;
                 });
                 if (!next?.pendingArchiveReview) throw new Error('当前没有可确认的归档草稿。');
                 reflectEntry(next);
-                setView('review');
-                return next;
+                // 等待期间可能已离开编辑页，或打开了别的剧情
+                if (activeEntryRef.current?.id === next.id) setView(current => current === 'editor' ? 'review' : current);
+                return;
             }
-            const next = await archiveStoryManually(normalizeStoryTheater(draft), apiConfig);
-            setEntries(current => current.map(item => item.id === next.id ? next : item));
-            setActiveEntry(next);
+            reflectEntry(await archiveStoryManually(normalizeStoryTheater(draft), apiConfig, signal));
             addToast('本段剧情已总结为事件盒，原文仍保留', 'success');
-            return next;
         }}
         onImportPreset={importPreset}
         onEditPreset={(preset, draft) => { setActiveEntry(draft); setEditingPreset(preset); setView('preset'); }}
@@ -285,7 +285,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     />;
 
     if (view === 'vectors' && activeEntry) return <StoryVectorMemoryPanel entry={activeEntry} onBack={() => setView('session')} />;
-    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks} onBack={() => setView('session')} onUpdated={next => {setActiveEntry(next);setEntries(current => current.map(item => item.id === next.id ? next : item));}} />;
+    if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks} onBack={() => setView('session')} onUpdated={reflectEntry} />;
 
     if ((view === 'session' || view === 'review') && activeEntry) {
         const preset = presets.find(item => item.id === activeEntry.presetId) || BUILTIN_NIGHT_SCREENING_PRESET;

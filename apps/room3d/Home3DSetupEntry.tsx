@@ -3,11 +3,12 @@ import {useOS} from '../../context/OSContext';
 import Home3DEntry from './Home3DEntry';
 import HomeFigureStudio from '../../components/character/HomeFigureStudio';
 import {isHomeDefinition} from './homeDefinition';
-import {isScheduleFeatureOn, generateDailyScheduleForChar, isScheduleGeneratingFor} from '../../utils/scheduleGenerator';
+import {isScheduleFeatureOn, generateDailyScheduleForChar} from '../../utils/scheduleGenerator';
 import {getDailyScheduleForChar} from '../../utils/dailySchedule';
 import {hasHomeSchedulePositions} from '../../utils/homeSchedule';
 import {createStarterHome} from './starterHome.js';
 import {HomePalettePicker} from './HomePalettePicker';
+import {useGeneration} from '../../hooks/useGeneration';
 import {markAmsgStateDirty} from '../../utils/amsgStateSync';
 import TokenImg from '../../components/os/TokenImg';
 import BackButton from '../../components/os/BackButton';
@@ -49,20 +50,16 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
             .catch(() => {if (!cancelled) {setError('日程读取失败，请重试。'); setNeedsSchedule(null);}});
         return () => {cancelled = true;};
     }, [char?.id, char?.scheduleFeatureEnabled, char?.scheduleStyle, defined, roomKey, retry]);
-    const regenerate = async () => {
-        if (!char || busy) return;
-        // 聊天那边（含云端）正在生成这个角色的日程时不另起一份：晚到的那份会把这里刚生成的盖掉。
-        if (isScheduleGeneratingFor(char.id)) {setError('该角色的日程正在生成，请稍后再试。'); return;}
-        if (!apiConfig.apiKey || !apiConfig.baseUrl || !apiConfig.model) {setError('请先在设置中配置聊天 API，再补全日程。'); return;}
-        setBusy(true); setError('');
-        try {
-            const result = await generateDailyScheduleForChar(char, userProfile, apiConfig, true);
-            if (!result) throw Error('生成未完成或部分日程缺少房间，原日程已保留。请重试。');
-            markAmsgStateDirty({char, userProfile, groups, realtimeConfig});
-            if (alive.current) setNeedsSchedule(false);
-        } catch (e) {if (alive.current) setError(e instanceof Error ? e.message : String(e));}
-        finally {if (alive.current) setBusy(false);}
-    };
+    const schedule = useGeneration(`home-schedule:${char?.id}`, {onSettled: outcome => {if (outcome === 'done') setRetry(n => n + 1);}});
+    const regenerate = () => char && schedule.run('正在生成日程', async gen => {
+        if (!apiConfig.apiKey || !apiConfig.baseUrl || !apiConfig.model) throw Error('尚未配置聊天 API。请先在设置中配置，再补全日程。');
+        // 本机已有一轮在跑（多半是聊天页发起的）时会等它的结果，不另发一份
+        const result = await generateDailyScheduleForChar(char, userProfile, apiConfig, true, gen.signal);
+        // 失败会原样抛出；没有结果只剩云端正在生成这一种
+        if (!result) throw Error('该角色的日程正在生成。请稍后再试。');
+        if (!hasHomeSchedulePositions(result, char)) throw Error('部分日程缺少房间。请重新生成。');
+        markAmsgStateDirty({char, userProfile, groups, realtimeConfig});
+    });
     if (!char) return <Home3DEntry {...props} />;
     const charReady = !!char.chibiStudio?.home3D?.state, userReady = homely || !!userProfile.chibiStudio?.home3D?.state;
     const residents = homely ? [] : [
@@ -80,8 +77,10 @@ export default function Home3DSetupEntry(props: React.ComponentProps<typeof Home
                 <div className="home-resident-choices">{[{id:'char' as const,name:char.name,ready:charReady,img:char.chibiStudio?.home3D?.img??char.sprites?.chibi},{id:'user' as const,name:userProfile.name||'你',ready:userReady,img:userProfile.chibiStudio?.home3D?.img??userProfile.vrState?.chibi?.img}].filter(owner=>!homely||owner.id==='char').map(owner=><button key={owner.id} onClick={()=>setFigureOwner(owner.id)} aria-label={`${owner.id==='char'?char.name:'你'}的形象 · ${owner.ready?'已准备好，可修改':'去捏人'}`}><span className="home-resident-preview">{owner.img?<TokenImg value={owner.img}/>:<UserCircle size={76} weight="thin"/>}</span><strong>{owner.name}</strong><span>{owner.ready?<><CheckCircle/>准备好了</>:'选择形象'}</span></button>)}</div><p className="home-onboarding-footnote">{homely?'你就是镜头另一边的人。':'保存一位，就接着准备另一位。'}</p></> : !hasRooms || needsSchedule === null ? <p>正在读取房间与日程…</p> : <>
                 <p className="home-definition-intro">{char.name}的旧日程还没标房间。补全后，在家和外出都会同步到这里。</p>
                 <p className="home-onboarding-footnote">调用一次 API；成功后替换今天的日程。</p>
-                <button className="home-definition-submit" disabled={busy} onClick={() => void regenerate()}>{busy ? '正在生成日程…' : '重新生成并补全位置'}</button>
-                <button className={button} disabled={busy} onClick={() => setSkipSchedule(true)}>稍后再生成，先看看家园</button></>}
+                <button className="home-definition-submit" disabled={schedule.running} onClick={() => void regenerate()}>{schedule.running ? '正在生成日程…' : schedule.failure ? '重试' : '重新生成并补全位置'}</button>
+                {schedule.running && <button className={button} onClick={schedule.stop}>停止</button>}
+                {schedule.failure && <p role="alert" className="mt-4 text-sm text-red-700">{schedule.failure.title}。{schedule.failure.action}</p>}
+                <button className={button} onClick={() => setSkipSchedule(true)}>稍后再生成，先看看家园</button></>}
             {error && <div role="alert" className="mt-4 text-sm text-red-700">{error}<button className={button} disabled={busy} onClick={() => {setError(''); setRetry(n => n + 1);}}>重新检查</button></div>}
         </div></section>;
     }

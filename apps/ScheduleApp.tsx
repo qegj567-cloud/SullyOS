@@ -22,6 +22,9 @@ import { splitInlineThinking } from '../utils/assistantThinking';
 import { describeAnniversary, notifyTimeContractChanged, resolveTimeContractTheme, taskDeadlineLabel } from '../utils/timeContract';
 import { contractTimestamp, findContractConflict, nextContractDate, previewContractAppointment } from '../utils/contractAppointments';
 import { startContractActivity } from '../utils/contractActivity';
+import { getGenerationState, runGeneration, subscribeGenerations } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { getCalendarDayDifference, getLocalDateKey } from '../utils/localDate';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
@@ -37,13 +40,11 @@ import './ScheduleApp.css';
 type Tab = 'quest' | 'server_events';
 type Filter = 'all' | 'upcoming' | 'elapsed' | 'past';
 const filters: Record<Filter, string> = { all: '全部', upcoming: '即将到来', elapsed: '累积中', past: '已过去' };
-const AI_CHANGED = 'time-contract-ai-changed';
-const pendingAI = new Set<string>();
-const subscribeAI = (callback: () => void) => {
-    window.addEventListener(AI_CHANGED, callback);
-    return () => window.removeEventListener(AI_CHANGED, callback);
-};
-const notifyAI = () => window.dispatchEvent(new Event(AI_CHANGED));
+const generationKey = (entry: SavedEntry) => 'time-contract:' + entry.type + ':' + entry.record.id;
+const isGenerating = (entry: SavedEntry) => getGenerationState(generationKey(entry)).status === 'running';
+function EntryGeneration({ entry, onRetry }: { entry: SavedEntry; onRetry: () => void }) {
+    return <GenerationStatus generation={useGeneration(generationKey(entry))} layout="inline" onRetry={onRetry} className="mt-2" />;
+}
 const rowId = (kind: string, id: string) => 'time-contract-' + kind + '-' + id;
 
 export default function ScheduleApp() {
@@ -85,9 +86,10 @@ export default function ScheduleApp() {
     const [anniversaries, setAnniversaries] = useState<Anniversary[]>([]);
     const [loaded, setLoaded] = useState(false);
     const [loadError, setLoadError] = useState(false);
-    const [aiError, setAIError] = useState<{ key: string; message: string } | null>(null);
     const writeLocks = useRef(new Set<string>());
-    useSyncExternalStore(subscribeAI, () => [...pendingAI].sort().join('\n'));
+    useSyncExternalStore(subscribeGenerations, () => [
+        ...tasks.filter(record => isGenerating({ type: 'task', record })), ...anniversaries.filter(record => isGenerating({ type: 'anniversary', record })),
+    ].map(record => record.id).join('\n'));
     useEffect(() => {
         let generation = 0;
         async function refresh() {
@@ -164,8 +166,8 @@ export default function ScheduleApp() {
     }
 
     async function generate(entry: SavedEntry) {
-        const key = entry.type + ':' + entry.record.id;
-        if (pendingAI.has(key)) return;
+        const key = generationKey(entry);
+        if (isGenerating(entry)) return;
         const isTask = entry.type === 'task';
         const charId = isTask ? pactCharId(entry.record) : entry.record.charId;
         const source = characters.find(c => c.id === charId);
@@ -174,19 +176,17 @@ export default function ScheduleApp() {
         if (isTask && !entry.record.isCompleted) return;
         const api = resolveDialogueApi(apiConfig, source);
         if (!api.baseUrl?.trim() || !api.model?.trim()) { addToast('请先配置该角色或设置中的对话 API', 'error'); return; }
-        pendingAI.add(key);
-        notifyAI();
-        let finish: (() => void) | undefined;
-        try {
-            if (!isTask && entry.record.aiThought?.trim() && !await requestConfirm({
-                title: '让' + source.name + '再说一句？', message: '将消耗对话 API 额度。收到新留言后会替换原有留言。', confirmText: '再听一句', variant: 'danger',
-            })) return;
-            if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的原有见证。',confirmText:'重新写'})) return;
-            finish = startContractActivity(source.name + (isTask ? '正在读你的完成记录…' : '正在为你写纪念日留言…'));
-            setAIError(null);
-            trackDiaryEvent(isTask ? '手动生成待办评价' : '手动生成纪念日留言');
+        if (!isTask && entry.record.aiThought?.trim() && !await requestConfirm({
+            title: '让' + source.name + '再说一句？', message: '将消耗对话 API 额度。收到新留言后会替换原有留言。', confirmText: '再听一句', variant: 'danger',
+        })) return;
+        if (isTask && entry.record.witnessNote && !await requestConfirm({title:'重新写见证？', message:'新回复会替换履约册中的原有见证。',confirmText:'重新写'})) return;
+        if (isGenerating(entry)) return;
+        const label = source.name + (isTask ? '正在读你的完成记录' : '正在为你写纪念日留言');
+        const finish = startContractActivity(label + '…');
+        trackDiaryEvent(isTask ? '手动生成待办评价' : '手动生成纪念日留言');
+        await runGeneration(key, label, async gen => {
             const char = structuredClone(source);
-            await injectMemoryPalace(char, undefined, entry.record.title);
+            await gen.wait(injectMemoryPalace(char, undefined, entry.record.title));
             const subject = isTask
                 ? capsule ? '今天是' + today + '。请结合当下，为拆开的时光胶囊「' + entry.record.title + '」回信。封存正文：' + entry.record.capsuleNote
                     : userProfile.name + ' 完成了约定「' + entry.record.title + '」。' + (entry.record.checkInDates?.length ? '共打卡 ' + entry.record.checkInDates.length + ' 次。' : '') + '请以你的口吻写下见证。'
@@ -200,29 +200,29 @@ export default function ScheduleApp() {
             const data = await safeFetchJson(base + '/chat/completions', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
                 body: JSON.stringify({ model: api.model, messages, temperature: api.temperature ?? (isTask ? 0.9 : 0.8), max_tokens: dialogueMaxTokens(api), stream: !!api.stream }),
+                signal: gen.signal,
             }, 0, 0, meta);
             const text = extractContent(data).replace(/^["']|["']$/g, '').trim();
             if (!text) throw new Error('AI 未返回正文，请重试');
+            gen.commit();
             if (isTask) {
                 if (!await DB.saveTaskWitness(entry.record, text)) {
-                    trackDiaryEvent('丢弃过期待办评价'); addToast('待办已变更，本次评价未保存', 'info'); return;
+                    trackDiaryEvent('丢弃过期待办评价'); throw new Error('待办已变更，本次评价未保存');
                 }
                 notifyTimeContractChanged();
                 trackDiaryEvent('生成待办评价完成');
                 addToast(char.name + '：' + text + '（已存入与 TA 的私聊）', 'success');
             } else {
                 if (!await DB.saveAnniversaryThought(entry.record, text)) {
-                    trackDiaryEvent('丢弃过期纪念日留言'); addToast('纪念日已变更，本次留言未保存', 'info'); return;
+                    trackDiaryEvent('丢弃过期纪念日留言'); throw new Error('纪念日已变更，本次留言未保存');
                 }
                 notifyTimeContractChanged();
                 trackDiaryEvent('生成纪念日留言完成');
                 addToast('角色留言已保存', 'success');
             }
-        } catch (err) {
-            const message = err instanceof Error ? err.message : '生成失败，请重试';
-            setAIError({ key, message }); addToast(message, 'error');
-            if (finish) trackDiaryEvent(isTask ? '生成待办评价失败' : '生成纪念日留言失败');
-        } finally { finish?.(); pendingAI.delete(key); notifyAI(); }
+        });
+        finish();
+        if (getGenerationState(key).status === 'failed') trackDiaryEvent(isTask ? '生成待办评价失败' : '生成纪念日留言失败');
     }
 
     const knownIds = new Set(characters.map(c=>c.id));
@@ -324,7 +324,7 @@ export default function ScheduleApp() {
     }
     function roleBubble(entry: SavedEntry) {
         const role = characters.find(c => c.id === (entry.type === 'task' ? pactCharId(entry.record) : entry.record.charId));
-        const doing = pendingAI.has(entry.type + ':' + entry.record.id);
+        const doing = isGenerating(entry);
         const note = splitInlineThinking((entry.type === 'anniversary' ? entry.record.aiThought : entry.record.witnessNote) || '').content.trim();
         if (!role) return note ? <div className="tc-speech"><ContractNote text={note} /><div className="tc-note-actions"><button className="tc-reinvite is-danger" onClick={()=>void deleteNote(entry)}>删除留言</button></div></div> : null;
         const invite = entry.type === 'task' && entry.record.pactKind === 'capsule' ? '请 TA 结合当下回信' : note ? '听' + role.name + '再说一句' : '让' + role.name + '说点什么';
@@ -335,19 +335,16 @@ export default function ScheduleApp() {
                     <ContractNote text={note} />
                     <div className="tc-note-actions">
                         <button className="tc-reinvite" disabled={doing} aria-label={invite + '：' + entry.record.title} onClick={() => void generate(entry)}>
-                            <span>{doing ? role.name + '正在想…' : invite}</span>
+                            <span>{invite}</span>
                         </button>
                         <button className="tc-reinvite is-danger" disabled={doing} onClick={()=>void deleteNote(entry)}>删除{entry.type === 'anniversary' ? '留言' : '见证'}</button>
                     </div>
                 </> : <button className="tc-invite" disabled={doing} aria-label={invite + '：' + entry.record.title} onClick={() => void generate(entry)}>
                     <Sparkle size={13} weight="fill" aria-hidden="true" />
-                    <span>{doing ? role.name + '正在想…' : invite}</span>
+                    <span>{invite}</span>
                 </button>}
             </div>
         </div>;
-    }
-    function errorFor(key: string) {
-        return aiError?.key === key && <p role="alert" className="tc-error">{aiError.message}</p>;
     }
     function taskDeadlineTone(task: Task): 'overdue' | 'today' | 'upcoming' | 'undated' | 'done' {
         if (task.isCompleted) return 'done';
@@ -417,7 +414,7 @@ export default function ScheduleApp() {
                     </div>}
 
                     {(kind === 'capsule' ? opened : task.isCompleted) && roleBubble(entry)}
-                    {errorFor('task:' + task.id)}
+                    <EntryGeneration entry={{ type: 'task', record: task }} onRetry={() => void generate({ type: 'task', record: task })} />
                 </div>
             </div>
         </ContractEntryRow>;
@@ -538,7 +535,7 @@ export default function ScheduleApp() {
                                 <p className="tc-meta">{[anniversaryKinds[record.kind ?? 'once'], record.kind === 'annual' ? undefined : record.date.slice(0,4), characters.find(c => c.id === record.charId)?.name].filter(Boolean).join(' · ')}</p>
                                 {renderAppointment(entry)}
                                 {roleBubble(entry)}
-                                {errorFor('anniversary:' + record.id)}
+                                <EntryGeneration entry={{ type: 'anniversary', record }} onRetry={() => void generate({ type: 'anniversary', record })} />
                             </div>
                         </ContractEntryRow>;
                     })}</div><ContractPager page={currentPage} count={shown.length} onPage={setPage} />

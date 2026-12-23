@@ -42,7 +42,7 @@ vi.mock('./chatContextRange', async importOriginal => ({
     loadCharacterContextMessages: vi.fn(async () => []),
 }));
 vi.mock('./visionApi', () => ({ materializeVisionDescriptions: vi.fn(async messages => messages) }));
-vi.mock('./safeApi', () => ({ safeResponseJson: vi.fn(async () => ({})), extractContent: vi.fn(() => '测试开场正文') }));
+vi.mock('./safeApi', () => ({ safeFetchJson: vi.fn(async (url: string, init: any) => { await mocks.fetch(url, init); return {}; }), extractContent: vi.fn(() => '测试开场正文') }));
 vi.mock('./db', () => ({ DB: {
     getAsset: vi.fn(async () => undefined),
     getRecentMessagesByCharIdAndSource: vi.fn(async () => mocks.rows),
@@ -315,4 +315,30 @@ it('开场展示隐藏协议与译文，保存时仍保留完整原始回复', a
     expect(container.textContent).not.toContain('The character');
     await clickText('走过去');
     expect(mocks.rows[0].content).toBe(raw);
+});
+
+it('重新感知停止或失败时保留原来的开场，成功后才替换', async () => {
+    const { extractContent } = await import('./safeApi');
+    const again = async () => { await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="重新感知"]')!.click()); };
+    vi.mocked(extractContent).mockReturnValueOnce('第一版开场');
+    await act(async () => root.render(React.createElement(DateApp)));
+    await clickText('测试角色'); await clickText('靠近 TA'); await clickText('确认进入');
+    expect(container.textContent).toContain('第一版开场');
+
+    mocks.fetch.mockImplementationOnce(() => new Promise(() => {}));
+    await again();
+    await clickText('停止生成');
+    expect(container.textContent).toContain('第一版开场');
+
+    mocks.fetch.mockRejectedValueOnce(new Error('断网'));
+    await again();
+    expect(container.querySelector('[role=alert]')!.textContent).toContain('断网');
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('第一版开场');
+
+    vi.mocked(extractContent).mockReturnValueOnce('第二版开场');
+    await again();
+    expect(container.textContent).toContain('第二版开场');
+    await clickText('走过去');
+    expect(mocks.rows.map(row => row.content)).toEqual(['第二版开场']);
 });

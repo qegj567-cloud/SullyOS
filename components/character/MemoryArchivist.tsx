@@ -8,8 +8,13 @@ import { DEFAULT_REFINE_PROMPTS } from '../../components/chat/ChatConstants';
 import { buildMemoryArchiveIndex } from '../../utils/memoryArchiveIndex';
 import { CUSTOM_APP_MEMORY_MOOD } from '../../utils/customApps/types';
 import { FIELD_CLASS } from '../os/fieldStyles';
+import { useGeneration } from '../../hooks/useGeneration';
+import { getGenerationState } from '../../utils/generationRuns';
+import GenerationStatus from '../os/GenerationStatus';
+import { memoryRunKey, recallRunInput, rememberRunInput } from '../../utils/memoryRuns';
 
 interface MemoryArchivistProps {
+    charId: string;
     memories: MemoryFragment[];
     refinedMemories: Record<string, string>;
     activeMemoryMonths: string[];
@@ -32,39 +37,44 @@ interface MemoryArchivistProps {
     forceArchiveDefaultPromptId?: string;
 }
 
-const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemories, activeMemoryMonths, charName, userName, onRefine, onDeleteMemories, onUpdateMemory, linkedMemoryEnabled, onToggleActiveMonth, onUpdateRefinedMemory, onDeleteRefinedMemory, onForceArchiveDate, forceArchiveTemplates, forceArchiveDefaultPromptId }) => {
+/** 某一天的重新总结：各天分开跑，状态各看各的 */
+const DaySummaryStatus: React.FC<{ charId: string; date: string; onRetry: (date: string, promptId?: string) => void }> = ({ charId, date, onRetry }) => {
+    const key = memoryRunKey.summarizeDay(charId, date);
+    return <GenerationStatus layout="inline" className="mb-2" generation={useGeneration(key)} onRetry={() => onRetry(date, recallRunInput(key))} />;
+};
+
+const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ charId, memories, refinedMemories, activeMemoryMonths, charName, userName, onRefine, onDeleteMemories, onUpdateMemory, linkedMemoryEnabled, onToggleActiveMonth, onUpdateRefinedMemory, onDeleteRefinedMemory, onForceArchiveDate, forceArchiveTemplates, forceArchiveDefaultPromptId }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    // 每个日期的"强制重总结"运行状态
-    const [forcingDate, setForcingDate] = useState<string | null>(null);
     // 重总结前弹出模板选择器：把 date 存起来打开 modal
     const [forcePickerDate, setForcePickerDate] = useState<string | null>(null);
     const [forcePickerPromptId, setForcePickerPromptId] = useState<string>(forceArchiveDefaultPromptId || '');
 
+    const runForceArchive = (date: string, promptId?: string) => {
+        // 失败后重试沿用这次选的模板
+        rememberRunInput(memoryRunKey.summarizeDay(charId, date), promptId);
+        void onForceArchiveDate?.(date, promptId);
+    };
     const openForcePicker = (date: string) => {
-        if (!onForceArchiveDate || forcingDate) return;
+        if (!onForceArchiveDate || getGenerationState(memoryRunKey.summarizeDay(charId, date)).status === 'running') return;
         // 如果没有模板数据，就退回到原行为——直接跑
         if (!forceArchiveTemplates || forceArchiveTemplates.length === 0) {
-            setForcingDate(date);
-            onForceArchiveDate(date).finally(() => setForcingDate(null));
+            runForceArchive(date);
             return;
         }
         setForcePickerPromptId(forceArchiveDefaultPromptId || forceArchiveTemplates[0].id);
         setForcePickerDate(date);
     };
-    const confirmForcePicker = async () => {
-        if (!forcePickerDate || !onForceArchiveDate) return;
-        const date = forcePickerDate;
-        const promptId = forcePickerPromptId;
+    const confirmForcePicker = () => {
+        if (!forcePickerDate) return;
         setForcePickerDate(null);
-        setForcingDate(date);
-        try { await onForceArchiveDate(date, promptId); } finally { setForcingDate(null); }
+        runForceArchive(forcePickerDate, forcePickerPromptId);
     };
     const [viewState, setViewState] = useState<{
         level: 'root' | 'year' | 'month';
         selectedYear: string | null;
         selectedMonth: string | null;
     }>({ level: 'root', selectedYear: null, selectedMonth: null });
-    const [isRefining, setIsRefining] = useState(false);
+    const refineRun = useGeneration(memoryRunKey.refineMonth(charId, `${viewState.selectedYear}-${viewState.selectedMonth}`));
     const [isManageMode, setIsManageMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [editMemory, setEditMemory] = useState<MemoryFragment | null>(null);
@@ -117,10 +127,13 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
         else if (viewState.level === 'year') setViewState({ level: 'root', selectedYear: null, selectedMonth: null });
     };
 
-    const triggerRefine = async () => {
+    /** 重试时上一次已经确认过覆盖，不再问一遍；失败之后又手改过的要重新确认 */
+    const triggerRefine = async (retry = false) => {
         if (!viewState.selectedYear || !viewState.selectedMonth) return;
         const monthKey = `${viewState.selectedYear}-${viewState.selectedMonth}`;
-        if (refinedMemories?.[monthKey]) {
+        const confirmedKey = `${memoryRunKey.refineMonth(charId, monthKey)}:confirmed`;
+        const current = refinedMemories?.[monthKey] ?? '';
+        if (current && !(retry && recallRunInput(confirmedKey) === current)) {
             const ok = await requestConfirm({
                 title: '重新精炼本月核心记忆？',
                 message: '现有的月度核心记忆及手动修改将被覆盖。',
@@ -129,7 +142,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
             });
             if (!ok) return;
         }
-        setIsRefining(true);
+        rememberRunInput(confirmedKey, current);
         const monthMems = tree[viewState.selectedYear][viewState.selectedMonth];
         const combinedText = monthMems.map(m => `${m.date}: ${m.summary} (${m.mood || '无'})`).join('\n');
 
@@ -149,7 +162,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
             formattedPrompt = `[角色记忆精炼: ${charName} - ${dateStr}]\n${formattedPrompt}`;
         }
 
-        try { await onRefine(viewState.selectedYear, viewState.selectedMonth, combinedText, formattedPrompt); } finally { setIsRefining(false); }
+        await onRefine(viewState.selectedYear, viewState.selectedMonth, combinedText, formattedPrompt);
     };
 
     const toggleSelection = (id: string) => {
@@ -292,12 +305,12 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" /></svg>
                              </button>
                              <button
-                                 onClick={triggerRefine}
-                                 disabled={isRefining || rawMemories.length === 0}
+                                 onClick={() => void triggerRefine()}
+                                 disabled={refineRun.running || rawMemories.length === 0}
                                  title={rawMemories.length === 0 ? '暂无日度记录，无法重新精炼' : undefined}
                                  className="text-xs bg-white text-primary-text px-3 py-1 rounded-full border border-primary/30 shadow-sm hover:bg-primary-fill hover:text-on-primary transition-colors flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
                              >
-                                 {isRefining ? '...' : (refinedContent ? '重新精炼' : '生成')}
+                                 {refinedContent ? '重新精炼' : '生成'}
                              </button>
                         </div>
                     </div>
@@ -315,6 +328,7 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                             <p className="text-[11px] text-primary-text mt-2 leading-tight">角色月度精炼专用提示词，与聊天归档独立。</p>
                         </div>
                     )}
+                    <GenerationStatus layout="inline" className="mb-3" generation={refineRun} onRetry={() => void triggerRefine(true)} />
                     {/* Display Refined Memory Content if exists */}
                     {refinedContent && (
                         <div 
@@ -361,14 +375,14 @@ const MemoryArchivist: React.FC<MemoryArchivistProps> = ({ memories, refinedMemo
                                 {onForceArchiveDate && (
                                     <button
                                         onClick={(e) => { e.stopPropagation(); openForcePicker(date); }}
-                                        disabled={forcingDate === date}
                                         title={`从原始聊天重新总结 ${date}（忽略已隐藏状态）`}
-                                        className="ml-auto text-xs font-normal text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors disabled:opacity-50"
+                                        className="ml-auto text-xs font-normal text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 transition-colors"
                                     >
-                                        {forcingDate === date ? '总结中…' : '重新总结'}
+                                        重新总结
                                     </button>
                                 )}
                             </div>
+                            {onForceArchiveDate && <DaySummaryStatus charId={charId} date={date} onRetry={runForceArchive} />}
                             <div className="bg-white rounded-xl rounded-tl-none border border-slate-100 shadow-sm divide-y divide-slate-100">
                                 {dayMemories.map((mem) => (
                                     <div 

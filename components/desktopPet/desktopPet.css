@@ -1519,6 +1519,11 @@
     border-radius: 50%;
     background: var(--pet-accent-deep);
 }
+/* 手动借看的等待与失败，带可点的停止、重试 */
+.pet-balloon.pet-looking {display: flex; flex-direction: column; gap: 4px; width: 172px; z-index: 3; pointer-events: auto}
+.pet-stage > .pet-looking {top: 6px; left: 50%; bottom: auto; transform: translateX(-50%)}
+.pet-looking-actions {display: flex; gap: 6px}
+.pet-looking-actions button {flex: 1; min-height: 40px; border-radius: 12px; font-weight: 700; background: var(--pet-accent-soft); color: var(--pet-accent-deep)}
 @keyframes pet-reading-pulse {to {opacity: .35}}
 @media (prefers-reduced-motion: no-preference) {
     .pet-reading::before {animation: pet-reading-pulse .78s ease-in-out alternate infinite}

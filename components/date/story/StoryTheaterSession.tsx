@@ -1,3 +1,7 @@
+import GenerationStatus from '../../os/GenerationStatus';
+import { describeGenerationError } from '../../../utils/generationRuns';
+import { annotateFailure, explainFailure, logShownInPlace } from '../../../utils/requestFailure';
+import type { ErrorAdvice } from '../../../utils/errorSelfCheck';
 import {meetingAppearance} from '../../../utils/meetingAppearance';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadStoryActorContext, replaceStoryTheaterReply, STORY_REROLL_INSTRUCTION } from '../../../utils/storyTheaterReply';
@@ -319,6 +323,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const [input, setInput] = useState('');
     const [sending, setSending] = useState(false);
     const [canStop, setCanStop] = useState(false);
+    const [sendFailure, setSendFailure] = useState<{ failure: ErrorAdvice; rerollTarget?: Message; continued: boolean } | null>(null);
     const generationRef = useRef<MeetingGeneration | null>(null);
     React.useLayoutEffect(() => () => { generationRef.current?.stop('退出'); }, [entry.id]);
     const [memoryStatus, setMemoryStatus] = useState('');
@@ -649,13 +654,18 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             method: 'POST',
             signal: generation.signal,
             __sullyHandlesFailure: () => generation.signal.aborted,
+            __sullyShownInPlace: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }),
             __sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose },
         } as RequestInit));
         // describeEmptyStoryCompletion 自己认「达到输出上限」，并指向剧情自己的「最大输出」
         const data = await generation.wait(safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true }));
-        if (!response.ok) throw new Error(describeStoryApiError(response.status, data));
+        if (!response.ok) {
+            const error = new Error(describeStoryApiError(response.status, data));
+            annotateFailure(error, { httpStatus: response.status, advice: explainFailure(response, error, response.status) });
+            throw error;
+        }
         const reportedPromptTokens = Number(data?.usage?.prompt_tokens);
         if (Number.isFinite(reportedPromptTokens) && reportedPromptTokens > 0) onPromptTokens?.(reportedPromptTokens);
         const content = extractContent(data).trim();
@@ -846,6 +856,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         if (archiveLock.current) return;
         sendLock.current = true;
         failedArchiveThisTurn.current = false;
+        setSendFailure(null);
         setSending(true);
         const generation = new MeetingGeneration(rerollTarget ? '重随剧情见面' : '剧情见面生成');
         generationRef.current = generation;
@@ -1026,17 +1037,14 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             }
             generation.finish(false);
             // 接口给的结束原因不进提示，只留在日志里
-            console.error('[StoryTheater] send failed', error, ...(typeof error?.cause === 'string' ? [error.cause] : []));
+            logShownInPlace('[StoryTheater] send failed', error);
             const message = String(error?.message || error);
-            const isOpaqueBrowserFailure = /load failed|failed to fetch|networkerror|network request failed/i.test(message);
-            addToast(
-                isOpaqueBrowserFailure
-                    ? '剧情请求被上游/网关断开，浏览器无法读取真实错误。如同一 API 在其他聊天中正常，可在剧情设置中尝试“不发送高级采样参数”或“400 兼容模式”。请勿连续重发。'
-                    : message.includes('API Error 400') && isStoryUserLastCompatibilityError(message) && !entry.forceUserLastMessage
-                    ? '剧情续写失败：接口返回 400。若提示最后一条消息必须来自用户，可在右上角设置开启“400 兼容模式”；更建议更换模型。'
-                    : `剧情续写失败：${message}`,
-                'error',
-            );
+            const failure = /load failed|failed to fetch|networkerror|network request failed/i.test(message)
+                ? { title: '剧情请求被上游/网关断开，无法读取具体原因', action: '同一 API 在其他聊天中正常时，可在剧情设置中尝试“不发送高级采样参数”或“400 兼容模式”。请勿连续重发。' }
+                : message.includes('API Error 400') && isStoryUserLastCompatibilityError(message) && !entry.forceUserLastMessage
+                    ? { title: '接口返回 400', action: '若提示最后一条消息必须来自用户，可在右上角设置开启“400 兼容模式”；更建议更换模型。' }
+                    : describeGenerationError(error);
+            if (failure) setSendFailure({ failure, rerollTarget, continued: continueRequested });
         } finally {
             generationRef.current = null;
             setCanStop(false);
@@ -1189,7 +1197,10 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                     </button>}
                 </div>}
                 {memoryStatus && <div className='mb-2 flex items-center gap-2 text-[10px] text-violet-600'><SpinnerGap size={13} className='animate-spin' />{memoryStatus}</div>}
-                {!sending && !memoryStatus && !input.trim() && pendingRetryInput && <div className='mb-2 text-[10px] text-violet-600'>上次续写可能已中断，点击推进即可继续</div>}
+                <GenerationStatus tone='light' className='mb-2'
+                    generation={{ running: false, label: '', failure: sendFailure?.failure ?? null, stop: () => {}, dismiss: () => setSendFailure(null) }}
+                    onRetry={() => void send(sendFailure?.rerollTarget, sendFailure?.continued)} />
+                {!sending && !memoryStatus && !sendFailure && !input.trim() && pendingRetryInput && <div className='mb-2 text-[10px] text-violet-600'>上次续写可能已中断，点击推进即可继续</div>}
                 {!sending && !memoryStatus && canWriteOpening && <div className='mb-2 text-[10px] text-violet-600'>准备好了，点击推进让故事写下第一幕</div>}
                 {affinityEnabled && <div className='meeting-story-note mb-2 overflow-hidden rounded-2xl border border-rose-200 bg-rose-50/70'>
                     <button type='button' aria-expanded={showAffinityInput} onClick={() => setShowAffinityInput(value => !value)} className='w-full px-3 py-2.5 flex items-center gap-2 text-left'>

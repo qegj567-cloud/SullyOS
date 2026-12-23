@@ -3,6 +3,8 @@ import { twemojiUrl } from '../../utils/twemoji';
 import { UserImpression } from '../../types';
 import { normalizeUserImpression } from '../../utils/impression';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import type { GenerationView } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 
 const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemove?: (t: string) => void }> = ({ title, tags, color, onRemove }) => (
     <div className="mb-4">
@@ -46,14 +48,16 @@ const MBTIBar: React.FC<{ labelLeft: string; labelRight: string; value: number; 
 
 interface ImpressionPanelProps {
     impression: UserImpression | undefined;
-    isGenerating: boolean;
+    generation: GenerationView;
+    onRetry: () => void;
     onGenerate: (type: 'initial' | 'update') => void;
     onUpdateImpression: (newImp: UserImpression) => void;
     onDelete?: () => void;
 }
 
-const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerating, onGenerate, onUpdateImpression, onDelete }) => {
+const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, generation, onRetry, onGenerate, onUpdateImpression, onDelete }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const isGenerating = generation.running;
     const safeImpression = React.useMemo(() => normalizeUserImpression(impression), [impression]);
 
     const removeTag = (path: string[], tag: string) => {
@@ -88,6 +92,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 >
                     开始深度分析
                 </button>
+                <GenerationStatus generation={generation} onRetry={onRetry} className="w-full text-left" />
             </div>
         );
     }
@@ -101,6 +106,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 </div>
                 <p className="text-sm text-slate-500 font-medium animate-pulse">正在整理你们的长期互动印象...</p>
                 <p className="text-xs text-slate-500">构建思维侧写 / 梳理情绪轨迹</p>
+                <button onClick={generation.stop} disabled={generation.canStop === false} className="min-h-[40px] px-5 rounded-xl bg-white text-[13px] font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95 transition-transform disabled:invisible">停止</button>
             </div>
         );
     }
@@ -109,6 +115,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
 
     return (
         <div className="space-y-6 animate-fade-in pb-10">
+            <GenerationStatus generation={generation} onRetry={onRetry} />
             <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
                 <div>
                     <div className="text-[11px] text-slate-500 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>

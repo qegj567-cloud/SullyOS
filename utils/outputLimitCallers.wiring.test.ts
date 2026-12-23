@@ -21,11 +21,12 @@ describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」',
         expect(group).toContain("...buildGroupLlmParams(ctx.dialogueApi, 'roundRobin'");
         expect(group).not.toMatch(/max_tokens:\s*\d/);
     });
-    it('提示条只放短提示', () => {
+    it('失败说明走公共的归因，不直接放原始报错', () => {
         // 轮询模式的草稿与编排经 describeRoundError：截断说截断、没写出说没写出（utils/groupChat/orchestrate.test.ts 钉文案）
         expect(group).toContain('explicitNotices.push(`${who}：${describeRoundError(error)}`)');
         expect(group).toContain('`群聊编排失败：${describeRoundError(e)}`');
-        expect(group).toContain('isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit)');
+        expect(group).toContain('const failure = describeGenerationError(error);');
+        expect(group.slice(group.indexOf('const failRound'), group.indexOf('// --- Renderers ---'))).not.toMatch(/\b(?:e|err|error)\??\.message/);
     });
     it('轮询模式编排失败有兜底，只记 warn，不点亮「查看报错」', () => {
         const orchestration = group.slice(group.indexOf("stats.orchestration = '失败'"), group.indexOf('// 3) 点名'));
@@ -37,40 +38,42 @@ describe('群聊：主发言跟随对话 API 的「私聊最大生成 Token」',
 describe('单日记忆归档 / 批量总结：撞上限的那天不存，结束时说原因', () => {
     it('消息 App 的单日归档', () => {
         const chat = read('../apps/Chat.tsx');
-        const loop = chat.slice(chat.indexOf("purpose: '单日记忆归档'"), chat.indexOf('归档中断'));
+        const loop = chat.slice(chat.indexOf('const runFullArchive = async'), chat.indexOf("window.addEventListener('home-secrets-updated'"));
         // 判断在存之前：空的和半句的都不存
         expect(loop.indexOf('isOutputLimitReason(readFinishReason(data))')).toBeGreaterThan(0);
-        expect(loop.indexOf('isOutputLimitReason(readFinishReason(data))')).toBeLessThan(loop.indexOf('newMemories.push'));
+        expect(loop.indexOf('isOutputLimitReason(readFinishReason(data))')).toBeLessThan(loop.indexOf('landArchivedDay('));
         expect(loop).toContain('hitOutputLimit = true');
-        expect(loop.match(/outputLimitShortMessage\(true\)/g)?.length).toBe(2);
+        // 全部没成、部分没成两种收尾共用同一句原因
+        expect(loop).toContain('const advice = hitOutputLimit ? outputLimitShortMessage(true)');
+        expect(loop.match(/\$\{advice\}/g)?.length).toBe(2);
         // 一天失败不连累别的天：空正文仍放行，不抛
-        expect(loop).toContain('allowEmptyAtOutputLimit: true');
+        expect(loop).toContain('__sullyAllowEmptyOutput: true');
     });
     it('神经链接的单日强制归档与批量总结', () => {
         const character = read('../apps/Character.tsx');
         const single = character.slice(character.indexOf("purpose: '单日记忆强制归档'"), character.indexOf('重总结失败'));
         expect(single).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));');
         expect(requestFor(character, "purpose: '单日记忆强制归档'")).toContain('__sullyFixedOutputLimit: true');
-        const batch = character.slice(character.indexOf("purpose: '批量记忆总结'"), character.indexOf('批量总结失败: ${e.message}'));
-        expect(batch).toContain('if (isOutputLimitError(e)) hitOutputLimit = true;');
-        expect(batch).toMatch(/if \(data && isTruncatedCompletionAtOutputLimit\(data\)\) \{\s*hitOutputLimit = true;\s*data = null;/);
-        expect(batch).toContain('outputLimitShortMessage(true)');
+        const batch = character.slice(character.indexOf("purpose: '批量记忆总结'"), character.indexOf('批量总结完成，已生成'));
+        // 半句的在写入之前就抛出，算这一天失败；原因带到结束时的说明里
+        expect(batch).toContain('if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));');
+        expect(batch.indexOf('outputLimitIncompleteMessage(true)')).toBeLessThan(batch.indexOf('writeBackToCharacter('));
+        expect(batch).toContain('lastError = e;');
+        expect(batch).toContain('error: lastError');
     });
 });
 
 describe('上限写死的功能声明给公共层，报短版文案', () => {
-    it.each([
-        ['../apps/DateApp.tsx', "purpose },"],
-        ['../apps/Gallery.tsx', "purpose: '照片看图点评'"],
-        ['../apps/JournalApp.tsx', "purpose: '日记归档总结'"],
-    ])('%s', (path, marker) => {
-        const src = read(path);
-        const after = src.slice(src.indexOf(marker));
-        // 只认这次请求取正文的那个解析调用（见面外面多包了一层防重复生成，相册在它前面还有一处读报错体的）
-        const at = after.indexOf('safeResponseJson(response, undefined, {');
-        expect(at).toBeGreaterThan(0);
-        expect(at).toBeLessThan(3000);
-        expect(after.slice(at, at + 100)).toContain('safeResponseJson(response, undefined, { fixedOutputLimit: true })');
+    it('见面', () => {
+        const date = read('../apps/DateApp.tsx');
+        const call = date.slice(date.indexOf('const callLLM = '), date.indexOf('// 每次进入独立记次'));
+        expect(call).toContain('__sullyFixedOutputLimit: true');
+    });
+    it('日记归档总结', () => {
+        expect(requestFor(read('../apps/JournalApp.tsx'), "purpose: '日记归档总结'")).toContain('__sullyFixedOutputLimit: true');
+    });
+    it('相册点评', () => {
+        expect(requestFor(read('../apps/Gallery.tsx'), "purpose: '照片看图点评'")).toContain('__sullyFixedOutputLimit: true');
     });
     it('通话的文本回复', () => {
         const call = read('../apps/CallApp.tsx');

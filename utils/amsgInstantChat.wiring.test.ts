@@ -284,9 +284,10 @@ describe('useChatAI 的分流接缝', () => {
     expect(branchSrc()).toMatch(/showError\(/);
   });
 
-  it('受理成功那一轮不再打脏重传 fire_pack', () => {
+  // 重新生成例外：上传的那份不带旧回复，停止或失败后要按本机实际内容补传。
+  it('受理成功那一轮不再打脏重传 fire_pack（重新生成除外）', () => {
     expect(branchSrc()).toContain('instantChatAccepted = true');
-    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted\) \{[\s\S]{0,200}markAmsgStateDirty\(/);
+    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted \|\| replaces\.length\) \{[\s\S]{0,300}markAmsgStateDirty\(/);
   });
 
   // 情绪评估跟着这一轮一起上云：用户发完就能关页面，评估在 worker 里跑完，结果随

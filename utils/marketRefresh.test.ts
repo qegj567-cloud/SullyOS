@@ -66,7 +66,7 @@ describe('路人一次模型调用',()=>{
  });
  it('leaving or switching off NPCs during generation prevents writeback',async()=>{
   saveFishingMarketState(initial());const before=localStorage.getItem('vr_fishing_market_v1'),controller=new AbortController();
-  vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{controller.abort();return replyFor(options);});await expect(runMarketNPCSession(api,controller.signal)).rejects.toThrow('离开');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
+  vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{controller.abort();return replyFor(options);});await expect(runMarketNPCSession(api,controller.signal)).rejects.toThrow('已停止');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
   vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{localStorage.setItem('vr_sar_club_state_v1','{"npcPreference":"hide"}');return replyFor(options);});await expect(runMarketNPCSession(api)).rejects.toThrow('关闭');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
  });
  it('blocks duplicate clicks while permitting unrelated updates during generation',async()=>{

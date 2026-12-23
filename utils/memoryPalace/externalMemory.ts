@@ -8,6 +8,7 @@
  * - 输出可直接转成 MemoryNode，供后续 embedding / 建链。
  */
 
+import { throwIfAborted } from '../abortSignal';
 import type { MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
@@ -62,6 +63,8 @@ export interface ExternalMemoryBatchResult {
     extracted: number;
     ok: boolean;
     error?: string;
+    /** 原始错误，界面用它换成原因说明 */
+    cause?: unknown;
 }
 
 export interface ExternalMemoryExtractionResult {
@@ -315,19 +318,21 @@ export async function extractExternalMemoryText(
     const importedAt = Date.now();
 
     for (let index = 0; index < chunks.length; index++) {
-        onProgress?.(`正在清洗第 ${index + 1}/${chunks.length} 批（仅整理时间，不压缩内容）…`);
+        throwIfAborted(llmConfig.signal);
+        onProgress?.(`正在清洗第 ${index + 1} / ${chunks.length} 批`);
         let lastError: unknown;
         let completed = false;
         for (let attempt = 0; attempt < 2 && !completed; attempt++) {
             let receivedResponse = false;
             try {
                 if (attempt > 0) {
-                    onProgress?.(`第 ${index + 1}/${chunks.length} 批格式或完整性未通过，正在无损重试…`);
+                    onProgress?.(`第 ${index + 1} / ${chunks.length} 批未通过完整性检查，正在重新清洗`);
                 }
                 const data = await safeFetchJson(
                     `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
                     {
                         method: 'POST',
+                        signal: llmConfig.signal,
                         // 下面自己认「达到输出上限」并给了专门的处理
                         __sullyAllowEmptyOutput: true,
                         headers: {
@@ -367,6 +372,7 @@ export async function extractExternalMemoryText(
                 batches.push({ index: index + 1, total: chunks.length, extracted: nodes.length, ok: true });
                 completed = true;
             } catch (error) {
+                throwIfAborted(llmConfig.signal);
                 lastError = error;
                 console.warn(`🏰 [ExternalImport] 第 ${index + 1}/${chunks.length} 批第 ${attempt + 1} 次清洗未通过`, error, (error as Error)?.cause ?? '');
                 // A timeout/network failure may still be generating upstream; do not bill twice.
@@ -380,6 +386,7 @@ export async function extractExternalMemoryText(
                 extracted: 0,
                 ok: false,
                 error: (lastError as any)?.message || String(lastError),
+                cause: lastError,
             });
             // 搬家按整次原子处理：一批失败后不再消耗后续 API，caller 也不会写入前面批次。
             break;

@@ -29,13 +29,13 @@ import { appendDevDebugLog, makeDebugLogger } from './devDebug';
 import {
   AMSG_INSTANT_CHAT_PENDING_EVENT,
   INSTANT_CHAT_STATUS_CHECK_INTERVAL_MS,
-  clearInstantChatPending,
   drainOutbox,
   failInstantChatPending,
   getInstantChatPending,
   listInstantChatPendings,
   settleInstantChatApiLog,
-  settleInstantChatExpiredNotices,
+  settleInstantRound,
+  isFinalSegment,
   settleLateCloudEmotionEvalLog,
 } from './amsgInstantChat';
 import { recordCompletedCloudApiCall } from './apiCallLog';
@@ -598,6 +598,80 @@ const prepareInboxRetry = async (
   return { replayDirectives: false };
 };
 
+type ReplyStep = <T>(operation: () => Promise<T>) => Promise<T>;
+
+/** 正文落库之后，随最后一条 push 带回来的附赠：好友圈任务销账、情绪评估结果。 */
+const landFinalPushExtras = async (
+  message: ActiveMsg2InboxMessage, charId: string, replyStep: ReplyStep, offloadedCleanups: OffloadedCleanup[],
+): Promise<void> => {
+  if(isLastChunk(message) && message.taskUuid) {
+    const {settleFriendFeedCloudTask}=await import('./friendFeedEmotion');
+    await settleFriendFeedCloudTask(charId,message.taskUuid,true);
+  }
+  // ─── 即时对话（amsg2）的情绪评估结果 ───
+  // 云端跟主回复并行跑完的那份，挂在最后一条 push 的 metadata 上（装不下时挪进
+  // client_state、只留 amsgEmotionRef，见 worker 的 offloadOversizedPush）。
+  // 跟单独一条 emotion_update 消息走同一条消费链：同一个 applyEmotionEvalRaw
+  // 落 buff、同一个 'emotion-innerstate-updated' 喂下一轮、同一个 emotionDone
+  // 熄灯，不另写第二套解析。
+  //
+  // 排在正文落库之后：这一条消息的本体是角色说的那句话，情绪只是附赠，
+  // 顺序反了的话正文出问题时情绪已经先落了。
+  //
+  // amsgEmotionDone 是「这一轮的评估已经有结论了」，成败都带：只在有结果时才发信号的话，
+  // 评估一失败徽章就得亮到十几分钟后才由安全网熄，而用户看到的是「情绪永远不更新」。
+  const emotionDone = (message.metadata as any)?.amsgEmotionDone === true;
+  // 晚投标记：评估没赶上这条回复的顺风车，worker 收尾时才把结果写进旁路存储。
+  // 此刻旁路键多半还是空的，跳过一次性取回（免得白打一个「被下一轮覆盖了」的 warn），
+  // 改为对引用键轮询补落，灯继续亮着。
+  const emotionPending = (message.metadata as any)?.amsgEmotionPending === true;
+  const inlineEmotionUpdate = (message.metadata as any)?.amsgEmotionUpdate;
+  // 这条消息带来了新一轮的情绪结论（成 / 败 / 晚投）→ 上一轮还在跑的补落轮询作废：
+  // 旧结果这时再落下去会盖掉新一轮的 buff。
+  if (emotionDone || emotionPending || (typeof inlineEmotionUpdate === 'string' && !!inlineEmotionUpdate)) {
+    cancelLateEmotionPoll(message.charId);
+  }
+  const emotionUpdateRaw = typeof inlineEmotionUpdate === 'string' && inlineEmotionUpdate
+    ? inlineEmotionUpdate
+    : (emotionPending ? null : await replyStep(async () => fetchOffloadedEmotionUpdate(message, offloadedCleanups)));
+  if (emotionUpdateRaw) {
+    await replyStep(async () => landCloudEmotionResult(message.charId, emotionUpdateRaw));
+  } else if (emotionPending) {
+    const pendingRef = (message.metadata as any)?.amsgEmotionRef;
+    if (typeof pendingRef === 'string' && pendingRef) {
+      startLateEmotionPoll(message.charId, pendingRef, message.charName || '', { taskUuid: message.taskUuid });
+    } else {
+      // 标了 pending 却没给引用键（worker bug）：没法轮询，按「有结论但没结果」收尾。
+      settleLateCloudEmotionEvalLog(message.taskUuid, false);
+      announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
+        charId: message.charId, charName: message.charName || '',
+        reason: '云端情绪评估延迟送达但缺少引用键（可能为 Worker 程序错误），本轮不更新',
+      });
+      announceEmotionDone(message.charId);
+    }
+  } else if (emotionDone) {
+    // 云端跑了但没跑出东西。不静默熄灯——弹一条 toast，否则用户只看到「情绪更新中」灭了、
+    // 情绪没变、没有任何解释。worker 捎回来的那句原因（副 API 的状态码 / 模型没输出）
+    // 直接给用户看：他自己部署的 worker，「可查日志」对多数人等于没说。
+    const workerReason = (message.metadata as any)?.amsgEmotionError;
+    // 统一走 announceChatGen（chatGenEvents 的唯一派发出口），别再手写 dispatchEvent。
+    announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
+      charId: message.charId, charName: message.charName || '',
+      reason: typeof workerReason === 'string' && workerReason
+        ? `云端情绪评估失败——${workerReason}`
+        : '云端情绪评估无输出（副 API 报错或模型未返回内容，可查看 Worker 日志）',
+    });
+  }
+  if (emotionDone || emotionUpdateRaw) {
+    announceEmotionDone(message.charId);
+    activeMsgTrace('runtime-emotion-done', {
+      sessionId: getInstantSessionId(message),
+      messageId: message.messageId,
+      charId: message.charId,
+    });
+  }
+};
+
 const processInboxMessageWithPostProcessing = async (
   message: ActiveMsg2InboxMessage,
   // 由 flushInboxToChat 按 resolveInboxPersistTimestamp 算好: 离线补收 = sentAt,
@@ -836,72 +910,7 @@ const processInboxMessageWithPostProcessing = async (
     sarModuleSurface,
   }));
 
-  if(isLastChunk(message) && message.taskUuid) {
-    const {settleFriendFeedCloudTask}=await import('./friendFeedEmotion');
-    await settleFriendFeedCloudTask(char.id,message.taskUuid,true);
-  }
-  // ─── 即时对话（amsg2）的情绪评估结果 ───
-  // 云端跟主回复并行跑完的那份，挂在最后一条 push 的 metadata 上（装不下时挪进
-  // client_state、只留 amsgEmotionRef，见 worker 的 offloadOversizedPush）。
-  // 跟单独一条 emotion_update 消息走同一条消费链：同一个 applyEmotionEvalRaw
-  // 落 buff、同一个 'emotion-innerstate-updated' 喂下一轮、同一个 emotionDone
-  // 熄灯，不另写第二套解析。
-  //
-  // 排在正文落库之后：这一条消息的本体是角色说的那句话，情绪只是附赠，
-  // 顺序反了的话正文出问题时情绪已经先落了。
-  //
-  // amsgEmotionDone 是「这一轮的评估已经有结论了」，成败都带：只在有结果时才发信号的话，
-  // 评估一失败徽章就得亮到十几分钟后才由安全网熄，而用户看到的是「情绪永远不更新」。
-  const emotionDone = (message.metadata as any)?.amsgEmotionDone === true;
-  // 晚投标记：评估没赶上这条回复的顺风车，worker 收尾时才把结果写进旁路存储。
-  // 此刻旁路键多半还是空的，跳过一次性取回（免得白打一个「被下一轮覆盖了」的 warn），
-  // 改为对引用键轮询补落，灯继续亮着。
-  const emotionPending = (message.metadata as any)?.amsgEmotionPending === true;
-  const inlineEmotionUpdate = (message.metadata as any)?.amsgEmotionUpdate;
-  // 这条消息带来了新一轮的情绪结论（成 / 败 / 晚投）→ 上一轮还在跑的补落轮询作废：
-  // 旧结果这时再落下去会盖掉新一轮的 buff。
-  if (emotionDone || emotionPending || (typeof inlineEmotionUpdate === 'string' && !!inlineEmotionUpdate)) {
-    cancelLateEmotionPoll(message.charId);
-  }
-  const emotionUpdateRaw = typeof inlineEmotionUpdate === 'string' && inlineEmotionUpdate
-    ? inlineEmotionUpdate
-    : (emotionPending ? null : await replyStep(async () => fetchOffloadedEmotionUpdate(message, offloadedCleanups)));
-  if (emotionUpdateRaw) {
-    await replyStep(async () => landCloudEmotionResult(message.charId, emotionUpdateRaw));
-  } else if (emotionPending) {
-    const pendingRef = (message.metadata as any)?.amsgEmotionRef;
-    if (typeof pendingRef === 'string' && pendingRef) {
-      startLateEmotionPoll(message.charId, pendingRef, message.charName || '', { taskUuid: message.taskUuid });
-    } else {
-      // 标了 pending 却没给引用键（worker bug）：没法轮询，按「有结论但没结果」收尾。
-      settleLateCloudEmotionEvalLog(message.taskUuid, false);
-      announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
-        charId: message.charId, charName: message.charName || '',
-        reason: '云端情绪评估延迟送达但缺少引用键（可能为 Worker 程序错误），本轮不更新',
-      });
-      announceEmotionDone(message.charId);
-    }
-  } else if (emotionDone) {
-    // 云端跑了但没跑出东西。不静默熄灯——弹一条 toast，否则用户只看到「情绪更新中」灭了、
-    // 情绪没变、没有任何解释。worker 捎回来的那句原因（副 API 的状态码 / 模型没输出）
-    // 直接给用户看：他自己部署的 worker，「可查日志」对多数人等于没说。
-    const workerReason = (message.metadata as any)?.amsgEmotionError;
-    // 统一走 announceChatGen（chatGenEvents 的唯一派发出口），别再手写 dispatchEvent。
-    announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
-      charId: message.charId, charName: message.charName || '',
-      reason: typeof workerReason === 'string' && workerReason
-        ? `云端情绪评估失败——${workerReason}`
-        : '云端情绪评估无输出（副 API 报错或模型未返回内容，可查看 Worker 日志）',
-    });
-  }
-  if (emotionDone || emotionUpdateRaw) {
-    announceEmotionDone(message.charId);
-    activeMsgTrace('runtime-emotion-done', {
-      sessionId: getInstantSessionId(message),
-      messageId: message.messageId,
-      charId: message.charId,
-    });
-  }
+  await landFinalPushExtras(message, char.id, replyStep, offloadedCleanups);
 
   // ─── push 尾段 ───
   // Memory Palace 缓冲区处理在这里跑 (跟本地 fetch 路径 finally 段对齐, 不依赖 React).
@@ -1596,6 +1605,55 @@ const inFlightInboxCharacters = new Map<string, number>();
 const isAwaitingInboxTimer = (message: ActiveMsg2InboxMessage): boolean =>
   (message.processAttempts ?? 0) > 0 || inboxOrderHolds.has(message.messageId);
 
+/** 这条是不是**欠着的那一轮**（认 taskUuid）的**末段**。 */
+const owesFinalSegment = (message: ActiveMsg2InboxMessage): boolean =>
+  !!message.taskUuid && getInstantChatPending(message.charId)?.uuid === message.taskUuid
+  && isFinalSegment(message.metadata);
+
+/**
+ * 即时对话的「正在输入…」在这里熄：欠着的那一轮的末段到了。不是欠着的末段返回 false。
+ *
+ * 只认 uuid、不认「这个角色开口了」：定时任务的主动消息、被顶掉的上一轮迟到的
+ * 回复都可能先落地，它们不是用户在等的那一轮——按角色销账的话，60s 点名连同
+ * outbox 兜底当场全停，这一轮的推送真丢了就再也没人去补。
+ * 认末段而不是随便哪一段：第一段就销账的话，后续段丢在路上时兜底同样全停，用户永远只看到半截回复。
+ */
+const settleFinalSegment = async (
+  message: ActiveMsg2InboxMessage, settledRounds: SettledInstantRound[], replyStep: ReplyStep,
+): Promise<boolean> => {
+  if (!owesFinalSegment(message)) return false;
+  const uuid = message.taskUuid as string;
+  if (!await settleInstantRound(message.charId, uuid, message.metadata)) return false;
+  scheduleNextInstantChatStatusCheck();
+  // 这条回复是从 outbox 补收回来的 = 真推送没送到 = 那条任务行多半正挂在
+  // 2/4/6 分钟的重试队列里，跑起来就是同一轮的第二份回复。尽力取消；
+  // 正常送达的路不带这个标记（行发完即删，也无从取消），一个多余请求都不发。
+  if ((message.metadata as any)?.amsgOutboxBackfill && await isGloballyEnabledNow()) {
+    // 取消失败别静默吞：重试跑起来就是同一轮的第二份回复（重叠段有落库前的
+    // messageId 去重兜着，多出的段拦不住），至少留下一条可查的痕。
+    ActiveMsgClient.cancelTask(uuid).catch((e) => {
+      if (isAmsgGlobalDisabledError(e)) return;
+      log.warn('补收销账后取消重试任务失败（若重试已在跑，重复段会被落库去重拦下）', { uuid, error: e });
+    });
+  }
+  // 末段先到、中段还丢在路上的乱序场景：销账后 pending 没了，常规兜底不会再看
+  // 这一轮——整批处理完后核对这轮的段落，缺段就补扫一次 outbox 捡回来。
+  settledRounds.push({
+    charId: message.charId, uuid,
+    segIndex: Number((message.metadata as any)?.messageIndex), segTotal: Number((message.metadata as any)?.totalMessages),
+  });
+  // 挂起没传的 fire_pack（销账前挡板拦下的那些）现在可以走了，别等 60s 回看。
+  void flushAmsgState('instant-chat-settled');
+  // SAR 临时模块的一轮收尾（USER_SURFACE 写回用户消息、事件快照、推进回合）。
+  // 挂在这里是借销账的「同一 uuid 只进一次」防重复推进；内部各项自己兜错，不连累
+  // 已落库的消息。
+  // 有意为之的取舍：这一轮已经被 failInstantChatPending 判死（60s 点名超时、云端
+  // 回报失败等）之后回复才到时，待收记录早没了、走不进这里——正文照常落库，但
+  // 不收尾（不推进回合、不写事件 / 用户外显），按「失败不扣回合」处理。
+  await replyStep(async () => settleInstantChatSarModule(message));
+  return true;
+};
+
 const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Promise<string[]> => {
   inboxClaimsInProgress += 1;
   let pendingMessages: ActiveMsg2InboxMessage[];
@@ -1740,6 +1798,13 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
           || await isAlreadyPersisted(message.charId, message.messageId, (message.processAttempts ?? 0) > 0))) {
         log.warn('这条消息已在聊天记录里（补收先到/重试重跑的第二份），丢弃', { messageId: message.messageId, charId: message.charId });
         activeMsgTrace('runtime-inbox-duplicate-dropped', { messageId: message.messageId, charId: message.charId });
+        // 待收记录还在 = 上次气泡写进库以后、收尾之前应用就被关掉了：正文不再重写，把没做完的补上。
+        if (owesFinalSegment(message)) {
+          const cleanups: OffloadedCleanup[] = [];
+          await landFinalPushExtras(message, message.charId, replyStep, cleanups);
+          await settleFinalSegment(message, settledRounds, replyStep);
+          void runOffloadedCleanups(cleanups);
+        }
         continue;
       }
 
@@ -1964,61 +2029,9 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
         charId: message.charId,
       });
 
-      // 即时对话的「正在输入…」在这里熄：**欠着的那一轮**（认 taskUuid）的**末段**到了。
-      // 只认 uuid、不认「这个角色开口了」：定时任务的主动消息、被顶掉的上一轮迟到的
-      // 回复都可能先落地，它们不是用户在等的那一轮——按角色销账的话，60s 点名连同
-      // outbox 兜底当场全停，这一轮的推送真丢了就再也没人去补。
-      // 认末段（messageIndex >= totalMessages）而不是随便哪一段：第一段就销账的话，
-      // 后续段丢在路上时兜底同样全停，用户永远只看到半截回复。段号缺失（单段消息 /
-      // 旧 worker）当末段处理，保持旧行为。
-      const segIndex = Number((message.metadata as any)?.messageIndex);
-      const segTotal = Number((message.metadata as any)?.totalMessages);
-      const isLastSegment = !Number.isFinite(segTotal) || segTotal <= 1
-        || (Number.isFinite(segIndex) && segIndex >= segTotal);
-      const pendingForChar = getInstantChatPending(message.charId);
-      if (pendingForChar && message.taskUuid === pendingForChar.uuid) {
-        if (isLastSegment && clearInstantChatPending(message.charId)) {
-          scheduleNextInstantChatStatusCheck();
-          // 「API 调用记录」里那笔（发出去时记的）在这里补完：用量挂在末条推送上，
-          // 而这里正好是认末段的地方。
-          if (!(message.metadata as any)?.amsgModelCalls) {
-            await settleInstantChatApiLog(pendingForChar.uuid, message.metadata as Record<string, any> | null);
-          }
-          // 随这一轮上云的「任务被作废」回执到这里才真的销账。发出时（worker 回 202）
-          // 只是记账：202 仅表示受理，那一轮要是整个失败了，回执得留着下轮重新注入，
-          // 否则角色永远不知道自己许过的那条排程已经没了。认 uuid，上一轮迟到的结论
-          // 不许销新一轮的账。
-          void settleInstantChatExpiredNotices(message.charId, pendingForChar.uuid);
-          // Only the matching final, persisted instant-chat reply can sign.
-          // A failed collection update must never replay a delivered bubble.
-          await import('./desktopPet/stickerDelivery')
-            .then(m => m.receiveCloudStickerPacks(message.charId, pendingForChar.uuid))
-            .catch(() => log.warn('专属表情仍待收，下次私聊回复时重试'));
-          // 这条回复是从 outbox 补收回来的 = 真推送没送到 = 那条任务行多半正挂在
-          // 2/4/6 分钟的重试队列里，跑起来就是同一轮的第二份回复。尽力取消；
-          // 正常送达的路不带这个标记（行发完即删，也无从取消），一个多余请求都不发。
-          if ((message.metadata as any)?.amsgOutboxBackfill && await isGloballyEnabledNow()) {
-            // 取消失败别静默吞：重试跑起来就是同一轮的第二份回复（重叠段有上面的
-            // messageId 去重兜着，多出的段拦不住），至少留下一条可查的痕。
-            ActiveMsgClient.cancelTask(pendingForChar.uuid).catch((e) => {
-              if (isAmsgGlobalDisabledError(e)) return;
-              log.warn('补收销账后取消重试任务失败（若重试已在跑，重复段会被落库去重拦下）', { uuid: pendingForChar.uuid, error: e });
-            });
-          }
-          // 末段先到、中段还丢在路上的乱序场景：销账后 pending 没了，常规兜底不会再看
-          // 这一轮——整批处理完后核对这轮的段落，缺段就补扫一次 outbox 捡回来。
-          settledRounds.push({ charId: message.charId, uuid: pendingForChar.uuid, segIndex, segTotal });
-          // 挂起没传的 fire_pack（销账前挡板拦下的那些）现在可以走了，别等 60s 回看。
-          void flushAmsgState('instant-chat-settled');
-          // SAR 临时模块的一轮收尾（USER_SURFACE 写回用户消息、事件快照、推进回合）。
-          // 挂在这里是借销账的「同一 uuid 只进一次」防重复推进；内部各项自己兜错，不连累
-          // 已落库的消息。
-          // 有意为之的取舍：这一轮已经被 failInstantChatPending 判死（60s 点名超时、云端
-          // 回报失败等）之后回复才到时，待收记录早没了、走不进这个块——正文照常落库，但
-          // 不收尾（不推进回合、不写事件 / 用户外显），按「失败不扣回合」处理。
-          await replyStep(async () => settleInstantChatSarModule(message));
-        }
-      } else if (!isInstantReply && isLastSegment) {
+      // 欠着的那一轮即时对话在这里收尾；其余只有定时类的末段要记账
+      const settledInstantRound = await settleFinalSegment(message, settledRounds, replyStep);
+      if (!settledInstantRound && !isInstantReply && isFinalSegment(message.metadata)) {
         void recordProactiveCloudApiLog(message);
         // 打包时带进模板的回执，这条定时消息落地了才算告知过，下一次定时消息不再重提
         // （与本地私聊回复成功后 markExpiredNoticesNotified 同一口径）。

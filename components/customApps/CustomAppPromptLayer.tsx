@@ -183,7 +183,7 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
             <pre className="mt-1 max-h-[22vh] overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-slate-700 select-text">{writeJudgeDisplayText(current.judge.text)}</pre>
           </div>
         )}
-        {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : '判断失败'}</p>}
+        {current.judge?.state === 'failed' && <p className="mt-3 text-xs text-amber-700">{current.judge.truncated ? '判断失败：输出上限（max_tokens）太小' : ['判断失败', current.judge.failure?.title].filter(Boolean).join('：')}{current.judge.failure?.action && `。${current.judge.failure.action}`}</p>}
         {card && <div className="mt-3"><CustomAppHtmlPreview html={prompt.text} /></div>}
         <pre className={`mt-3 ${card ? 'max-h-[20vh] font-mono text-xs' : 'max-h-[40vh] font-sans text-sm'} overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-slate-700 select-text`}>{prompt.text}</pre>
         {card && card.textPreview && (

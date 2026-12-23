@@ -550,6 +550,18 @@ var formatAnthropicErrorPayload = (err6, fallback) => {
   if (msg && type && !msg.includes(type)) return `${msg} [${type}]`;
   return msg || type || fallback;
 };
+var STREAM_ERROR_STATUS = {
+  invalid_request_error: 400,
+  authentication_error: 401,
+  billing_error: 402,
+  permission_error: 403,
+  not_found_error: 404,
+  request_too_large: 413,
+  rate_limit_error: 429,
+  api_error: 500,
+  timeout_error: 504,
+  overloaded_error: 529
+};
 function fromAnthropicMessage(message) {
   if (message.type === "error") throw Error(formatAnthropicErrorPayload(message.error, "Anthropic \u8FD4\u56DE\u9519\u8BEF"));
   if (message.type !== "message" || !Array.isArray(message.content)) throw Error("Anthropic \u8FD4\u56DE\u4E86\u65E0\u6548 Messages \u54CD\u5E94");
@@ -582,7 +594,7 @@ function convertAnthropicStream(response) {
     if (event.type === "error") {
       throw Object.assign(
         Error(`API Error: ${formatAnthropicErrorPayload(event.error, "Anthropic \u6D41\u5F0F\u9519\u8BEF")}`),
-        { __sullyUpstreamStreamError: true }
+        { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type] }
       );
     }
     let delta = {}, end = null;
@@ -19489,7 +19501,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.22 (Christmas Express)";
+var APP_VERSION = "v3.23 (Branching Stories)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts

@@ -5,13 +5,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
 import { readAssistantMessage } from '../utils/assistantThinking';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
+import { describeGenerationError } from '../utils/generationRuns';
+import { logShownInPlace, readFailureAdvice } from '../utils/requestFailure';
+import type { GenerationView } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { parseSnippetHtml } from '../utils/searchSnippet';
 import { packageHas } from '../utils/iosPackage';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
-import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
+import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning, X } from '@phosphor-icons/react';
 
 
 // --- Simple Markdown Renderer for Web Content ---
@@ -126,6 +130,7 @@ const BrowserApp: React.FC = () => {
     const [content, setContent] = useState('');
     const [searchResults, setSearchResults] = useState<any[] | null>(null); // New: Store raw search results
     const [isLoading, setIsLoading] = useState(false);
+    const [failure, setFailure] = useState<GenerationView['failure']>(null);
     const [history, setHistory] = useState<string[]>(['home://start']);
     const [historyIndex, setHistoryIndex] = useState(0);
     const [isRealNet, setIsRealNet] = useState(false); // Status indicator
@@ -136,6 +141,10 @@ const BrowserApp: React.FC = () => {
     const [useRealSearch, setUseRealSearch] = useState(localStorage.getItem('browser_use_real_search') === 'true');
 
     // Refs
+    // 正在载入的那次。打开别的页面就中断它，晚到的结果不会显示到新网址下
+    const loadRef = useRef<AbortController | null>(null);
+    useEffect(() => () => loadRef.current?.abort(), []);
+    const cancelLoad = () => { loadRef.current?.abort(); loadRef.current = null; setIsLoading(false); setFailure(null); };
     const scrollRef = useRef<HTMLDivElement>(null);
 
     // Initial Load
@@ -186,6 +195,7 @@ const BrowserApp: React.FC = () => {
         }
 
         if (targetUrl === 'home://start') {
+            cancelLoad();
             setPageTitle("新标签页");
             setContent("");
             setSearchResults(null);
@@ -203,6 +213,7 @@ const BrowserApp: React.FC = () => {
             setCurrentUrl(prevUrl);
             setUrlInput(prevUrl);
             if (prevUrl === 'home://start') {
+                cancelLoad();
                 setPageTitle("新标签页");
                 setContent("");
                 setSearchResults(null);
@@ -224,24 +235,26 @@ const BrowserApp: React.FC = () => {
     };
 
     const handleRefresh = () => {
-        loadPageContent(currentUrl);
+        loadPageContent(currentUrl, true);
     };
 
     // --- Content Loader ---
 
-    const loadPageContent = async (url: string) => {
-        if (!apiConfig.apiKey) {
-            addToast('请先在设置中配置 API Key', 'error');
-            return;
-        }
-
+    /** keepCurrent：刷新当前页。新内容到手才换掉旧的，失败时旧页面留着。 */
+    const loadPageContent = async (url: string, keepCurrent = false) => {
+        loadRef.current?.abort();
+        const controller = new AbortController();
+        loadRef.current = controller;
         setIsLoading(true);
-        setIsRealNet(false); 
-        setSearchResults(null); // Clear previous results
-        setContent(''); // Clear previous content
-        
-        // Scroll to top
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        setFailure(null);
+        const hasPage = keepCurrent && !!(content || searchResults);
+        if (!hasPage) {
+            setIsRealNet(false);
+            setSearchResults(null); // Clear previous results
+            setContent(''); // Clear previous content
+            // Scroll to top
+            if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        }
 
         try {
             const isSearch = url.includes('search?q=');
@@ -252,6 +265,7 @@ const BrowserApp: React.FC = () => {
                 try {
                     // Attempt to fetch from Brave Search
                     const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${query}&count=10`, {
+                        signal: controller.signal,
                         headers: {
                             'Accept': 'application/json',
                             'X-Subscription-Token': braveKey
@@ -261,18 +275,21 @@ const BrowserApp: React.FC = () => {
                     if (res.ok) {
                         const data = await safeResponseJson(res);
                         const results = data.web?.results || [];
+                        if (controller.signal.aborted) return;
                         
+                        setContent('');
                         setSearchResults(results); // RAW RESULTS
                         setIsRealNet(true);
                         setPageTitle(`${query} - 搜索`);
-                        setIsLoading(false);
                         return; // STOP HERE! NO AI.
                     }
                 } catch (e) {
+                    if (controller.signal.aborted) return;
                     console.warn("Real search failed, falling back to AI simulation", e);
                 }
             }
 
+            if (!apiConfig.apiKey) throw new Error('尚未配置 API。请在设置中填写后重试。');
             // Fallback / AI Simulation for Pages
             // Determine Context for AI
             const isXiaohongshu = url.includes('xiaohongshu') || url.includes('小红书');
@@ -310,7 +327,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 userPrompt = `Simulate the full webpage content for: "${url}". Make it detailed and realistic.`;
             }
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -322,14 +339,13 @@ Generate realistic results linking to hypothetical URLs.`;
                     temperature: 0.6,
                     max_tokens: 4000
                 }),
-                __sullyMeta: { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error('网络请求失败');
-            
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+                signal: controller.signal,
+                __sullyShownInPlace: true,
+                __sullyFixedOutputLimit: true,
+            }, 0, 0, { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' });
             const raw = readAssistantMessage(data.choices?.[0]?.message).content.trim();
-            if (!raw) throw new Error('模型未返回网页内容');
+            if (!raw) throw new Error('模型未返回网页内容。请重试。');
+            if (controller.signal.aborted) return;
             
             // Parse Title and Content
             const parts = raw.split('\n');
@@ -341,14 +357,18 @@ Generate realistic results linking to hypothetical URLs.`;
                 title = parts[0].replace('# ', '').trim();
             }
 
+            setIsRealNet(false);
+            setSearchResults(null);
             setPageTitle(title);
             setContent(body);
 
         } catch (e: any) {
-            setContent(`# 无法访问此网站\n\n**错误信息**: ${e.message}\n\n请检查网络连接或 API 设置。`);
-            setPageTitle("Error");
+            if (controller.signal.aborted) return;
+            if (!readFailureAdvice(e)) logShownInPlace('[Browser] 网页生成失败', e);
+            setFailure(describeGenerationError(e));
+            if (!hasPage) setPageTitle('无法访问此网站');
         } finally {
-            setIsLoading(false);
+            if (loadRef.current === controller) { loadRef.current = null; setIsLoading(false); }
         }
     };
 
@@ -478,8 +498,8 @@ Generate realistic results linking to hypothetical URLs.`;
                         <button onClick={() => setShowSettings(true)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full bg-slate-200/50">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.795 23.92 23.92 0 0 1-1.012 5.795m0-11.589a23.849 23.849 0 0 1-4.92 8.192m4.92-8.192a23.856 23.856 0 0 1 4.92 8.192m0 0a23.856 23.856 0 0 1-4.92 8.192m4.92-8.192a23.91 23.91 0 0 1-1.014 5.795m0-11.589A23.849 23.849 0 0 1 18.795 21M6.75 12h.75" /></svg>
                         </button>
-                        <button onClick={handleRefresh} className={`text-slate-400 hover:text-slate-600 p-1 rounded-full ${isLoading ? 'animate-spin text-blue-500' : ''}`}>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                        <button onClick={isLoading ? cancelLoad : handleRefresh} aria-label={isLoading ? '停止载入' : '刷新'} className="text-slate-400 hover:text-slate-600 p-1 rounded-full">
+                            {isLoading ? <X size={16} weight="bold" aria-hidden="true" /> : <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>}
                         </button>
                     </div>
                 </div>
@@ -518,9 +538,12 @@ Generate realistic results linking to hypothetical URLs.`;
                     <div className="p-4 pb-24 min-h-full">
                         {isRealNet && !searchResults && <div className="text-[10px] text-green-600 font-bold bg-green-50 p-2 rounded mb-4 flex items-center gap-2 border border-green-100"><Lightning size={12} weight="fill" /> 已连接 Brave Search 实时网络</div>}
                         
-                        {searchResults ? renderSearchResults() : (
-                            <WebRenderer content={content} />
-                        )}
+                        <GenerationStatus className="mb-4" onRetry={handleRefresh}
+                            layout={content || searchResults ? 'inline' : 'block'}
+                            generation={{ running: isLoading, label: '正在打开页面', failure, stop: cancelLoad, dismiss: () => setFailure(null) }} />
+                        {searchResults ? renderSearchResults() : content ? <WebRenderer content={content} />
+                            // 停止载入后页面是空的
+                            : !isLoading && !failure && <button onClick={handleRefresh} className="mx-auto mt-16 block min-h-[40px] px-5 rounded-full bg-slate-100 text-sm text-slate-600">重新打开此页面</button>}
                     </div>
                 )}
             </div>

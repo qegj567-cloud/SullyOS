@@ -330,6 +330,33 @@ function readHeaderSafe(headers: HeadersInit | undefined, name: string): string 
     }
 }
 
+// 说的是「不收图片」，不是图片格式、大小或链接有问题（那些换模型没用）
+const NO_IMAGE_INPUT = /(?:not|n't|un-?)\s*support\w*.{0,60}(?:image|vision|multi-?modal)(?!\/|\w*\s*(?:format|type|mime|size|media))|(?:image|vision|multi-?modal)(?!\/|\w*\s*(?:format|type|mime|size|media)).{0,60}(?:not|n't|un-?)\s*(?:be )?(?:support|accept|allow|enabl)|unknown variant .{0,3}image_url|no endpoints found that support image|不支持.{0,12}(?:图|视觉|多模态)|(?:图片|图像|视觉|多模态)(?!格式|大小).{0,12}不支持/i;
+
+/**
+ * 状态码和服务商的错误正文 → 下一步做什么。0 是没连上，408 也用于本机等到超时。
+ * 400、403、404、413 原样重试多半还是一样，所以都说清要改哪里。
+ */
+export function httpStatusAction(status: number, body = ''): string {
+    if (status === 401) return '请检查该 API 的 Key。';
+    if (status === 402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body)) return '请检查该 API 的余额或额度。';
+    if (status === 429) return '请求过于频繁或额度受限，请稍后重试。';
+    if (status === 0) return '请检查网络后重试；如仍无法连接，请联系该 API 的服务商。';
+    if (/context.{0,3}(?:length|window)|maximum context|(?:prompt|input|request)\b.{0,20}(?:is )?too long|too many (?:input )?tokens|input token count.{0,40}exceed|上下文.{0,12}(?:超|过长)/i.test(body)) {
+        return '发送的内容超出该模型的上下文长度。请调低上下文条数或归档较早的记录，也可更换上下文更长的模型。';
+    }
+    if ([400, 404, 415, 422].includes(status) && NO_IMAGE_INPUT.test(body)) return '当前模型不支持图片识别，请更换支持识图的模型。';
+    if (/model_not_found|(?:invalid|unknown) model\b|\bmodels?\b.{0,80}(?:not found|not exist|not available|not supported)|no available channels?|无可用渠道|模型.{0,40}(?:不存在|未找到|不支持|不可用)/i.test(body)) {
+        return '该模型不存在或当前不可用。请检查模型名称，或更换模型。';
+    }
+    if (status === 413) return '发送的内容过大。请减少图片或上下文条数后重试。';
+    if (status === 404) return '接口地址或模型名称有误，请检查该 API 的地址和模型名称。';
+    if (status === 403) return '该 Key 无权使用此模型，或服务商拒绝了本次访问。请在服务商后台检查 Key 的权限和可用模型，或更换模型。';
+    if (status === 400 || status === 422) return '服务商不接受本次请求，可能是该模型不支持部分参数。请检查模型名称和 API 配置「高级」中的参数，或更换模型。';
+    if (status === 408 || status === 504 || status === 524) return '模型长时间没有返回结果。请稍后重试；如持续出现，可更换响应更快的模型，或联系该 API 的服务商。';
+    return '请重试；如持续出现，请联系该 API 的服务商。';
+}
+
 export function requestErrorAdvice(routes: ErrorRoutes, request: string, returned: string, status: number, body = '', model?: string, meta?: ApiCallMeta, headers?: HeadersInit): ErrorAdvice | undefined {
     const target = url(request);
     if (!target) return;
@@ -361,8 +388,7 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
             : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
         return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
     }
-    const action = status===401 ? '请检查该 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查该 API 的余额或额度。' : status===429 ? '请求过于频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试；如仍无法连接，请联系该 API 的服务商。' : '请重试；如持续出现，请联系该 API 的服务商。';
-    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
+    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? ' 响应超时' : ' 请求失败'), httpStatusAction(status, body));
 }
 export function siliconAdvice(status: number, body: string) {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'

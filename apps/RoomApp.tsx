@@ -16,8 +16,13 @@ import { sampleImageTopTone, type StatusBarTone } from '../utils/statusBarTonePr
 import TokenImg from '../components/os/TokenImg';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
-import { Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
+import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import type { GenerationTurn } from '../utils/generationRuns';
+import { throwIfAborted } from '../utils/abortSignal';
+import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { CaretLeft, Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
 import { FURNITURE_ICONS } from '../utils/furnitureIcons';
 const Home3DView = React.lazy(() => import('./room3d/Home3DSetupEntry'));
 import WorldHomeApp from './WorldHomeApp';
@@ -357,8 +362,6 @@ const RoomApp: React.FC = () => {
     
     // Extended State
     const [todaysTodo, setTodaysTodo] = useState<RoomTodo | null>(null);
-    // 这一轮生成要了今日计划却没拿到（模型没按格式回、或走了简化版）：面板显示失败和重试，而不是一直「生成中」
-    const [todoGenFailed, setTodoGenFailed] = useState(false);
     const [notebookEntries, setNotebookEntries] = useState<RoomNote[]>([]);
     const [showSidebar, setShowSidebar] = useState(false);
     const [activePanel, setActivePanel] = useState<'todo' | 'notebook' | 'schedule'>('todo');
@@ -366,8 +369,6 @@ const RoomApp: React.FC = () => {
     const [notebookPage, setNotebookPage] = useState(0);
 
     // UI State
-    const [isInitializing, setIsInitializing] = useState(false);
-    const [initStatusText, setInitStatusText] = useState('正在推开房门...');
     const [showLibrary, setShowLibrary] = useState(false);
     const [showRefreshConfirm, setShowRefreshConfirm] = useState(false);
     const [showDevModal, setShowDevModal] = useState(false); // Developer Mode
@@ -382,7 +383,6 @@ const RoomApp: React.FC = () => {
     const [actorState, setActorState] = useState({ x: 50, y: 75, action: 'idle' });
     const [aiBubble, setAiBubble] = useState<{text: string, visible: boolean}>({ text: '', visible: false });
     const [observationText, setObservationText] = useState('');
-    const [roomDescriptions, setRoomDescriptions] = useState<Record<string, ItemInteraction>>({});
     
     // Edit Mode State
     const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -442,6 +442,19 @@ const RoomApp: React.FC = () => {
     const customItemInputRef = useRef<HTMLInputElement>(null);
 
     const char = characters.find(c => c.id === activeCharacterId);
+    const [initStatusText, setInitStatusText] = useState('');
+    const generation = useGeneration(`room:${activeCharacterId}`, {
+        onSettled: outcome => { if (outcome === 'done' && char) void loadRoomRecords(char).catch(error => console.warn('[Room] 生成后刷新失败', error)); },
+    });
+    const isInitializing = generation.running;
+    useEffect(() => {
+        if (!isInitializing) return;
+        const loadingTexts = [generation.label, "正在整理思绪...", "正在擦拭家具...", "正在生成全部物品记忆..."];
+        let textIdx = 0;
+        setInitStatusText(loadingTexts[0]);
+        const textInterval = setInterval(() => setInitStatusText(loadingTexts[++textIdx % loadingTexts.length]), 1200);
+        return () => clearInterval(textInterval);
+    }, [isInitializing, generation.label]);
 
     // chibi 立绘 / 墙 / 地板都可能是 blobref 令牌，先解析成可直接渲染的 url（objectURL / http / data）。
     // ⚠️ 这三个是 hook，必须放在 select/home3D 的 early-return **之前**无条件调用——
@@ -566,9 +579,17 @@ const RoomApp: React.FC = () => {
 
     // --- 1. Selection & Initialization ---
 
+    /** 今日计划、随笔、日程各在自己的表里，进屋和生成完都重读一遍。 */
+    const loadRoomRecords = async (c: CharacterProfile) => {
+        setTodaysTodo(await DB.getRoomTodo(c.id, getVirtualDay(c)));
+        const notes = await DB.getRoomNotes(c.id);
+        setNotebookEntries(notes.sort((a, b) => b.timestamp - a.timestamp));
+        // 日程与房间里的“今天”统一跟随角色时区；旧手机日期 key 会由读取层安全迁移。
+        setRoomSchedule(await getDailyScheduleForChar(c));
+    };
+
     const handleEnterRoom = async (c: CharacterProfile) => {
         setActiveCharacterId(c.id);
-        setTodoGenFailed(false);
         setViewState('room');
         
         // Load Items: Priority -> Character Config > Sully Defaults > Generic Defaults
@@ -594,45 +615,35 @@ const RoomApp: React.FC = () => {
         
         const today = getVirtualDay(c);
         const hasCache = c.lastRoomDate === today && c.savedRoomState;
+        await loadRoomRecords(c);
 
         if (hasCache && c.savedRoomState) {
-            setRoomDescriptions(c.savedRoomState.items || {});
             setAiBubble({ text: c.savedRoomState.welcomeMessage || "...", visible: true });
-            
-            const existingTodo = await DB.getRoomTodo(c.id, today);
-            const existingNotes = await DB.getRoomNotes(c.id);
-            // 日程与房间里的“今天”统一跟随角色时区；旧手机日期 key 会由读取层安全迁移。
-            const existingSchedule = await getDailyScheduleForChar(c);
-            setTodaysTodo(existingTodo);
-            setNotebookEntries(existingNotes.sort((a, b) => b.timestamp - a.timestamp));
-            setRoomSchedule(existingSchedule);
-
             addToast('已恢复今日房间状态', 'info');
         } else {
             // 不在进门时阻塞生成——直接进屋（否则用户要干等很久才进得来）。
-            // 今天的房间内容交给用户进屋后点「更新今日房间」再生成；
-            // 这里只把聊天期间可能已生成的 todo / 随笔 / 日程读出来填上。
-            const existingTodo = await DB.getRoomTodo(c.id, today);
-            const existingNotes = await DB.getRoomNotes(c.id);
-            const existingSchedule = await getDailyScheduleForChar(c);
-            setTodaysTodo(existingTodo);
-            setNotebookEntries(existingNotes.sort((a, b) => b.timestamp - a.timestamp));
-            setRoomSchedule(existingSchedule);
-            setRoomDescriptions({});
+            // 今天的房间内容交给用户进屋后点「更新今日房间」再生成。
             setAiBubble({ text: '', visible: false });
         }
     };
 
+    // 离开期间生成完、或刚生成完时，问候跟着换成新的
+    const todayRoom = char && char.lastRoomDate === getVirtualDay(char) ? char.savedRoomState : undefined;
+    const roomDescriptions: Record<string, ItemInteraction> = todayRoom?.items || {};
+    useEffect(() => {
+        if (todayRoom?.welcomeMessage) setAiBubble({ text: todayRoom.welcomeMessage, visible: true });
+    }, [todayRoom]);
+
     const handleForceRefresh = () => {
         setShowRefreshConfirm(false);
         if (char) {
-            initializeRoomState(char, items, true);
+            void generateRoom(char, items);
         }
     };
 
     // 「更新今日房间」：进屋后由用户主动触发今日房间生成（首次生成无需二次确认）
     const handleGenerateToday = () => {
-        if (char) initializeRoomState(char, items, true);
+        if (char) void generateRoom(char, items);
         trackEvent('生成今天的房间');
     };
 
@@ -680,97 +691,46 @@ const RoomApp: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [characters]);
 
-    // Fallback Initialization: Used when main generation fails due to Safety Block
-    const initializeFallback = async (c: CharacterProfile) => {
+    /** 今天的房间一点内容都没有时，用一句问候顶上；物品不写描述，点开时按「静静地摆放在那里」显示。 */
+    const generateGreetingOnly = async (c: CharacterProfile, todayStr: string, gen: GenerationTurn) => {
+        const fallbackPrompt = `\n\nTask: User entered your room. Just say hello. JSON: { "welcomeMessage": "..." }`;
+        const rawContent = extractContent(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+            body: JSON.stringify({
+                model: apiConfig.model,
+                messages: (await ContextBuilder.buildCharacterRequest({ char: c, user: userProfile, includeDetailedMemories: false, scene: 'offline.room' }, [{ role: "user", content: fallbackPrompt }])),
+                temperature: 0.5,
+                max_tokens: 8000 // Keep it tiny
+            }),
+            signal: gen.signal,
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋降级问候' }));
 
-        try {
-            console.warn("Triggering Room Fallback Initialization");
-            const characterContextInput = { char: c, user: userProfile, includeDetailedMemories: false };
+        // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
+        // ——模型常常直接回一句「你好呀～」而不裹 JSON，这本身就是完美的欢迎语，
+        // 没必要因为「不是合法 JSON」就整个失败降级成 (...)。
+        const parsed = extractJson(rawContent);
+        const cleanText = rawContent.replace(/```json/gi, '').replace(/```/g, '').trim();
+        const welcomeMessage =
+            (parsed && typeof parsed.welcomeMessage === 'string' && parsed.welcomeMessage.trim())
+                ? parsed.welcomeMessage.trim()
+                : (cleanText.slice(0, 200) || "...");
 
-            const fallbackPrompt = `\n\nTask: User entered your room. Just say hello. JSON: { "welcomeMessage": "..." }`;
-            
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ 
-                    model: apiConfig.model, 
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'offline.room' }, [{ role: "user", content: fallbackPrompt }])),
-                    temperature: 0.5,
-                    max_tokens: 8000 // Keep it tiny
-                }),
-                __sullyMeta: {
-                    appId: 'room',
-                    appName: '2D小屋',
-                    charId: c.id,
-                    charName: c.name,
-                    purpose: '小屋降级问候',
-                },
-            } as RequestInit);
-
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                const rawContent = extractContent(data);
-
-                // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
-                // ——模型常常直接回一句「你好呀～」而不裹 JSON，这本身就是完美的欢迎语，
-                // 没必要因为「不是合法 JSON」就整个失败降级成 (...)。
-                const parsed = extractJson(rawContent);
-                const cleanText = rawContent.replace(/```json/gi, '').replace(/```/g, '').trim();
-                const welcomeMessage =
-                    (parsed && typeof parsed.welcomeMessage === 'string' && parsed.welcomeMessage.trim())
-                        ? parsed.welcomeMessage.trim()
-                        : (cleanText.slice(0, 200) || "...");
-
-                const todayStr = getVirtualDay(c);
-                setAiBubble({ text: welcomeMessage, visible: true });
-                // Use generic descriptions for items in fallback mode
-                const fallbackItems: Record<string, any> = {};
-                items.forEach(i => { fallbackItems[i.id] = { description: `This is a ${i.name}.`, reaction: "..." }; });
-                setRoomDescriptions(fallbackItems);
-
-                updateCharacter(c.id, {
-                    lastRoomDate: todayStr,
-                    savedRoomState: {
-                        actorStatus: "Idling...",
-                        welcomeMessage,
-                        items: fallbackItems,
-                        actorAction: 'idle'
-                    }
-                });
-                addToast("这次房间没完全生成好，先用了简化版，可稍后重试。", "info");
-            } else {
-                throw new Error(`Fallback API Error ${response.status}`);
-            }
-        } catch (e) {
-            console.error("Fallback Failed", e);
-            // 连简化版都彻底失败（网络/接口错误）：给个柔和的兜底气泡，别只显示冷冰冰的 (...)
-            setAiBubble({ text: "（似乎有点走神……过会儿再来看看吧）", visible: true });
-        } finally {
-            setIsInitializing(false);
-        }
+        gen.commit();
+        // 等待期间当天的房间可能已经生成，简化版不盖它
+        updateCharacter(c.id, prev => prev.lastRoomDate === todayStr && prev.savedRoomState ? {} : {
+            lastRoomDate: todayStr,
+            savedRoomState: { actorStatus: "Idling...", welcomeMessage, items: {}, actorAction: 'idle' }
+        });
     };
 
-    const initializeRoomState = async (c: CharacterProfile, currentItems: RoomItem[], force: boolean = false) => {
-
+    const generateRoom = (c: CharacterProfile, currentItems: RoomItem[]) => generation.run(`正在打扫${c.name}的房间`, async gen => {
         // 不能静默 return：API 配置缺失时「更新今日房间」会变成点了毫无反应的死按钮
         // （用户现场：localStorage 被清 → os_api_config 丢失 → 此处静默退出）。
-        if (!apiConfig?.baseUrl || !apiConfig?.apiKey) {
-            addToast('请先在「设置」中配置 API（生成今日房间需要调用模型）', 'error');
-            return;
-        }
-
-        setIsInitializing(true);
-        setTodoGenFailed(false);
-        let todoRequested = false;
-        const loadingTexts = [`正在打扫${c.name}的房间...`, "正在整理思绪...", "正在擦拭家具...", "正在生成全部物品记忆..."];
-        let textIdx = 0;
-        const textInterval = setInterval(() => {
-            setInitStatusText(loadingTexts[textIdx % loadingTexts.length]);
-            textIdx++;
-        }, 1200);
-
+        if (!apiConfig?.baseUrl || !apiConfig?.apiKey) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
+        const todayStr = getVirtualDay(c);
         try {
-            const todayStr = getVirtualDay(c);
             // 时间一律按角色自己的时区读（没开自定义时区就是本机）。
             // 必须和 buildCoreContext 注入的「当前时间」同源：那边早就按角色时区折算了，
             // 这里再塞一份本机时间就等于在同一个 prompt 里给了模型两个互相矛盾的钟。
@@ -780,17 +740,8 @@ const RoomApp: React.FC = () => {
             const nowDateStr = now.toLocaleDateString();
             const tzSuffix = charTz ? `（你所在时区：${tzLabel(charTz)}，这是你那边的当地时间）` : '';
             
-            let existingTodo = await DB.getRoomTodo(c.id, todayStr);
-            const existingNotes = await DB.getRoomNotes(c.id);
-            const existingSchedule = await getDailyScheduleForChar(c);
-            setNotebookEntries(existingNotes.sort((a, b) => b.timestamp - a.timestamp));
-            setRoomSchedule(existingSchedule);
-            
+            const existingTodo = await DB.getRoomTodo(c.id, todayStr);
             const shouldGenerateTodo = !existingTodo;
-            todoRequested = shouldGenerateTodo;
-            if (existingTodo) {
-                setTodaysTodo(existingTodo);
-            }
 
             const recentMsgs = await loadCharacterContextMessages(c);
             // Increased context from 20 to 50
@@ -864,7 +815,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             // CONSOLE LOG REMOVED FOR PRODUCTION CLEANUP
 
             // FIX: Add Safety Settings & Lower Temperature
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ 
@@ -880,103 +831,91 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
                     ]
                 }),
-                __sullyMeta: {
-                    appId: 'room',
-                    appName: '2D小屋',
+                signal: gen.signal,
+                __sullyFixedOutputLimit: true,
+            }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋进房状态生成' });
+            const content = extractContent(data);
+            if (!content) throw new Error("模型返回内容为空。请重试。");
+
+            // 用鲁棒的 extractJson 兜底：会处理 markdown 围栏、前后多余文字、尾随逗号、
+            // 单引号、未转义的内层引号、被截断的 JSON、{"result":{...}} 包裹等常见掉格式情况。
+            const result = extractJson(content);
+            if (!result) throw new Error("模型返回的内容格式有误。请重新生成。");
+
+            // 等待期间角色已删除：不再写回任何内容
+            if (!await DB.getCharacter(c.id)) return;
+            gen.commit();
+
+            updateCharacter(c.id, prev => ({
+                lastRoomDate: todayStr,
+                savedRoomState: {
+                    actorStatus: result.actorStatus,
+                    welcomeMessage: result.welcomeMessage || "Welcome!",
+                    items: result.items || (prev.lastRoomDate === todayStr ? prev.savedRoomState?.items : undefined) || {},
+                    actorAction: 'idle'
+                }
+            }));
+
+            // 房间到这里已经生成好，后面的计划和随笔各存各的：写入失败只提示，不当成整次失败重来
+            const unsaved: string[] = [];
+            const saveExtra = async (what: string, work: () => Promise<void>) => {
+                try { await work(); }
+                catch (error) { console.error(`[Room] ${what}保存失败`, error); unsaved.push(what); }
+            };
+
+            // 2. Handle To-Do (Only if we requested it)
+            const todoTexts = Array.isArray(result.todoList)
+                ? result.todoList.filter((t: unknown): t is string => typeof t === 'string' && !!t.trim())
+                : [];
+            if (shouldGenerateTodo && todoTexts.length > 0) await saveExtra('今日计划', async () => {
+                if (await DB.getRoomTodo(c.id, todayStr)) return;
+                await DB.saveRoomTodo({
+                    id: `${c.id}_${todayStr}`,
                     charId: c.id,
-                    charName: c.name,
-                    purpose: '小屋进房状态生成',
-                },
-            } as RequestInit);
-
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                const content = extractContent(data);
-                
-                // CRITICAL FIX: Empty content check triggers fallback
-                if (!content) {
-                    throw new Error("AI returned empty response (Safety Block suspected).");
-                }
-
-                // 用鲁棒的 extractJson 兜底：会处理 markdown 围栏、前后多余文字、尾随逗号、
-                // 单引号、未转义的内层引号、被截断的 JSON、{"result":{...}} 包裹等常见掉格式情况。
-                const result = extractJson(content);
-                if (!result) throw new Error("JSON Parse Failed");
-                
-                setAiBubble({ text: result.welcomeMessage || "Welcome!", visible: true });
-                if (result.items) setRoomDescriptions(result.items);
-
-                updateCharacter(c.id, {
-                    lastRoomDate: todayStr,
-                    savedRoomState: {
-                        actorStatus: result.actorStatus,
-                        welcomeMessage: result.welcomeMessage,
-                        items: result.items || {},
-                        actorAction: 'idle'
-                    }
+                    date: todayStr,
+                    items: todoTexts.map((t: string) => ({ text: t, done: false })),
+                    generatedAt: Date.now()
                 });
+                await DB.saveMessage({
+                    charId: c.id,
+                    role: 'system',
+                    type: 'text',
+                    content: `[系统: ${c.name} 制定了今日计划: ${todoTexts.join(', ')}]`
+                });
+            });
 
-                // 2. Handle To-Do (Only if we requested it)
-                const todoTexts = Array.isArray(result.todoList)
-                    ? result.todoList.filter((t: unknown): t is string => typeof t === 'string' && !!t.trim())
-                    : [];
-                if (shouldGenerateTodo && todoTexts.length === 0) setTodoGenFailed(true);
-                if (shouldGenerateTodo && todoTexts.length > 0) {
-                    const newTodo: RoomTodo = {
-                        id: `${c.id}_${todayStr}`,
-                        charId: c.id,
-                        date: todayStr,
-                        items: todoTexts.map((t: string) => ({ text: t, done: false })),
-                        generatedAt: Date.now()
-                    };
-                    await DB.saveRoomTodo(newTodo);
-                    setTodaysTodo(newTodo);
-                    
-                    await DB.saveMessage({
-                        charId: c.id,
-                        role: 'system',
-                        type: 'text',
-                        content: `[系统: ${c.name} 制定了今日计划: ${todoTexts.join(', ')}]`
-                    });
-                }
-
-                // 3. Handle Notebook
-                if (result.notebookEntry) {
-                    // Create message first to get ID
-                    const msgContent = `[系统: ${c.name} 在记事本上写道: \n"${result.notebookEntry.content}"]`;
-                    
-                    const msgId = await DB.saveMessage({
-                        charId: c.id,
-                        role: 'system',
-                        type: 'text',
-                        content: msgContent
-                    });
-
-                    const newNote: RoomNote = {
-                        id: `note-${Date.now()}`,
-                        charId: c.id,
-                        timestamp: Date.now(),
-                        content: result.notebookEntry.content,
-                        type: result.notebookEntry.type || 'thought',
-                        relatedMessageId: msgId
-                    };
-                    await DB.saveRoomNote(newNote);
-                    setNotebookEntries(prev => [newNote, ...prev]);
-                }
-
-            } else { throw new Error(`API Error ${response.status}`); }
-
-        } catch (e: any) { 
-            console.error("Room Init Failed, switching to Fallback", e); 
-            // 简化版只要一句问候，不带今日计划
-            if (todoRequested) setTodoGenFailed(true);
-            // Trigger Fallback
-            await initializeFallback(c);
-        } finally { 
-            clearInterval(textInterval); 
-            setIsInitializing(false); 
+            // 3. Handle Notebook
+            if (result.notebookEntry?.content) await saveExtra('随笔', async () => {
+                // Create message first to get ID
+                const msgId = await DB.saveMessage({
+                    charId: c.id,
+                    role: 'system',
+                    type: 'text',
+                    content: `[系统: ${c.name} 在记事本上写道: \n"${result.notebookEntry.content}"]`
+                });
+                await DB.saveRoomNote({
+                    id: `note-${Date.now()}`,
+                    charId: c.id,
+                    timestamp: Date.now(),
+                    content: result.notebookEntry.content,
+                    type: result.notebookEntry.type || 'thought',
+                    relatedMessageId: msgId
+                });
+            });
+            if (unsaved.length > 0) addToast(`房间已更新，${unsaved.join('、')}保存失败`, 'error');
+        } catch (error) {
+            throwIfAborted(gen.signal);
+            // 当天没有房间时才用简化版顶上；原因照样在原处显示，可以重试
+            const latest = await DB.getCharacter(c.id);
+            if (latest && !(latest.lastRoomDate === todayStr && latest.savedRoomState) && !isProviderConsentDeclined(error)) {
+                await generateGreetingOnly(c, todayStr, gen).catch(fallbackError => {
+                    throwIfAborted(gen.signal);
+                    console.warn('[Room] 简化版也没有生成', fallbackError);
+                });
+            }
+            throw error;
         }
-    };
+    });
 
     const handleLookAt = async (item: RoomItem, e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
@@ -1979,7 +1918,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
 
     // 今天的房间是否已生成（lastRoomDate 命中今日即视为已生成）——决定是否提示「更新今日房间」
     const todayGenerated = !!char && char.lastRoomDate === getVirtualDay(char);
-    const todoPanelStatus = getRoomTodoPanelStatus({ hasTodo: !!todaysTodo, generating: isInitializing, failed: todoGenFailed, dayGenerated: todayGenerated });
+    const todoPanelStatus = getRoomTodoPanelStatus({ hasTodo: !!todaysTodo, generating: isInitializing, failed: !!generation.failure, dayGenerated: todayGenerated });
 
     const renderTemplateButton = (template: BuiltInRoomTemplate, onSelect: (template: BuiltInRoomTemplate) => void, actionLabel: string) => (
         <button
@@ -2012,12 +1951,14 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 慢是必然的，这里用小字向用户解释清楚为什么。进门本身不再触发它。 */}
             {isInitializing && (
                 <div className="absolute inset-0 z-[500] bg-white flex flex-col items-center justify-center animate-fade-in px-10 text-center">
+                    <button onClick={() => { if (launchedFromDesktopRef.current) closeApp(); else setViewState('select'); }} aria-label="返回" className="absolute left-4 p-2 rounded-full bg-white shadow-md text-slate-600 active:scale-90 transition-transform" style={{ top: 'max(3rem, var(--chrome-top))' }}><CaretLeft size={24} weight="bold" /></button>
                     <div className="text-4xl mb-4 animate-bounce"><Door size={48} className="text-slate-400" /></div>
-                    <p className="text-sm font-bold text-slate-500">{initStatusText}</p>
+                    <p role="status" className="text-sm font-bold text-slate-500">{initStatusText}</p>
                     <p className="text-[11px] text-slate-400/90 leading-[1.7] mt-3 max-w-[268px]">
                         正在一趟把整个房间「读」出来——TA 此刻的状态、屋里<b className="text-slate-500">每一件物品</b>的样子和 TA 的反应、今天的计划与随笔，都在这一次里生成。
                         <br />物件越多越久，但只生成这一次，生成后就能一口气全看完，之后点哪件都不再等待。
                     </p>
+                    <button onClick={generation.stop} disabled={generation.canStop === false} className="disabled:invisible mt-6 min-h-[40px] px-6 rounded-xl bg-white text-slate-600 text-[13px] font-bold ring-1 ring-slate-200 active:scale-95 transition-transform">停止</button>
                 </div>
             )}
 
@@ -2236,7 +2177,13 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             {observationText && mode === 'view' && <div className="absolute left-4 right-4 bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="text-slate-400 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
 
             {/* 「更新今日房间」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
-            {mode === 'view' && !todayGenerated && !isInitializing && !observationText && (
+            {mode === 'view' && !observationText && generation.failure && (
+                <div className="absolute left-4 right-4 z-[90]" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
+                    <GenerationStatus generation={generation} className="shadow-2xl" onRetry={() => { if (char) void generateRoom(char, items); }}
+                        text={{ lead: Object.keys(roomDescriptions).length ? '今天已有的房间内容仍保留。' : todayGenerated ? '暂时只有一句问候。' : undefined }} />
+                </div>
+            )}
+            {mode === 'view' && !todayGenerated && !isInitializing && !observationText && !generation.failure && (
                 <div className="absolute left-4 right-4 bg-white p-4 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up flex items-center gap-3" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     <div className="w-10 h-10 rounded-xl bg-primary-light flex items-center justify-center shrink-0">
                         <Door size={22} className="text-primary" />

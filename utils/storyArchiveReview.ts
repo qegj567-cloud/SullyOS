@@ -94,7 +94,7 @@ async function withReviewLock<T>(entryId: string, work: () => Promise<T>): Promi
 }
 
 /** Extract once. Until confirmation only the editable draft exists, and original floors remain visible. */
-export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigger: 'auto' | 'manual'): Promise<StoryTheaterEntry | null> {
+export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigger: 'auto' | 'manual', signal?: AbortSignal): Promise<StoryTheaterEntry | null> {
     return withReviewLock(entryId, async () => {
         const entry = await freshEntry(entryId);
         if (entry.pendingArchiveReview) return entry;
@@ -111,7 +111,7 @@ export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigg
         const time = storyArchiveTimeContext(entry, history, batch);
         const draft: StoryArchiveReviewDraft = {
             id: makeStoryTheaterId(), revision: 0, strategy: trigger === 'manual' ? 'summary' : entry.archiveStrategy,
-            items: parseItems(await generateStoryArchiveSummary(entry.title, batch, api, resolveTheaterEntryCharMeta(entry), true, time.fork, time.previous)),
+            items: parseItems(await generateStoryArchiveSummary(entry.title, batch, api, resolveTheaterEntryCharMeta(entry), true, time.fork, time.previous, signal)),
             fromMessageId: batch[0].id, toMessageId: batch[batch.length - 1].id,
             messageCount: batch.length, sourceDigest: sourceDigest(batch, time),
         };

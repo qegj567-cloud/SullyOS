@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abortSignal';
 import type { APIConfig, Message, StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { getCharNameById } from './charNameRegistry';
@@ -54,6 +55,7 @@ export async function generateStoryArchiveSummary(
     forReview = false,
     branchStartDate?: string,
     previousStoryDate?: string,
+    signal?: AbortSignal,
 ): Promise<string> {
     if (!api.baseUrl || !api.model) throw new Error('请先配置主 API');
     const firstLocalFloor = branchStartDate?.trim() ? messages.findIndex(row => !row.metadata?.theaterInheritedFloor) : -1;
@@ -70,6 +72,7 @@ export async function generateStoryArchiveSummary(
     }).join('\n\n');
     const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
+        signal,
         __sullyAllowEmptyOutput: true,
         __sullyTimeoutIncludesBody: true,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
@@ -80,6 +83,7 @@ export async function generateStoryArchiveSummary(
             { role: 'user', content: `剧情：${title}\n${previousStoryDate ? '本批原文开始前最近的剧情时间标记：' + previousStoryDate + '。之后的故事时间按原文推进。\n' : ''}\n${transcript}` },
         ] }),
     }, 0, 180_000, { appId: 'date', appName: '见面', ...meta, purpose: forReview ? '提取剧情归档草稿' : '剧情事件盒总结' });
+    throwIfAborted(signal);
     return parseStoryArchiveSummary(data);
 }
 
@@ -788,7 +792,7 @@ export async function truncateStoryTheaterFrom(
 }
 
 /** Manual archiving includes the newest completed reply, with no automatic keep window. */
-export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>): Promise<StoryTheaterEntry> {
+export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>, signal?: AbortSignal): Promise<StoryTheaterEntry> {
     if (draft.writesToCharacterMemory) throw new Error('手动总结仅用于虚构剧场');
     const release = acquireArchiveLock(draft.id, `manual:${draft.id}`, '正在总结，请稍候');
     try {
@@ -803,7 +807,7 @@ export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<A
         if (!rows.length) throw new Error('暂无待总结的剧情');
         if (rows[rows.length - 1].role !== 'assistant') throw new Error('请在本轮回复完成后再总结');
         const time = storyArchiveTimeContext(draft, history, rows);
-        const summary = await generateStoryArchiveSummary(draft.title, rows, api, resolveTheaterEntryCharMeta(draft), false, time.fork, time.previous);
+        const summary = await generateStoryArchiveSummary(draft.title, rows, api, resolveTheaterEntryCharMeta(draft), false, time.fork, time.previous, signal);
         const db = await openDB();
         return await new Promise<StoryTheaterEntry>((resolve, reject) => {
             const tx = db.transaction(['story_theaters', 'messages'], 'readwrite');
@@ -836,7 +840,7 @@ export async function archiveStoryManually(draft: StoryTheaterEntry, api: Pick<A
     } finally { release(); }
 }
 
-export async function regenerateStoryArchiveSummary(entryId: string, archiveId: string, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>): Promise<StoryTheaterEntry> {
+export async function regenerateStoryArchiveSummary(entryId: string, archiveId: string, api: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model'>, signal?: AbortSignal): Promise<StoryTheaterEntry> {
     const release = acquireArchiveLock(entryId, JSON.stringify([entryId, archiveId]), '该事件盒正在重新总结，请稍候');
     try {
         const entry = (await DB.getStoryTheaters()).find(item => item.id === entryId);
@@ -846,7 +850,7 @@ export async function regenerateStoryArchiveSummary(entryId: string, archiveId: 
         const history = storyRows(await DB.getMessagesByCharId(storyTheaterThreadId(entryId), true), storyTheaterThreadId(entryId));
         const messages = archiveRows(history, entryId, archive);
         const time = storyArchiveTimeContext(entry, history, messages);
-        const summary = await generateStoryArchiveSummary(entry.title, messages, api, resolveTheaterEntryCharMeta(entry), false, time.fork, time.previous);
+        const summary = await generateStoryArchiveSummary(entry.title, messages, api, resolveTheaterEntryCharMeta(entry), false, time.fork, time.previous, signal);
         const db = await openDB();
         return await new Promise<StoryTheaterEntry>((resolve, reject) => {
             const tx = db.transaction(['story_theaters', 'messages'], 'readwrite');

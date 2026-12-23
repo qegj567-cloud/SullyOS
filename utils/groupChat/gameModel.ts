@@ -37,6 +37,7 @@ async function complete(
             max_tokens: maxTokens, stream: api.stream ?? false,
         }),
         signal,
+        __sullyShownInPlace: true, // 失败写在牌桌上
     }, 0, 90_000, meta);
     checkCancelled(signal);
     const reply = extractContent(data);

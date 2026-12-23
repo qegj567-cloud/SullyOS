@@ -147,6 +147,32 @@ describe('regenerateEventBoxSummary', () => {
         expect(result.summary.content).toBe(content);
     });
 
+    it('请求失败时报请求的原因，不说成回复不能用；停止后不再请求', async () => {
+        const denied = Object.assign(new Error('API Error 401'), { httpStatus: 401 });
+        mocks.safeFetchJson.mockRejectedValue(denied);
+        await expect(regenerateEventBoxSummary('box-1', llmConfig, embeddingConfig, '角色甲')).rejects.toBe(denied);
+
+        mocks.safeFetchJson.mockReset();
+        const stop = new AbortController();
+        mocks.safeFetchJson.mockImplementationOnce(async () => { stop.abort(); throw stop.signal.reason; });
+        await expect(regenerateEventBoxSummary('box-1', { ...llmConfig, signal: stop.signal }, embeddingConfig, '角色甲'))
+            .rejects.toMatchObject({ name: 'AbortError' });
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
+        expect((await MemoryNodeDB.getById('summary-1'))?.content).toContain('旧坏总结');
+    });
+
+    it('自动压缩途中停止：安静结束，不进「查看报错」，也不再压下一个盒子', async () => {
+        const seen = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await EventBoxDB.save({ ...box(), liveMemoryIds: ['live-1', 'live-2', 'live-3', 'live-4'] });
+        const stop = new AbortController();
+        mocks.safeFetchJson.mockReset();
+        mocks.safeFetchJson.mockImplementationOnce(async () => { stop.abort(); throw stop.signal.reason; });
+        expect(await maybeCompressEventBoxes(['box-1', 'box-1'], { ...llmConfig, signal: stop.signal }, embeddingConfig, '角色甲')).toMatchObject({ compressed: 0 });
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
+        expect(seen).not.toHaveBeenCalled();
+        seen.mockRestore();
+    });
+
     it('首次输出未完成时拒绝写入，即使返回的 JSON 恰好可解析', async () => {
         const truncated = completion('未完成的正文');
         (truncated.choices[0] as any).finish_reason = 'length';
@@ -319,7 +345,7 @@ describe('regenerateEventBoxSummary', () => {
         await entered;
         try {
             await expect(regenerateEventBoxSummary('box-1', llmConfig, embeddingConfig, '角色')).rejects.toThrow('正在整合');
-            expect(await maybeCompressEventBoxes(['box-1'], llmConfig, embeddingConfig, '角色')).toEqual({ compressed: 0, skipped: 1 });
+            expect(await maybeCompressEventBoxes(['box-1'], llmConfig, embeddingConfig, '角色')).toMatchObject({ compressed: 0, skipped: 1 });
             expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
         } finally { release(); }
         await rejected;

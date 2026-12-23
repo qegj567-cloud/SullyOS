@@ -55,6 +55,7 @@ function setup(overrides: {
     confirmOverLimit: vi.fn(async () => false),
     notifyAutoLimit: vi.fn(),
     setModelBusy: vi.fn(),
+    notifyModelFailed: vi.fn(),
     ...overrides.ui,
   };
   const data = {
@@ -599,6 +600,7 @@ describe('调模型：用户触发与次数', () => {
     await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).rejects.toThrow('model_failed');
     expect(ctx.counts.auto).toBe(1);
     expect(vi.mocked(ctx.ui.setModelBusy).mock.calls).toEqual([[true], [false]]);
+    expect(ctx.ui.notifyModelFailed).toHaveBeenCalledWith('chat', expect.any(Error));
     await expect(generate(ctx, { purpose: 'tick', prompt: 'hi' })).resolves.toBeTruthy();
   });
 });
@@ -616,6 +618,7 @@ describe('调模型：请求内容', () => {
     ctx.dispose();
     await expect(pending).rejects.toThrow();
     expect(signal.aborted).toBe(true);
+    expect(ctx.ui.notifyModelFailed).not.toHaveBeenCalled();
   });
 
   it('输入长度封顶，输出上限原样交给数据层按对话 API 的设置封顶', async () => {

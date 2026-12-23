@@ -1501,7 +1501,7 @@ export const buildIdentityErrorAdvice = (input: {
     if (failureKind === 'stream-interrupted') {
         return {
             title: `${identity.source} 传输中途断开`,
-            action: '已收到服务商响应头但流式读取中断，请保持前台重试一次；持续出现可尝试更换节点或联系服务商。',
+            action: '回复接收到一半时连接断开。请保持应用在前台重试；如持续出现，可更换网络，或联系该 API 的服务商。',
         };
     }
     if (identity.impactHint) {

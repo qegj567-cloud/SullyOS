@@ -134,6 +134,27 @@ describe('群聊小游戏面板', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
+    it('开局等待时能停，回到选人页；有人失败时写明原因，重试不再问已经作答的人', async () => {
+        let hold = true;
+        ask.mockImplementation((id: string) => hold ? new Promise(() => {})
+            : id === 'b' && ask.mock.calls.filter(([who]) => who === 'b').length < 3 ? Promise.reject(new TypeError('Failed to fetch'))
+                : Promise.resolve(JSON.stringify({ choice: '面包店', reason: '理由' })));
+        await click('默契避雷'); await click('开始本局');
+        await click('停止');
+        expect((ask.mock.calls[0][2] as AbortSignal).aborted).toBe(true);
+        expect(button('开始本局').disabled).toBe(false);
+        hold = false;
+        await click('开始本局');
+        const alert = table().querySelector('[role=alert]')!.textContent!;
+        expect(alert).toContain('API 请求失败');
+        expect(alert).not.toContain('Failed to fetch');
+        ask.mockClear();
+        ask.mockResolvedValue(JSON.stringify({ choice: '面包店', reason: '理由' }));
+        await click('重试');
+        expect(ask.mock.calls.map(([id]) => id)).toEqual(['b']);
+        expect(button('锁定选择')).toBeDefined();
+    });
+
     it('identifies failed visual guesses without inventing a score or blocking a human win', async () => {
         vision.enabled = true;
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

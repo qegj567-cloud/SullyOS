@@ -10,7 +10,7 @@ import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { isImageValue } from '../utils/blobRef';
 import { DEFAULT_STICKERS, placeReplyStickers, REPLY_STICKER_STRIP_TOP, stickerImageUrl } from '../utils/diaryStickers';
-import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
+import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import { normalizeMessageContent } from '../utils/messageFormat';
 import { injectMemoryPalace, ingestDiaryToPalace, resolveMemoryPalaceLlm, type DiaryIngestResult } from '../utils/memoryPalace/pipeline';
@@ -21,6 +21,13 @@ import { trackEvent } from '../utils/analytics';
 import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/journal/JournalAppearanceEditor';
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { warnOnSaveFailure } from '../utils/saveFailureNotice';
+import { throwIfAborted } from '../utils/abortSignal';
+import { runGeneration } from '../utils/generationRuns';
+import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { useGeneration } from '../hooks/useGeneration';
+import { recallRunInput, rememberRunInput } from '../utils/memoryRuns';
+import GenerationStatus from '../components/os/GenerationStatus';
 import BackButton from '../components/os/BackButton';
 import { twemojiUrl } from '../utils/twemoji';
 import paperFibers from '../assets/textures/paper-fibers.png';
@@ -69,6 +76,9 @@ const getLocalDateStr = () => {
     return `${year}-${month}-${day}`;
 };
 
+const replyRunKey = (diaryId: string) => `journal:${diaryId}:reply`;
+const archiveRunKey = (diaryId: string) => `journal:${diaryId}:archive`;
+
 const JournalApp: React.FC = () => {
     const { closeApp, characters, activeCharacterId, apiConfig, addToast, userProfile, updateCharacter, memoryPalaceConfig, characterGroups, theme } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
@@ -93,6 +103,8 @@ const JournalApp: React.FC = () => {
     const [selectedChar, setSelectedChar] = useState<CharacterProfile | null>(null);
     const [journalGroupId, setJournalGroupId] = useState<string>(GROUP_FILTER_ALL); // 选日记本页的分组筛选
     const [diaries, setDiaries] = useState<DiaryEntry[]>([]);
+    const diariesRef = useRef(diaries);
+    diariesRef.current = diaries;
     const [currentEntry, setCurrentEntry] = useState<DiaryEntry | null>(null);
     const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr());
     // 生成要等很久，期间用户可能换了角色或翻到别的日记；结果回来时按这两个值判断界面还在不在原处
@@ -103,8 +115,11 @@ const JournalApp: React.FC = () => {
 
 
     // Editor State
-    const [isThinking, setIsThinking] = useState(false);
-    const [archivingId, setArchivingId] = useState<string | null>(null);
+    // 状态跟着这一篇走：离开页面、翻到别的日记再回来，仍看得到在写、仍能停
+    const refreshOpenDiary = () => { void reloadOpenDiary().catch(error => console.warn('[Journal] 日记刷新失败', error)); };
+    const replyRun = useGeneration(replyRunKey(currentEntry?.id || ''), { onSettled: refreshOpenDiary });
+    const archiveRun = useGeneration(archiveRunKey(currentEntry?.id || ''), { onSettled: refreshOpenDiary });
+    const isThinking = replyRun.running;
     const [archiveResult, setArchiveResult] = useState<{
         date: string;
         charName: string;
@@ -146,6 +161,19 @@ const JournalApp: React.FC = () => {
     const loadDiaries = async (charId: string) => {
         const list = await DB.getDiariesByCharId(charId);
         setDiaries(list.sort((a, b) => b.date.localeCompare(a.date)));
+    };
+
+    /** 生成结束后按库里最新的刷新；编辑器里还没保存的正文、贴纸和信纸留着，只补后台写好的几项 */
+    const reloadOpenDiary = async () => {
+        const charId = selectedCharIdRef.current;
+        if (!charId) return;
+        const known = diariesRef.current.find(item => item.id === currentEntryIdRef.current);
+        await loadDiaries(charId);
+        const latest = (await DB.getDiariesByCharId(charId)).find(item => item.id === currentEntryIdRef.current);
+        // 角色页只在后台真的写过新内容时才换：停止、失败、归档都没动它，编辑器里刚挪的贴纸要留着
+        const rewritten = JSON.stringify(latest?.charPage) !== JSON.stringify(known?.charPage);
+        if (latest) setCurrentEntry(prev => prev?.id === latest.id
+            ? { ...prev, charPage: rewritten ? latest.charPage : prev.charPage, chatCardMessageId: latest.chatCardMessageId, isArchived: latest.isArchived } : prev);
     };
 
     const handleCharSelect = (char: CharacterProfile) => {
@@ -326,7 +354,14 @@ const JournalApp: React.FC = () => {
         if (currentEntry.chatCardMessageId && currentEntry.charPage) {
             toSave = await syncDiaryCardToChat(currentEntry, selectedChar);
         }
-        await DB.saveDiary(toSave);
+        // 角色页和归档标记可能在编辑期间由后台写好，编辑器手上没有时沿用库里的
+        const saved = await DB.updateDiary(toSave.id, latest => ({
+            ...toSave,
+            charPage: toSave.charPage ?? latest.charPage,
+            chatCardMessageId: toSave.chatCardMessageId ?? latest.chatCardMessageId,
+            isArchived: toSave.isArchived || latest.isArchived,
+        }));
+        if (!saved) await DB.saveDiary(toSave);
         if (toSave !== currentEntry) setCurrentEntry(toSave);
         await loadDiaries(toSave.charId);
         if (!options.silent) addToast('日记已保存', 'success');
@@ -452,7 +487,7 @@ const JournalApp: React.FC = () => {
 
     // --- AI Interaction ---
 
-    const handleExchange = async () => {
+    const handleExchange = async (retry = false) => {
 
         if (!currentEntry || !selectedChar || !apiConfig.apiKey) {
             addToast('配置错误或内容为空', 'error');
@@ -464,7 +499,10 @@ const JournalApp: React.FC = () => {
         }
 
         const isRewrite = Boolean(currentEntry.charPage);
-        if (isRewrite) {
+        // 重试不再问一遍；失败之后又手改过角色页的，要重新确认
+        const confirmedKey = `${replyRunKey(currentEntry.id)}:confirmed`;
+        const currentPage = JSON.stringify(currentEntry.charPage);
+        if (isRewrite && !(retry && recallRunInput(confirmedKey) === currentPage)) {
             const confirmed = await requestConfirm({
                 title: '重新写角色日记？',
                 message: '现有的角色日记回复与上面贴的贴纸将被覆盖。',
@@ -473,15 +511,15 @@ const JournalApp: React.FC = () => {
             });
             if (!confirmed) return;
         }
-        setIsThinking(true);
-        addToast(isRewrite ? `正在请 ${selectedChar.name} 重新撰写日记…` : `正在请 ${selectedChar.name} 写交换日记…`, 'info');
+        rememberRunInput(confirmedKey, currentPage);
         trackEvent(isRewrite ? '重新生成角色日记' : '邀请角色交换日记');
 
-        try {
+        const label = isRewrite ? `正在请 ${selectedChar.name} 重新撰写日记` : `正在请 ${selectedChar.name} 写交换日记`;
+        const written = await replyRun.run(label, async gen => {
             // 生成前仍要把用户页草稿落库，但这是重写流程的内部步骤，不能冒充用户
             // 主动点了“保存”。旧代码在这里直接 saveEntry()，于是循环按钮先弹“日记已保存”。
             await saveEntry({ silent: true });
-            await injectMemoryPalace(selectedChar, undefined, currentEntry.userPage.text);
+            await gen.wait(injectMemoryPalace(selectedChar, undefined, currentEntry.userPage.text));
             const characterContextInput = { char: selectedChar, user: userProfile };
             let systemPrompt = '';
 
@@ -491,7 +529,9 @@ const JournalApp: React.FC = () => {
                 ? `Custom Stickers (Name: URL): \n${customStickers.map(s => `- ${s.name}: ${s.url}`).join('\n')}`
                 : '';
 
-            const recentMsgs = await loadCharacterContextMessages(selectedChar);
+            // 这一篇之前同步到聊天的卡片里就是旧回复，重写时不能让模型照着它写
+            const recentMsgs = (await gen.wait(loadCharacterContextMessages(selectedChar)))
+                .filter(message => message.id !== currentEntry.chatCardMessageId);
             // 用统一的 normalizeMessageContent 把消息转成可读文本，绝不能直接塞 m.content：
             // score_card（含上一次交换日记同步进来的卡片）的 content 是整段 JSON，里面带
             // charAvatar 的 base64 data URL + 双方日记全文。重新生成时这张卡已在历史里，
@@ -535,8 +575,9 @@ Structure:
   "stickers": ["sticker1", "http://custom-sticker-url..."] (从默认列表或 Custom Stickers 中选0-3个)
 }`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
+                signal: gen.signal,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
@@ -546,20 +587,16 @@ Structure:
                     ])),
                     temperature: 0.85
                 }),
-                __sullyMeta: {
-                    appId: 'journal',
-                    appName: '交换日记',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '交换日记回信',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error('API Error');
-            const data = await safeResponseJson(response);
+            }, 0, 0, {
+                appId: 'journal',
+                appName: '交换日记',
+                charId: selectedChar.id,
+                charName: selectedChar.name,
+                purpose: '交换日记回信',
+            });
             let content = extractContent(data);
             // 空正文不能存成空白日记页，重写时会盖掉原来那一页
-            if (!content) throw new Error('模型未返回日记正文');
+            if (!content) throw new Error('模型未返回日记正文。请重试，或更换模型。');
             content = content.replace(/```json/g, '').replace(/```/g, '').trim();
             
             // Claude 常返回未转义特殊字符（引号 / 反斜杠 / 换行）的 JSON，裸 JSON.parse 会炸。
@@ -580,26 +617,25 @@ Structure:
                 stickers: charStickers
             };
 
-            const updatedEntry = { ...currentEntry, charPage };
+            gen.commit();
+            // 只补角色页：等待期间保存过的信纸、贴纸和归档标记都以库里最新的为准
+            const updatedEntry = await DB.updateDiary(currentEntry.id, latest => ({ ...latest, charPage }));
+            if (!updatedEntry) {
+                addToast('日记已删除，角色回复未保存', 'info');
+                return false;
+            }
             // 自动发送 / 同步到聊天：char 有回复 → 卡片落地到对应角色的聊天历史。
             // 重交换（同一日记重新让 char 写回复）会复用已有 chatCardMessageId 走更新而不是再创建一条。
-            const synced = await syncDiaryCardToChat(updatedEntry, selectedChar);
-            await DB.saveDiary(synced);
-            // 结果照样落库；界面只在用户还停在这本、这一篇时才刷新。
-            // 换了角色还把旧日记塞回编辑器，之后一保存就会拿新角色的名字头像去改旧角色聊天里的卡片。
-            const stillOnSameChar = selectedCharIdRef.current === selectedChar.id;
-            if (stillOnSameChar && currentEntryIdRef.current === currentEntry.id) {
-                setCurrentEntry(synced);
-                setActiveTab('char');
+            const { chatCardMessageId } = await syncDiaryCardToChat(updatedEntry, selectedChar);
+            if (chatCardMessageId !== updatedEntry.chatCardMessageId) {
+                await DB.updateDiary(currentEntry.id, latest => ({ ...latest, chatCardMessageId }));
             }
-            if (stillOnSameChar) await loadDiaries(selectedChar.id);
             addToast(isRewrite ? '角色日记已重新生成 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
-
-        } catch (e: any) {
-            addToast(`${isRewrite ? '重新写日记' : '交换日记'}失败: ${e.message}`, 'error');
-        } finally {
-            setIsThinking(false);
-        }
+            return true;
+        });
+        // 结果由 onSettled 按库里最新的刷新；翻到角色页只在用户还停在这本、这一篇时做
+        const stillOnSameChar = selectedCharIdRef.current === selectedChar.id;
+        if (written && stillOnSameChar && currentEntryIdRef.current === currentEntry.id) setActiveTab('char');
     };
 
     // 手动归档: 把一条日记总结成神经链接条目 (char.memories), 跟 chatapp 的自动归档对齐 —
@@ -620,11 +656,10 @@ Structure:
             return;
         }
 
-        setArchivingId(diary.id);
         trackEvent('归档日记进神经链接');
 
         // 主 API 散文式总结 — 当宫殿没开 / 副 API 缺失 / 提取为空时的 fallback
-        const generateProseSummary = async (): Promise<string> => {
+        const generateProseSummary = async (signal: AbortSignal): Promise<string> => {
             const characterContextInput = { char: selectedChar, user: userProfile };
 
             const charPart = diary.charPage?.text?.trim() || '(对方没有回复)';
@@ -654,8 +689,10 @@ ${charPart}
 3. **细节胜过抽象**: 多说具体的事 (人名、地点、物件、当时的情绪),少用"我们度过了美好的一天"这种空话。
 4. **篇幅**: 150~300 字之间的一段中文叙述,不要分段,不要列表,不要任何前缀和标题,直接出叙述。
 `;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
+                signal,
+                __sullyFixedOutputLimit: true,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
@@ -663,25 +700,24 @@ ${charPart}
                     temperature: 0.4,
                     max_tokens: MIN_FIXED_OUTPUT_TOKENS,
                 }),
-                __sullyMeta: {
-                    appId: 'journal',
-                    appName: '交换日记',
-                    charId: selectedChar.id,
-                    charName: selectedChar.name,
-                    purpose: '日记归档总结',
-                },
-            } as RequestInit);
-            if (!response.ok) throw new Error(`主 API 失败 (${response.status})`);
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            }, 0, 0, {
+                appId: 'journal',
+                appName: '交换日记',
+                charId: selectedChar.id,
+                charName: selectedChar.name,
+                purpose: '日记归档总结',
+            });
             // 半句总结不存：归档之后补不回来
             if (isTruncatedCompletionAtOutputLimit(data)) throw new Error(outputLimitIncompleteMessage(true));
             let s = extractContent(data);
             s = s.replace(/^["'「『]|["'」』]$/g, '').trim();
-            if (!s) throw new Error('归档总结为空');
+            if (!s) throw new Error('模型返回空内容。日记未归档，请重试。');
             return s;
         };
 
-        try {
+        const result = await runGeneration(archiveRunKey(diary.id), '正在归档日记', async gen => {
+            // 总结用的是编辑器里的内容，先把它落库，归档标记才打在同一份上
+            await saveEntry({ silent: true });
             // 1. 如果开了宫殿,先走副 API 一次提取,成败决定神经链接走哪条路径
             let palaceResult: DiaryIngestResult | null = null;
             if (selectedChar.memoryPalaceEnabled) {
@@ -691,10 +727,12 @@ ${charPart}
                         diary.date,
                         diary.userPage.text,
                         diary.charPage?.text || '',
-                        resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig),
+                        { ...resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig), signal: gen.signal },
                         userProfile.name,
                     );
                 } catch (e: any) {
+                    throwIfAborted(gen.signal);
+                    if (isProviderConsentDeclined(e)) throw e;
                     console.warn('🏰 [Journal] 入宫失败:', e);
                     palaceResult = null;
                 }
@@ -716,7 +754,7 @@ ${charPart}
                 mood = 'diary_palace';
                 summaryOrigin = 'palace_bullets';
             } else {
-                summary = await generateProseSummary();
+                summary = await generateProseSummary(gen.signal);
                 mood = 'diary';
                 summaryOrigin = 'prose_fallback';
             }
@@ -728,29 +766,28 @@ ${charPart}
                 summary,
                 mood,
             };
-            updateCharacter(selectedChar.id, {
-                memories: [...(selectedChar.memories || []), newMem],
-            });
+            gen.commit();
+            // 4. 记忆与归档标记同一事务落库：只标记没写记忆的话，这篇日记再也没有入口补归档
+            if (!await DB.archiveDiary(diary.id, newMem)) {
+                addToast('日记或角色已删除，或日记已归档，本次总结未保存', 'info');
+                return undefined;
+            }
+            // 库里已经有了，这里把同一条并进内存里的最新资料，云端快照等连带也从这条路走
+            warnOnSaveFailure(updateCharacter(selectedChar.id, latest => (
+                (latest.memories || []).some(memory => memory.id === newMem.id) ? {} : { memories: [...(latest.memories || []), newMem] }
+            )), '[Journal] 归档记忆同步到内存后再存失败');
+            return { summary, summaryOrigin, palaceResult };
+        });
 
-            // 4. 标记 isArchived 防止重复
-            const updatedDiary: DiaryEntry = { ...diary, isArchived: true };
-            await DB.saveDiary(updatedDiary);
-            if (currentEntry?.id === diary.id) setCurrentEntry(updatedDiary);
-            await loadDiaries(selectedChar.id);
-
-            // 5. 弹窗展示归档全貌
+        // 5. 弹窗展示归档全貌；已经换到别的日记本就不打扰
+        if (result && selectedCharIdRef.current === selectedChar.id) {
             setArchiveResult({
                 date: diary.date,
                 charName: selectedChar.name,
-                summary,
-                summaryOrigin,
-                palace: palaceResult,
+                summary: result.summary,
+                summaryOrigin: result.summaryOrigin,
+                palace: result.palaceResult,
             });
-        } catch (e: any) {
-            console.error(e);
-            addToast(`归档失败: ${e.message}`, 'error');
-        } finally {
-            setArchivingId(null);
         }
     };
 
@@ -855,16 +892,18 @@ ${charPart}
                         <div className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce delay-100"></div>
                         <div className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce delay-200"></div>
                     </div>
+                    <button onClick={replyRun.stop} className={`min-h-[40px] px-5 rounded-full bg-white/10 text-white text-xs font-bold active:scale-95 transition-all ${replyRun.canStop ? '' : 'invisible'}`}>停止</button>
                 </div>
             ) : (
                 <>
                     <p className="text-sm">写完今天的日记，<br/>邀请 {selectedChar?.name} 和你交换。</p>
                     <button
-                        onClick={handleExchange}
+                        onClick={() => void handleExchange()}
                         className="px-6 py-3 bg-amber-500 hover:bg-amber-400 text-white text-sm font-bold rounded-full shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-95 transition-all mt-2"
                     >
                         邀请 TA 交换日记
                     </button>
+                    <GenerationStatus tone="dark" generation={replyRun} onRetry={() => void handleExchange(true)} className="w-full text-left" />
                 </>
             )}
         </div>
@@ -1121,11 +1160,11 @@ ${charPart}
                         {currentEntry && !currentEntry.autoSync && currentEntry.charPage && !currentEntry.isArchived && (
                             <button
                                 onClick={() => handleArchiveDiary(currentEntry)}
-                                disabled={archivingId === currentEntry.id}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 ${archivingId === currentEntry.id ? 'bg-amber-700/60 text-amber-200 cursor-wait' : 'bg-amber-500 text-white hover:bg-amber-400 active:scale-95'}`}
+                                disabled={archiveRun.running}
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 ${archiveRun.running ? 'bg-amber-700/60 text-amber-200 cursor-wait' : 'bg-amber-500 text-white hover:bg-amber-400 active:scale-95'}`}
                                 title={'将此旧日记归档至神经链接' + (selectedChar?.memoryPalaceEnabled ? ' / 记忆宫殿' : '')}
                             >
-                                {archivingId === currentEntry.id ? (
+                                {archiveRun.running ? (
                                     <>
                                         <div className="w-3 h-3 border-2 border-amber-200/40 border-t-amber-100 rounded-full animate-spin"></div>
                                         归档中
@@ -1176,6 +1215,11 @@ ${charPart}
 
             {/* Bottom Controls */}
             <div className="sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 z-30">
+                {/* 角色页空着、正显示在屏幕上时，状态写在那一页里，这里不重复 */}
+                {(currentEntry?.charPage || (activeTab !== 'char' && !journalUsesScrapbookLayout)) && (
+                    <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 !bg-[#3a3a3a]" generation={replyRun} onRetry={() => void handleExchange(true)} />
+                )}
+                <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 !bg-[#3a3a3a]" generation={archiveRun} onRetry={() => { if (currentEntry) void handleArchiveDiary(currentEntry); }} />
                 <div className="sully-journal-tabs flex justify-center gap-4 mb-4 px-4">
                     <button 
                         onClick={() => { setActiveTab('user'); setSelectedStickerId(null); trackEvent('切换日记页标签', { page: 'user' }); }}
@@ -1209,7 +1253,7 @@ ${charPart}
                     <div className="flex gap-3">
                         {activeTab === 'char' && currentEntry?.charPage && !isThinking && (
                             <button
-                                onClick={handleExchange}
+                                onClick={() => void handleExchange()}
                                 className="w-11 h-11 bg-white/10 text-white rounded-full flex items-center justify-center active:scale-90 transition-transform border border-white/5"
                                 title="重新写角色日记"
                                 aria-label="重新写角色日记"

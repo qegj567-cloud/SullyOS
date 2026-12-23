@@ -39,9 +39,9 @@ describe.each([
     ['./memoryPalace/extraction.ts', '__sullyAllowEmptyOutput: true'],
     ['./memoryPalace/externalMemory.ts', '__sullyAllowEmptyOutput: true'],
     ['./memoryPalace/eventBoxCompression.ts', '__sullyAllowEmptyOutput: true'],
-    ['./xhsFreeRoam.ts', 'allowEmptyAtOutputLimit: true'],
-    ['../apps/Chat.tsx', 'allowEmptyAtOutputLimit: true'],
-    ['../apps/PersonaSim.tsx', 'allowEmptyAtOutputLimit: true'],
+    ['./xhsFreeRoam.ts', '__sullyAllowEmptyOutput: true'],
+    ['../apps/Chat.tsx', '__sullyAllowEmptyOutput: true'],
+    ['../apps/PersonaSim.tsx', '__sullyAllowEmptyOutput: true'],
     ['../apps/Character.tsx', '__sullyAllowEmptyOutput: true'],
     ['../components/date/story/StoryTheaterSession.tsx', 'allowEmptyAtOutputLimit: true'],
 ])('%s', (path, flag) => {

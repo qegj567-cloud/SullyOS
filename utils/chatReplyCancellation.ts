@@ -48,8 +48,9 @@ export class ReplyRun {
     private controller = new AbortController();
     readonly signal = this.controller.signal;
     private savedIds = new Set<number>();
-    private savedAssistant = false;
-    get hasAssistantMessage(): boolean { return this.savedAssistant && !this.signal.aborted; }
+    private assistantIds = new Set<number>();
+    private sealed = false;
+    get hasAssistantMessage(): boolean { return this.assistantIds.size > 0 && !this.signal.aborted; }
     private stoppedDisplay?: Display;
     private settling?: Promise<void>;
     private completed = false;
@@ -57,7 +58,8 @@ export class ReplyRun {
     readonly secretSourceIds = new Promise<number[]>(resolve => {this.resolveSecretSources = resolve;});
     markCompleted(): void {this.completed = true;}
     private readonly localTurnId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-    constructor(readonly charId: string, readonly uuid?: string) {}
+    /** replacing：重新生成的一轮。旧回复还在，停止或失败时这一轮说出来的话都不留。 */
+    constructor(readonly charId: string, readonly uuid?: string, private readonly replacing = false) {}
 
     check = (): void => {
         if (isReplyStopped(this.uuid) && !this.signal.aborted) this.stop();
@@ -65,12 +67,26 @@ export class ReplyRun {
     };
 
     stop(): void {
-        if (this.signal.aborted) return;
+        if (this.signal.aborted || this.sealed) return;
         const display = displays.get(this.charId);
         this.stoppedDisplay = display
             ? { ids: new Set(display.ids), previews: this.uuid ? [] : [...display.previews] }
             : { ids: new Set(this.savedIds), previews: [] };
+        if (this.replacing) this.stoppedDisplay = {
+            ids: new Set([...this.stoppedDisplay.ids].filter(id => !this.assistantIds.has(id))), previews: [],
+        };
         this.controller.abort(replyAbortError());
+    }
+
+    /** 开始换下旧回复：这之后再点停止不生效，否则新的被撤、旧的已删，两份都没了。 */
+    seal(): void {
+        this.check();
+        this.sealed = true;
+    }
+
+    /** 重新生成失败：撤掉这一轮已经落库的半截回复。 */
+    async discardReplacement(): Promise<void> {
+        if (this.replacing && !this.sealed) await DB.deleteMessages([...this.assistantIds]);
     }
 
     async wait<T>(promise: Promise<T>): Promise<T> {
@@ -97,7 +113,7 @@ export class ReplyRun {
             ...message, metadata: { ...message.metadata, chatTurnId: this.localTurnId },
         });
         this.savedIds.add(id);
-        if (message.role === 'assistant' && message.charId === this.charId && !message.groupId) this.savedAssistant = true;
+        if (message.role === 'assistant' && message.charId === this.charId && !message.groupId) this.assistantIds.add(id);
         // A transaction can complete after stop was clicked. Never leave its unseen row behind.
         if (this.signal.aborted && !this.stoppedDisplay?.ids.has(id)) await DB.deleteMessages([id]);
         this.check();
@@ -122,8 +138,8 @@ export class ReplyRun {
     }
 }
 
-export function createReplyRun(charId: string, uuid?: string): ReplyRun {
-    const run = new ReplyRun(charId, uuid);
+export function createReplyRun(charId: string, uuid?: string, replacing = false): ReplyRun {
+    const run = new ReplyRun(charId, uuid, replacing);
     runs.add(run);
     if (isReplyStopped(uuid)) run.stop();
     return run;

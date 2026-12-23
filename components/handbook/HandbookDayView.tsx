@@ -10,7 +10,9 @@
 import React, { useState, useEffect } from 'react';
 import { HandbookEntry, HandbookPage, CharacterProfile } from '../../types';
 import JournalCanvas from './JournalCanvas';
-import JournalPageEditor from './JournalPageEditor';
+import JournalPageEditor, { pageRunKey } from './JournalPageEditor';
+import GenerationStatus from '../os/GenerationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
 import { PAPER_TONES, CUTE_STACK } from './paper';
 import { Notebook } from '@phosphor-icons/react';
 
@@ -20,20 +22,23 @@ interface DayViewProps {
     characters: CharacterProfile[];
     userName: string;
     editingPageId: string | null;
-    regenPageId: string | null;
     onStartEdit: (pageId: string) => void;
     onSavePage: (pageId: string, content: string, paperStyle?: string) => void;
     onCancelEdit: () => void;
     onToggleExclude: (pageId: string) => void;
     onDeletePage: (pageId: string) => Promise<boolean> | void;
-    onRegenerateLifestream: (page: HandbookPage) => void;
+    onRegenerateLifestream: (page: HandbookPage, retry?: boolean) => void;
     /** 翻页索引由父级控制(顶部悬浮 bar 也要切),非受控时内部维护 */
     paperIdx?: number;
     onPaperIdxChange?: (idx: number) => void;
 }
 
+/** 编辑层关掉后，正在重写或没写成的页也要看得到 */
+const PageRunStatus: React.FC<{ runKey: string; onRetry: () => void }> = ({ runKey, onRetry }) =>
+    <GenerationStatus layout="inline" className="shadow-md" generation={useGeneration(runKey)} onRetry={onRetry} />;
+
 const HandbookDayView: React.FC<DayViewProps> = ({
-    date, entry, characters, userName, editingPageId, regenPageId,
+    date, entry, characters, userName, editingPageId,
     onStartEdit, onSavePage, onCancelEdit, onToggleExclude, onDeletePage, onRegenerateLifestream,
     paperIdx: paperIdxProp, onPaperIdxChange,
 }) => {
@@ -84,18 +89,24 @@ const HandbookDayView: React.FC<DayViewProps> = ({
                 )}
             </div>
 
+            <div className="absolute left-3 right-3 z-20 flex flex-col gap-2" style={{ top: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}>
+                {allPages.filter(p => p.type === 'character_life' && p.id !== editingPageId).map(p => (
+                    <PageRunStatus key={p.id} runKey={pageRunKey(date, p.id)} onRetry={() => onRegenerateLifestream(p, true)} />
+                ))}
+            </div>
+
             {/* 单页编辑覆盖层 */}
             {editingPage && (
                 <JournalPageEditor
                     page={editingPage}
                     char={editingChar}
-                    isRegenerating={regenPageId === editingPage.id}
+                    date={date}
                     onClose={onCancelEdit}
                     onSave={(content, paperStyle) => onSavePage(editingPage.id, content, paperStyle)}
                     onToggleExclude={() => onToggleExclude(editingPage.id)}
                     onDelete={async () => { const deleted = await onDeletePage(editingPage.id); if (deleted !== false) onCancelEdit(); }}
                     onRegenerate={editingPage.type === 'character_life'
-                        ? () => onRegenerateLifestream(editingPage)
+                        ? retry => onRegenerateLifestream(editingPage, retry)
                         : undefined}
                 />
             )}

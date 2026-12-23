@@ -2,7 +2,7 @@
 // 存钱罐账本：同一笔钱在大数字、分类、预算里写法一致；删除键手机上摸得到。
 import React, {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {afterEach, beforeEach, expect, it} from 'vitest';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import BankAnalytics from '../components/bank/BankAnalytics';
 import {getLocalDateKey} from './localDate';
 import type {BankTransaction} from '../types';
@@ -35,4 +35,24 @@ it('shows an always-visible delete button for each ledger row', async () => {
     for (const b of buttons) expect(b.className).not.toContain('opacity-0');
     await act(async () => buttons[0].click());
     expect(deleted).toEqual(['a']);
+});
+
+it('分析失败写明原因并可重试；点评只显示在对应的时间段，离开再回来仍在', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const answer = (summary: string) => new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({categories: {}, summary})}}]}));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('{"error":{"message":"bad key"}}', {status: 401})).mockResolvedValueOnce(answer('今天吃得不错')));
+    const click = (text: string) => act(async () => { [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === text)!.click(); });
+    const render = () => act(async () => root.render(React.createElement(BankAnalytics, {transactions: txs, goals: [], currency: '¥', onDeleteTx: () => {}, apiConfig: {baseUrl: 'https://test.invalid', apiKey: 'k', model: 'm'}})));
+    await render();
+    await click('生成总结');
+    await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+    expect(host.querySelector('[role=alert]')!.textContent).not.toContain('bad key');
+    await click('重试');
+    await vi.waitFor(() => expect(host.textContent).toContain('今天吃得不错'));
+    await click('全部');
+    expect(host.textContent).not.toContain('今天吃得不错');
+    await act(async () => root.unmount()); root = createRoot(host);
+    await render();
+    expect(host.textContent).toContain('今天吃得不错');
+    vi.unstubAllGlobals(); log.mockRestore();
 });

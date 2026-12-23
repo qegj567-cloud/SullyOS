@@ -15,6 +15,8 @@ import type {APIConfig,CharacterProfile,UserProfile} from '../../types';
 import type {HomeEditor} from './editor.js';
 import type {HomeRecord} from './types';
 import {homeRecords,makeHomeRecord,editHomeRecord} from '../../utils/homeRecords';
+import {describeGenerationError} from '../../utils/generationRuns';
+import {logShownInPlace} from '../../utils/requestFailure';
 import {generateHomeReply} from '../../utils/homeConversation';
 import {runHomeSocialRound} from '../../utils/homeSocialRound';
 import './homeLife.css';
@@ -41,6 +43,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
  const automaticRequest=useRef(false);
  const conversationEnd=useRef<((seconds?:number)=>void)>();
  const [replyStage,setReplyStage]=useState('准备上下文');
+ const panelRef=useRef(panel);panelRef.current=panel;
  const [retry,setRetry]=useState<{userId:string;replyId?:string}>();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;controller.current?.abort(new DOMException('已离开家园或家园界面重新加载','AbortError'));conversationEnd.current?.();};},[]);
  useEffect(()=>{const stop=()=>{if((!active||document.hidden)&&(automaticRequest.current||editor.isSocialReplyBusy?.()))controller.current?.abort(new DOMException('已离开家园，停止自动开口','AbortError'));};stop();document.addEventListener('visibilitychange',stop);return()=>document.removeEventListener('visibilitychange',stop);},[active]);
@@ -76,7 +79,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
   const abort=new AbortController();automaticRequest.current=input.automatic===true;controller.current=abort;setBusy(true);setError('');setRetry(undefined);
   conversationEnd.current?.();const endConversation=replyId?undefined:editor.beginHomeConversation?.();conversationEnd.current=endConversation;let speakingSeconds=0;
   let timeout:ReturnType<typeof setTimeout>|undefined;
-  const onStage=(stage:string)=>{if(abort.signal.aborted)return;setReplyStage(stage);clearTimeout(timeout);timeout=setTimeout(()=>abort.abort(new DOMException(stage+'等待超过 120 秒，可重试','TimeoutError')),120000);};
+  const onStage=(stage:string)=>{if(abort.signal.aborted)return;setReplyStage(stage);clearTimeout(timeout);timeout=setTimeout(()=>abort.abort(new DOMException(stage+'超过 120 秒。请重试。','TimeoutError')),120000);};
   onStage('准备上下文');
   let resolveOrigin!:(origin:SecretNoteOrigin|undefined)=>void;
   const secretOrigin=new Promise<SecretNoteOrigin|undefined>(resolve=>{resolveOrigin=resolve;});
@@ -116,7 +119,11 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
    }
    savedReply=true;
    void waitForHomeSecretOrigin(character.id,[input,committedReply],abort.signal).then(resolveOrigin);
-  }catch(e){if(alive.current){setError(abort.signal.aborted?(abort.signal.reason?.message||'回复已停止，可重试'):e instanceof Error?e.message:'未收到回复');setRetry({userId,replyId});if(input.initiative)onPanel('chat');}}
+  }catch(e){if(alive.current){const reason=abort.signal.aborted?abort.signal.reason:e,stopped=reason?.name==='AbortError',failure=stopped?null:describeGenerationError(reason);
+   if(!stopped)logShownInPlace('[Home3D] 当面回复失败',reason);
+   setError(failure?failure.title+'。'+failure.action:reason?.message||'已停止回复');setRetry({userId,replyId});
+   // 收起聊天时打开它显示原因；角色自己开口失败不打断用户
+   if(!stopped&&!input.automatic&&!panelRef.current)onPanel('chat');}}
   finally{editor.setSocialReplyBusy?.(false);if(!savedReply)resolveOrigin(undefined);endConversation?.(abort.signal.aborted?0:speakingSeconds);clearTimeout(timeout);if(controller.current===abort)controller.current=undefined;if(alive.current){setBusy(false);refresh(n=>n+1);}}
  };
  const handledInitiative=useRef<string>();
@@ -176,7 +183,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
       </div></details>
      </article>)}
      
-     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('用户点击停止家园回复','AbortError'))}>停止</button></p>}
+     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('已停止回复','AbortError'))}>停止</button></p>}
     </div>
     {removed&&<div className="home-life-notice">已移除一条记录<button onClick={restore}>撤销</button></div>}
     {error&&<div role="alert" className="home-life-notice">{error}{retry&&<button disabled={busy} onClick={()=>void reply(retry.userId,retry.replyId)}>重试</button>}</div>}

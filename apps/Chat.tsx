@@ -34,16 +34,22 @@ import { hasDecorationMotion } from '../utils/chatDecorationViewport';
 import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
 import { imageFailure } from '../hooks/useImagePicker';
-import { safeResponseJson, extractContent } from '../utils/safeApi';
+import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { throwIfAborted } from '../utils/abortSignal';
+import { describeGenerationError, getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
+import { useGeneration, type GenerationView } from '../hooks/useGeneration';
+import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
+import { getCloudGenJob } from '../utils/cloudGen/registry';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
-import { generateSlotTheater } from '../utils/theaterGenerator';
+import { generateSlotTheater, isSameSlot, theaterGenerationKey, withLatestTheater } from '../utils/theaterGenerator';
 import TheaterPlayer from '../components/schedule/TheaterPlayer';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, normalizeMessageContent } from '../utils/messageFormat';
 import { getRoomLabel } from '../utils/memoryPalace/types';
@@ -86,6 +92,9 @@ import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/cha
 import InstantChatRouteNotice from '../components/chat/InstantChatRouteNotice';
 import { loadMusicPlaybackSnapshot } from '../context/MusicContext';
 import { acquireChatReply } from '../utils/chatReplyLock';
+import { archivedDayMemoryId, landArchivedDay } from '../utils/chatArchive';
+import { assertVectorizeSucceeded } from '../utils/vectorizeFailure';
+import { getReplacedReplyIds, subscribeReplacedReplies } from '../utils/chatReplyReplacement';
 import { getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { recordRecallReceipt } from '../utils/memoryPalace/recallReceipts';
 import { acceptRevision, trailingModelReply, type TurnPreview } from '../utils/chatTurnRevision';
@@ -196,6 +205,8 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 }
 
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
+const scheduleGenerationKey = (charId: string) => 'chat:schedule:' + charId;
+
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
     const { appearancePresets = [] } = useOS();
@@ -220,7 +231,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             return getMemoryPalaceHighWaterMark(charId);
         } catch { return 0; }
     }, []);
-    const [messages, setMessages] = useState<Message[]>([]);
+    const [loadedMessages, setMessages] = useState<Message[]>([]);
+    // 正在重新生成的那一轮：旧回复还在库里，新回复到齐前先不画；停止或失败后它自己回来。
+    const replacedReplyKey = useSyncExternalStore(subscribeReplacedReplies, () => getReplacedReplyIds(activeCharacterId).join());
+    const messages = useMemo(() => {
+        if (!replacedReplyKey) return loadedMessages;
+        const hidden = new Set(replacedReplyKey.split(',').map(Number));
+        return loadedMessages.filter(message => !hidden.has(message.id));
+    }, [loadedMessages, replacedReplyKey]);
     // 即时对话：这一轮已经交给云端、还没等到回复。它跟 isTyping 不一样——生成不在这台
     // 设备上跑，所以要扛得住关页面重开（记录落在 localStorage，见 amsgInstantChat）。
     const [instantChatPending, setInstantChatPending] = useState(false);
@@ -299,11 +317,21 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [scheduleChangeNotice, setScheduleChangeNotice] = useState<ScheduleChangeEventDetail | null>(null);
     const dismissScheduleChangeNotice = useCallback(() => setScheduleChangeNotice(null), []);
     // 小剧场（窥视演出）：正在播放的时段索引（null = 未打开），以及生成中标志
-    const [theaterSlotIdx, setTheaterSlotIdx] = useState<number | null>(null);
-    const [isTheaterGenerating, setIsTheaterGenerating] = useState(false);
-    const [theaterError, setTheaterError] = useState('');
-    const pendingTheater = useRef<{ scheduleId: string; index: number } | null>(null);
+    /** 生成结束后回库里取：发起它的可能是已经卸载的那份页面，等待期间日程也可能变过。 */
+    const refreshSchedule = async () => {
+        const current = charRef.current;
+        if (!current || !isScheduleFeatureOn(current)) return;
+        try {
+            const latest = await getDailyScheduleForChar(current);
+            if (latest && activeCharIdRef.current === current.id) setScheduleData(latest);
+        } catch (error) { console.warn('[Schedule] 刷新日程失败', error); }
+    };
+    const [theaterSlot, setTheaterSlot] = useState<ScheduleSlot | null>(null);
+    const theaterRun = useGeneration(theaterSlot && scheduleData ? theaterGenerationKey(scheduleData, theaterSlot) : 'schedule-theater:none', {
+        onSettled: () => { void refreshSchedule(); },
+    });
     // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
+    const scheduleRun = useGeneration(scheduleGenerationKey(activeCharacterId), { onSettled: () => { void refreshSchedule(); } });
     const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(activeCharacterId), () => false);
     const [allHistoryMessages, setAllHistoryMessages] = useState<Message[]>([]);
     const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
@@ -345,10 +373,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const contextSuiteAllEnabled = memoryPalaceConfig.featureFlags?.recallRouter === true
         && memoryPalaceConfig.featureFlags?.interactionAdaptation === true
         && memoryPalaceConfig.featureFlags?.deepEngagement === true;
-    const [isVectorizing, setIsVectorizing] = useState(false);
+    const vectorizeRun = useGeneration('chat:vectorize:' + activeCharacterId);
+    const isVectorizing = vectorizeRun.running;
     // 记忆宫殿「一键存入」：打开设置弹窗时算出待处理条数（排除热区的真实口径），处理中显示逐轮进度
     const [vectorizePendingCount, setVectorizePendingCount] = useState<number | null>(null);
-    const [vectorizeProgress, setVectorizeProgress] = useState('');
     const [retainRecentForVectorize, setRetainRecentForVectorize] = useState(false);
     const [vectorizeResult, setVectorizeResult] = useState<{
         processedMessages: number;
@@ -360,10 +388,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [selectedEmoji, setSelectedEmoji] = useState<Emoji | null>(null);
     const [selectedCategory, setSelectedCategory] = useState<EmojiCategory | null>(null); // For deletion modal
     const [editContent, setEditContent] = useState('');
-    const [isSummarizing, setIsSummarizing] = useState(false);
-    const fullArchiveLockRef = useRef(false);
+    const archiveRun = useGeneration('chat:archive:' + activeCharacterId);
+    const isSummarizing = archiveRun.running;
     const sendInputLockRef = useRef(false);
-    const [archiveProgress, setArchiveProgress] = useState('');
     const [showActiveMsg2Modal, setShowActiveMsg2Modal] = useState(false);
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
@@ -449,7 +476,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         };
     }, [messages]);
     const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
-    useEffect(() => { setTheaterSlotIdx(null); setTheaterError(''); }, [char?.id, charDateKey, activeApp]);
+    const currentTheaterSlot = theaterSlot && (scheduleData?.slots.find(slot => isSameSlot(slot, theaterSlot)) ?? theaterSlot);
+    const shownTheaterSlot = currentTheaterSlot && scheduleData ? withLatestTheater(scheduleData, currentTheaterSlot) : currentTheaterSlot;
+    useEffect(() => { setTheaterSlot(null); }, [char?.id, charDateKey, activeApp]);
     charRef.current = char; // Keep ref in sync for async callbacks
     const historyContextRange = useMemo(() => {
         if (!char) return undefined;
@@ -608,6 +637,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 消息会被反复重试、每次再弹一个「语音生成失败」。只挡自动那条路：用户自己点「转换语音」
     // 照样能重试（换了网络/补了 key 之后就该能成）。换角色时清空。
     const voiceFailedRef = useRef<Set<number>>(new Set());
+    // 点过重新生成的旧回复。停止或失败后它们重新显示，不是刚收到的，不自动合成、不自动播放。
+    const rerolledReplyIds = useRef<Set<number>>(new Set());
     // 语音回填查过、库里确实没有语音的消息 id：停留期间不再重查，否则每来一条新气泡都把整页再查一遍。
     // 这条消息之后写入语音时要从这里拿掉；换角色时清空。
     const voiceCheckedEmptyRef = useRef<Set<number>>(new Set());
@@ -701,25 +732,25 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     handlePlayVoiceRef.current = handlePlayVoice;
     const onPlayVoiceStable = useCallback((id: number) => handlePlayVoiceRef.current(id), []);
 
-    // LLM 翻译兜底（语音条中外对照用）。查 res.ok + 失败重试一次 ——
-    // 以前不查状态码、失败静默吞掉，翻译一次拿不到就永远空着（「外语语音没翻译」主因）。
-    const llmTranslate = async (systemPrompt: string, text: string): Promise<string> => {
-        const attempt = async (): Promise<string> => {
-            const res = await fetch(`${apiConfig.baseUrl}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }],
-                    temperature: 0.3,
-                }),
-                __sullyMeta: { appId: 'chat', appName: '消息', charId: char?.id, charName: char?.name, purpose: '语音字幕翻译' },
-            } as RequestInit);
-            if (!res.ok) throw new Error(`translate http ${res.status}`);
-            return extractContent(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }));
-        };
+    // LLM 翻译兜底（语音条中外对照用），失败重试一次：翻译一次拿不到，这条语音就没有对照。
+    const llmTranslate = async (systemPrompt: string, text: string, signal?: AbortSignal): Promise<string> => {
+        const attempt = async (): Promise<string> => extractContent(await safeFetchJson(`${apiConfig.baseUrl}/chat/completions`, {
+            __sullyAllowEmptyOutput: true,
+            method: 'POST', signal,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiConfig.apiKey}` },
+            body: JSON.stringify({
+                model: apiConfig.model,
+                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }],
+                temperature: 0.3,
+            }),
+        }, 0, 0, { appId: 'chat', appName: '消息', charId: char?.id, charName: char?.name, purpose: '语音字幕翻译' }));
         try { return await attempt(); }
-        catch { try { return await attempt(); } catch { return ''; } }
+        catch (error) {
+            throwIfAborted(signal);
+            if (isProviderConsentDeclined(error)) throw error;
+            console.warn('[Chat] 语音翻译失败，重试一次', error);
+            return attempt();
+        }
     };
 
     const handleManualTts = async (msg: Message, autoTriggered = false): Promise<GeneratedVoiceData | null> => {
@@ -796,7 +827,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 }
                 // 收不到 (纯语音回合 / 字幕对不齐) 再让 LLM 把外语翻回中文, 带 ok 检查 + 重试。
                 if (voiceLang && !originalText && spokenText) {
-                    originalText = await llmTranslate('把以下内容翻译成中文。只输出翻译结果，不要任何解释。', spokenText);
+                    // 只差对照字幕，语音照样能听，不为它拦下合成。
+                    originalText = await llmTranslate('把以下内容翻译成中文。只输出翻译结果，不要任何解释。', spokenText)
+                        .catch(error => { console.warn('[Chat] 语音字幕翻译失败，此条语音没有中文对照', error); return ''; });
                 }
             } else {
                 // Manual TTS (long-press): no <语音> tag.
@@ -819,8 +852,15 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     originalText = stripTtsMarkupForDisplay(spokenText, apiConfig) || spokenText;
                     if (voiceLang) {
                         const langLabel = voiceLanguagePromptLabel(voiceLang);
-                        const translated = await llmTranslate(`Translate the following text to ${langLabel}. Output ONLY the translation, nothing else.`, originalText);
-                        if (translated) spokenText = translated;
+                        // 拿原文去合成会把念错语言的录音存成这条消息的正式语音：没翻译成就不合成，原因显示在这条消息下面。
+                        const source = originalText;
+                        const translated = await runGeneration(voiceTranslationKey(msg.id), '正在翻译台词', async gen => {
+                            const result = await llmTranslate(`Translate the following text to ${langLabel}. Output ONLY the translation, nothing else.`, source, gen.signal);
+                            if (!result) throw new Error('台词翻译未返回正文。请重试。');
+                            return result;
+                        });
+                        if (!translated) return null;
+                        spokenText = translated;
                     }
                 }
             }
@@ -1005,7 +1045,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 自定义 App 以角色名义写的消息也截住：它不是模型的回复，不该替它花额度合成语音。
             if (!isModelReply(msg)) break;
             if (msg.type !== 'text') continue;
-            if (voiceDataMap[msg.id] || voiceLoading.has(msg.id)) continue;
+            if (voiceDataMap[msg.id] || voiceLoading.has(msg.id) || rerolledReplyIds.current.has(msg.id)) continue;
             // 合成失败过就别再自动重试了：扫描窗里每来一条消息都重扫一遍，
             // 同一条会一路重试到窗口关闭，还每次弹一个失败提示。用户手点不受影响。
             if (voiceFailedRef.current.has(msg.id)) continue;
@@ -1022,7 +1062,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [isTyping, instantChatPending, messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const canReroll = !isTyping && trailingModelReply(messages).length > 0;
+    // 归档按开始时读到的消息算，期间不能换掉其中的回复
+    const canReroll = !isTyping && !isSummarizing && trailingModelReply(messages).length > 0;
 
     // --- Translation: pure frontend toggle (no API calls, bilingual data is already in message content) ---
     const handleTranslateToggle = useCallback((msgId: number) => {
@@ -1967,17 +2008,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleReroll = async () => {
-        if (!canReroll || instantChatPending || isSummarizing) return;
+        if (!canReroll || instantChatPending) return;
         if (isTyping || messages.length === 0) return;
 
         const lastTurn = trailingModelReply(messages);
         if (lastTurn.length === 0) return;
-        const toDeleteIds = lastTurn.map(message => message.id);
+        // 上次重新生成失败留下的说明排在旧回复后面，这次成功时一起换掉。
+        const keptCount = messages.indexOf(lastTurn[0]);
+        const replaces = messages.slice(keptCount).map(message => message.id);
 
         let skipNext = false;
         if (!inputPreferences.skipRerollConfirm && !(await requestConfirm({
             title: '重新生成上一轮回复？',
-            message: <span>当前最后一轮角色回复（及已合成的语音）将被删除并重新生成。
+            message: <span>新回复生成后，将替换最后一轮角色回复及其已合成的语音。中途停止或生成失败时保留原回复。
                     <span className="mt-4 flex"><DontRemindAgain onChange={next => { skipNext = next; }} /></span>
                 </span>,
             confirmText: '重新生成',
@@ -1991,13 +2034,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
 
         autoReply.cancel();
-        await DB.deleteMessages(toDeleteIds);
-        discardVoiceForMessages(toDeleteIds);
-        // 重 roll 也删了消息：正常路径下这轮生成结束会再打脏一次，这里先打是兜住
-        // 「触发失败没走到生成收尾」的路径，云端 fire_pack 不能停在删除前。
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
-        const newHistory = messages.slice(0, messages.length - lastTurn.length);
-        setMessages(newHistory);
+        if (playingMsgId != null && replaces.includes(playingMsgId)) {
+            stopStreamingVoice();
+            if (chatAudioRef.current) stopVoiceAudio(chatAudioRef.current);
+        }
+        rerolledReplyIds.current = new Set(replaces);
+        const newHistory = messages.slice(0, keptCount);
         addToast('回溯对话中...', 'info');
         trackEvent('重新生成回复');
 
@@ -2005,6 +2047,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         triggerAI(newHistory, undefined, {
             skipEmotionInjection: true,
             rerollPrompt: buildChatRerollPrompt(lastTurn),
+            replaces,
         });
     };
 
@@ -2074,7 +2117,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             case 'favorites': setShowPanel('none'); setFavoritesOpen(true); break;
             case 'transfer': setModalType('transfer'); break;
             case 'poke': handleSendText('[戳一戳]', 'interaction'); break;
-            case 'archive': setModalType(char?.memoryPalaceEnabled ? 'archive-legacy-warning' : 'archive-settings'); break;
+            case 'archive': setModalType(char?.memoryPalaceEnabled && !archiveRun.running && !archiveRun.failure ? 'archive-legacy-warning' : 'archive-settings'); break;
             case 'settings': setModalType('chat-settings'); break;
             case 'chrome-css': setShowPanel('none'); setDecorationTab('library'); setModalType('chrome-css'); break;
             case 'chrome-sound': setShowPanel('none'); setDecorationTab('sound'); setModalType('chrome-css'); break;
@@ -2399,54 +2442,29 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     // 小剧场：点某个时段的播放按钮。有缓存直接放；没有则先生成再放（forceRegenerate=重演）。
-    const runTheater = async (index: number, forceRegenerate: boolean) => {
-        if (!char || scheduleData?.charId !== char.id || scheduleData.date !== charDateKey) return;
-        const slot = scheduleData.slots[index];
-        if (!slot) return;
-        if (pendingTheater.current) {
-            if (pendingTheater.current.scheduleId === scheduleData.id && pendingTheater.current.index === index) {
-                setTheaterSlotIdx(index);
-            } else addToast('上一个时段的小剧场还在生成', 'info');
-            return;
-        }
-        setTheaterError('');
+    const runTheater = (slot: ScheduleSlot | undefined, forceRegenerate: boolean) => {
+        if (!char || !slot || scheduleData?.charId !== char.id || scheduleData.date !== charDateKey) return;
+        setTheaterSlot(slot);
         trackEvent('打开日程小剧场', { mode: forceRegenerate ? 'replay' : 'play' });
-        // 命中缓存且非重演：直接打开，不烧 token
-        if (!forceRegenerate && slot.theater && slot.theater.lines.length > 0) {
-            setTheaterSlotIdx(index);
-            return;
-        }
-        setTheaterSlotIdx(index);
-        pendingTheater.current = { scheduleId: scheduleData.id, index };
-        setIsTheaterGenerating(true);
-        try {
-            const updated = await generateSlotTheater(char, userProfile, scheduleData, index, apiConfig, forceRegenerate);
-            if (activeCharIdRef.current !== char.id) return;
-            if (updated) {
-                setScheduleData(previous => previous?.id === updated.id ? updated : previous);
-            } else {
-                setTheaterError('小剧场生成失败，请检查 API 配置或稍后重试。');
-            }
-        } catch (e) {
-            console.error('[Theater] play failed:', e);
-            if (activeCharIdRef.current === char.id) setTheaterError('小剧场生成失败，请稍后重试。');
-        } finally {
-            pendingTheater.current = null;
-            setIsTheaterGenerating(false);
-        }
+        const key = theaterGenerationKey(scheduleData, slot);
+        // 已有演出直接放；正在生成或上次失败的，先看那一轮的状态
+        if (!forceRegenerate && (slot.theater?.lines.length || getGenerationState(key).status !== 'idle')) return;
+        void runGeneration(key, '正在生成小剧场', async gen => {
+            const index = scheduleData.slots.findIndex(item => isSameSlot(item, slot));
+            if (!await generateSlotTheater(char, userProfile, scheduleData, index, apiConfig, forceRegenerate, gen.signal)) throw new Error('日程已更新。请关闭后重新选择时段。');
+        });
     };
 
-    const handlePlayTheater = (index: number) => { runTheater(index, false); };
+    const handlePlayTheater = (index: number) => { runTheater(scheduleData?.slots[index], false); };
 
     // 把这段小剧场作为卡片发到聊天。两态都「留痕」——角色都知道自己当时干了啥，
     // 区别只在 exposed：是否知道「user 看到了」。
     //   exposed=true  → TA 会发现你在偷看
     //   exposed=false → TA 不知道你看了（但照样记得自己干了啥）
     // 发卡片本身不再自动触发对话——只留痕，下次聊天角色自然带着这份记忆。
-    const handleSendTheaterCard = async (index: number, exposed: boolean) => {
+    const handleSendTheaterCard = async (slot: ScheduleSlot, exposed: boolean) => {
         if (!char || !scheduleData) return;
-        const slot = scheduleData.slots[index];
-        if (!slot?.theater || slot.theater.lines.length === 0) return;
+        if (!slot.theater || slot.theater.lines.length === 0) return;
         await DB.saveMessage({
             charId: char.id,
             role: 'user',
@@ -2462,7 +2480,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             },
         });
         // 关掉播放器 + 日程 modal，回到聊天看到卡片（但不强行触发回复）
-        setTheaterSlotIdx(null);
+        setTheaterSlot(null);
         setProfileCharacterId(null);
         setModalType('none');
         await reloadMessages(visibleCountRef.current);
@@ -2473,16 +2491,32 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 交了云端时这里拿到 null，落地后由 SCHEDULE_LANDED_EVENT 刷新界面。
     const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
         if (!targetChar) return;
-        try {
-            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate);
-            if (result) {
-                if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
-                // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话
-                markAmsgStateDirty({ char: targetChar, userProfile, groups, realtimeConfig });
-            }
-        } catch (e) {
-            console.error('[Schedule] Generation error:', e);
-        }
+        const generate = async (signal?: AbortSignal) => {
+            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate, signal);
+            if (!result) return;
+            if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
+            // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话。
+            // 生成要等一阵子，期间角色可能改过：用最新的那份，别拿点击时的旧资料盖掉云端。
+            const latest = charRef.current?.id === targetChar.id ? charRef.current : targetChar;
+            markAmsgStateDirty({ char: latest, userProfile, groups, realtimeConfig });
+        };
+        // 自动生成失败不打扰，requestDailySchedule 自己记日志；用户点的那次在日程面板里写明原因
+        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar.id), '正在生成今日日程', gen => generate(gen.signal));
+        else await generate().catch(error => console.error('[Schedule] Generation error:', error));
+    };
+
+    // 手动重新生成交了云端、又没成功：原因留在代跑登记表里。之后又生成过，或用户关掉提示，就不再显示。
+    const [dismissedScheduleJob, setDismissedScheduleJob] = useState('');
+    const scheduleJob = getCloudGenJob(activeCharacterId, 'schedule');
+    const cloudScheduleFailure = scheduleJob?.status === 'failed' && scheduleJob.jobId !== dismissedScheduleJob
+        && (scheduleJob.context as Partial<{ force: boolean; date: string }> | null)?.force
+        && (scheduleJob.context as { date?: string }).date === charDateKey
+        && (scheduleJob.settledAt ?? 0) > (scheduleData?.generatedAt ?? 0)
+        ? describeGenerationError(new Error(scheduleJob.error?.message ?? '')) : null;
+    const scheduleGeneration: GenerationView = {
+        ...scheduleRun,
+        failure: isScheduleGenerating ? null : scheduleRun.failure ?? cloudScheduleFailure,
+        dismiss: () => { scheduleRun.dismiss(); if (scheduleJob) setDismissedScheduleJob(scheduleJob.jobId); },
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
@@ -2825,16 +2859,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         const retainedCount = retainRecentForVectorize ? 10 : 0;
         const charIdAtStart = char.id;
-        setIsVectorizing(true);
-        setVectorizeProgress('准备中...');
-        addToast(
-            retainedCount === 10
-                ? '🏰 开始整理聊天，保留最近 10 条原文...'
-                : '🏰 开始整理全部聊天记录...',
-            'info',
-        );
-
-        try {
+        const landed = await vectorizeRun.run('正在准备', async gen => {
             const {
                 processNewMessages,
                 getMemoryPalaceHighWaterMark,
@@ -2844,8 +2869,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const pendingBefore = await getMemoryPalaceOneShotPendingCount(char.id, retainedCount);
             const hwmBefore = getMemoryPalaceHighWaterMark(char.id);
             setVectorizePendingCount(pendingBefore);
-            setVectorizeProgress(pendingBefore > 0 ? `待处理 ${pendingBefore} 条` : '正在同步原文边界...');
+            gen.progress(pendingBefore > 0 ? `待处理 ${pendingBefore} 条` : '正在同步原文边界');
 
+            let pipelineError: unknown;
             const pipelineResult = await processNewMessages(
                 [],
                 char.id,
@@ -2854,21 +2880,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 mpLLM,
                 userProfile?.name || '',
                 true,
-                setVectorizeProgress,
+                stage => gen.progress(stage),
                 {
+                    signal: gen.signal,
+                    onError: error => { pipelineError = error; },
                     drainBuffer: true,
                     retainRecentMessages: retainedCount,
                     requireAllBatches: true,
                 },
             );
 
-            if (charIdAtStart !== activeCharIdRef.current) return;
-            if (!pipelineResult) throw new Error('记忆处理未完成，请检查副 API 与网络');
-            if (pipelineResult.skipReason === 'lock') throw new Error('该角色已有记忆任务正在运行，请稍后再试');
-            const failedBatches = pipelineResult.batches.filter(batch => !batch.ok);
-            if (failedBatches.length > 0) {
-                throw new Error(`第 ${failedBatches.map(batch => batch.index).join('、')} 批处理失败，水位线未移动`);
-            }
+            assertVectorizeSucceeded(pipelineResult, pipelineError);
 
             const rangeMessages = (await DB.getMessagesByCharId(char.id, true))
                 .filter(message => !message.groupId)
@@ -2878,7 +2900,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const targetBoundaryId = targetBoundaryIndex >= 0 ? rangeMessages[targetBoundaryIndex].id : 0;
             const hwmAfter = getMemoryPalaceHighWaterMark(char.id);
             if (targetBoundaryId > hwmBefore && hwmAfter < targetBoundaryId) {
-                throw new Error('处理未到达预定边界，原文范围保持不变，请重试');
+                throw new Error('处理未到达预定边界，原文范围保持不变。请重试。');
             }
 
             // 水位线只前进不回退。极少数情况下用户先“保留 0 条”又改选保留 10 条，
@@ -2894,35 +2916,36 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 contextUserStartMessageId: undefined,
             };
 
-            if (char.autoArchiveEnabled) {
-                updates.hideBeforeMessageId = Math.max(char.hideBeforeMessageId || 0, hwmAfter);
-                if (pipelineResult.autoArchive) {
-                    updates.memories = mergePalaceFragmentsIntoMemories(
-                        char.memories ? [...char.memories] : [],
-                        pipelineResult.autoArchive.fragments,
-                    );
-                }
-            }
-            updateCharacter(char.id, updates);
-            setAllHistoryMessages(rangeMessages);
-            setSettingsContextRangeMode(nextMode);
-            setSettingsContextLimit(nextLimit);
-            setVectorizePendingCount(await getMemoryPalaceOneShotPendingCount(char.id, retainedCount));
-            setVectorizeResult({
-                processedMessages: pipelineResult.processedMessages || pendingBefore,
-                storedMemories: pipelineResult.stored,
-                retainedMessages: expectedRetained,
-                waterlineAlreadyAhead,
+            // 整理要跑好几分钟，期间记忆可能在别处改过：归档片段并进最新的列表。
+            // 走到这里水位线已经推进：切到别的角色、刚点了停止也要写回，否则这批片段就没有了，所以不经 gen.commit()。
+            await updateCharacter(charIdAtStart, prev => !prev.autoArchiveEnabled ? updates : {
+                ...updates,
+                hideBeforeMessageId: Math.max(prev.hideBeforeMessageId || 0, hwmAfter),
+                ...(pipelineResult.autoArchive ? {
+                    memories: mergePalaceFragmentsIntoMemories(prev.memories || [], pipelineResult.autoArchive.fragments),
+                } : {}),
             });
-            setModalType('memory-vectorize-result');
-            addToast('✅ 记忆处理完成，原文范围已同步', 'success');
-        } catch (e: any) {
-            addToast(`❌ 向量化失败：${e.message}`, 'error');
-            if (charIdAtStart === activeCharIdRef.current) setModalType('chat-settings');
-        } finally {
-            setIsVectorizing(false);
-            setVectorizeProgress('');
-        }
+            return {
+                rangeMessages, nextMode, nextLimit,
+                pendingAfter: await getMemoryPalaceOneShotPendingCount(char.id, retainedCount),
+                result: {
+                    processedMessages: pipelineResult.processedMessages || pendingBefore,
+                    storedMemories: pipelineResult.stored,
+                    retainedMessages: expectedRetained,
+                    waterlineAlreadyAhead,
+                },
+            };
+        });
+        if (!landed) return;
+        addToast('记忆处理完成，原文范围已同步', 'success');
+        if (charIdAtStart !== activeCharIdRef.current) return;
+        setAllHistoryMessages(landed.rangeMessages);
+        setSettingsContextRangeMode(landed.nextMode);
+        setSettingsContextLimit(landed.nextLimit);
+        setVectorizePendingCount(landed.pendingAfter);
+        setVectorizeResult(landed.result);
+        // 处理期间弹窗可以关掉；用户已经去做别的事时不再弹出结果。
+        setModalType(current => current === 'memory-vectorize-confirm' ? 'memory-vectorize-result' : current);
     };
 
     const handleSetHistoryStart = (messageId: number | undefined) => {
@@ -3103,22 +3126,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('请先配置 API Key', 'error');
             return;
         }
-        // isSummarizing 要等先读完整段记录才置位，连点两下会各归档一遍；同步占位挡住第二下。
-        if (fullArchiveLockRef.current) return;
-        fullArchiveLockRef.current = true;
-        try {
-            await runFullArchive(char);
-        } finally {
-            fullArchiveLockRef.current = false;
-        }
+        const charId = char.id;
+        const result = await archiveRun.run('正在准备归档', gen => runFullArchive(char, gen));
+        if (!result) return;
+        addToast(result, 'success');
+        if (activeCharIdRef.current === charId) setModalType(current => current === 'archive-settings' ? 'none' : current);
     };
 
-    const runFullArchive = async (char: CharacterProfile) => {
-        const allMessages = await DB.getMessagesByCharId(char.id, true);
+    /** 每天总结完就存：停止、失败、离开都不影响已存的日期，再次归档从未完成的日期继续。返回完成时的提示。 */
+    const runFullArchive = async (char: CharacterProfile, gen: GenerationTurn): Promise<string> => {
+        const allMessagesToArchive = (await DB.getMessagesByCharId(char.id, true))
+            .filter(m => !char.hideBeforeMessageId || m.id >= char.hideBeforeMessageId);
         const msgsByDate: Record<string, Message[]> = {};
-        allMessages
-        .filter(m => !char.hideBeforeMessageId || m.id >= char.hideBeforeMessageId)
-        .forEach(m => {
+        allMessagesToArchive.forEach(m => {
             const d = new Date(m.timestamp);
             const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             if (!msgsByDate[dateStr]) msgsByDate[dateStr] = [];
@@ -3127,129 +3147,84 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
         const datesToProcess = Object.keys(msgsByDate).sort();
         if (datesToProcess.length === 0) {
-            addToast('聊天记录为空，无法归档', 'info');
-            return;
+            throw new Error('聊天记录为空，无法归档。');
         }
 
-        setIsSummarizing(true);
-        setShowPanel('none');
-        setArchiveProgress(`准备归档 ${datesToProcess.length} 天...`);
-        addToast(`开始归档 ${datesToProcess.length} 天聊天记录`, 'info');
         trackEvent('归档聊天记录');
 
-        try {
-            let processedCount = 0;
-            let hitOutputLimit = false;
-            const newMemories: MemoryFragment[] = [];
-            const templateObj = archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
-            const template = templateObj.content;
+        let processedCount = 0;
+        let hiddenCount = 0;
+        const unfinishedIds = new Set(allMessagesToArchive.map(m => m.id));
+        const savedMemoryIds = new Set((char.memories || []).map(m => m.id));
+        let hitOutputLimit = false;
+        const templateObj = archivePrompts.find(p => p.id === selectedPromptId) || DEFAULT_ARCHIVE_PROMPTS[0];
+        const template = templateObj.content;
 
-            for (let idx = 0; idx < datesToProcess.length; idx++) {
-                const dateStr = datesToProcess[idx];
-                setArchiveProgress(`归档中 ${dateStr} (${idx + 1}/${datesToProcess.length})`);
-                const dayMsgs = msgsByDate[dateStr];
-                const rawLog = dayMsgs
-                    .map(m => formatMessageWithTime(m, char.name, userProfile.name, formatTime))
-                    .join('\n');
-                
-                let prompt = template;
-                const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(rawLog);
-                if (sarMemoryBoundary) prompt = `${sarMemoryBoundary}\n\n${prompt}`;
-                prompt = prompt.replace(/\$\{dateStr\}/g, dateStr);
-                prompt = prompt.replace(/\$\{char\.name\}/g, char.name);
-                prompt = prompt.replace(/\$\{userProfile\.name\}/g, userProfile.name);
-                prompt = prompt.replace(/\$\{rawLog.*?\}/g, rawLog.substring(0, 200000));
+        for (let idx = 0; idx < datesToProcess.length; idx++) {
+            const dateStr = datesToProcess[idx];
+            gen.progress(`正在归档 ${dateStr}（${idx + 1}/${datesToProcess.length}）`);
+            const dayMsgs = msgsByDate[dateStr];
+            const memoryId = archivedDayMemoryId(dateStr, dayMsgs);
+            if (savedMemoryIds.has(memoryId)) {
+                dayMsgs.forEach(m => unfinishedIds.delete(m.id));
+                processedCount++;
+                continue;
+            }
+            const rawLog = dayMsgs
+                .map(m => formatMessageWithTime(m, char.name, userProfile.name, formatTime))
+                .join('\n');
+            
+            let prompt = template;
+            const sarMemoryBoundary = buildSARMemoryBoundaryInstruction(rawLog);
+            if (sarMemoryBoundary) prompt = `${sarMemoryBoundary}\n\n${prompt}`;
+            prompt = prompt.replace(/\$\{dateStr\}/g, dateStr);
+            prompt = prompt.replace(/\$\{char\.name\}/g, char.name);
+            prompt = prompt.replace(/\$\{userProfile\.name\}/g, userProfile.name);
+            prompt = prompt.replace(/\$\{rawLog.*?\}/g, rawLog.substring(0, 200000));
 
-                const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                    body: JSON.stringify({
-                        model: apiConfig.model,
-                        messages: [{ role: "user", content: prompt }],
-                        temperature: 0.5,
-                        max_tokens: 8000
-                    }),
-                    __sullyMeta: { appId: 'chat', appName: '消息', charId: char?.id, charName: char?.name, purpose: '单日记忆归档' },
-                } as RequestInit);
-
-                if (!response.ok) throw new Error(`API Error on ${dateStr}`);
-                // 循环外才统一保存：这里报错会把已经总结好的那些天一起丢掉，空的一天照旧跳过
-                const data = await safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true });
-                // 达到输出上限的这天不存：空的没东西存，有正文的是半句摘要，存成记忆之后就补不回来了
-                if (isOutputLimitReason(readFinishReason(data))) {
-                    hitOutputLimit = true;
-                    await new Promise(r => setTimeout(r, 500));
-                    continue;
-                }
-                let summary = extractContent(data);
-                summary = summary.replace(/^["']|["']$/g, '').trim();
-
-                if (summary) {
-                    newMemories.push({ id: `mem-${Date.now()}-${idx}`, date: dateStr, summary: summary, mood: 'archive' });
-                    processedCount++;
-                }
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+                // 达到上限的这天由下面跳过，不拦住后面的日期
+                __sullyAllowEmptyOutput: true,
+                method: 'POST', signal: gen.signal,
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+                body: JSON.stringify({
+                    model: apiConfig.model,
+                    messages: [{ role: "user", content: prompt }],
+                    temperature: 0.5,
+                    max_tokens: 8000
+                }),
+            }, 0, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '单日记忆归档' });
+            // 达到输出上限的这天不存：空的没东西存，有正文的是半句摘要，存成记忆之后就补不回来了
+            if (isOutputLimitReason(readFinishReason(data))) {
+                hitOutputLimit = true;
                 await new Promise(r => setTimeout(r, 500));
+                continue;
             }
+            let summary = extractContent(data);
+            summary = summary.replace(/^["']|["']$/g, '').trim();
 
-            const total = datesToProcess.length;
-
-            if (processedCount === 0) {
-                addToast(hitOutputLimit
-                    ? `归档失败：${total} 天均未生成摘要。${outputLimitShortMessage(true)}`
-                    : `归档失败：${total} 天均未生成摘要（请检查 API/模型）`, 'error');
-                setModalType('none');
-            } else {
-                const finalMemories = [...(char.memories || []), ...newMemories];
-
-                // 关键修复：全量归档成功后把 hideBeforeMessageId 推到"倒数第 reserve 条"的位置。
-                // 不推的话下次再点归档，hideBefore 过滤没作用，之前已归档的几天会被重总结一遍，
-                // 往 char.memories 里堆重复条目。保留最近 max(100, 15%) 条不隐藏（和 palace
-                // auto-archive 的 hot-zone 概念对齐），这样聊天 UI 不会突然空掉。
-                //
-                // 部分失败时不推 hideBefore —— 那几天的原消息没写进 MemoryFragment，推了
-                // 就真的读不到了。用户下次重试归档会把失败的那几天补上。
-                let newHideBefore = char.hideBeforeMessageId;
-                let reservedCount = 0;
-                let hiddenCount = 0;
-                if (processedCount === total) {
-                    const allArchivedMsgs: Message[] = [];
-                    for (const d of datesToProcess) allArchivedMsgs.push(...msgsByDate[d]);
-                    allArchivedMsgs.sort((a, b) => a.id - b.id);
-                    const RESERVE = Math.max(100, Math.ceil(allArchivedMsgs.length * 0.15));
-                    if (allArchivedMsgs.length > RESERVE) {
-                        const candidate = allArchivedMsgs[allArchivedMsgs.length - RESERVE].id;
-                        // 只前进不后退
-                        if (!char.hideBeforeMessageId || candidate > char.hideBeforeMessageId) {
-                            newHideBefore = candidate;
-                            reservedCount = RESERVE;
-                            hiddenCount = allArchivedMsgs.length - RESERVE;
-                        }
-                    }
-                }
-
-                const updates: Partial<typeof char> = { memories: finalMemories };
-                if (newHideBefore !== char.hideBeforeMessageId) {
-                    (updates as any).hideBeforeMessageId = newHideBefore;
-                }
-                updateCharacter(char.id, updates as any);
-
-                const hideStr = hiddenCount > 0
-                    ? `（已隐藏 ${hiddenCount} 条旧消息，保留最近 ${reservedCount} 条可见）`
-                    : '';
-                if (processedCount < total) {
-                    addToast(`归档完成：${processedCount}/${total} 天成功（部分失败，再次归档时将补全）${hitOutputLimit ? `。${outputLimitShortMessage(true)}` : ''}`, 'info');
-                } else {
-                    addToast(`归档完成：成功归档 ${processedCount} 天${hideStr}`, 'success');
-                }
-                setModalType('none');
+            if (summary) {
+                throwIfAborted(gen.signal);
+                const memory: MemoryFragment = { id: memoryId, date: dateStr, summary: summary, mood: 'archive' };
+                const remaining = new Set(unfinishedIds);
+                dayMsgs.forEach(m => remaining.delete(m.id));
+                await updateCharacter(char.id, prev => {
+                    const landed = landArchivedDay(prev, memory, allMessagesToArchive, remaining);
+                    if (landed.hideBeforeMessageId) hiddenCount = allMessagesToArchive.filter(m => m.id < landed.hideBeforeMessageId!).length;
+                    return landed;
+                });
+                dayMsgs.forEach(m => unfinishedIds.delete(m.id));
+                processedCount++;
             }
-
-        } catch (e: any) {
-            addToast(`归档中断: ${e.message}`, 'error');
-        } finally {
-            setIsSummarizing(false);
-            setArchiveProgress('');
+            await new Promise(r => setTimeout(r, 500));
         }
+
+        const total = datesToProcess.length;
+        const advice = hitOutputLimit ? outputLimitShortMessage(true) : '请检查 API 与模型后重试。';
+        if (processedCount === 0) throw new Error(`全部 ${total} 天均未生成摘要。${advice}`);
+        if (processedCount < total) throw new Error(`有 ${total - processedCount} 天未生成摘要，其余 ${processedCount} 天已归档。${advice}`);
+        return `归档完成：成功归档 ${processedCount} 天${hiddenCount > 0
+            ? `（已隐藏 ${hiddenCount} 条旧消息，保留最近 ${allMessagesToArchive.length - hiddenCount} 条可见）` : ''}`;
     };
 
     useEffect(() => {
@@ -3874,7 +3849,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         publishReplyDisplay(activeCharacterId, renderedMessageIds, streamingBubbles);
     }, [activeCharacterId, renderedMessageIds, streamingBubbles]);
 
-    const collapsedCount = Math.max(0, totalMsgCount - displayMessages.length);
+    // 总数按库里的条数算，暂时不画的旧回复要扣掉，否则会冒出一个加载不出东西的「加载历史消息」。
+    const collapsedCount = Math.max(0, totalMsgCount - (loadedMessages.length - messages.length) - displayMessages.length);
     const hasOlderHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.start > 0;
     const hasNewerHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.end < chatDisplayMessages.length;
 
@@ -3905,7 +3881,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [displayMessages]);
 
-    const handleTranslateThinking = useCallback(async (message: Message) => {
+    const handleTranslateThinking = useCallback(async (message: Message, signal: AbortSignal) => {
         const source = String(message.metadata?.thinkingChain || '').trim();
         const fallbackDialogueApi = resolveDialogueApi(apiConfig, char, undefined, apiPresets);
         const effectiveTranslationApi = resolveAuxiliaryApi(apiConfig.thinkingTranslationApi, fallbackDialogueApi, apiPresets);
@@ -3918,6 +3894,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             apiConfig.thinkingTranslationApi,
             char?.name,
             fallbackDialogueApi,
+            signal,
         );
         setMessages(previous => previous.map(row => row.id === message.id && row.charId === message.charId
             && String(row.metadata?.thinkingChain || '').trim() === source
@@ -3969,7 +3946,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         active: (activeApp === AppID.Chat || !!homePhone) && !!char,
         draft,
         blocked: showPanel !== 'none' || modalType !== 'none'
-            || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || profileOpen || favoritesOpen
+            || selectionMode || collaborationOpen || memoryRepairOpen || profileOpen || favoritesOpen
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
         generating: isTyping || instantChatPending,
@@ -4675,7 +4652,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     // 同步写 localStorage，让 palace extraction 的风格追加能读到最新选择
                     try { localStorage.setItem('chat_active_archive_prompt_id', id); } catch {}
                 }}
-                editingPrompt={editingPrompt} setEditingPrompt={setEditingPrompt} isSummarizing={isSummarizing} archiveProgress={archiveProgress}
+                editingPrompt={editingPrompt} setEditingPrompt={setEditingPrompt} archiveGeneration={archiveRun}
                 selectedMessage={selectedMessage} selectedEmoji={selectedEmoji} activeCharacter={char} messages={messages}
                 allHistoryMessages={allHistoryMessages}
                 historyLoaded={historyLoadedFor === char.id}
@@ -4772,6 +4749,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onToggleVoiceFavorite={selectedMessage ? () => handleToggleVoiceFavorite(selectedMessage) : undefined}
                 scheduleData={scheduleData}
                 isScheduleGenerating={isScheduleGenerating}
+                scheduleGeneration={scheduleGeneration}
                 onScheduleEdit={handleScheduleEdit}
                 onScheduleDelete={handleScheduleDelete}
                 onScheduleReroll={() => generateDailySchedule(char, true)}
@@ -4781,9 +4759,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 isScheduleFeatureEnabled={isScheduleFeatureOn(char)}
                 onToggleScheduleFeature={handleToggleScheduleFeature}
                 isMemoryPalaceEnabled={!!char.memoryPalaceEnabled}
-                isVectorizing={isVectorizing}
+                vectorizeGeneration={vectorizeRun}
                 vectorizePendingCount={vectorizePendingCount}
-                vectorizeProgress={vectorizeProgress}
                 retainRecentForVectorize={retainRecentForVectorize}
                 setRetainRecentForVectorize={setRetainRecentForVectorize}
                 vectorizeResult={vectorizeResult}
@@ -4801,16 +4778,15 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             />
 
             {/* 小剧场播放器：窥视某个日程时段的角色行为演出 */}
-            {theaterSlotIdx !== null && scheduleData?.charId === char.id && scheduleData.date === charDateKey && createPortal(
+            {theaterSlot && scheduleData?.charId === char.id && scheduleData.date === charDateKey && createPortal(
                 <TheaterPlayer
                     character={char}
-                    slot={scheduleData.slots[theaterSlotIdx] || null}
-                    lines={scheduleData.slots[theaterSlotIdx]?.theater?.lines || null}
-                    isGenerating={isTheaterGenerating}
-                    error={theaterError}
-                    onReplay={() => runTheater(theaterSlotIdx, true)}
-                    onSendCard={(exposed) => handleSendTheaterCard(theaterSlotIdx, exposed)}
-                    onClose={() => setTheaterSlotIdx(null)}
+                    slot={shownTheaterSlot}
+                    lines={shownTheaterSlot?.theater?.lines || null}
+                    generation={theaterRun}
+                    onReplay={() => runTheater(shownTheaterSlot ?? undefined, true)}
+                    onSendCard={(exposed) => { if (shownTheaterSlot) void handleSendTheaterCard(shownTheaterSlot, exposed); }}
+                    onClose={() => setTheaterSlot(null)}
                 />,
                 document.body,
             )}
@@ -5005,7 +4981,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
             {/* 情绪设置已嵌入日程 Modal（与日程强制同步开/关），不再单独渲染 */}
 
-            {profileOpen && theaterSlotIdx === null && <ChatCharacterProfile key={`profile:${char.id}`} character={char} customCss={(char.chatProfileAppearance ?? osTheme.chatProfileAppearance)?.customCss}
+            {profileOpen && !theaterSlot && <ChatCharacterProfile key={`profile:${char.id}`} character={char} customCss={(char.chatProfileAppearance ?? osTheme.chatProfileAppearance)?.customCss}
                 initialTab={profileTabOnOpen}
                 schedule={scheduleData?.charId === char.id && scheduleData.date === charDateKey ? scheduleData : null}
                 onClose={() => setProfileCharacterId(null)}
@@ -5020,7 +4996,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {memoryRepairOpen && char && (
                 <MemoryRepairPortal key={char.id}
                     initialTab={calibrationTab}
-                    canRevise={canReroll && !instantChatPending && !isSummarizing}
+                    canRevise={canReroll && !instantChatPending}
                     onPreview={(mode, guidance, signal, targetIds) => previewTurnRevision({
                         char, apiConfig, scene: 'chat.private', userProfile, groups, emojis: aiVisibleEmojis, categories: visibleCategories,
                         realtimeConfig, musicSnapshot: loadMusicPlaybackSnapshot() ?? undefined, homePhoneContext: homePhone?.getContext?.(),

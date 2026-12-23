@@ -31,6 +31,7 @@ import {
   buildNetworkRequest, customAppSecretKey, networkHost, networkSecretIds, networkValueNames, previewNetworkRequest, readNetworkValues,
   type CustomAppNetworkCall, type CustomAppNetworkPreview,
 } from './network';
+import { markSignalShownInPlace } from '../requestFailure';
 import { modelPurposeKind } from './types';
 import { cleanCustomAppWidgetValues, customAppWidgetText } from './widgets';
 import type {
@@ -214,6 +215,8 @@ export interface CustomAppHostUi {
   notifyAutoLimit(modelKind: CustomAppModelKind): void;
   /** 有模型请求在跑，状态栏据此亮指示。 */
   setModelBusy(busy: boolean): void;
+  /** 调模型失败（不含 App 关掉时的中止）：宿主在顶部写明原因。App 照旧只收到短码。 */
+  notifyModelFailed(modelKind: CustomAppModelKind, error: unknown): void;
 }
 
 /**
@@ -606,13 +609,16 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       usage.add(USAGE_KEYS[modelKind][kind]);
       if (kind === 'user') recentUserCalls[modelKind].push(now());
       ui.setModelBusy(true);
-      abortModel = new AbortController();
+      const abort = new AbortController();
+      abortModel = abort;
+      markSignalShownInPlace(abort.signal);
       try {
-        const result = await call.send(abortModel.signal);
+        const result = await call.send(abort.signal);
         track({ type: 'model-done', kind, ok: true, modelKind });
         return result;
       } catch (error) {
         track({ type: 'model-done', kind, ok: false, modelKind });
+        if (!abort.signal.aborted) ui.notifyModelFailed(modelKind, error);
         throw error;
       } finally {
         abortModel = undefined;

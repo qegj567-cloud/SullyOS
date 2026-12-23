@@ -851,7 +851,8 @@ export async function planRoomVisit(
   apiConfig: APIConfig,
   charContext: Omit<CharacterContextInput, 'scene'>,
   remoteConfig?: RemoteVectorConfig,
-  ): Promise<{ script: RoomScript; memoryTexts: string[] }> {
+  signal?: AbortSignal,
+): Promise<{ script: RoomScript; memoryTexts: string[] }> {
   const memories = await fetchRoomMemories(params.charId, params.room, 8, remoteConfig);
   const memoryTexts = memories.map(m => m.content);
   const prompt = buildRoomScriptPrompt(params, memoryTexts, '');
@@ -873,9 +874,11 @@ export async function planRoomVisit(
         max_tokens: 20000,
         response_format: { type: 'json_object' },
       }),
+      signal,
       __sullyFixedOutputLimit: true,
+      __sullyShownInPlace: true,
     },
-    2, 0, { appName: '记忆潜行', charId: params.charId, charName: params.charName, purpose: '剧本生成' },
+    0, 0, { appName: '记忆潜行', charId: params.charId, charName: params.charName, purpose: '剧本生成' },
   );
 
   const content = extractContent(data);
@@ -894,8 +897,7 @@ export async function planRoomVisit(
   }
 
   if (!script) {
-    const preview = (content || '').slice(0, 200).replace(/\s+/g, ' ');
-    throw new Error(`房间剧本解析失败: ${preview || '(空响应)'}`);
+    throw new Error(content ? '房间剧本的格式有误。请重新召回。' : '模型返回内容为空。请重新召回。', { cause: `正文 ${(content || '').length} 字` });
   }
   return { script, memoryTexts };
 }
@@ -1077,14 +1079,11 @@ export async function emitDiveEmotion(params: EmitDiveEmotionParams): Promise<vo
 
     const sanitized = sanitizeDiveBuffs(result.buffs);
 
-    const updated: CharacterProfile = {
-      ...params.charProfile,
-      activeBuffs: sanitized,
-      buffInjection: result.injection || '',
-    };
-    await DB.saveCharacter(updated);
+    // 请求期间角色的其他资料可能已改，只写情绪这两项
+    const buffInjection = result.injection || '';
+    await DB.saveCharacterEmotion(params.charProfile.id, sanitized, buffInjection);
     window.dispatchEvent(new CustomEvent('emotion-updated', {
-      detail: { charId: params.charProfile.id, buffs: sanitized, source: 'memory-dive' },
+      detail: { charId: params.charProfile.id, buffs: sanitized, buffInjection, source: 'memory-dive' },
     }));
     console.log('🌀 [DiveEmotion] 情绪已发射:', sanitized.map(b => b.label).join(', ') || '(空)');
   } catch (e: any) {

@@ -1,3 +1,8 @@
+import GenerationStatus from '../components/os/GenerationStatus';
+import { describeGenerationError } from '../utils/generationRuns';
+import { logShownInPlace } from '../utils/requestFailure';
+import { STOP_TAP_GRACE_MS } from '../utils/groupChat/roundRegistry';
+import type { ErrorAdvice } from '../utils/errorSelfCheck';
 import { RoleCameraSelect, useRoleCamera } from '../components/call/RoleCameraSelect';
 import { RolePlacementLayer, RolePlacementSettings } from '../components/call/RolePlacement';
 import { normalizePlacement, patchCallPlacement } from '../utils/callRolePlacement';
@@ -14,7 +19,7 @@ import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
 import { fitChatImagesToBudget } from '../utils/chatImageBudget';
-import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitShortMessage, outputLimitTruncatedNote } from '../utils/outputLimit';
+import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import { minimaxFetch } from '../utils/minimaxEndpoint';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
@@ -552,6 +557,18 @@ const CallApp: React.FC = () => {
   });
   useEffect(() => { try { localStorage.setItem('sully-call-incremental-voice', incrementalVoice ? 'on' : 'off'); } catch { /* storage unavailable */ } }, [incrementalVoice]);
   const callTextAbortRef = useRef<AbortController | null>(null);
+  const replyStartedAtRef = useRef(0);
+  /** 文字请求还没回来。文字到了就不能再停：之后是合成语音，停不下来，回复也已经写进记录。 */
+  const [replyPending, setReplyPending] = useState(false);
+  /** 等回复失败的原因和重试哪一步；语音合成失败仍用 errorMessage。 */
+  const [replyFailure, setReplyFailure] = useState<{ failure: ErrorAdvice; retry: 'turn' | 'greeting' | { reroll: CallBubble } } | null>(null);
+  const [greetingAttempt, setGreetingAttempt] = useState(0);
+  const failReply = (error: unknown, retry: NonNullable<typeof replyFailure>['retry']) => {
+    const failure = describeGenerationError(error);
+    logShownInPlace('[call] 回复未完成', error);
+    setCallState(failure ? 'error' : 'listening');
+    setReplyFailure(failure && { failure, retry });
+  };
   const streamedCallAudio = useRef(new Map<string, StreamedVoice>());
   const streamedAutoPlayed = useRef(new Set<string>());
   useEffect(() => () => { callTextAbortRef.current?.abort(); }, [selectedCharId, currentSessionId, viewMode]);
@@ -1460,6 +1477,7 @@ const CallApp: React.FC = () => {
     setDraftInput('');
     setAudioUrl('');
     setTraceId('');
+    setReplyFailure(null);
     setErrorMessage('');
     setAvatarEmotion('calm');
     setAvatarPerformance(DEFAULT_AVATAR_PERFORMANCE);
@@ -1783,6 +1801,9 @@ ${sentencePlan}`;
     callTextAbortRef.current?.abort();
     const textAbort = new AbortController();
     callTextAbortRef.current = textAbort;
+    replyStartedAtRef.current = Date.now();
+    setReplyPending(true);
+    setReplyFailure(null);
     let liveSpeech: ReturnType<typeof streamingVoice.sequence> | null = null;
     try {
       const dialogueApi = resolveDialogueApi(apiConfig, selectedChar);
@@ -1854,6 +1875,8 @@ ${sentencePlan}`;
       ) => safeFetchJson(`${baseUrl}/chat/completions`, {
         method: 'POST',
         signal: textAbort.signal,
+        // 等回复的失败写在输入栏上方；安静太久后的主动接话失败只留日志
+        __sullyShownInPlace: true,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dialogueApi.apiKey || 'sk-none'}` },
         body: JSON.stringify({
           model: dialogueApi.model,
@@ -1898,6 +1921,7 @@ ${sentencePlan}`;
         addToast('当前模型不支持图片；本轮已自动改为仅发送文字', 'info');
         chatData = await sendChatRequest(textOnlyMessages, baseSystemPrompt, 2, '视频通话·快照降级为文字');
       }
+      if (callTextAbortRef.current === textAbort) setReplyPending(false);
       if (liveSpeech && !chatData?.choices?.[0]?.message?.content) throw new Error('文字接口未返回可朗读的正文');
       const parsed = parseCallAssistantMessage(
         chatData?.choices?.[0]?.message,
@@ -1942,7 +1966,7 @@ ${sentencePlan}`;
       if (liveSpeech && callTextAbortRef.current === textAbort) streamingVoice.stop();
       throw error;
     } finally {
-      if (callTextAbortRef.current === textAbort) callTextAbortRef.current = null;
+      if (callTextAbortRef.current === textAbort) { callTextAbortRef.current = null; setReplyPending(false); }
     }
   };
   // ── 演出时间轴调度：多条 [[AVATAR:]] 指令按语音播放进度依次生效 ──
@@ -2318,11 +2342,10 @@ ${sentencePlan}`;
         }
       } catch (error: any) {
         if (error?.name === 'AbortError') return;
-        setCallState('error');
-        setErrorMessage(error?.message || '开场白生成失败');
+        failReply(error, 'greeting');
       }
     })();
-  }, [viewMode, currentSessionId, callPreferences.characterInitiative]);
+  }, [viewMode, currentSessionId, callPreferences.characterInitiative, greetingAttempt]);
 
   const handleAvatarTouch = (hit: AvatarTouchHit) => {
     const character = selectedChar;
@@ -2427,18 +2450,18 @@ ${sentencePlan}`;
     avatarTouchEffectTimersRef.current.forEach(timer => window.clearTimeout(timer));
     avatarTouchEffectTimersRef.current = [];
   }, []);
-  const handleTurn = async () => {
+  const handleTurn = async (retrying = false) => {
     if (turnStartingRef.current) return;
     turnStartingRef.current = true;
     try {
-      await runTurn();
+      await runTurn(retrying);
     } finally {
       turnStartingRef.current = false;
     }
   };
-  const runTurn = async () => {
+  const runTurn = async (retrying: boolean) => {
     if (isListening) { sttSessionRef.current?.stop(); setIsListening(false); }
-    const typedInput = draftInput.trim();
+    const typedInput = retrying ? '' : draftInput.trim(); // 重试发原来那句，输入框里新写的留着
     const retryInput = getPendingReplyText(bubbles);
     const input = typedInput || retryInput;
     if (!input) return addToast('请输入内容', 'info');
@@ -2485,7 +2508,7 @@ ${sentencePlan}`;
     } else if (!isRetry) {
       setBubbles(prev => [...prev, userBubble]);
     }
-    setDraftInput('');
+    if (!retrying) setDraftInput('');
     setShowInputPanel(false);
     let userDbId: number | undefined = isRetry ? userBubble.dbId : undefined;
     if (selectedChar?.id) {
@@ -2572,10 +2595,7 @@ ${sentencePlan}`;
       setAvatarPerformance(reply.performance);
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      setErrorMessage(err?.message || '文本回复失败');
-      setCallState('error');
-      // 界面上的错误行留完整说明，提示条只放一句
-      return addToast(isOutputLimitError(err) ? outputLimitShortMessage(err.fixedLimit) : `文本回复失败：${err?.message || '未知错误'}`, 'error');
+      return failReply(err, 'turn');
     }
     const assistantBubbleId = `${Date.now()}-a`;
     const assistantBubble: CallBubble = {
@@ -2647,6 +2667,13 @@ ${sentencePlan}`;
     }
   };
   const sendingBusy = ['connecting', 'thinking'].includes(callState);
+  /** 停止等回复：请求中断，已说的话留着，可直接重试。刚发出时不停，防止双击「发送」。 */
+  const stopWaitingReply = () => {
+    if (Date.now() - replyStartedAtRef.current < STOP_TAP_GRACE_MS) return;
+    callTextAbortRef.current?.abort();
+    setReplyPending(false);
+    setCallState('listening');
+  };
   const pendingCallRetryText = getPendingReplyText(bubbles);
   const displayCallState: CallState = isAudioPlaying ? 'speaking' : callState;
   useEffect(() => {
@@ -2698,13 +2725,13 @@ ${sentencePlan}`;
     addToast('已更新发言', 'success');
     trackEvent('修改自己的通话发言');
   };
-  const handleRerollAssistant = async (bubble: CallBubble) => {
+  const handleRerollAssistant = async (bubble: CallBubble, retrying = false) => {
     if (!selectedChar || bubble.role !== 'assistant') return;
     const idx = bubbles.findIndex(b => b.id === bubble.id);
     if (idx <= 0) return;
     const prevUser = bubbles[idx - 1];
     if (!prevUser || prevUser.role !== 'user') return;
-    const confirmed = await requestConfirm({
+    const confirmed = retrying || await requestConfirm({
       title: '重新生成？',
       message: '将重新生成该回复，并覆盖当前的台词和语音。',
       confirmText: '重新生成',
@@ -2772,8 +2799,7 @@ ${sentencePlan}`;
       }
     } catch (e: any) {
       if (e?.name === 'AbortError') return;
-      setCallState('error');
-      addToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `重新生成失败：${e?.message || '未知错误'}`, 'error');
+      failReply(e, { reroll: bubble });
     } finally {
       setRerollingBubbleId(null);
     }
@@ -2852,7 +2878,8 @@ ${sentencePlan}`;
           setCallState('listening');
         }
       }
-    } catch {
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') console.warn('[call] 主动接话未完成', error);
       setCallState(previous => previous === 'thinking' ? 'listening' : previous);
     } finally {
       idleNudgeBusyRef.current = false;
@@ -3861,6 +3888,14 @@ ${sentencePlan}`;
       </div>
       )}
       <StreamingVoiceBar state={streamingVoice.state} onStop={pauseAudio} />
+      <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 shrink-0"
+        generation={{ running: replyPending, label: `${selectedChar?.name || '对方'}正在想`, failure: sendingBusy ? null : replyFailure?.failure ?? null, stop: stopWaitingReply, dismiss: () => setReplyFailure(null) }}
+        onRetry={() => {
+          const retry = replyFailure?.retry;
+          if (retry === 'turn') void handleTurn(true);
+          else if (retry === 'greeting') { greetingFiredRef.current = null; setGreetingAttempt(attempt => attempt + 1); }
+          else if (retry) void handleRerollAssistant(retry.reroll, true);
+        }} />
       {showInputPanel && (
         <div data-call-composer className={`shrink-0 ${callMode === 'video' ? 'px-3 pb-1.5' : 'px-4 pb-2'}`}>
           <div className={`${callMode === 'video' ? 'rounded-[1.15rem] p-1.5' : 'rounded-2xl p-2'} border border-white/12 bg-black/30 backdrop-blur-md flex gap-2 items-center`} style={{ boxShadow: `inset 0 0 20px ${accentColor}1f` }}>
@@ -3886,9 +3921,9 @@ ${sentencePlan}`;
               className="flex-1 min-w-0 bg-transparent px-2 text-sm outline-none placeholder:text-white/35"
               placeholder={isTranscribing ? `正在转写语音（${getSttProviderLabel(activeSttProvider)}）……` : isListening ? '正在聆听，点击麦克风结束……' : sendingBusy ? `${selectedChar?.name || '对方'}正在想……` : pendingCallRetryText ? '上次回复中断，可直接重试' : `想对${selectedChar?.name || '对方'}说什么？`}
             />
-            <button onClick={handleTurn} disabled={sendingBusy || isTranscribing} className="keep-white shrink-0 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40 transition active:scale-95" style={{ backgroundColor: accentColor, boxShadow: `0 0 16px ${accentColor}66` }}>{sendingBusy ? '…' : '发送'}</button>
+            <button onClick={() => void handleTurn()} disabled={sendingBusy || isTranscribing} className="keep-white shrink-0 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40 transition active:scale-95" style={{ backgroundColor: accentColor, boxShadow: `0 0 16px ${accentColor}66` }}>{sendingBusy ? '…' : '发送'}</button>
           </div>
-          {!sendingBusy && pendingCallRetryText && !draftInput.trim() && <div className="text-[10px] text-amber-200/70 mt-1 px-1">上一句话尚未得到回复，点击重试即可继续</div>}
+          {!sendingBusy && !replyFailure && pendingCallRetryText && !draftInput.trim() && <div className="text-[10px] text-amber-200/70 mt-1 px-1">上一句话尚未得到回复，点击“发送”即可继续</div>}
           {isListening && (
             <div className="text-[10px] text-white/45 mt-1 px-1 animate-pulse">
               {activeSttProvider === 'doubao'

@@ -358,6 +358,11 @@ fire 时的处理规则：
   **失联判死线**：联网状态（`navigator.onLine !== false`）下同一轮连续 5 次查询
   失败 → worker 多半已不在（被删 / 密钥换了），明确收尾并提示去设置页重新连接
   验证；离线时的失败不计数。「不按时长宣判」只对云端还答得上话的等待成立。
+- 重新生成的一轮，待收记录多带 `replacesMessageIds`（要换下来的旧消息）。末段落库、销账之后才删旧回复，
+  排在补传 `fire_pack` 之前。停止或判定失败时撤掉这一轮已到的分段，旧回复留着。被新一轮顶替时由新一轮接手换下。
+  判定失败之后回复才送达的，照常追加，不再替换。
+  末段已写进聊天记录、还没销账时应用被关掉的，两处补收尾：末段重复送达时不重写正文、只补做收尾；
+  判定失败前先核对聊天记录，末段已在的按成功收尾，不删回复、不写失败说明（所有即时对话都适用，不限重新生成）。规则见 [`docs/chat-message-visibility.md`](../docs/chat-message-visibility.md#重新生成期间的旧回复)。
 - worker 留痕 `chat_fail`（char namespace 的 client_state，认 uuid）：fire 收尾
   失败、过期跳过（reason `stale`）、以及没有可交付正文或动作的 skip-push（如
   `empty-generation`）时写。只有动作的成功结果不写失败留痕。客户端 completed 与 gone 两个分支都点名读回翻成人话，别把

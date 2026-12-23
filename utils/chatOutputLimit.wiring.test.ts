@@ -51,6 +51,6 @@ describe('私聊：达到输出上限没写出正文', () => {
     });
 
     it('情绪评估遇到上限不再非流式重发', () => {
-        expect(src).toContain('if (!api.stream || isOutputLimitError(e)) throw e;');
+        expect(src).toContain('if (!api.stream || isOutputLimitError(e) || !isStreamingRejected(e)) throw e;');
     });
 });

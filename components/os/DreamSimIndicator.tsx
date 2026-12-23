@@ -8,9 +8,11 @@ import { MoonStars, CaretRight } from '@phosphor-icons/react';
 // 在云端生成（Worker 已收下、没选「不再提醒」）时提示交给 CloudGenIndicator（弹 3 秒就收起），这里不挂。
 const DreamSimIndicator: React.FC = () => {
     const sim = useDreamSim();
-    const { openApp } = useOS();
+    const { openApp, characters } = useOS();
 
     if (sim.status !== 'loading' && sim.status !== 'ready') return null;
+    // 角色已删除（或还没载入）：点了也进不去，不挂
+    if (!characters.some(c => c.id === sim.charId)) return null;
 
     if (sim.status === 'loading' && sim.cloudSheet) return null;
     const onTap = () => {
