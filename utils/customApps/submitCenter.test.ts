@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+// 「我的送审」页里容易丢内容、误报结果的几条路（docs/custom-apps.md「在应用里送审」）。
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const os = vi.hoisted(() => ({ addToast: vi.fn() }));
+vi.mock('../../context/OSContext', () => ({ useOS: () => os }));
+vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => ({ apps: [], loaded: true }) }));
+vi.mock('../../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ requestConfirm: async () => true, confirmDialog: null }) }));
+vi.mock('./submit', async (load) => ({
+  ...await load<typeof import('./submit')>(),
+  fetchCustomAppSubmitConfig: async () => ({ discordLogin: false }),
+  resolveCustomAppSubmitIdentity: async () => ({ kind: 'token', credential: 'T'.repeat(43), name: '' }),
+  fetchCustomAppSubmitOverview: vi.fn(), deleteCustomApp: vi.fn(), submitCustomAppDescription: vi.fn(), setCustomAppListed: vi.fn(),
+}));
+
+import CustomAppSubmitCenter from '../../components/customApps/CustomAppSubmitCenter';
+import { handleLocalBack } from '../localBackHandlers';
+import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, setCustomAppListed, submitCustomAppDescription } from './submit';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const app = {
+  appId: 'a.b', name: '小日记', version: '1.0', fingerprint: 'a'.repeat(64), revoked: false, revokeReason: '', description: '旧简介',
+  contentFlags: [], screenshots: [], publicListing: false, autoPublish: false, postUrl: '', canPublish: false,
+};
+const overview = { today: { used: 0, limit: 6 }, limits: { packageBytes: 1e6, screenshots: 4, screenshotBytes: 1e6, notes: 500, description: 300 }, apps: [app], submissions: [] };
+const load = vi.mocked(fetchCustomAppSubmitOverview);
+
+let root: ReturnType<typeof createRoot>;
+const text = () => document.body.textContent!;
+const click = (label: string) => act(async () => {
+  [...document.querySelectorAll('button')].find((item) => item.getAttribute('aria-label') === label || item.textContent!.startsWith(label))!.click();
+});
+const back = () => act(async () => { handleLocalBack(); });
+const type = (label: string, value: string) => act(async () => {
+  const field = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+});
+/** 打开送审页，进到那个 App 的管理页。 */
+const openApp = async (onLateChange?: () => void) => {
+  await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn(), onLateChange })));
+  await click('小日记');
+  expect(text()).toContain('App 管理');
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  load.mockResolvedValue(overview as any);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; });
+
+describe('我的送审', () => {
+  it('删除还没回来就去填别的：删完不把正在填的内容清掉', async () => {
+    let finish!: (clean: boolean) => void;
+    vi.mocked(deleteCustomApp).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await openApp();
+    await click('删除 App');
+    await click('送审新版本');
+    await type('更新内容', '写到一半');
+    await act(async () => finish(true));
+    expect(document.querySelector('textarea')?.value).toBe('写到一半');
+  });
+
+  it('改简介提交中离开：结果用提示条说；没等到回音的不说成没送成', async () => {
+    let fail!: (error: unknown) => void;
+    vi.mocked(submitCustomAppDescription).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    await openApp();
+    await click('修改');
+    await type('简介', '新简介');
+    await click('提交审核');
+    await back();
+    expect(document.querySelector('textarea')).toBeNull();
+    const loaded = load.mock.calls.length;
+    await act(async () => fail(new CustomAppSubmitError('timeout', '服务长时间未响应')));
+    expect(os.addToast).toHaveBeenCalledWith('未能确认提交结果，请查看送审记录', 'error');
+    expect(load.mock.calls.length).toBe(loaded + 1);
+  });
+
+  it('删除没回来就关掉送审页：失败有提示，也通知外面刷新', async () => {
+    let fail!: (error: unknown) => void;
+    vi.mocked(deleteCustomApp).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    const onLateChange = vi.fn();
+    await openApp(onLateChange);
+    await click('删除 App');
+    act(() => root.render(null));
+    await act(async () => fail(new CustomAppSubmitError('review_unavailable', '审核服务暂时无法连接')));
+    expect(os.addToast).toHaveBeenCalledWith('「小日记」操作未完成：审核服务暂时无法连接', 'error');
+    expect(onLateChange).toHaveBeenCalledOnce();
+  });
+
+  it('管理操作后刷新失败，在这一页就能看到', async () => {
+    await openApp();
+    vi.mocked(setCustomAppListed).mockResolvedValue(true);
+    load.mockRejectedValue(new CustomAppSubmitError('network', '网络连接失败'));
+    await click('在应用市场展示');
+    expect(os.addToast).toHaveBeenCalledWith('已在应用市场展示', 'success');
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('网络连接失败');
+  });
+});

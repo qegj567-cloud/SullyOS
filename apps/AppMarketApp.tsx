@@ -6,6 +6,7 @@ import AppMarketDetail from '../components/customApps/AppMarketDetail';
 import AppMarketHome from '../components/customApps/AppMarketHome';
 import type { AppMarketActions } from '../components/customApps/AppMarketParts';
 import CustomAppInstallPage from '../components/customApps/CustomAppInstallPage';
+import CustomAppSubmitEntry from '../components/customApps/CustomAppSubmitEntry';
 import BackButton from '../components/os/BackButton';
 import { useOS } from '../context/OSContext';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -34,11 +35,15 @@ const AppMarketApp: React.FC = () => {
   // 先显示本机存的，再拉新的；拉不到就留着本机那份
   const [catalog, setCatalog] = useState<CustomAppCatalog | null>(readStoredCustomAppCatalog);
   const [loading, setLoading] = useState(true);
+  // 同时拉了两次时只用后一次的
+  const loadRef = useRef(0);
   const load = async (first: boolean) => {
+    const ticket = ++loadRef.current;
     setLoading(true);
     const fresh = await fetchCustomAppCatalog();
     const shown = fresh ?? readStoredCustomAppCatalog();
     if (first) trackCustomAppCatalogOpened(fresh ? 'fresh' : shown ? 'stored' : 'none');
+    if (ticket !== loadRef.current) return;
     // 正在按旧目录下载的那一个有了新版本，或已经不在目录里：停下，由用户按新的再点
     const target = downloadingRef.current?.entry;
     if (target && !shown?.apps.some((entry) => entry.fingerprint === target.fingerprint)) {
@@ -57,6 +62,8 @@ const AppMarketApp: React.FC = () => {
   // 盖在首页上的几页，最后一个是正在看的。下面的都挂着、只是看不见，返回时搜索词和滚动位置还在
   const [stack, setStack] = useState<Page[]>([]);
   const page = stack[stack.length - 1];
+  /** 送审页也盖在首页上面。 */
+  const [submitting, setSubmitting] = useState(false);
 
   const [download, setDownload] = useState<AppMarketActions['download']>(null);
   /** 再点一次、换页或离开应用市场都是取消，和链接安装弹窗的规矩一样。 */
@@ -121,7 +128,7 @@ const AppMarketApp: React.FC = () => {
 
   return (
     <div className="relative h-full w-full bg-slate-50">
-      <div className={`h-full ${page ? 'invisible' : ''}`}>
+      <div className={`h-full ${page || submitting ? 'invisible' : ''}`}>
         <AppMarketHome
           plain={plain}
           sensitive={sensitive}
@@ -131,6 +138,20 @@ const AppMarketApp: React.FC = () => {
           onToggleSensitive={() => setShowSensitive((shown) => !shown)}
           market={market}
           onBack={closeApp}
+          trailing={
+            // 送审页里能改展示、删除、发新版本，关掉时重拉一次目录
+            <CustomAppSubmitEntry from="market" onClosed={() => { setSubmitting(false); void load(false); }}>
+              {(open) => (
+                <button
+                  type="button"
+                  onClick={() => { go((pages) => pages); setSubmitting(true); open(); }}
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-1 flex h-8 shrink-0 items-center justify-center rounded-full bg-primary-light px-3.5 text-[13px] font-bold text-primary-text active:scale-95 transition-transform"
+                >
+                  我的送审
+                </button>
+              )}
+            </CustomAppSubmitEntry>
+          }
         />
       </div>
       {stack.map((item, index) => item.kind === 'detail' && (

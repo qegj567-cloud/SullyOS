@@ -499,3 +499,58 @@ export function trackCustomAppShare(method: keyof typeof SHARE_METHOD, result: k
     if (!has(SHARE_METHOD, method) || !has(SHARE_RESULT, result)) return;
     trackEvent('分享自定义 App', { 方式: SHARE_METHOD[method], 结果: SHARE_RESULT[result], 来源: lookup(APP_SOURCE, source, '其他') });
 }
+
+// ---- 应用内送审（docs/custom-apps.md「在应用里送审」）----
+
+/** 从哪进的送审页：协同工作的「App 制作」，还是应用市场的「我的送审」。 */
+const SUBMIT_ENTRY = { maker: '协同', market: '应用市场' } as const;
+export type CustomAppSubmitEntryPoint = keyof typeof SUBMIT_ENTRY;
+
+const SUBMIT_IDENTITY = { token: '中转令牌', discord: 'Discord 登录', none: '未确认', closed: '未开放' } as const;
+
+/** 打开送审页，查清楚开没开放、用什么身份之后报一次。 */
+export function trackCustomAppSubmitOpened(entry: CustomAppSubmitEntryPoint, identity: keyof typeof SUBMIT_IDENTITY): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(SUBMIT_ENTRY, entry) || !has(SUBMIT_IDENTITY, identity)) return;
+    trackEvent('打开应用内送审', { 入口: SUBMIT_ENTRY[entry], 身份: SUBMIT_IDENTITY[identity] });
+}
+
+const SUBMIT_LOGIN = { started: '开始', done: '成功', denied: '在登录页取消', cancelled: '在应用里取消', expired: '过期', failed: '失败' } as const;
+
+/** 应用内送审的 Discord 登录：发起算一次开始，之后走到一个结局。发起就失败的只报失败。 */
+export function trackCustomAppSubmitLogin(result: keyof typeof SUBMIT_LOGIN): void {
+    if (!Object.prototype.hasOwnProperty.call(SUBMIT_LOGIN, result)) return;
+    trackEvent('应用内送审登录', { 结果: SUBMIT_LOGIN[result] });
+}
+
+const SUBMIT_KIND = { package: '新版本', screenshots: '宣传图', description: '简介' } as const;
+const SUBMIT_RESULT = { started: '开始', done: '成功', failed: '失败', cancelled: '取消' } as const;
+
+// 后端和本机给的报错代号，按表重新取字面量；认不出的报「其他」
+const SUBMIT_REASON: Record<string, string> = {
+    network: '网络', timeout: '超时', bad_response: '返回有误',
+    invalid_token: '身份失效', invalid_session: '身份失效', not_member: '不在社区', blocked: '被限制',
+    quota_full: '次数用完', rate_limited: '过于频繁', busy: '上一次未处理完',
+    invalid_package: '包不合规', not_zip: '包不合规', not_image: '图片不合规', too_large: '文件过大',
+    already_reviewed: '已过审', version_revoked: '已撤销过',
+    upload_expired: '上传过期', upload_changed: '上传过期', upload_locked: '上传过期',
+    app_not_found: 'App 不存在', app_revoked: '审核已撤销', publish_failed: '发帖失败',
+    storage_failed: '服务出错', review_unavailable: '服务出错', discord_unavailable: '服务出错', interrupted: '网络',
+    unofficial_client: '未开放', not_open: '未开放', not_relayable: '未开放', invalid_request: '请求有误',
+};
+
+/** 一次提交（或重试）报一条开始、一条结局；失败另带原因。不带 App 的任何信息、字数和大小。 */
+export function trackCustomAppSubmission(kind: keyof typeof SUBMIT_KIND, result: keyof typeof SUBMIT_RESULT, code?: unknown): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(SUBMIT_KIND, kind) || !has(SUBMIT_RESULT, result)) return;
+    trackEvent('提交应用内送审', { 内容: SUBMIT_KIND[kind], 结果: SUBMIT_RESULT[result], ...(result === 'failed' ? { 原因: lookup(SUBMIT_REASON, code, '其他') } : {}) });
+}
+
+const SUBMIT_MANAGE = { list: '开启展示', unlist: '关闭展示', 'auto-on': '开启自动发布', 'auto-off': '关闭自动发布', publish: '发布到论坛', delete: '删除', link: '复制安装链接' } as const;
+export type CustomAppManageAction = keyof typeof SUBMIT_MANAGE;
+
+/** 在送审页管理自己过审的 App。要确认的动作在确认之后才报。 */
+export function trackCustomAppManaged(action: CustomAppManageAction, ok: boolean, code?: unknown): void {
+    if (!Object.prototype.hasOwnProperty.call(SUBMIT_MANAGE, action)) return;
+    trackEvent('管理过审的 App', { 操作: SUBMIT_MANAGE[action], 结果: ok === true ? '成功' : '失败', ...(ok === true ? {} : { 原因: lookup(SUBMIT_REASON, code, '其他') }) });
+}
