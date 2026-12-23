@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { Bell, CalendarCheck, CaretDown, CaretLeft, Check, DotsThree, EnvelopeOpen, EnvelopeSimple, PencilSimple, Plus, Repeat, SlidersHorizontal, Sparkle, Trash } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
+import SearchField from '../components/os/SearchField';
+import { matchesSearch } from '../utils/textSearch';
 import ContractChronicle, { ContractPager, PAGE_SIZE } from '../components/schedule/ContractChronicle';
 import { applyHabitCheckIn, canCheckInToday, isContractPact, isCapsuleUnlocked, pactCharId, pickFeaturedAnniversary, resolveTaskPactKind, pactLabels } from '../utils/timeContract';
 import ContractEntryRow from '../components/schedule/ContractEntryRow';
@@ -249,7 +251,7 @@ export default function ScheduleApp() {
     const dated = scopedEvents.map(record => ({ record, info: describeAnniversary(record, today) }));
     const pending = scopedTasks.filter(t => !t.isCompleted).sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999') || b.createdAt - a.createdAt);
     const completed = scopedTasks.filter(t => t.isCompleted).sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt));
-    const shown = dated.filter(({record})=>record.title.includes(search.trim())).filter(({ info }) => filter === 'all' || (filter === 'upcoming' ? info.state === 'today' || info.state === 'future' : info.state === filter))
+    const shown = dated.filter(({record})=>matchesSearch(record.title, search)).filter(({ info }) => filter === 'all' || (filter === 'upcoming' ? info.state === 'today' || info.state === 'future' : info.state === filter))
         .sort((a, b) => {
             const rank = { today: 0, future: 1, elapsed: 2, past: 3 };
             return rank[a.info.state] - rank[b.info.state] || (a.info.state === 'past' || a.info.state === 'elapsed'
@@ -455,8 +457,8 @@ export default function ScheduleApp() {
             <div className="tc-page" key={extraPage || tab}>
                 {choosing ? (() => {
                     const filteredRoles = filterCharactersByGroup(roles, characterGroups, group)
-                        .filter(c => c.name.toLocaleLowerCase().includes(roleQuery.trim().toLocaleLowerCase()));
-                    const hasUnbound = [...recorded].some(id => !knownIds.has(id));
+                        .filter(c => matchesSearch(c.name, roleQuery));
+                    const hasUnbound = !roleQuery.trim() && [...recorded].some(id => !knownIds.has(id));
                     return <section className="tc-chooser" aria-label="选择契约角色">
                         <div className="tc-chooser-toolbar">
                             <span className="tc-chooser-lead">翻开与 TA 的专属契约分册</span>
@@ -465,7 +467,7 @@ export default function ScheduleApp() {
                                 <button type="button" onClick={() => showExtra('widgets')}>桌面小卡</button>
                             </div>
                         </div>
-                        <input className="tc-chooser-search" placeholder="搜索角色" aria-label="搜索角色" value={roleQuery} onChange={e => setRoleQuery(e.target.value)} />
+                        <SearchField inputClassName="tc-chooser-search" placeholder="搜索角色" aria-label="搜索角色" value={roleQuery} onChange={setRoleQuery} />
                         <CharacterGroupFilterBar className="tc-role-groups" characters={characters} groups={characterGroups} value={group} onChange={setGroup} dark={isDark} />
                         {(filteredRoles.length > 0 || hasUnbound) ? <div className="tc-chooser-card">
                             {filteredRoles.map(c => {
@@ -484,7 +486,7 @@ export default function ScheduleApp() {
                                     <span className="tc-chooser-arrow" aria-hidden="true">›</span>
                                 </button>;
                             })}
-                            {hasUnbound && !roleQuery.trim() && <button type="button" className="tc-chooser-row is-unbound" onClick={() => { selectScope('unbound'); setChoosing(false); }}>
+                            {hasUnbound && <button type="button" className="tc-chooser-row is-unbound" onClick={() => { selectScope('unbound'); setChoosing(false); }}>
                                 <span className="tc-chooser-avatar">?</span>
                                 <span className="tc-chooser-main">
                                     <strong>待认领的旧记录</strong>
@@ -492,7 +494,7 @@ export default function ScheduleApp() {
                                 </span>
                                 <span className="tc-chooser-arrow" aria-hidden="true">›</span>
                             </button>}
-                        </div> : <p className="tc-empty">未找到匹配的角色。</p>}
+                        </div> : <p className="tc-empty">{roleQuery.trim() ? '未找到匹配的角色。' : '暂无角色。'}</p>}
                         {loadError && <p className="tc-error" role="alert">读取失败 <button onClick={notifyTimeContractChanged}>重新读取</button></p>}
                     </section>;
                 })() : extraPage === 'calendar' ? <div className="tc-calendar-spread"><TimeContractCalendar contentColor="currentColor" openApp={id => {
@@ -523,8 +525,8 @@ export default function ScheduleApp() {
                             {!pending.some(t=>resolveTaskPactKind(t)!=='capsule') && <p className="tc-empty">还没有进行中的约定。</p>}</div>}
                 </> : <>
                     <div className="tc-filters" role="group" aria-label="筛选纪念日">{Object.entries(filters).map(([value, label]) =>
-                        <button key={value} aria-pressed={filter === value} onClick={() => {setFilter(value as Filter); setPage(0);}}>{label}</button>)}{(scopedEvents.length > 20 || search) && <input className="tc-search" aria-label="搜索纪念日" placeholder="按标题查找" value={search} onChange={e=>{setSearch(e.target.value); setPage(0);}} />}</div>
-                    {loaded && !shown.length && <p className="tc-empty">{anniversaries.length ? '这个分类还没有纪念日。' : '还没有纪念日，点右上角「记一笔」留住第一个日子吧。'}</p>}
+                        <button key={value} aria-pressed={filter === value} onClick={() => {setFilter(value as Filter); setPage(0);}}>{label}</button>)}{(scopedEvents.length > 20 || search) && <SearchField className="tc-search-field" inputClassName="tc-search" aria-label="搜索纪念日" placeholder="搜索纪念日" value={search} onChange={value=>{setSearch(value); setPage(0);}} />}</div>
+                    {loaded && !shown.length && <p className="tc-empty">{search.trim() ? <>未找到匹配的纪念日。{filter !== 'all' && <button type="button" onClick={() => {setFilter('all'); setPage(0);}}>显示全部</button>}</> : anniversaries.length ? '这个分类还没有纪念日。' : '还没有纪念日，点右上角「记一笔」留住第一个日子吧。'}</p>}
                     <div className="tc-keepsakes">{shown.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE).map(({ record, info }) => {
                         const entry = { type: 'anniversary', record } as const;
                         return <ContractEntryRow key={record.id} id={rowId('server_events', record.id)} title={record.title} onOptions={() => setMenu({entry, alarmDate:info.date})}>

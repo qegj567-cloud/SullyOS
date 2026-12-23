@@ -15,6 +15,9 @@ import { CharacterProfile, ChatTheme, EmojiCategory, Emoji } from '../../types';
 import { PRESET_THEMES } from './ChatConstants';
 import TokenImg from '../os/TokenImg';
 import OverflowRow from '../os/OverflowRow';
+import SearchField from '../os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
+import { characterRemark } from '../../utils/characterRemark';
 import { AcnhActionTile } from '../os/acnhIcons';
 import { isIOSStandaloneWebApp } from '../../utils/iosStandalone';
 import { trackEvent } from '../../utils/analytics';
@@ -200,6 +203,11 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     const [selectedActionsPage, setActionsPage] = useState(previewActionsPage);
     // 气泡样式面板：搜索 + 两步确认删除（防止 hover 小 × 误删）
     const [bubbleSearch, setBubbleSearch] = useState('');
+    const [sessionSearch, setSessionSearch] = useState('');
+    useEffect(() => { if (showPanel !== 'chars') setSessionSearch(''); }, [showPanel]);
+    const visibleSessions = sessionSearch
+        ? characters.filter(c => matchesSearch(`${c.name} ${characterRemark(c.description)}`, sessionSearch))
+        : characters;
     // 会话面板的主要用途仍是切换聊天；气泡选择作为次级工具默认收起。
     const [isBubbleSectionOpen, setIsBubbleSectionOpen] = useState(false);
     const [pendingDeleteThemeId, setPendingDeleteThemeId] = useState<string | null>(null);
@@ -1043,12 +1051,15 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                 <div className="flex justify-end px-1 mb-2">
                                     <span className="text-[10px] text-slate-400">在「聊天装扮 → 气泡制作器」制作新气泡</span>
                                 </div>
-                                {customThemes.length > 6 && (
-                                    <input
+                                {(customThemes.length > 6 || bubbleSearch) && (
+                                    <SearchField
                                         value={bubbleSearch}
-                                        onChange={e => setBubbleSearch(e.target.value)}
-                                        placeholder="搜索我的气泡…"
-                                        className="sully-chat-bubble-search w-full mb-2.5 px-3 py-2 rounded-xl bg-white/70 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-300"
+                                        onChange={setBubbleSearch}
+                                        aria-label="搜索我的气泡"
+                                        placeholder="搜索我的气泡"
+                                        icon={false}
+                                        className="mb-2.5"
+                                        inputClassName="sully-chat-bubble-search w-full px-3 py-2 rounded-xl bg-white/70 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-300"
                                     />
                                 )}
                                 <div className="flex flex-wrap gap-2 px-1 max-h-48 overflow-y-auto no-scrollbar pb-1">
@@ -1063,7 +1074,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                         </button>
                                     ))}
                                     {customThemes
-                                        .filter(t => !bubbleSearch.trim() || (t.name || '').toLowerCase().includes(bubbleSearch.trim().toLowerCase()))
+                                        .filter(t => matchesSearch(t.name || '', bubbleSearch))
                                         .map(t => {
                                             const inUseCount = characters.filter(c => (c as any).bubbleStyle === t.id).length;
                                             const pendingDelete = pendingDeleteThemeId === t.id;
@@ -1104,16 +1115,31 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                                 </div>
                                             );
                                         })}
-                                    {bubbleSearch.trim() && customThemes.every(t => !(t.name || '').toLowerCase().includes(bubbleSearch.trim().toLowerCase())) && (
-                                        <div className="text-[11px] text-slate-400 px-1 py-2">未找到名为「{bubbleSearch.trim()}」的气泡</div>
+                                    {bubbleSearch.trim() && customThemes.every(t => !matchesSearch(t.name || '', bubbleSearch)) && (
+                                        <div className="text-[11px] text-slate-400 px-1 py-2">未找到匹配的气泡</div>
                                     )}
                                 </div>
                                 </div>}
                             </div>
                             <div>
                                 <h3 className="sully-chat-switch-title text-xs font-bold text-slate-400 px-1 tracking-wider uppercase mb-3">切换会话</h3>
+                                {/* 与气泡搜索框共用类名，已有的聊天白框无需改动就能配上颜色 */}
+                                {(characters.length > 10 || sessionSearch) && (
+                                    <SearchField
+                                        value={sessionSearch}
+                                        onChange={setSessionSearch}
+                                        aria-label="搜索会话"
+                                        placeholder="搜索会话"
+                                        icon={false}
+                                        className="mb-2.5"
+                                        inputClassName="sully-chat-bubble-search w-full px-3 py-2 rounded-xl bg-white/70 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-300"
+                                    />
+                                )}
                                 <div className="space-y-3">
-                                    {characters.map(c => {
+                                    {sessionSearch.trim() && !visibleSessions.length && (
+                                        <div className="text-[11px] text-slate-400 px-1 py-2">未找到匹配的会话</div>
+                                    )}
+                                    {visibleSessions.map(c => {
                                         const unread = c.id !== activeCharacterId ? (unreadMessages[c.id] || 0) : 0;
                                         return (
                                         <div key={c.id} data-active={c.id === activeCharacterId} onClick={() => onCharSelect(c.id)} className={`sully-chat-switch-item flex items-center gap-4 p-3 rounded-[20px] border cursor-pointer ${c.id === activeCharacterId ? 'bg-white border-primary/30 shadow-md' : 'bg-white/50 border-transparent'}`}>

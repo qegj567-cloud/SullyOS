@@ -33,7 +33,10 @@ import {
     type VoiceFavorite,
     type VoiceFavoriteSource,
 } from '../../utils/voiceFavorites';
-import { normalizeChatSearchText, searchableChatMessageText } from '../../utils/chatMessageSearch';
+import { searchableChatMessageText } from '../../utils/chatMessageSearch';
+import { matchesSearch } from '../../utils/textSearch';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
 import { useImageViewer } from '../os/ImageViewer';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
@@ -68,6 +71,8 @@ function favoriteOwners(items: Favorite[]) {
 
 interface FavoritesPortalProps {
     inline?: boolean;
+    /** 已经跳去看原消息：藏起来但不卸载，返回时关键词、页码和滚动位置都在 */
+    hidden?: boolean;
     onClose: () => void;
     /** groupId 有值时原消息在群聊里。 */
     onJumpToMessage?: (charId: string, messageId: number, groupId?: string) => void;
@@ -106,7 +111,8 @@ const messageTypeLabel = (type?: string): string => ({
     app_shortcut_card: '应用快捷方式',
 }[type || ''] || '聊天消息');
 
-const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMessage, inline=false }) => {
+const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMessage, inline=false, hidden=false }) => {
+    useLocalBackHandler(() => { onClose(); return true; }, 70, !hidden);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: !inline });
     const [tab, setTab] = useState<FavoriteTab>('chat');
     const [contentItems, setContentItems] = useState<ContentFavorite[]>([]);
@@ -164,29 +170,22 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
     const scopedContent = useMemo(() => owner ? contentItems.filter(item => ownerKey(item) === owner) : contentItems, [contentItems, owner]);
     const chatItems = useMemo(() => scopedContent.filter(item => item.kind === 'chat'), [scopedContent]);
     const imageItems = useMemo(() => scopedContent.filter(item => item.kind === 'image'), [scopedContent]);
-    const normalizedSearchQuery = normalizeChatSearchText(searchQuery);
-    const searchActive = !!normalizedSearchQuery;
+    const searchActive = !!searchQuery.trim();
     const activeTab = searchActive ? searchTab : tab;
     const searchedChatItems = useMemo(() => {
-        if (!normalizedSearchQuery) return chatItems;
+        if (!searchActive) return chatItems;
         return chatItems.filter(item => {
             const resolved = resolvedItems[item.id];
             const resolvedMessage = resolved && 'message' in resolved ? resolved.message : null;
             const message = resolvedMessage || item.snapshot;
             if (message?.type === 'emoji') return false;
-            const searchableText = normalizeChatSearchText([
-                item.charName,
-                messageTypeLabel(message?.type),
-                searchableChatMessageText(message),
-            ].join('\n'));
-            return searchableText.includes(normalizedSearchQuery);
+            return matchesSearch(`${item.charName} ${messageTypeLabel(message?.type)} ${searchableChatMessageText(message)}`, searchQuery);
         });
-    }, [chatItems, normalizedSearchQuery, resolvedItems]);
+    }, [chatItems, searchActive, searchQuery, resolvedItems]);
     const searchedVoices = useMemo(() => voiceItems.filter(item => {
         if (owner && ownerKey(item) !== owner) return false;
-        return !normalizedSearchQuery || [item.charName, item.originalText, item.spokenText, item.translation, voiceFavoriteSourceLabel(item.source)]
-            .some(text => text && normalizeChatSearchText(text).includes(normalizedSearchQuery));
-    }), [voiceItems, owner, normalizedSearchQuery]);
+        return matchesSearch([item.charName, item.originalText, item.spokenText, item.translation, voiceFavoriteSourceLabel(item.source)].filter(Boolean).join(' '), searchQuery);
+    }), [voiceItems, owner, searchQuery]);
     const activeItems = useMemo<Favorite[]>(() => {
         if (activeTab === 'chat') return searchedChatItems;
         if (activeTab === 'image') return imageItems;
@@ -203,7 +202,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
 
     useEffect(() => {
         setPage(0);
-    }, [normalizedSearchQuery]);
+    }, [searchQuery]);
 
     useEffect(() => {
         if (page >= pageCount) setPage(Math.max(0, pageCount - 1));
@@ -260,6 +259,8 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             objectUrlRef.current = null;
         }
     }, []);
+
+    useEffect(() => { if (hidden) stopPlayback(); }, [hidden, stopPlayback]);
 
     const playVoice = async (item: VoiceFavorite) => {
         setAudioError(null);
@@ -410,7 +411,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
         const primary = item.originalText || item.spokenText || '';
         const showTranslation = item.translation && item.translation.trim() !== primary.trim();
         const showSpoken = item.spokenText && item.spokenText.trim() !== primary.trim()
-            && (!showTranslation || (searchActive && item.spokenText !== item.translation && normalizeChatSearchText(item.spokenText).includes(normalizedSearchQuery)));
+            && (!showTranslation || (searchActive && item.spokenText !== item.translation && matchesSearch(item.spokenText, searchQuery)));
         const active = playingId === item.id;
         return (
             <article key={item.id} className="favorite-row flex gap-3 py-4 border-b border-slate-900/10">
@@ -488,7 +489,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             : '在聊天或相册中收藏图片；此处仅保存引用，不复制图片。';
 
     const portal = (
-        <div className="favorites-root">
+        <div className="favorites-root" style={hidden ? { visibility: 'hidden' } : undefined}>
             <style>{`
                 .favorites-root { position: fixed; inset: 0; z-index: 1650; overflow: hidden; color: #172033; background: #f4f1eb; font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", sans-serif; animation: favoritesEnter .22s ease-out both; }
                 .favorites-shell { height: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; }
@@ -539,26 +540,11 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                     </div>
                     {searchOpen && (
                         <div className="mt-2">
-                            <div className="relative">
-                                <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                <input
-                                    autoFocus
-                                    type="search"
-                                    value={searchQuery}
-                                    onChange={event => {
-                                        if (!searchActive) setSearchTab(tab === 'voice' ? 'voice' : 'all');
-                                        setSearchQuery(event.target.value);
-                                    }}
-                                    placeholder="搜索聊天、语音原文或译文"
-                                    className="w-full h-10 rounded-xl border border-slate-900/10 bg-white/80 pl-9 pr-10 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-300 focus:bg-white"
-                                    aria-label="搜索聊天和语音收藏"
-                                />
-                                {searchQuery && (
-                                    <button type="button" onClick={() => setSearchQuery('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 grid place-items-center rounded-full text-slate-400 active:bg-black/5" aria-label="清空收藏搜索">
-                                        <X size={14} weight="bold" />
-                                    </button>
-                                )}
-                            </div>
+                            <SearchField autoFocus value={searchQuery} onChange={value => {
+                                if (!searchActive) setSearchTab(tab === 'voice' ? 'voice' : 'all');
+                                setSearchQuery(value);
+                            }} aria-label="搜索聊天和语音收藏" placeholder="搜索聊天、语音原文或译文"
+                                inputClassName="w-full h-10 rounded-xl border border-slate-900/10 bg-white/80 text-[12px] text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-300 focus:bg-white" />
                             {searchHydrating && <p className="mt-1.5 px-1 text-[10px] text-slate-500">正在补读旧版收藏…</p>}
                         </div>
                     )}
@@ -590,7 +576,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
                         <div className="h-full min-h-64 grid place-items-center text-center px-8">
                             <div>
                                 {searchActive ? <MagnifyingGlass size={34} className="mx-auto text-slate-300" /> : tab === 'chat' ? <ChatCircleDots size={34} className="mx-auto text-slate-300" /> : tab === 'voice' ? <Waveform size={34} className="mx-auto text-slate-300" /> : <Image size={34} className="mx-auto text-slate-300" />}
-                                <p className="mt-4 break-words text-sm font-bold text-slate-500">{searchActive ? `未找到“${searchQuery.trim()}”` : `暂无${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
+                                <p className="mt-4 break-words text-sm font-bold text-slate-500">{searchActive ? '未找到匹配的收藏' : `暂无${tab === 'chat' ? '聊天收藏' : tab === 'voice' ? '语音' : '图片'}`}</p>
                                 <p className="mt-1.5 text-xs leading-5 text-slate-400">{owner || (activeTab === 'voice' && voiceFilter !== 'all') ? '请切换角色或放宽筛选条件。' : searchActive ? '请缩短关键词，或更换为更具体的词。' : emptyText}</p>
                             </div>
                         </div>

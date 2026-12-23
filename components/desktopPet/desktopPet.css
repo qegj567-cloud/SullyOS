@@ -917,8 +917,12 @@
     font-size: 14px;
 }
 
-.pet-inline-search {
+/* 外边距写在外层，放大镜和清空键才能对准输入框；内边距要盖过下面 .pet-settings input 的 */
+.search-field:has(> .pet-inline-search) {
     margin: 8px 0;
+}
+.search-field > .pet-inline-search.search-field-input {
+    padding-inline: 2.5rem !important;
 }
 
 .pet-mute-grid {
@@ -1013,29 +1017,20 @@
 }
 
 .pet-search-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     background: var(--pet-surface);
     border: 1.5px solid var(--pet-line-strong);
     border-radius: 999px;
-    padding: 6px 12px;
 }
 
 .pet-search-bar input {
-    flex: 1;
+    min-height: 34px;
     border: 0;
+    border-radius: inherit;
     background: transparent;
     font: inherit;
     font-size: 13.5px;
     color: var(--pet-ink);
     outline: none;
-}
-
-.pet-search-clear {
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    color: var(--pet-accent-deep) !important;
 }
 
 .pet-virtual-list {

@@ -519,7 +519,7 @@ describe('custom-app maker (App 制作)', () => {
 
   it('ChatApp installs every maker kind through its own branch; nothing falls into the worldbook installer', () => {
     const chat = fs.readFileSync(path.resolve(process.cwd(), 'apps/Chat.tsx'), 'utf8');
-    const handler = chat.slice(chat.indexOf('const handleCollaborationInstall = '), chat.indexOf('// hideBeforeMessageId 不在视觉层过滤'));
+    const handler = chat.slice(chat.indexOf('const handleCollaborationInstall = '), chat.indexOf('// 预览整组交接前'));
     for (const kind of Object.keys(COLLABORATION_MAKER_MAP).filter(kind => kind !== 'worldbook')) {
       expect(handler, kind).toContain(`if (artifact.kind === '${kind}')`);
     }

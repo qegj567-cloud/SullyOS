@@ -240,6 +240,19 @@
     font-size: 14px;
 }
 
+/* 聚焦描边画在外框上，把放大镜和清空键一起框住 */
+.st-library .st-search input:focus-visible { outline: 0; }
+.st-search:has(input:focus-visible) {
+    outline: 2px solid var(--st-accent);
+    outline-offset: 2px;
+}
+
+/* 清空键的点按范围补上外框的内边距 */
+.st-search .search-field > button.search-field-clear {
+    top: -7px;
+    bottom: -7px;
+}
+
 .st-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

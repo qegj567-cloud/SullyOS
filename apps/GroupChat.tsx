@@ -160,6 +160,10 @@ import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/c
 import { loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
+import ChatHistorySearch from '../components/chat/ChatHistorySearch';
+import { ChatHistoryEdge, ChatHistoryReturnBar } from '../components/chat/ChatHistoryWindowBar';
+import { mergeRecentMessages } from '../utils/chatHistoryWindow';
+import { useChatHistoryWindow, type JumpSourcePage } from '../hooks/useChatHistoryWindow';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
@@ -227,10 +231,19 @@ const GroupChat: React.FC = () => {
     const [view, setView] = useState<'list' | 'chat'>('list');
     const [activeGroup, setActiveGroup] = useState<GroupProfile | null>(null);
     const currentGroupId = useRef<string | undefined>(undefined);
-    currentGroupId.current = view === 'chat' ? activeGroup?.id : undefined;
+    const openGroupId = view === 'chat' ? activeGroup?.id : undefined;
+    currentGroupId.current = openGroupId;
     // 收藏跳回原消息：进群后按这条消息取窗口并闪一下。
     const pendingFocusRef = useRef<number | null>(null);
-    const [flashMsgId, setFlashMsgId] = useState<number | null>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const historyWindow = useChatHistoryWindow(scrollRef);
+    const browsingHistory = historyWindow.range !== null;
+    // 查找页跳到原消息后留在原处隐藏着，「返回搜索结果」时关键词、结果和滚动位置都还在。
+    const [searchPage, setSearchPage] = useState<JumpSourcePage>('closed');
+    const closeHistoryWindow = useCallback(() => {
+        historyWindow.close();
+        setSearchPage('closed');
+    }, [historyWindow.close]);
     useAppShortcut(ShortcutAppID.GroupChat, intent => {
         const target = groups.find(group => group.id === intent.resourceId);
         pendingFocusRef.current = target && typeof intent.messageId === 'number' ? intent.messageId : null;
@@ -246,6 +259,7 @@ const GroupChat: React.FC = () => {
     const patchActiveGroup = (groupId: string, patch: Partial<GroupProfile>) =>
         setActiveGroup(prev => prev?.id === groupId ? { ...prev, ...patch } : prev);
     const MESSAGE_PAGE_SIZE = 50;
+    const HISTORY_FULL_COUNT = 999999;
     const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
     const draft = useChatDraft(activeGroup?.id);
     const setInput = draft.set;
@@ -364,7 +378,6 @@ const GroupChat: React.FC = () => {
     const [selectedPacketId, setSelectedPacketId] = useState<number | null>(null);
     
     // Refs
-    const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
     const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
@@ -375,20 +388,21 @@ const GroupChat: React.FC = () => {
     const SOUND_ROUND_GAP_MS = 3000;
     const soundSyncRef = useRef<{ groupId: string | null; maxId: number | null; lastAt: number | null }>({ groupId: null, maxId: null, lastAt: null });
 
+    // 换群、回群列表都离开旧消息窗口，查找页一起关掉；要排在下面读库之前
+    useEffect(() => { closeHistoryWindow(); }, [openGroupId, closeHistoryWindow]);
+
     // 进群就读库：从群列表点回同一个群拿到的是同一个对象，只盯 activeGroup 的话不会重读，
     // 期间后台那一轮落的消息就看不到。
     useEffect(() => {
         if (activeGroup && view === 'chat') {
+            const groupId = activeGroup.id;
             const focusId = pendingFocusRef.current;
             pendingFocusRef.current = null;
-            setVisibleCount(MESSAGE_PAGE_SIZE);
-            if (focusId === null) {
-                readGroupWindow(activeGroup.id, MESSAGE_PAGE_SIZE).then(({ messages: msgs, totalCount }) => {
-                    setMessages(msgs);
-                    setTotalMsgCount(totalCount);
-                });
-            } else {
-                void focusGroupMessage(activeGroup.id, focusId);
+            if (focusId !== null) {
+                void focusGroupMessage(groupId, focusId).then(focused => { if (!focused) void loadRecentMessages(groupId); });
+            } else if (!historyWindow.isOpen()) {
+                // 改群设置、后台成盒也会换新的群对象：正在翻旧消息就留在原处，不重读
+                void loadRecentMessages(groupId);
             }
             // Fetch emojis AND categories
             Promise.all([DB.getEmojis(), DB.getEmojiCategories()]).then(([es, cats]) => {
@@ -398,23 +412,42 @@ const GroupChat: React.FC = () => {
         }
     }, [activeGroup, view]);
 
-    // 窗口一直取到目标消息为止（与「加载历史消息」同一种取法），贴底之后再滚到它。
-    const focusGroupMessage = async (groupId: string, messageId: number) => {
-        const all = await DB.getGroupMessages(groupId);
-        const index = all.findIndex(m => m.id === messageId);
-        const count = index >= 0 ? Math.max(MESSAGE_PAGE_SIZE, all.length - index) : MESSAGE_PAGE_SIZE;
-        const { messages: msgs, totalCount } = await readGroupWindow(groupId, count);
+    // 翻旧消息时列表是整段记录：只读到末尾一截的结果接在前面那段后面。
+    const applyRecentMessages = (groupId: string, msgs: Message[], totalCount: number) => {
         if (currentGroupId.current !== groupId) return;
-        setVisibleCount(count);
-        setMessages(msgs);
+        setMessages(prev => historyWindow.isOpen() ? mergeRecentMessages(prev, msgs) : msgs);
         setTotalMsgCount(totalCount);
-        if (index < 0) { addToast('该记录已不在群聊中', 'info'); return; }
-        setFlashMsgId(messageId);
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            pendingMediaAutoScrollIdRef.current = null;
-            scrollRef.current?.querySelector('.group-chat-focus-target')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }));
-        window.setTimeout(() => setFlashMsgId(current => current === messageId ? null : current), 2200);
+    };
+    const loadRecentMessages = async (groupId: string) => {
+        setVisibleCount(MESSAGE_PAGE_SIZE);
+        const { messages: msgs, totalCount } = await readGroupWindow(groupId, MESSAGE_PAGE_SIZE);
+        applyRecentMessages(groupId, msgs, totalCount);
+    };
+
+    // 跳到旧消息：只挂目标前后一小段，滑到边缘再续载（同私聊）。返回有没有跳成。
+    const focusGroupMessage = async (groupId: string, messageId: number): Promise<boolean> => {
+        let all: Message[];
+        try {
+            all = (await readGroupWindow(groupId, HISTORY_FULL_COUNT)).messages;
+        } catch (error) {
+            console.warn('[GroupChat] 跳转到旧消息时读取聊天记录失败', error);
+            addToast('读取聊天记录失败，请重试', 'error');
+            return false;
+        }
+        if (currentGroupId.current !== groupId) return false;
+        const index = all.findIndex(m => m.id === messageId);
+        if (index < 0) { addToast('该记录已不在群聊中', 'info'); return false; }
+        setMessages(all);
+        setTotalMsgCount(all.length);
+        setShowPanel('none');
+        historyWindow.open(messageId, index, all.length, () => scrollRef.current?.querySelector('.group-chat-focus-target'));
+        return true;
+    };
+    const handleBackToCurrent = async () => {
+        if (!activeGroup) return;
+        closeHistoryWindow();
+        await loadRecentMessages(activeGroup.id);
+        requestAnimationFrame(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); });
     };
 
     // 名片里的日程按该成员自己的时区读当天那份，只读本机，不生成
@@ -476,7 +509,8 @@ const GroupChat: React.FC = () => {
     const handleChatScroll = useCallback(() => {
         const scroller = scrollRef.current;
         if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 96) pendingMediaAutoScrollIdRef.current = null;
-    }, []);
+        historyWindow.handleScroll();
+    }, [historyWindow.handleScroll]);
 
     // 白框提示音：成员新发的消息成为群里最后一条时响一次（用户自己/翻旧消息不响）。
     // 逻辑对齐私聊 Chat.tsx——切群只记基线不播、回合内多气泡只响首条、基线只增不减。
@@ -502,7 +536,12 @@ const GroupChat: React.FC = () => {
         sync.maxId = sync.maxId == null ? lastId : Math.max(sync.maxId, lastId);
     }, [messages, activeGroup?.id, activeGroup?.chromeCustomCss, activeGroup?.chatSound, osTheme.chatChromeCustomCss, osTheme.chatSound]);
 
-    const displayMessages = useMemo(() => messages.slice(-visibleCount), [messages, visibleCount]);
+    useEffect(() => { historyWindow.syncTotal(messages.length); }, [messages.length, historyWindow.syncTotal]);
+    const displayMessages = useMemo(() => historyWindow.range
+        ? messages.slice(historyWindow.range.start, historyWindow.range.end)
+        : messages.slice(-visibleCount), [messages, visibleCount, historyWindow.range]);
+    // 窗口下方还有没挂上的新消息时，正在生成的预览不接在旧消息后面
+    const hasNewerHistoryWindow = !!historyWindow.range && historyWindow.range.end < messages.length;
     // 落库交接期间，本轮刚落库的成员消息先不画，预览清掉时一起出现（同私聊 streamingHandoverIds）。
     const handoverAfterId = streamPreview?.handoverAfterId;
     const renderedMessages = useMemo(() => handoverAfterId == null
@@ -521,18 +560,17 @@ const GroupChat: React.FC = () => {
     // 发消息/派发气泡后刷新消息窗口：只取"当前窗口 + 新增"这么多条并同步总数。
     // 之前每条气泡都 getGroupMessages 全表读，且 totalMsgCount 不更新，
     // 导致发送后"加载历史消息"按钮的计数失真（甚至消失）
-    const refreshMessages = async (groupId: string) => {
-        const { messages: msgs, totalCount } = await readGroupWindow(groupId, visibleCount);
-        if (currentGroupId.current === groupId) {
-            setMessages(msgs);
-            setTotalMsgCount(totalCount);
-        }
+    // 翻旧消息时按整段重读（领红包会改旧消息）；回复途中逐条落库的通知只读末尾一截，不每条气泡读一遍全部历史。
+    const refreshMessages = async (groupId: string, tailOnly = false) => {
+        const count = !historyWindow.isOpen() ? visibleCount : tailOnly ? MESSAGE_PAGE_SIZE : HISTORY_FULL_COUNT;
+        const { messages: msgs, totalCount } = await readGroupWindow(groupId, count);
+        applyRecentMessages(groupId, msgs, totalCount);
         return msgs;
     };
     // 一轮回复落的消息经模块里的通知送到当前挂着的这一页（发起那一轮的页面可能早已卸载）。
     const refreshMessagesRef = useRef(refreshMessages);
     refreshMessagesRef.current = refreshMessages;
-    useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId)), []);
+    useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId, true)), []);
     useEffect(() => {
         viewingGroupId = view === 'chat' ? activeGroup?.id : undefined;
         return () => { viewingGroupId = undefined; };
@@ -724,11 +762,8 @@ const GroupChat: React.FC = () => {
         if (!plan.groupId || currentGroupId.current !== plan.groupId) return;
         setSelectedMessage(null);
         exitSelection();
-        setVisibleCount(MESSAGE_PAGE_SIZE);
-        const { messages: msgs, totalCount } = await readGroupWindow(plan.groupId, MESSAGE_PAGE_SIZE);
-        if (currentGroupId.current !== plan.groupId) return;
-        setMessages(msgs);
-        setTotalMsgCount(totalCount);
+        closeHistoryWindow();
+        await loadRecentMessages(plan.groupId);
     };
 
     // 表情库改动后重读；表情名单在每位角色的云端快照里，和私聊一样全体打脏
@@ -890,6 +925,7 @@ const GroupChat: React.FC = () => {
 
         // Refresh local state
         const remaining = preserveContext ? allGroupMsgs.slice(-10) : [];
+        closeHistoryWindow();
         setMessages(remaining);
         setTotalMsgCount(remaining.length);
 
@@ -917,6 +953,8 @@ const GroupChat: React.FC = () => {
             if (textSendingRef.current) return;
             textSendingRef.current = true;
         }
+        // 发消息隐含「回到当前聊天」（同私聊）
+        if (historyWindow.isOpen()) closeHistoryWindow();
         const finishSend = autoReply.beginSend(activeGroup.id);
         let sent = false;
         // 和私聊一样进函数就清空输入框：写库要等一会儿，清晚了连点两下会存成两条。
@@ -1173,23 +1211,24 @@ const GroupChat: React.FC = () => {
         if (selectionMode) return;
         const currentLastId = messages.length > 0 ? messages[messages.length - 1].id : null;
         if (currentLastId !== lastMsgIdRef.current) {
-            pendingMediaAutoScrollIdRef.current = currentLastId;
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+            // 翻旧消息时不被新消息拉走
+            pendingMediaAutoScrollIdRef.current = browsingHistory ? null : currentLastId;
+            if (!browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             lastMsgIdRef.current = currentLastId;
         }
-    }, [messages, activeGroup?.id, selectionMode, view]);
+    }, [messages, activeGroup?.id, selectionMode, view, browsingHistory]);
     // 「成员正在输入」提示出现时露出它
     useLayoutEffect(() => {
-        if (isTyping && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        if (isTyping && scrollRef.current && !selectionMode && !browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [isTyping]);
     useLayoutEffect(() => {
         if (roundFailure && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [roundFailure]);
     // 预览变化时贴底，和私聊流式预览一样跟着长。
     useLayoutEffect(() => {
-        if (streamPreview && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        if (streamPreview && scrollRef.current && !selectionMode && !browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [streamPreview, selectionMode]);
-    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode);
+    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode && !browsingHistory);
 
     // 表情面板按分类过滤（对齐私聊 ChatInputArea 的行为）
     const filteredEmojis = useMemo(() => emojis.filter(e => {
@@ -2096,7 +2135,7 @@ const GroupChat: React.FC = () => {
         active: view === 'chat' && !!activeGroup,
         draft,
         blocked: showPanel !== 'none' || modalType !== 'none'
-            || selectionMode || showForwardModal || showHistoryCleanup || !!stickerManager || !!profileMemberId,
+            || selectionMode || showForwardModal || showHistoryCleanup || searchPage === 'open' || !!stickerManager || !!profileMemberId,
         generating: isTyping,
         onGenerate: () => { void triggerGroupAI(); },
     });
@@ -2113,6 +2152,8 @@ const GroupChat: React.FC = () => {
     // 系统返回：会话页回群列表（同顶栏返回）；弹窗、群装扮或多选开着时先收起它们。群列表不拦，返回即关 App。
     // 层级沿用 docs/navigation.md：页面级 20，弹窗 40；小游戏（60）和聊天记录管理（70）自己注册。
     useLocalBackHandler(() => { setView('list'); return true; }, 20, view === 'chat');
+    // 刚从查找页跳来时先回到结果
+    useLocalBackHandler(() => { setSearchPage('open'); return true; }, 30, browsingHistory && searchPage === 'away');
     useLocalBackHandler(() => {
         if (showForwardModal) setShowForwardModal(false);
         else if (modalType !== 'none') { setModalType('none'); setSelectedMessage(null); setSelectedPacketId(null); }
@@ -2349,7 +2390,10 @@ const GroupChat: React.FC = () => {
             </div>}
             <div className="sully-chat-messages flex-1 overflow-y-auto overflow-x-hidden pt-6 pb-6 no-scrollbar" ref={scrollRef} onScroll={handleChatScroll} onClick={() => { if (inputPreferences.autoReply) setShowPanel('none'); }}>
                 <ChatSubtitleLayer enabled={Object.keys(subtitleScopes).length > 0} scopedSettings={subtitleScopes}>
-                {collapsedCount > 0 && activeGroup && (
+                {browsingHistory && <ChatHistoryReturnBar onBackToCurrent={() => { void handleBackToCurrent(); }}
+                    returnLabel={searchPage === 'away' ? '返回搜索结果' : undefined} onReturn={() => setSearchPage('open')} />}
+                {historyWindow.range && <ChatHistoryEdge direction="older" hasMore={historyWindow.range.start > 0} onExtend={historyWindow.extend} />}
+                {collapsedCount > 0 && activeGroup && !browsingHistory && (
                     <div className="flex justify-center mb-6">
                         <button onClick={async () => {
                             const nextVisibleCount = visibleCount + MESSAGE_PAGE_SIZE;
@@ -2393,8 +2437,8 @@ const GroupChat: React.FC = () => {
                             onReply={handleGroupReply}
                             renderCustomBody={renderGroupBody}
                             onOpenCharacterProfile={isUser ? undefined : memberProfileOpeners.get(m.charId)}
-                            // 收藏跳回时临时加高亮和定位用的类，2 秒后去掉
-                            themeScopeClass={`${isUser ? 'sully-group-user-theme' : (memberThemeScopeClasses.get(m.charId) || 'sully-group-default-theme')}${flashMsgId === m.id ? ' group-chat-focus-target ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl' : ''}`}
+                            // 从收藏或查找页跳来时临时加高亮和定位用的类，2 秒后去掉
+                            themeScopeClass={`${isUser ? 'sully-group-user-theme' : (memberThemeScopeClasses.get(m.charId) || 'sully-group-default-theme')}${historyWindow.flashMsgId === m.id ? ' group-chat-focus-target ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl' : ''}`}
                             isFirstInGroup={isFirstInGroup}
                             isLastInGroup={isLastInGroup}
                             avatarShape={osTheme.chatAvatarShape}
@@ -2422,8 +2466,9 @@ const GroupChat: React.FC = () => {
                         />
                     );
                 })}</ChatImageGroup>
+                {historyWindow.range && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}
                 {/* 流式预览：心象卡与临时气泡，落库后整轮换成正式消息。 */}
-                {streamPreview && !selectionMode && streamPreview.thinking && (() => {
+                {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.thinking && (() => {
                     const psycheOptions = memberPsycheOptions.get(streamPreview.thinking.charId);
                     return (
                         <div className="group flex items-end justify-start relative px-3 mb-1.5 animate-fade-in">
@@ -2433,7 +2478,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     );
                 })()}
-                {streamPreview && !selectionMode && streamPreview.bubbles.map((bubble, i, bubbles) => {
+                {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.bubbles.map((bubble, i, bubbles) => {
                     const member = characters.find(c => c.id === bubble.charId);
                     const memberName = member ? chatCharacterDisplayName(member) : groupSenderName(activeGroup, [], bubble.charId, '未知成员');
                     const lastRendered = renderedMessages[renderedMessages.length - 1];
@@ -2469,7 +2514,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     );
                 })}
-                {isTyping && (
+                {isTyping && !hasNewerHistoryWindow && (
                     <div className="flex items-center gap-2 pl-4 py-2 animate-pulse opacity-70">
                         <div className="flex -space-x-1">
                             <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white"></div>
@@ -2837,6 +2882,10 @@ const GroupChat: React.FC = () => {
                             </div>
                         </ChatSettingsSection>
 
+                        <ChatSettingsSection title="聊天记录" summary="查找聊天记录">
+                            <button type="button" onClick={() => { setModalType('none'); setSearchPage('open'); }} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-slate-600">查找聊天记录</button>
+                        </ChatSettingsSection>
+
                         <ChatSettingsSection title="危险区域" summary="清空、按范围清理与解散群聊">
                             <div className="flex items-center justify-between gap-3 mb-3">
                                 <span className="text-xs text-slate-600">清空时保留最后 10 条记录（维持语境）</span>
@@ -3129,10 +3178,18 @@ const GroupChat: React.FC = () => {
                 </div>
             </Modal>
 
-            {recordManagerOpen && activeGroup && <ChatRecordManager owner={{ id: activeGroup.id, group: true }} name={activeGroup.name} senderNameOf={m => nameOf(m.charId)} onClose={() => setRecordManagerOpen(false)} onImported={() => { void refreshMessages(activeGroup.id); }} />}
+            {recordManagerOpen && activeGroup && <ChatRecordManager owner={{ id: activeGroup.id, group: true }} name={activeGroup.name} senderNameOf={m => nameOf(m.charId)} onClose={() => setRecordManagerOpen(false)} onImported={() => { closeHistoryWindow(); void refreshMessages(activeGroup.id); }} />}
             <ForwardTargetModal isOpen={showForwardModal} onClose={() => setShowForwardModal(false)}
                 candidates={characters} characterGroups={characterGroups}
                 selectedCount={selectedMsgIds.size} onPick={id => { void handleForwardToCharacter(id); }} />
+            {searchPage !== 'closed' && activeGroup && <ChatHistorySearch key={`history-search:${activeGroup.id}`} scene="群聊" charId="" groupId={activeGroup.id}
+                userName={userProfile.name} nameOf={m => nameOf(m.charId)} accept={m => m.type !== 'secret_note'}
+                hidden={searchPage === 'away'} onClose={() => setSearchPage('closed')}
+                onJump={async messageId => {
+                    const focused = await focusGroupMessage(activeGroup.id, messageId);
+                    if (focused) setSearchPage('away');
+                    return focused;
+                }} />}
             {showHistoryCleanup && activeGroup && <ChatHistoryCleanupModal key={`history-cleanup:${activeGroup.id}`}
                 character={{ id: activeGroup.id, name: activeGroup.name }} group={{ nameOf }}
                 onClose={() => setShowHistoryCleanup(false)} onDeleted={handleHistoryCleanupDone} />}

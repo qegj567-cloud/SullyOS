@@ -311,6 +311,9 @@
 .pet-home[data-section="travel"] .tg dialog .tg-lines button { gap:4px }
 .pet-home[data-section="travel"] .tg dialog header button { width:44px; min-height:44px }
 .pet-home[data-section="travel"] :is(.tg,.tg-switch,.pet-travel-book) :is(button,input,select):focus-visible { outline:2px solid var(--tide-accent); outline-offset:2px }
+/* 搜索框聚焦时描边画在外框上，连同放大镜和清空键一起框住 */
+.pet-home[data-section="travel"] .tg .tg-search label:has(input[type=search]:focus-visible) { outline:2px solid var(--tide-accent); outline-offset:2px }
+.pet-home[data-section="travel"] .tg .tg-search input[type=search]:focus-visible { outline:0 }
 @container (max-width:355px) {
     .pet-home[data-section="travel"] .tg-search { gap:6px }
     .pet-home[data-section="travel"] .tg-search label:first-child { padding:0 6px;gap:5px }

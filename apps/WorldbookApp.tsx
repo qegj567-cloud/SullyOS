@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useLayoutEffect } from 'react';
+import React, { useState, useMemo, useRef, useLayoutEffect, useDeferredValue } from 'react';
 import { useOS } from '../context/OSContext';
 import { AppID as ShortcutAppID, Worldbook, WorldbookDepthRole, WorldbookPosition, WorldbookSelectiveLogic } from '../types';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
@@ -29,6 +29,12 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import Switch from '../components/os/Switch';
 import './worldbookLibrary.css';
 import BackButton from '../components/os/BackButton';
+import SearchField from '../components/os/SearchField';
+import SearchHighlight from '../components/os/SearchHighlight';
+import { matchesSearch } from '../utils/textSearch';
+import { findHitLine } from '../utils/searchHighlight';
+
+const SEARCH_PAGE = 50;
 
 const WorldbookApp: React.FC = () => {
     const { closeApp, worldbooks, addWorldbook, updateWorldbook, updateWorldbooks, deleteWorldbook, deleteWorldbooks, addToast } = useOS();
@@ -55,6 +61,7 @@ const WorldbookApp: React.FC = () => {
         const target = worldbooks.find(book => book.id === intent.resourceId);
         setIsEditing(false);
         setIsSelecting(false);
+        changeSearch('');
         setPreviewBookId(target?.id || null);
         if (target) {
             setExpandedCategory(target.category || WORLDBOOK_DEFAULT_CATEGORY);
@@ -134,6 +141,23 @@ const WorldbookApp: React.FC = () => {
     const catalog = useMemo(() => buildWorldbookCatalog(worldbooks), [worldbooks]);
     const categoryNames = useMemo(() => catalog.packages.map(pkg => pkg.category), [catalog.packages]);
     const outerGroupNames = catalog.groupNames;
+
+    const [search, setSearch] = useState('');
+    const [searchLimit, setSearchLimit] = useState(SEARCH_PAGE);
+    const deferredSearch = useDeferredValue(search).trim();
+    const searchResults = useMemo(() => {
+        if (!deferredSearch) return null;
+        return worldbooks.filter(book => matchesSearch(
+            [book.title, book.category || WORLDBOOK_DEFAULT_CATEGORY, book.group, book.content].filter(Boolean).join(' '),
+            deferredSearch,
+        ));
+    }, [worldbooks, deferredSearch]);
+    function changeSearch(next: string) {
+        setSearch(next);
+        setSearchLimit(SEARCH_PAGE);
+        listScrollTopRef.current = 0;
+        if (listScrollRef.current) listScrollRef.current.scrollTop = 0;
+    }
 
     // 编辑页「已有世界书」建议列表：随输入实时过滤。
     // 不能用原生 datalist —— 候选一多，移动端 WebView 会把候选渲染成撑爆屏幕、无法滚动的巨型下拉。
@@ -369,21 +393,30 @@ const WorldbookApp: React.FC = () => {
         });
     };
 
+    // 搜索时「全选」只管搜到的条目，之前勾选的保持不变
+    const selectableBooks = searchResults ?? worldbooks;
+    const allSelected = selectableBooks.length > 0 && selectableBooks.every(book => selectedBookIds.has(book.id));
     const toggleSelectAll = () => {
-        setSelectedBookIds(current => current.size === worldbooks.length
-            ? new Set()
-            : new Set(worldbooks.map(book => book.id)));
+        setSelectedBookIds(current => {
+            const next = new Set(current);
+            for (const book of selectableBooks) {
+                if (allSelected) next.delete(book.id);
+                else next.add(book.id);
+            }
+            return next;
+        });
     };
 
     // 「删除整本」和多选删除共用：传了 packageName 就是删一整本，标题按整本写
     const requestBulkDelete = async (ids: string[], packageName?: string) => {
         if (ids.length === 0) return;
         if (deletingBooks) return;
+        const hiddenCount = !packageName && searchResults ? ids.filter(id => !searchResults.some(book => book.id === id)).length : 0;
         const ok = await requestConfirm({
             title: packageName ? `删除世界书「${packageName}」？` : `删除选中的 ${ids.length} 条词条？`,
             message: packageName
                 ? `整本 ${ids.length} 条词条将一并删除，并从已挂载的角色中移除，无法撤销。`
-                : '会同时从已挂载的角色中移除，无法撤销。',
+                : `${hiddenCount ? `其中 ${hiddenCount} 条不在当前搜索结果中。` : ''}会同时从已挂载的角色中移除，无法撤销。`,
             confirmText: '删除',
             variant: 'danger',
         });
@@ -759,6 +792,36 @@ const WorldbookApp: React.FC = () => {
         );
     };
 
+    const renderSearchResult = (book: Worldbook) => {
+        const category = book.category || WORLDBOOK_DEFAULT_CATEGORY;
+        const selected = selectedBookIds.has(book.id);
+        return (
+            <button
+                key={book.id}
+                type="button"
+                aria-pressed={isSelecting ? selected : undefined}
+                onClick={() => isSelecting ? toggleBookSelection(book.id) : handleEdit(book)}
+                className="flex w-full items-start gap-2 rounded-2xl border border-slate-100 bg-white p-3.5 text-left shadow-sm"
+            >
+                {isSelecting && (
+                    <span className={`w-5 h-5 mt-0.5 mr-1 shrink-0 rounded-md border flex items-center justify-center transition-colors ${selected ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
+                        <Check size={13} weight="bold" />
+                    </span>
+                )}
+                <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-slate-700"><SearchHighlight text={book.title} query={deferredSearch} /></span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">
+                        <SearchHighlight text={[normalizeWorldbookGroup(book.group), category].filter(Boolean).join(' · ')} query={deferredSearch} />
+                        {(book.disable || book.bookDisabled) && ' · 已停用'}
+                    </span>
+                    {findHitLine([book.content], deferredSearch) === 0 && (
+                        <span className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600"><SearchHighlight snippet text={book.content} query={deferredSearch} /></span>
+                    )}
+                </span>
+            </button>
+        );
+    };
+
     // EDIT MODAL (Full Screen Overlay Style)
     if (isEditing) {
         return (
@@ -1038,6 +1101,23 @@ const WorldbookApp: React.FC = () => {
             </button>
         </div>
     );
+    const selectButton = (
+        <button
+            type="button"
+            onClick={() => {
+                if (isSelecting) { leaveSelectionMode(); return; }
+                setSelectedBookIds(new Set());
+                setIsSelecting(true);
+                trackEvent('进入批量管理模式');
+            }}
+            className="wb-tool"
+            aria-pressed={isSelecting}
+            title={isSelecting ? '退出批量管理' : '批量管理世界书'}
+        >
+            {isSelecting ? <X size={15} weight="bold" /> : <ListChecks size={17} />}
+            {isSelecting ? '取消' : '管理'}
+        </button>
+    );
     return (
         <div className="wb-library h-full w-full relative overflow-hidden font-sans flex flex-col">
             {confirmDialog}
@@ -1056,10 +1136,10 @@ const WorldbookApp: React.FC = () => {
                         onClick={toggleSelectAll}
                         className="flex items-center gap-2 text-xs font-bold text-primary active:scale-95 transition-transform"
                     >
-                        <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${selectedBookIds.size === worldbooks.length ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
+                        <span className={`w-5 h-5 rounded-md border flex items-center justify-center ${allSelected ? 'bg-primary-fill border-primary-fill text-on-primary' : 'bg-white border-slate-300 text-transparent'}`}>
                             <Check size={13} weight="bold" />
                         </span>
-                        {selectedBookIds.size === worldbooks.length ? '取消全选' : '全选'}
+                        {allSelected ? '取消全选' : '全选'}
                     </button>
                     <span className="text-[11px] text-slate-400">已选 {selectedBookIds.size} / {worldbooks.length}</span>
                     <button
@@ -1073,7 +1153,28 @@ const WorldbookApp: React.FC = () => {
                 </div>
             )}
 
+            {(worldbooks.length > 10 || search) && (
+                <div className="wb-search wb-width">
+                    <SearchField value={search} onChange={changeSearch} aria-label="搜索世界书" placeholder="搜索世界书" />
+                </div>
+            )}
+
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              {searchResults ? (
+                <div className="wb-width wb-content">
+                    <div className="wb-list-heading">
+                        <p className="wb-count wb-result-count" role="status">{searchResults.length ? `共 ${searchResults.length} 条词条` : ''}</p>
+                        {selectButton}
+                    </div>
+                    {searchResults.length === 0 && <p className="py-10 text-center text-sm text-slate-500">未找到匹配的词条</p>}
+                    <div className="space-y-2.5">
+                        {searchResults.slice(0, searchLimit).map(renderSearchResult)}
+                    </div>
+                    {searchResults.length > searchLimit && (
+                        <button type="button" className="wb-action wb-secondary mt-4 w-full" onClick={() => setSearchLimit(limit => limit + SEARCH_PAGE)}>加载更多</button>
+                    )}
+                </div>
+              ) : (
               <div className="wb-width wb-content">
                 {hasBooks ? (
                     <div className="wb-intro">
@@ -1111,21 +1212,7 @@ const WorldbookApp: React.FC = () => {
                                     <FolderSimplePlus size={17} /> 分组
                                 </button>
                             )}
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (isSelecting) { leaveSelectionMode(); return; }
-                                    setSelectedBookIds(new Set());
-                                    setIsSelecting(true);
-                                    trackEvent('进入批量管理模式');
-                                }}
-                                className="wb-tool"
-                                aria-pressed={isSelecting}
-                                title={isSelecting ? '退出批量管理' : '批量管理世界书'}
-                            >
-                                {isSelecting ? <X size={15} weight="bold" /> : <ListChecks size={17} />}
-                                {isSelecting ? '取消' : '管理'}
-                            </button>
+                            {selectButton}
                         </div>
                     </div>
                 )}
@@ -1189,6 +1276,7 @@ const WorldbookApp: React.FC = () => {
                     </div>
                 )}
               </div>
+              )}
             </div>
 
             {/* Import Notice Modal */}

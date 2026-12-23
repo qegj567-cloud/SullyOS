@@ -3,7 +3,7 @@ import { resolveDialogueApi } from '../utils/characterApi';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, Message, AppID, DateState, DateExperienceConfig } from '../types';
@@ -67,6 +67,9 @@ import {
     type DateHistorySortOrder,
     type DateHistoryView,
 } from '../utils/dateHistory';
+import { dateHistoryText, filterDateHistoryGroups } from '../utils/dateHistorySearch';
+import SearchField from '../components/os/SearchField';
+import SearchHighlight from '../components/os/SearchHighlight';
 
 const DateApp: React.FC = () => {
     const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
@@ -154,6 +157,13 @@ const DateApp: React.FC = () => {
     const [historyMonth, setHistoryMonth] = useState('');
     const [historyDay, setHistoryDay] = useState('');
     const [expandedHistory, setExpandedHistory] = useState<Set<string>>(new Set());
+    const [historySearch, setHistorySearch] = useState('');
+    const deferredHistorySearch = useDeferredValue(historySearch).trim();
+    const HISTORY_PAGE = 30;
+    const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE);
+    const historyListRef = useRef<HTMLDivElement>(null);
+    // 点了搜索结果里的一句话，等那一组展开后滚过去
+    const historyJumpRef = useRef<number | null>(null);
     const historyRequestRef = useRef(0);
     useEffect(() => () => { historyRequestRef.current++; }, []);
     const [historyBusy, setHistoryBusy] = useState(false);
@@ -195,10 +205,19 @@ const DateApp: React.FC = () => {
         [historyMessages, historyView, historySortOrder],
     );
     const historyMonths = useMemo(() => [...new Set(historyMessages.map(message => getLocalDateKey(new Date(message.timestamp)).slice(0, 7)))].sort().reverse(), [historyMessages]);
-    const visibleHistoryGroups = useMemo(() => historyGroups.filter(group => (!historyMonth && !historyDay) || group.messages.some(message => {
-        const day = getLocalDateKey(new Date(message.timestamp));
-        return (!historyMonth || day.startsWith(historyMonth)) && (!historyDay || day === historyDay);
-    })), [historyGroups, historyMonth, historyDay]);
+    const visibleHistoryGroups = useMemo(
+        () => filterDateHistoryGroups(historyGroups, { month: historyMonth, day: historyDay, query: deferredHistorySearch }),
+        [historyGroups, historyMonth, historyDay, deferredHistorySearch],
+    );
+    useEffect(() => {
+        setHistoryLimit(HISTORY_PAGE);
+        if (historyListRef.current) historyListRef.current.scrollTop = 0;
+    }, [historyMonth, historyDay, historyView, historySortOrder, deferredHistorySearch]);
+    useEffect(() => {
+        if (historyJumpRef.current === null) return;
+        historyListRef.current?.querySelector(`[data-history-message="${historyJumpRef.current}"]`)?.scrollIntoView({ block: 'center' });
+        historyJumpRef.current = null;
+    }, [expandedHistory]);
 
     // 见面消息和普通聊天共用同一份历史，也就是主动消息 2.0 云端快照（fire_pack）的素材。
     // 每次落库 / 删改后打一次脏：中途杀 App 时这一场见面就不会在云端整个丢掉，删改过的
@@ -867,7 +886,7 @@ const DateApp: React.FC = () => {
         const request = ++historyRequestRef.current;
         setActiveCharacterId(c.id);
         setMode('history'); setHistoryMessages([]); setHistoryBusy(true);
-        setHistoryMonth(''); setHistoryDay(''); setExpandedHistory(new Set());
+        setHistoryMonth(''); setHistoryDay(''); setHistorySearch(''); setExpandedHistory(new Set());
         try {
         // 见面历史按 source=date 独立读取，不受聊天侧记忆宫殿高水位影响。
         const msgs = await DB.getRecentMessagesByCharIdAndSource(c.id, 'date', Number.MAX_SAFE_INTEGER);
@@ -1143,9 +1162,10 @@ const DateApp: React.FC = () => {
                     <label className="text-xs text-slate-500">定位日期 <input aria-label="定位见面日期" type="date" className="p-2 rounded-lg bg-slate-100 max-w-40" value={historyDay} onChange={e => { setHistoryDay(e.target.value); setHistoryMonth(''); setHistoryView('date'); }}/></label>
                     {(historyMonth || historyDay) && <button className="text-xs text-blue-500" onClick={() => {setHistoryMonth('');setHistoryDay('');}}>显示全部</button>}
                     <span className="text-xs text-slate-400">{historyBusy ? '正在读取记录…' : `${visibleGroups.length} 组 · 点击日期展开正文`}</span>
+                    {(historyMessages.length > 10 || historySearch) && <SearchField value={historySearch} onChange={setHistorySearch} aria-label="搜索见面记录" placeholder="搜索见面记录" className="basis-full" />}
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
-                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : '此范围暂无见面记录'}</span></div> : visibleGroups.map((group) => (
+                <div ref={historyListRef} className="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
+                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : deferredHistorySearch ? '未找到匹配的见面记录' : '此范围暂无见面记录'}</span>{!!deferredHistorySearch && (historyMonth || historyDay) && <button className="min-h-[44px] px-4 text-xs text-blue-500" onClick={() => {setHistoryMonth('');setHistoryDay('');}}>显示全部</button>}</div> : visibleGroups.slice(0, historyLimit).map(({ group, hits }) => (
                         <div key={group.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
                             <div className="bg-slate-50 px-4 py-3 border-b border-slate-100 flex gap-3 justify-between items-center">
                                 <button className="min-w-0 flex-1 text-left" aria-expanded={expandedHistory.has(group.id)} onClick={() => setExpandedHistory(old => { const next = new Set(old); next.has(group.id) ? next.delete(group.id) : next.add(group.id); return next; })}>
@@ -1157,7 +1177,7 @@ const DateApp: React.FC = () => {
                                         {historyView === 'encounter'
                                             ? (group.hasOpeningAnchor ? '一次完整见面' : '旧记录 · 按日期兼容整理')
                                             : (group.encounterCount > 0 ? `${group.encounterCount} 次见面` : '旧记录')}
-                                        {' · '}{group.messages.length} 句
+                                        {' · '}{group.messages.length} 句{hits.length > 0 && ` · ${hits.length} 句匹配`}
                                     </div>
                                 </button>
                                 <button
@@ -1169,12 +1189,23 @@ const DateApp: React.FC = () => {
                                     className="shrink-0 text-[11px] font-bold text-blue-500 bg-blue-50 px-3 py-1.5 rounded-full disabled:opacity-40"
                                 >导出{historyView === 'encounter' ? '本次' : '当天'}</button>
                             </div>
+                            {hits.length > 0 && !expandedHistory.has(group.id) && <div className="px-4 py-2">
+                                {hits.slice(0, 3).map(hit => (
+                                    <button key={hit.id} className="flex w-full min-h-[44px] items-start gap-2 py-2 text-left text-xs leading-5 text-slate-600" onClick={() => { historyJumpRef.current = hit.id; setExpandedHistory(old => new Set(old).add(group.id)); }}>
+                                        <span className="shrink-0 text-slate-400">{formatDateHistoryTime(hit.timestamp)}</span>
+                                        <span className="min-w-0 flex-1 line-clamp-2">{hit.role === 'user' ? '我' : char.name}：<SearchHighlight snippet text={dateHistoryText(hit)} query={deferredHistorySearch} /></span>
+                                    </button>
+                                ))}
+                                {hits.length > 3 && <div className="pb-1 text-[11px] text-slate-400">共 {hits.length} 句匹配，仅显示前 3 句</div>}
+                            </div>}
                             {expandedHistory.has(group.id) && <div className="p-4 space-y-4">
                                 {group.messages.map(m => {
-                                    const text = stripDateVoiceTranslations(m.content || '').replace(/\[.*?\]/g, '').trim();
+                                    const text = dateHistoryText(m);
+                                    const shown = <SearchHighlight text={text} query={deferredHistorySearch} />;
                                     return (
                                         <div
                                             key={m.id}
+                                            data-history-message={m.id}
                                             className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} select-none`}
                                             onTouchStart={(e) => handleHistoryLongPressStart(m, e)}
                                             onTouchEnd={handleHistoryLongPressEnd}
@@ -1185,7 +1216,7 @@ const DateApp: React.FC = () => {
                                             onContextMenu={(e) => { e.preventDefault(); setHistoryMenuMsg(m); setHistoryMenuPos({ x: e.clientX, y: e.clientY }); }}
                                         >
                                             <div className={`max-w-[90%] text-sm leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'text-slate-500 text-right italic' : 'text-slate-800'}`}>
-                                                {m.role === 'user' ? <span className="bg-slate-100 px-3 py-2 rounded-xl rounded-tr-none inline-block">{text}</span> : <span>{text || '(无内容)'}</span>}
+                                                {m.role === 'user' ? <span className="bg-slate-100 px-3 py-2 rounded-xl rounded-tr-none inline-block">{shown}</span> : <span>{text ? shown : '(无内容)'}</span>}
                                             </div>
                                             <div className="text-[9px] text-slate-300 mt-1 px-1">{formatDateHistoryTime(m.timestamp)}</div>
                                         </div>
@@ -1194,6 +1225,7 @@ const DateApp: React.FC = () => {
                             </div>}
                         </div>
                     ))}
+                    {visibleGroups.length > historyLimit && <button className="w-full min-h-[44px] rounded-2xl border border-slate-200 bg-white text-sm font-medium text-slate-600" onClick={() => setHistoryLimit(limit => limit + HISTORY_PAGE)}>加载更多</button>}
                 </div>
 
                 {/* Long-press context menu */}

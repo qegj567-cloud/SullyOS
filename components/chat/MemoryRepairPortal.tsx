@@ -5,11 +5,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useGeneration } from '../../hooks/useGeneration';
 import GenerationStatus from '../os/GenerationStatus';
 import { createPortal } from 'react-dom';
+import SearchField from '../os/SearchField';
 import {
     EyeSlash,
     FloppyDisk,
     LinkSimple,
-    MagnifyingGlass,
     PaperPlaneTilt,
     PencilSimple,
     Sparkle,
@@ -29,6 +29,7 @@ import {
 } from '../../utils/memoryPalace/memoryRepair';
 import { getRoomLabel, type EmbeddingConfig, type RemoteVectorConfig } from '../../utils/memoryPalace/types';
 
+const SEARCH_RESULT_LIMIT = 30;
 const SKIP_ANIMATION_KEY = 'os_memory_repair_skip_animation';
 
 type EditorTarget =
@@ -121,6 +122,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<RepairNode[]>([]);
     const [searching, setSearching] = useState(false);
+    const [searchFailed, setSearchFailed] = useState(false);
 
     useEffect(() => {
         let alive = true;
@@ -130,6 +132,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 if (alive) setSnapshot(result);
             })
             .catch(error => {
+                console.warn('[MemoryRepair] 读取本次召回记录失败', error);
                 if (alive) setNotice(error?.message || '无法读取本次召回记录');
             })
             .finally(() => {
@@ -152,10 +155,12 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
         if (!query) {
             setSearchResults([]);
             setSearching(false);
+            setSearchFailed(false);
             return;
         }
         let alive = true;
         setSearching(true);
+        setSearchFailed(false);
         const timer = window.setTimeout(() => {
             searchEditableMemories(
                 char.id,
@@ -166,7 +171,10 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     if (alive) setSearchResults(results);
                 })
                 .catch(error => {
-                    if (alive) setNotice(error?.message || '记忆搜索失败');
+                    console.warn('[MemoryRepair] 搜索记忆时读取记忆库失败', error);
+                    if (!alive) return;
+                    setSearchResults([]);
+                    setSearchFailed(true);
                 })
                 .finally(() => {
                     if (alive) setSearching(false);
@@ -335,12 +343,8 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 .memory-search {
                     position: relative; margin: 0 0 10px;
                 }
-                .memory-search svg {
-                    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
-                    color: rgba(222,203,255,.48); pointer-events: none;
-                }
                 .memory-search input {
-                    width: 100%; min-height: 42px; padding: 0 40px;
+                    width: 100%; min-height: 42px; padding: 0;
                     color: #f7f0ff; border: 1px solid rgba(226,205,255,.13); border-radius: 14px;
                     outline: none; background: rgba(255,255,255,.035);
                     font: 13px/1 ui-sans-serif, system-ui;
@@ -350,11 +354,6 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     border-color: rgba(218,185,255,.42); background: rgba(255,255,255,.055);
                 }
                 .memory-search input::placeholder { color: rgba(235,225,248,.34); }
-                .memory-search-clear {
-                    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-                    width: 30px; height: 30px; display: grid; place-items: center;
-                    color: rgba(235,225,248,.45); border: 0; background: transparent;
-                }
                 .memory-search-status {
                     min-height: 24px; padding: 4px 8px 3px;
                     color: rgba(229,218,247,.46); font: 11px/1.5 ui-sans-serif, system-ui;
@@ -527,23 +526,13 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
 
                         {!loading && (
                             <div className="memory-search">
-                                <MagnifyingGlass size={16} />
-                                <input
-                                    type="search"
+                                <SearchField
+                                    inputClassName=""
                                     value={searchQuery}
-                                    onChange={event => setSearchQuery(event.target.value)}
-                                    placeholder={`模糊搜索 ${char.name} 的记忆、日期或标签`}
-                                    aria-label="模糊搜索可修改的记忆"
+                                    onChange={setSearchQuery}
+                                    placeholder={`搜索 ${char.name} 的记忆、日期或标签`}
+                                    aria-label="搜索可修改的记忆"
                                 />
-                                {searchActive && (
-                                    <button
-                                        className="memory-search-clear"
-                                        onClick={() => setSearchQuery('')}
-                                        aria-label="清空记忆搜索"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                )}
                             </div>
                         )}
 
@@ -552,9 +541,13 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                 <div className="memory-search-status">
                                     {searching
                                         ? '正在记忆库里寻找相近的痕迹……'
-                                        : `找到 ${searchResults.length} 条可修改的记忆 · 仅本地搜索`}
+                                        : searchFailed
+                                            ? '记忆读取失败，请稍后重试'
+                                            : searchResults.length > SEARCH_RESULT_LIMIT
+                                                ? `共 ${searchResults.length} 条匹配，仅显示前 ${SEARCH_RESULT_LIMIT} 条`
+                                                : `找到 ${searchResults.length} 条可修改的记忆 · 仅本地搜索`}
                                 </div>
-                                {!searching && searchResults.map(item => (
+                                {!searching && searchResults.slice(0, SEARCH_RESULT_LIMIT).map(item => (
                                     <button
                                         key={item.node.id}
                                         className={`memory-strip is-revealed ${suspectIds.includes(item.node.id) ? 'is-suspect' : ''}`}
@@ -572,9 +565,9 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                                         <div className="memory-strip-copy">{item.node.content}</div>
                                     </button>
                                 ))}
-                                {!searching && searchResults.length === 0 && (
+                                {!searching && !searchFailed && searchResults.length === 0 && (
                                     <div className="memory-empty">
-                                        未找到相近的记忆。请缩短关键词，或更换日期、名字、地点后重试。
+                                        未找到匹配的记忆。请缩短关键词，或更换日期、名字、地点后重试。
                                     </div>
                                 )}
                             </>

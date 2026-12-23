@@ -65,6 +65,9 @@ import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
 import { trackDiaryEvent, trackEvent } from '../utils/analytics';
+import SearchField from '../components/os/SearchField';
+import { matchesSearch } from '../utils/textSearch';
+import { useKeptScroll } from '../hooks/useKeptScroll';
 import { sortCharacterGroups, GROUP_FILTER_UNGROUPED } from '../components/character/CharacterGroupFilter';
 import { sanitizeWorldbookScenes } from '../utils/worldbookScenes';
 import {
@@ -138,6 +141,9 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
   const launchIntent = profileCharacterId ? null : characterLaunch.peek();
   const [view, setView] = useState<'list' | 'detail'>(() => profileCharacterId || launchIntent ? 'detail' : 'list');
   const [charPage, setCharPage] = useState(0); // 角色列表分页（每页 6 个，仅未建分组时）
+  // 搜索时跨分组、跨分页列出结果，不动页码和分组展开状态，清空后回到原处
+  const [charSearch, setCharSearch] = useState('');
+  const listScroll = useKeptScroll(view === 'list');
   // 分组展开状态：存"已展开"的分组 id（未记录 = 收起）。跨会话记住，key 见下
   const [expandedGroups, setExpandedGroups] = useState<string[]>(() => {
       try {
@@ -522,12 +528,9 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
   // 搜索态：按标题 / 世界书名 / 外层分组名过滤，最多展示前 60 条避免长列表卡顿。
   const WB_SEARCH_LIMIT = 60;
   const wbModalSearchResults = useMemo(() => {
-      const query = wbModalSearch.trim().toLowerCase();
-      if (!query) return null;
+      if (!wbModalSearch.trim()) return null;
       const matched = worldbooks.filter(wb =>
-          wb.title.toLowerCase().includes(query) ||
-          (wb.category || WORLDBOOK_DEFAULT_CATEGORY).toLowerCase().includes(query) ||
-          (wb.group || '').toLowerCase().includes(query)
+          matchesSearch(`${wb.title} ${wb.category || WORLDBOOK_DEFAULT_CATEGORY} ${wb.group || ''}`, wbModalSearch)
       );
       return { books: matched.slice(0, WB_SEARCH_LIMIT), total: matched.length };
   }, [worldbooks, wbModalSearch]);
@@ -1287,8 +1290,28 @@ ${isInitialGeneration ? `
                         <input type="file" ref={cardImportRef} className="hidden" accept=".json,.png,application/json,image/png" onChange={handleImportCard} />
                    </div>
                </div>
-               <div className="flex-1 overflow-y-auto px-5 pb-20 no-scrollbar flex flex-col gap-3">
+               {(characters.length > 10 || charSearch) && (
+                   <SearchField value={charSearch} onChange={next => { setCharSearch(next); listScroll.scrollToTop(); }}
+                       aria-label="搜索角色" placeholder="搜索角色" className="mx-5 mb-3 shrink-0" />
+               )}
+               <div {...listScroll.listProps} className="flex-1 overflow-y-auto px-5 pb-20 no-scrollbar flex flex-col gap-3">
                    {(() => {
+                       if (charSearch.trim()) {
+                           const matched = characters.filter(char => matchesSearch(`${char.name} ${characterRemark(char.description)}`, charSearch));
+                           if (!matched.length) return <p className="py-10 text-center text-sm text-slate-500">未找到匹配的角色</p>;
+                           return matched.map(char => (
+                               <CharacterCard
+                                   key={char.id}
+                                   char={char}
+                                   active={char.id === activeCharacterId}
+                                   onClick={() => { setEditingId(char.id); setView('detail'); }}
+                                   onDelete={(e) => {
+                                       e.stopPropagation();
+                                       void requestDeleteCharacter(char.id);
+                                   }}
+                               />
+                           ));
+                       }
                        // 建过分组 → 按组折叠展开（不再分页，分组本身就把列表变短了）；
                        // 没建过分组 → 维持原来的分页列表，零变化。
                        if (characterGroups.length > 0) {
@@ -2109,11 +2132,11 @@ ${isInitialGeneration ? `
                     </div>
                 ) : (
                     <>
-                        <input
+                        <SearchField
                             value={wbModalSearch}
-                            onChange={e => setWbModalSearch(e.target.value)}
-                            placeholder="搜索词条标题、世界书名或分组..."
-                            className={FIELD_CLASS}
+                            onChange={setWbModalSearch}
+                            aria-label="搜索世界书"
+                            placeholder="搜索词条标题、世界书名或分组"
                         />
                         {wbModalSearchResults ? (
                             // 搜索态：扁平结果列表

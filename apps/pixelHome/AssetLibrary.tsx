@@ -15,6 +15,8 @@ import { shareOrDownloadBlob } from '../../utils/shareExport';
 import { stripImageMetadata } from '../../utils/imageMetadata';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import OverflowRow from '../../components/os/OverflowRow';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 
 interface Props {
   assets: PixelAsset[];
@@ -79,13 +81,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
     }
 
     // 搜索
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(a =>
-        a.name.toLowerCase().includes(q) ||
-        a.tags.some(t => t.toLowerCase().includes(q))
-      );
-    }
+    if (search.trim()) list = list.filter(a => matchesSearch([a.name, ...a.tags].join(' '), search));
 
     // 排序
     if (sortBy === 'newest') {
@@ -252,12 +248,13 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
 
       {/* 搜索栏 */}
       <div className="shrink-0 px-3 pt-2 pb-1">
-        <input
-          type="text"
+        <SearchField
           value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="搜索名称或标签..."
-          className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-amber-500/50"
+          onChange={setSearch}
+          aria-label="搜索素材"
+          placeholder="搜索名称或标签"
+          className="text-slate-400"
+          inputClassName="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-amber-500/50"
         />
       </div>
 
@@ -326,6 +323,15 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
 
       {/* 网格 */}
       <div className="flex-1 overflow-y-auto px-3 no-scrollbar" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}>
+        {!filtered.length && (
+          <p className="py-10 text-center text-xs text-slate-400">
+            {search.trim() ? '未找到匹配的素材' : '此分类暂无素材'}
+            {(category !== 'all' || roomFilter !== 'all_rooms') && (
+              <button onClick={() => { setCategory('all'); setRoomFilter('all_rooms'); }}
+                className="ml-2 text-amber-400 underline hover:text-amber-300">显示全部</button>
+            )}
+          </p>
+        )}
         <div className="grid grid-cols-3 gap-2">
           {filtered.map(asset => {
             const isSelected = selectedIds.has(asset.id);

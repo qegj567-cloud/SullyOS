@@ -22,7 +22,6 @@ import {
   GearSix,
   ImageSquare,
   List,
-  MagnifyingGlass,
   PaperPlaneRight,
   Plus,
   SpinnerGap,
@@ -42,6 +41,8 @@ import BlobRefStyle from '../../components/chat/BlobRefStyle';
 import TokenImg from '../../components/os/TokenImg';
 import ImageViewer from '../../components/os/ImageViewer';
 import OverflowRow from '../../components/os/OverflowRow';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import { bucketFewCount, trackEvent } from '../../utils/analytics';
 import { processImageToBlob } from '../../utils/file';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
@@ -1045,14 +1046,10 @@ const CharacterTargetPicker: React.FC<{
 }> = ({ open, characters, selectedId, allowEmpty, onChoose, onClose }) => {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const filteredCharacters = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    if (!normalized) return characters;
-    return characters.filter(item => (
-      item.name.toLocaleLowerCase().includes(normalized)
-      || String(item.description || '').toLocaleLowerCase().includes(normalized)
-    ));
-  }, [characters, query]);
+  const filteredCharacters = useMemo(
+    () => characters.filter(item => matchesSearch(`${item.name} ${item.description || ''}`, query)),
+    [characters, query],
+  );
   const pageCount = Math.max(1, Math.ceil(filteredCharacters.length / CHARACTER_PICKER_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const shownCharacters = filteredCharacters.slice(
@@ -1082,11 +1079,9 @@ const CharacterTargetPicker: React.FC<{
         </header>
 
         <div className="shrink-0 px-4 pb-2 pt-3">
-          <label className="flex h-11 items-center gap-2 rounded-2xl bg-slate-100 px-3 ring-1 ring-transparent focus-within:bg-white focus-within:ring-slate-300">
-            <MagnifyingGlass size={17} className="shrink-0 text-slate-400" />
-            <input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder="搜索角色" className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
-            {query && <button type="button" onClick={() => { setQuery(''); setPage(0); }} className="grid h-7 w-7 place-items-center rounded-full text-slate-400 active:bg-slate-200" aria-label="清空搜索"><X size={14} /></button>}
-          </label>
+          <SearchField value={query} onChange={value => { setQuery(value); setPage(0); }} aria-label="搜索角色" placeholder="搜索角色"
+            className="rounded-2xl bg-slate-100 text-slate-700 ring-1 ring-transparent focus-within:bg-white focus-within:ring-slate-300"
+            inputClassName="h-11 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
           {allowEmpty && (
             <button type="button" onClick={() => onChoose('')} className={`mt-2 flex h-10 w-full items-center justify-between rounded-xl px-3 text-left text-xs transition-colors ${!selectedId ? 'bg-emerald-50 font-semibold text-emerald-700' : 'text-slate-500 active:bg-slate-100'}`}>
               <span>仅保存至作品库，不挂载角色</span>{!selectedId && <Check size={16} weight="bold" />}
@@ -1501,10 +1496,7 @@ const CollaborationFileLibrary: React.FC<{
     }
   }, [open]);
   if (!open) return null;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const shown = normalizedQuery
-    ? files.filter(file => `${file.name} ${file.sessionTitle} ${file.format || ''} ${file.installableKind || ''} ${COLLABORATION_LIBRARY_GROUP_LABELS[collaborationLibraryGroupOf(file)]}`.toLocaleLowerCase().includes(normalizedQuery))
-    : files;
+  const shown = files.filter(file => matchesSearch(`${file.name} ${file.sessionTitle} ${file.format || ''} ${file.installableKind || ''} ${COLLABORATION_LIBRARY_GROUP_LABELS[collaborationLibraryGroupOf(file)]}`, query));
   const grouped = (['beautification', 'character', 'app', 'document'] as CollaborationLibraryGroup[])
     .map(group => ({ group, files: shown.filter(file => collaborationLibraryGroupOf(file) === group) }))
     .filter(section => section.files.length > 0);
@@ -1519,11 +1511,8 @@ const CollaborationFileLibrary: React.FC<{
       </header>
 
       <div className="border-b border-slate-200/70 bg-white px-4 py-3">
-        <label className="flex items-center gap-2 rounded-[14px] bg-slate-100 px-3 py-2.5">
-          <MagnifyingGlass size={16} className="text-slate-400" />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索文件名或协同窗口" className="min-w-0 flex-1 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400" />
-          {query && <button type="button" onClick={() => setQuery('')} className="text-slate-400" aria-label="清空搜索"><X size={15} /></button>}
-        </label>
+        <SearchField value={query} onChange={setQuery} aria-label="搜索文件名或协同窗口" placeholder="搜索文件名或协同窗口"
+          className="rounded-[14px] bg-slate-100 text-slate-700" inputClassName="h-10 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400" />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -1543,8 +1532,8 @@ const CollaborationFileLibrary: React.FC<{
         ) : (
           <div className="px-8 py-20 text-center">
             <Folder size={38} weight="duotone" className="mx-auto text-slate-300" />
-            <p className="mt-4 text-sm font-semibold text-slate-500">{query ? '未找到对应内容' : '暂无协同文件或作品'}</p>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">制作或上传并发送后的文档、美化和角色资料会显示在此处。</p>
+            <p className="mt-4 text-sm font-semibold text-slate-500">{files.length ? '未找到匹配的文件或作品' : '暂无协同文件或作品'}</p>
+            {!files.length && <p className="mt-1 text-[11px] leading-5 text-slate-400">制作或上传并发送后的文档、美化和角色资料会显示在此处。</p>}
           </div>
         )}
         {!loading && files.length > 0 && <p className="px-5 py-4 text-center text-[10px] text-slate-400">点击预览 / 分享 / 导出 · 长按管理文件或作品</p>}

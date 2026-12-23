@@ -50,6 +50,7 @@
 | 设置分区卡片与卡片里的行 | `fieldStyles.ts` 的 `CARD_CLASS`（卡片）、`CARD_HEADER_CLASS` + `CARD_TITLE_CLASS`（卡片头，标题在卡片里面）、`ROW_CLASS` + `ROW_TITLE_CLASS` / `ROW_SUB_CLASS`（行）、`INLINE_BUTTON_CLASS`（行内小按钮）、`CALLOUT_*_CLASS`（浅底提示块）；进入下一级的行尾用 `CaretRight` | 裸放在页面底色上的设置行、卡片里再套描边小框、用「→」「>」文字当箭头 |
 | 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
 | 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
+| 搜索框 | `components/os/SearchField.tsx`，匹配用 `utils/textSearch.ts` 的 `matchesSearch`，见本节「搜索」 | 手写 `<input>` 加 `toLowerCase().includes()` |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |
 | 选一张图片 | `hooks/useImagePicker.tsx` 的 `useImagePicker`：选完清值、忙碌时不重复打开、失败提示一次并记日志；头像、图标用 `components/os/ImageCropDialog.tsx` 的 `useCropPicker`，见 [`image-picking.md`](./image-picking.md) | 每处手写 `<input type="file">` 加处理函数 |
 | 看大图 | `components/os/ImageViewer.tsx` 的 `useImageViewer`；自带操作的页面用同文件的 `ImageStage` | 自己写预览层 |
@@ -66,6 +67,18 @@
 7. **面板头部的淡主题色底。** 「标题 + 统计数字、下面一大块内容」的面板（MCP 工具服务器、API 调用记录）头部铺一层很淡的主题色底，一眼分清头部和内容；普通设置分区卡片已有标题行隔开，不加。
 8. **必填项没填好就标红。** 点保存时把所有没填好的必填项一次标出来：输入框加 `aria-invalid`，`FIELD_CLASS` 会把描边变红；缺什么用红字写在主按钮正上方（表单长了要滚动，写在表单末尾会看不到）。改好一项就撤掉那一项的红框。参考 `components/settings/ApiPresetEditorModal.tsx`。
 9. **别的 App 的组件放进设置页，换成系统样式。** 同行的视频理解设置、语音测试在设置页里用系统的输入框、下拉框和按钮，不带同行自己的紫色；`CompanionApiTest` 传 `look="system"`。
+
+### 搜索
+
+- **匹配**：忽略大小写和全半角、去首尾空格，空格隔开的多个词都要命中，每个词按连续子串。默认不用按字符顺序的模糊匹配，隔得很远的几个字凑巧都在也会命中，短词的结果会乱；查找聊天记录提供「模糊匹配」开关，默认关。例外：CSS 代码（空格有意义）、3D 家具（短名字缩写）、记忆校准（带打分的缺字匹配）。
+- **输入框**：一律用 `SearchField`。它负责放大镜、清空键、回车只收键盘；输入法组字期间不通知外面，列表不会按半截拼音跳动。主题应用用 `inputClassName` 传自己的样式。
+- **占位文字**写「搜索 + 对象」，不写匹配原理；主题应用保留自己的口吻。
+- **什么时候出现**：列表超过 10 项才显示搜索框。
+- **没搜到**写「未找到匹配的 X」，和「暂无 X」分开；同时选着分类时给「显示全部」，点了回到全部分类、保留关键词。
+- **只显示前 N 条时写明总数**，照 `apps/Character.tsx` 挂载世界书的写法。
+- **改词回到第一页并滚回顶部**；打开结果再返回时，词、页码和滚动位置还在。
+- **搜内容的结果**显示日期和命中处附近的片段并高亮，点一下跳到原处，能返回结果列表。
+- **取数**：要读库的搜索延迟 200～300 毫秒、可取消、丢弃过期结果；内存里的列表直接过滤，很长时配 `useDeferredValue`。
 
 ## 四、弹窗
 

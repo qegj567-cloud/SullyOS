@@ -7,7 +7,7 @@ import {PHOTO_LETTERING_KEY} from '../apps/room3d/photoLettering';
 
 vi.mock('../apps/room3d/PhotoFilterPresets',()=>({default:()=>null}));
 vi.mock('../utils/shareExport',()=>({shareOrDownloadBlob:vi.fn()}));
-vi.mock('@phosphor-icons/react',()=>({Camera:()=>null,X:()=>null,DownloadSimple:()=>null,ArrowCounterClockwise:()=>null}));
+vi.mock('@phosphor-icons/react',()=>({Camera:()=>null,X:()=>null,DownloadSimple:()=>null,ArrowCounterClockwise:()=>null,MagnifyingGlass:()=>null}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 const host=document.createElement('div');document.body.append(host);let root:ReturnType<typeof createRoot>;
 beforeEach(()=>{

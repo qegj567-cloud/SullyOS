@@ -54,8 +54,6 @@ export type NavigationShortcut = {
 export type ShortcutCharacter = { id: string; name: string };
 export type ShortcutWorld = { id: string; name: string };
 export type ShortcutResources = Partial<Record<AppID, readonly ShortcutWorld[]>>;
-export const normalizeShortcutSearchText = (value: string) => value.normalize('NFKC').toLocaleLowerCase().trim();
-export const shortcutSearchTerms = (query: string) => normalizeShortcutSearchText(query).split(/\s+/).filter(Boolean);
 const validId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
 export function normalizeNavigationShortcut(value: unknown): NavigationShortcut | null {
   const raw: Record<string, unknown> | null = typeof value === 'string' ? { appId: value } : value && typeof value === 'object' ? value as Record<string, unknown> : null;
@@ -84,8 +82,4 @@ export function describeNavigationShortcut(shortcut: NavigationShortcut | null, 
     : shortcut.worldId || shortcut.resourceId ? shortcut.targetName || '指定内容' : '';
   const parent = getShortcutEntry(shortcut.appId, entry?.parent);
   return { name: target || mode?.name || entry?.name || app.name, detail: [app.name, parent?.name, mode?.name || entry?.name, target].filter(Boolean).filter((part, index, list) => index === 0 || part !== list[index - 1]).join(' › ') };
-}
-export function matchesShortcutSearch(text: string, query: string) {
-  const haystack = normalizeShortcutSearchText(text);
-  return shortcutSearchTerms(query).every(part => haystack.includes(part));
 }

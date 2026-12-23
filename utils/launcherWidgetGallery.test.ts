@@ -93,6 +93,7 @@ describe('搜索', () => {
         expect(searchGalleryApps(apps, 'message').map(a => a.app)).toEqual(['chat']);
         expect(searchGalleryApps(apps, '日预算').map(a => a.app)).toEqual(['bank']);
         expect(searchGalleryApps(apps, 'ＭＥＳＳＡＧＥ').map(a => a.app)).toEqual(['chat']);
+        expect(searchGalleryApps(apps, 'message 最近').map(a => a.app)).toEqual(['chat']);
     });
     it('空关键词返回全部，没命中返回空', () => {
         expect(searchGalleryApps(apps, '  ')).toHaveLength(apps.length);
@@ -184,6 +185,7 @@ describe('组件库面板', () => {
         expect(el.textContent).toContain('存钱罐');
         expect(el.textContent).not.toContain('Message');
         expect(el.textContent).not.toContain('管理自制模板');
+        expect(el.textContent).not.toContain('搜索组件');
         await act(async () => {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
             input.dispatchEvent(new Event('input', { bubbles: true }));

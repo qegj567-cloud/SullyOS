@@ -22,6 +22,8 @@ import { useFirstUseGuideStep, GUIDE_SULLY_ID } from '../utils/firstUseGuide';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import BackButton from '../components/os/BackButton';
+import SearchField from '../components/os/SearchField';
+import { memorySearchSummary, useMemorySearch } from '../hooks/useMemorySearch';
 import Switch from '../components/os/Switch';
 import {
     MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, getRoomLabel,
@@ -581,6 +583,10 @@ const ROOM_COLORS: Record<MemoryRoom, string> = {
 
 // ─── 通用样式 ─────────────────────────────────────────
 
+/** 搜索结果最多显示的条数；总数另外写明。 */
+const GLOBAL_SEARCH_LIMIT = 20;
+const LINK_SEARCH_LIMIT = 8;
+
 const inputClass = "w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-300 transition-all";
 const labelClass = "text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1";
 
@@ -894,6 +900,7 @@ export default function MemoryPalaceApp() {
     const [rangeModalOpen, setRangeModalOpen] = useState(false);
     const [rangeMessages, setRangeMessages] = useState<Message[]>([]);
     const [rangeLoading, setRangeLoading] = useState(false);
+    const [rangeFailed, setRangeFailed] = useState(false);
     const [rangeQuery, setRangeQuery] = useState('');
     const [rangePage, setRangePage] = useState(0); // 当前页（0 起）
     const [rangeStartId, setRangeStartId] = useState<number | null>(null);
@@ -907,6 +914,7 @@ export default function MemoryPalaceApp() {
         if (!rangeModalOpen || !char) { setRangeMessages([]); return; }
         const controller = new AbortController();
         setRangeLoading(true);
+        setRangeFailed(false);
         setRangePendingId(null);
         const timer = setTimeout(() => {
             void loadRangeMessagePage(char.id, { ...rangeCursor, query: rangeQuery, limit: RANGE_PAGE_SIZE, signal: controller.signal })
@@ -917,7 +925,9 @@ export default function MemoryPalaceApp() {
                     setRangeHasNewer(rangeCursor.beforeId !== undefined || (rangeCursor.afterId !== undefined && result.hasMore));
                 }).catch(error => {
                     if (controller.signal.aborted) return;
+                    console.warn('[MemoryPalace] 手动总结选范围时读取聊天记录失败', error);
                     setRangeMessages([]);
+                    setRangeFailed(true);
                     setRangeHasOlder(false);
                     setRangeHasNewer(false);
                     addToast('加载聊天记录失败：' + (error?.message || error), 'error');
@@ -1028,12 +1038,11 @@ export default function MemoryPalaceApp() {
     const [loadingLinks, setLoadingLinks] = useState(false);
     const [showLinkSearch, setShowLinkSearch] = useState(false);
     const [linkSearchQuery, setLinkSearchQuery] = useState('');
-    const [linkSearchResults, setLinkSearchResults] = useState<MemoryNode[]>([]);
+    const linkSearch = useMemorySearch(char?.id, linkSearchQuery);
 
     // 全局搜索状态
     const [globalSearchQuery, setGlobalSearchQuery] = useState('');
-    const [globalSearchResults, setGlobalSearchResults] = useState<MemoryNode[]>([]);
-    const globalSearchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const { results: globalSearchResults, setResults: setGlobalSearchResults, status: globalSearchStatus } = useMemorySearch(char?.id, globalSearchQuery);
 
     // 全自动记忆（自动归档）catch-up 状态：按角色 id 分别记录
     const [waterlineEditorCharId, setWaterlineEditorCharId] = useState<string | null>(null);
@@ -4381,7 +4390,7 @@ export default function MemoryPalaceApp() {
                         <span>手动总结与向量化</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        从聊天记录中选择一段对话（手动指定<b>起点</b>和<b>终点</b>，支持模糊搜索），单独执行一次总结 + 向量化。
+                        从聊天记录中选择一段对话（手动指定<b>起点</b>和<b>终点</b>，支持搜索），单独执行一次总结 + 向量化。
                         适用于连续总结失败、不确定向量化是否成功的情况，是一种<b>保底手段</b>。
                         该操作<b>不会改动水位线</b>，与全自动记忆互不干扰，重复总结同一段也不会产生重复记忆（已开启去重）。
                     </div>
@@ -4462,21 +4471,18 @@ export default function MemoryPalaceApp() {
                                     </div>
                                     <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
-                                    {/* 模糊搜索 */}
-                                    <div style={{ marginTop: 10, position: 'relative' }}>
-                                        <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}>
-                                            <Icon name="search" size={14} />
-                                        </span>
-                                        <input
-                                            value={rangeQuery}
-                                            onChange={e => { setRangeQuery(e.target.value); setRangePage(0); setRangeCursor({}); }}
-                                            placeholder="模糊搜索内容或日期（如 生日 / 2026-03）"
-                                            style={{
-                                                width: '100%', padding: '8px 10px 8px 30px', borderRadius: 10,
-                                                border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box',
-                                            }}
-                                        />
-                                    </div>
+                                    <SearchField
+                                        className="mt-2.5"
+                                        inputClassName=""
+                                        value={rangeQuery}
+                                        onChange={query => { setRangeQuery(query); setRangePage(0); setRangeCursor({}); }}
+                                        aria-label="搜索聊天记录"
+                                        placeholder="搜索内容或日期（如 2026-03）"
+                                        style={{
+                                            paddingTop: 8, paddingBottom: 8, borderRadius: 10,
+                                            border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box',
+                                        }}
+                                    />
                                 </div>
 
                                 {/* 消息列表 */}
@@ -4489,7 +4495,7 @@ export default function MemoryPalaceApp() {
                                     )}
                                     {!rangeLoading && shown.length === 0 && (
                                         <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 12, padding: 24 }}>
-                                            {rangeQuery ? '未找到匹配的消息' : '暂无聊天记录'}
+                                            {rangeFailed ? '聊天记录读取失败，请稍后重试' : rangeQuery.trim() ? '未找到匹配的消息' : '暂无聊天记录'}
                                         </div>
                                     )}
                                     {!rangeLoading && (rangeHasOlder || rangeHasNewer) && (
@@ -5340,39 +5346,19 @@ export default function MemoryPalaceApp() {
 
                     <CharacterHomePages onChange={setView} />
                     {/* 全局搜索 */}
-                    <div style={{ marginTop: 12, textAlign: 'left', position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', display: 'inline-flex', pointerEvents: 'none' }}>
-                            <Icon name="search" size={14} />
-                        </span>
-                        <input
-                            type="text"
-                            value={globalSearchQuery}
-                            onChange={(e) => {
-                                const q = e.target.value;
-                                setGlobalSearchQuery(q);
-                                if (globalSearchTimerRef.current) clearTimeout(globalSearchTimerRef.current);
-                                if (q.trim().length < 2) { setGlobalSearchResults([]); return; }
-                                globalSearchTimerRef.current = setTimeout(async () => {
-                                    const allNodes = await MemoryNodeDB.getByCharId(char!.id);
-                                    const keywords = q.trim().toLowerCase().split(/\s+/);
-                                    const filtered = allNodes
-                                        .filter(n => {
-                                            const text = (n.content + ' ' + n.tags.join(' ') + ' ' + n.mood).toLowerCase();
-                                            return keywords.every(kw => text.includes(kw));
-                                        })
-                                        .sort((a, b) => b.importance - a.importance)
-                                        .slice(0, 20);
-                                    setGlobalSearchResults(filtered);
-                                }, 300);
-                            }}
-                            placeholder="搜索记忆（关键词、标签、情绪...）"
-                            style={{
-                                width: '100%', padding: '10px 14px 10px 34px', borderRadius: 12,
-                                border: '1px solid #e5e7eb', background: '#f9fafb',
-                                fontSize: 13, outline: 'none', boxSizing: 'border-box',
-                            }}
-                        />
-                    </div>
+                    <SearchField
+                        className="mt-3 text-left"
+                        inputClassName=""
+                        value={globalSearchQuery}
+                        onChange={setGlobalSearchQuery}
+                        aria-label="搜索记忆"
+                        placeholder="搜索记忆、标签或情绪"
+                        style={{
+                            paddingTop: 10, paddingBottom: 10, borderRadius: 12,
+                            border: '1px solid #e5e7eb', background: '#f9fafb',
+                            fontSize: 13, outline: 'none', boxSizing: 'border-box',
+                        }}
+                    />
 
                     {/* 角色切换面板 */}
                     {showCharPicker && (
@@ -5471,14 +5457,12 @@ export default function MemoryPalaceApp() {
                 )}
 
                 {/* 搜索结果 or 七个房间 */}
-                {globalSearchQuery.trim().length >= 2 ? (
+                {globalSearchQuery.trim() ? (
                     <div style={{ marginBottom: 20 }}>
                         <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8 }}>
-                            {globalSearchResults.length > 0
-                                ? `找到 ${globalSearchResults.length} 条记忆`
-                                : '未找到匹配的记忆'}
+                            {memorySearchSummary(globalSearchStatus, globalSearchResults.length, GLOBAL_SEARCH_LIMIT)}
                         </div>
-                        {globalSearchResults.map(node => {
+                        {globalSearchResults.slice(0, GLOBAL_SEARCH_LIMIT).map(node => {
                             const color = ROOM_COLORS[node.room];
                             return (
                                 <div
@@ -6303,6 +6287,7 @@ export default function MemoryPalaceApp() {
     // ─── 单条记忆详情 ────────────────────────────────
 
     if (view === 'memory' && selectedNode) {
+        const linkCandidates = linkSearch.results.filter(n => n.id !== selectedNode.id && !n.archived);
         const roomColor = ROOM_COLORS[editing ? editRoom : selectedNode.room];
         const MOODS = ['happy', 'sad', 'angry', 'anxious', 'tender', 'peaceful', 'excited', 'nostalgic', 'frustrated', 'hopeful', 'lonely', 'grateful'];
 
@@ -6476,7 +6461,7 @@ export default function MemoryPalaceApp() {
                                         <span>关联事件{linkedMemories.length > 0 ? `（${linkedMemories.length}）` : ''}</span>
                                     </div>
                                     <button
-                                        onClick={() => { setShowLinkSearch(!showLinkSearch); setLinkSearchQuery(''); setLinkSearchResults([]); }}
+                                        onClick={() => { setShowLinkSearch(!showLinkSearch); setLinkSearchQuery(''); }}
                                         style={{
                                             fontSize: 10, fontWeight: 600, padding: '3px 10px', borderRadius: 6,
                                             border: '1px solid #e0e7ff', background: showLinkSearch ? '#e0e7ff' : 'white',
@@ -6490,29 +6475,21 @@ export default function MemoryPalaceApp() {
                                 {/* 搜索添加关联 */}
                                 {showLinkSearch && (
                                     <div style={{ marginBottom: 10, padding: 10, borderRadius: 10, border: '1px solid #e0e7ff', background: '#faf9ff' }}>
-                                        <input
-                                            type="text"
+                                        <SearchField
+                                            className="mb-1.5"
+                                            inputClassName={inputClass}
                                             value={linkSearchQuery}
-                                            onChange={async (e) => {
-                                                const q = e.target.value;
-                                                setLinkSearchQuery(q);
-                                                if (q.trim().length < 2) { setLinkSearchResults([]); return; }
-                                                // 在当前角色的所有记忆中搜索关键词
-                                                const allNodes = await MemoryNodeDB.getByCharId(char!.id);
-                                                const filtered = allNodes
-                                                    .filter(n => n.id !== selectedNode.id && !n.archived && (
-                                                        n.content.includes(q.trim()) ||
-                                                        n.tags.some(t => t.includes(q.trim()))
-                                                    ))
-                                                    .sort((a, b) => b.importance - a.importance)
-                                                    .slice(0, 8);
-                                                setLinkSearchResults(filtered);
-                                            }}
-                                            placeholder="输入关键词搜索记忆..."
-                                            className={inputClass}
-                                            style={{ fontSize: 12, marginBottom: 6 }}
+                                            onChange={setLinkSearchQuery}
+                                            aria-label="搜索要关联的记忆"
+                                            placeholder="搜索记忆"
+                                            style={{ fontSize: 12 }}
                                         />
-                                        {linkSearchResults.map(node => {
+                                        {linkSearchQuery.trim() && (
+                                            <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: linkCandidates.length > 0 ? '0 8px 6px' : 8 }}>
+                                                {memorySearchSummary(linkSearch.status, linkCandidates.length, LINK_SEARCH_LIMIT)}
+                                            </div>
+                                        )}
+                                        {linkCandidates.slice(0, LINK_SEARCH_LIMIT).map(node => {
                                             const alreadyLinked = linkedMemories.some(l => l.node.id === node.id);
                                             return (
                                                 <div key={node.id} style={{
@@ -6553,11 +6530,6 @@ export default function MemoryPalaceApp() {
                                                 </div>
                                             );
                                         })}
-                                        {linkSearchQuery.trim().length >= 2 && linkSearchResults.length === 0 && (
-                                            <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: 8 }}>
-                                                未找到匹配的记忆
-                                            </div>
-                                        )}
                                     </div>
                                 )}
 

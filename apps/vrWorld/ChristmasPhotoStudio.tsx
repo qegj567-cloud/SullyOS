@@ -9,6 +9,8 @@ import { saveChristmasPhoto } from '../../utils/vrWorld/kanataChristmasPhoto';
 import caian from '../../assets/sar/caian-chibi.png';
 import aiven from '../../assets/sar/aiven-chibi.png';
 import TokenImg from '../../components/os/TokenImg';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import { useKanataSeason } from './KanataSeason';
 import { SARDialogueWindow } from './SARDialogueWindow';
 import { DinoIcon } from './dinosaur/DinoIcon';
@@ -54,6 +56,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
     const [location, setLocation] = useState(locations[0]);
     const [view, setView] = useState(fullFrame);
     const [query, setQuery] = useState('');
+    const guests = characters.filter(char => matchesSearch(char.name, query));
     const [print, setPrint] = useState<Blob>();
     const [line, setLine] = useState(-1);
     const posed = useRef(false);
@@ -266,15 +269,16 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                         <p>{offline ? '正在使用该房间的离线插画。' : '拖动小人或背景，双指或滚轮缩放背景。'}</p>
                     </> : tab === 'people' ? <>
                         <div className="k-photo-guest-title"><strong>{people.length} / {maxPeople} 人</strong>
-                            {characters.length > 6 && <input type="search" placeholder="搜索角色" aria-label="搜索角色" value={query} onChange={e => setQuery(e.target.value)}/>}
+                            {characters.length > 6 && <SearchField icon={false} inputClassName="" placeholder="搜索角色" aria-label="搜索角色" value={query} onChange={setQuery}/>}
                             <span>点选加入或移出</span></div>
-                        <div className="k-photo-guests">{characters.filter(char => char.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(char => {
+                        <div className="k-photo-guests">{guests.map(char => {
                             const added = poses.some(p => p.id === 'char:'+char.id), image = face(char).img;
                             return <button key={char.id} aria-label={(added?'移出':'邀请')+char.name} aria-pressed={added}
                                 disabled={!added && people.length >= maxPeople} onClick={() => toggle(char)}>
                                 {image ? <TokenImg value={image} loading="lazy" alt=""/> : <span>{char.name.slice(0,1)}</span>}<strong>{char.name}</strong>{added ? <Check/> : <Plus/>}
                             </button>;
                         })}</div>
+                        {!guests.length && !!characters.length && <p>未找到匹配的角色。</p>}
                         {!characters.length && <p>还没有可以邀请的角色，先和凯恩、艾文拍一张吧。</p>}
                     </> : current ? <>
                         <div className="k-photo-grid">{[...CHRISTMAS_COSTUMES, {id:null,name:'日常装扮'}].map(c => <button key={c.id || 'none'}

@@ -1,5 +1,5 @@
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
@@ -22,9 +22,10 @@ import { isTranslationLangPreset, normalizeTranslationLangLabel, TRANSLATION_LAN
 import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatContextRange';
 import { trackEvent } from '../../utils/analytics';
 import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../utils/voiceLanguage';
-import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
+import { formatChatFloor, locateChatFloor, readableChatMessageText } from '../../utils/chatMessageSearch';
 import { packageHas } from '../../utils/iosPackage';
 import Switch from '../os/Switch';
+import { FIELD_CLASS } from '../os/fieldStyles';
 
 interface ChatModalsProps {
     compactHome?: boolean;
@@ -81,6 +82,7 @@ interface ChatModalsProps {
     // Handlers
     onTransfer: () => void;
     onSaveSettings: () => void;
+    onOpenHistorySearch?: () => void;
     onOpenHistoryCleanup?: () => void;
     onArchive: () => void;
     onCreatePrompt: () => void;
@@ -282,7 +284,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     allHistoryMessages = [], historyLoaded, onWaterlineSaved,
     contextRangeSnapshot,
     onTransfer, onSaveSettings,
-    onOpenHistoryCleanup,
+    onOpenHistorySearch, onOpenHistoryCleanup,
     onArchive, onCreatePrompt, onEditPrompt, onSavePrompt, onDeletePrompt,
     onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, onEditMessageStart, onConfirmEditMessage, onDeleteMessage, onCopyMessage, onCalibrateTurn, onToggleMessageFavorite, messageFavorited, onDeleteEmoji, onDeleteCategory, onRenameCategory, onDownloadCategory,
     allCharacters = [], onSaveCategoryVisibility,
@@ -304,12 +306,33 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     useLayoutEffect(() => generatingScheduleHere ? hideContractActivity(scheduleActivityKey(generatingScheduleHere)) : undefined, [generatingScheduleHere]);
     const [subtitleSettingsOpen, setSubtitleSettingsOpen] = useState(false);
     const [historyPage, setHistoryPage] = useState(0);
-    const [historySearch, setHistorySearch] = useState('');
+    const [historyFloor, setHistoryFloor] = useState('');
+    const [locatedFloor, setLocatedFloor] = useState<number | null>(null);
     const longPressTimerRef = useRef<number | null>(null);
     const longPressTriggeredRef = useRef(false);
     const HISTORY_PAGE_SIZE = 50;
-    const HISTORY_SEARCH_MAX = 200;
     const LONG_PRESS_MS = 450;
+
+    // 填写楼层只定位：翻到那一页并高亮，不改读取起点。停手再找，免得每打一位数字就跳一次。
+    const historyManagerOpen = modalType === 'history-manager';
+    useEffect(() => {
+        if (historyManagerOpen) return;
+        setHistoryPage(0);
+        setHistoryFloor('');
+    }, [historyManagerOpen]);
+    const floorTarget = historyManagerOpen ? locateChatFloor(allHistoryMessages, historyFloor, HISTORY_PAGE_SIZE) : null;
+    useEffect(() => {
+        setLocatedFloor(null);
+        if (!floorTarget) return;
+        const timer = window.setTimeout(() => {
+            setHistoryPage(floorTarget.page);
+            setLocatedFloor(floorTarget.id);
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [floorTarget?.id, floorTarget?.page]);
+    useEffect(() => {
+        if (locatedFloor !== null) document.getElementById(`history-msg-${locatedFloor}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, [locatedFloor]);
 
     const startHistoryLongPress = (msgId: number) => {
         longPressTriggeredRef.current = false;
@@ -320,8 +343,6 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             if (allHistoryMessages.some(m => m.id === msgId && m.type === 'secret_note')) return;
             if (onJumpToMessageInChat) {
                 setModalType('none');
-                setHistoryPage(0);
-                setHistorySearch('');
                 onJumpToMessageInChat(msgId);
             }
         }, LONG_PRESS_MS);
@@ -339,22 +360,6 @@ const ChatModals: React.FC<ChatModalsProps> = ({
         }
         // 范围内直接设置；范围外由上层直接提示先调整拉杆。
         onSetHistoryStart(msgId);
-    };
-
-    // 高亮命中的连续子串（优先），否则不高亮（subsequence 命中时高亮意义不大）。
-    const renderHighlighted = (text: string, query: string, baseClass: string) => {
-        if (!query) return <span className={baseClass}>{text}</span>;
-        const lower = text.toLowerCase();
-        const q = query.toLowerCase();
-        const idx = lower.indexOf(q);
-        if (idx < 0) return <span className={baseClass}>{text}</span>;
-        return (
-            <span className={baseClass}>
-                {text.slice(0, idx)}
-                <mark className="bg-yellow-200 text-slate-800 rounded px-0.5">{text.slice(idx, idx + q.length)}</mark>
-                {text.slice(idx + q.length)}
-            </span>
-        );
     };
 
     const openVisibilityModal = () => {
@@ -648,7 +653,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="聊天记录" summary="按范围清理或保留最近消息">
+                    <ChatSettingsSection title="聊天记录" summary="查找，按范围清理或保留最近消息">
+                        {onOpenHistorySearch && <button type="button" onClick={onOpenHistorySearch} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 text-sm font-bold text-slate-600">查找聊天记录</button>}
                         {onOpenHistoryCleanup && <div>
                             <button type="button" onClick={onOpenHistoryCleanup} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
                             <p className="mt-2 text-center text-[10px] text-slate-400">按页选择记录，永久删除前需要两次确认。</p>
@@ -807,7 +813,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
 
             {/* History Manager Modal */}
             <Modal
-                isOpen={modalType === 'history-manager'} title="AI 原文读取范围" onClose={() => { setModalType('none'); setHistoryPage(0); setHistorySearch(''); }}
+                isOpen={modalType === 'history-manager'} title="AI 原文读取范围" onClose={() => setModalType('none')}
                 footer={<button onClick={() => onSetHistoryStart(undefined)} className={MODAL_SECONDARY_BUTTON_CLASS}>清除用户断点</button>}
             >
                 <div className="space-y-2 max-h-[50vh] overflow-y-auto no-scrollbar p-1">
@@ -834,50 +840,26 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         )}
                     </div>
                     <div className="sticky top-0 bg-white/95 backdrop-blur-sm z-10 pb-1.5 -mx-1 px-1">
-                        <div className="relative">
-                            <input
-                                type="text"
-                                value={historySearch}
-                                onChange={(e) => { setHistorySearch(e.target.value); setHistoryPage(0); }}
-                                placeholder="模糊搜索历史消息（关键词 / 字符顺序匹配）"
-                                className="w-full pl-8 pr-8 py-2 text-xs text-slate-800 placeholder:text-slate-400 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-primary focus:bg-white transition-colors"
-                            />
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-                            </svg>
-                            {historySearch && (
-                                <button onClick={() => { setHistorySearch(''); setHistoryPage(0); }} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-base leading-none">×</button>
-                            )}
-                        </div>
+                        <input type="text" value={historyFloor} onChange={e => setHistoryFloor(e.target.value)}
+                            aria-label="楼层" placeholder="填写楼层，如 #12345" autoComplete="off" className={FIELD_CLASS} />
+                        {historyLoaded && historyFloor.trim() && !floorTarget && <p role="status" className="px-1 pt-1.5 text-xs text-slate-500">未找到该楼层</p>}
                     </div>
                     {(() => {
                         const reversed = allHistoryMessages.slice().reverse();
-                        const query = historySearch.trim();
-                        const filtered = query ? reversed.filter(message => chatMessageFuzzyMatchesKeyword(message, query)) : reversed;
-                        const limited = query ? filtered.slice(0, HISTORY_SEARCH_MAX) : filtered;
-                        const totalPages = Math.max(1, Math.ceil(limited.length / HISTORY_PAGE_SIZE));
-                        const pageMessages = limited.slice(historyPage * HISTORY_PAGE_SIZE, (historyPage + 1) * HISTORY_PAGE_SIZE);
+                        const totalPages = Math.max(1, Math.ceil(reversed.length / HISTORY_PAGE_SIZE));
+                        const pageMessages = reversed.slice(historyPage * HISTORY_PAGE_SIZE, (historyPage + 1) * HISTORY_PAGE_SIZE);
                         const hwm = contextRangeSnapshot?.hwm || 0;
                         const maxCut = contextRangeSnapshot?.maxRangeStartMessageId;
                         const userCut = contextRangeSnapshot?.userStartMessageId;
                         const effectiveCut = contextRangeSnapshot?.effectiveStartMessageId;
                         return (<>
-                            {query && (
-                                <div className="text-xs text-slate-500 px-1 py-1">
-                                    找到 <b className="text-primary">{filtered.length}</b> 条匹配
-                                    {filtered.length > HISTORY_SEARCH_MAX && <span className="text-slate-400">（仅显示前 {HISTORY_SEARCH_MAX} 条）</span>}
-                                </div>
-                            )}
-                            {!query && filtered.length === 0 && (
+                            {reversed.length === 0 && (
                                 <div className="text-xs text-slate-400 text-center py-4">暂无历史消息</div>
                             )}
-                            {query && filtered.length === 0 && (
-                                <div className="text-xs text-slate-400 text-center py-4">未找到匹配的消息</div>
-                            )}
-                            {limited.length > HISTORY_PAGE_SIZE && (
+                            {reversed.length > HISTORY_PAGE_SIZE && (
                                 <div className="flex items-center justify-between px-1 py-1">
                                     <button onClick={() => setHistoryPage(p => Math.max(0, p - 1))} disabled={historyPage === 0} className={`px-3 py-1 text-xs rounded-lg ${historyPage === 0 ? 'text-slate-300' : 'text-primary hover:bg-primary/10'}`}>上一页</button>
-                                    <span className="text-xs text-slate-400">{historyPage + 1} / {totalPages}（共 {limited.length} 条）</span>
+                                    <span className="text-xs text-slate-400">{historyPage + 1} / {totalPages}（共 {reversed.length} 条）</span>
                                     <button onClick={() => setHistoryPage(p => Math.min(totalPages - 1, p + 1))} disabled={historyPage >= totalPages - 1} className={`px-3 py-1 text-xs rounded-lg ${historyPage >= totalPages - 1 ? 'text-slate-300' : 'text-primary hover:bg-primary/10'}`}>下一页</button>
                                 </div>
                             )}
@@ -907,12 +889,12 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         onPointerLeave={cancelHistoryLongPress}
                                         onPointerCancel={cancelHistoryLongPress}
                                         onContextMenu={(e) => e.preventDefault()}
-                                        className={`p-3 rounded-xl border cursor-pointer text-xs flex gap-2 items-start transition-colors select-none ${cls}`}
+                                        className={`p-3 rounded-xl border cursor-pointer text-xs flex gap-2 items-start transition-colors select-none ${cls} ${locatedFloor === m.id ? 'outline outline-2 outline-yellow-400' : ''}`}
                                     >
-                                        <span className="text-slate-400 font-mono whitespace-nowrap pt-0.5">[{new Date(m.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}]</span>
+                                        <div className="shrink-0 pt-0.5 text-slate-400"><span className="block font-mono whitespace-nowrap">[{new Date(m.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}]</span><span className="block text-[10px] tabular-nums">{formatChatFloor(m.id)}</span></div>
                                         <div className="flex-1 min-w-0">
                                             <div className="font-bold text-slate-600 mb-0.5">{m.type === 'secret_note' ? `${activeCharacter.name} · ${m.metadata?.source === 'home' ? '3D 小屋' : '聊天'}` : m.role === 'user' ? '我' : activeCharacter.name}</div>
-                                            {m.type === 'secret_note' ? <SecretNote text={m.content}/> : <div className="truncate">{renderHighlighted(m.content || '', query, contentClass)}</div>}
+                                            {m.type === 'secret_note' ? <SecretNote text={m.content}/> : <div className={`truncate ${contentClass}`}>{readableChatMessageText(m)}</div>}
                                         </div>
                                         <div className="flex flex-wrap justify-end gap-1 max-w-[42%]">
                                             {isWatermark && <span className="text-violet-600 font-bold text-[9px] bg-white px-1.5 rounded-full border border-violet-200">水位线</span>}
@@ -924,7 +906,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     </div>
                                 );
                             })}
-                            {limited.length > HISTORY_PAGE_SIZE && (
+                            {reversed.length > HISTORY_PAGE_SIZE && (
                                 <div className="flex items-center justify-center px-1 pt-2">
                                     <span className="text-xs text-slate-400">{historyPage + 1} / {totalPages}</span>
                                 </div>
