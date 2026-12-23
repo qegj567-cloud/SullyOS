@@ -95,7 +95,7 @@ interface ValentineDialogueLine {
     emotion: string;
 }
 
-const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
+export const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
     if (!raw) return [];
     const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const results: ValentineDialogueLine[] = [];

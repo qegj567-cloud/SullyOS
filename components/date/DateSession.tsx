@@ -83,7 +83,7 @@ const isDialogueLine = (text: string) => {
     return /^[""\u201C\u300C]/.test(clean);
 };
 
-const parseDialogue = (fullText: string, initialEmotion: string = 'normal'): DialogueItem[] => {
+export const parseDialogue = (fullText: string, initialEmotion: string = 'normal'): DialogueItem[] => {
     if (!fullText) return [];
     const lines = normalizeDateVoiceLines(fullText).split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const results: DialogueItem[] = [];

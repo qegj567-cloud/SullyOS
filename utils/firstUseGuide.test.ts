@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE_KEY, GUIDE_SULLY_ID, initializeFirstUseGuide, readGuideStep, setGuideStep } from './firstUseGuide';
+import { DEMO_MODEL_BASE, DEMO_MODEL_ID } from './demoModel';
 import { AppID } from '../types';
 import FirstUseGuide from '../components/FirstUseGuide';
 import { MainApiMemoryChoice, SkipVectorMemoryChoice } from '../components/MemoryGuideActions';
@@ -151,6 +152,31 @@ describe('first-use memory guide', () => {
         await render(); await click('下一步');
         expect(readGuideStep()).toBe(2);
         expect(host.textContent).toContain('3/7');
+    });
+
+    it('演示模式没有模型服务可填：向量记忆这一步可以直接继续，按跳过处理，不改任何配置', async () => {
+        mocked.os.apiConfig = { baseUrl: DEMO_MODEL_BASE, apiKey: 'fake-llm', model: DEMO_MODEL_ID };
+        const create = document.createElement('button'); create.dataset.guide = 'api-create-preset'; document.body.append(create);
+        setGuideStep(0); await render();
+        // 第 1 步不再教新建预设，步数从头到尾按 6 步算
+        expect(host.textContent).toContain('1/6 · 演示模式已开启');
+        expect(host.textContent).not.toContain('新建预设');
+        expect(create.classList.contains('first-use-highlight')).toBe(false);
+        create.remove();
+        await click('下一步');
+        expect(host.textContent).toContain('2/6');
+        expect(host.textContent).toContain('演示模式无需配置向量记忆');
+        await click('下一步');
+        expect(readGuideStep()).toBe(3);
+        expect(host.textContent).toContain('3/6');
+        expect(mocked.os.updateMemoryPalaceConfig).not.toHaveBeenCalled();
+        expect(mocked.os.characters[0].autoArchiveEnabled).toBeUndefined();
+        // 已经配好向量模型的，照常进下一步去开记忆开关
+        mocked.os.memoryPalaceConfig = { embedding: { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'embedding' }, lightLLM: { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' } };
+        await act(async () => setGuideStep(1)); await render();
+        expect(host.textContent).not.toContain('演示模式无需配置向量记忆');
+        await click('下一步');
+        expect(readGuideStep()).toBe(2);
     });
 
     it('does not claim automatic memory is enabled after skipping vector setup', async () => {

@@ -166,7 +166,7 @@ const getSpriteForEmotion = (char: CharacterProfile, emotion: string): string =>
     return '';
 };
 
-const extractJSON = (text: string): any => {
+export const extractJSON = (text: string): any => {
     try {
         const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (fenced) return JSON.parse(fenced[1]);
