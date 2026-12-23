@@ -117,7 +117,7 @@ describe('stable class names',()=>{
  it('passes a dialog id to every shared modal opened inside a chat',()=>{
   // 群聊列表页不加载白框
   const skipped=['创建群聊'];
-  const files=['apps/Chat.tsx','apps/GroupChat.tsx','components/voice/DialogueVoicePanel.tsx',...(readdirSync('components/chat') as string[]).filter(file=>file.endsWith('.tsx')&&!file.includes('.test.')).map(file=>`components/chat/${file}`)];
+  const files=['apps/Chat.tsx','apps/GroupChat.tsx','components/voice/DialogueVoicePanel.tsx','components/os/CloudGenSheet.tsx',...(readdirSync('components/chat') as string[]).filter(file=>file.endsWith('.tsx')&&!file.includes('.test.')).map(file=>`components/chat/${file}`)];
   const missing=files.flatMap(file=>readFileSync(file,'utf8').split(/<Modal(?=\s)/).slice(1)
    .filter(rest=>!/^(?:[^>]|=>)*?\bchatDialog=/.test(rest)&&!skipped.some(title=>rest.slice(0,120).includes(title))).map(rest=>`${file}: ${rest.trim().slice(0,60)}`));
   expect(missing).toEqual([]);

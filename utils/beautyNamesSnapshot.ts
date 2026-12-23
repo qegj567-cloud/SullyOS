@@ -136,10 +136,10 @@ export const BEAUTY_VALUES_SNAPSHOT: Record<string, readonly string[]> = {
     ],
     'data-chat-dialog': [
         'message-options', 'edit-message', 'settings', 'transfer', 'context-range', 'archive-settings', 'archive-legacy', 'archive-prompt', 'vectorize-confirm',
-        'vectorize-result', 'memory-result', 'digest-result', 'schedule', 'waterline', 'memory-self-check', 'add-category', 'rename-category',
+        'vectorize-result', 'memory-result', 'digest-result', 'schedule', 'schedule-item', 'waterline', 'memory-self-check', 'add-category', 'rename-category',
         'category-options', 'delete-category', 'category-visibility', 'emoji-options', 'rename-emoji', 'delete-emoji', 'emoji-export', 'emoji-health',
         'forward', 'forward-records', 'record-manager', 'history-cleanup', 'history-search', 'active-message', 'active-pacing', 'away-message',
-        'psyche-settings', 'subtitle-settings', 'subtitle-save', 'photo-send', 'voice-input', 'location', 'send-help', 'luckin-location', 'luckin-help',
+        'psyche-settings', 'subtitle-settings', 'subtitle-save', 'photo-send', 'voice-input', 'location', 'send-help', 'cloud-gen', 'luckin-location', 'luckin-help',
         'buff-list', 'buff-detail', 'delete-buff', 'group-settings', 'red-packet', 'red-packet-detail', 'group-help', 'dialogue-voice', 'html-prompt',
     ],
     'data-chat-dialog-item': [
