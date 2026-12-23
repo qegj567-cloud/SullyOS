@@ -1,6 +1,8 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveDialogueApi } from '../characterApi';
 import { ContextBuilder } from '../context';
+import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { extractJson, safeFetchJson } from '../safeApi';
 import { actTwo, actThree, describePath, type Side } from './journey';
 import { CHRISTMAS_BANNED_WORDS } from './prompts';
@@ -76,13 +78,13 @@ ${path.length ? '已经走过的片段：'+describePath(path) : '还在选路，
     const result = await safeFetchJson(api.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
         method: 'POST', signal,
         headers: { 'Content-Type':'application/json', Authorization: 'Bearer ' + api.apiKey },
-        body: JSON.stringify({ model: api.model, messages, temperature: 0.82, max_tokens: 2400, stream: true }),
+        body: JSON.stringify({ model: api.model, messages, temperature: 0.82, max_tokens: MIN_FIXED_OUTPUT_TOKENS, stream: true }),
     }, 0, 55_000, {
         appId: 'special-moments', appName: '特别时光', charId: char.id, charName: char.name,
         purpose: '圣诞邮路·' + jobs[chapter-1],
     }, {});
     const raw = result?.choices?.[0]?.message?.content;
-    const data = typeof raw === 'string' ? extractJson(raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')) : null;
+    const data = typeof raw === 'string' ? extractJson(splitInlineThinking(raw).content) : null;
     const lines: Readings = {};
     for (const { id } of cards) {
         const line = typeof data?.[id] === 'string' ? data[id].trim().replace(/\s+/g, ' ') : '';

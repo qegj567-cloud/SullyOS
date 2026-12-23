@@ -52,9 +52,13 @@
 .sm-search,.sm-groups{gap:8px;border:1px solid var(--line);background:var(--field);border-radius:14px;color:var(--muted);min-height:48px}
 .sm-search{padding-left:13px;flex:1;min-width:0}
 .sm-search svg,.sm-groups svg,.sm-row svg{flex:none}
-.sm-search input{flex:1;color:var(--text);min-height:46px;outline:none;width:100%}
+.sm-search .search-field{flex:1}
+.sm-search input{color:var(--text);min-height:46px;outline:none;width:100%}
 .sm-search input::placeholder{opacity:1;color:var(--muted);font-size:.9375rem}
-.sm-search button{display:grid;place-items:center;min-height:46px;min-width:44px}
+.sm-search .search-field>input:placeholder-shown{padding-right:0}
+.sm-search .search-field>button.search-field-clear{width:44px}
+.sm-search .search-field>button.search-field-clear:not(:active){opacity:1}
+.sm-search .search-field-clear svg{width:18px;height:18px}
 .sm-groups{position:relative;max-width:37%;color:var(--text);font-size:.875rem;gap:5px;padding:0 10px}
 .sm-groups span,.sm-identity>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .sm-groups svg:last-of-type{width:15px}
