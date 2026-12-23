@@ -54,21 +54,24 @@ const FRAMES=[
   {names:/^sully-pill(?:-|$)/,part:/^状态胶囊/,attribute:'data-pill',root:'sully-pill',where:(id:string)=>labelIn(PILLS,id)&&`「${labelIn(PILLS,id)}」胶囊`},
   {names:/^sully-toast(?:-|$)/,part:/^浮动提示/,attribute:'data-toast',root:'sully-toast',where:(id:string)=>labelIn(TOAST_LABELS,id)&&`${labelIn(TOAST_LABELS,id)}提示`},
 ];
+/** 这两个弹窗的内部还会再开一个弹窗，只按外层标识收窄会连里面那个一起改。 */
+const NESTED_DIALOGS:Record<string,string>={schedule:'schedule-item','subtitle-settings':'subtitle-save'};
 function narrowInFrame(element:Element,name:string,label:string){
   const frame=FRAMES.find(item=>item.names.test(name)),host=frame&&element.closest(`[${frame.attribute}]`);
   const id=host?.getAttribute(frame!.attribute)||'',where=frame?.where(id);
   if(!frame||!host||!where)return null;
   const within=`[${frame.attribute}="${id}"]`,scope=`.${frame.root}${within}`,only=`仅${where}`;
+  const nested=frame.root==='sully-chat-dialog'&&labelIn(NESTED_DIALOGS,id),outside=nested?`:not([data-chat-dialog="${nested}"] *)`:'';
   // 遮罩和弹窗整体是并列的两个元素，标识各带一份
   const candidates:PickCandidate[]=[host===element?{selector:`.${name}${within}`,label:name===frame.root?only:`${only}的${label.replace(frame.part,'')}`}
-    :{selector:`${scope} .${name}`,label:`${only}的${label.replace(frame.part,'')}`}];
+    :{selector:`${scope} .${name}${outside}`,label:`${only}的${label.replace(frame.part,'')}`}];
   // 菜单里每个按钮不同类，图标跟着所在的按钮走
   const item=/^sully-chat-dialog-(?:item(?:-title|-desc)?|icon)$/.test(name)?element.closest('[data-chat-dialog-item]'):null;
   const itemLabel=item&&labelIn(CHAT_DIALOG_ITEMS,item.getAttribute('data-chat-dialog-item')||'');
   if(item&&itemLabel){
     const own=`[data-chat-dialog-item="${item.getAttribute('data-chat-dialog-item')}"]`;
     candidates.push(item===element?{selector:`${scope} .${name}${own}`,label:`仅「${itemLabel}」按钮`}:{selector:`${scope} ${own} .${name}`,label:`仅「${itemLabel}」按钮的${label.replace(/^弹窗(?:条目)?/,'')}`});
-  }else if(element.getAttribute('data-selected')==='true')candidates.push({selector:`${scope} .${name}[data-selected="true"]`,label:`${only}中选中的${label.replace(frame.part,'')}`});
+  }else if(element.getAttribute('data-selected')==='true')candidates.push({selector:`${scope} .${name}[data-selected="true"]${outside}`,label:`${only}中选中的${label.replace(frame.part,'')}`});
   return {candidates};
 }
 

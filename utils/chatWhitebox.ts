@@ -61,12 +61,12 @@ export const CHAT_DIALOG_PARTS = {
 export const CHAT_DIALOGS = {
   'message-options':'消息操作', 'edit-message':'编辑消息', settings:'聊天设置', transfer:'发起转账', 'context-range':'原文读取范围',
   'archive-settings':'记忆归档设置', 'archive-legacy':'旧版归档提醒', 'archive-prompt':'编辑归档提示词', 'vectorize-confirm':'存入记忆宫殿', 'vectorize-result':'记忆处理完成',
-  'memory-result':'记忆整理完成', 'digest-result':'认知消化结果', schedule:'日程与情绪', waterline:'手动线校准', 'memory-self-check':'记忆自查提醒',
+  'memory-result':'记忆整理完成', 'digest-result':'认知消化结果', schedule:'日程与情绪', 'schedule-item':'日程项操作', waterline:'手动线校准', 'memory-self-check':'记忆自查提醒',
   'add-category':'新建表情分类', 'rename-category':'重命名分类', 'category-options':'分类操作', 'delete-category':'删除分类', 'category-visibility':'分类可见角色',
   'emoji-options':'表情包操作', 'rename-emoji':'修改表情包名称', 'delete-emoji':'删除表情包', 'emoji-export':'导出表情', 'emoji-health':'排查表情包',
   forward:'转发聊天记录', 'forward-records':'转发记录展开页', 'record-manager':'聊天记录管理', 'history-cleanup':'清理聊天记录', 'history-search':'查找聊天记录',
   'active-message':'主动消息设置', 'active-pacing':'主动频率', 'away-message':'离开后消息', 'psyche-settings':'心象设置', 'subtitle-settings':'外挂字幕设置', 'subtitle-save':'字幕保存提醒',
-  'photo-send':'发送相册图片', 'voice-input':'语音输入', location:'当前定位', 'send-help':'发送异常说明', 'luckin-location':'瑞一杯定位', 'luckin-help':'瑞一杯使用说明',
+  'photo-send':'发送相册图片', 'voice-input':'语音输入', location:'当前定位', 'send-help':'发送异常说明', 'cloud-gen':'云端生成说明', 'luckin-location':'瑞一杯定位', 'luckin-help':'瑞一杯使用说明',
   'buff-list':'全部情绪', 'buff-detail':'情绪详情', 'delete-buff':'删除情绪状态',
   'group-settings':'群组设置', 'red-packet':'发送红包', 'red-packet-detail':'红包详情', 'group-help':'群聊记忆规则', 'dialogue-voice':'对话配音', 'html-prompt':'HTML 模式提示词',
 } as const;
@@ -237,7 +237,7 @@ export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 自定义 App 写进私聊的消息下方的「打开」按钮为 .sully-chat-app-open，位于气泡列内、卡片之外。
 「布局 → 时间位置」可以选择气泡下方、头像下方或上方居中。气泡下方挂载位为 .sully-chat-timestamp-slot，头像下方的 .sully-chat-avatar-timestamp 紧随可见头像，上方居中的整行容器为 .sully-chat-time-divider。三种模式的时间文字均为 .sully-chat-timestamp。
 弹窗、浮动提示和状态胶囊大多在 .sully-chat-root 之外，选择器直接以自己的类名开头，不继承根节点上的变量和字色；需要共用配色时，把变量同时声明在 .sully-chat-dialog 等类名上。
-转账详情（.sully-chat-transfer-dialog）、心象操作菜单（.sully-psyche-actions）和角色名片各用自己的类名，其余弹窗共用 .sully-chat-dialog（整体）与 .sully-chat-dialog-backdrop（遮罩），只改某一个时加 data-chat-dialog，例如 .sully-chat-dialog[data-chat-dialog="message-options"] .sully-chat-dialog-item。可取 ${listIds(CHAT_DIALOGS)}。语音输入、发送异常说明和外挂字幕设置是原生弹窗，遮罩写 .sully-chat-dialog::backdrop。
+转账详情（.sully-chat-transfer-dialog）、心象操作菜单（.sully-psyche-actions）和角色名片各用自己的类名，其余弹窗共用 .sully-chat-dialog（整体）与 .sully-chat-dialog-backdrop（遮罩），只改某一个时加 data-chat-dialog，例如 .sully-chat-dialog[data-chat-dialog="message-options"] .sully-chat-dialog-item。可取 ${listIds(CHAT_DIALOGS)}。语音输入、发送异常说明和外挂字幕设置是原生弹窗，遮罩写 .sully-chat-dialog::backdrop。schedule-item 嵌在 schedule 里、subtitle-save 嵌在 subtitle-settings 里，只改外层时在选择器末尾加 :not([data-chat-dialog="schedule-item"] *) 或 :not([data-chat-dialog="subtitle-save"] *)。
 操作菜单里的单个按钮用 data-chat-dialog-item 指定：.sully-chat-dialog-item[data-chat-dialog-item="delete"]，可取 ${listIds(CHAT_DIALOG_ITEMS)}。选中的选项、已勾选的圆圈带 data-selected="true"。开关为 .sully-chat-dialog-switch，打开时带 aria-checked="true"，圆钮是里面的 span。聊天设置的分组是 .sully-chat-dialog-section。
 浮动提示 .sully-toast 用 data-toast="success"、"error"、"info" 区分。状态胶囊 .sully-pill 用 data-pill 区分，可取 ${listIds(PILLS)}。聊天提示条 .sully-chat-strip 用 data-chat-strip 区分，可取 ${listIds(CHAT_STRIPS)}。
 多选时消息旁的圆圈为 .sully-chat-selection-check，底部操作栏为 .sully-chat-selection-actions，按钮为 .sully-chat-selection-action，用 data-selection-action 区分，可取 ${listIds(SELECTION_ACTIONS)}。确认弹窗属于系统界面，不在白框范围内。

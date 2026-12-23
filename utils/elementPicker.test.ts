@@ -146,6 +146,16 @@ it('lists every registered name whose element lets taps through',()=>{
   for(const name of ['sully-launcher-dot','sully-launcher-sticker','sully-chat-token','sully-chat-task-badge','sully-toast','sully-pill'])found.add(name);// 从上一层继承，或写在内联样式里
   expect([...found].sort()).toEqual([...TAP_THROUGH_NAMES].sort());
 });
+it('keeps a dialog selector out of the dialog opened inside it',()=>{
+  for(const [outer,inner] of [['schedule','schedule-item'],['subtitle-settings','subtitle-save']]){
+    document.body.innerHTML=`<div class="sully-chat-dialog" data-chat-dialog="${outer}"><h3 id="outer" class="sully-chat-dialog-title">外</h3><button id="chosen" class="sully-chat-dialog-choice" data-selected="true">甲</button>
+      <div class="sully-chat-dialog" data-chat-dialog="${inner}"><h3 id="inner" class="sully-chat-dialog-title">内</h3><button class="sully-chat-dialog-choice" data-selected="true">乙</button></div></div>`;
+    for(const id of ['outer','inner','chosen']){
+      const element=document.getElementById(id)!,selector=resolvePick(element,whitebox).candidates.at(-1)!.selector;
+      expect([...document.querySelectorAll(selector)],selector).toEqual([element]);
+    }
+  }
+});
 it('narrows dialogs, pills and strips to the tapped one',()=>{
   document.body.innerHTML=`<div id="back" class="sully-chat-dialog-backdrop" data-chat-dialog="message-options"></div>
     <div id="card" class="sully-chat-dialog" data-chat-dialog="message-options"><h3 id="title" class="text-lg sully-chat-dialog-title">消息操作</h3>
