@@ -193,3 +193,45 @@ describe('刷新到一半被杀留下的占用', () => {
         expect(await settle({requestId: context().taskId, kind: 'post', text: '重新刷新的'})).toBe('landed');
     });
 });
+
+describe('评论接话', () => {
+    const comment = async () => {
+        const postId = await publishFriendPost('public', user.name, '今天的云很好看');
+        return {postId, trigger: await commentOnFriendPost(postId, user.name, '你们看到了吗', undefined, () => 0)};
+    };
+    const reply = async (gen?: GenerationTurn) => {
+        const target = await comment(); accept(); const before = seq;
+        const turn = runImmediateFriendReplies(target.postId, user, api, undefined, target.trigger, {gen}); turn.catch(() => {});
+        await flush(() => seq > before);
+        return {...target, turn};
+    };
+
+    it('落地后评论写进这条动态，任务完成；再到一份不重复写', async () => {
+        const {postId, turn} = await reply();
+        expect(sent).toMatchObject({purpose: 'friend-reply', context: {kind: 'reply', postId}});
+        const record = job(), action = {requestId: context().taskId, kind: 'comment', postId, comment: '看到了'};
+        expect(await settle(action, record)).toBe('landed');
+        expect(await turn).toEqual({commentCount: 1});
+        updateCloudGenJob(record.jobId, {status: 'running', context: record.context});
+        expect(await settle(action, record)).toBe('landed');
+        expect(context().commentCount).toBe(1);
+        await lander.onStopped!(record); // 停下的旧一轮很晚才收尾，不能把已完成的改成失败
+        const feed = await readFriendFeed();
+        expect(feed.posts[0].comments.filter(c => c.text === '看到了')).toHaveLength(1);
+        expect(feed.replyJobs!.at(-1)).toMatchObject({done: true});
+        expect(feed.replyJobs!.at(-1)!.failed).toBeUndefined();
+    });
+
+    it('页面关着时失败：任务记成失败，打开后可以重试；触发评论被删掉时不发布', async () => {
+        const {postId} = await reply();
+        const failed = markCloudGenJobFailed(job().jobId, {code: 'LLM_CALL_FAILED', message: '429'}) as CloudGenJobRecord;
+        await lander.onFailed!(failed, failed.error!);
+        expect((await readFriendFeed()).replyJobs!.at(-1)).toMatchObject({done: true, failed: true});
+        accept(); const before = seq;
+        const turn = runImmediateFriendReplies(postId, user, api, undefined, undefined, {retry: true}); turn.catch(() => {});
+        await flush(() => seq > before);
+        await mutateFriendFeed(f => {f.posts[0].comments = [];});
+        expect(await settle({requestId: context().taskId, kind: 'comment', postId, comment: '接一句'})).not.toBe('landed');
+        expect((await readFriendFeed()).posts[0].comments).toHaveLength(0);
+    });
+});

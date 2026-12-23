@@ -14,6 +14,8 @@ import {describeImageWithVisionApi} from './visionApi';
 import {getBlobForRef} from './blobRef';
 import {GenerationTurn} from './generationRuns';
 import {readAppleHealthSettings} from './appleHealth';
+import {runCloudGeneration} from './cloudGen/run';
+import type {FriendFeedCloudContext} from './cloudGen/landers/friendFeed';
 
 async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterProfile, api: APIConfig, signal?: AbortSignal): Promise<ContextMessage> {
     const parts: Array<{type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}> = [];
@@ -151,6 +153,15 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             const params = {temperature: api.temperature ?? .85, max_tokens: maxTokens};
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
             const meta = {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...(task.callSource ? {initiatedBy: task.callSource} : {})};
+            if (!friendPayloadStaysLocal(task)) {
+                // 交上了就等落地函数写完（cloudGen/landers/friendFeed.ts），页面关掉也不断；没交上照旧在本机生成
+                const cloud = await runCloudGeneration<FriendFeedCloudContext>({
+                    purpose: 'friend-reply', char, messages, api, params, apiMeta: meta,
+                    context: {kind: 'reply', taskId: task.id, jobId: job.id, postId} satisfies FriendFeedCloudContext,
+                    notifyCopy: {title: '哔哔', body: '评论接话已完成'},
+                }, gen);
+                if (cloud.route === 'cloud') {commentCount += cloud.context.commentCount ?? 0; continue;}
+            }
             const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 // readDedicatedFriendFeedResponse 自己认「达到输出上限」并给了专门的提示
                 __sullyAllowEmptyOutput: true,
