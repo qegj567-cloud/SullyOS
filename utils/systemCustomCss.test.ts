@@ -18,6 +18,9 @@ describe('系统样式校验 · 拒绝', () => {
         ['字符串里断行', '.sully-dock::before{content:"\n} html{display:none} .sully-dock::after{content:"a"}', '语法'],
         ['字符串里断行，引号成对', '.sully-dock::before{content:"\n} html{display:none} .sully-dock::after{content:"}', '引号'],
         ['不带引号的 url 里有引号', ".sully-dock{background:url(a')} html{display:none} .sully-dock{background:url(b')}", '引号'],
+        ['大写的 URL( 里有引号', ".sully-dock{background:URL(data:a')} html{display:none} .sully-dock{background:URL(data:b')}", '系统界面名称'],
+        ['大写的 Url( 写在 @media 里', "@media all{.sully-dock{background:Url(data:a')} body{display:none} .sully-dock{background:Url(data:b')}}", '系统界面名称'],
+        ['大写的 URL( 藏着 @layer', ".sully-dock{background:URL(data:a')} @layer x{.sully-dock{color:red}} .sully-dock{background:URL(data:b')}", '@layer'],
         ['属性值里有大括号', '.sully-dock{--x:{a:b}}', '引号'],
         ['转义的 at 规则名', '@med\\69 a all{html{display:none}}', '反斜杠'],
         ['@import', '@import url(https://example.com/a.css);.sully-dock{color:red}', '@import'],
@@ -79,6 +82,7 @@ describe('系统样式校验 · 通过', () => {
             '@container (min-width: 100px) { .sully-widget-title { color: red } }',
             '@keyframes user-float { from { opacity: .8 } 50% { opacity: .9 } to { opacity: 1 } }',
             '.sully-dock { animation: user-float 3s infinite; background: url(data:image/png;base64,AAAA) }',
+            `.sully-dock { background: URL(data:image/png;base64,AAAA), URL("data:image/svg+xml,<svg xmlns='x'>{}</svg>") }`,
         ].join('\n');
         const { css: out, error } = compileSystemCss(css);
         expect(error).toBeNull();

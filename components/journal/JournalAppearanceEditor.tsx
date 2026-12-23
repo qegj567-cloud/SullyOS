@@ -2,7 +2,7 @@ import {requestBeautyLibrary} from '../../utils/beautyNavigation';
 import {AppID} from '../../types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { confirmImportedCss } from '../../utils/importedCssGate';
+import { BeautyImportCancelledError, confirmImportedCss } from '../../utils/importedCssGate';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import {
     ArrowCounterClockwise,
@@ -115,6 +115,9 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
     const { theme, updateTheme, addToast,openApp } = useOS();
     const [copied, setCopied] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
+    // 本面板的层级盖住了提示条，导入失败的原因写在按钮下面
+    const [importError, setImportError] = useState('');
+    const [importCancelled, setImportCancelled] = useState(false);
     const picked = usePickDraft('journal-appearance', (): JournalAppearance => draft);
     const [draft, setDraft] = useState<JournalAppearance>(() =>
         picked ?? normalizeAppearance(previewAppearance || theme.journalAppearance)
@@ -183,10 +186,12 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
     const importCss = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
+        setImportError('');
+        setImportCancelled(false);
         try {
             const css = (await readShareText(file, 'journal-css')).replace(/^\uFEFF/, '').trim();
             if (!css) {
-                addToast('CSS 文件为空', 'error');
+                setImportError('CSS 文件为空');
                 return;
             }
             const importedValidation = validateScopedCss(
@@ -196,18 +201,19 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
             );
             const renderability = runCssRenderabilityCheck(css, importedValidation);
             if (!renderability.ok) {
-                addToast(renderability.message, 'error');
+                setImportError(renderability.message);
                 return;
             }
             try { await confirmImportedCss([{ category: 'journal', css }]); }
             catch (error) {
-                addToast((error as Error).message, (error as Error).name === 'AbortError' ? 'info' : 'error');
+                if (error instanceof BeautyImportCancelledError) setImportCancelled(true);
+                else setImportError((error as Error).message);
                 return;
             }
             setDraft({ preset: 'original', customCss: css });
             addToast('CSS 已导入并转为独立样式', 'success');
         } catch {
-            addToast('CSS 文件读取失败', 'error');
+            setImportError('CSS 文件读取失败');
         } finally {
             event.target.value = '';
         }
@@ -333,6 +339,8 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                                 {(draft.preset || 'original') === 'original' ? '已独立使用' : '转为独立 CSS'}
                             </button>
                         </div>
+                        {importError && <p role="alert" className="mb-3 break-words rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-700">{importError}</p>}
+                        {importCancelled && <p role="status" className="mb-3 px-3 text-[11px] leading-5 text-slate-500">已取消导入</p>}
                         <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-[10px] leading-4 text-emerald-700">
                             导出时会将内置主题展开为完整 CSS；导入后自动切换至“原本琥珀”，仅应用文件中的样式。导入仅替换当前预览，点击“保存样式”后正式生效。
                         </p>

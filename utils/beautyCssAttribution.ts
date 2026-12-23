@@ -37,7 +37,8 @@ export function cssImportPreset(css:string,name:string,fallbackCategory:Decorati
   else if(category==='bubbles')preset.parts.bubbles!.customCss=text;
   else if(category==='profile')preset.parts.profile!.customCss=text;
   else if(category==='psyche')preset.parts.psyche!.customCss=text;
-  else if(category==='avatar'||category==='background')preset.parts={css:replaceWorkshopCss('',category,text)};
+  // 正文里自带的分段标记会让这一段提前结束，后面的规则就成了白框、不再按此类别的范围检查
+  else if(category==='avatar'||category==='background')preset.parts={css:replaceWorkshopCss('',category,text.replace(/\/\* (?:end-)?sully-composer:(?:avatar|background) \*\//g,'/**/'))};
   else preset={...checked,name:meta?.name||name};
  }
  return {preset:validateDecoration(preset),origin:meta?{kind:'imported',credit:meta.credit,allowRemix:meta.allowRemix,allowRedistribute:meta.allowRedistribute}:null};

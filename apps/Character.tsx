@@ -52,7 +52,7 @@ import {
 } from '../utils/amsg2TimeAwarenessGate';
 import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
 import { stripSensitiveCardFields } from '../utils/characterCard';
-import { confirmImportedCss } from '../utils/importedCssGate';
+import { BeautyImportRejectedError, confirmImportedCss } from '../utils/importedCssGate';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
@@ -1263,6 +1263,8 @@ ${isInitialGeneration ? `
 
       } catch (err: any) {
           if (err?.name === 'AbortError') { addToast(err.message, 'info'); return; }
+          // 样式没通过检查不是故障，不进「查看报错」；原因已由检查记过日志
+          if (err instanceof BeautyImportRejectedError) { addToast(err.message, 'error'); return; }
           console.error(err);
           addToast(err.message || '导入失败', 'error');
       } finally {

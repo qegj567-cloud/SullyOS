@@ -138,7 +138,15 @@ function manualTimestampCss(showTimestamp?: OSTheme['chatShowTimestamp']): strin
     return `@layer sully-manual-timestamp {\n${rules.join('\n')}\n}`;
 }
 
-export function buildChatFineTuneCss(theme: ChatFineTuneFields & Pick<OSTheme, 'chatShowTimestamp'>): string {
+/** 数值字段直接拼进 CSS。外观预设来自别人的文件，写成字符串就能带进整条规则，所以不是有限数值的按未设置处理。 */
+const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+export function buildChatFineTuneCss(source: ChatFineTuneFields & Pick<OSTheme, 'chatShowTimestamp'>): string {
+    const theme = {
+        ...source,
+        chatAvatarOffsetY: finite(source.chatAvatarOffsetY), chatBubbleIndent: finite(source.chatBubbleIndent),
+        chatBubbleFontSize: finite(source.chatBubbleFontSize), chatBubbleLineHeight: finite(source.chatBubbleLineHeight),
+    };
     const rules: string[] = [];
     const vis = theme.chatAvatarVisibility || 'both';
     const hideAi = vis === 'hide_ai' || vis === 'hide_both';

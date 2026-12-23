@@ -16,7 +16,7 @@ import { homeSharedRecipients } from '../utils/homeSharedEvents';
 import { homeRecords } from '../utils/homeRecords';
 import { readFriendFeed } from '../utils/friendFeed';
 import { collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset, withoutPetObservation } from '../utils/activityBackup';
-import { isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from '../utils/fontLibrary';
+import { cssQuotedUrl, isSavedFontId, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from '../utils/fontLibrary';
 import { HELP_HISTORY_KEY, helpMediaHistory, helpTextHistory } from '../utils/sullyHelpBackup';
 import { legacyStickerLinks, portableEmojiRow } from '../utils/emojiBackup';
 import { stickerCard, stickerCardMedia } from '../utils/desktopPet/stickerCard';
@@ -1208,7 +1208,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           style.textContent = `
               @font-face {
                   font-family: 'CustomUserFont';
-                  src: url('${fontData}');
+                  src: url('${cssQuotedUrl(fontData)}');
                   font-display: swap;
               }
               :root {

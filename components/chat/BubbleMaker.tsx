@@ -739,14 +739,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     return;
                 }
             }
-            try { await confirmImportedCss([{ category: 'bubbles', css }]); }
+            try { await confirmImportedCss([{ category: 'bubbles', css: raw.customCss }]); }
             catch (error) {
                 addToast((error as Error).message, (error as Error).name === 'AbortError' ? 'info' : 'error');
                 return;
             }
             const baseName = String(raw.name || '导入的气泡').slice(0, 30);
             const name = customThemes.some(t => t.name === baseName) ? `${baseName}（导入）` : baseName;
-            const imported: ChatTheme = { ...raw, id: `custom-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, type: 'custom', name };
+            const imported: ChatTheme = { ...raw, customCss: css, id: `custom-${Date.now()}-${Math.floor(Math.random() * 1e4)}`, type: 'custom', name };
             // 别人分享的文件里图是内嵌 base64，入库前顺手转成令牌：省掉 ~33% 的膨胀，
             // 内容一样的图还会跟库里已有的那份共用，不用等下次「优化资源存储」来收。
             imported.user = await bubbleStyleToBlobRefs(imported.user);

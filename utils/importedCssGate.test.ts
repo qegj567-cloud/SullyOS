@@ -8,12 +8,14 @@ import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import { OSPreviewProvider } from '../context/OSContext';
 import { installableCss, parseInstallableArtifactBlocks, validateInstallableArtifact } from '../features/collaboration/makers';
 import { trackEvent } from './analytics';
+import { beautyRequest, downloadBeauty } from './beautyShareClient';
 import { cssImportPreset, readLegacyWhiteboxShare } from './beautyCssAttribution';
 import { readLibraryDecorations } from './decorationLibrary';
-import { makeWorkshopPreset } from './decorationWorkshop';
-import { confirmImportedAppearance, confirmImportedCss, confirmImportedDecorations } from './importedCssGate';
+import { makeWorkshopPreset, replaceWorkshopCss } from './decorationWorkshop';
+import { BeautyImportRejectedError, confirmImportedAppearance, confirmImportedCss, confirmImportedDecorations } from './importedCssGate';
 
 vi.mock('./analytics', async importOriginal => ({ ...await importOriginal<object>(), trackEvent: vi.fn() }));
+vi.mock('./beautyShareClient', async importOriginal => ({ ...await importOriginal<object>(), beautyRequest: vi.fn(), downloadBeauty: vi.fn() }));
 vi.mock('../components/share/BeautyPresetPreview', () => ({ default: () => null }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -60,10 +62,11 @@ describe('导入前的关口', () => {
     });
 
     it('范围不符直接拒绝，不再询问；日志和统计不带选择器', async () => {
-        await expect(confirmImportedCss([{ category: 'whitebox', css: REMOTE }, { category: 'profile', css: '.chat-profile-sheet{color:red}\n){}\nbody .secret{color:red}' }]))
-            .rejects.toThrow('此角色名片样式包含超出角色名片范围的规则，无法导入：)');
+        await expect(confirmImportedCss([{ category: 'whitebox', css: REMOTE }, { category: 'profile', css: '.chat-profile-sheet{color:red}\nbody .secret{color:red}' }]))
+            .rejects.toThrow(new BeautyImportRejectedError('此角色名片样式包含超出角色名片范围的规则，无法导入：body .secret'));
+        await expect(confirmImportedCss([{ category: 'widgets', css: 'body .secret{color:red}' }])).rejects.toBeInstanceOf(BeautyImportRejectedError);
         expect(dialog()).toBeNull();
-        expect(imported()).toEqual([['美化导入被拒', { 分类: '角色名片' }]]);
+        expect(imported()).toEqual([['美化导入被拒', { 分类: '角色名片' }], ['美化导入被拒', { 分类: expect.any(String) }]]);
         expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain('secret');
     });
 
@@ -71,6 +74,25 @@ describe('导入前的关口', () => {
         await confirmImportedCss([{ category: 'whitebox', css: '/* @import "https://a.example"; */ html{background:url(https://b.example/x.png)}' }, { category: 'bubbles', css: undefined }]);
         expect(dialog()).toBeNull();
         expect(trackEvent).not.toHaveBeenCalled();
+    });
+
+    it('样式不是字符串时拒绝：React 会把数组拼成文本放进 <style>', async () => {
+        for (const css of [['html{display:none}'], ['@import "https://a.example/x.css";'], { 0: 'html{}' }, 1, false]) {
+            await expect(confirmImportedAppearance({ theme: { chatPsyche: { customCss: css } } }), JSON.stringify(css)).rejects.toThrow('此心象样式的格式有误，无法导入');
+            await expect(confirmImportedCss([{ category: 'whitebox', css }])).rejects.toThrow('此白框样式的格式有误，无法导入');
+        }
+        await confirmImportedAppearance({ theme: { chatPsyche: { customCss: null } }, chatThemes: [null, {}] });
+        const maker = readFileSync('components/chat/BubbleMaker.tsx', 'utf8');
+        expect(maker).toContain("css: raw.customCss }]");
+        expect(maker).toContain('{ ...raw, customCss: css,');
+    });
+
+    it('头像框和背景各自合格、拼起来多出规则时拒绝', async () => {
+        const frame = '.sully-chat-avatar-wrap{color:red} @x url(';
+        const background = '.sully-chat-root{content:") ; html{display:none} "}';
+        const pack = (first: string, second: string) => ({ ...makeWorkshopPreset('whitebox'), parts: { css: replaceWorkshopCss(replaceWorkshopCss('', 'avatar', first), 'background', second) } });
+        await expect(confirmImportedDecorations([pack(frame, background)])).rejects.toThrow('无法导入');
+        await confirmImportedDecorations([pack('.sully-chat-avatar-wrap{color:red}', background)]);
     });
 
     it('作品包里的每一类都查到，只有头像框的作品按头像框的范围查', async () => {
@@ -84,6 +106,9 @@ describe('导入前的关口', () => {
         await expect(confirmImportedDecorations([bubble])).rejects.toThrow('此气泡样式包含嵌套规则');
         const frame = cssImportPreset('html{color:red}', '头像框', 'avatar').preset;
         await expect(confirmImportedDecorations([frame])).rejects.toThrow('此头像框样式包含超出头像框范围的规则');
+        // 正文里自带结束标记，后面的规则不能因此变成不查范围的白框
+        const ended = cssImportPreset('.sully-chat-avatar-wrap{color:red} /* end-sully-composer:avatar */ html{color:red}', '头像框', 'avatar').preset;
+        await expect(confirmImportedDecorations([ended])).rejects.toThrow('此头像框样式包含超出头像框范围的规则');
         await confirmImportedDecorations([cssImportPreset('.sully-chat-avatar-wrap::after{content:""}', '头像框', 'avatar').preset]);
         await confirmImportedDecorations([cssImportPreset('html{color:red}} .broken', '白框').preset]);
     });
@@ -122,6 +147,8 @@ describe('导入装扮页', () => {
         await act(async () => page.button('保存到装扮库').click());
     };
     const alertText = (host: HTMLElement) => host.querySelector('[role="alert"]')?.textContent;
+    /** 取消是用户自己选的，按普通提示显示，不当成出错。 */
+    const cancelled = (host: HTMLElement) => [...host.querySelectorAll('[role="status"]')].some(item => item.textContent === '已取消导入') && !alertText(host);
 
     it('取消后不留副本，允许后才写入；自制的粘贴同样检查', async () => {
         const page = await open();
@@ -129,7 +156,7 @@ describe('导入装扮页', () => {
         try {
             await paste(page, REMOTE);
             await answer('取消');
-            await wait(() => alertText(page.host) === '已取消导入');
+            await wait(() => cancelled(page.host));
             expect(await readLibraryDecorations()).toHaveLength(before);
             await act(async () => page.button('保存到装扮库').click());
             await answer('允许并导入');
@@ -148,6 +175,29 @@ describe('导入装扮页', () => {
         } finally { await page.close(); }
     });
 
+    it('用码领取：取消后不写入，允许后才写入', async () => {
+        const share = { code: 'S-0123456789AB', kind: 'chat-decoration', revision: 'r', bytes: 1, sha256: '', metadata: { name: '示例', credit: '作者', platforms: ['糯米机美化群'], contact: '', allowRemix: true, allowRedistribute: true, exportVersion: 'v1', bugFeedback: 'welcome', message: '' } };
+        vi.mocked(beautyRequest).mockResolvedValue(share);
+        vi.mocked(downloadBeauty).mockResolvedValue(cssImportPreset(REMOTE, '示例').preset as any);
+        const page = await open();
+        const before = (await readLibraryDecorations()).length;
+        try {
+            await act(async () => Simulate.change(page.host.querySelector('input[placeholder="S-…"]')!, { target: { value: share.code } } as any));
+            await act(async () => page.button('查看说明').click());
+            await wait(() => page.host.querySelector('[role="checkbox"]'));
+            await act(async () => page.host.querySelector<HTMLElement>('[role="checkbox"]')!.click());
+            const claim = [...page.host.querySelectorAll('button')].find(item => item.textContent!.startsWith('领取'))!;
+            await act(async () => claim.click());
+            await answer('取消');
+            await wait(() => cancelled(page.host));
+            expect(await readLibraryDecorations()).toHaveLength(before);
+            await act(async () => claim.click());
+            await answer('允许并导入');
+            await wait(() => page.host.textContent?.includes('是否立即应用？'));
+            expect(await readLibraryDecorations()).toHaveLength(before + 1);
+        } finally { await page.close(); }
+    });
+
     it('旧版白框合集只问一次，取消后一份都不留', async () => {
         const page = await open();
         const before = (await readLibraryDecorations()).length;
@@ -156,7 +206,7 @@ describe('导入装扮页', () => {
         try {
             await paste(page, code);
             await answer('取消');
-            await wait(() => alertText(page.host) === '已取消导入');
+            await wait(() => cancelled(page.host));
             expect(await readLibraryDecorations()).toHaveLength(before);
         } finally { await page.close(); }
     });
@@ -205,5 +255,6 @@ it('每个导入入口都在写入之前经过关口', () => {
         ['components/journal/JournalAppearanceEditor.tsx', 'const importCss = ', 'setDraft('],
         ['apps/Chat.tsx', 'const handleCollaborationInstall = ', 'await addCustomTheme('],
         ['apps/Character.tsx', 'const handleImportCard = ', 'await addWorldbook('],
-    ]) expect(between(file, start, write), `${file}: ${start}`).toMatch(/confirmImported(?:Css|Decorations|Appearance)\(/);
+        // 必须等结果：漏写 await 时调用还在，写入却不会被拦住
+    ]) expect(between(file, start, write), `${file}: ${start}`).toMatch(/await (?:\(await import\([^)]*\)\)\.)?confirmImported(?:Css|Decorations|Appearance)\(|confirmImportedCss\([^;]*\)\s*\.then\(/);
 });

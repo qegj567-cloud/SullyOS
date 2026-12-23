@@ -8,6 +8,7 @@
  * 只由编辑器和有系统样式时才加载的 SystemStyleLayer 引用。postcss 本身在首屏的公共包里（whiteboxParts.ts 也用它）。
  */
 import { parse, type ChildNode, type Declaration } from 'postcss';
+import { bracketsBalanced, maskLiterals } from './cssLiterals';
 import { splitCssSelectors } from './cssRuleSelectors';
 import { findUnsafeCss } from './launcherWidgetTemplate';
 import { SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
@@ -23,13 +24,7 @@ const KEYFRAMES_NAME_ERROR = '动画名称须以 user- 开头';
 const withoutLiterals = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|"(?:[^"\\\n\r\f]|\\[^\n\r\f])*"|'(?:[^'\\\n\r\f]|\\[^\n\r\f])*'|\burl\(\s*[^"'()\\\s]*\s*\)/gi, ' ');
 function wellFormed(text: string): boolean {
     const rest = withoutLiterals(text);
-    if (/["'\\{};]/.test(rest)) return false;
-    const open: string[] = [];
-    for (const char of rest) {
-        if (char === '(' || char === '[') open.push(char);
-        else if ((char === ')' && open.pop() !== '(') || (char === ']' && open.pop() !== '[')) return false;
-    }
-    return !open.length;
+    return !/["'\\{};]/.test(rest) && bracketsBalanced(rest);
 }
 /** 顶层有没有兄弟组合符：:has()、:not() 括号里和属性方括号里的不改变选中的是谁。只扫一遍，嵌套再深也不变慢。 */
 function hasSiblingCombinator(selector: string): boolean {
@@ -123,7 +118,13 @@ export function compileSystemCss(source: unknown): { css: string; error: string 
     root.walk(node => { node.raws = {}; });
     const css = root.nodes.length ? root.toString() : '';
     const unsafe = findUnsafeCss(css);
-    return unsafe ? fail(UNSAFE_REASON[unsafe.kind]) : { css, error: null };
+    if (unsafe) return fail(UNSAFE_REASON[unsafe.kind]);
+    // postcss 只认小写的 url(，`URL(a')} html{…} .x{background:URL(b')` 在它眼里是一个长字符串。换成占位后再查一遍，看到的才和浏览器一样
+    let hidden: string | null;
+    try { hidden = firstError(parse(maskLiterals(css).css).nodes, checkTopLevel); }
+    catch { hidden = '语法有误，请检查大括号、括号和引号'; } // 只会是括号或大括号没配对，原文已在上面解析过
+    // 行号是重新拼出来的文本里的，和用户写的对不上，不显示
+    return hidden ? fail(hidden.replace(/^第 \S+ 行：/, '')) : { css, error: null };
 }
 
 /** 浏览器解析出来的规则里要看的几样。类型按 CSSOM 的接口名认，拿不到时按旧的 type 数字。 */

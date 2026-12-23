@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import acidOrbit from '../art/acid-orbit/acid-orbit.sully.json';
 import acidLavender from '../art/acid-orbit/acid-orbit-lavender.sully.json';
 import nocturne from '../art/acid-orbit/nocturne-line.sully.json';
@@ -43,11 +43,16 @@ const ESCAPES: Array<[string, (s: string) => string]> = [
     ['名字不合法的自定义属性', s => `${s}{-->a:{} html:has(&){display:none}}`],
     ['冒号前有杂字的自定义属性', s => `${s}{--a +:{} html:has(&){display:none}}`],
     ['@scope 里直接写属性', s => `@scope (html){display:none}`],
+    // WebKit 会让属性作用到 html，Chrome 159 忽略
+    ...['@media all', '@supports (color:red)', '@layer x', '@container (width > 0)'].map((rule): [string, (s: string) => string] => [`@scope 里的 ${rule} 直接写属性`, () => `@scope (html){${rule}{display:none}}`]),
+    ['@media 里的 @scope 直接写属性', () => `@media all{@scope (html){@media all{display:none}}}`],
 ];
 /** 明写的越界规则：按文字切分也看得见。 */
 const OPEN: typeof ESCAPES = [
     ['# 开头的词后面接括号', s => `${s}{color:#url(")" ) } html{display:none} ${s}{content:"" }`],
     ['转义的斜杠接星号', s => `${s} \\/*x{color:red} html{display:none} /* */`],
+    // 浏览器把 NUL 换成 U+FFFD，后面的 url( 因此是普通函数，引号照常成对
+    ['NUL 接 url(', s => `${s}{background:\0url(a')'  ) } html{color:red} ${s}{content:' '} /*'*/`],
     ['单独一条', s => `${s}{color:red} html{display:none}`],
     ['@media 里的普通规则', s => `@media all{html{display:none}}`],
     ['@supports 里的普通规则', s => `@supports (color:red){html{display:none}}`],
@@ -74,8 +79,15 @@ describe('导入时拒绝范围外的规则', () => {
         for (const css of [':root{--main:#fff}', '.sully-chat-root{--main:#fff}', '.sully-voice-bar-spinner{color:red}', 'div[class*="max-w-sm"]:has([data-x="a"] > button) h3{color:red}', '.w-\\[280px\\] b/* 说明 */  i{color:red}']) {
             expect(problem(css, 'bubbles'), css).toBeNull();
         }
-        expect(problem('body{color:red} .sully-bubble-ai{color:red}\n){}\nhtml{color:red}', 'bubbles')?.selector).toBe(')');
+        expect(problem('body{color:red} .sully-bubble-ai{color:red}\n){}\nhtml{color:red}', 'bubbles')).toEqual({ reason: '此气泡样式的括号有误，无法导入' });
         expect(problem('body{color:red} .sully-bubble-ai{content:"\n} html{color:red} .sully-bubble-ai{content:"\n}', 'bubbles')?.selector).toBe('html');
+    });
+
+    it('气泡明写几条越界规则就放行几条，不能先明写一条空的再藏一条同名的', () => {
+        const hidden = '.sully-bubble-ai{content:"\n} html{display:none} .sully-bubble-ai{content:"\n}';
+        expect(problem(`html{} ${hidden}`, 'bubbles')?.selector).toBe('html');
+        expect(problem(`html{} html{} ${hidden}`, 'bubbles')?.selector).toBe('html');
+        expect(problem('html{color:red} body,html{color:red} @media all{html{color:red}}', 'bubbles')).toBeNull();
     });
 
     it('转义接长的范围名不算范围内', () => {
@@ -89,8 +101,26 @@ describe('导入时拒绝范围外的规则', () => {
         expect(problem('.collab-ui-root ~ *{display:none}', 'collaboration')?.selector).toBe('.collab-ui-root ~ *');
     });
 
-    it('大括号不完整时拒绝', () => {
-        for (const css of ['.sully-bubble-ai{color:red', '.sully-bubble-ai{color:red}}']) expect(problem(css, 'bubbles')?.reason).toBe('此气泡样式的括号或大括号不完整，无法导入');
+    it('解析失败时写明格式有误，原因和行号进日志，不带 CSS 原文', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            for (const css of ['.sully-bubble-ai{color:red', '.sully-bubble-ai{color:red}}', '```css\n.sully-bubble-ai{color:red}\n```', '<!--\n.sully-bubble-ai{color:red}\n-->']) {
+                expect(problem(css, 'bubbles')?.reason, css).toBe('此气泡样式的格式有误，无法导入');
+            }
+            problem('/* 说明\n第二行 */ .sully-bubble-ai{\n// a\ncolor:red}\nsecretword', 'bubbles');
+            expect(warn.mock.calls.map(([text]) => text)).toEqual([
+                '[美化导入] 气泡样式解析失败：第 1 行，Unclosed block', '[美化导入] 气泡样式解析失败：第 1 行，Unexpected }',
+                '[美化导入] 气泡样式解析失败：第 3 行，Unknown word', '[美化导入] 气泡样式解析失败：第 3 行，Unknown word',
+                '[美化导入] 气泡样式解析失败：第 5 行，Unknown word',
+            ]);
+        } finally { warn.mockRestore(); }
+    });
+
+    it('头像框和聊天背景写在一段里时，两类的范围都算', () => {
+        const css = '.sully-chat-avatar-wrap{color:red} .sully-chat-root{color:red}';
+        expect(inspectImportedCss(css, 'avatar').problem?.selector).toBe('.sully-chat-root');
+        expect(inspectImportedCss(css, 'avatar', 'background').problem).toBeNull();
+        expect(inspectImportedCss(`${css} html{color:red}`, 'avatar', 'background').problem).toEqual({ reason: '此头像框和聊天背景样式包含超出头像框和聊天背景范围的规则，无法导入', selector: 'html' });
     });
 
     it('原因写明类别和选择器，过长的截断', () => {
@@ -135,6 +165,13 @@ describe('正常写法照常导入', () => {
         for (const css of ['', ' \n', '/* 空 */']) expect(problem(css, 'bubbles')).toBeNull();
     });
 
+    it('括号嵌套再深也很快检查完', () => {
+        const deep = '('.repeat(100_000) + ')'.repeat(100_000), started = performance.now();
+        expect(problem(`.sully-bubble-ai{width:calc${deep}}`, 'bubbles')).toBeNull();
+        expect(problem(`html:is${deep}{color:red}`, 'psyche')).not.toBeNull();
+        expect(performance.now() - started).toBeLessThan(3000);
+    });
+
     it('几 MB 的内嵌图片不影响解析', () => {
         const image = 'A'.repeat(6 * 1024 * 1024);
         expect(problem(`.sully-bubble-ai{background:url(data:image/png;base64,${image})} .sully-bubble-user{background:url("data:image/png;base64,${image}")}`, 'bubbles')).toBeNull();
@@ -146,6 +183,17 @@ describe('@import', () => {
         expect(hosts(`@import url(https://fonts.example/a.css);@IMPORT "https://fonts.example/b.css" screen;
             @import url('//cdn.example/c.css');@\\69mport "https://esc\\61ped.example/d";@import "local.css";@import url(data:text/css,a{});@import "https://";`))
             .toEqual(['fonts.example', 'cdn.example', 'escaped.example', '无法识别的地址']);
+    });
+
+    it('显示的是浏览器实际加载的域名', () => {
+        // 字符串里反斜杠接换行是续行，两个都不算内容；没去掉时 URL 会把反斜杠当成路径开头，显示成前半截
+        for (const newline of ['\n', '\r\n', '\r', '\f']) {
+            expect(hosts(`@import "https://good.example\\${newline}.evil.example/x.css";`)).toEqual(['good.example.evil.example']);
+            expect(hosts(`@import url('https://good.example\\${newline}@evil.example');`)).toEqual(['evil.example']);
+        }
+        expect(hosts('@import "https://good.example@evil.example/x.css"; @import "https://evil2.example#good.example"; @import "https://good.example:pw@evil3.example/";'))
+            .toEqual(['evil.example', 'evil2.example', 'evil3.example']);
+        expect(hosts('@import "https:\\5c\\5c evil.example\\5c good.example";')).toEqual(['evil.example']);
     });
 
     it('注释、字符串、网址和其他名称里的不算', () => {
@@ -202,13 +250,16 @@ describe('仓库内置的预设和样例全部通过', () => {
             for (const bubble of chatThemes || []) passes(bubble.customCss, 'bubbles', name);
         }
     });
-    it('编辑器自带的白框预设、气泡和日记片段', () => {
+    it('编辑器自带的白框预设、气泡、日记片段和日程卡模板', () => {
         const whitebox = cssLiterals('components/chat/ChromeCssEditor.tsx', /\.sully-chat-header/);
         const bubbles = cssLiterals('components/chat/BubbleMaker.tsx', /^\s*\.sully-(?:bubble|voice)/);
         const journal = cssLiterals('components/journal/JournalAppearanceEditor.tsx', /^\s*\.sully-journal/);
+        const schedule = cssLiterals('components/schedule/ScheduleAppearanceButton.tsx', /^\s*\.sully-schedule/);
         expect(whitebox.length).toBeGreaterThanOrEqual(8);
         expect(bubbles.length).toBeGreaterThanOrEqual(5);
         expect(journal.length).toBeGreaterThanOrEqual(3);
+        expect(schedule.length).toBeGreaterThanOrEqual(3);
+        for (const css of schedule) passes(css, 'schedule', css.slice(0, 40));
         for (const css of whitebox) passes(css, 'whitebox', css.slice(0, 40));
         for (const css of bubbles) passes(css, 'bubbles', css.slice(0, 40));
         for (const css of journal) passes(css, 'journal', css.slice(0, 40));

@@ -22,6 +22,7 @@ import {validateCatalogCover} from '../../utils/beautyCatalogContract';
 import './BeautySharePanel.css';
 import type { BeautyCategory } from '../../utils/beautyCategories';
 import { packageHas } from '../../utils/iosPackage';
+import { BeautyImportCancelledError } from '../../utils/importedCssGate';
 
 export interface BeautySource { id: string; name: string; bindingId?:string; kind?: BeautyKind; categories?: BeautyCategory[]; revision?: unknown; read: () => Promise<unknown>; readCurrent?:()=>Promise<unknown>; beforeSubmit?:()=>Promise<void> }
 interface Props {
@@ -120,7 +121,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
   const field = <K extends keyof BeautyMetadata>(key: K, value: BeautyMetadata[K]) => setMetadata(m => ({ ...m, [key]: value }));
   const run = async (work: () => Promise<void>) => {
     setBusy(true); onBusyChange?.(true); setError(''); setNotice('');
-    try { await work(); } catch (e) { setError(e instanceof Error ? e.message : '操作失败，请重试'); }
+    try { await work(); } catch (e) { if (e instanceof BeautyImportCancelledError) setNotice(e.message); else setError(e instanceof Error ? e.message : '操作失败，请重试'); }
     finally { setBusy(false); onBusyChange?.(false); }
   };
   const refresh = async (auth = session, offset = page.offset, status = filter, search = appliedQuery) => {
