@@ -11,12 +11,11 @@ import { Play, Pause, SkipForward, SkipBack, CaretDown, X, MusicNote } from '@ph
 import { useOS } from '../../context/OSContext';
 import { useMusic, useMusicProgress } from '../../context/MusicContext';
 import { AppID } from '../../types';
-import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
+import { readOverlaySafeInsets } from '../../utils/iosStandalone';
 import {
   clampBubblePos,
   clampExpandedBottom,
   resolveInsets,
-  resolveSafeTopInset,
 } from '../../utils/floatingBallBounds';
 // 弹窗打开时压暗、关点击的规则和快捷导航悬浮球共用
 import './NavigationBall.css';
@@ -55,28 +54,6 @@ const readExpandedBottom = (): number | null => {
   } catch { return null; }
 };
 
-const parsePx = (value: string): number => {
-  const parsed = parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const readSafeTopInset = (): number => {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return 0;
-
-  // 优先复用 iosStandalone.ts 写到 :root 的值：iOS standalone 冷启动时 raw env/probe
-  // 可能先给 0，但 --standalone-safe-area-top 已经有 44px 兜底。
-  const standaloneSafeTop = parsePx(
-    window.getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top'),
-  );
-  if (standaloneSafeTop > 0) return standaloneSafeTop;
-
-  return resolveSafeTopInset({
-    standaloneSafeTop,
-    probedSafeTop: readSafeAreaInsets().top || 0,
-    isIOSStandalone: isIOSStandaloneWebApp(),
-  });
-};
-
 // 把父容器（PhoneShell 外壳）的 padding 与安全区合成球要让出的高度。
 // 只在每次拖拽手势开始（pointerdown）时调一次并缓存进 dragState：
 // safe-area 读取可能触发样式计算 / 探针读取，放进高频 pointermove 会抖。
@@ -85,7 +62,7 @@ const computeInsets = (parent: HTMLElement): { insetTop: number; insetBottom: nu
   return resolveInsets({
     padTop: parseFloat(cs.paddingTop) || 0,
     padBottom: parseFloat(cs.paddingBottom) || 0,
-    safeTop: readSafeTopInset(),
+    safeTop: readOverlaySafeInsets().top,
   });
 };
 

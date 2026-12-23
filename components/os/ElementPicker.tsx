@@ -6,8 +6,8 @@ import { trackElementPick } from '../../utils/beautyAnalytics';
 import { workshopScope } from '../../utils/decorationWorkshop';
 import { pickDown, pickForAi, pickUnder, pickUp, resolvePick, tapThroughNames, type PickResult } from '../../utils/elementPicker';
 import { noteUnnamedPick, type PickEditor } from '../../utils/elementPickSession';
-import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
-import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
+import { clampBubblePos } from '../../utils/floatingBallBounds';
+import { readOverlaySafeInsets } from '../../utils/iosStandalone';
 import { OVERLAY_BAR_STYLE, useOverlayHost } from './overlayHost';
 
 // 「选择元素」的浮条、高亮框和信息面板。见 docs/beauty-element-picker.md。
@@ -142,15 +142,11 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
   const place = () => {
     const rect = bar.current?.getBoundingClientRect(), origin = host?.getBoundingClientRect();
     if (!wanted.current || !rect || !origin) return;
-    const safe = readSafeAreaInsets();
-    const insetTop = resolveSafeTopInset({
-      standaloneSafeTop: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top')) || 0,
-      probedSafeTop: safe.top, isIOSStandalone: isIOSStandaloneWebApp(),
-    });
+    const safe = readOverlaySafeInsets();
     setPosition(clampBubblePos(wanted.current.x, wanted.current.y, {
       // clampBubblePos 按正方形的球算，浮条更宽，把多出来的宽度从容器里扣掉
       parentW: origin.width - (rect.width - rect.height), parentH: origin.height, bubble: rect.height,
-      insetTop, insetBottom: safe.bottom,
+      insetTop: safe.top, insetBottom: safe.bottom,
     }));
   };
   const latestPlace = useRef(place);

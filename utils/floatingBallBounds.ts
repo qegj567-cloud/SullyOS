@@ -58,7 +58,8 @@ export interface RawInsets {
 }
 
 export interface SafeTopInsetInput {
-  standaloneSafeTop: number;
+  /** null = 还没写过。写过的 0 是真值：横屏和 contain 模式的顶部安全区就是 0 */
+  standaloneSafeTop: number | null;
   probedSafeTop: number;
   isIOSStandalone: boolean;
   fallback?: number;
@@ -76,9 +77,9 @@ export const resolveSafeTopInset = ({
   isIOSStandalone,
   fallback = IOS_STANDALONE_TOP_FALLBACK,
 }: SafeTopInsetInput): number => {
-  if (standaloneSafeTop > 0) return standaloneSafeTop;
+  if (standaloneSafeTop) return standaloneSafeTop;
   if (probedSafeTop > 0) return probedSafeTop;
-  return isIOSStandalone ? fallback : 0;
+  return isIOSStandalone && standaloneSafeTop === null ? fallback : 0;
 };
 
 /**

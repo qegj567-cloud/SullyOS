@@ -27,7 +27,7 @@ vi.mock('../components/os/ImageCropDialog', async original => ({
     onClick: () => { onDone(new Blob(['cropped'], { type: 'image/jpeg' })); onClose(); },
   }, '裁剪完成'),
 }));
-vi.mock('./iosStandalone', () => ({ isIOSStandaloneWebApp: () => false, readSafeAreaInsets: () => ({ top: 20, bottom: 24 }) }));
+vi.mock('./iosStandalone', () => ({ readOverlaySafeInsets: () => ({ top: 20, bottom: 24 }) }));
 let root: Root, host: HTMLDivElement;
 let resize: () => void;
 beforeAll(async () => { await import('../apps/Settings'); await import('../components/settings/NavigationSlotPicker'); }, 30000);
