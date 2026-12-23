@@ -1544,7 +1544,8 @@ class Relay:
         if info.get("description"):
             head.append(quote_lines(info["description"], 300, 1))
         if notes:
-            tail_notes = ["**更新内容**\n" + quote_lines(notes, REVIEW_NOTES_MAX)]
+            # 行数不设上限：通过后全文会在应用市场公开，审核人得看到每一行
+            tail_notes = ["**更新内容**\n" + quote_lines(notes, REVIEW_NOTES_MAX, REVIEW_NOTES_MAX)]
         else:
             tail_notes = ["-# 未填写更新内容"] if same else []
         details = manifest_details(summary["manifest"]) if summary else ["-# 无法读取 manifest，明细请查看附件中的包"]

@@ -444,7 +444,7 @@ describe('图标', () => {
             pages.push(value);
             after = value.next as string | null;
         } while (after);
-        expect(pages.map(page => page.checked)).toEqual([10, 0]);  // 10 个过审的一页正好满，再翻一页才知道完了
+        expect(pages.map(page => page.checked)).toEqual([3, 3, 3, 1]);
         expect(pages.reduce((sum, page) => sum + (page.stored as number), 0)).toBe(9);  // 撤销的和没图标的不算
         expect(pages.flatMap(page => page.failed as string[])).toEqual([]);
         for (const fingerprint of fingerprints.slice(1, 10)) expect((await f.call(`/icons/${fingerprint}`)).status).toBe(200);
@@ -479,6 +479,20 @@ describe('目录里的更新内容、权限和作者编号', () => {
         await add(f, '3', fingerprint);
         await f.approveZip(zip);
         expect((await f.catalog()).value.apps[0].updateNotes).toBe('新增夜间模式');
+        // 作者删除 App 后不留
+        await f.admin('/admin/delete-app', { appId: 'demo.app', authorId: AUTHOR });
+        expect(f.db.prepare('SELECT update_notes AS n FROM apps').get()).toEqual({ n: null });
+    });
+
+    it('别人拿同一个包送审时写的更新内容，不会存进作者的这一版', async () => {
+        const f = fixture();
+        const zip = await zipOf();
+        const fingerprint = await fingerprintOfZip(zip);
+        await add(f, '1', fingerprint, '作者写的');
+        await f.admin('/admin/submissions/add', { messageId: '2', authorId: '111111', appId: 'demo.app', kind: 'package', fingerprint, notes: '别人写的' });
+        await f.approveZip(zip);
+        await f.consent('demo.app', true);
+        expect((await f.catalog()).value.apps[0].updateNotes).toBe('作者写的');
     });
 
     it('同一位作者的 App 编号相同、不同作者不同，目录里没有 Discord ID', async () => {
@@ -497,7 +511,7 @@ describe('目录里的更新内容、权限和作者编号', () => {
         expect(JSON.stringify(value)).not.toContain(AUTHOR);
     });
 
-    it('旧库升级：迁移抄下还在的更新内容、给作者编号；backfill 从托管的包补权限并重拼目录', async () => {
+    it('旧库升级：迁移给作者编号，旧的更新内容不进目录、发帖时仍取得到；backfill 从托管的包补权限并重拼目录', async () => {
         const f = fixture({ migrations: 7 });
         const zip = await zipOf('console.log(1)', { permissions: ['characters'] });
         const fingerprint = await fingerprintOfZip(zip);
@@ -512,8 +526,9 @@ describe('目录里的更新内容、权限和作者编号', () => {
         const { value } = await f.admin('/admin/backfill', {});
         expect(value).toMatchObject({ checked: 1, permissions: 1, failed: [], next: null });
         expect((await f.catalog()).value.apps[0]).toMatchObject({
-            updateNotes: '修了闪退', permissions: ['characters'], requiredPermissions: [], authorKey: expect.stringMatching(/^[0-9a-f]{32}$/),
+            updateNotes: null, permissions: ['characters'], requiredPermissions: [], authorKey: expect.stringMatching(/^[0-9a-f]{32}$/),
         });
+        expect(((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, unknown>>)[0].updateNotes).toBe('修了闪退');
         expect((await f.admin('/admin/backfill', {})).value.permissions).toBe(0);
     });
 });

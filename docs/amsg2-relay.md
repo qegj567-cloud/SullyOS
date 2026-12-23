@@ -214,7 +214,7 @@
 
 审核 Worker 多了登记表的 `update_notes`、`permissions`、`required_permissions` 三列和 `authors` 表。没有新的环境变量，中转不用跟着改。
 
-1. 在 `worker/app-review/` 下先跑迁移：`npx wrangler d1 migrations apply sullyos-app-review --remote`（`0008_catalog_details.sql`），再 `npx wrangler deploy`。迁移会抄下送审记录里还在的更新内容，并给已登记的作者发编号。
+1. 在 `worker/app-review/` 下先跑迁移：`npx wrangler d1 migrations apply sullyos-app-review --remote`（`0008_catalog_details.sql`），再 `npx wrangler deploy`。迁移会给已登记的作者发编号；以前的更新内容不抄进登记表，发布到论坛时仍从送审记录里取。
 2. 用管理令牌调 `/admin/backfill`（做法见「浏览页目录上线的部署顺序」第 3 步），给旧版本补上权限，同时重拼目录。
 
 ## 只给官方渠道用

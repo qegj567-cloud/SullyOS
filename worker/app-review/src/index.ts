@@ -92,6 +92,7 @@ const rebuildList = (db: Database): Statement => db.prepare(`
  * 更新内容最多 500 字，截图最多 4 个哈希（每个约 67 字节），一条常见不到 1 KB，最坏（全是中文、截图满 4 张）约 4.5 KB，
  * 能放四百到两千个 App。接近上限时照 rebuildList 的说明拆开。
  *
+ * D1 的一个函数最多收 32 个参数，这里带标的已经用了 28 个（14 组），再加两组以上要拆成 json_patch。
  * updateNotes、permissions、requiredPermissions、authorKey 可能是 null（没写更新内容，或者旧版本还没补过），旧客户端不读它们。
  */
 const catalogEntry = (extra = '') => `json_object(
@@ -508,11 +509,17 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
 }
 
 /**
- * 这个指纹这次送审写的更新内容（绑一个参数：指纹）。机器人先调 approve、生效后才把送审记成已通过，所以还没处理的也算；
+ * 这个作者这次送审这个包时写的更新内容。机器人先调 approve、生效后才把送审记成已通过，所以还没处理的也算；
  * 只看最近那条：同一个包退回后重新送审、这次没写的，不翻出退回那次写的。
  */
-const SUBMITTED_NOTES = `SELECT notes FROM submissions
-                    WHERE fingerprint = ? AND kind = 'package' AND (decision IS NULL OR decision = 'approved') ORDER BY created_at DESC LIMIT 1`;
+async function submittedNotes(env: Env, fingerprint: string, authorId: string | null): Promise<string | null> {
+    const row = await env.DB.prepare(`
+        SELECT notes FROM submissions
+        WHERE fingerprint = ? AND author_discord_id = ? AND kind = 'package' AND (decision IS NULL OR decision = 'approved')
+        ORDER BY created_at DESC LIMIT 1
+    `).bind(fingerprint, authorId).first<{ notes: string | null }>();
+    return row?.notes?.replace(BIDI_CONTROLS, '') ?? null;
+}
 
 /** 给还没有公开编号的作者发一个，后面接范围和 GROUP BY。编号是随机数，见 0008_catalog_details.sql。 */
 const ADD_AUTHORS = `INSERT OR IGNORE INTO authors (author_discord_id, author_key)
@@ -564,13 +571,14 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         return json(500, { error: 'App 包保存失败，请重试' });
     }
     const now = Date.now();
+    const updateNotes = await submittedNotes(env, fingerprint, effectiveAuthor);
     let replaced: string[] = [];
     try {
         const results = await env.DB.batch([
             env.DB.prepare(`
                 INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status,
                                   author_discord_id, reviewer_discord_id, approved_at, content_flags, permissions, required_permissions, update_notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, (${SUBMITTED_NOTES}))
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (fingerprint) DO UPDATE SET
                     status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
                     zip_bytes = excluded.zip_bytes,
@@ -584,7 +592,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
                     update_notes = COALESCE(excluded.update_notes, apps.update_notes)
             `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
                 codeSha256, downloaded.byteLength, authorId, reviewerId, now, JSON.stringify(flags),
-                JSON.stringify(manifest.permissions), JSON.stringify(manifest.requiredPermissions ?? []), fingerprint, crossed ? 1 : 0),
+                JSON.stringify(manifest.permissions), JSON.stringify(manifest.requiredPermissions ?? []), updateNotes, crossed ? 1 : 0),
             ...(effectiveAuthor && shots.length > 0 ? replaceScreenshots(env.DB, manifest.id, effectiveAuthor, shots) : []),
             ...(effectiveAuthor ? [env.DB.prepare(`${ADD_AUTHORS} WHERE fingerprint = ? GROUP BY author_discord_id`).bind(fingerprint)] : []),
             // 第一次登记的新版本通过：简介回到新 manifest 写的那段，作者之前在帖子里改的作废（见 0005_descriptions.sql）。
@@ -745,11 +753,12 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
     return json(200, { appId, name: latest.name, autoPublish: body.autoPublish });
 }
 
-const BACKFILL_PAGE = 10;
+// 每个包都要整个解开校验，一次少看几个，免得碰到 Worker 的 CPU 上限
+const BACKFILL_PAGE = 3;
 
 /**
- * 给旧版本补上后来才开始存的东西：图标，和目录里的权限清单、作者编号。一次看 10 个过审版本
- * （每个最多三次 R2 读写，不碰 Worker 的子请求上限），都有的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。
+ * 给旧版本补上后来才开始存的东西：图标，和目录里的权限清单、作者编号。一次看几个过审版本，
+ * 都有的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。
  * 重复跑没有副作用。
  */
 async function handleBackfill(request: Request, env: Env): Promise<Response> {
@@ -761,7 +770,6 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
     let stored = 0;
     let permissions = 0;
     const failed: string[] = [];
-    const updates: Statement[] = [];
     for (const row of results) {
         const { fingerprint } = row;
         const hasIcon = Boolean(await env.PACKAGES.head(iconKey(fingerprint)));
@@ -772,8 +780,8 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
             const pkg = await readCustomAppPackage(await new Response(object.body).blob());
             if (!hasIcon && await storeIcon(env, fingerprint, pkg)) stored++;
             if (row.permissions === null) {
-                updates.push(env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ? WHERE fingerprint = ?')
-                    .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), fingerprint));
+                await env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ? WHERE fingerprint = ?')
+                    .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), fingerprint).run();
                 permissions++;
             }
         } catch {
@@ -781,7 +789,7 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
         }
     }
     const next = results.length === BACKFILL_PAGE ? results[results.length - 1].fingerprint : null;
-    await env.DB.batch([...updates, env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildCatalog(env.DB)]);
+    await env.DB.batch([env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildCatalog(env.DB)]);
     return json(200, { checked: results.length, stored, permissions, failed, next });
 }
 
@@ -953,7 +961,7 @@ const AUTHOR_DELETED_REASON = '作者已删除此应用';
 
 /**
  * 作者删除自己的 App：这个作者名下这个标识所有还在过审状态的版本改成撤销（原因写「作者已删除此应用」，
- * 装了的人打开时看到撤销提示，可以导出数据），同时删掉截图、同意展示和改过的简介，重拼名单和目录；
+ * 装了的人打开时看到撤销提示，可以导出数据），同时删掉截图、同意展示、改过的简介和更新内容，重拼名单和目录；
  * 再删托管的包、图标和没人再用的截图。登记行留着（名字、版本、代码指纹），举报和查询还对得上。
  * 之前已被审核人撤销的版本保留原来的撤销原因。删文件按这个 App 名下所有版本删，上次没删干净的再删一次就清掉。
  */
@@ -976,6 +984,7 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
         owned('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?'),
         owned('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?'),
         owned('DELETE FROM app_auto_publish WHERE app_id = ? AND author_discord_id = ?'),
+        owned('UPDATE apps SET update_notes = NULL WHERE app_id = ? AND author_discord_id = ?'),
         rebuildList(env.DB),
         rebuildCatalog(env.DB),
     ]);
@@ -1030,7 +1039,9 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
                EXISTS (SELECT 1 FROM app_auto_publish p WHERE p.app_id = apps.app_id AND p.author_discord_id = apps.author_discord_id) AS autoPublish,
                approved_at AS approvedAt, revoked_at AS revokedAt,
-               update_notes AS updateNotes,
+               COALESCE(update_notes, (SELECT s.notes FROM submissions s
+                WHERE s.fingerprint = apps.fingerprint AND s.author_discord_id = apps.author_discord_id AND s.decision = 'approved' AND s.notes IS NOT NULL
+                ORDER BY s.created_at DESC LIMIT 1)) AS updateNotes,
                (SELECT json_group_array(sha256) FROM (
                    SELECT sha256 FROM app_screenshots s
                    WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
@@ -1091,7 +1102,7 @@ async function handleSubmissionAdd(request: Request, env: Env): Promise<Response
             INSERT INTO submissions (message_id, kind, author_discord_id, app_id, name, version, fingerprint, notes, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(messageId, body.kind, authorId, appId, optionalText(body.name, 100), optionalText(body.version, 100), fingerprint,
-            optionalText(body.notes, 500)?.replace(BIDI_CONTROLS, '') ?? null, Date.now()),
+            optionalText(body.notes, 500), Date.now()),
         ...(body.kind === 'package' ? [env.DB.prepare(`
             UPDATE submissions SET decision = 'superseded'
             WHERE author_discord_id = ? AND app_id = ? AND kind = 'package' AND decision IS NULL
