@@ -24,14 +24,15 @@ export { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY, isCloudGenStorageKey } from './
 export const CLOUD_GEN_STALE_MS = 20 * 60_000;
 /**
  * 用户在原处等、交任务时又没等到 Worker 答复的那种，过这么久就去点名：任务多半没建成，
- * 按 20 分钟算的话界面会一直停在等待中。
+ * 按 20 分钟算的话界面会一直停在等待中。请求还没返回的不算（见 whileSubmittingCloudGen），没等到答复的从断开那一刻起算。
  */
 export const CLOUD_GEN_UNACCEPTED_STALE_MS = 30_000;
 
 /** 这条在飞记录该不该去问云端了。 */
 export const isCloudGenJobStale = (record: CloudGenJobRecord, now = Date.now()): boolean =>
-  record.status === 'running' && now - record.submittedAt
-    > (isWaitedInPlaceCloudGenPurpose(record.purpose) && !record.acceptedAt ? CLOUD_GEN_UNACCEPTED_STALE_MS : CLOUD_GEN_STALE_MS);
+  record.status === 'running' && (isWaitedInPlaceCloudGenPurpose(record.purpose) && !record.acceptedAt
+    ? now - (record.unansweredAt ?? record.submittedAt) > CLOUD_GEN_UNACCEPTED_STALE_MS
+    : now - record.submittedAt > CLOUD_GEN_STALE_MS);
 /** 记录最多留这么久（从结束时算，没结束的从交出时算），界面没收走也清掉。 */
 export const CLOUD_GEN_RECORD_MAX_AGE_MS = 24 * 60 * 60_000;
 /** 底账留几条：够挡住重放和几份结果先后回来。 */
@@ -192,6 +193,33 @@ export const markCloudGenJobDone = (jobId: string): void => {
 export const markCloudGenPendingSettled = (jobId: string): void => markCloudGenJobDone(`settled:${jobId}`);
 export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJobDone(`settled:${jobId}`);
 
+// ─── 交任务的请求还没返回的那几份 ─────────────────────
+
+const submitting = new Set<string>();
+const submitLock = (jobId: string): string => `sully-cloud-gen-submit:${jobId}`;
+
+/**
+ * 交任务的请求（上传输入、建任务）放在这里跑。弱网下它可能超过半分钟，这期间云端还没有这一行，去点名会误判成丢失，
+ * 随后任务照样建成、照样计费。登记是各标签页共用的，所以另持一把浏览器锁：页面被杀时锁自己释放，那份照常点名。
+ */
+export const whileSubmittingCloudGen = async <T>(jobId: string, submit: () => Promise<T>): Promise<T> => {
+  submitting.add(jobId);
+  try {
+    return typeof navigator !== 'undefined' && navigator.locks?.request
+      ? await navigator.locks.request(submitLock(jobId), submit) as T
+      : await submit();
+  } finally {
+    submitting.delete(jobId);
+  }
+};
+
+/** 去掉交任务的请求还没返回的。不支持浏览器锁时只认得出本页的。 */
+const withoutSubmitting = async (records: CloudGenJobRecord[]): Promise<CloudGenJobRecord[]> => {
+  if (records.length === 0) return records;
+  const held = typeof navigator !== 'undefined' && navigator.locks?.query ? (await navigator.locks.query()).held : undefined;
+  return records.filter(({ jobId }) => !submitting.has(jobId) && !held?.some((lock) => lock.name === submitLock(jobId)));
+};
+
 // ─── 收尾 ─────────────────────────────────────────────
 
 /**
@@ -203,7 +231,7 @@ export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJo
  * 结果也不会漏。
  */
 export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> => {
-  const stale = readAll().filter((r) => isCloudGenJobStale(r, now));
+  const stale = await withoutSubmitting(readAll().filter((r) => isCloudGenJobStale(r, now)));
   if (stale.length === 0) return;
   const { ActiveMsgClient } = await import('../activeMsgClient');
   const ended: Array<{ record: CloudGenJobRecord; error: { code: string; message: string } }> = [];
