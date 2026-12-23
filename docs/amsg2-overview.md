@@ -65,6 +65,7 @@
 
 - 即时对话短重试之后仍失败就当场报失败，不悄悄转回本地生成。重试规则见「失败后的重试」。
 - 用户自己没开 2.0 时（总开关关着、没填 Worker 地址），本地生成本来就是用户的选择，直接走本地。
+- 等待期间关掉 2.0 的，在飞的云端生成当场取消、按失败写明原因，不自动转本机，重试时在本机生成。细则见 [`plans/amsg2-expansion.md`](../plans/amsg2-expansion.md) 的「等待期间关掉 2.0」。
 - 云端跑不了这一轮时可以转本地，但界面必须标明「本机生成」，并留下 trace。代码里认的情况在 `utils/amsgInstantChat.ts` 的 `resolveInstantChatReadiness` 和 `hooks/useChatAI.ts`，目前有这几种：
   - Worker 太旧，或者绑定没接上（`worker-outdated`）；
   - 这一刻连不上 Worker（`worker-unreachable`）；

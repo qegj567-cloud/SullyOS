@@ -36,9 +36,10 @@ vi.mock('./landers', () => ({ loadCloudGenLander: async () => h.lander }));
 import { dispatchAmsgResult } from '../amsgResults';
 import { applyCloudGenResult } from './results';
 import {
-  CLOUD_GEN_STALE_MS, cancelCloudGenJob, cloudGenJobLeftPage, getCloudGenJobById, isCloudGenJobDone, listCloudGenJobs,
-  markRunningCloudGenJobsLeft, putCloudGenJob, sweepStaleCloudGenJobs,
+  CLOUD_GEN_STALE_MS, cancelCloudGenJob, cloudGenJobLeftPage, endCloudGenJobsWithoutWorker, getCloudGenJobById, isCloudGenJobDone, listCloudGenJobs,
+  markRunningCloudGenJobsLeft, putCloudGenJob, sweepStaleCloudGenJobs, whileSubmittingCloudGen,
 } from './registry';
+import { claimCloudGenSave } from './run';
 
 const REF = { version: 1, namespace: 'amsg:attachments', key: 'k', taskUuid: 'tu', occurrenceMs: 1, expiresAt: 2 };
 const okResult = (jobId = 'job-1') => ({
@@ -274,6 +275,57 @@ describe('停止已交云端的生成', () => {
     putCloudGenJob(record({ jobId: 'done', status: 'landed', settledAt: Date.now() }));
     await cancelCloudGenJob('done');
     expect(getCloudGenJobById('done')?.status).toBe('landed');
+  });
+});
+
+describe('等待期间关掉主动消息 2.0', () => {
+  it('在飞的按失败收尾并写明原因；云端任务和输入照撤，结果之后再到也不落地', async () => {
+    putCloudGenJob(record());
+    putCloudGenJob(record({ jobId: 'other', charId: 'c2', uuid: 'tu-2', purpose: 'memory-extract' }));
+    putCloudGenJob(record({ jobId: 'landed', charId: 'c3', status: 'landed', settledAt: Date.now() }));
+    await endCloudGenJobsWithoutWorker();
+    const error = { code: 'amsg2-off', message: expect.stringContaining('主动消息 2.0 已停用') };
+    expect(getCloudGenJobById('job-1')).toMatchObject({ status: 'failed', error });
+    expect(getCloudGenJobById('other')).toMatchObject({ status: 'failed', error });
+    expect(getCloudGenJobById('landed')?.status).toBe('landed');
+    expect(h.lander.onFailed.mock.calls.map(([r]: any[]) => r.jobId)).toEqual(['job-1', 'other']);
+    // 总开关已经关了：这两步要能越过它，否则云端照样跑完
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledTimes(2));
+    expect(h.cancelTask).toHaveBeenCalledWith('tu', expect.objectContaining({ allowWhenDisabled: true }));
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:job-1', { allowWhenDisabled: true });
+    // 用户自己关的：调用记录写已顶替，埋点不记失败，与停止相同
+    expect(h.settleCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ id: 'cloud-job-1', superseded: true }));
+    expect(h.trackEvent).not.toHaveBeenCalled();
+
+    expect(await applyCloudGenResult(okResult())).toBe(true);
+    expect(h.lander.land).not.toHaveBeenCalled();
+  });
+
+  it('结果正在落地的不动；落地函数写库前发现已经收掉的，不再写', async () => {
+    putCloudGenJob(record());
+    h.lander.land.mockImplementation(async () => { await endCloudGenJobsWithoutWorker(); return 'landed'; });
+    await applyCloudGenResult(okResult());
+    expect(getCloudGenJobById('job-1')?.status).toBe('landed');
+    expect(h.cancelTask).not.toHaveBeenCalled();
+
+    putCloudGenJob(record({ jobId: 'job-2', charId: 'c2' }));
+    await endCloudGenJobsWithoutWorker();
+    expect(claimCloudGenSave(getCloudGenJobById('job-2')!)).toBeNull();
+    // 别的标签页先落完地的（job-1）不算收掉，落地函数自己认得出来
+    expect(claimCloudGenSave(getCloudGenJobById('job-1')!)).not.toBeNull();
+  });
+
+  it('任务还在交的等它建好再收，否则撤回会落在建任务之前', async () => {
+    putCloudGenJob(record());
+    let created!: () => void;
+    const submitting = whileSubmittingCloudGen('job-1', () => new Promise<void>((resolve) => { created = resolve; }));
+    await vi.waitFor(() => expect(created).toBeDefined());
+    await endCloudGenJobsWithoutWorker();
+    expect(getCloudGenJobById('job-1')?.status).toBe('running');
+    created();
+    await submitting;
+    await endCloudGenJobsWithoutWorker();
+    expect(getCloudGenJobById('job-1')?.status).toBe('failed');
   });
 });
 

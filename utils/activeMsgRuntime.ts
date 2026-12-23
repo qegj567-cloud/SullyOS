@@ -42,7 +42,7 @@ import {
 } from './amsgInstantChat';
 import { recordCompletedCloudApiCall } from './apiCallLog';
 import { hasPlateJobWaitingLongerThan } from './memoryPalace/roomPlateCloud';
-import { CLOUD_GEN_STALE_MS, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
+import { CLOUD_GEN_STALE_MS, endCloudGenJobsWithoutWorker, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
 import { isWaitedInPlaceCloudGenPurpose } from './amsgCloudGenJob';
 import { resolveDialogueApi } from './characterApi';
 import { dispatchAmsgResult } from './amsgResults';
@@ -2594,6 +2594,7 @@ export const sweepThirdPartyOutbox = async (now = Date.now()): Promise<boolean> 
 // 每 3 秒一次。不通知的结果和所有失败结果都不发推送，iOS 上 SW 喊页面那一声也常丢，这几种都只能
 // 靠自己拉。超过 20 分钟的退回每 60 秒，那时多半是 Worker 出了问题。
 // 超过 20 分钟的顺手点一次名，不用等下次打开应用或下次交任务才去问。
+// 2.0 不能用了（关了总开关、清空了 Worker 地址）就不再拉，在飞的当场按失败收掉。
 // 挂在本地巡查那条 3 秒链上，不另起定时器；后台时不拉，推送模式不限。
 export const CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS = 60_000;
 /** 用户在原处等的功能，交出多久后开始勤拉。 */
@@ -2607,6 +2608,11 @@ export const sweepCloudGenOutbox = async (now = Date.now()): Promise<boolean> =>
   try {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
     const running = listCloudGenJobs().filter((r) => r.status === 'running');
+    // 排在节流前面：关掉 2.0 之后结果再也取不回来，用户还在原处等着。
+    if (running.length > 0 && !isAmsg2WorkerActive(await ActiveMsgStore.getGlobalConfig())) {
+      await endCloudGenJobsWithoutWorker();
+      return false;
+    }
     const eager = running.some((r) => isWaitedInPlaceCloudGenPurpose(r.purpose)
       && now - r.submittedAt >= CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS && now - r.submittedAt <= CLOUD_GEN_STALE_MS);
     const interval = eager ? THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS : CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS;

@@ -5583,8 +5583,8 @@ export const ActiveMsgClient = {
    *     null 发到老 worker 上会被当无效条目拒掉、内容原封不动，所以不认就不发。
    * 历史积累的空壳由 syncCharFirePacks 末尾的存量清理扫掉。
    */
-  async clearClientStateValue(namespace: string, key: string): Promise<void> {
-    const config = await ensureWorkerReady();
+  async clearClientStateValue(namespace: string, key: string, options?: { allowWhenDisabled?: boolean }): Promise<void> {
+    const config = await ensureWorkerReady(options);
     const client = await initializeClient(config);
     const value = (await isClientStateDeleteReady()) ? null : '';
     await putCloudClientState(client, [{ namespace, key, value, updatedAt: stampStateUpdatedAt() }]);

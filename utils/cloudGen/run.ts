@@ -10,7 +10,7 @@ import { sleep, throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
 import { createOutputLimitError, OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from '../outputLimit';
 import { trackCloudGenOutcome } from './analytics';
-import { cancelCloudGenJob, getCloudGenJobById, subscribeCloudGenJobs, updateCloudGenJob } from './registry';
+import { cancelCloudGenJob, getCloudGenJobById, isCloudGenJobDone, subscribeCloudGenJobs, updateCloudGenJob } from './registry';
 import { trySubmitCloudGeneration } from './submit';
 import type { CloudGenJobRecord, CloudGenSubmitInput } from './types';
 
@@ -23,11 +23,15 @@ export interface CloudGenRunContext {
 }
 
 /**
- * 落地函数写库之前调用：同步占住这份结果。返回 null 表示已经被停止或撤掉，不能再写。
+ * 落地函数写库之前调用：同步占住这份结果。返回 null 表示已经被停止、撤掉或收成失败，不能再写。
  * 等在原处的那一轮随之收起停止键，不会出现「显示已停止、内容却写进去了」。
  */
-export const claimCloudGenSave = (record: CloudGenJobRecord): CloudGenJobRecord | null =>
-  updateCloudGenJob(record.jobId, { context: { ...(record.context as object), saving: true } });
+export const claimCloudGenSave = (record: CloudGenJobRecord): CloudGenJobRecord | null => {
+  // 底账已记又标着失败的是等待期间关了 2.0（endCloudGenJobsWithoutWorker）。点名判丢的没记底账，结果晚到仍然收；
+  // 底账已记、标着落地的是别的标签页先写完了，照样往下走，由落地函数自己认出来。
+  if (isCloudGenJobDone(record.jobId) && getCloudGenJobById(record.jobId)?.status === 'failed') return null;
+  return updateCloudGenJob(record.jobId, { context: { ...(record.context as object), saving: true } });
+};
 
 /** 停下的那一份还在上传或撤回时，同角色同功能的下一份等它：没撤完就交，会被云端的分组串行挡下、等 cron。 */
 const winding = new Map<string, Promise<unknown>>();

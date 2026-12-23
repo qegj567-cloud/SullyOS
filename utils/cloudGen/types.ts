@@ -189,8 +189,8 @@ export type CloudGenLocalReason =
   | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
   | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed' | 'occupied';
 
-/** 结果没送回来，不是模型那头的错。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
-export const CLOUD_GEN_DELIVERY_FAILURES: ReadonlySet<string> = new Set(['lost', 'attachment-missing', 'input-missing']);
+/** 结果没送回来，不是模型那头的错（amsg2-off 是用户自己关了 2.0）。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
+export const CLOUD_GEN_DELIVERY_FAILURES: ReadonlySet<string> = new Set(['lost', 'attachment-missing', 'input-missing', 'amsg2-off']);
 
 export type CloudGenSubmitOutcome =
   | { route: 'cloud'; jobId: string }

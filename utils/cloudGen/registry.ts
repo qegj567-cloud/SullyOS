@@ -220,7 +220,23 @@ const withoutSubmitting = async (records: CloudGenJobRecord[]): Promise<CloudGen
   return records.filter(({ jobId }) => !submitting.has(jobId) && !held?.some((lock) => lock.name === submitLock(jobId)));
 };
 
+/**
+ * 正在落地的那几份（只管本页）。results.ts 用它挡住另一条腿送来的同一份：全局分发队列超时只放行不取消，
+ * 没有这道闸两份会并行落地。收掉在飞的也看它，免得界面报失败、内容却写进去了。
+ */
+export const landingCloudGenJobs = new Set<string>();
+
 // ─── 收尾 ─────────────────────────────────────────────
+
+/** 云端报失败以外的失败（点名没下文、2.0 关了）也走落地函数的失败收尾：用户发起的功能靠它弹提示、还回占着的东西。 */
+const runFailedHook = async (failed: CloudGenJobRecord, error: { code: string; message: string }): Promise<void> => {
+  try {
+    const { loadCloudGenLander } = await import('./landers');
+    await (await loadCloudGenLander(failed.purpose)).onFailed?.(failed, error);
+  } catch (hookError) {
+    console.warn(`${HEADER} ${failed.purpose} 失败收尾出错`, hookError);
+  }
+};
 
 /**
  * 跑太久的 running 去问一次云端：行没了（结果早该到了却没到）或已出清（失败）就标失败。
@@ -263,13 +279,7 @@ export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> =>
       settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
       // 点名时不知道云端是什么时候结束的，用时报「未知」。
       trackCloudGenOutcome(record.purpose, 'failed', { error, leftPage: cloudGenJobLeftPage(failed) });
-      // 跟云端报失败走同一个收尾：用户发起的功能要靠它弹失败提示，不然小条悄悄消失。
-      try {
-        const { loadCloudGenLander } = await import('./landers');
-        await (await loadCloudGenLander(record.purpose)).onFailed?.(failed, error);
-      } catch (hookError) {
-        console.warn(`${HEADER} ${record.purpose} 超时失败收尾出错`, hookError);
-      }
+      await runFailedHook(failed, error);
     }
   }
 };
@@ -293,19 +303,20 @@ export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpo
   return true;
 };
 
-/** 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。 */
-const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
+/** 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。whenOff：总开关已关时也照发。 */
+const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord, whenOff?: { allowWhenDisabled: true }): Promise<void> => {
+  const options = whenOff ? [whenOff] : [];
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };
   const { ActiveMsgClient } = await import('../activeMsgClient');
-  try { await ActiveMsgClient.cancelTask(record.uuid); } catch (error) {
+  try { await ActiveMsgClient.cancelTask(record.uuid, ...options); } catch (error) {
     console.warn(`${HEADER} 取消云端任务失败（输入照撤）`, which, error);
   }
-  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId)); } catch (error) {
+  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId), ...options); } catch (error) {
     console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, which, error);
   }
   if (record.purpose !== 'date') return;
   // 回复可能刚在云端写完、还没落到本机：Worker 记下的那条留着的话，之后的见面离开提醒会提到一句用户没见过的话。
-  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId)); } catch (error) {
+  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), ...options); } catch (error) {
     console.warn(`${HEADER} 撤回云端记下的见面回复失败（等 TTL 兜底）`, which, error);
   }
 };
@@ -329,6 +340,27 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
     .then(async ({ loadCloudGenLander }) => (await loadCloudGenLander(record.purpose)).onStopped?.(record))
     .catch((error) => console.warn(`${HEADER} ${record.purpose} 停止后的本机收尾出错`, error));
   await revokeRemoteCloudGenJob(record);
+};
+
+/**
+ * 2.0 不能用了（关了总开关、清空了 Worker 地址）：之后不再向 Worker 发请求，结果取不回来，点名也问不到。
+ * 在飞的当场按失败收尾，原因给用户看，可以重试（那时在本机生成）；云端那一头照停止的规矩撤掉，不等它。
+ * 不当成停止静默收走：没有人按停止，结果没了要说明。但也不是故障，调用记录写「已顶替」，不进埋点。
+ *
+ * 任务还没建好的先不动，否则撤回会落在建任务之前；正在落地的让它写完。前台巡查会再来。
+ */
+export const endCloudGenJobsWithoutWorker = async (): Promise<void> => {
+  const error = { code: 'amsg2-off', message: '主动消息 2.0 已停用，本次云端生成已取消。请重试。' };
+  for (const { jobId } of await withoutSubmitting(listCloudGenJobs().filter((r) => r.status === 'running'))) {
+    if (landingCloudGenJobs.has(jobId) || getCloudGenJobById(jobId)?.status !== 'running') continue; // 前一条收尾时可能已落地或被停止
+    markCloudGenJobDone(jobId);
+    const failed = markCloudGenJobFailed(jobId, error);
+    if (!failed) continue;
+    console.warn(`${HEADER} ${failed.purpose} 等待期间主动消息 2.0 已停用，取消`, jobId);
+    settleCloudApiCall({ id: cloudApiCallLogId(jobId), ok: false, superseded: true });
+    void revokeRemoteCloudGenJob(failed, { allowWhenDisabled: true });
+    await runFailedHook(failed, error);
+  }
 };
 
 /**
