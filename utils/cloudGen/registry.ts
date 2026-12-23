@@ -298,7 +298,7 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
  */
 export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> => {
   const { clearCloudGenPending } = await import('./pending');
-  for (const purpose of CLOUD_GEN_PURPOSES) clearCloudGenPending(purpose, charId);
+  for (const purpose of [...CLOUD_GEN_PURPOSES, 'memory-plate'] as const) clearCloudGenPending(purpose, charId);
   const records = readAll().filter((r) => r.charId === charId);
   // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
   if (records.length === 0) { notify(); return; }

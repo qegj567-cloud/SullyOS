@@ -3,6 +3,7 @@
 import { clearCloudGenPending, listCloudGenPendingChars } from '../cloudGen/pending';
 import { cancelCloudGenJob, getCloudGenJob, listCloudGenJobs } from '../cloudGen/registry';
 import type { CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
+import { dropPlateWork } from './roomPlateCloud';
 
 const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress', 'memory-digest'];
 
@@ -26,4 +27,5 @@ export function dropCloudMemoryWork(charId?: string): void {
     for (const job of listCloudGenJobs()) {
         if (MEMORY_PURPOSES.includes(job.purpose) && (!charId || job.charId === charId)) void cancelCloudGenJob(job.jobId);
     }
+    dropPlateWork(charId);
 }

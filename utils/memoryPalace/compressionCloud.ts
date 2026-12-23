@@ -281,7 +281,7 @@ async function storeResult(char: object, { jobId, resultAt, context }: PendingCo
     try {
         const { isPlateRoom, updatePlateFromBoxSummary } = await import('./roomPlates');
         if (isPlateRoom(summaryNode.room)) {
-            await updatePlateFromBoxSummary(box.charId, summaryNode.room, summaryNode.content, storedLlm(), charName, userName);
+            await updatePlateFromBoxSummary(box.charId, summaryNode.room, summaryNode.content, storedLlm(), charName, userName, summaryNode.id);
         }
     } catch (error) {
         console.warn(`${HEADER} 门牌增量合并失败（不影响压缩结果）`, error);

@@ -193,7 +193,7 @@ describe('落库', () => {
         await auto(cloud);
         await land(reply(summaryOf('一起看海')));
         const fromCloud = await shape(cloud);
-        expect(h.plate).toHaveBeenCalledWith(charId, 'bedroom', '一起看海', expect.anything(), '小梨', '小明');
+        expect(h.plate).toHaveBeenCalledWith(charId, 'bedroom', '一起看海', expect.anything(), '小梨', '小明', (await EventBoxDB.getById(cloud.id))!.summaryNodeId);
 
         goLocal();
         vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('一起看海')));

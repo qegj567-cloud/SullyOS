@@ -414,6 +414,7 @@ async function compressEventBox(
     embeddingConfig: EmbeddingConfig,
     charName: string,
     userName: string | undefined,
+    automatic: boolean,
 ): Promise<boolean> {
     // 1~2. 加载原料
     const { liveNodes, previousSummary } = await loadCompressionSources(box);
@@ -443,7 +444,7 @@ async function compressEventBox(
         if (!llmConfig.deferPlateMaintenance && isPlateRoom(summaryNode.room)) {
             await updatePlateFromBoxSummary(
                 box.charId, summaryNode.room, summaryNode.content,
-                llmConfig, charName, userName,
+                llmConfig, charName, userName, automatic ? summaryNode.id : undefined,
             );
         }
     } catch (e: any) {
@@ -789,7 +790,7 @@ export async function maybeCompressEventBoxes(
             const ok = await withEventBoxCompressionLock(id, async () => {
                 const box = await EventBoxDB.getById(id);
                 if (!box || box.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) return false;
-                return compressEventBox(box, llmConfig, embeddingConfig, charName, userName);
+                return compressEventBox(box, llmConfig, embeddingConfig, charName, userName, automatic);
             });
             if (ok) compressed++;
             else skipped++;
