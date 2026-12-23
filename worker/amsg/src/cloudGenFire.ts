@@ -21,7 +21,7 @@ import {
   buildCloudGenResult,
   cloudGenJobKey,
   isCloudGenPurpose,
-  isInteractiveCloudGenPurpose,
+  isWaitedInPlaceCloudGenPurpose,
   parseCloudGenJobInput,
 } from '../../../utils/amsgCloudGenJob';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
@@ -79,7 +79,7 @@ const completionNotification = (job: CloudGenJobInput): Record<string, unknown> 
   if (!job.notify) return { show: false };
   return {
     show: 'always', title: job.notify.title, body: job.notify.body,
-    ...(isInteractiveCloudGenPurpose(job.purpose)
+    ...(isWaitedInPlaceCloudGenPurpose(job.purpose)
       ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true }
       : {}),
   };

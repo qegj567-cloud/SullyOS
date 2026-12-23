@@ -57,18 +57,25 @@ export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
  * 接入代跑的功能。新增一项要同步 Worker bundle（结果和凭据行都按它认）；Worker 在 /config-check
  * 的 cloudGenPurposes 里报自己认识哪些，前端按用途问（probeCloudGenSupportDetailed）。
  */
-export const CLOUD_GEN_PURPOSES = ['schedule', 'persona-sim', 'dream', 'date', 'memory-extract'] as const;
+export const CLOUD_GEN_PURPOSES = [
+  'schedule', 'persona-sim', 'dream', 'date', 'memory-extract',
+  'check-phone',
+] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];
 
 export const isCloudGenPurpose = (value: unknown): value is CloudGenPurpose =>
   typeof value === 'string' && (CLOUD_GEN_PURPOSES as readonly string[]).includes(value);
 
-/**
- * 用户在原处盯着等结果的功能。Worker 据此给完成通知带折叠和前台静音（一轮一条，不处理会堆满
- * 通知栏）；客户端的 CLOUD_GEN_PURPOSE_META.interactive 从这里派生。
- */
+/** 用户停在对话里等下一句的功能，不弹顶部小条。客户端的 CLOUD_GEN_PURPOSE_META.interactive 从这里派生。 */
 const INTERACTIVE_PURPOSES: readonly CloudGenPurpose[] = ['date'];
 export const isInteractiveCloudGenPurpose = (purpose: CloudGenPurpose): boolean => INTERACTIVE_PURPOSES.includes(purpose);
+
+/**
+ * 用户多半在原处看着等结果的功能：上面那些，加上等的时候可以随便离开、照样弹小条的。Worker 据此给
+ * 完成通知带折叠和前台静音（一轮一条，不处理会堆满通知栏）；客户端据此拉账本更勤、问 Worker 不久等。
+ */
+const WAITED_IN_PLACE_PURPOSES: readonly CloudGenPurpose[] = [...INTERACTIVE_PURPOSES, 'check-phone'];
+export const isWaitedInPlaceCloudGenPurpose = (purpose: CloudGenPurpose): boolean => WAITED_IN_PLACE_PURPOSES.includes(purpose);
 
 /**
  * 分组串行键：同一角色同一用途一组。不同用途分开排，一次 24000 token 的人格模拟就挡不住

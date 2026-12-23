@@ -56,6 +56,7 @@ describe('credId 起名', () => {
     expect(charCredIds('c1')).toEqual([
       'char:c1/chat', 'char:c1/instant', 'char:c1/emotion', 'char:c1/memory',
       'char:c1/gen-schedule', 'char:c1/gen-persona-sim', 'char:c1/gen-dream', 'char:c1/gen-date', 'char:c1/gen-memory-extract',
+      'char:c1/gen-check-phone',
     ]);
     expect(parseCharCredId('char:c1/emotion')).toEqual({ charId: 'c1', purpose: 'emotion' });
     expect(parseCharCredId('char:c1/memory')).toEqual({ charId: 'c1', purpose: 'memory' });

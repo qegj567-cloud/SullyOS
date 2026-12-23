@@ -26,6 +26,18 @@
 
 单次生成没有解析出任何条目时按失败提示，不显示「已刷新 0 条」。回归见 `utils/checkPhoneGenerationSafety.test.ts`。
 
+### 云端生成
+
+主动消息 2.0 开着时，各 App 的「刷新数据」和「扫描通讯录」交给用户自己的 Worker 代跑，结果回到本机写库，机制见[云端生成](../plans/amsg2-expansion.md#代跑基建)。解析、甄别联系人和写库在 `utils/phoneAppGeneration.ts`，本机与落地函数（`utils/cloudGen/landers/checkPhone.ts`）共用。智能体、联系人对话、角色卡和后台总结仍在本机生成。
+
+- 记录编号由任务编号加序号组成，同一份结果落地两次也只有一份记录和卡片。
+- 结果晚到时，角色已删除、自定义 App 已卸载、或这个 App 在等待期间另外刷新过的，丢弃。
+- 扫描通讯录随任务记下发请求那一刻的联系人（不含头像、备注和话题盒），落地时照本机的规则合并：期间删掉的不加回来，改过的不盖掉。
+- 同一位角色在云端一次只跑一份。另一个 App 正在云端生成时，这次在本机生成。
+- 页面关掉再打开，进查手机后各 App 里仍能看到生成中、可停止，失败的写明原因。
+
+回归见 `utils/checkPhoneCloudGen.test.ts`。
+
 ## 删除私聊卡片后的补同步
 
 记录详情和长按菜单均可「检查并补同步到私聊」，不因旧 `systemMessageId` 永久禁用。私聊卡片仍在时提示已存在；卡片已删时允许再次补发，没有终身次数限制。手动补发是显式操作，不受自动 `sendToChat` 开关限制。
@@ -117,6 +129,7 @@ A 发起 / NPC 推进的 prompt 里给了一份**具体动机清单**（好奇�
 | `utils/relationshipChat.ts` | 纯函数（`normName`/`matchRealChar`/`upsertContact`/`clampAffinity`/`parseTranscript`/`serializeTurns`/`flipTranscript`/`appendLearned`/`topicText`）+ 对话引擎（`runRealConversation` 双 LLM / `runNpcConversation` 单 LLM / `summarizeConversation` 总结归档） |
 | `utils/relationshipChat.test.ts` | 纯函数单测 |
 | `apps/CheckPhone.tsx` | 通讯录 UI + 全部 handler + 落库/镜像 |
+| `utils/phoneAppGeneration.ts` | 刷新 App 数据、扫描通讯录：模型回复怎么变成记录和联系人，本机与云端共用 |
 | `types.ts` | `PhoneContact`（含 `note` / `learned` / `topicBox` / `archivedThru`）/ `ConvTopic` / `PhoneEvidence.contactId` / `phoneState.contacts` |
 
 ## UI 命名

@@ -24,6 +24,7 @@ import {
   buildCloudGenJobInput,
   cloudGenJobKey,
   isCloudGenMessage,
+  isWaitedInPlaceCloudGenPurpose,
 } from '../amsgCloudGenJob';
 import { buildCharGenCredRow } from '../amsgLlmCredentials';
 import { ensureProviderConsent } from '../providerConsent';
@@ -112,7 +113,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   const { ActiveMsgClient, mayHaveCreatedBackgroundJob, resolveChatMessagesForUpload } = await import('../activeMsgClient');
   let support: Awaited<ReturnType<typeof ActiveMsgClient.probeCloudGenSupportDetailed>>;
-  if (!CLOUD_GEN_PURPOSE_META[purpose].interactive) {
+  if (!isWaitedInPlaceCloudGenPurpose(purpose)) {
     support = await ActiveMsgClient.probeCloudGenSupportDetailed(purpose);
   } else if (Date.now() - interactiveProbeTimedOutAt < INTERACTIVE_PROBE_BACKOFF_MS) {
     support = 'unknown';

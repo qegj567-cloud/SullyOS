@@ -14,7 +14,7 @@
  */
 
 import { cloudApiCallLogId, settleCloudApiCall } from '../apiCallLog';
-import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, cloudGenDateReplyKey, cloudGenJobKey, isCloudGenPurpose, isInteractiveCloudGenPurpose } from '../amsgCloudGenJob';
+import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, cloudGenDateReplyKey, cloudGenJobKey, isCloudGenPurpose, isWaitedInPlaceCloudGenPurpose } from '../amsgCloudGenJob';
 import { trackCloudGenOutcome } from './analytics';
 import { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord, type CloudGenPurpose } from './types';
 
@@ -31,7 +31,7 @@ export const CLOUD_GEN_UNACCEPTED_STALE_MS = 30_000;
 /** 这条在飞记录该不该去问云端了。 */
 export const isCloudGenJobStale = (record: CloudGenJobRecord, now = Date.now()): boolean =>
   record.status === 'running' && now - record.submittedAt
-    > (isInteractiveCloudGenPurpose(record.purpose) && !record.acceptedAt ? CLOUD_GEN_UNACCEPTED_STALE_MS : CLOUD_GEN_STALE_MS);
+    > (isWaitedInPlaceCloudGenPurpose(record.purpose) && !record.acceptedAt ? CLOUD_GEN_UNACCEPTED_STALE_MS : CLOUD_GEN_STALE_MS);
 /** 记录最多留这么久（从结束时算，没结束的从交出时算），界面没收走也清掉。 */
 export const CLOUD_GEN_RECORD_MAX_AGE_MS = 24 * 60 * 60_000;
 /** 底账留几条：够挡住重放和几份结果先后回来。 */
@@ -270,6 +270,10 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
   markCloudGenJobDone(jobId);
   removeCloudGenJob(jobId);
   settleCloudApiCall({ id: cloudApiCallLogId(jobId), ok: false, superseded: true });
+  // 与撤云端各走各的：那两步没有超时，本机占着的东西不该跟着等
+  void import('./landers')
+    .then(async ({ loadCloudGenLander }) => (await loadCloudGenLander(record.purpose)).onStopped?.(record))
+    .catch((error) => console.warn(`${HEADER} ${record.purpose} 停止后的本机收尾出错`, error));
   await revokeRemoteCloudGenJob(record);
 };
 

@@ -42,6 +42,7 @@ const LOCAL_REASON_LABELS: Partial<Record<CloudGenLocalReason, string>> = {
   'content-too-large': '内容过大',
   'submit-failed': '提交失败',
   'kick-failed': '没能开跑',
+  occupied: '同功能在跑',
 };
 
 const DISCARD_REASON_LABELS: Record<CloudGenDiscardReason, string> = {
@@ -55,6 +56,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   'llm-timeout': '超时',
   LLM_CALL_FAILED: '模型报错',
   'invalid-output': '结果不合格',
+  'save-failed': '保存失败',
   'attachment-missing': '结果取不回',
   lost: '任务丢失',
   'input-missing': '输入丢失',

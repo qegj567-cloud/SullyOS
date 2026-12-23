@@ -52,7 +52,7 @@ export interface ApiCallMeta {
  *   - `cloud-proactive`：云端定时触发的主动消息 / 离开后消息 / 见面离开提醒（含模型判定不发的轮次）
  *   - `cloud-plate-consolidate`：门牌整理（记忆宫殿的后台活儿，用的是副 API）
  *   - `cloud-diagnostic`：主动消息 2.0 面板的云端诊断复现测试
- *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面 / 记忆提取
+ *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面 / 记忆提取 / 查手机
  */
 export type ApiCallRoute =
     | 'cloud-instant-chat'

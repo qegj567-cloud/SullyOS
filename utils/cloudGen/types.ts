@@ -7,6 +7,7 @@
  * landed / failed，等界面收走。
  */
 
+import type { AppID } from '../../types';
 import type { ApiCallMeta } from '../apiCallLog';
 import type { LlmApiType } from '../llmEndpoint';
 import { CLOUD_GEN_PURPOSES, isInteractiveCloudGenPurpose, type CloudGenPurpose } from '../amsgCloudGenJob';
@@ -31,10 +32,10 @@ export const isCloudGenStorageKey = (key: string): boolean =>
   || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
 
 export interface CloudGenPurposeMeta {
-  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取';
+  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '查手机';
   /** 「完成时通知」的默认值。用户主动发起的默认通知，自动触发的（日程）默认不通知。 */
   defaultNotify: boolean;
-  /** 用户在原处等结果：不弹顶部小条，前台拉账本更勤。名单在 amsgCloudGenJob.ts，Worker 也用。 */
+  /** 用户停在对话里等下一句：不弹顶部小条。名单在 amsgCloudGenJob.ts，Worker 也用。 */
   interactive?: true;
   /** 后台整理，用户不在场：不进设置清单、不通知、不弹小条，只跟随 2.0 总开关。 */
   silent?: true;
@@ -46,6 +47,7 @@ const PURPOSE_META: Record<CloudGenPurpose, Omit<CloudGenPurposeMeta, 'interacti
   dream: { label: '梦境', defaultNotify: true },
   date: { label: '见面', defaultNotify: true },
   'memory-extract': { label: '记忆提取', defaultNotify: false, silent: true },
+  'check-phone': { label: '查手机', defaultNotify: true },
 };
 
 /** 每个功能的名字、通知默认值和性质。「云端生成」开关一律默认开。 */
@@ -76,6 +78,8 @@ export interface CloudGenJobRecord {
   /** 在飞期间页面进过后台（只用于埋点的「期间离开过」，见 registry.ts 的 cloudGenJobLeftPage）。 */
   leftPage?: boolean;
   status: 'running' | 'landed' | 'failed';
+  /** 结论已经在原处看过：不再弹「已完成」，重开页面也不再提。记录留着，别的标签页可能还在等它。 */
+  seen?: true;
   error?: { code: string; message: string };
   /** 完成时有没有发通知（这个功能的「完成时通知」开关）。 */
   notify: boolean;
@@ -127,8 +131,10 @@ export interface CloudGenLander {
   ): Promise<'landed' | 'discarded' | { failed: { code: string; message: string } }>;
   /** 云端明确失败时调用（登记表已标成 failed）。可选。 */
   onFailed?(record: CloudGenJobRecord, error: { code: string; message: string }): Promise<void>;
+  /** 停止一份在跑的之后调用（登记表里已没有它）：还回它在本机占着的东西。可选。 */
+  onStopped?(record: CloudGenJobRecord): Promise<void>;
   /** 用户点「进入」时跳到对应界面。可选。 */
-  open?(record: CloudGenJobRecord): void;
+  open?(record: CloudGenJobRecord, openApp: (appId: AppID) => void): void;
   /** 登记表里查不到的结果要不要也交给 land。默认不要，直接销账。 */
   acceptsOrphanResults?: boolean;
 }
@@ -171,10 +177,11 @@ export interface CloudGenSubmitInput {
  *   content-too-large   带图的请求超过体积上限（与即时对话同值，见 amsgChatBlobs.ts）
  *   submit-failed       交任务时确定失败（服务端拒了、上传输入失败、图片查缺或补传失败）
  *   kick-failed         任务建了但没能立刻开跑，已撤回
+ *   occupied            同一角色同一功能的另一件事正在云端跑（查手机同时刷两个 App），这件先在本机做（见 run.ts）
  */
 export type CloudGenLocalReason =
   | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
-  | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed';
+  | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed' | 'occupied';
 
 export type CloudGenSubmitOutcome =
   | { route: 'cloud'; jobId: string }
