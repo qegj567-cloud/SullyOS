@@ -97,6 +97,16 @@ describe('消息累加与汇总', () => {
         expect(gone).toMatchObject({ kind: 'character', messages: 1, chars: 2 });
     });
 
+    it('旧版主动消息的隐藏提示记在用户名下，不算说过话', async () => {
+        await write('messages', [
+            msg(1, 'a', 'user', at(2026, 3, 1, 21)),
+            msg(2, 'a', 'user', at(2026, 3, 2, 4, 50), { content: '[系统提示]', metadata: { proactiveHint: true, hidden: true } }),
+            msg(3, 'a', 'assistant', at(2026, 3, 2, 4, 51)),
+        ]);
+        const summary = summarizeUsage((await refreshUsageStats()).stats, 2026);
+        expect(summary).toMatchObject({ messages: 2, userMessages: 1, userChars: 1, chatDays: 1, latestNight: null });
+    });
+
     it('一段超过一页时分页读全', async () => {
         await write('messages', Array.from({ length: 4500 }, (_, i) => msg(i + 1, 'a', 'user', at(2026, 3, 1))));
         const { stats, rowsRead } = await refreshUsageStats();
@@ -151,6 +161,14 @@ describe('分段缓存', () => {
         expect((await refreshUsageStats()).rowsRead).toBe(6);
         expect((await refreshUsageStats()).rowsRead).toBe(0);
         expect((await refreshUsageStats({ force: true })).rowsRead).toBe(6);
+    });
+
+    it('以前的版本存下的缓存整表重读', async () => {
+        await write('messages', [msg(1, 'a', 'user', at(2026, 3, 1))]);
+        await refreshUsageStats();
+        const { version: _, ...old } = JSON.parse((await DB.getAsset('usage_stats_v1'))!);
+        await DB.saveAsset('usage_stats_v1', JSON.stringify(old));
+        expect((await refreshUsageStats()).rowsRead).toBe(1);
     });
 
     it('进度回调报已读行数', async () => {
