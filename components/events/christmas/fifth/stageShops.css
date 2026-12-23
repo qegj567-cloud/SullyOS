@@ -1,0 +1,143 @@
+.fifth-store[data-store=awards] {
+    --ofs-ink:#764631; --ofs-paper:#fff8e4; --ofs-accent:#b83750; --ofs-line:#f8d89e;
+    --ofs-serif:var(--fm-round,"Microsoft YaHei",sans-serif);
+}
+.fifth-store[data-store=theatre] {
+    --ofs-ink:#713846; --ofs-paper:#fff2df; --ofs-accent:#ac2e4b; --ofs-line:#f5c2b1;
+    --ofs-serif:var(--fm-round,"Microsoft YaHei",sans-serif);
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) :is(.fs-top,h1,h3,.fs-control,.fs-take) {
+    font-family:var(--ofs-serif);
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) h1 {
+    font-weight:900; font-size:clamp(23px,7.3cqw,33px); margin:5px 5% 10px; line-height:1.32;
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) p { line-break:strict; text-wrap:pretty; }
+.fifth-store:is([data-store=awards],[data-store=theatre]) h3 {
+    text-wrap:balance; text-align:center; font-size:17px; margin:23px auto 10px;
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) :is(.fs-control,.fs-take) {
+    border-radius:22px; box-shadow:0 3px 0 var(--ofs-line); min-height:46px;
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-aside {
+    background:#fffefa; padding:0 14px; border:none; border-radius:16px; margin:14px 0; box-shadow:0 2px 0 var(--ofs-line);
+}
+.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-aside > button { padding:11px 0; }
+.fifth-store:is([data-store=awards],[data-store=theatre]) .fs-inside { padding:0 0 14px; }
+.fifth-store[data-store=awards] .fs-ceremony { padding:0 5%; }
+.fifth-store[data-store=awards] .ft-award {
+    margin:0 -5.56% 18px; padding:19px 0 0; background:linear-gradient(#fff1bc, #fff4ce 44%, #fff8e4 65%);
+}
+.fifth-store[data-store=awards] .ft-award > small {
+    color:#af6834; font:bold 12px/1.6 Georgia,serif; letter-spacing:.15em; text-align:center;
+}
+.fifth-store[data-store=awards] .ft-award h1 { color:#a53142; margin-bottom:0; }
+.fifth-store[data-store=awards] .ft-award > p { margin:15px 6%; }
+.fifth-store[data-store=awards] .ft-medal { width:100%; max-width:455px; }
+.fifth-store[data-store=awards] .fs-ceremony > h3 {
+    display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:4px;
+}
+.fifth-store[data-store=awards] .fs-ceremony > h3::before,
+.fifth-store[data-store=awards] .fs-ceremony > h3::after { content:'✦'; color:#de9543; font-size:18px; }
+.fifth-store[data-store=awards] .fs-ceremony > small {
+    text-align:center; margin-bottom:16px; color:#925837; letter-spacing:.05em;
+}
+.fifth-store[data-store=awards] .fs-nomination {
+    margin-top:11px; display:flex; align-items:center; gap:11px; padding:14px 12px; border-radius:16px;
+    text-align:left; width:100%; color:var(--ofs-ink); background:#fffefa; box-shadow:0 3px #f5dfb9;
+}
+.fifth-store[data-store=awards] .fs-nomination i {
+    flex:none; border-radius:50%; width:28px; font:700 16px/28px Georgia,serif;
+    text-align:center; color:#ae5b24; background:#ffdf92;
+}
+.fifth-store[data-store=awards] .fs-nomination b {
+    flex:none; margin-left:auto; background:#ffede6; color:#b33750; border-radius:50%;
+    width:36px; text-align:center; font-size:15px; line-height:36px;
+}
+.fifth-store[data-store=awards] .fs-nomination[aria-pressed=true] { background:#ffe0cf; box-shadow:none; }
+.fifth-store[data-store=awards] .fs-nomination[aria-pressed=true] b {
+    background:var(--ofs-accent); color:white; animation:ft-mark .36s both;
+}
+.fifth-store[data-store=awards] .fs-vote {
+    background:#ffefcd; border-top:2px dashed #eeba7e; border-radius:0 0 16px 16px; padding:12px 15px 15px;
+    margin:-3px 5px 16px; font-size:14px;
+}
+.fifth-store[data-store=awards] .fs-vote small { font-weight:650; margin-bottom:6px; color:#ac394d; }
+.fifth-store[data-store=awards] .fs-excuse {
+    background:#ffebc6; border-radius:18px 18px 6px 18px; padding:12px 15px; margin-left:7%;
+}
+.fifth-store[data-store=awards] .fs-envelope { margin:auto; padding:0; width:100%; color:var(--ofs-accent); }
+.fifth-store[data-store=awards] .fs-envelope span {
+    font-weight:700; display:inline-block; padding:9px 25px; border-radius:28px; background:#bf3e56;
+    color:white; margin:9px auto 5px; box-shadow:0 3px 0 #efb375;
+}
+.fifth-store[data-store=awards] .fs-envelope .ft-letter { max-width:230px; width:71%; margin:0 auto; }
+.fifth-store[data-store=awards] .fs-envelope[aria-expanded=false] .ft-letter { animation:ft-letter 3.5s ease-in-out infinite; }
+.fifth-store[data-store=awards] .fs-winner {
+    position:relative; isolation:isolate; margin:18px 0; padding:20px 17px 12px; border:2px solid #f2b359; border-radius:18px;
+    background:#fffdf5; box-shadow:inset 0 0 0 4px #fffdf5, inset 0 0 0 6px #ffdea0; animation:ft-rise .44s .16s both;
+}
+.fifth-store[data-store=awards] .fs-winner small { text-align:center; color:#9b5530; font-weight:800; }
+.fifth-store[data-store=awards] .fs-winner h3 { margin:3px auto 8px; font-size:21px; }
+.fifth-store[data-store=awards] .fs-winner .ft-medal { max-width:250px; border-radius:22px; }
+.fifth-store[data-store=awards] .fs-stamp {
+    max-width:90%; background:#fff1c9; border:0; color:#ac394d; border-radius:20px;
+}
+
+.fifth-store[data-store=theatre] .fs-top { color:#fff2cc; background:#a52e48; border-bottom-color:#cb5461; }
+.fifth-store[data-store=theatre] .fs-stage > small {
+    color:#ffdf99; font-size:12px; letter-spacing:.12em; font-weight:700;
+}
+.fifth-store[data-store=theatre] .fs-stage > h1 { color:#fff7d8; text-shadow:0 3px 0 #a32e43; margin-bottom:0; }
+.fifth-store[data-store=theatre] .fs-stage {
+    padding-top:16px; text-align:center;
+    background:linear-gradient(#aa304c,#d34256 56px,#ef6b76 94px,#ef6b76 75%,var(--ofs-paper) 75%);
+}
+.fifth-store[data-store=theatre] .ft-show { max-width:none; width:100%; border-radius:14px; }
+.fifth-store[data-store=theatre] .fs-stage .ft-show { border-radius:0; }
+.fifth-store[data-store=theatre] .fs-stage > p {
+    text-align:left; margin:0; padding:18px 5% 0; background:var(--ofs-paper);
+}
+.fifth-store[data-store=theatre] .fs-dialogue { padding:0 5%; }
+.fifth-store[data-store=theatre] .ft-line { display:flex; align-items:flex-start; gap:9px; margin:13px 0; }
+.fifth-store[data-store=theatre] .ft-line svg {
+    background:#f6b2ac; flex-shrink:0; width:14%; border-radius:50%; padding:4px 2px 3px; margin:0; max-width:52px;
+}
+.fifth-store[data-store=theatre] .ft-line p {
+    background:#fffefa; padding:12px 15px; border-radius:4px 18px 18px 18px; margin:0;
+}
+.fifth-store[data-store=theatre] .ft-line.ft-right { flex-direction:row-reverse; }
+.fifth-store[data-store=theatre] .ft-line.ft-right p { background:#ffd7cf; border-radius:18px 4px 18px 18px; }
+.fifth-store[data-store=theatre] .ft-line.ft-right svg { background:#ffdd9c; }
+.fifth-store[data-store=theatre] [data-act=theatre-swap] { background:#b22e4b; color:#fff9e5; border:none; }
+.fifth-store[data-store=theatre] .fs-script {
+    padding:1px 13px 7px; background:#ffe2d1; border-radius:22px; margin:14px 0; animation:ft-rise .4s ease;
+}
+.fifth-store[data-store=theatre] .fs-script h3 { margin:14px auto; }
+.fifth-store[data-store=theatre] .fs-script .ft-right p { background:#fff7e5; }
+.fifth-store[data-store=theatre] .fs-script .ft-line svg { animation:ft-mark .38s ease; }
+.fifth-store[data-store=theatre] .fs-script em { display:block; font-style:normal; margin:4px 0 10px; }
+
+.ft-present { animation:ft-present .62s cubic-bezier(.34,.4,.28,1) both; }
+.ft-spark { animation:ft-spark 2.4s infinite ease-in-out; transform-box:fill-box; transform-origin:center; }
+.ft-flap { animation:ft-flap .27s ease both; transform-box:fill-box; transform-origin:bottom; }
+.ft-note { animation:ft-rise .38s .2s both; }
+.ft-backdrop { animation:ft-scene .45s ease-out both; }
+.ft-dance { animation:ft-show .65s both; }
+.ft-encore .ft-head { animation:ft-bow .54s 2 ease-in-out; }
+.ft-encore .ft-fox .ft-head { animation-delay:.35s; }
+.ft-cat,.ft-fox { transform-box:fill-box; transform-origin:50% 22%; animation:ft-swing 2.8s ease-in-out infinite; }
+.ft-fox { animation-delay:-1.44s; }
+@keyframes ft-bow { 50% { transform:translateY(6px) rotate(10deg) } }
+@keyframes ft-swing { 0%,100% { transform:rotate(2deg) translateY(1px) } 50% { transform:rotate(-2deg) translateY(-3px) } }
+@keyframes ft-show { 0% { transform:translateY(-24px) } 65% { transform:translateY(3px) } 82% { transform:translateY(-8px) } }
+@keyframes ft-scene { from { transform:translateY(-15px); opacity:.65 } }
+@keyframes ft-rise { from { opacity:0; transform:translateY(22px) } }
+@keyframes ft-letter { 0%,75%,100% { transform:rotate(0) } 80%,90% { transform:rotate(-4deg) } 85%,95% { transform:rotate(4deg) } }
+@keyframes ft-flap { from { transform:scaleY(-1) } }
+@keyframes ft-present { 0% { transform:scale(.45) rotate(-27deg) } 58% { transform:scale(1.03) rotate(8deg) } 80% { transform:rotate(-2deg) } }
+@keyframes ft-mark { from { transform:rotate(-28deg) scale(1.5); opacity:0 } }
+@keyframes ft-spark { 0%,100% { transform:scale(.9) rotate(-7deg) } 50% { transform:scale(1.16) rotate(5deg) } }
+@media (prefers-reduced-motion:reduce) {
+    .fifth-store[data-store=theatre] *, .fifth-store[data-store=awards] * { animation:none!important; transition:none!important; }
+}

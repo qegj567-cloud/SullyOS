@@ -1,0 +1,412 @@
+.six-stall, .six-souvenir {
+    --six-honey: #f6ce85;
+    --six-cream: #fff2d9;
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+    width: 100%;
+    min-width: 0;
+    color: var(--six-cream);
+    text-align: left;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+.six-stall { scroll-margin-block-start: 1rem; padding: .4rem 0 1.5rem; }
+.six-stall:focus { outline: none; }
+.six-stall p, .six-stall h3, .six-stall figure, .six-souvenir p, .six-souvenir figure { margin: 0; }
+.six-stall p, .six-souvenir p {
+    font-size: 1rem;
+    line-height: 1.85;
+    letter-spacing: .025em;
+    text-wrap: pretty;
+    white-space: pre-wrap;
+}
+.six-stall .six-stall-event, .six-prediction, .six-souvenir figcaption { color: var(--six-honey); }
+.six-stall p.six-stall-link { color: #c3d8d6; font-size: .92rem; }
+.six-stall .six-stall-prose, .six-stall .six-prediction { margin-inline: .2rem; }
+.six-stall .six-object, .six-souvenir > svg {
+    background: none;
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 21px;
+    overflow: hidden;
+    box-shadow: 0 10px 20px #020c1533;
+    line-height: 1;
+    appearance: none;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+}
+button.six-object:not(:disabled) { cursor: pointer; }
+button.six-object:disabled { opacity: 1; }
+button.six-object:active:not(:disabled) { transform: translateY(1px); }
+.six-object svg, .six-diptych svg, .six-costume svg { display: block; width: 100%; height: auto; user-select: none; pointer-events: none; }
+.six-press {
+    --six-ink: #204f45;
+    --six-type: #772f36;
+    --six-sheen: linear-gradient(104deg, #e3bb77 0%, #fff0d1 13%, #f7dfaf 100%);
+    --six-sheet: repeating-linear-gradient(18deg, transparent 0 2px, #97552609 2px 3px),
+        repeating-linear-gradient(93deg, #f7efdc08 0 2px, #7e56290a 2px 3px);
+    position: relative;
+    isolation: isolate;
+    min-width: 0;
+    filter: drop-shadow(0 2px 0 #af885a) drop-shadow(0 7px 6px #060d1980);
+    margin-block: 3px .45rem;
+}
+.six-stall .six-leaf {
+    position: relative;
+    padding: 1rem clamp(1rem, 5vw, 1.5rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .55rem;
+    background: var(--six-sheet), var(--six-sheen);
+    color: var(--six-ink);
+}
+.six-press::before, .six-press::after, .six-leaf::before, .six-leaf::after {
+    position: absolute;
+    pointer-events: none;
+}
+.six-imprint {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    flex-wrap: wrap;
+    color: var(--six-ink);
+}
+.six-imprint svg { width: clamp(44px, 14vw, 67px); height: auto; }
+.six-stall .six-imprint small {
+    color: var(--six-ink);
+    font-size: .9rem;
+    line-height: 1.5;
+    font-weight: 700;
+    letter-spacing: .09em;
+}
+.six-imprint span { margin-inline-start: auto; font: 600 .85rem/1.5 ui-monospace, monospace; }
+.six-stall .six-leaf h3 {
+    color: var(--six-type);
+    line-height: 1.5;
+    font-size: 1.18rem;
+    letter-spacing: .03em;
+    font-weight: 700;
+    text-wrap: balance;
+}
+.six-stall .six-leaf p { color: #402c23; line-height: 1.78; }
+.six-leaf :is(h3,p,small) { overflow-wrap: anywhere; min-width: 0; }
+.six-flourish { width: min(88%, 14rem); justify-self: center; }
+
+/* Accordion catalogue, with the darker underside of each fold visible. */
+.six-press[data-stock=shop] {
+    padding-inline: 8px;
+    --six-sheen: linear-gradient(90deg, #c99d62, #fbe7bc 5%, #fff2d3 18%, #f3dbac 48%, #fcecc8 51%, #ffecc9 85%, #ebca98 100%);
+}
+.six-press[data-stock=shop]::before {
+    content: "";
+    inset: 9px 0 0;
+    background: linear-gradient(90deg,#f6d9a4,#bc9261 3%,#855332 5%,#9c6135 96%,#f0d3a1);
+    clip-path: polygon(0 0, 100% 7px, 100% 100%, 0 calc(100% - 6px));
+}
+.six-press[data-stock=shop] .six-leaf {
+    padding-top: 1.25rem;
+    padding-bottom: .85rem;
+    clip-path: polygon(0 0, 50% 5px, 100% 0, 100% calc(100% - 5px), 50% 100%, 0 calc(100% - 5px));
+}
+.six-press[data-stock=shop] .six-leaf::before {
+    content: "";
+    inset: 5px 0 auto;
+    height: 7px;
+    background: repeating-linear-gradient(-48deg,#b24334 0 10px,#f9e4b2 10px 15px,#265947 15px 25px,#f9e4b2 25px 30px);
+}
+.six-press[data-stock=shop] .six-leaf::after {
+    content: "";
+    inset: 2px 0;
+    background: linear-gradient(90deg,transparent 43%,#75401d10 49.7%,#fff7dc33 50.3%,transparent 53%);
+}
+.six-press[data-stock=shop] .six-imprint { border-bottom: 1px dashed #9f763b; }
+.six-prefold { display: flex; justify-content: center; gap: 3px; margin-top: 4px; }
+.six-prefold i { width: 21px; height: 5px; background: #3364535c; transform: skewX(-22deg); }
+.six-prefold i[data-printed=true] { background: #a03830; }
+
+/* Opposing half holes eat into the actual ticket silhouette. */
+.six-press[data-stock=cinema] {
+    --six-ink: #143e4e;
+    --six-type: #163847;
+    --six-sheen: linear-gradient(112deg,#b0cdbb 0%,#e1eed6 36%,#d6e5d0 67%,#a3cabd);
+}
+.six-press[data-stock=cinema] .six-leaf {
+    padding: .85rem max(21px, 1.25rem) .7rem;
+    --six-teeth: radial-gradient(circle at 0 50%, transparent 3.1px, #000 3.8px) left center / 51% 11px repeat-y,
+        radial-gradient(circle at 100% 50%, transparent 3.1px, #000 3.8px) right center / 51% 11px repeat-y;
+    mask: var(--six-teeth);
+    -webkit-mask: var(--six-teeth);
+}
+.six-press[data-stock=cinema] .six-leaf::before {
+    content: "";
+    inset: 0 9px;
+    border-inline: solid #2b596157;
+    border-width: 0 3px;
+    box-shadow: inset 2px 0 #eef8db, inset -2px 0 #eef8db;
+}
+.six-press[data-stock=cinema] .six-imprint { border-bottom: 3px double #39575e; }
+.six-coupon {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin: .25rem -11px 0;
+    padding: .55rem 10px 0;
+    border-top: 1px dashed #345768;
+}
+.six-coupon svg { width: min(52%, 7rem); }
+.six-coupon span { display: flex; gap: .3rem; }
+.six-coupon i { width: 11px; height: 11px; border-radius: 50%; background: #b6c7af; box-shadow: inset 0 0 0 1px #617767; }
+.six-coupon i[data-punched=true] { background: #193748; box-shadow: inset 0 2px 2px #070f16a8, 0 1px #fffdeb; }
+
+/* Cloth spine, brass rings and photo corners. */
+.six-press[data-stock=portrait] {
+    padding: 6px 6px 9px 18px;
+    border-radius: 7px 2px 2px 7px;
+    background: linear-gradient(90deg,#193934,#397263 10px,#143934 16px,#1e5044 22px,#204a43);
+    filter: drop-shadow(0 3px #092724) drop-shadow(0 5px 8px #0713198c);
+    --six-sheen: linear-gradient(96deg,#cfb388 0,#f1e1bd 5%,#fff6de 40%,#f5e4c0);
+}
+.six-press[data-stock=portrait] .six-leaf {
+    padding: .8rem max(1rem, 15px) .95rem max(1.25rem, 20px);
+    box-shadow: 0 2px #cfaa78, 0 4px #f5deb9;
+}
+.six-press[data-stock=portrait]::after {
+    content:"";
+    top: 12%;
+    bottom: 12%;
+    left: 4px;
+    width: 25px;
+    background: linear-gradient(#86602d, #efc879 32%, #fff6bd 50%, #af7634 80%, #704423) 0 8% / 100% 7px no-repeat,
+        linear-gradient(#86602d, #efc879 32%, #fff6bd 50%, #af7634 80%, #704423) 0 92% / 100% 7px no-repeat;
+    filter: drop-shadow(1px 2px 1px #52381f90);
+}
+.six-press[data-stock=portrait] .six-leaf::after {
+    content: "";
+    inset: 3px;
+    background: linear-gradient(45deg,#856036 37%,#d5a351 42%,transparent 45%) bottom left,
+        linear-gradient(-45deg,#856036 37%,#d5a351 42%,transparent 45%) bottom right,
+        linear-gradient(-135deg,#856036 37%,#d5a351 42%,transparent 45%) top right,
+        linear-gradient(135deg,#856036 37%,#d5a351 42%,transparent 45%) top left;
+    background-size: 18px 18px;
+    background-repeat:no-repeat;
+}
+.six-press[data-stock=portrait] .six-imprint { justify-content: center; }
+.six-press[data-stock=portrait] h3 { text-align:center; }
+
+/* Letter slipped out of a lined, berry-coloured envelope. */
+.six-press[data-stock=awards] {
+    --six-sheen: linear-gradient(to bottom,#fff4dd,#f8e7cc 52%,#eed3b1 53%,#f9e9ce 54%,#ffefdb);
+    --six-type: #822937;
+    padding: 0 .55rem .35rem;
+}
+.six-press[data-stock=awards]::before {
+    content: "";
+    inset: 2rem 0 0;
+    background: linear-gradient(145deg,#732436,#b54a45 45%,#7e2636 70%,#ad493f);
+    clip-path: polygon(0 14px, 50% 0, 100% 14px, 100% 100%, 0 100%);
+}
+.six-press[data-stock=awards] .six-leaf { padding-bottom: 6px; box-shadow: 0 -2px 4px #6d3f2929; }
+.six-press[data-stock=awards] .six-leaf::before {
+    content: "";
+    inset: 6px;
+    border: 1px solid #ad824e99;
+    box-shadow: 0 0 0 2px #ffedc7, 0 0 0 3px #b3854d89;
+}
+.six-press[data-stock=awards]::after {
+    content: "";
+    inset: auto 0 0;
+    height: 2.3rem;
+    background: linear-gradient(172deg,#b24047,#812639);
+    clip-path: polygon(0 0, 24% 84%, 76% 84%, 100% 0, 100% 100%, 0 100%);
+}
+.six-press[data-stock=awards] .six-imprint { border-bottom: 1px solid #ab7845aa; padding-bottom: .3rem; }
+.six-postmark { justify-self: end; width: min(66%, 9rem); filter: drop-shadow(0 2px 1px #55202c33); }
+
+/* Die-cut playbill with a scalloped proscenium, gilt rules and a red hem. */
+.six-press[data-stock=theatre] {
+    --six-sheen: linear-gradient(113deg,#f6d7ae 5%,#fff2d1 35%,#f2ce9e 100%);
+    --six-type: #772336;
+    --six-ink: #762534;
+}
+.six-press[data-stock=theatre] .six-leaf {
+    clip-path: polygon(0 19px, 10px 19px, 10px 9px, 24% 9px, 30% 0, 70% 0, 76% 9px, calc(100% - 10px) 9px, calc(100% - 10px) 19px, 100% 19px, 100% 100%, 0 100%);
+    padding: 1.5rem max(1.25rem, 22px) 1.05rem;
+}
+.six-press[data-stock=theatre] .six-leaf::before {
+    content: "";
+    inset: 0;
+    background: repeating-linear-gradient(-58deg,#893542 0 4px,#ad4248 4px 8px,#d59655 8px 10px) top / 100% 15px no-repeat,
+        linear-gradient(#88353e 0 3px,#daa25c 3px 5px,#863140 5px 9px) bottom / 100% 9px no-repeat;
+}
+.six-press[data-stock=theatre] .six-leaf::after {
+    content: "";
+    inset: 12px 7px 7px;
+    border-inline: 4px double #922e42;
+}
+.six-press[data-stock=theatre] .six-imprint { border-bottom: 2px solid #8d3342; }
+.six-press[data-stock=theatre] h3 { text-align: center; }
+.six-stall-actions { display: grid; gap: .55rem; }
+.six-stall-btn, .six-mini .six-stall-btn {
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid #a4c9cd52;
+    border-radius: .9rem;
+    background: #193f48;
+    color: #fff0d9;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 550;
+    padding: .67rem .78rem;
+    line-height: 1.5;
+    text-align: center;
+    touch-action: manipulation;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.six-stall > .six-stall-btn[data-stall-next], .six-stall-actions > .six-stall-btn[data-stall-next] {
+    background: linear-gradient(#ffe4ae,#f4c77f);
+    color: #452b21;
+    border-color: #ffe8b7;
+    font-weight: 700;
+    box-shadow: 0 2px 0 #b9844c;
+}
+.six-stall-btn[data-stall-action=drop], .six-stall-btn[data-stall-action=back],
+.six-stall-btn[data-stall-action=undo] { background: transparent; color: #dbebed; }
+.six-stall-btn[data-stall-action=drop], .six-stall-btn[data-stall-action=back],
+.six-stall-btn[data-stall-action=undo], .six-souvenir > .six-stall-btn {
+    background: transparent;
+    border-color: transparent;
+    font-weight: 400;
+    font-size: .94rem;
+    padding: .45rem .35rem;
+}
+.six-souvenir > .six-stall-btn { color: #f6ce85; align-self: center; text-decoration: underline; text-underline-offset: .24em; }
+.six-stall-btn[data-stall-action=drop] { color: #ffd1c2; }
+.six-drawer, .six-options:not([hidden]), .six-replay {
+    display: grid;
+    gap: .5rem;
+    align-items: start;
+    min-width: 0;
+}
+.six-drawer { scroll-margin-block: .8rem; }
+.six-options { grid-column: 1 / -1; }
+.six-more { grid-template-columns: 1.35fr 1fr; }
+.six-more .six-options { padding: .7rem 0; border-block: 1px solid #d3b8875e; }
+.six-disclose {
+    min-height: 44px;
+    color: #f6d7a4;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6em;
+    cursor: pointer;
+    font: inherit;
+    font-size: .94rem;
+    line-height: 1.55;
+    text-align: start;
+    padding: .45rem .1rem;
+    border: none;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.six-disclose::after {
+    content: '';
+    width: .46em;
+    height: .46em;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-.15em) rotate(45deg);
+}
+.six-disclose[aria-expanded=true]::after { transform: translateY(.15em) rotate(225deg); }
+.six-customize .six-disclose {
+    display: block;
+    color: #fff1d3;
+    border-inline-start: 3px solid #eec786;
+    padding: .45rem .6rem;
+    background: #fbc7770d;
+}
+.six-customize .six-disclose span { font-size: .9em; color: var(--six-honey); }
+.six-customize .six-disclose::after { display: inline-block; margin-left: .7em; color: var(--six-honey); }
+.six-customize .six-disclose[aria-expanded=true] span { font-weight: 700; }
+.six-options .six-stall-btn[aria-pressed=true] { background: #26584f; border-color: var(--six-honey); }
+.six-options .six-stall-btn[aria-pressed=true]::before { content: '✓ '; color: var(--six-honey); }
+.six-options .six-mini .six-stall-btn { flex-basis: max-content; }
+.six-replay .six-stall-btn {
+    display: grid;
+    grid-template-columns: 3.5em minmax(0, 1fr);
+    align-items: center;
+    text-align: left;
+    padding: .75em .9em;
+    column-gap: .8em;
+    background: #193f48;
+    border-color: #e8bd7e75;
+}
+.six-replay .six-stall-btn b { color: var(--six-honey); border-inline-end: 1px solid #f6ce8566; letter-spacing: .12em; }
+.six-sitter { width: 40%; align-self: center; max-width: 9rem; }
+.six-sitter svg { width: 100%; display: block; }
+.six-stall-btn:active { filter: brightness(.94); transform: translateY(1px); }
+.six-mini { display: flex; gap: .48rem; flex-wrap: wrap; }
+.six-mini .six-stall-btn { font-size: .93rem; padding: .62rem; flex: 1 1 auto; }
+.six-stall :is(button, input, select):focus-visible, .six-souvenir button:focus-visible {
+    outline: 3px solid #ffde88;
+    outline-offset: 3px;
+}
+.six-inkline { display: grid; gap: .45rem; color: var(--six-honey); line-height: 1.55; }
+.six-inkline small { font-size: .9rem; color: #d7e6df; }
+.six-inkline input, .six-costume select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: .6rem;
+    background: #ffedce;
+    border: 1px solid #c69e66;
+    font: inherit;
+    font-size: 1rem;
+    color: #392a27;
+    border-radius: .65rem;
+    color-scheme: light;
+}
+.six-inkline input::placeholder { color: #846145; }
+.six-costume { display: grid; gap: .55rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.six-costume label { display: grid; grid-template-columns: 3em minmax(0, 1fr); gap: .35rem; align-items: center; color: var(--six-honey); }
+.six-diptych {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    padding-block: .6rem;
+}
+.six-diptych figure { flex: 0 0 44%; min-width: 0; }
+.six-diptych figure:first-child { transform: rotate(-2deg); }
+.six-diptych figure:last-child { transform: rotate(2deg); }
+.six-diptych[data-split=true] { gap: 7%; }
+.six-diptych[data-split=true] figure:first-child { transform: rotate(-5deg) translateY(-4px); }
+.six-diptych[data-split=true] figure:last-child { transform: rotate(5deg) translateY(5px); }
+.six-diptych svg { filter: drop-shadow(0 .45rem .4rem #0003); }
+.six-diptych figcaption, .six-souvenir > figcaption { text-align: center; font-size: 1rem; line-height: 1.6; }
+.six-diptych figcaption { padding-top: .6rem; }
+.six-souvenir { margin: 0; }
+.six-souvenir > figcaption { font-weight: 700; }
+.six-souvenir > p { font-size: .95rem; }
+@media (prefers-reduced-motion: no-preference) {
+    .six-diptych figure { transition: transform .3s; }
+    .six-diptych { transition: gap .3s; }
+    .six-pop, .six-leaf { animation: six-pop .28s ease-out; }
+    .six-foldout { animation: six-fold .28s ease-out; transform-origin: center; }
+    .six-puppet-a, .six-puppet-b { animation: six-hop .54s ease-in-out; }
+    .six-puppet-b { animation-delay: .22s; }
+    .six-stall[data-stall-phase=saved] .six-souvenir { animation: six-pop .25s ease-out; }
+}
+@keyframes six-fold { from { transform: scaleX(.38); } }
+@keyframes six-pop { from { opacity: .4; transform: translateY(.5rem); } }
+@keyframes six-hop { 50% { transform: translateY(-9px) rotate(7deg); } }
