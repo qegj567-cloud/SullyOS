@@ -65,6 +65,19 @@ describe('iOS 安装包外壳', () => {
         expect(read('ios/App/App/AppleHealthPlugin.swift')).toContain('requestAuthorization(toShare: nil');
     });
 
+    it('通话实时活动的声明、插件和扩展都在', () => {
+        const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+        // 缺这项声明时系统直接拒绝启动实时活动，构建却照样通过
+        expect(read('ios/App/App/Info.plist')).toMatch(/NSSupportsLiveActivities<\/key>\s*<true\/>/);
+        expect(read('ios/App/App/MainViewController.swift')).toContain('CallActivityPlugin()');
+        expect(read('ios/App/App/AppDelegate.swift')).toContain('CallActivityPlugin.endBeforeTermination()');
+        const pbxproj = read('ios/App/App.xcodeproj/project.pbxproj');
+        expect(pbxproj).toContain('CallActivityPlugin.swift in Sources');
+        expect(pbxproj).toContain('Widgets.appex in Embed Foundation Extensions');
+        // 头像从共享文件夹读，扩展要和主 App 在同一个组里
+        expect(read('ios/App/Widgets/Widgets.entitlements')).toContain('group.com.friedsully.os');
+    });
+
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {
         const { isIOSStandaloneWebApp, resolveStatusBarMode, isStatusBarHidden } = await import('./iosStandalone');
         expect(isIOSStandaloneWebApp()).toBe(true);

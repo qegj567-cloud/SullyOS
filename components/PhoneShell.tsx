@@ -163,6 +163,7 @@ import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/s
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { isCallReturnUrl, setOngoingCall } from '../utils/callLiveActivity';
 import { watchChatWallpaper } from '../utils/chatWallpaper';
 import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
@@ -484,6 +485,10 @@ const PhoneShell: React.FC = () => {
 
   // 通话中／见面中横条的高度并进 --chrome-top：按 --chrome-top 让位的顶栏整体下移，横条画在多出来的那段里，
   // 盖不到 App 的返回键和右上按钮。外壳兜底的 App 见下方 paddingTop。layout effect 免得横条先压在顶栏上闪一帧。
+  // iOS 包：挂起的通话继续显示在灵动岛和锁屏上；没有通话时，启动后这一次顺带清掉上次残留的。见 docs/ios-live-activity.md。
+  useEffect(() => {
+    setOngoingCall('suspended', suspendedCall && { charId: suspendedCall.charId, charName: suspendedCall.charName, startedAt: suspendedCall.startedAt });
+  }, [suspendedCall]);
   const showCallBanner = !!suspendedCall && activeApp !== AppID.Call;
   const showDateBanner = !!suspendedDate && activeApp !== AppID.Date;
   const topBannerCount = Number(showCallBanner) + Number(showDateBanner);
@@ -754,11 +759,18 @@ const PhoneShell: React.FC = () => {
   // 页面重载（恢复备份、切换用户空间）后再读会把旧链接又弹一遍，所以不用它。
   // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
   const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
+  // 同一个监听也收「点了灵动岛上的通话中」：通话挂起着就回到通话，正在通话页时 App 本来就停在那儿。
+  const returnToCallRef = useRef(() => {});
+  returnToCallRef.current = () => {
+    trackEvent('从实时活动返回通话');
+    if (suspendedCall) resumeCall();
+  };
   useEffect(() => {
     if (!IS_IOS_PACKAGE) return;
     const opened = CapApp.addListener('appUrlOpen', event => {
       const fingerprint = parseCustomAppInstallInput(event.url);
       if (fingerprint) setNativeInstallLink(fingerprint);
+      else if (isCallReturnUrl(event.url)) returnToCallRef.current();
     })
       .catch(error => { console.warn('[customApps] 无法接收安装链接', error); });
     return () => { void opened.then(listener => { if (listener) void listener.remove(); }); };

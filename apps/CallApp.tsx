@@ -128,6 +128,7 @@ import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import { trackEvent } from '../utils/analytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
+import { setOngoingCall } from '../utils/callLiveActivity';
 import { findExpiredCallSnapshots, loadCallMessages } from '../utils/callSnapshotRetention';
 import {
   companionAvatarSource,
@@ -1341,6 +1342,12 @@ const CallApp: React.FC = () => {
     const timer = window.setInterval(() => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - callStartedAt) / 1000))), 1000);
     return () => window.clearInterval(timer);
   }, [callStartedAt, callState]);
+  // iOS 包：通话期间在灵动岛和锁屏显示「通话中」。挂起后由 PhoneShell 接手，见 docs/ios-live-activity.md。
+  useEffect(() => {
+    if (viewMode !== 'in-call' || !callStartedAt || !selectedChar) return;
+    setOngoingCall('callApp', { charId: selectedChar.id, charName: selectedChar.name, startedAt: callStartedAt });
+    return () => setOngoingCall('callApp', null);
+  }, [viewMode, callStartedAt, selectedChar?.id, selectedChar?.name]);
   useEffect(() => {
     callScrollableRef.current?.scrollTo({ top: callScrollableRef.current.scrollHeight, behavior: 'smooth' });
   }, [bubbles]);

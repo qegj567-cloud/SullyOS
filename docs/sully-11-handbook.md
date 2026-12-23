@@ -433,6 +433,8 @@ iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生
 ### 挂起与通话记录
 暂离 → 挂起再返回同一通；主动结束 → 到通话记录回看，再拨号会新开一通。
 
+iOS 安装包（iOS 16.2 及以上）：通话接通后离开 App，灵动岛和锁屏会显示角色头像、名字和通话时长，点一下回到通话；没有灵动岛的机型只在锁屏显示。它只是返回入口，离开 App 后角色的回复和语音输入可能暂停。不显示时，到系统设置的「糯米机 → 实时活动」查看是否已关闭。
+
 ## 群聊 | 群设置 | 导演 | 轮询 | 群友 | 群聊NPC | 群聊收藏 | 群聊转发 | 群聊表情包 | 成员名片 | 清理群聊记录 | 群聊装扮
 能力：建群、导演与轮询、群友（氛围 NPC）与生成群友、群聊心象、群聊译文、群聊语音条、群聊流式输出、群红包、公共话题盒、小游戏、默契避雷、谁最懂 TA、你画我猜、收藏与合并收藏、转发给角色、表情库管理、点头像看成员名片、按范围清理群聊记录、群聊装扮布局与看效果、全局聊天背景、心理援助热线卡片
 核对：[GroupChat.tsx](../apps/GroupChat.tsx)、[group-chat.md](group-chat.md#入口与操作)、[群友](../utils/groupChat/npc.ts)、[收藏](../utils/contentFavorites.ts)、[转发弹窗](../components/chat/ForwardTargetModal.tsx)、[表情库](../components/chat/StickerLibrary.tsx)、[角色名片](../components/chat/ChatCharacterProfile.tsx)、[范围清理](../utils/chatHistoryCleanup.ts)

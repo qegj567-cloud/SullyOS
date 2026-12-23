@@ -45,6 +45,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- 通讯通知（通知上显示角色头像）要求声明，见 docs/ios-native-push.md「角色头像」 -->
 	<key>NSUserActivityTypes</key>
 	<array>

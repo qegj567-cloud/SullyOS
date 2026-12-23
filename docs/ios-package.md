@@ -202,6 +202,10 @@ iOS 包定期把整合备份写进 `Documents/自动备份`，只留最近几份
 
 `Info.plist` 的 `UIBackgroundModes` 开了 `audio`，本地音乐切到后台或锁屏后继续播放。原生侧不设置 `AVAudioSession` 的类别：网页音频的会话由 WebKit 自己管理，应用设置的类别对它不生效，还可能打断正在播放的声音。
 
+## 灵动岛
+
+通话期间在灵动岛和锁屏显示「通话中」，见 [`ios-live-activity.md`](./ios-live-activity.md)。
+
 ## 震动
 
 iPhone 的网页内核不支持 `navigator.vibrate`。iOS 包启动时把它接到原生触感（`utils/iosHaptics.ts` 与 `ios/App/App/NativeHapticsPlugin.swift`），页面里照旧调用 `navigator.vibrate`。手机马达只能「敲一下」，振动模式里每段「震」换成一下触感，按时长分轻、中、重，停顿照原样排开。用户在系统设置里关了「系统触感」时不震。
@@ -238,7 +242,7 @@ iPhone 的网页内核不支持 `navigator.vibrate`。iOS 包启动时把它接�
 
 生活记录可以读取 Apple 健康的睡眠、步数、活动消耗和体能训练，经用户单独同意后把摘要发给角色；打包的账号要在 App ID 上打开 HealthKit 能力。角色锁住用户选定的 App 还在计划中。实现、审核风险与退路、要申请的权限与包名见 [`ios-screen-time-health.md`](./ios-screen-time-health.md)。
 
-其他原生能力（小组件、闹钟、灵动岛、来电等）和更多设备（iPad、Mac、Apple Watch）的后续方向记在 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
+其他原生能力（小组件、闹钟、灵动岛的更多用法、来电等）和更多设备（iPad、Mac、Apple Watch）的后续方向记在 [`plans/apple-platforms-roadmap.md`](../plans/apple-platforms-roadmap.md)。
 
 ## 模型请求的跨域
 
