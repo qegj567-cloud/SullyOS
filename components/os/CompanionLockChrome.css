@@ -55,4 +55,14 @@
 
 @keyframes companion-lock-reveal{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:scale(1)}}@keyframes companion-lock-scan{0%,100%{transform:translateX(0)}50%{transform:translateX(255%)}}@keyframes companion-lock-live-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.72)}}@keyframes companion-lock-idol-lights{from{transform:rotate(-3deg) scaleX(.97)}to{transform:rotate(4deg) scaleX(1.04)}}
 @media(max-height:690px){.companion-lock-time--archive{top:44%}.companion-lock-archive-seal{top:23%;width:min(27vw,136px)}.companion-lock-notice{top:58%}.companion-themed-lock--archive .companion-lock-notice{top:62%}.companion-lock-mag-caption{bottom:16%}}
+/* 横着的手机：时钟上移缩小，通知卡从下往上定位，两者不叠在一起；页眉和卡片避开左右刘海。 */
+html[data-sully-short] .companion-lock-time{top:16%}
+html[data-sully-short] .companion-lock-time strong{font-size:76px}
+html[data-sully-short] .companion-lock-time>span{margin-top:8px}
+html[data-sully-short] .companion-lock-notice{top:auto;bottom:calc(5% + var(--safe-bottom,0px) + 46px);left:max(7%,var(--safe-left,0px));right:max(7%,var(--safe-right,0px));gap:14px;padding:10px 18px}
+html[data-sully-short] :is(.companion-lock-tech-head,.companion-lock-mag-head,.companion-lock-archive-head){left:max(5%,var(--safe-left,0px));right:max(5%,var(--safe-right,0px))}
+html[data-sully-short] .companion-lock-time.companion-lock-time--magazine{left:52%;top:24%}
+html[data-sully-short] :is(.companion-lock-mag-caption,.companion-lock-archive-seal){display:none}
+html[data-sully-short] .companion-lock-mag-name{left:max(5%,var(--safe-left,0px))}
+html[data-sully-short] :is(.companion-lock-daybook,.companion-lock-cat-mark){left:max(6%,var(--safe-left,0px))}
 @media(prefers-reduced-motion:reduce){.companion-themed-lock *,.companion-themed-lock *::before,.companion-themed-lock *::after{animation-duration:.01ms!important;animation-iteration-count:1!important}}

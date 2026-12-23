@@ -76,7 +76,7 @@ function useHighlight(host: HTMLElement | null, element: Element | null, onGone:
 // 界面在 Shadow DOM 里，Tailwind 和 components/os 的 SegmentedControl 都进不来，所以样式和「浏览 / 选择」在这里自己写。
 // 高亮框用固定的蓝色加白边，不跟主题色：聊天常被改成和主题同色，跟着走就看不出框在哪里。
 const STYLE = `${OVERLAY_BAR_STYLE}
-  .panel { left:8px; right:8px; margin:0 auto; max-width:480px; max-height:46%; overflow-y:auto; overscroll-behavior:contain; padding:8px 12px 0; }
+  .panel { left:max(8px, var(--safe-left, 0px)); right:max(8px, var(--safe-right, 0px)); margin:0 auto; max-width:480px; max-height:46%; overflow-y:auto; overscroll-behavior:contain; padding:8px 12px 0; }
   .panel > :last-child { padding-bottom:12px; }
   .panel.top { top:calc(var(--chrome-top, 0px) + 8px); }
   .panel.bottom { bottom:calc(var(--safe-bottom, 0px) + 8px); }
@@ -146,7 +146,7 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
     setPosition(clampBubblePos(wanted.current.x, wanted.current.y, {
       // clampBubblePos 按正方形的球算，浮条更宽，把多出来的宽度从容器里扣掉
       parentW: origin.width - (rect.width - rect.height), parentH: origin.height, bubble: rect.height,
-      insetTop: safe.top, insetBottom: safe.bottom,
+      insetTop: safe.top, insetBottom: safe.bottom, insetLeft: safe.left, insetRight: safe.right,
     }));
   };
   const latestPlace = useRef(place);

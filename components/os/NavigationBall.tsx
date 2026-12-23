@@ -30,7 +30,7 @@ function measure(parent: HTMLElement) {
   const rect = parent.getBoundingClientRect(), style = getComputedStyle(parent), safe = readOverlaySafeInsets();
   return { rect, bounds: { parentW: rect.width, parentH: rect.height, bubble: SIZE,
     insetTop: Math.max(parseFloat(style.paddingTop) || 0, safe.top),
-    insetBottom: Math.max(parseFloat(style.paddingBottom) || 0, safe.bottom) } };
+    insetBottom: Math.max(parseFloat(style.paddingBottom) || 0, safe.bottom), insetLeft: safe.left, insetRight: safe.right } };
 }
 type NavigationActions = {
   onBack: () => void; onHome: () => void; onApi: () => void;

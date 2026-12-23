@@ -1022,8 +1022,9 @@ const PhoneShell: React.FC = () => {
           />
         )}
 
-        {!companionLockFrame && <div className="absolute top-24 w-full text-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]">
-           <div className="sully-lockscreen-time text-8xl tracking-tighter opacity-95 font-bold">
+        {/* 横着的手机屏幕矮：时钟上移缩小，通知卡从它下面开始，不叠在一起 */}
+        {!companionLockFrame && <div className="absolute top-24 short:top-8 w-full text-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]">
+           <div className="sully-lockscreen-time text-8xl short:text-7xl tracking-tighter opacity-95 font-bold">
              {virtualTime.hours.toString().padStart(2,'0')}<span className="animate-pulse">:</span>{virtualTime.minutes.toString().padStart(2,'0')}
            </div>
            {acnhSkin ? (
@@ -1042,7 +1043,7 @@ const PhoneShell: React.FC = () => {
         </div>
 
         {!companionLockFrame && unreadCount > 0 && (
-            <div className="absolute top-[40%] left-4 right-4 animate-slide-up">
+            <div className="absolute top-[40%] short:top-36 left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] animate-slide-up">
                 <div className={`sully-lockscreen-notice rounded-2xl p-4 shadow-lg border flex items-center gap-4 ${reducedBlur ? 'bg-slate-900/70 border-white/20' : 'bg-white/20 backdrop-blur-md border-white/10'}`}>
                     <div className="sully-lockscreen-notice-icon w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center text-white shrink-0 shadow-sm">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6"><path fillRule="evenodd" d="M4.804 21.644A6.707 6.707 0 0 0 6 21.75a6.721 6.721 0 0 0 3.583-1.029c.774.182 1.584.279 2.417.279 5.322 0 9.75-3.97 9.75-9 0-5.03-4.428-9-9.75-9s-9.75 3.97-9.75 9c0 2.409 1.025 4.587 2.674 6.192.232.226.277.428.254.543a3.73 3.73 0 0 1-.814 1.686.75.75 0 0 0 .44 1.223ZM8.25 10.875a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25ZM10.875 12a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Zm4.875-1.125a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Z" clipRule="evenodd" /></svg>

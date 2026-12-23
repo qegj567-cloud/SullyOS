@@ -57,13 +57,18 @@ const readExpandedBottom = (): number | null => {
 // 把父容器（PhoneShell 外壳）的 padding 与安全区合成球要让出的高度。
 // 只在每次拖拽手势开始（pointerdown）时调一次并缓存进 dragState：
 // safe-area 读取可能触发样式计算 / 探针读取，放进高频 pointermove 会抖。
-const computeInsets = (parent: HTMLElement): { insetTop: number; insetBottom: number } => {
+const computeInsets = (parent: HTMLElement) => {
   const cs = window.getComputedStyle(parent);
-  return resolveInsets({
-    padTop: parseFloat(cs.paddingTop) || 0,
-    padBottom: parseFloat(cs.paddingBottom) || 0,
-    safeTop: readOverlaySafeInsets().top,
-  });
+  const safe = readOverlaySafeInsets();
+  return {
+    ...resolveInsets({
+      padTop: parseFloat(cs.paddingTop) || 0,
+      padBottom: parseFloat(cs.paddingBottom) || 0,
+      safeTop: safe.top,
+    }),
+    insetLeft: safe.left,
+    insetRight: safe.right,
+  };
 };
 
 const GlobalMiniPlayer: React.FC = () => {
@@ -95,7 +100,7 @@ const GlobalMiniPlayer: React.FC = () => {
     startX: number; startY: number;
     offX: number; offY: number;
     parentW: number; parentH: number;
-    insetTop: number; insetBottom: number;
+    insets: ReturnType<typeof computeInsets>;
     moved: boolean;
     pointerId: number | null;
   } | null>(null);
@@ -194,8 +199,6 @@ const GlobalMiniPlayer: React.FC = () => {
     if (!parent) return;
     const parentRect = parent.getBoundingClientRect();
     const bubbleRect = el.getBoundingClientRect();
-    const { insetTop, insetBottom } = computeInsets(parent);
-
     dragState.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -203,8 +206,7 @@ const GlobalMiniPlayer: React.FC = () => {
       offY: e.clientY - bubbleRect.top,
       parentW: parentRect.width,
       parentH: parentRect.height,
-      insetTop,
-      insetBottom,
+      insets: computeInsets(parent),
       moved: false,
       pointerId: e.pointerId,
     };
@@ -245,8 +247,7 @@ const GlobalMiniPlayer: React.FC = () => {
       {
         parentW: ds.parentW,
         parentH: ds.parentH,
-        insetTop: ds.insetTop,
-        insetBottom: ds.insetBottom,
+        ...ds.insets,
       },
     );
     setPos(next);
@@ -279,11 +280,12 @@ const GlobalMiniPlayer: React.FC = () => {
   // 折叠态：小圆球（可拖动、长按隐藏、单击展开）
   if (!expanded) {
     const positional: React.CSSProperties = pos
-      ? { left: pos.x, top: pos.y }
-      : { right: 12, bottom: 12 };
+      ? { left: pos.x, top: pos.y, '--ball-x': `${pos.x}px`, '--ball-y': `${pos.y}px` } as React.CSSProperties
+      : { right: 'calc(var(--safe-right, 0px) + 12px)', bottom: 12 };
     return (
       <div
         ref={wrapRef}
+        data-placed={pos ? 'ball' : undefined}
         className="sully-floating-ball absolute z-[55] pointer-events-none"
         style={positional}
       >
@@ -336,8 +338,9 @@ const GlobalMiniPlayer: React.FC = () => {
   return (
     <div
       ref={expandedRef}
-      className="sully-floating-ball absolute left-3 right-3 z-[55] pointer-events-none"
-      style={{ bottom: expandedBottom != null ? expandedBottom : 12 }}
+      className="sully-floating-ball absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-[55] pointer-events-none"
+      data-placed={expandedBottom != null ? 'bar' : undefined}
+      style={expandedBottom != null ? { bottom: expandedBottom, '--bar-bottom': `${expandedBottom}px` } as React.CSSProperties : { bottom: 12 }}
     >
       <div
         className="sully-mini-player-panel pointer-events-auto flex items-center gap-2.5 rounded-2xl pl-1.5 pr-2.5 py-2 relative overflow-hidden animate-fade-in"

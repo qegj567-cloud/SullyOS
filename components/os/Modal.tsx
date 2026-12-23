@@ -47,9 +47,11 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
     if (!isOpen) return null;
 
     return (
-        <div role="dialog" aria-modal="true" className={`fixed inset-0 z-[100] flex items-center justify-center p-6 animate-fade-in ${className}`} style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1rem)', paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
+        <div role="dialog" aria-modal="true" className={`fixed inset-0 z-[100] flex items-center justify-center p-6 pl-[max(1.5rem,var(--safe-left,0px))] pr-[max(1.5rem,var(--safe-right,0px))] animate-fade-in ${className}`} style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1rem)', paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative w-full max-w-[340px] max-h-full flex flex-col min-h-0 p-5 bg-white text-slate-800 rounded-3xl shadow-2xl overflow-hidden">
+            {/* 横着的手机：加宽换正文高度；再弹出键盘时放不下固定的头尾，整张卡片一起滚。
+                带 ! 是因为聊天打开时预编译样式排在后面，同名的普通类会盖过变体 */}
+            <div className="relative w-full max-w-[340px] short:max-w-[560px] max-h-full flex flex-col min-h-0 short-kb:!block short-kb:!overflow-y-auto p-5 short:p-4 bg-white text-slate-800 rounded-3xl shadow-2xl overflow-hidden">
                 <div className="flex items-start justify-between gap-3 shrink-0">
                     <h3 className="mt-1 min-w-0 text-lg font-bold text-slate-800">{title}</h3>
                     {/* 右上角的叉是弹窗唯一的退出口；伪元素把可点范围扩到 44px */}
@@ -68,7 +70,7 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
                     ref={bodyRef}
                     onScroll={scrollFade ? updateMoreBelow : undefined}
                     // 四周留几像素给输入框的描边和阴影：滚动区会裁掉贴边的描边
-                    className="mt-2 -mx-1.5 px-1.5 pt-1 pb-1.5 -mb-1.5 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
+                    className="mt-2 -mx-1.5 px-1.5 pt-1 pb-1.5 -mb-1.5 min-h-0 max-h-[60vh] short:!max-h-none short-kb:!overflow-visible overflow-y-auto overscroll-contain no-scrollbar"
                     style={scrollFade && moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
                 >
                     {/* 包一层给 ResizeObserver 盯内容高度，内容变长时渐隐跟着出现 */}

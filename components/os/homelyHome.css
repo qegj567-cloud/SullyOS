@@ -155,3 +155,14 @@
  .homely-feedback{top:calc(var(--chrome-top,0px) + 78px);left:auto;right:16px;max-width:45%}
 }
 @media(max-height:550px){.homely-schedule{max-height:74px;margin-top:7px;padding-top:6px}.homely-heading{top:calc(var(--chrome-top,0px) + 12px)}.homely-scene .homely-chat{bottom:var(--homely-clearance)}.homely-scene .home-phone-launch{left:clamp(180px,calc(46% - 80px),260px);bottom:var(--homely-clearance)}}
+
+/* 横着的手机：导航排成一行，把高度留给小屋和入住页；贴边的控件避开左右刘海。 */
+html[data-sully-short] .homely-desktop{--homely-dock-height:60px}
+html[data-sully-short] .homely-launcher{max-width:600px;grid-template:44px/minmax(0,1.4fr) minmax(0,1fr) 52px auto;gap:0 8px;padding:6px 12px}
+html[data-sully-short] .homely-quick-apps{grid-column:auto;gap:4px;border-bottom:0;padding:0 8px 0 0;border-right:1px solid var(--animal-border-color)}
+html[data-sully-short] :is(.homely-heading,.homely-moments){left:max(32px,var(--safe-left,0px))}
+html[data-sully-short] .homely-feedback{left:max(20px,var(--safe-left,0px))}
+html[data-sully-short] .homely-scene .homely-chat{right:max(12px,var(--safe-right,0px))}
+html[data-sully-short] .homely-scene .homely-chat-open{right:max(20px,var(--safe-right,0px))}
+html[data-sully-short] .homely-drawer-backdrop{padding-left:max(12px,var(--safe-left,0px));padding-right:max(12px,var(--safe-right,0px))}
+html[data-sully-short] .homely-scene .home-life-overlay:not(.homely-chat){padding-bottom:var(--homely-clearance)}

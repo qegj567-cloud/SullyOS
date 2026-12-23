@@ -315,7 +315,7 @@ const MobileGameHome: React.FC = () => {
             {!mgStyle.dark && <div className="absolute inset-0 pointer-events-none"
                 style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 22%, rgba(255,255,255,0) 86%, rgba(206,188,232,0.1) 100%)' }} />}
 
-            <div className="relative h-full overflow-y-auto no-scrollbar px-5"
+            <div className="relative h-full overflow-y-auto no-scrollbar pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] short:!pt-[calc(var(--chrome-top)+0.25rem)]"
                 style={{ paddingTop: 'calc(var(--safe-top, 0px) + 0.75rem)', paddingBottom: '7.5rem' }}>
 
                 {/* ===== 报头 Masthead ===== */}
@@ -344,7 +344,7 @@ const MobileGameHome: React.FC = () => {
                 {mgPaletteOpen && (
                     <>
                         <div className="fixed inset-0 z-[60]" onClick={() => setMgPaletteOpen(false)} />
-                        <div className="absolute right-0 z-[61] w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
+                        <div className="absolute right-[var(--safe-right,0px)] short:!top-[calc(var(--chrome-top)+2.5rem)] short:max-h-[calc(100%-var(--chrome-top)-var(--safe-bottom,0px)-3rem)] short:overflow-y-auto z-[61] w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
                             style={{ top: 'calc(var(--safe-top, 0px) + 2.9rem)', background: 'var(--mg-drawer)', border: '1.5px solid var(--mg-card-line)', boxShadow: '0 10px 26px var(--mg-glow20)' }}>
                             <div className="flex items-center gap-1.5 mb-2.5">
                                 <span className="w-4 h-4" style={{ color: PAL.grape }}>{MG_PALETTE_ICON}</span>
@@ -544,7 +544,7 @@ const MobileGameHome: React.FC = () => {
             </div>
 
             {/* ===== 底部 Dock ===== */}
-            <div className="absolute bottom-0 left-0 w-full px-3.5 z-30 pointer-events-none" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.75rem)' }}>
+            <div className="absolute bottom-0 left-0 w-full pl-[max(0.875rem,var(--safe-left,0px))] pr-[max(0.875rem,var(--safe-right,0px))] z-30 pointer-events-none" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.75rem)' }}>
                 <div data-pet-ledge="" className="relative pointer-events-auto rounded-[1.9rem] px-3 py-2.5 flex items-end justify-between"
                     style={{ background: 'var(--mg-dock)', border: '1px solid var(--mg-dock-line)', boxShadow: '0 -6px 30px var(--mg-glow20), inset 0 1px 0 var(--mg-dock-line)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
                     <DockItem item={shortcut('mobilegame-dock-chat',AppID.Chat)} cn="消息" unread={totalUnread} />
@@ -563,8 +563,8 @@ const MobileGameHome: React.FC = () => {
 
             {/* ===== 全部应用抽屉 ===== */}
             {drawerOpen && (
-                <div className="absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--mg-drawer)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }} onClick={() => setDrawerOpen(false)}>
-                    <div className="flex items-center justify-between px-6" style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1.25rem)', paddingBottom: '0.5rem' }}>
+                <div className="sully-side-inset absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--mg-drawer)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }} onClick={() => setDrawerOpen(false)}>
+                    <div className="flex items-center justify-between px-6 short:!pt-[var(--chrome-top)]" style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1.25rem)', paddingBottom: '0.5rem' }}>
                         <h2 className="text-lg tracking-wide" style={{ fontFamily: FONT_CN, color: PAL.grape }}>全部应用</h2>
                         <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭" className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
                             <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke={PAL.ink} strokeWidth="2.5"><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>

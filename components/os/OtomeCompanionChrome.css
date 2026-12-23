@@ -205,3 +205,25 @@
     animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important;
   }
 }
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-otome-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .otome-book-dock{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(0px,var(--safe-left,0px));padding-right:max(0px,var(--safe-right,0px))}
+html[data-sully-short] .otome-daybook-header{top:calc(var(--chrome-top,0px) + 4px);height:58px}
+html[data-sully-short] .otome-daybook-title strong{font-size:24px}
+html[data-sully-short] .otome-daybook-title :is(strong,small){margin-top:3px}
+html[data-sully-short] .otome-keepsake-balance{padding:4px 48px 4px 16px;min-width:0}
+html[data-sully-short] .otome-keepsake-balance i{width:20px}
+html[data-sully-short] .otome-keepsake-balance span{white-space:nowrap}
+html[data-sully-short] .otome-season-letter{top:calc(var(--chrome-top,0px) + 70px);width:min(42%,260px);height:50px;gap:16px;padding:3px 16px}
+html[data-sully-short] .otome-letter-seal{width:30px}
+html[data-sully-short] .otome-letter-copy strong{margin-top:3px;font-size:14px;line-height:1.2}
+html[data-sully-short] .otome-letter-copy em{margin-top:3px}
+html[data-sully-short] .otome-stage-toolbar{top:calc(var(--chrome-top,0px) + 128px)}
+html[data-sully-short] .otome-stage-toolbar button{gap:6px;padding:9px 14px}
+html[data-sully-short] .otome-bookmark-rail{top:calc(var(--chrome-top,0px) + 70px);width:150px;gap:3px}
+html[data-sully-short] .otome-bookmark-rail button{min-height:0;height:38px;padding:4px 8px 4px 6px}
+html[data-sully-short] .otome-bookmark-rail :is(svg,img.home-shortcut-icon){width:18px}
+html[data-sully-short] .otome-bookmark-copy strong{margin-top:3px}
+html[data-sully-short] .otome-episode-ribbon{bottom:calc(66px + var(--safe-bottom,0px));height:44px;padding:4px 16px}
+html[data-sully-short] .otome-episode-ribbon>span{font-size:6px;letter-spacing:0}

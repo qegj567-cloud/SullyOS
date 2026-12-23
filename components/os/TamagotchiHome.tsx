@@ -313,7 +313,7 @@ const LiveBoard = React.memo<{
         ? 'linear-gradient(100deg, rgba(15,11,28,0.88) 0%, rgba(15,11,28,0.55) 48%, rgba(15,11,28,0.82) 100%)'
         : 'linear-gradient(100deg, rgba(253,250,246,0.92) 0%, rgba(253,250,246,0.62) 48%, rgba(253,250,246,0.88) 100%)';
     return (
-        <div className="absolute inset-x-4 z-[32] rounded-[1.15rem] overflow-hidden h-[4.8rem]"
+        <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-[32] rounded-[1.15rem] overflow-hidden h-[4.8rem]"
             style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 4.55rem)', border: `1.5px solid ${PAL.frameSoft}`, boxShadow: dark ? '0 6px 16px rgba(0,0,0,0.35)' : '0 6px 16px var(--tg-glow25)' }}>
             {/* 底：自定义图，或角色头像拉伸铺底（攻略本选人那味儿）；按明暗罩玻璃纱 */}
             {bgImg ? (
@@ -591,7 +591,7 @@ const FullStage = React.memo<{
 // ─── 墙上的日程挂牌：写着 ta 此刻在干嘛；点开垂下当日全程卷轴 ────────
 // 跟随界面风格（细线半透卡 + 内描边），端端正正不摇晃。
 const HangingSign = React.memo<{ text: string; onTap: () => void }>(({ text, onTap }) => (
-    <div className="absolute left-[6%] z-[30] flex flex-col items-center pointer-events-none"
+    <div className="absolute left-[6%] short:left-[calc(max(1rem,var(--safe-left,0px))+3.5rem)] z-[30] flex flex-col items-center pointer-events-none"
         style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 9.15rem)' }}>
         {/* 两根吊绳（挂在顶部横幅正下方，不悬空） */}
         <div className="flex gap-6">
@@ -617,7 +617,7 @@ const HangingSign = React.memo<{ text: string; onTap: () => void }>(({ text, onT
 const DayScroll = React.memo<{ slots: { time: string; text: string; passed: boolean; current: boolean }[]; onPeek: (i: number) => void; onClose: () => void }>(({ slots, onPeek, onClose }) => (
     <>
         <div className="absolute inset-0 z-[85]" onClick={onClose} />
-        <div className="absolute left-4 right-[22%] z-[86] rounded-2xl px-4 pt-3 pb-4 animate-pop-in"
+        <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[22%] short:!top-[calc(var(--chrome-top)+0.75rem)] z-[86] rounded-2xl px-4 pt-3 pb-4 animate-pop-in"
             style={{
                 top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 12.6rem)',
                 background: PAL.cardHi,
@@ -661,11 +661,11 @@ const WorldPortals = React.memo<{ onHome: () => void; onDream: () => void }>(({ 
         { key: 'dream', label: '梦境', en: 'DREAM', icon: ICON.moon, onClick: onDream },
     ].filter(p => p.key !== 'kanata' || !kanata.props.hidden);
     return (
-        <div className="absolute right-3 z-[35] flex flex-col items-center" style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 10rem)' }}>
+        <div className="absolute right-[max(0.75rem,var(--safe-right,0px))] short:!top-[calc(var(--chrome-top)+9.75rem)] z-[35] flex flex-col short:flex-row items-center short:gap-2" style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 10rem)' }}>
             {portals.map((p, i) => (
                 <React.Fragment key={p.key}>
                     {i > 0 && (
-                        <div className="flex flex-col items-center py-0.5 pointer-events-none">
+                        <div className="flex flex-col short:hidden items-center py-0.5 pointer-events-none">
                             <span style={{ width: 1, height: 7, background: PAL.frameSoft }} />
                             <span className="text-[6px] leading-none my-0.5" style={{ color: PAL.frame }}>◆</span>
                             <span style={{ width: 1, height: 7, background: PAL.frameSoft }} />
@@ -690,7 +690,7 @@ const FloorPhone = React.memo<{ unread: number; open: boolean; msgs: { id: numbe
     ({ unread, open, msgs, onToggle, onChat }) => (
         <>
             <button onClick={onToggle} aria-label="ta 的手机"
-                className="absolute left-4 z-[30] active:scale-90 transition-transform"
+                className="absolute left-[max(1rem,var(--safe-left,0px))] z-[30] active:scale-90 transition-transform"
                 style={{ bottom: 'calc(var(--safe-bottom, 0px) + 7.6rem)' }}>
                 <div className="relative w-9 h-12 rounded-[10px] p-[3px] rotate-[-8deg]"
                     style={{
@@ -713,7 +713,7 @@ const FloorPhone = React.memo<{ unread: number; open: boolean; msgs: { id: numbe
             {open && (
                 <>
                     <div className="absolute inset-0 z-[85]" onClick={onToggle} />
-                    <div className="absolute left-4 right-[24%] z-[86] rounded-2xl px-3.5 py-3 animate-pop-in"
+                    <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[24%] short:!bottom-[calc(var(--safe-bottom,0px)+1rem)] short:max-h-[calc(100%-var(--chrome-top)-var(--safe-bottom,0px)-1.5rem)] short:overflow-y-auto z-[86] rounded-2xl px-3.5 py-3 animate-pop-in"
                         style={{
                             bottom: 'calc(var(--safe-bottom, 0px) + 11rem)',
                             background: 'rgba(255,255,255,0.96)', border: `2px solid ${PAPER.line}`, boxShadow: '0 10px 26px var(--tg-glow35)',
@@ -1086,7 +1086,7 @@ const TamagotchiHome: React.FC = () => {
             `}</style>
 
             {/* ===== 报头（高级横幅，参考稿）：细线环头像 · 衬线名字 · Lv·时间 · 经验条 · 调色/通话圆钮 ===== */}
-            <div className="absolute top-0 inset-x-0 z-[40] px-3" style={{ paddingTop: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 0.7rem)' }}>
+            <div className="absolute top-0 inset-x-0 z-[40] pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))]" style={{ paddingTop: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 0.7rem)' }}>
                 {char ? (
                     <div className="relative flex items-center gap-3 rounded-[1.4rem] pl-2 pr-2.5 py-2"
                         style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 5px 16px var(--tg-glow25)' }}>
@@ -1138,7 +1138,7 @@ const TamagotchiHome: React.FC = () => {
             {paletteOpen && (
                 <>
                     <div className="absolute inset-0 z-[45]" onClick={() => setPaletteOpen(false)} />
-                    <div className="absolute right-4 z-50 w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
+                    <div className="absolute right-[max(1rem,var(--safe-right,0px))] short:!top-[calc(var(--chrome-top)+0.5rem)] short:max-h-[calc(100%-var(--chrome-top)-var(--safe-bottom,0px)-1rem)] short:overflow-y-auto z-50 w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
                         style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 4.6rem)', background: PAL.cardHi, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 10px 26px var(--tg-glow35)' }}>
                         <div className="absolute inset-[4px] rounded-[0.85rem] pointer-events-none" style={{ border: '1px solid var(--tg-frame-a22)' }} />
                         <div className="flex items-center gap-1.5 mb-2.5">
@@ -1234,7 +1234,7 @@ const TamagotchiHome: React.FC = () => {
 
                     {/* 观察旁白（点家具后出现，贴在 dock 上方） */}
                     {observation && (
-                        <div className="absolute inset-x-4 z-[38] px-3.5 py-2.5 rounded-2xl"
+                        <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-[38] px-3.5 py-2.5 rounded-2xl"
                             style={{ bottom: 'calc(var(--safe-bottom, 0px) + 7.4rem)', background: 'rgba(255,255,255,0.92)', border: `1.5px solid ${PAPER.lineSoft}`, boxShadow: '0 4px 12px var(--tg-glow25)' }}>
                             <div className="flex justify-between items-start">
                                 <span className="text-[8px] font-bold tracking-[0.28em]" style={{ fontFamily: FONT_PX, color: PAPER.dim }}>OBSERVATION ✦</span>
@@ -1245,7 +1245,7 @@ const TamagotchiHome: React.FC = () => {
                     )}
 
                     {/* ===== 五键 dock（高级细线双语版，参考稿）：约会 / 聊天 / 全部(星徽) / 记忆 / 设置 ===== */}
-                    <div data-pet-ledge="" className="absolute inset-x-4 z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
+                    <div data-pet-ledge="" className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-[40]" style={{ bottom: 'calc(var(--safe-bottom, 0px) + 0.9rem)' }}>
                         <div className="relative rounded-[1.7rem] px-4 pt-2.5 pb-2 flex items-end justify-between"
                             style={{ background: PAL.card, border: `1.5px solid ${PAL.frameSoft}`, boxShadow: '0 8px 22px var(--tg-glow35)' }}>
                             <div className="absolute inset-[4px] rounded-[1.45rem] pointer-events-none" style={{ border: '1px solid var(--tg-frame-a22)' }} />
@@ -1300,7 +1300,7 @@ const TamagotchiHome: React.FC = () => {
 
             {/* ===== 全部应用抽屉（逃生舱口：外观 / 全部 App 都在这） ===== */}
             {drawerOpen && (
-                <div className="absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--tg-drawer)' }} onClick={() => setDrawerOpen(false)}>
+                <div className="sully-side-inset absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--tg-drawer)' }} onClick={() => setDrawerOpen(false)}>
                     <div className="flex items-center justify-between px-6" style={{ paddingTop: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 1.25rem)', paddingBottom: '0.5rem' }}>
                         <h2 className="text-lg tracking-wide" style={{ fontFamily: FONT_CN, color: PAL.ink }}>全部应用</h2>
                         <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭"

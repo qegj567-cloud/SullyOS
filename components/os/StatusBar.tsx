@@ -140,7 +140,7 @@ const StatusBar: React.FC = () => {
          非 iOS standalone（安卓/桌面浏览器无系统状态栏）仍渲染，作为虚拟手机自己的状态栏。 */}
       {!hideOsStatusBar && (
       <div
-          className="sully-statusbar w-full flex justify-between items-start px-6 text-[11px] font-bold z-50 absolute top-0 left-0 bg-transparent transition-colors duration-500 select-none pointer-events-none"
+          className="sully-statusbar w-full flex justify-between items-start pl-[max(1.5rem,var(--safe-left,0px))] pr-[max(1.5rem,var(--safe-right,0px))] text-[11px] font-bold z-50 absolute top-0 left-0 bg-transparent transition-colors duration-500 select-none pointer-events-none"
           style={{
               // 桌面跟桌面字色；进了 App 由 index.html 的规则改成默认深字、按顶栏的 data-statusbar-tone 换色，见 docs/ui-conventions.md「顶栏与状态栏」
               color: `var(--sully-statusbar-fg, ${textColor})`,

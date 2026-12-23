@@ -77,11 +77,11 @@ const ErrorDialog: React.FC<ErrorDialogProps> = ({ isOpen, title, details, advic
     };
 
     return (
-        <div className="sully-system-ui fixed inset-0 z-[110] flex items-center justify-center p-4 animate-fade-in" style={{ zIndex: 10000 }}>
+        <div className="sully-system-ui fixed inset-0 z-[110] flex items-center justify-center p-4 short:pb-[max(1rem,var(--safe-bottom,0px))] animate-fade-in" style={{ zIndex: 10000 }}>
             <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 text-center animate-pop-in">
+            <div className="relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] short:max-w-[440px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 short:pt-5 short:pb-4 text-center animate-pop-in">
                 <div className="min-h-0 overflow-y-auto">
-                    <div className="w-12 h-12 mx-auto mb-3.5 rounded-full bg-red-50 text-red-600 flex items-center justify-center">
+                    <div className="w-12 h-12 short:w-10 short:h-10 mx-auto mb-3.5 short:mb-2 rounded-full bg-red-50 text-red-600 flex items-center justify-center">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                         </svg>
@@ -104,7 +104,7 @@ const ErrorDialog: React.FC<ErrorDialogProps> = ({ isOpen, title, details, advic
                         </details>
                     )}
                 </div>
-                <div className="shrink-0 mt-5 grid grid-cols-2 gap-2.5">
+                <div className="shrink-0 mt-5 short:mt-4 grid grid-cols-2 gap-2.5">
                     <button
                         onClick={handleCopy}
                         className="min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-600 active:scale-95 transition-transform"
