@@ -20,6 +20,7 @@ const { reiClient } = vi.hoisted(() => ({
     getKnownServerFeatures: (): string[] | null => null,
     setServerFeatures: () => {},
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
   },
 }));

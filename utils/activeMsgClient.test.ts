@@ -15,6 +15,7 @@ const { reiClient } = vi.hoisted(() => ({
     init: vi.fn(),
     clearClientState: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     getVapidPublicKey: vi.fn(),
@@ -93,8 +94,8 @@ it('已经停止的即时请求不会开始准备或上传下一轮状态', asyn
   } finally { fetchSpy.mockRestore(); }
 });
 
-/** 只需要 putClientState 这一个方法，其余 InternalReiClient 成员用不到。 */
-const clientWith = (impl: any) => ({ putClientState: impl, getKnownServerFeatures: () => null } as any);
+/** 只需要 syncClientState 这一个方法，其余 InternalReiClient 成员用不到。 */
+const clientWith = (impl: any) => ({ syncClientState: impl, getKnownServerFeatures: () => null } as any);
 
 // 假时钟：重试退避是真的 setTimeout（400ms + 1200ms），实测跑满 4s。
 // 用 advanceTimersByTimeAsync 把等待推掉，测的还是同一段逻辑。
@@ -840,7 +841,7 @@ describe('scheduleCharacterTask 与欠着的即时对话 chat 段', () => {
 describe('clearNamespaceValuesOrThrow', () => {
   const clientWithState = (entries: any[], put = vi.fn().mockResolvedValue({ success: true })) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
-    putClientState: put,
+    syncClientState: put,
     getKnownServerFeatures: () => null,
   } as any);
 
@@ -886,11 +887,11 @@ describe('clearNamespaceValuesOrThrow', () => {
   it('读不到云端状态 → 抛错（调用方按「没清掉」提示，不能当成清干净了）', async () => {
     const client = {
       getClientState: vi.fn().mockResolvedValue({ success: false, error: { message: 'D1 busy' } }),
-      putClientState: vi.fn(),
+      syncClientState: vi.fn(),
       getKnownServerFeatures: () => null,
     } as any;
     await expect(clearNamespaceValuesOrThrow(client, 'amsg:char:char-1')).rejects.toThrow(/D1 busy/);
-    expect(client.putClientState).not.toHaveBeenCalled();
+    expect(client.syncClientState).not.toHaveBeenCalled();
   });
 
   it('写空失败 → 抛错', async () => {

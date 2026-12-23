@@ -1975,9 +1975,28 @@ const withValueHash = async <T extends { key: string; value?: string | null }>(
 
 type ClientStateWrite = Awaited<ReturnType<ReiClient['putClientState']>>;
 
+/** 还没写完的 client_state 同步；一次同步可能分几趟请求，全部发完才算写完。 */
+const stateWritesInFlight = new Set<Promise<unknown>>();
+let stateWriteHolds = 0;
+
+/**
+ * 暂停 client_state 写入，返回恢复函数（重复调用无害）。
+ *
+ * 清空云端状态时用：首发和补发之间云端被清空的话，补发会把整份角色上下文（含聊天原文）
+ * 写回去。暂停期间新的写入直接报错，由各调用方原有的重试处理。
+ */
+export const holdClientStateWrites = (): (() => void) => {
+  let held = true;
+  stateWriteHolds += 1;
+  return () => {
+    if (held) stateWriteHolds -= 1;
+    held = false;
+  };
+};
+
 /**
  * 所有 client_state 写入的咽喉。支持哈希条目的 Worker 上，很少变的大条目先只发内容哈希，
- * 云端说对不上的再补发完整内容；返回值合并成一次写入的样子，调用方不用知道分了几趟。
+ * 云端说对不上的再补发完整内容（SDK 的 syncClientState），调用方不用知道分了几趟。
  * 本机不记「传过什么」：云端那份可能被别的入口改过或清过，有没有只听云端的。
  * 补发那趟没成就按整批失败算，调用方照旧整批重试（条件写，重复写同一份无害）。
  */
@@ -1985,34 +2004,20 @@ const putCloudClientState = async (
   client: ReiClient,
   entries: Array<{ namespace: string; key: string; value: string | null; updatedAt: number; owner?: { type: string; id: string; label?: string } }>,
 ): Promise<ClientStateWrite> => {
-  const full = entries.map(entry => stampCloudWrite(client, entry));
-  if (!client.getKnownServerFeatures()?.includes('client-state-value-hash')) return client.putClientState(full);
-
-  const probe = await Promise.all(full.map(withValueHash));
-  const first = await client.putClientState(probe);
-  if (first?.success !== true) return first;
-  const data = first.data ?? {};
-  // Worker 退回旧版后不认哈希条目，会逐条拒掉：同样补发，并把过期的特性位作废。
-  const unsupported = (data.rejected ?? []).filter((item: any) => item.code === 'INVALID_STATE_VALUE' && probe[item.index] !== full[item.index]);
-  if (unsupported.length > 0) await forgetWorkerFeatures(client);
-  const required = new Set([...(data.valueRequired ?? []), ...unsupported].map(stateEntryId));
-  const resend = full.flatMap((entry, index) => (probe[index] !== entry && required.has(stateEntryId(entry)) ? [index] : []));
-  if (resend.length === 0) return first;
-
-  const second = await client.putClientState(resend.map((index) => full[index]));
-  if (second?.success !== true) return second;
-  const merged: Record<string, any> = { ...data };
-  delete merged.valueRequired;
-  for (const count of ['upserted', 'skipped', 'deleted', 'unknown'] as const) {
-    if (second.data?.[count] !== undefined) merged[count] = (merged[count] ?? 0) + second.data[count];
+  if (stateWriteHolds > 0) throw new Error('正在清空云端数据，本次同步未执行。');
+  const hadFeatures = client.getKnownServerFeatures() !== null;
+  const write = client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
+    minHashBytes: MIN_HASHED_STATE_BYTES,
+    shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
+  });
+  stateWritesInFlight.add(write);
+  try {
+    return await write;
+  } finally {
+    stateWritesInFlight.delete(write);
+    // SDK 发现 Worker 退回了旧版时只清自己手上的特性位，存在全局配置里的那份要一起作废。
+    if (hadFeatures && client.getKnownServerFeatures() === null) await forgetWorkerFeatures(client);
   }
-  merged.skippedEntries = [...(data.skippedEntries ?? []), ...(second.data?.skippedEntries ?? [])];
-  // 序号换算回调用方给的那一批；第一趟里因为不认哈希被拒的已经补发过了。
-  merged.rejected = [
-    ...(data.rejected ?? []).filter((item: any) => !unsupported.includes(item)),
-    ...(second.data?.rejected ?? []).map((item: any) => ({ ...item, index: resend[item.index] })),
-  ];
-  return { ...first, data: merged };
 };
 
 /**
@@ -4573,8 +4578,8 @@ export const ActiveMsgClient = {
     }
   },
 
-  // 满血同步：把一批角色的最新 fire_pack 合成一次 putClientState 上传（amsgStateSync
-  // 打脏后在微任务里合批调用；iOS 切后台只有几秒存活窗口，多角色也必须一次请求写完）。
+  // 满血同步：把一批角色的最新 fire_pack 合批上传（amsgStateSync 打脏后合批调用）。条目多时
+  // 按单批上限切开、同时发出：iOS 切后台只有几秒存活窗口，多角色不能排队一批批等。
   // 这里只是拿最新聊天状态去刷新云端那份，失败由调用方 warn（沿用上一份，上下文旧一点）。
   async syncCharFirePacks(items: Array<{
     char: CharacterProfile;
@@ -4608,7 +4613,7 @@ export const ActiveMsgClient = {
     const authorizedNamespaces = new Set(items.filter(item => item.isCurrent?.() !== false).map(item => amsgStateNamespace(item.char.id)));
     const authorizedEntries = entries.filter(entry => authorizedNamespaces.has(entry.namespace));
     if (!authorizedEntries.length) return;
-    for (const batch of chunkClientStateEntries(authorizedEntries)) {
+    await Promise.all(chunkClientStateEntries(authorizedEntries).map(async (batch) => {
       const response = await putCloudClientState(client, batch);
       if (!response?.success) {
         throw new Error(formatAmsgServerError(response, '上传云端状态失败。'));
@@ -4645,7 +4650,7 @@ export const ActiveMsgClient = {
         ...(skipped ?? []).map(s => `${s.namespace}/${s.key}`),
       ]);
       ackStoppedReplyReceipts(batch.filter(e => !notApplied.has(`${e.namespace}/${e.key}`)));
-    }
+    }));
     // 同步已经落定，顺路把这几个角色的存量空壳清一遍（每角色一次，失败只 warn）。
     await sweepSidechannelShells(client, items.filter(item => item.isCurrent?.() !== false).map(item => item.char.id));
   },
@@ -5532,7 +5537,14 @@ export const ActiveMsgClient = {
     // 清云端状态可能连用户密钥一起换代：握手缓存作废，之后的第一次调用重新 init。
     invalidateClientCache();
     const client = createClient(config);
-    const response = await client.clearClientState();
+    const release = holdClientStateWrites();
+    let response;
+    try {
+      await Promise.allSettled([...stateWritesInFlight]);
+      response = await client.clearClientState();
+    } finally {
+      release();
+    }
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '清除云端状态失败。'));
     }

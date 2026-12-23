@@ -52,6 +52,7 @@ export class ReplyRun {
     private assistantIds = new Set<number>();
     private sealed = false;
     get hasAssistantMessage(): boolean { return this.assistantIds.size > 0 && !this.signal.aborted; }
+    get lastAssistantId(): number | undefined { return this.hasAssistantMessage ? Array.from(this.assistantIds).at(-1) : undefined; }
     private stoppedDisplay?: Display;
     private settling?: Promise<void>;
     private completed = false;
