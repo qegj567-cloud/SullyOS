@@ -78,6 +78,9 @@ public class DesktopPetRecoveryTest {
                 HashMap<String,String[]> lines = new HashMap<>();
                 lines.put("pat",new String[]{"test-line"});
                 lines.put("lift",new String[]{"test-line"});
+                lines.put("pout",new String[]{"test-pout"});
+                lines.put("sleepy",new String[]{"test-sleepy"});
+                lines.put("wake",new String[]{"test-wake"});
                 DesktopPetService.start(app, "test-session", Collections.singletonMap("idle", pose),
                         80, 80, "stay", lines);
                 host.moveTaskToBack(true);
@@ -91,6 +94,52 @@ public class DesktopPetRecoveryTest {
                 host.finish();
             });
         }
+    }
+
+    @Test public void thirdTapPoutsAndTappingADozeWakesWithoutLeavingTheBottom() {
+        withPet(pet -> ins.runOnMainSync(() -> {
+            try {
+                assertEquals("idle",member(pet,"action").get(pet));
+                for (int i=0;i<3;i++) assertTrue(pet.performClick());
+                assertEquals("pout",member(pet,"action").get(pet));
+                assertNotNull(menuText(popup(pet),"test-pout"));
+                assertTrue(pet.performLongClick());
+                assertTrue(menuText(popup(pet),"逗TA玩").performClick());
+                assertTrue(menuText(popup(pet),"趴睡").performClick());
+                assertEquals("doze",member(pet,"action").get(pet));
+                assertNotNull(menuText(popup(pet),"test-sleepy"));
+                assertTrue(pet.performClick());
+                assertEquals("peek",member(pet,"action").get(pet));
+                assertNotNull(menuText(popup(pet),"test-wake"));
+                assertEquals(2, member(runningService(),"edge").getInt(runningService()));
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        }));
+    }
+
+    @Test public void returningFromAppStretchesOnlyAFreeIdlePet() {
+        assumeTrue(ValueAnimator.areAnimatorsEnabled());
+        withPet(first -> {
+            ins.runOnMainSync(() -> {
+                DesktopPetService.setForeground(true);
+                DesktopPetService.setForeground(false);
+            });
+            View returned = awaitWindow(false);
+            SystemClock.sleep(350);
+            ins.runOnMainSync(() -> {
+                try {
+                    assertEquals("stretch",member(returned,"action").get(returned));
+                    invoke(returned,"dock",2);
+                    DesktopPetService.setForeground(true);
+                    DesktopPetService.setForeground(false);
+                } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            });
+            View tucked = awaitWindow(false);
+            SystemClock.sleep(350);
+            ins.runOnMainSync(() -> {
+                try { assertEquals("idle",member(tucked,"action").get(tucked)); }
+                catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            });
+        });
     }
 
     @Test public void summonRestoresInvisibleWindowWithoutRestartingOrSendingPhotos() {
@@ -397,6 +446,11 @@ public class DesktopPetRecoveryTest {
                 assertNotNull(menuText(popup(pet),"啊呜，好吃！"));
                 DesktopPetService.finishCare("test-session","test-ticket",null,"late");
                 assertNotNull(menuText(popup(pet),"啊呜，好吃！"));
+                assertEquals("eatOther",member(pet,"action").get(pet));
+                invoke(pet,"finishAction");
+                assertEquals(ValueAnimator.areAnimatorsEnabled() ? "jump" : "idle",member(pet,"action").get(pet));
+                invoke(pet,"finishAction");
+                assertEquals("idle",member(pet,"action").get(pet));
                 assertTrue(pet.performLongClick());
                 assertTrue(menuText(popup(pet),"点心铺").performClick());
                 assertTrue(menuText(popup(pet),"口袋饼干 · 免费").performClick());

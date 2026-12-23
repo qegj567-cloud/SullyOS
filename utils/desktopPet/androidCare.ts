@@ -5,6 +5,7 @@ import {releasedPets} from './petRecord';
 import {errands,feed,snacks,type PetState} from './state';
 import {changePets} from './store';
 import {ENERGY_INTERVAL_MS,nextEnergyAt} from './energy';
+import {atComputer} from './interaction';
 
 export interface CareCommand {
     kind:string;
@@ -44,7 +45,8 @@ export function androidCare(state:PetState,id:string) {
         bag:food.name+(bag.charm?' + 护符':''),
         price:food.cost+(bag.charm?2:0),
         voyage:out?.kind==='travel',
-        studying:(out||task)?.kind==='study',
+        // The existing flag drives the laptop animation for both desk activities.
+        studying:atComputer(pet),
         ends:(out||task)?.ends??0,
         task:taskName,
         choiceAt:out?.kind==='work'&&out.event&&out.choice==null?halfway(out):0,

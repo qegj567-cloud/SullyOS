@@ -1660,6 +1660,11 @@
     70% { transform: translateY(-7%) rotate(3deg); }
 }
 
+@keyframes pet-nibble {
+    40% { transform: translateY(2%) rotate(-3deg) scale(1.02, .98); }
+    75% { transform: translateY(-1%) rotate(2deg); }
+}
+
 @keyframes pet-dance-static {
     25% { transform: translateY(-6%) rotate(-6deg); }
     50% { transform: translateY(0) rotate(0deg); }
@@ -1720,9 +1725,11 @@
     .pet-static.pet-cheer,
     .pet-static.pet-wave,
     .pet-static.pet-jump,
-    .pet-static.pet-eat,
     .pet-static.pet-release {
         animation: pet-hop 0.56s ease-out;
+    }
+    .pet-static.pet-eat {
+        animation: pet-nibble .56s ease-in-out 5;
     }
     .pet-static.pet-dance {
         animation: pet-dance-static 0.9s ease-in-out;

@@ -1,6 +1,6 @@
 import {svg} from '../geometry.js';
 import {mountPuppet} from './rig.js';
-import {poses,resolve,touch,idleGlance,approachPose,tuckAtRail} from './poses.js';
+import {poses,resolve,touch,waiting,idleGlance,approachPose,tuckAtRail} from './poses.js';
 import {acts} from './acts.js';
 import {ensembles,ensembleStage} from './ensemble.js';
 import {concert} from './sing.js';
@@ -231,7 +231,8 @@ export function singlePlayer(host,model,legacy){
     const dockShow=name.startsWith('dock:');
     if(dockShow)name=name.slice(5);
     const singing=name==='sing' && typeof song==='function';
-    const p=single.get(singing?'idle':name==='travel'?'walkStride':name==='eatOther'?'snack':alias[name]||name);
+    const p=name==='waiting' || (dockShow && name==='think') ? waiting :
+      single.get(singing?'idle':name==='travel'?'walkStride':name==='eatOther'?'snack':alias[name]||name);
     if(!p){
       active=null;
       host.replaceChildren(legacy.root);
@@ -240,7 +241,8 @@ export function singlePlayer(host,model,legacy){
       return;
     }
     legacy.stop();
-    const flat=Boolean(p.flat||p.build);
+    const atRail=dockShow && p.atRail;
+    const flat=Boolean(atRail||p.flat||p.build);
     let rig=rigs.get(flat);
     if(!rig){
       if(!staged)host.replaceChildren();
@@ -314,6 +316,12 @@ export function singlePlayer(host,model,legacy){
         const {feet}=rig.solve(p.at(0,L)).lm;
         root.setAttribute('viewBox',[x-236,feet[1]-14,472,472].join(' '));
       }
+      // The laptop and pillow extend 61–69 units below the hands. At 78%
+      // their base lands on the app's shadow at 92–93% of the canvas.
+      // Floating actors use the actual toolbar instead and keep their viewBox.
+      if((p.id==='study'||p.id==='doze') && host.closest('.pet-tide-actor,.pet-care-figure')){
+        root.setAttribute('viewBox',[0,p.at(0,L).edge-472*.78,472,472].join(' '));
+      }
       draw=(t,floating=false)=>{
         if(floating && p.id==='idle'){
           const frame={plant:true,...idleGlance(t),mouth:model.project.mouthStyle,restMouth:true};
@@ -363,7 +371,7 @@ export function singlePlayer(host,model,legacy){
       tuckAtRail(rest,L);
       const hands=root.querySelector('[data-hand-plane]');
       const props=[...previousLayers,...root.querySelectorAll('[data-pillow]')];
-      const down=.52,up=.62,lead=down+up,period=p.duration+2*lead;
+      const down=.52,up=.62,lead=down+up,period=atRail?p.duration:p.duration+2*lead;
       const ease=v=>{const k=Math.max(0,Math.min(1,v));return k*k*(3-2*k);};
       const hidden=rest.edge-L.head[1]+76;
       const edgeY=rest.edge;
@@ -371,8 +379,14 @@ export function singlePlayer(host,model,legacy){
       root.dataset.ledge=String(edgeY/472);
       // A sleeping partner has a pillow. Align its original chin line
       // to the same rail as the other tabletop scenes.
-      const poseOffset=p.build?0:edgeY-p.at(0,L).edge;
+      const poseOffset=p.build||atRail?0:edgeY-p.at(0,L).edge;
       function dockFrame(t){
+        // Reply gestures start from the tucked pose without the prop change.
+        if(atRail){
+          dockPose=p.atRail(rest,t/period,dir);
+          rig.apply(dockPose);
+          return;
+        }
         const near=Math.min(t,period-t);
         const playing=near>=down;
         const reveal=playing?ease((near-down)/up):1-ease(near/down);
@@ -390,7 +404,7 @@ export function singlePlayer(host,model,legacy){
         dockFrame(period);
         if(onEnd)onEnd();else play('hideChat');
       };
-      stop=timeline(dockFrame,period,true,finish,null,0);
+      stop=timeline(dockFrame,period,p!==waiting,finish,null,0);
       return true;
     }
 
@@ -421,7 +435,7 @@ export function singlePlayer(host,model,legacy){
       // The lineup's "observe" button borrows the side peek for one turn.
       // Keep its offscreen pause, but don't keep redrawing after the reveal.
       const lineupPeek=name==='observe' && !!host.closest('.pet-tide-actor');
-      const held=host.hasAttribute('data-motion-loop') ||
+      const held=p===waiting || host.hasAttribute('data-motion-loop') ||
         (!lineupPeek && ['idle','lift','peek','hideChat','study','hang'].includes(p.id));
       // Only the persistent app figures share floating idle playback. Keep
       // gallery previews and other app motions on their authored timeline.
