@@ -31,7 +31,7 @@ export const isCloudGenStorageKey = (key: string): boolean =>
   || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
 
 export interface CloudGenPurposeMeta {
-  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '记忆压缩';
+  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '记忆压缩' | '记忆消化';
   /** 「完成时通知」的默认值。用户主动发起的默认通知，自动触发的（日程）默认不通知。 */
   defaultNotify: boolean;
   /** 用户在原处等结果：不弹顶部小条，前台拉账本更勤。名单在 amsgCloudGenJob.ts，Worker 也用。 */
@@ -47,6 +47,7 @@ const PURPOSE_META: Record<CloudGenPurpose, Omit<CloudGenPurposeMeta, 'interacti
   date: { label: '见面', defaultNotify: true },
   'memory-extract': { label: '记忆提取', defaultNotify: false, silent: true },
   'memory-compress': { label: '记忆压缩', defaultNotify: false, silent: true },
+  'memory-digest': { label: '记忆消化', defaultNotify: false, silent: true },
 };
 
 /** 每个功能的名字、通知默认值和性质。「云端生成」开关一律默认开。 */

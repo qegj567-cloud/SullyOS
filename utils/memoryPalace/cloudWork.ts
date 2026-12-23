@@ -4,7 +4,7 @@ import { clearCloudGenPending, listCloudGenPendingChars } from '../cloudGen/pend
 import { cancelCloudGenJob, getCloudGenJob, listCloudGenJobs } from '../cloudGen/registry';
 import type { CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
 
-const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress'];
+const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress', 'memory-digest'];
 
 /** 'cloud' 已交出；'busy' 这个角色这一环已有一份在跑；'local' 没交上，照常在本机跑。 */
 export async function submitMemoryRequest(input: CloudGenSubmitInput): Promise<'cloud' | 'busy' | 'local'> {

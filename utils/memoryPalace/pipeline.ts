@@ -2378,6 +2378,10 @@ export async function processNewMessages(
         const { resumeCloudCompression } = await import('./compressionCloud');
         await resumeCloudCompression(charId).catch(error => console.warn('🗜️ [Pipeline] 云端压缩的收尾没做完', error));
     }
+    if (automatic && readCloudGenPending('memory-digest', charId)) {
+        const { settleCloudDigestion } = await import('./digestionCloud');
+        await settleCloudDigestion(charId).catch(error => console.warn('🧠 [Pipeline] 云端消化的收尾没做完', error));
+    }
     if (!await clearCloudExtraction(charId, automatic) || processingLocks.has(charId)) {
         console.log(`🏰 [Pipeline] 跳过：${charName} 的云端提取还没收尾`);
         return makeSkipResult('lock');
