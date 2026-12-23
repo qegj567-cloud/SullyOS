@@ -134,3 +134,66 @@
     font-size: 10.5px;
     color: #9fb1cc;
 }
+
+/* A two-person ticket, printed on the same paper as the Christmas album. */
+.xmas-chat-card.xmas-fifth {
+    box-sizing: border-box;
+    width: min(296px, 72vw);
+    background: #fff7e5;
+    border: 1px solid #e6d7be;
+    color: #352f40;
+    box-shadow: 0 4px 12px #462b2912;
+    overflow-wrap: anywhere;
+}
+
+.xmas-fifth > .fv-tree {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    border: 7px solid #fff7e5;
+    border-radius: 17px 17px 10px 10px;
+    box-shadow: none;
+}
+
+.xmas-fifth__body { padding: 6px 16px 15px; }
+.xmas-fifth__heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.xmas-fifth__heading h4 { margin:0; font: bold 20px/1.5 "Songti SC",SimSun,serif; letter-spacing:.09em; color:#8e3637; }
+.xmas-fifth__heading span { font: 600 12px/1.5 system-ui,sans-serif; letter-spacing:.04em; color:#875638; }
+.xmas-fifth__names { margin: 4px 0 10px; font: 600 14px/1.6 system-ui,sans-serif; color:#2c4350; }
+.xmas-fifth ol { display:flex; flex-wrap:wrap; align-items:baseline; padding:0; margin:0; list-style:none; font:13px/1.75 system-ui,sans-serif; color:#605445; }
+.xmas-fifth li:not(:last-child)::after { content:""; display:inline-block; width:5px; height:5px; vertical-align:middle; margin:-2px 8px 0; border-radius:50%; background:#bb7b52; }
+.xmas-fifth__open {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:100%;
+    min-height:48px;
+    gap:8px;
+    border:0;
+    border-top:1px dashed #c8ac8c;
+    background:#faefd6;
+    font:600 14px/1.6 system-ui,sans-serif;
+    letter-spacing:.08em;
+    color:#8e3637;
+    cursor:pointer;
+    touch-action:manipulation;
+}
+.xmas-fifth__open:active { background:#efdcb8; }
+.xmas-fifth__open:focus-visible { outline:2px solid #8e3637; outline-offset:-5px; }
+.xmas-fifth-replay {
+    position:fixed;
+    inset:0;
+    z-index:900;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    background:#262338;
+    color:#fff4dc;
+    text-align:center;
+    color-scheme:dark;
+    font:15px/1.7 system-ui,sans-serif;
+}
+.xmas-fifth-replay > button { min-height:48px; margin-top:12px; padding:0 20px; border-radius:24px; background:#fff4dc; color:#262338; }

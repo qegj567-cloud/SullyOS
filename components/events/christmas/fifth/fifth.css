@@ -112,5 +112,11 @@
 .fv-root .fv-modal input{accent-color:#b63951}
 .fv-root[data-scene=album] .fm-wire{background:#836073;border-radius:18px;max-width:345px;height:66px;overflow:hidden}
 .fv-root .fv-shelf summary,.fv-root .fv-shelf button{border-color:#ae736933}
+.fv-history{width:100%;min-height:82px;overflow:auto;overscroll-behavior:contain}
+.fv-history button{width:100%;display:grid;gap:3px;text-align:left;padding:12px 14px;border-bottom:1px dashed #dabc9c;background:#fffaf1}
+.fv-history button:active{background:#f9e6d5}
+.fv-history small{color:#904339;font-size:12px}
+.fv-history b,.fv-history span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fv-history span{font:14px/1.6 var(--serif);color:#775650}
 @media(max-height:700px){.fv-emblem{padding-top:60px}.fv-cover h1{font-size:38px;margin:1px}.fv-plane{width:min(80%,43vh);margin:16px 0}.fv-cover-actions{gap:4px}.fv-center{gap:9px;padding-top:18px}.fv-cover{padding-bottom:9px}}
 @media(max-width:340px){.fv-root .fv-ticket>.fm-mini{width:64px}.fv-root[data-paper=true] .fv-ticket h2{font-size:20px}.fv-ticket{padding-inline:19px}.fv-ticket .fv-kicker{letter-spacing:.12em}}

@@ -468,6 +468,56 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         resumed.update(g.get());resumed.writer.enter();await idle(resumed);
         expect(request).toHaveBeenCalledTimes(3);
     });
+    it('少一处创作场面、店铺包在 shops 里、字段改为下划线和断尾均不多发请求',async()=>{
+        const {theatre:_,...partial}=scenes;
+        const {whisper,tease,comeback,side,playAlong,outside,...product}=results.shop;
+        const first={plan:partial,opening:results.opening,shops:{
+            shop:{...product,price:20,dialogue:{whisper,tease,comeback,side,play_along:playAlong,outside}},
+            portrait:sampleShop('portrait',true),
+        }};
+        const raw=(content:string,finish_reason?:string)=>new Response(JSON.stringify({choices:[{message:{content},finish_reason}]}),
+            {headers:{'content-type':'application/json'}});
+        request.mockImplementationOnce(async()=>raw('这是夜市。\n\x60\x60\x60json\n'+JSON.stringify(first)+'\n\x60\x60\x60'))
+            .mockImplementationOnce(async()=>response({data:{shops:results}}))
+            .mockImplementationOnce(async()=>raw('{"letter":["这是第一段。","这是第二段。","落款"],"present":"半截'))
+            .mockImplementationOnce(async()=>raw(JSON.stringify({...results,narration:results.narration.join('\n'),
+                choices:results.choices.join('\n')}).slice(0,-1)+',"extra":"半截','length'));
+        const g=game();
+        g.writer.enter();await idle(g);
+        expect(g.get().attempted).toEqual([1,2,3]);
+        expect(dataAt(1).ideas).toEqual({cinema:scenes.cinema,awards:scenes.awards});
+        expect(g.get().chats?.shop?.playAlong).toBe(playAlong);
+        expect(g.get().shops.shop?.price).toBe('20');
+        expect(Object.keys(g.get().shops)).toEqual(places);
+        expect(g.get().parcel).toEqual({letter:'这是第一段。\n\n这是第二段。\n\n落款',present:'',reaction:''});
+        expect(userText(2)).toContain(memories[5]);
+        g.report.mockClear();g.update({stage:'unwrap'});g.writer.enter();await idle(g);
+        expect(g.get().midnight?.choices).toEqual(results.choices);
+        expect(g.get().midnight?.narration).toEqual(results.narration);
+        expect(g.get().failed).toEqual([]);
+        expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('某一家字段留空只缺这一家。模型拒绝、被拦截或只有思考时，不提取看似有效的信',async()=>{
+        const batch=JSON.stringify({cinema:sampleShop('cinema',true),awards:sampleShop('awards',true),theatre:sampleShop('theatre',true)});
+        request.mockImplementationOnce(async()=>response(results))
+            .mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[{message:{content:batch.replace(/"first":"[^"]+"/,'"first":')}}]})));
+        const letter=JSON.stringify({letter:'不能显示'});
+        for (const choice of [{message:{content:letter,refusal:'拒绝'}},{message:{content:letter},finish_reason:'SAFETY'},
+            {message:{content:'',reasoning_content:letter}}]){
+            request.mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[choice]})));
+        }
+        const g=game(false);
+        g.writer.enter();await idle(g);
+        expect(g.get().shops.cinema).toBeUndefined();
+        expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
+        expect(g.get().shops.theatre).toEqual(sampleShop('theatre',true));
+        expect(g.get().parcel).toBeUndefined();
+        for(let n=0;n<2;n++){
+            g.report.mockClear();expect(g.writer.retry(3)).toBe(true);await idle(g);
+            expect(g.get().parcel).toBeUndefined();
+        }
+        expect(request).toHaveBeenCalledTimes(5);
+    });
     it('第二家被输出上限截断时保留第一家，遇到被拦截输出则丢弃整批',async()=>{
         const stage=(finish_reason:string,content:string)=>new Response(JSON.stringify({choices:[{message:{content},finish_reason}]}),{headers:{'content-type':'application/json'}});
         request.mockImplementationOnce(async()=>response(results))
@@ -511,6 +561,22 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(g.get().attempted).toEqual([1,2,3]);
         expect(g.get().shops.cinema).toEqual(local);
         expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
+    });
+    it('窗边台词超时不打断长信，写信最多等待五分钟，超时不自动重发',async()=>{
+        vi.useFakeTimers();
+        const g=game(false);
+        try {
+            request.mockImplementation(()=>new Promise<Response>(()=>{}));
+            g.update({stage:'unwrap'});
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(120_000);
+            expect(g.get().failed).toEqual([4]);
+            expect(request.mock.calls[1][1]?.signal?.aborted).toBe(false);
+            await vi.advanceTimersByTimeAsync(180_000);
+            expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true);
+            expect(g.get().failed).toEqual([4,3]);
+            expect(request).toHaveBeenCalledTimes(2);
+        } finally {g.writer.stop();vi.useRealTimers();}
     });
     it('停止时两条后台请求一起终止，晚回来的正文不能写入',async()=>{
         const wait=new Promise<Response>(()=>{});

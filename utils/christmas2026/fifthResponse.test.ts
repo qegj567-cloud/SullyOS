@@ -1,5 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import { completeFields } from './fifthResponse';
+import { completeFields, nightFields } from './fifthResponse';
+
+describe('第五分钟 · 服务商返回的排版偏差',()=>{
+    it('只改分隔符，保留原文里的全角标点、换行、引号和反斜线',()=>{
+        const body = '我写的是“｛春天，秋天｝”。\n再说 "晚安" 好不好？\\';
+        const text = '答复如下\n\x60\x60\x60json\n｛“letter”：' + JSON.stringify(body).replace('\\n','\n') +
+            "，'present'：'it's winter'，reaction：\"我说 \"真的\" 好吗？\"，｝\n\x60\x60\x60\n写完了。";
+        expect(nightFields(text,'letter')).toEqual({letter:body,present:"it's winter",reaction:'我说 "真的" 好吗？'});
+        expect(nightFields('{"letter":"你说 "明天"，我就一直等到 "明天"","extra":nul}','letter')?.letter)
+            .toBe('你说 "明天"，我就一直等到 "明天"');
+    });
+    it('追加字段没有闭合，保留写完的段落或每家店的独立成稿',()=>{
+        expect(nightFields('{"data":{"letter":["第一段。","第二段。","署名"]，"cafe":{"whisper":"半','letter'))
+            .toEqual({letter:'第一段。\n\n第二段。\n\n署名'});
+        expect(nightFields('{"result":{"shops":{"shop":{"price":12,"peer_price":0},"portrait":null,},"opening":"收到" "greeting":"你好"}}','opening'))
+            .toMatchObject({shop:{price:'12',peerPrice:'0'},opening:'收到',greeting:'你好'});
+        expect(nightFields('{"response":{"plan":{"letter":["m1","m2",]}}}','casting')).toEqual({letter:['m1','m2']});
+    });
+    it('逐行的黑幕台词可以重新分行，其他场景不处理这些字段',()=>{
+        const data={gift_reply:'收到啦。',choices:'嗯\n不要\n不告诉你',narration:'第一句。\r\n第二句。'};
+        expect(nightFields(JSON.stringify(data),'window')).toEqual({giftReply:'收到啦。',choices:['嗯','不要','不告诉你'],narration:['第一句。','第二句。']});
+        expect(nightFields(JSON.stringify(data),'letter')?.choices).toBe(data.choices);
+    });
+    it.each([
+        '{"letter":"没有结尾', '{"letter":"没写完,"present":"纸"}', '{"letter":["段一","半段',
+        '{"letter":"甲","letter":"乙"}','{"letter":"甲","__proto__":{}}','{"Letter":"甲","letter":"乙"}',
+        '{"letter":"甲"}{"letter":"乙"}','[{"letter":"甲"}]','{"body":"{\\"letter\\":\\"甲\\"}"}',
+        '{"plan":{"letter":["m1"]}}','{"letter":["m1"]}',
+    ])('不能拼出一封信 %s',text=>{
+        expect(typeof nightFields(text,'letter')?.letter).not.toBe('string');
+    });
+    it('不能接受未闭合的正文或段落数组，即使返回里含其他完整字段',()=>{
+        const body = '写到一半，"这些话"不应该丢失。\\ \n不用拼出一封信。';
+        for (const value of [body,[body,'落款']]) {
+            const text = '{"present":"糖","letter":'+JSON.stringify(value);
+            for(let pos=0;pos<text.length;pos++) {
+                expect(nightFields(text.slice(0,pos),'letter')?.letter).toBeUndefined();
+            }
+            expect(nightFields(text,'letter')?.letter).toBe(Array.isArray(value)?value.join('\n\n'):body);
+        }
+    });
+});
 
 describe('第五分钟 · 长度上限时保留写完的内容', () => {
     it('选材、邀请函和店铺混排时，每个截断点只保留已完成的字段', () => {

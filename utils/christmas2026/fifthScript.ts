@@ -17,17 +17,17 @@ export type Retort=typeof replies[number];
 // 存档从 1 开始记录已经预约的请求。旧票沿用原编号，不能把已经付费的选材当成开场。
 type Schedule = {
     first:number; batches:Place[][]; letter:number; window:number;
-    purposes:string[]; budgets:number[];
+    purposes:string[]; budgets:(number|'letter')[];
 };
 const four:Schedule={
     first:1,batches:[['shop','portrait'],['cinema','awards','theatre']],letter:3,window:4,
     purposes:['','开场与百货、研究所','电影院、颁奖台与木偶戏','私人回信','礼物与窗边闲话'],
-    budgets:[0,9000,10000,5600,2400],
+    budgets:[0,9000,10000,'letter',2400],
 };
 const legacy:Schedule={
     first:2,batches:[['shop'],['portrait','cinema'],['awards','theatre']],letter:5,window:6,
     purposes:['','夜市选材','开场与双人百货','研究所与电影院','颁奖台与木偶戏','私人回信','礼物与窗边闲话'],
-    budgets:[0,2400,5800,7400,7400,5600,2400],
+    budgets:[0,2400,5800,7400,7400,'letter',2400],
 };
 export const scheduleFor=(night?:{schedule?:4})=>!night||night.schedule===4?four:legacy;
 
@@ -69,7 +69,8 @@ export function allocate(pool: Candidate[], proposal: unknown): Picks | undefine
     const source = proposal as Record<string,unknown> | undefined;
     if(!source||typeof source!=='object'||Array.isArray(source))return;
     const chosen: Picks = {shop:[], portrait:[], cinema:[], awards:[], theatre:[], letter:[]};
-    const scenes=places.every(k=>typeof source[k]==='string');
+    // 漏一个场面不影响其他店或信。旧票各栏用编号数组，仍按旧规则逐栏验证。
+    const scenes=places.some(k=>typeof source[k]==='string')&&!places.some(k=>Array.isArray(source[k]));
     if(scenes){
         const ideas:Ideas={};
         for(const key of places){
@@ -199,7 +200,7 @@ wake 和 wish 只写角色在咖啡馆说的两句短台词。角色毫不知情
 再用 sketches 选 3–6 个你今晚会主动往玻璃上画的小图，按想画的先后放进数组，只从这些名字里挑选：${GLASS_MOTIFS.join('、')}。在对方落笔之前选好，不揣测对方的画。
 只返回 {"giftReply":"…","banter":["…","…","…"],"sketches":["…","…","…"],"narration":["…","…","…"],"question":"…","choices":["…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
 
-const line = (v:unknown,n:number) => typeof v==='string' && v.length<=n && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
+const line = (v:unknown,n=Infinity) => typeof v==='string' && v.length<=n && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
 export const spoken=(v:unknown,n=130)=>line(v,n).replace(/^(?:「|“)(.*)(?:」|”)$/s,'$1').trim();
 export function exchangeOf(value:unknown):Exchange|undefined {
     const raw=value as Partial<Exchange>|undefined;
@@ -209,7 +210,7 @@ export function exchangeOf(value:unknown):Exchange|undefined {
 }
 export function readLetter(raw:unknown): Letter | undefined {
     const r = raw as Partial<Letter>|null;
-    const present=line(r?.present,72), reaction=line(r?.reaction,600), letter=line(r?.letter,6000);
+    const present=line(r?.present,72), reaction=line(r?.reaction,600), letter=line(r?.letter);
     if(letter && !/^[.。…\s]+$/.test(letter)) return {present,reaction,letter};
 }
 export function readMidnight(raw:unknown,requireQuestion=false): Midnight | undefined {

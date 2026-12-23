@@ -1,12 +1,14 @@
 import React from 'react';
-import { type ChristmasEventChatCard, tryParseChristmasEventChatCard } from '../../utils/christmasChatCard';
+import { isFifthCard, type ChristmasEventChatCard, tryParseChristmasEventChatCard } from '../../utils/christmasChatCard';
+import { FifthChatPostcard, type ChatReplay } from './FifthChatPostcard';
 import './ChristmasEventCard.css';
 
 const ChristmasEventCardView: React.FC<{
     card: ChristmasEventChatCard;
     timestamp?: number;
     interactionProps?: React.HTMLAttributes<HTMLDivElement>;
-}> = ({ card: raw, timestamp, interactionProps }) => {
+    replay?: ChatReplay;
+}> = ({ card: raw, timestamp, interactionProps, replay }) => {
     const card = tryParseChristmasEventChatCard(raw);
     if (!card) return <div {...interactionProps}>{raw?.dateEdition ? '圣诞约会' : '雪夜有回音'} · 卡片内容不完整</div>;
     const keepsakes = card.keepsakeLabels;
@@ -17,6 +19,9 @@ const ChristmasEventCardView: React.FC<{
         day: '2-digit',
     });
 
+    if (isFifthCard(card)) {
+        return <FifthChatPostcard card={card} replay={replay} interactionProps={interactionProps} />;
+    }
     if (card.dateEdition) {
         return (
             <div className="xmas-chat-card" data-edition="christmas-date" {...interactionProps}>

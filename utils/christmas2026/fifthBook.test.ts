@@ -13,7 +13,7 @@ import { DB, openSpaceDB } from '../db';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { cloneCharacterForSpace, commitSpaceRows, readSpaceStore } from '../userSpaceData';
 import { saveUserSpaces } from '../userSpaces';
-import { fifthLaneOf, finishNight, makeNight, readAlbum, saveAlbum, type Album, type Night } from './fifthBook';
+import { fifthLaneOf, finishNight, makeNight, readAlbum, readSavedNight, saveAlbum, type Album, type Night } from './fifthBook';
 import { createChristmasFallbackBundle } from './prompts';
 import { completedChristmasRecord, readChristmasReplay } from './records';
 
@@ -41,7 +41,8 @@ function fixture() {
         midnight: { narration: ['灯光映在窗上。', '有一颗星星。'], question:'月亮远吗？',choices:['远','很近','不清楚'],wake: '看外面。', wish: '圣诞快乐。' },
     };
     let album = empty;
-    for (let n = 1; n <= 5; ++n) album = finishNight(album, { ...active, id: 'night-' + n, sent: n === 4 });
+    for (let n = 1; n <= 5; ++n) album = finishNight(album, { ...active, id: 'night-' + n, sent: n === 4,
+        parcel:{...active.parcel!,letter:n===1?'那天的纸船。'.repeat(2400)+'\n小灯':active.parcel!.letter+'\n第'+n+'封'} });
     album = { ...album, active };
     const peer: Album = { ...empty, active: makeNight(another, false, true) };
     const older: SpecialMomentRecord = { content: '旧版守夜', timestamp: 55, customData: {
@@ -92,15 +93,26 @@ describe('第五分钟 · 角色存档与回看', () => {
         }
     });
 
-    it('只保留最近四次，重复结算更新同一场，已完成记录不再带选材表', () => {
-        const { album } = fixture();
-        expect(album.past.map(t => t.id)).toEqual(['night-5', 'night-4', 'night-3', 'night-2']);
+    it('每场独立保留，可重读最早的长信，重复结算更新同一场，已完成记录不再带选材表', () => {
+        const { album,record } = fixture();
+        expect(album.past.map(t => t.id)).toEqual(['night-5', 'night-4', 'night-3', 'night-2', 'night-1']);
+        expect(readAlbum(record,lane).past[4].parcel?.letter).toBe('那天的纸船。'.repeat(2400)+'\n小灯');
         expect(album.past.every(t => t.stage === 'album' && !t.plan)).toBe(true);
         const updated = finishNight(album, { ...album.past[1], sent: false });
         expect(updated.active).toBeUndefined();
-        expect(updated.past.map(t => t.id)).toEqual(['night-4', 'night-5', 'night-3', 'night-2']);
+        expect(updated.past.map(t => t.id)).toEqual(['night-4', 'night-5', 'night-3', 'night-2', 'night-1']);
+        expect(updated.past[0].completedAt).toBe(album.past[1].completedAt);
         expect(updated.past[0].sent).toBe(false);
         expect(album.past[1].sent).toBe(true);
+    });
+
+    it('私聊回看只读本身份已完成的指定场次，失效或删除后不回退到最新一场',()=>{
+        const {record,album,active}=fixture();
+        expect(readSavedNight(record,lane,'night-2')).toEqual(album.past[3]);
+        expect(readSavedNight(record,lane,active.id)).toBeUndefined();
+        expect(readSavedNight(record,another,'night-2')).toBeUndefined();
+        expect(readSavedNight(record,lane,'not-present')).toBeUndefined();
+        expect(readSavedNight(saveAlbum(record,lane,empty),lane,'night-2')).toBeUndefined();
     });
 
     it('拒绝身份错配、重复费用、非法店铺、坏信、越界笔迹和伪造的完场，正常回看仍可用', () => {
@@ -134,7 +146,9 @@ describe('第五分钟 · 角色存档与回看', () => {
         }
         const done = album.past[0];
         expect(read(active, [null, active, { ...done, lane: another }, { ...done, parcel: null },
-            { ...done, midnight: null }, ...album.past, { ...done, id: 'fifth' }])).toEqual(album);
+            { ...done, midnight: null }, ...album.past, { ...done, id: 'earlier' }])).toEqual({
+                ...album, past:[...album.past,{...done,id:'earlier'}],
+            });
         expect(read(active, null).active).toEqual(active);
         expect(read(active, album.past, 2)).toEqual(empty);
     });

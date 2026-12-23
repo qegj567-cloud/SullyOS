@@ -1,15 +1,15 @@
 import type { CharacterProfile, UserProfile, APIConfig } from '../../types';
 import { ContextBuilder } from '../context';
 import { BUILTIN_SULLY_ID } from '../sullyIdentity';
-import { resolveDialogueApi } from '../characterApi';
+import { normalizeDialogueMaxTokens, resolveDialogueApi } from '../characterApi';
 import { isApiRequestCaptureArmed } from '../apiCallLog';
-import { extractJson, safeResponseJson } from '../safeApi';
+import { safeResponseJson } from '../safeApi';
 import { fetchLlm } from '../anthropicApi';
 import { readAssistantMessage } from '../assistantThinking';
 import { collectCandidates, letterQueries, letterSources, shortList, yearForLetter, type Candidate, type LetterMemory, type RecallPool } from './fifthMemory';
 import { recallForLetter, type LetterExtras } from './fifthRecall';
 import { allocate, batchTask, casting, exchangeOf, letterPage, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
-import {completeFields} from './fifthResponse';
+import {nightFields} from './fifthResponse';
 import { parseShop, places, type Place } from '../../components/events/christmas/fifth/catalog';
 import type { Night } from './fifthBook';
 import {dateCast,faceKeys,facePrompt,quips,voiceTrack,type Faces,type FaceLine} from './fifthFaces';
@@ -62,7 +62,9 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
         memoryPalaceInjection: '',roomPlatesInjection: ''};
     const api=resolveDialogueApi(globalApi,char);
     const budget=task===casting?2400:schedule.budgets[slot];
-    const limit=api.maxTokens&&api.maxTokens>0?Math.min(api.maxTokens,budget):budget;
+    const configured=normalizeDialogueMaxTokens(api.maxTokens);
+    // 回信独用一次请求，按用户实际设置留足输出空间。其他节目仍保留各自的开销上限。
+    const limit=budget==='letter' ? configured??16384 : Math.min(configured??budget,budget);
     const part=task===casting?'casting':slot===schedule.letter?'letter':slot===schedule.window?'window':
         slot===schedule.first?'opening':'shops';
     const shopBatch=part==='opening'||part==='shops';
@@ -84,12 +86,12 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
     const response=await fetchLlm(api.baseUrl.replace(/\/+$/,'')+'/chat/completions',options);
     if(!response.ok||signal.aborted)throw Error('response');
     const choice=(await safeResponseJson(response))?.choices?.[0];
-    if(!choice?.message || choice.message.refusal || choice.finish_reason==='content_filter' ||
-        choice.finish_reason==='length'&&!shopBatch&&part!=='letter')throw Error('incomplete');
-    const raw=readAssistantMessage(choice.message).content.trim().replace(/^\s*\x60{3}(?:json)?\s*|\s*\x60{3}\s*$/gi,'');
-    const decoded=choice.finish_reason==='length'?completeFields(raw):extractJson(raw,{allowTruncated:false,silent:true});
-    if(!decoded || Array.isArray(decoded)||typeof decoded!=='object')throw Error('format');
-    return decoded as Record<string,unknown>;
+    if(!choice?.message || choice.message.refusal ||
+        /^(content_filter|safety|blocked|refusal|recitation|prohibited_content)$/i.test(choice.finish_reason))throw Error('incomplete');
+    // 部分中转没有返回 finish_reason。所有批次都只读写完整的值，不猜结尾。
+    const decoded=nightFields(readAssistantMessage(choice.message).content,part);
+    if(!decoded)throw Error('format');
+    return decoded;
 }
 
 // 同一局一个调度器。开场后，店铺和信件分两路后台准备。
@@ -249,7 +251,7 @@ export class NightWriter {
         if(!await this.input.confirm(t.id,slot,retryCount)||isApiRequestCaptureArmed()||!this.live){
             throw Error('unsaved');
         }
-        const timer=setTimeout(()=>ac.abort(),120000);
+        const timer=setTimeout(()=>ac.abort(),slot===scheduleFor(t).letter?300_000:120_000);
         try{
             const aborted=new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
             const send=async()=>{
@@ -290,7 +292,8 @@ export class NightWriter {
     }
     private dialogue(raw:unknown,place:Place|'lamp'|'cafe',voice:ReturnType<typeof voiceTrack>){
         if(!raw||typeof raw!=='object')return;
-        const fields=raw as Record<string,unknown>;
+        const row=raw as Record<string,unknown>;
+        const fields=row.dialogue&&typeof row.dialogue==='object'?{...row.dialogue,...row}:row;
         return exchangeOf({...fields,...Object.fromEntries(quips.map(k=>[k,voice(fields[k],`${place}.${k}`)]))});
     }
     private async batch(slot:number,retry:boolean,candidates?:Candidate[]){

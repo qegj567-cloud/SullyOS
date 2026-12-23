@@ -3,7 +3,7 @@ import type {SpecialMomentRecord} from '../../../../types';
 import {trackEvent} from '../../../../utils/analytics';
 import {makeWindowCard} from '../../../../utils/christmasChatCard';
 import {NightWriter,readyForNight,type WriterInput} from '../../../../utils/christmas2026/fifthWriter';
-import {finishNight,makeNight,readAlbum,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
+import {finishNight,makeNight,readAlbum,readSavedNight,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
 import {printLetter} from './keepsakes';
 import {places,placeNames,type Place} from './catalog';
@@ -20,12 +20,17 @@ import {Postcard} from './Postcard';
 import './fifth.css';
 
 type Props=WriterInput & {
-    lane:string; record?:SpecialMomentRecord; preview?:()=>Night;
+    lane:string; record?:SpecialMomentRecord; preview?:()=>Night; replayId?:string;
     onSave:(book:Album)=>void;
     onReturn?:(data:{card:ReturnType<typeof makeWindowCard>;message:string})=>Promise<void>;
     onClose:()=>void; onPrior?:()=>void;
 };
 const hours:Record<string,string>={ticket:'23:55',album:'00:00'};
+function savedTime(value?:number){
+    if(!value || !Number.isFinite(value))return '';
+    const date=new Date(value);
+    return Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+}
 const phases:Phase[]=['draw','count','black','return','fireworks'];
 type Panel='menu'|'new'|'replace'|'revoke'|'delete'|'saved'|'retry'|null;
 
@@ -35,10 +40,14 @@ export function FifthSession(props:Props) {
     const wasAway=useRef(false);
     const demo=!!preview;
     const name=char.name||'TA',me=user.name||'我';
-    const [album,view]=useState(()=>readAlbum(record,lane));
+    const inChat=props.replayId!==undefined;
+    const fromChat=React.useMemo(()=>inChat?readSavedNight(record,lane,props.replayId!):undefined,[record,lane,props.replayId,inChat]);
+    const [album,view]=useState<Album>(()=>inChat?{version:1,past:[]}:readAlbum(record,lane));
     const book=useRef(album);
     const [playing,play]=useState(false);
-    const [page,open]=useState<Night>();
+    const [opened,open]=useState<Night>();
+    const page=inChat?fromChat:opened;
+    const [fromHistory,rememberHistory]=useState(false);
     const [replay,screen]=useState<Phase>();
     const [reread,unfold]=useState(false);
     const [panel,popup]=useState<Panel>(null);
@@ -53,6 +62,7 @@ export function FifthSession(props:Props) {
     const [pending,report]=useState('');
     const [notice,notify]=useState('');
     const [sending,wait]=useState(false);
+    const mailing=useRef(false);
     const writer=useRef<NightWriter>();
     const scroller=useRef<HTMLDivElement>(null);
     const t=page || (playing?album.active:undefined);
@@ -62,9 +72,9 @@ export function FifthSession(props:Props) {
         const done=window.setTimeout(()=>illuminate(undefined),glow.all?3100:2180);
         return ()=>window.clearTimeout(done);
     },[glow]);
-    const ready=!demo && readyForNight(char,globalApi);
-    const online=t?.online && !t.stopped;
-    const phase=replay || (t && phases.includes(t.stage as Phase)?t.stage as Phase:undefined);
+    const ready=!inChat && !demo && readyForNight(char,globalApi);
+    const online=!page && t?.online && !t.stopped;
+    const phase=t && (replay || (phases.includes(t.stage as Phase)?t.stage as Phase:undefined));
     const music=useChristmasSoundscape(foreground&&!!t&&(!phase||phase==='fireworks'));
     const scoreStarted=useRef(false);
     useEffect(()=>{
@@ -93,23 +103,35 @@ export function FifthSession(props:Props) {
     },[foreground,reportTrip,loading,unfinished,!!t,!!page]);
     useLocalBackHandler(()=>{
         if(panel){popup(null);return true;}
+        if(page||inChat){leavePage();return true;}
         if(!loading||!leave)return false;
         leave();return true;
-    },30,foreground&&!!t&&(!!panel||loading));
+    },inChat?80:30,foreground&&(inChat||!!page||!!panel||loading));
     useEffect(()=>{
         if(!notice)return;
         const handle=window.setTimeout(()=>notify(''),3800);
         return ()=>window.clearTimeout(handle);
     },[notice]);
     useEffect(()=>{if(scroller.current)scroller.current.scrollTop=0;notify('');},[scene,!!shop]);
-    function persist(b:Album){book.current=b;view(b);onSave(b);}
+    function persist(b:Album){if(inChat)return;book.current=b;view(b);onSave(b);}
     function patch(changes:Partial<Night>){
         const current=book.current.active;
         if(current)persist({...book.current,active:{...current,...changes}});
     }
     function cut(){writer.current?.stop();writer.current=undefined;report('');}
     function home(){
+        if(inChat){onClose();return;}
         cut();illuminate(undefined);play(false);rest(false);showTicket(false);passed(undefined);open(undefined);pick(undefined);unfold(false);screen(undefined);popup(null);permit(false);
+        rememberHistory(false);
+    }
+    function leavePage(){
+        if(replay)screen(undefined);
+        else if(selected)pick(undefined);
+        else if(reread)unfold(false);
+        else if(ticket)showTicket(false);
+        else if(resting)rest(false);
+        else if(inChat)onClose();
+        else {home();if(fromHistory)popup('menu');}
     }
     function stop(){
         cut();patch({stopped:true});popup(null);
@@ -200,13 +222,15 @@ export function FifthSession(props:Props) {
         trackEvent('完成圣诞约会');
     }
     async function mail(n:Night) {
-        if(!onReturn || sending || n.sent)return;
+        if(inChat || !onReturn || mailing.current || n.sent)return;
+        mailing.current=true;
         wait(true);
         try{
             await onReturn({card:makeWindowCard(n.id,name,me,n.visited.map(p=>placeNames[p]),['一起看烟花','第五分钟']),message:n.midnight!.wish});
             persist({...book.current,past:book.current.past.map(x=>x.id===n.id?{...x,sent:true}:x)});
+            open({...n,sent:true});
             trackEvent('圣诞约会带回私聊');
-        }catch{notify('带回私聊失败，请重试。');}finally{wait(false);}
+        }catch{notify('带回私聊失败，请重试。');}finally{mailing.current=false;wait(false);}
     }
     async function download(){
         if(!letter)return;
@@ -295,8 +319,12 @@ export function FifthSession(props:Props) {
                 {t.stopped&&<p>生成已停止。回首页同意继续后，可重试未完成的部分。</p>}
                 {t.memory&&!page&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}
                 {btn('home','保存并回到首页',home)}</>:
-                <>{album.past.map((a,i)=><React.Fragment key={a.id}>{btn('past-'+i,'第 '+(album.past.length-i)+' 封 · '+(a.parcel?.present||'圣诞信')+(a.modelOnly||demo?'':' · 旧版'),()=>{open(a);popup(null);},'light')}</React.Fragment>)}
-                <p className="fv-note">保留最近四场。旧版记录可能含预写内容。</p>
+                <><div className="fv-history">{album.past.map((a,i)=><button type="button" data-act={'past-'+i} key={a.id} onClick={()=>{open(a);rememberHistory(true);popup(null);}}>
+                    <small>第 {album.past.length-i} 封　{savedTime(a.completedAt)}{a.modelOnly||demo?'':' · 旧版'}</small>
+                    <b>{a.parcel?.present||'圣诞信'}</b>
+                    <span>{a.parcel?.letter.slice(0,90)}</span>
+                </button>)}</div>
+                {album.past.some(n=>!n.modelOnly)&&!demo&&<p className="fv-note">旧版记录可能含预写内容。</p>}
                 {btn('delete','删除第五分钟记录',()=>popup('delete'),'link')}</>}
         </>;
         return <div className="fv-veil"><div role="dialog" aria-modal="true" className="fv-modal">{body}{btn('dismiss','返回',()=>popup(null),'link')}</div></div>;
@@ -313,7 +341,7 @@ export function FifthSession(props:Props) {
                 }}/>}/>;
         }
         const back=btn('wander','回夜市逛逛',wander,'link');
-        if(resting)return <Pause pair={pair} chat={n.lamp} onBack={wander}/>;
+        if(resting)return <Pause pair={pair} chat={n.lamp} onBack={page?leavePage:wander}/>;
         if(n.stage==='ticket'||ticket){
             const waiting=online&&!n.opening;
             return <section className="fv-center">
@@ -324,7 +352,7 @@ export function FifthSession(props:Props) {
                     {n.opening?<><p>{me}，</p><p aria-live="polite">{n.opening}</p>
                         <div className="fv-sign">—— {name}</div></>:waitFor(n,schedule.first)}
                     <div className="fv-stub"><b>23:55</b><span>平安夜<br/>雪街入口</span><i/></div>
-                </div>{btn('street',ticket?'把票揣好':waiting?'先去街上等你':'走，去逛夜市',()=>{wander();music.triggerCandleHarmony();})}
+                </div>{page?btn('album','回到收藏',leavePage):btn('street',ticket?'把票揣好':waiting?'先去街上等你':'走，去逛夜市',()=>{wander();music.triggerCandleHarmony();})}
             </section>;
         }
         if(n.stage==='street')return <Market pair={pair} t={n} last={last} glow={glow} visit={p=>p==='cafe'?cafe():enter(p)}
@@ -352,7 +380,7 @@ export function FifthSession(props:Props) {
             <article><div className="fv-kicker">CHRISTMAS　 /　 2026</div>
                 <p>{letter?.letter}</p><div className="fv-sign">✦　雪街邮局　·　平安夜</div></article>
             {btn('print','保存信纸长图',download,'light')}
-            {!reread&&n.cafe&&<Banter pair={pair} chat={n.cafe} reply={()=>{}}/>}
+            {n.cafe&&<Banter pair={pair} chat={n.cafe} reply={()=>{}}/>}
             {reread?btn('album','回到收藏',()=>unfold(false)):btn('draw','收好信，一起去画窗',()=>advance('draw'))}
             {!reread&&back}
         </section>;
@@ -362,12 +390,19 @@ export function FifthSession(props:Props) {
             <Garland visited={n.visited}/><p>{n.midnight?.wish}</p>
             {btn('reread','重读圣诞信',()=>unfold(true))}
             {btn('rewatch','再看一次烟花',()=>screen('fireworks'),'light')}
-            {!!n.visited.length&&<details className="fv-shelf"><summary>沿途的纪念品　·　{n.visited.length}</summary>
-                {n.visited.map(p=><button key={p} onClick={()=>enter(p)}>{placeNames[p]}　/　{n.items[p]} ↗</button>)}</details>}
-            {onReturn&&!n.sent&&!sending&&btn('mail','将路线卡与祝福带回私聊',()=>mail(n),'light')}
-            {btn('home','回到首页',home,'link')}
+            <details className="fv-shelf"><summary>重逛那一晚　·　{places.filter(p=>n.shops[p]).length} 家店</summary>
+                {n.opening&&<button onClick={()=>showTicket(true)}>夜市双人票</button>}
+                {n.lamp&&<button onClick={()=>rest(true)}>路灯下的闲聊</button>}
+                {places.filter(p=>n.shops[p]).map(p=><button key={p} onClick={()=>enter(p)}>{placeNames[p]}　/　{n.items[p]||n.shops[p]!.title} ↗</button>)}
+                <button onClick={()=>screen('black')}>重看最后一分钟的旁白</button>
+            </details>
+            {!inChat&&onReturn&&!n.sent&&btn('mail',sending?'正在带回私聊…':'将路线卡与祝福带回私聊',()=>mail(n),'light')}
+            {btn('home',inChat?'回到私聊':fromHistory?'回到往日来信':'回到首页',leavePage,'link')}
         </section>;
     }
+    if(inChat&&!page)return <div className="fv-root" data-paper="true"><section className="fv-center">
+        <p>当前身份下找不到这一晚的收藏。</p>{btn('home','回到私聊',onClose)}
+    </section></div>;
     const clock=t&&(hours[scene]||'平安夜');
     const midnight=t?.midnight;
     const blocked=needsPlan?1:schedule.window;
@@ -381,7 +416,7 @@ export function FifthSession(props:Props) {
             <>
                 {!shop&&<Village/>}
                 {t&&!shop&&<div className="fv-nav">
-                    {resting?<button data-act="wander" onClick={wander}>‹ 回夜市</button>:<button className={pending&&online?'fm-job':''} data-act="menu" onClick={()=>page?home():popup('menu')}>{page?'‹ 首页':'☰　双人票'}</button>}
+                    {page?<button data-act="menu" onClick={leavePage}>‹ {reread||ticket||resting?'收藏':inChat?'私聊':fromHistory?'来信':'首页'}</button>:resting?<button data-act="wander" onClick={wander}>‹ 回夜市</button>:<button className={pending&&online?'fm-job':''} data-act="menu" onClick={()=>popup('menu')}>☰　双人票</button>}
                     {glow&&scene==='street'?<LightNotice glow={glow}/>:<time>{clock}</time>}
                     <button aria-label={music.muted?'开启声音':'关闭声音'} onClick={music.toggleMute}>{music.muted?'♪ 关':'♪ 开'}</button>
                 </div>}

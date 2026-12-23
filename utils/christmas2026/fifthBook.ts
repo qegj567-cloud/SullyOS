@@ -18,7 +18,7 @@ export type Night = {
     faces?:Faces;
     visited: Place[]; items: Partial<Record<Place,string>>; shops: Partial<Record<Place,StoreText>>;
     gift:string; ornament:string; parcel?:Letter; midnight?:Midnight; drawing:Drawing;
-    sent?:boolean;
+    sent?:boolean; completedAt?:number;
 };
 export type Album = { version:1; active?:Night; past:Night[] };
 
@@ -83,11 +83,17 @@ function validNight(t:Night,lane:string):boolean {
         && text(t.gift,90) && text(t.ornament,20) && isDrawing(t.drawing);
 }
 
+// 私聊卡只携带场次编号。不能借卡读另一身份的信，也不加载正在进行的那一场。
+export function readSavedNight(record:SpecialMomentRecord|undefined,lane:string,id:string):Night|undefined {
+    const a = record?.customData?.fifth?.[lane] as Album|undefined;
+    if(!id || a?.version!==1 || !Array.isArray(a.past))return;
+    return a.past.find(t=>t?.id===id && t.stage==='album' && validNight(t,lane));
+}
 export function readAlbum(record:SpecialMomentRecord|undefined,lane:string):Album {
     const a = record?.customData?.fifth?.[lane] as Album|undefined;
     if(a?.version!==1)return {version:1,past:[]};
     return {version:1,active:a.active && a.active.stage!=='album' && validNight(a.active,lane)?a.active:undefined,
-        past:Array.isArray(a.past)?a.past.filter(t=>validNight(t,lane)&&t.stage==='album').slice(0,4):[]};
+        past:Array.isArray(a.past)?a.past.filter(t=>validNight(t,lane)&&t.stage==='album'):[]};
 }
 export function saveAlbum(record:SpecialMomentRecord|undefined,lane:string,book:Album):SpecialMomentRecord {
     const original=record??{content:'',timestamp:Date.now(),customData:{completed:false}};
@@ -97,6 +103,6 @@ export function saveAlbum(record:SpecialMomentRecord|undefined,lane:string,book:
     return {...original,customData:{...original.customData,fifth}};
 }
 export function finishNight(a:Album,t:Night):Album {
-    const done:Night={...t,stage:'album',plan:undefined};
-    return {version:1,past:[done,...a.past.filter(p=>p.id!==t.id)].slice(0,4)};
+    const done:Night={...t,stage:'album',plan:undefined,completedAt:t.completedAt??Date.now()};
+    return {version:1,past:[done,...a.past.filter(p=>p.id!==t.id)]};
 }

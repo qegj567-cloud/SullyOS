@@ -11,7 +11,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
  * - 降级入口：桌面第三页 "特别时光" app
  */
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { MomentLobby, type MomentView } from './events/MomentLobby';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
@@ -19,7 +20,6 @@ import { safeResponseJson } from '../utils/safeApi';
 import { AppID, CharacterProfile, SpecialMomentRecord } from '../types';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
-import BackButton from './os/BackButton';
 import ApiSlotEditor from './settings/ApiSlotEditor';
 import { pickDialogueApi } from '../utils/characterApi';
 import { isImageValue } from '../utils/blobRef';
@@ -314,7 +314,8 @@ interface ValentineSessionProps {
 }
 
 export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onClose }) => {
-    const { characters, activeCharacterId, apiConfig, userProfile, addToast, virtualTime, updateCharacter, groups, realtimeConfig } = useOS();
+    const { characters, characterGroups, activeCharacterId, apiConfig, userProfile, addToast, virtualTime, updateCharacter, groups, realtimeConfig } = useOS();
+    const picker=useRef<MomentView>({});
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true, zIndex: 10010 });
 
     // 角色选择
@@ -347,19 +348,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
     // 长按删除
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
-    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const handleLongPressStart = (cId: string) => {
-        longPressTimer.current = setTimeout(() => {
-            setDeleteTargetId(cId);
-        }, 600);
-    };
-    const handleLongPressEnd = () => {
-        if (longPressTimer.current) {
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
-        }
-    };
     const handleDeleteRecord = async (cId: string) => {
         try {
             // 1. 删除角色上的 specialMomentRecords
@@ -683,80 +671,21 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
     // ----- 角色选择界面 -----
     if (phase === 'select') {
-        return (
-            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-pink-50 via-white to-rose-50 flex flex-col animate-fade-in">
-                {/* 顶栏 in-flow 自吃 chrome-top（不给外壳整体加 padding，避免渐变背景被挤出上下色块） */}
-                <div className="h-16 flex items-center justify-between px-4 border-b border-pink-100 bg-white/80 backdrop-blur-sm shrink-0"
-                    style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
-                    <button onClick={onClose} className="p-2 -ml-2 rounded-full hover:bg-pink-50">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
-                    <span className="font-bold text-slate-700">特别时光 - 情人节</span>
-                    <div className="w-8" />
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-6" style={{ paddingBottom: 'calc(1.5rem + var(--safe-bottom))' }}>
-                    <div className="text-center mb-6">
-                        <div className="text-4xl mb-2">💝</div>
-                        <h2 className="text-lg font-bold text-slate-700">选择你想听谁说</h2>
-                        <p className="text-xs text-slate-400 mt-1">选择一位角色，聆听他们的情人节特别心声</p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                        {characters.map(c => {
-                            const hasRecord = !!c.specialMomentRecords?.[VALENTINE_RECORD_KEY];
-                            return (
-                                <button
-                                    key={c.id}
-                                    onClick={() => { setSelectedCharId(c.id); setPhase('loading'); }}
-                                    onTouchStart={() => handleLongPressStart(c.id)}
-                                    onTouchEnd={handleLongPressEnd}
-                                    onTouchCancel={handleLongPressEnd}
-                                    onContextMenu={(e) => { e.preventDefault(); setDeleteTargetId(c.id); }}
-                                    className="bg-white rounded-2xl p-4 shadow-sm border border-pink-100 active:scale-95 transition-transform flex flex-col items-center gap-3 hover:shadow-md hover:border-pink-200 relative"
-                                >
-                                    <TokenImg value={c.avatar} className="w-16 h-16 rounded-full object-cover shadow-sm border-2 border-pink-100" alt={c.name} />
-                                    <span className="font-bold text-slate-700 text-sm">{c.name}</span>
-                                    {hasRecord && <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-pink-400" />}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    <p className="text-center text-[10px] text-slate-300 mt-4">长按角色可删除其情人节记录</p>
-                </div>
-
-                {/* 删除确认弹窗 */}
-                {deleteTargetId && (
-                    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6 animate-fade-in">
-                        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDeleteTargetId(null)} />
-                        <div className="relative bg-white rounded-3xl p-6 max-w-xs w-full shadow-2xl">
-                            <div className="text-center mb-4">
-                                <div className="text-3xl mb-2">🗑️</div>
-                                <h3 className="font-bold text-slate-700 text-base">删除情人节记录</h3>
-                                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                                    将删除 <span className="font-bold text-slate-600">{characters.find(c => c.id === deleteTargetId)?.name}</span> 的情人节记录，包括存储的回忆和对应的聊天消息。此操作不可撤销。
-                                </p>
-                            </div>
-                            <div className="flex gap-3">
-                                <button
-                                    onClick={() => setDeleteTargetId(null)}
-                                    className="flex-1 py-2.5 bg-slate-100 text-slate-500 font-bold rounded-xl active:scale-95 transition-transform text-sm"
-                                >
-                                    取消
-                                </button>
-                                <button
-                                    onClick={() => handleDeleteRecord(deleteTargetId)}
-                                    className="flex-1 py-2.5 bg-red-500 text-white font-bold rounded-xl active:scale-95 transition-transform text-sm"
-                                >
-                                    确认删除
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-        );
+        return <div className="fixed inset-0 z-[9997]">
+            <MomentLobby direct memory={picker} characters={characters} groups={characterGroups} current={activeCharacterId}
+                close={onClose} onHold={swallowLiftClick} blocked={!!deleteTargetId} events={[{
+                    kind:'valentine',title:'情人节特别推送',date:'02 / 14',caption:'',recordKey:VALENTINE_RECORD_KEY,
+                    pick:id=>{setSelectedCharId(id);setPhase('loading');},
+                    remove:async id=>{
+                        setDeleteTargetId(id);
+                        const name=characters.find(c=>c.id===id)?.name||'';
+                        const ok=await requestConfirm({title:'删除情人节记录',message:'将删除「'+name+'」的情人节记录，包括存储的回忆和对应的聊天消息。此操作不可撤销。',confirmText:'删除',variant:'danger'});
+                        if(ok)await handleDeleteRecord(id);
+                        else setDeleteTargetId(null);
+                    },
+                }]}/>
+            {confirmDialog}
+        </div>;
     }
 
     // ----- 加载界面 -----
@@ -1142,176 +1071,12 @@ export const ValentineController: React.FC<ValentineControllerProps> = ({ onClos
 };
 
 // ============================================================
-// 共享：单个特别活动卡片（统一布局 + 性能优化）
-// ============================================================
-
-interface EventCardTheme {
-    /** 当期渐变（active）—— 不带透明度 */
-    activeGradient: string;
-    /** 往期渐变（past）—— 不加透明度：浅色页面上半透明的浅色渐变会把白字吃掉，往期靠角标区分 */
-    pastGradient: string;
-    /** 当期阴影颜色 className（如 shadow-pink-200） */
-    activeShadow: string;
-    /** 文案副色调（如 text-pink-100） */
-    subColor: string;
-    /** 头像边框 */
-    avatarRing: string;
-    /** 当期 hasRecord 小圆点 */
-    dotColor: string;
-}
-
-interface EventCardProps {
-    theme: EventCardTheme;
-    icon: string;
-    eyebrow?: string;
-    title: string;
-    subtitleActive: string;
-    subtitlePast: string;
-    isPast: boolean;
-    characters: CharacterProfile[];
-    recordKey: string;
-    onPick: (charId: string) => void;
-    onLongPressDelete: (charId: string) => void;
-    /** 选中要删的角色 id（用于显示 ring） */
-    pendingDeleteId?: string | null;
-}
-
-const SpecialEventCardImpl: React.FC<EventCardProps> = ({
-    theme, icon, eyebrow, title, subtitleActive, subtitlePast,
-    isPast, characters, recordKey,
-    onPick, onLongPressDelete, pendingDeleteId,
-}) => {
-    const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // 长按到点时手指还按着，确认框已经弹出；抬手带出的 click 会落在确认框的遮罩上把它关掉，所以吞掉这一下
-    const startLP = useCallback((id: string) => {
-        longPressTimer.current = setTimeout(() => {
-            longPressTimer.current = null;
-            swallowLiftClick();
-            onLongPressDelete(id);
-        }, 600);
-    }, [onLongPressDelete]);
-    const endLP = useCallback(() => {
-        if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; }
-    }, []);
-
-    return (
-        // 不加 paint：paint 会按外层直角矩形裁掉卡片的彩色投影，圆角外面露出方角
-        <div className="mb-6" style={{ contain: 'layout' }}>
-            <div
-                className={`rounded-3xl p-6 text-white relative overflow-hidden ${isPast ? `${theme.pastGradient} shadow-lg` : `${theme.activeGradient} shadow-xl ${theme.activeShadow}`}`}
-            >
-                {/* 装饰圆 —— 用 pointer-events-none 避免拦截 */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-bl-full pointer-events-none" />
-                <div className="absolute bottom-0 left-0 w-20 h-20 bg-white/5 rounded-tr-full pointer-events-none" />
-
-                {isPast && (
-                    <div className="absolute top-4 right-4 bg-white/20 text-white/85 text-[10px] font-bold px-2 py-0.5 rounded-full border border-white/20">
-                        往期活动
-                    </div>
-                )}
-
-                <div className="relative">
-                    <div className="text-3xl mb-2">{icon}</div>
-                    {eyebrow && <div className="text-[10px] font-semibold tracking-[6px] mb-1 opacity-90">{eyebrow}</div>}
-                    <h2 className="text-xl font-bold mb-1">{title}</h2>
-                    <p className={`${theme.subColor} text-xs mb-4`}>
-                        {isPast ? subtitlePast : subtitleActive}
-                    </p>
-
-                    {characters.length === 0 ? (
-                        <div className="text-center text-xs text-white/70 py-3">还没有角色</div>
-                    ) : (
-                        <div className="max-h-64 overflow-y-auto -mx-1 px-1">
-                            <div className="grid grid-cols-3 gap-3">
-                                {characters.map(c => {
-                                    const hasRecord = !!c.specialMomentRecords?.[recordKey];
-                                    const isPending = pendingDeleteId === c.id;
-                                    return (
-                                        <button
-                                            key={c.id}
-                                            onClick={() => { if (isPending) { return; } onPick(c.id); }}
-                                            onTouchStart={() => hasRecord && startLP(c.id)}
-                                            onTouchEnd={endLP}
-                                            onTouchCancel={endLP}
-                                            onMouseDown={() => hasRecord && startLP(c.id)}
-                                            onMouseUp={endLP}
-                                            onMouseLeave={endLP}
-                                            onContextMenu={(e) => { e.preventDefault(); if (hasRecord) onLongPressDelete(c.id); }}
-                                            className={`flex flex-col items-center gap-2 p-3 bg-white/15 rounded-2xl border ${isPending ? 'border-white/80 ring-2 ring-white/60' : 'border-white/20'} active:scale-95 transition-transform relative`}
-                                        >
-                                            {isImageValue(c.avatar) ? (
-                                                <TokenImg value={c.avatar} loading="lazy" decoding="async" alt="" className={`w-12 h-12 rounded-full object-cover border-2 ${theme.avatarRing}`} />
-                                            ) : (
-                                                <span className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl bg-white/10 border-2 ${theme.avatarRing}`}>{c.avatar || '🌸'}</span>
-                                            )}
-                                            <span className="text-[11px] font-bold truncate w-full text-center">{c.name}</span>
-                                            {hasRecord && <span className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${theme.dotColor}`} />}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
-};
-
-const SpecialEventCard = React.memo(SpecialEventCardImpl);
-
-// 活动主题
-const THEME_CHRISTMAS: EventCardTheme = {
-    activeGradient: 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800',
-    pastGradient: 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800',
-    activeShadow: 'shadow-slate-300',
-    subColor: 'text-amber-100/90',
-    avatarRing: 'border-amber-200/40',
-    dotColor: 'bg-amber-300',
-};
-
-const THEME_QIXI: EventCardTheme = {
-    activeGradient: 'bg-gradient-to-br from-indigo-950 via-blue-900 to-indigo-600',
-    pastGradient: 'bg-gradient-to-br from-indigo-900/80 via-blue-800/75 to-violet-600/70',
-    activeShadow: 'shadow-indigo-300',
-    subColor: 'text-indigo-100/90',
-    avatarRing: 'border-indigo-100/40',
-    dotColor: 'bg-amber-100/80',
-};
-
-const THEME_LIKE520: EventCardTheme = {
-    activeGradient: 'bg-gradient-to-br from-pink-400 via-rose-400 to-amber-300',
-    pastGradient: 'bg-gradient-to-br from-pink-500 via-rose-400 to-amber-400',
-    activeShadow: 'shadow-rose-200',
-    subColor: 'text-white/90',
-    avatarRing: 'border-white/30',
-    dotColor: 'bg-white/70',
-};
-
-const THEME_WHITEDAY: EventCardTheme = {
-    activeGradient: 'bg-gradient-to-br from-amber-500 via-orange-400 to-yellow-400',
-    pastGradient: 'bg-gradient-to-br from-amber-600 via-orange-500 to-amber-500',
-    activeShadow: 'shadow-amber-200',
-    subColor: 'text-white/90',
-    avatarRing: 'border-white/30',
-    dotColor: 'bg-white/70',
-};
-
-const THEME_VALENTINE: EventCardTheme = {
-    activeGradient: 'bg-gradient-to-br from-pink-500 via-rose-500 to-red-400',
-    pastGradient: 'bg-gradient-to-br from-pink-500 via-rose-500 to-red-400',
-    activeShadow: 'shadow-pink-200',
-    subColor: 'text-white/90',
-    avatarRing: 'border-white/30',
-    dotColor: 'bg-white/60',
-};
-
-// ============================================================
 // 特别时光 App（桌面第三页降级入口）
 // ============================================================
 export const SpecialMomentsApp: React.FC = () => {
     const { foreground } = React.useContext(FifthPresence);
-    const { closeApp, openApp, characters, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile, groups, realtimeConfig } = useOS();
+    const { closeApp, openApp, characters, characterGroups, activeCharacterId, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile, groups, realtimeConfig } = useOS();
+    const momentView=useRef<MomentView>({});
     const [showSession, setShowSession] = useState(false);
     const [selectedCharId, setSelectedCharId] = useState<string>('');
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -1741,103 +1506,37 @@ export const SpecialMomentsApp: React.FC = () => {
     }
 
     return (
-        <div className="h-full w-full bg-gradient-to-b from-pink-50 via-white to-rose-50 flex flex-col font-light">
-            {/* Header */}
-            <div className="border-b border-pink-100 bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="h-16 flex items-center justify-between px-4">
-                    <BackButton onClick={closeApp} className="text-slate-600" />
-                    <span className="font-bold text-slate-700">特别时光</span>
-                    <div className="w-8" />
-                </div>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6">
-                {/* 圣诞 */}
-                {visibility.christmas.show && (
-                    <SpecialEventCard
-                        theme={THEME_CHRISTMAS}
-                        icon="🎄"
-                        eyebrow="12 · 25 · CHRISTMAS DATE"
-                        title="圣诞约会 · 第五分钟"
-                        subtitleActive="选一位角色逛怪奇圣诞夜市。听说百货店把你俩一起上架了。"
-                        subtitlePast="2026.12.25 · 重读一封信，或再去逛逛"
-                        isPast={visibility.christmas.past}
-                        characters={characters}
-                        recordKey={CHRISTMAS_RECORD_KEY}
-                        onPick={pickChristmasCharacter}
-                        onLongPressDelete={(id) => void askDeleteRecord(id, setXmasDeleteTargetId, '删除圣诞记录', '全部圣诞活动记录，包括不同身份的约会、信件、画作、旧版收藏和带回私聊的相关消息。', handleChristmasDeleteRecord)}
-                        pendingDeleteId={xmasDeleteTargetId}
-                    />
-                )}
-
-                {/* 七夕 */}
-                <SpecialEventCard
-                    theme={THEME_QIXI}
-                    icon="✦"
-                    eyebrow="七 月 初 七"
-                    title="星月梦境童话"
-                    subtitleActive="2026 七夕 — 掉进上下文夹层，寻找也正在寻找你的 TA"
-                    subtitlePast="2026 七夕 — 重温那场星月梦境"
-                    isPast={false}
-                    characters={characters}
-                    recordKey={QIXI_DEMO_RECORD_KEY}
-                    onPick={pickQixiCharacter}
-                    onLongPressDelete={() => undefined}
-                />
-
-                {/* 520 */}
-                {visibility.like520.show && (
-                    <SpecialEventCard
-                        theme={THEME_LIKE520}
-                        icon="🌸"
-                        eyebrow="5 · 2 · 0"
-                        title="如果 TA 变得小小的"
-                        subtitleActive="2026.5.20 — 和 TA 一起度过一个小小的下午"
-                        subtitlePast="2026.5.20 — 重温那个小小的下午"
-                        isPast={visibility.like520.past}
-                        characters={characters}
-                        recordKey={LIKE520_RECORD_KEY}
-                        onPick={(id) => { setLike520CharId(id); setShow520Session(true); }}
-                        onLongPressDelete={(id) => void askDeleteRecord(id, setL520DeleteTargetId, '删除 520 记录', '520 记录，包括所有相关的聊天消息。', handleL520DeleteRecord)}
-                        pendingDeleteId={l520DeleteTargetId}
-                    />
-                )}
-
-                {/* 白色情人节 */}
-                {visibility.whiteday.show && (
-                    <SpecialEventCard
-                        theme={THEME_WHITEDAY}
-                        icon="🍫"
-                        title="白色情人节特别活动"
-                        subtitleActive="2026 White Day — 和 TA 一起 DIY 一块专属巧克力"
-                        subtitlePast="2026.3.14 — 重温你们的专属巧克力"
-                        isPast={visibility.whiteday.past}
-                        characters={characters}
-                        recordKey={WHITEDAY_RECORD_KEY}
-                        onPick={(id) => { setWhiteDayCharId(id); setShowWhiteDaySession(true); }}
-                        onLongPressDelete={(id) => void askDeleteRecord(id, setWdDeleteTargetId, '删除白色情人节记录', '白色情人节记录。', handleWdDeleteRecord)}
-                        pendingDeleteId={wdDeleteTargetId}
-                    />
-                )}
-
-                {/* 情人节 */}
-                {visibility.valentine.show && (
-                    <SpecialEventCard
-                        theme={THEME_VALENTINE}
-                        icon="💝"
-                        title="情人节特别推送"
-                        subtitleActive="2026 Valentine's Day — 听听 TA 想对你说什么"
-                        subtitlePast="2026.2.14 — 重温那天 TA 说的话"
-                        isPast={visibility.valentine.past}
-                        characters={characters}
-                        recordKey={VALENTINE_RECORD_KEY}
-                        onPick={(id) => { setSelectedCharId(id); setShowSession(true); }}
-                        onLongPressDelete={(id) => void askDeleteRecord(id, setDeleteTargetId, '删除情人节记录', '情人节记录，包括存储的回忆和对应的聊天消息。', handleDeleteRecord)}
-                        pendingDeleteId={deleteTargetId}
-                    />
-                )}
-            </div>
+        <div className="h-full w-full">
+            <MomentLobby memory={momentView} characters={characters} groups={characterGroups} current={activeCharacterId}
+                close={closeApp} onHold={swallowLiftClick} blocked={!!(christmasChoiceCharId||qixiChoiceCharId||xmasDeleteTargetId||wdDeleteTargetId||l520DeleteTargetId||deleteTargetId)}
+                events={[
+                    ...(visibility.christmas.show?[{
+                        kind:'christmas' as const, title:'圣诞约会 · 第五分钟', date:'12 / 25　圣诞节', past:visibility.christmas.past,
+                        caption:visibility.christmas.past?'重读一封信，或再去逛逛怪奇圣诞夜市。':'今晚逛怪奇圣诞夜市。听说百货店把你俩一起上架了。',
+                        recordKey:CHRISTMAS_RECORD_KEY, pick:pickChristmasCharacter,
+                        remove:(id:string) => void askDeleteRecord(id, setXmasDeleteTargetId, '删除圣诞记录', '全部圣诞活动记录，包括不同身份的约会、信件、画作、旧版收藏和带回私聊的相关消息。', handleChristmasDeleteRecord),
+                    }]:[]),
+                    {kind:'qixi', title:'星月梦境童话', date:'七月初七　七夕',
+                        caption:'在星月之间，寻找也在找你的 TA。', recordKey:QIXI_DEMO_RECORD_KEY, pick:pickQixiCharacter},
+                    ...(visibility.like520.show?[{
+                        kind:'tiny' as const, title:'如果 TA 变得小小的', date:'05 / 20　520', past:visibility.like520.past,
+                        caption:'和小小的 TA 一起度过一个下午。', recordKey:LIKE520_RECORD_KEY,
+                        pick:(id:string)=>{setLike520CharId(id);setShow520Session(true);},
+                        remove:(id:string) => void askDeleteRecord(id, setL520DeleteTargetId, '删除 520 记录', '520 记录，包括所有相关的聊天消息。', handleL520DeleteRecord),
+                    }]:[]),
+                    ...(visibility.whiteday.show?[{
+                        kind:'white' as const, title:'白色情人节', date:'03 / 14', past:visibility.whiteday.past,
+                        caption:'和 TA 一起做一块专属巧克力。', recordKey:WHITEDAY_RECORD_KEY,
+                        pick:(id:string)=>{setWhiteDayCharId(id);setShowWhiteDaySession(true);},
+                        remove:(id:string) => void askDeleteRecord(id, setWdDeleteTargetId, '删除白色情人节记录', '白色情人节记录。', handleWdDeleteRecord),
+                    }]:[]),
+                    ...(visibility.valentine.show?[{
+                        kind:'valentine' as const, title:'情人节特别推送', date:'02 / 14', past:visibility.valentine.past,
+                        caption:'听听那一天，TA 想对你说什么。', recordKey:VALENTINE_RECORD_KEY,
+                        pick:(id:string)=>{setSelectedCharId(id);setShowSession(true);},
+                        remove:(id:string) => void askDeleteRecord(id, setDeleteTargetId, '删除情人节记录', '情人节记录，包括存储的回忆和对应的聊天消息。', handleDeleteRecord),
+                    }]:[]),
+                ]}/>
 
             {christmasChoice && (
                 <ChristmasReplayChoiceModal

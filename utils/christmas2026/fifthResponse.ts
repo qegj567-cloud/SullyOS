@@ -1,81 +1,168 @@
-// 只在模型因长度停笔时使用。允许对象在任意字段处中断，但一组编号或台词
-// 必须真的写到了 ] 才算交付。内容校验仍由 allocate、parseShop 等各自负责。
-export function completeFields(raw: string): Record<string, unknown> | null {
+type Fields = Record<string, unknown>;
+type Part = 'casting'|'opening'|'shops'|'letter'|'window';
+function object(value:unknown): value is Fields {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// 只认明确的外层包装。不能从解释、截断的信或选材计划中搜索某个看似可用的内层对象。
+export function nightFields(raw:string, part:Part): Fields | null {
+    const start = raw.search(/[{｛]/);
+    if (start < 0 || /[\[［]\s*$/.test(raw.slice(0, start))) return null;
+    let fields = completeFields(raw.slice(start), true);
+    if (!fields) return null;
+    for (const key of ['result','output','response','data']) {
+        if (object(fields[key]) && Object.keys(fields).length === 1) fields = fields[key];
+    }
+    if (part === 'casting' && object(fields.plan)) return fields.plan;
+    if ((part === 'opening' || part === 'shops') && object(fields.shops)) {
+        for (const key of ['shop','portrait','cinema','awards','theatre']) {
+            if (object(fields.shops[key])) fields[key] ??= fields.shops[key];
+        }
+    }
+    // 部分模型把段落分项交付，或把逐行台词写成一个带换行的字符串。
+    if (part === 'letter' && Array.isArray(fields.letter) &&
+        fields.letter.every(s => typeof s === 'string' && !/^m\d+$/i.test(s.trim()))) {
+        fields.letter = fields.letter.join('\n\n');
+    }
+    if (part === 'window') {
+        for (const key of ['narration','banter','choices','sketches']) {
+            const value = fields[key];
+            if (typeof value === 'string') fields[key] = value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+        }
+    }
+    return fields;
+}
+
+const punctuation: Record<string,string> = {'｛':'{','｝':'}','［':'[','］':']','，':',','：':':'};
+
+// 对象可以只交付写完的字段。字符串、数组必须写到结束引号、右括号，
+// 不能靠补齐 JSON 猜测正文。业务校验仍交给各批次原有的解析器。
+export function completeFields(raw:string, tolerant=false): Fields | null {
     let text = raw.trim();
     if (text.startsWith('```')) {
         text = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
     }
-    if (!text.startsWith('{')) return null;
     let i = 0;
     const invalid = new SyntaxError('Invalid Christmas response');
     function peek() {
-        while (i < text.length && /[ \t\r\n]/.test(text[i])) i++;
-        return text[i];
+        while (i < text.length && (tolerant ? /\s/ : /[ \t\r\n]/).test(text[i])) i++;
+        return tolerant ? punctuation[text[i]] ?? text[i] : text[i];
     }
 
     // 未闭合的引号不能改写成完整句子，尤其不能吞掉后续看起来像键名的文字。
-    function readString(): string | undefined {
-        const start = i;
-        if (text[i++] !== '"') throw invalid;
+    function readString(key = false): string | undefined {
+        if (tolerant && key && /[a-z_]/i.test(text[i])) {
+            const start = i++;
+            while (i < text.length && /[\w-]/.test(text[i])) i++;
+            return text.slice(start, i);
+        }
+        const open = text[i++];
+        if (open !== '"' && !(tolerant && /['“＂]/.test(open))) throw invalid;
+        const close = open === '“' ? '”' : open;
+        let value = '"';
         while (i < text.length) {
             const c = text[i++];
-            if (c === '"') return JSON.parse(text.slice(start, i));
-            if (c < ' ') throw invalid;
+            if (c === close) {
+                const end = i;
+                const next = peek();
+                // 正文里的引号，例如「你说 "明天"，我就一直等到 "明天"」。
+                // 引号后跟另一个结束引号或中文逗号加正文，不是字段边界。
+                const after = text[i+1];
+                const quoted = next === close && (!after || /[,，}\]｝］]/.test(after));
+                const comma = text[i] === '，' && after && /\p{Script=Han}/u.test(after);
+                i = end;
+                if (!tolerant || key || !next || (!quoted && !comma && /[,}\]"'“＂]/.test(next))) {
+                    return JSON.parse(value + '"');
+                }
+                if (next === ':') throw invalid;
+            }
             if (c === '\\' && i < text.length) {
                 const esc = text[i++];
+                value += tolerant && esc === "'" ? "'" : '\\' + esc;
                 if (esc === 'u') {
                     const digits = text.slice(i, i + 4);
                     if (/[^0-9a-f]/i.test(digits)) throw invalid;
+                    value += digits;
                     i += digits.length;
-                } else if (!'"\\/bfnrt'.includes(esc)) throw invalid;
-            }
+                } else if (!'"\\/bfnrt'.includes(esc) && !(tolerant && esc === "'")) throw invalid;
+            } else if (c < ' ') {
+                if (!tolerant || !/[\r\n\t]/.test(c)) throw invalid;
+                value += JSON.stringify(c).slice(1,-1);
+            } else value += c === '"' ? '\\"' : c;
         }
     }
 
-    function readList(): string[] | undefined {
+    function readValue(depth:number): unknown {
+        const first = peek();
+        if (!first) return;
+        if (first === '{') return readObject(depth + 1);
+        if (first === '[') return readList(depth + 1);
+        if (tolerant && /[\w.+-]/.test(first)) {
+            const start = i;
+            while (i < text.length && /[\w.+-]/.test(text[i])) i++;
+            if (!peek()) return;
+            // 例如手滑写成 nul，保持为空，后续字段仍可用。
+            try { return JSON.parse(text.slice(start, i).trim()); } catch { return null; }
+        }
+        return readString();
+    }
+
+    function readList(depth:number): unknown[] | undefined {
+        if (depth > 5) throw invalid;
         i++;
-        const list: string[] = [];
+        const list: unknown[] = [];
         if (peek() === ']') { i++; return list; }
         while (i < text.length) {
-            const value = readString();
+            const value = tolerant ? readValue(depth) : readString();
             if (value === undefined || !peek()) return;
             list.push(value);
-            const sep = text[i++];
+            const sep = peek();
+            i++;
             if (sep === ']') return list;
             if (sep !== ',') throw invalid;
-            peek();
+            if (peek() === ']' && tolerant) { i++; return list; }
         }
     }
 
-    function readObject(depth: number): Record<string, unknown> | undefined {
+    function readObject(depth: number): Fields | undefined {
         if (depth > 4) throw invalid;
         i++;
-        const fields: Record<string, unknown> = {};
+        const fields: Fields = {};
         if (peek() === '}') { i++; return fields; }
         while (i < text.length) {
-            const key = readString();
-            if (key === undefined) break;
+            const original = readString(true);
+            if (original === undefined) break;
+            const key = tolerant ? original.trim().replace(/^[A-Z]/, c=>c.toLowerCase())
+                .replace(/[_-]([a-z])/g, (_,c:string)=>c.toUpperCase()) : original;
             if (['__proto__', 'constructor', 'prototype'].includes(key) ||
+                original.trim() === '__proto__' ||
                 Object.prototype.hasOwnProperty.call(fields, key)) throw invalid;
-            if (!peek()) break;
-            if (text[i++] !== ':') throw invalid;
+            const colon = peek();
+            if (!colon) break;
+            if (colon !== ':') throw invalid;
+            i++;
             const first = peek();
-            if (!first) break;
-            const value = first === '{' ? readObject(depth + 1) : first === '[' ? readList() : readString();
+            // 某项留空时只让该项校验失败，不牵连同批已经交付的店铺。
+            const value = tolerant && (first === ',' || first === '}') ? null : readValue(depth);
             if (value === undefined) break;
-            fields[key] = value;
-            if (!peek()) break;
-            const sep = text[i++];
+            fields[key] = tolerant && (key === 'price' || key === 'peerPrice') &&
+                typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+            const sep = peek();
+            if (!sep) break;
+            if (tolerant && /["'“＂]/.test(sep)) continue;
+            i++;
             if (sep === '}') return fields;
             if (sep !== ',') throw invalid;
-            peek();
+            if (peek() === '}' && tolerant) { i++; return fields; }
         }
         // 未闭合且没有任何完整子字段时，连外层的店名也不补。
         return Object.keys(fields).length ? fields : undefined;
     }
 
     try {
+        if (peek() !== '{') return null;
         const result = readObject(1);
+        if (tolerant && !/[{}｛｝]/.test(text.slice(i))) return result ?? null;
         return peek() ? null : result ?? null;
     } catch {
         return null;

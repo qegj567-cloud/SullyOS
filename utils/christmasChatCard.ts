@@ -168,6 +168,7 @@ export const formatChristmasEventCardForContext = (
     perspective: 'char' | 'archive' = 'archive',
 ): string => {
     const charLabel = perspective === 'char' ? '你' : card.charName;
+    if (isFifthCard(card)) return `[2026圣诞特别时光·第五分钟] ${dateSummary(card, charLabel)}`;
     if (card.dateEdition) {
         const lines = dateSpeech(card.echoLines);
         const said = lines.length ? `${charLabel}当时说过${lines.map(line => `「${line}」`).join('、')}。` : '';
@@ -191,7 +192,16 @@ function dateSpeech(lines: unknown[] | undefined): string[] {
     return compactList(lines, 50, 140).filter(line => !line.startsWith('*')).slice(-2);
 }
 
+// 已经带回的旧路线卡也能重温。只认活动固定的终点，不把其他版本同名的剧情结局当成第五分钟。
+export function isFifthCard(card: Partial<ChristmasEventChatCard>) {
+    return card.dateEdition === true && card.endingTitle === '第五分钟' && card.dateLastChoice === '一起看烟花';
+}
+
 function dateSummary(card: ChristmasEventChatCard, speaker: string): string {
+    if (isFifthCard(card)) {
+        const stops = card.dateChoices?.length ? `逛过${card.dateChoices.join('、')}，` : '';
+        return `${speaker}和${card.userName}在「特别时光」里一起过了平安夜，${stops}最后在街角咖啡馆一起看了烟花。`;
+    }
     const route = card.dateChoices?.length ? `这一路，${card.userName}选了${card.dateChoices.map(s => `「${s}」`).join('、')}。` : '';
     const last = card.dateLastChoice ? `最后的选择是「${card.dateLastChoice}」。` : '';
     return `${speaker}刚刚和${card.userName}在「特别时光」里一起过了平安夜。${route}${last}这次约会的结局是《${card.endingTitle}》。`;
@@ -213,6 +223,10 @@ function normalizeDateCard(input: Partial<ChristmasEventChatCard>): ChristmasEve
         keepsakeLabels: [], twoCandlesLine: '', charWindowWord: '',
         userPrayerText: '', userDrewFrost: false, charFrostWord: '', summary: '',
     };
+    if (isFifthCard(card)) {
+        card.title = '第五分钟';
+        card.echoLines = [];
+    }
     card.summary = dateSummary(card, card.charName);
     return card;
 }
