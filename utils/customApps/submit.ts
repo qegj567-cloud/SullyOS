@@ -54,6 +54,10 @@ const UNCERTAIN_CODES = ['network', 'timeout', 'bad_response', 'busy', 'review_u
 /** 中转在查这张凭单交没交过之前就拒绝的：不能说明上一次没收下。 */
 const REFUSED_BEFORE_CHECK_CODES = ['rate_limited', 'invalid_token', 'invalid_session', 'not_member', 'blocked', 'unofficial_client', 'not_open', 'not_relayable'];
 
+/** 这次提交说不说得清后端收没收下；before 是同一份内容上一次的结论。 */
+export const isUncertainFailure = (error: unknown, before: boolean): boolean =>
+  UNCERTAIN_CODES.includes(codeOf(error)) || (before && REFUSED_BEFORE_CHECK_CODES.includes(codeOf(error)));
+
 /** 凭证不能用了，要重新确认身份。 */
 export const isCredentialError = (error: unknown): boolean =>
   error instanceof CustomAppSubmitError && (error.code === 'invalid_token' || error.code === 'invalid_session');
@@ -426,7 +430,7 @@ export async function runCustomAppUploadJob(credential: string, job: CustomAppUp
         return;
       } catch (error) {
         const code = codeOf(error);
-        job.uncertain = UNCERTAIN_CODES.includes(code) || (!!job.uncertain && REFUSED_BEFORE_CHECK_CODES.includes(code));
+        job.uncertain = isUncertainFailure(error, !!job.uncertain);
         if (code !== 'busy' || Date.now() + BUSY_RETRY_MS > deadline) throw error;
         await wait(BUSY_RETRY_MS);
       }

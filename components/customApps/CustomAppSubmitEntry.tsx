@@ -19,7 +19,7 @@ interface Props {
   from: CustomAppSubmitEntryPoint;
   /** 打开后直接填好这个包；不传就打开「我的送审」。点入口时才取。 */
   getPackage?: () => CustomAppPackage;
-  /** 送审页关掉之后。 */
+  /** 送审页关掉之后；关掉时还没走完的操作有了结果，会再调一次。 */
   onClosed?: () => void;
   /** 画入口按钮，点按时调 open。 */
   children: (open: () => void) => React.ReactNode;
@@ -45,7 +45,7 @@ const CustomAppSubmitEntry: React.FC<Props> = ({ from, getPackage, onClosed, chi
       {opened && createPortal(
         <div className="absolute inset-0 isolate z-40">
           <Suspense fallback={<div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-500">正在加载…</div>}>
-            <CustomAppSubmitCenter from={from} initialPackage={opened.pkg} onClose={close} />
+            <CustomAppSubmitCenter from={from} initialPackage={opened.pkg} onClose={close} onLateChange={onClosed} />
           </Suspense>
         </div>,
         document.querySelector('[data-sully-foreground-app]') ?? document.body,

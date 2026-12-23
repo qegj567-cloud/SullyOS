@@ -10,7 +10,7 @@ import { trackCustomAppManaged, trackCustomAppSubmission, trackCustomAppSubmitOp
 import { customAppCatalogIconUrl, customAppCatalogScreenshotUrl } from '../../utils/customApps/catalog';
 import { customAppInstallLink } from '../../utils/customApps/review';
 import {
-  CustomAppSubmitError, countCharacters, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, logoutCustomAppSubmit,
+  CustomAppSubmitError, countCharacters, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, isUncertainFailure, logoutCustomAppSubmit,
   publishCustomApp, resolveCustomAppSubmitIdentity, setCustomAppAutoPublish, setCustomAppListed, submitCustomAppDescription,
   type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
 } from '../../utils/customApps/submit';
@@ -141,6 +141,8 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
   const [error, setError] = useState('');
   const { show, viewer } = useImageViewer();
   const busyRef = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const run = async (action: CustomAppManageAction, work: () => Promise<unknown>, done: string | (() => string)) => {
     if (busyRef.current) return;
@@ -156,9 +158,10 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
       const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
       trackCustomAppManaged(action, false, code);
       if (!code) console.warn('[customApps submit] 管理操作失败', action, caught);
-      if (isCredentialError(caught)) ctx.onCredentialLost(caught);
+      if (alive.current && isCredentialError(caught)) ctx.onCredentialLost(caught);
       else {
-        setError(submitErrorText(caught));
+        // 已经离开这一页的用提示条说
+        if (alive.current) setError(submitErrorText(caught)); else addToast(`「${app.name}」操作未完成：${submitErrorText(caught)}`, 'error');
         // 没等到回音的可能已经生效，别处改过的要换成最新的
         void onChanged();
       }
@@ -295,7 +298,8 @@ const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; init
       const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
       trackCustomAppSubmission('description', 'failed', code);
       // 改简介没有凭单，后端分不出是不是重复提交
-      const unsure = code === 'timeout' || code === 'network' || code === 'bad_response';
+      // busy 是另一次提交还没处理完，这一次没有收下
+      const unsure = code === 'busy' ? uncertain : isUncertainFailure(caught, uncertain);
       if (!alive.current) { ctx.onLateFailure(caught, unsure); return; }
       setUncertain(unsure);
       if (isCredentialError(caught)) ctx.onCredentialLost(caught);
@@ -330,7 +334,13 @@ const CLOSED_MESSAGE = '暂时无法使用应用内送审，请稍后重试，�
 /** 这几个代号说明这里用不了送审，换身份、重试同一步都没有用。 */
 const CLOSED_CODES = ['not_open', 'not_relayable', 'unofficial_client'];
 
-const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initialPackage?: CustomAppPackage; onClose: () => void }> = ({ from, initialPackage, onClose }) => {
+const CustomAppSubmitCenter: React.FC<{
+  from: CustomAppSubmitEntryPoint;
+  initialPackage?: CustomAppPackage;
+  onClose: () => void;
+  /** 这一页关掉之后，还没走完的操作才有了结果。 */
+  onLateChange?: () => void;
+}> = ({ from, initialPackage, onClose, onLateChange }) => {
   const { addToast } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
   const [gate, setGate] = useState<Gate>({ status: 'checking' });
@@ -348,6 +358,12 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
   // 离开表单之后才有结果的提交，按那时的身份刷新
   const identityRef = useRef(identity);
   identityRef.current = identity;
+
+  /** 操作有了结果之后刷新：按现在的身份，已经退出登录的不刷；这一页已经关掉的交给外面。 */
+  const refresh = async () => {
+    if (!alive.current) onLateChange?.();
+    else if (identityRef.current) await reload(identityRef.current);
+  };
 
   /** 登录失效而本机存着中转令牌时直接换用令牌；否则请用户重新确认身份。 */
   const onCredentialLost = async (caught: unknown) => {
@@ -430,23 +446,23 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
     void enter();
   };
 
-  const reloadLate = () => { if (alive.current && identityRef.current) void reload(identityRef.current); };
 
   const app = 'appId' in page ? overview?.apps.find((item) => item.appId === page.appId) : undefined;
   const ctx: SubmitPageContext | null = identity && {
     credential: identity.credential,
     overview,
-    requestConfirm,
+    // 关掉之后弹不出来，也就等不到答复
+    requestConfirm: (options) => (alive.current ? requestConfirm(options) : Promise.resolve(false)),
     addToast,
     onCredentialLost: (caught) => void onCredentialLost(caught),
     setLeaveGuard: (guard) => { guardRef.current = guard; },
     onSubmitted: (stillHere) => {
       addToast('已提交审核', 'success');
-      if (stillHere) { guardRef.current = null; goHome(); } else reloadLate();
+      if (stillHere) { guardRef.current = null; goHome(); } else void refresh();
     },
     onLateFailure: (caught, uncertain) => {
       addToast(uncertain ? '未能确认提交结果，请查看送审记录' : `送审未完成：${submitErrorText(caught)}`, 'error');
-      reloadLate();
+      void refresh();
     },
     // 说不清送没送达时来看记录：真没送达就得重填，先说清楚
     onHome: () => void requestConfirm({ title: '前往送审记录？', message: '如记录中没有此次送审，需重新填写并提交。填写的内容不会保留。', confirmText: '前往', variant: 'warning' })
@@ -493,7 +509,7 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
     return (
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
         {/* 删除要等一阵，这期间可能已经去了别的页面，那边填着的内容不能清掉 */}
-        <AppPage ctx={ctx} app={app} reloadError={error} onOpen={setPage} onChanged={() => reload(identity)} onDeleted={() => setPage((now) => (now.kind === 'app' && now.appId === app.appId ? { kind: 'home' } : now))} />
+        <AppPage ctx={ctx} app={app} reloadError={error} onOpen={setPage} onChanged={refresh} onDeleted={() => setPage((now) => (now.kind === 'app' && now.appId === app.appId ? { kind: 'home' } : now))} />
       </div>
     );
   };

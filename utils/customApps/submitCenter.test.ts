@@ -39,8 +39,8 @@ const type = (label: string, value: string) => act(async () => {
   field.dispatchEvent(new Event('input', { bubbles: true }));
 });
 /** 打开送审页，进到那个 App 的管理页。 */
-const openApp = async () => {
-  await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn() })));
+const openApp = async (onLateChange?: () => void) => {
+  await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn(), onLateChange })));
   await click('小日记');
   expect(text()).toContain('App 管理');
 };
@@ -80,6 +80,18 @@ describe('我的送审', () => {
     await act(async () => fail(new CustomAppSubmitError('timeout', '服务长时间未响应')));
     expect(os.addToast).toHaveBeenCalledWith('未能确认提交结果，请查看送审记录', 'error');
     expect(load.mock.calls.length).toBe(loaded + 1);
+  });
+
+  it('删除没回来就关掉送审页：失败有提示，也通知外面刷新', async () => {
+    let fail!: (error: unknown) => void;
+    vi.mocked(deleteCustomApp).mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
+    const onLateChange = vi.fn();
+    await openApp(onLateChange);
+    await click('删除 App');
+    act(() => root.render(null));
+    await act(async () => fail(new CustomAppSubmitError('review_unavailable', '审核服务暂时无法连接')));
+    expect(os.addToast).toHaveBeenCalledWith('「小日记」操作未完成：审核服务暂时无法连接', 'error');
+    expect(onLateChange).toHaveBeenCalledOnce();
   });
 
   it('管理操作后刷新失败，在这一页就能看到', async () => {
