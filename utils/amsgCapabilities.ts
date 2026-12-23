@@ -14,7 +14,7 @@
 import { CLOUD_GEN_PURPOSE_META, CLOUD_GEN_VISIBLE_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
 
 export type AmsgCapabilityState = 'ok' | 'bad' | 'off' | 'checking';
-/** instant 是私聊的云端生成（全局即时对话开关），cloudGen 是日程、人格模拟、梦境、见面、查手机的云端生成。 */
+/** instant 是私聊的云端生成（全局即时对话开关），cloudGen 是日程、人格模拟、梦境、见面、哔哔、查手机的云端生成。 */
 export type AmsgCapabilityId = 'worker' | 'push' | 'schedule' | 'instant' | 'cloudGen' | 'away' | 'date' | 'mcp';
 
 /** 红叉的原因落在哪个开关或页面上，点这一行就去那儿。 */
@@ -42,7 +42,7 @@ export interface AmsgCapabilityInput {
   instantOn: boolean;
   /** 私聊云端生成开着但被挡住的原因（Worker 不支持等），没有为空 */
   instantBlocked: string;
-  /** 「云端生成」开着的功能（日程 / 人格模拟 / 梦境 / 见面 / 查手机） */
+  /** 「云端生成」开着的功能（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机） */
   cloudGenOn: CloudGenPurpose[];
   /** 开着的功能里有没有打开「完成时通知」的。只有这一项要靠推送。 */
   cloudGenNotify: boolean;
@@ -60,7 +60,7 @@ const LABELS: Record<AmsgCapabilityId, string> = {
   push: '此设备的通知',
   schedule: '定时主动消息',
   instant: '私聊云端生成',
-  cloudGen: '云端生成（日程 / 人格模拟 / 梦境 / 见面 / 查手机）',
+  cloudGen: '云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）',
   away: '离开后消息',
   date: '见面离开提醒',
   mcp: '后台调用 MCP 工具',

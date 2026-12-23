@@ -59,7 +59,7 @@ export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
  */
 export const CLOUD_GEN_PURPOSES = [
   'schedule', 'persona-sim', 'dream', 'date', 'memory-extract',
-  'check-phone',
+  'friend-feed', 'friend-reply', 'check-phone',
 ] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];
 
@@ -74,7 +74,7 @@ export const isInteractiveCloudGenPurpose = (purpose: CloudGenPurpose): boolean 
  * 用户多半在原处看着等结果的功能：上面那些，加上等的时候可以随便离开、照样弹小条的。Worker 据此给
  * 完成通知带折叠和前台静音（一轮一条，不处理会堆满通知栏）；客户端据此拉账本更勤、问 Worker 不久等。
  */
-const WAITED_IN_PLACE_PURPOSES: readonly CloudGenPurpose[] = [...INTERACTIVE_PURPOSES, 'check-phone'];
+const WAITED_IN_PLACE_PURPOSES: readonly CloudGenPurpose[] = [...INTERACTIVE_PURPOSES, 'friend-feed', 'friend-reply', 'check-phone'];
 export const isWaitedInPlaceCloudGenPurpose = (purpose: CloudGenPurpose): boolean => WAITED_IN_PLACE_PURPOSES.includes(purpose);
 
 /**

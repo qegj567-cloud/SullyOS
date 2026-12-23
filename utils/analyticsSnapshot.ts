@@ -612,8 +612,8 @@ export interface FeatureSources {
  * 这一格只收这三项：再加一项就超出字数。其余的在 `其他云端生成`，后台整理没有开关、不进快照。
  */
 const CLOUD_GEN_SNAPSHOT_NAMES: Array<[CloudGenPurpose, string]> = [['schedule', '日程'], ['persona-sim', '人格'], ['dream', '梦境']];
-/** 其余有开关的功能合占一格，每项只留得下一个字：见面、查手机。 */
-const OTHER_CLOUD_GEN_SNAPSHOT_NAMES: typeof CLOUD_GEN_SNAPSHOT_NAMES = [['date', '见'], ['check-phone', '机']];
+/** 其余有开关的功能合占一格，每项只留得下一个字：见面、哔哔刷新、哔哔接话、查手机。 */
+const OTHER_CLOUD_GEN_SNAPSHOT_NAMES: typeof CLOUD_GEN_SNAPSHOT_NAMES = [['date', '见'], ['friend-feed', '刷'], ['friend-reply', '接'], ['check-phone', '机']];
 
 /**
  * 日程 / 人格模拟 / 梦境的云端生成此刻实际开着没有、完成时通不通知，压成一格（这条快照的属性宽度有上限，
@@ -801,7 +801,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
         即时对话: onOff(isAmsg2GloballyEnabled(src.amsg2Global) && isInstantChatSwitchedOn(src.amsg2Global)),
         // 日程 / 人格模拟 / 梦境各自的「云端生成」+「完成时通知」（见 cloudGenSnapshotValue）。
         云端生成: cloudGenSnapshotValue(src.amsg2Global),
-        // 见面、查手机，写法相同，如 `见通 机关`。
+        // 见面、哔哔刷新、哔哔接话、查手机，写法相同，如 `见通 刷通 接通 机关`。
         其他云端生成: cloudGenSnapshotValue(src.amsg2Global, OTHER_CLOUD_GEN_SNAPSHOT_NAMES),
         // 2.0 和其他联网功能各开没开中转，压成一格；具体哪几项看「切换大陆连接优化」。
         大陆连接优化: relaySnapshotValue(src.amsg2Global),

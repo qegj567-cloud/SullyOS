@@ -57,8 +57,8 @@ describe('pickCloudGenPill', () => {
     ], noneOff)).toMatchObject({ label: '云端生成 · 日程', jobIds: ['s'] });
   });
 
-  it('查手机既弹在飞提示，也有「已完成 · 进入」', () => {
-    for (const [purpose, label] of [['check-phone', '查手机']] as const) {
+  it('哔哔、查手机既弹在飞提示，也有「已完成 · 进入」', () => {
+    for (const [purpose, label] of [['friend-feed', '哔哔'], ['friend-reply', '哔哔接话'], ['check-phone', '查手机']] as const) {
       expect(pickCloudGenPill([job({ jobId: 'r', purpose, acceptedAt: 1 })], noneOff)?.label).toBe(`云端生成 · ${label}`);
       expect(pickCloudGenPill([job({ jobId: 'l', purpose, status: 'landed', settledAt: 2 })], noneOff)?.label).toBe(`${label}已完成 · 进入`);
     }

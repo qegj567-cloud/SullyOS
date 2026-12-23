@@ -181,7 +181,7 @@ describe('代跑任务 llmOutput', () => {
     expect(session.emitResult).toHaveBeenCalledWith(expect.objectContaining({ notification: { show: false } }));
   });
 
-  it.each(['date', 'check-phone'])('用户在原处等的功能（%s）：完成通知按角色折叠、前台静音，照样一定弹', async (purpose) => {
+  it.each(['date', 'friend-feed', 'friend-reply', 'check-phone'])('用户在原处等的功能（%s）：完成通知按角色折叠、前台静音，照样一定弹', async (purpose) => {
     const { ctx, scratch } = await makeFireCtx({ purpose, value: await jobValue({ purpose, notify: { title: '小明', body: '回复好了' } }) });
     await amsgHooks.onBeforeFire(ctx);
     const session = makeSessionCtx(scratch, RESPONSE);
