@@ -263,7 +263,7 @@ describe('已有一份在飞', () => {
         expect((await manual())?.stored).toBe(1);
         expect(job()).toBeNull();
         expect(isCloudGenJobDone(jobId)).toBe(true);
-        await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith(`u-${jobId}`));
+        await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith(`u-${jobId}`, { allowWhenDisabled: true }));
     });
 
     it('超过 20 分钟、点名也没有下文的撤掉，不一直挡着', async () => {

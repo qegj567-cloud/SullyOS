@@ -257,8 +257,8 @@ describe('删角色时撤掉在飞的云端生成', () => {
     putCloudGenJob(running());
     await purgeCharCloudState(charWith({ enabled: true }));
 
-    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-gen');
-    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:gen-1');
+    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-gen', { allowWhenDisabled: true });
+    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:gen-1', { allowWhenDisabled: true });
     expect(listCloudGenJobs()).toEqual([]);
   });
 

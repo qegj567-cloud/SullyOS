@@ -237,8 +237,8 @@ describe('停止已交云端的生成', () => {
     expect(getCloudGenJobById('job-1')).toBeNull();
     expect(isCloudGenJobDone('job-1')).toBe(true);
     await cancelling;
-    expect(h.cancelTask).toHaveBeenCalledWith('tu');
-    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:job-1');
+    expect(h.cancelTask).toHaveBeenCalledWith('tu', { allowWhenDisabled: true }); // 刚关掉总开关时停止，也要撤得掉
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:job-1', { allowWhenDisabled: true });
     expect(h.settleCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ id: 'cloud-job-1', superseded: true }));
 
     h.lander.acceptsOrphanResults = true;
@@ -256,7 +256,7 @@ describe('停止已交云端的生成', () => {
   it('停止见面的那一份：云端记下的那条回复也撤掉；别的功能不碰那个键', async () => {
     putCloudGenJob(record({ jobId: 'd', purpose: 'date' }));
     await cancelCloudGenJob('d');
-    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'date-reply:c1');
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'date-reply:c1', { allowWhenDisabled: true });
     h.clearClientStateValue.mockClear();
     putCloudGenJob(record({ jobId: 'p' }));
     await cancelCloudGenJob('p');
@@ -313,6 +313,14 @@ describe('等待期间关掉主动消息 2.0', () => {
     expect(claimCloudGenSave(getCloudGenJobById('job-2')!)).toBeNull();
     // 别的标签页先落完地的（job-1）不算收掉，落地函数自己认得出来
     expect(claimCloudGenSave(getCloudGenJobById('job-1')!)).not.toBeNull();
+  });
+
+  it('别的标签页正在写库的让它写完；写到一半被杀的，到点名时限照收', async () => {
+    putCloudGenJob(record({ context: { saving: true } }));
+    putCloudGenJob(record({ jobId: 'dead', charId: 'c2', context: { saving: true }, submittedAt: Date.now() - CLOUD_GEN_STALE_MS - 1000 }));
+    await endCloudGenJobsWithoutWorker();
+    expect(getCloudGenJobById('job-1')?.status).toBe('running');
+    expect(getCloudGenJobById('dead')?.status).toBe('failed');
   });
 
   it('任务还在交的等它建好再收，否则撤回会落在建任务之前', async () => {

@@ -257,6 +257,7 @@ describe('交出去', () => {
   });
 
   it('交任务的请求走了半分钟以上还没回来：不去点名；返回之后照常', async () => {
+    vi.stubGlobal('navigator', {}); // 不支持浏览器锁时，本页的也认得出来
     vi.useFakeTimers();
     try {
       let reply!: () => void;
@@ -272,17 +273,26 @@ describe('交出去', () => {
       expect((await turn).route).toBe('cloud');
       expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', acceptedAt: expect.any(Number) });
     } finally {
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });
 
   it('另一个标签页正在交任务：靠它持有的锁认出来，同样不点名；那一页没了就照常点名', async () => {
-    const held = { value: true };
-    vi.stubGlobal('navigator', { locks: { query: async () => ({ held: held.value ? [{ name: 'sully-cloud-gen-submit:theirs' }] : [] }) } });
+    const held: Array<{ name: string }> = [];
+    vi.stubGlobal('navigator', { locks: {
+      request: async (name: string, run: () => unknown) => { held.push({ name }); await run(); held.pop(); },
+      query: async () => ({ held }),
+    } });
+    vi.resetModules();
+    const otherTab = await import('./registry'); // 另一份模块实例：内存不共用，只共用 localStorage 和浏览器锁
+    let sent!: () => void;
+    const submitting = otherTab.whileSubmittingCloudGen('theirs', () => new Promise<void>((resolve) => { sent = resolve; }));
     putCloudGenJob(running({ jobId: 'theirs', purpose: 'check-phone', submittedAt: Date.now() - 31_000 }));
     await sweepStaleCloudGenJobs();
     expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
-    held.value = false;
+    sent();
+    await submitting;
     await sweepStaleCloudGenJobs();
     expect(h.getRemoteTaskStatus).toHaveBeenCalledWith('u-old');
     vi.unstubAllGlobals();

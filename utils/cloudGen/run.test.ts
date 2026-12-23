@@ -141,7 +141,7 @@ describe('停止', () => {
     expect(isCloudGenJobDone('j1')).toBe(true);
     expect(claimCloudGenSave(record)).toBeNull();
     await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalled());
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
     revoked();
   });
 
@@ -160,7 +160,7 @@ describe('停止', () => {
     expect(h.submit).toHaveBeenCalledTimes(1);
     uploaded();
     expect(await next).toEqual({ route: 'local' });
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
   });
 
   it('落地函数开始写库之后不能再停', async () => {

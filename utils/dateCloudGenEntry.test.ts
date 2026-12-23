@@ -195,7 +195,7 @@ it('离开这一场就取消云端任务，记一次「退出」', async () => {
     await clickText('退出见面');
     expect(getCloudGenJobById('job')).toBeNull();
     await settle();
-    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job');
+    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job', { allowWhenDisabled: true });
     expect(outcomes()).toEqual([['见面生成结果', { 阶段: '回复', 结果: '退出' }]]);
 });
 
@@ -278,7 +278,7 @@ it('重开后回去：能停止，照样取消云端任务，记一次「停止�
     await act(async () => { expect(mocks.session.onStopGeneration()).toBe(true); });
     await expect(pending).rejects.toBeInstanceOf(MeetingStoppedError);
     await settle();
-    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job');
+    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job', { allowWhenDisabled: true });
     expect(getCloudGenJobById('job')).toBeNull();
     expect(outcomes()).toEqual([['见面生成结果', { 阶段: '回复', 结果: '停止' }]]);
 });
@@ -338,7 +338,7 @@ it('回去之后明确离开：取消云端任务，不再能恢复', async () =
     await reopen();
     await clickText('退出见面');
     await settle();
-    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job');
+    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job', { allowWhenDisabled: true });
     expect(findRestorableDate(mocks.characters)).toBeNull();
 });
 

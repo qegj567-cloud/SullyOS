@@ -303,20 +303,23 @@ export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpo
   return true;
 };
 
-/** 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。whenOff：总开关已关时也照发。 */
-const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord, whenOff?: { allowWhenDisabled: true }): Promise<void> => {
-  const options = whenOff ? [whenOff] : [];
+/**
+ * 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。
+ * 总开关刚关掉时也照发，否则云端照样跑完、照样计费；Worker 地址已清空的撤不了。
+ */
+const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
+  const options = { allowWhenDisabled: true };
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };
   const { ActiveMsgClient } = await import('../activeMsgClient');
-  try { await ActiveMsgClient.cancelTask(record.uuid, ...options); } catch (error) {
+  try { await ActiveMsgClient.cancelTask(record.uuid, options); } catch (error) {
     console.warn(`${HEADER} 取消云端任务失败（输入照撤）`, which, error);
   }
-  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId), ...options); } catch (error) {
+  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, which, error);
   }
   if (record.purpose !== 'date') return;
   // 回复可能刚在云端写完、还没落到本机：Worker 记下的那条留着的话，之后的见面离开提醒会提到一句用户没见过的话。
-  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), ...options); } catch (error) {
+  try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端记下的见面回复失败（等 TTL 兜底）`, which, error);
   }
 };
@@ -347,18 +350,21 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
  * 在飞的当场按失败收尾，原因给用户看，可以重试（那时在本机生成）；云端那一头照停止的规矩撤掉，不等它。
  * 不当成停止静默收走：没有人按停止，结果没了要说明。但也不是故障，调用记录写「已顶替」，不进埋点。
  *
- * 任务还没建好的先不动，否则撤回会落在建任务之前；正在落地的让它写完。前台巡查会再来。
+ * 任务还没建好的先不动，否则撤回会落在建任务之前；正在落地的让它写完（别的标签页在写的看 saving，
+ * 写到一半被杀的到了点名时限照收）。前台巡查会再来。
  */
 export const endCloudGenJobsWithoutWorker = async (): Promise<void> => {
   const error = { code: 'amsg2-off', message: '主动消息 2.0 已停用，本次云端生成已取消。请重试。' };
   for (const { jobId } of await withoutSubmitting(listCloudGenJobs().filter((r) => r.status === 'running'))) {
-    if (landingCloudGenJobs.has(jobId) || getCloudGenJobById(jobId)?.status !== 'running') continue; // 前一条收尾时可能已落地或被停止
+    const record = getCloudGenJobById(jobId); // 前一条收尾时可能已落地或被停止，重读
+    if (record?.status !== 'running' || landingCloudGenJobs.has(jobId)) continue;
+    if ((record.context as { saving?: true } | null)?.saving && !isCloudGenJobStale(record)) continue;
     markCloudGenJobDone(jobId);
     const failed = markCloudGenJobFailed(jobId, error);
     if (!failed) continue;
     console.warn(`${HEADER} ${failed.purpose} 等待期间主动消息 2.0 已停用，取消`, jobId);
     settleCloudApiCall({ id: cloudApiCallLogId(jobId), ok: false, superseded: true });
-    void revokeRemoteCloudGenJob(failed, { allowWhenDisabled: true });
+    void revokeRemoteCloudGenJob(failed);
     await runFailedHook(failed, error);
   }
 };

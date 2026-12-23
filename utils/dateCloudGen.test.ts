@@ -117,7 +117,7 @@ describe('停止', () => {
     expect(isCloudGenJobDone('j1')).toBe(true);
     await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
     await flush();
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
     expect(h.trackDate.mock.calls).toEqual([['见面对话', '停止']]);
   });
 
@@ -133,7 +133,7 @@ describe('停止', () => {
     expect(h.cancelTask).not.toHaveBeenCalled();
     accepted();
     await flush();
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
 
     let rejected!: () => void;
     h.submit.mockImplementationOnce(() => new Promise((resolve) => { rejected = () => resolve({ route: 'local', reason: 'submit-failed' }); }));
@@ -225,7 +225,7 @@ describe('上一轮留下的任务', () => {
     const turn = generateDateReplyInCloud(input, new MeetingGeneration('见面对话'));
     await flush();
     await flush();
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-old');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-old', { allowWhenDisabled: true });
     land('new');
     expect(await turn).toMatchObject({ route: 'landed' });
 
@@ -279,7 +279,7 @@ describe('页面重开后回到那一场', () => {
     expect(generation.stop('停止')).toBe(true);
     await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
     await flush();
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1');
+    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
     accept('j2');
     const next = generateDateReplyInCloud(input, new MeetingGeneration('见面对话'));
     await flush();
