@@ -9,7 +9,7 @@ import { MemoryVectorDB } from '../memoryPalace/db';
 import { BUILTIN_SULLY_ID, BUILTIN_SULLY_IDENTITY } from '../sullyIdentity';
 import { ContextBuilder } from '../context';
 import {makeNight,readAlbum,saveAlbum,type Night} from './fifthBook';
-import {allocate,exchangeOf,readMidnight,readLetter} from './fifthScript';
+import {allocate,exchangeOf,letterPage,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
 import {sampleChats,sampleShop} from '../../components/events/christmas/fifth/fifthSamples.testdata';
 
@@ -341,22 +341,38 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(request).toHaveBeenCalledTimes(6);
         expect(userText(5)).toEqual(userText(3));
     });
-    it('信件保留真实身份和角色语气，读完全年后只留一个开放问题，技术说明不夹在信中',async()=>{
+    it('信件保留角色语气，平安夜的写信邀请放在记忆之后，落款留在信里',async()=>{
         const char={...actor,id:BUILTIN_SULLY_ID,sprites:{happy:'happy.png'}};
+        const signed='第一段。\n\n说到这儿，还有一件小事。\n\n'+actor.name;
+        request.mockImplementation(async()=>response({...results,letter:signed}));
         const g=game(true,async()=>true,char);
         g.writer.enter();await idle(g);
         const system=payload(2).messages[0].content;
         expect(system).toContain(BUILTIN_SULLY_IDENTITY);
         expect(system).toContain('冷幽默');
         expect(system).toContain('信件正文和玩家选项不加标签');
+        expect(system).toContain('署名留在 letter 里');
         expect(system).not.toMatch(/暂无特定记忆|怪奇圣诞夜市|嘴硬|逐题回答|原先的看法/);
         expect(JSON.stringify(payload(0).messages)).not.toMatch(/暂无特定记忆|给原先印象的反例|自己在这段关系里也有所求/);
         const page=userText(2);
-        expect(page).toContain('虚构用户乙');
+        expect(page).toContain('今天是 2026 年 12 月 24 日，平安夜。\n\n你面前有一张空白的信纸，收信人是「虚构用户乙」。');
+        expect(page).toContain('一件对方早已忘记的小事，也可以占据你信里的整整一页。');
+        expect(page).toContain('这些都不是你必须回答的问题。');
+        expect(page).toContain('即使是圣诞节，也没有人规定一封信必须温暖。');
         expect(page).not.toMatch(/cafe|material|rank|reaction|立绘|剧场|写出后来的一件事|对方是个怎样的人/);
         expect(page.indexOf('这封信是你自己想写的')).toBeGreaterThan(page.indexOf(memories[5]));
-        expect(page.match(/？/g)).toHaveLength(1);
+        expect(page.endsWith('从你真正想说的地方开始。\n\n写到你想说的话真的说完为止。\n\n最后，署上你自己的名字。')).toBe(true);
+        const active=g.get();
+        expect(active.parcel?.letter).toBe(signed);
+        expect(readAlbum(saveAlbum(undefined,active.lane,{version:1,active,past:[]}),active.lane).active?.parcel?.letter).toBe(signed);
         expect(JSON.stringify(g.get())).not.toContain('你自己挑出来的回忆');
+    });
+    it('只有心愿时不暗示已读到过往，收信人和末尾的署名请求仍保留',()=>{
+        const page=letterPage(' 小月亮 ',{material:[],wishes:[{month:'2026-10',text:'想一起坐船。'}]});
+        expect(page).toContain('那时候的心愿\n（2026-10）想一起坐船。');
+        expect(page).toContain('收信人是「小月亮」');
+        expect(page).not.toMatch(/你们说过很多话|都已经在上面了|你的名字」/);
+        expect(page.endsWith('最后，署上你自己的名字。')).toBe(true);
     });
     it('无设定不代填亲密关系，空记忆提示仅在自带片段的场景按需隐藏',async()=>{
         const char={...actor,systemPrompt:'',refinedMemories:{},mountedWorldbooks:[]};

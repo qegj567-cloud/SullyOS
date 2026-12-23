@@ -22,7 +22,7 @@ export async function printLetter(letter:string) {
     g.scale(scale,scale);
     g.fillStyle='#faf2df';g.fillRect(0,0,1080,height);
     g.strokeStyle='#b49466';g.strokeRect(40,40,1000,height-80);
-    g.fillStyle='#92392b';g.font='26px Georgia,serif';g.fillText('SULLY    /    CHRISTMAS    2026                                       12   ·   25',92,125);
+    g.fillStyle='#92392b';g.font='26px Georgia,serif';g.fillText('SULLY    /    CHRISTMAS    2026                                       12   ·   24',92,125);
     g.fillStyle='#352f2c';g.font=font;
     lines.forEach((s,i)=>g.fillText(s,92,225+i*55));
     g.font='24px serif';g.fillText('第五分钟   ✦   圣诞街邮局',92,height-85);
