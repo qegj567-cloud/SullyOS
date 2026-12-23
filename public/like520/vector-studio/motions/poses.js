@@ -112,6 +112,16 @@ export const touch={id:'touch',duration:.9,at(t,L,from){
   return pose;
 }};
 
+// Sitting on a ledge, facing out: the thighs are foreshortened and the shins hang.
+// dir is the side to glance at. Only placed pages use it, so it stays out of the picker.
+export const sit={id:'sit',duration:6.4,at(t,L,dir=1){
+  const u=t/6.4,glance=beat(u,.2,.3,.52,.62),smile=u>.31&&u<.5,swing=S(t,1.6);
+  return {lean:.8*S(t,3.2)+2*dir*glance,head:1.5*S(t,3.2,-.1)+5*dir*glance,headY:2*S(t,3.2),
+    gaze:[5*dir*glance,-1.5*glance],armL:[12,-8],armR:[12,-8],
+    legL:[6+3*swing,-4,.42,.87+.05*swing],legR:[6-3*swing,-4,.42,.87-.05*swing],
+    eyes:smile?'happy':blink(t),mouth:'mouth_02',restMouth:!smile};
+}};
+
 // Each phrase goes out on one foot and returns on the other. Stations are measured
 // along the ledge; the supporting sole stays at its station throughout the swing.
 function ledgeWalk(style,t,L){

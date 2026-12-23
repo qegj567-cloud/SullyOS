@@ -6,13 +6,15 @@
 
 import type { CharacterProfile, GroupProfile } from '../../types';
 import {
-    countYearReviewRows, readFeatureCounts, refreshUsageStats, summarizeUsage,
+    countYearReviewRows, readFeatureCounts, refreshUsageStats, summarizeCharacterYear, summarizeDays, summarizeUsage,
     type FeatureCounts, type UsageStats, type YearReviewCounts,
 } from '../usageStats';
 import { buildUsageRanking, DELETED_CHARACTER_LABEL, DELETED_GROUP_LABEL } from '../usageRanking';
 import { getCalendarDayDifference, getLocalDateKey } from '../localDate';
 import { getRoomLabel, ROOM_LABELS, type MemoryRoom } from '../memoryPalace/types';
 import { MemoryNodeDB } from '../memoryPalace/db';
+import { buildYearReviewAchievements, type YearReviewAchievement } from './achievements';
+import type { YearReviewBond } from './bond';
 import { pickBookComparison, type YearReviewBookComparison } from './books';
 import { rankYearReviewValue, type YearReviewPercentiles, type YearReviewRankKey } from './percentiles';
 import { activeYearReviewPercentiles } from './previewPercentiles';
@@ -80,8 +82,39 @@ export interface YearReviewNumbers {
         /** 名次最靠前的一项，按全部时间的数排 */
         topRank: { key: YearReviewLifeKey; percent: number } | null;
     };
+    /** 一年里每天一位：0 没说过话，1 到 3 是说过话的日子按条数分成的三档。一天都没有时为空串；以前存的报告里没有 */
+    lights?: string;
+    /** 当年够着档位的成就，见 achievements.ts；以前存的报告里没有 */
+    achievements?: YearReviewAchievement[];
     /** 大家的这一年；没有分位点表时为 null，整页不出 */
     everyone: { cutoff: string; apps: { name: string; share: number }[]; peakHours: number[] } | null;
+    /** 选了点评角色、今年又聊过才有 */
+    withChar?: YearReviewWithChar;
+    /** 和点评角色的记忆，见 bond.ts；没选点评角色、读失败和以前存的报告里没有 */
+    bond?: YearReviewBond;
+}
+
+/** 只算和点评角色的部分：和 TA 的三页用。 */
+export interface YearReviewWithChar {
+    /** 生成时的角色名 */
+    name: string;
+    messages: number;
+    userChars: number;
+    charChars: number;
+    chatDays: number;
+    /** 第一条私聊；没有私聊过为 null */
+    first: { at: number; daysAgo: number } | null;
+    /** 12 个月各月条数 */
+    months: number[];
+    streak: { days: number; from: string; to: string } | null;
+}
+
+/** 说过话的日子按条数从少到多排，前三分之一算 1，中间算 2，最多的算 3。 */
+function dayLights(days: number[]): string {
+    const spoken = days.filter(n => n > 0).sort((a, b) => a - b);
+    if (!spoken.length) return '';
+    const [low, high] = [spoken[Math.floor(spoken.length / 3)], spoken[Math.floor(spoken.length * 2 / 3)]];
+    return days.map(n => (!n ? 0 : n >= high ? 3 : n >= low ? 2 : 1)).join('');
 }
 
 type Named = { id: string; name: string };
@@ -109,6 +142,22 @@ const LIFE_RANK_KEYS: Partial<Record<YearReviewLifeKey, YearReviewRankKey>> = {
     diaries: 'diaries', bankTransactions: 'bankTransactions', songs: 'songs', galleryImages: 'galleryImages', emojis: 'emojis',
 };
 
+const daysBetween = (at: number, now: number) =>
+    Math.max(0, getCalendarDayDifference(getLocalDateKey(new Date(at)), getLocalDateKey(new Date(now))) ?? 0);
+
+/** 把和这个角色的部分补进快照；今年没聊过就不补，报告里也就没有和 TA 的那几页。 */
+export function addCharacterNumbers(numbers: YearReviewNumbers, stats: UsageStats, char: Named): YearReviewNumbers {
+    const { messages, userChars, assistantChars, chatDays, months, streak, firstPrivateAt } = summarizeCharacterYear(stats, char.id, numbers.year);
+    if (!messages) return numbers;
+    return {
+        ...numbers,
+        withChar: {
+            name: char.name, messages, userChars, charChars: assistantChars, chatDays, months, streak,
+            first: firstPrivateAt === null ? null : { at: firstPrivateAt, daysAgo: daysBetween(firstPrivateAt, numbers.computedAt) },
+        },
+    };
+}
+
 /** 纯函数：原料 → 快照。 */
 export function buildYearReviewNumbers(src: YearReviewSources): YearReviewNumbers {
     const { year, now, stats, features, counts, percentiles } = src;
@@ -121,10 +170,7 @@ export function buildYearReviewNumbers(src: YearReviewSources): YearReviewNumber
         names[kind].get(id) ?? (kind === 'group' ? DELETED_GROUP_LABEL : DELETED_CHARACTER_LABEL);
 
     const firstAt = allTime.firstUserMessageAt;
-    const firstDay = firstAt === null ? null : {
-        at: firstAt,
-        daysAgo: Math.max(0, getCalendarDayDifference(getLocalDateKey(new Date(firstAt)), getLocalDateKey(new Date(now))) ?? 0),
-    };
+    const firstDay = firstAt === null ? null : { at: firstAt, daysAgo: daysBetween(firstAt, now) };
 
     const chars = thisYear.userChars + thisYear.assistantChars;
     const allTimeMessages = counts.totalMessages ?? allTime.messages;
@@ -198,6 +244,10 @@ export function buildYearReviewNumbers(src: YearReviewSources): YearReviewNumber
             topRoom,
         },
         life: { items: lifeItems, topRank },
+        lights: dayLights(summarizeDays(stats, year)),
+        achievements: buildYearReviewAchievements(thisYear, {
+            memories: features ? inYear(features.palaceMemories) : null, diaries: features ? inYear(features.diaries) : null,
+        }, percentiles),
         everyone: features_ && percentiles ? { cutoff: percentiles.cutoff, apps: features_.apps, peakHours: features_.peakHours } : null,
     };
 }

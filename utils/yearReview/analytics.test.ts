@@ -19,6 +19,8 @@ describe('年度报告的埋点', () => {
             "trackEvent('分享年度报告', { 方式: '保存图片', 结果: '失败' })",
             "trackEvent('分享年度报告', { 方式: '保存图片', 结果: '失败' })",
             "trackEvent('分享年度报告', { 方式: '保存图片', 结果: result === 'shared' ? '分享' : result === 'downloaded' ? '下载' : '取消' })",
+            "trackEvent('分享年度报告', { 方式: '按板块保存', 结果: '失败' })",
+            "trackEvent('分享年度报告', { 方式: '按板块保存', 结果: result === 'shared' ? '分享' : result === 'downloaded' ? '下载' : '取消' })",
             "trackEvent('分享年度报告', { 方式: '发给角色' })",
             "trackEvent('分享年度报告', { 方式: '复制文字' })",
             "trackEvent('删除年度报告')",

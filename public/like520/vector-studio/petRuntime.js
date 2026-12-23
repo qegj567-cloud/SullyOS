@@ -263,15 +263,18 @@ async function thumbnailPng(root){
   }finally{URL.revokeObjectURL(url);}
 }
 
+// data-ledge is the height of the surface the pose rests on, as a fraction of the 472-unit stage.
 export async function postcardPose(host,raw,id,time){
   const context=await render(raw),model=motionModel(context);
   if(!model)return null;
-  const [{mountPuppet},{poses,resolve},{embedPortraitImages}]=await Promise.all([
+  const [{mountPuppet},{poses,resolve,sit},{embedPortraitImages}]=await Promise.all([
     import('./motions/rig.js'),import('./motions/poses.js'),import('./portrait.js')
   ]);
-  const pose=poses.find(p=>p.id===id)||poses[0];
+  const pose=[...poses,sit].find(p=>p.id===id)||poses[0];
   const puppet=mountPuppet(host,model,Boolean(pose.flat));
-  puppet.apply({...resolve(pose.at(time,puppet.L),puppet),shadow:false});
+  const frame=resolve(pose.at(time,puppet.L),puppet);
+  puppet.apply({...frame,shadow:false});
+  puppet.root.dataset.ledge=String((frame.edge??puppet.L.seat[1])/472);
   puppet.root.setAttribute('viewBox','62 20 348 424');
   // The slot positions the body. Hair and headwear may extend beyond it;
   // the landscape owns the outer crop, including when serialized for PNG.

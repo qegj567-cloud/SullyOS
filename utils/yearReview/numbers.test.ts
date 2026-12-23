@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDB } from '../db';
-import { countYearReviewRows, refreshUsageStats, type FeatureCounts, type YearReviewCounts } from '../usageStats';
-import { buildYearReviewNumbers, collectYearReviewNumbers, sortCharactersByYearMessages } from './numbers';
+import { countYearReviewRows, refreshUsageStats, summarizeUsage, type FeatureCounts, type YearReviewCounts } from '../usageStats';
+import { addCharacterNumbers, buildYearReviewNumbers, collectYearReviewNumbers, sortCharactersByYearMessages } from './numbers';
 import type { YearReviewPercentiles } from './percentiles';
 
 // fake-indexeddb 已通过 test-setup.ts 注入。
@@ -97,6 +97,10 @@ describe('典型数据', () => {
         expect(n.hours.latestNight).toMatchObject({ at: at(2026, 8, 27, 4, 59), name: '阿澈', kind: 'character' });
         expect(n.hours.busiestDay).toEqual({ date: '2026-02-09', messages: 6 });
         expect(n.hours.longestStreak).toBe(2);
+        // 一天一位，亮着的天数和聊天天数一致，最忙的那天最亮
+        expect(n.lights).toHaveLength(365);
+        expect(n.lights!.replace(/0/g, '')).toHaveLength(6);
+        expect(n.lights![31 + 8]).toBe('3');
         expect(n.meet).toEqual({ encounters: 1, calls: 1, callSeconds: 300, encounterRank: null, callRank: 95 });
         expect(n.memory).toEqual({ newThisYear: 5, rank: null, topRoom: { room: 'user_room', name: '小明的房间', count: 4 } });
         // 记账当年是 0，不出；相册总数 0 不出；表情包是总数
@@ -137,4 +141,38 @@ it('什么都没用过：0 和空明确分开，不出排名和书', async () =>
     expect(n.memory).toEqual({ newThisYear: 0, rank: null, topRoom: null });
     expect(n.life).toEqual({ items: [], topRank: null });
     expect(n.everyone).toBeNull();
+});
+
+describe('只算和一个角色的部分', () => {
+    beforeEach(() => clear('messages', 'assets'));
+    const base = { year: 2026, computedAt: at(2026, 12, 29) } as Parameters<typeof addCharacterNumbers>[0];
+
+    it('条数天数和总表同口径，不算群聊和别人，连续天数跨月、给出起止日', async () => {
+        await write('messages', [
+            msg(1, 'a', 'assistant', at(2025, 12, 31), { content: '你好呀' }),
+            msg(2, 'a', 'user', at(2026, 1, 30), { content: '早' }),
+            msg(3, 'a', 'user', at(2026, 1, 31), { content: '早上' }),
+            msg(4, 'a', 'user', at(2026, 2, 1), { content: '早上好' }),
+            msg(5, 'a', 'assistant', at(2026, 2, 1), { content: '起这么早' }),
+            // 只有 TA 说话的一天不算你们聊过，连续到此为止
+            msg(6, 'a', 'assistant', at(2026, 2, 2), { content: '在吗' }),
+            msg(7, 'a', 'user', at(2026, 2, 3), { content: '在' }),
+            msg(8, 'a', 'user', at(2026, 2, 3), { groupId: 'g1', content: '群里说的' }),
+            msg(9, 'b', 'user', at(2026, 2, 2), { content: '和别人说的' }),
+        ]);
+        const { stats } = await refreshUsageStats();
+        const mine = addCharacterNumbers(base, stats, { id: 'a', name: 'Sully' }).withChar!;
+        const total = summarizeUsage(stats, 2026).objects.find(o => o.kind === 'character' && o.id === 'a')!;
+        expect(mine).toMatchObject({ name: 'Sully', messages: total.messages, chatDays: total.chatDays, userChars: 7, charChars: 6 });
+        expect(mine.userChars + mine.charChars).toBe(total.chars);
+        expect(mine.months.slice(0, 3)).toEqual([2, 4, 0]);
+        expect(mine.streak).toEqual({ days: 3, from: '2026-01-30', to: '2026-02-01' });
+        expect(mine.first).toEqual({ at: at(2025, 12, 31), daysAgo: 363 });
+    });
+
+    it('今年没聊过就不补', async () => {
+        await write('messages', [msg(1, 'a', 'user', at(2025, 5, 1))]);
+        const { stats } = await refreshUsageStats();
+        expect(addCharacterNumbers(base, stats, { id: 'a', name: 'Sully' })).toBe(base);
+    });
 });

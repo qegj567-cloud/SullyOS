@@ -3,11 +3,16 @@
  * 条形和柱状图的长短取自数字快照。版式照 docs/year-review.md 对应的样稿。
  * 这一块会被 html2canvas 截成图，所以样式里不用渐变背景、遮罩和 backdrop-filter。
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { hourText, type YearReviewBlock, type YearReviewPageText } from '../../utils/yearReview/copy';
-import type { YearReviewNumbers } from '../../utils/yearReview/numbers';
-import { photoMembers, type YearPhoto } from '../../utils/yearReview/photo';
+import type { YearReviewAchievement } from '../../utils/yearReview/achievements';
+import type { YearReviewNumbers, YearReviewWithChar } from '../../utils/yearReview/numbers';
+import { photoMembers, type PhotoSlot, type YearPhoto } from '../../utils/yearReview/photo';
 import YearReviewPoster from './YearReviewPoster';
+import { Ledge, Perch, perching, ROOM } from './YearPerch';
+import { Envelope, RollingNumber, rollDelay, YearLights } from './YearMotion';
+import YearMedal, { LevelDots } from './YearMedal';
+import YearNeuralNet from './YearNeuralNet';
 import YearPhotoScene from './YearPhotoScene';
 import YearReviewAvatar from './YearReviewAvatar';
 
@@ -20,7 +25,7 @@ const BAR_COLORS = ['#66735a', '#8f9c7d', '#b4bea6'];
 const NUMBER_PARTS = /^(\D*?)(\d[\d,]*)\s*(.*)$/;
 
 const Title: React.FC<{ children: React.ReactNode; size?: number }> = ({ children, size = 20 }) => (
-    <h2 className="m-0 font-medium leading-[1.6] text-slate-700" style={{ fontSize: size }}>{children}</h2>
+    <h2 className="m-0 min-w-0 break-words font-medium leading-[1.6] text-slate-700" style={{ fontSize: size }}>{children}</h2>
 );
 
 /** 大字：带数字的拆成「小字 + 大号数字 + 小字」，没有数字的按普通大字。 */
@@ -29,7 +34,7 @@ function Big({ text, size }: { text: string; size: string }) {
     if (!parts) return <p className="m-0 break-words text-2xl font-semibold leading-snug text-slate-800">{text}</p>;
     return <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-slate-700">
         {parts[1].trim() && <span className="text-base font-medium">{parts[1].trim()}</span>}
-        <span className="font-semibold leading-[1.05] tracking-[-0.02em] text-slate-800 tabular-nums" style={{ fontSize: size }}>{parts[2]}</span>
+        <span className="font-semibold leading-[1.05] tracking-[-0.02em] text-slate-800 tabular-nums" style={{ fontSize: size }}><RollingNumber text={parts[2]} /></span>
         {parts[3] && <span className="text-lg font-medium">{parts[3]}</span>}
     </p>;
 }
@@ -39,9 +44,9 @@ const RankPill: React.FC<{ text: string }> = ({ text }) => (
 );
 
 /** 一段的通用排法：有引子的放浅色块里；只有说明和排名句的也放浅色块；其余是大字、说明、排名胶囊。 */
-function Block({ block, bigSize = 'min(80px, 20cqw)', plainBig }: { block: YearReviewBlock; bigSize?: string; plainBig?: boolean }) {
-    if (block.lead || (!block.big && block.rank && block.lines.length)) {
-        return <div className="flex flex-col gap-1.5 rounded-[20px] bg-[#eef1ea] px-[18px] py-4">
+function Block({ block, bigSize = 'min(80px, 20cqw)', plainBig, seat }: { block: YearReviewBlock; bigSize?: string; plainBig?: boolean; /** 上沿坐着人：一定放浅色块，第一行字往下让开脚 */ seat?: boolean }) {
+    if (block.lead || seat || (!block.big && block.rank && block.lines.length)) {
+        return <div className="flex flex-col gap-1.5 rounded-[20px] bg-[#eef1ea] px-[18px] py-4" style={seat ? { paddingTop: 34 } : undefined}>
             {block.lead && <span className="text-[13px] text-slate-600">{block.lead}</span>}
             {block.big && <span className="break-words text-[22px] font-bold text-[#4d5744]">{block.big}</span>}
             {block.lines.map(line => <span key={line} className={block.lead ? 'text-xs text-slate-600' : 'text-[13px] text-slate-600'}>{line}</span>)}
@@ -89,7 +94,7 @@ function BarList({ items, widths, title }: { items: YearReviewPageText['items'];
                     <span className="shrink-0 text-slate-600">{item.value}</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-[#f1f3ef]">
-                    <div className="h-1.5 rounded-full" style={{ width: `${Math.max(2, Math.min(100, widths[i] ?? 0))}%`, background: BAR_COLORS[i] ?? BAR_COLORS[2] }} />
+                    <div className="yr-stretch h-1.5 rounded-full" style={{ width: `${Math.max(2, Math.min(100, widths[i] ?? 0))}%`, background: BAR_COLORS[i] ?? BAR_COLORS[2], animationDelay: `${.15 + i * .15}s` }} />
                 </div>
             </li>)}
         </ol>
@@ -100,14 +105,80 @@ function HourChart({ distribution, peak }: { distribution: number[]; peak: numbe
     const max = Math.max(...distribution, 1);
     return <div role="img" aria-label={`一天 24 小时里你发言的分布，${hourText(peak)}最多`} className="flex flex-col gap-1.5">
         <div className="flex h-[72px] items-end gap-[3px]">
-            {distribution.map((value, hour) => <div key={hour} className="flex-1 rounded-t-[3px]"
-                style={{ height: Math.max(2, (value / max) * 72), background: hour === peak ? '#66735a' : '#c3ccb6' }} />)}
+            {distribution.map((value, hour) => <div key={hour} className="yr-rise flex-1 rounded-t-[3px]"
+                style={{ animationDelay: `${hour * .03}s`, height: Math.max(2, (value / max) * 72), background: hour === peak ? '#66735a' : 'var(--yr-bar, #c3ccb6)' }} />)}
         </div>
         <div aria-hidden="true" className="flex justify-between text-[11px] text-slate-500"><span>0 点</span><span>6 点</span><span>12 点</span><span>18 点</span><span>23 点</span></div>
     </div>;
 }
 
-export default function YearReviewPageView({ page, numbers, char, topCharAvatar, photo = {} }: {
+/** 你和 TA 各说了多少字：两根柱子按字数定高低，有小人时各坐一根。 */
+function CharsChart({ page, withChar, photo }: { page: YearReviewPageText; withChar: YearReviewWithChar; photo: YearPhoto | null }) {
+    const values = [withChar.userChars, withChar.charChars];
+    const max = Math.max(...values, 1);
+    return <div className="flex items-end justify-center gap-9" style={{ paddingTop: photo ? ROOM.sit : 0 }}>
+        {page.items.map((item, i) => <div key={i} className="flex w-28 flex-col items-center gap-0.5">
+            <div className="relative w-full" style={{ height: 44 + 106 * values[i] / max }}>
+                <div className="yr-rise absolute inset-0 rounded-t-[14px]" style={{ background: i ? '#8b6878' : '#dfae9b', animationDelay: `${.2 + i * .2}s` }} />
+                {photo && <Perch figure={i ? photo.char : photo.user} pose="sit" x="50%" dir={i ? -1 : 1} delay={.8 + i * .2} />}
+            </div>
+            <span className="mt-2 max-w-full truncate text-xs text-slate-500">{item.label}</span>
+            <span className="whitespace-nowrap text-xl font-bold text-slate-800">{item.value}</span>
+        </div>)}
+    </div>;
+}
+
+/** 12 个月各月条数。坐人的柱子至少 34 像素高，空月份上的脚也碰不到月份数字。TA 坐在最高的那根上，你坐在离得开的几根里最高的一根上。 */
+function MonthChart({ months, name, photo }: { months: number[]; name: string; photo: YearPhoto | null }) {
+    const max = Math.max(...months, 1);
+    const peak = months.indexOf(max);
+    // 隔开 4 个月以上两个人才不会叠在一起
+    const apart = months.map((_, i) => i).filter(i => Math.abs(i - peak) >= 4);
+    const second = apart.reduce((best, i) => (months[i] > months[best] ? i : best), apart[0]);
+    const height = (i: number) => Math.max(seats.some(([, at]) => at === i) ? 34 : 3, months[i] / max * 150);
+    const seats: [PhotoSlot, number][] = photo?.user && photo.char ? [['char', peak], ['user', second]] : photo?.char ? [['char', peak]] : photo?.user ? [['user', peak]] : [];
+    return <div role="img" aria-label={`一年里各月和 ${name} 聊的条数，${peak + 1} 月最多`} className="relative flex items-end gap-1.5" style={{ paddingTop: seats.length ? ROOM.sit : 0 }}>
+        {months.map((_, i) => <div key={i} className="flex flex-1 flex-col items-center gap-1">
+            <div className="yr-rise w-full rounded-t-md" style={{ height: height(i), background: i === peak ? '#66735a' : '#a9c6ba', animationDelay: `${i * .06}s` }} />
+            <span aria-hidden="true" className="text-[11px] leading-4 text-slate-500">{i + 1}</span>
+        </div>)}
+        {/* 放在整排外面，最边上的两个月也不会把人挤出屏幕。20 是月份那行字的高度 */}
+        {seats.map(([slot, i]) => <Perch key={slot} figure={photo![slot]} pose="sit" dir={i < 6 ? 1 : -1} delay={.6 + i * .06}
+            x={`clamp(22px, ${(i + .5) / 12 * 100}%, calc(100% - 22px))`} edge={`calc(100% - ${20 + height(i)}px)`} />)}
+    </div>;
+}
+
+/** 封着、正在拆、拆开了 */
+export type LetterState = 'sealed' | 'opening' | 'open';
+
+/** 「打开看看」：具体的记忆默认收着，看的人自己点开。 */
+function SecretButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+    return <button type="button" aria-expanded={open} onClick={onToggle}
+        className="-my-1 min-h-[44px] self-start rounded-full text-[13px] font-bold text-[#4d5744] underline decoration-[#b4bea6] underline-offset-4">{open ? '收起来' : '打开看看'}</button>;
+}
+
+/** 最长的一个故事：一条线，每段记忆一个结，人坐在两头。 */
+function StoryLine({ marks, photo }: { marks: number[]; photo: YearPhoto | null }) {
+    return <Ledge photo={photo} spots={[{ slot: 'user', pose: 'sit', x: '17%', delay: .3 }, { slot: 'char', pose: 'sit', x: '83%', dir: -1, delay: 1.9 }]}>
+        <div aria-hidden="true" className="relative h-3.5">
+            <div className="yr-line absolute inset-x-0 h-1.5 rounded-full bg-[#c59a80]" />
+            {marks.map((at, i) => <span key={i} className="yr-bead absolute -top-1 h-3.5 w-3.5 rounded-full border-[3px] border-[#9c6f57]"
+                style={{ animationDelay: `${.3 + at * 1.8 + i * .03}s`, left: `calc(${at * 100}% - ${at * 14}px)`, background: i && i < marks.length - 1 ? '#fffdf4' : '#9c6f57' }} />)}
+        </div>
+    </Ledge>;
+}
+
+export default function YearReviewPageView({ page, numbers, char, topCharAvatar, photo = {}, open = false, onToggleSecret, letter = 'open', onOpenLetter = () => {}, badge, onSwapBadge }: {
+    /** 汇总海报上挂的徽章 */
+    badge?: YearReviewAchievement;
+    onSwapBadge?: () => void;
+    /** 寄语那封信拆到哪一步了 */
+    letter?: LetterState;
+    onOpenLetter?: () => void;
+    /** 具体的记忆露出来了没有 */
+    open?: boolean;
+    /** 给了才显示「打开看看」；分享面板开着时不给，截图里就没有这个按钮 */
+    onToggleSecret?: () => void;
     photo?: YearPhoto;
     page: YearReviewPageText;
     numbers: YearReviewNumbers;
@@ -116,8 +187,12 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
     /** 「陪你最久的」第一名的头像 */
     topCharAvatar?: string;
 }) {
-    const scene = photoMembers(photo).length ? <YearPhotoScene photo={photo} page={page.id} /> : null;
+    const scene = photoMembers(photo).length ? <YearPhotoScene photo={photo} page={page.id} open /> : null;
     const [first, ...rest] = page.blocks;
+    /** 这一页小人和数字待在一起时才有 */
+    const perched = perching(page.id, numbers, photo) ? photo : null;
+    const [word, setWord] = useState<number | null>(null);
+    const secretButton = page.secret && onToggleSecret ? <SecretButton open={open} onToggle={onToggleSecret} /> : null;
     switch (page.id) {
         case 'cover':
             return <>
@@ -163,15 +238,79 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
             </>;
         }
 
-        case 'hours':
+        case 'total': {
+            const size = 'min(80px, 20cqw)';
+            return <>
+                <Title>{page.title}</Title>
+                <Ledge photo={perched} edge={`calc(${size} * .18)`} spots={rest.length
+                    ? [{ slot: 'user', pose: 'lieBubble', x: 'min(13%, 46px)', delay: rollDelay(first.big) }]
+                    : [{ slot: 'user', pose: 'lieBubble', x: 'min(13%, 46px)', delay: rollDelay(first.big) }, { slot: 'char', pose: 'lieBubble', x: 'min(42%, 144px)', dir: -1, delay: rollDelay(first.big) }]}>
+                    <Block block={first} bigSize={size} />
+                </Ledge>
+                {rest.map((block, i) => <Ledge key={i} photo={perched} spots={[{ slot: 'char', pose: 'sit', x: '84%', dir: -1 }]}><Block block={block} seat={!!perched?.char} /></Ledge>)}
+                <Speech page={page} char={char} />
+            </>;
+        }
+
+        case 'withChar':
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    {first && <Block block={first} bigSize="min(64px, 16cqw)" />}
+                </div>
+                {numbers.withChar && <CharsChart page={page} withChar={numbers.withChar} photo={perched} />}
+            </>;
+
+        case 'firstTalk': {
+            const date = first?.big?.match(/^(\d{4} 年) (.+)$/);
+            return <>
+                <Title>{page.title}</Title>
+                {/* 年份那行占 32 像素，人趴在日期上、露在年份右边 */}
+                {date && <Ledge photo={perched} edge="calc(32px + min(72px, 18cqw) * .08)" spots={[{ slot: 'user', pose: 'hideChat', x: 'min(42%, 144px)' }]}>
+                    <div className="flex flex-col gap-1">
+                        <span className="text-lg font-semibold text-[#66735a]">{date[1]}</span>
+                        <span className="block font-semibold leading-[1.05] tracking-[-0.02em] text-slate-800" style={{ fontSize: 'min(72px, 18cqw)' }}>{date[2]}</span>
+                    </div>
+                </Ledge>}
+                {rest.map((block, i) => <Ledge key={i} photo={perched} spots={[{ slot: 'char', pose: 'sit', x: '80%', dir: -1 }]}><Block block={block} /></Ledge>)}
+            </>;
+        }
+
+        case 'bestMonth':
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    <p className="m-0 font-semibold leading-[1.1] tracking-[-0.02em] text-slate-800" style={{ fontSize: 'min(64px, 16cqw)' }}>{first?.big}</p>
+                </div>
+                {numbers.withChar && <MonthChart months={numbers.withChar.months} name={numbers.withChar.name} photo={perched} />}
+                {first?.lines.map(line => <p key={line} className="m-0 text-base leading-[1.7] text-slate-700">{line}</p>)}
+            </>;
+
+        case 'hours': {
+            const asleep = { slot: 'user', pose: 'doze', x: '74%' } as const;
+            const peeking = { slot: 'char', pose: 'hideChat', x: '26%' } as const;
+            const spoken = page.speech.length > 0;
             return <>
                 <div className="flex flex-col gap-1">
                     <Title>{page.title}</Title>
                     {first && <Block block={first} plainBig bigSize="min(64px, 15cqw)" />}
                 </div>
                 {numbers.hours.peakHour !== null && <HourChart distribution={numbers.hours.distribution} peak={numbers.hours.peakHour} />}
-                <ItemList items={page.items} />
-                <Speech page={page} char={char} />
+                <Ledge photo={perched} spots={spoken ? [asleep] : [asleep, peeking]}><ItemList items={page.items} /></Ledge>
+                {spoken && <Ledge photo={perched} spots={[peeking]}><Speech page={page} char={char} /></Ledge>}
+            </>;
+        }
+
+        case 'lights':
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    {first && <Block block={first} bigSize="min(72px, 18cqw)" />}
+                </div>
+                <Ledge photo={perched} spots={[{ slot: 'user', pose: 'sit', x: '22%' }, { slot: 'char', pose: 'sit', x: '78%', dir: -1 }]}>
+                    {/* 上面留 30 像素给垂下来的脚 */}
+                    <div className="yr-night px-2 pb-2" style={{ paddingTop: perched ? 30 : 8 }}><div className="mx-auto max-w-[460px]"><YearLights year={numbers.year} lights={numbers.lights ?? ''} /></div></div>
+                </Ledge>
             </>;
 
         case 'life':
@@ -192,6 +331,26 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                 {page.blocks.map((block, i) => <Block key={i} block={block} />)}
                 <Speech page={page} char={char} />
             </>;
+
+        case 'achievements': {
+            // 上面站着人时三行放不下，改成一行四枚小一点的
+            const small = photoMembers(photo).length > 0 && page.items.length > 6;
+            return <>
+                <Title>{page.title}</Title>
+                <ul className={`m-0 flex list-none flex-wrap justify-center gap-y-5 p-0 ${small ? '-mx-3' : ''}`}>
+                    {numbers.achievements?.map((achievement, i) => {
+                        const { label, value } = page.items[i];
+                        return <li key={achievement.key} className={`yr-bead flex flex-col items-center gap-0.5 text-center ${small ? 'w-1/4' : 'w-1/3'}`} style={{ animationDelay: `${.2 + i * .18}s` }}>
+                            <YearMedal achievement={achievement} width={small ? 74 : 84} />
+                            <span className="text-xs text-slate-600">{label}</span>
+                            <span className="whitespace-nowrap text-[15px] font-bold tabular-nums tracking-tight text-slate-800">{value.split('，')[0]}</span>
+                            <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-slate-600">第 {achievement.level} 级<LevelDots level={achievement.level} /></span>
+                            {achievement.percent !== null && <span className="whitespace-nowrap text-[11px] text-slate-600">超过 {achievement.percent}% 的人</span>}
+                        </li>;
+                    })}
+                </ul>
+            </>;
+        }
 
         case 'everyone':
             return <>
@@ -215,12 +374,75 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                         <span className="min-w-0 truncate text-[13px] text-slate-600">{page.itemsTitle}</span>
                     </div>}
                     <ol className="m-0 flex list-none flex-col gap-3 p-0">
-                        {page.items.map(item => <li key={item.label + item.value} className="flex gap-3">
+                        {page.items.map((item, i) => <li key={item.label + item.value} className="yr-step flex gap-3" style={{ animationDelay: `${.3 + i * .25}s` }}>
                             <span className="w-11 shrink-0 pt-0.5 text-[13px] font-bold text-[#66735a]">{item.label}</span>
                             <span className="min-w-0 break-words text-[15px] leading-[1.65] text-slate-700">{item.value}</span>
                         </li>)}
                     </ol>
                 </div>}
+            </>;
+
+        case 'neural': {
+            const { bond } = numbers;
+            const focus = page.items.length ? word : null;
+            const told = first && focus !== null ? { ...first, lines: [`「${bond!.words[focus]}」出现在 ${bond!.wordCounts[focus].toLocaleString('en-US')} 件事里。`] } : first;
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    {told && <Block block={told} bigSize="min(72px, 18cqw)" />}
+                </div>
+                {bond && bond.words.length > 0 && <YearNeuralNet words={bond.words} links={bond.wordLinks} memories={bond.memories} covered={!page.items.length} focus={focus} onFocus={setWord} />}
+                {rest.map((block, i) => <Ledge key={i} photo={perched} spots={[{ slot: 'user', pose: 'sit', x: '52%' }, { slot: 'char', pose: 'sit', x: '84%', dir: -1 }]}><Block block={block} /></Ledge>)}
+            </>;
+        }
+
+        case 'recalled': {
+            const size = 'min(72px, 18cqw)';
+            const [top] = rest;
+            return <>
+                <Title>{page.title}</Title>
+                <Ledge photo={perched} edge={`calc(${size} * .18)`} spots={[{ slot: 'user', pose: 'lieBubble', x: 'min(26%, 90px)', delay: rollDelay(first?.big) }]}><Block block={first} bigSize={size} /></Ledge>
+                {top && <Ledge photo={perched} spots={[{ slot: 'char', pose: 'doze', x: '74%' }]}><div className={`flex flex-col gap-1.5 px-[18px] py-4 ${CARD}`}>
+                    <span className="text-xs text-slate-500">{top.lead}</span>
+                    <p className="m-0 break-words text-[17px] font-semibold leading-[1.7] text-slate-800">{top.big}</p>
+                    {top.lines.map(line => <span key={line} className="text-xs text-slate-500">{line}</span>)}
+                    {secretButton}
+                </div></Ledge>}
+            </>;
+        }
+
+        case 'story': {
+            const marks = numbers.bond?.story?.marks;
+            return <>
+                <div className="flex flex-col gap-2">
+                    <Title>{page.title}</Title>
+                    <p className="m-0 break-words font-semibold leading-[1.25] text-slate-800" style={{ fontSize: Array.from(first?.big ?? '').length > 12 ? 'min(32px, 8cqw)' : 'min(44px, 11cqw)' }}>{first?.big}</p>
+                    {first?.lines.map(line => <p key={line} className="m-0 text-base leading-[1.7] text-slate-700">{line}</p>)}
+                    {secretButton}
+                </div>
+                {marks && <StoryLine marks={marks} photo={perched} />}
+                {rest.map((block, i) => <Block key={i} block={block} />)}
+            </>;
+        }
+
+        case 'wishes':
+            return <>
+                <div className="flex flex-col gap-1">
+                    <Title>{page.title}</Title>
+                    {first && <Block block={first} bigSize="min(80px, 20cqw)" />}
+                </div>
+                {page.items.length > 0 && <Ledge photo={perched} spots={[{ slot: 'user', pose: 'sit', x: '30%' }, { slot: 'char', pose: 'sit', x: '74%', dir: -1 }]}>
+                    <div className={`flex flex-col px-[18px] py-1 ${CARD}`} style={perched ? { paddingTop: 30 } : undefined}>
+                        <dl className="m-0 flex flex-col">
+                            {page.items.map((item, i) => <div key={i} className="yr-step flex gap-3 border-b border-slate-100 py-3 last:border-b-0" style={{ animationDelay: `${.4 + i * .3}s` }}>
+                                <dt className="w-11 shrink-0 pt-0.5 text-[13px] font-bold text-[#66735a]">{item.label}</dt>
+                                <dd className="m-0 min-w-0 break-words text-[15px] leading-[1.65] text-slate-700">{item.value}</dd>
+                            </div>)}
+                        </dl>
+                        {secretButton}
+                    </div>
+                </Ledge>}
+                {rest.map((block, i) => <Block key={i} block={block} />)}
             </>;
 
         case 'keywords':
@@ -230,7 +452,7 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     <Title size={18}>{page.title}</Title>
                 </div>
                 <div className="flex flex-col gap-[22px]">
-                    {page.items.map((item, i) => <div key={item.label} className="flex flex-col gap-1">
+                    {page.items.map((item, i) => <div key={item.label} className="yr-step flex flex-col gap-1" style={{ animationDelay: `${.2 + i * .45}s` }}>
                         <span className={`break-words font-bold leading-[1.2] ${i === 1 ? 'text-[#4d5744]' : 'text-slate-800'}`} style={{ fontSize: 'min(48px, 12cqw)' }}>{item.label}</span>
                         {item.value && <span className="text-[15px] leading-[1.7] text-slate-700">{item.value}</span>}
                     </div>)}
@@ -242,28 +464,34 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
             </>;
 
         case 'letter': {
-            const letter = page.speech[0];
+            const [speech] = page.speech;
             return <>
                 <Title>{page.title}</Title>
-                {letter && <div className={`flex flex-col gap-4 rounded-[28px] px-[22px] py-6 ${CARD}`}>
-                    {letter.text.split(/\n+/).map((paragraph, i) => <p key={i} className="m-0 break-words text-base leading-[1.9] text-slate-700">{paragraph}</p>)}
-                    <div className="mt-1 flex items-center justify-end gap-2.5">
-                        <span className="min-w-0 truncate text-[15px] font-bold text-slate-800">{letter.speaker}</span>
-                        <YearReviewAvatar name={letter.speaker} avatar={char?.avatar} size={36} />
+                {speech && <Ledge photo={perched} spots={[{ slot: 'user', pose: 'lieBubble', x: '25%' }, { slot: 'char', pose: 'sit', x: '78%', dir: -1 }]}>
+                    {/* 信没拆也先占好位置，拆开时标题和小人不会跳 */}
+                    <div className="relative" style={{ minHeight: letter === 'open' ? undefined : 'calc(100cqw * 214 / 342)' }}>
+                        {letter !== 'open' && <div className="absolute inset-x-0 top-0"><Envelope opening={letter === 'opening'} onOpen={onOpenLetter} /></div>}
+                        <div className={`${letter === 'open' ? 'yr-letter' : 'invisible'} flex flex-col gap-4 rounded-[28px] px-[22px] py-6 ${CARD}`} style={perched?.char && { paddingTop: 34 }}>
+                            {speech.text.split(/\n+/).map((paragraph, i) => <p key={i} className={`${letter === 'open' ? 'yr-step' : ''} m-0 break-words text-base leading-[1.9] text-slate-700`} style={{ animationDelay: `${.35 + i * .35}s` }}>{paragraph}</p>)}
+                            <div className="mt-1 flex items-center justify-end gap-2.5">
+                                <span className="min-w-0 truncate text-[15px] font-bold text-slate-800">{speech.speaker}</span>
+                                <YearReviewAvatar name={speech.speaker} avatar={char?.avatar} size={36} />
+                            </div>
+                        </div>
                     </div>
-                </div>}
+                </Ledge>}
             </>;
         }
 
         case 'summary':
-            return <YearReviewPoster page={page} photo={photo} />;
+            return <YearReviewPoster page={page} photo={photo} badge={badge} onSwapBadge={onSwapBadge} />;
 
         default:
-            // total、meet：标题、各段、点评
+            // meet：标题、各段、点评
             return <>
                 <Title>{page.title}</Title>
                 <div className="flex flex-col gap-5">
-                    {page.blocks.map((block, i) => <Block key={i} block={block} bigSize={page.id === 'meet' ? 'min(72px, 18cqw)' : undefined} />)}
+                    {page.blocks.map((block, i) => <Block key={i} block={block} bigSize="min(72px, 18cqw)" />)}
                 </div>
                 <ItemList items={page.items} />
                 <Speech page={page} char={char} />

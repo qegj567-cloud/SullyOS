@@ -714,6 +714,23 @@ export const MemoryLinkDB = {
     getByTargetId: (targetId: string) =>
         getAllByIndex<MemoryLink>(STORE_MEMORY_LINKS, 'targetId', targetId),
 
+    /** 从这些节点连出去的线一共多少条，只走 sourceId 索引 count()，不读行。年度报告用。 */
+    countBySourceIds: async (ids: string[]): Promise<number> => {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_MEMORY_LINKS, 'readonly');
+            const index = tx.objectStore(STORE_MEMORY_LINKS).index('sourceId');
+            let total = 0;
+            for (const id of ids) {
+                const req = index.count(IDBKeyRange.only(id));
+                req.onsuccess = () => { total += req.result; };
+            }
+            tx.oncomplete = () => resolve(total);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('记忆关联没有数完'));
+        });
+    },
+
     /** 获取与某节点相关的所有链接（source 或 target） */
     getByNodeId: async (nodeId: string): Promise<MemoryLink[]> => {
         const [asSource, asTarget] = await Promise.all([

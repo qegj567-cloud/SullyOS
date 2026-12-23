@@ -1,7 +1,11 @@
 import React from 'react';
+import { ArrowsClockwise } from '@phosphor-icons/react';
+import { YEAR_REVIEW_ACHIEVEMENTS, type YearReviewAchievement } from '../../utils/yearReview/achievements';
 import type { YearReviewPageText } from '../../utils/yearReview/copy';
 import type { YearPhoto } from '../../utils/yearReview/photo';
+import { PosterMedal } from './YearMedal';
 import YearPhotoScene from './YearPhotoScene';
+import { PaperPlane } from './YearSnowBackdrop';
 
 const ink = '#25483f';
 const moss = '#547367';
@@ -42,7 +46,15 @@ function Landscape({ pair }: { pair: boolean }) {
     </g>;
 }
 
-export default function YearReviewPoster({ page, photo }: { page: YearReviewPageText; photo: YearPhoto }) {
+export default function YearReviewPoster({ page, photo, badge, onSwapBadge }: {
+    page: YearReviewPageText;
+    photo: YearPhoto;
+    /** 右上角挂的那枚徽章 */
+    badge?: YearReviewAchievement;
+    /** 给了才能点徽章换下一枚 */
+    onSwapBadge?: () => void;
+}) {
+    const badgeName = badge && YEAR_REVIEW_ACHIEVEMENTS[badge.key].name;
     const [first, ...rest] = page.blocks;
     const title = rest.find(b => b.lead)?.big;
     const keywords = rest.find(b => !b.lead && !b.rank && b.lines.length)?.lines[0];
@@ -66,9 +78,13 @@ export default function YearReviewPoster({ page, photo }: { page: YearReviewPage
             <text x="180" y="26" fontSize="11" letterSpacing="3" fontWeight="600">糯米机 · 年度报告</text>
             <text x="180" y="79" fontFamily={serif} fontWeight="bold" fontStyle="italic" fontSize="65">{first?.big}</text>
             <text x="180" y="102" fontWeight="600" fontSize="14">{shorten(name, 21)}</text>
+            {badge && badgeName && <g key={badge.key} className="yr-bead yr-badge">
+                <g transform="translate(289 14) scale(.56)"><PosterMedal achievement={badge} /></g>
+                {/* 名字长的往左让一点，不碰右边 */}
+                <text x={Math.min(317, 350 - (badgeName.length + 3.4) * 4.75)} y="87" fontSize="9.5" fontWeight="600">{badgeName} 第 {badge.level} 级</text>
+            </g>}
             {!hasPhoto && <g transform="translate(180 177)">
-                <path d="M-38-10L-15-2L34-30L8 12L-10 2L-18 13L-17-1Z" fill="#fffef7" stroke="#78978c" strokeLinejoin="round" strokeWidth="1.5"/>
-                <path d="M-17-1L34-30L-10 2L-18 13Z" fill="#c2d8cf"/>
+                <PaperPlane line="#78978c" fold="#c2d8cf" />
                 <path d="M-93 28Q-56 21-67 9C-78-3-92 16-65 16Q-40 16-29 1" stroke="#66877b" fill="none" strokeWidth="1.4" strokeDasharray="3 4"/>
             </g>}
             <g transform={`translate(180 ${words ? 247 : 256})`}>
@@ -113,5 +129,9 @@ export default function YearReviewPoster({ page, photo }: { page: YearReviewPage
             <text x="335" y="525" textAnchor="end" fill={moss} fontSize="10">{rank || '年度记忆  ·  ' + first?.big}</text>
         </svg>
         {hasPhoto && <YearPhotoScene photo={photo} page="summary" poster />}
+        {badge && onSwapBadge && <button type="button" onClick={onSwapBadge} aria-label={`换一枚徽章，现在是${badgeName}第 ${badge.level} 级`}
+            className="absolute rounded-2xl active:bg-black/5" style={{ left: '78%', top: '1%', width: '21%', height: '16.5%' }}>
+            <span className="absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#547367] shadow-sm"><ArrowsClockwise aria-hidden="true" size={12} weight="bold" /></span>
+        </button>}
     </article>;
 }

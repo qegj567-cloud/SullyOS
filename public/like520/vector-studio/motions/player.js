@@ -1,6 +1,6 @@
 import {svg} from '../geometry.js';
 import {mountPuppet} from './rig.js';
-import {poses,resolve,touch,idleGlance} from './poses.js';
+import {poses,resolve,sit,touch,idleGlance} from './poses.js';
 import {acts} from './acts.js';
 import {ensembles,ensembleStage} from './ensemble.js';
 import {concert} from './sing.js';
@@ -22,7 +22,7 @@ const daily=poses.map(p=>{
 // readable and give the object a little more hang time than the hands.
 const shows=acts.map(p=>p.duration<=3.2?p:{...p,duration:Math.round(p.duration*7)/10});
 export const catalogue=[...daily,...shows,...ensembles].map(p=>({id:p.id,label:p.name,count:p.count||1,duration:p.duration}));
-const single=new Map([...daily,...shows,touch].map(p=>[p.id,p]));
+const single=new Map([...daily,...shows,touch,sit].map(p=>[p.id,p]));
 
 // Only observe loops that can pause without losing an end/stride callback.
 function watchPlayback(preview,change){
@@ -283,7 +283,7 @@ export function singlePlayer(host,model,legacy){
           frame.y+=(frame.edge-L.head[1]-110)*(1-ease*ease*(3-2*ease));
         }
         if(frame.root)frame.root.sy=1;
-        if(p.id==='idle'||p.id==='point'||(p.id==='touch' && frame.restMouth)){frame.mouth=model.project.mouthStyle;frame.restMouth=true;}
+        if(p.id==='idle'||p.id==='point'||((p.id==='touch'||p.id==='sit') && frame.restMouth)){frame.mouth=model.project.mouthStyle;frame.restMouth=true;}
         if(name==='eatOther'){delete frame.midProps;frame.mouth=frame.eyes==='happy'?'mouth_04':'mouth_05';}
         if(frame.edge!=null && !frame.screenEdge){
           const ledge=String(frame.edge/472);

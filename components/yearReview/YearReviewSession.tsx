@@ -11,7 +11,8 @@ import { trackEvent } from '../../utils/analytics';
 import { refreshUsageStats, summarizeUsage, type UsageStats } from '../../utils/usageStats';
 import { generateYearReviewAi, type YearReviewAi, type YearReviewAiResult } from '../../utils/yearReview/ai';
 import { addYearReviewRecord, deleteYearReviewRecord, readYearReviewHistory, type YearReviewRecord } from '../../utils/yearReview/history';
-import { collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
+import { readYearReviewBond } from '../../utils/yearReview/bond';
+import { addCharacterNumbers, collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import YearPhotoEditor from './YearPhotoEditor';
 import type { YearPhoto } from '../../utils/yearReview/photo';
@@ -63,7 +64,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const [view, setView] = useState<View>({ kind: 'loading' });
     const [progress, setProgress] = useState<{ read: number; total: number } | null>(null);
     const [stats, setStats] = useState<UsageStats | null>(null);
-    const [numbers, setNumbers] = useState<YearReviewNumbers | null>(null);
+    const [base, setBase] = useState<YearReviewNumbers | null>(null);
     /** null 是还在读；读坏了是 'error'，不当成空列表 */
     const [history, setHistory] = useState<YearReviewRecord[] | 'error' | null>(null);
     const [photo, setPhoto] = useState<YearPhoto>({});
@@ -89,7 +90,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
             const collected = await collectYearReviewNumbers({ characters: chars, groups: groupList, userName, stats: next });
             if (!alive.current) return;
             setStats(next);
-            setNumbers(collected);
+            setBase(collected);
             setView({ kind: 'pick' });
         } catch {
             if (alive.current) setView({ kind: 'loadFailed' });
@@ -116,11 +117,18 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     const charById = (id: string | null) => (id ? characters.find(c => c.id === id) : undefined);
 
     const generate = async (char: CharacterProfile) => {
-        if (!numbers) return;
+        if (!base || !stats) return;
         const controller = new AbortController();
         abortRef.current = controller;
         setView({ kind: 'generating', char });
-        const result = await generateYearReviewAi({ char, user: userProfile, apiConfig, numbers, signal: controller.signal });
+        let numbers = addCharacterNumbers(base, stats, char);
+        try {
+            numbers = { ...numbers, bond: await readYearReviewBond(char, numbers.year, userProfile.name) };
+        } catch (error) {
+            console.warn('[YearReview] 记忆那几页的数字没能读出来，这份报告不带它们', error);
+        }
+        const result: YearReviewAiResult = controller.signal.aborted ? { status: 'cancelled' }
+            : await generateYearReviewAi({ char, user: userProfile, apiConfig, numbers, signal: controller.signal });
         if (abortRef.current === controller) abortRef.current = null;
         trackEvent('生成年度报告', { 结果: RESULT_LABEL[result.status], 所选角色: char.id === sorted[0]?.id ? '第一名' : '其他' });
         if (!alive.current) return;
@@ -140,7 +148,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     };
 
     const start = () => {
-        if (!numbers) return;
+        if (!base) return;
         const char = sorted.find(c => c.id === choice);
         if (char) {
             trackEvent('打开年度合影');
@@ -149,7 +157,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
         }
         setPhoto({});
         trackEvent('年度报告不点评');
-        setView({ kind: 'report', numbers, ai: null, charId: null, charName: null, failure: null, from: 'pick' });
+        setView({ kind: 'report', numbers: base, ai: null, charId: null, charName: null, failure: null, from: 'pick' });
     };
 
     const openRecord = (record: YearReviewRecord) => {

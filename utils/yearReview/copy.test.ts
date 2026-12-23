@@ -71,6 +71,45 @@ describe('页列表', () => {
     });
 });
 
+describe('年度成就', () => {
+    const won = (): YearReviewNumbers => ({ ...typical(), achievements: [
+        { key: 'messages', count: 16929, tier: 10000, level: 3, percent: 86 }, { key: 'chars', count: 692992, tier: 500000, level: 3, percent: null },
+    ] });
+    it('一枚都没有、以前存的报告里没有时不出这一页', () => {
+        expect(yearReviewPageIds(typical(), ai)).not.toContain('achievements');
+        expect(yearReviewPageIds({ ...typical(), achievements: [] }, ai)).not.toContain('achievements');
+        expect(yearReviewPageIds(won(), ai).slice(7, 10)).toEqual(['life', 'achievements', 'everyone']);
+    });
+    it('写出数、第几级，有名次才写名次', () => {
+        const page = buildYearReviewPage('achievements', won(), null, noAi);
+        expect(page.title).toBe('这一年，你拿到了 2 枚成就');
+        expect(page.items).toEqual([
+            { label: '聊天', value: '16,929 条，第 3 级，超过了 86% 的糯米机用户' },
+            { label: '聊天字数', value: '69.3 万字，第 3 级' },
+        ]);
+    });
+});
+
+describe('和点评角色的三页', () => {
+    const withChar = (extra = {}): YearReviewNumbers => ({ ...typical(), withChar: {
+        name: 'Sully', messages: 9295, userChars: 9999, charChars: 324500, chatDays: 302, first: { at: at(2025, 9, 3), daysAgo: 482 },
+        months: [700, 900, 800, 1, 2, 3, 4, 5, 6, 7, 8, 9], streak: { days: 61, from: '2026-01-20', to: '2026-03-21' }, ...extra,
+    } });
+
+    it('排在最常聊的人后面，点评没写成也在', () => {
+        expect(yearReviewPageIds(withChar(), null).slice(2, 8)).toEqual(['total', 'topChar', 'withChar', 'firstTalk', 'bestMonth', 'hours']);
+        expect(yearReviewPageIds(withChar({ first: null }), ai)).not.toContain('firstTalk');
+    });
+    it('字数满一万写成万字，月份和连续天数照实写', () => {
+        const page = (id: Parameters<typeof buildYearReviewPage>[0], extra = {}) => buildYearReviewPage(id, withChar(extra), null, noAi);
+        expect(page('withChar').title).toBe('和 Sully');
+        expect(page('withChar').items).toEqual([{ label: '你说的', value: '9,999 字' }, { label: 'Sully 说的', value: '32.5 万字' }]);
+        expect(page('firstTalk').blocks[1]).toMatchObject({ big: '482 天', lines: ['这一年有 302 天都说了话。'] });
+        expect(page('bestMonth').blocks[0]).toMatchObject({ big: '2 月', lines: ['从 1 月 20 日到 3 月 21 日，你们一天没落下，连着说了 61 天。'] });
+        expect(page('bestMonth', { streak: { days: 1, from: '2026-01-20', to: '2026-01-20' } }).blocks[0].lines).toEqual([]);
+    });
+});
+
 describe('写死的文案', () => {
     it('照样稿的写法出数字和排名句', () => {
         const total = buildYearReviewPage('total', typical(), ai, ctx);

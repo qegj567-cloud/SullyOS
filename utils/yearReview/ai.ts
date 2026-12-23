@@ -14,7 +14,7 @@ import { extractContent, extractJson, safeFetchJson } from '../safeApi';
 import type { ApiCallMeta } from '../apiCallLog';
 import { MemoryNodeDB } from '../memoryPalace/db';
 import { getLocalDateKey } from '../localDate';
-import { buildYearReviewPage, type YearReviewPageId } from './copy';
+import { buildYearReviewPage, yearReviewPageIds, type YearReviewPageId } from './copy';
 import type { YearReviewNumbers } from './numbers';
 
 export interface YearReviewAi {
@@ -38,11 +38,12 @@ export const YEAR_REVIEW_PROMPT_MARKER = '### [年度报告点评任务]';
 /** 给模型的材料总长上限（字），数字部分也算在内。 */
 export const YEAR_REVIEW_MATERIAL_LIMIT = 6000;
 
-const NUMBER_PAGES: YearReviewPageId[] = ['firstDay', 'total', 'topChar', 'hours', 'meet', 'memory', 'life'];
+const NUMBER_PAGES: YearReviewPageId[] = ['firstDay', 'total', 'topChar', 'withChar', 'firstTalk', 'bestMonth', 'hours', 'lights', 'meet', 'memory', 'neural', 'recalled', 'story', 'wishes', 'life'];
 
 /** 数字快照的文字版，和页面上显示的一字不差。 */
 export function yearReviewNumbersText(numbers: YearReviewNumbers, userName: string): string {
-    return NUMBER_PAGES.map(id => buildYearReviewPage(id, numbers, null, { userName, charName: null }).plainText).join('\n\n');
+    const pages = yearReviewPageIds(numbers, null).filter(id => NUMBER_PAGES.includes(id));
+    return pages.map(id => buildYearReviewPage(id, numbers, null, { userName, charName: null }).plainText).join('\n\n');
 }
 
 export interface YearReviewKeyDay {

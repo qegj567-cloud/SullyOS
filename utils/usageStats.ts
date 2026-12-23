@@ -390,6 +390,52 @@ export function summarizeUsage(stats: UsageStats, range: 'all' | number): UsageS
     return summary;
 }
 
+export interface CharacterYearSummary {
+    messages: number;
+    userChars: number;
+    assistantChars: number;
+    /** 用户对 TA 发过言的日期数 */
+    chatDays: number;
+    /** 12 个月各月条数 */
+    months: number[];
+    /** 用户连着发言最长的一段，日期是「YYYY-MM-DD」；一样长取较早的 */
+    streak: { days: number; from: string; to: string } | null;
+    /** 第一条私聊的时间，不受年份影响 */
+    firstPrivateAt: number | null;
+}
+
+/** 某一年里只算和一个角色的部分，口径与 summarizeUsage 的 objects 相同，不含群聊。 */
+export function summarizeCharacterYear(stats: UsageStats, charId: string, year: number): CharacterYearSummary {
+    const summary: CharacterYearSummary = {
+        messages: 0, userChars: 0, assistantChars: 0, chatDays: 0, months: new Array(12).fill(0), streak: null,
+        firstPrivateAt: stats.firstPrivateAt[charId] ?? null,
+    };
+    let run: NonNullable<CharacterYearSummary['streak']> | null = null;
+    for (const dateKey of Object.keys(stats.cells).filter(key => Number(key.slice(0, 4)) === year).sort()) {
+        const cell = stats.cells[dateKey][`c:${charId}`];
+        if (!cell) continue;
+        summary.messages += cell.total ?? 0;
+        summary.userChars += cell.userChars ?? 0;
+        summary.assistantChars += cell.assistantChars ?? 0;
+        summary.months[Number(dateKey.slice(5, 7)) - 1] += cell.total ?? 0;
+        if (!cell.user) continue;
+        summary.chatDays++;
+        run = run && addLocalDays(run.to, 1) === dateKey ? { days: run.days + 1, from: run.from, to: dateKey } : { days: 1, from: dateKey, to: dateKey };
+        if (!summary.streak || run.days > summary.streak.days) summary.streak = run;
+    }
+    return summary;
+}
+
+/** 某一年每天的总条数，从 1 月 1 日排到最后一天；用户没说过话的日子记 0，和聊天天数同口径。 */
+export function summarizeDays(stats: UsageStats, year: number): number[] {
+    const days: number[] = [];
+    for (let key = `${year}-01-01`; key.startsWith(`${year}-`); key = addLocalDays(key, 1)) {
+        const cells = Object.values(stats.cells[key] ?? {});
+        days.push(cells.some(cell => cell.user) ? cells.reduce((sum, cell) => sum + (cell.total ?? 0), 0) : 0);
+    }
+    return days;
+}
+
 // ─── 其余几张表 ───
 
 export interface FeatureCount {

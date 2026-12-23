@@ -12,7 +12,8 @@ import { YEAR_REVIEW_PAGE_NAMES, type YearReviewPageText } from '../../utils/yea
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import { sendYearReviewTextToChar } from '../../utils/yearReview/sendToChar';
 import type { YearPhoto } from '../../utils/yearReview/photo';
-import { renderYearPoster } from '../../utils/yearReview/renderPoster';
+import Switch from '../os/Switch';
+import { canvasBlob, makePageImage } from './capturePage';
 import YearReviewAvatar from './YearReviewAvatar';
 
 export interface ShareTarget { id: string; name: string; avatar?: string }
@@ -20,26 +21,11 @@ export interface ShareTarget { id: string; name: string; avatar?: string }
 /** 发给 TA 一栏先露出几个，其余点「全部」展开 */
 const PREVIEW_TARGETS = 3;
 
-async function capturePage(target: HTMLElement) {
-    const { default: capture } = await import('html2canvas');
-    // html2canvas 量基线时往本页 body 末尾插一个带 img 的探针；全局样式把 img 设成 block 后量出来偏大，
-    // 文字整体画低，字越大低得越多，大字会压到下面一行。截图期间把探针里的 img 改回行内。
-    const baselineFix = document.createElement('style');
-    baselineFix.textContent = 'body > div:last-child img { display: inline-block !important; }';
-    document.head.appendChild(baselineFix);
-    return capture(target, {
-        backgroundColor: '#f5f6f4', logging: false, useCORS: true, scale: 3,
-        // 克隆出来的节点会把翻页的淡入动画从头再放一遍，截到的是半透明的样子
-        onclone: (_doc, element) => {
-            element.style.animation = 'none';
-            element.querySelectorAll<HTMLElement>('.yr-figure, .yr-heart').forEach(node => { node.style.animation = 'none'; });
-            element.querySelector('.yr-snow')?.remove();
-        },
-    }).finally(() => baselineFix.remove());
-}
-
-export default function YearReviewShareSheet({ page, photo, captureTarget, startWithImage, targets, onClose }: {
+export default function YearReviewShareSheet({ page, open, onOpenChange, photo, captureTarget, startWithImage, targets, onClose }: {
     page: YearReviewPageText;
+    /** 分享出去的带不带具体内容，每次打开面板都从不带开始 */
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
     photo: YearPhoto;
     /** 要截成图的那一块（不含进度条、分享按钮和「轻触继续」） */
     captureTarget: () => HTMLElement | null;
@@ -75,12 +61,9 @@ export default function YearReviewShareSheet({ page, photo, captureTarget, start
         working.current = true; setBusy(true); setStatus('');
         try {
             if (!target) throw Error('missing capture target');
-            // 头像这类图片没解码完就截，会截出空白；坏图不拦着，按缺图截
-            await Promise.all(Array.from(target.querySelectorAll('img'), img => img.decode().catch(() => undefined)));
-            if (!live.current) return;
-            const canvas = poster ? await renderYearPoster(target, photo) : await capturePage(target);
-            const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-            if (!blob) throw new Error('empty image');
+            const canvas = await makePageImage(target, photo, () => live.current);
+            if (!canvas) return;
+            const blob = await canvasBlob(canvas);
             if (live.current) setImage({ blob, url: URL.createObjectURL(blob) });
         } catch {
             if (live.current) setStatus('图片没能生成，可以重试，或者直接截屏。');
@@ -168,6 +151,10 @@ export default function YearReviewShareSheet({ page, photo, captureTarget, start
                     {busy ? '处理中…' : image ? (poster ? '保存海报' : '保存') : '重新生成'}
                 </button>
             </> : <>
+                {page.secret && <div className="flex items-center justify-between gap-3 rounded-[20px] bg-[#f5f6f4] px-4 py-3">
+                    <span className="text-[15px] font-semibold text-slate-700">{page.id === 'neural' ? '显示网上的词' : '显示具体内容'}</span>
+                    <Switch checked={open} onChange={onOpenChange} aria-label={page.id === 'neural' ? '显示网上的词' : '显示具体内容'} />
+                </div>}
                 <div className="grid grid-cols-2 gap-2.5">
                     <button type="button" className={option} onClick={() => setMode('image')}>
                         <span className="text-[15px] font-bold">{poster ? '导出年度海报' : '保存图片'}</span><span className="text-xs text-slate-500">{poster ? '高清 PNG' : '这一页的样子'}</span>

@@ -4,15 +4,17 @@
  * 没用过的功能不出排名句。页面按 id 渲染，结构见 YearReviewPageText。
  */
 
+import { YEAR_REVIEW_ACHIEVEMENTS } from './achievements';
 import type { YearReviewAi } from './ai';
 import { bookComparisonText } from './books';
 import type { YearReviewLifeKey, YearReviewNumbers } from './numbers';
 
-export type YearReviewPageId = 'cover' | 'firstDay' | 'total' | 'topChar' | 'hours' | 'meet' | 'memory' | 'life' | 'everyone' | 'keywords' | 'letter' | 'summary';
+export type YearReviewPageId = 'cover' | 'firstDay' | 'total' | 'topChar' | 'withChar' | 'firstTalk' | 'bestMonth' | 'hours' | 'lights' | 'meet' | 'memory' | 'neural' | 'recalled' | 'story' | 'wishes' | 'life' | 'achievements' | 'everyone' | 'keywords' | 'letter' | 'summary';
 
 export const YEAR_REVIEW_PAGE_NAMES: Record<YearReviewPageId, string> = {
-    cover: '封面', firstDay: '初遇', total: '这一年说了多少', topChar: '最常聊的人', hours: '时间习惯', meet: '见面与通话',
-    memory: '记忆', life: '生活记录', everyone: '大家的这一年', keywords: '年度关键词', letter: '寄语', summary: '汇总卡',
+    cover: '封面', firstDay: '初遇', total: '这一年说了多少', topChar: '最常聊的人',
+    withChar: '和 TA 说了多少', firstTalk: '第一次和 TA 说话', bestMonth: '和 TA 说话最多的月份', hours: '时间习惯', lights: '亮着灯的日子', meet: '见面与通话',
+    memory: '记忆', neural: '神经链接', recalled: '想起你们的事', story: '最长的一个故事', wishes: '盼着的事', life: '生活记录', achievements: '年度成就', everyone: '大家的这一年', keywords: '年度关键词', letter: '寄语', summary: '汇总卡',
 };
 
 /** 一段：小字引子、大字、大字下的说明、排名句。见面与通话这一页有两段。 */
@@ -34,6 +36,8 @@ export interface YearReviewPageText {
     items: { label: string; value: string }[];
     /** 模型写的话，带说话人；不点评的报告为空 */
     speech: { speaker: string; text: string }[];
+    /** 这一页有没有默认收起的具体内容；有的话界面给「打开看看」和分享开关 */
+    secret: boolean;
     /** 复制文字和发给角色用的纯文字版 */
     plainText: string;
 }
@@ -42,15 +46,26 @@ export interface YearReviewCopyContext {
     userName: string;
     /** 点评角色的名字；不点评时为 null */
     charName: string | null;
+    /** 露出记忆原文、故事名这些具体内容；不给就写成「只有你们知道」 */
+    open?: boolean;
 }
 
-/** 这份报告实际有哪些页：没有分位点表时去掉「大家的这一年」，没有模型内容时去掉关键词和寄语。 */
+/** 这份报告实际有哪些页：没选点评角色或今年没和 TA 聊过时去掉和 TA 的三页；一条记忆都没有时「神经链接」留着说明、后面三页不出，有记忆但缺哪项就不出哪页；一档都没够着时去掉「年度成就」；没有分位点表时去掉「大家的这一年」，没有模型内容时去掉关键词和寄语。 */
 export function yearReviewPageIds(numbers: YearReviewNumbers, ai: YearReviewAi | null): YearReviewPageId[] {
-    return (['cover', 'firstDay', 'total', 'topChar', 'hours', 'meet', 'memory', 'life', 'everyone', 'keywords', 'letter', 'summary'] as const)
-        .filter(id => (id !== 'everyone' || !!numbers.everyone) && ((id !== 'keywords' && id !== 'letter') || !!ai));
+    const { bond } = numbers;
+    const remembered = !!bond?.memories;
+    const has: Partial<Record<YearReviewPageId, boolean>> = {
+        withChar: !!numbers.withChar, firstTalk: !!numbers.withChar?.first, bestMonth: !!numbers.withChar,
+        neural: !!bond, recalled: remembered && !!bond.recalled, story: remembered && !!bond.story, wishes: remembered && bond.wishes.fulfilled + bond.wishes.waiting > 0,
+        lights: !!numbers.lights, achievements: !!numbers.achievements?.length, everyone: !!numbers.everyone, keywords: !!ai, letter: !!ai,
+    };
+    return (['cover', 'firstDay', 'total', 'topChar', 'withChar', 'firstTalk', 'bestMonth', 'hours', 'lights', 'meet', 'memory', 'neural', 'recalled', 'story', 'wishes', 'life', 'achievements', 'everyone', 'keywords', 'letter', 'summary'] as const)
+        .filter(id => has[id] !== false);
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
+/** 四万一千字写「4.1 万字」，不到一万照实写 */
+const charsText = (n: number) => (n >= 10000 ? `${Number((n / 10000).toFixed(1))} 万字` : `${fmt(n)} 字`);
 const chineseCount = (n: number) => (['', '一', '两', '三'][n] ?? String(n));
 
 function dateText(at: number, withYear: boolean): string {
@@ -105,7 +120,7 @@ type PageBody = Omit<YearReviewPageText, 'id' | 'plainText'>;
 function pageBody(id: YearReviewPageId, n: YearReviewNumbers, ai: YearReviewAi | null, ctx: YearReviewCopyContext): PageBody {
     const speak = (text: string | undefined) => (ai && ctx.charName && text ? [{ speaker: ctx.charName, text }] : []);
     const page = (title: string, rest: Partial<PageBody> = {}): PageBody =>
-        ({ title, blocks: [], itemsTitle: null, items: [], speech: [], ...rest });
+        ({ title, blocks: [], itemsTitle: null, items: [], speech: [], secret: false, ...rest });
 
     switch (id) {
         case 'cover':
@@ -152,6 +167,41 @@ function pageBody(id: YearReviewPageId, n: YearReviewNumbers, ai: YearReviewAi |
             });
         }
 
+        case 'withChar': {
+            const c = n.withChar;
+            if (!c) return page('');
+            return page(`和 ${c.name}`, {
+                blocks: [block({ big: `${fmt(c.messages)} 条` })],
+                items: [{ label: '你说的', value: charsText(c.userChars) }, { label: `${c.name} 说的`, value: charsText(c.charChars) }],
+            });
+        }
+
+        case 'firstTalk': {
+            const c = n.withChar;
+            if (!c?.first) return page('');
+            return page(`第一次和 ${c.name} 说话，是`, {
+                blocks: [
+                    block({ big: dateText(c.first.at, true) }),
+                    c.first.daysAgo > 0
+                        ? block({ lead: '到今天，你们认识了', big: `${fmt(c.first.daysAgo)} 天`, lines: c.chatDays > 0 ? [`这一年有 ${fmt(c.chatDays)} 天都说了话。`] : [] })
+                        : block({ lines: ['就是今天。'] }),
+                ],
+            });
+        }
+
+        case 'bestMonth': {
+            const c = n.withChar;
+            if (!c) return page('');
+            const { streak } = c;
+            return page(`和 ${c.name} 说话最多的是`, {
+                blocks: [block({
+                    big: `${c.months.indexOf(Math.max(...c.months)) + 1} 月`,
+                    lines: streak && streak.days > 1
+                        ? [`从 ${dateKeyText(streak.from)}到 ${dateKeyText(streak.to)}，你们一天没落下，连着说了 ${fmt(streak.days)} 天。`] : [],
+                })],
+            });
+        }
+
         case 'hours': {
             const h = n.hours;
             if (h.peakHour === null) {
@@ -166,6 +216,11 @@ function pageBody(id: YearReviewPageId, n: YearReviewNumbers, ai: YearReviewAi |
             if (h.longestStreak > 0) items.push({ label: '最长连续', value: h.longestStreak > 1 ? `${fmt(h.longestStreak)} 天，一天没落下` : '1 天' });
             return page('你最常出现的时候是', { blocks: [block({ big: hourText(h.peakHour) })], items, speech: speak(ai?.comments.time) });
         }
+
+        case 'lights':
+            return page('说过话的日子，点一盏灯', {
+                blocks: [block({ big: `${fmt(n.total.chatDays)} 天`, lines: [`${n.year} 年有 ${n.lights?.length ?? 365} 天，这些天都是亮着的。`] })],
+            });
 
         case 'meet': {
             const m = n.meet;
@@ -196,6 +251,61 @@ function pageBody(id: YearReviewPageId, n: YearReviewNumbers, ai: YearReviewAi |
             });
         }
 
+        case 'neural': {
+            const b = n.bond;
+            if (!b?.memories) return page('神经链接', { blocks: [block({ lines: [`这一年，你和 ${b?.name ?? 'TA'} 还没有开启神经链接。`] })] });
+            const blocks = [b.links > 0
+                ? block({ big: `${fmt(b.links)} 条神经链接`, lines: [b.memories > 1 ? `${fmt(b.memories)} 件事，一件牵着另一件。` : '1 件事，牵着以前的许多件。'] })
+                : block({ big: `${fmt(b.memories)} 件事`, lines: ['还没有哪两件连在一起。'] })];
+            if (b.milestone) blocks.push(block({ lead: `第 ${fmt(b.milestone.count)} 件记在`, big: dateText(b.milestone.at, false) }));
+            return page(b.links > 0 ? `这一年，${b.name} 记下的事连起来有` : `这一年，${b.name} 记下了`, {
+                blocks,
+                secret: b.words.length > 0,
+                items: ctx.open && b.words.length ? [{ label: '出现得最多的词', value: b.words.slice(0, 6).join('、') }] : [],
+            });
+        }
+
+        case 'recalled': {
+            const r = n.bond?.recalled;
+            if (!r) return page('');
+            return page(`到现在，${n.bond!.name} 想起你们的事`, {
+                blocks: [
+                    block({ big: `${fmt(r.total)} 次` }),
+                    block({
+                        lead: `想起得最多的一件，${fmt(r.top.count)} 次`,
+                        big: ctx.open ? r.top.text : '一件只有你们知道的事',
+                        lines: r.top.at === null ? [] : [`记于 ${dateText(r.top.at, new Date(r.top.at).getFullYear() !== n.year)}`],
+                    }),
+                ],
+                secret: true,
+            });
+        }
+
+        case 'story': {
+            const s = n.bond?.story;
+            if (!s) return page('');
+            return page('你们最长的一个故事', {
+                blocks: [
+                    block({ big: ctx.open ? s.name : '只有你们知道', lines: [`从 ${dateText(s.from, false)}说到 ${dateText(s.to, false)}，前后 ${fmt(s.pieces)} 段。`] }),
+                    block({ lead: `这一年，${n.bond!.name} 把你们的事收成了`, big: `${fmt(n.bond!.stories)} 个故事` }),
+                ],
+                secret: true,
+            });
+        }
+
+        case 'wishes': {
+            const b = n.bond;
+            if (!b) return page('');
+            const { fulfilled, items, waiting } = b.wishes;
+            const left = waiting > 0 ? [block({ lines: [`还有 ${fmt(waiting)} 件，留着明年等。`] })] : [];
+            if (!fulfilled) return page(`${b.name} 盼着的事`, { blocks: left });
+            return page(`${b.name} 盼着的事，成真了`, {
+                blocks: [block({ big: `${fmt(fulfilled)} 件` }), ...left],
+                items: items.map(item => ({ label: `${new Date(item.at).getMonth() + 1} 月`, value: ctx.open ? item.text : '一件只有你们知道的事' })),
+                secret: true,
+            });
+        }
+
         case 'life': {
             const { items, topRank } = n.life;
             const blocks = items.length ? [] : [block({ lines: ['聊天之外的这些功能，这一年还没有用过。'] })];
@@ -204,6 +314,16 @@ function pageBody(id: YearReviewPageId, n: YearReviewNumbers, ai: YearReviewAi |
                 blocks,
                 items: items.map(item => ({ label: LIFE_ROWS[item.key].label, value: LIFE_ROWS[item.key].value(fmt(item.count)) })),
                 speech: speak(ai?.comments.life),
+            });
+        }
+
+        case 'achievements': {
+            const list = n.achievements ?? [];
+            return page(`这一年，你拿到了 ${list.length} 枚成就`, {
+                items: list.map(({ key, count, level, percent }) => {
+                    const { name, unit } = YEAR_REVIEW_ACHIEVEMENTS[key];
+                    return { label: name, value: [key === 'chars' ? charsText(count) : `${fmt(count)} ${unit}`, `第 ${level} 级`, rankText(percent)].filter(Boolean).join('，') };
+                }),
             });
         }
 

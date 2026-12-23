@@ -179,6 +179,11 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
         throw nativeFailure instanceof Error ? nativeFailure : new Error('无法拉起系统文件分享');
     }
 
+    downloadBlob(blob, fileName);
+    return 'downloaded';
+}
+
+function downloadBlob(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -187,6 +192,39 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 一次交出几张图：能分享就合成一次系统分享，不能就逐个下载。大文件走 shareOrDownloadBlob。 */
+export async function shareOrDownloadImages(files: File[], shareTitle: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
+    if (Capacitor.isNativePlatform()) {
+        const uris: string[] = [];
+        for (const file of files) {
+            await Filesystem.writeFile({ path: file.name, data: await blobToBase64(file), directory: Directory.Cache });
+            uris.push((await Filesystem.getUri({ path: file.name, directory: Directory.Cache })).uri);
+        }
+        try {
+            await shareNativeFile({ title: shareTitle, files: uris });
+            return 'shared';
+        } catch (error) {
+            if (isShareCancelled(error)) return 'cancelled';
+            throw error;
+        }
+    }
+    try {
+        if (navigator.canShare?.({ files })) {
+            await navigator.share({ title: shareTitle, files });
+            return 'shared';
+        }
+    } catch (error) {
+        if (isShareCancelled(error)) return 'cancelled';
+        // Chromium 一次最多分享 10 个文件、合计 50 MB，超了 canShare 照样返回 true，到 share 才拒绝，这时改成下载
+        console.warn('Web Share Images', error);
+    }
+    for (const file of files) {
+        downloadBlob(file, file.name);
+        // 连着点得太快，有的浏览器只下得到最后一个
+        await new Promise(resolve => setTimeout(resolve, 300));
+    }
     return 'downloaded';
 }
 
