@@ -223,6 +223,65 @@ it('moves into the topmost modal dialog and back out when it closes',async()=>{
   await act(async()=>outer.removeAttribute('open'));expect(overlay()!.parentNode).toBe(document.documentElement);
   matches.mockRestore();
 });
+/** 软键盘：可视范围变矮；iOS Safari 还会把整页往上推，fixed 元素的上半截在屏幕外。 */
+const stubKeyboard=(full:number)=>{
+  const page={top:0,height:full};
+  const viewport=Object.assign(new EventTarget(),{height:full,pageTop:0});
+  vi.stubGlobal('visualViewport',viewport);
+  const rect=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this:Element){
+    const host=overlay(),style=(this as HTMLElement).style;
+    const hostTop=page.top+(parseFloat(host?.style.top||'')||0);
+    if(this===host)return new DOMRect(0,hostTop,400,parseFloat(style.height)||page.height);
+    if(this.classList.contains('bar'))return new DOMRect(parseFloat(style.left)||0,hostTop+(parseFloat(style.top)||0),220,54);
+    return new DOMRect();
+  });
+  return {
+    async resize(height:number,layout:{top?:number;height?:number}={}){
+      Object.assign(viewport,{height});Object.assign(page,{top:0,height:full},layout);
+      await act(async()=>{viewport.dispatchEvent(new Event('resize'));});
+    },
+    restore:()=>rect.mockRestore(),
+  };
+};
+it('keeps the dragged bar above the keyboard and puts it back afterwards',async()=>{
+  vi.stubGlobal('DOMRect',class{constructor(public left=0,public top=0,public width=0,public height=0){}});
+  (HTMLElement.prototype as any).setPointerCapture=()=>{};
+  const keyboard=stubKeyboard(700);
+  try{
+    await render(whitebox());await start();
+    const drag=async(kind:string,x:number,y:number)=>act(async()=>{picker().querySelector('.grip')!.dispatchEvent(new FakePointerEvent(kind,{bubbles:true,composed:true,clientX:x,clientY:y}));});
+    await drag('pointerdown',0,0);await drag('pointermove',20,600);await drag('pointerup',20,600);
+    const top=()=>(picker().querySelector('.bar') as HTMLElement).getBoundingClientRect().top;
+    expect(top()).toBe(600);
+    // 三种键盘表现：盖住下半屏、整页被推上去、整个网页变矮（iOS 安装包，变矮发生在可视范围变化之后）
+    for(const layout of [{},{top:-340},{height:360}]){
+      await keyboard.resize(360,layout);
+      expect(overlay()!.getBoundingClientRect()).toMatchObject({top:0,height:360});
+      expect(top()).toBe(360-54-8);
+      await keyboard.resize(700);
+      expect(overlay()!.getBoundingClientRect()).toMatchObject({top:0,height:700});
+      expect(top()).toBe(600);
+    }
+    // 下边距写死的话，网页随后变矮时会被扣两遍
+    await keyboard.resize(360);
+    expect(overlay()!.style.height).toBe('360px');
+    // 键盘动画期间的错误读数不采用
+    await keyboard.resize(80);
+    expect(overlay()!.style.height).toBe('');
+  }finally{keyboard.restore();delete (HTMLElement.prototype as any).setPointerCapture;}
+});
+it('scrolls the new rule into view again once the keyboard has opened',async()=>{
+  const viewport=Object.assign(new EventTarget(),{height:700,pageTop:0});vi.stubGlobal('visualViewport',viewport);
+  const scrolled:Element[]=[];(Element.prototype as any).scrollIntoView=function(this:Element){scrolled.push(this);};
+  try{
+    await render(whitebox());await start();
+    await press(picker(),'选择');await tap(document.querySelector('#name')!);await press(picker(),'使用');
+    const target=document.activeElement!;expect(target.tagName).toBe('TEXTAREA');
+    scrolled.length=0;
+    await act(async()=>{viewport.dispatchEvent(new Event('resize'));});await settle();
+    expect(scrolled).toEqual([target]);
+  }finally{delete (Element.prototype as any).scrollIntoView;}
+});
 it('says so when the starting chat was deleted instead of silently dropping the draft',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
   await render(whitebox());await start();

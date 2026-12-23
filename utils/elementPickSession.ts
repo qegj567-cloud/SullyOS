@@ -118,7 +118,15 @@ export function focusLastRule(textarea:HTMLTextAreaElement){
 }
 
 // 等这一帧布局完成再滚，制作器刚挂上时位置还会变
-const reveal=(target:HTMLElement|null)=>{requestAnimationFrame(()=>target?.scrollIntoView?.({block:'center'}));};
+const reveal=(target:HTMLElement|null)=>{
+  const show=()=>{requestAnimationFrame(()=>target?.scrollIntoView?.({block:'center'}));};
+  show();
+  // 放了光标会弹出键盘，编辑区随之变矮，新规则那几行会落到键盘后面，等键盘弹出后再滚一次
+  const viewport=window.visualViewport;
+  if(!viewport||document.activeElement!==target)return;
+  viewport.addEventListener('resize',show);
+  setTimeout(()=>viewport.removeEventListener('resize',show),1500);
+};
 
 /** CSS 编辑器用：返回开始拾取的函数和是否正在加载，此处不支持拾取或正在拾取时返回 undefined。field 在同一条编辑器链路里不能重复。 */
 export function useElementPick({editor,field,value,onChange,textarea,expand}:{

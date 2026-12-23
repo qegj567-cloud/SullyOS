@@ -79,7 +79,7 @@ const STYLE = `${OVERLAY_BAR_STYLE}
   .panel { left:8px; right:8px; margin:0 auto; max-width:480px; max-height:46%; overflow-y:auto; overscroll-behavior:contain; padding:8px 12px 0; }
   .panel > :last-child { padding-bottom:12px; }
   .panel.top { top:calc(var(--chrome-top, 0px) + 8px); }
-  .panel.bottom { bottom:calc(var(--safe-bottom, 0px) + var(--keyboard-inset, 0px) + 8px); }
+  .panel.bottom { bottom:calc(var(--safe-bottom, 0px) + 8px); }
   .modes [aria-checked=true] { background:var(--primary-fill, #6c7a5c); color:var(--on-primary, #fff); }
   .grip { display:flex; align-items:center; justify-content:center; padding:0; background:transparent; color:#64748b; touch-action:none; cursor:grab; }
   .modes { display:flex; background:#f1f5f9; border-radius:12px; }
@@ -137,27 +137,28 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
   const step = (element: Element | null) => { if (element && pick) show(resolvePick(element, scope), pick.tapped, pick.point); };
   const selected = pick?.candidates[choice];
 
-  const moveTo = (x: number, y: number) => {
-    const rect = bar.current?.getBoundingClientRect();
-    if (!rect) return;
-    const safe = readSafeAreaInsets(), viewport = window.visualViewport;
+  /** 用户拖到的位置，按宿主算；宿主随键盘收缩（见 overlayHost）。显示的位置由它夹进宿主得出，键盘收起后回到原处。 */
+  const wanted = useRef<Point | null>(null);
+  const place = () => {
+    const rect = bar.current?.getBoundingClientRect(), origin = host?.getBoundingClientRect();
+    if (!wanted.current || !rect || !origin) return;
+    const safe = readSafeAreaInsets();
     const insetTop = resolveSafeTopInset({
       standaloneSafeTop: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top')) || 0,
       probedSafeTop: safe.top, isIOSStandalone: isIOSStandaloneWebApp(),
     });
-    setPosition(clampBubblePos(x, y, {
+    setPosition(clampBubblePos(wanted.current.x, wanted.current.y, {
       // clampBubblePos 按正方形的球算，浮条更宽，把多出来的宽度从容器里扣掉
-      parentW: window.innerWidth - (rect.width - rect.height), bubble: rect.height,
-      parentH: viewport ? Math.min(window.innerHeight, viewport.offsetTop + viewport.height) : window.innerHeight,
+      parentW: origin.width - (rect.width - rect.height), parentH: origin.height, bubble: rect.height,
       insetTop, insetBottom: safe.bottom,
     }));
   };
-  const constrain = useRef(() => {});
-  useLayoutEffect(() => { constrain.current = () => { if (position) moveTo(position.x, position.y); }; });
+  const latestPlace = useRef(place);
+  useLayoutEffect(() => { latestPlace.current = place; });
   useEffect(() => {
-    const run = () => constrain.current(), viewport = window.visualViewport;
-    window.addEventListener('resize', run); viewport?.addEventListener('resize', run);
-    return () => { window.removeEventListener('resize', run); viewport?.removeEventListener('resize', run); };
+    const run = () => latestPlace.current(), viewport = window.visualViewport;
+    window.addEventListener('resize', run); viewport?.addEventListener('resize', run); viewport?.addEventListener('scroll', run);
+    return () => { window.removeEventListener('resize', run); viewport?.removeEventListener('resize', run); viewport?.removeEventListener('scroll', run); };
   }, []);
 
   const copy = async () => {
@@ -184,7 +185,12 @@ export default function ElementPicker({ editor, onFinish }: { editor: PickEditor
           drag.current = { id: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
-        onPointerMove={event => { if (drag.current?.id === event.pointerId) moveTo(event.clientX - drag.current.x, event.clientY - drag.current.y); }}
+        onPointerMove={event => {
+          if (drag.current?.id !== event.pointerId) return;
+          const origin = host.getBoundingClientRect();
+          wanted.current = { x: event.clientX - drag.current.x - origin.left, y: event.clientY - drag.current.y - origin.top };
+          place();
+        }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         <DotsSixVertical size={20} weight="bold" aria-hidden="true" />
       </button>
