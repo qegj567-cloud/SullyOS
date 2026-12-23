@@ -41,6 +41,7 @@ import {
   settleLateCloudEmotionEvalLog,
 } from './amsgInstantChat';
 import { recordCompletedCloudApiCall } from './apiCallLog';
+import { hasPlateJobWaitingLongerThan } from './memoryPalace/roomPlateCloud';
 import { CLOUD_GEN_STALE_MS, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
 import { isWaitedInPlaceCloudGenPurpose } from './amsgCloudGenJob';
 import { resolveDialogueApi } from './characterApi';
@@ -2501,6 +2502,7 @@ const pullOutboxAndFlush = async (trigger: FlushTrigger): Promise<AmsgOutboxEntr
 //   - 欠着即时回复：每 3 秒；
 //   - 本机任务清单里有定时任务快到点（到点前 1 分钟到到点后 5 分钟）：每 6 秒；
 //   - 其余时候：每 60 秒，兜住本机不知道时间的那些（失败重发、清单还没同步的任务等）。
+// 门牌整理同样不推送，交出满一分钟还没回来的也算在等。
 // 挂在本地巡查那条 3 秒链上，不另起定时器；后台时不拉。
 // 网页推送模式不跑这一段：SW 收到推送会直接写本地收件箱，本地巡查就够了。
 export const THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS = 3_000;
@@ -2597,6 +2599,9 @@ export const CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS = 60_000;
 /** 用户在原处等的功能，交出多久后开始勤拉。 */
 export const CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS = 5_000;
 
+/** 上次看有没有门牌整理在等结果的时刻：要扫一遍本机键名，不跟着 3 秒一跳的巡查跑。 */
+let plateJobCheckedAt = 0;
+
 /** 有云端生成在等结果时，到点拉一次云端账本。返回这一跳有没有真去拉（只为单测断言）。 */
 export const sweepCloudGenOutbox = async (now = Date.now()): Promise<boolean> => {
   try {
@@ -2606,8 +2611,12 @@ export const sweepCloudGenOutbox = async (now = Date.now()): Promise<boolean> =>
       && now - r.submittedAt >= CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS && now - r.submittedAt <= CLOUD_GEN_STALE_MS);
     const interval = eager ? THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS : CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS;
     if (lastOutboxDrainAt > 0 && now - lastOutboxDrainAt < interval) return false;
-    const waiting = running.filter((r) => now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS);
-    if (!eager && waiting.length === 0) return false;
+    let waiting = eager || running.some((r) => now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS);
+    if (!waiting && now - plateJobCheckedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS) {
+      plateJobCheckedAt = now;
+      waiting = hasPlateJobWaitingLongerThan(CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS, now);
+    }
+    if (!waiting) return false;
     if (!isAmsg2WorkerActive(await ActiveMsgStore.getGlobalConfig())) return false;
     await drainOutboxAndFlush('云端生成补收');
     // 先拉账本再点名：结果就在账本上的话，先落地，免得被判成「结果没送回来」。

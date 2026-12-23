@@ -58,7 +58,7 @@ export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
  * 的 cloudGenPurposes 里报自己认识哪些，前端按用途问（probeCloudGenSupportDetailed）。
  */
 export const CLOUD_GEN_PURPOSES = [
-  'schedule', 'persona-sim', 'dream', 'date', 'memory-extract',
+  'schedule', 'persona-sim', 'dream', 'date', 'memory-extract', 'memory-compress', 'memory-digest',
   'friend-feed', 'friend-reply', 'check-phone',
 ] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];

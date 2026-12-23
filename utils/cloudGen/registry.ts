@@ -185,6 +185,13 @@ export const markCloudGenJobDone = (jobId: string): void => {
   } catch { /* 记不下就退回没有这道闸：重放会再落一次地 */ }
 };
 
+/**
+ * 「待处理」（pending.ts）的那份已经做完。另记一笔是因为「待处理」存在文档库里，别的标签页的缓存要等广播才更新，
+ * 而底账是原生 localStorage，拿到跨页锁的后来者马上看得到，不会把同一份再做一遍。
+ */
+export const markCloudGenPendingSettled = (jobId: string): void => markCloudGenJobDone(`settled:${jobId}`);
+export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJobDone(`settled:${jobId}`);
+
 // ─── 收尾 ─────────────────────────────────────────────
 
 /**
@@ -239,6 +246,25 @@ export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> =>
   }
 };
 
+/**
+ * 给下一份腾位置：这个角色这个功能还有一份在跑、没到点名时限的，返回 false。早该回来的点一次名（结果可能就在
+ * 账本上），仍没有下文就撤掉：2.0 关了或 Worker 不通时，等登记自己过期要一天。返回 true 时结果可能刚落地，
+ * 调用方自己看一眼「待处理」。
+ */
+export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpose): Promise<boolean> => {
+  const running = () => {
+    const job = getCloudGenJob(charId, purpose);
+    return job?.status === 'running' ? job : null;
+  };
+  let job = running();
+  if (!job) return true;
+  if (Date.now() - job.submittedAt <= CLOUD_GEN_STALE_MS) return false;
+  await sweepStaleCloudGenJobs().catch((error) => console.warn(`${HEADER} ${purpose} 点名失败`, error));
+  job = running();
+  if (job) void cancelCloudGenJob(job.jobId); // 撤云端那一头要发请求，不等
+  return true;
+};
+
 /** 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。 */
 const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };
@@ -283,7 +309,7 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
  */
 export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> => {
   const { clearCloudGenPending } = await import('./pending');
-  for (const purpose of CLOUD_GEN_PURPOSES) clearCloudGenPending(purpose, charId);
+  for (const purpose of [...CLOUD_GEN_PURPOSES, 'memory-plate'] as const) clearCloudGenPending(purpose, charId);
   const records = readAll().filter((r) => r.charId === charId);
   // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
   if (records.length === 0) { notify(); return; }
