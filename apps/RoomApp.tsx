@@ -30,6 +30,7 @@ import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { trackEvent } from '../utils/analytics';
 import { normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
 import { shareOrDownloadFile } from '../utils/shareExport';
+import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { clampBubbleShift, getRoomTodoCompletion, getRoomTodoPanelStatus } from '../utils/roomViewHelpers';
 import { readShareText } from '../utils/pngShare';
 import { homelyPaletteStyle } from '../components/os/homelyPalette';
@@ -1388,7 +1389,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             const template = await buildRoomTemplate();
             const json = JSON.stringify(template, null, 2);
             if (action === 'copy') {
-                await navigator.clipboard.writeText(json);
+                await navigator.clipboard.writeText(await stripImageMetadataInText(json));
                 addToast('小屋 JSON 已复制到剪贴板', 'success');
             } else {
                 const result = await shareOrDownloadFile({

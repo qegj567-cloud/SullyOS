@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowsOutSimple, CaretDown, CaretUp, Check, CursorClick, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { portableCssImages } from '../../utils/cssImageAssets';
+import { stripImageMetadataInText } from '../../utils/imageMetadata';
 import { compactCssImages } from '../../utils/cssImagePlaceholders';
 import {
     computeTextareaScrollTop,
@@ -445,7 +446,7 @@ export function CssCodeExpandModal({
                                 disabled={disabled}
                                 onClick={async () => {
                                     try {
-                                        await navigator.clipboard.writeText(await portableCssImages(value));
+                                        await navigator.clipboard.writeText(await stripImageMetadataInText(await portableCssImages(value)));
                                         setNotice('已复制完整 CSS');
                                     } catch {
                                         setNotice('复制失败，请重试');
@@ -565,7 +566,7 @@ export default function CssCodeEditor({
                         disabled={props.disabled}
                         onClick={async () => {
                             try {
-                                await navigator.clipboard.writeText(await portableCssImages(value));
+                                await navigator.clipboard.writeText(await stripImageMetadataInText(await portableCssImages(value)));
                                 setNotice('已复制完整 CSS');
                             } catch {
                                 setNotice('复制失败，请重试');

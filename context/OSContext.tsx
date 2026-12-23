@@ -69,6 +69,7 @@ import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExport
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { incomingAppearanceTheme, mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
@@ -4611,7 +4612,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 保留原始壁纸画质，把整个预设 JSON 塞进 zip 包压体积
       const {readDecorationOrigin} = await import('../utils/decorationLibrary');
       const origin = await readDecorationOrigin(id);
-      const data = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      const json = JSON.stringify({ ...exportPreset, beautyOrigin:{...origin,share:undefined} }, null, 2);
+      // 带勾选的是直接分享文件，去掉照片的附带信息。不带勾选的还用来在本机比对「使用中」，保持原图，由分享和投稿那一步去掉
+      const data = selection ? await stripImageMetadataInText(json) : json;
       const JSZip = await loadJSZip();
       const zip = new JSZip();
       (zip as any).file('preset.json', data);

@@ -11,6 +11,7 @@ import { BEAUTY_PLATFORMS, validateBeautyMetadata, validateBeautyPassword, type 
 import { beautyRequest, downloadBeauty, normalizeBeautyPackage, readBeautyPackage, readBeautySession, saveBeautySession, type BeautySession } from '../../utils/beautyShareClient';
 import { confirmExportSafety } from '../../utils/exportGuard';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { stripImageMetadataIn } from '../../utils/imageMetadata';
 import BeautyConfirmDialog from './BeautyConfirmDialog';
 import {beautyFingerprint,readBeautyBinding,bindBeautySource} from '../../utils/beautySourceBinding';
 import BeautyPresetPicker from './BeautyPresetPicker';
@@ -141,7 +142,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
     const m = validateBeautyMetadata({ ...metadata, exportVersion: APP_VERSION });
     const selected = sources.find(s => s.id === confirmedWork.source);
     if(confirmedWork.source!=='file')await selected?.beforeSubmit?.();
-    const pack = normalizeBeautyPackage(selectedWork, confirmedWork.kind);
+    const pack = normalizeBeautyPackage(await stripImageMetadataIn(selectedWork), confirmedWork.kind);
     if (!(await confirmExportSafety(pack))) return;
     const fingerprint=await beautyFingerprint(pack,confirmedWork.kind);
     const result=await beautyRequest<{id:string;revision:string}>(editing ? `/submissions/${editing.id}` : '/submissions', { method: 'POST', token: session.token, body: { metadata: m, package: pack, ...(m.allowPublicListing?{catalogCover:validateCatalogCover(catalogCover)}:{}), ...(editing ? { expectedRevision: editing.latestRevision } : {}) } });
@@ -158,7 +159,8 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
     if(!binding||!original)throw Error('本机没有关联的原始装扮，请用「选择文件更新」重新选择并关联作品。');
     if(binding.revision!==item.latestRevision)throw Error('此作品已在其他地方更新，请用「选择文件更新」确认并重新关联。');
     await original.beforeSubmit?.();
-    const pack=normalizeBeautyPackage(await (original.readCurrent||original.read)(),item.kind);
+    // 指纹按去掉附带信息后的内容算：早先带着拍摄信息投稿的作品会判为有变化，可以提交干净的新版
+    const pack=normalizeBeautyPackage(await stripImageMetadataIn(await (original.readCurrent||original.read)()),item.kind);
     const selection=binding.selection||{...DEFAULT_SHARE_SELECTION};
     const fingerprint=await beautyFingerprint(selectBeautyShareContents(pack,selection),item.kind);
     if(fingerprint===binding.fingerprint&&item.status!=='withdrawn'){setNotice('原始装扮没有变化，无需重复提交。');return;}

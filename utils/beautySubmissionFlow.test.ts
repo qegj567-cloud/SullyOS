@@ -56,10 +56,29 @@ it('submits the confirmed snapshot and preserves it for retry after a failed upl
  try{
   await ui.click('确认并继续');value.name='changed-after-confirmation';
   mocks.request.mockRejectedValueOnce(Error('暂时无法上传'));
-  await ui.click('送交审核');expect(ui.host.textContent).toContain('暂时无法上传');expect(ui.host.textContent).toContain('已确认');
+  await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('暂时无法上传'));expect(ui.host.textContent).toContain('已确认');
   mocks.request.mockResolvedValueOnce({}).mockResolvedValueOnce({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
   await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('作品已提交'));
   expect(mocks.request.mock.calls[1][1].body.package.name).toBe('奶油气泡');expect(read).toHaveBeenCalledTimes(1);expect(ui.host.textContent).toContain('作品已提交');
+ }finally{await ui.close();}
+});
+
+it('投稿的照片不带拍摄信息；早先带着拍摄信息投稿的作品可以重新提交',async()=>{
+ const image=(bytes:string)=>`data:image/jpeg;base64,${btoa(bytes)}`;
+ const clean=image('\xff\xd8\xff\xd9');
+ const value={...pack(),parts:{background:{image:image('\xff\xd8\xff\xe1\0\x05GPS\xff\xd9'),style:'plain'}}};
+ const {beautyFingerprint}=await import('./beautySourceBinding');
+ const item={id:'old',kind:'chat-decoration',status:'approved',metadata:{name:'奶油气泡',credit:'测试作者',platforms:['糯米机美化群'],contact:'',allowRemix:true,allowRedistribute:true,bugFeedback:'welcome',message:'',exportVersion:'test'},latestRevision:'r1',pendingRevision:null};
+ const listing={submissions:[item],offset:0,total:1,pageSize:12,nextOffset:null};
+ mocks.assets.set('beauty_binding_test-author_old',JSON.stringify({sourceId:'photo',kind:'chat-decoration',fingerprint:await beautyFingerprint(value,'chat-decoration'),revision:'r1'}));
+ const ui=await mount(async()=>structuredClone(value),'photo');
+ try{
+  mocks.request.mockResolvedValueOnce({}).mockResolvedValue(listing);
+  await ui.click('确认并继续');await ui.click('送交审核');
+  await settle(()=>expect(ui.host.textContent).toContain('作品已提交'));
+  expect(mocks.request.mock.calls[0][1].body.package.parts.background.image).toBe(clean);
+  await ui.click('一键更新');
+  await settle(()=>expect(document.body.textContent).toContain('检测到你的原始装扮已更新'));
  }finally{await ui.close();}
 });
 

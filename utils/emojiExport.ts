@@ -1,3 +1,4 @@
+import { stripImageMetadata } from './imageMetadata';
 import { createBackupArchive } from './backupArchive';
 import type { Emoji, EmojiCategory } from '../types';
 import { getBlobForRef, isBlobRef } from './blobRef';
@@ -51,6 +52,7 @@ export async function prepareEmojiExport(emojis: Emoji[], title = '表情包', g
         blob ??= isBlobRef(emoji.url) ? await getBlobForRef(emoji.url)
             : emoji.url ? await fetchBlobForShare(emoji.url) : null;
         if (!blob?.size) throw new Error(`表情「${emoji.name}」的原文件已丢失`);
+        blob = await stripImageMetadata(blob);
         const ext = await emojiExtension(blob);
         const base = safeName(emoji.name).replace(/\.(png|gif|jpe?g|webp|avif|heic|heif|svg|bmp|ico)$/i, '');
         let fileName = `${base}.${ext}`, suffix = 2;

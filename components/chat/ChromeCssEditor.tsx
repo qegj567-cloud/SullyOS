@@ -9,6 +9,7 @@ import { DB } from '../../utils/db';
 import { applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from '../../utils/legacyWhiteboxPresets';
 import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { stripImageMetadataInText } from '../../utils/imageMetadata';
 import { readShareText } from '../../utils/pngShare';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import { CssCodeExpandModal } from './CssCodeEditor';
@@ -206,7 +207,7 @@ const PRESETS: Preset[] = [
 ];
 
 // 导出码：SULLYCSS1: + base64(utf8(JSON))，方便整段复制分享/换机带走。
-const encodePresets = (list: Preset[]): string => 'SULLYCSS1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list))));
+const encodePresets = async (list: Preset[]): Promise<string> => 'SULLYCSS1:' + btoa(unescape(encodeURIComponent(await stripImageMetadataInText(JSON.stringify(list)))));
 const decodePresets = (code: string): Preset[] => {
     const body = code.trim().replace(/^SULLYCSS1:/, '');
     const json = decodeURIComponent(escape(atob(body)));
@@ -335,7 +336,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const confirmShare=async()=>{
         if(exportMode==='batch'){
             const list=await Promise.all(custom.map(async item=>({...item,code:signedCss(await portableCssImages(item.code),item.name)})));
-            if(!await copyText(encodePresets(list)))throw Error('复制失败，请重试');
+            if(!await copyText(await encodePresets(list)))throw Error('复制失败，请重试');
             setExportNotice(`已复制 ${list.length} 套带署名的预设`);
         }else{
             const content=signedCss(await portableCssImages(value),'白框样式');const author=readCssAttribution(content)!.credit;
@@ -434,7 +435,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         }} />
                         <button onClick={() => presetImageRef.current?.click()} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片导入</button>
                         <button disabled={!custom.length} onClick={async () => {
-                            try { await shareOrDownloadFile({ content: encodePresets(custom), fileName: '白框预设集.txt', mimeType: 'text/plain', card: { kind: 'chrome-presets', title: '白框预设集' } }); }
+                            try { await shareOrDownloadFile({ content: await encodePresets(custom), fileName: '白框预设集.txt', mimeType: 'text/plain', card: { kind: 'chrome-presets', title: '白框预设集' } }); }
                             catch (error: any) { addToast(error?.message || '预设导出失败', 'error'); }
                         }} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片分享</button>
                         <button onClick={handleImport} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导入</button>
