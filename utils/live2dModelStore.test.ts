@@ -19,10 +19,10 @@ import {
   pruneUnavailableLive2DReferences,
   readLive2DTextureDimensions,
   removeLive2DWardrobeAction,
-  sniffImageMime,
   upgradeLive2DAutoPermissions,
   type Live2DAvatarConfig,
 } from './live2dModelStore';
+import { sniffImageMime } from './file';
 
 const blob = (value = '') => new Blob([value], { type: 'application/octet-stream' });
 

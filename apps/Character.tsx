@@ -51,7 +51,7 @@ import {
     shouldPromptDisableAmsg2OnTimeAwarenessOff,
 } from '../utils/amsg2TimeAwarenessGate';
 import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
-import { adoptCardBackgrounds, CARD_BACKGROUND_KEYS, cleanCardBackground, embedCardBackgrounds, stripSensitiveCardFields } from '../utils/characterCard';
+import { adoptCardBackgrounds, CARD_BACKGROUND_KEYS, discardStoredImages, embedCardBackgrounds, stripSensitiveCardFields, usableCardBackgrounds } from '../utils/characterCard';
 import { useCardBackgroundsDialog } from '../components/character/CardBackgroundsDialog';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
@@ -1164,6 +1164,14 @@ ${isInitialGeneration ? `
           return;
       }
 
+      // 用弹窗而不是提示条：接着打开的分享编辑器是全屏的，会盖住提示条
+      if (skipped.length && !(await requestConfirm({
+          title: '部分内容无法导出',
+          message: `以下内容将不包含在角色卡中：${skipped.join('、')}`,
+          confirmText: '继续导出',
+          variant: 'info',
+      }))) return;
+
       trackEvent('导出角色卡', { 背景与场景: !offered.length ? '未设置' : picked.length > skipped.length ? '带了' : '没带' });
 
       const json = JSON.stringify(portableData, null, 2);
@@ -1178,8 +1186,7 @@ ${isInitialGeneration ? `
               shareTitle: '导出角色卡',
           });
           if (result === 'cancelled') return;
-          const skippedNote = skipped.length ? `，以下内容无法导出，未包含在内：${skipped.join('、')}` : '';
-          addToast(`${result === 'shared' ? '已打开角色卡分享面板' : '角色卡已生成并导出'}${skippedNote}`, skipped.length ? 'info' : 'success');
+          addToast(result === 'shared' ? '已打开角色卡分享面板' : '角色卡已生成并导出', 'success');
       } catch (error: any) { addToast(error?.message || '角色卡导出失败', 'error'); }
   };
 
@@ -1187,6 +1194,7 @@ ${isInitialGeneration ? `
       const file = e.target.files?.[0];
       if (!file) return;
 
+      const storedImages: string[] = [];
       try {
           let data: CharacterExportData;
           try {
@@ -1200,11 +1208,11 @@ ${isInitialGeneration ? `
           // 角色卡（把 API 密钥等私密字段一起打包了），也不会被写进本地角色，
           // 不会用发卡人的 key / 主题 / 语言偏好覆盖你自己的。清单见 utils/characterCard.ts。
           // 卡里带有背景与场景时由用户勾选要采用的项，值不合格的当作没带。
-          const offered = CARD_BACKGROUND_KEYS.filter(key => cleanCardBackground(key, data[key]));
+          const offered = usableCardBackgrounds(data);
           const picked = offered.length ? await pickCardBackgrounds('import', data, offered) : [];
           if (!picked) return;
           const safeData = stripSensitiveCardFields(data, picked);
-          await adoptCardBackgrounds(safeData, picked);
+          const skipped = await adoptCardBackgrounds(safeData, picked, storedImages);
 
           // Sync mounted worldbooks into the global worldbook app so they
           // appear under their original category (or the character's name
@@ -1248,19 +1256,22 @@ ${isInitialGeneration ? `
           } as CharacterProfile;
 
           await DB.saveCharacter(newChar);
-          trackEvent('导入角色卡', { 背景与场景: !offered.length ? '卡里没有' : picked.length ? '采用了' : '未采用' });
+          trackEvent('导入角色卡', { 背景与场景: !offered.length ? '卡里没有' : picked.length > skipped.length ? '采用了' : '未采用' });
           // 不要调用 addCharacter()——它不是"刷新"，而是真的新建一个空白
           // "New Character" 并写进 DB，reload 后就会多出一张空白卡。
           // 导入的角色已经存进了 DB（上一行），reload 时 OSContext 会从
           // DB 重新读全部角色，导入的角色自然会出现，无需手动刷新 state。
-          setTimeout(() => window.location.reload(), 500);
+          // 有内容没能采用时，刷新等到提示条显示完，否则来不及看清是哪几项。
+          setTimeout(() => window.location.reload(), skipped.length ? 3000 : 500);
 
           const wbToastSuffix = importedWbCount > 0 ? `，并同步 ${importedWbCount} 本世界书` : '';
-          addToast(`角色 ${newChar.name} 导入成功${wbToastSuffix}`, 'success');
+          const skippedSuffix = skipped.length ? `，以下内容无法采用：${skipped.join('、')}` : '';
+          addToast(`角色 ${newChar.name} 导入成功${wbToastSuffix}${skippedSuffix}`, skipped.length ? 'info' : 'success');
 
       } catch (err: any) {
           console.error(err);
           addToast(err.message || '导入失败', 'error');
+          await discardStoredImages(storedImages);
       } finally {
           if (cardImportRef.current) cardImportRef.current.value = '';
       }

@@ -49,6 +49,27 @@ export const processImage = async (file: Blob, options?: ImageOptions): Promise<
     });
 };
 
+/** 按文件头认图片格式，用于类型为空或扩展名不可靠的文件；认不出或读不出时返回 null。 */
+export async function sniffImageMime(blob: Blob): Promise<string | null> {
+    try {
+        const head = String.fromCharCode(...new Uint8Array(await blob.slice(0, 32).arrayBuffer()));
+        if (head.startsWith('\x89PNG')) return 'image/png';
+        if (head.startsWith('\xff\xd8')) return 'image/jpeg';
+        if (/^GIF8[79]a/.test(head)) return 'image/gif';
+        if (head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return 'image/webp';
+        if (head.startsWith('BM')) return 'image/bmp';
+        if (head.startsWith('ftyp', 4)) {
+            // 主格式可能只写通用的 mif1，真正的格式在后面的兼容列表里
+            if (/avi[fs]/.test(head.slice(8))) return 'image/avif';
+            if (/hei[cxms]|hev[cxms]/.test(head.slice(8))) return 'image/heic';
+            if (/^mif1|^msf1/.test(head.slice(8))) return 'image/heif';
+        }
+        return null;
+    } catch {
+        return null; // 调用方都有兜底；文件真的读不出时，后续读取会报出原因
+    }
+}
+
 /** PNG 是不是 APNG：acTL 块按规定出现在第一个 IDAT 之前。文件头里两个都没找到时返回 undefined。 */
 export async function isAnimatedPng(blob: Blob): Promise<boolean | undefined> {
     const header = new DataView(await blob.slice(0, 256 * 1024).arrayBuffer());

@@ -12,6 +12,8 @@ vi.mock('./analytics', async original => ({ ...await original<typeof import('./a
 import Character from '../apps/Character';
 import { DB } from './db';
 import { getBlobForRef, isBlobRef, putImageBlob } from './blobRef';
+import { handleLocalBack } from './localBackHandlers';
+import { stubImageDecoder } from '../test/helpers/imageDecoder';
 
 const LOOK = {
     chatProfileAppearance: { customCss: '.chat-profile-sheet{color:red}' },
@@ -28,7 +30,9 @@ const BACKGROUNDS = {
     companionThemeColor: '#112233',
 };
 let root: Root, host: HTMLElement;
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 beforeEach(async () => {
+    stubImageDecoder();
     mocks.track.mockReset();
     mocks.share.mockReset().mockResolvedValue('downloaded');
     mocks.os = {
@@ -41,7 +45,7 @@ beforeEach(async () => {
     root = createRoot(host);
     await act(async () => { root.render(React.createElement(Character)); });
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 
 const button = (text: string) => [...host.querySelectorAll('button')].find(node => node.textContent?.includes(text));
@@ -51,6 +55,15 @@ const choices = () => [...host.querySelectorAll<HTMLElement>('[role=dialog] [rol
 const tick = (text: string) => click(choices().find(node => node.textContent!.startsWith(text)));
 const confirm = (text: string) => click([...dialog()!.querySelectorAll('button')].find(node => node.textContent === text));
 const tracked = (name: string) => mocks.track.mock.calls.filter(call => call[0] === name);
+
+/** fake-indexeddb 存不了 jsdom 的 Blob，图片表换成内存 */
+function memoryImages() {
+    const images = new Map<string, Blob>();
+    vi.spyOn(DB, 'putBlobAsset').mockImplementation(async (id, blob) => { images.set(id, blob); });
+    vi.spyOn(DB, 'getBlobAsset').mockImplementation(async id => images.get(id) ?? null);
+    vi.spyOn(DB, 'deleteBlobAsset').mockImplementation(async id => { images.delete(id); });
+    return images;
+}
 
 async function openExport(look: Record<string, unknown> = {}) {
     Object.assign(mocks.os.characters[0], look);
@@ -104,21 +117,21 @@ it('关掉导出弹窗就不导出', async () => {
     expect(mocks.track).not.toHaveBeenCalledWith('导出角色卡', expect.anything());
 });
 
-it('导出时勾选的本机图片内嵌进卡；读不出来的跳过并提示，其余照常；再导入时存成本机图片', async () => {
+it('导出时勾选的本机图片内嵌进卡；读不出来的在打开分享之前提示，其余照常；再导入时存成本机图片', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // fake-indexeddb 存不了 jsdom 的 Blob，图片表换成内存
-    const images = new Map<string, Blob>();
-    vi.spyOn(DB, 'putBlobAsset').mockImplementation(async (id, blob) => { images.set(id, blob); });
-    vi.spyOn(DB, 'getBlobAsset').mockImplementation(async id => images.get(id) ?? null);
-    const local = await putImageBlob(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    memoryImages();
+    const local = await putImageBlob(new Blob([Uint8Array.from(atob(PNG.split(',')[1]), c => c.charCodeAt(0))], { type: 'image/png' }));
     await openExport({ ...BACKGROUNDS, videoCallBackground: local, chatBackground: 'blobref:b_missing' });
     for (const name of ['聊天背景', '视频通话背景', '陪伴桌面主题色']) await tick(name);
     await confirm('导出');
+    await vi.waitFor(() => expect(host.textContent).toContain('以下内容将不包含在角色卡中：聊天背景'));
+    expect(mocks.share).not.toHaveBeenCalled();
+    await click(button('继续导出'));
     const out = await exported();
-    expect(out).toMatchObject({ videoCallBackground: 'data:image/png;base64,AQID', companionThemeColor: '#112233' });
+    expect(out).toMatchObject({ videoCallBackground: PNG, companionThemeColor: '#112233' });
     for (const key of [...Object.keys(LOOK), 'chatBackground', 'dateBackground', 'companionBackground']) expect(out, key).not.toHaveProperty(key);
     expect(JSON.stringify(out)).not.toContain('blobref:');
-    await vi.waitFor(() => expect(mocks.os.addToast).toHaveBeenCalledWith('角色卡已生成并导出，以下内容无法导出，未包含在内：聊天背景', 'info'));
+    await vi.waitFor(() => expect(mocks.os.addToast).toHaveBeenCalledWith('角色卡已生成并导出', 'success'));
     expect(mocks.os.characters[0].videoCallBackground).toBe(local);
     expect(tracked('导出角色卡')).toEqual([['导出角色卡', { 背景与场景: '带了' }]]);
 
@@ -132,7 +145,7 @@ it('导出时勾选的本机图片内嵌进卡；读不出来的跳过并提示�
     const saved = save.mock.calls[0][0];
     expect(isBlobRef(saved.videoCallBackground)).toBe(true);
     expect(saved.videoCallBackground).not.toBe(local);
-    expect((await getBlobForRef(saved.videoCallBackground!))?.size).toBe(3);
+    expect((await getBlobForRef(saved.videoCallBackground!))?.size).toBe(8);
     expect(saved).not.toHaveProperty('companionThemeColor');
     expect(tracked('导入角色卡')).toEqual([['导入角色卡', { 背景与场景: '采用了' }]]);
 });
@@ -152,12 +165,24 @@ it('导入带外观、背景值无法使用的旧卡时不弹窗，丢弃这些�
     expect(tracked('导入角色卡')).toEqual([['导入角色卡', { 背景与场景: '卡里没有' }]]);
 });
 
-it('导入弹窗只列可用的项；关掉弹窗照常导入角色，不采用背景', async () => {
+it('提示有内容无法导出时取消，不打开分享也不计数', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    memoryImages();
+    await openExport({ chatBackground: 'blobref:b_missing' });
+    await tick('聊天背景');
+    await confirm('导出');
+    await vi.waitFor(() => expect(host.textContent).toContain('部分内容无法导出'));
+    await click(button('取消'));
+    expect(mocks.share).not.toHaveBeenCalled();
+    expect(tracked('导出角色卡')).toEqual([]);
+});
+
+it('导入弹窗只列可用的项；什么都不勾直接导入，角色照常导入、不带背景', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const save = await pickFile(card({ ...BACKGROUNDS, chatBackground: 'blobref:b_theirs' }));
     await vi.waitFor(() => expect(choices()).toHaveLength(4));
     expect(save).not.toHaveBeenCalled();
-    await tick('见面背景');
-    await click(host.querySelector('[role=dialog] [aria-label=关闭]'));
+    await confirm('导入');
     await vi.waitFor(() => expect(save).toHaveBeenCalled());
     for (const key of [...Object.keys(BACKGROUNDS), 'chatBackground']) expect(save.mock.calls[0][0], key).not.toHaveProperty(key);
     // 统计只有固定取值，不带字段名、图片和域名
@@ -165,14 +190,51 @@ it('导入弹窗只列可用的项；关掉弹窗照常导入角色，不采用�
     expect(JSON.stringify(mocks.track.mock.calls)).not.toMatch(/example\.com|preset|#112233/);
 });
 
-it('「取消导入」什么都不写入，之后可以重新选择', async () => {
-    const worldbook = { mountedWorldbooks: [{ id: 'w1', title: '设定', content: '正文', category: '' }] };
-    const save = await pickFile(card({ ...BACKGROUNDS, ...worldbook }));
+it.each([
+    ['叉', () => click(host.querySelector('[role=dialog] [aria-label=关闭]'))],
+    ['遮罩', () => click(dialog()!.firstElementChild)],
+    ['返回键', () => act(async () => { expect(handleLocalBack()).toBe(true); })],
+    ['离开页面', () => act(async () => { root.render(null); })],
+])('用%s关掉导入弹窗，已勾选的也不采用，什么都不写入', async (_name, close) => {
+    const images = memoryImages();
+    const save = await pickFile(card({ ...BACKGROUNDS, chatBackground: PNG, mountedWorldbooks: [{ id: 'w1', title: '设定', content: '正文', category: '' }] }));
     await vi.waitFor(() => expect(dialog()).not.toBeNull());
-    await click(button('取消导入'));
+    await tick('聊天背景');
+    await close();
     expect(dialog()).toBeNull();
+    // 等放弃之后的那几步都走完再看
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(images.size).toBe(0);
     expect(save).not.toHaveBeenCalled();
     expect(mocks.os.addWorldbook).not.toHaveBeenCalled();
     expect(mocks.os.addToast).not.toHaveBeenCalled();
     expect(tracked('导入角色卡')).toEqual([]);
+});
+
+it('勾选的图片打不开时角色照常导入，提示写明是哪一项', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const images = memoryImages();
+    const save = await pickFile(card({ chatBackground: `data:image/png;base64,${btoa('<html></html>  ')}`, dateBackground: PNG }));
+    await vi.waitFor(() => expect(choices()).toHaveLength(2));
+    await tick('聊天背景'); await tick('见面背景');
+    await confirm('导入');
+    await vi.waitFor(() => expect(mocks.os.addToast).toHaveBeenCalledWith('角色 来客 导入成功，以下内容无法采用：聊天背景', 'info'));
+    expect(save.mock.calls[0][0]).not.toHaveProperty('chatBackground');
+    expect(isBlobRef(save.mock.calls[0][0].dateBackground)).toBe(true);
+    expect(images.size).toBe(1);
+    expect(tracked('导入角色卡')).toEqual([['导入角色卡', { 背景与场景: '采用了' }]]);
+});
+
+it('保存角色失败时删掉这次新存的图片，提示原因', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const images = memoryImages();
+    images.set('b_existing', new Blob(['x']));
+    const save = await pickFile(card({ chatBackground: PNG, dateBackground: PNG }));
+    save.mockRejectedValue(new Error('空间不足'));
+    await vi.waitFor(() => expect(choices()).toHaveLength(2));
+    await tick('聊天背景'); await tick('见面背景');
+    await confirm('导入');
+    await vi.waitFor(() => expect(mocks.os.addToast).toHaveBeenCalledWith('空间不足', 'error'));
+    await vi.waitFor(() => expect([...images.keys()]).toEqual(['b_existing']));
+    expect(DB.putBlobAsset).toHaveBeenCalledTimes(2);
 });
