@@ -1425,6 +1425,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Input Layer */}
             <div className={`absolute flex justify-center ${expandedInput && inputVisible ? 'inset-0 z-[120] items-center bg-black/40 pointer-events-auto' : 'inset-x-0 bottom-0 z-40 pointer-events-none'} transition-opacity duration-150 ${isTyping || inputVisible ? 'opacity-100' : 'opacity-0'}`}
                 onClick={expandedInput ? (e) => { e.stopPropagation(); setExpandedInput(false); inputFieldRef.current?.focus({ preventScroll: true }); } : undefined}>
+                {isTyping && <span role="status" className="sr-only">{retryNotice}</span>}
                 {isTyping && onStopGeneration && (
                     <button type="button" aria-label="停止生成" onClick={event => {
                         event.stopPropagation();
@@ -1433,7 +1434,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                             addToast('已停止生成', 'info');
                         }
                     }} className="absolute bottom-4 mb-[env(safe-area-inset-bottom)] z-50 pointer-events-auto flex items-center gap-3 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl px-5 h-11 text-white text-xs font-bold whitespace-nowrap active:scale-95">
-                        <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>
+                        {retryNotice ? <span aria-hidden="true">{retryNotice}</span> : <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>}
                         <span className="w-2.5 h-2.5 rounded-sm bg-current" aria-hidden="true" />停止生成
                     </button>
                 )}
@@ -1462,7 +1463,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                             onRetry={canRetry && !turnFailure?.reroll ? undefined /* 输入框旁的键此时就是「重试」 */
                                 : () => void (turnFailure?.reroll ? rerollLast() : submitTurn(undefined, true))} />
                         <div className="date-composer__row">
-                        <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? retryNotice || "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
+                        <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
                         <div className="date-composer__actions">
                             <button type="button" className="date-composer__expand" aria-label={expandedInput ? '缩小输入框' : '展开输入框'} aria-expanded={expandedInput} title={expandedInput ? '缩小输入框' : '展开输入框'} onClick={() => { setExpandedInput(value => !value); inputFieldRef.current?.focus({ preventScroll: true }); }}>
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d={expandedInput ? 'M3 8h5V3M8 8 3 3m14 9h-5v5m0-5 5 5' : 'M8 3H3v5m0-5 5 5m4 9h5v-5m0 5-5-5'} stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>

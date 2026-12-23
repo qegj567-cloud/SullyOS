@@ -271,6 +271,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             <div>
                                 <p className="text-sm text-white/70 font-bold">正在窥视 {charName}…</p>
                                 <p className="text-[11px] text-white/35 mt-1">{slot?.startTime} · {slot?.activity}</p>
+                                {generation.notice && <p role="status" className="text-xs text-white/70 mt-2">{generation.notice}</p>}
                             </div>
                             <button type="button" onClick={generation.stop} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">停止</button>
                         </div>

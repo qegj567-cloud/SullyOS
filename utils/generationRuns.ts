@@ -65,7 +65,7 @@ export class GenerationTurn {
 export type GenerationOutcome = 'done' | 'failed' | 'stopped';
 export type GenerationState =
     | { status: 'idle' }
-    /** canStop：commit 之后为 false，界面收起停止键。notice：正在等自动重试时的「服务繁忙，正在重试（1/2）」，显示时顶替 label。 */
+    /** canStop：commit 之后为 false，界面收起停止键。notice：正在等自动重试时的「服务繁忙，正在重试（1/2）」，显示在 label 后面。 */
     | { status: 'running'; label: string; startedAt: number; canStop: boolean; notice?: string }
     | { status: 'failed'; failure: ErrorAdvice };
 

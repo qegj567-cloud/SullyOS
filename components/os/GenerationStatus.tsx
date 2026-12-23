@@ -38,7 +38,11 @@ export default function GenerationStatus({ generation, onRetry, layout = 'block'
         return (
             <div className={`flex items-center rounded-2xl ${colors.running} ${inline ? 'gap-2.5 px-3 py-1.5' : 'flex-col justify-center gap-3 px-4 py-8 text-center'} ${className}`}>
                 <span aria-hidden="true" className={`shrink-0 rounded-full motion-safe:animate-spin ${colors.spinner} ${inline ? 'h-4 w-4 border-2' : 'h-7 w-7 border-[3px]'}`} />
-                <p role="status" className={`text-[13px] leading-5 ${inline ? 'min-w-0 flex-1 truncate' : 'font-semibold'}`}>{notice || label}</p>
+                <p role="status" className={`text-[13px] leading-5 ${inline ? 'min-w-0 flex-1' : 'font-semibold'}`}>
+                    {/* 等重试时进度可能较长，允许换行，末尾的「2 / 6」不能被截掉 */}
+                    <span className={`block ${inline && !notice ? 'truncate' : '[overflow-wrap:anywhere]'}`}>{label}</span>
+                    {notice && <span className="block text-xs font-normal">{notice}</span>}
+                </p>
                 {/* 不能停时只隐藏、仍占位，写库那一下版面不跳 */}
                 <button type="button" onClick={stop} disabled={!canStop} className={`${BUTTON} ${colors.button} ${canStop ? '' : 'invisible'}`}>{text.stop ?? '停止'}</button>
             </div>

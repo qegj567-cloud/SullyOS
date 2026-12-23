@@ -31,7 +31,7 @@ import { extractJson, extractContent } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
 import { throwIfAborted } from '../utils/abortSignal';
 import { dismissGeneration, getGenerationState, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
-import { useGeneration } from '../hooks/useGeneration';
+import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
@@ -1032,7 +1032,7 @@ const LifeSimApp: React.FC = () => {
                     border: `1px solid ${turnGen.running ? 'rgba(139,107,184,0.2)' : 'rgba(91,139,107,0.2)'}`,
                 }}>
                     {turnGen.running ? (
-                        <><Gear size={12} weight="bold" className="animate-spin" /> {turnGen.label}</>
+                        <><Gear size={12} weight="bold" className="animate-spin" /> {generationText(turnGen)}</>
                     ) : (
                         <><Star size={12} weight="fill" /> 你的回合</>
                     )}
@@ -1109,7 +1109,7 @@ const LifeSimApp: React.FC = () => {
                     {(activeThinkingChar || isMainPlotThinking) && (
                         <div style={{ marginTop: 5, fontSize: 9, color: '#8b8099', fontWeight: 700 }}>
                             {isMainPlotThinking
-                                ? turnGen.label
+                                ? generationText(turnGen)
                                 : `${activeThinkingChar?.name || '角色'} 正在思考…`}
                         </div>
                     )}

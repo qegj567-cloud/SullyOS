@@ -187,7 +187,7 @@ it('会自动再发的失败只静默记日志，最后一次才亮状态栏；�
         const before = apiLogs().length;
         const error = await failure(() => request());
         expect(network).toHaveBeenCalledTimes(3);
-        expect(error).toMatchObject({ httpStatus: 503, advice: { action: expect.any(String) } });
+        expect(error).toMatchObject({ httpStatus: 503, advice: { action: '服务商繁忙，请稍后重试。' } });
         await act(async () => { await vi.waitFor(() => expect(apiLogs()).toHaveLength(before + 3)); });
         expect(apiLogs().slice(0, 3).map(log => !!log.silent)).toEqual([false, true, true]); // 新的在前
     }
@@ -202,4 +202,10 @@ it('等重试时撞上调用方的总时限：那次失败就是最后一次，�
     expect(network).toHaveBeenCalledTimes(1);
     expect(apiLogs()).toHaveLength(1);
     expect(apiLogs()[0].silent).toBeUndefined();
+});
+
+it.each([503, 529])('%i 最终失败：原处的说明写明服务商繁忙', async status => {
+    network.mockImplementation(async () => json({ error: { message: 'overloaded' } }, status));
+    await act(async () => { await generation.run('正在生成便签', gen => safeFetchJson(URL, init({ signal: gen.signal, __sullyAutoRetries: 0 }), 0, 0, { purpose: '生成便签' })); });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('服务商繁忙，请稍后重试。');
 });

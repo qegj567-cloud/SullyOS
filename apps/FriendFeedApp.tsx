@@ -373,7 +373,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         </header>}
         <div className="friend-feed-scroll" ref={scroller} tabIndex={0} aria-label="哔哔内容">
             {(pullDistance>0||!panel&&!profileId&&!refreshTarget&&(refreshStatus||homeGen.running))&&<div className="ff-pull-status" role="status" style={pullDistance?{height:pullDistance}:undefined}>
-                <ArrowClockwise size={16} className={refreshing?'friend-feed-spinner':''}/>{pullDistance?(pullDistance>=42?'松开刷新':'下拉刷新'):refreshStatus||homeGen.label}
+                <ArrowClockwise size={16} className={refreshing?'friend-feed-spinner':''}/>{pullDistance?(pullDistance>=42?'松开刷新':'下拉刷新'):[refreshStatus||homeGen.label,homeGen.notice].filter(Boolean).join(' · ')}
                 {!pullDistance&&homeGen.running&&homeGen.canStop&&<button type="button" className="ff-stop" onClick={homeGen.stop}>停止</button>}
             </div>}
             {!panel&&!profileId&&!homeGen.running&&<FriendFeedGeneration genKey={HOME_REFRESH_KEY} onRetry={()=>void refreshHome()}/>}

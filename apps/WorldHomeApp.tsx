@@ -29,7 +29,7 @@ import { worldTimeLabel, worldTzLabel, isNightWorld, houseOf, NARRATIVE_STYLES, 
 import { COMMON_TIMEZONES } from '../utils/timezone';
 import { chapterDays, dueChapterClock, SIM_CHAPTER_DAYS, SIM_CHAPTER_CLOCKS } from '../utils/worldHome/chapters';
 import { getWorldRetry, setWorldRetry, throwWorldIssue, worldRunKey } from '../utils/worldHome/worldRuns';
-import { useGeneration } from '../hooks/useGeneration';
+import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { dmThreadsOf, groupThreadOf } from '../utils/worldHome/threads';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
@@ -1607,7 +1607,7 @@ const WorldView: React.FC<{
                     {busy && (
                         <div className="mt-3 rounded-xl bg-black/25 backdrop-blur px-3 py-2">
                             <div className="flex items-center justify-between gap-2 text-[10px] text-white/90 mb-1.5 font-semibold">
-                                <span role="status" className="min-w-0 flex items-center gap-1"><span className="inline-block w-1.5 h-1.5 shrink-0 rounded-full bg-amber-300 animate-pulse" />{generation.label || (progress?.charName ? `正在演绎 ${progress.charName} · ${progress.done + 1} / ${progress.total}` : '世界引擎运转中')}</span>
+                                <span role="status" className="min-w-0 flex items-center gap-1"><span className="inline-block w-1.5 h-1.5 shrink-0 rounded-full bg-amber-300 animate-pulse" />{generationText(generation) || (progress?.charName ? `正在演绎 ${progress.charName} · ${progress.done + 1} / ${progress.total}` : '世界引擎运转中')}</span>
                                 {generation.running && (
                                     <button type="button" onClick={generation.stop} disabled={!generation.canStop}
                                         className={`min-h-[40px] shrink-0 rounded-xl bg-white/15 px-3.5 text-[12px] font-bold text-white active:scale-95 transition-transform ${generation.canStop ? '' : 'invisible'}`}>停止</button>

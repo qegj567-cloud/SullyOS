@@ -1191,7 +1191,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                         {archiveError ? '重试归档' : '立即归档'}
                     </button>}
                 </div>}
-                {(retryNotice || memoryStatus) && <div className='mb-2 flex items-center gap-2 text-[10px] text-violet-600'><SpinnerGap size={13} className='animate-spin' />{retryNotice || memoryStatus}</div>}
+                {(retryNotice || memoryStatus) && <div role='status' className='mb-2 flex items-center gap-2 text-xs text-violet-600'><SpinnerGap size={13} className='animate-spin' />{retryNotice || memoryStatus}</div>}
                 <GenerationStatus tone='light' className='mb-2'
                     generation={{ running: false, label: '', failure: sendFailure?.failure ?? null, stop: () => {}, dismiss: () => setSendFailure(null) }}
                     onRetry={() => void send(sendFailure?.rerollTarget, sendFailure?.continued)} />
