@@ -145,6 +145,21 @@ describe('查手机页面', () => {
     fetchSpy.mockRestore();
   });
 
+  it('页面打开之后，别的标签页把同一个 App 交给了云端：这里再刷新时等那一份，不另外请求模型', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(response(CALLS)));
+    const page = await mount();
+    const record = put({});
+    h.submit.mockResolvedValue({ route: 'busy', jobId: record.jobId });
+    await act(async () => page.button('刷新通话')!.click());
+    await vi.waitFor(async () => { await settle(); expect(h.submit).toHaveBeenCalled(); });
+    await act(async () => { await land(record, CALLS); updateCloudGenJob('job-1', { status: 'landed', settledAt: Date.now() }); });
+    await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 2 条数据', 'success'); });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((await phone()).records).toHaveLength(2);
+    await page.unmount();
+    fetchSpy.mockRestore();
+  });
+
   it('页面重开：在跑的仍显示生成中，落地后提示；能停止', async () => {
     const record = put({});
     let page = await mount();

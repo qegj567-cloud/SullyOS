@@ -904,7 +904,7 @@ ${realCharRule}
                 api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
                 context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
                 notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
-            }, gen);
+            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
             if (cloud.route === 'cloud') {
                 await syncLandedPhoneGeneration(targetChar.id, type);
                 return cloud.context.message;

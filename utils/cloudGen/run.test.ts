@@ -88,6 +88,44 @@ describe('等到结论', () => {
   });
 });
 
+describe('另一个标签页已经把同一件事交给云端', () => {
+  const sameType = (context: unknown) => (context as { type?: string } | null)?.type === 'call';
+
+  it('接着等那一份，不在本机再生成；不是同一件的照旧在本机', async () => {
+    put('theirs');
+    h.submit.mockResolvedValue({ route: 'busy', jobId: 'theirs' });
+    const turn = runCloudGeneration(input, new GenerationTurn(), sameType);
+    await flush();
+    expect(h.track).not.toHaveBeenCalled();
+    land('theirs');
+    expect(await turn).toEqual({ route: 'cloud', context: { type: 'call', message: '已刷新' } });
+
+    updateCloudGenJob('theirs', { status: 'running', context: { type: 'order' } });
+    expect(await runCloudGeneration(input, new GenerationTurn(), sameType)).toEqual({ route: 'local' });
+  });
+
+  it('那一份是这一页刚停下、还没撤完的：不去等它，在本机生成', async () => {
+    vi.useFakeTimers();
+    try {
+      put('mine');
+      let uploaded!: () => void; // 停下时还在上传，超过下一轮肯等的 10 秒
+      h.submit.mockImplementationOnce(() => new Promise((resolve) => { uploaded = () => resolve({ route: 'local', reason: 'submit-failed' }); }));
+      const gen = new GenerationTurn();
+      runCloudGeneration(input, gen, sameType).catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      gen.abort();
+      h.submit.mockResolvedValue({ route: 'busy', jobId: 'mine' });
+      const next = runCloudGeneration(input, new GenerationTurn(), sameType);
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await next).toEqual({ route: 'local' });
+      uploaded();
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('停止', () => {
   it('等待中停止：立刻中断，取消任务，结果再到也不落地', async () => {
     accept('j1');

@@ -89,8 +89,11 @@ const stoppable = <T>(key: string, turn: Promise<T>, gen: GenerationTurn): Promi
 export const awaitCloudGenRun = <T>(record: CloudGenJobRecord, gen: GenerationTurn): Promise<T> =>
   stoppable(windKey(record.charId, record.purpose), settle<T>(record.jobId, gen), gen);
 
-/** 试着交云端并等到结论。`local` 是没交上，由调用方照原来的路在本机生成。 */
-export const runCloudGeneration = <T>(input: CloudGenSubmitInput, gen: GenerationTurn): Promise<{ route: 'local' } | { route: 'cloud'; context: T }> => {
+/**
+ * 试着交云端并等到结论。`local` 是没交上，由调用方照原来的路在本机生成。
+ * isSameWork：按登记上下文认出云端在跑的那份就是这件事（另一个标签页刚交的），认出来就接着等它。
+ */
+export const runCloudGeneration = <T>(input: CloudGenSubmitInput, gen: GenerationTurn, isSameWork?: (context: unknown) => boolean): Promise<{ route: 'local' } | { route: 'cloud'; context: T }> => {
   const { signal } = gen;
   const key = windKey(input.char.id, input.purpose);
   const turn = (async (): Promise<{ route: 'local' } | { route: 'cloud'; context: T }> => {
@@ -103,6 +106,11 @@ export const runCloudGeneration = <T>(input: CloudGenSubmitInput, gen: Generatio
       return { route: 'local' as const };
     });
     if (outcome.route === 'busy') {
+      const running = getCloudGenJobById(outcome.jobId);
+      // 这一页刚停下、还没撤完的那份马上就没了，不能等它
+      if (running && !isCloudGenWindingDown(running) && isSameWork?.(running.context)) {
+        return { route: 'cloud', context: await settle<T>(outcome.jobId, gen) };
+      }
       // 云端同角色同功能一次只跑一份。在跑的是另一件事（另一条动态、另一个 App），不是重复，这件在本机做。
       console.warn(`${HEADER} ${input.purpose} 同一角色已有一份在云端生成，这次在本机生成`);
       trackCloudGenOutcome(input.purpose, 'local', 'occupied');
