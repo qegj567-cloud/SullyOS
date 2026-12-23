@@ -218,11 +218,12 @@ const EmptyState: React.FC<{ text: string }> = ({ text }) => (
     </div>
 );
 
+// 触屏和窄屏常显，只在有鼠标的宽屏上悬停浮现：悬停才出现的按钮会让 iOS 把第一次点按当成悬停，卡片要点两次才打开
 const DelBtn: React.FC<{ onDelete: () => void }> = ({ onDelete }) => (
     <button
         aria-label="删除此记录"
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        className="absolute top-2 right-2 w-6 h-6 bg-rose-500/85 text-white rounded-full flex items-center justify-center text-[13px] leading-none opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition z-10"
+        className="absolute top-2 right-2 w-6 h-6 bg-rose-500/85 text-white rounded-full flex items-center justify-center text-[13px] leading-none opacity-100 sm:[@media(hover:hover)]:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 transition z-10"
     >×</button>
 );
 
@@ -2178,7 +2179,7 @@ ${olderText}
                                     title: '删除此聊天记录？', desc: `「${r.title}」的归档记录将被删除。`,
                                     confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteRecord(r),
                                 }); }}
-                                    className="absolute top-2 right-2 w-5 h-5 bg-rose-500/80 text-white rounded-full flex items-center justify-center text-[11px] leading-none opacity-0 group-hover:opacity-100 transition">×</button>
+                                    className="absolute top-2 right-2 w-5 h-5 bg-rose-500/80 text-white rounded-full hidden [@media(hover:hover)]:flex items-center justify-center text-[11px] leading-none opacity-0 group-hover:opacity-100 transition">×</button>
                             </div>
                         );
                     })}
@@ -2260,7 +2261,8 @@ ${olderText}
         const customApp = customApps.find(app => app.id === r.type);
         const layout = customApp?.layout || 'generic';
         const isCall = r.type === 'call';
-        const isCommerce = r.type === 'order' || r.type === 'delivery' || layout === 'shop';
+        const isDelivery = r.type === 'delivery'; // 外卖列表固定显示「已送达」，详情进度跟它一致
+        const isCommerce = r.type === 'order' || isDelivery || layout === 'shop';
         const isSocial = r.type === 'social' || layout === 'feed';
         const isNovel = layout === 'novel';
         const accent = customApp?.color || (isCall ? '#4ade80' : r.type === 'order' ? '#ff7a45' : r.type === 'delivery' ? '#fbbf24' : isSocial ? '#c084fc' : '#8b9cff');
@@ -2337,10 +2339,10 @@ ${olderText}
                                 <div className="py-5 border-b border-white/[0.07]">
                                     <div className="text-[10px] text-white/30 mb-3">订单进度</div>
                                     <div className="flex items-center text-[11px] text-white/55">
-                                        {['已下单', '处理中', r.detail?.includes('签收') || r.detail?.includes('送达') ? '已完成' : '等待更新'].map((step, i) => (
+                                        {['已下单', '处理中', isDelivery ? '已送达' : r.detail?.includes('签收') || r.detail?.includes('送达') ? '已完成' : '等待更新'].map((step, i) => (
                                             <React.Fragment key={step}>
                                                 {i > 0 && <div className="h-px flex-1 mx-2" style={{ background: accent + '55' }} />}
-                                                <span className="shrink-0" style={{ color: i === 0 ? accent : undefined }}>{step}</span>
+                                                <span className="shrink-0" style={{ color: i === (isDelivery ? 2 : 0) ? accent : undefined }}>{step}</span>
                                             </React.Fragment>
                                         ))}
                                     </div>
@@ -2529,7 +2531,7 @@ ${olderText}
     // ============================================================
     const affColor = (a: number) => a >= 40 ? '#4ade80' : a >= 0 ? '#8b9cff' : a >= -40 ? '#fbbf24' : '#fb7185';
     const kindBadge = (c: PhoneContact) => {
-        if (c.kind === 'real') return { icon: <LinkSimple size={11} weight="bold" />, label: '真人', color: '#a78bfa' };
+        if (c.kind === 'real') return { icon: <LinkSimple size={11} weight="bold" />, label: '角色', color: '#a78bfa' };
         return { icon: <User size={11} weight="fill" />, label: 'NPC', color: '#94a3b8' };
     };
 
@@ -2628,7 +2630,7 @@ ${olderText}
                         <button disabled={!selectedContactIds.length}
                             onClick={() => askConfirm({
                                 title: `清空选中的 ${selectedContactIds.length} 段对话？`,
-                                desc: '仅清空所选聊天记录，联系人会保留。真人对方手机中的镜像、相关私聊卡片和话题盒记忆将一并清除，之后可重新生成。',
+                                desc: '仅清空所选聊天记录，联系人会保留。相关私聊卡片和话题盒记忆将一并清除；已绑定角色的联系人，其手机中的对应记录也会清除。清空后可重新生成。',
                                 confirmLabel: '清空对话', danger: true, onConfirm: handleBatchClearConversations,
                             })}
                             className="pointer-events-auto px-6 py-3 rounded-full text-[12px] font-semibold text-white bg-rose-500 disabled:opacity-40 active:scale-95 transition flex items-center gap-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
@@ -2719,7 +2721,7 @@ ${olderText}
                                     {last && <div className="text-[11px] text-white/55 mt-1 truncate italic">「{last.text}」</div>}
                                 </div>
                                 <button onClick={(e) => { e.stopPropagation(); askConfirm({ title: `删除会话「${s.title}」？`, desc: '此对话记录将被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) }); }}
-                                    className="absolute top-2 right-2 w-5 h-5 bg-rose-500/80 text-white rounded-full flex items-center justify-center text-[11px] leading-none opacity-0 group-hover:opacity-100 transition">×</button>
+                                    className="absolute top-2 right-2 w-5 h-5 bg-rose-500/80 text-white rounded-full hidden [@media(hover:hover)]:flex items-center justify-center text-[11px] leading-none opacity-0 group-hover:opacity-100 transition">×</button>
                             </button>
                         );
                     })}
@@ -3350,7 +3352,7 @@ ${olderText}
             {/* Header */}
             <div className="flex items-start justify-between mb-5">
                 <div className="min-w-0">
-                    <h1 className="text-[34px] leading-none text-white font-light tracking-wide truncate" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{charName}</h1>
+                    <h1 className="text-[34px] leading-none pb-2 -mb-2 text-white font-light tracking-wide truncate" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{charName}</h1>
                     <p className="text-[11px] tracking-[0.35em] uppercase text-white/40 mt-2">The Space Between</p>
                     <div className="h-px w-28 bg-gradient-to-r from-white/30 to-transparent mt-3" />
                 </div>
@@ -3514,7 +3516,7 @@ ${olderText}
                                 </div>
                             </button>
                             <button onClick={() => handleDeleteApp(app.id)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[12px] leading-none opacity-0 group-hover:opacity-100 transition z-20 shadow-md">×</button>
+                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[12px] leading-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition z-20 shadow-md">×</button>
                         </div>
                     );
                 })}
@@ -3975,7 +3977,7 @@ ${olderText}
                             <div className="grid grid-cols-2 gap-2">
                                 {([
                                     { id: 'npc', name: 'NPC', desc: '虚构路人' },
-                                    { id: 'real', name: '真人', desc: '绑定神经链接角色' },
+                                    { id: 'real', name: '角色', desc: '绑定神经链接角色' },
                                 ] as const).map(opt => {
                                     const active = ncKind === opt.id;
                                     return (
@@ -3995,7 +3997,7 @@ ${olderText}
                                     <option value="">— 选择角色 —</option>
                                     {characters.filter(c => c.id !== targetChar?.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 </select>
-                                <p className="text-[9px] text-white/40 mt-1">真人之间可发起双向对话，对话会同步进对方的手机。</p>
+                                <p className="text-[9px] text-white/40 mt-1">绑定后双方可互相对话，对话会同步到对方手机。</p>
                             </div>
                         ) : (
                             <input value={ncName} onChange={e => setNcName(e.target.value)} placeholder="联系人名字（虚构）" className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-pink-400/60" />
@@ -4013,7 +4015,7 @@ ${olderText}
                 {selectedContact && (
                     <div className="space-y-3">
                         <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                            甄别或绑定有误时可在此更改。对话、备注、了解和好感会保留；改为真人后，对话将同步到对方手机，原错绑角色手机中的记录会清除。
+                            甄别或绑定有误时可在此更改。对话、备注、了解和好感会保留；绑定到角色后，对话将同步到对方手机，原错绑角色手机中的记录会清除。
                         </p>
                         {/* 转为虚构 */}
                         <button

@@ -44,7 +44,7 @@
 .sarc-assembly__slots{position:absolute;z-index:2;left:0;right:0;bottom:10px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .sarc-socket{position:relative;height:137px;padding:12px 9px 9px;text-align:center;color:#6f8993;border:1px dashed #4e6a75;background:linear-gradient(150deg,rgba(24,40,47,.7),rgba(7,13,17,.82));clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
 .sarc-socket.is-filled{color:#c5dce2;border-style:solid;border-color:#739ba8;background:radial-gradient(circle at 50% 45%,#41687926,transparent 42%),linear-gradient(150deg,#172931,#081116)}
-.sarc-socket>small{font:5.5px/1 monospace;letter-spacing:.2em}
+.sarc-socket>small{display:block;font:5.5px/1 monospace;letter-spacing:.2em}
 .sarc-socket>strong,.sarc-socket>span,.sarc-socket>em{display:block}
 .sarc-socket>strong{margin-top:6px;font:500 11px/1.3 "Noto Serif SC",serif;letter-spacing:.07em}
 .sarc-socket__group{margin-top:3px;font-size:6px;color:#708b95}

@@ -175,7 +175,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
             <div className="space-y-2 rounded-xl bg-slate-50 p-3">
                 <input value={direction} onChange={e => setDirection(e.target.value)} placeholder="方向，留空随机" aria-label="生成方向"
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-primary/40" />
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                     {Array.from({ length: GROUP_NPC_GENERATE_MAX }, (_, i) => i + 1).map(n => (
                         <button key={n} type="button" disabled={n > remaining} onClick={() => setCount(n)} aria-pressed={count === n}
                             className={`h-7 w-7 rounded-lg text-[11px] font-bold disabled:opacity-30 ${count === n ? 'bg-primary-fill text-on-primary' : 'border border-slate-200 bg-white text-slate-500'}`}>
@@ -183,15 +183,17 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                         </button>
                     ))}
                     <span className="text-[10px] text-slate-400">位</span>
-                    <div className="flex-1" />
-                    <button type="button" disabled={remaining <= 0} onClick={() => onChange(prev => [...prev, createGroupNpc()])}
-                        className="rounded-lg bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600 disabled:opacity-40">
-                        添加
-                    </button>
-                    <button type="button" disabled={remaining <= 0 || generating} onClick={() => void generate()}
-                        className="rounded-lg bg-primary-fill px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-40">
-                        {generating ? '生成中…' : '生成'}
-                    </button>
+                    {/* 窄屏放不下时两颗按钮一起换到下一行 */}
+                    <div className="ml-auto flex shrink-0 gap-1.5 whitespace-nowrap">
+                        <button type="button" disabled={remaining <= 0} onClick={() => onChange(prev => [...prev, createGroupNpc()])}
+                            className="rounded-lg bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600 disabled:opacity-40">
+                            添加
+                        </button>
+                        <button type="button" disabled={remaining <= 0 || generating} onClick={() => void generate()}
+                            className="rounded-lg bg-primary-fill px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-40">
+                            {generating ? '生成中…' : '生成'}
+                        </button>
+                    </div>
                 </div>
             </div>
             {avatarPicker.element}

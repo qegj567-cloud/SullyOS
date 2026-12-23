@@ -3607,7 +3607,7 @@ const SongwritingApp: React.FC = () => {
                                                             {expanded ? '收起' : `展开 ${details.length} 条细节`}
                                                         </button>
                                                     )}
-                                                    <button onClick={() => void handleDeleteFeedback(group.id)} className="text-[9px] opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" style={{ color: paper.muted }}>删除</button>
+                                                    <button onClick={() => void handleDeleteFeedback(group.id)} className="text-[9px] opacity-60 sm:[@media(hover:hover)]:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 transition-opacity" style={{ color: paper.muted }}>删除</button>
                                                 </div>
                                             </div>
                                         </div>
