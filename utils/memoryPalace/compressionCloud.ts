@@ -12,7 +12,8 @@
 import { readStoredMemoryLightLlm } from '../apiSlots';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
 import {
-    cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, releaseCloudGenSlot, removeCloudGenJob, updateCloudGenJob,
+    cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenPendingSettled,
+    markCloudGenPendingSettled, releaseCloudGenSlot, removeCloudGenJob, updateCloudGenJob,
 } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
 import { DB } from '../db';
@@ -42,7 +43,11 @@ export interface CompressionCloudContext {
     /** 读原料那一刻的盒子（编号清单、盒名、标签、压缩次数），落库时拿来认「盒子被别处整合过没有」 */
     box: EventBox;
     sources: { id: string; key: string }[];
-    summary?: { id: string; key: string; room: string };
+    summary?: {
+        id: string; key: string; room: string;
+        /** 同一轮的「应用纠正」追加在旧总结末尾的几行，落库时接到新总结后面 */
+        corrections?: string;
+    };
     /** 有它就是二次压缩：第一次的整合结果，正文太长，正在等精简后的那一版 */
     draft?: CompressionLLMResult;
 }
@@ -132,14 +137,24 @@ export async function compressBoxInCloud(
 
 /**
  * 同一轮里刚交出去的盒子，原料随后又被这一轮的「应用纠正」追加了一行：照样算没变。
- * 本机先压缩、后纠正，被压进总结的那几条不再纠正，两条路的总结因此相同；压缩没成时纠正仍然留在原记忆上。
+ * 本机先压缩、后纠正：被压进总结的那几条不再纠正，纠正旧总结的那行落在新总结末尾。这里照着对齐；
+ * 压缩没成时，纠正仍然留在原记忆上。
  */
-export function acceptSameRoundCorrections(jobId: string, nodes: MemoryNode[]): void {
+export function acceptSameRoundCorrections(jobId: string, corrected: { node: MemoryNode; added: string }[]): void {
     const context = contextOf(getCloudGenJobById(jobId));
-    if (!context || !nodes.length) return;
-    const keys = new Map(nodes.map(node => [node.id, sourceKeyOf(node)]));
+    if (!context || !corrected.length) return;
+    const byId = new Map(corrected.map(item => [item.node.id, item]));
+    const { summary } = context;
+    const onSummary = summary && byId.get(summary.id);
     updateCloudGenJob(jobId, {
-        context: { ...context, sources: context.sources.map(source => ({ ...source, key: keys.get(source.id) ?? source.key })) },
+        context: {
+            ...context,
+            sources: context.sources.map(source => {
+                const hit = byId.get(source.id);
+                return hit ? { ...source, key: sourceKeyOf(hit.node) } : source;
+            }),
+            ...(onSummary ? { summary: { ...summary, key: summaryKeyOf(onSummary.node), corrections: onSummary.added } } : {}),
+        } satisfies CompressionCloudContext,
     });
 }
 
@@ -167,7 +182,11 @@ export async function resumeCloudCompression(charId: string): Promise<void> {
         const unlock = lockMemoryForTurnRevision(charId);
         if (!unlock) return;
         try {
-            const { result } = readState(charId);
+            let { result } = readState(charId);
+            if (result && isCloudGenPendingSettled(result.jobId)) {
+                writeState(charId, { queue: readState(charId).queue });
+                result = undefined;
+            }
             if (result) {
                 // 结果已经在手上：登记不再挡着下一份（分发那边收尾时也会删，这里可能先跑到）
                 removeCloudGenJob(result.jobId);
@@ -189,7 +208,13 @@ const storedLlm = () => resolveMemoryPalaceLlm(readStoredMemoryLightLlm());
 /** 返回 false = 这份还没处理完，留着。 */
 async function settleResult(charId: string, pending: PendingCompression): Promise<boolean> {
     const { box, charName } = pending.context;
-    const done = () => { writeState(charId, { queue: readState(charId).queue }); return true; };
+    // 二次压缩的结果可能在这里收尾之前就到了：只认自己这一份，不碰换上来的那份
+    const isMine = () => readState(charId).result?.jobId === pending.jobId;
+    const done = () => {
+        if (isMine()) writeState(charId, { queue: readState(charId).queue });
+        markCloudGenPendingSettled(pending.jobId);
+        return true;
+    };
     const char = await DB.getCharacter(charId);
     if (!char?.memoryPalaceEnabled) {
         clearCloudGenPending(PURPOSE, charId);
@@ -217,7 +242,7 @@ async function settleResult(charId: string, pending: PendingCompression): Promis
             console.error(`${HEADER} ${box.id} 的整合结果连续 ${failures} 次没能落库，已放弃（job ${pending.jobId}）`, error);
             return done();
         }
-        writeState(charId, { ...readState(charId), result: { ...pending, failures } });
+        if (isMine()) writeState(charId, { ...readState(charId), result: { ...pending, failures } });
         console.warn(`${HEADER} ${box.id} 的整合结果没能落库，留着下次再处理（第 ${failures} 次）`, error);
         return false;
     }
@@ -273,15 +298,18 @@ async function storeResult(char: object, { jobId, resultAt, context }: PendingCo
         if (!embeddingConfig) throw new Error('未配置向量 API');
         // 盒子还在不在、被别处整合过没有，由落库的事务核对。
         return storeCompression({
-            box, liveNodes, previousSummary, result, embeddingConfig, now: resultAt, summaryId: `mn_${jobId}_s`,
+            // 等结果期间别的盒子可能并了进来：归档清单取现在的，新总结的日期范围才不会把它们的日子算进去
+            box: { ...box, archivedMemoryIds: fresh?.archivedMemoryIds ?? box.archivedMemoryIds },
+            liveNodes, previousSummary, embeddingConfig, now: resultAt, summaryId: `mn_${jobId}_s`,
+            result: { ...result, content: result.content + (context.summary?.corrections ?? '') },
         });
     });
     if (!summaryNode) return;
-    // 门牌沉淀与本机压缩后的那一步相同
+    // 门牌沉淀与本机压缩后的那一步相同（那一步排在纠正前面，用的是没带纠正的正文）
     try {
         const { isPlateRoom, updatePlateFromBoxSummary } = await import('./roomPlates');
         if (isPlateRoom(summaryNode.room)) {
-            await updatePlateFromBoxSummary(box.charId, summaryNode.room, summaryNode.content, storedLlm(), charName, userName, summaryNode.id);
+            await updatePlateFromBoxSummary(box.charId, summaryNode.room, result.content, storedLlm(), charName, userName, summaryNode.id);
         }
     } catch (error) {
         console.warn(`${HEADER} 门牌增量合并失败（不影响压缩结果）`, error);
@@ -296,19 +324,34 @@ async function submitNextBox(charId: string): Promise<void> {
         // 切到手动分步维护：自动整理都停下，盒子由用户逐个压
         if (readMaintenanceSettings().enabled) return clearCloudGenPending(PURPOSE, charId);
         // 早该回来的那份先点名，没有下文就撤掉，不让它一直挡着
+        const stuck = getCloudGenJob(charId, PURPOSE);
         if (!await releaseCloudGenSlot(charId, PURPOSE)) return;
         if (readState(charId).result) return; // 点名时刚落地，它自己会接着往下走
+        if (stuck?.status === 'running' && isCloudGenJobDone(stuck.jobId)) {
+            const lost = contextOf(stuck)!;
+            // 撤掉的是二次压缩：第一次的完整正文已经付过钱，拿它落库。否则那个盒子重新排队
+            if (lost.draft) stashCompressionResult(null, undefined, stuck);
+            else writeState(charId, { queue: [...readState(charId).queue, { boxId: lost.box.id, charName: lost.charName, userName: lost.userName }] });
+            if (lost.draft && !await settleResult(charId, readState(charId).result!)) return;
+            continue;
+        }
         const llm = storedLlm();
         const char = await DB.getCharacter(charId);
         const embeddingConfig = getEmbeddingConfig((char as { embeddingConfig?: unknown } | null)?.embeddingConfig);
         if (!char?.memoryPalaceEnabled) return clearCloudGenPending(PURPOSE, charId);
         const route = await submitBox(next, llm);
         if (route === 'busy') return;
-        if (route === 'local' && embeddingConfig) await maybeCompressEventBoxes([next.boxId], llm, embeddingConfig, next.charName, next.userName);
+        if (route === 'local' && embeddingConfig) await maybeCompressEventBoxes([next.boxId], llm, embeddingConfig, next.charName, next.userName, { automatic: true, cloud: false });
         const state = readState(charId);
         writeState(charId, { ...state, queue: state.queue.filter(item => item.boxId !== next.boxId) });
         if (route === 'cloud') return;
     }
+}
+
+/** 服务商一直忙：排队的盒子不再接着撞，原样保留，下次碰到再压（与本机逐个压时遇到繁忙相同）。 */
+export function dropQueuedCompression(charId: string): void {
+    const { result } = readState(charId);
+    writeState(charId, { queue: [], result });
 }
 
 // ─── 撤回 ─────────────────────────────────────────────

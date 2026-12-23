@@ -762,8 +762,11 @@ export async function maybeCompressEventBoxes(
     embeddingConfig: EmbeddingConfig,
     charName: string,
     userName?: string,
-    /** automatic：日常自动整理，允许交给云端代跑（compressionCloud.ts）；手动的等着当场看结果，一律在本机 */
-    { automatic = false }: { automatic?: boolean } = {},
+    /**
+     * automatic：日常自动整理，允许交给云端代跑（compressionCloud.ts）；手动的等着当场看结果，一律在本机。
+     * cloud: false 是自动整理里已经试过、没交上云端的那种，压缩本身在本机跑。
+     */
+    { automatic = false, cloud = automatic }: { automatic?: boolean; cloud?: boolean } = {},
 ): Promise<{
     compressed: number; skipped: number;
     /** 最后一次失败的原始错误 */
@@ -781,12 +784,13 @@ export async function maybeCompressEventBoxes(
         try {
             const touched = await EventBoxDB.getById(id);
             if (!touched || touched.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) { skipped++; continue; }
-            const { cancelCloudCompression, compressBoxInCloud } = await import('./compressionCloud');
-            if (automatic) {
-                const handed = await compressBoxInCloud(touched, llmConfig, charName, userName);
+            // 这一块加载不到（发版后的旧页面）时照常在本机压
+            const inCloud = await import('./compressionCloud').catch(error => console.warn('🗜️ [Compression] 云端压缩加载失败，在本机压', error));
+            if (cloud && inCloud) {
+                const handed = await inCloud.compressBoxInCloud(touched, llmConfig, charName, userName);
                 cloudJobId ??= handed.jobId;
                 if (handed.route !== 'local') { skipped++; continue; }
-            } else cancelCloudCompression(touched);
+            } else if (!automatic) inCloud?.cancelCloudCompression(touched);
             const ok = await withEventBoxCompressionLock(id, async () => {
                 const box = await EventBoxDB.getById(id);
                 if (!box || box.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) return false;

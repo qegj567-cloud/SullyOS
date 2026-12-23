@@ -5,7 +5,7 @@
 
 import { flushLocalDocuments } from '../../localDocuments';
 import { COMPRESSION_INCOMPLETE_MESSAGE, isIncompleteSummaryResponse } from '../../memoryPalace/eventBoxCompression';
-import { resumeCloudCompression, stashCompressionResult, type CompressionCloudContext } from '../../memoryPalace/compressionCloud';
+import { dropQueuedCompression, resumeCloudCompression, stashCompressionResult, type CompressionCloudContext } from '../../memoryPalace/compressionCloud';
 import { readFinishReason } from '../../outputLimit';
 import { CLOUD_GEN_DELIVERY_FAILURES, type CloudGenLander } from '../types';
 
@@ -34,6 +34,8 @@ export const lander: CloudGenLander = {
       const message = `🗜️ [Compression:云端] ${box.id}「${box.name}」本次压缩未完成，活节点原样保留: ${error.message}`;
       if (CLOUD_GEN_DELIVERY_FAILURES.has(error.code)) console.warn(message);
       else console.error(message);
+      // 云端的错误只剩一句文字（amsg-shared 的 `AI API error: <状态码> …`）；余额用完已由 Worker 换成 402
+      if (/^AI API error: (429|503|529)\b/.test(error.message)) dropQueuedCompression(record.charId);
     }
     resume(record.charId);
   },

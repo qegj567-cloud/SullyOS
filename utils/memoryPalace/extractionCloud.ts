@@ -12,7 +12,7 @@
 import type { Message } from '../../types';
 import { readStoredMemoryLightLlm } from '../apiSlots';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import { getCloudGenJob } from '../cloudGen/registry';
+import { getCloudGenJob, isCloudGenPendingSettled, markCloudGenPendingSettled } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
 import { DB } from '../db';
 import { getVoiceTranscript } from '../messageFormat';
@@ -155,7 +155,11 @@ async function settleLocked(charId: string): Promise<boolean> {
     const unlock = lockMemoryForTurnRevision(charId);
     if (!unlock) return false;
     try {
-        await storePending(charId, pending);
+        if (isCloudGenPendingSettled(pending.jobId)) clearCloudGenPending(PURPOSE, charId);
+        else {
+            await storePending(charId, pending);
+            markCloudGenPendingSettled(pending.jobId);
+        }
         return true;
     } catch (error) {
         const failures = (pending.failures ?? 0) + 1;

@@ -2244,6 +2244,7 @@ export async function applyMemorySideEffects(
 
                 const dateStr = getLocalDateKey();
                 const toRevectorize: import('./types').MemoryNode[] = [];
+                const corrected: { node: import('./types').MemoryNode; added: string }[] = [];
                 for (const [targetId, notes] of merged) {
                     const node = await MemoryNodeDB.getById(targetId);
                     if (!node) {
@@ -2257,16 +2258,18 @@ export async function applyMemorySideEffects(
                     }
                     const noteText = notes.map(n => n.trim()).filter(Boolean).join('；');
                     if (!noteText) continue;
-                    node.content = `${node.content}\n（${dateStr} 纠正：${noteText}）`;
+                    const added = `\n（${dateStr} 纠正：${noteText}）`;
+                    node.content += added;
                     node.embedded = false; // 触发重新向量化
                     node.lastAccessedAt = Date.now();
                     await MemoryNodeDB.save(node);
                     toRevectorize.push(node);
+                    corrected.push({ node, added });
                     console.log(`✏️ [Pipeline] 纠正应用 ${targetId}: "${noteText.slice(0, 40)}…"`);
                 }
 
                 if (compressionJobId) {
-                    (await import('./compressionCloud')).acceptSameRoundCorrections(compressionJobId, toRevectorize);
+                    (await import('./compressionCloud')).acceptSameRoundCorrections(compressionJobId, corrected);
                 }
                 if (toRevectorize.length > 0) {
                     // skipDedup：内容刚改的节点必然和原向量"很像"，去重会误杀自己

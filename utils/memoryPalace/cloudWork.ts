@@ -9,8 +9,8 @@ const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-c
 
 /** 'cloud' 已交出；'busy' 这个角色这一环已有一份在跑；'local' 没交上，照常在本机跑。 */
 export async function submitMemoryRequest(input: CloudGenSubmitInput): Promise<'cloud' | 'busy' | 'local'> {
-    const { trySubmitCloudGeneration } = await import('../cloudGen/submit');
     try {
+        const { trySubmitCloudGeneration } = await import('../cloudGen/submit');
         return (await trySubmitCloudGeneration(input)).route;
     } catch (error) {
         console.warn(`🏰 [MemoryCloud] ${input.purpose} 交云端出错`, error);

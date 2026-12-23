@@ -185,6 +185,13 @@ export const markCloudGenJobDone = (jobId: string): void => {
   } catch { /* 记不下就退回没有这道闸：重放会再落一次地 */ }
 };
 
+/**
+ * 「待处理」（pending.ts）的那份已经做完。另记一笔是因为「待处理」存在文档库里，别的标签页的缓存要等广播才更新，
+ * 而底账是原生 localStorage，拿到跨页锁的后来者马上看得到，不会把同一份再做一遍。
+ */
+export const markCloudGenPendingSettled = (jobId: string): void => markCloudGenJobDone(`settled:${jobId}`);
+export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJobDone(`settled:${jobId}`);
+
 // ─── 收尾 ─────────────────────────────────────────────
 
 /**

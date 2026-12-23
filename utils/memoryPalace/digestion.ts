@@ -1041,9 +1041,9 @@ export async function runCognitiveDigestion(
     onProgress?.('正在审视记忆');
     // 自动触发的先试云端代跑，切走也不会断；手动触发的用户在等结果，留在本机。
     if (!manualTrigger) {
-        const { submitDigestionToCloud } = await import('./digestionCloud');
+        const cloud = await import('./digestionCloud').catch(error => console.warn('🧠 [Digest] 云端消化加载失败，在本机审视', error));
         // 只有聊天页给进度回调，它也负责弹结果窗：云端那份回来后照样只弹给聊天页
-        if (await submitDigestionToCloud({ charId, charName, charPersona, userName, material, llmConfig, snapshotAt, announce: !!onProgress })) return null;
+        if (await cloud?.submitDigestionToCloud({ charId, charName, charPersona, userName, material, llmConfig, snapshotAt, announce: !!onProgress })) return null;
     }
     let executed: ExecutedDigestion;
     try {

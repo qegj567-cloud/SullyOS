@@ -10,7 +10,7 @@
 
 import { readStoredMemoryLightLlm } from '../apiSlots';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, getCloudGenJob, releaseCloudGenSlot } from '../cloudGen/registry';
+import { cancelCloudGenJob, getCloudGenJob, isCloudGenPendingSettled, markCloudGenPendingSettled, releaseCloudGenSlot } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
 import { DB } from '../db';
 import { submitMemoryRequest } from './cloudWork';
@@ -97,6 +97,8 @@ export async function clearCloudDigestion(charId: string, manual: boolean): Prom
     await settleCloudDigestion(charId);
     const job = getCloudGenJob(charId, PURPOSE);
     if (manual) {
+        // 写回一直没成的那份不留了：手动这次会重新审视同一批记忆，之后再写回就是整理两遍
+        if (!readCloudGenPending<PendingDigestion>(PURPOSE, charId)?.executed) clearCloudGenPending(PURPOSE, charId);
         if (job?.status === 'running') void cancelCloudGenJob(job.jobId);
         return true;
     }
@@ -120,7 +122,8 @@ export async function settleCloudDigestion(charId: string): Promise<void> {
         const unlock = pending && lockDigestion(charId);
         if (!unlock) return;
         try {
-            await settle(charId, pending);
+            if (!isCloudGenPendingSettled(pending.jobId)) await settle(charId, pending);
+            markCloudGenPendingSettled(pending.jobId);
             clearCloudGenPending(PURPOSE, charId);
         } catch (error) {
             const latest = readCloudGenPending<PendingDigestion>(PURPOSE, charId) ?? pending;

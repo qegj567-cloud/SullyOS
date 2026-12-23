@@ -173,7 +173,7 @@ async function fallbackMergeSubmissions(
  * `preferCloud` 的那条路见 roomPlateCloud.ts：整理交给用户自己的 CF Worker 跑，
  * 页面关着也能跑完，结果晚点回来再合并落库。交不出去就原地退回本地跑。
  */
-async function consolidatePlates(
+async function consolidatePlatesUnlocked(
     charId: string,
     charName: string,
     userName: string,
@@ -281,6 +281,20 @@ async function consolidatePlates(
     }
     return withRescued(updated);
 }
+
+const consolidating = new Map<string, Promise<unknown>>();
+
+/**
+ * 同一个角色的门牌整理一份一份来，从读快照到落库（或记下在飞记号）为止。压缩、消化、排队的那几条路各有各的锁，
+ * 撞在一起就是两份都拿旧快照：后写的把先写的淘汰掉，或者同时交出去两份。
+ */
+const consolidatePlates: typeof consolidatePlatesUnlocked = (charId, ...rest) => {
+    const run = () => consolidatePlatesUnlocked(charId, ...rest);
+    const turn = (consolidating.get(charId) ?? Promise.resolve()).then(run, run);
+    const tail = turn.catch(() => {}).then(() => { if (consolidating.get(charId) === tail) consolidating.delete(charId); });
+    consolidating.set(charId, tail);
+    return turn;
+};
 
 /**
  * 交云端这一轮的三种结局。

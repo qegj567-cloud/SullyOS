@@ -25,7 +25,7 @@ import {
     AUTO_DIGEST_ROUNDS, getDigestRoundCount, getLastDigestTs, incrementDigestRound, lockDigestion,
     MEMORY_DIGEST_FINISHED_EVENT, runCognitiveDigestion,
 } from './digestion';
-import { settleCloudDigestion, type PendingDigestion } from './digestionCloud';
+import { settleCloudDigestion, stashDigestionResult, type PendingDigestion } from './digestionCloud';
 import type { Anticipation, MemoryNode } from './types';
 
 const embedding = { baseUrl: 'https://embedding.invalid', apiKey: 'k', model: 'embed', dimensions: 2 };
@@ -224,31 +224,6 @@ describe('写回', () => {
         expect(getLastDigestTs(charId)).toBe(snapshotAt);
     });
 
-    it('同一份结果处理两次、写回之后被打断：不重复产出记忆、期盼和日志', async () => {
-        await digest();
-        const record = job()!;
-        // 第一次在整理门牌时中断：写回已完成，后半程没走完
-        h.plates.mockImplementationOnce(() => new Promise(() => {}));
-        void lander.land(reply(ACTIONS), record, { jobId: record.jobId, purpose: 'memory-digest', charId });
-        await vi.waitFor(() => expect(h.plates).toHaveBeenCalledTimes(1));
-        expect(pending()?.executed?.plateSubmissions).toEqual({ self_room: ['学会了等待'], user_room: ['[家庭] 有个妹妹'] });
-        const nodes = (await MemoryNodeDB.getByCharId(charId)).length;
-        // 相当于重开页面：模块状态重来，「待处理」还在
-        const stash = localStorage.getItem(`amsg2_cloud_gen_pending_v1:memory-digest:${charId}`)!;
-        vi.resetModules();
-        vi.stubGlobal('navigator', {}); // 关掉的页面不再占着跨页锁
-        const reopened = await import('./digestionCloud');
-        localStorage.setItem(`amsg2_cloud_gen_pending_v1:memory-digest:${charId}`, stash);
-        const callsBefore = h.plates.mock.calls.length;
-        await reopened.settleCloudDigestion(charId);
-        expect(h.plates).toHaveBeenCalledTimes(callsBefore + 1);
-        expect((h.plates.mock.calls.at(-1) as unknown[])[4]).toEqual({ self_room: ['学会了等待'], user_room: ['[家庭] 有个妹妹'] });
-        expect(await MemoryNodeDB.getByCharId(charId)).toHaveLength(nodes);
-        expect((await AnticipationDB.getByCharId(charId)).filter(ant => ant.content === '再去一次海边')).toHaveLength(1);
-        expect(await reports()).toHaveLength(1);
-        expect(h.submit).toHaveBeenCalledTimes(1);
-    });
-
     it('写库失败：结果留着，下次重试，不再调模型；连续 5 次放弃', async () => {
         await digest();
         const commit = vi.spyOn(MemoryNodeDB, 'commitGuarded').mockRejectedValue(new Error('IDB 出错'));
@@ -260,6 +235,28 @@ describe('写回', () => {
         expect(getLastDigestTs(charId)).toBe(0);
         commit.mockRestore();
         expect(h.submit).toHaveBeenCalledTimes(1);
+    });
+
+    it('写回没成、用户又手动消化：旧的那份不再写回', async () => {
+        await digest();
+        const commit = vi.spyOn(MemoryNodeDB, 'commitGuarded').mockRejectedValue(new Error('IDB 出错'));
+        await land(reply(ACTIONS));
+        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([]));
+        await expect(digest(true)).rejects.toThrow('IDB 出错');
+        expect(pending()).toBeNull();
+        commit.mockRestore();
+        await settleCloudDigestion(charId);
+        expect(await fresh('attic')).toMatchObject({ content: '正文-attic' });
+    });
+
+    it('别的标签页已经写回、本页缓存还留着那份：直接清掉', async () => {
+        await digest();
+        const record = job()!;
+        await land(reply(ACTIONS));
+        stashDigestionResult(JSON.stringify(ACTIONS), 'stop', record);
+        await settleCloudDigestion(charId);
+        expect(h.plates).toHaveBeenCalledTimes(1);
+        expect(pending()).toBeNull();
     });
 
     it.each([['空正文', reply('')], ['解析不出来', reply('抱歉，做不到')]])('回复%s：送审的记忆不打标、不推进消化时间、不留待处理', async (_name, response) => {
@@ -292,5 +289,31 @@ describe('写回', () => {
         await digest();
         await land(reply(ACTIONS));
         expect(events.filter(event => event.type === MEMORY_DIGEST_FINISHED_EVENT)).toHaveLength(1);
+    });
+
+    // 放在最后：重置模块之后，本文件里的动态引用拿到的是新的一份，前面打的桩对它不起作用
+    it('同一份结果处理两次、写回之后被打断：不重复产出记忆、期盼和日志', async () => {
+        await digest();
+        const record = job()!;
+        // 第一次在整理门牌时中断：写回已完成，后半程没走完
+        h.plates.mockImplementationOnce(() => new Promise(() => {}));
+        void lander.land(reply(ACTIONS), record, { jobId: record.jobId, purpose: 'memory-digest', charId });
+        await vi.waitFor(() => expect(h.plates).toHaveBeenCalledTimes(1));
+        expect(pending()?.executed?.plateSubmissions).toEqual({ self_room: ['学会了等待'], user_room: ['[家庭] 有个妹妹'] });
+        const nodes = (await MemoryNodeDB.getByCharId(charId)).length;
+        // 相当于重开页面：模块状态重来，「待处理」还在
+        const stash = localStorage.getItem(`amsg2_cloud_gen_pending_v1:memory-digest:${charId}`)!;
+        vi.resetModules();
+        vi.stubGlobal('navigator', {}); // 关掉的页面不再占着跨页锁
+        const reopened = await import('./digestionCloud');
+        localStorage.setItem(`amsg2_cloud_gen_pending_v1:memory-digest:${charId}`, stash);
+        const callsBefore = h.plates.mock.calls.length;
+        await reopened.settleCloudDigestion(charId);
+        expect(h.plates).toHaveBeenCalledTimes(callsBefore + 1);
+        expect((h.plates.mock.calls.at(-1) as unknown[])[4]).toEqual({ self_room: ['学会了等待'], user_room: ['[家庭] 有个妹妹'] });
+        expect(await MemoryNodeDB.getByCharId(charId)).toHaveLength(nodes);
+        expect((await AnticipationDB.getByCharId(charId)).filter(ant => ant.content === '再去一次海边')).toHaveLength(1);
+        expect(await reports()).toHaveLength(1);
+        expect(h.submit).toHaveBeenCalledTimes(1);
     });
 });

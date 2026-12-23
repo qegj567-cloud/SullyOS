@@ -17,6 +17,7 @@ vi.mock('../activeMsgClient', () => ({
 vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 
 import { PLATE_CONSOLIDATE_RESULT_KIND, buildPlateJobMessages, type PlateJobInput } from '../amsgPlateJob';
+import { purgeCloudGenJobsForChar } from '../cloudGen/registry';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
 import { dropCloudMemoryWork } from './cloudWork';
@@ -193,4 +194,34 @@ it('前台补收认得出交出满一分钟还没回来的整理', async () => {
     await settleBox(await summary('a'));
     expect(hasPlateJobWaitingLongerThan(60_000)).toBe(false);
     expect(hasPlateJobWaitingLongerThan(60_000, Date.now() + 61_000)).toBe(true);
+});
+
+describe('几条后台路径同时来整理同一角色', () => {
+    it('都在本机跑：后一份看得到前一份写的，不会互相淘汰', async () => {
+        h.support.mockResolvedValue('unsupported');
+        const prompts: string[] = [];
+        vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async (_url, init: any) => {
+            const system: string = JSON.parse(init.body).messages[0].content;
+            prompts.push(system);
+            // 像模型那样：保留看得到的，再加一条
+            const items = [...(system.includes('盒子沉淀的') ? ['盒子沉淀的'] : []), prompts.length === 1 ? '盒子沉淀的' : '全量整理的'];
+            await new Promise(resolve => setTimeout(resolve, 5));
+            return { choices: [{ message: { content: JSON.stringify([...new Set(items)].map(text => ({ room: 'bedroom', text }))) } }] };
+        });
+        await Promise.all([settleBox(await summary('a')), consolidateAllPlates(charId, '小梨', '小明', llm, {}, 0)]);
+        expect(await plate('bedroom')).toEqual(['盒子沉淀的', '全量整理的']);
+    });
+
+    it('都交云端：只交出去一份，另一份排队', async () => {
+        await Promise.all([settleBox(await summary('a')), consolidateAllPlates(charId, '小梨', '小明', llm, {}, 0), settleBox(await summary('b'))]);
+        expect(h.schedule).toHaveBeenCalledTimes(1);
+        expect(readPlateQueue(charId).length).toBeGreaterThan(0);
+    });
+});
+
+it('删角色：排队的门牌整理一并清掉', async () => {
+    for (const name of ['a', 'b']) await settleBox(await summary(name));
+    expect(readPlateQueue(charId)).toHaveLength(1);
+    await purgeCloudGenJobsForChar(charId);
+    expect(readPlateQueue(charId)).toEqual([]);
 });
