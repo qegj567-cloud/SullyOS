@@ -16,6 +16,8 @@ import type {HomeEditor} from './editor.js';
 import type {HomeRecord} from './types';
 import {homeRecords,makeHomeRecord,editHomeRecord} from '../../utils/homeRecords';
 import {describeGenerationError} from '../../utils/generationRuns';
+import {bindLlmRetryNotice} from '../../utils/llmRetryNotice';
+import {useLlmRetryNotice} from '../../hooks/useLlmRetryNotice';
 import {logShownInPlace} from '../../utils/requestFailure';
 import {generateHomeReply} from '../../utils/homeConversation';
 import {runHomeSocialRound} from '../../utils/homeSocialRound';
@@ -36,6 +38,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
  },[character?.id,panel]);
  useEffect(()=>()=>onBusyChange?.(false),[onBusyChange]);
  const [draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState('all'),[limit,setLimit]=useState(40),[revision,refresh]=useState(0);
+ const retryNotice=useLlmRetryNotice('home:'+character?.id);
  useEffect(()=>{onBusyChange?.(busy);},[busy,onBusyChange]);
  const [editing,setEditing]=useState<string>(),[editText,setEditText]=useState(''),[removed,setRemoved]=useState<{record:HomeRecord;index:number}>(),[confirmingRetryId,setConfirmingRetryId]=useState<string|null>(null);
  useEffect(()=>{setConfirmingRetryId(null);},[panel,character?.id]);
@@ -76,7 +79,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
   const snapshot=editor.getResidentScene?.(character.id)??editor.getHomeScene();
   if(!replyId&&!snapshot.present){setError('到角色所在的房间，再当面聊聊吧');return;}
   setConfirmingRetryId(null);
-  const abort=new AbortController();automaticRequest.current=input.automatic===true;controller.current=abort;setBusy(true);setError('');setRetry(undefined);
+  const abort=new AbortController();bindLlmRetryNotice(abort.signal,'home:'+character.id);automaticRequest.current=input.automatic===true;controller.current=abort;setBusy(true);setError('');setRetry(undefined);
   conversationEnd.current?.();const endConversation=replyId?undefined:editor.beginHomeConversation?.();conversationEnd.current=endConversation;let speakingSeconds=0;
   let timeout:ReturnType<typeof setTimeout>|undefined;
   const onStage=(stage:string)=>{if(abort.signal.aborted)return;setReplyStage(stage);clearTimeout(timeout);timeout=setTimeout(()=>abort.abort(new DOMException(stage+'超过 120 秒。请重试。','TimeoutError')),120000);};
@@ -183,7 +186,7 @@ export default function HomeLifePanel({editor,character,user,api,conversationCon
       </div></details>
      </article>)}
      
-     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('已停止回复','AbortError'))}>停止</button></p>}
+     {busy&&<p className="home-typing" role="status">{editor.isSocialReplyBusy?.()?'':character?.name+' · '}{retryNotice||replyStage}<span>…</span><button onClick={()=>controller.current?.abort(new DOMException('已停止回复','AbortError'))}>停止</button></p>}
     </div>
     {removed&&<div className="home-life-notice">已移除一条记录<button onClick={restore}>撤销</button></div>}
     {error&&<div role="alert" className="home-life-notice">{error}{retry&&<button disabled={busy} onClick={()=>void reply(retry.userId,retry.replyId)}>重试</button>}</div>}

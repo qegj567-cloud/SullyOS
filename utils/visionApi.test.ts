@@ -136,18 +136,62 @@ describe('vision output limit', () => {
   });
 });
 
-// 自定义 App 的识图（带 options 的调用）：用户同意一次、计数一次，就只发一次付费请求，失败也不自动重发
+// 识图和对话同一条规则：断网、网关超时说明不了上游有没有生成，只发一次；测试连接要看这一次的真实结果，忙也不重发
 describe('vision request retries', () => {
   const failing = (make: () => Response | Promise<Response>) => vi.fn(async () => make());
 
   it.each([
-    ['503', () => new Response('busy', { status: 503 })],
-    ['网络错误', () => Promise.reject(new TypeError('Failed to fetch'))],
-  ])('带 options 的调用遇到%s只发一次', async (_name, make) => {
+    ['自定义 App 遇到 504', undefined, () => new Response('timeout', { status: 504 })],
+    ['自定义 App 断网', undefined, () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['测试连接遇到 503', { purpose: '测试连接' }, () => new Response('busy', { status: 503 })],
+  ])('%s只发一次', async (_name, meta, make) => {
     const { describeImageWithVisionApi } = await import('./visionApi');
     const fetch = failing(make);
     vi.stubGlobal('fetch', fetch);
-    await expect(describeImageWithVisionApi('data:image/jpeg;base64,CCCC', config, undefined, { prompt: '这是什么' })).rejects.toThrow();
+    await expect(describeImageWithVisionApi('data:image/jpeg;base64,CCCC', config, meta, meta ? undefined : { prompt: '这是什么' })).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('逐张识图遇到服务商一直忙', () => {
+  const sticker = (id: number): Message => ({ ...message(id), type: 'emoji', content: `data:image/png;base64,STICKER${id}` });
+  // 自动重试要等约 2 秒、5 秒，测试里不真等
+  const skipWaits = () => {
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => real(fn, ms! >= 2000 && ms! <= 8000 ? 0 : ms)) as any);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  };
+
+  it('一张表情重试用尽仍是忙，剩下的留到下一轮，本轮按名称发送', async () => {
+    skipWaits();
+    const fetch = vi.fn(async () => new Response('busy', { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const rows = [1, 2, 3].map(sticker);
+    expect(await materializeVisionDescriptions(rows, config, undefined, true)).toEqual(rows);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    // 按名称发送就是兜底，不亮「查看报错」
+    expect((fetch.mock.calls as unknown[][]).every(([, init]) => (init as { __sullyShownInPlace?: boolean }).__sullyShownInPlace)).toBe(true);
+    // 后面还有普通图片：照旧让这一轮报错，但不再发请求
+    fetch.mockClear();
+    await expect(materializeVisionDescriptions([sticker(1), message(2)], config, undefined, true)).rejects.toMatchObject({ httpStatus: 503 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('表情自己的问题只影响那一张，后面的照常识别', async () => {
+    skipWaits();
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('bad image', { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: '一只猫' } }] })));
+    vi.stubGlobal('fetch', fetch);
+    vi.spyOn(DB, 'updateMessageMetadata').mockResolvedValue(undefined as any);
+    const result = await materializeVisionDescriptions([1, 2].map(sticker), config, undefined, true);
+    expect(result.map(row => row.metadata?.visionDescription)).toEqual([undefined, '一只猫']);
+  });
+
+  it('停止后不再识别剩下的', async () => {
+    const stop = new AbortController();
+    const fetch = vi.fn(async () => { stop.abort(); throw stop.signal.reason; });
+    vi.stubGlobal('fetch', fetch);
+    await expect(materializeVisionDescriptions([1, 2, 3].map(sticker), config, undefined, true, stop.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

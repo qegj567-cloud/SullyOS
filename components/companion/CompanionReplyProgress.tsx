@@ -17,7 +17,8 @@ function phaseStatus(turn: CompanionDebugTurn, phase: CompanionPhase) {
   if (request?.status === 'running') {
     const transport = turn.requests[phase];
     if (transport?.firstDelta !== undefined) return '已收到正文，正在生成';
-    if (transport?.headers) return transport.headers.status >= 400 ? `请求失败（HTTP ${transport.headers.status}）`
+    // 两条请求共用一个 signal，只有收到报错的那条在等重试；重试已发出、新的响应还没到时按刚提交显示
+    if (transport?.headers) return transport.headers.status >= 400 ? turn.retryNotice || '请求已提交，等待 API 响应'
       : transport.headers.streaming ? '已连接，等待首段正文' : '已连接，等待完整回复';
     return '请求已提交，等待 API 响应';
   }

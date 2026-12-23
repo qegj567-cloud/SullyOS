@@ -10,6 +10,7 @@ import nodeCrypto from 'node:crypto';
 import { ReiClient } from '@rei-standard/amsg-client';
 import { createD1Adapter } from '@rei-standard/amsg-server/cloudflare';
 import worker from './index';
+import { installLlmRetryFetch } from './llmRetryFetch';
 import { ActiveMsgClient } from '../../../utils/activeMsgClient';
 import { ActiveMsgStore } from '../../../utils/activeMsgStore';
 import { DB } from '../../../utils/db';
@@ -17,6 +18,12 @@ import { retireLifeReminders, syncLifeReminders, type LifeReminderDeps } from '.
 import { LIFE_REMINDER_MARKS_KEY, expireLifeReminderMarks, isLifeReminderScheduled, readLifeReminderMarks, writeLifeReminderMarks } from '../../../utils/lifeReminderMarks';
 import { getLocalDateKey } from '../../../utils/localDate';
 import type { MedPlan } from '../../../types';
+
+// 短重试的判断照用真的，只把等待缩短。
+vi.mock('../../../utils/llmRetry', async (original) => {
+  const actual = await original<typeof import('../../../utils/llmRetry')>();
+  return { ...actual, llmRetryDelay: (failure: any) => (actual.llmRetryDelay(failure) === null ? null : 1) };
+});
 
 const require_ = createRequire(import.meta.url);
 const { DatabaseSync } = require_('node:sqlite');
@@ -67,7 +74,7 @@ const boot = async () => {
     VAPID_EMAIL: 'mailto:reminder@example.com', VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey,
   };
   const seen = { pushes: 0, model: 0, requests: 0, prompts: [] as string[] };
-  const world = { modelDown: false, pushDown: false };
+  const world = { modelDown: false, modelBusy: false, pushDown: false };
   vi.stubGlobal('fetch', async (input: any, init?: any) => {
     const request = input instanceof Request ? input : new Request(input, init);
     if (request.url.startsWith('https://push.test/')) {
@@ -79,11 +86,13 @@ const boot = async () => {
     if (/life-reminder\.invalid|llm\.test/.test(request.url)) {
       seen.model += 1;
       seen.prompts.push(await request.text());
+      if (world.modelBusy) return Response.json({ error: { message: 'busy' } }, { status: 503 });
       if (world.modelDown) return Response.json({ error: { message: '余额不足' } }, { status: 402 });
       return Response.json({ choices: [{ message: { role: 'assistant', content: '到点啦，记得喝水' }, finish_reason: 'stop' }] });
     }
     throw new Error(`Unexpected external request: ${request.url}`);
   });
+  installLlmRetryFetch();
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
 
   ActiveMsgClient.resetSessionCache();
@@ -238,14 +247,29 @@ it('角色来说：同一套钟点只传一次角色上下文，到点现算指�
   expect(world.seen.model).toBe(1);
   expect(world.seen.prompts[0]).toContain('今天记录了 300ml，目标 1000ml');
 
+  // 服务一直繁忙：第一轮短重试共 3 次，之后隔 2、4、6 分钟各 1 次，用完才由应用通知兜底。
+  world.world.modelBusy = true;
+  const callsPerTick: number[] = [];
+  let busyPushes = 0;
+  for (let minute = 0; minute <= 15; minute += 1) {
+    const before = world.seen.model;
+    busyPushes += await world.tick(at(9, minute, 11));
+    if (world.seen.model > before) callsPerTick.push(world.seen.model - before);
+  }
+  expect(callsPerTick).toEqual([3, 1, 1, 1]);
+  expect(busyPushes).toBe(1);
+  expect(world.seen.prompts.join('')).not.toMatch(/singleTry|retryCount|toJSON/);
+  world.world.modelBusy = false;
+  world.seen.model = 1;
+
   world.world.modelDown = true;
-  expect(await world.tick(at(11))).toBe(1);
+  expect(await world.tick(at(11, 0, 11))).toBe(1);
   expect(world.seen.model).toBe(2);
   expect(world.tasks().every(task => task.status === 'pending')).toBe(true);
 
   // 角色关掉 2.0 之后，下次核对就换成应用通知。
   await syncLifeReminders({ ...withChar, characters: [{ ...char, activeMsg2Config: { enabled: false, tasks: [] } }] });
-  expect(await world.tick(at(13))).toBe(1);
+  expect(await world.tick(at(13, 0, 11))).toBe(1);
   expect(world.seen.model).toBe(2);
   await DB.patchLifeRecordSettings({ waterReminder: undefined });
 });

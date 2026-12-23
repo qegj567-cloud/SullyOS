@@ -422,6 +422,10 @@ function nativeRequestUrl(value) {
   url.pathname = url.pathname.replace(/\/messages\/chat\/completions\/?$/, "/messages").replace(/\/messages\/models\/?$/, "/models");
   return url.href;
 }
+function statusInOkBody(data) {
+  const error = data.error && typeof data.error === "object" ? data.error : {};
+  return [error.status, error.http_status, error.code, data.status, data.code].map(Number).find((status) => Number.isInteger(status) && status >= 400 && status <= 599);
+}
 
 // utils/samplingParamCompat.ts
 function modelRejectsSamplingParams(model) {
@@ -579,7 +583,7 @@ function fromAnthropicMessage(message) {
 function convertAnthropicStream(response) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder(), encoder3 = new TextEncoder();
-  let pending = "", eventData = [], stopped = false, id = "", model = "", usage = {}, emitted = 0;
+  let pending = "", eventData = [], stopped = false, id = "", model = "", usage = {}, emitted = 0, hadOutput = false;
   const toolIndices = /* @__PURE__ */ new Map();
   const thinking = /* @__PURE__ */ new Map();
   const blocks = /* @__PURE__ */ new Map(), toolJson = /* @__PURE__ */ new Map();
@@ -594,7 +598,7 @@ function convertAnthropicStream(response) {
     if (event.type === "error") {
       throw Object.assign(
         Error(`API Error: ${formatAnthropicErrorPayload(event.error, "Anthropic \u6D41\u5F0F\u9519\u8BEF")}`),
-        { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type] }
+        { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type], __sullyHadOutput: hadOutput }
       );
     }
     let delta = {}, end = null;
@@ -648,6 +652,7 @@ function convertAnthropicStream(response) {
     }
     if (Object.keys(delta).length || stopped || event.type === "message_delta") {
       emitted++;
+      hadOutput ||= !!(delta.content || delta.reasoning_content || delta.tool_calls);
       const { __stop_reason, ...reportedUsage } = usage;
       controller.enqueue(encoder3.encode(`data: ${JSON.stringify({ id, model, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: end }], usage: anthropicUsage(reportedUsage) })}
 
@@ -746,7 +751,7 @@ async function fetchLlm(resource, init, transport = globalThis.fetch, browser = 
     });
   }
   if (message?.type === "error" || message?.error && !message?.content) {
-    const syntheticStatus = 502;
+    const syntheticStatus = STREAM_ERROR_STATUS[message.error?.type] ?? 502;
     if (info) info.status = syntheticStatus;
     return new Response(rawText, {
       status: syntheticStatus,
@@ -762,6 +767,146 @@ function installAnthropicFetch(browser = false) {
   const wrapped = (resource, init) => fetchLlm(resource, init, original, browser);
   wrapped.__sullyAnthropic = true;
   globalThis.fetch = wrapped;
+}
+
+// utils/abortSignal.ts
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException("\u64CD\u4F5C\u5DF2\u53D6\u6D88", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+  });
+}
+
+// utils/llmRetry.ts
+var LLM_RETRY_LIMIT = 2;
+var DELAYS_MS = [2e3, 5e3];
+var LLM_FAST_FAILURE_MS = 1e4;
+var MAX_RETRY_AFTER_MS = 1e4;
+var BUSY_STATUSES = /* @__PURE__ */ new Set([429, 503, 529]);
+var FAST_ONLY_STATUSES = /* @__PURE__ */ new Set([500, 502]);
+var OUT_OF_QUOTA = /insufficient[_\s-]?(?:(?:user|account)[_\s-]?)?(?:quota|balance|credit|fund)|(?:credit|balance|billing)[_\s-]?(?:balance[_\s-]?)?(?:exhausted|hard[_\s-]?limit|limit[_\s-]?reached)|exceeded_current_quota_error|\bbalance\b[^.\n]{0,20}(?:not enough|exhausted|used up|too low)|(?:余额|额度)(?:已经?)?(?:不足|用尽|用完|耗尽)|余额为\s*0(?![.\d])|欠费/i;
+var RETRY_HINT = /(?:retry in |"retryDelay"\s*:\s*")(\d+(?:\.\d+)?)s/i;
+var isOutOfQuota = (body) => OUT_OF_QUOTA.test(body);
+function llmRetryDelay({ status, elapsedMs, body = "", retryAfter: retryAfter2, retried }, random = Math.random) {
+  if (retried >= LLM_RETRY_LIMIT) return null;
+  if (!BUSY_STATUSES.has(status) && !(FAST_ONLY_STATUSES.has(status) && elapsedMs <= LLM_FAST_FAILURE_MS)) return null;
+  if (isOutOfQuota(body)) return null;
+  const delay = Math.round(DELAYS_MS[retried] * (1 + random() * 0.6));
+  const seconds = Number(retryAfter2?.trim() || RETRY_HINT.exec(body)?.[1] || NaN);
+  if (!(seconds >= 0)) return delay;
+  return seconds * 1e3 > MAX_RETRY_AFTER_MS ? null : Math.max(delay, seconds * 1e3);
+}
+
+// utils/requestFailure.ts
+var notRetryable = /* @__PURE__ */ new WeakSet();
+var isNotRetryable = (response) => notRetryable.has(response) || response.status === 502 && response.statusText === "Anthropic Upstream Error";
+
+// worker/amsg/src/llmRetryFetch.ts
+var sending = null;
+function sendOnce(send) {
+  sending = "once";
+  try {
+    return send();
+  } finally {
+    sending = null;
+  }
+}
+var getFireLlmRetry = (scratch) => scratch?.llmRetry;
+function trackFireLlm(ctx, result) {
+  const messages = result?.messages;
+  if (!Array.isArray(messages) || !messages.length) return result;
+  const retry = { singleTry: (ctx.task.retryCount ?? 0) > 0, failed: [], recorded: 0 };
+  ctx.scratch.llmRetry = retry;
+  const first = Object.defineProperty({ ...messages[0] }, "toJSON", {
+    value() {
+      sending = retry;
+      queueMicrotask(() => {
+        if (sending === retry) sending = null;
+      });
+      return { ...this };
+    }
+  });
+  return { ...result, messages: [first, ...messages.slice(1)] };
+}
+function parseNonCompletion(text2) {
+  let data;
+  try {
+    data = JSON.parse(text2);
+  } catch {
+    return null;
+  }
+  return data && typeof data === "object" && !data.choices?.length ? data : null;
+}
+var asOutOfQuota = (response, body) => new Response(body, {
+  status: 402,
+  statusText: `Payment Required (provider returned HTTP ${response.status})`,
+  headers: response.headers
+});
+async function readFailure(response) {
+  if (response.ok && response.headers.get("content-type")?.includes("text/event-stream")) return { response, body: "" };
+  let body;
+  try {
+    body = await response.text();
+  } catch (error) {
+    if (response.ok) throw error;
+    console.warn("[amsg:llm-retry] \u62A5\u9519\u6B63\u6587\u6CA1\u8BFB\u5B8C\uFF0C\u53EA\u6309\u72B6\u6001\u7801\u5904\u7406", response.status, error);
+    body = "";
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  const nonCompletion = response.ok ? parseNonCompletion(body) : null;
+  return {
+    response: new Response(body || null, { status: response.status, statusText: response.statusText, headers }),
+    status: response.ok ? nonCompletion && statusInOkBody(nonCompletion) || void 0 : isNotRetryable(response) ? void 0 : response.status,
+    body: response.ok && !nonCompletion ? "" : body
+  };
+}
+function isChatRequest(resource, init) {
+  if (init?.method?.toUpperCase() !== "POST" || typeof init.body !== "string") return false;
+  const url = resource instanceof Request ? resource.url : String(resource);
+  return isAnthropicEndpoint(url) || /\/chat\/completions\/?(?:\?|$)/.test(url);
+}
+function installLlmRetryFetch() {
+  const send = globalThis.fetch;
+  if (send.__sullyLlmRetry) return;
+  const retrying = async (resource, init) => {
+    const fire = sending === "once" ? null : sending;
+    const singleTry = sending === "once" || fire?.singleTry;
+    sending = null;
+    const handled = init?.__sullyRetryHandled;
+    if (handled || !(fire || isChatRequest(resource, init))) return send(resource, init);
+    for (let retried = 0; ; retried++) {
+      const startedAt = Date.now();
+      const { response, status, body } = await readFailure(await send(resource, init));
+      if (fire && isOutOfQuota(body) && (response.ok || response.status === 429 || response.status >= 500)) {
+        fire.quotaStatus = status ?? response.status;
+        return asOutOfQuota(response, body);
+      }
+      if (!status || singleTry) return response;
+      const at = Date.now();
+      const delay = llmRetryDelay({ status, body, retried, elapsedMs: at - startedAt, retryAfter: response.headers.get("retry-after") });
+      if (delay === null) return response;
+      console.warn(`[amsg:llm-retry] \u7B2C ${retried + 1} \u6B21\u8BF7\u6C42\u8FD4\u56DE ${status}\uFF0C${delay} \u6BEB\u79D2\u540E\u91CD\u8BD5\uFF08${retried + 1}/${LLM_RETRY_LIMIT}\uFF09`);
+      try {
+        await sleep(delay, init?.signal);
+      } catch {
+        return response;
+      }
+      fire?.failed.push({ at, status });
+    }
+  };
+  retrying.__sullyLlmRetry = true;
+  retrying.__sullyAnthropic = send.__sullyAnthropic;
+  globalThis.fetch = retrying;
 }
 
 // utils/monthlyRecall.ts
@@ -2319,7 +2464,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3623,7 +3768,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-KBDFBQFR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -4865,11 +5010,12 @@ function storedStateBytes(value) {
   const sliceCount = splitStateValue(value).length;
   return buildChunkedRootValue(sliceCount).length + 2 * bytes + sliceCount * ENCRYPTED_ROW_OVERHEAD;
 }
-function findOversizeQuotaNamespaces(entries, limits) {
+function findOversizeQuotaNamespaces(entries, limits, hitBytes = /* @__PURE__ */ new Map()) {
   const totals = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    if (typeof entry.value !== "string" || !limits.has(entry.namespace)) continue;
-    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + storedStateBytes(entry.value));
+    if (!limits.has(entry.namespace)) continue;
+    const bytes = typeof entry.value === "string" ? storedStateBytes(entry.value) : hitBytes.get(entry) || 0;
+    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + bytes);
   }
   const oversize = /* @__PURE__ */ new Map();
   for (const [namespace, storedBytes] of totals) {
@@ -4877,6 +5023,20 @@ function findOversizeQuotaNamespaces(entries, limits) {
     if (storedBytes > maxStoredBytes) oversize.set(namespace, { storedBytes, maxStoredBytes });
   }
   return oversize;
+}
+async function readHitBytes({ db, userId, hits, limits }) {
+  const limited = [...hits.keys()].filter((entry) => limits.has(entry.namespace));
+  if (limited.length === 0 || typeof db.getClientStateUsage !== "function") return /* @__PURE__ */ new Map();
+  const namespaces = [...new Set(limited.map((entry) => entry.namespace))];
+  const usage = await db.getClientStateUsage(userId, namespaces.map((namespace) => ({
+    namespace,
+    chunkNamespace: chunkNamespaceFor(namespace)
+  })));
+  const stored = new Map(namespaces.map((namespace, i) => [
+    namespace,
+    new Map((usage[i] || []).map((root) => [root.key, root.storedBytes]))
+  ]));
+  return new Map(limited.map((entry) => [entry, stored.get(entry.namespace).get(entry.key) || 0]));
 }
 async function enforceClientStateQuota({ db, userId, limits, protectedKeys }) {
   if (protectedKeys.size === 0) return 0;
@@ -4920,7 +5080,15 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
   const nowFn = typeof now === "function" ? now : Date.now;
   const at = nowFn();
   const { hits, skippedEntries, valueRequired } = await matchHashEntries({ db, userId, userKey, entries: allEntries, at });
-  const entries = allEntries.filter((entry) => !isHashOnlyEntry(entry) || hits.has(entry));
+  const limits = planClientStateQuota(quota);
+  const oversize = findOversizeQuotaNamespaces(allEntries, limits, await readHitBytes({ db, userId, hits, limits }));
+  const overQuota = [];
+  const entries = allEntries.filter((entry) => {
+    if (isHashOnlyEntry(entry) && !hits.has(entry)) return false;
+    const over = entry.value === null ? void 0 : oversize.get(entry.namespace);
+    if (over) overQuota.push({ entry, ...over });
+    return !over;
+  });
   const tagValues = db.clientStateValueHash === true;
   const physicalRows = [];
   const cleanups = [];
@@ -5003,7 +5171,8 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
       skipped: skippedEntries.length,
       deleted: 0,
       skippedEntries,
-      ...valueRequired.length > 0 ? { valueRequired } : {}
+      ...valueRequired.length > 0 ? { valueRequired } : {},
+      ...overQuota.length > 0 ? { overQuota } : {}
     };
   }
   const result = await db.upsertClientState(userId, physicalRows, cleanups, at);
@@ -5039,7 +5208,6 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
       deleted++;
     }
   }
-  const limits = planClientStateQuota(quota);
   const protectedKeys = /* @__PURE__ */ new Map();
   for (const entry of entries) {
     if (entry.value === null || !limits.has(entry.namespace)) continue;
@@ -5060,7 +5228,8 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
     ...unknown > 0 ? { unknown } : {},
     ...evicted > 0 ? { evicted } : {},
     ...unchanged > 0 ? { unchanged } : {},
-    ...valueRequired.length > 0 ? { valueRequired } : {}
+    ...valueRequired.length > 0 ? { valueRequired } : {},
+    ...overQuota.length > 0 ? { overQuota } : {}
   };
 }
 async function sha256Hex(bytes) {
@@ -5726,7 +5895,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
     );
   }
   const nowFn = typeof ctx._agenticNow === "function" ? ctx._agenticNow : Date.now;
-  const sleep2 = typeof ctx._agenticSleep === "function" ? ctx._agenticSleep : defaultSleep;
+  const sleep3 = typeof ctx._agenticSleep === "function" ? ctx._agenticSleep : defaultSleep;
   const { readState, writeState: writeSettledState } = createStateAccessors({
     db: ctx.db,
     userId: task.user_id,
@@ -6063,7 +6232,7 @@ async function runAgenticFire({ task, decryptedPayload, userKey, ctx }) {
       ctx,
       hooks,
       nowFn,
-      sleep: sleep2,
+      sleep: sleep3,
       readState,
       writeState,
       emitResult,
@@ -6142,7 +6311,7 @@ async function runFireChain({
   ctx,
   hooks,
   nowFn,
-  sleep: sleep2,
+  sleep: sleep3,
   readState,
   writeState,
   emitResult,
@@ -6307,7 +6476,7 @@ async function runFireChain({
         occurrenceMs,
         task,
         userKey,
-        sleep: sleep2,
+        sleep: sleep3,
         scratch,
         readState,
         writeState,
@@ -6426,7 +6595,7 @@ async function sendHookPushPayloads({
   occurrenceMs,
   task,
   userKey,
-  sleep: sleep2,
+  sleep: sleep3,
   scratch,
   readState,
   writeState,
@@ -6487,7 +6656,7 @@ async function sendHookPushPayloads({
       }
       sentCount++;
       progress.sentCount = sentCount;
-      if (willPush[i] && i < lastPushIndex) await sleep2(SLEEP_BETWEEN_MESSAGES_MS);
+      if (willPush[i] && i < lastPushIndex) await sleep3(SLEEP_BETWEEN_MESSAGES_MS);
     }
   } catch (error) {
     markUnrecoverablePartialDelivery(error, { outboxed, pushedCount });
@@ -11348,7 +11517,7 @@ function createClientStateHandler(ctx) {
       return err3(400, "TOO_MANY_STATE_ENTRIES", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_REQUEST} \u6761`, { count: entries.length });
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-    const valid = [];
+    const accepted = /* @__PURE__ */ new Map();
     const rejected = [];
     for (let i = 0; i < entries.length; i++) {
       const rejection = validateEntry(entries[i], i, maxValueBytes);
@@ -11357,37 +11526,30 @@ function createClientStateHandler(ctx) {
       } else {
         const entry = entries[i];
         const guard = entry.version ?? entry.builtAt;
-        valid.push({ index: i, entry: guard !== void 0 ? { ...entry, version: guard } : entry });
+        accepted.set(guard !== void 0 ? { ...entry, version: guard } : entry, i);
       }
     }
-    const quotaLimits = planClientStateQuota(ctx.clientStateQuota);
-    const oversize = findOversizeQuotaNamespaces(valid.map((item) => item.entry), quotaLimits);
-    const accepted = [];
-    for (const { index, entry } of valid) {
-      const over = typeof entry.value === "string" ? oversize.get(entry.namespace) : void 0;
-      if (over) {
-        rejected.push(rejectEntry(
-          entry,
-          index,
-          "STATE_QUOTA_EXCEEDED",
-          `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
-          over
-        ));
-      } else {
-        accepted.push(entry);
-      }
-    }
-    rejected.sort((a, b) => a.index - b.index);
     if (typeof db.upsertClientState !== "function") {
       return err3(501, "CLIENT_STATE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state");
     }
-    const { upserted, skipped, deleted, evicted, skippedEntries, unknown, unchanged, valueRequired } = await writeClientStateEntries({
+    const { upserted, skipped, deleted, evicted, skippedEntries, unknown, unchanged, valueRequired, overQuota = [] } = await writeClientStateEntries({
       db,
       userId,
       userKey,
-      entries: accepted,
+      entries: [...accepted.keys()],
       quota: ctx.clientStateQuota
     });
+    for (const { entry, ...over } of overQuota) {
+      const index = accepted.get(entry);
+      rejected.push(rejectEntry(
+        entry,
+        index,
+        "STATE_QUOTA_EXCEEDED",
+        `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
+        over
+      ));
+    }
+    rejected.sort((a, b) => a.index - b.index);
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
@@ -11540,7 +11702,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.1.0" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.1.1" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
@@ -16195,7 +16357,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-22.3";
+var AMSG_BUNDLE_VERSION = "2026-12-23";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -18006,7 +18168,7 @@ var readUpstreamCause = (status, body) => {
   return [head, message].filter(Boolean).join(": ") || null;
 };
 var STATE_FORWARD_BACKOFF_MS = [0, 400, 1200];
-var sleep = (ms) => new Promise((resolve) => {
+var sleep2 = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 var GZIP_MAGIC = [31, 139];
@@ -18146,7 +18308,7 @@ var handleInstantChat = async (args) => {
     for (let attempt = 0; attempt < stateBackoffMs.length; attempt += 1) {
       if (attempt > 0) {
         console.warn(`[amsg:instant-chat] ${label}\u7B2C ${attempt} \u6B21\u6CA1\u5199\u8FDB\u53BB\uFF08${cause ?? response.status}\uFF09\uFF0C\u91CD\u8BD5`);
-        await sleep(stateBackoffMs[attempt]);
+        await sleep2(stateBackoffMs[attempt]);
       }
       response = await upstream2.fetch(
         new Request(internalUrl(path), {
@@ -22577,9 +22739,18 @@ var RESCUE_PAGE_SCRIPT = `
 
 // worker/amsg/src/index.ts
 installAnthropicFetch(false);
+installLlmRetryFetch();
 var rescueDeps = (env) => ({
   sendPush: (subscription, payload) => buildWorkerConfig(env).webpush.sendNotification(subscription, payload)
 });
+var recordRetriedCalls = (stash, scratch) => {
+  const retry = getFireLlmRetry(scratch);
+  const calls = stash.modelCalls ?? (stash.modelCalls = []);
+  while (retry && retry.recorded < retry.failed.length && calls.length < 20) {
+    const { at, status } = retry.failed[retry.recorded++];
+    calls.push(makeModelCall({ index: calls.length + 1, completedAt: at, causes: stash.nextCallCauses ?? [], ok: false, status }));
+  }
+};
 var getFireStash = (scratch) => scratch?.fire;
 var REPLY_IN_FLIGHT_DEFER_MS = 45e3;
 var AWAY_DUE_TOLERANCE_MS = 6e4;
@@ -22830,6 +23001,9 @@ var sendInstantErrorPush = async (args) => {
   }
 };
 var amsgFireSettled = async (info) => {
+  if (typeof info.llmCalls === "number") {
+    info = { ...info, llmCalls: info.llmCalls + (getFireLlmRetry(info.scratch)?.failed.length ?? 0) };
+  }
   if (await settleReproduction(info)) return;
   if (await settleCloudGenFire(info)) return;
   const lifeReminderId = readLifeReminderId(info.metadata);
@@ -22848,10 +23022,11 @@ var amsgFireSettled = async (info) => {
   const committed = !cancelled && (info.outboxed === true || stash.actionResultCommitted === true);
   const delivered = committed || (info.sentCount ?? 0) > 0;
   if (stash.instant && stash.taskUuid && !committed && !stash.modelCallsReceiptSent) {
+    recordRetriedCalls(stash, info.scratch);
     const calls = stash.modelCalls ?? (stash.modelCalls = []);
     const attempted = typeof info.llmCalls === "number" && Number.isInteger(info.llmCalls) ? Math.min(info.llmCalls, 32) : calls.length;
     while (calls.length < attempted) {
-      const status = info.error?.llmStatus;
+      const status = getFireLlmRetry(info.scratch)?.quotaStatus ?? info.error?.llmStatus;
       calls.push(makeModelCall({
         index: calls.length + 1,
         completedAt: Date.now(),
@@ -23964,7 +24139,7 @@ ${mcpTailReminder}` : "");
           console.warn("[amsg:emotion] \u5B9A\u65F6\u89E6\u53D1\u53D6\u4E0D\u5230\u526F API \u51ED\u636E\uFF0C\u8FD9\u4E00\u8F6E\u4E0D\u8BC4\u4F30");
           return { raw: null, error: null };
         }
-        return runAmsgEmotionEval(
+        const evaluate = () => runAmsgEmotionEval(
           spec,
           evalApi,
           [{ role: "system", content: prompt }],
@@ -23972,6 +24147,7 @@ ${mcpTailReminder}` : "");
           void 0,
           ctx.signal
         );
+        return ctx.task.retryCount ? sendOnce(evaluate) : evaluate();
       })();
     }
     return {
@@ -24006,6 +24182,7 @@ ${mcpTailReminder}` : "");
     stash.llmRounds = (stash.llmRounds ?? 0) + 1;
     const roundRawUsage = ctx.usage ?? ctx.llmResponse?.usage;
     if (stash.instant) {
+      recordRetriedCalls(stash, ctx.scratch);
       const calls = stash.modelCalls ?? (stash.modelCalls = []);
       calls.push(makeModelCall({
         index: calls.length + 1,
@@ -24463,10 +24640,11 @@ var buildWorkerConfig = (env) => {
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
     // 是否接入 MCP 返回 5 / 12；即时对话再把总超时抬到 INSTANT_TOTAL_TIMEOUT_MS。
-    hooks: amsgHooks,
+    hooks: { ...amsgHooks, onBeforeFire: async (ctx) => trackFireLlm(ctx, await amsgHooks.onBeforeFire(ctx)) },
     leaseHeartbeatMs: 1e3,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
     // 代跑同理：失败结果当场送回客户端，由用户或下次触发重来，不靠 cron 捞重试。
+    // 服务繁忙这类失败已经在同一次触发里短重试过（llmRetryFetch.ts），这里管的是之后的分钟级重试。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
     maxGenerationRetries: (task) => {
       const kind = readTaskKind(task.metadata);

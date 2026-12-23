@@ -128,7 +128,7 @@ const openResetDialog = async () => { for (const item of [...host.querySelectorA
 it('小结生成失败时城市不重置，弹窗里显示原因', async () => {
     await openResetDialog();
     await click(button('确定'));
-    answers[0].resolve(new Response('{}', { status: 500 })); await settle();
+    answers[0].resolve(new Response('{}', { status: 504 })); await settle();
     expect(host.querySelector('.retro-window [role=alert]')).toBeTruthy();
     expect((await load()).createdAt).toBe(1);
 });
@@ -142,7 +142,7 @@ it('主线剧情生成期间重置过的城市不会被旧城市写回', async (
 
 it('主线剧情失败后重置城市，失败提示和重试不带到新城市', async () => {
     roll(0.1); await click(button('吃瓜'));
-    answers[0].resolve(new Response('{}', { status: 500 })); await settle();
+    answers[0].resolve(new Response('{}', { status: 504 })); await settle();
     expect(host.querySelector('[role=alert]')).toBeTruthy();
     vi.mocked(Math.random).mockRestore();
     await openResetDialog(); await click(button('直接结束游戏'));

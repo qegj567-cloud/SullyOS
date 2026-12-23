@@ -1473,14 +1473,6 @@ const storyApiDetail = (value: unknown): string => {
         || storyApiDetail(record.code);
 };
 
-/** 保留上游 4xx 的真正原因，避免调试日志里只剩一条没有信息量的 “API Error 400”。 */
-export const describeStoryApiError = (status: number, data: unknown): string => {
-    const detail = storyApiDetail((data as Record<string, unknown> | null)?.error)
-        || storyApiDetail((data as Record<string, unknown> | null)?.message)
-        || storyApiDetail((data as Record<string, unknown> | null)?.detail);
-    return `API Error ${status}${detail ? `：${detail.slice(0, 500)}` : ''}`;
-};
-
 export const isStoryUserLastCompatibilityError = (message: string): boolean => (
     /(?:last|final)[^\n]{0,80}(?:message|role)[^\n]{0,80}user/i.test(message)
     || /(?:最后|末尾)[^\n]{0,40}(?:消息|角色)[^\n]{0,40}user/i.test(message)

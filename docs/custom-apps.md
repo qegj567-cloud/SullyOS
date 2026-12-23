@@ -441,7 +441,7 @@ App 可以在 `requiredPermissions` 里把几项权限标成必需。宿主在�
 **识图**
 
 - `image` 只收 `data:image/…;base64` 的内嵌图片（png、jpeg、gif、webp、avif，和渲染器 `img src` 同一组），最长 5 MB 个字符（`VISION_IMAGE_MAX_LENGTH`），不收网络地址：没过审的包不能借宿主的请求联网。`prompt` 是可选的提问，最长 2000 字（`VISION_PROMPT_MAX_LENGTH`），不给就让模型描述这张图。
-- 宿主用用户配置的识图 API 发（`utils/visionApi.ts` 的 `describeImageWithVisionApi`，带上 App 的提问和中止信号）。失败不自动重发，和调模型同一条规矩：用户同意一次、计数一次，就只发一次付费请求；主应用自己的识图调用方不受影响（`visionApi.test.ts` 钉着）。用户没配好识图 API（`isVisionApiReady`）时，在查次数和弹确认之前返回 `no_api`。
+- 宿主用用户配置的识图 API 发（`utils/visionApi.ts` 的 `describeImageWithVisionApi`，带上 App 的提问和中止信号）。失败怎么处理和调模型同一条规矩：断网、超时不重发，服务商忙、还没接单时自动再试（见 [`api-call-log.md`](./api-call-log.md#自动重试)），一次调用只确认一次、计数一次（`visionApi.test.ts` 钉着）。用户没配好识图 API（`isVisionApiReady`）时，在查次数和弹确认之前返回 `no_api`。
 - 返回 `{ text }`。失败一律 `model_failed`，报错原文不外漏；达到输出上限没写出正文报 `output_limit`（识图的上限是写死的，公共层按 [`api-call-log.md`](./api-call-log.md) 的约定认）。
 - 进 API 调用记录，写法和调模型一样：归在这个 App 名下，名字带「（自定义 App）」后缀，用途是「自定义 App · 用途名」。
 

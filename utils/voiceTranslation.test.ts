@@ -7,8 +7,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 it.each([
     ['断网', async () => { throw new TypeError('Failed to fetch'); }],
-    ['限流', async () => new Response('{"error":{"message":"slow down"}}', { status: 429 })],
-    ['服务端故障', async () => new Response('{"error":{"message":"boom"}}', { status: 502 })],
+    ['密钥有误', async () => new Response('{"error":{"message":"bad key"}}', { status: 401 })],
+    ['网关超时', async () => new Response('{"error":{"message":"boom"}}', { status: 504 })],
 ])('%s时只请求一次，错误原样抛出', async (_name, respond) => {
     const fetch = vi.fn(respond);
     vi.stubGlobal('fetch', fetch);

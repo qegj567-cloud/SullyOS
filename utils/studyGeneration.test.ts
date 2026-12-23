@@ -38,7 +38,7 @@ beforeEach(() => {
         pending.push({
         prompt: init.body, aborted: () => !!init.signal?.aborted, drop: () => reject(new Error('测试结束')),
         reply: async content => { resolve(Response.json({ choices: [{ message: { content } }] })); await settle(); },
-        fail: async () => { resolve(new Response('{}', { status: 500 })); await settle(); },
+        fail: async () => { resolve(new Response('{}', { status: 504 })); await settle(); },
         });
     })));
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);

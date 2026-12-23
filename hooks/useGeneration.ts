@@ -10,6 +10,8 @@ export interface GenerationView {
     running: boolean;
     /** 「生成中」那句话；没在跑时为空串。 */
     label: string;
+    /** 等自动重试时的「服务繁忙，正在重试（1/2）」，跟在 label 后面显示，不顶掉进度。不用 GenerationStatus 的页面用 generationText 拼。 */
+    notice?: string;
     failure: ErrorAdvice | null;
     /** 还能不能停，开始写库后为 false。不传按能停处理。 */
     canStop?: boolean;
@@ -21,6 +23,9 @@ export interface Generation extends GenerationView {
     /** 见 runGeneration：不抛错，成功返回结果，没发起、停止、失败返回 undefined。 */
     run: <T>(label: string, task: (gen: GenerationTurn) => Promise<T>) => Promise<T | undefined>;
 }
+
+/** 自己写「生成中」那行文字的页面用：进度在前，等自动重试时接上那句话。 */
+export const generationText = ({ label, notice }: Pick<GenerationView, 'label' | 'notice'>): string => [label, notice].filter(Boolean).join(' · ');
 
 /**
  * 订阅一个 key 的生成状态。
@@ -40,6 +45,7 @@ export function useGeneration(key: string, { onSettled }: { onSettled?: (outcome
     return useMemo(() => ({
         running: state.status === 'running',
         label: state.status === 'running' ? state.label : '',
+        notice: state.status === 'running' ? state.notice : undefined,
         failure: state.status === 'failed' ? state.failure : null,
         canStop: state.status === 'running' && state.canStop,
         run, stop, dismiss,

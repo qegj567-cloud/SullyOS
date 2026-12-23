@@ -11,6 +11,15 @@ describe('CallApp runtime references', () => {
     expect(source).toContain("selectedChar?.videoCallPerformanceQuality === 'high'");
   });
 
+  it('视频通话的表演人格和动作编排失败就用本机动作，不自动重试；通话回复照常重试', () => {
+    const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
+    for (const purpose of ['生成视频表演人格', '视频动作排练']) {
+      const end = source.indexOf(`purpose: '${purpose}'`);
+      expect(source.slice(source.lastIndexOf('safeFetchJson(', end), end)).toContain('__sullyAutoRetries: 0');
+    }
+    expect(source.match(/__sullyAutoRetries/g)).toHaveLength(2);
+  });
+
   it('keeps the master call-runtime bridges present beside the custom video stage', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 

@@ -4,6 +4,7 @@ import { CharacterProfile, Message, DateState, DialogueItem, UserProfile, DateOb
 import Modal from '../../components/os/Modal';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useLlmRetryNotice } from '../../hooks/useLlmRetryNotice';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 import DateSettings from './DateSettings';
@@ -263,6 +264,7 @@ const DateSession: React.FC<DateSessionProps> = ({
         setInputGuideSeen(true);
     }, [showInputBox, inputGuideSeen]);
     const [isTyping, setIsTyping] = useState(!!pendingTurn); // Waiting for API
+    const retryNotice = useLlmRetryNotice(`date:${char.id}`);
     const [turnFailure, setTurnFailure] = useState<{ failure: ErrorAdvice; reroll?: boolean } | null>(null);
     /** 阅读和立绘两种模式都在输入框上方写明原因。用户停止的不算。 */
     const showTurnFailure = (error: unknown, reroll = false) => {
@@ -1423,6 +1425,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Input Layer */}
             <div className={`absolute flex justify-center ${expandedInput && inputVisible ? 'inset-0 z-[120] items-center bg-black/40 pointer-events-auto' : 'inset-x-0 bottom-0 z-40 pointer-events-none'} transition-opacity duration-150 ${isTyping || inputVisible ? 'opacity-100' : 'opacity-0'}`}
                 onClick={expandedInput ? (e) => { e.stopPropagation(); setExpandedInput(false); inputFieldRef.current?.focus({ preventScroll: true }); } : undefined}>
+                {isTyping && <span role="status" className="sr-only">{retryNotice}</span>}
                 {isTyping && onStopGeneration && (
                     <button type="button" aria-label="停止生成" onClick={event => {
                         event.stopPropagation();
@@ -1431,7 +1434,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                             addToast('已停止生成', 'info');
                         }
                     }} className="absolute bottom-4 mb-[env(safe-area-inset-bottom)] z-50 pointer-events-auto flex items-center gap-3 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl px-5 h-11 text-white text-xs font-bold whitespace-nowrap active:scale-95">
-                        <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>
+                        {retryNotice ? <span aria-hidden="true">{retryNotice}</span> : <span className="flex gap-1 motion-safe:animate-pulse" aria-hidden="true"><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /><i className="w-1 h-1 rounded-full bg-current" /></span>}
                         <span className="w-2.5 h-2.5 rounded-sm bg-current" aria-hidden="true" />停止生成
                     </button>
                 )}

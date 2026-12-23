@@ -67,8 +67,8 @@ describe('手账生成：请求失败与模型不写', () => {
     });
 
     it('其他请求错误也只发一次，由用户决定重试', async () => {
-        fetchMock.mockResolvedValue(httpError(500));
-        await expect(compose(['a'])).rejects.toMatchObject({ status: 500 });
+        fetchMock.mockResolvedValue(httpError(504));
+        await expect(compose(['a'])).rejects.toMatchObject({ status: 504 });
         fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
         await expect(compose(['a'])).rejects.toBeInstanceOf(HandbookRequestError);
         expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -91,7 +91,7 @@ describe('手账生成：请求失败与模型不写', () => {
     it('有人写成、有人请求失败：保留写成的，并列出失败的人', async () => {
         const valid = JSON.stringify([{ slotId: charSlot.id, text: '今天下雨了', payload: undefined }]);
         fetchMock
-            .mockResolvedValueOnce(httpError(502))
+            .mockResolvedValueOnce(httpError(504))
             .mockImplementation(async () => okReply(valid));
         const result = await compose(['a', 'b']);
         expect(result.failedNames).toEqual(['小甲']);

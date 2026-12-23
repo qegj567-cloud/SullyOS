@@ -1,6 +1,6 @@
 import GenerationStatus from '../../os/GenerationStatus';
 import { describeGenerationError } from '../../../utils/generationRuns';
-import { annotateFailure, explainFailure, logShownInPlace } from '../../../utils/requestFailure';
+import { logShownInPlace } from '../../../utils/requestFailure';
 import type { ErrorAdvice } from '../../../utils/errorSelfCheck';
 import {meetingAppearance} from '../../../utils/meetingAppearance';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,11 +27,12 @@ import { throwIfAborted } from '../../../utils/abortSignal';
 import { Archive, ArrowBendDownRight, ArrowClockwise, ArrowLeft, Broadcast, CaretDown, CaretLeft, CaretRight, ChatCircleDots, Clock, Database, DownloadSimple, Eye, EyeSlash, FilmSlate, GearSix, HeartStraight, Key, MapPin, PaperPlaneTilt, PencilSimple, SlidersHorizontal, SpinnerGap, Trash, X } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
+import { useLlmRetryNotice } from '../../../hooks/useLlmRetryNotice';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import type { CharacterProfile, Message, StoryTheaterArchive, StoryTheaterEntry, StoryTheaterMask, StoryTheaterPreset } from '../../../types';
 import { DB } from '../../../utils/db';
 import { ContextBuilder } from '../../../utils/context';
-import { safeResponseJson, extractContent } from '../../../utils/safeApi';
+import { safeFetchJson, extractContent, type SafeFetchInit } from '../../../utils/safeApi';
 import {
     appendStoryAffinityInputs,
     appendStoryUserTurn,
@@ -50,7 +51,6 @@ import {
     reconcileStoryAffinityScores,
     dedupeTheaterWorldbooks,
     describeEmptyStoryCompletion,
-    describeStoryApiError,
     estimateStoryTokens,
     formatActorRecentMessages,
     formatStoryTheaterExport,
@@ -322,6 +322,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
     const [input, setInput] = useState('');
     const [sending, setSending] = useState(false);
+    const retryNotice = useLlmRetryNotice(`story:${entry.id}`);
     const [canStop, setCanStop] = useState(false);
     const [sendFailure, setSendFailure] = useState<{ failure: ErrorAdvice; rerollTarget?: Message; continued: boolean } | null>(null);
     const generationRef = useRef<MeetingGeneration | null>(null);
@@ -650,22 +651,16 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
     ): Promise<string> => {
         const generationSettings = prepareStoryGenerationSettings(settings, entry.omitSamplingParams === true);
         throwIfAborted(generation.signal);
-        const response = await generation.wait(fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await generation.wait(safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             signal: generation.signal,
             __sullyHandlesFailure: () => generation.signal.aborted,
             __sullyShownInPlace: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }),
-            __sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose },
-        } as RequestInit));
-        // describeEmptyStoryCompletion 自己认「达到输出上限」，并指向剧情自己的「最大输出」
-        const data = await generation.wait(safeResponseJson(response, undefined, { allowEmptyAtOutputLimit: true }));
-        if (!response.ok) {
-            const error = new Error(describeStoryApiError(response.status, data));
-            annotateFailure(error, { httpStatus: response.status, advice: explainFailure(response, error, response.status) });
-            throw error;
-        }
+            // describeEmptyStoryCompletion 自己认「达到输出上限」，并指向剧情自己的「最大输出」
+            __sullyAllowEmptyOutput: true,
+        } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', ...theaterCharMeta, purpose }));
         const reportedPromptTokens = Number(data?.usage?.prompt_tokens);
         if (Number.isFinite(reportedPromptTokens) && reportedPromptTokens > 0) onPromptTokens?.(reportedPromptTokens);
         const content = extractContent(data).trim();
@@ -858,7 +853,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
         failedArchiveThisTurn.current = false;
         setSendFailure(null);
         setSending(true);
-        const generation = new MeetingGeneration(rerollTarget ? '重随剧情见面' : '剧情见面生成');
+        const generation = new MeetingGeneration(rerollTarget ? '重随剧情见面' : '剧情见面生成', `story:${entry.id}`);
         generationRef.current = generation;
         setCanStop(true);
         let savedInput = false;
@@ -1196,7 +1191,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                         {archiveError ? '重试归档' : '立即归档'}
                     </button>}
                 </div>}
-                {memoryStatus && <div className='mb-2 flex items-center gap-2 text-[10px] text-violet-600'><SpinnerGap size={13} className='animate-spin' />{memoryStatus}</div>}
+                {(retryNotice || memoryStatus) && <div role='status' className='mb-2 flex items-center gap-2 text-xs text-violet-600'><SpinnerGap size={13} className='animate-spin' />{retryNotice || memoryStatus}</div>}
                 <GenerationStatus tone='light' className='mb-2'
                     generation={{ running: false, label: '', failure: sendFailure?.failure ?? null, stop: () => {}, dismiss: () => setSendFailure(null) }}
                     onRetry={() => void send(sendFailure?.rerollTarget, sendFailure?.continued)} />

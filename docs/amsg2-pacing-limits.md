@@ -47,7 +47,7 @@
 - **升级窗口**：worker 换了新版、前端还没刷新时，云端没有 limits 那份。这时连发上限退回读老 fire_pack 上的 `maxUnansweredSends`，其余几项按默认值。前端第一次上传上下文就会带上 limits。
 - **每日计数**：`daily_sends` 记录，在同一个命名空间里。worker 在 fire 收尾时累加，只记定时触发，按**用户那边的日期**（fire_pack 的 `userTzId`）。里面两个数：
   - `sends`：发出去几次，多段气泡只算一次；
-  - `llmCalls`：调了几次模型，失败和判空的也算。这个数要上游 amsg-server 在收尾 hook 上报 `llmCalls` 才有，老版本上游没有这一项。
+  - `llmCalls`：调了几次模型，失败和判空的也算，同一次触发里短重试的那几次也算（见总纲「失败后的重试」）。它只用来显示，不参与任何上限。这个数要上游 amsg-server 在收尾 hook 上报 `llmCalls` 才有，老版本上游没有这一项。
   面板上「今天 TA 已主动联系你 N 次」读的就是这份。推送失败、但整批已经落进服务端收件箱的（收尾 hook 上 `outboxed` 为真），按「发出去了」记：上游重试时只补推原文，不会重新生成，而且补推那一跳不再调任何 hook。
 - **重复任务连续没回**：self_log 上的 `recurringSends`，按任务的 `clientTaskId` 各记各的，用户一开口就和连发计数一起清零。
 

@@ -102,7 +102,7 @@ const discuss = async (text: string) => {
     await edit(input, text);
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))); await settle();
 };
-const fail = async () => { answer(new Response('{}', { status: 500 })); await settle(); };
+const fail = async () => { answer(new Response('{}', { status: 504 })); await settle(); };
 const stop = async (node: Element | null | undefined) => { vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000); await click(node); vi.mocked(Date.now).mockRestore(); };
 
 it('讨论失败后重试用原来那条，不重复写入', async () => {

@@ -174,6 +174,18 @@ describe('regenerateEventBoxSummary', () => {
         seen.mockRestore();
     });
 
+    it('自动压缩时服务商一直忙：停在这个盒子，下一个不再请求', async () => {
+        const seen = vi.spyOn(console, 'error').mockImplementation(() => {});
+        for (const id of ['box-1', 'box-2']) await EventBoxDB.save({ ...box(), id, liveMemoryIds: ['live-1', 'live-2', 'live-3', 'live-4'] });
+        mocks.safeFetchJson.mockReset();
+        const busy = Object.assign(new Error('API Error 503: overloaded'), { httpStatus: 503 });
+        mocks.safeFetchJson.mockRejectedValue(busy);
+        expect(await maybeCompressEventBoxes(['box-1', 'box-2'], llmConfig, embeddingConfig, '角色甲')).toMatchObject({ compressed: 0, error: busy });
+        expect(mocks.safeFetchJson).toHaveBeenCalledTimes(1);
+        expect(seen).toHaveBeenCalledTimes(1);
+        seen.mockRestore();
+    });
+
     it('自动压缩途中停止：安静结束，不进「查看报错」，也不再压下一个盒子', async () => {
         const seen = vi.spyOn(console, 'error').mockImplementation(() => {});
         await EventBoxDB.save({ ...box(), liveMemoryIds: ['live-1', 'live-2', 'live-3', 'live-4'] });

@@ -5,7 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
-import { ActiveMsgClient } from './activeMsgClient';
+import { ActiveMsgClient, putClientStateOrThrow } from './activeMsgClient';
+import { ActiveMsgStore } from './activeMsgStore';
 import { readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
 import { DB } from './db';
 
@@ -178,4 +179,29 @@ it('没配主动消息 2.0 时删角色也清掉还没看的梦，只清这个�
     expect(readCloudGenPending('dream', 'other')).toEqual({ t: 2 });
     expect(cancel).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
+});
+
+it('重置全部数据：清完云端到删完本机之间不再同步，重置没成时恢复', async () => {
+    const ref = await mountOS();
+    await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://amsg.test', enabled: true });
+    vi.spyOn(ActiveMsgClient, 'listAllTasks').mockResolvedValue([]);
+    vi.spyOn(ActiveMsgClient, 'clearClientState').mockResolvedValue({ deleted: 1, toolConfigRestored: false });
+    vi.spyOn(ActiveMsgClient, 'deleteLlmCredentials').mockResolvedValue(0);
+    vi.spyOn(ActiveMsgClient, 'deleteRemotePushSubscription').mockResolvedValue(undefined as any);
+    const send = vi.fn(async () => ({ success: true }));
+    const sync = () => putClientStateOrThrow({ syncClientState: send, getKnownServerFeatures: () => null } as any,
+        [{ namespace: 'amsg:char:c1', key: 'fire_pack', value: '{}', updatedAt: 1 }], '同步');
+    let during: unknown;
+    vi.spyOn(ActiveMsgStore, 'deleteDB').mockImplementation(async () => {
+        during = await sync().catch((error) => error);
+        throw new Error('本机数据库被占用');
+    });
+
+    let result: unknown;
+    await act(async () => { result = await ref.os.resetSystem(); });
+    expect(result).toEqual({ status: 'failed' });
+    expect(during).toBeInstanceOf(Error);
+    expect(send).not.toHaveBeenCalled();
+    await sync();
+    expect(send).toHaveBeenCalledTimes(1);
 });

@@ -37,3 +37,9 @@ it('失败时写明原因', () => {
     expect(host.textContent).toContain('同步中断');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('API 请求失败');
 });
+
+it('等自动重试时在生成画面里写明', () => {
+    const { host } = render({ running: true, label: '正在生成', notice: '服务繁忙，正在重试（1/2）' });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('服务繁忙，正在重试（1/2）');
+    expect(host.textContent).toContain('正在窥视 小明');
+});

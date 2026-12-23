@@ -63,7 +63,7 @@ import { canSynthesizeSpeech, providerUsesRawVoiceMarkup, synthesizeSpeechDetail
 import { CollaborationStore } from './store';
 import { lastTurnUserMessage, setLiveTurn, useLiveTurns } from './liveTurns';
 import GenerationStatus from '../../components/os/GenerationStatus';
-import { useGeneration } from '../../hooks/useGeneration';
+import { generationText, useGeneration } from '../../hooks/useGeneration';
 import { getGenerationState, runGeneration, stopGeneration } from '../../utils/generationRuns';
 import { changeMakerSelection } from './makerSelection';
 import { COLLABORATION_LIBRARY_GROUP_LABELS, collaborationLibraryGroupOf, type CollaborationLibraryGroup } from './chatLibrary';
@@ -2921,7 +2921,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                     ? streamingRichOutput.text
                       ? <CollaborationMarkdownView content={streamingRichOutput.text} />
                       : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{streamingRichLabel}</span>
-                    : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{generation.label}</span>}
+                    : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{generationText(generation)}</span>}
                 </div>
               </div>
             )}

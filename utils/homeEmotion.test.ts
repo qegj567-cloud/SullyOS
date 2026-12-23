@@ -3,7 +3,7 @@ import {parseHomeEmotion,emotionCompanionPolicy,emotionCooldown,structuredHomeEm
 import {loadHomeEmotion} from './homeEmotionLoader';
 const mocks=vi.hoisted(()=>({get:vi.fn(),save:vi.fn()}));
 vi.mock('./db',()=>({DB:{getAssetRaw:mocks.get,saveAssetRaw:mocks.save}}));
-vi.mock('./safeApi',()=>({safeResponseJson:(r:Response)=>r.json()}));
+vi.mock('./safeApi',()=>({safeFetchJson:async(url:string,init:any)=>(await fetch(url,init)).json()}));
 const base={approach:.2,follow:.2,sit:.3,warmth:.4};
 const value={energy:-.5,approach:.5,interaction:-.5};
 const char={id:'c',scheduleFeatureEnabled:true,emotionConfig:{enabled:true},activeBuffs:[{name:'m',label:'委屈但想靠近',intensity:2,homeBehavior:value,homeBehaviorAt:100}]} as any;

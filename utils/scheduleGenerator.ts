@@ -7,7 +7,7 @@ import { scheduleActivityKey, startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
 import { throwIfAborted } from './abortSignal';
-import { safeFetchJson, safeResponseJson, extractContent, extractJson } from './safeApi';
+import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
@@ -19,6 +19,7 @@ import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} fr
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
 import { getCloudGenJob, subscribeCloudGenJobs } from './cloudGen/registry';
+import { relayLlmRetryNotice } from './llmRetryNotice';
 import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
 export { getFlowNarrativeKey, isScheduleFeatureOn } from './scheduleFeature';
@@ -495,6 +496,7 @@ async function waitForRound(round: ScheduleRound, signal?: AbortSignal): Promise
     // 用户发起的那一处会在原处写明失败，这一轮的请求跟着标上；只剩自动生成在等时撤掉，失败照常进「查看报错」
     const shown = isShownInPlace({ signal });
     if (shown && ++round.shownBy === 1) markSignalShownInPlace(round.signal);
+    relayLlmRetryNotice(round.signal, signal);
     let leave!: () => void;
     const left = new Promise<never>((_, reject) => {
         leave = () => {
@@ -673,7 +675,7 @@ ${chatSummary}
 
     const finish = startContractActivity('正在更新角色日程独白');
     try {
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
@@ -682,15 +684,8 @@ ${chatSummary}
                 temperature: 0.85,
                 max_tokens: MIN_FIXED_OUTPUT_TOKENS
             }),
-            __sullyMeta: { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' },
-        } as RequestInit);
-
-        if (!response.ok) {
-            console.error('[Schedule/Evolve] API error:', response.status);
-            return null;
-        }
-
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, { appName: '日程系统', charId: char.id, charName: char.name, purpose: '进化意识流' });
         // extractContent 已剥思维链 + trim（正文为空时返回空串，不拿思考补）；这里只再去掉外层引号包裹
         let content = extractContent(data).replace(/^["']|["']$/g, '').trim();
 

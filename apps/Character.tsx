@@ -46,6 +46,7 @@ import { parseGeneratedImpression } from '../utils/impressionGeneration';
 import { writeBackToCharacter } from '../utils/characterWriteBack';
 import { runGeneration } from '../utils/generationRuns';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { isStillBusy } from '../utils/requestFailure';
 import { throwIfAborted } from '../utils/abortSignal';
 import { failureText, memoryRunKey, partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
 import { useGeneration } from '../hooks/useGeneration';
@@ -913,6 +914,8 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
                     console.warn(`[批量总结] ${date} 未完成`, e);
                     failedDates.push(date);
                     lastError = e;
+                    // 服务商一直忙：后面的日期不再试，一起记为未完成，点「重试」接着跑
+                    if (isStillBusy(e)) { failedDates.push(...dates.slice(i + 1)); break; }
                 }
                 await new Promise(r => setTimeout(r, 500));
             }

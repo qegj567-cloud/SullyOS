@@ -28,6 +28,7 @@ import type { LightLLMConfig } from './pipeline';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
+import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
@@ -307,6 +308,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             onRequestError(err, responded);
             return null;
         }
+        if (isStillBusy(err)) throw err; // 交给 maybeCompressEventBoxes 停下本轮，由它记日志
         console.error(`🗜️ [Compression] LLM 调用失败: ${err?.message || err}`);
         return null;
     }
@@ -730,6 +732,7 @@ export async function maybeCompressEventBoxes(
             else if (llmConfig.deferPlateMaintenance) console.warn(`🗜️ [Compression] ${id} 压缩未完成`, e);
             else console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
             skipped++;
+            if (isStillBusy(e)) break; // 服务商一直忙：其余盒子原样保留，下次触发再压
         }
     }
 
