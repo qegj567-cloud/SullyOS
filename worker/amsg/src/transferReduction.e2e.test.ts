@@ -434,7 +434,7 @@ const syncAll = (scenarios: Scenario[]) => ActiveMsgClient.syncCharFirePacks(sce
 })));
 const statePuts = (requests: SeenRequest[]) => requests.filter((r) => r.method === 'PUT' && r.path === '/client-state');
 
-it('角色多、要补发、要删很多行时，每个请求查库都不超过免费套餐的 50 次', async () => {
+it('角色多、要补发、要删很多行、凭据多时，每个请求查库都不超过免费套餐的 50 次', async () => {
   const world = await boot();
   const scenarios: Scenario[] = [];
   for (let i = 0; i < 9; i += 1) scenarios.push(await makeScenario(`char-transfer-many-${i}`));
@@ -466,6 +466,13 @@ it('角色多、要补发、要删很多行时，每个请求查库都不超过�
   for (let i = 0; i < 30; i += 1) await ActiveMsgClient.writeClientStateValue(amsgStateNamespace(charId), `reasoning:${i}`, '想法');
   expect((await ActiveMsgClient.clearCharClientState(charId)).length).toBeGreaterThanOrEqual(30);
   expect(world.db.prepare('SELECT COUNT(*) AS n FROM client_state WHERE namespace = ?').get(amsgStateNamespace(charId))).toEqual({ n: 0 });
+
+  // 9 个角色各 3 条凭据。
+  const credRows = scenarios.flatMap(({ char }) => ['chat', 'emotion', 'memory'].map((slot) => ({
+    credId: `char:${char.id}/${slot}`, value: { apiUrl: 'https://llm.test/v1', apiKey: 'sk-main', primaryModel: 'main-model' },
+  })));
+  expect(await ActiveMsgClient.putLlmCredentials(credRows, { force: true })).toBe(27);
+  expect(world.db.prepare('SELECT COUNT(*) AS n FROM llm_credentials').get()).toEqual({ n: 27 });
 
   expect(Math.max(...perRequest)).toBeGreaterThan(20); // 真的数到了
   expect(Math.max(...perRequest)).toBeLessThanOrEqual(50);

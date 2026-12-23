@@ -274,8 +274,13 @@ export const forgetAllCredIds = (): void => writeCredFingerprints({});
 /** 底账里现在记着哪些 credId（后台补传按它决定要重算哪几行）。 */
 export const knownCredIds = (): string[] => Object.keys(readCredFingerprints());
 
-/** 上游单批 PUT 的上限，超了要自己切片。 */
-export const CRED_PUT_BATCH_MAX = 100;
+/**
+ * 一次 PUT 最多带的凭据条数，超了要自己切片。
+ *
+ * 上游按条数收到 100 条，先撞到的是 Cloudflare 免费套餐每次请求 50 次 D1 查询的上限：
+ * 每条要 2 次，另有整批共用的 2 次，最多放得下 24 条（transferReduction.e2e.test.ts 按真上游数着）。
+ */
+export const CRED_PUT_BATCH_MAX = 20;
 
 export const chunkCredRows = (rows: LlmCredentialRow[], size = CRED_PUT_BATCH_MAX): LlmCredentialRow[][] => {
   const out: LlmCredentialRow[][] = [];
