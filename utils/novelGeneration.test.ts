@@ -41,13 +41,13 @@ beforeEach(async () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
     await render();
 });
-afterEach(async () => { answer?.(new Response('{}', { status: 500 })); await settle(); dismissGeneration('novel:write:b1'); dismissGeneration('novel:summary:b1'); await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(async () => { answer?.(new Response('{}', { status: 504 })); await settle(); dismissGeneration('novel:write:b1'); dismissGeneration('novel:summary:b1'); await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('重新生成失败时旧段落还在，请求里不带旧段落', async () => {
     await reroll();
     expect(segments.map(s => s.content)).toEqual(['用户写的', '旧的续写']);
     expect((fetch as any).mock.calls[0][1].body).not.toContain('旧的续写');
-    await reply(new Response('{}', { status: 500 }));
+    await reply(new Response('{}', { status: 504 }));
     expect(segments.map(s => s.content)).toEqual(['用户写的', '旧的续写']);
 });
 
@@ -57,7 +57,7 @@ it('发送失败后重试，用户那段只写入一次，并沿用原来的内�
     const send = [...host.querySelectorAll('button')].filter(item => item.className.includes('w-11 h-11')).at(-1)!;
     await act(async () => { send.click(); send.click(); }); await settle();
     expect(fetch).toHaveBeenCalledOnce();
-    await reply(new Response('{}', { status: 500 }));
+    await reply(new Response('{}', { status: 504 }));
     expect(host.querySelector('[role=alert]')).toBeTruthy();
     expect(os.addToast).not.toHaveBeenCalled();
     await render(); await click(button('重试'));
@@ -91,7 +91,7 @@ it('返回里没有可用内容时算失败，旧段落不动', async () => {
 
 it('章节总结失败时报错不进正文，也不能归档', async () => {
     await click(host.querySelector('button[title="结束本章"]'));
-    await reply(new Response('{}', { status: 500 }));
+    await reply(new Response('{}', { status: 504 }));
     const text = document.querySelector('textarea.h-64') as HTMLTextAreaElement;
     expect(text.value).toBe('');
     expect(document.querySelector('[role=alert]')?.textContent).toContain('请求失败');
@@ -125,7 +125,7 @@ const writeAndFail = async (text: string) => {
     const input = host.querySelector('textarea') as HTMLTextAreaElement;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })); });
     await click([...host.querySelectorAll('button')].filter(item => item.className.includes('w-11 h-11')).at(-1));
-    await reply(new Response('{}', { status: 500 }));
+    await reply(new Response('{}', { status: 504 }));
 };
 const lastBody = () => (fetch as any).mock.calls.at(-1)[1].body as string;
 

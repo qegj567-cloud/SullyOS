@@ -24,7 +24,7 @@ let serial = 0;
 /** 按顺序给出模型回复；null 表示这次请求失败。 */
 const replies = (...list: Array<object | null>) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
     const next = list.shift();
-    return next ? Response.json({ choices: [{ message: { content: JSON.stringify(next) } }] }) : Response.json({ error: { message: 'busy' } }, { status: 503 });
+    return next ? Response.json({ choices: [{ message: { content: JSON.stringify(next) } }] }) : Response.json({ error: { message: 'busy' } }, { status: 504 });
 });
 const run = async (signal?: AbortSignal, onActivity = vi.fn()) => {
     // 回复前后各有 5 秒的冷却，测试里不真等
@@ -44,7 +44,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('逛完首页后看反应的请求失败：逛过什么仍有记录，并如实报错', async () => {
     replies({ action: 'browse', thinking: '随便看看' }, null);
-    await expect(run()).rejects.toThrow('503');
+    await expect(run()).rejects.toThrow('504');
     expect(await saved()).toEqual(['browse']);
     expect(await messages()).toEqual([expect.stringContaining('咖啡店')]);
 });

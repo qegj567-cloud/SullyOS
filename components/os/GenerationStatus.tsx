@@ -30,7 +30,7 @@ const BUTTON = 'inline-flex min-h-[40px] shrink-0 items-center justify-center ga
 
 /** 一轮生成在原处的状态：生成中（文案 + 停止）或失败（原因 + 重试 + 关闭）。空闲时不显示。规矩见 docs/ui-conventions.md 第六节。 */
 export default function GenerationStatus({ generation, onRetry, layout = 'block', tone = 'light', className = '', text = {} }: GenerationStatusProps) {
-    const { running, label, failure, canStop = true, stop, dismiss } = generation;
+    const { running, label, notice, failure, canStop = true, stop, dismiss } = generation;
     const colors = TONES[tone];
     const inline = layout === 'inline';
 
@@ -38,7 +38,7 @@ export default function GenerationStatus({ generation, onRetry, layout = 'block'
         return (
             <div className={`flex items-center rounded-2xl ${colors.running} ${inline ? 'gap-2.5 px-3 py-1.5' : 'flex-col justify-center gap-3 px-4 py-8 text-center'} ${className}`}>
                 <span aria-hidden="true" className={`shrink-0 rounded-full motion-safe:animate-spin ${colors.spinner} ${inline ? 'h-4 w-4 border-2' : 'h-7 w-7 border-[3px]'}`} />
-                <p role="status" className={`text-[13px] leading-5 ${inline ? 'min-w-0 flex-1 truncate' : 'font-semibold'}`}>{label}</p>
+                <p role="status" className={`text-[13px] leading-5 ${inline ? 'min-w-0 flex-1 truncate' : 'font-semibold'}`}>{notice || label}</p>
                 {/* 不能停时只隐藏、仍占位，写库那一下版面不跳 */}
                 <button type="button" onClick={stop} disabled={!canStop} className={`${BUTTON} ${colors.button} ${canStop ? '' : 'invisible'}`}>{text.stop ?? '停止'}</button>
             </div>

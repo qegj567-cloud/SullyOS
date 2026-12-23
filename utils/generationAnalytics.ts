@@ -30,12 +30,13 @@ function failureReason(error: unknown): string {
     return '内容或其他';
 }
 
-/** retrying：上一轮失败后再次发起。 */
-export function trackGenerationOutcome(key: string, outcome: 'done' | 'failed' | 'stopped', retrying: boolean, error?: unknown): void {
+/** retrying：上一轮失败后再次发起。autoRetried：这一轮里因服务繁忙自动重试过（utils/llmRetry.ts）。 */
+export function trackGenerationOutcome(key: string, outcome: 'done' | 'failed' | 'stopped', retrying: boolean, autoRetried = false, error?: unknown): void {
     trackEvent('原处生成', {
         功能: key.startsWith('chat:schedule:') ? '日程' : AREAS.get(key.split(':', 1)[0]) ?? '其他',
         结果: outcome === 'done' ? '完成' : outcome === 'stopped' ? '停止' : '失败',
         重试: retrying ? '是' : '否',
+        自动重试: !autoRetried ? '无' : outcome === 'done' ? '重试后完成' : outcome === 'stopped' ? '重试后停止' : '重试后失败',
         ...(outcome === 'failed' ? { 原因: failureReason(error) } : {}),
     });
 }

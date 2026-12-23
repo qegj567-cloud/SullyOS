@@ -10,7 +10,7 @@
 - 使用 `x-api-key` 和 `anthropic-version: 2023-06-01`。仅浏览器增加 `anthropic-dangerous-direct-browser-access: true`；不新建代理，也没有失败后自动换供应商的路径。
 - 支持文本、图片、函数工具、多轮工具结果、JSON 输出意图、thinking 签名、普通 JSON 及 SSE。原生模型名保持用户输入，不增加兼容接口专用的 `-thinking` 后缀。未知内容块明确报错。
 - 当前支持 adaptive thinking 的 Claude 模型把旧的 `enabled/budget_tokens` 转为 `adaptive` 并映射 effort，旧模型保留手动预算。带工具的续答保留原生内容块顺序与完整签名，不能只复制可见正文和 tool_calls。
-- SSE 按 UTF-8 分片解析，保留文本与工具参数增量；`message_stop` 才确认完成，连接提前断开和流内错误向上抛出，取消传到上游。模型请求不因网络失败自动重发。
+- SSE 按 UTF-8 分片解析，保留文本与工具参数增量；`message_stop` 才确认完成，连接提前断开和流内错误向上抛出，取消传到上游。流内错误事件、200 里装着的整包错误只带类型，按官方文档换回对应状态码（认不出类型的整包错误记 502、不自动重试）。模型请求不因网络失败自动重发；服务繁忙时的自动重试见 [`api-call-log.md`](./api-call-log.md#自动重试)。
 
 ## 缓存与用量
 

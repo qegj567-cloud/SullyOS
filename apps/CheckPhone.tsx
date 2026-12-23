@@ -3062,6 +3062,7 @@ ${olderText}
                                 <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: t.sub }} />
                                 <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: t.sub, animationDelay: '0.15s' }} />
                                 <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: t.sub, animationDelay: '0.3s' }} />
+                                {aiGen.notice && <span role="status" className="ml-1 text-[12px] leading-none" style={{ color: t.sub }}>{aiGen.notice}</span>}
                             </div>
                         </div>
                     )}
@@ -3172,12 +3173,13 @@ ${olderText}
                         </div>
                     );})}
                     {talkGen.running && (
-                        <div className="flex justify-center py-3">
+                        <div className="flex items-center justify-center py-3">
                             <div className="flex gap-1.5">
                                 <div className="w-2 h-2 rounded-full animate-dot-pulse" style={{ background: accent }} />
                                 <div className="w-2 h-2 rounded-full animate-dot-pulse" style={{ background: accent, animationDelay: '0.2s' }} />
                                 <div className="w-2 h-2 rounded-full animate-dot-pulse" style={{ background: accent, animationDelay: '0.4s' }} />
                             </div>
+                            {talkGen.notice && <span role="status" className="ml-2 text-[12px] leading-none" style={{ color: accent }}>{talkGen.notice}</span>}
                         </div>
                     )}
                     <div ref={contactEndRef} />

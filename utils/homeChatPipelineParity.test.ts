@@ -106,8 +106,8 @@ it('home includes the same live task list and receipts as ChatApp, and acknowled
  expect(messages.at(-1)?.content).toContain('回到你自己');expect(mark).not.toHaveBeenCalled();
  const fetcher=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response('{"choices":[{"message":{"content":"{\\\"text\\\":\\\"好呀\\\"}"}}]}'));
  await generateHomeReply(args);expect(mark).toHaveBeenCalledWith(char.id,expected.expiredIds);
- mark.mockClear();fetcher.mockResolvedValue(new Response('',{status:503}));
- await expect(generateHomeReply(args)).rejects.toThrow('503');expect(mark).not.toHaveBeenCalled();
+ mark.mockClear();fetcher.mockResolvedValue(new Response('',{status:504}));
+ await expect(generateHomeReply(args)).rejects.toThrow('504');expect(mark).not.toHaveBeenCalled();
 });
 
 it('home retains SAR module state while using its own JSON output protocol',async()=>{

@@ -67,7 +67,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('当天已有完整房间时，重新生成失败保留原样，不再发简化请求', async () => {
-    request.mockResolvedValue(new Response('{}', { status: 500 }));
+    request.mockResolvedValue(new Response('{}', { status: 504 }));
     await mount(complete);
     await forceRefresh();
     expect(request).toHaveBeenCalledTimes(1);
@@ -94,7 +94,7 @@ it('房间已生成、计划写入失败时保留新房间，不再发第二次�
 });
 
 it('当天没有房间时仍用简化版', async () => {
-    request.mockResolvedValueOnce(new Response('{}', { status: 500 })).mockResolvedValueOnce(reply({ welcomeMessage: '你好' }));
+    request.mockResolvedValueOnce(new Response('{}', { status: 504 })).mockResolvedValueOnce(reply({ welcomeMessage: '你好' }));
     await mount();
     await click(button => button.textContent?.trim() === '更新今日房间');
     expect(request).toHaveBeenCalledTimes(2);

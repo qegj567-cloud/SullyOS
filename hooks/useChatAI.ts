@@ -81,7 +81,9 @@ import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../util
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
-import { buildClaudeProxyCompatibilityBody, shouldRetryClaudeProxyCompatibility } from '../utils/claudeProxyCompat';
+import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
+import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
+import type { RequestFailure } from '../utils/requestFailure';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
 import { applyEmotionEvalRaw, extractAssistantText } from '../utils/emotionApply';
 import { announceChatGen, CHAT_GEN_EVENTS } from '../utils/chatGenEvents';
@@ -381,6 +383,7 @@ export async function evaluateEmotionBackground(
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                 method: 'POST', signal,
                 headers,
+                __sullyQuietRetry: true,
                 body: JSON.stringify({
                     ...evalBody,
                     // 跟随全局流式开关（响应由 safeFetchJson 透明拼装，下游 JSON 解析不变）。
@@ -403,6 +406,7 @@ export async function evaluateEmotionBackground(
             data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                 method: 'POST', signal,
                 headers,
+                __sullyQuietRetry: true,
                 body: JSON.stringify({ ...evalBody, stream: false })
             }, 1, 0, evalMeta);
         }
@@ -984,7 +988,7 @@ export const useChatAI = ({
             if (!instantChatRoute) sendProgress.local(!!instantChatVeto || !['disabled', 'char-disabled'].includes(instantChatReadiness.reason ?? ''));
 
             const payload = await replyStep(async () => stageT('payload', buildChatRequestPayload({
-                scene: worldbookScene,
+                scene: worldbookScene, signal: replyRun.signal,
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
@@ -1540,7 +1544,9 @@ export const useChatAI = ({
                 data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                     signal: replyRun.signal,
                     method: 'POST', headers,
-                    body: JSON.stringify({ ...baseReqBody, messages: withAmsg2TaskContext(baseReqBody.messages) })
+                    body: JSON.stringify({ ...baseReqBody, messages: withAmsg2TaskContext(baseReqBody.messages) }),
+                    // 502 可能是下面那种请求形状不兼容，先换兼容请求体，不原样再发
+                    __sullyAutoRetries: status => status === 502 && isClaudeProxyCompatibilityCandidate(baseReqBody) ? 0 : LLM_RETRY_LIMIT,
                 }, 2, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: '聊天回复' }, streamHooks));
             } catch (e) {
                 replyRun.check();
@@ -1551,16 +1557,18 @@ export const useChatAI = ({
                 };
                 // 部分第三方 OpenAI→Claude 中转会把请求形状不兼容包装成 502
                 // bad_response_status_code：thinking 三种方言、tools、尾部 system 单独都能收，
-                // 组合在一起却在上游适配层失败。只对这一条高度特征化的 502 降级一次：
-                // tools 和正文完整保留，system 合到开头，thinking 参数让步。普通网络 502、
-                // 非 Claude、没工具的请求一律不重发，避免无依据地重复计费。
-                if (shouldRetryClaudeProxyCompatibility(requestError, attemptedBody)) {
+                // 组合在一起却在上游适配层失败。只对这一条高度特征化、很快退回又没出过内容的 502 降级一次：
+                // tools 和正文完整保留，system 合到开头，thinking 参数让步。这一发顶掉一次自动重试，
+                // 首发总共不超过 3 次。非 Claude、没工具的 502 按公共规则处理。
+                const compatRetries = claudeProxyCompatibilityRetries(requestError, attemptedBody);
+                if (compatRetries !== null) {
                     console.warn('🧩 [Claude compat] 中转拒绝 thinking + tools 组合，使用兼容请求体重试一次');
                     try {
                         data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                             signal: replyRun.signal,
                             method: 'POST', headers,
                             body: JSON.stringify(buildClaudeProxyCompatibilityBody(attemptedBody)),
+                            __sullyAutoRetries: compatRetries,
                         }, 0, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: 'Claude 中转兼容重试' }, streamHooks));
                         requestError = null;
                     } catch (compatError) {
@@ -1586,10 +1594,13 @@ export const useChatAI = ({
                 // 否则又会在正文里许一遍。块每次请求现算，不写死进 baseReqBody.messages：
                 // 排程开着时这里已切到正文模式，后续由 3.6c 每跳现算；没开排程时现算本就是原样返回。
                 const fallbackBody = buildRejectedToolsFallbackBody(baseReqBody);
+                // 前面发过的（含兼容那次）都算进首发的 3 次里
+                const sent = [...new Set([e, requestError])].reduce<number>((sum, failed) => sum + ((failed as RequestFailure).sends ?? 1), 0);
                 data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
                     signal: replyRun.signal,
                     method: 'POST', headers,
-                    body: JSON.stringify({ ...fallbackBody, messages: withAmsg2TaskContext(fallbackBody.messages) })
+                    body: JSON.stringify({ ...fallbackBody, messages: withAmsg2TaskContext(fallbackBody.messages) }),
+                    __sullyAutoRetries: Math.max(0, LLM_RETRY_LIMIT - sent),
                 }, 0, 0, { appName: '消息', charId: char.id, charName: char.name, purpose: mcpToolResolve ? 'MCP tools 兼容重试' : '排程工具兼容重试' }));
                 // 后续正文工具循环必须继续带着兼容协议；只把它放在这次重试请求里，下一跳
                 // 又退回原 messages，会让模型忘掉工具签名和「每步只输出一行」的约定。

@@ -15,12 +15,15 @@ import { getApiCallAmbientContext, recordApiCall, type ApiCallMeta } from './api
 import { resolveBlobRefsInRequestBody } from './apiBlobRefs';
 import { waitForPalaceRequest } from './memoryPalace/maintenanceMode';
 import { fetchLlm } from './anthropicApi';
-import { isAnthropicEndpoint, readLlmResponseText, type LlmRequestInit, type LlmResponseInfo } from './llmEndpoint';
+import { isAnthropicEndpoint, readLlmResponseText, statusInOkBody, type LlmRequestInit, type LlmResponseInfo } from './llmEndpoint';
 import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking } from './assistantThinking';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
 import { hasProviderConsent } from './providerConsent';
-import { annotateFailure, explainFailure, isShownInPlace, type ShownInPlaceInit } from './requestFailure';
+import { annotateFailure, explainFailure, isNotRetryable, isShownInPlace, type RetryTicket, type RetryTicketInit, type ShownInPlaceInit } from './requestFailure';
+import { LLM_RETRY_LIMIT, llmRetryDelay, type LlmFailure } from './llmRetry';
+import { announceLlmRetry } from './llmRetryNotice';
+import { sleep } from './abortSignal';
 
 const log = makeDebugLogger('api', 'SafeAPI');
 
@@ -46,6 +49,13 @@ export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
     __sullyFixedOutputLimit?: boolean;
     /** Keep an archive request's deadline active until the entire response body has arrived. */
     __sullyTimeoutIncludesBody?: boolean;
+    /**
+     * 对话请求失败后最多自动再发几次，不传按 utils/llmRetry.ts。只给两种情况用：测试连接（传 0，要看这一次的真实结果），
+     * 以及调用方自己会改请求体再发的（那几个状态码传 0，先改再发，不原样白等）。
+     */
+    __sullyAutoRetries?: number | ((status: number) => number);
+    /** 与用户正等着的请求共用一个 signal 的后台请求（情绪评估）：等重试时不在界面上显示。 */
+    __sullyQuietRetry?: boolean;
 };
 
 /**
@@ -168,6 +178,8 @@ export interface SseStreamErrorInfo {
     message: string;
     status?: number;
     rawError?: any;
+    /** 报错之前是否已经输出过正文、思考或工具调用。 */
+    hadOutput?: boolean;
 }
 
 function hasMeaningfulSseError(val: unknown, depth = 0): boolean {
@@ -198,6 +210,13 @@ export function extractSseStreamError(raw: string): SseStreamErrorInfo | null {
     const asm = new SseAssembler();
     for (const line of raw.split(/\r?\n/)) asm.feedLine(line);
     return !asm.hasNormalFinish ? asm.streamErrorInfo : null;
+}
+
+/** 200 的整包 JSON 里装着报错、没有正文，又写明了状态码：按那个状态码算失败，和云端一致。没写状态码的返回 null，照旧交给调用方。 */
+export function readOkBodyError(data: any): SseStreamErrorInfo | null {
+    if (!data || typeof data !== 'object' || data.choices?.length) return null;
+    const status = statusInOkBody(data);
+    return status ? { message: formatApiErrorPayload(data, status), status, rawError: data.error ?? data, hadOutput: false } : null;
 }
 
 /**
@@ -260,6 +279,10 @@ class SseAssembler {
         return Boolean(this.finishReason);
     }
 
+    private get hasOutput(): boolean {
+        return !!(this.content || this.reasoning || this.toolCalls.length);
+    }
+
     /** 喂一行 SSE 文本，分别返回正文与思考增量（没有则为空串）。 */
     feedLine(line: string): SseFeedDelta {
         const trimmedLine = line.trim();
@@ -282,7 +305,7 @@ class SseAssembler {
             chunk = JSON.parse(payload);
         } catch {
             if (isErrorEvent) {
-                this.streamError = { message: payload.slice(0, 240) };
+                this.streamError = { message: payload.slice(0, 240), hadOutput: this.hasOutput };
                 return { content: '', reasoning: '', done: true };
             }
             return { content: '', reasoning: '', done: false };
@@ -311,6 +334,7 @@ class SseAssembler {
                 message,
                 ...(inferredStatus ? { status: inferredStatus } : {}),
                 rawError: rawErr,
+                hadOutput: this.hasOutput,
             };
             return { content: '', reasoning: '', done: true };
         }
@@ -369,7 +393,7 @@ class SseAssembler {
             const statusPart = this.streamError.status ? ` ${this.streamError.status}` : '';
             throw Object.assign(
                 new Error(`API Error${statusPart}: ${this.streamError.message}`),
-                { __sullyUpstreamStreamError: true, httpStatus: this.streamError.status },
+                { __sullyUpstreamStreamError: true, httpStatus: this.streamError.status, __sullyHadOutput: this.streamError.hadOutput },
             );
         }
         if (!this.gotAnyChunk) return null;
@@ -412,8 +436,7 @@ export interface StreamHooks {
     onResponseHeaders?: (info: { status: number; streaming: boolean }) => void;
     /**
      * 每收到一段正文增量时回调。fullText 是**本次尝试**累计的完整正文——
-     * safeFetchJson 内部重试会重新开一条流，fullText 从空串重新累计，
-     * 调用方每次都应基于 fullText 全量重算（天然处理重试重置）。
+     * 自动重试只发生在一个字都没出的时候，所以同一次调用里不会先后收到两条流的内容。
      */
     onDelta?: (delta: string, fullText: string) => void;
     /** 每收到一段原生 reasoning 增量时回调；渠道不发送 reasoning 时不会触发。 */
@@ -621,11 +644,23 @@ export function formatApiErrorPayload(data: any, status: number): string {
 }
 
 /**
- * Fetch with automatic retry for transient errors on non-billable endpoints.
- * Chat completions never retry automatically: a timeout/network error does not
- * prove the upstream generation stopped, so retrying can charge the user twice.
- * Other endpoints retry on: 429, 500, 502, 503, 504 and network failures.
- * Returns the parsed JSON data directly.
+ * 把一次对话请求的失败归成 utils/llmRetry.ts 认的样子。没拿到响应的（断网、超时、停止）、读到一半断开的、
+ * 出过内容的都返回 null，一律不再发。failureBody 是非 2xx 响应的原文。
+ */
+function readChatFailure(error: any, elapsedMs: number, response: Response | undefined, failureBody: string | undefined): Omit<LlmFailure, 'retried'> | null {
+    if (response && !response.ok && failureBody !== undefined && !isNotRetryable(response)) {
+        return { status: response.status, elapsedMs, body: failureBody, retryAfter: response.headers.get('retry-after') };
+    }
+    if (error?.__sullyUpstreamStreamError && error.httpStatus && error.__sullyHadOutput === false) {
+        return { status: error.httpStatus, elapsedMs, body: String(error.message) };
+    }
+    return null;
+}
+
+/**
+ * Fetch with automatic retry, returning the parsed JSON data directly.
+ * 对话请求只在服务商还没开始生成时自动再发（utils/llmRetry.ts，docs/api-call-log.md「自动重试」），maxRetries 对它无效；
+ * 其他端点按 maxRetries 重试 429、500、502、503、504 和断网。
  *
  * `timeoutMs`：每次尝试的硬超时。如果调用方没在 options.signal 里自带 AbortController，
  * 这里会给每次 attempt 起一个内部 AbortController，超时就 abort，避免提供方 stall
@@ -647,10 +682,9 @@ export async function safeFetchJson(
     const retryableStatuses = new Set([429, 500, 502, 503, 504]);
     let lastError: Error | null = null;
     const urlStr = String(url);
-    const automaticRetryLimit = isChatCompletionUrl(urlStr)
-        ? 0
-        : Math.max(0, Math.floor(Number(maxRetries) || 0));
-    let lastStatus: number | undefined;
+    const isChat = isChatCompletionUrl(urlStr);
+    // 只管非对话端点；对话请求在下面的 catch 里另按 llmRetryDelay 判断
+    const automaticRetryLimit = isChat ? 0 : Math.max(0, Math.floor(Number(maxRetries) || 0));
 
     // 显式 meta 挂到 RequestInit 给全局 fetch 兜底；同时快照环境标签，避免长响应期间
     // 用户切 App 后被错标。safeFetchJson 与全局拦截器以 requestId 原子去重。
@@ -665,14 +699,16 @@ export async function safeFetchJson(
         ? metaOptions
         : { ...metaOptions, body: resolvedBody as BodyInit };
 
-    for (let attempt = 0; attempt <= automaticRetryLimit; attempt++) {
+    for (let attempt = 0; attempt <= (isChat ? LLM_RETRY_LIMIT : automaticRetryLimit); attempt++) {
         if (meta?.appName === '记忆宫殿') await waitForPalaceRequest(options.signal ?? undefined);
         // 全局 fetch 拦截器和这里的“已解析响应兜底”共享 ID。前者覆盖裸 fetch，
         // 后者不依赖 Response.clone()，避免部分 iOS/WebView 克隆流不结束时漏记。
         const requestId = `api-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
         // 每次 attempt 建一个独立的 AbortController（仅用于 timeout）
         // 调用方自己的 options.signal 仍然有效，两者任一触发就 abort
-        let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId } as RequestInit;
+        let settleTicket!: (willRetry: boolean) => void;
+        const ticket: RetryTicket = { willRetry: new Promise(resolve => { settleTicket = resolve; }) };
+        let attemptOptions = { ...sendOptions, __sullyApiCallId: requestId, ...(isChat ? { __sullyRetryTicket: ticket, __sullyRetryHandled: true } : {}) } as RetryTicketInit;
         let timeoutHandle: any = null;
         const callerSignal = options.signal;
         let forwardAbort: (() => void) | undefined;
@@ -695,6 +731,8 @@ export async function safeFetchJson(
         }
         const attemptStartedAt = Date.now();
         let response: Response | undefined;
+        let failedAfterMs = 0;
+        let failureBody: string | undefined;
         try {
             response = await fetchLlm(url, attemptOptions);
             if (ac && !options.__sullyTimeoutIncludesBody) {
@@ -709,7 +747,7 @@ export async function safeFetchJson(
                     onBodyChunk();
                 }
             }
-            lastStatus = response.status;
+            failedAfterMs = Date.now() - (ticket.startedAt ?? attemptStartedAt);
             const headersMs = Date.now() - attemptStartedAt;
             try { streamHooks?.onResponseHeaders?.({ status: response.status,
                 streaming: response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') === true }); }
@@ -724,7 +762,8 @@ export async function safeFetchJson(
                     continue;
                 }
                 // Non-retryable or last attempt: parse body for error details
-                const data = await readResponseBody(response, options.__sullyResponseInfo);
+                failureBody = await readLlmResponseText(response, options.__sullyResponseInfo);
+                const data = parseRawBodyText(failureBody, response.status, response.headers.get('content-type'));
                 // If we somehow got valid JSON with error info, wrap it
                 const errMsg = formatApiErrorPayload(data, response.status);
                 throw new Error(`API Error ${response.status}: ${errMsg}`);
@@ -734,7 +773,10 @@ export async function safeFetchJson(
             const data = streamHooks
                 ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt, onBodyChunk)
                 : await readResponseBody(response, options.__sullyResponseInfo, onBodyChunk);
-            if (isChatCompletionUrl(urlStr)) {
+            const okError = isChat ? readOkBodyError(data) : null;
+            if (okError) throw Object.assign(new Error(`API Error ${okError.status}: ${okError.message}`),
+                { __sullyUpstreamStreamError: true, httpStatus: okError.status, __sullyHadOutput: false });
+            if (isChat) {
                 // TTFT 拆分埋点：headers = 首包响应头到达（≈排队+prefill 起点），
                 // firstDelta = 第一段正文增量（≈真正的 TTFT，仅流式路径有），
                 // total = 整包收完。定位「API 慢 20s」到底慢在 prefill 还是生成。
@@ -794,9 +836,9 @@ export async function safeFetchJson(
             }
 
             // iOS 包：这家服务商还没同意（被拒绝，或确认卡没答复时调用方先超时了），请求没有发出去，不算一次失败的调用
-            if (isChatCompletionUrl(urlStr) && !isOutputLimitError(e) && hasProviderConsent(urlStr)) {
+            if (isChat && !isOutputLimitError(e) && hasProviderConsent(urlStr)) {
                 const failDurationMs = Date.now() - attemptStartedAt;
-                const failStatus = Number(e?.httpStatus) || (e?.__sullyUpstreamStreamError ? 502 : lastStatus);
+                const failStatus = Number(e?.httpStatus) || (e?.__sullyUpstreamStreamError ? 502 : response?.status);
                 appendDevDebugApiLog({
                     url: urlStr,
                     method: options.method,
@@ -815,8 +857,28 @@ export async function safeFetchJson(
                     durationMs: failDurationMs,
                 });
             }
-            throw e;
+            if (!isChat) throw e;
+            if (response?.ok) failedAfterMs = Date.now() - (ticket.startedAt ?? attemptStartedAt);
+            const failure = readChatFailure(e, failedAfterMs, response, failureBody);
+            annotateFailure(e, { sends: attempt + 1, notStarted: !!failure && llmRetryDelay({ ...failure, retried: 0 }) !== null });
+            const limit = options.__sullyAutoRetries;
+            const delay = failure && attempt < ((typeof limit === 'function' ? limit(failure.status) : limit) ?? LLM_RETRY_LIMIT)
+                ? llmRetryDelay({ ...failure, retried: attempt }) : null;
+            if (delay === null) throw e;
+            log.warn('Chat retry', { status: e?.httpStatus, attempt: attempt + 1, delay });
+            const endNotice = announceLlmRetry(options.__sullyQuietRetry ? undefined : callerSignal, attempt + 1);
+            try {
+                await sleep(delay, callerSignal);
+            } catch (interrupted: any) {
+                // 撞上调用方自己的总时限：不会再发了，这次就是最后一次失败，照真实原因报
+                if (interrupted?.name === 'TimeoutError') throw e;
+                // 点了停止：不再发，也不算失败
+                settleTicket(true);
+                throw interrupted;
+            } finally { endNotice(); }
+            settleTicket(true);
         } finally {
+            settleTicket(false);
             if (timeoutHandle) clearTimeout(timeoutHandle);
             if (forwardAbort) callerSignal?.removeEventListener('abort', forwardAbort);
         }

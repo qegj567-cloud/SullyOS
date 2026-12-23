@@ -20,6 +20,7 @@ import { describeGenerationError } from '../utils/generationRuns';
 import GenerationStatus from '../components/os/GenerationStatus';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
+import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import AppLockScreen from '../components/os/AppLockScreen';
 import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
@@ -200,6 +201,7 @@ const DateApp: React.FC = () => {
     const [editContent, setEditContent] = useState('');
 
     const char = characters.find(c => c.id === activeCharacterId);
+    const retryNotice = useLlmRetryNotice(`date:${char?.id}`);
     const historyGroups = useMemo(
         () => buildDateHistoryGroups(historyMessages, historyView, historySortOrder),
         [historyMessages, historyView, historySortOrder],
@@ -307,7 +309,7 @@ const DateApp: React.FC = () => {
     };
     const startTurn = (purpose: string, work: (generation: MeetingGeneration) => Promise<string>) => {
         if (pendingTurnRef.current) return Promise.reject(new Error('请等待当前回复完成'));
-        const generation = new MeetingGeneration(purpose);
+        const generation = new MeetingGeneration(purpose, `date:${char?.id}`);
         const turn = work(generation).catch(error => {
             if (generation.signal.aborted) throw new MeetingStoppedError();
             generation.finish(false);
@@ -483,7 +485,7 @@ const DateApp: React.FC = () => {
     const startPeek = async (c: CharacterProfile, selectedOpening: 'approach' | 'invite' = openingMode) => {
         const requestId = ++peekRequestRef.current;
         peekGeneration.current?.stop('退出');
-        const generation = new MeetingGeneration('见面开场');
+        const generation = new MeetingGeneration('见面开场', `date:${c.id}`);
         peekGeneration.current = generation;
         setOpeningMode(selectedOpening);
         setActiveCharacterId(c.id);
@@ -500,7 +502,7 @@ const DateApp: React.FC = () => {
                 charId: c.id,
                 charName: c.name,
                 purpose: '识图',
-            }));
+            }, false, generation.signal));
             const emojis = await DB.getEmojis();
             const { messages } = await generation.wait(DatePrompts.buildPeekPayload({
                 char: withDateExperience(c, experience),
@@ -619,7 +621,7 @@ const DateApp: React.FC = () => {
             charId: char.id,
             charName: char.name,
             purpose: '识图',
-        }));
+        }, false, generation.signal));
 
         const emojis = await DB.getEmojis();
         const modelText = isContinueTurn
@@ -696,7 +698,7 @@ const DateApp: React.FC = () => {
             charId: char.id,
             charName: char.name,
             purpose: '识图',
-        }));
+        }, false, generation.signal));
         const emojis = await DB.getEmojis();
 
         // 重掷的是开场白（isOpening 锚点消息）：走感知同款 payload 重新生成开场。
@@ -1307,7 +1309,7 @@ const DateApp: React.FC = () => {
                     <div className="flex-1 flex flex-col items-center justify-center -mt-20 z-10">
                         <div className="w-12 h-[1px] bg-neutral-800 mb-12"></div>
                         <div className="w-[1px] h-12 bg-gradient-to-b from-transparent via-white to-transparent animate-pulse mb-6"></div>
-                        <p className="text-sm font-light text-neutral-500 italic tracking-widest">正在感知...</p>
+                        <p className="text-sm font-light text-neutral-500 italic tracking-widest">{retryNotice || '正在感知...'}</p>
                         <button type="button" className="mt-6 flex items-center gap-2 rounded-full border border-white/20 h-11 px-5 text-xs text-white" onClick={() => {
                             if (!peekGeneration.current?.stop('停止')) return;
                             peekRequestRef.current++;

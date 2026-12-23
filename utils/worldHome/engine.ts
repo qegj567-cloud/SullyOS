@@ -23,7 +23,7 @@ import type {
 import { resolveAuxiliaryApi, resolveEffectiveSlot } from '../apiSlots';
 import { throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
-import { logShownInPlace } from '../requestFailure';
+import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { DB } from '../db';
 import { recoverWorldProgress } from './episodeOrder';
 import { buildChatRequestPayload } from '../chatRequestPayload';
@@ -423,6 +423,8 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
         // sim 模式不进记忆/聊天——演绎攒在家园里，靠每 20 天的结卷总结沉淀
         let entersMemory = false;
         let firstFailure: { error: unknown } | undefined;
+        // 服务商一直忙时停下：没演到的人记为待补，NPC 和结卷也不再请求，已演完的照常保存
+        let halted = false;
         /** 先报正在演谁，再发请求：done 是已演完的人数。 */
         const report = (stage: 'char' | 'npc', done: number, char?: CharacterProfile) => {
             running.set(worldId, { done, total: members.length, charName: char?.name });
@@ -539,6 +541,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                 // 第一条由发起处显示并记日志，其余的在这里记
                 else if (firstFailure) logShownInPlace(`[WorldHome] beat failed for ${char.id}`, e);
                 firstFailure ??= { error: e };
+                if (isStillBusy(e)) { halted = true; break; }
             }
         }
 
@@ -547,7 +550,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
         // ── 2.5 NPC 世界引擎（角色之后跑）：回应本轮角色发来的私聊、给本轮动态点赞/评论、群里冒泡 ──
         let npcParsed: ReturnType<typeof parseNpcScene> | undefined;
         let npcFailure: { error: unknown } | undefined;
-        if (world.npcs.length > 0) {
+        if (world.npcs.length > 0 && !halted) {
             report('npc', members.length);
             try {
                 // 喂这一轮角色刚发的动态，让 NPC + 路人当轮就点赞评论
@@ -601,7 +604,7 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
         episode = finished.episode;
 
         // ── 3.5 sim 模式：攒满 20 天结一卷（小说体总结 + 各角色单视角，归档原文） ──
-        const chapterFailure = await closeDueChapter(finished.world, members, api, gen);
+        const chapterFailure = halted ? undefined : await closeDueChapter(finished.world, members, api, gen);
 
         // ── 4. 角色卡片已随每一拍注入各自的 1v1 聊天（sim 模式不进记忆，跳过） ──
         if (entersMemory) {

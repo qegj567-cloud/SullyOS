@@ -31,6 +31,16 @@ describe('story theater billing safety wiring', () => {
         expect(sendSource).not.toContain('if (sending ||');
     });
 
+    // 什么时候会自动再发（忙时最多 3 次请求；断网、超时、504、出过内容后断开一次都不重发）由 llmAutoRetry.test.ts 钉住，
+    // 这里守住剧情只走那一条路：不绕过 safeFetchJson，自己也不套循环。
+    it('sends each story request once through safeFetchJson, without a loop of its own', () => {
+        const callSource = sliceBetween(storySource, 'const callCompletion = useCallback', 'const saveCentralAndMirrors =');
+        expect(callSource.match(/safeFetchJson\(/g)).toHaveLength(1);
+        expect(callSource).not.toMatch(/\bfetch\(|\bfor \(|\bwhile \(|catch|__sullyAutoRetries/);
+        const sendSource = sliceBetween(storySource, 'const send = useCallback', 'const archivedCount =');
+        expect(sendSource.match(/await callCompletion\(/g)).toHaveLength(1);
+    });
+
     it('does not silently issue a second physical chat completion request', () => {
         const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = patchedFetch;');
 
@@ -44,7 +54,7 @@ describe('story theater billing safety wiring', () => {
         const interceptorSource = sliceBetween(osContextSource, 'const patchedFetch = async', 'window.fetch = patchedFetch;');
 
         expect(storySource).toContain("purpose = '剧情见面生成',");
-        expect(storySource).toContain("__sullyMeta: { appId: 'date', appName: '见面', ...theaterCharMeta, purpose }");
+        expect(storySource).toContain("0, 0, { appId: 'date', appName: '见面', ...theaterCharMeta, purpose }");
         expect(storySource).toContain('prepareStoryGenerationSettings(settings, entry.omitSamplingParams === true)');
         expect(editorSource).toContain("value={draft.omitSamplingParams === true}");
         expect(editorSource).toContain("update('omitSamplingParams', value)");

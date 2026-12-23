@@ -349,6 +349,7 @@ export function httpStatusAction(status: number, body = ''): string {
     if (/model_not_found|(?:invalid|unknown) model\b|\bmodels?\b.{0,80}(?:not found|not exist|not available|not supported)|no available channels?|无可用渠道|模型.{0,40}(?:不存在|未找到|不支持|不可用)/i.test(body)) {
         return '该模型不存在或当前不可用。请检查模型名称，或更换模型。';
     }
+    if (status === 503 || status === 529) return '服务商繁忙，请稍后重试。';
     if (status === 413) return '发送的内容过大。请减少图片或上下文条数后重试。';
     if (status === 404) return '接口地址或模型名称有误，请检查该 API 的地址和模型名称。';
     if (status === 403) return '该 Key 无权使用此模型，或服务商拒绝了本次访问。请在服务商后台检查 Key 的权限和可用模型，或更换模型。';

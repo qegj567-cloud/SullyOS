@@ -2,6 +2,7 @@
 // 后台那一轮照常跑完，点停止停的是它，它落库的消息也要画到新挂上的那个群聊页上（docs/group-chat.md「一轮回复的占位与停止」）。
 
 import type { ErrorAdvice } from '../errorSelfCheck';
+import { bindLlmRetryNotice } from '../llmRetryNotice';
 import { markSignalShownInPlace } from '../requestFailure';
 
 /** 一轮刚开始这么久以内再点不算停止：真实双击的第二下会落在这里，当成停止的话一轮都不跑、什么反馈也没有。 */
@@ -14,6 +15,7 @@ const NO_IDS: ReadonlySet<number> = new Set();
 export function beginGroupRound(groupId: string, now = Date.now(), replacedIds: number[] = []): AbortController {
     const abort = new AbortController();
     markSignalShownInPlace(abort.signal);
+    bindLlmRetryNotice(abort.signal, `group:${groupId}`);
     setGroupRoundFailure(groupId, null);
     rounds.set(groupId, { abort, startedAt: now, replacedIds: new Set(replacedIds) });
     return abort;

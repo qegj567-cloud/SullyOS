@@ -8,6 +8,7 @@ import { OSProvider, useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { useGeneration, type Generation } from '../hooks/useGeneration';
 import type { SystemLog } from '../types';
+import { DB } from './db';
 import { dismissGeneration, getGenerationState, stopGeneration } from './generationRuns';
 import { logShownInPlace, markSignalShownInPlace, type RequestFailure } from './requestFailure';
 import { safeFetchJson, safeResponseJson } from './safeApi';
@@ -87,7 +88,7 @@ it.each([
 });
 
 it('200 流里夹带的错误带状态码和说明，非 2xx 的网页也带', async () => {
-    network.mockResolvedValueOnce(new Response('data: {"error":{"message":"slow down","code":429}}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }));
+    network.mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"半"}}]}\n\ndata: {"error":{"message":"slow down","code":429}}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }));
     const inStream = await failure(() => request());
     expect(inStream).toMatchObject({ httpStatus: 429, advice: { action: expect.stringContaining('过于频繁') } });
     network.mockResolvedValueOnce(new Response('<html><title>403</title></html>', { status: 403, headers: { 'Content-Type': 'text/html' } }));
@@ -167,5 +168,38 @@ it('任务里抛出的非网络错误留进日志、保留原始错误，也不�
     act(() => logShownInPlace('[测试] 保存失败', new Error('disk')));
     expect(apiLogs()[0]).toMatchObject({ silent: true, message: expect.stringContaining('disk') });
     act(() => console.error('[测试] 普通报错', new Error('其他问题')));
+    expect(apiLogs()[0].silent).toBeUndefined();
+});
+
+it('会自动再发的失败只静默记日志，最后一次才亮状态栏；调用记录每次一条', async () => {
+    // 自动重试要等约 2 秒、5 秒，测试里不真等
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => real(fn, ms! >= 2000 && ms! <= 8000 ? 0 : ms)) as any);
+    const records = async () => (await DB.getApiCallLog()).filter(log => log.baseUrl === 'https://relay.example.com/v1').length;
+    const recordsBefore = await records();
+    // 直接回 503、200 流里夹带的 503、200 整包里装着的 503，几条日志路径都要认
+    for (const respond of [
+        () => json({ error: { message: 'overloaded' } }, 503),
+        () => new Response('data: {"error":{"message":"overloaded","code":503}}\n\n', { headers: { 'Content-Type': 'text/event-stream' } }),
+        () => json({ error: { message: 'overloaded', code: 503 } }),
+    ]) {
+        network.mockReset().mockImplementation(async () => respond());
+        const before = apiLogs().length;
+        const error = await failure(() => request());
+        expect(network).toHaveBeenCalledTimes(3);
+        expect(error).toMatchObject({ httpStatus: 503, advice: { action: expect.any(String) } });
+        await act(async () => { await vi.waitFor(() => expect(apiLogs()).toHaveLength(before + 3)); });
+        expect(apiLogs().slice(0, 3).map(log => !!log.silent)).toEqual([false, true, true]); // 新的在前
+    }
+    await vi.waitFor(async () => expect(await records()).toBe(recordsBefore + 9));
+});
+
+it('等重试时撞上调用方的总时限：那次失败就是最后一次，照常亮状态栏', async () => {
+    network.mockImplementation(async () => json({ error: { message: 'slow down' } }, 429));
+    const total = new AbortController();
+    setTimeout(() => total.abort(new DOMException('总时限', 'TimeoutError')), 30);
+    expect(await failure(() => request({ signal: total.signal }))).toMatchObject({ httpStatus: 429 });
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(apiLogs()).toHaveLength(1);
     expect(apiLogs()[0].silent).toBeUndefined();
 });

@@ -10,6 +10,8 @@ export interface GenerationView {
     running: boolean;
     /** 「生成中」那句话；没在跑时为空串。 */
     label: string;
+    /** 等自动重试时的那句话，界面优先显示它；label 里已经换上，另写了 label 的页面由 GenerationStatus 处理。 */
+    notice?: string;
     failure: ErrorAdvice | null;
     /** 还能不能停，开始写库后为 false。不传按能停处理。 */
     canStop?: boolean;
@@ -39,7 +41,8 @@ export function useGeneration(key: string, { onSettled }: { onSettled?: (outcome
     const dismiss = useCallback(() => dismissGeneration(key), [key]);
     return useMemo(() => ({
         running: state.status === 'running',
-        label: state.status === 'running' ? state.label : '',
+        label: state.status === 'running' ? state.notice || state.label : '',
+        notice: state.status === 'running' ? state.notice : undefined,
         failure: state.status === 'failed' ? state.failure : null,
         canStop: state.status === 'running' && state.canStop,
         run, stop, dismiss,

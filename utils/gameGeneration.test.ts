@@ -27,7 +27,7 @@ const settle = () => act(async () => { await new Promise(resolve => setTimeout(r
 const reply = async (content: unknown, index = answers.length - 1) => {
     answers[index](Response.json({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] })); await settle();
 };
-const fail = async () => { answers.at(-1)!(new Response('{}', { status: 500 })); await settle(); };
+const fail = async () => { answers.at(-1)!(new Response('{}', { status: 504 })); await settle(); };
 const click = async (node: Element | null | undefined) => { expect(node).toBeTruthy(); await act(async () => (node as HTMLElement).click()); await settle(); };
 const button = (text: string) => [...document.querySelectorAll('button')].filter(item => item.textContent?.trim().includes(text)).at(-1);
 const log = (id: string, role: string, content: string) => ({ id, role, content, timestamp: 1, ...(role === 'player' ? { speakerName: '小明' } : {}) });
@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
     // 生成状态留在模块里，收掉没答完的请求再清
-    answers.forEach(resolve => resolve(new Response('{}', { status: 500 }))); await settle();
+    answers.forEach(resolve => resolve(new Response('{}', { status: 504 }))); await settle();
     for (const kind of ['turn', 'summary', 'archive']) dismissGeneration(`game:${kind}:g1`);
     await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals();
     for (const g of await DB.getAllGames()) await DB.deleteGame(g.id);

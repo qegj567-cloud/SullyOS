@@ -15,6 +15,7 @@ import { extractContent, safeFetchJson } from './safeApi';
 import { mergeSocialComments } from './socialFeedMerge';
 import { trackEvent } from './analytics';
 import { DB } from './db';
+import { relayLlmRetryNotice } from './llmRetryNotice';
 import { isShownInPlace } from './requestFailure';
 import { loadSparkRetention, pruneSparkPosts } from './sparkRetention';
 
@@ -184,6 +185,7 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
     if (signal?.aborted) return null;
     const forwardAbort = () => controller.abort();
     signal?.addEventListener('abort', forwardAbort);
+    if (signal) relayLlmRetryNotice(controller.signal, signal);
     setRunning(controller);
     trackEvent('刷新 Spark 推荐流', { 来源: source === 'widget' ? '桌面组件' : 'Spark' });
     const { socialProfile, characterHandles } = identity;

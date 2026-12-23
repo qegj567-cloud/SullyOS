@@ -324,7 +324,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 
 需要更新网页（包含推送 SW）和主动消息 Worker。创建前检查 Worker 的 `diagnosticReproduction: 1` 能力；旧 Worker 会提示更新，不发送测试任务。旧 SW 的通知记录可能缺失，不能据此判断没有送达。
 
-- 真实经过云端定时调度、所选 API 生成、正式分段、推送服务、设备收件、系统通知接口和补收。固定短提示词，输出最多 512 tokens；生成失败不自动重试，已生成内容的投递沿用正式重试。
+- 真实经过云端定时调度、所选 API 生成、正式分段、推送服务、设备收件、系统通知接口和补收。固定短提示词，输出最多 512 tokens；生成失败只做同一次触发里的短重试，不进分钟级重试，已生成内容的投递沿用正式重试。
 - 独立诊断身份与 `AmsgReproduction` 本机库，消息只进入诊断区，不写真实聊天、记忆、情绪或角色计数，不执行工具。API 配置不会覆盖全局或角色配置，Key 只随加密任务上云。
 - 报告合并复现前后的环境、订阅匹配状态、Worker 执行和推送阶段、SW 收件和 `showNotification` 结果、补收及用户观察。一次探针失败不会丢掉其他证据。通知接口完成不代表用户看到横幅，报告明确保留这一区别。
 - 云端阶段记录存于加密的 `amsg:diagnostic` client_state，保留 7 天；开始新一轮时清理本机旧记录，最多保留最近 10 轮。报告不含 API Key、完整推送订阅或普通聊天正文，但包含测试模型、环境和生成的测试消息。
@@ -512,6 +512,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - 经 `utils/generationRuns.ts`（`useGeneration`）发起的，把 `gen.signal` 传给请求即可，拦截器按 signal 认出来。任务里抛出的非请求错误（格式解析失败等）由它带着原始错误记一条；请求失败拦截器已经记过，不重复。用户点了停止的不记。
 - 自己新建 `AbortController` 转发停止的，signal 换了就认不出来，要把标记带过去：`markSignalShownInPlace(controller.signal)`，或在请求上写 `__sullyShownInPlace: isShownInPlace({ signal })`。标记在失败那一刻才读，一轮请求被自动和手动共用时，手动那处接进来再标、离开时撤掉（日程生成就是这样）。
 - 没用它的调用点，在请求参数上挂 `__sullyShownInPlace: true`；非请求错误用 `logShownInPlace(说明, error)` 代替 `console.error`。
+- 服务商忙、会自动再发的那次失败同样带 `silent`，只有最后一次按上面的规则报，见 [`api-call-log.md`](./api-call-log.md#自动重试)。
 - 只有确实在原处显示了失败的才能挂，否则用户什么也看不到。界面不显示、有兜底的，仍用 `__sullyHandlesFailure` 或 `console.warn`。
 
 拦截器按 API 配置归因得到的说明会带给调用方：`safeFetchJson` 抛的错误上有 `advice`（标题和建议），服务商给了状态码的还有 `httpStatus`，界面用 `describeGenerationError` 取。没拿到响应的（断网、超时）直接写在错误对象上；拿到响应之后才失败的，拦截器随响应登记一个归因函数，读正文的一方失败时再取，所以换了响应对象（`clone()`、重新 `new Response`）就取不到。各状态码的建议在 `errorSelfCheck.ts` 的 `httpStatusAction`。

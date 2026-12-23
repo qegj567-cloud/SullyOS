@@ -15,12 +15,13 @@
  * 一直有字节在流，网关不会误判死连接。已经自己设了 `stream:true` 的调用（聊天主路径、
  * 见面、情绪评估）不碰——它们各自的解析链路（增量预览 / safeResponseJson）原样工作。
  *
- * 个别中转若拒绝 stream/stream_options，错误会原样交给调用方。不能在拦截器里自动
- * 重发付费生成请求：中转可能已经把第一份交给上游，静默重发会造成重复扣费。
+ * 个别中转若拒绝 stream/stream_options，错误会原样交给调用方。拦截器不重发付费生成请求：
+ * 中转可能已经把第一份交给上游，静默重发会造成重复扣费。服务繁忙时的自动重试在 safeFetchJson 里。
  */
 
 import { extractSseStreamError, isSseResponseText, parseSseToCompletion } from './safeApi';
 import { readLlmResponseText, type LlmResponseInfo } from './llmEndpoint';
+import { markNotRetryable } from './requestFailure';
 import { readStoredMainApi, readStoredPresets, resolveGlobalMainApi } from './apiSlots';
 
 const API_CONFIG_KEY = 'os_api_config';
@@ -95,11 +96,12 @@ export async function assembleUpgradedResponse(response: Response, info?: LlmRes
                 ? err.message.replace(/^API Error(?:\s+\d{3})?\s*[:：]\s*/i, '').trim()
                 : 'Upstream stream error';
             if (info) info.status = syntheticStatus;
-            return new Response(JSON.stringify({ error: { message: errMsg } }), {
+            const failed = new Response(JSON.stringify({ error: { message: errMsg } }), {
                 status: syntheticStatus,
                 statusText: 'Upstream Stream Error',
                 headers: { 'Content-Type': 'application/json' },
             });
+            return err.httpStatus && err.__sullyHadOutput === false ? failed : markNotRetryable(failed);
         }
         throw err;
     }
@@ -115,11 +117,12 @@ export async function assembleUpgradedResponse(response: Response, info?: LlmRes
                     : { message: streamErr.message },
             });
             if (info) info.status = syntheticStatus;
-            return new Response(errorBody, {
+            const failed = new Response(errorBody, {
                 status: syntheticStatus,
                 statusText: 'Upstream Stream Error',
                 headers: { 'Content-Type': 'application/json' },
             });
+            return streamErr.status && !streamErr.hadOutput ? failed : markNotRetryable(failed);
         }
         const assembled = parseSseToCompletion(text);
         if (assembled) {

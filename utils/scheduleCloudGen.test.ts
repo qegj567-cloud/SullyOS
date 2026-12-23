@@ -370,14 +370,14 @@ describe('生成闸门按角色', () => {
 
 describe('失败退避', () => {
     it('本机失败后 30 分钟内不自动重试，手动重新生成不受限', async () => {
-        const fetch = vi.fn().mockImplementation(async () => new Response('down', { status: 500 }));
+        const fetch = vi.fn().mockImplementation(async () => new Response('down', { status: 504 }));
         vi.stubGlobal('fetch', fetch);
         const char = makeChar('backoff-local');
         expect(await requestDailySchedule(char, user, config, false)).toBeNull();
         expect(fetch).toHaveBeenCalledTimes(1);
         await requestDailySchedule(char, user, config, false);
         expect(fetch).toHaveBeenCalledTimes(1);
-        await expect(requestDailySchedule(char, user, config, true)).rejects.toMatchObject({ httpStatus: 500 });
+        await expect(requestDailySchedule(char, user, config, true)).rejects.toMatchObject({ httpStatus: 504 });
         expect(fetch).toHaveBeenCalledTimes(2);
         vi.setSystemTime(Date.now() + SCHEDULE_RETRY_BACKOFF_MS + 1000);
         await requestDailySchedule(char, user, config, false);

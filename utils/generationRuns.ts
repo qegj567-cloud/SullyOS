@@ -9,6 +9,7 @@ import { httpStatusAction, textErrorAdvice, type ErrorAdvice } from './errorSelf
 import { trackGenerationOutcome } from './generationAnalytics';
 import { STOP_TAP_GRACE_MS } from './groupChat/roundRegistry';
 import { isOutputLimitError, outputLimitShortMessage, shortenOutputLimitText } from './outputLimit';
+import { watchLlmRetry } from './llmRetryNotice';
 import { isProviderConsentDeclined } from './providerConsent';
 import { logShownInPlace, markSignalShownInPlace, readFailureAdvice, type RequestFailure } from './requestFailure';
 
@@ -64,8 +65,8 @@ export class GenerationTurn {
 export type GenerationOutcome = 'done' | 'failed' | 'stopped';
 export type GenerationState =
     | { status: 'idle' }
-    /** canStop：commit 之后为 false，界面收起停止键。 */
-    | { status: 'running'; label: string; startedAt: number; canStop: boolean }
+    /** canStop：commit 之后为 false，界面收起停止键。notice：正在等自动重试时的「服务繁忙，正在重试（1/2）」，显示时顶替 label。 */
+    | { status: 'running'; label: string; startedAt: number; canStop: boolean; notice?: string }
     | { status: 'failed'; failure: ErrorAdvice };
 
 const IDLE: GenerationState = { status: 'idle' };
@@ -73,6 +74,8 @@ const states = new Map<string, GenerationState>();
 const turns = new Map<string, GenerationTurn>();
 /** 上一轮失败后再次发起的那些轮，只给统计用。 */
 const retries = new Set<string>();
+/** 自动重试过的那些轮，也只给统计用。 */
+const autoRetried = new Set<string>();
 const stateListeners = new Set<() => void>();
 const settledListeners = new Map<string, Set<(outcome: GenerationOutcome) => void>>();
 
@@ -84,7 +87,7 @@ function setState(key: string, state: GenerationState): void {
 
 function settle(key: string, state: GenerationState, outcome: GenerationOutcome, error?: unknown): void {
     turns.delete(key);
-    trackGenerationOutcome(key, outcome, retries.delete(key), error);
+    trackGenerationOutcome(key, outcome, retries.delete(key), autoRetried.delete(key), error);
     setState(key, state);
     settledListeners.get(key)?.forEach(listener => listener(outcome));
 }
@@ -112,7 +115,7 @@ export function onGenerationSettled(key: string, listener: (outcome: GenerationO
  */
 export async function runGeneration<T>(key: string, label: string, task: (gen: GenerationTurn) => Promise<T>): Promise<T | undefined> {
     if (turns.has(key)) return undefined;
-    const update = (change: { label?: string; canStop?: boolean }) => {
+    const update = (change: { label?: string; canStop?: boolean; notice?: string }) => {
         const state = getGenerationState(key);
         // 已经结束的一轮不能改到同一个 key 的新一轮上
         if (turns.get(key) !== turn || state.status !== 'running' || change.label === state.label) return;
@@ -120,6 +123,10 @@ export async function runGeneration<T>(key: string, label: string, task: (gen: G
     };
     const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }));
     markSignalShownInPlace(turn.signal);
+    watchLlmRetry(turn.signal, notice => {
+        if (notice && turns.get(key) === turn) autoRetried.add(key);
+        update({ notice });
+    });
     turns.set(key, turn);
     if (getGenerationState(key).status === 'failed') retries.add(key);
     setState(key, { status: 'running', label, startedAt: Date.now(), canStop: true });

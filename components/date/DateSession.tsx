@@ -4,6 +4,7 @@ import { CharacterProfile, Message, DateState, DialogueItem, UserProfile, DateOb
 import Modal from '../../components/os/Modal';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useLlmRetryNotice } from '../../hooks/useLlmRetryNotice';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
 import DateSettings from './DateSettings';
@@ -263,6 +264,7 @@ const DateSession: React.FC<DateSessionProps> = ({
         setInputGuideSeen(true);
     }, [showInputBox, inputGuideSeen]);
     const [isTyping, setIsTyping] = useState(!!pendingTurn); // Waiting for API
+    const retryNotice = useLlmRetryNotice(`date:${char.id}`);
     const [turnFailure, setTurnFailure] = useState<{ failure: ErrorAdvice; reroll?: boolean } | null>(null);
     /** 阅读和立绘两种模式都在输入框上方写明原因。用户停止的不算。 */
     const showTurnFailure = (error: unknown, reroll = false) => {
@@ -1460,7 +1462,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                             onRetry={canRetry && !turnFailure?.reroll ? undefined /* 输入框旁的键此时就是「重试」 */
                                 : () => void (turnFailure?.reroll ? rerollLast() : submitTurn(undefined, true))} />
                         <div className="date-composer__row">
-                        <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
+                        <textarea ref={inputFieldRef} aria-label="见面输入" value={input} onChange={(e) => setInput(e.target.value)} placeholder={isTyping ? retryNotice || "等待回应…" : "如果留空，则继续当前剧情"} disabled={isTyping} className="date-composer__input" autoFocus={showInputBox && !offerChoices} />
                         <div className="date-composer__actions">
                             <button type="button" className="date-composer__expand" aria-label={expandedInput ? '缩小输入框' : '展开输入框'} aria-expanded={expandedInput} title={expandedInput ? '缩小输入框' : '展开输入框'} onClick={() => { setExpandedInput(value => !value); inputFieldRef.current?.focus({ preventScroll: true }); }}>
                                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d={expandedInput ? 'M3 8h5V3M8 8 3 3m14 9h-5v5m0-5 5 5' : 'M8 3H3v5m0-5 5 5m4 9h5v-5m0 5-5-5'} stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>

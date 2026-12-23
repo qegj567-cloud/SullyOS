@@ -323,3 +323,51 @@ describe('从聊天提取', () => {
         });
     });
 });
+
+describe('服务商一直忙：停下，其余的记为未完成', () => {
+    const busy = Object.assign(new Error('API Error 503: overloaded'), { httpStatus: 503 });
+    beforeEach(() => { vi.spyOn(related, 'fetchRelatedMemoriesForExtraction').mockResolvedValue([]); });
+
+    it('旧记忆迁移', async () => {
+        const request = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(busy);
+        const result = await migrateOldMemories('mig-busy', '小梨', [
+            { id: 'a', date: '2026-03-01', summary: '看日落', mood: 'auto' }, { id: 'b', date: '2026-03-15', summary: '聊工作', mood: 'auto' }, { id: 'c', date: '2026-04-15', summary: '下雨', mood: 'auto' },
+        ], undefined, llm, embedding);
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(result).toMatchObject({ batches: 3, migrated: 0 });
+        expect(result.failures.map(item => item.cause)).toEqual([busy, busy, busy]);
+    });
+
+    it('余额不足不是忙，照旧跑完其余批次', async () => {
+        const request = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(Object.assign(new Error('API Error 429: 余额不足'), { httpStatus: 429 }));
+        await migrateOldMemories('mig-quota', '小梨', [
+            { id: 'a', date: '2026-03-01', summary: '看日落', mood: 'auto' }, { id: 'b', date: '2026-03-15', summary: '聊工作', mood: 'auto' },
+        ], undefined, llm, embedding);
+        expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it('整理历史记忆到门牌：没轮到的批次留给下次续传', async () => {
+        const charId = 'plate-busy';
+        await MemoryNodeDB.saveMany(Array.from({ length: 36 }, (_, i) => node(`${charId}-${i}`, charId, { createdAt: i + 1 })));
+        const request = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(busy);
+        expect(await bootstrapPlatesFromHistory(charId, '小梨', '小明', llm)).toMatchObject({ batches: 0, nextBatch: 1, failedBatches: [0], complete: false });
+        expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('从聊天提取：手动区间忙时停下，自动整理有一批失败就停，未跑的都算失败', async () => {
+        const ids: number[] = [];
+        for (let i = 0; i < 620; i++) ids.push(await DB.saveMessage({ charId: 'chat-busy', role: i % 2 ? 'assistant' : 'user', type: 'text', content: `第${i}句`, timestamp: 1000 + i } as any));
+        const extract = vi.spyOn(extraction, 'extractMemoriesFromBuffer').mockRejectedValue(busy);
+        const range = await processMessageRange('chat-busy', '小梨', embedding, llm, ids[0], ids.at(-1)!, '小明');
+        expect(extract).toHaveBeenCalledTimes(1);
+        expect([range.failedRanges?.length, range.failedRanges?.[0].from, range.failedRanges?.at(-1)?.to]).toEqual([3, ids[0], ids.at(-1)]);
+
+        extract.mockClear().mockRejectedValue(new Error('回复格式不对'));
+        const rows = await DB.getMessagesByCharId('chat-busy', true);
+        const auto = await processNewMessages(rows, 'chat-busy', '小梨', embedding, llm, '小明', true);
+        expect(extract).toHaveBeenCalledTimes(1);
+        expect(auto?.batches.length).toBeGreaterThan(1);
+        expect(auto?.batches.every(batch => !batch.ok)).toBe(true);
+        expect(getMemoryPalaceHighWaterMark('chat-busy')).toBe(0);
+    }, 15_000);
+});

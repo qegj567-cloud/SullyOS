@@ -26,6 +26,7 @@ import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { useGeneration } from '../hooks/useGeneration';
 import { describeGenerationError, dismissGeneration, getGenerationState, runGeneration, stopGeneration } from '../utils/generationRuns';
+import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { logShownInPlace, readFailureAdvice } from '../utils/requestFailure';
 import { createOutputLimitError, describeOutputLimit, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
@@ -283,6 +284,7 @@ const GroupChat: React.FC = () => {
     // 闭包里的 messages 是触发那一刻的旧值，长度会越算越小
     const messagesRef = useRef<Message[]>([]);
     messagesRef.current = messages;
+    const retryNotice = useLlmRetryNotice(`group:${activeGroup?.id}`);
     const isTypingRef = useRef(isTyping);
     isTypingRef.current = isTyping;
 
@@ -1594,7 +1596,7 @@ const GroupChat: React.FC = () => {
                 appId: 'groupchat',
                 appName: '群聊',
                 purpose: '识图',
-            });
+            }, false, abort.signal);
             const history = buildGroupHistoryBlock(
                 preparedHistory,
                 characters,
@@ -1802,7 +1804,7 @@ const GroupChat: React.FC = () => {
                 appId: 'groupchat',
                 appName: '群聊',
                 purpose: '识图',
-            });
+            }, false, abort.signal);
             // 自定义 App 供角色使用：一轮只读一次，草稿、点名和编排（有群友时）用同一份（docs/group-chat.md「应用快捷方式」）
             const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id });
             if (abort.signal.aborted) return;
@@ -2520,7 +2522,7 @@ const GroupChat: React.FC = () => {
                             <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white"></div>
                             <div className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white"></div>
                         </div>
-                        <span className="text-xs text-slate-400 font-medium">{mcpStatus || '成员正在输入...'}</span>
+                        <span className="text-xs text-slate-400 font-medium">{retryNotice || mcpStatus || '成员正在输入...'}</span>
                     </div>
                 )}
                 {roundFailure && !isTyping && activeGroup && (

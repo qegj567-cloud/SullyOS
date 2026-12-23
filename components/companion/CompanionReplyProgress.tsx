@@ -17,7 +17,7 @@ function phaseStatus(turn: CompanionDebugTurn, phase: CompanionPhase) {
   if (request?.status === 'running') {
     const transport = turn.requests[phase];
     if (transport?.firstDelta !== undefined) return '已收到正文，正在生成';
-    if (transport?.headers) return transport.headers.status >= 400 ? `请求失败（HTTP ${transport.headers.status}）`
+    if (transport?.headers) return transport.headers.status >= 400 ? '服务繁忙，正在重试'
       : transport.headers.streaming ? '已连接，等待首段正文' : '已连接，等待完整回复';
     return '请求已提交，等待 API 响应';
   }
