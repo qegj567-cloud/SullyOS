@@ -13,12 +13,21 @@ const api = { baseUrl: location.origin + '/__story_branch_fixture', apiKey: 'fix
 const character = { id: 'branch-fixture-actor', name: '阿禾', avatar: '', systemPrompt: '戏中人。', mountedWorldbooks: [] };
 const entryId = 'branch-fixture-story';
 const auto = new URLSearchParams(location.search).get('auto');
+const archiveFault = new URLSearchParams(location.search).has('archive-fault');
+const extractedFact = '渡船在天亮前靠岸，阿禾把玉佩还给了师兄。';
+let failStoredVector = archiveFault;
 const nativeFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (url.origin === location.origin && url.pathname === '/__story_branch_fixture/chat/completions') {
         const request = JSON.parse(String(init?.body));
         const review = request.messages.some((row: { content: string }) => row.content.includes('"storyDate"'));
+        if (archiveFault && request.messages[0]?.content.includes('"room"')) {
+            window.dispatchEvent(new Event('fixture-story-extraction'));
+            return Response.json({ choices: [{ message: { content: JSON.stringify([
+                { content: extractedFact, room: 'living_room', importance: 6, mood: 'neutral', tags: [] },
+            ]) }, finish_reason: 'stop' }] });
+        }
         if (!review && new URLSearchParams(location.search).has('observe')) {
             window.dispatchEvent(new CustomEvent('fixture-story-completion', { detail: request.messages }));
         }
@@ -29,6 +38,10 @@ window.fetch = async (input, init) => {
     }
     if (url.origin === location.origin && url.pathname === '/__story_branch_fixture/embeddings') {
         const request = JSON.parse(String(init?.body));
+        if (failStoredVector && request.input.some((text: string) => text.includes(extractedFact))) {
+            failStoredVector = false;
+            return Response.json({ data: [{ index: 0, embedding: [0, 0, 0, 0] }] });
+        }
         return Response.json({ data: request.input.map((_: string, index: number) => ({ index, embedding: [1,0,0,0] })) });
     }
     return nativeFetch(input, init);
@@ -42,9 +55,10 @@ async function seed() {
     await DB.saveStoryTheater({
         ...createStoryTheaterDraft(), id: entryId, title: '冬至渡口', characterIds: [character.id],
         archiveMode: auto ? 'auto' : 'manual', archiveStrategy: auto === 'vector' ? 'vector' : 'summary',
-        archiveReviewEnabled: true, archiveAfter: 6, archiveKeepRecent: 2,
+        archiveReviewEnabled: !archiveFault, archiveAfter: 6, archiveKeepRecent: 2,
     });
     const content = ['我把玉佩递给师兄。', '阿禾看着白玉，轻轻点头。', '我们向渡口走去。', '渡船出发了。'];
+    if (archiveFault) content.push('我们乘船到了对岸。', '天亮了，师兄收回玉佩。');
     for (const [index, text] of content.entries()) await DB.saveMessage({
         charId: storyTheaterThreadId(entryId), role: index % 2 ? 'assistant' : 'user', type: 'text',
         content: text, metadata: { source: 'story_theater', theaterId: entryId },

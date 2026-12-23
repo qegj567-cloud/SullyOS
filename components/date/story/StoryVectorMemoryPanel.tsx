@@ -17,6 +17,8 @@ const StoryVectorMemoryPanel: React.FC<Props> = ({ entry, onBack }) => {
     const { memoryPalaceConfig, remoteVectorConfig, addToast } = useOS();
     const [nodes, setNodes] = useState<MemoryNode[]>([]);
     const [loading, setLoading] = useState(true);
+    const [readError, setReadError] = useState('');
+    const [readAttempt, setReadAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
     const [page, setPage] = useState(0);
     const [menuNode, setMenuNode] = useState<MemoryNode | null>(null);
@@ -24,21 +26,19 @@ const StoryVectorMemoryPanel: React.FC<Props> = ({ entry, onBack }) => {
     const [deleting, setDeleting] = useState<MemoryNode | null>(null);
     const [draft, setDraft] = useState('');
     const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const addToastRef = useRef(addToast);
-
-    useEffect(() => { addToastRef.current = addToast; }, [addToast]);
     useEffect(() => {
         let active = true;
         setLoading(true);
+        setReadError('');
         void listStoryVectorMemories(entry.id).then(rows => {
             if (active) setNodes(rows);
         }).catch((error: any) => {
-            if (active) addToastRef.current(error?.message || '读取剧情向量记忆失败', 'error');
+            if (active) setReadError(error?.message || '本机数据库未响应');
         }).finally(() => {
             if (active) setLoading(false);
         });
         return () => { active = false; };
-    }, [entry.id]);
+    }, [entry.id, readAttempt]);
     useEffect(() => {
         const maxPage = Math.max(0, Math.ceil(nodes.length / PAGE_SIZE) - 1);
         if (page > maxPage) setPage(maxPage);
@@ -114,10 +114,16 @@ const StoryVectorMemoryPanel: React.FC<Props> = ({ entry, onBack }) => {
                 <section className='story-cinema-rule pb-6 border-b border-slate-200'>
                     <Database size={34} weight='duotone' className='text-violet-500' />
                     <h2 className='mt-4 text-2xl font-serif font-semibold'>本剧情的向量记忆</h2>
-                    <p className='mt-2 text-[11px] leading-5 text-slate-500'>这里只有「{entry.title}」的独立分区，共 {nodes.length} 条。长按任意一条可以编辑或删除；操作不会进入角色记忆，也不会触碰其它剧情。</p>
+                    {!loading && !readError && <p className='mt-2 text-[11px] leading-5 text-slate-500'>「{entry.title}」共 {nodes.length} 条独立向量记忆。长按一条记忆可以编辑或删除。</p>}
                 </section>
 
-                {loading ? <div className='py-20 grid place-items-center text-slate-400'><SpinnerGap size={24} className='animate-spin' /></div> : nodes.length === 0 ? <div className='py-16 text-center'><div className='text-sm font-semibold'>还没有向量归档</div><p className='mt-2 text-[10px] leading-5 text-slate-500'>推进达到归档条数后，旧正文会被提炼并写入这里。</p></div> : <>
+                {loading ? <div className='py-20 grid place-items-center text-slate-400'><SpinnerGap size={24} className='animate-spin' /></div> : readError ? <div role='alert' className='py-16 text-center'>
+                    <div className='text-sm font-semibold'>读取剧情向量记忆失败</div>
+                    <p className='mt-2 break-words text-xs'>{readError}</p>
+                    <button className='mt-4 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs' onClick={() => setReadAttempt(value => value + 1)}>重新读取</button>
+                </div> : nodes.length === 0 ? <div className='py-16 text-center'><div className='text-sm font-semibold'>还没有向量归档</div>
+                    {entry.pendingArchiveReview?.strategy === 'vector' && <p className='mt-2 text-xs'>本批草稿正在等待确认，请返回剧情页点「校对归档」。</p>}
+                </div> : <>
                     <div className='divide-y divide-slate-200'>{visibleNodes.map((node, index) => <article
                         key={node.id}
                         onPointerDown={() => beginLongPress(node)}

@@ -14,6 +14,8 @@ import { upsertVector as remoteUpsert } from './supabaseVector';
 
 const DEDUP_THRESHOLD = 0.9;
 
+export type VectorBatchCommit = (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
+
 export interface VectorizeAndStoreResult {
     stored: number;
     skipped: number;
@@ -43,7 +45,7 @@ export async function vectorizeAndStore(
     options: {
         skipDedup?: boolean;
         /** Commit related state in the same local transaction; remote publish still follows success only. */
-        commit?: (entries: { node: MemoryNode; vector: MemoryVector }[]) => Promise<void>;
+        commit?: VectorBatchCommit;
         /**
          * 给库里已有的记忆补向量（后台整理用）。传入的 nodes 就是开始时读到的那份：
          * 写回时重读，期间被删或正文被改过的不写、保持 embedded:false 等下一轮，

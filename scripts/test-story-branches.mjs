@@ -45,6 +45,10 @@ try {
             await button('手动总结').last().click();
             await heading('归档前确认').waitFor();
             await checkWidth();
+            await button('添加一条记忆').click();
+            await page.getByRole('status').filter({ hasText: '第 2 条记忆缺少正文' }).waitFor();
+            assert(await button(/确认归档/, false).isDisabled());
+            await button('移除第 2 条记忆').click();
             const first = page.getByLabel('记忆正文').first();
             await first.evaluate(area => area.setSelectionRange(area.value.indexOf('后来'), area.value.indexOf('后来')));
             await button('从光标拆开').click();
@@ -83,6 +87,55 @@ try {
             throw error;
         } finally { await context.close(); }
     }
+    const faultContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const faultPage = await faultContext.newPage();
+    try {
+        await faultPage.addInitScript(() => {
+            window.fixtureExtractionCount = 0;
+            window.addEventListener('fixture-story-extraction', () => window.fixtureExtractionCount++);
+        });
+        await faultPage.goto(fixture + '?auto=vector&archive-fault');
+        await faultPage.getByRole('button').filter({ has: faultPage.getByRole('heading', { name: '冬至渡口' }) }).click();
+        await faultPage.getByRole('button', { name: '立即归档' }).waitFor();
+        await faultPage.getByPlaceholder(/写下动作/).fill('我在渡口回头。');
+        await faultPage.getByTitle('推进', { exact: true }).click();
+        const retry = faultPage.getByRole('button', { name: '重试归档' });
+        await faultPage.getByText(/全零向量/).first().waitFor();
+        await faultPage.getByText('阿禾望向渡口。', { exact: true }).waitFor();
+        const archiveState = () => faultPage.evaluate(async () => {
+            const { DB } = await import('/utils/db.ts');
+            const { MemoryNodeDB, MemoryVectorDB } = await import('/utils/memoryPalace/db.ts');
+            const id = 'branch-fixture-story';
+            const thread = 'story-theater:' + id;
+            const entry = (await DB.getStoryTheaters()).find(item => item.id === id);
+            const rows = await DB.getMessagesByCharId(thread, true);
+            return [entry.archives.length, rows.filter(row => row.metadata?.theaterArchived).length,
+                (await MemoryNodeDB.getByCharId(thread)).length, (await MemoryVectorDB.getAllByCharId(thread)).length,
+                rows.length, window.fixtureExtractionCount];
+        });
+        assert.deepEqual(await archiveState(), [0, 0, 0, 0, 8, 1]);
+        await retry.click();
+        await faultPage.getByText('已存入本剧情专属记忆', { exact: true }).first().waitFor();
+        assert.deepEqual(await archiveState(), [1, 6, 1, 1, 8, 2]);
+        await faultPage.evaluate(async () => {
+            const { MemoryNodeDB } = await import('/utils/memoryPalace/db.ts');
+            const read = MemoryNodeDB.getByCharId;
+            MemoryNodeDB.getByCharId = async (...args) => {
+                MemoryNodeDB.getByCharId = read;
+                throw new Error('fixture: read interrupted');
+            };
+        });
+        await faultPage.getByRole('button', { name: '本剧情向量记忆' }).click();
+        await faultPage.getByRole('alert').getByText('读取剧情向量记忆失败').waitFor();
+        assert.equal(await faultPage.getByText('还没有向量归档').count(), 0);
+        await faultPage.getByRole('button', { name: '重新读取' }).click();
+        await faultPage.getByText(/渡船在天亮前靠岸/).waitFor();
+        console.log('PASS: failed automatic vector archive keeps all floors, shows the cause and retries without a new turn');
+    } catch (error) {
+        console.error(await faultPage.locator('body').innerText());
+        throw error;
+    } finally { await faultContext.close(); }
+
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     try {
