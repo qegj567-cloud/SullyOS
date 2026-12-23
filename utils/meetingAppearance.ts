@@ -2,7 +2,7 @@ import { validateScopedCss } from './scopedCss';
 
 export const MEETING_CSS_SCOPE = /^\.meeting-reading\b/;
 export const MEETING_CSS_HINT = '.meeting-reading 及其子元素';
-export const MEETING_CSS_PROMPT = `为 SullyOS 见面／剧情阅读界面制作 CSS。每个选择器必须以 .meeting-reading 开头，只返回 CSS，不要 HTML 或脚本。
+export const MEETING_CSS_PROMPT = `为 SullyOS 见面／剧情阅读界面制作 CSS。每个选择器必须以 .meeting-reading 开头，不要使用嵌套规则、& 选择器和 @import。只返回 CSS，不要 HTML 或脚本。
 可用：.meeting-reading（根）、.meeting-reading .meeting-reading-page（阅读页）、.meeting-reading .meeting-prose（正文）、.meeting-reading .meeting-prose p（段落）、.meeting-reading .meeting-user-turn（用户段落）。
 根节点变量：--meeting-paper 背景、--meeting-ink 文字、--meeting-font-size 字号、--meeting-line-height 行距、--meeting-letter-spacing 字距。用这些变量覆盖内置阅读样式；更细的正文覆盖可使用 !important。不要隐藏正文、操作按钮或破坏滚动。预览只使用示例内容。`;
 export const STORY_READING_CSS_EXAMPLE = '.meeting-reading { --meeting-paper: #fff6ed; --meeting-ink: #3e3029; --meeting-muted: #705e53; --meeting-story-bar: var(--meeting-paper); --meeting-story-card: transparent; --meeting-story-line: transparent; --meeting-story-label-size: 14px; --meeting-story-meta-size: 12px; --meeting-story-input-size: 16px; }';

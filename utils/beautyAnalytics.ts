@@ -38,6 +38,18 @@ const rejectReasons = {invalid: '校验未通过', loaded: '复核未通过'} as
 export function trackSystemStyleRejected(reason: keyof typeof rejectReasons) {
   if (Object.prototype.hasOwnProperty.call(rejectReasons, reason)) trackEvent('系统样式未生效', {原因: rejectReasons[reason]});
 }
+const importedCssCategories = {
+  whitebox: '白框', bubbles: '气泡', avatar: '头像框', background: '聊天背景', psyche: '心象', profile: '角色名片',
+  collaboration: '协同工作', date: '见面界面', story: '剧情界面', schedule: '日程表', journal: '交换日记', widgets: '组件样式',
+} as const;
+/** 导入别人的作品时，样式没通过检查而被拒绝。不带选择器和 CSS。 */
+export function trackBeautyImportRejected(category: string) {
+  if (Object.prototype.hasOwnProperty.call(importedCssCategories, category)) trackEvent('美化导入被拒', {分类: importedCssCategories[category as keyof typeof importedCssCategories]});
+}
+/** 导入的作品含 @import 时的询问结果。不带域名。 */
+export function trackBeautyRemoteStyle(allowed: boolean) {
+  if (typeof allowed === 'boolean') trackEvent('询问加载外部样式', {结果: allowed ? '允许' : '取消'});
+}
 export function trackBeautyInbox(action: 'open' | 'success' | 'failure') {
   if (action === 'open') trackEvent('打开美化作者收件箱');
   if (action === 'success' || action === 'failure') {

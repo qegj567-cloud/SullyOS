@@ -246,7 +246,7 @@ it('every way a preset comes in from outside goes through incomingAppearanceThem
  // 外观页和美化频道的导入入口都直接交给 importAppearancePreset，只有「用当前桌面另存」标成本机自己的
  const channel=read('components/appearance/BeautyShareChannel.tsx');
  expect(channel.match(/,own\)/g)!.length).toBe(2);
- expect(channel).toContain('const own={keepAppWidgets:desktopEdit.useCurrent};');
+ expect(channel).toContain('const own={keepAppWidgets:desktopEdit.useCurrent,local:true};');
  for(const file of ['apps/Appearance.tsx','components/chat/ChatAppearanceWardrobe.tsx','components/date/MeetingAppearanceControl.tsx','features/collaboration/CollaborationBeautyLibrary.tsx','components/chat/LegacyBubbleMakerEntry.tsx'])expect(read(file)).not.toContain('keepAppWidgets');
 });
 it('reports only fixed labels about the selection, never preset contents',()=>{

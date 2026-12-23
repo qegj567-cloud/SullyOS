@@ -10,6 +10,7 @@ import { rememberBeautySource, decorationSourceKey } from '../../utils/beautyUsa
 import {FileOrImageImport} from '../share/FileOrImageImport';
 import {DB} from '../../utils/db';
 import {shareOrDownloadFile} from '../../utils/shareExport';
+import {confirmImportedDecorations} from '../../utils/importedCssGate';
 import {safeShareFileName} from '../../utils/pngShare';
 import {readDecorationFile,validateDecoration,PART_LABELS,DecorationPart,DecorationPreset,DecorationImport} from '../../utils/chatDecoration';
 import type {ChatTheme} from '../../types';
@@ -33,8 +34,8 @@ export default function ChatDecorationPresets({target,scope,currentBubble,export
  });
  return <div className="chat-decoration-presets">
   <h3>预设</h3><p className="chat-decoration-note">将布局、气泡、背景、声音和进阶样式保存为一套预设，可随时应用或导出分享。CSS、TXT 和图片也可从此处导入，再选择用途。</p><p className="chat-decoration-note">确认后才会应用到 <b>{target}</b>，未勾选的部分保持原样。</p>
-  <FileOrImageImport className="chat-decoration-import" disabled={busy} imageAccept="image/*" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>stage(await readDecorationFile(file)));}}/>
-  <BeautySharePanel initialTab="submit" onOpenReceiver={() => { requestBeautyReceive(); openApp(AppID.Appearance); }} kind="chat-decoration" onBusyChange={onBusyChange} sources={[{id:'current',name:'当前整套装扮',read:()=>exportCurrent(name.trim()||'我的聊天装扮')},...saved.map((preset,index)=>({id:preset._libraryId,bindingId:preset._libraryId,kind:'chat-decoration' as const,name:preset.name,revision:preset,read:async()=>preset}))]} onReceive={async(data,share)=>{const preset=validateDecoration(data);await rememberBeautySource(await decorationSourceKey(preset),share);stage({kind:'preset',preset});}}/>
+  <FileOrImageImport className="chat-decoration-import" disabled={busy} imageAccept="image/*" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{const item=await readDecorationFile(file);if(item.kind==='preset')await confirmImportedDecorations([item.preset]);stage(item);});}}/>
+  <BeautySharePanel initialTab="submit" onOpenReceiver={() => { requestBeautyReceive(); openApp(AppID.Appearance); }} kind="chat-decoration" onBusyChange={onBusyChange} sources={[{id:'current',name:'当前整套装扮',read:()=>exportCurrent(name.trim()||'我的聊天装扮')},...saved.map((preset,index)=>({id:preset._libraryId,bindingId:preset._libraryId,kind:'chat-decoration' as const,name:preset.name,revision:preset,read:async()=>preset}))]} onReceive={async(data,share)=>{const preset=validateDecoration(data);await confirmImportedDecorations([preset]);await rememberBeautySource(await decorationSourceKey(preset),share);stage({kind:'preset',preset});}}/>
   {error&&<p role="alert" className="chat-decoration-error">{error}</p>}{notice&&<p role="status" className="chat-decoration-note">{notice}</p>}
   {pending&&<section className="chat-decoration-import-review">
    <h3>{pending.kind==='image'?'选择图片用途':pending.preset.name}</h3>

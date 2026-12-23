@@ -174,8 +174,10 @@ import {
     installableToCustomAppPackage,
     installableToThemePatch,
     installableToWorldbooks,
+    installableCss,
     validateInstallableArtifact,
 } from '../features/collaboration/makers';
+import { confirmImportedCss } from '../utils/importedCssGate';
 import { resolveWorldbookCategoryMeta, upsertMountedWorldbooks } from '../utils/worldbook';
 
 const CollaborationWindow = React.lazy(() => import('../features/collaboration/CollaborationWindow'));
@@ -3698,6 +3700,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     ): Promise<string> => {
         const errors = validateInstallableArtifact(artifact);
         if (errors.length > 0) throw new Error(errors[0]);
+        await confirmImportedCss(installableCss(artifact));
 
         if (artifact.kind === 'bubble-theme') {
             const nextTheme = installableToChatTheme(artifact);

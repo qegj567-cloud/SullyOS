@@ -375,7 +375,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
             await onImport(await readShareFile(file, 'appearance'));
             trackEvent('导入外观预设文件');
         } catch (err: any) {
-            addToast(err.message || '导入失败', 'error');
+            addToast(err.message || '导入失败', err?.name === 'AbortError' ? 'info' : 'error');
         }
         if (importRef.current) importRef.current.value = '';
     };

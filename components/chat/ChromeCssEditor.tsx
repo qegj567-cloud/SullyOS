@@ -11,6 +11,7 @@ import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { stripImageMetadataInText } from '../../utils/imageMetadata';
 import { readShareText } from '../../utils/pngShare';
+import { confirmImportedCss } from '../../utils/importedCssGate';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import { CssCodeExpandModal } from './CssCodeEditor';
 import { useElementPick } from '../../utils/elementPickSession';
@@ -323,9 +324,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 addToast('TXT 文件内容为空。', 'error');
                 return;
             }
+            await confirmImportedCss([{ category: 'whitebox', css }]);
             await (onSelectPreset ?? onChange)(css);
         } catch (error: any) {
-            addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', 'error');
+            addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', error?.name === 'AbortError' ? 'info' : 'error');
         } finally {
             event.target.value = '';
         }
@@ -348,9 +350,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
         let incoming: Preset[] = [];
         try { incoming = decodePresets(code); } catch { addToast('导出码无法识别，请确认完整粘贴。', 'error'); return; }
         if (!incoming.length) { addToast('未解析到有效预设。', 'error'); return; }
-        void commitCustom(applyWhiteboxPresets(custom, incoming))
+        void confirmImportedCss(incoming.map(item => ({ category: 'whitebox', css: item.code })))
+            .then(() => commitCustom(applyWhiteboxPresets(custom, incoming)))
             .then(() => addToast(`已导入 ${incoming.length} 套预设。`, 'success'))
-            .catch(error => addToast(error?.message || '白框收藏导入失败', 'error'));
+            .catch(error => addToast(error?.message || '白框收藏导入失败', error?.name === 'AbortError' ? 'info' : 'error'));
     };
 
     const cardCls = 'group relative h-14 w-[78px] shrink-0 overflow-hidden rounded-xl border border-black/5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-95';

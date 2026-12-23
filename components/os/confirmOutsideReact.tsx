@@ -5,9 +5,9 @@ import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 /**
  * 给组件外的流程（utils 里的工具调用等）拉起应用内确认框，组件里照旧用 useConfirmDialog。
  * 每次临时挂一个 React 根到 body 上，选完就卸掉；没有 document 的环境（单测、Worker）按拒绝处理。
- * 层级取 10010：调用方可能在全屏活动浮层里，见 docs/destructive-confirmations.md。
+ * 层级默认 10010：调用方可能在全屏活动浮层里，浮层更高时传 zIndex，见 docs/destructive-confirmations.md。
  */
-export function confirmOutsideReact(req: ConfirmRequestOptions): Promise<boolean> {
+export function confirmOutsideReact(req: ConfirmRequestOptions, zIndex = 10010): Promise<boolean> {
     if (typeof document === 'undefined' || !document.body) return Promise.resolve(false);
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -31,7 +31,7 @@ export function confirmOutsideReact(req: ConfirmRequestOptions): Promise<boolean
                 variant={req.variant ?? 'danger'}
                 confirmDelaySeconds={req.confirmDelaySeconds}
                 portal
-                zIndex={10010}
+                zIndex={zIndex}
                 onConfirm={() => settle(true)}
                 onCancel={() => settle(false)}
             />,

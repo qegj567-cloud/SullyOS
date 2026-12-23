@@ -13,6 +13,7 @@ import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
+import { inspectImportedCss, type ImportedCssCategory } from '../../utils/importedCssCheck';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE } from '../../utils/bubbleCss';
 import { parseStandardWorldbook, readWorldbookEntries, SULLY_WORLDBOOK_FORMAT, WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
 import { CUSTOM_APP_DEV_GUIDE_RULES, CUSTOM_APP_SAMPLE } from '../../utils/customApps/devGuide';
@@ -72,7 +73,7 @@ const cssDesignBrief = (surface: string, selectorGroups: ReadonlyArray<{ label: 
 1. 建立一致的颜色、圆角、阴影、间距和字体层级；优先在根选择器声明专属 CSS 变量，后续复用。
 2. 同时覆盖默认态、分组首尾态、用户/角色两侧以及实际存在的功能状态；不要只做一张静态示意图。
 3. 面向约 360—430px 的手机窄屏，长标题、长消息、刘海安全区与触控面积都要可用；必要时补 @media，但媒体查询中的规则仍必须从公开选择器起笔。
-4. 允许后代、子元素、属性、伪类与 ::before/::after；装饰伪元素必须 pointer-events:none。禁止 body、html、:root、裸标签和通配符开头，禁止外链脚本。
+4. 允许后代、子元素、属性、伪类与 ::before/::after；装饰伪元素必须 pointer-events:none。禁止 body、html、:root、裸标签和通配符开头，禁止外链脚本。每条规则单独编写，不要使用嵌套规则（大括号内再写规则）、& 选择器和 @import，否则无法安装或会在安装时询问用户。
 5. 覆盖项目默认/内联样式时用 !important，但不要无差别滥用。持续动画只允许 transform/opacity，尊重 @media (prefers-reduced-motion: reduce)。
 6. 不得隐藏返回、发送、上传、输入、下载等关键操作，不得用负位移或透明度让它们实际不可达。文字与背景要有足够对比度。
 7. 只使用下面列出的真实稳定选择器，不得猜测类名；无需每个选择器都强行写规则，但设计涉及的区域必须覆盖完整。
@@ -339,6 +340,16 @@ const worldbookEntriesOf = (payload: Record<string, unknown>): unknown[] => {
   return [];
 };
 
+const CSS_CATEGORIES: Partial<Record<CollaborationMakerKind, ImportedCssCategory>> = {
+  'bubble-theme': 'bubbles', 'whitebox-css': 'whitebox', 'journal-css': 'journal', 'schedule-css': 'schedule', 'psyche-css': 'psyche', 'launcher-widget-css': 'widgets',
+};
+/** 作品里的 CSS，安装前和导入装扮走同一道检查（utils/importedCssGate.ts）。 */
+export const installableCss = (artifact: CollaborationInstallableArtifact): Array<{ category: ImportedCssCategory; css: string }> => {
+  const category = CSS_CATEGORIES[artifact.kind];
+  const css = artifact.kind === 'bubble-theme' ? artifact.payload.customCss : artifact.payload.css;
+  return category && typeof css === 'string' ? [{ category, css }] : [];
+};
+
 export const validateInstallableArtifact = (artifact: CollaborationInstallableArtifact): string[] => {
   const errors: string[] = [];
   const requireCss = (regex: RegExp, hint: string) => {
@@ -383,6 +394,10 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
       if (typeof value.content !== 'string' || !value.content.trim()) errors.push(`世界书第 ${index + 1} 条缺少正文。`);
       if (value.position !== undefined && (typeof value.position !== 'number' || value.position < 0 || value.position > 6)) errors.push(`世界书第 ${index + 1} 条的注入位置无效。`);
     });
+  }
+  if (!errors.length) for (const { category, css } of installableCss(artifact)) {
+    const { problem } = inspectImportedCss(css, category);
+    if (problem) errors.push(problem.selector ? `${problem.reason}：${problem.selector}` : problem.reason);
   }
   return errors;
 };

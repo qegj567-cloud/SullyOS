@@ -15,6 +15,7 @@ import {BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
 import OverflowRow from '../os/OverflowRow';
+import {confirmImportedDecorations} from '../../utils/importedCssGate';
 import {BEAUTY_REPORT_EMAIL,beautyReportMailto} from '../../utils/beautyReport';
 
 // 举报入口只展示联系方式和作品标识，由用户自己发邮件；不发请求，也没有后端。
@@ -61,7 +62,10 @@ function CatalogDetail({entry,onClose,onReceive}:{entry:BeautyCatalogEntry;onClo
     </div>
     <footer>{canTry?<button className="is-secondary" disabled={busy||!accepted} onClick={()=>void run(async()=>{
       const {data,latest}=await readCurrent();
-      await trial.start(validateDecoration(data),{kind:'imported',share:latest,credit:latest.metadata.credit,allowRemix:latest.metadata.allowRemix,allowRedistribute:latest.metadata.allowRedistribute},async()=>{await readCurrent();});
+      const preset=validateDecoration(data);
+      // 试用会把样式放进真实聊天，点「使用」直接写给角色，不再经过领取
+      await confirmImportedDecorations([preset],'允许并试用');
+      await trial.start(preset,{kind:'imported',share:latest,credit:latest.metadata.credit,allowRemix:latest.metadata.allowRemix,allowRedistribute:latest.metadata.allowRedistribute},async()=>{await readCurrent();});
     })}>试用</button>:<span>先收藏，再选择角色应用</span>}<button disabled={busy||!accepted} onClick={()=>void run(async()=>{
       const {data,latest}=await readCurrent();await onReceive(data,latest);onClose();
     })}>{busy?'正在加载…':'领取装扮'}</button></footer>

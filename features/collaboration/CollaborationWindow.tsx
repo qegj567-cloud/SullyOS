@@ -2985,7 +2985,14 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           currentCharacterId={character.id}
           onClose={() => setPreviewArtifact(null)}
           onInstall={async targetCharacterId => {
-            const message = await onInstallArtifact(previewArtifact, targetCharacterId);
+            let message: string;
+            try { message = await onInstallArtifact(previewArtifact, targetCharacterId); }
+            catch (error) {
+              // 询问外部样式时点了取消：留在预览页，不当成出错
+              if ((error as Error)?.name !== 'AbortError') throw error;
+              notify((error as Error).message, 'info');
+              return;
+            }
             trackEvent('使用协同作品', {
               类型: analyticsMakerKind(previewArtifact.kind),
               目标: targetCharacterId ? '角色' : '全局',

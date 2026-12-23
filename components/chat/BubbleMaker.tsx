@@ -11,6 +11,7 @@ import { useOS } from '../../context/OSContext';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
 import { validateScopedCss, runCssRenderabilityCheck } from '../../utils/scopedCss';
+import { confirmImportedCss } from '../../utils/importedCssGate';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE, scopeBubbleThemeCss } from '../../utils/bubbleCss';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
@@ -737,6 +738,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     addToast(`导入失败：${renderability.message}`, 'error');
                     return;
                 }
+            }
+            try { await confirmImportedCss([{ category: 'bubbles', css }]); }
+            catch (error) {
+                addToast((error as Error).message, (error as Error).name === 'AbortError' ? 'info' : 'error');
+                return;
             }
             const baseName = String(raw.name || '导入的气泡').slice(0, 30);
             const name = customThemes.some(t => t.name === baseName) ? `${baseName}（导入）` : baseName;

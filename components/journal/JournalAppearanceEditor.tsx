@@ -2,6 +2,7 @@ import {requestBeautyLibrary} from '../../utils/beautyNavigation';
 import {AppID} from '../../types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { confirmImportedCss } from '../../utils/importedCssGate';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import {
     ArrowCounterClockwise,
@@ -196,6 +197,11 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
             const renderability = runCssRenderabilityCheck(css, importedValidation);
             if (!renderability.ok) {
                 addToast(renderability.message, 'error');
+                return;
+            }
+            try { await confirmImportedCss([{ category: 'journal', css }]); }
+            catch (error) {
+                addToast((error as Error).message, (error as Error).name === 'AbortError' ? 'info' : 'error');
                 return;
             }
             setDraft({ preset: 'original', customCss: css });

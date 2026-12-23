@@ -195,4 +195,4 @@ export function validateScheduleAppearance(value:unknown):ScheduleCardAppearance
  const check=validateScopedCss(out.customCss||'',SCHEDULE_CSS_SCOPE_REGEX,SCHEDULE_CSS_SCOPE_HINT);if(!check.isValid)throw Error(check.errors.join('\n'));
  return out;
 }
-export const SCHEDULE_BEAUTY_PROMPT=`为 SullyOS 日程表制作 CSS。仅使用 .sully-schedule-* 作用域，不修改真实日程内容。覆盖内联样式时用 !important。兼顾完整日程表、桌面小组件、当前与普通事项、长描述和聊天修改回执。可用钩子：${SCHEDULE_CUSTOM_CSS_SELECTORS.join('、')}。变量：--schedule-bg、--schedule-text、--schedule-accent、--schedule-accent-soft、--schedule-base、--schedule-line。只输出 CSS。`;
+export const SCHEDULE_BEAUTY_PROMPT=`为 SullyOS 日程表制作 CSS。仅使用 .sully-schedule-* 作用域，不修改真实日程内容。覆盖内联样式时用 !important。兼顾完整日程表、桌面小组件、当前与普通事项、长描述和聊天修改回执。可用钩子：${SCHEDULE_CUSTOM_CSS_SELECTORS.join('、')}。变量：--schedule-bg、--schedule-text、--schedule-accent、--schedule-accent-soft、--schedule-base、--schedule-line。每条规则单独编写，不要使用嵌套规则、& 选择器和 @import。只输出 CSS。`;

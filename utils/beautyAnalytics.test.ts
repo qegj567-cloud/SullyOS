@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected} from './beautyAnalytics';
+import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected, trackBeautyImportRejected, trackBeautyRemoteStyle} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -64,4 +64,15 @@ it('reports a rejected system style by fixed reason only', () => {
   trackSystemStyleRejected('invalid'); trackSystemStyleRejected('loaded');
   for (const poison of ['.sully-dock{color:red}', '第 1 行：选择器', '__proto__', 'constructor']) trackSystemStyleRejected(poison as never);
   expect(vi.mocked(trackEvent).mock.calls).toEqual([['系统样式未生效', {原因: '校验未通过'}], ['系统样式未生效', {原因: '复核未通过'}]]);
+});
+
+it('reports import checks by category and outcome only, never selectors, CSS or hosts', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackBeautyImportRejected('bubbles'); trackBeautyImportRejected('widgets');
+  trackBeautyRemoteStyle(true); trackBeautyRemoteStyle(false);
+  for (const poison of ['html{display:none}', 'fonts.example', '__proto__', 'sound']) { trackBeautyImportRejected(poison); trackBeautyRemoteStyle(poison as never); }
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([
+    ['美化导入被拒', {分类: '气泡'}], ['美化导入被拒', {分类: '组件样式'}],
+    ['询问加载外部样式', {结果: '允许'}], ['询问加载外部样式', {结果: '取消'}],
+  ]);
 });

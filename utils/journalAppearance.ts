@@ -134,7 +134,7 @@ export const JOURNAL_AI_CSS_PROMPT = `你是 CSS 设计师，请为 SullyOS·糯
 
 要求：
 1. 只能使用下列公开选择器；每条普通规则都必须以 .sully-journal-root 或 .sully-journal-* 开头。
-2. 可以组合后代、子元素、伪类、伪元素和媒体查询，覆盖原样式时可使用 !important；不要输出 JavaScript、HTML 或全局 body/html 规则。
+2. 可以组合后代、子元素、伪类、伪元素和媒体查询，覆盖原样式时可使用 !important；不要输出 JavaScript、HTML 或全局 body/html 规则，不要使用嵌套规则、& 选择器和 @import。
 3. 顶部返回键和美化入口是安全出口，不得用 display:none、visibility:hidden、opacity:0、pointer-events:none 或移出屏幕的方式隐藏。
 4. 同时适配手机单页与较宽屏幕；正文、日期、返回键、新建按钮、输入区和底部工具必须清晰可操作。
 5. 请做成一套完整的实体手账界面，不只是换颜色。可以设计纸张层次、装订、贴纸、胶带、日期标签、角色照片与轻量动画，但装饰层必须 pointer-events:none，不能遮住正文和按钮。
