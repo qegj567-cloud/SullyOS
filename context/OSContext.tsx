@@ -174,7 +174,7 @@ import {
   repairMissingAutoArchiveMemories,
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
-import { ActiveMsgClient, holdClientStateWrites } from '../utils/activeMsgClient';
+import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
 import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
@@ -6372,11 +6372,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    */
   const resetSystem = async (options?: { force?: boolean }): Promise<ResetSystemResult> => {
     // 清完云端到页面刷新之间也不能再同步：用户标识随后就删，这时传上去的内容用户再也清不掉。
-    const releaseStateWrites = holdClientStateWrites();
+    const releaseCloudWrites = holdCloudWrites();
     try {
       const cleanup = await wipeAmsgCloudDataForReset();
       if (!options?.force && cleanup.status === 'failed') {
-        releaseStateWrites();
+        releaseCloudWrites();
         return { status: 'cloud-cleanup-failed', workerUrl: cleanup.workerUrl, detail: cleanup.detail };
       }
       await (await import('../utils/userSpaceData')).resetAllUserSpaces();
@@ -6385,7 +6385,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.location.reload();
       return { status: 'done' };
     } catch (e) {
-      releaseStateWrites();
+      releaseCloudWrites();
       console.error(e);
       addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };

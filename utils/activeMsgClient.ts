@@ -835,6 +835,47 @@ export const isClientStateDeleteReady = async (): Promise<boolean> => {
   }
 };
 
+/** 还没写完的云端同步（client_state 和 API 凭据）；client_state 一次可能分几趟请求，全部发完才算写完。 */
+const cloudWritesInFlight = new Set<Promise<unknown>>();
+let cloudWriteHolds = 0;
+
+/**
+ * 暂停 client_state 和 API 凭据的写入，返回恢复函数（重复调用无害）。
+ *
+ * 清空云端数据时用：同步可能分几趟请求，中途云端被清空的话，后面几趟会把角色上下文
+ * （含聊天原文）或 API Key 写回去。暂停期间新的写入直接报错，由各调用方原有的重试处理。
+ */
+export const holdCloudWrites = (): (() => void) => {
+  let held = true;
+  cloudWriteHolds += 1;
+  return () => {
+    if (held) cloudWriteHolds -= 1;
+    held = false;
+  };
+};
+
+const trackCloudWrite = async <T>(send: () => Promise<T>): Promise<T> => {
+  if (cloudWriteHolds > 0) throw new Error('正在清空云端数据，本次同步未执行。');
+  const write = send();
+  cloudWritesInFlight.add(write);
+  try {
+    return await write;
+  } finally {
+    cloudWritesInFlight.delete(write);
+  }
+};
+
+/** 等在途的同步写完再清空，清空期间不接新的。 */
+const wipeAfterCloudWrites = async <T>(wipe: () => Promise<T>): Promise<T> => {
+  const release = holdCloudWrites();
+  try {
+    await Promise.allSettled([...cloudWritesInFlight]);
+    return await wipe();
+  } finally {
+    release();
+  }
+};
+
 /**
  * 把这几行凭据传上去，**只传真的变了的那些**（指纹底账见 amsgLlmCredentials）。
  *
@@ -854,7 +895,7 @@ const putLlmCredentialRows = async (
   const client = options.client ?? await initializeClient(await ensureWorkerReady());
   assertWriteCurrent();
   for (const batch of chunkCredRows(pending)) {
-    const response = await client.putLlmCredentials(batch.map(row => stampCloudWrite(client, row)));
+    const response = await trackCloudWrite(() => client.putLlmCredentials(batch.map(row => stampCloudWrite(client, row))));
     if (!response?.success) {
       // 带上错误码给调用方分流：云端常把真正的原因包在 cause 里（如 CLOUD_OWNER_RETIRED）。
       const code = response?.error?.cause?.code ?? response?.error?.code;
@@ -1975,25 +2016,6 @@ const withValueHash = async <T extends { key: string; value?: string | null }>(
 
 type ClientStateWrite = Awaited<ReturnType<ReiClient['putClientState']>>;
 
-/** 还没写完的 client_state 同步；一次同步可能分几趟请求，全部发完才算写完。 */
-const stateWritesInFlight = new Set<Promise<unknown>>();
-let stateWriteHolds = 0;
-
-/**
- * 暂停 client_state 写入，返回恢复函数（重复调用无害）。
- *
- * 清空云端状态时用：首发和补发之间云端被清空的话，补发会把整份角色上下文（含聊天原文）
- * 写回去。暂停期间新的写入直接报错，由各调用方原有的重试处理。
- */
-export const holdClientStateWrites = (): (() => void) => {
-  let held = true;
-  stateWriteHolds += 1;
-  return () => {
-    if (held) stateWriteHolds -= 1;
-    held = false;
-  };
-};
-
 /**
  * 所有 client_state 写入的咽喉。支持哈希条目的 Worker 上，很少变的大条目先只发内容哈希，
  * 云端说对不上的再补发完整内容（SDK 的 syncClientState），调用方不用知道分了几趟。
@@ -2004,17 +2026,13 @@ const putCloudClientState = async (
   client: ReiClient,
   entries: Array<{ namespace: string; key: string; value: string | null; updatedAt: number; owner?: { type: string; id: string; label?: string } }>,
 ): Promise<ClientStateWrite> => {
-  if (stateWriteHolds > 0) throw new Error('正在清空云端数据，本次同步未执行。');
   const hadFeatures = client.getKnownServerFeatures() !== null;
-  const write = client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
-    minHashBytes: MIN_HASHED_STATE_BYTES,
-    shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
-  });
-  stateWritesInFlight.add(write);
   try {
-    return await write;
+    return await trackCloudWrite(() => client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
+      minHashBytes: MIN_HASHED_STATE_BYTES,
+      shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
+    }));
   } finally {
-    stateWritesInFlight.delete(write);
     // SDK 发现 Worker 退回了旧版时只清自己手上的特性位，存在全局配置里的那份要一起作废。
     if (hadFeatures && client.getKnownServerFeatures() === null) await forgetWorkerFeatures(client);
   }
@@ -4613,7 +4631,8 @@ export const ActiveMsgClient = {
     const authorizedNamespaces = new Set(items.filter(item => item.isCurrent?.() !== false).map(item => amsgStateNamespace(item.char.id)));
     const authorizedEntries = entries.filter(entry => authorizedNamespaces.has(entry.namespace));
     if (!authorizedEntries.length) return;
-    await Promise.all(chunkClientStateEntries(authorizedEntries).map(async (batch) => {
+    const batches = chunkClientStateEntries(authorizedEntries);
+    const results = await Promise.allSettled(batches.map(async (batch) => {
       const response = await putCloudClientState(client, batch);
       if (!response?.success) {
         throw new Error(formatAmsgServerError(response, '上传云端状态失败。'));
@@ -4651,6 +4670,17 @@ export const ActiveMsgClient = {
       ]);
       ackStoppedReplyReceipts(batch.filter(e => !notApplied.has(`${e.namespace}/${e.key}`)));
     }));
+    const failures = results.flatMap((result, index) => (result.status === 'rejected' ? [{ index, reason: result.reason }] : []));
+    if (failures.length > 0) {
+      // 抛出去的只有第一个，其余的原因只有这里留得下来。
+      if (failures.length > 1) {
+        for (const { index, reason } of failures) {
+          console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 云端状态第 ${index + 1}/${batches.length} 批上传失败`,
+            [...new Set(batches[index].map(entry => entry.namespace))], reason);
+        }
+      }
+      throw failures[0].reason;
+    }
     // 同步已经落定，顺路把这几个角色的存量空壳清一遍（每角色一次，失败只 warn）。
     await sweepSidechannelShells(client, items.filter(item => item.isCurrent?.() !== false).map(item => item.char.id));
   },
@@ -4891,7 +4921,8 @@ export const ActiveMsgClient = {
   ): Promise<number> {
     const config = await ensureWorkerReady({ allowWhenDisabled: options?.allowWhenDisabled });
     const client = await initializeClient(config);
-    const response = await client.deleteLlmCredentials(opts);
+    const remove = () => client.deleteLlmCredentials(opts);
+    const response = await (opts.all ? wipeAfterCloudWrites(remove) : remove());
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '删除 LLM 凭据失败。'));
     }
@@ -5537,14 +5568,7 @@ export const ActiveMsgClient = {
     // 清云端状态可能连用户密钥一起换代：握手缓存作废，之后的第一次调用重新 init。
     invalidateClientCache();
     const client = createClient(config);
-    const release = holdClientStateWrites();
-    let response;
-    try {
-      await Promise.allSettled([...stateWritesInFlight]);
-      response = await client.clearClientState();
-    } finally {
-      release();
-    }
+    const response = await wipeAfterCloudWrites(() => client.clearClientState());
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '清除云端状态失败。'));
     }
