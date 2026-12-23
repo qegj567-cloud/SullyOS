@@ -6,7 +6,7 @@
  *      不改变发给模型的任何一个字节，和旧写法跑出来的请求体逐字节相同；
  *   2. 云端说缺什么就补什么：哈希没命中补完整内容，图和状态两种 409 先后出现也各自补得上；
  *   3. 记着的特性位比 Worker 实际支持的新时，自己发的请求能退回不压缩，任务不会建两条；
- *   4. 一次请求查库的次数不超过免费套餐的上限，清空云端时在途的同步不会把内容补回去。
+ *   4. 一次请求查库的次数不超过免费套餐的上限，清空云端时在途的同步不会把内容补回去；分批失败时每批的原因都留得下来。
  */
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
@@ -15,7 +15,7 @@ import { ReiClient } from '@rei-standard/amsg-client';
 import { gunzipSync } from 'node:zlib';
 import { createD1Adapter, decryptFromStorage, deriveUserEncryptionKey } from '@rei-standard/amsg-server/cloudflare';
 import worker, { InstantTickDO } from './index';
-import { ActiveMsgClient, buildEmotionEvalPrompt } from '../../../utils/activeMsgClient';
+import { ActiveMsgClient, buildEmotionEvalPrompt, holdCloudWrites } from '../../../utils/activeMsgClient';
 import { ActiveMsgStore } from '../../../utils/activeMsgStore';
 import { AMSG_BUNDLE_VERSION } from '../../../utils/amsgBundleVersion';
 import { amsgStateNamespace, unpackStateValue } from '../../../utils/amsgFirePack';
@@ -502,5 +502,59 @@ it('首发和补发之间点了清空：等补发写完再清，清完云端没�
   // 清完就恢复，下一次聊天照常同步。
   await syncAll([scenario]);
   expect(await world.readState(amsgStateNamespace(scenario.char.id), 'fire_pack')).toMatch(/^gz1:/);
+  world.db.close();
+}, 60_000);
+
+it('凭据分批登记到一半点了清空：后面的批次不再发，清完云端没有凭据', async () => {
+  const world = await boot();
+  const rows = Array.from({ length: 27 }, (_, i) => ({
+    credId: `char:char-wipe-${i}/chat`, value: { apiUrl: 'https://llm.test/v1', apiKey: 'sk-main', primaryModel: 'main-model' },
+  }));
+  const credRequests = () => world.requests.filter((r) => r.path === '/llm-credentials').map((r) => r.method);
+  const storedCount = () => (world.db.prepare('SELECT COUNT(*) AS n FROM llm_credentials').get() as { n: number }).n;
+  const direct = globalThis.fetch;
+  let clearing: Promise<unknown> | undefined;
+  vi.stubGlobal('fetch', async (input: any, init?: any) => {
+    const response = await direct(input, init);
+    // 第一批的回执还没交回去时清空。
+    if (!clearing && credRequests().length === 1) {
+      clearing = ActiveMsgClient.deleteLlmCredentials({ all: true });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return response;
+  });
+  world.requests.length = 0;
+  await expect(ActiveMsgClient.putLlmCredentials(rows, { force: true })).rejects.toThrow('正在清空云端数据');
+  await clearing;
+  expect(credRequests()).toEqual(['PUT', 'DELETE']);
+  expect(storedCount()).toBe(0);
+
+  // 「重置全部数据」整段暂停：凭据同样写不上去，恢复后照常。
+  const release = holdCloudWrites();
+  await expect(ActiveMsgClient.putLlmCredentials(rows, { force: true })).rejects.toThrow('正在清空云端数据');
+  expect(storedCount()).toBe(0);
+  release();
+  await ActiveMsgClient.putLlmCredentials(rows, { force: true });
+  expect(storedCount()).toBe(27);
+  world.db.close();
+}, 60_000);
+
+it('几批同时失败：等各批都有结果再报错，每批的原因都进日志', async () => {
+  const world = await boot();
+  const scenarios: Scenario[] = [];
+  for (let i = 0; i < 9; i += 1) scenarios.push(await makeScenario(`char-transfer-fail-${i}`));
+  const direct = globalThis.fetch;
+  let failed = 0;
+  vi.stubGlobal('fetch', async (input: any, init?: any) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.method !== 'PUT' || !request.url.endsWith('/client-state')) return direct(request);
+    failed += 1;
+    throw new Error(`断网 ${failed}`);
+  });
+  vi.mocked(console.warn).mockClear();
+  await expect(syncAll(scenarios)).rejects.toThrow(/断网/);
+  expect(failed).toBe(3);
+  const logged = vi.mocked(console.warn).mock.calls.filter(([head]) => String(head).includes('批上传失败'));
+  expect(logged.map(([, , reason]) => (reason as Error).message).sort()).toEqual(['断网 1', '断网 2', '断网 3']);
   world.db.close();
 }, 60_000);
